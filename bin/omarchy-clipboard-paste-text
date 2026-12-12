@@ -2,13 +2,14 @@
 
 # omarchy:summary=Copy text to the clipboard and type or paste it
 # omarchy:group=clipboard
-# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]
+# omarchy:args=[--shift-insert|--universal] [--copy-only] [--window <address>] [--history-index <index>|<text>]
 # omarchy:examples=omarchy clipboard paste text "hello" | omarchy clipboard paste text --shift-insert "hello"
 # omarchy:hidden=true
 
 use_shift_insert=false
 use_universal=false
 copy_only=false
+target_window=""
 history_index=""
 text=""
 
@@ -26,13 +27,25 @@ while (( $# > 0 )); do
       copy_only=true
       shift
       ;;
+    --window)
+      if (( $# < 2 )); then
+        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--window <address>] [--history-index <index>|<text>]" >&2
+        exit 1
+      fi
+      target_window="$2"
+      shift 2
+      ;;
     --history-index)
       if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--window <address>] [--history-index <index>|<text>]" >&2
         exit 1
       fi
       history_index="$2"
       shift 2
+      ;;
+    --)
+      shift
+      break
       ;;
     *)
       break
@@ -67,12 +80,32 @@ if [[ $copy_only == "true" ]]; then
   exit
 fi
 
+refocus_window() {
+  local target=${1,,}
+  local active
+
+  [[ $target =~ ^(0x)?[0-9a-f]+$ ]] || return 0
+  [[ $target == 0x* ]] || target="0x$target"
+
+  active=$(hyprctl activewindow -j 2>/dev/null | jq -r '.address // empty' 2>/dev/null || true)
+  active=${active,,}
+  if [[ $active == "$target" ]]; then
+    return 0
+  fi
+
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$target\" })" >/dev/null 2>&1 ||
+    hyprctl dispatch focuswindow "address:$target" >/dev/null 2>&1 || true
+  sleep 0.05
+}
+
 sleep 0.15
+refocus_window "$target_window"
 
 # Universal paste presses SUPER + V's own action: Ctrl+Shift+V in terminals,
 # Ctrl+V everywhere else.
 if [[ $use_universal == "true" ]]; then
-  hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 || true
+  hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 ||
+    wtype -M shift -k Insert -m shift 2>/dev/null || true
 elif [[ $use_shift_insert == "true" ]]; then
   wtype -M shift -k Insert -m shift 2>/dev/null || true
 else

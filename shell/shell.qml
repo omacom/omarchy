@@ -1319,7 +1319,26 @@ ShellRoot {
     return true
   }
 
-  function summon(pluginId, payloadJson) {
+  property string recentOverlayTargetPlugin: ""
+  property string recentOverlayTargetWindow: ""
+  property double recentOverlayTargetAt: 0
+  property var pendingTargetWindows: ({})
+
+  function recordOverlayTargetWindow(pluginId, address) {
+    var id = pluginId ? shell.pluginRegistry.resolveEnabledId(String(pluginId)) : ""
+    var addr = String(address || "")
+    if (!id || !addr) {
+      recentOverlayTargetPlugin = ""
+      recentOverlayTargetWindow = ""
+      recentOverlayTargetAt = 0
+      return
+    }
+    recentOverlayTargetPlugin = id
+    recentOverlayTargetWindow = addr
+    recentOverlayTargetAt = Date.now()
+  }
+
+  function summon(pluginId, payloadJson, explicitTargetAddress) {
     if (shell.startupDeferring || deferredStartupTimer.running) {
       if (!shell.pluginReloading) shell.syncPanelEntries()
     }
@@ -1344,6 +1363,27 @@ ShellRoot {
       if (!summoned) console.warn("summon: no live bar widget for:", id)
       return summoned === true
     }
+    var targetAddr = String(explicitTargetAddress || "")
+    if (targetAddr) {
+      shell.recentOverlayTargetPlugin = ""
+      shell.recentOverlayTargetWindow = ""
+      shell.recentOverlayTargetAt = 0
+    } else if (shell.recentOverlayTargetPlugin === id && shell.recentOverlayTargetWindow && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
+      targetAddr = shell.recentOverlayTargetWindow
+      shell.recentOverlayTargetPlugin = ""
+      shell.recentOverlayTargetWindow = ""
+      shell.recentOverlayTargetAt = 0
+    } else {
+      shell.recentOverlayTargetPlugin = ""
+      shell.recentOverlayTargetWindow = ""
+      shell.recentOverlayTargetAt = 0
+      targetAddr = Hyprland.activeToplevel ? String(Hyprland.activeToplevel.address || "") : ""
+    }
+    var nextTargets = ({})
+    for (var t in pendingTargetWindows) nextTargets[t] = pendingTargetWindows[t]
+    nextTargets[id] = targetAddr
+    pendingTargetWindows = nextTargets
+
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]
     next[id] = true
@@ -1420,6 +1460,7 @@ ShellRoot {
     panelEntryModel.clear()
     panelLoaders = ({})
     pendingPayloads = ({})
+    pendingTargetWindows = ({})
     openPanelIds = ({})
   }
 
@@ -1428,6 +1469,9 @@ ShellRoot {
     if (!loader || !loader.item) return
     var queue = pendingPayloads[pluginId]
     if (!Array.isArray(queue) || queue.length === 0) return
+    if ("targetWindowAddress" in loader.item && pendingTargetWindows[pluginId] !== undefined) {
+      loader.item.targetWindowAddress = pendingTargetWindows[pluginId]
+    }
     if (typeof loader.item.open === "function") {
       for (var i = 0; i < queue.length; i++) {
         try { loader.item.open(queue[i]) } catch (e) {
@@ -1438,6 +1482,9 @@ ShellRoot {
     var next = ({})
     for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
     pendingPayloads = next
+    var nextTargets = ({})
+    for (var t in pendingTargetWindows) if (t !== pluginId) nextTargets[t] = pendingTargetWindows[t]
+    pendingTargetWindows = nextTargets
   }
 
   function invokeIfLoaded(pluginId, method, arg) {
