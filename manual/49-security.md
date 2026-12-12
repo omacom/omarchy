@@ -27,6 +27,14 @@ An Omarchy update can end timed access early. And if the command reports an auth
 
 Be clear-eyed about this one: while it's on, anything running as your user can do anything as root without being asked. That's the whole point, and it's also the whole risk.
 
+## Sudo dialog for commands without a terminal
+
+A coding agent, a launcher, or a background job often runs `sudo` without a terminal. There `sudo` can't ask for your password, and a fingerprint prompt has nowhere to show, so the command just waits or fails. Run _Setup > Security > Sudo Dialog_ in the Omarchy menu (`Super + Space`), and such a `sudo` asks in the same dialog system prompts use instead, with your fingerprint or password, and shows the command it's for. The dialog shows the first 60 characters, with each byte outside plain ASCII as `?`, and ends a longer one with how many characters it left out; the full command is in `journalctl -t omarchy-sudo-dialog`, so check it there before approving a long one. Cancelling the dialog stops that `sudo`, and says so before `sudo` reports the failed authentication itself (without a terminal, `sudo` prints that line on its standard output). As in a terminal, once you've approved, `sudo` doesn't ask again for a few minutes for further commands started by the same parent process. A `sudo -S`, which reads the password from its input, is left alone.
+
+A `sudo` you type in a terminal keeps asking there, as before, and the dialog only appears for your own desktop session, never over SSH.
+
+The dialog's lines come before the fingerprint and FIDO2 ones in `sudo`'s PAM stack, and setting either of those up again keeps them in that order. Remove it under _Remove > Security > Sudo Dialog_ in the Omarchy menu.
+
 ## Passwordless login
 
 Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop, for the **Next boot**, the **Next 3 boots**, or **Always**. Waking from sleep stops asking for your password too. Run it again to turn it off, which removes the key from the disk.
