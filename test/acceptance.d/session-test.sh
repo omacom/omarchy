@@ -24,7 +24,7 @@ for plugin in \
 done
 
 # The bar and background are actually on screen
-wait_until "bar layer is on screen" 30 layer_on_screen "omarchy-bar"
+wait_until "bar layer is on screen" 30 layer_fully_on_screen "omarchy-bar"
 wait_until "background layer is on screen" 30 layer_on_screen "omarchy-background"
 
 # Hiding parks the bar off-screen without unmapping its layer surface, and
@@ -44,7 +44,7 @@ wait_until "hidden bar layer parks off screen" 15 layer_bar_parked "omarchy-bar"
 screenshot "success-bar-hidden"
 
 omarchy-toggle-bar off
-wait_until "revealed bar layer returns on screen" 15 layer_on_screen "omarchy-bar"
+wait_until "revealed bar layer returns on screen" 15 layer_fully_on_screen "omarchy-bar"
 screenshot "success-bar-revealed"
 
 # Auto-hide keeps the mapped surface parked, reveals it at the screen edge,
@@ -75,13 +75,13 @@ else
   cursor_y=$((monitor_y + 1))
 fi
 hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $cursor_x, y = $cursor_y }))" >/dev/null
-wait_until "auto-hidden bar reveals at the screen edge" 15 layer_on_screen "omarchy-bar"
+wait_until "auto-hidden bar reveals at the screen edge" 15 layer_fully_on_screen "omarchy-bar"
 screenshot "success-bar-autohide-revealed"
 
 hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((monitor_x + monitor_width / 2)), y = $((monitor_y + monitor_height / 2)) }))" >/dev/null
 wait_until "auto-hidden bar tucks after the pointer leaves" 15 layer_bar_parked "omarchy-bar"
 omarchy-bar autohide off
-wait_until "always-on bar returns after auto-hide" 15 layer_on_screen "omarchy-bar"
+wait_until "always-on bar returns after auto-hide" 15 layer_fully_on_screen "omarchy-bar"
 trap - EXIT
 restore_bar_visibility
 
