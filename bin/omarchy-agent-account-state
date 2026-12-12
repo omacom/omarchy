@@ -172,7 +172,7 @@ def jwt_claims(token: str) -> dict[str, Any]:
 def identity(provider: str, home: Path) -> dict[str, str]:
   if provider == "claude":
     account = (read_json(claude_account_file(home)) or {}).get("oauthAccount") or {}
-    login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
+    login = oauth(home)
     return {
       "accountId": str(account.get("accountUuid") or ""),
       "email": str(account.get("emailAddress") or ""),
@@ -404,7 +404,7 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
     raise AccountError(f"{pending} is not a pending {PROVIDERS[provider]['name']} login")
 
   found = identity(provider, pending)
-  if not found["accountId"] or (provider == "claude" and not (read_json(pending / ".credentials.json") or {}).get("claudeAiOauth")):
+  if not found["accountId"] or (provider == "claude" and not has_login(pending)):
     shutil.rmtree(pending, ignore_errors=True)
     raise AccountError(tr("omarchy-i18n agents.loginUnfinished", "The login didn't finish, so no account was added."))
 
@@ -460,7 +460,7 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
     return None
   # Claude writes its identity and credentials separately. An identity
   # alone does not mean the OAuth exchange finished.
-  if provider == "claude" and not (read_json(home / ".credentials.json") or {}).get("claudeAiOauth"):
+  if provider == "claude" and not has_login(home):
     return None
   if home.parent == root / ".pending":
     try:
@@ -648,7 +648,10 @@ def label_of(account: dict[str, Any]) -> str:
 
 
 def oauth(home: Path) -> dict[str, Any]:
-  login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth")
+  credentials = read_json(home / ".credentials.json")
+  if not isinstance(credentials, dict):
+    return {}
+  login = credentials.get("claudeAiOauth")
   return login if isinstance(login, dict) else {}
 
 
