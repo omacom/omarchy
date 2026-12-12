@@ -5,10 +5,12 @@
 
 # The boot splash draws before the disk is unlocked, so it reads its colors
 # from the ESP, while the login screen and shutdown splash read from
-# /var/lib/omarchy/login; all of them are root's to write, which
-# omarchy-theme-set-splash-colors does.
+# /var/lib/omarchy/login, as does Plymouth where it still draws the unlock
+# prompt (its images, built into the boot image); all of them are root's to
+# write, which omarchy-theme-set-splash-colors does.
 SYSTEM_COPY=${OMARCHY_SPLASH_COLORS_PATH:-/var/lib/omarchy/login/colors}
 SHUTDOWN_ICON=${SYSTEM_COPY%/*}/shutdown.png
+PLYMOUTH_LOGO=${SYSTEM_COPY%/*}/plymouth/logo.png
 
 # These are the machine's, and the passwordless grant to write them
 # (etc/sudoers.d/omarchy-theme-splash) is wheel's. Anyone else would be asked to
@@ -47,13 +49,13 @@ foreground=$(hex splash_foreground foreground c0caf5)
 accent=$(hex splash_accent accent a8cd76)
 error=$(hex splash_error red f7768e)
 
-# Skip the privileged write when the colors and shutdown icon are already in
-# place: this must match what the writer writes (omarchy-theme-set-splash-colors),
+# Skip the privileged write when the colors, shutdown icon and Plymouth images
+# are already in place: this must match what the writer writes (omarchy-theme-set-splash-colors),
 # or every theme change writes again. The writer adds a line when the boot
-# splash's copy or the shutdown icon did not take them, so they are written
-# again.
+# splash's copy, the shutdown icon or the Plymouth images did not take them, so
+# they are written again.
 expected="background=#$background"$'\n'"foreground=#$foreground"$'\n'"accent=#$accent"$'\n'"error=#$error"
-if [[ -f $SYSTEM_COPY && -f $SHUTDOWN_ICON && $(<"$SYSTEM_COPY") == "$expected" ]]; then
+if [[ -f $SYSTEM_COPY && -f $SHUTDOWN_ICON && -f $PLYMOUTH_LOGO && $(<"$SYSTEM_COPY") == "$expected" ]]; then
   exit 0
 fi
 

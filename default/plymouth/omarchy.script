@@ -16,7 +16,41 @@ if (global.shutting_down) {
   if (!shutdown.image) global.shutting_down = 0;
 }
 
-logo.image = Image("logo.png");
+# The theme's colors, where omarchy-theme-set-splash-colors rendered them into
+# /var/lib/omarchy/login/plymouth (omarchy_hooks.conf brings them into a boot
+# image that runs Plymouth): its background, Logo.qml's wordmark in its five
+# accent bands, and the field, lock and bullets as the boot splash draws them,
+# so its unlock prompt looks like the boot splash's. Each
+# falls back to the image bundled here, in Tokyo Night's colors.
+global.themed_dir = "../../../../../var/lib/omarchy/login/plymouth/";
+
+fun themed_image(name) {
+  image = Image(global.themed_dir + name);
+  if (!image) image = Image(name);
+  return image;
+}
+
+# Stretched over the window, a little past its edges so none of the window's
+# own color shows along them. Not while shutting down, which draws on black.
+background.image = Image(global.themed_dir + "background.png");
+background.sprite = Sprite();
+if (global.shutting_down) background.image = 0;
+
+# The foreground for text drawn over that background, white without it. A
+# script reads no numbers from a file, so it comes as two images' sizes:
+# foreground.png is (red + 1) by (green + 1), foreground_blue.png (blue + 1) wide.
+global.text_red = 1;
+global.text_green = 1;
+global.text_blue = 1;
+foreground.image = Image(global.themed_dir + "foreground.png");
+foreground.blue_image = Image(global.themed_dir + "foreground_blue.png");
+if (background.image && foreground.image && foreground.blue_image) {
+  global.text_red = (foreground.image.GetWidth() - 1) / 255;
+  global.text_green = (foreground.image.GetHeight() - 1) / 255;
+  global.text_blue = (foreground.blue_image.GetWidth() - 1) / 255;
+}
+
+logo.image = themed_image("logo.png");
 logo.sprite = Sprite(logo.image);
 logo.sprite.SetOpacity(1);
 
@@ -133,9 +167,9 @@ fun stop_fake_progress() {
 
 #----------------------------------------- Dialogue --------------------------------
 
-lock.image = Image("lock.png");
-entry.image = Image("entry.png");
-bullet.image = Image("bullet.png");
+lock.image = themed_image("lock.png");
+entry.image = themed_image("entry.png");
+bullet.image = themed_image("bullet.png");
 
 entry.sprite = Sprite(entry.image);
 entry.sprite.SetOpacity(0);
@@ -244,6 +278,11 @@ fun layout() {
   global.layout_width = Window.GetWidth();
   global.layout_height = Window.GetHeight();
 
+  if (background.image) {
+    background.sprite.SetImage(background.image.Scale(global.layout_width + 4, global.layout_height + 4));
+    background.sprite.SetPosition(-2, -2, -100);
+  }
+
   if (global.shutting_down) {
     # Center at native size so pixel art stays crisp; only a window larger than
     # a 4K reference canvas scales the icon up, by the smallest whole factor
@@ -293,7 +332,7 @@ message_sprite = Sprite();
 message_sprite.SetPosition(10, 10, 10000);
 
 fun display_message_callback(text) {
-  message = Image.Text(text, 1, 1, 1);
+  message = Image.Text(text, global.text_red, global.text_green, global.text_blue);
   message_sprite.SetImage(message);
   message_sprite.SetOpacity(1);
 }
