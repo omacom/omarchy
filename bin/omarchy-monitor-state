@@ -42,8 +42,17 @@ brightness_json=$(for file in "$brightness_dir"/*; do
   [[ -f $file ]] && printf '%s\t%s\n' "${file##*/}" "$(<"$file")"
 done | jq -R -n '[inputs | split("\t") | select(.[1] | test("^[0-9]+$")) | {(.[0]): (.[1] | tonumber)}] | add // {}')
 
-printf '%s\n' "$monitors_json" | jq -c --argjson brightness "$brightness_json" \
-  '[.[] | {name, make, model, enabled:(.disabled != true), focused:(.focused == true), width, height, physicalWidth, physicalHeight, refreshRate, scale, x, y, transform, mirrorOf, availableModes:(.availableModes // []), brightness:($brightness[.name] // null)}]'
+# Hyprland takes any scale once its debug:disable_scale_checks is set, so the
+# panel then offers every preset as it is. Anything but a clear yes keeps them
+# to the scales the mode divides into.
+if [[ $(hyprctl -j getoption debug:disable_scale_checks 2>/dev/null | jq -r '.bool' 2>/dev/null) == "true" ]]; then
+  disable_scale_checks=true
+else
+  disable_scale_checks=false
+fi
+
+printf '%s\n' "$monitors_json" | jq -c --argjson brightness "$brightness_json" --argjson disableScaleChecks "$disable_scale_checks" \
+  '[.[] | {name, make, model, enabled:(.disabled != true), focused:(.focused == true), width, height, physicalWidth, physicalHeight, refreshRate, scale, x, y, transform, mirrorOf, availableModes:(.availableModes // []), brightness:($brightness[.name] // null), disableScaleChecks:$disableScaleChecks}]'
 
 # Whether the mirror is Omarchy's own, which the panel can turn back off.
 if omarchy-hyprland-toggle-enabled internal-monitor-mirror; then

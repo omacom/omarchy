@@ -30,6 +30,8 @@ elif [[ $1 == "monitors" && $2 == "-j" ]]; then
       "$OMARCHY_TEST_OTHER_MONITOR_SCALE"
   fi
   printf ']'
+elif [[ $* == "-j getoption debug:disable_scale_checks" && -n $OMARCHY_TEST_SCALE_CHECKS_OFF ]]; then
+  printf '{"option": "debug:disable_scale_checks", "bool": true, "set": true }\n'
 elif [[ $1 == "eval" ]]; then
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_OUT"
 else
@@ -150,6 +152,39 @@ OMARCHY_TEST_MONITOR_SCALE=4 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITO
 grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down skips duplicate 4x approximation"
 [[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x after skipping duplicate approximation"
 pass "monitor scaling down skips duplicate approximation"
+
+# The sides of a 16" MacBook Pro's 3456x2234 share no divisor but 2, so 1x and
+# 2x are its only clean scales. With debug:disable_scale_checks Hyprland takes
+# any scale, so the presets apply as they are, steps walk all of them, and a
+# resolution or refresh-rate change keeps a fractional scale.
+sixteen() {
+  OMARCHY_TEST_MONITOR_WIDTH=3456 OMARCHY_TEST_MONITOR_HEIGHT=2234 run_scaling "$@"
+}
+
+fresh
+OMARCHY_TEST_SCALE_CHECKS_OFF=1 OMARCHY_TEST_MONITOR_SCALE=2 sixteen 1.6
+grep -F 'scale = 1.6' "$eval_out" >/dev/null || fail "monitor scaling applies 1.6x as asked without Hyprland's scale checks" "actual: $(<"$eval_out")"
+[[ $(setting eDP-1) == "||1.6" ]] || fail "monitor scaling saves 1.6x without Hyprland's scale checks" "actual: $(setting eDP-1)"
+fresh
+OMARCHY_TEST_SCALE_CHECKS_OFF=1 OMARCHY_TEST_MONITOR_SCALE=2 sixteen up
+[[ $(setting eDP-1) == "||3" ]] || fail "monitor scaling up reaches 3x without Hyprland's scale checks" "actual: $(setting eDP-1)"
+fresh
+OMARCHY_TEST_SCALE_CHECKS_OFF=1 OMARCHY_TEST_MONITOR_SCALE=2 sixteen down
+[[ $(setting eDP-1) == "||1.6" ]] || fail "monitor scaling down reaches 1.6x without Hyprland's scale checks" "actual: $(setting eDP-1)"
+fresh
+OMARCHY_TEST_SCALE_CHECKS_OFF=1 OMARCHY_TEST_MONITOR_SCALE=2 sixteen 1.33
+[[ $(setting eDP-1) == "||1.33333" ]] || fail "monitor scaling keeps a scale to 1/120 steps without Hyprland's scale checks" "actual: $(setting eDP-1)"
+pass "monitor scaling takes scales as asked once Hyprland's scale checks are off"
+
+fresh
+OMARCHY_TEST_SCALE_CHECKS_OFF=1 \
+  OMARCHY_TEST_MONITORS_JSON='[{"name":"eDP-1","focused":true,"x":0,"y":0,"scale":1.6,"width":3456,"height":2234,"refreshRate":120.0,"availableModes":["3456x2234@120.00Hz","3456x2234@60.00Hz"]}]' \
+  run_resolution 3456x2234@60
+grep -F 'mode = "3456x2234@60", position = "auto", scale = 1.6' "$eval_out" >/dev/null ||
+  fail "monitor resolution keeps a fractional scale without Hyprland's scale checks" "actual: $(<"$eval_out")"
+[[ $(setting eDP-1) == "3456x2234@60||1.6" ]] ||
+  fail "monitor resolution saves a fractional scale without Hyprland's scale checks" "actual: $(setting eDP-1)"
+pass "monitor resolution keeps fractional scales once Hyprland's scale checks are off"
 
 # A second change updates the monitor's line rather than adding another, and
 # the user's monitors.lua is never written.
