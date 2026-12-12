@@ -84,6 +84,7 @@ AGENT_NAME = "OpenRouter"
 PROVIDER = "openrouter"
 AUTH_HELP = "Set OPENROUTER_API_KEY, or sign in to OpenRouter in opencode, pi or omp. For the 30-day history, add a management key as OPENROUTER_MANAGEMENT_KEY (openrouter.ai/settings/management-keys)."
 MANAGEMENT_AUTH_HELP = "Replace OPENROUTER_MANAGEMENT_KEY (or managementKey in ~/.config/omarchy/agents/openrouter.json) with a working one from openrouter.ai/settings/management-keys."
+OUT_OF_CREDITS_HELP = "OpenRouter has no credits left. Top up at openrouter.ai/credits."
 API_BASE = "https://openrouter.ai/api/v1"
 
 
@@ -426,9 +427,12 @@ def dollars(value: Any) -> float | None:
 
 
 # Balance: total purchased minus total used, or None for an account that never
-# bought credits. An answer missing either total says nothing about the
-# balance, so it is a failed check that keeps the last good one, not an empty
-# balance that would replace it.
+# bought credits. OpenRouter reports cumulative lifetime totals rather than a
+# current top-up, so funded stays 0 (as in DeepSeek, Kimchi, and Ollama) and
+# the panel shows the remaining credit without a lifetime ratio meter or alarm.
+# An answer missing either total says nothing about the balance, so it is a
+# failed check that keeps the last good one, not an empty balance that would
+# replace it.
 def credits_balance(credits: dict) -> dict | None:
   total_credits = dollars(credits.get("total_credits")) if credits.get("total_credits") is not None else None
   total_usage = dollars(credits.get("total_usage")) if credits.get("total_usage") is not None else None
@@ -438,8 +442,8 @@ def credits_balance(credits: dict) -> dict | None:
     return None
   return {
     "remaining": round(max(0.0, total_credits - total_usage), 6),
-    "funded": round(total_credits, 6),
-    "spent": round(max(0.0, total_usage), 6),
+    "funded": 0.0,
+    "spent": 0.0,
     "currency": "USD",
     "estimated": False,
   }
@@ -525,7 +529,12 @@ def collect_billing(key: str, manager: str, force: bool) -> dict[str, Any]:
     result["limits"] = open_limits(meter.get("limits"))
   credits = parts.get("credits")
   if credits is not None and isinstance(credits.get("balance"), dict):
-    result["balance"] = credits["balance"]
+    # Earlier caches stored lifetime total_credits as funded; zero it on read
+    # so a kept balance does not keep tripping the 10% funded-ratio alarm.
+    balance = dict(credits["balance"])
+    balance["funded"] = 0.0
+    balance["spent"] = 0.0
+    result["balance"] = balance
   kept = [part for part in parts.values() if part is not None]
   if kept:
     result["limitsFetchedAt"] = min(part["fetchedAtMs"] for part in kept)
@@ -535,6 +544,7 @@ def collect_billing(key: str, manager: str, force: bool) -> dict[str, Any]:
   result["retryAdvised"] = any(isinstance(error, OpenRouterTransportError) for error in errors.values())
 
   refused = [error for error in errors.values() if isinstance(error, OpenRouterAuthError)]
+  remaining = dollars(result["balance"].get("remaining")) if result["balance"] is not None else None
   if refused and refused == [manager_error]:
     # Only the management key was refused; the inference key, if any, still
     # works, so the help names the key to replace.
@@ -549,6 +559,9 @@ def collect_billing(key: str, manager: str, force: bool) -> dict[str, Any]:
   elif "credits" in errors and credits is None:
     result["usageStatusText"] = "Balance unavailable"
     result["authHelpText"] = str(errors["credits"])
+  elif remaining is not None and remaining <= 0:
+    result["usageStatusText"] = "Out of credits"
+    result["authHelpText"] = str(next(iter(errors.values()))) if errors else OUT_OF_CREDITS_HELP
   elif errors:
     result["authHelpText"] = str(next(iter(errors.values())))
   return result
