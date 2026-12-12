@@ -18,6 +18,13 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+assertEqual(idle.secondsFromConfig(undefined, 10), 10, 'idle falls back when a timeout is not configured')
+assertEqual(idle.keyboardBacklightAction(true, false, false), 'off', 'keyboard backlight turns off when input goes idle')
+assertEqual(idle.keyboardBacklightAction(true, true, false), '', 'keyboard backlight does not blank twice')
+assertEqual(idle.keyboardBacklightAction(true, true, true), 'off', 'keyboard backlight blanks again after a wake restored it')
+assertEqual(idle.keyboardBacklightAction(false, true, false), 'restore', 'keyboard backlight restores on input')
+assertEqual(idle.keyboardBacklightAction(false, true, true), 'restore', 'keyboard backlight restores on input even when a reassert is pending')
+assertEqual(idle.keyboardBacklightAction(false, false, false), '', 'keyboard backlight leaves a light it did not blank alone')
 JS
 
 test_tmp=$(mktemp -d)

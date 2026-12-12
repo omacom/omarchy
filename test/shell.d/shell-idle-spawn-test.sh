@@ -152,6 +152,9 @@ esac'
 stub pkill 'exit 1'
 stub killall 'exit 1'
 stub omarchy-powerprofiles-set 'exit 0'
+# The keyboard backlight follows input on the seat, Stay Awake or not, and the
+# test shell must not blank or relight the session's keyboard.
+stub omarchy-brightness-keyboard 'exit 0'
 stub powerprofilesctl 'exit 0'
 # The shell runs some commands under `bash -lc`, and a login shell resets PATH
 # and OMARCHY_PATH from /etc/omarchy.conf, which would put the session's
@@ -288,6 +291,12 @@ add_allowances() {
     allow '(^|/)hyprctl -j devices$' $(( screens * (IDLE_WINDOW / 10 + 1) )) \
       "the keyboard widget's 10s check of a seat with several keyboards, or none it can read"
   fi
+
+  # The keyboard backlight turns off once input goes idle and back on at the
+  # next input: one command per change of the seat's input, which someone at
+  # the machine can make at any moment, and none while it stays untouched.
+  allow '(^|/)omarchy-brightness-keyboard --no-osd (off|restore)$' "" \
+    "the keyboard backlight following input on the seat"
 
   # While a remote session is active its end has to be polled for, every 2s:
   # Hyprland reports the screencast stopped whenever frames pause, and nothing

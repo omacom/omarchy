@@ -16,10 +16,12 @@ Item {
   readonly property string stayAwakeStatePath: stayAwakeStateDir + "/stay-awake"
   readonly property int defaultScreensaverSeconds: 150
   readonly property int defaultLockSeconds: 300
+  readonly property int defaultKeyboardBacklightSeconds: 5
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
   readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
   readonly property int lockTimeoutSeconds: secondsFromConfig(idleConfig.lock, defaultLockSeconds)
+  readonly property int keyboardBacklightTimeoutSeconds: secondsFromConfig(idleConfig.keyboardBacklight, defaultKeyboardBacklightSeconds)
   readonly property bool screensaverEnabled: screensaverTimeoutSeconds > 0
   readonly property bool lockEnabled: lockTimeoutSeconds > 0
   readonly property bool idleTimersEnabled: screensaverEnabled || lockEnabled
@@ -187,6 +189,12 @@ Item {
       lock: root.lockTimeoutSeconds,
       screensaverDelay: root.screensaverDelaySeconds,
       lockDelay: root.lockDelaySeconds,
+      keyboardBacklight: {
+        timeout: root.keyboardBacklightTimeoutSeconds,
+        present: keyboardBacklight.present,
+        idle: keyboardBacklight.idle,
+        dark: keyboardBacklight.dark
+      },
       timers: {
         idleMonitorRearm: idleMonitorRearmTimer.running,
         screensaver: screensaverTimer.running,
@@ -329,7 +337,16 @@ Item {
   }
   Process {
     id: wakeProcess
-    onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "wake exitCode=" + exitCode + " status=" + exitStatus) }
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "wake exitCode=" + exitCode + " status=" + exitStatus)
+      keyboardBacklight.reassert()
+    }
+  }
+
+  KeyboardBacklightIdle {
+    id: keyboardBacklight
+    timeoutSeconds: root.keyboardBacklightTimeoutSeconds
+    onLogged: function(event, details) { root.logEvent(event, details) }
   }
 
   Process {
