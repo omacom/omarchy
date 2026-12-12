@@ -6,6 +6,8 @@ WidgetButton {
   id: root
 
   property Component iconComponent: null
+  // Composite widgets can retain their source geometry instead of fitting one icon.
+  property bool normalizeIconComponent: true
   property real slotSize: Style.bar.iconSlot
   property real opticalSize: Style.bar.iconCanvas
   property real iconSize: Math.min(Style.bar.iconSize, opticalSize)
@@ -16,7 +18,7 @@ WidgetButton {
   // The empty canvas either side of a full-size icon, and of a narrow one
   // (the battery).
   readonly property real labelInset: (canvasSize - visualIconSize) / 2
-  readonly property real iconInset: (canvasSize - (glyph.visible ? glyph.paintedWidth : customIcon.paintedWidth)) / 2
+  readonly property real iconInset: (componentCanvasWidth - (glyph.visible ? glyph.paintedWidth : customIcon.paintedWidth)) / 2
   // The label starts where a full-size icon's ink would, so the gap to the
   // neighbour is an icon's, and sits a fixed gap from this icon's ink however
   // narrow it is. Whole pixels, so the slot's neighbours stay on the pixel grid.
@@ -36,13 +38,18 @@ WidgetButton {
   readonly property real componentPaintedWidth: customIcon.visible ? customIcon.paintedWidth : 0
   readonly property real componentPaintedHeight: customIcon.visible ? customIcon.paintedHeight : 0
   readonly property rect componentSourceBounds: customIcon.sourceBounds
+  readonly property bool naturalComponent: iconComponent !== null && !normalizeIconComponent
+  readonly property real componentCanvasWidth: naturalComponent ? Math.max(canvasSize, customIcon.paintedWidth) : canvasSize
+  readonly property real componentCanvasHeight: naturalComponent ? Math.max(canvasSize, customIcon.paintedHeight) : canvasSize
 
   labelVisible: false
   hasVisualContent: text !== "" || iconComponent !== null || labelText !== ""
   fontSize: Style.bar.iconFont
   // A label widens the slot by what it adds, so the margins stay an icon's.
-  fixedWidth: vertical ? -1 : slotSize + labelExtent
-  fixedHeight: vertical ? slotSize : -1
+  fixedWidth: vertical ? -1 : labelExtent + (naturalComponent
+    ? Math.max(slotSize, componentCanvasWidth + scaledHorizontalMargin * 2) : slotSize)
+  fixedHeight: vertical ? (naturalComponent
+    ? Math.max(slotSize, componentCanvasHeight + scaledVerticalPadding * 2) : slotSize) : -1
 
   Item {
     id: content
@@ -52,8 +59,8 @@ WidgetButton {
     // The icon draws here rather than in WidgetButton's own label, so it takes
     // the press scale here too.
     scale: root.pressScale
-    width: root.canvasSize + root.labelExtent
-    height: root.canvasSize
+    width: root.componentCanvasWidth + root.labelExtent
+    height: root.componentCanvasHeight
 
     Text {
       id: label
@@ -79,8 +86,8 @@ WidgetButton {
     Item {
       id: opticalCanvas
       x: root.labelExtent
-      width: root.canvasSize
-      height: root.canvasSize
+      width: root.componentCanvasWidth
+      height: root.componentCanvasHeight
 
       OpticalGlyph {
         id: glyph
@@ -101,6 +108,7 @@ WidgetButton {
         visible: root.iconComponent !== null
         sourceComponent: root.iconComponent
         sourceSize: root.opticalSize
+        normalize: root.normalizeIconComponent
       }
 
       Rectangle {
