@@ -9,7 +9,8 @@
 # the display GPU.
 #
 # sysfs exposes which VGA device drives the display via boot_vga. When no
-# device claims it (attribute missing or unreadable), assume NVIDIA is the
+# NVIDIA GPU is present, exit 1. When an NVIDIA GPU is present and no device
+# claims boot_vga (attribute missing or unreadable), assume NVIDIA is the
 # display GPU to preserve the current behavior on machines we cannot tell.
 #
 # Read the cached sysfs IDs rather than lspci, which reads PCI config space and
@@ -18,27 +19,30 @@ pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 
 shopt -s nullglob
 
+nvidia_present=0
 nvidia_boot=0
 other_boot=0
 
 for device in "$pci_devices_path"/*; do
+  [[ -r $device/class && -r $device/vendor ]] || continue
   [[ $(< "$device/class") == 0x03* ]] || continue
   boot_vga=0
-  if [[ -f $device/boot_vga ]]; then
+  if [[ -r $device/boot_vga ]]; then
     boot_vga=$(< "$device/boot_vga")
   fi
   if [[ $(< "$device/vendor") == "0x10de" ]]; then
-    if (( boot_vga == 1 )); then
+    nvidia_present=1
+    if [[ $boot_vga == "1" ]]; then
       nvidia_boot=1
     fi
   else
-    if (( boot_vga == 1 )); then
+    if [[ $boot_vga == "1" ]]; then
       other_boot=1
     fi
   fi
 done
 
-if (( other_boot == 1 && nvidia_boot == 0 )); then
+if (( nvidia_present == 0 || (other_boot == 1 && nvidia_boot == 0) )); then
   exit 1
 else
   exit 0
