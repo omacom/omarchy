@@ -16,4 +16,14 @@ RULE
 MODULES+=(samsung_emuec? aux_hpd_bridge?)
 FILES+=(/etc/udev/rules.d/61-samsung-galaxy-book4-edge-16-keyboard.rules)
 CONF
+
+  # Deferred hardware setup runs after udev has already seen the keyboard.
+  if [[ $udev_rules_dir == "/etc/udev/rules.d" && -d /run/udev ]] &&
+    ! systemd-detect-virt --chroot -q && udevadm control --reload; then
+    for input_device in /sys/class/input/input*; do
+      [[ -r $input_device/name && $(<"$input_device/name") == "hid-over-i2c 0CF2:9050 Keyboard" ]] || continue
+      timeout --verbose 10s udevadm trigger --action=change --settle --subsystem-match=input \
+        --sysname-match='input*' --sysname-match='event*' --parent-match="$input_device" || true
+    done
+  fi
 fi
