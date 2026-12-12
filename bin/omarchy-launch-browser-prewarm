@@ -29,10 +29,41 @@ done
 
 # Only a Chromium-based browser stays up this way, and only the browser itself:
 # a wrapper in its place may pick a profile the launchers would never reach.
+browser_bin_dir=${OMARCHY_PREWARM_BIN_DIR:-/usr/bin}
 case $(type -P "$browser") in
-/usr/bin/chromium | /usr/bin/google-chrome-stable | /usr/bin/brave | /usr/bin/brave-origin | /usr/bin/microsoft-edge-stable) ;;
+"$browser_bin_dir/chromium" | "$browser_bin_dir/google-chrome-stable" | "$browser_bin_dir/brave" | "$browser_bin_dir/brave-origin" | "$browser_bin_dir/microsoft-edge-stable") ;;
 *) exit 0 ;;
 esac
+
+# Chromium's StatusIconLinuxDbus only tries to register with the tray once at
+# startup and drops its icon for the rest of the session if that call misses.
+# Polling IsStatusNotifierHostRegistered waits for omarchy-shell to both
+# register the tray host and finish loading plugins so its D-Bus loop answers.
+wait_for_tray() {
+  if [[ -z ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+    [[ -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]] || return 0
+    # Clear an empty address so busctl locates the socket via XDG_RUNTIME_DIR.
+    unset DBUS_SESSION_BUS_ADDRESS
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+  fi
+
+  local timeout=${OMARCHY_PREWARM_TRAY_TIMEOUT:-15}
+  local poll=${OMARCHY_PREWARM_TRAY_POLL:-0.2}
+  [[ $timeout =~ ^[0-9]+$ ]] || timeout=15
+  local deadline=$((SECONDS + timeout))
+  local registered
+
+  while true; do
+    registered=$(busctl --user --timeout=1 get-property \
+      org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+      org.kde.StatusNotifierWatcher IsStatusNotifierHostRegistered 2>/dev/null) || registered=""
+    [[ $registered == "b true" ]] && return 0
+    (( SECONDS >= deadline )) && return 0
+    sleep "$poll"
+  done
+}
+
+wait_for_tray
 
 # Without a window, Chromium exits once startup settles and again whenever its
 # last window closes. --keep-alive-for-test holds it open through both.
