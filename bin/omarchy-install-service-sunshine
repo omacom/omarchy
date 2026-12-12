@@ -4,6 +4,7 @@
 # omarchy:requires-sudo=true
 
 set -e
+trap 'exit 130' INT
 
 TCP_PORTS=(47984 47989 48010)
 UDP_PORTS=(5353 47998 47999 48000 48002 48010)
