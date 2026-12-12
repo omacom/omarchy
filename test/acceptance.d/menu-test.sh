@@ -94,7 +94,7 @@ wait_until "root menu reopens after submenu checks" 15 screen_contains "Apps"
 
 omarchy-shell shell summon omarchy.menu '{"menu":"apps"}' >/dev/null
 wait_until "Apps provider submenu opens" 15 layer_on_overlay "omarchy-menu"
-wait_until "Apps provider rows are visible" 20 screen_contains "Chromium"
+wait_until "Apps provider rows are visible" 20 screen_contains "Chrome"
 screenshot "success-menu-02-apps-submenu"
 omarchy-shell shell summon omarchy.menu '{"menu":"root"}' >/dev/null
 wait_until "root menu reopens after Apps" 15 screen_contains "Appearance"
