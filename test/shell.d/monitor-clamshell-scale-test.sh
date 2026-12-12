@@ -20,12 +20,16 @@ cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
-  other=""
-  [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
-  if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
-    printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
+  if [[ -n ${OMARCHY_TEST_MONITORS_JSON:-} ]]; then
+    printf '%s\n' "$OMARCHY_TEST_MONITORS_JSON"
   else
-    printf '[{"name":"eDP-1","disabled":false,"scale":%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
+    other=""
+    [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
+    if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
+      printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
+    else
+      printf '[{"name":"eDP-1","disabled":false,"scale":%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
+    fi
   fi
 elif [[ $1 == "eval" ]]; then
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
@@ -85,6 +89,7 @@ run_clamshell() {
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
+    OMARCHY_TEST_MONITORS_JSON="${OMARCHY_TEST_MONITORS_JSON:-}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
 
@@ -264,6 +269,16 @@ OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_T
   'scale = 1.25' '!disabled = false' <<<"$internal_config"
 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=HEADLESS-1 \
   expect_sync "clamshell recovery leaves a panel-disabled display off while a headless output is enabled" off - \
+  'scale = 1.25' '!disabled = false' <<<"$internal_config"
+OMARCHY_TEST_MONITORS_JSON='[
+  {"name":"eDP-2","description":"","make":"","model":"","availableModes":[],"disabled":false,"width":0,"height":0,"scale":1},
+  {"name":"eDP-1","description":"Apple Computer Inc Color LCD","make":"Apple Computer Inc","model":"Color LCD","availableModes":["2880x1800@60.00Hz"],"disabled":true,"width":0,"height":0,"scale":null}
+]' expect_sync "clamshell recovery turns a panel-disabled display back on when only a ghost internal connector is enabled" off - \
+  'hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "0x0", scale = 1.25 })' <<<"$internal_config"
+OMARCHY_TEST_MONITORS_JSON='[
+  {"name":"eDP-2","description":"ASUS Secondary Panel","make":"ASUS","model":"Secondary","availableModes":["2880x1800@60.00Hz"],"disabled":false,"width":2880,"height":1800,"scale":2},
+  {"name":"eDP-1","description":"ASUS Primary Panel","make":"ASUS","model":"Primary","availableModes":["2880x1800@60.00Hz"],"disabled":true,"width":0,"height":0,"scale":null}
+]' expect_sync "clamshell recovery leaves a panel-disabled display off while a second real internal panel is enabled" off - \
   'scale = 1.25' '!disabled = false' <<<"$internal_config"
 
 # The display panel's choices for the panel win over monitors.lua, as
