@@ -6,7 +6,7 @@ description: >
 
 # Making an Omarchy Shell Plugin
 
-The bar, notification daemon, settings panel, and assorted overlays all run inside a single long-running Quickshell process (`omarchy-shell`). A plugin is a folder of QML under `~/.config/omarchy/plugins/<plugin-id>/` that runs inside it. Saving a file reloads the plugin alone, but a widget already on the bar keeps its old compiled QML — restart the shell to apply code changes (see *Reload after every change*). `omarchy-shell shell reloadPlugins` re-registers a plugin whose change fails to appear. The built-in plugins in `$OMARCHY_PATH/shell/plugins/` are the reference for anything bigger than the examples here.
+The bar, notification daemon, settings panel, and assorted overlays all run inside a single long-running Quickshell process (`omarchy-shell`). A plugin is a folder of QML under `~/.config/omarchy/plugins/<plugin-id>/` that runs inside it. Restart the shell to apply code changes to a widget already on the bar (see *Reload after every change*). The built-in plugins in `$OMARCHY_PATH/shell/plugins/` are the reference for anything bigger than the examples here.
 
 ## A Bar Widget
 
@@ -203,11 +203,10 @@ Item {
 
 ## Reload after every change
 
-Editing a plugin file does **not** recompile the widget already shown on the bar. `omarchy-shell shell reloadPlugins` re-registers the plugin, but a widget already on the bar keeps its old compiled QML — the file on disk is correct while the screen still shows the old code. Restart the shell to load the change:
+Quickshell can reuse previously compiled QML when the shell rebuilds a bar widget after a save or an `omarchy-shell shell reloadPlugins` call. Restart the shell to load the edited code into a fresh Quickshell process.
 
 ```bash
-pkill -x quickshell       # its omarchy-launch-shell supervisor exits with it
-omarchy-restart-shell     # starts a fresh shell
+omarchy restart shell
 ```
 
-Confirm it came back with `omarchy-shell shell ping` (prints `ok`), then look at the widget — a screenshot (`grim`, or `omarchy capture screenshot`) is the only proof the recompile landed. If `omarchy-restart-shell` hangs, relaunch `omarchy-launch-shell` directly inside your session, with `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, and `DBUS_SESSION_BUS_ADDRESS` from your environment.
+When the bar reappears, check that the widget reflects your edit. Exercise the changed behavior if the edit is not visible on the bar.
