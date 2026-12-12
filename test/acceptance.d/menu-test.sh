@@ -67,6 +67,31 @@ wait_until "root menu opens" 15 layer_on_overlay "omarchy-menu"
 wait_until "root menu content is visible" 15 screen_contains "Apps"
 screenshot "success-menu-01-root"
 
+# Open every shipped submenu that has child rows or a runtime provider. This
+# exercises each route through the actual shell menu in the acceptance VM.
+while IFS=$'\t' read -r menu_id menu_title; do
+  [[ -n $menu_id && -n $menu_title ]] || continue
+  printf -v menu_payload '{"menu":"%s"}' "$menu_id"
+  omarchy-shell shell summon omarchy.menu "$menu_payload" >/dev/null
+  wait_until "submenu $menu_id opens" 15 screen_contains "$menu_title"
+done < <(node - "$DEFAULTS_FILE" <<'JS'
+const fs = require('fs')
+const menu = require(process.env.OMARCHY_PATH + '/shell/plugins/menu/MenuModel.js')
+const items = menu.parseMenuJsonc(fs.readFileSync(process.argv[2], 'utf8'))
+const submenuIds = new Set(items.filter(item => item.kind === 'menu' && item.provider).map(item => item.id))
+for (const item of items) {
+  if (item.kind !== 'menu') continue
+  if (items.some(child => child.parent === item.id)) submenuIds.add(item.id)
+}
+for (const item of items) {
+  if (submenuIds.has(item.id)) console.log(item.id + '\t' + (item.title || item.label))
+}
+JS
+)
+
+omarchy-shell shell summon omarchy.menu '{"menu":"root"}' >/dev/null
+wait_until "root menu reopens after submenu checks" 15 screen_contains "Apps"
+
 omarchy-shell shell summon omarchy.menu '{"menu":"apps"}' >/dev/null
 wait_until "Apps provider submenu opens" 15 layer_on_overlay "omarchy-menu"
 wait_until "Apps provider rows are visible" 20 screen_contains "Chromium"
