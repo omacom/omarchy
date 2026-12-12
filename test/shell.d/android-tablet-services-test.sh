@@ -59,6 +59,47 @@ pass "Android tablet services stop while idle"
 test_tmp=$(mktemp -d)
 trap 'rm -rf -- "$test_tmp"' EXIT
 
+importer="$test_tmp/import-vendor.sh"
+mkdir -p "$test_tmp/block/other"
+printf '%s\n' PARTNAME=other >"$test_tmp/block/other/uevent"
+sed -e "s|/proc/cmdline|$test_tmp/cmdline|" \
+    -e "s|/proc/bootconfig|$test_tmp/bootconfig|" \
+    -e "s|/sys/class/block|$test_tmp/block|" \
+    "$ROOT/default/android/core/usr/lib/loa/import-vendor.sh" >"$importer"
+
+# No super partition exists in this fixture, so the importer stops before mapping.
+expect_importer_error() {
+  local expected=$1 output
+  if output=$(bash "$importer" 2>&1); then
+    fail "Android importer unexpectedly succeeded"
+  fi
+  [[ $output == "$expected" ]] || fail "Expected '$expected', got '$output'"
+}
+
+printf '%s\n' 'rootwait androidboot.slot_suffix=_a' >"$test_tmp/cmdline"
+expect_importer_error 'super partition not found for Android slot _a'
+
+printf '%s\n' 'rootwait label="text androidboot.slot_suffix=_a trailing"' >"$test_tmp/cmdline"
+printf '%s\n' 'androidboot.slot_suffix = "_b"' >"$test_tmp/bootconfig"
+expect_importer_error 'super partition not found for Android slot _b'
+
+: >"$test_tmp/bootconfig"
+printf '%s\n' 'androidboot.slot_suffix="_b"' >"$test_tmp/cmdline"
+expect_importer_error 'super partition not found for Android slot _b'
+
+slot_error='Android slot suffix is missing, invalid, or conflicting'
+printf '%s\n' 'androidboot.slot_suffix=_a' >"$test_tmp/cmdline"
+printf '%s\n' 'androidboot.slot_suffix = "_b"' >"$test_tmp/bootconfig"
+expect_importer_error "$slot_error"
+
+printf '%s\n' rootwait >"$test_tmp/cmdline"
+printf '%s\n' 'androidboot.slot_suffix = "_c"' >"$test_tmp/bootconfig"
+expect_importer_error "$slot_error"
+
+: >"$test_tmp/bootconfig"
+expect_importer_error "$slot_error"
+pass "Android importer only maps a known, unambiguous boot slot"
+
 firmware_path="$test_tmp/firmware-path"
 loader="$test_tmp/load-modules.sh"
 sed "s|/sys/module/firmware_class/parameters/path|$firmware_path|" \

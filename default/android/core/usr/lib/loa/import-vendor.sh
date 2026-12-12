@@ -1,8 +1,41 @@
 #!/bin/bash
 set -euo pipefail
 K=$(uname -r)
-SLOT=$(grep -oE 'androidboot\.slot_suffix=_[ab]' /proc/cmdline | cut -d= -f2 || true)
-SLOT=${SLOT:-_a}
+boot_sources=(/proc/cmdline)
+if [[ -e /proc/bootconfig ]]; then
+  boot_sources+=(/proc/bootconfig)
+fi
+
+# /proc/bootconfig puts the same key in a quoted, line-oriented format.
+if ! SLOT=$(awk '
+  BEGIN { FPAT = "([^[:space:]\"]|\"[^\"]*\")+" }
+  function record(value) {
+    if (value ~ /^"_[ab]"$/) value = substr(value, 2, 2)
+    if (value !~ /^_[ab]$/ || (slot != "" && slot != value)) invalid = 1
+    slot = value
+  }
+  FILENAME == ARGV[1] {
+    for (i = 1; i <= NF; i++) {
+      if ($i ~ /^androidboot[.]slot_suffix=/) {
+        sub(/^[^=]*=/, "", $i)
+        record($i)
+      }
+    }
+    next
+  }
+  /^[[:space:]]*androidboot[.]slot_suffix[[:space:]]*=/ {
+    sub(/^[^=]*=[[:space:]]*/, "")
+    sub(/[[:space:]]*$/, "")
+    record($0)
+  }
+  END {
+    if (invalid || slot == "") exit 1
+    print slot
+  }
+' "${boot_sources[@]}"); then
+  echo "Android slot suffix is missing, invalid, or conflicting" >&2
+  exit 1
+fi
 
 part_dev() {
   for u in /sys/class/block/*/uevent; do
@@ -15,7 +48,7 @@ part_dev() {
 
 SUPER=$(part_dev super)
 if [[ ! -b $SUPER ]]; then
-  echo "super partition not found" >&2
+  echo "super partition not found for Android slot $SLOT" >&2
   exit 1
 fi
 
