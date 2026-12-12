@@ -239,8 +239,9 @@ mkdir -p "$home/.config/omarchy"
 mock_bin="$TMPDIR/bin"
 mkdir -p "$mock_bin"
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
-cp "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
-chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
+printf '#!/bin/bash\nprintf "reload\\n" >>"$HOME/reloads"\n' >"$mock_bin/omarchy-restart-hyprctl"
+printf '#!/bin/bash\nprintf "[]\\n"\n' >"$mock_bin/hyprctl"
+chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl" "$mock_bin/hyprctl"
 omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
 
 [[ $(omarchy_dock position) == "bottom" ]] || fail "dock position defaults to bottom"
@@ -285,7 +286,8 @@ jq '.dock.background = "none"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shel
 omarchy_dock sync-glass
 [[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "syncing a hand-edited clear dock turns its blur off"
 omarchy_dock background glassy >/dev/null
-jq '.dock.visibility = "off"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+jq '.dock.visibility = " Off "' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock visibility) == "off" ]] || fail "saved dock visibility is normalized the same way as the shell"
 omarchy_dock sync-glass
 [[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a dock turned off leaves Hyprland's blur off"
 jq '.dock.visibility = "first-app"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
@@ -297,6 +299,16 @@ omarchy_dock sync-glass 2>/dev/null && fail "syncing an unreadable shell.json re
 mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
 omarchy_dock background none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
+
+: >"$home/reloads"
+omarchy_dock visibility hidden
+omarchy_dock visibility off
+[[ $(cat "$home/reloads") == "reload" ]] || fail "turning a clear dock off reloads Hyprland once"
+omarchy_dock sync-glass
+[[ $(cat "$home/reloads") == "reload" ]] || fail "syncing an unchanged dock does not reload again"
+omarchy_dock visibility first-app
+[[ $(cat "$home/reloads") == $'reload\nreload' ]] || fail "turning a clear dock back on reloads Hyprland once"
+pass "crossing dock off reloads titlebars even without dock blur"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
 [[ -n $default_pins && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] || fail "dock pins start from the defaults"

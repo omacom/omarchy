@@ -725,6 +725,25 @@ assert(bar.col.text == "rgb(ddeeff)", "titlebar text does not follow the theme f
 fi
 pass "titlebars load when a workspace floats and follow the theme"
 
+mkdir -p "$home_dir/.config/omarchy"
+for visibility in off hidden; do
+  printf '{"dock":{"visibility":"%s"}}\n' "$visibility" >"$home_dir/.config/omarchy/shell.json"
+  run env OMARCHY_PATH="$ROOT" omarchy-dock sync-glass
+  if ! run_lua '
+require("default.hypr.workspace-layouts")
+local buttons = {}
+for _, button in ipairs(state().buttons) do
+  buttons[button.shape] = true
+end
+assert(buttons.close and buttons.tile and buttons.maximize, "other titlebar buttons are missing")
+assert((buttons.minimize == true) == (os.getenv("DOCK_VISIBILITY") ~= "off"), "minimize does not follow dock visibility")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 DOCK_VISIBILITY="$visibility"; then
+    fail "titlebar minimize follows dock visibility"
+  fi
+done
+rm -f "$home_dir/.config/omarchy/shell.json" "$state_home/omarchy/toggles/hypr/dock-glassy.lua"
+pass "titlebar minimize follows dock visibility"
+
 # Every floating window gets a titlebar, so titlebars are on with no workspace
 # floating, and keyed to a tag every window carries rather than the mode's. A
 # workspace that starts floating with Super + L does not set them up again.
