@@ -19,11 +19,12 @@ QUOTA = "v1internal:retrieveUserQuota"
 ME = jwt({"email": "me@example.com"})
 
 
-def machine(agy_script=None, expiry=None):
+def machine(agy_script=None, expiry=None, keyring_user="antigravity"):
   sandbox()
   stub = home() / "bin" / "secret-tool"
   stub.parent.mkdir(parents=True, exist_ok=True)
-  stub.write_text('#!/bin/bash\n/usr/bin/cat "$HOME/keyring.json" 2>/dev/null\n')
+  stub.write_text('#!/bin/bash\n[[ $* == "lookup service gemini username $AGY_TEST_KEYRING_USER" ]] || exit 1\n'
+                  '/usr/bin/cat "$HOME/keyring.json" 2>/dev/null\n')
   stub.chmod(0o755)
   if agy_script is not None:
     agy_bin = home() / "bin" / "agy"
@@ -31,6 +32,7 @@ def machine(agy_script=None, expiry=None):
     agy_bin.chmod(0o755)
   os.environ["PATH"] = str(stub.parent)
   os.environ["AGY_DIR"] = str(home() / "agy")
+  os.environ["AGY_TEST_KEYRING_USER"] = keyring_user
   write_json(home() / "keyring.json", {
     "auth_method": "consumer",
     "id_token": ME,
@@ -137,6 +139,12 @@ record, http = agy({})
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
+
+os.environ["AGY_TEST_KEYRING_USER"] = "antigravity-unified"
+record, http = agy({})
+expect("agy CLI reads weekly usage when only the unified keyring entry exists",
+       ([w["title"] for w in record["limits"]], record["usageStatusText"], http.requests),
+       (["Session", "Weekly", "Claude/GPT Weekly"], "", []), record)
 
 # An auth failure from agy CLI keeps cached limits stale and never falls back
 # to calling Google's private API directly with agy's OAuth token.

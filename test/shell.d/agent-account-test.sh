@@ -126,8 +126,15 @@ if [[ -e $OMARCHY_TEST_KEYRING.broken ]]; then
   exit 1
 fi
 case $1 in
-lookup) [[ -e $OMARCHY_TEST_KEYRING ]] ;;
-clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
+lookup|clear)
+  [[ $2 == "service" && $3 == "gemini" && $4 == "username" ]] || exit 1
+  entry="$OMARCHY_TEST_KEYRING.$5"
+  if [[ $1 == "lookup" ]]; then
+    [[ -e $entry ]]
+  else
+    [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$entry"
+  fi
+  ;;
 esac
 SH
 
@@ -696,11 +703,11 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/n
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
 
-# Gemini has no logout, so its sign-in is cleared where agy keeps it, and a
-# keyring that won't let it go fails the removal, hiding nothing.
+# The sign-in is cleared where agy keeps it. A keyring that won't let it
+# go fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
-touch "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.stuck"
+touch "$OMARCHY_TEST_KEYRING.antigravity" "$OMARCHY_TEST_KEYRING.antigravity-unified" "$OMARCHY_TEST_KEYRING.stuck"
 : >"$OMARCHY_TEST_BAR_LOG"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
   fail "a keyring that keeps Gemini's sign-in fails the removal and hides nothing"
@@ -714,8 +721,9 @@ if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " f
 fi
 rm "$OMARCHY_TEST_KEYRING.broken"
 omarchy-agent-account-remove gemini </dev/null >/dev/null
-[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
-  fail "removing Gemini clears agy's keyring entry and token file"
+[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token &&
+  ! -e $OMARCHY_TEST_KEYRING.antigravity && ! -e $OMARCHY_TEST_KEYRING.antigravity-unified ]] ||
+  fail "removing Gemini clears both of agy's keyring entries and the token file"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
 : >"$notifications"
