@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
@@ -168,6 +169,91 @@ BarWidget {
     activeTrayItem = item
     activeTrayAnchor = anchorItem
     trayMenuOpen = true
+  }
+
+  // Whether a left click on each item, by id, should call Activate (true) or
+  // open its menu (false, for apps on libappindicator such as Steam; see
+  // omarchy-tray-activate). Unset until the item's first left click has asked.
+  // A tray change clears old answers so they cannot apply to a reused Id.
+  property var activates: Object.create(null)
+  // Bumped by every new press on a tray icon, so an answer that comes back
+  // after another press on the tray opens nothing over it.
+  property int trayPressSerial: 0
+  // Bumped by every tray change, so an answer asked before one isn't kept.
+  property int trayGeneration: 0
+
+  Connections {
+    target: SystemTray.items
+    function onObjectInsertedPost(object: QtObject, index: int) {
+      root.trayGeneration++
+      root.activates = Object.create(null)
+    }
+    function onObjectRemovedPre(object: QtObject, index: int) {
+      root.trayGeneration++
+      root.activates = Object.create(null)
+    }
+  }
+
+  // Ask the helper on the first click. Use the original item for shared IDs
+  // and for Wine, which needs both calls of a double-click close together.
+  function activateItem(item, anchorItem, mouse) {
+    var id = String(item.id || "")
+    if (id === "" || TrayModel.activatesOnDoubleClick(item) || TrayModel.hasDuplicateId(SystemTray.items.values, item)) {
+      item.activate()
+      return
+    }
+    if (activates[id] === false) {
+      openTrayMenu(item, anchorItem, mouse)
+      return
+    }
+    if (activates[id] === true || activateCall.running) {
+      item.activate()
+      return
+    }
+    activateCall.item = item
+    activateCall.anchorItem = anchorItem
+    activateCall.point = { x: mouse.x, y: mouse.y }
+    activateCall.serial = trayPressSerial
+    activateCall.generation = trayGeneration
+    activateCall.popout = root.bar ? root.bar.activePopout : null
+    activateCall.command = ["omarchy-tray-activate", id]
+    activateCall.running = true
+  }
+
+  Process {
+    id: activateCall
+    property var item: null
+    property var anchorItem: null
+    property var point: ({ x: 0, y: 0 })
+    property int serial: 0
+    property int generation: 0
+    property var popout: null
+    onExited: function(exitCode) {
+      var item = activateCall.item
+      var anchorItem = activateCall.anchorItem
+      activateCall.item = null
+      activateCall.anchorItem = null
+      // The item can be gone by now; its next click starts over anyway.
+      if (!item) return
+      var id = String(item.id)
+      // An answer asked before the tray changed may belong to another item
+      // that has this id now, so it acts for this click but isn't kept.
+      var current = activateCall.generation === root.trayGeneration
+      if (exitCode === 1) {
+        if (current) root.activates[id] = false
+        // No Activate: open the menu, unless the tray was pressed again or
+        // another panel opened since.
+        var popout = root.bar ? root.bar.activePopout : null
+        if (anchorItem && activateCall.serial === root.trayPressSerial
+            && (!popout || popout === activateCall.popout))
+          root.openTrayMenu(item, anchorItem, activateCall.point)
+      } else if (exitCode === 0) {
+        if (current) root.activates[id] = true
+      } else if (exitCode !== 3) {
+        // A timed-out Activate may already have reached the app.
+        item.activate()
+      }
+    }
   }
 
   function trayIconSource(icon) {
@@ -976,6 +1062,10 @@ BarWidget {
       onEntered: if (root.bar) root.bar.showTooltip(trayItemRoot, root.trayTooltip(modelData))
       onExited: if (root.bar) root.bar.hideTooltip(trayItemRoot)
       onPressed: function(mouse) {
+        // The second press of a double-click on an item still being asked
+        // about is the same click, not a new one.
+        if (mouse.button !== Qt.LeftButton || activateCall.item !== trayItemRoot.modelData)
+          root.trayPressSerial++
         if (mouse.button === Qt.RightButton) {
           trayItemRoot.displayMenu(mouse)
           mouse.accepted = true
@@ -989,7 +1079,7 @@ BarWidget {
         } else if (trayItemRoot.modelData.onlyMenu) {
           trayItemRoot.displayMenu(mouse)
         } else {
-          trayItemRoot.modelData.activate()
+          root.activateItem(trayItemRoot.modelData, trayItemRoot, mouse)
         }
       }
       // A double-click's second click lands here, not in onClicked.
