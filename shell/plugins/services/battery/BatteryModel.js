@@ -1,6 +1,8 @@
 function batteryPercentage(device) {
   if (!device || !device.isPresent) return -1
-  return Math.round(Number(device.percentage || 0) * 100)
+  var fraction = Number(device.percentage)
+  if (!(fraction >= 0 && fraction <= 1)) return -1
+  return Math.round(fraction * 100)
 }
 
 // Read the battery's own state, not UPower.onBattery: a dock or charger that supplies less than
