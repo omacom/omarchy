@@ -192,11 +192,28 @@ local function identities_of(monitors)
     end
   end
 
+  -- Connector order compares the port number as a number, so a dock that
+  -- renumbers a pair from DP-5 and DP-8 to DP-6 and DP-10 keeps them in order.
+  local function port(name)
+    local kind, number = name:match("^(.-)(%d+)$")
+    if kind then
+      return kind, tonumber(number)
+    end
+    return name, -1
+  end
+
   local ordered = {}
   for _, monitor in ipairs(monitors) do
     ordered[#ordered + 1] = monitor
   end
-  table.sort(ordered, function(left, right) return left.name < right.name end)
+  table.sort(ordered, function(left, right)
+    local left_kind, left_number = port(left.name)
+    local right_kind, right_number = port(right.name)
+    if left_kind ~= right_kind then
+      return left_kind < right_kind
+    end
+    return left_number < right_number
+  end)
 
   for _, monitor in ipairs(ordered) do
     if not identities[monitor.name] then
