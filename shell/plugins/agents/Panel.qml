@@ -47,7 +47,7 @@ Panel {
   function signOutArgs(line) {
     if (!line || line.localModel || signOutProviders.indexOf(line.providerId) < 0) return []
     if (line.account) return [line.providerId, String(line.account.id)]
-    return ["claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
+    return ["agy", "claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
   }
 
   function forgets(line) {
@@ -428,9 +428,9 @@ Panel {
   // sign-in, which its own login doesn't renew, so trouble there keeps its
   // help text instead of a Sign-in required link.
   readonly property var signInProviders: [
-    { providerId: "claude", providerName: "Claude", group: "subscription" },
-    { providerId: "codex", providerName: "Codex", group: "subscription" },
-    { providerId: "grok", providerName: "Grok", group: "subscription" },
+    { providerId: "claude", providerName: "Claude", group: "subscription", privateAdditional: true },
+    { providerId: "codex", providerName: "Codex", group: "subscription", privateAdditional: true },
+    { providerId: "grok", providerName: "Grok", group: "subscription", privateAdditional: true },
     { providerId: "agy", providerName: "Gemini", group: "subscription" },
     { providerId: "muse", providerName: "Muse", group: "subscription", printsPage: true },
     { providerId: "cursor", providerName: "Cursor", group: "subscription" },
@@ -1103,8 +1103,13 @@ Panel {
     root.focusKeys()
   }
 
+  function usesPrivateBrowser(providerId) {
+    var entry = signInProviders.find(function(p) { return p.providerId === providerId })
+    return !!(entry && entry.privateAdditional)
+  }
+
   function startAdd(label) {
-    beginAdd(addProvider, (addChecks[addProvider] || "") === "additional", false,
+    beginAdd(addProvider, usesPrivateBrowser(addProvider) && (addChecks[addProvider] || "") === "additional", false,
       ["omarchy-agent-account-add", "--events", addProvider].concat(label !== "" ? [label] : []))
   }
 
@@ -1448,7 +1453,7 @@ Panel {
   // add view just like adding one.
   function signInAgain(p, account) {
     if (!supportsSignIn(p) || addStage === "running") return
-    beginAdd(p.providerId, !!account && account.primary !== true, true,
+    beginAdd(p.providerId, usesPrivateBrowser(p.providerId) && !!account && account.primary !== true, true,
       ["omarchy-agent-account-add", "--events", "--reauth",
         account && account.primary !== true ? String(account.id) : ":primary", p.providerId])
   }
@@ -3277,7 +3282,7 @@ Panel {
       }
 
       UsageNote {
-        anchors.left: sectionPlan.visible ? sectionPlan.right : sectionName.right
+        anchors.left: sectionPlan.visible ? sectionPlan.right : (sectionAccount.visible ? sectionAccount.right : sectionName.right)
         anchors.leftMargin: Style.space(8)
         anchors.verticalCenter: sectionName.verticalCenter
         visible: !section.editingName && !section.noteInRow && message !== ""

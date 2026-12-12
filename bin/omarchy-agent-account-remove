@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Forget an agent sign-in, handing a Claude, Codex, or Grok account's sessions to another
+# omarchy:summary=Forget an agent sign-in, handing a Claude, Codex, Grok, or Gemini account's sessions to another
 # omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
 # omarchy:examples=omarchy agent account remove work | omarchy agent account remove codex side | omarchy agent account remove openrouter
 
@@ -18,7 +18,7 @@ while [[ ${1:-} == "--yes" || ${1:-} == "--agent" ]]; do
 done
 
 accounts_provider() {
-  [[ $1 == "claude" || $1 == "codex" || $1 == "grok" ]]
+  [[ $1 == "agy" || $1 == "claude" || $1 == "codex" || $1 == "grok" ]]
 }
 
 has_account() {
@@ -61,8 +61,7 @@ opencode_logout() {
 }
 
 case $provider in
-claude | codex | grok) name=$2 ;;
-agy) name="Gemini" ;;
+agy | claude | codex | grok) name=$2 ;;
 deepseek) name="DeepSeek" ;;
 minimax) name="MiniMax" ;;
 opencode) name="OpenCode" ;;
@@ -77,44 +76,13 @@ if [[ $confirm == "true" && -t 0 ]] && ! gum confirm "Forget $name? You'd have t
   exit 130
 fi
 
-# 0 when the keyring holds Gemini's sign-in, 1 when it doesn't (a quiet
-# miss), 2 when the keyring couldn't be asked (it says why on stderr).
-gemini_in_keyring() {
-  local error
-  if error=$(secret-tool lookup service gemini username antigravity 2>&1 >/dev/null); then
-    return 0
-  elif [[ -z $error ]]; then
-    return 1
-  else
-    return 2
-  fi
-}
-
 hides=true
 case $provider in
-claude | codex | grok)
+agy | claude | codex | grok)
   # The removal says, under the registry's lock, whether it was the last.
   account=$(omarchy-agent-account-state remove "$provider" "$2") || exit 1
   name=$(jq -r .label <<<"$account")
   [[ $(jq -r .last <<<"$account") == "true" ]] || hides=false
-  ;;
-agy)
-  # agy keeps its sign-in in the keyring, or in a file where there's none,
-  # and has no logout of its own.
-  gemini_in_keyring
-  keyring=$?
-  if (( keyring == 2 )); then
-    echo "Couldn't check the keyring for Gemini's sign-in." >&2
-    exit 1
-  elif (( keyring == 0 )); then
-    secret-tool clear service gemini username antigravity 2>/dev/null
-    gemini_in_keyring
-    if (( $? != 1 )); then
-      echo "Couldn't clear Gemini's sign-in from the keyring." >&2
-      exit 1
-    fi
-  fi
-  rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
   ;;
 muse) muse logout >/dev/null || exit 1 ;;
 cursor) cursor-agent logout >/dev/null || exit 1 ;;
