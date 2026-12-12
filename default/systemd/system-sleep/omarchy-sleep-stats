@@ -104,13 +104,23 @@ read_lpi_us() {
 }
 
 read_pmc_slp_s0_us() {
-  if [[ -r $pmc_debug_path/slp_s0_residency_usec ]]; then
-    read_int "$pmc_debug_path/slp_s0_residency_usec" 2>/dev/null || printf '\n'
-  elif [[ -r $amd_pmc_debug_path/s0ix_stats ]]; then
-    awk '/Residency Time:/ { print $3; exit }' "$amd_pmc_debug_path/s0ix_stats" 2>/dev/null || printf '\n'
-  else
-    printf '\n'
-  fi
+  read_int "$pmc_debug_path/slp_s0_residency_usec" 2>/dev/null || printf '\n'
+}
+
+# AMD amd_pmc/s0ix_stats reports per-cycle (non-cumulative) residency for the
+# most recent suspend cycle alongside its S0ix Exit Time stamp. Return
+# "<exit_time>\t<residency_us>" so post can verify the stamp advanced before
+# trusting Residency Time.
+read_amd_s0ix_stats() {
+  [[ -r $amd_pmc_debug_path/s0ix_stats ]] || return 1
+  awk '
+    /S0ix Exit Time:/ { exit_time = $4 }
+    /Residency Time:/ { residency = $3 }
+    END {
+      if (exit_time !~ /^[0-9]+$/) exit 1
+      printf "%s\t%s\n", exit_time, (residency ~ /^[0-9]+$/ ? residency : "")
+    }
+  ' "$amd_pmc_debug_path/s0ix_stats" 2>/dev/null
 }
 
 atomic_write() {
@@ -132,6 +142,10 @@ if [[ $action == "pre" ]]; then
   mode=$(read_sleep_mode)
   lpi_us=$(read_lpi_us)
   pmc_us=$(read_pmc_slp_s0_us)
+  amd_exit=""
+  if amd_stats=$(read_amd_s0ix_stats); then
+    IFS=$'\t' read -r amd_exit _ <<<"$amd_stats"
+  fi
 
   atomic_write "$pre_file" <<EOF
 uptime_us	$uptime_us
@@ -141,6 +155,7 @@ ac_online	$ac_online
 mode	$mode
 lpi_us	$lpi_us
 pmc_us	$pmc_us
+amd_exit	$amd_exit
 EOF
   exit 0
 fi
@@ -148,7 +163,7 @@ fi
 if [[ $action == "post" ]]; then
   [[ -r $pre_file ]] || exit 0
 
-  pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us=""
+  pre_uptime_us="" pre_now_uwh="" pre_full_uwh="" pre_ac="0" pre_mode="" pre_lpi_us="" pre_pmc_us="" pre_amd_exit=""
   while IFS=$'\t' read -r key val; do
     case "$key" in
       uptime_us) pre_uptime_us=$val ;;
@@ -158,6 +173,7 @@ if [[ $action == "post" ]]; then
       mode) pre_mode=$val ;;
       lpi_us) pre_lpi_us=$val ;;
       pmc_us) pre_pmc_us=$val ;;
+      amd_exit) pre_amd_exit=$val ;;
     esac
   done <"$pre_file"
   rm -f "$pre_file"
@@ -169,6 +185,10 @@ if [[ $action == "post" ]]; then
   post_ac=$(read_ac_online)
   post_lpi_us=$(read_lpi_us)
   post_pmc_us=$(read_pmc_slp_s0_us)
+  post_amd_exit="" post_amd_res_us=""
+  if amd_stats=$(read_amd_s0ix_stats); then
+    IFS=$'\t' read -r post_amd_exit post_amd_res_us <<<"$amd_stats"
+  fi
   last_hw_sleep_us=$(read_int "$suspend_stats_path/last_hw_sleep" 2>/dev/null || true)
 
   wall_us=$(( post_uptime_us - pre_uptime_us ))
@@ -186,10 +206,20 @@ if [[ $action == "post" ]]; then
   # wrap outliers where reported hardware sleep exceeds wall time by >5%.
   s0ix_pct=""
   if [[ $pre_mode == "s2idle" ]]; then
+    amd_s0ix_us=""
+    if [[ $pre_amd_exit =~ ^[0-9]+$ && $post_amd_exit =~ ^[0-9]+$ ]]; then
+      if (( post_amd_exit > 0 && post_amd_exit != pre_amd_exit )); then
+        amd_s0ix_us=$post_amd_res_us
+      else
+        amd_s0ix_us=0
+      fi
+    fi
+
     hw_us=""
     for candidate in \
       "${last_hw_sleep_us:-}" \
       "$([[ -n $pre_pmc_us && -n $post_pmc_us ]] && printf '%s' "$(( post_pmc_us - pre_pmc_us ))")" \
+      "$amd_s0ix_us" \
       "$([[ -n $pre_lpi_us && -n $post_lpi_us ]] && printf '%s' "$(( post_lpi_us - pre_lpi_us ))")"; do
       [[ $candidate =~ ^[0-9]+$ ]] || continue
       if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
