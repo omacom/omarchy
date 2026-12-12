@@ -12,6 +12,47 @@ function hasTrackMetadata(player) {
   return !!(player && (player.trackTitle || player.trackArtist || player.trackAlbum || player.trackArtUrl))
 }
 
+// What the bar widget needs before it shows a player at all.
+function hasShownTrack(player) {
+  return !!(player && (player.trackTitle || player.trackArtist))
+}
+
+// A selection slot keeps its first player unless that one would hide the bar and this one would not.
+function prefersShown(current, candidate) {
+  return !current || (!hasShownTrack(current) && hasShownTrack(candidate))
+}
+
+// The player to show when nothing is playing. One the bar would hide, like an idle browser holding
+// art-only metadata, loses to one it would show, unless it is the player the user last chose.
+function idlePlayer(players, preferred, hasPlaybackStream) {
+  var slots = {}
+  for (var i = 0; i < players.length; i++) {
+    var p = players[i]
+    if (!p) continue
+
+    var bucket = hasPlaybackStream(p) ? "stream"
+      : hasTrackMetadata(p) ? "track"
+      : playerCanControl(p) ? "controllable"
+      : hasMetadata(p) ? "identity"
+      : ""
+    if (!bucket) continue
+
+    var slot = bucket + (isProxyPlayer(p) ? "Proxy" : "Player")
+    if (prefersShown(slots[slot], p)) slots[slot] = p
+  }
+
+  var streamPreferred = preferred && hasPlaybackStream(preferred) ? preferred : null
+  var candidates = [streamPreferred, slots.streamPlayer, slots.streamProxy, preferred, slots.trackPlayer, slots.trackProxy, slots.controllablePlayer, slots.controllableProxy, slots.identityPlayer, slots.identityProxy]
+  var fallback = null
+  for (var j = 0; j < candidates.length; j++) {
+    var candidate = candidates[j]
+    if (!candidate) continue
+    if (candidate === preferred || hasShownTrack(candidate)) return candidate
+    if (!fallback) fallback = candidate
+  }
+  return fallback
+}
+
 function playerCanControl(player) {
   return !!(player && (player.canTogglePlaying || player.canPlay || player.canPause || player.canGoNext || player.canGoPrevious))
 }
@@ -93,20 +134,6 @@ function playerKey(player) {
   return String(player.dbusName || player.desktopEntry || player.identity || "")
 }
 
-function trackSignature(player) {
-  if (!player) return ""
-  return [
-    player.trackTitle || "",
-    player.trackArtist || "",
-    player.trackAlbum || "",
-    player.trackArtUrl || ""
-  ].join("\u001f")
-}
-
-function trackChanged(previousSignature, player) {
-  return trackSignature(player) !== String(previousSignature || "")
-}
-
 function labelFor(player) {
   if (!player) return ""
   return player.trackTitle || player.identity || player.desktopEntry || ""
@@ -119,11 +146,37 @@ function osdMessage(player, fallback) {
   return label || fallback
 }
 
+// Whether a skip has landed its player on a track other than the one in skip.message.
+// Browsers clear a track's metadata for a moment mid-skip, so a blank title is not it yet.
+// A browser also has one player for all its tabs, and reports another tab's paused media
+// while the skipping tab stops, so a player that was playing must be playing again.
+function skipLanded(skip, player) {
+  if (!player || !player.trackTitle) return false
+  if (skip.wasPlaying && !player.isPlaying) return false
+  return osdMessage(player, "") !== skip.message
+}
+
+// What a volume key does to the output, by omarchy-audio-output-volume's rules:
+// raise and lower step 5 and clamp to 0..100 (so a boosted sink drops to 100
+// on raise), unmuting as they go; mute-toggle flips mute and keeps the volume.
+function volumeKeyStep(action, percent, muted) {
+  if (action === "raise") return { percent: Math.min(percent + 5, 100), muted: false }
+  if (action === "lower") return { percent: Math.max(percent - 5, 0), muted: false }
+  if (action === "mute-toggle") return { percent: percent, muted: !muted }
+  return null
+}
+
+function volumeOsdIcon(percent, muted) {
+  return muted || percent === 0 ? "volume-muted" : "volume-high"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isProxyPlayer: isProxyPlayer,
     hasMetadata: hasMetadata,
     hasTrackMetadata: hasTrackMetadata,
+    hasShownTrack: hasShownTrack,
+    idlePlayer: idlePlayer,
     playerCanControl: playerCanControl,
     canHandleAction: canHandleAction,
     canCycleSource: canCycleSource,
@@ -134,9 +187,10 @@ if (typeof module !== "undefined") {
     playerAppLabel: playerAppLabel,
     playerHasPlaybackStream: playerHasPlaybackStream,
     playerKey: playerKey,
-    trackSignature: trackSignature,
-    trackChanged: trackChanged,
     labelFor: labelFor,
-    osdMessage: osdMessage
+    osdMessage: osdMessage,
+    skipLanded: skipLanded,
+    volumeKeyStep: volumeKeyStep,
+    volumeOsdIcon: volumeOsdIcon
   }
 }

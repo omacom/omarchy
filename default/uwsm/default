@@ -10,8 +10,37 @@ export TERMINAL=xdg-terminal-exec
 # Used by terminal programs to open files with the selected Omarchy default editor
 export EDITOR="omarchy-launch-editor --inline"
 
-# Use a custom directory for screenshots (remember to make the directory!)
-# export OMARCHY_SCREENSHOT_DIR="$HOME/Pictures/Screenshots"
+# Hyprland 0.57 asks rtkit for realtime scheduling, which caps its main thread
+# at 200 ms of CPU without a break. A single slow kernel call (a monitor probe,
+# a wake from DPMS off, a busy Xwayland game) can cross that cap, and the kernel
+# then SIGKILLs the compositor before its SIGXCPU fallback can run. Remove once
+# hyprwm/Hyprland#16648 is fixed. Set HYPRLAND_NO_RT=0 to opt back in.
+export HYPRLAND_NO_RT=1
+
+# Mesa 26.3 gives GFX6-8 AMD GPUs tiled format modifiers that crash Chromium 158 and Electron's GPU process on Wayland.
+# Offer apps linear buffers there until Chromium 160's fix reaches Chrome and Electron. Unset it to opt out.
+if omarchy-hw-amd-gfx6-8; then
+  export HYPRLAND_EGL_NO_MODIFIERS=1
+fi
+
+# Bitwarden keeps its key in memfd_secret memory, which turns hibernation off while it runs.
+# When every swap a hibernation image can go to is encrypted, let it use locked memory instead.
+if omarchy-hibernation-encrypted; then
+  export SECURE_KEY_CONTAINER_BACKEND=${SECURE_KEY_CONTAINER_BACKEND:-mlock}
+fi
+
+# Use a custom directory for screenshots
+# export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Screenshots"
 
 # Use a custom directory for screenrecordings (remember to make the directory!)
 # export OMARCHY_SCREENRECORD_DIR="$HOME/Videos/Screencasts"
+
+# Tiny, from `omarchy system tiny on` until `omarchy system tiny off`:
+# Hyprland without the shell, autostarts or Xwayland (omarchy-system-tiny).
+if omarchy-system-tiny take; then
+  export OMARCHY_TINY=1
+  # Asked here, not from Hyprland's config, which mustn't wait on a command.
+  if omarchy-battery-present; then
+    export OMARCHY_TINY_BATTERY=1
+  fi
+fi
