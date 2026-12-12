@@ -147,40 +147,273 @@ check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing without saved set
 ' || fail "monitor settings leave monitors.lua alone until something is saved"
 pass "monitor settings leave monitors.lua alone until something is saved"
 
-# On Apple Silicon every monitor rule maps sRGB into the display's own gamut,
-# the panel's port-named rules included, since a rule without cm puts the
-# display back on sRGB. A color choice of a rule's own wins, and nothing changes
-# on a PC, where the display does the mapping itself.
-wide_gamut_rules='
+# On Apple Silicon the built-in panel and Apple's wide-gamut displays map sRGB
+# into their own gamut, whatever port they're on and whenever they're plugged
+# in; every other monitor gets Hyprland's default sRGB. A rule's own cm wins.
+# rule_for picks a monitor's rule the way Hyprland does: a call merges into the
+# output's existing rule, and the latest rule naming the port or matching the
+# description wins, else the latest rule for every monitor. Like Hyprland, it
+# trims the description a rule matches.
+wide_gamut='
 o.shell_quote = function(value) return value end
 o.shell_succeeds = function() return apple end
 package.loaded["default.hypr.wide-gamut"] = nil
 require("default.hypr.wide-gamut")
+function rule_for(name, description)
+  local rules = {}
+  for _, call in ipairs(applied) do
+    local output, merged = call.output or "", {}
+    for i, rule in ipairs(rules) do
+      if rule.output == output then merged = table.remove(rules, i) break end
+    end
+    for key, value in pairs(call) do merged[key] = value end
+    merged.output = output
+    rules[#rules + 1] = merged
+  end
+  for i = #rules, 1, -1 do
+    local desc = rules[i].output:match("^desc:%s*(.-)%s*$")
+    if rules[i].output == name or (desc and description:sub(1, #desc) == desc) then return rules[i] end
+  end
+  for i = #rules, 1, -1 do
+    if rules[i].output == "" then return rules[i] end
+  end
+end
+xdr = "Apple Computer Inc ProDisplayXDR 0x0A110A08"
+studio = "Apple Computer Inc StudioDisplay 0x1114"
+lg = "LG Electronics LG HDR 4K 209NTUWDD710"
+panel = "Apple Computer Inc Apple Panel 9201b950"
+plug("eDP-1", "", { description = panel })
+'
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ ouptut = "DP-2", disabled = true })
+check(#applied == 1 and applied[1].output == nil and applied[1].ouptut == "DP-2",
+  "lets Hyprland reject a rule with a missing output")
+' || fail "monitor rules require an explicit output on Apple Silicon"
+pass "monitor rules require an explicit output on Apple Silicon"
+
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+-- Plugged in after the rules loaded, on any port.
+check(rule_for("eDP-1", panel).cm == "edid", "gives the built-in panel EDID color")
+check(rule_for("DP-1", xdr).cm == "edid" and rule_for("DP-1", xdr).scale == "auto", "gives a Pro Display XDR EDID color and the shared settings")
+check(rule_for("DP-4", studio).cm == "edid", "gives a Studio Display EDID color")
+check(rule_for("DP-5", "Apple Computer Inc Studio XDR 0x1234").cm == "edid" and rule_for("DP-6", "Apple Inc Studio XDR 0x1234").cm == "edid",
+  "gives a Studio XDR EDID color")
+check(rule_for("DP-2", lg).cm ~= "edid", "leaves another monitor on sRGB")
+' || fail "Apple displays get EDID color, other monitors keep sRGB"
+pass "Apple displays get EDID color, other monitors keep sRGB"
+
+# The panel's port-named rules carry no cm: they get EDID color only on an
+# Apple display, and keep a cm chosen in monitors.lua for the description or
+# for every monitor. Port rules still beat the copies of a later "" rule.
+run_lua "apple = true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+plug("DP-3", "", { description = lg })
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "DP-2", scale = 2 })
-hl.monitor({ output = "DP-3", scale = 2, cm = "srgb" })
-'
-run_lua "apple = true $wide_gamut_rules"'
-check(applied[1].cm == "edid" and applied[2].cm == "edid" and applied[2].scale == 2, "gives every rule EDID color")
-check(applied[3].cm == "srgb", "keeps a color choice of its own")
-' || fail "monitors get EDID color on Apple Silicon"
-# The panel'"'"'s port-named rules, loading after monitors.lua, keep a cm chosen
-# there for the monitor'"'"'s description or for every monitor.
-run_lua '
-apple = true
-plug("DP-2", "", { description = "Apple Computer Inc ProDisplayXDR 0x0A110A08" })
-plug("DP-3", "", { description = "Dell Inc. DELL U2723QE" })
-o.shell_quote = function(value) return value end
-o.shell_succeeds = function() return apple end
-require("default.hypr.wide-gamut")
-hl.monitor({ output = "", cm = "srgb" })
+hl.monitor({ output = "DP-3", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).scale == 2, "gives an Apple display'"'"'s port rule EDID color")
+check(rule_for("DP-3", lg).cm == "srgb", "leaves another monitor'"'"'s port rule on sRGB")
+hl.monitor({ output = "", scale = 1.5 })
+check(rule_for("DP-2", xdr).scale == 2, "keeps a port rule ahead of a later rule for every monitor")
+check(rule_for("DP-1", studio).scale == 1.5 and rule_for("DP-1", studio).cm == "edid", "copies a later rule for every monitor to the Apple displays")
+hl.monitor({ output = "DP-3", scale = 2, cm = "edid" })
+check(rule_for("DP-3", lg).cm == "edid", "keeps a color choice of its own")
 hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", cm = "dcip3" })
 hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "dcip3", "keeps the cm chosen for the description, got " .. tostring(rule_for("DP-2", xdr).cm))
+hl.monitor({ output = "", cm = "srgb" })
+check(rule_for("DP-1", studio).cm == "srgb" and rule_for("eDP-1", panel).cm == "srgb", "keeps the cm chosen for every monitor")
+hl.monitor({ output = "", scale = 1.5 })
+check(rule_for("DP-1", studio).cm == "srgb", "keeps the cm chosen for every monitor through a later shared rule")
+' || fail "port rules get EDID color only on Apple displays"
+pass "port rules get EDID color only on Apple displays"
+
+# A port rule loaded before its Apple display was plugged in gets EDID color
+# once the display arrives.
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "srgb", "has no display to check before it is plugged in")
+plug("DP-2", "", { description = xdr })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).scale == 2, "gives the port rule EDID color once the display arrives")
+local count = #applied
+handlers["monitor.added"](monitors[#monitors])
+check(#applied == count, "leaves the rule alone when nothing changed")
+-- Swapped for another monitor on the same port: the merged rule must not keep edid.
+monitors[#monitors].description = lg
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("DP-2", lg).cm == "srgb" and rule_for("DP-2", lg).scale == 2, "puts the port back on sRGB for another monitor")
+' || fail "port rules wait for their monitor"
+pass "port rules wait for their monitor"
+
+# Description rules get EDID color for the monitors they match, connected now
+# or plugged in later.
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc Apple Panel", scale = 2 })
+check(rule_for("eDP-1", panel).cm == "edid" and rule_for("eDP-1", panel).scale == 2,
+  "gives a description rule for the built-in panel EDID color")
+hl.monitor({ output = "desc:LG Electronics", scale = 1 })
+check(rule_for("DP-3", lg).cm == "srgb", "leaves a description rule for another monitor on sRGB")
+hl.monitor({ output = "desc:Apple Computer Inc", scale = 2 })
+plug("DP-2", "", { description = xdr })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("DP-2", xdr).cm == "edid", "gives a broad description rule EDID color once an XDR arrives")
+' || fail "description rules get EDID color on Apple displays"
+pass "description rules get EDID color on Apple displays"
+
+# A description rule that matches no connected display gets EDID color once an
+# Apple display it matches arrives (DP-5 has no rule of its own). A port rule
+# with its own cm still wins over a description rule loaded before it.
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc Pro", scale = 2 })
+hl.monitor({ output = "DP-2", scale = 1.5, cm = "srgb" })
+plug("DP-2", "", { description = xdr })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("DP-2", xdr).cm == "srgb" and rule_for("DP-2", xdr).scale == 1.5, "keeps a later port rule ahead of a rechecked description rule")
+check(rule_for("DP-5", xdr).cm == "edid", "gives a rechecked description rule EDID color")
+hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", cm = "srgb" })
+plug("DP-4", "", { description = studio })
+hl.monitor({ output = "desc:Apple Computer Inc", scale = 2 })
+check(rule_for("DP-4", studio).cm == "edid", "keeps one display'"'"'s cm off a broader description rule")
+' || fail "description rules are rechecked on hotplug and yield to port rules"
+pass "description rules are rechecked on hotplug and yield to port rules"
+
+# A description rule matching an Apple display and another monitor is one
+# rule, so both get EDID color; a later rule for the other monitor's port
+# puts it back on sRGB.
+run_lua "apple = true $wide_gamut"'
+thunderbolt = "Apple Computer Inc Thunderbolt Display 0x9227"
+plug("DP-2", "", { description = xdr })
+plug("DP-3", "", { description = thunderbolt })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).supports_wide_color == -1, "gives the Apple display EDID color")
+check(rule_for("DP-3", thunderbolt).cm == "edid" and rule_for("DP-3", thunderbolt).supports_wide_color == -1,
+  "gives the other monitor the same rule")
 hl.monitor({ output = "DP-3", scale = 2 })
-check(applied[3].cm == "dcip3", "keeps the cm chosen for the monitor'"'"'s description, got " .. tostring(applied[3].cm))
-check(applied[4].cm == "srgb", "keeps the cm chosen for every monitor, got " .. tostring(applied[4].cm))
-' || fail "port rules keep a cm chosen in monitors.lua"
-run_lua "apple = false $wide_gamut_rules"'
-check(applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
+check(rule_for("DP-3", thunderbolt).cm == "srgb" and rule_for("DP-3", thunderbolt).supports_wide_color == 0,
+  "puts the other monitor back on sRGB with a rule of its own")
+check(rule_for("DP-2", xdr).cm == "edid", "keeps the Apple display on EDID color")
+' || fail "a description rule matching mixed monitors gives them all EDID color"
+pass "a description rule matching mixed monitors gives them all EDID color"
+
+# A description rule written with a space after "desc:" is read the way
+# Hyprland reads it, which trims the space.
+run_lua "apple = true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc: Apple Computer Inc Pro", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).scale == 2, "gives a spaced description rule EDID color")
+hl.monitor({ output = "desc: Apple Computer Inc ProDisplay", cm = "srgb" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "srgb", "keeps the cm chosen for a spaced description")
+' || fail "spaced description rules are read as Hyprland reads them"
+pass "spaced description rules are read as Hyprland reads them"
+
+# The replay keeps every field of a port rule, as Hyprland merges them.
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "eDP-1", mode = "3456x2234@120" })
+hl.monitor({ output = "eDP-1", scale = 2 })
+hl.monitor({ output = "", mode = "preferred", scale = 1.5 })
+local rule = rule_for("eDP-1", panel)
+check(rule.mode == "3456x2234@120" and rule.scale == 2 and rule.cm == "edid", "keeps an earlier mode through a later rule for every monitor")
+' || fail "replayed port rules keep every field"
+pass "replayed port rules keep every field"
+
+# A rule for every monitor stays a fallback for the panel and the Apple
+# displays: their own rules stand alone, in either order, as Hyprland keeps
+# them, and still get EDID color. A panel connected after the rules loaded
+# gets the copy then, ahead of its own rule: at startup every panel does,
+# since Hyprland loads the config before it adds any output.
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "eDP-1", mode = "preferred", scale = 2 })
+check(not rule_for("eDP-1", panel).disabled and rule_for("eDP-1", panel).cm == "edid", "keeps the panel on with its own rule loaded after")
+hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", scale = 2 })
+hl.monitor({ output = "", transform = 1 })
+check(rule_for("eDP-1", panel).transform == nil and rule_for("eDP-1", panel).scale == 2, "keeps a later rule for every monitor off the panel'"'"'s rule")
+check(not rule_for("DP-2", xdr).disabled and rule_for("DP-2", xdr).transform == nil and rule_for("DP-2", xdr).cm == "edid",
+  "keeps an Apple display'"'"'s description rule standing alone")
+check(rule_for("DP-1", studio).disabled and rule_for("DP-1", studio).cm == "edid", "still copies the rule for every monitor to the Apple displays")
+' || fail "a rule for every monitor stays a fallback for Apple displays"
+run_lua "apple = true $wide_gamut"'
+monitors = {}
+hl.monitor({ output = "", mode = "preferred", scale = 1.5, transform = 1 })
+hl.monitor({ output = "eDP-1", scale = 2 })
+plug("eDP-1", "", { description = panel })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("eDP-1", panel).transform == nil and rule_for("eDP-1", panel).scale == 2 and rule_for("eDP-1", panel).cm == "edid",
+  "keeps the panel'"'"'s own rule ahead of a copy made when it arrives")
+' || fail "a panel connected later keeps its own rule standing alone"
+run_lua "apple = true $wide_gamut"'
+monitors = {}
+hl.monitor({ output = "", mode = "preferred", scale = 1.5 })
+plug("eDP-1", "", { description = panel })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("eDP-1", panel).scale == 1.5 and rule_for("eDP-1", panel).cm == "edid", "gives a panel connected later the copy with EDID color")
+' || fail "a panel connected later gets EDID color"
+pass "a rule for every monitor stays a fallback for Apple displays"
+
+# A rule of the user's never shares a name with a copy, so neither merges into
+# the other: not one named exactly as a copy would be, in either order, nor
+# one with the space after "desc:".
+for output in "desc:Apple Computer Inc ProDisplayXDR" "desc: Apple Computer Inc ProDisplayXDR"; do
+  run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "'"$output"'", scale = 2 })
+hl.monitor({ output = "", transform = 1 })
+check(not rule_for("DP-2", xdr).disabled and rule_for("DP-2", xdr).transform == nil and rule_for("DP-2", xdr).scale == 2,
+  "keeps a rule loaded after the copy standing alone")
+check(rule_for("DP-1", studio).disabled and rule_for("DP-1", studio).transform == 1, "still copies the rule for every monitor")
+' || fail "a rule named like a copy stands alone when loaded after it ($output)"
+  run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "'"$output"'", scale = 2 })
+hl.monitor({ output = "", disabled = true, transform = 1 })
+check(not rule_for("DP-2", xdr).disabled and rule_for("DP-2", xdr).transform == nil and rule_for("DP-2", xdr).scale == 2,
+  "keeps a rule loaded before the copy standing alone")
+' || fail "a rule named like a copy stands alone when loaded before it ($output)"
+done
+pass "a rule of the user's never shares a name with a copy"
+
+# EDID color the wrapper gives maps sRGB into the display's gamut without
+# turning on wide-gamut signalling: Hyprland labels the edid preset BT.2020.
+# A cm or supports_wide_color set in monitors.lua is left as chosen, and a
+# display swapped off a port doesn't leave its setting on the port's rule.
+run_lua "apple = true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("eDP-1", panel).supports_wide_color == -1, "turns off wide-gamut signalling for the panel'"'"'s EDID color")
+check(rule_for("DP-2", xdr).supports_wide_color == -1, "turns it off for an Apple display'"'"'s port rule")
+check(rule_for("DP-1", studio).supports_wide_color == -1, "turns it off for an Apple display'"'"'s copy")
+check(rule_for("DP-3", lg).supports_wide_color ~= -1, "leaves it alone for another monitor")
+hl.monitor({ output = "eDP-1", scale = 2, cm = "edid" })
+check(rule_for("eDP-1", panel).supports_wide_color ~= -1, "leaves it alone for a cm chosen for the port")
+hl.monitor({ output = "DP-2", supports_wide_color = 1 })
+check(rule_for("DP-2", xdr).cm == "edid" and rule_for("DP-2", xdr).supports_wide_color == 1, "keeps a supports_wide_color chosen in monitors.lua")
+hl.monitor({ output = "", cm = "edid" })
+check(rule_for("DP-1", studio).cm == "edid" and rule_for("DP-1", studio).supports_wide_color ~= -1, "leaves it alone for a cm chosen for every monitor")
+' || fail "EDID color the wrapper gives keeps wide-gamut signalling off"
+run_lua "apple = true $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "DP-2", scale = 2 })
+plug("DP-2", "", { description = xdr })
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("DP-2", xdr).supports_wide_color == -1, "turns it off once an Apple display arrives")
+monitors[#monitors].description = lg
+handlers["monitor.added"](monitors[#monitors])
+check(rule_for("DP-2", lg).cm == "srgb" and rule_for("DP-2", lg).supports_wide_color ~= -1, "puts it back for another monitor on the port")
+' || fail "EDID color the wrapper gives keeps wide-gamut signalling off"
+pass "EDID color the wrapper gives keeps wide-gamut signalling off"
+
+run_lua "apple = false $wide_gamut"'
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(#applied == 2 and applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
 ' || fail "monitors keep sRGB off Apple Silicon"
-pass "monitors get EDID color only on Apple Silicon"
+pass "monitors keep sRGB off Apple Silicon"
