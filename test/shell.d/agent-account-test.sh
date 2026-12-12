@@ -167,7 +167,7 @@ echo '{"theme":"custom:omarchy"}' >"$HOME/.claude/settings.json"
 pass "a machine with one account launches exactly as before"
 
 list=$(omarchy-agent-account-list claude --json)
-[[ $(jq -c '.[0].accounts | map({id, label, plan, email, active, primary})' <<<"$list") == '[{"id":"main","label":"Main","plan":"Max 20x","email":"me@example.com","active":true,"primary":true}]' ]] ||
+[[ $(jq -c '.[0].accounts | map({id, label, plan, email, active, primary})' <<<"$list") == '[{"id":"main","label":"Main","plan":"Ultra","email":"me@example.com","active":true,"primary":true}]' ]] ||
   fail "the existing login is listed as the primary account" "$list"
 pass "the existing login is listed as the primary account"
 
@@ -590,6 +590,30 @@ found = state.grok_identity(home)
 assert found["plan"] == "" and found["email"] == "odd@example.com", found
 PY
 pass "a Grok settings cache of the wrong shape reads as no plan"
+
+# The account list follows the profile when the login still has the old tier.
+(
+  export HOME="$test_tmp/ultra-home" XDG_STATE_HOME="$test_tmp/ultra-state"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"oauthAccount":{"accountUuid":"u-ultra","organizationRateLimitTier":"default_claude_max_20x"}}' >"$HOME/.claude.json"
+  printf '%s\n' '{"claudeAiOauth":{"subscriptionType":"max","rateLimitTier":"default_claude_max_5x"}}' >"$HOME/.claude/.credentials.json"
+  list=$(omarchy-agent-account-list claude --json)
+  [[ $(jq -r '.[0].accounts[] | select(.primary).plan' <<<"$list") == "Ultra" ]] ||
+    fail "the Claude account list uses the refreshed tier when the profile has no plan name" "$list"
+
+  printf '%s\n' '{"oauthAccount":{"accountUuid":"u-ultra","planDisplayName":"Ultra"}}' >"$HOME/.claude.json"
+  printf '%s\n' '{"claudeAiOauth":{"subscriptionType":"pro","rateLimitTier":"default_claude_pro"}}' >"$HOME/.claude/.credentials.json"
+  list=$(omarchy-agent-account-list claude --json)
+  [[ $(jq -r '.[0].accounts[] | select(.primary).plan' <<<"$list") == "Ultra" ]] ||
+    fail "the Claude account list uses the display name when a Pro login upgrades" "$list"
+
+  printf '%s\n' '{"oauthAccount":{"organizationRateLimitTier":"default_claude_max_20x"}}' >"$HOME/.claude.json"
+  printf '%s\n' '{}' >"$HOME/.claude/.credentials.json"
+  list=$(omarchy-agent-account-list claude --json)
+  [[ -z $(jq -r '.[0].accounts[] | select(.primary).plan' <<<"$list") ]] ||
+    fail "a signed-out profile does not show an Ultra plan" "$list"
+)
+pass "the Claude account list follows refreshed plan details"
 
 # ------------------------------------------------------------ panel add flow
 

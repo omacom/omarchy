@@ -151,6 +151,9 @@ def read_json(path: Path) -> Any:
 def plan_label(tier: str, subscription: str) -> str:
   match = re.search(r"max_(\d+x)", tier or "", re.IGNORECASE)
   if match:
+    # Individual Max 20x is now called Ultra; the raw fields still say max_20x.
+    if match.group(1).lower() == "20x" and subscription.lower() in ("max", ""):
+      return "Ultra"
     return "Max " + match.group(1)
   if subscription:
     return subscription[0].upper() + subscription[1:]
@@ -173,11 +176,27 @@ def identity(provider: str, home: Path) -> dict[str, str]:
   if provider == "claude":
     account = (read_json(claude_account_file(home)) or {}).get("oauthAccount") or {}
     login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
+    subscription = str(login.get("subscriptionType") or "")
+    tier = str(login.get("rateLimitTier") or "")
+    profile_tier = str(account.get("userRateLimitTier") or account.get("organizationRateLimitTier") or "")
+    # The refreshed profile can know the Ultra tier before the saved login does.
+    if subscription.lower() == "max" and re.search(r"max_(\d+x)", profile_tier, re.IGNORECASE):
+      tier = profile_tier
+    if subscription.lower() == "pro" and account.get("organizationType") == "claude_max" and profile_tier == "default_claude_max_20x":
+      tier, subscription = profile_tier, "max"
+    plan = plan_label(tier, subscription)
+    # The login keeps the subscription it was made with, so an individual plan
+    # upgraded since, Pro to Ultra say, takes its name from the profile.
+    name = account.get("planDisplayName")
+    if isinstance(name, str):
+      name = " ".join(name.split())
+    if subscription.lower() in ("pro", "max") and isinstance(name, str) and 0 < len(name) <= 32 and name.isprintable():
+      plan = name
     return {
       "accountId": str(account.get("accountUuid") or ""),
       "email": str(account.get("emailAddress") or ""),
       "org": str(account.get("organizationName") or ""),
-      "plan": plan_label(str(login.get("rateLimitTier") or ""), str(login.get("subscriptionType") or "")),
+      "plan": plan,
     }
 
   if provider == "grok":
