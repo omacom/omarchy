@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import signal
 import subprocess
 import tempfile
@@ -822,6 +823,52 @@ def _launch_detached(cmd: list[str]) -> None:
   )
 
 
+def _agent_confirmation_question(agent_id: str, transcript: str) -> str:
+  # One short line per fact: gum confirm does not wrap, so the prompt has to stay narrow.
+  heard = " ".join(transcript.split())[:200]
+  return f"Omarchy Voice heard:\n\"{heard}\"\nRun {agent_id} with full access to this machine?"
+
+
+def confirm_desktop_action(question: str, timeout: float = 30.0) -> bool:
+  """Ask the person at the desktop before a voice turn gets full-access agent execution.
+
+  A floating Omarchy terminal runs `gum confirm` with the transcript on screen; anything but an
+  explicit "Allow" within `timeout` seconds (dismissed, timed out, terminal could not open) is a
+  refusal, so the caller keeps the read-only agent mode. Returns True only on confirmation.
+  """
+  fd, answer_path = tempfile.mkstemp(prefix="omarchy-voice-confirm-", suffix=".txt")
+  os.close(fd)
+  try:
+    question = "\n".join(" ".join(line.split()) for line in question.splitlines() if line.strip())[:400]
+    # --default=false matters: gum treats a timeout as "the selected option", and without it a timed-out
+    # prompt exits 0, i.e. as if the person had chosen Allow.
+    script = (
+      f"if gum confirm --timeout {timeout:g}s --default=false --affirmative \"Allow\" --negative \"Read-only\" "
+      f"{shlex.quote(question)}; then printf yes > {shlex.quote(answer_path)}; "
+      f"else printf no > {shlex.quote(answer_path)}; fi"
+    )
+    try:
+      _launch_detached(["omarchy-launch-floating-terminal-with-presentation", script])
+    except OSError:
+      return False
+    # The floating terminal is a separate session with no completion signal, so the answer file is
+    # the only channel back; poll it briefly rather than blocking the engine's capture loop.
+    deadline = time.monotonic() + timeout + 10.0
+    while time.monotonic() < deadline:
+      try:
+        if os.path.getsize(answer_path) > 0:
+          return Path(answer_path).read_text(encoding="utf-8").strip() == "yes"
+      except OSError:
+        pass
+      time.sleep(0.2)
+    return False
+  finally:
+    try:
+      os.unlink(answer_path)
+    except OSError:
+      pass
+
+
 _BUILTIN_APP_LAUNCHERS: dict[str, tuple[list[str], str]] = {
   "browser": (["omarchy-launch-browser"], "browser"),
   "web browser": (["omarchy-launch-browser"], "browser"),
@@ -1372,6 +1419,11 @@ AGENT_READONLY_SYSTEM_PROMPT = (
   "Do not modify files or run state-changing commands. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
+AGENT_UNCONFIRMED_SYSTEM_PROMPT = (
+  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop. The user has not confirmed full "
+  "access for this request, so answer it in strict read-only mode. Do not modify files or run state-changing commands. "
+  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
+)
 VOICE_AGENTS = ("claude", "codex")
 
 
@@ -1394,15 +1446,21 @@ class DefaultAgentBrain:
     agent_id: str,
     allow_desktop_actions: bool = True,
     cwd: Path | None = None,
+    confirm_desktop_actions: Callable[[str], bool] | None = None,
   ) -> None:
     self.agent_id = agent_id
     self.allow_desktop_actions = allow_desktop_actions
     self.cwd = cwd
+    self.confirm_desktop_actions = confirm_desktop_actions
     self.name = f"agent:{agent_id}"
 
-  def _build_command(self, prompt: str, temp_img: Path | None = None) -> list[str] | None:
+  def _build_command(
+    self, prompt: str, temp_img: Path | None = None, allow_desktop: bool | None = None
+  ) -> list[str] | None:
+    if allow_desktop is None:
+      allow_desktop = self.allow_desktop_actions
     if self.agent_id == "claude" and shutil.which("claude"):
-      if self.allow_desktop_actions:
+      if allow_desktop:
         return ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
       return [
         "claude",
@@ -1417,7 +1475,7 @@ class DefaultAgentBrain:
       ]
     if self.agent_id == "codex" and shutil.which("codex"):
       cmd = ["codex", "exec", "--skip-git-repo-check"]
-      if self.allow_desktop_actions:
+      if allow_desktop:
         cmd.append("--dangerously-bypass-approvals-and-sandbox")
       else:
         cmd.extend(["--sandbox", "read-only"])
@@ -1436,13 +1494,28 @@ class DefaultAgentBrain:
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
   ) -> Iterator[str]:
-    sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
+    # Full-access agent runs are the one voice action that can change anything on the machine, so a
+    # local session asks the person at the desktop first (a remote session is already read-only).
+    allow_desktop = self.allow_desktop_actions
+    if allow_desktop and self.confirm_desktop_actions is not None:
+      try:
+        question = _agent_confirmation_question(self.agent_id, user_text)
+        allow_desktop = bool(self.confirm_desktop_actions(question))
+      except Exception:
+        allow_desktop = False
+    if allow_desktop:
+      sys_prompt = AGENT_SYSTEM_PROMPT
+    elif self.allow_desktop_actions:
+      # Local session that was not confirmed: same read-only agent, but the user is right here.
+      sys_prompt = AGENT_UNCONFIRMED_SYSTEM_PROMPT
+    else:
+      sys_prompt = AGENT_READONLY_SYSTEM_PROMPT
     lines = [sys_prompt, ""]
     for turn in history[-6:]:
       role = "User" if turn.get("role") == "user" else "Assistant"
       lines.append(f"{role}: {turn.get('content', '')}")
     temp_img: Path | None = None
-    if image_jpeg and self.allow_desktop_actions:
+    if image_jpeg and allow_desktop:
       fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
       try:
         os.fchmod(fd, 0o600)
@@ -1455,7 +1528,7 @@ class DefaultAgentBrain:
       lines.append(f"User: {user_text}")
     prompt = "\n".join(lines)
 
-    cmd = self._build_command(prompt, temp_img=temp_img)
+    cmd = self._build_command(prompt, temp_img=temp_img, allow_desktop=allow_desktop)
     if cmd is None:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
@@ -1465,6 +1538,8 @@ class DefaultAgentBrain:
         yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
       return
 
+    if self.allow_desktop_actions and not allow_desktop:
+      yield "I didn't get your confirmation for full access, so I'm running this read-only."
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
     proc = subprocess.Popen(
       cmd,
@@ -2323,8 +2398,15 @@ def _resolve_default_agent_id() -> str:
   return agent_id
 
 
-def resolve_brain(allow_desktop_actions: bool = True):
-  """Pick fast local router -> default agent when available; else local text model or default agent."""
+def resolve_brain(
+  allow_desktop_actions: bool = True,
+  confirm_desktop_actions: Callable[[str], bool] | None = None,
+):
+  """Pick fast local router -> default agent when available; else local text model or default agent.
+
+  `confirm_desktop_actions` is asked before the agent runs with full access (voice sessions pass the
+  desktop confirmation prompt; tests and non-interactive callers leave it None).
+  """
   local = discover_local_model()
   router = discover_router_model()
   agent_id = _resolve_default_agent_id()
@@ -2332,7 +2414,9 @@ def resolve_brain(allow_desktop_actions: bool = True):
   if router is not None:
     vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
     if agent_id:
-      agent_brain = DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
+      agent_brain = DefaultAgentBrain(
+        agent_id, allow_desktop_actions=allow_desktop_actions, confirm_desktop_actions=confirm_desktop_actions
+      )
     elif vision_brain is not None:
       agent_brain = vision_brain
     else:
@@ -2351,4 +2435,6 @@ def resolve_brain(allow_desktop_actions: bool = True):
     raise RuntimeError(
       "No voice brain available: start a local text model (`omarchy models use best text`) or sign in to an agent."
     )
-  return DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
+  return DefaultAgentBrain(
+    agent_id, allow_desktop_actions=allow_desktop_actions, confirm_desktop_actions=confirm_desktop_actions
+  )

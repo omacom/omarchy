@@ -32,6 +32,7 @@ from .audio import (
 from .brain import (
   SpokenProseChunker,
   _resolve_default_agent_id,
+  confirm_desktop_action,
   discover_local_model,
   resolve_brain,
   try_local_reflex,
@@ -1446,7 +1447,12 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         client.connect()
         if is_session_locked():
           return 0
-        brain = resolve_brain(allow_desktop_actions=not endpoint.remote)
+        # A local microphone proves nothing about who spoke, so full-access agent runs from a voice turn
+        # wait for the person at the desktop; remote sessions are read-only as before.
+        brain = resolve_brain(
+          allow_desktop_actions=not endpoint.remote,
+          confirm_desktop_actions=None if endpoint.remote else confirm_desktop_action,
+        )
         overlay = ShellOverlayBridge(rdir)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)

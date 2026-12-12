@@ -64,6 +64,7 @@ PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
 import http.server
 import json
 import os
+import shlex
 import socket
 from pathlib import Path
 import struct
@@ -83,6 +84,7 @@ from omarchy_voice.brain import (
   _has_local_dictate_intent,
   _wait_for_app_focus,
   _open_app_tool,
+  confirm_desktop_action,
   _phonetic_similarity,
   discover_local_model,
   discover_router_model,
@@ -1479,6 +1481,86 @@ try:
   assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
 finally:
   os.chdir(old_cwd)
+  os.environ["PATH"] = old_path
+
+# --- Regression: a local voice turn is confirmed on the desktop before the agent gets full access ---
+os.environ["PATH"] = f"{agent_bin}:{old_path}"
+try:
+  # Declined or timed out: the agent runs read-only although desktop actions are allowed for this session
+  declined = DefaultAgentBrain("codex", allow_desktop_actions=True, confirm_desktop_actions=lambda text: False)
+  reply = "".join(declined.stream_reply("delete the build folder", []))
+  rec_declined = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "--dangerously-bypass-approvals-and-sandbox" not in rec_declined["argv"], rec_declined
+  assert "--sandbox" in rec_declined["argv"] and "read-only" in rec_declined["argv"], rec_declined
+  assert "read-only" in reply, reply
+  assert "has not confirmed full access" in rec_declined["argv"][-1], rec_declined["argv"][-1][:80]
+  # A confirmation prompt that cannot be shown is a refusal too
+  def failing_prompt(_text: str) -> bool:
+    raise RuntimeError("no terminal available")
+  "".join(
+    DefaultAgentBrain("codex", allow_desktop_actions=True, confirm_desktop_actions=failing_prompt).stream_reply("x", [])
+  )
+  rec_error = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "--dangerously-bypass-approvals-and-sandbox" not in rec_error["argv"], rec_error
+  # Confirmed: full access, exactly as before. The prompt names the agent and what was heard.
+  asked: list[str] = []
+  confirmed = DefaultAgentBrain(
+    "codex", allow_desktop_actions=True, confirm_desktop_actions=lambda text: asked.append(text) or True
+  )
+  "".join(confirmed.stream_reply("fix the failing test", []))
+  rec_ok = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "--dangerously-bypass-approvals-and-sandbox" in rec_ok["argv"], rec_ok
+  assert asked[0] == 'Omarchy Voice heard:\n"fix the failing test"\nRun codex with full access to this machine?', asked
+  # No prompt hook (tests, non-interactive callers): behavior is unchanged
+  "".join(DefaultAgentBrain("codex", allow_desktop_actions=True).stream_reply("x", []))
+  rec_default = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "--dangerously-bypass-approvals-and-sandbox" in rec_default["argv"], rec_default
+finally:
+  os.environ["PATH"] = old_path
+
+# --- Regression: the desktop confirmation prompt itself (floating terminal + gum confirm) ---
+confirm_bin = tmp / "confirm-bin"
+confirm_bin.mkdir()
+confirm_script_file = tmp / "confirm-script.txt"
+(confirm_bin / "omarchy-launch-floating-terminal-with-presentation").write_text(
+  f"""#!/usr/bin/env bash
+# Stand-in for the floating terminal: record the script it was asked to run, then answer like gum would
+printf '%s\\n' "$1" >> {confirm_script_file!s}
+if [[ "$1" == *"printf yes > "* ]]; then
+  answer_file="${{1#*printf yes > }}"
+  answer_file="${{answer_file%%;*}}"
+  printf '%s' "$OMARCHY_TEST_CONFIRM_ANSWER" > "$answer_file"
+fi
+""",
+  encoding="utf-8",
+)
+(confirm_bin / "omarchy-launch-floating-terminal-with-presentation").chmod(0o755)
+os.environ["PATH"] = f"{confirm_bin}:{old_path}"
+try:
+  transcript = "Delete the build folder; it's 'fine' \"really\" $(rm -rf /tmp/x)"
+  os.environ["OMARCHY_TEST_CONFIRM_ANSWER"] = "yes"
+  assert confirm_desktop_action(f"Omarchy Voice wants to run codex with full access: {transcript}") is True
+  os.environ["OMARCHY_TEST_CONFIRM_ANSWER"] = "no"
+  assert confirm_desktop_action("Allow full access?") is False
+  shown = confirm_script_file.read_text(encoding="utf-8").splitlines()
+  assert len(shown) == 2, shown
+  # gum's --timeout needs a unit (a bare "30" makes gum exit at once: a silent refusal), and without
+  # --default=false a timed-out prompt exits 0, i.e. as if the person had chosen Allow.
+  assert all(
+    "gum confirm --timeout 30s --default=false --affirmative \"Allow\" --negative \"Read-only\" " in line
+    for line in shown
+  ), shown
+  assert all("then printf yes > " in line and "else printf no > " in line for line in shown), shown
+  # The transcript is one shell-quoted argument, never shell syntax of its own
+  question = f"Omarchy Voice wants to run codex with full access: {transcript}"
+  assert shown[0].count("rm -rf /tmp/x") == 1, shown
+  assert f"Read-only\" {shlex.quote(question)}; then printf yes > " in shown[0], shown
+  assert f"Read-only\" {shlex.quote('Allow full access?')}; then printf yes > " in shown[1], shown
+  # Without the floating terminal the answer is a refusal
+  os.environ["PATH"] = old_path
+  assert confirm_desktop_action("Allow full access?") is False
+finally:
+  os.environ.pop("OMARCHY_TEST_CONFIRM_ANSWER", None)
   os.environ["PATH"] = old_path
 
 # --- Regression: DefaultAgentBrain never runs agents it has no voice wiring for (e.g. pi) ---
