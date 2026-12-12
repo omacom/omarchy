@@ -425,6 +425,7 @@ function networkFailureReason(reason, needsCredentials, reasons, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
   if (needsCredentials && reason === r.NoSecrets) return t("network.passphraseRequired", "Passphrase required")
+  if (needsCredentials && r.PassphraseRejected !== undefined && reason === r.PassphraseRejected) return t("network.invalidPassphrase", "Invalid passphrase")
   if (needsCredentials && reason === r.WifiAuthTimeout) return t("network.wrongPassword", "Wrong password")
   if (reason === r.WifiNetworkLost) return t("network.networkLost", "Network lost")
   if (reason === r.WifiClientDisconnected) return t("network.disconnected", "Disconnected")

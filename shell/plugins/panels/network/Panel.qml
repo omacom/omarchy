@@ -98,6 +98,7 @@ Panel {
   property string actionKind: ""  // "connect" | "disconnect" | "forget"
   property string failureSsid: ""
   property string failureReason: ""
+  property var failureCode: -1  // the connectionFailReasons value behind failureReason
   property string failureKind: ""  // the actionKind that failed
   property string passwordSsid: ""
   property string passwordText: ""
@@ -110,7 +111,10 @@ Panel {
     WifiAuthTimeout: ConnectionFailReason.WifiAuthTimeout,
     WifiNetworkLost: ConnectionFailReason.WifiNetworkLost,
     WifiClientDisconnected: ConnectionFailReason.WifiClientDisconnected,
-    WifiClientFailed: ConnectionFailReason.WifiClientFailed
+    WifiClientFailed: ConnectionFailReason.WifiClientFailed,
+    // Not NetworkManager's: omarchy-network-wifi refused the passphrase
+    // before NetworkManager saw it.
+    PassphraseRejected: "passphraseRejected"
   })
 
   // True while any wifi action is mid-flight. Rows
@@ -924,6 +928,7 @@ Panel {
     wifiAction.timedOut = false
     failureSsid = actionSsid
     failureKind = actionKind
+    failureCode = reason
     failureReason = networkFailureReason(reason, requiresCredentials(network.security))
     actionSsid = ""
     actionKind = ""
@@ -1033,9 +1038,14 @@ Panel {
         // Give NetworkManager's own connectionFailed signal a short head start
         // so specific reasons (Wrong password, reprompt) win over a generic fallback.
         wifiActionFailDelay.failedSsid = ssid
-        wifiActionFailDelay.failedReason = errText.indexOf("Secrets were required") >= 0
-          ? root.connectionFailReasons.NoSecrets
-          : -1
+        // Exit 2 is the CLI's usage error; with a passphrase in the message
+        // it refused the passphrase itself, so no wrong-password guess.
+        if (exitCode === 2 && /passphrase/i.test(errText))
+          wifiActionFailDelay.failedReason = root.connectionFailReasons.PassphraseRejected
+        else if (errText.indexOf("Secrets were required") >= 0)
+          wifiActionFailDelay.failedReason = root.connectionFailReasons.NoSecrets
+        else
+          wifiActionFailDelay.failedReason = -1
         wifiActionFailDelay.restart()
       }
     }
@@ -1044,7 +1054,7 @@ Panel {
   Timer {
     id: wifiActionFailDelay
     property string failedSsid: ""
-    property int failedReason: -1
+    property var failedReason: -1
     interval: 750
     repeat: false
     onTriggered: {
@@ -1060,6 +1070,7 @@ Panel {
         actionTimeout.stop()
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
+        root.failureCode = reason
         root.failureReason = root.networkFailureReason(reason, false)
         root.actionSsid = ""
         root.actionKind = ""
@@ -2294,7 +2305,9 @@ Panel {
           anchors.fill: parent
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
-          text: row.isFailed ? Commons.I18n.t("network.wrongPassword") : Commons.I18n.t("network.connecting")
+          text: !row.isFailed ? Commons.I18n.t("network.connecting")
+            : root.failureCode === root.connectionFailReasons.PassphraseRejected ? root.failureReason
+            : Commons.I18n.t("network.wrongPassword")
           color: row.isFailed ? root.bar.urgent : root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
