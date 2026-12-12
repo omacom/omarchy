@@ -1,0 +1,128 @@
+#!/bin/bash
+
+# omarchy:summary=Sync the generated Omarchy theme to the Antigravity desktop app
+# omarchy:hidden=true
+
+set -euo pipefail
+
+source_path="$HOME/.local/state/omarchy/current/theme/antigravity.json"
+theme_name_path="$HOME/.local/state/omarchy/current/theme.name"
+config_dir="${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/config}"
+config_path="$config_dir/config.json"
+
+# Do not create state for an app the person has not set up.
+[[ -d $config_dir ]] || exit 0
+
+# Theme setters release this lock before running app helpers. Hold it through
+# publication so a setter cannot swap the source directory mid-read and an
+# older helper cannot publish after a newer helper.
+exec {theme_lock}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
+flock "$theme_lock"
+
+if [[ ! -f $source_path ]]; then
+  exit 0
+fi
+
+palette=$(<"$source_path")
+
+if ! jq -e '
+  def rgb: type == "string" and test("^#[0-9a-fA-F]{6}$");
+  type == "object" and
+  (.mode == "dark" or .mode == "light") and
+  (.background | rgb) and (.foreground | rgb) and (.accent | rgb) and
+  (if has("preset") then (.preset | type == "string") else true end)
+' <<<"$palette" >/dev/null 2>&1; then
+  echo "Skipping Antigravity theme: generated colors are invalid or unresolved." >&2
+  exit 0
+fi
+
+resolve_preset() {
+  local slug="$1"
+  local mode="$2"
+
+  if [[ $mode == "light" ]]; then
+    case "$slug" in
+      catppuccin*) echo "Catppuccin" ;;
+      everforest*) echo "Everforest" ;;
+      gruvbox*) echo "Gruvbox Material" ;;
+      one-light* | onelight*) echo "One Light" ;;
+      solarized*) echo "Solarized Light" ;;
+      *) echo "" ;;
+    esac
+  else
+    case "$slug" in
+      catppuccin*) echo "Catppuccin" ;;
+      dracula*) echo "Dracula" ;;
+      everforest*) echo "Everforest" ;;
+      gruvbox*) echo "Gruvbox Material" ;;
+      monokai*) echo "Monokai" ;;
+      nord*) echo "Nord" ;;
+      one-dark* | onedark*) echo "One Dark Pro" ;;
+      solarized*) echo "Solarized Dark" ;;
+      tokyo-night* | tokyonight*) echo "Tokyo Night" ;;
+      vesper*) echo "Vesper" ;;
+      *) echo "" ;;
+    esac
+  fi
+}
+
+IFS=$'\t' read -r mode background foreground accent has_preset preset_override < <(
+  jq -r '[.mode, .background, .foreground, .accent, (if has("preset") then "1" else "0" end), (.preset // "")] | @tsv' <<<"$palette"
+)
+
+if [[ $has_preset == "1" ]]; then
+  preset="$preset_override"
+else
+  theme_slug=""
+  if [[ -f $theme_name_path ]]; then
+    theme_slug=$(<"$theme_name_path")
+  fi
+  theme_slug="${theme_slug,,}"
+  theme_slug="${theme_slug// /-}"
+  preset=$(resolve_preset "$theme_slug" "$mode")
+fi
+
+if [[ $mode == "light" ]]; then
+  theme_mode="THEME_MODE_LIGHT"
+  seeds_key="customThemeSeedsLight"
+else
+  theme_mode="THEME_MODE_DARK"
+  seeds_key="customThemeSeedsDark"
+fi
+
+base_json="{}"
+if [[ -f $config_path ]]; then
+  if ! jq empty "$config_path" >/dev/null 2>&1; then
+    echo "Skipping Antigravity theme: $config_path is not valid JSON." >&2
+    exit 0
+  fi
+  base_json=$(<"$config_path")
+fi
+
+config_tmp=$(mktemp "$config_dir/.config.json.XXXXXX")
+trap 'rm -f "$config_tmp"' EXIT
+chmod 600 "$config_tmp"
+
+jq \
+  --arg themeMode "$theme_mode" \
+  --arg seedsKey "$seeds_key" \
+  --arg bg "$background" \
+  --arg fg "$foreground" \
+  --arg primary "$accent" \
+  --arg preset "$preset" \
+  '.userSettings = (.userSettings // {}) |
+   .userSettings.themeMode = $themeMode |
+   .userSettings[$seedsKey] = {
+     background: $bg,
+     foregroundOverride: $fg,
+     primary: $primary,
+     preset: $preset
+   }' <<<"$base_json" >"$config_tmp"
+
+if [[ -f $config_path ]] && cmp -s "$config_tmp" "$config_path"; then
+  exit 0
+fi
+
+# Antigravity's language_server watches config.json via fsnotify and retints
+# open windows live without a restart.
+mv -f "$config_tmp" "$config_path"
