@@ -29,6 +29,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -141,6 +142,16 @@ def login_home(provider: str, registry: dict[str, Any], account: dict[str, Any])
 # --------------------------------------------------------------- identity
 
 
+def claude_profile(home: Path) -> dict[str, Any]:
+  config = read_json(claude_account_file(home))
+  profile = config.get("oauthAccount") if isinstance(config, dict) else None
+  return profile if isinstance(profile, dict) else {}
+
+
+def claude_id(home: Path) -> str:
+  return str(claude_profile(home).get("accountUuid") or "")
+
+
 def read_json(path: Path) -> Any:
   try:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -171,7 +182,7 @@ def jwt_claims(token: str) -> dict[str, Any]:
 # display-safe fields come out; an empty accountId means nobody is signed in.
 def identity(provider: str, home: Path) -> dict[str, str]:
   if provider == "claude":
-    account = (read_json(claude_account_file(home)) or {}).get("oauthAccount") or {}
+    account = claude_profile(home)
     login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
     return {
       "accountId": str(account.get("accountUuid") or ""),
@@ -194,6 +205,21 @@ def identity(provider: str, home: Path) -> dict[str, str]:
     "org": "",
     "plan": plan[0].upper() + plan[1:] if plan else "",
   }
+
+
+def refresh_identities(provider: str, registry: dict[str, Any]) -> list[dict[str, str]]:
+  accounts = registry["accounts"]
+  identities = [identity(provider, login_home(provider, registry, account)) for account in accounts]
+  for account, found in zip(accounts, identities):
+    previous = account.get("accountId")
+    current = found["accountId"]
+    # A direct Claude login can change a home to a subscription another home
+    # already holds. Keep the original identity so reauth can restore it.
+    if provider in SEATED and previous and current and previous != current:
+      if sum(login["accountId"] == current for login in identities) > 1:
+        continue
+    account.update(found)
+  return identities
 
 
 # Grok keeps one login per issuer in auth.json, and the plan only in the
@@ -412,10 +438,9 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
     settle(provider, registry)
     # Each home is asked who it is now, not trusted from when it was added: a
     # `claude auth login` run by hand in ~/.claude changes the primary.
-    for account in registry["accounts"]:
-      account.update(identity(provider, login_home(provider, registry, account)))
-    for account in registry["accounts"]:
-      if account.get("accountId") == found["accountId"]:
+    identities = refresh_identities(provider, registry)
+    for account, current in zip(registry["accounts"], identities):
+      if current["accountId"] == found["accountId"]:
         shutil.rmtree(pending, ignore_errors=True)
         if found["email"]:
           raise AccountError(tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", account["label"], found["email"]))
@@ -557,15 +582,13 @@ def rename(provider: str, target: str, label: str) -> dict[str, Any]:
     return dict(account)
 
 
-# Save who each home is signed in as now. A login run in a home, through the
-# panel or the CLI, changes it, and the usage records take their names and
-# emails from here.
+# Save who each home is signed in as, keeping the previous identity when a
+# direct login duplicates another registered Claude account.
 def refresh(provider: str) -> None:
   recover(provider)
   with Locked(provider) as registry:
     settle(provider, registry)
-    for account in registry["accounts"]:
-      account.update(identity(provider, login_home(provider, registry, account)))
+    refresh_identities(provider, registry)
 
 
 # Makes an account active and, for Claude, moves its login into ~/.claude so
@@ -840,9 +863,24 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       account = find(registry, target)
       if not account:
         raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
-      if account.get("accountId") and account["accountId"] != found["accountId"]:
-        raise AccountError(tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", found["email"] or found["accountId"], label_of(account)))
       home = login_home(provider, registry, account)
+      expected = account.get("accountId")
+      signed_in = claude_id(home)
+      if expected and expected != found["accountId"]:
+        if signed_in == expected and any(
+          other is not account and claude_id(login_home(provider, registry, other)) == expected
+          for other in registry["accounts"]
+        ):
+          if home == primary_home(provider):
+            login = "env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME= claude auth login"
+          else:
+            login = "env " + shlex.join([f"CLAUDE_CONFIG_DIR={home}", "claude", "auth", "login"])
+          raise AccountError(tr("omarchy-i18n agents.reauthSharedLogin", "%1 shares a Claude sign-in with another account. To restore it, run %2", label_of(account), login))
+        raise AccountError(tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", found["email"] or found["accountId"], label_of(account)))
+      if signed_in != found["accountId"]:
+        for other in registry["accounts"]:
+          if other is not account and claude_id(login_home(provider, registry, other)) == found["accountId"]:
+            raise AccountError(tr("omarchy-i18n agents.reauthAlreadySignedIn", "This Claude sign-in is already in %1. Use that account instead.", label_of(other)))
       if home != primary_home(provider):
         prepare_store(provider, account)
       with LockDirs(claude_locks([home])):
