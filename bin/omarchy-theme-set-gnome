@@ -44,6 +44,14 @@ set_if_changed cursor-theme "$cursor_theme"
 # Xcursor environment variables are read at compositor startup. Reload the
 # running cursor manager so the selected light/dark variant takes effect now.
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-  hyprctl setcursor "$cursor_theme" 24
+  cursor_size=${HYPRCURSOR_SIZE:-}
+  if [[ ${XCURSOR_SIZE:-} =~ ^[1-9][0-9]*$ ]] && [[ -z $cursor_size || ( $cursor_size == "24" && $XCURSOR_SIZE != "24" ) ]]; then
+    cursor_size=$XCURSOR_SIZE
+  fi
+  if [[ ! $cursor_size =~ ^[1-9][0-9]*$ ]]; then
+    cursor_size=$(gsettings get org.gnome.desktop.interface cursor-size 2>/dev/null | tr -dc '0-9')
+  fi
+  [[ $cursor_size =~ ^[1-9][0-9]*$ ]] || cursor_size=24
+  hyprctl setcursor "$cursor_theme" "$cursor_size"
   hyprctl eval "hl.env(\"XCURSOR_THEME\", \"$cursor_theme\", true)"
 fi

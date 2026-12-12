@@ -132,6 +132,7 @@ TestCase {
 
     // Reloading an empty or partial theme must not keep colors from the previous one.
     Commons.Color.loadColors('mode = "light"\n')
+    compare(Commons.Color.mode, "light")
     compare(String(Commons.Color.foreground), "#cacccc")
     compare(String(Commons.Color.background), "#101315")
     compare(String(Commons.Color.accent), "#cacccc")
@@ -141,6 +142,13 @@ TestCase {
     compare(String(Commons.Color.urgent), "#a55555")
     compare(String(Commons.Color.warning), "#c4a35a")
     compare(String(Commons.Color.muted), "#cacccc")
+
+    Commons.Color.loadColors('background = "#ffffff"\n')
+    compare(Commons.Color.mode, "light")
+    Commons.Color.loadColors('background = "#101315"\n')
+    compare(Commons.Color.mode, "dark")
+    Commons.Color.loadColors('theme_type = "light"\n')
+    compare(Commons.Color.mode, "light")
 
     // Explicit keys still beat Base24 aliases regardless of key order.
     Commons.Color.loadColors(

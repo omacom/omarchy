@@ -753,6 +753,7 @@ chmod +x "$FAKE_BIN/hyprctl"
 printf 'Yaru-blue\n' >"$CURRENT_THEME/icons.theme"
 GSETTINGS_LOG="$PI_TMPDIR/gsettings.log" HYPRCTL_LOG="$PI_TMPDIR/hyprctl.log" \
   HYPRLAND_INSTANCE_SIGNATURE=test-instance DBUS_SESSION_BUS_ADDRESS="unix:path=$PI_TMPDIR/bus" \
+  XCURSOR_SIZE=36 HYPRCURSOR_SIZE=24 \
   PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-gnome"
 rm "$CURRENT_THEME/icons.theme"
 grep -q 'org.gnome.desktop.interface color-scheme prefer-light' "$PI_TMPDIR/gsettings.log" || fail "gnome sync reads mode from colors.toml"
@@ -762,8 +763,8 @@ grep -qx 'set org.gnome.desktop.interface icon-theme Adwaita' "$PI_TMPDIR/gsetti
 pass "gnome sync gives every theme the Adwaita icons"
 grep -qx 'set org.gnome.desktop.interface cursor-theme capitaine-cursors' "$PI_TMPDIR/gsettings.log" ||
   fail "light themes use the dark Capitaine cursor"
-grep -qx 'setcursor capitaine-cursors 24' "$PI_TMPDIR/hyprctl.log" ||
-  fail "light themes update the running Hyprland cursor"
+grep -qx 'setcursor capitaine-cursors 36' "$PI_TMPDIR/hyprctl.log" ||
+  fail "light themes keep the custom Xcursor size when updating Hyprland"
 grep -qx 'eval hl.env("XCURSOR_THEME", "capitaine-cursors", true)' "$PI_TMPDIR/hyprctl.log" ||
   fail "light themes update the environment for newly launched apps"
 pass "light themes use the dark Capitaine cursor in GTK and Hyprland"
@@ -773,11 +774,12 @@ sed -i 's/^mode = "light"$/mode = "dark"/' "$CURRENT_THEME/colors.toml"
 : >"$PI_TMPDIR/hyprctl.log"
 GSETTINGS_LOG="$PI_TMPDIR/gsettings.log" HYPRCTL_LOG="$PI_TMPDIR/hyprctl.log" \
   HYPRLAND_INSTANCE_SIGNATURE=test-instance DBUS_SESSION_BUS_ADDRESS="unix:path=$PI_TMPDIR/bus" \
+  XCURSOR_SIZE=24 HYPRCURSOR_SIZE=40 \
   PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-gnome"
 grep -qx 'set org.gnome.desktop.interface cursor-theme capitaine-cursors-light' "$PI_TMPDIR/gsettings.log" ||
   fail "dark themes use the white Capitaine cursor"
-grep -qx 'setcursor capitaine-cursors-light 24' "$PI_TMPDIR/hyprctl.log" ||
-  fail "dark themes update the running Hyprland cursor"
+grep -qx 'setcursor capitaine-cursors-light 40' "$PI_TMPDIR/hyprctl.log" ||
+  fail "dark themes keep the custom Hyprcursor size when updating Hyprland"
 grep -qx 'eval hl.env("XCURSOR_THEME", "capitaine-cursors-light", true)' "$PI_TMPDIR/hyprctl.log" ||
   fail "dark themes update the environment for newly launched apps"
 pass "dark themes use the white Capitaine cursor in GTK and Hyprland"
