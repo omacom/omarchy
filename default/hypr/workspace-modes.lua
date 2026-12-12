@@ -125,6 +125,16 @@ local function usable_area(monitor)
   }
 end
 
+local function window_spot(window)
+  local at, size = window.at, window.size
+  return { x = at.x, y = at.y, width = size.x, height = size.y }
+end
+
+local function inside(spot, area)
+  return spot.x >= area.x and spot.x + spot.width <= area.x + area.width
+    and spot.y >= area.y and spot.y + spot.height <= area.y + area.height
+end
+
 -- A workspace floated with windows on it keeps its arrangement: each window
 -- comes loose where it was tiled, drawn in a little and lowered to make room
 -- for its titlebar, so nothing lands on top of anything else.
@@ -134,19 +144,26 @@ end
 -- nothing else is tiled -- and one not wholly in view take a comfortable size
 -- in the middle instead, stepped from the last so they do not stack exactly on
 -- each other.
-local function place(window, spot)
+local function place(window, spot, keep_size)
   local monitor = window.monitor
   if not monitor or not monitor.width then
     return
   end
 
   local area = usable_area(monitor)
-  local in_view = spot.x >= area.x and spot.x + spot.width <= area.x + area.width
-    and spot.y >= area.y and spot.y + spot.height <= area.y + area.height
+  local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+  if keep_size then
+    local restored = window_spot(window)
+    restored.y = restored.y - titlebar
+    restored.height = restored.height + titlebar
+    if inside(restored, area) then
+      return
+    end
+  end
+
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
-  if in_view and not fills then
-    local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+  if inside(spot, area) and not fills then
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -184,24 +201,26 @@ end
 -- already floating and leave them to be stranded when the mode ends. Each
 -- one's tiled spot is read then too, as the rest of the workspace is laid out
 -- again each time a window leaves it.
-local function float_for_mode(windows)
+local function float_for_mode(windows, leaving_fullscreen)
   local claiming = {}
 
   for _, window in ipairs(windows) do
     set_on_floating_workspace(window, true)
 
     if not window.floating and (window.fullscreen or 0) == 0 then
+      local keep_size = leaving_fullscreen and o.has_tag(window, FLOATED_TAG)
       set_claimed(window, true)
       table.insert(claiming, {
         window = window,
-        spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
+        keep_size = keep_size,
+        spot = window_spot(window),
       })
     end
   end
 
   for _, claim in ipairs(claiming) do
     set_floating(claim.window, true)
-    place(claim.window, claim.spot)
+    place(claim.window, claim.spot, claim.keep_size)
   end
 end
 
@@ -354,7 +373,7 @@ local function unmaximize_others(window)
 end
 
 -- The workspace is passed in when a window is still on its way to it.
-local function arrange(windows, workspace)
+local function arrange(windows, workspace, leaving_fullscreen)
   local floating = {}
   local mine = claimed()
 
@@ -370,7 +389,7 @@ local function arrange(windows, workspace)
     end
   end
 
-  float_for_mode(floating)
+  float_for_mode(floating, leaving_fullscreen)
 end
 
 -- Windows arrive by opening and by being carried in, and a window rule only ever
@@ -397,11 +416,11 @@ local function watch()
     end, { type = "oneshot", timeout = 1 })
   end)
 
-  -- A fullscreen window is left as it is, so it is arranged once it comes back
-  -- out: a tiled one leaving fullscreen on a floating workspace floats then.
+  -- A tiled window floats when it comes back out of fullscreen. If the mode
+  -- has already floated it, keep its restored size if it fits on this monitor.
   hl.on("window.fullscreen", function(window)
     hl.timer(function()
-      arrange({ window })
+      arrange({ window }, nil, true)
     end, { type = "oneshot", timeout = 1 })
   end)
 end
