@@ -103,6 +103,8 @@ verify_progress() {
 }
 
 setup_fingerprint() {
+  local packages libfprint_owner
+
   echo -e "\e[32mSetting up fingerprint scanner for authentication.\n\e[0m"
 
   # Bail before installing anything if there's no reader to talk to.
@@ -111,21 +113,43 @@ setup_fingerprint() {
     exit 1
   fi
 
-  # libfprint-git tracks upstream ahead of the Arch release, so a new reader only
-  # needs a pin bump in omarchy-pkgs. It conflicts with stock libfprint, and
-  # --noconfirm answers that prompt with N; --ask 4 accepts the replacement in
-  # one transaction, so a failed install leaves the existing driver in place.
-  packages=(libfprint-git fprintd usbutils)
+  # A Validity/Synaptics reader (e.g. the ThinkPad T480/X1C6 06cb:009a) can't be
+  # driven by libfprint at all; it needs python-validity's reverse-engineered
+  # driver plus open-fprintd from the AUR.
+  if omarchy-hw-fingerprint-validity; then
+    if omarchy-pkg-missing python-validity; then
+      echo "Installing the python-validity driver from the AUR..."
+      local install_validity=(omarchy-pkg-aur-add python-validity)
+      if omarchy-pkg-present fprintd; then
+        echo "The Validity client conflicts with stock fprintd. Confirm its replacement when prompted."
+        install_validity=(yay -S --needed --useask=false -- python-validity)
+      fi
+      if ! "${install_validity[@]}" || omarchy-pkg-missing python-validity; then
+        echo -e "\e[31mFailed to install python-validity. Resolve the package error, then run setup again.\e[0m" >&2
+        exit 1
+      fi
+    fi
+    echo "Starting fingerprint daemons..."
+    # suspend-hotfix restarts both daemons on ExecStart, so starting it now
+    # would kill the enroll below with Remote peer disconnected. Enable it for
+    # future suspends, but only start the two daemons.
+    sudo systemctl enable open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service
+    sudo systemctl start open-fprintd.service python3-validity.service
+    packages=(usbutils)
+  else
+    # libfprint-git tracks upstream ahead of the Arch release, so a new reader only
+    # needs a pin bump in omarchy-pkgs. It conflicts with stock libfprint, and
+    # --noconfirm answers that prompt with N; --ask 4 accepts the replacement in
+    # one transaction, so a failed install leaves the existing driver in place.
+    packages=(libfprint-git fprintd usbutils)
 
-  # --ask 4 accepts any replacement, not just the stock-libfprint one it was
-  # written for. Readers libfprint cannot drive at all run on a TOD stack instead
-  # — a libfprint fork plus a vendor blob — and that fork provides libfprint too,
-  # so this would remove the only driver they have without asking. Check who owns
-  # the library: the TOD packages are named differently per vendor.
-  libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
-  if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
-    echo -e "\e[33mlibfprint is provided by $libfprint_owner; keeping it and skipping libfprint-git.\e[0m"
-    packages=(fprintd usbutils)
+    # --ask 4 also accepts replacing a vendor TOD fork, which provides the same
+    # library. Keep it: those readers rely on the vendor's driver.
+    libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
+    if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
+      echo -e "\e[33mlibfprint is provided by $libfprint_owner; keeping it and skipping libfprint-git.\e[0m"
+      packages=(fprintd usbutils)
+    fi
   fi
 
   if omarchy-pkg-missing "${packages[@]}"; then
@@ -309,6 +333,12 @@ remove_fingerprint() {
   remove_lock_fingerprint_pam
   remove_resume_hook
 
+  # Validity/Synaptics readers run a python-validity daemon and an open-fprintd
+  # bus owner; stop both on the way out (the units may not exist on machines
+  # that only ever had the libfprint stack).
+  echo "Stopping fingerprint daemons..."
+  sudo systemctl disable --now open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service 2>/dev/null || true
+
   sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"
 
   # A platform that turned its reader on for setup turns it off again. Failing to
@@ -319,7 +349,7 @@ remove_fingerprint() {
   fi
 
   echo "Removing fingerprint packages..."
-  omarchy-pkg-drop fprintd libfprint libfprint-git
+  omarchy-pkg-drop fprintd libfprint libfprint-git fprintd-clients fprintd-clients-git open-fprintd python-validity
 
   echo -e "\e[32mFingerprint authentication and $fingerprint_user's local saved fingerprints have been removed.\e[0m"
 }
