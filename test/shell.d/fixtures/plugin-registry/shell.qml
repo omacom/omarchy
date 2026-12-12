@@ -196,6 +196,23 @@ ShellRoot {
     root.assertTrue(root.config.bar.id === undefined, "disabling active bar options resets to built-in")
     root.assertTrue(registry.isEnabled("omarchy.bar"), "built-in bar option returns after reset")
 
+    registry.setEnabled("local.bar", true)
+    registry.setEnabled("third.bar", true)
+    root.assertEqual(root.config.bar.previousId, "local.bar", "selecting a bar remembers the bar it replaces")
+    registry.setEnabled("third.bar", false)
+    root.assertEqual(root.config.bar.id, "local.bar", "disabling the selected bar returns to the previous bar")
+    root.assertTrue(root.config.bar.previousId === undefined, "returning to the previous bar forgets it")
+    root.config.bar.previousId = "gone.bar"
+    registry.setEnabled("third.bar", true)
+    root.assertEqual(root.config.bar.previousId, "local.bar", "a new selection replaces a stale previous bar")
+    root.config.bar.previousId = "gone.bar"
+    registry.setEnabled("third.bar", false)
+    root.assertTrue(root.config.bar.id === undefined, "a previous bar that is no longer installed falls back to the built-in")
+    registry.setEnabled("third.bar", true)
+    root.assertTrue(root.config.bar.previousId === undefined, "selecting from the built-in bar remembers nothing")
+    registry.setEnabled("third.bar", false)
+    root.assertTrue(root.config.bar.id === undefined, "without a previous bar, disabling resets to built-in as before")
+
     registry.setEnabled("third.panel", true)
     root.assertDeepEqual(root.config.plugins, [{ id: "third.panel" }], "enabling third-party panels writes plugins array")
     root.assertTrue(registry.isEnabled("third.panel"), "enabled third-party panels are found")

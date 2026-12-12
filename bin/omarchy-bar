@@ -168,10 +168,16 @@ cmd_use() {
   fi
   bar_option_exists "$plugin" || fail "$plugin is not a known bar option; run 'omarchy plugin list'"
 
+  # Keep bar.previousId as plugin enable does: the bar this one replaces,
+  # and nothing when leaving or returning to the built-in bar.
   if [[ $plugin == "omarchy.bar" ]]; then
-    commit "$NORMALIZE | del(.bar.id)"
+    commit "$NORMALIZE | del(.bar.id) | del(.bar.previousId)"
   else
-    commit "$NORMALIZE | .bar.id = \$plugin" --arg plugin "$plugin"
+    commit "$NORMALIZE | (.bar.id // \"\") as \$current
+      | if \$current == \"\" then del(.bar.previousId)
+        elif \$current != \$plugin then .bar.previousId = \$current
+        else . end
+      | .bar.id = \$plugin" --arg plugin "$plugin"
   fi
 }
 
