@@ -3,6 +3,22 @@ local paths = require("default.hypr.paths")
 -- Gum styling in ANSI palette colors, so it follows the terminal's theme.
 require("default.hypr.gum")
 
+-- Pick the cursor variant before Hyprland starts its Wayland and XWayland apps.
+local function shellQuote(value)
+  return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
+local cursorTheme = "capitaine-cursors"
+local colorsFile = paths.state_home .. "/omarchy/current/theme/colors.toml"
+local modeCommand = io.popen(
+  "omarchy-theme-color --file " .. shellQuote(colorsFile) .. " mode 2>/dev/null"
+)
+if modeCommand then
+  if modeCommand:read("*l") == "dark" then cursorTheme = "capitaine-cursors-light" end
+  modeCommand:close()
+end
+hl.env("XCURSOR_THEME", cursorTheme)
+
 -- Cursor size.
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
