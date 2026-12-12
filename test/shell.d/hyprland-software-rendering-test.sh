@@ -304,3 +304,78 @@ touch "$test_tmp/home/.local/state/omarchy/toggles/animations-without-gpu"
 expect_config "animations=true blur=false shadow=false" "Appearance turns animations back on in a CPU session"
 expect_config "animations=true blur=true shadow=false" "Appearance brings the Glassy bar's blur back in a CPU session" bar-glassy
 pass "turning animations on in Appearance lifts the CPU session's defaults"
+
+# A glassy bar or dock turns blur on for the whole session, which also blurs
+# behind every window that doesn't declare itself opaque. Replays windows.lua,
+# the user's looknfeel.lua and the saved toggles, as hyprland.lua loads them,
+# and prints whether the rule that keeps windows unblurred ends up on.
+window_blur_rule() {
+  local user_blur="$1" toggle state
+  shift
+  state="$test_tmp/blur-state"
+  rm -rf "$state"
+  mkdir -p "$state/omarchy/toggles/hypr" "$test_tmp/blur-runtime"
+  for toggle in "$@"; do
+    cp "$ROOT/default/hypr/toggles/$toggle.lua" "$state/omarchy/toggles/hypr/"
+  done
+  HOME="$test_tmp/home" XDG_STATE_HOME="$state" XDG_RUNTIME_DIR="$test_tmp/blur-runtime" HYPRLAND_INSTANCE_SIGNATURE="$signature" \
+    OMARCHY_PATH="$ROOT" USER_BLUR="$user_blur" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local values, rules = {}, {}
+local function merge(target, source)
+  for key, value in pairs(source) do
+    if type(value) == "table" and next(value) ~= nil and #value == 0 then
+      target[key] = type(target[key]) == "table" and target[key] or {}
+      merge(target[key], value)
+    else
+      target[key] = value
+    end
+  end
+end
+hl = setmetatable({
+  config = function(config) merge(values, config) end,
+  get_config = function(key)
+    local value = values
+    for part in key:gmatch("[^.]+") do
+      value = type(value) == "table" and value[part] or nil
+    end
+    return value
+  end,
+  -- A named rule is registered once and later calls with its name change it.
+  window_rule = function(rule)
+    if rule.name then
+      rules[rule.name] = rules[rule.name] or {}
+      merge(rules[rule.name], rule)
+    end
+  end,
+  get_windows = function() return {} end,
+}, { __index = function() return function() end end })
+
+require("default.hypr.helpers")
+hl.config({ decoration = { blur = { enabled = false } } })
+require("default.hypr.windows")
+if os.getenv("USER_BLUR") == "true" then
+  hl.config({ decoration = { blur = { enabled = true } } })
+end
+require("default.hypr.toggles")
+local rule = rules["omarchy-layer-glass-no-window-blur"]
+print(rule and tostring(rule.enabled) or "missing")
+LUA
+}
+
+expect_window_blur_rule() {
+  local expected="$1" description="$2" output
+  shift 2
+  output=$(window_blur_rule "$@")
+  [[ $output == "$expected" ]] || fail "$description" "$output"
+}
+
+rm -f "$marker"
+rm -f "$test_tmp/home/.local/state/omarchy/toggles/animations-without-gpu"
+expect_window_blur_rule false "without a Glassy toggle, windows keep their blur" false
+expect_window_blur_rule true "a glassy bar keeps windows unblurred" false bar-glassy
+expect_window_blur_rule true "a glassy dock keeps windows unblurred" false dock-glassy
+expect_window_blur_rule false "Glassy windows keep windows blurred" false bar-glassy window-glassy
+expect_window_blur_rule false "Glassy windows alone keep windows blurred" false window-glassy
+expect_window_blur_rule false "blur from the user's looknfeel.lua keeps windows blurred" true bar-glassy
+pass "a glassy bar or dock leaves windows unblurred unless Glassy windows or the user turned blur on"
