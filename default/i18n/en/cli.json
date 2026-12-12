@@ -447,6 +447,8 @@
   "theme.commandsFailed": "%1 failed. See %2",
   "theme.noBackground": "No background was found for theme",
   "theme.notAppliedEverywhere": "Theme not applied everywhere",
+  "theme.partNotApplied": "Part of %1 was not applied",
+  "theme.refusedFiles": "An installed theme cannot supply: %1",
   "theme.removeExtraTitle": "Remove extra theme",
   "theme.removed": "Theme removed",
   "theme.repoPlaceholder": "Git repo URL (https or git@host:org/repo.git)",
