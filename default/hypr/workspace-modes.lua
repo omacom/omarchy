@@ -534,7 +534,6 @@ local function titlebars()
   })
 
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
-
   -- A titlebar over an app's own frame would be a second header, and overlays
   -- meant to sit on top of everything else stay bare. A Chromium browser drops
   -- its frame when set to use the system title bar, and asks the compositor
