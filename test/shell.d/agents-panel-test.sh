@@ -790,3 +790,111 @@ const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 JS
+
+# Synced aggregation drops stale previous-day today* counters from offline
+# machines while keeping their recentDays and lifetime totals intact.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+const safeDeviceIdSrc = source.match(/function safeDeviceId\([^]*?\n  \}/)[0]
+const start = source.indexOf('function numberValue')
+const end = source.indexOf('function providerSnapshot')
+assert(start > 0 && end > start, 'agents Main.qml exposes its sync aggregation helpers')
+const RealDate = Date
+const fixedNow = new RealDate(2026, 10, 28, 12, 0, 0)
+class FixedDate extends RealDate {
+  constructor(...args) {
+    super(...(args.length === 0 ? [fixedNow.getTime()] : args))
+  }
+  static now() { return fixedNow.getTime() }
+}
+const agg = new Function(
+  'Quickshell', 'root', 'Date',
+  safeDeviceIdSrc + '\n' + source.slice(start, end) + '\nreturn { recentDateStrings, aggregateSnapshots }'
+)({ env: () => '' }, { detectedHostname: '' }, FixedDate)
+
+const dates = agg.recentDateStrings()
+const today = dates[dates.length - 1]
+const yesterday = dates[dates.length - 2]
+const [yYear, yMonth, yDay] = yesterday.split('-').map(Number)
+const yesterdayIso = new RealDate(yYear, yMonth - 1, yDay, 12, 0, 0).toISOString()
+const todayIso = fixedNow.toISOString()
+const bucket = (inputTokens, outputTokens) => ({ inputTokens, outputTokens, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 })
+
+const merged = agg.aggregateSnapshots([
+  {
+    deviceId: 'laptop', updatedAt: yesterdayIso,
+    providers: {
+      claude: {
+        providerName: 'Claude', scope: 'device',
+        todayPrompts: 40, todaySessions: 5, todayTotalTokens: 500000, todayTokensByModel: { opus: 500000 },
+        totalPrompts: 100, totalSessions: 12, activeDays: 3, activeDates: [yesterday],
+        recentDays: [{ date: yesterday, messageCount: 500000 }],
+        modelUsage: { opus: bucket(400000, 100000) }
+      },
+      fireworks: {
+        providerName: 'Fireworks', scope: 'account',
+        todayTotalTokens: 500000, todayTokensByModel: { deepseek: 500000 },
+        recentDays: [{ date: yesterday, messageCount: 500000 }],
+        modelUsage: { deepseek: bucket(500000, 0) }
+      }
+    }
+  },
+  {
+    deviceId: 'desktop', updatedAt: todayIso,
+    providers: {
+      claude: {
+        providerName: 'Claude', scope: 'device',
+        todayPrompts: 2, todaySessions: 1, todayTotalTokens: 1000, todayTokensByModel: { sonnet: 1000 },
+        totalPrompts: 50, totalSessions: 4, activeDays: 1, activeDates: [today],
+        recentDays: [{ date: yesterday, messageCount: 250 }, { date: today, messageCount: 1000 }],
+        modelUsage: { sonnet: bucket(800, 200) }
+      },
+      fireworks: {
+        providerName: 'Fireworks', scope: 'account',
+        todayTotalTokens: 0, todayTokensByModel: {},
+        recentDays: [{ date: yesterday, messageCount: 500000 }, { date: today, messageCount: 0 }],
+        modelUsage: { deepseek: bucket(500000, 0) }
+      }
+    }
+  }
+])
+
+const claude = merged.providers.claude
+assertEqual(claude.todayTotalTokens, 1000, 'device-scoped sync excludes stale previous-day todayTotalTokens')
+assertEqual(claude.todayPrompts, 2, 'device-scoped sync excludes stale previous-day todayPrompts')
+assertEqual(claude.todaySessions, 1, 'device-scoped sync excludes stale previous-day todaySessions')
+assertDeepEqual(claude.todayTokensByModel, { sonnet: 1000 }, 'device-scoped sync excludes stale previous-day todayTokensByModel')
+assertEqual(claude.totalPrompts, 150, 'device-scoped sync still sums lifetime totalPrompts across days')
+assertEqual(claude.totalSessions, 16, 'device-scoped sync still sums lifetime totalSessions across days')
+assertDeepEqual(Object.keys(claude.modelUsage).sort(), ['opus', 'sonnet'], 'device-scoped sync preserves lifetime modelUsage from previous-day snapshots')
+assertEqual(claude.recentDays.find(d => d.date === yesterday).messageCount, 500250, 'device-scoped sync keeps yesterday recentDays from offline machine')
+assertEqual(claude.recentDays.find(d => d.date === today).messageCount, 1000, 'device-scoped sync keeps today recentDays from active machine')
+
+const fireworks = merged.providers.fireworks
+assertEqual(fireworks.todayTotalTokens, 0, 'account-scoped sync excludes stale previous-day todayTotalTokens')
+assertDeepEqual(fireworks.todayTokensByModel, {}, 'account-scoped sync excludes stale previous-day todayTokensByModel')
+assertEqual(fireworks.recentDays.find(d => d.date === yesterday).messageCount, 500000, 'account-scoped sync keeps yesterday recentDays')
+
+// Empty recentDays falls back to snapshot.updatedAt; undated snapshots never
+// contribute stale today* counters, while lifetime totals still merge.
+const fallback = agg.aggregateSnapshots([
+  { deviceId: 'old-box', updatedAt: yesterdayIso, providers: { codex: { todayPrompts: 10, todaySessions: 2, todayTotalTokens: 9000, todayTokensByModel: { gpt: 9000 }, totalPrompts: 20, recentDays: [] } } },
+  { deviceId: 'new-box', updatedAt: todayIso, providers: { codex: { todayPrompts: 3, todaySessions: 1, todayTotalTokens: 400, todayTokensByModel: { gpt: 400 }, totalPrompts: 30, recentDays: [] } } },
+  { deviceId: 'undated-box', providers: { codex: { todayPrompts: 99, todaySessions: 9, todayTotalTokens: 99000, totalPrompts: 5, recentDays: [] } } }
+])
+assertEqual(fallback.providers.codex.todayPrompts, 3, 'empty recentDays falls back to updatedAt for todayPrompts')
+assertEqual(fallback.providers.codex.todaySessions, 1, 'empty recentDays falls back to updatedAt for todaySessions')
+assertEqual(fallback.providers.codex.todayTotalTokens, 400, 'empty recentDays falls back to updatedAt for todayTotalTokens')
+assertDeepEqual(fallback.providers.codex.todayTokensByModel, { gpt: 400 }, 'empty recentDays falls back to updatedAt for todayTokensByModel')
+assertEqual(fallback.providers.codex.totalPrompts, 55, 'empty recentDays fallback still merges lifetime totalPrompts')
+
+// A snapshot written after midnight still trusts a provider's own recentDays
+// date if that collector has not re-scanned today yet.
+const midnightLag = agg.aggregateSnapshots([
+  { deviceId: 'awake-box', updatedAt: todayIso, providers: { claude: { todayPrompts: 5, todaySessions: 1, todayTotalTokens: 7000, todayTokensByModel: { opus: 7000 }, recentDays: [{ date: yesterday, messageCount: 7000 }] } } }
+])
+assertEqual(midnightLag.providers.claude.todayTotalTokens, 0, 'recentDays ending yesterday overrides a post-midnight snapshot updatedAt')
+assertEqual(midnightLag.providers.claude.todayPrompts, 0, 'recentDays ending yesterday drops stale todayPrompts despite post-midnight updatedAt')
+assertEqual(midnightLag.providers.claude.recentDays.find(d => d.date === yesterday).messageCount, 7000, 'post-midnight snapshot still keeps yesterday recentDays')
+JS
