@@ -3,6 +3,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
+import "Calendars.js" as Calendars
 
 // The clock's calendar popup: a month grid with ISO week numbers, built to
 // sit beside the weather panel — same hero-over-detail composition, same
@@ -35,23 +36,40 @@ Panel {
   property date today: new Date()
   readonly property string todayKey: Model.keyForDate(today)
 
-  // The month on screen. Stepping moves this and nothing else: the grid is
-  // a read-out, not a picker, so there is no per-day cursor to keep in sync.
-  property int viewYear: today.getFullYear()
-  property int viewMonth: today.getMonth()
+  // ---- Calendars. The primary one lays out the grid and names the month;
+  //      the secondary one, if any, sits small under each day. Both come
+  //      from shell.json, and the panel writes them back when clicked.
+  readonly property string primaryCalendar: Calendars.normalizedId(setting("primaryCalendar", "gregorian"), "gregorian", false)
+  readonly property string secondaryCalendar: {
+    var id = Calendars.normalizedId(setting("secondaryCalendar", "none"), "none", true)
+    return id === primaryCalendar ? "none" : id
+  }
+  readonly property var calendarOptions: Calendars.normalizedOptions(setting("hijriMethod", "umalqura"), setting("hijriAdjust", 0))
+  readonly property int todayDays: Calendars.daysForLocalDate(today)
+  readonly property var todayPrimary: Calendars.fromDays(primaryCalendar, todayDays, calendarOptions)
+  readonly property var todaySecondary: secondaryCalendar === "none" ? null : Calendars.fromDays(secondaryCalendar, todayDays, calendarOptions)
+
+  // The month on screen, held as a day inside it (today, or the middle of a
+  // month stepped to). Stepping moves this and nothing else: the grid is a
+  // read-out, not a picker, so there is no per-day cursor to keep in sync.
+  // Switching the primary calendar keeps the same stretch of time on screen.
+  property int viewDays: Calendars.daysForLocalDate(new Date())
   // A wheel notch steps one month, and a touchpad adds up its smaller deltas
   // until they make a notch's worth.
   property real wheelAccumulator: 0
 
-  // Local noon, so a first of the month with no midnight (Havana, April 2012)
-  // still names its own month; UTC would name the previous one west of Greenwich.
-  readonly property date viewDate: new Date(viewYear, viewMonth, 1, 12)
-  readonly property bool viewingCurrentMonth: viewYear === today.getFullYear() && viewMonth === today.getMonth()
+  readonly property var viewDate: Calendars.fromDays(primaryCalendar, viewDays, calendarOptions)
+  readonly property int viewYear: viewDate.year
+  readonly property int viewMonth: viewDate.month
+  readonly property bool viewingCurrentMonth: viewYear === todayPrimary.year && viewMonth === todayPrimary.month
 
   // Pinned to today, not to the month being browsed — stepping through the
-  // calendar does not change how much of the year is gone.
-  readonly property real yearDone: Model.yearProgress(today.getFullYear(), today.getMonth(), today.getDate())
-  readonly property int yearDonePercent: Model.yearProgressPercent(today.getFullYear(), today.getMonth(), today.getDate())
+  // calendar does not change how much of the year is gone. Measured in the
+  // primary calendar's own year.
+  readonly property int yearStartDays: Calendars.yearStart(primaryCalendar, todayPrimary.year, calendarOptions)
+  readonly property int yearLengthDays: Calendars.yearStart(primaryCalendar, todayPrimary.year + 1, calendarOptions) - yearStartDays
+  readonly property real yearDone: yearLengthDays > 0 ? Math.max(0, Math.min(1, (todayDays - yearStartDays) / yearLengthDays)) : 0
+  readonly property int yearDonePercent: Math.round(yearDone * 100)
 
   // Memento mori, for anyone who goes looking: double-tapping the year bar
   // asks for a birth year and a life expectancy, and a second bar tracks one
@@ -76,11 +94,117 @@ Panel {
   // in a month heading, so the title takes the standalone name ("октябрь")
   // and lets each language order it against the year.
   readonly property string monthYearLabel: Commons.I18n.t("clock.monthYear")
-    .arg(labelLocale.standaloneMonthName(viewMonth, Locale.LongFormat))
-    .arg(viewDate.toLocaleDateString(labelLocale, "yyyy"))
+    .arg(monthName(primaryCalendar, viewYear, viewMonth))
+    .arg(Commons.I18n.formatNumber(viewYear))
+  // The secondary calendar's months that the month on screen runs across.
+  readonly property string secondaryRangeLabel: {
+    if (secondaryCalendar === "none") return ""
+    var first = Calendars.monthStart(primaryCalendar, viewYear, viewMonth, calendarOptions)
+    var last = first + Calendars.monthLength(primaryCalendar, viewYear, viewMonth, calendarOptions) - 1
+    var a = Calendars.fromDays(secondaryCalendar, first, calendarOptions)
+    var b = Calendars.fromDays(secondaryCalendar, last, calendarOptions)
+    if (a.year === b.year && a.month === b.month)
+      return Commons.I18n.t("clock.monthYear").arg(monthName(secondaryCalendar, a.year, a.month)).arg(Commons.I18n.formatNumber(a.year))
+    if (a.year === b.year)
+      return Commons.I18n.t("clock.calendarMonthRange")
+        .arg(monthName(secondaryCalendar, a.year, a.month))
+        .arg(monthName(secondaryCalendar, b.year, b.month))
+        .arg(Commons.I18n.formatNumber(a.year))
+    return Commons.I18n.t("clock.calendarMonthRangeYears")
+      .arg(monthName(secondaryCalendar, a.year, a.month)).arg(Commons.I18n.formatNumber(a.year))
+      .arg(monthName(secondaryCalendar, b.year, b.month)).arg(Commons.I18n.formatNumber(b.year))
+  }
+  readonly property string nextSecondaryCalendar: Calendars.nextSecondary(secondaryCalendar, primaryCalendar)
   readonly property string nextWeekStartLabel: labelLocale.dayName(Model.toggledWeekStart(weekStart), Locale.LongFormat)
   readonly property var weekdays: Model.weekdayOrder(weekStart)
-  readonly property var weeks: Model.monthGrid(viewYear, viewMonth, weekStart, todayKey)
+  readonly property var weeks: Calendars.monthGrid(primaryCalendar, viewYear, viewMonth, weekStart, todayDays, secondaryCalendar, calendarOptions)
+
+  // Month names for the calendars the locale does not name, in each
+  // calendar's own month order. Hebrew is keyed by month, since a leap year
+  // slots Adar I in ahead of the rest.
+  readonly property var hijriMonthNames: [
+    Commons.I18n.t("clock.hijri.muharram"),
+    Commons.I18n.t("clock.hijri.safar"),
+    Commons.I18n.t("clock.hijri.rabiAlAwwal"),
+    Commons.I18n.t("clock.hijri.rabiAlThani"),
+    Commons.I18n.t("clock.hijri.jumadaAlUla"),
+    Commons.I18n.t("clock.hijri.jumadaAlThani"),
+    Commons.I18n.t("clock.hijri.rajab"),
+    Commons.I18n.t("clock.hijri.shaban"),
+    Commons.I18n.t("clock.hijri.ramadan"),
+    Commons.I18n.t("clock.hijri.shawwal"),
+    Commons.I18n.t("clock.hijri.dhuAlQidah"),
+    Commons.I18n.t("clock.hijri.dhuAlHijjah")
+  ]
+  readonly property var persianMonthNames: [
+    Commons.I18n.t("clock.persian.farvardin"),
+    Commons.I18n.t("clock.persian.ordibehesht"),
+    Commons.I18n.t("clock.persian.khordad"),
+    Commons.I18n.t("clock.persian.tir"),
+    Commons.I18n.t("clock.persian.mordad"),
+    Commons.I18n.t("clock.persian.shahrivar"),
+    Commons.I18n.t("clock.persian.mehr"),
+    Commons.I18n.t("clock.persian.aban"),
+    Commons.I18n.t("clock.persian.azar"),
+    Commons.I18n.t("clock.persian.dey"),
+    Commons.I18n.t("clock.persian.bahman"),
+    Commons.I18n.t("clock.persian.esfand")
+  ]
+  readonly property var hebrewMonthNames: ({
+    tishri: Commons.I18n.t("clock.hebrew.tishri"),
+    heshvan: Commons.I18n.t("clock.hebrew.heshvan"),
+    kislev: Commons.I18n.t("clock.hebrew.kislev"),
+    tevet: Commons.I18n.t("clock.hebrew.tevet"),
+    shevat: Commons.I18n.t("clock.hebrew.shevat"),
+    adar: Commons.I18n.t("clock.hebrew.adar"),
+    adar1: Commons.I18n.t("clock.hebrew.adar1"),
+    adar2: Commons.I18n.t("clock.hebrew.adar2"),
+    nisan: Commons.I18n.t("clock.hebrew.nisan"),
+    iyar: Commons.I18n.t("clock.hebrew.iyar"),
+    sivan: Commons.I18n.t("clock.hebrew.sivan"),
+    tamuz: Commons.I18n.t("clock.hebrew.tamuz"),
+    av: Commons.I18n.t("clock.hebrew.av"),
+    elul: Commons.I18n.t("clock.hebrew.elul")
+  })
+
+  function calendarName(id) {
+    switch (id) {
+    case "hijri": return Commons.I18n.t("clock.calendar.hijri")
+    case "persian": return Commons.I18n.t("clock.calendar.persian")
+    case "hebrew": return Commons.I18n.t("clock.calendar.hebrew")
+    default: return Commons.I18n.t("clock.calendar.gregorian")
+    }
+  }
+
+  function monthName(id, year, month) {
+    switch (id) {
+    case "hijri": return hijriMonthNames[month - 1]
+    case "persian": return persianMonthNames[month - 1]
+    case "hebrew": return hebrewMonthNames[Calendars.hebrewMonthKey(year, month)]
+    default: return labelLocale.standaloneMonthName(month - 1, Locale.LongFormat)
+    }
+  }
+
+  // "December 7", "27 Jumada II".
+  function dayMonth(id, date) {
+    if (id === "gregorian")
+      return new Date(date.year, date.month - 1, date.day, 12).toLocaleDateString(labelLocale, Commons.I18n.t("clock.dayMonthFormat"))
+    return Commons.I18n.t("clock.calendarDayMonth").arg(Commons.I18n.formatNumber(date.day)).arg(monthName(id, date.year, date.month))
+  }
+
+  // "December 7, 2026", "27 Jumada II 1448 AH".
+  function fullDate(id, date) {
+    if (!date) return ""
+    if (id === "gregorian")
+      return Commons.I18n.t("clock.date.gregorian").arg(dayMonth(id, date)).arg(Commons.I18n.formatNumber(date.year))
+    var pattern = id === "hijri" ? Commons.I18n.t("clock.date.hijri")
+      : id === "persian" ? Commons.I18n.t("clock.date.persian")
+      : Commons.I18n.t("clock.date.hebrew")
+    return pattern
+      .arg(Commons.I18n.formatNumber(date.day))
+      .arg(monthName(id, date.year, date.month))
+      .arg(Commons.I18n.formatNumber(date.year))
+  }
 
 
   // Guarded so the widget renders before the bar is injected (the bar-widget
@@ -89,7 +213,32 @@ Panel {
   readonly property string contentFontFamily: bar ? bar.fontFamily : Style.font.family
 
   readonly property int cellWidth: Style.space(52)
-  readonly property int cellHeight: Style.space(34)
+  // Taller with a second calendar, for the small day number under each one.
+  readonly property int cellHeight: secondaryCalendar === "none" ? Style.space(34) : Style.space(40)
+
+  // Per-calendar colors (gregorianColor, hijriColor, persianColor,
+  // hebrewColor, monthStartColor in shell.json): a theme role, which follows
+  // theme changes, or a hex color. Unset or unreadable values keep the
+  // theme's look.
+  function configuredColor(key, fallback) {
+    var text = String(setting(key, "")).replace(/^\s+|\s+$/g, "")
+    if (text === "") return fallback
+    var role = text.toLowerCase()
+    if (role === "foreground") return root.contentForeground
+    if (role === "accent") return Commons.Color.accent
+    if (role === "urgent") return Commons.Color.urgent
+    if (role === "warning") return Commons.Color.warning
+    if (role === "muted") return Commons.Color.muted
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text)) return Commons.Color.flatColor(text, fallback)
+    return fallback
+  }
+
+  readonly property color primaryInk: configuredColor(primaryCalendar + "Color", contentForeground)
+  readonly property bool secondaryTinted: secondaryCalendar !== "none" && configuredColor(secondaryCalendar + "Color", null) !== null
+  readonly property color secondaryInk: secondaryTinted
+    ? configuredColor(secondaryCalendar + "Color", contentForeground)
+    : Qt.darker(contentForeground, 1.3)
+  readonly property color monthStartInk: configuredColor("monthStartColor", Style.selectedStateColor(contentForeground, Commons.Color.accent))
   readonly property int cellSpacing: Style.space(2)
   readonly property int weekColumnWidth: Style.space(32)
   readonly property int gutterWidth: Style.space(14)
@@ -130,18 +279,29 @@ Panel {
   }
 
   function goToToday() {
-    root.viewYear = today.getFullYear()
-    root.viewMonth = today.getMonth()
+    root.viewDays = root.todayDays
   }
 
   function moveMonth(delta) {
-    var next = Model.stepMonth(viewYear, viewMonth, delta)
-    root.viewYear = next.year
-    root.viewMonth = next.month
+    var next = Calendars.addMonths(primaryCalendar, viewYear, viewMonth, delta)
+    root.viewDays = Calendars.monthStart(primaryCalendar, next.year, next.month, calendarOptions) + 14
   }
 
+  // The same named month a year on, which for Hebrew is not always the same
+  // month number.
   function moveYear(delta) {
-    moveMonth(delta * 12)
+    var year = viewYear + delta
+    var month = Calendars.sameMonthInYear(primaryCalendar, viewYear, viewMonth, year)
+    root.viewDays = Calendars.monthStart(primaryCalendar, year, month, calendarOptions) + 14
+  }
+
+  function swapCalendars() {
+    if (secondaryCalendar === "none") return
+    persistSettings({ primaryCalendar: secondaryCalendar, secondaryCalendar: primaryCalendar })
+  }
+
+  function cycleSecondaryCalendar() {
+    persistSettings({ secondaryCalendar: nextSecondaryCalendar })
   }
 
   // Applied locally first so the panel redraws on the click itself; the
@@ -275,6 +435,8 @@ Panel {
         else if (t === "}") root.moveYear(1)
         else if (t === "t" || t === "T") root.goToToday()
         else if (t === "w" || t === "W") root.toggleWeekStart()
+        else if (t === "s" || t === "S") root.swapCalendars()
+        else if (t === "c" || t === "C") root.cycleSecondaryCalendar()
       }
 
       Flickable {
@@ -299,7 +461,39 @@ Panel {
           //      looking for beats hunting for a reset button.
           Item {
             width: parent.width
-            height: heroRow.height
+            height: heroRow.height + (secondaryHero.visible ? secondaryHero.height + Style.space(4) : 0)
+
+            // Today in the secondary calendar. Clicking it makes that the
+            // main calendar, so the two trade places.
+            Text {
+              id: secondaryHero
+              visible: root.todaySecondary !== null
+              textFormat: Text.PlainText
+              anchors.horizontalCenter: parent.horizontalCenter
+              anchors.top: heroRow.bottom
+              anchors.topMargin: Style.space(4)
+              text: root.fullDate(root.secondaryCalendar, root.todaySecondary)
+              color: secondaryHeroMouse.containsMouse
+                ? Style.hoverStateColor(root.secondaryInk, Commons.Color.accent)
+                : root.secondaryInk
+              font.family: root.contentFontFamily
+              font.pixelSize: Style.font.subtitle
+              font.letterSpacing: 1
+
+              MouseArea {
+                id: secondaryHeroMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.swapCalendars()
+
+                PanelToolTip {
+                  visible: secondaryHeroMouse.containsMouse
+                  text: Commons.I18n.t("clock.swapCalendars").arg(root.calendarName(root.secondaryCalendar))
+                  fontFamily: root.contentFontFamily
+                }
+              }
+            }
 
             Row {
               id: heroRow
@@ -310,11 +504,12 @@ Panel {
                 // Baseline-aligned, not center-aligned: "July 26" carries a
                 // descender, so centering the two boxes leaves the icon
                 // sitting visibly low against the digits.
+                id: heroIcon
                 anchors.baseline: heroDate.baseline
                 text: "󰃭"
                 color: heroMouse.containsMouse
-                  ? Style.hoverStateColor(root.contentForeground, Commons.Color.accent)
-                  : root.contentForeground
+                  ? Style.hoverStateColor(root.primaryInk, Commons.Color.accent)
+                  : root.primaryInk
                 font.family: root.contentFontFamily
                 // Decorative, and deliberately outside the Style.font.*
                 // scale. Sized so the glyph reads at the cap height of the
@@ -326,13 +521,18 @@ Panel {
                 id: heroDate
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.today.toLocaleDateString(root.labelLocale, Commons.I18n.t("clock.dayMonthFormat"))
+                text: root.dayMonth(root.primaryCalendar, root.todayPrimary)
                 color: heroMouse.containsMouse
-                  ? Style.hoverStateColor(root.contentForeground, Commons.Color.accent)
-                  : root.contentForeground
+                  ? Style.hoverStateColor(root.primaryInk, Commons.Color.accent)
+                  : root.primaryInk
                 font.family: root.contentFontFamily
                 font.pixelSize: 52
                 font.bold: true
+                // Long month names ("29 Dhu al-Qi'dah") shrink to fit the
+                // panel rather than pushing it wider.
+                width: Math.min(implicitWidth, heroRow.parent.width - heroIcon.width - heroRow.spacing)
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 24
               }
             }
 
@@ -433,7 +633,7 @@ Panel {
                 visible: !root.editingLife
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: Commons.I18n.formatNumber(root.today.getFullYear())
+                text: Commons.I18n.formatNumber(root.todayPrimary.year)
                 color: Qt.darker(root.contentForeground, 1.5)
                 font.family: root.contentFontFamily
                 font.pixelSize: Style.font.bodySmall
@@ -685,14 +885,37 @@ Panel {
 
                       Text {
                         textFormat: Text.PlainText
-                        anchors.centerIn: parent
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: modelData.secondary ? -Style.space(6) : 0
                         text: Commons.I18n.formatNumber(modelData.day)
                         color: modelData.inMonth
-                          ? (modelData.weekend ? Qt.darker(root.contentForeground, 1.45) : root.contentForeground)
-                          : Qt.darker(root.contentForeground, 2.2)
+                          ? (modelData.weekend ? Qt.darker(root.primaryInk, 1.45) : root.primaryInk)
+                          : Qt.darker(root.primaryInk, 2.2)
                         font.family: root.contentFontFamily
                         font.pixelSize: Style.font.body
                         font.bold: modelData.today
+                      }
+
+                      // The day in the secondary calendar. The first of each
+                      // of its months stands out, so the boundary reads at a
+                      // glance.
+                      Text {
+                        readonly property bool monthStart: modelData.secondary !== null && modelData.secondary.day === 1
+                        visible: modelData.secondary !== null
+                        textFormat: Text.PlainText
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: Style.space(9)
+                        text: modelData.secondary ? Commons.I18n.formatNumber(modelData.secondary.day) : ""
+                        color: monthStart
+                          ? root.monthStartInk
+                          : root.secondaryTinted
+                            ? (modelData.inMonth ? root.secondaryInk : Qt.darker(root.secondaryInk, 2.0))
+                            : Qt.darker(root.contentForeground, modelData.inMonth ? 1.8 : 2.6)
+                        font.family: root.contentFontFamily
+                        font.pixelSize: Style.font.caption
+                        font.bold: monthStart
                       }
                     }
                   }
@@ -730,22 +953,66 @@ Panel {
               id: monthNav
               anchors.horizontalCenter: parent.horizontalCenter
               width: gridColumn.width
-              height: monthLabel.implicitHeight + Style.space(10)
+              height: monthLabels.implicitHeight + Style.space(10)
 
-              Text {
-                id: monthLabel
-                textFormat: Text.PlainText
+              Column {
+                id: monthLabels
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
-                // Fixed width so the chevrons hold still between a
-                // "MAY 2026" and a "SEPTEMBER 2026".
-                width: Style.space(130)
-                horizontalAlignment: Text.AlignHCenter
-                text: root.monthYearLabel.toUpperCase()
-                color: Qt.darker(root.contentForeground, 1.4)
-                font.family: root.contentFontFamily
-                font.pixelSize: Style.font.body
-                font.letterSpacing: 1
+                // Clear of the chevrons on both sides, whatever the month,
+                // so they hold still between a "MAY 2026" and a
+                // "DHU AL-HIJJAH 1448".
+                width: parent.width - Style.space(64)
+                spacing: Style.space(2)
+
+                Text {
+                  id: monthLabel
+                  textFormat: Text.PlainText
+                  width: parent.width
+                  horizontalAlignment: Text.AlignHCenter
+                  elide: Text.ElideRight
+                  text: root.monthYearLabel.toUpperCase()
+                  color: Qt.darker(root.primaryInk, 1.4)
+                  font.family: root.contentFontFamily
+                  font.pixelSize: Style.font.body
+                  font.letterSpacing: 1
+                }
+
+                // The secondary calendar's months across this one. Clicking
+                // it steps to the next secondary calendar, and from the last
+                // to none.
+                Text {
+                  id: secondaryMonthLabel
+                  visible: root.secondaryCalendar !== "none"
+                  textFormat: Text.PlainText
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  width: Math.min(implicitWidth, parent.width)
+                  horizontalAlignment: Text.AlignHCenter
+                  elide: Text.ElideRight
+                  text: root.secondaryRangeLabel.toUpperCase()
+                  color: secondaryMonthMouse.containsMouse
+                    ? Style.hoverStateColor(root.secondaryInk, Commons.Color.accent)
+                    : root.secondaryTinted ? root.secondaryInk : Qt.darker(root.contentForeground, 1.8)
+                  font.family: root.contentFontFamily
+                  font.pixelSize: Style.font.caption
+                  font.letterSpacing: 1
+
+                  MouseArea {
+                    id: secondaryMonthMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.cycleSecondaryCalendar()
+
+                    PanelToolTip {
+                      visible: secondaryMonthMouse.containsMouse
+                      text: root.nextSecondaryCalendar === "none"
+                        ? Commons.I18n.t("clock.hideSecondCalendar")
+                        : Commons.I18n.t("clock.showSecondCalendar").arg(root.calendarName(root.nextSecondaryCalendar))
+                      fontFamily: root.contentFontFamily
+                    }
+                  }
+                }
               }
 
               PanelActionButton {

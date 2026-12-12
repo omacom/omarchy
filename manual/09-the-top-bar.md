@@ -71,12 +71,37 @@ The panels aren't read-outs. They're where you actually do the thing:
 - **Bluetooth** lists your devices with connect/disconnect and battery levels. Pairing a new one is covered under [sound and Bluetooth](#sound-and-bluetooth).
 - **Power** shows your battery's charge, size, and health, and how much battery the last sleep used. It charts the last 24 hours of battery level and time on power (hover an hour to see what it used) alongside your screen-on time. It also limits charging to spare the battery (with a one-time top-up to 100% for when you travel), and switches power profiles (it remembers a separate choice for battery and AC).
 - **Display** shows one display at a time, with its brightness, text size, scale, resolution, and refresh rate. With more than one screen, a map below shows them all at their relative sizes: drag one next to another to arrange them, right-click one to rotate it, or switch the whole setup between Extend and Mirror. See [monitors](34-monitors.md) for more.
-- **Clock** opens a month grid with ISO week numbers and month stepping.
+- **Clock** opens a month grid with ISO week numbers and month stepping. It can also lay the month out in the Hijri, Persian, or Hebrew calendar, with a second calendar under each day; see [the clock's calendars](#the-clocks-calendars).
 - **World clock** keeps a row per city, with its weather and how its day is going. Search finds towns as well as time zones, so Fort Lauderdale is Fort Lauderdale and not New York. If the line at the top names the wrong city, click it and say where you are. Pick somewhere on another time zone and the system clock moves there too, which is handy when you travel. Hover a city and click the person button to say who lives there: plain names, or `@` GitHub handles to bring their faces along.
 
 Every panel takes the keyboard as well as the mouse: the arrows move, `Return` activates, `Tab` steps to the neighbouring panel, and `Esc` closes.
 
 `Super + Ctrl + 1-9` counts panels left to right in the right section, skipping the tray since it has no panel of its own. So the number matches the icon you'd point at.
+
+### The clock's calendars
+
+The calendar popup speaks four calendars: Gregorian, Hijri, Persian (Solar Hijri), and Hebrew. One lays out the month and gives the big date, and a second one can sit under each day in small type, with the first of each of its months picked out so you can see where one ends and the next begins. Out of the box it's Gregorian alone.
+
+You don't need the config file to switch. In the popup, `c` steps the second calendar through Hijri, Persian, Hebrew, Gregorian, and back to none; once one is showing, a click on its month range under the month name does the same. `s`, or a click on the small date under the big one, swaps the two, so the second calendar takes over the grid. Whatever you pick is saved.
+
+The same choices are settings on the clock:
+
+```bash
+omarchy bar set omarchy.clock primaryCalendar hijri        # gregorian, hijri, persian, hebrew
+omarchy bar set omarchy.clock secondaryCalendar gregorian  # the same four, or none
+omarchy bar set omarchy.clock hijriMethod civil            # umalqura (default) or civil
+omarchy bar set omarchy.clock hijriAdjust -1               # -3 to 3 days
+```
+
+The Hijri calendar follows Umm al-Qura, Saudi Arabia's official calendar and the one phones use, unless you pick the arithmetic `civil` calendar. Where the month begins on local moon sighting rather than on the computed calendar, `hijriAdjust` moves every Hijri date by a day or two: `1` shows the date a day later than the table does, `-1` a day earlier.
+
+Each calendar can carry its own color too, which helps when two sets of numbers share every cell. Set `gregorianColor`, `hijriColor`, `persianColor`, or `hebrewColor` to a theme color (`foreground`, `accent`, `urgent`, `warning`, or `muted`, which follow your theme when it changes) or to a hex color, and `monthStartColor` for the mark on the first day of each month of the second calendar:
+
+```bash
+omarchy bar set omarchy.clock hijriColor accent
+omarchy bar set omarchy.clock gregorianColor "#e0af68"
+omarchy bar set omarchy.clock monthStartColor urgent
+```
 
 ### Tailscale and Dropbox
 
