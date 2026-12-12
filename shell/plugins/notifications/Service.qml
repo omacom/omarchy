@@ -504,6 +504,20 @@ Item {
   readonly property real deckHeight: t >= 1 ? layout.height
                                             : deckWas + (layout.height - deckWas) * t
 
+  // Bounds of all drawn cards, including departing cards during dismissal
+  // (layoutWith() drops leaving rows immediately, so layout.width falls to 0
+  // before the fade-out finishes).
+  readonly property real drawnWidth: {
+    var w = layout.width
+    for (var k in departures) w = Math.max(w, departures[k].width || notificationWidth)
+    return w
+  }
+  readonly property real drawnHeight: {
+    var h = deckHeight
+    for (var k in departures) h = Math.max(h, Math.max(0, departures[k].y + travel) + departures[k].height)
+    return h
+  }
+
   // Taken *before* a change: afterwards the layout binding already points at
   // the new target, so "was" and "to" would match and nothing would move.
   function snapshot() {
@@ -1423,6 +1437,22 @@ Item {
     onLoadFailed: service.loadHistory("")
   }
 
+  // Glassy windows enables `blur = true, ignore_alpha = 0.3` on
+  // `omarchy-notifications`. Gate `BackgroundEffect.blurRegion` on this toggle
+  // (or a translucent theme background) so Hyprland's background-effect path
+  // never blurs opaque cards without `ignore_alpha` when blur is enabled only
+  // for the bar or dock.
+  property bool windowGlassy: false
+  FileView {
+    id: windowGlassyFile
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+    watchChanges: true
+    printErrors: false
+    onLoaded: service.windowGlassy = true
+    onLoadFailed: service.windowGlassy = false
+    onFileChanged: reload()
+  }
+
   FileView {
     id: quietFile
     path: service.storeReady ? service.stateDir + "/quiet.json" : ""
@@ -1644,11 +1674,13 @@ Item {
       anchors { top: true; bottom: true; right: true }
       implicitWidth: clipper.width + Style.space(10)
 
-      // Restrict compositor blur to the live deck, and nothing while idle, so
-      // the mapped fixed-size surface never triggers full-strip blur passes.
-      BackgroundEffect.blurRegion: Region { item: surface.hasSomethingToShow ? deck : null }
+      readonly property bool blurWanted: service.windowGlassy || Color.notifications.background.a < 1.0
+      // Restrict compositor blur to the drawn cards (including departing cards
+      // during dismissal), and nothing while idle or non-glassy, so the mapped
+      // fixed-size surface never triggers empty full-strip blur passes.
+      BackgroundEffect.blurRegion: Region { item: surface.hasSomethingToShow && surface.blurWanted ? blurBounds : null }
 
-      mask: Region { item: surface.hasSomethingToShow ? deck : null }
+      mask: Region { item: surface.showingNotifications ? deck : null }
 
       Item {
         focus: surface.takesKeyboard
@@ -1668,6 +1700,14 @@ Item {
         width: surface.maxCardWidth + motionInset + surface.margins.right
         height: deck.y + deck.height + motionInset
         clip: true
+
+        Item {
+          id: blurBounds
+          anchors.right: deck.right
+          anchors.top: deck.top
+          width: service.drawnWidth
+          height: service.drawnHeight
+        }
 
         Item {
           id: deck
