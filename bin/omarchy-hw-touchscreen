@@ -4,8 +4,8 @@
 
 # iptsd (Surface touchscreens) takes the raw device and creates its own, which
 # is the one that reports touches; the raw one stays silent. So it comes first.
-device=$(hyprctl devices -j | jq -r '
+device=$(hyprctl devices -j 2>/dev/null | jq -r '
   [.touch[]?.name] as $touch
   | [$touch[] | select(startswith("iptsd-virtual-touchscreen"))] as $iptsd
-  | ($iptsd + $touch + [.tablets[]?.name]) | first // empty')
+  | ($iptsd + $touch + [.tablets[]?.name]) | first // empty' 2>/dev/null)
 [[ -n $device ]] && echo "$device"

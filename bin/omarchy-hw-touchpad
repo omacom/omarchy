@@ -2,7 +2,7 @@
 
 # omarchy:summary=Print the detected Hyprland touchpad or trackpad device name
 
-mice=$(hyprctl devices -j | jq -r '.mice[].name')
+mice=$(hyprctl devices -j 2>/dev/null | jq -r '.mice[].name' 2>/dev/null)
 # iptsd (Surface touchpads) takes the raw device and creates its own, which is
 # the one that moves the pointer. The raw one stays silent, so disabling it
 # would leave the touchpad working.
