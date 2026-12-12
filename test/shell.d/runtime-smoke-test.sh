@@ -208,6 +208,12 @@ Item {
 
   property var shell: null
   property var barConfig: ({})
+  property var barWidgetRegistry: null
+  property var retainedWidgetComponent: null
+
+  Loader {
+    id: widgetReuseLoader
+  }
 
   IpcHandler {
     target: "acme-review-bar"
@@ -253,6 +259,35 @@ Item {
           && root.barConfig.layout.left && root.barConfig.layout.left.length > 0)
         root.barConfig.layout.left[0].id = "tampered.by.review-bar"
       return snapshot()
+    }
+
+    function probeWidgetReuse(id: string): string {
+      var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
+      var entry = widgets ? widgets[id] : null
+      var comp = entry ? entry.component : null
+      widgetReuseLoader.sourceComponent = comp || null
+      return JSON.stringify({
+        hasEntry: !!entry,
+        createObjectFn: !!(comp && typeof comp.createObject === "function"),
+        loaderReady: widgetReuseLoader.status === Loader.Ready && !!widgetReuseLoader.item
+      })
+    }
+
+    function retainWidgetComponent(id: string): string {
+      var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
+      var entry = widgets ? widgets[id] : null
+      widgetReuseLoader.sourceComponent = null
+      root.retainedWidgetComponent = entry ? entry.component : null
+      return JSON.stringify({ retained: !!(root.retainedWidgetComponent && typeof root.retainedWidgetComponent.createObject === "function") })
+    }
+
+    function probeRetainedWidget(id: string): string {
+      var widgets = root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null
+      var comp = root.retainedWidgetComponent
+      return JSON.stringify({
+        registered: !!(widgets && widgets[id]),
+        alive: !!(comp && typeof comp.createObject === "function")
+      })
     }
   }
 }
@@ -877,6 +912,31 @@ bar_config_after=$(scratch_ipc shell listShellConfig | jq -c '.bar')
   fail_with_log "replacement bar mutated a refreshed host configuration"
 
 pass "replacement-bar service and configuration boundaries hold at runtime"
+
+for widget_id in "$media_clone_id" "omarchy.clock"; do
+  widget_probe=$(scratch_ipc acme-review-bar probeWidgetReuse "$widget_id")
+  jq -e '.hasEntry == true and .createObjectFn == true and .loaderReady == true' <<<"$widget_probe" >/dev/null || {
+    printf 'Widget reuse probe (%s): %s\n' "$widget_id" "$widget_probe" >&2
+    fail_with_log "replacement bar loses shared widget component ($widget_id) after default bar teardown"
+  }
+done
+jq -e '.retained == true' <<<"$(scratch_ipc acme-review-bar retainWidgetComponent "$media_clone_id")" >/dev/null ||
+  fail_with_log "replacement bar could not retain widget component before disable"
+[[ $(scratch_ipc shell setPluginEnabled "$media_clone_id" false) == "ok" ]] ||
+  fail_with_log "media clone fixture could not be disabled"
+retained_probe=""
+for _ in {1..80}; do
+  retained_probe=$(scratch_ipc acme-review-bar probeRetainedWidget "$media_clone_id" 2>/dev/null || true)
+  if jq -e '.registered == false and .alive == false' <<<"$retained_probe" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+jq -e '.registered == false and .alive == false' <<<"$retained_probe" >/dev/null || {
+  printf 'Retained widget cleanup probe: %s\n' "$retained_probe" >&2
+  fail_with_log "disabling a plugin widget did not destroy its shell-owned component"
+}
+pass "shared widget components survive bar switches and clean up when disabled"
 
 capability_before=$(scratch_ipc acme-review-capability probe)
 jq -e '.currentAllowed == true and .retainedAllowed == true' \

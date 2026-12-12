@@ -1643,9 +1643,9 @@ ShellRoot {
       if (!placed) {
         // Keep metadata in the registry so the bar editor and plugin listings
         // still see the widget, without compiling its QML tree until placed.
+        delete _pendingWidgetRegistrations[registryKey]
         if (existing) {
-          if (existing.component && typeof existing.component.destroy === "function")
-            existing.component.destroy()
+          shell.destroyPluginWidgetComponent(existing)
           shell.setPluginWidgetComponent(registryKey, null)
         }
         batchRegistrations[registryKey] = { component: null, metadata: meta }
@@ -1682,12 +1682,15 @@ ShellRoot {
         trackedIds.push(rid)
     }
     var nextWidgets = null
+    var dropped = null
     for (var i = 0; i < trackedIds.length; i++) {
       var id = trackedIds[i]
       if (seen[id]) continue
       delete _pendingWidgetRegistrations[id]
       if (shell.barWidgetRegistry.has(id)) shell.barWidgetRegistry.unregister(id)
       if (pluginWidgetComponents[id] !== undefined) {
+        if (!dropped) dropped = []
+        dropped.push(pluginWidgetComponents[id])
         if (!nextWidgets) {
           nextWidgets = ({})
           for (var k in pluginWidgetComponents) nextWidgets[k] = pluginWidgetComponents[k]
@@ -1696,12 +1699,16 @@ ShellRoot {
       }
     }
     if (nextWidgets) pluginWidgetComponents = nextWidgets
+    if (dropped) {
+      for (var d = 0; d < dropped.length; d++) shell.destroyPluginWidgetComponent(dropped[d])
+    }
   }
 
   function unloadPluginWidgets() {
     _pendingWidgetRegistrations = ({})
+    var dropped = pluginWidgetComponents
     var registered = shell.barWidgetRegistry.widgets || ({})
-    var ids = Object.keys(pluginWidgetComponents)
+    var ids = Object.keys(dropped)
     for (var rid in registered) {
       if (registered[rid] && registered[rid].metadata && registered[rid].metadata.source === "plugin"
           && ids.indexOf(rid) === -1)
@@ -1709,6 +1716,7 @@ ShellRoot {
     }
     for (var i = 0; i < ids.length; i++) shell.barWidgetRegistry.unregister(ids[i])
     pluginWidgetComponents = ({})
+    for (var key in dropped) shell.destroyPluginWidgetComponent(dropped[key])
   }
 
   // A rescan asked for while another scan ran; it stays a rescan.
@@ -1793,6 +1801,12 @@ ShellRoot {
     }
   }
 
+  function destroyPluginWidgetComponent(entry) {
+    var component = entry ? (entry.component || (entry.previous ? entry.previous.component : null)) : null
+    if (component && typeof component.destroy === "function")
+      component.destroy()
+  }
+
   function setPluginWidgetComponent(registryKey, entry) {
     var next = ({})
     for (var k in pluginWidgetComponents) if (k !== registryKey) next[k] = pluginWidgetComponents[k]
@@ -1805,10 +1819,14 @@ ShellRoot {
     // asynchronous and syncPluginWidgets runs several times while the shell
     // starts, so without a marker the later passes cannot tell a load in
     // flight from one that never happened.
-    var token = { url: url, component: null }
+    var existing = pluginWidgetComponents[registryKey]
+    var previous = existing && !existing.component ? existing.previous : existing
+    var token = { url: url, component: null, previous: previous }
     setPluginWidgetComponent(registryKey, token)
 
-    var comp = Qt.createComponent(url, Component.Asynchronous)
+    // Parented to the shell so tearing down a bar Loader tree does not destroy
+    // shared widget components needed by the replacement bar.
+    var comp = Qt.createComponent(url, Component.Asynchronous, shell)
     function finalize() {
       if (comp.status === Component.Loading) return
       var currentManifest = shell.pluginRegistry.installedPlugins[registryKey]
@@ -1818,17 +1836,21 @@ ShellRoot {
         && shell.pluginRegistry.isEnabled(registryKey)
         && shell.pluginRegistry.entryPointUrl(currentManifest, "barWidget") === url
       if (pluginWidgetComponents[registryKey] !== token || !stillWidget || shell.pluginReloading) {
-        if (pluginWidgetComponents[registryKey] === token) shell.setPluginWidgetComponent(registryKey, null)
+        if (pluginWidgetComponents[registryKey] === token) {
+          shell.setPluginWidgetComponent(registryKey, null)
+          shell.destroyPluginWidgetComponent(previous)
+        }
         comp.destroy()
         return
       }
       if (comp.status === Component.Ready) {
         shell.setPluginWidgetComponent(registryKey, { url: url, component: comp })
         shell.queueWidgetRegistration(registryKey, comp, meta)
+        shell.destroyPluginWidgetComponent(previous)
       } else if (comp.status === Component.Error) {
         console.warn("Plugin widget " + registryKey + " failed: " + comp.errorString())
-        // Drop the claim so a later rescan can retry.
-        shell.setPluginWidgetComponent(registryKey, null)
+        // Keep any prior working component; otherwise drop the claim so a later rescan can retry.
+        shell.setPluginWidgetComponent(registryKey, previous && previous.component ? previous : null)
         shell.pluginRegistry.pluginLoadFailed(registryKey, comp.errorString())
         comp.destroy()
       }
