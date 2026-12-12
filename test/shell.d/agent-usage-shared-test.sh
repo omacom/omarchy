@@ -11,7 +11,6 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command python3
-require_command rg
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -36,7 +35,7 @@ home.mkdir()
 os.environ["HOME"] = str(home)
 os.environ["XDG_CACHE_HOME"] = str(work / "cache")
 os.environ["XDG_DATA_HOME"] = str(home / ".local" / "share")
-for name in ("PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "OPENCODE_DB"):
+for name in ("PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "OPENCODE_DB", "OMARCHY_AGENT_USAGE_REFRESH_AT"):
   os.environ.pop(name, None)
 
 
@@ -739,17 +738,7 @@ check("canonical roots drop an alias and a root inside another", collectors.cano
 # A scan that couldn't read every session says so, and cached_scan above keeps
 # such a scan out of the cache.
 pattern = r'"provider"\s*:\s*"(demo|other)"'
-real_path = os.environ["PATH"]
-os.environ["PATH"] = str(work / "no-bin")
-try:
-  # The warning it prints is the collector's to show, not this test's.
-  with contextlib.redirect_stderr(io.StringIO()):
-    rows, complete = collectors.scan_pi_sessions(pattern, lambda provider, model, entry: provider == "demo")
-finally:
-  os.environ["PATH"] = real_path
-check("without rg the sessions can't be read, and the scan says it is incomplete", rows == [] and not complete)
 if os.geteuid() != 0:
-  # rg still prints the matches it could read, and only its exit status tells.
   locked = sessions / "p" / "locked.jsonl"
   write_session(locked, [reply("demo", 5000, "locked")])
   locked.chmod(0)
@@ -759,8 +748,198 @@ if os.geteuid() != 0:
     locked.chmod(0o600)
     locked.unlink()
   check(
-    "a session rg couldn't read makes the scan incomplete, the readable ones still counted",
+    "a session that can't be read makes the scan incomplete, the readable ones still counted",
     not complete and sorted(row.input_tokens + row.output_tokens + row.cache_read + row.cache_write for row in rows) == by_tokens,
+    json.dumps([row._asdict() for row in rows]),
+  )
+
+# Every collector reads the sessions through one index per root, so a rescan
+# opens no session file, not even a fork's header.
+import builtins  # noqa: E402
+
+
+class Recording:
+  """A session file that keeps each line read from it."""
+
+  def __init__(self, handle, lines):
+    self.handle, self.lines = handle, lines
+
+  def __enter__(self):
+    return self
+
+  def __exit__(self, *_):
+    self.handle.close()
+
+  def __iter__(self):
+    for raw in self.handle:
+      self.lines.append(raw)
+      yield raw
+
+  def __getattr__(self, name):
+    return getattr(self.handle, name)
+
+
+@contextlib.contextmanager
+def reading():
+  """The session files opened in the block, and the lines read from them."""
+  seen = {"opened": [], "lines": []}
+  real_open = builtins.open
+
+  def recording_open(file, *args, **kwargs):
+    handle = real_open(file, *args, **kwargs)
+    if isinstance(file, int) or not os.fsdecode(file).endswith(".jsonl"):
+      return handle
+    seen["opened"].append(os.fsdecode(file))
+    return Recording(handle, seen["lines"])
+
+  builtins.open = io.open = recording_open
+  try:
+    yield seen
+  finally:
+    builtins.open = io.open = real_open
+
+
+indexed = work / "indexed" / "sessions"
+indexed_parent = indexed / "parent.jsonl"
+asked_once = {"type": "message", "id": "u1", "timestamp": stamp, "message": {"role": "user", "content": "go"}}
+write_session(indexed_parent, [
+  {"type": "model_change", "id": "mc", "timestamp": stamp, "provider": "demo", "modelId": "m"},
+  asked_once,
+  reply("demo", 100, "r1"),
+  # A refused request books its prompt, whatever cost it claims.
+  {"type": "message", "id": "u2", "timestamp": stamp, "message": {"role": "user", "content": "again"}},
+  {"type": "message", "id": "r2", "timestamp": stamp, "message": {"role": "assistant", "provider": "demo", "model": "m", "stopReason": "error",
+                                                                  "usage": {"input": 0, "cost": {"total": 1e300}}}},
+  # Usage with no time at all is today's, whenever it is read.
+  {"type": "compaction", "id": "c1", "usage": {"input": 7}},
+], header={"type": "session", "id": "s-parent", "timestamp": stamp})
+write_session(indexed / "fork.jsonl", [asked_once, reply("demo", 100, "r1"), {**asked_once, "id": "u3"}, reply("demo", 10, "f1")],
+              header={"type": "session", "id": "s-fork", "parentSession": str(indexed_parent)})
+# A link out of the root is never followed.
+write_session(work / "outside" / "linked.jsonl", [reply("demo", 5000, "l1")])
+(indexed / "linked.jsonl").symlink_to(work / "outside" / "linked.jsonl")
+
+
+def indexed_rows():
+  rows, complete = collectors.scan_pi_sessions(r'"provider"\s*:\s*"demo"', lambda provider, model, entry: provider == "demo", [indexed])
+  return complete, sorted((row.day, os.path.basename(row.session), row.input_tokens, row.prompts) for row in rows)
+
+
+cold = indexed_rows()
+# The day moves on after the index was built.
+next_day = (date.fromisoformat(today) + timedelta(days=1)).isoformat()
+real_today = collectors.today
+collectors.today = lambda: next_day
+try:
+  with reading() as warm_read:
+    warm = indexed_rows()
+finally:
+  collectors.today = real_today
+indexed_expected = [("fork.jsonl", 10, 1), ("parent.jsonl", 0, 1), ("parent.jsonl", 100, 1)]
+check(
+  "a rescan opens no session file, a fork's header included, and dates usage with no time by the day it reads it",
+  cold == (True, sorted([(today, *row) for row in indexed_expected] + [(today, "parent.jsonl", 7, 0)]))
+  and warm == (True, sorted([(today, *row) for row in indexed_expected] + [(next_day, "parent.jsonl", 7, 0)]))
+  and warm_read["opened"] == [],
+  json.dumps([cold, warm, warm_read["opened"]]),
+)
+
+# A damaged index costs one scan its index, and is built again.
+for damaged in (work / "cache").rglob("*.sqlite3"):
+  damaged.write_bytes(b"not a database" * 512)
+with contextlib.redirect_stderr(io.StringIO()):
+  repaired = indexed_rows()
+with reading() as repaired_read:
+  rescanned = indexed_rows()
+check(
+  "a damaged index still counts every row, and is built again so the next rescan opens no session file",
+  repaired == rescanned == cold and repaired_read["opened"] == [],
+  json.dumps([repaired, rescanned, repaired_read["opened"]]),
+)
+
+# The collectors of one refresh walk each root once between them: a session
+# written after the first of them read the tree waits for the next refresh.
+refreshed = work / "refreshed" / "sessions"
+write_session(refreshed / "one.jsonl", [reply("demo", 1, "one")])
+
+
+def refreshed_tokens(refresh_at):
+  os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = refresh_at
+  try:
+    rows, _ = collectors.scan_pi_sessions(r'"provider"\s*:\s*"demo"', lambda *_: True, [refreshed])
+  finally:
+    os.environ.pop("OMARCHY_AGENT_USAGE_REFRESH_AT")
+  return sorted(row.input_tokens for row in rows)
+
+
+refresh_at = str(time.time())
+before = refreshed_tokens(refresh_at)
+write_session(refreshed / "two.jsonl", [reply("demo", 2, "two")])
+check(
+  "one refresh walks a session tree once, and the next walks it again",
+  (before, refreshed_tokens(refresh_at), refreshed_tokens(str(time.time()))) == ([1], [1], [1, 2]),
+)
+
+# A session that only grew is read on from its last completed turn; one
+# edited in place to the same size, or replaced by another file of the same
+# size and mtime, is read whole again.
+tailed = work / "tailed" / "sessions" / "s.jsonl"
+
+
+def turn(n, tokens):
+  return [{"type": "message", "id": f"tu{n}", "timestamp": stamp, "message": {"role": "user", "content": "go"}}, reply("demo", tokens, f"tr{n}")]
+
+
+def tailed_rows():
+  rows, _ = collectors.scan_pi_sessions(r'"provider"\s*:\s*"demo"', lambda *_: True, [tailed.parent])
+  return sorted((row.input_tokens, row.prompts) for row in rows)
+
+
+write_session(tailed, [*turn(1, 1), *turn(2, 2)], header={"type": "session", "id": "s-tailed", "timestamp": stamp})
+tailed_rows()
+with tailed.open("a") as handle:
+  handle.write("".join(json.dumps(line) + "\n" for line in turn(3, 3)))
+with reading() as appended:
+  grown = tailed_rows()
+tailed.write_text(tailed.read_text().replace('"input": 1}', '"input": 9}'))
+tailed_stat = tailed.stat()
+os.utime(tailed, ns=(tailed_stat.st_atime_ns, tailed_stat.st_mtime_ns + 1_000_000_000))
+edited = tailed_rows()
+tailed_stat = tailed.stat()
+replacement = tailed.with_suffix(".new")
+replacement.write_text(tailed.read_text().replace('"input": 9}', '"input": 8}'))
+os.utime(replacement, ns=(tailed_stat.st_atime_ns, tailed_stat.st_mtime_ns))
+os.replace(replacement, tailed)
+replaced = tailed_rows()
+check(
+  "a session that grew is read on from its last completed turn, and one edited in place or replaced to the same size is read again",
+  grown == [(1, 1), (2, 1), (3, 1)] and edited == [(2, 1), (3, 1), (9, 1)] and replaced == [(2, 1), (3, 1), (8, 1)]
+  and (json.dumps(turn(3, 3)[1]) + "\n").encode() in appended["lines"] and (json.dumps(turn(1, 1)[1]) + "\n").encode() not in appended["lines"],
+  json.dumps([grown, edited, replaced, [line.decode() for line in appended["lines"]]]),
+)
+
+if os.geteuid() != 0:
+  # Sessions are read without rg. A cache that can't be written costs the
+  # index, and a directory that can't be read costs its sessions, never the
+  # scan.
+  degraded = work / "degraded" / "sessions"
+  write_session(degraded / "open" / "s.jsonl", [reply("demo", 3, "d1")])
+  write_session(degraded / "shut" / "s.jsonl", [reply("demo", 4, "d2")])
+  (degraded / "shut").chmod(0)
+  (work / "cache-file").write_text("")
+  real_path, real_cache = os.environ["PATH"], os.environ["XDG_CACHE_HOME"]
+  os.environ["PATH"] = str(work / "no-bin")
+  os.environ["XDG_CACHE_HOME"] = str(work / "cache-file")
+  try:
+    # The warning it prints is the collector's to show, not this test's.
+    with contextlib.redirect_stderr(io.StringIO()):
+      rows, complete = collectors.scan_pi_sessions(r'"provider"\s*:\s*"demo"', lambda *_: True, [degraded])
+  finally:
+    os.environ["PATH"], os.environ["XDG_CACHE_HOME"] = real_path, real_cache
+    (degraded / "shut").chmod(0o700)
+  check(
+    "without rg, a cache to write, or a readable directory, the readable sessions still count and the scan says it is incomplete",
+    not complete and [row.input_tokens for row in rows] == [3],
     json.dumps([row._asdict() for row in rows]),
   )
 
