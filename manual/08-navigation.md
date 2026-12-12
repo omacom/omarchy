@@ -115,6 +115,10 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 | _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
 | _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Dock Visibility_ | `omarchy dock visibility always` |
 | _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Dock Background_ | `omarchy dock background glassy` |
+| _Size_ | Makes the icons 50 to 150 percent of their usual size | — | `omarchy dock size 125` |
+| _Zoom_ | Sets how much an icon grows under the pointer, from 0 (not at all) to 100 percent (twice its size) | — | `omarchy dock zoom 50` |
+
+_Size_ and _Zoom_ are set from a terminal for now. Unless you set them, the icons follow your font size and grow a little under the pointer.
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
