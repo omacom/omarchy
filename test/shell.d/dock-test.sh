@@ -232,6 +232,33 @@ assertEqual(
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
 
+assertDeepEqual(
+  dock.workspaceWindowState([
+    { workspace: { id: 2 }, lastIpcObject: { fullscreen: 2 } },
+    { workspace: { id: 1 }, lastIpcObject: { fullscreen: 0 } },
+    { workspace: { id: 1 }, lastIpcObject: { fullscreen: 1 } }
+  ], 1),
+  { occupied: true, fullscreenMode: 1 },
+  'dock tracks whether a workspace has windows and its highest fullscreen mode in one pass'
+)
+assertDeepEqual(dock.workspaceWindowState([], 1), { occupied: false, fullscreenMode: 0 }, 'dock sees an empty workspace as unoccupied and not fullscreen')
+
+assertDeepEqual(
+  dock.windowOrigin('bottom', 1728, 1117, 456, 95, [0, 32, 0, 0]),
+  { x: 636, y: 1022 },
+  'a bottom dock centers along its edge clear of the bar'
+)
+assertDeepEqual(
+  dock.windowOrigin('left', 1728, 1117, 95, 456, [0, 32, 0, 0]),
+  { x: 0, y: 347 },
+  'a left dock centers below a top bar'
+)
+assertDeepEqual(
+  dock.windowOrigin('right', 1728, 1117, 95, 456, [0, 0, 10, 0]),
+  { x: 1623, y: 331 },
+  'a right dock sits inside reserved space on its edge'
+)
+
 JS
 
 home="$TMPDIR/home"
@@ -434,4 +461,5 @@ require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
+run_qml_fixture dock-popup-menu "dock popup menu anchors over slots, applies submenu and app actions, and latches on close" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
