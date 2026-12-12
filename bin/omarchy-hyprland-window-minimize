@@ -29,6 +29,8 @@ remember_minimized_from() {
 }
 
 remember_minimized_from "$ADDRESS" "$WORKSPACE"
+# Hyprland never moves a pinned window to a special workspace.
+hyprctl dispatch "hl.dsp.window.pin({ action = \"disable\", window = \"address:$ADDRESS\" })" >/dev/null
 hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
 
 # Focus would otherwise stay with the minimized window, and the next window
