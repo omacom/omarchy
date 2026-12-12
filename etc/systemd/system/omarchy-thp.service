@@ -9,4 +9,4 @@ ConditionPathExists=/sys/kernel/mm/transparent_hugepage/enabled
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/omarchy-system-thp
+ExecStart=/usr/share/omarchy/default/systemd/omarchy-thp-apply
