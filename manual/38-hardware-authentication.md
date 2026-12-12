@@ -12,6 +12,8 @@ You don't have to type your password every time. Omarchy can authenticate you wi
 
 Run _Setup > Security > Fingerprint_ in the Omarchy menu. That opens a full-screen fingerprint that fills in as you touch the sensor. Behind it, Omarchy installs the fingerprint package, collects your print, and verifies it.
 
+If a custom package provides your installed libfprint library, Omarchy keeps it during setup as long as the package is named something other than `libfprint` or `libfprint-git`. If `fprintd-list` is available, run `fprintd-list "$USER"` before opening setup to check whether fprintd sees the reader. If the command is missing, run the check after setup installs `fprintd`. If it reports `No devices available`, check that your driver supports your exact reader and that any required device data is installed. For a USB reader, use its USB ID to check compatibility.
+
 From then on, you can use your fingerprint to unlock from the lock screen (which you can trigger with `Super + Ctrl + L`), enter sudo mode, and authorize system prompts.
 
 A few things to know:
