@@ -1,0 +1,9 @@
+module qs.Ui
+BarIconButton 1.0 BarIconButton.qml
+BarWidget 1.0 BarWidget.qml
+BorderSurface 1.0 BorderSurface.qml
+Button 1.0 Button.qml
+PanelSeparator 1.0 PanelSeparator.qml
+PanelSlider 1.0 PanelSlider.qml
+PopupCard 1.0 PopupCard.qml
+SizedImage 1.0 SizedImage.qml
