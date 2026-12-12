@@ -76,6 +76,10 @@ if o.tiny() then
   })
 
   hl.on("hyprland.start", function()
+    -- A nested Hyprland in a Tiny session leaves the session's own alone.
+    if o.nested() then
+      return
+    end
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("omarchy-theme-set-tiny")
