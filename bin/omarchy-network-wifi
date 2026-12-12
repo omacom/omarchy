@@ -234,7 +234,7 @@ def saved_wifi_profiles() -> list[dict]:
                 uid,
             ]
         ).stdout.splitlines()
-        ssid = (meta_lines[0].strip() if len(meta_lines) >= 1 else "") or name
+        ssid = (meta_lines[0] if meta_lines else "") or name
         bound_iface = meta_lines[1].strip() if len(meta_lines) >= 2 else ""
         if bound_iface == "--":
             bound_iface = ""
