@@ -159,3 +159,53 @@ run_update aarch64-googlebook "$tmp/none"
 grep -q 'update-verify on aarch64-googlebook needs omarchy-googlebook-boot' "$tmp/err" ||
   fail "googlebook: absent boot package is identified"
 pass "googlebook: absent boot package fails closed rather than inheriting the legacy Mac warning"
+
+# Keep the real dispatcher's Mica discovery for the update's authorization
+# probe and update-boot's resolution, then lose or corrupt the canonical
+# detector before update-boot handles its missing-package result.
+# None of these failures may turn into the legacy Mac warning/reboot path.
+for discovery in missing 1 126 127 empty unknown x86; do
+  rm "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
+  cat >"$SUDO_TEST_ROOT/bin/omarchy-hw-platform" <<STUB
+#!/bin/bash
+count=0
+[[ ! -e $tmp/discovered ]] || read -r count <"$tmp/discovered"
+if (( count < 2 )); then
+  echo \$((count + 1)) >"$tmp/discovered"
+  if (( count == 1 )) && [[ $discovery == missing ]]; then rm -- "\$0"; fi
+  exec "$ROOT/bin/omarchy-hw-platform"
+fi
+case $discovery in
+  empty) exit 0 ;;
+  unknown) echo unknown ;;
+  x86) echo x86 ;;
+  *) exit $discovery ;;
+esac
+STUB
+  chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
+  rm -f "$tmp/discovered"
+  run_update aarch64-googlebook "$tmp/none"
+  (( status == 1 )) && ! reboot_offered ||
+    fail "googlebook: $discovery canonical discovery fails the update without a reboot" "status $status: $(cat "$tmp/err")"
+  grep -q 'update-verify on aarch64-googlebook needs omarchy-googlebook-boot' "$tmp/err" ||
+    fail "googlebook: $discovery discovery preserves the missing-package error" "$(cat "$tmp/err")"
+  ! grep -q 'The boot files were not verified' "$tmp/err" ||
+    fail "googlebook: $discovery discovery must not use the legacy Mac warning"
+  # The missing case removed the wrapper during dispatcher's resolution.
+  ln -sfn "$ROOT/bin/omarchy-hw-platform" "$SUDO_TEST_ROOT/bin/omarchy-hw-platform"
+done
+pass "missing, failed, empty or unexpected canonical discovery cannot downgrade a missing Mica boot package to a warning"
+
+# The optional boolean helper no longer decides this exception. A missing or
+# broken helper cannot hide a canonical Mica identity.
+rm "$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-googlebook"
+for helper in missing failing; do
+  if [[ $helper == failing ]]; then
+    printf '#!/bin/bash\nexit 126\n' >"$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-googlebook"
+    chmod +x "$SUDO_TEST_ROOT/bin/omarchy-hw-aarch64-googlebook"
+  fi
+  run_update aarch64-googlebook "$tmp/none"
+  (( status == 1 )) && ! reboot_offered ||
+    fail "googlebook: a $helper boolean helper must not allow an unverified update" "status $status: $(cat "$tmp/err")"
+done
+pass "Mica missing-package verification does not depend on the boolean helper"

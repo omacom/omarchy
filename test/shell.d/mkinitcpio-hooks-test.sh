@@ -126,7 +126,7 @@ assert_hooks() {
 new_etc
 assert_hooks "Apple Silicon starts from the systemd baseline" aarch64-apple "$apple_hooks"
 assert_hooks "plain aarch64 starts from the Omarchy baseline" aarch64 "$omarchy_hooks"
-assert_hooks "a Googlebook starts from the Omarchy baseline with Plymouth, which fits its boot partition" aarch64-googlebook "$googlebook_hooks"
+assert_hooks "a Googlebook starts from the Omarchy baseline with Plymouth" aarch64-googlebook "$googlebook_hooks"
 assert_hooks "x86 starts from the Omarchy baseline" x86 "$omarchy_hooks"
 assert_hooks "without the detector the Omarchy baseline stays" no-detector "$omarchy_hooks"
 rm "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
