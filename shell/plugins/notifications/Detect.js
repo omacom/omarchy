@@ -41,11 +41,12 @@ function windows(t) {
 
 // Matched over the whole text, so a code is read to its real edges, never cut
 // at a window's; it counts only when it starts inside one.
-function harvest(t, spans, re, seen, out, keep) {
+function harvest(t, spans, re, seen, out, keep, from) {
   var m
   re.lastIndex = 0
   while ((m = re.exec(t)) !== null) {
     var at = m.index + m[0].length - m[1].length
+    if (at < (from || 0)) continue
     if (!spans.some(function (s) { return at >= s[0] && at < s[1] })) continue
     var value = keep(m[1])
     if (!value || seen[value]) continue
@@ -54,7 +55,10 @@ function harvest(t, spans, re, seen, out, keep) {
   }
 }
 
-function codes(text) {
+// `from` skips candidates that start before it: scan() passes where the body
+// begins, so a sender in the summary ("72975", "(555) 123-4567") is not read
+// as the code its body carries.
+function codes(text, from) {
   var t = Security.bounded(text, Security.MAX_BODY)
   var spans = windows(t)
   if (!spans.length) return []
@@ -65,13 +69,13 @@ function codes(text) {
     if (value.length < 4 || value.length > 8) return ""
     if (/^(19|20)\d\d$/.test(value)) return ""      // a year
     return value
-  })
+  }, from)
   if (out.length) return out.slice(0, Security.MAX_CODES)
 
   harvest(t, spans, CODE_ALNUM, seen, out, function (raw) {
     // Needs both a digit and a letter, or it is a word in caps.
     return (/\d/.test(raw) && /[A-Z]/.test(raw)) ? raw : ""
-  })
+  }, from)
   return out.slice(0, Security.MAX_CODES)
 }
 
@@ -91,8 +95,11 @@ function links(text) {
 // Everything a card might offer. The body must already have the browser's
 // origin anchor lifted off, or every Chrome card offers to open its own site.
 function scan(summary, body) {
-  var text = String(summary || "") + "\n" + String(body || "")
-  var code = codes(text)
+  var head = String(summary || "") + "\n"
+  var text = head + String(body || "")
+  // The body's code first; the summary's only when the body has none.
+  var code = codes(text, head.length)
+  if (!code.length) code = codes(text)
   var link = links(text)
   return {
     code: code.length ? code[0] : "",
