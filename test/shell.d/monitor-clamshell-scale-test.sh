@@ -19,6 +19,7 @@ mkdir -p "$stub_bin" "$home_dir/.config/hypr"
 cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
+[[ ${1:-} == "--instance" ]] && shift 2
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
   other=""
   [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
@@ -63,6 +64,12 @@ cat >"$stub_bin/omarchy-hw-clamshell" <<'SH'
 [[ ${OMARCHY_TEST_CLAMSHELL:-false} == "true" ]]
 SH
 
+cat >"$stub_bin/omarchy-hw-laptop-closed" <<'SH'
+#!/bin/bash
+[[ -n ${OMARCHY_TEST_LID_LOG:-} ]] && printf 'lid-check\n' >>"$OMARCHY_TEST_LID_LOG"
+[[ ${OMARCHY_TEST_LID_CLOSED:-false} == "true" ]]
+SH
+
 cat >"$stub_bin/omarchy-hw-external-monitors" <<'SH'
 #!/bin/bash
 [[ ${OMARCHY_TEST_EXTERNAL_CONNECTED:-false} == "true" ]]
@@ -83,8 +90,11 @@ run_clamshell() {
     OMARCHY_TEST_INTERNAL_DISABLED="${OMARCHY_TEST_INTERNAL_DISABLED:-false}" \
     OMARCHY_TEST_EXTERNAL_ACTIVE="${OMARCHY_TEST_EXTERNAL_ACTIVE:-false}" \
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
+    OMARCHY_TEST_LID_CLOSED="${OMARCHY_TEST_LID_CLOSED:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
+    OMARCHY_TEST_LID_LOG="${OMARCHY_TEST_LID_LOG:-}" \
+    OMARCHY_DRM_PATH="${OMARCHY_DRM_PATH:-$test_tmp/no-drm}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
 
@@ -294,3 +304,45 @@ omarchy_monitor_panel_settings = false
 ]]
 $internal_config"
 rm -f "$settings_file"
+
+# If lid-open modeset failed in DRM while docked (e.g. pipe joiner conflict),
+# the clamshell flag is already gone and Hyprland reports eDP-1 enabled with
+# matching scale even though DRM still reports the panel disabled. Undocking
+# must recover once no external display or other output remains active.
+drm_dir="$test_tmp/drm"
+mkdir -p "$drm_dir/card0-eDP-1"
+printf 'connected\n' >"$drm_dir/card0-eDP-1/status"
+printf 'disabled\n' >"$drm_dir/card0-eDP-1/enabled"
+
+OMARCHY_DRM_PATH="$drm_dir" \
+  expect_sync "clamshell undock recovers when DRM is still disabled despite matching numeric scale" 1.25 - \
+  'reload' \
+  'hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "0x0", scale = 1.25 })' \
+  'dispatch hl.dsp.dpms({ action = "enable", monitor = "eDP-1" })' <<<"$internal_config"
+
+OMARCHY_DRM_PATH="$drm_dir" \
+  expect_sync "clamshell undock preserves valid active scale when DRM is still disabled under auto scale" 1.5 1.75 \
+  'reload' \
+  'hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "auto", scale = 1.5 })' \
+  '!scale = 1.75' '!scale = 2' \
+  'dispatch hl.dsp.dpms({ action = "enable", monitor = "eDP-1" })' <<<"$auto_config"
+
+# While an external display is still connected/active (or lid is closed),
+# do not keep reloading on DRM disabled or wake a closed panel.
+OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell recovery skips DRM reload while external display stays connected" 1.25 - \
+  '!reload' '!disabled = false' '!dpms' <<<"$internal_config"
+
+lid_log="$test_tmp/lid.log"
+: >"$lid_log"
+OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_LID_CLOSED=true OMARCHY_TEST_LID_LOG="$lid_log" \
+  expect_sync "clamshell recovery does not wake DRM-disabled panel while lid is closed" 1.25 - \
+  '!reload' '!dpms' <<<"$internal_config"
+[[ -s $lid_log ]] && pass "clamshell recovery checks lid state when DRM connector is disabled" || fail "clamshell recovery checks lid state when DRM connector is disabled" "lid check was skipped"
+
+printf 'enabled\n' >"$drm_dir/card0-eDP-1/enabled"
+: >"$lid_log"
+OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_LID_LOG="$lid_log" \
+  expect_sync "clamshell recovery stays a no-op when DRM already reports panel enabled" 1.25 - \
+  '!reload' '!scale = ' '!dpms' <<<"$internal_config"
+[[ ! -s $lid_log ]] && pass "clamshell recovery skips lid check when DRM already reports panel enabled" || fail "clamshell recovery skips lid check when DRM already reports panel enabled" "$(<"$lid_log")"
