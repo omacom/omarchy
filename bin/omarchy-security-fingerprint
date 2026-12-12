@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set up fingerprint authentication for sudo, polkit, and lock screen, or remove it
-# omarchy:args=[--terminal|--active|--disable]
+# omarchy:args=[--terminal|--manage|--active|--disable]
 # omarchy:requires-sudo=true
 
 set -e
@@ -219,7 +219,11 @@ setup_fingerprint() {
         exit 1
       fi
       echo -e "\e[32m\nPerfect! Fingerprint authentication is now configured.\e[0m"
-      echo "You can use your fingerprint for sudo, polkit, and lock screen (Super + Ctrl + L)."
+      if omarchy-toggle-enabled lock-fingerprint-off; then
+        echo "You can use your fingerprint for sudo and polkit. Fingerprint screen unlock is off."
+      else
+        echo "You can use your fingerprint for sudo, polkit, and lock screen (Super + Ctrl + L)."
+      fi
     else
       echo -e "\e[31m\nVerification failed. You may want to try enrolling again.\e[0m"
       exit 1
@@ -232,9 +236,9 @@ setup_fingerprint() {
 
 remove_pam_config() {
   # Remove from sudo (both the fingerprint module and its clamshell gate)
-  if grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
+  if grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed|^# omarchy: restore fingerprint sudo here$' /etc/pam.d/sudo; then
     echo "Removing fingerprint authentication from sudo..."
-    sudo sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' /etc/pam.d/sudo
+    sudo sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' -e '/^# omarchy: restore fingerprint sudo here$/d' /etc/pam.d/sudo
   fi
 
   # Remove from polkit (both the fingerprint module and its clamshell gate)
@@ -311,6 +315,19 @@ remove_fingerprint() {
 
   sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"
 
+  # Full removal clears the local names and the screen unlock choice for this account.
+  if (( EUID == 0 )); then
+    sudo -H -u "#${SUDO_UID:-0}" -- /bin/sh -c '
+      exec /usr/bin/rm -f -- "${1:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3" \
+        "$HOME/.local/state/omarchy/toggles/lock-fingerprint-off"
+    ' sh "${XDG_DATA_HOME:-}" ||
+      echo "Could not remove the local fingerprint settings." >&2
+  else
+    rm -f -- "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/fingerprint-names.sqlite3" \
+      "$HOME/.local/state/omarchy/toggles/lock-fingerprint-off" ||
+      echo "Could not remove the local fingerprint settings." >&2
+  fi
+
   # A platform that turned its reader on for setup turns it off again. Failing to
   # doesn't stop the removal, but the owner is told the reader may stay on.
   if ! disable_hook=$(omarchy-lifecycle-dispatch --resolve disable-fingerprint) ||
@@ -325,11 +342,12 @@ remove_fingerprint() {
 }
 
 case "${1:-}" in
+--manage) exec omarchy-shell shell summon omarchy.fingerprint '{"manage":true}' ;;
 --active) grep -q pam_fprintd.so /etc/pam.d/sudo ;;
 --disable) remove_fingerprint ;;
 "" | --terminal) setup_fingerprint ;;
 *)
-  echo "Usage: omarchy-security-fingerprint [--terminal|--active|--disable]" >&2
+  echo "Usage: omarchy-security-fingerprint [--terminal|--manage|--active|--disable]" >&2
   exit 2
   ;;
 esac

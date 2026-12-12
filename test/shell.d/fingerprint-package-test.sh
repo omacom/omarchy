@@ -69,6 +69,7 @@ STUB
 cat > "$scratch/bin/fprintd-verify" <<'STUB'
 #!/bin/bash
 echo verify >> "$CALL_LOG"
+[[ -z ${VERIFY_OUTPUT:-} ]] || printf '%s\n' "$VERIFY_OUTPUT"
 exit "${VERIFY_STATUS:-1}"
 STUB
 # fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
@@ -227,6 +228,16 @@ if grep -q 'Perfect!\|You can use your fingerprint' "$scratch/output"; then
   fail "inconclusive setup does not promise fingerprint unlock"
 fi
 pass "an inconclusive lock installer cannot report successful lock setup"
+
+lock_opt_out="$scratch/home/.local/state/omarchy/toggles/lock-fingerprint-off"
+mkdir -p "${lock_opt_out%/*}"
+touch "$lock_opt_out"
+HOME="$scratch/home" OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
+  "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "enrollment succeeds with fingerprint screen unlock off"
+[[ -f $lock_opt_out ]] && grep -Fq "Fingerprint screen unlock is off." "$scratch/output" &&
+  ! grep -Fq "lock screen (Super + Ctrl + L)" "$scratch/output" ||
+  fail "setup preserves and reports the screen unlock preference" "$(cat "$scratch/output")"
+pass "terminal setup reports when fingerprint screen unlock is off"
 
 # A press sensor, such as a Mac's Touch ID, takes a touch per sample, so setup
 # says to lift and touch again; a swipe sensor keeps the moving-finger
@@ -408,3 +419,45 @@ OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
 [[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-security-fingerprint --terminal' ]] ||
   fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
 pass "setup opens a floating terminal when it has neither the panel nor a terminal"
+
+# Existing lock PAM can outlive an unplugged reader. Keep initial platform
+# setup reachable until fprintd can offer a reader to the management panel.
+helper="$scratch/omarchy-setup-security-fingerprint-enroll"
+sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" > "$helper"
+touch "$TEST_LOCK_PAM"
+printf '#!/bin/bash\nexit 0\n' > "$scratch/bin/fprintd-list"
+chmod +x "$scratch/bin/fprintd-list"
+SCAN_TYPE="" bash "$helper" status > "$scratch/status"
+grep -qx ready "$scratch/status" && ! grep -qx configured "$scratch/status" ||
+  fail "a disconnected reader leaves initial fingerprint setup available"
+SCAN_TYPE=press bash "$helper" status > "$scratch/status"
+grep -qx configured "$scratch/status" || fail "a configured reader with no prints opens management"
+pass "fingerprint management requires a connected reader when no fingers are saved"
+
+# Keep pkexec's trusted PATH in production. In this private copy every command
+# that talks to the sensor, installs packages or writes PAM is a fixture.
+if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
+  as_root=()
+  (( EUID == 0 )) || as_root=(unshare -Ur)
+  sed -i "s|^  export PATH=.*|  export PATH=$scratch/bin:$ROOT/bin:/usr/bin|" "$helper"
+  mkfifo "$scratch/cancel"
+  exec {panel}<>"$scratch/cancel"
+  run_resume() {
+    : > "$CALL_LOG"
+    PKEXEC_UID=0 SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \
+      "${as_root[@]}" bash "$helper" enroll right-index-finger --resume <&"$panel" > "$scratch/resume" 2>&1
+  }
+  if VERIFY_OUTPUT='Verify result: verify-no-match (done)' VERIFY_STATUS=1 run_resume; then
+    fail "an unmatched saved finger cannot finish setup"
+  fi
+  grep -qx 'fail no-match' "$scratch/resume" && ! grep -Eq '^(enroll|pam apply|apply-lock)$' "$CALL_LOG" ||
+    fail "retry leaves both the saved print and authentication settings alone after a mismatch"
+  VERIFY_OUTPUT='Verify result: verify-match (done)' VERIFY_STATUS=0 run_resume ||
+    fail "retry verifies the saved finger" "$(cat "$scratch/resume")"
+  [[ $(<"$CALL_LOG") == $'verify\npam apply\napply-lock' ]] && grep -qx done "$scratch/resume" ||
+    fail "a fresh match finishes first setup without enrolling twice" "$(cat "$CALL_LOG")"
+
+  pass "a failed first setup verifies the saved print before completing authentication"
+else
+  skip "testing first-setup recovery needs root or an unprivileged user namespace"
+fi
