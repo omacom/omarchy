@@ -36,14 +36,31 @@ while [[ ${1:-} == --* ]]; do
   shift
 done
 
-# Whether a provider's own home (~/.claude, ~/.codex, ~/.grok) is signed in.
-# For Claude that's whichever account sessions use, not always the primary.
+# Whether a provider's live home (~/.claude, ~/.codex, ~/.grok,
+# ~/.gemini/antigravity-cli) is signed in. For seated providers that's
+# whichever account is seated, not always the primary.
+primary_home_of() {
+  if [[ $1 == "agy" ]]; then
+    local dir="${AGY_DIR:-$HOME/.gemini/antigravity-cli}"
+    dir="${dir/#\~/$HOME}"
+    [[ $dir != "/" ]] && dir="${dir%/}"
+    printf '%s\n' "$dir"
+  else
+    printf '%s\n' "$HOME/.$1"
+  fi
+}
+
 primary_signed_in() {
-  omarchy-agent-account-state list "$1" | jq -e --arg home "$HOME/.$1" '.[0].accounts | any(.home == $home and .signedIn)' >/dev/null
+  omarchy-agent-account-state list "$1" | jq -e --arg home "$(primary_home_of "$1")" '.[0].accounts | any(.home == $home and .signedIn)' >/dev/null
+}
+
+has_parked_login() {
+  local pending="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts/$1/.pending"
+  [[ -d $pending ]] && [[ -n $(find "$pending" -maxdepth 2 -name .omarchy-parked-login -print -quit 2>/dev/null) ]]
 }
 
 if [[ $check == "true" ]]; then
-  for p in claude codex grok; do
+  for p in claude codex grok agy; do
     if primary_signed_in "$p"; then
       echo "$p additional"
     else
@@ -51,7 +68,7 @@ if [[ $check == "true" ]]; then
     fi
   done
   # The rest keep one sign-in each, which signing in again replaces.
-  printf '%s first\n' agy copilot cursor deepseek fireworks minimax muse opencode openrouter synthetic zai
+  printf '%s first\n' copilot cursor deepseek fireworks minimax muse opencode openrouter synthetic zai
   exit 0
 fi
 
@@ -59,12 +76,12 @@ fi
 # `omarchy agent account add Work`.
 if [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]]; then
   default=$(omarchy-default-agent)
-  [[ $default == "claude" || $default == "codex" || $default == "grok" ]] && set -- "$default" "$@"
+  [[ $default == "claude" || $default == "codex" || $default == "grok" || $default == "agy" ]] && set -- "$default" "$@"
 fi
 
-# Claude, Codex, and Grok can hold several accounts, each in a home of its
-# own. The rest keep the one sign-in their CLI does. `harness` is the command
-# that codes on the subscription, when it isn't the provider's own name.
+# Claude, Codex, Grok, and Antigravity can hold several accounts. The rest keep
+# the one sign-in their CLI does. `harness` is the command that codes on the
+# subscription, when it isn't the provider's own name.
 accounts=false
 key_provider=""
 case "${1:-}" in
@@ -72,7 +89,7 @@ claude) provider="claude"; name="Claude"; app="Claude Code"; site="claude.ai"; h
 codex) provider="codex"; name="Codex"; app="Codex"; site="chatgpt.com"; home_env="CODEX_HOME"; accounts=true ;;
 grok) provider="grok"; name="Grok"; app="Grok Build"; site="x.ai"; home_env="GROK_HOME"; accounts=true ;;
 # A Gemini subscription is signed in to through Antigravity, its harness.
-agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; login_command=(agy acp --login) ;;
+agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; site="google.com"; home_env=""; accounts=true ;;
 muse) provider="muse"; name="Muse"; app="Muse Code"; login_command=(muse login) ;;
 # One OpenCode Console sign-in covers Zen and Go.
 opencode) provider="opencode"; name="OpenCode"; app="OpenCode"; login_command=(opencode auth login opencode --method device) ;;
@@ -181,7 +198,7 @@ announce_added() {
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
     finish "$(omarchy-i18n agents.added "$added")" more "$(jq -r .label <<<"$newest")"
     if [[ $events != "true" ]]; then
-      if [[ $(jq -r .seated <<<"$used") == "true" ]]; then
+      if [[ $(jq -r 'if has("followsRunning") then .followsRunning else .seated end' <<<"$used") == "true" ]]; then
         echo "$name sessions now use $(jq -r .label <<<"$newest"), running ones included."
       else
         echo "New $name sessions now use $(jq -r .label <<<"$newest")."
@@ -207,12 +224,36 @@ fail() {
 # half-made home behind.
 home=""
 browser=""
+parked=false
+login_pid=""
 cleanup() {
   [[ -n $browser ]] && rm -f "$browser"
-  [[ -n $home && -d $home && $home == */.pending/* ]] && rm -rf "$home"
+  if [[ $parked == "true" && -n $home && -d $home ]]; then
+    local restore_err
+    if ! restore_err=$(omarchy-agent-account-state restore "$provider" "$home" 2>&1); then
+      echo "Couldn't restore your previous $name sign-in ($restore_err). It's saved and will be restored on the next refresh." >&2
+    fi
+    parked=false
+  fi
+  if [[ -n $home && -d $home && $home == */.pending/* && ! -e $home/.omarchy-parked-login ]]; then
+    rm -rf "$home"
+  fi
+}
+stop_children() {
+  pkill -TERM -P $$ 2>/dev/null || true
+  if [[ -n $login_pid ]]; then
+    for _ in {1..40}; do
+      kill -0 "$login_pid" 2>/dev/null || break
+      [[ $(ps -o stat= -p "$login_pid" 2>/dev/null) == Z* ]] && break
+      sleep 0.05
+    done
+    if ! kill -0 "$login_pid" 2>/dev/null || [[ $(ps -o stat= -p "$login_pid" 2>/dev/null) == Z* ]]; then
+      wait "$login_pid" 2>/dev/null || true
+    fi
+  fi
 }
 trap cleanup EXIT
-trap 'pkill -TERM -P $$; exit 130' TERM INT
+trap 'stop_children; exit 130' TERM INT
 
 # Bash holds a trap until a foreground command finishes, and a login waits on
 # the browser for as long as it takes. Running it in the background behind a
@@ -220,7 +261,11 @@ trap 'pkill -TERM -P $$; exit 130' TERM INT
 # panel sends a pasted code.
 interruptible() {
   "$@" <&0 &
-  wait $!
+  login_pid=$!
+  wait "$login_pid"
+  local status=$?
+  login_pid=""
+  return "$status"
 }
 
 # Each agent's CLI is a package installed the first time it's needed. Signing
@@ -399,11 +444,6 @@ key_login() {
 # adding it and signing in again are the same login. The CLI's whole output
 # goes to the panel, which shows the code it prints to confirm in the browser.
 if [[ $accounts == "false" ]]; then
-  # Gemini's page ends on a code to paste back, and a key is all there is to
-  # a key's sign-in; the panel shows a field for either, under what it's for.
-  if [[ $events == "true" && $provider == "agy" ]]; then
-    printf '@@omarchy paste %s\n' "$(omarchy-i18n agents.pasteSignInCode)"
-  fi
   if [[ -z $key_provider ]]; then
     say "$(omarchy-i18n agents.signInBrowser "$name")"
   elif [[ $events == "true" ]]; then
@@ -429,20 +469,74 @@ case "$provider" in
 claude) login_command=(claude auth login) ;;
 codex) login_command=(codex login) ;;
 grok) login_command=(grok login) ;;
+agy) login_command=(agy acp --login) ;;
 esac
+
+emit_paste_hint() {
+  if [[ $events == "true" && $provider == "agy" ]]; then
+    printf '@@omarchy paste %s\n' "$(omarchy-i18n agents.pasteSignInCode)"
+  fi
+}
 
 # The CLI's own home, whatever this shell has pointed it at.
 login() {
-  interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${login_command[@]}" 2>&1
+  local cmd=(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME)
+  [[ -n $home_env ]] && cmd+=("OMARCHY_AGENT_${provider^^}_HOME=")
+  interruptible "${cmd[@]}" "${login_command[@]}" 2>&1
+}
+
+park_live() {
+  local action=${1:-add} park_err
+  if ! park_err=$(omarchy-agent-account-state park "$provider" "$home" "$action" 2>&1); then
+    fail "${park_err:-$(omarchy-i18n agents.homeFailed)}"
+  fi
+  parked=true
+}
+
+run_parked_login() {
+  interruptible "${login_command[@]}" 2>&1
+  local login_status=$?
+  local err restore_err
+  if (( login_status == 0 )); then
+    if err=$(omarchy-agent-account-state capture "$provider" "$home" 2>&1); then
+      parked=false
+      return 0
+    fi
+    if ! restore_err=$(omarchy-agent-account-state restore "$provider" "$home" 2>&1); then
+      parked=false
+      fail "Couldn't finish sign-in or restore your previous $name sign-in ($restore_err). It's saved and will be restored on the next refresh."
+    fi
+    parked=false
+    fail "${err:-$(omarchy-i18n agents.signInFailed "$name")}"
+  fi
+  if ! restore_err=$(omarchy-agent-account-state restore "$provider" "$home" 2>&1); then
+    parked=false
+    fail "Sign-in didn't finish and couldn't restore your previous $name sign-in ($restore_err). It's saved and will be restored on the next refresh."
+  fi
+  parked=false
+  return "$login_status"
 }
 
 # Signing an account that's already here in again: the primary through the
-# normal browser, an added one through a private window. Its home is never
-# recreated or removed.
+# normal browser, an added one through a private window when supported. Its
+# home is never recreated or removed.
 if [[ -n $reauth ]]; then
   found=$(omarchy-agent-account-state homes "$provider" | awk -F'\t' -v id="$reauth" '$1 == id || (id == ":primary" && $4 == "1")' | head -1)
   account_home=$(cut -f2 <<<"$found")
   [[ -n $account_home ]] || fail "$(omarchy-i18n agents.noAccountNamed "$name" "$reauth")"
+
+  if [[ -z $home_env ]]; then
+    home=$(omarchy-agent-account-state begin "$provider" "" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
+    park_live reauth
+    emit_paste_hint
+    say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
+    run_parked_login || fail "$(omarchy-i18n agents.signInFailed "$name")"
+    installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
+    home=""
+    omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
+    finish "$(omarchy-i18n agents.signedInAgain "$name")" again "$(cut -f3 <<<"$found")"
+    exit 0
+  fi
 
   # A Claude login can move while the browser is open, so it signs in to a
   # scratch home and is installed wherever the account's login is by then.
@@ -472,9 +566,21 @@ if [[ -n $reauth ]]; then
   exit 0
 fi
 
+# Restore any dead-owner parked login before judging whether the primary slot
+# is signed in, so a failed prior restore never looks like a first sign-in.
+if [[ -z $home_env ]] && has_parked_login "$provider"; then
+  if recovered=$(omarchy-agent-account-state recover "$provider"); then
+    if [[ $(jq 'length' <<<"$recovered") != "0" ]]; then
+      announce_added "$recovered"
+      exit 0
+    fi
+  fi
+fi
+
 # The first subscription signs in where the CLI always looks, through your
 # normal browser: nothing is signed in there yet that it could be mistaken for.
-if ! primary_signed_in "$provider"; then
+if ! primary_signed_in "$provider" && ! { [[ -z $home_env ]] && has_parked_login "$provider"; }; then
+  emit_paste_hint
   say "$(omarchy-i18n agents.signInBrowser "$name")"
   if login && primary_signed_in "$provider"; then
     default_if_unset "$provider"
@@ -499,8 +605,14 @@ else
     label=$(gum input --placeholder "Work" --prompt "Name this $name account: ") || exit 130
   fi
 
+  home=$(omarchy-agent-account-state begin "$provider" "$label" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
+  [[ -z $home_env ]] && park_live add
+
+  emit_paste_hint
   if [[ $events == "true" ]]; then
-    say "$(omarchy-i18n agents.signInPrivate)"
+    say "$([[ -n $home_env ]] && omarchy-i18n agents.signInPrivate || omarchy-i18n agents.signInBrowser "$name")"
+  elif [[ -z $home_env ]]; then
+    printf '\nSign in as the account you'\''re adding in the browser window that opens.\n\n'
   else
     cat <<EOF
 
@@ -512,10 +624,12 @@ Don't log out of the $name CLI to do this: logging out revokes the saved sign-in
 EOF
   fi
 
-  home=$(omarchy-agent-account-state begin "$provider" "$label" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
-
-  private_browser
-  interruptible env BROWSER="$browser" "$home_env=$home" "${login_command[@]}" 2>&1
+  if [[ -z $home_env ]]; then
+    run_parked_login || fail "$(omarchy-i18n agents.signInFailed "$name")"
+  else
+    private_browser
+    interruptible env BROWSER="$browser" "$home_env=$home" "${login_command[@]}" 2>&1
+  fi
 
   if account=$(omarchy-agent-account-state register "$provider" "$label" "$home" 2>&1); then
     home=""

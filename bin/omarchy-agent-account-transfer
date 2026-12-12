@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # omarchy:summary=Export or import subscription account credentials for SSH transfer
-# omarchy:args=<capabilities|export|bundle|receiver-command|import> [--replace] [claude|codex|grok...]
+# omarchy:args=<capabilities|export|bundle|receiver-command|import> [--replace] [agy|claude|codex|grok...]
 # omarchy:hidden=true
 """The private, versioned stream behind account copy. Never log its payload."""
 
@@ -33,6 +33,7 @@ FILES = {
   "claude": {".credentials.json", ".claude.json"},
   "codex": {"auth.json"},
   "grok": {"auth.json", "settings_cache.json"},
+  "agy": {"antigravity-oauth-token"},
 }
 MAX_STREAM = 8 * 1024 * 1024
 MAX_BUNDLE = MAX_STREAM + 1024 * 1024
@@ -52,13 +53,22 @@ if not isinstance(bundle, dict) or bundle.get("version") != 1 or not all(isinsta
 installed = shutil.which("omarchy-agent-account-transfer")
 use_installed = bool(installed)
 local_backend = None
-if installed and (bundle.get("accounts") or {}).get("namePolicy") == "source":
+providers = set(((bundle.get("accounts") or {}).get("providers") or {}).keys())
+legacy_providers = {"claude", "codex", "grok"}
+if installed and ((bundle.get("accounts") or {}).get("namePolicy") == "source" or not providers <= legacy_providers):
   probe = subprocess.run([installed, "capabilities"], stdin=subprocess.DEVNULL, capture_output=True)
   try:
-    capabilities = json.loads(probe.stdout) if probe.returncode == 0 else {}
+    capabilities = json.loads(probe.stdout) if probe.returncode == 0 else None
   except ValueError:
-    capabilities = {}
-  use_installed = isinstance(capabilities, dict) and capabilities.get("sourceNames") is True
+    capabilities = None
+  if isinstance(capabilities, dict):
+    supported = set(capabilities.get("providers") or legacy_providers)
+    if not providers <= supported:
+      missing = ", ".join(sorted(providers - supported))
+      sys.exit(f"Account copy failed: destination Omarchy does not support {missing} accounts yet. Update the destination first.")
+    use_installed = capabilities.get("sourceNames") is True
+  else:
+    use_installed = False
   if not use_installed:
     root = os.environ.get("OMARCHY_PATH")
     local_backend = pathlib.Path(root) / "bin/omarchy-agent-account-state" if root else None
@@ -73,6 +83,11 @@ for name, field in (("_omarchy_account_state", "backend"), ("_omarchy_account_tr
   sys.modules[name] = module
   source = local_backend.read_text() if field == "backend" and local_backend else bundle[field]
   exec(compile(source, module.__file__, "exec"), module.__dict__)
+  if name == "_omarchy_account_state":
+    supported = set(getattr(module, "PROVIDERS", legacy_providers))
+    if not providers <= supported:
+      missing = ", ".join(sorted(providers - supported))
+      sys.exit(f"Account copy failed: destination Omarchy does not support {missing} accounts yet. Update the destination first.")
 sys.stdin = io.TextIOWrapper(io.BytesIO(json.dumps(bundle.get("accounts")).encode()))
 sys.exit(module.main(["import", *sys.argv[1:]]))
 '''.replace("__MAX_BUNDLE__", str(MAX_BUNDLE))
@@ -96,7 +111,14 @@ def prepare_store(provider: str, account: dict[str, Any]) -> None:
     accounts.prepare_store(provider, account)
 
 
+def adapter_for(provider: str) -> Any:
+  return getattr(accounts, "LOGIN_ADAPTERS", {}).get(provider)
+
+
 def login_files(provider: str, home: Path) -> dict[str, Any]:
+  adapter = adapter_for(provider)
+  if adapter and getattr(adapter, "export_files", None):
+    return adapter.export_files(home)
   if provider == "claude":
     identity = (accounts.read_json(accounts.claude_account_file(home)) or {}).get("oauthAccount")
     credentials = (accounts.read_json(home / ".credentials.json") or {}).get("claudeAiOauth")
@@ -153,7 +175,11 @@ def validate(payload: Any) -> None:
       files = entry.get("files")
       if not isinstance(files, dict) or not files or not set(files) <= FILES[provider] or not all(isinstance(v, dict) for v in files.values()):
         raise accounts.AccountError("Invalid account transfer files")
-      if provider == "claude" and (set(files) != FILES[provider] or set(files[".claude.json"]) != {"oauthAccount"} or set(files[".credentials.json"]) != {"claudeAiOauth"} or not isinstance(files[".claude.json"].get("oauthAccount"), dict) or not isinstance(files[".credentials.json"].get("claudeAiOauth"), dict)):
+      adapter = adapter_for(provider)
+      if adapter and getattr(adapter, "valid_transfer", None):
+        if not adapter.valid_transfer(files):
+          raise accounts.AccountError(f"Invalid {accounts.PROVIDERS[provider]['name']} account transfer fields")
+      elif provider == "claude" and (set(files) != FILES[provider] or set(files[".claude.json"]) != {"oauthAccount"} or set(files[".credentials.json"]) != {"claudeAiOauth"} or not isinstance(files[".claude.json"].get("oauthAccount"), dict) or not isinstance(files[".credentials.json"].get("claudeAiOauth"), dict)):
         raise accounts.AccountError("Invalid Claude account transfer fields")
 
     if registry["active"] not in ids:
@@ -178,6 +204,9 @@ def file_path(provider: str, home: Path, name: str) -> Path:
 
 
 def saved_credentials(provider: str, home: Path) -> bool:
+  adapter = adapter_for(provider)
+  if adapter:
+    return adapter.has_login(home)
   name = ".credentials.json" if provider == "claude" else "auth.json"
   return bool(accounts.read_json(home / name))
 
@@ -202,8 +231,12 @@ def home_in_use(provider: str, home: Path) -> bool:
     return True
   if home != accounts.primary_home(provider):
     return False
-  home_key = accounts.PROVIDERS[provider]["home_env"].encode() + b"="
+  env_name = accounts.PROVIDERS[provider]["home_env"]
+  home_key = (env_name.encode() + b"=") if env_name else None
+  primary_env = accounts.PROVIDERS[provider].get("primary_env") or ""
+  primary_key = (primary_env.encode() + b"=") if primary_env else None
   pinned_key = f"OMARCHY_AGENT_{provider.upper()}_HOME=".encode()
+  primary_rel = accounts.PROVIDERS[provider].get("primary_dir", f".{provider}")
   for proc in Path("/proc").glob("[0-9]*"):
     if proc.name == str(os.getpid()):
       continue
@@ -212,16 +245,26 @@ def home_in_use(provider: str, home: Path) -> bool:
       pinned = any(v.startswith(pinned_key) for v in env)
       command = (proc / "comm").read_text().strip()
       argv = (proc / "cmdline").read_bytes().split(b"\0")
+      if not any(argv):
+        continue
       names = [Path(v.decode()).name for v in argv[:2] if v]
       native = command == provider or any(name == provider or (name.startswith(provider + "-") and "sandbox" not in name) for name in names)
       interpreter = names and (names[0] in {"node", "nodejs", "bun", "bash", "sh", "python", "python3"} or names[0].startswith("python3."))
       script = interpreter and any(provider in Path(v.decode()).parts for v in argv[1:2] if v)
       if not pinned and not native and not script:
         continue
-      configured = next((v[len(home_key):].decode() for v in env if v.startswith(home_key)), "")
+      configured = next((v[len(home_key):].decode() for v in env if v.startswith(home_key)), "") if home_key else ""
       selected_pin = next((v[len(pinned_key):].decode() for v in env if v.startswith(pinned_key)), "")
+      primary_override = next((v[len(primary_key):].decode() for v in env if v.startswith(primary_key)), "") if primary_key else ""
       process_home = next((v[5:].decode() for v in env if v.startswith(b"HOME=")), "")
-      selected = Path(configured or selected_pin) if configured or selected_pin else Path(process_home) / f".{provider}"
+      if configured or selected_pin:
+        selected = Path(configured or selected_pin).expanduser()
+      elif primary_override:
+        selected = Path(primary_override).expanduser()
+      elif process_home:
+        selected = Path(process_home) / primary_rel
+      else:
+        continue
       if selected.resolve() == home.resolve():
         return True
     except (OSError, UnicodeError):
@@ -271,14 +314,25 @@ def match_source_names(provider: str, registry: dict[str, Any], copied: list[tup
 
 def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> list[str]:
   accounts.recover(provider)
+  adapter = adapter_for(provider)
+  exclusive_live = bool(adapter and getattr(adapter, "exclusive_live", False))
   backups = {}
   backup_dirs = []
   created = []
   results = []
   copied = []
-  try:
-    with accounts.Locked(provider) as registry:
+  orig_live = None
+  live_written = False
+  primary_dir = accounts.primary_home(provider)
+  parked_primary = accounts.accounts_root() / provider / ".primary"
+  had_parked_primary = parked_primary.exists()
+  with accounts.Locked(provider, save_on_exit=False) as registry:
+    try:
+      if exclusive_live:
+        accounts.reclaim_dead_parked_locked(provider, then="copy accounts")
       settle(provider, registry)
+      if exclusive_live:
+        orig_live = adapter.read(primary_dir)
       for a in registry["accounts"]:
         for name in FILES[provider]:
           cleanup_transfers(file_path(provider, login_home(provider, registry, a), name).parent)
@@ -331,13 +385,18 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
             current = accounts.read_json(path) or {}
             current.update(data)
             data = current
-          write_json(path, data)
+          if exclusive_live and home.resolve() == primary_dir.resolve():
+            accounts.require_live_slot(provider, "copy accounts")
+            live_written = True
+            adapter.write(home, adapter.make_blob(data))
+          else:
+            write_json(path, data)
         found = accounts.identity(provider, home)
         if found["accountId"] != entry["accountId"] or not login_files(provider, home):
           raise accounts.AccountError("Transferred credentials do not match their account identity")
         # ~/.claude can hold an added account's login, and links into itself
         # would loop.
-        if not account.get("primary") and home != accounts.primary_home(provider):
+        if not account.get("primary") and home != primary_dir:
           accounts.link_shared(provider, home)
           accounts.carry_settings(provider, home)
         account.update(found)
@@ -348,18 +407,33 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
       if was_empty:
         registry["active"] = mapped.get(incoming.get("active"), registry["active"])
         registry["threshold"] = max(50, min(100, int(incoming.get("threshold", 95))))
+        if exclusive_live and "seated" in registry and registry["active"] != registry["seated"]:
+          accounts.require_live_slot(provider, "copy accounts")
+          live_written = True
+          accounts.seat(provider, registry, accounts.active(registry), then="copy accounts")
       registry["alert"] = ""
-  except BaseException:
-    for home in created:
-      shutil.rmtree(home, ignore_errors=True)
-    for path, original in backups.items():
-      if original is None:
-        path.unlink(missing_ok=True)
-      else:
-        os.replace(original, path)
-    for folder in backup_dirs:
-      shutil.rmtree(folder)
-    raise
+      accounts.save(provider, registry)
+    except BaseException:
+      for home in created:
+        shutil.rmtree(home, ignore_errors=True)
+      for path, original in backups.items():
+        if original is None:
+          path.unlink(missing_ok=True)
+        else:
+          os.replace(original, path)
+      if exclusive_live and live_written:
+        try:
+          if orig_live is not None:
+            adapter.write(primary_dir, orig_live)
+          else:
+            adapter.forget(primary_dir)
+        except accounts.AccountError:
+          pass
+        if not had_parked_primary:
+          shutil.rmtree(parked_primary, ignore_errors=True)
+      for folder in backup_dirs:
+        shutil.rmtree(folder)
+      raise
   for home in created:
     (home / accounts.LOGIN_RECEIPT).unlink(missing_ok=True)
   for folder in backup_dirs:
@@ -374,7 +448,7 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
 def main(args: list[str]) -> int:
   try:
     if args == ["capabilities"]:
-      print(json.dumps({"streamVersion": 1, "sourceNames": True}))
+      print(json.dumps({"streamVersion": 1, "sourceNames": True, "providers": sorted(FILES)}))
     elif args in (["receiver-command"], ["receiver-command", "--replace"]):
       command = "/usr/bin/python3 -I -c " + shlex.quote(RECEIVER_BOOTSTRAP)
       if "--replace" in args:
@@ -420,7 +494,7 @@ def main(args: list[str]) -> int:
           except OSError as error:
             print(f"Accounts copied, but usage refresh could not start: {error}", file=sys.stderr)
     else:
-      raise accounts.AccountError("Usage: omarchy-agent-account-transfer <capabilities|export|bundle|receiver-command|import> [--replace] [claude|codex|grok...]")
+      raise accounts.AccountError("Usage: omarchy-agent-account-transfer <capabilities|export|bundle|receiver-command|import> [--replace] [agy|claude|codex|grok...]")
   except (accounts.AccountError, OSError, ValueError, TypeError) as error:
     print(f"Account copy failed: {error}", file=sys.stderr)
     return 1
