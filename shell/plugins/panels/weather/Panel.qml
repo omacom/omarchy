@@ -597,8 +597,12 @@ Panel {
 
       // ---- Hero row: big icon + temp on the left; location and stats stacked on the right.
       Item {
-        width: parent.width
-        height: Math.max(heroLeft.height, heroRight.height)
+        // Laid out at the width both halves need, then scaled to fit.
+        width: Math.max(parent.width, heroLeft.width + heroRight.width
+          + heroLeft.anchors.leftMargin + Style.space(16) + heroRight.anchors.rightMargin, 1)
+        height: Math.ceil(Math.max(heroLeft.height, heroRight.height) * scale)
+        scale: Math.max(0, Math.min(1, parent.width / width))
+        transformOrigin: Item.Left
 
         Row {
           id: heroLeft
@@ -615,9 +619,7 @@ Panel {
             text: root.label || "—"
             color: root.bar.foreground
             font.family: root.bar.fontFamily
-            // Decorative condition emoji; intentionally larger than the
-            // Style.font.* scale's displayLarge (28).
-            font.pixelSize: 64
+            font.pixelSize: Style.fontPx(64 / 12)
           }
 
           Row {
@@ -633,9 +635,7 @@ Panel {
               text: root.reportTempNum || "—"
               color: root.bar.foreground
               font.family: root.bar.fontFamily
-              // Hero temperature read-out; deliberately oversized, outside
-              // the Style.font.* scale.
-              font.pixelSize: 56
+              font.pixelSize: Style.fontPx(56 / 12)
               font.bold: true
             }
             Text {
@@ -905,12 +905,14 @@ Panel {
       Item {
         visible: root.forecastDays.length > 0
         width: parent.width
-        height: forecastRow.height
+        height: Math.ceil(forecastRow.height * forecastRow.scale)
 
         Row {
           id: forecastRow
-          anchors.horizontalCenter: parent.horizontalCenter
+          anchors.centerIn: parent
           spacing: Style.space(44)
+          // Scale rather than clip; the Flickable only scrolls vertically.
+          scale: Math.min(1, parent.width / Math.max(1, width))
 
           Repeater {
             model: root.forecastDays
