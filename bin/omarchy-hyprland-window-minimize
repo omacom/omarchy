@@ -5,21 +5,28 @@
 
 # The active window when given no address. Minimized windows wait on a special
 # workspace, and the dock brings them back.
+clients=""
 if [[ -n ${1:-} ]]; then
   ADDRESS=$1
-  WORKSPACE=$(hyprctl clients -j | jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | .workspace.id) // empty')
+  clients=$(hyprctl clients -j) || exit 1
+  read -r WORKSPACE FULLSCREEN < <(jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | "\(.workspace.id // "") \(.fullscreen // 0)") // ""' <<<"$clients")
 else
-  read -r ADDRESS WORKSPACE < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "")"')
+  read -r ADDRESS WORKSPACE FULLSCREEN < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "") \(.fullscreen // 0)"')
 fi
 
 [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+[[ ${FULLSCREEN:-} =~ ^[0-9]+$ ]] || FULLSCREEN=0
 
 # Without a dock there is nowhere to bring a window back from.
 [[ $(omarchy-dock visibility) != "off" ]] || exit 0
 
+if [[ -z $clients ]]; then
+  clients=$(hyprctl clients -j 2>/dev/null || true)
+fi
+
 remember_minimized_from() {
-  local address=$1 workspace=$2 clients tag
-  if clients=$(hyprctl clients -j); then
+  local address=$1 workspace=$2 tag
+  if [[ -n $clients ]]; then
     while read -r tag; do
       [[ $tag =~ ^omarchy-minimized-from-[0-9]+$ && $tag != "omarchy-minimized-from-$workspace" ]] || continue
       hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$address\" })" >/dev/null
@@ -29,8 +36,40 @@ remember_minimized_from() {
 }
 
 remember_minimized_from "$ADDRESS" "$WORKSPACE"
-hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
 
-# Focus would otherwise stay with the minimized window, and the next window
-# opened would join it on the hidden workspace.
-hyprctl dispatch "hl.dsp.focus({ workspace = \"$WORKSPACE\" })" >/dev/null
+# Leaving maximized mode fades the workspace's other windows back in over the
+# wallpaper unless they skip that transition's animation.
+if (( FULLSCREEN != 0 )); then
+  WINDOWS=()
+  if [[ -n $clients ]]; then
+    mapfile -t WINDOWS < <(
+      jq -r --arg address "$ADDRESS" --argjson workspace "$WORKSPACE" '
+        [.[] | select((.mapped // true) and (.address == $address or .workspace.id == $workspace)) | .address | select(type == "string" and length > 0)] | unique[]
+      ' <<<"$clients"
+    )
+  fi
+  (( ${#WINDOWS[@]} > 0 )) || WINDOWS=("$ADDRESS")
+
+  move_batch=()
+  reset_batch=()
+  for window in "${WINDOWS[@]}"; do
+    move_batch+=("dispatch hl.dsp.window.tag({ tag = \"+omarchy-transition-no-anim\", window = \"address:$window\" })")
+    reset_batch+=("dispatch hl.dsp.window.tag({ tag = \"-omarchy-transition-no-anim\", window = \"address:$window\" })")
+  done
+  move_batch+=(
+    "dispatch hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })"
+    "dispatch hl.dsp.focus({ workspace = \"$WORKSPACE\" })"
+  )
+
+  printf -v batch '%s ; ' "${move_batch[@]}"
+  hyprctl --batch "${batch% ; }" >/dev/null
+  sleep 0.05
+  printf -v batch '%s ; ' "${reset_batch[@]}"
+  hyprctl --batch "${batch% ; }" >/dev/null
+else
+  hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
+
+  # Focus would otherwise stay with the minimized window, and the next window
+  # opened would join it on the hidden workspace.
+  hyprctl dispatch "hl.dsp.focus({ workspace = \"$WORKSPACE\" })" >/dev/null
+fi
