@@ -574,6 +574,21 @@ PanelWindow {
       cursorShape: Qt.PointingHandCursor
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
     }
+
+    // Names the slot on hover, beyond the icon and away from the screen
+    // edge. Kept out of the way while a menu is open or the dock is moving.
+    property string tooltipText: ""
+
+    PanelToolTip {
+      text: slot.tooltipText
+      visible: slot.hovered && slot.tooltipText !== "" && !window.menuOpen && !window.movingDock
+      x: window.position === "left" ? slot.width + window.gap
+        : window.position === "right" ? -width - window.gap
+        : (slot.width - width) / 2
+      y: window.position === "top" ? slot.height + window.gap
+        : window.position === "bottom" ? -height - window.gap
+        : (slot.height - height) / 2
+    }
   }
 
   component AppsSlot: Slot {
@@ -584,6 +599,7 @@ PanelWindow {
     property bool dragged: false
 
     mouse.cursorShape: window.movingDock ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+    tooltipText: Commons.I18n.t("dock.apps")
 
     // Where the pointer is on the screen, which the dock's edge is chosen by.
     function screenPoint(event) {
@@ -698,6 +714,10 @@ PanelWindow {
     required property string key
     readonly property var modelData: window.dock ? window.dock.itemFor(key) : null
     readonly property bool launching: !!window.dock && window.dock.isLaunching(key)
+    readonly property var entry: window.dock && modelData ? window.dock.entryFor(modelData) : null
+    // A window with no desktop entry is named by the last part of its app id,
+    // so "com.example.Tool" reads as "Tool".
+    tooltipText: entry && entry.name ? entry.name : String(key).split(".").pop()
     readonly property bool lifted: window.dragIndex === index
     property point pressPoint
     property bool dragged: false
