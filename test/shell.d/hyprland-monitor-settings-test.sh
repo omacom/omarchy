@@ -180,7 +180,151 @@ hl.monitor({ output = "DP-3", scale = 2 })
 check(applied[3].cm == "dcip3", "keeps the cm chosen for the monitor'"'"'s description, got " .. tostring(applied[3].cm))
 check(applied[4].cm == "srgb", "keeps the cm chosen for every monitor, got " .. tostring(applied[4].cm))
 ' || fail "port rules keep a cm chosen in monitors.lua"
-run_lua "apple = false $wide_gamut_rules"'
-check(applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
-' || fail "monitors keep sRGB off Apple Silicon"
-pass "monitors get EDID color only on Apple Silicon"
+run_lua '
+apple = false
+local open = io.open
+io.open = function(path, mode)
+  if not path:match("^/sys/class/dmi/id/") then
+    return open(path, mode)
+  end
+end
+'"$wide_gamut_rules"'
+check(#applied == 3 and applied[1].cm == nil and applied[2].cm == nil, "changes no rule on a non-Apple PC")
+' || fail "monitors keep sRGB on non-Apple PCs"
+pass "monitors get EDID color on Apple Silicon and keep sRGB on non-Apple PCs"
+
+# The reported MacBookPro14,3 EDID; an eDP output without usable primaries
+# must not get the same default.
+mkdir -p "$tmpdir/drm/card1-eDP-1" "$tmpdir/drm/card1-eDP-2"
+printf '%s\n' 'MacBookPro14,3' >"$tmpdir/product_name"
+printf 'APP\tApple Computer Inc\n' >"$tmpdir/pnp.ids"
+printf '%b' \
+  '\x00\xff\xff\xff\xff\xff\xff\x00\x06\x10\x30\xa0\x00\x00\x00\x00' \
+  '\x26\x19\x01\x04\xb5\x21\x15\x78\x02\x0f\x55\xae\x52\x43\xb0\x26' \
+  '\x0e\x4f\x54\x00\x00\x00\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01' \
+  '\x01\x01\x01\x01\x01\x01\x7c\x80\x40\x50\xb0\x08\x34\x70\x08\x20' \
+  '\x68\x08\x4b\xcf\x10\x00\x00\x1a\x00\x00\x00\x10\x00\x00\x00\x00' \
+  '\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xfc\x00\x43' \
+  '\x6f\x6c\x6f\x72\x20\x4c\x43\x44\x0a\x20\x20\x20\x00\x00\x00\x10' \
+  '\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xfd' >"$tmpdir/drm/card1-eDP-1/edid"
+cp "$tmpdir/drm/card1-eDP-1/edid" "$tmpdir/drm/card1-eDP-2/edid"
+printf '\x00%.0s' {1..10} | dd of="$tmpdir/drm/card1-eDP-2/edid" bs=1 seek=25 conv=notrunc status=none
+run_lua '
+local fixtures = os.getenv("XDG_STATE_HOME") .. "/.."
+local open = io.open
+io.open = function(path, mode)
+  path = path:gsub("^/sys/class/drm/", fixtures .. "/drm/")
+    :gsub("^/sys/class/dmi/id/", fixtures .. "/")
+    :gsub("^/usr/share/hwdata/", fixtures .. "/")
+  return open(path, mode)
+end
+io.popen = function() error("Intel panel detection must not wait on a subprocess") end
+os.execute = io.popen
+o.shell_quote = function(value) return value end
+o.shell_succeeds = function(command)
+  check(command:match("/bin/omarchy%-hw%-aarch64%-apple$"), "only the existing Apple Silicon probe may use the shell")
+  return false
+end
+local monitor = hl.monitor
+require("default.hypr.wide-gamut")
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+check(applied[1].output == "" and applied[1].cm == nil, "leaves the catch-all rule unchanged")
+check(#applied == 2 and applied[2].output == "eDP-1" and applied[2].cm == "edid"
+  and applied[2].mode == "preferred" and applied[2].bitdepth == nil, "defaults only the internal P3 panel to EDID color")
+hl.monitor({ output = "DP-1", scale = 2 })
+hl.monitor({ output = "eDP-2", scale = 2 })
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(applied[3].cm == nil and applied[4].cm == nil and applied[5].cm == "edid",
+  "keeps EDID for panel settings without changing other outputs")
+plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
+hl.monitor({ output = "desc:Apple Computer Inc Color LCD", cm = "srgb" })
+hl.monitor({ output = "eDP-1", scale = 1.5 })
+check(applied[#applied].cm == "srgb", "keeps a user color choice when applying panel settings")
+
+applied, monitors = {}, {}
+hl.monitor = monitor
+package.loaded["default.hypr.wide-gamut"] = nil
+require("default.hypr.wide-gamut")
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc Color LCD", scale = 1.5, cm = "srgb" })
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
+local function effective_panel_rule()
+  local effective
+  for _, rule in ipairs(applied) do
+    -- Hyprland takes the last matching named rule before falling back to "".
+    if rule.output == "eDP-1" or rule.output == "desc:" .. monitors[1].description then
+      effective = rule
+    end
+  end
+  return effective
+end
+local effective = effective_panel_rule()
+check(effective and effective.scale == 1.5 and effective.cm == "srgb",
+  "keeps the description rule ahead of a later catch-all on cold startup")
+
+applied, monitors = {}, {}
+hl.monitor = monitor
+package.loaded["default.hypr.wide-gamut"] = nil
+require("default.hypr.wide-gamut")
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+hl.monitor({ output = "desc:Dell Inc. DELL U2723QE", scale = 1.5, cm = "srgb" })
+hl.monitor({ output = "", scale = 2 })
+plug("eDP-1", "", { description = "Apple Computer Inc Color LCD" })
+effective = effective_panel_rule()
+check(effective and effective.scale == 2 and effective.cm == "edid",
+  "applies a later catch-all to the panel when the description rule is for an external display")
+
+local panel = "Apple Computer Inc Color LCD"
+local function effective_rule(port, description, full)
+  local fallback
+  for i = #applied, 1, -1 do
+    local rule = applied[i]
+    local prefix = rule.output:match("^desc:%s*(.-)%s*$")
+    if rule.output == port or (prefix and
+      (description:sub(1, #prefix) == prefix or full:sub(1, #prefix) == prefix)) then
+      return rule
+    end
+    if rule.output == "" then fallback = fallback or rule end
+  end
+  return fallback
+end
+
+local errors = {}
+for _, discovered in ipairs({ false, true }) do
+  for _, case in ipairs({
+    { selector = panel, expected = "edid", scale = 1.5, name = "implicit panel description" },
+    { selector = panel, cm = "srgb", port = true, expected = "srgb", scale = 2, name = "explicit description then port" },
+    { selector = "Apple Computer Inc", cm = "srgb", then_description = true, expected = "srgb", scale = 2, name = "explicit description then narrower description" },
+    { selector = "Apple Computer Inc", expected = "edid", scale = 1.5, shared = true, name = "shared description" },
+  }) do
+    applied, monitors = {}, {}
+    hl.monitor = monitor
+    package.loaded["default.hypr.wide-gamut"] = nil
+    if discovered then
+      plug("eDP-1", "", { description = panel })
+      if case.shared then plug("DP-1", "", { description = "Apple Computer Inc StudioDisplay" }) end
+    end
+    require("default.hypr.wide-gamut")
+    hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+    hl.monitor({ output = "desc:" .. case.selector, scale = 1.5, cm = case.cm })
+    if case.port then
+      hl.monitor({ output = "eDP-1", scale = 2 })
+    elseif case.then_description then
+      hl.monitor({ output = "desc:" .. panel, scale = 2 })
+    end
+    local rule = effective_rule("eDP-1", panel, panel .. "  (eDP-1)")
+    if rule.cm ~= case.expected or rule.scale ~= case.scale then
+      errors[#errors + 1] = case.name .. " (discovered=" .. tostring(discovered) .. "): got " ..
+        tostring(rule.cm) .. " at scale " .. tostring(rule.scale)
+    end
+    if case.shared then
+      local external = "Apple Computer Inc StudioDisplay"
+      local external_rule = effective_rule("DP-1", external, external .. "  (DP-1)")
+      check(external_rule.cm == nil and external_rule.scale == 1.5, "does not give an external display the panel default")
+    end
+  end
+end
+check(#errors == 0, table.concat(errors, "\n"))
+' || fail "Intel MacBook Pro P3 panels get EDID color"
+pass "Intel MacBook Pro P3 panels get EDID color"
