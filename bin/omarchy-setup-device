@@ -117,7 +117,7 @@ print_guide() {
 # existing queue.
 list_queues() {
   local out status=0
-  out=$(LC_ALL=C lpstat -v 2>&1) || status=$?
+  out=$(LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -v 2>&1) || status=$?
   if ((status != 0)); then
     if grep -qi "no destinations" <<<"$out"; then
       return 0
@@ -128,8 +128,18 @@ list_queues() {
 }
 
 # The device URI of an existing CUPS queue from a captured `lpstat -v` listing.
+# CUPS queue names are case-insensitive; keep the URI's case intact.
 queue_uri() {
-  sed -n "s|^device for $1: ||p" <<<"$2"
+  local want=${1,,} line rest q
+  while IFS= read -r line; do
+    [[ $line == "device for "*": "* ]] || continue
+    rest=${line#"device for "}
+    q=${rest%%": "*}
+    if [[ ${q,,} == "$want" ]]; then
+      printf '%s\n' "${rest#*": "}"
+      return 0
+    fi
+  done <<<"$2"
 }
 
 escape_ere() {
@@ -228,7 +238,7 @@ add_printer_queue() {
     echo "Adding $name as $queue with $ppd"
     if sudo lpadmin -p "$queue" -E -v "$uri" -m "$ppd"; then
       # The first printer becomes the default, as it would on any other system.
-      if ! LC_ALL=C lpstat -d 2>/dev/null | grep -q ':'; then
+      if ! LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -d 2>/dev/null | grep -q ':'; then
         sudo lpadmin -d "$queue"
       fi
       echo "$name is ready to print."

@@ -205,7 +205,7 @@ check_passes() {
   cups-queue)
     # The CUPS usb backend writes the device's serial into the queue URI.
     local queues line rest
-    queues=$(LC_ALL=C lpstat -v 2>/dev/null) || return 1
+    queues=$(LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -v 2>/dev/null) || return 1
     if [[ -n $serial ]]; then
       # Whole, so serial X33 is not satisfied by a queue for X33Q.
       while IFS= read -r line; do

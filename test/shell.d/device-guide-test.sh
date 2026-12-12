@@ -685,3 +685,83 @@ lpstat_err=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
 grep -Fq "Couldn't read existing CUPS queues" <<<"$lpstat_err" || fail "a failed lpstat falls back to Print Settings" "$lpstat_err"
 grep -q "^lpadmin " "$INSTALL_LOG" && fail "a failed lpstat never runs lpadmin" "$(cat "$INSTALL_LOG")"
 pass "a failed lpstat falls back to Print Settings instead of overwriting queues"
+
+# Restore lpstat stub that also checks C-locale pinning and handles empty CUPS (exit 1).
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+if [[ ${LC_MESSAGES:-} != "C" || ${LC_ALL:-} != "C" || ${LANGUAGE:-} != "C" ]]; then
+  echo "lpstat: Gerät für EPSON_L380_Series: translated-unexpected"
+  exit 0
+fi
+if [[ ${1:-} == "-d" ]]; then
+  echo "no system default destination"
+  exit 0
+fi
+if [[ -e ${LPSTAT_EMPTY_EXIT1:-} ]]; then
+  echo "lpstat: No destinations added." >&2
+  exit 1
+fi
+cat "$QUEUES"
+SH
+chmod +x "$stub_bin/lpstat"
+
+# Case-insensitive queue collision on base name (under exported LC_MESSAGES=de_DE.UTF-8)
+# leaves the lowercase queue alone and creates the _<serial> queue instead.
+: >"$INSTALL_LOG"
+echo "device for epson_l380_series: usb://EPSON/L380%20Series?serial=OTHER&interface=1" >"$QUEUES"
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" \
+  "1. Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux" >"$GUM_ANSWERS"
+PATH="$stub_bin:$ROOT/bin:$PATH" \
+  LC_MESSAGES=de_DE.UTF-8 \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 >/dev/null 2>&1
+grep -Fq "lpadmin -p EPSON_L380_Series_X33Q -E" "$INSTALL_LOG" ||
+  fail "case-insensitive base queue match picks _<serial> queue" "$(cat "$INSTALL_LOG")"
+grep -q "lpadmin -p EPSON_L380_Series " "$INSTALL_LOG" &&
+  fail "case-insensitive base queue match never modifies existing lowercase queue" "$(cat "$INSTALL_LOG")"
+pass "case-insensitive base queue match protects existing queue even with LC_MESSAGES=de_DE.UTF-8"
+
+# Case-insensitive collision on _<serial> queue too falls back to Print Settings.
+: >"$INSTALL_LOG"
+printf '%s\n' \
+  "device for epson_l380_series: usb://EPSON/L380%20Series?serial=OTHER1&interface=1" \
+  "device for epson_l380_series_x33q: usb://EPSON/L380%20Series?serial=OTHER2&interface=1" >"$QUEUES"
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" \
+  "1. Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux" >"$GUM_ANSWERS"
+ci_serial_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  LC_MESSAGES=de_DE.UTF-8 \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 2>&1)
+grep -Fq "already belongs to another printer" <<<"$ci_serial_out" ||
+  fail "case-insensitive _<serial> collision falls back to Print Settings" "$ci_serial_out"
+grep -q "^lpadmin " "$INSTALL_LOG" &&
+  fail "case-insensitive _<serial> collision never runs lpadmin" "$(cat "$INSTALL_LOG")"
+pass "case-insensitive _<serial> queue match protects existing queue and falls back to Print Settings"
+
+# First-printer path: healthy CUPS with no queues exits 1 ("No destinations added."),
+# yet setup still creates and sets the default queue.
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+LPSTAT_EMPTY_EXIT1="$TMPDIR/empty-exit1"
+touch "$LPSTAT_EMPTY_EXIT1"
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" \
+  "1. Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux" >"$GUM_ANSWERS"
+PATH="$stub_bin:$ROOT/bin:$PATH" \
+  LC_MESSAGES=de_DE.UTF-8 LPSTAT_EMPTY_EXIT1="$LPSTAT_EMPTY_EXIT1" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 >/dev/null 2>&1
+grep -Fq "lpadmin -p EPSON_L380_Series -E -v usb://EPSON/L380%20Series?serial=X33Q&interface=1" "$INSTALL_LOG" ||
+  fail "first-printer path runs lpadmin when lpstat exits 1 with No destinations added" "$(cat "$INSTALL_LOG")"
+grep -Fq "lpadmin -d EPSON_L380_Series" "$INSTALL_LOG" ||
+  fail "first-printer path sets the new queue as default" "$(cat "$INSTALL_LOG")"
+rm -f "$LPSTAT_EMPTY_EXIT1"
+pass "first-printer path handles lpstat exit 1 ('No destinations added.') and configures the default queue"
