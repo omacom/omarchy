@@ -112,8 +112,10 @@ fi
 
 # Drop overlapping brightness key events so concurrent invocations do not race.
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
+# 75 (EX_TEMPFAIL) says this invocation was skipped, not that it wrote the
+# requested level: a caller holding a queued target must not record it as done.
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
-flock -n "$lock_fd" || exit 0
+flock -n "$lock_fd" || exit 75
 
 if use_apple_display; then
   if (( no_osd )); then
