@@ -5,7 +5,6 @@ ConditionACPower=true
 
 [Service]
 Type=oneshot
-Nice=19
 IOSchedulingClass=idle
 CPUSchedulingPolicy=idle
 RuntimeDirectory=omarchy-zram-recompress
