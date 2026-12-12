@@ -48,6 +48,7 @@ Item {
   property int knownScreenCount: 0
   property bool previewVisible: false
   property string enteredPassword: ""
+  property bool passwordVisible: false
   property string pendingPassword: ""
   property string failureMessage: ""
   property int failedAttempts: 0
@@ -70,6 +71,8 @@ Item {
   }
   onSessionLockedChanged: syncSessionLocked()
   onLockRequestedChanged: syncSessionLocked()
+  // Whatever empties the field (clear, submit, a failed check) re-masks it.
+  onEnteredPasswordChanged: if (enteredPassword.length === 0) passwordVisible = false
   onPublishSessionLockedChanged: syncSessionLocked()
 
   // Decisions read the lock state afresh. A property binding that missed a change
@@ -200,6 +203,7 @@ Item {
 
   function resetAuthenticationState() {
     enteredPassword = ""
+    passwordVisible = false
     pendingPassword = ""
     failureMessage = ""
     failedAttempts = 0
@@ -371,6 +375,8 @@ Item {
   }
 
   function runBlank() {
+    // A revealed password would still be on screen when the display wakes.
+    passwordVisible = false
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }
@@ -531,27 +537,15 @@ Item {
 
       color: Commons.Color.background
 
-      LockView {
-        id: lockView
+      SessionLockView {
         anchors.fill: parent
+        service: root
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
         backgroundVersion: wallpaperRequest.version
         backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
-        fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
-        fingerprintUnavailable: root.fingerprintUnavailable
-        authenticatingPassword: root.authenticatingPassword
-        failureMessage: root.failureMessage
-        failedAttempts: root.failedAttempts
-        inputEnabled: root.lockRequested
-        loadBackground: root.locked
-        passwordText: root.enteredPassword
-        onPasswordTextEdited: function(password) { root.enteredPassword = password }
-        onSubmitPassword: function(password) { root.submitPassword(password) }
-        onClearFailureRequested: root.failureMessage = ""
-        onWakeRequested: root.runWake()
       }
 
     }
@@ -979,7 +973,12 @@ Item {
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
       // omarchy-system-sleep-lock asks for the lock before every suspend.
-      if (root.currentlyLocked()) root.noteSleepRequested()
+      // A suspend inside the blank run-up would otherwise resume lit with a
+      // revealed password.
+      if (root.currentlyLocked()) {
+        root.passwordVisible = false
+        root.noteSleepRequested()
+      }
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
       return "ok"
     }
