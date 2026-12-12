@@ -19,6 +19,7 @@ readonly DMI_DIR="${TEST_ROOT}/sys/class/dmi/id"
 readonly PARTUUID_DIR="${TEST_ROOT}/dev/disk/by-partuuid"
 readonly PROC_BOOT_ID="${TEST_ROOT}/proc/sys/kernel/random/boot_id"
 readonly EFI_GLOBAL_GUID="8be4df61-93ca-11d2-aa0d-00e098032b8c"
+readonly DISABLE_PENDING="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/secure-boot-disable-pending"
 
 state_get() {
   [[ -f $BOOT_STORE/state ]] || return 0
@@ -247,6 +248,8 @@ handle_disable() {
     fi
     echo ""
     if confirm "Reboot into UEFI settings now?"; then
+      mkdir -p "$(dirname "$DISABLE_PENDING")"
+      touch "$DISABLE_PENDING"
       restart_and_resume firmware
     fi
     return 0
@@ -278,6 +281,13 @@ handle_configured() {
   fi
 
   sb=$(efivar_bool SecureBoot)
+  if [[ -e $DISABLE_PENDING ]]; then
+    rm -f "$DISABLE_PENDING"
+    if [[ $sb == "0" ]]; then
+      handle_disable
+      return 0
+    fi
+  fi
   if (( status_rc == 0 )); then
     if omarchy-hw-aarch64; then
       printf '\033[1;32mSecure Boot is active\033[0m\nBootloader and kernel signatures are verified.\n\n'
@@ -778,5 +788,6 @@ fi
 if [[ $(state_get secure_boot) == "enabled" ]]; then
   handle_configured
 else
+  rm -f "$DISABLE_PENDING"
   handle_setup
 fi

@@ -369,6 +369,7 @@ run_case() {
   : >"$test_dir/$name.calls"
   rm -f "$test_dir/$name.idx"
 
+  XDG_STATE_HOME="$test_dir/$name/state" \
   OMARCHY_SECURE_BOOT_TEST_ROOT="$root" \
     OMARCHY_SYS_ROOT="$root/sys" \
     CALL_LOG="$test_dir/$name.calls" \
@@ -754,6 +755,46 @@ grep -q "manage-bde -protectors -disable C: -RebootCount 0" <<<"$out" ||
   fail "disable with Windows warns about BitLocker"
 grep -qx "omarchy-boot-secure disable --yes" "$test_dir/disable-sboff.calls" ||
   fail "disable while SecureBoot=0 calls omarchy-boot-secure disable --yes"
+
+# Returning from UEFI after initiating disable resumes directly into disable confirmation
+root="$test_dir/disable-resume/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+run_case disable-resume FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes >/dev/null
+[[ -e $test_dir/disable-resume/state/omarchy/secure-boot-disable-pending ]] ||
+  fail "initiating disable while SecureBoot=1 records disable resume marker"
+write_efivar "$root" SecureBoot 0
+out=$(run_case disable-resume FAKE_STATUS_MODE=sb-off FAKE_CONFIRM_ANSWERS=yes)
+! grep -q "turn Secure Boot on in UEFI settings" <<<"$out" ||
+  fail "returning from UEFI after initiating disable must not prompt to turn Secure Boot on"
+grep -qx "omarchy-boot-secure disable --yes" "$test_dir/disable-resume.calls" ||
+  fail "returning from UEFI after initiating disable completes disable"
+[[ ! -e $test_dir/disable-resume/state/omarchy/secure-boot-disable-pending ]] ||
+  fail "disable resume marker is cleared after resume"
+
+# Returning with SecureBoot still on clears the marker without looping
+root="$test_dir/disable-resume-still-on/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+run_case disable-resume-still-on FAKE_STATUS_MODE=pass FAKE_CHOOSE="Turn off Secure Boot" FAKE_CONFIRM_ANSWERS=yes >/dev/null
+out=$(run_case disable-resume-still-on FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
+grep -q "Secure Boot is active" <<<"$out" ||
+  fail "returning with SecureBoot still enabled shows normal active status"
+[[ ! -e $test_dir/disable-resume-still-on/state/omarchy/secure-boot-disable-pending ]] ||
+  fail "disable resume marker is cleared even when SecureBoot remained enabled"
+# Stale marker is cleared when Secure Boot was already disabled outside the guided CLI
+root="$test_dir/disable-resume-stale/root"
+mkdir -p "$test_dir/disable-resume-stale/state/omarchy"
+touch "$test_dir/disable-resume-stale/state/omarchy/secure-boot-disable-pending"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+run_case disable-resume-stale FAKE_CONFIRM_ANSWERS=no >/dev/null
+[[ ! -e $test_dir/disable-resume-stale/state/omarchy/secure-boot-disable-pending ]] ||
+  fail "stale disable marker is cleared when Secure Boot is no longer enabled"
 pass "Disable respects firmware SecureBoot state"
 
 # 13. Cancel propagates 130 while non-130 gum choose error is not masked as cancel
