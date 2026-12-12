@@ -18,6 +18,15 @@
 #                  the neutral pieces, read the right way round in light themes
 #   icon_contrast  what stands out most on the paper: the shadow in a dark
 #                  theme, the foreground in a light one
+#   icon_on_main   the dark, or in a light theme the light, that reads on
+#                  icon_main
+#   icon_accent    the one color beside icon_main in an icon made from an
+#                  app's logo: the mark, orange or red that stands apart
+#                  from icon_main, else icon_on_main
+#   icon_third     the small details of a logo of three colors: icon_on_main,
+#                  or icon_mark when the accent is already icon_on_main
+#   icon_detail    a lone detail inside a logo drawn from an app's icon: the
+#                  paper where it reads on icon_main, else the contrast color
 #   icon_red, icon_orange
 #                  the theme's own, or one drawn from the accent when the
 #                  theme has none
@@ -114,6 +123,10 @@ awk -F '\t' '
     }
     return 1
   }
+  # Relative luminance and the contrast of two colors, as WCAG measures them.
+  function lin(v) { return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ^ 2.4 }
+  function lum(c) { return 0.2126 * lin(channel(c, 2)) + 0.7152 * lin(channel(c, 4)) + 0.0722 * lin(channel(c, 6)) }
+  function ratio(a, b,    x) { x = (lum(a) + 0.05) / (lum(b) + 0.05); return x < 1 ? 1 / x : x }
   function hue(c) { hls(c); return H }
   function sat(c) { hls(c); return S }
   function light(c) { hls(c); return L }
@@ -216,6 +229,44 @@ awk -F '\t' '
       if (key in color) role[key] = color[key]
       if (!is_hex(role[key])) exit
     }
+    # The color of the details an app logo cuts out of the main color, such
+    # as a letter or a face (omarchy-theme-icon-auto): the darkest of the
+    # neutrals, as near black as the theme has, while it reads on the main
+    # color; else whichever neutral stands out most on it.
+    split("icon_paper icon_ink icon_body icon_contrast icon_shadow", neutrals, " ")
+    on_main = role["icon_shadow"]
+    for (i in neutrals) if (lum(role[neutrals[i]]) < lum(on_main)) on_main = role[neutrals[i]]
+    if (ratio(role["icon_main"], on_main) < 3) {
+      for (i in neutrals) if (ratio(role["icon_main"], role[neutrals[i]]) > ratio(role["icon_main"], on_main)) on_main = role[neutrals[i]]
+    }
+    role["icon_on_main"] = "icon_on_main" in color && is_hex(color["icon_on_main"]) ? color["icon_on_main"] : on_main
+
+    # The one other color an icon made from a logo is drawn in beside the main
+    # color, the same for every icon: the first of the mark, the orange and the
+    # red that stands apart from the main color, by its hue or by its
+    # lightness, else the dark that reads on it.
+    split("icon_mark icon_orange icon_red", accents, " ")
+    accent = on_main
+    for (i = 1; i <= 3; i++) {
+      c = role[accents[i]]
+      if ((gap(c, role["icon_main"]) >= 60 && sat(c) >= 0.2 && sat(role["icon_main"]) >= 0.2) || ratio(c, role["icon_main"]) >= 1.6) { accent = c; break }
+    }
+    role["icon_accent"] = "icon_accent" in color && is_hex(color["icon_accent"]) ? color["icon_accent"] : accent
+
+    # A third color, for the small details of a logo of three: the dark that
+    # reads on the main color, or the mark when the accent is already that dark.
+    third = role["icon_on_main"]
+    if (role["icon_accent"] == role["icon_on_main"]) third = role["icon_mark"]
+    role["icon_third"] = "icon_third" in color && is_hex(color["icon_third"]) ? color["icon_third"] : third
+
+    # A lone detail inside a logo drawn from an app icon (omarchy-theme-icon-auto),
+    # such as a letter or a face: the paper, as the cut-outs of the set are, where it
+    # reads on the main color (a contrast of 3, as for large text), else
+    # whichever of the paper and the contrast color reads better on it.
+    p = ratio(role["icon_paper"], role["icon_main"]); q = ratio(role["icon_contrast"], role["icon_main"])
+    detail = (p >= 3 || p >= q) ? role["icon_paper"] : role["icon_contrast"]
+    role["icon_detail"] = "icon_detail" in color && is_hex(color["icon_detail"]) ? color["icon_detail"] : detail
+
     for (key in role) print key "\t" role[key]
   }
 '
