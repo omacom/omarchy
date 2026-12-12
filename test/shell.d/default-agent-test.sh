@@ -1108,6 +1108,12 @@ row=$(python3 "$status_line" <<< '{"terminal_width":80,"model":{"display_name":"
 [[ $row == "Gemini (High)" ]] || fail "agy shows effort once before a conversation is named"
 row=$(python3 "$status_line" <<< '{"terminal_width":20,"conversation_title":"a\u001b[2J\nb"}')
 [[ $row == *$'\e[2ma[2Jb\e[0m' ]] || fail "agy strips terminal controls from conversation titles"
+row=$(python3 "$status_line" <<< '{"terminal_width":20,"cycle_mode":"plan","conversation_title":"👩‍💻 👍🏽"}')
+[[ $row == $'plan          \e[2m👩‍💻 👍🏽\e[0m' ]] ||
+  fail "agy preserves joined emoji and counts each modified emoji as two cells"
+row=$(python3 "$status_line" <<< '{"terminal_width":15,"cycle_mode":"plan","conversation_title":"abcdef👩🏽‍💻 suffix"}')
+[[ $row == $'plan   \e[2mabcdef…\e[0m' ]] ||
+  fail "agy truncates before a whole emoji when only one cell remains"
 pass "Antigravity CLI fits conversation names into a single status row"
 
 # Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
