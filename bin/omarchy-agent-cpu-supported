@@ -13,7 +13,7 @@ omarchy-hw-x86 || exit 0
 
 case "$agent" in
   # Packaged Bun x64 executables target Nehalem (SSE4.2 + POPCNT).
-  pi | local | claude | opencode | omp | kilo | freebuff | amp | ori) ;;
+  pi | local | claude | opencode | omp | kilo | freebuff | droid | amp | ori) ;;
   *) exit 0 ;;
 esac
 
