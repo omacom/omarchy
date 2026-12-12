@@ -1,6 +1,6 @@
 # Networking
 
-To get on Wi-Fi, click the network icon in the [top bar](09-the-top-bar.md) or press `Super + Ctrl + N`. That panel scans for Wi-Fi networks, shows signal strength, and connects. Ethernet needs nothing at all: plug it in and it works.
+To get on Wi-Fi, click the network icon in the [top bar](09-the-top-bar.md) or press `Super + Ctrl + N`. That panel scans for Wi-Fi networks, shows signal strength, and connects. Start typing to narrow the list to matching names. Ethernet needs nothing at all: plug it in and it works.
 
 If you'd rather stay in the terminal, `nmtui` gives you the same controls, and there's an `omarchy network` command group too, covered [below](#networking-from-the-terminal). Behind it all is NetworkManager, the standard Linux networking service.
 

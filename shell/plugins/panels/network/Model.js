@@ -395,6 +395,18 @@ function sortWifiRows(rows, held) {
   return nets
 }
 
+// The rows whose SSID contains the query, ignoring case. The row with an open
+// passphrase prompt stays, so a scan or an edited search can't remove it.
+function filterWifiRows(rows, query, keepSsid) {
+  var list = Array.isArray(rows) ? rows : []
+  var needle = String(query || "").trim().toLowerCase()
+  if (!needle) return list
+  return list.filter(function(row) {
+    if (keepSsid && row.ssid === keepSsid) return true
+    return String(row.ssid || "").toLowerCase().indexOf(needle) >= 0
+  })
+}
+
 function wifiSectionTitle(wifiNetworks, index, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var networks = Array.isArray(wifiNetworks) ? wifiNetworks : []
@@ -473,6 +485,7 @@ if (typeof module !== "undefined") {
     wifiRow: wifiRow,
     wifiStateKey: wifiStateKey,
     sortWifiRows: sortWifiRows,
+    filterWifiRows: filterWifiRows,
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
