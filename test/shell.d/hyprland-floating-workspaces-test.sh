@@ -229,6 +229,7 @@ local config = { ["decoration.shadow.enabled"] = false }
 local rules = {}
 local placed = {}
 local active = { id = 1 }
+local focused = nil
 local titlebars_installed = os.getenv("TITLEBARS_INSTALLED") == "1"
 
 local monitor = { width = 2560, height = 1440, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 30, bottom = 0 } }
@@ -240,6 +241,7 @@ function window(address, workspace, options)
     floating = options.floating or false,
     fullscreen = options.fullscreen or 0,
     pinned = false,
+    mapped = true,
     tags = options.tags or {},
     workspace = { id = workspace },
     monitor = monitor,
@@ -248,6 +250,10 @@ function window(address, workspace, options)
   }
   table.insert(all, created)
   return created
+end
+
+function focus(target)
+  focused = target
 end
 
 function has_tag(target, tag)
@@ -313,6 +319,8 @@ hl = {
           end
         end
       end
+    elseif action.action == "toggle" then
+      focused.floating = not focused.floating
     else
       target.floating = action.action == "on"
     end
@@ -333,6 +341,7 @@ hl = {
   end,
   timer = function(callback) callback() end,
   get_active_workspace = function() return active end,
+  get_active_window = function() return focused end,
   get_config = function(key) return config[key] end,
   config = function(values)
     if values.plugin then
@@ -545,6 +554,137 @@ assert(alone.size.x == 1100, "a window alone on its workspace floated at the siz
   fail "a workspace floated all at once keeps its windows where they were tiled"
 fi
 pass "a workspace floated all at once keeps its windows where they were tiled"
+
+# Hyprland floats a tile around its middle, a little larger than it was, and
+# the titlebar goes above that: under the bar for a tile along the top. Super +
+# T moves the window down just far enough, and shrinks one too large for the
+# screen. An app that will not shrink to its spot grows back around its middle
+# once asked, and is brought back into view after that.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local bar, titlebar = 30, 30
+
+local top = window("0x1", 1, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(top)
+o.toggle_floating()()
+assert(top.floating, "Super + T did not float the window")
+assert(top.at.y == bar + titlebar, "a window floated from the top row has its titlebar under the bar, or was moved further than that takes")
+assert(top.at.x == 1280 and top.size.x == 1275 and top.size.y == 700, "a floated window that fits was resized or moved sideways")
+
+local whole = window("0x2", 2, { at = { x = 5, y = 35 }, size = { x = 2550, y = 1400 } })
+focus(whole)
+o.toggle_floating()()
+assert(whole.at.y == bar + titlebar and whole.at.y + whole.size.y <= 1440, "a floated window too tall for the screen was not fitted to it")
+assert(whole.at.x == 5 and whole.size.x == 2550, "a floated window was narrowed with room to spare")
+
+local stubborn = window("0x3", 3, { at = { x = 10, y = 40 }, size = { x = 1265, y = 400 } })
+window("0x4", 3, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 400 } })
+local answered = hl.timer
+hl.timer = function(callback)
+  stubborn.at.y = stubborn.at.y - (900 - stubborn.size.y) / 2
+  stubborn.size.y = 900
+  answered(callback)
+end
+o.workspace_mode({ workspace = "3", mode = "floating" })
+assert(stubborn.size.y == 900 and stubborn.at.y == bar + titlebar, "an app that would not shrink to its spot has its titlebar out of view")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a window floated where it was tiled keeps its titlebar in view"
+fi
+pass "a window floated where it was tiled keeps its titlebar in view"
+
+# A busy app answers later than the first look, 100ms on. Its window is looked
+# at every 100ms for up to a second, until its size changes, and only then put
+# back in view. A window moved by hand meanwhile keeps its size and stays where
+# it was put, and one closed meanwhile is left alone.
+if ! run_lua '
+require("default.hypr.workspace-layouts")
+local bar, titlebar = 30, 30
+local queued, moves = {}, 0
+hl.timer = function(callback, options)
+  assert(options.timeout == 100, "a look was not 100ms after the last one")
+  table.insert(queued, callback)
+end
+local function step()
+  table.remove(queued, 1)()
+end
+local base_dispatch = hl.dispatch
+hl.dispatch = function(action)
+  if action.kind == "place" and action.geometry == "at" then moves = moves + 1 end
+  base_dispatch(action)
+end
+-- The app grows back around its middle to a height of its own.
+local function answer(target, height)
+  target.at.y = target.at.y - (height - target.size.y) / 2
+  target.size.y = height
+end
+
+local late = window("0x1", 1, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(late)
+o.toggle_floating()()
+assert(late.at.y == bar + titlebar and #queued == 1, "setup: Super + T did not bring the window into view and look again")
+step() step() step()
+assert(#queued == 1 and late.at.y == bar + titlebar, "the window was not looked at again while its app had not answered")
+answer(late, 900)
+step()
+assert(late.at.y == bar + titlebar and late.size.y == 900, "an app that answered 400ms on has its titlebar out of view")
+assert(#queued == 0, "the window was still looked at after its app answered")
+
+local rounded = window("0x8", 8, { at = { x = 1280, y = 100 }, size = { x = 1275, y = 500 } })
+focus(rounded)
+o.toggle_floating()()
+rounded.at.y, rounded.size.y = -4, 712
+step()
+assert(rounded.at.y == bar + titlebar, "rounded geometry kept a late minimum-size reply out of view")
+assert(#queued == 0, "the rounded reply left a placement check pending")
+
+local silent = window("0x2", 2, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(silent)
+o.toggle_floating()()
+local looks = 0
+while #queued > 0 do step() looks = looks + 1 end
+assert(looks == 10, "a window whose app never answered was looked at " .. looks .. " times, not for a second")
+
+local moved = window("0x3", 3, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(moved)
+o.toggle_floating()()
+moved.at = { x = 900, y = 0 }
+moves = 0
+while #queued > 0 do step() end
+assert(moves == 0 and moved.at.y == 0, "a window moved by hand before the first look was moved back")
+
+local resized = window("0x7", 7, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(resized)
+o.toggle_floating()()
+step()
+resized.at.y = resized.at.y - 80
+resized.size.y = resized.size.y + 80
+moves = 0
+step()
+assert(moves == 0 and resized.at.y == bar + titlebar - 80, "a corner resize was overridden by the placement check")
+assert(#queued == 0, "a manual resize left a placement check pending")
+
+local closed = window("0x4", 4, { at = { x = 1280, y = 35 }, size = { x = 1275, y = 700 } })
+focus(closed)
+o.toggle_floating()()
+closed.mapped = false
+answer(closed, 900)
+moves = 0
+step()
+assert(moves == 0 and #queued == 0, "a window closed before the first look was still moved or looked at")
+
+local stubborn = window("0x5", 6, { at = { x = 10, y = 40 }, size = { x = 1265, y = 400 } })
+window("0x6", 6, { at = { x = 1285, y = 40 }, size = { x = 1265, y = 400 } })
+o.workspace_mode({ workspace = "6", mode = "floating" })
+assert(#queued == 2, "setup: the layout switch did not look again at the two windows it kept in place")
+for _ = 1, 4 do step() end
+assert(#queued == 2, "setup: the two windows were not still being looked at 200ms on")
+answer(stubborn, 900)
+while #queued > 0 do step() end
+assert(stubborn.size.y == 900 and stubborn.at.y == bar + titlebar, "after a layout switch, an app that answered late has its titlebar out of view")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a busy app that answers late is still brought back into view, and only then"
+fi
+pass "a busy app that answers late is still brought back into view, and only then"
 
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
