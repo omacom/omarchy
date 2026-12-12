@@ -54,6 +54,19 @@ grep -Fxq 'Exec=omarchy-launch-webapp "https://example.org/app"' "$(desktop_for 
   fail "webapp install stores the prefixed https URL" "$(cat "$(desktop_for Plain)")"
 pass "webapp install prefixes a schemeless URL with https"
 
+# A host with a port reads like a scheme up to its colon ("localhost:"), but it
+# is as schemeless as example.org/app, and installed before the scheme refusal.
+for url in "localhost:3000" "homeassistant.local:8123/lovelace"; do
+  if install_webapp "Port" "$url" "webapp" >"$tmpdir/out" 2>"$tmpdir/err"; then
+    :
+  else
+    fail "webapp install prefixes a schemeless host:port with https" "$url: $(cat "$tmpdir/err")"
+  fi
+  grep -Fxq "Exec=omarchy-launch-webapp \"https://$url\"" "$(desktop_for Port)" ||
+    fail "webapp install stores the prefixed host:port URL" "$(cat "$(desktop_for Port)")"
+done
+pass "webapp install prefixes a schemeless host:port with https"
+
 if install_webapp "Local" "https://localhost:47990" "webapp" "omarchy-launch-webapp https://localhost:47990 --ignore-certificate-errors" >"$tmpdir/out" 2>"$tmpdir/err"; then
   :
 else
