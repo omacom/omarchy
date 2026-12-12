@@ -120,6 +120,24 @@ assert_log_line() {
   pass "$description"
 }
 
+assert_usage_rejected() {
+  local description="$1"
+  shift
+
+  if run_channel "$@" >"$test_tmp/usage.out" 2>&1; then
+    fail "$description"
+  fi
+  [[ $(<"$test_tmp/usage.out") == "Usage: omarchy-channel-set [stable|rc|edge|dev]" ]] ||
+    fail "$description (usage output)" "$(cat "$test_tmp/usage.out")"
+  if [[ -s $log_file ]]; then
+    fail "$description (invoked helpers)" "$(cat "$log_file")"
+  fi
+  pass "$description"
+}
+
+assert_usage_rejected "missing channel argument exits non-zero, prints usage, and invokes no helpers"
+assert_usage_rejected "extra channel arguments exit non-zero, print usage, and invoke no helpers" edge extra
+
 run_channel stable
 assert_log_line $'refresh\tstable' "stable refreshes the stable pacman channel"
 assert_log_line $'sudo\tenv\tOMARCHY_UPDATE_PACMAN=1\tpacman\t-S\t--needed\t--noconfirm\t--ask\t4\tomarchy\tomarchy-settings' "stable installs stable Omarchy packages"
