@@ -332,6 +332,23 @@ Item {
     // it for the injected row, never over a user-supplied heading.
     var rootCatalog = root.menuCatalog.root
     var mergedMenu = MenuModel.mergeMenuSources(translatedDefaults, root.userMenuItems, rootCatalog && rootCatalog.label)
+    // Bridge the refresh only for the provider under the cursor.
+    var picked = root.opened && !root.dmenuActive && root.cursorActive ? root.displayRows[root.selectedIndex] : null
+    var selected = picked && root.item(picked.itemId)
+    var menuId = selected && (selected.kind === "app" ? selected.parent : selected.providerMenu)
+    if (menuId) {
+      var oldMenu = root.item(menuId)
+      var newMenu = mergedMenu.items[menuId]
+      if (oldMenu && newMenu && oldMenu.provider === newMenu.provider && oldMenu.when === newMenu.when && root.isVisible(oldMenu)) {
+        for (var i = 0; i < root.itemOrder.length; i++) {
+          var row = root.item(root.itemOrder[i])
+          if (!row || mergedMenu.items[row.id]) continue
+          if (row.providerMenu !== menuId && !(row.kind === "app" && row.parent === menuId)) continue
+          mergedMenu.items[row.id] = Object.assign({}, row, { order: mergedMenu.itemOrder.length })
+          mergedMenu.itemOrder.push(row.id)
+        }
+      }
+    }
     root.providerRevision += 1
     root.providersLoaded = ({})
     root.providerQueue = []
@@ -340,7 +357,7 @@ Item {
     root.rowsLoaded = true
     if (!skipGuards && root.defaultMenuSettled && root.userMenuSettled) root.evaluateGuards()
     if (root.opened) {
-      root.rebuildDisplay()
+      root.refreshDisplay()
       if (!root.dmenuActive) {
         if (root.filterText.trim()) root.loadProvidersForSearch()
         else root.loadProviderForMenu(root.activeMenu)
@@ -447,7 +464,7 @@ Item {
     var merged = MenuModel.mergeAppRows(root.items, root.itemOrder, appRows)
     root.items = merged.items
     root.itemOrder = merged.itemOrder
-    if (root.opened) root.rebuildDisplay()
+    if (root.opened) root.refreshDisplay()
   }
 
   function startProviderForMenu(id) {
@@ -516,7 +533,7 @@ Item {
     var merged = MenuModel.swapProviderRows(root.items, root.itemOrder, menuId, providerRows)
     root.items = merged.items
     root.itemOrder = merged.itemOrder
-    if (root.opened) root.rebuildDisplay()
+    if (root.opened) root.refreshDisplay()
   }
 
   function startNextProvider() {
@@ -672,8 +689,10 @@ Item {
   // Park the cursor on a selectable row after the rows underneath it changed.
   // A menu with nothing selectable in it -- every app in it already installed
   // -- shows no cursor at all, and grows one the moment a row can take it.
+  // A list that shrank under the cursor leaves it on its new last row rather
+  // than wrapped around to the first.
   function settleCursor() {
-    var target = root.nextSelectable(root.selectedIndex, 1)
+    var target = root.nextSelectable(Math.min(root.selectedIndex, displayModel.count - 1), 1)
     root.selectedIndex = target >= 0 ? target : 0
     root.cursorActive = target >= 0
   }
@@ -837,6 +856,24 @@ Item {
     })
   }
 
+  // Rows rebuilt under an open menu by something other than the user (an app
+  // installed or removed, a provider or the guard batch answering) keep the
+  // cursor on the row it was on, not on whatever now sits at its index, so
+  // Enter still runs the row the user picked. When that row went away, the
+  // cursor stays at its place, on the row that took it.
+  function refreshDisplay() {
+    var keepId = ""
+    if (root.cursorActive && root.selectedIndex < root.displayRows.length)
+      keepId = String(root.displayRows[root.selectedIndex].itemId || "")
+    root.rebuildDisplay()
+    if (!keepId) return
+    for (var i = 0; i < root.displayRows.length; i++) {
+      if (root.displayRows[i].itemId !== keepId) continue
+      if (root.rowSelectable(i)) root.selectedIndex = i
+      return
+    }
+  }
+
   // Contain alone parks the cursor row flush with the viewport edge, hiding
   // the neighbor entirely and losing the fold affordance. Keep the next
   // hidden row peeking past the cursor in the direction of travel.
@@ -873,6 +910,12 @@ Item {
   }
 
   function setFilter(nextFilter) {
+    // A space at either end searches for the same thing: the rows stay, and
+    // so does the cursor.
+    if (String(nextFilter).trim() === root.filterText.trim()) {
+      root.filterText = nextFilter
+      return
+    }
     panel.freezeCardTop()
     root.filterText = nextFilter
     root.selectedIndex = 0
@@ -1338,8 +1381,11 @@ Item {
 
   Connections {
     target: root.appLibrary
+    // Quickshell drops and re-adds a desktop entry that a user copy overrides
+    // on every rescan, both in one go. Merging once the list has settled
+    // keeps that row, and the cursor on it, from going away for a moment.
     function onAppsChanged() {
-      if (root.providersLoaded["apps"]) root.mergeAppRows()
+      if (root.providersLoaded["apps"]) Qt.callLater(root.mergeAppRows)
     }
     function onRemovalNeedsTerminal() {
       if (root.opened) root.cancel()
@@ -1467,7 +1513,7 @@ Item {
       root.whenResults = nextWhen
       root.checkedResults = nextChecked
       root.disabledResults = nextDisabled
-      if (root.opened) root.rebuildDisplay()
+      if (root.opened) root.refreshDisplay()
       // Run the evaluation that had to stand aside. Deferred by a turn so the
       // process is settled before its command is set again.
       if (root.guardsPending) Qt.callLater(function() { root.evaluateGuards() })
