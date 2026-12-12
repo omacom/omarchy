@@ -42,8 +42,7 @@ if (($# == 0)); then
 fi
 
 # Canonical id, display name, space-separated aliases, optional installer.
-agent_catalog() {
-  printf '%s\n' 'local|Local model
+agent_catalog='local|Local model
 pi|Pi
 omp|Oh My Pi|oh-my-pi
 opencode|OpenCode|open-code
@@ -66,7 +65,6 @@ freebuff|Freebuff
 kilo|Kilo|kilocode kilo-code
 devin|Devin CLI|devin-cli
 amp|Amp|ampcode'
-}
 
 if [[ $1 == "--list-installed" ]]; then
   (($# == 1)) && [[ $checking == "false" && $selecting == "false" && $installing == "false" ]] || exit 2
@@ -75,7 +73,7 @@ if [[ $1 == "--list-installed" ]]; then
     type -P -- "$id" >/dev/null || continue
     omarchy-agent --check --no-install --agent "$id" >/dev/null 2>&1 || continue
     printf '%s\t%s\n' "$label" "$id"
-  done < <(agent_catalog)
+  done <<<"$agent_catalog"
   exit 0
 fi
 
@@ -87,7 +85,7 @@ while IFS='|' read -r id label aliases installer; do
     agent_installer=$installer
     break
   fi
-done < <(agent_catalog)
+done <<<"$agent_catalog"
 
 if [[ -z $agent ]]; then
   echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp>"
