@@ -1,0 +1,49 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set window titlebars: on, floating only, or off
+# omarchy:args=[on|floating|off]
+# omarchy:examples=omarchy hyprland window titlebars | omarchy hyprland window titlebars floating
+
+TOGGLES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
+
+# On and off are toggle files loaded by Hyprland on every reload. Floating only,
+# the default, removes both.
+current_mode() {
+  if [[ -f $TOGGLES_DIR/window-titlebars-on.lua ]]; then
+    echo "on"
+  elif [[ -f $TOGGLES_DIR/window-titlebars-off.lua ]]; then
+    echo "off"
+  else
+    echo "floating"
+  fi
+}
+
+# Save the new choice before dropping the old one, so a failed save keeps it.
+save_mode() {
+  if [[ $1 != "floating" ]]; then
+    mkdir -p "$TOGGLES_DIR" && cp "$OMARCHY_PATH/default/hypr/toggles/window-titlebars-$1.lua" "$TOGGLES_DIR/window-titlebars-$1.lua" || return 1
+  fi
+  local mode
+  for mode in on off; do
+    [[ $mode == "$1" ]] || rm -f "$TOGGLES_DIR/window-titlebars-$mode.lua" || return 1
+  done
+}
+
+if (( $# == 0 )); then
+  current_mode
+  exit 0
+fi
+
+case $1 in
+  on) LABEL=$(omarchy-i18n window.titlebarsOn) ;;
+  floating) LABEL=$(omarchy-i18n window.titlebarsFloating) ;;
+  off) LABEL=$(omarchy-i18n window.titlebarsOff) ;;
+  *)
+    echo "Usage: omarchy-hyprland-window-titlebars [on|floating|off]" >&2
+    exit 1
+    ;;
+esac
+
+save_mode "$1" || exit 1
+omarchy-restart-hyprctl
+omarchy-notification-send -g 󰖲 "$LABEL"

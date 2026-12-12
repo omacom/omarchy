@@ -500,6 +500,7 @@ var GUARD_READERS = [
   "omarchy-dock visibility",
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",
+  "omarchy-hyprland-window-titlebars",
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
