@@ -160,6 +160,8 @@ default/**                     ──►  omarchy-settings    /usr/share/omarchy
   ├─ splash/                                            /usr/share/omarchy/default/splash/
   │                                                       (boot splash, built into the initramfs by
   │                                                        etc/initcpio/; and the greetd login screen)
+  ├─ documents/bitcoin-whitepaper.pdf                    /usr/share/omarchy/default/documents/
+  │                                                       (opened from Learn > Bitcoin Whitepaper)
   ├─ wayland-sessions/omarchy.desktop                   /usr/local/share/wayland-sessions/
   └─ plymouth/                                          /usr/share/plymouth/themes/omarchy/
 

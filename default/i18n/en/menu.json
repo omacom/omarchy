@@ -73,6 +73,10 @@
   "learn.omarchy": {
     "label": "Omarchy"
   },
+  "learn.bitcoin": {
+    "label": "Bitcoin Whitepaper",
+    "description": "Satoshi Nakamoto's 2008 paper, Bitcoin: A Peer-to-Peer Electronic Cash System"
+  },
   "learn.hyprland": {
     "label": "Hyprland"
   },
