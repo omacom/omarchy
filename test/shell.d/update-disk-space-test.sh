@@ -16,6 +16,8 @@ test_home="$SUDO_TEST_HOME"
 runtime_dir="$test_tmp/runtime"
 snapshot_marker="$test_tmp/snapshot"
 gum_marker="$test_tmp/gum"
+prune_marker="$test_tmp/prune"
+aur_prune_marker="$test_tmp/aur-prune"
 mkdir -p "$runtime_dir"
 for command in omarchy-update omarchy-update-requires-free-space omarchy-update-confirm; do
   rm -f "$stub_bin/$command"
@@ -30,6 +32,9 @@ run_update() {
   OMARCHY_UPDATE_LOGGED=1 \
   TEST_AVAILABLE_BYTES=${TEST_AVAILABLE_BYTES:-$((9 * 1024 * 1024 * 1024))} \
   TEST_DF_INVALID=${TEST_DF_INVALID:-0} \
+  TEST_RECOVERS_WITH=${TEST_RECOVERS_WITH:-} \
+  PRUNE_MARKER="$prune_marker" \
+  AUR_PRUNE_MARKER="$aur_prune_marker" \
   SNAPSHOT_MARKER="$snapshot_marker" \
   GUM_MARKER="$gum_marker" \
   GUM_STATUS=${GUM_STATUS:-1} \
@@ -51,6 +56,9 @@ SH
 write_stub df '
 if (( TEST_DF_INVALID )); then
   printf "Avail\nunknown\n"
+elif [[ $TEST_RECOVERS_WITH == "pacman" && -e $PRUNE_MARKER ]] ||
+     [[ $TEST_RECOVERS_WITH == "aur" && -e $AUR_PRUNE_MARKER ]]; then
+  printf "Avail\n%s\n" "$((10 * 1024 * 1024 * 1024))"
 else
   printf "Avail\n%s\n" "$TEST_AVAILABLE_BYTES"
 fi'
@@ -62,6 +70,10 @@ if [[ ${1:-} == "confirm" ]]; then
 fi
 exit 0'
 
+write_stub omarchy-update-pkg-prune '
+[[ -e $SUDO_TEST_CACHE ]] || exit 1
+touch "$PRUNE_MARKER"'
+
 write_stub omarchy-snapshot '
 touch "$SNAPSHOT_MARKER"
 exit 0'
@@ -72,7 +84,6 @@ for command in \
   pkexec \
   systemd-inhibit \
   omarchy-update-dev \
-  omarchy-update-pkg-prune \
   omarchy-update-legacy-mac-check \
   omarchy-update-keyring \
   omarchy-update-system-pkgs \
@@ -113,16 +124,42 @@ set -e
 [[ ! -f $snapshot_marker ]] || fail "non-interactive update stops before snapshotting with low disk space"
 pass "non-interactive update stops with low disk space"
 
-rm -f "$snapshot_marker" "$gum_marker"
-set +e
-output=$(run_update)
-status=$?
-set -e
-(( status == 1 )) || fail "interactive update exits non-zero with low disk space"
-[[ $output == *"You need at least 10 GiB free to safely update Omarchy."* ]] || fail "interactive low-space update explains the requirement"
-[[ ! -f $gum_marker ]] || fail "interactive update stops before confirmation with low disk space"
-[[ ! -f $snapshot_marker ]] || fail "interactive update stops before snapshotting with low disk space"
-pass "interactive update stops before confirmation with low disk space"
+rm -f "$snapshot_marker" "$gum_marker" "$prune_marker"
+reset_boundary
+GUM_STATUS=1 run_update >/dev/null || fail "declining the update should return normally"
+[[ -f $gum_marker ]] || fail "low-space update lets the user decline"
+[[ ! -e $prune_marker && ! -e $SUDO_TEST_CACHE && ! -e $snapshot_marker ]] ||
+  fail "declining leaves the cache and authorization untouched"
+pass "declining a low-space update does not prune"
+
+rm -f "$snapshot_marker" "$gum_marker" "$prune_marker"
+output=$(TEST_RECOVERS_WITH=pacman GUM_STATUS=0 run_update)
+[[ -f $prune_marker && -f $snapshot_marker ]] || fail "pacman cache pruning can make room for the update"
+[[ $output != *"You need at least 10 GiB free"* ]] || fail "a recovered update does not warn about free space"
+pass "an authorized update can recover space from old pacman packages"
+
+write_stub omarchy-update-aur-prune '
+[[ -e $PRUNE_MARKER && -e $SUDO_TEST_CACHE ]] || exit 1
+touch "$AUR_PRUNE_MARKER"'
+
+rm -f "$snapshot_marker" "$prune_marker" "$aur_prune_marker"
+output=$(TEST_RECOVERS_WITH=aur run_update -y)
+[[ -f $aur_prune_marker && -f $snapshot_marker ]] || fail "AUR pruning can make room for the update"
+[[ $output != *"You need at least 10 GiB free"* ]] || fail "a recovered update does not warn about free space"
+pass "an authorized update can recover space from old AUR packages"
+
+rm -f "$snapshot_marker" "$prune_marker" "$aur_prune_marker"
+if output=$(run_update -y); then
+  fail "update with insufficient space after both prunes stops"
+fi
+[[ -f $aur_prune_marker && ! -e $snapshot_marker ]] || fail "the gate stops before the snapshot when AUR pruning is insufficient"
+[[ $output == *"You need at least 10 GiB free"* ]] || fail "insufficient cleanup still emits the warning"
+pass "the free-space gate still blocks when neither cache can make enough room"
+
+rm -f "$snapshot_marker" "$prune_marker" "$aur_prune_marker"
+TEST_RECOVERS_WITH=pacman run_update -y >/dev/null
+[[ ! -e $aur_prune_marker && -f $snapshot_marker ]] || fail "AUR pruning is skipped when pacman pruning makes enough room"
+pass "the low-space AUR prune runs only when it is needed"
 
 rm -f "$snapshot_marker" "$gum_marker"
 output=$(OMARCHY_UPDATE_FORCE=1 run_update -y)
