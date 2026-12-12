@@ -328,3 +328,19 @@ SH
     fail "omarchy-install-gaming-epic notes Secure Boot on switchable Limine installs" "$epic_limine_avail_out"
   pass "omarchy-install-gaming-epic notes Secure Boot only when it is off and supported"
 fi
+
+eval "$(sed -n '/^curated() {/,/^}/p' "$ROOT/bin/omarchy-pkg-add-curated")"
+policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
+
+source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+prepare_turkish_test_locale "$test_tmp/locales"
+
+for test_locale in C tr_TR.UTF-8; do
+  for pkg in openai-codex antigravity github-cli perplexity; do
+    LC_ALL=$test_locale curated "$pkg" || fail "curated package $pkg accepted under $test_locale"
+  done
+  for bad in "../evil" "bad;cmd" "not-in-policy"; do
+    ! LC_ALL=$test_locale curated "$bad" || fail "invalid package $bad rejected under $test_locale"
+  done
+  pass "curated package validation under $test_locale"
+done

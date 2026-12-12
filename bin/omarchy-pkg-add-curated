@@ -22,6 +22,7 @@
 policy=/usr/share/polkit-1/actions/org.omarchy.pkg-add-curated.policy
 
 curated() {
+  local LC_ALL=C
   [[ $1 =~ ^[a-z0-9][a-z0-9+._-]*$ ]] &&
     /usr/bin/grep -qF "<annotate key=\"org.freedesktop.policykit.exec.argv1\">$1</annotate>" "$policy" 2>/dev/null
 }
