@@ -790,3 +790,14 @@ const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 JS
+
+require_quickshell "Agents reset-time layout"
+qml_fixture_scratch
+usage="$QML_FIXTURE_TMP/home/.local/state/omarchy/agents/usage"
+mkdir -p "$usage"
+printf 'de\n' >"$QML_FIXTURE_TMP/language"
+printf '{"id":"layout","name":"Layout check","ready":true,"limits":[{"label":"Session","percent":0.42,"resetsAt":"%s"},{"label":"Weekly","percent":0.73,"resetsAt":"%s"}]}\n' \
+  "$(date -u -d '+19 hours +40 minutes' +%FT%TZ)" "$(date -u -d '+1 day +22 hours' +%FT%TZ)" >"$usage/layout.json"
+
+OMARCHY_LANGUAGE_FILE="$QML_FIXTURE_TMP/language" \
+  run_qml_fixture agents-reset-time "German reset times fit, and narrow rows keep their meters" Ui Commons plugins

@@ -1770,18 +1770,28 @@ Panel {
     return currencyPrefix(currency) + Commons.I18n.formatNumber(amount, 2)
   }
 
-  // A balance or spend row's amount is as wide as a limit row's time left
-  // ("19h 40m"), so every line ends where the limit meters do.
+  // Use two localized digits in each duration sample for sizing the column.
+  readonly property string durationSampleDigits: Commons.I18n.formatNumber(0) + Commons.I18n.formatNumber(0)
+
+  // The value column is as wide as the widest time left in the display
+  // language ("19h 40m", "1 Tg. 22 Std."), so every meter, balance and spend
+  // line ends in the same place.
   TextMetrics {
-    id: valueColumnMetrics
+    id: hoursMinutesMetrics
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: "00h 00m"
+    text: Commons.I18n.t("agents.durationHoursMinutes").arg(root.durationSampleDigits).arg(root.durationSampleDigits)
   }
+  TextMetrics {
+    id: daysHoursMetrics
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.bodySmall
+    text: Commons.I18n.t("agents.durationDaysHours").arg(root.durationSampleDigits).arg(root.durationSampleDigits)
+  }
+  readonly property real valueColumnWidth: Math.ceil(Math.max(hoursMinutesMetrics.advanceWidth, daysHoursMetrics.advanceWidth))
   // The share of a meter row its title takes: wide enough for the longest
   // window name ("Claude/GPT Weekly") without eliding it.
   readonly property real labelColumnRatio: 0.34
-  readonly property real valueColumnWidth: Math.ceil(valueColumnMetrics.advanceWidth)
 
   // ------------------------------------------------------------------ spend
   //
@@ -3940,6 +3950,7 @@ Panel {
     readonly property var scoped: window && window.scoped ? window.scoped : []
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
+    readonly property real meterGap: Style.space(20)
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
     HoverHandler { id: compactHover }
@@ -3980,31 +3991,23 @@ Panel {
     Meter {
       anchors.left: compactTitle.right
       anchors.right: compactValue.left
-      anchors.rightMargin: Style.space(20)
+      anchors.rightMargin: compact.meterGap
       anchors.verticalCenter: parent.verticalCenter
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
     }
 
-    // Sized to the widest time left ("19h 40m"), so every meter ends in the
-    // same place.
-    TextMetrics {
-      id: compactValueMetrics
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      text: "00h 00m"
-    }
-
-    // How long until the window resets. The meter says how full it is; the
-    // exact percentage is in the row's tooltip.
+    // Keep room for the meter in narrow layouts. The tooltip has the full reset time.
     Text {
       id: compactValue
-      width: Math.ceil(compactValueMetrics.advanceWidth)
+      width: Math.min(Math.max(root.valueColumnWidth, Math.ceil(implicitWidth)),
+        Math.max(0, parent.width - compactTitle.width - 2 * compact.meterGap))
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
+      elide: Text.ElideRight
       text: compact.resetMs > 0 ? root.formatDuration(compact.resetMs) : ""
       color: root.dim
       font.family: root.fontFamily
