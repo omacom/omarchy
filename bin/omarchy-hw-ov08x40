@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Detect an enabled OV08X40 camera sensor
+# omarchy:hidden=true
+
+acpi_devices_dir="${OMARCHY_ACPI_DEVICES_DIR:-/sys/bus/acpi/devices}"
+
+# Shared laptop firmware can expose a disabled OVTI08F4 stub on USB-camera models.
+# Require both the ACPI present (0x1) and enabled (0x2) bits when status is available.
+for device in "$acpi_devices_dir"/*; do
+  [[ -r $device/hid ]] || continue
+  read -r hid <"$device/hid" || continue
+  [[ $hid == "OVTI08F4" ]] || continue
+
+  if [[ -r $device/status ]]; then
+    read -r status <"$device/status" || continue
+    [[ $status =~ ^[0-9]+$ ]] && (( (status & 3) == 3 )) && exit 0
+  else
+    # Without a status file, ACPI defaults to present and enabled.
+    exit 0
+  fi
+done
+
+exit 1
