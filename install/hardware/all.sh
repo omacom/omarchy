@@ -21,6 +21,7 @@ run_logged "$OMARCHY_INSTALL/hardware/bluetooth.sh"
 run_logged "$OMARCHY_INSTALL/hardware/fix-mt7925-bluetooth.sh"
 run_logged "$OMARCHY_INSTALL/hardware/n1x.sh"
 run_logged "$OMARCHY_INSTALL/hardware/nvidia.sh"
+run_logged "$OMARCHY_INSTALL/hardware/nvidia/hybrid-power.sh"
 run_logged "$OMARCHY_INSTALL/hardware/vulkan.sh"
 run_logged "$OMARCHY_INSTALL/hardware/amd/rocm.sh"
 
