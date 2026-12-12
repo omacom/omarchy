@@ -249,8 +249,15 @@ Item {
 
   Connections {
     target: UPower.displayDevice
-    function onStateChanged() { root.checkTopUpOnceRearm() }
+    function onReadyChanged() {
+      if (UPower.displayDevice.ready) root.checkBattery()
+    }
+    function onStateChanged() {
+      root.checkBattery()
+      root.checkTopUpOnceRearm()
+    }
     function onPercentageChanged() {
+      root.checkBattery()
       root.checkTopUpOnceRearm()
       root.recordUsage(false)
     }
