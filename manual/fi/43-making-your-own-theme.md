@@ -1,45 +1,68 @@
 # Oman teeman tekeminen
 
-Voit lisätä omia teemojasi kansioon `~/.config/omarchy/themes`. Kopioi vain yksi olemassa olevista pohjaksi (katso kansiota `/usr/share/omarchy/themes`) ja viilaa sitten mielesi mukaan. Niin kauan kuin teemasi on kyseisessä kansiossa, se sisältyy teemanvalintavalikkoon.
+Teema on kansio polussa `~/.config/omarchy/themes`. Sen ydin on yksi väritiedosto, `colors.toml`, josta Omarchy tekee yhteensopivat asetukset jokaiseen sovellukseen, jota se teemoittaa. Niin kauan kuin teemasi on kyseisessä kansiossa, se näkyy teeman valintavalikossa.
 
-Tärkein viilattava tiedosto on `colors.toml`. Se määrittelee värisarjan, jota käytetään sitten määritysten luomiseen terminaalille (Foot/Alacritty/Ghostty/Kitty), btopille, Chromiumille, Hyprlandille, Neovimille, Helixille, VS Codelle, Obsidianille ja koko Omarchy-käyttöliittymälle (yläpalkki, valikko, ilmoitukset, OSD ja lukitusruutu).
+Sen tekemiseen on kaksi tapaa:
 
-Voit myös käyttää mukana tulevaa Aether-sovellusta uuden teeman luomiseen ihanalla graafisella käyttöliittymällä värien kanssa leikkimiseen ja taustojen etsimiseen. Käynnistä se vain sovellusruudukosta näppäimillä `Super + Alt + Space`.
+- **Käsin.** Kopioi yksi olemassa olevista teemoista pohjaksi (löydät ne polusta `/usr/share/omarchy/themes`), ja hienosäädä sitten mielesi mukaan.
+- **Aetherilla.** Mukana tulevalla Aether-sovelluksella voit luoda uuden teeman mukavalla graafisella käyttöliittymällä, jolla voit leikkiä väreillä ja etsiä taustakuvia. Käynnistä se sovellusruudukosta näppäimillä `Super + Alt + Space`.
 
-### Mitä asennettu teema voi sisältää
+### Mitä colors.toml teemoittaa
 
-Itse kansioon `~/.config/omarchy/themes` kirjoittamasi teema voi sisältää mitä haluat — se on sinun koneesi ja sinun tiedostosi, ja Omarchy soveltaa kaikkea sitä.
+Pääasiallinen tiedosto, jota sinun pitää muokata, on `colors.toml`. Se määrittää värijoukon, josta luodaan asetukset seuraaville:
 
-Teema, jonka asennat jonkun toisen reposta komennolla `omarchy theme install`, säilyttää kaiken, mikä on väriä, ja menettää kourallisen tiedostoja, jotka ajaisivat koodia koneellasi: kaikki `.lua`-tiedostot, terminaalimääritykset (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) ja tiedoston `vscode.json`. Teeman `hyprland.lua` on Luaa, jota sommittelijasi ajaa kirjauduttaessa, terminaalimääritys nimeää ohjelman, jonka terminaalisi käynnistää, ja `vscode.json` nimeää asennettavan VS Code -laajennuksen. Jonkun teeman asentamisen pitäisi muuttaa sitä, miltä työpöytäsi näyttää, ei koskaan sitä, mitä se ajaa.
-
-Kaikki muu toimii edelleen täsmälleen niin kuin teeman tekijä kirjoitti sen — `btop.theme`, `chromium.theme`, `helix.toml`, `icons.theme`, `shell.toml`, taustat ja esikatselut säilyvät kaikki. Vain se, mikä pudotettiin, luodaan uudelleen tiedostosta `colors.toml` koneellasi.
-
-Omarchy erottaa nämä kaksi siitä, onko teemalla oma git-reponsa sisällään, minkä `omarchy theme install` jättää jälkeensä kloonatessaan. Joten itse kirjoittamasi teema pysyy sinun, ja internetistä haettu pysyy väreinä.
+- Koko Omarchy-kuori (yläpalkki, valikko, ilmoitukset, OSD ja lukitusnäyttö) ja Hyprland
+- Pääte (Foot/Alacritty/Ghostty/Kitty) ja btop
+- Chrome ja muut Chromium-selaimet
+- Neovim, Helix, VSCode ja Obsidian
+- Qt-sovellukset, sovelluskuvakkeet, syöttömenetelmä ja näytönjaon valitsin
+- Näppäimistön taustavalo
+- Useat AI-työkalut (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Vaalea tila
 
-Jos teet vaalean tilan teemaa, aseta `mode = "light"` tiedostosi `colors.toml` alkuun. Sitten se paritetaan automaattisesti vaalean tilan kanssa kaikille sovelluksille. (Vanha tapa pudottaa tyhjä tiedosto nimeltä `light.mode` teemasi juureen toimii myös edelleen.)
+Jos teet vaalean tilan teemaa, aseta `mode = "light"` tiedostosi `colors.toml` alkuun. Silloin se yhdistetään automaattisesti vaaleaan tilaan kaikissa sovelluksissa. (Myös tyhjän `light.mode`-nimisen tiedoston pudottaminen teemasi juureen toimii.)
 
-### Kuvakevärit
+### Käynnistys- ja kirjautumisnäytöt
 
-Jos haluat väriyhteensovittaa tiedostonhallinnan kuvakkeet teemaasi, lisää tiedosto nimeltä `icons.theme`, jossa on haluamasi kuvakesarjan nimi. Oletuksena vaihtoehdot ovat: `Yaru Yaru-blue Yaru-dark Yaru-magenta Yaru-olive Yaru-prussiangreen Yaru-purple Yaru-red Yaru-sage Yaru-wartybrown Yaru-yellow`.
+Näyttö, joka kysyy levyn salasanaa käynnistyksen yhteydessä, ja kirjautumisnäyttö piirtävät Omarchy-logon teemasi `accent`-värillä sen `background`-värille, salasanakenttä `foreground`-värillä ja väärä salasana `red`-värillä. Niitä varten ei tarvitse toimittaa mitään ylimääräistä, eikä teeman `unlock.png`- tai `preview-unlock.png`-tiedostoa käytetä. Apple Silicon -Maceissa levyn salasananäyttö säilyttää Omarchyn oletusulkoasun teemasta riippumatta.
 
-### Lukituksen avauskuva
+### Sellaisten sovellusten teemoittaminen, joita Omarchy ei kata
 
-Teemat, jotka toimitetaan kuvien `unlock.png` ja `preview-unlock.png` kanssa, luetellaan kohdassa _Tyyli > Avaa lukitus_. Tiedostosi `unlock.png` olisi mieluiten läpinäkyvä png. Ja voit luoda esikatselukuvan komennolla `omarchy plymouth preview`.
+Jos käytät sovellusta, joka ei ole yllä olevassa luettelossa, voit opettaa Omarchyn teemoittamaan sen itse mallipohjalla. Pudota tiedosto kansioon `~/.config/omarchy/themed/` ja nimeä se luomansa asetustiedoston mukaan lisäämällä päätteeksi `.tpl`, ja kirjoita asetukset käyttämällä paikkamerkkeinä `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` aina `{{ color15 }}` asti ja paletin loppuosaa. Joka kerta kun vaihdat teemaa, tiedosto luodaan uudelleen kyseisen teeman väreillä.
 
-### Sellaisten sovellusten teemoitus, joita Omarchy ei kata
+Kyseisessä kansiossa on kattavasti kommentoitu `alacritty.toml.tpl.sample`, josta voit kopioida. Siinä luetellaan jokainen käytettävissä oleva muuttuja sekä `_strip`- ja `_rgb`-määreet sovelluksille, jotka haluavat värinsä ilman `#`-merkkiä tai desimaalisena RGB:nä. Mallipohjasi ovat etusijalla Omarchyn omiin nähden, joten voit käyttää tätä myös ohittamaan, miten sisäänrakennettu sovellus teemoitetaan.
 
-Jos käytät sovellusta, joka ei ole kyseisessä luettelossa, voit opettaa Omarchyn teemoittamaan sen itse mallipohjan avulla. Pudota tiedosto kansioon `~/.config/omarchy/themed/` nimettynä sen luoman määrityksen mukaan plus `.tpl`-päätteellä ja kirjoita määritys käyttäen paikkamerkkejä `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` - `{{ color15 }}` ja muuta palettia. Joka kerta kun vaihdat teemaa, tiedosto luodaan uudelleen kyseisen teeman väreillä.
+### Teemasi jakaminen
 
-Kansiossa on täysin kommentoitu `alacritty.toml.tpl.sample`, josta kopioida — se luettelee jokaisen käyttämäsi muuttujan sekä muuntimet `_strip` ja `_rgb` sovelluksille, jotka haluavat värinsä ilman `#`-merkkiä tai desimaali-RGB:nä. Mallipohjillasi on etusija Omarchyn omiin nähden, joten voit käyttää tätä myös ohittamaan, miten sisäänrakennettu sovellus teemoitetaan.
+Jakaaksesi teemasi laita se julkiselle git-palvelimelle, kuten GitHubiin. Sitten ihmiset voivat asentaa sen Omarchy-valikon kohdasta _Install > Style > Theme_ (`Super + Space`) kyseisellä URL-osoitteella.
 
-### Teemasi jakelu
+Nimeä repo muotoon `omarchy-[themename]-theme`, niin teema näkyy asennuksen jälkeen teeman valintavalikossa oikein pelkkänä `[themename]`-nimenä. Kyseisestä `[themename]`-osasta tulee teeman kansion nimi, joten sille on sääntöjä:
 
-Jos haluat jakaa teemaasi, jotta muut voivat käyttää sitä, sinun täytyy laittaa se julkiselle git-palvelimelle, kuten GitHubiin. Sitten ihmiset voivat asentaa sen Omarchy-valikosta kohdasta _Asenna > Tyyli > Teema_ käyttäen kyseistä URL-osoitetta. On suositeltavaa noudattaa nimeämiskäytäntöä `omarchy-[themename]-theme`, koska teema näkyy oikein pelkkänä `[themename]` teemanvalintavalikossa asennuksen jälkeen.
+- Sen on alettava kirjaimella, numerolla tai alaviivalla.
+- Loppuosa voi sisältää kirjaimia, numeroita sekä merkkejä `.`, `_`, `+` ja `-`.
+- Isojen kirjainten tilalle muutetaan pienet automaattisesti.
+- Mitä tahansa muuta, kuten välilyöntiä, lainausmerkkiä tai ei-englanninkielistä merkkiä, ei hyväksytä asennuksen yhteydessä.
 
-Jäljelle jäävästä `[themename]`-osasta tulee teeman hakemiston nimi, joten sen täytyy olla sellainen, jota Omarchy voi käsitellä turvallisesti: sen täytyy alkaa kirjaimella, numerolla tai alaviivalla, ja loppuosa voi sisältää kirjaimia, numeroita, merkkejä `.`, `_`, `+` ja `-`. Isot kirjaimet muutetaan pieniksi puolestasi, mutta kaikki muu — välilyönti, lainausmerkki, ei-englanninkielinen merkki — hylätään asennuksen yhteydessä sen sijaan, että siitä tehtäisiin hakemiston nimi. Joten `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ja `omarchy-c++-theme` asentuvat kaikki hyvin.
+Niinpä `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ja `omarchy-c++-theme` asentuvat kaikki ongelmitta.
 
-Muista, että kun se asennetaan reposta, kaikki sen toimittamat `.lua`-tiedostot, terminaalimääritykset tai `vscode.json` pudotetaan, joten älä rakenna teemaa niiden varaan.
+Saat teemasi lisättyä [lisäteemojen sivulle](https://omarchy.org/themes/) lähettämällä pull requestin [omarchy-site-repoon](https://github.com/omacom-io/omarchy-site).
 
-Voit saada teemasi lisättyä [lisäteemojen sivulle](https://omarchy.org/themes/) lähettämällä pull requestin [omarchy-site-repoon](https://github.com/omacom-io/omarchy-site).
+### Mitä asennettu teema voi sisältää
+
+Jonkun toisen teeman asentamisen pitäisi muuttaa sitä, miltä työpöytäsi näyttää, ei koskaan sitä, mitä se suorittaa. Siksi Omarchy kohtelee näitä kahta teematyyppiä eri tavoin:
+
+- **Teema, jonka kirjoitat itse** kansioon `~/.config/omarchy/themes`, voi sisältää mitä tahansa. Se on sinun koneesi ja sinun tiedostosi, ja Omarchy soveltaa sitä kaikkea.
+- **Teema, joka on asennettu jonkun toisen reposta** komennolla `omarchy theme install`, säilyttää kaiken väreihin liittyvän ja menettää sen pienen joukon tiedostoja, jotka suorittaisivat koodia koneellasi.
+
+Mitä asennetusta teemasta pudotetaan pois ja miksi:
+
+| Tiedosto | Miksi se pudotetaan pois |
+| --- | --- |
+| Mikä tahansa `.lua`-tiedosto | Teeman `hyprland.lua` on Lua-koodia, jonka komposiittorisi suorittaa kirjautumisen yhteydessä |
+| Pääteasetukset (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Pääteasetukset nimeävät ohjelman, jonka pääte käynnistää |
+| `vscode.json` | Se nimeää asennettavan VSCode-laajennuksen |
+
+Kaikki muu toimii yhä täsmälleen niin kuin teeman tekijä sen kirjoitti: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, taustakuvat ja esikatselut säilytetään kaikki. Vain se, mikä pudotettiin pois, luodaan uudelleen koneellasi tiedostosta `colors.toml`. Jos siis jaat teemaa, älä rakenna sitä noiden tiedostojen varaan.
+
+Omarchy erottaa nämä kaksi tyyppiä siitä, onko teeman sisällä sen oma git-repo, minkä `omarchy theme install` jättää jälkeensä kloonatessaan.
