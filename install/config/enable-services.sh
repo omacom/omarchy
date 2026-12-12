@@ -1,14 +1,14 @@
 # Enable services only. Installs are followed by reboot, so don't start/reload
 # daemons mid-install. UFW and hardware-gated services stay in their own scripts.
-# CUPS and Docker are socket-activated so neither daemon stays resident until
-# needed. Kill one runaway app scope (systemd-oomd.service) instead of letting
-# reclaim thrashing take the whole session down; [Install] pulls in
-# systemd-oomd.socket via Also=. omarchy-shutdown-ramfs.timer builds
+# Avahi, CUPS, and Docker are socket-activated so none of those daemons stay
+# resident until needed. Kill one runaway app scope (systemd-oomd.service)
+# instead of letting reclaim thrashing take the whole session down; [Install]
+# pulls in systemd-oomd.socket via Also=. omarchy-shutdown-ramfs.timer builds
 # /run/initramfs in the background after boot so shutdown skips mkinitcpio.
 systemctl enable \
   cups.socket \
   cups.path \
-  avahi-daemon.service \
+  avahi-daemon.socket \
   linux-modules-cleanup.service \
   docker.socket \
   systemd-resolved.service \
