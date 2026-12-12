@@ -8,8 +8,9 @@ description: >
   environment variables, keyboard layouts, language, power profiles, night light, idle, lock screen,
   screenshots, screen recording, reminders, and user-facing omarchy commands. Not for Omarchy source
   development (`omarchy dev link`). Making a new theme, shell plugin, app, or game follows
-  omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, or omarchy-make-game instead, and
-  reporting a bug or contributing upstream follows omarchy-contribute.
+  omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, or omarchy-make-game instead.
+  Reporting a bug or contributing upstream follows omarchy-contribute. Enabling Secure Boot or
+  setting up Fortnite (Easy Anti-Cheat) follows omarchy-secure-boot.
 ---
 
 # Omarchy Skill
@@ -32,7 +33,7 @@ matching guide before starting:
 - [`hooks.md`](hooks.md) - automation hooks that run on system events
 - [`capture.md`](capture.md) - screenshots, screen recordings, OCR and QR capture, and file sharing
 
-Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, and `omarchy-make-game`. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`.
+Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, and `omarchy-make-game`. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`. Enabling Secure Boot or setting up Fortnite (Easy Anti-Cheat) follows `omarchy-secure-boot`.
 
 ## Critical Safety Rules
 
@@ -332,3 +333,4 @@ This skill intentionally does not cover Omarchy source development. Do not use t
 - "Reset shell/bar to defaults" -> `omarchy refresh shell`
 - "Record my screen" -> `omarchy screenrecord --fullscreen`, then `omarchy screenrecord --stop-recording` (see `capture.md`)
 - "Report this bug to Omarchy" -> Follow the omarchy-contribute skill
+- "Enable Secure Boot or play Fortnite" -> Follow the omarchy-secure-boot skill
