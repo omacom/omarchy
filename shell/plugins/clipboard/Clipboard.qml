@@ -49,6 +49,7 @@ Item {
   property int cardHeight: Math.min(Style.space(600), panel.height - Style.gapsOut * 2)
   property int rowHeight: Math.max(Style.space(50), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
   property int historyLimit: 500
+  readonly property int pinnedCount: ClipboardHistory.countPinned(root.history)
 
   function open(payloadJson) {
     root.opened = true
@@ -130,7 +131,7 @@ Item {
 
   function saveHistory() {
     if (!root.historyLoaded) return
-    historyFile.setText(JSON.stringify(root.history.slice(0, root.historyLimit), null, 2) + "\n")
+    historyFile.setText(JSON.stringify(ClipboardHistory.limitHistory(root.history, root.historyLimit), null, 2) + "\n")
   }
 
   function addClipboardEntry(entry) {
@@ -224,7 +225,7 @@ Item {
   }
 
   function requestClearHistory() {
-    if (root.history.length === 0) return
+    if (root.history.length <= root.pinnedCount) return
     clearConfirm.selectedIndex = 1
     root.clearConfirmOpen = true
   }
@@ -237,11 +238,11 @@ Item {
 
   function confirmClearHistory() {
     var previous = root.history
-    root.history = ClipboardHistory.clearHistory()
+    root.history = ClipboardHistory.clearHistory(previous)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
     root.selectedIndex = 0
-    root.cursorActive = false
+    root.cursorActive = root.history.length > 0
     root.disarmPointer()
     root.clearConfirmOpen = false
     root.rebuildDisplay()
@@ -268,6 +269,30 @@ Item {
     root.rebuildDisplay(true)
   }
 
+  // Pinned entries stay at the top and survive new copies and clearing the
+  // history. The cursor follows the entry to where it lands.
+  function togglePinIndex(index) {
+    if (index < 0 || index >= displayModel.count) return
+
+    var row = displayModel.get(index)
+    var previous = root.history
+    var key = ClipboardHistory.entryKey(previous[row.historyIndex])
+    var next = ClipboardHistory.togglePinAt(previous, row.historyIndex, root.historyLimit)
+    root.history = next
+    root.pruneRemovedImages(previous, next)
+    root.saveHistory()
+    root.disarmPointer()
+    root.rebuildDisplay(true)
+
+    for (var i = 0; i < displayModel.count; i++) {
+      if (ClipboardHistory.entryKey(root.history[displayModel.get(i).historyIndex]) === key) {
+        root.cursorActive = true
+        root.selectedIndex = i
+        break
+      }
+    }
+  }
+
   function rebuildDisplay(preserveScroll) {
     var savedY = resultList.contentY
     var rows = ClipboardHistory.displayRows(root.history, root.filterText, 50, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
@@ -282,6 +307,7 @@ Item {
         previewImage: row.previewImage ? Util.fileUrl(row.previewImage) : "",
         path: row.path,
         mime: row.mime,
+        pinned: row.pinned,
         historyIndex: row.index
       })
     }
@@ -581,6 +607,9 @@ Item {
             if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
             else root.removeDisplayIndex(root.selectedIndex)
             event.accepted = true
+          } else if (event.key === Qt.Key_P && (event.modifiers & Qt.ControlModifier)) {
+            if (root.cursorActive) root.togglePinIndex(root.selectedIndex)
+            event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
             event.accepted = true
@@ -619,7 +648,7 @@ Item {
           anchors.fill: parent
           opened: root.clearConfirmOpen
           z: 10
-          message: Commons.I18n.t("clipboard.deleteHistory")
+          message: root.pinnedCount > 0 ? Commons.I18n.t("clipboard.deleteHistoryKeepPinned") : Commons.I18n.t("clipboard.deleteHistory")
           confirmText: Commons.I18n.t("common.delete")
           background: root.background
           foreground: root.foreground
@@ -663,7 +692,7 @@ Item {
 
           PanelActionButton {
             id: clearHistoryButton
-            visible: root.history.length > 0
+            visible: root.history.length > root.pinnedCount
             enabled: !root.clearConfirmOpen
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
@@ -711,6 +740,7 @@ Item {
                   required property string previewText
                   required property string fullText
                   required property string previewImage
+                  required property bool pinned
 
                   readonly property bool hasCursor: root.cursorActive && index === root.selectedIndex
 
@@ -724,7 +754,7 @@ Item {
                   Row {
                     anchors.fill: parent
                     anchors.leftMargin: Style.space(12)
-                    anchors.rightMargin: deleteButton.width + Style.space(14)
+                    anchors.rightMargin: rowActions.width + pinMark.width + Style.space(18)
                     anchors.topMargin: Style.space(8)
                     anchors.bottomMargin: Style.space(8)
                     spacing: Style.space(10)
@@ -767,19 +797,57 @@ Item {
                     }
                   }
 
-                  PanelActionButton {
-                    id: deleteButton
-                    visible: row.hasCursor && rowHover.hovered && !root.clearConfirmOpen
+                  // Every row carries a pin at its end: an outline one to pin it,
+                  // a filled one once pinned. Ctrl+P toggles the selected row.
+                  Text {
+                    id: pinMark
+                    anchors.right: rowActions.left
+                    anchors.rightMargin: Style.space(4)
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                    text: row.pinned ? "󰐃" : "󰤱"
+                    color: row.pinned ? root.selectedText : root.foreground
+                    opacity: row.pinned ? 1 : (pinMouse.containsMouse ? 0.9 : 0.35)
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.heading
+
+                    MouseArea {
+                      id: pinMouse
+                      anchors.fill: parent
+                      anchors.margins: -Style.space(4)
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.togglePinIndex(row.index)
+                    }
+
+                    PanelToolTip {
+                      visible: pinMouse.containsMouse
+                      text: (row.pinned ? Commons.I18n.t("clipboard.unpin") : Commons.I18n.t("clipboard.pin")) + "  Ctrl+P"
+                      fontFamily: root.fontFamily
+                    }
+                  }
+
+                  // The delete button's space is reserved on every row, so the
+                  // preview text and the pin never shift as the pointer moves.
+                  Item {
+                    id: rowActions
+                    width: deleteButton.width
+                    height: deleteButton.height
                     anchors.right: parent.right
                     anchors.rightMargin: Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter
-                    iconText: "✕"
-                    tooltipText: Commons.I18n.t("common.delete")
-                    foreground: Util.alpha(root.selectedText, 0.55)
-                    hoverColor: Commons.Color.urgent
-                    fontFamily: root.fontFamily
-                    fontSize: Style.font.body
-                    onClicked: root.removeDisplayIndex(row.index)
+
+                    PanelActionButton {
+                      id: deleteButton
+                      visible: row.hasCursor && rowHover.hovered && !root.clearConfirmOpen
+                      iconText: "✕"
+                      tooltipText: Commons.I18n.t("common.delete")
+                      foreground: Util.alpha(root.selectedText, 0.55)
+                      hoverColor: Commons.Color.urgent
+                      fontFamily: root.fontFamily
+                      fontSize: Style.font.body
+                      onClicked: root.removeDisplayIndex(row.index)
+                    }
                   }
                 }
               }

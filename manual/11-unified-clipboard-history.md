@@ -25,8 +25,11 @@ _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images
 | `Return` | Paste the entry straight into the app you were in |
 | `Shift + Return` | Only copy it to the clipboard |
 | `Alt + Return` | Open it |
+| `Ctrl + P` | Pin or unpin the entry |
 | `Delete` | Remove it from the history |
-| `Shift + Delete` | Clear the whole history |
+| `Shift + Delete` | Clear the whole history (pinned entries are kept) |
+
+Pinned entries stay at the top of the list, are never pushed out by new copies, and survive clearing the history. You can also toggle a pin with the pin button on the row.
 
 ![The clipboard history listing recent copies with a preview of the selected one](images/clipboard-history.webp)
 

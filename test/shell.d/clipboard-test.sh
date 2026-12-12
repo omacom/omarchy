@@ -65,6 +65,113 @@ assertDeepEqual(
 assertDeepEqual(clipboard.removeEntryAt(history, 10), history, 'clipboard removeEntryAt ignores invalid indexes')
 assertDeepEqual(clipboard.clearHistory(), [], 'clipboard clearHistory returns an empty history')
 
+// Pinning: pinned entries sit on top, survive new copies, the limit and clearing.
+assertDeepEqual(
+  clipboard.normalizeEntry({ type: 'text', text: 'keep', pinned: true }),
+  { type: 'text', text: 'keep', pinned: true },
+  'clipboard keeps the pinned flag'
+)
+assertDeepEqual(
+  clipboard.normalizeEntry({ type: 'text', text: 'keep', pinned: 'yes' }),
+  { type: 'text', text: 'keep' },
+  'clipboard only accepts a boolean pinned flag'
+)
+assertDeepEqual(
+  clipboard.parseHistory(JSON.stringify([{ type: 'text', text: 'a' }, { type: 'text', text: 'b', pinned: true }])).map(e => e.text),
+  ['b', 'a'],
+  'clipboard history parser puts pinned entries first'
+)
+
+const pinHistory = [
+  { type: 'text', text: 'one' },
+  { type: 'text', text: 'two' },
+  { type: 'text', text: 'three' }
+]
+const pinnedTwo = clipboard.togglePinAt(pinHistory, 1)
+assertDeepEqual(
+  pinnedTwo,
+  [{ type: 'text', text: 'two', pinned: true }, { type: 'text', text: 'one' }, { type: 'text', text: 'three' }],
+  'clipboard togglePinAt pins an entry and moves it to the top'
+)
+const pinnedThree = clipboard.togglePinAt(pinnedTwo, 2)
+assertDeepEqual(
+  pinnedThree.map(e => [e.text, !!e.pinned]),
+  [['three', true], ['two', true], ['one', false]],
+  'clipboard togglePinAt puts the newest pin above older pins'
+)
+assertDeepEqual(
+  clipboard.togglePinAt(pinnedThree, 0).map(e => [e.text, !!e.pinned]),
+  [['two', true], ['three', false], ['one', false]],
+  'clipboard togglePinAt unpins an entry to just below the pins'
+)
+assertDeepEqual(
+  clipboard.togglePinAt(pinnedThree, 0, 1).map(e => [e.text, !!e.pinned]),
+  [['two', true], ['three', false]],
+  'clipboard togglePinAt applies the unpinned limit when unpinning'
+)
+assertDeepEqual(clipboard.togglePinAt(pinHistory, 9), pinHistory, 'clipboard togglePinAt ignores invalid indexes')
+assertEqual(clipboard.countPinned(pinnedThree), 2, 'clipboard countPinned counts pinned entries')
+
+assertDeepEqual(
+  clipboard.addEntry(pinnedTwo, 'fresh', 100).map(e => e.text),
+  ['two', 'fresh', 'one', 'three'],
+  'clipboard addEntry puts new copies below pinned entries'
+)
+assertDeepEqual(
+  clipboard.addEntry(pinnedThree, { type: 'text', text: 'two' }, 100).map(e => [e.text, !!e.pinned]),
+  [['three', true], ['two', true], ['one', false]],
+  'clipboard addEntry keeps a re-copied pinned entry pinned and in place'
+)
+assertDeepEqual(
+  clipboard.addEntry(pinnedThree, 'fresh', 1).map(e => e.text),
+  ['three', 'two', 'fresh'],
+  'clipboard history limit never evicts pinned entries'
+)
+assertDeepEqual(
+  clipboard.addEntry(pinnedTwo, 'fresh', 0).map(e => e.text),
+  ['two'],
+  'clipboard zero history limit still keeps pinned entries'
+)
+assertDeepEqual(
+  clipboard.limitHistory(pinnedTwo, 1).map(e => e.text),
+  ['two', 'one'],
+  'clipboard limitHistory bounds only unpinned entries'
+)
+assertDeepEqual(
+  clipboard.clearHistory(pinnedThree),
+  [{ type: 'text', text: 'three', pinned: true }, { type: 'text', text: 'two', pinned: true }],
+  'clipboard clearHistory keeps pinned entries'
+)
+assertDeepEqual(
+  clipboard.displayRows(pinnedTwo, '', 50).map(row => [row.previewText, row.pinned, row.index]),
+  [['two', true, 0], ['one', false, 1], ['three', false, 2]],
+  'clipboard display rows report pinned entries'
+)
+assert(
+  clipboard.displayRows([{ type: 'text', text: 'x'.repeat(10000), pinned: true }], '', 50)[0].pinned,
+  'clipboard display rows keep the pin on capped long entries'
+)
+assertDeepEqual(
+  clipboard.displayRows(
+    [
+      { type: 'text', text: 'pin-1', pinned: true },
+      { type: 'text', text: 'pin-2', pinned: true },
+      { type: 'text', text: 'recent-1' },
+      { type: 'text', text: 'recent-2' },
+      { type: 'text', text: 'recent-3' }
+    ],
+    '',
+    2
+  ).map(row => [row.previewText, row.pinned, row.index]),
+  [
+    ['pin-1', true, 0],
+    ['pin-2', true, 1],
+    ['recent-1', false, 2],
+    ['recent-2', false, 3]
+  ],
+  'clipboard display rows keep recent unpinned entries visible alongside pins'
+)
+
 assertDeepEqual(
   clipboard.displayRows(history, 'image', 50).map(row => ({ type: row.entryType, preview: row.previewText, mime: row.mime })),
   [{ type: 'image', preview: 'Image', mime: 'image/png' }],
@@ -104,6 +211,7 @@ assertDeepEqual(
     previewImage: '/home/dhh/Videos/screenrecording-2026-05-29_13-56-43-720p.gif',
     path: '/home/dhh/Videos/screenrecording-2026-05-29_13-56-43-720p.gif',
     mime: 'text/plain',
+    pinned: false,
     index: 0
   },
   'clipboard display rows show file uri entries as files'
@@ -192,7 +300,8 @@ const qmlFns = [
   clipboardQml.match(/function persistEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
+  clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function togglePinIndex\(index\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 
 const savedWrites = []
@@ -253,6 +362,37 @@ assertDeepEqual(
   [`${imageDir}/evicted.png`, '101'],
   'clipboard schedules removal of cached image files evicted by historyLimit'
 )
+
+// Unpinning at the unpinned limit must trim in-memory history to match the
+// saved file and prune any evicted image.
+ctx.historyLimit = 1
+ctx.history = [
+  { type: 'text', text: 'kept-pin', pinned: true },
+  { type: 'image', path: `${imageDir}/unpin-evicted.png`, mime: 'image/png', inode: '202' }
+]
+ctx.displayModel = {
+  rows: [{ historyIndex: 0 }, { historyIndex: 1 }],
+  get count() { return this.rows.length },
+  get(i) { return this.rows[i] }
+}
+const rebuildBeforeUnpin = ctx.rebuildDisplay
+ctx.rebuildDisplay = function() {
+  ctx.displayModel.rows = ctx.history.map((_, i) => ({ historyIndex: i }))
+}
+const removedBeforeUnpin = removedCalls.length
+ctx.togglePinIndex(0)
+ctx.rebuildDisplay = rebuildBeforeUnpin
+assertDeepEqual(
+  ctx.history,
+  savedWrites[savedWrites.length - 1],
+  'clipboard togglePinIndex keeps in-memory history aligned with the saved file'
+)
+assertDeepEqual(
+  removedCalls[removedBeforeUnpin].slice(-2),
+  [`${imageDir}/unpin-evicted.png`, '202'],
+  'clipboard togglePinIndex prunes cached images evicted when unpinning'
+)
+ctx.historyLimit = 2
 
 // Run the real prune command against a real directory to prove inode matching
 // preserves a re-captured image while deleting an unchanged removed image.
