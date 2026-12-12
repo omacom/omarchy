@@ -131,6 +131,25 @@ chmod 600 "$themed/unreadable.txt.tpl"
 [[ ! -e $next/unreadable.txt ]] || fail "an unreadable template does not produce an empty config"
 pass "an existing but unreadable template stops theme rendering"
 
+# A successful cat at the end of a pipeline can hide awk's failed read and
+# publish an incomplete shell config. Keep the original symlink untouched.
+unreadable_shell="$test_tmp/unreadable-shell.toml"
+printf '[general]\nbase = true\n' >"$unreadable_shell"
+chmod 000 "$unreadable_shell"
+rm -f "$next/shell.toml"
+ln -s "$unreadable_shell" "$next/shell.toml"
+printf '[general]\nmarker = "override"\n' >"$next/shell.general.toml"
+if "${unreadable_runner[@]}" env HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/unreadable-shell.stderr"; then
+  chmod 600 "$unreadable_shell"
+  fail "theme template rendering rejects an unreadable shell config"
+fi
+chmod 600 "$unreadable_shell"
+[[ -L $next/shell.toml && $(readlink "$next/shell.toml") == "$unreadable_shell" ]] || fail "an unreadable shell config keeps its original symlink"
+[[ $(<"$unreadable_shell") == $'[general]\nbase = true' ]] || fail "an unreadable shell config is not replaced with truncated output"
+rm "$next/shell.toml" "$next/shell.general.toml"
+pass "theme template rendering preserves unreadable shell config symlinks"
+
 # A section override must not publish a truncated shell config when the write
 # limit is hit, and its failure must reach the theme switch's template guard.
 # Keep the override small enough for its body preparation, but make the

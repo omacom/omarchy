@@ -332,7 +332,7 @@ apply_shell_section_override() {
         emit_override()
       }
     }
-  ' "$NEXT_THEME_DIR/shell.toml" | cat >"$tmp"; then
+  ' "$NEXT_THEME_DIR/shell.toml" >"$tmp"; then
     rm -f "$tmp" "$body"
     echo "omarchy-theme-set-templates: failed to apply shell color override; keeping the staged shell config." >&2
     return 1
