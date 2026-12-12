@@ -126,6 +126,60 @@ rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"
 pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
 rm -rf "$tmpdir/rocm"
 
+# amd-smi runs ROCm's tool with the system Python, which is the only one the
+# amdsmi library is installed for, so a Python set up through mise cannot end
+# up running it. The fixture stages both sides: a ROCm tool that announces it
+# ran, a stand-in for /usr/bin/python3 that records the calls it gets, and a
+# mise shim python3 earlier on PATH that fails the way the real one does.
+mkdir -p "$tmpdir/rocm/bin" "$tmpdir/mise-shims" "$tmpdir/fake-usr-bin"
+calls="$tmpdir/python3-calls"
+# The real /opt/rocm/bin/amd-smi is a Python script the interpreter is pointed
+# at, so the stub is one too.
+cat >"$tmpdir/rocm/bin/amd-smi" <<'SH'
+import sys
+print("tool-ran " + " ".join(sys.argv[1:]))
+SH
+cat >"$tmpdir/mise-shims/python3" <<SH
+#!/bin/bash
+printf 'shim %s\n' "\$*" >>"$calls"
+exit 97
+SH
+cat >"$tmpdir/fake-usr-bin/python3" <<SH
+#!/bin/bash
+printf 'system %s\n' "\$*" >>"$calls"
+exec "$(command -v python3)" "\$@"
+SH
+chmod +x "$tmpdir/rocm/bin/amd-smi" "$tmpdir/mise-shims/python3" "$tmpdir/fake-usr-bin/python3"
+
+# The wrapper's two targets are rewritten to the fixture paths, and the mise
+# shim shadows the system python3 on PATH exactly as it does on a machine
+# with a mise Python.
+sed "s#/opt/rocm/bin/amd-smi#$tmpdir/rocm/bin/amd-smi#g; s#/usr/bin/python3#$tmpdir/fake-usr-bin/python3#g" \
+  "$ROOT/bin/amd-smi" >"$tmpdir/amd-smi-under-test"
+chmod +x "$tmpdir/amd-smi-under-test"
+
+status=0
+output=$(PATH="$tmpdir/mise-shims:$tmpdir/rocm/bin:/usr/bin" "$tmpdir/amd-smi-under-test" list 2>&1) || status=$?
+[[ $status == 0 ]] || fail "amd-smi passes the tool's exit status through" "status: $status, output: $output"
+[[ $output == "tool-ran list" ]] || fail "amd-smi runs the ROCm tool" "output: $output"
+pass "amd-smi runs the ROCm tool and passes its exit status through"
+grep -qx "system $tmpdir/rocm/bin/amd-smi list" "$calls" ||
+  fail "amd-smi runs the tool with the system Python" "$(cat "$calls")"
+pass "amd-smi runs the tool with the system Python"
+[[ ! -s $calls ]] || ! grep -q "^shim " "$calls" ||
+  fail "amd-smi does not run the tool through a mise shim" "$(cat "$calls")"
+pass "amd-smi does not run the tool through a mise shim"
+
+# Without the ROCm tool there is nothing to wrap, and the wrapper says so
+# instead of failing obscurely later. The fixture tool is removed so this is
+# machine-independent: it must not depend on the host having or lacking ROCm.
+rm "$tmpdir/rocm/bin/amd-smi"
+status=0
+output=$(PATH="$tmpdir/mise-shims:/usr/bin" "$tmpdir/amd-smi-under-test" list 2>&1) || status=$?
+(( status != 0 )) || fail "amd-smi without the ROCm tool exits non-zero" "output: $output"
+grep -q "is missing" <<<"$output" || fail "amd-smi without the ROCm tool reports what is missing" "output: $output"
+pass "amd-smi without the ROCm tool reports what is missing"
+
 # Interactive shell startup caches static starship/zoxide init output keyed by
 # binary fingerprint (invalidating on both newer and older-timestamp replacements)
 # and lazy-loads bash_completion on first completion request.
