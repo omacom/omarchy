@@ -3282,7 +3282,7 @@ Panel {
       }
 
       UsageNote {
-        anchors.left: sectionPlan.visible ? sectionPlan.right : sectionName.right
+        anchors.left: sectionPlan.visible ? sectionPlan.right : (sectionAccount.visible ? sectionAccount.right : sectionName.right)
         anchors.leftMargin: Style.space(8)
         anchors.verticalCenter: sectionName.verticalCenter
         visible: !section.editingName && !section.noteInRow && message !== ""
