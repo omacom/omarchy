@@ -349,6 +349,8 @@ hl = setmetatable({
     end
   end,
   get_windows = function() return {} end,
+  -- toggles.lua asks for the titlebar plugin where it is installed.
+  plugin = { load = function() end },
 }, { __index = function() return function() end end })
 
 require("default.hypr.helpers")
