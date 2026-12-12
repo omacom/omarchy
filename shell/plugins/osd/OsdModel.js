@@ -34,6 +34,19 @@ function iconFor(name, percent) {
   return ""
 }
 
+// Whether an OSD shows the output volume, and so can carry the output's
+// Bluetooth badge. The volume keys and omarchy-audio-output-volume send a
+// volume-* name; the audio panel's scroll wheel sends the speaker or headphone
+// glyph itself.
+var outputVolumeGlyphs = [iconFor("volume-muted"), iconFor("volume-low"), iconFor("volume-medium"), iconFor("volume-high"), "󰋋"]
+
+function isOutputVolume(name) {
+  var n = String(name || "")
+  var key = n.toLowerCase()
+  if (key.indexOf("volume") === 0 || key === "muted" || key === "mute") return true
+  return outputVolumeGlyphs.indexOf(n) !== -1
+}
+
 // fmt(value) writes the percentage in the display language; QML passes
 // I18n.formatNumber, and without it the digits stay as they are.
 function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, fmt) {
@@ -60,6 +73,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     widestIcon: widestIcon,
     iconFor: iconFor,
+    isOutputVolume: isOutputVolume,
     stateForShow: stateForShow
   }
 }

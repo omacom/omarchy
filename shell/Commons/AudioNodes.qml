@@ -27,6 +27,12 @@ Singleton {
     return Model.isShellLevelMeter(name)
   }
 
+  // Whether the output named is a Bluetooth device's, which the volume OSD and
+  // the audio panel badge.
+  function isBluetoothOutput(name) {
+    return Model.isBluetoothOutput(name)
+  }
+
   FileView {
     id: hintsFile
 
