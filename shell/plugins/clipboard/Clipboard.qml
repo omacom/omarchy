@@ -26,6 +26,10 @@ Item {
   property bool imageWatcherEmpty: false
 
   property string historyPath: Quickshell.env("HOME") + "/.local/state/omarchy/clipboard-history.json"
+  readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
+  property string settingsPath: root.configHome + "/omarchy/clipboard.json"
+  property var settings: ClipboardHistory.defaultSettings()
+  property bool settingsReady: false
   readonly property string imageDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/clipboard-images"
   property string captureScript: root.omarchyPath + "/shell/plugins/clipboard/capture.sh"
   property string persistScript: root.omarchyPath + "/shell/plugins/clipboard/persist.sh"
@@ -48,7 +52,6 @@ Item {
   property int cardWidth: Math.min(Style.space(875), panel.width - Style.gapsOut * 2)
   property int cardHeight: Math.min(Style.space(600), panel.height - Style.gapsOut * 2)
   property int rowHeight: Math.max(Style.space(50), Style.font.body + Style.font.caption + Style.spacing.rowPaddingX * 2)
-  property int historyLimit: 500
 
   function open(payloadJson) {
     root.opened = true
@@ -108,20 +111,39 @@ Item {
     ].concat(args))
   }
 
+  function applySettings(raw) {
+    var parsed = ClipboardHistory.parseSettings(raw)
+    if (parsed) root.settings = parsed
+    root.settingsReady = true
+    if (!root.historyReady) return
+    if (!root.historyLoaded) {
+      root.loadHistory(historyFile.loaded ? historyFile.text() : "[]")
+      return
+    }
+    // A malformed edit keeps the last valid settings rather than pruning again.
+    if (!parsed) return
+    var next = ClipboardHistory.pruneHistory(root.history, root.settings, Date.now())
+    if (next.length === root.history.length) return
+    root.pruneRemovedImages(root.history, next)
+    root.history = next
+    root.saveHistory()
+    if (root.opened) root.rebuildDisplay()
+  }
+
   function loadHistory(raw) {
-    if (root.historyLoaded) return
+    if (!root.settingsReady || root.historyLoaded) return
     root.historyLoaded = true
 
     var loaded = ClipboardHistory.parseHistory(raw)
+    var next = ClipboardHistory.pruneHistory(loaded, root.settings, Date.now())
     var pending = root.pendingEntries
     root.pendingEntries = []
 
-    var next = loaded
     for (var i = 0; i < pending.length; i++)
-      next = ClipboardHistory.addEntry(next, pending[i], root.historyLimit)
+      next = ClipboardHistory.addEntry(next, pending[i], root.settings, Date.now())
 
     root.history = next
-    if (pending.length > 0) {
+    if (pending.length > 0 || next.length !== loaded.length) {
       root.pruneRemovedImages(loaded, next)
       root.saveHistory()
     }
@@ -130,12 +152,13 @@ Item {
 
   function saveHistory() {
     if (!root.historyLoaded) return
-    historyFile.setText(JSON.stringify(root.history.slice(0, root.historyLimit), null, 2) + "\n")
+    historyFile.setText(JSON.stringify(root.history, null, 2) + "\n")
   }
 
   function addClipboardEntry(entry) {
     var normalized = ClipboardHistory.normalizeEntry(entry)
     if (!normalized) return
+    if (!normalized.capturedAtMs) normalized.capturedAtMs = Date.now()
 
     if (!root.historyLoaded) {
       root.pendingEntries = root.pendingEntries.concat([normalized])
@@ -143,7 +166,7 @@ Item {
     }
 
     var previous = root.history
-    var next = ClipboardHistory.addEntry(previous, normalized, root.historyLimit)
+    var next = ClipboardHistory.addEntry(previous, normalized, root.settings, Date.now())
     root.history = next
     root.pruneRemovedImages(previous, next)
     root.saveHistory()
@@ -423,6 +446,19 @@ Item {
   // Sole writer: atomicWrites preserves the 0600 mode prepared by initProc,
   // and omitting watchChanges avoids re-reading and re-parsing history on our
   // own writes or unrelated changes under ~/.local/state/omarchy.
+  // User-editable limits; a missing file means the defaults (500 entries,
+  // no expiry), and edits re-prune live.
+  FileView {
+    id: settingsFile
+    path: root.settingsPath
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.applySettings(text())
+    onLoadFailed: root.applySettings("{}")
+    onFileChanged: reload()
+  }
+
   FileView {
     id: historyFile
     path: root.historyReady ? root.historyPath : ""

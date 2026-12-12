@@ -33,3 +33,16 @@ _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images
 You can also search the history just by starting to type:
 
 ![The clipboard history narrowed to one entry by typing "reminder"](images/clipboard-history-search.webp)
+
+### Clipboard history settings
+
+The entry count and age limits can be changed in `~/.config/omarchy/clipboard.json` (create the file if it does not exist):
+
+```json
+{
+  "retentionDays": 0,
+  "maxEntries": 500
+}
+```
+
+`maxEntries` caps how many entries history keeps; `0` means unlimited. `retentionDays` removes entries older than that many days; `0` means entries never expire by age. Entries saved before capture timestamps were recorded are never removed by age. Changes take effect immediately, and a malformed settings file keeps the previous settings.

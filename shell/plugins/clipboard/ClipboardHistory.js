@@ -1,3 +1,12 @@
+function capturedAtMs(value) {
+  var ms = Number(value.capturedAtMs)
+  if (!isFinite(ms) || ms <= 0) {
+    var parsed = Date.parse(String(value.capturedAt || ""))
+    if (isFinite(parsed)) ms = parsed
+  }
+  return ms > 0 ? ms : 0
+}
+
 function normalizeEntry(value) {
   if (typeof value === "string")
     return value.trim().length > 0 ? { type: "text", text: value } : null
@@ -7,7 +16,12 @@ function normalizeEntry(value) {
   var type = String(value.type || value.kind || "")
   if (type === "text") {
     var text = String(value.text || "")
-    return text.trim().length > 0 ? { type: "text", text: text } : null
+    var textEntry = text.trim().length > 0 ? { type: "text", text: text } : null
+    if (textEntry) {
+      var textMs = capturedAtMs(value)
+      if (textMs > 0) textEntry.capturedAtMs = textMs
+    }
+    return textEntry
   }
 
   if (type === "image") {
@@ -24,6 +38,8 @@ function normalizeEntry(value) {
       entry.inode = String(value.inode)
     if (value.gen !== undefined && value.gen !== null && /^\d+$/.test(String(value.gen)))
       entry.gen = Number(value.gen)
+    var imageMs = capturedAtMs(value)
+    if (imageMs > 0) entry.capturedAtMs = imageMs
     return entry
   }
 
@@ -52,19 +68,62 @@ function parseHistory(raw) {
   }
 }
 
-function addEntry(history, entry, limit) {
-  var normalized = normalizeEntry(entry)
-  var max = limit === undefined || limit === null ? 100 : Number(limit)
-  if (isNaN(max)) max = 100
-  max = Math.max(0, max)
-  if (!normalized) return Array.isArray(history) ? history.slice(0, max) : []
-  if (max === 0) return []
+function defaultSettings() {
+  return { retentionDays: 0, maxEntries: 500 }
+}
+
+// Null on malformed input so callers keep the last valid settings instead of
+// pruning history with defaults after a typo.
+function parseSettings(raw) {
+  var parsed
+  try { parsed = JSON.parse(String(raw || "")) } catch (e) { return null }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null
+
+  var settings = defaultSettings()
+  var days = Number(parsed.retentionDays)
+  if (isFinite(days) && days >= 0) settings.retentionDays = days
+  var max = Number(parsed.maxEntries)
+  if (isFinite(max) && max >= 0) settings.maxEntries = max
+  return settings
+}
+
+function pruneHistory(history, settings, now) {
+  var values = Array.isArray(history) ? history : []
+  var config = parseSettings(JSON.stringify(settings || {})) || defaultSettings()
+  var cutoff = config.retentionDays > 0 ? Number(now) - config.retentionDays * 86400000 : 0
+  var kept = 0
+  var out = []
+
+  for (var i = 0; i < values.length; i++) {
+    var entry = normalizeEntry(values[i])
+    if (!entry) continue
+    // Entries captured before timestamps were recorded never expire by age.
+    if (cutoff > 0 && entry.capturedAtMs && entry.capturedAtMs < cutoff) continue
+    if (config.maxEntries > 0 && kept >= config.maxEntries) continue
+    kept++
+    out.push(entry)
+  }
+  return out
+}
+
+function addEntry(history, value, settings, now) {
+  var config
+  if (typeof settings === "number") {
+    // Legacy numeric limit: 0 still means store nothing.
+    if (settings <= 0) return []
+    config = { retentionDays: 0, maxEntries: settings }
+  } else {
+    config = parseSettings(JSON.stringify(settings || {})) || defaultSettings()
+  }
+
+  var normalized = normalizeEntry(value)
+  var values = Array.isArray(history) ? history : []
+  if (!normalized) return pruneHistory(values, config, now)
 
   var key = entryKey(normalized)
   var next = [normalized]
-  var values = Array.isArray(history) ? history : []
 
-  for (var i = 0; i < values.length && next.length < max; i++) {
+  for (var i = 0; i < values.length; i++) {
     var existing = normalizeEntry(values[i])
     if (!existing) continue
     if (entryKey(existing) === key) {
@@ -77,7 +136,7 @@ function addEntry(history, entry, limit) {
     next.push(existing)
   }
 
-  return next
+  return pruneHistory(next, config, now)
 }
 
 function removeEntryAt(history, index) {
@@ -259,6 +318,9 @@ if (typeof module !== "undefined") {
     entryKey: entryKey,
     parseHistory: parseHistory,
     addEntry: addEntry,
+    defaultSettings: defaultSettings,
+    parseSettings: parseSettings,
+    pruneHistory: pruneHistory,
     removeEntryAt: removeEntryAt,
     clearHistory: clearHistory,
     removedImageEntries: removedImageEntries,
