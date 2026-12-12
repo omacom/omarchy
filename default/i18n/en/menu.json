@@ -671,6 +671,60 @@
   "setup.config": {
     "label": "Config"
   },
+  "setup.idle": {
+    "label": "Idle timeouts",
+    "description": "Screensaver and lock after inactivity"
+  },
+  "setup.idle.lock": {
+    "label": "Lock after"
+  },
+  "setup.idle.lock.default": {
+    "label": "Default",
+    "description": "Restore the shipped timeout"
+  },
+  "setup.idle.lock.5": {
+    "label": "5 minutes"
+  },
+  "setup.idle.lock.10": {
+    "label": "10 minutes"
+  },
+  "setup.idle.lock.15": {
+    "label": "15 minutes"
+  },
+  "setup.idle.lock.30": {
+    "label": "30 minutes"
+  },
+  "setup.idle.lock.60": {
+    "label": "1 hour"
+  },
+  "setup.idle.lock.off": {
+    "label": "Never"
+  },
+  "setup.idle.screensaver": {
+    "label": "Screensaver after"
+  },
+  "setup.idle.screensaver.default": {
+    "label": "Default",
+    "description": "Restore the shipped timeout"
+  },
+  "setup.idle.screensaver.2": {
+    "label": "2 minutes"
+  },
+  "setup.idle.screensaver.5": {
+    "label": "5 minutes"
+  },
+  "setup.idle.screensaver.10": {
+    "label": "10 minutes"
+  },
+  "setup.idle.screensaver.15": {
+    "label": "15 minutes"
+  },
+  "setup.idle.screensaver.30": {
+    "label": "30 minutes"
+  },
+  "setup.idle.screensaver.off": {
+    "label": "Never"
+  },
   "setup.security.fingerprint": {
     "label": "Fingerprint"
   },
