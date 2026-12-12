@@ -27,6 +27,8 @@
 # portal if it reports a zero budget, raises the zeros that appeared
 # meanwhile, and restarts the caller's audio units if the PipeWire server is
 # not realtime yet, since PipeWire only asks rtkit for priority at startup.
+# EasyEffects aborts when PipeWire goes away, so while it is running the audio
+# restart waits for a reboot instead, which the usual reboot prompt asks for.
 #
 # This never prompts: without cached sudo the machine-wide repair stops, and
 # the caller stays pending until a run that has it, such as omarchy update.
@@ -240,6 +242,15 @@ raise_own_zero_budgets() {
   raise_zero_budgets "$budget"
 }
 
+# EasyEffects takes losing its PipeWire connection as fatal and aborts, and
+# its autostart unit does not bring it back. The same check as the speaker
+# tuning migrations: its sink, its process, or its unit.
+easyeffects_running() {
+  pactl list sinks short 2>/dev/null | awk '{ print $2 }' | grep -qx easyeffects_sink ||
+    pgrep -u "$(id -u)" -x easyeffects >/dev/null 2>&1 ||
+    systemctl --user is-active --quiet easyeffects.service 2>/dev/null
+}
+
 # The caller's own session: its zeros, its portal, and its audio units. A
 # caller with no session bus is not logged in and has none of the last two;
 # omarchy-upgrade-to-quattro runs its migrations without the user's session
@@ -264,8 +275,13 @@ repair_own_session() {
   pipewire=$(systemctl --user show -p MainPID --value pipewire.service) ||
     fail "Could not read PipeWire's main process"
   if [[ $pipewire =~ ^[1-9][0-9]*$ && ! $(ps -L -o cls= -p "$pipewire") =~ RR|FF ]]; then
-    systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
-      fail "Could not restart the audio units"
+    if easyeffects_running; then
+      omarchy-state set reboot-required
+      echo "EasyEffects is running, so the audio units were not restarted; reboot to apply realtime audio."
+    else
+      systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
+        fail "Could not restart the audio units"
+    fi
   fi
 }
 
