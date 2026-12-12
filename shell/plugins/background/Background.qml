@@ -292,9 +292,10 @@ Item {
   function probeNextSize() {
     if (sizeProbe.running || sizeQueue.length === 0) return
     sizeProbe.path = sizeQueue[0]
+    // Keep the file signature on line two even when identify reports several frames.
     sizeProbe.command = [
       "bash", "-c",
-      "dims=$(magick identify -ping -format '%w %h' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"$dims\" \"$sig\"",
+      "dims=$(magick identify -ping -format '%w %h\\n' -- \"$1\" 2>/dev/null) || dims=''; sig=$(stat -Lc '%y:%s:%i' -- \"$1\" 2>/dev/null) || sig=''; printf '%s\\n%s\\n' \"${dims%%$'\\n'*}\" \"$sig\"",
       "_", sizeProbe.path
     ]
     sizeProbe.running = true

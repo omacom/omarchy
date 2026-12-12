@@ -3,6 +3,15 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+require_command magick
+
+WALLPAPER_PROBE_TEST_DIR=$(mktemp -d)
+trap 'rm -rf "$WALLPAPER_PROBE_TEST_DIR"' EXIT
+export WALLPAPER_PROBE_TEST_DIR
+magick -size 20x10 xc:red -size 30x15 xc:blue "$WALLPAPER_PROBE_TEST_DIR/animated [wallpaper].gif"
+magick -size 20x10 xc:red "$WALLPAPER_PROBE_TEST_DIR/still[1].png"
+# A frame suffix must not make ImageMagick treat brackets in the name as a glob.
+magick -size 40x30 xc:blue "$WALLPAPER_PROBE_TEST_DIR/still1.png"
 
 # A locked binding that missed a change once read locked after an unlock, and
 # the lock before suspend took that for done, so the machine resumed unlocked.
@@ -299,6 +308,22 @@ probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-tmp\n'
 probeCtx.runExited(0)
 assertEqual(probeCtx.seenPathSignatures[probeCtx.path], undefined, 'transient transition snapshot is not retained in seenPathSignatures')
+
+// Run the real probe so frame dimensions cannot spill into the cache signature.
+const probeNextSize = backgroundQml.match(/function probeNextSize\(\) \{[\s\S]*?\n  \}/)[0]
+const { execFileSync } = require('child_process')
+require('vm').runInNewContext(probeNextSize, probeCtx)
+for (const name of ['animated [wallpaper].gif', 'still[1].png']) {
+  probeCtx.path = path.join(process.env.WALLPAPER_PROBE_TEST_DIR, name)
+  probeCtx.sizeQueue = [probeCtx.path]
+  probeCtx.running = false
+  probeCtx.probeNextSize()
+  const [program, ...args] = probeCtx.command
+  probeCtx.sizeProbeOut.text = execFileSync(program, args, { encoding: 'utf8' })
+  probeCtx.runExited(0)
+  const signature = execFileSync('stat', ['-Lc', '%y:%s:%i', '--', probeCtx.path], { encoding: 'utf8' }).trim()
+  assertDeepEqual(probeCtx.nativeSizes[probeCtx.path], { width: 20, height: 10, signature }, `${name}: probe keeps first-frame dimensions and file signature`)
+}
 
 // While readlinkProc is refreshing after desktop switched A -> B, unlocked preload defers instead of decoding outgoing A.
 bgCtx.displayedBackground = '/wall/c.webp'
