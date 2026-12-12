@@ -69,6 +69,12 @@ fi
 
 sleep 0.15
 
+# wtype's keys come out wrong in the Windows VM's RDP client.
+active_class=$(hyprctl activewindow -j 2>/dev/null | jq -r '.class // ""')
+if [[ ${active_class,,} == *freerdp* ]]; then
+  use_universal=true
+fi
+
 # Universal paste presses SUPER + V's own action: Ctrl+Shift+V in terminals,
 # Ctrl+V everywhere else.
 if [[ $use_universal == "true" ]]; then
