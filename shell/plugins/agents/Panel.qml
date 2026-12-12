@@ -1694,8 +1694,19 @@ Panel {
     return value
   }
 
+  readonly property bool showRemaining: settings?.showRemaining === true
+
+  function toggleUsageMode() {
+    if (!bar || !bar.shell) return
+    bar.shell.updateEntryInline(moduleName, Object.assign({}, settings || {}, { showRemaining: !showRemaining }))
+  }
+
+  function displayedUsage(used) {
+    return showRemaining ? 1 - root.clamp(used, 0, 1) : used
+  }
+
   function scopedAllowanceText(scoped, windowTitle) {
-    var percent = Commons.I18n.formatNumber(Math.round(scoped.percent * 100))
+    var percent = Commons.I18n.formatNumber(Math.round(displayedUsage(scoped.percent) * 100))
     var value = String(windowTitle || "")
     if (value === "Session") return Commons.I18n.t("agents.scopedSession").arg(scoped.title).arg(percent)
     if (value === "Weekly") return Commons.I18n.t("agents.scopedWeekly").arg(scoped.title).arg(percent)
@@ -2232,8 +2243,10 @@ Panel {
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
-      onTextKey: function(t) {
+      onTextKey: function(t, modifiers) {
         if (t === "r" || t === "R") root.refreshNow()
+        else if (root.indexShown && (t === "u" || t === "U") && !(modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+          root.toggleUsageMode()
         else if (root.indexShown && t >= "1" && t <= "9" && Number(t) <= root.providers.length) { root.pointerActive = false; root.pointAtProvider(Number(t) - 1) }
       }
 
@@ -3942,7 +3955,15 @@ Panel {
     readonly property real resetMs: root.resetMsFor(window)
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
-    HoverHandler { id: compactHover }
+    HoverHandler {
+      id: compactHover
+      cursorShape: compact.window ? Qt.PointingHandCursor : Qt.ArrowCursor
+    }
+
+    TapHandler {
+      enabled: !!compact.window
+      onTapped: root.toggleUsageMode()
+    }
 
     PanelToolTip {
       visible: compactHover.hovered && !!compact.window
@@ -3950,10 +3971,12 @@ Panel {
         var lines = []
         if (compact.window) {
           var windowName = root.windowDisplayTitle(compact.window.title)
-          var used = Commons.I18n.formatNumber(Math.round(compact.window.percent * 100))
-          lines.push(compact.resetMs > 0
-            ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
-            : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          var percent = Commons.I18n.formatNumber(Math.round(root.displayedUsage(compact.window.percent) * 100))
+          var message = compact.resetMs > 0
+            ? (root.showRemaining ? Commons.I18n.t("agents.windowRemainingResets") : Commons.I18n.t("agents.windowUsedResets"))
+            : (root.showRemaining ? Commons.I18n.t("agents.windowRemaining") : Commons.I18n.t("agents.windowUsed"))
+          message = message.arg(windowName).arg(percent)
+          lines.push(compact.resetMs > 0 ? message.arg(root.formatDuration(compact.resetMs)) : message)
         }
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
@@ -3982,9 +4005,9 @@ Panel {
       anchors.right: compactValue.left
       anchors.rightMargin: Style.space(20)
       anchors.verticalCenter: parent.verticalCenter
-      value: compact.window ? compact.window.percent : -1
+      value: compact.window ? root.displayedUsage(compact.window.percent) : -1
       alarming: compact.alarming
-      markers: compact.scoped
+      markers: compact.scoped.map(part => root.displayedUsage(part.percent))
     }
 
     // Sized to the widest time left ("19h 40m"), so every meter ends in the
@@ -4019,7 +4042,7 @@ Panel {
     }
   }
 
-  // Rounded track showing the percentage of the allowance used.
+  // Rounded track with optional fractional tick positions.
   component Meter: Item {
     id: meter
     property real value: -1
@@ -4062,7 +4085,7 @@ Panel {
         anchors.verticalCenter: meterTrack.verticalCenter
         // Explicit x doesn't mirror, so the tick measures from the end the
         // fill grows from.
-        readonly property real along: root.clamp(meterTrack.width * root.clamp(Number(modelData.percent), 0, 1) - width / 2, 0, meterTrack.width - width)
+        readonly property real along: root.clamp(meterTrack.width * root.clamp(modelData, 0, 1) - width / 2, 0, meterTrack.width - width)
         x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
         color: meter.alarming ? root.urgent : root.foreground
       }
