@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# Re-apply D3 on HONOR XWC-P hidden SerialIoUart1 (UAH1) after resume/hibernate
+# so LPSS continues power-gating in s2idle.
+if [[ $1 == "post" && -w /proc/acpi/call ]]; then
+  echo "\\_SB.UAH1._PS3" > /proc/acpi/call 2>/dev/null || true
+fi
