@@ -208,6 +208,29 @@ zoom_ok=$(PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-handler-zoom" "zoo
 [[ $zoom_ok == "https://app.zoom.us/wc/join/123456789?pwd=ab%2Fc%3D" ]] ||
   fail "zoom handler joins valid meeting and preserves percent escapes in pwd" "$zoom_ok"
 
+zoom_tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n 1) && [[ -n $found_tr ]]; then
+  zoom_tr_locale=$found_tr
+fi
+
+check_zoom_confno() {
+  local loc=$1 zoom_id zoom_upper
+  zoom_id=$(LC_ALL="$loc" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-handler-zoom" "zoommtg://zoom.us/join?confno=meeting123")
+  [[ $zoom_id == "https://app.zoom.us/wc/join/meeting123" ]] ||
+    fail "zoom handler joins meeting123 under LC_ALL=$loc" "$zoom_id"
+  zoom_upper=$(LC_ALL="$loc" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-handler-zoom" "zoommtg://zoom.us/join?confno=CONF-ID-99")
+  [[ $zoom_upper == "https://app.zoom.us/wc/join/CONF-ID-99" ]] ||
+    fail "zoom handler joins CONF-ID-99 under LC_ALL=$loc" "$zoom_upper"
+}
+
+check_zoom_confno C
+if [[ -n $zoom_tr_locale ]]; then
+  check_zoom_confno "$zoom_tr_locale"
+  pass "zoom handler accepts confno containing i/I under Turkish locale"
+else
+  skip "tr_TR.UTF-8 unavailable; skipping Turkish zoom confno test"
+fi
+
 hey_ok=$(PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-handler-hey" "MAILTO:user+tag%40example.com?subject=hi&x=1")
 [[ $hey_ok == "https://app.hey.com/messages/new?to=user%2Btag%40example.com" ]] ||
   fail "hey handler strips mailto case-insensitively and preserves percent escapes without query injection" "$hey_ok"
