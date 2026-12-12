@@ -312,6 +312,22 @@ def find(registry: dict[str, Any], account_id: str) -> dict[str, Any] | None:
   return None
 
 
+# What a person types to name an account: its id (or `primary`) first, then
+# the label `list` shows, which is the name they remember — exactly, case
+# aside, then slugified to the id it would take. A label two accounts share
+# names neither, since picking one would act on the wrong login.
+def lookup(registry: dict[str, Any], target: str) -> dict[str, Any] | None:
+  account = find(registry, target)
+  if account:
+    return account
+  named = [a for a in registry["accounts"] if target and str(a.get("label") or "").casefold() == target.casefold()]
+  if len(named) > 1:
+    raise AccountError(f"More than one account is named {target} — name it by id instead: {', '.join(a['id'] for a in named)}")
+  if named:
+    return named[0]
+  return find(registry, slug(target))
+
+
 def active(registry: dict[str, Any]) -> dict[str, Any]:
   return find(registry, registry["active"]) or registry["accounts"][0]
 
@@ -539,7 +555,7 @@ def rename(provider: str, target: str, label: str) -> dict[str, Any]:
   if not label:
     raise AccountError("Give the account a name")
   with Locked(provider) as registry:
-    account = find(registry, target)
+    account = lookup(registry, target)
     if not account:
       raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
     new_id = unique_id(provider, registry, label, keep=account)
@@ -577,7 +593,7 @@ def use(provider: str, target: str) -> tuple[dict[str, Any], dict[str, Any], dic
     if target == "next":
       ids = [a["id"] for a in registry["accounts"]]
       target = ids[(ids.index(previous["id"]) + 1) % len(ids)]
-    account = find(registry, target)
+    account = lookup(registry, target)
     if not account:
       raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
     registry["active"] = account["id"]
@@ -837,7 +853,7 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       raise AccountError(tr("omarchy-i18n agents.signInFailed", "The %1 sign-in didn't finish.", PROVIDERS[provider]["name"]))
     with Locked(provider) as registry:
       settle(provider, registry)
-      account = find(registry, target)
+      account = lookup(registry, target)
       if not account:
         raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
       if account.get("accountId") and account["accountId"] != found["accountId"]:
@@ -935,7 +951,7 @@ def promote(provider: str, registry: dict[str, Any], old: dict[str, Any], succes
 def remove(provider: str, target: str) -> dict[str, Any]:
   with Locked(provider, save_on_exit=False) as registry:
     settle(provider, registry)
-    account = find(registry, target)
+    account = lookup(registry, target)
     if not account:
       raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
     others = [a for a in registry["accounts"] if a["id"] != account["id"]]
@@ -1295,9 +1311,17 @@ def main(argv: list[str]) -> int:
           print(account_home(provider, account))
     elif command == "homes":
       # Where each account's login is now, for signing it in again there.
+      # With a target, resolve that one account (id, `:primary`, or label)
+      # so callers share the same lookup and ambiguity rules.
       provider = provider_arg(args)
       registry = load(provider)
-      for account in registry["accounts"]:
+      if len(args) > 1:
+        target = args[1]
+        account = find(registry, "primary") if target == ":primary" else lookup(registry, target)
+        accounts = [account] if account else []
+      else:
+        accounts = registry["accounts"]
+      for account in accounts:
         print("\t".join([account["id"], str(login_home(provider, registry, account)), "1" if account["id"] == registry["active"] else "0", "1" if account.get("primary") else "0"]))
     elif command == "refresh":
       for provider in ([provider_arg(args)] if args else list(PROVIDERS)):
