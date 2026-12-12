@@ -254,6 +254,16 @@
   "bluetooth.turnOn": "Turn Bluetooth on",
   "bluetooth.turnOnToScan": "Turn Bluetooth on to scan",
   "bluetooth.turnedOff": "Turned Off",
+  "changelog.failed": "Could not load the Omarchy changelog.",
+  "changelog.fullNotes": "Full release notes",
+  "changelog.hintNotes": "↑ ↓ to scroll  ·  Ctrl ↑ ↓ releases  ·  Esc to close",
+  "changelog.hintSummary": "← → pages  ·  Ctrl ↑ ↓ releases  ·  Enter to open  ·  Esc to close",
+  "changelog.hintSwitch": "Ctrl ← → to switch view",
+  "changelog.loading": "Loading changelog…",
+  "changelog.offline": "Couldn't reach GitHub: showing the last fetched changelog.",
+  "changelog.version": "Omarchy %1",
+  "changelog.viewNotes": "Release notes",
+  "changelog.viewSummary": "What's new",
   "clipboard.clearHistory": "Clear clipboard history",
   "clipboard.deleteHistory": "Delete entire clipboard history?",
   "clipboard.empty": "Clipboard is empty",
@@ -750,5 +760,11 @@
     "one": "%1 task",
     "other": "%1 tasks"
   },
-  "voice.thinking": "Thinking"
+  "voice.thinking": "Thinking",
+  "whatsNew.heading": "What's new in Omarchy %1",
+  "whatsNew.changed": "Changed",
+  "whatsNew.doneTitle": "You're all caught up",
+  "whatsNew.doneBody": "That was Omarchy %1. The release post covers every change and fix.",
+  "whatsNew.readPost": "Read the release post",
+  "whatsNew.unavailable": "The release notes couldn't be read"
 }

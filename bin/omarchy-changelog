@@ -1,0 +1,291 @@
+#!/bin/bash
+
+# omarchy:summary=Browse the Omarchy release changelog
+# omarchy:args=[--text]
+
+set -euo pipefail
+
+data_mode=0
+text_mode=0
+for arg in "$@"; do
+  case $arg in
+    --data | data)
+      data_mode=1
+      ;;
+    --text | text)
+      text_mode=1
+      ;;
+  esac
+done
+
+releases_url="https://api.github.com/repos/omacom/omarchy/releases?per_page=100"
+cache_file="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/changelog-releases.json"
+
+# Fetch the release list and leave it in the cache. A release carries the tag,
+# its title, and the notes as the body, so the changelog is as current as the
+# last fetch and nothing has to be maintained in the repo. The cache only
+# serves the next run when GitHub cannot be reached.
+fetch_releases() {
+  local tmp pages json count page
+
+  mkdir -p "${cache_file%/*}"
+  tmp=$(mktemp "$cache_file.XXXXXX") || return 1
+  pages=$(mktemp) || { rm -f "$tmp"; return 1; }
+
+  # One page of 100 covers every release today; follow further pages so older
+  # notes do not fall off once the repository outgrows a page.
+  page=1
+  while :; do
+    if ! json=$(curl -fsSL --max-time 15 "$releases_url&page=$page") ||
+      ! jq -e 'type == "array"' >/dev/null <<<"$json"; then
+      rm -f "$tmp" "$pages"
+      return 1
+    fi
+    jq -c '.' <<<"$json" >>"$pages"
+    count=$(jq 'length' <<<"$json")
+    if (( count < 100 )); then
+      break
+    fi
+    page=$(( page + 1 ))
+  done
+
+  if ! jq -s 'add' "$pages" >"$tmp" || ! jq -e 'length > 0' "$tmp" >/dev/null; then
+    rm -f "$tmp" "$pages"
+    return 1
+  fi
+
+  mv "$tmp" "$cache_file"
+  rm -f "$pages"
+}
+
+# The tag the installed omarchy package was built from: v4.5.2 for 4.5.2-1 and
+# v4.5.0-rc3 for 4.5.0rc3-1. Edge and dev run omarchy-dev, which has no tag.
+installed_tag() {
+  local version
+
+  version=$(pacman -Q omarchy 2>/dev/null | awk '{ print $2 }')
+  version=${version%-*}
+  [[ $version =~ ^[0-9]+\.[0-9]+ ]] || return 1
+  echo "v${version/rc/-rc}"
+}
+
+# The feature releases that ship a what's-new summary, as a JSON array.
+summary_releases() {
+  local file
+
+  for file in "$OMARCHY_PATH"/default/omarchy/whats-new/*.jsonc; do
+    if [[ -f $file ]]; then
+      basename "$file" .jsonc
+    fi
+  done | jq -Rsc 'split("\n") | map(select(. != ""))'
+}
+
+# Print the changelog for the overlay as {offline, installed, pending, groups}.
+# Releases are grouped by feature version, newest first: one group per
+# MAJOR.MINOR holds every patch and RC release of that line, newest first (the
+# releases endpoint answers in that order, and the index keeps it through the
+# grouping sort). A group says whether the release ships a what's-new summary,
+# which the overlay shows ahead of the full notes; a release with a summary but
+# no published notes yet (or none fetched) is a group of its own.
+#
+# Each release body is split into blocks the overlay lays out one by one:
+# Markdown text, headings, code, images, and horizontal rules. Headings and
+# code are split out so the overlay sets them in the shell's type scale and
+# font: Qt sizes Markdown headings from a point size the overlay doesn't use,
+# and sets code in the system's fixed font. Images stay out of the Markdown
+# because Qt's text engine fetches them asynchronously and re-lays the whole
+# document out as each one lands, and a version switch during those loads
+# crashed the shell's render thread. Rules are split out so the overlay can
+# draw them in theme colors; Qt draws Markdown rules in its own palette. An
+# image sharing a line with text becomes a link.
+print_data() {
+  local offline=false summaries installed pending
+
+  summaries=$(summary_releases)
+  if ! fetch_releases; then
+    offline=true
+    # Nothing fetched, ever: the shipped summaries are all there is.
+    if [[ ! -s $cache_file && $summaries == "[]" ]]; then
+      echo "Could not fetch the Omarchy changelog from GitHub." >&2
+      exit 1
+    fi
+  fi
+  installed=$(installed_tag || true)
+  pending=$(omarchy-update-whats-new-notes --pending 2>/dev/null || true)
+
+  if [[ -s $cache_file ]]; then
+    cat "$cache_file"
+  else
+    echo "[]"
+  fi | jq --argjson offline "$offline" --argjson summaries "$summaries" \
+    --arg installed "$installed" --arg pending "$pending" '
+    def attr($name):
+      (capture("\\b" + $name + "=\"(?<v>[^\"]*)\"") | .v) // "";
+
+    def number_attr($name):
+      attr($name) | (tonumber? // 0);
+
+    def image_block:
+      if test("^\\s*<img\\b[^>]*>\\s*$") then
+        { type: "image", src: attr("src"), alt: attr("alt"),
+          width: number_attr("width"), height: number_attr("height") }
+      elif test("^\\s*!\\[[^\\]]*\\]\\([^)\\s]+[^)]*\\)\\s*$") then
+        capture("!\\[(?<alt>[^\\]]*)\\]\\((?<src>[^)\\s]+)")
+        | { type: "image", src, alt: "", width: 0, height: 0 }
+      else
+        null
+      end;
+
+    def inline_image_links:
+      gsub("!\\[(?<alt>[^\\]]*)\\]\\((?<src>[^)\\s]+)[^)]*\\)";
+        "[" + (if .alt == "" then .src else .alt end) + "](" + .src + ")")
+      | gsub("<img\\b(?<attrs>[^>]*)>"; (
+          .attrs as $attrs
+          | ($attrs | attr("src")) as $src
+          | ($attrs | attr("alt")) as $alt
+          | "[" + (if $alt == "" then $src else $alt end) + "](" + $src + ")"));
+
+    def flush:
+      if (.text | join("\n") | test("\\S")) then
+        .blocks += [{ type: "markdown", text: (.text | join("\n")) }]
+      else
+        .
+      end
+      | .text = [];
+
+    def blocks:
+      gsub("\r"; "")
+      | split("\n")
+      | reduce .[] as $line ({ blocks: [], text: [], code: [], fence: false, blank: true };
+          if ($line | test("^\\s{0,3}(```|~~~)")) then
+            if .fence then
+              .blocks += [{ type: "code", text: (.code | join("\n")) }] | .fence = false
+            else
+              flush | .fence = true | .code = []
+            end
+          elif .fence then
+            .code += [$line]
+          elif ($line | test("^\\s{0,3}#{1,6}\\s")) then
+            flush
+            | .blocks += [$line | capture("^\\s{0,3}(?<hashes>#{1,6})\\s+(?<text>.*?)(\\s+#+)?\\s*$")
+                | { type: "heading", level: (.hashes | length), text: (.text | inline_image_links) }]
+          elif ($line | image_block) != null then
+            flush | .blocks += [$line | image_block]
+          elif .blank and ($line | test("^\\s{0,3}(-{3,}|\\*{3,}|_{3,})\\s*$")) then
+            flush | .blocks += [{ type: "rule" }]
+          else
+            .text += [$line | inline_image_links]
+          end
+          | .blank = ($line | test("^\\s*$")))
+      | flush
+      | if .fence then .blocks += [{ type: "code", text: (.code | join("\n")) }] else . end
+      | .blocks;
+
+    ( to_entries
+      | map(select(.value.tag_name | test("^v[0-9]+\\.[0-9]+")))
+      | map(
+          (.value.tag_name | ltrimstr("v") | split("-")[0] | split(".")) as $parts
+          | { i: .key,
+              release: ($parts[0] + "." + $parts[1]),
+              tag: .value.tag_name,
+              date: (.value.published_at // ""),
+              prerelease: (.value.prerelease == true),
+              blocks: (.value.body // "" | blocks) }) ) as $tagged
+    | { offline: $offline,
+        installed: $installed,
+        pending: $pending,
+        groups: (
+          ($tagged | map(.release)) + $summaries
+          | unique
+          | map(. as $release
+              | (split(".") | map(tonumber)) as $parts
+              | { release: $release,
+                  major: $parts[0],
+                  minor: $parts[1],
+                  summary: ($summaries | index($release) != null),
+                  releases: ($tagged | map(select(.release == $release)) | sort_by(.i) | map(del(.i, .release))) })
+          | sort_by(.major, .minor)
+          | reverse) }
+    | if (.groups | length) == 0 then error("No Omarchy releases found.") else . end
+  '
+}
+
+# One release's notes as Markdown again, from its blocks in the --data JSON,
+# under the given heading: what the terminal changelog shows.
+release_markdown() {
+  jq -r --arg tag "$1" --arg heading "$2" '
+    first(.groups[].releases[] | select(.tag == $tag))
+    | "# \($heading)\n\n" + ([.blocks[]
+        | if .type == "heading" then ("#" * .level) + " " + .text
+          elif .type == "code" then "```\n" + .text + "\n```"
+          elif .type == "image" then "[" + (if .alt == "" then .src else .alt end) + "](" + .src + ")"
+          elif .type == "rule" then "---"
+          else .text end] | join("\n\n"))
+  '
+}
+
+# The changelog without the desktop: from a TTY or over SSH, or when the shell
+# isn't answering, say after an update that left the desktop broken, which is
+# when the release notes matter most. It opens straight on the installed
+# release's notes (the newest on edge and dev); q leads to every release,
+# newest first and grouped by feature release like the overlay's sidebar, to
+# read another, and Esc there leaves. Gum takes the theme's colors as
+# Omarchy's terminals do, and dates follow the Omarchy language.
+show_text() {
+  local data installed locale release tag date shown label choice current=0 i
+  local tags=() headings=() rows=()
+
+  data=$(print_data) || exit 1
+  if [[ $(jq -r '.offline' <<<"$data") == "true" ]]; then
+    echo "$(omarchy-i18n changelog.offline)" >&2
+  fi
+
+  locale=$(omarchy-language locale 2>/dev/null || true)
+  [[ -n $locale ]] && export LC_TIME=$locale
+
+  # A row per tag with its date; a feature release's name leads only its
+  # first tag's row, so the list reads in groups.
+  installed=$(jq -r '.installed' <<<"$data")
+  shown=""
+  while IFS=$'\t' read -r release tag date; do
+    if [[ -n $date ]]; then
+      date=$(date -d "$date" +%x 2>/dev/null || echo "${date%%T*}")
+    fi
+    label=""
+    [[ $release != "$shown" ]] && label=$release
+    shown=$release
+    [[ $tag == "$installed" ]] && current=${#tags[@]}
+    tags+=("$tag")
+    headings+=("$tag${date:+ — $date}")
+    rows+=("$(printf '%-5s %-12s %s' "$label" "$tag" "$date")")
+  done < <(jq -r '.groups[] | .release as $release | .releases[] | [$release, .tag, .date] | @tsv' <<<"$data")
+  (( ${#tags[@]} > 0 )) || exit 1
+
+  while true; do
+    release_markdown "${tags[current]}" "${headings[current]}" <<<"$data" | gum format | gum pager
+    choice=$(printf '%s\n' "${rows[@]}" |
+      gum choose --header "$(omarchy-i18n changelog.choose)" --selected "${rows[current]}") || return 0
+    [[ $choice =~ (v[0-9][^[:space:]]*) ]] || return 0
+    for i in "${!tags[@]}"; do
+      [[ ${tags[i]} == "${BASH_REMATCH[1]}" ]] && current=$i
+    done
+  done
+}
+
+# The changelog itself is the omarchy.changelog overlay, read back through
+# --data. Outside the graphical session (no Wayland display of its own, as on a
+# TTY or over SSH), with the shell not answering, or with --text, it is the
+# terminal changelog instead; from a TTY, omarchy-shell could still reach the
+# desktop's shell, but the reader is here.
+if (( data_mode )); then
+  print_data
+elif (( text_mode )) || [[ -z ${WAYLAND_DISPLAY:-} ]] || ! omarchy-shell shell ping >/dev/null 2>&1; then
+  if [[ -t 0 && -t 1 ]]; then
+    show_text
+  else
+    echo "$(omarchy-i18n changelog.noShell)" >&2
+    exit 1
+  fi
+else
+  omarchy-shell shell summon omarchy.changelog
+fi
