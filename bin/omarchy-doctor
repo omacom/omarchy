@@ -1,0 +1,422 @@
+#!/bin/bash
+
+# omarchy:summary=Check that this Omarchy install is healthy: runtime directory, shell, notifications, services, migrations, restarts, paths and theme
+# omarchy:args=[--json] [--list] [check...]
+# omarchy:examples=omarchy doctor | omarchy doctor shell migrations | omarchy doctor --json
+
+set -uo pipefail
+
+root=${OMARCHY_DOCTOR_ROOT:-}
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
+
+CHECKS=(runtime-dir shell notifications user-services migrations restarts omarchy-path theme)
+
+declare -A SUMMARY=(
+  [runtime-dir]="The session's runtime directory has free space"
+  [shell]="The Omarchy shell answers, one instance per display"
+  [notifications]="A notification server answers"
+  [user-services]="No user service has failed"
+  [migrations]="No Omarchy migration is pending"
+  [restarts]="No reboot or service restart is pending"
+  [omarchy-path]="OMARCHY_PATH matches /etc/omarchy.conf and holds Omarchy"
+  [theme]="The current theme and background are in place"
+)
+
+PASS=0 FAIL=1 SKIP=77
+RUNTIME_DIR_FULL_PERCENT=90
+
+usage() {
+  echo "Usage: omarchy-doctor [--json] [--list] [check...]"
+  echo "Checks: ${CHECKS[*]}"
+}
+
+is_check() {
+  local check
+  for check in "${CHECKS[@]}"; do
+    [[ $1 == "$check" ]] && return 0
+  done
+  return 1
+}
+
+has_session() {
+  local socket
+  shopt -s nullglob
+  local -a sockets=("$runtime"/wayland-[0-9]*)
+  shopt -u nullglob
+  for socket in "${sockets[@]}"; do
+    [[ $socket == *.lock ]] && continue
+    [[ -e $socket ]] && return 0
+  done
+  return 1
+}
+
+# Tiny runs no shell and shows no notifications (omarchy-system-tiny).
+is_tiny() {
+  [[ -f $runtime/omarchy-tiny ]]
+}
+
+check_runtime_dir() {
+  local percent link pid target dir id stale=0 detail
+  local -A live_ids=()
+
+  if [[ ! -d $runtime ]]; then
+    echo "missing: $runtime"
+    echo "Log out and back in"
+    return $FAIL
+  fi
+
+  percent=$(LC_ALL=C timeout --kill-after=1s 2s df --output=pcent -- "$runtime" 2>/dev/null | tail -n 1 | tr -dc '0-9')
+  if [[ -z $percent ]]; then
+    echo "usage could not be read"
+    return $SKIP
+  fi
+
+  if [[ -d $runtime/quickshell/by-id ]]; then
+    shopt -s nullglob
+    if [[ -d $runtime/quickshell/by-pid ]]; then
+      for link in "$runtime/quickshell/by-pid"/*; do
+        [[ -L $link ]] || continue
+        pid=${link##*/}
+        [[ $pid =~ ^[0-9]+$ ]] || continue
+        [[ -d $root/proc/$pid ]] || continue
+        target=$(readlink "$link" 2>/dev/null) || continue
+        target=${target%/}
+        target=${target##*/}
+        [[ -n $target ]] && live_ids[$target]=1
+      done
+    fi
+    for dir in "$runtime/quickshell/by-id"/*; do
+      [[ -d $dir ]] || continue
+      id=${dir##*/}
+      [[ -n ${live_ids[$id]:-} ]] || (( stale += 1 ))
+    done
+    shopt -u nullglob
+  fi
+
+  detail="${percent}% used"
+  (( stale > 0 )) && detail+=", stale shell logs: $stale"
+
+  if (( 10#$percent >= RUNTIME_DIR_FULL_PERCENT )); then
+    echo "$detail"
+    if (( stale > 0 )); then
+      echo "Delete the stale directories in $runtime/quickshell/by-id, or log out and back in"
+    else
+      echo "Find what fills it: du -xh $runtime | sort -h | tail"
+    fi
+    return $FAIL
+  else
+    echo "$detail"
+    return $PASS
+  fi
+}
+
+is_omarchy_shell() {
+  local pid=$1 config_path=$2 tree
+
+  [[ $config_path == *"/shell/shell.qml" ]] || return 1
+  tree=${config_path%/shell/shell.qml}
+
+  if [[ -f $tree/bin/omarchy-launch-shell && -x $tree/bin/omarchy-launch-shell ]]; then
+    return 0
+  elif [[ $pid =~ ^[0-9]+$ && -r $root/proc/$pid/environ ]] &&
+    tr '\0' '\n' 2>/dev/null <"$root/proc/$pid/environ" | grep -Fx "OMARCHY_PATH=$tree" >/dev/null; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+check_shell() {
+  local line pid="" config_path="" display="" in_block=false count max_instances=0
+  local -A counts=()
+
+  if ! has_session; then
+    echo "no desktop session"
+    return $SKIP
+  elif is_tiny; then
+    echo "Tiny runs without it"
+    return $SKIP
+  fi
+
+  if ! timeout --kill-after=1s 3s omarchy-shell shell ping >/dev/null 2>&1; then
+    echo "not answering"
+    echo "Run: omarchy restart shell"
+    return $FAIL
+  fi
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == "Instance "* ]]; then
+      if [[ $in_block == "true" && -n $display ]] && is_omarchy_shell "$pid" "$config_path"; then
+        count=$(( ${counts[$display]:-0} + 1 ))
+        counts[$display]=$count
+        (( count > max_instances )) && max_instances=$count
+      fi
+      in_block=true
+      pid=""
+      config_path=""
+      display=""
+    elif [[ $in_block == "true" ]]; then
+      if [[ $line == "  Process ID: "* ]]; then
+        pid=${line#"  Process ID: "}
+      elif [[ $line == "  Config path: "* ]]; then
+        config_path=${line#"  Config path: "}
+      elif [[ $line == "  Display connection: "* ]]; then
+        display=${line#"  Display connection: "}
+      fi
+    fi
+  done < <(LC_ALL=C timeout --kill-after=1s 2s quickshell list -a 2>/dev/null)
+
+  if [[ $in_block == "true" && -n $display ]] && is_omarchy_shell "$pid" "$config_path"; then
+    count=$(( ${counts[$display]:-0} + 1 ))
+    counts[$display]=$count
+    (( count > max_instances )) && max_instances=$count
+  fi
+
+  if (( max_instances > 1 )); then
+    echo "$max_instances instances on one display"
+    echo "Run: omarchy restart shell"
+    return $FAIL
+  else
+    echo "answering"
+    return $PASS
+  fi
+}
+
+check_notifications() {
+  local reply name
+
+  if ! has_session; then
+    echo "no desktop session"
+    return $SKIP
+  elif is_tiny; then
+    echo "Tiny runs without it"
+    return $SKIP
+  fi
+
+  if ! reply=$(timeout --kill-after=1s 2s busctl --user --auto-start=no -j call org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications GetServerInformation 2>/dev/null); then
+    echo "no notification server answers"
+    echo "Run: omarchy restart shell"
+    return $FAIL
+  fi
+
+  name=$(jq -r '.data[0] | strings' 2>/dev/null <<<"$reply") || name=""
+  if [[ -z $name ]]; then
+    echo "no notification server answers"
+    echo "Run: omarchy restart shell"
+    return $FAIL
+  else
+    echo "served by $name"
+    return $PASS
+  fi
+}
+
+check_user_services() {
+  local units
+  local -a failed=()
+
+  if ! units=$(timeout --kill-after=1s 5s systemctl --user list-units --state=failed --no-legend --plain 2>/dev/null); then
+    echo "systemd did not answer"
+    return $SKIP
+  fi
+
+  mapfile -t failed < <(awk 'NF {print $1}' <<<"$units" | LC_ALL=C sort -u)
+  if (( ${#failed[@]} == 0 )); then
+    echo "none failed"
+    return $PASS
+  else
+    echo "failed: ${failed[*]}"
+    echo "Inspect: systemctl --user status ${failed[0]}"
+    return $FAIL
+  fi
+}
+
+check_migrations() {
+  local pending status n
+
+  pending=$(timeout --kill-after=1s 5s omarchy-migrate --pending 2>/dev/null)
+  status=$?
+  n=$(awk 'NF { count++ } END { print count + 0 }' <<<"$pending")
+
+  if (( status == 0 && n > 0 )); then
+    echo "$n pending"
+    echo "Run: omarchy migrate"
+    return $FAIL
+  elif (( status == 1 )); then
+    echo "none pending"
+    return $PASS
+  else
+    echo "omarchy-migrate did not answer"
+    return $SKIP
+  fi
+}
+
+check_restarts() {
+  local state=$HOME/.local/state/omarchy reboot=false file name
+  local -a services=()
+
+  [[ -f $state/reboot-required ]] && reboot=true
+
+  shopt -s nullglob
+  for file in "$state"/restart-*-required; do
+    [[ -f $file ]] || continue
+    name=${file##*/}
+    name=${name#restart-}
+    name=${name%-required}
+    [[ -n $name ]] && services+=("$name")
+  done
+  shopt -u nullglob
+
+  if [[ $reboot == "true" ]] && (( ${#services[@]} > 0 )); then
+    echo "reboot required; restart required: ${services[*]}"
+    echo "Reboot: omarchy system reboot"
+    return $FAIL
+  elif [[ $reboot == "true" ]]; then
+    echo "reboot required"
+    echo "Reboot: omarchy system reboot"
+    return $FAIL
+  elif (( ${#services[@]} > 0 )); then
+    echo "restart required: ${services[*]}"
+    echo "Run: omarchy update restart --services-only"
+    return $FAIL
+  else
+    echo "none pending"
+    return $PASS
+  fi
+}
+
+check_omarchy_path() {
+  local path=${OMARCHY_PATH:-} conf=$root/etc/omarchy.conf configured
+
+  # shellcheck source=/dev/null
+  configured=$(unset OMARCHY_PATH; [[ -r $conf ]] && . "$conf" 2>/dev/null; printf '%s' "${OMARCHY_PATH:-/usr/share/omarchy}")
+
+  if [[ -z $path ]]; then
+    echo "OMARCHY_PATH is not set"
+    echo "Log out and back in"
+    return $FAIL
+  elif [[ ! -f $path/bin/omarchy || ! -x $path/bin/omarchy ]]; then
+    echo "no Omarchy at $path"
+    echo "Fix OMARCHY_PATH in /etc/omarchy.conf, then reboot"
+    return $FAIL
+  elif [[ ! $path -ef $configured ]]; then
+    echo "session uses $path, /etc/omarchy.conf says $configured"
+    echo "Reboot to use $configured"
+    return $FAIL
+  elif [[ $configured != "/usr/share/omarchy" ]]; then
+    echo "$path (dev link)"
+    return $PASS
+  else
+    echo "$path"
+    return $PASS
+  fi
+}
+
+check_theme() {
+  local current=$HOME/.local/state/omarchy/current name=""
+
+  if [[ ! -d $current/theme || -z $(find -H "$current/theme" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; then
+    echo "no current theme"
+    echo "Run: omarchy theme set <name> (names: omarchy theme list)"
+    return $FAIL
+  elif [[ ! -e $current/background ]]; then
+    echo "background is missing"
+    echo "Run: omarchy theme bg next"
+    return $FAIL
+  else
+    if [[ -f $current/theme.name && -r $current/theme.name ]]; then
+      IFS= read -r name <"$current/theme.name" || true
+    fi
+    if [[ -n $name ]]; then
+      echo "$name"
+    else
+      echo "set"
+    fi
+    return $PASS
+  fi
+}
+
+render_text() {
+  jq -r '
+    def mark: {pass: "✓", fail: "✗", skip: "–"}[.];
+    "Omarchy doctor",
+    "",
+    (.checks[] |
+      "  \(.result | mark) \(.id | . + " " * (14 - length))\(if .result == "skip" then "skipped: " else "" end)\(.detail)",
+      (if .result == "fail" and .hint != "" then "      \(.hint)" else empty end)),
+    "",
+    ([.checks[] | .result] as $r | "\($r | map(select(. == "pass")) | length) passed, \($r | map(select(. == "fail")) | length) failed, \($r | map(select(. == "skip")) | length) skipped")
+  '
+}
+
+run_checks() {
+  local check output status result detail hint
+  for check in "${CHECKS[@]}"; do
+    [[ " ${selected[*]} " == *" $check "* ]] || continue
+    output=$("check_${check//-/_}")
+    status=$?
+    case $status in
+      "$PASS") result=pass ;;
+      "$SKIP") result=skip ;;
+      *) result=fail ;;
+    esac
+    detail=""
+    hint=""
+    {
+      IFS= read -r detail || true
+      IFS= read -r hint || true
+    } <<<"$output"
+    [[ $result == "fail" ]] || hint=""
+    if [[ -n ${HOME:-} && ${HOME:-} != "/" ]]; then
+      detail=${detail//"$HOME/"/"~/"}
+      hint=${hint//"$HOME/"/"~/"}
+    fi
+    jq -nc --arg id "$check" --arg result "$result" --arg detail "$detail" --arg hint "$hint" \
+      '{id: $id, result: $result, detail: $detail, hint: $hint}'
+  done
+}
+
+json=false
+list=false
+selected=()
+
+while (( $# > 0 )); do
+  case $1 in
+    --json) json=true ;;
+    --list) list=true ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      if is_check "$1"; then
+        selected+=("$1")
+      else
+        usage >&2
+        exit 2
+      fi
+      ;;
+  esac
+  shift
+done
+
+if [[ $list == "true" ]]; then
+  for check in "${CHECKS[@]}"; do
+    printf '%-14s %s\n' "$check" "${SUMMARY[$check]}"
+  done
+else
+  (( ${#selected[@]} )) || selected=("${CHECKS[@]}")
+
+  omarchy_version=$(timeout --kill-after=1s 2s omarchy-version 2>/dev/null) || true
+  report=$(jq -nc \
+    --arg omarchy "$omarchy_version" \
+    --argjson checks "$(run_checks | jq -sc .)" \
+    '{version: 1, omarchy: $omarchy, checks: $checks}')
+
+  if [[ $json == "true" ]]; then
+    printf '%s\n' "$report"
+  else
+    render_text <<<"$report"
+  fi
+
+  jq -e 'any(.checks[]; .result == "fail") | not' >/dev/null <<<"$report"
+fi
