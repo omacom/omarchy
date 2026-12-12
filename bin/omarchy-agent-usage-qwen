@@ -566,8 +566,10 @@ def scan(reuse=True):
     stats.add_row(row, row.model)
   pattern = r'"provider"\s*:\s*"(' + "|".join(PROVIDERS) + r')"'
   pi_rows, pi_complete = scan_pi_sessions(pattern, billed_here)
-  # The closing quote makes the database's prefilter match the whole id.
-  db_rows, db_complete = scan_opencode([provider + '"' for provider in PROVIDERS], billed_here)
+  # A prefix per provider family keeps the database prefilter to two LIKEs;
+  # billed_here() stays the authority, so a pay-as-you-go `alibaba`/
+  # `alibaba-cn` id or any other qwen-* id is still counted nowhere.
+  db_rows, db_complete = scan_opencode(sorted({provider.partition("-")[0] for provider in PROVIDERS}), billed_here)
   routed_rows, routed_complete = scan_routed(AGENT_ID, reuse)
   for row in pi_rows + db_rows + routed_rows:
     # pi and opencode count each reply as the prompt that asked for it;
