@@ -1170,3 +1170,30 @@ rc=0; OMARCHY_PRESENTATION=1 run_case redraw-disable FAKE_SUDO_CACHED=1 FAKE_STA
 grep -qx "omarchy-show-logo" "$test_dir/redraw-disable.calls" ||
   fail "presentation mode redraws logo before Turn off Secure Boot in UEFI first" "$(cat "$test_dir/redraw-disable.calls")"
 pass "Presentation mode redraws header after sudo and before disable instructions"
+
+# 18. firmwareKeptLimine guides the user to move Omarchy Boot first in UEFI
+# setup, offers a firmware reboot with resume queued, and leaves the queue
+# untouched when declined.
+root="$test_dir/firmware-kept-limine-yes/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=trial-failed\nnotice_key=firmwareKeptLimine\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case firmware-kept-limine-yes FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=yes)
+grep -q 'Omarchy Boot' <<<"$out" && grep -q 'omarchy-boot-switch revert' <<<"$out" ||
+  fail "firmwareKeptLimine explains both UEFI boot order recovery and revert" "$out"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/firmware-kept-limine-yes.calls" ||
+  fail "accepting UEFI setup reboot queues resume" "$(cat "$test_dir/firmware-kept-limine-yes.calls")"
+grep -qx "omarchy-system firmware" "$test_dir/firmware-kept-limine-yes.calls" ||
+  fail "accepting UEFI setup reboot calls omarchy-system firmware" "$(cat "$test_dir/firmware-kept-limine-yes.calls")"
+
+root="$test_dir/firmware-kept-limine-no/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=trial-failed\nnotice_key=firmwareKeptLimine\n' >"$root/var/lib/omarchy/boot/state"
+if out=$(run_case firmware-kept-limine-no FAKE_BACKEND=limine FAKE_CONFIRM_ANSWERS=no 2>&1); then
+  fail "declining UEFI setup reboot on firmwareKeptLimine must exit non-zero"
+fi
+grep -q 'Omarchy Boot' <<<"$out" || fail "declined firmwareKeptLimine still shows UEFI guidance" "$out"
+! grep -q "omarchy-provision-next-boot" "$test_dir/firmware-kept-limine-no.calls" ||
+  fail "declining UEFI setup reboot must not queue resume on every future login" "$(cat "$test_dir/firmware-kept-limine-no.calls")"
+! grep -q "omarchy-system" "$test_dir/firmware-kept-limine-no.calls" ||
+  fail "declining UEFI setup reboot must not reboot" "$(cat "$test_dir/firmware-kept-limine-no.calls")"
+pass "firmwareKeptLimine offers UEFI setup reboot with resume and avoids looping when declined"

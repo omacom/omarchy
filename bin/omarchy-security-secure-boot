@@ -703,7 +703,14 @@ trial-failed)
   printf '\033[1mThe switch to systemd-boot did not take\033[0m\n\n'
   if [[ $(state_get notice_key) == "firmwareKeptLimine" ]]; then
     echo "This machine's firmware ignored the new boot order, so Omarchy stays on Limine."
-    echo "Run omarchy-boot-switch revert to clean up."
+    echo "Move \"Omarchy Boot\" above Limine in UEFI settings (not the one-time boot menu) to finish switching,"
+    echo "or run omarchy-boot-switch revert to stay on Limine."
+    echo "If Omarchy Boot is missing, revert and retry. Change the UEFI order once the trial starts systemd-boot."
+    echo ""
+    if confirm "Reboot into UEFI settings now?"; then
+      restart_and_resume firmware
+      exit 0
+    fi
     exit 1
   fi
   echo "The systemd-boot trial didn't come up. This boot came from Limine, which keeps working."

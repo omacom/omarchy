@@ -21,7 +21,8 @@
 #              snapshot is taken so a rollback point exists on the new loader.
 #
 # confirm (run at every boot by omarchy-boot-confirm.service) moves trial to
-# promoted and promoted to active. revert puts Limine back up to active.
+# promoted and promoted to active. UEFI setup can recover a trial that
+# fell back to Limine. revert puts Limine back up to active.
 #
 # Snapshots taken before the switch can't be booted from systemd-boot: their
 # roots expect Limine. They are deleted when the switch finishes.
@@ -653,6 +654,29 @@ schedule_prebuilt_rebuild() {
     /usr/bin/omarchy-boot-rebuild --prebuilt 2>/dev/null || true
 }
 
+trial_boot_verified() {
+  local entry=$1 current=$2 current_boot_id=$3
+  started_by_systemd_boot && [[ -n $entry && -n $current && -n $current_boot_id ]] &&
+    { [[ $current == "$entry" ]] || started_our_loader; } &&
+    live_root && omarchy-boot-sync verify >/dev/null
+}
+
+firmware_order_prefers_loader() {
+  local loader=$1 limine table order entry
+  local -a entries
+  limine=$(state_get limine_entry)
+  [[ $loader =~ ^[[:xdigit:]]{4}$ && -n $limine ]] || return 1
+  table=$(efibootmgr) || return 1
+  grep -qiE "^Boot${loader}\*([[:space:]]|$)" <<<"$table" || return 1
+  order=$(sed -n 's/^BootOrder: //p' <<<"$table")
+  IFS=, read -ra entries <<<"$order"
+  for entry in "${entries[@]}"; do
+    [[ ${entry^^} != "${limine^^}" ]] || return 1
+    [[ ${entry^^} != "${loader^^}" ]] || return 0
+  done
+  return 1
+}
+
 confirm() {
   [[ -f $STORE/state ]] || return 0
   local loader_entry current
@@ -662,17 +686,28 @@ confirm() {
   trial)
     local current_boot_id
     current=$(boot_current)
-    if started_by_systemd_boot && [[ -n $loader_entry && -n $current ]] &&
-      { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
-      live_root && omarchy-boot-sync verify >/dev/null; then
+    current_boot_id=$(boot_id)
+    if trial_boot_verified "$loader_entry" "$current" "$current_boot_id"; then
       loader_first "$loader_entry"
-      current_boot_id=$(boot_id)
-      [[ -z $current_boot_id ]] || state_set trial_boot_id "$current_boot_id"
+      state_set trial_boot_id "$current_boot_id"
       state_set phase promoted
       notice trialUp
     elif ! started_by_systemd_boot; then
       state_set phase trial-failed
       notice trialFailed
+    fi
+    ;;
+  trial-failed)
+    if [[ $(state_get notice_key) == "firmwareKeptLimine" ]] && started_by_systemd_boot; then
+      local current_boot_id
+      current=$(boot_current)
+      current_boot_id=$(boot_id)
+      if firmware_order_prefers_loader "$loader_entry" &&
+        trial_boot_verified "$loader_entry" "$current" "$current_boot_id"; then
+        state_set trial_boot_id "$current_boot_id"
+        state_set phase promoted
+        notice trialUp
+      fi
     fi
     ;;
   promoted)
@@ -693,7 +728,10 @@ confirm() {
       loader_first "$loader_entry"
       notice finishInterrupted
     elif ! started_by_systemd_boot; then
-      set_boot_order "$(state_get boot_order)"
+      local order
+      order=$(boot_order_without "$(state_get boot_order)" "$loader_entry")
+      # Keep Omarchy Boot listed so firmware can offer it in UEFI setup.
+      set_boot_order "${order:+$order,}$loader_entry" "$loader_entry" require-fallback 2>/dev/null || set_boot_order "$order"
       state_set phase trial-failed
       notice firmwareKeptLimine
     fi

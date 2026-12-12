@@ -292,7 +292,7 @@ for final_step in "" packages; do
   notice=$(sed -n 's/^notice_key=//p' "$test_tmp/store/state" | tail -1)
   if [[ -z $final_step ]]; then
     [[ $phase == trial-failed && $notice == firmwareKeptLimine ]] || fail "before the finish, a Limine boot fails the switch" "$phase $notice"
-    grep -qx -- '--quiet --bootorder 0001,0002' "$test_tmp/efi.log" || fail "the machine's boot order comes back" "$(cat "$test_tmp/efi.log")"
+    grep -qx -- '--quiet --bootorder 0001,0002,0004' "$test_tmp/efi.log" || fail "the machine's boot order comes back with Omarchy Boot kept at the end" "$(cat "$test_tmp/efi.log")"
   else
     [[ $phase == promoted && $notice == finishInterrupted ]] || fail "after the finish began, the switch stays promoted" "$phase $notice"
     grep -qx -- '--quiet --bootorder 0004,0001,0002' "$test_tmp/efi.log" || fail "systemd-boot goes first again" "$(cat "$test_tmp/efi.log")"
@@ -911,3 +911,124 @@ EFI_LIST_FAIL=1 run_with_efi_table "$revert_stubs"'state_set phase staged
   ! grep -q -- "--bootorder" "$test_tmp/efi.log" ||
   fail "revert skips BootOrder restore and cleans up when loader_entry was never set" "$(cat "$test_tmp/efi.log")"
 pass "revert still cleans up without touching BootOrder when staging stopped before EFI registration"
+
+# When firmware ignores Linux BootOrder writes (e.g. HP Insyde), confirm records
+# phase=trial-failed with notice_key=firmwareKeptLimine while keeping the NVRAM
+# entry. If the user then puts Omarchy Boot first in firmware setup and reboots
+# into systemd-boot, confirm promotes back to promoted without rewriting
+# BootOrder and without finalizing on a single boot (protecting against a
+# one-time F9 boot menu pick). A second unattended systemd-boot boot finalizes;
+# a return to Limine falls back safely to firmwareKeptLimine.
+echo 33333333-3333-3333-3333-333333333333 >"$test_tmp/boot-id-3"
+new_esp
+: >"$test_tmp/efi.log"
+efibootmgr_table_stub
+table=('BootCurrent: 0002' 'BootOrder: 0002,0001,0003,0000,3001,2001,2002,2004'
+  'Boot0000* EFI Hard Drive' 'Boot0001* Limine' 'Boot0002* Omarchy Boot'
+  'Boot0003* Windows Boot Manager' 'Boot3001* Internal Hard Disk')
+BOOT_ID_FILE="$test_tmp/boot-id-2" run_with_efi_table 'state_set phase trial-failed
+    state_set notice_key firmwareKeptLimine
+    state_set loader_entry 0002; state_set limine_entry 0001; state_set boot_order 0001,0003,0000,3001
+    state_set trial_boot_id 11111111-1111-1111-1111-111111111111
+    efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    omarchy-boot-sync() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm
+    # Repeat confirm on the same boot must stay promoted and never finalize early.
+    confirm' "${table[@]}" || fail "confirm recovers firmwareKeptLimine when systemd-boot starts"
+[[ ! -e $test_tmp/store/finalized &&
+  $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == promoted &&
+  $(sed -n "s/^notice_key=//p" "$test_tmp/store/state" | tail -1) == trialUp &&
+  $(sed -n "s/^trial_boot_id=//p" "$test_tmp/store/state" | tail -1) == 22222222-2222-2222-2222-222222222222 &&
+  ! -s $test_tmp/efi.log ]] ||
+  fail "firmwareKeptLimine recovery promotes without rewriting BootOrder or finalizing early" "$(cat "$test_tmp/store/state") efi=$(cat "$test_tmp/efi.log")"
+
+# A subsequent unattended boot into systemd-boot completes the switch.
+BOOT_ID_FILE="$test_tmp/boot-id-3" run_with_efi_table 'efivar_string() {
+      case $1 in
+      LoaderInfo) printf "%s" "systemd-boot 262.2-1-arch" ;;
+      LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+      LoaderImageIdentifier) printf "%s" "\EFI\systemd\systemd-bootx64.efi" ;;
+      esac
+    }
+    findmnt() { echo /dev/nvme0n1p2; }
+    lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    live_root() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' "${table[@]}" || fail "confirm finalizes on the unattended boot after firmwareKeptLimine recovery"
+[[ -e $test_tmp/store/finalized ]] ||
+  fail "the unattended boot after firmwareKeptLimine recovery must finalize" "$(cat "$test_tmp/store/state")"
+pass "firmwareKeptLimine recovers to promoted without touching BootOrder and finalizes on the next boot"
+
+# Boot-menu selections leave the saved firmware order alone, even across boots.
+new_esp
+: >"$test_tmp/efi.log"
+picker_table=("${table[@]}")
+picker_table[1]='BootOrder: 0001,0003,0000,3001,0002'
+for boot in 2 3; do
+  BOOT_ID_FILE="$test_tmp/boot-id-$boot" run_with_efi_table '
+    if [[ ! -f $STORE/state ]]; then
+      state_set phase trial-failed; state_set notice_key firmwareKeptLimine
+      state_set loader_entry 0002; state_set limine_entry 0001
+    fi
+    started_by_systemd_boot() { :; }; live_root() { :; }; omarchy-boot-sync() { :; }
+    finalize() { touch "$STORE/finalized"; }
+    confirm' "${picker_table[@]}" || fail "boot-menu selection leaves recovery pending"
+done
+[[ ! -e $test_tmp/store/finalized && ! -s $test_tmp/efi.log &&
+  $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+  fail "boot-menu selections cannot finalize while Limine stays first" "$(cat "$test_tmp/store/state")"
+pass "boot-menu selections never promote until the firmware order prefers Omarchy Boot"
+
+# Firmware can keep an inactive or deleted entry number in BootOrder.
+for stale_entry in '' 'Boot0002 Omarchy Boot'; do
+  new_esp
+  stale_table=('BootCurrent: 0005' "${table[1]}" 'Boot0001* Limine' 'Boot0005* Boot from file')
+  [[ -z $stale_entry ]] || stale_table+=("$stale_entry")
+  BOOT_ID_FILE="$test_tmp/boot-id-2" run_with_efi_table '
+    state_set phase trial-failed; state_set notice_key firmwareKeptLimine
+    state_set loader_entry 0002; state_set limine_entry 0001
+    started_by_systemd_boot() { :; }; started_our_loader() { :; }
+    live_root() { :; }; omarchy-boot-sync() { :; }
+    confirm' "${stale_table[@]}" || fail "confirm tolerates a stale loader entry"
+  [[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+    fail "recovery needs an active Omarchy Boot entry" "$(cat "$test_tmp/store/state")"
+done
+pass "missing or inactive Omarchy Boot entries do not qualify for recovery"
+
+# Non-firmwareKeptLimine trial-failed states (e.g. trialFailed) and failed
+# image verification must not promote on confirm.
+new_esp
+BOOT_ID_FILE="$test_tmp/boot-id-2" run_with_efi_table 'state_set phase trial-failed
+    state_set notice_key trialFailed; state_set loader_entry 0002; state_set limine_entry 0001
+    started_by_systemd_boot() { :; }; live_root() { :; }; omarchy-boot-sync() { :; }
+    confirm' "${table[@]}" || fail "confirm ignores trialFailed"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+  fail "trialFailed must stay trial-failed" "$(cat "$test_tmp/store/state")"
+
+new_esp
+BOOT_ID_FILE="$test_tmp/boot-id-2" run_with_efi_table 'state_set phase trial-failed
+    state_set notice_key firmwareKeptLimine; state_set loader_entry 0002; state_set limine_entry 0001
+    started_by_systemd_boot() { :; }; live_root() { :; }; omarchy-boot-sync() { return 1; }
+    confirm' "${table[@]}" || fail "confirm checks omarchy-boot-sync verify before promoting"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+  fail "firmwareKeptLimine must not promote when omarchy-boot-sync verify fails" "$(cat "$test_tmp/store/state")"
+pass "trialFailed and unverified images do not promote from trial-failed"
+
+new_esp
+BOOT_ID_FILE="$test_tmp/no-such-boot-id" run_with_efi_table 'state_set phase trial-failed
+    state_set notice_key firmwareKeptLimine; state_set loader_entry 0002; state_set limine_entry 0001
+    started_by_systemd_boot() { :; }; live_root() { :; }; omarchy-boot-sync() { :; }
+    confirm' "${table[@]}" || fail "confirm handles unreadable boot_id during recovery"
+[[ $(sed -n "s/^phase=//p" "$test_tmp/store/state" | tail -1) == trial-failed ]] ||
+  fail "firmwareKeptLimine must not promote when boot_id is unreadable" "$(cat "$test_tmp/store/state")"
+pass "unreadable boot_id refuses promotion from firmwareKeptLimine"
