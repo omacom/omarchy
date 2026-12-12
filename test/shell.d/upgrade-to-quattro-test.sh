@@ -205,6 +205,7 @@ grep -qx 'install_omarchy_quattro_packages' <<<"$upgrade_steps" || fail "the upg
 run_upgrade_steps() {
   bash -c '
     for step in $(grep -xE "[a-z_0-9]+" <<<"$1"); do
+      [[ $step == else || $step == fi ]] && continue
       eval "$step() { echo $step; }"
     done
     run_as_user_omarchy() { :; }
@@ -213,8 +214,13 @@ run_upgrade_steps() {
     as_root() { echo "as_root $*"; }
     gum() { return 1; }
     boot_cmdline_unsafe=$2 auto_reboot=$3
+    if [[ -n ${4:-} ]]; then
+      target_home=$4
+      run_as_user() { "$@"; }
+      eval "$5"
+    fi
     eval "$1"
-  ' bash "$upgrade_steps" "$@" </dev/null 2>/dev/null
+  ' bash "$upgrade_steps" "$@" </dev/null 2>&1
 }
 
 steps=$(run_upgrade_steps 0 0)
@@ -241,6 +247,36 @@ pass "the upgrade snapshots first and pins root= around the kernel install"
 [[ $(run_upgrade_steps 1 1) != *"as_root systemctl reboot"* ]] ||
   fail "the upgrade never reboots into boot entries missing root="
 pass "the upgrade reboots on --reboot only when root= is confirmed in the boot entries"
+
+(
+  fixture_home=$(mktemp -d)
+  trap 'rm -rf "$fixture_home"' EXIT
+  hypr="$fixture_home/.config/hypr"
+  mkdir -p "$hypr"
+  cp "$ROOT/config/hypr/bindings.lua" "$hypr/bindings.lua"
+  warning_functions=$(sed -n '/^warn() {$/,/^}$/p; /^warn_legacy_hyprland_bindings() {$/,/^}$/p' "$upgrade_to_quattro")
+
+  check_no_binding_warning() {
+    local output
+    output=$(run_upgrade_steps 0 1 "$fixture_home" "$warning_functions")
+    [[ $output != *"bindings.conf"* ]] || fail "$1" "$output"
+  }
+
+  check_no_binding_warning "a Lua-only install has no legacy binding warning"
+  printf '# binddr = SUPER, GRAVE, Toggle dictation, exec, voxtype record toggle\n' >"$hypr/bindings.conf"
+  check_no_binding_warning "comment-only legacy bindings have no warning"
+
+  legacy_binding='  binddr = SUPER, GRAVE, Toggle dictation, exec, voxtype record toggle'
+  printf '%s\n' "$legacy_binding" >"$hypr/bindings.conf"
+  output=$(run_upgrade_steps 0 1 "$fixture_home" "$warning_functions")
+  [[ $output == *"~/.config/hypr/bindings.conf"*"~/.config/hypr/bindings.lua"*"as_root systemctl reboot"* ]] ||
+    fail "the upgrade warns about inactive legacy bindings and names the Lua destination before reboot" "$output"
+  cmp "$hypr/bindings.conf" <(printf '%s\n' "$legacy_binding") ||
+    fail "the warning leaves legacy bindings intact"
+  cmp "$hypr/bindings.lua" "$ROOT/config/hypr/bindings.lua" ||
+    fail "the warning leaves Lua bindings intact"
+)
+pass "the upgrade warns before reboot only when legacy bindings need review"
 
 # The base list carries rtkit, which can make a running app with a zero
 # realtime budget realtime and get it killed. The repair that raises those
