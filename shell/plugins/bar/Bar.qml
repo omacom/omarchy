@@ -2243,10 +2243,9 @@ Item {
     // a widget underneath it. The widget receives the next click once the bar
     // has finished sliding into place.
     PanelWindow {
-      id: revealSurface
-
       visible: barWindow.autohide && (barWindow.tucked || barWindow.parkProgress > 0.001) &&
         !barWindow.underFullscreen && !root.barHidden
+      screen: barWindow.screen
       color: "transparent"
       surfaceFormat.opaque: false
       exclusionMode: ExclusionMode.Ignore
