@@ -62,10 +62,20 @@ cmd_position() {
 restore_minimized() {
   local address workspace
   while read -r address workspace; do
-    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
+    hyprctl dispatch "hl.dsp.window.move({ workspace = $workspace, follow = false, window = \"address:$address\" })" >/dev/null
   done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
     | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+    | select(.address | type == "string" and test("^0x[0-9a-fA-F]+$"))
+    | first(
+        (.tags // [])[] | select(test("^omarchy-minimized-from-([0-9]+|name:[A-Za-z0-9+/]+={0,2})$"))
+        | ltrimstr("omarchy-minimized-from-")
+        | if startswith("name:") then
+            (ltrimstr("name:") | try @base64d catch empty)
+            | select(length > 0 and (test("[[:cntrl:]]") | not))
+            | "name:" + .
+          else . end
+      ) as $origin
+    | "\(.address) \($origin | @json)"')
 }
 
 # A shell.json from before this setting said autohide, which hid the dock

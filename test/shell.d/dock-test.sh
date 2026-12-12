@@ -160,7 +160,6 @@ const dispatches = []
 const unsets = []
 const dockCtx = {
   Hyprland: {
-    focusedMonitor: { activeWorkspace: { id: 2 } },
     dispatch(expr) { dispatches.push(expr) }
   },
   scheduleNoAnimUnset(addr) { unsets.push(addr) }
@@ -177,7 +176,9 @@ assert(dispatches.length === 2 && dispatches.every(d => d.includes('address:0xde
 
 dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
-assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
+assertEqual(dispatches.length, 1, 'dock restores and focuses the window in a single dispatch')
+assert(dispatches[0].includes('hl.get_active_workspace()') && dispatches[0].includes('workspace = workspace'),
+  'dock restores to the compositor workspace without requiring a numeric ID')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
 
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
@@ -396,6 +397,22 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  activewindow) printf '%s\n' '{"address":"0xabc","workspace":{"address":"my \"work\"","type":"normal","name":"Renamed workspace"},"tags":["omarchy-minimized-from-7"]}' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+minimize || fail "minimize accepts named workspaces without numeric IDs"
+grep -qxF 'hl.dsp.window.tag({ tag = "-omarchy-minimized-from-7", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-name:bXkgIndvcmsi", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
+  [[ $(tail -1 "$TMPDIR/hyprctl.log") == 'hl.dsp.focus({ workspace = "name:my \"work\"" })' ]] ||
+  fail "minimize moves the window and refocuses its named workspace" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimize works on named workspaces"
+
 # With the dock off there is nowhere to bring a window back from, so nothing is
 # minimized.
 cat >"$mock_bin/hyprctl" <<STUB
@@ -419,13 +436,15 @@ pass "minimize works only while the dock is on"
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in
-  clients) printf '[{"address":"0xabc","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]},{"address":"0xdef","workspace":{"name":"2"},"tags":[]}]\n' ;;
+  clients) printf '[{"address":"0xabc","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]},{"address":"0xdef","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-name:bXkgIndvcmsi"]},{"address":"0x123","workspace":{"name":"2"},"tags":[]}]\n' ;;
   dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
 esac
 STUB
 : >"$TMPDIR/hyprctl.log"
 omarchy_dock visibility off >/dev/null
-[[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
+grep -qxF 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.window.move({ workspace = "name:my \"work\"", follow = false, window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
+  [[ $(wc -l <"$TMPDIR/hyprctl.log") == 2 ]] ||
   fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
