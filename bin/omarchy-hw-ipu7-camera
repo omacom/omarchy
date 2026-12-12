@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# omarchy:summary=Detect an Intel IPU7 laptop with a supported MIPI camera sensor.
+# omarchy:hidden=true
+
+# Require an Intel IPU7 controller (8086:645d Lunar Lake, 8086:b05d Panther Lake)
+# so Meteor Lake IPU6 boards and USB-camera laptops sharing the same ACPI tables
+# do not match.
+if omarchy-hw-pci 8086:b05d; then
+  is_ptl=1
+elif omarchy-hw-pci 8086:645d; then
+  is_ptl=0
+else
+  exit 1
+fi
+
+acpi_devices_path="${OMARCHY_ACPI_DEVICES_PATH:-/sys/bus/acpi/devices}"
+shopt -s nullglob
+
+# Match fitted sensors that use the IPU7 camera stack:
+# - OVTI08F4: OmniVision OV08X40 (Lunar Lake and Panther Lake)
+# - TBE20A0:  Sony IMX471 on Panther Lake (ThinkPad X9-15p Gen 1, X1 Carbon Gen 14)
+# Shared firmware tables often list absent sensors with ACPI _STA status=0, so
+# require both present (0x1) and enabled (0x2) bits when status is exposed.
+sensors=("$acpi_devices_path"/OVTI08F4:*)
+if (( is_ptl )); then
+  sensors+=("$acpi_devices_path"/TBE20A0:*)
+fi
+
+for device in "${sensors[@]}"; do
+  [[ -d $device ]] || continue
+
+  if [[ -r $device/status ]]; then
+    read -r status <"$device/status" || continue
+    [[ $status =~ ^[0-9]+$ ]] && (( (status & 3) == 3 )) && exit 0
+  else
+    # Per ACPI spec, absent _STA defaults to present and enabled.
+    exit 0
+  fi
+done
+
+exit 1
