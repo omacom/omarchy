@@ -1,0 +1,114 @@
+#!/bin/bash
+
+# omarchy:summary=Install the loom desktop app from its AppImage release
+# omarchy:args=[--no-launch]
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+REPO_URL="https://github.com/aaen-studios/loom"
+# loom keeps its own data in ~/.local/share/loom, so the program lives beside it.
+APP_DIR="$HOME/.local/share/loom-app"
+# loom updates itself by swapping this file for the new release in place, so the
+# name stays and the launcher below stays valid. It is moved in last: the Install
+# menu reads it as installed once it exists.
+APPIMAGE="$APP_DIR/loom.AppImage"
+# The launcher entry and icon go where loom writes its own: XDG_DATA_HOME when it's
+# an absolute path, ~/.local/share otherwise.
+if [[ ${XDG_DATA_HOME:-} == /* ]]; then
+  DATA_HOME=$XDG_DATA_HOME
+else
+  DATA_HOME="$HOME/.local/share"
+fi
+DESKTOP_FILE="$DATA_HOME/applications/loom.desktop"
+ICON_FILE="$DATA_HOME/icons/hicolor/256x256/apps/loom.png"
+
+launch=1
+for arg in "$@"; do
+  if [[ $arg == "--no-launch" ]]; then
+    launch=0
+  else
+    echo "Usage: omarchy-install-ai-loom [--no-launch]" >&2
+    exit 1
+  fi
+done
+
+# The path goes into the launcher's Exec line unescaped.
+exec_unsafe='["`$\\|&%]'
+if [[ $APPIMAGE =~ $exec_unsafe ]]; then
+  echo "loom cannot be installed under $HOME: the path has characters a launcher cannot run." >&2
+  exit 1
+fi
+
+# The AppImage mounts itself through a setuid fusermount at every launch.
+omarchy-pkg-add fuse3
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The manifest is what loom's own updater reads, so the install starts from the
+# release it would update to.
+curl -fsSL --retry 3 --retry-all-errors "$REPO_URL/releases/latest/download/manifest.json" -o "$work/manifest.json"
+version=$(jq -r '.version // empty' "$work/manifest.json")
+# The manifest names the AppImage for each machine.
+if omarchy-hw-aarch64; then
+  kind="linux-arm64-desktop"
+else
+  kind="linux-desktop"
+fi
+url=$(jq -r --arg k "$kind" '.files[$k].url // empty' "$work/manifest.json")
+sha256=$(jq -r --arg k "$kind" '.files[$k].sha256 // empty' "$work/manifest.json")
+if [[ -z $url && $kind == "linux-arm64-desktop" ]]; then
+  echo "loom's newest release has no Arm build yet." >&2
+  exit 1
+fi
+if [[ -z $version || ! $url =~ ^https://github\.com/aaen-studios/loom/releases/download/ || ! $sha256 =~ ^[0-9a-f]{64}$ ]]; then
+  echo "loom's release manifest is not in the expected format." >&2
+  exit 1
+fi
+
+echo "Downloading loom $version..."
+mkdir -p "$APP_DIR"
+# Each install downloads to a file of its own, so two started at once can't trip over
+# each other; the last to finish puts its copy in place.
+download=$(mktemp "$APP_DIR/.loom.AppImage.XXXXXX")
+trap 'rm -rf "$work" "$download"' EXIT
+curl -fL --retry 3 --retry-all-errors --progress-bar "$url" -o "$download"
+if [[ $(sha256sum "$download" | cut -d' ' -f1) != "$sha256" ]]; then
+  echo "The loom download does not match its release checksum." >&2
+  exit 1
+fi
+chmod 755 "$download"
+
+# The same entry and icon loom writes for itself on every start, in place before
+# the first one so the launcher has it straight away.
+(
+  cd "$work"
+  "$download" --appimage-extract loom.png >/dev/null
+)
+install -Dm644 "$work/squashfs-root/loom.png" "$ICON_FILE"
+gtk-update-icon-cache "$DATA_HOME/icons/hicolor" &>/dev/null || true
+
+mkdir -p "$(dirname "$DESKTOP_FILE")"
+cat >"$DESKTOP_FILE" <<EOF
+[Desktop Entry]
+Type=Application
+Name=loom
+Exec="$APPIMAGE" %u
+Icon=loom
+Terminal=false
+Categories=Network;Chat;
+MimeType=x-scheme-handler/loom;
+StartupWMClass=loom
+EOF
+update-desktop-database "$DATA_HOME/applications"
+
+mv -f "$download" "$APPIMAGE"
+
+if ((launch)); then
+  echo "Opening loom..."
+  setsid uwsm-app -- gtk-launch loom >/dev/null 2>&1 &
+fi
+
+echo ""
+echo "loom has been installed. It updates itself."
