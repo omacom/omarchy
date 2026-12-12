@@ -918,13 +918,15 @@ Panel {
 
   function failNetworkAction(network, reason) {
     if (!network || actionKind === "" || actionSsid !== (network.name || "")) return
+    var needsCredentials = requiresCredentials(network.security)
     actionTimeout.stop()
     actionCancelFallback.stop()
     wifiActionFailDelay.stop()
     wifiAction.timedOut = false
+    if (actionKind === "connect" && passwordSsid === actionSsid && !shouldRepromptPassphrase(reason, needsCredentials)) passwordSsid = ""
     failureSsid = actionSsid
     failureKind = actionKind
-    failureReason = networkFailureReason(reason, requiresCredentials(network.security))
+    failureReason = networkFailureReason(reason, needsCredentials)
     actionSsid = ""
     actionKind = ""
     refresh()
@@ -1058,6 +1060,9 @@ Panel {
           root.openPasswordPrompt(failedSsid)
       } else {
         actionTimeout.stop()
+        actionCancelFallback.stop()
+        wifiAction.timedOut = false
+        if (root.actionKind === "connect" && root.passwordSsid === failedSsid) root.passwordSsid = ""
         root.failureSsid = failedSsid
         root.failureKind = root.actionKind
         root.failureReason = root.networkFailureReason(reason, false)

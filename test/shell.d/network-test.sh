@@ -312,6 +312,99 @@ assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, true, reas
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, false, reasons), false, 'network does not reprompt an open network on auth timeout')
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiClientFailed, true, reasons), false, 'network does not reprompt on generic connection failures')
 
+// Non-reprompting connect failures must close the matching credential prompt so
+// passwordPanel does not show "Wrong password" and leave the prompt stuck open.
+;(() => {
+  const failActionHelper = panelSource.match(/function failNetworkAction\(network, reason\) \{[\s\S]*?\n {2}\}/)
+  const failDelayMatch = panelSource.match(/id: wifiActionFailDelay[\s\S]*?onTriggered: (\{[\s\S]*?\n {4}\})/)
+  assert(failActionHelper && failDelayMatch, 'network defines failNetworkAction and wifiActionFailDelay')
+
+  var actionTimeout = { stopped: 0, stop: function() { this.stopped++ } }
+  var actionCancelFallback = { stopped: 0, stop: function() { this.stopped++ } }
+  var wifiActionFailDelay = { stopped: 0, stop: function() { this.stopped++ } }
+  var wifiAction = { timedOut: true }
+  var actionKind = 'connect'
+  var actionSsid = 'Campus WiFi'
+  var passwordSsid = 'Campus WiFi'
+  var failureSsid = ''
+  var failureKind = ''
+  var failureReason = ''
+  var refreshed = 0
+  var repromptedSsid = ''
+  var wifiNetBySsid = { 'Campus WiFi': { name: 'Campus WiFi', security: security.Wpa2Eap } }
+  function refresh() { refreshed++ }
+  function networkForSsid(ssid) { return wifiNetBySsid[ssid] || null }
+  function requiresCredentials(sec) { return network.requiresCredentials(sec, security.Open, security.Owe) }
+  function networkFailureReason(reason, needsCreds) { return network.networkFailureReason(reason, needsCreds, reasons) }
+  function shouldRepromptPassphrase(reason, needsCreds) { return network.shouldRepromptPassphrase(reason, needsCreds, reasons) }
+  function openPasswordPrompt(ssid) { repromptedSsid = ssid; passwordSsid = ssid }
+
+  eval(failActionHelper[0])
+
+  var root = {
+    networkForSsid: networkForSsid,
+    failNetworkAction: failNetworkAction,
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    requiresCredentials: requiresCredentials,
+    networkFailureReason: networkFailureReason,
+    openPasswordPrompt: openPasswordPrompt,
+    refresh: refresh
+  }
+  for (const key of ['actionKind', 'actionSsid', 'passwordSsid', 'failureSsid', 'failureKind', 'failureReason']) {
+    Object.defineProperty(root, key, {
+      get: function() { return eval(key) },
+      set: function(v) { eval(key + ' = v') }
+    })
+  }
+  var failedSsid = ''
+  var failedReason = -1
+  var runFailDelay = eval('(function() ' + failDelayMatch[1] + ')')
+  var triggerFailDelay = function(ssid, reason) {
+    failedSsid = ssid
+    failedReason = reason
+    runFailDelay()
+  }
+
+  failNetworkAction(wifiNetBySsid['Campus WiFi'], reasons.WifiClientFailed)
+  assertEqual(actionKind, '', 'non-reprompting connect failure clears actionKind')
+  assertEqual(actionSsid, '', 'non-reprompting connect failure clears actionSsid')
+  assertEqual(passwordSsid, '', 'non-reprompting connect failure closes the matching credential prompt')
+  assertEqual(failureSsid, 'Campus WiFi', 'non-reprompting connect failure records failureSsid')
+  assertEqual(failureReason, 'Connection failed', 'non-reprompting connect failure records Connection failed')
+
+  actionKind = 'connect'
+  actionSsid = 'Campus WiFi'
+  passwordSsid = 'Campus WiFi'
+  failureSsid = ''
+  failureReason = ''
+  failNetworkAction(wifiNetBySsid['Campus WiFi'], reasons.WifiAuthTimeout)
+  assertEqual(passwordSsid, 'Campus WiFi', 'auth-timeout connect failure keeps credential prompt open for reprompt')
+  assertEqual(failureReason, 'Wrong password', 'auth-timeout connect failure records Wrong password')
+
+  actionKind = 'connect'
+  actionSsid = 'Campus WiFi'
+  passwordSsid = 'Other WiFi'
+  failNetworkAction(wifiNetBySsid['Campus WiFi'], reasons.WifiClientFailed)
+  assertEqual(passwordSsid, 'Other WiFi', 'non-reprompting connect failure leaves another SSID prompt open')
+
+  actionKind = 'connect'
+  actionSsid = 'Vanished Enterprise WiFi'
+  passwordSsid = 'Vanished Enterprise WiFi'
+  failureSsid = ''
+  failureKind = ''
+  failureReason = ''
+  wifiAction.timedOut = true
+  actionCancelFallback.stopped = 0
+  triggerFailDelay('Vanished Enterprise WiFi', -1)
+  assertEqual(actionKind, '', 'vanished-AP fail delay clears actionKind')
+  assertEqual(actionSsid, '', 'vanished-AP fail delay clears actionSsid')
+  assertEqual(passwordSsid, '', 'vanished-AP fail delay closes the matching credential prompt')
+  assertEqual(failureSsid, 'Vanished Enterprise WiFi', 'vanished-AP fail delay records failed SSID')
+  assertEqual(failureReason, 'Failed to connect', 'vanished-AP fail delay records generic failure reason')
+  assertEqual(wifiAction.timedOut, false, 'vanished-AP fail delay resets wifiAction.timedOut')
+  assert(actionCancelFallback.stopped >= 1, 'vanished-AP fail delay stops actionCancelFallback')
+})()
+
 assertEqual(network.bandLabel('2.4'), '2.4ghz', 'network labels the 2.4GHz band')
 assertEqual(network.bandLabel('6'), '6ghz', 'network labels the 6GHz band')
 assertEqual(network.bandLabel('auto'), 'Auto', 'network labels the automatic band choice')
