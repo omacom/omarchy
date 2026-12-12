@@ -750,5 +750,9 @@
     "one": "%1 task",
     "other": "%1 tasks"
   },
-  "voice.thinking": "Thinking"
+  "voice.thinking": "Thinking",
+  "dock.border": "Border",
+  "dock.borderNone": "None",
+  "dock.borderSharp": "Sharp",
+  "dock.borderSurface": "App surface"
 }
