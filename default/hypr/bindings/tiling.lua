@@ -27,6 +27,7 @@ for workspace = 1, 10 do
   o.bind("SUPER + " .. key, "Switch to workspace " .. workspace, o.workspaces.focus(workspace))
   o.bind("SUPER + SHIFT + " .. key, "Move window to workspace " .. workspace, o.workspaces.move_window(workspace))
   o.bind("SUPER + SHIFT + ALT + " .. key, "Move window silently to workspace " .. workspace, o.workspaces.move_window(workspace, false))
+  o.bind("SUPER + CTRL + SHIFT + " .. key, "Move all windows to workspace " .. workspace, o.workspaces.move_all_windows(workspace))
 end
 
 o.bind("SUPER + S", "Toggle scratchpad", hl.dsp.workspace.toggle_special("scratchpad"))

@@ -81,6 +81,7 @@
   "Monitor scaling down": "Monitor scaling down",
   "Monitor scaling up": "Monitor scaling up",
   "Move active window out of group": "Move active window out of group",
+  "Move all windows to workspace %1": "Move all windows to workspace %1",
   "Move grouped window focus left": "Move grouped window focus left",
   "Move grouped window focus right": "Move grouped window focus right",
   "Move window": "Move window",
