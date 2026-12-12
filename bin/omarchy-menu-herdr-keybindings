@@ -1,15 +1,36 @@
 #!/bin/bash
 
-# omarchy:summary=Display annotated Herdr keybindings using an interactive search menu.
-# omarchy:args=[--print|-p] [--config <path>]
+# omarchy:summary=Browse and run annotated Herdr keybindings from an interactive search menu.
+# omarchy:args=[--print|-p|--records|--dispatch <binding> --prefix <binding> --window <address>] [--config <path>]
 
 print_only=false
+records_only=false
+dispatch_only=false
+selected_binding=""
+prefix_binding=""
+target_address=""
 config_file="${HERDR_CONFIG_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml}"
 
 while (($#)); do
   case "$1" in
     --print|-p)
       print_only=true
+      ;;
+    --records)
+      records_only=true
+      ;;
+    --dispatch)
+      shift
+      dispatch_only=true
+      selected_binding="$1"
+      ;;
+    --prefix)
+      shift
+      prefix_binding="$1"
+      ;;
+    --window)
+      shift
+      target_address="$1"
       ;;
     --config)
       shift
@@ -31,8 +52,9 @@ done
 # defaults come from `herdr --default-config`, where every action appears as a
 # commented `# action = "binding"` line, and the user config overrides those.
 output_keybindings() (
+  local output_mode="${1:-display}"
   set -o pipefail
-  herdr --default-config | awk -v config_file="$config_file" '
+  herdr --default-config | awk -v config_file="$config_file" -v output_mode="$output_mode" '
 # TOML literal strings are as valid as basic ones, so both quote characters
 # open and close a value here.
 function strip_comment(value,   i, ch, quote, out) {
@@ -62,7 +84,7 @@ function without_quoted(value,   i, ch, quote, out) {
     ch = substr(value, i, 1)
 
     if (quote == "") {
-      if (ch == "\"" || ch == "'"'"'") quote = ch
+      if (ch == "\"" || ch == sprintf("%c", 39)) quote = ch
       else out = out ch
     } else if (ch == quote) {
       quote = ""
@@ -110,7 +132,7 @@ function combo_text(value,   i, ch, quote, part, text) {
     ch = substr(value, i, 1)
 
     if (quote == "") {
-      if (ch == "\"" || ch == "'"'"'") { quote = ch; part = "" }
+      if (ch == "\"" || ch == sprintf("%c", 39)) { quote = ch; part = "" }
       continue
     }
 
@@ -124,6 +146,28 @@ function combo_text(value,   i, ch, quote, part, text) {
   }
 
   return text
+}
+
+# Returns the first configured key sequence, which is the one a menu pick
+# dispatches when an action has alternate bindings.
+function first_combo(value,   i, ch, quote, part) {
+  value = strip_comment(value)
+  quote = ""
+  part = ""
+
+  for (i = 1; i <= length(value); i++) {
+    ch = substr(value, i, 1)
+
+    if (quote == "") {
+      if (ch == "\"" || ch == "'\''") quote = ch
+      continue
+    }
+
+    if (ch == quote) return part
+    part = part ch
+  }
+
+  return ""
 }
 
 function describe(action,   text) {
@@ -147,6 +191,7 @@ function bind(action, value,   combo) {
   if (action ~ /^navigate_/) combo = "NAVIGATE + " combo
   remember(action)
   combos[action] = combo
+  bindings[action] = first_combo(value)
 }
 
 # Pass 1: default config on stdin, for the action order and default bindings.
@@ -192,6 +237,7 @@ FNR == NR {
   # An action bound to nothing in the user config is unbound, not defaulted.
   if (combo_text(value) == "") {
     delete combos[action]
+    delete bindings[action]
     next
   }
 
@@ -200,7 +246,11 @@ FNR == NR {
 
 END {
   if ("prefix" in combos) {
-    printf "%-32s → %s\n", "PREFIX", combos["prefix"]
+    if (output_mode == "records") {
+      printf "%-32s → %s\t%s\t%s\n", "PREFIX", combos["prefix"], bindings["prefix"], bindings["prefix"]
+    } else {
+      printf "%-32s → %s\n", "PREFIX", combos["prefix"]
+    }
   }
 
   for (i = 1; i <= count; i++) {
@@ -208,18 +258,156 @@ END {
     if (action == "prefix") continue
     if (!(action in combos)) continue
 
-    printf "%-32s → %s\n", combos[action], describe(action)
+    # Navigate-mode bindings only work after entering Herdr navigation
+    # view, so they cannot be invoked from this external command picker.
+    if (output_mode == "records" && action ~ /^navigate_/) continue
+
+    if (output_mode == "records") {
+      if (action == "switch_tab" && bindings[action] == "prefix+1..9") {
+        for (tab = 1; tab <= 9; tab++) {
+          printf "%-32s → %s\tprefix+%d\t%s\n", tab, "Switch tab " tab, tab, bindings["prefix"]
+        }
+        continue
+      }
+      printf "%-32s → %s\t%s\t%s\n", combos[action], describe(action), bindings[action], bindings["prefix"]
+    } else {
+      printf "%-32s → %s\n", combos[action], describe(action)
+    }
   }
 }
 ' - "$config_file"
 )
+
+lua_string() {
+  jq -Rnr --arg value "$1" '$value | @json'
+}
+
+dispatch_lua_expression() {
+  local output status
+  output=$(hyprctl dispatch "$1" 2>&1)
+  status=$?
+  if (( status == 0 )) && [[ -z $output || $output == "ok" ]]; then
+    return 0
+  fi
+  return 1
+}
+
+herdr_key() {
+  case "$1" in
+    enter) printf 'RETURN\n' ;;
+    esc|escape) printf 'ESC\n' ;;
+    backspace) printf 'BACKSPACE\n' ;;
+    pageup) printf 'PRIOR\n' ;;
+    pagedown) printf 'NEXT\n' ;;
+    space) printf 'SPACE\n' ;;
+    minus) printf 'MINUS\n' ;;
+    plus) printf 'PLUS\n' ;;
+    comma) printf 'COMMA\n' ;;
+    period) printf 'PERIOD\n' ;;
+    slash) printf 'SLASH\n' ;;
+    \[) printf 'BRACKETLEFT\n' ;;
+    ';') printf 'SEMICOLON\n' ;;
+    semicolon) printf 'SEMICOLON\n' ;;
+    apostrophe) printf 'APOSTROPHE\n' ;;
+    backtick) printf 'GRAVE\n' ;;
+    bracketleft) printf 'BRACKETLEFT\n' ;;
+    bracketright) printf 'BRACKETRIGHT\n' ;;
+    backslash) printf 'BACKSLASH\n' ;;
+    ampersand) printf 'AMPERSAND\n' ;;
+    \?) printf 'QUESTION\n' ;;
+    *) printf '%s\n' "${1^^}" ;;
+  esac
+}
+
+dispatch_chord() {
+  local binding="$1" address="$2" token modifiers="" key="" window expression
+  local -a tokens
+  IFS=+ read -r -a tokens <<<"$binding"
+
+  for token in "${tokens[@]}"; do
+    case "${token,,}" in
+      ctrl|control) modifiers+="${modifiers:+ }CTRL" ;;
+      shift) modifiers+="${modifiers:+ }SHIFT" ;;
+      alt) modifiers+="${modifiers:+ }ALT" ;;
+      super|cmd|command) modifiers+="${modifiers:+ }SUPER" ;;
+      navigate)
+        echo "Navigate-mode bindings can only be used while Herdr navigation view is open." >&2
+        return 1
+        ;;
+      prefix)
+        echo "A prefix cannot be nested inside another key chord." >&2
+        return 1
+        ;;
+      *)
+        if [[ -n $key ]]; then
+          echo "Herdr keybinding has more than one non-modifier key: $binding" >&2
+          return 1
+        fi
+        key=$(herdr_key "${token,,}")
+        ;;
+    esac
+  done
+
+  if [[ -z $key || ! $key =~ ^[A-Z0-9_]+$ ]]; then
+    echo "Unsupported Herdr keybinding: $binding" >&2
+    return 1
+  fi
+
+  window="address:$address"
+  expression="hl.dsp.send_key_state({ mods = $(lua_string "$modifiers"), key = $(lua_string "$key"), state = \"down\", window = $(lua_string "$window") })"
+  if dispatch_lua_expression "$expression"; then
+    sleep 0.05
+    expression="hl.dsp.send_key_state({ mods = $(lua_string "$modifiers"), key = $(lua_string "$key"), state = \"up\", window = $(lua_string "$window") })"
+    dispatch_lua_expression "$expression"
+    return
+  fi
+
+  hyprctl dispatch sendshortcut "$modifiers,$key,$window" >/dev/null
+}
+
+dispatch_herdr_binding() {
+  local binding="$1" prefix="$2" address="$3" token chord="" prefix_sent=false
+  local -a tokens
+
+  [[ $address =~ ^0x[[:xdigit:]]+$ ]] || {
+    echo "No open Herdr window was found for this command." >&2
+    return 1
+  }
+
+  IFS=+ read -r -a tokens <<<"$binding"
+  for token in "${tokens[@]}"; do
+    if [[ ${token,,} == "prefix" ]]; then
+      [[ -n $prefix && $prefix_sent == false ]] || {
+        echo "Herdr's configured prefix could not be resolved." >&2
+        return 1
+      }
+      dispatch_chord "$prefix" "$address" || return
+      prefix_sent=true
+      sleep 0.05
+    else
+      chord+="${chord:++}$token"
+    fi
+  done
+
+  [[ -n $chord ]] && dispatch_chord "$chord" "$address"
+}
 
 if [[ $print_only == "true" ]]; then
   output_keybindings
   exit 0
 fi
 
-records=$(output_keybindings)
+if [[ $records_only == "true" ]]; then
+  output_keybindings records
+  exit 0
+fi
+
+if [[ $dispatch_only == "true" ]]; then
+  dispatch_herdr_binding "$selected_binding" "$prefix_binding" "$target_address"
+  exit $?
+fi
+
+records=$(output_keybindings records)
 
 monitor_height=$(hyprctl monitors 2>/dev/null | awk '
   /^Monitor / { h = "" }
@@ -232,4 +420,10 @@ if [[ ! $monitor_height =~ ^[0-9]+$ ]] || ((monitor_height <= 0)); then
 fi
 
 menu_height=$((monitor_height * 40 / 100))
-printf '%s\n' "$records" | omarchy-menu-select "$(omarchy-i18n keybindings.herdrTitle)" -- --width 800 --height "$menu_height" >/dev/null || true
+target_address=$(hyprctl -j clients 2>/dev/null | jq -r '[.[] | select(.class == "org.omarchy.herdr")] | sort_by(.focusHistoryID // 2147483647) | .[0].address // ""')
+selection=$(cut -f1 <<<"$records" | omarchy-menu-select "$(omarchy-i18n keybindings.herdrTitle)" -- --width 800 --height "$menu_height") || exit 0
+[[ -n $selection ]] || exit 0
+
+record=$(awk -F '\t' -v selection="$selection" '$1 == selection { print $2 "\t" $3; exit }' <<<"$records")
+IFS=$'\t' read -r selected_binding prefix_binding <<<"$record"
+dispatch_herdr_binding "$selected_binding" "$prefix_binding" "$target_address"
