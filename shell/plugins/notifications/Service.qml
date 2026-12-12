@@ -1609,8 +1609,12 @@ Item {
 
   // ------------------------------------------------------------- surface
   //
-  // Keep idle layers mapped to avoid focus and scrolling viewport changes.
-  // An idle layer over a fullscreen window unmaps to allow direct scanout.
+  // One fixed-size layer per output, so the compositor never scales a stale
+  // buffer; the mask makes everything outside the deck click-through and
+  // BackgroundEffect.blurRegion restricts blur to the live deck (empty while
+  // idle). It stays mapped while idle (remapping re-evaluates focus and drags
+  // a scrolling layout's viewport), except where it steps aside for a
+  // fullscreen window.
   Variants {
     id: surfaceVariants
     model: Quickshell.screens
@@ -1636,11 +1640,13 @@ Item {
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
-      // Collapse idle layers so Glassy doesn't process an empty strip.
-      // Keep the buffer size fixed while cards remain, including during dismissal.
-      anchors { top: true; bottom: surface.hasSomethingToShow; right: true }
-      implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
-      implicitHeight: surface.hasSomethingToShow ? 0 : 1
+      // Constant width and full height, so the buffer is allocated once.
+      anchors { top: true; bottom: true; right: true }
+      implicitWidth: clipper.width + Style.space(10)
+
+      // Restrict compositor blur to the live deck, and nothing while idle, so
+      // the mapped fixed-size surface never triggers full-strip blur passes.
+      BackgroundEffect.blurRegion: Region { item: surface.hasSomethingToShow ? deck : null }
 
       mask: Region { item: surface.hasSomethingToShow ? deck : null }
 
