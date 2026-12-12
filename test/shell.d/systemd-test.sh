@@ -86,6 +86,28 @@ if grep -q "start" "$call_log"; then
 fi
 pass "failed loginctl query fails closed without restarting"
 
+btusb_dir="$tmpdir/btusb"
+bluetooth_shutdown="$tmpdir/bluetooth-shutdown"
+controller_info="$tmpdir/controller-info"
+unload_log="$tmpdir/unload-log"
+sed "s|/sys/bus/usb/drivers/btusb/|$btusb_dir/|" \
+  "$ROOT/bin/omarchy-hw-mt7925-bluetooth-shutdown" >"$bluetooth_shutdown"
+
+printf '#!/bin/bash\ncat "%s"\n' "$controller_info" >"$mock_bin/btmgmt"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$unload_log" >"$mock_bin/modprobe"
+chmod +x "$mock_bin/btmgmt" "$mock_bin/modprobe"
+
+mkdir -p "$btusb_dir/1-1:1.0/bluetooth/hci0" "$btusb_dir/1-2:1.0/bluetooth/hci1"
+printf 'Index list with 1 item\nhci1:\tPrimary controller\n' >"$controller_info"
+PATH="$mock_bin:$PATH" bash "$bluetooth_shutdown"
+[[ ! -e $unload_log ]] || fail "a second controller must not trigger module removal while hci0 is missing from MGMT"
+pass "an uninitialized btusb controller prevents module removal even when another is initialized"
+
+printf 'Index list with 2 items\nhci0:\tPrimary controller\nhci1:\tPrimary controller\n' >"$controller_info"
+PATH="$mock_bin:$PATH" bash "$bluetooth_shutdown"
+[[ $(<"$unload_log") == "-r btusb btmtk" ]] || fail "initialized controllers still get the normal teardown"
+pass "the shutdown hook unloads both modules when all btusb controllers are initialized"
+
 wait_drm_src="$ROOT/bin/omarchy-system-wait-drm"
 wait_drm="$tmpdir/omarchy-system-wait-drm"
 simplefb_dir="$tmpdir/simple-framebuffer"
