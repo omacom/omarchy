@@ -50,6 +50,7 @@ omarchy_leaf_platform() {
 
   case "$1" in
     hardware/amd/* | \
+      hardware/beelink/* | \
       hardware/intel/* | \
       hardware/apple/* | \
       hardware/asus-rog.sh | \
