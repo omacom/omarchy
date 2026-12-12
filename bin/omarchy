@@ -710,14 +710,45 @@ group_has_binary_commands() {
 command_requires_args() {
   local key="$1"
   local args="${COMMAND_ARGS[$key]}"
-  local required="$args"
+  local segment=""
+  local segments=()
+  local depth=0
+  local i=0
+  local char=""
 
-  while [[ $required =~ ^(.*)\[[^][]*\](.*)$ ]]; do
-    required="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+  # A top-level | separates alternatives, and any one of them can satisfy the
+  # command: a bare invocation is only missing an argument when every
+  # alternative needs one. Pipes inside [], () or <> belong to one alternative.
+  for ((i = 0; i < ${#args}; i++)); do
+    char="${args:i:1}"
+    case "$char" in
+    '[' | '(' | '<') depth=$((depth + 1)) ;;
+    ']' | ')' | '>')
+      if ((depth > 0)); then depth=$((depth - 1)); fi
+      ;;
+    '|')
+      if ((depth == 0)); then
+        segments+=("$segment")
+        segment=""
+        continue
+      fi
+      ;;
+    esac
+    segment+="$char"
+  done
+  segments+=("$segment")
+
+  local required=""
+  for segment in "${segments[@]}"; do
+    required="$segment"
+    while [[ $required =~ ^(.*)\[[^][]*\](\.\.\.)?(.*)$ ]]; do
+      required="${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+    done
+    required="${required//[[:space:]]/}"
+    [[ -z $required ]] && return 1
   done
 
-  required="${required// /}"
-  [[ -n $required ]]
+  return 0
 }
 
 # A command whose documented arguments are all flags can't take a word, so a

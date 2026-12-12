@@ -908,6 +908,53 @@ output=$("$TMPDIR/omarchy" subcmd 2>&1) || true
 [[ $output != *"subcmd-ran"* ]] || fail "subcommands make a bare invocation show help"
 pass "subcommands make a bare invocation show help"
 
+# A top-level | separates alternatives; bare dispatch runs when any alternative
+# consists solely of optional [...] (or [...]...) groups, while pipes inside
+# () or <> stay part of their enclosing alternative.
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Optional first alternative test\n'
+  printf '# omarchy:args=[--check] [--yes] | status | revert\n'
+  printf 'echo optalt-ran\n'
+} >"$TMPDIR/omarchy-optalt"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Repeated optional alternative test\n'
+  printf '# omarchy:args=[--item VAL]... [NAME...] | --other\n'
+  printf 'echo optrepeat-ran\n'
+} >"$TMPDIR/omarchy-optrepeat"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Required alternatives test\n'
+  printf '# omarchy:args=status | set <name>\n'
+  printf 'echo reqalt-ran\n'
+} >"$TMPDIR/omarchy-reqalt"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Required grouped alternatives test\n'
+  printf '# omarchy:args=[--file <path>] (--all | <key> [fallback])\n'
+  printf 'echo reqgroup-ran\n'
+} >"$TMPDIR/omarchy-reqgroup"
+chmod +x "$TMPDIR/omarchy-optalt" "$TMPDIR/omarchy-optrepeat" "$TMPDIR/omarchy-reqalt" "$TMPDIR/omarchy-reqgroup"
+
+output=$("$TMPDIR/omarchy" optalt)
+assert_output_contains "bare dispatch runs when an alternative is all optional" "$output" "optalt-ran"
+
+output=$("$TMPDIR/omarchy" optrepeat)
+assert_output_contains "bare dispatch runs when an alternative uses repeated optional groups" "$output" "optrepeat-ran"
+
+status=0
+output=$("$TMPDIR/omarchy" reqalt 2>&1) || status=$?
+(( status == 1 )) || fail "bare command where every alternative requires args exits 1"
+[[ $output != *"reqalt-ran"* ]] || fail "bare command where every alternative requires args does not run"
+assert_output_contains "bare command where every alternative requires args renders help" "$output" "Usage:"
+
+status=0
+output=$("$TMPDIR/omarchy" reqgroup 2>&1) || status=$?
+(( status == 1 )) || fail "bare command with required parenthesized alternatives exits 1"
+[[ $output != *"reqgroup-ran"* ]] || fail "bare command with required parenthesized alternatives does not run"
+assert_output_contains "bare command with required parenthesized alternatives renders help" "$output" "Usage:"
+
 # A trailing --help must render help even when the route only partially
 # resolves, leaving unresolved words ahead of the flag (e.g. `update aur --help`
 # used to start a real update because only the first leftover token was checked).
