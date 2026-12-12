@@ -5,12 +5,9 @@
 # 5 GHz values (aa5g=1, no per-channel tx-power tables) and only 2.4 GHz
 # networks are visible.
 #
-# The NVRAM is a community dump (kernel.org bugzilla attachment 290569) with
-# ccode=00 / regrev=245, which defers channel legality to the host. Omarchy
-# already persists that from the timezone via set-wireless-regdom.sh. It is
-# calibration for one board, not every Apple BCM43602. MacBookPro14,2 / 14,3
-# use attachment 290569. MacBookPro13,3 uses the separately validated attachment
-# 285753, with its regulatory fields set from the host during installation.
+# MacBookPro14,2 and 14,3 use kernel.org attachment 290569 with the 2.4 GHz
+# switch map from #7671. MacBookPro13,3 uses its own attachment 285753 with
+# the regulatory country configured by set-wireless-regdom.sh.
 #
 # Destinations live under /usr/lib/firmware/updates so they override, and do
 # not collide with, linux-firmware-broadcom. A file already at either the
@@ -38,9 +35,9 @@ brcmfmac43602_nvram_src() {
   local product default_source
   product=$(brcmfmac43602_dmi_product)
   if [[ $product == "MacBookPro13,3" ]]; then
-    default_source="${OMARCHY_PATH:-/usr/share/omarchy}/default/firmware/apple/brcmfmac43602-pcie-mbp133.txt"
+    default_source="$OMARCHY_PATH/default/firmware/apple/brcmfmac43602-pcie-mbp133.txt"
   else
-    default_source="${OMARCHY_PATH:-/usr/share/omarchy}/default/firmware/apple/brcmfmac43602-pcie.txt"
+    default_source="$OMARCHY_PATH/default/firmware/apple/brcmfmac43602-pcie.txt"
   fi
   printf '%s\n' "${OMARCHY_BRCMFMAC43602_NVRAM:-$default_source}"
 }
@@ -65,7 +62,7 @@ brcmfmac43602_regdom() {
   printf '%s\n' "$country"
 }
 
-# Dual-band BCM43602 (14e4:43ba) on the 2017 Touch Bar MacBook Pros. The 2 GHz
+# Dual-band BCM43602 (14e4:43ba) on supported Touch Bar MacBook Pros. The 2 GHz
 # only (43bb) and 5 GHz-only (43bc) variants are left alone, as are T2-era
 # chips that already get board files from apple-bcm-firmware.
 brcmfmac43602_needed() {
@@ -91,7 +88,7 @@ brcmfmac43602_dmi_name() {
 brcmfmac43602_installed() {
   local name dir suffix
   name=$(brcmfmac43602_dmi_name)
-  for dir in "$(brcmfmac43602_fwdir)" "$(brcmfmac43602_packaged_fwdir)"; do
+  for dir in "$@"; do
     for suffix in "" .zst .xz; do
       [[ -e $dir/brcmfmac43602-pcie.txt$suffix ]] && return 0
       [[ -n $name && -e "$dir/$name$suffix" ]] && return 0
@@ -150,22 +147,18 @@ brcmfmac43602_stable_mac() {
     "${seed:0:2}" "${seed:2:2}" "${seed:4:2}" "${seed:6:2}" "${seed:8:2}"
 }
 
-# Reloading brcmfmac here would drop a live Wi-Fi connection, including the
-# one carrying an update. Callers must not wrap this in `if`; bash would then
-# disable errexit for the body and a failed install would look like success.
-#
 # Both names are staged under temporary names and renamed into place together.
 # A write that fails part-way (ENOSPC truncates its destination) must not leave
 # a partial file under the name the driver loads, where brcmfmac43602_installed
 # would keep it forever and the migration would never ask for the reboot.
 brcmfmac43602_install() {
-  local src fwdir mac work name target product country
+  local fwdir=$1 src mac work name target product country
   local -a targets sed_args
+  shift
 
   src=$(brcmfmac43602_nvram_src)
   [[ -f $src ]] || return 1
 
-  fwdir=$(brcmfmac43602_fwdir)
   targets=("$fwdir/brcmfmac43602-pcie.txt")
   name=$(brcmfmac43602_dmi_name)
   if [[ -n $name ]]; then
@@ -177,9 +170,7 @@ brcmfmac43602_install() {
   # Preserve the required key, substituting a real address or a stable fallback.
   # Stripping macaddr crashes 14,3 firmware; retaining the shared default is not
   # a unique identity. Refuse installation if neither source is usable.
-  if mac=$(brcmfmac43602_wifi_mac); then
-    sed_args=(-e "s/^macaddr=.*/macaddr=$mac/")
-  elif mac=$(brcmfmac43602_stable_mac); then
+  if mac=$(brcmfmac43602_wifi_mac) || mac=$(brcmfmac43602_stable_mac); then
     sed_args=(-e "s/^macaddr=.*/macaddr=$mac/")
   else
     echo "Cannot install BCM43602 NVRAM without a usable MAC or machine-id" >&2
@@ -201,10 +192,6 @@ brcmfmac43602_install() {
     return 1
   fi
 
-  if ! brcmfmac43602_as_root mkdir -p "$fwdir"; then
-    rm -f "$work"
-    return 1
-  fi
   for target in "${targets[@]}"; do
     if ! brcmfmac43602_as_root install -m 644 "$work" "$target.tmp"; then
       brcmfmac43602_as_root rm -f "${targets[@]/%/.tmp}"
@@ -219,4 +206,28 @@ brcmfmac43602_install() {
       return 1
     fi
   done
+  if ! "$@"; then
+    # Leave the migration able to retry if it could not mark reboot-required.
+    brcmfmac43602_as_root rm -f "${targets[@]}"
+    return 1
+  fi
 }
+
+brcmfmac43602_apply() (
+  local fwdir packaged lock_fd
+  fwdir=$(brcmfmac43602_fwdir)
+  packaged=$(brcmfmac43602_packaged_fwdir)
+
+  if [[ ! -d $fwdir ]]; then
+    brcmfmac43602_installed "$packaged" && return 0
+    brcmfmac43602_as_root install -d -m 0755 "$fwdir" || return 1
+  fi
+
+  # The setup leaf and every user's migration share this directory.
+  # Lock before checking either name so rollback cannot remove another run's files.
+  exec {lock_fd}<"$fwdir" || return 1
+  flock -w 30 "$lock_fd" || return 1
+  brcmfmac43602_installed "$fwdir" "$packaged" && return 0
+
+  brcmfmac43602_install "$fwdir" "$@"
+)

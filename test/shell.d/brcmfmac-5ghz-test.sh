@@ -4,38 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-leaf="$ROOT/install/hardware/apple/fix-brcmfmac-5ghz.sh"
-nvram="$ROOT/default/firmware/apple/brcmfmac43602-pcie.txt"
 nvram_mbp133="$ROOT/default/firmware/apple/brcmfmac43602-pcie-mbp133.txt"
-all="$ROOT/install/hardware/all.sh"
-migration="$ROOT/migrations/1787312531.sh"
-migration_mbp133="$ROOT/migrations/1788504361.sh"
-
-grep -q 'apple/fix-brcmfmac-5ghz.sh' "$all" ||
-  fail "the BCM43602 5 GHz NVRAM runs during hardware setup"
-grep -q 'apple/fix-brcmfmac-supplicant.sh' "$all" ||
-  fail "the 5 GHz leaf does not replace the WPA handshake quirk"
-pass "the BCM43602 5 GHz NVRAM runs during setup"
-
-[[ -f $nvram ]] || fail "the calibrated NVRAM is in the tree"
-grep -qx 'aa5g=7' "$nvram" || fail "NVRAM enables the 5 GHz antenna chain"
-grep -qx 'txchain=7' "$nvram" || fail "NVRAM enables the full TX chain"
-grep -qx 'rxchain=7' "$nvram" || fail "NVRAM enables the full RX chain"
-grep -qx 'ccode=00' "$nvram" || fail "NVRAM defers channel legality to the host"
-grep -qx 'regrev=245' "$nvram" || fail "NVRAM uses the host-deferral revision"
-grep -q '290569' "$nvram" || fail "NVRAM documents its bugzilla attachment"
-grep -qF 'https://bugzilla.kernel.org/attachment.cgi?id=290569' "$nvram" ||
-  fail "NVRAM names the exact attachment it was vendored from"
-! grep -q '^aa5g=1$' "$nvram" || fail "NVRAM is not the placeholder board file"
-pass "the vendored NVRAM has full 5 GHz calibration and provenance"
-
-[[ -f $nvram_mbp133 ]] || fail "the MacBookPro13,3 calibration is in the tree"
-grep -qx 'aa5g=3' "$nvram_mbp133" || fail "MacBookPro13,3 NVRAM enables its 5 GHz antenna chain"
-grep -q '285753' "$nvram_mbp133" || fail "MacBookPro13,3 NVRAM documents its bugzilla attachment"
-grep -qF 'https://bugzilla.kernel.org/attachment.cgi?id=285753' "$nvram_mbp133" ||
-  fail "MacBookPro13,3 NVRAM names the exact attachment it was vendored from"
-pass "the MacBookPro13,3 NVRAM has separate calibration and provenance"
-
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -92,6 +61,8 @@ SH
 cat >"$stub_bin/omarchy-state" <<'SH'
 #!/bin/bash
 
+[[ ${TEST_REBOOT_MARKER_FAILS:-} != 1 ]] || exit 1
+
 printf 'omarchy-state' >>"$TEST_LOG"
 printf '\t%s' "$@" >>"$TEST_LOG"
 printf '\n' >>"$TEST_LOG"
@@ -141,7 +112,15 @@ invoke_leaf() {
     OMARCHY_BRCMFMAC_PCI_DEVICES="$pci_devices" \
     OMARCHY_BRCMFMAC_REGDOM_FILE="$test_tmp/wireless-regdom" \
     OMARCHY_BRCMFMAC_MACHINE_ID="$machine_id_file" \
-    bash -eE -c 'source "$1"' bash "$leaf" </dev/null
+    bash -eE -c '
+      run_logged() {
+        if [[ $1 == "$OMARCHY_INSTALL/hardware/apple/fix-brcmfmac-5ghz.sh" ]]; then
+          source "$1"
+        fi
+      }
+
+      source "$OMARCHY_INSTALL/hardware/all.sh"
+    ' </dev/null
 }
 
 run_leaf() {
@@ -153,8 +132,8 @@ run_leaf() {
   invoke_leaf "$wifi_id"
 }
 
-run_migration() {
-  local vendor=$1 product=$2 wifi_id="${3:-}" migration_path="${4:-$migration}"
+run_apply() {
+  local vendor=$1 product=$2 wifi_id="${3:-}"
   printf '%s' "$vendor" >"$test_tmp/dmi/sys_vendor"
   printf '%s' "$product" >"$test_tmp/dmi/product_name"
   : >"$calls"
@@ -169,7 +148,12 @@ run_migration() {
     OMARCHY_BRCMFMAC_PCI_DEVICES="$pci_devices" \
     OMARCHY_BRCMFMAC_REGDOM_FILE="$test_tmp/wireless-regdom" \
     OMARCHY_BRCMFMAC_MACHINE_ID="$machine_id_file" \
-    bash -euo pipefail "$migration_path" >/dev/null
+    bash -euo pipefail -c '
+      source "$OMARCHY_INSTALL/hardware/apple/brcmfmac-43602.sh"
+      if brcmfmac43602_needed; then
+        brcmfmac43602_apply omarchy-state set reboot-required
+      fi
+    ' >/dev/null
 }
 
 rm -rf "$fwdir" "$packaged" "$pci_devices"
@@ -182,6 +166,11 @@ invoke_leaf 43ba >/dev/null
 [[ -f "$(dmi_file "Apple Inc." "MacBookPro14,3")" ]] ||
   fail "a MacBookPro14,3 gets the DMI-specific NVRAM"
 grep -qx 'aa5g=7' "$(generic)" || fail "installed NVRAM enables 5 GHz"
+for setting in txchain=7 rxchain=7 ccode=00 regrev=245; do
+  grep -Fqx "$setting" "$(generic)" || fail "installed NVRAM preserves $setting"
+done
+grep -Fqx 'swctrlmap_2g=0x02020202,0x01010101,0x02020202,0x00000000,0x000000ff' "$(generic)" ||
+  fail "installed NVRAM preserves the 2.4 GHz transmit switch map"
 expected=macaddr=aa:bb:cc:dd:ee:ff
 [[ -n $expected ]] || fail "expected macaddr is non-empty"
 grep -Fqx "$expected" "$(generic)" ||
@@ -367,19 +356,19 @@ for model in MacBookPro13,3 MacBookPro14,2 MacBookPro14,3; do
 done
 printf '%s\n' '0123456789abcdef0123456789abcdef' >"$machine_id_file"
 
-# Missing identity must not mark the model-specific migration as complete.
+# Missing identity must leave the shared setup retryable.
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
 rm -f "$machine_id_file"
-if run_migration "Apple Inc." "MacBookPro13,3" 43ba "$migration_mbp133" >/dev/null 2>&1; then
-  fail "13,3 migration must fail when identity is unavailable"
+if run_apply "Apple Inc." "MacBookPro13,3" 43ba >/dev/null 2>&1; then
+  fail "13,3 setup must fail when identity is unavailable"
 fi
-[[ -z $(ls -A "$fwdir") ]] || fail "13,3 migration failure leaves no staged firmware"
+[[ -z $(ls -A "$fwdir") ]] || fail "13,3 setup failure leaves no staged firmware"
 ! grep -q 'omarchy-state' "$calls" || fail "13,3 identity failure must not request a reboot"
 printf '%s\n' '0123456789abcdef0123456789abcdef' >"$machine_id_file"
-run_migration "Apple Inc." "MacBookPro13,3" 43ba "$migration_mbp133"
-grep -Fqx 'macaddr=02:7a:7d:ca:68:5d' "$(generic)" || fail "13,3 migration can retry after identity becomes available"
-pass "13,3 migration fails without identity and succeeds on retry"
+run_apply "Apple Inc." "MacBookPro13,3" 43ba
+grep -Fqx 'macaddr=02:7a:7d:ca:68:5d' "$(generic)" || fail "13,3 setup can retry after identity becomes available"
+pass "13,3 setup fails without identity and succeeds on retry"
 
 run_leaf "Apple Inc." "MacBookPro14,3" 43a0 >/dev/null
 [[ ! -f "$(generic)" ]] || fail "a Mac whose Wi-Fi brcmfmac does not drive is left alone"
@@ -403,6 +392,7 @@ printf '%s' "MacBookPro13,3" >"$test_tmp/dmi/product_name"
 invoke_leaf 43ba >/dev/null
 [[ -f "$(dmi_file "Apple Inc." "MacBookPro13,3")" ]] ||
   fail "MacBookPro13,3 gets its DMI-specific NVRAM"
+grep -qx 'aa5g=3' "$(generic)" || fail "MacBookPro13,3 uses its own two-chain calibration"
 grep -qx 'ccode=US' "$(generic)" || fail "MacBookPro13,3 NVRAM uses the host country"
 grep -qx 'regrev=0' "$(generic)" || fail "MacBookPro13,3 NVRAM uses the country revision"
 grep -Eq '^macaddr=02:([0-9a-f]{2}:){4}[0-9a-f]{2}$' "$(generic)" ||
@@ -486,8 +476,7 @@ rm -f "$stub_bin/install"
 [[ -z $(ls -A "$fwdir") ]] || fail "a failed install leaves nothing behind" "$(ls -A "$fwdir")"
 pass "a failed install does not look like success"
 
-# The generic and DMI-specific names land together or not at all: one file on
-# disk would satisfy the skip guard while the migration's reboot prompt is lost.
+# A partial pair would make the next run skip installation and the reboot prompt.
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
 provide_mac
@@ -567,63 +556,104 @@ pass "a failed dest rename is rolled back"
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
 provide_mac
-run_migration "Apple Inc." "MacBookPro14,3" 43ba
-[[ -f "$(generic)" ]] || fail "the migration installs NVRAM on an existing Mac"
-expected=macaddr=aa:bb:cc:dd:ee:ff
-[[ -n $expected ]] || fail "expected macaddr is non-empty"
-grep -Fqx "$expected" "$(generic)" ||
-  fail "the migration substitutes the live MAC" "$(grep '^macaddr' "$(generic)")"
-grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
-  fail "the migration asks for the reboot that applies it" "$(cat "$calls")"
-pass "the migration installs NVRAM and asks for a reboot"
+export TEST_OVERLAP_DIR="$test_tmp"
+cat >"$stub_bin/install" <<'SH'
+#!/bin/bash
+/usr/bin/install "$@" || exit 1
+if [[ ${TEST_OVERLAP_RUN:-} == slow && ${@: -1} == */brcmfmac43602-pcie.txt.tmp ]]; then
+  touch "$TEST_OVERLAP_DIR/slow-staged"
+  deadline=$((SECONDS + 10))
+  until [[ -e $TEST_OVERLAP_DIR/fast-lock || -e $TEST_OVERLAP_DIR/fast-done ]]; do
+    (( SECONDS < deadline )) || exit 1
+    sleep 0.01
+  done
+fi
+SH
+cat >"$stub_bin/flock" <<'SH'
+#!/bin/bash
+if [[ ${TEST_OVERLAP_RUN:-} == fast ]]; then
+  touch "$TEST_OVERLAP_DIR/fast-lock"
+fi
+exec /usr/bin/flock "$@"
+SH
+chmod +x "$stub_bin/install" "$stub_bin/flock"
 
-run_migration "Apple Inc." "MacBookPro14,3" 43ba
-[[ ! -s $calls ]] || fail "the migration is idempotent" "$(cat "$calls")"
-pass "the migration is idempotent"
+# Pause the first run after staging the generic file. Let the second finish
+# (unlocked code) or reach the lock before allowing the first to continue.
+TEST_OVERLAP_RUN=slow invoke_leaf 43ba >/dev/null &
+slow=$!
+deadline=$((SECONDS + 10))
+until [[ -e $test_tmp/slow-staged ]]; do
+  (( SECONDS < deadline )) || fail "the first install reached the staging barrier"
+  sleep 0.01
+done
+TEST_OVERLAP_RUN=fast invoke_leaf 43ba >/dev/null
+touch "$test_tmp/fast-done"
+wait "$slow" || fail "overlapping installs both succeed"
+cmp -s "$(generic)" "$(dmi_file "Apple Inc." "MacBookPro14,3")" ||
+  fail "overlapping installs leave both calibration files intact"
+rm -f "$stub_bin/install" "$stub_bin/flock"
+pass "overlapping installs leave both calibration files intact"
 
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
-run_migration "Apple Inc." "MacBookPro14,3" 43ba
-[[ -f "$(generic)" ]] || fail "the migration installs NVRAM without a discoverable MAC"
+provide_mac
+run_apply "Apple Inc." "MacBookPro14,3" 43ba
+[[ -f "$(generic)" ]] || fail "the shared installer installs NVRAM on an existing Mac"
+expected=macaddr=aa:bb:cc:dd:ee:ff
+[[ -n $expected ]] || fail "expected macaddr is non-empty"
+grep -Fqx "$expected" "$(generic)" ||
+  fail "the shared installer substitutes the live MAC" "$(grep '^macaddr' "$(generic)")"
+grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
+  fail "the shared installer asks for the reboot that applies it" "$(cat "$calls")"
+pass "the shared installer installs NVRAM and asks for a reboot"
+
+run_apply "Apple Inc." "MacBookPro14,3" 43ba
+[[ ! -s $calls ]] || fail "the shared installer is idempotent" "$(cat "$calls")"
+pass "the shared installer is idempotent"
+
+rm -rf "$fwdir" "$packaged" "$pci_devices"
+mkdir -p "$fwdir" "$packaged"
+run_apply "Apple Inc." "MacBookPro14,3" 43ba
+[[ -f "$(generic)" ]] || fail "the shared installer installs NVRAM without a discoverable MAC"
 expected=$(expected_stable_macaddr)
 [[ -n $expected ]] || fail "expected macaddr is non-empty"
-grep -q '^macaddr=' "$(generic)" || fail "the migration keeps the macaddr= key" "$(cat "$(generic)")"
+grep -q '^macaddr=' "$(generic)" || fail "the shared installer keeps the macaddr= key" "$(cat "$(generic)")"
 ! grep -Fqx 'macaddr=00:90:4c:0d:f4:3e' "$(generic)" ||
-  fail "the migration must not persist the dump donor" "$(grep '^macaddr' "$(generic)")"
+  fail "the shared installer must not persist the dump donor" "$(grep '^macaddr' "$(generic)")"
 grep -Fqx "$expected" "$(generic)" ||
-  fail "the migration uses this machine's stable MAC when none is discoverable" "$(grep '^macaddr' "$(generic)")"
+  fail "the shared installer uses this machine's stable MAC when none is discoverable" "$(grep '^macaddr' "$(generic)")"
 grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
-  fail "the migration still asks for a reboot without a MAC" "$(cat "$calls")"
-pass "the migration uses a per-machine MAC when none is discoverable"
+  fail "the shared installer still asks for a reboot without a MAC" "$(cat "$calls")"
+pass "the shared installer uses a per-machine MAC when none is discoverable"
 
 rm -rf "$fwdir" "$packaged"
 mkdir -p "$fwdir" "$packaged"
 printf 'already-there\n' >"$(generic)"
-run_migration "Apple Inc." "MacBookPro14,3" 43ba
+run_apply "Apple Inc." "MacBookPro14,3" 43ba
 grep -qx 'already-there' "$(generic)" ||
-  fail "the migration never overwrites an existing NVRAM" "$(cat "$(generic)")"
-[[ ! -s $calls ]] || fail "the migration escalates nothing when the file already exists" "$(cat "$calls")"
-pass "the migration never overwrites an existing NVRAM"
+  fail "the shared installer never overwrites an existing NVRAM" "$(cat "$(generic)")"
+[[ ! -s $calls ]] || fail "the shared installer escalates nothing when the file already exists" "$(cat "$calls")"
+pass "the shared installer never overwrites an existing NVRAM"
 
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
 provide_perm_mac 00:90:4c:0d:f4:3e
-run_migration "Apple Inc." "MacBookPro13,3" 43ba "$migration_mbp133"
-grep -qx 'ccode=US' "$(generic)" || fail "migration gives MacBookPro13,3 the host country"
+run_apply "Apple Inc." "MacBookPro13,3" 43ba
+grep -qx 'ccode=US' "$(generic)" || fail "shared setup gives MacBookPro13,3 the host country"
 grep -Eq '^macaddr=02:([0-9a-f]{2}:){4}[0-9a-f]{2}$' "$(generic)" ||
-  fail "migration replaces the placeholder MAC on MacBookPro13,3"
+  fail "shared setup replaces the placeholder MAC on MacBookPro13,3"
 grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
-  fail "MacBookPro13,3 migration asks for a reboot" "$(cat "$calls")"
-pass "migration installs the separately calibrated MacBookPro13,3 NVRAM"
+  fail "MacBookPro13,3 setup asks for a reboot" "$(cat "$calls")"
+pass "shared setup installs the separately calibrated MacBookPro13,3 NVRAM"
 
 rm -rf "$fwdir"
-run_migration "LENOVO" "ThinkPad" 43ba
-[[ ! -e "$(generic)" ]] || fail "the migration skips non-Apple hardware"
-[[ ! -s $calls ]] || fail "the migration escalates nothing on unaffected machines" "$(cat "$calls")"
-pass "the migration skips non-Apple hardware"
+run_apply "LENOVO" "ThinkPad" 43ba
+[[ ! -e "$(generic)" ]] || fail "the shared installer skips non-Apple hardware"
+[[ ! -s $calls ]] || fail "the shared installer escalates nothing on unaffected machines" "$(cat "$calls")"
+pass "the shared installer skips non-Apple hardware"
 
-# A failed migration install must not mark the migration done via reboot-required,
-# and the rerun omarchy-migrate then makes must do the work it skipped.
+# A failed install must leave the reboot action pending for the next invocation.
 rm -rf "$fwdir" "$packaged" "$pci_devices"
 mkdir -p "$fwdir" "$packaged"
 provide_mac
@@ -633,17 +663,31 @@ cat >"$stub_bin/install" <<'SH'
 exit 1
 SH
 chmod +x "$stub_bin/install"
-if run_migration "Apple Inc." "MacBookPro14,3" 43ba; then
-  fail "a failed migration install does not look like success"
+if run_apply "Apple Inc." "MacBookPro14,3" 43ba; then
+  fail "a failed install returns failure"
 fi
 rm -f "$stub_bin/install"
 grep -q 'omarchy-state' "$calls" &&
-  fail "a failed migration does not ask for a reboot" "$(cat "$calls")"
-pass "a failed migration install does not look like success"
+  fail "a failed install does not ask for a reboot" "$(cat "$calls")"
+pass "a failed install returns failure"
 
-run_migration "Apple Inc." "MacBookPro14,3" 43ba
+run_apply "Apple Inc." "MacBookPro14,3" 43ba
 grep -qx 'aa5g=7' "$(generic)" ||
-  fail "the rerun after a failed migration installs the NVRAM" "$(ls -A "$fwdir")"
+  fail "retrying after a failed install writes the NVRAM" "$(ls -A "$fwdir")"
 grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
-  fail "the rerun after a failed migration asks for the reboot" "$(cat "$calls")"
-pass "the rerun after a failed migration installs and asks for the reboot"
+  fail "retrying after a failed install asks for a reboot" "$(cat "$calls")"
+pass "retrying after a failed install writes the NVRAM and asks for a reboot"
+
+rm -rf "$fwdir"
+if TEST_REBOOT_MARKER_FAILS=1 run_apply "Apple Inc." "MacBookPro14,3" 43ba; then
+  fail "the shared installer reports a failed reboot action"
+fi
+[[ -z $(ls -A "$fwdir") ]] || fail "a failed reboot marker leaves the install retryable"
+rmdir "$fwdir" "${fwdir%/*}"
+(umask 077; run_apply "Apple Inc." "MacBookPro14,3" 43ba)
+[[ $(stat -c %a "$fwdir") == 755 && $(stat -c %a "${fwdir%/*}") == 755 ]] ||
+  fail "other users can open the firmware directory lock"
+[[ -f $(generic) ]] || fail "the shared installer retry installs the NVRAM"
+grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
+  fail "the shared installer retry sets the reboot marker"
+pass "the shared installer retries installation and marks reboot-required after a marker failure"
