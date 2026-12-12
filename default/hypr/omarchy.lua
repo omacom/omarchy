@@ -8,7 +8,8 @@ local require_optional = require("default.hypr.require_optional")
 if not o.tiny() then
   require("default.hypr.autostart")
 end
--- Before any monitor rule, so every one of them passes through it.
+-- Let wide-gamut choose the color before monitor-rules fills other fields.
+require("default.hypr.monitor-rules")
 require("default.hypr.wide-gamut")
 require("default.hypr.monitors")
 require("default.hypr.monitor-workspaces")
