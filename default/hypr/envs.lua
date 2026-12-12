@@ -4,18 +4,38 @@ local paths = require("default.hypr.paths")
 require("default.hypr.gum")
 
 -- Pick the cursor variant before Hyprland starts its Wayland and XWayland apps.
-local function shellQuote(value)
-  return "'" .. value:gsub("'", "'\\''") .. "'"
-end
-
 local cursorTheme = "capitaine-cursors"
 local colorsFile = paths.state_home .. "/omarchy/current/theme/colors.toml"
-local modeCommand = io.popen(
-  "omarchy-theme-color --file " .. shellQuote(colorsFile) .. " mode 2>/dev/null"
-)
-if modeCommand then
-  if modeCommand:read("*l") == "dark" then cursorTheme = "capitaine-cursors-light" end
-  modeCommand:close()
+local colors = {}
+local colorsFileHandle = io.open(colorsFile, "r")
+if colorsFileHandle then
+  for line in colorsFileHandle:lines() do
+    local key, value = line:match('^%s*([%w_-]+)%s*=%s*["\']([^"\']+)["\']')
+    if key then colors[key] = value end
+  end
+  colorsFileHandle:close()
+end
+
+local mode = colors.mode or colors.theme_type
+if mode ~= "light" and mode ~= "dark" then
+  local marker = io.open(paths.state_home .. "/omarchy/current/theme/light.mode", "r")
+  if marker then
+    marker:close()
+    mode = "light"
+  else
+    local background = colors.background or colors.color0
+    if background == "color0" then background = colors.color0 end
+    if type(background) == "string" and background:match("^#%x%x%x%x%x%x$") then
+      local hex = background:sub(2)
+      local luminance = tonumber(hex:sub(1, 2), 16) + tonumber(hex:sub(3, 4), 16) + tonumber(hex:sub(5, 6), 16)
+      mode = luminance > 382 and "light" or "dark"
+    else
+      mode = "dark"
+    end
+  end
+end
+if mode == "dark" then
+  cursorTheme = "capitaine-cursors-light"
 end
 hl.env("XCURSOR_THEME", cursorTheme)
 
