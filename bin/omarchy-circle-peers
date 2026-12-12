@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=List configured Circle peer names for shell completion
+
+set -e
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+if [[ -s $CIRCLE_CONFIG ]]; then
+  jq -r '.peers // {} | to_entries[] | select((.value.removed // false) != true) | .key' "$CIRCLE_CONFIG" 2>/dev/null | sort
+fi

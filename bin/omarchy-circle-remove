@@ -1,0 +1,79 @@
+#!/bin/bash
+
+# omarchy:summary=Remove a peer from your Circle and revoke its access
+# omarchy:args=<name>
+# omarchy:complete=omarchy-circle-peers
+# omarchy:examples=omarchy circle remove nyc-a2
+
+set -e
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  cat <<'EOF'
+Usage: omarchy circle remove <name>
+
+Removes a peer from Circle, closes any active SSH ControlMaster socket,
+removes its pinned host key, revokes its circle:<name>
+entry in ~/.ssh/authorized_keys, and warns if the same key fingerprint is still
+authorized under another line (such as github:<user>).
+EOF
+  exit 0
+fi
+
+if (( $# != 1 )); then
+  echo "Usage: omarchy circle remove <name>" >&2
+  exit 2
+fi
+
+SLUG="$1"
+if ! circle_valid_slug "$SLUG"; then
+  echo "omarchy-circle-remove: invalid peer name '$SLUG'." >&2
+  exit 2
+fi
+
+circle_ensure_config
+if ! circle_peer_exists "$SLUG"; then
+  echo "omarchy-circle-remove: peer '$SLUG' is not in Circle." >&2
+  exit 1
+fi
+
+PEER_KEY_FP=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_key_fp // ""' "$CIRCLE_CONFIG")
+AUTH_BIN="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
+
+circle_ssh_close "$SLUG"
+
+circle_lock_acquire
+"$AUTH_BIN" remove-tag --tag "circle:$SLUG"
+
+circle_known_hosts_remove "$SLUG"
+
+now=$(date +%s)
+cur_ts=$(jq -r --arg s "$SLUG" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
+if (( now <= cur_ts )); then
+  now=$(( cur_ts + 1 ))
+fi
+
+circle_jq_update --arg s "$SLUG" --argjson ts "$now" '
+  .peers[$s] = {removed: true, updated_at: $ts}
+'
+
+circle_render_ssh_config
+circle_lock_release
+"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
+circle_run_plugin_hooks reconcile "$SLUG"
+circle_notify_shell
+
+echo "Removed $SLUG from Circle."
+
+if [[ -n $PEER_KEY_FP ]]; then
+  residual=$("$AUTH_BIN" find-fingerprint "$PEER_KEY_FP" || true)
+  if [[ -n $residual ]]; then
+    echo >&2
+    echo "Warning: the same SSH key ($PEER_KEY_FP) is still authorized in ~/.ssh/authorized_keys:" >&2
+    while IFS= read -r line; do
+      echo "  $line" >&2
+    done <<<"$residual"
+    echo "Revoke those lines too (or remove the key from GitHub and run 'omarchy security ssh sync') to fully cut off access." >&2
+  fi
+fi

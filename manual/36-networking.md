@@ -113,6 +113,14 @@ The terminal equivalent is `omarchy tailscale send <machine> [file...]`. Files s
 
 Installing it also adds a web app for the Tailscale admin console.
 
+## Circle
+
+Circle is your curated ring of trusted computers — your laptop, desktop, workstation, or cloud server — built on SSH without trusting every device on a shared network or tailnet. Enable the top-bar widget with `omarchy plugin enable omarchy.circle`, or drive everything from the `omarchy circle` commands.
+
+Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to pick from your online Linux Tailscale machines, nearby `.local` computers on the same Wi-Fi, or any SSH hostname. Machines added over Tailscale or a public address work from anywhere. Circle checks for a Tailscale route when you add a nearby machine. If it can only reach the machine on your local network, it marks it _LAN only_.
+
+Every machine in your Circle has SSH access to every other machine in your Circle. Adding or removing a machine on one computer automatically propagates the updated list to the rest of your Circle (and offline machines catch up automatically via `omarchy circle refresh` when they come back online). Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
+
 ## Other VPNs
 
 Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.

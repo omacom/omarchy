@@ -1,0 +1,149 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Discover Tailscale and local-network (.local) candidate machines for Circle
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+circle_ensure_config
+
+TS_JSON="{}"
+if ts_out=$(circle_tailscale_status_json); then
+  TS_JSON="$ts_out"
+fi
+
+AVAHI_OUT=$(timeout 2 avahi-browse -rtkp _ssh._tcp 2>/dev/null || true)
+
+SELF_HOST=$(uname -n 2>/dev/null | tr '[:upper:]' '[:lower:]')
+
+python3 - "$CIRCLE_CONFIG" "$SELF_HOST" "$TS_JSON" "$AVAHI_OUT" <<'PY'
+import json
+import re
+import sys
+
+cfg_path, self_host, ts_raw, avahi_raw = sys.argv[1:5]
+self_short = self_host.split(".")[0]
+
+try:
+    with open(cfg_path, "r", encoding="utf-8") as fh:
+        cfg = json.load(fh)
+except Exception:
+    cfg = {}
+
+existing_names = set()
+existing_addrs = set()
+for slug, peer in (cfg.get("peers") or {}).items():
+    if not isinstance(peer, dict) or peer.get("removed"):
+        continue
+    existing_names.add(slug.lower())
+    for key in ("tailscale_ip", "ssh_host", "lan_host"):
+        val = str(peer.get(key) or "").strip().lower().rstrip(".")
+        if val:
+            existing_addrs.add(val)
+            existing_names.add(val.split(".")[0])
+    dns = str(peer.get("tailscale_dns") or "").strip().lower().rstrip(".")
+    if dns:
+        existing_addrs.add(dns)
+        existing_names.add(dns.split(".")[0])
+
+try:
+    ts = json.loads(ts_raw)
+except Exception:
+    ts = {}
+
+def first_ipv4(ips):
+    if not isinstance(ips, list):
+        return ""
+    for ip in ips:
+        s = str(ip or "").strip()
+        if re.match(r"^\d+\.\d+\.\d+\.\d+$", s):
+            return s
+    return str(ips[0]).strip() if ips else ""
+
+self_ts_ip = first_ipv4(((ts.get("Self") or {}).get("TailscaleIPs")) or [])
+self_ts_dns = str((ts.get("Self") or {}).get("DNSName") or "").strip().lower().rstrip(".")
+if self_ts_dns:
+    existing_names.add(self_ts_dns.split(".")[0])
+if self_short:
+    existing_names.add(self_short)
+
+candidates = []
+seen_short = set()
+
+for node in ((ts.get("Peer") or {}).values()):
+    if not isinstance(node, dict) or node.get("Online") is not True:
+        continue
+    if str(node.get("OS") or "").lower() != "linux":
+        continue
+    ip = first_ipv4(node.get("TailscaleIPs") or [])
+    dns = str(node.get("DNSName") or "").strip().lower().rstrip(".")
+    host_name = str(node.get("HostName") or "").strip().lower()
+    short = dns.split(".")[0] if dns else host_name.split(".")[0]
+    if not short or not ip or ip == self_ts_ip:
+        continue
+    if short in existing_names or ip.lower() in existing_addrs or (dns and dns in existing_addrs):
+        continue
+    if host_name and host_name in existing_names:
+        continue
+    seen_short.add(short)
+    if host_name:
+        seen_short.add(host_name.split(".")[0])
+    candidates.append({
+        "name": short,
+        "hostName": host_name or short,
+        "target": short,
+        "ip": ip,
+        "subtitle": ip,
+        "via": "tailscale",
+        "reach": "anywhere",
+    })
+
+lan_by_host = {}
+for line in avahi_raw.splitlines():
+    if not line.startswith("=;"):
+        continue
+    parts = line.split(";")
+    if len(parts) < 9:
+        continue
+    proto = parts[2]
+    mdns_host = parts[6].strip().lower().rstrip(".")
+    ip = parts[7].strip()
+    port_str = parts[8].strip()
+    if not mdns_host.endswith(".local") or not ip:
+        continue
+    short = mdns_host[:-len(".local")].split(".")[0]
+    if not short or short in existing_names or short in seen_short:
+        continue
+    if mdns_host in existing_addrs or ip.lower() in existing_addrs:
+        continue
+    try:
+        port = int(port_str)
+    except ValueError:
+        port = 22
+    prev = lan_by_host.get(mdns_host)
+    if prev is None or (proto == "IPv4" and prev["proto"] != "IPv4"):
+        lan_by_host[mdns_host] = {
+            "proto": proto,
+            "name": short,
+            "host": mdns_host,
+            "ip": ip,
+            "port": port,
+        }
+
+for entry in sorted(lan_by_host.values(), key=lambda e: e["name"]):
+    target = entry["host"] if entry["port"] == 22 else f'{entry["host"]}:{entry["port"]}'
+    candidates.append({
+        "name": entry["name"],
+        "hostName": entry["host"],
+        "target": target,
+        "ip": entry["ip"],
+        "subtitle": f'{entry["host"]} · LAN only',
+        "via": "lan",
+        "reach": "local",
+    })
+
+candidates.sort(key=lambda c: (0 if c["reach"] == "anywhere" else 1, c["name"]))
+print(json.dumps(candidates))
+PY

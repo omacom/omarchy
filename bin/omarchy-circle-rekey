@@ -1,0 +1,86 @@
+#!/bin/bash
+
+# omarchy:summary=Refresh this machine's SSH key in Circle after a TPM reset or key change
+# omarchy:args=[--ensure-tpm]
+# omarchy:examples=omarchy circle rekey | omarchy circle rekey --ensure-tpm
+
+set -e
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+ENSURE_TPM=0
+
+while (( $# > 0 )); do
+  case "$1" in
+  --ensure-tpm)
+    ENSURE_TPM=1
+    ;;
+  -h | --help)
+    cat <<'EOF'
+Usage: omarchy circle rekey [--ensure-tpm]
+
+Re-reads this machine's SSH public key (preferring your machine's TPM key),
+updates ~/.config/omarchy/circle.json, closes cached SSH ControlMaster
+sockets, and regenerates ~/.config/omarchy/circle/ssh_config.
+
+Options:
+  --ensure-tpm   Run 'omarchy security ssh key' first to create/verify a TPM key
+EOF
+    exit 0
+    ;;
+  *)
+    echo "omarchy-circle-rekey: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
+
+if (( ENSURE_TPM )); then
+  "$OMARCHY_PATH/bin/omarchy-security-ssh-key" >/dev/null
+fi
+
+circle_ensure_config
+circle_detect_self_identity
+
+if [[ -z $CIRCLE_SELF_PUBKEY ]]; then
+  echo "omarchy-circle-rekey: no usable SSH public key found for this machine." >&2
+  exit 1
+fi
+
+circle_ssh_close_all
+
+now=$(date +%s)
+cur_self_ts=$(jq -r '.self.updated_at // 0' "$CIRCLE_CONFIG")
+if (( now <= cur_self_ts )); then
+  now=$(( cur_self_ts + 1 ))
+fi
+
+circle_jq_update \
+  --arg pubkey "$CIRCLE_SELF_PUBKEY" \
+  --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
+  --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
+  --argjson ts "$now" \
+  '
+  .self.ssh_pubkey = $pubkey |
+  .self.identity_file = $id_file |
+  .self.identity_agent = $id_agent |
+  .self.updated_at = $ts |
+  .peers |= with_entries(
+    .value.identity_file = "" |
+    .value.identity_agent = ""
+  )
+  '
+
+circle_render_ssh_config
+"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
+circle_notify_shell
+
+fp=$(circle_pubkey_fingerprint "$CIRCLE_SELF_PUBKEY")
+echo "Updated Circle identity for $(jq -r '.self.name' "$CIRCLE_CONFIG"):"
+echo "  Key:         $fp"
+echo "  Identity:    ${CIRCLE_SELF_IDENTITY_FILE:-default}"
+if [[ -n $CIRCLE_SELF_IDENTITY_AGENT ]]; then
+  echo "  Agent:       $CIRCLE_SELF_IDENTITY_AGENT"
+fi
+echo "  Closed cached ControlMaster sockets and regenerated $CIRCLE_SSH_CONFIG."

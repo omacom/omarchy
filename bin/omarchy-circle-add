@@ -1,0 +1,513 @@
+#!/bin/bash
+
+# omarchy:summary=Add a machine to your Circle over Tailscale, local network (.local), or SSH
+# omarchy:args=<host> [--name <slug>] [--user <user>] [--port <port>] [--via tailscale|lan|ssh] [--pubkey <key>]
+# omarchy:examples=omarchy circle add nyc-a2 | omarchy circle add desktop.local | omarchy circle add cph-spark1 --name spark
+
+set -e
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy circle add <host> [options]
+
+Adds a machine to your Circle over Tailscale, local network (.local), or SSH.
+Pins its host key, authorizes mutual SSH access across the Circle, and syncs
+the updated Circle membership to reachable machines.
+
+Options:
+  --name <slug>       Override peer name in Circle
+  --user <user>       Override SSH username
+  --port <port>       Override SSH port (default: 22 or ~/.ssh/config)
+  --via <transit>     Force transit: tailscale, lan, or ssh (default: auto)
+  --pubkey <key>      Peer SSH public key (if not readable on peer)
+  -h, --help          Show this help
+EOF
+}
+
+TARGET_ARG=""
+SLUG=""
+SSH_USER=""
+SSH_PORT=""
+VIA_OVERRIDE=""
+PEER_PUBKEY_OVERRIDE=""
+
+while (( $# > 0 )); do
+  case "$1" in
+  --name)
+    shift
+    SLUG="${1:-}"
+    ;;
+  --name=*)
+    SLUG="${1#--name=}"
+    ;;
+  --user)
+    shift
+    SSH_USER="${1:-}"
+    ;;
+  --user=*)
+    SSH_USER="${1#--user=}"
+    ;;
+  --port)
+    shift
+    SSH_PORT="${1:-}"
+    ;;
+  --port=*)
+    SSH_PORT="${1#--port=}"
+    ;;
+  --via)
+    shift
+    VIA_OVERRIDE="${1:-}"
+    ;;
+  --via=*)
+    VIA_OVERRIDE="${1#--via=}"
+    ;;
+  --pubkey)
+    shift
+    PEER_PUBKEY_OVERRIDE="${1:-}"
+    ;;
+  --pubkey=*)
+    PEER_PUBKEY_OVERRIDE="${1#--pubkey=}"
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --)
+    shift
+    if (( $# > 0 )); then
+      if [[ -n $TARGET_ARG ]]; then
+        echo "omarchy-circle-add: unexpected extra argument '$1'." >&2
+        exit 2
+      fi
+      TARGET_ARG="$1"
+      shift
+    fi
+    if (( $# > 0 )); then
+      echo "omarchy-circle-add: unexpected extra argument '$1'." >&2
+      exit 2
+    fi
+    break
+    ;;
+  -*)
+    echo "omarchy-circle-add: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  *)
+    if [[ -n $TARGET_ARG ]]; then
+      echo "omarchy-circle-add: unexpected extra argument '$1'." >&2
+      exit 2
+    fi
+    TARGET_ARG="$1"
+    ;;
+  esac
+  shift
+done
+
+if [[ -z $TARGET_ARG ]]; then
+  usage >&2
+  exit 2
+fi
+
+RAW_HOST="$TARGET_ARG"
+if [[ $TARGET_ARG == *@* ]]; then
+  [[ -n $SSH_USER ]] || SSH_USER="${TARGET_ARG%%@*}"
+  RAW_HOST="${TARGET_ARG#*@}"
+fi
+# Support host:port syntax for non-IPv6 inputs (e.g. beelink:2222).
+if [[ $RAW_HOST == *:* && $RAW_HOST != *:*:* ]]; then
+  maybe_port="${RAW_HOST##*:}"
+  if circle_valid_port "$maybe_port"; then
+    [[ -n $SSH_PORT ]] || SSH_PORT="$maybe_port"
+    RAW_HOST="${RAW_HOST%:*}"
+  fi
+fi
+
+if [[ -n $VIA_OVERRIDE && $VIA_OVERRIDE != "tailscale" && $VIA_OVERRIDE != "ssh" && $VIA_OVERRIDE != "lan" ]]; then
+  echo "omarchy-circle-add: --via must be 'tailscale', 'lan', or 'ssh'." >&2
+  exit 2
+fi
+
+if [[ -n $PEER_PUBKEY_OVERRIDE ]]; then
+  if ! PEER_PUBKEY_OVERRIDE=$(circle_canonical_pubkey "$PEER_PUBKEY_OVERRIDE"); then
+    echo "omarchy-circle-add: invalid --pubkey value." >&2
+    exit 2
+  fi
+fi
+
+# Inspect ~/.ssh/config for alias defaults before deciding host/user/port.
+SSH_CFG_HOST=""
+SSH_CFG_USER=""
+SSH_CFG_PORT=""
+if ssh_g=$(ssh -G "$RAW_HOST" 2>/dev/null); then
+  while read -r opt val; do
+    case "$opt" in
+    hostname) SSH_CFG_HOST="$val" ;;
+    user) SSH_CFG_USER="$val" ;;
+    port) SSH_CFG_PORT="$val" ;;
+    esac
+  done <<<"$ssh_g"
+fi
+
+# Auto-detect Tailscale, local network (.local / RFC1918), or direct SSH.
+VIA="ssh"
+TAILSCALE_IP=""
+TAILSCALE_DNS=""
+TAILSCALE_SSH="false"
+LAN_HOST=""
+CONNECT_ADDR="${SSH_CFG_HOST:-$RAW_HOST}"
+DEFAULT_SLUG=""
+
+if [[ $VIA_OVERRIDE != "ssh" && $VIA_OVERRIDE != "lan" ]]; then
+  ts_match=""
+  if ts_match=$(circle_tailscale_lookup "$RAW_HOST") ||
+    { [[ -n $SSH_CFG_HOST && $SSH_CFG_HOST != "$RAW_HOST" ]] && ts_match=$(circle_tailscale_lookup "$SSH_CFG_HOST"); }; then
+    VIA="tailscale"
+    TAILSCALE_IP=$(jq -r '.ip // ""' <<<"$ts_match")
+    TAILSCALE_DNS=$(jq -r '.dns_name // ""' <<<"$ts_match")
+    TAILSCALE_SSH=$(jq -r '.tailscale_ssh // false' <<<"$ts_match")
+    ts_short=$(jq -r '.short_name // ""' <<<"$ts_match")
+    if [[ -n $TAILSCALE_IP ]]; then
+      CONNECT_ADDR="$TAILSCALE_IP"
+    elif [[ -n $TAILSCALE_DNS ]]; then
+      CONNECT_ADDR="$TAILSCALE_DNS"
+    fi
+    if [[ -n $ts_short ]]; then
+      DEFAULT_SLUG=$(circle_sanitize_slug "$ts_short")
+    fi
+  elif [[ $VIA_OVERRIDE == "tailscale" ]]; then
+    echo "omarchy-circle-add: '$RAW_HOST' was not found in 'tailscale status --json'." >&2
+    exit 1
+  fi
+fi
+
+if [[ $VIA == "ssh" ]]; then
+  if [[ $VIA_OVERRIDE == "lan" ]] || { [[ -z $VIA_OVERRIDE ]] && { circle_is_local_host "$RAW_HOST" || circle_is_local_host "$CONNECT_ADDR"; }; }; then
+    VIA="lan"
+    LAN_HOST="$CONNECT_ADDR"
+  fi
+fi
+
+if [[ -z $SLUG ]]; then
+  if [[ -n $DEFAULT_SLUG ]]; then
+    SLUG="$DEFAULT_SLUG"
+  else
+    SLUG=$(circle_sanitize_slug "$RAW_HOST")
+  fi
+fi
+
+[[ -n $SSH_USER ]] || SSH_USER="${SSH_CFG_USER:-$USER}"
+[[ -n $SSH_PORT ]] || SSH_PORT="${SSH_CFG_PORT:-22}"
+
+if ! circle_valid_slug "$SLUG"; then
+  echo "omarchy-circle-add: invalid peer name '$SLUG'. Use lowercase letters, digits, '.', '_' or '-'." >&2
+  exit 2
+fi
+if ! circle_valid_user "$SSH_USER"; then
+  echo "omarchy-circle-add: invalid SSH user '$SSH_USER'." >&2
+  exit 2
+fi
+if ! circle_valid_port "$SSH_PORT"; then
+  echo "omarchy-circle-add: invalid SSH port '$SSH_PORT'." >&2
+  exit 2
+fi
+if ! circle_valid_host "$CONNECT_ADDR"; then
+  echo "omarchy-circle-add: invalid host address '$CONNECT_ADDR'." >&2
+  exit 2
+fi
+
+circle_ensure_config
+circle_detect_self_identity "$RAW_HOST"
+
+# Scan host key: pin silently on first add (TOFU), refuse loudly if an already-pinned key changed.
+scan_host_key() {
+  local address="$1" line
+  line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ed25519 "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
+  if [[ -z $line ]]; then
+    line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ecdsa,rsa "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
+  fi
+  printf '%s\n' "$line"
+}
+
+SCANNED_HOST_KEY=$(scan_host_key "$CONNECT_ADDR")
+if [[ -z $SCANNED_HOST_KEY ]] || ! circle_valid_pubkey "$SCANNED_HOST_KEY"; then
+  echo "omarchy-circle-add: could not read SSH host key from $CONNECT_ADDR:$SSH_PORT." >&2
+  exit 1
+fi
+HOST_KEY_FP=$(circle_pubkey_fingerprint "$SCANNED_HOST_KEY")
+
+EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
+if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
+  echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
+  echo "  Pinned:  $(circle_pubkey_fingerprint "$EXISTING_PIN")" >&2
+  echo "  Scanned: $HOST_KEY_FP" >&2
+  echo "Refusing to overwrite the pinned host key. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+  exit 1
+fi
+
+# Stage host key into a temporary known_hosts file until the SSH probe succeeds.
+PROBE_DIR=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/add.XXXXXX")
+staged_authorization=0
+cleanup() {
+  if (( staged_authorization )); then
+    if ! circle_sync_peer_authorized_keys "$SLUG"; then
+      echo "omarchy-circle-add: could not restore the authorized keys for '$SLUG'." >&2
+    fi
+  fi
+  rm -rf -- "$PROBE_DIR"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+printf 'circle-%s %s\n' "$SLUG" "$SCANNED_HOST_KEY" >"$PROBE_DIR/known_hosts"
+chmod 600 "$PROBE_DIR/known_hosts"
+
+build_probe_ssh_args() {
+  local id_file="$1" id_agent="$2"
+  PROBE_SSH_ARGS=(
+    -F /dev/null
+    -o "HostKeyAlias=circle-$SLUG"
+    -o "UserKnownHostsFile=$PROBE_DIR/known_hosts"
+    -o "StrictHostKeyChecking=yes"
+    -o "ForwardAgent=no"
+    -o "BatchMode=yes"
+    -o "ConnectTimeout=8"
+    -p "$SSH_PORT"
+  )
+  if [[ -n $id_file ]]; then
+    PROBE_SSH_ARGS+=(-o "IdentityFile=$id_file" -o "IdentitiesOnly=yes")
+  fi
+  if [[ -n $id_agent ]]; then
+    PROBE_SSH_ARGS+=(-o "IdentityAgent=$id_agent")
+  fi
+}
+
+PROBE_SCRIPT=$(cat <<'PROBE'
+pubkey=""
+if [ -r "$HOME/.ssh/id_tpm.pub" ]; then
+  pubkey=$(head -n1 "$HOME/.ssh/id_tpm.pub")
+elif [ -r "$HOME/.ssh/id_ed25519.pub" ]; then
+  pubkey=$(head -n1 "$HOME/.ssh/id_ed25519.pub")
+fi
+printf 'pubkey=%s\n' "$pubkey"
+lan_name=""
+if command -v avahi-daemon >/dev/null 2>&1 || [ -e /var/run/avahi-daemon/socket ]; then
+  lan_name="$(uname -n | tr '[:upper:]' '[:lower:]').local"
+fi
+printf 'lan_host=%s\n' "$lan_name"
+ts_ip=""
+if command -v tailscale >/dev/null 2>&1; then
+  ts_ip=$(tailscale ip -4 2>/dev/null | head -n1 || true)
+fi
+printf 'ts_ip=%s\n' "$ts_ip"
+PROBE
+)
+
+build_probe_ssh_args "$CIRCLE_SELF_IDENTITY_FILE" "$CIRCLE_SELF_IDENTITY_AGENT"
+
+if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" 'sh -s' <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
+  probe_ok=0
+  # If the preferred TPM key is not yet authorized on this peer, try fallback
+  # IdentityFiles configured in ~/.ssh/config for this host.
+  if grep -q "Permission denied" "$PROBE_DIR/probe.err" && [[ -n ${ssh_g:-} ]]; then
+    while read -r opt val; do
+      [[ $opt == "identityfile" ]] || continue
+      expanded="${val/#\~/$HOME}"
+      [[ -r $expanded ]] || continue
+      [[ $expanded == "$CIRCLE_SELF_IDENTITY_FILE" || "$expanded.pub" == "$CIRCLE_SELF_IDENTITY_FILE" ]] && continue
+      build_probe_ssh_args "$expanded" ""
+      if PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" 'sh -s' <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
+        CIRCLE_SELF_IDENTITY_FILE="$expanded"
+        CIRCLE_SELF_IDENTITY_AGENT=""
+        probe_ok=1
+        break
+      fi
+    done <<<"$ssh_g"
+  fi
+  if (( ! probe_ok )); then
+    echo "omarchy-circle-add: SSH probe to $SSH_USER@$CONNECT_ADDR failed:" >&2
+    cat "$PROBE_DIR/probe.err" >&2
+    exit 1
+  fi
+fi
+
+PROBED_PUBKEY=""
+PROBED_LAN_HOST=""
+PROBED_TS_IP=""
+
+while IFS='=' read -r k v; do
+  case "$k" in
+  pubkey) PROBED_PUBKEY="$v" ;;
+  lan_host) circle_valid_host "$v" && PROBED_LAN_HOST="$v" ;;
+  ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
+  esac
+done <<<"$PROBE_OUT"
+
+if [[ -z $LAN_HOST && -n $PROBED_LAN_HOST ]]; then
+  LAN_HOST="$PROBED_LAN_HOST"
+fi
+
+# Keep the working LAN route unless the same machine is reachable through Tailscale.
+if [[ $VIA == "lan" && $VIA_OVERRIDE != "lan" && -n $PROBED_TS_IP ]]; then
+  if ts_match=$(circle_tailscale_lookup "$PROBED_TS_IP") &&
+    [[ $(jq -r '.ip' <<<"$ts_match") == "$PROBED_TS_IP" ]] &&
+    [[ $(scan_host_key "$PROBED_TS_IP") == "$SCANNED_HOST_KEY" ]]; then
+    VIA="tailscale"
+    TAILSCALE_IP="$PROBED_TS_IP"
+    TAILSCALE_DNS=$(jq -r '.dns_name' <<<"$ts_match")
+    TAILSCALE_SSH=$(jq -r '.tailscale_ssh' <<<"$ts_match")
+    CONNECT_ADDR="$TAILSCALE_IP"
+  fi
+fi
+
+if [[ $TAILSCALE_SSH == "true" ]]; then
+  echo "Warning: '$SLUG' has Tailscale SSH enabled." >&2
+  echo "Tailscale SSH bypasses ~/.ssh/authorized_keys, so Circle revocation will not block Tailscale SSH logins to it." >&2
+fi
+
+REACH="anywhere"
+if [[ $VIA == "lan" ]]; then
+  REACH="local"
+fi
+
+PEER_PUBKEY="$PEER_PUBKEY_OVERRIDE"
+if [[ -z $PEER_PUBKEY && -n $PROBED_PUBKEY ]]; then
+  PEER_PUBKEY=$(circle_canonical_pubkey "$PROBED_PUBKEY" 2>/dev/null || true)
+fi
+PEER_KEY_FP=""
+if [[ -n $PEER_PUBKEY ]]; then
+  PEER_KEY_FP=$(circle_pubkey_fingerprint "$PEER_PUBKEY")
+else
+  echo "omarchy-circle-add: could not read an SSH public key from '$SLUG'." >&2
+  echo "Run 'omarchy security ssh key' on '$SLUG' or pass --pubkey <key>." >&2
+  exit 1
+fi
+
+SSH_HOST_STORED=""
+if [[ $VIA == "ssh" ]]; then
+  SSH_HOST_STORED="$CONNECT_ADDR"
+fi
+
+# Record peer-specific identity only when it differs from self default.
+SELF_ID_FILE=$(jq -r '.self.identity_file // ""' "$CIRCLE_CONFIG")
+SELF_ID_AGENT=$(jq -r '.self.identity_agent // ""' "$CIRCLE_CONFIG")
+PROBE_ID_AGENT="${CIRCLE_SELF_IDENTITY_AGENT:-SSH_AUTH_SOCK}"
+PEER_ID_FILE=""
+PEER_ID_AGENT=""
+if [[ -n $CIRCLE_SELF_IDENTITY_FILE && $CIRCLE_SELF_IDENTITY_FILE != "$SELF_ID_FILE" ]]; then
+  PEER_ID_FILE="$CIRCLE_SELF_IDENTITY_FILE"
+fi
+if [[ $PROBE_ID_AGENT != "${SELF_ID_AGENT:-SSH_AUTH_SOCK}" ]]; then
+  PEER_ID_AGENT="$PROBE_ID_AGENT"
+fi
+
+circle_lock_acquire
+EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
+if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
+  circle_lock_release
+  echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
+  echo "  Pinned:  $(circle_pubkey_fingerprint "$EXISTING_PIN")" >&2
+  echo "  Scanned: $HOST_KEY_FP" >&2
+  echo "Refusing to overwrite the pinned host key. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+  exit 1
+fi
+if circle_peer_exists "$SLUG"; then
+  existing_pubkey=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+  if [[ -n $existing_pubkey && -n $PEER_PUBKEY && $existing_pubkey != "$PEER_PUBKEY" ]]; then
+    circle_lock_release
+    echo "omarchy-circle-add: SSH public key for '$SLUG' changed." >&2
+    echo "Refusing to authorize the new key automatically. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+    exit 1
+  fi
+fi
+
+if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd.service 2>/dev/null; then
+  # SSH setup requires an authorized key. Keep the roster unchanged until setup
+  # succeeds, and hold the lock so cleanup can use the current roster.
+  staged_authorization=1
+  printf '%s\n' "$PEER_PUBKEY" | "$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" replace-tag --tag "circle:$SLUG"
+  if ! "$OMARCHY_PATH/bin/omarchy-security-sshd" --existing-keys; then
+    echo "omarchy-circle-add: failed to enable local SSH server; run 'omarchy security sshd' so $SLUG can connect back." >&2
+    exit 1
+  fi
+fi
+
+circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
+
+now=$(date +%s)
+cur_ts=$(jq -r --arg s "$SLUG" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
+cur_removed=$(jq -r --arg s "$SLUG" '.peers[$s].removed // false' "$CIRCLE_CONFIG")
+replaced_at=0
+if [[ $cur_removed == "true" ]]; then
+  replaced_at="$cur_ts"
+fi
+if (( now <= cur_ts )); then
+  now=$(( cur_ts + 1 ))
+fi
+
+circle_jq_update \
+  --arg slug "$SLUG" \
+  --arg via "$VIA" \
+  --arg reach "$REACH" \
+  --arg ssh_host "$SSH_HOST_STORED" \
+  --arg lan_host "$LAN_HOST" \
+  --arg ts_ip "$TAILSCALE_IP" \
+  --arg ts_dns "$TAILSCALE_DNS" \
+  --arg ssh_user "$SSH_USER" \
+  --argjson ssh_port "$SSH_PORT" \
+  --arg host_key "$SCANNED_HOST_KEY" \
+  --arg host_fp "$HOST_KEY_FP" \
+  --arg pubkey "$PEER_PUBKEY" \
+  --arg key_fp "$PEER_KEY_FP" \
+  --arg id_file "$PEER_ID_FILE" \
+  --arg id_agent "$PEER_ID_AGENT" \
+  --argjson rep "$replaced_at" \
+  --argjson ts "$now" \
+  '
+  .peers[$slug] = (
+    (.peers[$slug] // {}) + {
+      via: $via,
+      reach: $reach,
+      ssh_host: $ssh_host,
+      lan_host: $lan_host,
+      tailscale_ip: $ts_ip,
+      tailscale_dns: $ts_dns,
+      ssh_user: $ssh_user,
+      ssh_port: $ssh_port,
+      host_key: $host_key,
+      host_key_fp: $host_fp,
+      ssh_pubkey: $pubkey,
+      ssh_key_fp: $key_fp,
+      identity_file: $id_file,
+      identity_agent: $id_agent,
+      replaced_at: (if $rep > 0 then $rep else (.peers[$slug].replaced_at // 0) end),
+      updated_at: $ts,
+      removed: false
+    }
+  )
+  '
+
+staged_authorization=0
+circle_sync_peer_authorized_keys "$SLUG"
+circle_render_ssh_config
+circle_lock_release
+
+circle_ensure_refresh_timer
+"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
+circle_run_plugin_hooks peer-added "$SLUG"
+circle_notify_shell
+
+reach_note=""
+if [[ $REACH == "local" ]]; then
+  reach_note=" · LAN only"
+fi
+echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
+echo "  Host key:    $HOST_KEY_FP"
+if [[ $VIA == "ssh" ]]; then
+  self_ssh_host=$(jq -r '.self.ssh_host // ""' "$CIRCLE_CONFIG")
+  if [[ -z $self_ssh_host ]] && ! circle_self_tailscale_ip >/dev/null 2>&1; then
+    echo "Note: this machine has no Tailscale IP or public ssh_host, so $SLUG may not be able to reach back outside your LAN." >&2
+  fi
+fi

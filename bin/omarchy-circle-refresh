@@ -1,0 +1,85 @@
+#!/bin/bash
+
+# omarchy:summary=Sync Circle membership (adds and removals) with online Circle machines
+# omarchy:args=[--quiet]
+# omarchy:examples=omarchy circle refresh | omarchy circle refresh --quiet
+
+set -euo pipefail
+
+if [[ -z ${OMARCHY_PATH:-} && -r /etc/profile.d/omarchy.sh ]]; then
+  source /etc/profile.d/omarchy.sh
+fi
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+QUIET=0
+MERGE_STDIN=0
+
+while (( $# > 0 )); do
+  case "$1" in
+  --quiet | -q) QUIET=1 ;;
+  --merge) MERGE_STDIN=1 ;;
+  -h | --help)
+    cat <<'EOF'
+Usage: omarchy circle refresh [--quiet]
+
+Exchanges the Circle machine list with reachable Circle machines over SSH so
+newly added or removed machines propagate across the ring, including machines
+that were offline when the change happened.
+EOF
+    exit 0
+    ;;
+  *)
+    echo "omarchy-circle-refresh: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
+
+if (( MERGE_STDIN )); then
+  circle_merge_roster
+  circle_ensure_refresh_timer
+  circle_export_roster
+  exit 0
+fi
+
+circle_ensure_config
+mapfile -t SLUGS < <(jq -r '.peers // {} | to_entries | sort_by(.key)[] | select((.value.removed // false) != true) | .key' "$CIRCLE_CONFIG")
+
+if (( ${#SLUGS[@]} == 0 )) || [[ ! -r $CIRCLE_SSH_CONFIG ]]; then
+  exit 0
+fi
+
+exchange_with_peers() {
+  local roster peer_out slug pin any_changed=0
+  roster=$(circle_export_roster)
+  for slug in "${SLUGS[@]}"; do
+    circle_peer_exists "$slug" || continue
+    pin=$(circle_known_hosts_get "$slug")
+    [[ -n $pin ]] || continue
+    # A reused SSH connection cannot check the current host pin.
+    if peer_out=$(ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 \
+      -o "HostKeyAlias=circle-$slug" -o "UserKnownHostsFile=\"$CIRCLE_KNOWN_HOSTS\"" \
+      -o GlobalKnownHostsFile=none -o StrictHostKeyChecking=yes -o ControlPath=none \
+      "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null); then
+      if [[ -n $peer_out ]] && circle_merge_roster "$slug" "$pin" <<<"$peer_out" 2>/dev/null; then
+        if (( CIRCLE_ROSTER_CHANGED )); then
+          any_changed=1
+          roster=$(circle_export_roster)
+        fi
+      fi
+      (( QUIET )) || echo "  $slug: synced"
+    else
+      (( QUIET )) || echo "  $slug: offline (skipped)"
+    fi
+  done
+  return $(( any_changed == 0 ? 1 : 0 ))
+}
+
+# Pass 1: bidirectional exchange with every online peer.
+# If we learned updates from a later peer, run one quick pass to propagate them.
+if exchange_with_peers; then
+  mapfile -t SLUGS < <(jq -r '.peers // {} | to_entries | sort_by(.key)[] | select((.value.removed // false) != true) | .key' "$CIRCLE_CONFIG")
+  QUIET=1 exchange_with_peers || true
+fi
