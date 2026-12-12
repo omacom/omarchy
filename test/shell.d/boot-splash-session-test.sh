@@ -374,3 +374,73 @@ for gone_at in 0 1; do
   [[ $result == "$gone_at" ]] || fail "the wait for a GPU ends once the session's /run is gone" "got: $result"
 done
 pass "the wait for a GPU ends once the session's /run is gone"
+
+# default/splash/stop restores the kernel console keymap in the real root
+# without disturbing a fast graphical handoff, and skips in the initramfs.
+vc_root="$test_tmp/vconsole-stop"
+mkdir -p "$vc_root/bin" "$vc_root/run"
+cat >"$vc_root/bin/loadkeys" <<SH
+#!/bin/sh
+printf 'loadkeys %s\n' "\$*" >>"$vc_root/calls"
+SH
+cat >"$vc_root/bin/systemctl" <<SH
+#!/bin/sh
+printf 'systemctl %s\n' "\$*" >>"$vc_root/calls"
+SH
+cat >"$vc_root/bin/pidof" <<'SH'
+#!/bin/sh
+exit 1
+SH
+chmod +x "$vc_root/bin/loadkeys" "$vc_root/bin/systemctl" "$vc_root/bin/pidof"
+
+sed -n '/^restore_vconsole_keymap() {/,/^}/p' "$ROOT/default/splash/stop" >"$vc_root/restore.sh"
+run_restore_vconsole() {
+  local fast=$1 vconsole=$2 cmdline=$3 initrd=$4
+  : >"$vc_root/calls"
+  PATH="$vc_root/bin:$PATH" \
+    OMARCHY_VCONSOLE="$vconsole" \
+    OMARCHY_CMDLINE="$cmdline" \
+    OMARCHY_VCONSOLE_TTY="$vc_root/tty0" \
+    OMARCHY_INITRD_RELEASE="$initrd" \
+    sh -c 'fast_handoff=$1; . "$2"; restore_vconsole_keymap' sh "$fast" "$vc_root/restore.sh"
+  cat "$vc_root/calls"
+}
+
+printf '# comment\n  KEYMAP="ru"\nXKBLAYOUT=ru,us\n' >"$vc_root/vconsole.conf"
+printf 'quiet splash\n' >"$vc_root/cmdline"
+
+out=$(run_restore_vconsole 1 "$vc_root/vconsole.conf" "$vc_root/cmdline" "$vc_root/no-initrd")
+[[ $out == "loadkeys -q -u -C $vc_root/tty0 -- ru" ]] ||
+  fail "fast graphical handoff loads the vconsole keymap without restarting systemd-vconsole-setup" "$out"
+
+out=$(run_restore_vconsole 0 "$vc_root/vconsole.conf" "$vc_root/cmdline" "$vc_root/no-initrd")
+expected=$(printf '%s\n' "loadkeys -q -u -C $vc_root/tty0 -- ru" "systemctl --no-block restart systemd-vconsole-setup.service")
+[[ $out == "$expected" ]] ||
+  fail "non-handoff stop loads the keymap and restarts systemd-vconsole-setup" "$out"
+
+printf 'quiet vconsole.keymap=de-latin1 vconsole.keymap_toggle=us vt.default_utf8=0' >"$vc_root/cmdline-override"
+out=$(run_restore_vconsole 1 "$vc_root/vconsole.conf" "$vc_root/cmdline-override" "$vc_root/no-initrd")
+[[ $out == "loadkeys -q -a -C $vc_root/tty0 -- de-latin1 us" ]] ||
+  fail "kernel cmdline vconsole.keymap, toggle, and vt.default_utf8 override vconsole.conf" "$out"
+
+touch "$vc_root/initrd-release"
+out=$(run_restore_vconsole 0 "$vc_root/vconsole.conf" "$vc_root/cmdline" "$vc_root/initrd-release")
+[[ -z $out ]] || fail "initramfs stop does not touch real-root vconsole setup" "$out"
+
+printf 'KEYMAP=../bad\n' >"$vc_root/vconsole-bad.conf"
+out=$(run_restore_vconsole 1 "$vc_root/vconsole-bad.conf" "$vc_root/cmdline" "$vc_root/no-initrd")
+[[ -z $out ]] || fail "malformed KEYMAP values are rejected before calling loadkeys" "$out"
+
+# End-to-end execution of default/splash/stop applies the configured keymap.
+: >"$vc_root/calls"
+PATH="$vc_root/bin:$PATH" \
+  OMARCHY_SPLASH_RUN="$vc_root/run" \
+  OMARCHY_SPLASH_ADOPT="$vc_root/no-adopt" \
+  OMARCHY_VCONSOLE="$vc_root/vconsole.conf" \
+  OMARCHY_CMDLINE="$vc_root/cmdline" \
+  OMARCHY_VCONSOLE_TTY="$vc_root/tty0" \
+  OMARCHY_INITRD_RELEASE="$vc_root/no-initrd" \
+  sh "$ROOT/default/splash/stop"
+[[ $(cat "$vc_root/calls") == "$expected" ]] ||
+  fail "running default/splash/stop end to end restores the console keymap" "$(cat "$vc_root/calls")"
+pass "default/splash/stop restores the real-root console keymap while preserving graphical handoff"

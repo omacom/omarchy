@@ -7,7 +7,98 @@
 # console stays in graphics mode with its keyboard off ("The handoff to the
 # desktop" in docs/boot-splash.md).
 
-run=/run/omarchy-splash
+run=${OMARCHY_SPLASH_RUN:-/run/omarchy-splash}
+adopt=${OMARCHY_SPLASH_ADOPT:-/run/omarchy-splash-hold/adopt}
+fast_handoff=0
+
+# While the boot splash holds tty1 in KD_GRAPHICS, systemd-vconsole-setup skips
+# applying the console keymap ("All allocated virtual consoles are busy"). Once
+# the splash is down in the real root, load the configured kernel keymap without
+# leaving KD_GRAPHICS so the graphical handoff stays flicker-free and text
+# consoles (tuigreet, getty, emergency/rescue shells) get the configured layout.
+restore_vconsole_keymap() {
+  local vconsole=${OMARCHY_VCONSOLE:-/etc/vconsole.conf}
+  local cmdline=${OMARCHY_CMDLINE:-/proc/cmdline}
+  local tty=${OMARCHY_VCONSOLE_TTY:-/dev/tty0}
+  local initrd=${OMARCHY_INITRD_RELEASE:-/etc/initrd-release}
+  local keymap="" keymap_toggle="" mode="-u" line key val cmdline_line tok
+
+  [ ! -e "$initrd" ] || return 0
+
+  if command -v loadkeys >/dev/null 2>&1 && { [ -c "$tty" ] || [ -n "${OMARCHY_VCONSOLE_TTY:-}" ]; }; then
+    if [ -r "$vconsole" ]; then
+      while IFS= read -r line || [ -n "$line" ]; do
+        line=${line#"${line%%[![:space:]]*}"}
+        case $line in
+          "" | "#"*) continue ;;
+          *=*) ;;
+          *) continue ;;
+        esac
+        key=${line%%=*}
+        val=${line#*=}
+        val=${val%"${val##*[![:space:]]}"}
+        case $val in
+          \"*\") val=${val#\"}; val=${val%\"} ;;
+          \'*\') val=${val#\'}; val=${val%\'} ;;
+        esac
+        case $key in
+          KEYMAP) keymap=$val ;;
+          KEYMAP_TOGGLE) keymap_toggle=$val ;;
+        esac
+      done <"$vconsole"
+    fi
+
+    if [ -r "$cmdline" ]; then
+      cmdline_line=""
+      IFS= read -r cmdline_line <"$cmdline" || [ -n "$cmdline_line" ]
+      set -f
+      for tok in $cmdline_line; do
+        case $tok in
+          vconsole.keymap=*)
+            val=${tok#vconsole.keymap=}
+            case $val in
+              \"*\") val=${val#\"}; val=${val%\"} ;;
+              \'*\') val=${val#\'}; val=${val%\'} ;;
+            esac
+            keymap=$val
+            ;;
+          vconsole.keymap_toggle=*)
+            val=${tok#vconsole.keymap_toggle=}
+            case $val in
+              \"*\") val=${val#\"}; val=${val%\"} ;;
+              \'*\') val=${val#\'}; val=${val%\'} ;;
+            esac
+            keymap_toggle=$val
+            ;;
+          vt.default_utf8=0) mode="-a" ;;
+          vt.default_utf8=1) mode="-u" ;;
+        esac
+      done
+      set +f
+    fi
+
+    case $keymap in
+      "" | -* | /* | *..* | *[[:space:]]*) keymap="" ;;
+    esac
+    case $keymap_toggle in
+      -* | /* | *..* | *[[:space:]]*) keymap_toggle="" ;;
+    esac
+
+    if [ -n "$keymap" ]; then
+      if [ -n "$keymap_toggle" ]; then
+        loadkeys -q "$mode" -C "$tty" -- "$keymap" "$keymap_toggle" 2>/dev/null || true
+      else
+        loadkeys -q "$mode" -C "$tty" -- "$keymap" 2>/dev/null || true
+      fi
+    fi
+  fi
+
+  # On non-graphical stops (multi-user, rescue, emergency) tty1 returns to text
+  # mode, so re-running systemd-vconsole-setup also applies console fonts.
+  if [ "$fast_handoff" != 1 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl --no-block restart systemd-vconsole-setup.service 2>/dev/null || true
+  fi
+}
 
 # Sends signal $1 to the splash's own processes among those named in the rest:
 # those systemd didn't start. The initramfs started them in the root cgroup,
@@ -34,11 +125,10 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
   # Tells the session not to start the splash again (see session).
   touch "$run/stopping"
   splashd=$(cat "$run/splashd.pid" 2>/dev/null)
-  fast_handoff=0
   if [ -n "$splashd" ] && [ "$(cat "/proc/$splashd/comm" 2>/dev/null)" = omarchy-splashd ]; then
     rm -f "$run/released"
     kill -TERM "$splashd" 2>/dev/null
-    if [ -e /run/omarchy-splash-hold/adopt ]; then
+    if [ -e "$adopt" ]; then
       fast_handoff=1
     fi
   else
@@ -109,4 +199,5 @@ if [ -e "$run/awake" ]; then
   done <"$run/awake"
   rm -f "$run/awake"
 fi
+restore_vconsole_keymap
 exit 0
