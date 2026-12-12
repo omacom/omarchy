@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 
-# omarchy:summary=Control a connected Shure MV7+ microphone's onboard DSP
+# omarchy:summary=Control a connected Shure MV7+ microphone's onboard DSP and LED
 # omarchy:group=audio
 # omarchy:subcommand=status [--json] — Show current MV7+ settings
 # omarchy:subcommand=mode [auto|manual] — Show or set Auto Level / Manual mode
@@ -14,10 +14,11 @@
 # omarchy:subcommand=compressor [off|light|medium|heavy] — Show or set Compressor (manual mode)
 # omarchy:subcommand=reverb [on|off|toggle|type|intensity|monitor] — Control Reverb settings
 # omarchy:subcommand=monitor <mic|playback> [0..100] — Show or set headphone monitor mix
+# omarchy:subcommand=led [off|mode|brightness|palette|color] — Control LED touch bar settings
 # omarchy:subcommand=preset <neutral|factory> — Apply Neutral (DSP off) or Factory Defaults
-# omarchy:examples=omarchy audio mv7plus status | omarchy audio mv7plus preset neutral | omarchy audio mv7plus hpf 75 | omarchy audio mv7plus denoiser on
+# omarchy:examples=omarchy audio mv7plus status | omarchy audio mv7plus led off | omarchy audio mv7plus hpf 75 | omarchy audio mv7plus denoiser on
 
-"""Read and control Shure MV7+ (14ed:1019) onboard DSP over /dev/hidraw."""
+"""Read and control Shure MV7+ (14ed:1019) onboard DSP and LED over /dev/hidraw."""
 
 import errno
 import fcntl
@@ -32,8 +33,16 @@ import time
 
 CMD_GET_FEAT = bytes([0x01, 0x02, 0x02])
 CMD_SET_FEAT = bytes([0x02, 0x02, 0x02])
+CMD_GET_LOCK = bytes([0x01, 0x02, 0x01])
+CMD_SET_LOCK = bytes([0x02, 0x02, 0x01])
 CMD_CONFIRM = bytes([0x01, 0x00, 0x00])
 RES_GET_FEAT = bytes([0x03, 0x02, 0x02])
+RES_GET_LOCK = bytes([0x03, 0x02, 0x01])
+
+LED_PAGE = 0x0C
+LED_SUB_PULSING_THEME = 0xA6  # Write-only: [0x00, 0xA6] aliases FEAT_LOCK on GET
+SHURE_DEFAULT_COLOR = "#b2ff33"
+BLACK_COLOR = "#000000"
 
 # (name, prefix, feat_hi, feat_lo, format, min_val, max_val)
 FEATURES = [
@@ -54,7 +63,18 @@ FEATURES = [
     ("playback_level",   0x03, 0x01, 0x86, "u8",      0,    100),
 ]
 
+# Readable page-0x0C LED features: (name, sub_addr, format, min_val, max_val)
+LED_FEATURES = [
+    ("led_behavior",      0xA4, "u8",  0, 2),
+    ("led_brightness",    0x42, "u8",  3, 6),
+    ("led_live_theme",    0x96, "u8",  0, 4),
+    ("led_solid_theme",   0xA5, "u8",  0, 1),
+    ("led_solid_color",   0xA2, "rgb", 0, 0),
+    ("led_pulsing_color", 0xA3, "rgb", 0, 0),
+]
+
 FEATURE_MAP = {f[0]: f for f in FEATURES}
+LED_FEATURE_MAP = {f[0]: f for f in LED_FEATURES}
 
 PRESETS = {
     "neutral": [
@@ -106,11 +126,18 @@ Usage: omarchy audio mv7plus [--json] <command> [args...]
   reverb monitor [on|off|toggle]          Show, set, or toggle Direct Monitor reverb
   monitor mic [0..100]                    Show or set headphone monitor Mic level (%)
   monitor playback [0..100]               Show or set headphone monitor Playback level (%)
+  led                                     Show current LED strip settings
+  led off                                 Black out the LED strip (Solid #000000, Low brightness)
+  led mode [off|live|pulsing|solid]       Show or set LED mode
+  led brightness [low|med|high|max]       Show or set LED brightness
+  led palette [default|seaside|space|fruity]  Show or set Live meter palette
+  led color [shure|#RRGGBB]               Show or set Solid/Pulsing LED color
   preset <neutral|factory>                Apply Neutral (DSP off) or Factory Defaults
 """
 
 INT_RE = re.compile(r"^-?[0-9]+$")
 FLOAT_RE = re.compile(r"^[0-9]+(?:\.[0-9]+)?$")
+HEX_COLOR_RE = re.compile(r"^#?([0-9a-fA-F]{6})$")
 
 
 class UsageError(Exception):
@@ -147,7 +174,7 @@ def build_packet(seq: int, hdr: int, cmd: bytes, payload: bytes) -> bytes:
     return pkt.ljust(64, b"\x00")
 
 
-def parse_response(buf: bytes):
+def parse_response(buf: bytes, expected_res: bytes = RES_GET_FEAT):
     if len(buf) < 18 or buf[2:4] != b"\x11\x22":
         return None
     total_len = buf[1]
@@ -157,9 +184,16 @@ def parse_response(buf: bytes):
     crc_got = (buf[total_len] << 8) | buf[total_len + 1]
     if crc_got != crc16_ansi(inner):
         return None
-    if buf[10:13] != RES_GET_FEAT:
+    if buf[10:13] != expected_res:
         return None
     return buf[13], (buf[14], buf[15]), buf[16:total_len]
+
+
+def normalize_hex_color(raw: str) -> str:
+    m = HEX_COLOR_RE.match(raw.strip())
+    if not m:
+        raise UsageError(f"color must be 'shure' or a hex color like #RRGGBB (got: {raw})")
+    return "#" + m.group(1).lower()
 
 
 def encode_value(fmt: str, value, min_val, max_val) -> bytes:
@@ -174,6 +208,9 @@ def encode_value(fmt: str, value, min_val, max_val) -> bytes:
     if fmt == "i16":
         iv = max(int(min_val), min(int(max_val), int(round(float(value)))))
         return struct.pack(">h", iv)
+    if fmt == "rgb":
+        hx = normalize_hex_color(str(value))[1:]
+        return bytes([0x00, int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)])
     raise ValueError(f"unsupported format: {fmt}")
 
 
@@ -184,7 +221,22 @@ def decode_value(fmt: str, raw: bytes):
         return round(struct.unpack(">H", raw[:2])[0] / 100.0, 1) if len(raw) >= 2 else None
     if fmt == "i16":
         return struct.unpack(">h", raw[:2])[0] if len(raw) >= 2 else None
+    if fmt == "rgb":
+        return f"#{raw[1]:02x}{raw[2]:02x}{raw[3]:02x}" if len(raw) >= 4 else None
     return None
+
+
+def derive_led_mode(st: dict):
+    beh = st.get("led_behavior")
+    if beh is None:
+        return None
+    if (
+        beh == 2
+        and st.get("led_solid_theme") == 1
+        and st.get("led_solid_color") == BLACK_COLOR
+    ):
+        return "off"
+    return {0: "live", 1: "pulsing", 2: "solid"}.get(beh)
 
 
 class MV7Plus:
@@ -223,7 +275,7 @@ class MV7Plus:
                 buf = os.read(self.fd, 64)
             except BlockingIOError:
                 continue
-            parsed = parse_response(buf)
+            parsed = parse_response(buf, RES_GET_FEAT)
             if parsed and parsed[0] == pfx and parsed[1] == feat:
                 return parsed[2]
         return None
@@ -243,20 +295,126 @@ class MV7Plus:
                 except BlockingIOError:
                     pass
 
+    def get_led(self, sub: int):
+        self.drain(5)
+        pkt = build_packet(self._next_seq(), 0x03, CMD_GET_LOCK, bytes([LED_PAGE, 0x00, sub]))
+        os.write(self.fd, pkt)
+        deadline = time.monotonic() + 0.35
+        while time.monotonic() < deadline:
+            r, _, _ = select.select([self.fd], [], [], 0.04)
+            if not r:
+                continue
+            try:
+                buf = os.read(self.fd, 64)
+            except BlockingIOError:
+                continue
+            parsed = parse_response(buf, RES_GET_LOCK)
+            if parsed and parsed[0] == LED_PAGE and parsed[1] == (0x00, sub):
+                return parsed[2]
+        return None
+
+    def set_led(self, sub: int, val: bytes):
+        self.drain(5)
+        pkt = build_packet(self._next_seq(), 0x00, CMD_SET_LOCK, bytes([LED_PAGE, 0x00, sub]) + val)
+        os.write(self.fd, pkt)
+        confirm = build_packet(self._next_seq(), 0x03, CMD_CONFIRM, b"")
+        os.write(self.fd, confirm)
+        for _ in range(2):
+            r, _, _ = select.select([self.fd], [], [], 0.04)
+            if r:
+                try:
+                    os.read(self.fd, 64)
+                except BlockingIOError:
+                    pass
+
     def set_named(self, name: str, value):
-        if name not in FEATURE_MAP:
-            raise ValueError(f"unknown feature: {name}")
-        _, pfx, f0, f1, fmt, mn, mx = FEATURE_MAP[name]
-        self.set_feat(pfx, (f0, f1), encode_value(fmt, value, mn, mx))
+        if name in FEATURE_MAP:
+            _, pfx, f0, f1, fmt, mn, mx = FEATURE_MAP[name]
+            self.set_feat(pfx, (f0, f1), encode_value(fmt, value, mn, mx))
+            return
+        if name in LED_FEATURE_MAP:
+            _, sub, fmt, mn, mx = LED_FEATURE_MAP[name]
+            self.set_led(sub, encode_value(fmt, value, mn, mx))
+            return
+        raise ValueError(f"unknown feature: {name}")
 
     def read_one(self, name: str):
-        if name not in FEATURE_MAP:
-            raise ValueError(f"unknown feature: {name}")
-        _, pfx, f0, f1, fmt, _, _ = FEATURE_MAP[name]
-        raw = self.get_feat(pfx, (f0, f1))
-        if raw is None:
-            raise TimeoutError(f"MV7+ did not confirm {name}")
-        return {name: decode_value(fmt, raw)}
+        if name in FEATURE_MAP:
+            _, pfx, f0, f1, fmt, _, _ = FEATURE_MAP[name]
+            raw = self.get_feat(pfx, (f0, f1))
+            if raw is None:
+                raise TimeoutError(f"MV7+ did not confirm {name}")
+            return {name: decode_value(fmt, raw)}
+        if name in LED_FEATURE_MAP:
+            _, sub, fmt, _, _ = LED_FEATURE_MAP[name]
+            raw = self.get_led(sub)
+            if raw is None:
+                raise TimeoutError(f"MV7+ did not confirm {name}")
+            return {name: decode_value(fmt, raw)}
+        raise ValueError(f"unknown feature: {name}")
+
+    def read_led_all(self, require_any: bool = False):
+        out = {}
+        got = 0
+        for name, sub, fmt, _, _ in LED_FEATURES:
+            raw = self.get_led(sub)
+            if raw is None:
+                out[name] = None
+            else:
+                out[name] = decode_value(fmt, raw)
+                got += 1
+        if require_any and got == 0:
+            raise TimeoutError("MV7+ did not reply for LED settings")
+        out["led_mode"] = derive_led_mode(out)
+        return out
+
+    def set_led_mode(self, mode: str):
+        if mode == "off":
+            self.set_named("led_solid_color", BLACK_COLOR)
+            self.set_named("led_solid_theme", 1)
+            self.set_named("led_behavior", 2)
+            self.set_named("led_brightness", 3)
+        elif mode == "live":
+            self.set_named("led_behavior", 0)
+        elif mode == "pulsing":
+            self.set_named("led_behavior", 1)
+        elif mode == "solid":
+            cur_theme = self.get_led(0xA5)
+            cur_color = self.get_led(0xA2)
+            # If leaving blackout (#000000 custom solid), restore Shure default so Solid is visible.
+            if (
+                cur_theme and cur_theme[0] == 1
+                and cur_color and decode_value("rgb", cur_color) == BLACK_COLOR
+            ):
+                self.set_named("led_solid_theme", 0)
+            self.set_named("led_behavior", 2)
+        else:
+            raise ValueError(f"unsupported LED mode: {mode}")
+        time.sleep(0.04)
+        return self.read_led_all(require_any=True)
+
+    def set_led_color(self, target, color_spec: str):
+        if target is None:
+            beh_raw = self.get_led(0xA4)
+            target = "pulsing" if (beh_raw and beh_raw[0] == 1) else "solid"
+
+        if color_spec == "shure":
+            if target == "pulsing":
+                self.set_led(LED_SUB_PULSING_THEME, bytes([0]))
+                # Sync pulsing RGB to Shure green so readback stays deterministic (0xA6 is write-only).
+                self.set_named("led_pulsing_color", SHURE_DEFAULT_COLOR)
+            else:
+                self.set_named("led_solid_theme", 0)
+        else:
+            hx = normalize_hex_color(color_spec)
+            if target == "pulsing":
+                self.set_named("led_pulsing_color", hx)
+                self.set_led(LED_SUB_PULSING_THEME, bytes([1]))
+            else:
+                self.set_named("led_solid_color", hx)
+                self.set_named("led_solid_theme", 1)
+        time.sleep(0.04)
+        return self.read_led_all(require_any=True)
 
     def toggle_named(self, name: str):
         if name not in FEATURE_MAP:
@@ -283,6 +441,7 @@ class MV7Plus:
                 out[name] = decode_value(fmt, raw)
         if len(missing) == len(FEATURES) or (require_complete and missing):
             raise TimeoutError(f"MV7+ did not reply for: {', '.join(missing[:3])}")
+        out.update(self.read_led_all(require_any=False))
         return out
 
     def apply_preset(self, name: str):
@@ -290,6 +449,14 @@ class MV7Plus:
             raise ValueError(f"unknown preset: {name}")
         for k, v in PRESETS[name]:
             self.set_named(k, v)
+        if name == "factory":
+            self.set_named("led_brightness", 4)
+            self.set_named("led_live_theme", 0)
+            self.set_named("led_solid_theme", 0)
+            self.set_named("led_solid_color", SHURE_DEFAULT_COLOR)
+            self.set_led(LED_SUB_PULSING_THEME, bytes([0]))
+            self.set_named("led_pulsing_color", SHURE_DEFAULT_COLOR)
+            self.set_named("led_behavior", 0)
         time.sleep(0.08)
         return self.read_all(require_complete=True)
 
@@ -363,6 +530,35 @@ def fmt_percent(val) -> str:
     return "unknown" if val is None else f"{val}%"
 
 
+def fmt_led_brightness(val) -> str:
+    return {3: "low", 4: "med", 5: "high", 6: "max"}.get(val, "unknown" if val is None else str(val))
+
+
+def fmt_led_palette(val) -> str:
+    return {0: "default", 1: "seaside", 2: "space", 3: "fruity", 4: "custom"}.get(
+        val, "unknown" if val is None else str(val)
+    )
+
+
+def fmt_led_summary(st: dict) -> str:
+    mode = st.get("led_mode") or derive_led_mode(st)
+    if mode is None:
+        return "unknown"
+    bright = fmt_led_brightness(st.get("led_brightness"))
+    if mode == "off":
+        return f"off (brightness {bright})"
+    if mode == "live":
+        return f"live ({fmt_led_palette(st.get('led_live_theme'))}, brightness {bright})"
+    if mode == "solid":
+        color = "shure" if st.get("led_solid_theme") == 0 else (st.get("led_solid_color") or "custom")
+        return f"solid ({color}, brightness {bright})"
+    if mode == "pulsing":
+        pcol = st.get("led_pulsing_color")
+        color = "shure" if pcol == SHURE_DEFAULT_COLOR else (pcol or "custom")
+        return f"pulsing ({color}, brightness {bright})"
+    return mode
+
+
 def format_status(dev: str, st: dict) -> str:
     lines = [
         f"Device:          Shure MV7+ ({dev})",
@@ -385,6 +581,7 @@ def format_status(dev: str, st: dict) -> str:
             f"Monitor Mix:     mic {fmt_percent(st.get('mic_level'))}, "
             f"playback {fmt_percent(st.get('playback_level'))}"
         ),
+        f"LED:             {fmt_led_summary(st)}",
     ]
     return "\n".join(lines)
 
@@ -569,6 +766,50 @@ def parse_cli(argv):
             return json_mode, ("set", "playback_level", parse_percent(rest[1], "monitor playback level"), fmt_percent)
         raise UsageError(f"monitor target must be mic or playback (got: {rest[0]})")
 
+    if cmd == "led":
+        if not rest:
+            return json_mode, ("led_summary", None, None, None)
+        sub = rest[0].lower()
+        if sub == "off":
+            require_max_args(rest[1:], 0, "led off")
+            return json_mode, ("led_mode", None, "off", None)
+        if sub == "mode":
+            require_max_args(rest[1:], 1, "led mode")
+            if len(rest) == 1:
+                return json_mode, ("led_summary", None, None, None)
+            tok = rest[1].lower()
+            if tok not in ("off", "live", "pulsing", "solid"):
+                raise UsageError(f"led mode must be off, live, pulsing, or solid (got: {rest[1]})")
+            return json_mode, ("led_mode", None, tok, None)
+        if sub == "brightness":
+            return json_mode, parse_enum_action(
+                "led_brightness", rest[1:], "led brightness",
+                {"low": 3, "3": 3, "med": 4, "medium": 4, "4": 4, "high": 5, "5": 5, "max": 6, "6": 6},
+                fmt_led_brightness, "led brightness must be low, med, high, or max",
+            )
+        if sub in ("palette", "theme"):
+            return json_mode, parse_enum_action(
+                "led_live_theme", rest[1:], "led palette",
+                {"default": 0, "0": 0, "seaside": 1, "1": 1, "space": 2, "2": 2, "fruity": 3, "3": 3},
+                fmt_led_palette, "led palette must be default, seaside, space, or fruity",
+            )
+        if sub == "color":
+            args = rest[1:]
+            if not args:
+                return json_mode, ("led_summary", None, None, None)
+            target = None
+            if args[0].lower() in ("solid", "pulsing") and len(args) >= 2:
+                target = args[0].lower()
+                args = args[1:]
+            require_max_args(args, 1, "led color")
+            tok = args[0].lower()
+            if tok in ("shure", "default"):
+                return json_mode, ("led_color", target, "shure", None)
+            return json_mode, ("led_color", target, normalize_hex_color(args[0]), None)
+        raise UsageError(
+            f"unknown led option: {rest[0]} (expected off, mode, brightness, palette, or color)"
+        )
+
     if cmd == "preset":
         require_max_args(rest, 1, "preset")
         if not rest or rest[0].lower() not in PRESETS:
@@ -639,6 +880,12 @@ def run(argv) -> int:
                 state = {}
                 state.update(mic.read_one("mic_level"))
                 state.update(mic.read_one("playback_level"))
+            elif kind == "led_summary":
+                state = mic.read_led_all(require_any=True)
+            elif kind == "led_mode":
+                state = mic.set_led_mode(val)
+            elif kind == "led_color":
+                state = mic.set_led_color(key, val)
             elif kind == "preset":
                 state = mic.apply_preset(key)
             else:
@@ -659,6 +906,8 @@ def run(argv) -> int:
         print(format_status(dev, state))
     elif kind == "monitor_summary":
         print(f"mic {fmt_percent(state.get('mic_level'))}, playback {fmt_percent(state.get('playback_level'))}")
+    elif kind in ("led_summary", "led_mode", "led_color"):
+        print(fmt_led_summary(state))
     else:
         print(fmt_fn(state.get(key)))
     return 0
