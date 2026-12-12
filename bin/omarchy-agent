@@ -119,20 +119,22 @@ elif [[ $use_local == "true" ]]; then
   agent=pi
 fi
 
+open_agent_picker() {
+  # The agents panel sets one up, and its agent is started from there, so a
+  # prompt (a crash report, a Make something task) waits on the clipboard
+  # to paste into it.
+  if [[ -n ${prompt:-} ]]; then
+    printf '%s' "$prompt" | wl-copy
+    omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.chooseForPrompt)" "$(omarchy-i18n agents.promptOnClipboardBody)"
+  fi
+  exec omarchy-shell omarchy.agents open
+}
+
 # Omarchy ships without a default, so there is nothing to launch until one is
 # picked. --pick offers the choice instead of the error, which is what the
 # keybinding wants: a keypress that opens nothing explains nothing.
 if [[ -z $agent ]]; then
-  if [[ $pick == "true" ]]; then
-    # The agents panel sets one up, and its agent is started from there, so a
-    # prompt (a crash report, a Make something task) waits on the clipboard
-    # to paste into it.
-    if [[ -n ${prompt:-} ]]; then
-      printf '%s' "$prompt" | wl-copy
-      omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.chooseForPrompt)" "$(omarchy-i18n agents.promptOnClipboardBody)"
-    fi
-    exec omarchy-shell omarchy.agents open
-  fi
+  [[ $pick == "true" ]] && open_agent_picker
   echo "Choose default agent with: omarchy default agent <name>" >&2
   exit 1
 fi
@@ -156,6 +158,7 @@ if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent 
       exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && ${relaunch% }"
     fi
   else
+    [[ $pick == "true" ]] && open_agent_picker
     echo "$agent is not installed. Choose an installed agent with: omarchy default agent <name>" >&2
     exit 1
   fi
