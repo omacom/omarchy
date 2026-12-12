@@ -73,7 +73,11 @@ Done is a playable game with most of these in place, each checked once. Don't tu
 
 ## 4. Check it, then look at it
 
-`omarchy agent look page` renders the page headless in real time on the GPU, presses keys as a player would, and prints a screenshot and the page's console errors. Fix every error first. Then look at a round in progress, pressing keys that exercise the game's main mechanic, and at the same round in a light theme:
+`omarchy agent look page` renders the page headless in real time on the GPU, presses keys as a player would, and prints a screenshot and the page's console errors.
+
+Page previews require Chrome's sandbox. If the preview cannot start, report that visual verification could not be performed in this environment; do not claim the screenshot or gameplay checks passed. Keep the browser sandbox and the agent's existing permission controls enabled.
+
+Fix every error first. Then look at a round in progress, pressing keys that exercise the game's main mechanic, and at the same round in a light theme:
 
 ```bash
 omarchy agent look page ~/Games/vibes/<name>/index.html#seed=1 --keys "Space ArrowLeft ArrowLeft" --after 3000
