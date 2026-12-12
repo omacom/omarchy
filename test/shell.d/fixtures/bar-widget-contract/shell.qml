@@ -269,6 +269,11 @@ ShellRoot {
       var lightIcons = item.iconCandidatesForProvider({ providerId: "codex" }, Qt.color("#ffffff")).join(" ")
       root.assertTrue(darkIcons.indexOf("codex.svg") >= 0 && darkIcons.indexOf("codex-light.svg") < 0, entry.id + " uses the dark-theme Codex icon on dark surfaces")
       root.assertTrue(lightIcons.indexOf("codex-light.svg") >= 0, entry.id + " prefers the light-theme Codex icon on light surfaces")
+      var moreIcons = item.iconCandidatesForProvider({
+        providerId: "more-subscriptions",
+        more: "moreSubscriptions"
+      }, Qt.color("#1a1b26"))
+      root.assertEqual(moreIcons.length, 0, entry.id + " skips asset probes for synthetic More tiles")
     }
 
     safeCall(item, "refresh", entry)
