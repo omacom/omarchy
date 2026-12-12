@@ -259,3 +259,25 @@ grep -Fq "$fallback_row" <<<"$theme_rows" || fail "image-free user theme appears
 [[ $(readlink -f "$fallback_row") == "$ROOT/default/omarchy/theme-preview.png" ]] || fail "image-free user theme uses the neutral fallback preview"
 
 pass "an image-free user theme remains visible in the removal picker"
+
+# A blank theme-list row after all themes are hidden must not become a
+# nameless card backed by the generic fallback preview.
+empty_theme_cache="$test_tmp/empty-theme-cache"
+empty_theme_home="$test_tmp/empty-theme-home"
+empty_theme_omarchy="$test_tmp/empty-theme-omarchy"
+empty_theme_bin="$test_tmp/empty-theme-bin"
+mkdir -p "$empty_theme_home/.config/omarchy/themes" "$empty_theme_omarchy/themes" "$empty_theme_bin"
+printf '#!/bin/bash\nprintf "\\n"\n' >"$empty_theme_bin/omarchy-theme-list"
+cat >"$empty_theme_bin/omarchy-menu-images" <<'SH'
+#!/bin/bash
+for argument in "$@"; do
+  preview_dir="$argument"
+done
+find "$preview_dir" -maxdepth 1 -type l -printf '%f\n'
+SH
+chmod +x "$empty_theme_bin/omarchy-theme-list" "$empty_theme_bin/omarchy-menu-images"
+empty_theme_rows=$(HOME="$empty_theme_home" OMARCHY_PATH="$empty_theme_omarchy" PATH="$empty_theme_bin:$ROOT/bin:$PATH" \
+  XDG_CACHE_HOME="$empty_theme_cache" "$ROOT/bin/omarchy-theme-switcher" --print-rows)
+[[ -z $empty_theme_rows && ! -L $empty_theme_cache/omarchy/theme-selector/previews/.png ]] ||
+  fail "the theme selector skips blank theme names" "rows=$empty_theme_rows"
+pass "the theme selector skips blank theme names"

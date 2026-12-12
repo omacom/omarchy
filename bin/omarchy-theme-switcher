@@ -92,6 +92,7 @@ if [[ ! -f $fast_signature_file ]] || ! cmp -s "$fast_signature_file" <(printf '
 
   # A user's copy of a theme supplies the preview ahead of the built-in one.
   while read -r theme_name; do
+    [[ -n $theme_name ]] || continue
     preview=$(find_preview "$USER_THEMES_PATH/$theme_name")
 
     if [[ -z $preview ]]; then
