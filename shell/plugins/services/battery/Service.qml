@@ -69,7 +69,13 @@ Item {
     var level = Math.round(UPower.displayDevice.percentage * 1000) / 10
     if (!usageHeld) usage = BatteryModel.parseUsage(usageFile.text())
 
-    var now = { at: Math.floor(Date.now() / 1000), plugged: !UPower.onBattery, screenOn: screenOn, level: level }
+    var now = {
+      at: Math.floor(Date.now() / 1000),
+      plugged: !UPower.onBattery,
+      discharging: isDischarging(),
+      screenOn: screenOn,
+      level: level
+    }
     var persist = BatteryModel.shouldSaveUsage(usageSavedAt, usageSavedLevel, now, save)
     usage = BatteryModel.recordUsage(usage, usageHeld, now, 90)
     usageHeld = now
@@ -249,10 +255,14 @@ Item {
 
   Connections {
     target: UPower.displayDevice
-    function onStateChanged() { root.checkTopUpOnceRearm() }
+    function onStateChanged() {
+      root.checkTopUpOnceRearm()
+      // A UPower update can change the state and percentage together.
+      Qt.callLater(root.recordUsage, false)
+    }
     function onPercentageChanged() {
       root.checkTopUpOnceRearm()
-      root.recordUsage(false)
+      Qt.callLater(root.recordUsage, false)
     }
   }
 
