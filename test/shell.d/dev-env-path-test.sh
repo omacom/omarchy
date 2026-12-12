@@ -126,6 +126,27 @@ rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"
 pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
 rm -rf "$tmpdir/rocm"
 
+# Exercise mise's real cd hooks after a project prepends its bin directory, as
+# direnv's PATH_add does once on entry and leaves alone in subdirectories.
+project="$home/project"
+dispatchers="$home/.local/state/omarchy/agent-accounts/bin"
+mkdir -p "$project/bin" "$project/sub" "$dispatchers"
+ln -s /usr/bin/true "$project/bin/python"
+ln -s /usr/bin/true "$project/bin/codex"
+ln -s /usr/bin/true "$dispatchers/codex"
+lookups=$(env -i HOME="$home" TERM=dumb TMPDIR="$tmpdir" OMARCHY_PATH="$ROOT" \
+  MISE_CEILING_PATHS="$home" MISE_SYSTEM_CONFIG_DIR="$tmpdir/etc" MISE_OFFLINE=1 \
+  PATH="$dispatchers:$home/.local/share/mise/shims:/usr/bin" bash --norc -ic '
+    cd "$HOME/project" || exit 1
+    source "$OMARCHY_PATH/default/bash/init"
+    export PATH="$PWD/bin:$PATH"
+    cd sub && cd .. || exit 1
+    type -P python codex
+  ')
+[[ $lookups == "$project/bin/python"$'\n'"$dispatchers/codex" ]] ||
+  fail "mise directory changes preserve project tools and account dispatch" "$lookups"
+pass "mise directory changes preserve project tools and account dispatch"
+
 # Interactive shell startup caches static starship/zoxide init output keyed by
 # binary fingerprint (invalidating on both newer and older-timestamp replacements)
 # and lazy-loads bash_completion on first completion request.
