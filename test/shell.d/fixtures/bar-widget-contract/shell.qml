@@ -349,6 +349,18 @@ ShellRoot {
     barSize: 26
   }
 
+  PluginBarApi {
+    id: staleCloneBarApi
+    pluginId: "acme.widget"
+    moduleName: "acme.widget"
+    barSize: 26
+    shell: QtObject {
+      property var bar: QtObject {
+        function barSizeFor(screenName) { return screenName === "eDP-1" ? 40 : 26 }
+      }
+    }
+  }
+
   QtObject {
     id: mockShell
     property var bar: fakeBar
@@ -390,6 +402,13 @@ ShellRoot {
     running: true
     repeat: false
     onTriggered: {
+      // A bar cloned before barSizes existed leaves the facade's map empty;
+      // the notch floor then comes from the shell's own bar state.
+      root.assertEqual(staleCloneBarApi.barSizeFor("eDP-1"), 40, "PluginBarApi under a bar that fills no barSizes answers from shell.bar")
+      staleCloneBarApi.barSizes = ({ "eDP-1": 35 })
+      root.assertEqual(staleCloneBarApi.barSizeFor("eDP-1"), 35, "PluginBarApi prefers the sizes its own bar fills")
+      root.assertEqual(scopedBarApi.barSizeFor("eDP-1"), 26, "PluginBarApi without bar state answers the configured size")
+
       var entries = widgets()
       root.assertTrue(entries.length > 0, "bar widget list is not empty")
       for (var i = 0; i < entries.length; i++) root.loadWidget(entries[i])

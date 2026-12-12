@@ -243,8 +243,20 @@ Item {
         ? root.shell.pluginShellForBarEntry("probe-media", "acme.media-clone") : null
       return JSON.stringify({
         entryFacade: !!entryFacade,
+        barState: !!(entryFacade && entryFacade.bar && typeof entryFacade.bar.barSizeFor === "function"),
         osdSummoned: entryFacade ? entryFacade.summon("omarchy.osd", "{}") : false,
         foreignSummoned: entryFacade ? entryFacade.summon("omarchy.lock", "{}") : false
+      })
+    }
+
+    // A custom QML entry: configured on the bar, with no manifest.
+    function probeCustomEntryBarState(): string {
+      var entryFacade = root.shell
+        && typeof root.shell.pluginShellForBarEntry === "function"
+        ? root.shell.pluginShellForBarEntry("probe-custom", "acme.custom-entry") : null
+      return JSON.stringify({
+        entryFacade: !!entryFacade,
+        barState: !!(entryFacade && entryFacade.bar && typeof entryFacade.bar.barSizeFor === "function")
       })
     }
 
@@ -844,10 +856,50 @@ jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/nu
 }
 
 media_summon_probe=$(scratch_ipc acme-review-bar probeMediaWidgetSummon)
-jq -e '.entryFacade == true and .osdSummoned == true and .foreignSummoned == false' \
+jq -e '.entryFacade == true and .barState == true and .osdSummoned == true and .foreignSummoned == false' \
   <<<"$media_summon_probe" >/dev/null || {
   printf 'Replacement-bar media summon probe: %s\n' "$media_summon_probe" >&2
   fail_with_log "replacement-bar clone facades retain only their auxiliary UI integration"
+}
+
+# A rescan prunes the facades of plugins that are gone. A custom QML entry has
+# no manifest, and its facade lasts while the entry is configured: so must the
+# bar state its panels clear the notch by.
+jq '.bar.layout.left += [{"id": "acme.custom-entry"}]' "$config" >"$config.tmp" && mv "$config.tmp" "$config"
+custom_entry_probe=""
+for _ in {1..80}; do
+  custom_entry_probe=$(scratch_ipc acme-review-bar probeCustomEntryBarState 2>/dev/null || true)
+  jq -e '.entryFacade == true' <<<"$custom_entry_probe" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+jq -e '.entryFacade == true' <<<"$custom_entry_probe" >/dev/null ||
+  fail_with_log "a configured custom bar entry gets its facade before the plugin rescan"
+# The scan is asynchronous and prunes as it lands, in the same turn that
+# publishes the plugin list: a plugin only this scan can find marks it done.
+# The plugin watcher runs the rescan. Moved in whole, the plugin is one event
+# before that scan, where an event after a scan asked for here would find the
+# plugin loaded and reload the bar under the probes below.
+rescan_marker_id="acme.rescan-marker"
+rescan_marker_stage=$(mktemp -d "$SCRATCH_DIR/rescan-marker.XXXXXX")
+sed "s/$victim_service_id/$rescan_marker_id/; s/Victim Service/Rescan Marker/" "$victim_service_dir/manifest.json" \
+  >"$rescan_marker_stage/manifest.json"
+cp "$victim_service_dir/Service.qml" "$rescan_marker_stage/"
+mv "$rescan_marker_stage" "$SCRATCH_HOME/.config/omarchy/plugins/$rescan_marker_id"
+rescan_listed=""
+for _ in {1..80}; do
+  rescan_listed=$(scratch_ipc shell listPlugins 2>/dev/null || true)
+  [[ $rescan_listed == *"$rescan_marker_id"* ]] && break
+  if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
+    fail_with_log "test shell exited during the custom entry's plugin rescan"
+  fi
+  sleep 0.1
+done
+[[ $rescan_listed == *"$rescan_marker_id"* ]] ||
+  fail_with_log "the plugin rescan behind the custom bar entry check finished"
+custom_entry_probe=$(scratch_ipc acme-review-bar probeCustomEntryBarState)
+jq -e '.entryFacade == true and .barState == true' <<<"$custom_entry_probe" >/dev/null || {
+  printf 'Replacement-bar custom entry probe: %s\n' "$custom_entry_probe" >&2
+  fail_with_log "a custom bar entry keeps its bar state across a plugin rescan"
 }
 
 bar_config_before=$(scratch_ipc shell listShellConfig | jq -c '.bar')
