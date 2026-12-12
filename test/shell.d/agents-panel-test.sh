@@ -329,23 +329,45 @@ assertDeepEqual(short('r', 42, null), { needs: 42, free: 18 }, 'a recipe needing
 assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
 const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
-const evalOffers = (localRecipes, memoryFreeGib) => new Function(
+const evalOffers = (localRecipes, memoryFreeGib, recipeOffersReady = true) => new Function(
   'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
   fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('sortLocalOffers') + '\n' + ownOffersBody
 )(
   [],
   { localModelAdded: () => true },
   '',
-  { memoryFreeGib, localRecipes, networkModels: {}, localModel: {} },
+  { memoryFreeGib, recipeOffers: localRecipes, recipeOffersReady, networkModels: {}, localModel: {} },
   { I18n: { t: k => k } }
 )
 const discreteOffers = evalOffers([
   { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, best: true },
-  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41 }
+  { id: 'big-unified', name: 'Big Unified', kind: 'text', available: true, memory_gib: 41 },
+  { id: 'removed', kind: 'text', available: true, installed: true }
 ], 12)
+assertDeepEqual(discreteOffers.map(offer => offer.target), ['inkling-cuda', 'big-unified'], 'an installed catalog row never becomes a fresh setup offer')
+assertDeepEqual(evalOffers([{ id: 'inkling-cuda', kind: 'text', available: true }], 12, false), [], 'the picker waits for fresh setup offers')
+const offersChanged = new Function('root', source.match(/function onRecipeOffersReadyChanged\(\) \{([^]*?)\n    \}/)[1])
+const selection = { opened: true, picking: true, keyRow: 2, keyRows: [[], [], []], ownModelOffers: [{}], cursorActive: true, pointerActive: false }
+selection.resetKeys = () => { selection.keyRow = 0 }
+offersChanged(selection)
+assertEqual(selection.cursorActive, false, 'refreshing a selected model offer does not select a provider')
+selection.keyRow = 0
+selection.cursorActive = true
+offersChanged(selection)
+assertEqual(selection.cursorActive, true, 'refreshing model offers leaves a selected provider alone')
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+const vramOffers = evalOffers([
+  { id: 'blocked', kind: 'text', available: false, setup_blocked_by_vram: true, reason: 'Needs 22.4 GiB VRAM, with 22.29 GiB available' },
+  { id: 'incompatible', kind: 'text', available: false, reason: 'runtime unsupported' },
+  { id: 'ready', kind: 'text', available: true, ram_gib: 4 }
+], 16)
+assertDeepEqual(vramOffers.map(offer => offer.target), ['ready', 'blocked'], 'a VRAM-blocked recipe stays visible behind ready offers')
+const shortfallText = new Function(fn('memoryShortText') + '\nreturn memoryShortText')()
+assertEqual(shortfallText(vramOffers[1].shortfall), 'Needs 22.4 GiB VRAM, with 22.29 GiB available', 'the disabled row shows the engine reason')
+const chooseBlocked = new Function('ownModelOffers', fn('chooseOwnModel') + '\nreturn chooseOwnModel')(vramOffers)
+chooseBlocked(1)
 const builtDiscrete = build(
   { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
   [],
