@@ -482,6 +482,12 @@
   "update.kernelReboot": "Linux kernel has been updated. Reboot?",
   "update.ready": "Ready to update?",
   "update.rebootRequired": "Updates require reboot. Ready?",
+  "update.checkingReboot": "Checking whether this update needs a reboot...",
+  "update.rebootNeeded": "You'll need to reboot afterwards: %1",
+  "update.rebootReasonKernel": "new Linux kernel",
+  "update.rebootReasonHyprland": "new Hyprland",
+  "update.rebootReasonPending": "a reboot is already pending",
+  "update.rebootUnlikely": "No new kernel or Hyprland, so a reboot is unlikely",
   "update.removeOrphans": {
     "one": "Remove %1 orphaned package?",
     "other": "Remove %1 orphaned packages?"
