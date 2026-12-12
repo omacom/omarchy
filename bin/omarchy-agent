@@ -134,9 +134,12 @@ open_agent_picker() {
 # picked. --pick offers the choice instead of the error, which is what the
 # keybinding wants: a keypress that opens nothing explains nothing.
 if [[ -z $agent ]]; then
-  [[ $pick == "true" ]] && open_agent_picker
-  echo "Choose default agent with: omarchy default agent <name>" >&2
-  exit 1
+  if [[ $pick == "true" ]]; then
+    open_agent_picker
+  else
+    echo "Choose default agent with: omarchy default agent <name>" >&2
+    exit 1
+  fi
 fi
 
 agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
@@ -157,8 +160,9 @@ if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent 
       printf -v relaunch '%q ' omarchy-agent "${launch_args[@]}"
       exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && ${relaunch% }"
     fi
+  elif [[ $pick == "true" ]]; then
+    open_agent_picker
   else
-    [[ $pick == "true" ]] && open_agent_picker
     echo "$agent is not installed. Choose an installed agent with: omarchy default agent <name>" >&2
     exit 1
   fi
