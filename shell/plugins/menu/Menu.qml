@@ -390,8 +390,8 @@ Item {
       leading: true,
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation " + Util.shellQuote("omarchy-setup-device " + Util.shellQuote(value)) }
     },
-    // Hardware that is there but has nothing to set up yet, like Touch ID on
-    // Apple Silicon, under Setup > Devices > Other.
+    // Connected devices whose guides stay quiet on login (fingerprint readers
+    // and driverless/unknown devices), under Setup > Devices > Other.
     "devices-other": {
       script: "omarchy-device-detect --menu-other 2>/dev/null",
       icon: "\udb81\udd53",

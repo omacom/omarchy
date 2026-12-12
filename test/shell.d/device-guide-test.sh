@@ -38,24 +38,27 @@ cat "$QUEUES"
 SH
 
 # The machine running the tests has its own fingerprint reader, or none, and its
-# own PAM stack: both answer from the test.
+# own PAM stack: both answer from the test. When called with --usb-device, run
+# the real script so USB reader matching is tested end to end.
 PLATFORM_FINGERPRINT="$TMPDIR/platform-fingerprint"
-PAM_SUDO="$TMPDIR/pam-sudo"
-: >"$PAM_SUDO"
-cat >"$stub_bin/omarchy-hw-fingerprint" <<'SH'
+PAM_LOCK_FINGERPRINT="$TMPDIR/omarchy-lock-fingerprint"
+X86_ARCH="$TMPDIR/x86-arch"
+touch "$X86_ARCH"
+cat >"$stub_bin/omarchy-hw-fingerprint" <<SH
 #!/bin/bash
-[[ -e $PLATFORM_FINGERPRINT ]]
+if [[ \${1:-} == "--usb-device" ]]; then
+  exec "$ROOT/bin/omarchy-hw-fingerprint" "\$@"
+fi
+[[ -e \$PLATFORM_FINGERPRINT ]]
 SH
-APPLE_LAPTOP="$TMPDIR/apple-laptop"
-cat >"$stub_bin/omarchy-hw-aarch64-apple" <<'SH'
+cat >"$stub_bin/omarchy-hw-x86" <<'SH'
 #!/bin/bash
-[[ -e $APPLE_LAPTOP ]]
+[[ -e $X86_ARCH ]]
 SH
-cp "$stub_bin/omarchy-hw-aarch64-apple" "$stub_bin/omarchy-hw-laptop"
-export PLATFORM_FINGERPRINT APPLE_LAPTOP
-export OMARCHY_PAM_SUDO="$PAM_SUDO"
+export PLATFORM_FINGERPRINT X86_ARCH
+export OMARCHY_PAM_LOCK_FINGERPRINT="$PAM_LOCK_FINGERPRINT"
 
-chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-fingerprint" "$stub_bin/omarchy-hw-aarch64-apple" "$stub_bin/omarchy-hw-laptop"
+chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-fingerprint" "$stub_bin/omarchy-hw-x86"
 
 # make_device <name> <vendor> <product> <manufacturer> <product-name> <serial>
 #   then interfaces as "class/sub/proto:driver[:interface-name]" (driver - for none)
@@ -186,10 +189,10 @@ make_device 1-13 17e9 6000 DisplayLink Dock S8 "ff/00/00:-" "ff/00/00:-"
 [[ $(device_json 1-13 | jq -c .roles) == '["displaylink"]' ]] || fail "a DisplayLink dock is a DisplayLink device"
 make_device 1-14 27c6 538d Goodix "" "" "ff/00/00:-"
 [[ $(device_json 1-14 | jq -c .roles) == '["fingerprint"]' ]] || fail "a Goodix reader is a fingerprint reader, not a device without a driver"
-make_device 1-20 04f3 0c4b "" "ELAN:ARM-M4" "" "ff/00/00:-"
-[[ $(device_json 1-20 | jq -c .roles) == '["fingerprint"]' ]] || fail "an Elan match-on-chip reader is a fingerprint reader"
-make_device 1-21 10a5 9800 "" "FPC Sensor Controller" "" "ff/00/00:-"
-[[ $(device_json 1-21 | jq -c .roles) == '["fingerprint"]' ]] || fail "a Fingerprint Cards reader is a fingerprint reader"
+make_device 1-29 04f3 0c4b "" "ELAN:ARM-M4" "" "ff/00/00:-"
+[[ $(device_json 1-29 | jq -c .roles) == '["fingerprint"]' ]] || fail "an Elan match-on-chip reader is a fingerprint reader"
+make_device 1-30 10a5 9800 "" "FPC Sensor Controller" "" "ff/00/00:-"
+[[ $(device_json 1-30 | jq -c .roles) == '["fingerprint"]' ]] || fail "a Fingerprint Cards reader is a fingerprint reader"
 make_device 1-27 2808 1234 FocalTech "FT9365 ESS" "" "ff/00/00:-"
 [[ $(device_json 1-27 | jq -c .roles) == '["fingerprint"]' ]] || fail "FocalTech readers get the fingerprint guide"
 make_device 1-15 04b8 0142 EPSON "Perfection V600" S9 "ff/ff/ff:-"
@@ -242,6 +245,8 @@ echo "device for OtherEpson: usb://EPSON/L3110%20Series" >"$QUEUES"
 [[ $(device_json 1-28 | jq -r .ready) == "false" ]] || fail "without a serial, another model's queue does not satisfy this printer"
 echo "device for L380: usb://Epson/L380%20Series?interface=1" >"$QUEUES"
 [[ $(device_json 1-28 | jq -r .ready) == "true" ]] || fail "without a serial, a queue matching vendor and model counts"
+printf '%s\n' sane simple-scan >"$INSTALLED"
+[[ $(device_json 1-28 | jq -r .ready) == "true" ]] || fail "without a serial, a matching queue also covers vendor-installed drivers"
 rm -rf "$sys/1-28"
 : >"$QUEUES"
 pass "a printer without a serial matches its queue by vendor and model"
@@ -259,46 +264,33 @@ grep -Fxq $'EPSON L380 Series\t04b8:1120' <<<"$menu_rows" || fail "the devices m
 grep -Fq "Logitech" <<<"$menu_rows" && fail "the devices menu leaves out what works"
 pass "the devices menu lists connected devices that still need something"
 
-# A reader the platform drives without USB, like a Mac's Touch ID once Linux
-# supports it, is found by the full scan and set up through its role -- unless
-# a USB reader already stands for it.
+# A reader the platform drives without USB is found by the full scan and listed
+# under Setup > Devices > Other (never announced, since first-run owns
+# fingerprint invitations), unless a USB reader already stands for it.
 platform_menu() {
   PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
     OMARCHY_USB_DEVICES_PATH="$1" OMARCHY_DEVICE_CATALOG="$catalog" \
     "$ROOT/bin/omarchy-device-detect" --menu
 }
-mkdir -p "$TMPDIR/no-usb"
-touch "$PLATFORM_FINGERPRINT"
-[[ $(platform_menu "$TMPDIR/no-usb") == $'Fingerprint reader\tplatform:fingerprint' ]] ||
-  fail "a platform fingerprint reader that is not set up is listed" "$(platform_menu "$TMPDIR/no-usb")"
-[[ $(platform_menu "$sys" | grep -c Fingerprint) == 0 ]] ||
-  fail "a USB fingerprint reader is not listed twice" "$(platform_menu "$sys")"
-echo "auth sufficient pam_fprintd.so" >"$PAM_SUDO"
-echo fprintd >"$INSTALLED"
-[[ -z $(platform_menu "$TMPDIR/no-usb") ]] || fail "a platform fingerprint reader in use is not listed"
-: >"$PAM_SUDO"
-: >"$INSTALLED"
-[[ -z $(detect "$sys/1-1" | jq -r 'select(.key == "platform:fingerprint")') ]] ||
-  fail "checking one device does not add the platform reader"
-rm "$PLATFORM_FINGERPRINT"
-
-# Touch ID on an Apple Silicon laptop has nothing to install yet: it is listed
-# under Other so it is no mystery, and kept off the list of things to set up.
 platform_other() {
   PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
     OMARCHY_USB_DEVICES_PATH="$1" OMARCHY_DEVICE_CATALOG="$catalog" \
     "$ROOT/bin/omarchy-device-detect" --menu-other
 }
-touch "$APPLE_LAPTOP"
-[[ $(platform_other "$TMPDIR/no-usb") == $'Touch ID\tplatform:touchid' ]] ||
-  fail "Touch ID on an Apple Silicon laptop is listed under Other" "$(platform_other "$TMPDIR/no-usb")"
-[[ -z $(platform_menu "$TMPDIR/no-usb") ]] || fail "Touch ID is not listed among devices to set up"
-grep -q EPSON <<<"$(platform_other "$sys")" && fail "a device with something to install is not listed under Other"
+mkdir -p "$TMPDIR/no-usb"
 touch "$PLATFORM_FINGERPRINT"
-[[ -z $(platform_other "$TMPDIR/no-usb") ]] || fail "a fingerprint reader Linux drives is not listed as Touch ID"
-rm "$PLATFORM_FINGERPRINT" "$APPLE_LAPTOP"
-pass "Touch ID on an Apple Silicon laptop is listed under Other and nowhere else"
-pass "a platform fingerprint reader is listed until fingerprint login is set up"
+[[ $(platform_other "$TMPDIR/no-usb") == $'Fingerprint reader\tplatform:fingerprint' ]] ||
+  fail "a platform fingerprint reader that is not set up is listed under Other" "$(platform_other "$TMPDIR/no-usb")"
+[[ -z $(platform_menu "$TMPDIR/no-usb") ]] || fail "a platform fingerprint reader is not announced in the main menu"
+[[ $(platform_other "$sys" | grep -c "Fingerprint reader") == 0 ]] ||
+  fail "a USB fingerprint reader is not listed twice" "$(platform_other "$sys")"
+touch "$PAM_LOCK_FINGERPRINT"
+[[ -z $(platform_other "$TMPDIR/no-usb") ]] || fail "a platform fingerprint reader in use is not listed"
+rm -f "$PAM_LOCK_FINGERPRINT"
+[[ -z $(detect "$sys/1-1" | jq -r 'select(.key == "platform:fingerprint")') ]] ||
+  fail "checking one device does not add the platform reader"
+rm "$PLATFORM_FINGERPRINT"
+pass "a platform fingerprint reader is listed under Other until fingerprint login is set up"
 
 all=$(detect)
 [[ $(grep -c . <<<"$all") == "$(jq -s 'length' <<<"$all")" ]] || fail "without arguments, every device prints one JSON line"
@@ -410,14 +402,15 @@ pass "a device that is already set up is not announced, at login or when plugged
 : >"$QUEUES"
 mv "$sys" "$TMPDIR/sys-epson"
 mkdir -p "$sys"
-touch "$APPLE_LAPTOP"
+cp -r "$TMPDIR/sys-all/1-16" "$sys/"
+touch "$PLATFORM_FINGERPRINT"
 rm -f "$state"/recent-*
 run_watch
-rm "$APPLE_LAPTOP"
-rmdir "$sys"
+rm "$PLATFORM_FINGERPRINT"
+rm -rf "$sys"
 mv "$TMPDIR/sys-epson" "$sys"
-[[ ! -s $NOTIFY_LOG ]] || fail "hardware with nothing to install yet is never announced" "$(cat "$NOTIFY_LOG")"
-pass "hardware with nothing to install yet is never announced"
+[[ ! -s $NOTIFY_LOG ]] || fail "unknown devices and fingerprint readers are never announced" "$(cat "$NOTIFY_LOG")"
+pass "unknown devices and fingerprint readers are never announced"
 
 # The guide itself, with gum answering for the user: it names the device, numbers
 # each guide's steps, lists every option it can install, and offers both halves
@@ -456,10 +449,10 @@ guide=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
   OMARCHY_USB_DEVICES_PATH="$sys" \
   OMARCHY_DEVICE_CATALOG="$catalog" \
     "$ROOT/bin/omarchy-setup-device" 04b8:1120)
-for expected in "EPSON L380 Series" "USB 04b8:1120" "Epson printer" "Epson scanner" "1. Choose Install and set up" "2. If it can't match" "Epson ESC/P-R driver (AUR)" "Gutenprint (Arch repositories)" "Download the driver from Epson" "SANE and Document Scanner (Arch repositories)"; do
+for expected in "EPSON L380 Series" "USB 04b8:1120" "Epson printer" "Epson scanner" "1. Choose Install and set up" "2. If it can't match" "Epson ESC/P-R driver (AUR)" "Gutenprint (the package repositories)" "Download the driver from Epson" "SANE and Document Scanner (the package repositories)"; do
   grep -Fq -- "$expected" <<<"$guide" || fail "the device guide shows: $expected" "$guide"
 done
-for expected in "Install and set up" "Open Print Settings" "Open Document Scanner" "Done"; do
+for expected in "Install and set up" "Open Print Settings" "Open Document Scanner" "Don't remind me" "Done"; do
   grep -Fxq -- "$expected" "$GUM_LOG" || fail "the device guide offers: $expected" "$(cat "$GUM_LOG")"
 done
 pass "the device guide shows every guide for the device and one menu for all of them"
@@ -531,7 +524,7 @@ esac
 SH
 chmod +x "$stub_bin/sudo" "$stub_bin/lpinfo"
 
-printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "SANE and Document Scanner (Arch repositories)" \
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "SANE and Document Scanner (the package repositories)" \
   "1. Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux" >"$GUM_ANSWERS"
 touch "$GUM_CONFIRM"
 : >"$GUM_LOG"
@@ -578,7 +571,7 @@ pass "a second printer of the same model gets a queue of its own"
 # choosing its scanning option has to bring in the scanner software too.
 : >"$INSTALL_LOG"
 printf '%s\n' "Install and set up" \
-  "Driverless printing and scanning with ipp-usb, sane-airscan and Document Scanner, for a printer that scans (Arch repositories)" >"$GUM_ANSWERS"
+  "Driverless printing and scanning with ipp-usb, sane-airscan and Document Scanner, for a printer that scans (the package repositories)" >"$GUM_ANSWERS"
 PATH="$stub_bin:$ROOT/bin:$PATH" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
   INSTALL_LOG="$INSTALL_LOG" \
@@ -620,7 +613,7 @@ pass "the app of the installed option is offered"
 
 : >"$INSTALL_LOG"
 rm "$GUM_CONFIRM"
-printf '%s\n' "Install and set up" "Gutenprint (Arch repositories)" "Skip" >"$GUM_ANSWERS"
+printf '%s\n' "Install and set up" "Gutenprint (the package repositories)" "Skip" >"$GUM_ANSWERS"
 PATH="$stub_bin:$ROOT/bin:$PATH" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
   INSTALL_LOG="$INSTALL_LOG" \
@@ -630,17 +623,52 @@ PATH="$stub_bin:$ROOT/bin:$PATH" \
 [[ ! -s $INSTALL_LOG ]] || fail "nothing is installed when the summary is declined" "$(cat "$INSTALL_LOG")"
 pass "nothing is installed when the summary is declined"
 
-# Touch ID opens by its key from Setup > Devices > Other, and says why there is
-# nothing to install.
-: >"$GUM_ANSWERS"
+# Choosing "Don't remind me" suppresses both notifications and --menu rows.
 : >"$GUM_LOG"
-touch "$APPLE_LAPTOP"
-touchid=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+: >"$NOTIFY_LOG"
+printf '%s\n' "Don't remind me" >"$GUM_ANSWERS"
+PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
   INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
-  OMARCHY_USB_DEVICES_PATH="$TMPDIR/no-usb" \
-  OMARCHY_DEVICE_CATALOG="$catalog" \
-    "$ROOT/bin/omarchy-setup-device" platform:touchid)
-rm "$APPLE_LAPTOP"
-grep -Fq "Linux can't use Touch ID" <<<"$touchid" || fail "the Touch ID guide explains why there is nothing to install" "$touchid"
-grep -Fxq "Install and set up" "$GUM_LOG" && fail "the Touch ID guide offers nothing to install"
-pass "Touch ID opens by its key and explains why there is nothing to install"
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 >/dev/null
+rm -f "$state"/recent-*
+run_watch
+[[ ! -s $NOTIFY_LOG ]] || fail "a dismissed device is not announced" "$(cat "$NOTIFY_LOG")"
+dismissed_menu=$(HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" detect --menu)
+[[ -z $dismissed_menu ]] || fail "a dismissed device is omitted from --menu" "$dismissed_menu"
+rm -f "$state"/dismissed-*
+pass "Don't remind me silences a device in both notifications and the menu"
+
+# x86_64-only options (epsonscan2) are hidden on non-x86 architectures.
+rm -f "$X86_ARCH"
+: >"$GUM_ANSWERS"
+arm_guide=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120)
+grep -Fq "epsonscan2" <<<"$arm_guide" && fail "x86_64-only options are hidden on non-x86" "$arm_guide"
+grep -Fq "Epson Scan 2, x86_64 only" <<<"$arm_guide" && fail "x86_64-only option labels are hidden on non-x86" "$arm_guide"
+touch "$X86_ARCH"
+pass "x86_64-only AUR options are filtered out on non-x86 architectures"
+
+# A failing lpstat opens Print Settings instead of overwriting an existing queue.
+: >"$INSTALL_LOG"
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+echo "lpstat: Bad file descriptor" >&2
+exit 1
+SH
+chmod +x "$stub_bin/lpstat"
+touch "$GUM_CONFIRM"
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" \
+  "1. Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux" >"$GUM_ANSWERS"
+lpstat_err=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 2>&1)
+grep -Fq "Couldn't read existing CUPS queues" <<<"$lpstat_err" || fail "a failed lpstat falls back to Print Settings" "$lpstat_err"
+grep -q "^lpadmin " "$INSTALL_LOG" && fail "a failed lpstat never runs lpadmin" "$(cat "$INSTALL_LOG")"
+pass "a failed lpstat falls back to Print Settings instead of overwriting queues"

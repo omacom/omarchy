@@ -19,6 +19,9 @@ set -uo pipefail
 
 usb_devices_path="${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}"
 catalog="${OMARCHY_DEVICE_CATALOG:-$OMARCHY_PATH/default/omarchy/devices.json}"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
+is_x86=false
+omarchy-hw-x86 2>/dev/null && is_x86=true
 
 # Vendors whose printers carry a scanner on a vendor-specific interface that
 # SANE or the vendor's backend drives over libusb. HP is left out: its printer
@@ -31,9 +34,14 @@ readonly mfp_scanner_vendors=" 04b8 04a9 04f9 "
 readonly scanner_vendors=" 04b8 04a9 04f9 04c5 07b3 0638 04a7 05da "
 # USB-serial bridge chips: FTDI, WCH (CH340), Silicon Labs (CP210x), Prolific.
 readonly serial_vendors=" 0403 1a86 10c4 067b "
-# Fingerprint reader vendors, as omarchy-hw-fingerprint lists them. libfprint
-# drives these from userspace, so a reader has no kernel driver bound.
-readonly fingerprint_vendors=" 27c6 138a 06cb 08ff 1c7a 147e 2808 "
+
+device_hash() {
+  printf '%s' "$1" | sha256sum | cut -c1-16
+}
+
+device_dismissed() {
+  [[ -f $state_dir/dismissed-$(device_hash "$1") ]]
+}
 
 read_attr() {
   local value=""
@@ -148,12 +156,9 @@ roles_of() {
     return 0
   fi
 
-  # The names omarchy-hw-fingerprint trusts outright, so a reader it finds is
-  # this one rather than a second, platform entry: Elan's match-on-chip readers
-  # say "ELAN:ARM-M4" and Fingerprint Cards' lead with "FPC ".
-  product_name=$(read_attr "$dev/product")
-  product_name=${product_name,,}
-  if ((!bound)) && [[ $fingerprint_vendors == *" $vendor "* || $product_name == *fingerprint* || $product_name == *biometric* || $product_name == *elan:arm-m4* || $product_name == "fpc "* ]]; then
+  # Share USB fingerprint reader detection with omarchy-hw-fingerprint so
+  # vendor IDs and product-name rules have one source of truth.
+  if omarchy-hw-fingerprint --usb-device "$dev" 2>/dev/null; then
     echo fingerprint
     return 0
   fi
@@ -200,7 +205,7 @@ check_passes() {
   cups-queue)
     # The CUPS usb backend writes the device's serial into the queue URI.
     local queues line rest
-    queues=$(lpstat -v 2>/dev/null) || return 1
+    queues=$(LC_ALL=C lpstat -v 2>/dev/null) || return 1
     if [[ -n $serial ]]; then
       # Whole, so serial X33 is not satisfied by a queue for X33Q.
       while IFS= read -r line; do
@@ -226,8 +231,9 @@ check_passes() {
       return 1
     fi
     ;;
-  # Omarchy's fingerprint setup puts pam_fprintd in sudo's stack.
-  fingerprint-enabled) grep -q pam_fprintd "${OMARCHY_PAM_SUDO:-/etc/pam.d/sudo}" 2>/dev/null ;;
+  # Match install/user/first-run/setup-fingerprint.hook: the lock PAM file is
+  # the last thing omarchy-security-fingerprint writes on success.
+  fingerprint-enabled) [[ -f ${OMARCHY_PAM_LOCK_FINGERPRINT:-/etc/pam.d/omarchy-lock-fingerprint} ]] ;;
   group:*) id -nG | tr ' ' '\n' | grep -qx -- "${check#group:}" ;;
   unit:*) systemctl is-enabled --quiet -- "${check#unit:}" 2>/dev/null ;;
   *) return 1 ;;
@@ -247,13 +253,15 @@ guide_ready() {
       installed=1
       break
     fi
-  done < <(jq -r --arg key "$guide" '.[$key].options // [] | .[] | ((.packages // []) + (.aur // [])) | join(" ")' "$catalog")
+  done < <(jq -r --arg key "$guide" --argjson is_x86 "$is_x86" \
+    '.[$key].options // [] | .[] | select(.arch == null or (.arch == "x86" and $is_x86)) | ((.packages // []) + (.aur // [])) | join(" ")' "$catalog")
 
   while IFS= read -r check; do
     [[ -n $check ]] || continue
     check_passes "$check" "$serial" "$manufacturer" "$product_name" || return 1
-    # A queue for this exact printer also covers vendor-installed drivers.
-    if [[ $check == "cups-queue" && -n $serial ]]; then installed=1; fi
+    # A queue matching this printer (by serial, or make/model when serial-less)
+    # also covers vendor-installed drivers.
+    if [[ $check == "cups-queue" ]]; then installed=1; fi
   done < <(jq -r --arg key "$guide" '.[$key].check // [] | .[]' "$catalog")
 
   ((installable && !installed)) && return 1
@@ -306,15 +314,19 @@ describe() {
   name=${name# }
   [[ -n $name ]] || name="USB device $vendor:$product"
 
+  local key="$vendor:$product${serial:+:$serial}" dismissed=false
+  device_dismissed "$key" && dismissed=true
+
   jq -cn \
     --arg id "$vendor:$product" \
-    --arg key "$vendor:$product${serial:+:$serial}" \
+    --arg key "$key" \
     --arg name "$name" \
     --arg path "$dev" \
     --argjson roles "$(printf '%s\n' "${roles[@]}" | jq -R . | jq -sc .)" \
     --argjson guides "$(printf '%s\n' "${guides[@]}" | jq -R . | jq -sc .)" \
     --argjson ready "$ready" \
-    '{id: $id, key: $key, name: $name, path: $path, roles: $roles, guides: $guides, ready: $ready}'
+    --argjson dismissed "$dismissed" \
+    '{id: $id, key: $key, name: $name, path: $path, roles: $roles, guides: $guides, ready: $ready, dismissed: $dismissed}'
 }
 
 menu=0
@@ -338,10 +350,11 @@ fi
 # found only by a full scan, and only when no USB reader already stood for it.
 # platform_device <key> <name> <guide>: hardware on no bus this script reads.
 platform_device() {
-  local ready=true
+  local ready=true dismissed=false
   guide_ready "$3" "" || ready=false
-  jq -cn --arg key "$1" --arg name "$2" --arg guide "$3" --argjson ready "$ready" \
-    '{id: "", key: $key, name: $name, path: "", roles: ["fingerprint"], guides: [$guide], ready: $ready}'
+  device_dismissed "$1" && dismissed=true
+  jq -cn --arg key "$1" --arg name "$2" --arg guide "$3" --argjson ready "$ready" --argjson dismissed "$dismissed" \
+    '{id: "", key: $key, name: $name, path: "", roles: ["fingerprint"], guides: [$guide], ready: $ready, dismissed: $dismissed}'
 }
 
 found=$(
@@ -355,29 +368,29 @@ found=$(
 
 # A fingerprint reader the platform drives without USB (see
 # omarchy-hw-fingerprint) is found only by a full scan, and only when no USB
-# reader already stood for it. Apple Silicon laptops all carry Touch ID, which
-# Linux cannot use yet: listed so it is not a mystery, never announced.
+# reader already stood for it. Platform readers are never announced here:
+# first-run/omarchy-mac own fingerprint invitations, and Setup > Devices > Other
+# lists the reader until configured.
 if ((full_scan)) && ! jq -e 'select(.roles | index("fingerprint"))' <<<"$found" >/dev/null 2>&1; then
   if OMARCHY_USB_DEVICES_PATH="$usb_devices_path" omarchy-hw-fingerprint 2>/dev/null; then
     found+=${found:+$'\n'}$(platform_device platform:fingerprint "Fingerprint reader" fingerprint)
-  elif omarchy-hw-aarch64-apple 2>/dev/null && omarchy-hw-laptop 2>/dev/null; then
-    found+=${found:+$'\n'}$(platform_device platform:touchid "Touch ID" fingerprint.touchid)
   fi
 fi
 
 [[ -n $found ]] || exit 0
 
 # A device is announced, and listed among those to set up, unless every guide it
-# has says there is nothing to set up yet ("announce": false).
+# has says "announce": false (fingerprint readers, driverless/unknown devices)
+# or the user chose "Don't remind me" for this device.
 found=$(jq -c --slurpfile catalog "$catalog" \
-  '. + {announce: (.guides | any(. as $g | $catalog[0][$g].announce != false))}' <<<"$found")
+  '. + {announce: ((.dismissed | not) and (.guides | any(. as $g | $catalog[0][$g].announce != false)))}' <<<"$found")
 
 # The target is the device's USB id, or its key when it has none (a platform
-# fingerprint reader, platform:touchid): both are what omarchy-setup-device
-# takes, and neither can collide with the fixed rows of a submenu.
+# fingerprint reader): both are what omarchy-setup-device takes, and neither can
+# collide with the fixed rows of a submenu.
 case $menu in
-1) jq -r 'select((.ready | not) and .announce) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
-2) jq -r 'select((.ready | not) and (.announce | not)) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
+1) jq -r 'select((.ready | not) and (.dismissed | not) and .announce) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
+2) jq -r 'select((.ready | not) and (.dismissed | not) and (.announce | not)) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
 *) printf '%s\n' "$found" ;;
 esac
 

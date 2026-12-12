@@ -10,7 +10,7 @@
     ],
     "options": [
       {
-        "label": "Gutenprint and Foomatic drivers (Arch repositories)",
+        "label": "Gutenprint and Foomatic drivers (the package repositories)",
         "packages": [
           "gutenprint",
           "foomatic-db"
@@ -39,13 +39,13 @@
     ],
     "options": [
       {
-        "label": "Driverless printing with ipp-usb (Arch repositories)",
+        "label": "Driverless printing with ipp-usb (the package repositories)",
         "packages": [
           "ipp-usb"
         ]
       },
       {
-        "label": "Driverless printing and scanning with ipp-usb, sane-airscan and Document Scanner, for a printer that scans (Arch repositories)",
+        "label": "Driverless printing and scanning with ipp-usb, sane-airscan and Document Scanner, for a printer that scans (the package repositories)",
         "packages": [
           "ipp-usb",
           "sane-airscan",
@@ -86,7 +86,7 @@
         ]
       },
       {
-        "label": "Gutenprint (Arch repositories)",
+        "label": "Gutenprint (the package repositories)",
         "packages": [
           "gutenprint"
         ]
@@ -118,13 +118,13 @@
     ],
     "options": [
       {
-        "label": "HPLIP (Arch repositories)",
+        "label": "HPLIP (the package repositories)",
         "packages": [
           "hplip"
         ]
       },
       {
-        "label": "HPLIP with SANE and Document Scanner, for a printer that scans (Arch repositories)",
+        "label": "HPLIP with SANE and Document Scanner, for a printer that scans (the package repositories)",
         "packages": [
           "hplip",
           "sane",
@@ -168,7 +168,7 @@
         ]
       },
       {
-        "label": "Gutenprint and Foomatic (Arch repositories)",
+        "label": "Gutenprint and Foomatic (the package repositories)",
         "packages": [
           "gutenprint",
           "foomatic-db"
@@ -202,12 +202,13 @@
     "options": [
       {
         "label": "Canon cnijfilter2, x86_64 only (AUR)",
+        "arch": "x86",
         "aur": [
           "cnijfilter2"
         ]
       },
       {
-        "label": "Gutenprint (Arch repositories)",
+        "label": "Gutenprint (the package repositories)",
         "packages": [
           "gutenprint"
         ]
@@ -245,7 +246,7 @@
         ]
       },
       {
-        "label": "HPLIP and Foomatic (Arch repositories)",
+        "label": "HPLIP and Foomatic (the package repositories)",
         "packages": [
           "hplip",
           "foomatic-db"
@@ -277,7 +278,7 @@
     ],
     "options": [
       {
-        "label": "SANE and Document Scanner (Arch repositories)",
+        "label": "SANE and Document Scanner (the package repositories)",
         "packages": [
           "sane",
           "simple-scan"
@@ -302,7 +303,7 @@
     ],
     "options": [
       {
-        "label": "Driverless scanning with ipp-usb, sane-airscan and Document Scanner (Arch repositories)",
+        "label": "Driverless scanning with ipp-usb, sane-airscan and Document Scanner (the package repositories)",
         "packages": [
           "ipp-usb",
           "sane-airscan",
@@ -329,7 +330,7 @@
     ],
     "options": [
       {
-        "label": "SANE and Document Scanner (Arch repositories)",
+        "label": "SANE and Document Scanner (the package repositories)",
         "packages": [
           "sane",
           "simple-scan"
@@ -337,6 +338,7 @@
       },
       {
         "label": "Epson Scan 2, x86_64 only (AUR)",
+        "arch": "x86",
         "aur": [
           "epsonscan2"
         ],
@@ -410,7 +412,7 @@
     ],
     "options": [
       {
-        "label": "gvfs-gphoto2 (Arch repositories)",
+        "label": "gvfs-gphoto2 (the package repositories)",
         "packages": [
           "gvfs-gphoto2"
         ]
@@ -435,7 +437,7 @@
     ],
     "options": [
       {
-        "label": "usbmuxd and the Apple file protocol (Arch repositories)",
+        "label": "usbmuxd and the Apple file protocol (the package repositories)",
         "packages": [
           "usbmuxd",
           "gvfs-afc",
@@ -461,7 +463,7 @@
     ],
     "options": [
       {
-        "label": "PC/SC daemon and CCID driver (Arch repositories)",
+        "label": "PC/SC daemon and CCID driver (the package repositories)",
         "packages": [
           "pcsclite",
           "ccid"
@@ -530,9 +532,6 @@
     "options": [
       {
         "label": "Omarchy's fingerprint setup",
-        "packages": [
-          "fprintd"
-        ],
         "run": [
           "omarchy-security-fingerprint"
         ]
@@ -541,16 +540,8 @@
     "check": [
       "fingerprint-enabled"
     ],
+    "announce": false,
     "url": "https://wiki.archlinux.org/title/Fprint"
-  },
-  "fingerprint.touchid": {
-    "title": "Touch ID",
-    "summary": "Linux can't use Touch ID on Apple Silicon Macs yet: the sensor sits behind Apple's Secure Enclave, which Linux does not drive so far. There is nothing to install for it today.",
-    "steps": [
-      "Use your password to unlock and authorize, or a FIDO2 security key from Setup > Security > Fido2.",
-      "Omarchy will offer fingerprint setup here once Linux supports the sensor."
-    ],
-    "announce": false
   },
   "unknown": {
     "title": "Device without a driver",
@@ -560,6 +551,7 @@
       "Search the Arch Wiki for its name.",
       "Install what they recommend with omarchy pkg add, or omarchy pkg aur add for AUR packages."
     ],
+    "announce": false,
     "url": "https://linux-hardware.org/?id=usb:{vendor}-{product}"
   }
 }

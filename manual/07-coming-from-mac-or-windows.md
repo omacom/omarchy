@@ -62,7 +62,7 @@ And when you close a window, the app actually quits. There's no macOS limbo wher
 
 Omarchy doesn't install drivers behind your back. When you plug in something that needs software it doesn't have yet — a printer, a scanner, a camera, an iPhone, a smart card reader, a DisplayLink dock — a notification says what it found. Click it and a guide shows what the device needs, offers to install it, and opens the right app afterwards: _Print Settings_ for printers, _Document Scanner_ for scanners. It keeps telling you, each time you plug the device in and at every login, until it's set up. Keyboards, mice, drives, webcams, and anything else that already works stay quiet.
 
-You can get back to those guides any time from _Setup > Devices_ in the Omarchy menu, which lists the devices still waiting to be set up above _Printer_ and _Scanner_ — the place to add a printer on your network, too. _Other_ has the guides for everything else, and lists hardware Linux can't use yet, like Touch ID on Apple Silicon Macs, with what to do instead.
+You can get back to those guides any time from _Setup > Devices_ in the Omarchy menu, which lists the devices still waiting to be set up above _Printer_ and _Scanner_ — the place to add a printer on your network, too. _Other_ has the guides for everything else, and lists devices that stay quiet on login, such as fingerprint readers and unknown USB devices. If you don't want reminders for a specific device, choose _Don't remind me_ from its guide.
 
 Some makers' drivers aren't in Omarchy's repositories. For those, the guide offers the [AUR](29-other-packages.md) package and links the maker's own download page, so you can pick.
 

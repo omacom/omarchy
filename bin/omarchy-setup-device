@@ -13,7 +13,18 @@
 set -uo pipefail
 
 catalog="${OMARCHY_DEVICE_CATALOG:-$OMARCHY_PATH/default/omarchy/devices.json}"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/devices"
+is_x86=false
+omarchy-hw-x86 2>/dev/null && is_x86=true
 target=${1:-}
+
+device_hash() {
+  printf '%s' "$1" | sha256sum | cut -c1-16
+}
+
+dismissed_file() {
+  printf '%s/dismissed-%s' "$state_dir" "$(device_hash "$1")"
+}
 
 if [[ -n $target && ! $target =~ ^[a-z]+$ && ! $target =~ ^[0-9a-f]{4}:[0-9a-f]{4}(:.*)?$ && ! $target =~ ^platform:[a-z]+$ ]]; then
   echo "Usage: omarchy-setup-device [<role>|<vendor:product>|platform:<name>]" >&2
@@ -24,13 +35,15 @@ guide_field() {
   jq -r --arg key "$1" --arg field "$2" '.[$key][$field] // empty | if type == "array" then .[] elif type == "object" then .command else . end' "$catalog"
 }
 
-# option_field <guide> <index> <field>, one line per array item.
+# option_field <guide> <index> <field>, one line per array item (arch-filtered).
 option_field() {
-  jq -r --arg key "$1" --argjson i "$2" --arg field "$3" '.[$key].options[$i][$field] // empty | if type == "array" then .[] else . end' "$catalog"
+  jq -r --arg key "$1" --argjson i "$2" --arg field "$3" --argjson is_x86 "$is_x86" \
+    '[.[$key].options // [] | .[] | select(.arch == null or (.arch == "x86" and $is_x86))][$i][$field] // empty | if type == "array" then .[] else . end' "$catalog"
 }
 
 option_count() {
-  jq -r --arg key "$1" '.[$key].options // [] | length' "$catalog"
+  jq -r --arg key "$1" --argjson is_x86 "$is_x86" \
+    '[.[$key].options // [] | .[] | select(.arch == null or (.arch == "x86" and $is_x86))] | length' "$catalog"
 }
 
 # {id}, {vendor} and {product} let the guide for unknown devices link to the
@@ -97,9 +110,33 @@ print_guide() {
   fi
 }
 
-# The device URI of an existing CUPS queue, empty when there is none.
+# List CUPS queues under the C locale so "device for <queue>: " is never
+# translated. CUPS exits 1 with "No destinations added" when empty; any other
+# non-zero exit fails so callers open Print Settings instead of overwriting an
+# existing queue.
+list_queues() {
+  local out err status=0
+  err=$(mktemp)
+  out=$(LC_ALL=C lpstat -v 2>"$err") || status=$?
+  if ((status != 0)); then
+    if grep -qi "no destinations" "$err"; then
+      rm -f "$err"
+      return 0
+    fi
+    rm -f "$err"
+    return 1
+  fi
+  rm -f "$err"
+  printf '%s\n' "$out"
+}
+
+# The device URI of an existing CUPS queue from a captured `lpstat -v` listing.
 queue_uri() {
-  lpstat -v 2>/dev/null | sed -n "s|^device for $1: ||p"
+  sed -n "s|^device for $1: ||p" <<<"$2"
+}
+
+escape_ere() {
+  printf '%s' "$1" | sed 's/[][\\.^$*+?(){}|]/\\&/g'
 }
 
 # Adds the CUPS queue for a USB printer once its driver is installed, with the
@@ -108,7 +145,7 @@ queue_uri() {
 # Settings, where the user picks, whenever the match is not certain.
 # add_printer_queue <device-json> [<chosen-package>...]
 add_printer_queue() {
-  local device=$1 serial name model uri="" ppd="" queue base line rest pkg
+  local device=$1 serial name model escaped_model uri="" ppd="" queue base line rest pkg queues
   local drivers=() preferred=() others=() labels=() choice i
   shift
   serial=$(jq -r '.key | split(":")[2:] | join(":")' <<<"$device")
@@ -131,7 +168,8 @@ add_printer_queue() {
   fi
 
   if [[ -n $model ]]; then
-    mapfile -t drivers < <(sudo lpinfo -m 2>/dev/null | grep -i -E "[^[:alnum:]]$model([^[:alnum:]]|$)")
+    escaped_model=$(escape_ere "$model")
+    mapfile -t drivers < <(sudo lpinfo -m 2>/dev/null | grep -i -E "[^[:alnum:]]${escaped_model}([^[:alnum:]]|$)")
     for line in "${drivers[@]}"; do
       for pkg in "$@"; do
         if [[ ${line%% *} == *"$pkg"* ]]; then
@@ -162,32 +200,42 @@ add_printer_queue() {
     return 0
   fi
 
-  # A queue of the same name for another printer (a second one of the same
-  # model) is left alone: this one is told apart by its serial.
-  base=$(tr -c 'A-Za-z0-9_-' '_' <<<"$name" | sed 's/_*$//')
-  queue=$base
-  line=$(queue_uri "$queue")
-  if [[ -n $line && $line != "$uri" ]]; then
-    queue="${base}_$(tr -c 'A-Za-z0-9_-' '_' <<<"$serial" | sed 's/_*$//')"
-    line=$(queue_uri "$queue")
-    if [[ -n $line && $line != "$uri" ]]; then
-      echo "A printer queue named $queue already belongs to another printer. Opening Print Settings to finish."
+  mkdir -p "$state_dir"
+  (
+    flock 9
+    if ! queues=$(list_queues); then
+      echo "Couldn't read existing CUPS queues. Opening Print Settings to finish."
       open_app system-config-printer
-      return 0
+      exit 0
     fi
-  fi
 
-  echo "Adding $name as $queue with $ppd"
-  if sudo lpadmin -p "$queue" -E -v "$uri" -m "$ppd"; then
-    # The first printer becomes the default, as it would on any other system.
-    if ! lpstat -d 2>/dev/null | grep -q ':'; then
-      sudo lpadmin -d "$queue"
+    # A queue of the same name for another printer (a second one of the same
+    # model) is left alone: this one is told apart by its serial.
+    base=$(tr -c 'A-Za-z0-9_-' '_' <<<"$name" | sed 's/_*$//')
+    queue=$base
+    line=$(queue_uri "$queue" "$queues")
+    if [[ -n $line && $line != "$uri" ]]; then
+      queue="${base}_$(tr -c 'A-Za-z0-9_-' '_' <<<"$serial" | sed 's/_*$//')"
+      line=$(queue_uri "$queue" "$queues")
+      if [[ -n $line && $line != "$uri" ]]; then
+        echo "A printer queue named $queue already belongs to another printer. Opening Print Settings to finish."
+        open_app system-config-printer
+        exit 0
+      fi
     fi
-    echo "$name is ready to print."
-  else
-    echo "CUPS refused the queue. Opening Print Settings to finish."
-    open_app system-config-printer
-  fi
+
+    echo "Adding $name as $queue with $ppd"
+    if sudo lpadmin -p "$queue" -E -v "$uri" -m "$ppd"; then
+      # The first printer becomes the default, as it would on any other system.
+      if ! LC_ALL=C lpstat -d 2>/dev/null | grep -q ':'; then
+        sudo lpadmin -d "$queue"
+      fi
+      echo "$name is ready to print."
+    else
+      echo "CUPS refused the queue. Opening Print Settings to finish."
+      open_app system-config-printer
+    fi
+  ) 9>"$state_dir/cups.lock"
 }
 
 # SANE, gphoto2 and usbmuxd ship udev rules that let the logged-in user reach
@@ -240,7 +288,7 @@ install_and_set_up() {
   echo
   echo "Ready to install:"
   if ((${#packages[@]})); then
-    printf '  From the Arch repositories: %s\n' "${packages[*]}"
+    printf '  From the package repositories: %s\n' "${packages[*]}"
   fi
   if ((${#aur[@]})); then
     printf '  From the AUR, built from community-maintained recipes: %s\n' "${aur[*]}"
@@ -293,7 +341,8 @@ guide_apps() {
     )
     # shellcheck disable=SC2086 # one word per package
     if [[ -n $pkgs ]] && installed $pkgs; then
-      jq -r --arg key "$guide" --argjson i "$i" '.[$key].options[$i].open // empty | [.label, .command] | @tsv' "$catalog"
+      jq -r --arg key "$guide" --argjson i "$i" --argjson is_x86 "$is_x86" \
+        '[.[$key].options // [] | .[] | select(.arch == null or (.arch == "x86" and $is_x86))][$i].open // empty | [.label, .command] | @tsv' "$catalog"
     fi
   done
 }
@@ -325,6 +374,16 @@ show_guides() {
       url=$(fill "$(guide_field "$guide" url)" "$id")
       [[ -n $url ]] && actions+=("Read: $(guide_field "$guide" title)")
     done
+    local key="" marker=""
+    if [[ -n $device ]]; then
+      key=$(jq -r .key <<<"$device")
+      marker=$(dismissed_file "$key")
+      if [[ -f $marker ]]; then
+        actions+=("Remind me again")
+      else
+        actions+=("Don't remind me")
+      fi
+    fi
     actions+=("Done")
 
     echo
@@ -348,6 +407,16 @@ show_guides() {
           break
         fi
       done
+      ;;
+    "Don't remind me")
+      mkdir -p "$state_dir"
+      touch "$marker"
+      echo "Won't remind you about this device again."
+      return 0
+      ;;
+    "Remind me again")
+      rm -f "$marker"
+      echo "Will remind you about this device again."
       ;;
     *) return 0 ;;
     esac

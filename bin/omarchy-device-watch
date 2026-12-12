@@ -33,12 +33,15 @@ readonly glyph_fingerprint=$'\U000f0237'
 mkdir -p "$state_dir"
 
 announce() {
-  local device=$1 key id name roles body glyph recent
+  local device=$1 key key_hash id name roles body glyph recent dismissed
 
-  # Nothing to tell when it is set up, or when there is nothing to set up yet
-  # (Touch ID on Apple Silicon): Setup > Devices > Other lists those.
-  [[ $(jq -r '.ready or (.announce == false)' <<<"$device") == "true" ]] && return 0
+  # Nothing to tell when it is set up, dismissed, or marked announce: false
+  # (fingerprint readers, unknown devices): Setup > Devices > Other lists those.
+  [[ $(jq -r '.ready or .dismissed or (.announce == false)' <<<"$device") == "true" ]] && return 0
   key=$(jq -r .key <<<"$device")
+  key_hash=$(printf '%s' "$key" | sha256sum | cut -c1-16)
+  dismissed="$state_dir/dismissed-$key_hash"
+  [[ -f $dismissed ]] && return 0
   # A platform reader has no USB id; its guide opens by its key.
   id=$(jq -r 'if .id == "" then .key else .id end' <<<"$device")
   name=$(jq -r .name <<<"$device")
@@ -59,7 +62,7 @@ announce() {
 
   # The key holds the device's serial, which is whatever the device says;
   # hashed, it is safe as a file name.
-  recent="$state_dir/recent-$(printf '%s' "$key" | sha256sum | cut -c1-16)"
+  recent="$state_dir/recent-$key_hash"
 
   (
     flock 9
