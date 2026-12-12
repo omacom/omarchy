@@ -45,6 +45,15 @@
 #   Desktop VM and networking defaults shared across platforms; uses a leading
 #   "-" on kernel.split_lock_mitigate so systemd-sysctl ignores it cleanly on
 #   aarch64 and x86 CPUs without split-lock detection.
+# etc/sysctl.d/99-omarchy-hardening.conf
+#   Workflow-safe workstation kernel and network hardening shared across
+#   platforms; uses leading "-" on optional kernel/IPv6 sysctls so
+#   systemd-sysctl ignores missing knobs cleanly, and leaves systemd's
+#   fs.suid_dumpable=2 (suidsafe) intact for capability-bearing binaries.
+# etc/systemd/coredump.conf.d/99-omarchy-limits.conf
+#   Caps coredump sizes at 1G (2G total) so crashing local-AI / unified-memory
+#   processes do not dump multi-GiB weights or prompts while keeping desktop
+#   crash capture working.
 # etc/udev/rules.d/60-omarchy-nvme-tuning.rules
 #   Matches APST-capable NVMe controllers only (SUBSYSTEM=="nvme",
 #   KERNEL=="nvme[0-9]*", TEST=="power/pm_qos_latency_tolerance_us"); inert on
