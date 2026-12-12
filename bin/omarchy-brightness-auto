@@ -290,7 +290,7 @@ select_monitor() {
   local monitors=""
 
   monitors="$(hyprctl monitors -j 2>/dev/null)" || return 1
-  jq -er --arg kind "$kind" '
+  jq -er --arg kind "$kind" --arg mode "${2:-}" '
     [.[] | select(.disabled == false)] as $active
     | if $kind == "apple" then
         [$active[]
@@ -302,12 +302,14 @@ select_monitor() {
         [$active[] | select(.name | test("^(eDP|LVDS|DSI)-"))]
       end as $preferred
     | if ($preferred | length) == 1 or ($kind == "apple" and ($preferred | length) > 0) then
-        $preferred[0].name
+        $preferred
       elif ($preferred | length) == 0 and ($active | length) == 1 then
-        $active[0].name
+        $active
       else
         empty
       end
+    | select($mode != "awake" or all(.dpmsStatus == true))
+    | .[0].name
   ' <<<"$monitors"
 }
 
@@ -522,6 +524,11 @@ control_session() {
       else
         interval_us=$(( ramp_ms * 1000 ))
       fi
+      continue
+    fi
+
+    if ! mapped_monitor="$(select_monitor "$kind" awake)" || [[ $mapped_monitor != "$monitor" ]]; then
+      check_brightness=1
       continue
     fi
 

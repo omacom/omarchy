@@ -300,6 +300,40 @@ pass "sensor raw reads stay single-read and rate-limited"
 )
 pass "Apple ramps skip redundant reads and still catch manual changes"
 
+(
+  wake_sensor="$test_tmp/wake-sensor"
+  mkdir -p "$wake_sensor"
+  printf '1\n' >"$wake_sensor/in_illuminance_input"
+  brightness=1
+  tick=0
+  manual_stamp="$test_tmp/wake-manual"
+  hyprctl() {
+    printf '[
+      {"name":"DP-1","make":"Apple Computer Inc","model":"StudioDisplay","disabled":false,"dpmsStatus":%s},
+      {"name":"DP-3","make":"Apple Computer Inc","model":"StudioDisplay","disabled":false,"dpmsStatus":%s},
+      {"name":"BENCH","disabled":false,"dpmsStatus":true}
+    ]\n' "$first_on" "$second_on"
+  }
+  read_brightness() { printf '%s\n' "$brightness"; }
+  write_brightness() {
+    (( tick >= 9 )) || fail "no brightness write until both Apple displays wake" "tick $tick wrote $2%"
+    brightness=$2
+  }
+  wait_for_tick() {
+    (( ++tick <= 70 )) || return 1
+    case "$tick" in
+      1) first_on=false; second_on=false; printf '200\n' >"$wake_sensor/in_illuminance_input" ;;
+      2) printf '2200\n' >"$wake_sensor/in_illuminance_input" ;;
+      8) first_on=true ;;
+      9) second_on=true ;;
+    esac
+  }
+
+  control_session apple DP-1 "$wake_sensor"
+  (( brightness == 56 )) || fail "wake applies the latest target without another light change" "got $brightness%"
+)
+pass "automatic brightness waits for both Apple displays to wake"
+
 indexed_sensor="$test_tmp/iio-indexed/iio:device0"
 mkdir -p "$indexed_sensor"
 printf '10\n' >"$indexed_sensor/in_illuminance0_raw"
