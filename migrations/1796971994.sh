@@ -16,5 +16,12 @@ if [[ " $delegated " != *" io "* ]]; then
 fi
 
 if systemctl --user show-environment >/dev/null 2>&1; then
-  systemctl --user daemon-reload
+  # user@UID.service caches its delegated controller mask in manager_setup_cgroup
+  # at startup; daemon-reexec re-evaluates it without ending the session.
+  systemctl --user daemon-reexec
+fi
+
+ctrls="/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/cgroup.controllers"
+if [[ -r $ctrls ]] && ! grep -qw io "$ctrls"; then
+  echo "I/O delegation will activate on next login."
 fi
