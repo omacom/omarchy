@@ -1,45 +1,68 @@
 # Crearea propriei teme
 
-Îți poți adăuga propriile teme în `~/.config/omarchy/themes`. Copiază pur și simplu una dintre cele existente ca bază (uită-te în `/usr/share/omarchy/themes`), apoi ajustează după bunul plac. Atâta timp cât tema ta este în acel dosar, va fi inclusă în meniul de selectare a temelor.
+O temă este un folder în `~/.config/omarchy/themes`. Inima ei este un singur fișier de culori, `colors.toml`, pe care Omarchy îl transformă în configuri potrivite pentru fiecare aplicație pe care o tematizează. Atâta timp cât tema ta se află în acel folder, este inclusă în meniul de selectare a temei.
 
-Fișierul principal pe care trebuie să îl ajustezi este `colors.toml`. Acesta definește setul de culori care este apoi folosit ca să genereze configurații pentru terminal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian și întregul shell Omarchy (bara de sus, meniul, notificările, OSD-ul și ecranul de blocare).
+Există două moduri de a crea una:
 
-Poți folosi și aplicația inclusă Aether ca să creezi o temă nouă folosind o interfață GUI încântătoare ca să te joci cu culorile și să cauți fundaluri. Pornește-o pur și simplu din grila de aplicații de pe `Super + Alt + Space`.
+- **Manual.** Copiază una dintre temele existente ca bază (caută în `/usr/share/omarchy/themes`), apoi ajusteaz-o după pofta inimii.
+- **Cu Aether.** Aplicația Aether inclusă îți permite să creezi o temă nouă folosind o interfață grafică plăcută pentru a te juca cu culorile și a căuta fundaluri. Pornește-o din grila de aplicații cu `Super + Alt + Space`.
 
-### Ce poate conține o temă instalată
+### Ce tematizează colors.toml
 
-O temă pe care o scrii singur în `~/.config/omarchy/themes` poate conține orice vrei — este mașina ta și fișierul tău, iar Omarchy aplică totul.
+Fișierul principal pe care trebuie să-l ajustezi este `colors.toml`. Acesta definește setul de culori folosit pentru a genera configuri pentru:
 
-O temă pe care o instalezi din depozitul altcuiva cu `omarchy theme install` păstrează tot ce ține de culoare și pierde puținele fișiere care ar rula cod pe mașina ta: orice fișier `.lua`, configurațiile de terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) și `vscode.json`. `hyprland.lua` al unei teme este Lua pe care compozitorul tău îl rulează la autentificare, o configurație de terminal numește programul pe care îl pornește terminalul tău, iar `vscode.json` numește o extensie VSCode de instalat. Instalarea temei cuiva ar trebui să schimbe cum arată desktopul tău, niciodată ce rulează.
+- Întregul shell Omarchy (bara de sus, meniul, notificările, OSD și ecranul de blocare) și Hyprland
+- Terminalul (Foot/Alacritty/Ghostty/Kitty) și btop
+- Chrome și alte browsere Chromium
+- Neovim, Helix, VSCode și Obsidian
+- Aplicațiile Qt, pictogramele aplicațiilor, metoda de introducere și selectorul de partajare a ecranului
+- Iluminarea de fundal a tastaturii
+- Mai multe instrumente AI (Claude, Pi, Hermes, T3 Code, Herdr)
 
-Tot restul funcționează în continuare exact cum l-a scris autorul temei — `btop.theme`, `chromium.theme`, `helix.toml`, `icons.theme`, `shell.toml`, fundalurile și previzualizările sunt toate păstrate. Doar ce a fost aruncat este regenerat din `colors.toml` pe mașina ta.
+### Modul luminos
 
-Omarchy le deosebește pe cele două după dacă tema are propriul depozit git în interiorul ei, ceea ce `omarchy theme install` lasă în urmă când clonează. Așa că o temă pe care ai scris-o rămâne a ta, iar una pe care ai tras-o de pe internet rămâne culori.
+Dacă faci o temă în mod luminos, setează `mode = "light"` la începutul fișierului tău `colors.toml`. Apoi va fi asociată automat cu modul luminos pentru toate aplicațiile. (Funcționează și dacă lași un fișier gol numit `light.mode` în rădăcina temei tale.)
 
-### Mod luminos
+### Ecranele de pornire și de autentificare
 
-Dacă faci o temă cu mod luminos, setează `mode = "light"` în partea de sus a `colors.toml`. Apoi va fi asociată automat cu modul luminos pentru toate aplicațiile. (Vechea metodă de a pune un fișier gol numit `light.mode` în rădăcina temei tale funcționează încă.)
-
-### Culorile pictogramelor
-
-Dacă ai vrea să asortezi culoarea pictogramelor managerului de fișiere cu tema ta, adaugă un fișier numit `icons.theme` cu numele setului de pictograme pe care vrei să îl folosești. Implicit, opțiunile sunt: `Yaru Yaru-blue Yaru-dark Yaru-magenta Yaru-olive Yaru-prussiangreen Yaru-purple Yaru-red Yaru-sage Yaru-wartybrown Yaru-yellow`.
-
-### Imagine de deblocare
-
-Temele furnizate cu imaginile `unlock.png` și `preview-unlock.png` vor fi listate sub _Stil > Deblochează_. `unlock.png` al tău ar trebui să fie de preferință un png transparent. Și poți crea imaginea de previzualizare folosind `omarchy plymouth preview`.
+Ecranul care cere parola unității la pornire și ecranul de autentificare desenează logo-ul Omarchy în culoarea `accent` a temei tale pe `background`-ul ei, cu câmpul pentru parolă în `foreground` și `red` pentru o parolă greșită. Nu trebuie să livrezi nimic în plus pentru ele, iar fișierele `unlock.png` sau `preview-unlock.png` ale unei teme nu sunt folosite. Pe Mac-urile cu Apple Silicon, ecranul pentru parola unității păstrează aspectul implicit Omarchy, indiferent de temă.
 
 ### Tematizarea aplicațiilor pe care Omarchy nu le acoperă
 
-Dacă folosești o aplicație care nu este în acea listă, poți învăța Omarchy să o tematizeze singur cu un șablon. Pune un fișier în `~/.config/omarchy/themed/` numit după configurația pe care o generează plus o extensie `.tpl` și scrie configurația cu `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` până la `{{ color15 }}` și restul paletei ca substituenți. De fiecare dată când schimbi temele, fișierul este regenerat cu culorile acelei teme.
+Dacă folosești o aplicație care nu este în lista de mai sus, poți învăța Omarchy să o tematizeze singur cu un șablon. Lasă un fișier în `~/.config/omarchy/themed/` numit după configul pe care îl generează plus extensia `.tpl` și scrie configul cu `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` până la `{{ color15 }}` și restul paletei ca substituenți. De fiecare dată când schimbi tema, fișierul este regenerat cu culorile acelei teme.
 
-Există un `alacritty.toml.tpl.sample` complet comentat în acel dosar din care să copiezi — listează fiecare variabilă pe care o poți folosi, plus modificatorii `_strip` și `_rgb` pentru aplicațiile care își vor culorile fără `#` sau ca RGB zecimal. Șabloanele tale au prioritate față de cele ale Omarchy, așa că poți folosi asta și ca să suprascrii cum este tematizată o aplicație integrată.
+În acel folder există un `alacritty.toml.tpl.sample` complet comentat, din care te poți inspira. Acesta listează fiecare variabilă pe care o poți folosi, plus modificatorii `_strip` și `_rgb` pentru aplicațiile care își vor culorile fără `#` sau ca RGB zecimal. Șabloanele tale au prioritate față de cele proprii ale Omarchy, așa că poți folosi asta și pentru a suprascrie modul în care este tematizată o aplicație încorporată.
 
 ### Distribuirea temei tale
 
-Dacă vrei să-ți distribui tema astfel încât alții să o poată folosi, trebuie să o pui pe un server git public, precum GitHub. Apoi oamenii o pot instala folosind _Instalează > Stil > Temă_ în meniul Omarchy, folosind acel URL. Este recomandat să urmezi convenția de denumire `omarchy-[themename]-theme`, deoarece tema se va afișa corect ca doar `[themename]` în meniul de selectare a temelor după instalare.
+Ca să-ți partajezi tema, pune-o pe un server git public, precum GitHub. Apoi oamenii o pot instala folosind _Install > Style > Theme_ în meniul Omarchy (`Super + Space`) cu acel URL.
 
-Acel `[themename]` rămas devine numele directorului temei, așa că trebuie să fie unul pe care Omarchy îl poate transmite în siguranță: trebuie să înceapă cu o literă, o cifră sau un caracter de subliniere, iar restul poate conține litere, cifre, `.`, `_`, `+` și `-`. Majusculele sunt transformate în minuscule pentru tine, dar orice altceva — un spațiu, un ghilimea, un caracter non-englez — este refuzat la momentul instalării, în loc să fie transformat într-un nume de director. Așa că `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` și `omarchy-c++-theme` se instalează toate bine.
+Denumește repo-ul `omarchy-[themename]-theme`, iar tema va fi afișată corect ca doar `[themename]` în meniul de selectare a temei după instalare. Acel `[themename]` devine numele directorului temei, așa că există reguli pentru el:
 
-Amintește-ți că, odată ce este instalată dintr-un depozit, orice `.lua`, configurație de terminal sau `vscode.json` pe care le livrează este aruncat, așa că nu construi tema în jurul acestora.
+- Trebuie să înceapă cu o literă, o cifră sau un underscore.
+- Restul poate conține litere, cifre, `.`, `_`, `+` și `-`.
+- Majusculele sunt convertite în minuscule pentru tine.
+- Orice altceva, precum un spațiu, o ghilimea sau un caracter non-englezesc, este refuzat la instalare.
 
-Poți avea tema adăugată la [pagina cu teme suplimentare](https://omarchy.org/themes/) trimițând un pull request la [depozitul omarchy-site](https://github.com/omacom-io/omarchy-site).
+Așa că `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` și `omarchy-c++-theme` se instalează toate fără probleme.
+
+Poți adăuga tema ta pe [pagina cu teme suplimentare](https://omarchy.org/themes/) trimițând un pull request către [repo-ul omarchy-site](https://github.com/omacom-io/omarchy-site).
+
+### Ce poate conține o temă instalată
+
+Instalarea temei cuiva ar trebui să schimbe cum arată desktopul tău, niciodată ce rulează el. Așa că Omarchy tratează cele două tipuri de teme diferit:
+
+- **O temă pe care o scrii tu însuți** în `~/.config/omarchy/themes` poate conține orice vrei. Este mașina ta și fișierul tău, iar Omarchy aplică tot.
+- **O temă instalată din repo-ul altcuiva** cu `omarchy theme install` păstrează tot ce ține de culoare și pierde puținele fișiere care ar rula cod pe mașina ta.
+
+Ce este eliminat dintr-o temă instalată și de ce:
+
+| Fișier | De ce este eliminat |
+| --- | --- |
+| Orice fișier `.lua` | `hyprland.lua` al unei teme este Lua pe care compositorul tău îl rulează la autentificare |
+| Configurile terminalului (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Un config de terminal numește programul pe care îl pornește terminalul tău |
+| `vscode.json` | Numește o extensie VSCode de instalat |
+
+Orice altceva funcționează în continuare exact cum a scris autorul temei: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, fundalurile și previzualizările sunt toate păstrate. Doar ce a fost eliminat este regenerat din `colors.toml` pe mașina ta. Așa că, dacă distribui o temă, nu o construi în jurul acelor fișiere.
+
+Omarchy distinge cele două tipuri după dacă tema are propriul său repo git în interiorul ei, ceea ce lasă în urmă `omarchy theme install` atunci când clonează.
