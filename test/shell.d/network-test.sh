@@ -334,6 +334,32 @@ assertDeepEqual(
 
 assertEqual(network.headerDetail({ type: 'wifi', freq: '5745' }), '', 'network keeps wifi band state out of the hero')
 assertEqual(network.headerDetail({ type: 'ethernet', speed: '100' }), '100mbit', 'network keeps ethernet speed in the hero')
+
+assertDeepEqual(
+  network.parsePublicIpInfo('ip\t198.51.100.7\ncountry_code\tus\ncountry\tUnited States\n'),
+  { ip: '198.51.100.7', countryCode: 'US', country: 'United States' },
+  'network parses valid IPv4 public IP and country info'
+)
+assertDeepEqual(
+  network.parsePublicIpInfo('ip\t2001:db8::1\ncountry_code\tde\ncountry\tGermany\n'),
+  { ip: '2001:db8::1', countryCode: 'DE', country: 'Germany' },
+  'network parses valid IPv6 public IP and country info'
+)
+const hostilePublic = network.parsePublicIpInfo(
+  'ip\t<img src="https://example.invalid/t">\ncountry_code\t<b>US</b>\ncountry\t<img src="x">Germany & <b>DE</b>\x07\n'
+)
+assertEqual(hostilePublic.ip, '', 'network rejects markup-shaped public IP values')
+assertEqual(hostilePublic.countryCode, '', 'network rejects markup-shaped country codes')
+assert(
+  !hostilePublic.country.includes('<') && !hostilePublic.country.includes('>') && !hostilePublic.country.includes('&'),
+  'network neutralizes markup characters in country names'
+)
+assertEqual(network.countryFlag('US'), '🇺🇸', 'network converts ISO country code to flag')
+assertEqual(network.countryFlag('invalid'), '', 'network ignores invalid country codes for flags')
+assertEqual(network.formatCountryDisplay('Germany', 'DE'), '🇩🇪 Germany (DE)', 'network formats country with flag and code')
+assertEqual(network.formatCountryDisplay('', 'NL'), '🇳🇱 NL', 'network falls back to flag and code when country name is missing')
+assertEqual(network.formatCountryDisplay('Germany', ''), 'Germany', 'network keeps country name when code is missing')
+assertEqual(network.formatCountryDisplay('', ''), '', 'network returns empty string when country is absent')
 JS
 
 tmpdir=$(mktemp -d)
@@ -940,3 +966,89 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+# CLI tests for `omarchy-network-public-ip`.
+pubip_tmp=$(mktemp -d)
+trap 'rm -rf "$tmpdir" "$cli_tmp" "$pubip_tmp"' EXIT
+mkdir -p "$pubip_tmp/bin"
+
+cat >"$pubip_tmp/bin/systemctl" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$pubip_tmp/bin/gsettings" <<'SH'
+#!/bin/bash
+if [[ ${TEST_GNOME_PROXY_MODE:-none} == "manual" ]]; then
+  case "$2 $3" in
+    "org.gnome.system.proxy mode") echo "'manual'" ;;
+    "org.gnome.system.proxy.https host") echo "'127.0.0.1'" ;;
+    "org.gnome.system.proxy.https port") echo "10809" ;;
+    *) echo "''" ;;
+  esac
+else
+  case "$2 $3" in
+    "org.gnome.system.proxy mode") echo "'none'" ;;
+    *) echo "''" ;;
+  esac
+fi
+SH
+cat >"$pubip_tmp/bin/curl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$TEST_CURL_LOG"
+url="${@: -1}"
+if [[ ${TEST_CURL_MODE:-ok} == "fail" ]]; then
+  exit 28
+fi
+if [[ ${TEST_CURL_MODE:-ok} == "fallback" && $url == "https://ifconfig.co/json" ]]; then
+  printf '{"ip":"<img src=x>","country_iso":"XX"}\n'
+  exit 0
+fi
+case "$url" in
+  "https://ifconfig.co/json")
+    printf '{"ip":"198.51.100.10","country_iso":"DE","country":"Germany"}\n'
+    ;;
+  "https://api.ip.sb/geoip")
+    printf '{"ip":"203.0.113.5","country_code":"NL","country":"Netherlands"}\n'
+    ;;
+  *)
+    exit 22
+    ;;
+esac
+SH
+chmod +x "$pubip_tmp/bin/"*
+
+: >"$pubip_tmp/curl.log"
+out=$(env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy \
+  PATH="$pubip_tmp/bin:$PATH" TEST_CURL_LOG="$pubip_tmp/curl.log" \
+  "$ROOT/bin/omarchy-network-public-ip" --lang en)
+grep -qx $'ip\t198.51.100.10' <<<"$out" && grep -qx $'country_code\tDE' <<<"$out" && grep -qx $'country\tGermany' <<<"$out" ||
+  fail "public-ip CLI parses primary endpoint response" "$out"
+
+: >"$pubip_tmp/curl.log"
+out=$(env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy \
+  PATH="$pubip_tmp/bin:$PATH" TEST_CURL_LOG="$pubip_tmp/curl.log" TEST_CURL_MODE=fallback \
+  "$ROOT/bin/omarchy-network-public-ip" --lang en)
+grep -qx $'ip\t203.0.113.5' <<<"$out" && grep -qx $'country_code\tNL' <<<"$out" && grep -qx $'country\tNetherlands' <<<"$out" ||
+  fail "public-ip CLI falls back when primary returns invalid IP" "$out"
+
+: >"$pubip_tmp/curl.log"
+out=$(env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy \
+  PATH="$pubip_tmp/bin:$PATH" TEST_CURL_LOG="$pubip_tmp/curl.log" TEST_GNOME_PROXY_MODE=manual \
+  "$ROOT/bin/omarchy-network-public-ip" --lang en)
+grep -q -- "--proxy http://127.0.0.1:10809" "$pubip_tmp/curl.log" ||
+  fail "public-ip CLI respects GNOME manual system proxy" "$(cat "$pubip_tmp/curl.log")"
+
+: >"$pubip_tmp/curl.log"
+out=$(env -u HTTP_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy \
+  HTTPS_PROXY="socks5h://127.0.0.1:10808" \
+  PATH="$pubip_tmp/bin:$PATH" TEST_CURL_LOG="$pubip_tmp/curl.log" \
+  "$ROOT/bin/omarchy-network-public-ip" --lang en)
+grep -q -- "--proxy socks5h://127.0.0.1:10808" "$pubip_tmp/curl.log" ||
+  fail "public-ip CLI respects HTTPS_PROXY environment variable" "$(cat "$pubip_tmp/curl.log")"
+
+status=0
+env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy -u all_proxy \
+  PATH="$pubip_tmp/bin:$PATH" TEST_CURL_LOG="$pubip_tmp/curl.log" TEST_CURL_MODE=fail \
+  "$ROOT/bin/omarchy-network-public-ip" --lang en >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "public-ip CLI exits 1 when all endpoints fail" "got $status"
+pass "public-ip CLI parses responses, falls back on invalid data, and respects proxy settings"
