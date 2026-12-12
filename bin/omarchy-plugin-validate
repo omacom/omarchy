@@ -56,6 +56,13 @@ ID=$(jq -r '.id // ""' "$MANIFEST")
 jq -e '(.kinds | type) == "array" and (.kinds | length) > 0' "$MANIFEST" >/dev/null 2>&1 \
   || fail "'kinds' must be a non-empty array"
 
+# Authentication view slots are restricted to root-owned first-party plugins.
+for restricted_kind in lock-view polkit-view; do
+  if jq -e --arg kind "$restricted_kind" '(.kinds | index($kind)) != null' "$MANIFEST" >/dev/null 2>&1; then
+    fail "kind '$restricted_kind' is restricted to first-party system plugins"
+  fi
+done
+
 # entryPoints must be an object and every value a safe relative path that exists.
 jq -e '(.entryPoints | type) == "object"' "$MANIFEST" >/dev/null 2>&1 \
   || fail "'entryPoints' must be an object"
