@@ -107,6 +107,7 @@ GROUP_DESCRIPTIONS[voxtype]="Voxtype dictation"
 GROUP_DESCRIPTIONS[weather]="Weather status"
 GROUP_DESCRIPTIONS[webapp]="Web app launchers"
 GROUP_DESCRIPTIONS[windows]="Windows VM management"
+GROUP_DESCRIPTIONS[year]="Your year in Omarchy, to keep or share"
 
 join_words() {
   local separator="$1"
