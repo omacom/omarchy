@@ -400,6 +400,12 @@ Panel {
     return false
   }
 
+  // Usage near a limit paints the bar icon, the meters, and the balance and
+  // spend figures in the urgent color. Off, they keep the text color the bar
+  // picks for itself, which on a clear bar follows the wallpaper.
+  readonly property bool usageColors: String(setting("usageColors", true)) !== "false"
+  function usageColor(alarming, normal) { return alarming && root.usageColors ? root.urgent : normal }
+
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
   function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
 
@@ -2149,7 +2155,7 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: "󱚣"
-    active: root.alarming
+    active: root.alarming && root.usageColors
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) root.launchAgent()
       else if (buttonCode === Qt.MiddleButton) root.refreshNow()
@@ -3625,7 +3631,7 @@ Panel {
         anchors.verticalCenter: parent.verticalCenter
         horizontalAlignment: Text.AlignRight
         text: section.balance ? root.formatMoney(section.balance.remaining, section.balance.currency) : ""
-        color: root.balanceAlarming(section.balance) ? root.urgent : root.dim
+        color: root.usageColor(root.balanceAlarming(section.balance), root.dim)
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -3714,7 +3720,7 @@ Panel {
         anchors.verticalCenter: parent.verticalCenter
         horizontalAlignment: Text.AlignRight
         text: root.spendValueText(section.spend)
-        color: root.spendAlarming(section.spend) ? root.urgent : root.dim
+        color: root.usageColor(root.spendAlarming(section.spend), root.dim)
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
@@ -4044,7 +4050,7 @@ Panel {
       height: meterTrack.height
       radius: meterTrack.radius
       width: meterTrack.width * root.clamp(meter.value, 0, 1)
-      color: meter.alarming ? root.urgent : root.foreground
+      color: root.usageColor(meter.alarming, root.foreground)
 
       Behavior on width {
         NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
@@ -4064,7 +4070,7 @@ Panel {
         // fill grows from.
         readonly property real along: root.clamp(meterTrack.width * root.clamp(Number(modelData.percent), 0, 1) - width / 2, 0, meterTrack.width - width)
         x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
-        color: meter.alarming ? root.urgent : root.foreground
+        color: root.usageColor(meter.alarming, root.foreground)
       }
     }
   }
