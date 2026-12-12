@@ -7,14 +7,14 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 export HOME="$test_tmp/home" XDG_CONFIG_HOME="$test_tmp/config" OMARCHY_PATH="$ROOT"
 export DICTATION_LOG="$test_tmp/calls" DICTATION_INSTALLED="voxtype superwhisper hex"
-mkdir -p "$test_tmp/bin" "$XDG_CONFIG_HOME/omarchy/defaults"
+mkdir -p "$test_tmp/bin" "$test_tmp/package" "$XDG_CONFIG_HOME/omarchy/defaults"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 config="$XDG_CONFIG_HOME/omarchy/defaults/dictation"
 
 cat > "$test_tmp/bin/omarchy-cmd-present" <<'SH'
 #!/bin/bash
 case "$1" in
-  omarchy-dictation-*|omarchy-install-dictation-*) command -v "$1" >/dev/null ;;
+  /*|omarchy-dictation-*|omarchy-install-dictation-*) command -v "$1" >/dev/null ;;
   *) [[ " $DICTATION_INSTALLED " == *" $1 "* ]] ;;
 esac
 SH
@@ -54,7 +54,7 @@ done
 # makes it fail to answer).
 export HEX_STATE="$test_tmp/hex-state"
 echo idle > "$HEX_STATE"
-cat > "$test_tmp/bin/hex" <<'SH'
+cat > "$test_tmp/package/hex" <<'SH'
 #!/bin/bash
 [[ $1 == "status" ]] || printf 'hex %s\n' "$*" >> "$DICTATION_LOG"
 if [[ $1 == "model" ]]; then
@@ -81,6 +81,16 @@ elif [[ $* == "dictation stop --print" ]]; then
   echo hello
 fi
 SH
+cat > "$test_tmp/bin/hex" <<'SH'
+#!/bin/bash
+echo "hex: this client speaks control version 4, but the running Hex speaks 6" >&2
+exit 1
+SH
+# Point the two scripts at the package fixture while a stale Hex comes first on PATH.
+for command in omarchy-dictation-hex omarchy-install-dictation-hex; do
+  sed "s|/usr/bin/hex|$test_tmp/package/hex|g" "$ROOT/bin/$command" > "$test_tmp/bin/$command"
+done
+chmod +x "$test_tmp/package/hex"
 for command in omarchy-pkg-add omarchy-clipboard-paste-text omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
   cat > "$test_tmp/bin/$command" <<'SH'
 #!/bin/bash
@@ -133,7 +143,9 @@ for backend in voxtype superwhisper hex; do
   printf '%s\n' "$backend" > "$config"
   [[ $(omarchy-default-dictation) == "$backend" ]] || fail "configured backend is readable"
   : > "$DICTATION_LOG"
-  for action in start stop toggle; do omarchy dictation "$action"; done
+  for action in start stop toggle; do
+    omarchy dictation "$action" || fail "$backend handles $action with a stale Hex on PATH"
+  done
   if [[ $backend == "voxtype" ]]; then
     expected=$'voxtype record start\nvoxtype status\nvoxtype record stop\nvoxtype record toggle'
   elif [[ $backend == "superwhisper" ]]; then
