@@ -428,6 +428,14 @@ ShellRoot {
     return JSON.parse(JSON.stringify(idle))
   }
 
+  function publicDockConfigFor(manifest, config) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!shell.manifestHasKind(manifest, "service") || !metadata || metadata.clonedFrom !== "omarchy.dock") return null
+    // Existing clones read .dock from the copied Dock.qml via these config properties.
+    var dock = config && Util.isPlainObject(config.dock) ? config.dock : ({})
+    return { dock: JSON.parse(JSON.stringify(dock)) }
+  }
+
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
@@ -687,6 +695,8 @@ ShellRoot {
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
+      shellConfig: shell.publicDockConfigFor(manifest, shell.shellConfig),
+      defaultsConfig: shell.publicDockConfigFor(manifest, shell.defaultsConfig),
       idleConfig: shell.publicIdleConfigFor(manifest),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
@@ -955,6 +965,8 @@ ShellRoot {
       var descriptor = _pluginShellApiDescriptors[shellKey]
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
+      shellApi.shellConfig = shell.publicDockConfigFor(shellManifest, shell.shellConfig)
+      shellApi.defaultsConfig = shell.publicDockConfigFor(shellManifest, shell.defaultsConfig)
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
     }
     for (var entryKey in _pluginBarEntryShellApis)
