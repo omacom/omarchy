@@ -69,7 +69,7 @@ amp|Amp|ampcode'
 }
 
 if [[ $1 == "--list-installed" ]]; then
-  (($# == 1)) || exit 2
+  (($# == 1)) && [[ $checking == "false" && $selecting == "false" && $installing == "false" ]] || exit 2
   while IFS='|' read -r id label _; do
     [[ $id != "local" ]] || continue
     type -P -- "$id" >/dev/null || continue
