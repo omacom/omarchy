@@ -90,6 +90,53 @@ recent_oom() {
   (( last_oom_at && t >= last_oom_at - 1 && t - last_oom_at <= oom_grace_seconds ))
 }
 
+# Skip expected crashes from coding-agent child commands, temporary or local
+# build binaries, and headless browser test runs. Real user services (including
+# ones whose binary lives in a checkout) and core desktop processes still
+# announce normally.
+is_dev_crash() {
+  local name=$1 exe=$2 coredump_unit=$3 cmdline=$4 agent_env=$5
+  local clean_exe=${exe% (deleted)}
+
+  [[ $coredump_unit == *.service ]] && return 1
+
+  case "$name" in
+    Hyprland|hyprland|quickshell|omarchy-shell|pipewire|wireplumber|xdg-desktop-portal*)
+      return 1
+      ;;
+  esac
+
+  [[ $agent_env == "1" ]] && return 0
+
+  if [[ $clean_exe == "$HOME"/* ]]; then
+    if [[ $clean_exe != "$HOME"/.local/* && $clean_exe != "$HOME"/.cache/* ]]; then
+      case "$clean_exe" in
+        */build/*|*/cmake-build-*/*|*/target/debug/*|*/target/release/*|*/zig-out/*|*/zig-cache/*)
+          return 0
+          ;;
+      esac
+    fi
+  else
+    case "$clean_exe" in
+      /tmp/*|/var/tmp/*|/dev/shm/*)
+        return 0
+        ;;
+    esac
+  fi
+
+  case "$name" in
+    chromium|chromium-browser|chrome|google-chrome|google-chrome-stable|brave|brave-browser|brave-origin|msedge|microsoft-edge|microsoft-edge-stable|firefox|firefox-bin|zen|zen-bin)
+      if [[ $cmdline =~ (^|[[:space:]])(--headless(=[^[:space:]]*)?|--enable-automation|--test-type=webdriver|--user-data-dir=/(var/)?tmp/[^[:space:]]*)([[:space:]]|$) ]] ||
+         [[ $cmdline =~ (^|[[:space:]])--disable-field-trial-config([[:space:]]|$) &&
+            $cmdline =~ (^|[[:space:]])--disable-background-networking([[:space:]]|$) ]]; then
+        return 0
+      fi
+      ;;
+  esac
+
+  return 1
+}
+
 announce_crash() {
   local comm=$1 pid=$2 exe=$3 signal=$4
 
@@ -152,9 +199,11 @@ announce_oom() {
     "$body"
 }
 
-# -n 0 so a restart does not re-announce events already dealt with. Passing
-# multiple MESSAGE_ID= matches tells journalctl to OR them into one stream.
-journalctl -f -n 0 -o json \
+# --all so systemd-coredump's COREDUMP_ENVIRON is emitted instead of truncated
+# to null; -n 0 so a restart does not re-announce events already dealt with.
+# Passing multiple MESSAGE_ID= matches tells journalctl to OR them into one
+# stream.
+journalctl --all -f -n 0 -o json \
   "MESSAGE_ID=$COREDUMP_MESSAGE_ID" \
   "MESSAGE_ID=$OOMD_KILL_MESSAGE_ID" \
   "MESSAGE_ID=$OOM_KILL_MESSAGE_ID" 2>/dev/null |
@@ -162,12 +211,21 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us coredump_unit cmdline agent_env < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
                else "-"
                end;
+             def env_text:
+               if type == "string" then .
+               elif type == "array" then (try implode catch "")
+               else ""
+               end;
+             def has_agent_env:
+               env_text | split("\n") | any(test(
+                 "^(ANTIGRAVITY_(AGENT|CONVERSATION_ID|TRAJECTORY_ID)|CLAUDECODE|CLAUDE_CODE_(SESSION_ID|ENTRYPOINT)|CODEX_(THREAD_ID|SANDBOX|SANDBOX_NETWORK_DISABLED|CI|SHELL)|CURSOR_AGENT|OPENCODE|AMP_(THREAD_ID|CURRENT_THREAD_ID)|GEMINI_CLI|AIDER|AI_AGENT|ORCA_(AGENT_PANE|DISPATCH_ID|TASK_ID)|MISTRAL_VIBE)=.+"
+               ));
              [(.MESSAGE_ID | field),
               (._UID | field),
               (.COREDUMP_COMM | field),
@@ -176,7 +234,10 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
+              (.COREDUMP_TIMESTAMP | field),
+              (.COREDUMP_USER_UNIT | field),
+              (.COREDUMP_CMDLINE | field),
+              (if (.COREDUMP_ENVIRON | has_agent_env) then "1" else "0" end)] | join("\t")' <<<"$entry" 2>/dev/null
     )
 
     # Only this user's events; a daemon dying is a sysadmin's problem.
@@ -238,6 +299,8 @@ journalctl -f -n 0 -o json \
 
     # Never announce our own machinery, or it notifies about itself.
     [[ $name == omarchy-crash-* || $name == omarchy-agent-* ]] && continue
+
+    is_dev_crash "$name" "$exe" "$coredump_unit" "$cmdline" "$agent_env" && continue
 
     # Muted at the end of a diagnosis, when the user was offered it and said
     # yes. A flag per program rather than one list, so omarchy-crash-mute can

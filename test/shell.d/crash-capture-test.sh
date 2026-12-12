@@ -59,6 +59,7 @@ mkdir -p "$watch_bin" "$watch_home"
 
 cat >"$watch_bin/journalctl" <<'SH'
 #!/bin/bash
+[[ -n ${JOURNALCTL_ARGS_LOG:-} ]] && printf '%s\n' "$*" >>"$JOURNALCTL_ARGS_LOG"
 cat "$JOURNAL_ENTRIES"
 SH
 
@@ -476,3 +477,109 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+# Dev and coding-agent crash suppression: journalctl must run with --all so
+# systemd-coredump's COREDUMP_ENVIRON is not truncated to null, and expected
+# crashes from coding-agent child commands, temp/build binaries, and headless
+# browser tests must not spam desktop notifications while real apps, managed
+# user services, and core desktop processes still announce.
+JOURNALCTL_ARGS_LOG="$TMPDIR/journalctl-args"
+: >"$JOURNALCTL_ARGS_LOG"
+reset_entries
+crash_entry nautilus /usr/bin/nautilus
+JOURNALCTL_ARGS_LOG="$JOURNALCTL_ARGS_LOG" run_watch
+grep -Fq -- "--all" "$JOURNALCTL_ARGS_LOG" ||
+  fail "watcher invokes journalctl without --all, leaving COREDUMP_ENVIRON null" "$(cat "$JOURNALCTL_ARGS_LOG")"
+pass "watcher passes --all to journalctl so COREDUMP_ENVIRON is preserved"
+
+reset_entries
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "extensa-test", COREDUMP_PID: "4301",
+    COREDUMP_EXE: "/usr/bin/adb", COREDUMP_SIGNAL_NAME: "SIGABRT",
+    COREDUMP_USER_UNIT: "app-Hyprland-foot-12345678.scope",
+    COREDUMP_ENVIRON: "HOME=/home/user\nCLAUDECODE=1\n"}' >>"$JOURNAL_ENTRIES"
+# Non-UTF-8 byte-array COREDUMP_ENVIRON (journalctl emits byte arrays when any
+# variable contains invalid UTF-8) still matches coding-agent markers.
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "whisper-cli", COREDUMP_PID: "4302",
+    COREDUMP_EXE: "/usr/bin/whisper-cli", COREDUMP_SIGNAL_NAME: "SIGABRT",
+    COREDUMP_USER_UNIT: "app-Hyprland-foot-12345678.scope",
+    COREDUMP_ENVIRON: [72,79,77,69,61,47,10,65,78,84,73,71,82,65,86,73,84,89,95,65,71,69,78,84,61,49,10,255]}' >>"$JOURNAL_ENTRIES"
+# Core desktop processes still announce even if an agent env var is present.
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "Hyprland", COREDUMP_PID: "4303",
+    COREDUMP_EXE: "/usr/bin/Hyprland", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_ENVIRON: "ANTIGRAVITY_AGENT=1\n"}' >>"$JOURNAL_ENTRIES"
+run_watch
+! announced adb ||
+  fail "a child command run by a coding agent should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+! announced whisper-cli ||
+  fail "a coding-agent child command with byte-array COREDUMP_ENVIRON should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+announced Hyprland ||
+  fail "core desktop processes must still announce even if an agent env var is present" "$(cat "$NOTIFY_LOG")"
+pass "coding-agent child crashes are suppressed while desktop core crashes still announce"
+
+reset_entries
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "a-test", COREDUMP_PID: "4310",
+    COREDUMP_EXE: "/tmp/wt/build/a-test (deleted)", COREDUMP_SIGNAL_NAME: "SIGABRT",
+    COREDUMP_USER_UNIT: "app-Hyprland-foot-12345678.scope"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" --arg exe "$watch_home/code/proj/target/debug/my-test" \
+  '{_UID: $uid, COREDUMP_COMM: "my-test", COREDUMP_PID: "4311",
+    COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGABRT",
+    COREDUMP_USER_UNIT: "app-Hyprland-foot-12345678.scope"}' >>"$JOURNAL_ENTRIES"
+# A managed user service running a binary from a checkout still announces.
+jq -cn --arg uid "$UID" --arg exe "$watch_home/code/proj/build/my-daemon" \
+  '{_UID: $uid, COREDUMP_COMM: "my-daemon", COREDUMP_PID: "4312",
+    COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGABRT",
+    COREDUMP_USER_UNIT: "my-daemon.service"}' >>"$JOURNAL_ENTRIES"
+# An installed app under ~/.local/bin still announces.
+jq -cn --arg uid "$UID" --arg exe "$watch_home/.local/bin/my-app" \
+  '{_UID: $uid, COREDUMP_COMM: "my-app", COREDUMP_PID: "4313",
+    COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_USER_UNIT: "app-Hyprland-my-app-12345678.scope"}' >>"$JOURNAL_ENTRIES"
+run_watch
+! announced a-test ||
+  fail "a binary crashing out of /tmp should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+! announced my-test ||
+  fail "a local build binary crashing interactively should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+announced my-daemon ||
+  fail "a managed systemd user service must still announce even when its binary is in a build directory" "$(cat "$NOTIFY_LOG")"
+announced my-app ||
+  fail "an installed user binary under ~/.local must still announce" "$(cat "$NOTIFY_LOG")"
+pass "temp and local build crashes are suppressed while user services and installed user apps still announce"
+
+reset_entries
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "chrome", COREDUMP_PID: "4320",
+    COREDUMP_EXE: "/opt/google/chrome/chrome", COREDUMP_SIGNAL_NAME: "SIGTRAP",
+    COREDUMP_CMDLINE: "/opt/google/chrome/chrome --headless=new --no-sandbox --user-data-dir=/tmp/test"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "brave", COREDUMP_PID: "4321",
+    COREDUMP_EXE: "/opt/brave-bin/brave", COREDUMP_SIGNAL_NAME: "SIGTRAP",
+    COREDUMP_CMDLINE: "/opt/brave-bin/brave --headless=new --no-sandbox"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "msedge", COREDUMP_PID: "4322",
+    COREDUMP_EXE: "/opt/microsoft/msedge/msedge", COREDUMP_SIGNAL_NAME: "SIGTRAP",
+    COREDUMP_CMDLINE: "/opt/microsoft/msedge/msedge --headless"}' >>"$JOURNAL_ENTRIES"
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "firefox", COREDUMP_PID: "4323",
+    COREDUMP_EXE: "/usr/lib/firefox/firefox", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_CMDLINE: "/usr/lib/firefox/firefox https://omarchy.org"}' >>"$JOURNAL_ENTRIES"
+# Flag text inside a URL query string must not hide an interactive browser crash.
+jq -cn --arg uid "$UID" \
+  '{_UID: $uid, COREDUMP_COMM: "zen-bin", COREDUMP_PID: "4324",
+    COREDUMP_EXE: "/opt/zen-browser/zen-bin", COREDUMP_SIGNAL_NAME: "SIGSEGV",
+    COREDUMP_CMDLINE: "/opt/zen-browser/zen-bin https://example.com/search?q=--headless"}' >>"$JOURNAL_ENTRIES"
+run_watch
+! announced chrome ||
+  fail "a headless Chrome test run should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+! announced brave ||
+  fail "a headless Brave test run should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+! announced msedge ||
+  fail "a headless Edge test run should not trigger a crash notification" "$(cat "$NOTIFY_LOG")"
+announced firefox ||
+  fail "a normal interactive browser crash must still announce" "$(cat "$NOTIFY_LOG")"
+announced zen-bin ||
+  fail "a URL containing --headless must not suppress an interactive browser crash" "$(cat "$NOTIFY_LOG")"
+pass "headless browser test crashes are suppressed while interactive browser crashes still announce"
