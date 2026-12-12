@@ -90,8 +90,9 @@ brcmfmac43602_installed() {
   name=$(brcmfmac43602_dmi_name)
   for dir in "$@"; do
     for suffix in "" .zst .xz; do
-      [[ -e $dir/brcmfmac43602-pcie.txt$suffix ]] && return 0
-      [[ -n $name && -e "$dir/$name$suffix" ]] && return 0
+      # A dangling link is still a locally managed calibration path.
+      [[ -e $dir/brcmfmac43602-pcie.txt$suffix || -L $dir/brcmfmac43602-pcie.txt$suffix ]] && return 0
+      [[ -n $name && ( -e $dir/$name$suffix || -L $dir/$name$suffix ) ]] && return 0
     done
   done
   return 1

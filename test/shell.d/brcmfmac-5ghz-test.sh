@@ -453,6 +453,20 @@ invoke_leaf 43ba >/dev/null
 [[ ! -e "$(generic)" ]] || fail "a compressed packaged NVRAM prevents writing the override"
 pass "a compressed packaged NVRAM prevents writing the override"
 
+# A 13,3 may already have a working generic file. A new DMI-specific name
+# would shadow it even if the generic file itself were left untouched.
+rm -rf "$fwdir" "$packaged"
+mkdir -p "$fwdir" "$packaged"
+printf 'boardtype=0x073e\n' >"$packaged/brcmfmac43602-pcie.txt"
+run_apply "Apple Inc." "MacBookPro13,3" 43ba
+[[ -z $(ls -A "$fwdir") && ! -s $calls ]] || fail "13,3 preserves an existing generic calibration"
+rm "$packaged/brcmfmac43602-pcie.txt"
+board_link=$(dmi_file "Apple Inc." "MacBookPro13,3")
+ln -s missing-board-file "$board_link"
+invoke_leaf 43ba >/dev/null
+[[ -L $board_link && ! -e $(generic) ]] || fail "13,3 preserves a dangling board link"
+pass "MacBookPro13,3 preserves existing calibration paths without shadowing them"
+
 # A failed install must not look like success. Stub install(1) to truncate its
 # destination and then fail, the shape ENOSPC takes, after the gate has
 # matched, so the leaf's set -e surfaces the error and nothing partial is left
