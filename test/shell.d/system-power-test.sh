@@ -81,6 +81,10 @@ case $command in
     exit "$status"
     ;;
   uwsm | systemctl)
+    if [[ $1 == "--user" && $2 == "show" ]]; then
+      echo "${PREWARM_PID:-0}"
+      exit 0
+    fi
     if [[ $1 != "suspend" && $1 != "hibernate" ]]; then
       [[ -f $CALL_LOG.grace ]] || exit 2
       if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
@@ -121,7 +125,7 @@ for action in reboot logout; do
   grep -q -- '--property=RuntimeMaxSec=30s' "$CALL_LOG" || fail "$action bounds the worker lifetime"
   PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker" || fail "$action worker succeeds"
   [[ -f $CALL_LOG.environment ]] || fail "$action forwards the caller environment over stale manager values"
-  grep -q '^timeout 2s omarchy-hyprland-window-close-all --wait$' "$CALL_LOG" || fail "$action waits for application exit with a deadline"
+  grep -q '^timeout 2s omarchy-hyprland-window-close-all --wait --quit-apps$' "$CALL_LOG" || fail "$action waits for application exit with a deadline"
   assert_delayed_osd "$action"
   rm -f "$CALL_LOG.grace"
   BLOCK_WINDOW_CLOSE=true bash "$CALL_LOG.worker" || fail "$action proceeds after the close deadline"
@@ -143,6 +147,21 @@ for action in reboot logout; do
   pass "$action waits outside the launching terminal and delays its OSD"
 done
 
+# The prewarm service's ExecStop already asks the hidden browser to quit, so
+# close-all must leave it, and a vendor wrapper's browser child, alone.
+bash -c '/usr/bin/sleep 5 & wait' &
+prewarm_pid=$!
+for _ in {1..50}; do
+  prewarm_child=$(pgrep -P "$prewarm_pid")
+  [[ -z $prewarm_child ]] || break
+  /usr/bin/sleep 0.02
+done
+run_power_command reboot || fail "reboot service is scheduled"
+PREWARM_PID=$prewarm_pid bash "$CALL_LOG.worker" || fail "reboot worker succeeds with a prewarmed browser"
+grep -qx "timeout 2s omarchy-hyprland-window-close-all --wait --quit-apps --leave $prewarm_pid,$prewarm_child" "$CALL_LOG" || fail "reboot leaves the prewarmed browser to its service"
+kill "$prewarm_child" "$prewarm_pid" 2>/dev/null
+pass "reboot leaves the prewarmed browser to its service"
+
 run_power_command shutdown || fail "shutdown service is scheduled"
 grep -q '^systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s .* shutdown --execute$' "$CALL_LOG" || fail "shutdown uses a bounded service outside the launching terminal"
 PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker" || fail "protected shutdown succeeds"
@@ -152,7 +171,7 @@ inhibit_line=$(grep -n '^systemd-inhibit ' "$CALL_LOG" | cut -d: -f1)
 osd_line=$(grep -n '^omarchy-osd ' "$CALL_LOG" | cut -d: -f1)
 (( inhibit_line < osd_line )) || fail "inhibition precedes preparation"
 grep -q '^omarchy-state clear re\*-required$' "$CALL_LOG" || fail "shutdown clears restart state"
-grep -q '^timeout 2s omarchy-hyprland-window-close-all --wait$' "$CALL_LOG" || fail "shutdown waits for applications with a deadline"
+grep -q '^timeout 2s omarchy-hyprland-window-close-all --wait --quit-apps$' "$CALL_LOG" || fail "shutdown waits for applications with a deadline"
 assert_delayed_osd shutdown
 grep -q '^systemctl poweroff --no-wall$' "$CALL_LOG" || fail "poweroff runs after the grace period while inhibited"
 [[ ! -f $CALL_LOG.inhibited ]] || fail "accepted poweroff releases inhibition"
