@@ -19,11 +19,11 @@ QUOTA = "v1internal:retrieveUserQuota"
 ME = jwt({"email": "me@example.com"})
 
 
-def machine(agy_script=None, expiry=None):
+def machine(agy_script=None, expiry=None, keyring_username="antigravity"):
   sandbox()
   stub = home() / "bin" / "secret-tool"
   stub.parent.mkdir(parents=True, exist_ok=True)
-  stub.write_text('#!/bin/bash\n/usr/bin/cat "$HOME/keyring.json" 2>/dev/null\n')
+  stub.write_text(f'#!/bin/bash\n[[ $* == "lookup service gemini username {keyring_username}" ]] || exit 1\n/usr/bin/cat "$HOME/keyring.json" 2>/dev/null\n')
   stub.chmod(0o755)
   if agy_script is not None:
     agy_bin = home() / "bin" / "agy"
@@ -214,4 +214,13 @@ record, http = agy({})
 expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
        ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
        ([("Weekly", 0.4, reset_week)], False), record)
+
+machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", keyring_username="antigravity-unified")
+root = home() / "agy"
+root.mkdir()
+write_json(root / "history.jsonl", {"timestamp": iso_in(0), "conversationId": "example"})
+record, _ = agy({})
+expect("agy CLI supplies quota with only an antigravity-unified sign-in",
+       (record["usageStatusText"], [w["title"] for w in record["limits"]]),
+       ("", ["Session", "Weekly", "Claude/GPT Weekly"]), record)
 PY

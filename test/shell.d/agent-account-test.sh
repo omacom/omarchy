@@ -125,9 +125,14 @@ if [[ -e $OMARCHY_TEST_KEYRING.broken ]]; then
   echo "secret-tool: Cannot autolaunch D-Bus without X11 \$DISPLAY" >&2
   exit 1
 fi
+case "$2 $3 $4 $5" in
+"service gemini username antigravity") entry=$OMARCHY_TEST_KEYRING ;;
+"service gemini username antigravity-unified") entry=$OMARCHY_TEST_KEYRING.unified ;;
+*) exit 1 ;;
+esac
 case $1 in
-lookup) [[ -e $OMARCHY_TEST_KEYRING ]] ;;
-clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
+lookup) [[ -e $entry ]] ;;
+clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$entry" ;;
 esac
 SH
 
@@ -701,6 +706,7 @@ grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
 touch "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.stuck"
+touch "$OMARCHY_TEST_KEYRING.unified"
 : >"$OMARCHY_TEST_BAR_LOG"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
   fail "a keyring that keeps Gemini's sign-in fails the removal and hides nothing"
@@ -716,6 +722,7 @@ rm "$OMARCHY_TEST_KEYRING.broken"
 omarchy-agent-account-remove gemini </dev/null >/dev/null
 [[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
   fail "removing Gemini clears agy's keyring entry and token file"
+[[ ! -e $OMARCHY_TEST_KEYRING.unified ]] || fail "removing Gemini clears the unified agy sign-in too"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
 : >"$notifications"
