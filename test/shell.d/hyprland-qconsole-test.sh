@@ -284,3 +284,125 @@ assert(left == 435 and right == 435, "moving it back off recenters the panel")
 assert(handlers["window.close"] == nil, "window.close counts the window on its way out")
 LUA
 pass "the console is a centered panel until a second app joins it"
+
+# Super+Shift and a left drag resize the console as one panel. Hyprland reports
+# no pointer motion to Lua, so the drag polls the cursor; the fixture drives that
+# poll by hand.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "dragging the console resizes it as one centered panel"
+local rules, handlers = {}, {}
+local cursor = { x = 0, y = 0 }
+local keys = { Super_L = true, Shift_L = true }
+local poll = { enabled = false }
+local monitor = { name = "HDMI-A-1", width = 1920, height = 1080, scale = 1, transform = 0,
+  position = { x = 1920, y = 0 }, reserved = { top = 30, bottom = 0, left = 0, right = 0 } }
+local workspace = { name = "special:qconsole", visible = true, monitor = monitor, windows = 1 }
+
+hl = {
+  config = function() end,
+  animation = function() end,
+  workspace_rule = function(rule) table.insert(rules, rule) end,
+  on = function(event, callback) handlers[event] = callback end,
+  get_active_monitor = function() return monitor end,
+  get_workspace = function() return workspace end,
+  get_workspace_windows = function()
+    local list = {}
+    for _ = 1, workspace and workspace.windows or 0 do table.insert(list, { floating = false }) end
+    for _ = 1, workspace and workspace.floats or 0 do table.insert(list, { floating = true }) end
+    return list
+  end,
+  exec_scheduled_prop_refresh_immediately = function() end,
+  exec_cmd = function() end,
+  get_cursor_pos = function() return { x = cursor.x, y = cursor.y } end,
+  is_key_down = function(key) return keys[key] == true end,
+  timer = function(callback)
+    poll.tick = callback
+    function poll:set_enabled(enabled) self.enabled = enabled end
+    return poll
+  end,
+}
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+local console = require("default.hypr.qconsole")
+handlers["workspace.special_active"](workspace, monitor)
+
+local function gaps()
+  local g = rules[#rules].gaps_out
+  return g.right, g.bottom, g.left
+end
+
+local function move(x, y)
+  cursor.x, cursor.y = x, y
+  poll.tick()
+end
+
+-- 1920x1050 of work area on the second monitor: a 1050x525 panel 435 in from
+-- each side, starting below the 30 pixel bar.
+local right, bottom, left = gaps()
+assert(left == 435 and right == 435 and bottom == 525, "the console starts as the 2:1 panel")
+assert(rules[#rules].no_border == true, "and without a border")
+
+-- A drag that starts beside the panel is not a drag on the console.
+cursor.x, cursor.y = 1920 + 100, 100
+console.start_resize()
+assert(not poll.enabled, "a drag off the console does nothing")
+
+-- The cursor is in global coordinates, so the monitor's position comes off
+-- before it is compared with the panel.
+cursor.x, cursor.y = 1920 + 1200, 300
+console.start_resize()
+assert(poll.enabled, "a drag on the console starts polling the cursor")
+assert(rules[#rules].no_border == false, "and shows the border while it lasts")
+
+-- Grabbed right of center: dragging right and down grows it, still centered.
+move(1920 + 1300, 400)
+right, bottom, left = gaps()
+assert(left == 335 and right == 335, "100 pixels right widens it by 100 on each side")
+assert(bottom == 425, "100 pixels down makes it 100 taller")
+
+-- It never grows past the screen nor shrinks to nothing.
+move(1920 + 5000, 5000)
+right, bottom, left = gaps()
+assert(left == 0 and right == 0, "the widest console is the full width")
+assert(bottom == 1050 - math.floor(1050 * 0.95), "and it stops short of the bottom")
+move(-5000, -5000)
+right, bottom, left = gaps()
+assert(1920 - left - right == math.floor(1920 * 0.2), "the narrowest console is a fifth of the screen")
+assert(1050 - bottom == math.floor(1050 * 0.2), "and so is the shortest")
+
+-- Letting go of Shift before the button leaves Hyprland no release to match, so
+-- the poll has to notice the chord is gone and end the drag on its own.
+move(1920 + 1300, 400)
+keys.Shift_L = nil
+poll.tick()
+assert(not poll.enabled, "a drag ends once the chord is let go")
+assert(rules[#rules].no_border == true, "and the border goes with it")
+
+-- The dragged size is the console's size from then on, a second app included.
+right, bottom, left = gaps()
+local width = 1920 - left - right
+assert(width == 1250, "the drag left the console 1250 wide")
+workspace.windows = 2
+handlers["window.open"]()
+right, bottom, left = gaps()
+assert(1920 - left - right == width, "a second app keeps the dragged width")
+
+-- The release half of the binding ends a drag the ordinary way.
+keys.Shift_L = true
+cursor.x, cursor.y = 1920 + 960, 100
+console.start_resize()
+assert(poll.enabled)
+console.stop_resize()
+assert(not poll.enabled and rules[#rules].no_border == true, "releasing the button ends the drag")
+
+-- A console with nothing in it has nothing to resize.
+workspace.windows = 0
+console.start_resize()
+assert(not poll.enabled, "an empty console is not dragged")
+
+-- A console whose only window floats (Super+T) is not laid out by the gaps, so
+-- a drag where the panel was would resize nothing visible.
+workspace.floats = 1
+console.start_resize()
+assert(not poll.enabled, "a console holding only a floating window is not dragged")
+LUA
+pass "dragging the console resizes it as one centered panel"

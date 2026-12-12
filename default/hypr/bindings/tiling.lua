@@ -34,6 +34,16 @@ o.bind("SUPER + ALT + S", "Move window to scratchpad", hl.dsp.window.move({ work
 o.bind("SUPER + code:49", "Toggle Quake console", hl.dsp.workspace.toggle_special("qconsole"))
 o.bind("SUPER + M", "Minimize window to the dock", "omarchy-hyprland-window-minimize")
 o.bind("SUPER + SHIFT + code:49", "Move window to Quake console", hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
+o.bind_hold("SUPER + SHIFT + mouse:272", "Resize Quake console",
+  function() require("default.hypr.qconsole").start_resize() end, nil,
+  -- A reload mid-drag replays the release before the console module is loaded,
+  -- and a fresh console has no drag to end.
+  function()
+    local console = package.loaded["default.hypr.qconsole"]
+    if type(console) == "table" then
+      console.stop_resize()
+    end
+  end)
 
 o.bind("SUPER + TAB", "Next workspace", hl.dsp.focus({ workspace = "m+1" }))
 o.bind("SUPER + SHIFT + TAB", "Previous workspace", hl.dsp.focus({ workspace = "m-1" }))
