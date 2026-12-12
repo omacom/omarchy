@@ -415,33 +415,8 @@ Item {
     var appRows = []
     for (var j = 0; j < rows.length; j++) {
       var entry = rows[j].entry
-      var appId = String(entry.id || "")
-      if (!appId) continue
-      var subtext = root.appLibrary.entrySubtext(entry)
-      var aliases = subtext ? [subtext] : []
-      try {
-        if (entry.keywords && typeof entry.keywords.join === "function") aliases = aliases.concat(entry.keywords)
-      } catch (e) { }
-      appRows.push({
-        id: "apps." + appId,
-        parent: "apps",
-        kind: "app",
-        icon: "",
-        appIcon: String(entry.icon || ""),
-        appId: appId,
-        label: root.appLibrary.entryName(entry),
-        title: "",
-        target: "",
-        description: subtext,
-        action: "",
-        provider: "",
-        aliases: aliases,
-        searchTerms: [],
-        when: "",
-        checked: "",
-        disabled: "",
-        order: 0
-      })
+      var row = MenuModel.appRow(entry, root.appLibrary.entryName(entry), root.appLibrary.entrySubtext(entry))
+      if (row) appRows.push(row)
     }
 
     var merged = MenuModel.mergeAppRows(root.items, root.itemOrder, appRows)
@@ -777,7 +752,7 @@ Item {
       for (var i = 0; i < root.itemOrder.length; i++) {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
-        if (!root.isDescendantOf(entry.id, active)) continue
+        if (!MenuModel.inSearchScope(root.items, entry.id, active)) continue
         if (!root.matchesQuery(entry, query)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)

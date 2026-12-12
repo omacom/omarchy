@@ -247,11 +247,48 @@ assert(
   'menu keeps a better match above an important one'
 )
 
+// Remove descendants stay inside Remove when searching from outside it, while
+// app rows match desktop comments and full desktop IDs below curated matches.
+assert(rankBase.items.remove && rankBase.items['setup.plugin.remove'], 'shipped menu carries remove and setup.plugin.remove')
+assert(menu.inSearchScope(rankBase.items, 'remove', 'root'), 'menu keeps the Remove submenu itself in root search')
+assert(menu.inSearchScope(rankBase.items, 'setup.plugin.remove', 'root'), 'menu keeps unrelated remove actions outside the Remove tree searchable')
+
+const claudeRow = menu.appRow(
+  { id: 'com.anthropic.Claude', icon: 'claude-desktop', comment: 'Desktop application for Claude.ai', keywords: ['AI', 'Chat', 'Claude'] },
+  'Claude',
+  'AI Assistant'
+)
+const opencodeRow = menu.appRow({ id: 'ai.opencode.desktop', icon: 'opencode', comment: '', keywords: [] }, 'OpenCode', '')
+const biosAppRow = menu.appRow({ id: 'com.example.FirmwareHelper', icon: 'fw', comment: 'Reboot into BIOS setup', keywords: [] }, 'Firmware Helper', '')
+assert(menu.matchesQuery(claudeRow, 'claude desk', true), 'menu matches an app comment prefix while typing')
+assert(menu.matchesQuery(opencodeRow, 'ai.opencode.desktop', true), 'menu matches an app through its full desktop id')
+
+const searchMenu = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [claudeRow, biosAppRow])
+const disabledInstalled = { 'install.ai.desktop.claude': true }
+const runSearch = (active, query) => searchMenu.itemOrder
+  .map(id => searchMenu.items[id])
+  .filter(item =>
+    item && item.id !== 'root'
+    && menu.inSearchScope(searchMenu.items, item.id, active)
+    && menu.matchesQuery(item, query, !menu.isDisabled(disabledInstalled, item))
+  )
+  .sort((a, b) => menu.searchScore(searchMenu.items, a, query) - menu.searchScore(searchMenu.items, b, query))
+  .map(item => item.id)
+assertDeepEqual(runSearch('root', 'claude desktop'), ['apps.com.anthropic.Claude'], 'root search for installed claude desktop returns only the app')
+assertDeepEqual(runSearch('remove', 'claude desktop'), ['remove.ai.desktop.claude'], 'searching inside Remove still finds Remove > Claude Desktop')
+assert(
+  menu.matchesQuery(searchMenu.items['system.firmware'], 'reboot bios', true)
+    && menu.matchesQuery(searchMenu.items['apps.com.example.FirmwareHelper'], 'reboot bios', true)
+    && menu.searchScore(searchMenu.items, searchMenu.items['system.firmware'], 'reboot bios')
+      < menu.searchScore(searchMenu.items, searchMenu.items['apps.com.example.FirmwareHelper'], 'reboot bios'),
+  'multi-word menu label outranks an app matching only through its desktop comment'
+)
+
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
 // An installed app must never capture a menu route (SUPER+ESCAPE opens the
 // `system` menu), while its keywords keep working for search.
 const routed = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
-  { id: 'apps.htop', parent: 'apps', kind: 'app', label: 'Htop', description: 'Process Viewer', aliases: ['Process Viewer', 'system', 'process'] }
+  menu.appRow({ id: 'htop', keywords: ['system', 'process'] }, 'Htop', 'Process Viewer')
 ])
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'system'), 'system', 'menu routes an exact id even when an app keyword matches it')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'process'), 'process', 'menu never routes to an app row through its keywords')
