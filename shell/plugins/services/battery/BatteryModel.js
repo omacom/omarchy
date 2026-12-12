@@ -9,16 +9,26 @@ function isDischarging(device, dischargingState) {
   return !!(device && device.isPresent && device.state === dischargingState)
 }
 
-function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified) {
+function shouldWarnLowBattery(device, dischargingState, threshold, alreadyNotified, recoveryThreshold) {
   var level = batteryPercentage(device)
   if (level < 0) return { level: level, notify: false, notifiedLowBattery: !!alreadyNotified }
 
   var low = isDischarging(device, dischargingState) && level <= threshold
+  var keepNotified = !!alreadyNotified && level <= recoveryThreshold
   return {
     level: level,
     notify: low && !alreadyNotified,
-    notifiedLowBattery: level <= threshold && !!(alreadyNotified || low)
+    notifiedLowBattery: low || keepNotified
   }
+}
+
+function shouldDismissLowBatteryWarning(device, dischargingState, warningVisible, recoveryThreshold) {
+  if (!warningVisible || !device || !device.isPresent) return false
+  return !isDischarging(device, dischargingState) || batteryPercentage(device) > recoveryThreshold
+}
+
+function shouldRearmLowBatteryWarning(device, recoveryThreshold) {
+  return !!(device && device.isPresent && batteryPercentage(device) > recoveryThreshold)
 }
 
 function parseActiveProfile(text) {
@@ -115,6 +125,8 @@ if (typeof module !== "undefined") {
     batteryPercentage: batteryPercentage,
     isDischarging: isDischarging,
     shouldWarnLowBattery: shouldWarnLowBattery,
+    shouldDismissLowBatteryWarning: shouldDismissLowBatteryWarning,
+    shouldRearmLowBatteryWarning: shouldRearmLowBatteryWarning,
     parseActiveProfile: parseActiveProfile,
     profileAfterRead: profileAfterRead,
     shouldRearmChargeLimit: shouldRearmChargeLimit,

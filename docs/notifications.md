@@ -206,7 +206,7 @@ The `notifications` IPC target also answers `ping` (used by `omarchy-notificatio
 
 Everything goes through the same sender contract, so the pieces are small:
 
-- **Low battery** — `omarchy-battery-low` sends a normal toast that expires after 30 seconds (paused, like any card, while the deck is open) and runs the `battery-low` hook. Not critical: a critical toast never expires and comes back on every shell start, so the warning would outlive the charger going in. As an `omarchy-action` toast it still gets through Do Not Disturb.
+- **Low battery** — `omarchy-battery-low` sends a critical, transient toast and runs the `battery-low` hook. Critical keeps the warning on screen until it is resolved (it never auto-expires, even while the deck is open); transient means it is not restored after a shell restart and leaves no history, so a stale warning cannot reappear on AC. The battery service sends it when the level drops to 10% while discharging, dismisses it via `omarchy-battery-low-dismiss` as soon as charging starts or the level recovers above 20%, and then re-arms so a later discharge warns again; if a send is still running (a slow hook), the next check retries instead of giving up. As an `omarchy-action` toast it still gets through Do Not Disturb.
 - **Crash capture** — `omarchy-crash-watch` follows the systemd-coredump
   journal stream and announces each crashed program (deduped per minute) as a
   critical toast whose click runs `omarchy-agent-crash` (via `--exec`, so a

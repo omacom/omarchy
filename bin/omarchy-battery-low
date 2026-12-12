@@ -12,6 +12,10 @@ if (($# != 1)); then
 fi
 
 level=$1
+title=$(omarchy-i18n battery.lowTitle)
 
-omarchy-notification-send -g 󱐋 -u normal "$(omarchy-i18n battery.lowTitle)" "$(omarchy-i18n battery.lowBody "$level")" -i battery-caution -t 30000
+title_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/battery-low-notification-title"
+mkdir -p "${title_file%/*}"
+omarchy-notification-send --transient -g 󱐋 -u critical "$title" "$(omarchy-i18n battery.lowBody "$level")" -i battery-caution
+printf '%s\n' "$title" >"$title_file"
 omarchy-hook battery-low "$level"
