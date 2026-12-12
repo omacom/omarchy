@@ -940,3 +940,32 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+(
+  # Exercise profile updates without writing the system DNS configuration.
+  source <(sed -n '/^networkmanager_dns_connection() {/,/^}/p; /^set_connection_dns() {/,/^}/p' "$ROOT/bin/omarchy-dns")
+  nmcli() {
+    case "$*" in
+      "-t -f UUID,TYPE connection show")
+        printf '%s\n' hotspot:802-11-wireless ipv4-only:802-3-ethernet ipv6-only:802-3-ethernet uplink:802-3-ethernet
+        ;;
+      "-g ipv4.method,ipv6.method connection show uuid hotspot") printf '%s\n' shared shared ;;
+      "-g ipv4.method,ipv6.method connection show uuid ipv4-only") printf '%s\n' auto ignore ;;
+      "-g ipv4.method,ipv6.method connection show uuid ipv6-only") printf '%s\n' disabled auto ;;
+      "-g ipv4.method,ipv6.method connection show uuid uplink") printf '%s\n' auto auto ;;
+      "connection modify "*) printf '%s\n' "$*" >>"$cli_tmp/dns.log" ;;
+      *) fail "unexpected DNS profile operation" "$*" ;;
+    esac
+  }
+
+  set_connection_dns 1.1.1.1 2606:4700:4700::1111
+  grep -q 'connection modify .*hotspot' "$cli_tmp/dns.log" &&
+    fail "DNS provider switch must leave shared hotspot settings alone"
+  grep -Fxq 'connection modify uuid ipv4-only ipv4.ignore-auto-dns yes ipv4.dns 1.1.1.1' "$cli_tmp/dns.log" ||
+    fail "DNS provider switch must update IPv4 on an IPv4-only profile"
+  grep -Fxq 'connection modify uuid ipv6-only ipv6.ignore-auto-dns yes ipv6.dns 2606:4700:4700::1111' "$cli_tmp/dns.log" ||
+    fail "DNS provider switch must update IPv6 on an IPv6-only profile"
+  grep -Fxq 'connection modify uuid uplink ipv4.ignore-auto-dns yes ipv4.dns 1.1.1.1 ipv6.ignore-auto-dns yes ipv6.dns 2606:4700:4700::1111' "$cli_tmp/dns.log" ||
+    fail "DNS provider switch must still update both families on a dual-stack profile"
+  pass "DNS provider switch only modifies profile families that support DNS"
+)
