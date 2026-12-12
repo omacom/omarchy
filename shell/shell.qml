@@ -1428,6 +1428,10 @@ ShellRoot {
     if (!loader || !loader.item) return
     var queue = pendingPayloads[pluginId]
     if (!Array.isArray(queue) || queue.length === 0) return
+    var next = ({})
+    for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
+    pendingPayloads = next
+
     if (typeof loader.item.open === "function") {
       for (var i = 0; i < queue.length; i++) {
         try { loader.item.open(queue[i]) } catch (e) {
@@ -1435,9 +1439,6 @@ ShellRoot {
         }
       }
     }
-    var next = ({})
-    for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
-    pendingPayloads = next
   }
 
   function invokeIfLoaded(pluginId, method, arg) {
