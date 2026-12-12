@@ -647,6 +647,19 @@
   "setup.default.editor.emacs": {
     "label": "Emacs"
   },
+  "setup.default.work-surface": {
+    "label": "Agentic Work Surface",
+    "title": "Default Agentic Work Surface"
+  },
+  "setup.default.work-surface.terminal": {
+    "label": "Terminal"
+  },
+  "setup.default.work-surface.herdr": {
+    "label": "Herdr"
+  },
+  "setup.default.work-surface.t3code": {
+    "label": "T3 Code"
+  },
   "setup.plugin": {
     "label": "Plugins"
   },

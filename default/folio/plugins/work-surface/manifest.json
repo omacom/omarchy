@@ -1,0 +1,8 @@
+{
+  "folio": 1,
+  "requires": ["omarchy-launch-work-surface"],
+  "actions": [
+    { "id": "open", "label": "Open in Agentic Work Surface", "types": ["inode/directory"], "single": true,
+      "command": ["omarchy-launch-work-surface", "--"], "busy": "Opening %1…" }
+  ]
+}

@@ -682,6 +682,19 @@ omarchy-default-agent --select local
 printf '%s\n' "opencode" >"$agent_file"
 pass "a default of local opens the local model in pi"
 
+# A launch from home starts in ~/Work, where agents remember trust, but a
+# folder chosen on purpose with --here, home included, is kept.
+cp "$mock_bin/opencode" "$test_tmp/opencode-args"
+printf '#!/bin/bash\npwd >"%s"\n' "$test_tmp/agent-cwd" >"$mock_bin/opencode"
+mkdir -p "$test_home/Work"
+(cd "$test_home" && omarchy-agent --inline)
+[[ $(<"$test_tmp/agent-cwd") == "$test_home/Work" ]] || fail "a launch from home starts in ~/Work: $(<"$test_tmp/agent-cwd")"
+(cd "$test_home" && omarchy-agent --inline --here)
+[[ $(<"$test_tmp/agent-cwd") == "$test_home" ]] || fail "--here keeps home: $(<"$test_tmp/agent-cwd")"
+rmdir "$test_home/Work"
+cp "$test_tmp/opencode-args" "$mock_bin/opencode"
+pass "--here keeps a chosen folder, home included, instead of moving to ~/Work"
+
 # A model that is set up but stopped, as one opened from its launcher may be,
 # is started in the agent's own terminal, where its loading shows: the launch
 # reruns itself inline there, and the inline run warms the model up before
