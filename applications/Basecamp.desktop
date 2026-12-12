@@ -5,5 +5,5 @@ Exec=omarchy-launch-webapp https://launchpad.37signals.com
 StartupWMClass=chrome-launchpad.37signals.com__-Default
 Terminal=false
 Type=Application
-Icon=basecamp
+Icon=omarchy-basecamp
 StartupNotify=true
