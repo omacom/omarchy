@@ -48,13 +48,17 @@ Pick the layouts you want under _Setup > Keyboard > Keyboard Inputs_ in the Omar
 
 ### How do I change the clock format to 12-hour?
 
-Right-click the clock in the top bar to cycle through the common formats, including the 12-hour ones. You can also set the format directly:
+Right-click the clock in the bar to cycle through the common formats, including the 12-hour ones. You can also set the format directly:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-This will display Sunday 10:55 AM.
+This displays Sunday 10:55 AM when the bar is at the top or bottom. If your bar is on the left or right, set its stacked clock format instead:
+
+```
+omarchy bar set omarchy.clock verticalFormat $'h\n—\nmm\nAP'
+```
 
 ### How do I change my timezone?
 
