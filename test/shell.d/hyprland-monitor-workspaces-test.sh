@@ -22,7 +22,7 @@ cat >"$tmpdir/fake.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
 -- Neighbours map a monitor to the one in each direction, l, r, u or d.
-world = { monitors = {}, workspaces = {}, windows = {}, neighbours = {}, focused = nil, active_window = nil, swaps = 0, handlers = {}, timers = {}, calls = 0 }
+world = { monitors = {}, workspaces = {}, windows = {}, neighbours = {}, rules = {}, focused = nil, active_window = nil, swaps = 0, handlers = {}, timers = {}, calls = 0 }
 
 o = {
   bind_expressions = {},
@@ -41,6 +41,10 @@ local function workspace_numbered(id)
   for _, workspace in ipairs(world.workspaces) do
     if workspace.id == id then return workspace end
   end
+end
+
+local function workspace_id(selector)
+  return tonumber(selector) or tonumber(type(selector) == "string" and selector:match("^name:(%d+)$"))
 end
 
 local function create(id, monitor)
@@ -100,7 +104,7 @@ end
 function workspace_object(workspace)
   if not workspace then return nil end
   return setmetatable({}, { __index = function(_, key)
-    if key == "id" then return workspace.id end
+    if key == "id" and not workspace.named then return workspace.id end
     if key == "name" then return tostring(workspace.id) end
     if key == "special" then return false end
     if key == "windows" then return windows_on(workspace.id) end
@@ -111,9 +115,11 @@ end
 function monitor_object(monitor)
   if not monitor then return nil end
   return setmetatable({
-    set_workspace = function(_, spec)
+    -- Hyprland takes a selector here and raises on a table.
+    set_workspace = function(_, selector)
       world.calls = world.calls + 1
-      local workspace = workspace_numbered(tonumber(spec.workspace))
+      assert(type(selector) ~= "table", "set_workspace takes a workspace selector")
+      local workspace = workspace_numbered(workspace_id(selector))
       if workspace and workspace.monitor == monitor.name then
         monitor.active = workspace.id
         world.focused = monitor.name
@@ -129,7 +135,7 @@ end
 
 local function resolve(id)
   local workspace = workspace_numbered(id)
-  return workspace or create(id, world.focused)
+  return workspace or create(id, world.rules[id] or world.focused)
 end
 
 hl = {
@@ -152,7 +158,7 @@ hl = {
   end,
   get_active_monitor = function() return monitor_object(monitor_named(world.focused)) end,
   get_active_workspace = function() return workspace_object(workspace_numbered(monitor_named(world.focused).active)) end,
-  get_workspace = function(id) return workspace_object(workspace_numbered(tonumber(id))) end,
+  get_workspace = function(selector) return workspace_object(workspace_numbered(workspace_id(selector))) end,
   get_workspaces = function()
     local list = {}
     for _, workspace in ipairs(world.workspaces) do list[#list + 1] = workspace_object(workspace) end
@@ -175,7 +181,7 @@ hl = {
           world.active_window = spec.window:match("^address:(.+)$")
           world.focused = workspace_numbered(window.workspace).monitor
         elseif spec.workspace then
-          local workspace = resolve(tonumber(spec.workspace))
+          local workspace = resolve(workspace_id(spec.workspace))
           if spec.on_current_monitor and workspace.monitor ~= world.focused then
             local away = monitor_named(workspace.monitor)
             if away.active == workspace.id then
@@ -196,7 +202,7 @@ hl = {
         return function()
           local target = monitor_named(spec.monitor)
           if not target then error("Monitor not found") end
-          local id = spec.workspace and tonumber(spec.workspace) or monitor_named(world.focused).active
+          local id = spec.workspace and workspace_id(spec.workspace) or monitor_named(world.focused).active
           move_workspace(workspace_numbered(id), target)
           cleanup()
         end
@@ -358,6 +364,59 @@ check(o.bind_expressions[m.focus(2, "DP-1")] == "o.workspaces.focus(2, \"DP-1\")
 ' || fail "Super + N acts on the focused monitor's own workspaces"
 pass "Super + N acts on the focused monitor's own workspaces"
 
+run_lua named-view '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "External", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+for _, workspace in ipairs(world.workspaces) do
+  if workspace.id == 11 then workspace.named = true end
+end
+hl.dispatch(m.focus(2))
+check(shows("eDP-1") == 2 and shows("DP-1") == 11, "a named view must not block switching slots on the other monitor")
+' || fail "Super + N works with a named workspace on the other monitor"
+pass "Super + N works with a named workspace on the other monitor"
+
+for action in focus follow silent named-silent named-away; do
+  run_lua "rule-$action" '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "External", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 11)
+window("0xc", 15)
+world.monitors[2].active = 15
+world.focused = "eDP-1"
+world.active_window = "0xa"
+-- A rule retained from a global workspace plan sends a newly created slot
+-- to another monitor. There is nothing for reclaim() to move before creation.
+world.rules[2] = "DP-1"
+local action = "'"$action"'"
+local silent = action == "silent" or action == "named-silent"
+local named = ({ ["named-silent"] = 1, ["named-away"] = 15 })[action]
+if named then
+  for _, workspace in ipairs(world.workspaces) do
+    if workspace.id == named then workspace.named = true end
+  end
+end
+if action == "focus" or action == "named-away" then
+  hl.dispatch(m.focus(2))
+else
+  hl.dispatch(m.move_window(2, not silent))
+  check(world.windows["0xa"].workspace == 2, "the window must reach the requested slot")
+end
+check(on(2) == "eDP-1", "a new slot followed the old rule onto the other monitor")
+check(world.focused == "eDP-1", "the action switched monitors")
+check(shows("eDP-1") == (silent and 1 or 2), "silent/follow behavior changed")
+check(shows("DP-1") == 15, "the other monitor lost its visible workspace")
+' || fail "$action keeps a new slot on its monitor despite a conflicting creation rule"
+  pass "$action keeps a new slot on its monitor despite a conflicting creation rule"
+done
+
 run_lua reclaim '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)
@@ -375,6 +434,36 @@ check(shows("DP-1") == 13 and on(13) == "DP-1", "Super + 3 brings the workspace 
 check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the laptop falls back to one of its own, not " .. shows("eDP-1"))
 ' || fail "a workspace an unplug left elsewhere comes home on its key"
 pass "a workspace an unplug left elsewhere comes home on its key"
+
+for action in focus silent; do
+  run_lua "reclaim-empty-$action" '
+plug("DP-1", 0, "Dell", 1)
+plug("DP-2", 1, "LG", 2)
+plug("DP-3", 2, "ASUS", 21)
+world.focused = "DP-1"
+local m = load_module()
+local dispatch = hl.dispatch
+-- Check the intermediate placement as another reclaim can hide the jump.
+hl.dispatch = function(move)
+  dispatch(move)
+  check(on(2) ~= "DP-2", "the empty workspace was recreated on the other monitor")
+end
+
+local action = "'"$action"'"
+if action == "silent" then
+  window("0xa", 1)
+  world.active_window = "0xa"
+  hl.dispatch(m.move_window(2, false))
+  check(world.windows["0xa"].workspace == 2, "the window must reach the reclaimed slot")
+else
+  hl.dispatch(m.focus(2))
+end
+check(on(2) == "DP-1" and world.focused == "DP-1", "the reclaimed slot and focus stay on the intended monitor")
+check(shows("DP-1") == (action == "silent" and 1 or 2), "silent/follow behavior changed")
+check(shows("DP-2") == 11 and shows("DP-3") == 21, "the other monitors show their own workspaces")
+' || fail "$action recreates a reclaimed empty workspace on its own monitor"
+  pass "$action recreates a reclaimed empty workspace on its own monitor"
+done
 
 run_lua reclaim_monitorless '
 plug("DP-1", 0, "Dell", 1)
