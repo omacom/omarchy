@@ -168,7 +168,7 @@ HOME="$test_tmp/home" \
   "$ROOT/bin/omarchy-theme-set-splash"
 assert_args "matching system colors without shutdown.png still call omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
 
-# Already-matching system copy and shutdown icon skip the privileged write.
+# So do they without the Plymouth images.
 touch "$test_tmp/shutdown.png"
 : >"$call_log"
 HOME="$test_tmp/home" \
@@ -176,7 +176,19 @@ HOME="$test_tmp/home" \
   OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
   TEST_CALL_LOG="$call_log" \
   "$ROOT/bin/omarchy-theme-set-splash"
-assert_args "matching system colors and shutdown.png skip calling omarchy-theme-set-splash-colors" ""
+assert_args "matching system colors without the Plymouth images still call omarchy-theme-set-splash-colors" "1a1b26 c0caf5 a8cd76 f7768e"
+
+# Already-matching system copy, shutdown icon and Plymouth images skip the
+# privileged write.
+mkdir -p "$test_tmp/plymouth"
+touch "$test_tmp/plymouth/logo.png"
+: >"$call_log"
+HOME="$test_tmp/home" \
+  PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  OMARCHY_SPLASH_COLORS_PATH="$system_copy" \
+  TEST_CALL_LOG="$call_log" \
+  "$ROOT/bin/omarchy-theme-set-splash"
+assert_args "matching system colors, shutdown.png and Plymouth images skip calling omarchy-theme-set-splash-colors" ""
 
 # Direct tests of omarchy-theme-set-splash-icon.
 icon_amber="$test_tmp/amber.png"
@@ -232,23 +244,41 @@ pass "omarchy-theme-set-splash-icon renders a crisp 180x180 five-band PNG and ke
 # shutdown icon, and handles achromatic accents (where hslHue is -1).
 if [[ -n $qml_test_runner ]]; then
   cp "$ROOT/default/splash/ui/Logo.qml" "$qml_fixture/"
+  plymouth_render="$test_tmp/plymouth-render"
+  mkdir -p "$plymouth_render"
+  "$ROOT/bin/omarchy-theme-set-splash-plymouth" 1a1b26 c0caf5 e68e0d "$plymouth_render"
   cat >"$qml_fixture/tst_splash_logo.qml" <<EOF
 import QtQuick
 import QtTest
 
 Item {
   width: 810
-  height: 190
+  height: 380
 
   Rectangle {
     id: canvas
-    anchors.fill: parent
+    width: 810
+    height: 190
     color: "#1a1b26"
 
     Logo {
       id: logo
       anchors.fill: parent
       color: "#e68e0d"
+    }
+  }
+
+  // The logo Plymouth draws where it still asks for the drive's password.
+  Rectangle {
+    id: plymouthCanvas
+    y: 190
+    width: 810
+    height: 190
+    color: "#1a1b26"
+
+    Image {
+      source: "file://${plymouth_render}/logo.png"
+      smooth: false
     }
   }
 
@@ -268,6 +298,22 @@ Item {
       compare(sampleBands().join(" "), "${amber_bands}")
     }
 
+    function test_plymouth_logo_matches_cell_for_cell() {
+      logo.color = "#e68e0d"
+      waitForRendering(canvas)
+      const drawn = grabImage(canvas)
+      const rendered = grabImage(plymouthCanvas)
+      const differing = []
+      for (let row = 0; row < 19; row++) {
+        for (let column = 0; column < 81; column++) {
+          const x = column * 10 + 5
+          const y = row * 10 + 5
+          if (String(drawn.pixel(x, y)) !== String(rendered.pixel(x, y))) differing.push(column + "," + row)
+        }
+      }
+      compare(differing.join(" "), "")
+    }
+
     function test_achromatic_accent_shades_monotonically() {
       logo.color = "#6e6e6e"
       const bands = sampleBands()
@@ -282,11 +328,38 @@ Item {
 EOF
   qml_out=$(QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_QUICK_BACKEND=software \
     "$qml_test_runner" -import "$qml_fixture" -input "$qml_fixture/tst_splash_logo.qml" -o -,txt 2>&1) ||
-    fail "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon" "$qml_out"
-  pass "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon"
+    fail "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon, and Plymouth's logo the same wordmark" "$qml_out"
+  pass "Logo.qml renders the same five bands as omarchy-theme-set-splash-icon, and Plymouth's logo the same wordmark"
 else
   skip "Qt6 qmltestrunner not found; skipping Logo.qml five-band check"
 fi
+
+# A Plymouth script reads no numbers from a file, so the renderer hands it the
+# foreground for its text as two images' sizes: white, as its messages were, is
+# lost on a light theme's background.
+foreground_render="$test_tmp/foreground-render"
+mkdir -p "$foreground_render"
+"$ROOT/bin/omarchy-theme-set-splash-plymouth" ffffff 0a141e 798186 "$foreground_render"
+foreground_sizes=$(python3 -I - "$foreground_render" <<'PY'
+import struct
+import sys
+
+for name in ("foreground.png", "foreground_blue.png"):
+  with open(f"{sys.argv[1]}/{name}", "rb") as fh:
+    print(*struct.unpack(">II", fh.read(24)[16:24]))
+PY
+)
+[[ $foreground_sizes == $'11 21\n31 1' ]] ||
+  fail "omarchy-theme-set-splash-plymouth renders the foreground as (red + 1) by (green + 1) and (blue + 1) wide" "$foreground_sizes"
+pass "omarchy-theme-set-splash-plymouth hands Plymouth the theme's foreground as the images' sizes"
+
+# The renderer's Logo.qml, lock and bullet come from OMARCHY_PATH, which sudo
+# and pkexec leave unset for the writer, so root reads the packaged ones.
+mkdir -p "$test_tmp/no-assets" "$test_tmp/no-assets-render"
+if OMARCHY_PATH="$test_tmp/no-assets" "$ROOT/bin/omarchy-theme-set-splash-plymouth" 1a1b26 c0caf5 e68e0d "$test_tmp/no-assets-render" 2>/dev/null; then
+  fail "omarchy-theme-set-splash-plymouth reads its assets from OMARCHY_PATH"
+fi
+pass "omarchy-theme-set-splash-plymouth reads its assets from OMARCHY_PATH"
 
 # Exercise the real omarchy-theme-set-splash-colors in an isolated mount
 # namespace so we verify shutdown.png publishing, permissions, and atomic
@@ -298,6 +371,10 @@ if (( EUID == 0 )) || unshare --user --map-root-user --mount true 2>/dev/null; t
   ns_decoy="$test_tmp/decoy-target"
   mkdir -p "$ns_dir" "$ns_boot" "$ns_bin"
   ln -s "$ROOT/bin/omarchy-theme-set-splash-icon" "$ns_bin/omarchy-theme-set-splash-icon"
+  ln -s "$ROOT/bin/omarchy-theme-set-splash-plymouth" "$ns_bin/omarchy-theme-set-splash-plymouth"
+  ns_rebuild_log="$test_tmp/ns-rebuild.log"
+  printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$ns_rebuild_log" >"$ns_bin/systemd-run"
+  chmod +x "$ns_bin/systemd-run"
   printf 'untouched' >"$ns_decoy"
   ln -s "$ns_decoy" "$ns_dir/shutdown.png"
 
@@ -346,6 +423,23 @@ EOF
     [[ $(stat -c %a "$ns_dir/shutdown.png") == "644" ]] || fail "shutdown.png is mode 0644"
     cmp -s "$icon_amber" "$ns_dir/shutdown.png" || fail "omarchy-theme-set-splash-colors writes the icon from omarchy-theme-set-splash-icon"
     pass "omarchy-theme-set-splash-colors atomically publishes mode 0644 shutdown.png without following symlinks"
+
+    # The Plymouth images, replaced whole on the next theme, each followed by
+    # a background rebuild of the boot image where it runs Plymouth.
+    run_in_ns 101315 cacccc 798186 565d60
+    for image in background logo entry lock bullet foreground foreground_blue; do
+      [[ -f $ns_dir/plymouth/$image.png && $(stat -c %a "$ns_dir/plymouth/$image.png") == "644" ]] ||
+        fail "omarchy-theme-set-splash-colors publishes the Plymouth images" "$image.png: $(ls -l "$ns_dir/plymouth" 2>&1)"
+    done
+    [[ $(stat -c %a "$ns_dir/plymouth") == "755" ]] || fail "the Plymouth images' directory is mode 0755"
+    [[ -z $(find "$ns_dir" -maxdepth 1 -name '.plymouth.*') ]] || fail "publishing the Plymouth images leaves no staged set behind"
+    mkdir -p "$test_tmp/expected-plymouth"
+    "$ROOT/bin/omarchy-theme-set-splash-plymouth" 101315 cacccc 798186 "$test_tmp/expected-plymouth"
+    diff -r "$test_tmp/expected-plymouth" "$ns_dir/plymouth" >/dev/null ||
+      fail "the next theme's Plymouth images replace the last's"
+    [[ $(grep -c -- '--unit=omarchy-boot-splash-theme .*/usr/bin/omarchy-update-boot-splash --theme$' "$ns_rebuild_log") == 2 ]] ||
+      fail "each theme asks for the boot image's rebuild" "$(cat "$ns_rebuild_log")"
+    pass "omarchy-theme-set-splash-colors replaces the Plymouth images whole and asks for the boot image's rebuild"
 
     # A failing icon render must return non-zero, remove its temp file, and mark
     # colors for retry so the next theme switch tries again.

@@ -16,7 +16,41 @@ if (global.shutting_down) {
   if (!shutdown.image) global.shutting_down = 0;
 }
 
-logo.image = Image("logo.png");
+# The theme's colors, where omarchy-theme-set-splash-colors rendered them into
+# /var/lib/omarchy/login/plymouth (omarchy_hooks.conf brings them into a boot
+# image that runs Plymouth): its background, Logo.qml's wordmark in its five
+# accent bands, and the field, lock and bullets as the boot splash draws them,
+# so the last frame here, the logo alone, is the startup cover's first. Each
+# falls back to the image bundled here, in Tokyo Night's colors.
+global.themed_dir = "../../../../../var/lib/omarchy/login/plymouth/";
+
+fun themed_image(name) {
+  image = Image(global.themed_dir + name);
+  if (!image) image = Image(name);
+  return image;
+}
+
+# Stretched over the window, a little past its edges so none of the window's
+# own color shows along them. Not while shutting down, which draws on black.
+background.image = Image(global.themed_dir + "background.png");
+background.sprite = Sprite();
+if (global.shutting_down) background.image = 0;
+
+# The foreground for text drawn over that background, white without it. A
+# script reads no numbers from a file, so it comes as two images' sizes:
+# foreground.png is (red + 1) by (green + 1), foreground_blue.png (blue + 1) wide.
+global.text_red = 1;
+global.text_green = 1;
+global.text_blue = 1;
+foreground.image = Image(global.themed_dir + "foreground.png");
+foreground.blue_image = Image(global.themed_dir + "foreground_blue.png");
+if (background.image && foreground.image && foreground.blue_image) {
+  global.text_red = (foreground.image.GetWidth() - 1) / 255;
+  global.text_green = (foreground.image.GetHeight() - 1) / 255;
+  global.text_blue = (foreground.blue_image.GetWidth() - 1) / 255;
+}
+
+logo.image = themed_image("logo.png");
 logo.sprite = Sprite(logo.image);
 logo.sprite.SetOpacity(1);
 
@@ -28,17 +62,10 @@ if (global.shutting_down) {
   shutdown.sprite.SetZ(-10);
 }
 
-# Use these to adjust the progress bar timing
-global.fake_progress_limit = 0.9;  # Target percentage for fake progress (0.0 to 1.0)
-global.fake_progress_duration = 4.0;  # Duration in seconds to reach limit
-
-# Progress bar animation variables
-global.animation_frame = 0;
-global.fake_progress = 0.0;
-global.real_progress = 0.0;
-global.fake_progress_active = 0;
-global.fake_progress_start_time = 0.0;  # Track when fake progress started
-global.password_shown = 0;  # Track if password dialog has been shown
+# After the password only the logo stays, as on the boot splash and the
+# startup cover: no bar follows boot progress or fills as Plymouth quits. The
+# bar stays for a platform's own progress, such as omarchy-mac-boot's
+# first-boot encryption, whose addendum this script's image carries.
 global.max_progress = 0.0;  # Track the maximum progress reached to prevent backwards movement
 
 # Window size the sprites were last laid out for
@@ -51,28 +78,6 @@ fun refresh_callback() {
   # grows to the largest display, so re-center everything when it changes.
   if (Window.GetWidth() != global.layout_width || Window.GetHeight() != global.layout_height) {
     layout();
-  }
-
-  global.animation_frame++;
-
-  # Animate fake progress to limit over time with easing
-  if (global.fake_progress_active == 1) {
-    # Calculate elapsed time since start
-    elapsed_time = global.animation_frame / 50.0;  # Convert frames to seconds (50 FPS)
-
-    # Calculate linear progress ratio (0 to 1) based on time
-    time_ratio = elapsed_time / global.fake_progress_duration;
-    if (time_ratio > 1.0) time_ratio = 1.0;
-
-    # Apply easing curve: ease-out quadratic
-    # Formula: 1 - (1 - x)^2
-    eased_ratio = 1 - ((1 - time_ratio) * (1 - time_ratio));
-
-    # Calculate fake progress based on eased ratio
-    global.fake_progress = eased_ratio * global.fake_progress_limit;
-
-    # Update progress bar with fake progress
-    update_progress_bar(global.fake_progress);
   }
 }
 
@@ -117,25 +122,15 @@ fun hide_password_dialog() {
   }
 }
 
-fun start_fake_progress() {
-  global.fake_progress_active = 1;
-
-  # Reset fake progress
-  global.animation_frame = 0;
-  global.max_progress = 0.0;
-  global.fake_progress = 0.0;
-  global.fake_progress_start_time = 0.0;
-}
-
+# Nothing fakes progress any more; omarchy-mac-boot's addendum still calls this.
 fun stop_fake_progress() {
-  global.fake_progress_active = 0;
 }
 
 #----------------------------------------- Dialogue --------------------------------
 
-lock.image = Image("lock.png");
-entry.image = Image("entry.png");
-bullet.image = Image("bullet.png");
+lock.image = themed_image("lock.png");
+entry.image = themed_image("entry.png");
+bullet.image = themed_image("bullet.png");
 
 entry.sprite = Sprite(entry.image);
 entry.sprite.SetOpacity(0);
@@ -157,22 +152,9 @@ fun position_bullet(index) {
 
 fun display_normal_callback() {
   hide_password_dialog();
-
-  # Get current mode
-  mode = Plymouth.GetMode();
-
-  # Only show progress bar for boot and resume modes
-  if ((mode == "boot" || mode == "resume") && global.password_shown == 1) {
-    show_progress_bar();
-    start_fake_progress();
-  }
 }
 
 fun display_password_callback(prompt, bullets) {
-  global.password_shown = 1;  # Mark that password dialog has been shown
-
-  # Stop fake progress when password dialog appears
-  stop_fake_progress();
   hide_progress_bar();
   show_password_dialog();
 
@@ -213,29 +195,10 @@ progress_bar.sprite = Sprite();
 progress_bar.image = progress_bar.original_image.Scale(1, progress_bar.original_image.GetHeight());
 progress_bar.sprite.SetOpacity(0);
 
+# The bar no longer follows boot progress. omarchy-mac-boot's addendum, appended
+# to this script in a Mac's boot image, still passes boot progress on to this.
 fun progress_callback(duration, progress) {
-  # Track when fake progress starts
-  # Needed because duration and progress freeze during drive decryption
-  if (global.fake_progress_start_time == 0.0) {
-    global.fake_progress_start_time = duration;
-  }
-
-  global.real_progress = progress;
-
-  # Use real progress once its unfrozen and exceeds fake progress
-  if (duration > global.fake_progress_start_time && progress > global.fake_progress) {
-    stop_fake_progress();
-    update_progress_bar(progress);
-  }
 }
-
-Plymouth.SetBootProgressFunction(progress_callback);
-
-fun quit_callback() {
-  update_progress_bar(1.0);
-}
-
-Plymouth.SetQuitFunction(quit_callback);
 
 #----------------------------------------- Layout --------------------------------
 
@@ -243,6 +206,11 @@ Plymouth.SetQuitFunction(quit_callback);
 fun layout() {
   global.layout_width = Window.GetWidth();
   global.layout_height = Window.GetHeight();
+
+  if (background.image) {
+    background.sprite.SetImage(background.image.Scale(global.layout_width + 4, global.layout_height + 4));
+    background.sprite.SetPosition(-2, -2, -100);
+  }
 
   if (global.shutting_down) {
     # Center at native size so pixel art stays crisp; only a window larger than
@@ -293,7 +261,7 @@ message_sprite = Sprite();
 message_sprite.SetPosition(10, 10, 10000);
 
 fun display_message_callback(text) {
-  message = Image.Text(text, 1, 1, 1);
+  message = Image.Text(text, global.text_red, global.text_green, global.text_blue);
   message_sprite.SetImage(message);
   message_sprite.SetOpacity(1);
 }

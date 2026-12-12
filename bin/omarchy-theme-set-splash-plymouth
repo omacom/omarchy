@@ -1,0 +1,228 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Render the Plymouth theme's images in the theme's splash colors
+# omarchy:args=<background> <foreground> <accent> <directory>
+# omarchy:hidden=true
+
+# Where Plymouth still draws the drive-unlock prompt (a systemd initramfs, as
+# on Apple Silicon), default/plymouth/omarchy.script draws these in place of
+# the images it bundles in Tokyo Night's colors, so its last frame is the
+# startup cover's first: the same background and logo in the same place.
+#
+#   background.png      the background, one pixel the script stretches over the
+#                       screen (a Plymouth script has no other way to learn it)
+#   logo.png            Logo.qml's wordmark at its 810x190, in its five bands
+#   entry.png           the unlock field as Splash.qml draws it
+#   lock.png, bullet.png
+#                       the bundled ones in the foreground
+#   foreground.png, foreground_blue.png
+#                       the foreground for the script's text, which it can read
+#                       only as a size: (red + 1) by (green + 1) pixels, and
+#                       (blue + 1) wide
+#
+# omarchy-theme-set-splash-colors renders them into /var/lib/omarchy/login/plymouth.
+
+import os
+import re
+import struct
+import subprocess
+import sys
+import zlib
+
+LOGO_WIDTH, LOGO_HEIGHT = 810, 190
+# Logo.qml's path is drawn on 15-unit cells, 81 by 19, which come to 10px here.
+CELL_UNITS, COLUMNS, ROWS = 15, 81, 19
+# Logo.qml's band of each of those rows.
+BAND_FOR_ROW = (0,) * 5 + (1,) * 2 + (2,) * 4 + (3,) * 3 + (4,) * 5
+# The first row of each band in omarchy-theme-logo-colors' 15-row output.
+LOGO_COLORS_ROW_FOR_BAND = (0, 4, 6, 9, 11)
+FIELD_WIDTH, FIELD_HEIGHT, FIELD_BORDER = 286, 48, 2
+
+
+def omarchy_root() -> str:
+  # sudo and pkexec hand omarchy-theme-set-splash-colors no OMARCHY_PATH, so as
+  # root this reads the packaged tree, never a dev link's checkout.
+  return os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy"
+
+
+def png_chunk(tag: bytes, data: bytes) -> bytes:
+  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+
+def write_png(path: str, width: int, height: int, rows: list[bytes]) -> None:
+  ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+  raw = b"".join(b"\x00" + row for row in rows)
+  with open(path, "wb") as fh:
+    fh.write(b"\x89PNG\r\n\x1a\n")
+    fh.write(png_chunk(b"IHDR", ihdr))
+    fh.write(png_chunk(b"IDAT", zlib.compress(raw, 9)))
+    fh.write(png_chunk(b"IEND", b""))
+
+
+def read_png_alpha(path: str) -> tuple[int, int, list[list[int]]]:
+  # The alpha of each pixel of a non-interlaced 8-bit RGBA PNG, as the bundled
+  # lock and bullet are.
+  with open(path, "rb") as fh:
+    data = fh.read()
+  if data[:8] != b"\x89PNG\r\n\x1a\n":
+    raise ValueError(f"{path}: not a PNG")
+  offset, idat, header = 8, bytearray(), None
+  while offset < len(data):
+    length, tag = struct.unpack(">I4s", data[offset:offset + 8])
+    chunk = data[offset + 8:offset + 8 + length]
+    offset += 12 + length
+    if tag == b"IHDR":
+      header = struct.unpack(">IIBBBBB", chunk)
+    elif tag == b"IDAT":
+      idat.extend(chunk)
+  if header is None or header[2:5] != (8, 6, 0) or header[6] != 0:
+    raise ValueError(f"{path}: expected a non-interlaced 8-bit RGBA PNG")
+  width, height = header[0], header[1]
+  raw = zlib.decompress(bytes(idat))
+  stride, bpp = width * 4, 4
+  previous = bytearray(stride)
+  alpha = []
+  for y in range(height):
+    kind = raw[y * (stride + 1)]
+    line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+    for i in range(stride):
+      a = line[i - bpp] if i >= bpp else 0
+      b = previous[i]
+      c = previous[i - bpp] if i >= bpp else 0
+      if kind == 1:
+        line[i] = (line[i] + a) & 0xFF
+      elif kind == 2:
+        line[i] = (line[i] + b) & 0xFF
+      elif kind == 3:
+        line[i] = (line[i] + (a + b) // 2) & 0xFF
+      elif kind == 4:
+        p = a + b - c
+        pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+        line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 0xFF
+      elif kind != 0:
+        raise ValueError(f"{path}: unknown PNG filter {kind}")
+    alpha.append(list(line[3::4]))
+    previous = line
+  return width, height, alpha
+
+
+def wordmark_cells(logo_qml: str) -> list[list[bool]]:
+  # Logo.qml's wordmark path, filled even-odd as its ShapePath fills it, taken
+  # at the center of each cell. Its edges lie on the cells' (to within a few
+  # thousandths of a unit), so the cells are the shape.
+  with open(logo_qml, encoding="utf-8") as fh:
+    match = re.search(r'wordmarkPath:\s*"([^"]+)"', fh.read())
+  if not match:
+    raise ValueError(f"{logo_qml}: no wordmarkPath")
+  tokens = re.findall(r"[MmHhVvLlZz]|-?(?:\d+\.?\d*|\.\d+)", match.group(1))
+
+  edges, x, y, start, command, i = [], 0.0, 0.0, (0.0, 0.0), "", 0
+  while i < len(tokens):
+    if tokens[i].isalpha():
+      command = tokens[i]
+      i += 1
+      if command in "Zz":
+        edges.append(((x, y), start))
+        x, y = start
+        continue
+    if command in "Mm":
+      nx, ny = float(tokens[i]), float(tokens[i + 1])
+      if command == "m":
+        nx, ny = x + nx, y + ny
+      x, y, start, i = nx, ny, (nx, ny), i + 2
+      command = "l" if command == "m" else "L"
+      continue
+    if command in "Ll":
+      nx, ny, i = float(tokens[i]), float(tokens[i + 1]), i + 2
+      if command == "l":
+        nx, ny = x + nx, y + ny
+    elif command in "Hh":
+      nx, ny, i = float(tokens[i]) + (x if command == "h" else 0), y, i + 1
+    elif command in "Vv":
+      nx, ny, i = x, float(tokens[i]) + (y if command == "v" else 0), i + 1
+    else:
+      raise ValueError(f"{logo_qml}: unexpected path command {command!r}")
+    edges.append(((x, y), (nx, ny)))
+    x, y = nx, ny
+
+  cells = []
+  for row in range(ROWS):
+    cy = (row + 0.5) * CELL_UNITS
+    crossings = sorted(
+        x0 + (cy - y0) * (x1 - x0) / (y1 - y0)
+        for (x0, y0), (x1, y1) in edges
+        if (y0 > cy) != (y1 > cy)
+    )
+    line = []
+    for column in range(COLUMNS):
+      cx = (column + 0.5) * CELL_UNITS
+      line.append(sum(1 for crossing in crossings if crossing < cx) % 2 == 1)
+    cells.append(line)
+  return cells
+
+
+def rgb(hex_color: str) -> tuple[int, int, int]:
+  hex_color = hex_color.lstrip("#")
+  return int(hex_color[0:2], 16), int(hex_color[2:4], 16), int(hex_color[4:6], 16)
+
+
+def solid(path: str, width: int, height: int, color: tuple[int, int, int]) -> None:
+  write_png(path, width, height, [bytes((*color, 255)) * width] * height)
+
+
+def tinted(path: str, source: str, color: tuple[int, int, int]) -> None:
+  width, height, alpha = read_png_alpha(source)
+  write_png(path, width, height, [b"".join(bytes((*color, a)) for a in line) for line in alpha])
+
+
+def render(background: str, foreground: str, accent: str, directory: str) -> None:
+  root = omarchy_root()
+  bg, fg = rgb(background), rgb(foreground)
+
+  solid(os.path.join(directory, "background.png"), 1, 1, bg)
+
+  logo_colors = os.path.join(os.path.dirname(os.path.realpath(__file__)), "omarchy-theme-logo-colors")
+  rows = subprocess.run([logo_colors, accent], capture_output=True, text=True, check=True).stdout.split()
+  bands = [rgb(rows[row]) for row in LOGO_COLORS_ROW_FOR_BAND]
+  cell = LOGO_WIDTH // COLUMNS
+  clear = b"\x00\x00\x00\x00"
+  logo = []
+  for row, line in enumerate(wordmark_cells(os.path.join(root, "default/splash/ui/Logo.qml"))):
+    shade = bytes((*bands[BAND_FOR_ROW[row]], 255))
+    scanline = b"".join((shade if filled else clear) * cell for filled in line)
+    logo.extend([scanline] * cell)
+  write_png(os.path.join(directory, "logo.png"), LOGO_WIDTH, LOGO_HEIGHT, logo)
+
+  # Splash.qml's field: black at 5% inside a 2px border in the foreground.
+  border, inside = bytes((*fg, 255)), bytes((0, 0, 0, round(0.05 * 255)))
+  edge_row = border * FIELD_WIDTH
+  middle_row = border * FIELD_BORDER + inside * (FIELD_WIDTH - 2 * FIELD_BORDER) + border * FIELD_BORDER
+  field = [edge_row] * FIELD_BORDER + [middle_row] * (FIELD_HEIGHT - 2 * FIELD_BORDER) + [edge_row] * FIELD_BORDER
+  write_png(os.path.join(directory, "entry.png"), FIELD_WIDTH, FIELD_HEIGHT, field)
+
+  for name in ("lock.png", "bullet.png"):
+    tinted(os.path.join(directory, name), os.path.join(root, "default/plymouth", name), fg)
+
+  # Never drawn: their sizes are the foreground.
+  clear_row = clear * (fg[0] + 1)
+  write_png(os.path.join(directory, "foreground.png"), fg[0] + 1, fg[1] + 1, [clear_row] * (fg[1] + 1))
+  write_png(os.path.join(directory, "foreground_blue.png"), fg[2] + 1, 1, [clear * (fg[2] + 1)])
+
+
+def main() -> int:
+  if len(sys.argv) != 5:
+    print("Usage: omarchy-theme-set-splash-plymouth <background> <foreground> <accent> <directory>", file=sys.stderr)
+    return 1
+
+  colors = [arg.lstrip("#").lower() for arg in sys.argv[1:4]]
+  for given, color in zip(sys.argv[1:4], colors):
+    if not re.fullmatch(r"[0-9a-f]{6}", color):
+      print(f"omarchy-theme-set-splash-plymouth: expected six hex digits, got '{given}'", file=sys.stderr)
+      return 1
+
+  render(*colors, sys.argv[4])
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())

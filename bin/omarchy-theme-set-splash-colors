@@ -21,6 +21,7 @@ PACKAGED_PATH=/usr/bin/omarchy-theme-set-splash-colors
 # on the ESP, which systemd-stub hands the initramfs as a credential. Both
 # paths are fixed here: the caller chooses colors, never a path.
 SYSTEM_DIR=/var/lib/omarchy/login
+PLYMOUTH_DIR=$SYSTEM_DIR/plymouth
 CREDENTIAL=loader/credentials/omarchy-splash.cred
 
 usage() {
@@ -66,7 +67,7 @@ colors=$(printf 'background=#%s\nforeground=#%s\naccent=#%s\nerror=#%s\n' "$@")
 staged=""
 discard_staged() {
   if [[ -n $staged ]]; then
-    rm -f "$staged"
+    rm -rf "$staged"
     staged=""
   fi
 }
@@ -95,6 +96,26 @@ publish_shutdown_icon() {
   chmod 0644 "$staged" || { discard_staged; return 1; }
   mv -fT -- "$staged" "$dest" || { discard_staged; return 1; }
   staged=""
+}
+
+# Renders the images the Plymouth theme draws in the theme's colors
+# (omarchy-theme-set-splash-plymouth) into a directory beside the one they
+# replace and swaps the two, so neither Plymouth nor an image build reads half
+# of a set.
+publish_plymouth_images() {
+  local dest=$1
+  shift
+  staged=$(mktemp -d "${dest%/*}/.${dest##*/}.XXXXXXXX") || return 1
+  omarchy-theme-set-splash-plymouth "$@" "$staged" || { discard_staged; return 1; }
+  chmod 0755 "$staged" && chmod 0644 "$staged"/* || { discard_staged; return 1; }
+  if [[ -d $dest && ! -L $dest ]]; then
+    mv --exchange -T -- "$staged" "$dest" || { discard_staged; return 1; }
+  else
+    rm -f -- "$dest" && mv -T -- "$staged" "$dest" || { discard_staged; return 1; }
+    staged=""
+  fi
+  # The set it replaced.
+  discard_staged
 }
 
 # Resolves the partition where the UKIs and so systemd-stub live. On
@@ -160,12 +181,25 @@ if ! publish_shutdown_icon "$3" "$SYSTEM_DIR/shutdown.png"; then
   failed=1
 fi
 
+if publish_plymouth_images "$PLYMOUTH_DIR" "$1" "$2" "$3"; then
+  # Where Plymouth draws the unlock prompt (omarchy-update-boot-splash --theme
+  # says where), the boot image carries them: rebuild it in the background,
+  # since that takes a while and the theme is already on screen.
+  systemd-run --quiet --no-block --collect --unit=omarchy-boot-splash-theme \
+    --description="Rebuild the boot images for the theme's Plymouth colors" \
+    /usr/bin/omarchy-update-boot-splash --theme 2>/dev/null || true
+else
+  echo "omarchy-theme-set-splash-colors: cannot write $PLYMOUTH_DIR" >&2
+  failed=1
+fi
+
 # The login screen's copy goes last. omarchy-theme-set-splash skips this command
-# while that copy holds the theme's colors and the shutdown icon exists, so it
-# says when the boot splash's copy or the shutdown icon did not take them, and
-# the next theme change writes everything again.
+# while that copy holds the theme's colors and the shutdown icon and Plymouth
+# images exist, so it says when the boot splash's copy, the shutdown icon or the
+# Plymouth images did not take them, and the next theme change writes
+# everything again.
 if (( failed )); then
-  colors+=$'\n'"# The boot splash or shutdown copy did not take these colors."
+  colors+=$'\n'"# The boot splash, shutdown or Plymouth copy did not take these colors."
 fi
 
 publish "$SYSTEM_DIR/colors" || failed=1
