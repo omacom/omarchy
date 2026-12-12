@@ -593,6 +593,10 @@ def read_cached_scan(cache_file: Path, max_age: float, match: dict[str, Any] | N
   return stats
 
 
+# Whether the scan cached_scan runs now is a forced one (`--force`).
+_forced_scan = False
+
+
 def cached_scan(
   agent_id: str,
   sources: Iterable[Any],
@@ -616,9 +620,21 @@ def cached_scan(
   The cache is a pure optimization: any failure in it (an unwritable cache
   root, a lock error, a full disk) degrades to a direct scan and a warning.
   The JSON record is the contract; the cache is not.
+
+  A scan that may reuse nothing (`--force`) runs with _forced_scan set so
+  the OpenCode reader knows to refresh its shared cache.
   """
   sources = list(sources)
   match = dict(match or {})
+
+  def run() -> tuple[dict[str, Any], bool]:
+    global _forced_scan
+    saved, _forced_scan = _forced_scan, max_age <= 0
+    try:
+      return scan()
+    finally:
+      _forced_scan = saved
+
   try:
     cache_file, lock_file = scan_cache_paths(agent_id, sources)
     cached = read_cached_scan(cache_file, max_age, match)
@@ -627,7 +643,7 @@ def cached_scan(
     lock = exclusive_lock(lock_file)
   except Exception as exc:
     warn(f"cache unavailable ({exc}); scanning directly")
-    stats, complete = scan()
+    stats, complete = run()
     return (stats, complete) if with_complete else stats
 
   with lock:
@@ -635,7 +651,7 @@ def cached_scan(
     cached = read_cached_scan(cache_file, max_age, match)
     if cached is not None:
       return (cached, True) if with_complete else cached
-    stats, complete = scan()
+    stats, complete = run()
     if complete:
       try:
         write_json(cache_file, {"schemaVersion": SCAN_CACHE_VERSION, "scanDate": today(), "scannedAtMs": now_ms(), **match, "stats": stats})
@@ -1257,6 +1273,210 @@ def _opencode_row(session_id: Any, entry: Any, row_type: str, created: Any, acce
   return UsageRow(day, "opencode:" + str(session_id), provider, model, input_tokens, output_tokens, cache_read, cache_write, cost=cost)
 
 
+# The shape of the opencode cache: one written by another version is rebuilt.
+OPENCODE_INDEX_VERSION = 2
+
+# The columns of opencode's tables scan_opencode reads, which the cache keeps
+# where opencode.db has them. A message table is kept only with the columns
+# the reader needs of it, its `id` (else its rowid) first.
+OPENCODE_SESSION_COLUMNS = {"session": ("id", "parent_id", "time_created"), "session_v2": ("id", "fork_session_id", "time_created")}
+OPENCODE_MESSAGE_COLUMNS = {
+  "message": ({"session_id", "data"}, ("session_id", "time_created", "time_updated")),
+  "session_message": ({"id", "session_id", "type", "data"}, ("session_id", "type", "seq", "time_created", "time_updated")),
+}
+
+# The fields of a message's JSON scan_opencode reads; a reply's text and a
+# user row's file diffs, most of opencode.db, stay out of the cache.
+OPENCODE_FIELDS = frozenset({"role", "time", "providerID", "modelID", "model", "tokens", "cost", "parentID", "summary", "mode"})
+
+
+def _opencode_slim(raw: Any) -> str | None:
+  """An opencode message's JSON with only OPENCODE_FIELDS, in its own order,
+  or None (NULL) when it isn't a JSON object, which the reader skips either
+  way. Never raises: SQLite runs it over every row a sync copies, and one
+  raising row fails the sync."""
+  try:
+    # Normalize an overflowing JSON number so the rest of the row survives.
+    entry = json.loads(raw, parse_float=finite)
+    if not isinstance(entry, dict):
+      return None
+    # Only `summary: true` matters; a user row's summary holds its diffs.
+    kept = {key: value for key, value in entry.items() if key in OPENCODE_FIELDS and not (key == "summary" and isinstance(value, (dict, list)))}
+    slim = json.dumps(kept, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+  except Exception:
+    return None
+  try:
+    slim.encode("utf-8")
+    return slim
+  except UnicodeEncodeError:
+    # A lone surrogate from a JSON escape can't be handed back to SQLite as
+    # text, but escaped again it can.
+    return json.dumps(kept, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+
+
+def _opencode_sync(conn: sqlite3.Connection, source: Path, rebuild: bool, meta: dict[str, Any]) -> None:
+  """Bring the cache up to date with opencode.db at `source`, read as one
+  snapshot, and record `meta` with it.
+
+  The session tables are small and copied whole. A message table is copied
+  whole when the cache has none of its shape, it has no `time_updated` (a
+  same-size edit would show in no column), or `rebuild`, and otherwise only
+  its rows whose size or narrow columns differ from the copy's, gone ones
+  dropped: finding those reads no row's `data` past its size.
+  """
+  conn.execute("ATTACH DATABASE ? AS src", (source.as_uri() + "?mode=ro",))
+  conn.execute("BEGIN IMMEDIATE")
+
+  def columns(schema: str, table: str) -> list[str]:
+    return [row[1] for row in conn.execute(f"PRAGMA {schema}.table_info({table})")]
+
+  for table, wanted in OPENCODE_SESSION_COLUMNS.items():
+    kept = ", ".join(column for column in wanted if column in columns("src", table))
+    conn.execute(f"DROP TABLE IF EXISTS main.{table}")
+    if kept:
+      conn.execute(f"CREATE TABLE main.{table} ({kept})")
+      conn.execute(f"INSERT INTO main.{table} SELECT {kept} FROM src.{table}")
+  for table, (required, wanted) in OPENCODE_MESSAGE_COLUMNS.items():
+    have = columns("src", table)
+    if not required <= set(have):
+      conn.execute(f"DROP TABLE IF EXISTS main.{table}")
+      continue
+    key = "id" if "id" in have else "rowid"
+    kept_columns = [column for column in wanted if column in have]
+    narrow = ", ".join(kept_columns)
+    # As bytes, since SQLite can't hand it text that isn't UTF-8; a row that
+    # isn't a JSON object is kept as NULL, which the reader skips like the
+    # row itself.
+    copy = f"SELECT {key}, {narrow}, octet_length(data), _opencode_slim(CAST(data AS BLOB)) FROM src.{table}"
+    if rebuild or "time_updated" not in have or columns("main", table) != ["id", *kept_columns, "bytes", "data"]:
+      # The reader finds a session's rows by this index, as in opencode.db.
+      order = "seq" if "seq" in have else "time_created" if "time_created" in have else ""
+      conn.execute(f"DROP TABLE IF EXISTS main.{table}")
+      conn.execute(f"CREATE TABLE main.{table} (id, {narrow}, bytes, data)")
+      conn.execute(f"CREATE INDEX main.{table}_session ON {table} (session_id{', ' + order if order else ''})")
+      conn.execute(f"INSERT INTO main.{table} {copy}")
+      continue
+    # EXCEPT holds NULLs equal, so this finds every row edited or deleted. A
+    # row without an id can't be told from its copy, so it is copied again.
+    conn.execute(
+      f"DELETE FROM main.{table} WHERE id IS NULL OR id IN (SELECT id FROM (SELECT id, {narrow}, bytes FROM main.{table}"
+      f" EXCEPT SELECT {key}, {narrow}, octet_length(data) FROM src.{table}))"
+    )
+    conn.execute(f"INSERT INTO main.{table} {copy} WHERE {key} IS NULL OR {key} NOT IN (SELECT id FROM main.{table})")
+  conn.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", meta.items())
+  conn.execute("COMMIT")
+  conn.execute("DETACH DATABASE src")
+
+
+def _opencode_forget(index: Path, opened: tuple[int, int] | None) -> None:
+  """Remove the opencode cache at `index` and its logs; given the (st_dev,
+  st_ino) it was `opened` at, only while it is still that file, not one
+  rebuilt since. The caller holds its lock. One that can't be removed fails
+  to open next time, and is read around."""
+  if opened is not None:
+    try:
+      info = index.stat()
+    except OSError:
+      return
+    if (info.st_dev, info.st_ino) != opened:
+      return
+  for suffix in ("", "-wal", "-shm", "-journal"):
+    with contextlib.suppress(OSError):
+      Path(str(index) + suffix).unlink(missing_ok=True)
+
+
+def _opencode_cache(source: Path, reread: bool = False) -> tuple[sqlite3.Connection, Path, tuple[int, int]] | None:
+  """The shared cache of opencode.db at `source`, up to date and holding one
+  read snapshot, with its path and the (st_dev, st_ino) it was opened at, or
+  None when the cache can't be used or brought up to date.
+
+  Every collector reads opencode.db through it, so it is synced once, by
+  whichever comes first, and only when opencode.db or its log changed since
+  (or, inside one refresh, not again at all). With `reread` it is copied
+  whole, once per refresh: a same-size edit that leaves a row's update time
+  shows in no narrow column.
+  """
+  # A sync finds the rows that changed by octet_length, new in SQLite 3.43.
+  if sqlite3.sqlite_version_info < (3, 43, 0):
+    return None
+  try:
+    index = cache_root() / f"opencode-index-{hashlib.sha1(str(source).encode('utf-8', 'surrogatepass')).hexdigest()[:16]}.sqlite3"
+  except OSError as exc:
+    warn(f"opencode cache unavailable ({exc}); reading opencode.db directly")
+    return None
+
+  def open_cache() -> tuple[sqlite3.Connection, tuple[int, int], dict[str, Any]]:
+    # Its meta is read in a transaction, the snapshot a fresh cache is read in.
+    conn = sqlite3.connect(index, timeout=5, isolation_level=None, uri=True)
+    try:
+      conn.execute("PRAGMA journal_mode=WAL")
+      conn.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value)")
+      conn.execute("BEGIN")
+      stored = dict(conn.execute("SELECT key, value FROM meta"))
+      info = index.stat()
+      return conn, (info.st_dev, info.st_ino), stored
+    except BaseException:
+      conn.close()
+      raise
+
+  with exclusive_lock(index.with_name(index.name + ".lock")):
+    try:
+      try:
+        conn, opened, stored = open_cache()
+      except sqlite3.OperationalError:
+        raise
+      except sqlite3.DatabaseError:
+        # Corrupt, or no database at all: start it over.
+        _opencode_forget(index, None)
+        conn, opened, stored = open_cache()
+    except (sqlite3.Error, OSError) as exc:
+      warn(f"opencode cache unavailable ({exc}); reading opencode.db directly")
+      return None
+    # Taken under the lock, so a collector that waited on another's sync never
+    # records an older one, and before its own, so a write landing during it
+    # is synced next time.
+    stamp = []
+    for path in (source, Path(str(source) + "-wal")):
+      try:
+        info = path.stat()
+        stamp.append([info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns])
+      except OSError:
+        stamp.append(None)
+    # Inside one refresh, the first collector's sync stands for the rest;
+    # outside one this is the time now, which no sync recorded.
+    meta = {"version": OPENCODE_INDEX_VERSION, "stamp": json.dumps(stamp), "refresh": _usage_refresh_started(time.time())}
+    # Another file at opencode.db's path can repeat the old one's ids, times
+    # and sizes with other contents, so it is copied whole.
+    try:
+      replaced = json.loads(stored["stamp"])[0][:2] != stamp[0][:2]
+    except (LookupError, TypeError, ValueError):
+      replaced = True
+    forced_rebuild = reread and stored.get("forced") != meta["refresh"]
+    rebuild = stored.get("version") != OPENCODE_INDEX_VERSION or replaced or forced_rebuild
+    # The refresh the cache was last copied whole in.
+    meta["forced"] = meta["refresh"] if rebuild else stored.get("forced")
+    if not rebuild and (stored.get("stamp") == meta["stamp"] or stored.get("refresh") == meta["refresh"]):
+      return conn, index, opened
+    conn.create_function("_opencode_slim", 1, _opencode_slim, deterministic=True)
+    try:
+      conn.execute("COMMIT")
+      _opencode_sync(conn, source, rebuild, meta)
+      conn.execute("BEGIN")
+      conn.execute("SELECT count(*) FROM meta").fetchone()
+    except sqlite3.Error as exc:
+      # Closing rolls the sync back. Anything but a lock, a full disk or a
+      # read-only file may be the cache itself broken: rebuild it next time.
+      conn.close()
+      if not isinstance(exc, sqlite3.OperationalError):
+        _opencode_forget(index, opened)
+      warn(f"opencode cache unavailable ({exc}); reading opencode.db directly")
+      return None
+    except BaseException:
+      conn.close()
+      raise
+  return conn, index, opened
+
+
 def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageRow], bool]:
   """Every opencode reply `accept` takes, from both message stores, and
   whether the scan ran to completion.
@@ -1267,18 +1487,42 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
   parse; `accept` stays the authority for the rows that reach it.
 
   V2's `session_message` is read first, then the original `message` store,
-  deduplicated by message id, leaving out the copies a fork makes. Read-only:
-  opencode may be writing right now. A scan cut short by a database error
-  still hands back what it read, but says it is incomplete, so it is never
-  cached as the whole story.
+  deduplicated by message id, leaving out the copies a fork makes. They are
+  read from the cache every collector shares (_opencode_cache), which reads
+  opencode.db read-only, since opencode may be writing right now, and only
+  when it changed; from opencode.db itself when the cache can't be used or
+  read. Under a forced scan, the cache copies opencode.db whole first,
+  once per refresh. A scan cut short by a database error in
+  opencode.db still hands back what it read, but says it is incomplete, so it
+  is never cached as the whole story.
   """
   db = opencode_db()
   if not db.is_file():
     return [], True
+  path = db.resolve()
+  cache = _opencode_cache(path, _forced_scan)
+  if cache is not None:
+    conn, index, opened = cache
+    rows, error = _opencode_read(conn, providers, accept)
+    if error is None:
+      return rows, True
+    # Anything but a lock may be a page of the cache gone bad: the next scan
+    # builds it again.
+    if not isinstance(error, sqlite3.OperationalError):
+      with exclusive_lock(index.with_name(index.name + ".lock")):
+        _opencode_forget(index, opened)
+    warn(f"opencode cache unavailable ({error}); reading opencode.db directly")
   try:
-    conn = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+    conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=2)
   except sqlite3.Error:
     return [], False
+  rows, error = _opencode_read(conn, providers, accept)
+  return rows, error is None
+
+
+def _opencode_read(conn: sqlite3.Connection, providers: Iterable[str], accept: Accept) -> tuple[list[UsageRow], sqlite3.Error | None]:
+  """What scan_opencode reads from opencode.db or its cache at `conn`, which
+  it closes, and the database error that cut the read short, if one did."""
   patterns = [f'%"providerID"%:%"{provider}%' for provider in providers]
   rows: list[UsageRow] = []
   # The typed prompt each row answers, and where it falls among the steps
@@ -1397,18 +1641,20 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
         source += " LEFT JOIN session s ON s.id = m.session_id"
         session_created = "s.time_created"
       gate = " OR ".join("m.data LIKE ?" for _ in patterns)
-      # This collector's own steps and prompts, read before the first steps
-      # they need, which are looked up for their sessions alone.
-      own_steps = list(conn.execute(
-        f"SELECT {row_id}, m.session_id, m.data, {session_created} FROM {source}"
-        f" WHERE m.data LIKE '%\"role\"%:%\"assistant\"%' AND ({gate})",
+      # This collector's own steps and prompts, in one pass, read before the
+      # first steps they need, which are looked up for their sessions alone.
+      own_steps: list[tuple[Any, Any, Any, Any]] = []
+      own_prompts: list[tuple[Any, Any, Any, Any]] = []
+      for message_id, session_id, raw, since, is_step, is_prompt in conn.execute(
+        f"SELECT {row_id}, m.session_id, m.data, {session_created},"
+        " m.data LIKE '%\"role\"%:%\"assistant\"%', m.data LIKE '%\"role\"%:%\"user\"%'"
+        f" FROM {source} WHERE ({gate})",
         patterns,
-      ))
-      own_prompts = list(conn.execute(
-        f"SELECT {row_id}, m.session_id, m.data, {session_created} FROM {source}"
-        f" WHERE m.data LIKE '%\"role\"%:%\"user\"%' AND ({gate})",
-        patterns,
-      ))
+      ):
+        if is_step:
+          own_steps.append((message_id, session_id, raw, since))
+        if is_prompt:
+          own_prompts.append((message_id, session_id, raw, since))
       # The first step that spent tokens on each user message across every
       # provider, so a tool loop that switches providers books its prompt
       # once, on whichever collector took that step. Only valid JSON is read,
@@ -1497,13 +1743,13 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
           seen.add(step_id)
           rows.append(row)
           turns.append((("asked", session_id, str(message_id)), (0, str(message_id))))
-  except sqlite3.Error:
+  except sqlite3.Error as exc:
     # Transient lock, schema migration, corruption: the numbers stop here,
     # incomplete.
-    return answered(), False
+    return answered(), exc
   finally:
     conn.close()
-  return answered(), True
+  return answered(), None
 
 
 # --------------------------------------------------- who bills an endpoint
@@ -2722,13 +2968,18 @@ def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[s
 CODEX_REFRESH_SECONDS = 300
 
 
-def _codex_refresh_started(now: float) -> float:
-  """When the refresh this collector runs in began, or `now` outside one."""
+def _usage_refresh_started(now: float) -> float:
+  """When the updater started this refresh, or `now` for a standalone scan."""
   try:
     started = float(os.environ.get("OMARCHY_AGENT_USAGE_REFRESH_AT", ""))
   except ValueError:
     return now
-  return started if now - CODEX_REFRESH_SECONDS <= started <= now else now
+  return started if 0 < started <= now else now
+
+
+def _codex_refresh_started(now: float) -> float:
+  started = _usage_refresh_started(now)
+  return started if now - CODEX_REFRESH_SECONDS <= started else now
 
 
 def codex_rollout_cache(agent_id: str | None = None) -> Path | None:
