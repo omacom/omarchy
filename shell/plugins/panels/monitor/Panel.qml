@@ -381,7 +381,11 @@ Panel {
     target: "omarchy.monitor"
 
     function brightness(percent: string): string { return root.brightnessIpc(percent) }
-    function automaticBrightnessChanged() { root.refreshAutomaticBrightness() }
+    function automaticBrightnessChanged() {
+      var panels = root.bar && typeof root.bar.moduleWidgets === "function"
+        ? root.bar.moduleWidgets(root.moduleName) : [root]
+      for (var i = 0; i < panels.length; i++) panels[i].refreshAutomaticBrightness()
+    }
     function state(): string { return root.stateIpc() }
     function open() { root.open() }
     function close() { root.close() }

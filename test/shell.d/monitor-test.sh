@@ -206,13 +206,19 @@ vm.runInContext(poll, panel)
 assert(panel.stateProc.running, 'the open panel still refreshes display state')
 assert(!panel.automaticBrightnessStatusProc.running, 'the display timer skips automatic brightness probes')
 const screenChange = panelSource.match(/function onScreensChanged\(\) \{ (.*) \}/)[1]
-const serviceChange = panelSource.match(/function automaticBrightnessChanged\(\) \{ (.*) \}/)[1]
+const serviceChange = panelSource.match(/function automaticBrightnessChanged\(\) \{([^}]*)\}/)[1]
 vm.runInContext(screenChange, panel)
 assert(panel.automaticBrightnessStatusProc.running, 'a screen change checks automatic brightness')
 vm.runInContext(serviceChange, panel)
 assert(panel.automaticBrightnessStatusProc.queued, 'a service change during a probe schedules a fresh check')
 panel.automaticBrightnessStatusProc.running = panel.opened = false
+const otherPanel = { opened: true, automaticBrightnessStatusProc: { running: false } }
+otherPanel.root = otherPanel
+vm.runInNewContext(extractFn('refreshAutomaticBrightness'), otherPanel)
+panel.moduleName = 'omarchy.monitor'
+panel.bar = { moduleWidgets: id => id === panel.moduleName ? [panel, otherPanel] : [] }
 vm.runInContext(serviceChange, panel)
+assert(otherPanel.automaticBrightnessStatusProc.running, 'a service change reaches the open panel on another screen')
 assert(!panel.automaticBrightnessStatusProc.running, 'the closed panel skips automatic brightness probes')
 
 const sliderBlock = panelSource.match(/PanelSlider\s*\{\s*id:\s*textSizeSlider[\s\S]*?\n\s*\}/)[0]
