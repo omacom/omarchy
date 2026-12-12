@@ -58,7 +58,7 @@ assert_line_count() {
 
 extended='[
   { "name": "eDP-1", "mirrorOf": "none", "disabled": false, "focused": false, "width": 1920, "height": 1080 },
-  { "name": "DP-1", "mirrorOf": "none", "disabled": false, "focused": true, "width": 2560, "height": 1440 }
+  { "name": "DP-1", "description": "Samsung LS32H71x ABC", "serial": "ABC", "mirrorOf": "none", "disabled": false, "focused": true, "width": 2560, "height": 1440 }
 ]'
 
 # Omarchy mirrors by pointing the external at the internal, so `mirrorOf` lands
@@ -95,6 +95,10 @@ assert_line 4 "" "monitor state reports no mirror while extended"
 assert_line 5 DP-1 "monitor state reports the focused monitor"
 assert_line 6 1.5 "monitor state reports the scale"
 pass "monitor state keeps its lines aligned when nothing is mirrored"
+
+jq -e 'any(.[]; .name == "DP-1" and .description == "Samsung LS32H71x ABC" and .serial == "ABC")' <<<"${state_lines[7]-}" >/dev/null ||
+  fail "monitor state includes the identity fields for display nicknames" "displays: ${state_lines[7]-<missing>}"
+pass "monitor state includes the identity fields for display nicknames"
 
 monitor_state "$mirrored"
 assert_line_count "monitor state answers every line while mirroring"

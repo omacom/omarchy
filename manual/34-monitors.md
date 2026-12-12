@@ -55,6 +55,8 @@ What closing the lid does depends on power and screens:
 
 The display panel draws your screens where they sit: drag one against the side of another to move it there, and the arrangement is saved with each monitor's other settings.
 
+To name a display, select it in the Display panel and click the pencil or press `n`. Enter a nickname and choose **Apply**. Apply an empty field to restore the default label. Nicknames survive reboots, and external displays with unique serial numbers keep their nicknames when moved to another port. Displays with indistinguishable hardware IDs are identified by their connectors.
+
 For anything the panel doesn't cover, add `hl.monitor` entries to `~/.config/hypr/monitors.lua`. The file ships with commented examples for keeping a monitor off, modes the panel doesn't offer, 10-bit color, and variable refresh rate, and [the Hyprland monitor documentation](https://wiki.hypr.land/Configuring/Basics/Monitors/) has the rest. You can also check out [Hyprmon](https://github.com/erans/hyprmon/), if you'd like a TUI to help you with the positioning of multiple screens.
 
 Omarchy never edits `monitors.lua`, and choices made in the panel take precedence over any rule for the same monitor in it. If you'd rather set your monitors entirely in that file, add `omarchy_monitor_panel_settings = false` to it, and the panel's changes will last only until Hyprland reloads.
