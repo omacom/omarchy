@@ -61,6 +61,7 @@ if grep -qE '^[[:space:]]*-[[:space:]]*#[0-9]+:' <<< "$fingerprint_status"; then
   as_root systemctl daemon-reload
   as_root tee /etc/pam.d/omarchy-lock-fingerprint >/dev/null <<'EOF'
 #%PAM-1.0
+auth       [success=die default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
 auth       required                    pam_fprintd.so
 account    include                     system-local-login
 EOF
