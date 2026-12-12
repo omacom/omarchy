@@ -1,0 +1,38 @@
+[
+  {
+    "id": "laravel",
+    "label": "Laravel",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env laravel'",
+    "when": "",
+    "disabled": "[[ -x $HOME/.local/bin/laravel ]]",
+    "searchTerms": [
+      "install development php laravel"
+    ]
+  },
+  {
+    "id": "php",
+    "label": "PHP",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env php'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/php ]]",
+    "searchTerms": [
+      "install development php php"
+    ]
+  },
+  {
+    "id": "symfony",
+    "label": "Symfony",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env symfony'",
+    "when": "",
+    "disabled": "omarchy-pkg-present symfony-cli",
+    "searchTerms": [
+      "install development php symfony"
+    ]
+  }
+]

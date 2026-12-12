@@ -1,0 +1,26 @@
+[
+  {
+    "id": "elixir",
+    "label": "Elixir",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env elixir'",
+    "when": "",
+    "disabled": "[[ -d $HOME/.local/share/mise/installs/elixir ]]",
+    "searchTerms": [
+      "install development elixir elixir"
+    ]
+  },
+  {
+    "id": "phoenix",
+    "label": "Phoenix",
+    "icon": "",
+    "iconFont": "",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'omarchy-install-dev-env phoenix'",
+    "when": "",
+    "disabled": "compgen -G \"$HOME/.mix/archives/phx_new*\"",
+    "searchTerms": [
+      "install development elixir phoenix"
+    ]
+  }
+]

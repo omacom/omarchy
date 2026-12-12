@@ -28,7 +28,8 @@ const menuItems = MenuModel.parseMenuJsonc(fs.readFileSync(path.join(root, 'defa
 // A language's font must be one Install > Style > Font offers, from a package
 // the base install carries, so an install in that language finds it offline.
 const basePackages = fs.readFileSync(path.join(root, 'install/omarchy-base.packages'), 'utf8').split('\n').map((line) => line.trim())
-const fontRows = menuItems.filter((item) => item.id.startsWith('install.style.font.') && /^omarchy-install-font /.test(item.action || ''))
+const fontCatalog = JSON.parse(fs.readFileSync(path.join(root, 'default/omarchy/install-catalogs/style-font.json'), 'utf8'))
+const fontRows = fontCatalog.filter((item) => /^omarchy-install-font /.test(item.action || ''))
   .map((item) => [...item.action.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1))
 const languageFonts = codes.filter((code) => registry[code].font)
 assert(languageFonts.length > 0, 'some language names a font of its own')
