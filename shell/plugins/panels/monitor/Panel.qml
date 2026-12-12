@@ -381,6 +381,7 @@ Panel {
     target: "omarchy.monitor"
 
     function brightness(percent: string): string { return root.brightnessIpc(percent) }
+    function automaticBrightnessChanged() { root.refreshAutomaticBrightness() }
     function state(): string { return root.stateIpc() }
     function open() { root.open() }
     function close() { root.close() }
@@ -391,10 +392,16 @@ Panel {
 
   function refresh() {
     if (!stateProc.running) stateProc.running = true
+  }
+
+  function refreshAutomaticBrightness() {
+    if (!root.opened || root.automaticBrightnessBusy) return
+    automaticBrightnessStatusProc.queued = automaticBrightnessStatusProc.running
     if (!automaticBrightnessStatusProc.running) automaticBrightnessStatusProc.running = true
   }
 
   function updateAutomaticBrightness(statusJson) {
+    if (root.automaticBrightnessBusy || automaticBrightnessStatusProc.queued) return
     var status = Model.parseAutoBrightnessStatus(statusJson)
     root.automaticBrightnessSupported = status.supported
     root.automaticBrightnessEnabled = status.enabled
@@ -703,6 +710,7 @@ Panel {
     closeRotateMenu()
     if (opened) {
       refresh()
+      refreshAutomaticBrightness()
       selectedName = ""
       focusSection = landingSection()
       selectedIndex = sectionFirstIndex(focusSection)
@@ -714,6 +722,11 @@ Panel {
 
   onDisplaysChanged: clampCursor()
   onVisibleSectionsChanged: clampCursor()
+
+  Connections {
+    target: Quickshell
+    function onScreensChanged() { root.refreshAutomaticBrightness() }
+  }
 
   // Only poll while the panel is open; the bar glyph tracks monitor count via
   // Quickshell.screens, and open-time refresh + Component.onCompleted cover the
@@ -770,7 +783,11 @@ Panel {
 
   Process {
     id: automaticBrightnessStatusProc
+    property bool queued: false
     command: ["omarchy-brightness-auto", "status"]
+    onRunningChanged: {
+      if (!running && queued) Qt.callLater(root.refreshAutomaticBrightness)
+    }
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.updateAutomaticBrightness(text)
@@ -783,7 +800,7 @@ Panel {
     onRunningChanged: {
       if (running) return
       root.automaticBrightnessBusy = false
-      if (!automaticBrightnessStatusProc.running) automaticBrightnessStatusProc.running = true
+      root.refreshAutomaticBrightness()
     }
   }
 

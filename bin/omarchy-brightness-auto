@@ -700,12 +700,15 @@ main() {
     ;;
   status)
     print_status
+    return
     ;;
   *)
     usage
     return 2
     ;;
-  esac
+  esac || return $?
+
+  omarchy-shell -q omarchy.monitor automaticBrightnessChanged >/dev/null 2>&1 || true
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then

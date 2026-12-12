@@ -403,6 +403,12 @@ else
 fi
 SH
 
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SYSTEMCTL_CALLS"
+exit 1
+SH
+
 cat >"$mock_bin/systemctl" <<'SH'
 #!/bin/bash
 read -r enabled active <"$SYSTEMCTL_STATE"
@@ -465,6 +471,8 @@ SYSTEMCTL_DISABLE_FAIL=1 run_auto off && fail "turning automatic brightness off 
 [[ -e $installed_unit ]] || fail "a service that did not stop keeps its unit"
 cmp -s "$shipped_unit" "$installed_unit" || fail "turning automatic brightness on installs its unit"
 run_auto toggle
+[[ $(grep -Fxc -- '-q omarchy.monitor automaticBrightnessChanged' "$systemctl_calls") == 2 ]] ||
+  fail "only successful service changes notify the panel" "$(cat "$systemctl_calls")"
 [[ ! -e $installed_unit ]] || fail "turning automatic brightness off removes its unit"
 grep -Fx -- '--user enable --now omarchy-brightness-auto.service' "$systemctl_calls" >/dev/null ||
   fail "automatic brightness can be enabled"
