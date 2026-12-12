@@ -103,6 +103,12 @@ upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower(
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
 
+# Check for a stray cap reported by firmware before treating it as active.
+if [[ -n $sysfs_threshold_end ]] && (( sysfs_threshold_end > 0 && sysfs_threshold_end < 100 )) &&
+   [[ $(read_sysfs_number "$battery_path/charge_control_end_threshold") == "100" ]]; then
+  sysfs_threshold_end=100
+fi
+
 # Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
 # prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
 # is false and sysfs is at 100%. Only fall back to UPower's thresholds when no

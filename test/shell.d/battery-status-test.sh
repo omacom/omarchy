@@ -425,6 +425,32 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
 
+# Replace the FIFO as soon as its first reader opens it, before returning 95%.
+end_file="$hwdb_dir/power/BAT1/charge_control_end_threshold"
+stray_end_sample() {
+  rm "$end_file"
+  mkfifo "$end_file"
+  printf '100\n' >"$end_file.next"
+  (
+    exec 3>"$end_file"
+    mv "$end_file.next" "$end_file"
+    printf '95\n' >&3
+  ) &
+}
+
+stray_end_sample
+stray_out=$(timeout 10 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+stray_end_sample
+stray_cli=$(timeout 10 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status)
+grep -Fx $'limit_state\toff' <<<"$stray_out" >/dev/null || fail "a single stray 95% reading leaves the panel toggle off" "$stray_out"
+[[ $stray_cli == "off" ]] || fail "a single stray 95% reading leaves battery-limit off" "$stray_cli"
+
+printf '95\n' >"$end_file"
+manual_out=$(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_state\ton' <<<"$manual_out" >/dev/null || fail "a stable manual cap still enables the panel toggle" "$manual_out"
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "a stable manual cap still reports on"
+pass "battery limits ignore a stray cap reading and honor a stable cap"
+
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir"' EXIT
