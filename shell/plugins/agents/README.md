@@ -152,6 +152,18 @@ recorded usage, on this machine or a synced one; a CLI installed
 mid-session shows up at the next refresh. Drop the widget with
 `omarchy plugin disable omarchy.agents`.
 
+## Session history
+
+The clock button in the header lists the sessions Claude Code, Codex, OpenCode, Antigravity CLI, Copilot, and Mistral Vibe have saved, newest first, and filters them by title, folder, first prompt, and agent. The row under the search keeps one agent's sessions; Left and Right step through it. Click one or press Return: a running session's window is focused when it can be told apart, a Claude desktop session opens in the app, a Codex desktop one brings its app up, and any other resumes in a terminal in its own folder. A running session is never resumed a second time. Only Claude Code records which sessions are running; for the others, an agent working in the same folder asks for a second press. `omarchy-agent-sessions` does the listing, only when the view opens or on Ctrl+R.
+
+## Learned skills
+
+The button beside session history opens Learn. Choose a provider to filter the waiting and recent lists and limit the next batch to that provider. Learn reads sessions with evidence such as a failed check that later passed. You can also pick a recent session by hand. Each session's own CLI analyses excerpts of prompts, failed command output, and file names. The CLI for the last successful session can then group saved lessons from multiple agents into proposals backed by at least two sessions. A lesson seen once can be proposed by hand.
+
+Learn asks for consent before sending excerpts and filters secrets by pattern. Use the Folders tab to exclude projects or run `omarchy-agent-skills scan --dry-run` to see what would be sent. If grouping fails, Learn can retry from saved lessons. A proposal applies only after you approve its diff and is then linked into `~/.agents/skills`, `~/.claude/skills`, and `~/.gemini/config/skills`. A learned skill you edit stops updating. The data lives in `~/.local/share/omarchy/agent-skills/`.
+
+The Skills tab lists the sessions waiting to be learned from and, during a run, which one it is reading and what it has learned. The Scorecard tab shows, per kind of work and per agent, how often a session's last check passed, with the likely range, and no rate under ten sessions. Opening the page reads what changed since last time with `omarchy-agent-skills check`, which sends nothing anywhere.
+
 ## Data
 
 Each agent is one JSON record in `~/.local/state/omarchy/agents/usage/`,

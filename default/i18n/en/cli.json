@@ -56,6 +56,13 @@
   "agents.signedIn": "Signed in to %1.",
   "agents.signedInAgain": "Signed in to %1 again.",
   "agents.sessionsUse": "%1 sessions now use %2",
+  "agents.skillsProposed": {
+    "one": "%1 proposal to review in the Agents panel.",
+    "other": "%1 proposals to review in the Agents panel."
+  },
+  "agents.skillsScanFailed": "Learning skills failed",
+  "agents.skillsScanFailedBody": "Open Skills in the Agents panel to see why.",
+  "agents.skillsScanned": "Finished learning from sessions",
   "agents.stayingOn": "Staying on %1.",
   "agents.stayingOnUntil": "Staying on %1. %2 resets in %3.",
   "agents.wrongAccount": "That's %1, not %2. Try again, and sign in as %2.",

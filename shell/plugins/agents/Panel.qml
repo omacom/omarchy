@@ -154,7 +154,7 @@ Panel {
   readonly property var keyRows: {
     var rows = []
     var hero = []
-    if (instructionsShown) hero.push({ kind: "instructions", index: 0 })
+    if (instructionsShown) hero.push({ kind: "sessions", index: 0 }, { kind: "skills", index: 0 }, { kind: "instructions", index: 0 })
     if (addButtonShown) hero.push({ kind: "add", index: 0 })
     if (hero.length > 0) rows.push(hero)
     if (picking) {
@@ -461,6 +461,19 @@ Panel {
   // re-authentication continue to work.
   property string region: "global"
   readonly property bool isChinaRegion: region === "cn"
+
+  FileView {
+    id: skillsStatus
+    path: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/omarchy/agent-skills/status.json"
+    watchChanges: true
+    printErrors: false
+    onLoaded: {
+      try { root.skillsPending = JSON.parse(text()).pending || 0 }
+      catch (error) { root.skillsPending = 0 }
+    }
+    onLoadFailed: root.skillsPending = 0
+    onFileChanged: reload()
+  }
 
   FileView {
     id: regionFile
@@ -1350,11 +1363,25 @@ Panel {
     Util.execArgv(["omarchy-agent-account-use", p.providerId, String(account.id)])
   }
 
+  // The session history or the learned skills take the page over until Escape
+  // or their back button: "sessions", "skills", or "" for the limits.
+  property string subpage: ""
+  property Item subpageItem: null
+  property int skillsPending: 0
+
+  function showSubpage(name) { subpage = name }
+
+  function hideSubpage() {
+    subpage = ""
+    Qt.callLater(focusKeys)
+  }
+
   function activateSelection() {
     var target = keyTarget
     if (!target) refreshNow()
     else if (target.kind === "add") addStage !== "" ? cancelAdd() : addAccount()
     else if (target.kind === "instructions") editInstructions()
+    else if (target.kind === "sessions" || target.kind === "skills") showSubpage(target.kind)
     else if (target.kind === "choice") chooseAddProvider(target.index)
     else if (target.kind === "ownModel") chooseOwnModel(target.index)
     else if (target.kind === "pasteCode") openPasteField()
@@ -2003,8 +2030,10 @@ Panel {
   // keyboard whenever the panel opens, so opening it and pasting is all it
   // needs.
   property Item pasteFieldItem: null
-  readonly property Item openFocusItem: addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
+  readonly property Item openFocusItem: subpage !== "" && subpageItem ? subpageItem.focusItem
+    : addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
   onOpenedChanged: if (!opened) {
+    subpage = ""
     openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
@@ -2207,9 +2236,9 @@ Panel {
         onCanceled: root.deleteTarget = null
         onConfirmed: root.confirmDelete()
       }
-      implicitHeight: column.implicitHeight
+      implicitHeight: root.subpage !== "" ? Style.space(700) : column.implicitHeight
       anchors.fill: parent
-      reorderable: root.indexShown && !root.renaming
+      reorderable: root.indexShown && !root.renaming && root.subpage === ""
       onReorderRequested: function(dy) { root.reorderProvider(dy) }
 
       onMoveRequested: function(dx, dy) {
@@ -2224,7 +2253,7 @@ Panel {
       // A text field keeps its own keys: Qt passes Return on after accepting
       // it, and here that would press the Cancel under the cursor too, or
       // steal letters like j/k/x from an account name.
-      blocked: root.renaming || root.deleteTarget !== null || (!!addViewLoader.item && addViewLoader.item.inputFocused)
+      blocked: root.subpage !== "" || root.renaming || root.deleteTarget !== null || (!!addViewLoader.item && addViewLoader.item.inputFocused)
       onActivateRequested: root.activateSelection()
       onCloseRequested: {
         if (root.dragIndex >= 0) root.settleProviderDrag(true)
@@ -2237,8 +2266,35 @@ Panel {
         else if (root.indexShown && t >= "1" && t <= "9" && Number(t) <= root.providers.length) { root.pointerActive = false; root.pointAtProvider(Number(t) - 1) }
       }
 
+      Loader {
+        anchors.fill: parent
+        active: root.subpage !== ""
+        onLoaded: root.subpageItem = item
+        sourceComponent: root.subpage === "skills" ? skillsPage : sessionsPage
+
+        // Held as properties: a Loader takes a bare child as its own component.
+        property Component skillsPage: Component {
+          SkillsView {
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            onBack: root.hideSubpage()
+          }
+        }
+
+        property Component sessionsPage: Component {
+          SessionsView {
+            foreground: root.foreground
+            surface: root.surface
+            fontFamily: root.fontFamily
+            onBack: root.hideSubpage()
+            onOpened: root.close()
+          }
+        }
+      }
+
       Flickable {
         id: panelFlick
+        visible: root.subpage === ""
         // Reaches a little into the panel's padding on the left, with the
         // content shifted back, so the box around a lit agent mark isn't
         // clipped where it overhangs the content's edge.
@@ -2308,6 +2364,40 @@ Panel {
               Row {
                 spacing: Style.space(6)
                 visible: root.addButtonShown
+
+                HeroButton {
+                  id: sessionsButton
+                  visible: root.instructionsShown
+                  hasCursor: root.hasKey("sessions")
+                  onHasCursorChanged: if (hasCursor) root.revealItem(sessionsButton)
+                  fontFamily: root.fontFamily
+                  onHovered: root.hoverAt("sessions")
+                  glyph: "󰋚"
+                  tooltip: Commons.I18n.t("agents.sessions")
+                  onClicked: root.showSubpage("sessions")
+                }
+
+                HeroButton {
+                  id: skillsButton
+                  visible: root.instructionsShown
+                  hasCursor: root.hasKey("skills")
+                  onHasCursorChanged: if (hasCursor) root.revealItem(skillsButton)
+                  fontFamily: root.fontFamily
+                  onHovered: root.hoverAt("skills")
+                  glyph: "󰧑"
+                  tooltip: Commons.I18n.t("agents.skills")
+                  onClicked: root.showSubpage("skills")
+
+                  // Something waits for review.
+                  Rectangle {
+                    visible: root.skillsPending > 0
+                    anchors { top: parent.top; right: parent.right; margins: Style.space(5) }
+                    width: Style.space(6)
+                    height: width
+                    radius: width / 2
+                    color: Commons.Color.accent
+                  }
+                }
 
                 HeroButton {
                   id: instructionsButton
