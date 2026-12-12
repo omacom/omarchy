@@ -1,8 +1,23 @@
 #!/bin/bash
 
 # omarchy:summary=Remove all TUIs installed via omarchy-tui-install.
+# omarchy:args=[applications-dir]
 
 set -e
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  cat <<'USAGE'
+Usage: omarchy-tui-remove-all [applications-dir]
+
+Remove all TUIs installed via omarchy-tui-install.
+
+Arguments:
+  [applications-dir]
+
+Defaults to ~/.local/share/applications.
+USAGE
+  exit 0
+fi
 
 APP_DIR="${1:-$HOME/.local/share/applications}"
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"

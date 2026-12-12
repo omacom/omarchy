@@ -5,6 +5,20 @@
 
 set -e
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  cat <<'USAGE'
+Usage: omarchy-tui-install [name command window-style icon-url-or-name]
+
+Create a desktop launcher for a terminal UI app
+
+Arguments:
+  [name command window-style icon-url-or-name]
+
+Without arguments, asks for the name, command, window style, and icon interactively.
+USAGE
+  exit 0
+fi
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 
 safe_icon_name() {

@@ -5,6 +5,20 @@
 
 set -e
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  cat <<USAGE
+Usage: omarchy-webapp-install [name url icon-url-or-name [custom-exec] [mime-types]]
+
+Create a desktop launcher for a web app
+
+Arguments:
+  [name url icon-url-or-name [custom-exec] [mime-types]]
+
+Without arguments, asks for the name, URL, and icon interactively.
+USAGE
+  exit 0
+fi
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 
 safe_icon_name() {
