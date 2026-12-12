@@ -16,7 +16,25 @@ cat >"$stub_bin/omarchy-notification-dismiss" <<'SH'
 #!/bin/bash
 printf '%s\n' "$1" >>"$TEST_DISMISSALS"
 SH
-chmod +x "$stub_bin/omarchy-notification-dismiss"
+cat >"$stub_bin/sudo" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_SUDO_LOG"
+[[ ${TEST_SUDO:-fail} == "create" ]] || exit 1
+mkdir -p "${*: -1}"
+SH
+cat >"$stub_bin/omarchy-update-lock" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_LOCK_LOG"
+[[ ${1:-} == "held" && ${TEST_UPDATE:-0} == "1" ]]
+SH
+chmod +x "$stub_bin"/*
+
+default_machine_id="0123456789abcdef0123456789abcdef"
+printf '%s\n' "$default_machine_id" >"$test_tmp/machine-id"
+# Keep direct omarchy-migrate calls off the host's machine id and records.
+export OMARCHY_MIGRATION_MACHINE_ID="$test_tmp/machine-id"
+export OMARCHY_MIGRATION_RECORDS="$test_tmp/records"
+export TEST_LOCK_LOG="$test_tmp/lock.log"
 
 cat >"$test_root/migrations/100-first.sh" <<'SH'
 [[ $OMARCHY_PATH == "$TEST_EXPECTED_OMARCHY_PATH" ]]
@@ -29,6 +47,10 @@ SH
 
 calls="$test_tmp/calls"
 dismissals="$test_tmp/dismissals"
+sudo_log="$test_tmp/sudo.log"
+lock_log="$test_tmp/lock.log"
+: >"$sudo_log"
+: >"$lock_log"
 
 # $1 is HOME, $2 is OMARCHY_PATH; the rest are omarchy-migrate's arguments.
 run_migrate() {
@@ -37,9 +59,15 @@ run_migrate() {
   HOME="$home" \
   OMARCHY_PATH="$root" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
+  OMARCHY_MIGRATION_RECORDS="${TEST_RECORDS:-$test_tmp/records}" \
+  OMARCHY_MIGRATION_MACHINE_ID="${TEST_MACHINE_ID:-$test_tmp/machine-id}" \
   TEST_EXPECTED_OMARCHY_PATH="$root" \
   TEST_CALLS="${TEST_CALLS:-$calls}" \
   TEST_DISMISSALS="$dismissals" \
+  TEST_SUDO_LOG="$sudo_log" \
+  TEST_LOCK_LOG="$lock_log" \
+  TEST_SUDO="${TEST_SUDO:-fail}" \
+  TEST_UPDATE="${TEST_UPDATE:-0}" \
     "$ROOT/bin/omarchy-migrate" "$@"
 }
 
@@ -201,3 +229,157 @@ grep -Fxq -- "-n true" "$sudo_log" || fail "omarchy-migrate did not check cached
 grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate when update sudo expired" "$(cat "$sudo_log")"
 grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
 pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
+
+# 1. Rerun exactly the migrations a root restore rolled back.
+rollback_home="$test_tmp/rollback-home"
+rollback_records="$test_tmp/rollback-records"
+rollback_calls="$test_tmp/rollback-calls"
+rollback_receipts="$rollback_home/.local/state/omarchy/migrations-receipts/$default_machine_id"
+mkdir -p "$rollback_home" "$rollback_records"
+
+TEST_CALLS="$rollback_calls" TEST_RECORDS="$rollback_records" \
+  run_migrate "$rollback_home" "$test_root" >"$test_tmp/rollback-initial.out"
+for name in 100-first.sh 200-second.sh; do
+  [[ -f $rollback_records/$name ]] || fail "migration runner writes root record for $name"
+  [[ -f $rollback_receipts/$name ]] || fail "migration runner writes receipt for $name"
+done
+! grep -q 'update\.migrationAgain' "$test_tmp/rollback-initial.out" ||
+  fail "initial migration run does not announce a restore rerun"
+
+rm "$rollback_records/200-second.sh"
+if ! TEST_RECORDS="$rollback_records" run_migrate "$rollback_home" "$test_root" --pending >"$test_tmp/rollback-pending1.out"; then
+  fail "migration runner reports a rolled-back migration as pending"
+fi
+[[ $(cat "$test_tmp/rollback-pending1.out") == "200-second.sh" ]] ||
+  fail "migration runner lists only the rolled-back migration as pending" "$(cat "$test_tmp/rollback-pending1.out")"
+
+: >"$lock_log"
+rollback_snapshot=$(find "$rollback_home" "$rollback_records" -printf '%p %s %T@\n' | sort)
+if ! TEST_RECORDS="$rollback_records" run_migrate "$rollback_home" "$test_root" --pending >"$test_tmp/rollback-pending2.out"; then
+  fail "repeated --pending still reports the rolled-back migration"
+fi
+[[ $(cat "$test_tmp/rollback-pending2.out") == "200-second.sh" ]] ||
+  fail "repeated --pending still lists only the rolled-back migration" "$(cat "$test_tmp/rollback-pending2.out")"
+[[ ! -s $lock_log ]] || fail "--pending never queries omarchy-update-lock" "$(cat "$lock_log")"
+[[ $(find "$rollback_home" "$rollback_records" -printf '%p %s %T@\n' | sort) == "$rollback_snapshot" ]] ||
+  fail "--pending creates or modifies no files"
+
+TEST_CALLS="$rollback_calls" TEST_RECORDS="$rollback_records" \
+  run_migrate "$rollback_home" "$test_root" >"$test_tmp/rollback-rerun.out"
+[[ $(cat "$rollback_calls") == $'first\nsecond\nsecond' ]] ||
+  fail "migration runner reruns only the rolled-back migration" "$(cat "$rollback_calls")"
+(( $(grep -o 'update\.migrationAgain' "$test_tmp/rollback-rerun.out" | wc -l) == 1 )) ||
+  fail "migration runner announces a rolled-back rerun once" "$(cat "$test_tmp/rollback-rerun.out")"
+[[ -f $rollback_records/200-second.sh ]] || fail "rerun recreates the missing root record"
+if TEST_RECORDS="$rollback_records" run_migrate "$rollback_home" "$test_root" --pending >"$test_tmp/rollback-after.out"; then
+  fail "no migration stays pending after rerun" "$(cat "$test_tmp/rollback-after.out")"
+fi
+
+rm "$rollback_home/.local/state/omarchy/migrations/100-first.sh" "$rollback_records/100-first.sh"
+TEST_CALLS="$rollback_calls" TEST_RECORDS="$rollback_records" \
+  run_migrate "$rollback_home" "$test_root" >"$test_tmp/rollback-unmarked.out"
+grep -q 'update\.migration' "$test_tmp/rollback-unmarked.out" ||
+  fail "unmarked rolled-back migration uses the normal announcement" "$(cat "$test_tmp/rollback-unmarked.out")"
+! grep -q 'update\.migrationAgain' "$test_tmp/rollback-unmarked.out" ||
+  fail "unmarked rolled-back migration is not announced as a restore rerun" "$(cat "$test_tmp/rollback-unmarked.out")"
+[[ $(cat "$rollback_calls") == $'first\nsecond\nsecond\nfirst' ]] ||
+  fail "unmarked rolled-back migration runs once" "$(cat "$rollback_calls")"
+pass "migration runner reruns exactly the migrations a root restore rolled back"
+
+# 2. Trust markers that have no receipt.
+noreceipt_home="$test_tmp/noreceipt-home"
+noreceipt_records="$test_tmp/noreceipt-records"
+noreceipt_calls="$test_tmp/noreceipt-calls"
+mkdir -p "$noreceipt_home/.local/state/omarchy/migrations" "$noreceipt_records"
+touch "$noreceipt_home/.local/state/omarchy/migrations/100-first.sh" \
+  "$noreceipt_home/.local/state/omarchy/migrations/200-second.sh"
+
+if TEST_RECORDS="$noreceipt_records" run_migrate "$noreceipt_home" "$test_root" --pending >"$test_tmp/noreceipt-pending.out"; then
+  fail "markers without receipts are not pending" "$(cat "$test_tmp/noreceipt-pending.out")"
+fi
+[[ ! -s $test_tmp/noreceipt-pending.out ]] ||
+  fail "--pending prints nothing for markers without receipts" "$(cat "$test_tmp/noreceipt-pending.out")"
+TEST_CALLS="$noreceipt_calls" TEST_RECORDS="$noreceipt_records" \
+  run_migrate "$noreceipt_home" "$test_root" >"$test_tmp/noreceipt-run.out"
+[[ ! -e $noreceipt_calls ]] || fail "markers without receipts do not rerun" "$(cat "$noreceipt_calls")"
+pass "migration runner trusts markers that have no receipt"
+
+# 3. Ignore receipts written on another machine.
+other_machine_home="$test_tmp/other-machine-home"
+other_machine_records="$test_tmp/other-machine-records"
+other_machine_calls="$test_tmp/other-machine-calls"
+other_machine_id="$test_tmp/other-machine-id"
+mkdir -p "$other_machine_home" "$other_machine_records"
+printf 'fedcba9876543210fedcba9876543210\n' >"$other_machine_id"
+
+TEST_CALLS="$other_machine_calls" TEST_RECORDS="$other_machine_records" \
+  run_migrate "$other_machine_home" "$test_root" >"$test_tmp/other-machine-run.out"
+rm -rf "$other_machine_records"
+
+if TEST_RECORDS="$other_machine_records" TEST_MACHINE_ID="$other_machine_id" \
+  run_migrate "$other_machine_home" "$test_root" --pending >"$test_tmp/other-machine-pending.out"; then
+  fail "receipts from another machine do not trigger pending" "$(cat "$test_tmp/other-machine-pending.out")"
+fi
+if ! TEST_RECORDS="$other_machine_records" \
+  run_migrate "$other_machine_home" "$test_root" --pending >"$test_tmp/same-machine-pending.out"; then
+  fail "receipts from the same machine trigger pending when records are gone"
+fi
+[[ $(cat "$test_tmp/same-machine-pending.out") == $'100-first.sh\n200-second.sh' ]] ||
+  fail "same machine lists both receipted migrations as pending" "$(cat "$test_tmp/same-machine-pending.out")"
+pass "migration runner ignores receipts written on another machine"
+
+# 4. Ask sudo for the records directory only inside an update.
+sudo_outside_home="$test_tmp/sudo-outside-home"
+sudo_outside_records="$test_tmp/sudo-outside-records"
+sudo_outside_calls="$test_tmp/sudo-outside-calls"
+mkdir -p "$sudo_outside_home"
+: >"$sudo_log"
+
+TEST_CALLS="$sudo_outside_calls" TEST_RECORDS="$sudo_outside_records" TEST_SUDO=create \
+  run_migrate "$sudo_outside_home" "$test_root" >"$test_tmp/sudo-outside.out"
+[[ ! -s $sudo_log ]] || fail "runner does not call sudo outside an update" "$(cat "$sudo_log")"
+[[ ! -e $sudo_outside_records ]] || fail "records directory is not created outside an update"
+[[ -f $sudo_outside_home/.local/state/omarchy/migrations/100-first.sh &&
+  -f $sudo_outside_home/.local/state/omarchy/migrations/200-second.sh ]] ||
+  fail "markers are still written outside an update"
+[[ ! -e $sudo_outside_home/.local/state/omarchy/migrations-receipts ]] ||
+  fail "receipts directory is not created when records cannot be written outside an update"
+
+sudo_inside_home="$test_tmp/sudo-inside-home"
+sudo_inside_records="$test_tmp/sudo-inside-records"
+sudo_inside_calls="$test_tmp/sudo-inside-calls"
+sudo_inside_receipts="$sudo_inside_home/.local/state/omarchy/migrations-receipts/$default_machine_id"
+mkdir -p "$sudo_inside_home"
+
+TEST_CALLS="$sudo_inside_calls" TEST_RECORDS="$sudo_inside_records" TEST_SUDO=create TEST_UPDATE=1 \
+  run_migrate "$sudo_inside_home" "$test_root" >"$test_tmp/sudo-inside.out"
+[[ $(cat "$sudo_log") == "-n install -d -m 755 -o $UID $sudo_inside_records" ]] ||
+  fail "runner calls sudo -n install once for the records directory inside an update" "$(cat "$sudo_log")"
+for name in 100-first.sh 200-second.sh; do
+  [[ -f $sudo_inside_records/$name ]] || fail "root record written for $name inside an update"
+  [[ -f $sudo_inside_receipts/$name ]] || fail "receipt written for $name inside an update"
+done
+pass "migration runner asks sudo for the records directory only inside an update"
+
+# 5. Fall back to plain markers when recording fails.
+fallback_home="$test_tmp/fallback-home"
+fallback_records="$test_tmp/fallback-records"
+fallback_calls="$test_tmp/fallback-calls"
+fallback_receipts="$fallback_home/.local/state/omarchy/migrations-receipts/$default_machine_id"
+mkdir -p "$fallback_home" "$fallback_records"
+
+TEST_CALLS="$fallback_calls" TEST_RECORDS="$fallback_records" \
+  run_migrate "$fallback_home" "$test_root" >"$test_tmp/fallback-initial.out"
+rm -rf "$fallback_records"
+
+TEST_CALLS="$fallback_calls" TEST_RECORDS="$fallback_records" TEST_UPDATE=1 \
+  run_migrate "$fallback_home" "$test_root" >"$test_tmp/fallback-rerun.out"
+[[ $(cat "$fallback_calls") == $'first\nsecond\nfirst\nsecond' ]] ||
+  fail "fallback rerun executes both rolled-back migrations" "$(cat "$fallback_calls")"
+[[ ! -e $fallback_receipts/100-first.sh && ! -e $fallback_receipts/200-second.sh ]] ||
+  fail "fallback removes stale receipts when recording fails"
+[[ ! -e $fallback_records ]] || fail "records directory stays absent when sudo fails"
+if TEST_RECORDS="$fallback_records" run_migrate "$fallback_home" "$test_root" --pending >"$test_tmp/fallback-pending.out"; then
+  fail "fallback leaves nothing pending after clearing stale receipts" "$(cat "$test_tmp/fallback-pending.out")"
+fi
+pass "migration runner falls back to plain markers when it cannot record"

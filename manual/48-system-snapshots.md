@@ -48,7 +48,11 @@ A Limine install moves to systemd-boot when you run _Setup > Security > Secure B
 Because `/home` isn't rolled back, two things can surprise you after a restore:
 
 - **Your `~/.config` directory is kept as-is.** If you're rolling back to an earlier version of a library or application that stores its configuration files in a newer format, you'll have to sort that out manually.
-- **Omarchy's record of which migrations have run is kept too.** It lives in your home directory, so migrations that ran after the snapshot was taken stay marked as done, even though the changes they made to the root filesystem have been rolled back, and the next `omarchy update` won't run them again. So if you update again after a restore and something an earlier update had set up is still missing, that's the likely reason.
+- **Omarchy's list of which migrations have run is kept too.** It lives in your home directory, so it survives the restore. When Omarchy records a completed migration, it writes a record on the root filesystem and a receipt in your home directory. If a restore removes the record and leaves the receipt, the next `omarchy update` reruns the migration and says it is running again after a snapshot restore. You can also run `omarchy-migrate` for migrations the restored system already includes.
+
+  Use `omarchy update` if the restore removed the directory that holds the root records. It can recreate the directory as migrations run. A standalone `omarchy-migrate` run clears the receipt after a successful rerun when it cannot write a new record. A later restore can then skip that migration.
+
+  Migrations completed before this feature and migrations that could not be recorded keep their original completion markers. This includes migrations run by hand or from the login notification before an update has created the records directory, and cases where a write failed. If you update again after a restore and something an earlier update had set up is still missing, its marker may still say it ran.
 
 ## Snapshots are not backups
 
