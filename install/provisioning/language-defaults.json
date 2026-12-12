@@ -27,6 +27,7 @@
   "lt": {"keyboard": "Lithuanian", "timezone": "Europe/Vilnius"},
   "lv": {"keyboard": "Latvian", "timezone": "Europe/Riga"},
   "ms": {"keyboard": "English (US)", "timezone": "Asia/Kuala_Lumpur"},
+  "my": {"keyboard": "English (US)", "timezone": "Asia/Yangon"},
   "nl": {"keyboard": "English (US)", "timezone": "Europe/Amsterdam"},
   "no": {"keyboard": "Norwegian", "timezone": "Europe/Oslo"},
   "pl": {"keyboard": "Polish", "timezone": "Europe/Warsaw"},

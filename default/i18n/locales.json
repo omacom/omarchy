@@ -336,6 +336,14 @@
     "zeroDigit": "0",
     "site": "https://ms.omarchy.org/"
   },
+  "my": {
+    "name": "မြန်မာ",
+    "englishName": "Burmese",
+    "formatLocale": "my-MM",
+    "locale": "my_MM.UTF-8",
+    "decimal": ".",
+    "zeroDigit": "၀"
+  },
   "uk": {
     "name": "Українська",
     "englishName": "Ukrainian",
