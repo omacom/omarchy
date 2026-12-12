@@ -55,6 +55,61 @@ while read -r candidate; do
   fi
 done < <(upower -e 2>/dev/null | grep '/battery_')
 [[ -z $battery ]] && exit 0
+first_battery_info=$battery_info
+
+# Per-pack liveness: a dead pack keeps advertising its old energy_full, so
+# energy_full is no sign of life (#7916). A pack showing no voltage, stored
+# energy, or current flow is electrically dead — a healthy empty cell still
+# reports voltage. Peripheral batteries (mice, keyboards) report type Battery
+# but carry scope Device and are not part of the machine's power budget.
+# The selected UPower battery is included even when its sysfs node has no
+# `type` file (Apple Silicon's battery_macsmc_battery is one).
+native_path=$(awk '/native-path/ { print $2; exit }' <<<"$first_battery_info")
+first_battery_path="$power_supply_path/$native_path"
+batteries=()
+dead_packs=()
+for supply in "$power_supply_path"/*; do
+  [[ -r $supply/type && $(<"$supply/type") == "Battery" ]] || [[ $supply == "$first_battery_path" ]] || continue
+  [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]] && continue
+  if [[ -r $supply/present ]]; then
+    [[ $(<"$supply/present") == "1" ]] || continue
+  fi
+
+  live=false
+  for attr in voltage_now energy_now charge_now current_now power_now; do
+    value=$(cat "$supply/$attr" 2>/dev/null) || continue
+    [[ $value =~ ^-?[0-9]+$ ]] || continue
+    if (( value != 0 )); then
+      live=true
+      break
+    fi
+  done
+
+  if [[ $live == "true" ]]; then
+    batteries+=("$supply")
+  else
+    dead_packs+=("$supply")
+  fi
+done
+
+# No telemetry at all is not proof of death: if every pack reads dead, keep
+# them all rather than reporting nothing.
+if (( ${#batteries[@]} == 0 )); then
+  batteries=("${dead_packs[@]}")
+  dead_packs=()
+fi
+pack_count=$(( ${#batteries[@]} + ${#dead_packs[@]} ))
+
+# With more than one pack, DisplayDevice is the combined view the bar icon
+# reads; a single pack stays on its own device. Thresholds stay on the first
+# pack because the aggregate carries no per-device values.
+if (( pack_count > 1 )); then
+  display_device=$(upower -e 2>/dev/null | grep DisplayDevice | head -n 1)
+  if [[ -n $display_device ]] && display_info=$(upower -i "$display_device" 2>/dev/null) && [[ -n $display_info ]]; then
+    battery=$display_device
+    battery_info=$display_info
+  fi
+fi
 
 percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$battery_info")
 capacity=$(awk '/energy-full:/ { printf "%d", $2; exit }' <<<"$battery_info")
@@ -64,8 +119,7 @@ energy_full_design=$(awk '/energy-full-design:/ { print $2; exit }' <<<"$battery
 upower_capacity=$(awk '/^ *capacity:/ { gsub(/%/, "", $2); print $2; exit }' <<<"$battery_info")
 upower_hours=$(awk '/time to (empty|full)/ { print ($5 ~ /^minute/ ? $4 / 60 : $4); exit }' <<<"$battery_info")
 power_rate_raw=$(awk '/energy-rate/ { print $2; exit }' <<<"$battery_info")
-native_path=$(awk '/native-path/ { print $2; exit }' <<<"$battery_info")
-battery_path="$power_supply_path/$native_path"
+battery_path="$first_battery_path"
 
 # A sysfs reading as a number, or nothing. Firmware that doesn't know the
 # present rate leaves current_now in place but fails every read of it (ENODEV),
@@ -80,10 +134,14 @@ read_sysfs_number() {
 # UPower's energy-rate can lag the kernel telemetry by tens of seconds. Use
 # the instantaneous sysfs reading when there is one so the open panel stays
 # live; without one, UPower's rate, worked out from the falling charge, stands.
-if microwatts=$(read_sysfs_number "$battery_path/power_now"); then
-  power_rate_raw=$(awk -v microwatts="$microwatts" 'BEGIN { print microwatts / 1000000 }')
-elif microamps=$(read_sysfs_number "$battery_path/current_now") && microvolts=$(read_sysfs_number "$battery_path/voltage_now"); then
-  power_rate_raw=$(awk -v microamps="$microamps" -v microvolts="$microvolts" 'BEGIN { print microamps * microvolts / 1000000000000 }')
+# With several packs, the first one's sysfs rate is not the machine's total,
+# so the aggregate DisplayDevice rate stands instead.
+if (( pack_count <= 1 )); then
+  if microwatts=$(read_sysfs_number "$battery_path/power_now"); then
+    power_rate_raw=$(awk -v microwatts="$microwatts" 'BEGIN { print microwatts / 1000000 }')
+  elif microamps=$(read_sysfs_number "$battery_path/current_now") && microvolts=$(read_sysfs_number "$battery_path/voltage_now"); then
+    power_rate_raw=$(awk -v microamps="$microamps" -v microvolts="$microvolts" 'BEGIN { print microamps * microvolts / 1000000000000 }')
+  fi
 fi
 
 # Some kernels sign power_now by direction (negative while discharging on
@@ -95,10 +153,58 @@ power_rate=$(awk -v rate="${power_rate_raw:-0}" 'BEGIN {
   print rounded
 }')
 state=$(awk '/state/ { print $2; exit }' <<<"$battery_info")
-upower_threshold_start=$(awk '/charge-start-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$battery_info")
-upower_threshold_end=$(awk '/charge-end-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$battery_info")
-upower_threshold_enabled=$(awk '/charge-threshold-enabled:/ { print tolower($2); exit }' <<<"$battery_info")
-upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower($2); exit }' <<<"$battery_info")
+upower_threshold_start=$(awk '/charge-start-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$first_battery_info")
+upower_threshold_end=$(awk '/charge-end-threshold:/ { gsub(/%/, "", $2); print int($2); exit }' <<<"$first_battery_info")
+upower_threshold_enabled=$(awk '/charge-threshold-enabled:/ { print tolower($2); exit }' <<<"$first_battery_info")
+upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower($2); exit }' <<<"$first_battery_info")
+
+# UPower's composite DisplayDevice still counts a dead pack's advertised
+# energy-full, sagging the percentage and stretching time-to-full toward a
+# pack that holds nothing (#7916). When a dead pack was excluded, rebuild the
+# headline figures from the live packs' own energy readings; firmware that
+# only exposes charge counters keeps the aggregate values.
+dead_pack_time_override=""
+if (( ${#dead_packs[@]} > 0 )); then
+  live_energy=0
+  live_energy_full=0
+  for supply in "${batteries[@]}"; do
+    pack_energy=$(cat "$supply/energy_now" 2>/dev/null)
+    pack_full=$(cat "$supply/energy_full" 2>/dev/null)
+    if [[ ! $pack_energy =~ ^[0-9]+$ || ! $pack_full =~ ^[0-9]+$ ]]; then
+      live_energy_full=0
+      break
+    fi
+    # energy_now and energy_full are separate reads, so a capacity update in
+    # between can leave a pack holding more than its full; cap it so the
+    # headline stays at or under 100% and time to full never goes negative.
+    (( pack_energy > pack_full )) && pack_energy=$pack_full
+    live_energy=$((live_energy + pack_energy))
+    live_energy_full=$((live_energy_full + pack_full))
+  done
+
+  if (( live_energy_full > 0 )); then
+    percentage=$((100 * live_energy / live_energy_full))
+    capacity=$((live_energy_full / 1000000))
+    energy=$(awk -v value="$live_energy" 'BEGIN { printf "%.3f", value / 1000000 }')
+    energy_full=$(awk -v value="$live_energy_full" 'BEGIN { printf "%.3f", value / 1000000 }')
+    dead_pack_time_override=$(awk -v energy="$live_energy" -v full="$live_energy_full" \
+      -v rate="${power_rate_raw:-0}" -v state="$state" 'BEGIN {
+      if (rate <= 0) exit
+      if (state == "charging") hours = (full - energy) / 1000000 / rate
+      else if (state == "discharging") hours = energy / 1000000 / rate
+      else exit
+      whole = int(hours)
+      minutes = int((hours - whole) * 60)
+      if (whole == 0) {
+        printf "%dm", minutes
+      } else if (minutes > 0) {
+        printf "%dh %dm", whole, minutes
+      } else {
+        printf "%dh", whole
+      }
+    }')
+  fi
+fi
 
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
@@ -153,6 +259,9 @@ minutes_remaining=$(awk \
   printf "%d", int(hours * 60 + 0.5)
 }')
 time_remaining=$(format_duration "$minutes_remaining")
+# The dead-pack rebuild reports its own unrounded estimate; keep it rather than
+# letting the aggregate's stretched time stand.
+[[ -n $dead_pack_time_override ]] && time_remaining=$dead_pack_time_override
 
 ac_online=false
 for supply in "$power_supply_path"/*; do
@@ -217,8 +326,15 @@ if [[ $shell_output == "true" ]]; then
   fi
   [[ -n $health ]] && printf 'health\t%s\n' "${health}%"
 
+  # One cycle count per live pack, so a multi-battery machine reports both
+  # rather than silently showing whichever sorts first. A dead pack's -1
+  # falls to the digit check.
   cycles=""
-  [[ ! -r $battery_path/cycle_count ]] || cycles=$(<"$battery_path/cycle_count")
+  for supply in "${batteries[@]}"; do
+    count=$(cat "$supply/cycle_count" 2>/dev/null) || continue
+    [[ $count =~ ^[0-9]+$ ]] || continue
+    cycles+="${cycles:+ / }$count"
+  done
   [[ -n $cycles ]] || cycles=$(cat "$power_supply_path"/BAT*/cycle_count 2>/dev/null | head -1)
   # The Surface Pro 11's battery manager firmware keeps no count and reads 0;
   # the Surface EC has it, and microsoft-surface-pro-11-support writes it here.
