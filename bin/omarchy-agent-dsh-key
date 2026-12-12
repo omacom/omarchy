@@ -1,0 +1,75 @@
+#!/bin/bash
+
+# omarchy:summary=Save the panel's DeepSeek key where dsh reads it, or take it back out
+# omarchy:args=<add|remove>
+# omarchy:hidden=true
+
+# dsh resolves DEEPSEEK_API_KEY from $DSH_HOME/.env, below anything it stored
+# itself and below the launch environment, and never writes that file: the
+# DeepSeek sign-in plants the key there so its row can code without a second
+# sign-in inside dsh, and removing the sign-in takes the line back out. The
+# key arrives on stdin, never on a command line.
+
+set -uo pipefail
+
+key=""
+case "${1:-}" in
+add)
+  read -r key
+  [[ -n $key ]] || exit 1
+  ;;
+remove) ;;
+*)
+  echo "Usage: omarchy-agent-dsh-key <add|remove>" >&2
+  exit 1
+  ;;
+esac
+
+# dsh treats an empty or blank DSH_HOME as unset, so the key lands where dsh
+# itself looks for it.
+dsh_home=${DSH_HOME:-}
+[[ -n ${dsh_home//[[:space:]]/} ]] || dsh_home=$HOME/.dsh
+env_file=$dsh_home/.env
+
+# Removing a sign-in that never handed dsh a key has nothing to take back.
+if [[ $1 == "remove" && ! -e $env_file ]]; then
+  exit 0
+fi
+
+# A .env linked into the user's dotfiles is their arrangement to keep: the
+# file it points to is the one rewritten, and the link stays.
+if [[ -L $env_file ]]; then
+  env_file=$(realpath -m -- "$env_file") || exit 1
+fi
+
+umask 077
+mkdir -p "$dsh_home" || exit 1
+
+# Overlapping account commands take turns, so one never rewrites the file
+# from under another.
+exec 9>"$dsh_home/.env.omarchy-lock"
+flock 9
+
+# The replacement is assembled whole in a file of its own beside the old one,
+# private from birth and renamed over it only once complete, so a failure
+# reading the old one leaves it untouched and the key never exists in a
+# readable file.
+merged=$(mktemp "${env_file%/*}/.env.omarchy-new.XXXXXX") || exit 1
+trap 'rm -f -- "$merged"' EXIT
+if [[ -f $env_file ]]; then
+  grep -v '^DEEPSEEK_API_KEY=' "$env_file" >"$merged"
+  kept=$?
+  if (( kept > 1 )); then
+    echo "Couldn't read $env_file." >&2
+    exit 1
+  fi
+  # A kept last line without its newline would swallow the key line appended
+  # after it.
+  if [[ -s $merged && -n $(tail -c 1 "$merged") ]]; then
+    printf '\n' >>"$merged"
+  fi
+fi
+if [[ $1 == "add" ]]; then
+  cat >>"$merged" <<<"DEEPSEEK_API_KEY=$key"
+fi
+mv -fT -- "$merged" "$env_file" || exit 1

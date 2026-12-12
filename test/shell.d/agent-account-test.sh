@@ -151,7 +151,9 @@ export OMARCHY_TEST_EXTENSION_LOG="$test_tmp/extension"
 export OMARCHY_TEST_BAR_LOG="$test_tmp/bar" OMARCHY_TEST_LOGOUTS="$test_tmp/logouts" OMARCHY_TEST_KEYRING="$test_tmp/keyring"
 # A session started by an account launch pins its home through these, and
 # a run from inside one (an agent working on Omarchy) must not inherit it.
-unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME BROWSER
+# dsh's home is unset for the same reason: an exported one would point the
+# real key helper at the developer's own key file.
+unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME DSH_HOME BROWSER
 unset OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME
 
 accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
@@ -669,7 +671,79 @@ status_line=$(grep -n "^@@omarchy status " "$test_tmp/fireworks-output" | cut -d
   fail "a Fireworks key is only checked, not read for its usage" "$(cat "$test_tmp/fireworks-check-args")"
 grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "$notifications" ||
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
+[[ ! -e $HOME/.dsh ]] ||
+  fail "only DeepSeek's sign-in hands a key to dsh" "$(ls -A "$HOME/.dsh" 2>/dev/null)"
 pass "a Fireworks key is saved in OpenCode"
+
+# The DeepSeek row launches dsh, which reads the key from its own home rather
+# than OpenCode's: the sign-in plants it in dsh's .env too, where dsh resolves
+# DEEPSEEK_API_KEY below anything it stored itself.
+deepseek_bin="$test_tmp/deepseek-bin"
+mkdir -p "$deepseek_bin"
+cat >"$deepseek_bin/omarchy-agent-usage-deepseek" <<'SH'
+#!/bin/bash
+case $DEEPSEEK_API_KEY in
+ds_good | ds_newer) echo '{"usageStatusText":""}' ;;
+*) echo '{"usageStatusText":"Sign-in expired"}' ;;
+esac
+SH
+cat >"$deepseek_bin/mise" <<'SH'
+#!/bin/bash
+[[ $* == "where opencode" ]]
+SH
+cat >"$deepseek_bin/opencode" <<SH
+#!/bin/bash
+echo "\$* \$([[ \$2 == "import" ]] && jq -r '.[0].value.key')" >>"$test_tmp/deepseek-opencode"
+SH
+chmod +x "$deepseek_bin"/*
+
+: >"$notifications"
+PATH="$deepseek_bin:$PATH" omarchy-agent-account-add --events deepseek <<<"ds_good" >"$test_tmp/deepseek-output"
+grep -q "^auth import ds_good$" "$test_tmp/deepseek-opencode" ||
+  fail "a DeepSeek key is made opencode's active one" "$(cat "$test_tmp/deepseek-opencode")"
+[[ $(cat "$HOME/.dsh/.env") == "DEEPSEEK_API_KEY=ds_good" ]] ||
+  fail "a DeepSeek key sign-in hands dsh the key as the one env line" "$(cat "$HOME/.dsh/.env" 2>/dev/null)"
+[[ $(stat -c %a "$HOME/.dsh/.env") == 600 ]] ||
+  fail "dsh's key file stays owner-only" "$(stat -c %a "$HOME/.dsh/.env")"
+grep -qx "@@omarchy done Signed in to DeepSeek." "$test_tmp/deepseek-output" ||
+  fail "the panel is told the DeepSeek sign-in finished" "$(cat "$test_tmp/deepseek-output")"
+grep -q "DeepSeek is ready" "$notifications" ||
+  fail "the DeepSeek sign-in says DeepSeek is ready, not OpenCode" "$(cat "$notifications")"
+pass "a DeepSeek key sign-in hands the key to dsh"
+
+# Signing in again replaces dsh's key without doubling the line or losing the
+# file's other content, which dsh never writes and its reader expects whole.
+printf 'OTHER_TOOL=1\n# a hand-written line' >"$HOME/.dsh/.env"
+chmod 644 "$HOME/.dsh/.env"
+# Held open the way a local user could hold it while the file is still readable.
+exec 3<"$HOME/.dsh/.env"
+PATH="$deepseek_bin:$PATH" omarchy-agent-account-add --events deepseek <<<"ds_newer" >/dev/null 2>&1
+! grep -q '^DEEPSEEK_API_KEY=' <&3 ||
+  fail "the new key never reaches a descriptor opened while the file was readable" "$(cat <&3)"
+exec 3<&-
+[[ $(cat "$HOME/.dsh/.env") == $'OTHER_TOOL=1\n# a hand-written line\nDEEPSEEK_API_KEY=ds_newer' ]] ||
+  fail "signing in again replaces dsh's key, keeping the file's other content" "$(cat "$HOME/.dsh/.env")"
+[[ $(stat -c %a "$HOME/.dsh/.env") == 600 ]] ||
+  fail "an existing dsh key file is tightened, not loosened" "$(stat -c %a "$HOME/.dsh/.env")"
+grep -q "^auth import ds_newer$" "$test_tmp/deepseek-opencode" ||
+  fail "the newer DeepSeek key reaches OpenCode too" "$(cat "$test_tmp/deepseek-opencode")"
+pass "signing in again replaces dsh's key without touching the file's other content"
+
+# Overlapping account commands take turns, so neither rewrites dsh's key file
+# from under the other and loses its other lines.
+exec 4>"$HOME/.dsh/.env.omarchy-lock"
+flock 4
+omarchy-agent-dsh-key add <<<"ds_waiting" 4>&- >/dev/null 2>&1 &
+waiting=$!
+sleep 1
+kill -0 "$waiting" 2>/dev/null ||
+  fail "a sign-in waits for the one already rewriting dsh's key file"
+exec 4>&-
+wait "$waiting" ||
+  fail "the waiting sign-in finishes once dsh's key file is free"
+[[ $(cat "$HOME/.dsh/.env") == $'OTHER_TOOL=1\n# a hand-written line\nDEEPSEEK_API_KEY=ds_waiting' ]] ||
+  fail "the waiting sign-in still replaces dsh's key" "$(cat "$HOME/.dsh/.env")"
+pass "overlapping DeepSeek sign-ins take turns rewriting dsh's key file"
 
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
@@ -678,7 +752,7 @@ mkdir -p "$remove_bin"
 cat >"$remove_bin/opencode" <<SH
 #!/bin/bash
 case "\$1 \$2" in
-"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}}]' ;;
+"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}},{"id":"ds-1","integrationID":"deepseek","value":{"type":"key","key":"ds_secret"}}]' ;;
 "auth logout") echo "\$*" >>"$test_tmp/opencode-logout" ;;
 esac
 SH
@@ -692,9 +766,39 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove fireworks </dev/null >"$te
 PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/null
 [[ $(cat "$test_tmp/opencode-logout") == "auth logout minimax-cn mm-cn" ]] ||
   fail "removing MiniMax logs out a key under any id its usage is read from" "$(cat "$test_tmp/opencode-logout")"
+# DeepSeek's key also sits in dsh's .env; forgetting the sign-in takes it
+# back out of there, leaving the file's other content alone.
+: >"$test_tmp/opencode-logout"
+PATH="$remove_bin:$PATH" omarchy-agent-account-remove deepseek </dev/null >"$test_tmp/deepseek-removed" 2>&1 ||
+  fail "removing DeepSeek works" "$(cat "$test_tmp/deepseek-removed")"
+[[ $(cat "$test_tmp/opencode-logout") == "auth logout deepseek ds-1" ]] ||
+  fail "removing DeepSeek logs out its OpenCode key" "$(cat "$test_tmp/opencode-logout")"
+if grep -q '^DEEPSEEK_API_KEY=' "$HOME/.dsh/.env"; then
+  fail "removing DeepSeek takes the key back out of dsh's .env" "$(cat "$HOME/.dsh/.env")"
+fi
+grep -qx 'OTHER_TOOL=1' "$HOME/.dsh/.env" && ! grep -q secret "$test_tmp/deepseek-removed" ||
+  fail "dsh's .env keeps its other content, and no key is printed" "$(cat "$HOME/.dsh/.env" "$test_tmp/deepseek-removed")"
+pass "removing DeepSeek takes the key back from dsh"
 
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+
+# A .env linked into the user's dotfiles is rewritten through the link: the
+# link stays, and the file it points to carries the key and gives it back.
+mkdir -p "$HOME/dotfiles"
+printf 'OTHER_TOOL=1\n' >"$HOME/dotfiles/dsh.env"
+ln -sfn "$HOME/dotfiles/dsh.env" "$HOME/.dsh/.env"
+omarchy-agent-dsh-key add <<<"ds_linked" >/dev/null 2>&1
+[[ -L $HOME/.dsh/.env && $(readlink "$HOME/.dsh/.env") == "$HOME/dotfiles/dsh.env" ]] ||
+  fail "a .env linked into the user's dotfiles stays a link" "$(ls -l "$HOME/.dsh/.env")"
+[[ $(cat "$HOME/dotfiles/dsh.env") == $'OTHER_TOOL=1\nDEEPSEEK_API_KEY=ds_linked' ]] ||
+  fail "the key reaches the file the .env link points to" "$(cat "$HOME/dotfiles/dsh.env")"
+[[ $(stat -c %a "$HOME/dotfiles/dsh.env") == 600 && "$(ls -A "$HOME/dotfiles")" == "dsh.env" ]] ||
+  fail "the linked file is owner-only and nothing is left beside it" "$(ls -la "$HOME/dotfiles")"
+omarchy-agent-dsh-key remove
+[[ -L $HOME/.dsh/.env && $(cat "$HOME/dotfiles/dsh.env") == "OTHER_TOOL=1" ]] ||
+  fail "removing the sign-in takes the key back out of the linked file, link kept" "$(ls -l "$HOME/.dsh/.env") $(cat "$HOME/dotfiles/dsh.env")"
+pass "a .env linked into the user's dotfiles is rewritten through the link"
 
 # Gemini has no logout, so its sign-in is cleared where agy keeps it, and a
 # keyring that won't let it go fails the removal, hiding nothing.
