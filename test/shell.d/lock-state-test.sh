@@ -75,10 +75,21 @@ assertEqual(attempt.authenticatingPassword, false, 'password error after unlock 
 // and disambiguated by variant only when two entries share a layout.
 const layoutLabelsFn = serviceQml.match(/function layoutLabelsFor\(layout, variant\) \{[\s\S]*?\n  \}/)[0]
 const setRevealFn = serviceQml.match(/function setPasswordReveal\(shown, held\) \{[\s\S]*?\n  \}/)[0]
+const revealTimerBlock = serviceQml.match(/Timer \{\s*id: revealHideTimer[\s\S]*?\n  \}/)[0]
+assert(
+  /running:\s*root\.passwordRevealed\b/.test(revealTimerBlock) && !/!root\.passwordRevealHeld/.test(revealTimerBlock),
+  'held reveal keeps a bounded hide timer instead of disabling it indefinitely'
+)
 const lockUiCtx = {
   authenticatingPassword: false,
   passwordRevealed: false,
-  passwordRevealHeld: false
+  passwordRevealHeld: false,
+  revealHideTimer: {
+    restarts: 0,
+    stops: 0,
+    restart() { this.restarts += 1 },
+    stop() { this.stops += 1 }
+  }
 }
 require('vm').runInNewContext(`${layoutLabelsFn}\n${setRevealFn}`, lockUiCtx)
 
@@ -89,15 +100,81 @@ assertDeepEqual(lockUiCtx.layoutLabelsFor('us,us', ',colemak'), ['US', 'US COLEM
 lockUiCtx.setPasswordReveal(true, false)
 assertEqual(lockUiCtx.passwordRevealed, true, 'toggling reveal exposes the password')
 assertEqual(lockUiCtx.passwordRevealHeld, false, 'click/Tab reveal is not held')
+assertEqual(lockUiCtx.revealHideTimer.restarts, 1, 'revealing password arms the hide timer')
 
 lockUiCtx.setPasswordReveal(true, true)
 assertEqual(lockUiCtx.passwordRevealed, true, 'Alt+F8 hold reveals the password')
 assertEqual(lockUiCtx.passwordRevealHeld, true, 'Alt+F8 marks reveal held')
+assertEqual(lockUiCtx.revealHideTimer.restarts, 2, 'held reveal re-arms the bounded hide timer')
 
 lockUiCtx.authenticatingPassword = true
 lockUiCtx.setPasswordReveal(true, true)
 assertEqual(lockUiCtx.passwordRevealed, false, 'cannot reveal password while authenticating')
 assertEqual(lockUiCtx.passwordRevealHeld, false, 'cannot hold reveal while authenticating')
+assertEqual(lockUiCtx.revealHideTimer.stops, 1, 'clearing reveal stops the hide timer')
+
+// Rapid Shift+Tab presses must keep the requested layout target separate from
+// stale hyprctl device queries arriving before queued switches finish.
+const switchCmdFn = serviceQml.match(/function keyboardSwitchCommand\(index\) \{[\s\S]*?\n  \}/)[0]
+const cycleLayoutFn = serviceQml.match(/function cycleKeyboardLayout\(\) \{[\s\S]*?\n  \}/)[0]
+const queryBlock = serviceQml.match(/Process \{\s*id: keyboardQueryProc[\s\S]*?\n  \}/)[0]
+const queryFinishedBody = queryBlock.match(/onStreamFinished: \{([\s\S]*?)\n      \}/)[1]
+const switchProcBlock = serviceQml.match(/Process \{\s*id: keyboardSwitchProc[\s\S]*?\n  \}/)[0]
+const switchExitedBody = switchProcBlock.match(/onExited: \{([\s\S]*?)\n    \}/)[1]
+const KeyboardLayoutModel = requireFromRoot('shell/plugins/bar/widgets/KeyboardLayoutModel.js')
+
+const layoutCtx = {
+  locked: true,
+  previewVisible: false,
+  keyboardLayout: 'us,dk',
+  keyboardVariant: ',',
+  keyboardLayoutIndex: 0,
+  pendingKeyboardLayoutIndex: -1,
+  keyboardLayoutCount: 2,
+  keyboardSyncNames: ['main-kb'],
+  typedKeyboardName: 'main-kb',
+  pendingKeyboardSwitchCmd: '',
+  refreshes: 0,
+  Util: { shellQuote: (s) => `'${s}'` },
+  KeyboardLayoutModel,
+  refreshKeyboardLayout() { this.refreshes += 1 },
+  keyboardSwitchProc: { running: false, command: [] }
+}
+layoutCtx.root = layoutCtx
+require('vm').runInNewContext(
+  `${switchCmdFn}\n${cycleLayoutFn}\nfunction onQueryFinished(text) {${queryFinishedBody}}\nfunction onSwitchExited() { var command; var running = false; ${switchExitedBody}; if (running) { keyboardSwitchProc.command = command; keyboardSwitchProc.running = true } else { keyboardSwitchProc.running = false } }`,
+  layoutCtx
+)
+
+layoutCtx.cycleKeyboardLayout()
+assertEqual(layoutCtx.pendingKeyboardLayoutIndex, 1, 'first Shift+Tab requests layout 1')
+assertEqual(layoutCtx.keyboardSwitchProc.running, true, 'first Shift+Tab launches switch command')
+
+layoutCtx.cycleKeyboardLayout()
+assertEqual(layoutCtx.pendingKeyboardLayoutIndex, 0, 'second Shift+Tab queues layout 0 while switch 1 is running')
+assert(layoutCtx.pendingKeyboardSwitchCmd.includes(' 0'), 'queued command targets layout 0')
+
+// A stale query from the first switch reports index 1 before switch 0 finishes.
+layoutCtx.onQueryFinished(JSON.stringify({
+  keyboards: [{ name: 'main-kb', layout: 'us,dk', variant: ',', active_layout_index: 1 }]
+}))
+assertEqual(layoutCtx.keyboardLayoutIndex, 1, 'confirmed index records Hyprland reply')
+assertEqual(layoutCtx.pendingKeyboardLayoutIndex, 0, 'stale query does not overwrite queued target 0')
+
+// A third Shift+Tab advances from queued target 0 to 1 rather than re-queuing 0.
+layoutCtx.cycleKeyboardLayout()
+assertEqual(layoutCtx.pendingKeyboardLayoutIndex, 1, 'third Shift+Tab advances from queued 0 to 1')
+assert(layoutCtx.pendingKeyboardSwitchCmd.includes(' 1'), 'third Shift+Tab updates queued command to layout 1')
+
+// Switch 1 exits -> launches queued switch 1; then final switch exits -> commits 1 and refreshes.
+layoutCtx.onSwitchExited()
+assertEqual(layoutCtx.keyboardSwitchProc.running, true, 'exiting first switch runs the latest queued command')
+assertEqual(layoutCtx.pendingKeyboardSwitchCmd, '', 'queued command is cleared once launched')
+layoutCtx.onSwitchExited()
+assertEqual(layoutCtx.keyboardSwitchProc.running, false, 'switch process settles after queued switch finishes')
+assertEqual(layoutCtx.keyboardLayoutIndex, 1, 'settled confirmed index matches final requested layout 1')
+assertEqual(layoutCtx.pendingKeyboardLayoutIndex, -1, 'pending index clears once all switches finish')
+assertEqual(layoutCtx.refreshes, 1, 'final refresh confirms settled layout with Hyprland')
 
 // Returning to an overwritten path after switching away bumps desktop reloadVersion so
 // desktop never reuses a retained Qt pixmap with stale pixels.

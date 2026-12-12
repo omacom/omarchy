@@ -194,18 +194,15 @@ The helper does not choose the first color unless you use `gradient_start`.
 and bar sizing. The default generated file comes from
 `default/themed/shell.toml.tpl`.
 
-Themes can override the entire generated file by shipping `shell.toml`, or just
-one section by shipping `shell.<section>.toml`. For example,
-`shell.lock.toml` replaces only the `[lock]` section after the default
-`shell.toml` has been generated:
+Themes can override the entire generated file by shipping `shell.toml`, or just one section by shipping `shell.<section>.toml`. For example, `shell.polkit.toml` replaces only the `[polkit]` section after the default `shell.toml` has been generated:
 
 ```toml
-text        = "#ffffff"
-placeholder = "#ffffff"
-border      = "#ffffff"
+text   = "#ffffff"
+border = "#ffffff"
+accent = "#7aa2f7"
 ```
 
-The filename decides the target section, so the `[lock]` header is optional.
+The filename decides the target section, so the `[polkit]` header is optional.
 
 The running shell reads `shell.toml` into two QML singletons:
 
@@ -274,13 +271,12 @@ selected-border = "accent"
 selected-border-width = "1 1 1 4"
 ```
 
-For state-specific surfaces such as lock and polkit, the token name prefixes
-the width key:
+For state-specific surfaces such as polkit, the token name prefixes the width key:
 
 ```toml
-[lock]
-border-active = "rgba(33ccffee) rgba(00ff99ee) 45deg"
-border-active-width-left = 6
+[polkit]
+border-error = "rgba(33ccffee) rgba(00ff99ee) 45deg"
+border-error-width-left = 6
 ```
 
 ### Control borders
@@ -324,13 +320,11 @@ Common shell sections include:
 - `[launcher]`
 - `[menu]`
 - `[polkit]`
-- `[lock]`
 - `[image-picker]`
 - `[spacing]`
 - `[font]`
 
-Clipboard and emojis inherit menu tokens. Popups are used by bar flyouts,
-dropdowns, OSD, and popup cards.
+Clipboard and emojis inherit menu tokens. Popups are used by bar flyouts, dropdowns, OSD, and popup cards. The lock screen does not read `[lock]` from `shell.toml`; it takes `splash_background`, `splash_foreground`, `splash_accent`, and `splash_error` from `colors.toml` (falling back to `background`, `foreground`, `accent`, and `red`) to match the boot splash and login screen.
 
 ## QML border API
 

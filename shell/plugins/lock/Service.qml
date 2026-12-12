@@ -55,6 +55,7 @@ Item {
   property string keyboardLayout: ""
   property string keyboardVariant: ""
   property int keyboardLayoutIndex: 0
+  property int pendingKeyboardLayoutIndex: -1
   property var keyboardSyncNames: []
   property string typedKeyboardName: ""
   property bool keyboardRefreshPending: false
@@ -66,7 +67,8 @@ Item {
 
   readonly property var keyboardLayoutLabels: layoutLabelsFor(keyboardLayout, keyboardVariant)
   readonly property int keyboardLayoutCount: keyboardLayoutLabels.length
-  readonly property string keyboardLayoutLabel: keyboardLayoutLabels[Math.max(0, Math.min(keyboardLayoutIndex, keyboardLayoutLabels.length - 1))] || ""
+  readonly property int activeKeyboardLayoutIndex: pendingKeyboardLayoutIndex >= 0 ? pendingKeyboardLayoutIndex : keyboardLayoutIndex
+  readonly property string keyboardLayoutLabel: keyboardLayoutLabels[Math.max(0, Math.min(activeKeyboardLayoutIndex, keyboardLayoutLabels.length - 1))] || ""
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
@@ -172,10 +174,12 @@ Item {
     var active = !!shown && !authenticatingPassword
     passwordRevealHeld = !!held && active
     passwordRevealed = active
+    if (active) revealHideTimer.restart()
+    else revealHideTimer.stop()
   }
 
   function touchPasswordReveal() {
-    if (revealHideTimer.running) revealHideTimer.restart()
+    if (passwordRevealed) revealHideTimer.restart()
   }
 
   function refreshKeyboardLayout() {
@@ -187,15 +191,20 @@ Item {
     keyboardQueryProc.running = true
   }
 
+  function keyboardSwitchCommand(index) {
+    return keyboardSyncNames.length > 0
+      ? keyboardSyncNames.map(function(name) {
+          return "hyprctl switchxkblayout -- " + Util.shellQuote(name) + " " + index
+        }).join("; ")
+      : "hyprctl switchxkblayout all " + index
+  }
+
   function cycleKeyboardLayout() {
     if (keyboardLayoutCount < 2) return
-    var next = (keyboardLayoutIndex + 1) % keyboardLayoutCount
-    keyboardLayoutIndex = next
-    var cmd = keyboardSyncNames.length > 0
-      ? keyboardSyncNames.map(function(name) {
-          return "hyprctl switchxkblayout -- " + Util.shellQuote(name) + " " + next
-        }).join("; ")
-      : "hyprctl switchxkblayout all " + next
+    var current = pendingKeyboardLayoutIndex >= 0 ? pendingKeyboardLayoutIndex : keyboardLayoutIndex
+    var next = (current + 1) % keyboardLayoutCount
+    pendingKeyboardLayoutIndex = next
+    var cmd = keyboardSwitchCommand(next)
     if (keyboardSwitchProc.running) {
       pendingKeyboardSwitchCmd = cmd
       return
@@ -416,6 +425,7 @@ Item {
   }
 
   function runBlank() {
+    setPasswordReveal(false, false)
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }
@@ -592,7 +602,7 @@ Item {
         passwordRevealHeld: root.passwordRevealHeld
         layoutLabel: root.keyboardLayoutLabel
         layoutCount: root.keyboardLayoutCount
-        layoutIndex: root.keyboardLayoutIndex
+        layoutIndex: root.activeKeyboardLayoutIndex
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
@@ -632,7 +642,7 @@ Item {
       passwordRevealHeld: false
       layoutLabel: root.keyboardLayoutLabel
       layoutCount: root.keyboardLayoutCount
-      layoutIndex: root.keyboardLayoutIndex
+      layoutIndex: root.activeKeyboardLayoutIndex
     }
 
     MouseArea {
@@ -690,12 +700,17 @@ Item {
   }
 
   // Shared across all screens so typing on one monitor resets the inactivity
-  // deadline everywhere instead of another monitor hiding it early.
+  // deadline everywhere instead of another monitor hiding it early. Held
+  // reveal (Alt+F8) still keeps a bounded fallback in case a key release is
+  // lost across a VT switch or compositor grab.
   Timer {
     id: revealHideTimer
-    interval: 15000
-    running: root.passwordRevealed && !root.passwordRevealHeld
-    onTriggered: root.passwordRevealed = false
+    interval: root.passwordRevealHeld ? 30000 : 15000
+    running: root.passwordRevealed
+    onTriggered: {
+      root.passwordRevealed = false
+      root.passwordRevealHeld = false
+    }
   }
 
   Connections {
@@ -791,6 +806,9 @@ Item {
         root.keyboardLayout = String(kb.layout || "")
         root.keyboardVariant = String(kb.variant || "")
         root.keyboardLayoutIndex = kb.active_layout_index || 0
+        if (!keyboardSwitchProc.running && !root.pendingKeyboardSwitchCmd) {
+          root.pendingKeyboardLayoutIndex = -1
+        }
         root.keyboardSyncNames = listed.filter(function(k) { return String(k.layout) === String(kb.layout) })
                                        .map(function(k) { return String(k.name || "") })
                                        .filter(function(name) { return name !== "" })
@@ -801,11 +819,18 @@ Item {
   Process {
     id: keyboardSwitchProc
     onExited: {
-      if (!root.pendingKeyboardSwitchCmd) return
-      var nextCmd = root.pendingKeyboardSwitchCmd
-      root.pendingKeyboardSwitchCmd = ""
-      command = ["bash", "-c", nextCmd]
-      running = true
+      if (root.pendingKeyboardSwitchCmd) {
+        var nextCmd = root.pendingKeyboardSwitchCmd
+        root.pendingKeyboardSwitchCmd = ""
+        command = ["bash", "-c", nextCmd]
+        running = true
+        return
+      }
+      if (root.pendingKeyboardLayoutIndex >= 0) {
+        root.keyboardLayoutIndex = root.pendingKeyboardLayoutIndex
+        root.pendingKeyboardLayoutIndex = -1
+      }
+      if (root.locked || root.previewVisible) root.refreshKeyboardLayout()
     }
   }
 

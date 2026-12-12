@@ -121,9 +121,13 @@ Item {
   }
 
   // A VT switch, which the NVIDIA driver forces around every suspend, takes the
-  // keyboard away and Qt drops the field's focus with it. Nothing gives it back
-  // when the keyboard returns, so typing went nowhere until the field was clicked.
-  Window.onActiveFocusItemChanged: Qt.callLater(restorePasswordFocus)
+  // keyboard away and Qt drops the field's focus with it. Clear any held Alt+F8
+  // reveal on focus loss (its key release will never arrive from another VT)
+  // before restoring focus once the keyboard returns.
+  Window.onActiveFocusItemChanged: {
+    if (root.passwordRevealHeld && !passwordInput.activeFocus) root.setReveal(false, false)
+    Qt.callLater(restorePasswordFocus)
+  }
   Component.onCompleted: {
     viewReady = true
     syncPasswordText()
@@ -267,6 +271,10 @@ Item {
             width: 2
             color: Commons.Color.splashForeground
             visible: passwordInput.cursorVisible
+          }
+
+          onActiveFocusChanged: {
+            if (!activeFocus && root.passwordRevealHeld) root.setReveal(false, false)
           }
 
           onTextChanged: {
@@ -459,7 +467,7 @@ Item {
         property: "tint"
         from: Commons.Color.splashAccent
         to: Commons.Color.splashForeground
-        duration: Style.duration(450)
+        duration: Style.duration(250)
         easing.type: Easing.OutQuad
       }
 
