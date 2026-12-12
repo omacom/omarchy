@@ -408,3 +408,21 @@ OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
 [[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-security-fingerprint --terminal' ]] ||
   fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
 pass "setup opens a floating terminal when it has neither the panel nor a terminal"
+
+# Fingerprint hardware detection ignores case across locales.
+fp_mock_dir="$scratch/fp-locale"
+mkdir -p "$fp_mock_dir/dev1"
+printf 'GOODIX FINGERPRINT USB DEVICE\n' >"$fp_mock_dir/dev1/product"
+
+run_fp_check() {
+  OMARCHY_USB_DEVICES_PATH="$fp_mock_dir" "$ROOT/bin/omarchy-hw-fingerprint"
+}
+
+LC_ALL=C run_fp_check || fail "fingerprint hardware detected in C locale"
+
+if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+  LC_ALL=$tr_locale run_fp_check || fail "fingerprint hardware detected in Turkish locale"
+  pass "fingerprint hardware detected across locales"
+else
+  skip "Turkish locale not available for fingerprint detection test"
+fi
