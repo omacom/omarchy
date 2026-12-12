@@ -4,7 +4,7 @@
 # omarchy:requires-sudo=true
 
 set -e
-echo -e "\e[32mUpdate Firmware\e[0m"
+omarchy-show-step "$(omarchy-i18n update.firmware)"
 
 TEST_ROOT=""
 if (( EUID != 0 )) && [[ -n ${OMARCHY_UPDATE_FIRMWARE_TEST_ROOT:-} ]]; then

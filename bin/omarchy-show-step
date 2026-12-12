@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Print a step heading in the current theme's accent color
+# omarchy:args=<title>
+# omarchy:hidden=true
+
+# Headings land in the update transcript too, so keep to plain SGR codes. The
+# Linux console has no truecolor, and a theme without an accent keeps the
+# green headings have always had.
+accent=$(omarchy-theme-color accent 2>/dev/null)
+
+if [[ $TERM != linux && $accent =~ ^#([[:xdigit:]]{2})([[:xdigit:]]{2})([[:xdigit:]]{2})$ ]]; then
+  color="38;2;$((16#${BASH_REMATCH[1]}));$((16#${BASH_REMATCH[2]}));$((16#${BASH_REMATCH[3]}))"
+else
+  color="32"
+fi
+
+printf '\n\e[1;%sm▍ %s\e[0m\n' "$color" "$*"

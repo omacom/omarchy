@@ -64,7 +64,7 @@ if [[ $mode != "--reboot-only" ]]; then
   # Updates routinely replace the shell's QML, and a stale process can lazy-load
   # new files into old code. A restart failure (locked session, ssh, TTY) only
   # prints its reason: the next update or login gets a fresh shell anyway.
-  echo -e "\e[32m\n$(omarchy-i18n update.restartingShell)\e[0m"
+  omarchy-show-step "$(omarchy-i18n update.restartingShell)"
   echo "$(omarchy-i18n update.pluginsReloaded)"
   omarchy-restart-shell || true
 fi
