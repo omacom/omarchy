@@ -28,7 +28,9 @@ After that, `flatpak install` works as it does anywhere else, and the apps show 
 
 ## AppImages
 
-An AppImage is a single file that is the whole app. There's nothing to install: make it executable and run it.
+An AppImage is a single file that contains the whole app. To add it to the apps grid, download the file and choose _Install > AppImage_, or run `omarchy appimage install [path]`. Omarchy keeps the executable under `~/Applications` and creates a launcher. _Remove > AppImage_ deletes the installed image, its launcher, and its icon.
+
+To run an AppImage without adding a launcher:
 
 ```
 chmod +x ~/Downloads/Something.AppImage
@@ -37,7 +39,7 @@ chmod +x ~/Downloads/Something.AppImage
 
 If it complains about FUSE, run it with `--appimage-extract-and-run` added, or install the piece it's missing with `omarchy pkg add fuse2`.
 
-It won't be in the Omarchy menu or the apps grid, and it updates itself or not at all. If the same app is in the AUR, that's usually the better route.
+Omarchy's package updates don't update AppImages. If the same app is in the AUR, that's usually the better route.
 
 ## Uninstalling an app
 
