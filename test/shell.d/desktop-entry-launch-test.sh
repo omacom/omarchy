@@ -294,7 +294,7 @@ SH
     : >"$OMARCHY_TEST_LOG"
     PATH="$test_tmp/epic-sb-bin:$PATH" HOME="$test_tmp/epic-sb-home" OMARCHY_SYS_ROOT="$test_tmp/$sys_root" \
       env "$@" bash "$ROOT/bin/omarchy-install-gaming-epic" || return 1
-    wait_for_launch "launch:uwsm-app -- gtk-launch epic-games-launcher"
+    wait_for_launch "launch:omarchy-launch-app -- gtk-launch epic-games-launcher"
   }
 
   epic_off_out=$(epic_secure_boot_output sys-off) || fail "omarchy-install-gaming-epic launches when Secure Boot is off"

@@ -1,7 +1,7 @@
 [Unit]
 Description=Hyprland Wayland compositor (Omarchy)
-Requires=omarchy-session-pre.target
-After=omarchy-session-pre.target graphical-session-pre.target
+Requires=graphical-session-pre.target
+After=graphical-session-pre.target
 BindsTo=omarchy-session.target
 Before=omarchy-session.target graphical-session.target
 PropagatesStopTo=omarchy-session.target graphical-session.target

@@ -55,20 +55,6 @@ done
 [[ $unit_arg =~ ^app-Hyprland-dev\.zed\.Zed-[0-9]+\.scope$ ]] ||
   fail "gtk-launch derives desktop entry ID without .desktop suffix" "$unit_arg"
 
-# Service mode adds PartOf=graphical-session.target and omits --scope
-run_app -t service -s app.slice -a custom-app -- /usr/bin/true
-mapfile -d '' -t args <"$run_log"
-unit_arg=""
-for a in "${args[@]}"; do
-  [[ $a == --unit=* ]] && unit_arg=${a#--unit=}
-done
-[[ $unit_arg =~ ^app-Hyprland-custom\\x2dapp-[0-9]+\.service$ ]] ||
-  fail "service mode uses .service suffix and explicit -a app ID" "$unit_arg"
-! printf '%s\n' "${args[@]}" | grep -qx -- '--scope' || fail "service mode omits --scope"
-printf '%s\n' "${args[@]}" | grep -qx -- '--slice=app.slice' || fail "service mode honors -s slice"
-printf '%s\n' "${args[@]}" | grep -qx -- '--property=PartOf=graphical-session.target' ||
-  fail "service mode binds lifetime to graphical-session.target"
-
 # Empty command rejected cleanly with exit 2
 rc=0
 run_app -- "" 2>/dev/null || rc=$?
@@ -76,7 +62,7 @@ run_app -- "" 2>/dev/null || rc=$?
 rc=0
 run_app 2>/dev/null || rc=$?
 [[ $rc == "2" ]] || fail "rejects missing command with exit 2" "rc=$rc"
-pass "omarchy-launch-app names scopes cleanly, forwards properties/service mode, and rejects empty commands"
+pass "omarchy-launch-app names scopes cleanly, forwards properties, and rejects empty commands"
 
 # 2. omarchy-system-session start, finalize, stop, cleanup-env
 sess_stubs="$test_tmp/sess-stubs"
@@ -153,7 +139,7 @@ grep -qxF 'systemctl --user start --wait omarchy-hyprland.service' "$sess_log" |
 ! grep -q 'daemon-reload' "$sess_log" ||
   fail "start never calls daemon-reload" "$(<"$sess_log")"
 
-cleanup_file="$sess_run/omarchy-session/cleanup-vars"
+cleanup_file="$sess_run/omarchy-session-cleanup-vars"
 [[ -f $cleanup_file ]] || fail "records cleanup vars file"
 grep -qxF 'TEST_USER_CUSTOM' "$cleanup_file" || fail "cleanup list includes session-added vars"
 ! grep -qxF 'PATH' "$cleanup_file" || fail "cleanup list does not unset PATH"
