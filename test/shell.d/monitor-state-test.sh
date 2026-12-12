@@ -15,6 +15,7 @@ cat >"$test_bin/hyprctl" <<'EOF'
 #!/bin/bash
 [[ $* == "monitors all -j" ]] || exit 1
 cat "$FAKE_MONITORS"
+exit "${FAKE_HYPRCTL_STATUS:-0}"
 EOF
 
 cat >"$test_bin/omarchy-brightness-display" <<'EOF'
@@ -134,3 +135,39 @@ monitor_state "$clamshell"
 jq -e 'map(.brightness) == [null, 42]' <<<"${state_lines[7]-}" >/dev/null ||
   fail "monitor state reads each enabled display's brightness" "actual: ${state_lines[7]-<missing>}"
 pass "monitor state reads each enabled display's brightness"
+
+# A failed read prints nothing and exits non-zero, so the panel can never take
+# a half-written answer for a machine with fewer displays.
+state_out=$(mktemp)
+real_mktemp=$(command -v mktemp)
+cat >"$test_bin/mktemp" <<EOF2
+#!/bin/bash
+[[ -n \${FAKE_MKTEMP_FAIL-} && \$1 != "-d" ]] && exit 1
+exec "$real_mktemp" "\$@"
+EOF2
+chmod +x "$test_bin/mktemp"
+
+# Each run gets its own TMPDIR, so whatever it leaves behind is easy to see.
+failed_state() {
+  local status="$1" output="$2" description="$3" rc tmp
+
+  printf '%s' "$output" >"$monitors_file"
+  tmp=$(mktemp -d)
+  FAKE_MONITORS="$monitors_file" FAKE_HYPRCTL_STATUS="$status" PATH="$test_bin:$PATH" TMPDIR="$tmp" \
+    bash "$ROOT/bin/omarchy-monitor-state" >"$state_out" 2>/dev/null
+  rc=$?
+
+  (( rc != 0 )) || fail "$description" "exit status was 0"
+  [[ ! -s $state_out ]] || fail "$description" "stdout: $(<"$state_out")"
+  [[ -z $(ls -A "$tmp") ]] || fail "$description" "left behind: $(ls -A "$tmp")"
+  rm -rf "$tmp"
+  pass "$description"
+}
+
+failed_state 1 "HYPRLAND_INSTANCE_SIGNATURE was set, but no socket found" "monitor state fails cleanly when hyprctl fails"
+failed_state 1 "$extended" "monitor state fails cleanly when hyprctl fails after printing a list"
+failed_state 0 "" "monitor state fails cleanly when hyprctl answers nothing"
+failed_state 0 "{}" "monitor state fails cleanly when hyprctl answers something other than a list"
+failed_state 0 '[{ "id": 0, "name": 7, "mirrorOf": "none", "focused": true }]' "monitor state prints nothing when a later step fails"
+FAKE_MKTEMP_FAIL=1 failed_state 0 "$extended" "monitor state prints nothing when it cannot hold its answer back"
+rm -f "$state_out"

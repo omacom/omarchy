@@ -364,6 +364,20 @@ function parseDisplays(raw) {
   }
 }
 
+// omarchy-monitor-state's nine lines, or null when the read failed or came
+// back short: a failed read must not pass for a machine with no displays.
+function stateLines(text) {
+  var lines = String(text || "").split("\n")
+  if (lines[lines.length - 1] === "") lines.pop()
+  if (lines.length !== 9) return null
+  try {
+    if (!Array.isArray(JSON.parse(lines[7]))) return null
+  } catch (e) {
+    return null
+  }
+  return lines
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     clampBrightness: clampBrightness,
@@ -382,6 +396,7 @@ if (typeof module !== "undefined") {
     placeDisplay: placeDisplay,
     sameLayout: sameLayout,
     displaySpecs: displaySpecs,
-    parseDisplays: parseDisplays
+    parseDisplays: parseDisplays,
+    stateLines: stateLines
   }
 }
