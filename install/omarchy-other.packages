@@ -41,8 +41,9 @@ v4l2-relayd
 ath12k-board-fallback
 broadcom-wl-dkms
 
-# Apple Intel Macs (T2, FaceTime HD, SPI keyboard)
+# Apple Intel Macs (T1, T2, FaceTime HD, SPI keyboard)
 apple-bcm-firmware-fetcher
+apple-ib-drv-dkms
 apple-t2-audio-config
 linux-t2
 linux-t2-headers

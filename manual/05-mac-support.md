@@ -132,6 +132,8 @@ The community is constantly working on the remaining gaps, so if one is a proble
 
 On the 15-inch 2016 MacBook Pro, the `apple-ib-drv-dkms` driver provides Esc, brightness, media and volume keys. Hold Fn for F1–F12. The iBridge camera stays available. Keep `skip_acpi_power=1`. Forcing the ACPI power call can freeze the Mac. After a kernel update, check that `dkms status apple-ib-drv` lists the new kernel.
 
+If you already use T1Bridge, keep that setup. The two drivers compete for the same hardware. The installer skips the Touch Bar package when it detects an installed T1Bridge package.
+
 The built-in speakers can be silent even when the sound menu shows an active output. The Touch Bar driver does not configure the CS8409 speaker amplifiers.
 
 The experimental Radeon Pro 460 watchdog is **disabled by default**. It keeps the video memory clock at its highest level while allowing the GPU core and PCIe link to scale. This increases idle power use. GPU hangs and failed resets have still occurred with the watchdog active. Suspend remains unverified.

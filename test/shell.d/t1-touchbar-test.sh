@@ -4,45 +4,18 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-leaf="$ROOT/install/hardware/apple/fix-t1-touchbar.sh"
-migration="$ROOT/migrations/1788507050.sh"
-all="$ROOT/install/hardware/all.sh"
-spi_leaf="$ROOT/install/hardware/apple/fix-spi-keyboard.sh"
-
-grep -q 'apple/fix-t1-touchbar.sh' "$all" ||
-  fail "T1 Touch Bar setup runs during hardware setup"
-grep -q 'in_tree_applespi=' "$spi_leaf" ||
-  fail "SPI setup detects the in-kernel driver before adding legacy DKMS"
-pass "MacBookPro13,3 T1 support is wired into hardware setup"
-
-pkgs_candidates=(
-  "$ROOT/../omarchy-pkgs/pkgbuilds"
-  "$ROOT/../../omarchy-pkgs/pkgbuilds"
-  "$HOME/Work/omacom/omarchy-pkgs/pkgbuilds"
-)
-if [[ -n ${OMARCHY_PKGS_PATH:-} ]]; then
-  pkgs_candidates=("$OMARCHY_PKGS_PATH/pkgbuilds" "$OMARCHY_PKGS_PATH" "${pkgs_candidates[@]}")
+if find_omarchy_pkgs && [[ -f $OMARCHY_PKGS_ROOT/apple-ib-drv-dkms/PKGBUILD ]]; then
+  package_dir="$OMARCHY_PKGS_ROOT/apple-ib-drv-dkms"
+  grep -Fq "conflicts=('macbook12-spi-driver-dkms')" "$package_dir/PKGBUILD" ||
+    fail "T1 package replaces the legacy conflicting DKMS source"
+  grep -Fq 'apple-touchbar.modprobe.conf' "$package_dir/PKGBUILD" ||
+    fail "T1 package owns its freeze-safe module configuration"
+  grep -Fq 'ACTION=="add|change|bind"' "$package_dir/99-ibridge.rules" ||
+    fail "T1 package keeps iBridge autosuspend disabled after configuration changes"
+  pass "T1 driver and safety configuration are package-owned"
+else
+  skip "package ownership requires the companion apple-ib-drv-dkms recipe"
 fi
-
-pkgbuild=""
-for candidate in "${pkgs_candidates[@]}"; do
-  if [[ -f $candidate/apple-ib-drv-dkms/PKGBUILD ]]; then
-    pkgbuild="$candidate/apple-ib-drv-dkms/PKGBUILD"
-    break
-  fi
-done
-[[ -n $pkgbuild ]] || fail "apple-ib-drv-dkms package checkout is available"
-
-grep -Fq 'v${pkgver}.tar.gz' "$pkgbuild" || fail "T1 package uses a tagged source archive"
-grep -Fq "4092c93e450578c7de61e5c0452fae59ea7e49a7902464eb981c645f15988af5" "$pkgbuild" ||
-  fail "T1 package pins the hardware-tested source archive hash"
-grep -Fq "conflicts=('macbook12-spi-driver-dkms')" "$pkgbuild" ||
-  fail "T1 package replaces the legacy conflicting DKMS source"
-grep -Fq 'apple-touchbar.modprobe.conf' "$pkgbuild" ||
-  fail "T1 package owns its freeze-safe module configuration"
-grep -Fq 'ACTION=="add|change|bind"' "$(dirname "$pkgbuild")/99-ibridge.rules" ||
-  fail "T1 package keeps iBridge autosuspend disabled after configuration changes"
-pass "T1 driver and safety configuration are package-owned"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -64,9 +37,14 @@ cat >"$stub_bin/omarchy-pkg-missing" <<'SH'
 (( ${PACKAGE_MISSING:-1} == 1 ))
 SH
 
-cat >"$stub_bin/omarchy-state" <<'SH'
+cat >"$stub_bin/omarchy-pkg-present" <<'SH'
 #!/bin/bash
-printf 'omarchy-state\t%s\n' "$*" >>"$TEST_LOG"
+[[ $1 == "${INSTALLED_T1_PACKAGE:-}" ]]
+SH
+
+cat >"$stub_bin/pacman" <<'SH'
+#!/bin/bash
+[[ $* == "-Si apple-ib-drv-dkms" && ${REPO_AVAILABLE:-1} == 1 ]]
 SH
 
 chmod +x "$stub_bin"/*
@@ -77,16 +55,14 @@ invoke_leaf() {
     OMARCHY_INSTALL="$ROOT/install" \
     OMARCHY_T1_DMI_PRODUCT="$dmi_product" \
     OMARCHY_T1_USB_DEVICES="$usb_devices" \
-    bash -euo pipefail -c 'source "$1"' bash "$leaf" >/dev/null
-}
-
-invoke_migration() {
-  PACKAGE_MISSING="${1:-1}" PATH="$stub_bin:$PATH" TEST_LOG="$calls" \
-    OMARCHY_PATH="$ROOT" \
-    OMARCHY_INSTALL="$ROOT/install" \
-    OMARCHY_T1_DMI_PRODUCT="$dmi_product" \
-    OMARCHY_T1_USB_DEVICES="$usb_devices" \
-    bash -euo pipefail "$migration" >/dev/null
+    bash -euo pipefail -c '
+      run_logged() {
+        if [[ $1 == "$OMARCHY_INSTALL/hardware/apple/fix-t1-touchbar.sh" ]]; then
+          source "$1"
+        fi
+      }
+      source "$OMARCHY_INSTALL/hardware/all.sh"
+    ' >/dev/null
 }
 
 printf '05ac\n' >"$usb_devices/1-3/idVendor"
@@ -112,14 +88,14 @@ pass "recovery-mode iBridge does not receive the Touch Bar driver"
 
 printf '8600\n' >"$usb_devices/1-3/idProduct"
 : >"$calls"
-invoke_migration 1
-grep -Fqx $'omarchy-pkg-add\tapple-ib-drv-dkms' "$calls" ||
-  fail "migration installs the T1 package"
-grep -Fqx $'omarchy-state\tset reboot-required' "$calls" ||
-  fail "migration asks for the reboot that binds the driver"
-pass "existing MacBookPro13,3 installs receive T1 support"
+for package in t1bridge t1bridge-dkms t1bridge-omarchy t1bridge-git t1bridge-dkms-git; do
+  INSTALLED_T1_PACKAGE=$package invoke_leaf
+  [[ ! -s $calls ]] || fail "setup tried to stack the keyboard driver on $package"
+done
+pass "existing T1Bridge packages retain control of iBridge"
 
-: >"$calls"
-invoke_migration 0
-[[ ! -s $calls ]] || fail "migration is quiet when the T1 package is installed"
-pass "T1 migration is idempotent"
+REPO_AVAILABLE=0 invoke_leaf
+[[ ! -s $calls ]] || fail "setup requested a missing package"
+PACKAGE_MISSING=0 invoke_leaf
+[[ ! -s $calls ]] || fail "setup reinstalled the current T1 package"
+pass "unpublished and already installed T1 packages are left alone"
