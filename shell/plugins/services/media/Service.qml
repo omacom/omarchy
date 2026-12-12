@@ -321,6 +321,7 @@ Item {
 
   function runAction(action, showFeedback, targetKey) {
     var player = playerForAction(action, targetKey)
+    if (MediaModel.actionAlreadyDone(player, action)) return true
     var key = playerKey(player)
     var actionLabel = I18n.t("media.playPause")
     var iconName = "media"
