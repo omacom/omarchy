@@ -163,6 +163,8 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
       // A text's summary is its sender: the body's code wins, the summary's is the fallback.
       ['72975', 'Your Uber code is 4821. Never share this code.', '4821'],
       ['(555) 123-4567', 'Your verification code is 482913', '482913'],
+      ['7156', '6831 is your verification code.', '6831'],
+      ['Verification code', '482913', '482913'],
       ['Your code is 482913', '', '482913']])
     assert.equal(D.scan(summary, body).codes, codes, summary + ' / ' + body)
 }

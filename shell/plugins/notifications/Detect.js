@@ -39,14 +39,12 @@ function windows(t) {
   return out.slice(0, Security.MAX_CODES)
 }
 
-// Matched over the whole text, so a code is read to its real edges, never cut
-// at a window's; it counts only when it starts inside one.
-function harvest(t, spans, re, seen, out, keep, from) {
+// Match each whole field so only a code's start needs to be inside a window.
+function harvest(t, spans, re, seen, out, keep, offset) {
   var m
   re.lastIndex = 0
   while ((m = re.exec(t)) !== null) {
-    var at = m.index + m[0].length - m[1].length
-    if (at < (from || 0)) continue
+    var at = offset + m.index + m[0].length - m[1].length
     if (!spans.some(function (s) { return at >= s[0] && at < s[1] })) continue
     var value = keep(m[1])
     if (!value || seen[value]) continue
@@ -55,27 +53,34 @@ function harvest(t, spans, re, seen, out, keep, from) {
   }
 }
 
-// `from` skips candidates that start before it: scan() passes where the body
-// begins, so a sender in the summary ("72975", "(555) 123-4567") is not read
-// as the code its body carries.
-function codes(text, from) {
+function codes(text, bodyStart) {
   var t = Security.bounded(text, Security.MAX_BODY)
   var spans = windows(t)
   if (!spans.length) return []
 
+  // Keywords can reach across fields, but the joining newline cannot be part of a code.
+  if (bodyStart) {
+    var bodyCodes = codesIn(t.slice(bodyStart), spans, bodyStart)
+    if (bodyCodes.length) return bodyCodes
+    t = t.slice(0, bodyStart - 1)
+  }
+  return codesIn(t, spans, 0)
+}
+
+function codesIn(t, spans, offset) {
   var out = [], seen = {}
   harvest(t, spans, CODE_SHAPE, seen, out, function (raw) {
     var value = raw.replace(/^[A-Za-z]-/, "").replace(/[\s-]/g, "")
     if (value.length < 4 || value.length > 8) return ""
     if (/^(19|20)\d\d$/.test(value)) return ""      // a year
     return value
-  }, from)
+  }, offset)
   if (out.length) return out.slice(0, Security.MAX_CODES)
 
   harvest(t, spans, CODE_ALNUM, seen, out, function (raw) {
     // Needs both a digit and a letter, or it is a word in caps.
     return (/\d/.test(raw) && /[A-Z]/.test(raw)) ? raw : ""
-  }, from)
+  }, offset)
   return out.slice(0, Security.MAX_CODES)
 }
 
@@ -99,7 +104,6 @@ function scan(summary, body) {
   var text = head + String(body || "")
   // The body's code first; the summary's only when the body has none.
   var code = codes(text, head.length)
-  if (!code.length) code = codes(text)
   var link = links(text)
   return {
     code: code.length ? code[0] : "",
