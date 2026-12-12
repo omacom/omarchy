@@ -116,7 +116,6 @@ ShellRoot {
   }
 
   onShellConfigChanged: {
-    if (failedBarId !== "") failedBarId = ""
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
   }
@@ -317,11 +316,15 @@ ShellRoot {
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
-    onActiveChanged: if (!active) shell.bar = null
+    onActiveChanged: if (!active && shell.bar !== defaultBarLoader.item) shell.bar = null
     onStatusChanged: {
       if (status === Loader.Error) {
-        console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
-        shell.failedBarId = shell.activeBarId
+        var failedId = shell.activeBarId
+        console.warn("bar option " + failedId + " failed to load, falling back to " + shell.defaultBarId)
+        Qt.callLater(function() {
+          if (pluginBarLoader.status === Loader.Error && shell.activeBarId === failedId)
+            shell.failedBarId = failedId
+        })
       }
     }
   }
@@ -1780,6 +1783,7 @@ ShellRoot {
         return
       }
       var wasReloading = shell.pluginReloading
+      if (wasReloading) shell.failedBarId = ""
       shell.pluginReloading = false
       if (wasReloading) {
         shell._syncServices()
