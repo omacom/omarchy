@@ -554,7 +554,7 @@ if stripped[:2] == ["connection", "show"]:
         idx = args.index("--get-values") if "--get-values" in args else args.index("-g")
         field = args[idx + 1]
         uid = stripped[-1]
-        if field == "802-11-wireless.ssid,connection.interface-name":
+        if field == "802-11-wireless.mode,802-11-wireless.ssid,connection.interface-name":
             mapping = {
                 "11111111-1111-1111-1111-111111111111": ("Quattro", "wlan0"),
                 "33333333-3333-3333-3333-333333333333": ("Cafe:2\\4", ""),
@@ -564,7 +564,9 @@ if stripped[:2] == ["connection", "show"]:
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
             }
             ssid_val, iface_val = mapping.get(uid, ("", ""))
-            print(ssid_val)
+            is_hotspot = uid == "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+            print("ap" if is_hotspot else "infrastructure")
+            print("Quattro" if is_hotspot else ssid_val)
             print(iface_val)
             raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt,802-11-wireless.band":
@@ -605,6 +607,7 @@ if stripped[:2] == ["connection", "show"]:
         print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
     print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
     print("Quattro:44444444-4444-4444-4444-444444444444:802-3-ethernet:--:no")
+    print("Hotspot:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:--:no")
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "edit"]:
@@ -864,6 +867,7 @@ d = json.loads(sys.argv[1])
 assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "11111111-1111-1111-1111-111111111111", d
 PY
 grep -q "44444444-4444-4444-4444-444444444444" "$NET_STATE_DIR/nmcli.log" && fail "wifi forget touched an Ethernet profile"
+grep -q "connection delete uuid aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" "$NET_STATE_DIR/nmcli.log" && fail "wifi forget touched a hotspot profile"
 
 out=$(wifi_cli password --json)
 python3 - "$out" <<'PY'

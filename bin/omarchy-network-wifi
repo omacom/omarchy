@@ -227,15 +227,17 @@ def saved_wifi_profiles() -> list[dict]:
                 "-e",
                 "no",
                 "-g",
-                "802-11-wireless.ssid,connection.interface-name",
+                "802-11-wireless.mode,802-11-wireless.ssid,connection.interface-name",
                 "connection",
                 "show",
                 "uuid",
                 uid,
             ]
         ).stdout.splitlines()
-        ssid = (meta_lines[0].strip() if len(meta_lines) >= 1 else "") or name
-        bound_iface = meta_lines[1].strip() if len(meta_lines) >= 2 else ""
+        if not meta_lines or meta_lines[0] == "ap":
+            continue
+        ssid = (meta_lines[1].strip() if len(meta_lines) >= 2 else "") or name
+        bound_iface = meta_lines[2].strip() if len(meta_lines) >= 3 else ""
         if bound_iface == "--":
             bound_iface = ""
         profiles.append(

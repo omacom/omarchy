@@ -142,7 +142,7 @@ Panel {
   // Keyboard focus zone for the panel. j/k crosses row boundaries:
   // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks. h/l move
   // within header actions, band pills, or DNS providers.
-  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "wifi"
+  property string focusSection: "dns"  // "header" | "hotspot" | "portal" | "band" | "dns" | "wifi"
   property int headerIndex: 0
   readonly property bool canDisconnect: !!connectedWifiNetwork
   readonly property bool headerHasDisconnect: false
@@ -155,6 +155,13 @@ Panel {
   readonly property int speedHeaderIndex: canRunSpeedTest ? (canShareWifi ? 1 : 0) : -1
   readonly property int toggleHeaderIndex: canToggleWifi ? (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) : -1
   readonly property int headerActionCount: (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) + (canToggleWifi ? 1 : 0)
+  property var hotspotStatus: ({})
+  property string hotspotError: ""
+  property bool hotspotRefreshPending: false
+  property int hotspotIndex: 0
+  readonly property bool canManageHotspot: networkManagerAvailable && Networking.wifiEnabled && !!wifiDevice
+  readonly property bool showHotspot: canManageHotspot && !!hotspotStatus.interface
+  onShowHotspotChanged: if (!showHotspot && focusSection === "hotspot") focusSection = "dns"
   readonly property bool qrHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === qrHeaderIndex
   readonly property bool speedHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === speedHeaderIndex
   readonly property bool toggleHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === toggleHeaderIndex
@@ -241,6 +248,7 @@ Panel {
     function hide() { root.close() }
     function toggle() { root.toggle() }
     function toggleNetwork() { root.toggleNetwork() }
+    function refreshHotspot() { root.refreshHotspot() }
     // Compat routes for configs that summon the centered cards through the
     // network target; both cards are their own plugins now.
     function showQr() { root.summonWifiQr(true) }
@@ -253,6 +261,65 @@ Panel {
     if (headerIndex === qrHeaderIndex) summonWifiQr()
     else if (headerIndex === speedHeaderIndex) summonSpeedTest()
     else if (headerIndex === toggleHeaderIndex) toggleNetwork()
+  }
+
+  function refreshHotspot() {
+    if (!opened || !canManageHotspot) return
+    // A change during a running status read would otherwise be lost.
+    if (hotspotProcess.running) hotspotRefreshPending = true
+    else runHotspot("status", "")
+  }
+
+  function runHotspot(action, iface) {
+    hotspotProcess.action = action
+    hotspotProcess.command = ["omarchy-network-hotspot", action, iface]
+    hotspotProcess.running = true
+  }
+
+  function configureHotspot() {
+    if (!showHotspot || hotspotProcess.running) return
+    const iface = hotspotStatus.interface
+    root.close()
+    Quickshell.execDetached(["omarchy-launch-tui", "--app-id=TUI.float", "--title=" + Commons.I18n.t("network.hotspot"),
+      Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-network-hotspot", "configure", iface])
+  }
+
+  function toggleHotspot() {
+    if (!showHotspot || hotspotProcess.running || busy) return
+    if (!hotspotStatus.exists) {
+      configureHotspot()
+      return
+    }
+    hotspotError = ""
+    runHotspot(hotspotStatus.active ? "stop" : "start", hotspotStatus.interface)
+  }
+
+  function setHotspotCursor(index) {
+    cursorActive = true
+    focusSection = "hotspot"
+    hotspotIndex = index
+  }
+
+  Process {
+    id: hotspotProcess
+    property string action: ""
+    stdout: StdioCollector { id: hotspotOutput; waitForEnd: true }
+    onExited: function(code) {
+      if (root.hotspotRefreshPending) {
+        root.hotspotRefreshPending = false
+        Qt.callLater(root.refreshHotspot)
+      }
+      if (action !== "status") {
+        if (code !== 0) root.hotspotError = Commons.I18n.t("network.hotspotFailed")
+        root.refresh()
+        return
+      }
+      try {
+        root.hotspotStatus = code === 0 ? JSON.parse(hotspotOutput.text) : ({})
+      } catch (_) {
+        root.hotspotStatus = ({})
+      }
+    }
   }
 
   function setHeaderCursor(index) {
@@ -427,6 +494,20 @@ Panel {
 
     if (selectedIndex < 0 || selectedIndex >= wifiNetworks.length || !canForgetNetwork(wifiNetworks[selectedIndex])) {
       wifiActionFocused = false
+    }
+  }
+
+  onCanManageHotspotChanged: if (canManageHotspot) refreshHotspot()
+
+  // Something else can start or stop the hotspot while the panel is open.
+  // A hotspot beside Wi-Fi adds and removes its own interface.
+  onNetworkDevicesChanged: Qt.callLater(refreshHotspot)
+  Instantiator {
+    model: root.networkDevices
+    delegate: Connections {
+      required property var modelData
+      target: modelData
+      function onStateChanged() { Qt.callLater(root.refreshHotspot) }
     }
   }
 
@@ -628,6 +709,7 @@ Panel {
   }
 
   function refresh(scanWifi) {
+    refreshHotspot()
     checkConnectivity()
     if (scanWifi === undefined) scanWifi = false
     if (!detailsProc.running) detailsProc.running = true
@@ -1346,15 +1428,29 @@ Panel {
             if (dy > 0) {
               if (root.hasCaptivePortal) {
                 root.focusSection = "portal"
-              } else if (root.canSelectBand) {
-                root.focusSection = "band"
-                root.bandAutoFocused = true
+              } else if (root.showHotspot) {
+                root.focusSection = "hotspot"
+                root.hotspotIndex = 0
               } else {
-                root.focusSection = "dns"
+                root.focusSection = root.canSelectBand ? "band" : "dns"
+                root.bandAutoFocused = true
               }
             }
           } else if (root.focusSection === "portal") {
             if (dy < 0 && root.headerActionCount > 0) {
+              root.focusSection = "header"
+              root.headerIndex = 0
+            } else if (dy > 0 && root.showHotspot) {
+              root.focusSection = "hotspot"
+              root.hotspotIndex = 0
+            } else if (dy > 0) {
+              root.focusSection = root.canSelectBand ? "band" : "dns"
+              root.bandAutoFocused = true
+            }
+          } else if (root.focusSection === "hotspot") {
+            if (dy < 0 && root.hasCaptivePortal) {
+              root.focusSection = "portal"
+            } else if (dy < 0 && root.headerActionCount > 0) {
               root.focusSection = "header"
               root.headerIndex = 0
             } else if (dy > 0) {
@@ -1367,6 +1463,8 @@ Panel {
             if (dy < 0) {
               if (!root.bandAutoFocused) {
                 root.bandAutoFocused = true
+              } else if (root.showHotspot) {
+                root.focusSection = "hotspot"
               } else if (root.hasCaptivePortal) {
                 root.focusSection = "portal"
               } else if (root.headerActionCount > 0) {
@@ -1386,6 +1484,8 @@ Panel {
               if (root.canSelectBand) {
                 root.focusSection = "band"
                 root.bandAutoFocused = !root.bandPillsVisible
+              } else if (root.showHotspot) {
+                root.focusSection = "hotspot"
               } else if (root.hasCaptivePortal) {
                 root.focusSection = "portal"
               } else if (root.headerActionCount > 0) {
@@ -1408,6 +1508,7 @@ Panel {
         }
         if (dx !== 0) {
           if (root.focusSection === "header") root.selectHeaderByDelta(dx)
+          else if (root.focusSection === "hotspot") root.hotspotIndex = dx > 0 ? 1 : 0
           else if (root.focusSection === "band") { if (!root.bandAutoFocused) root.selectBandByDelta(dx) }
           else if (root.focusSection === "dns") root.selectDnsByDelta(dx)
           else if (root.focusSection === "wifi") root.selectWifiActionByDelta(dx)
@@ -1416,6 +1517,10 @@ Panel {
       onActivateRequested: {
         if (root.cursorActive) {
           if (root.focusSection === "header") root.activateHeader()
+          else if (root.focusSection === "hotspot") {
+            if (root.hotspotIndex === 0) root.configureHotspot()
+            else root.toggleHotspot()
+          }
           else if (root.focusSection === "portal") root.openCaptivePortal()
           else if (root.focusSection === "band") root.activateBand()
           else if (root.focusSection === "dns") root.activateDns()
@@ -1594,6 +1699,79 @@ Panel {
           root.focusSection = "portal"
         }
         onClicked: root.openCaptivePortal()
+      }
+
+      Item {
+        visible: root.showHotspot
+        width: parent.width
+        implicitHeight: Math.max(hotspotLabel.implicitHeight, hotspotControls.implicitHeight)
+
+        Column {
+          id: hotspotLabel
+          anchors.left: parent.left
+          anchors.right: hotspotControls.left
+          anchors.rightMargin: Style.space(12)
+          anchors.verticalCenter: parent.verticalCenter
+
+          Text {
+            textFormat: Text.PlainText
+            text: Commons.I18n.t("network.hotspot")
+            color: root.bar.foreground
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
+          }
+
+          Text {
+            width: parent.width
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            readonly property string band: root.hotspotStatus.band === "auto"
+              ? Commons.I18n.t("network.hotspotAutoBand")
+              : Commons.I18n.t("network.hotspotBand").arg(root.hotspotStatus.band === "a"
+                  ? Commons.I18n.formatNumber(5, 0) : Commons.I18n.formatNumber(2.4, 1))
+            readonly property string state: root.hotspotStatus.active ? Commons.I18n.t("network.hotspotOn") : Commons.I18n.t("network.hotspotOff")
+            text: root.hotspotError || (root.hotspotStatus.exists
+              ? [root.hotspotStatus.ssid, band, state].join(" · ")
+              : Commons.I18n.t("network.hotspotNotConfigured"))
+            color: root.hotspotError ? root.bar.urgent : root.bar.foreground
+            opacity: root.hotspotError ? 1 : 0.65
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+        }
+
+        RowLayout {
+          id: hotspotControls
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(8)
+
+          PanelActionButton {
+            iconText: "󰒓"
+            tooltipText: Commons.I18n.t("network.hotspotConfigure")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+            hasCursor: root.cursorActive && root.focusSection === "hotspot" && root.hotspotIndex === 0
+            onHovered: function(on) { if (on) root.setHotspotCursor(0) }
+            onClicked: root.configureHotspot()
+          }
+
+          ToggleSwitch {
+            id: hotspotSwitch
+            checked: !!root.hotspotStatus.active
+            busy: hotspotProcess.running || root.busy
+            foreground: root.bar.foreground
+            hasCursor: root.cursorActive && root.focusSection === "hotspot" && root.hotspotIndex === 1
+            onHovered: function(on) { if (on) root.setHotspotCursor(1) }
+            onToggled: root.toggleHotspot()
+
+            PanelToolTip {
+              visible: hotspotSwitch.containsMouse
+              text: root.hotspotStatus.active ? Commons.I18n.t("network.hotspotStop") : Commons.I18n.t("network.hotspotStart")
+              fontFamily: root.bar.fontFamily
+            }
+          }
+        }
       }
 
       // Connection details: transfer metrics first, then IP/Gateway.

@@ -119,3 +119,23 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel hotspot-refresh
+cat >"$stage/bin/omarchy-network-hotspot" <<'SH'
+#!/bin/bash
+printf '%s\n' "$1" >> "$NETWORK_TEST_WIFI_LOG"
+active=true
+if [[ -e $HOME/hotspot-stopped ]]; then
+  # The first read after the change still sees the old state.
+  if [[ ! -e $HOME/hotspot-read ]]; then
+    touch "$HOME/hotspot-read"
+    sleep 0.4
+  else
+    active=false
+  fi
+fi
+printf '{"interface":"test-wifi","exists":true,"ssid":"Test","band":"auto","active":%s}\n' "$active"
+SH
+chmod +x "$stage/bin/omarchy-network-hotspot"
+run_panel "network hotspot refresh"
+pass "network hotspot switch follows changes made outside the panel, including during a status read"
