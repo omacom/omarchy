@@ -81,7 +81,7 @@ fi
 # miss), 2 when the keyring couldn't be asked (it says why on stderr).
 gemini_in_keyring() {
   local error
-  if error=$(secret-tool lookup service gemini username antigravity 2>&1 >/dev/null); then
+  if error=$(secret-tool lookup service gemini username "$1" 2>&1 >/dev/null); then
     return 0
   elif [[ -z $error ]]; then
     return 1
@@ -99,21 +99,26 @@ claude | codex | grok)
   [[ $(jq -r .last <<<"$account") == "true" ]] || hides=false
   ;;
 agy)
-  # agy keeps its sign-in in the keyring, or in a file where there's none,
-  # and has no logout of its own.
-  gemini_in_keyring
-  keyring=$?
-  if (( keyring == 2 )); then
-    echo "Couldn't check the keyring for Gemini's sign-in." >&2
-    exit 1
-  elif (( keyring == 0 )); then
-    secret-tool clear service gemini username antigravity 2>/dev/null
-    gemini_in_keyring
+  # Check both keyring entries before deleting anything.
+  keyring_users=()
+  for username in antigravity-unified antigravity; do
+    gemini_in_keyring "$username"
+    case $? in
+    0) keyring_users+=("$username") ;;
+    2)
+      echo "Couldn't check the keyring for Gemini's sign-in." >&2
+      exit 1
+      ;;
+    esac
+  done
+  for username in "${keyring_users[@]}"; do
+    secret-tool clear service gemini username "$username" 2>/dev/null
+    gemini_in_keyring "$username"
     if (( $? != 1 )); then
       echo "Couldn't clear Gemini's sign-in from the keyring." >&2
       exit 1
     fi
-  fi
+  done
   rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
   ;;
 muse) muse logout >/dev/null || exit 1 ;;
