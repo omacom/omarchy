@@ -376,6 +376,30 @@ check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the laptop falls back to on
 ' || fail "a workspace an unplug left elsewhere comes home on its key"
 pass "a workspace an unplug left elsewhere comes home on its key"
 
+run_lua reclaim_empty '
+plug("DP-1", 0, "Dell", 1)
+plug("DP-2", 1, "LG", 2)
+plug("DP-3", 2, "ASUS", 21)
+world.focused = "DP-1"
+local m = load_module()
+
+hl.dispatch(m.focus(2))
+check(shows("DP-1") == 2 and on(2) == "DP-1" and world.focused == "DP-1", "an empty workspace is recreated on its own monitor")
+check(shows("DP-2") == 11 and shows("DP-3") == 21, "the other monitors show their own workspaces")
+
+hl.dispatch(m.focus(1))
+hl.dispatch(hl.dsp.focus({ monitor = "DP-2" }))
+hl.dispatch(hl.dsp.focus({ workspace = "2" }))
+hl.dispatch(hl.dsp.focus({ monitor = "DP-1" }))
+window("0xa", 1)
+world.active_window = "0xa"
+
+hl.dispatch(m.move_window(2, false))
+check(world.windows["0xa"].workspace == 2 and on(2) == "DP-1", "a window moves to the empty workspace on its own monitor")
+check(shows("DP-1") == 1 and world.focused == "DP-1", "a silent move leaves focus on the original workspace")
+' || fail "reclaiming an empty workspace keeps focus on its monitor"
+pass "reclaiming an empty workspace keeps focus on its monitor"
+
 run_lua reclaim_monitorless '
 plug("DP-1", 0, "Dell", 1)
 world.focused = "DP-1"
