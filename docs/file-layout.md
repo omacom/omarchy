@@ -178,7 +178,7 @@ A platform's runtime package (omarchy-mac on Apple Silicon, say) adds its deskto
 ```
 /usr/share/omarchy-platform/
   displays.conf                backlight and DDC hints for the display commands (below)
-  key-names                    "<keysym> <name>" lines the keybindings menu shows in place of keysyms
+  key-names                    "<keysym> <name>" lines the keybindings menu shows in place of keysyms, or "<keysym> -" to omit keys the keyboard lacks
   display-cutouts.json         camera cutouts the top bar keeps out of (see omarchy-shell.md)
   keyrings                     signing keyring packages of the repositories the platform adds, one per line
   audio.json                   audio processing nodes the audio panel and microphone widget leave out (below)
