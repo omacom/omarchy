@@ -732,6 +732,7 @@ promoted)
     offer_reboot
     ;;
   finishNoPackage) echo "The omarchy-boot-systemd package wasn't in the boot store." ;;
+  finishInvalidHooks) echo "The mkinitcpio hook configuration blocked the switch. See journalctl -u omarchy-boot-confirm for what to fix." ;;
   finishInstallFailed)
     echo "Installing omarchy-boot-systemd failed. See journalctl -u omarchy-boot-confirm."
     if [[ -e $TEST_ROOT/var/lib/pacman/db.lck ]]; then

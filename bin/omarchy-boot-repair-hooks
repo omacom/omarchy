@@ -1,0 +1,153 @@
+#!/bin/bash
+
+# omarchy:summary=Replace a stock pre-package omarchy_hooks.conf with the packaged drop-in
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Pre-package Omarchy installs wrote /etc/mkinitcpio.conf.d/omarchy_hooks.conf
+# directly with a full HOOKS=(... btrfs-overlayfs) line. When omarchy-settings
+# later took ownership of that backup=() file, pacman preserved the old copy and
+# wrote the current drop-in as omarchy_hooks.conf.pacnew. Because it sorts after
+# 00-omarchy-hooks.conf, the stale line clobbers the 4.6 baseline and breaks
+# every mkinitcpio build once switching to systemd-boot removes
+# limine-mkinitcpio-hook.
+#
+# Promote omarchy_hooks.conf.pacnew only when omarchy_hooks.conf matches one of
+# Omarchy's own unmodified pre-package files and the resulting config is valid,
+# then rebuild boot images. Leave user-customized files alone and warn if they
+# still reference a missing btrfs-overlayfs hook.
+
+set -euo pipefail
+
+CONF_FILE=${OMARCHY_MKINITCPIO_CONF:-/etc/mkinitcpio.conf}
+CONF_DIR=${OMARCHY_MKINITCPIO_CONF_DIR:-/etc/mkinitcpio.conf.d}
+INITCPIO_DIRS=${OMARCHY_INITCPIO_INSTALL_DIRS:-/etc/initcpio/install:/usr/lib/initcpio/install}
+REBUILD_PENDING=${OMARCHY_HOOKS_REBUILD_PENDING:-/var/lib/omarchy/migrations/omarchy-boot-repair-hooks.rebuild-pending}
+MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}
+
+readonly STOCK_HOOKS_LINE='HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap consolefont block encrypt filesystems fsck btrfs-overlayfs)'
+readonly STOCK_VCONSOLE_LINE='FILES+=(/etc/vconsole.conf)'
+readonly STOCK_THUNDERBOLT_LINE='MODULES=(thunderbolt)'
+
+as_root() {
+  if ((EUID == 0)); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+is_stock_prepackage_hooks_conf() {
+  local file=$1 conf_dir=${2:-$CONF_DIR} content
+  [[ -f $file && ! -L $file ]] || return 1
+  content=$(awk 'NF { print }' "$file") || return 1
+  case $content in
+  "$STOCK_HOOKS_LINE" | \
+  "$STOCK_HOOKS_LINE"$'\n'"$STOCK_VCONSOLE_LINE")
+    return 0
+    ;;
+  "$STOCK_THUNDERBOLT_LINE"$'\n'"$STOCK_HOOKS_LINE" | \
+  "$STOCK_THUNDERBOLT_LINE"$'\n'"$STOCK_HOOKS_LINE"$'\n'"$STOCK_VCONSOLE_LINE")
+    [[ -f $conf_dir/thunderbolt_module.conf ]]
+    return
+    ;;
+  esac
+  return 1
+}
+
+btrfs_overlayfs_installed() {
+  local dir
+  local -a dirs=()
+  IFS=: read -ra dirs <<<"$INITCPIO_DIRS"
+  for dir in "${dirs[@]}"; do
+    [[ -n $dir && -f $dir/btrfs-overlayfs ]] && return 0
+  done
+  return 1
+}
+
+# Revalidate stock content and non-symlink state inside root before staging,
+# and write the pending rebuild marker right before atomic rename so a failed
+# copy or interrupted sudo never leaves a stale rebuild marker behind.
+promote_pacnew() {
+  local hooks_conf=$1 pacnew=$2
+  as_root env \
+    STOCK_HOOKS_LINE="$STOCK_HOOKS_LINE" \
+    STOCK_VCONSOLE_LINE="$STOCK_VCONSOLE_LINE" \
+    STOCK_THUNDERBOLT_LINE="$STOCK_THUNDERBOLT_LINE" \
+    bash -euo pipefail -c "$(declare -f is_stock_prepackage_hooks_conf)"'
+      hooks_conf=$1 pacnew=$2 rebuild_pending=$3 conf_dir=$4
+      is_stock_prepackage_hooks_conf "$hooks_conf" "$conf_dir" || exit 1
+      [[ -f $pacnew && ! -L $pacnew && -s $pacnew ]] || exit 1
+      tmp=$(mktemp "$conf_dir/.omarchy_hooks.conf.tmp.XXXXXX")
+      marker_created=0
+      cleanup() {
+        rm -f "$tmp"
+        ((marker_created)) && rm -f "$rebuild_pending"
+      }
+      trap cleanup EXIT
+      cp -- "$pacnew" "$tmp"
+      chmod 0644 "$tmp"
+      if [[ ! -e $rebuild_pending ]]; then
+        install -Dm644 /dev/null "$rebuild_pending"
+        marker_created=1
+      fi
+      mv -f "$tmp" "$hooks_conf"
+      trap - EXIT
+      rm -f "$pacnew"
+    ' -- "$hooks_conf" "$pacnew" "$REBUILD_PENDING" "$CONF_DIR"
+}
+
+rebuild_boot_images() {
+  local backends
+  backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
+  if [[ -n $backends && $backends != "none" ]]; then
+    as_root omarchy-boot-rebuild
+  elif [[ -x $MKINITCPIO ]]; then
+    as_root "$MKINITCPIO" -P
+  fi
+}
+
+hooks_conf=$CONF_DIR/omarchy_hooks.conf
+pacnew=$CONF_DIR/omarchy_hooks.conf.pacnew
+baseline=$CONF_DIR/00-omarchy-hooks.conf
+need_rebuild=0
+promoted=0
+
+if [[ -e $REBUILD_PENDING ]]; then
+  need_rebuild=1
+fi
+
+if is_stock_prepackage_hooks_conf "$hooks_conf"; then
+  if [[ -f $baseline ]] && grep -q 'omarchy-restore' "$baseline" && grep -q 'omarchy-snapshot-overlay' "$baseline" &&
+    [[ -f $pacnew && ! -L $pacnew && -s $pacnew ]] && ! grep -qw 'btrfs-overlayfs' "$pacnew"; then
+    preview=$(omarchy-boot-mkinitcpio-hooks "$CONF_FILE" "$CONF_DIR" "$pacnew" 2>/dev/null || true)
+    if [[ " $preview " != *" btrfs-overlayfs "* && " $preview " == *" omarchy-restore "* && " $preview " == *" omarchy-snapshot-overlay "* ]]; then
+      promote_pacnew "$hooks_conf" "$pacnew"
+      echo "Replaced pre-package $hooks_conf with $pacnew"
+      need_rebuild=1
+      promoted=1
+    fi
+  fi
+fi
+
+if ((!promoted)) && ! btrfs_overlayfs_installed; then
+  if ! hooks=$(omarchy-boot-mkinitcpio-hooks "$CONF_FILE" "$CONF_DIR" 2>/dev/null); then
+    if [[ -f $pacnew ]]; then
+      echo "Note: Could not check the effective mkinitcpio HOOKS. Review $CONF_FILE and $CONF_DIR/*.conf before merging $pacnew." >&2
+    fi
+  elif [[ " $hooks " == *" btrfs-overlayfs "* ]]; then
+    if [[ -f $pacnew ]]; then
+      echo "Note: $hooks_conf was not replaced automatically and effective mkinitcpio HOOKS still include btrfs-overlayfs, which is no longer installed. Merge $pacnew into $hooks_conf (or remove btrfs-overlayfs) and run sudo omarchy-boot-rebuild." >&2
+    else
+      echo "Note: effective mkinitcpio HOOKS still include btrfs-overlayfs, which is no longer installed. Remove btrfs-overlayfs from $CONF_DIR and run sudo omarchy-boot-rebuild." >&2
+    fi
+  fi
+fi
+
+if ((need_rebuild)); then
+  if ! rebuild_boot_images; then
+    echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again." >&2
+    exit 1
+  fi
+  as_root rm -f "$REBUILD_PENDING"
+fi

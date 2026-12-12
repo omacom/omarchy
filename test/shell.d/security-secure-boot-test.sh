@@ -462,6 +462,13 @@ grep -qx "omarchy-boot-switch --apply" "$test_dir/finish-failed.calls" &&
 grep -qx "omarchy-boot-secure --check" "$test_dir/finish-failed.calls" ||
   fail "a retry that finishes the switch carries on with the Secure Boot setup"
 
+root="$test_dir/finish-invalid-hooks/root"
+mkdir -p "$root/var/lib/omarchy/boot"
+printf 'phase=promoted\ntrial_boot_id=boot-id-0\nnotice_key=finishInvalidHooks\nnotice_boot=boot-id-1\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case finish-invalid-hooks FAKE_CONFIRM_ANSWERS=no 2>&1) || true
+grep -Fq "The mkinitcpio hook configuration blocked the switch" <<<"$out" ||
+  fail "a switch blocked before installation names the hook configuration" "$out"
+
 # A notice an earlier boot left is not this boot's: a stale finishInterrupted
 # must not bring the reboot offer back.
 root="$test_dir/stale-notice/root"

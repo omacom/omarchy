@@ -65,6 +65,8 @@ TOP=/run/omarchy-boot/top
 MACHINE_ID_FILE=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
 BOOT_ID_FILE=${OMARCHY_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
 PACMAN_HOOKS_DIR=${OMARCHY_BOOT_PACMAN_HOOKS:-/etc/pacman.d/hooks}
+MKINITCPIO_CONF=${OMARCHY_MKINITCPIO_CONF:-/etc/mkinitcpio.conf}
+MKINITCPIO_CONF_DIR=${OMARCHY_MKINITCPIO_CONF_DIR:-/etc/mkinitcpio.conf.d}
 SNAPSHOTS=/.snapshots
 
 die() {
@@ -295,6 +297,29 @@ machine_fits() {
   [[ $fstype == "btrfs" ]] || snapshot_boot || problem "The root filesystem isn't the btrfs @ subvolume Omarchy installs."
 }
 
+check_mkinitcpio_hooks() {
+  if ! grep -q 'omarchy-restore' "$MKINITCPIO_CONF_DIR/00-omarchy-hooks.conf" 2>/dev/null; then
+    problem "This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first."
+    return 0
+  fi
+
+  local hooks pacnew_hint=""
+  if ! hooks=$(omarchy-boot-mkinitcpio-hooks "$MKINITCPIO_CONF" "$MKINITCPIO_CONF_DIR"); then
+    problem "Could not read effective mkinitcpio HOOKS from $MKINITCPIO_CONF and $MKINITCPIO_CONF_DIR/*.conf."
+    return 0
+  fi
+
+  if [[ -f $MKINITCPIO_CONF_DIR/omarchy_hooks.conf.pacnew ]]; then
+    pacnew_hint=" Replace or merge $MKINITCPIO_CONF_DIR/omarchy_hooks.conf with $MKINITCPIO_CONF_DIR/omarchy_hooks.conf.pacnew."
+  fi
+
+  if [[ " $hooks " == *" btrfs-overlayfs "* ]]; then
+    problem "Effective mkinitcpio HOOKS still include btrfs-overlayfs, which switching to systemd-boot removes with limine-mkinitcpio-hook.${pacnew_hint}"
+  elif [[ " $hooks " != *" omarchy-restore "* || " $hooks " != *" omarchy-snapshot-overlay "* ]]; then
+    problem "Effective mkinitcpio HOOKS are missing omarchy-snapshot-overlay or omarchy-restore.${pacnew_hint}"
+  fi
+}
+
 snapshot_boot() {
   grep -qE '(^| )rootflags=([^ ]*,)?subvol=/?@/[.]snapshots/[0-9]+/snapshot( |,|$)' /proc/cmdline
 }
@@ -336,9 +361,7 @@ preflight() {
   [[ ! -e ${OMARCHY_PROVISIONING_KEY:-/etc/omarchy/provisioning.key} ]] || problem "Finish setting up the machine's owner first."
   [[ ! -e /var/lib/pacman/db.lck ]] || problem "A package transaction is running."
 
-  if ! grep -q 'omarchy-restore' /etc/mkinitcpio.conf.d/00-omarchy-hooks.conf 2>/dev/null; then
-    problem "This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first."
-  fi
+  check_mkinitcpio_hooks
 
   # Room for a boot image per kernel plus staging copies on the ESP, and the
   # stored images on the root.
@@ -741,6 +764,13 @@ finalize() {
     local package
     package=$(cached_package)
     [[ -n $package ]] || { notice finishNoPackage; return 1; }
+    problems=()
+    check_mkinitcpio_hooks
+    if ((${#problems[@]})); then
+      printf '%s\n' "${problems[@]}" >&2
+      notice finishInvalidHooks
+      return 1
+    fi
     # Recorded before the transaction: once it has started, Limine may be
     # gone, and revert must not run.
     state_set final_step packages-started
