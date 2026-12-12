@@ -1,6 +1,7 @@
 ---
 name: everything-skills
-description: Find task-specific skills and composition plans in the locally installed Everything Skills catalog. Use when asked to discover skills, combine methods into a workflow, inspect prerequisites, or read a catalog skill's instructions and resources.
+description: >
+  Find task-specific skills and composition plans in the locally installed Everything Skills catalog. Use when asked to discover skills, combine methods into a workflow, inspect prerequisites, or read a catalog skill's instructions and resources.
 ---
 
 # Everything Skills catalog
