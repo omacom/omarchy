@@ -87,23 +87,23 @@ const appLibraryRoot = {
   beginLaunchFeedback() {},
   terminalCommand() { return [] }
 }
-const launch = new Function('desktopId', 'name', 'root', 'DesktopEntries', 'Util', 'Color', launchBody)
+const launch = new Function('desktopId', 'name', 'root', 'DesktopEntries', 'Util', 'Commons', launchBody)
 const desktopEntries = { byId(id) { return { id } } }
 const util = { execArgv(argv) { launches.push(argv) } }
-launch('org.example.App', 'Example App', appLibraryRoot, desktopEntries, util, { mode: 'light' })
+launch('org.example.App', 'Example App', appLibraryRoot, desktopEntries, util, { Color: { mode: 'light' } })
 assertDeepEqual(
   launches.pop(),
   ['env', 'XCURSOR_THEME=capitaine-cursors', 'uwsm-app', '--', 'gtk-launch', '--', 'org.example.App.desktop'],
   'Apps launches inherit the cursor variant for light themes'
 )
-launch('org.example.App', 'Example App', appLibraryRoot, desktopEntries, util, { mode: 'dark' })
+launch('org.example.App', 'Example App', appLibraryRoot, desktopEntries, util, { Color: { mode: 'dark' } })
 assertDeepEqual(
   launches.pop(),
   ['env', 'XCURSOR_THEME=capitaine-cursors-light', 'uwsm-app', '--', 'gtk-launch', '--', 'org.example.App.desktop'],
   'Apps launches inherit the cursor variant for dark themes'
 )
 appLibraryRoot.terminalCommand = () => ['nvim', '/tmp/document.txt']
-launch('org.omarchy.nvim', 'Neovim', appLibraryRoot, desktopEntries, util, { mode: 'dark' })
+launch('org.omarchy.nvim', 'Neovim', appLibraryRoot, desktopEntries, util, { Color: { mode: 'dark' } })
 assertDeepEqual(
   launches.pop(),
   ['env', 'XCURSOR_THEME=capitaine-cursors-light', 'omarchy-launch-tui', 'nvim', '/tmp/document.txt'],

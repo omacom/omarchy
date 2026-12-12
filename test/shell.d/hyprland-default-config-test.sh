@@ -138,7 +138,11 @@ trap 'rm -rf "$tmpdir"' EXIT
 check_startup_cursor_theme() {
   local mode="$1" expected="$2" home="$tmpdir/cursor home '$1"
   mkdir -p "$home/.local/state/omarchy/current/theme"
-  printf 'mode = "%s"\n' "$mode" >"$home/.local/state/omarchy/current/theme/colors.toml"
+  if [[ $mode == "bg-light" ]]; then
+    printf 'bg = "#ffffff"\n' >"$home/.local/state/omarchy/current/theme/colors.toml"
+  else
+    printf 'mode = "%s"\n' "$mode" >"$home/.local/state/omarchy/current/theme/colors.toml"
+  fi
 
   OMARCHY_PATH="$ROOT" HOME="$home" XDG_STATE_HOME="$home/.local/state" \
     CURSOR_EXPECTED="$expected" PATH="$ROOT/bin:$PATH" lua - <<'LUA'
@@ -161,6 +165,7 @@ LUA
 
 check_startup_cursor_theme light capitaine-cursors
 check_startup_cursor_theme dark capitaine-cursors-light
+check_startup_cursor_theme bg-light capitaine-cursors
 pass "Hyprland startup chooses the Capitaine cursor variant for the current theme"
 
 fresh_home="$tmpdir/fresh-home"

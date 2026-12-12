@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import "AppSearch.js" as AppSearch
 
 // Shared desktop-application library: the sorted entry list with hidden-entry
@@ -136,7 +137,7 @@ Item {
     var id = String(desktopId || "")
     if (!id) return
     root.beginLaunchFeedback(name)
-    var cursorTheme = Color.mode === "dark" ? "capitaine-cursors-light" : "capitaine-cursors"
+    var cursorTheme = Commons.Color.mode === "dark" ? "capitaine-cursors-light" : "capitaine-cursors"
     var launchEnvironment = ["env", "XCURSOR_THEME=" + cursorTheme]
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and

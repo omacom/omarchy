@@ -23,7 +23,7 @@ if mode ~= "light" and mode ~= "dark" then
     marker:close()
     mode = "light"
   else
-    local background = colors.background or colors.color0
+    local background = colors.background or colors.bg or colors.color0
     if background == "color0" then background = colors.color0 end
     if type(background) == "string" and background:match("^#%x%x%x%x%x%x$") then
       local hex = background:sub(2)
