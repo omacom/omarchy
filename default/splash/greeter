@@ -19,8 +19,19 @@ while IFS='=' read -r key value; do
   esac
 done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf)
 
-# The greeter user has no home of its own to keep caches and state in.
-export XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache XDG_STATE_HOME=$XDG_RUNTIME_DIR/state XDG_DATA_HOME=$XDG_RUNTIME_DIR/data
+# The greeter account has / as its home. Keep its writable paths in the runtime directory.
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  mkdir -m 0700 -p "$XDG_RUNTIME_DIR/home"
+  export HOME=$XDG_RUNTIME_DIR/home
+  export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+  export XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache
+  export XDG_STATE_HOME=$XDG_RUNTIME_DIR/state
+  export XDG_DATA_HOME=$XDG_RUNTIME_DIR/data
+fi
+# Keep the greeter from starting desktop targets and portals in its systemd user session.
+export HYPRLAND_NO_SD_VARS=1
+export QT_NO_XDG_DESKTOP_PORTAL=1
+unset QT_QPA_PLATFORMTHEME
 
 # aquamarine keeps whatever a display shows rather than set its mode, which is
 # the boot splash's picture only while omarchy-splash-hold.service says so.
