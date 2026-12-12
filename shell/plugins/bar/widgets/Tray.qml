@@ -2,6 +2,7 @@ import Quickshell
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import Quickshell.Io
 import Quickshell.Services.SystemTray
 import qs.Commons
 import qs.Commons as Commons
@@ -288,6 +289,124 @@ BarWidget {
       : { x: span.start, y: 0, width: span.length, height: barSize }
   }
 
+  // The open drawer grows the tray toward the neighbouring section and can
+  // slide over its widgets. A fill behind it keeps both readable, in the
+  // color the bar shows under the chevron, so it reads as more of the bar
+  // rather than a box on it, and fading out past each end of the drawer.
+  //
+  // An opaque bar shows its own background there. A glassy or clear one
+  // shows what Hyprland draws behind it (the wallpaper, blurred and tinted on
+  // a glassy bar), which the shell can't see, so the color is read off the
+  // screen with grim, from the bar's margins beside the chevron, which the
+  // drawer's icons never cover. Only on the user's hover, never while idle: when
+  // the drawer opens with no reading for the bar's current look, and again
+  // as it finishes closing, so the next open has a fresh one at once.
+  component DrawerBackdrop: Item {
+    id: backdrop
+
+    property Item chevron: null
+    readonly property var bar: root.bar
+    readonly property real reveal: root.revealProgress
+    readonly property real feather: Style.space(12)
+    readonly property color barColor: bar ? bar.background : Commons.Color.bar.background
+    readonly property string look: !bar ? "" : bar.transparent ? "clear" : bar.glassy ? "glassy" : "opaque"
+    readonly property bool seeThrough: look === "clear" || look === "glassy" || barColor.a < 1
+    property color sampled: "transparent"
+    property bool haveSample: false
+    // A reading in flight when the console starts to cover the bar would
+    // catch the console's fill rather than what the bar shows without it.
+    property bool discardReading: false
+    readonly property color base: seeThrough ? sampled : barColor
+    // The Quake console fills a see-through bar with the theme background.
+    readonly property real consoleBlend: bar && bar.consoleBlend !== undefined ? bar.consoleBlend : 0
+    readonly property color fill: Qt.rgba(
+      base.r + (barColor.r - base.r) * consoleBlend,
+      base.g + (barColor.g - base.g) * consoleBlend,
+      base.b + (barColor.b - base.b) * consoleBlend,
+      1)
+
+    onLookChanged: haveSample = false
+    onConsoleBlendChanged: if (sampler.running) discardReading = true
+    onRevealChanged: {
+      if (!seeThrough) return
+      if (reveal === 0 || !haveSample) sample()
+    }
+
+    function sample() {
+      // The console fills the bar with the theme background, which the
+      // blend above already accounts for: never cache it as the reading.
+      if (!chevron || !bar || sampler.running || consoleBlend > 0) return
+      var win = chevron.QsWindow.window
+      var content = chevron.QsWindow.contentItem
+      if (!win || !win.screen || !content) return
+      // Two small blocks level with the chevron, one in each margin along
+      // the bar's edges, which the centered icons never reach even while
+      // the drawer is sliding open. Their average matches the middle of a
+      // bar the wallpaper shades from one edge to the other.
+      var a = root.vertical
+        ? content.mapFromItem(root, 1, chevron.mapToItem(root, 0, chevron.height / 2).y - 1)
+        : content.mapFromItem(root, chevron.mapToItem(root, chevron.width / 2, 0).x - 1, 1)
+      var b = root.vertical
+        ? content.mapFromItem(root, root.width - 3, chevron.mapToItem(root, 0, chevron.height / 2).y - 1)
+        : content.mapFromItem(root, chevron.mapToItem(root, chevron.width / 2, 0).x - 1, root.height - 3)
+      var size = root.vertical ? "2x3" : "3x2"
+      // The window's place on its screen, from the edge it is anchored to.
+      var wx = win.screen.x + (bar.position === "right" ? win.screen.width - win.width : 0)
+      var wy = win.screen.y + (bar.position === "bottom" ? win.screen.height - win.height : 0)
+      // Captured at scale 1, each block is 6 pixels: the last 18 bytes of
+      // its PPM. The 12 pixels are averaged per channel.
+      sampler.command = ["sh", "-c",
+        "{ grim -s 1 -g \"$1,$2 $5\" -t ppm - | tail -c 18; grim -s 1 -g \"$3,$4 $5\" -t ppm - | tail -c 18; } | od -An -v -tu1 | awk '{for(i=1;i<=NF;i++){s[n%3]+=$i;n++}} END{if(n==36) printf \"%d %d %d\\n\", s[0]/12, s[1]/12, s[2]/12}'",
+        "sh", String(Math.round(wx + a.x)), String(Math.round(wy + a.y)), String(Math.round(wx + b.x)), String(Math.round(wy + b.y)), size]
+      discardReading = false
+      sampler.running = true
+    }
+
+    Process {
+      id: sampler
+      stdout: StdioCollector {
+        waitForEnd: true
+        onStreamFinished: {
+          if (backdrop.discardReading) {
+            backdrop.discardReading = false
+            return
+          }
+          var rgb = String(text).trim().split(/\s+/).map(Number)
+          if (rgb.length !== 3 || rgb.some(function(v) { return !(v >= 0 && v <= 255) })) return
+          backdrop.sampled = Qt.rgba(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, 1)
+          backdrop.haveSample = true
+        }
+      }
+    }
+
+    // Past each end of the drawer, so the drawer itself stays fully filled.
+    Rectangle {
+      id: fillRect
+
+      readonly property real length: (root.vertical ? backdrop.height : backdrop.width) + 2 * backdrop.feather
+      readonly property real edge: length > 0 ? backdrop.feather / length : 0
+      readonly property color solid: backdrop.fill
+      readonly property color clear: Qt.rgba(solid.r, solid.g, solid.b, 0)
+
+      x: root.vertical ? 0 : -backdrop.feather
+      y: root.vertical ? -backdrop.feather : 0
+      width: root.vertical ? backdrop.width : length
+      height: root.vertical ? length : backdrop.height
+      // With no reading yet, a bar the console fills shows the theme
+      // background, which is the fill then.
+      visible: (!backdrop.seeThrough || backdrop.haveSample || backdrop.consoleBlend >= 1) && backdrop.reveal > 0
+      opacity: backdrop.reveal
+
+      gradient: Gradient {
+        orientation: root.vertical ? Gradient.Vertical : Gradient.Horizontal
+        GradientStop { position: 0; color: fillRect.clear }
+        GradientStop { position: fillRect.edge; color: fillRect.solid }
+        GradientStop { position: 1 - fillRect.edge; color: fillRect.solid }
+        GradientStop { position: 1; color: fillRect.clear }
+      }
+    }
+  }
+
   Loader {
     id: trayContent
     anchors.fill: parent
@@ -315,6 +434,11 @@ BarWidget {
 
         HoverHandler {
           onHoveredChanged: root.expanded = hovered
+        }
+
+        DrawerBackdrop {
+          anchors.fill: parent
+          chevron: expandIcon
         }
 
         BarIconButton {
@@ -405,6 +529,11 @@ BarWidget {
 
         HoverHandler {
           onHoveredChanged: root.expanded = hovered
+        }
+
+        DrawerBackdrop {
+          anchors.fill: parent
+          chevron: expandIcon
         }
 
         BarIconButton {
