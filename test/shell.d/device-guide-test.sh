@@ -637,8 +637,10 @@ run_watch
 [[ ! -s $NOTIFY_LOG ]] || fail "a dismissed device is not announced" "$(cat "$NOTIFY_LOG")"
 dismissed_menu=$(HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" detect --menu)
 [[ -z $dismissed_menu ]] || fail "a dismissed device is omitted from --menu" "$dismissed_menu"
+dismissed_other=$(HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" detect --menu-other)
+grep -Fxq $'EPSON L380 Series\t04b8:1120' <<<"$dismissed_other" || fail "a dismissed device moves to --menu-other so it can be re-enabled" "$dismissed_other"
 rm -f "$state"/dismissed-*
-pass "Don't remind me silences a device in both notifications and the menu"
+pass "Don't remind me silences a device in notifications and moves it from --menu to --menu-other"
 
 # x86_64-only options (epsonscan2) are hidden on non-x86 architectures.
 rm -f "$X86_ARCH"

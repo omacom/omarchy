@@ -382,7 +382,7 @@ Item {
       actionFor: function(value) { return "omarchy-kernel set " + Util.shellQuote(value) }
     },
     // Connected devices that still need software, by the name they report;
-    // the value is the device id (or role) omarchy-setup-device takes.
+    // the value is the USB id or platform: key omarchy-setup-device takes.
     "devices": {
       script: "omarchy-device-detect --menu 2>/dev/null",
       icon: "\udb81\udd53",

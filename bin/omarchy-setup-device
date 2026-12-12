@@ -65,7 +65,8 @@ installed() {
 }
 
 open_app() {
-  setsid uwsm-app -- bash -c "$1" >/dev/null 2>&1 &
+  # Close fd 9 so a GUI opened from inside a flock subshell does not hold the lock.
+  setsid uwsm-app -- bash -c "$1" >/dev/null 2>&1 9>&- &
 }
 
 open_url() {
@@ -115,18 +116,14 @@ print_guide() {
 # non-zero exit fails so callers open Print Settings instead of overwriting an
 # existing queue.
 list_queues() {
-  local out err status=0
-  err=$(mktemp)
-  out=$(LC_ALL=C lpstat -v 2>"$err") || status=$?
+  local out status=0
+  out=$(LC_ALL=C lpstat -v 2>&1) || status=$?
   if ((status != 0)); then
-    if grep -qi "no destinations" "$err"; then
-      rm -f "$err"
+    if grep -qi "no destinations" <<<"$out"; then
       return 0
     fi
-    rm -f "$err"
     return 1
   fi
-  rm -f "$err"
   printf '%s\n' "$out"
 }
 
@@ -202,7 +199,11 @@ add_printer_queue() {
 
   mkdir -p "$state_dir"
   (
-    flock 9
+    if ! flock -w 30 9; then
+      echo "Another printer setup is already running. Opening Print Settings to finish."
+      open_app system-config-printer
+      exit 0
+    fi
     if ! queues=$(list_queues); then
       echo "Couldn't read existing CUPS queues. Opening Print Settings to finish."
       open_app system-config-printer
@@ -380,7 +381,7 @@ show_guides() {
       marker=$(dismissed_file "$key")
       if [[ -f $marker ]]; then
         actions+=("Remind me again")
-      else
+      elif [[ $(jq -r '(.ready | not) and .announce' <<<"$device") == "true" ]]; then
         actions+=("Don't remind me")
       fi
     fi

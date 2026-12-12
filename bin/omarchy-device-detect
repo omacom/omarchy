@@ -87,7 +87,7 @@ roles_of() {
     # behind, so a hub or monitor carrying one works without a driver for it.
     # ADB is what a phone offers with USB debugging on, for the developer who
     # turned it on.
-    [[ $class == 11/* || $class == ff/42/01 ]] && continue
+    [[ $class == 11/* || $class == "ff/42/01" ]] && continue
 
     counted=1
     [[ $driver != "-" ]] && bound=1
@@ -97,7 +97,7 @@ roles_of() {
     case $class in
     07/*)
       printer=1
-      [[ $class == 07/01/04 ]] && ipp=1
+      [[ $class == "07/01/04" ]] && ipp=1
       ;;
     06/*) ptp=1 ;;
     0b/*) smartcard=1 ;;
@@ -346,8 +346,6 @@ else
   devices=("$usb_devices_path"/*)
 fi
 
-# A reader the platform drives without USB (see omarchy-hw-fingerprint) is
-# found only by a full scan, and only when no USB reader already stood for it.
 # platform_device <key> <name> <guide>: hardware on no bus this script reads.
 platform_device() {
   local ready=true dismissed=false
@@ -390,7 +388,7 @@ found=$(jq -c --slurpfile catalog "$catalog" \
 # collide with the fixed rows of a submenu.
 case $menu in
 1) jq -r 'select((.ready | not) and (.dismissed | not) and .announce) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
-2) jq -r 'select((.ready | not) and (.dismissed | not) and (.announce | not)) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
+2) jq -r 'select((.ready | not) and ((.announce | not) or .dismissed)) | [.name, (if .id == "" then .key else .id end)] | @tsv' <<<"$found" ;;
 *) printf '%s\n' "$found" ;;
 esac
 
