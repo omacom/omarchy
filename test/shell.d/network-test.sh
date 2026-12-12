@@ -122,6 +122,38 @@ assertDeepEqual(
 )
 assertEqual(network.connectionIcon('wifi', 80), network.wifiIconFor(80), 'network maps wifi icon from signal')
 
+assertEqual(
+  network.parseDefaultRouteKind(
+    'default via 192.0.2.1 dev enp0s4 metric 100\ndefault via 192.0.2.1 dev wlan0 metric 600\n',
+    ['enp0s4'], ['wlan0']
+  ),
+  'ethernet',
+  'network picks lowest-metric ethernet default route over wifi'
+)
+assertEqual(
+  network.parseDefaultRouteKind(
+    'default via 192.0.2.1 dev wlan0 metric 600\ndefault via 192.0.2.1 dev enp0s4 metric 20100\n',
+    ['enp0s4'], ['wlan0']
+  ),
+  'wifi',
+  'network picks wifi when ethernet carries NetworkManager connectivity penalty'
+)
+assertEqual(
+  network.parseDefaultRouteKind(
+    'default dev tailscale0 scope link metric 50\ndefault via 192.0.2.1 dev enp1s0 metric 100\ndefault via 192.0.2.1 dev wlan0 metric 600\n',
+    ['enp0s4', 'enp1s0'], ['wlan0']
+  ),
+  'ethernet',
+  'network ignores VPN tunnel routes and matches second wired adapter'
+)
+assertEqual(network.parseDefaultRouteKind('', ['enp0s4'], ['wlan0']), '', 'network tolerates empty ip route output')
+assertEqual(network.isDefaultRouteEvent('default via 192.0.2.1 dev enp0s4 metric 100'), true, 'route monitor matches main default add')
+assertEqual(network.isDefaultRouteEvent('Deleted default via 192.0.2.1 dev enp0s4 metric 20100'), true, 'route monitor matches main default delete')
+assertEqual(network.isDefaultRouteEvent('default dev tailscale0 table 52'), false, 'route monitor ignores non-main tables')
+assertEqual(network.isDefaultRouteEvent('10.0.0.0/24 dev docker0 proto kernel'), false, 'route monitor ignores non-default subnets')
+assertEqual(network.connectionKind(true, true, ''), 'ethernet', 'dual-connected defaults to ethernet before a route is read')
+assertEqual(network.connectionKind(true, true, 'wifi'), 'wifi', 'dual-connected follows wifi when wifi owns the route')
+
 // NetworkManager's two dBm-to-strength formulas (scan results, and the
 // connected access point's station refresh) must not change the bars for the
 // same link, and a strong -50 dBm link shows full bars either way.
