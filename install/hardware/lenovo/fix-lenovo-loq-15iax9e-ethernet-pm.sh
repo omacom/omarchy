@@ -11,7 +11,6 @@
 dmi_dir=${OMARCHY_LENOVO_LOQ_15IAX9E_DMI_DIR:-/sys/class/dmi/id}
 udev_rules_dir=${OMARCHY_LENOVO_LOQ_15IAX9E_UDEV_RULES_DIR:-/etc/udev/rules.d}
 run_udev_dir=${OMARCHY_LENOVO_LOQ_15IAX9E_RUN_UDEV_DIR:-/run/udev}
-pci_devices_dir=${OMARCHY_LENOVO_LOQ_15IAX9E_PCI_DEVICES_DIR:-/sys/bus/pci/devices}
 sys_vendor=""
 [[ -r $dmi_dir/sys_vendor ]] && sys_vendor=$(<"$dmi_dir/sys_vendor")
 
@@ -24,14 +23,10 @@ if omarchy-hw-x86 &&
 # PCI runtime PM for the onboard Realtek RTL8168h/8111h Ethernet controller
 # on the Lenovo LOQ 15IAX9E (83ME).
 
-ATTR{[dmi/id]sys_vendor}=="LENOVO", ATTR{[dmi/id]product_family}=="LOQ 15IAX9E", ATTR{[dmi/id]product_name}=="83ME*", GOTO="lenovo_loq_15iax9e_ethernet_pm_start"
-GOTO="lenovo_loq_15iax9e_ethernet_pm_end"
-LABEL="lenovo_loq_15iax9e_ethernet_pm_start"
-
-ACTION=="add|bind|change", SUBSYSTEM=="pci", ATTR{vendor}=="0x10ec", ATTR{device}=="0x8168", \
+ACTION=="add|bind|change", SUBSYSTEM=="pci", \
+  ATTR{[dmi/id]sys_vendor}=="LENOVO", ATTR{[dmi/id]product_family}=="LOQ 15IAX9E", ATTR{[dmi/id]product_name}=="83ME*", \
+  ATTR{vendor}=="0x10ec", ATTR{device}=="0x8168", \
   ATTR{subsystem_vendor}=="0x17aa", ATTR{subsystem_device}=="0x39da", ATTR{power/control}="auto"
-
-LABEL="lenovo_loq_15iax9e_ethernet_pm_end"
 RULES
 
   # Apply immediately on a live booted system, skipping install chroots where
@@ -39,14 +34,8 @@ RULES
   if [[ ($udev_rules_dir == "/etc/udev/rules.d" || -n ${OMARCHY_LENOVO_LOQ_15IAX9E_RUN_UDEV_DIR:-}) && -d $run_udev_dir ]] &&
     ! systemd-detect-virt --chroot -q 2>/dev/null; then
     udevadm control --reload >/dev/null 2>&1 || true
-    for pci_dev in "$pci_devices_dir"/*; do
-      [[ -r $pci_dev/vendor && -r $pci_dev/device && -r $pci_dev/subsystem_vendor && -r $pci_dev/subsystem_device ]] || continue
-      if [[ $(<"$pci_dev/vendor") == "0x10ec" &&
-        $(<"$pci_dev/device") == "0x8168" &&
-        $(<"$pci_dev/subsystem_vendor") == "0x17aa" &&
-        $(<"$pci_dev/subsystem_device") == "0x39da" ]]; then
-        udevadm trigger --action=change --sysname-match="$(basename "$pci_dev")" --subsystem-match=pci >/dev/null 2>&1 || true
-      fi
-    done
+    udevadm trigger --action=change --subsystem-match=pci \
+      --attr-match=vendor=0x10ec --attr-match=device=0x8168 \
+      --attr-match=subsystem_vendor=0x17aa --attr-match=subsystem_device=0x39da >/dev/null 2>&1 || true
   fi
 fi
