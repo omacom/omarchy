@@ -25,6 +25,8 @@ local kb_variant = vconsole.XKBVARIANT or ""
 -- has no such option, so Omarchy defines it in /etc/xkb.
 local kb_options = "omarchy:shift_caps_compose"
 
+local needs_default_toggle = false
+
 -- Hyprland resolves keybindings against the first entry in kb_layout, not the
 -- layout that's currently active, so Omarchy's Latin-keysym bindings (SUPER + W
 -- and friends) only fire when a Latin layout leads. Installing with a non-Latin
@@ -55,25 +57,44 @@ if is_non_latin(kb_layout:match("^[^,]*"), kb_variant:match("^[^,]*")) then
   table.insert(variants, 1, us_variant)
   kb_layout = table.concat(layouts, ",")
   kb_variant = table.concat(variants, ",")
-  -- Reach the original layout with Left Alt + Right Alt.
-  kb_options = kb_options .. ",grp:alts_toggle"
+  needs_default_toggle = true
 end
 
--- Saved selections already include their Latin-leading layout. Keep the
--- installer's layout-switching shortcut when a non-Latin or multi-layout
--- Serbian selection remains.
-if not kb_options:find("grp:alts_toggle", 1, true) then
-  local layouts = {}
-  for layout in (kb_layout .. ","):gmatch("([^,]*),") do
-    layouts[#layouts + 1] = layout
-  end
-  if #layouts > 1 then
-    for _, layout in ipairs(layouts) do
-      if non_latin_layouts:find(" " .. layout .. " ", 1, true) then
-        kb_options = kb_options .. ",grp:alts_toggle"
-        break
+local layouts = {}
+for layout in (kb_layout .. ","):gmatch("([^,]*),") do
+  layouts[#layouts + 1] = layout
+end
+
+-- Apply a modifier layout-switching option only when more than one layout is
+-- configured, so single-layout setups never alter AltGr or Caps Lock.
+if #layouts > 1 then
+  local switch_mode = keyboard.switch_shortcut()
+  if switch_mode == "default" then
+    -- Saved selections already include their Latin-leading layout. Keep the
+    -- installer's layout-switching shortcut when a non-Latin or multi-layout
+    -- Serbian selection remains.
+    if not needs_default_toggle then
+      for _, layout in ipairs(layouts) do
+        if non_latin_layouts:find(" " .. layout .. " ", 1, true) then
+          needs_default_toggle = true
+          break
+        end
       end
     end
+    if needs_default_toggle then
+      kb_options = kb_options .. ",grp:alts_toggle"
+    end
+  elseif switch_mode == "alt-shift" then
+    kb_options = kb_options .. ",grp:alt_shift_toggle"
+  elseif switch_mode == "ctrl-shift" then
+    kb_options = kb_options .. ",grp:ctrl_shift_toggle"
+  elseif switch_mode == "both-alts" then
+    kb_options = kb_options .. ",grp:alts_toggle"
+  elseif switch_mode == "both-alts-altgr" then
+    kb_options = kb_options .. ",grp:alt_altgr_toggle"
+  elseif switch_mode == "caps" then
+    -- Drop omarchy:shift_caps_compose so <CAPS> has no conflicting XKB rule.
+    kb_options = "grp:caps_toggle"
   end
 end
 

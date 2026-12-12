@@ -1,0 +1,183 @@
+#!/bin/bash
+
+# omarchy:summary=Show or set the keyboard layout switching shortcut
+# omarchy:args=[default|alt-shift|ctrl-shift|both-alts|caps|none]
+# omarchy:examples=omarchy keyboard switch | omarchy keyboard switch alt-shift
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+CONFIG_DIR="$CONFIG_HOME/omarchy"
+SWITCH_FILE="$CONFIG_DIR/keyboard-switch"
+
+read_layout_file() {
+  local file="$1" line key value
+  [[ -r $file ]] || return 1
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^[[:space:]]*(XKBLAYOUT|XKBVARIANT)[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$ ]]; then
+      key="${BASH_REMATCH[1]}"
+      value="${BASH_REMATCH[2]}"
+      value="${value%%[[:space:]]#*}"
+      value="${value%"${value##*[![:space:]]}"}"
+      if [[ $value == \"*\" || $value == \'*\' ]]; then
+        value="${value:1:${#value}-2}"
+      fi
+      if [[ $key == "XKBLAYOUT" ]]; then
+        kb_layout="$value"
+      else
+        kb_variant="$value"
+      fi
+    fi
+  done <"$file"
+
+  [[ -n $kb_layout ]]
+}
+
+# Detect whether Right Alt is AltGr (ISO_Level3_Shift) on any configured layout
+# outside Hyprland, so input.lua stays pure file reads at startup and reload.
+has_altgr_layout() {
+  local kb_layout="" kb_variant=""
+  local -a layouts=() variants=()
+  local -A seen=()
+  local i layout variant key line name profile
+
+  if ! read_layout_file "$CONFIG_DIR/keyboard-layouts"; then
+    kb_layout=""
+    kb_variant=""
+    read_layout_file "/etc/vconsole.conf" || kb_layout="us"
+  fi
+
+  IFS=',' read -r -a layouts <<<"$kb_layout,"
+  IFS=',' read -r -a variants <<<"$kb_variant,"
+
+  for (( i = 0; i < ${#layouts[@]}; i++ )); do
+    layout="${layouts[$i]}"
+    variant="${variants[$i]:-}"
+    if [[ -n $layout && ( $layout != "us" || -n $variant ) && $layout =~ ^[[:alnum:]_]+$ && $variant =~ ^[[:alnum:]_-]*$ ]]; then
+      key="$layout:$variant"
+      seen[$key]=1
+    fi
+  done
+
+  profile="$CONFIG_HOME/fcitx5/profile"
+  if [[ -r $profile ]]; then
+    while IFS= read -r line || [[ -n $line ]]; do
+      if [[ $line =~ ^[[:space:]]*Name[[:space:]]*=[[:space:]]*keyboard-([^[:space:]]+) ]]; then
+        name="${BASH_REMATCH[1]}"
+        if [[ $name == *-* ]]; then
+          layout="${name%%-*}"
+          variant="${name#*-}"
+        else
+          layout="$name"
+          variant=""
+        fi
+        if [[ -n $layout && ( $layout != "us" || -n $variant ) && $layout =~ ^[[:alnum:]_]+$ && $variant =~ ^[[:alnum:]_-]*$ ]]; then
+          key="$layout:$variant"
+          seen[$key]=1
+        fi
+      fi
+    done <"$profile"
+  fi
+
+  for key in "${!seen[@]}"; do
+    layout="${key%%:*}"
+    variant="${key#*:}"
+    if xkbcli compile-keymap --layout "$layout" --variant "$variant" </dev/null 2>/dev/null |
+      awk '
+        /key <RALT>[[:space:]]*\{/ { in_ralt = 1 }
+        in_ralt && /ISO_Level3_Shift/ { found = 1; exit }
+        in_ralt && /\}/ { in_ralt = 0 }
+        END { exit(found ? 0 : 1) }
+      '; then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+if (( $# == 0 )); then
+  mode=""
+  if [[ -r $SWITCH_FILE ]]; then
+    IFS= read -r mode <"$SWITCH_FILE" || true
+    mode="${mode#"${mode%%[![:space:]]*}"}"
+    mode="${mode%"${mode##*[![:space:]]}"}"
+  fi
+  case $mode in
+    alt-shift|ctrl-shift|both-alts|caps|none) echo "$mode" ;;
+    both-alts-altgr) echo "both-alts" ;;
+    *) echo "default" ;;
+  esac
+else
+  if (( $# != 1 )); then
+    echo "Usage: omarchy-keyboard-switch [default|alt-shift|ctrl-shift|both-alts|caps|none]" >&2
+    exit 1
+  fi
+
+  mode="$1"
+  case $mode in
+    default) label=$(omarchy-i18n keyboardSwitch.default) ;;
+    alt-shift) label=$(omarchy-i18n keyboardSwitch.altShift) ;;
+    ctrl-shift) label=$(omarchy-i18n keyboardSwitch.ctrlShift) ;;
+    both-alts) label=$(omarchy-i18n keyboardSwitch.bothAlts) ;;
+    caps) label=$(omarchy-i18n keyboardSwitch.caps) ;;
+    none) label=$(omarchy-i18n keyboardSwitch.none) ;;
+    *)
+      echo "Usage: omarchy-keyboard-switch [default|alt-shift|ctrl-shift|both-alts|caps|none]" >&2
+      exit 1
+      ;;
+  esac
+
+  stored_mode="$mode"
+  if [[ $mode == "both-alts" ]] && has_altgr_layout; then
+    stored_mode="both-alts-altgr"
+  fi
+
+  if [[ $stored_mode == "default" ]]; then
+    rm -f "$SWITCH_FILE" || exit 1
+  else
+    mkdir -p "$CONFIG_DIR" || exit 1
+    tmp=$(mktemp "$CONFIG_DIR/.keyboard-switch.XXXXXX") || exit 1
+    if printf '%s\n' "$stored_mode" >"$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$SWITCH_FILE"; then
+      :
+    else
+      rm -f "$tmp"
+      exit 1
+    fi
+  fi
+
+  omarchy-restart-hyprctl
+
+  override_warning=false
+  if [[ $stored_mode != "default" ]] && layout_json=$(hyprctl -j getoption input:kb_layout 2>/dev/null) && options_json=$(hyprctl -j getoption input:kb_options 2>/dev/null); then
+    live_layout=$(jq -r '.str // empty' <<<"$layout_json" 2>/dev/null || true)
+    live_options=$(jq -r '.str // empty' <<<"$options_json" 2>/dev/null || true)
+    if [[ $live_layout == *,* ]]; then
+      case $stored_mode in
+        alt-shift)
+          [[ ,$live_options, == *",grp:alt_shift_toggle,"* ]] || override_warning=true
+          ;;
+        ctrl-shift)
+          [[ ,$live_options, == *",grp:ctrl_shift_toggle,"* ]] || override_warning=true
+          ;;
+        both-alts)
+          [[ ,$live_options, == *",grp:alts_toggle,"* ]] || override_warning=true
+          ;;
+        both-alts-altgr)
+          [[ ,$live_options, == *",grp:alt_altgr_toggle,"* ]] || override_warning=true
+          ;;
+        caps)
+          [[ ,$live_options, == *",grp:caps_toggle,"* && ,$live_options, != *",omarchy:shift_caps_compose,"* ]] || override_warning=true
+          ;;
+        none)
+          [[ ,$live_options, == *",grp:"* ]] && override_warning=true
+          ;;
+      esac
+    fi
+  fi
+
+  if [[ $override_warning == "true" ]]; then
+    omarchy-notification-send -g  "$label" "$(omarchy-i18n keyboardSwitch.override)"
+  else
+    omarchy-notification-send -g  "$label"
+  fi
+fi
