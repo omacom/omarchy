@@ -150,7 +150,7 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
+  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "appearance.cursor": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
@@ -359,6 +359,16 @@ Item {
       icon: "",
       volatile: true,
       actionFor: function(value) { return "omarchy-font-set " + Util.shellQuote(value) }
+    },
+    // Every XCursor theme on disk, plus the ones omarchy-cursor-set downloads
+    // on first pick. Labels read Bibata-Modern-Ice as "Bibata Modern Ice"; the
+    // theme's own name stays searchable.
+    "cursors": {
+      script: "current=$(omarchy-cursor-current 2>/dev/null); omarchy-cursor-list 2>/dev/null | while read -r c; do [[ -z $c ]] && continue; printf '%s\\t%s\\t%s\\n' \"$c\" \"$c\" \"$current\"; done",
+      icon: "󰇀",
+      volatile: true,
+      labelFor: function(value) { return value.replace(/[-_]+/g, " ") },
+      actionFor: function(value) { return "omarchy-cursor-set " + Util.shellQuote(value) }
     },
     "power-profiles": {
       script: "current=$(powerprofilesctl get 2>/dev/null); omarchy-powerprofiles-list 2>/dev/null | while read -r p; do [[ -z $p ]] && continue; printf '%s\\t%s\\t%s\\n' \"$p\" \"$p\" \"$current\"; done",

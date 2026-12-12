@@ -94,6 +94,9 @@
   "appearance.icons": {
     "label": "Icons"
   },
+  "appearance.cursor": {
+    "label": "Cursor"
+  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },

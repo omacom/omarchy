@@ -1,0 +1,188 @@
+#!/bin/bash
+
+# omarchy:summary=Download a missing cursor theme and apply it system-wide
+# omarchy:args=<theme-name>
+# omarchy:complete=omarchy-cursor-list
+# omarchy:examples=omarchy cursor set Bibata-Modern-Classic
+
+# Download missing cursor themes and apply one system-wide.
+
+set -euo pipefail
+
+# Themes downloaded on first use; omarchy-cursor-list offers the same set.
+BIBATA_BASE_URL="https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7"
+MACOS_CURSOR_URL="https://github.com/ful1e5/apple_cursor/releases/download/v2.0.1/macOS.tar.xz"
+MACOS_CURSOR_SHA256="9c6e5e13b068ce51a9e90a9abd6ce232ec7d25d4ceb05aa8ac76efbb99c76762"
+ICONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+# Hyprland loads ~/.local/state/omarchy/current/cursor.lua as the
+# omarchy.current.cursor module (see default/hypr/omarchy.lua), so the choice
+# lives in state, not in the user's ~/.config/hypr files.
+CURRENT="$HOME/.local/state/omarchy/current"
+STATE_FILE="$CURRENT/cursor.name"
+HYPR_CURSOR_FILE="$CURRENT/cursor.lua"
+
+usage() {
+  echo "Usage: omarchy-cursor-set <theme-name>"
+}
+
+has_cursors() {
+  [[ -d $1/cursors ]] && find "$1/cursors" -mindepth 1 -maxdepth 1 -print -quit | grep -q .
+}
+
+theme_dir() {
+  local name="$1"
+  local dir
+  for dir in "$ICONS_DIR/$name" "$HOME/.icons/$name" "/usr/share/icons/$name"; do
+    if has_cursors "$dir"; then
+      printf '%s\n' "$dir"
+      return 0
+    fi
+  done
+  return 1
+}
+
+is_bibata() {
+  [[ $1 == Bibata-* ]]
+}
+
+staging=""
+trap 'rm -rf "$staging"' EXIT
+
+# download_theme <name> <url> <sha256 or ""> [tar member...]
+#
+# Unpacks into a staging directory beside the icons and moves the theme into
+# place only once it is complete, so an interrupted download or extraction
+# never leaves a partial theme that theme_dir would take as installed.
+download_theme() {
+  local name="$1" url="$2" sha256="$3"
+  shift 3
+
+  # The caller tests this function, which turns off errexit inside it, so
+  # every step returns on failure itself.
+  mkdir -p "$ICONS_DIR" || return 1
+  staging=$(mktemp -d "$ICONS_DIR/.omarchy-cursor.XXXXXX") || return 1
+  local archive="$staging/$name.tar.xz"
+
+  echo "Downloading $name..."
+  curl -fsSL --retry 3 --retry-delay 1 -o "$archive" "$url" || return 1
+  if [[ -n $sha256 ]]; then
+    printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check --status || return 1
+  fi
+  mkdir "$staging/extract" || return 1
+  tar -xJf "$archive" -C "$staging/extract" "$@" || return 1
+
+  local staged="$staging/extract/$name" dest="$ICONS_DIR/$name"
+  if ! has_cursors "$staged"; then
+    echo "Downloaded $name, but the cursors directory was not found." >&2
+    return 1
+  fi
+
+  if [[ -e $dest ]]; then
+    # A directory without cursors already holds this name; theme_dir found
+    # none there, so swap in the cursors and keep whatever else it has.
+    rm -rf "$dest/cursors" || return 1
+    mv "$staged/cursors" "$dest/cursors" || return 1
+    if [[ ! -e $dest/index.theme && -e $staged/index.theme ]]; then
+      mv "$staged/index.theme" "$dest/index.theme" || return 1
+    fi
+  else
+    mv "$staged" "$dest" || return 1
+  fi
+}
+
+# The menu runs this command without a terminal, so a failed download (most
+# often no network) would otherwise leave the cursor unchanged with no word.
+download_failed() {
+  echo "Couldn't download the $1 cursor theme." >&2
+  omarchy-notification-send -g 󰇀 -u critical "$(omarchy-i18n cursor.downloadFailed "$1")" "$(omarchy-i18n cursor.checkConnection)" || true
+  exit 1
+}
+
+ensure_bibata() {
+  local name="$1"
+  if ! theme_dir "$name" >/dev/null; then
+    download_theme "$name" "$BIBATA_BASE_URL/$name.tar.xz" ""
+  fi
+}
+
+ensure_macos() {
+  if ! theme_dir macOS >/dev/null; then
+    download_theme macOS "$MACOS_CURSOR_URL" "$MACOS_CURSOR_SHA256" ./macOS
+  fi
+}
+
+lua_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+theme="${1:-}"
+
+case "$theme" in
+  -h|--help)
+    usage
+    exit 0
+    ;;
+  "")
+    usage >&2
+    exit 1
+    ;;
+esac
+
+if is_bibata "$theme"; then
+  ensure_bibata "$theme" || download_failed "$theme"
+elif [[ $theme == macOS ]]; then
+  ensure_macos || download_failed "$theme"
+fi
+
+if ! theme_dir "$theme" >/dev/null; then
+  echo "Cursor theme '$theme' not found." >&2
+  exit 1
+fi
+
+size="${XCURSOR_SIZE:-24}"
+lua_theme=$(lua_escape "$theme")
+
+mkdir -p "$CURRENT" "$ICONS_DIR/default"
+printf '%s\n' "$theme" >"$STATE_FILE"
+
+cat >"$ICONS_DIR/default/index.theme" <<EOF
+[Icon Theme]
+Name=Default
+Comment=Default cursor theme
+Inherits=$theme
+EOF
+
+cat >"$HYPR_CURSOR_FILE" <<EOF
+-- Managed by omarchy-cursor-set. Do not edit by hand.
+hl.env("XCURSOR_THEME", "$lua_theme")
+hl.env("XCURSOR_SIZE", "$size")
+-- These menu themes use the legacy XCursor format. Hyprland's setcursor
+-- command accepts only Hyprcursor themes, so force its XCursor fallback.
+hl.config({ cursor = { enable_hyprcursor = false } })
+EOF
+
+if command -v gsettings >/dev/null 2>&1 && [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} ]]; then
+  gsettings set org.gnome.desktop.interface cursor-theme "$theme" || true
+  gsettings set org.gnome.desktop.interface cursor-size "$size" || true
+fi
+
+if command -v hyprctl >/dev/null 2>&1; then
+  omarchy-restart-hyprctl >/dev/null
+  # With enable_hyprcursor=false, Hyprland's cursor manager loads this name
+  # from the XCursor theme path and applies it immediately.
+  hyprctl setcursor "$theme" "$size" >/dev/null
+
+  # The reload gives Hyprland the new XCURSOR_* values, but apps opened from
+  # the launcher inherit the shell's environment, which still holds the ones
+  # from login. As omarchy-locale-session does for the language, hand them to
+  # the session (the third argument passes them on to the systemd and D-Bus
+  # activation environments) and respawn the shell from Hyprland to inherit
+  # them. Apps already running keep the cursor they started with.
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    hyprctl eval "hl.env(\"XCURSOR_THEME\", \"$lua_theme\", true)" >/dev/null 2>&1 || true
+    hyprctl eval "hl.env(\"XCURSOR_SIZE\", \"$size\", true)" >/dev/null 2>&1 || true
+    omarchy-restart-shell >/dev/null 2>&1 || true
+  fi
+fi
+
+omarchy-hook cursor-set "$theme" 2>/dev/null || true

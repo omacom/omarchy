@@ -36,6 +36,9 @@ require("default.hypr.dictation-backend")
 -- Current theme overrides.
 require_optional.module("omarchy.current.theme.hyprland")
 
+-- Cursor theme picked in Appearance > Cursor (written by omarchy-cursor-set).
+require_optional.module("omarchy.current.cursor")
+
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")
 

@@ -5,6 +5,7 @@ local reload_prefixes = {
   "default.hypr",
   "hypr",
   "omarchy.current.theme",
+  "omarchy.current.cursor",
 }
 
 local function should_reload_module(module)
