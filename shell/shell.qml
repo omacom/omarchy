@@ -614,6 +614,57 @@ ShellRoot {
     ].join("|")
   }
 
+  Component {
+    id: pluginLocalModelsServiceApiComponent
+    PluginLocalModelsServiceApi { }
+  }
+
+  function scopedLocalModelsService(parent) {
+    function service() {
+      return shell.firstPartyServiceFor("omarchy.local-models")
+    }
+
+    function snapshot(propertyName, fallback) {
+      return Qt.binding(function() {
+        var target = service()
+        var value = target ? target[propertyName] : undefined
+        return value === undefined ? fallback : Util.cloneJson(value)
+      })
+    }
+
+    function forward(method) {
+      return function() {
+        var target = service()
+        if (target && typeof target[method] === "function")
+          return target[method].apply(target, arguments)
+      }
+    }
+
+    var setupRows = forward("setupRows")
+    return pluginLocalModelsServiceApiComponent.createObject(parent, {
+      localModel: snapshot("localModel", {}),
+      localRecipes: snapshot("localRecipes", []),
+      networkModels: snapshot("networkModels", {}),
+      canShare: snapshot("canShare", false),
+      shareClients: snapshot("shareClients", {}),
+      pairingId: snapshot("pairingId", ""),
+      pairFailures: snapshot("pairFailures", {}),
+      handingOff: snapshot("handingOff", []),
+      memoryFreeGib: snapshot("memoryFreeGib", -1),
+      setupRows: function() {
+        var rows = setupRows()
+        return Array.isArray(rows) ? Util.cloneJson(rows) : []
+      },
+      setUp: forward("setUp"),
+      unqueueSetup: forward("unqueueSetup"),
+      dismissSetupFailure: forward("dismissSetupFailure"),
+      pair: forward("pair"),
+      refreshLocal: forward("refreshLocal"),
+      refreshNetwork: forward("refreshNetwork"),
+      readFreeMemory: forward("readFreeMemory")
+    })
+  }
+
   function cacheWithoutKey(cache, key, destroyValue) {
     var next = ({})
     for (var existing in cache) {
@@ -732,8 +783,10 @@ ShellRoot {
       }
     })
     if (!api) return null
-    if (barCapabilities)
+    if (barCapabilities) {
       api.sessionLocked = Qt.binding(function() { return shell.sessionLocked })
+      firstPartyServices["omarchy.local-models"] = shell.scopedLocalModelsService(api)
+    }
 
     var next = ({})
     for (var id in _pluginShellApis) next[id] = _pluginShellApis[id]

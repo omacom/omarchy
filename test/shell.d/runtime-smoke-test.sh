@@ -231,6 +231,11 @@ Item {
       return JSON.stringify(root.barConfig || {})
     }
 
+    function probeLocalModelRecipes(): string {
+      var service = root.shell.firstPartyServiceFor("omarchy.local-models")
+      return JSON.stringify(service ? service.localRecipes : null)
+    }
+
     function probeMediaProxy(): string {
       var service = root.shell
         ? root.shell.firstPartyServiceFor("omarchy.media") : null
@@ -324,6 +329,11 @@ SH
 chmod +x "$SCRATCH_BIN/omarchy-bar-text-color"
 
 state_dir="$SCRATCH_HOME/.local/state/omarchy"
+mkdir -p "$state_dir/agent-local"
+printf '%s\n' '[{"id":"inkling-2-mini-llamacpp","kind":"text","available":true}]' >"$state_dir/agent-local/list.json"
+printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/omarchy-models"
+chmod +x "$SCRATCH_BIN/omarchy-models"
+
 mkdir -p "$state_dir/current/theme"
 : >"$state_dir/current/theme/a.png"
 : >"$state_dir/current/theme/b.png"
@@ -849,6 +859,14 @@ jq -e '.entryFacade == true and .osdSummoned == true and .foreignSummoned == fal
   printf 'Replacement-bar media summon probe: %s\n' "$media_summon_probe" >&2
   fail_with_log "replacement-bar clone facades retain only their auxiliary UI integration"
 }
+
+local_model_recipes=$(scratch_ipc acme-review-bar probeLocalModelRecipes)
+jq -e 'type == "array" and any(.[]; .id == "inkling-2-mini-llamacpp" and .kind == "text" and .available)' \
+  <<<"$local_model_recipes" >/dev/null || {
+  printf 'Replacement-bar local model recipes: %s\n' "$local_model_recipes" >&2
+  fail_with_log "replacement-bar service proxy exposes available local model recipes"
+}
+pass "replacement-bar service proxy exposes available local model recipes"
 
 bar_config_before=$(scratch_ipc shell listShellConfig | jq -c '.bar')
 scratch_ipc acme-review-bar mutateSnapshot >/dev/null
