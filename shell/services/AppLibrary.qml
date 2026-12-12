@@ -17,6 +17,9 @@ Item {
   property var shell: null
 
   property var configuredHiddenEntryIds: ({})
+  // Ids from the user's own ~/.config/omarchy/launcher.hides, added to the ones
+  // Omarchy hides.
+  property var userHiddenEntryIds: ({})
   property var desktopHiddenEntryIds: ({})
   // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.
   property var dockClickModes: ({})
@@ -76,7 +79,8 @@ Item {
 
   function isHiddenEntry(entry) {
     var id = String((entry && entry.id) || "")
-    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+    return root.configuredHiddenEntryIds[id] === true || root.userHiddenEntryIds[id] === true
+      || root.desktopHiddenEntryIds[id] === true
   }
 
   function sortedEntries(query) {
@@ -186,13 +190,12 @@ Item {
   }
 
   function loadConfiguredHides(rawText) {
-    var next = ({})
-    var lines = String(rawText || "").split(/\n/)
-    for (var i = 0; i < lines.length; i++) {
-      var id = root.normalizeDesktopId(lines[i])
-      if (id.length > 0) next[id] = true
-    }
-    root.configuredHiddenEntryIds = next
+    root.configuredHiddenEntryIds = AppSearch.hiddenIds(rawText)
+    root.appsChanged()
+  }
+
+  function loadUserHides(rawText) {
+    root.userHiddenEntryIds = AppSearch.hiddenIds(rawText)
     root.appsChanged()
   }
 
@@ -400,6 +403,16 @@ Item {
     onLoaded: root.loadConfiguredHides(text())
     onFileChanged: reload()
     onLoadFailed: root.loadConfiguredHides("")
+  }
+
+  // Absent by default; the watch picks the file up when it is created.
+  FileView {
+    path: root.home + "/.config/omarchy/launcher.hides"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.loadUserHides(text())
+    onFileChanged: reload()
+    onLoadFailed: root.loadUserHides("")
   }
 
   Connections {

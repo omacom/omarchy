@@ -121,6 +121,20 @@ function sortedEntries(values, query, hiddenCallback) {
   return rows
 }
 
+// A launcher.hides file lists one desktop id per line, with or without its
+// .desktop suffix. Blank lines and lines starting with # are skipped.
+function hiddenIds(rawText) {
+  var ids = {}
+  var lines = String(rawText || "").split(/\n/)
+  for (var i = 0; i < lines.length; i++) {
+    var id = lines[i].trim()
+    if (id.charAt(0) === "#") continue
+    if (id.slice(-8) === ".desktop") id = id.slice(0, -8)
+    if (id.length > 0) ids[id] = true
+  }
+  return ids
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     entryName: entryName,
@@ -129,6 +143,7 @@ if (typeof module !== "undefined") {
     entrySearchText: entrySearchText,
     entryAcronym: entryAcronym,
     fuzzyScore: fuzzyScore,
+    hiddenIds: hiddenIds,
     sortedEntries: sortedEntries
   }
 }
