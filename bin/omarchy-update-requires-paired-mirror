@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# omarchy:summary=Check that the Arch mirrors are the snapshot paired with the [omarchy] repository
+# omarchy:hidden=true
+
+set -e
+
+if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
+  exit 0
+fi
+
+# The same detection omarchy-version-channel uses, with the regional .omarchy.cn
+# hosts included: the first channel whose mirror the mirrorlist names wins.
+mirror=unknown
+if grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?stable-mirror\.omarchy\.(org|cn)/' /etc/pacman.d/mirrorlist 2>/dev/null; then
+  mirror=stable
+elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?rc-mirror\.omarchy\.(org|cn)/' /etc/pacman.d/mirrorlist 2>/dev/null; then
+  mirror=rc
+elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?mirror\.omarchy\.(org|cn)/' /etc/pacman.d/mirrorlist 2>/dev/null; then
+  mirror=edge
+fi
+
+pkgs=unknown
+if grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/stable/' /etc/pacman.conf 2>/dev/null; then
+  pkgs=stable
+elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/rc/' /etc/pacman.conf 2>/dev/null; then
+  pkgs=rc
+elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/edge/' /etc/pacman.conf 2>/dev/null; then
+  pkgs=edge
+fi
+
+paired=1
+if [[ $pkgs == "stable" || $pkgs == "rc" ]]; then
+  # These repositories are built against the Arch snapshot the channel's own
+  # mirror serves. Any other Arch mirror drifts ahead of that snapshot, and a
+  # library soname bump there then leaves the combined transaction without a
+  # satisfying dependency set. Fail here, where the repair can be named.
+  if [[ $mirror != $pkgs ]]; then
+    paired=0
+  fi
+elif [[ $pkgs == "edge" ]]; then
+  # Edge's mirror tracks live Arch hourly, so rolling mirrors stay close enough.
+  # Serving a stable or rc snapshot instead is the one pairing that breaks it.
+  if [[ $mirror == "stable" || $mirror == "rc" ]]; then
+    paired=0
+  fi
+fi
+
+if (( ! paired )); then
+  echo "$(omarchy-i18n update.needsPairedMirror)"
+  exit 1
+fi
