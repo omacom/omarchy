@@ -402,8 +402,12 @@ fi
 # Serialize theme changes. Theme switching rebuilds a shared next-theme staging
 # directory and updates current theme/background symlinks; concurrent calls can
 # otherwise race and make one selection appear to be ignored.
-exec 9>"$THEME_SET_LOCK"
-flock 9
+exec 9>"$THEME_SET_LOCK" || exit 1
+if ! flock -w 10 9; then
+  echo "Could not acquire the theme lock at $THEME_SET_LOCK within 10 seconds." >&2
+  echo "Retry after the lock holder exits. Wallpaper scripts should let Omarchy acquire this lock." >&2
+  exit 1
+fi
 
 # A current video frame only represents the screen after its opening fade.
 # Finish that short reveal before capturing the next outgoing cover.
