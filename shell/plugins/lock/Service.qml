@@ -1,10 +1,12 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "../bar/widgets/KeyboardLayoutModel.js" as KeyboardLayoutModel
 import "FingerprintModel.js" as FingerprintModel
 
 Item {
@@ -14,10 +16,7 @@ Item {
   property var publishSessionLocked: null
   property string omarchyPath: ""
 
-  readonly property string home: Quickshell.env("HOME")
-  readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
-  readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -49,19 +48,25 @@ Item {
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
+  property bool passwordRevealed: false
+  property bool passwordRevealHeld: false
   property string failureMessage: ""
   property int failedAttempts: 0
-  property string backgroundPath: ""
-  property string videoPosterPath: ""
-  property int backgroundVersion: 0
-  // The wallpaper file's mtime and size. The lock caches its wallpaper by
-  // version, so a file overwritten in place must bump the version too.
-  property string backgroundSignature: ""
+  property string keyboardLayout: ""
+  property string keyboardVariant: ""
+  property int keyboardLayoutIndex: 0
+  property var keyboardSyncNames: []
+  property string typedKeyboardName: ""
+  property bool keyboardRefreshPending: false
+  property string pendingKeyboardSwitchCmd: ""
   property string lastEvent: "init"
   property string lastEventAt: ""
-  readonly property bool videoBackground: Util.isVideoPath(backgroundPath)
   property bool strandedLock: false
   property bool strandedLockResolved: false
+
+  readonly property var keyboardLayoutLabels: layoutLabelsFor(keyboardLayout, keyboardVariant)
+  readonly property int keyboardLayoutCount: keyboardLayoutLabels.length
+  readonly property string keyboardLayoutLabel: keyboardLayoutLabels[Math.max(0, Math.min(keyboardLayoutIndex, keyboardLayoutLabels.length - 1))] || ""
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
@@ -147,18 +152,56 @@ Item {
     beginLock()
   }
 
-  function refreshBackground() {
-    if (!readlinkProc.running) readlinkProc.running = true
+  function layoutLabelsFor(layout, variant) {
+    var names = String(layout || "us").split(",").map(function(name) {
+      return name.trim()
+    }).filter(function(name) {
+      return name !== ""
+    })
+    if (names.length === 0) names = ["us"]
+    var variants = String(variant || "").split(",").map(function(name) {
+      return name.trim()
+    })
+    return names.map(function(name, i) {
+      var shared = names.some(function(other, j) { return j !== i && other === name })
+      return (shared && variants[i] ? name + " " + variants[i] : name).toUpperCase()
+    })
   }
 
-  function refreshPoster() {
-    if (!root.videoBackground) {
-      root.videoPosterPath = ""
+  function setPasswordReveal(shown, held) {
+    var active = !!shown && !authenticatingPassword
+    passwordRevealHeld = !!held && active
+    passwordRevealed = active
+  }
+
+  function touchPasswordReveal() {
+    if (revealHideTimer.running) revealHideTimer.restart()
+  }
+
+  function refreshKeyboardLayout() {
+    if (keyboardQueryProc.running) {
+      keyboardRefreshPending = true
       return
     }
-    if (posterProc.running) return
-    posterProc.sourcePath = root.backgroundPath
-    posterProc.running = true
+    keyboardRefreshPending = false
+    keyboardQueryProc.running = true
+  }
+
+  function cycleKeyboardLayout() {
+    if (keyboardLayoutCount < 2) return
+    var next = (keyboardLayoutIndex + 1) % keyboardLayoutCount
+    keyboardLayoutIndex = next
+    var cmd = keyboardSyncNames.length > 0
+      ? keyboardSyncNames.map(function(name) {
+          return "hyprctl switchxkblayout -- " + Util.shellQuote(name) + " " + next
+        }).join("; ")
+      : "hyprctl switchxkblayout all " + next
+    if (keyboardSwitchProc.running) {
+      pendingKeyboardSwitchCmd = cmd
+      return
+    }
+    keyboardSwitchProc.command = ["bash", "-c", cmd]
+    keyboardSwitchProc.running = true
   }
 
   function refreshFingerprintStatus() {
@@ -201,6 +244,8 @@ Item {
   function resetAuthenticationState() {
     enteredPassword = ""
     pendingPassword = ""
+    passwordRevealed = false
+    passwordRevealHeld = false
     failureMessage = ""
     failedAttempts = 0
     authenticatingPassword = false
@@ -235,7 +280,7 @@ Item {
     queueSessionLock()
 
     Qt.callLater(function() {
-      root.refreshBackground()
+      root.refreshKeyboardLayout()
       root.refreshFingerprintStatus()
     })
 
@@ -380,6 +425,8 @@ Item {
     if (!lockRequested || authenticatingPassword || password.length === 0) return
 
     runWake()
+    passwordRevealed = false
+    passwordRevealHeld = false
     pendingPassword = password
     failureMessage = ""
     authenticatingPassword = true
@@ -529,29 +576,30 @@ Item {
       Binding { target: lockSurface.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
       Binding { target: lockSurface.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
 
-      color: Commons.Color.background
+      color: Commons.Color.splashBackground
 
       LockView {
         id: lockView
         anchors.fill: parent
-        readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
-        backgroundPath: root.backgroundPath
-        videoPosterPath: root.videoPosterPath
-        backgroundVersion: wallpaperRequest.version
-        backgroundVersionPrefix: wallpaperRequest.versionPrefix
-        wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
-        loadBackground: root.locked
         passwordText: root.enteredPassword
+        passwordRevealed: root.passwordRevealed
+        passwordRevealHeld: root.passwordRevealHeld
+        layoutLabel: root.keyboardLayoutLabel
+        layoutCount: root.keyboardLayoutCount
+        layoutIndex: root.keyboardLayoutIndex
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
+        onRevealRequested: function(shown, held) { root.setPasswordReveal(shown, held) }
+        onRevealTouched: root.touchPasswordReveal()
+        onNextLayoutRequested: root.cycleKeyboardLayout()
       }
 
     }
@@ -565,7 +613,7 @@ Item {
 
     visible: root.previewVisible
     anchors { top: true; bottom: true; left: true; right: true }
-    color: "transparent"
+    color: Commons.Color.splashBackground
     WlrLayershell.namespace: "omarchy-lock-preview"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -573,20 +621,18 @@ Item {
 
     LockView {
       anchors.fill: parent
-      readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
-      backgroundPath: root.backgroundPath
-      videoPosterPath: root.videoPosterPath
-      backgroundVersion: wallpaperRequest.version
-      backgroundVersionPrefix: wallpaperRequest.versionPrefix
-      wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
       authenticatingPassword: false
       failureMessage: ""
       failedAttempts: 0
       inputEnabled: false
-      loadBackground: root.previewVisible
       passwordText: ""
+      passwordRevealed: false
+      passwordRevealHeld: false
+      layoutLabel: root.keyboardLayoutLabel
+      layoutCount: root.keyboardLayoutCount
+      layoutIndex: root.keyboardLayoutIndex
     }
 
     MouseArea {
@@ -643,76 +689,28 @@ Item {
     }
   }
 
-  // The desktop background service already decodes and caches still wallpapers
-  // per output at physical screen size. Sharing that cache entry per output
-  // avoids decoding the wallpaper twice at startup and on theme changes, and
-  // avoids holding a second copy in RAM. Video posters, in-place overwrites,
-  // outputs without a desktop panel, and sessions without the background
-  // service keep the hidden preload so suspend-after-lock still draws frame 1.
-  readonly property var backgroundService: {
-    var _ = root.shell ? root.shell.services : null
-    return root.shell ? root.shell.serviceFor("omarchy.background") : null
+  // Shared across all screens so typing on one monitor resets the inactivity
+  // deadline everywhere instead of another monitor hiding it early.
+  Timer {
+    id: revealHideTimer
+    interval: 15000
+    running: root.passwordRevealed && !root.passwordRevealHeld
+    onTriggered: root.passwordRevealed = false
   }
-  readonly property string lockWallpaperPath: videoBackground ? videoPosterPath : backgroundPath
-  readonly property string lockWallpaperUrl: lockWallpaperPath && !Util.isVideoPath(lockWallpaperPath)
-    ? Util.fileUrl(lockWallpaperPath) + "?lockv=" + backgroundVersion
-    : ""
 
   Connections {
-    target: root.backgroundService
-    function onDisplayedBackgroundChanged() {
-      root.refreshBackground()
-    }
-  }
-
-  function desktopStillEntry(screen) {
-    if (!screen || videoBackground || !backgroundPath) return null
-    if (!backgroundService || typeof backgroundService.stillCacheEntry !== "function") return null
-    return backgroundService.stillCacheEntry(screen, backgroundPath, backgroundSignature)
-  }
-
-  function desktopStillPending(screen) {
-    if (!screen || lockRequested || videoBackground || !backgroundPath) return false
-    if (!backgroundService || typeof backgroundService.stillPending !== "function") return false
-    if (readlinkProc.running) return true
-    return backgroundService.stillPending(screen, backgroundPath, backgroundSignature)
-  }
-
-  function lockWallpaperRequest(screen, fallbackWidth, fallbackHeight) {
-    var entry = desktopStillEntry(screen)
-    if (entry) {
-      return {
-        version: entry.version,
-        versionPrefix: "v",
-        width: entry.width,
-        height: entry.height,
-        shared: true
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!event || !event.name) return
+      var name = String(event.name)
+      if (name === "activelayout") {
+        var named = KeyboardLayoutModel.eventKeyboardName(event)
+        if (named) root.typedKeyboardName = named
       }
-    }
-    return {
-      version: backgroundVersion,
-      versionPrefix: "lockv",
-      width: fallbackWidth,
-      height: fallbackHeight,
-      shared: false
-    }
-  }
-
-  Variants {
-    model: Quickshell.screens
-
-    Image {
-      required property var modelData
-      // Skip the hidden preload on outputs where the desktop background panel
-      // already owns this still (or is probing its native dimensions at startup).
-      readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
-      visible: false
-      source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
-      sourceSize.width: modelData.width
-      sourceSize.height: modelData.height
-      fillMode: Image.PreserveAspectCrop
-      asynchronous: true
-      cache: true
+      if ((root.locked || root.previewVisible)
+          && (name.indexOf("activelayout") !== -1 || name === "configreloaded")) {
+        root.refreshKeyboardLayout()
+      }
     }
   }
 
@@ -772,39 +770,42 @@ Item {
   }
 
   Process {
-    id: readlinkProc
-    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc '%y:%s:%i' -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
+    id: keyboardQueryProc
+    command: ["hyprctl", "-j", "devices"]
+    onRunningChanged: {
+      if (!running && root.keyboardRefreshPending) root.refreshKeyboardLayout()
+    }
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var lines = String(text || "").split("\n")
-        var next = String(lines[0] || "").trim()
-        var signature = String(lines[1] || "").trim()
-        if (next !== root.backgroundPath) {
-          root.videoPosterPath = ""
-          root.backgroundPath = next
-          root.backgroundSignature = signature
-          root.backgroundVersion += 1
-        } else if (signature !== root.backgroundSignature) {
-          root.backgroundSignature = signature
-          root.backgroundVersion += 1
+        var listed
+        try {
+          listed = JSON.parse(text || "{}").keyboards
+        } catch (e) {
+          return
         }
-        root.refreshPoster()
+        if (!Array.isArray(listed)) return
+        var typed = listed.filter(function(k) { return KeyboardLayoutModel.isTypedKeyboard(k.name) })
+        var kb = KeyboardLayoutModel.selectKeyboard(typed, root.typedKeyboardName)
+        if (!kb) return
+        root.keyboardLayout = String(kb.layout || "")
+        root.keyboardVariant = String(kb.variant || "")
+        root.keyboardLayoutIndex = kb.active_layout_index || 0
+        root.keyboardSyncNames = listed.filter(function(k) { return String(k.layout) === String(kb.layout) })
+                                       .map(function(k) { return String(k.name || "") })
+                                       .filter(function(name) { return name !== "" })
       }
     }
   }
 
   Process {
-    id: posterProc
-    property string sourcePath: ""
-    command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/poster.sh", sourcePath]
-    stdout: StdioCollector { id: posterOutput; waitForEnd: true }
-    onExited: function(exitCode) {
-      if (sourcePath !== root.backgroundPath) {
-        root.refreshPoster()
-      } else {
-        root.videoPosterPath = exitCode === 0 ? String(posterOutput.text || "").trim() : ""
-      }
+    id: keyboardSwitchProc
+    onExited: {
+      if (!root.pendingKeyboardSwitchCmd) return
+      var nextCmd = root.pendingKeyboardSwitchCmd
+      root.pendingKeyboardSwitchCmd = ""
+      command = ["bash", "-c", nextCmd]
+      running = true
     }
   }
 
@@ -968,7 +969,6 @@ Item {
 
   Component.onCompleted: {
     knownScreenCount = realScreenCount()
-    refreshBackground()
     refreshFingerprintStatus()
     checkStrandedLock()
   }
@@ -1012,7 +1012,7 @@ Item {
     }
 
     function preview(): string {
-      root.refreshBackground()
+      root.refreshKeyboardLayout()
       root.refreshFingerprintStatus()
       root.previewVisible = true
       return "ok"
