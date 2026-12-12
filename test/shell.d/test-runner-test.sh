@@ -261,3 +261,66 @@ sn_heredoc=$(WAYLAND_DISPLAY="" bash "$shard_dir/test/shell" --group=noncomp 2>&
 [[ $sc_heredoc != *"heredoc-mention-test.sh"* && $sn_heredoc == *"heredoc-mention-test.sh"* ]] ||
   fail "heredoc require_compositor fixtures stay in noncomp" "comp:\n$sc_heredoc\nnoncomp:\n$sn_heredoc"
 pass "heredoc require_compositor fixtures stay in noncomp"
+
+# Calling run_qml_fixture repeatedly with the same fixture name must rebuild
+# its scratch config directory instead of letting `ln -s` dereference the
+# previous symlink and write recursive links into $ROOT/shell/, and must stop
+# child processes left behind by the previous run.
+fixture_root="$test_dir/qml-fixture-root"
+mkdir -p "$fixture_root/shell/Commons" "$fixture_root/bin" "$fixture_root/test/shell.d/fixtures/repeat-case"
+cp "$SHELL_TEST_DIR/base-test.sh" "$fixture_root/test/shell.d/"
+printf 'import QtQuick\nItem {}\n' >"$fixture_root/test/shell.d/fixtures/repeat-case/shell.qml"
+
+cat >"$fixture_root/bin/quickshell" <<'SH'
+#!/bin/bash
+sleep 30 &
+child=$!
+printf '%s\n' "$child" >>"$OMARCHY_TEST_CHILD_PIDS"
+printf '{"ok":true}\n' >"$OMARCHY_QML_TEST_RESULT"
+exec sleep 30
+SH
+chmod +x "$fixture_root/bin/quickshell"
+
+child_pids="$test_dir/qml-fixture-children"
+: >"$child_pids"
+cat >"$fixture_root/test/shell.d/repeat-qml-fixture-test.sh" <<'SH'
+set -euo pipefail
+source "$(dirname "$0")/base-test.sh"
+
+assert_fixture_child_exited() {
+  local child_pid=$1 state
+  for _ in {1..20}; do
+    if ! state=$(ps -o stat= -p "$child_pid") || [[ $state == Z* ]]; then
+      return 0
+    fi
+    sleep 0.05
+  done
+  fail "run_qml_fixture stops its child processes" "child $child_pid still alive"
+}
+
+run_qml_fixture repeat-case "repeat QML fixture run 1" Commons
+first_child=$(head -n 1 "$OMARCHY_TEST_CHILD_PIDS")
+run_qml_fixture repeat-case "repeat QML fixture run 2" Commons
+assert_fixture_child_exited "$first_child"
+run_qml_fixture repeat-case "repeat QML fixture run 3" Commons
+qml_fixture_cleanup
+
+mapfile -t spawned_children <"$OMARCHY_TEST_CHILD_PIDS"
+(( ${#spawned_children[@]} == 3 )) ||
+  fail "repeated run_qml_fixture calls ran all three fixture instances" "${#spawned_children[@]}"
+for child_pid in "${spawned_children[@]}"; do
+  assert_fixture_child_exited "$child_pid"
+done
+SH
+
+repeat_status=0
+repeat_out=$(
+  OMARCHY_TEST_CHILD_PIDS="$child_pids" \
+    bash "$fixture_root/test/shell.d/repeat-qml-fixture-test.sh" 2>&1
+) || repeat_status=$?
+
+[[ ! -L $fixture_root/shell/Commons/Commons && ! -e $fixture_root/shell/Commons/Commons ]] ||
+  fail "repeated run_qml_fixture calls do not create symlinks inside shell/" "$repeat_out"
+(( repeat_status == 0 )) ||
+  fail "repeated run_qml_fixture calls with the same fixture name succeed" "$repeat_out"
+pass "repeated run_qml_fixture calls leave shell/ untouched and stop prior fixture children"

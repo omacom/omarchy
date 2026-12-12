@@ -139,17 +139,21 @@ qml_fixture_tree() {
   done
 }
 
-qml_fixture_cleanup() {
+qml_fixture_stop_process() {
   local -a tree=()
-  local attempt
   if [[ -n $QML_FIXTURE_PID ]] && kill -0 "$QML_FIXTURE_PID" 2>/dev/null; then
     # Processes a fixture started outlive Quickshell and can still be writing
-    # into its HOME while that is removed, so stop them with it.
+    # into its HOME while that is removed or reused, so stop them with it.
     mapfile -t tree < <(qml_fixture_tree "$QML_FIXTURE_PID")
     kill "${tree[@]}" 2>/dev/null || true
     wait "$QML_FIXTURE_PID" 2>/dev/null || true
   fi
   QML_FIXTURE_PID=""
+}
+
+qml_fixture_cleanup() {
+  local attempt
+  qml_fixture_stop_process
   if [[ -n $QML_FIXTURE_TMP && -d $QML_FIXTURE_TMP ]]; then
     # A child that was mid-write when it got the signal can still add a file.
     for attempt in {1..20}; do
@@ -184,19 +188,17 @@ run_qml_fixture() {
   local config_dir result link
 
   qml_fixture_scratch
-  # A second fixture in the same file must not read the first one's result.
-  if [[ -n $QML_FIXTURE_PID ]] && kill -0 "$QML_FIXTURE_PID" 2>/dev/null; then
-    kill "$QML_FIXTURE_PID" 2>/dev/null || true
-    wait "$QML_FIXTURE_PID" 2>/dev/null || true
-  fi
-  config_dir="$QML_FIXTURE_TMP/$fixture"
+  # Signal the previous fixture's process tree before resetting its scratch files.
+  qml_fixture_stop_process
+  config_dir="$QML_FIXTURE_TMP/configs/$fixture"
   result="$QML_FIXTURE_TMP/result.json"
   QML_FIXTURE_LOG="$QML_FIXTURE_TMP/quickshell.log"
   rm -f "$result"
+  rm -rf "$config_dir"
   mkdir -p "$config_dir"
   cp "$SHELL_TEST_DIR/fixtures/$fixture/"*.qml "$config_dir/"
   for link in "$@"; do
-    ln -s "$ROOT/shell/$link" "$config_dir/$link"
+    ln -sT "$ROOT/shell/$link" "$config_dir/$link"
   done
 
   OMARCHY_PATH="$ROOT" \
