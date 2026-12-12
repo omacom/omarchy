@@ -808,6 +808,8 @@ assertEqual(bar.shouldTuck(true, false, true, false), false,
   'a bar stays revealed while its widgets are being dragged')
 assertEqual(bar.shouldTuckAfterDelay(true, true, false), false,
   'an interaction leaves the bar revealed while the pointer remains over a widget')
+assertEqual(bar.shouldTuckAfterDelay(true, false, false, true), false,
+  'an auto-hidden bar stays revealed until its entrance animation finishes')
 assertEqual(bar.shouldNoteInteraction(true, false, true), true,
   'opening a widget panel schedules an auto-hidden bar to tuck')
 assertEqual(bar.shouldNoteInteraction(true, false, false), false,

@@ -28,8 +28,8 @@ function widgetPopupOpen(slots, window) {
   })
 }
 
-function shouldTuckAfterDelay(autohide, barHovered, edgeHovered) {
-  return autohide === true && barHovered !== true && edgeHovered !== true
+function shouldTuckAfterDelay(autohide, barHovered, edgeHovered, revealInProgress) {
+  return autohide === true && barHovered !== true && edgeHovered !== true && revealInProgress !== true
 }
 
 function shouldNoteInteraction(autohide, panelWasOpen, panelIsOpen) {

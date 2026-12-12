@@ -1976,8 +1976,10 @@ Item {
       id: hideDelay
       interval: 180
       onTriggered: {
-        var tuck = BarModel.shouldTuckAfterDelay(barWindow.autohide, barHover.hovered, edgeHover.hovered)
+        var revealInProgress = barWindow.parkTarget === 0 && barWindow.parkProgress > 0.001
+        var tuck = BarModel.shouldTuckAfterDelay(barWindow.autohide, barHover.hovered, edgeHover.hovered, revealInProgress)
         if (tuck) barWindow.revealed = false
+        else if (revealInProgress) hideDelay.restart()
       }
     }
 
