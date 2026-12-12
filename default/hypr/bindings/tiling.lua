@@ -96,8 +96,8 @@ o.bind("SUPER + ALT + DOWN", "Move window to group on bottom", hl.dsp.window.mov
 o.bind("SUPER + ALT + TAB", "Next window in group", hl.dsp.group.next())
 o.bind("SUPER + ALT + SHIFT + TAB", "Previous window in group", hl.dsp.group.prev())
 
-o.bind("SUPER + CTRL + LEFT", "Move grouped window focus left", hl.dsp.group.prev())
-o.bind("SUPER + CTRL + RIGHT", "Move grouped window focus right", hl.dsp.group.next())
+o.bind("SUPER + CTRL + LEFT", "Previous window in group", hl.dsp.group.prev())
+o.bind("SUPER + CTRL + RIGHT", "Next window in group", hl.dsp.group.next())
 
 o.bind("SUPER + ALT + mouse_down", "Next window in group", hl.dsp.group.next())
 o.bind("SUPER + ALT + mouse_up", "Previous window in group", hl.dsp.group.prev())
