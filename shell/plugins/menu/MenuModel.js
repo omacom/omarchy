@@ -741,6 +741,54 @@ function parseKeybindingsRecords(raw) {
   return { entries: entries, options: options }
 }
 
+// Normalizes whitespace in a keybinding display row so pinned keys survive
+// padding changes while staying unique per binding.
+function keybindingPinKey(label) {
+  return String(label || "").replace(/\s+/g, " ").trim()
+}
+
+function togglePinnedKeybinding(pinned, key) {
+  var list = Array.isArray(pinned) ? pinned : []
+  var normalized = keybindingPinKey(key)
+  if (!normalized) return list.slice()
+  var idx = list.indexOf(normalized)
+  if (idx === -1) return list.concat([normalized])
+  return list.slice(0, idx).concat(list.slice(idx + 1))
+}
+
+// Floats pinned keybinding rows to the top and marks the rest with the
+// "drilldown" section when both groups are present so the list renders its
+// hairline divider between them.
+function orderKeybindingsRows(rows, pinned) {
+  var source = Array.isArray(rows) ? rows : []
+  var list = Array.isArray(pinned) ? pinned : []
+  if (list.length === 0 || source.length === 0) return source
+  var pinSet = {}
+  for (var p = 0; p < list.length; p++) pinSet[list[p]] = true
+  var pinnedRows = []
+  var restRows = []
+  for (var i = 0; i < source.length; i++) {
+    var row = source[i]
+    if (pinSet[keybindingPinKey(row.label)]) pinnedRows.push(row)
+    else restRows.push(row)
+  }
+  if (pinnedRows.length === 0 || restRows.length === 0) return source
+  var out = []
+  for (var a = 0; a < pinnedRows.length; a++) {
+    var pr = {}
+    for (var pk in pinnedRows[a]) pr[pk] = pinnedRows[a][pk]
+    pr.section = ""
+    out.push(pr)
+  }
+  for (var b = 0; b < restRows.length; b++) {
+    var rr = {}
+    for (var rk in restRows[b]) rr[rk] = restRows[b][rk]
+    rr.section = "drilldown"
+    out.push(rr)
+  }
+  return out
+}
+
 // Returns a copy of items with label/title/description replaced from a
 // translation catalog ({id: {label, title, description}}), as shipped in
 // default/i18n/<code>/menu.json. The English label stays searchable by
@@ -816,6 +864,9 @@ if (typeof module !== "undefined") {
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,
     parseKeybindingsRecords: parseKeybindingsRecords,
+    keybindingPinKey: keybindingPinKey,
+    togglePinnedKeybinding: togglePinnedKeybinding,
+    orderKeybindingsRows: orderKeybindingsRows,
     displayRow: displayRow,
     applyTranslations: applyTranslations
   }
