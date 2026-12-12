@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 import time
+from typing import NamedTuple
 
 USAGE = """\
 Usage: omarchy bluetooth [--json] <command> [args...]
@@ -43,8 +44,39 @@ Usage: omarchy bluetooth [--json] <command> [args...]
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
-UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+UUID_PATTERN = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+UUID_RE = re.compile(rf"^{UUID_PATTERN}$")
+UUID_IN_PARENS_RE = re.compile(rf"\(({UUID_PATTERN})\)\s*$")
 SYSTEMCTL = "/usr/bin/systemctl"
+
+FAST_PAIR_UUID = "0000fe2c-0000-1000-8000-00805f9b34fb"
+# Profiles indicating a usable audio, HID, LE Audio, or hearing-aid endpoint
+# rather than a discovery-only Fast Pair advertisement.
+FUNCTIONAL_PROFILE_UUIDS = frozenset({
+    "00001108-0000-1000-8000-00805f9b34fb",  # Headset (HSP)
+    "0000110a-0000-1000-8000-00805f9b34fb",  # Audio Source (A2DP)
+    "0000110b-0000-1000-8000-00805f9b34fb",  # Audio Sink (A2DP)
+    "0000110c-0000-1000-8000-00805f9b34fb",  # A/V Remote Control Target (AVRCP)
+    "0000110e-0000-1000-8000-00805f9b34fb",  # A/V Remote Control (AVRCP)
+    "0000111e-0000-1000-8000-00805f9b34fb",  # Handsfree (HFP)
+    "00001124-0000-1000-8000-00805f9b34fb",  # Classic HID
+    "00001812-0000-1000-8000-00805f9b34fb",  # BLE HID (HOGP)
+    "0000184e-0000-1000-8000-00805f9b34fb",  # Audio Stream Control (ASCS)
+    "0000184f-0000-1000-8000-00805f9b34fb",  # Broadcast Audio Scan (BASS)
+    "00001850-0000-1000-8000-00805f9b34fb",  # Published Audio Capabilities (PACS)
+    "00001851-0000-1000-8000-00805f9b34fb",  # Basic Audio Announcement (BAP)
+    "00001852-0000-1000-8000-00805f9b34fb",  # Broadcast Audio Announcement (BAP)
+    "00001853-0000-1000-8000-00805f9b34fb",  # Common Audio Service (CAS)
+    "00001854-0000-1000-8000-00805f9b34fb",  # Hearing Access Service (HAS)
+    "00001855-0000-1000-8000-00805f9b34fb",  # Telephony and Media Audio (TMAS)
+    "00001856-0000-1000-8000-00805f9b34fb",  # Public Broadcast Profile (PBP)
+    "0000fdf0-0000-1000-8000-00805f9b34fb",  # Audio Streaming for Hearing Aids (ASHA)
+})
+
+
+class DeviceRecord(NamedTuple):
+    info: dict
+    fast_pair_beacon: bool
 
 
 class UsageError(Exception):
@@ -248,7 +280,15 @@ def wait_powered_off() -> None:
         time.sleep(0.15)
 
 
-def read_device_info(address: str, fallback_name: str = "") -> dict | None:
+def is_fast_pair_beacon(info: dict, uuids: set[str]) -> bool:
+    if info["connected"] or info["paired"] or info["bonded"] or info["trusted"]:
+        return False
+    if info["icon"]:
+        return False
+    return FAST_PAIR_UUID in uuids and not (uuids & FUNCTIONAL_PROFILE_UUIDS)
+
+
+def _read_device_record(address: str, fallback_name: str = "") -> DeviceRecord | None:
     addr = normalize_mac(address)
     proc = bt_cmd(["info", addr], timeout=5)
     text = strip_ansi(proc.stdout)
@@ -269,6 +309,7 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         "battery": None,
         "profiles": [],
     }
+    uuids: set[str] = set()
     for line in text.splitlines():
         s = line.strip()
         if ":" not in s:
@@ -297,26 +338,36 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         elif k == "Battery Percentage":
             info["battery"] = parse_paren_int(v)
         elif k == "UUID":
+            m_uuid = UUID_IN_PARENS_RE.search(v)
+            if m_uuid:
+                uuids.add(m_uuid.group(1).lower())
             prof = re.sub(r"\s*\([0-9a-fA-F-]+\)\s*$", "", v).strip()
             if prof and prof not in info["profiles"]:
                 info["profiles"].append(prof)
+        elif k == "ServiceData Key" and UUID_RE.match(v):
+            uuids.add(v.lower())
     if not info["name"] and fallback_name and not is_mac(fallback_name):
         info["name"] = fallback_name
     if not info["alias"]:
         info["alias"] = info["name"] or fallback_name or addr
     info["label"] = info["name"] or info["alias"] or addr
-    return info
+    return DeviceRecord(info=info, fast_pair_beacon=is_fast_pair_beacon(info, uuids))
 
 
-def list_devices(
+def read_device_info(address: str, fallback_name: str = "") -> dict | None:
+    record = _read_device_record(address, fallback_name=fallback_name)
+    return record.info if record is not None else None
+
+
+def _list_device_records(
     *,
     include_unnamed: bool = False,
     filters: list[str] | None = None,
     strict: bool = False,
-) -> list[dict]:
+) -> list[DeviceRecord]:
     queries = [["devices", f] for f in filters] if filters else [["devices"]]
     seen: set[str] = set()
-    devices: list[dict] = []
+    records: list[DeviceRecord] = []
     for query_args in queries:
         proc = bt_cmd(query_args, timeout=5, check=True)
         for line in strip_ansi(proc.stdout).splitlines():
@@ -329,30 +380,68 @@ def list_devices(
             seen.add(addr)
             fallback_name = (m.group(2) or "").strip()
             try:
-                info = read_device_info(addr, fallback_name=fallback_name)
+                record = _read_device_record(addr, fallback_name=fallback_name)
             except RuntimeError:
                 if strict:
                     raise
-                info = None
-            if info is None:
+                record = None
+            if record is None:
                 continue
+            info = record.info
             known = info["connected"] or info["paired"] or info["trusted"]
             if not include_unnamed and not known and not has_human_name(info["name"], info["alias"]):
                 continue
-            devices.append(info)
+            records.append(record)
 
-    devices.sort(
-        key=lambda d: (
-            not d["connected"],
-            not (d["paired"] or d["trusted"]),
-            d["label"].lower(),
-            d["address"],
+    if not include_unnamed:
+        records = [r for r in records if not r.fast_pair_beacon]
+
+    records.sort(
+        key=lambda r: (
+            not r.info["connected"],
+            not (r.info["paired"] or r.info["trusted"]),
+            r.info["label"].lower(),
+            r.info["address"],
         )
     )
-    return devices
+    return records
 
 
-def resolve_device(query: str) -> tuple[dict, bool]:
+def list_devices(
+    *,
+    include_unnamed: bool = False,
+    filters: list[str] | None = None,
+    strict: bool = False,
+) -> list[dict]:
+    return [
+        r.info
+        for r in _list_device_records(
+            include_unnamed=include_unnamed,
+            filters=filters,
+            strict=strict,
+        )
+    ]
+
+
+def _match_records(records: list[DeviceRecord], q: str) -> tuple[list[DeviceRecord], list[DeviceRecord]]:
+    exact = [
+        r
+        for r in records
+        if q in (r.info["name"].lower(), r.info["alias"].lower(), r.info["label"].lower())
+    ]
+    partial = [
+        r
+        for r in records
+        if q in r.info["name"].lower() or q in r.info["alias"].lower() or q in r.info["label"].lower()
+    ]
+    return exact, partial
+
+
+def _format_choices(records: list[DeviceRecord]) -> str:
+    return ", ".join(f"{r.info['label']} ({r.info['address']})" for r in records)
+
+
+def resolve_device(query: str, *, action: str = "") -> tuple[dict, bool]:
     raw = query.strip()
     if not raw:
         raise UsageError("device name must not be empty")
@@ -381,28 +470,52 @@ def resolve_device(query: str) -> tuple[dict, bool]:
         )
 
     q = raw.lower()
-    devices = list_devices(include_unnamed=True, strict=True)
-    exact = [
-        d
-        for d in devices
-        if d["name"].lower() == q or d["alias"].lower() == q or d["label"].lower() == q
-    ]
-    if len(exact) == 1:
-        return exact[0], True
-    if len(exact) > 1:
-        choices = ", ".join(f"{d['label']} ({d['address']})" for d in exact)
-        raise RuntimeError(f"multiple Bluetooth devices match '{query}': {choices}")
+    records = _list_device_records(include_unnamed=True, strict=True)
+    non_beacons = [r for r in records if not r.fast_pair_beacon]
+    beacons = [r for r in records if r.fast_pair_beacon]
 
-    partial = [
-        d
-        for d in devices
-        if q in d["name"].lower() or q in d["alias"].lower() or q in d["label"].lower()
-    ]
+    if action == "forget":
+        # Check exact matches across all devices first so a beacon's exact name
+        # never falls through to a differently named paired device.
+        exact, _ = _match_records(records, q)
+        if len(exact) == 1:
+            return exact[0].info, True
+        if len(exact) > 1:
+            raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(exact)}")
+
+        _, partial = _match_records(non_beacons, q)
+        if len(partial) == 1:
+            return partial[0].info, True
+        if len(partial) > 1:
+            raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(partial)}")
+
+        raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
+
+    exact, partial = _match_records(non_beacons, q)
+    if len(exact) == 1:
+        return exact[0].info, True
+    if len(exact) > 1:
+        raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(exact)}")
     if len(partial) == 1:
-        return partial[0], True
+        return partial[0].info, True
     if len(partial) > 1:
-        choices = ", ".join(f"{d['label']} ({d['address']})" for d in partial)
-        raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {choices}")
+        raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(partial)}")
+
+    beacon_exact, beacon_partial = _match_records(beacons, q)
+    beacon_matches = beacon_exact or beacon_partial
+    if beacon_matches:
+        if action == "info":
+            if len(beacon_exact) == 1:
+                return beacon_exact[0].info, True
+            if len(beacon_exact) > 1:
+                raise RuntimeError(f"multiple Bluetooth devices match '{query}': {_format_choices(beacon_exact)}")
+            if len(beacon_partial) == 1:
+                return beacon_partial[0].info, True
+            raise RuntimeError(f"ambiguous Bluetooth device '{query}'; matches: {_format_choices(beacon_partial)}")
+        raise RuntimeError(
+            f"Bluetooth device '{query}' only advertised a Fast Pair beacon ({_format_choices(beacon_matches)}); "
+            "put it in pairing mode and scan again, or pass its MAC address"
+        )
 
     raise RuntimeError(f"Bluetooth device '{query}' not found (run `omarchy bluetooth scan` first)")
 
@@ -573,7 +686,7 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
     if len(pos) != 1:
         raise UsageError(f"Usage: omarchy bluetooth {action} <device>")
-    dev, known_in_bluez = resolve_device(pos[0])
+    dev, known_in_bluez = resolve_device(pos[0], action=action)
     addr = dev["address"]
     label = dev["label"]
 
