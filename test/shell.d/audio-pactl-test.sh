@@ -535,3 +535,171 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+# --- one-sink ALSA card profiles ---
+
+profile_work="$work/profile"
+mkdir -p "$profile_work/bin"
+: >"$profile_work/calls"
+printf 'output:hdmi-stereo+input:analog-stereo' >"$profile_work/profile"
+printf 'alsa_output.test' >"$profile_work/default-sink"
+
+cat >"$profile_work/bin/pactl" <<'SH'
+#!/bin/bash
+printf 'pactl %s\n' "$*" >>"$CALLS"
+
+case "$*" in
+  "get-default-sink")
+    cat "$DEFAULT_SINK"
+    ;;
+  "-f json list sinks")
+    profile=$(cat "$PROFILE_STATE")
+    sink_name=alsa_output.test
+    sink_card=alsa_card.test
+    if [[ ${UNRELATED_SINK:-} == true && $profile == output:analog-stereo* ]]; then
+      sink_name=alsa_output.other
+      sink_card=alsa_card.other
+    elif [[ $profile == output:analog-stereo* ]]; then
+      sink_name=alsa_output.analog
+    fi
+    if [[ ${OTHER_DEFAULT:-} == true && $profile == output:analog-stereo* ]]; then
+      jq -n '[
+        {
+          index: 1,
+          name: "alsa_output.other",
+          description: "Other output",
+          ports: [],
+          properties: {"device.name": "alsa_card.other"},
+          volume: {}
+        },
+        {
+          index: 2,
+          name: "alsa_output.analog",
+          description: "Test output",
+          ports: [],
+          properties: {"device.name": "alsa_card.test"},
+          volume: {}
+        }
+      ]'
+    else
+      jq -n --arg name "$sink_name" --arg card "$sink_card" '
+        [{
+          index: 1,
+          name: $name,
+          description: "Test output",
+          ports: [],
+          properties: {"device.name": $card},
+          volume: {}
+        }]
+      '
+    fi
+    ;;
+  "-f json list cards")
+    profile=$(cat "$PROFILE_STATE")
+    jq -n --arg active "$profile" --argjson available "${PROFILES_AVAILABLE:-true}" '
+      [{
+        name: "alsa_card.test",
+        active_profile: $active,
+        profiles: {
+          "output:analog-stereo+input:analog-stereo": {available: $available},
+          "output:hdmi-stereo+input:analog-stereo": {available: $available}
+        }
+      }]
+    '
+    ;;
+  "set-card-profile alsa_card.test "*)
+    printf '%s' "$3" >"$PROFILE_STATE"
+    if [[ ${UNRELATED_SINK:-} == true || ${OTHER_DEFAULT:-} == true ]]; then
+      printf 'alsa_output.other' >"$DEFAULT_SINK"
+    else
+      printf 'alsa_output.analog' >"$DEFAULT_SINK"
+    fi
+    ;;
+  "list sink-inputs")
+    ;;
+esac
+SH
+
+cat >"$profile_work/bin/omarchy-audio-tuning" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+cat >"$profile_work/bin/omarchy-audio-output-sink" <<'SH'
+#!/bin/bash
+printf '%s\n' "${1:-}"
+SH
+
+cat >"$profile_work/bin/omarchy-audio-output-set-default" <<'SH'
+#!/bin/bash
+printf 'omarchy-audio-output-set-default %s\n' "$*" >>"$CALLS"
+SH
+
+cat >"$profile_work/bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf 'omarchy-osd %s\n' "$*" >>"$CALLS"
+SH
+
+cat >"$profile_work/bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s\n' "${1:-}"
+SH
+
+cat >"$profile_work/bin/omarchy-shell" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == media && ${2:-} == status ]]; then
+  printf '%s\n' '{"playing": false}'
+fi
+SH
+
+chmod +x "$profile_work/bin"/*
+
+profile_calls="$CALLS"
+profile_path="$PATH"
+CALLS="$profile_work/calls"
+PATH="$profile_work/bin:$ROOT/bin:$PATH"
+PROFILE_STATE="$profile_work/profile"
+DEFAULT_SINK="$profile_work/default-sink"
+export CALLS PROFILE_STATE DEFAULT_SINK PATH
+
+omarchy-audio-output-switch
+
+grep -qx 'pactl set-card-profile alsa_card.test output:analog-stereo+input:analog-stereo' "$CALLS" ||
+  fail 'single-sink HDMI switches only the output half of the card profile' "$(cat "$CALLS")"
+grep -qx 'omarchy-audio-output-set-default 1 alsa_output.analog' "$CALLS" ||
+  fail 'profile-created sink becomes default and receives streams' "$(cat "$CALLS")"
+grep -qx 'omarchy-osd -i volume-high -m Analog Output (Headphones)' "$CALLS" ||
+  fail 'profile switch shows the output OSD' "$(cat "$CALLS")"
+[[ $(cat "$PROFILE_STATE") == output:analog-stereo+input:analog-stereo ]] ||
+  fail 'profile state changes to analog with mic preserved' "$(cat "$CALLS")"
+pass 'single-sink profile switch preserves input and selects replacement output'
+
+: >"$CALLS"
+printf 'output:hdmi-stereo+input:analog-stereo' >"$PROFILE_STATE"
+printf 'alsa_output.test' >"$DEFAULT_SINK"
+PROFILES_AVAILABLE=false omarchy-audio-output-switch
+! grep -q 'set-card-profile' "$CALLS" ||
+  fail 'unavailable target profile is not selected' "$(cat "$CALLS")"
+pass 'single-sink profile switch refuses unavailable profiles'
+
+: >"$CALLS"
+printf 'output:hdmi-stereo+input:analog-stereo' >"$PROFILE_STATE"
+printf 'alsa_output.test' >"$DEFAULT_SINK"
+UNRELATED_SINK=true omarchy-audio-output-switch
+! grep -q 'omarchy-audio-output-set-default' "$CALLS" ||
+  fail 'unrelated-card fallback is not selected or streamed to' "$(cat "$CALLS")"
+pass 'single-sink profile switch waits for replacement on the switched card'
+
+: >"$CALLS"
+printf 'output:hdmi-stereo+input:analog-stereo' >"$PROFILE_STATE"
+printf 'alsa_output.test' >"$DEFAULT_SINK"
+OTHER_DEFAULT=true omarchy-audio-output-switch
+grep -qx 'omarchy-audio-output-set-default 2 alsa_output.analog' "$CALLS" ||
+  fail 'replacement on switched card is selected when another output remains default' "$(cat "$CALLS")"
+pass 'single-sink profile switch finds replacement independently of current default'
+
+CALLS="$profile_calls"
+PATH="$profile_path"
+export CALLS PATH
+unset PROFILE_STATE DEFAULT_SINK
+PROFILES_AVAILABLE=true
