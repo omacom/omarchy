@@ -258,6 +258,7 @@ quiet_out=$(QS_FAIL_PATH="$caller_root/shell" session_call "$caller_root" -q oma
   fail "redirected quiet call reaches the session shell silently" "out=$quiet_out req=$(tail -n1 "$requests")"
 for pair in \
   "lock lock" \
+  "lock request" \
   "lock status" \
   "shell ping"; do
   read -r target method <<<"$pair"
@@ -267,6 +268,7 @@ for pair in \
     fail "$target $method redirects to the session shell" "output=$output"
 done
 for entry in \
+  "lock|result|instance:1" \
   "notifications|dismiss|Update ready" \
   "background|set|/tmp/my wall.png"; do
   IFS='|' read -r target method arg <<<"$entry"
