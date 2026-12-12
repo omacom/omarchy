@@ -143,6 +143,12 @@ if [[ -z $agent ]]; then
 fi
 
 agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
+# npm leaves an executable error stub until OpenCode's postinstall completes.
+# Inspect only its header. Listing agents should never start the programs.
+if [[ $no_install == "true" && $agent == "opencode" && -f $agent_location ]] &&
+  head -c 64 -- "$agent_location" | grep -Fq "opencode-ai's postinstall script was not run"; then
+  agent_location=""
+fi
 if [[ $no_install == "true" && -z $agent_location ]]; then
   echo "$agent is no longer installed." >&2
   if [[ $check_only == "false" && ! -t 2 ]]; then
@@ -230,6 +236,7 @@ openclaw)
   # prompts to skip, and --message seeds the session while keeping it
   # interactive.
   command=(omarchy-launch-openclaw --tui)
+  [[ $no_install == "true" ]] && command+=(--no-install)
   [[ -n ${prompt:-} ]] && command+=(--message "$prompt")
   ;;
 codex)

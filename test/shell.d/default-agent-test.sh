@@ -1227,7 +1227,14 @@ chooser_project="$test_tmp/Alex's project"
 mkdir -p "$chooser_bin" "$chooser_dispatch" "$chooser_project"
 ln -s "$mock_bin/omarchy-test-noop" "$chooser_bin/agy"
 ln -s "$mock_bin/omarchy-test-noop" "$chooser_dispatch/devin"
-ln -s "$(command -v grep)" "$chooser_bin/grep"
+cat >"$chooser_bin/opencode" <<'SH'
+echo "Error: opencode-ai's postinstall script was not run." >&2
+exit 1
+SH
+chmod +x "$chooser_bin/opencode"
+for command in grep head jq realpath; do
+  ln -s "$(command -v "$command")" "$chooser_bin/$command"
+done
 ln -s "$mock_bin/omarchy-notification-send" "$chooser_bin/omarchy-notification-send"
 ln -s "$mock_bin/omarchy-launch-floating-terminal-with-presentation" "$chooser_bin/omarchy-launch-floating-terminal-with-presentation"
 cat >"$chooser_bin/omarchy-launch-tui" <<'SH'
@@ -1235,12 +1242,29 @@ cat >"$chooser_bin/omarchy-launch-tui" <<'SH'
 printf '%s\0' "$PWD" "$@" >"$OMARCHY_TEST_AGENT_LAUNCH_LOG"
 SH
 chmod +x "$chooser_bin/omarchy-launch-tui"
+cat >"$chooser_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf '%s' "$4" >"$OMARCHY_TEST_AGENT_MENU_LOG"
+echo "${CHOOSER_REPLY:-ok}"
+SH
+chmod +x "$chooser_bin/omarchy-shell"
 run_chooser() {
   PATH="$chooser_dispatch:$chooser_bin:$ROOT/bin" "$@"
 }
 
 [[ $(run_chooser omarchy-default-agent --list-installed) == $'Antigravity\tagy' ]] ||
   fail "chooser only lists installed binaries, excluding dispatcher-only and missing agents"
+if run_chooser omarchy-default-agent --installed --list-installed; then
+  fail "list mode should not be accepted as an agent id"
+fi
+odd_project="$chooser_project/"$'ends in a newline\n'
+mkdir -p "$odd_project"
+(cd "$odd_project" && run_chooser omarchy-agent-choose)
+jq -e --arg path "$odd_project" '.menu == "trigger.choose-agent" and .workingDirectory == $path' "$menu_log" >/dev/null ||
+  fail "chooser should send the exact project path to the menu"
+if CHOOSER_REPLY=unknown run_chooser omarchy-agent-choose 2>/dev/null; then
+  fail "chooser must report a disabled menu"
+fi
 previous_default=$(<"$agent_file")
 run_chooser omarchy-agent-choose --launch agy "$chooser_project"
 mapfile -d '' -t chooser_launch <"$launch_log"
@@ -1248,7 +1272,15 @@ mapfile -d '' -t chooser_launch <"$launch_log"
   fail "chooser launches the selected agent in the given directory"
 [[ $(<"$agent_file") == "$previous_default" ]] || fail "chooser leaves the default in place"
 
+: >"$launch_log"
+if run_chooser omarchy-agent-choose --launch agy "$chooser_project/missing" 2>/dev/null || [[ -s $launch_log ]]; then
+  fail "chooser must not launch in another directory after the project disappears"
+fi
+if run_chooser omarchy-agent-choose --launch local 2>/dev/null; then
+  fail "chooser must not treat the local model as a standalone agent"
+fi
 rm "$chooser_bin/agy"
+: >"$notification_history"
 : >"$terminal_log"
 : >"$launch_log"
 if run_chooser omarchy-agent-choose --launch agy "$chooser_project" >"$test_tmp/removed-output" 2>&1; then
@@ -1256,6 +1288,26 @@ if run_chooser omarchy-agent-choose --launch agy "$chooser_project" >"$test_tmp/
 fi
 [[ $(<"$test_tmp/removed-output") == *"agy is no longer installed"* && ! -s $terminal_log && ! -s $launch_log ]] ||
   fail "chooser must report removal without launching or installing"
+mapfile -d '' -t notice <"$notification_history"
+[[ ${notice[2]} == "Could not launch agent" && ${notice[3]} == "agy is no longer installed." ]] ||
+  fail "chooser should explain the removal to desktop users"
 [[ -z $(run_chooser omarchy-default-agent --list-installed) ]] ||
   fail "chooser must refresh its list when the agent is removed"
+ln -s "$mock_bin/omarchy-test-noop" "$chooser_bin/devin"
+[[ $(run_chooser omarchy-default-agent --list-installed) == $'Devin CLI\tdevin' ]] ||
+  fail "chooser should find the real executable behind a dispatcher exactly once"
+# OpenClaw can disappear between opening the terminal and its setup check.
+ln -s "$mock_bin/omarchy-test-noop" "$chooser_bin/openclaw"
+run_chooser omarchy-agent-choose --launch openclaw
+mapfile -d '' -t chooser_launch <"$launch_log"
+[[ ${chooser_launch[*]:2} == "omarchy-launch-openclaw --tui --no-install" ]] ||
+  fail "OpenClaw should retain the no-install flag inside the terminal"
+rm "$chooser_bin/openclaw"
+: >"$notification_history"
+if run_chooser "${chooser_launch[@]:2}"; then
+  fail "OpenClaw must stop before setup if its CLI disappears"
+fi
+mapfile -d '' -t notice <"$notification_history"
+[[ ${notice[3]} == "openclaw is no longer installed." ]] ||
+  fail "OpenClaw should explain why the agent did not start"
 pass "chooser detects real binaries, preserves the project and default, and handles removal"
