@@ -3,12 +3,8 @@
 # omarchy:summary=Print monitor panel state for the shell
 # omarchy:group=monitor
 
-# Hyprland reports `mirrorOf` as the mirrored monitor's id, so name it here
-# for everything below and for the panel.
-monitors_json=$(hyprctl monitors all -j | jq '
-  (map({key: (.id | tostring), value: .name}) | from_entries) as $names
-  | map(.mirrorOf = (if (.mirrorOf // "none") == "none" then "none" else ($names[.mirrorOf | tostring] // .mirrorOf) end))
-')
+monitors_json=$(omarchy-hyprland-monitor-power --state) || monitors_json='[]'
+internal_monitor=$(omarchy-hyprland-monitor-laptop --stdin <<<"$monitors_json")
 focused_monitor=$(printf '%s\n' "$monitors_json" | jq -r '[.[] | select(.focused == true)][0].name // ""')
 
 # Read every enabled display's brightness at once: a DDC read takes a moment
@@ -27,11 +23,11 @@ else
   echo
 fi
 
-printf '%s\n' "$monitors_json" | jq -r '
+printf '%s\n' "$monitors_json" | jq -r --arg internal_monitor "$internal_monitor" '
   def internal: test("^(eDP|LVDS|DSI)-");
-  ([.[] | select(.name | internal)][0].name // ""),
+  $internal_monitor,
   ([.[] | select((.name | internal) | not)][0].name // ""),
-  ([.[] | select((.name | internal) and .disabled != true)][0].name // ""),
+  ([.[] | select(.name == $internal_monitor and .disabled != true)][0].name // ""),
   ([.[] | select(.mirrorOf != "none") | if (.name | internal) then .mirrorOf else .name end][0] // "")
 '
 
@@ -42,8 +38,16 @@ brightness_json=$(for file in "$brightness_dir"/*; do
   [[ -f $file ]] && printf '%s\t%s\n' "${file##*/}" "$(<"$file")"
 done | jq -R -n '[inputs | split("\t") | select(.[1] | test("^[0-9]+$")) | {(.[0]): (.[1] | tonumber)}] | add // {}')
 
-printf '%s\n' "$monitors_json" | jq -c --argjson brightness "$brightness_json" \
-  '[.[] | {name, make, model, enabled:(.disabled != true), focused:(.focused == true), width, height, physicalWidth, physicalHeight, refreshRate, scale, x, y, transform, mirrorOf, availableModes:(.availableModes // []), brightness:($brightness[.name] // null)}]'
+clamshell=false
+if jq -e 'any(.[]; .physical and .disabled)' <<<"$monitors_json" >/dev/null &&
+   omarchy-hw-clamshell; then
+  clamshell=true
+fi
+
+printf '%s\n' "$monitors_json" | jq -c --argjson brightness "$brightness_json" --argjson clamshell "$clamshell" --arg internal_monitor "$internal_monitor" '
+  [.[] | {name, description, make, model, physical, canDisable,
+      canEnable:(.physical and .disabled and (.name != $internal_monitor or ($clamshell | not))),
+      enabled:(.disabled != true), focused:(.focused == true), width, height, physicalWidth, physicalHeight, refreshRate, scale, x, y, transform, mirrorOf, availableModes:(.availableModes // []), brightness:($brightness[.name] // null)}]'
 
 # Whether the mirror is Omarchy's own, which the panel can turn back off.
 if omarchy-hyprland-toggle-enabled internal-monitor-mirror; then

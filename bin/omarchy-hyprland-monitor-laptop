@@ -1,5 +1,20 @@
 #!/bin/bash
 
 # omarchy:summary=Print the name of the built-in laptop display, including disabled outputs.
+# omarchy:args=[--stdin]
 
-hyprctl monitors all -j | jq -r '.[] | select(.name | test("^(eDP|LVDS|DSI)-")).name' | head -n 1
+find_laptop() {
+  # A docked laptop can expose an unused internal connector ahead of the real
+  # panel. Advertised modes still identify the real panel when it is off.
+  jq -r '[.[] | select(.name | test("^(eDP|LVDS|DSI)-"))]
+    | sort_by(if .hardwareDetails.backend == "drm" then 0 else 1 end,
+              if .width > 0 or ((.availableModes // []) | length) > 0 then 0 else 1 end)
+    | .[0].name // empty'
+}
+
+if [[ ${1:-} == "--stdin" ]]; then
+  find_laptop
+else
+  set -o pipefail
+  hyprctl monitors all -j | find_laptop
+fi
