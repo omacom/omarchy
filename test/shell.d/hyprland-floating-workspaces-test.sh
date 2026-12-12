@@ -546,8 +546,8 @@ assert(alone.size.x == 1100, "a window alone on its workspace floated at the siz
 fi
 pass "a workspace floated all at once keeps its windows where they were tiled"
 
-# A maximized window on a floating workspace comes back to its own size when
-# another window opens there, and one on a tiled workspace is left maximized.
+# A maximized window stays maximized when another window opens on its floating
+# workspace, as one on a tiled workspace does.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 if ! run_lua '
 require("default.hypr.workspace-layouts")
@@ -555,14 +555,14 @@ local maximized = window("0x1", 1, { floating = true, fullscreen = 1 })
 local tiled_max = window("0x2", 2, { fullscreen = 1 })
 local opening = window("0x3", 1, { floating = true })
 state().subscriptions["window.open"][1](opening)
-assert(maximized.fullscreen == 0, "a maximized window stayed maximized when another opened on its floating workspace")
+assert(maximized.fullscreen == 1, "a maximized window was unmaximized when another opened on its floating workspace")
 local next_door = window("0x4", 2)
 state().subscriptions["window.open"][1](next_door)
 assert(tiled_max.fullscreen == 1, "a maximized window on a tiled workspace was unmaximized")
 '; then
-  fail "a new window on a floating workspace brings a maximized one back to size"
+  fail "a new window on a floating workspace leaves a maximized one maximized"
 fi
-pass "a new window on a floating workspace brings a maximized one back to size"
+pass "a new window on a floating workspace leaves a maximized one maximized"
 
 # Apps with float rules of their own keep them on a floating workspace: the
 # open rule passes them over, so they open at their own size and the mode never
