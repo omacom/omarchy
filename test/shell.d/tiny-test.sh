@@ -265,6 +265,28 @@ assert any(bytes.fromhex("c0c0c0") in row for row in rows[logo[-1] + 1:]), "TINY
 PY
 pass "Tiny's background draws the logo in the shutdown icon's bands on the theme"
 
+# omarchy-launch-app delegates to uwsm-app on the desktop and invokes
+# systemd-run directly in Tiny so common launchers never wake app-daemon.
+for cmd in uwsm-app systemd-run; do
+  printf '#!/bin/bash\necho "%s $*" >>"$LOG"\n' "$cmd" >"$mock_bin/$cmd"
+done
+chmod +x "$mock_bin/uwsm-app" "$mock_bin/systemd-run"
+
+: >"$log"
+LOG=$log OMARCHY_TINY="" PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-app" -p OOMPolicy=continue -- folio /tmp
+grep -qx "uwsm-app -p OOMPolicy=continue -- folio /tmp" "$log" ||
+  fail "omarchy-launch-app delegates to uwsm-app outside Tiny" "$(cat "$log")"
+
+: >"$log"
+LOG=$log OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-app" -p OOMPolicy=continue -- folio /tmp
+grep -qx "systemd-run --user --scope --property=OOMPolicy=continue --slice=app-graphical.slice --collect --quiet --same-dir -- folio /tmp" "$log" ||
+  fail "omarchy-launch-app invokes systemd-run directly in Tiny" "$(cat "$log")"
+
+status=0
+OMARCHY_TINY=1 PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-app" -- >/dev/null 2>&1 || status=$?
+((status == 2)) || fail "omarchy-launch-app rejects a missing command in Tiny" "got $status"
+pass "omarchy-launch-app uses uwsm-app on the desktop and systemd-run directly in Tiny"
+
 # Tiny runs no notification server, so a notification is dropped quietly
 # instead of failing the command that sent it.
 printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
