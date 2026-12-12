@@ -27,7 +27,7 @@
 # Depthcharge, which load Android boot images from GPT partitions and add a
 # /firmware/coreboot node to the device tree. No UEFI, so no Limine and no UKI,
 # which makes it a family of its own, aarch64-googlebook. Only google,mica
-# is qualified; other Qualcomm Chromebooks stay plain aarch64. A Google name does not
+# is allowlisted; other Qualcomm Chromebooks stay plain aarch64. A Google name does not
 # count: Pixel phones carry one and start from the Android bootloader.
 #
 # The NVIDIA N1x laptops boot with ACPI and no device tree. They are the ARM
