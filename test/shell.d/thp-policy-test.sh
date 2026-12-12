@@ -16,7 +16,7 @@ run_thp() {
   OMARCHY_THP_SYSFS="$sysfs" \
     OMARCHY_MEMINFO="$meminfo" \
     OMARCHY_CMDLINE="$cmdline" \
-    "$ROOT/bin/omarchy-system-thp" "$@"
+    "$ROOT/default/systemd/omarchy-thp-apply" "$@"
 }
 
 setup_sysfs() {

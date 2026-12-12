@@ -1,8 +1,5 @@
 #!/bin/bash
 
-# omarchy:summary=Configure transparent hugepages according to PMD size and system RAM
-# omarchy:hidden=true
-
 # Select transparent hugepage policy from runtime kernel geometry and RAM:
 # - Respect explicit kernel cmdline overrides (transparent_hugepage=, thp_anon=).
 # - 4 KiB kernels (2 MiB PMD, e.g. x86_64): enable global madvise.
