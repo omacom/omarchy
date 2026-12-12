@@ -7,6 +7,22 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const bluetooth = requireFromRoot('shell/plugins/panels/bluetooth/Model.js')
 
+const fs = require('fs')
+const panelSource = fs.readFileSync(path.join(root, 'shell/plugins/panels/bluetooth/Panel.qml'), 'utf8')
+const retryTimer = panelSource.match(/id: discoveryRetry[\s\S]*?onTriggered: \{[\s\S]*?\n {4}\}/)
+assert(retryTimer, 'bluetooth has the discovery retry timer')
+
+// Bluetooth inquiry can starve A2DP airtime on controllers that cannot scan
+// and stream reliably at the same time. A live PipeWire Bluetooth sink keeps
+// automatic discovery off, while an explicit panel-session override lets the
+// user pair another device when needed.
+assert(/PwObjectTracker \{ objects: root\.defaultAudioSink/.test(panelSource), 'bluetooth tracks default sink metadata before deciding whether to scan')
+assert(/readonly property bool connectedBluetoothAudio:[\s\S]*?bluez_output[\s\S]*?bluetoothAudioSink/.test(panelSource), 'bluetooth detects active Bluetooth audio sinks')
+assert(/!root\.connectedBluetoothAudio \|\| root\.forcedDiscovery/.test(retryTimer[0]), 'bluetooth protects active audio unless discovery is explicitly forced')
+assert(/id: scanAction[\s\S]*?"bluetooth\.scanAnyway"[\s\S]*?"bluetooth\.scanAudioWarning"/.test(panelSource), 'bluetooth offers an explicit one-shot discovery action')
+assert(/function stopForcedDiscovery\(\)[\s\S]*?discoveryStoppedForSession = true[\s\S]*?discovering = false/.test(panelSource), 'bluetooth keeps a manually stopped scan down for the rest of the panel session')
+assert(/onOpenedChanged:[\s\S]*?else \{[\s\S]*?forcedDiscovery = false[\s\S]*?discoveryStoppedForSession = false/.test(panelSource), 'bluetooth clears the discovery override when the panel closes')
+
 assert(bluetooth.isUuidLike('0000110b-0000-1000-8000-00805f9b34fb'), 'bluetooth detects UUID-like names')
 assert(bluetooth.isAddressLike('AA:BB:CC:DD:EE:FF'), 'bluetooth detects address-like names')
 assertEqual(bluetooth.normalizedAddress('AA:BB_CC-dd-ee-ff'), 'aabbccddeeff', 'bluetooth normalizes BlueZ and PipeWire address formats')
