@@ -1608,7 +1608,7 @@ Panel {
         GridLayout {
           width: parent.width
           columns: 4
-          columnSpacing: Style.space(20)
+          columnSpacing: Style.space(12)
           rowSpacing: Style.spacing.labelGap
 
           // Always mounted: these two used to appear a beat after the panel
@@ -1620,7 +1620,7 @@ Panel {
             text: root.formatPingLatency(root.internetPingLatency)
             color: root.hasInternetPing && root.internetPingPacketLoss > 0 ? root.bar.urgent : root.bar.foreground
           }
-          InfoLabel { text: Commons.I18n.t("network.packetLoss") }
+          InfoLabel { Layout.leftMargin: Style.space(8); text: Commons.I18n.t("network.packetLoss") }
           DetailValue {
             text: root.formatPacketLoss(root.internetPingPacketLoss)
             color: root.hasInternetPing && root.internetPingPacketLoss > 0 ? root.bar.urgent : root.bar.foreground
@@ -1628,22 +1628,24 @@ Panel {
 
           InfoLabel { text: Commons.I18n.t("network.receiving") }
           DetailValue { text: root.hasTransferStats ? root.formatRate(root.downloadRate) : "--" }
-          InfoLabel { text: Commons.I18n.t("network.sending") }
+          InfoLabel { Layout.leftMargin: Style.space(8); text: Commons.I18n.t("network.sending") }
           DetailValue { text: root.hasTransferStats ? root.formatRate(root.uploadRate) : "--" }
 
           InfoLabel { text: Commons.I18n.t("network.downloaded") }
           DetailValue { text: root.hasTransferStats ? root.formatBytes(parseFloat(root.info.rx_bytes || "0")) : "--" }
-          InfoLabel { text: Commons.I18n.t("network.uploaded") }
+          InfoLabel { Layout.leftMargin: Style.space(8); text: Commons.I18n.t("network.uploaded") }
           DetailValue { text: root.hasTransferStats ? root.formatBytes(parseFloat(root.info.tx_bytes || "0")) : "--" }
 
           InfoLabel { text: Commons.I18n.t("network.ipAddress") }
           DetailValue {
+            Layout.columnSpan: 3
             text: root.info.ip || "--"
             copyable: !!root.info.ip
             tooltipText: Commons.I18n.t("network.copyIp")
           }
           InfoLabel { text: Commons.I18n.t("network.gateway") }
           DetailValue {
+            Layout.columnSpan: 3
             text: root.info.gateway || "--"
             copyable: !!root.info.gateway
             tooltipText: Commons.I18n.t("network.copyGateway")
@@ -2344,7 +2346,9 @@ Panel {
     property string tooltipText: Commons.I18n.t("network.copyToClipboard")
 
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     horizontalAlignment: Text.AlignRight
+    elide: Text.ElideRight
 
     MouseArea {
       id: valueMouse
