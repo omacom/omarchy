@@ -105,7 +105,13 @@ ShellRoot {
   }
 
   function resumeHeldPluginReload() {
-    if (!shell.localPluginQmlReloadPending || localPluginReloadTimer.running) return
+    if (shell.localPluginQmlReloadPending && !localPluginReloadTimer.running) shell.requestPluginSourceReload()
+  }
+
+  // Shares the source edits' timer, so an update's own file events and its
+  // closing reloadPlugins call end in one engine reload.
+  function requestPluginSourceReload() {
+    shell.localPluginQmlReloadPending = true
     localPluginReloadTimer.interval = PluginReload.quietInterval(true)
     localPluginReloadTimer.restart()
   }
@@ -125,8 +131,7 @@ ShellRoot {
     for (var id in shell.staleLocalPluginIds) {
       if (!shell.pluginRegistry.isEnabled(id)) continue
       shell.staleLocalPluginIds = ({})
-      shell.localPluginQmlReloadPending = true
-      shell.resumeHeldPluginReload()
+      shell.requestPluginSourceReload()
       return
     }
   }
@@ -2072,9 +2077,10 @@ ShellRoot {
       shell.rescanPlugins()
     }
 
-    // Rebuilds every plugin from fresh code, for an update that kept its manifest.
+    // Rebuilds every plugin from fresh code, also where the watcher cannot see
+    // the edit: inotifywait does not follow a symlinked plugin directory.
     function reloadPlugins(): void {
-      shell.reloadPlugins()
+      shell.requestPluginSourceReload()
     }
 
     function reloadConfig(): string {

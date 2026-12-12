@@ -551,8 +551,21 @@ sleep 2
   fail_with_log "the edited plugin could not be enabled again"
 wait_source_version "qml-stale:js-after"
 scratch_ipc_quiet shell hide "$hot_reload_id" >/dev/null
-scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "a disabled plugin's edit waits for it to be enabled"
+
+# inotifywait does not follow a plugin directory linked in from elsewhere, so
+# only an explicit reloadPlugins can bring in an edit made there.
+linked_dir="$SCRATCH_DIR/linked-plugin"
+mv "$hot_reload_dir" "$linked_dir"
+ln -s "$linked_dir" "$hot_reload_dir"
+wait_source_version "qml-stale:js-after"
+sleep 1
+sed -i 's/qml-stale/qml-linked/' "$linked_dir/Overlay.qml"
+scratch_ipc_quiet shell reloadPlugins >/dev/null
+wait_source_version "qml-linked:js-after"
+scratch_ipc_quiet shell hide "$hot_reload_id" >/dev/null
+scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
+pass "reloadPlugins loads fresh code the watcher could not see"
 
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '

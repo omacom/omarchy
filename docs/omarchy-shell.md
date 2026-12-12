@@ -52,7 +52,7 @@ wait).
 
 Only one full bar option is active at a time. The built-in `omarchy.bar` is
 used when `bar.id` is omitted or when a selected third-party bar cannot load.
-Panels, overlays, and menus are loaded when summoned. Plugins can set the top-level manifest key `keepLoaded: true` to survive between summons and to keep a service mounted during an in-place plugin reload. When a local source edit triggers an engine reload, the shell waits for the session to unlock, the unlock wake to finish, and authentication prompts to close before it recreates those services. First-party services are loaded at startup.
+Panels, overlays, and menus are loaded when summoned. Plugins can set the top-level manifest key `keepLoaded: true` to survive between summons and to keep a service mounted during an in-place plugin reload. When a local source edit or `omarchy-shell shell reloadPlugins` triggers an engine reload, the shell waits for the session to unlock, the unlock wake to finish, and authentication prompts to close before it recreates those services. First-party services are loaded at startup.
 
 Entry points are QML `Item`s. Panel, overlay, and menu entry points expose `open(payloadJson)` and `close()` for summon/hide; on load the host injects `omarchyPath`, `shell`, `manifest`, and the registries (`pluginRegistry` / `barWidgetRegistry`) as properties. Built-in plugins receive the trusted host objects. Third-party plugins receive capability-scoped facades instead: ordinary plugins may look up and control only their own service and lifecycle, built-in clones retain narrow source-specific configuration and UI compatibility, menu plugins receive an application-library facade, and plugins can read detached scalar bar state. A full-bar plugin additionally receives detached bar configuration and widget-catalog snapshots, narrow proxies for the non-authentication services used by built-in bar widgets, and lifecycle control over configured non-authentication UI plugins. Authentication capabilities are stamped from trusted first-party manifests, authentication services are kept out of the host's public service map and QML object tree, and third-party registry/configuration snapshots can be changed only locally without mutating host state. The facades are API boundaries, not same-process QML sandboxes: a visual widget shares the host bar's scene and can walk its parent hierarchy to ordinary host objects. Sensitive state must not rely on the facade alone for isolation.
 
@@ -84,7 +84,7 @@ Cloning `omarchy.clock`, for example, creates and switches to
 working. The username prefix keeps a shared clone from colliding with anyone
 else's. Removing an active clone switches back to its built-in source.
 
-Saving a `.qml`, `.js`, `.mjs`, or `qmldir` file in an enabled local plugin reloads the shell engine after a short pause. Open panels close and notification actions clear during the reload. A source edit to a disabled plugin takes effect when the plugin is enabled and the engine reloads.
+Saving a `.qml`, `.js`, `.mjs`, or `qmldir` file in an enabled local plugin reloads the shell engine after a short pause. Edits inside a symlinked plugin directory are not seen; run `omarchy-shell shell reloadPlugins` after them. Open panels close and notification actions clear during the reload. A source edit to a disabled plugin takes effect when the plugin is enabled and the engine reloads.
 
 For a bar widget, on and off means its place in the bar. Everything else is
 loaded by default when it is built in, so `shell.json` records only the
