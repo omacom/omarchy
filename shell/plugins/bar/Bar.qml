@@ -123,7 +123,7 @@ Item {
   property bool foregroundAnimationWanted: true
   readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
-  readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.35))
+  readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.68))
   property color urgent: Commons.Color.bar.active
 
   // A theme change cross-fades the bar's colors. Cycling the background
@@ -2169,7 +2169,16 @@ Item {
 
       Rectangle {
         anchors.fill: parent
-        color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+        visible: !root.transparent && !root.glassy
+        color: root.background
+      }
+
+      GlassSurface {
+        anchors.fill: parent
+        visible: root.glassy && !root.transparent
+        tintColor: root.glassBackground
+        cornerRadius: Style.cornerRadius
+        interactiveSheen: true
       }
 
       // Fills a clear or glassy bar with the theme background while the Quake

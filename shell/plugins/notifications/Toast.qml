@@ -246,9 +246,17 @@ Item {
     width: body.width
     height: body.height
     radius: Style.cornerRadius
-    color: Commons.Color.notifications.background
+    color: "transparent"
     borderSpec: Border.surfaceSpec("notifications", "border", Commons.Color.notifications.border,
                                    Math.max(1, Style.space(2)))
+
+    GlassSurface {
+      anchors.fill: parent
+      z: -1
+      tintColor: Commons.Color.notifications.background
+      cornerRadius: plate.radius
+      glassEnabled: Commons.Color.notifications.background.a < 0.99
+    }
   }
 
   // The keyboard's card is tinted with the theme's hover fill, buttons and all.
