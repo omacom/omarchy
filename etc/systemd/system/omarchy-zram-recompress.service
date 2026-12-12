@@ -9,4 +9,4 @@ IOSchedulingClass=idle
 CPUSchedulingPolicy=idle
 RuntimeDirectory=omarchy-zram-recompress
 RuntimeDirectoryPreserve=yes
-ExecStart=/usr/bin/omarchy-system-zram-recompress
+ExecStart=/usr/share/omarchy/default/systemd/omarchy-zram-recompress

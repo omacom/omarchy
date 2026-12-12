@@ -1,8 +1,5 @@
 #!/bin/bash
 
-# omarchy:summary=Recompress huge and cold idle zram0 pages with secondary algorithm
-# omarchy:hidden=true
-
 # Recompress huge (primary-incompressible) and cold idle zram pages with the
 # kernel's registered secondary algorithm (CONFIG_ZRAM_MULTI_COMP).
 #
