@@ -1045,8 +1045,13 @@ ShellRoot {
         if (isLock) {
           var publishLock = function(locked) {
             if (shell.pluginRegistry.resolveEnabledId("omarchy.lock") === key) {
+              var wasLocked = shell.sessionLocked
               shell._sessionLockPublisherId = key
               shell.sessionLocked = !!locked
+              if (wasLocked && !shell.sessionLocked) {
+                var idle = shell.firstPartyServiceFor("omarchy.idle")
+                if (idle && typeof idle.handleSessionUnlocked === "function") idle.handleSessionUnlocked()
+              }
             }
           }
           if ("publishSessionLocked" in inst) inst.publishSessionLocked = publishLock
