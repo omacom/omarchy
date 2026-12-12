@@ -97,7 +97,7 @@ The installer detects Mac hardware and applies the needed fixes automatically:
 
 - Broadcom Wi-Fi drivers and firmware.
 - The FaceTime HD camera driver on machines with a Broadcom 1570. Its firmware is downloaded from Apple once the Mac is online, since the installer works offline.
-- The SPI keyboard driver on the MacBook models that need it, and an NVMe suspend fix for eligible internal drives.
+- The SPI keyboard driver on the MacBook models that need it. The NVMe suspend workaround applies only to affected models booting from an Apple NVMe controller. It skips the 15-inch 2016 and 2017 MacBook Pros and external USB drives.
 - 5 GHz board calibration for the BCM43602 on MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3. Existing board files take precedence. If the card has no usable address, Omarchy derives a local Wi-Fi address from the machine ID. Give cloned installations distinct machine IDs.
 
 ### Which Intel Macs work, and how well

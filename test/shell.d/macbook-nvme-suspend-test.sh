@@ -5,8 +5,6 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 leaf="$ROOT/install/hardware/apple/fix-suspend-nvme.sh"
-helper="$ROOT/install/hardware/apple/macbook-nvme-suspend"
-migration="$ROOT/migrations/1788503592.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -87,7 +85,9 @@ mkdir -p "$nvme_sysfs/nvme0/device" "$nvme_sysfs/nvme1/device"
 mkdir -p "$nvme_sysfs/nvme0/nvme0n1" "$nvme_sysfs/nvme1/nvme1n1"
 printf '1\n' >"$nvme_sysfs/nvme0/device/d3cold_allowed"
 printf '1\n' >"$nvme_sysfs/nvme1/device/d3cold_allowed"
-printf 'MacBookPro13,3\n' >"$dmi_product"
+printf '0x106b\n' >"$nvme_sysfs/nvme0/device/vendor"
+printf '0x106b\n' >"$nvme_sysfs/nvme1/device/vendor"
+printf 'MacBookPro13,2\n' >"$dmi_product"
 invoke_leaf
 
 [[ -x $installed_helper ]] || fail "MacBook NVMe helper is installed"
@@ -97,11 +97,12 @@ grep -Fxq "ExecStart=$installed_helper" "$unit_file" ||
   fail "NVMe service never hard-codes the Radeon PCI address"
 grep -Fq $'systemctl\tenable\t--now\tomarchy-nvme-suspend-fix.service' "$calls" ||
   fail "NVMe service is enabled and applied immediately"
-pass "MacBookPro13,3 installs a class-based NVMe suspend service"
+pass "an affected Mac with an Apple root controller installs the NVMe service"
 
 invoke_helper() {
   PATH="$stub_bin:$PATH" OMARCHY_MACBOOK_NVME_SYSFS="$nvme_sysfs" \
     OMARCHY_MACBOOK_ROOT_DISK="${TEST_ROOT_DISK-nvme0n1}" \
+    OMARCHY_MACBOOK_DMI_PRODUCT="$dmi_product" \
     "$installed_helper" "$@"
 }
 
@@ -109,6 +110,21 @@ target=$(invoke_helper --print-target)
 [[ $target == "$nvme_sysfs/nvme0/device/d3cold_allowed" ]] || fail "probe finds only the root controller"
 [[ $(<"$target") == 1 ]] || fail "target probe never writes D3cold"
 pass "installer target probe is read-only"
+
+for model in MacBookPro13,3 MacBookPro14,3 MacBook8,1; do
+  printf '%s\n' "$model" >"$dmi_product"
+  invoke_helper >/dev/null
+  [[ -z $(invoke_helper --print-target) && $(<"$target") == 1 ]] || fail "$model must skip the quirk"
+done
+printf 'MacBookPro13,2\n' >"$dmi_product"
+printf '0x144d\n' >"$nvme_sysfs/nvme0/device/vendor"
+invoke_helper >/dev/null
+[[ -z $(invoke_helper --print-target) && $(<"$target") == 1 ]] || fail "Samsung root stays unchanged"
+rm "$nvme_sysfs/nvme0/device/vendor"
+invoke_helper >/dev/null
+[[ -z $(invoke_helper --print-target) && $(<"$target") == 1 ]] || fail "unknown controller stays unchanged"
+printf '0x106b\n' >"$nvme_sysfs/nvme0/device/vendor"
+pass "model and Apple controller checks apply on every boot"
 
 invoke_helper >/dev/null
 [[ $(<"$nvme_sysfs/nvme0/device/d3cold_allowed") == 0 ]] ||
@@ -158,50 +174,53 @@ TEST_ROOT_DISK=nvme0n1 invoke_leaf
 mv "$test_tmp/saved-setting" "$nvme_sysfs/nvme0/device/d3cold_allowed"
 pass "missing root control does not fall back and retires the stale service"
 
-# An external root does not need an internal-NVMe boot workaround. Remove an
-# old fixed-BDF unit so it cannot keep changing the Radeon at 01:00.0.
-cat >"$unit_file" <<'EOF'
+# Exercise the exact legacy unit and preserve local changes on hardware replay.
+legacy_unit() {
+  cat >"$unit_file" <<'EOF'
+[Unit]
+Description=Omarchy NVMe Suspend Fix for MacBook
+
 [Service]
 ExecStart=/bin/bash -c 'echo 0 > /sys/bus/pci/devices/0000\:01\:00.0/d3cold_allowed'
+
+[Install]
+WantedBy=multi-user.target
 EOF
-: >"$calls"
+}
+
+for disk in sda nvme0n1; do
+  printf 'MacBookPro13,3\n' >"$dmi_product"
+  printf '0x144d\n' >"$nvme_sysfs/nvme0/device/vendor"
+  legacy_unit
+  : >"$calls"
+  TEST_ROOT_DISK=$disk invoke_leaf
+  [[ ! -e $unit_file && -f $unit_file.disabled-mbp-nvme ]] || fail "13,3 retires the old GPU write on $disk"
+  grep -Fq $'systemctl\tdisable\t--now\tomarchy-nvme-suspend-fix.service' "$calls" ||
+    fail "old fixed-address service is disabled"
+  [[ $(<"$target") == 1 ]] || fail "Samsung controller stays unchanged on 13,3"
+done
+pass "13,3 retires the legacy service for both USB and internal NVMe roots"
+
+printf 'MacBookPro13,2\n' >"$dmi_product"
+printf '0x106b\n' >"$nvme_sysfs/nvme0/device/vendor"
+legacy_unit
 TEST_ROOT_DISK="" invoke_leaf
-[[ ! -e $unit_file ]] || fail "external root removes the active NVMe unit"
-[[ -f $unit_file.disabled-non-nvme-root ]] ||
-  fail "external root preserves the stale unit as a disabled backup"
-grep -Fq $'systemctl\tdisable\t--now\tomarchy-nvme-suspend-fix.service' "$calls" ||
-  fail "external root disables the stale NVMe unit"
-pass "external USB root disables the mis-targeted NVMe workaround"
+[[ ! -e $unit_file ]] || fail "external USB root skips even an eligible internal controller"
+pass "USB boot does not redirect the quirk to the internal drive"
 
+legacy_unit
+mkdir "$unit_file.d"
 : >"$calls"
-printf 'ThinkPad X1\n' >"$dmi_product"
-rm -f "$unit_file" "$unit_file.disabled-non-nvme-root" "$installed_helper"
 invoke_leaf
-[[ ! -e $unit_file && ! -e $installed_helper ]] ||
-  fail "non-Apple hardware is left unchanged"
-[[ ! -s $calls ]] || fail "non-Apple hardware invokes no privileged commands"
+[[ -f $unit_file && ! -s $calls ]] || fail "unit with drop-ins stays untouched"
+rmdir "$unit_file.d"
+printf '# local change\n' >>"$unit_file"
+invoke_leaf
+[[ ! -s $calls ]] || fail "an edited unit stays untouched"
+pass "custom units and drop-ins are preserved"
+
+printf 'ThinkPad X1\n' >"$dmi_product"
+rm -f "$unit_file" "$installed_helper"
+invoke_leaf
+[[ ! -e $unit_file && ! -e $installed_helper && ! -s $calls ]] || fail "non-Apple hardware is left unchanged"
 pass "unrelated hardware skips the MacBook NVMe fix"
-
-printf 'MacBookPro13,3\n' >"$dmi_product"
-mkdir -p "$(dirname "$unit_file")"
-cat >"$unit_file" <<'EOF'
-[Service]
-ExecStart=/bin/bash -c 'echo 0 > /sys/bus/pci/devices/0000\:01\:00.0/d3cold_allowed'
-EOF
-: >"$calls"
-
-PATH="$stub_bin:$PATH" TEST_LOG="$calls" \
-  OMARCHY_PATH="$ROOT" \
-  OMARCHY_INSTALL="$ROOT/install" \
-  OMARCHY_MACBOOK_DMI_PRODUCT="$dmi_product" \
-  OMARCHY_MACBOOK_ROOT_DISK=nvme0n1 \
-  OMARCHY_MACBOOK_NVME_SYSFS="$nvme_sysfs" \
-  OMARCHY_MACBOOK_NVME_HELPER="$installed_helper" \
-  OMARCHY_MACBOOK_NVME_UNIT="$unit_file" \
-  bash -euo pipefail "$migration" >/dev/null
-
-grep -Fxq "ExecStart=$installed_helper" "$unit_file" ||
-  fail "migration replaces the fixed-BDF service"
-! grep -q '0000.*01.*00.0' "$unit_file" ||
-  fail "migration removes the Radeon PCI address"
-pass "migration repairs an existing mis-targeted service"

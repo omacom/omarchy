@@ -1,7 +1,5 @@
-# Fix NVMe suspend issues on MacBook models. Resolve controllers through the
-# NVMe class instead of assuming a PCI address: 0000:01:00.0 is the Radeon on
-# MacBookPro13,3, so the old fixed path disabled D3cold on the GPU and left the
-# actual NVMe controller unchanged.
+# Include the old model list for cleanup. The boot helper checks both the
+# affected model and the Apple root controller before permitting a write.
 product_file="${OMARCHY_MACBOOK_DMI_PRODUCT:-/sys/class/dmi/id/product_name}"
 product_name=$(cat "$product_file" 2>/dev/null || true)
 
@@ -11,29 +9,34 @@ if [[ $product_name =~ ^MacBook(8,1|9,1|10,1)$|^MacBookPro1[34],[123]$ ]]; then
   unit_file="${OMARCHY_MACBOOK_NVME_UNIT:-/etc/systemd/system/omarchy-nvme-suspend-fix.service}"
   root_setting=$("$helper_source" --print-target)
 
-  if [[ -z $root_setting ]]; then
-    echo "No unambiguous NVMe root controller; skipping the MacBook NVMe suspend fix"
+  macbook_nvme_unit() {
+    printf '%s\n' '[Unit]' 'Description=Omarchy NVMe Suspend Fix for MacBook' '' '[Service]'
+    if [[ $1 == "legacy" ]]; then
+      echo "ExecStart=/bin/bash -c 'echo 0 > /sys/bus/pci/devices/0000\\:01\\:00.0/d3cold_allowed'"
+    else
+      printf '%s\n' 'Type=oneshot' "ExecStart=$helper_target"
+    fi
+    printf '%s\n' '' '[Install]' 'WantedBy=multi-user.target'
+  }
 
+  # Leave edited units, links and administrator drop-ins alone, even if they
+  # happen to mention the same PCI address.
+  if [[ -L $unit_file || -d $unit_file.d ]] ||
+    { [[ -e $unit_file ]] && ! cmp -s "$unit_file" <(macbook_nvme_unit legacy) &&
+      ! cmp -s "$unit_file" <(macbook_nvme_unit current); }; then
+    echo "Keeping customized MacBook NVMe service. Check its PCI target before using suspend."
+  elif [[ -z $root_setting ]]; then
+    echo "Skipping the NVMe suspend fix on this Mac or root controller"
     if [[ -f $unit_file ]]; then
       sudo systemctl disable --now omarchy-nvme-suspend-fix.service
-      sudo mv -f "$unit_file" "$unit_file.disabled-non-nvme-root"
+      sudo mv --backup=numbered "$unit_file" "$unit_file.disabled-mbp-nvme"
       sudo systemctl daemon-reload
     fi
   else
-    echo "Detected $product_name with an NVMe root controller; disabling D3cold"
+    echo "Disabling D3cold on the Apple NVMe root controller for $product_name"
 
     sudo install -D -m 0755 "$helper_source" "$helper_target"
-    {
-      echo '[Unit]'
-      echo 'Description=Omarchy NVMe Suspend Fix for MacBook'
-      echo
-      echo '[Service]'
-      echo 'Type=oneshot'
-      echo "ExecStart=$helper_target"
-      echo
-      echo '[Install]'
-      echo 'WantedBy=multi-user.target'
-    } | sudo tee "$unit_file" >/dev/null
+    macbook_nvme_unit current | sudo tee "$unit_file" >/dev/null
 
     sudo systemctl daemon-reload
     sudo systemctl enable --now omarchy-nvme-suspend-fix.service
