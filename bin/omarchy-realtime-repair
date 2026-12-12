@@ -25,8 +25,8 @@
 # Every run then repairs the caller's own session: it raises the caller's own
 # zeros, which needs sudo only when there are any, restarts the caller's
 # portal if it reports a zero budget, raises the zeros that appeared
-# meanwhile, and restarts the caller's audio units if the PipeWire server is
-# not realtime yet, since PipeWire only asks rtkit for priority at startup.
+# meanwhile, and arranges a restart if the PipeWire server is not realtime
+# yet, since PipeWire only asks rtkit for priority at startup.
 #
 # This never prompts: without cached sudo the machine-wide repair stops, and
 # the caller stays pending until a run that has it, such as omarchy update.
@@ -264,8 +264,16 @@ repair_own_session() {
   pipewire=$(systemctl --user show -p MainPID --value pipewire.service) ||
     fail "Could not read PipeWire's main process"
   if [[ $pipewire =~ ^[1-9][0-9]*$ && ! $(ps -L -o cls= -p "$pipewire") =~ RR|FF ]]; then
-    systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
-      fail "Could not restart the audio units"
+    # EasyEffects aborts when PipeWire disconnects and may not start again
+    # until login. Only pgrep's no-match status makes a live restart safe.
+    if pgrep -u "$UID" -x easyeffects >/dev/null; then
+      omarchy-state set reboot-required || fail "Could not request a reboot for PipeWire"
+    elif (( $? == 1 )); then
+      systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
+        fail "Could not restart the audio units"
+    else
+      fail "Could not check whether EasyEffects is running"
+    fi
   fi
 }
 
