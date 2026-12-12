@@ -20,6 +20,8 @@ A still can also have a loop under the same name in `backgrounds/loops/`, such a
 
 A built-in theme can be limited to the machines it was made for with a `hardware` file listing their top-level device-tree compatible strings, one per line (`omarchy-hw-match-device-tree`); `themes/anduril-bluechip/hardware` holds `anduril,bluechip`. `omarchy-theme-available <name>` answers for one theme; `omarchy-theme-list` and the theme picker (`omarchy-theme-switcher`) leave out a theme made for other hardware, and a theme without the file is offered everywhere. On a machine it does match, that theme is also the one a new user starts on, ahead of the region's (`omarchy-theme-default`, read by `install/user/theme.sh`). The file hides a theme and does not lock it: `omarchy theme set <name>` still applies it anywhere, and a copy in `~/.config/omarchy/themes/` is always listed.
 
+A theme can ship `helix.toml` to replace the generated Helix theme. Where Helix bundles the same palette, make it an overlay on that theme, with `"ui.background" = { }` so the terminal background still shows through: `inherits = "nord"`.
+
 A theme installed from a git repo is held to a much shorter list; see [What an installed theme may not ship](#what-an-installed-theme-may-not-ship).
 
 ## Theme activation flow
