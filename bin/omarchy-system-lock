@@ -18,7 +18,8 @@ hyprctl switchxkblayout all 0 > /dev/null 2>&1
 
 # Ensure 1password is locked. Use timeout because `1password --lock` can
 # otherwise leave a full Electron helper tree running after each lock.
-if pgrep -x "1password" >/dev/null && omarchy-cmd-present 1password; then
+# Use ps's process-name selection to avoid reading every command line.
+if omarchy-cmd-present 1password && ps -C 1password -o pid= >/dev/null; then
   lock_dir="${XDG_RUNTIME_DIR:-/tmp/omarchy-$EUID}"
   if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
     mkdir -m 700 -- "$lock_dir" 2>/dev/null || true
@@ -41,9 +42,7 @@ if pgrep -x "1password" >/dev/null && omarchy-cmd-present 1password; then
 fi
 
 # Avoid running screensaver when locked
-screensaver='[/]usr/lib/omarchy-screensaver/omarchy-screensaver'
-if pkill -f "$screensaver" 2>/dev/null; then
-  timeout 1s pidwait -f "$screensaver" 2>/dev/null || pkill -KILL -f "$screensaver" 2>/dev/null || true
+if omarchy-stop-screensaver --wait; then
   # It hid the cursor, and a killed or failed exit leaves it hidden.
   hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
 fi
