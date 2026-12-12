@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "指紋認証"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH エージェント"
+    "label": "セキュリティキー",
+    "description": "sudoと管理者プロンプトでYubiKeyなどのFIDO2キーを使用"
   },
   "setup.security.sudoless-docker": {
     "label": "sudoなしDocker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -794,10 +789,7 @@
     "label": "指紋認証"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "セキュリティキー"
   },
   "remove.security.sudoless-docker": {
     "label": "sudoなしDocker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1473,79 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock バックドロップ"
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "バックドロップ オフ"
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "バックドロップ オン"
+  "appearance.dock.background": {
+    "label": "Dock の背景"
+  },
+  "appearance.dock.background.clear": {
+    "label": "クリア Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ガラス風 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny で再起動",
+    "description": "Hyprland のみ。省メモリ用、または復帰用に。スリープ時はロックしません。omarchy system tiny off を実行するまで有効"
+  },
+  "setup.security.secure-boot": {
+    "label": "セキュアブート"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSHキーをGitHubに登録",
+    "description": "このコンピューターのSSHキーを作成し、GitHubに追加"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHubのSSHキーを削除",
+    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHubからSSHキーを同期",
+    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSHログインを許可",
+    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSHログインを停止",
+    "description": "SSHサーバーを停止してポートを閉じる"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSHをTPMに切り替え",
+    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSHエージェントをオフ",
+    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
+  },
+  "appearance.voice-effect": {
+    "label": "音声エフェクト"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ハーモニックリボン"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "エクリプスヘイロー"
+  },
+  "setup.default.voice": {
+    "label": "音声",
+    "title": "デフォルトの音声"
+  },
+  "setup.default.voice.woman": {
+    "label": "女性"
+  },
+  "setup.default.voice.man": {
+    "label": "男性"
   }
 }

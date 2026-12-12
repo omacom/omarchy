@@ -263,15 +263,39 @@ if omarchy_dock visibility sometimes 2>/dev/null; then
 fi
 omarchy_dock visibility first-app >/dev/null
 
-[[ $(omarchy_dock backdrop) == "off" ]] || fail "dock backdrop defaults to off"
-omarchy_dock backdrop on >/dev/null
-[[ $(omarchy_dock backdrop) == "on" ]] || fail "dock backdrop reads back"
-[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "the backdrop turns on Hyprland's blur behind the dock, where Hyprland reads it"
-if omarchy_dock backdrop fog 2>/dev/null; then
-  fail "dock backdrop rejects anything but on and off"
+jq 'del(.dock.background) | .dock.backdrop = false' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock background) == "none" ]] || fail "a dock whose backdrop was turned off stays clear"
+jq 'del(.dock.backdrop)' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock background) == "auto" ]] || fail "a dock that never chose a background is auto"
+jq '.dock.backdrop = true' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock background) == "glassy" ]] || fail "a dock whose backdrop was turned on stays glassy"
+omarchy_dock background none >/dev/null
+[[ $(omarchy_dock background) == "none" ]] || fail "dock background turns clear and reads back"
+if omarchy_dock background fog 2>/dev/null; then
+  fail "dock background rejects anything but auto, glassy, and none"
 fi
-omarchy_dock backdrop off >/dev/null
-[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "turning the backdrop off turns the blur behind the dock off"
+omarchy_dock background glassy >/dev/null
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turns on Hyprland's blur behind it, where Hyprland reads it"
+omarchy_dock background none >/dev/null
+[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a clear dock turns the blur behind it off"
+jq 'del(.dock.background)' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "syncing a dock that never chose a background turns its blur on"
+jq '.dock.background = "none"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "syncing a hand-edited clear dock turns its blur off"
+omarchy_dock background glassy >/dev/null
+jq '.dock.visibility = "off"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a dock turned off leaves Hyprland's blur off"
+jq '.dock.visibility = "first-app"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a glassy dock turned back on gets its blur back"
+cp "$home/.config/omarchy/shell.json" "$TMPDIR/good.json" && echo '{' >"$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass 2>/dev/null && fail "syncing an unreadable shell.json reports the failure"
+[[ -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "syncing an unreadable shell.json leaves the blur as it was"
+mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
+omarchy_dock background none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
@@ -292,6 +316,21 @@ omarchy_dock pinned signal chromium.desktop signal >/dev/null
 [[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pin order is set through omarchy-dock pinned"
+
+(
+  home="$TMPDIR/sparse-home"
+  mkdir -p "$home/.config/omarchy"
+  config="$home/.config/omarchy/shell.json"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["foot"]}}' >"$config"
+
+  omarchy_dock pin signal >/dev/null
+  jq -e '.dock.pinned == ["foot", "signal"] and (has("bar") | not)' "$config" >/dev/null ||
+    fail "pinning keeps the shell's fallback bar" "$(cat "$config")"
+  omarchy_dock position left >/dev/null
+  jq -e '.dock.position == "left" and (has("bar") | not)' "$config" >/dev/null ||
+    fail "moving the dock keeps the shell's fallback bar" "$(cat "$config")"
+)
+pass "dock edits keep the shell's fallback bar"
 
 dotfiles="$TMPDIR/dotfiles"
 mkdir -p "$dotfiles"

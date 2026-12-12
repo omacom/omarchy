@@ -700,4 +700,93 @@ for (const [text, expected] of [['   ', ['focusKeys']], [' Personal ', ['focusKe
   assertDeepEqual(renameEvents, expected, 'finishRename(true) with ' + JSON.stringify(text) + ' restores focus and saves only trimmed changes')
 }
 assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
+
+// The delete icon on removable rows is keyboard-selectable in left-to-right
+// order, keeps its row engaged, and opens the same delete confirmation on Enter.
+const keyRowsBody = source.match(/readonly property var keyRows: \{([\s\S]*?)\n  \}/)[1]
+const evalKeyNav = (opts) => {
+  const ctx = Object.assign({
+    instructionsShown: true,
+    addButtonShown: true,
+    picking: false,
+    addStage: '',
+    addUrl: '',
+    addCheckingCode: false,
+    pasteLinkShown: false,
+    providers: [],
+    makesOpenIndex: -1,
+    starterShown: false,
+    starterPrompts: [{ kind: 'web' }],
+    starterColumns: 2,
+    localActionKinds: { update: 'localUpdate', share: 'localShare', toggle: 'localToggle' },
+    keyRow: 0,
+    keyColumn: 0,
+    cursorActive: false,
+    pointerActive: false,
+    deleteTarget: null,
+    clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
+    removable: () => true,
+    defaultIdFor: () => 'local',
+    starred: () => false,
+    launches: () => false,
+    localLineActions: () => ['toggle'],
+    desktopFor: () => null,
+    needsSignIn: () => false,
+    localLogsShown: () => false
+  }, opts)
+  const navSrc = [
+    'function computeKeyRows() {' + keyRowsBody + '}',
+    fn('lineStop'),
+    fn('moveKey'),
+    fn('providerIndexOfKey'),
+    fn('lineOf'),
+    fn('deleteSelected'),
+    fn('activateSelection'),
+    'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
+  ].join('\n')
+  Object.defineProperty(ctx, 'keyRows', { get() { return fns.computeKeyRows() } })
+  Object.defineProperty(ctx, 'keyTarget', {
+    get() {
+      if (!(ctx.cursorActive || ctx.pointerActive) || ctx.keyRow < 0 || ctx.keyRow >= ctx.keyRows.length) return null
+      const row = ctx.keyRows[ctx.keyRow]
+      return row[Math.min(ctx.keyColumn, row.length - 1)]
+    }
+  })
+  const fns = new Function('with (this) { ' + navSrc + ' }').call(ctx)
+  return Object.assign(ctx, fns)
+}
+
+const localStopped = { providerId: 'local', providerName: 'Inkling 2 Mini', localModel: { target: 'inkling-2-mini-tensorfold', host: '' } }
+const nav = evalKeyNav({ providers: [localStopped] })
+assertDeepEqual(
+  nav.keyRows[1].map(stop => stop.kind),
+  ['providerRemove', 'providerStar', 'localToggle'],
+  'removable stopped local model exposes delete, star, and play stops left-to-right'
+)
+nav.moveKey(0, 1) // first arrow lights hero[0]
+nav.moveKey(0, 1) // Down lands on localToggle (rightmost)
+assertEqual(nav.keyTarget.kind, 'localToggle', 'Down lands on the play button')
+nav.moveKey(-1, 0)
+assertEqual(nav.keyTarget.kind, 'providerStar', 'Left moves from play to star')
+nav.moveKey(-1, 0)
+assertEqual(nav.keyTarget.kind, 'providerRemove', 'Left moves from star to delete icon')
+assertEqual(nav.providerIndexOfKey(), 0, 'providerRemove keeps its provider row engaged')
+nav.activateSelection()
+assertEqual(nav.deleteTarget, localStopped, 'activating providerRemove opens delete confirmation for the row')
+
+// Hovering a row and then pressing an arrow keeps the row's active column
+// instead of jumping onto providerRemove at column 0.
+const hoverNav = evalKeyNav({ providers: [localStopped], pointerActive: true, cursorActive: false, keyRow: 1, keyColumn: 2 })
+hoverNav.moveKey(0, 1)
+assertEqual(hoverNav.keyTarget.kind, 'localToggle', 'first arrow after hovering a row stays on its stop instead of jumping to delete')
+
+// Delete stop is omitted when makes are expanded or the row is not removable.
+const makesNav = evalKeyNav({ providers: [localStopped], makesOpenIndex: 0 })
+assert(!makesNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is hidden while makes are open')
+const lockedNav = evalKeyNav({ providers: [localStopped], removable: () => false })
+assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'providerRemove is omitted for non-removable rows')
+
+const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
+assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
+assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 JS

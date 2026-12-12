@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Odtlačok prsta"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Bezpečnostný kľúč",
+    "description": "Použiť YubiKey alebo iný kľúč FIDO2 pre sudo a výzvy správcu"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Spúšťač hier RetroArch"
@@ -794,10 +789,7 @@
     "label": "Odtlačok prsta"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Bezpečnostný kľúč"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1473,79 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
     "label": "Pozadie Docku"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Pozadie vypnuté"
+  "appearance.dock.background.clear": {
+    "label": "Priehľadný Dock"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Pozadie zapnuté"
+  "appearance.dock.background.glassy": {
+    "label": "Sklenený Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatický Dock"
+  },
+  "system.tiny": {
+    "label": "Reštart do Tiny",
+    "description": "Len Hyprland, pre málo pamäte alebo ako cesta späť. Pri uspaní sa nič nezamyká. Až do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Zverejniť SSH kľúč na GitHub",
+    "description": "Vytvoriť SSH kľúč tohto počítača a pridať ho na GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Odvolať SSH kľúč na GitHub",
+    "description": "Odstrániť z GitHub SSH kľúč tohto alebo strateného počítača"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synchronizovať SSH kľúče z GitHub",
+    "description": "Umožniť prihlásenie SSH kľúčom z GitHub a odstrániť tie, ktoré tam boli zmazané"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Povoliť prihlásenia cez SSH",
+    "description": "Umožniť iným počítačom prihlásiť sa na tento cez SSH s autorizovaným kľúčom"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Vypnúť prihlásenia cez SSH",
+    "description": "Vypnúť SSH server a zatvoriť jeho port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Prepnúť SSH na TPM",
+    "description": "Nahradiť SSH agenta gcr agentom TPM, ktorý uchováva kľúč tohto počítača"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Vypnúť SSH agenta gcr",
+    "description": "Zastaviť SSH agenta gcr, aby SSH používalo vlastného agenta, ktorého si nastavíte sami"
+  },
+  "appearance.voice-effect": {
+    "label": "Hlasový efekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonické stuhy"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo zatmenia"
+  },
+  "setup.default.voice": {
+    "label": "Hlas",
+    "title": "Predvolený hlas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Žena"
+  },
+  "setup.default.voice.man": {
+    "label": "Muž"
   }
 }

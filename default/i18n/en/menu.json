@@ -54,6 +54,10 @@
     "label": "Reboot to BIOS",
     "description": "Restart into the UEFI firmware setup"
   },
+  "system.tiny": {
+    "label": "Reboot into Tiny",
+    "description": "Hyprland alone, for little memory or as a way back in. Nothing locks on sleep. Until omarchy system tiny off"
+  },
   "system.shutdown": {
     "label": "Shutdown"
   },
@@ -219,6 +223,15 @@
   "appearance.windows.one-window-ratio-off": {
     "label": "1-Window Ratio Off"
   },
+  "appearance.voice-effect": {
+    "label": "Voice Effect"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonic Ribbons"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Eclipse Halo"
+  },
   "appearance.branding": {
     "label": "Branding"
   },
@@ -249,14 +262,17 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.backdrop": {
-    "label": "Dock Backdrop"
+  "appearance.dock.background": {
+    "label": "Dock Background"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Backdrop Off"
+  "appearance.dock.background.auto": {
+    "label": "Auto Dock"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Backdrop On"
+  "appearance.dock.background.clear": {
+    "label": "Clear Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassy Dock"
   },
   "appearance.dock.position": {
     "label": "Dock Position"
@@ -586,6 +602,16 @@
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
   },
+  "setup.default.voice": {
+    "label": "Voice",
+    "title": "Default Voice"
+  },
+  "setup.default.voice.woman": {
+    "label": "Woman"
+  },
+  "setup.default.voice.man": {
+    "label": "Man"
+  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Default Terminal"
@@ -616,7 +642,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -661,13 +687,39 @@
     "label": "Fingerprint"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
+    "label": "Security Key",
+    "description": "Use a YubiKey or other FIDO2 key for sudo and admin prompts"
   },
-  "setup.security.sshd": {
-    "label": "SSHD"
+  "setup.security.ssh": {
+    "label": "SSH"
   },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+  "setup.security.ssh.publish": {
+    "label": "Publish SSH Key to GitHub",
+    "description": "Create this computer's SSH key and add it to GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revoke SSH Key on GitHub",
+    "description": "Delete this or a lost computer's SSH key from GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sync SSH Keys from GitHub",
+    "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Allow SSH Logins",
+    "description": "Let other computers log in to this one over SSH with an authorized key"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stop SSH Logins",
+    "description": "Turn off the SSH server and close its port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Switch SSH to TPM",
+    "description": "Replace gcr's SSH agent with the TPM agent that holds this computer's key"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Turn Off gcr SSH Agent",
+    "description": "Stop gcr's SSH agent, so SSH uses one you set up yourself"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudoless Docker"
@@ -677,6 +729,9 @@
   },
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
   },
   "setup.git": {
     "label": "Git"
@@ -841,7 +896,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -984,6 +1039,9 @@
   "install.gaming.steam": {
     "label": "Steam"
   },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
   "install.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1012,7 +1070,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
@@ -1151,10 +1209,7 @@
     "label": "Fingerprint"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Security Key"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
@@ -1197,9 +1252,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.ai.desktop.amp": {
     "label": "Amp Desktop"
@@ -1318,6 +1370,9 @@
   "remove.gaming.steam": {
     "label": "Steam"
   },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
   "remove.gaming.retroarch": {
     "label": "RetroArch"
   },
@@ -1343,7 +1398,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"

@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "Barmoq izi"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Xavfsizlik kaliti",
+    "description": "sudo va administrator so‘rovlari uchun YubiKey yoki boshqa FIDO2 kalitidan foydalaning"
   },
   "setup.security.sudoless-docker": {
     "label": "Sudosiz Docker"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch oʻyin ishga tushirgichi"
@@ -794,10 +789,7 @@
     "label": "Barmoq izi"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Xavfsizlik kaliti"
   },
   "remove.security.sudoless-docker": {
     "label": "Sudosiz Docker"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH agenti"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1473,79 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
     "label": "Dock foni"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "Fon oʻchiq"
+  "appearance.dock.background.clear": {
+    "label": "Shaffof Dock"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "Fon yoniq"
+  "appearance.dock.background.glassy": {
+    "label": "Shishasimon Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Avto Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny rejimiga qayta yuklash",
+    "description": "Faqat Hyprland, kam xotira uchun yoki qayta kirish yo‘li. Uyquda hech narsa qulflanmaydi. omarchy system tiny off gacha"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH kalitini GitHub-ga e’lon qilish",
+    "description": "Ushbu kompyuterning SSH kalitini yarating va uni GitHub-ga qo‘shing"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub-dagi SSH kalitini bekor qilish",
+    "description": "Ushbu yoki yo‘qolgan kompyuterning SSH kalitini GitHub-dan o‘chiring"
+  },
+  "setup.security.ssh.sync": {
+    "label": "SSH kalitlarini GitHub bilan sinxronlash",
+    "description": "GitHub-dagi SSH kalitlariga bu kompyuterga kirishga ruxsat bering va u yerda o‘chirilganlarini olib tashlang"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH orqali kirishga ruxsat berish",
+    "description": "Boshqa kompyuterlar ruxsat etilgan kalit bilan SSH orqali bu kompyuterga kira olsin"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH orqali kirishni to‘xtatish",
+    "description": "SSH serverini o‘chiring va uning portini yoping"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH-ni TPM-ga o‘tkazish",
+    "description": "gcr SSH agentini ushbu kompyuterning kalitini saqlovchi TPM agenti bilan almashtiring"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH agentini o‘chirish",
+    "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi"
+  },
+  "appearance.voice-effect": {
+    "label": "Ovoz effekti"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Garmonik lentalar"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Tutilish halqasi"
+  },
+  "setup.default.voice": {
+    "label": "Ovoz",
+    "title": "Standart ovoz"
+  },
+  "setup.default.voice.woman": {
+    "label": "Ayol"
+  },
+  "setup.default.voice.man": {
+    "label": "Erkak"
   }
 }

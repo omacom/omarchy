@@ -389,8 +389,6 @@ printf 'ESP_PATH="/boot/My #1 ESP" # trailing\n' >"$test_tmp/limine-spaces.conf"
 printf 'ESP_PATH=/boot/unquoted # trailing\n' >"$test_tmp/limine-unquoted.conf"
 printf 'ESP_PATH=/first\nESP_PATH=/second\n' >"$test_tmp/limine-dup.conf"
 
-[[ $(resolve_esp_case "" systemd-boot "$test_tmp/missing") == /boot ]] || fail "systemd-boot defaults ESP to /boot"
-[[ $(resolve_esp_case vfat systemd-boot "$test_tmp/missing") == /efi ]] || fail "systemd-boot picks /efi when vfat is mounted there"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-quoted.conf") == /efi ]] || fail "limine honors double-quoted ESP_PATH"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-single.conf") == /boot/efi ]] || fail "limine honors single-quoted ESP_PATH with trailing comment"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-spaces.conf") == "/boot/My #1 ESP" ]] || fail "limine preserves spaces and # inside quoted ESP_PATH"
@@ -398,6 +396,16 @@ printf 'ESP_PATH=/first\nESP_PATH=/second\n' >"$test_tmp/limine-dup.conf"
 [[ $(resolve_esp_case "" limine "$test_tmp/limine-dup.conf") == /second ]] || fail "limine uses the last ESP_PATH entry"
 [[ $(resolve_esp_case vfat limine "$test_tmp/missing") == /boot ]] || fail "limine without config defaults ESP to /boot"
 [[ $(resolve_esp_case vfat none "$test_tmp/missing") == /boot ]] || fail "backend none without config defaults ESP to /boot"
+# On systemd-boot, $BOOT as omarchy-boot-partitions names it, and nothing where
+# it refuses: never a guess at /efi, which may be Windows' ESP.
+systemd_boot_esp() {
+  bash -c 'source "$1"; partitions=$2; omarchy-boot-partitions() { [[ -n $partitions ]] && printf "%s\n" "$partitions"; }; resolve_esp systemd-boot "$3"' \
+    _ "$test_tmp/resolve_esp.sh" "$1" "$test_tmp/missing"
+}
+[[ $(systemd_boot_esp $'/boot\t/boot') == /boot ]] || fail "systemd-boot writes to its ESP at /boot"
+[[ $(systemd_boot_esp $'/efi\t/efi') == /efi ]] || fail "systemd-boot writes to its ESP at /efi"
+[[ $(systemd_boot_esp $'/efi\t/boot') == /boot ]] || fail "systemd-boot writes beside the images on an XBOOTLDR partition next to Windows' ESP"
+[[ -z $(systemd_boot_esp "") ]] || fail "systemd-boot writes nowhere when the partitions can't be told"
 pass "omarchy-theme-set-splash-colors resolves the ESP on both Limine and systemd-boot"
 
 # Exercise the actual ESP writer loop: two managed backends pointing at distinct

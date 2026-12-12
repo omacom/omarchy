@@ -431,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -476,13 +476,8 @@
     "label": "اثر انگشت"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "کلید امنیتی",
+    "description": "استفاده از YubiKey یا کلید FIDO2 دیگر برای sudo و درخواست‌های مدیر"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -620,7 +615,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "لانچر بازی RetroArch"
@@ -794,10 +789,7 @@
     "label": "اثر انگشت"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "کلید امنیتی"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker بدون sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -863,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1484,13 +1473,79 @@
   "install.style.font.maple": {
     "label": "Maple Mono CN"
   },
-  "appearance.dock.backdrop": {
-    "label": "پس‌زمینهٔ Dock"
+  "install.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.off": {
-    "label": "پس‌زمینه خاموش"
+  "remove.gaming.epic": {
+    "label": "Epic Games"
   },
-  "appearance.dock.backdrop.on": {
-    "label": "پس‌زمینه روشن"
+  "appearance.dock.background": {
+    "label": "پس‌زمینه Dock"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Dock شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Dock شیشه‌ای"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock خودکار"
+  },
+  "system.tiny": {
+    "label": "راه‌اندازی مجدد در Tiny",
+    "description": "Hyprland به‌تنهایی، برای حافظهٔ کم یا به‌عنوان راه بازگشت. هنگام خواب قفل نمی‌شود. تا omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "بوت امن"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "انتشار کلید SSH در GitHub",
+    "description": "ساخت کلید SSH این رایانه و افزودن آن به GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "لغو کلید SSH در GitHub",
+    "description": "حذف کلید SSH این رایانه یا یک رایانهٔ گم‌شده از GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "همگام‌سازی کلیدهای SSH از GitHub",
+    "description": "اجازهٔ ورود به کلیدهای SSH موجود در GitHub و حذف کلیدهای حذف‌شده از آنجا"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "اجازهٔ ورود با SSH",
+    "description": "اجازهٔ ورود رایانه‌های دیگر به این رایانه از طریق SSH با یک کلید مجاز"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "توقف ورود با SSH",
+    "description": "خاموش کردن سرور SSH و بستن درگاه آن"
+  },
+  "setup.security.ssh.switch": {
+    "label": "تغییر SSH به TPM",
+    "description": "جایگزینی عامل SSH ‏gcr با عامل TPM که کلید این رایانه را نگه می‌دارد"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "خاموش کردن عامل SSH ‏gcr",
+    "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند"
+  },
+  "appearance.voice-effect": {
+    "label": "جلوهٔ صوتی"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "روبان‌های هارمونیک"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "هالهٔ کسوف"
+  },
+  "setup.default.voice": {
+    "label": "صدا",
+    "title": "صدای پیش‌فرض"
+  },
+  "setup.default.voice.woman": {
+    "label": "زن"
+  },
+  "setup.default.voice.man": {
+    "label": "مرد"
   }
 }

@@ -1,22 +1,58 @@
+local function regular_file_exists(path)
+  local file = io.open(path, "r")
+  if not file then
+    return false
+  end
+  local ok = file:read(0) ~= nil
+  file:close()
+  return ok
+end
+
+-- The native TTFX Plymouth splash left its last frame for the desktop, and its
+-- continuity client is installed (default/hypr/plymouth-handoff.lua checks the
+-- same paths before it holds that frame on screen).
+local function plymouth_handoff_pending()
+  local frame = os.getenv("OMARCHY_PLYMOUTH_HANDOFF_FRAME") or "/run/omarchy-plymouth-handoff.raw"
+  local launcher = os.getenv("OMARCHY_PLYMOUTH_CONTINUITY_LAUNCHER")
+    or "/usr/lib/omarchy/plymouth/omarchy-plymouth-continuity-run"
+  for _, path in ipairs({ frame, launcher }) do
+    local file = io.open(path, "r")
+    if not file then
+      return false
+    end
+    file:close()
+  end
+  return true
+end
+
 hl.on("hyprland.start", function()
+  -- Start the shell first so it brings up the desktop without competing with
+  -- session helpers. After a native Plymouth boot, omarchy-plymouth-handoff
+  -- starts the continuity client over the boot frame, then the shell.
+  if plymouth_handoff_pending() then
+    hl.exec_cmd("omarchy-plymouth-handoff --launch-shell")
+  else
+    hl.exec_cmd("omarchy-launch-shell")
+  end
   -- Slow app launch fix -- set systemd and D-Bus activation vars before
   -- starting session services.
   hl.exec_cmd("dbus-update-activation-environment --systemd --all")
 
-  -- Starts the native Plymouth splash's continuity client, when it left a
-  -- frame, ahead of the shell (default/hypr/plymouth-handoff.lua).
-  hl.exec_cmd("omarchy-plymouth-handoff --launch-shell")
-  hl.exec_cmd("omarchy-provision-first-run")
-  -- The hidden browser keeps the environment it starts with all session, and a
-  -- queued command may need the browser closed, so it starts after both and
-  -- out of the way of the first frame.
-  hl.exec_cmd("dbus-update-activation-environment --systemd --all; omarchy-provision-next-boot; sleep 2; systemctl --user start omarchy-browser-prewarm.service")
-  hl.exec_cmd("omarchy-powerprofiles-init")
+  local home = os.getenv("HOME")
+  if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then
+    hl.exec_cmd("omarchy-provision-first-run")
+  end
+
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
-  -- Defer background daemons that aren't needed for the first frame so
-  -- omarchy-shell brings up the desktop without competing for CPU and I/O.
+  -- Queued next-boot repairs (such as browser settings migrations) must land
+  -- before the user opens affected apps; with nothing queued this returns
+  -- immediately. Defer background daemons and browser prewarm so omarchy-shell
+  -- brings up the desktop without competing for CPU and I/O, and prewarm still
+  -- starts after next-boot.
+  hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
+  hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 

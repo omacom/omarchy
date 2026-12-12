@@ -65,6 +65,18 @@ assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>')
   assert.equal(M.oneLine('&#128512; &#x1F600;'), '\u{1F600} \u{1F600}')
 }
 
+{ // Clipboard previews preserve literal entities and never turn text into links.
+  const body = '<b>Text</b> &amp;\n<a href="https://example.com/">label</a>'
+  const row = snap({ appName: 'Taildrop', body, hints: { 'omarchy-plain-body': true } })
+  const rendered = '&lt;b&gt;Text&lt;/b&gt; &amp;amp;<br/>&lt;a href="https://example.com/"&gt;label&lt;/a&gt;'
+  assert.equal(row.bodyRich, rendered)
+  assert.equal(row.bodyLine, body.replace('\n', ' '))
+  assert.equal(row.link, '')
+  const restored = Store.restored(Store.persistable(row))
+  assert.equal(restored.bodyRich, rendered)
+  assert.equal(restored.link, '')
+}
+
 // Parsers stay fast on hostile input, and a generated corpus never yields a
 // non-idempotent URL or a dangerous tag.
 const start = Date.now()
@@ -404,7 +416,7 @@ function runIn(scope, ...names) {
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -1345,6 +1357,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.placements.a1.width, 220)
   assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
   assert.equal(open.width, 450)
+}
+
+{ // Dismissing by summary cancels held and queued cards as well as visible ones,
+  // so an alert cleared while the deck is held open cannot appear after release.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1, 'Update needs your password', 2))
+  s.pointerHolding = true
+  const heldAlert = s.fakeNotification(2, 'Update needs your password', 2)
+  heldAlert.body = 'Second copy while deck is open'
+  s.handleNotification(heldAlert)
+  s.pointerHolding = false
+  const queuedAlert = s.fakeNotification(3, 'Update needs your password', 2)
+  queuedAlert.body = 'Queued in Qt.callLater'
+  s.handleNotification(queuedAlert)
+  const unrelated = s.fakeNotification(4, 'Keep me')
+  s.handleNotification(unrelated)
+
+  assert.equal(s.dismissBySummary('Update needs your password'), true)
+  s.finishLeaving()
+  s.releaseHeld()
+  s.drainCallLater()
+  eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
+  assert.equal(s.toasts.get(0).summary, 'Keep me')
+  assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
 
 console.log('notification logic: passed')

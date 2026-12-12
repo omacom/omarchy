@@ -13,9 +13,15 @@ reaper="$ROOT/bin/omarchy-plymouth-reap"
 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$reaper" || fail "the Plymouth reaper parses"
 pass "boot handoff helper and Plymouth reaper are present and valid"
 
-# Execute autostart.lua with a stubbed hl table to verify startup invokes the
-# handoff helper rather than launching the shell directly ahead of continuity.
-ROOT="$ROOT" lua - <<'LUA' || fail "autostart.lua does not launch the shell through omarchy-plymouth-handoff"
+# Execute autostart.lua with a stubbed hl table: with a Plymouth boot frame and
+# the continuity client, startup goes through the handoff helper; without them
+# it launches the shell directly, first, as on every other boot.
+autostart_tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/ttfx-autostart.XXXXXXXX")
+printf 'OMBFRAW1' >"$autostart_tmp/frame"
+printf '#!/bin/bash\n' >"$autostart_tmp/launcher"
+run_autostart() {
+  ROOT="$ROOT" EXPECT_HANDOFF=$1 HOME="$autostart_tmp/home" \
+    OMARCHY_PLYMOUTH_HANDOFF_FRAME=$2 OMARCHY_PLYMOUTH_CONTINUITY_LAUNCHER=$3 lua - <<'LUA'
 local executed = {}
 local handlers = {}
 o = { launch = function(cmd) return cmd end }
@@ -26,15 +32,22 @@ hl = {
 dofile(os.getenv("ROOT") .. "/default/hypr/autostart.lua")
 assert(handlers["hyprland.start"], "expected hyprland.start handler")
 handlers["hyprland.start"]()
-local saw_handoff, saw_direct_shell = false, false
-for _, cmd in ipairs(executed) do
-  if cmd == "omarchy-plymouth-handoff --launch-shell" then saw_handoff = true end
-  if cmd == "omarchy-launch-shell" then saw_direct_shell = true end
+local expected = os.getenv("EXPECT_HANDOFF") == "true" and "omarchy-plymouth-handoff --launch-shell" or "omarchy-launch-shell"
+assert(executed[1] == expected, "expected " .. expected .. " first, got " .. tostring(executed[1]))
+for i = 2, #executed do
+  assert(executed[i] ~= "omarchy-launch-shell" and executed[i] ~= "omarchy-plymouth-handoff --launch-shell",
+    "the shell starts once: " .. executed[i])
 end
-assert(saw_handoff, "expected omarchy-plymouth-handoff --launch-shell")
-assert(not saw_direct_shell, "unexpected direct omarchy-launch-shell call")
 LUA
-pass "Hyprland startup runs the continuity client ahead of the shell"
+}
+run_autostart true "$autostart_tmp/frame" "$autostart_tmp/launcher" ||
+  fail "autostart.lua launches the shell through omarchy-plymouth-handoff after a Plymouth boot"
+run_autostart false "$autostart_tmp/missing" "$autostart_tmp/launcher" ||
+  fail "autostart.lua launches the shell directly without a Plymouth boot frame"
+run_autostart false "$autostart_tmp/frame" "$autostart_tmp/missing" ||
+  fail "autostart.lua launches the shell directly without the continuity client"
+rm -rf -- "$autostart_tmp"
+pass "Hyprland startup runs the continuity client ahead of the shell only after a Plymouth boot"
 
 tmp=$(mktemp -d "${TMPDIR:-/var/tmp}/ttfx-test.XXXXXXXX")
 printf 'Test fixtures: %s\n' "$tmp"

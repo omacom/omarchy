@@ -31,8 +31,9 @@ valid_uint64() {
   [[ $value < "18446744073709551615" || $value == "18446744073709551615" ]]
 }
 
-# Omarchy 4.6 omarchy-splash mode: read/write /etc/omarchy/boot-splash-ttfx.conf
-# (effect= and seed= lines read by AnimatedLogo.qml) and rebuild boot images.
+# omarchy-splash mode: read/write /etc/omarchy/boot-splash-ttfx.conf (effect=
+# and seed= lines AnimatedLogo.qml reads at the login screen and desktop). The
+# native omarchy-splashd boot image draws no QML, so no boot image is rebuilt.
 # Check world-readable paths first so non-root menu callers work even though
 # /var/lib/omarchy-ttfx-bootloader is mode 0700.
 use_splash_conf=false
@@ -113,16 +114,6 @@ if $use_splash_conf; then
   printf 'mode=%s\neffect=%s\nseed=%s\n' "$new_mode" "$new_effect" "$new_seed" >"$tmp_conf"
   chmod 0644 "$tmp_conf"
   mv -fT -- "$tmp_conf" "$splash_conf"
-  if [[ -z ${OMARCHY_SPLASH_SKIP_REBUILD:-} ]]; then
-    export PATH=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin:/usr/sbin
-    if command -v omarchy-update-boot-splash >/dev/null; then
-      omarchy-update-boot-splash
-    elif command -v omarchy-boot-rebuild >/dev/null; then
-      omarchy-boot-rebuild
-    else
-      /usr/bin/mkinitcpio -P
-    fi
-  fi
   printf 'Set omarchy-splash TTFX effect to %s (%s).\n' "$new_effect" "$new_mode"
   exit 0
 fi
