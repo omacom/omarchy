@@ -377,6 +377,11 @@ ShellRoot {
     PluginFirstPartyServiceApi { }
   }
 
+  Component {
+    id: pluginLocalModelsApiComponent
+    PluginLocalModelsApi { }
+  }
+
   function publicPluginManifest(manifest) {
     if (!manifest) return null
     if (manifest.__isFirstParty) return manifest
@@ -528,16 +533,32 @@ ShellRoot {
     return api
   }
 
+  readonly property var pluginBarServiceIds: [
+    "omarchy.idle", "omarchy.local-models", "omarchy.media", "omarchy.nightlight",
+    "omarchy.notifications", "omarchy.remote-session"
+  ]
+
   function pluginFirstPartyServiceFor(cacheKey, pluginId, requestedId) {
     var id = String(requestedId || "")
-    var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]
-    if (allowed.indexOf(id) === -1) return null
+    if (shell.pluginBarServiceIds.indexOf(id) === -1) return null
     var proxyKey = cacheKey + "::" + id
     if (_pluginFirstPartyServiceApis[proxyKey]) return _pluginFirstPartyServiceApis[proxyKey]
 
     function service() {
       return shell.serviceFor(shell.pluginRegistry.resolveEnabledId(id))
     }
+    var api = id === "omarchy.local-models"
+      ? shell.createPluginLocalModelsApi(pluginId, service)
+      : shell.createPluginBarServiceApi(pluginId, id, service)
+    if (!api) return null
+    var next = ({})
+    for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
+    next[proxyKey] = api
+    _pluginFirstPartyServiceApis = next
+    return api
+  }
+
+  function createPluginBarServiceApi(pluginId, id, service) {
     var api = pluginFirstPartyServiceApiComponent.createObject(null, {
       ownerPluginId: pluginId,
       serviceId: id,
@@ -599,10 +620,74 @@ ShellRoot {
       var target = service()
       return target && Array.isArray(target.peers) ? target.peers : []
     })
-    var next = ({})
-    for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
-    next[proxyKey] = api
-    _pluginFirstPartyServiceApis = next
+    return api
+  }
+
+  function createPluginLocalModelsApi(pluginId, service) {
+    // A plugin can retain a callback after the facade is destroyed. Check
+    // the current bar before forwarding calls, not just at proxy lookup.
+    function activeService() {
+      return shell.isActiveBarOption(pluginId) && shell.pluginHasBarCapabilities(shell.barManifestFor(pluginId))
+        ? service() : null
+    }
+
+    var api = pluginLocalModelsApiComponent.createObject(null, {
+      ownerPluginId: pluginId,
+      _actions: {
+        setupRows: function() {
+          var target = activeService()
+          return target ? target.setupRows() : []
+        },
+        setUp: function(id) {
+          var target = activeService()
+          var recipe = target && target.localRecipes.find(function(row) { return row.id === id })
+          if (recipe) target.setUp(recipe)
+        },
+        unqueueSetup: function(id) {
+          var target = activeService()
+          if (target) target.unqueueSetup(String(id || ""))
+        },
+        dismissSetupFailure: function() {
+          var target = activeService()
+          if (target) target.dismissSetupFailure()
+        },
+        pair: function(id) {
+          var target = activeService()
+          var model = target && target.networkModels[id]
+          if (model && model.id === id) target.pair(model)
+        },
+        refreshLocal: function() {
+          var target = activeService()
+          if (target) target.refreshLocal()
+        },
+        refreshNetwork: function() {
+          var target = activeService()
+          if (target) target.refreshNetwork()
+        },
+        readFreeMemory: function() {
+          var target = activeService()
+          if (target) target.readFreeMemory()
+        }
+      }
+    })
+    if (!api) return null
+    api.available = Qt.binding(function() { return !!activeService() })
+
+    function bindSnapshot(property, fallback) {
+      api[property] = Qt.binding(function() {
+        var target = activeService()
+        return target && target[property] !== undefined ? Util.cloneJson(target[property]) : fallback
+      })
+    }
+    bindSnapshot("localModel", {})
+    bindSnapshot("localRecipes", [])
+    bindSnapshot("networkModels", {})
+    bindSnapshot("shareClients", {})
+    bindSnapshot("canShare", false)
+    bindSnapshot("pairingId", "")
+    bindSnapshot("pairFailures", {})
+    bindSnapshot("handingOff", [])
+    bindSnapshot("memoryFreeGib", -1)
     return api
   }
 
@@ -674,7 +759,7 @@ ShellRoot {
     // property, even though the resulting proxy is otherwise acyclic.
     var firstPartyServices = ({})
     if (barCapabilities) {
-      var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"]
+      var serviceIds = shell.pluginBarServiceIds
       for (var i = 0; i < serviceIds.length; i++) {
         var serviceId = serviceIds[i]
         firstPartyServices[serviceId] = shell.pluginFirstPartyServiceFor(cacheKey, key, serviceId)
@@ -694,7 +779,10 @@ ShellRoot {
       _firstPartyServiceLookup: function(requestedId) {
         if (allowOwnService && shell.pluginOwnsTarget(key, requestedId))
           return shell.pluginServiceFor(key, requestedId)
-        return hasCurrentBarCapabilities() ? (firstPartyServices[requestedId] || null) : null
+        if (!hasCurrentBarCapabilities()) return null
+        var proxy = firstPartyServices[requestedId]
+        if (requestedId === "omarchy.local-models" && proxy && !proxy.available) return null
+        return proxy || null
       },
       _barEntryShellLookup: function(ownerId, moduleName) {
         return hasCurrentBarCapabilities()

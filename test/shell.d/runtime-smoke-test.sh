@@ -237,6 +237,12 @@ Item {
       return JSON.stringify({ reachable: !!service, enabled: service ? service.enabled === true : false })
     }
 
+    function localModelOffers(): string {
+      var service = root.shell
+        ? root.shell.firstPartyServiceFor("omarchy.local-models") : null
+      return service ? JSON.stringify(service.localRecipes.map(function(recipe) { return recipe.id })) : ""
+    }
+
     function probeMediaWidgetSummon(): string {
       var entryFacade = root.shell
         && typeof root.shell.pluginShellForBarEntry === "function"
@@ -265,6 +271,7 @@ Item {
   id: root
   property var shell: null
   property var retainedShell: null
+  property var retainedModelRefresh: null
 
   onShellChanged: if (!retainedShell && shell) retainedShell = shell
 
@@ -285,6 +292,16 @@ Item {
         currentAllowed: root.mutationAllowed(root.shell),
         retainedAllowed: root.mutationAllowed(root.retainedShell)
       })
+    }
+
+    function refreshModels(): string {
+      if (!root.retainedModelRefresh) {
+        var service = root.shell && root.shell.firstPartyServiceFor("omarchy.local-models")
+        if (!service) return "missing"
+        root.retainedModelRefresh = service._actions.refreshNetwork
+      }
+      root.retainedModelRefresh()
+      return "ok"
     }
   }
 }
@@ -324,7 +341,17 @@ SH
 chmod +x "$SCRATCH_BIN/omarchy-bar-text-color"
 
 state_dir="$SCRATCH_HOME/.local/state/omarchy"
-mkdir -p "$state_dir/current/theme"
+model_catalog="$state_dir/agent-local/list.json"
+model_refresh_log="$SCRATCH_DIR/model-refresh.log"
+mkdir -p "$state_dir/current/theme" "$state_dir/agent-local"
+printf '[{"id":"first-model","kind":"text","available":true}]\n' >"$model_catalog"
+cat >"$SCRATCH_BIN/omarchy-models" <<SH
+#!/bin/bash
+if [[ \$1 == "network" ]]; then
+  echo refresh >>"$model_refresh_log"
+fi
+SH
+chmod +x "$SCRATCH_BIN/omarchy-models"
 : >"$state_dir/current/theme/a.png"
 : >"$state_dir/current/theme/b.png"
 ln -s "$state_dir/current/theme/a.png" "$state_dir/current/background"
@@ -843,6 +870,33 @@ jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/nu
   fail_with_log "replacement-bar service proxies resolve enabled clones"
 }
 
+wait_for_local_model_offer() {
+  local expected=$1 offers
+  for _ in {1..80}; do
+    offers=$(scratch_ipc acme-review-bar localModelOffers 2>/dev/null || true)
+    if [[ $offers == "$expected" ]]; then return 0; fi
+    sleep 0.1
+  done
+  fail_with_log "replacement bar exposes the live local model catalog (expected $expected, got $offers)"
+}
+
+wait_for_local_model_offer '["first-model"]'
+rescan_plugin_id="acme.model-rescan"
+rescan_plugin_dir="$SCRATCH_HOME/.config/omarchy/plugins/$rescan_plugin_id"
+mkdir -p "$rescan_plugin_dir"
+cp "$victim_service_dir/Service.qml" "$rescan_plugin_dir/"
+sed "s/$victim_service_id/$rescan_plugin_id/" "$victim_service_dir/manifest.json" >"$rescan_plugin_dir/manifest.json"
+scratch_ipc_quiet shell rescanPlugins >/dev/null
+for _ in {1..80}; do
+  rescan_plugins=$(scratch_ipc shell listPlugins 2>/dev/null || true)
+  [[ $rescan_plugins == *"$rescan_plugin_id"* ]] && break
+  sleep 0.1
+done
+[[ $rescan_plugins == *"$rescan_plugin_id"* ]] || fail_with_log "rescan discovers the new plugin"
+printf '[{"id":"second-model","kind":"text","available":true}]\n' >"$model_catalog"
+wait_for_local_model_offer '["second-model"]'
+pass "a replacement bar follows the local model catalog after a plugin rescan"
+
 media_summon_probe=$(scratch_ipc acme-review-bar probeMediaWidgetSummon)
 jq -e '.entryFacade == true and .osdSummoned == true and .foreignSummoned == false' \
   <<<"$media_summon_probe" >/dev/null || {
@@ -882,6 +936,14 @@ capability_before=$(scratch_ipc acme-review-capability probe)
 jq -e '.currentAllowed == true and .retainedAllowed == true' \
   <<<"$capability_before" >/dev/null ||
   fail_with_log "bar service fixture did not initially receive bar capabilities"
+[[ $(scratch_ipc acme-review-capability refreshModels) == "ok" ]] ||
+  fail_with_log "active bar service can request a local model refresh"
+for _ in {1..80}; do
+  [[ -s $model_refresh_log ]] && break
+  sleep 0.1
+done
+[[ -s $model_refresh_log ]] || fail_with_log "local model refresh reached the model engine"
+model_refreshes=$(wc -l <"$model_refresh_log")
 
 # Keep the same enabled plugin ID and service instance while dropping the bar
 # kind. Both the currently injected facade and a reference retained by the
@@ -907,3 +969,10 @@ jq -e '.currentAllowed == false and .retainedAllowed == false' \
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
 pass "manifest reload revokes cached facade capabilities"
+
+[[ $(scratch_ipc acme-review-capability refreshModels) == "ok" ]] ||
+  fail_with_log "bar service no longer has its saved refresh callback"
+sleep 0.3
+[[ $(wc -l <"$model_refresh_log") == "$model_refreshes" ]] ||
+  fail_with_log "retained local model callbacks can still reach the engine after capability revocation"
+pass "retained local model callbacks lose access with the bar capability"
