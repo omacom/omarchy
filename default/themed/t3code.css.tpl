@@ -1,7 +1,6 @@
 /* Omarchy chrome for T3 Code. omarchy-theme-set-t3code prepends
    --omarchy-radius from Hyprland's decoration:rounding, so corners follow the
-   theme and `omarchy hyprland corners`. Colors mirror the shell's control
-   tokens: foreground over the background at 4/8/12/18/40%. */
+   theme and `omarchy hyprland corners`, and theme.css for its colors. */
 
 :root, .dark {
   /* The fontconfig alias `omarchy font set` writes. Naming it twice keeps
@@ -33,36 +32,36 @@ html, body { font-family: var(--font-sans) !important; }
 [data-slot="menu-popup"],
 [data-slot="popover-popup"],
 [data-slot="dialog-popup"] {
-  background: {{ background }} !important;
-  border: 2px solid {{ foreground }} !important;
+  background: var(--omarchy-background) !important;
+  border: 2px solid var(--omarchy-foreground) !important;
   box-shadow: none !important;
 }
 [data-slot="tooltip-popup"] {
-  background: {{ mix background foreground 4% }} !important;
-  color: {{ foreground }} !important;
-  border: 1px solid {{ mix background foreground 40% }} !important;
+  background: var(--omarchy-surface-4) !important;
+  color: var(--omarchy-foreground) !important;
+  border: 1px solid var(--omarchy-surface-40) !important;
   box-shadow: none !important;
 }
 
 /* Controls: the shell's normal border, the accent while focused. */
 [data-slot="input"],
 [data-slot="select-trigger"] {
-  border-color: {{ mix background foreground 40% }} !important;
+  border-color: var(--omarchy-surface-40) !important;
   box-shadow: none !important;
 }
 [data-slot="input"]:focus-within,
 [data-slot="select-trigger"]:focus-visible {
-  border-color: {{ accent }} !important;
+  border-color: var(--omarchy-accent) !important;
 }
 
 [data-slot="composer-host"] {
-  background: {{ background }} !important;
-  border: 1px solid {{ mix background foreground 40% }} !important;
+  background: var(--omarchy-background) !important;
+  border: 1px solid var(--omarchy-surface-40) !important;
   box-shadow: none !important;
 }
 [data-slot="composer-host"]:focus-within {
-  border-color: {{ accent }} !important;
-  box-shadow: inset 0 0 0 1px {{ accent }} !important;
+  border-color: var(--omarchy-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--omarchy-accent) !important;
 }
 
 /* Segmented groups: separate framed buttons, as the shell's button group. */
@@ -77,9 +76,9 @@ html, body { font-family: var(--font-sans) !important; }
   display: none !important;
 }
 [data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"] {
-  background: {{ mix background foreground 4% }} !important;
-  color: {{ foreground }} !important;
-  border: 1px solid {{ mix background foreground 40% }} !important;
+  background: var(--omarchy-surface-4) !important;
+  color: var(--omarchy-foreground) !important;
+  border: 1px solid var(--omarchy-surface-40) !important;
   border-radius: var(--omarchy-radius) !important;
   box-shadow: none !important;
 }
@@ -87,28 +86,28 @@ html, body { font-family: var(--font-sans) !important; }
   box-shadow: none !important;
 }
 [data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"]:hover:not([data-pressed]) {
-  background: {{ mix background foreground 8% }} !important;
-  border-color: {{ mix background foreground 25% }} !important;
+  background: var(--omarchy-surface-8) !important;
+  border-color: var(--omarchy-surface-25) !important;
 }
 [data-slot="toggle-group"][data-variant="segmented"] [data-slot="toggle"][data-pressed] {
-  background: {{ mix background foreground 18% }} !important;
-  border-color: {{ mix background foreground 18% }} !important;
+  background: var(--omarchy-surface-18) !important;
+  border-color: var(--omarchy-surface-18) !important;
   font-weight: 700;
 }
 
 [data-user-message-bubble] {
-  border: 1px solid {{ mix background foreground 25% }} !important;
+  border: 1px solid var(--omarchy-surface-25) !important;
 }
 .chat-markdown-codeblock,
 [data-thread-details-card] {
-  border: 1px solid {{ mix background foreground 12% }} !important;
+  border: 1px solid var(--omarchy-surface-12) !important;
   box-shadow: none !important;
 }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: {{ muted }}; border-radius: var(--omarchy-radius); }
-::-webkit-scrollbar-thumb:hover { background: {{ dark_foreground }}; }
-[data-slot="scroll-area-thumb"] { background: {{ muted }} !important; }
+::-webkit-scrollbar-thumb { background: var(--omarchy-muted); border-radius: var(--omarchy-radius); }
+::-webkit-scrollbar-thumb:hover { background: var(--omarchy-dark-foreground); }
+[data-slot="scroll-area-thumb"] { background: var(--omarchy-muted) !important; }
 
-::selection { background: {{ selection }}; color: {{ bright_foreground }}; }
+::selection { background: var(--omarchy-selection); color: var(--omarchy-bright-foreground); }
