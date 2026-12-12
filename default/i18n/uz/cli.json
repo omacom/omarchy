@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Brauzerni qayta ishga tushirish uchun oynalarini yoping",
   "browser.webappNeedsChromium": "Veb-ilovalar uchun Chromium asosidagi brauzer kerak",
   "browser.webappNeedsChromiumHint": "Chromium ni shunday oʻrnating: omarchy install browser chromium",
+  "camera.disabled": "Kamera oʻchirildi",
+  "camera.enabled": "Kamera yoqildi",
   "capture.audioNotAdded": "%1 audioni bu yozuvga qoʻshib boʻlmadi.",
   "capture.noRecordingDir": "Ekran yozuvi katalogi mavjud emas: %1",
   "capture.noWebcam": "Veb-kamera qurilmalari topilmadi",

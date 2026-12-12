@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Schließe die Browserfenster, um ihn neu zu starten",
   "browser.webappNeedsChromium": "Web-Apps benötigen einen Chromium-basierten Browser",
   "browser.webappNeedsChromiumHint": "Chromium installieren mit: omarchy install browser chromium",
+  "camera.disabled": "Kamera deaktiviert",
+  "camera.enabled": "Kamera aktiviert",
   "capture.audioNotAdded": "Der %1-Audio konnte nicht zu dieser Aufnahme hinzugefügt werden.",
   "capture.noRecordingDir": "Verzeichnis für Bildschirmaufnahmen existiert nicht: %1",
   "capture.noWebcam": "Keine Webcam-Geräte gefunden",

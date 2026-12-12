@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Funga madirisha ya kivinjari ili kukianzisha upya",
   "browser.webappNeedsChromium": "Programu za wavuti zinahitaji kivinjari kinachotegemea Chromium",
   "browser.webappNeedsChromiumHint": "Sakinisha Chromium kwa: omarchy install browser chromium",
+  "camera.disabled": "Kamera imezimwa",
+  "camera.enabled": "Kamera imewashwa",
   "capture.audioNotAdded": "Sauti ya %1 haikuweza kuongezwa kwenye kumbukumbu hii.",
   "capture.noRecordingDir": "Saraka ya kurekodi skrini haipo: %1",
   "capture.noWebcam": "Hakuna vifaa vya kamera ya wavuti vilivyopatikana",

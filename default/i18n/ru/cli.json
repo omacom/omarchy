@@ -95,6 +95,8 @@
   "browser.restartCloseWindows": "Закройте окна браузера, чтобы перезапустить его",
   "browser.webappNeedsChromium": "Веб-приложениям нужен браузер на базе Chromium",
   "browser.webappNeedsChromiumHint": "Установите Chromium командой: omarchy install browser chromium",
+  "camera.disabled": "Камера отключена",
+  "camera.enabled": "Камера включена",
   "capture.audioNotAdded": "Не удалось добавить звук %1 в эту запись.",
   "capture.noRecordingDir": "Папка записи экрана не существует: %1",
   "capture.noWebcam": "Веб-камеры не найдены",

@@ -94,6 +94,8 @@
   "browser.restartCloseWindows": "Închide ferestrele browserului pentru a-l reporni",
   "browser.webappNeedsChromium": "Aplicațiile web au nevoie de un browser bazat pe Chromium",
   "browser.webappNeedsChromiumHint": "Instalează Chromium cu: omarchy install browser chromium",
+  "camera.disabled": "Cameră dezactivată",
+  "camera.enabled": "Cameră activată",
   "capture.audioNotAdded": "Audio %1 nu a putut fi adăugat la această înregistrare.",
   "capture.noRecordingDir": "Dosarul pentru înregistrări nu există: %1",
   "capture.noWebcam": "Nu s-au găsit camere web",

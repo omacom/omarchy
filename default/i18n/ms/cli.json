@@ -92,6 +92,8 @@
   "browser.restartCloseWindows": "Tutup tetingkap penyemak imbas untuk memulakannya semula",
   "browser.webappNeedsChromium": "Aplikasi web memerlukan penyemak imbas berasaskan Chromium",
   "browser.webappNeedsChromiumHint": "Pasang Chromium dengan: omarchy install browser chromium",
+  "camera.disabled": "Kamera dilumpuhkan",
+  "camera.enabled": "Kamera didayakan",
   "capture.audioNotAdded": "Audio %1 tidak dapat ditambah pada rakaman ini.",
   "capture.noRecordingDir": "Direktori rakaman skrin tidak wujud: %1",
   "capture.noWebcam": "Tiada peranti webcam ditemui",

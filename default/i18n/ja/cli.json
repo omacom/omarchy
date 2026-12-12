@@ -92,6 +92,8 @@
   "browser.restartCloseWindows": "再起動するにはブラウザのウィンドウを閉じてください",
   "browser.webappNeedsChromium": "WebアプリにはChromiumベースのブラウザが必要です",
   "browser.webappNeedsChromiumHint": "次でChromiumをインストールしてください： omarchy install browser chromium",
+  "camera.disabled": "カメラ無効",
+  "camera.enabled": "カメラ有効",
   "capture.audioNotAdded": "%1 の音声をこの録画に追加できませんでした。",
   "capture.noRecordingDir": "画面録画フォルダが存在しません：%1",
   "capture.noWebcam": "ウェブカメラが見つかりません",

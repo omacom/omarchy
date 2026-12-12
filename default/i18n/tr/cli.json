@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Yeniden başlatmak için tarayıcının pencerelerini kapatın",
   "browser.webappNeedsChromium": "Web uygulamaları Chromium tabanlı bir tarayıcı gerektirir",
   "browser.webappNeedsChromiumHint": "Chromium'u şununla kurun: omarchy install browser chromium",
+  "camera.disabled": "Kamera devre dışı",
+  "camera.enabled": "Kamera etkin",
   "capture.audioNotAdded": "%1 sesi bu kayda eklenemedi.",
   "capture.noRecordingDir": "Ekran kaydı dizini yok: %1",
   "capture.noWebcam": "Web kamerası bulunamadı",

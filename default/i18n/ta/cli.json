@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "அதை மறுதொடக்கம் செய்ய உலாவியின் சாளரங்களை மூடவும்",
   "browser.webappNeedsChromium": "வலைப் பயன்பாடுகளுக்கு Chromium அடிப்படையிலான உலாவி தேவை",
   "browser.webappNeedsChromiumHint": "Chromium ஐ நிறுவவும்: omarchy install browser chromium",
+  "camera.disabled": "கேமரா முடக்கப்பட்டது",
+  "camera.enabled": "கேமரா இயக்கப்பட்டது",
   "capture.audioNotAdded": "இந்தப் பதிவில் %1 ஒலியைச் சேர்க்க முடியவில்லை.",
   "capture.noRecordingDir": "திரைப்பதிவு கோப்புறை இல்லை: %1",
   "capture.noWebcam": "வெப்கேம் சாதனங்கள் எதுவும் இல்லை",

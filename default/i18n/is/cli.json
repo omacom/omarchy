@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Lokaðu gluggum vafrans til að endurræsa hann",
   "browser.webappNeedsChromium": "Vefforrit þurfa Chromium-byggðan vafra",
   "browser.webappNeedsChromiumHint": "Settu upp Chromium með: omarchy install browser chromium",
+  "camera.disabled": "Myndavél óvirk",
+  "camera.enabled": "Myndavél virk",
   "capture.audioNotAdded": "Ekki tókst að bæta %1-hljóðinu við þessa upptöku.",
   "capture.noRecordingDir": "Mappa fyrir skjáupptökur er ekki til: %1",
   "capture.noWebcam": "Engin vefmyndavél fannst",

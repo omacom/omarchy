@@ -94,6 +94,8 @@
   "browser.restartCloseWindows": "Aizveriet pārlūka logus, lai to restartētu",
   "browser.webappNeedsChromium": "Tīmekļa lietotnēm vajadzīgs uz Chromium balstīts pārlūks",
   "browser.webappNeedsChromiumHint": "Instalējiet Chromium ar komandu: omarchy install browser chromium",
+  "camera.disabled": "Kamera atspējota",
+  "camera.enabled": "Kamera iespējota",
   "capture.audioNotAdded": "%1 audio nevarēja pievienot šim ierakstam.",
   "capture.noRecordingDir": "Ekrāna ierakstu mape neeksistē: %1",
   "capture.noWebcam": "Nav atrasta neviena tīmekļa kamera",

@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Затворете прозорците на браузъра, за да го рестартирате",
   "browser.webappNeedsChromium": "Уеб приложенията изискват браузър, базиран на Chromium",
   "browser.webappNeedsChromiumHint": "Инсталирайте Chromium с: omarchy install browser chromium",
+  "camera.disabled": "Камерата е изключена",
+  "camera.enabled": "Камерата е включена",
   "capture.audioNotAdded": "Звукът %1 не можа да се добави към записа.",
   "capture.noRecordingDir": "Папката за запис на екрана не съществува: %1",
   "capture.noWebcam": "Уебкамери не са намерени",

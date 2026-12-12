@@ -92,6 +92,8 @@
   "browser.restartCloseWindows": "Tutup jendela browser untuk memulai ulang",
   "browser.webappNeedsChromium": "Aplikasi web memerlukan browser berbasis Chromium",
   "browser.webappNeedsChromiumHint": "Pasang Chromium dengan: omarchy install browser chromium",
+  "camera.disabled": "Kamera dinonaktifkan",
+  "camera.enabled": "Kamera diaktifkan",
   "capture.audioNotAdded": "Audio %1 tidak dapat ditambahkan ke rekaman ini.",
   "capture.noRecordingDir": "Direktori rekaman layar tidak ada: %1",
   "capture.noWebcam": "Tidak ada perangkat webcam yang ditemukan",

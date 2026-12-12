@@ -94,6 +94,8 @@
   "browser.restartCloseWindows": "Uždarykite naršyklės langus, kad paleistumėte ją iš naujo",
   "browser.webappNeedsChromium": "Žiniatinklio programoms reikia Chromium pagrindu veikiančios naršyklės",
   "browser.webappNeedsChromiumHint": "Įdiekite Chromium komanda: omarchy install browser chromium",
+  "camera.disabled": "Kamera išjungta",
+  "camera.enabled": "Kamera įjungta",
   "capture.audioNotAdded": "%1 garso nepavyko pridėti prie šio įrašo.",
   "capture.noRecordingDir": "Ekrano įrašų katalogas neegzistuoja: %1",
   "capture.noWebcam": "Internetinių kamerų nerasta",

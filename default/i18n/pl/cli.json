@@ -95,6 +95,8 @@
   "browser.restartCloseWindows": "Zamknij okna przeglądarki, aby uruchomić ją ponownie",
   "browser.webappNeedsChromium": "Aplikacje webowe wymagają przeglądarki opartej na Chromium",
   "browser.webappNeedsChromiumHint": "Zainstaluj Chromium poleceniem: omarchy install browser chromium",
+  "camera.disabled": "Kamera wyłączona",
+  "camera.enabled": "Kamera włączona",
   "capture.audioNotAdded": "Nie udało się dodać dźwięku %1 do tego nagrania.",
   "capture.noRecordingDir": "Katalog nagrań ekranu nie istnieje: %1",
   "capture.noWebcam": "Nie znaleziono kamer internetowych",

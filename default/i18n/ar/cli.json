@@ -97,6 +97,8 @@
   "browser.restartCloseWindows": "أغلق نوافذ المتصفح لإعادة تشغيله",
   "browser.webappNeedsChromium": "تتطلب تطبيقات الويب متصفحًا قائمًا على Chromium",
   "browser.webappNeedsChromiumHint": "ثبّت Chromium باستخدام: omarchy install browser chromium",
+  "camera.disabled": "الكاميرا معطّلة",
+  "camera.enabled": "الكاميرا مفعّلة",
   "capture.audioNotAdded": "تعذّرت إضافة صوت %1 إلى هذا التسجيل.",
   "capture.noRecordingDir": "مجلد تسجيل الشاشة غير موجود: %1",
   "capture.noWebcam": "لم يُعثر على أجهزة كاميرا ويب",

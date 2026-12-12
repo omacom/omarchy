@@ -95,6 +95,8 @@
   "browser.restartCloseWindows": "Zaprite okna brskalnika, da ga znova zaženete",
   "browser.webappNeedsChromium": "Spletne aplikacije potrebujejo brskalnik na osnovi Chromiuma",
   "browser.webappNeedsChromiumHint": "Namestite Chromium z: omarchy install browser chromium",
+  "camera.disabled": "Kamera onemogočena",
+  "camera.enabled": "Kamera omogočena",
   "capture.audioNotAdded": "Zvoka %1 ni bilo mogoče dodati temu posnetku.",
   "capture.noRecordingDir": "Mapa za snemanje zaslona ne obstaja: %1",
   "capture.noWebcam": "Ni najdenih spletnih kamer",

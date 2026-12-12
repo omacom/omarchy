@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "නැවත ආරම්භ කිරීමට බ්‍රවුසරයේ කවුළු වහන්න",
   "browser.webappNeedsChromium": "වෙබ් යෙදුම්වලට Chromium පදනම් බ්‍රවුසරයක් අවශ්‍යයි",
   "browser.webappNeedsChromiumHint": "මෙයින් Chromium ස්ථාපනය කරන්න: omarchy install browser chromium",
+  "camera.disabled": "කැමරාව අක්‍රියයි",
+  "camera.enabled": "කැමරාව සක්‍රියයි",
   "capture.audioNotAdded": "%1 ශ්‍රව්‍යය මෙම පටිගත කිරීමට එක් කළ නොහැකි විය.",
   "capture.noRecordingDir": "තිර පටිගත කිරීමේ නාමාවලිය නොපවතී: %1",
   "capture.noWebcam": "වෙබ්කැම් උපාංග හමු නොවීය",

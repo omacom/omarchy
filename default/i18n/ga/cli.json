@@ -96,6 +96,8 @@
   "browser.restartCloseWindows": "Dún fuinneoga an bhrabhsálaí chun é a atosú",
   "browser.webappNeedsChromium": "Teastaíonn brabhsálaí bunaithe ar Chromium ó fheidhmchláir ghréasáin",
   "browser.webappNeedsChromiumHint": "Suiteáil Chromium le: omarchy install browser chromium",
+  "camera.disabled": "Ceamara díchumasaithe",
+  "camera.enabled": "Ceamara cumasaithe",
   "capture.audioNotAdded": "Níorbh fhéidir fuaim %1 a chur leis an taifeadadh seo.",
   "capture.noRecordingDir": "Níl an eolaire taifeadta scáileáin ann: %1",
   "capture.noWebcam": "Níor aimsíodh gléasanna ceamara gréasáin",
