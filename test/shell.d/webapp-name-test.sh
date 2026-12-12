@@ -8,10 +8,16 @@ tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 mkdir -p "$tmp_dir/bin" "$tmp_dir/home"
 
-for stub in gtk-update-icon-cache update-desktop-database omarchy-notification-send; do
+for stub in gtk-update-icon-cache update-desktop-database; do
   printf '#!/bin/bash\n:\n' >"$tmp_dir/bin/$stub"
   chmod +x "$tmp_dir/bin/$stub"
 done
+
+cat >"$tmp_dir/bin/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"${NOTIFY_LOG:-/dev/null}"
+STUB
+chmod +x "$tmp_dir/bin/omarchy-notification-send"
 
 run_install() {
   HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
@@ -117,13 +123,32 @@ run_remove "127.0.0.1:4000" >/dev/null
   fail "webapp remove deletes a launcher left nested by an older install"
 pass "webapp remove reaches a nested legacy launcher"
 
-# Removing by name on a machine with no applications directory yet must stay
-# quiet: omarchy-remove-gaming-xbox-cloud calls it without hiding stderr.
-noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
-  "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null)
-[[ -n $noise ]] &&
-  fail "webapp remove stays quiet with no applications directory" "$noise"
-pass "webapp remove stays quiet when there is no applications directory"
+# Removing Xbox Cloud Gaming on a machine where it is not installed (or with no
+# applications directory yet) must stay quiet and exit 0.
+xbox_log="$tmp_dir/xbox-notify.log"
+noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" NOTIFY_LOG="$xbox_log" \
+  "$ROOT/bin/omarchy-remove-gaming-xbox-cloud" 2>&1 >/dev/null)
+[[ -z $noise ]] ||
+  fail "xbox cloud remover stays quiet with no applications directory" "$noise"
+[[ ! -s $xbox_log ]] ||
+  fail "xbox cloud remover does not send a removed notification when absent" "$(cat "$xbox_log")"
+pass "xbox cloud remover stays quiet when Xbox Cloud Gaming is absent"
+
+xbox_apps="$tmp_dir/xbox-home/.local/share/applications"
+mkdir -p "$xbox_apps" "$tmp_dir/xbox-rm-failure"
+printf '[Desktop Entry]\nName=Xbox Cloud Gaming\nExec=omarchy-launch-webapp https://www.xbox.com/play\nType=Application\n' >"$xbox_apps/Xbox Cloud Gaming.desktop"
+cat >"$tmp_dir/xbox-rm-failure/rm" <<'STUB'
+#!/bin/bash
+echo "Fixture removal failed" >&2
+exit 1
+STUB
+chmod +x "$tmp_dir/xbox-rm-failure/rm"
+xbox_error=$(HOME="$tmp_dir/xbox-home" PATH="$tmp_dir/xbox-rm-failure:$tmp_dir/bin:$ROOT/bin:$PATH" NOTIFY_LOG="$xbox_log" \
+  "$ROOT/bin/omarchy-remove-gaming-xbox-cloud" 2>&1) &&
+  fail "Xbox removal returns failure if it cannot delete the launcher"
+[[ $xbox_error == *"Fixture removal failed"* && ! -s $xbox_log ]] ||
+  fail "Xbox removal reports the deletion error without a success notification" "$xbox_error"
+pass "Xbox removal surfaces real deletion failures"
 
 # Path traversal names must not delete files outside the applications directory.
 touch "$tmp_dir/home/.local/share/victim.desktop"
@@ -179,6 +204,70 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
 [[ ! -e "$apps_dir/!!!.desktop" && ! -e "$icons_dir/$punct_icon.png" ]] ||
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
+
+# Neither remover may delete non-webapp / non-TUI launchers, their icons, or notify
+# when the requested name is missing or belongs to another desktop application.
+old_icons_dir="$tmp_dir/home/.local/share/applications/icons"
+notify_log="$tmp_dir/remove-notify.log"
+: >"$notify_log"
+mkdir -p "$apps_dir" "$icons_dir" "$old_icons_dir"
+
+printf '[Desktop Entry]\nName=Foot\nExec=foot\nType=Application\n' >"$apps_dir/foot.desktop"
+printf '[Desktop Entry]\nName=Btop\nExec=btop\nType=Application\n' >"$apps_dir/btop.desktop"
+: >"$icons_dir/foot.png"
+: >"$old_icons_dir/foot.png"
+: >"$icons_dir/btop.png"
+: >"$old_icons_dir/btop.png"
+: >"$icons_dir/missingapp.png"
+: >"$old_icons_dir/MissingApp.png"
+
+webapp_refusal=$(HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" NOTIFY_LOG="$notify_log" \
+  "$ROOT/bin/omarchy-webapp-remove" foot 2>&1) &&
+  fail "webapp remove must refuse a non-webapp launcher"
+[[ $webapp_refusal == *"No web app named foot"* &&
+  -f "$apps_dir/foot.desktop" &&
+  -f "$icons_dir/foot.png" &&
+  -f "$old_icons_dir/foot.png" &&
+  ! -s $notify_log ]] ||
+  fail "webapp remove preserves non-webapp launchers, icons, and sends no toast" "$webapp_refusal"
+
+tui_refusal=$(HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" NOTIFY_LOG="$notify_log" \
+  "$ROOT/bin/omarchy-tui-remove" btop 2>&1) &&
+  fail "tui remove must refuse a non-TUI launcher"
+[[ $tui_refusal == *"No TUI named btop"* &&
+  -f "$apps_dir/btop.desktop" &&
+  -f "$icons_dir/btop.png" &&
+  -f "$old_icons_dir/btop.png" &&
+  ! -s $notify_log ]] ||
+  fail "tui remove preserves non-TUI launchers, icons, and sends no toast" "$tui_refusal"
+
+missing_web=$(HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" NOTIFY_LOG="$notify_log" \
+  "$ROOT/bin/omarchy-webapp-remove" MissingApp 2>&1) &&
+  fail "webapp remove must refuse a missing web app name"
+[[ $missing_web == *"No web app named MissingApp"* &&
+  -f "$icons_dir/missingapp.png" &&
+  -f "$old_icons_dir/MissingApp.png" &&
+  ! -s $notify_log ]] ||
+  fail "webapp remove preserves icons and sends no toast for missing names" "$missing_web"
+
+missing_tui=$(HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" NOTIFY_LOG="$notify_log" \
+  "$ROOT/bin/omarchy-tui-remove" MissingApp 2>&1) &&
+  fail "tui remove must refuse a missing TUI name"
+[[ $missing_tui == *"No TUI named MissingApp"* &&
+  -f "$icons_dir/missingapp.png" &&
+  -f "$old_icons_dir/MissingApp.png" &&
+  ! -s $notify_log ]] ||
+  fail "tui remove preserves icons and sends no toast for missing names" "$missing_tui"
+pass "webapp and tui remove refuse non-matching and missing launchers without deleting files or notifying"
+
+printf '[Desktop Entry]\nName=Microsoft Outlook\nExec=outlook\nType=Application\n' >"$apps_dir/Microsoft Outlook.desktop"
+printf '[Desktop Entry]\nName=Microsoft Word\nExec=omarchy-launch-webapp https://word.cloud.microsoft/\nType=Application\n' >"$apps_dir/Microsoft Word.desktop"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-remove-service-microsoft" >/dev/null ||
+  fail "Microsoft removal continues past a non-webapp launcher"
+[[ -f "$apps_dir/Microsoft Outlook.desktop" && ! -e "$apps_dir/Microsoft Word.desktop" ]] ||
+  fail "Microsoft removal preserves the non-webapp and removes the web app"
+pass "Microsoft removal skips non-webapp launchers"
 
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"

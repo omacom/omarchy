@@ -13,6 +13,7 @@ DESKTOP_DIR="$HOME/.local/share/applications/"
 # than a path rebuilt from the displayed name. Installs predating the name
 # validation could nest the launcher inside directories, and those are exactly
 # the ones a reconstructed path cannot reach.
+WEB_APPS=()
 WEB_APP_PATHS=()
 while IFS= read -r -d '' file; do
   if grep -q '^Exec=.*\(omarchy-launch-webapp\|omarchy-webapp-handler\).*' "$file"; then
@@ -51,13 +52,19 @@ if [[ -z $APP_NAME ]]; then
 fi
 
 desktop_file=$(path_for_web_app "$APP_NAME")
-if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ) ]]; then
-  echo "Invalid web app name: $APP_NAME" >&2
+if [[ -z $desktop_file ]]; then
+  if [[ $APP_NAME == */* || $APP_NAME == "." || $APP_NAME == ".." ]]; then
+    echo "Invalid web app name: $APP_NAME" >&2
+  elif [[ ${OMARCHY_REMOVE_MISSING_OK:-false} == "true" ]]; then
+    exit 0
+  else
+    echo "No web app named $APP_NAME" >&2
+  fi
   exit 1
 fi
 
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
-rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
+rm -f -- "$desktop_file"
 [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
