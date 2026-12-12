@@ -280,6 +280,31 @@ cmp -s "$test_tmp/foot.before" "$section_theme/foot.ini" || fail "Glassy keeps t
 [[ -z $(find "$section_tmp" -mindepth 1 -print -quit) ]] || fail "Glassy removes its temporary section file after a failed write"
 pass "Glassy stops and cleans up when a section-settings write fails"
 
+# A live GTK stylesheet can point at a writable file in a directory where the
+# user cannot create sibling files. The live toggle must append through the
+# symlink instead of replacing its target with a temporary file.
+live_gtk_dir="$test_tmp/live-gtk-readonly"
+live_gtk_target="$live_gtk_dir/gtk.css"
+live_gtk="$home/.config/gtk-4.0/gtk.css"
+mkdir -p "$live_gtk_dir" "${live_gtk%/*}"
+printf '/* user gtk css */\n' >"$live_gtk_target"
+chmod 555 "$live_gtk_dir"
+ln -s "$live_gtk_target" "$live_gtk"
+command_status=0
+if live_output=$(HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" XDG_CONFIG_HOME="$home/.config" \
+    "$ROOT/bin/omarchy-theme-set-glass" 2>&1); then
+  :
+else
+  command_status=$?
+fi
+chmod u+w "$live_gtk_dir"
+(( command_status == 0 )) || fail "Glassy appends through a writable GTK stylesheet symlink" "$live_output"
+[[ -L $live_gtk && $(readlink "$live_gtk") == "$live_gtk_target" ]] || fail "Glassy preserves the GTK stylesheet symlink"
+expected_import="@import url(\"file://$ROOT/default/gtk/glass.css\");"
+grep -qF "$expected_import" "$live_gtk_target" ||
+  fail "Glassy appends the GTK blur import to the symlink target"
+pass "Glassy appends to a writable GTK stylesheet symlink without replacing it"
+
 # The live toggle keeps its historical append semantics, including respecting
 # user write permissions and following a config symlink instead of replacing it.
 live_theme="$home/.local/state/omarchy/current/theme"

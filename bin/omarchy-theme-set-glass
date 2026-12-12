@@ -52,6 +52,15 @@ append_block() {
     return 1
   fi
 
+  if [[ $LIVE_THEME_UPDATE == "true" ]]; then
+    if [[ -s $file && -n $(tail -c 1 "$file") ]]; then
+      printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$file" || return 1
+    else
+      printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$file" || return 1
+    fi
+    return 0
+  fi
+
   tmp=$(mktemp "${target}.omarchy-glass.XXXXXX") || return 1
   if [[ -e $target ]] && ! cat -- "$target" >"$tmp"; then
     rm -f -- "$tmp"
