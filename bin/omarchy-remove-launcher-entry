@@ -90,18 +90,46 @@ if [[ $exec_line =~ (^|[[:space:]])(\$TERMINAL|xdg-terminal-exec)[[:space:]].*-e
   exit 0
 fi
 
+desktop_package() {
+  pacman -Qqo -- "$1" 2>/dev/null | head -1
+}
+
+package_name=""
+generated_override=""
 if is_user_desktop_file; then
-  display_name="${entry_name:-$desktop_name}"
-  rm -f -- "$desktop_file"
-  update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
-  exit 0
+  if grep -Fxq 'X-Omarchy-Package-Override=true' -- "$desktop_file"; then
+    for dir in "${desktop_dirs[@]:${#user_desktop_dirs[@]}}"; do
+      candidate="$dir/$desktop_file_name"
+      if [[ $candidate != "$desktop_file" && -f $candidate ]]; then
+        package_name="$(desktop_package "$candidate")"
+        if [[ -n $package_name ]]; then
+          generated_override="$desktop_file"
+          break
+        fi
+      fi
+    done
+  fi
+
+  if [[ -z $generated_override ]]; then
+    rm -f -- "$desktop_file"
+    update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
+    exit 0
+  fi
+else
+  package_name="$(desktop_package "$desktop_file")"
 fi
 
-if package_name="$(pacman -Qqo -- "$desktop_file" 2>/dev/null | head -1)" && [[ -n $package_name ]]; then
+if [[ -n $package_name ]]; then
   display_name="${entry_name:-$desktop_name}"
   quoted_package="$(printf '%q' "$package_name")"
   quoted_display="$(printf '%q' "$display_name")"
-  uninstall_in_terminal "echo Uninstalling $quoted_display...; sudo pacman -Rns $quoted_package"
+  uninstall_command="echo Uninstalling $quoted_display...; sudo pacman -Rns $quoted_package"
+  if [[ -n $generated_override ]]; then
+    quoted_override="$(printf '%q' "$generated_override")"
+    quoted_dir="$(printf '%q' "${generated_override%/*}")"
+    uninstall_command+=" && rm -f -- $quoted_override && (update-desktop-database -- $quoted_dir &>/dev/null || true)"
+  fi
+  uninstall_in_terminal "$uninstall_command"
   exit 0
 fi
 

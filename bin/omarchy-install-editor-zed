@@ -3,7 +3,39 @@
 # omarchy:summary=Install Zed Editor and configure it with the current Omarchy theme
 
 echo "Installing Zed Editor..."
-omarchy-pkg-add zed omazed
+if omarchy-hw-vm && ! omarchy-hw-pci --class 03 '8086:*' '1002:*' '10de:*' '106b:*'; then
+  omarchy-pkg-add vulkan-swrast zed omazed || exit 1
+
+  desktop_id=dev.zed.Zed.desktop
+  applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  if [[ ! -e $applications/$desktop_id && ! -L $applications/$desktop_id ]]; then
+    icd_dir="${OMARCHY_VULKAN_ICD_DIR:-/usr/share/vulkan/icd.d}"
+    lavapipe_icd=
+    for icd in "$icd_dir/lvp_icd.json" "$icd_dir"/lvp_icd*.json; do
+      if [[ -f $icd && -r $icd ]]; then
+        lavapipe_icd=$icd
+        break
+      fi
+    done
+    if [[ -z $lavapipe_icd ]]; then
+      echo "Could not find the lavapipe Vulkan ICD in $icd_dir." >&2
+      exit 1
+    fi
+
+    IFS=: read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    for dir in "${data_dirs[@]}"; do
+      if [[ -r $dir/applications/$desktop_id ]]; then
+        mkdir -p "$applications" || exit 1
+        sed -e '/^\[Desktop Entry\]$/a X-Omarchy-Package-Override=true' \
+          -e "s|^Exec=|Exec=env ZED_ALLOW_EMULATED_GPU=1 VK_ICD_FILENAMES=$lavapipe_icd |" \
+          "$dir/applications/$desktop_id" >"$applications/$desktop_id" || exit 1
+        break
+      fi
+    done
+  fi
+else
+  omarchy-pkg-add zed omazed || exit 1
+fi
 
 # Apply Omarchy theme to Zed
 omazed setup
