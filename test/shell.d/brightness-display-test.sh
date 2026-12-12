@@ -90,42 +90,43 @@ grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 24' "$call_log" 
   fail "absolute external brightness skips write verification"
 pass "absolute external brightness reuses the cached VCP range"
 
-lock_file="$runtime_dir/omarchy-brightness-display.lock"
-lock_ready="$test_tmp/lock-ready"
-lock_release="$test_tmp/lock-release"
-mkfifo "$lock_release"
-(
-  exec {held_lock_fd}>"$lock_file"
-  flock "$held_lock_fd"
-  touch "$lock_ready"
-  read -r <"$lock_release"
-) &
-lock_holder_pid=$!
-while [[ ! -e $lock_ready ]]; do sleep 0.01; done
+exec {held_lock_fd}>"$runtime_dir/omarchy-brightness-display.lock"
+flock "$held_lock_fd"
+run_contended() {
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" PATH="$mock_bin:$ROOT/bin:$PATH" \
+    timeout 5 "$brightness_display" --no-osd --monitor DP-1 "$@"
+}
 
-if run_brightness --nonblocking --no-osd --monitor DP-1 35%; then
+if run_contended --nonblocking 35%; then
   fail "nonblocking automatic writes report lock contention"
 else
   [[ $? == 75 ]] || fail "nonblocking automatic writes use the busy exit status"
 fi
 
-if timeout 0.1 env CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" PATH="$mock_bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-brightness-display" --no-osd --monitor DP-1 35% --nonblocking; then
+if run_contended 35% --nonblocking; then
   fail "trailing nonblocking writes report lock contention"
 else
   [[ $? == 75 ]] || fail "trailing nonblocking writes use the busy exit status"
 fi
 
-write_count=$(grep -c ' setvcp 10 ' "$call_log")
-if timeout 0.1 env CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" PATH="$mock_bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-brightness-display" --no-osd --monitor DP-1 35%; then
-  fail "manual absolute writes wait for the brightness lock"
-else
-  [[ $? == 124 ]] || fail "manual absolute writes block during lock contention"
+cat >"$mock_bin/flock" <<'SH'
+#!/bin/bash
+if (( $# == 1 )) && ! /usr/bin/flock -n "$1"; then
+  printf 'waiting\n'
 fi
-printf '\n' >"$lock_release"
-wait "$lock_holder_pid"
-run_brightness --no-osd --monitor DP-1 35%
+exec /usr/bin/flock "$@"
+SH
+chmod +x "$mock_bin/flock"
+write_count=$(grep -c ' setvcp 10 ' "$call_log")
+rm -f "$runtime_dir/omarchy-brightness-display.manual"
+exec {ready}< <(run_contended 35%)
+writer_pid=$!
+read -r state <&"$ready" || state=""
+flock -u "$held_lock_fd"
+wait "$writer_pid" || fail "the pending manual write finishes after the lock is released"
+exec {ready}<&- {held_lock_fd}>&-
+rm -f "$mock_bin/flock"
+[[ $state == "waiting" ]] || fail "manual absolute writes wait for the brightness lock"
 (( $(grep -c ' setvcp 10 ' "$call_log") == write_count + 1 )) ||
   fail "manual absolute writes wait for the brightness lock"
 [[ -s $runtime_dir/omarchy-brightness-display.manual ]] ||

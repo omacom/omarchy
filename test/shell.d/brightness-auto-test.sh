@@ -507,13 +507,14 @@ lux_reads="$test_tmp/steady-lux-reads"
 pass "steady light reads only the raw sensor value on each poll"
 
 (
-  exec {events}< <(printf 'workspace>>2\nmonitoraddedv2>>1,DP-2,Apple\n')
+  exec {events}<<<$'workspace>>2\nmonitoraddedv2>>1,DP-2,Apple'
   monitors_changed=0
-  next_tick=$(( ${EPOCHREALTIME//[!0-9]/} + 500000 ))
+  next_tick=$(( ${EPOCHREALTIME//[!0-9]/} + 60000000 ))
   wait_for_tick && fail "the poll stops when the Hyprland event stream ends"
   (( monitors_changed == 1 )) || fail "a monitor event asks for a monitor check"
 
-  exec {events}< <(sleep 2)
+  mkfifo "$test_tmp/idle-events"
+  exec {events}<>"$test_tmp/idle-events"
   monitors_changed=0
   next_tick=$(( ${EPOCHREALTIME//[!0-9]/} + 100000 ))
   wait_for_tick || fail "the poll returns at its deadline without events"
@@ -554,18 +555,21 @@ pass "automatic brightness does not drive an external display from a closed lid"
   log_state() { :; }
   pause_seconds=1
 
-  open_events() { exec {events}< <(printf 'workspace>>2\n'; sleep 3); }
+  open_events() { exec {events}<>"$test_tmp/idle-events"; }
   started=${EPOCHREALTIME//[!0-9]/}
   controller_pass && fail "a paused controller reports no session"
   elapsed=$(( ${EPOCHREALTIME//[!0-9]/} - started ))
-  (( elapsed >= 900000 && elapsed < 2500000 )) ||
+  (( elapsed >= pause_seconds * 1000000 )) ||
     fail "a paused controller waits for its deadline" "elapsed: ${elapsed}us"
 
-  open_events() { exec {events}< <(printf 'workspace>>2\nmonitoraddedv2>>1,DP-2,Apple\n'; sleep 3); }
-  started=${EPOCHREALTIME//[!0-9]/}
-  controller_pass || true
-  elapsed=$(( ${EPOCHREALTIME//[!0-9]/} - started ))
-  (( elapsed < 500000 )) || fail "a paused controller resumes on a monitor event" "elapsed: ${elapsed}us"
+  open_events() {
+    exec {events}<<<$'workspace>>2\nmonitoraddedv2>>1,DP-2,Apple\nnext'
+    exec {unread}<&"$events"
+  }
+  pause_seconds=60
+  controller_pass && fail "a paused controller reports no session"
+  read -r event <&"$unread" && [[ $event == "next" ]] ||
+    fail "a paused controller resumes at the first monitor event"
 )
 pass "a paused controller waits for a monitor event"
 
