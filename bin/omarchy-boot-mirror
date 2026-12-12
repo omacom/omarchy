@@ -1,0 +1,255 @@
+#!/bin/bash
+
+# omarchy:summary=Keep the boot ESP mirrored on the other disks of a multi-disk install
+# omarchy:args=[sync|list|add PARTUUID|remove PARTUUID]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# A multi-disk install puts an ESP on every disk and keeps them identical, so
+# any disk can boot the system. The primary ESP is the one /boot (or /efi)
+# mounts; the others are listed by GPT partition UUID in
+# /etc/omarchy/boot-mirrors.conf and are only mounted while they are updated:
+#
+#   PARTUUID=1234-abcd
+#
+# omarchy-boot-rebuild runs `sync` after publishing new boot images, and
+# omarchy-disk-grow adds a disk's ESP here. A FAT serial number can repeat, so
+# a mirror is always matched by its PARTUUID, never by filesystem UUID.
+
+set -euo pipefail
+
+CONF=${OMARCHY_BOOT_MIRRORS_CONF:-/etc/omarchy/boot-mirrors.conf}
+MIRROR_ROOT=${OMARCHY_BOOT_MIRROR_ROOT:-/run/omarchy-boot/mirrors}
+DISK_BY=${OMARCHY_BOOT_DISK_BY:-/dev/disk}
+
+die() {
+  echo "omarchy-boot-mirror: $*" >&2
+  exit 1
+}
+
+warn() {
+  echo "omarchy-boot-mirror: $*" >&2
+}
+
+normalize_partuuid() {
+  tr -d '[:space:]' <<<"${1#PARTUUID=}" | tr 'A-Z' 'a-z'
+}
+
+# The device an ESP mountpoint is on.
+esp_device() {
+  local mountpoint=$1 source
+  source=$(findmnt -no SOURCE --mountpoint "$mountpoint" 2>/dev/null) || return 1
+  source=${source%%\[*}
+  [[ -n $source ]] || return 1
+  readlink -f "$source"
+}
+
+device_partuuid() {
+  lsblk -dno PARTUUID "$1" 2>/dev/null | tr -d '[:space:]' | tr 'A-Z' 'a-z'
+}
+
+# The ESP systemd-boot starts from and the partition the images go on.
+primary_esp() {
+  if [[ -n ${OMARCHY_BOOT_PRIMARY_ESP:-} ]]; then
+    readlink -f "$OMARCHY_BOOT_PRIMARY_ESP"
+    return
+  fi
+  local esp_mount detail
+  if command -v omarchy-boot-partitions >/dev/null; then
+    if ! esp_mount=$(omarchy-boot-partitions 2>/dev/null); then
+      detail=$(omarchy-boot-partitions 2>&1 >/dev/null) || true
+      die "the boot layout can't be told: ${detail:-omarchy-boot-partitions failed}"
+    fi
+    esp_mount=${esp_mount%%$'\t'*}
+  else
+    esp_mount=/boot
+  fi
+  # Only a vfat ESP may be mirrored over. A split layout's XBOOTLDR partition
+  # at /boot holds the boot images and must never receive a copied loader tree.
+  [[ $(findmnt -no FSTYPE --mountpoint "$esp_mount" 2>/dev/null) == vfat ]] ||
+    die "$esp_mount is not a mounted vfat ESP"
+  esp_device "$esp_mount"
+}
+
+config_entries() {
+  [[ -r $CONF ]] || return 0
+  local uuid
+  while read -r uuid; do
+    echo "$(normalize_partuuid "$uuid")"
+  done < <(sed -n 's/^[[:space:]]*PARTUUID=\([^[:space:]#]*\).*/\1/p' "$CONF")
+}
+
+write_config_entry() {
+  local uuid=$1
+  mkdir -p "${CONF%/*}"
+  if [[ ! -f $CONF ]]; then
+    printf '%s\n' \
+      "# ESPs that mirror the boot partition, one PARTUUID per line." \
+      "# Managed by omarchy-boot-mirror; see omarchy disk grow." >"$CONF"
+  fi
+  printf 'PARTUUID=%s\n' "$uuid" >>"$CONF"
+}
+
+# Copy source onto destination one file at a time. Each file is written beside
+# its old copy, synced, size-checked and renamed over it, so a failed copy or a
+# power loss leaves every old boot file complete. What the source no longer has
+# goes only after the whole new tree is in place.
+mirror_tree() {
+  local source=$1 destination=$2 rel total=0 free
+  local -a staged=()
+
+  # A leftover from an interrupted run is not part of either tree.
+  while IFS= read -r rel; do
+    rm -f -- "$destination/$rel"
+  done < <(find "$destination" -type f -name '*.omarchy-new' -printf '%P\n')
+
+  # Space is needed only for the files that actually change: a mirror already
+  # holding most of the tree must not reject an update that fits.
+  while IFS= read -r rel; do
+    if [[ -f $destination/$rel ]] && cmp -s "$source/$rel" "$destination/$rel"; then
+      continue
+    fi
+    staged+=("$rel")
+    total=$((total + $(stat -c %s "$source/$rel")))
+  done < <(find "$source" -type f -printf '%P\n')
+
+  free=$(df -B1 --output=avail "$destination" | tail -n 1 | tr -d '[:space:]')
+  (( free > total )) ||
+    die "not enough space on $destination to stage the boot files ($total bytes needed, ${free:-0} free)"
+
+  while IFS= read -r rel; do
+    mkdir -p "$destination/$rel"
+  done < <(find "$source" -mindepth 1 -type d -printf '%P\n')
+
+  for rel in "${staged[@]}"; do
+    cp -f "$source/$rel" "$destination/$rel.omarchy-new"
+    sync -f "$destination/$rel.omarchy-new" 2>/dev/null || sync
+    [[ $(stat -c %s "$source/$rel") == $(stat -c %s "$destination/$rel.omarchy-new") ]] ||
+      die "short copy of $rel onto $destination"
+    mv -f "$destination/$rel.omarchy-new" "$destination/$rel"
+  done
+
+  while IFS= read -r rel; do
+    [[ -e $source/$rel ]] || rm -rf -- "$destination/$rel"
+  done < <(find "$destination" -mindepth 1 -depth -printf '%P\n')
+  sync -f "$destination"
+}
+
+sync_one() {
+  local uuid=$1 primary=$2 primary_uuid=$3 device actual mountpoint mounted
+  device=$DISK_BY/by-partuuid/$uuid
+  if [[ ! -e $device ]]; then
+    warn "PARTUUID=$uuid is in $CONF but no such partition is attached"
+    return 0
+  fi
+  device=$(readlink -f "$device")
+  actual=$(device_partuuid "$device")
+  if [[ $actual != "$uuid" ]]; then
+    warn "$device is ${actual:-not a partition} now, not PARTUUID=$uuid; skipping it"
+    return 0
+  fi
+  if [[ $uuid == "$primary_uuid" || $device == "$primary" ]]; then
+    return 0
+  fi
+
+  mountpoint=$MIRROR_ROOT/$uuid
+  mkdir -p "$mountpoint"
+  mountpoint -q "$mountpoint" && umount "$mountpoint"
+  mount -t vfat "$device" "$mountpoint"
+  # What got mounted is what was asked for: never write to a disk that turned
+  # out to be the primary ESP or something else entirely.
+  mounted=$(findmnt -no SOURCE --mountpoint "$mountpoint") || mounted=""
+  if [[ $(readlink -f "${mounted%%\[*}") != "$device" ]]; then
+    umount "$mountpoint" || true
+    die "$mountpoint is $(readlink -f "${mounted%%\[*}"), not $device; nothing was changed"
+  fi
+
+  if ! mirror_tree "${PRIMARY_MOUNT:?}" "$mountpoint"; then
+    umount "$mountpoint" || true
+    die "could not mirror the boot ESP onto $device"
+  fi
+  umount "$mountpoint"
+  echo "mirrored the boot ESP onto $device"
+}
+
+sync_all() {
+  local primary primary_uuid uuid found=0
+  primary=$(primary_esp) || die "could not find the ESP /boot is on"
+  primary_uuid=$(device_partuuid "$primary")
+  [[ -n $primary_uuid ]] || die "could not read the PARTUUID of $primary"
+  PRIMARY_MOUNT=$(findmnt -no TARGET -S "$primary" | head -n1) || PRIMARY_MOUNT=""
+  [[ -n $PRIMARY_MOUNT && -d $PRIMARY_MOUNT ]] || die "the ESP $primary is not mounted"
+  [[ ! -d $PRIMARY_MOUNT/EFI/Microsoft ]] ||
+    die "the ESP at $PRIMARY_MOUNT is shared with Windows; not mirroring it"
+
+  while read -r uuid; do
+    [[ -n $uuid ]] || continue
+    found=1
+    sync_one "$uuid" "$primary" "$primary_uuid"
+  done < <(config_entries)
+  ((found)) || echo "no boot mirrors configured ($CONF)"
+}
+
+list_mirrors() {
+  local primary primary_uuid uuid device
+  primary=$(primary_esp 2>/dev/null) || primary=""
+  primary_uuid=""
+  [[ -z $primary ]] || primary_uuid=$(device_partuuid "$primary")
+  echo "primary ESP: ${primary:-unknown}${primary_uuid:+ (PARTUUID=$primary_uuid)}"
+  while read -r uuid; do
+    [[ -n $uuid ]] || continue
+    device=$DISK_BY/by-partuuid/$uuid
+    if [[ -e $device ]]; then
+      device=$(readlink -f "$device")
+      printf 'mirror %s: %s %s\n' "$uuid" "$device" "$(lsblk -dnro SIZE,MODEL "$device" 2>/dev/null)"
+    else
+      printf 'mirror %s: not attached\n' "$uuid"
+    fi
+  done < <(config_entries)
+}
+
+require_root() {
+  ((EUID == 0)) || [[ ${OMARCHY_BOOT_MIRROR_TEST:-0} == 1 ]] || die "$1 requires root"
+}
+
+case ${1:-list} in
+sync)
+  require_root sync
+  sync_all
+  ;;
+list)
+  list_mirrors
+  ;;
+add)
+  require_root add
+  uuid=$(normalize_partuuid "${2:?add needs a PARTUUID}")
+  [[ -e $DISK_BY/by-partuuid/$uuid ]] || die "no partition with PARTUUID=$uuid"
+  device=$(readlink -f "$DISK_BY/by-partuuid/$uuid")
+  [[ $(lsblk -dno FSTYPE "$device") == vfat ]] || die "$device is not a FAT ESP"
+  primary=$(primary_esp 2>/dev/null) || primary=""
+  if [[ -n $primary ]]; then
+    [[ $(readlink -f "$device") != "$primary" ]] || die "$device is the primary ESP"
+    primary_mount=$(findmnt -no TARGET -S "$primary" 2>/dev/null | head -n1) || primary_mount=""
+    [[ -z $primary_mount || ! -d $primary_mount/EFI/Microsoft ]] ||
+      die "the primary ESP at $primary_mount is shared with Windows; not mirroring it"
+  fi
+  if grep -qx "$uuid" <(config_entries); then
+    die "PARTUUID=$uuid is already a mirror"
+  fi
+  write_config_entry "$uuid"
+  echo "added mirror PARTUUID=$uuid ($device)"
+  ;;
+remove)
+  require_root remove
+  uuid=$(normalize_partuuid "${2:?remove needs a PARTUUID}")
+  [[ -f $CONF ]] || die "$CONF does not exist"
+  tmp=$(mktemp "$CONF.XXXXXX")
+  grep -v "^PARTUUID=$uuid\$" "$CONF" >"$tmp" || true
+  cat "$tmp" >"$CONF"
+  rm -f "$tmp"
+  echo "removed mirror PARTUUID=$uuid"
+  ;;
+*)
+  die "usage: omarchy-boot-mirror sync | list | add PARTUUID | remove PARTUUID"
+  ;;
+esac

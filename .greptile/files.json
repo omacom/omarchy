@@ -219,6 +219,16 @@
       ]
     },
     {
+      "path": "docs/storage.md",
+      "description": "The root Btrfs layout, multi-disk installs, growing and rebuilding the filesystem, and the boot ESP mirrors",
+      "scope": [
+        "bin/omarchy-disk-*",
+        "bin/omarchy-boot-mirror",
+        "bin/omarchy-boot-rebuild",
+        "etc/mkinitcpio.conf.d/00-omarchy-hooks.conf"
+      ]
+    },
+    {
       "path": "docs/boot-splash.md",
       "description": "Quickshell boot splash unlock prompt in busybox initramfs and greetd login screen",
       "scope": [
