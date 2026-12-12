@@ -21,8 +21,51 @@ ShellRoot {
   // from the splash: the picture setup painted as it finished, which this shows
   // in place of the logo (omarchy-provision-owner, omarchy-launch-shell).
   readonly property string setupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
+  readonly property bool plymouthHandoff: String(plymouthStateFile.text() || "").trim().length > 0
   property real logoOpacity: 1
   property real coverOpacity: 1
+  property string logoPhase: "settled"
+  property bool ttfxActive: false
+  property bool revealing: false
+  property bool reverseDone: false
+  property bool fadeDone: false
+
+  function beginTtfxReverse() {
+    logoPhase = "reverse"
+    ttfxBackdropFade.start()
+    reverseFallback.start()
+    quitFallback.start()
+  }
+
+  function startReveal() {
+    if (revealing) return
+    revealing = true
+    if (ttfxActive && !setupPicture && !Style.reduceMotion) {
+      beginTtfxReverse()
+    } else {
+      reveal.start()
+    }
+  }
+
+  function onLogoReversed() {
+    if (!revealing || reverseDone) return
+    reverseDone = true
+    reverseFallback.stop()
+    maybeQuitReveal()
+  }
+
+  function onFadeFinished() {
+    if (!revealing || fadeDone) return
+    fadeDone = true
+    maybeQuitReveal()
+  }
+
+  function maybeQuitReveal() {
+    if (reverseDone && fadeDone) {
+      quitFallback.stop()
+      Qt.quit()
+    }
+  }
 
   // The mode and scale ("W H SCALE") the boot splash used while drawing on a
   // firmware framebuffer (default/splash/session), or null on native KMS.
@@ -70,6 +113,14 @@ ShellRoot {
     printErrors: false
   }
 
+  FileView {
+    id: plymouthStateFile
+    path: "/run/omarchy-plymouth-handoff.state"
+    blockLoading: true
+    watchChanges: false
+    printErrors: false
+  }
+
   Socket {
     id: oweIntroPlaySocket
     path: (Quickshell.env("XDG_RUNTIME_DIR") || "") + "/owe/owed.sock"
@@ -80,6 +131,41 @@ ShellRoot {
         connected = false
       }
     }
+  }
+
+  SequentialAnimation {
+    id: ttfxBackdropFade
+
+    PauseAnimation {
+      duration: Style.duration(60)
+    }
+
+    ScriptAction {
+      script: oweIntroPlaySocket.connected = true
+    }
+
+    NumberAnimation {
+      target: root
+      property: "coverOpacity"
+      to: 0
+      duration: Style.duration(220)
+      easing.type: Easing.OutCubic
+    }
+
+    onFinished: root.onFadeFinished()
+  }
+
+  Timer {
+    id: reverseFallback
+    interval: 500
+    onTriggered: root.onLogoReversed()
+  }
+
+  // Hard ceiling so the invisible overlay can never linger and hide the cursor.
+  Timer {
+    id: quitFallback
+    interval: 900
+    onTriggered: Qt.quit()
   }
 
   SequentialAnimation {
@@ -172,18 +258,44 @@ ShellRoot {
           smooth: false
           cache: false
         }
+      }
+
+      // Sibling above the backdrop so a transparent TTFX logo can dissolve in
+      // reverse directly over the emerging desktop video with no opaque box.
+      Item {
+        anchors.fill: parent
+        opacity: root.logoOpacity
 
         Loader {
           id: logo
           active: !root.setupPicture
-          anchors.centerIn: parent
-          opacity: root.logoOpacity
-          layer.enabled: true
-          width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
-          height: width * 19 / 81
+          layer.enabled: !root.ttfxActive
+          // When handing off from Plymouth (ttfx-plymouth.so), match Plymouth's
+          // exact 162x20 geometry (827px container -> integer cellHeight 10*dpr
+          // at y = floor((H - h) * 9 / 20)) so there is zero shift before the
+          // reverse dissolve. On omarchy-splashd boots, keep the 810px centered
+          // geometry.
+          width: root.plymouthHandoff
+            ? Math.min(827 * cover.splashUnit, Math.max(0, parent.width - 80))
+            : Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
+          height: root.plymouthHandoff
+            ? Math.min(Math.round(200 * cover.splashUnit), Math.round(width * 20 / (162 * 0.51)))
+            : width * 19 / 81
+          x: Math.round((parent.width - width) / 2)
+          y: root.plymouthHandoff
+            ? Math.floor((parent.height - height) * 9 / 20)
+            : Math.round((parent.height - height) / 2)
           source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
           onLoaded: {
             item.color = Qt.binding(() => Commons.Color.splashAccent)
+            item.background = Qt.binding(() => Commons.Color.splashBackground)
+            item.phase = Qt.binding(() => root.logoPhase)
+            item.reverseDuration = Qt.binding(() => Style.duration(280))
+            if (item.ttfxReady) root.ttfxActive = true
+            item.ttfxReadyChanged.connect(() => {
+              if (logo.item && logo.item.ttfxReady) root.ttfxActive = true
+            })
+            item.reverseFinished.connect(() => root.onLogoReversed())
           }
         }
       }
@@ -196,7 +308,7 @@ ShellRoot {
     handler: Socket {
       parser: SplitParser {
         onRead: data => {
-          if (data === "reveal") reveal.start()
+          if (data === "reveal") root.startReveal()
         }
       }
     }
@@ -205,6 +317,6 @@ ShellRoot {
   Timer {
     running: true
     interval: 10000
-    onTriggered: reveal.start()
+    onTriggered: root.startReveal()
   }
 }

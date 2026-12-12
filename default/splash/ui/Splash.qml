@@ -73,6 +73,10 @@ PanelWindow {
     width: Math.min(810, parent.width - 80)
     height: width * 19 / 81
     color: window.colors.accent
+    background: window.colors.background
+    errorColor: window.colors.error
+    phase: window.shell.phase
+    failed: window.password.failed
   }
 
   Item {

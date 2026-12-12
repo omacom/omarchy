@@ -1,8 +1,10 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 
 // Fullscreen shutdown/reboot cover: fades straight from the desktop into the
 // exact Omarchy logo screen Plymouth renders (/var/lib/omarchy/login/shutdown.png,
@@ -23,6 +25,24 @@ Item {
   property bool fadeStarted: false
   property bool useFallback: false
   property real coverOpacity: 0
+
+  readonly property string logoUrl: {
+    var path = Quickshell.env("OMARCHY_PATH")
+    return path ? Util.fileUrl(path + "/default/splash/ui/Logo.qml") : ""
+  }
+
+  FileView {
+    id: plymouthThemeFile
+    path: "/usr/share/plymouth/themes/omarchy/omarchy.plymouth"
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
+  // Only show the settled TTFX wordmark when Plymouth itself runs ModuleName=ttfx,
+  // so stock Plymouth (shutdown.png on black) never jumps between pictures.
+  readonly property bool plymouthUsesTtfx: /^\s*ModuleName\s*=\s*ttfx\s*$/m.test(String(plymouthThemeFile.text() || ""))
 
   // Mirror plymouth 26.134's ply_guess_device_scale / get_device_scale (libply
   // ply-utils.c) so the icon renders at the physical pixel size Plymouth picks.
@@ -63,6 +83,8 @@ Item {
   }
 
   function show() {
+    plymouthThemeFile.reload()
+    plymouthThemeFile.waitForJob()
     Hyprland.refreshMonitors()
     if (!active) {
       fadeIn.stop()
@@ -98,15 +120,14 @@ Item {
     else coverOpacity = 1
   }
 
-  // Full-screen transition rather than a repeated UI control; matches
-  // startup-cover.qml's 420 ms fade-out (agents/skills/motion.md).
+  // Full-screen transition kept under 300 ms per the shell motion guide.
   NumberAnimation {
     id: fadeIn
     target: root
     property: "coverOpacity"
     from: 0
     to: 1
-    duration: Style.duration(400)
+    duration: Style.duration(250)
     easing.type: Easing.OutCubic
   }
 
@@ -125,8 +146,12 @@ Item {
       id: panel
       required property var modelData
       readonly property real imageUnit: root.imageUnitFor(Hyprland.monitorFor(modelData), modelData)
-      readonly property bool imageReady: shutdownImage.status === Image.Ready ||
-        (shutdownImage.status === Image.Error && (root.useFallback || !root.fallbackImageUrl))
+      readonly property bool ttfxEnabled: root.plymouthUsesTtfx && !!root.logoUrl
+      readonly property bool ttfxReady: ttfxEnabled && ttfxLoader.status === Loader.Ready && !!ttfxLoader.item && ttfxLoader.item.ttfxReady
+      readonly property bool ttfxPending: ttfxEnabled &&
+        (ttfxLoader.status === Loader.Null || ttfxLoader.status === Loader.Loading)
+      readonly property bool imageReady: !ttfxPending && (ttfxReady || shutdownImage.status === Image.Ready ||
+        (shutdownImage.status === Image.Error && (root.useFallback || !root.fallbackImageUrl)))
 
       screen: modelData
       // Keep the window surface transparent and animate opacity on the inner
@@ -153,12 +178,42 @@ Item {
 
       Rectangle {
         anchors.fill: parent
-        color: "#000000"
+        color: panel.ttfxReady ? Commons.Color.splashBackground : "#000000"
         opacity: root.coverOpacity
         clip: true
 
+        Loader {
+          id: ttfxLoader
+          visible: panel.ttfxReady
+          // Match Plymouth's ttfx-plymouth.so geometry (162*10*0.51 = 826.2 ->
+          // 827px container so TtfxLogo's floor(width*dpr*100/(162*51)) hits the
+          // exact same integer cellHeight as Plymouth at 1x and 2x, at
+          // y = floor((H - h) * 9 / 20)).
+          width: Math.min(827 * panel.imageUnit, Math.max(0, parent.width - 80))
+          height: Math.min(Math.round(200 * panel.imageUnit), Math.round(width * 20 / (162 * 0.51)))
+          x: Math.round((parent.width - width) / 2)
+          y: Math.floor((parent.height - height) * 9 / 20)
+          Component.onCompleted: {
+            if (panel.ttfxEnabled) {
+              setSource(root.logoUrl, {
+                color: Commons.Color.splashAccent,
+                background: Commons.Color.splashBackground,
+                phase: "settled"
+              })
+            }
+          }
+          onLoaded: {
+            item.color = Qt.binding(() => Commons.Color.splashAccent)
+            item.background = Qt.binding(() => Commons.Color.splashBackground)
+            item.phase = "settled"
+            root.startFadeIfReady()
+          }
+          onStatusChanged: root.startFadeIfReady()
+        }
+
         Image {
           id: shutdownImage
+          visible: !panel.ttfxPending && !panel.ttfxReady
           anchors.centerIn: parent
           width: implicitWidth * panel.imageUnit
           height: implicitHeight * panel.imageUnit

@@ -48,6 +48,16 @@ Before greetd starts, `omarchy-system-wait-drm` (`etc/systemd/system/greetd.serv
 
 After sleep, `omarchy-system-login-recover` (from drop-ins on systemd's sleep services) restarts the display manager when no session holds a local seat: a greeter or autologin that couldn't start while the sleep froze `user.slice` leaves greetd failed once systemd stops restarting it; SDDM stayed up without either (#19271).
 
+### The TTFX logo (optional)
+
+With the optional `Omarchy.Ttfx` QML module installed (`omarchy-plymouth-ttfx`, at `/usr/lib/qt6/qml/Omarchy/Ttfx`), `default/splash/ui/Logo.qml` loads `default/splash/ui/AnimatedLogo.qml` so the QML surfaces play the Omarchy wordmark with TTFX instead of drawing the static shape. Both the final five-band wordmark and `decrypt`'s scrambling ciphertext take their colors from the active theme's `splash_accent` on `splash_background`, matching `Logo.qml`'s five-band shading. Optional `effect=` and `seed=` settings are read from `/etc/omarchy/boot-splash-ttfx.conf` (defaulting to Decrypt with the Plymouth renderer's seed).
+
+- **Login screen (`ui/greeter.qml`, `ui/Splash.qml`).** Loops the effect at a calm pace while waiting for the password, flashes `splash_error` and shakes horizontally for 700 ms on a wrong password, and accelerates on submit (`phase: "progress"`) to play once to its end and hold the full wordmark.
+- **Startup cover (`shell/services/BackgroundIntro.qml`, standalone `shell/startup-cover.qml` fallback).** Passes `phase: "settled"` so the cover renders the settled five-band TTFX frame directly on `splash_background` (matching Plymouth's `ttfx-plymouth.so` geometry when `/run/omarchy-plymouth-handoff.state` is present), then reverses the effect over 280 ms over the emerging desktop or login intro when animations are enabled.
+- **Shutdown cover (`shell/services/ShutdownCover.qml`).** When Plymouth's `omarchy` theme runs `ModuleName=ttfx`, passes `phase: "settled"` on `splash_background` so the handoff to Plymouth's shutdown splash has no color shift or logo jump.
+
+Without `Omarchy.Ttfx`, or with an effect it cannot start, `Logo.qml` falls back seamlessly to its static five-band shape.
+
 ## The handoff to the desktop
 
 From the drive unlock to the desktop, the screen goes from the splash's last frame to the shell's in-process startup cover (`shell/services/BackgroundIntro.qml`), which draws the theme's splash background and centered five-band Omarchy logo. Without autologin, the splash hands over to the login screen's window the same way. The console can show between the login screen and the desktop (see [Limits](#limits)).
@@ -56,7 +66,7 @@ First-boot setup (`omarchy-provision-owner`) ends on its own last frame instead,
 
 ### Reveal
 
-After Enter, `omarchy-splashd` hides the password field and leaves the centered Omarchy wordmark on the theme's splash background. Once the shell's desktop and wallpaper (or the held opening frame of a login intro) are ready, the cover first fades out the logo (160 ms), pauses briefly on the splash background (40 ms), and then releases the held intro (`intro-play`) as the background fades out (280 ms). Bar widget registration pauses during the reveal so the fade stays smooth.
+After Enter, `omarchy-splashd` hides the password field and leaves the centered Omarchy wordmark on the theme's splash background. Once the shell's desktop and wallpaper (or the held opening frame of a login intro) are ready, the cover first fades out the logo (160 ms), pauses briefly on the splash background (40 ms), and then releases the held intro (`intro-play`) as the background fades out (280 ms); when `Omarchy.Ttfx` is installed and animations are enabled, the cover instead holds the settled TTFX wordmark and plays the effect backwards over 280 ms while releasing the intro after 60 ms and fading the background over the remaining 220 ms. Bar widget registration pauses during the reveal so the fade stays smooth.
 
 ### The picture
 
@@ -80,6 +90,6 @@ The boot splash, the login screen, and the shutdown icon take only their colors 
 
 ## Where Plymouth still runs
 
-Plymouth draws the shutdown splash, the Omarchy icon on black shaded from the theme's `splash_accent` (`/var/lib/omarchy/login/shutdown.png`, falling back to `default/plymouth/shutdown.png`), from its own shutdown units: they start it as the login screen stops, it takes the display once the desktop session lets go of it, and it follows the shutdown into the initramfs. `shell/services/ShutdownCover.qml` fades into that same file before handing displays over so the transition to Plymouth has no color shift or icon jump.
+Plymouth draws the shutdown splash, the Omarchy icon on black shaded from the theme's `splash_accent` (`/var/lib/omarchy/login/shutdown.png`, falling back to `default/plymouth/shutdown.png`), from its own shutdown units: they start it as the login screen stops, it takes the display once the desktop session lets go of it, and it follows the shutdown into the initramfs. `shell/services/ShutdownCover.qml` fades into that same file before handing displays over so the transition to Plymouth has no color shift or icon jump; when Plymouth's `omarchy` theme runs `ModuleName=ttfx` and `Omarchy.Ttfx` is installed, it matches the settled TTFX wordmark on `splash_background` instead.
 
 A systemd initramfs has no `run_hook`, so the hook cannot run in one: Apple Silicon's baseline keeps Plymouth, in that same look, for the unlock prompt, and no theme changes it. The ISO builds no pre-built UKI for an image with the hook, so a new install shows the splash from its first boot.
