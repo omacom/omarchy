@@ -41,6 +41,7 @@ from collectors import (  # noqa: E402
   registered_accounts,
   scan_max_age,
   token_count,
+  x_subscription_label,
 )
 
 AGENT_ID = "grok"
@@ -245,7 +246,7 @@ def monthly_limit(data):
 
 
 def collect_limits(home, key, force):
-  result = {"limits": [], "usageStatusText": "", "authHelpText": AUTH_HELP, "live": False, "fetchedAtMs": 0}
+  result = {"limits": [], "usageStatusText": "", "authHelpText": AUTH_HELP, "live": False, "fetchedAtMs": 0, "unified": False}
   entry = login(home)
   token = str(entry.get("key") or "")
   if not token:
@@ -256,6 +257,9 @@ def collect_limits(home, key, force):
   # xAI's to say, so it stays unknown until a probe answers.
   cache = LimitsCache(AGENT_ID, key)
   fallback, result["fetchedAtMs"] = cache.kept()
+  # Whether this account has unified onto The X Subscription is the credits
+  # answer's to say; a kept answer carries it until the next probe.
+  result["unified"] = cache.data.get("unified") is True
 
   expires = parse_time(entry.get("expires_at"))
   if expires and expires.timestamp() <= time.time():
@@ -287,6 +291,7 @@ def collect_limits(home, key, force):
   limits = []
   try:
     credits = open_json(urllib.request.Request(CREDITS_URL, headers=headers), timeout=8)
+    result["unified"] = obj(credits.get("config")).get("isUnifiedBillingUser") is True
     weekly = credits_limit(credits)
     if weekly is None:
       monthly = open_json(urllib.request.Request(MONTHLY_URL, headers=headers), timeout=8)
@@ -326,7 +331,7 @@ def collect_limits(home, key, force):
     result["authHelpText"] = "Grok's usage endpoint answered without a usable limit. Local Grok stats are still shown."
 
   if limits:
-    result.update(limits=limits, live=True, fetchedAtMs=cache.save(limits), authHelpText="")
+    result.update(limits=limits, live=True, fetchedAtMs=cache.save(limits, unified=result["unified"]), authHelpText="")
   else:
     result["limits"] = fallback
     if not result["usageStatusText"] and not result["limits"]:
@@ -350,7 +355,7 @@ def account_limits(account, force):
   limits = collect_limits(home, cache_key(home, account["id"]), force)
   email = str(login(home).get("email") or "")
   extra = {"email": email} if email else {}
-  return account_entry(account, limits, plan(home), **extra)
+  return account_entry(account, limits, x_subscription_label(plan(home), limits.get("unified") is True), **extra)
 
 
 def main():
@@ -369,9 +374,9 @@ def main():
     stale, fetched_at = current["stale"], current["fetchedAt"]
   else:
     home = default_home()
-    tier = plan(home)
     account_name = str(login(home).get("email") or "")
     limits = collect_limits(home, cache_key(home, "main"), args.force)
+    tier = x_subscription_label(plan(home), limits.get("unified") is True)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
 
   # With accounts registered, the primary is ~/.grok by definition.
