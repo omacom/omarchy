@@ -324,8 +324,8 @@ print_slowest() {
   done
   (( ${#rows[@]} > 0 )) || return 0
   printf '\nSlowest test files:\n'
-  # Drain sort to EOF rather than piping into `head -n 10`, which closes the
-  # pipe early and triggers SIGPIPE under `set -o pipefail`.
+  # Drain sort to EOF rather than piping into `head`, which closes early
+  # and triggers SIGPIPE under `set -o pipefail`.
   mapfile -t sorted < <(printf '%s\n' "${rows[@]}" | sort -rn)
   for row in "${sorted[@]:0:10}"; do
     read -r ms rel <<<"$row"
