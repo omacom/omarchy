@@ -41,35 +41,56 @@ if (($# == 0)); then
   exit 0
 fi
 
-case "$1" in
-local) agent="local"; name="Local model" ;;
-pi) agent="pi"; name="Pi" ;;
-omp | oh-my-pi) agent="omp"; name="Oh My Pi" ;;
-opencode | open-code) agent="opencode"; name="OpenCode" ;;
-ori | openrouter) agent="ori"; name="Ori" ;;
-claude | claude-code) agent="claude"; name="Claude Code" ;;
-codex) agent="codex"; name="Codex" ;;
-crush) agent="crush"; name="Crush" ;;
-grok) agent="grok"; name="Grok" ;;
-openclaw) agent="openclaw"; name="OpenClaw"; agent_installer="omarchy-install-openclaw-cli" ;;
-agy | antigravity | antigravity-cli | gemini | gemini-cli) agent="agy"; name="Antigravity" ;;
-hermes) agent="hermes"; name="Hermes"; agent_installer="omarchy-install-hermes-cli" ;;
-copilot | github-copilot) agent="copilot"; name="GitHub Copilot" ;;
-muse | muse-code | musecode) agent="muse"; name="Muse Code" ;;
-cursor | cursor-agent) agent="cursor-agent"; name="Cursor CLI" ;;
-kimi | kimi-code) agent="kimi"; name="Kimi" ;;
-qwen | qwen-code) agent="qwen"; name="Qwen Code" ;;
-dsh | deepseek | deepseek-harness) agent="dsh"; name="DeepSeek Harness" ;;
-mcode | minimax-code | minimax) agent="mcode"; name="MiniMax Code" ;;
-freebuff) agent="freebuff"; name="Freebuff" ;;
-kilo | kilocode | kilo-code) agent="kilo"; name="Kilo" ;;
-devin | devin-cli) agent="devin"; name="Devin CLI" ;;
-amp | ampcode) agent="amp"; name="Amp" ;;
-*)
+# Canonical id, display name, space-separated aliases, optional installer.
+agent_catalog='local|Local model
+pi|Pi
+omp|Oh My Pi|oh-my-pi
+opencode|OpenCode|open-code
+ori|Ori|openrouter
+claude|Claude Code|claude-code
+codex|Codex
+crush|Crush
+grok|Grok
+openclaw|OpenClaw||omarchy-install-openclaw-cli
+agy|Antigravity|antigravity antigravity-cli gemini gemini-cli
+hermes|Hermes||omarchy-install-hermes-cli
+copilot|GitHub Copilot|github-copilot
+muse|Muse Code|muse-code musecode
+cursor-agent|Cursor CLI|cursor
+kimi|Kimi|kimi-code
+qwen|Qwen Code|qwen-code
+dsh|DeepSeek Harness|deepseek deepseek-harness
+mcode|MiniMax Code|minimax-code minimax
+freebuff|Freebuff
+kilo|Kilo|kilocode kilo-code
+devin|Devin CLI|devin-cli
+amp|Amp|ampcode'
+
+if [[ $1 == "--list-installed" ]]; then
+  (($# == 1)) && [[ $checking == "false" && $selecting == "false" && $installing == "false" ]] || exit 2
+  while IFS='|' read -r id label _; do
+    [[ $id != "local" ]] || continue
+    type -P -- "$id" >/dev/null || continue
+    omarchy-agent --check --no-install --agent "$id" >/dev/null 2>&1 || continue
+    printf '%s\t%s\n' "$label" "$id"
+  done <<<"$agent_catalog"
+  exit 0
+fi
+
+agent=""
+while IFS='|' read -r id label aliases installer; do
+  if [[ -n $1 && $1 != *[[:space:]]* && ( $1 == "$id" || " $aliases " == *" $1 "* ) ]]; then
+    agent=$id
+    name=$label
+    agent_installer=$installer
+    break
+  fi
+done <<<"$agent_catalog"
+
+if [[ -z $agent ]]; then
   echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp>"
   exit 1
-  ;;
-esac
+fi
 
 # Hermes and OpenClaw are self-updating runtimes in the user's home, Hermes the
 # desktop app's and OpenClaw the one its Control UI updates; see

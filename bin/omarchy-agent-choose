@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# omarchy:summary=Choose an installed coding agent for one session
+
+if [[ ${1:-} == "--launch" ]] && (($# == 2 || $# == 3)); then
+  [[ $2 =~ ^[a-z][a-z0-9-]*$ && $2 != "local" ]] || exit 2
+  if (($# == 3)) && { [[ $3 != /* ]] || ! cd -- "$3"; }; then
+    omarchy-notification-send -u critical "$(omarchy-i18n agents.projectDirectoryFailed)" "$3"
+    exit 1
+  fi
+
+  exec omarchy-agent --no-install --agent "$2"
+elif (($# == 0)); then
+  # Command substitution would strip trailing newlines from a project name.
+  IFS= read -r -d '' directory < <(realpath -ez -- .) || exit 1
+  payload=$(jq -nc --arg workingDirectory "$directory" '{menu:"trigger.choose-agent", $workingDirectory}') || exit 1
+  reply=$(omarchy-shell shell summon omarchy.menu "$payload") || exit $?
+  if [[ $reply != "ok" ]]; then
+    echo "Could not open the Omarchy menu. Check that the menu plugin is enabled." >&2
+    exit 1
+  fi
+else
+  echo "Usage: omarchy agent choose" >&2
+  exit 2
+fi
