@@ -91,13 +91,31 @@ runtime="$display_run" display="" shell_call -q lock status && [[ ! -s $calls ]]
   fail "quiet shell ipc exits cleanly without starting qs when no Wayland display exists"
 pass "shell ipc skips qs when no Wayland display exists"
 
-touch "$display_run/wayland-1" "$display_run/wayland-1.lock"
+bind_display_socket() {
+  python -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$display_run/$1"
+}
+
+bind_display_socket wayland-1
+touch -t 200001010000 "$display_run/wayland-1"
+touch "$display_run/wayland-1.lock"
 
 output=$(runtime="$display_run" display="" shell_call omarchy.indicators refresh)
 [[ $output == "from-qs on wayland-1" ]] || fail "shell ipc recovers a missing display" "$output"
 pass "shell ipc recovers a missing display"
 
-touch "$display_run/wayland-9"
+bind_display_socket wayland-9
+# A nested compositor (e.g. a streaming server) can own the newest socket.
+# hyprctl lists only Hyprland's displays.
+cat >"$stub_bin/hyprctl" <<'SH'
+#!/bin/bash
+[[ $* == "instances -j" ]] || exit 1
+printf '%s\n' '[{"instance":"desktop","time":1,"wl_socket":"wayland-1"}]'
+SH
+chmod +x "$stub_bin/hyprctl"
+output=$(runtime="$display_run" display="" shell_call shell ping)
+[[ $output == "from-qs on wayland-1" ]] || fail "shell ipc ignores a newer nested compositor" "$output"
+pass "shell ipc ignores a newer nested compositor"
+
 output=$(runtime="$display_run" display=wayland-9 shell_call omarchy.indicators refresh)
 [[ $output == "from-qs on wayland-9" ]] || fail "shell ipc keeps an existing display" "$output"
 pass "shell ipc keeps an existing display"
