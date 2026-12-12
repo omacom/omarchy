@@ -1219,3 +1219,43 @@ err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
 [[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
   fail "selecting missing Pi should explain why without opening a terminal" "$err"
 pass "missing Pi never opens an installation terminal"
+
+# The chooser lists runnable binaries, even if installed outside pacman.
+chooser_bin="$test_tmp/chooser-bin"
+chooser_dispatch="$test_tmp/omarchy/agent-accounts/bin"
+chooser_project="$test_tmp/Alex's project"
+mkdir -p "$chooser_bin" "$chooser_dispatch" "$chooser_project"
+ln -s "$mock_bin/omarchy-test-noop" "$chooser_bin/agy"
+ln -s "$mock_bin/omarchy-test-noop" "$chooser_dispatch/devin"
+ln -s "$(command -v grep)" "$chooser_bin/grep"
+ln -s "$mock_bin/omarchy-notification-send" "$chooser_bin/omarchy-notification-send"
+ln -s "$mock_bin/omarchy-launch-floating-terminal-with-presentation" "$chooser_bin/omarchy-launch-floating-terminal-with-presentation"
+cat >"$chooser_bin/omarchy-launch-tui" <<'SH'
+#!/bin/bash
+printf '%s\0' "$PWD" "$@" >"$OMARCHY_TEST_AGENT_LAUNCH_LOG"
+SH
+chmod +x "$chooser_bin/omarchy-launch-tui"
+run_chooser() {
+  PATH="$chooser_dispatch:$chooser_bin:$ROOT/bin" "$@"
+}
+
+[[ $(run_chooser omarchy-default-agent --list-installed) == $'Antigravity\tagy' ]] ||
+  fail "chooser only lists installed binaries, excluding dispatcher-only and missing agents"
+previous_default=$(<"$agent_file")
+run_chooser omarchy-agent-choose --launch agy "$chooser_project"
+mapfile -d '' -t chooser_launch <"$launch_log"
+[[ ${chooser_launch[0]} == "$chooser_project" && ${chooser_launch[3]} == "agy" ]] ||
+  fail "chooser launches the selected agent in the given directory"
+[[ $(<"$agent_file") == "$previous_default" ]] || fail "chooser leaves the default in place"
+
+rm "$chooser_bin/agy"
+: >"$terminal_log"
+: >"$launch_log"
+if run_chooser omarchy-agent-choose --launch agy "$chooser_project" >"$test_tmp/removed-output" 2>&1; then
+  fail "chooser must fail when the selected agent has been removed"
+fi
+[[ $(<"$test_tmp/removed-output") == *"agy is no longer installed"* && ! -s $terminal_log && ! -s $launch_log ]] ||
+  fail "chooser must report removal without launching or installing"
+[[ -z $(run_chooser omarchy-default-agent --list-installed) ]] ||
+  fail "chooser must refresh its list when the agent is removed"
+pass "chooser detects real binaries, preserves the project and default, and handles removal"

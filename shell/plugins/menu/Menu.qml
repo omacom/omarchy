@@ -18,11 +18,17 @@ Item {
 
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
-  property string pendingInitialMenu: "root"
+  property string pendingInitialMenu: ""
+
+  property string agentChooserDirectory: ""
 
   function open(payloadJson) {
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
+
+    pendingInitialMenu = ""
+    agentChooserDirectory = payload.menu === "trigger.choose-agent" && typeof payload.workingDirectory === "string"
+      ? payload.workingDirectory : ""
 
     if (payload.fontFamily) root.fontFamily = payload.fontFamily
     // A shell that started mid-update may never have read the shipped menu
@@ -121,7 +127,12 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
-    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    if (!opened) {
+      deleteConfirmOpen = false
+      deleteTarget = null
+      agentChooserDirectory = ""
+      pendingInitialMenu = ""
+    }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -338,6 +349,12 @@ Item {
     root.items = mergedMenu.items
     root.itemOrder = mergedMenu.itemOrder
     root.rowsLoaded = true
+    if (root.opened && root.pendingInitialMenu && root.item(root.pendingInitialMenu)) {
+      var pendingRoute = root.pendingInitialMenu
+      root.pendingInitialMenu = ""
+      root.openRoute(pendingRoute)
+      return
+    }
     if (!skipGuards && root.defaultMenuSettled && root.userMenuSettled) root.evaluateGuards()
     if (root.opened) {
       root.rebuildDisplay()
@@ -354,6 +371,12 @@ Item {
   // re-runs every time its submenu is entered, so a font installed since the
   // shell started shows up without restarting it.
   readonly property var providers: ({
+    "coding-agents": {
+      script: "omarchy-default-agent --list-installed",
+      icon: "󰚩",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-agent-choose --launch " + Util.shellQuote(value) }
+    },
     "fonts": {
       script: "current=$(omarchy-font-current 2>/dev/null); omarchy-font-list 2>/dev/null | while read -r f; do [[ -z $f ]] && continue; printf '%s\\t%s\\t%s\\n' \"$f\" \"$f\" \"$current\"; done",
       icon: "",
@@ -883,6 +906,7 @@ Item {
   }
 
   function setActiveMenu(id, pushHistory, fromPointer) {
+    root.pendingInitialMenu = ""
     panel.freezeCardTop()
     if (!root.item(id)) id = "root"
     if (pushHistory && id !== root.activeMenu) root.navStack = root.navStack.concat([root.activeMenu])
@@ -1023,6 +1047,10 @@ Item {
   function applySelected(id, action) {
     if (!id) { cancel(); return }
 
+    var entry = root.item(id)
+    if (root.agentChooserDirectory && entry && entry.parent === "trigger.choose-agent")
+      action += " " + Util.shellQuote(root.agentChooserDirectory)
+
     applySerial = requestSerial
     opened = false
     filterText = ""
@@ -1161,7 +1189,7 @@ Item {
     }
     // If it's a link (a redirect to another menu), follow the link.
     if (entry && entry.kind === "link" && entry.target) id = entry.target
-    root.pendingInitialMenu = id
+    root.pendingInitialMenu = !entry && !root.defaultMenuSettled ? id : ""
     root.openExistingMenu(id)
     return "ok"
   }

@@ -323,6 +323,10 @@
   "appearance.animations-off": {
     "label": "Animations Off"
   },
+  "trigger.choose-agent": {
+    "label": "Choose Agent",
+    "description": "Launch an installed coding agent"
+  },
   "trigger.toggle": {
     "label": "Toggle"
   },
