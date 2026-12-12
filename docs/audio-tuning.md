@@ -133,13 +133,7 @@ real bugs:
   becomes the default output, and changing *its* volume would alter the level
   going into the processing — moving the display while the speakers stay put, and
   changing the tone of anything with a compressor or limiter in it.
-  `omarchy-audio-output-sink` is the single definition of "which sink does this
-  output's volume really use": it resolves a sink through any DSP sink to the
-  physical one, and with no argument resolves the current default output. The
-  volume keys, the output switcher's OSD and the audio panel all use it, so they
-  cannot disagree. Resolving the *current default* rather than "whatever a tuning
-  fronts" is what keeps it correct when headphones or HDMI are selected while a
-  tuning still exists.
+  `omarchy-audio-output-sink` follows a DSP sink to the output it feeds. With no argument it starts from the current default output, so the volume keys still control headphones or HDMI when selected. When a speaker tuning's downstream sink can't be resolved, the keys leave the tuning's input level alone. The output switcher can still display the selected sink's volume and mute state, and the audio panel falls back to adjusting the selected sink.
 - **The fronted sink is hidden.** The tuning and the physical speakers both exist
   in the graph, and selecting the physical one would only bypass the tuning. So
   `omarchy-audio-sink-availability` reports it unavailable and

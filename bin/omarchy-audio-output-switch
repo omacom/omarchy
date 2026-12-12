@@ -47,6 +47,8 @@ fi
 # physical sink beneath it, so read the level from whichever sink actually carries
 # it or the OSD contradicts the volume keys.
 next_sink_effective=$(omarchy-audio-output-sink "$next_sink_name")
+# A parked filter is unsafe to adjust, but its mute and volume can still be read.
+next_sink_effective=${next_sink_effective:-$next_sink_name}
 vol_line=$(LC_ALL=C timeout 2 pactl get-sink-volume "$next_sink_effective" 2>/dev/null)
 vol_line=${vol_line%%$'\n'*}
 if [[ $vol_line =~ ([0-9]+)% ]]; then
