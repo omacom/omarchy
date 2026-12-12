@@ -328,3 +328,31 @@ SH
     fail "omarchy-install-gaming-epic notes Secure Boot on switchable Limine installs" "$epic_limine_avail_out"
   pass "omarchy-install-gaming-epic notes Secure Boot only when it is off and supported"
 fi
+
+eval "$(sed -n '/^curated() {/,/^}/p' "$ROOT/bin/omarchy-pkg-add-curated")"
+policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
+
+for pkg in openai-codex antigravity github-cli perplexity; do
+  LC_ALL=C curated "$pkg" || fail "curated package $pkg accepted under LC_ALL=C"
+done
+for bad in "../evil" "bad;cmd" "not-in-policy"; do
+  ! LC_ALL=C curated "$bad" || fail "invalid package $bad rejected under LC_ALL=C"
+done
+pass "curated package validation under LC_ALL=C"
+
+tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n1) && [[ -n $found_tr ]]; then
+  tr_locale=$found_tr
+fi
+
+if [[ -n $tr_locale ]]; then
+  for pkg in openai-codex antigravity github-cli perplexity; do
+    LC_ALL=$tr_locale curated "$pkg" || fail "curated package $pkg accepted under Turkish locale"
+  done
+  for bad in "../evil" "bad;cmd" "not-in-policy"; do
+    ! LC_ALL=$tr_locale curated "$bad" || fail "invalid package $bad rejected under Turkish locale"
+  done
+  pass "curated package validation under Turkish locale"
+else
+  skip "tr_TR.UTF-8 unavailable; skipping Turkish collation assertions"
+fi
