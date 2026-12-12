@@ -1,4 +1,4 @@
-// Web search client for Pi's web_search tool.
+// Web search client for Pi's omarchy_search tool.
 // Uses Exa's hosted MCP search endpoint out of the box (no API key required),
 // or routes automatically when SEARXNG_URL, TAVILY_API_KEY, BRAVE_API_KEY, or
 // EXA_API_KEY is set. Imports nothing from Pi, so it runs under plain Node for

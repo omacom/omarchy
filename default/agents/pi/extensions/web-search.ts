@@ -60,19 +60,19 @@ function saveToTemp(data: string): string {
 
 export default function (pi: ExtensionAPI) {
   pi.registerTool({
-    name: "web_search",
+    name: "omarchy_search",
     label: "Web Search",
     description: [
       "Search the web and return matching titles, URLs, and relevant text highlights.",
       "Use this when you need current information, documentation, facts, or URLs you don't already have.",
-      "Follow up with web_fetch if a highlight isn't enough and you need the full content of a URL.",
+      "Follow up with omarchy_fetch if a highlight isn't enough and you need the full content of a URL.",
       `Output is truncated to ${DEFAULT_MAX_LINES} lines or ${formatSize(DEFAULT_MAX_BYTES)};`,
       "the full text is then saved to a temp file whose path is given.",
     ].join(" "),
     promptSnippet: "Search the web for current information, documentation, and URLs",
     promptGuidelines: [
-      "Use web_search to find current information, documentation, facts, and URLs when you don't already have a URL.",
-      "Follow up with web_fetch when a search highlight is not enough and you need the full page.",
+      "Use omarchy_search to find current information, documentation, facts, and URLs when you don't already have a URL.",
+      "Follow up with omarchy_fetch when a search highlight is not enough and you need the full page.",
     ],
     parameters: WebSearchParams,
 
@@ -130,7 +130,7 @@ export default function (pi: ExtensionAPI) {
     },
 
     renderCall(args, theme) {
-      let text = theme.fg("toolTitle", theme.bold("web_search ")) + theme.fg("accent", args.query ?? "...");
+      let text = theme.fg("toolTitle", theme.bold("omarchy_search ")) + theme.fg("accent", args.query ?? "...");
       if (args.num_results !== undefined) text += theme.fg("dim", ` (${args.num_results})`);
       return new Text(text, 0, 0);
     },
