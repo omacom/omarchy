@@ -82,6 +82,7 @@ for command in \
   omarchy-restart-browser \
   omarchy-update-mise \
   omarchy-update-orphan-pkgs \
+  omarchy-refresh-applications \
   omarchy-update-boot \
   omarchy-hook \
   omarchy-update-analyze-logs \
