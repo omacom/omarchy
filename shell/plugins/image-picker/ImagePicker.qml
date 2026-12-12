@@ -15,6 +15,8 @@ Item {
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
+  property string cacheHome: Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")
+  property string themePreviewsDir: cacheHome.replace(/\/+$/, "") + "/omarchy/theme-selector/previews"
   property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
   property string imageRows: ""
@@ -40,6 +42,7 @@ Item {
   // behind it.
   property string themeRows: ""
   property bool themeMode: false
+  property bool themeDeleteMode: false
   property bool themeOpenPending: false
   property string backgroundRows: ""
   property bool backgroundMode: false
@@ -77,7 +80,7 @@ Item {
 
   onOpenedChanged: {
     disarmPointer()
-    if (!opened) { layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
+    if (!opened) { layoutSettled = false; renderedFrames = 0; themeDeleteMode = false; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
   }
   onDeleteConfirmOpenChanged: disarmPointer()
 
@@ -238,7 +241,7 @@ Item {
   }
 
   function applySelected() {
-    if (themeMode && (deleteThemeProc.running || awaitingDeleteRefresh)) return
+    if ((themeMode || themeDeleteMode) && (deleteThemeProc.running || awaitingDeleteRefresh)) return
     var path = currentPath()
 
     if (themeMode) {
@@ -267,6 +270,7 @@ Item {
     var activeDoneFile = doneFile
     applySerial = requestSerial
     requestActive = false
+    themeDeleteMode = false
     selectionFile = ""
     doneFile = ""
 
@@ -277,6 +281,7 @@ Item {
   function cancel() {
     themeOpenPending = false
     backgroundOpenPending = false
+    themeDeleteMode = false
 
     if (requestActive)
       finishDoneFile(doneFile)
@@ -291,6 +296,7 @@ Item {
     requestSerial += 1
     themeOpenPending = false
     backgroundOpenPending = false
+    themeDeleteMode = false
 
     if (requestActive)
       finishDoneFile(doneFile)
@@ -334,6 +340,7 @@ Item {
 
     requestSerial += 1
     themeMode = false
+    themeDeleteMode = false
     themeOpenPending = false
     backgroundMode = false
     backgroundOpenPending = false
@@ -523,7 +530,7 @@ Item {
   }
 
   function canDeleteSelectedTheme() {
-    return themeMode && !deleteThemeProc.running && !awaitingDeleteRefresh && stockThemesKnown && ImagePickerModel.canDeleteTheme(selectedThemeName(), extraThemeNames, stockThemeNames)
+    return (themeMode || themeDeleteMode) && !deleteThemeProc.running && !awaitingDeleteRefresh && stockThemesKnown && ImagePickerModel.canDeleteTheme(selectedThemeName(), extraThemeNames, stockThemeNames)
   }
 
   function requestDeleteSelectedTheme() {
@@ -558,15 +565,20 @@ Item {
     if (themeOpenPending) {
       themeOpenPending = false
       if (rows) openThemeRows()
-    } else if (changed && rows && themeMode && opened) {
-      // A theme was added or removed since the rows were last read. Keep the
-      // user's place in the carousel rather than jumping back to the current;
-      // a just-deleted selection lands on the theme before it.
-      selectedImage = deleteSelectionPath || currentPath() || currentThemePreview()
-      deleteSelectionPath = ""
-      awaitingDeleteRefresh = false
-      imageRows = rows
-      loadRows(rows, false)
+    } else if ((themeMode || themeDeleteMode) && opened) {
+      if (rows && (changed || rows !== imageRows)) {
+        // A theme was added or removed since the rows were last read. Keep the
+        // user's place in the carousel rather than jumping back to the current;
+        // a just-deleted selection lands on the theme before it.
+        selectedImage = deleteSelectionPath || currentPath() || currentThemePreview()
+        deleteSelectionPath = ""
+        awaitingDeleteRefresh = false
+        imageRows = rows
+        loadRows(rows, false)
+      } else if (awaitingDeleteRefresh && !themeRowsProc.queued) {
+        deleteSelectionPath = ""
+        awaitingDeleteRefresh = false
+      }
     }
   }
 
@@ -760,7 +772,13 @@ Item {
     var doneF = String(args.doneFile || "")
     var labels = args.showLabels === true || args.showLabels === "true"
     var filter = args.filterable === true || args.filterable === "true"
+    var isThemeSelection = ImagePickerModel.isThemePreviewSource(dirs, rows, themePreviewsDir)
     openSelector(dirs, rows, sel, selFile, doneF, labels, filter)
+    if (isThemeSelection) {
+      themeDeleteMode = true
+      refreshExtraThemes()
+      refreshStockThemes()
+    }
   }
 
   function close() {

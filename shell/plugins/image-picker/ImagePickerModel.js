@@ -27,6 +27,44 @@ function canDeleteTheme(name, extraNames, stockNames) {
   return !Array.isArray(stockNames) || stockNames.indexOf(name) === -1
 }
 
+function normalizePath(path) {
+  return String(path || "").replace(/\/+/g, "/").replace(/\/+$/, "")
+}
+
+function isThemePreviewPath(path, themePreviewsDir) {
+  var dir = normalizePath(themePreviewsDir)
+  var value = normalizePath(path)
+  if (!dir || !value) return false
+  var prefix = dir + "/"
+  return value.indexOf(prefix) === 0 && value.indexOf("/", prefix.length) === -1
+}
+
+// Identify a generic selector open targeting the theme-selector previews dir
+// (e.g. standalone omarchy-theme-switcher via omarchy-menu-images) so Delete
+// and post-delete row refresh work there without enabling direct theme apply.
+function isThemePreviewSource(dirs, rows, themePreviewsDir) {
+  var dir = normalizePath(themePreviewsDir)
+  if (!dir) return false
+
+  var images = loadRows(rows)
+  if (images.length > 0) {
+    for (var i = 0; i < images.length; i++) {
+      if (!isThemePreviewPath(images[i].filePath, dir)) return false
+    }
+    return true
+  }
+
+  var dirLines = String(dirs || "").split("\n")
+  var matched = false
+  for (var i = 0; i < dirLines.length; i++) {
+    var entry = normalizePath(dirLines[i].trim())
+    if (!entry) continue
+    if (entry !== dir) return false
+    matched = true
+  }
+  return matched
+}
+
 // Where selection lands when the selected image goes away: the previous
 // match in list order, or the next one when the first match is deleted.
 function replacementSelectionPath(images, selectedIndex, filterText) {
@@ -202,6 +240,7 @@ if (typeof module !== "undefined") {
     labelForPath: labelForPath,
     parseThemeNames: parseThemeNames,
     canDeleteTheme: canDeleteTheme,
+    isThemePreviewSource: isThemePreviewSource,
     replacementSelectionPath: replacementSelectionPath,
     loadRows: loadRows,
     itemMatches: itemMatches,

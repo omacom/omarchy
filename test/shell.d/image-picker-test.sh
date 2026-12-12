@@ -197,9 +197,10 @@ const deleteFns = [
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function confirmDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
-function deleteContext(path, extras, inThemeMode) {
+function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
   const ctx = {
     themeMode: inThemeMode,
+    themeDeleteMode: inThemeDeleteMode,
     extraThemeNames: extras,
     stockThemeNames: [],
     stockThemesKnown: true,
@@ -298,7 +299,8 @@ assert(refreshCtx.themeRowsProc.running, 'a refresh asked while idle starts at o
 
 const updateFn = imagePickerQml.match(/function updateThemeRows\(rows\) \{[\s\S]*?\n  \}/)[0]
 const updateCtx = {
-  themeRows: 'old', themeOpenPending: false, themeMode: true, opened: true,
+  themeRows: 'old', themeOpenPending: false, themeMode: true, themeDeleteMode: false, opened: true,
+  awaitingDeleteRefresh: false, themeRowsProc: { queued: false },
   deleteSelectionPath: '/p/alpha.png', selectedImage: '', imageRows: '', loaded: null,
   currentPath() { return '/p/bravo.png' },
   currentThemePreview() { return '' },
@@ -327,13 +329,17 @@ deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does not ask while the post-delete refresh is pending')
 
 const applyFn = imagePickerQml.match(/function applySelected\(\) \{[\s\S]*?\n  \}/)[0]
-function applyContext(awaiting) {
+function applyContext(awaiting, overrides = {}) {
   const ctx = {
-    themeMode: true, opened: true, awaitingDeleteRefresh: awaiting,
+    themeMode: true, themeDeleteMode: false, backgroundMode: false, opened: true, awaitingDeleteRefresh: awaiting,
+    requestSerial: 1, applySerial: 0, requestActive: false, selectionFile: '', doneFile: '',
     deleteThemeProc: { running: false },
+    applyProc: { running: false, command: [] },
     currentPath() { return '/p/fjord.jpg' },
     nameForPath: picker.nameForPath,
-    Util: { execArgv(argv) { ctx.applied = argv } }
+    cancel() { ctx.canceled = true },
+    Util: { execArgv(argv) { ctx.applied = argv }, shellQuote(v) { return `'${v}'` } },
+    ...overrides
   }
   ctx.root = ctx
   require('vm').runInNewContext(applyFn, ctx)
@@ -408,8 +414,8 @@ const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
   filterText: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
-  themeMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
-  awaitingDeleteRefresh: false, openedThemes: 0,
+  themeMode: false, themeDeleteMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
+  awaitingDeleteRefresh: false, themeRowsProc: { queued: false }, openedThemes: 0,
   finishDoneFile(path) { coldCtx.releasedDoneFiles.push(path) },
   openThemeRows() { coldCtx.openedThemes += 1 },
   openBackgroundRows() {},
@@ -438,4 +444,109 @@ const bgLoadCtx = { root: bgLoadRoot, ImagePickerModel: picker, Qt: { callLater(
 require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)
 bgLoadCtx.loadRows('/bg/first.png\n/bg/active.png', false)
 assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold background load records initial selection so a late current-background lookup can still jump')
+
+const themeDir = '/home/u/.cache/omarchy/theme-selector/previews'
+assert(
+  picker.isThemePreviewSource('', `${themeDir}/nord.png\t/c/1.jpg\n${themeDir}/mygruv.png\t/c/2.jpg`, themeDir),
+  'generic rows from the theme preview directory are recognized as a theme picker'
+)
+assert(
+  picker.isThemePreviewSource('', `/home/u/.cache//omarchy/theme-selector/previews/mygruv.png\t/c/2.jpg`, `${themeDir}/`),
+  'theme preview source check normalizes repeated and trailing slashes'
+)
+assert(
+  !picker.isThemePreviewSource('', '/home/u/.cache/omarchy/icons-selector/previews/arcade.png\t/c/1.jpg', themeDir),
+  'icon switcher rows are not recognized as a theme picker'
+)
+assert(
+  !picker.isThemePreviewSource('', '/tmp/other/theme-selector/previews/mygruv.png\t/c/1.jpg', themeDir),
+  'an unrelated directory named theme-selector/previews is not recognized as a theme picker'
+)
+assert(
+  !picker.isThemePreviewSource('', `${themeDir}/nord.png\n/home/u/Pictures/a.png`, themeDir),
+  'mixed rows including non-theme images are not recognized as a theme picker'
+)
+assert(
+  !picker.isThemePreviewSource('', `${themeDir}/nested/mygruv.png`, themeDir),
+  'nested subdirectories under theme previews are not recognized as a theme picker'
+)
+assert(
+  picker.isThemePreviewSource(themeDir, '', themeDir),
+  'a dir-only open of the theme preview directory is recognized as a theme picker'
+)
+assert(
+  !picker.isThemePreviewSource(`${themeDir}\n/tmp/other`, '', themeDir),
+  'a dir-only open mixing another directory is not recognized as a theme picker'
+)
+
+deletion = deleteContext(`${themeDir}/mygruv.png`, ['mygruv'], false, true)
+deletion.stockThemeNames = ['nord']
+deletion.requestDeleteSelectedTheme()
+assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'mygruv', 'Delete asks to confirm an extra theme in the generic theme picker')
+deletion.confirmDeleteTheme()
+assertDeepEqual(deletion.deleteThemeProc.command, ['omarchy-theme-remove', 'mygruv'], 'confirming deletion in the generic theme picker removes the selected theme')
+
+deletion = deleteContext(`${themeDir}/nord.png`, ['nord', 'mygruv'], false, true)
+deletion.stockThemeNames = ['nord']
+deletion.requestDeleteSelectedTheme()
+assert(!deletion.deleteConfirmOpen, 'Delete stays disabled for a stock override in the generic theme picker')
+
+application = applyContext(true, { themeMode: false, themeDeleteMode: true, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done' })
+application.applySelected()
+assert(!application.applyProc.running && application.opened, 'Enter cannot return a deleted theme in the generic theme picker before rows reload')
+
+application = applyContext(false, { themeMode: false, themeDeleteMode: true, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done' })
+application.applySelected()
+assert(application.applyProc.running && application.applied === undefined && !application.themeDeleteMode, 'Enter in the generic theme picker writes selectionFile instead of calling omarchy-theme-set')
+
+const genericUpdateCtx = {
+  themeRows: `${themeDir}/nord.png`,
+  imageRows: `${themeDir}/nord.png\n${themeDir}/mygruv.png`,
+  themeOpenPending: false, themeMode: false, themeDeleteMode: true, opened: true,
+  awaitingDeleteRefresh: true, themeRowsProc: { queued: false },
+  deleteSelectionPath: `${themeDir}/nord.png`, selectedImage: '', loaded: null,
+  currentPath() { return '' },
+  currentThemePreview() { return '' },
+  openThemeRows() {},
+  loadRows(rows, reveal) { genericUpdateCtx.loaded = [rows, reveal] }
+}
+require('vm').runInNewContext(updateFn, genericUpdateCtx)
+genericUpdateCtx.updateThemeRows(`${themeDir}/nord.png`)
+assertDeepEqual(genericUpdateCtx.loaded, [`${themeDir}/nord.png`, false], 'generic theme picker reloads after deletion even when themeRows already matched the post-delete list and currentPath is empty')
+assertEqual(genericUpdateCtx.awaitingDeleteRefresh, false, 'generic theme picker clears awaitingDeleteRefresh once post-delete rows load')
+
+genericUpdateCtx.awaitingDeleteRefresh = true
+genericUpdateCtx.themeRowsProc.queued = true
+genericUpdateCtx.loaded = null
+genericUpdateCtx.updateThemeRows(`${themeDir}/nord.png`)
+assertEqual(genericUpdateCtx.awaitingDeleteRefresh, true, 'an unchanged refresh keeps awaitingDeleteRefresh while a newer refresh is queued')
+genericUpdateCtx.themeRowsProc.queued = false
+genericUpdateCtx.updateThemeRows(`${themeDir}/nord.png`)
+assertEqual(genericUpdateCtx.awaitingDeleteRefresh, false, 'an unchanged final refresh releases awaitingDeleteRefresh instead of wedging')
+
+const openFn = imagePickerQml.match(/function open\(payload\) \{[\s\S]*?\n  \}/)[0]
+function openContext() {
+  const ctx = {
+    imageDirs: '/home/u/.local/state/omarchy/current/theme/backgrounds',
+    selectedImage: '',
+    themePreviewsDir: themeDir,
+    themeDeleteMode: false,
+    extraRefreshes: 0,
+    stockRefreshes: 0,
+    ImagePickerModel: picker,
+    openThemes() {},
+    openBackgrounds() {},
+    openSelector() { ctx.themeDeleteMode = false },
+    refreshExtraThemes() { ctx.extraRefreshes += 1 },
+    refreshStockThemes() { ctx.stockRefreshes += 1 }
+  }
+  require('vm').runInNewContext(openFn, ctx)
+  return ctx
+}
+let openedCtx = openContext()
+openedCtx.open(JSON.stringify({ imageRows: `${themeDir}/mygruv.png\t/c/1.jpg`, selectionFile: '/tmp/s', doneFile: '/tmp/d', showLabels: true, filterable: true }))
+assert(openedCtx.themeDeleteMode && openedCtx.extraRefreshes === 1 && openedCtx.stockRefreshes === 1, 'generic theme picker open enables themeDeleteMode and refreshes extra/stock themes')
+openedCtx = openContext()
+openedCtx.open(JSON.stringify({ imageRows: '/home/u/.cache/omarchy/icons-selector/previews/arcade.png\t/c/1.jpg', selectionFile: '/tmp/s', doneFile: '/tmp/d', showLabels: true, filterable: true }))
+assert(!openedCtx.themeDeleteMode && openedCtx.extraRefreshes === 0 && openedCtx.stockRefreshes === 0, 'non-theme generic picker open leaves themeDeleteMode off and skips theme directory scans')
 JS
