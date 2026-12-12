@@ -1771,17 +1771,25 @@ Panel {
   }
 
   // A balance or spend row's amount is as wide as a limit row's time left
-  // ("19h 40m"), so every line ends where the limit meters do.
+  // ("19h 40m"), so every line ends where the limit meters do. Measured in
+  // the display language: "19 Std. 40 Min." is twice as wide as English.
+  readonly property string twoDigitPlaceholder: Commons.I18n.formatNumber(0) + Commons.I18n.formatNumber(0)
   TextMetrics {
-    id: valueColumnMetrics
+    id: valueColumnHoursMetrics
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: "00h 00m"
+    text: Commons.I18n.t("agents.durationHoursMinutes").arg(root.twoDigitPlaceholder).arg(root.twoDigitPlaceholder)
+  }
+  TextMetrics {
+    id: valueColumnDaysMetrics
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.bodySmall
+    text: Commons.I18n.t("agents.durationDaysHours").arg(root.twoDigitPlaceholder).arg(root.twoDigitPlaceholder)
   }
   // The share of a meter row its title takes: wide enough for the longest
   // window name ("Claude/GPT Weekly") without eliding it.
   readonly property real labelColumnRatio: 0.34
-  readonly property real valueColumnWidth: Math.ceil(valueColumnMetrics.advanceWidth)
+  readonly property real valueColumnWidth: Math.ceil(Math.max(valueColumnHoursMetrics.advanceWidth, valueColumnDaysMetrics.advanceWidth))
 
   // ------------------------------------------------------------------ spend
   //
@@ -3987,20 +3995,12 @@ Panel {
       markers: compact.scoped
     }
 
-    // Sized to the widest time left ("19h 40m"), so every meter ends in the
-    // same place.
-    TextMetrics {
-      id: compactValueMetrics
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      text: "00h 00m"
-    }
-
-    // How long until the window resets. The meter says how full it is; the
+    // How long until the window resets, as wide as the widest time left so
+    // every meter ends in the same place. The meter says how full it is; the
     // exact percentage is in the row's tooltip.
     Text {
       id: compactValue
-      width: Math.ceil(compactValueMetrics.advanceWidth)
+      width: root.valueColumnWidth
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
