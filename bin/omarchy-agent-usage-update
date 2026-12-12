@@ -96,7 +96,7 @@ for pid in "${pids[@]}"; do
 done
 
 # Fresh limits are when an account near a limit gets announced.
-for agent in claude codex grok; do
+for agent in claude codex grok agy; do
   if wanted "$agent" && [[ -f $accounts_dir/$agent.json ]]; then
     "$OMARCHY_PATH/bin/omarchy-agent-account-state" alert "$agent"
   fi
