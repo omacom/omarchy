@@ -3,8 +3,11 @@
 0=Zenkaku_Hankaku
 1=Hangul
 
+# Shift_L mirrors AltTriggerKeys so tapping left Shift still restores the
+# engine after an external deactivation such as the terminal Ctrl+Space prefix.
 [Hotkey/ActivateKeys]
 0=Henkan
+1=Shift_L
 
 [Hotkey/DeactivateKeys]
 0=Muhenkan
