@@ -76,7 +76,17 @@ A theme predating `colors.toml` is not left without a palette: its `alacritty.to
 
 The restriction lives in `omarchy-theme-set` rather than in `omarchy-theme-install` on purpose. Filtering at staging also covers themes installed before the rule existed and files a theme gains later through `omarchy theme update`.
 
-What this does not cover: a theme distributed as an archive rather than a git repo, extracted into `~/.config/omarchy/themes/` by hand, is indistinguishable from one the user wrote and stages in full. `omarchy theme install` only takes git URLs, so the supported path is always filtered, but the check is a statement about where a theme came from and not a sandbox.
+### Marketplace themes
+
+`omarchy theme install <name>`, and Install in the theme browser (`omarchy theme browse`), take a theme from the marketplace at themes.omarchy.org instead. The registry validates each listed repo at one commit, and the install is held to that commit and to less than a URL clone:
+
+- It clones with `--filter=blob:none` and a sparse checkout of exactly what `omarchy-theme-files` lists: `colors.toml` (or a legacy `alacritty.toml` to derive one from), `light.mode`, the preview, the wallpapers directly in `backgrounds/` with their intro and loop videos in `backgrounds/intros/` and `backgrounds/loops/`, and the README and LICENSE. Per-app colour files are not checked out, so every app's colours come from `colors.toml`, and scripts and configs never reach the disk.
+- It checks out the validated commit detached, never the branch, and records the listed name, repo and commit in a `.marketplace` marker beside the theme. `omarchy theme update` moves a marked theme to the registry's newest validated commit and applies the current `omarchy-theme-files` list again, so a list changed by an Omarchy upgrade reaches themes already installed.
+- It installs under the listed name, and replaces only a folder an earlier marketplace install left: a folder of that name without the marker is the user's own copy (a clone, a theme they wrote, or one installed from a URL), and is refused rather than deleted. The new copy is built beside the old one and swapped in once it is pinned, so a failed install leaves the theme that was there.
+
+The staging rules above still apply to a marketplace theme, since it is a cloned one; the sparse checkout means there is rarely anything left for them to drop.
+
+What this does not cover: a theme distributed as an archive rather than a git repo, extracted into `~/.config/omarchy/themes/` by hand, is indistinguishable from one the user wrote and stages in full. `omarchy theme install` only takes a git URL or a marketplace name, so the supported paths are always filtered, but the check is a statement about where a theme came from and not a sandbox.
 
 ## `colors.toml`
 
