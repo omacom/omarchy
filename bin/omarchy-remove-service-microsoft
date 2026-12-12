@@ -6,7 +6,7 @@ set -e
 
 for app in "Microsoft Outlook" "Microsoft Word" "Microsoft Excel" "Microsoft PowerPoint" "Microsoft Teams" "Microsoft OneDrive"; do
   if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
-    omarchy-webapp-remove "$app"
+    OMARCHY_REMOVE_IF_PRESENT=true omarchy-webapp-remove "$app"
   fi
 done
 

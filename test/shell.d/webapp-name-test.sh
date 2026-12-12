@@ -117,13 +117,31 @@ run_remove "127.0.0.1:4000" >/dev/null
   fail "webapp remove deletes a launcher left nested by an older install"
 pass "webapp remove reaches a nested legacy launcher"
 
-# Removing by name on a machine with no applications directory yet must stay
-# quiet: omarchy-remove-gaming-xbox-cloud calls it without hiding stderr.
+# Direct removals report an absent app without noise from find.
 noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
-  "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null)
-[[ -n $noise ]] &&
-  fail "webapp remove stays quiet with no applications directory" "$noise"
-pass "webapp remove stays quiet when there is no applications directory"
+  "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null) &&
+  fail "webapp remove fails when there is no applications directory"
+[[ $noise == "Web app not found: Xbox Cloud Gaming" ]] ||
+  fail "webapp remove reports only the missing app with no applications directory" "$noise"
+pass "webapp remove reports a missing app cleanly when there is no applications directory"
+
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TEST_REMOVE_TOASTS"\n' >"$tmp_dir/bin/omarchy-notification-send"
+output=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" TEST_REMOVE_TOASTS="$tmp_dir/toasts" \
+  "$ROOT/bin/omarchy-remove-gaming-xbox-cloud" 2>&1) ||
+  fail "Xbox Cloud Gaming removal succeeds when absent" "$output"
+[[ -z $output && ! -e "$tmp_dir/toasts" ]] ||
+  fail "Xbox Cloud Gaming removal stays quiet when absent" "$output"
+printf '#!/bin/bash\n:\n' >"$tmp_dir/bin/omarchy-notification-send"
+pass "Xbox Cloud Gaming removal is a quiet no-op when absent"
+
+printf '[Desktop Entry]\nName=Word\nExec=foot\n' >"$apps_dir/Microsoft Word.desktop"
+printf '[Desktop Entry]\nName=Excel\nExec=omarchy-launch-webapp https://excel.cloud.microsoft/\n' >"$apps_dir/Microsoft Excel.desktop"
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-remove-service-microsoft" >/dev/null ||
+  fail "Microsoft web app removal skips unrelated launchers"
+[[ -f "$apps_dir/Microsoft Word.desktop" && ! -e "$apps_dir/Microsoft Excel.desktop" ]] ||
+  fail "Microsoft web app removal preserves unrelated launchers and removes remaining web apps"
+pass "Microsoft removal skips unrelated launchers and continues to the remaining web apps"
 
 # Path traversal names must not delete files outside the applications directory.
 touch "$tmp_dir/home/.local/share/victim.desktop"
@@ -179,6 +197,27 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
 [[ ! -e "$apps_dir/!!!.desktop" && ! -e "$icons_dir/$punct_icon.png" ]] ||
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
+
+# A name that is not an indexed web app or TUI must not delete the user's own
+# launcher of that name, or its icon. A dangling launcher symlink, which the
+# index cannot read, is still cleaned up.
+printf '[Desktop Entry]\nName=Foot\nExec=foot\nType=Application\n' >"$apps_dir/foot.desktop"
+touch "$icons_dir/foot.png"
+for command in omarchy-webapp-remove omarchy-tui-remove; do
+  HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+    "$ROOT/bin/$command" foot >/dev/null 2>&1 &&
+    fail "$command refuses a launcher that is not its kind"
+  [[ -f "$apps_dir/foot.desktop" && -f "$icons_dir/foot.png" ]] ||
+    fail "$command keeps a launcher and icon that are not its kind"
+
+  ln -s "$tmp_dir/missing.desktop" "$apps_dir/Stale.desktop"
+  HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+    "$ROOT/bin/$command" Stale >/dev/null ||
+    fail "$command accepts a dangling launcher symlink"
+  [[ ! -L "$apps_dir/Stale.desktop" ]] ||
+    fail "$command deletes a dangling launcher symlink"
+done
+pass "webapp and tui remove delete only launchers of their own kind"
 
 # RetroArch launcher escapes special characters in ROM paths and resolves relative paths.
 rom_dir="$tmp_dir/roms"
