@@ -1483,6 +1483,9 @@
   "update.games": {
     "label": "Game Vibes Games"
   },
+  "update.automatically": {
+    "label": "Automatically"
+  },
   "update.process": {
     "label": "Process",
     "title": "Restart"
@@ -1511,6 +1514,12 @@
   },
   "update.channel.dev": {
     "label": "Dev"
+  },
+  "update.automatically.agents": {
+    "label": "Agent Updates"
+  },
+  "update.automatically.browsers": {
+    "label": "Browser Updates"
   },
   "update.process.browser": {
     "label": "Browser"

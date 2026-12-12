@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  omarchy-update-apps keeps the installed coding agents and browsers current
+  between updates, in the background, so it runs itself through pkexec with
+  download or install and pkexec picks the action whose exec.path and
+  exec.argv1 match. The active local session is allowed without a password and
+  nobody else is ever asked: a prompt for something nobody started would only
+  confuse. What the helper does as root is its own to limit: only a package it
+  names itself, already installed, to the version its repository holds.
+-->
+<policyconfig>
+  <vendor>Omarchy</vendor>
+  <vendor_url>https://omarchy.org</vendor_url>
+  <action id="org.omarchy.update-apps.download">
+    <description>Download updates for coding agents and browsers</description>
+    <message>Authorize to download updates for coding agents and browsers</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-update-apps</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">download</annotate>
+  </action>
+  <action id="org.omarchy.update-apps.install">
+    <description>Install a downloaded update for a coding agent or browser</description>
+    <message>Authorize to install a downloaded update for a coding agent or browser</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-update-apps</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
+  </action>
+</policyconfig>

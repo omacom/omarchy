@@ -228,6 +228,17 @@ Fallbacks:
   explicitly runs that hook; without a package-update marker, the only pending
   state we can derive is missing per-user migration markers.
 
+## Agents and browsers between updates
+
+Coding agents and browsers publish new versions daily, far more often than anyone runs `omarchy update`, so `omarchy-update-apps` keeps the installed ones current on their own. It never runs the pipeline above: no snapshot, no migrations, no restarts, nothing to confirm.
+
+- **Download.** `omarchy-update-apps.timer` (a user unit, two minutes after login and every six hours by the wall clock) refreshes a private copy of the sync databases in `/var/lib/omarchy/app-updates`, beside a link to the real local database, as `checkupdates` does. `/var/lib/pacman/sync` never moves, so the system is never left looking half upgraded and `omarchy update` still sees everything. Each pending agent or browser that upgrades alone, with no new or newer dependency, is downloaded into pacman's cache with its signature, checked to be that package at that version, and marked in `~/.local/state/omarchy/app-updates/`.
+- **Agents install as they start.** Every installed agent CLI has a dispatcher first on `PATH` (`omarchy-agent-account-dispatch`), which already ran claude, codex and grok as the selected account. Started with its package marked, it installs the cached file with `pacman -U` before running the agent, in about a second and never touching the network.
+- **Browsers install while no window is open.** Right after the download, if `omarchy-runs-browser` finds no browser window, the hidden prewarmed browser is stopped, the browsers are installed, and the prewarm comes back on the new version. No other browser process is touched, so a headless one a test is driving keeps the update waiting rather than being closed. With windows open they wait for a later run or the next `omarchy update`.
+- **A package made of many files waits until nothing runs from it.** A single binary is replaced whole while running copies keep their own; a tree read as needed (a browser, a Node app) is not touched while any process runs from it, any user's.
+- **Root without a password.** Both steps go through `pkexec` and the two actions in `default/polkit/org.omarchy.update-apps.policy`, which allow the active local session and refuse everyone else without asking. As root the helper only brings a package from its own list, already installed, to the version the repository holds.
+- **Off switches.** _Update > Automatically > Agent Updates_ and _Browser Updates_ set the `auto-update-agents-off` and `auto-update-browsers-off` toggles. Both start on.
+
 ## Shell update indicator
 
 The bar widget `omarchy.system-update` runs:
@@ -291,6 +302,7 @@ scripts.
 | `omarchy-update-keyring` | Ensures Omarchy keyring and Arch keyring (and Arch Linux ARM keyring on aarch64, where installed) are current before the main transaction. | **Keep, but review.** It uses targeted `pacman -Sy` for keyring bootstrapping; acceptable for this special case but should remain tightly scoped. |
 | `omarchy-update-system-pkgs` | Runs `omarchy-update-pacman -Syu --noconfirm` with `--overwrite '/usr/share/omarchy/*'`, capturing stderr to a report file; on failure it execs `omarchy-update-system-pkgs-when-conflicted`. | **Keep for now.** Small leaf command, clear/testable. |
 | `omarchy-update-system-pkgs-when-conflicted` | Hidden conflict handler: quarantines unowned conflicting files under `/var/lib/omarchy/replaced`, retries the upgrade once, restores files the upgrade didn't claim, and hands package-vs-package conflicts to an interactive pacman run (never under `-y`). | **Keep internal/hidden.** Keeps conflict recovery out of the happy path. |
+| `omarchy-update-apps` | Downloads pending agent and browser packages in the background and installs them alone: an agent as it starts, a browser while no window is open. Root through polkit, for the active session only. | **Keep internal/hidden.** |
 | `omarchy-update-pkg-prune` | Trims the pacman cache to two versions per package (`paccache -rk2`) before the snapshot, keeping the offline downgrade path while capping snapshot growth. | **Keep internal/hidden.** |
 | `omarchy-update-requires-free-space` | Aborts the update below a 10 GiB free-space threshold on `/`; silently skipped when free space cannot be determined; `OMARCHY_UPDATE_FORCE=1` bypasses. | **Keep internal/hidden.** |
 | `omarchy-migrate` | Public migration command. Waits for pacman, then runs all pending migrations for the current user. Supports `--pending`. | **Keep.** This replaces the discarded `omarchy-update-user-finalize` name and no longer needs `--force`. |
