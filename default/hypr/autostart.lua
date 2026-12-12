@@ -31,6 +31,7 @@ hl.on("hyprland.start", function()
   -- starts after next-boot.
   hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
   hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
+  hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-device-watch"))
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
