@@ -1071,6 +1071,20 @@ OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent </dev/null >/dev/null 2>&1
 [[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
 
+# Grok Build's per-CLI installer applies the terminal palette through
+# omarchy-install-ai-cli, so installing it after setup still gets the defaults.
+grok_bin="$test_tmp/grok-bin"
+mkdir -p "$grok_bin" "$test_tmp/grok-fresh"
+printf '#!/bin/bash\nexit 0\n' >"$grok_bin/grok"
+printf '#!/bin/bash\nexit 0\n' >"$grok_bin/omarchy-pkg-present"
+chmod +x "$grok_bin/grok" "$grok_bin/omarchy-pkg-present"
+HOME="$test_tmp/grok-fresh" OMARCHY_PATH="$ROOT" PATH="$grok_bin:$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-install-ai-cli" grok || fail "omarchy-install-ai-cli delegates to omarchy-install-ai-cli-grok"
+grok_config="$test_tmp/grok-fresh/.grok/config.toml"
+[[ $(python3 -c 'import sys, tomllib; data = tomllib.load(open(sys.argv[1], "rb")); print(data["ui"]["theme"], data["features"]["terminal_theme"])' "$grok_config") == "terminal True" ]] ||
+  fail "omarchy-install-ai-cli-grok defaults Grok to the terminal palette"
+pass "omarchy-install-ai-cli-grok defaults Grok when its install creates no config"
+
 # Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
 # or directly, setting altScreenMode="always" without overwriting user choices
 # and writing through a symlinked dotfiles settings file.
