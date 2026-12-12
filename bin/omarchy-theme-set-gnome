@@ -44,7 +44,10 @@ set_if_changed cursor-theme "$cursor_theme"
 # Xcursor environment variables are read at compositor startup. Reload the
 # running cursor manager so the selected light/dark variant takes effect now.
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-  cursor_size=${HYPRCURSOR_SIZE:-}
+  cursor_size=""
+  if [[ ${HYPRCURSOR_SIZE:-} =~ ^[1-9][0-9]*$ ]]; then
+    cursor_size=$HYPRCURSOR_SIZE
+  fi
   if [[ ${XCURSOR_SIZE:-} =~ ^[1-9][0-9]*$ ]] && [[ -z $cursor_size || ( $cursor_size == "24" && $XCURSOR_SIZE != "24" ) ]]; then
     cursor_size=$XCURSOR_SIZE
   fi
