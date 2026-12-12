@@ -356,6 +356,8 @@ Item {
               property point pressPoint
               // A press that wanders is a drag in the making, not a click.
               property bool moved: false
+              property bool touchPress: false
+              property bool dragArmed: false
 
               width: root.cellWidth
               height: root.cellHeight
@@ -425,22 +427,45 @@ Item {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                // The grid would otherwise take a dragging press for a scroll.
-                preventStealing: true
+                // Mouse drags move apps to the dock immediately; touch drags scroll
+                // the grid unless the user presses and holds to arm a dock drag.
+                preventStealing: cell.dragArmed
+                pressAndHoldInterval: 350
                 onContainsMouseChanged: if (containsMouse && !root.dragging && !root.menuEntry) root.selectedIndex = cell.index
                 onPressed: function(event) {
                   cell.moved = false
+                  cell.touchPress = event.source !== Qt.MouseEventNotSynthesized
+                  cell.dragArmed = !cell.touchPress
                   cell.pressPoint = Qt.point(event.x, event.y)
+                }
+                onPressAndHold: function(event) {
+                  if (!cell.touchPress || cell.moved || !(pressedButtons & Qt.LeftButton)) {
+                    event.accepted = false
+                    return
+                  }
+                  cell.dragArmed = true
+                  cell.moved = true
+                  root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
                 }
                 onPositionChanged: function(event) {
                   if (!(pressedButtons & Qt.LeftButton)) return
-                  if (!cell.moved && Math.hypot(event.x - cell.pressPoint.x, event.y - cell.pressPoint.y) > Style.space(4)) cell.moved = true
-                  if (cell.moved) root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
+                  if (!cell.moved) {
+                    var dragDistance = cell.touchPress ? Qt.styleHints.startDragDistance : Style.space(4)
+                    cell.moved = Math.hypot(event.x - cell.pressPoint.x, event.y - cell.pressPoint.y) > dragDistance
+                  }
+                  if (cell.dragArmed && cell.moved) root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
                 }
                 onReleased: function(event) {
+                  if (pressedButtons & Qt.LeftButton) return
+                  cell.dragArmed = false
+                  cell.touchPress = false
                   if (root.dragging && event.button === Qt.LeftButton) root.dropDrag()
                 }
-                onCanceled: if (root.dragging) root.close()
+                onCanceled: {
+                  cell.dragArmed = false
+                  cell.touchPress = false
+                  if (root.dragging) root.close()
+                }
                 onClicked: function(event) {
                   if (cell.moved) return
                   root.selectedIndex = cell.index
