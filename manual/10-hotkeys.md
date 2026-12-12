@@ -83,12 +83,12 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | Hotkey | Function |
 | --- | --- |
 | `Super + 1…9/0` | Jump to specific workspace (0 is 10) on the focused monitor |
-| `Super + Tab` | Jump to next workspace on the focused monitor |
-| `Super + Shift + Tab` | Jump to previous workspace on the focused monitor |
+| `Super + Tab` | Jump to next workspace on the focused monitor, including empty ones |
+| `Super + Shift + Tab` | Jump to previous workspace on the focused monitor, including empty ones |
 | `Super + Ctrl + Tab` | Jump to former workspace on the focused monitor |
 | `Super + Shift + 1…9/0` | Move window to workspace on the focused monitor |
 | `Super + Shift + Alt + 1…9/0` | Move window to workspace on the focused monitor without following |
-| `Super + Scroll Wheel` | Scroll through workspaces on the focused monitor |
+| `Super + Scroll Wheel` | Scroll through workspaces on the focused monitor, including empty ones |
 | `Super + S` | Toggle full scratchpad |
 | `Super + Alt + S` | Move window to full scratchpad |
 | `Super + the key above Tab` (grave on US layouts) | Toggle Quake console |
