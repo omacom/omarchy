@@ -285,6 +285,66 @@ function availableDevices(candidates, availability, current) {
   return list
 }
 
+// System sounds -- notifications, alerts, the low-battery warning -- are short
+// streams with media.role Notification (PulseAudio's "event"), each gone before
+// a per-app slider could reach it. WirePlumber gives every new one the level it
+// keeps under this route-settings key, which is what pavucontrol's "System
+// Sounds" slider writes too.
+var systemSoundsKey = "restore.stream.Output/Audio.media.role:Notification"
+
+// The freedesktop sound theme's volume-change event, the sample desktops play
+// to let a new volume be heard. Without the theme pw-play just finds no file.
+var systemSoundsSample = "/usr/share/sounds/freedesktop/stereo/audio-volume-change.oga"
+
+// Read `pw-metadata -n route-settings 0 <key>`. The metadata stores linear gain;
+// the panel works on the cubic scale Quickshell and wpctl use for every other
+// slider. A missing entry means nothing was ever set, so sounds play at full
+// level; no "Found" line means there is no route-settings metadata to set.
+function parseSystemSounds(text) {
+  var lines = String(text || "").split("\n")
+  var found = false
+  var prefix = "key:'" + systemSoundsKey + "' value:'"
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i]
+    if (line.indexOf('Found "route-settings" metadata') === 0) found = true
+    var start = line.indexOf(prefix)
+    if (start < 0) continue
+    var end = line.lastIndexOf("' type:")
+    if (end < start) return null
+    var value
+    try {
+      value = JSON.parse(line.substring(start + prefix.length, end))
+    } catch (e) {
+      return null
+    }
+    if (!value || typeof value !== "object") return null
+    var linear = Number(value.volume)
+    if (Array.isArray(value.volumes) && value.volumes.length > 0) {
+      var sum = 0
+      for (var j = 0; j < value.volumes.length; j++) sum += Number(value.volumes[j])
+      linear = sum / value.volumes.length
+    }
+    if (!isFinite(linear) || linear < 0) linear = 1
+    var channels = Array.isArray(value.channels) && value.channels.length > 0 ? value.channels.map(String) : ["FL", "FR"]
+    return { volume: Math.cbrt(linear), muted: value.mute === true, channels: channels }
+  }
+  return found ? { volume: 1, muted: false, channels: ["FL", "FR"] } : null
+}
+
+// The value to write back: every channel at the same linear gain, so a balance
+// left over from another tool cannot keep one side louder.
+function systemSoundsValue(volume, muted, channels) {
+  var level = Math.max(0, Math.min(1, Number(volume) || 0))
+  var linear = Math.round(level * level * level * 1000000) / 1000000
+  var names = channels && channels.length > 0 ? channels : ["FL", "FR"]
+  return JSON.stringify({
+    volume: linear,
+    mute: !!muted,
+    channels: names,
+    volumes: names.map(function() { return linear })
+  })
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isPlaybackStream: isPlaybackStream,
@@ -312,6 +372,10 @@ if (typeof module !== "undefined") {
     streamLabel: streamLabel,
     streamRepresentsPlayer: streamRepresentsPlayer,
     isUntypedSource: isUntypedSource,
-    availableDevices: availableDevices
+    availableDevices: availableDevices,
+    systemSoundsKey: systemSoundsKey,
+    systemSoundsSample: systemSoundsSample,
+    parseSystemSounds: parseSystemSounds,
+    systemSoundsValue: systemSoundsValue
   }
 }

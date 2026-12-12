@@ -76,6 +76,21 @@ const jacks = { 'alsa_input.mic': true, 'alsa_input.headset': false }
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, mic), [mic], 'audio leaves out an unplugged headset microphone')
 assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset, mic], 'audio keeps the current device even when unplugged')
 
+// System sounds: the route-settings entry WirePlumber applies to every new
+// notification stream, read from pw-metadata (linear gain) onto the cubic
+// slider scale, and written back the same way.
+{
+  const found = 'Found "route-settings" metadata 46\n'
+  const entry = (value) => found + "update: id:0 key:'" + audio.systemSoundsKey + "' value:'" + value + "' type:'Spa:String:JSON'\n"
+  const quiet = audio.parseSystemSounds(entry('{"volume":0.125,"mute":true,"channels":["FL","FR"],"volumes":[0.125,0.125]}'))
+  assert(Math.abs(quiet.volume - 0.5) < 1e-9 && quiet.muted, 'audio reads system sounds on the cubic slider scale')
+  assertDeepEqual(audio.parseSystemSounds(found), { volume: 1, muted: false, channels: ['FL', 'FR'] }, 'system sounds never set play at full level')
+  assertEqual(audio.parseSystemSounds(''), null, 'no route-settings metadata leaves system sounds unknown')
+  assertEqual(audio.parseSystemSounds(entry('{"volume":')), null, 'a broken system sounds entry is not read as a level')
+  assertDeepEqual(JSON.parse(audio.systemSoundsValue(0.5, false, ['MONO'])), { volume: 0.125, mute: false, channels: ['MONO'], volumes: [0.125] },
+    'audio writes system sounds back as linear gain on every channel')
+}
+
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 
 for (const name of ['quickshell', 'quickshell-peak-monitor'])
@@ -154,5 +169,44 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   resolve({ name: 'alsa_output.usb-headset' }, proc, state)
   finished(state, 'alsa_output.speakers\n')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'a script read that predates a switch to hardware cannot overwrite it')
+}
+{
+  // A system sounds change made while a write runs waits for it; Quickshell
+  // still reports the writer running while it signals exit.
+  const body = panel.match(/function flushSystemSounds\(\) \{([\s\S]*?)\n  \}/)[1]
+  const flush = new Function('state', body.replace(/\b(pendingSystemSounds|systemSoundsReader|systemSoundsWriter|systemSoundsPreviewDue|systemSoundsMuted|Model|Quickshell)\b/g, 'state.$1'))
+  const exited = new Function('root', 'Qt', panel.match(/id: systemSoundsWriter\s+onExited: ([^\n]+)/)[1])
+  const played = []
+  const state = {
+    pendingSystemSounds: '{"volume":0.5}', systemSoundsReader: { running: false }, systemSoundsWriter: { running: true },
+    systemSoundsPreviewDue: true, systemSoundsMuted: false, Model: audio, Quickshell: { execDetached: args => played.push(args) }
+  }
+  state.flushSystemSounds = () => flush(state)
+  const deferred = []
+  exited(state, { callLater: callback => deferred.push(callback) })
+  state.systemSoundsWriter.running = false
+  assert(deferred.length === 1, 'the queued system sounds write waits until the running one has exited')
+  deferred.shift()()
+  assert(state.systemSoundsWriter.running && state.systemSoundsWriter.command[5] === '{"volume":0.5}' && state.pendingSystemSounds === null,
+    'a system sounds change made during a write is saved afterwards')
+  assertEqual(played.length, 0, 'the sample waits until the new level is saved')
+  state.systemSoundsWriter.running = false
+  flush(state)
+  assert(played.length === 1 && played[0][0] === 'pw-play' && played[0].includes('Notification') && !state.systemSoundsPreviewDue,
+    'a settled system sounds change plays one sample as a system sound once saved')
+  flush(state)
+  assertEqual(played.length, 1, 'the sample plays once per settled change')
+  state.systemSoundsPreviewDue = true
+  state.systemSoundsMuted = true
+  flush(state)
+  assertEqual(played.length, 1, 'muted system sounds play no sample')
+
+  // A level change made while an earlier sample waits on a slow write drops
+  // that sample, so only the restarted timer plays one.
+  const setBody = panel.match(/function setSystemSoundsVolume\(v\) \{([\s\S]*?)\n  \}/)[1]
+  const setVolume = new Function('state', 'v', setBody.replace(/\b(systemSoundsKnown|systemSoundsVolume|systemSoundsPreviewDue|queueSystemSounds|systemSoundsPreviewTimer)\b/g, 'state.$1'))
+  const settling = { systemSoundsKnown: true, systemSoundsPreviewDue: true, queueSystemSounds: () => {}, systemSoundsPreviewTimer: { restart: () => {} } }
+  setVolume(settling, 0.3)
+  assert(!settling.systemSoundsPreviewDue, 'a new system sounds level drops a sample still waiting for the previous one')
 }
 JS
