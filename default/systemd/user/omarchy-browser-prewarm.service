@@ -18,3 +18,7 @@ ExecStop=/usr/bin/omarchy-cmd-browser-prewarm-stop
 StandardOutput=null
 StandardError=null
 Restart=on-failure
+# Status 21 is the browser refusing a profile locked under another hostname,
+# after asking the user whether to unlock it. Starting again would only ask
+# again, so the prompt would return each time it was dismissed.
+RestartPreventExitStatus=21
