@@ -21,6 +21,7 @@
       "providers": {
         "claude": { "enabled": true },
         "codex": { "enabled": true },
+        "commandcode": { "enabled": true },
         "grok": { "enabled": true },
         "kimi": { "enabled": true },
         "cursor": { "enabled": true },
