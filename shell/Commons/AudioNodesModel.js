@@ -78,6 +78,23 @@ function platformHidesNode(name, hints, nodeNames) {
   return false
 }
 
+function activeRecordingStreams(micLinkGroups, activeState, skipName) {
+  var groups = micLinkGroups || []
+  var list = []
+  for (var i = 0; i < groups.length; i++) {
+    var group = groups[i]
+    if (!group || group.state !== activeState) continue
+    var stream = group.target
+    if (!stream || !stream.isStream || stream.isSink !== false) continue
+    var category = stream.properties?.["media.category"]
+    if (category === "Monitor" || category === "Manager") continue
+    if (stream.audio && stream.audio.muted) continue
+    if (skipName(stream.name)) continue
+    list.push(stream)
+  }
+  return list
+}
+
 // `wpctl get-volume <id>` prints "Volume: 0.50", with " [MUTED]" when muted, on
 // the same cubic scale as PwNodeAudio.volume.
 function parseWpctlVolume(text) {
@@ -91,6 +108,7 @@ if (typeof module !== "undefined") {
     isShellLevelMeter: isShellLevelMeter,
     parsePlatformAudio: parsePlatformAudio,
     platformHidesNode: platformHidesNode,
+    activeRecordingStreams: activeRecordingStreams,
     parseWpctlVolume: parseWpctlVolume
   }
 }

@@ -27,6 +27,12 @@ Singleton {
     return Model.isShellLevelMeter(name)
   }
 
+  function activeRecordingStreams(micLinkGroups, activeState, nodeNames) {
+    return Model.activeRecordingStreams(micLinkGroups, activeState, function(name) {
+      return root.isShellLevelMeter(name) || root.platformHides(name, nodeNames)
+    })
+  }
+
   FileView {
     id: hintsFile
 

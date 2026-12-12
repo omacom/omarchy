@@ -116,6 +116,28 @@ for (const text of ['', 'Translate ID error: 404', 'Volume: loud', 'Volume: 0.50
 
 const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+
+{
+  const ACTIVE = 4, PAUSED = 3
+  const recorder = { name: 'app-recorder', isStream: true, isSink: false }
+  const link = (target, state) => ({ target, state })
+  const skipName = (name) => nodes.isShellLevelMeter(name) || nodes.platformHidesNode(name, hints, names)
+
+  const qmlList = { 0: link(recorder, ACTIVE), length: 1 }
+  assertDeepEqual(nodes.activeRecordingStreams(qmlList, ACTIVE, skipName), [recorder],
+    'audio reads active links from an array-like list')
+  assertDeepEqual(nodes.activeRecordingStreams([link(recorder, PAUSED)], ACTIVE, skipName), [],
+    'audio does not count a corked capture stream')
+  assertDeepEqual(nodes.activeRecordingStreams([link({ ...recorder, audio: { muted: true } }, ACTIVE)], ACTIVE, skipName), [],
+    'audio does not count a muted capture stream')
+  const meter = { ...recorder, name: 'level-meter', properties: { 'media.category': 'Monitor' } }
+  assertDeepEqual(nodes.activeRecordingStreams([link(meter, ACTIVE), link(recorder, ACTIVE)], ACTIVE, skipName), [recorder],
+    'audio ignores a monitor-category stream alongside an active recording')
+  const hiddenStreams = ['quickshell-peak-monitor', 'dsp_capture.mic'].map((name) => link({ ...recorder, name }, ACTIVE))
+  assertDeepEqual(nodes.activeRecordingStreams(hiddenStreams, ACTIVE, skipName), [],
+    'audio skips the shell level meter and platform-hidden capture streams')
+}
+
 // Platform quirks arrive as hints; the audio code names no platform or hardware of its own.
 const sources = ['shell/plugins/panels/audio/Panel.qml', 'shell/plugins/panels/audio/Model.js', 'shell/Commons/AudioNodes.qml',
   'shell/Commons/AudioNodesModel.js', 'shell/Commons/UntypedInput.qml', 'shell/plugins/bar/widgets/Microphone.qml',
