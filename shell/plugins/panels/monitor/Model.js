@@ -344,14 +344,15 @@ function pixelDensity(width, height, physicalWidth, physicalHeight) {
   return ppi >= 50 && ppi <= 600 ? ppi : 0
 }
 
-function parseDisplays(raw) {
-  var displays = []
+function parseDisplays(raw, rejectInvalid) {
+  var displays
   try {
-    displays = raw ? JSON.parse(String(raw)) : []
-  } catch (e) {
+    displays = JSON.parse(String(raw))
+  } catch (e) {}
+  if (!Array.isArray(displays)) {
+    if (rejectInvalid) return null
     displays = []
   }
-  if (!Array.isArray(displays)) displays = []
 
   var count = 0
   for (var i = 0; i < displays.length; i++) {
