@@ -36,6 +36,14 @@ Start at [plugins.omarchy.org](https://plugins.omarchy.org), the marketplace for
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
+You can also browse the marketplace from Omarchy itself:
+
+```
+omarchy plugin browse
+```
+
+That opens a native picker over the same listings, marking the plugins you already have. Picking something installable starts the add flow above, trust warning and confirmation included; a listing that needs manual setup opens its marketplace page instead.
+
 Before it does anything, it shows you the URL and asks you to confirm. Take that seriously: a plugin is unsandboxed code running inside your desktop, with everything your user account can reach. Omarchy keeps its authentication services out of a third-party plugin's reach, but that's the only wall. Only add repos you're willing to run, and read them before you enable them.
 
 Adding a plugin only copies files. It downloads the repo, checks that it's a valid plugin, refuses if another plugin already claims the same id, and moves it into `~/.config/omarchy/plugins/<id>/`. It never runs anything from the plugin, never executes an install hook, and never asks for sudo. Without `--enable` it asks whether you want it on now, and you can say no and go read the code first.
