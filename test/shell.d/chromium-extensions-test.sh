@@ -23,6 +23,7 @@ extension_id() {
 # would orphan the same things, so the ids that shipped stay pinned here.
 declare -A shipped_id=(
   [copy-url]=bgpiichlckmfanooecilcjemknkcpngb
+  [omashade]=mcijladoahfdoapchpmbphlibdgplpdi
   [whatsapp-slim]=amhpgjbcfakkmkeojmoaoiochhifohdi
   [yt-dlp]=dedjgknigfeelejglamclffonmophnfl
 )
@@ -209,6 +210,72 @@ JS
   pass "WhatsApp follows the system theme through its slim extension"
 else
   skip "node is not installed; skipping the WhatsApp Slim content script check"
+fi
+
+# --- Omashade ---
+
+# Color parsing, palette mapping and CSS value rewriting are pure functions the
+# content script and popup share.
+if command -v node >/dev/null; then
+  if output=$(node --test "$SHELL_TEST_DIR/omashade/unit.test.cjs" 2>&1); then
+    pass "Omashade maps page colors onto the Omarchy palette"
+  else
+    fail "Omashade maps page colors onto the Omarchy palette" "$output"
+  fi
+else
+  skip "node is not installed; skipping the Omashade mapping checks"
+fi
+
+# The host reads the current theme from Omarchy's state dir, and a user theme of
+# the same name wins over the one Omarchy ships.
+omashade_home="$test_tmp/omashade-home"
+mkdir -p "$omashade_home/.local/state/omarchy/current/theme" "$omashade_home/.config/omarchy/themes/catppuccin"
+cp "$ROOT/themes/catppuccin-latte/colors.toml" "$omashade_home/.local/state/omarchy/current/theme/"
+echo "catppuccin-latte" >"$omashade_home/.local/state/omarchy/current/theme.name"
+printf 'background = "#123456"\nforeground = "#abcdef"\n' >"$omashade_home/.config/omarchy/themes/catppuccin/colors.toml"
+dump=$(env -i HOME="$omashade_home" OMARCHY_PATH="$ROOT" PATH=/usr/bin "$ROOT/bin/omarchy-chromium-omashade-host" --dump) ||
+  fail "Omashade host dumps the palette"
+[[ $(jq -r '.current.name + " " + .current.colors.mode' <<<"$dump") == "catppuccin-latte light" ]] ||
+  fail "Omashade host reads the current theme from the state dir" "$(jq -c .current <<<"$dump")"
+[[ $(jq -r '.themes["catppuccin"].background' <<<"$dump") == "#123456" ]] ||
+  fail "Omashade host lets a user theme override the shipped one"
+[[ $(jq -r '.themes["tokyo-night"].background' <<<"$dump") != null ]] ||
+  fail "Omashade host finds the shipped themes"
+pass "Omashade host streams the current Omarchy palette"
+
+# A theme switch reaches the extension without polling: the host watches the
+# state dir and pushes a new palette once omarchy-theme-set has moved the new
+# theme in and written its name. The stream needs only the state dir, so it
+# also runs without Omarchy's environment.
+if command -v inotifywait >/dev/null; then
+  mkfifo "$test_tmp/omashade-in"
+  env -i HOME="$omashade_home" PATH=/usr/bin "$ROOT/bin/omarchy-chromium-omashade-host" \
+    <"$test_tmp/omashade-in" >"$test_tmp/omashade-out" &
+  omashade_host=$!
+  exec {omashade_in}>"$test_tmp/omashade-in"
+  for _ in {1..50}; do
+    grep -aq '"name":"catppuccin-latte"' "$test_tmp/omashade-out" && break
+    sleep 0.1
+  done
+  grep -aq '"name":"catppuccin-latte"' "$test_tmp/omashade-out" || fail "Omashade host sends the palette when the extension connects"
+
+  current="$omashade_home/.local/state/omarchy/current"
+  mkdir "$current/next-theme"
+  cp "$ROOT/themes/gruvbox/colors.toml" "$current/next-theme/"
+  rm -rf "$current/theme"
+  mv "$current/next-theme" "$current/theme"
+  echo "gruvbox" >"$current/theme.name"
+  for _ in {1..50}; do
+    grep -aq '"name":"gruvbox"' "$test_tmp/omashade-out" && break
+    sleep 0.1
+  done
+  grep -aq '"name":"gruvbox"' "$test_tmp/omashade-out" || fail "Omashade host pushes the palette after a theme switch"
+
+  exec {omashade_in}>&-
+  wait "$omashade_host" || fail "Omashade host exits when the browser closes the port"
+  pass "Omashade host pushes theme switches to the extension"
+else
+  skip "inotifywait is not installed; skipping the Omashade live switch check"
 fi
 
 # --- System title bar for profiles that already exist ---
