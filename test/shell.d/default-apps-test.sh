@@ -552,3 +552,70 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+# A failed Chrome switch from the offer restores the sticky offer immediately
+# (or queues the next-boot offer when notifications cannot be reached) and exits
+# non-zero so the user can see the error and retry.
+cat >"$mock_bin/omarchy-notification-wait" <<'SH'
+#!/bin/bash
+[[ ${OMARCHY_TEST_NOTIF_DOWN:-false} != "true" ]]
+SH
+cat >"$mock_bin/omarchy-dock" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$mock_bin/omarchy-launch-browser" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$mock_bin/pkill" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$mock_bin/pgrep" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$mock_bin/omarchy-notification-wait" "$mock_bin/omarchy-dock" "$mock_bin/omarchy-launch-browser" "$mock_bin/pkill" "$mock_bin/pgrep"
+
+switch_runtime="$test_tmp/switch-runtime"
+mkdir -m 700 "$switch_runtime"
+run_switch_in_pty() {
+  XDG_RUNTIME_DIR="$switch_runtime" python3 - "$ROOT/bin/omarchy-default-browser-switch-to-chrome" <<'PY'
+import os, pty, subprocess, sys
+master, slave = pty.openpty()
+try:
+  proc = subprocess.run([sys.argv[1]], stdin=slave, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+finally:
+  os.close(slave)
+  os.close(master)
+sys.exit(proc.returncode)
+PY
+}
+
+xdg-settings set default-web-browser chromium.desktop
+rm -f "$installed_dir/google-chrome-stable" "$test_home/.local/state/omarchy/next-boot/omarchy-default-browser-offer-chrome"
+: >"$notification_log"
+
+if OMARCHY_TEST_INSTALL_FAIL=true run_switch_in_pty; then
+  fail "failed Chrome switch returns an error"
+fi
+mapfile -d '' -t failed_notif_args <"$notification_log"
+[[ " ${failed_notif_args[*]} " == *" --sticky "* ]] ||
+  fail "failed Chrome switch restores sticky offer notification"
+[[ ! -f $test_home/.local/state/omarchy/next-boot/omarchy-default-browser-offer-chrome ]] ||
+  fail "failed Chrome switch does not queue next-boot offer when notification succeeds"
+[[ $(omarchy-default-browser) == "chromium" ]] ||
+  fail "failed Chrome switch preserves Chromium as default"
+
+: >"$notification_log"
+if OMARCHY_TEST_INSTALL_FAIL=true OMARCHY_TEST_NOTIF_DOWN=true run_switch_in_pty; then
+  fail "failed Chrome switch with notifications down returns an error"
+fi
+[[ -f $test_home/.local/state/omarchy/next-boot/omarchy-default-browser-offer-chrome ]] ||
+  fail "failed Chrome switch queues next-boot offer when notifications cannot be reached"
+
+run_switch_in_pty || fail "retrying Chrome switch after resolving failure succeeds"
+[[ $(omarchy-default-browser) == "chrome" ]] ||
+  fail "successful retry sets Chrome as default"
+pass "Chrome switch offer stays retryable after install failure"
