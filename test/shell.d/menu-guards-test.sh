@@ -500,3 +500,43 @@ dir=$(cache_case no-runtime)
 [[ $(batch "$dir" XDG_RUNTIME_DIR=) == "bash:w:1 vim:w:1 zen:w:0 " ]] || fail "a batch without a runtime dir still answers"
 [[ -z $(ls -A "$dir/runtime") ]] || fail "a batch without a runtime dir stores nothing"
 pass "a batch without a runtime dir asks pacman and stores nothing"
+
+# Watched menu sources changing on disk while the menu is closed (for example,
+# during a pacman upgrade of omarchy-settings) must not spawn guard processes
+# until the menu actually opens.
+require_quickshell "closed-menu guard deferral test"
+
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$test_tmp"' EXIT
+
+# Keep bash -lc from resetting PATH/OMARCHY_PATH via /etc/omarchy.conf.
+cat >"$QML_FIXTURE_TMP/bin/bash" <<'SH'
+#!/bin/bash
+[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"
+exec /bin/bash "$@"
+SH
+cat >"$QML_FIXTURE_TMP/bin/menu-guard-probe" <<'SH'
+#!/bin/bash
+echo "ran" >>"$OMARCHY_GUARD_PROBE_LOG"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/bash" "$QML_FIXTURE_TMP/bin/menu-guard-probe"
+
+fixture_default_menu="$QML_FIXTURE_TMP/default-menu.jsonc"
+fixture_user_menu="$QML_FIXTURE_TMP/user-menu.jsonc"
+fixture_probe_log="$QML_FIXTURE_TMP/guard-probe.log"
+cat >"$fixture_default_menu" <<'JSONC'
+{
+  "items": {
+    "probe": { "label": "Probe" },
+    "probe.item": { "label": "Item 1", "when": "menu-guard-probe", "action": "true" }
+  }
+}
+JSONC
+: >"$fixture_probe_log"
+
+OMARCHY_TEST_DEFAULT_MENU="$fixture_default_menu" \
+OMARCHY_TEST_USER_MENU="$fixture_user_menu" \
+OMARCHY_GUARD_PROBE_LOG="$fixture_probe_log" \
+  run_qml_fixture menu-guards-closed \
+    "menu defers guard evaluation while closed and evaluates on open" \
+    Commons Ui
