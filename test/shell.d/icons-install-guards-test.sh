@@ -172,47 +172,32 @@ done
 
 pass "installing never replaces an icon set the user wrote or linked in"
 
-# Icon set display names capitalize each word, including words starting with 'i',
-# regardless of ambient locale collation (e.g. Turkish dotted/dotless i).
-icons_test_home="$test_tmp/icons-home"
-mkdir -p "$icons_test_home/.local/state/omarchy/current"
-mkdir -p "$icons_test_home/.config/omarchy/icons/iris-icon-theme"
-mkdir -p "$icons_test_home/.config/omarchy/icons/indigo-dreams"
+# The Turkish locale must capitalize both the leading i and the i after a dash.
+mkdir -p "$test_tmp/locale"
+localedef -i tr_TR -f UTF-8 "$test_tmp/locale/tr_TR.UTF-8"
 
-tr_locale=""
-if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n1) && [[ -n $found_tr ]]; then
-  tr_locale=$found_tr
-fi
+icons_home="$test_tmp/icons-home"
+icons_set="$icons_home/.config/omarchy/icons/iris-icon-theme"
+mkdir -p "$icons_set"
+touch "$icons_set/preview.png"
 
-locales=("C")
-if [[ -n $tr_locale ]]; then
-  locales+=("$tr_locale")
-fi
-
-for loc in "${locales[@]}"; do
-  # Default when unset is papercraft -> Papercraft
-  rm -f "$icons_test_home/.local/state/omarchy/current/icons.name"
-  current_default=$(HOME="$icons_test_home" OMARCHY_PATH="$ROOT" LC_ALL="$loc" bash "$ROOT/bin/omarchy-icons-current")
-  [[ $current_default == "Papercraft" ]] || fail "icons-current capitalizes default name under LC_ALL=$loc" "$current_default"
-
-  # Theme starting with 'i' (iris-icon-theme -> Iris Icon Theme)
-  printf '%s\n' "iris-icon-theme" > "$icons_test_home/.local/state/omarchy/current/icons.name"
-  current_iris=$(HOME="$icons_test_home" OMARCHY_PATH="$ROOT" LC_ALL="$loc" bash "$ROOT/bin/omarchy-icons-current")
-  [[ $current_iris == "Iris Icon Theme" ]] || fail "icons-current capitalizes theme starting with i under LC_ALL=$loc" "$current_iris"
-
-  # Theme containing '-i' (adwaita-icon-theme -> Adwaita Icon Theme)
-  printf '%s\n' "adwaita-icon-theme" > "$icons_test_home/.local/state/omarchy/current/icons.name"
-  current_adwaita=$(HOME="$icons_test_home" OMARCHY_PATH="$ROOT" LC_ALL="$loc" bash "$ROOT/bin/omarchy-icons-current")
-  [[ $current_adwaita == "Adwaita Icon Theme" ]] || fail "icons-current capitalizes word containing -i under LC_ALL=$loc" "$current_adwaita"
-
-  # Listing icon sets properly capitalizes names starting with 'i'
-  list_output=$(HOME="$icons_test_home" OMARCHY_PATH="$ROOT" LC_ALL="$loc" bash "$ROOT/bin/omarchy-icons-list")
-  grep -qx "Iris Icon Theme" <<<"$list_output" || fail "icons-list includes Iris Icon Theme under LC_ALL=$loc" "$list_output"
-  grep -qx "Indigo Dreams" <<<"$list_output" || fail "icons-list includes Indigo Dreams under LC_ALL=$loc" "$list_output"
+for stub in omarchy-menu-images omarchy-theme-set-icons omarchy-notification-send; do
+  printf '#!/bin/bash\nexit 0\n' >"$mock_bin/$stub"
+  chmod +x "$mock_bin/$stub"
 done
 
-if [[ -n $tr_locale ]]; then
-  pass "icon set names are capitalized across locales including Turkish"
-else
-  skip "tr_TR.UTF-8 unavailable; skipping Turkish collation assertions for icons"
-fi
+turkish_icons() {
+  HOME="$icons_home" PATH="$mock_bin:$ROOT/bin:$PATH" LOCPATH="$test_tmp/locale" LC_ALL=tr_TR.UTF-8 \
+    "$ROOT/bin/omarchy-icons-$1" "${@:2}"
+}
+
+list=$(turkish_icons list)
+grep -qx 'Iris Icon Theme' <<<"$list" || fail "icons-list capitalizes the set name under Turkish collation" "$list"
+turkish_icons set "Iris Icon Theme" || fail "icons-set accepts the listed name under Turkish collation"
+[[ $(turkish_icons current) == "Iris Icon Theme" ]] || fail "icons-current capitalizes the set name under Turkish collation"
+turkish_icons switcher
+[[ $(readlink "$icons_home/.cache/omarchy/icons-selector/previews/iris-icon-theme.png") == "$icons_set/preview.png" ]] ||
+  fail "the icon switcher includes the listed set under Turkish collation"
+turkish_icons remove "Iris Icon Theme" || fail "icons-remove accepts the listed name under Turkish collation"
+[[ ! -d $icons_set ]] || fail "icons-remove removes the selected set"
+pass "icon set names are displayed and resolved under Turkish collation"

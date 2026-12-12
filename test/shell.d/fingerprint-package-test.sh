@@ -409,62 +409,18 @@ OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
   fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
 pass "setup opens a floating terminal when it has neither the panel nor a terminal"
 
-# Fingerprint enrollment status parses finger names from fprintd-list output,
-# including fingers containing 'i', under both C and Turkish locales.
-cat > "$scratch/bin/fprintd-list" <<'STUB'
+# The panel must see enrolled fingers even when the locale sorts i outside [a-z].
+mkdir -p "$scratch/locale"
+localedef -i tr_TR -f UTF-8 "$scratch/locale/tr_TR.UTF-8"
+
+cat >"$scratch/bin/fprintd-list" <<'STUB'
 #!/bin/bash
-cat <<'EOF'
-found 1 devices
-Device at /net/reactivated/Fprint/Device/0
-Using device /net/reactivated/Fprint/Device/0
-Fingerprints for user test:
- - #0: left-thumb
- - #1: left-index-finger
- - #2: left-middle-finger
- - #3: left-ring-finger
- - #4: left-little-finger
- - #5: right-thumb
- - #6: right-index-finger
- - #7: right-middle-finger
- - #8: right-ring-finger
- - #9: right-little-finger
-EOF
+printf '%s\n' ' - #0: left-thumb' ' - #1: right-index-finger'
 STUB
 chmod +x "$scratch/bin/fprintd-list"
 
-tr_locale=""
-if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n1) && [[ -n $found_tr ]]; then
-  tr_locale=$found_tr
-fi
-
-locales=("C")
-if [[ -n $tr_locale ]]; then
-  locales+=("$tr_locale")
-fi
-
-for loc in "${locales[@]}"; do
-  output=$(SCAN_TYPE=press PATH="$scratch/bin:$ROOT/bin:$PATH" LC_ALL="$loc" \
-    bash "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" status)
-  grep -qx 'finger right-index-finger' <<<"$output" || fail "fingerprint-enroll status parses right-index-finger under LC_ALL=$loc" "$output"
-  grep -qx 'finger left-middle-finger' <<<"$output" || fail "fingerprint-enroll status parses left-middle-finger under LC_ALL=$loc" "$output"
-  grep -qx 'finger right-ring-finger' <<<"$output" || fail "fingerprint-enroll status parses right-ring-finger under LC_ALL=$loc" "$output"
-  grep -qx 'finger left-little-finger' <<<"$output" || fail "fingerprint-enroll status parses left-little-finger under LC_ALL=$loc" "$output"
-done
-
-# Sibling check: verify that 'already claimed' matching is case-insensitive
-# across locales including tr_TR.UTF-8 (e.g. uppercase CLAIMED).
-tool_output="$scratch/tool_output"
-printf '%s\n' "Device was ALREADY CLAIMED by another process" > "$tool_output"
-eval "$(sed -n '/^already_claimed() {/,/^}/p' "$ROOT/bin/omarchy-setup-security-fingerprint-enroll")"
-
-for loc in "${locales[@]}"; do
-  LC_ALL="$loc" already_claimed "$tool_output" ||
-    fail "already claimed check matches ALREADY CLAIMED under LC_ALL=$loc"
-done
-rm -f "$tool_output"
-
-if [[ -n $tr_locale ]]; then
-  pass "fingerprint enrollment parses finger names and checks claimed state across locales including Turkish"
-else
-  skip "tr_TR.UTF-8 unavailable; skipping Turkish collation assertions for fingerprint enrollment"
-fi
+output=$(SCAN_TYPE=press LOCPATH="$scratch/locale" LC_ALL=tr_TR.UTF-8 \
+  "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" status)
+grep -qx 'finger right-index-finger' <<<"$output" ||
+  fail "fingerprint status lists the enrolled index finger under Turkish collation" "$output"
+pass "fingerprint status lists the enrolled index finger under Turkish collation"

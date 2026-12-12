@@ -180,10 +180,6 @@ demo() {
   emit "done"
 }
 
-already_claimed() {
-  LC_ALL=C grep -qi 'already claimed' "$1"
-}
-
 enroll() {
   local finger=$1 user device hook
   local packages=(libfprint-git fprintd usbutils) libfprint_owner duplicate_check=0 attempt status
@@ -253,7 +249,7 @@ enroll() {
     fprintd-enroll -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | enroll_events "$duplicate_check"
     status=${PIPESTATUS[0]}
     grep -v '^Enroll result: ' "$tool_output" >&2
-    if (( status == 0 )) || ! already_claimed "$tool_output"; then
+    if (( status == 0 )) || ! LC_ALL=C grep -qi 'already claimed' "$tool_output"; then
       break
     fi
     sleep 1
