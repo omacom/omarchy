@@ -53,11 +53,13 @@ if [[ ! -f $HOME/.openclaw/openclaw.json ]]; then
   fi
 fi
 
+dashboard_probe_timeout=30
+
 dashboard_url() {
   # browserUrl carries a single-use browser handoff; url is the shared-auth
   # fallback for gateways predating the handoff flow. The timeout keeps a
   # wedged CLI from hanging an app-grid launch that has no terminal to ^C.
-  timeout 10 openclaw dashboard --json 2>/dev/null | jq -re '.browserUrl // .url // empty'
+  timeout "${1:-$dashboard_probe_timeout}" openclaw dashboard --json 2>/dev/null | jq -re '.browserUrl // .url // empty'
 }
 
 # --json never starts the gateway, so an empty answer means it is not running.
@@ -76,12 +78,18 @@ if ! url=$(dashboard_url); then
     timeout 120 openclaw gateway install --force >&2 || true
   fi
 
-  # A first-ever service install (unit write, daemon-reload, first boot)
-  # takes materially longer than starting an installed unit, so the budget
-  # is sized for the slow case.
+  # Allow time for a cold start without multiplying a slow probe by 30.
+  retry_deadline=$((SECONDS + 120))
   for _ in {1..30}; do
-    url=$(dashboard_url) && break
-    sleep 1
+    remaining=$((retry_deadline - SECONDS))
+    (( remaining > 0 )) || break
+    if (( remaining > dashboard_probe_timeout )); then
+      remaining=$dashboard_probe_timeout
+    fi
+    url=$(dashboard_url "$remaining") && break
+    if (( SECONDS < retry_deadline )); then
+      sleep 1
+    fi
   done
 fi
 
