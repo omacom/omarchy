@@ -51,6 +51,7 @@ INTERFACE = Gio.DBusNodeInfo.new_for_xml("""
 """).interfaces[0]
 
 inhibitors = {}
+owner_watches = {}
 # Random nonzero start keeps a stale cookie from before a restart from matching
 # one handed out since, and avoids 0 (which xdg-desktop-portal-gtk skips on
 # UnInhibit).
@@ -82,6 +83,12 @@ def allocate_cookie():
   return cookie
 
 
+def remove_inhibitor(cookie):
+  owner = inhibitors.pop(cookie)["owner"]
+  if not any(inhibitor["owner"] == owner for inhibitor in inhibitors.values()):
+    Gio.bus_unwatch_name(owner_watches.pop(owner))
+
+
 def on_method_call(connection, sender, path, interface, method, params, invocation):
   if method == "Inhibit":
     if len(inhibitors) >= MAX_INHIBITORS:
@@ -97,8 +104,14 @@ def on_method_call(connection, sender, path, interface, method, params, invocati
       "reason": str(reason)[:MAX_TEXT],
       "owner": sender,
     }
+    if sender not in owner_watches:
+      # Watch just this unique name, not all bus traffic. Gio also checks whether
+      # the name still exists after subscribing, catching a disconnect in between.
+      owner_watches[sender] = Gio.bus_watch_name_on_connection(
+        connection, sender, Gio.BusNameWatcherFlags.NONE, None, on_owner_vanished,
+      )
     if not publish():
-      del inhibitors[cookie]
+      remove_inhibitor(cookie)
       invocation.return_dbus_error(
         "org.freedesktop.DBus.Error.Failed",
         "idle service disconnected",
@@ -114,7 +127,7 @@ def on_method_call(connection, sender, path, interface, method, params, invocati
     invocation.return_value(None)
     # Only the caller that took an inhibit can release it.
     if inhibitors.get(cookie, {}).get("owner") == sender:
-      del inhibitors[cookie]
+      remove_inhibitor(cookie)
       publish()
 
 
@@ -122,15 +135,11 @@ def on_method_call(connection, sender, path, interface, method, params, invocati
 # mid-video, releases everything it held. Only the unique name vanishing means
 # it disconnected; dropping a well-known name (like an MPRIS name) leaves it
 # connected and inhibiting.
-def on_name_owner_changed(connection, sender, path, interface, signal_name, params):
-  name, old_owner, new_owner = params.unpack()
-  if name != old_owner or new_owner:
-    return
-  gone = [cookie for cookie, inhibitor in inhibitors.items() if inhibitor["owner"] == old_owner]
-  for cookie in gone:
+def on_owner_vanished(connection, owner):
+  Gio.bus_unwatch_name(owner_watches.pop(owner))
+  for cookie in [cookie for cookie, inhibitor in inhibitors.items() if inhibitor["owner"] == owner]:
     del inhibitors[cookie]
-  if gone:
-    publish()
+  publish()
 
 
 def on_name_acquired(connection, name):
@@ -144,6 +153,9 @@ def on_name_lost(connection, name):
     name_owned = False
     if inhibitors:
       inhibitors.clear()
+      for watch in owner_watches.values():
+        Gio.bus_unwatch_name(watch)
+      owner_watches.clear()
       publish()
 
 
@@ -169,15 +181,6 @@ def main():
 
   for path in PATHS:
     connection.register_object(path, INTERFACE, on_method_call)
-  connection.signal_subscribe(
-    "org.freedesktop.DBus",
-    "org.freedesktop.DBus",
-    "NameOwnerChanged",
-    "/org/freedesktop/DBus",
-    None,
-    Gio.DBusSignalFlags.NONE,
-    on_name_owner_changed,
-  )
 
   # Without DO_NOT_QUEUE a replacement shell restarting before the old helper
   # sees its pipe close queues for the name instead of failing to acquire it.
