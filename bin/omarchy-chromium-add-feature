@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Add a feature to --enable-features in the user's Chrome and Chromium flags files
+# omarchy:summary=Add a feature to --enable-features in the user's Chromium-family flags files
 # omarchy:args=<feature>
 # omarchy:hidden=true
 
@@ -38,11 +38,12 @@ add_feature() {
   fi
 }
 
-# Chrome and Chromium each read their own flags file, and one that can't be
-# written doesn't hold back the other. Under ||, set -e is off inside, so each
+# Every Chromium-family browser reads its own flags file, and one that can't be
+# written doesn't hold back the others. Under ||, set -e is off inside, so each
 # write returns its own failure.
 status=0
-for conf in ~/.config/chromium-flags.conf ~/.config/chrome-flags.conf; do
-  add_feature "$conf" || status=$?
+for conf in chromium-flags.conf chrome-flags.conf brave-flags.conf brave-origin-flags.conf \
+  microsoft-edge-stable-flags.conf opera-flags.conf vivaldi-flags.conf vivaldi-stable.conf helium-flags.conf; do
+  add_feature ~/.config/$conf || status=$?
 done
 exit "$status"

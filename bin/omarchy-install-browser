@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Install a supported browser
-# omarchy:args=<chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>
+# omarchy:args=<chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|vivaldi>
 # omarchy:examples=omarchy install browser chromium | omarchy install browser firefox
 
 set -e
@@ -139,8 +139,25 @@ ladybird)
   omarchy-lifecycle-dispatch post-install ladybird
   announce_browser_installed "Ladybird"
   ;;
+vivaldi)
+  echo "Installing Vivaldi..."
+  omarchy-pkg-add vivaldi || exit 1
+
+  # 1Password's browser integration only talks to the browsers it is told
+  # about, and Vivaldi is not one of the ones it knows.
+  as_root mkdir -p /etc/1password
+  if ! grep -qx vivaldi-bin /etc/1password/custom_allowed_browsers 2>/dev/null; then
+    echo vivaldi-bin | as_root tee -a /etc/1password/custom_allowed_browsers >/dev/null
+  fi
+
+  copy_chromium_flags ~/.config/vivaldi-stable.conf
+  omarchy-hook-install post-update "$OMARCHY_PATH/default/vivaldi/vivaldi-post-update" &&
+    "$OMARCHY_PATH/default/vivaldi/vivaldi-post-update"
+  omarchy-lifecycle-dispatch post-install vivaldi
+  announce_browser_installed "Vivaldi"
+  ;;
 *)
-  echo "Usage: omarchy-install-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-install-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|vivaldi>"
   exit 1
   ;;
 esac
