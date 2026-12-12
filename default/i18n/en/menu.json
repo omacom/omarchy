@@ -656,6 +656,9 @@
   "setup.plugin.disable": {
     "label": "Disable Plugin"
   },
+  "setup.plugin.browse": {
+    "label": "Browse Plugins"
+  },
   "setup.plugin.add": {
     "label": "Add Plugin"
   },
