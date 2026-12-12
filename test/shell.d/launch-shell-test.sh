@@ -47,6 +47,29 @@ if [[ $* == *"/startup-cover.qml" ]]; then
   exit 0
 fi
 
+# Stand in for Quickshell's instance registry: list reports the instances of the
+# config it is asked about, the dead ones (no process on the pid in the lock)
+# only with --show-dead, and says so in words when there are none.
+if [[ $1 == "list" ]]; then
+  [[ $* == *--show-dead* || -z ${OMARCHY_TEST_QS_LIST_FAILS:-} ]] || exit 1
+
+  instances=""
+  for lock in "${OMARCHY_TEST_QS_RUNTIME:-}"/quickshell/by-id/*/instance.lock; do
+    read -r config pid <"$lock" 2>/dev/null || continue
+    [[ " $* " == *" -p $config "* ]] || continue
+    [[ $* == *--show-dead* ]] || kill -0 "$pid" 2>/dev/null || continue
+    id=${lock%/instance.lock}
+    instances+="{\"id\": \"${id##*/}\"}"
+  done
+
+  if [[ -n $instances ]]; then
+    jq -s . <<<"$instances"
+  else
+    echo "No running instances."
+  fi
+  exit 0
+fi
+
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
 printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
@@ -55,6 +78,18 @@ printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
+
+# Each launch notes the runtime dirs it starts beside, then registers its own.
+if [[ -n ${OMARCHY_TEST_QS_RUNTIME:-} ]]; then
+  runtime=$OMARCHY_TEST_QS_RUNTIME/quickshell
+  id=shell$launches
+  mkdir -p "$runtime/by-id" "$runtime/by-shell/config"
+  ls "$runtime/by-id" | xargs >>"$OMARCHY_TEST_QS_SEEN"
+  mkdir "$runtime/by-id/$id"
+  printf '%s %s\n' "${*: -1}" "$$" >"$runtime/by-id/$id/instance.lock"
+  ln -s "$runtime/by-id/$id" "$runtime/by-shell/config/$id"
+fi
+
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
 
 if [[ $status == "run" ]]; then
@@ -108,6 +143,7 @@ qs_terminated="$test_tmp/quickshell-terminated"
 hyprctl_misses="$test_tmp/hyprctl-misses"
 cover_log="$test_tmp/cover.log"
 cover_env_log="$test_tmp/cover-env.log"
+qs_seen="$test_tmp/quickshell-seen"
 
 launch_shell() {
   : >"$qs_log"
@@ -115,6 +151,7 @@ launch_shell() {
   : >"$logger_log"
   : >"$cover_log"
   : >"$cover_env_log"
+  : >"$qs_seen"
 
   PATH="$fake_bin:$PATH" \
   HOME="$launch_home" \
@@ -126,6 +163,8 @@ launch_shell() {
   OMARCHY_TEST_QS_LOG="$qs_log" \
   OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
   OMARCHY_TEST_QS_STATUSES="$1" \
+  OMARCHY_TEST_QS_RUNTIME="$launch_runtime" \
+  OMARCHY_TEST_QS_SEEN="$qs_seen" \
   OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
   OMARCHY_TEST_LOGGER_LOG="$logger_log" \
   OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
@@ -194,6 +233,35 @@ launch_shell $'255\n0' || fail "a shell that died on a Wayland error is relaunch
 [[ $(launches) == 2 ]] || fail "the dead shell is relaunched exactly once" "$(<"$qs_log")"
 grep -F 'exited with status 255' "$logger_log" >/dev/null || fail "the relaunch is recorded in the journal"
 pass "a shell that dies without a signal is relaunched"
+
+# Quickshell keeps every exited instance's runtime dir, logs and all: restarts
+# added up, and a crash loop filled the runtime tmpfs until no app could start.
+qs_runtime="$launch_runtime/quickshell"
+sleep 0 &
+exited_pid=$!
+wait "$exited_pid"
+while read -r id config pid; do
+  mkdir -p "$qs_runtime/by-id/$id" "$qs_runtime/by-shell/config"
+  printf '%s %s\n' "$config" "$pid" >"$qs_runtime/by-id/$id/instance.lock"
+  ln -s "$qs_runtime/by-id/$id" "$qs_runtime/by-shell/config/$id"
+done <<EOF
+earlier $shell_root/shell $exited_pid
+running $shell_root/shell $$
+elsewhere $test_tmp/elsewhere $exited_pid
+EOF
+
+launch_shell $'255\n0' || fail "a crashed shell is relaunched"
+[[ $(<"$qs_seen") == $'elsewhere running\nelsewhere running' ]] ||
+  fail "each launch starts with this shell's dead instances gone, the crashed one too" "$(<"$qs_seen")"
+[[ $(ls "$qs_runtime/by-id" | xargs) == "elsewhere running" && $(ls "$qs_runtime/by-shell/config" | xargs) == "elsewhere running" ]] ||
+  fail "the last shell's runtime dir goes with the launcher, and no live or foreign instance's does" "$(ls -R "$qs_runtime")"
+pass "dead instances of the shell leave no runtime dir behind"
+
+# A query that fails names no live instance, which is not the same as none being live.
+OMARCHY_TEST_QS_LIST_FAILS=1 launch_shell '0' || fail "a shell launches when Quickshell cannot list its instances"
+[[ -d $qs_runtime/by-id/running ]] || fail "a failed query removes no runtime dir" "$(ls -R "$qs_runtime")"
+rm -rf "$qs_runtime"
+pass "a live instance keeps its runtime dir when Quickshell cannot say which are live"
 
 launch_shell $'255\n255\n255\n255\n255\n255\n255\n255' && fail "a shell that keeps dying is given up on"
 [[ $(launches) == 6 ]] || fail "relaunches stop after the attempt budget" "$(<"$qs_log")"
