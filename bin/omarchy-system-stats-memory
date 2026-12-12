@@ -59,6 +59,8 @@ IFS='|' read -r models_kib models_note < <(
 
 # Classify processes into Apps (launched app scopes), Shell (compositor, desktop shell, portals, session services),
 # and System (/system.slice, /init.scope) using systemd cgroups, summing RssAnon per process name.
+# The prewarmed browser moves only its main process into an app scope; its renderers, which hold the tabs,
+# stay in omarchy-browser-prewarm.service, so that service counts as an app too.
 # Read each status file with getline so a process exiting mid-scan is skipped rather than aborting awk.
 apps_kib=0 apps_top="" shell_kib=0 shell_top="" sys_kib=0 sys_top=""
 IFS='|' read -r apps_kib apps_top shell_kib shell_top sys_kib sys_top < <(
@@ -95,7 +97,7 @@ IFS='|' read -r apps_kib apps_top shell_kib shell_top sys_kib sys_top < <(
         cg_path = proc_root "/" pid "/cgroup"
         if ((getline cg < cg_path) > 0) {
           close(cg_path)
-          if ((cg ~ /\/app-[^\/]*\.scope$/ && cg !~ /omarchy\\x2d/) || cg ~ /\/app-models\.slice\//) bucket = "app"
+          if ((cg ~ /\/app-[^\/]*\.scope$/ && cg !~ /omarchy\\x2d/) || cg ~ /\/app-models\.slice\// || cg ~ /\/omarchy-browser-prewarm\.service$/) bucket = "app"
           else if (cg ~ /\/user\.slice\//) bucket = "shell"
           else bucket = "sys"
         }
