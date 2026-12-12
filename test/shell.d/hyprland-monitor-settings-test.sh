@@ -30,6 +30,9 @@ hl = {
 
 o = { workspaces = { identities = function() return identities end } }
 
+require("default.hypr.monitors")
+applied = {}
+
 function plug(name, identity, fields)
   fields.name = name
   monitors[#monitors + 1] = fields
@@ -169,6 +172,38 @@ handlers["monitor.added"]({ name = "DP-2" })
 check(#applied == 1 and applied[1].position == "1280x0", "keeps the saved position when it fits")
 ' || fail "monitor settings avoid overlapping positions after swapping displays"
 pass "monitor settings avoid overlapping positions after swapping displays"
+
+printf '%s\t%s\t%s\t%s\t%s\n' "" "1280x0" "2" "" "LG External" >"$settings"
+check_reload() {
+  run_lua "
+$1
+"'
+plug("eDP-1", "Laptop Panel", { width = 2560, height = 1600, scale = 2, x = old_x, y = 0 })
+plug("DP-2", "LG External", { width = 3072, height = 1728, scale = 2, x = 2816, y = 0 })
+hl.monitor({ output = "eDP-1", position = position })
+load_module()
+if automatic then
+  check(applied[1].position == "1280x0", "keeps the saved position when the primary can move automatically")
+else
+  monitors[1].x, monitors[1].width = new_x, new_width or monitors[1].width
+  monitors[2].x = applied[1].position == "auto" and new_x + 1280 or 1280
+  if handlers["config.reloaded"] then handlers["config.reloaded"]() end
+  check(applied[#applied].position == expected, "settles on the correct saved or automatic position in one reload")
+end
+'
+}
+
+failed=0
+check_reload 'old_x = 1536; new_x = 0; position = "0x0"; expected = "1280x0"' ||
+  { printf '%s\n' 'reload did not restore the position freed by the primary'; failed=1; }
+check_reload 'old_x = 0; new_x = 1536; position = "1536x0"; expected = "auto"' ||
+  { printf '%s\n' 'reload left the saved position overlapping the relocated primary'; failed=1; }
+check_reload 'old_x = 0; new_x = 0; new_width = 3840; position = "0x0"; expected = "auto"' ||
+  { printf '%s\n' 'reload did not recheck the primary after its mode changed'; failed=1; }
+check_reload 'old_x = 1536; position = "auto"; automatic = true' ||
+  { printf '%s\n' 'automatically placed primary displaced the saved position'; failed=1; }
+(( failed == 0 )) || fail "monitor restore accounts for explicit and automatic positions on reload"
+pass "monitor restore accounts for explicit and automatic positions on reload"
 
 # Until something is saved, monitors.lua alone decides, GDK_SCALE included.
 rm -f "$settings"

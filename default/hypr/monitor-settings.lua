@@ -10,13 +10,14 @@
 --
 -- Applied while the config loads, after hypr/monitors.lua, so a choice made in
 -- the panel wins over a rule written there and a reload settles on it in one
--- go. Applied again when a monitor arrives, skipping one that already runs as
--- saved, so plugging it back in doesn't reconfigure it for nothing.
+-- go. Rechecked after reload and when a monitor arrives, skipping one that
+-- already runs as saved.
 --
 -- Setting omarchy_monitor_panel_settings = false in hypr/monitors.lua leaves
 -- that file alone in charge, GDK_SCALE included.
 
 local paths = require("default.hypr.paths")
+local configured_position = require("default.hypr.monitors")
 
 local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
 
@@ -55,13 +56,13 @@ local function load()
 end
 
 -- Whether a monitor already runs at its saved mode, position and scale.
-local function matches(monitor, saved)
+local function matches(monitor, saved, position)
   if saved.scale and math.abs((monitor.scale or 0) - saved.scale) > 0.001 then
     return false
   end
 
-  if saved.position then
-    local x, y = saved.position:match("^(-?%d+)x(-?%d+)$")
+  if position and position ~= "auto" then
+    local x, y = position:match("^(-?%d+)x(-?%d+)$")
     if tonumber(x) ~= monitor.x or tonumber(y) ~= monitor.y then
       return false
     end
@@ -90,16 +91,18 @@ local function rule(name, saved)
   return { output = name, mode = saved.mode, position = saved.position, scale = saved.scale, transform = saved.transform }
 end
 
-local function rectangle(monitor, saved)
-  local x, y = monitor.x, monitor.y
+local function rectangle(monitor, saved, position)
+  local x, y
+  if position then
+    local sx, sy = position:match("^(-?%d+)x(-?%d+)$")
+    x, y = tonumber(sx), tonumber(sy)
+  else
+    x, y = monitor.x, monitor.y
+  end
   local width, height = monitor.width, monitor.height
   local scale, transform = monitor.scale, monitor.transform
 
   if saved then
-    if saved.position then
-      local sx, sy = saved.position:match("^(-?%d+)x(-?%d+)$")
-      x, y = tonumber(sx), tonumber(sy)
-    end
     if saved.mode then
       local sw, sh = saved.mode:match("^(%d+)x(%d+)")
       width, height = tonumber(sw), tonumber(sh)
@@ -168,7 +171,11 @@ function M.apply(loading, only)
       local saved = (not only or monitor.name == only) and settings[identities[monitor.name]]
       restoring[monitor.name] = saved
       if not saved or not saved.position then
-        placed[#placed + 1] = rectangle(monitor, saved)
+        local position = configured_position(monitor)
+        -- An automatic output is placed after the fixed ones by Hyprland.
+        if position:match("^(-?%d+)x(-?%d+)$") then
+          placed[#placed + 1] = rectangle(monitor, saved, loading and position or nil)
+        end
       end
     end
   end
@@ -180,14 +187,15 @@ function M.apply(loading, only)
     if saved then
       local spec = rule(monitor.name, saved)
       if saved.position then
-        local rect = rectangle(monitor, saved)
+        local rect = rectangle(monitor, saved, saved.position)
         if rect and overlaps(rect, placed) then
           spec.position = "auto"
         else
           placed[#placed + 1] = rect
         end
       end
-      if loading or spec.position ~= saved.position or not matches(monitor, saved) then
+      if loading or (spec.position == "auto" and configured_position(monitor) ~= "auto")
+          or not matches(monitor, saved, spec.position) then
         hl.monitor(spec)
       end
     end
@@ -206,6 +214,10 @@ function M.update_gdk_scale()
 end
 
 M.apply(true)
+
+hl.on("config.reloaded", function()
+  M.apply(false)
+end)
 
 hl.on("hyprland.start", function()
   M.apply(false)
