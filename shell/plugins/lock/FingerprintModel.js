@@ -1,7 +1,8 @@
-// Back off missing prompts and fast device errors; ordinary mismatches
-// and a full scan window without a finger keep the normal swipe interval.
+// Back off missing prompts and device errors arriving well before pam_fprintd's
+// 30s scan timeout; ordinary mismatches and a full scan window without a
+// finger keep the normal swipe interval.
 var MATCH_RETRY_MS = 250
-var FAST_ERROR_MS = 2000
+var FAST_ERROR_MS = 20000
 var NUDGE_COOLDOWN_MS = 2000
 var IDLE_CLEAR_MS = 32000
 var ERROR_RETRY_BASE_MS = 1000
