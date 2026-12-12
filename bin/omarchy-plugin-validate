@@ -95,6 +95,7 @@ done < <(jq -c '.entryPoints | to_entries[] | .value' "$MANIFEST")
 # tell. First-party plugins are held to the same table in plugins-test.sh; a kind
 # not listed is left alone rather than guessed at.
 for kind_entry_point in \
+  "answers:answers" \
   "bar:bar" \
   "bar-widget:barWidget" \
   "menu:menu" \

@@ -59,6 +59,7 @@ while IFS=: read -r kind entry_point; do
     || fail "validate names the entry point $kind is missing" "$output"
   pass "validate refuses $kind without its $entry_point entry point"
 done <<'KINDS'
+answers:answers
 bar:bar
 bar-widget:barWidget
 menu:menu

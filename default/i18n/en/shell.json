@@ -750,5 +750,9 @@
     "one": "%1 task",
     "other": "%1 tasks"
   },
-  "voice.thinking": "Thinking"
+  "voice.thinking": "Thinking",
+  "menu.answer.hint.number": "Keep typing the calculation…",
+  "menu.answer.copyHint": "Tab to copy",
+  "menu.answer.copied": "Copied",
+  "menu.answer.actionHint": "Tab to run"
 }
