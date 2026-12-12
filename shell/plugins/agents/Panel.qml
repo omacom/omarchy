@@ -3761,7 +3761,7 @@ Panel {
 
   // A starter: its glyph and what it makes, on a soft tile that warms to the
   // accent on hover.
-  component StarterTile: Rectangle {
+  component StarterTile: CornerRectangle {
     id: tile
     signal clicked()
     signal hovered()
