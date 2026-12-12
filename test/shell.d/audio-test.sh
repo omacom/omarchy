@@ -58,6 +58,14 @@ assertEqual(audio.unmatchedMprisStreamLabel('audio-src', players, streams), 'Spo
 assertEqual(audio.streamLabel(streams[1], players, streams), 'Spotify', 'audio labels generic streams from MPRIS')
 assert(audio.streamRepresentsPlayer(streams[1], players[0], players, streams), 'audio links generic streams to active player')
 
+// Browser tabs share an application name; media.name tells them apart.
+const tab = { ready: true, properties: { 'application.name': 'Zen', 'media.name': 'Lo-fi beats - YouTube' } }
+assertEqual(audio.streamDetail(tab, 'Zen'), 'Lo-fi beats - YouTube', 'audio shows the page title under a browser stream')
+assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'Zen', 'media.title': 'Track', 'media.name': 'Page' } }, 'Zen'), 'Track', 'audio prefers media.title over media.name')
+assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'mpv', 'media.name': 'mpv' } }, 'mpv'), '', 'audio drops a media name that repeats the label')
+assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'Game', 'media.name': 'Playback' } }, 'Game'), '', 'audio drops a stock media name')
+assertEqual(audio.streamDetail({ ready: true, properties: { 'application.name': 'Zen', 'media.name': 'Constructor' } }, 'Zen'), 'Constructor', 'audio keeps a title that matches an object property')
+
 // A virtual source is untyped in Quickshell (no audio); PulseAudio's source
 // listing is what names it a source.
 const availability = { virtual_mic: true, 'alsa_input.usb': false }
