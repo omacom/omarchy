@@ -135,6 +135,34 @@ LUA
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
+check_startup_cursor_theme() {
+  local mode="$1" expected="$2" home="$tmpdir/cursor home '$1"
+  mkdir -p "$home/.local/state/omarchy/current/theme"
+  printf 'mode = "%s"\n' "$mode" >"$home/.local/state/omarchy/current/theme/colors.toml"
+
+  OMARCHY_PATH="$ROOT" HOME="$home" XDG_STATE_HOME="$home/.local/state" \
+    CURSOR_EXPECTED="$expected" PATH="$ROOT/bin:$PATH" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local environment = {}
+hl = {
+  env = function(name, value) environment[name] = value end,
+  config = function() end,
+}
+o = {
+  shell_succeeds = function() return false end,
+  shell_quote = function(value) return value end,
+}
+require("default.hypr.envs")
+assert(environment.XCURSOR_THEME == os.getenv("CURSOR_EXPECTED"),
+  "startup cursor should match the current theme mode")
+LUA
+}
+
+check_startup_cursor_theme light capitaine-cursors
+check_startup_cursor_theme dark capitaine-cursors-light
+pass "Hyprland startup chooses the Capitaine cursor variant for the current theme"
+
 fresh_home="$tmpdir/fresh-home"
 mkdir -p "$fresh_home"
 fresh_output=$(run_application_bindings "$fresh_home")
