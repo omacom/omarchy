@@ -466,6 +466,30 @@ Item {
     for (var i = 0; i < windows.length; i++) windows[i].endExternalDrag()
   }
 
+  // The dock takes no keyboard focus, so a click never carries Shift. One
+  // shortcut is pressed and released with the key. Two Shift keys share the
+  // count, capped at two so a repeated press cannot run away, and a reload
+  // of the shell while Shift is already down starts from that.
+  // A bind without locked does not run while the session is locked, so a
+  // press or release in that time never arrives. Drop the count on unlock.
+  property int shiftDown: 0
+  readonly property bool shiftHeld: shiftDown > 0
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked)
+  onSessionLockedChanged: if (!sessionLocked) shiftDown = 0
+
+  // qmllint disable unresolved-type import
+  GlobalShortcut {
+    id: shiftShortcut
+
+    appid: "omarchy"
+    name: "dock.shift"
+    description: "Shift held for the dock"
+    onPressed: root.shiftDown = Math.min(root.shiftDown + 1, 2)
+    onReleased: root.shiftDown = Math.max(0, root.shiftDown - 1)
+    Component.onCompleted: if (shiftShortcut.pressed) root.shiftDown = 1
+  }
+  // qmllint enable unresolved-type
+
   Variants {
     id: docks
     model: Quickshell.screens

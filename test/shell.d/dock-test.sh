@@ -58,6 +58,56 @@ assert(
   dock.isDockWindow(app('xeyes', 7, { hasEntry: false, workspaceId: -99, minimized: true })),
   'dock keeps a minimized window without a desktop entry, so it can come back'
 )
+assertDeepEqual(dock.indicatorMarks([]), { focused: false, marks: [] }, 'dock draws no mark when an app has no window')
+assertDeepEqual(
+  dock.indicatorMarks([{ minimized: true, activated: false }]),
+  { focused: false, marks: [{ minimized: true }] },
+  'dock draws one dim mark when the only window is minimized'
+)
+assertDeepEqual(
+  dock.indicatorMarks([
+    { minimized: true, activated: false },
+    { minimized: false, activated: false }
+  ]),
+  { focused: false, marks: [{ minimized: false }, { minimized: true }] },
+  'dock draws a minimized window after an open one'
+)
+assertDeepEqual(
+  dock.indicatorMarks([
+    { minimized: true, activated: false },
+    { minimized: false, activated: true },
+    { minimized: false, activated: false },
+    { minimized: true, activated: false }
+  ]),
+  { focused: true, marks: [{ minimized: false }, { minimized: false }, { minimized: true }] },
+  'dock orders marks focused, then open, then minimized, and keeps three'
+)
+assertDeepEqual(
+  dock.indicatorMarks([{ minimized: true, activated: true }]),
+  { focused: true, marks: [{ minimized: true }] },
+  'dock keeps a focused minimized window first and dim'
+)
+assertDeepEqual(
+  dock.indicatorMarks([
+    { minimized: true, activated: false },
+    { minimized: false, activated: false },
+    { minimized: false, activated: false },
+    { minimized: false, activated: false },
+    { minimized: false, activated: false }
+  ]),
+  { focused: false, marks: [{ minimized: false }, { minimized: false }, { minimized: false }] },
+  'dock keeps the first three marks in order when four or more windows are open and none is focused'
+)
+assertDeepEqual(
+  dock.markMetrics(36),
+  { thickness: 2, radius: 1, short: 5, long: 11, gap: 3, fromIcon: 3, fromShelf: 4 },
+  'dock mark sizes are whole pixels on a 36px icon'
+)
+assertDeepEqual(
+  dock.markMetrics(48),
+  { thickness: 3, radius: 1.5, short: 6, long: 14, gap: 3, fromIcon: 4, fromShelf: 5 },
+  'dock mark sizes on a 48px icon are the rounded reference'
+)
 assertEqual(dock.dropIndex(2, 0, 40, 6), 2, 'dock keeps a barely dragged app in its slot')
 assertEqual(dock.dropIndex(2, 85, 40, 6), 4, 'dock lands a dragged app as many slots on as the pointer went')
 assertEqual(dock.dropIndex(2, -500, 40, 6), 0, 'dock lands an app dragged past the start in the first slot')
@@ -151,6 +201,18 @@ assertEqual(dock.pickClickWindow('new', [foot[0], foot[2]], 4), -1, 'a click on 
 assertEqual(dock.pickClickWindow('workspace', foot, 4), 2, 'a click on a workspace app brings forward the one on this workspace')
 assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspace app restores a minimized one rather than leaving for another workspace')
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
+const leftButton = 1
+const rightButton = 2
+const middleButton = 4
+const shiftModifier = 0x02000000
+const controlModifier = 0x04000000
+assert(!dock.clickLaunches(leftButton, 0, leftButton, middleButton, shiftModifier), 'a left click without Shift focuses or minimizes')
+assert(dock.clickLaunches(leftButton, 0, leftButton, middleButton, shiftModifier, true), 'a left click opens another window when the dock was told Shift is held')
+assert(!dock.clickLaunches(leftButton, 0, leftButton, middleButton, shiftModifier, false), 'a left click focuses or minimizes when the dock was told Shift is up')
+assert(dock.clickLaunches(leftButton, shiftModifier, leftButton, middleButton, shiftModifier), 'Shift+left click opens another window')
+assert(dock.clickLaunches(leftButton, shiftModifier | controlModifier, leftButton, middleButton, shiftModifier), 'Shift+left click still opens another window when another modifier is held')
+assert(dock.clickLaunches(middleButton, 0, leftButton, middleButton, shiftModifier), 'middle click opens another window')
+assert(!dock.clickLaunches(rightButton, shiftModifier, leftButton, middleButton, shiftModifier), 'Shift+right click is not a new window')
 
 const fs = require('fs')
 const vm = require('vm')
@@ -231,6 +293,29 @@ assertEqual(
   'image://icon/application-x-executable',
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
+
+const dockWindowQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
+function markHandler(name) {
+  const found = dockWindowQml.match(new RegExp(name + ': \\{([\\s\\S]*?)\\n          \\}'))
+  if (!found) fail(name + ' handler is in the dock window')
+  return '(function () {\n' + found[1] + '\n})()'
+}
+const spanAnim = { stops: 0, stop() { this.stops += 1 } }
+const opacityAnim = { stops: 0, stop() { this.stops += 1 } }
+const markPlay = { plays: 0, play() { this.plays += 1 }, playClose() {} }
+vm.runInNewContext(markHandler('onGoalChanged'), { ready: true, span: 6, goal: 6, spanAnim, mark: markPlay, Easing: {} })
+assertEqual(spanAnim.stops, 1, 'dock mark stops the span animation when focus leaves before the length moves')
+assertEqual(markPlay.plays, 0, 'dock mark does not retarget a span that is already at its goal')
+spanAnim.stops = 0
+vm.runInNewContext(markHandler('onGoalChanged'), { ready: true, span: 6, goal: 10, spanAnim, mark: markPlay, Easing: { OutCubic: 0 } })
+assertEqual(spanAnim.stops, 0, 'dock mark leaves a span that still has to change for play() to retarget')
+assertEqual(markPlay.plays, 1, 'dock mark animates a span that is not at its goal yet')
+markPlay.plays = 0
+vm.runInNewContext(markHandler('onGoalOpacityChanged'), {
+  ready: true, shown: 1, goalOpacity: 1, goal: 10, opacityAnim, mark: markPlay, Easing: {}
+})
+assertEqual(opacityAnim.stops, 1, 'dock mark stops the opacity animation when the window state returns before it moves')
+assertEqual(markPlay.plays, 0, 'dock mark does not retarget an opacity that is already at its goal')
 
 JS
 
