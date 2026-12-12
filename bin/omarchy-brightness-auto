@@ -393,6 +393,7 @@ control_session() {
   local monitor="$2"
   shift 2
   local sensors=("$@")
+  local found=()
   local lux=""
   local lux_values=()
   local anchor_lux=""
@@ -471,6 +472,18 @@ control_session() {
         log_state "display mapping changed from $monitor to $mapped_monitor"
         return 1
       fi
+      read -ra found < <(find_sensors) || return 1
+      [[ ${found[0]} == "$kind" ]] || return 1
+      if [[ ${found[*]:1} != "${sensors[*]}" ]]; then
+        sensors=("${found[@]:1}")
+        channels=()
+        for i in "${!sensors[@]}"; do
+          channel="$(find_illuminance_channel "${sensors[i]}")" || return 1
+          channels+=("$channel")
+        done
+        last_raws=()
+        since_sensor_us=$poll_us
+      fi
     fi
     changed=0
     if (( since_sensor_us >= poll_us )); then
@@ -482,7 +495,7 @@ control_session() {
           return 1
         }
         raws+=("$raw")
-        reading_changed "${last_raws[i]}" "$raw" && changed=1
+        reading_changed "${last_raws[i]:-}" "$raw" && changed=1
       done
       if (( changed )); then
         last_raws=("${raws[@]}")

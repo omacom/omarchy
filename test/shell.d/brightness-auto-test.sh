@@ -64,6 +64,35 @@ read -ra found < <(find_sensors "$test_tmp/iio-pair")
 pass "Apple displays follow their brightest sensor"
 
 (
+  iio_root="$test_tmp/hotplug"
+  mkdir -p "$iio_root"
+  add_apple_sensor "$iio_root" 5-1 0 1114 200
+  manual_stamp="$test_tmp/hotplug-manual"
+  brightness=30
+  tick=0
+  select_monitor() { printf 'DP-1\n'; }
+  read_brightness() { printf '%s\n' "$brightness"; }
+  write_brightness() { brightness=$2; }
+  wait_for_tick() {
+    (( ++tick <= 60 )) || return 1
+    case "$tick" in
+      1)
+        add_apple_sensor "$iio_root" 5-2 1 1114 800
+        monitors_changed=1
+        ;;
+      31)
+        (( brightness == 45 )) || fail "a brighter second display raises brightness" "got $brightness%"
+        mv "$iio_root/iio:device1" "$test_tmp/disconnected"
+        monitors_changed=1
+        ;;
+    esac
+  }
+  control_session apple DP-1 "$iio_root/iio:device0"
+  (( brightness == 30 )) || fail "disconnecting the brighter display restores brightness" "got $brightness%"
+)
+pass "Apple sensors follow display changes while the same monitor stays selected"
+
+(
   lux_read_count="$test_tmp/lux-read-count"
   sleep_count="$test_tmp/contention-sleep-count"
   contention_channel="$test_tmp/contention-channel"
