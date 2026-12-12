@@ -76,7 +76,7 @@ Omarchy runs on x86 and aarch64 (ARM). A platform name is the CPU architecture, 
 - `aarch64` - every ARM machine without a family of its own (Raspberry Pis and ARM VMs today)
 - `aarch64-apple` - Apple Silicon Macs
 - `aarch64-qualcomm` - Snapdragon laptops
-- `aarch64-googlebook` - DX13267 / XPS Googlebook (`google,mica`) with ChromeOS firmware (coreboot and Depthcharge); other boards are not qualified
+- `aarch64-googlebook` - DX13267 / XPS Googlebook (`google,mica`) with ChromeOS firmware (coreboot and Depthcharge); other boards are not allowlisted
 - `aarch64-n1x` - NVIDIA N1x laptops
 - `aarch64-gb10` - NVIDIA GB10 desktops (DGX Spark, ASUS Ascent GX10)
 

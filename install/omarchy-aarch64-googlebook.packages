@@ -4,8 +4,9 @@
 # boot images, which omarchy-googlebook-boot builds from the kernel, the device
 # trees and a mkinitcpio initramfs.
 
-# LOCAL DRAFT: do not deploy until the Mica-only boot package is published
-# and hardware-qualified; see docs/googlebook-preparation.md.
+# DRAFT: boot 1-4 and firmware extractor 1-11 are published in edge.
+# Deployment still needs artifact/channel audit and hardware qualification;
+# see docs/googlebook-preparation.md.
 omarchy-googlebook-boot
 
 # Omarchy's kernel and the device trees it boots with.
