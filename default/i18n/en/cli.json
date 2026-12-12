@@ -198,6 +198,7 @@
   "gitSetup.namePrompt": "Full name> ",
   "gpu.enableDedicated": "Enable dedicated GPU and reboot?",
   "gpu.integratedActive": "Running on integrated GPU",
+  "gpu.restoreHybrid": "GPU mode is stuck on Vfio. Return to Hybrid mode and reboot?",
   "gpu.switchToDgpuHint": "Switch to your dedicated GPU in Trigger > Hardware > Switch to dGPU for better gaming performance.",
   "gpu.useIntegrated": "Use only integrated GPU and reboot?",
   "hermes.deleteData": "Also delete ~/.hermes and ~/.config/Hermes (%1: chats, memories, skills, connections and tokens)?",
