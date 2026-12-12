@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from contextlib import ExitStack
 from datetime import datetime
 import difflib
 import json
@@ -10,9 +11,11 @@ import math
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -29,6 +32,7 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
+from . import destructive
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -1368,7 +1372,7 @@ AGENT_SYSTEM_PROMPT = (
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 AGENT_READONLY_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant answering questions from a remote voice session in strict read-only mode. "
+  "You are Omarchy, a fast voice assistant answering questions in strict read-only mode. "
   "Do not modify files or run state-changing commands. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
@@ -1394,16 +1398,26 @@ class DefaultAgentBrain:
     agent_id: str,
     allow_desktop_actions: bool = True,
     cwd: Path | None = None,
+    confirm_destructive_actions: bool = True,
   ) -> None:
     self.agent_id = agent_id
     self.allow_desktop_actions = allow_desktop_actions
     self.cwd = cwd
+    self.confirm_destructive_actions = confirm_destructive_actions
     self.name = f"agent:{agent_id}"
 
-  def _build_command(self, prompt: str, temp_img: Path | None = None) -> list[str] | None:
+  def _build_command(self, prompt: str, temp_img: Path | None, guard_status: Path | None) -> list[str] | None:
     if self.agent_id == "claude" and shutil.which("claude"):
       if self.allow_desktop_actions:
-        return ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
+        cmd = ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
+        if guard_status is not None:
+          hook = shlex.join([sys.executable, destructive.__file__, str(guard_status)])
+          settings = {"hooks": {"PreToolUse": [{
+            "matcher": "Bash",
+            "hooks": [{"type": "command", "command": hook, "timeout": 150, "onFailure": "block"}],
+          }]}}
+          cmd.extend(["--settings", json.dumps(settings)])
+        return cmd
       return [
         "claude",
         "--permission-mode",
@@ -1417,10 +1431,10 @@ class DefaultAgentBrain:
       ]
     if self.agent_id == "codex" and shutil.which("codex"):
       cmd = ["codex", "exec", "--skip-git-repo-check"]
-      if self.allow_desktop_actions:
+      if self.allow_desktop_actions and not self.confirm_destructive_actions:
         cmd.append("--dangerously-bypass-approvals-and-sandbox")
       else:
-        cmd.extend(["--sandbox", "read-only"])
+        cmd.extend(["--sandbox", "read-only", "-c", 'approval_policy="never"'])
       cmd.append("--ephemeral")
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
@@ -1436,35 +1450,41 @@ class DefaultAgentBrain:
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
   ) -> Iterator[str]:
-    sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
-    lines = [sys_prompt, ""]
-    for turn in history[-6:]:
-      role = "User" if turn.get("role") == "user" else "Assistant"
-      lines.append(f"{role}: {turn.get('content', '')}")
-    temp_img: Path | None = None
-    if image_jpeg and self.allow_desktop_actions:
-      fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
-      try:
-        os.fchmod(fd, 0o600)
-        os.write(fd, image_jpeg)
-      finally:
-        os.close(fd)
-      temp_img = Path(tmp_name)
-      lines.append(f"User: {user_text} (A current screenshot of the user's screen is at {temp_img}.)")
-    else:
+    with ExitStack() as cleanup:
+      guard_status = None
+      sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
+      if self.allow_desktop_actions and self.confirm_destructive_actions:
+        if self.agent_id == "claude":
+          guard_status = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="omarchy-voice-confirm-"))) / "status"
+          sys_prompt = AGENT_SYSTEM_PROMPT + " If a tool refuses a command, report it without trying another way."
+        elif self.agent_id == "codex":
+          sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
+      lines = [sys_prompt, ""]
+      for turn in history[-6:]:
+        role = "User" if turn.get("role") == "user" else "Assistant"
+        lines.append(f"{role}: {turn.get('content', '')}")
+      temp_img = None
+      if image_jpeg and self.allow_desktop_actions:
+        fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
+        temp_img = Path(tmp_name)
+        cleanup.callback(temp_img.unlink, missing_ok=True)
+        with os.fdopen(fd, "wb") as image:
+          image.write(image_jpeg)
+        user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
       lines.append(f"User: {user_text}")
-    prompt = "\n".join(lines)
 
-    cmd = self._build_command(prompt, temp_img=temp_img)
-    if cmd is None:
-      if temp_img is not None:
-        temp_img.unlink(missing_ok=True)
-      if self.agent_id not in VOICE_AGENTS:
-        yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
-      else:
-        yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
-      return
+      cmd = self._build_command("\n".join(lines), temp_img, guard_status)
+      if cmd is None:
+        if self.agent_id not in VOICE_AGENTS:
+          yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
+        else:
+          yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
+        return
+      yield from self._stream_command(cmd, cancel_check, guard_status)
 
+  def _stream_command(
+    self, cmd: list[str], cancel_check: Callable[[], bool] | None, guard_status: Path | None,
+  ) -> Iterator[str]:
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
     proc = subprocess.Popen(
       cmd,
@@ -1497,11 +1517,16 @@ class DefaultAgentBrain:
           done_ev.wait(timeout=0.15)
       threading.Thread(target=_cancel_watchdog, daemon=True).start()
     yielded_any = False
+    guard_reply = ""
     try:
       for line in proc.stdout:
         if cancel_check and cancel_check():
           _kill_proc_group(signal.SIGTERM)
           break
+        if guard_status is not None and guard_status.exists():
+          guard_reply = guard_status.read_text(encoding="utf-8")
+          if guard_reply:
+            break
         if line.strip():
           yielded_any = True
         yield line
@@ -1514,9 +1539,14 @@ class DefaultAgentBrain:
         except subprocess.TimeoutExpired:
           _kill_proc_group(signal.SIGKILL)
           proc.wait(timeout=0.5)
-      if temp_img is not None:
-        temp_img.unlink(missing_ok=True)
-    if not yielded_any and proc.returncode and not (cancel_check and cancel_check()):
+    if cancel_check and cancel_check():
+      return
+    if guard_status is not None and guard_status.exists():
+      guard_reply = guard_status.read_text(encoding="utf-8")
+    if guard_reply:
+      yield guard_reply
+      return
+    if not yielded_any and proc.returncode:
       yield f"Sorry, {self.agent_id} couldn't answer that right now."
 
 
@@ -2323,7 +2353,7 @@ def _resolve_default_agent_id() -> str:
   return agent_id
 
 
-def resolve_brain(allow_desktop_actions: bool = True):
+def resolve_brain(allow_desktop_actions: bool = True, confirm_destructive_actions: bool = True):
   """Pick fast local router -> default agent when available; else local text model or default agent."""
   local = discover_local_model()
   router = discover_router_model()
@@ -2332,7 +2362,9 @@ def resolve_brain(allow_desktop_actions: bool = True):
   if router is not None:
     vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
     if agent_id:
-      agent_brain = DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
+      agent_brain = DefaultAgentBrain(
+        agent_id, allow_desktop_actions=allow_desktop_actions, confirm_destructive_actions=confirm_destructive_actions,
+      )
     elif vision_brain is not None:
       agent_brain = vision_brain
     else:
@@ -2351,4 +2383,6 @@ def resolve_brain(allow_desktop_actions: bool = True):
     raise RuntimeError(
       "No voice brain available: start a local text model (`omarchy models use best text`) or sign in to an agent."
     )
-  return DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
+  return DefaultAgentBrain(
+    agent_id, allow_desktop_actions=allow_desktop_actions, confirm_destructive_actions=confirm_destructive_actions,
+  )

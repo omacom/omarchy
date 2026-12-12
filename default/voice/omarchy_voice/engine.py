@@ -311,6 +311,14 @@ def save_voice_preference(voice: str) -> str:
   return chosen
 
 
+def load_confirm_destructive_actions() -> bool:
+  return _load_voice_config().get("confirm_destructive_actions") is not False
+
+
+def save_confirm_destructive_actions(enabled: bool) -> None:
+  _save_voice_pref("confirm_destructive_actions", enabled)
+
+
 def voice_effects_dir() -> Path:
   return voice_config_path().parent / "voice" / "effects"
 
@@ -1446,7 +1454,10 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         client.connect()
         if is_session_locked():
           return 0
-        brain = resolve_brain(allow_desktop_actions=not endpoint.remote)
+        brain = resolve_brain(
+          allow_desktop_actions=not endpoint.remote,
+          confirm_destructive_actions=load_confirm_destructive_actions(),
+        )
         overlay = ShellOverlayBridge(rdir)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
