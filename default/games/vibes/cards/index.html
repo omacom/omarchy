@@ -7,7 +7,7 @@
 <meta name="description" content="Klondike solitaire, draw three">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
-  canvas { display: block; }
+  canvas { display: block; touch-action: pinch-zoom; }
   :root { --line: color-mix(in srgb, var(--foreground) 13%, transparent); --soft: color-mix(in srgb, var(--foreground) 58%, transparent); --tint: var(--accent); }
   #hud { position: fixed; left: 0; right: 0; bottom: 0; height: 42px; box-sizing: border-box; background: var(--background); border-top: 1px solid var(--line); font: 14px sans-serif; user-select: none; }
   #progress { position: absolute; left: 0; top: -1px; height: 2px; width: 0; background: var(--tint); transition: width .2s; }
