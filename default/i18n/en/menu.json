@@ -913,6 +913,9 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
+  "install.ai.desktop.afk": {
+    "label": "AFK Desktop"
+  },
   "install.ai.desktop.amp": {
     "label": "Amp Desktop"
   },

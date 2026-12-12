@@ -842,7 +842,142 @@ fi
 [[ ! -s $launch_log ]] || fail "OpenClaw's agent without the package starts nothing"
 pass "OpenClaw's agent hands a missing command to its launcher only when the package is there"
 
-# Each local model that is set up gets a launcher of its own, and the warm-up
+# AFK ships from its own release rather than one of Omarchy's packages, so
+# choosing it routes through omarchy-install-ai-afk, and it opens the session
+# itself: a prompt and the project go on its command line and it runs inline,
+# where a terminal would only wrap a command that opens a browser tab.
+cat >"$mock_bin/omarchy-install-ai-afk" <<'SH'
+#!/bin/bash
+if [[ $1 == "--check" ]]; then
+  [[ ${OMARCHY_TEST_AFK_INSTALLED:-false} == "true" ]]
+else
+  printf '%s\n' "install-ai-afk $*" >>"$OMARCHY_TEST_STUB_LOG"
+fi
+SH
+cat >"$mock_bin/afk" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
+SH
+chmod +x "$mock_bin/omarchy-install-ai-afk" "$mock_bin/afk"
+
+: >"$inline_log"
+: >"$launch_log"
+: >"$install_history"
+OMARCHY_TEST_AFK_INSTALLED=true omarchy-default-agent afk
+read -r chosen <"$agent_file"
+[[ $chosen == afk ]] || fail "choosing AFK records it as the default agent"
+mapfile -d '' -t inline_args <"$inline_log"
+[[ ${#inline_args[@]} == 3 && ${inline_args[0]} == "open" && ${inline_args[1]} == "--project" ]] ||
+  fail "choosing AFK opens it on the project" "actual: ${inline_args[*]}"
+[[ ! -s $launch_log ]] || fail "AFK runs inline instead of in a terminal"
+[[ ! -s $install_history ]] || fail "AFK never installs as a package"
+pass "choosing AFK uses its own release and opens it in the browser"
+
+
+: >"$inline_log"
+omarchy-agent-prompt "Review this project"
+mapfile -d '' -t inline_args <"$inline_log"
+[[ ${#inline_args[@]} == 4 && ${inline_args[3]} == "Review this project" ]] ||
+  fail "AFK takes the prompt as the task it prefills" "actual: ${inline_args[*]}"
+pass "AFK opens on the prompted task"
+
+: >"$terminal_log"
+OMARCHY_TEST_AFK_INSTALLED=false omarchy-default-agent afk
+mapfile -d '' -t terminal_args <"$terminal_log"
+[[ ${terminal_args[*]} == "omarchy-default-agent --install afk" ]] ||
+  fail "a missing AFK routes through the install terminal"
+pass "a missing AFK routes through the install terminal"
+
+: >"$stub_log"
+: >"$inline_log"
+OMARCHY_TEST_AFK_INSTALLED=false omarchy-default-agent --install afk >/dev/null
+grep -Fx "install-ai-afk --now" "$stub_log" >/dev/null ||
+  fail "installing AFK as default agent installs its release"
+mapfile -d '' -t inline_args <"$inline_log"
+[[ ${#inline_args[@]} -gt 0 && ${inline_args[0]} == "open" ]] ||
+  fail "installing AFK opens it in the browser"
+pass "installing AFK fetches its release and opens it"
+
+# AFK has an installer of its own, so a saved AFK default whose command has
+# gone brings it back through that, where omarchy-install-ai-cli has no package
+# to offer and would leave the launch refused.
+: >"$stub_log"
+: >"$launch_log"
+: >"$terminal_log"
+printf '%s\n' afk >"$agent_file"
+# A launch that fails would still leave the terminal call recorded, so the
+# launch itself has to succeed for the assertions below to mean anything.
+OMARCHY_TEST_MISSING_COMMAND=afk omarchy-agent </dev/null >/dev/null 2>&1 ||
+  fail "launching an AFK that isn't installed succeeds"
+[[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-ai-afk --now && omarchy-agent " ]] ||
+  fail "launching an AFK that isn't installed installs its release first" "$(tr '\0' ' ' <"$terminal_log")"
+[[ ! -s $launch_log ]] || fail "an AFK that isn't installed opens no window before it is"
+pass "a missing AFK reinstalls through its own release, then opens"
+
+if grep -q "install-ai-cli" <<<"$(tr '\0' ' ' <"$terminal_log")"; then
+  fail "a missing AFK never asks omarchy-install-ai-cli for a package"
+fi
+printf '%s\n' claude >"$agent_file"
+
+# AFK can be asked for twice at once - a keypress and a panel click while the
+# command is missing - and both installers stage the command beside it before
+# renaming it into place. Each run stages under its own name, so neither renames
+# a file the other is still writing, or deletes it on the way out.
+installer_bin="$test_tmp/installer-bin"
+installer_home="$test_tmp/installer-home"
+mkdir -p "$installer_bin" "$installer_home"
+payload="$test_tmp/payload"
+mkdir -p "$payload"
+printf '#!/bin/bash\n[[ $1 == "--version" ]] && echo 9.9.9\n' >"$payload/afk"
+chmod +x "$payload/afk"
+tar czf "$test_tmp/asset.tar.gz" -C "$payload" afk
+asset_sha=$(sha256sum "$test_tmp/asset.tar.gz" | cut -d' ' -f1)
+cat >"$installer_bin/curl" <<'SH'
+#!/bin/bash
+out=""
+while (($#)); do
+  case "$1" in
+  -o) out="$2"; shift 2 ;;
+  *) url="$1"; shift ;;
+  esac
+done
+case "${url:-}" in
+*releases/latest) echo '{"tag_name":"9.9.9"}' ;;
+*.sha256) printf '%s  afk-linux-amd64.tar.gz\n' "$AFK_TEST_SHA" >"$out" ;;
+*) cp "$AFK_TEST_ASSET" "$out" ;;
+esac
+SH
+# The copy into place is what two runs race on, so it is slowed to guarantee
+# they overlap there rather than passing by timing.
+cat >"$installer_bin/install" <<'SH'
+#!/bin/bash
+sleep 0.5
+exec /usr/bin/install "$@"
+SH
+chmod +x "$installer_bin/curl" "$installer_bin/install"
+installer_path="$installer_bin:$ROOT/bin:/usr/bin:/bin"
+export AFK_TEST_SHA="$asset_sha" AFK_TEST_ASSET="$test_tmp/asset.tar.gz"
+pids=()
+for run in 1 2; do
+  HOME="$installer_home" PATH="$installer_path" bash "$ROOT/bin/omarchy-install-ai-afk" --now \
+    >"$test_tmp/install-$run.log" 2>&1 &
+  pids+=($!)
+done
+for pid in "${pids[@]}"; do
+  wait "$pid" || fail "one of two AFK installs started at once failed" "$(cat "$test_tmp"/install-*.log)"
+done
+[[ $("$installer_home/.local/bin/afk" --version) == 9.9.9 ]] ||
+  fail "two AFK installs started at once leave a command that runs"
+[[ -z $(find "$installer_home/.local/bin" -name 'afk.*' 2>/dev/null) ]] ||
+  fail "two AFK installs started at once leave a staging copy behind"
+pass "two AFK installs started at once agree on one command"
+
+# Install > AI > Desktop keeps whatever default agent the user already had, so
+# the installer is the only thing that can give AFK somewhere to be clicked.
+[[ -f $installer_home/.local/share/applications/omarchy-agent-afk.desktop ]] ||
+  fail "installing AFK adds its launcher"
+pass "installing AFK leaves a launcher to start it from"
+
 # behind it starts a stopped model before its agent opens.
 applications="$HOME/.local/share/applications"
 icons="$HOME/.local/share/icons/hicolor/scalable/apps"
