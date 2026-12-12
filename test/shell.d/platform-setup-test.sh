@@ -110,7 +110,11 @@ case "$1:$2" in
   mark:first-run-user) touch "$FIRST_RUN_MARKER" ;;
 esac
 SH
-for helper in omarchy-provision-user omarchy-hook-install omarchy-theme-set-splash omarchy-notification-wait; do
+cat >"$first_bin/omarchy-provision-user" <<'SH'
+#!/bin/bash
+exit "${FINALIZATION_STATUS:-0}"
+SH
+for helper in omarchy-hook-install omarchy-theme-set-splash omarchy-notification-wait; do
   printf '#!/bin/bash\nexit 0\n' >"$first_bin/$helper"
 done
 chmod +x "$first_bin"/*
@@ -138,3 +142,9 @@ first_run x86 || fail "x86: first run finishes"
 [[ ! -e $tmp/ran && -e $tmp/first-run-marker ]] || fail "x86: first run runs no platform setup and completes"
 rm -f "$tmp/fail"
 pass "first run runs the platform's user setup, and a failure keeps first run pending"
+
+FINALIZATION_STATUS=23 first_run x86 || fail "x86: first run continues after failed user finalization"
+[[ ! -e $tmp/first-run-marker ]] || fail "x86: a failed finalization keeps first run pending"
+grep -Fq "Failed: finalize user setup (exit code: 23)" "$tmp/home/.local/state/omarchy/first-run.log" ||
+  fail "x86: first run logs the failed user finalization" "$(cat "$tmp/home/.local/state/omarchy/first-run.log")"
+pass "x86: failed user finalization is logged and keeps first run pending"
