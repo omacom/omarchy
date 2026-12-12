@@ -310,3 +310,62 @@ PATH="$net_bin:$PATH" TEST_TMP="$test_tmp" TEST_BATCH_FAIL=1 bash -eE "$net_scri
 (( $(grep -c '^disable ' "$test_tmp/net-systemctl") == 8 )) ||
   fail "network.sh falls back to per-unit disable when batch disable fails" "$(cat "$test_tmp/net-systemctl")"
 pass "network.sh batches systemctl disable with per-unit fallback"
+
+# A dependency of an orphan can still be an optional dependency of an
+# installed package. Let pacman decide which packages are safe to remove.
+export ORPHAN_TEST_DB="$test_tmp/orphan-db"
+orphan_bin="$test_tmp/orphan-bin"
+mkdir -p "$ORPHAN_TEST_DB"/{db,root} "$orphan_bin"
+printf '[options]\nArchitecture = auto\nSigLevel = Never\n' >"$ORPHAN_TEST_DB/pacman.conf"
+
+cat >"$orphan_bin/pacman" <<'STUB'
+#!/bin/bash
+options=(--config "$ORPHAN_TEST_DB/pacman.conf" --dbpath "$ORPHAN_TEST_DB/db" --root "$ORPHAN_TEST_DB/root" --logfile "$ORPHAN_TEST_DB/pacman.log")
+case "$1" in
+  -Q*) exec /usr/bin/pacman "${options[@]}" "$@" ;;
+  -U) exec fakeroot -- /usr/bin/pacman "${options[@]}" --dbonly --noscriptlet "$@" ;;
+  -R*) exec fakeroot -- /usr/bin/pacman "${options[@]}" --noscriptlet "$@" ;;
+  *) exit 2 ;;
+esac
+STUB
+cat >"$orphan_bin/sudo" <<'STUB'
+#!/bin/bash
+[[ $1 != "-n" ]] || exit 1
+exec "$@"
+STUB
+chmod +x "$orphan_bin/pacman" "$orphan_bin/sudo"
+export PATH="$orphan_bin:$ROOT/bin:$PATH"
+
+orphan_fixture_package() {
+  local name=$1
+  shift
+  {
+    printf 'pkgname = %s\npkgver = 1-1\npkgdesc = Orphan cleanup fixture\nsize = 0\narch = any\n' "$name"
+    if (( $# )); then printf '%s\n' "$@"; fi
+  } >"$test_tmp/.PKGINFO"
+  bsdtar -czf "$test_tmp/$name.pkg.tar.gz" -C "$test_tmp" .PKGINFO
+}
+
+orphan_fixture_package app 'optdepend = optional-lib'
+orphan_fixture_package optional-lib
+orphan_fixture_package build-lib
+orphan_fixture_package build-tool 'depend = optional-lib' 'depend = build-lib'
+{
+  pacman -U --noconfirm "$test_tmp/app.pkg.tar.gz"
+  pacman -U --asdeps --noconfirm "$test_tmp/"{build-tool,build-lib,optional-lib}.pkg.tar.gz
+} >"$test_tmp/orphan-log" 2>&1
+
+if OMARCHY_ORPHAN_CLEANUP_NO_PROMPT=1 omarchy-update-orphan-pkgs -y >>"$test_tmp/orphan-log" 2>&1; then
+  fail "orphan cleanup without sudo authorization must fail without prompting" "$(<"$test_tmp/orphan-log")"
+fi
+pacman -Qq build-tool build-lib >/dev/null || fail "orphan cleanup removed packages without cached authorization"
+pass "orphan cleanup can require cached sudo authorization"
+
+omarchy-update-orphan-pkgs -y >>"$test_tmp/orphan-log" 2>&1 ||
+  fail "orphan cleanup failed" "$(<"$test_tmp/orphan-log")"
+pacman -Qq app optional-lib >/dev/null ||
+  fail "orphan cleanup removed an optional dependency still in use" "$(<"$test_tmp/orphan-log")"
+if pacman -Qq build-tool >/dev/null 2>&1 || pacman -Qq build-lib >/dev/null 2>&1; then
+  fail "orphan cleanup left unused build dependencies installed" "$(<"$test_tmp/orphan-log")"
+fi
+pass "orphan cleanup removes unused transitive dependencies and preserves optional dependencies still in use"

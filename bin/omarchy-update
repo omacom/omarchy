@@ -261,7 +261,11 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   aur_updated=1
   if pacman -Qem >/dev/null; then
     if ensure_update_authorization; then
-      omarchy-update-aur-pkgs || aur_updated=0
+      if ! omarchy-update-aur-pkgs; then
+        aur_updated=0
+        # A failed AUR transaction can leave its build dependencies installed.
+        OMARCHY_ORPHAN_CLEANUP_NO_PROMPT=1 omarchy-update-orphan-pkgs -y || true
+      fi
     else
       aur_updated=0
     fi
