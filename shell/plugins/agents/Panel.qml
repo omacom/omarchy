@@ -1495,7 +1495,8 @@ Panel {
     kimi: "kimi",
     muse: "muse",
     opencode: "opencode",
-    qwen: "qwen"
+    qwen: "qwen",
+    vibe: "vibe"
   })
 
   function harnessFor(provider) {
