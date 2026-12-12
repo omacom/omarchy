@@ -869,4 +869,38 @@ start()
 assertEqual(proc.runs[proc.runs.length - 1], '2', 'the pending read follows the newly focused workspace')
 finish('dwindle\n')
 assertEqual(widget.activeMode, 'dwindle', 'the newly focused workspace shows its own layout')
+
+// Per-monitor vs global workspace numbering in the bar widget.
+const scopeHyprland = { workspaces: { values: [
+  { id: 1, monitor: { name: 'eDP-1' } },
+  { id: 6, monitor: { name: 'DP-1' } },
+  { id: 16, monitor: { name: 'DP-1' } },
+  { id: -1, monitor: { name: 'DP-1' } }
+] } }
+const scopeWidget = { slots: 10, block: 1, monitorName: 'DP-1', perMonitorWorkspaces: true, dispatches: [] }
+scopeWidget.dispatch = expression => scopeWidget.dispatches.push(expression)
+for (const name of ['blockOf', 'slotOf', 'workspaceIds', 'focusWorkspace', 'modeGlyph']) {
+  const match = source.match(new RegExp(`\\n  function ${name}\\(([^)]*)\\) \\{([\\s\\S]*?)\\n  \\}`))
+  if (!match) fail(`can extract ${name} from the real widget`)
+  const call = new Function('root', 'Hyprland', match[1], match[2])
+  scopeWidget[name] = value => call(scopeWidget, scopeHyprland, value)
+}
+assertDeepEqual(scopeWidget.workspaceIds(), [11, 12, 13, 14, 15, 16, 6], 'per-monitor bar retains its slots and guests')
+assertEqual(scopeWidget.slotOf(16), 6, 'per-monitor bar labels internal 16 as local 6')
+scopeWidget.focusWorkspace(16)
+assertEqual(scopeWidget.dispatches.pop(), 'o.workspaces.focus(6, "DP-1")', 'per-monitor clicks use the local slot')
+scopeWidget.perMonitorWorkspaces = false
+assertDeepEqual(scopeWidget.workspaceIds(), [1, 2, 3, 4, 5, 6, 16], 'global bar shows shared ids without dropping higher occupied workspaces')
+assertEqual(scopeWidget.slotOf(16), 16, 'global bar never relabels id 16 as 6')
+scopeWidget.focusWorkspace(16)
+assertEqual(scopeWidget.dispatches.pop(), 'hl.dsp.focus({ workspace = "16" })', 'global clicks focus the actual id')
+const labelBinding = source.match(/^\s+text: (.+)$/m)
+if (!labelBinding) fail('can extract the workspace button label binding')
+const label = new Function('root', 'slot', 'shown', 'return ' + labelBinding[1])
+scopeWidget.activeMode = 'scrolling'
+for (const [perMonitor, id, expected] of [[true, 10, '0'], [true, 20, '0'], [true, 16, '6'], [false, 10, '10'], [false, 20, '20'], [false, 16, '16']]) {
+  scopeWidget.perMonitorWorkspaces = perMonitor
+  assertEqual(label(scopeWidget, scopeWidget.slotOf(id), false), expected, `${perMonitor ? 'per-monitor' : 'global'} mode labels inactive workspace ${id}`)
+  assertEqual(label(scopeWidget, scopeWidget.slotOf(id), true), scopeWidget.modeGlyph(scopeWidget.activeMode), 'the shown workspace keeps its layout glyph in either scope')
+}
 JS
