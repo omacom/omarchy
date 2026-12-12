@@ -119,6 +119,8 @@
   "appearance.windows.transparency.glassy": {"icon":"󰂵","label":"Glassy Windows","checked":"[[ $(omarchy-hyprland-window-transparency) == \"glassy\" ]]","action":"omarchy-hyprland-window-transparency glassy"},
   "appearance.windows.one-window-ratio-on": {"icon":"","label":"1-Window Ratio On","when":"! omarchy-hyprland-toggle-enabled single-window-aspect-ratio","action":"omarchy-hyprland-window-single-square-aspect-toggle"},
   "appearance.windows.one-window-ratio-off": {"icon":"","label":"1-Window Ratio Off","when":"omarchy-hyprland-toggle-enabled single-window-aspect-ratio","action":"omarchy-hyprland-window-single-square-aspect-toggle"},
+  "appearance.windows.snapping-on": {"icon":"󰕰","label":"Window Snapping On","when":"! omarchy-hyprland-toggle-enabled window-snapping","action":"omarchy-hyprland-window-snapping-toggle"},
+  "appearance.windows.snapping-off": {"icon":"󰕰","label":"Window Snapping Off","when":"omarchy-hyprland-toggle-enabled window-snapping","action":"omarchy-hyprland-window-snapping-toggle"},
   "appearance.voice-effect": {"icon":"󰍬","label":"Voice Effect"},
   "appearance.voice-effect.halo": {"icon":"󰍬","label":"Eclipse Halo","checked":"[[ \"$(omarchy-voice effect --current)\" == \"halo\" ]]","action":"omarchy-voice effect halo"},
   "appearance.voice-effect.ribbons": {"icon":"󰍬","label":"Harmonic Ribbons","checked":"[[ \"$(omarchy-voice effect --current)\" == \"ribbons\" ]]","action":"omarchy-voice effect ribbons"},
