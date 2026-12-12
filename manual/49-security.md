@@ -123,7 +123,7 @@ Then check each of these:
 - **Windows with BitLocker?** [Suspend BitLocker](#windows-and-bitlocker) before changing anything in your UEFI settings.
 - **Up to date?** Run `omarchy update` and reboot if it asks you to.
 - **TPM 2.0 and IOMMU on?** In your UEFI settings, turn on **TPM 2.0**, the security chip in your computer (often called Intel PTT or AMD fTPM), and **IOMMU**, which fences off what devices can reach in memory (Intel VT-d or AMD-Vi).
-- **Can you clear the Secure Boot keys?** Your UEFI settings must let you. Some laptops, like many Razer Blades, don't, and can't use Secure Boot yet.
+- **Can you clear the Secure Boot keys?** Omarchy may need you to clear them on a first setup. Many Razer Blades lack that option. If a Razer still boots with Limine and has never used Omarchy Secure Boot, setup stops before switching bootloaders. On a Razer already using systemd-boot, setup can proceed if UEFI is in Setup Mode, Omarchy's key is enrolled, or existing sbctl keys are available. Microsoft-certified Secure Boot is planned for a future update.
 - **Still on Limine with an MBR disk?** Before Omarchy can switch to systemd-boot for Secure Boot, the disk holding your EFI system partition must use GPT. The switch stops before making changes if it finds MBR (`dos`).
 - **Which bootloader?** Run `omarchy boot backend`. If it says `limine`, you have to use the menu rather than the steps below, because it first moves your computer to systemd-boot, the bootloader Secure Boot needs. That takes two reboots and can't be undone. The move deletes your older snapshots, and Windows may drop off the boot menu, so make sure your computer's own boot menu can start Windows before you begin.
 

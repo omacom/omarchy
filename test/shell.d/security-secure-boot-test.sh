@@ -401,6 +401,64 @@ fi
   fail "a failed switch check stops before asking"
 pass "Limine moves to systemd-boot as step 1"
 
+# 1b. Protect a first-time Razer setup without blocking switch recovery or keys already in place
+root="$test_dir/razer/root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "rAzEr" >"$root/sys/class/dmi/id/board_vendor"
+out=$(run_case razer FAKE_BACKEND=limine)
+grep -q "Microsoft-certified Secure Boot" <<<"$out" || fail "Razer hears that Microsoft-certified Secure Boot is coming"
+! grep -qE "omarchy-boot-switch|omarchy-boot-secure|omarchy-provision-next-boot|gum confirm" "$test_dir/razer.calls" ||
+  fail "Razer stops before switching, asking or touching Secure Boot"
+
+for capability in setup-mode ca-enrolled sbctl; do
+  root="$test_dir/razer-$capability/root"
+  mkdir -p "$root/sys/class/dmi/id"
+  echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+  status_mode=not-enrolled
+  case $capability in
+    setup-mode) write_efivar "$root" SetupMode 1 ;;
+    ca-enrolled) status_mode=ca-enrolled ;;
+    sbctl)
+      mkdir -p "$root/var/lib/sbctl/keys/"{PK,KEK}
+      touch "$root/var/lib/sbctl/keys/"{PK/PK.key,KEK/KEK.key}
+      ;;
+  esac
+  out=$(run_case "razer-$capability" FAKE_STATUS_MODE="$status_mode" FAKE_CONFIRM_ANSWERS=yes,no)
+  grep -qx "omarchy-boot-secure enable --yes" "$test_dir/razer-$capability.calls" ||
+    fail "systemd-boot Razer with $capability can proceed to enable Secure Boot" "$out"
+done
+
+root="$test_dir/razer-needs-keys/root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+out=$(run_case razer-needs-keys)
+grep -q "Secure Boot setup stopped on this Razer laptop" <<<"$out" || fail "Razer without ready keys explains why setup stopped"
+! grep -qE "omarchy-boot-secure enable|omarchy-system|gum confirm" "$test_dir/razer-needs-keys.calls" ||
+  fail "systemd-boot Razer without ready keys stops before prompting, enabling or rebooting"
+
+root="$test_dir/razer-enabled/root"
+mkdir -p "$root/sys/class/dmi/id" "$root/var/lib/omarchy/boot"
+echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+out=$(run_case razer-enabled FAKE_STATUS_MODE=pass)
+grep -q "Secure Boot is active" <<<"$out" || fail "a Razer with Secure Boot already on can still manage it"
+
+root="$test_dir/razer-promoted/root"
+mkdir -p "$root/sys/class/dmi/id" "$root/var/lib/omarchy/boot"
+echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+printf 'phase=promoted\ntrial_boot_id=boot-id-1\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case razer-promoted FAKE_BACKEND=systemd-boot FAKE_CONFIRM_ANSWERS=no)
+grep -q "Reboot once more to finish the switch" <<<"$out" || fail "a Razer partway through the switch still hears how to finish it"
+
+root="$test_dir/razer-trial-failed/root"
+mkdir -p "$root/sys/class/dmi/id" "$root/var/lib/omarchy/boot"
+echo "Razer" >"$root/sys/class/dmi/id/sys_vendor"
+printf 'phase=trial-failed\nnotice_key=trialFailed\n' >"$root/var/lib/omarchy/boot/state"
+out=$(run_case razer-trial-failed FAKE_BACKEND=limine)
+grep -q "Run omarchy-boot-switch revert to clean up" <<<"$out" || fail "a Razer that fell back still gets cleanup guidance"
+! grep -q "Try again below" <<<"$out" || fail "a blocked Razer is not sent to retry a failed switch"
+pass "Razer first-time setup preserves prepared systems and switch recovery"
+
 # 2. Switch mid-flight (trial on limine AND the trial boot on systemd-boot) prompts reboot; missing state delegates to --check
 root="$test_dir/trial-limine/root"
 mkdir -p "$root/var/lib/omarchy/boot"

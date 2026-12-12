@@ -44,6 +44,25 @@ is_asus() {
   return 1
 }
 
+razer_first_secure_boot_setup() {
+  [[ -z $(state_get secure_boot) ]] || return 1
+  local f
+  for f in sys_vendor board_vendor; do
+    if [[ -r $DMI_DIR/$f ]] && [[ $(<"$DMI_DIR/$f") == *[Rr][Aa][Zz][Ee][Rr]* ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+explain_razer_secure_boot() {
+  printf '\033[1mSecure Boot setup stopped on this Razer laptop\033[0m\n\n'
+  echo "Omarchy needs to enroll its own key. Many Razer Blades don't have a UEFI"
+  echo "setting to clear the existing Secure Boot keys."
+  echo ""
+  echo "Microsoft-certified Secure Boot is planned for a future update."
+}
+
 vendor_bios_guidance() {
   local f v
   for f in sys_vendor board_vendor; do
@@ -564,6 +583,10 @@ handle_setup() {
   fi
 
   if [[ -z $ready_reason ]]; then
+    if razer_first_secure_boot_setup; then
+      explain_razer_secure_boot
+      return 0
+    fi
     printf '\033[1mEnter UEFI Setup Mode\033[0m\nClear Secure Boot keys in firmware so Omarchy can enroll its Root CA.\n\n'
     require_bitlocker_ready "$win"
     gum style --border normal --padding "0 2" --width 80 "$(vendor_bios_guidance)"
@@ -629,8 +652,8 @@ switch_to_systemd_boot() {
   echo "  • Snapshots taken before the switch finishes are deleted."
   echo "  • Other systems in the boot menu may leave it (the check below names them)."
   echo "    Make sure your computer's own boot menu can start them first."
-  echo "  • Your UEFI settings must let you clear the Secure Boot keys. Some laptops,"
-  echo "    like many Razer Blades, can't, and can't use Secure Boot yet."
+  echo "  • Your UEFI settings must let you clear the Secure Boot keys. Some laptops"
+  echo "    can't, and can't use Secure Boot yet."
   echo "  • Two reboots finish it. If the first doesn't come up, a reset brings back Limine."
   echo ""
 
@@ -707,7 +730,11 @@ trial-failed)
     exit 1
   fi
   echo "The systemd-boot trial didn't come up. This boot came from Limine, which keeps working."
-  echo "Try again below, or run omarchy-boot-switch revert to clean up."
+  if razer_first_secure_boot_setup; then
+    echo "Run omarchy-boot-switch revert to clean up."
+  else
+    echo "Try again below, or run omarchy-boot-switch revert to clean up."
+  fi
   echo ""
   ;;
 promoted)
@@ -757,6 +784,11 @@ promoted)
 esac
 
 if [[ $(omarchy-boot-backend) != "systemd-boot" ]]; then
+  # Stop before the irreversible switch on a Razer with no Secure Boot history.
+  if razer_first_secure_boot_setup; then
+    explain_razer_secure_boot
+    exit 0
+  fi
   switch_to_systemd_boot
   exit 0
 fi
