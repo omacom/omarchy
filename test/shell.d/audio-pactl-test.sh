@@ -535,3 +535,24 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+# Product SKU matching in sku_matches ignores case across locales.
+(
+  source <(sed -n '/^sku_matches()/,/^}/p' "$ROOT/bin/omarchy-audio-tuning")
+  cat() {
+    if [[ ${1:-} == /sys/class/dmi/id/product_sku ]]; then
+      echo "SKU-INTEL-1"
+    else
+      command cat "$@"
+    fi
+  }
+
+  LC_ALL=C sku_matches "sku-intel-1" || fail "sku_matches matches SKU in C locale"
+
+  if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+    LC_ALL=$tr_locale sku_matches "sku-intel-1" || fail "sku_matches matches SKU in Turkish locale"
+    pass "sku_matches matches product SKU across locales"
+  else
+    skip "Turkish locale not available for sku_matches test"
+  fi
+)

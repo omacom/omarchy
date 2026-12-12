@@ -109,6 +109,7 @@ EOF
 # not yet deleted. Extension ids are case-insensitive. Without a registry the
 # editor is asked after all.
 extension_installed() {
+  local LC_ALL=C
   local editor_cmd="$1"
   local ext_base="$2"
   local extension="$3"
@@ -117,7 +118,7 @@ extension_installed() {
   local relative
 
   if [[ ! -f $extensions_file ]]; then
-    "$editor_cmd" --list-extensions 2>/dev/null | grep -Fixq "$extension"
+    "$editor_cmd" --list-extensions 2>/dev/null | LC_ALL=C grep -Fixq "$extension"
     return
   fi
 

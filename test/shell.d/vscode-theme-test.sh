@@ -120,3 +120,20 @@ chmod +x "$SKIP_BIN/omarchy-toggle-enabled"
 EDITOR_PROBE_LOG="$TEST_HOME/editor-probes.log" PATH="$SKIP_BIN:$FAKE_BIN:$ROOT/bin:$PATH" HOME="$TEST_HOME" \
   "$ROOT/bin/omarchy-theme-set-vscode" || fail "VS Code theme sync succeeds when the last editor is skipped by its toggle"
 pass "VS Code theme sync succeeds when the last editor is skipped by its toggle"
+
+# Extension ID matching in extension_installed matches ASCII case across locales.
+source <(sed -n '/^extension_installed()/,/^}/p' "$ROOT/bin/omarchy-theme-set-vscode")
+ext_test_dir="$TEST_HOME/ext-locale"
+mkdir -p "$ext_test_dir/ibm.hackerman-omarchy-1.0.0"
+printf '[{"identifier":{"id":"ibm.hackerman-omarchy"},"version":"1.0.0","relativeLocation":"ibm.hackerman-omarchy-1.0.0"}]\n' >"$ext_test_dir/extensions.json"
+
+LC_ALL=C extension_installed "code" "$ext_test_dir" "IBM.hackerman-omarchy" ||
+  fail "extension_installed matches uppercase ID in C locale"
+
+if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+  LC_ALL=$tr_locale extension_installed "code" "$ext_test_dir" "IBM.hackerman-omarchy" ||
+    fail "extension_installed matches uppercase ID in Turkish locale"
+  pass "extension_installed matches uppercase ID across locales"
+else
+  skip "Turkish locale not available for extension_installed test"
+fi
