@@ -307,4 +307,46 @@ lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
 
+// idle.lockScreensaver: an idle lock starts the screensaver in place of turning
+// the displays off, and a wake takes it down once, not on every pointer motion.
+const runBlankFn = serviceQml.match(/function runBlank\(\) \{[\s\S]*?\n  \}/)[0]
+const runWakeFn = serviceQml.match(/function runWake\(delayMs\) \{[\s\S]*?\n  \}/)[0]
+function lockScreensaverService(lockScreensaver) {
+  const proc = () => ({ starts: 0, get running() { return false }, set running(on) { if (on) this.starts += 1 } })
+  const ctx = {
+    lockScreensaver,
+    lockScreensaverShown: false,
+    lockRequested: true,
+    fingerprintPaused: false,
+    blankProcess: proc(),
+    lockScreensaverProcess: proc(),
+    lockScreensaverStopProcess: proc(),
+    wakeProcess: proc(),
+    fingerprintResumeTimer: { running: false },
+    idleBlankTimer: { resumeMs: 15000 },
+    FingerprintModel: { spannedSleep: () => false },
+    pauseFingerprint() {},
+    armBlankTimer() {},
+    resumeFingerprint() {},
+    nudgeFingerprint() {}
+  }
+  require('vm').runInNewContext(`${runBlankFn}\n${runWakeFn}\nthis.runBlank = runBlank\nthis.runWake = runWake`, ctx)
+  return ctx
+}
+
+let saver = lockScreensaverService(true)
+saver.runBlank()
+assertEqual(saver.lockScreensaverProcess.starts, 1, 'an idle lock with lockScreensaver starts the screensaver')
+assertEqual(saver.blankProcess.starts, 0, 'an idle lock with lockScreensaver leaves the displays on')
+saver.runWake()
+saver.runWake()
+saver.runWake()
+assertEqual(saver.lockScreensaverStopProcess.starts, 1, 'a wake stops the screensaver once, not on every motion')
+
+saver = lockScreensaverService(false)
+saver.runBlank()
+saver.runWake()
+assertEqual(saver.blankProcess.starts, 1, 'an idle lock without lockScreensaver blanks the displays')
+assertEqual(saver.lockScreensaverProcess.starts + saver.lockScreensaverStopProcess.starts, 0, 'an idle lock without lockScreensaver runs no screensaver')
+
 JS
