@@ -629,6 +629,18 @@ deferred.shift()()
 assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
 
+const runUpdateSrc = mainSourceForUpdate.match(/function runUpdate\(kind, agentIds\) \{[\s\S]*?\n  \}/)[0]
+const runningUpdate = { pendingUpdateKind: 'scheduled-limits', updateProcess: { running: true } }
+runningUpdate.root = runningUpdate
+const runUpdate = new Function('with (this) { ' + runUpdateSrc + '\nreturn runUpdate }').call(runningUpdate)
+runUpdate('limits')
+assertEqual(runningUpdate.pendingUpdateKind, 'limits', 'a limits refresh after sign-in supersedes a scheduled rerun')
+runUpdate('scheduled-limits')
+assertEqual(runningUpdate.pendingUpdateKind, 'limits', 'a scheduled refresh leaves a queued explicit refresh intact')
+runningUpdate.pendingUpdateKind = 'scheduled'
+runUpdate('limits')
+assertEqual(runningUpdate.pendingUpdateKind, 'normal', 'sign-in keeps a queued full refresh and makes it explicit')
+
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.
 const signInProvidersSrc = source.match(/readonly property var signInProviders: (\[[\s\S]*?\n  \])/)[1]
