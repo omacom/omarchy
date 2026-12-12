@@ -24,9 +24,6 @@ Item {
   // and click still reaches the lock, and the first one takes it down.
   readonly property bool lockScreensaver: !!(shell && shell.shellConfig && shell.shellConfig.idle
     && shell.shellConfig.idle.lockScreensaver === true)
-  // Set while a screensaver may be up over the lock, so a wake only spawns the
-  // stop when there is something to stop, not on every pointer motion.
-  property bool lockScreensaverShown: false
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -286,10 +283,9 @@ Item {
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
-    if (lockScreensaverShown) {
-      lockScreensaverShown = false
-      lockScreensaverStopProcess.running = true
-    }
+    // The launch execs the screensaver, so stopping the process cancels a
+    // launch still on its way as well as a screensaver already up.
+    if (lockScreensaverProcess.running) lockScreensaverProcess.running = false
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
@@ -386,7 +382,6 @@ Item {
   function runBlank() {
     pauseFingerprint()
     if (lockScreensaver) {
-      lockScreensaverShown = true
       if (!lockScreensaverProcess.running) lockScreensaverProcess.running = true
     } else if (!blankProcess.running) {
       blankProcess.running = true
@@ -874,12 +869,13 @@ Item {
   Process {
     id: lockScreensaverProcess
     command: ["bash", "-c", "omarchy-brightness-keyboard off; if omarchy-toggle-enabled screensaver-off; then omarchy-brightness-display off; else exec omarchy-launch-screensaver force; fi"]
+    onExited: if (!lockScreensaverCursorProcess.running) lockScreensaverCursorProcess.running = true
   }
 
-  // The screensaver hides the cursor, and a killed one leaves it hidden.
+  // The screensaver hides the cursor, and a stopped one can leave it hidden.
   Process {
-    id: lockScreensaverStopProcess
-    command: ["bash", "-c", "if pkill -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver'; then hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1; fi; true"]
+    id: lockScreensaverCursorProcess
+    command: ["hyprctl", "eval", "hl.config({ cursor = { invisible = false } })"]
   }
 
   Timer {
