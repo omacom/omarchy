@@ -69,12 +69,16 @@ start_gadget() {
 }
 
 stop_gadget() {
+  local udc status=0
   systemctl stop serial-getty@ttyGS0.service 2>/dev/null || true
   ip addr del 192.168.77.2/30 dev usb0 2>/dev/null || true
   ip link set usb0 down 2>/dev/null || true
 
   if [[ -e $G/UDC ]]; then
-    printf '' > "$G/UDC" 2>/dev/null || true
+    udc=$(<"$G/UDC") || status=1
+    if [[ -n $udc ]]; then
+      printf '\n' >"$G/UDC" || status=1
+    fi
   fi
   rm -f "$G/configs/c.1/acm.usb0" "$G/configs/c.1/ecm.usb0" 2>/dev/null || true
   rmdir "$G/configs/c.1/strings/0x409" "$G/configs/c.1" \
@@ -85,7 +89,10 @@ stop_gadget() {
   if [[ -w $XRUSB/dynamic_mode ]]; then
     echo 1 > "$XRUSB/dynamic_mode" 2>/dev/null || true
   fi
-  echo "loa-usb: unbound gadget (dual-role active)"
+  if (( status == 0 )); then
+    echo "loa-usb: unbound gadget (dual-role active)"
+  fi
+  return "$status"
 }
 
 status_gadget() {
@@ -103,13 +110,27 @@ case "${1:-start}" in
   start) start_gadget ;;
   stop) stop_gadget ;;
   enable)
-    mkdir -p /etc/loa
-    touch "$FLAG"
-    systemctl start loa-usb-gadget.service 2>/dev/null || start_gadget
+    mkdir -p /etc/loa || exit 1
+    created_flag=false
+    if [[ ! -e $FLAG ]]; then
+      touch "$FLAG" || exit 1
+      created_flag=true
+    fi
+    if ! systemctl start loa-usb-gadget.service; then
+      if $created_flag; then
+        rm -f "$FLAG"
+      fi
+      exit 1
+    fi
     ;;
   disable)
-    systemctl stop loa-usb-gadget.service 2>/dev/null || stop_gadget
-    rm -f "$FLAG"
+    rm -f "$FLAG" || exit 1
+    status=0
+    systemctl stop loa-usb-gadget.service || status=1
+    if [[ -d $G ]]; then
+      stop_gadget || status=1
+    fi
+    exit "$status"
     ;;
   status) status_gadget ;;
   *)

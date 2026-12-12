@@ -179,3 +179,47 @@ run_loader
 cmp -s "$firmware_path" <(printf '%s' /usr/lib/firmware) ||
   fail "XRING sets the default firmware path without a trailing newline"
 pass "XRING sets the default firmware path without a trailing newline"
+
+usb="$test_tmp/usb-gadget"
+gadget="$test_tmp/usb-gadget.sh"
+mkdir -p "$usb/config/loa" "$usb/etc"
+sed -e "s|/config/usb_gadget|$usb/config|g" \
+    -e "s|/etc/loa|$usb/etc|g" \
+    -e "s|/sys/devices/platform/soc/cc500000.xr_usb|$usb/controller|" \
+    "$ROOT/default/android/xring-o3/usr/lib/loa/usb-gadget.sh" >"$gadget"
+
+run_gadget() {
+  bash -c '
+    systemctl() {
+      [[ $1 == "stop" ]] || return 1
+      return "${STOP_STATUS:-0}"
+    }
+    ip() { :; }
+    source "$@"
+  ' bash "$gadget" "$1"
+}
+
+printf '%s\n' fake-udc >"$usb/config/loa/UDC"
+if run_gadget enable; then
+  fail "USB gadget enable must fail when systemd refuses the start"
+fi
+[[ ! -e $usb/etc/usb-gadget.enabled ]] ||
+  fail "USB gadget enable must not keep the opt-in after a failed start"
+pass "XRING USB gadget respects a refused service start"
+
+touch "$usb/etc/usb-gadget.enabled"
+run_gadget disable
+[[ ! -e $usb/etc/usb-gadget.enabled ]] &&
+  cmp -s "$usb/config/loa/UDC" <(printf '\n') ||
+  fail "XRING USB gadget disable must unbind even when the unit is inactive"
+pass "XRING USB gadget disable unbinds an inactive unit's gadget"
+
+printf '%s\n' fake-udc >"$usb/config/loa/UDC"
+touch "$usb/etc/usb-gadget.enabled"
+if STOP_STATUS=1 run_gadget disable; then
+  fail "XRING USB gadget disable must report a failed service stop"
+fi
+[[ ! -e $usb/etc/usb-gadget.enabled ]] &&
+  cmp -s "$usb/config/loa/UDC" <(printf '\n') ||
+  fail "XRING USB gadget disable must unbind even when systemd refuses the stop"
+pass "XRING USB gadget disable still attempts unbind after a refused service stop"
