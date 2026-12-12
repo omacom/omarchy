@@ -417,6 +417,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeByHand', 'closeTargetFor', 'nextHoldInterval',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -450,6 +451,8 @@ function newCapacityScope() {
       md5: value => require('node:crypto').createHash('md5').update(value).digest('hex') },
     Style: { space: n => n, duration: n => n },
     departureDeadline: { running: false, start() {}, restart() {} },
+    closeRun: { running: false, restart() { this.running = true } },
+    get closingByHand() { return this.closeRun.running },
     holding: () => s.pointerHolding === true,
     snapshot: () => ({}), deckHeight: 0, retarget: () => {}, land: () => {}, layout: { placements: {} },
   }
@@ -892,6 +895,45 @@ for (const held of [true, false]) { // Capacity: at most 100 live senders, held 
   assert.equal(updated.tracked, false)
   assert.equal(s.actionsOf(key).length, 0)
   assert.equal(s.liveCount(), 99)
+}
+
+{ // Pressing the close mark closes; pressing a body opens, until a close by
+  // hand starts a run, in which every press on the deck closes one card and
+  // none opens: the card that slid up under the pointer gets the next click.
+  const s = newCapacityScope()
+  const n = [1, 2, 3].map(i => s.fakeNotification(i, 'Crash ' + i))
+  n.forEach(x => s.handleNotification(x))
+  s.drainCallLater()
+  assert.equal(s.toasts.count, 3)
+  const keys = [3, 2, 1].map(i => s.keyForOriginal(i))
+  assert.equal(s.closeTargetFor(keys[0], false), '', 'a body press outside a run opens the card')
+  assert.equal(s.closeTargetFor('', false), '', 'a gap outside a run closes nothing')
+  assert.equal(s.closeTargetFor(keys[0], true), keys[0], 'a press on the close mark closes its card')
+  assert.equal(s.closeByHand(''), false)
+  assert.equal(s.closingByHand, false)
+
+  assert.equal(s.closeByHand(s.closeTargetFor(keys[0], true)), true)
+  assert.equal(s.closingByHand, true, 'closing by hand starts a run')
+  assert.equal(s.leaving[keys[0]], 'dismissed')
+  assert.equal(s.closeTargetFor(keys[1], false), keys[1], 'mid-run, a press on the next card closes it')
+  assert.equal(s.closeTargetFor('', false), keys[1], 'mid-run, a press between cards closes the newest live one')
+  s.closeByHand(s.closeTargetFor(keys[1], false))
+  assert.equal(s.leaving[keys[1]], 'dismissed')
+  assert.equal(s.closeTargetFor('', false), keys[2], 'cards on their way out are skipped')
+
+  s.closeRun.running = false
+  assert.equal(s.closeTargetFor(keys[2], false), '', 'after the run a body press opens the card again')
+  assert.equal(s.leaving[keys[2]], undefined)
+}
+
+{ // A held close mark repeats after a pause long enough for a click to stay
+  // one close, then speeds up to a floor.
+  const s = newCapacityScope()
+  const steps = [350]
+  while (steps.length < 20) steps.push(s.nextHoldInterval(steps[steps.length - 1]))
+  assert.equal(steps[1], 160)
+  for (let i = 2; i < steps.length; i++) assert.ok(steps[i] <= steps[i - 1], 'never slows down')
+  assert.equal(steps[steps.length - 1], 25, 'settles at 25 ms')
 }
 
 for (const held of [true, false]) { // A cancelled pending card frees exactly one slot.
