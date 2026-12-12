@@ -8,7 +8,7 @@ fi
 if [[ $(omarchy-boot-backend) == "none" ]]; then
   sudo mkinitcpio -P </dev/null
 else
-  sudo omarchy-boot-rebuild </dev/null
+  sudo omarchy-boot-rebuild --verify-limine </dev/null
 fi || {
   echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting."
   exit 1

@@ -123,8 +123,8 @@ fi
 SH
 chmod +x "$test_tmp/bin/limine-mkinitcpio"
 
-BOOT_BACKEND=limine rebuild || fail "Limine reports a completed rebuild" "$(cat "$test_tmp/out")"
-if BOOT_BACKEND=limine LIMINE_ENTRY_ERROR=1 rebuild; then
+BOOT_BACKEND=limine rebuild --verify-limine || fail "Limine reports a completed rebuild" "$(cat "$test_tmp/out")"
+if BOOT_BACKEND=limine LIMINE_ENTRY_ERROR=1 rebuild --verify-limine; then
   fail "a successful build with an entry copy error fails the rebuild" "$(cat "$test_tmp/out")"
 fi
 pass "a Limine entry copy error makes omarchy-boot-rebuild fail despite successful generation"

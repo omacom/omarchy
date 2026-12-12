@@ -154,7 +154,7 @@ if image_boot_owed || [[ -e $omarchy_image_boot_rebuild || $(initramfs_inputs) !
   if [[ $(omarchy-boot-backend) == none ]]; then
     mkinitcpio -P </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
   else
-    omarchy-boot-rebuild </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
+    omarchy-boot-rebuild --verify-limine </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
   fi || fail "Initramfs rebuild failed (see $OMARCHY_INSTALL_LOG_FILE); the next run retries it"
   # The new image must be on disk before the queue that owes it is cleared.
   sync || fail "could not flush the rebuilt initramfs to disk"
