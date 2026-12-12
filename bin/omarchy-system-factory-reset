@@ -36,6 +36,7 @@ set -euo pipefail
 
 PROVISIONING_DIR=/var/lib/omarchy/provisioning
 PACKAGED_PATH=/usr/bin/omarchy-system-factory-reset
+PACKAGED_FINISH_PATH=/usr/bin/omarchy-system-factory-reset-finish
 # sudo drops OMARCHY_PATH from the environment, and omarchy-i18n, which
 # supplies every line of the prompts below, needs it there.
 export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
@@ -398,6 +399,153 @@ cleanup() {
 }
 trap cleanup EXIT
 
+canonical_fstab_source() {
+  local src="$1" val uuid resolved
+  case $src in
+    UUID=*) val=${src#UUID=}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    /dev/disk/by-uuid/*) val=${src#/dev/disk/by-uuid/}; printf 'uuid:%s\n' "${val,,}"; return 0 ;;
+    PARTUUID=*) val=${src#PARTUUID=}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
+    /dev/disk/by-partuuid/*) val=${src#/dev/disk/by-partuuid/}; printf 'partuuid:%s\n' "${val,,}"; return 0 ;;
+    LABEL=*) printf 'label:%s\n' "${src#LABEL=}"; return 0 ;;
+    /dev/disk/by-label/*) printf 'label:%s\n' "${src#/dev/disk/by-label/}"; return 0 ;;
+    PARTLABEL=*) printf 'partlabel:%s\n' "${src#PARTLABEL=}"; return 0 ;;
+    /dev/disk/by-partlabel/*) printf 'partlabel:%s\n' "${src#/dev/disk/by-partlabel/}"; return 0 ;;
+  esac
+
+  if [[ $src == /dev/* && -e $src ]]; then
+    uuid=$(blkid -o value -s UUID "$src" 2>/dev/null || true)
+    if [[ -n $uuid ]]; then
+      printf 'uuid:%s\n' "${uuid,,}"
+      return 0
+    fi
+    resolved=$(readlink -f "$src" 2>/dev/null || true)
+    if [[ -n $resolved ]]; then
+      printf '%s\n' "$resolved"
+      return 0
+    fi
+  fi
+
+  printf '%s\n' "$src"
+}
+
+# Top-level Btrfs subvolumes referenced by an fstab, decoding fstab octal
+# escapes (such as \040 for space) and resolving subvolid= entries via btrfs.
+fstab_top_subvolumes() {
+  local fstab="$1" top="$2"
+  [[ -r $fstab ]] || return 0
+
+  local top_uuid=""
+  top_uuid=$(findmnt -M "$top" -no UUID 2>/dev/null || true)
+  [[ -z $top_uuid ]] || top_uuid="uuid:${top_uuid,,}"
+
+  local -a entries=() subvol_ids=()
+  local root_id="" line src mnt kind val canon_src
+  mapfile -t entries < <(awk '
+    function unescape(s,    out, i, c, oct) {
+      out = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" && substr(s, i + 1, 3) ~ /^[0-7][0-7][0-7]$/) {
+          oct = substr(s, i + 1, 3)
+          out = out sprintf("%c", substr(oct, 1, 1) * 64 + substr(oct, 2, 1) * 8 + substr(oct, 3, 1))
+          i += 3
+        } else {
+          out = out c
+        }
+      }
+      return out
+    }
+    /^[[:space:]]*#/ || NF < 4 { next }
+    $3 == "btrfs" {
+      if ($2 == "/") printf "%s\t/\troot\t\n", $1
+      n = split($4, opts, ",")
+      for (i = 1; i <= n; i++) {
+        if (opts[i] ~ /^subvol=/) {
+          val = unescape(substr(opts[i], 8))
+          sub(/^\//, "", val)
+          sub(/\/.*$/, "", val)
+          if (val != "") printf "%s\t%s\tname\t%s\n", $1, $2, val
+        } else if (opts[i] ~ /^subvolid=[0-9]+$/) {
+          printf "%s\t%s\tid\t%s\n", $1, $2, substr(opts[i], 10)
+        }
+      }
+    }
+  ' "$fstab")
+
+  for line in "${entries[@]}"; do
+    IFS=$'\t' read -r src mnt kind val <<<"$line"
+    if [[ $kind == "root" ]]; then
+      root_id=$(canonical_fstab_source "$src")
+    fi
+  done
+  [[ -n $root_id || -n $top_uuid ]] || return 0
+
+  for line in "${entries[@]}"; do
+    IFS=$'\t' read -r src mnt kind val <<<"$line"
+    [[ $kind == "root" ]] && continue
+    canon_src=$(canonical_fstab_source "$src")
+    if [[ -n $root_id && $canon_src == "$root_id" ]] || [[ -n $top_uuid && $canon_src == "$top_uuid" ]]; then
+      if [[ $kind == "name" ]]; then
+        printf '%s\n' "$val"
+      elif [[ $kind == "id" && $val != "0" && $val != "5" ]]; then
+        subvol_ids+=("$val")
+      fi
+    fi
+  done
+
+  if (( ${#subvol_ids[@]} > 0 )); then
+    local list id_regex
+    list=$(btrfs subvolume list "$top" 2>/dev/null) || return 0
+    id_regex=$(printf '%s|' "${subvol_ids[@]}")
+    id_regex="^(${id_regex%|})$"
+    awk -v ids="$id_regex" '
+      $1 == "ID" && $2 ~ ids && index($0, " path ") > 0 {
+        p = substr($0, index($0, " path ") + 6)
+        sub(/^<FS_TREE>\//, "", p)
+        sub(/^\//, "", p)
+        sub(/\/.*$/, "", p)
+        if (p != "") print p
+      }
+    ' <<<"$list"
+  fi
+}
+
+# Top-level Btrfs subvolumes outside the factory layout and reset/boot
+# bookkeeping. Shown in the confirmation prompt and removed on the next boot by
+# omarchy-system-factory-reset-finish.
+extra_top_level_subvolumes() {
+  local top="${1:-$TOP_MNT}"
+  [[ -d $top ]] || return 0
+
+  local fstab_preserved preserved entry name
+  fstab_preserved=$(fstab_top_subvolumes "$top/@factory/etc/fstab" "$top")
+  preserved=$(
+    printf '%s\n' @ @factory @home @log @pkg @omarchy-boot @omarchy-boot-next @omarchy-reset-next
+    [[ -z $fstab_preserved ]] || printf '%s\n' "$fstab_preserved"
+  )
+
+  local old_nullglob old_dotglob
+  old_nullglob=$(shopt -p nullglob || true)
+  old_dotglob=$(shopt -p dotglob || true)
+  shopt -s nullglob dotglob
+
+  for entry in "$top"/*; do
+    [[ -d $entry ]] || continue
+    name=$(basename "$entry")
+    case $name in
+      @omarchy-old-* | @omarchy-boot-retired-* | @backup-* | @restore-*) continue ;;
+    esac
+    if grep -qxF -- "$name" <<<"$preserved"; then
+      continue
+    fi
+    btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
+    printf '%s\n' "$name"
+  done
+
+  eval "$old_nullglob"
+  eval "$old_dotglob"
+}
+
 confirm_reset() {
   echo
   gum style --bold --foreground 1 "$(omarchy-i18n reset.question)"
@@ -406,6 +554,13 @@ confirm_reset() {
   gum style "  • $(omarchy-i18n reset.eraseAccounts)"
   gum style "  • $(omarchy-i18n reset.erasePackages)"
   gum style "  • $(omarchy-i18n reset.eraseIdentity)"
+  local -a extra_subvols=()
+  mapfile -t extra_subvols < <(extra_top_level_subvolumes "$TOP_MNT")
+  if (( ${#extra_subvols[@]} > 0 )); then
+    local joined
+    joined=$(printf '%s, ' "${extra_subvols[@]}")
+    gum style "  • $(omarchy-i18n reset.eraseSubvolumes "${joined%, }")"
+  fi
   echo
   gum style "$(omarchy-i18n reset.nextBoot)"
   gum style --foreground 8 "$(omarchy-i18n reset.notSecureErase)"
@@ -549,10 +704,21 @@ stage_luks_rekey() {
 
 install_provisioning_units() {
   local next="$1" unit_src="$2"
+  local finish_unit="$unit_src/omarchy-system-factory-reset-finish.service"
+
+  if [[ -n ${OMARCHY_PATH:-} && -f $OMARCHY_PATH/install/provisioning/omarchy-system-factory-reset-finish.service ]]; then
+    finish_unit="$OMARCHY_PATH/install/provisioning/omarchy-system-factory-reset-finish.service"
+  fi
+
+  # @factory predates any fixes shipped since installation, so stage the
+  # running package's wipe finisher into the reset root instead of leaving
+  # the snapshot's older copy to run on first boot.
+  [[ -x $PACKAGED_FINISH_PATH ]] || fail "missing factory reset finish worker at $PACKAGED_FINISH_PATH"
+  install -Dm755 "$PACKAGED_FINISH_PATH" "$next/usr/bin/omarchy-system-factory-reset-finish"
 
   install -Dm644 "$unit_src/omarchy-provision-owner.service" \
     "$next/etc/systemd/system/omarchy-provision-owner.service"
-  install -Dm644 "$unit_src/omarchy-system-factory-reset-finish.service" \
+  install -Dm644 "$finish_unit" \
     "$next/etc/systemd/system/omarchy-system-factory-reset-finish.service"
 
   install -d "$next/etc/systemd/system/multi-user.target.wants" \

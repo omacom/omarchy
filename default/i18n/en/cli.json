@@ -350,6 +350,7 @@
   "reset.eraseAccounts": "All user accounts and everything in /home",
   "reset.eraseIdentity": "Machine identity (network connections, host keys, machine-id)",
   "reset.erasePackages": "All packages and system changes made since installation",
+  "reset.eraseSubvolumes": "Extra top-level Btrfs subvolumes: %1",
   "reset.nextBoot": "The next boot asks for a new user, exactly like a fresh install.",
   "reset.noSnapshot": "This machine has no factory snapshot to reset to.",
   "reset.noSnapshotWhy": "A reset restores the @factory snapshot the Omarchy Quattro installer takes right after installing. Machines upgraded to Quattro from an earlier version, or installed some other way, never got one, so there is no baseline here to return to.",
