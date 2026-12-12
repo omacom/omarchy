@@ -23,6 +23,13 @@ EOF
 # Ensure VSC's own auto-update feature is turned off
 printf '{\n  "update.mode": "none"\n}\n' > ~/.config/Code/User/settings.json
 
+# Let SUPER+C/V copy and paste in the integrated terminal too, without
+# replacing keybindings the user already has
+keybindings="$HOME/.config/Code/User/keybindings.json"
+if [[ ! -e $keybindings && ! -L $keybindings ]]; then
+  cp "$OMARCHY_PATH/default/vscode/keybindings.json" "$keybindings"
+fi
+
 # Apply Omarchy theme to VSCode
 omarchy-theme-set-vscode
 

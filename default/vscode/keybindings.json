@@ -1,0 +1,16 @@
+// Omarchy's SUPER+C and SUPER+V send Ctrl+C and Ctrl+V to VS Code, which copy
+// and paste in the editor. On Linux, VS Code's terminal copies and pastes with
+// Ctrl+Shift+C and Ctrl+Shift+V instead, so let Ctrl+V paste there and Ctrl+C
+// copy a selection. Ctrl+C without a selection still interrupts the program.
+[
+  {
+    "key": "ctrl+v",
+    "command": "workbench.action.terminal.paste",
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+c",
+    "command": "workbench.action.terminal.copySelection",
+    "when": "terminalFocus && terminalTextSelected"
+  }
+]
