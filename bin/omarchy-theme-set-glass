@@ -112,7 +112,11 @@ glass() {
   if [[ -n $section ]] && grep -qE "$header" "$file"; then
     local block
     block=$(mktemp) || return 1
-    printf '# omarchy-glass begin\n%s\n# omarchy-glass end\n' "$lines" >"$block"
+    if ! printf '# omarchy-glass begin\n%s\n# omarchy-glass end\n' "$lines" >"$block"; then
+      rm -f -- "$block"
+      echo "omarchy-theme-set-glass: failed to write section settings for $file." >&2
+      return 1
+    fi
     sed --follow-symlinks -i -E "0,/$header/{/$header/r $block
 }" "$file"
     local result=$?

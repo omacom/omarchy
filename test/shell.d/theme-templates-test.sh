@@ -144,6 +144,8 @@ if "${unreadable_runner[@]}" env HOME="$home" XDG_STATE_HOME="$home/.local/state
   chmod 600 "$unreadable_shell"
   fail "theme template rendering rejects an unreadable shell config"
 fi
+grep -qF "omarchy-theme-set-templates: failed to apply shell color overrides." "$test_tmp/unreadable-shell.stderr" ||
+  fail "an unreadable shell config fails in the override path" "$(cat "$test_tmp/unreadable-shell.stderr")"
 chmod 600 "$unreadable_shell"
 [[ -L $next/shell.toml && $(readlink "$next/shell.toml") == "$unreadable_shell" ]] || fail "an unreadable shell config keeps its original symlink"
 [[ $(<"$unreadable_shell") == $'[general]\nbase = true' ]] || fail "an unreadable shell config is not replaced with truncated output"

@@ -262,6 +262,24 @@ grep -q 'gtk-custom-css' "$glassy_theme/ghostty.conf" || fail "Glassy adds the G
 
 pass "Glassy can update a read-only staged config"
 
+# A full temp filesystem can make the small section block itself unwritable.
+# Glassy must stop before sed installs a config without its requested settings.
+section_theme="$test_tmp/glassy-section-theme"
+section_tmp="$test_tmp/glassy-section-tmp"
+mkdir -p "$section_theme" "$section_tmp"
+printf '[colors-dark]\nbackground = "#000000"\n' >"$section_theme/foot.ini"
+cp "$section_theme/foot.ini" "$test_tmp/foot.before"
+printf 'enable -n printf\n' >"$test_tmp/disable-builtin-printf.sh"
+if section_output=$(ulimit -f 0; HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" TMPDIR="$section_tmp" BASH_ENV="$test_tmp/disable-builtin-printf.sh" \
+    "$ROOT/bin/omarchy-theme-set-glass" "$section_theme" 2>&1); then
+  fail "Glassy rejects a failed section-settings write"
+fi
+grep -qF "omarchy-theme-set-glass: failed to write section settings for $section_theme/foot.ini." <<<"$section_output" ||
+  fail "Glassy reports a failed section-settings write" "$section_output"
+cmp -s "$test_tmp/foot.before" "$section_theme/foot.ini" || fail "Glassy keeps the original Foot config after a failed section write"
+[[ -z $(find "$section_tmp" -mindepth 1 -print -quit) ]] || fail "Glassy removes its temporary section file after a failed write"
+pass "Glassy stops and cleans up when a section-settings write fails"
+
 # The live toggle keeps its historical append semantics, including respecting
 # user write permissions and following a config symlink instead of replacing it.
 live_theme="$home/.local/state/omarchy/current/theme"
