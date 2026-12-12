@@ -63,9 +63,26 @@ platform_root_copy "$ROOT/bin/omarchy-brightness-display" "$brightness_display" 
 sed -i "s|/sys/class/drm|$test_tmp/drm|g" "$brightness_display"
 grep -qF "$test_tmp/drm/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
 
+# The DDC command reads its I2C devices from a fixture directory too, so the
+# suite never depends on whatever /dev/i2c-* the machine running it exposes.
+i2c_dev_dir="$test_tmp/i2c"
+mkdir -p "$i2c_dev_dir"
+ddc_display="$mock_bin/omarchy-brightness-display-ddc"
+sed "s|^i2c_dev_dir=.*|i2c_dev_dir=\"$i2c_dev_dir\"|" "$ROOT/bin/omarchy-brightness-display-ddc" >"$ddc_display"
+chmod +x "$ddc_display"
+grep -qF "$i2c_dev_dir" "$ddc_display" || fail "omarchy-brightness-display-ddc reads I2C devices from the fixture"
+# The detection cases need a bus the suite can open, like an accessible
+# /dev/i2c-* would be on a desktop with a PCI display controller.
+: >"$i2c_dev_dir/i2c-7"
+
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
+}
+
+run_ddc() {
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    PATH="$mock_bin:$ROOT/bin:$PATH" "$ddc_display" "$@"
 }
 
 brightness=$(run_brightness --monitor DP-1)
@@ -164,6 +181,38 @@ DDC_CURRENT=4 DDC_MAXIMUM=100 run_brightness --no-osd --monitor DP-1 +5%
 grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 5' "$call_log" >/dev/null || \
   fail "external low brightness writes the one-percent target"
 pass "external low brightness uses a one-percent step"
+
+# With no I2C device node at all, as on platform-bus SoCs whose buses stay
+# root-only, detection is short-circuited before ddcutil can stall and trace
+# EACCES retries into the journal.
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus" "$i2c_dev_dir/i2c-7"
+detect_count=$(grep -c ' detect --brief' "$call_log")
+if run_ddc DP-1 >/dev/null 2>&1; then
+  fail "DDC brightness is refused without any I2C device"
+fi
+(( $(grep -c ' detect --brief' "$call_log") == detect_count )) || \
+  fail "missing I2C devices never reach ddcutil"
+read -r cached_entry _ <"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+[[ $cached_entry == "unavailable" ]] || fail "a machine without I2C devices caches DDC as unavailable" "actual: $cached_entry"
+pass "missing I2C devices never reach ddcutil"
+
+# A device node that exists but is not writable by the desktop user (EACCES,
+# the upstream udev gap) is refused the same way.
+: >"$i2c_dev_dir/i2c-9"
+chmod 444 "$i2c_dev_dir/i2c-9"
+detect_count=$(grep -c ' detect --brief' "$call_log")
+if run_ddc DP-3 >/dev/null 2>&1; then
+  fail "DDC brightness is refused an unwritable I2C device"
+fi
+(( $(grep -c ' detect --brief' "$call_log") == detect_count )) || \
+  { tail -n 3 "$call_log" >&2; ls -la "$i2c_dev_dir" >&2; fail "unwritable I2C devices never reach ddcutil"; }
+pass "unwritable I2C devices never reach ddcutil"
+
+rm -f "$i2c_dev_dir/i2c-9"
+: >"$i2c_dev_dir/i2c-7"
+brightness=$(DDC_CONNECTOR=DP-4 run_ddc DP-4)
+[[ $brightness == "50" ]] || fail "an accessible I2C device restores DDC brightness" "actual: $brightness"
+pass "an accessible I2C device restores DDC brightness"
 
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
