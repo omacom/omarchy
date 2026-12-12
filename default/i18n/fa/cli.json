@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "برای راه‌اندازی مجدد، پنجره‌های مرورگر را ببندید",
   "browser.webappNeedsChromium": "برنامه‌های وب به مرورگر مبتنی بر Chromium نیاز دارند",
   "browser.webappNeedsChromiumHint": "Chromium را با این دستور نصب کنید: omarchy install browser chromium",
+  "camera.disabled": "دوربین غیرفعال شد",
+  "camera.enabled": "دوربین فعال شد",
   "capture.audioNotAdded": "صدای %1 به این ضبط اضافه نشد.",
   "capture.noRecordingDir": "پوشهٔ ضبط صفحه وجود ندارد: %1",
   "capture.noWebcam": "وب‌کمی یافت نشد",

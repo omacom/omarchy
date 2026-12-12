@@ -92,6 +92,8 @@
   "browser.restartCloseWindows": "請關閉瀏覽器視窗以重新啟動",
   "browser.webappNeedsChromium": "Web 應用程式需要 Chromium 系瀏覽器",
   "browser.webappNeedsChromiumHint": "使用以下指令安裝 Chromium：omarchy install browser chromium",
+  "camera.disabled": "相機已停用",
+  "camera.enabled": "相機已啟用",
   "capture.audioNotAdded": "無法將 %1 音訊加入這段錄影。",
   "capture.noRecordingDir": "螢幕錄影目錄不存在：%1",
   "capture.noWebcam": "找不到網路攝影機裝置",

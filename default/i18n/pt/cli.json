@@ -94,6 +94,8 @@
   "browser.restartCloseWindows": "Feche as janelas do navegador para o reiniciar",
   "browser.webappNeedsChromium": "As aplicações web precisam de um navegador baseado em Chromium",
   "browser.webappNeedsChromiumHint": "Instale o Chromium com: omarchy install browser chromium",
+  "camera.disabled": "Câmara desativada",
+  "camera.enabled": "Câmara ativada",
   "capture.audioNotAdded": "Não foi possível adicionar o áudio %1 a esta gravação.",
   "capture.noRecordingDir": "A pasta de gravações de ecrã não existe: %1",
   "capture.noWebcam": "Nenhuma webcam encontrada",

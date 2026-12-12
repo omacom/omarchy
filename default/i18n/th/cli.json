@@ -92,6 +92,8 @@
   "browser.restartCloseWindows": "ปิดหน้าต่างของเบราว์เซอร์เพื่อรีสตาร์ท",
   "browser.webappNeedsChromium": "เว็บแอปต้องใช้เบราว์เซอร์ที่ใช้ Chromium",
   "browser.webappNeedsChromiumHint": "ติดตั้ง Chromium ด้วย: omarchy install browser chromium",
+  "camera.disabled": "ปิดกล้องแล้ว",
+  "camera.enabled": "เปิดกล้องแล้ว",
   "capture.audioNotAdded": "เพิ่มเสียง %1 ลงในวิดีโอนี้ไม่ได้",
   "capture.noRecordingDir": "ไม่มีไดเรกทอรีอัดหน้าจอ: %1",
   "capture.noWebcam": "ไม่พบเว็บแคม",

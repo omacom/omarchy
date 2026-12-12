@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "পুনরায় চালু করতে ব্রাউজারের উইন্ডোগুলো বন্ধ করুন",
   "browser.webappNeedsChromium": "ওয়েব অ্যাপের জন্য Chromium-ভিত্তিক ব্রাউজার প্রয়োজন",
   "browser.webappNeedsChromiumHint": "এটি দিয়ে Chromium ইনস্টল করুন: omarchy install browser chromium",
+  "camera.disabled": "ক্যামেরা বন্ধ",
+  "camera.enabled": "ক্যামেরা চালু",
   "capture.audioNotAdded": "এই রেকর্ডিংয়ে %1 অডিও যোগ করা যায়নি।",
   "capture.noRecordingDir": "স্ক্রিন রেকর্ডিং ডিরেক্টরি নেই: %1",
   "capture.noWebcam": "কোনো ওয়েবক্যাম ডিভাইস পাওয়া যায়নি",

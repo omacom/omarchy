@@ -94,6 +94,8 @@
   "browser.restartCloseWindows": "Затворите прозоре прегледача да бисте га поново покренули",
   "browser.webappNeedsChromium": "Веб-апликацијама је потребан прегледач заснован на Chromium-у",
   "browser.webappNeedsChromiumHint": "Инсталирајте Chromium помоћу: omarchy install browser chromium",
+  "camera.disabled": "Камера онемогућена",
+  "camera.enabled": "Камера омогућена",
   "capture.audioNotAdded": "Звук %1 није могуће додати овом снимку.",
   "capture.noRecordingDir": "Директоријум за снимање екрана не постоји: %1",
   "capture.noWebcam": "Нема веб-камера",

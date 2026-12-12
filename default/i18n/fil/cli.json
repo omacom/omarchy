@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Isara ang mga window ng browser para i-restart ito",
   "browser.webappNeedsChromium": "Kailangan ng mga web app ng browser na batay sa Chromium",
   "browser.webappNeedsChromiumHint": "I-install ang Chromium gamit ang: omarchy install browser chromium",
+  "camera.disabled": "Hindi pinagana ang camera",
+  "camera.enabled": "Pinagana ang camera",
   "capture.audioNotAdded": "Hindi maidagdag ang audio na %1 sa recording na ito.",
   "capture.noRecordingDir": "Walang direktoryo para sa pag-record ng screen: %1",
   "capture.noWebcam": "Walang nakitang webcam device",

@@ -94,6 +94,8 @@
   "browser.restartCloseWindows": "Tanca les finestres del navegador per reiniciar-lo",
   "browser.webappNeedsChromium": "Les aplicacions web necessiten un navegador basat en Chromium",
   "browser.webappNeedsChromiumHint": "Instal·la Chromium amb: omarchy install browser chromium",
+  "camera.disabled": "Càmera desactivada",
+  "camera.enabled": "Càmera activada",
   "capture.audioNotAdded": "No s'ha pogut afegir l'àudio %1 a aquesta gravació.",
   "capture.noRecordingDir": "El directori de gravacions de pantalla no existeix: %1",
   "capture.noWebcam": "No s'ha trobat cap webcam",

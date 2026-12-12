@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "रीस्टार्ट करने के लिए ब्राउज़र की विंडो बंद करें",
   "browser.webappNeedsChromium": "वेब ऐप्स के लिए Chromium-आधारित ब्राउज़र चाहिए",
   "browser.webappNeedsChromiumHint": "इससे Chromium इंस्टॉल करें: omarchy install browser chromium",
+  "camera.disabled": "कैमरा बंद है",
+  "camera.enabled": "कैमरा चालू है",
   "capture.audioNotAdded": "%1 ऑडियो इस रिकॉर्डिंग में जोड़ा नहीं जा सका।",
   "capture.noRecordingDir": "स्क्रीन रिकॉर्डिंग फ़ोल्डर मौजूद नहीं है: %1",
   "capture.noWebcam": "कोई वेबकैम डिवाइस नहीं मिला",

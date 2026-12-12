@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Sulge brauseri aknad selle taaskäivitamiseks",
   "browser.webappNeedsChromium": "Veebirakendused vajavad Chromiumi-põhist brauserit",
   "browser.webappNeedsChromiumHint": "Paigalda Chromium käsuga: omarchy install browser chromium",
+  "camera.disabled": "Kaamera välja lülitatud",
+  "camera.enabled": "Kaamera sisse lülitatud",
   "capture.audioNotAdded": "%1-heli ei õnnestunud salvestusele lisada.",
   "capture.noRecordingDir": "Ekraanisalvestuste kausta pole: %1",
   "capture.noWebcam": "Veebikaameraid ei leitud",

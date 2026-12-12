@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Κλείστε τα παράθυρα του προγράμματος περιήγησης για να το επανεκκινήσετε",
   "browser.webappNeedsChromium": "Οι εφαρμογές web χρειάζονται πρόγραμμα περιήγησης βασισμένο σε Chromium",
   "browser.webappNeedsChromiumHint": "Εγκαταστήστε το Chromium με: omarchy install browser chromium",
+  "camera.disabled": "Κάμερα απενεργοποιημένη",
+  "camera.enabled": "Κάμερα ενεργοποιημένη",
   "capture.audioNotAdded": "Ο ήχος %1 δεν μπόρεσε να προστεθεί σε αυτή την εγγραφή.",
   "capture.noRecordingDir": "Δεν υπάρχει φάκελος εγγραφής οθόνης: %1",
   "capture.noWebcam": "Δεν βρέθηκαν συσκευές κάμερας",

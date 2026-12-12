@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Sluit de vensters van de browser om deze opnieuw te starten",
   "browser.webappNeedsChromium": "Webapps hebben een Chromium-gebaseerde browser nodig",
   "browser.webappNeedsChromiumHint": "Installeer Chromium met: omarchy install browser chromium",
+  "camera.disabled": "Camera uitgeschakeld",
+  "camera.enabled": "Camera ingeschakeld",
   "capture.audioNotAdded": "De %1-audio kon niet aan deze opname worden toegevoegd.",
   "capture.noRecordingDir": "Map voor schermopnames bestaat niet: %1",
   "capture.noWebcam": "Geen webcamapparaten gevonden",

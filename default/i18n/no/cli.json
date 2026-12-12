@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "Lukk nettleserens vinduer for å starte den på nytt",
   "browser.webappNeedsChromium": "Webapper krever en Chromium-basert nettleser",
   "browser.webappNeedsChromiumHint": "Installer Chromium med: omarchy install browser chromium",
+  "camera.disabled": "Kamera deaktivert",
+  "camera.enabled": "Kamera aktivert",
   "capture.audioNotAdded": "%1-lyden kunne ikke legges til i dette opptaket.",
   "capture.noRecordingDir": "Mappen for skjermopptak finnes ikke: %1",
   "capture.noWebcam": "Ingen webkameraenheter funnet",

@@ -94,6 +94,8 @@
   "browser.restartCloseWindows": "Zavřete okna prohlížeče, aby se restartoval",
   "browser.webappNeedsChromium": "Webové aplikace vyžadují prohlížeč založený na Chromium",
   "browser.webappNeedsChromiumHint": "Chromium nainstalujete pomocí: omarchy install browser chromium",
+  "camera.disabled": "Kamera vypnuta",
+  "camera.enabled": "Kamera zapnuta",
   "capture.audioNotAdded": "Zvuk %1 se nepodařilo přidat k tomuto záznamu.",
   "capture.noRecordingDir": "Složka pro nahrávání obrazovky neexistuje: %1",
   "capture.noWebcam": "Nenašly se žádné webkamery",

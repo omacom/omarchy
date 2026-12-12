@@ -95,6 +95,8 @@
   "browser.restartCloseWindows": "Закрийте вікна браузера, щоб перезапустити його",
   "browser.webappNeedsChromium": "Вебзастосункам потрібен браузер на основі Chromium",
   "browser.webappNeedsChromiumHint": "Встановіть Chromium командою: omarchy install browser chromium",
+  "camera.disabled": "Камера вимкнена",
+  "camera.enabled": "Камера ввімкнена",
   "capture.audioNotAdded": "Не вдалося додати звук %1 до цього запису.",
   "capture.noRecordingDir": "Каталог записів екрана не існує: %1",
   "capture.noWebcam": "Вебкамер не знайдено",

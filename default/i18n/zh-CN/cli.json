@@ -92,6 +92,8 @@
   "browser.restartCloseWindows": "关闭浏览器窗口以重启它",
   "browser.webappNeedsChromium": "Web 应用需要基于 Chromium 的浏览器",
   "browser.webappNeedsChromiumHint": "使用以下命令安装 Chromium：omarchy install browser chromium",
+  "camera.disabled": "摄像头已禁用",
+  "camera.enabled": "摄像头已启用",
   "capture.audioNotAdded": "无法将 %1 音频添加到此录制中。",
   "capture.noRecordingDir": "录屏目录不存在：%1",
   "capture.noWebcam": "未找到摄像头设备",

@@ -93,6 +93,8 @@
   "browser.restartCloseWindows": "براؤزر دوبارہ شروع کرنے کے لیے اس کی ونڈوز بند کریں",
   "browser.webappNeedsChromium": "ویب ایپس کے لیے Chromium پر مبنی براؤزر درکار ہے",
   "browser.webappNeedsChromiumHint": "Chromium اس سے انسٹال کریں: omarchy install browser chromium",
+  "camera.disabled": "کیمرا غیر فعال",
+  "camera.enabled": "کیمرا فعال",
   "capture.audioNotAdded": "%1 آڈیو اس ریکارڈنگ میں شامل نہیں ہو سکی۔",
   "capture.noRecordingDir": "اسکرین ریکارڈنگ فولڈر موجود نہیں: %1",
   "capture.noWebcam": "کوئی ویب کیم آلہ نہیں ملا",
