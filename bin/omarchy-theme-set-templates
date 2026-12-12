@@ -456,6 +456,10 @@ if [[ -f $COLORS_FILE ]]; then
     THEME_COLORS[$key]="$value"
   done < <(omarchy-theme-color --file "$COLORS_FILE" --all)
 
+  # Window corners in whole pixels, written into Hyprland's Lua as they are, so
+  # anything else, or no radius at all, keeps Omarchy's square default.
+  [[ ${THEME_COLORS[radius]:-} =~ ^[0-9]{1,3}$ ]] || THEME_COLORS[radius]=0
+
   # The app icons draw from roles derived from the palette, and only render
   # when every role resolved.
   if [[ $ICONS_ONLY == "true" ]]; then

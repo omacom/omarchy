@@ -260,3 +260,37 @@ read_monotonic_ms
 elapsed_ms=$((REPLY - start))
 (( elapsed_ms < 2000 )) || fail "captured theme switch does not wait 3s for snapshot cleanup (${elapsed_ms}ms)"
 pass "captured theme switch closes stdio on background snapshot cleanup (${elapsed_ms}ms)"
+
+# The shell reloads Hyprland once the intro has played, so T3 Code, which
+# takes its corners from Hyprland's live rounding, is retinted after the
+# reload and outside the theme lock both take.
+require_quickshell "BackgroundSwitch reload test"
+
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$test_tmp"' EXIT
+
+runtime="$QML_FIXTURE_TMP/runtime"
+switch_log="$QML_FIXTURE_TMP/switch.log"
+mkdir -p "$runtime"
+: >"$switch_log"
+cat >"$QML_FIXTURE_TMP/bin/owe" <<'STUB'
+#!/bin/bash
+echo owe >>"$OMARCHY_QML_TEST_LOG"
+STUB
+cat >"$QML_FIXTURE_TMP/bin/omarchy-restart-hyprctl" <<'STUB'
+#!/bin/bash
+echo reload >>"$OMARCHY_QML_TEST_LOG"
+STUB
+cat >"$QML_FIXTURE_TMP/bin/omarchy-theme-set-t3code" <<'STUB'
+#!/bin/bash
+flock -n "$XDG_RUNTIME_DIR/omarchy-theme-set.lock" true || echo t3code-locked-out >>"$OMARCHY_QML_TEST_LOG"
+echo t3code >>"$OMARCHY_QML_TEST_LOG"
+STUB
+chmod +x "$QML_FIXTURE_TMP"/bin/*
+
+wayland_display=$WAYLAND_DISPLAY
+[[ $wayland_display == /* ]] || wayland_display=$XDG_RUNTIME_DIR/$wayland_display
+WAYLAND_DISPLAY="$wayland_display" XDG_RUNTIME_DIR="$runtime" OMARCHY_QML_TEST_LOG="$switch_log" \
+  run_qml_fixture background-switch "BackgroundSwitch retints T3 Code once an intro's reload has run" services Commons Ui
+[[ $(<"$switch_log") == $'owe\nreload\nt3code' ]] || fail "T3 Code is retinted after the intro's reload, outside the theme lock" "$(cat "$switch_log")"
+pass "T3 Code is retinted after the intro's reload, outside the theme lock"
