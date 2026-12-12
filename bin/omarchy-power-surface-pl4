@@ -1,0 +1,128 @@
+#!/bin/bash
+
+# omarchy:summary=Clear stuck low-battery RAPL PL4 cap on Microsoft Surface Laptop Studio
+# omarchy:group=power
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Pin PATH and ignore caller overrides when running as root (udev) so a
+# dev-linked checkout cannot hijack helpers or sysfs paths.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+  dmi_path=/sys/class/dmi/id
+  power_supply_path=/sys/class/power_supply
+  rapl_path=/sys/class/powercap/intel-rapl:0
+  lock_file=/run/omarchy-surface-pl4.lock
+else
+  dmi_path=${OMARCHY_DMI_PATH:-/sys/class/dmi/id}
+  power_supply_path=${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}
+  rapl_path=${OMARCHY_RAPL_PATH:-/sys/class/powercap/intel-rapl:0}
+  lock_file=${OMARCHY_SURFACE_PL4_LOCK:-}
+fi
+
+min_battery_capacity=20
+stuck_pl4_uw=15000000
+
+usage() {
+  echo "Usage: omarchy-power-surface-pl4" >&2
+  exit 1
+}
+
+(( $# == 0 )) || usage
+
+if [[ -n $lock_file ]]; then
+  exec 9>"$lock_file"
+  flock 9
+fi
+
+is_surface_laptop_studio() {
+  [[ -r $dmi_path/sys_vendor && -r $dmi_path/product_name ]] || return 1
+  [[ $(<"$dmi_path/sys_vendor") == "Microsoft Corporation" && $(<"$dmi_path/product_name") == "Surface Laptop Studio" ]]
+}
+
+read_rapl_limits() {
+  local name_file name base limit_file
+
+  pl1=""
+  pl2=""
+  pl4=""
+  pl4_file=""
+
+  shopt -s nullglob
+  for name_file in "$rapl_path"/constraint_*_name; do
+    [[ -r $name_file ]] || continue
+    name=$(<"$name_file")
+    base=${name_file%_name}
+    limit_file="${base}_power_limit_uw"
+    [[ -r $limit_file ]] || continue
+
+    case "$name" in
+      long_term)
+        pl1=$(<"$limit_file")
+        ;;
+      short_term)
+        pl2=$(<"$limit_file")
+        ;;
+      peak_power)
+        pl4=$(<"$limit_file")
+        pl4_file=$limit_file
+        ;;
+    esac
+  done
+  shopt -u nullglob
+
+  [[ $pl1 =~ ^[0-9]+$ && $pl2 =~ ^[0-9]+$ && $pl4 =~ ^[0-9]+$ && -n $pl4_file ]]
+}
+
+power_conditions_met() {
+  local ac_online=0 battery_ready=0 battery_discharging=0
+  local ps type scope status capacity
+
+  shopt -s nullglob
+  for ps in "$power_supply_path"/*; do
+    [[ -r $ps/type ]] || continue
+    type=$(<"$ps/type")
+    scope=""
+    [[ -r $ps/scope ]] && scope=$(<"$ps/scope")
+    [[ $scope != "Device" ]] || continue
+
+    if [[ $type == "Mains" || $type == USB* ]]; then
+      if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
+        ac_online=1
+      fi
+    elif [[ $type == "Battery" ]]; then
+      status=""
+      [[ -r $ps/status ]] && status=$(<"$ps/status")
+
+      if [[ $status == "Discharging" ]]; then
+        battery_discharging=1
+      elif [[ $status == "Charging" || $status == "Full" || $status == "Not charging" ]]; then
+        if [[ -r $ps/capacity ]]; then
+          capacity=$(<"$ps/capacity")
+          if [[ $capacity =~ ^[0-9]+$ ]] && (( capacity >= min_battery_capacity )); then
+            battery_ready=1
+          fi
+        fi
+      fi
+    fi
+  done
+  shopt -u nullglob
+
+  (( ac_online && battery_ready && ! battery_discharging ))
+}
+
+is_surface_laptop_studio || exit 0
+read_rapl_limits || exit 0
+
+# Only intervene when PL4 is latched at the exact 15 W low-battery firmware
+# floor (15000000 uW, matching O_CPU_PEAK min in the Surface Laptop Studio
+# SMF blobs) so other caps (manual tuning or a future SMF daemon) are untouched.
+(( pl1 > 0 && pl2 >= pl1 && pl2 > stuck_pl4_uw )) || exit 0
+(( pl4 == stuck_pl4_uw )) || exit 0
+
+power_conditions_met || exit 0
+
+if [[ -w $pl4_file ]] && printf '%s\n' "$pl2" >"$pl4_file" 2>/dev/null; then
+  logger -t omarchy-power-surface-pl4 "Cleared stuck low-battery RAPL PL4 (${pl4} uW -> ${pl2} uW)" 2>/dev/null || true
+fi
