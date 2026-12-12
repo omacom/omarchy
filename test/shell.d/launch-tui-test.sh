@@ -124,3 +124,20 @@ mapfile -d '' -t uwsm_args <"$test_tmp/uwsm-argv"
 [[ ${#uwsm_args[@]} == 2 && ${uwsm_args[0]} == "--" && ${uwsm_args[1]} == "app;touch $marker" ]] ||
   fail "single-arg launch-or-focus passes the pattern as one argument" "${uwsm_args[*]}"
 pass "single-arg launch-or-focus avoids eval"
+
+(
+  source <(sed -n '/^measure_layout() {$/,/^}$/p; /^logo_landmark() {$/,/^}$/p' "$ROOT/bin/omarchy-launch-about")
+  ESC=$'\e'
+  LOGO_FILE="$test_tmp/about.txt"
+
+  for landmark in '/### plain #' '/###\ ##\"#'; do
+    printf '%s\n' '+' "$landmark" >"$LOGO_FILE"
+    printf -v RENDERED_ABOUT '\n\e[32m  +\n\e[32m  %s\e[0m\n\n' "$landmark"
+    LAYOUT_ROWS=""
+
+    measure_layout || fail "About measures the logo landmark: $landmark"
+    [[ $LOGO_ROW == 2 && $LOGO_COLUMN == 3 ]] ||
+      fail "About locates the start of the logo from its landmark: $landmark" "got row $LOGO_ROW, column $LOGO_COLUMN"
+    pass "About locates the start of the logo from its landmark: $landmark"
+  done
+)
