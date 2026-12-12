@@ -81,12 +81,12 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeThresholdActive)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(device, root.discharging, root.chargeThresholdActive, Commons.I18n.t)
   }
 
   function profileIcon(name) {
@@ -95,30 +95,13 @@ Panel {
 
   readonly property bool fullyCharged: {
     var device = UPower.displayDevice
-    return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
+    return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && root.batteryFraction >= 0.99
   }
   readonly property bool discharging: {
     var device = UPower.displayDevice
     return !!(device && device.isPresent && UPower.onBattery)
   }
-  // False from the moment external power arrives until the battery has had
-  // time to report a charge rate measured with it. Some batteries refresh
-  // the rate only every half minute, and until then it reads 0 W.
-  property bool chargeRateFresh: true
-  onDischargingChanged: {
-    chargeRateFresh = discharging
-    if (discharging) chargeRateSettle.stop()
-    else chargeRateSettle.restart()
-  }
-  Timer {
-    id: chargeRateSettle
-    interval: 90000
-    onTriggered: root.chargeRateFresh = true
-  }
-  readonly property bool chargeThresholdActive: {
-    var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
-  }
+  readonly property bool chargeThresholdActive: Commons.ChargeThreshold.active(root.activeChargeLimit)
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
 
