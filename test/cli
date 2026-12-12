@@ -764,6 +764,8 @@ grep -qx 'set org.gnome.desktop.interface cursor-theme capitaine-cursors' "$PI_T
   fail "light themes use the dark Capitaine cursor"
 grep -qx 'setcursor capitaine-cursors 24' "$PI_TMPDIR/hyprctl.log" ||
   fail "light themes update the running Hyprland cursor"
+grep -qx 'eval hl.env("XCURSOR_THEME", "capitaine-cursors", true)' "$PI_TMPDIR/hyprctl.log" ||
+  fail "light themes update the environment for newly launched apps"
 pass "light themes use the dark Capitaine cursor in GTK and Hyprland"
 
 sed -i 's/^mode = "light"$/mode = "dark"/' "$CURRENT_THEME/colors.toml"
@@ -776,6 +778,8 @@ grep -qx 'set org.gnome.desktop.interface cursor-theme capitaine-cursors-light' 
   fail "dark themes use the white Capitaine cursor"
 grep -qx 'setcursor capitaine-cursors-light 24' "$PI_TMPDIR/hyprctl.log" ||
   fail "dark themes update the running Hyprland cursor"
+grep -qx 'eval hl.env("XCURSOR_THEME", "capitaine-cursors-light", true)' "$PI_TMPDIR/hyprctl.log" ||
+  fail "dark themes update the environment for newly launched apps"
 pass "dark themes use the white Capitaine cursor in GTK and Hyprland"
 
 qt_home="$PI_TMPDIR/qt-home"

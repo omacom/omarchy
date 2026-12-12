@@ -45,4 +45,5 @@ set_if_changed cursor-theme "$cursor_theme"
 # running cursor manager so the selected light/dark variant takes effect now.
 if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl setcursor "$cursor_theme" 24
+  hyprctl eval "hl.env(\"XCURSOR_THEME\", \"$cursor_theme\", true)"
 fi
