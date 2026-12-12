@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.recoverykey",
+  "name": "Disk Recovery Key",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Full-screen disk recovery key overlay. Summon with: omarchy-shell shell summon omarchy.recoverykey",
+  "kinds": [
+    "panel"
+  ],
+  "entryPoints": {
+    "panel": "Panel.qml"
+  }
+}

@@ -115,3 +115,78 @@ expected=$'-m 768 -a -p 4242\n-m 1024 -a -p 4242\n-m 0 -a -p 4242'
 [[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
   fail "power profile floor follows the profile once listening, on profile changes and logins" "$(<"$UCLAMP_LOG")"
 pass "power profile floor follows the profile once listening, on profile changes and logins"
+
+# A machine without a battery gets the AC profile once and no watcher.
+mkdir -p "$tmp_dir/power_supply/AC"
+echo Mains >"$tmp_dir/power_supply/AC/type"
+export OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power_supply"
+export GDBUS_STARTED="$tmp_dir/gdbus-started"
+printf '#!/bin/bash\n\ntouch "$GDBUS_STARTED"\n' >"$tmp_dir/bin/gdbus"
+chmod +x "$tmp_dir/bin/gdbus"
+timeout 5 "$ROOT/bin/omarchy-powerprofiles-monitor" ||
+  fail "Tiny power profile watcher exits without a battery"
+[[ $(tail -n 1 "$tmp_dir/calls") == "power-saver" && ! -e $GDBUS_STARTED ]] ||
+  fail "Tiny power profile watcher applies the remembered AC profile without a battery and starts no monitor"
+pass "Tiny power profile watcher applies the AC profile once without a battery"
+
+mkdir -p "$tmp_dir/power_supply/BAT0"
+echo Battery >"$tmp_dir/power_supply/BAT0/type"
+echo 1 >"$tmp_dir/power_supply/BAT0/present"
+
+export MONITOR_PROBE="$tmp_dir/tiny-monitor"
+cat >"$tmp_dir/bin/gdbus" <<'EOF'
+#!/bin/bash
+
+echo "Monitoring signals on UPower"
+reconnected=0
+if [[ -f $MONITOR_PROBE.source ]]; then
+  reconnected=1
+else
+  echo "b true" >"$MONITOR_PROBE.source"
+fi
+echo "The name org.freedesktop.UPower is owned by :1.9"
+if (( reconnected )); then
+  exec sleep infinity
+fi
+
+until [[ -f $MONITOR_PROBE.applied ]]; do sleep 0.05; done
+echo "b false" >"$MONITOR_PROBE.source"
+echo "/org/freedesktop/UPower: org.freedesktop.DBus.Properties.PropertiesChanged ('org.freedesktop.UPower', {'OnBattery': <false>}, @as [])"
+until [[ $(<"$MONITOR_PROBE.applied") == "ac" ]]; do sleep 0.05; done
+EOF
+cat >"$tmp_dir/bin/busctl" <<'EOF'
+#!/bin/bash
+
+if [[ ! -f $MONITOR_PROBE.read ]]; then
+  touch "$MONITOR_PROBE.read"
+  exit 1
+fi
+cat "$MONITOR_PROBE.source"
+EOF
+cat >"$tmp_dir/bin/omarchy-powerprofiles-set" <<'EOF'
+#!/bin/bash
+
+already_called=0
+[[ -f $MONITOR_PROBE.calls ]] && already_called=1
+echo "$1" >>"$MONITOR_PROBE.calls"
+(( already_called )) || exit 1
+echo "$1" >"$MONITOR_PROBE.applied"
+EOF
+chmod +x "$tmp_dir/bin/gdbus" "$tmp_dir/bin/omarchy-powerprofiles-set"
+
+# Retry the failed read and set, follow the power signal, and reapply the
+# profile when the monitor reconnects with the same power source.
+expected=$'battery\nbattery\nac\nac'
+timeout 10 "$ROOT/bin/omarchy-powerprofiles-monitor" &
+watcher=$!
+for attempt in {1..160}; do
+  if [[ -f $MONITOR_PROBE.calls && $(<"$MONITOR_PROBE.calls") == "$expected" ]]; then
+    break
+  fi
+  sleep 0.05
+done
+kill "$watcher" 2>/dev/null || true
+wait "$watcher" 2>/dev/null || true
+[[ -f $MONITOR_PROBE.calls && $(<"$MONITOR_PROBE.calls") == "$expected" ]] ||
+  fail "Tiny power profile watcher retries failed reads and sets, then reconnects"
+pass "Tiny power profile watcher retries failed reads and sets, then reconnects"

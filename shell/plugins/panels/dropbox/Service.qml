@@ -145,7 +145,7 @@ Item {
   function openFile(file) {
     if (!file || !file.path) return
     // Files opens a file's folder with the file selected.
-    Quickshell.execDetached(["uwsm-app", "--", "folio", String(file.path)])
+    Util.execArgv(["uwsm-app", "--", "folio", String(file.path)])
   }
 
   function fileUri(path) {
