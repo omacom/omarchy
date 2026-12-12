@@ -10,8 +10,7 @@
 # snd-hda-macbookpro-dkms-git replaces the in-tree module with a build that
 # programs the amplifiers and brings up the CS42L83. T2 Macs take a different
 # audio path and are handled by fix-t2.sh; every model matched here predates it.
-product_name="$(cat /sys/class/dmi/id/product_name 2>/dev/null)"
-if [[ $product_name =~ MacBookPro13,[123]|MacBookPro14,[123] ]]; then
+if omarchy-hw-match '^MacBookPro1[34],[1-3]$'; then
   echo "Detected MacBook with Cirrus CS8409 audio"
 
   omarchy-pkg-add snd-hda-macbookpro-dkms-git
