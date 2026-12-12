@@ -100,6 +100,58 @@ expect("a single Grok account in GROK_HOME is read from there",
        [record["ready"], record["tierLabel"], record["limits"][0]["percent"]], [True, "SuperGrok", 0.42], record)
 del os.environ["GROK_HOME"]
 
+# --------------------------------------------------------------- Grok 2.x
+
+sandbox()
+unified_home = home() / "unified-grok"
+os.environ["GROK_HOME"] = str(unified_home)
+write_json(unified_home / "auth.json", {"cursor::session": {
+  "oidc_issuer": "https://cursor.com", "key": "token-cursor", "expires_at": iso_in(3600),
+}})
+reply = write_json(unified_home / "usage-reply.json", {
+  "status": "ok", "plan": "Premium", "period": "weekly", "usedPercent": 100.0, "resetsAt": PERIOD_END,
+  "payAsYouGo": {"mode": "unlimited", "usedCents": 0}, "partialFailure": None,
+})
+cli = home() / "bin" / "grok"
+cli.parent.mkdir()
+cli.write_text("""#!/bin/bash
+[[ $# == 2 && $1 == "usage" && $2 == "--json" ]] || exit 2
+cat "$GROK_HOME/usage-reply.json"
+""")
+cli.chmod(0o755)
+os.environ["PATH"] = str(cli.parent) + ":" + os.environ["PATH"]
+with FakeHttp(mode=401) as http:
+  record = collect("grok", "--force")
+  expect("Grok 2.x reads its plan and weekly usage from its CLI without a settings cache",
+         [record["tierLabel"], record["limits"], record["usageStatusText"]],
+         ["Premium", [{"label": "Weekly", "percent": 1.0, "resetsAt": PERIOD_END}], ""], record)
+  expect("Grok 2.x never sends the Cursor credential to xAI billing", http.count, 0)
+  write_json(reply, {})
+  record = collect("grok", "--limits-only")
+  expect("a recent Grok 2.x answer keeps its plan and current limits",
+         [record["tierLabel"], record["limits"][0]["percent"], record["limitsStale"]], ["Premium", 1.0, False], record)
+  record = collect("grok", "--force")
+  expect("an empty Grok 2.x reply keeps its last plan and stale limits",
+         [record["tierLabel"], record["limits"][0]["percent"], record["limitsStale"]], ["Premium", 1.0, True], record)
+  reply.unlink()
+  for path in limits_cache_files("grok"):
+    path.unlink()
+  record = collect("grok", "--force")
+  expect("a failed Grok 2.x command without a cached reply reports unavailable limits",
+         [record["tierLabel"], record["limits"], record["usageStatusText"]], ["", [], "Grok limits unavailable"], record)
+  for identity in ("email", "key"):
+    for name, percent in (("first", 0.25), ("second", 0.75)):
+      write_json(unified_home / "auth.json", {"cursor::session": {
+        "oidc_issuer": "https://cursor.com", "key": "fixture-token",
+        identity: name + ("@example.com" if identity == "email" else "-fixture-token"),
+      }})
+      write_json(reply, {"status": "ok", "plan": name, "period": "weekly", "usedPercent": percent * 100, "resetsAt": PERIOD_END})
+      record = collect("grok", "--limits-only")
+      expect(f"Grok 2.x uses this account's plan and limits when identified by {identity} ({name})",
+             [record["tierLabel"], record["limits"][0]["percent"]], [name, percent], record)
+os.environ["PATH"] = os.environ["PATH"].split(":", 1)[1]
+del os.environ["GROK_HOME"]
+
 # ---------------------------------------------------------------- contract
 
 sandbox()
