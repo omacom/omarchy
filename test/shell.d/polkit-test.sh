@@ -161,6 +161,7 @@ const makeScope = () => {
     driveQueue: [],
     submitted: true,
     cancelRevealed: false,
+    passwordRevealed: false,
     pointerGate: { reset: () => {} },
     currentMessage: 'auth',
     currentLabel: 'label',
@@ -198,6 +199,7 @@ const makeScope = () => {
     extractFn('dismissPolkit', false),
     extractFn('beginFlow'),
     extractFn('cancelRequest'),
+    extractFn('togglePasswordReveal'),
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
@@ -288,6 +290,28 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // Revealing the password on one prompt never leaks into the next prompt
+  // (whether advancing to a queued drive or preempting a drive with polkit).
+  const s = makeScope()
+  s.passwordRevealed = true
+  s.driveQueue = [{ device: '/dev/sdb1', label: 'Backup' }]
+  s.cancelRequest()
+  assertEqual(s.passwordRevealed, false, 'cancelling polkit resets passwordRevealed before advancing to a queued drive')
+  s.passwordRevealed = true
+  s.beginFlow()
+  assertEqual(s.passwordRevealed, false, 'preempting an active drive prompt with polkit resets passwordRevealed')
+}
+{
+  // The reveal toggle is inert while a response is in flight.
+  const s = makeScope()
+  s.submitted = true
+  s.togglePasswordReveal()
+  assertEqual(s.passwordRevealed, false, 'reveal toggle is a no-op while submitted')
+  s.submitted = false
+  s.togglePasswordReveal()
+  assertEqual(s.passwordRevealed, true, 'reveal toggle flips when a response is required')
 }
 JS
 
