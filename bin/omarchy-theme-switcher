@@ -13,8 +13,10 @@ fi
 
 USER_THEMES_PATH="$HOME/.config/omarchy/themes"
 OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
+HIDDEN_THEMES_PATH="$HOME/.config/omarchy/hidden-themes"
 CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/theme-selector"
 preview_dir="$CACHE_PATH/previews"
+fallback_preview="$OMARCHY_PATH/default/omarchy/theme-preview.png"
 fast_signature_file="$CACHE_PATH/fast-signature"
 
 mkdir -p "$preview_dir"
@@ -76,7 +78,10 @@ for theme_dir in "$USER_THEMES_PATH" "$OMARCHY_THEMES_PATH"; do
   fi
 done
 
-fast_signature="v2"$'\n'
+fast_signature="v3"$'\n'
+for marker in "$HIDDEN_THEMES_PATH"/*; do
+  [[ -f $marker ]] && fast_signature+="hidden:${marker##*/}"$'\n'
+done
 if (( ${#sig_dirs[@]} > 0 )); then
   fast_signature+="$(stat -Lc '%n:%Y' "${sig_dirs[@]}" 2>/dev/null)"$'\n'
 fi
@@ -87,10 +92,15 @@ if [[ ! -f $fast_signature_file ]] || ! cmp -s "$fast_signature_file" <(printf '
 
   # A user's copy of a theme supplies the preview ahead of the built-in one.
   while read -r theme_name; do
+    [[ -n $theme_name ]] || continue
     preview=$(find_preview "$USER_THEMES_PATH/$theme_name")
 
     if [[ -z $preview ]]; then
       preview=$(find_preview "$OMARCHY_THEMES_PATH/$theme_name")
+    fi
+
+    if [[ -z $preview && -f $fallback_preview ]]; then
+      preview="$fallback_preview"
     fi
 
     add_theme_preview "$theme_name" "$preview"
