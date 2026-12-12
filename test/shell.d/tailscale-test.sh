@@ -355,3 +355,19 @@ const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
 goodUserCtx.authorizeTailscaleOperator()
 assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
 JS
+
+# A sent file's name is shown as text on the confirmation card, even when it is
+# exactly one of the notification settings, such as --exec.
+send_dir=$(mktemp -d)
+mkdir -p "$send_dir/bin" "$send_dir/files"
+printf 'x' >"$send_dir/files/--exec"
+printf '#!/bin/bash\nexit 0\n' >"$send_dir/bin/tailscale"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"$SEND_TEST_BUSCTL"\necho "u 1"\n' >"$send_dir/bin/busctl"
+chmod +x "$send_dir/bin"/*
+SEND_TEST_BUSCTL="$send_dir/busctl.args" OMARCHY_PATH="$ROOT" PATH="$send_dir/bin:$ROOT/bin:$PATH" \
+  XDG_CONFIG_HOME="$send_dir/config" "$ROOT/bin/omarchy-tailscale-send" zed "$send_dir/files/--exec" ||
+  fail "taildrop confirms a file named --exec"
+mapfile -t sent <"$send_dir/busctl.args"
+[[ ${sent[12]} == "--exec" ]] || fail "taildrop shows a file named --exec as text" "${sent[12]}"
+rm -rf "$send_dir"
+pass "taildrop shows a sent file's name as text, even --exec"
