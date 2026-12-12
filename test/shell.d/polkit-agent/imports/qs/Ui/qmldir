@@ -1,0 +1,4 @@
+module qs.Ui
+BorderSurface 1.0 BorderSurface.qml
+OpticalGlyph 1.0 OpticalGlyph.qml
+PointerMoveGate 1.0 PointerMoveGate.qml
