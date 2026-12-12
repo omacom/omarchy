@@ -21,6 +21,9 @@ ShellRoot {
   readonly property Password password: Password {
     editable: root.phase === "password"
   }
+  // Caps Lock, from the keyboard LEDs (ui/CapsLock.qml). The boot splash leaves
+  // its own copy off.
+  readonly property bool capsLockOn: capsLock.on
   property real progress: 0
   property string pending: ""
 
@@ -108,6 +111,11 @@ ShellRoot {
   SplashColors {
     id: theme
     path: "/var/lib/omarchy/login/colors"
+  }
+
+  CapsLock {
+    id: capsLock
+    active: root.phase === "password"
   }
 
   NumberAnimation {

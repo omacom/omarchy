@@ -1,0 +1,16 @@
+#!/bin/bash
+# Exit 0 when any keyboard's caps-lock LED is lit. The login screen polls this
+# (ui/CapsLock.qml): Qt gives a Wayland client no caps-lock modifier, and the
+# LED is what Hyprland updates. A directory argument stands in for
+# /sys/class/leds when a test calls it.
+set -euo pipefail
+
+dir=${1:-/sys/class/leds}
+shopt -s nullglob
+for brightness in "$dir"/input*::capslock/brightness; do
+  value=$(tr -d '[:space:]' <"$brightness" || true)
+  if [[ $value =~ ^[0-9]+$ ]] && (( 10#$value > 0 )); then
+    exit 0
+  fi
+done
+exit 1
