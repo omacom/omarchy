@@ -23,6 +23,7 @@ Item {
 
   // Injected by omarchy-shell (the first-party service loader).
   property var shell: null
+  readonly property bool sessionLocked: !!(shell && shell.sessionLocked)
 
   // ------------------------------------------------------------- displays
   //
@@ -210,14 +211,15 @@ Item {
   }
 
   // One clock the cards' relative times hang off, rather than a timer per card.
-  // It stops with no cards on screen, so it catches up as soon as one shows:
-  // replayed history would otherwise read against the hour it last ticked.
+  // It stops with no cards on screen or while locked, so it catches up as soon
+  // as one shows or the session unlocks: replayed history would otherwise read
+  // against the hour it last ticked.
   property double nowTick: Date.now()
   Timer {
     interval: 20000
     repeat: true
     triggeredOnStart: true
-    running: toasts.count > 0
+    running: toasts.count > 0 && !service.sessionLocked
     onTriggered: service.nowTick = Date.now()
   }
 
@@ -1774,7 +1776,9 @@ Item {
                         && service.openDeck === Layout.groupKeyFor(model)
               // Hover opens the body only when there is nothing else to open.
               sole: toasts.count === 1
-              paused: service.expanded
+              // Hold the countdown while the deck is open or behind the lock
+              // screen, so a toast that arrives while away waits for unlock.
+              paused: service.expanded || service.sessionLocked
 
               drawnWidth: service.at(model.key, "width") || targetWidth
               drawnHeight: service.at(model.key, "height")
