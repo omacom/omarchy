@@ -60,6 +60,9 @@ dell-xps-touchpad-haptics
 # Framework 16
 qmk-hid
 
+# Huawei VGHH-XX
+huawei-vghh-audio
+
 # Razer
 linux-omarchy-openrazer
 openrazer-driver

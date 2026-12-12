@@ -62,6 +62,7 @@ run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-x14-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-x14-kr1-sleep.sh"
 run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh"
 run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-zbook-ultra-g3a-display.sh"
+run_logged "$OMARCHY_INSTALL/hardware/huawei/fix-huawei-vghh-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/fix-n1x-gpu-memory.sh"
 
