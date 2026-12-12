@@ -87,6 +87,18 @@ ca_enrolled() {
   [[ $out == *"PASS  omarchy CA in db"* ]]
 }
 
+has_pk() {
+  [[ -e $EFIVARS_DIR/PK-$EFI_GLOBAL_GUID ]]
+}
+
+# Some Audit Mode firmware omits SetupMode or exposes AuditMode=1 with SetupMode=0.
+firmware_writable() {
+  { [[ ! -e $EFIVARS_DIR/SetupMode-$EFI_GLOBAL_GUID ]] ||
+    [[ $(efivar_bool SetupMode) == "0" && $(efivar_bool AuditMode) == "1" ]]; } &&
+    [[ $(efivar_bool SecureBoot) == "0" ]] &&
+    ! has_pk
+}
+
 has_sbctl_keys() {
   local keys_dir="" conf="${TEST_ROOT}/etc/sbctl/sbctl.conf"
   if [[ -f $conf ]]; then
@@ -287,7 +299,7 @@ handle_configured() {
     print_status "$status_out"
     echo ""
     choice=$(choose --header "" "Done" "Turn off Secure Boot")
-  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out" && is_pending_reboot &&
+  elif [[ $sb == "0" ]] && has_pk && boot_chain_ready "$status_out" && is_pending_reboot &&
     ! hp_omnibook_needs_firmware_reboot; then
     printf '\033[1;33mReboot to activate Secure Boot\033[0m\nKeys are enrolled and boot entries are ready.\n'
     if is_asus; then
@@ -298,7 +310,7 @@ handle_configured() {
       restart_and_resume reboot
     fi
     return 0
-  elif [[ $sb == "0" ]] && boot_chain_ready "$status_out"; then
+  elif [[ $sb == "0" ]] && has_pk && boot_chain_ready "$status_out"; then
     printf '\033[1;33mKeys are enrolled — turn Secure Boot on in UEFI settings\033[0m\n'
     if is_asus; then
       echo "On ASUS boards, set OS Type to Windows UEFI Mode."
@@ -311,6 +323,11 @@ handle_configured() {
     choice=$(choose --header "" "Reboot into UEFI settings" "Turn off Secure Boot" "Done")
   elif omarchy-hw-aarch64 && hp_omnibook_needs_firmware_reboot && [[ $(efivar_bool SetupMode) == "1" ]]; then
     printf '\033[1;33mSecure Boot needs attention\033[0m\nHP OmniBook firmware can clear keys once on the first boot after resetting to Setup Mode. Re-enroll keys to finish setup.\n\n'
+    print_status "$status_out"
+    echo ""
+    choice=$(choose --header "" "Re-enroll Secure Boot keys" "Turn off Secure Boot" "Done")
+  elif ! has_pk && { [[ $(efivar_bool SetupMode) == "1" ]] || firmware_writable; }; then
+    printf '\033[1;33mSecure Boot keys are missing\033[0m\nOmarchy is still configured to use Secure Boot.\n\n'
     print_status "$status_out"
     echo ""
     choice=$(choose --header "" "Re-enroll Secure Boot keys" "Turn off Secure Boot" "Done")
@@ -557,9 +574,11 @@ handle_setup() {
 
   if [[ $setup_mode == "1" ]]; then
     ready_reason="UEFI Setup Mode is active."
-  elif ca_enrolled; then
+  elif firmware_writable; then
+    ready_reason="Omarchy can enroll its keys in Audit Mode."
+  elif { [[ $setup_mode == "0" ]] || has_pk; } && ca_enrolled; then
     ready_reason="Omarchy's Root CA is already enrolled in firmware."
-  elif has_sbctl_keys; then
+  elif [[ $setup_mode == "0" ]] && has_sbctl_keys; then
     ready_reason="Existing sbctl keys found — Omarchy appends its Root CA without replacing your keys."
   fi
 

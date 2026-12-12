@@ -163,7 +163,7 @@ Choose the option that clears **all** keys. Don't choose **Restore Factory Keys*
 
 | Brand | Where to find it |
 |---|---|
-| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: enable **Custom Mode**, then **Delete All Keys**. Leave Custom Mode on. If the screen stays black at startup afterwards on a desktop with a graphics card, plug the monitor into the motherboard instead. |
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: enable **Custom Mode**, then **Delete All Keys**. Leave Custom Mode on. Some firmware offers only **Audit Mode**. See [Troubleshooting](#troubleshooting). If the screen stays black at startup afterwards on a desktop with a graphics card, plug the monitor into the motherboard instead. |
 | **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. On some models, **Reset to Setup Mode** doesn't clear them all. |
 | **ASUS** | _Boot > Secure Boot_: set **Secure Boot Mode** to **Custom**, then _Key Management > Clear Secure Boot Keys_. |
 | **MSI** | _Settings > Security > Secure Boot_: set **Secure Boot Mode** to **Custom**, turn off **Provision Factory Default Keys**, then _Key Management > Delete All Secure Boot Variables_. |
@@ -209,6 +209,7 @@ manage-bde -protectors -enable C:
 | IOMMU is unavailable | Turn on **Intel VT-d** or **AMD-Vi** in your UEFI settings. |
 | `iommu.passthrough=0 missing or overridden` | Run `sudo omarchy boot rebuild` and reboot. |
 | An `immutable` key error during enrollment | Your firmware may have cleared only one key. If you're setting up with new keys, use the option that clears **all** Secure Boot keys. |
+| Setup keeps asking you to clear the keys, or the UEFI offers only **Audit Mode** | Some Dell firmware, including the XPS 13 DX13260, stays in Audit Mode after clearing its keys. Leave Secure Boot disabled, clear all the keys, and open _Setup > Security > Secure Boot_ again. If Omarchy offers **Re-enroll Secure Boot keys**, choose it. After enrollment, turn Secure Boot on in your UEFI settings. |
 | `SecureBoot=0` after rebooting | Turn on **Secure Boot** in your UEFI settings. On ASUS boards, also set **OS Type** to **Windows UEFI Mode**. |
 | An `extra signature` error | Another tool, such as `sbctl sign`, re-signed Omarchy's boot files. Run `sudo omarchy boot secure status` and use `sudo sbctl remove-file <path>` for each path listed on the `sbctl tracking` line. If the error names the kernel, reinstall it with `sudo pacman -S linux-omarchy`. If it names the loader, run `sudo pacman -S systemd-boot-omarchy-signed`. Then run `sudo omarchy boot rebuild`. Don't use `sbctl sign` on Omarchy's files. |
 | Factory reset or snapshot restore refuses to run | [Turn off Secure Boot](#turn-off-secure-boot) first. |
