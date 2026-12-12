@@ -35,7 +35,7 @@ Nearly every widget does something on left, right, and middle click, and several
 | Clock | Calendar popup | Cycle the label format | Middle: timezone picker |
 | World clock | World clock panel | Refresh | Middle: refresh |
 | Weather | Forecast popup | Full weather as a notification | Middle: refresh |
-| Audio | Audio panel | Mute | Middle: panel · scroll: volume |
+| Audio | Audio panel | Cycle icon, icon and volume, volume | Middle: mute · scroll: volume |
 | Microphone | Mute the mic | — | Middle: audio panel · scroll: input volume |
 | Network | Network panel | — | — |
 | Bluetooth | Bluetooth panel | Toggle the radio | — |
