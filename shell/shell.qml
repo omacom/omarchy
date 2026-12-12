@@ -253,6 +253,7 @@ ShellRoot {
   property var bar: null
 
   onSelectedBarIdChanged: if (failedBarId !== "") failedBarId = ""
+  onSelectedBarAvailableChanged: if (!selectedBarAvailable && failedBarId !== "") failedBarId = ""
 
   function barManifestFor(pluginId) {
     var plugins = shell.pluginRegistry ? shell.pluginRegistry.installedPlugins : null
@@ -317,11 +318,14 @@ ShellRoot {
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
-    onActiveChanged: if (!active) shell.bar = null
+    onActiveChanged: if (!active && !defaultBarLoader.item) shell.bar = null
     onStatusChanged: {
       if (status === Loader.Error) {
-        console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
-        shell.failedBarId = shell.activeBarId
+        var failedId = shell.activeBarId
+        console.warn("bar option " + failedId + " failed to load, falling back to " + shell.defaultBarId)
+        Qt.callLater(function() {
+          if (shell.activeBarId === failedId) shell.failedBarId = failedId
+        })
       }
     }
   }
@@ -1757,8 +1761,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
-    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
-    shell.pluginRegistry.rescan()
+    shell.pluginRegistry.rescanForReload()
   }
 
   Connections {
@@ -1782,6 +1785,7 @@ ShellRoot {
       var wasReloading = shell.pluginReloading
       shell.pluginReloading = false
       if (wasReloading) {
+        if (shell.failedBarId !== "") shell.failedBarId = ""
         shell._syncServices()
         shell.syncPanelEntries()
         shell.syncPluginWidgets()

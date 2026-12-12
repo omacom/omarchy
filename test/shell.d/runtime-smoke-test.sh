@@ -40,6 +40,71 @@ Item {
 }
 QML
 
+# Editing a loaded local bar widget's QML or JS must reload fresh code without
+# restarting the shell.
+reload_widget_id="acme.reload-widget"
+reload_widget_dir="$SCRATCH_HOME/.config/omarchy/plugins/$reload_widget_id"
+reload_widget_model="$reload_widget_dir/node_modules/plugin-model/Model.js"
+mkdir -p "${reload_widget_model%/*}"
+cat >"$reload_widget_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$reload_widget_id",
+  "name": "Reload Widget",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "BarWidget.qml"},
+  "barWidget": {"displayName": "Reload Widget", "defaultSection": "right"}
+}
+JSON
+cat >"$reload_widget_model" <<'JS'
+var helper = "js-v1"
+JS
+cat >"$reload_widget_dir/BarWidget.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+import "node_modules/plugin-model/Model.js" as Model
+
+BarWidget {
+  id: root
+  moduleName: "acme.reload-widget"
+  implicitWidth: 20
+  implicitHeight: 20
+
+  IpcHandler {
+    target: "acme-reload-widget"
+
+    function version(): string {
+      return "qml-v1|" + Model.helper + "|" + String(Color.foreground)
+    }
+  }
+}
+QML
+
+# A custom bar plugin that fails to load must fall back to omarchy.bar and
+# recover automatically when the user saves a fix.
+reload_bar_id="acme.reload-bar"
+reload_bar_dir="$SCRATCH_HOME/.config/omarchy/plugins/$reload_bar_id"
+mkdir -p "$reload_bar_dir"
+cat >"$reload_bar_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$reload_bar_id",
+  "name": "Reload Bar",
+  "version": "1.0.0",
+  "kinds": ["bar"],
+  "entryPoints": {"bar": "Bar.qml"}
+}
+JSON
+cat >"$reload_bar_dir/Bar.qml" <<'QML'
+import QtQuick
+Item {
+  this is intentional syntax error
+}
+QML
+
 # A keepLoaded service must keep its instance (and in-memory state) across a
 # plugin rescan. The marker below can only survive if the object does.
 keep_service_id="acme.keep-service"
@@ -441,6 +506,72 @@ pass "installed plugin changes reload without an explicit rescan"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
+
+[[ $(scratch_ipc shell setPluginEnabled "$reload_widget_id" true) == "ok" ]] ||
+  fail_with_log "reload fixture bar widget could not be enabled"
+reload_widget_v1=""
+for _ in {1..80}; do
+  reload_widget_v1=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v1 == qml-v1\|js-v1\|#* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while loading reload fixture widget"
+  sleep 0.1
+done
+[[ $reload_widget_v1 == qml-v1\|js-v1\|#* ]] ||
+  fail_with_log "reload fixture bar widget answered initial version with palette ($reload_widget_v1)"
+
+sed -i 's/qml-v1/qml-v2/g' "$reload_widget_dir/BarWidget.qml"
+sed -i 's/js-v1/js-v2/g' "$reload_widget_model"
+reload_widget_v2=""
+for _ in {1..80}; do
+  reload_widget_v2=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v2 == qml-v2\|js-v2\|#* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while live-reloading edited bar widget"
+  sleep 0.1
+done
+[[ $reload_widget_v2 == qml-v2\|js-v2\|#* ]] ||
+  fail_with_log "edited local bar widget live-reloads fresh QML, JS, and unqualified Color (got '$reload_widget_v2')"
+scratch_ipc_quiet shell setPluginEnabled "$reload_widget_id" false >/dev/null
+pass "edited local bar widget live-reloads fresh QML, JS, and unqualified Color"
+
+[[ $(scratch_ipc shell enablePlugin "$reload_bar_id" '{}') == "ok" ]] ||
+  fail_with_log "broken custom bar fixture could not be enabled"
+for _ in {1..80}; do
+  grep -q "bar option $reload_bar_id failed to load" "$SCRATCH_LOG" 2>/dev/null && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while falling back from broken bar"
+  sleep 0.1
+done
+grep -q "bar option $reload_bar_id failed to load" "$SCRATCH_LOG" ||
+  fail_with_log "broken custom bar did not record fallback failure"
+cat >"$reload_bar_dir/Bar.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  property string omarchyPath: ""
+  property var shell: null
+  property var manifest: null
+  property var barWidgetRegistry: null
+  property var pluginRegistry: null
+  property var barConfig: ({})
+
+  IpcHandler {
+    target: "acme-reload-bar"
+    function status(): string { return "recovered" }
+  }
+}
+QML
+reload_bar_status=""
+for _ in {1..80}; do
+  reload_bar_status=$(scratch_ipc acme-reload-bar status 2>/dev/null || true)
+  [[ $reload_bar_status == "recovered" ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while recovering fixed custom bar"
+  sleep 0.1
+done
+[[ $reload_bar_status == "recovered" ]] ||
+  fail_with_log "fixed custom bar recovers from fallback on live reload (got '$reload_bar_status')"
+[[ $(scratch_ipc shell enablePlugin omarchy.bar '{}') == "ok" ]] ||
+  fail_with_log "default bar could not be restored after custom bar recovery test"
+pass "fixed custom bar recovers from fallback on live reload"
 
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '
