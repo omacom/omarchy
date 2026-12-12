@@ -398,6 +398,24 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
+    },
+    // The app catalog lists individual desktop packages from default/omarchy/app-catalog.
+    "install-apps": {
+      script: "omarchy-install-app --list",
+      icon: "󰀻",
+      volatile: true,
+      actionFor: function(value) {
+        // Epic's launcher needs the 32-bit graphics drivers and steam-devices
+        // its package alone doesn't supply, so it goes through the gaming
+        // installer that sets those up.
+        if (value === "epic-games-launcher-bin")
+          return "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-epic"
+        if (value === "sunshine")
+          return "omarchy-launch-floating-terminal-with-presentation omarchy-install-service-sunshine"
+        if (value === "voxtype-bin")
+          return "omarchy-launch-floating-terminal-with-presentation omarchy-install-dictation-voxtype"
+        return "omarchy-launch-floating-terminal-with-presentation omarchy-install-app " + Util.shellQuote(value) + " " + Util.shellQuote(value)
+      }
     }
   })
 
@@ -485,6 +503,7 @@ Item {
       var label = spec.labelFor ? spec.labelFor(titleParts[0]) : titleParts[0]
       var value = parts[1] || parts[0] || ""
       var current = parts[2] || ""
+      var disabled = parts[4] === "true" ? "true" : ""
       if (!label) continue
       // Distinct values can slugify alike — Fira Code and Fira-Code both give
       // fira-code — and a repeated id is dropped, which would silently lose a
@@ -509,13 +528,21 @@ Item {
         searchTerms: (parts[3] ? [parts[3]] : []).concat(label !== rawLabel ? [rawLabel] : []),
         when: "",
         checked: "",
-        disabled: "",
+        disabled: disabled,
         order: 0
       })
     }
     var merged = MenuModel.swapProviderRows(root.items, root.itemOrder, menuId, providerRows)
     root.items = merged.items
     root.itemOrder = merged.itemOrder
+    var nextDisabledResults = ({})
+    for (var key in root.disabledResults) {
+      var existing = root.items[key]
+      if (existing && existing.providerMenu !== menuId) nextDisabledResults[key] = root.disabledResults[key]
+    }
+    for (var j = 0; j < providerRows.length; j++)
+      if (providerRows[j].disabled) nextDisabledResults[providerRows[j].id] = true
+    root.disabledResults = nextDisabledResults
     if (root.opened) root.rebuildDisplay()
   }
 
@@ -1464,6 +1491,12 @@ Item {
         else if (tag === "c") nextChecked[id] = value
         else if (tag === "d") nextDisabled[id] = value
       }
+      // Rows merged after this batch's script was built — the Install > Apps
+      // list can land mid-open — have no answer in it. Keep the disabled flag
+      // their merge recorded instead of dropping it, or installed apps turn
+      // selectable until the next refresh.
+      for (var carried in root.disabledResults)
+        if (!(carried in nextDisabled)) nextDisabled[carried] = root.disabledResults[carried]
       root.whenResults = nextWhen
       root.checkedResults = nextChecked
       root.disabledResults = nextDisabled
