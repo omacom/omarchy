@@ -21,15 +21,14 @@ PanelWindow {
   property bool focusConfirmed: false
   property bool hasRevealed: false
 
-  function isRealScreen(candidate) {
-    return !!candidate && !!candidate.name && candidate.name !== "FALLBACK"
-      && candidate.width > 0 && candidate.height > 0
+  function isUsableScreen(candidate) {
+    return Commons.Screens.isUsableScreen(candidate, !Commons.Screens.sawRealScreen)
   }
 
   readonly property var targetScreen: {
     if (!shown || remapping) return null
     var candidate = screen
-    return candidate && Quickshell.screens.indexOf(candidate) >= 0 && isRealScreen(candidate)
+    return candidate && Quickshell.screens.indexOf(candidate) >= 0 && isUsableScreen(candidate)
       ? candidate
       : null
   }
@@ -44,7 +43,7 @@ PanelWindow {
   }
   readonly property bool hasLiveScreen: {
     for (var i = 0; i < Quickshell.screens.length; i++) {
-      if (isRealScreen(Quickshell.screens[i])) return true
+      if (isUsableScreen(Quickshell.screens[i])) return true
     }
     return false
   }
