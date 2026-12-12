@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# omarchy:summary=Give a web app's icon its site's name, for the site's notifications
+# omarchy:args=<url> <icon-name>
+# omarchy:hidden=true
+
+# A browser notification names the site that sent it, and the notification toast
+# looks that hostname up as an exact icon name (shell/plugins/notifications/Icons.js).
+# A web app's icon is named after the app, so Slack installed as "Slack (web)" at
+# app.slack.com would wear the browser's icon. Link <host>.png to the app's own
+# icon, unless that name is already taken.
+
+ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+
+if (( $# != 2 )); then
+  echo "Usage: omarchy-webapp-site-icon <url> <icon-name>" >&2
+  exit 1
+fi
+
+host=${1#*://}
+host=${host%%[/?#]*}
+host=${host##*@}
+host=${host%%:*}
+host=${host,,}
+icon=$2
+
+# Only a name the toast can look up (a dotted DNS name, not an IP address), and
+# only an icon the web app installer put in the user's icon directory.
+[[ $host =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$ && -n $icon && $icon != */* ]] || exit 0
+
+for ext in png svg; do
+  if [[ -f $ICON_DIR/$icon.$ext ]]; then
+    [[ -e $ICON_DIR/$host.$ext ]] && exit 0
+    ln -sfn "$icon.$ext" "$ICON_DIR/$host.$ext"
+    gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+    exit 0
+  fi
+done

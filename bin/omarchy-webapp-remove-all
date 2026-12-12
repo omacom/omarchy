@@ -27,7 +27,11 @@ for file in "${webapp_desktop_files[@]}"; do
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
   echo "Removing web app: $app_name"
   rm -f "$file"
-  rm -f "$ICON_DIR/$icon_name.png" "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
+  rm -f "$ICON_DIR/$icon_name."{png,svg} "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
+  # The site's name omarchy-webapp-site-icon gave the removed icon.
+  if [[ -n $icon_name && -d $ICON_DIR ]]; then
+    find "$ICON_DIR" -maxdepth 1 -type l \( -lname "$icon_name.png" -o -lname "$icon_name.svg" \) -delete
+  fi
 done
 
 if omarchy-cmd-present update-desktop-database; then

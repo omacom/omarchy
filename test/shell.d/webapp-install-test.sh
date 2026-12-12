@@ -102,6 +102,39 @@ grep -Fxq 'Exec=omarchy-launch-webapp "HTTPS://example.com"' "$(desktop_for Uppe
   fail "webapp install keeps the uppercase scheme" "$(cat "$(desktop_for Upper)")"
 pass "webapp install accepts an uppercase http scheme"
 
+# A browser notification's toast looks its icon up by the site's hostname, so
+# the app's own icon gets that name too, unless something already has it. In a
+# home of its own, since removing every web app would clear the ones above.
+site_home="$tmpdir/site-home"
+icons="$site_home/.local/share/icons/hicolor/256x256/apps"
+mkdir -p "$site_home/.local/share/applications" "$icons"
+printf 'mine' >"$icons/mail.google.com.png"
+printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$tmpdir/calendar.svg"
+for app in "Slack (web)|https://app.slack.com/client|$ROOT/applications/icons/X.png" \
+  "Gmail|https://mail.google.com/|$ROOT/applications/icons/X.png" \
+  "Router|http://192.168.1.1/|$ROOT/applications/icons/X.png" \
+  "Calendar|https://calendar.google.com/|$tmpdir/calendar.svg"; do
+  IFS='|' read -r name url icon <<<"$app"
+  HOME="$site_home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-install" "$name" "$url" "$icon" >"$tmpdir/out" 2>"$tmpdir/err" ||
+    fail "webapp install installs $name" "$(cat "$tmpdir/err")"
+done
+[[ $(readlink "$icons/app.slack.com.png") == "slack-web.png" && $(readlink "$icons/calendar.google.com.svg") == "calendar.svg" ]] ||
+  fail "webapp install gives the app's icon its site's name" "$(ls -l "$icons")"
+[[ ! -L $icons/mail.google.com.png && ! -e $icons/192.168.1.1.png ]] ||
+  fail "webapp install leaves a taken name and an IP address alone" "$(ls -l "$icons")"
+pass "webapp install gives the app's icon its site's name, which browser notifications look up"
+
+ln -s gone.png "$icons/someone-elses.png"
+HOME="$site_home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false "$ROOT/bin/omarchy-webapp-remove" "Slack (web)" >"$tmpdir/out" 2>&1 ||
+  fail "webapp remove runs" "$(cat "$tmpdir/out")"
+[[ ! -L $icons/app.slack.com.png && -L $icons/calendar.google.com.svg ]] ||
+  fail "webapp remove takes only its own icon's site name" "$(ls -l "$icons")"
+HOME="$site_home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-remove-all" >"$tmpdir/out" 2>&1 ||
+  fail "webapp remove-all runs" "$(cat "$tmpdir/out")"
+[[ ! -e $icons/calendar.svg && ! -L $icons/calendar.google.com.svg && -L $icons/someone-elses.png && -f $icons/mail.google.com.png ]] ||
+  fail "webapp remove-all takes the removed icons and their site names, and nothing else" "$(ls -l "$icons")"
+pass "webapp removal takes the site's name with the app's PNG or SVG icon and leaves other links"
+
 # The interactive prompt fetches the site's icon, so a refused URL must be
 # refused before anything dereferences it.
 stubs="$tmpdir/stubs"
