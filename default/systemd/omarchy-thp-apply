@@ -1,0 +1,98 @@
+#!/bin/bash
+
+# Select transparent hugepage policy from runtime kernel geometry and RAM:
+# - Respect explicit kernel cmdline overrides (transparent_hugepage=, thp_anon=).
+# - 4 KiB kernels (2 MiB PMD, e.g. x86_64): enable global madvise.
+# - 16 KiB kernels (32 MiB PMD, e.g. Apple Silicon) with < 20 GiB MemTotal
+#   (8 / 16 / 18 GB Macs): keep THP and mTHP disabled (never) to avoid 32 MiB
+#   compaction stalls and headroom loss under memory pressure.
+# - 16 KiB kernels with >= 20 GiB MemTotal (24+ GB Macs): keep 32 MiB PMD at
+#   never (resetting hugepages-32768kB to inherit) and enable 2 MiB + 64 KiB
+#   mTHP (madvise), matching x86 hugepage granularity without 32 MiB compaction.
+# - Missing/unreadable hpage_pmd_size fails closed (keeps kernel default).
+
+set -euo pipefail
+
+if (( $# > 0 )); then
+  echo "Usage: $(basename "$0")" >&2
+  exit 2
+fi
+
+sysfs=${OMARCHY_THP_SYSFS:-/sys/kernel/mm/transparent_hugepage}
+meminfo=${OMARCHY_MEMINFO:-/proc/meminfo}
+cmdline=${OMARCHY_CMDLINE:-/proc/cmdline}
+
+if [[ ! -e $sysfs/enabled ]]; then
+  exit 0
+fi
+
+write_sysfs() {
+  local val=$1 path=$2 quiet=${3:-0}
+  if ! printf '%s\n' "$val" 2>/dev/null >"$path"; then
+    if (( quiet == 0 )); then
+      echo "omarchy-system-thp: failed to write '$val' to $path" >&2
+    fi
+    return 1
+  fi
+}
+
+cmdline_override=0
+if [[ -r $cmdline ]] && grep -Eq '(^|[[:space:]])(transparent_hugepage|thp_anon)=' "$cmdline"; then
+  cmdline_override=1
+fi
+
+pmd_bytes=0
+if [[ -r $sysfs/hpage_pmd_size ]]; then
+  read -r raw_pmd <"$sysfs/hpage_pmd_size" 2>/dev/null || raw_pmd=""
+  if [[ $raw_pmd =~ ^[0-9]+$ ]] && (( raw_pmd > 0 )); then
+    pmd_bytes=$raw_pmd
+  fi
+fi
+
+mem_total_kb=0
+if [[ -r $meminfo ]]; then
+  while IFS= read -r line; do
+    if [[ $line == MemTotal:* ]]; then
+      read -r _ raw_kb _ <<<"$line"
+      if [[ $raw_kb =~ ^[0-9]+$ ]]; then
+        mem_total_kb=$raw_kb
+      fi
+      break
+    fi
+  done <"$meminfo"
+fi
+
+# 20 GiB in KiB cleanly separates <= 18 GB Macs (<= 17.5 GiB MemTotal after
+# firmware carveouts) from >= 24 GB Macs (>= 22.5 GiB MemTotal).
+readonly HIGH_RAM_THRESHOLD_KB=20971520
+readonly STD_PMD_BYTES=2097152
+
+if (( cmdline_override == 0 && pmd_bytes > 0 )); then
+  if (( pmd_bytes <= STD_PMD_BYTES )); then
+    write_sysfs 'madvise' "$sysfs/enabled" || true
+  elif (( mem_total_kb >= HIGH_RAM_THRESHOLD_KB )); then
+    write_sysfs 'never' "$sysfs/enabled" || true
+    pmd_dir="$sysfs/hugepages-$(( pmd_bytes / 1024 ))kB"
+    if [[ -e $pmd_dir/enabled ]]; then
+      write_sysfs 'inherit' "$pmd_dir/enabled" || true
+    fi
+    if [[ -e $sysfs/hugepages-2048kB/enabled ]]; then
+      write_sysfs 'madvise' "$sysfs/hugepages-2048kB/enabled" || true
+    fi
+    if [[ -e $sysfs/hugepages-64kB/enabled ]]; then
+      write_sysfs 'madvise' "$sysfs/hugepages-64kB/enabled" || true
+    fi
+  else
+    write_sysfs 'never' "$sysfs/enabled" || true
+    shopt -s nullglob
+    for path in "$sysfs"/hugepages-*kB/enabled; do
+      # Order-1 (e.g. 32kB on 16K pages) can reject writes with EACCES; ignore quietly.
+      write_sysfs 'never' "$path" 1 || true
+    done
+    shopt -u nullglob
+  fi
+fi
+
+if [[ -e $sysfs/khugepaged/defrag ]]; then
+  write_sysfs '0' "$sysfs/khugepaged/defrag" || true
+fi

@@ -1,0 +1,12 @@
+[Unit]
+Description=Configure transparent hugepages for kernel page size and RAM
+DefaultDependencies=no
+After=systemd-tmpfiles-setup.service
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=/sys/kernel/mm/transparent_hugepage/enabled
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/share/omarchy/default/systemd/omarchy-thp-apply
