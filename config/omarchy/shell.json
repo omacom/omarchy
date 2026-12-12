@@ -88,5 +88,9 @@
       "Game Vibes"
     ]
   },
+  "launcher": {
+    "fuzzy": true,
+    "frecency": true
+  },
   "plugins": []
 }

@@ -1,3 +1,27 @@
+var defaultFuzzyMatch = typeof require === "function" ? require("./FuzzyMatch.js") : null
+var defaultFrecency = typeof require === "function" ? require("./Frecency.js") : null
+
+function foldText(fmHelper, value) {
+  var s = String(value || "")
+  return fmHelper && typeof fmHelper.foldDiacritics === "function" ? fmHelper.foldDiacritics(s) : s
+}
+
+function queryTerms(fmHelper, query) {
+  if (fmHelper && typeof fmHelper.uniqueTerms === "function") return fmHelper.uniqueTerms(query)
+  var trimmed = String(query || "").trim().toLowerCase()
+  if (!trimmed) return []
+  var parts = trimmed.split(/\s+/)
+  var seen = Object.create(null)
+  var out = []
+  for (var i = 0; i < parts.length; i++) {
+    var term = parts[i]
+    if (!term || seen[term]) continue
+    seen[term] = true
+    out.push(term)
+  }
+  return out
+}
+
 function entryName(entry) {
   return String((entry && entry.name) || (entry && entry.id) || "")
 }
@@ -8,6 +32,24 @@ function entrySubtext(entry) {
 
 function entrySortKey(entry) {
   return entryName(entry).toLowerCase()
+}
+
+function entryIdBase(entry) {
+  return String((entry && entry.id) || "").replace(/\.desktop$/i, "")
+}
+
+function entryKeywords(entry) {
+  var result = []
+  try {
+    if (entry && entry.keywords && typeof entry.keywords.length === "number") {
+      for (var i = 0; i < entry.keywords.length; i++) {
+        var kw = String(entry.keywords[i] || "").trim()
+        if (kw) result.push(kw)
+      }
+    }
+  } catch (e) {
+  }
+  return result
 }
 
 function keywordText(entry) {
@@ -46,55 +88,146 @@ function entryAcronym(entry) {
   return result
 }
 
-function termMatches(entry, term) {
-  if (!term) return true
+function legacyFuzzyScore(entry, q, fmHelper) {
+  var terms = queryTerms(fmHelper, q)
+  var name = foldText(fmHelper, entryName(entry)).toLowerCase()
+  var id = foldText(fmHelper, (entry && entry.id) || "").toLowerCase()
+  var haystack = foldText(fmHelper, entrySearchText(entry))
+  var acronym = null
 
-  var name = entryName(entry).toLowerCase()
-  var id = String((entry && entry.id) || "").toLowerCase()
-  var haystack = entrySearchText(entry)
-
-  if (name.indexOf(term) >= 0) return true
-  if (id.indexOf(term) >= 0) return true
-  if (haystack.indexOf(term) >= 0) return true
-
-  return term.length <= 5 && entryAcronym(entry).indexOf(term) >= 0
-}
-
-function allTermsMatch(entry, query) {
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
   for (var i = 0; i < terms.length; i++) {
-    if (terms[i] && !termMatches(entry, terms[i])) return false
+    var term = foldText(fmHelper, terms[i])
+    if (name.indexOf(term) >= 0) continue
+    if (id.indexOf(term) >= 0) continue
+    if (haystack.indexOf(term) >= 0) continue
+    if (acronym === null) acronym = entryAcronym(entry)
+    if (term.length <= 5 && acronym.indexOf(term) >= 0) continue
+    return -1
   }
-  return true
-}
 
-function fuzzyScore(entry, query) {
-  var q = String(query || "").trim().toLowerCase()
-  if (!q) return 0
-  if (!allTermsMatch(entry, q)) return -1
+  var qFolded = foldText(fmHelper, q)
 
-  var name = entryName(entry).toLowerCase()
-  var id = String((entry && entry.id) || "").toLowerCase()
-  var haystack = entrySearchText(entry)
-  var directName = name.indexOf(q)
-  var directId = id.indexOf(q)
+  var directName = name.indexOf(qFolded)
+  var directId = id.indexOf(qFolded)
   if (directName === 0) return 10000 - name.length
   if (directId === 0) return 9500 - id.length
   if (directName > 0) return 8000 - directName * 10 - name.length
   if (directId > 0) return 7600 - directId * 10 - id.length
 
-  var hayIndex = haystack.indexOf(q)
+  var hayIndex = haystack.indexOf(qFolded)
   if (hayIndex >= 0) return 6000 - hayIndex
 
-  var acronym = entryAcronym(entry)
-  var acronymIndex = acronym.indexOf(q)
+  if (acronym === null) acronym = entryAcronym(entry)
+  var acronymIndex = acronym.indexOf(qFolded)
   if (acronymIndex === 0) return 5000 - acronym.length
   if (acronymIndex > 0) return 4600 - acronymIndex * 10 - acronym.length
 
   return 4000 - name.length
 }
 
-function sortedEntries(values, query, hiddenCallback) {
+function bestTermScore(fm, name, idBase, genericName, keywords, commentLower, term) {
+  var best = -1
+  var s = fm.fuzzyMatch(name, term)
+  if (s > best) best = s
+
+  s = fm.fuzzyMatch(idBase, term)
+  if (s > best) best = s
+
+  if (genericName) {
+    s = fm.fuzzyMatch(genericName, term)
+    if (s > best) best = s
+  }
+
+  for (var k = 0; k < keywords.length; k++) {
+    s = fm.fuzzyMatch(keywords[k], term)
+    if (s > best) best = s
+  }
+
+  // Substring only on comment prose — never loose cross-sentence subsequence.
+  if (best < 0 && commentLower && commentLower.indexOf(term) >= 0) {
+    best = 1
+  }
+
+  return best
+}
+
+function modernFuzzyScore(entry, q, fm) {
+  var name = entryName(entry)
+  var nameLower = foldText(fm, name).toLowerCase()
+  var idBase = entryIdBase(entry)
+  var idBaseLower = foldText(fm, idBase).toLowerCase()
+  var genericName = String((entry && entry.genericName) || "")
+  var commentLower = foldText(fm, (entry && entry.comment) || "").toLowerCase()
+  var keywords = entryKeywords(entry)
+
+  var terms = queryTerms(fm, q)
+  var termsTotal = 0
+  for (var i = 0; i < terms.length; i++) {
+    var ts = bestTermScore(fm, name, idBase, genericName, keywords, commentLower, foldText(fm, terms[i]))
+    if (ts < 0) return -1
+    termsTotal += ts
+  }
+
+  var qFolded = foldText(fm, q)
+
+  var nameTerms = fm.fuzzyMatchTerms(name, qFolded)
+  var directName = nameLower.indexOf(qFolded)
+  if (nameLower === qFolded) return 30000
+  if (directName === 0) return 27000 + Math.min(500, nameTerms > 0 ? nameTerms : 0) - Math.min(100, nameLower.length)
+
+  var directId = idBaseLower.indexOf(qFolded)
+  if (directId === 0) return 24000 - Math.min(100, idBaseLower.length)
+
+  if (directName > 0) {
+    return 21000 + Math.min(500, nameTerms > 0 ? nameTerms : 0) - Math.min(200, directName * 10) - Math.min(100, nameLower.length)
+  }
+
+  if (nameTerms > 0) {
+    return 18000 + Math.min(500, nameTerms) - Math.min(100, nameLower.length)
+  }
+
+  if (directId > 0) return 15000 - Math.min(200, directId * 10) - Math.min(100, idBaseLower.length)
+
+  var idTerms = fm.fuzzyMatchTerms(idBase, qFolded)
+  if (idTerms > 0) return 12000 + Math.min(500, idTerms) - Math.min(100, idBaseLower.length)
+
+  var metaBest = genericName ? fm.fuzzyMatchTerms(genericName, qFolded) : -1
+  for (var k = 0; k < keywords.length; k++) {
+    var kwScore = fm.fuzzyMatchTerms(keywords[k], qFolded)
+    if (kwScore > metaBest) metaBest = kwScore
+  }
+  if (metaBest > 0) return 9000 + Math.min(500, metaBest)
+
+  var commentIdx = commentLower.indexOf(qFolded)
+  if (commentIdx >= 0) return 6000 - Math.min(200, commentIdx)
+
+  return 3000 + Math.min(500, termsTotal) - Math.min(100, nameLower.length)
+}
+
+function frecencyBonusFor(entry, options, maxBoost) {
+  if (!options || !options.frecency) return 0
+  var frecencyMod = options.frecencyMod || defaultFrecency
+  if (!frecencyMod || typeof frecencyMod.boost !== "function") return 0
+  var id = String((entry && entry.id) || "")
+  if (!id) return 0
+  var now = typeof options.now === "number" ? options.now : Math.floor(Date.now() / 1000)
+  return frecencyMod.boost(options.frecency, "app:" + id, now, maxBoost)
+}
+
+function fuzzyScore(entry, query, options) {
+  var q = String(query || "").trim().toLowerCase()
+  if (!q) return 0
+
+  var useFuzzy = !options || options.fuzzy !== false
+  var fmHelper = (options && options.fuzzyMatch) || defaultFuzzyMatch
+  var modern = Boolean(useFuzzy && fmHelper)
+  var score = modern ? modernFuzzyScore(entry, q, fmHelper) : legacyFuzzyScore(entry, q, fmHelper)
+  if (score < 0) return -1
+
+  return score + frecencyBonusFor(entry, options, modern ? 1200 : 300)
+}
+
+function sortedEntries(values, query, hiddenCallback, options) {
   var q = String(query || "").trim()
   var rows = []
 
@@ -104,7 +237,7 @@ function sortedEntries(values, query, hiddenCallback) {
     if (hiddenCallback && hiddenCallback(entry)) continue
     var name = entryName(entry)
     if (!name) continue
-    var score = fuzzyScore(entry, q)
+    var score = fuzzyScore(entry, q, options)
     if (score < 0) continue
     rows.push({ entry: entry, score: score, key: entrySortKey(entry), name: name.toLowerCase() })
   }

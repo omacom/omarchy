@@ -4,6 +4,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import "AppSearch.js" as AppSearch
+import "FuzzyMatch.js" as FuzzyMatch
+import "Frecency.js" as Frecency
 
 // Shared desktop-application library: the sorted entry list with hidden-entry
 // filtering, the icon fallback index, launch feedback, and entry removal.
@@ -39,6 +41,19 @@ Item {
   // time.
   readonly property string home: Quickshell.env("HOME")
   readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/icons/"
+  readonly property string frecencyDir: (Quickshell.env("XDG_STATE_HOME") || (home + "/.local/state")) + "/omarchy"
+  readonly property string frecencyPath: frecencyDir + "/launcher-frecency.json"
+  readonly property bool fuzzySearchEnabled: {
+    var launcher = root.shell && root.shell.shellConfig && root.shell.shellConfig.launcher
+    return !launcher || launcher.fuzzy !== false
+  }
+  readonly property bool frecencyEnabled: {
+    var launcher = root.shell && root.shell.shellConfig && root.shell.shellConfig.launcher
+    return !launcher || launcher.frecency !== false
+  }
+  property var frecencyStore: Frecency.emptyStore()
+  readonly property bool frecencyReady: root.frecencyStore.ready
+  readonly property var frecencyState: root.frecencyStore.state
   property int themeRevision: 0
   property string lastLinksRevision: ""
   property bool iconsRevisionInitialized: false
@@ -82,7 +97,34 @@ Item {
   function sortedEntries(query) {
     startDeferredScans()
     var values = DesktopEntries.applications.values || []
-    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
+    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) }, {
+      fuzzy: root.fuzzySearchEnabled,
+      frecency: root.frecencyEnabled ? root.frecencyState : null,
+      now: Math.floor(Date.now() / 1000),
+      fuzzyMatch: FuzzyMatch,
+      frecencyMod: Frecency
+    })
+  }
+
+  function recordUsage(key) {
+    if (!root.frecencyEnabled) return
+    var k = String(key || "").trim()
+    if (!k) return
+    var now = Math.floor(Date.now() / 1000)
+    root.frecencyStore = Frecency.storeRecord(root.frecencyStore, k, now)
+    if (Frecency.storeCanFlush(root.frecencyStore)) frecencySaveTimer.restart()
+  }
+
+  function finishFrecencyLoad(textOrNull) {
+    root.frecencyStore = Frecency.storeCompleteLoad(root.frecencyStore, textOrNull)
+    if (Frecency.storeCanFlush(root.frecencyStore)) frecencySaveTimer.restart()
+  }
+
+  function flushFrecency() {
+    frecencySaveTimer.stop()
+    if (!Frecency.storeCanFlush(root.frecencyStore)) return
+    root.frecencyStore = Frecency.storeMarkFlushed(root.frecencyStore)
+    frecencyFile.setText(Frecency.serializeState(root.frecencyStore.state))
   }
 
   function iconSource(icon) {
@@ -135,6 +177,7 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
+    root.recordUsage("app:" + id)
     root.beginLaunchFeedback(name)
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
@@ -393,6 +436,30 @@ Item {
     }
   }
 
+  Process {
+    id: frecencyInitProc
+    command: ["mkdir", "-p", root.frecencyDir]
+    onExited: {
+      root.frecencyStore = Frecency.storeMarkReady(root.frecencyStore)
+    }
+  }
+
+  FileView {
+    id: frecencyFile
+    path: root.frecencyReady ? root.frecencyPath : ""
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.finishFrecencyLoad(text())
+    onLoadFailed: root.finishFrecencyLoad(null)
+  }
+
+  Timer {
+    id: frecencySaveTimer
+    interval: 1500
+    repeat: false
+    onTriggered: root.flushFrecency()
+  }
+
   FileView {
     path: root.omarchyPath + "/default/omarchy/launcher.hides"
     watchChanges: true
@@ -460,6 +527,11 @@ Item {
   }
 
   Component.onCompleted: {
+    frecencyInitProc.running = true
     if (!deferStartupScans) startDeferredScans()
+  }
+
+  Component.onDestruction: {
+    root.flushFrecency()
   }
 }

@@ -7,6 +7,8 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "MenuModel.js" as MenuModel
+import "../../services/FuzzyMatch.js" as FuzzyMatch
+import "../../services/Frecency.js" as Frecency
 
 Item {
   id: root
@@ -632,15 +634,27 @@ Item {
     return MenuModel.isDisabled(root.disabledResults, entry)
   }
 
+  function searchOptions() {
+    var fuzzy = !root.appLibrary || root.appLibrary.fuzzySearchEnabled !== false
+    var frecency = (root.appLibrary && root.appLibrary.frecencyEnabled !== false && root.appLibrary.frecencyState) ? root.appLibrary.frecencyState : null
+    return {
+      fuzzy: fuzzy,
+      frecency: frecency,
+      now: Math.floor(Date.now() / 1000),
+      fuzzyMatch: FuzzyMatch,
+      frecencyMod: Frecency
+    }
+  }
+
   // A disabled row earns its place in the submenu it belongs to, where the
   // list around it is the point. Search is a list of what you can do, so it
   // leaves them out.
-  function matchesQuery(entry, query) {
-    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry))
+  function matchesQuery(entry, query, opts) {
+    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry), opts || root.searchOptions())
   }
 
-  function searchScore(entry, query) {
-    return MenuModel.searchScore(root.items, entry, query)
+  function searchScore(entry, query, opts) {
+    return MenuModel.searchScore(root.items, entry, query, opts || root.searchOptions())
   }
 
   function displayRow(entry, detail, score, section) {
@@ -697,7 +711,10 @@ Item {
         action: "", provider: "", score: -1, section: ""
       })
     }
-    var query = root.filterText.trim().toLowerCase()
+    var query = root.filterText.trim()
+    var queryFolded = FuzzyMatch.foldDiacritics(query).toLowerCase()
+    var useFuzzy = !root.appLibrary || root.appLibrary.fuzzySearchEnabled !== false
+    var optionRows = []
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
       // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
@@ -707,27 +724,48 @@ Item {
       var icon = parts.length > 1 ? parts.shift() : ""
       var label = parts.shift() || ""
       var detail = parts.join("\t")
-      if (query && label.toLowerCase().indexOf(query) < 0
-          && detail.toLowerCase().indexOf(query) < 0) continue
-      rows.push({
-        itemId: "dmenu." + i,
-        disabled: false,
-        kind: "dmenu",
-        icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
-        iconFont: "",
-        appIcon: "",
-        appId: "",
-        label: label,
-        target: "",
-        detail: detail,
-        path: "",
-        childCount: 0,
-        action: "",
-        provider: "",
-        score: i,
-        section: ""
+      var matchScore = 0
+      if (query) {
+        if (useFuzzy) {
+          var labelScore = FuzzyMatch.fuzzyMatchTerms(label, query)
+          var detailScore = detail ? FuzzyMatch.fuzzyMatchTerms(detail, query) : -1
+          matchScore = labelScore > detailScore ? labelScore : detailScore
+          if (matchScore < 0) continue
+        } else if (FuzzyMatch.foldDiacritics(label).toLowerCase().indexOf(queryFolded) < 0
+            && FuzzyMatch.foldDiacritics(detail).toLowerCase().indexOf(queryFolded) < 0) {
+          continue
+        }
+      }
+      optionRows.push({
+        fuzzyScore: matchScore,
+        origIndex: i,
+        row: {
+          itemId: "dmenu." + i,
+          disabled: false,
+          kind: "dmenu",
+          icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
+          iconFont: "",
+          appIcon: "",
+          appId: "",
+          label: label,
+          target: "",
+          detail: detail,
+          path: "",
+          childCount: 0,
+          action: "",
+          provider: "",
+          score: i,
+          section: ""
+        }
       })
     }
+    if (useFuzzy && query) {
+      optionRows.sort(function(a, b) {
+        if (b.fuzzyScore !== a.fuzzyScore) return b.fuzzyScore - a.fuzzyScore
+        return a.origIndex - b.origIndex
+      })
+    }
+    for (var r = 0; r < optionRows.length; r++) rows.push(optionRows[r].row)
 
     root.displayRows = rows
     if (rows.length > 0) displayModel.append(rows)
@@ -771,6 +809,7 @@ Item {
     root.searchDivider = false
 
     if (query) {
+      var opts = root.searchOptions()
       var currentRows = []
       var drilldownRows = []
 
@@ -778,10 +817,10 @@ Item {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
         if (!root.isDescendantOf(entry.id, active)) continue
-        if (!root.matchesQuery(entry, query)) continue
+        if (!root.matchesQuery(entry, query, opts)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
-        var row = root.displayRow(entry, detail, root.searchScore(entry, query))
+        var row = root.displayRow(entry, detail, root.searchScore(entry, query, opts))
         if (entry.parent === active) currentRows.push(row)
         else drilldownRows.push(row)
       }
@@ -1022,6 +1061,7 @@ Item {
 
   function applySelected(id, action) {
     if (!id) { cancel(); return }
+    if (root.appLibrary && root.appLibrary.recordUsage) root.appLibrary.recordUsage("menu:" + id)
 
     applySerial = requestSerial
     opened = false

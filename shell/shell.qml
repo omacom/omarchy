@@ -89,6 +89,10 @@ ShellRoot {
         right: [{ id: "omarchy.audio" }]
       }
     },
+    launcher: {
+      fuzzy: true,
+      frecency: true
+    },
     plugins: []
   })
 

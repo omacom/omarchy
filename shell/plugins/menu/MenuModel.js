@@ -1,3 +1,28 @@
+var defaultFuzzyMatch = typeof require === "function" ? require("../../services/FuzzyMatch.js") : null
+var defaultFrecency = typeof require === "function" ? require("../../services/Frecency.js") : null
+var MAX_FRECENCY_BOOST = 120000000
+
+function foldText(fmHelper, value) {
+  var s = String(value || "")
+  return fmHelper && typeof fmHelper.foldDiacritics === "function" ? fmHelper.foldDiacritics(s) : s
+}
+
+function queryTerms(fmHelper, query) {
+  if (fmHelper && typeof fmHelper.uniqueTerms === "function") return fmHelper.uniqueTerms(query)
+  var trimmed = String(query || "").trim().toLowerCase()
+  if (!trimmed) return []
+  var parts = trimmed.split(/\s+/)
+  var seen = Object.create(null)
+  var out = []
+  for (var i = 0; i < parts.length; i++) {
+    var term = parts[i]
+    if (!term || seen[term]) continue
+    seen[term] = true
+    out.push(term)
+  }
+  return out
+}
+
 function stripJsonc(raw) {
   return String(raw || "")
     .replace(/^\s*\/\/[^\n]*(\n|$)/gm, "")
@@ -392,38 +417,101 @@ function termPrefixesWord(term, text) {
   return false
 }
 
-function descriptionTextMatches(query, text) {
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+function descriptionTextMatches(query, text, fmHelper) {
+  var terms = queryTerms(fmHelper, foldText(fmHelper, query))
+  if (terms.length === 0) return true
+  var words = foldText(fmHelper, text).toLowerCase().split(/\s+/)
+  var wordSet = Object.create(null)
+  for (var w = 0; w < words.length; w++) {
+    if (words[w]) wordSet[words[w]] = true
+  }
   for (var i = 0; i < terms.length; i++) {
-    if (terms[i] && !termInSearchWords(terms[i], text)) return false
+    if (!wordSet[terms[i]]) return false
   }
   return true
 }
 
-function matchesQuery(entry, query, visible) {
+function fuzzyMatchEntryFields(fm, entry, term) {
+  if (!entry) return -1
+  var best = fm.fuzzyMatch(entry.label || "", term)
+  var leaf = searchableToken(leafIdFor(entry.id))
+  if (leaf) {
+    var leafScore = fm.fuzzyMatch(leaf, term)
+    if (leafScore > best) best = leafScore
+  }
+  var extras = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
+  for (var i = 0; i < extras.length; i++) {
+    var token = searchableToken(extras[i])
+    if (!token) continue
+    var s = fm.fuzzyMatch(token, term)
+    if (s > best) best = s
+  }
+  return best
+}
+
+function fuzzyMatchEntryMeta(fm, entry, query) {
+  if (!entry) return -1
+  var best = -1
+  var leaf = searchableToken(leafIdFor(entry.id))
+  if (leaf) {
+    var leafScore = fm.fuzzyMatchTerms(leaf, query)
+    if (leafScore > best) best = leafScore
+  }
+  var extras = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
+  for (var i = 0; i < extras.length; i++) {
+    var token = searchableToken(extras[i])
+    if (!token) continue
+    var s = fm.fuzzyMatchTerms(token, query)
+    if (s > best) best = s
+  }
+  return best
+}
+
+function matchesQuery(entry, query, visible, options) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
 
-  var nameText = nameSearchText(entry)
-  var descriptionText = String(entry.description || "").toLowerCase()
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
+  var useFuzzy = !options || options.fuzzy !== false
+  var fmHelper = (options && options.fuzzyMatch) || defaultFuzzyMatch
+  var fm = useFuzzy ? fmHelper : null
+
+  var terms = queryTerms(fmHelper, query)
+  if (terms.length === 0) return true
+
+  var nameText = foldText(fmHelper, nameSearchText(entry))
+  var descriptionText = foldText(fmHelper, entry.description || "").toLowerCase()
+  var descriptionWords = null
 
   for (var i = 0; i < terms.length; i++) {
-    if (!terms[i]) continue
-    if (nameText.indexOf(terms[i]) >= 0) continue
-    if (termInSearchWords(terms[i], descriptionText)) continue
+    var term = foldText(fmHelper, terms[i])
+    if (nameText.indexOf(term) >= 0) continue
+    if (descriptionText) {
+      if (descriptionWords === null) {
+        descriptionWords = Object.create(null)
+        var parts = descriptionText.split(/\s+/)
+        for (var w = 0; w < parts.length; w++) {
+          if (parts[w]) descriptionWords[parts[w]] = true
+        }
+      }
+      if (descriptionWords[term]) continue
+    }
+    if (fm && fuzzyMatchEntryFields(fm, entry, term) > 0) continue
     return false
   }
 
   return true
 }
 
-function searchScore(items, entry, query) {
-  var needle = String(query || "").toLowerCase().trim()
-  var label = entry.label.toLowerCase()
-  var nameText = nameSearchText(entry)
-  var descriptionText = String(entry.description || "").toLowerCase()
-  var score = 80
+function searchScore(items, entry, query, options) {
+  var useFuzzy = !options || options.fuzzy !== false
+  var fmHelper = (options && options.fuzzyMatch) || defaultFuzzyMatch
+  var fm = useFuzzy ? fmHelper : null
+  var needle = foldText(fmHelper, String(query || "").trim()).toLowerCase()
+  var label = foldText(fmHelper, entry.label).toLowerCase()
+  var nameText = foldText(fmHelper, nameSearchText(entry))
+  var descriptionText = foldText(fmHelper, entry.description || "").toLowerCase()
+  var score = 120
+  var fuzzyBonus = 0
 
   if (label === needle) score = entry.parent === "root" ? 2 : 0
   // An installed app whose name contains the query as a whole word ("zen"
@@ -436,7 +524,23 @@ function searchScore(items, entry, query) {
   else if (entry.kind === "app" && termPrefixesWord(needle, label)) score = 12
   else if (label.indexOf(needle) >= 0) score = 30
   else if (nameText.indexOf(needle) >= 0) score = 40
-  else if (descriptionTextMatches(needle, descriptionText)) score = 60
+  else if (fm) {
+    var labelFuzzy = fm.fuzzyMatchTerms(entry.label || "", needle)
+    if (labelFuzzy > 0) {
+      score = 60
+      fuzzyBonus = Math.min(4000000, labelFuzzy * 5000)
+    } else {
+      var metaFuzzy = fuzzyMatchEntryMeta(fm, entry, needle)
+      if (metaFuzzy > 0) {
+        score = 80
+        fuzzyBonus = Math.min(4000000, metaFuzzy * 5000)
+      } else if (descriptionTextMatches(needle, descriptionText, fmHelper)) {
+        score = 100
+      }
+    }
+  } else if (descriptionTextMatches(needle, descriptionText, fmHelper)) {
+    score = 100
+  }
 
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
@@ -445,10 +549,25 @@ function searchScore(items, entry, query) {
   // An important entry wins ties with equal matches, never a better match.
   if (entry.important) score -= 1
 
+  var frecencyBoost = 0
+  if (options && options.frecency) {
+    var frecencyMod = options.frecencyMod || defaultFrecency
+    if (frecencyMod && typeof frecencyMod.boost === "function") {
+      var key = entry.kind === "app" ? "app:" + entry.appId : "menu:" + entry.id
+      var now = typeof options.now === "number" ? options.now : Math.floor(Date.now() / 1000)
+      frecencyBoost = frecencyMod.boost(options.frecency, key, now, MAX_FRECENCY_BOOST)
+    }
+  }
+
   // Within a tier, a shallower entry wins ("abou" finds System > About before
   // Appearance > Branding > About); at equal depth a submenu beats an action.
+  // Fuzzy sub-tier bonus is capped at 4,000,000 (< 1 tier step of 10,000,000).
+  // Frecency boost is capped at MAX_FRECENCY_BOOST (120,000,000 = 1.2 major
+  // tiers): enough for a heavily-used prefix match (e.g. Obsidian for "obs")
+  // to outrank an unused whole-word match (OBS Studio), while never letting a
+  // substring match beat a prefix match or a fuzzy match beat a substring.
   var opensMenu = entry.kind === "menu" || entry.kind === "link"
-  return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order
+  return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order - fuzzyBonus - frecencyBoost
 }
 
 function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section) {
