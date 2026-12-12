@@ -510,10 +510,13 @@ QtObject {
       console.warn("PluginRegistry.setEnabled called before shellConfigMutator wired")
       return false
     }
-    var manifest = installedPlugins[key]
-    if (value && !manifest) {
-      console.warn("PluginRegistry.setEnabled: unknown plugin " + key)
-      return false
+    var manifest = Object.prototype.hasOwnProperty.call(installedPlugins, key) ? installedPlugins[key] : null
+    if (!manifest) {
+      var currentConfig = shellConfigProvider ? shellConfigProvider() : null
+      if (!key || value || scanning || !findEntryLocation(currentConfig, key).found) {
+        console.warn("PluginRegistry.setEnabled: unknown plugin " + key)
+        return false
+      }
     }
     var isBarOption = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar") !== -1
     var isBarWidget = manifest && Array.isArray(manifest.kinds) && manifest.kinds.indexOf("bar-widget") !== -1
@@ -596,6 +599,7 @@ QtObject {
       if (clonedFrom) restoreCloneSource(config, key, clonedFrom)
       else if (location.kind === "bar") config.bar.layout[location.section].splice(location.index, 1)
       else if (location.kind === "plugin") config.plugins.splice(location.index, 1)
+      else if (location.kind === "bar-option") delete config.bar.id
 
       // Dropping the layout entry is the whole story for a widget. Anything
       // else built-in loads by default, so switching it off has to be stated.
