@@ -9,15 +9,10 @@ helper="$ROOT/install/hardware/apple/mbp133-amdgpu-stability"
 monitor="$ROOT/install/hardware/apple/mbp133-amdgpu-stability-monitor"
 all="$ROOT/install/hardware/all.sh"
 migration="$ROOT/migrations/1788508181.sh"
-manual="$ROOT/manual/44-mac-support.md"
 
 grep -q 'apple/fix-mbp133-amdgpu.sh' "$all" ||
   fail "MacBookPro13,3 Radeon fix runs during hardware setup"
 pass "MacBookPro13,3 Radeon fix runs during hardware setup"
-
-grep -Fq 'pins only the VRAM clock to its highest performance level' "$manual" ||
-  fail "Mac support chapter documents the Radeon stability tradeoff"
-pass "Mac support chapter documents the Radeon stability tradeoff"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT

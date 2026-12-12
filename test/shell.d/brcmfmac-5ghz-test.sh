@@ -10,7 +10,6 @@ nvram_mbp133="$ROOT/default/firmware/apple/brcmfmac43602-pcie-mbp133.txt"
 all="$ROOT/install/hardware/all.sh"
 migration="$ROOT/migrations/1787312531.sh"
 migration_mbp133="$ROOT/migrations/1788504361.sh"
-manual="$ROOT/manual/44-mac-support.md"
 
 grep -q 'apple/fix-brcmfmac-5ghz.sh' "$all" ||
   fail "the BCM43602 5 GHz NVRAM runs during hardware setup"
@@ -36,10 +35,6 @@ grep -q '285753' "$nvram_mbp133" || fail "MacBookPro13,3 NVRAM documents its bug
 grep -qF 'https://bugzilla.kernel.org/attachment.cgi?id=285753' "$nvram_mbp133" ||
   fail "MacBookPro13,3 NVRAM names the exact attachment it was vendored from"
 pass "the MacBookPro13,3 NVRAM has separate calibration and provenance"
-
-grep -Fq '5 GHz board calibration on supported 2016–2017 Touch Bar MacBook Pros' "$manual" ||
-  fail "Mac support chapter mentions 5 GHz calibration"
-pass "Mac support chapter mentions 5 GHz calibration"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT

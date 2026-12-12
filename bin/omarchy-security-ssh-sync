@@ -1,0 +1,190 @@
+#!/bin/bash
+
+# omarchy:summary=Let the SSH keys on a GitHub account log in to this machine, and drop the ones removed there
+# omarchy:args=[<github-username>...|--active]
+# omarchy:examples=omarchy security ssh sync dhh | omarchy security ssh sync
+
+set -e
+
+export LC_ALL=C
+
+AUTHORIZED_KEYS="$HOME/.ssh/authorized_keys"
+ENROLLMENT_PREFIX="# omarchy-ssh-sync "
+GITHUB_USER_PATTERN='^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  echo "Usage: omarchy-security-ssh-sync [<github-username>...|--active]"
+  echo
+  echo "Authorizes every SSH key on the GitHub account to log in to this machine,"
+  echo "marking each line github:<username>:<account-id>. Running it again adds keys"
+  echo "published since and removes ones deleted from the account; keys you added"
+  echo "yourself are left alone. Without a username, it syncs the accounts already"
+  echo "marked. Pass --active to check if any accounts are managed, without syncing."
+  echo
+  echo "The account ID pins each username to the account first synced, so a name"
+  echo "someone else takes over is refused. After renaming your own account, sync"
+  echo "the new name and its old lines are replaced."
+  echo
+  echo "An account with no keys left is refused rather than synced, so an empty"
+  echo "answer from GitHub can't lock you out. To stop syncing an account, delete"
+  echo "its managed github:<username> lines or its # omarchy-ssh-sync marker"
+  echo "from ~/.ssh/authorized_keys."
+  exit 0
+fi
+
+managed_accounts() {
+  [[ -r $AUTHORIZED_KEYS ]] || return 0
+
+  awk -v pattern="$GITHUB_USER_PATTERN" -v prefix="$ENROLLMENT_PREFIX" -v user="${1:-}" '
+    NF == 3 && ($1 !~ /^#/ || index($0, prefix) == 1) && $3 ~ /^github:/ {
+      n = split(substr($3, 8), part, ":")
+      if (part[1] ~ pattern && (n == 1 || (n == 2 && part[2] ~ /^[0-9]+$/))) {
+        name = tolower(part[1])
+        if (user == "") print name
+        else if (name == user && n == 2) print part[2]
+      }
+    }
+  ' "$AUTHORIZED_KEYS"
+}
+
+# A username can pass to someone else after a rename, but the account ID can't.
+account_id() {
+  curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/users/$1" |
+    jq -er '.id | select(type == "number")'
+}
+
+if (( $# == 1 )) && [[ $1 == "--active" ]]; then
+  [[ -n $(managed_accounts) ]]
+  exit $?
+fi
+
+sync_user() (
+  # GitHub usernames are case-insensitive, so the marker is always lowercase.
+  local user="${1,,}" id pinned keys line type blob comment marker target merged details fingerprint key
+  local -A wanted=() by_fingerprint=()
+
+  if ! id=$(account_id "$user"); then
+    echo "omarchy-security-ssh-sync: could not look up GitHub user '$user', so its keys here are unchanged." >&2
+    return 1
+  fi
+  for pinned in $(managed_accounts "$user" | sort -u); do
+    if [[ $pinned != "$id" ]]; then
+      echo "omarchy-security-ssh-sync: GitHub user '$user' now belongs to a different account, so its keys here are unchanged." >&2
+      echo "If you renamed your account, sync the new name. Otherwise delete the github:$user lines from $AUTHORIZED_KEYS." >&2
+      return 1
+    fi
+  done
+
+  # A failed or empty fetch never counts as "the account has no keys": that
+  # would lock out every machine the moment GitHub is unreachable.
+  if ! keys=$(curl -fsSL "https://github.com/$user.keys") || [[ -z $keys ]]; then
+    echo "omarchy-security-ssh-sync: could not fetch any SSH keys for GitHub user '$user'." >&2
+    echo "If the account has no keys left, delete its github:$user lines from $AUTHORIZED_KEYS by hand." >&2
+    return 1
+  fi
+
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    if [[ -n $line ]] && details=$(ssh-keygen -lf /dev/stdin <<<"$line" 2>/dev/null); then
+      read -r type blob _ <<<"$line"
+      read -r _ fingerprint _ <<<"$details"
+      wanted["$type $blob"]=1
+      by_fingerprint["$fingerprint"]="$type $blob"
+    fi
+  done <<<"$keys"
+
+  if (( ${#wanted[@]} == 0 )); then
+    echo "omarchy-security-ssh-sync: no valid SSH keys found for GitHub user '$user'." >&2
+    return 1
+  fi
+
+  # Keep every line that isn't this account's: other accounts, hand-added keys.
+  # A bare copy of one of its keys, with no comment, is what sshd's GitHub
+  # import wrote before sync existed, so it is taken over to be removed later.
+  # A copy with a comment was added by hand and stays.
+  # Called from a || list, where set -e is off, so each step checks itself.
+  target=$(readlink -f "$AUTHORIZED_KEYS") || return 1
+  merged=$(mktemp "$target.XXXXXX") || return 1
+  trap 'rm -f -- "$merged"' EXIT
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == "$ENROLLMENT_PREFIX"* ]]; then
+      marker=${line#"$ENROLLMENT_PREFIX"}
+      if [[ $marker =~ ^github:[a-z0-9-]+:([0-9]+)$ && ${BASH_REMATCH[1]} == "$id" ]]; then
+        continue
+      fi
+    fi
+    # Comments pass through untouched, however they're spaced.
+    if [[ $line =~ ^[[:space:]]*# ]]; then
+      printf '%s\n' "$line" || return 1
+      continue
+    fi
+    read -r type blob comment <<<"$line"
+    # This account's lines: unpinned ones from before IDs, and pinned ones under
+    # this name or, after a rename, under its old one.
+    marker=${comment,,}
+    if [[ $marker == "github:$user" || $marker == "github:$user:$id" || ($marker =~ ^github:[a-z0-9-]+:([0-9]+)$ && ${BASH_REMATCH[1]} == "$id") ]]; then
+      continue
+    fi
+    if [[ -z $comment && -n ${wanted["$type $blob"]:-} ]]; then
+      continue
+    fi
+    # Keep restrictions on keys already authorized with options.
+    if [[ -n $line && -z ${wanted["$type $blob"]:-} ]] && details=$(ssh-keygen -lf /dev/stdin <<<"$line" 2>/dev/null); then
+      read -r _ fingerprint _ <<<"$details"
+      key=${by_fingerprint["$fingerprint"]:-}
+      if [[ -n $key ]]; then
+        wanted[$key]=0
+      fi
+    fi
+    printf '%s\n' "$line" || return 1
+  done <"$AUTHORIZED_KEYS" >"$merged" || return 1
+  for key in "${!wanted[@]}"; do
+    [[ ${wanted[$key]} == 1 ]] || unset 'wanted[$key]'
+  done
+  if (( ${#wanted[@]} > 0 )); then
+    printf "%s github:$user:$id\n" "${!wanted[@]}" | sort >>"$merged" || return 1
+  else
+    printf '%sgithub:%s:%s\n' "$ENROLLMENT_PREFIX" "$user" "$id" >>"$merged" || return 1
+  fi
+
+  # Moved over the link's target, so a symlinked authorized_keys stays one and
+  # an interrupted write never leaves it empty.
+  mv "$merged" "$target" || return 1
+  trap - EXIT
+)
+
+install -d -m 700 "$HOME/.ssh"
+(umask 077 && touch "$AUTHORIZED_KEYS")
+chmod 600 "$AUTHORIZED_KEYS"
+
+if (( $# > 0 )); then
+  users=("$@")
+else
+  mapfile -t users < <(managed_accounts | sort -u)
+fi
+
+if (( ${#users[@]} == 0 )); then
+  echo "omarchy-security-ssh-sync: no GitHub account is synced here yet; pass a username." >&2
+  exit 2
+fi
+
+for user in "${users[@]}"; do
+  if [[ ! $user =~ $GITHUB_USER_PATTERN ]]; then
+    echo "omarchy-security-ssh-sync: invalid GitHub username '$user'." >&2
+    exit 2
+  fi
+done
+
+# One account that can't be fetched keeps its keys, but doesn't stop the others
+# from dropping the ones they've removed.
+failed=0
+for user in "${users[@]}"; do
+  sync_user "$user" || failed=1
+done
+
+# ssh-keygen fails on a file holding no key, as after a first sync that failed.
+if grep -qvE '^[[:space:]]*(#|$)' "$AUTHORIZED_KEYS"; then
+  echo "Keys that can log in to this machine:"
+  ssh-keygen -lf "$AUTHORIZED_KEYS"
+fi
+exit $failed

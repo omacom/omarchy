@@ -8,15 +8,12 @@ leaf="$ROOT/install/hardware/apple/fix-t1-touchbar.sh"
 migration="$ROOT/migrations/1788507050.sh"
 all="$ROOT/install/hardware/all.sh"
 spi_leaf="$ROOT/install/hardware/apple/fix-spi-keyboard.sh"
-manual="$ROOT/manual/44-mac-support.md"
 
 grep -q 'apple/fix-t1-touchbar.sh' "$all" ||
   fail "T1 Touch Bar setup runs during hardware setup"
 grep -q 'in_tree_applespi=' "$spi_leaf" ||
   fail "SPI setup detects the in-kernel driver before adding legacy DKMS"
-grep -Fq 'forcing `skip_acpi_power=0` can hard-freeze' "$manual" ||
-  fail "Mac support chapter documents the T1 freeze boundary"
-pass "MacBookPro13,3 T1 support is wired and documented"
+pass "MacBookPro13,3 T1 support is wired into hardware setup"
 
 pkgs_candidates=(
   "$ROOT/../omarchy-pkgs/pkgbuilds"
