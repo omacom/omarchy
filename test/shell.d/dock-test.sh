@@ -17,6 +17,12 @@ assertEqual(dock.normalizePosition(' Top '), 'top', 'dock reads a position loose
 assertEqual(dock.normalizePosition('diagonal'), 'bottom', 'dock falls back to the bottom')
 assertEqual(dock.normalizePosition(undefined), 'bottom', 'dock sits at the bottom by default')
 assert(dock.isVertical('right') && !dock.isVertical('top'), 'dock runs vertically on the left and right')
+assertEqual(dock.normalizeAlign(undefined), 'center', 'dock centers along its edge by default')
+assertEqual(dock.normalizeAlign(' End '), 'end', 'dock reads an alignment loosely')
+assertEqual(dock.normalizeAlign('left'), 'center', 'dock falls back from an unknown alignment')
+assertEqual(dock.alignOffset('start', 1000, 200, 4), 4, 'a dock at the start sits a gap from that end')
+assertEqual(dock.alignOffset('end', 1000, 200, 4), 796, 'a dock at the end sits a gap from that end')
+assertEqual(dock.alignOffset('center', 1001, 200, 4), 401, 'a centered dock rounds to a whole pixel')
 assertEqual(dock.normalizeVisibility(undefined), 'first-app', 'dock hides once its workspace has a window by default')
 assertEqual(dock.normalizeVisibility('always'), 'always', 'dock accepts a valid visibility')
 assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
@@ -252,6 +258,22 @@ if omarchy_dock position diagonal 2>/dev/null; then
   fail "dock position rejects anything but top, bottom, left, and right"
 fi
 pass "dock position is set and read through omarchy-dock"
+
+[[ $(omarchy_dock align) == "center" ]] || fail "dock alignment defaults to center"
+omarchy_dock align end >/dev/null
+jq -e '.dock.align == "end"' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock alignment is saved" "$(cat "$home/.config/omarchy/shell.json")"
+[[ $(omarchy_dock align) == "end" ]] || fail "dock alignment reads back"
+if omarchy_dock align left 2>/dev/null; then
+  fail "dock alignment rejects anything but start, center, and end"
+fi
+jq '.dock.align = "left"' "$home/.config/omarchy/shell.json" >"$TMPDIR/align.json"
+mv "$TMPDIR/align.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock align) == "center" ]] || fail "dock alignment reads an unknown value as center"
+jq '.dock.align = " End "' "$home/.config/omarchy/shell.json" >"$TMPDIR/align.json"
+mv "$TMPDIR/align.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock align) == "end" ]] || fail "dock alignment reads a value loosely, as the shell does"
+pass "dock alignment is set and read through omarchy-dock"
 
 [[ $(omarchy_dock visibility) == "first-app" ]] || fail "dock visibility defaults to first-app"
 omarchy_dock visibility always >/dev/null

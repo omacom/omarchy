@@ -742,6 +742,8 @@
   "dock.backgroundAuto": "Auto",
   "dock.backgroundClear": "Clear",
   "dock.backgroundGlassy": "Glassy",
+  "dock.align": "Alignment",
+  "dock.alignCenter": "Center",
   "voice.error": "Voice Error",
   "voice.idle": "Idle",
   "voice.listening": "Listening",
