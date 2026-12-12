@@ -220,6 +220,24 @@ PATH="$command_bin:$PATH" HOME="$intro_home" COMMAND_LOG="$command_log" "$ROOT/b
 [[ $(<"$marker") == "$before_marker" ]] || fail "resolving a clip leaves login startup alone"
 pass "a background's clip resolves only while intros and animations are on"
 
+# A video background's intro plays on a change but not at login, which OWE
+# starts before anything could stand in for the video. Outros sit in outros/.
+video="$intro_state/theme/backgrounds/loop.mp4"
+mkdir -p "${video%/*}/outros"
+printf 'loop\n' >"$video"
+printf 'loop intro\n' >"$theme_intro_dir/loop.mp4"
+printf 'road outro\n' >"${video%/*}/outros/road.mkv"
+resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-enabled "$video")
+[[ $resolved == "$theme_intro_dir/loop.mp4" ]] || fail "a video background's intro resolves for a change" "$resolved"
+resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup "$video")
+[[ -z $resolved ]] || fail "a video background has no login intro" "$resolved"
+resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-outro-enabled)
+[[ $resolved == "${video%/*}/outros/road.mkv" ]] || fail "the current background's outro resolves" "$resolved"
+resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" ANIMATIONS=off "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-outro-enabled)
+[[ -z $resolved ]] || fail "no outro resolves while animations are off"
+rm -rf "$video" "$theme_intro_dir/loop.mp4" "${video%/*}/outros"
+pass "video backgrounds resolve intros for changes only, and outros resolve under the same settings"
+
 # Picker preparation is speculative and must not consume login startup or play.
 prepare_root="$test_tmp/prepare-repo"
 prepare_backgrounds="$prepare_root/themes/demo/backgrounds"
@@ -277,3 +295,53 @@ OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
 poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
 (( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"
 pass "BackgroundIntro stops polling owe after 5 consecutive failures"
+
+# An asynchronous video handoff link that completes across prepareThemeIntro
+# and the theme command's own link write must be repaired when the incoming
+# theme selects a still.
+race_dir="$QML_FIXTURE_TMP/race"
+mkdir -p "$race_dir" "$QML_FIXTURE_TMP/home/.local/state/omarchy/current"
+cp "$ROOT/default/omarchy/black.png" "$race_dir/initial.png"
+cp "$ROOT/default/omarchy/black.png" "$race_dir/handoff.png"
+cp "$ROOT/default/omarchy/black.png" "$race_dir/new.png"
+printf 'old video\n' >"$race_dir/old.mp4"
+printf 'old intro\n' >"$race_dir/old-intro.mp4"
+ln -nsf -- "$race_dir/initial.png" "$QML_FIXTURE_TMP/home/.local/state/omarchy/current/background"
+
+cat >"$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "--handoff" ]]; then
+  printf '%s\n' "$OMARCHY_QML_RACE_HANDOFF"
+fi
+exit 0
+SH
+cat >"$QML_FIXTURE_TMP/bin/owe" <<'SH'
+#!/bin/bash
+exit 0
+SH
+real_ln=$(command -v ln)
+cat >"$QML_FIXTURE_TMP/bin/ln" <<SH
+#!/bin/bash
+if [[ \${1:-} == "-nsf" && \${2:-} == "--" && \${3:-} == "\${OMARCHY_QML_RACE_OLD_VIDEO:-}" && -n \${OMARCHY_QML_RACE_GATE:-} ]]; then
+  : >"\$OMARCHY_QML_RACE_GATE.started"
+  for _ in {1..150}; do
+    [[ -f "\$OMARCHY_QML_RACE_GATE.release" ]] && break
+    sleep 0.02
+  done
+  "$real_ln" "\$@"
+  rc=\$?
+  : >"\$OMARCHY_QML_RACE_GATE.done"
+  exit "\$rc"
+fi
+exec "$real_ln" "\$@"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" "$QML_FIXTURE_TMP/bin/owe" "$QML_FIXTURE_TMP/bin/ln"
+
+OMARCHY_SESSION_ID=framepoll-test-session \
+OMARCHY_QML_RACE_INITIAL="$race_dir/initial.png" \
+OMARCHY_QML_RACE_HANDOFF="$race_dir/handoff.png" \
+OMARCHY_QML_RACE_OLD_VIDEO="$race_dir/old.mp4" \
+OMARCHY_QML_RACE_OLD_INTRO="$race_dir/old-intro.mp4" \
+OMARCHY_QML_RACE_NEW_STILL="$race_dir/new.png" \
+OMARCHY_QML_RACE_GATE="$race_dir/gate" \
+  run_qml_fixture background-switch-race "BackgroundSwitch repairs a stale video link that raced with an incoming theme still" services Commons Ui
