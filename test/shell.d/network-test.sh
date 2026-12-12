@@ -940,3 +940,82 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+(
+  # Redirect the system writes while exercising the DNS command's dispatch.
+  source <(sed '/^if (( \$# == 0 )); then/,$d' "$ROOT/bin/omarchy-dns")
+
+  require_root() { :; }
+
+  tee() {
+    [[ $1 == "/etc/systemd/resolved.conf" ]] || fail "unexpected resolver config path" "$1"
+    command tee "$cli_tmp/resolved.conf"
+  }
+
+  systemctl() {
+    printf '%s\n' "$*" >>"$cli_tmp/dns-reload.log"
+  }
+
+  nmcli() {
+    case "$*" in
+      '-t -f UUID,TYPE connection show')
+        printf '%s\n' bridge-port:802-3-ethernet bond-port:802-3-ethernet team-port:802-3-ethernet \
+          vanished:802-3-ethernet rejected:802-3-ethernet hotspot:802-11-wireless \
+          v4-only:802-3-ethernet v6-only:802-3-ethernet local-only:802-3-ethernet dual:802-3-ethernet
+        ;;
+      '-g connection.controller,'*' connection show uuid '*-port|'-g connection.controller connection show uuid '*-port) echo controller ;;
+      '-g connection.controller,'*' connection show uuid vanished'|'-g connection.controller connection show uuid vanished') return 10 ;;
+      '-g connection.controller,ipv4.method,ipv6.method connection show uuid hotspot') printf '\nshared\nauto\n' ;;
+      '-g connection.controller,ipv4.method,ipv6.method connection show uuid v4-only') printf '\nauto\ndisabled\n' ;;
+      '-g connection.controller,ipv4.method,ipv6.method connection show uuid v6-only') printf '\ndisabled\nauto\n' ;;
+      '-g connection.controller,ipv4.method,ipv6.method connection show uuid local-only') printf '\nlink-local\nlink-local\n' ;;
+      '-g connection.controller,ipv4.method,ipv6.method connection show uuid '*) printf '\nauto\nauto\n' ;;
+      '-g connection.controller connection show uuid '*) ;;
+      'connection modify uuid rejected '*) return 1 ;;
+      'connection modify uuid '*) printf '%s\n' "$*" >>"$cli_tmp/dns-modify.log" ;;
+      'general reload conf'|'general reload dns-full') printf '%s\n' "$*" >>"$cli_tmp/dns-reload.log" ;;
+      '-t -f DEVICE,TYPE,STATE device status') ;;
+      *) echo "unexpected nmcli command: $*" >&2; return 2 ;;
+    esac
+  }
+
+  NM_DNS_CONF="$cli_tmp/networkmanager-dns.conf"
+  for provider in Cloudflare Google AliDNS Custom DHCP; do
+    : >"$cli_tmp/dns-modify.log"
+    : >"$cli_tmp/dns-reload.log"
+    status=0
+    set +e
+    (
+      set -e
+      source <(sed -n '/^if (( \$# == 0 )); then/,$p' "$ROOT/bin/omarchy-dns") "$provider"
+    ) <<<"9.9.9.9 2620:fe::fe" >"$cli_tmp/dns-output.log" 2>"$cli_tmp/dns-errors.log"
+    status=$?
+    set -e
+
+    if [[ $provider == "DHCP" ]]; then
+      (( status == 1 )) || fail "a rejected DHCP reset reports partial failure"
+      [[ ! -e $NM_DNS_CONF ]] || fail "DHCP removes the global DNS drop-in"
+      grep -Fxq 'DNSOverTLS=no' "$cli_tmp/resolved.conf" || fail "DHCP resets resolved"
+      grep -q 'modify uuid hotspot .*ipv6.ignore-auto-dns no' "$cli_tmp/dns-modify.log" || fail "DHCP clears hotspot IPv6 DNS"
+    else
+      (( status == 0 )) || fail "$provider continues after the rejected profile"
+      [[ -s $NM_DNS_CONF ]] || fail "$provider writes the global DNS drop-in"
+      grep -q '^DNS=' "$cli_tmp/resolved.conf" || fail "$provider updates resolved"
+      grep -q 'modify uuid v4-only ipv4.ignore-auto-dns yes' "$cli_tmp/dns-modify.log" || fail "$provider sets DNS on an IPv4-only profile"
+      grep -q 'modify uuid v6-only ipv6.ignore-auto-dns yes' "$cli_tmp/dns-modify.log" || fail "$provider sets DNS on an IPv6-only profile"
+      grep -q 'modify uuid hotspot ipv6.ignore-auto-dns yes' "$cli_tmp/dns-modify.log" || fail "$provider sets DNS on a hotspot’s upstream IPv6"
+      if grep -Eq 'modify uuid (hotspot ipv4|v4-only ipv6|v6-only ipv4|local-only)' "$cli_tmp/dns-modify.log"; then
+        fail "$provider leaves unsupported IP methods alone"
+      fi
+    fi
+
+    if grep -Eq 'modify uuid (bridge-port|bond-port|team-port|vanished)' "$cli_tmp/dns-modify.log"; then
+      fail "$provider skips port and vanished profiles"
+    fi
+    grep -q 'modify uuid dual ' "$cli_tmp/dns-modify.log" || fail "$provider reaches the last profile"
+    grep -Eq '^omarchy-dns: skipped (IPv4 DNS on )?rejected$' "$cli_tmp/dns-errors.log" || fail "$provider reports which profile failed"
+    grep -Fxq 'general reload dns-full' "$cli_tmp/dns-reload.log" || fail "$provider reloads NetworkManager DNS"
+    grep -Fxq 'reload systemd-resolved.service' "$cli_tmp/dns-reload.log" || fail "$provider reloads resolved"
+    pass "$provider skips unsupported settings and reloads DNS after a profile rejects changes"
+  done
+)
