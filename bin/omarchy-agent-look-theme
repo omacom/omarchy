@@ -80,10 +80,12 @@ bgdir = os.path.join(theme, "backgrounds")
 images = sorted(f for f in os.listdir(bgdir) if not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, f))) if os.path.isdir(bgdir) else []
 if not images:
     problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
+# Read the first frame only ([0]). A theme may use a video as a background, and
+# without the selector ImageMagick decodes every frame of it.
 for name in images:
     p = os.path.join(bgdir, name)
     try:
-        info = subprocess.run(["magick", p, "-format", "%w %h %[fx:mean] %[fx:standard_deviation]", "info:"],
+        info = subprocess.run(["magick", p + "[0]", "-format", "%w %h %[fx:mean] %[fx:standard_deviation]", "info:"],
                               capture_output=True, text=True, timeout=30).stdout.split()
         w, h, mean, sd = int(info[0]), int(info[1]), float(info[2]), float(info[3])
     except Exception:
@@ -100,7 +102,7 @@ W, H = 1280, 720
 mono = subprocess.run(["fc-match", "-f", "%{file}", "monospace"], capture_output=True, text=True).stdout or "DejaVu-Sans-Mono"
 args = ["magick"]
 if images:
-    args += [os.path.join(bgdir, images[0]), "-resize", f"{W}x{H}^", "-gravity", "center", "-extent", f"{W}x{H}", "-gravity", "NorthWest"]
+    args += [os.path.join(bgdir, images[0]) + "[0]", "-resize", f"{W}x{H}^", "-gravity", "center", "-extent", f"{W}x{H}", "-gravity", "NorthWest"]
 else:
     args += ["-size", f"{W}x{H}", f"xc:{c('darker_background', bg)}"]
 
