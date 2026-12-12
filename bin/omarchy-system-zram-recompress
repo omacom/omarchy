@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# omarchy:summary=Recompress huge and cold idle zram0 pages with secondary algorithm
+# omarchy:hidden=true
+
 # Recompress huge (primary-incompressible) and cold idle zram pages with the
 # kernel's registered secondary algorithm (CONFIG_ZRAM_MULTI_COMP).
 #
@@ -36,13 +39,19 @@ if [[ -f $sysfs/mm_stat ]]; then
   fi
 fi
 
-printf 'type=huge\n' >"$sysfs/recompress"
+# Best-effort sysfs writes: transient EBUSY/EAGAIN during zram reset or
+# concurrent swapoff should retry on the next timer tick, not fail the unit.
+write_sysfs() {
+  printf '%s\n' "$1" >"$2" 2>/dev/null
+}
+
+write_sysfs 'type=huge' "$sysfs/recompress" || exit 0
 
 if [[ -e $sysfs/idle ]]; then
   if [[ -f $idle_stamp ]]; then
-    printf 'type=idle\n' >"$sysfs/recompress"
+    write_sysfs 'type=idle' "$sysfs/recompress" || exit 0
   fi
-  printf 'all\n' >"$sysfs/idle"
+  write_sysfs 'all' "$sysfs/idle" || exit 0
   mkdir -p "$state_dir"
   : >"$idle_stamp"
 fi

@@ -6,9 +6,8 @@ if [[ ! -f $timer ]]; then
   exit 75
 fi
 
-if systemctl is-enabled --quiet omarchy-zram-recompress.timer 2>/dev/null; then
-  exit 0
-fi
+state=$(systemctl is-enabled omarchy-zram-recompress.timer 2>/dev/null || true)
+[[ $state == "disabled" ]] || exit 0
 
 sudo systemctl daemon-reload
 sudo systemctl enable --now omarchy-zram-recompress.timer

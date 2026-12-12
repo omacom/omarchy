@@ -13,7 +13,7 @@ state_dir="$test_tmp/state"
 run_recompress() {
   OMARCHY_ZRAM_SYSFS="$sysfs" \
     OMARCHY_ZRAM_STATE_DIR="$state_dir" \
-    "$ROOT/bin/omarchy-zram-recompress" "$@"
+    "$ROOT/bin/omarchy-system-zram-recompress" "$@"
 }
 
 # Missing sysfs / kernel without CONFIG_ZRAM_MULTI_COMP exits cleanly.
