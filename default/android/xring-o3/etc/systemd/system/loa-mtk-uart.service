@@ -1,0 +1,13 @@
+[Unit]
+Description=MediaTek MT6653 UART + Wi-Fi 7 bring-up
+After=loa-vendor-import.service
+
+[Service]
+Type=simple
+Environment=LD_LIBRARY_PATH=/android/vendor/lib64:/android/system/system/lib64:/android/system/system/lib64/bootstrap
+ExecStart=/android/system/system/bin/bootstrap/linker64 /android/vendor/bin/uart_launcher -f 3 -p /dev/ttyXR0
+ExecStartPost=/usr/bin/sh -c 'sleep 2; printf 1 > /dev/wmtWifi'
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal

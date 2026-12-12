@@ -1,11 +1,12 @@
 #!/bin/bash -p
 
-# omarchy:summary=Print the hardware platform: x86, aarch64, aarch64-apple, aarch64-qualcomm, aarch64-n1x or aarch64-gb10.
+# omarchy:summary=Print the hardware platform: x86, aarch64, aarch64-apple, aarch64-qualcomm, aarch64-n1x, aarch64-gb10 or aarch64-android.
 
 # Platform names are the CPU architecture, then the hardware family when it
 # needs handling of its own: x86, aarch64 (every ARM machine without one),
 # aarch64-apple (Apple Silicon), aarch64-qualcomm (Snapdragon), aarch64-n1x
-# (NVIDIA N1x) and aarch64-gb10 (NVIDIA GB10 desktops). A later family is
+# (NVIDIA N1x), aarch64-gb10 (NVIDIA GB10 desktops) and aarch64-android
+# (Android-kernel ARM devices running Linux on Android). A later family is
 # aarch64-<family>, so "aarch64*" always means ARM (AGENTS.md, Platforms).
 #
 # Device-tree ARM laptops have no DMI, so the board identity is the root node of
@@ -29,6 +30,13 @@
 # The NVIDIA GB10 desktops (the DGX Spark, and the ASUS Ascent GX10 and other
 # systems built on the same superchip) boot with ACPI too. Their GPU is PCI
 # 10de:2e12.
+#
+# Android-kernel ARM devices (Linux on Android, such as Xiaomi XRING O3 tablets)
+# boot through an Android bootloader with a GKI kernel and expose either an
+# Android firmware node (firmware/android/compatible containing
+# "android,firmware") or an XRING compatible token ("xring,*" or
+# "xiaomi,xring*", case-insensitive, e.g. "XiaoMi,Xring_o3-q81a-pad") in the
+# device tree, with no UEFI.
 #
 # An image is built away from the machine it will run on, so while this root is
 # being built rather than booted, the image-target manifest the builder wrote
@@ -60,6 +68,7 @@ fi
 if [[ -z $fixtures ]]; then
   proc=/proc
   sources=(/proc/device-tree/compatible /sys/firmware/devicetree/base/compatible)
+  android_sources=(/proc/device-tree/firmware/android/compatible /sys/firmware/devicetree/base/firmware/android/compatible)
   sys=/sys
   image_root=""
   image_dir=/var/lib/omarchy/image
@@ -67,8 +76,11 @@ if [[ -z $fixtures ]]; then
 else
   proc=${OMARCHY_PROC_ROOT:-}
   sources=()
+  android_sources=()
   [[ -z ${OMARCHY_PROC_ROOT:-} ]] || sources+=("$OMARCHY_PROC_ROOT/device-tree/compatible")
   [[ -z ${OMARCHY_SYS_ROOT:-} ]] || sources+=("$OMARCHY_SYS_ROOT/firmware/devicetree/base/compatible")
+  [[ -z ${OMARCHY_PROC_ROOT:-} ]] || android_sources+=("$OMARCHY_PROC_ROOT/device-tree/firmware/android/compatible")
+  [[ -z ${OMARCHY_SYS_ROOT:-} ]] || android_sources+=("$OMARCHY_SYS_ROOT/firmware/devicetree/base/firmware/android/compatible")
   sys=${OMARCHY_SYS_ROOT:-}
   image_root=${OMARCHY_IMAGE_ROOT:-}
   image_dir=${image_root:+$image_root/var/lib/omarchy/image}
@@ -154,7 +166,7 @@ image_platform() {
     generic) platform=x86 ;;
     qualcomm) platform=aarch64-qualcomm ;;
   esac
-  if [[ ! $platform =~ ^(x86|aarch64|aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10)$ ]]; then
+  if [[ ! $platform =~ ^(x86|aarch64|aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10|aarch64-android)$ ]]; then
     echo "Error: the image manifest $manifest names no known platform: ${platform:-none}" >&2
     return 1
   fi
@@ -180,18 +192,23 @@ for source in "${sources[@]}"; do
 
   apple=0
   qcom=0
+  xring=0
   mapfile -d '' -t tokens <"$source"
   for token in "${tokens[@]}"; do
+    LC_ALL=C lc_token=${token,,}
     [[ $token == "apple,"* ]] && apple=1
     [[ $token == "qcom,"* ]] && qcom=1
+    [[ $lc_token == "xring,"* || $lc_token == "xiaomi,xring"* ]] && xring=1
   done
 
-  if (( apple && qcom )); then
-    contradiction "$source names both Apple and Qualcomm hardware"
+  if (( apple + qcom + xring > 1 )); then
+    contradiction "$source names multiple hardware vendors"
   elif (( apple )); then
     found=apple
   elif (( qcom )); then
     found=qcom
+  elif (( xring )); then
+    found=xring
   else
     found=none
   fi
@@ -201,6 +218,18 @@ for source in "${sources[@]}"; do
   fi
   vendor=$found
   vendor_source=$source
+done
+
+android_fw_source=""
+for source in "${android_sources[@]}"; do
+  [[ -r $source ]] || continue
+  mapfile -d '' -t tokens <"$source"
+  for token in "${tokens[@]}"; do
+    if [[ $token == "android,firmware" ]]; then
+      android_fw_source=$source
+      break 2
+    fi
+  done
 done
 
 # An NVIDIA N1x (ACPI NVDA0200 or PCI 10de:2e03 / 10de:2e06) or GB10 desktop (PCI 10de:2e12).
@@ -230,18 +259,33 @@ if [[ -n $n1x_source && -n $gb10_source ]]; then
 fi
 
 if [[ -n $n1x_source ]]; then
-  [[ $vendor != apple && $vendor != qcom ]] ||
+  [[ $vendor != apple && $vendor != qcom && $vendor != xring ]] ||
     contradiction "$vendor_source names $vendor hardware but $n1x_source is an NVIDIA N1x"
+  [[ -z $android_fw_source ]] ||
+    contradiction "$android_fw_source names Android firmware but $n1x_source is an NVIDIA N1x"
   [[ $machine == "aarch64" ]] || contradiction "$n1x_source is an NVIDIA N1x but the CPU is $machine"
   echo aarch64-n1x
   exit 0
 fi
 
 if [[ -n $gb10_source ]]; then
-  [[ $vendor != apple && $vendor != qcom ]] ||
+  [[ $vendor != apple && $vendor != qcom && $vendor != xring ]] ||
     contradiction "$vendor_source names $vendor hardware but $gb10_source is an NVIDIA GB10"
+  [[ -z $android_fw_source ]] ||
+    contradiction "$android_fw_source names Android firmware but $gb10_source is an NVIDIA GB10"
   [[ $machine == "aarch64" ]] || contradiction "$gb10_source is an NVIDIA GB10 but the CPU is $machine"
   echo aarch64-gb10
+  exit 0
+fi
+
+if [[ $vendor == "xring" || -n $android_fw_source ]]; then
+  android_src=${android_fw_source:-$vendor_source}
+  [[ $vendor != apple ]] || contradiction "$vendor_source names Apple hardware but $android_src names Android hardware"
+  if [[ $vendor == "qcom" && -n $sys && -d $sys/firmware/efi ]]; then
+    contradiction "$vendor_source names UEFI Qualcomm hardware but $android_src names Android firmware"
+  fi
+  [[ $machine == "aarch64" ]] || contradiction "$android_src names Android hardware but the CPU is $machine"
+  echo aarch64-android
   exit 0
 fi
 

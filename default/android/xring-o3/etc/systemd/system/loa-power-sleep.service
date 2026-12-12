@@ -1,0 +1,12 @@
+[Unit]
+Description=LoA DSI-1 DPMS suspend/resume PrepareForSleep hook
+After=dbus.service systemd-logind.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/loa/power-sleep.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

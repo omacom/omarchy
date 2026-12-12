@@ -1,0 +1,250 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+python3 - "$ROOT/default/android/xiaomi-yingtian/usr/lib/loa" <<'PY'
+import subprocess
+import sys
+from pathlib import Path
+
+child = """
+import os
+import runpy
+import selectors
+import signal
+import socket
+import sys
+from types import SimpleNamespace
+
+script = sys.argv[1]
+sys.modules["evdev"] = SimpleNamespace(InputDevice=object, ecodes=None)
+main = runpy.run_path(script)["main"]
+helpers = main.__globals__
+
+# Supply idle file descriptors so the real selector blocks without tablet hardware.
+idle_read, idle_write = os.pipe()
+uevent_read, uevent_write = socket.socketpair()
+helpers.update(
+    InotifyWatcher=lambda: SimpleNamespace(fd=idle_read, close=lambda: None),
+    want_osk=lambda: True,
+    enter_tablet_osk=lambda: None,
+    open_uevent_socket=lambda: uevent_read,
+    sync_touch_devices=lambda _, trackers: trackers.update({idle_read: None}),
+)
+class IdleSelector(selectors.DefaultSelector):
+    def select(self, timeout=None):
+        assert timeout is None
+        os.kill(os.getpid(), signal.SIGTERM)
+        return super().select(timeout)
+
+selectors.DefaultSelector = IdleSelector
+sys.exit(main())
+"""
+
+failures = []
+for name in ("osk-supervisor.py", "touch-gestures.py"):
+    path = Path(sys.argv[1]) / name
+    try:
+        subprocess.run([sys.executable, "-c", child, str(path)], check=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        failures.append(f"{name} blocked in its idle selector after SIGTERM")
+if failures:
+    sys.exit("\n".join(failures))
+PY
+
+pass "Android tablet services stop while idle"
+
+python3 - "$ROOT/default/android/xiaomi-yingtian/usr/lib/loa/autorotate.py" <<'PY'
+import json
+import os
+from pathlib import Path
+import runpy
+import socket
+import sys
+import tempfile
+
+daemon_class = runpy.run_path(sys.argv[1])["AutoRotateDaemon"]
+helpers = daemon_class.__init__.__globals__
+hall_path = None
+tablet_mode = True
+with tempfile.TemporaryDirectory() as run_dir:
+    state = Path(run_dir) / "state.json"
+    helpers.update(
+        RUN_DIR=run_dir,
+        STATE_PATH=str(state),
+        is_keyboard_attached=lambda: True,
+        find_hall_event_path=lambda: hall_path,
+        read_tablet_mode_fd=lambda _: tablet_mode,
+        apply_hypr_orientation=lambda _: True,
+    )
+    daemon = daemon_class()
+    daemon.update_bridge_for_mode = lambda: None
+    daemon.sensor_transform = 1
+    daemon.setup_hall()
+    daemon.sync_orientation()
+    assert json.loads(state.read_text())["mode"] == "keyboard-locked"
+
+    reader, writer = os.pipe()
+    hall_path = f"/proc/self/fd/{reader}"
+    uevent, notify = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+    notify.send(b"add@/devices/platform/hall/input/input0/event0")
+    daemon.on_uevent(uevent)
+    assert daemon.hall_fd is not None, "late hall device was ignored"
+    assert json.loads(state.read_text())["display_transform"] == 1
+    os.close(reader)
+
+    old_hall = daemon.hall_fd
+    replacement, replacement_writer = os.pipe()
+    hall_path = f"/proc/self/fd/{replacement}"
+    tablet_mode = False
+    notify.send(b"add@/devices/platform/hall/input/input1/event1")
+    daemon.on_uevent(uevent)
+    os.close(writer)
+    daemon.on_hall_read(old_hall)
+    assert daemon.hall_fd is not None, "hall device was not reopened after EOF"
+    assert json.loads(state.read_text())["mode"] == "keyboard-locked"
+    os.close(daemon.hall_fd)
+    os.close(replacement)
+    os.close(replacement_writer)
+    daemon.sel.close()
+    uevent.close()
+    notify.close()
+PY
+pass "Yingtian rotation recovers a late or replaced hall sensor"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf -- "$test_tmp"' EXIT
+
+importer="$test_tmp/import-vendor.sh"
+mkdir -p "$test_tmp/block/other"
+printf '%s\n' PARTNAME=other >"$test_tmp/block/other/uevent"
+sed -e "s|/proc/cmdline|$test_tmp/cmdline|" \
+    -e "s|/proc/bootconfig|$test_tmp/bootconfig|" \
+    -e "s|/sys/class/block|$test_tmp/block|" \
+    "$ROOT/default/android/core/usr/lib/loa/import-vendor.sh" >"$importer"
+
+# No super partition exists in this fixture, so the importer stops before mapping.
+expect_importer_error() {
+  local expected=$1 output
+  if output=$(bash "$importer" 2>&1); then
+    fail "Android importer unexpectedly succeeded"
+  fi
+  [[ $output == "$expected" ]] || fail "Expected '$expected', got '$output'"
+}
+
+printf '%s\n' 'rootwait androidboot.slot_suffix=_a' >"$test_tmp/cmdline"
+expect_importer_error 'super partition not found for Android slot _a'
+
+printf '%s\n' 'rootwait label="text androidboot.slot_suffix=_a trailing"' >"$test_tmp/cmdline"
+printf '%s\n' 'androidboot.slot_suffix = "_b"' >"$test_tmp/bootconfig"
+expect_importer_error 'super partition not found for Android slot _b'
+
+: >"$test_tmp/bootconfig"
+printf '%s\n' 'androidboot.slot_suffix="_b"' >"$test_tmp/cmdline"
+expect_importer_error 'super partition not found for Android slot _b'
+
+slot_error='Android slot suffix is missing, invalid, or conflicting'
+printf '%s\n' 'androidboot.slot_suffix=_a' >"$test_tmp/cmdline"
+printf '%s\n' 'androidboot.slot_suffix = "_b"' >"$test_tmp/bootconfig"
+expect_importer_error "$slot_error (cmdline: _a; bootconfig: _b)"
+
+printf '%s\n' rootwait >"$test_tmp/cmdline"
+printf '%s\n' 'androidboot.slot_suffix = "_c"' >"$test_tmp/bootconfig"
+expect_importer_error "$slot_error (cmdline: <missing>; bootconfig: _c)"
+
+: >"$test_tmp/bootconfig"
+expect_importer_error "$slot_error (cmdline: <missing>; bootconfig: <missing>)"
+pass "Android importer only maps a known, unambiguous boot slot"
+
+firmware_path="$test_tmp/firmware-path"
+loader="$test_tmp/load-modules.sh"
+sed "s|/sys/module/firmware_class/parameters/path|$firmware_path|" \
+  "$ROOT/default/android/xring-o3/usr/lib/loa/load-modules.sh" >"$loader"
+
+run_loader() {
+  # Stop at the first module load so the test only exercises the firmware path.
+  bash -c 'modprobe() { exit 0; }; source "$1"' bash "$loader"
+}
+
+printf '%s' /opt/vendor-firmware >"$firmware_path"
+run_loader
+cmp -s "$firmware_path" <(printf '%s' /opt/vendor-firmware) ||
+  fail "XRING module loading preserves a custom firmware path"
+pass "XRING module loading preserves a custom firmware path"
+
+: >"$firmware_path"
+run_loader
+cmp -s "$firmware_path" <(printf '%s' /usr/lib/firmware) ||
+  fail "XRING sets the default firmware path without a trailing newline"
+pass "XRING sets the default firmware path without a trailing newline"
+
+usb="$test_tmp/usb-gadget"
+gadget="$test_tmp/usb-gadget.sh"
+mkdir -p "$usb/config/loa" "$usb/etc"
+sed -e "s|/config/usb_gadget|$usb/config|g" \
+    -e "s|/etc/loa|$usb/etc|g" \
+    -e "s|/sys/devices/platform/soc/cc500000.xr_usb|$usb/controller|" \
+    "$ROOT/default/android/xring-o3/usr/lib/loa/usb-gadget.sh" >"$gadget"
+
+run_gadget() {
+  bash -c '
+    systemctl() {
+      [[ $1 == "stop" ]] || return 1
+      return "${STOP_STATUS:-0}"
+    }
+    ip() { :; }
+    source "$@"
+  ' bash "$gadget" "$1"
+}
+
+printf '%s\n' fake-udc >"$usb/config/loa/UDC"
+if run_gadget enable; then
+  fail "USB gadget enable must fail when systemd refuses the start"
+fi
+[[ ! -e $usb/etc/usb-gadget.enabled ]] ||
+  fail "USB gadget enable must not keep the opt-in after a failed start"
+pass "XRING USB gadget respects a refused service start"
+
+touch "$usb/etc/usb-gadget.enabled"
+run_gadget disable
+[[ ! -e $usb/etc/usb-gadget.enabled ]] &&
+  cmp -s "$usb/config/loa/UDC" <(printf '\n') ||
+  fail "XRING USB gadget disable must unbind even when the unit is inactive"
+pass "XRING USB gadget disable unbinds an inactive unit's gadget"
+
+printf '%s\n' fake-udc >"$usb/config/loa/UDC"
+touch "$usb/etc/usb-gadget.enabled"
+if STOP_STATUS=1 run_gadget disable; then
+  fail "XRING USB gadget disable must report a failed service stop"
+fi
+[[ ! -e $usb/etc/usb-gadget.enabled ]] &&
+  cmp -s "$usb/config/loa/UDC" <(printf '\n') ||
+  fail "XRING USB gadget disable must unbind even when systemd refuses the stop"
+pass "XRING USB gadget disable still attempts unbind after a refused service stop"
+
+thermal="$test_tmp/thermal"
+thermal_script="$ROOT/default/android/xring-o3/usr/lib/loa/set-shell-thermal-policy.sh"
+mkdir -p "$thermal/thermal_zone32" "$thermal/thermal_zone7"
+printf '%s\n' cpu-thermal >"$thermal/thermal_zone32/type"
+printf '%s\n' shell-thermal >"$thermal/thermal_zone7/type"
+printf '%s\n' 'step_wise power_allocator' >"$thermal/thermal_zone32/available_policies"
+printf '%s\n' step_wise >"$thermal/thermal_zone32/policy"
+printf '%s\n' step_wise >"$thermal/thermal_zone7/policy"
+
+run_thermal_policy() {
+  bash <(sed "s|/sys/class/thermal|$thermal|g" "$thermal_script")
+}
+
+printf '%s\n' step_wise >"$thermal/thermal_zone7/available_policies"
+run_thermal_policy
+[[ $(<"$thermal/thermal_zone7/policy") == "step_wise" ]] ||
+  fail "XRING thermal setup must keep the existing governor if power_allocator is unavailable"
+
+printf '%s\n' 'step_wise power_allocator' >"$thermal/thermal_zone7/available_policies"
+run_thermal_policy
+[[ $(<"$thermal/thermal_zone7/policy") == "power_allocator" &&
+   $(<"$thermal/thermal_zone32/policy") == "step_wise" ]] ||
+  fail "XRING thermal setup must select shell-thermal by type"
+pass "XRING thermal setup only applies a supported governor to shell-thermal"

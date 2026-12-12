@@ -116,4 +116,8 @@ run_logged "$OMARCHY_INSTALL/hardware/fix-surface-keyboard.sh"
 run_logged "$OMARCHY_INSTALL/hardware/fix-yt6801-ethernet-adapter.sh"
 run_logged "$OMARCHY_INSTALL/hardware/speaker-tuning.sh"
 
+run_logged "$OMARCHY_INSTALL/hardware/android/core.sh"
+run_logged "$OMARCHY_INSTALL/hardware/android/xring-o3.sh"
+run_logged "$OMARCHY_INSTALL/hardware/android/xiaomi-yingtian.sh"
+
 run_logged "$OMARCHY_INSTALL/hardware/platform-setup.sh"

@@ -1,0 +1,11 @@
+#!/bin/bash
+# Run any OpenGL/GLES/Vulkan app hardware-accelerated on Mali-G2-Ultra-NX via Zink + Venus
+exec env -u LIBGL_ALWAYS_SOFTWARE -u GBM_ALWAYS_SOFTWARE \
+  VTEST_SOCKET_NAME=/run/venus/vtest.sock \
+  VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/virtio_icd.aarch64.json \
+  GALLIUM_DRIVER=zink \
+  MESA_LOADER_DRIVER_OVERRIDE=zink \
+  MESA_NO_ERROR=1 \
+  VN_PERF=no_cmd_batching,no_async_present \
+  ZINK_DEBUG=norp \
+  "$@"

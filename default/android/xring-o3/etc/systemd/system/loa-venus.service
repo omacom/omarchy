@@ -1,0 +1,15 @@
+[Unit]
+Description=Mali-G2-Ultra-NX Venus Vulkan server (Bionic virgl_test_server)
+After=loa-vendor-import.service loa-modules.service
+Requires=loa-vendor-import.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/loa/venus-server.sh
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

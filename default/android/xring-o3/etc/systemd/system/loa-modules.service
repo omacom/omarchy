@@ -1,0 +1,10 @@
+[Unit]
+Description=Load XRING O3 second-stage kernel modules
+After=loa-vendor-import.service
+Requires=loa-vendor-import.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/loa/load-modules.sh
+[Install]
+WantedBy=multi-user.target

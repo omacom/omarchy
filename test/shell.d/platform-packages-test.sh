@@ -87,7 +87,7 @@ pass "a platform list joins only its own platform's set"
 # Snapdragon, the N1x and the GB10 add their own lists after the aarch64
 # additions; no other platform gets them.
 names_of() { sed -e 's/[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' "$ROOT/install/omarchy-$1.packages"; }
-for family in aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+for family in aarch64-qualcomm aarch64-n1x aarch64-gb10 aarch64-android; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$family")
   [[ $(tail -n "$(names_of "$family" | wc -l)" <<<"$defaults") == "$(names_of "$family")" ]] ||
     fail "$family's own list comes last" "$defaults"
@@ -114,7 +114,7 @@ pass "the old platform names compose the same sets"
 
 # Base packages that only x86_64 builds stay out of every aarch64 set;
 # omarchy-boot-secure ships on x86 and non-Apple aarch64, never Apple Silicon.
-for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10 aarch64-android; do
   defaults=$(OMARCHY_PATH="$ROOT" omarchy-pkg-defaults "$platform")
   while read -r name; do
     [[ -n $name && $name != \#* ]] || continue
@@ -132,7 +132,7 @@ for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-g
 done
 # Exercise x86_64-only exclusion even when the real exclusion list is empty.
 printf '# synthetic test\nzram-generator\nsuperwhisper-bin\n' >"$tree/install/omarchy-x86_64-only.packages"
-for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10; do
+for platform in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10 aarch64-android; do
   defaults=$(OMARCHY_PATH="$tree" omarchy-pkg-defaults "$platform")
   if [[ $platform == "x86" ]]; then
     grep -Fxq superwhisper-bin <<<"$defaults" || fail "x86 keeps synthetic x86_64-only package"

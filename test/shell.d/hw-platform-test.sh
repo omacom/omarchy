@@ -21,7 +21,7 @@ if (( EUID != 0 )); then
 fi
 if (( EUID == 0 )) || unshare --user --map-root-user true 2>/dev/null; then
   live=$("${root_runner[@]}" "$detector") || fail "root detects the live platform"
-  [[ $live =~ ^(aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10|aarch64|x86)$ ]] || fail "root detects the live platform" "live: $live"
+  [[ $live =~ ^(aarch64-apple|aarch64-qualcomm|aarch64-n1x|aarch64-gb10|aarch64-android|aarch64|x86)$ ]] || fail "root detects the live platform" "live: $live"
   for platform in aarch64-apple aarch64 x86; do
     fixture="$test_tmp/$platform"
     if [[ -f $fixture/proc/device-tree/compatible ]]; then
@@ -41,7 +41,7 @@ fi
 
 # -p in the shebang is what keeps exported functions and BASH_ENV out, so an
 # ordinary Bash launch with a decoy -p argument is refused before it reads anything.
-for command in omarchy-hw-platform omarchy-hw-aarch64-apple omarchy-hw-apple-silicon omarchy-hw-aarch64-qualcomm omarchy-hw-aarch64-n1x omarchy-hw-n1x omarchy-hw-aarch64-gb10; do
+for command in omarchy-hw-platform omarchy-hw-aarch64-apple omarchy-hw-apple-silicon omarchy-hw-aarch64-qualcomm omarchy-hw-aarch64-n1x omarchy-hw-n1x omarchy-hw-aarch64-gb10 omarchy-hw-aarch64-android; do
   if /usr/bin/bash "$ROOT/bin/$command" -p >/dev/null 2>"$test_tmp/error"; then
     fail "$command refuses an ordinary Bash launch"
   fi
@@ -254,6 +254,43 @@ done
 TEST_ARCH=aarch64 OMARCHY_PROC_ROOT="$test_tmp/cases/n1x-gpu/proc" OMARCHY_SYS_ROOT="$test_tmp/cases/n1x-gpu/sys" \
   PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hw-n1x" || fail "the old omarchy-hw-n1x name still answers"
 pass "the NVIDIA N1x and GB10 are platforms of their own, and Snapdragon, the N1x and the GB10 have predicates of their own"
+
+# Android-kernel ARM devices expose firmware/android/compatible (android,firmware)
+# or an xring,* root compatible token without UEFI.
+android_fw() {
+  local dir="$test_tmp/cases/$1/proc/device-tree/firmware/android"
+  mkdir -p "$dir" "$test_tmp/cases/$1/sys"
+  printf '%s\0' "android,firmware" >"$dir/compatible"
+}
+write_tree yingtian proc XiaoMi,Xring_o3-q81a-pad
+write_tree xring-only proc xiaomi,pad xring,o3
+write_tree android-generic proc vendor,tablet
+android_fw android-generic
+expect yingtian aarch64 aarch64-android "the live Xiaomi Pad 9 Pro Max (XiaoMi,Xring_o3-q81a-pad) device tree is aarch64-android"
+expect xring-only aarch64 aarch64-android "an xring,* root compatible is aarch64-android"
+expect android-generic aarch64 aarch64-android "an Android firmware node is aarch64-android"
+expect_contradiction yingtian x86_64 "an Android device tree on an x86 CPU fails"
+write_tree android-apple proc apple,j314s apple,t6000
+android_fw android-apple
+expect_contradiction android-apple aarch64 "Android firmware with an Apple device tree fails"
+write_tree android-qcom-uefi proc lenovo,yoga-slim7x qcom,x1e80100
+uefi android-qcom-uefi
+android_fw android-qcom-uefi
+expect_contradiction android-qcom-uefi aarch64 "Android firmware with a UEFI Qualcomm laptop fails"
+n1x_acpi android-n1x
+android_fw android-n1x
+expect_contradiction android-n1x aarch64 "Android firmware with an NVIDIA N1x fails"
+for case_name in yingtian qemu-virt; do
+  status=0
+  TEST_ARCH=aarch64 OMARCHY_PROC_ROOT="$test_tmp/cases/$case_name/proc" OMARCHY_SYS_ROOT="$test_tmp/cases/$case_name/sys" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hw-aarch64-android" 2>/dev/null || status=$?
+  if [[ $case_name == "yingtian" ]]; then
+    (( status == 0 )) || fail "omarchy-hw-aarch64-android accepts $case_name"
+  else
+    (( status != 0 )) || fail "omarchy-hw-aarch64-android rejects $case_name"
+  fi
+done
+pass "Android-kernel ARM devices are detected as aarch64-android and have a predicate of their own"
 
 failing_uname="$test_tmp/failing-uname"
 mkdir -p "$failing_uname"

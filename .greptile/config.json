@@ -114,7 +114,7 @@
     },
     {
       "id": "runtime-path-and-platform-contract",
-      "rule": "Runtime code resolves Omarchy assets through $OMARCHY_PATH or Quickshell.env(\"OMARCHY_PATH\") instead of hardcoding /usr/share/omarchy or falling back to HOME or Quickshell.shellDir. Platform branches use omarchy-hw-x86, omarchy-hw-aarch64, and omarchy-hw-aarch64-* helpers with canonical platform names (x86, aarch64, aarch64-apple, aarch64-qualcomm, aarch64-n1x, aarch64-gb10), never raw uname -m or deprecated names (arm64, generic, apple-silicon) in new code. Do not add defensive omarchy-cmd-present checks around default base-package commands outside migrations and package helpers.",
+      "rule": "Runtime code resolves Omarchy assets through $OMARCHY_PATH or Quickshell.env(\"OMARCHY_PATH\") instead of hardcoding /usr/share/omarchy or falling back to HOME or Quickshell.shellDir. Platform branches use omarchy-hw-x86, omarchy-hw-aarch64, and omarchy-hw-aarch64-* helpers with canonical platform names (x86, aarch64, aarch64-apple, aarch64-qualcomm, aarch64-n1x, aarch64-gb10, aarch64-android), never raw uname -m or deprecated names (arm64, generic, apple-silicon) in new code. Do not add defensive omarchy-cmd-present checks around default base-package commands outside migrations and package helpers.",
       "scope": [
         "bin/**",
         "shell/**",

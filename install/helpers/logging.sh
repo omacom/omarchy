@@ -77,6 +77,11 @@ omarchy_leaf_platform() {
       _platform_out=aarch64-gb10
       return 0
       ;;
+    hardware/android/* | \
+      user/hardware/android/*)
+      _platform_out=aarch64-android
+      return 0
+      ;;
     hardware/n1x.sh | \
       hardware/fix-n1x-gpu-memory.sh | \
       hardware/asus/fix-asus-proart-p14-speakers.sh | \

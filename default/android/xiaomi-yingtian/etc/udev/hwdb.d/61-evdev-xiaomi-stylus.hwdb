@@ -1,0 +1,12 @@
+# Xiaomi Pad 9 Pro Max (yingtian) touchscreen & Focus Pencil stylus devices (NT36536 SPI)
+# Panel: 2272x3408 native portrait sensor (187.4mm x 281.1mm), raw ABS 0..227199 x 0..340799
+# Resolution = ~1212 units/mm (227200 / 187.4 = 1212.38, 340800 / 281.1 = 1212.38)
+evdev:input:b0000v06C2p0050*
+ EVDEV_ABS_35=::1212
+ EVDEV_ABS_36=::1212
+
+evdev:input:b0000v06C2pDEAD*
+evdev:input:b0000v06C2pDEAF*
+evdev:input:b0000v06C2pDEAB*
+ EVDEV_ABS_00=::1212
+ EVDEV_ABS_01=::1212
