@@ -55,9 +55,7 @@ Item {
       if (!deviceProc.running) deviceProc.running = true
       return false
     }
-    var current = Math.round(100 * level / max)
-
-    setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
+    setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, level, max)]
     setProc.running = true
     return true
   }
