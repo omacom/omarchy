@@ -1,15 +1,14 @@
 #!/bin/bash
 
-# omarchy:summary=Link every agent harness's global instructions to ~/.agents/AGENTS.md
-# omarchy:args=[--edit] [harness...]
+# omarchy:summary=Link or edit shared agent instructions in ~/.agents/AGENTS.md
+# omarchy:args=[--edit | harness...]
 # omarchy:examples=omarchy agent instructions | omarchy agent instructions --edit | omarchy agent instructions codex
 
 # One set of personal agent rules, kept in ~/.agents/AGENTS.md beside the
 # shared skills in ~/.agents/skills, and linked into the place each harness
 # reads its global instructions from. Without harness names, only harnesses
 # whose config directory already exists are linked, so nothing is created for
-# agents that were never used; naming one links it regardless, which is how
-# picking a default agent sets it up before its first launch.
+# agents that were never used. Naming one also links it before its first launch.
 #
 # Some harnesses need no link: omp, kimi and dsh read ~/.agents/AGENTS.md
 # themselves, and crush and amp read ~/.config/AGENTS.md, linked here once
@@ -20,14 +19,27 @@
 
 set -euo pipefail
 
-edit=false
-if [[ ${1:-} == "--edit" ]]; then
-  edit=true
-  shift
-fi
-
 canonical="$HOME/.agents/AGENTS.md"
 header="<!-- Your instructions for every coding agent. Omarchy links this file into each agent harness (Claude Code, Codex, Pi, OpenCode, and the rest), so what you write here applies to all of them. -->"
+
+# Nothing but the explanatory header, or nothing at all, counts as no rules yet.
+blank() {
+  [[ -z $(tr -d '[:space:]' 2>/dev/null <"$canonical") || $(<"$canonical") == "$header" ]]
+}
+
+mkdir -p "$(dirname "$canonical")"
+if [[ ! -L $canonical || ! -e $canonical ]] && blank; then
+  printf '%s\n' "$header" >"$canonical"
+fi
+
+if [[ ${1:-} == "--edit" ]]; then
+  if [[ -t 0 && -t 1 ]]; then
+    exec omarchy-launch-editor --terminal "$canonical"
+  else
+    exec omarchy-launch-editor "$canonical"
+  fi
+fi
+
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 # harness id -> link path. The directory holding the link must exist for an
@@ -51,45 +63,29 @@ declare -A links=(
   [freebuff]="$HOME/.AGENTS.md"
 )
 
-backups=()
-
-# Nothing but the explanatory header, or nothing at all, counts as no rules yet.
-blank() {
-  [[ -z $(tr -d '[:space:]' 2>/dev/null <"$canonical") || $(<"$canonical") == "$header" ]]
-}
-
-# A file already there, or a link to one such as a dotfiles checkout, holds
-# rules someone wrote. The first one found becomes the shared file when there
-# is none yet, a link staying pointed at its file; one that matches it is
-# replaced by the link; any other is kept beside it as .bak.
+# Adopt the first regular file when there are no shared rules. Preserve
+# existing symlinks and files with their own rules.
 link() {
   local target=$1
   [[ $target -ef $canonical ]] && return
-  if [[ -f $target ]]; then
-    if blank; then
-      if [[ -L $target ]]; then
-        ln -sfn "$(readlink -f "$target")" "$canonical"
-      else
-        mv "$target" "$canonical"
-      fi
+  if [[ -L $target ]]; then
+    echo "Skipping $target: existing symlink" >&2
+    return
+  elif [[ -f $target ]]; then
+    if [[ ! -L $canonical ]] && blank; then
+      mv -T "$target" "$canonical"
     elif ! cmp -s "$target" "$canonical"; then
-      local backup="$target.bak"
-      [[ -e $backup || -L $backup ]] && backup="$target.$(date +%Y%m%d%H%M%S).bak"
-      mv "$target" "$backup"
-      backups+=("$backup")
-      echo "Kept your previous instructions as $backup" >&2
+      echo "Skipping $target: differs from the shared instructions" >&2
+      return
     fi
-  elif [[ -e $target || -L $target ]]; then
+  elif [[ -e $target ]]; then
     echo "Skipping $target: not a file" >&2
     return
   fi
   mkdir -p "$(dirname "$target")"
-  ln -sfn "$canonical" "$target"
+  ln -sfnT "$canonical" "$target"
   echo "Linked $target"
 }
-
-mkdir -p "$(dirname "$canonical")"
-blank && printf '%s\n' "$header" >"$canonical"
 
 if (($#)); then
   for harness in "$@"; do
@@ -110,15 +106,4 @@ else
   done
 fi
 
-if ((${#backups[@]})); then
-  omarchy-notification-send "$(omarchy-i18n agents.instructionsBackedUp)" "$(printf '%s\n' "${backups[@]/#$HOME/\~}")" || true
-fi
-
-if [[ $edit == "true" ]]; then
-  # Run from a terminal, the rules are edited right there.
-  if [[ -t 0 && -t 1 ]]; then
-    exec omarchy-launch-editor --terminal "$canonical"
-  else
-    exec omarchy-launch-editor "$canonical"
-  fi
-fi
+exit 0
