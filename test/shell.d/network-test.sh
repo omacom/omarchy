@@ -529,6 +529,7 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         print(" :OpenNet:80:--:2412 MHz")
         print(" :SixOnly:55:WPA3:6455 MHz")
         print(" :-dash-net:40:WPA2:5180 MHz")
+        print(" :OweTM:50:OWE-TM:5180 MHz")
     raise SystemExit(0)
 
 if stripped[:2] == ["device", "disconnect"] and len(stripped) >= 3:
@@ -792,6 +793,15 @@ printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_FAIL_UP=1 wifi_cli connec
 grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" ||
   fail "failed saved-profile security change should roll back key-mgmt" "$(cat "$NET_STATE_DIR/nmcli.log")"
 pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
+
+# An OWE transition-mode network scans as OWE-TM and joins with OWE, without a passphrase.
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+wifi_cli connect OweTM </dev/null >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "non-interactive connect to OWE-TM network should succeed" "got $status"
+grep -q "wifi-sec.key-mgmt owe" "$NET_STATE_DIR/nmcli.log" ||
+  fail "OWE-TM network should get a key-mgmt owe profile" "$(cat "$NET_STATE_DIR/nmcli.log")"
+pass "wifi CLI connect treats OWE-TM as passwordless OWE"
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
