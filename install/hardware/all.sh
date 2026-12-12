@@ -45,6 +45,7 @@ run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-proart-pz13-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/acer/fix-acer-aspire-16-ai-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/acer/fix-acer-aspire-16-ai-boot.sh"
+run_logged "$OMARCHY_INSTALL/hardware/dell/fix-dell-xps-13-googlebook-sleep.sh"
 run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-3-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-3-16-ct0-speakers.sh"
 run_logged "$OMARCHY_INSTALL/hardware/hp/fix-hp-omnibook-5-sleep.sh"
