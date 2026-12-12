@@ -102,6 +102,79 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# omarchy-font-size sets only terminal sizes, leaves font families alone, and
+# changes the primary Foot entry without touching fallback sizes.
+printf 'family = "Test"\nsize = 9\n' >"$tmp/dots/alacritty.toml"
+printf 'font-family = "Test"\nfont-size = 9\n' >"$tmp/dots/ghostty.conf"
+printf 'font=Test:size=9\n' >"$tmp/dots/foot.ini"
+printf 'font_family Test\nfont_size 9.0\n' >"$tmp/dots/kitty.conf"
+rm -f "$tmp/home/.config/kitty/kitty.conf"
+ln -s "$tmp/dots/kitty.conf" "$tmp/home/.config/kitty/kitty.conf"
+
+font_sizes() {
+  printf '%s|%s|%s|%s' \
+    "$(sed -n 's/^size = //p' "$tmp/dots/alacritty.toml")" \
+    "$(sed -n 's/^font-size = //p' "$tmp/dots/ghostty.conf")" \
+    "$(sed -n 's/^font_size //p' "$tmp/dots/kitty.conf" | tail -1)" \
+    "$(grep -oP '^font=[^,]*:size=\K[0-9.]+' "$tmp/dots/foot.ini")"
+}
+
+run_font_size() {
+  HOME="$tmp/home" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$tmp" \
+    PATH="$tmp/bin:$ROOT/bin:$PATH" omarchy font size "$@"
+}
+
+[[ $(run_font_size) == "9" ]] || fail "omarchy font size reports the stock terminal size" "$(run_font_size)"
+pass "omarchy font size reports the stock terminal size"
+
+run_font_size 12
+[[ $(font_sizes) == "12|12|12.0|12" ]] || fail "omarchy font size sets every terminal" "$(font_sizes)"
+[[ $(run_font_size) == "12" ]] || fail "omarchy font size reads back the new size"
+grep -Fxq 'font-family = "Test"' "$tmp/dots/ghostty.conf" || fail "omarchy font size leaves the Ghostty family alone"
+grep -Fxq 'font=Test:size=12' "$tmp/dots/foot.ini" || fail "omarchy font size leaves the Foot family alone"
+pass "omarchy font size sets only terminal sizes"
+
+run_font_size 08
+[[ $(font_sizes) == "8|8|8.0|8" ]] || fail "reads a leading zero as decimal" "$(font_sizes)"
+pass "omarchy font size reads a leading zero as decimal"
+
+for bad in 5 25 abc 1.5; do
+  if run_font_size "$bad" 2>/dev/null; then
+    fail "omarchy font size rejects $bad"
+  fi
+done
+[[ $(font_sizes) == "8|8|8.0|8" ]] || fail "a rejected size changes nothing" "$(font_sizes)"
+pass "omarchy font size rejects sizes outside 6–24 and non-integers"
+
+run_font_size reset
+[[ $(font_sizes) == "9|9|9.0|9" ]] || fail "reset returns to 9pt" "$(font_sizes)"
+pass "omarchy font size reset returns to 9pt"
+
+# The first comma ends Foot's primary entry; fallback sizes must survive.
+printf 'font=Primary,Fallback:size=10\n' >"$tmp/dots/foot.ini"
+run_font_size 12
+grep -Fxq 'font=Primary:size=12,Fallback:size=10' "$tmp/dots/foot.ini" ||
+  fail "adds a primary Foot size without changing the fallback" "$(<"$tmp/dots/foot.ini")"
+printf 'font=Primary:size=9,Fallback:size=10\n' >"$tmp/dots/foot.ini"
+run_font_size 13
+grep -Fxq 'font=Primary:size=13,Fallback:size=10' "$tmp/dots/foot.ini" ||
+  fail "changes only the primary Foot size" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font size changes only the primary Foot entry"
+
+printf 'font=Test:size=14\n' >"$tmp/dots/foot.ini"
+HOME="$tmp/home" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$tmp" \
+  PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name" >/dev/null
+grep -Fxq "font=$font_name:size=14" "$tmp/dots/foot.ini" ||
+  fail "omarchy font set keeps Foot's size" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font set keeps the Foot size set by omarchy font size"
+
+run_font_size 13
+[[ $(font_sizes) == "13|13|13.0|13" ]] || fail "writes the size through symlinked configs" "$(font_sizes)"
+for link in alacritty/alacritty.toml ghostty/config kitty/kitty.conf foot/foot.ini; do
+  [[ -L "$tmp/home/.config/$link" ]] || fail "keeps $link a symlink"
+done
+pass "omarchy font size writes through symlinked terminal configs"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
