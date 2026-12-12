@@ -320,6 +320,13 @@
   "region.followsLanguage": "Dates and numbers are now written as in your language",
   "region.formatsTitle": "Formats",
   "region.sameAsLanguage": "Same as language",
+  "reminder.alreadyGone": "That reminder has already gone off",
+  "reminder.andMore": {
+    "one": "%1 more reminder",
+    "other": "%1 more reminders"
+  },
+  "reminder.cancel": "Cancel",
+  "reminder.cancelled": "Reminder cancelled",
   "reminder.cleared": "All reminders have been cleared",
   "reminder.count": {
     "one": "%1 reminder",
@@ -329,9 +336,10 @@
     "one": "%1 in %2 minute",
     "other": "%1 in %2 minutes"
   },
+  "reminder.dueInAt": "In %1 · at %2",
   "reminder.durationMinutesSeconds": "%1m %2s",
   "reminder.durationSeconds": "%1s",
-  "reminder.inRemaining": "%1 in %2 (%3)",
+  "reminder.keep": "Keep",
   "reminder.minuteLabel": "%1-min reminder",
   "reminder.minutesUp": {
     "one": "Your %1 minute is up",
