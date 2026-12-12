@@ -19,6 +19,38 @@ function normalizeVisibility(value, autohide) {
   return autohide === true ? "hidden" : "first-app"
 }
 
+// The screens that match the configured output names, or every screen when
+// none are named or none of the named ones is connected.
+function screensForMonitors(screens, monitors) {
+  var list = screens || []
+  if (!Array.isArray(monitors) || monitors.length === 0) return list
+  var matched = []
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && monitors.indexOf(String(list[i].name)) !== -1) matched.push(list[i])
+  }
+  return matched.length > 0 ? matched : list
+}
+
+// The edge the dock keeps off because the bar occupies it on at least one of
+// the dock's screens. A bar left off every dock screen (published thickness 0)
+// holds no edge; a screen the bar reports nothing for still counts as having
+// the bar.
+function barEdge(barPosition, screenBarSizes, screens) {
+  var position = String(barPosition || "top")
+  var list = screens || []
+  if (screenBarSizes && typeof screenBarSizes === "object" && list.length > 0) {
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i]) continue
+      var name = String(list[i].name || "")
+      if (!Object.prototype.hasOwnProperty.call(screenBarSizes, name)) return position
+      var size = Number(screenBarSizes[name])
+      if (!isFinite(size) || size > 0) return position
+    }
+    return ""
+  }
+  return position
+}
+
 // The screen edge a point is closest to, for the dock dragged by its apps
 // button. The bar's edge is left out: the dock would sit on top of the bar.
 function nearestEdge(x, y, width, height, excluded) {
@@ -283,6 +315,8 @@ function pickClickWindow(mode, windows, workspaceId) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    screensForMonitors: screensForMonitors,
+    barEdge: barEdge,
     normalizePosition: normalizePosition,
     normalizeVisibility: normalizeVisibility,
     isVertical: isVertical,

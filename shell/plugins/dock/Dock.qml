@@ -19,6 +19,20 @@ Item {
   readonly property var appLibrary: shell ? shell.appLibrary : null
   readonly property var dockConfig: shell && shell.shellConfig && shell.shellConfig.dock ? shell.shellConfig.dock : ({})
   readonly property var defaultDockConfig: shell && shell.defaultsConfig && shell.defaultsConfig.dock ? shell.defaultsConfig.dock : ({})
+  // The screens that get a dock: the outputs named in `dock.monitors`, or every
+  // screen when it's unset. When none of the named outputs is connected (a
+  // laptop off its dock), every screen gets the dock rather than none.
+  readonly property var dockScreens: DockModel.screensForMonitors(
+    Quickshell.screens,
+    Util.isPlainObject(dockConfig) ? dockConfig.monitors : null
+  )
+  // The bar's edge, which the dock keeps off whenever any dock screen also
+  // carries a visible bar.
+  readonly property string barEdge: {
+    var bar = shell ? shell.bar : null
+    if (!bar || bar.barHidden) return ""
+    return DockModel.barEdge(bar.position, bar.screenBarSizes, root.dockScreens)
+  }
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
@@ -468,7 +482,7 @@ Item {
 
   Variants {
     id: docks
-    model: Quickshell.screens
+    model: root.dockScreens
 
     delegate: Component {
       DockWindow {
@@ -481,7 +495,7 @@ Item {
   }
 
   Variants {
-    model: Quickshell.screens
+    model: root.dockScreens
 
     delegate: Component {
       DockMovePreview {

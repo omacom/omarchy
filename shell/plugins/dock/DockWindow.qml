@@ -171,8 +171,9 @@ PanelWindow {
     window.dock.moveEdge = ""
     window.dock.moveScreen = null
   }
-  // The bar's edge, which the dock keeps off. A hidden bar holds none.
-  readonly property string barEdge: dock && dock.shell && dock.shell.bar && !dock.shell.bar.barHidden ? String(dock.shell.bar.position || "top") : ""
+  // The bar's edge, which the dock keeps off. A hidden bar, or one left off
+  // every screen that has a dock, holds none.
+  readonly property string barEdge: dock ? dock.barEdge : ""
 
   // Where this window sits on its screen, which a point from the app grid's
   // fullscreen surface is given in: against its edge, clear of the space
