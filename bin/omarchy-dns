@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Show or configure the system DNS provider
-# omarchy:args=[Cloudflare|Google|AliDNS|DHCP|Custom]
-# omarchy:examples=omarchy dns | omarchy dns Cloudflare | omarchy dns Custom
+# omarchy:args=[Cloudflare|Google|AliDNS|DHCP|Custom|flush]
+# omarchy:examples=omarchy dns | omarchy dns Cloudflare | omarchy dns Custom | omarchy dns flush
 
 set -euo pipefail
 
@@ -243,7 +243,7 @@ reload_dns_stack() {
 }
 
 usage() {
-  echo "Usage: omarchy-dns [Cloudflare|Google|AliDNS|DHCP|Custom]" >&2
+  echo "Usage: omarchy-dns [Cloudflare|Google|AliDNS|DHCP|Custom|flush]" >&2
 }
 
 if (( $# == 0 )); then
@@ -254,6 +254,14 @@ fi
 if (( $# > 1 )); then
   usage
   exit 1
+fi
+
+# The resolver cache belongs to systemd-resolved, and polkit asks for an admin
+# on every flush, so it goes through the same root path as a provider change.
+if [[ $1 == "flush" ]]; then
+  require_root flush
+  resolvectl flush-caches
+  exit 0
 fi
 
 if ! provider=$(provider_from_arg "$1"); then
