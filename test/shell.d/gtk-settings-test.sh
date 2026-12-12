@@ -11,6 +11,8 @@ export HOME="$test_tmp/home"
 export XDG_CONFIG_HOME="$HOME/.config"
 mkdir -p "$XDG_CONFIG_HOME/gtk-3.0" "$test_tmp/bin"
 printf '[Settings]\ngtk-theme-name=Adwaita\n\n[Other]\nkeep=yes\n' >"$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
+mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
+printf '[Settings]\ngtk-font-name=Example Serif 16\n' >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
 
 export OMARCHY_TEST_REAL_AWK="$(command -v awk)"
 cat >"$test_tmp/bin/awk" <<'SH'
@@ -34,3 +36,10 @@ grep -Fxq 'gtk-font-name=Example Sans 12' "$settings" || fail "concurrent font u
 grep -Fxq 'keep=yes' "$settings" || fail "unrelated GTK settings are preserved" "$(cat "$settings")"
 
 pass "concurrent GTK settings updates keep both changes"
+
+omarchy-gtk-settings scale-font 0.95
+grep -Fxq 'gtk-font-name=Example Sans 11' "$XDG_CONFIG_HOME/gtk-3.0/settings.ini" ||
+  fail "GTK 3 font scales without changing its family" "$(cat "$XDG_CONFIG_HOME/gtk-3.0/settings.ini")"
+grep -Fxq 'gtk-font-name=Example Serif 15' "$XDG_CONFIG_HOME/gtk-4.0/settings.ini" ||
+  fail "GTK 4 font scales independently" "$(cat "$XDG_CONFIG_HOME/gtk-4.0/settings.ini")"
+pass "GTK 3 and GTK 4 font settings scale independently"
