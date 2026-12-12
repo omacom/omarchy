@@ -736,3 +736,60 @@ if [[ -f /usr/share/i18n/SUPPORTED ]]; then
 else
   skip "every registry locale exists in glibc SUPPORTED"
 fi
+
+# Language-only CJK queries (:lang=zh-*, :lang=ja, :lang=ko) must resolve to the
+# matching Noto Sans CJK face instead of being hijacked by Liberation Sans, while
+# generic Latin queries (sans-serif, serif, monospace) keep Omarchy's defaults.
+if command -v fc-match >/dev/null && [[ $(fc-list : file) == *NotoSansCJK-*.ttc* ]]; then
+  fc_dir=$work/fontconfig
+  mkdir -p "$fc_dir/cache" "$fc_dir/config"
+  fc_file=$fc_dir/fonts.conf
+  fc_candidate=$ROOT/default/fontconfig/conf.avail/50-omarchy.conf
+  {
+    echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
+    echo "<dir>/usr/share/fonts</dir><cachedir>$fc_dir/cache</cachedir>"
+    fc_placed=false
+    for conf in /etc/fonts/conf.d/*.conf; do
+      conf_name=${conf##*/}
+      [[ $conf_name == "50-omarchy.conf" ]] && continue
+      if ! $fc_placed && [[ $conf_name > "50-omarchy.conf" ]]; then
+        echo "<include>$fc_candidate</include>"
+        fc_placed=true
+      fi
+      echo "<include>$conf</include>"
+    done
+    $fc_placed || echo "<include>$fc_candidate</include>"
+    echo '</fontconfig>'
+  } >"$fc_file"
+
+  fc_query() {
+    env -u LC_ALL -u LC_CTYPE -u FC_LANG -u FONTCONFIG_PATH \
+      LANG="$1" FONTCONFIG_FILE="$fc_file" XDG_CONFIG_HOME="$fc_dir/config" \
+      fc-match -f '%{family[0]}' "$2"
+  }
+
+  assert_bash_equal "$(fc_query C.UTF-8 ':lang=zh-cn')" "Noto Sans CJK SC" ":lang=zh-cn resolves to Noto Sans CJK SC"
+  assert_bash_equal "$(fc_query C.UTF-8 ':lang=zh')" "Noto Sans CJK SC" ":lang=zh resolves to Noto Sans CJK SC"
+  assert_bash_equal "$(fc_query C.UTF-8 ':lang=zh-tw')" "Noto Sans CJK TC" ":lang=zh-tw resolves to Noto Sans CJK TC"
+  assert_bash_equal "$(fc_query C.UTF-8 ':lang=zh-hk')" "Noto Sans CJK HK" ":lang=zh-hk resolves to Noto Sans CJK HK"
+  assert_bash_equal "$(fc_query C.UTF-8 ':lang=ja')" "Noto Sans CJK JP" ":lang=ja resolves to Noto Sans CJK JP"
+  assert_bash_equal "$(fc_query C.UTF-8 ':lang=ko')" "Noto Sans CJK KR" ":lang=ko resolves to Noto Sans CJK KR"
+
+  assert_bash_equal "$(fc_query C.UTF-8 '')" "Liberation Sans" "empty query keeps Liberation Sans"
+  assert_bash_equal "$(fc_query C.UTF-8 ':lang=en')" "Liberation Sans" ":lang=en keeps Liberation Sans"
+  assert_bash_equal "$(fc_query C.UTF-8 'sans-serif')" "Liberation Sans" "sans-serif keeps Liberation Sans"
+  assert_bash_equal "$(fc_query C.UTF-8 'serif')" "Liberation Serif" "serif keeps Liberation Serif"
+  assert_bash_equal "$(fc_query C.UTF-8 'monospace')" "JetBrainsMono Nerd Font" "monospace keeps JetBrainsMono Nerd Font"
+  assert_bash_equal "$(fc_query C.UTF-8 'sans-serif:lang=zh-cn')" "Liberation Sans" "explicit sans-serif:lang=zh-cn keeps Liberation Sans for Latin"
+  assert_bash_equal "$(fc_query C.UTF-8 'sans-serif:lang=zh-cn:charset=9aa8')" "Noto Sans CJK SC" "sans-serif:lang=zh-cn Han glyph resolves to Noto Sans CJK SC"
+  assert_bash_equal "$(fc_query C.UTF-8 ':charset=0627')" "Noto Naskh Arabic" "Arabic glyph fallback keeps Noto Naskh Arabic"
+  assert_bash_equal "$(fc_query C.UTF-8 'sans-serif:lang=ur:charset=067e')" "Noto Nastaliq Urdu" "Urdu glyph fallback keeps Noto Nastaliq Urdu"
+
+  if [[ -x /usr/bin/locale ]] && /usr/bin/locale -a | grep -Eqi '^zh_CN\.(utf-?8)$'; then
+    assert_bash_equal "$(fc_query zh_CN.UTF-8 ':lang=zh-cn')" "Noto Sans CJK SC" "zh_CN locale :lang=zh-cn resolves to Noto Sans CJK SC"
+    assert_bash_equal "$(fc_query zh_CN.UTF-8 'sans-serif')" "Liberation Sans" "zh_CN locale sans-serif keeps Liberation Sans"
+    assert_bash_equal "$(fc_query zh_CN.UTF-8 'sans-serif:charset=9aa8')" "Noto Sans CJK SC" "zh_CN locale sans-serif Han glyph resolves to Noto Sans CJK SC"
+  fi
+else
+  skip "fontconfig CJK language-only lookup needs fc-match and noto-fonts-cjk"
+fi
