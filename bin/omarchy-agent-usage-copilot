@@ -45,6 +45,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -85,8 +86,31 @@ AUTH_HELP = (
 )
 
 ULTRA_SECONDS = 1_000_000_000
-QUOTA_URL = "https://api.github.com/copilot_internal/user"
 REMOTE_TIMEOUT = 6.0
+
+def quota_url(host: str) -> str:
+  return f"https://api.{host}/copilot_internal/user"
+
+
+def copilot_cli_host(home_dir: Path) -> str:
+  """The GitHub host the Copilot CLI signed in to, when it is a GHE.com one.
+
+  The CLI records it as lastLoggedInUser.host in its config.json (JSONC with
+  a // comment header). A GitHub Enterprise Cloud data-residency host serves
+  the quota endpoint at api.<name>.ghe.com, and gh keeps that host's token
+  under the same hostname — asking github.com instead answers with whatever
+  personal account gh holds there, not the seat the CLI uses and bills.
+  Anything that is not a <name>.ghe.com host keeps the stock github.com
+  behavior.
+  """
+  try:
+    text = (home_dir / "config.json").read_text(encoding="utf-8")
+    data = json.loads("\n".join(line for line in text.splitlines() if not line.lstrip().startswith("//")))
+    host = str((data.get("lastLoggedInUser") or {}).get("host") or "")
+  except (OSError, UnicodeDecodeError, ValueError, AttributeError):
+    return "github.com"
+  host = host.strip().lower().removeprefix("https://").removeprefix("http://").rstrip("/")
+  return host if re.fullmatch(r"[a-z0-9-]+\.ghe\.com", host) else "github.com"
 
 # Plan names as the quota endpoint spells them.
 API_PLAN_LABELS = {
@@ -573,7 +597,7 @@ def env_token() -> str:
   return ""
 
 
-def gh_token() -> str:
+def gh_token(host: str = "github.com") -> str:
   exe = find_command("gh")
   if not exe:
     return ""
@@ -581,7 +605,7 @@ def gh_token() -> str:
     result = subprocess.run(
       # gh follows GH_HOST without --hostname, and an Enterprise token must
       # never go to api.github.com.
-      [exe, "auth", "token", "--hostname", "github.com"],
+      [exe, "auth", "token", "--hostname", host],
       capture_output=True,
       text=True,
       timeout=REMOTE_TIMEOUT,
@@ -592,8 +616,8 @@ def gh_token() -> str:
   return result.stdout.strip() if result.returncode == 0 else ""
 
 
-def gh_user() -> str:
-  """Who `gh` is signed in to github.com as, from its hosts.yml.
+def gh_user(host: str = "github.com") -> str:
+  """Who `gh` is signed in to this host as, from its hosts.yml.
 
   Read as plain lines rather than YAML: only the host's own `user:` key
   matters, and reading it costs no process, so a reused answer never has to
@@ -611,7 +635,7 @@ def gh_user() -> str:
       continue
     indent = len(line) - len(line.lstrip(" "))
     if indent == 0:
-      in_host, child_indent = stripped == "github.com:", None
+      in_host, child_indent = stripped == f"{host}:", None
       continue
     if not in_host:
       continue
@@ -621,7 +645,7 @@ def gh_user() -> str:
   return ""
 
 
-def github_credential() -> tuple[str, str]:
+def github_credential(host: str = "github.com") -> tuple[str, str]:
   """Who the quota is asked as, and the token when it is already in hand.
 
   Environment first, so a user can scope exactly what this sees, then the
@@ -635,10 +659,10 @@ def github_credential() -> tuple[str, str]:
   token = env_token()
   if token:
     return token, token
-  user = gh_user() if find_command("gh") else ""
+  user = gh_user(host) if find_command("gh") else ""
   if user:
-    return f"gh:github.com:{user}", ""
-  token = gh_token()
+    return f"gh:{host}:{user}", ""
+  token = gh_token(host)
   return (token, token) if token else ("", "")
 
 
@@ -653,10 +677,10 @@ def quota_amount(value: Any) -> float | None:
   return amount if math.isfinite(amount) and amount >= 0 else None
 
 
-def ask_quota(token: str) -> dict[str, Any]:
+def ask_quota(token: str, host: str) -> dict[str, Any]:
   """Ask GitHub for the account-wide credit balance."""
   request = urllib.request.Request(
-    QUOTA_URL,
+    quota_url(host),
     headers={
       "Authorization": f"Bearer {token}",
       "Accept": "application/json",
@@ -731,7 +755,7 @@ def adopt_legacy_cache(cache: Path, token: str) -> dict[str, Any]:
   return cached
 
 
-def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
+def fetch_remote_quota(force: bool = False, host: str = "github.com") -> dict[str, Any]:
   """The live quota, or the last good one marked stale.
 
   Every failure is soft: a missing token, an offline machine, or a changed
@@ -741,14 +765,17 @@ def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
   account never shows the last one's allowance. The cache is read whatever
   its file time, so a clock that went back doesn't lose it.
   """
-  identity, token = github_credential()
+  identity, token = github_credential(host)
   if not identity:
     return {"available": False, "reason": "no-token"}
-  account_name = identity.removeprefix("gh:github.com:") if identity.startswith("gh:github.com:") else ""
+  account_name = identity.removeprefix(f"gh:{host}:") if identity.startswith(f"gh:{host}:") else ""
 
   # The cache keeps GitHub's answer itself rather than meter rows: the meter
   # is drawn from it at print time, budget and reset date included.
-  cache = LimitsCache(AGENT_ID, identity)
+  # Keep the existing public cache key. Enterprise answers also need the
+  # host in the key: an exported token can stay the same across sign-ins.
+  cache_identity = (identity,) if host == "github.com" else (host, identity)
+  cache = LimitsCache(AGENT_ID, *cache_identity)
   cached = cache.data
   # A panel opened and shut repeatedly must not turn into a request (and a
   # gh process) per flick, so an answer this recent is the answer.
@@ -759,13 +786,13 @@ def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
   # its credential store having a bad moment, not a sign-out (signing out
   # drops the account from hosts.yml), so that account's last allowance
   # stands, stale, like any other failed check.
-  token = token or gh_token()
+  token = token or gh_token(host)
   if not token:
     quota = {"available": False, "reason": "no-token"}
   else:
-    if not cached:
+    if not cached and host == "github.com":
       cached = adopt_legacy_cache(cache.path, token)
-    quota = ask_quota(token)
+    quota = ask_quota(token, host)
   if quota.get("available"):
     quota["stale"] = False
     quota["fetchedAtMs"] = cache.save([], **quota)
@@ -907,7 +934,7 @@ def main() -> int:
   # machine with gh signed in but no Copilot stays an empty record.
   remote = {"available": False, "reason": "disabled"}
   if config.get("remote") is True or (config.get("remote", True) is not False and home_dir.is_dir()):
-    remote = fetch_remote_quota(args.force)
+    remote = fetch_remote_quota(args.force, copilot_cli_host(home_dir))
 
   has_stats = number(stats.get("totalPrompts")) > 0 or float(stats.get("monthCredits") or 0.0) > 0
   allowance = allowance_limits(float(stats.get("monthCredits") or 0.0), config, remote, now, has_stats)
