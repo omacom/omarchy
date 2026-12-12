@@ -532,6 +532,7 @@
   "network.hidden": "Hidden",
   "network.hidePassword": "Hide password",
   "network.identity": "Identity (user@domain)",
+  "network.invalidPassphrase": "Invalid passphrase",
   "network.ipAddress": "IP Address",
   "network.knownNetworks": "KNOWN NETWORKS",
   "network.limitedAccess": "Limited internet access",
