@@ -54,6 +54,50 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
+# The migration can defer while SDDM is still enabled. Orphan cleanup must
+# keep its package even if it is a dependency of an orphan being removed.
+orphan_bin="$test_tmp/orphan-bin"
+mkdir -p "$orphan_bin"
+cat >"$orphan_bin/systemctl" <<'EOF'
+#!/bin/bash
+[[ $* == "is-enabled --quiet sddm.service" && $KEEP_SDDM == 1 ]]
+EOF
+cat >"$orphan_bin/pacman" <<'EOF'
+#!/bin/bash
+case $* in
+  "-Qtdq")
+    echo sddm-kcm
+    ;;
+  "-Qqo -- /usr/bin/sddm") echo sddm ;;
+  "-Qd -- sddm") [[ ! -e $TEST_TMP/explicit ]] ;;
+  "-D --asexplicit -- sddm") touch "$TEST_TMP/explicit" ;;
+  "-Qq") printf '%s\n' sddm sddm-kcm ;;
+  "-Rns --noconfirm sddm-kcm")
+    # pacman would recursively remove dependency-installed SDDM with sddm-kcm.
+    if [[ ! -e $TEST_TMP/explicit ]]; then
+      touch "$TEST_TMP/sddm-removed"
+    fi
+    touch "$TEST_TMP/kcm-removed"
+    ;;
+  *) exit 1 ;;
+esac
+EOF
+printf '#!/bin/bash\nexec "$@"\n' >"$orphan_bin/sudo"
+chmod +x "$orphan_bin/"*
+
+PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=1 \
+  "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output"
+[[ -f $test_tmp/kcm-removed && ! -e $test_tmp/sddm-removed ]] ||
+  fail "orphan cleanup must keep the enabled display manager during recursive removal"
+pass "orphan cleanup keeps the enabled display manager during recursive removal"
+
+rm "$test_tmp/explicit" "$test_tmp/kcm-removed"
+PATH="$orphan_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" KEEP_SDDM=0 \
+  "$ROOT/bin/omarchy-update-orphan-pkgs" -y >"$test_tmp/orphan-output"
+[[ -f $test_tmp/kcm-removed && -f $test_tmp/sddm-removed ]] ||
+  fail "orphan cleanup can still remove unused SDDM after the switch"
+pass "orphan cleanup can still remove unused SDDM after the switch"
+
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
 # into the next immediate install.

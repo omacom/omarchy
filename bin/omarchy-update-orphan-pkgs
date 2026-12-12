@@ -26,6 +26,17 @@ if [[ ${1:-} != "-y" ]] && ! gum confirm --default=false --affirmative "$(omarch
   exit 0
 fi
 
+# Omarchy no longer requires SDDM, but a customized or deferred migration
+# can leave it as the selected display manager. Mark it explicit before
+# recursive removal, which could pull it in through another orphan.
+if systemctl is-enabled --quiet sddm.service 2>/dev/null &&
+  sddm_package=$(pacman -Qqo -- /usr/bin/sddm 2>/dev/null) &&
+  pacman -Qd -- "$sddm_package" >/dev/null 2>&1; then
+  sudo pacman -D --asexplicit -- "$sddm_package"
+  mapfile -t orphans < <(pacman -Qtdq 2>/dev/null || true)
+  (( ${#orphans[@]} )) || exit 0
+fi
+
 echo -e "\e[32m\n$(omarchy-i18n update.removingOrphans)\e[0m"
 omarchy-pkg-drop "${orphans[@]}"
 echo
