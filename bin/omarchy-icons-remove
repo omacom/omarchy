@@ -17,7 +17,7 @@ if [[ -z $1 ]]; then
     exit 1
   fi
 else
-  SET_NAME=$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr ' ' '-')
+  SET_NAME=$(LC_ALL=C tr '[:upper:]' '[:lower:]' <<<"$1" | tr ' ' '-')
 fi
 
 SET_PATH="$SETS_DIR/$SET_NAME"
