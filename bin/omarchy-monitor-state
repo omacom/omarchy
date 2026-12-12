@@ -9,33 +9,52 @@ monitors_json=$(hyprctl monitors all -j | jq '
   (map({key: (.id | tostring), value: .name}) | from_entries) as $names
   | map(.mirrorOf = (if (.mirrorOf // "none") == "none" then "none" else ($names[.mirrorOf | tostring] // .mirrorOf) end))
 ')
-focused_monitor=$(printf '%s\n' "$monitors_json" | jq -r '[.[] | select(.focused == true)][0].name // ""')
+# The raw name, read NUL-delimited: command substitution would drop a trailing
+# newline and turn a different output into an existing connector name.
+focused_monitor=
+IFS= read -r -d '' focused_monitor < <(
+  printf '%s\n' "$monitors_json" | jq -j '([.[] | select(.focused == true)][0].name // ""), "\u0000"'
+)
+# A user-created headless output can carry a newline in its name. The panel
+# reads this output by line index, so it gets a folded copy while the raw name
+# stays for the brightness lookup below.
+focused_line=$(printf '%s\n' "$monitors_json" | jq -r 'def folded: gsub("[[:cntrl:]]"; " "); (([.[] | select(.focused == true)][0].name // "") | folded)')
 
 # Read every enabled display's brightness at once: a DDC read takes a moment
 # per monitor, so one after another they'd add up.
 brightness_dir=$(mktemp -d)
 trap 'rm -rf "$brightness_dir"' EXIT
-while read -r name; do
+# Read the names NUL-delimited: read one per line, a name carrying a newline
+# would probe a phantom output for each half of it.
+while IFS= read -r -d '' name; do
   [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || continue
   { omarchy-brightness-display --monitor "$name" 2>/dev/null; echo; } | head -n 1 >"$brightness_dir/$name" &
-done < <(printf '%s\n' "$monitors_json" | jq -r '.[] | select(.disabled != true) | .name')
+done < <(printf '%s\n' "$monitors_json" | jq -j '.[] | select(.disabled != true) | .name, "\u0000"')
 wait
 
-if [[ -n $focused_monitor && -f $brightness_dir/$focused_monitor ]]; then
+# The probes above only write a file for a plain connector name, and command
+# substitution has already dropped any trailing newline from this one. Keep the
+# lookup under the same rule: reading by a name that was never probed would hand
+# the bar the brightness of a different connector.
+if [[ $focused_monitor =~ ^[A-Za-z0-9._-]+$ && -f $brightness_dir/$focused_monitor ]]; then
   cat "$brightness_dir/$focused_monitor"
 else
   echo
 fi
 
+# One line per field: a name with a newline in it would push every field below
+# it one slot early, so read each name from its JSON field and fold control
+# characters into spaces.
 printf '%s\n' "$monitors_json" | jq -r '
   def internal: test("^(eDP|LVDS|DSI)-");
-  ([.[] | select(.name | internal)][0].name // ""),
-  ([.[] | select((.name | internal) | not)][0].name // ""),
-  ([.[] | select((.name | internal) and .disabled != true)][0].name // ""),
-  ([.[] | select(.mirrorOf != "none") | if (.name | internal) then .mirrorOf else .name end][0] // "")
+  def folded: gsub("[[:cntrl:]]"; " ");
+  (([.[] | select(.name | internal)][0].name // "") | folded),
+  (([.[] | select((.name | internal) | not)][0].name // "") | folded),
+  (([.[] | select((.name | internal) and .disabled != true)][0].name // "") | folded),
+  (([.[] | select(.mirrorOf != "none") | if (.name | internal) then .mirrorOf else .name end][0] // "") | folded)
 '
 
-printf '%s\n' "$focused_monitor"
+printf '%s\n' "$focused_line"
 omarchy-hyprland-monitor-scaling 2>/dev/null || echo
 
 brightness_json=$(for file in "$brightness_dir"/*; do
