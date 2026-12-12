@@ -91,6 +91,12 @@ class InputMethodTest(unittest.TestCase):
     self.assertIn("Default Layout=de-nodeadkeys", (self.config / "fcitx5/profile").read_text())
     self.vconsole.write_text("XKBLAYOUT=ru\nXKBVARIANT=phonetic\n")
     self.assertEqual(setup.selection(), ("none", "us"))
+    self.vconsole.write_text("XKBLAYOUT=rs\nXKBVARIANT=latin\n")
+    self.assertEqual(setup.selection(), ("none", "rs-latin"))
+    self.vconsole.write_text("XKBLAYOUT=rs\nXKBVARIANT=latinunicode\n")
+    self.assertEqual(setup.selection(), ("none", "us"))
+    self.vconsole.write_text("XKBLAYOUT=rs\n")
+    self.assertEqual(setup.selection(), ("none", "us"))
 
   def test_rerun_preserves_custom_multilingual_profile(self):
     self.seed("mozc")
