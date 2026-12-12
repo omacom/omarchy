@@ -350,6 +350,12 @@
   "trigger.toggle.screensaver-off": {
     "label": "Screensaver Off"
   },
+  "trigger.toggle.brightness-boost-on": {
+    "label": "Brightness Boost On"
+  },
+  "trigger.toggle.brightness-boost-off": {
+    "label": "Brightness Boost Off"
+  },
   "trigger.toggle.crash-capture-on": {
     "label": "Crash Capture On"
   },

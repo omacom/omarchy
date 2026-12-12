@@ -1,0 +1,253 @@
+#!/bin/bash
+
+# omarchy:summary=Raise the laptop panel past its full backlight with hyprsunset gamma
+# omarchy:args=level | step <delta> | reset
+# omarchy:hidden=true
+
+# Past 100% backlight, omarchy-brightness-display keeps brightening the laptop
+# panel by raising hyprsunset's gamma, up to 200%. It is perceived brightness
+# only: highlights clip and colors wash out the further it goes, which is why
+# it is opt-in (omarchy toggle brightness-boost).
+#
+# hyprsunset gamma applies to every output, so the boost only runs while the
+# laptop panel is the sole active display; an external monitor would brighten
+# along with it.
+#
+# The state records the hyprsunset the boost ran on, the gamma the user had
+# before it, the gamma it set, and whether it started hyprsunset itself. A
+# gamma changed outside this command is never overwritten, and returning to
+# normal restores exactly what was there: hyprsunset is stopped again when the
+# boost started it and night light has not been turned on since.
+#
+#   level        print the boosted gamma, or fail when no boost is active
+#   step <delta> raise or lower the boost; prints the new gamma while still
+#                boosted and nothing once it is back to normal
+#   reset        end the boost
+
+set -euo pipefail
+
+state_file="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display-boost"
+lock_file="${state_file}.lock"
+gamma_max=200
+
+hyprsunset_pid() {
+  pgrep -u "$UID" -nx hyprsunset 2>/dev/null
+}
+
+# Round hyprctl's decimal readouts ("120.00001", "119.99999") to the nearest integer.
+round_value() {
+  local raw=$1 whole frac
+  [[ $raw =~ ^([0-9]+)(\.([0-9]+))?$ ]] || return 1
+  whole=$((10#${BASH_REMATCH[1]}))
+  frac=${BASH_REMATCH[3]:-}
+  if [[ -n $frac && ${frac:0:1} =~ [5-9] ]]; then
+    (( whole += 1 ))
+  fi
+  printf '%s\n' "$whole"
+}
+
+gamma_value() {
+  local gamma
+  gamma=$(hyprctl hyprsunset gamma 2>/dev/null) || return 1
+  round_value "$gamma"
+}
+
+temperature_value() {
+  local temperature
+  temperature=$(hyprctl hyprsunset temperature 2>/dev/null) || return 1
+  round_value "$temperature"
+}
+
+# Night light is on below 6000K, the same rule omarchy-toggle-nightlight uses.
+night_light_on() {
+  local temperature
+  temperature=$(temperature_value) || return 1
+  (( temperature < 6000 ))
+}
+
+read_state() {
+  [[ -r $state_file ]] || return 1
+  read -r state_pid state_baseline state_gamma state_started <"$state_file" || return 1
+  [[ $state_pid =~ ^[0-9]+$ && $state_baseline =~ ^[0-9]+$ && $state_gamma =~ ^[0-9]+$ && $state_started =~ ^[01]$ ]]
+}
+
+# The boost is ours while the hyprsunset it ran on still shows the gamma it
+# set. Anything else means someone else has changed it since.
+boost_owned() {
+  read_state || return 1
+  [[ $(hyprsunset_pid) == "$state_pid" ]] || return 1
+  [[ $(gamma_value) == "$state_gamma" ]]
+}
+
+solo_internal_panel() {
+  hyprctl monitors -j 2>/dev/null |
+    jq -e '[.[] | select(.disabled != true)] | length > 0 and all(.name | test("^(eDP|LVDS|DSI)-"))' >/dev/null
+}
+
+wait_for_hyprsunset_exit() {
+  local attempt
+  for attempt in {1..40}; do
+    [[ -z $(hyprsunset_pid) ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+# A freshly started hyprsunset can still apply its own defaults at the end of
+# its boot, so resend until the value sticks.
+apply_gamma() {
+  local attempt
+  for attempt in {1..10}; do
+    hyprctl hyprsunset gamma "$1" >/dev/null 2>&1
+    [[ $(gamma_value) == "$1" ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+apply_temperature() {
+  local attempt
+  for attempt in {1..10}; do
+    hyprctl hyprsunset temperature "$1" >/dev/null 2>&1
+    [[ $(temperature_value) == "$1" ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+stop_boost_hyprsunset() {
+  if ! night_light_on; then
+    pkill -u "$UID" -x hyprsunset || true
+    wait_for_hyprsunset_exit || true
+    omarchy-shell -q nightlight refresh >/dev/null 2>&1 {lock_fd}>&- || true
+  fi
+}
+
+# hyprsunset caps gamma at 100% unless started with --gamma_max. One started
+# without it (night light starts a plain one) is restarted with it, carrying
+# its temperature and gamma across. Prints whether this started hyprsunset
+# where none ran.
+ensure_hyprsunset() {
+  local pid args temperature="" gamma="" started=0 attempt
+
+  pid=$(hyprsunset_pid) || pid=""
+  if [[ -n $pid ]]; then
+    args=" $(ps -o args= -p "$pid" 2>/dev/null) "
+    if [[ $args == *" --gamma_max $gamma_max "* || $args == *" --gamma_max=$gamma_max "* ]]; then
+      echo 0
+      return 0
+    fi
+    temperature=$(temperature_value) || temperature=""
+    gamma=$(gamma_value) || gamma=""
+    pkill -u "$UID" -x hyprsunset || true
+    wait_for_hyprsunset_exit || return 1
+  else
+    started=1
+  fi
+
+  # Close the boost lock for the spawned daemon so it cannot hold the flock
+  # and block later steps or resets.
+  setsid uwsm-app -- hyprsunset --gamma_max "$gamma_max" >/dev/null 2>&1 {lock_fd}>&- &
+  for attempt in {1..30}; do
+    hyprctl hyprsunset gamma >/dev/null 2>&1 && break
+    sleep 0.1
+  done
+  hyprctl hyprsunset gamma >/dev/null 2>&1 || return 1
+
+  # A fresh hyprsunset reports a temperature the night light indicator reads
+  # as on, so when we started it ourselves set night light's daylight identity.
+  # When restarting an existing one, restore its temperature verbatim so custom
+  # daylight profiles (6500K+) are not overwritten.
+  if (( started )); then
+    apply_temperature 6000 || true
+    hyprctl hyprsunset identity >/dev/null 2>&1 || true
+  elif [[ -n $temperature ]]; then
+    apply_temperature "$temperature" || true
+  fi
+  [[ -n $gamma ]] && apply_gamma "$gamma" >/dev/null 2>&1 || true
+  omarchy-shell -q nightlight refresh >/dev/null 2>&1 {lock_fd}>&- || true
+
+  echo "$started"
+}
+
+reset_boost() {
+  if boost_owned; then
+    hyprctl hyprsunset gamma "$state_baseline" >/dev/null 2>&1
+    (( state_started )) && stop_boost_hyprsunset
+  fi
+  rm -f "$state_file"
+}
+
+step_boost() {
+  local delta=$1 pid baseline gamma started target was_boosted=0
+
+  if ! solo_internal_panel; then
+    reset_boost
+    return 1
+  fi
+
+  if (( delta > 0 )) && ! omarchy-toggle-enabled brightness-boost; then
+    reset_boost
+    return 1
+  fi
+
+  if boost_owned; then
+    was_boosted=1
+    baseline=$state_baseline
+    gamma=$state_gamma
+    started=$state_started
+  else
+    # Lowering with no boost of ours active is the backlight's job.
+    (( delta > 0 )) || return 1
+    rm -f "$state_file"
+    started=$(ensure_hyprsunset) || return 1
+    # Re-check after waiting for hyprsunset: a monitor or toggle change could
+    # have landed while it was starting.
+    if ! solo_internal_panel || ! omarchy-toggle-enabled brightness-boost; then
+      (( started )) && stop_boost_hyprsunset
+      return 1
+    fi
+    gamma=$(gamma_value) || gamma=100
+    baseline=$gamma
+  fi
+
+  (( target = gamma + delta ))
+  (( target > gamma_max )) && target=$gamma_max
+
+  pid=$(hyprsunset_pid) || return 1
+  if (( target <= baseline )); then
+    printf '%s %s %s %s\n' "$pid" "$baseline" "$gamma" "$started" >"$state_file"
+    reset_boost
+    return 0
+  fi
+
+  if ! apply_gamma "$target"; then
+    (( !was_boosted && started )) && stop_boost_hyprsunset
+    return 1
+  fi
+  printf '%s %s %s %s\n' "$pid" "$baseline" "$target" "$started" >"$state_file"
+  printf '%s\n' "$target"
+}
+
+# Serialize steps, resets, and level reads so toggling off or plugging in a
+# monitor cannot race a step between applying gamma and writing state.
+exec {lock_fd}>"$lock_file"
+flock "$lock_fd"
+
+case "${1:-}" in
+level)
+  boost_owned || exit 1
+  printf '%s\n' "$state_gamma"
+  ;;
+step)
+  [[ ${2:-} =~ ^-?[0-9]+$ ]] || { echo "Usage: omarchy-brightness-display-boost step <delta>" >&2; exit 1; }
+  step_boost "$2"
+  ;;
+reset)
+  reset_boost
+  ;;
+*)
+  echo "Usage: omarchy-brightness-display-boost level | step <delta> | reset" >&2
+  exit 1
+  ;;
+esac

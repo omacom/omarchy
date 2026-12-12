@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
@@ -56,6 +57,10 @@ Item {
       return false
     }
     var current = Math.round(100 * level / max)
+    // The script drives the brightness boost: hand it every press while a
+    // boost is active, so a backlight changed elsewhere still ends it, and
+    // raises at a full backlight while the boost is on.
+    if (exists(boostStateFile) || (action === "raise" && BrightnessModel.atBacklightCeiling(current) && exists(boostToggleFile))) return false
 
     setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
     setProc.running = true
@@ -73,6 +78,13 @@ Item {
     var raw = String(file.text() || "").trim()
     if (!raw) return NaN
     return Number(raw)
+  }
+
+  function exists(file) {
+    file.failed = false
+    file.reload()
+    file.waitForJob()
+    return !file.failed
   }
 
   // The payload omarchy-osd builds, from the level read back after the write.
@@ -105,6 +117,26 @@ Item {
     id: maxFile
     property bool failed: false
     path: root.devicePath ? root.devicePath + "/max_brightness" : ""
+    blockLoading: true
+    printErrors: false
+    onLoadFailed: failed = true
+  }
+
+  // `omarchy toggle brightness-boost` creates this flag, only read at a full
+  // backlight; the boost's state file exists while it is raised.
+  FileView {
+    id: boostToggleFile
+    property bool failed: false
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/toggles/brightness-boost"
+    blockLoading: true
+    printErrors: false
+    onLoadFailed: failed = true
+  }
+
+  FileView {
+    id: boostStateFile
+    property bool failed: false
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/omarchy-brightness-display-boost"
     blockLoading: true
     printErrors: false
     onLoadFailed: failed = true
