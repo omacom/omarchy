@@ -60,6 +60,7 @@ trap cleanup_shell_config_tmp EXIT
 commit() {
   local program="$1" target
   shift
+  [[ ! -e $CONFIG_FILE || -s $CONFIG_FILE ]] || fail "shell.json is empty; refusing to overwrite it with defaults"
   mkdir -p "$(dirname "$CONFIG_FILE")"
   # A shell.json linked from dotfiles is written where it points, so it stays a link,
   # unless the link is dangling or read-only, when it is replaced as before.
