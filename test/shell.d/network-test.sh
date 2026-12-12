@@ -693,6 +693,81 @@ SH
 
 chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip"
 
+# Reachability tests run the command with deterministic DNS and ping responses.
+probe_dir="$cli_tmp/probes"
+probe_log="$probe_dir/targets"
+mkdir -p "$probe_dir"
+cat >"$probe_dir/resolvectl" <<'SH'
+#!/bin/bash
+[[ $1 == "dns" ]] && printf '%s\n' "$TEST_RESOLVER_OUTPUT"
+SH
+cat >"$probe_dir/ping" <<'SH'
+#!/bin/bash
+host=${!#}
+if [[ $host == "10.0.0.1" ]]; then
+  latency=1.23
+else
+  printf '%s\n' "$host" >>"$TEST_PROBE_LOG"
+  [[ $TEST_PROBE_OUTAGE == "0" ]] || exit 1
+  case $host in
+    8.8.8.8) latency=23.4 ;;
+    9.9.9.9) latency=9.8 ;;
+    *) exit 1 ;;
+  esac
+fi
+printf '64 bytes from %s: icmp_seq=1 ttl=64 time=%s ms\n' "$host" "$latency"
+SH
+chmod +x "$probe_dir/resolvectl" "$probe_dir/ping"
+
+probe_status() {
+  TEST_RESOLVER_OUTPUT="$1" TEST_PROBE_OUTAGE="${2:-0}" TEST_PROBE_LOG="$probe_log" \
+    PATH="$probe_dir:$cli_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status" --verbose
+}
+
+probe_targets() {
+  : >"$probe_log"
+  probe_status "$1" >/dev/null
+  sort "$probe_log" | paste -sd' ' -
+}
+
+result=$(probe_status "Global:")
+[[ $result == *$'\ninternet_ping_ms\t9.8' ]] ||
+  fail "one blocked address leaves the lowest responding internet latency" "got: $result"
+pass "one blocked address leaves the lowest responding internet latency"
+
+result=$(probe_status "Link 2 (eth0): 10.0.0.1" 1)
+[[ $result == *$'\nrouter_ping_ms\t1.23\ninternet_ping_ms\t' ]] ||
+  fail "a reachable gateway does not count as internet reachability" "got: $result"
+pass "a reachable gateway does not count as internet reachability"
+
+for address in 1.0.0.1 208.67.222.222 172.15.0.1 172.32.0.1 192.169.0.1 100.63.0.1 198.17.0.1 198.20.0.1; do
+  targets=$(probe_targets "Global: $address")
+  [[ " $targets " == *" $address "* ]] ||
+    fail "public address is usable as a probe: $address" "got: $targets"
+done
+pass "public addresses are usable as probes"
+
+for address in 127.0.0.53 192.168.1.4 10.0.0.1 172.16.5.5 172.31.255.1 169.254.1.1 \
+  100.64.0.1 198.18.0.2 198.19.255.1 0.0.0.0 224.0.0.1 2001:4860:4860::8888 999.1.1.1 8.8.8 abc ""; do
+  targets=$(probe_targets "Link 2 (eth0): $address")
+  [[ $targets == "1.1.1.1 8.8.8.8 9.9.9.9" ]] ||
+    fail "non-public or malformed resolver falls back to fixed probes: ${address:-<empty>}" "got: $targets"
+done
+pass "non-public and malformed resolvers fall back to fixed probes"
+
+targets=$(probe_targets $'Global: 8.8.8.8\nLink 2 (eth0): 8.8.8.8 8.8.4.4 9.9.9.9')
+[[ $targets == "1.1.1.1 8.8.4.4 8.8.8.8" ]] ||
+  fail "configured resolvers reserve a fallback slot and are deduplicated" "got: $targets"
+pass "configured resolvers reserve a fallback slot and are deduplicated"
+
+targets=$(probe_targets "Global: 1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com")
+[[ $targets == "1.0.0.1 1.1.1.1 8.8.8.8" ]] ||
+  fail "DNS-over-TLS resolvers are probed using bare addresses" "got: $targets"
+targets=$(probe_targets "Link 2 (eth0): 8.8.4.4:9953 9.9.9.9%eth0 149.112.112.112:853#dns.quad9.net")
+[[ $targets == "1.1.1.1 8.8.4.4 9.9.9.9" ]] ||
+  fail "resolvers with a port or interface are probed using bare addresses" "got: $targets"
+pass "configured resolvers are probed using bare addresses"
+
 wifi_cli() {
   PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-wifi" "$@"
 }
