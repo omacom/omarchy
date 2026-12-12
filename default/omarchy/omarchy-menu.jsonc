@@ -137,6 +137,9 @@
   "appearance.workspace-layout.scrolling": {"icon":"󰝥","label":"Scrolling","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"scrolling\" ]]","action":"omarchy-hyprland-workspace-layout-default scrolling"},
   "appearance.animations-on": {"icon":"󰗘","label":"Animations On","when":"omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
   "appearance.animations-off": {"icon":"󰗘","label":"Animations Off","when":"! omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
+  "appearance.intros": {"icon":"󰕧","label":"Background Intros","when":"! omarchy-hyprland-animations-off"},
+  "appearance.intros.on-theme": {"icon":"󰸌","label":"On Theme Change","when":"! omarchy-hyprland-animations-off","checked":"omarchy-theme-bg-intro status","action":"omarchy-theme-bg-intro toggle"},
+  "appearance.intros.on-select": {"icon":"󰋩","label":"On Background Change","when":"! omarchy-hyprland-animations-off && omarchy-theme-bg-intro status","checked":"omarchy-theme-bg-intro select status","action":"omarchy-theme-bg-intro select toggle"},
 
   // Trigger
   "trigger.toggle": {"icon":"󰔎","label":"Toggle","aliases":["toggle","toggles"]},

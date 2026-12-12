@@ -30,6 +30,6 @@ A theme can give a still background two kinds of companion video. Neither shows 
 | --- | --- | --- |
 | What it is | A short video that plays once, then returns to the still | A quiet version of the same picture that keeps moving, shown in the still's place |
 | File for `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/loops/road.mp4` |
-| When it plays | At boot, when switching to a theme with that background selected, and when choosing that background. Not when refreshing a theme. | All the time, after the intro if there is one. On battery, the still shows instead, and the loop comes back once you plug in. |
+| When it plays | At boot and when switching to a theme with that background selected. Not when refreshing a theme. Choosing another background within the same theme plays no intro unless you opt in below. | All the time, after the intro if there is one. On battery, the still shows instead, and the loop comes back once you plug in. |
 
-Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omarchy does this by default in a virtual machine. To turn off just the intros, run `omarchy theme bg intro toggle`.
+Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omarchy does this by default in a virtual machine. To turn off just the intros, run `omarchy theme bg intro toggle`. To also play intros when choosing another background within the same theme, enable _Appearance > Background Intros > On Background Change_ (`omarchy theme bg intro select enable`).
