@@ -168,11 +168,11 @@ grep -qxF 'dbus-update --systemd --all' "$sess_log" ||
 grep -qxF "systemd-notify --ready (socket=$sess_run/systemd/notify)" "$sess_log" ||
   fail "finalize signals systemd-notify --ready" "$(<"$sess_log")"
 
-# stop stops omarchy-session.target and omarchy-hyprland.service
+# Logout still stops a session started before the update.
 : >"$sess_log"
 run_session stop
-grep -qxF 'systemctl --user stop omarchy-session.target omarchy-hyprland.service' "$sess_log" ||
-  fail "stop stops session target and compositor service" "$(<"$sess_log")"
+grep -qxF 'systemctl --user stop omarchy-session.target omarchy-hyprland.service wayland-session@*.target wayland-wm@*.service' "$sess_log" ||
+  fail "stop covers both the native session and an active uwsm session" "$(<"$sess_log")"
 
 # cleanup-env unsets recorded + always-cleaned vars and removes cleanup file
 : >"$sess_log"

@@ -108,7 +108,9 @@ cmd_finalize() {
 }
 
 cmd_stop() {
-  systemctl --user stop omarchy-session.target omarchy-hyprland.service
+  # An update can replace the logout command before the current session ends.
+  systemctl --user stop omarchy-session.target omarchy-hyprland.service \
+    'wayland-session@*.target' 'wayland-wm@*.service'
 }
 
 cmd_cleanup_env() {
