@@ -225,12 +225,6 @@ sudo mkdir -p /etc/mkinitcpio.conf.d
 echo "Adding resume hook to $MKINITCPIO_CONF"
 echo "HOOKS+=(resume)" | sudo tee "$MKINITCPIO_CONF" >/dev/null
 
-# Use ACPI alarm for RTC wakeup on s2idle systems (needed for suspend-then-hibernate)
-if grep -q "\[s2idle\]" /sys/power/mem_sleep 2>/dev/null && [[ -z $(omarchy-boot-cmdline get rtc-alarm) ]]; then
-  echo "Enabling ACPI RTC alarm for s2idle suspend"
-  sudo omarchy-boot-cmdline set rtc-alarm rtc_cmos.use_acpi_alarm=1
-fi
-
 if ! $NO_REBUILD; then
   echo "Regenerating initramfs..."
   if ! sudo omarchy-boot-rebuild; then
