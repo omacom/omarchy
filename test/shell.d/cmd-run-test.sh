@@ -62,6 +62,7 @@ trigger = os.environ.get("TEST_SEND_AFTER", "").encode()
 reply = os.environ.get("TEST_SEND_INPUT", "").encode()
 pause_file = os.environ.get("TEST_PAUSE_READ_FILE", "")
 attached_file = os.environ.get("TEST_ATTACHED_FILE", "")
+disconnect_after = os.environ.get("TEST_DISCONNECT_AFTER", "").encode()
 sent = not bool(reply)
 attached_signaled = False
 captured = bytearray()
@@ -84,6 +85,13 @@ while time.monotonic() < deadline:
             with open(attached_file, "w", encoding="utf-8") as fh:
                 fh.write("attached\n")
             attached_signaled = True
+        if disconnect_after and disconnect_after in captured:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except OSError:
+                pass
+            break
         if not sent and (not trigger or trigger in captured):
             os.write(master_fd, reply)
             sent = True
@@ -297,7 +305,24 @@ run_cmd bash -c 'printf "\033]3008;start=unterminated"'
 [[ -s $tmp/term.log ]] || fail "unterminated OSC 3008 opens a terminal"
 pass "OSC 3008 session metadata stays silent while real output, failures, and truncated escapes still open a terminal"
 
-# 9. No stale socket directories left behind in XDG_RUNTIME_DIR.
+# 9. A child can finish writing during SIGHUP cleanup after its terminal disconnects.
+reset_logs
+status=0
+TEST_DISCONNECT_AFTER="START" \
+  run_cmd --title=disconnect python3 -c '
+import os, signal
+
+signal.alarm(8)
+signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGHUP})
+os.write(1, b"START\n")
+signal.sigwait({signal.SIGHUP})
+for _ in range(64):
+    os.write(1, b"X" * 4096)
+' || status=$?
+(( status == 0 )) || fail "child can finish writing after terminal disconnect" "exit=$status"
+pass "child can finish writing after terminal disconnect"
+
+# 10. No stale socket directories left behind in XDG_RUNTIME_DIR.
 leftover=$(find "$runtime_dir" -mindepth 1 -maxdepth 1)
 [[ -z $leftover ]] || fail "runtime socket directory cleaned up" "$leftover"
 pass "temporary socket directories are cleaned up"
