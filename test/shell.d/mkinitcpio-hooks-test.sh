@@ -209,8 +209,8 @@ new_etc
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 drop_in omarchy_resume.conf <<<"HOOKS+=(resume)"
 drop_in 99-omarchy-provisioning-key.conf <<<"FILES+=(/etc/omarchy/provisioning.key)"
-assert_composed "NVIDIA with hibernation and a provisioning key keeps omarchy-kms" x86 \
-  "$omarchy_hooks_nvidia resume" "$nvidia_modules thunderbolt" "/etc/omarchy/provisioning.key"
+assert_composed "NVIDIA with hibernation unloads the driver before resume and keeps omarchy-kms" x86 \
+  "$omarchy_hooks_nvidia omarchy-nvidia-resume resume" "$nvidia_modules thunderbolt" "/etc/omarchy/provisioning.key"
 
 new_etc
 drop_in apple-t2.conf <<<"MODULES+=(t2bce_vhci? usbhid hid_apple hid_generic xhci_pci xhci_hcd)"
