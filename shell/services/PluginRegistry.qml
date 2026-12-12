@@ -157,7 +157,10 @@ QtObject {
       console.warn("PluginRegistry: entry point escapes sourceDir: " + resolved)
       return ""
     }
-    if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)) {
+    // keepLoaded services survive hot-reload, so keep them on their real
+    // sourceDir path rather than a per-reload alias that later reloads prune.
+    if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)
+        && !(kind === "service" && manifest.keepLoaded === true)) {
       var pluginsBase = String(pluginsDir || "").replace(/\/+$/, "")
       resolved = reloadAliasDir + resolved.slice(pluginsBase.length)
     }

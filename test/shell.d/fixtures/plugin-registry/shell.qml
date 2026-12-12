@@ -190,6 +190,15 @@ ShellRoot {
       "file:///run/user/test/omarchy-plugin-reload-1/r1/third.in-plugins/BarWidget.qml",
       "entryPointUrl maps local plugins through the active reload alias"
     )
+    var keepLoadedServiceManifest = manifest("third.keep-service", ["service"], { service: "Service.qml" })
+    keepLoadedServiceManifest.keepLoaded = true
+    keepLoadedServiceManifest.__isFirstParty = false
+    keepLoadedServiceManifest.__sourceDir = registry.pluginsDir + "/third.keep-service"
+    root.assertEqual(
+      registry.entryPointUrl(keepLoadedServiceManifest, "service"),
+      "file://" + registry.pluginsDir + "/third.keep-service/Service.qml",
+      "entryPointUrl keeps keepLoaded local services on their real path so reload pruning cannot break bundled files"
+    )
     root.assertEqual(
       registry.entryPointUrl(registry.installedPlugins["omarchy.first-widget"], "barWidget"),
       "file:///first/widgets/clock/Widget.qml",
