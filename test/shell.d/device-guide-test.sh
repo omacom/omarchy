@@ -642,6 +642,17 @@ grep -Fxq $'EPSON L380 Series\t04b8:1120' <<<"$dismissed_other" || fail "a dismi
 rm -f "$state"/dismissed-*
 pass "Don't remind me silences a device in notifications and moves it from --menu to --menu-other"
 
+# Quiet guides (announce: false, e.g. unknown) never offer Don't remind me.
+: >"$GUM_LOG"
+: >"$GUM_ANSWERS"
+PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  OMARCHY_USB_DEVICES_PATH="$TMPDIR/sys-all" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" abcd:1234 >/dev/null
+grep -Fxq "Don't remind me" "$GUM_LOG" && fail "quiet guides never offer Don't remind me" "$(cat "$GUM_LOG")"
+pass "quiet guides (announce: false) never offer Don't remind me"
+
 # x86_64-only options (epsonscan2) are hidden on non-x86 architectures.
 rm -f "$X86_ARCH"
 : >"$GUM_ANSWERS"

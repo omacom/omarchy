@@ -380,7 +380,7 @@ show_guides() {
       key=$(jq -r .key <<<"$device")
       marker=$(dismissed_file "$key")
       for guide in "${guides[@]}"; do
-        if [[ $(guide_field "$guide" announce) != "false" ]]; then
+        if jq -e --arg key "$guide" '.[$key].announce != false' "$catalog" >/dev/null; then
           announceable=1
           break
         fi
