@@ -151,6 +151,8 @@ it with `provider:`.
 
 ## Search and frecency
 
+An empty search shows the current menu in its configured order. Apps stay alphabetical. Typing searches only the current menu’s direct and indirect children. Stronger matches can come from deeper menus, so searching for `icons` finds Appearance → Icons ahead of Apps. Within a match tier, direct children come first, then usage and other tie-breakers decide the order. Opening a submenu clears the search.
+
 Typing in the menu or app launcher filters rows with Junegunn Choi's fzf V2
 Smith-Waterman algorithm (`shell/services/FuzzyMatch.js`), shared between
 `MenuModel.js`, `AppSearch.js`, and dmenu select mode:
@@ -172,7 +174,7 @@ Smith-Waterman algorithm (`shell/services/FuzzyMatch.js`), shared between
   frequently and recently used entries within a tier — and lets a heavily-used
   prefix match (`obs` → `Obsidian`) outrank an unused whole-word match (`OBS
   Studio`) — while never letting a substring or fuzzy match outrank a prefix or
-  substring match. Empty-query lists remain strictly alphabetical.
+  substring match.
 
 Both features are enabled by default and can be disabled independently in
 `~/.config/omarchy/shell.json`:
