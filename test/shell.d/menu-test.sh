@@ -481,6 +481,12 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+const headed = [{ heading: 'Repositories' }, 'x\tapi\tmain', 'x\tweb', { heading: 'Folders' }, 'notes']
+assertDeepEqual(menu.dmenuRows(headed, '').map(row => row.heading ? '# ' + row.label : row.label), ['# Repositories', 'api', 'web', '# Folders', 'notes'], 'select headings sit over their options')
+assertDeepEqual(menu.dmenuRows(headed, 'note').map(row => row.heading ? '# ' + row.label : row.label), ['# Folders', 'notes'], 'a search drops headings left with nothing under them')
+assertDeepEqual(menu.dmenuRows(headed, '').filter(row => !row.heading).map(row => row.index), [1, 2, 4], 'select rows keep their option index for the returned value')
+assertDeepEqual(menu.dmenuSelections(headed, ['notes', menu.dmenuValue(headed[0]), 'api\tmain']), ['api\tmain', 'notes'], 'headings are never selectable values')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
@@ -501,14 +507,14 @@ SH
 chmod +x "$select_tmp/bin/omarchy-shell"
 
 select_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select.json" FAKE_ANSWER="-dash" \
-  "$ROOT/bin/omarchy-menu-select" "Pick (æøå)" "-dash" $'✓\tSecond\tsub' -- \
+  "$ROOT/bin/omarchy-menu-select" "Pick (æøå)" --heading="Récent" "-dash" $'✓\tSecond\tsub' -- \
   --multiple --selected "-dash" --selected $'Second\tsub' \
   --on-change '["apply","--set"]' --change-key "k1" --width 640 --maxheight 480)
 [[ $select_answer == "-dash" ]] || fail "omarchy-menu-select returns the selected value" "$select_answer"
 jq -e '
   .mode == "select"
   and .prompt == "Pick (æøå)"
-  and .options == ["-dash", "✓\tSecond\tsub"]
+  and .options == [{"heading": "Récent"}, "-dash", "✓\tSecond\tsub"]
   and .multiple == true
   and .selected == ["-dash", "Second\tsub"]
   and .onChange == ["apply", "--set"]
