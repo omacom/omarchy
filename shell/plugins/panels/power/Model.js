@@ -49,6 +49,23 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// Read the battery's state; OnBattery can stay stale when an AC unplug is missed.
+function isDischarging(device, onBattery, states) {
+  var d = device || {}
+  var s = states || {}
+  if (!d.isPresent) return false
+  if (d.state === undefined || d.state === s.Unknown) return !!onBattery
+  return d.state === s.Discharging
+}
+
+function isCharging(device, onBattery, states) {
+  var d = device || {}
+  var s = states || {}
+  if (!d.isPresent) return false
+  if (d.state === undefined || d.state === s.Unknown) return !onBattery
+  return d.state === s.Charging
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
@@ -248,6 +265,8 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    isDischarging: isDischarging,
+    isCharging: isCharging,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,

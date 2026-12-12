@@ -45,6 +45,7 @@ Panel {
 
   function upowerStates() {
     return {
+      Unknown: UPowerDeviceState.Unknown,
       Charging: UPowerDeviceState.Charging,
       Discharging: UPowerDeviceState.Discharging,
       FullyCharged: UPowerDeviceState.FullyCharged,
@@ -97,10 +98,8 @@ Panel {
     var device = UPower.displayDevice
     return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
   }
-  readonly property bool discharging: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
-  }
+  // The battery's own state; OnBattery can stay stale when an AC unplug is missed.
+  readonly property bool discharging: Model.isDischarging(UPower.displayDevice, UPower.onBattery, upowerStates())
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh
   // the rate only every half minute, and until then it reads 0 W.
@@ -128,10 +127,7 @@ Panel {
     return Model.batteryFraction(d)
   }
 
-  readonly property bool charging: {
-    var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
-  }
+  readonly property bool charging: Model.isCharging(UPower.displayDevice, UPower.onBattery, upowerStates()) && !root.batteryFlowIdle
 
   readonly property color batteryFillColor: {
     return root.bar ? root.bar.foreground : Commons.Color.foreground
