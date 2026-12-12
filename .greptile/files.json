@@ -119,6 +119,15 @@
       ]
     },
     {
+      "path": "docs/query-plugins.md",
+      "description": "Live query plugins in the menu: schema, preferences, calculator and web search helpers",
+      "scope": [
+        "shell/plugins/menu/**",
+        "bin/omarchy-query-*",
+        "config/omarchy/extensions/query-plugins-prefs.jsonc"
+      ]
+    },
+    {
       "path": "docs/notifications.md",
       "description": "Notification daemon, DND rules and the omarchy-notification-send contract",
       "scope": [
