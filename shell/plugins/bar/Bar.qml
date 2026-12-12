@@ -2236,6 +2236,69 @@ Item {
       }
     }
 
+    // The parked bar no longer occupies its normal strip, so its widgets
+    // cannot receive the first pointer event there. Keep a transparent input
+    // surface over that strip while it is tucked: hover reveals the bar, and
+    // the click that lands on this surface is consumed instead of activating
+    // a widget underneath it. The widget receives the next click once the bar
+    // has finished sliding into place.
+    PanelWindow {
+      id: revealSurface
+
+      visible: barWindow.autohide && (barWindow.tucked || barWindow.parkProgress > 0.001) &&
+        !barWindow.underFullscreen && !root.barHidden
+      color: "transparent"
+      surfaceFormat.opaque: false
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.namespace: "omarchy-bar-reveal"
+      WlrLayershell.layer: WlrLayer.Top
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      mask: revealInputRegion
+      readonly property bool vertical: root.position === "left" || root.position === "right"
+
+      anchors {
+        top: root.position === "top" || vertical
+        bottom: root.position === "bottom" || vertical
+        left: root.position === "left" || !vertical
+        right: root.position === "right" || !vertical
+      }
+
+      implicitWidth: vertical ? barWindow.thickness : 0
+      implicitHeight: vertical ? 0 : barWindow.thickness
+
+      Region {
+        id: revealInputRegion
+        item: revealStrip
+      }
+
+      Item {
+        id: revealStrip
+        x: root.position === "right" ? parent.width - barWindow.thickness : 0
+        y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
+        width: vertical ? barWindow.thickness : parent.width
+        height: vertical ? parent.height : barWindow.thickness
+
+        HoverHandler {
+          onHoveredChanged: {
+            if (hovered) {
+              barWindow.revealed = true
+              hideDelay.restart()
+            }
+          }
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+          onPressed: function(mouse) {
+            barWindow.revealed = true
+            hideDelay.restart()
+            mouse.accepted = true
+          }
+        }
+      }
+    }
+
     // The bar itself, along its screen edge.
     Item {
       id: barStrip

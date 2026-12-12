@@ -102,6 +102,8 @@ bar from the CLI — `use | reset | defaults | position | autohide | background 
 move | set | get`, with placement flags such as `--section` and `--index`.
 The lower-level IPC methods remain available through `omarchy-shell shell ...`.
 
+With bar auto-hide enabled, moving the pointer over the bar's normal screen-edge strip reveals it. The first click on that strip is consumed by the reveal surface, so it only opens the bar; a later click reaches the widget. Clicks on a hidden bar never activate an underlying window or a widget before the bar is visible.
+
 ## Keeping the clock current
 
 The clock's `WallClock` moves only on its next whole-minute tick (whole-second with a seconds format), and its Qt timer counts on `CLOCK_MONOTONIC`. So after a resume, a stepped clock or a new timezone the label keeps the old time until that tick, up to a minute later. `omarchy-clock-resync.timer` closes that gap without a process or a poll. `omarchy-settings` ships it and `omarchy-clock-resync.service` in `/usr/lib/systemd/user`; first-run enables the timer on new installs and a migration enables it on existing ones.
