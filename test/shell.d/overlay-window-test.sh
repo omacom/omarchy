@@ -22,6 +22,12 @@ const onMap = new Function('window', 'event', /function onRawEvent\(event\) \{([
 const onProbe = new Function('window', 'since', 'code', 'status', 'Commons', 'Qt', 'console',
   /onExited: function\(code, status\) \{([\s\S]*?)\n    \}/.exec(overlay)[1])
 const opening = { awaitingMapSince: 100, WlrLayershell: { namespace: 'omarchy-menu' } }
+const shouldProbe = new Function('window', 'presentFailure',
+  'return ' + /running: (window\.awaitingMapSince[^\n]*)/.exec(overlay)[1])
+assert(!shouldProbe(opening, { running: true, since: 50 }), 'a new opening waits for the previous probe')
+assert(shouldProbe(opening, { running: false, since: 50 }), 'a new opening arms after the previous probe exits')
+assert(!shouldProbe(opening, { running: false, since: 100 }), 'a finished probe does not repeat for the same opening')
+
 function relaunches(code, lock) {
   let exit = 0
   onProbe(opening, 100, code, 0, { IpcRegistry: { handlerFor: () => lock } },

@@ -66,9 +66,8 @@ PanelWindow {
 
   Timer {
     interval: 2000
-    running: window.awaitingMapSince > 0
+    running: window.awaitingMapSince > 0 && !presentFailure.running && presentFailure.since !== window.awaitingMapSince
     onTriggered: {
-      if (presentFailure.running) return
       presentFailure.since = window.awaitingMapSince
       presentFailure.running = true
     }
