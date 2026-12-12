@@ -27,6 +27,7 @@ cat >"$hot_reload_dir/manifest.json" <<JSON
   "name": "Before Hot Reload",
   "version": "1.0.0",
   "kinds": ["overlay"],
+  "keepLoaded": true,
   "entryPoints": {"overlay": "Overlay.qml"},
   "omarchy": {"clonedFrom": "omarchy.emojis"}
 }
@@ -35,7 +36,34 @@ cat >"$hot_reload_dir/Overlay.qml" <<'QML'
 import QtQuick
 
 Item {
-  function open(payloadJson) {}
+  id: root
+  property var shell: null
+  property var deliveries: []
+
+  function summonNext(request) {
+    root.shell.summon("acme.hot-reload", JSON.stringify({request: request}))
+  }
+
+  function open(payloadJson) {
+    var request = JSON.parse(payloadJson || "{}").request
+    if (!request) return
+    var firstDelivery = deliveries.indexOf(request) === -1
+    deliveries.push(request)
+    if (!firstDelivery) return
+    if (request === "first") {
+      summonNext("follow-up")
+      deliveries.push("first-complete")
+    } else if (request === "start-cancellation") {
+      summonNext("hide-and-reopen")
+      summonNext("discard-from-batch")
+    } else if (request === "hide-and-reopen") {
+      summonNext("discard-from-queue")
+      root.shell.hide("acme.hot-reload")
+      summonNext("reopened")
+    }
+  }
+
+  function received(): string { return JSON.stringify(deliveries) }
   function close() {}
 }
 QML
@@ -438,6 +466,32 @@ pass "installed plugin changes reload without an explicit rescan"
   fail_with_log "installed plugin could not be enabled"
 [[ $(scratch_ipc shell summon omarchy.emojis "{}") == "ok" ]] ||
   fail_with_log "calls to a cloned source id do not reach its enabled clone"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$hot_reload_id" received "{}" 2>/dev/null || true)
+  [[ $received == '[]' ]] && break
+  sleep 0.1
+done
+[[ $received == '[]' ]] || fail_with_log "the cloned overlay can receive requests"
+[[ $(scratch_ipc shell summon omarchy.emojis '{"request":"first"}') == "ok" ]] ||
+  fail_with_log "the cloned overlay accepts the first request"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$hot_reload_id" received "{}" 2>/dev/null || true)
+  [[ $received == *'"follow-up"'* ]] && break
+  sleep 0.1
+done
+[[ $received == '["first","first-complete","follow-up"]' ]] ||
+  fail "a nested summon delivers each request once and in order" "Received: $received"
+pass "a nested summon delivers each request once and in order"
+[[ $(scratch_ipc shell summon omarchy.emojis '{"request":"start-cancellation"}') == "ok" ]] ||
+  fail_with_log "the cloned overlay accepts the request it will cancel"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$hot_reload_id" received "{}" 2>/dev/null || true)
+  [[ $received == *'"reopened"'* ]] && break
+  sleep 0.1
+done
+[[ $received == '["first","first-complete","follow-up","start-cancellation","hide-and-reopen","reopened"]' ]] ||
+  fail "reopening a kept overlay discards requests from before hiding" "Received: $received"
+pass "reopening a kept overlay discards requests from before hiding"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"

@@ -1299,6 +1299,7 @@ ShellRoot {
   // the Loader resolves both reach the plugin in arrival order rather than
   // the second clobbering the first.
   property var pendingPayloads: ({})
+  readonly property var deliveringPanelPayloads: new Map()
 
   // Bar-widget panels (audio, bluetooth, network, power, monitor, etc.)
   // are mounted inside the bar, not via the panel loader below. Route
@@ -1371,7 +1372,13 @@ ShellRoot {
       if (!hidden) console.warn("hide: no live bar widget for:", id)
       return hidden === true
     }
+    // A kept panel may reopen on the same loader. Cancel the old batch as
+    // well as queued requests, before the close hook can summon anything.
+    var activeQueue = deliveringPanelPayloads.get(id)
+    if (activeQueue) activeQueue.length = 0
+    takePanelPayloads(id)
     invokeIfLoaded(id, "close", null)
+    takePanelPayloads(id)
     if (!openPanelIds[id]) return true
     var next = ({})
     for (var k in openPanelIds) if (k !== id) next[k] = openPanelIds[k]
@@ -1423,21 +1430,38 @@ ShellRoot {
     openPanelIds = ({})
   }
 
+  function takePanelPayloads(pluginId) {
+    var queue = pendingPayloads[pluginId]
+    if (!Array.isArray(queue) || queue.length === 0) return null
+    var next = ({})
+    for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k]
+    pendingPayloads = next
+    return queue
+  }
+
   function deliverIfLoaded(pluginId) {
+    if (deliveringPanelPayloads.has(pluginId)) return
     var loader = panelLoaders[pluginId]
     if (!loader || !loader.item) return
-    var queue = pendingPayloads[pluginId]
-    if (!Array.isArray(queue) || queue.length === 0) return
-    if (typeof loader.item.open === "function") {
+    var queue = takePanelPayloads(pluginId)
+    if (!queue || typeof loader.item.open !== "function") return
+
+    deliveringPanelPayloads.set(pluginId, queue)
+    try {
       for (var i = 0; i < queue.length; i++) {
+        if (!openPanelIds[pluginId] || panelLoaders[pluginId] !== loader || !loader.item) break
         try { loader.item.open(queue[i]) } catch (e) {
           console.warn("plugin " + pluginId + " open() threw:", e)
         }
       }
+    } finally {
+      deliveringPanelPayloads.delete(pluginId)
     }
-    var next = ({})
-    for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
-    pendingPayloads = next
+    // A callback can summon this panel again. Leave its new requests queued
+    // until this batch finishes, then yield before delivering the next batch.
+    if (pendingPayloads[pluginId]) {
+      Qt.callLater(function() { shell.deliverIfLoaded(pluginId) })
+    }
   }
 
   function invokeIfLoaded(pluginId, method, arg) {
