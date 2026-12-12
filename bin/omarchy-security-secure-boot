@@ -53,7 +53,7 @@ vendor_bios_guidance() {
       *dell*) printf '%s\n%s\n' "Dell: Boot Configuration > Secure Boot > Expert Key Management > Enable Custom Mode > Delete All Keys" "Keep Custom Mode enabled."; return 0 ;;
       *lenovo*) echo "Lenovo: Security > Secure Boot > Reset to Setup Mode (clear all keys, not just PK)"; return 0 ;;
       *asus*) printf '%s\n%s\n' "ASUS: Boot > Secure Boot > Key Management > Clear Secure Boot Keys" "If Secure Boot stays off after enabling, set OS Type to Windows UEFI Mode."; return 0 ;;
-      *micro-star*|*msi*) echo "MSI: Settings > Security > Secure Boot > Secure Boot Mode: Custom > Key Management > Delete All Secure Boot Variables"; return 0 ;;
+      *micro-star*|*msi*) printf '%s\n%s\n' "MSI: Settings > Security > Secure Boot > Secure Boot Mode: Custom" "Key Management > Provision Factory Default keys: Disabled > Delete All Secure Boot Variables (answer No to Reset Without Saving)."; return 0 ;;
       *gigabyte*) echo "Gigabyte: Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Reset to Setup Mode"; return 0 ;;
       *asrock*) echo "ASRock: Security > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys"; return 0 ;;
       *hewlett*|hp|"hp "*) echo "HP: Security > Secure Boot Configuration > Clear Secure Boot Keys"; return 0 ;;

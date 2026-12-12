@@ -496,7 +496,7 @@ pass "Preflight failure surfaces exact check output without rebooting"
 for spec in \
   "dell:Dell Inc.::Expert Key Management" \
   "asus::ASUSTeK COMPUTER INC.:Clear Secure Boot Keys" \
-  "msi::Micro-Star International Co., Ltd.:Delete All Secure Boot Variables" \
+  "msi::Micro-Star International Co., Ltd.:Provision Factory Default keys: Disabled > Delete All Secure Boot Variables (answer No to Reset Without Saving)" \
   "gigabyte::Gigabyte Technology Co., Ltd.:Reset to Setup Mode" \
   "generic:Unknown Corp.:Unknown Board:Key Management"; do
   IFS=':' read -r slug sys_v board_v expect <<<"$spec"
