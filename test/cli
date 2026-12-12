@@ -1217,3 +1217,64 @@ output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_B
 jq -e 'all(.commands[]; .binary != "omarchy-retired-probe" and .binary != "omarchy-boot-old-probe")' <<<"$output" >/dev/null ||
   fail "command listings omit installed runtime copies"
 pass "command listings omit installed runtime copies"
+
+# "omarchy install file" names a download's kind by what it is, not its name.
+make_tmpdir INSTALL_FILE_DIR
+mkdir -p "$INSTALL_FILE_DIR/downloads" "$INSTALL_FILE_DIR/pkg"
+appimage="$INSTALL_FILE_DIR/downloads/Fake.AppImage"
+printf '\177ELF\002\001\001\000AI\002' >"$appimage"
+[[ $("$ROOT/bin/omarchy-install-file" --check "$appimage") == appimage ]] || fail "an AppImage is read by its marker"
+pass "an AppImage is read by its marker"
+
+named_appimage="$INSTALL_FILE_DIR/downloads/NotAnAppImage.AppImage"
+printf 'plain text\n' >"$named_appimage"
+[[ $("$ROOT/bin/omarchy-install-file" --check "$named_appimage") == unknown ]] || fail "a .AppImage name alone is not an AppImage"
+pass "a .AppImage name alone is not an AppImage"
+
+printf 'pkgname = fake\n' >"$INSTALL_FILE_DIR/pkg/.PKGINFO"
+package="$INSTALL_FILE_DIR/downloads/fake.pkg.tar.zst"
+bsdtar -a -cf "$package" -C "$INSTALL_FILE_DIR/pkg" .PKGINFO
+[[ $("$ROOT/bin/omarchy-install-file" --check "$package") == package ]] || fail "an Arch package is read by its .PKGINFO"
+pass "an Arch package is read by its .PKGINFO"
+
+archive="$INSTALL_FILE_DIR/downloads/plain.tar.zst"
+printf 'notes\n' >"$INSTALL_FILE_DIR/pkg/notes.txt"
+bsdtar -a -cf "$archive" -C "$INSTALL_FILE_DIR/pkg" notes.txt
+[[ $("$ROOT/bin/omarchy-install-file" --check "$archive") == unknown ]] || fail "a plain tar.zst is not offered as a package"
+pass "a plain tar.zst is not offered as a package"
+
+flatpak="$INSTALL_FILE_DIR/downloads/fake.flatpak"
+: >"$flatpak"
+[[ $("$ROOT/bin/omarchy-install-file" --check "$flatpak") == flatpak ]] || fail "a Flatpak bundle is read by its name"
+pass "a Flatpak bundle is read by its name"
+
+flatpakref="$INSTALL_FILE_DIR/downloads/fake.flatpakref"
+: >"$flatpakref"
+[[ $("$ROOT/bin/omarchy-install-file" --check "$flatpakref") == flatpak ]] || fail "a Flatpak reference is read by its name"
+pass "a Flatpak reference is read by its name"
+
+# Uninstalling an AppImage launcher removes the copy and icon it installed.
+make_tmpdir REMOVE_APPIMAGE_DIR
+mkdir -p "$REMOVE_APPIMAGE_DIR/.local/share/applications" \
+  "$REMOVE_APPIMAGE_DIR/.local/share/icons/hicolor/256x256/apps" \
+  "$REMOVE_APPIMAGE_DIR/Applications"
+installed_appimage="$REMOVE_APPIMAGE_DIR/Applications/Test App.AppImage"
+installed_icon="$REMOVE_APPIMAGE_DIR/.local/share/icons/hicolor/256x256/apps/test-app.png"
+installed_launcher="$REMOVE_APPIMAGE_DIR/.local/share/applications/test-app.desktop"
+: >"$installed_appimage"
+: >"$installed_icon"
+cat >"$installed_launcher" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Test App
+Exec="$installed_appimage" %U
+TryExec=$installed_appimage
+Icon=test-app
+X-Omarchy-Install-File=appimage
+Terminal=false
+EOF
+HOME="$REMOVE_APPIMAGE_DIR" XDG_DATA_HOME="$REMOVE_APPIMAGE_DIR/.local/share" XDG_DATA_DIRS=/usr/share \
+  "$ROOT/bin/omarchy-remove-launcher-entry" test-app "Test App"
+[[ ! -e $installed_launcher && ! -e $installed_appimage && ! -e $installed_icon ]] || fail "uninstalling an AppImage launcher removes its copy and icon"
+pass "uninstalling an AppImage launcher removes its copy and icon"
+

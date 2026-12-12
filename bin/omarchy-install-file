@@ -1,0 +1,323 @@
+#!/bin/bash
+
+# omarchy:summary=Install a downloaded AppImage, Flatpak or Arch package
+# omarchy:args=<file> [--check]
+# omarchy:examples=omarchy install file ~/Downloads/Something.AppImage
+
+set -euo pipefail
+
+usage() {
+  echo "Usage: omarchy-install-file <file> [--check]" >&2
+  exit 1
+}
+
+# Field codes in a launcher's Exec would eat a % in the path, and a path with a
+# quote or a backslash cannot be written into one at all.
+exec_unsafe='["`$\\|&]'
+
+# The kind of a downloaded file, read from it rather than trusted from its
+# name: an AppImage is an ELF with the AppImage marker at offset 8, an Arch
+# package is a tar holding .PKGINFO, and a Flatpak bundle names itself.
+kind_of() {
+  local file=$1 lower
+  lower=$(printf '%s' "$file" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  case $lower in
+    *.flatpak|*.xdgapp|*.flatpakref)
+      echo flatpak
+      return
+      ;;
+  esac
+  if [[ -f $file ]] && [[ $(od -An -j8 -N3 -tx1 -- "$file" | tr -d ' \n') == 414902 ]]; then
+    echo appimage
+    return
+  fi
+  case $lower in
+    *.pkg.tar*)
+      if bsdtar -tf "$file" .PKGINFO &>/dev/null; then
+        echo package
+        return
+      fi
+      ;;
+  esac
+  echo unknown
+}
+
+# Whether an AppImage can mount itself, which is how it runs normally. When
+# it cannot (no FUSE, or a runtime that wants FUSE 2), extracting and running
+# still works, only slower to start.
+can_mount() {
+  local file=$1 out mount pid i
+  out=$(mktemp)
+  "$file" --appimage-mount >"$out" 2>/dev/null &
+  pid=$!
+  mount=""
+  for i in {1..50}; do
+    mount=$(head -n 1 "$out" 2>/dev/null)
+    if [[ -n $mount && -d $mount ]]; then
+      break
+    fi
+    mount=""
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  rm -f "$out"
+  [[ -n $mount ]]
+}
+
+install_appimage() {
+  local file=$1 desktop name icon best base_slug slug dest entry icon_name exec_path
+  local original prefix args rest exec_line exec_tail launch_args count
+  work=$(mktemp -d)
+  mkdir -p "$work/squashfs-root"
+  trap 'rm -rf "$work"' EXIT
+
+  chmod +x "$file"
+  if ! (cd "$work" && "$file" --appimage-extract '*.desktop' >/dev/null 2>&1); then
+    echo "Could not read a launcher from ${file##*/}; installing it by name." >&2
+  fi
+  # The desktop file at the bundle's root is often a link to this one, and
+  # extracting the link alone leaves it dangling.
+  (cd "$work" && "$file" --appimage-extract 'usr/share/applications/*' >/dev/null 2>&1) || true
+  desktop=$(find "$work/squashfs-root" -type f -path '*/usr/share/applications/*.desktop' -print -quit 2>/dev/null || true)
+  [[ -n $desktop ]] || desktop=$(find "$work/squashfs-root" -type f -name '*.desktop' -print -quit 2>/dev/null || true)
+
+  name=""
+  icon=""
+  if [[ -n $desktop ]]; then
+    name=$(sed -n 's/^Name=//p' "$desktop" | sed -n '1p')
+    icon=$(sed -n 's/^Icon=//p' "$desktop" | sed -n '1p')
+  fi
+  [[ -n $name ]] || name=${file##*/}
+  name=${name%.AppImage}
+  name=${name%.appimage}
+  name=$(printf '%s' "$name" | tr -d '/["\`$\\|&]')
+  [[ -n $name ]] || name=AppImage
+  slug=$(printf '%s' "$name" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cs 'a-z0-9._-' '-')
+  slug=${slug#-}
+  slug=${slug%-}
+  [[ -n $slug ]] || slug=appimage
+  base_slug=$slug
+
+  if [[ -n $icon ]]; then
+    (cd "$work" && "$file" --appimage-extract "*${icon}.png" >/dev/null 2>&1) || true
+    (cd "$work" && "$file" --appimage-extract "*${icon}.svg" >/dev/null 2>&1) || true
+    (cd "$work" && "$file" --appimage-extract 'usr/share/icons/*' >/dev/null 2>&1) || true
+  fi
+  (cd "$work" && "$file" --appimage-extract '.DirIcon' >/dev/null 2>&1) || true
+
+  best=""
+  if [[ -n $icon ]]; then
+    best=$(find "$work/squashfs-root" -type f \( -name "${icon}.png" -o -name "${icon}.svg" \) -printf '%s\t%p\n' 2>/dev/null | sort -rn | sed -n '1p' | cut -f2-)
+  fi
+  [[ -n $best ]] || best=$(find "$work/squashfs-root" -type f -name '*.png' -printf '%s\t%p\n' 2>/dev/null | sort -rn | sed -n '1p' | cut -f2-)
+  [[ -n $best ]] || best=$(find "$work/squashfs-root" -type f -name '*.svg' -print -quit 2>/dev/null)
+  if [[ -z $best && -f $work/squashfs-root/.DirIcon ]]; then
+    best=$(realpath "$work/squashfs-root/.DirIcon")
+  fi
+
+  dest="$HOME/Applications/$name.AppImage"
+  if [[ $dest =~ $exec_unsafe ]]; then
+    echo "Cannot install into $dest: the path has characters a launcher cannot run." >&2
+    exit 1
+  fi
+  if [[ -e $dest ]]; then
+    gum confirm "$name is already installed. Replace it?" || exit 0
+  fi
+  mkdir -p "$HOME/Applications"
+  [[ $file == "$dest" ]] || install -m755 "$file" "$dest"
+
+  # An AppImage mounts itself through FUSE at every launch; without it, the
+  # probe below falls back to extracting instead.
+  if omarchy-pkg-missing fuse3; then
+    echo "Installing FUSE, which AppImages mount through..."
+    omarchy-pkg-add fuse3 || echo "FUSE was not installed; the launcher will extract the AppImage instead." >&2
+  fi
+
+  # Two apps can share a launcher name ("Foo Bar" and "Foo-Bar" both make
+  # foo-bar), so a launcher that belongs to another AppImage is never
+  # overwritten without consent: it is offered for replacement, and kept
+  # with a number after the new one's name when declined.
+  entry="$HOME/.local/share/applications/$slug.desktop"
+  count=1
+  while [[ -e $entry ]] && ! grep -qF "TryExec=$dest" "$entry"; do
+    if gum confirm "A launcher named $name already exists. Replace it?"; then
+      break
+    fi
+    count=$((count + 1))
+    slug="$base_slug-$count"
+    entry="$HOME/.local/share/applications/$slug.desktop"
+  done
+
+  icon_name=application-x-executable
+  if [[ -n $best && $best == *.svg ]]; then
+    icon_name=$slug
+    install -Dm644 "$best" "$HOME/.local/share/icons/hicolor/scalable/apps/$slug.svg"
+  elif [[ -n $best ]]; then
+    icon_name=$slug
+    install -Dm644 "$best" "$HOME/.local/share/icons/hicolor/256x256/apps/$slug.png"
+  fi
+  gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+
+  exec_path=${dest//%/%%}
+  launch_args=""
+  if ! can_mount "$dest"; then
+    launch_args="--appimage-extract-and-run "
+    echo "The AppImage cannot mount itself here; its launcher will extract and run it." >&2
+  fi
+  mkdir -p "$(dirname "$entry")"
+  # The bundle's own arguments and environment stay: some apps only start
+  # with the flag or driver variable their desktop file passes.
+  prefix=""
+  args=""
+  if [[ -n $desktop ]]; then
+    original=$(sed -n 's/^Exec=//p' "$desktop" | sed -n '1p')
+    rest=$original
+    if [[ $rest == env[[:space:]]* ]]; then
+      prefix="env "
+      rest=${rest#env[[:space:]]}
+      while [[ ${rest%%[[:space:]]*} == *=* ]]; do
+        prefix+="${rest%%[[:space:]]*} "
+        rest=${rest#*[[:space:]]}
+      done
+    fi
+    if [[ $rest == \"* ]]; then
+      rest=${rest#\"}
+      args=${rest#*\"}
+      args=${args# }
+    elif [[ $rest == *[[:space:]]* ]]; then
+      args=${rest#*[[:space:]]}
+    fi
+  fi
+  exec_tail="${launch_args}${args}"
+  exec_tail=${exec_tail% }
+  if [[ -n $exec_tail ]]; then
+    exec_line="Exec=${prefix}\"$exec_path\" $exec_tail"
+  else
+    exec_line="Exec=${prefix}\"$exec_path\""
+  fi
+  fallback_exec="Exec=\"$exec_path\""
+  [[ -n $exec_tail ]] && fallback_exec+=" $exec_tail"
+
+  if [[ -n $desktop ]]; then
+    EXEC_LINE=$exec_line TRY_LINE="TryExec=$dest" ICON_LINE="Icon=$icon_name" awk '
+      /^Exec=/ && !exec_done { print ENVIRON["EXEC_LINE"]; print ENVIRON["TRY_LINE"]; print "X-Omarchy-Install-File=appimage"; exec_done = 1; next }
+      /^Icon=/ && !icon_done { print ENVIRON["ICON_LINE"]; icon_done = 1; next }
+      /^TryExec=/ { next }
+      /^X-Omarchy-Install-File=/ { next }
+      /^X-AppImage-/ { next }
+      { print }
+      END {
+        if (!exec_done) { print ENVIRON["EXEC_LINE"]; print ENVIRON["TRY_LINE"]; print "X-Omarchy-Install-File=appimage" }
+        if (!icon_done) print ENVIRON["ICON_LINE"]
+      }
+    ' "$desktop" >"$entry"
+  else
+    cat >"$entry" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$name
+$fallback_exec
+TryExec=$dest
+Icon=$icon_name
+X-Omarchy-Install-File=appimage
+Terminal=false
+EOF
+  fi
+  update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
+
+  omarchy-notification-send "Installed $name" "It is in the apps grid now." || true
+  echo "$name is installed at $dest"
+}
+
+install_package() {
+  local file=$1
+  echo "Installing ${file##*/} with pacman..."
+  sudo pacman -U -- "$file"
+  omarchy-notification-send "Installed ${file##*/}" "The package is installed." || true
+}
+
+install_flatpak() {
+  local file=$1
+  if ! omarchy-cmd-present flatpak; then
+    gum confirm "Flatpak is not installed. Install it now?" || exit 0
+    omarchy-install-flatpak
+  fi
+  echo "Installing ${file##*/} with flatpak..."
+  if [[ ${file,,} == *.flatpakref ]]; then
+    flatpak install --user -y --from "$file"
+  else
+    flatpak install --user -y --bundle "$file"
+  fi
+  omarchy-notification-send "Installed ${file##*/}" "The Flatpak app is in the apps grid now." || true
+}
+
+check=0
+file=""
+for arg in "$@"; do
+  case $arg in
+    --check)
+      check=1
+      ;;
+    -*)
+      usage
+      ;;
+    *)
+      [[ -z $file ]] || usage
+      file=$arg
+      ;;
+  esac
+done
+[[ -n $file ]] || usage
+[[ -f $file ]] || {
+  echo "No such file: $file" >&2
+  exit 1
+}
+file=$(realpath -- "$file")
+kind=$(kind_of "$file")
+
+if ((check)); then
+  echo "$kind"
+  exit 0
+fi
+
+if [[ $kind == unknown ]]; then
+  # The name says nothing, so a tar that is not a package may still be one
+  # the user meant to open in an archive manager.
+  for opener in file-roller ark engrampa xarchiver; do
+    if omarchy-cmd-present "$opener"; then
+      exec "$opener" "$file"
+    fi
+  done
+  if [[ ! -t 0 ]]; then
+    omarchy-notification-send "Can't install ${file##*/}" "It is not an AppImage, Flatpak or Arch package." 2>/dev/null || true
+  else
+    echo "${file##*/} is not an AppImage, Flatpak or Arch package." >&2
+  fi
+  exit 1
+fi
+
+# Launched from the file manager there is no terminal for the sudo prompt or
+# the progress, so reopen in Omarchy's floating install terminal.
+if [[ ! -t 0 ]]; then
+  printf -v file_arg '%q' "$file"
+  exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-file $file_arg"
+fi
+
+gum confirm "Install ${file##*/}?" || exit 0
+
+case $kind in
+  appimage) install_appimage "$file" ;;
+  package) install_package "$file" ;;
+  flatpak) install_flatpak "$file" ;;
+esac
+
+# The download has done its job, but it is the user's file: ask before
+# taking it. An AppImage run from where it is already installed is not a
+# download, so it is left alone.
+if [[ $file != "$HOME/Applications/"* ]]; then
+  if gum confirm "Delete ${file##*/}?"; then
+    rm -f -- "$file" || echo "Could not delete $file." >&2
+  fi
+fi

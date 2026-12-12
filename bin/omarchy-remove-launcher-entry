@@ -92,6 +92,21 @@ fi
 
 if is_user_desktop_file; then
   display_name="${entry_name:-$desktop_name}"
+  # An AppImage installed by omarchy-install-file keeps its copy and icon
+  # beside the launcher, so uninstalling the launcher takes them too. Only
+  # what the launcher still names is removed, and the icon only when it is
+  # the launcher's own.
+  if [[ $(sed -n 's/^X-Omarchy-Install-File=//p' -- "$desktop_file" | head -1) == appimage ]]; then
+    appimage=$(sed -n 's/^TryExec=//p' -- "$desktop_file" | head -1)
+    icon_name=$(sed -n 's/^Icon=//p' -- "$desktop_file" | head -1)
+    if [[ $appimage == "$HOME/Applications/"* && -f $appimage ]]; then
+      rm -f -- "$appimage"
+    fi
+    if [[ -n $icon_name && $icon_name == "$desktop_name" ]]; then
+      rm -f -- "$HOME/.local/share/icons/hicolor/"*/apps/"$icon_name".png \
+        "$HOME/.local/share/icons/hicolor/"*/apps/"$icon_name".svg
+    fi
+  fi
   rm -f -- "$desktop_file"
   update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
   exit 0
