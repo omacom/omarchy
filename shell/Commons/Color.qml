@@ -27,6 +27,9 @@ QtObject {
 
   property color foreground: _paletteDefaults.foreground
   property color background: _paletteDefaults.background
+  property string mode: "dark"
+  property string declaredMode: ""
+  property bool legacyLightMode: false
   property color accent: _paletteDefaults.accent
   property color splashForeground: _paletteDefaults.foreground
   property color splashBackground: _paletteDefaults.background
@@ -153,9 +156,12 @@ QtObject {
   function loadColors(raw) {
     var lines = String(raw || "").split("\n")
     var named = Object.create(null)
+    var nextMode = ""
     var nextUrgent = _paletteDefaults.urgent
     var nextWarning = _paletteDefaults.warning
     for (var i = 0; i < lines.length; i++) {
+      var modeMatch = lines[i].match(/^\s*(?:mode|theme_type)\s*=\s*["'](light|dark)["']/)
+      if (modeMatch) nextMode = modeMatch[1]
       var match = lines[i].match(/^\s*([A-Za-z0-9_-]+)\s*=\s*(?:"(#[0-9A-Fa-f]{6})"|'(#[0-9A-Fa-f]{6})'|(#[0-9A-Fa-f]{6}))(?:\s*(?:#.*)?$)/)
       if (!match) continue
       var key = match[1]
@@ -169,6 +175,8 @@ QtObject {
     // take precedence over their Base24 aliases.
     foreground = named.foreground || named.color7 || _paletteDefaults.foreground
     background = named.background || named.color0 || _paletteDefaults.background
+    declaredMode = nextMode
+    refreshMode()
     accent = named.accent || named.color4 || _paletteDefaults.accent
     splashForeground = named.splash_foreground || foreground
     splashBackground = named.splash_background || background
@@ -176,6 +184,15 @@ QtObject {
     urgent = nextUrgent
     warning = nextWarning
     muted = named.muted || named.color8 || foreground
+  }
+
+  function refreshMode() {
+    if (declaredMode === "light" || declaredMode === "dark") {
+      mode = declaredMode
+      return
+    }
+    var rgbTotal = Math.round(background.r * 255) + Math.round(background.g * 255) + Math.round(background.b * 255)
+    mode = (legacyLightMode || rgbTotal > 382) ? "light" : "dark"
   }
 
   // Last theme-supplied and user-supplied shell.toml dicts, kept separate so
@@ -241,6 +258,20 @@ QtObject {
     watchChanges: false
     printErrors: false
     onLoaded: root.loadColors(text())
+  }
+  property FileView lightModeFile: FileView {
+    path: root.currentThemePath + "/light.mode"
+    watchChanges: true
+    printErrors: false
+    onLoaded: {
+      root.legacyLightMode = true
+      root.refreshMode()
+    }
+    onLoadFailed: {
+      root.legacyLightMode = false
+      root.refreshMode()
+    }
+    onFileChanged: reload()
   }
   property FileView shellFile: FileView {
     id: shellFile
