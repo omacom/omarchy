@@ -135,23 +135,127 @@ omarchy_leaf_platform() {
   esac
 }
 
+omarchy_leaf_vendor() {
+  local -n _vendor_out="$2"
+
+  case "$1" in
+    hardware/acer/*)
+      _vendor_out=acer
+      return 0
+      ;;
+    hardware/apple/*)
+      _vendor_out=apple
+      return 0
+      ;;
+    hardware/asus-rog.sh | \
+      hardware/asus/* | \
+      user/hardware/asus/*)
+      _vendor_out=asus
+      return 0
+      ;;
+    hardware/dell-xps-touchpad-haptics.sh | \
+      user/hardware/dell/*)
+      _vendor_out=dell
+      return 0
+      ;;
+    hardware/framework16.sh | \
+      hardware/framework/qmk-hid.sh)
+      _vendor_out=framework
+      return 0
+      ;;
+    hardware/hp/*)
+      _vendor_out=hp
+      return 0
+      ;;
+    hardware/lenovo/*)
+      _vendor_out=lenovo
+      return 0
+      ;;
+    hardware/surface.sh | \
+      hardware/fix-surface-keyboard.sh | \
+      hardware/microsoft/*)
+      _vendor_out=microsoft
+      return 0
+      ;;
+    hardware/razer.sh)
+      _vendor_out=razer
+      return 0
+      ;;
+    hardware/samsung/*)
+      _vendor_out=samsung
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
 omarchy_skip_leaf() {
   local install_root="${OMARCHY_INSTALL:-}"
   [[ -n $install_root ]] || return 1
   local rel="${1#"${install_root%/}/"}"
   local required=""
 
-  omarchy_leaf_platform "$rel" required || return 1
-
-  if [[ -z ${_omarchy_hw_platform:-} ]]; then
-    if ! omarchy-hw-aarch64; then
-      _omarchy_hw_platform=x86
-    else
-      _omarchy_hw_platform=$(omarchy-hw-platform 2>/dev/null || echo aarch64)
+  if omarchy_leaf_platform "$rel" required; then
+    if [[ -z ${_omarchy_hw_platform:-} ]]; then
+      if ! omarchy-hw-aarch64; then
+        _omarchy_hw_platform=x86
+      else
+        _omarchy_hw_platform=$(omarchy-hw-platform 2>/dev/null || echo aarch64)
+      fi
     fi
+
+    [[ $_omarchy_hw_platform != "$required" ]] && return 0
   fi
 
-  [[ $_omarchy_hw_platform != "$required" ]]
+  local vendor=""
+  if omarchy_leaf_vendor "$rel" vendor; then
+    if [[ ! -v _omarchy_hw_vendor ]]; then
+      local LC_ALL=C IFS=' ' dmi=/sys/class/dmi/id sys_v="" board_v="" dt_src="" dt_compat="" v=""
+      local -a dt_entries=()
+      _omarchy_hw_vendor=""
+      if (( EUID != 0 )); then
+        [[ -n ${OMARCHY_DMI_DIR:-} ]] && dmi="$OMARCHY_DMI_DIR"
+      fi
+      [[ -r $dmi/sys_vendor ]] && { read -r sys_v <"$dmi/sys_vendor" || true; }
+      [[ -r $dmi/board_vendor ]] && { read -r board_v <"$dmi/board_vendor" || true; }
+      for v in "$sys_v" "$board_v"; do
+        v="${v#"${v%%[![:space:]]*}"}"
+        v="${v%"${v##*[![:space:]]}"}"
+        case ${v,,} in
+          "" | *"to be filled"* | *"filled by o.e.m."* | *"default string"* | \
+            *"system manufacturer"* | *"not applicable"* | "base board manufacturer" | \
+            "not specified" | "o.e.m." | "oem" | "none" | "unknown" | "n/a" | "tbd" | "invalid")
+            continue
+            ;;
+        esac
+        _omarchy_hw_vendor+="${v,,} "
+      done
+      if [[ -n $_omarchy_hw_vendor ]]; then
+        if (( EUID != 0 )) && [[ -n ${OMARCHY_PROC_ROOT:-}${OMARCHY_SYS_ROOT:-}${OMARCHY_IMAGE_ROOT:-} ]]; then
+          [[ -n ${OMARCHY_PROC_ROOT:-} && -r $OMARCHY_PROC_ROOT/device-tree/compatible ]] && dt_src="$OMARCHY_PROC_ROOT/device-tree/compatible"
+          [[ -z $dt_src && -n ${OMARCHY_SYS_ROOT:-} && -r $OMARCHY_SYS_ROOT/firmware/devicetree/base/compatible ]] && dt_src="$OMARCHY_SYS_ROOT/firmware/devicetree/base/compatible"
+        else
+          [[ -r /proc/device-tree/compatible ]] && dt_src=/proc/device-tree/compatible
+          [[ -z $dt_src && -r /sys/firmware/devicetree/base/compatible ]] && dt_src=/sys/firmware/devicetree/base/compatible
+        fi
+        if [[ -n $dt_src ]]; then
+          mapfile -d '' -t dt_entries <"$dt_src"
+          dt_compat="${dt_entries[*]}"
+          [[ -n $dt_compat ]] && _omarchy_hw_vendor+="${dt_compat,,}"
+        fi
+      fi
+    fi
+
+    [[ -n ${_omarchy_hw_vendor// /} ]] || return 1
+    case $vendor in
+      hp) [[ $_omarchy_hw_vendor != *hp* && $_omarchy_hw_vendor != *hewlett* ]] && return 0 ;;
+      *) [[ $_omarchy_hw_vendor != *"$vendor"* ]] && return 0 ;;
+    esac
+  fi
+
+  return 1
 }
 
 run_logged() {

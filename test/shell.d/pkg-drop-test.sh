@@ -188,16 +188,17 @@ printf '#!/bin/bash\necho aarch64-qualcomm\n' >"$hw_qcom_bin/omarchy-hw-platform
 chmod +x "$hw_x86_bin/uname" "$hw_n1x_bin/uname" "$hw_n1x_bin/omarchy-hw-platform" "$hw_qcom_bin/uname" "$hw_qcom_bin/omarchy-hw-platform"
 
 list_hw_executed() {
-  local bin_dir=$1
-  PATH="$bin_dir:$ROOT/bin:$PATH" OMARCHY_INSTALL="$ROOT/install" \
+  local bin_dir=$1 dmi_dir=${2:-$test_tmp/dmi-absent} entry=${3:-hardware/all.sh} proc_dir=${4:-$test_tmp/proc-absent} sys_dir=${5:-$test_tmp/sys-absent}
+  PATH="$bin_dir:$ROOT/bin:$PATH" OMARCHY_INSTALL="$ROOT/install" OMARCHY_DMI_DIR="$dmi_dir" \
+    OMARCHY_PROC_ROOT="$proc_dir" OMARCHY_SYS_ROOT="$sys_dir" \
     bash -c '
       source "$OMARCHY_INSTALL/helpers/logging.sh"
       run_logged() {
         omarchy_skip_leaf "$1" && return 0
         printf "%s\n" "${1#"$OMARCHY_INSTALL"/}"
       }
-      source "$OMARCHY_INSTALL/hardware/all.sh"
-    '
+      source "$OMARCHY_INSTALL/$1"
+    ' bash "$entry"
 }
 
 list_hw_enumerated() {
@@ -219,13 +220,11 @@ hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 grep -qx 'hardware/nvidia.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed nvidia.sh leaf"
 grep -qx 'hardware/amd/rocm.sh' <<<"$hw_x86" || fail "x86 execution must keep AMD ROCm leaf"
 grep -qx 'hardware/fix-fkeys.sh' <<<"$hw_x86" || fail "x86 execution must keep fix-fkeys.sh"
-grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep Intel Apple Broadcom leaf"
 grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_enum" || fail "image enumeration on x86 must include ARM leaves"
 grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_enum" || fail "image enumeration must include the Surface Pro 12in leaf"
 grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep the Surface Pro 12in leaf"
 
 grep -qx 'hardware/n1x.sh' <<<"$hw_n1x" || fail "N1x execution must keep N1x leaf"
-grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_n1x" || fail "N1x execution must keep Dell XPS haptic touchpad leaf"
 ! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_n1x" || fail "N1x execution must skip AMD leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel leaves"
 ! grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel Apple leaves"
@@ -240,6 +239,110 @@ grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm exec
 ! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip AMD leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
 pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
+
+# run_logged also skips strictly OEM-specific leaves whose DMI/DT vendor does
+# not match. Root ignores fixture overrides and reads live DMI/DT, so these
+# fixture assertions run unprivileged only.
+if (( EUID == 0 )); then
+  skip "running as root, where vendor detection ignores fixture paths; skipping"
+else
+  grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution without DMI must keep Intel Apple Broadcom leaf"
+  grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_n1x" || fail "N1x execution without DMI must keep Dell XPS haptic touchpad leaf"
+
+  make_dmi() {
+    local dir="$test_tmp/dmi-$1" sys_v=$2 board_v=${3:-}
+    mkdir -p "$dir"
+    [[ -n $sys_v ]] && printf '%s\n' "$sys_v" >"$dir/sys_vendor"
+    [[ -n $board_v ]] && printf '%s\n' "$board_v" >"$dir/board_vendor"
+    printf '%s\n' "$dir"
+  }
+
+  dmi_dell=$(make_dmi dell "Dell Inc.")
+  dmi_apple=$(make_dmi apple "Apple Inc.")
+  dmi_asus=$(make_dmi asus "ASUSTeK COMPUTER INC.")
+  dmi_hp=$(make_dmi hp "Hewlett-Packard")
+  dmi_hp_short=$(make_dmi hp-short "HP")
+  dmi_acer=$(make_dmi acer "Acer")
+  dmi_framework=$(make_dmi framework "Framework")
+  dmi_lenovo=$(make_dmi lenovo "LENOVO")
+  dmi_microsoft=$(make_dmi microsoft "Microsoft Corporation")
+  dmi_razer=$(make_dmi razer "Razer")
+  dmi_samsung=$(make_dmi samsung "SAMSUNG ELECTRONICS CO., LTD.")
+  dmi_board_asus=$(make_dmi board-asus "To Be Filled By O.E.M." "ASUSTeK COMPUTER INC.")
+  dmi_placeholder=$(make_dmi placeholder "Default string" "To Be Filled By O.E.M.")
+  dmi_not_applicable=$(make_dmi not-applicable "Not Applicable")
+  dmi_unmatched=$(make_dmi unmatched "Qualcomm")
+
+  dt_surface7="$test_tmp/dt-surface7/proc"
+  mkdir -p "$dt_surface7/device-tree"
+  printf 'microsoft,romulus15\0qcom,x1e80100\0' >"$dt_surface7/device-tree/compatible"
+  dt_samsung_sys="$test_tmp/dt-samsung/sys"
+  mkdir -p "$dt_samsung_sys/firmware/devicetree/base"
+  printf 'samsung,galaxy-book4-edge-14\0qcom,x1e80100\0' >"$dt_samsung_sys/firmware/devicetree/base/compatible"
+  dt_qcom_only="$test_tmp/dt-qcom-only/proc"
+  mkdir -p "$dt_qcom_only/device-tree"
+  printf 'qcom,x1e80100\0' >"$dt_qcom_only/device-tree/compatible"
+
+  hw_x86_dell=$(list_hw_executed "$hw_x86_bin" "$dmi_dell")
+  user_x86_dell=$(list_hw_executed "$hw_x86_bin" "$dmi_dell" user/all.sh)
+  hw_x86_apple=$(list_hw_executed "$hw_x86_bin" "$dmi_apple")
+  hw_x86_hp=$(list_hw_executed "$hw_x86_bin" "$dmi_hp")
+  hw_x86_hp_short=$(list_hw_executed "$hw_x86_bin" "$dmi_hp_short")
+  hw_x86_framework=$(list_hw_executed "$hw_x86_bin" "$dmi_framework")
+  hw_x86_lenovo=$(list_hw_executed "$hw_x86_bin" "$dmi_lenovo")
+  hw_x86_microsoft=$(list_hw_executed "$hw_x86_bin" "$dmi_microsoft")
+  hw_x86_razer=$(list_hw_executed "$hw_x86_bin" "$dmi_razer")
+  hw_x86_board_asus=$(list_hw_executed "$hw_x86_bin" "$dmi_board_asus")
+  hw_x86_placeholder=$(list_hw_executed "$hw_x86_bin" "$dmi_placeholder")
+  hw_x86_not_applicable=$(list_hw_executed "$hw_x86_bin" "$dmi_not_applicable")
+  hw_qcom_acer=$(list_hw_executed "$hw_qcom_bin" "$dmi_acer")
+  hw_qcom_asus=$(list_hw_executed "$hw_qcom_bin" "$dmi_asus")
+  hw_qcom_samsung=$(list_hw_executed "$hw_qcom_bin" "$dmi_samsung")
+  hw_qcom_dt_surface7=$(list_hw_executed "$hw_qcom_bin" "$dmi_unmatched" hardware/all.sh "$dt_surface7")
+  hw_qcom_dt_samsung=$(list_hw_executed "$hw_qcom_bin" "$dmi_unmatched" hardware/all.sh "$test_tmp/proc-absent" "$dt_samsung_sys")
+  hw_qcom_placeholder_soc=$(list_hw_executed "$hw_qcom_bin" "$dmi_placeholder" hardware/all.sh "$dt_qcom_only")
+
+  grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_x86_dell" || fail "Dell x86 must keep Dell touchpad leaf"
+  grep -qx 'hardware/nvidia.sh' <<<"$hw_x86_dell" || fail "Dell x86 must keep generic hardware leaves"
+  grep -qx 'user/hardware/dell/xps13-text-scaling.sh' <<<"$user_x86_dell" || fail "Dell x86 must keep Dell user leaf"
+  grep -qx 'user/hardware/framework/fix-f13-amd-audio-input.sh' <<<"$user_x86_dell" || fail "non-DMI AMD audio user leaf must not be vendor-skipped"
+  ! grep -qx 'user/hardware/asus/fix-mic.sh' <<<"$user_x86_dell" || fail "Dell x86 must skip ASUS user leaves"
+  ! grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip Apple leaves"
+  ! grep -qx 'hardware/asus-rog.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip ASUS ROG leaf"
+  ! grep -qx 'hardware/asus/fix-asus-ptl-b9406-display.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip ASUS leaves"
+  ! grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip HP leaves"
+  ! grep -qx 'hardware/lenovo/fix-yoga-pro7-bass-speakers.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip Lenovo leaves"
+  ! grep -qx 'hardware/framework16.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip Framework 16 leaf"
+  ! grep -qx 'hardware/razer.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip Razer leaf"
+  ! grep -qx 'hardware/surface.sh' <<<"$hw_x86_dell" || fail "Dell x86 must skip Surface leaf"
+
+  grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_x86_apple" || fail "Apple x86 must keep Apple leaves"
+  ! grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_x86_apple" || fail "Apple x86 must skip Dell leaves"
+  grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_hp" || fail "Hewlett-Packard must match HP leaves"
+  grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_hp_short" || fail "HP must match HP leaves"
+  grep -qx 'hardware/framework16.sh' <<<"$hw_x86_framework" || fail "Framework must keep Framework 16 leaf"
+  grep -qx 'hardware/framework/qmk-hid.sh' <<<"$hw_x86_framework" || fail "Framework must keep Framework qmk-hid leaf"
+  grep -qx 'hardware/lenovo/fix-yoga-pro7-bass-speakers.sh' <<<"$hw_x86_lenovo" || fail "Lenovo must keep Lenovo leaves"
+  grep -qx 'hardware/surface.sh' <<<"$hw_x86_microsoft" || fail "Microsoft must keep Surface leaf"
+  grep -qx 'hardware/fix-surface-keyboard.sh' <<<"$hw_x86_microsoft" || fail "Microsoft must keep Surface keyboard leaf"
+  grep -qx 'hardware/razer.sh' <<<"$hw_x86_razer" || fail "Razer must keep Razer leaf"
+  grep -qx 'hardware/asus/fix-asus-ptl-b9406-display.sh' <<<"$hw_x86_board_asus" || fail "board_vendor must match when sys_vendor is generic"
+  ! grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_board_asus" || fail "board_vendor match must still skip unrelated HP leaves"
+  grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_placeholder" || fail "placeholder-only DMI without device tree must keep HP leaves eligible"
+  grep -qx 'hardware/hp/fix-hp-zbook-ultra-g3a-sleep.sh' <<<"$hw_x86_not_applicable" || fail "Not Applicable DMI placeholder must keep HP leaves eligible"
+  grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_x86_placeholder" || fail "placeholder-only DMI without device tree must keep Apple leaves eligible"
+  grep -qx 'hardware/acer/fix-acer-aspire-16-ai-boot.sh' <<<"$hw_qcom_acer" || fail "Acer Qualcomm must keep Acer Qualcomm leaves"
+  grep -qx 'hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh' <<<"$hw_qcom_asus" || fail "ASUS Qualcomm must keep ASUS Qualcomm leaves"
+  grep -qx 'hardware/samsung/galaxy-book4-edge-14.sh' <<<"$hw_qcom_samsung" || fail "Samsung Qualcomm must keep Samsung Qualcomm leaves"
+  ! grep -qx 'hardware/lenovo/yoga-slim7x.sh' <<<"$hw_qcom_asus" || fail "ASUS Qualcomm must skip Lenovo Qualcomm leaves"
+  ! grep -qx 'hardware/microsoft/surface-laptop-7.sh' <<<"$hw_qcom_asus" || fail "ASUS Qualcomm must skip Microsoft Qualcomm leaves"
+  ! grep -qx 'hardware/samsung/galaxy-book4-edge-14.sh' <<<"$hw_qcom_asus" || fail "ASUS Qualcomm must skip Samsung Qualcomm leaves"
+  grep -qx 'hardware/microsoft/surface-laptop-7.sh' <<<"$hw_qcom_dt_surface7" || fail "device-tree Surface Laptop 7 must stay eligible when DMI is unmatched"
+  ! grep -qx 'hardware/lenovo/yoga-slim7x.sh' <<<"$hw_qcom_dt_surface7" || fail "device-tree Surface Laptop 7 must still skip unrelated Lenovo leaves"
+  grep -qx 'hardware/samsung/galaxy-book4-edge-14.sh' <<<"$hw_qcom_dt_samsung" || fail "sysfs device-tree Samsung must stay eligible when DMI is unmatched"
+  grep -qx 'hardware/asus/fix-asus-zenbook-a14-boot.sh' <<<"$hw_qcom_placeholder_soc" || fail "placeholder DMI with SoC-only device tree must keep OEM leaves eligible"
+  pass "run_logged skips unrelated OEM hardware leaves by DMI or device-tree vendor"
+fi
 
 # install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
 rocm_pci_amd="$test_tmp/pci-amd"
