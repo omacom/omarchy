@@ -18,16 +18,16 @@ Item {
 
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
-  property string pendingInitialMenu: ""
-
+  readonly property string agentMenu: "trigger.choose-agent"
   property string agentChooserDirectory: ""
 
   function open(payloadJson) {
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
-    pendingInitialMenu = ""
-    agentChooserDirectory = payload.menu === "trigger.choose-agent" && typeof payload.workingDirectory === "string"
+    // A displaced select/input caller is still waiting for its done file.
+    if (root.requestActive) root.finishRequest(null)
+    agentChooserDirectory = (payload.initialMenu || payload.menu) === agentMenu && typeof payload.workingDirectory === "string"
       ? payload.workingDirectory : ""
 
     if (payload.fontFamily) root.fontFamily = payload.fontFamily
@@ -112,7 +112,6 @@ Item {
   // Rows with an `alt:` or `ctrl:` stand-in show and run it while held.
   property int heldModifiers: 0
   property int requestSerial: 0
-  property int applySerial: 0
   property var items: ({})
   property var itemOrder: []
   property var navStack: []
@@ -131,7 +130,6 @@ Item {
       deleteConfirmOpen = false
       deleteTarget = null
       agentChooserDirectory = ""
-      pendingInitialMenu = ""
     }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
@@ -180,12 +178,11 @@ Item {
     root.selectionFile = ""
     root.doneFile = ""
 
-    if (selection === null || selection === undefined) {
-      resultProc.command = ["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)]
-    } else {
-      resultProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
-    }
-    resultProc.running = true
+    // Each request owns its completion, even when two opens arrive together.
+    if (selection === null || selection === undefined)
+      Quickshell.execDetached(["touch", "--", activeDoneFile])
+    else
+      Quickshell.execDetached(["bash", "-c", 'printf "%s\\n" "$1" > "$2"; : > "$3"', "_", selection, activeSelectionFile, activeDoneFile])
   }
 
   function runAction(action) {
@@ -349,12 +346,6 @@ Item {
     root.items = mergedMenu.items
     root.itemOrder = mergedMenu.itemOrder
     root.rowsLoaded = true
-    if (root.opened && root.pendingInitialMenu && root.item(root.pendingInitialMenu)) {
-      var pendingRoute = root.pendingInitialMenu
-      root.pendingInitialMenu = ""
-      root.openRoute(pendingRoute)
-      return
-    }
     if (!skipGuards && root.defaultMenuSettled && root.userMenuSettled) root.evaluateGuards()
     if (root.opened) {
       root.rebuildDisplay()
@@ -526,6 +517,7 @@ Item {
         target: "",
         description: titleParts[1],
         snapshotTitle: providerKey === "snapshots" ? rawLabel : "",
+        agentId: providerKey === "coding-agents" ? value : "",
         action: spec.actionFor(value),
         provider: "",
         aliases: [],
@@ -561,7 +553,14 @@ Item {
   function invalidateVolatileProvider(id) {
     var entry = root.item(id)
     var spec = entry && entry.provider ? root.providers[entry.provider] : null
-    if (spec && spec.volatile) root.providersLoaded[id] = false
+    if (!spec || !spec.volatile || !root.providersLoaded[id]) return
+    root.providersLoaded[id] = false
+    // A removed agent must not be selectable while the new list loads.
+    if (entry.provider === "coding-agents") {
+      var merged = MenuModel.swapProviderRows(root.items, root.itemOrder, id, [])
+      root.items = merged.items
+      root.itemOrder = merged.itemOrder
+    }
   }
 
   function loadProviderForMenu(id) {
@@ -583,6 +582,7 @@ Item {
   }
 
   function loadProvidersForSearch() {
+    if (root.activeMenu === root.agentMenu && !root.item(root.activeMenu)) return
     var active = root.item(root.activeMenu) ? root.activeMenu : "root"
 
     for (var i = 0; i < root.itemOrder.length; i++) {
@@ -786,6 +786,8 @@ Item {
     displayModel.clear()
 
     if (!root.rowsLoaded) return
+    // Keep the requested submenu and any early typing through a cold start.
+    if (root.activeMenu === root.agentMenu && !root.item(root.activeMenu)) return
 
     var active = root.item(root.activeMenu) ? root.activeMenu : "root"
     root.activeMenu = active
@@ -906,11 +908,12 @@ Item {
   }
 
   function setActiveMenu(id, pushHistory, fromPointer) {
-    root.pendingInitialMenu = ""
+    root.agentChooserDirectory = ""
     panel.freezeCardTop()
     if (!root.item(id)) id = "root"
     if (pushHistory && id !== root.activeMenu) root.navStack = root.navStack.concat([root.activeMenu])
     root.activeMenu = id
+    root.invalidateVolatileProvider(id)
     root.filterText = ""
     root.selectedIndex = 0
     root.cursorActive = true
@@ -920,7 +923,6 @@ Item {
     // A pointer that jumps onto a row and clicks in one event gets no hover on
     // the new row under it, so select that row from the click's own point.
     if (fromPointer && fromPointer.x !== undefined) root.selectUnderPointer(fromPointer)
-    root.invalidateVolatileProvider(id)
     root.loadProviderForMenu(id)
   }
 
@@ -950,7 +952,6 @@ Item {
       var picked = displayModel.get(index)
       if (root.mode === "keybindings") {
         var kbEntry = root.keybindingsEntries[Number(picked.itemId.substring(6))]
-        applySerial = requestSerial
         opened = false
         filterText = ""
         if (kbEntry && kbEntry.dispatcher)
@@ -984,7 +985,6 @@ Item {
     } else if (row.kind === "app") {
       var appId = row.appId
       var label = row.label
-      applySerial = requestSerial
       opened = false
       filterText = ""
       if (root.appLibrary) root.appLibrary.launch(appId, label)
@@ -1038,7 +1038,6 @@ Item {
   }
 
   function applyDmenuSelection(value) {
-    applySerial = requestSerial
     opened = false
     filterText = ""
     root.finishRequest(value)
@@ -1048,13 +1047,13 @@ Item {
     if (!id) { cancel(); return }
 
     var entry = root.item(id)
-    if (root.agentChooserDirectory && entry && entry.parent === "trigger.choose-agent")
-      action += " " + Util.shellQuote(root.agentChooserDirectory)
-
-    applySerial = requestSerial
+    var directory = root.agentChooserDirectory
     opened = false
     filterText = ""
-    root.runAction(action)
+    if (directory && entry && entry.providerMenu === root.agentMenu && entry.agentId)
+      Util.execArgv(["omarchy-agent-choose", "--launch", entry.agentId, directory])
+    else
+      root.runAction(action)
   }
 
   function cancel() {
@@ -1069,7 +1068,9 @@ Item {
     requestActive = false
     selectionFile = ""
     doneFile = ""
-    activeMenu = root.item(initialMenu) ? initialMenu : "root"
+    activeMenu = (initialMenu === agentMenu || root.item(initialMenu)) ? initialMenu : "root"
+    invalidateVolatileProvider(agentMenu)
+    if (activeMenu !== agentMenu) invalidateVolatileProvider(activeMenu)
     navStack = []
     filterText = ""
     selectedIndex = 0
@@ -1078,7 +1079,6 @@ Item {
     root.evaluateGuards()
     opened = true
     rebuildDisplay()
-    invalidateVolatileProvider(activeMenu)
     loadProviderForMenu(activeMenu)
     // The shell may start before first-install packages have finished placing
     // their icons. Refresh here even when the desktop entry list did not change.
@@ -1189,7 +1189,6 @@ Item {
     }
     // If it's a link (a redirect to another menu), follow the link.
     if (entry && entry.kind === "link" && entry.target) id = entry.target
-    root.pendingInitialMenu = !entry && !root.defaultMenuSettled ? id : ""
     root.openExistingMenu(id)
     return "ok"
   }
@@ -1223,7 +1222,7 @@ Item {
       onRead: function(data) { providerProc.collected += data + "\n" }
     }
     onExited: {
-      if (providerProc.revision === root.providerRevision) {
+      if (providerProc.revision === root.providerRevision && root.providersLoaded[providerProc.menuId]) {
         root.mergeProviderRows(providerProc.collected, providerProc.menuId, providerProc.providerKey)
         if (root.filterText.trim()) root.loadProvidersForSearch()
       }
@@ -1288,14 +1287,6 @@ Item {
         root.updateDmenuChecks()
       }
       startNext()
-    }
-  }
-
-  Process {
-    id: resultProc
-    onExited: {
-      if (root.applySerial === root.requestSerial)
-        root.opened = false
     }
   }
 
