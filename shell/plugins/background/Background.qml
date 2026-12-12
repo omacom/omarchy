@@ -665,7 +665,7 @@ Item {
   // are not clicks on the desktop.
   function specialWorkspaceOpen(screen) {
     var monitor = Hyprland.monitorFor(screen)
-    return !!monitor?.lastIpcObject?.specialWorkspace?.name
+    return !!monitor?.lastIpcObject.specialWorkspace?.name
   }
 
   Connections {
