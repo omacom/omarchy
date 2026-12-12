@@ -25,6 +25,16 @@ Item {
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
+  // An optional unlock method beside password and fingerprint (a face, a
+  // security key): whatever /etc/pam.d/omarchy-lock-extra holds. Its stack
+  // decides when to act, so the lock only keeps a conversation open with it.
+  property bool extraPamConfigured: false
+  property bool extraAttempting: false
+  property bool extraPaused: false
+  property string extraHint: ""
+  property string extraError: ""
+  property double extraStartedAtMs: 0
+  property int extraRetryMs: 0
   property int fingerprintUnreachedStreak: 0
   property bool fingerprintAttemptReachedDevice: false
   property bool fingerprintAttemptFastError: false
@@ -220,6 +230,13 @@ Item {
     fingerprintResumeTimer.stop()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
+    extraAttempting = false
+    extraPaused = false
+    extraHint = ""
+    extraError = ""
+    extraRetryMs = 0
+    extraRetryTimer.stop()
+    if (extraPam.active) extraPam.abort()
   }
 
   function beginLock() {
@@ -281,6 +298,7 @@ Item {
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
+    resumeExtra()
   }
 
   // An attempt already running is left to finish under its own timeouts, so
@@ -372,6 +390,7 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
+    pauseExtra()
     if (!blankProcess.running) blankProcess.running = true
   }
 
@@ -489,6 +508,77 @@ Item {
     }
   }
 
+  function startExtra() {
+    if (!lockRequested || !sessionLock.secure || !extraPamConfigured || extraPaused || extraAttempting) return
+    extraHint = ""
+    extraAttempting = true
+    extraStartedAtMs = Date.now()
+    if (!extraPam.start()) settleExtra()
+  }
+
+  // A stack that fails at once (camera gone, lid shut) backs off to a minute
+  // instead of spinning; one that ran a while starts again promptly. onError
+  // and onCompleted can both fire, so each attempt settles once.
+  function settleExtra() {
+    if (!extraAttempting) return
+    extraAttempting = false
+    extraHint = ""
+    if (!lockRequested || !extraPamConfigured) return
+    var quick = Date.now() - extraStartedAtMs < 2000
+    extraRetryMs = quick ? Math.min(Math.max(extraRetryMs * 2, 1000), 60000) : 1000
+    extraRetryTimer.interval = extraRetryMs
+    if (!extraPaused) extraRetryTimer.restart()
+  }
+
+  function handleExtraFinished(result) {
+    if (result === PamResult.Success && lockRequested && extraAttempting) finishUnlock()
+    else settleExtra()
+  }
+
+  // An instruction means the method is doing something the user started, so
+  // it lights the panel, restarts the blank countdown and replaces the
+  // method's last error. An error (a timeout, a missing device) can arrive
+  // with nobody there, so it is shown without waking anything.
+  function noteExtraMessage(message, isError) {
+    if (!lockRequested) return
+    if (isError) {
+      failureMessage = message
+      extraError = message
+      return
+    }
+    clearExtraError()
+    extraHint = message
+    runWake()
+  }
+
+  function clearExtraError() {
+    if (extraError.length > 0 && failureMessage === extraError) failureMessage = ""
+    extraError = ""
+  }
+
+  // A conversation in progress is left open while blank, so a method waiting
+  // for the user still hears them; only new attempts wait for a wake.
+  function pauseExtra() {
+    extraPaused = true
+    extraRetryTimer.stop()
+  }
+
+  // A wake is the user back at the machine, so a backed-off method gets
+  // another try at once, at most once a second.
+  function resumeExtra() {
+    extraPaused = false
+    if (!lockRequested || !extraPamConfigured || extraAttempting) return
+    extraRetryMs = 0
+    var guardMs = 1000 - (Date.now() - extraStartedAtMs)
+    if (guardMs > 0) {
+      extraRetryTimer.interval = guardMs
+      extraRetryTimer.restart()
+      return
+    }
+    extraRetryTimer.stop()
+    startExtra()
+  }
+
   WlSessionLock {
     id: sessionLock
 
@@ -501,6 +591,7 @@ Item {
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.startFingerprint()
+        root.startExtra()
       }
     }
 
@@ -542,6 +633,7 @@ Item {
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
+        extraHint: root.extraHint
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
@@ -641,6 +733,16 @@ Item {
     onError: function(error) {
       root.settleFingerprintAttempt(true)
     }
+  }
+
+  PamContext {
+    id: extraPam
+    config: "omarchy-lock-extra"
+    user: root.userName
+
+    onPamMessage: root.noteExtraMessage(message, messageIsError)
+    onCompleted: function(result) { root.handleExtraFinished(result) }
+    onError: function(error) { root.handleExtraFinished(PamResult.Error) }
   }
 
   // The desktop background service already decodes and caches still wallpapers
@@ -929,6 +1031,7 @@ Item {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
         root.resumeFingerprint()
+        root.resumeExtra()
         if (root.lockRequested) root.armBlankTimer()
       }
       root.knownScreenCount = screens
@@ -953,6 +1056,35 @@ Item {
     onLoaded: root.passwordPamConfigured = true
     onLoadFailed: root.passwordPamConfigured = false
     onFileChanged: reload()
+  }
+
+  Timer {
+    id: extraRetryTimer
+    objectName: "extraRetryTimer"
+    interval: 1000
+    repeat: false
+    onTriggered: root.startExtra()
+  }
+
+  FileView {
+    path: "/etc/pam.d/omarchy-lock-extra"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.extraPamConfigured = true
+    onLoadFailed: root.extraPamConfigured = false
+    onFileChanged: reload()
+  }
+
+  onExtraPamConfiguredChanged: {
+    if (extraPamConfigured) {
+      startExtra()
+      return
+    }
+    extraRetryTimer.stop()
+    extraAttempting = false
+    extraHint = ""
+    clearExtraError()
+    if (extraPam.active) extraPam.abort()
   }
 
   // No lock before PAM is known good. An answer from before then may be stale --
@@ -1005,6 +1137,7 @@ Item {
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,
         fingerprintUnavailable: root.fingerprintUnavailable,
+        extra: root.extraPamConfigured,
         authenticating: root.authenticating,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt
