@@ -102,6 +102,23 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+mkdir -p "$tmp/foot-bin"
+cat >"$tmp/foot-bin/pgrep" <<'SH'
+#!/bin/bash
+[[ $* == "-x foot" ]]
+SH
+cat >"$tmp/foot-bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '42\n'
+SH
+chmod +x "$tmp/foot-bin/"*
+env -u XDG_RUNTIME_DIR HOME="$tmp/home" XDG_STATE_HOME="$tmp/state" OMARCHY_PATH="$ROOT" \
+  PATH="$tmp/foot-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
+id_file="$tmp/state/omarchy/runtime/omarchy-display-text-size.foot-notif-id"
+[[ -f $id_file && $(<"$id_file") == "42" && ! -L $id_file ]] ||
+  fail "omarchy-display-text-size stores the Foot notification ID in private state"
+pass "omarchy-display-text-size stores the Foot notification ID in private state"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
