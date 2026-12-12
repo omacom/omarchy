@@ -11,6 +11,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import qs.Commons
+import qs.Commons as Commons
 
 import "Store.js" as Store
 import "Security.js" as Security
@@ -1445,7 +1446,7 @@ Item {
   property bool windowGlassy: false
   FileView {
     id: windowGlassyFile
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/toggles/hypr/window-glassy.lua"
     watchChanges: true
     printErrors: false
     onLoaded: service.windowGlassy = true
@@ -1674,7 +1675,7 @@ Item {
       anchors { top: true; bottom: true; right: true }
       implicitWidth: clipper.width + Style.space(10)
 
-      readonly property bool blurWanted: service.windowGlassy || Color.notifications.background.a < 1.0
+      readonly property bool blurWanted: service.windowGlassy || Commons.Color.notifications.background.a < 1.0
       // Restrict compositor blur to the drawn cards (including departing cards
       // during dismissal), and nothing while idle or non-glassy, so the mapped
       // fixed-size surface never triggers empty full-strip blur passes.
