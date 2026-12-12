@@ -141,7 +141,7 @@ status() {
   if omarchy-cmd-present fprintd-list; then
     for attempt in 1 2 3; do
       if listed=$(fprintd-list "$(id -un)" 2>/dev/null); then
-        sed -n 's/^ - #[0-9]*: \([a-z-]*\)$/finger \1/p' <<<"$listed"
+        LC_ALL=C sed -n 's/^ - #[0-9]*: \([a-z-]*\)$/finger \1/p' <<<"$listed"
         break
       fi
       sleep 0.5
@@ -178,6 +178,10 @@ demo() {
   emit "matched"
   emit "step secure"; sleep 1.2
   emit "done"
+}
+
+already_claimed() {
+  LC_ALL=C grep -qi 'already claimed' "$1"
 }
 
 enroll() {
@@ -249,7 +253,7 @@ enroll() {
     fprintd-enroll -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | enroll_events "$duplicate_check"
     status=${PIPESTATUS[0]}
     grep -v '^Enroll result: ' "$tool_output" >&2
-    if (( status == 0 )) || ! grep -qi 'already claimed' "$tool_output"; then
+    if (( status == 0 )) || ! already_claimed "$tool_output"; then
       break
     fi
     sleep 1
