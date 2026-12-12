@@ -1,0 +1,3 @@
+# Prevent Realtek RT721-SDCA SoundWire codec from entering runtime suspend
+# on AMD ACP SoundWire (workaround for kernel 7.3 rt721_sdca_dev_resume -ENODATA).
+ACTION=="add|change", SUBSYSTEM=="soundwire", KERNEL=="sdw:*:025d:0721:*", ATTR{power/control}="on"
