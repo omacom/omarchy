@@ -176,6 +176,23 @@ record=$(run_collector "$home" codex)
 expect_jq "a signed-out Codex home waits for auth on its own" '[.accounts[] | {id, used: .limits[0].percent, status: .usageStatusText}]' \
   '[{"id":"main","used":0.4,"status":""},{"id":"side","used":null,"status":"Waiting for auth"}]' "$record"
 
+home=$(new_home codex-k12)
+fake_codex "$home"
+python3 - "$home/.codex/auth.json" <<'PY'
+import sys
+from agent_usage_fixtures import jwt, write_json
+
+claim = {"chatgpt_user_id": "user-test", "chatgpt_plan_type": "k12"}
+write_json(sys.argv[1], {"tokens": {"account_id": "ws-test", "id_token": jwt({"https://api.openai.com/auth": claim})}})
+PY
+limits='{"planType":"unknown","primary":{"usedPercent":40,"windowDurationMins":300}}'
+record=$(run_collector "$home" codex CODEX_RATE_LIMITS="$limits" CODEX_PLAN=unknown)
+expect_jq "Codex names the file login's plan when neither RPC knows it" '[.tierLabel, .limits[0].percent]' '["K12",0.4]' "$record"
+record=$(run_collector "$home" codex CODEX_RATE_LIMITS="$limits" CODEX_PLAN=pro)
+expect_jq "Codex prefers a plan named by account/read to the login claim" '.tierLabel' '"Pro 200"' "$record"
+record=$(run_collector "$home" codex CODEX_RATE_LIMITS="$limits" CODEX_PLAN=unknown CODEX_ACCESS_TOKEN=other-login)
+expect_jq "Codex does not use the file login's plan for an injected token" '.tierLabel' '"unknown"' "$record"
+
 # ------------------------------------------------------------------ harness
 
 # run_collector carries the caller's TZ into its bare environment. In a zone
