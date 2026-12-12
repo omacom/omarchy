@@ -152,6 +152,10 @@ hl.on("hyprland.start", function()
   M.apply(false)
 end)
 
+-- Hyprland updates its own environment while loading, but exports to
+-- activation services only after the configuration has finished loading.
+hl.on("config.reloaded", M.update_gdk_scale)
+
 hl.on("monitor.added", function(monitor)
   M.apply(false, monitor and monitor.name)
 end)

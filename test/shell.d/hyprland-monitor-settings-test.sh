@@ -161,6 +161,9 @@ check(#applied == 0 and env.GDK_SCALE == "1", "uses 1x without changing the moni
 monitors[1].scale = 2
 handlers["hyprland.start"]()
 check(env.GDK_SCALE == "2", "uses the actual scale once Hyprland starts")
+monitors[1].scale = 3
+if handlers["config.reloaded"] then handlers["config.reloaded"]() end
+check(activation_scale == "3", "exports the new scale after a config reload")
 plug("DP-1", "External", { scale = 1.25 })
 handlers["monitor.added"]({ name = "DP-1" })
 check(env.GDK_SCALE == "1", "uses the lowest scale when an unsaved monitor arrives")
