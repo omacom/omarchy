@@ -306,6 +306,8 @@ SH
 cat >"$mock_bin/pgrep" <<'SH'
 #!/bin/bash
 [[ -z $OMARCHY_TEST_STUCK ]] && grep -q '^pkill' "$OMARCHY_TEST_SYSTEMCTL" 2>/dev/null && exit 1
+# Named, the browser is found only by a pattern that matches its process name.
+[[ -z $OMARCHY_TEST_COMM || $OMARCHY_TEST_COMM =~ ^(${!#})$ ]] || exit 1
 [[ ${OMARCHY_TEST_MAINPID:-4242} != 0 ]] && echo "${OMARCHY_TEST_MAINPID:-4242}"
 SH
 cat >"$mock_bin/pkill" <<'SH'
@@ -364,6 +366,7 @@ runs_browser() { # <clients-json> <browser-pids>
 runs_browser '[{"pid": 777, "class": "firefox"}]' 777 || fail "a browser window outside the prewarm counts as open"
 runs_browser '[{"pid": 1, "class": "Alacritty"}]' 777 && fail "a running browser with no windows doesn't count as open"
 runs_browser '[{"pid": 1, "class": "Alacritty"}]' 0 && fail "no browser running doesn't count as open"
+OMARCHY_TEST_COMM=helium runs_browser '[{"pid": 777, "class": "helium"}]' 777 || fail "a Helium window counts as open"
 pass "any browser's windows count as open"
 
 # Forced, as after installing a browser extension someone agreed to restart
