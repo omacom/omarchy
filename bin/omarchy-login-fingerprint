@@ -1,0 +1,39 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when the login screen asked PAM for the fingerprint reader
+# omarchy:hidden=true
+
+# pam_exec runs this as root from etc/pam.d/omarchy-login, before pam_fprintd.
+# greetd's PAM is one conversation, one module at a time, and nothing cuts a
+# scan short, so the login screen (default/splash/ui/greeter.qml) holds two
+# kinds of conversation: one that listens for a fingerprint and ends there,
+# match or not, and one that goes straight to the password. It says which by
+# leaving this file in the greeter's runtime directory, or taking it away.
+#
+# Any other greeter leaves no file and gets the password alone, as before. The
+# file only asks for the reader: a conversation that listens never reaches the
+# password, so pam_unix (and faillock) never see one abandoned to scan again.
+# Without pam_fprintd or a print enrolled for PAM_USER, or with the lid shut,
+# there is nothing to listen with, so the password is asked at once.
+
+PATH=/usr/bin
+
+flag=${OMARCHY_LOGIN_FINGERPRINT_FLAG:-}
+owner=
+if [[ -z $flag ]]; then
+  # omarchy-system-login runs the login screen as greeter.
+  owner=$(id -u greeter 2>/dev/null) || exit 1
+  flag=/run/user/$owner/omarchy-login-fingerprint
+fi
+
+[[ -f $flag && ! -L $flag ]] || exit 1
+[[ -z $owner || $(stat -c %u -- "$flag") == "$owner" ]] || exit 1
+
+[[ -e ${OMARCHY_PAM_FPRINTD:-/usr/lib/security/pam_fprintd.so} ]] || exit 1
+
+# fprintd keeps each user's prints under their name, a reader's on-chip ones
+# too (omarchy-security-fingerprint --disable deletes them there).
+prints=${OMARCHY_FPRINT_STORE:-/var/lib/fprint}/${PAM_USER:-}
+[[ -n ${PAM_USER:-} && $PAM_USER != */* && -n $(find "$prints" -type f -print -quit 2>/dev/null) ]] || exit 1
+
+! "${OMARCHY_LAPTOP_CLOSED:-/usr/bin/omarchy-hw-laptop-closed}"

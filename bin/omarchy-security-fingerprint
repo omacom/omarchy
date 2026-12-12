@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Set up fingerprint authentication for sudo, polkit, and lock screen, or remove it
+# omarchy:summary=Set up fingerprint authentication for login, sudo, polkit, and lock screen, or remove it
 # omarchy:args=[--terminal|--active|--disable]
 # omarchy:requires-sudo=true
 
@@ -219,7 +219,7 @@ setup_fingerprint() {
         exit 1
       fi
       echo -e "\e[32m\nPerfect! Fingerprint authentication is now configured.\e[0m"
-      echo "You can use your fingerprint for sudo, polkit, and lock screen (Super + Ctrl + L)."
+      echo "You can use your fingerprint to log in, and for sudo, polkit, and lock screen (Super + Ctrl + L)."
     else
       echo -e "\e[31m\nVerification failed. You may want to try enrolling again.\e[0m"
       exit 1
