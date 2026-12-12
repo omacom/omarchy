@@ -74,8 +74,8 @@ grok) provider="grok"; name="Grok"; app="Grok Build"; site="x.ai"; home_env="GRO
 # A Gemini subscription is signed in to through Antigravity, its harness.
 agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; login_command=(agy acp --login) ;;
 muse) provider="muse"; name="Muse"; app="Muse Code"; login_command=(muse login) ;;
-# One OpenCode Console sign-in covers Zen and Go.
-opencode) provider="opencode"; name="OpenCode"; app="OpenCode"; login_command=(opencode auth login opencode --method device) ;;
+# OpenCode Go uses a Console API key rather than OpenCode's device login.
+opencode) provider="opencode"; name="OpenCode Go"; app="OpenCode";;
 copilot) provider="copilot"; name="Copilot"; app="GitHub Copilot"; login_command=(copilot login) ;;
 cursor | cursor-agent) provider="cursor"; harness="cursor-agent"; name="Cursor"; app="Cursor CLI"; login_command=(cursor-agent login) ;;
 # Pay as you go, with OpenCode's id for each: Fireworks and OpenRouter, and
@@ -394,6 +394,113 @@ key_login() {
     '[{id: $id, integrationID: $provider, label: $label, active: true, value: {type: "key", key: env.KEY}}]' |
     opencode auth import >/dev/null 2>&1 && opencode auth switch "$opencode_provider" "$id" >/dev/null 2>&1
 }
+
+# OpenCode Go has no login command: a Go workspace's Console API key is
+# checked against the gateway before it lands in OpenCode's credential stores.
+# One key per machine; re-running replaces it. The Console page opens in the
+# normal browser, where the user is already signed in.
+if [[ $provider == "opencode" ]]; then
+  console_url="https://opencode.ai/console"
+  if [[ $events == "true" ]]; then
+    printf '@@omarchy key %s\n' "$(omarchy-i18n agents.apiKeyHint "$name")"
+  fi
+  say "$(omarchy-i18n agents.goConsoleOpened)"
+  # The panel lifts the first URL out of the output for its reopen link.
+  echo "$console_url"
+  omarchy-launch-browser "$console_url" >/dev/null 2>&1 &
+
+  # The key is never taken as an argument: it would be visible to another
+  # local user for this script's lifetime. The panel writes stdin; a terminal
+  # gets a password prompt instead.
+  [[ -z $label ]] || fail "$(omarchy-i18n agents.goKeyNotArg)"
+  if [[ $events == "true" ]]; then
+    read -r key || fail "$(omarchy-i18n agents.loginUnfinished)"
+  elif [[ -t 0 ]]; then
+    key=$(gum input --password --placeholder "oc_sk_…" --prompt "OpenCode Go API key: ") || exit 130
+  else
+    read -r key || fail "$(omarchy-i18n agents.loginUnfinished)"
+  fi
+  key=${key//[[:space:]]/}
+  [[ -n $key ]] || fail "$(omarchy-i18n agents.loginUnfinished)"
+
+  say "$(omarchy-i18n agents.goCheckingKey)"
+  # The key never enters a child process's arguments: curl reads it from a
+  # private header file instead.
+  header_file=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-go-auth.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
+  printf 'Authorization: Bearer %s\n' "$key" >"$header_file" || fail "$(omarchy-i18n agents.homeFailed)"
+  status=$(curl -sS -o /dev/null -w "%{http_code}" -m 15 \
+    -H @"$header_file" -H "Accept: application/json" \
+    "https://opencode.ai/inference/go/v1/usage" 2>/dev/null) || status="000"
+  if [[ $status == "404" ]]; then
+    status=$(curl -sS -o /dev/null -w "%{http_code}" -m 15 \
+      -H @"$header_file" -H "Accept: application/json" \
+      "https://opencode.ai/zen/go/v1/usage" 2>/dev/null) || status="000"
+  fi
+  rm -f "$header_file"
+  case "$status" in
+  200) ;;
+  401) fail "$(omarchy-i18n agents.goKeyRejected)" ;;
+  403) fail "$(omarchy-i18n agents.goKeyNoSubscription)" ;;
+  *) fail "$(omarchy-i18n agents.goKeyUnreachable)" ;;
+  esac
+
+  # The collector prefers the active V2 database credential, then auth.json,
+  # so replace both. Make an existing database private before inserting a key.
+  auth_dir="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"
+  mkdir -p "$auth_dir" || fail "$(omarchy-i18n agents.homeFailed)"
+  OPENCODE_AUTH_DIR="$auth_dir" OPENCODE_GO_KEY="$key" OPENCODE_DB_NAME="${OPENCODE_DB:-}" python3 - <<'EOF' || fail "$(omarchy-i18n agents.homeFailed)"
+import json, os, sqlite3, tempfile, time
+from pathlib import Path
+
+auth_dir = Path(os.environ["OPENCODE_AUTH_DIR"])
+auth_file = auth_dir / "auth.json"
+try:
+    auth = json.loads(auth_file.read_text())
+    if not isinstance(auth, dict):
+        auth = {}
+except (OSError, json.JSONDecodeError):
+    auth = {}
+auth["opencode-go"] = {"type": "api", "key": os.environ["OPENCODE_GO_KEY"]}
+fd, tmp = tempfile.mkstemp(prefix="auth.json.", dir=auth_dir)
+try:
+    with os.fdopen(fd, "w") as handle:
+        json.dump(auth, handle, indent=2)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, auth_file)
+finally:
+    Path(tmp).unlink(missing_ok=True)
+
+store_name = os.environ.get("OPENCODE_DB_NAME", "").strip()
+store_path = Path(store_name).expanduser() if store_name else None
+if store_path is not None and not store_path.is_absolute():
+    store_path = auth_dir / store_path
+if store_path is None:
+    normal, legacy = auth_dir / "opencode.db", auth_dir / "opencode-v2.db"
+    store_path = legacy if not normal.is_file() and legacy.is_file() else normal
+store_path.parent.mkdir(parents=True, exist_ok=True)
+store_fd = os.open(store_path, os.O_RDWR | os.O_CREAT, 0o600)
+try:
+    os.fchmod(store_fd, 0o600)
+finally:
+    os.close(store_fd)
+with sqlite3.connect(store_path) as conn:
+    conn.execute("CREATE TABLE IF NOT EXISTS credential (id text PRIMARY KEY, integration_id text, label text NOT NULL, value text NOT NULL, connector_id text, method_id text, active integer, time_created integer NOT NULL, time_updated integer NOT NULL)")
+    now_ms = int(time.time() * 1000)
+    conn.execute("UPDATE credential SET active = 0 WHERE integration_id = 'opencode-go' AND active = 1")
+    conn.execute(
+        "INSERT INTO credential (id, integration_id, label, value, connector_id, method_id, active, time_created, time_updated) VALUES (?, 'opencode-go', 'OpenCode Go', ?, NULL, NULL, 1, ?, ?)",
+        ("omarchy-go-%d" % now_ms, json.dumps({"type": "key", "key": os.environ["OPENCODE_GO_KEY"]}), now_ms, now_ms),
+    )
+EOF
+
+  omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
+  default_if_unset "$provider"
+  finish "$(omarchy-i18n agents.signedIn "$name")" ready
+  exit 0
+fi
 
 # One sign-in, where the CLI always keeps it, through your normal browser:
 # adding it and signing in again are the same login. The CLI's whole output
