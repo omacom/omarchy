@@ -22,14 +22,18 @@ if [[ $print_rows == "true" ]]; then
     "$HOME/.local/state/omarchy/current/theme/backgrounds" \
     "$HOME/.config/omarchy/backgrounds/$theme_name"
 else
-  omarchy-menu-images \
-    --selected "$current_background" \
-    "$HOME/.local/state/omarchy/current/theme/backgrounds" \
-    "$HOME/.config/omarchy/backgrounds/$theme_name"
+  selected=$(
+    omarchy-menu-images \
+      --selected "$current_background" \
+      "$HOME/.local/state/omarchy/current/theme/backgrounds" \
+      "$HOME/.config/omarchy/backgrounds/$theme_name"
+  )
   status=$?
 
   if (( status == 3 )); then
     omarchy-notification-send "$(omarchy-i18n theme.noBackground)" -t 2000
+  elif [[ -n $selected ]]; then
+    omarchy-theme-bg-set "$selected"
   fi
 
   exit "$status"
