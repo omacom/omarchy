@@ -1,0 +1,212 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Shared helpers for managing user app icons (source this, don't run it).
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "omarchy-user-icon-functions is an internal function library." >&2
+  exit 64
+fi
+
+: "${ICON_DIR:=$HOME/.local/share/icons/hicolor/256x256/apps}"
+: "${OLD_ICON_DIR:=$HOME/.local/share/applications/icons}"
+
+safe_icon_name() {
+  local raw="$1"
+  local fallback_prefix="${2:-}"
+  local name
+
+  name=$(printf '%s\n' "$raw" \
+    | tr '[:upper:]' '[:lower:]' \
+    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+  if [[ -n $name ]]; then
+    printf '%s\n' "$name"
+  elif [[ -n $fallback_prefix ]]; then
+    printf '%s-%s\n' "$fallback_prefix" "$(printf '%s' "$raw" | sha256sum | cut -c1-12)"
+  fi
+}
+
+icon_name_from_ref() {
+  local ref="$1"
+  local fallback_prefix="${2:-}"
+  local name
+
+  name=$(basename -- "$ref")
+  if [[ $name == *.* ]]; then
+    safe_icon_name "${name%.*}" "$fallback_prefix"
+  else
+    printf '%s\n' "$name"
+  fi
+}
+
+user_icon_extension() {
+  local base="${1##*/}"
+
+  if [[ $base == *.* && -n ${base%.*} && -n ${base##*.} ]]; then
+    printf '%s\n' "${base##*.}"
+  else
+    printf 'png\n'
+  fi
+}
+
+install_user_icon() {
+  local source="$1"
+  local name="$2"
+  local ext dest
+
+  ext=$(user_icon_extension "$source")
+  dest="$ICON_DIR/$name.$ext"
+  mkdir -p "$ICON_DIR"
+  if [[ ! $source -ef $dest ]]; then
+    cp -- "$source" "$dest"
+  fi
+  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  printf '%s\n' "$name.$ext"
+}
+
+system_app_icon_exists() {
+  local name="$1"
+  local user_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+  local data_dir pattern
+  local -a data_dirs
+
+  [[ -n $name ]] || return 1
+  pattern=${name//\\/\\\\}
+  pattern=${pattern//\*/\\*}
+  pattern=${pattern//\?/\\?}
+  pattern=${pattern//\[/\\[}
+  IFS=: read -r -a data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for data_dir in "${data_dirs[@]}"; do
+    [[ -n $data_dir && -d $data_dir/icons/hicolor ]] || continue
+    [[ $data_dir -ef $user_data_dir || $data_dir -ef "$HOME/.local/share" ]] && continue
+    if [[ -n $(find -L "$data_dir/icons/hicolor" -type f -path '*/apps/*' \( -name "$pattern.svg" -o -name "$pattern.png" \) -print -quit 2>/dev/null) ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+remove_replaced_user_icons() {
+  local name="$1" keep="$2" selected="$3" desktop="$4" desktop_dir="$5"
+
+  # Keep the previous file when the reinstall did not supply an icon the launcher can load.
+  if [[ -n $keep ]]; then
+    [[ $keep == *.png || $keep == *.svg ]] && [[ $(file -Lb --mime-type -- "$ICON_DIR/$keep") == image/* ]] || return 0
+  elif ! system_app_icon_exists "$selected"; then
+    return 0
+  fi
+  remove_stale_user_icons "$name" "$keep" "$desktop" "$desktop_dir"
+}
+
+icon_referenced_by_other_launcher() {
+  local icon_name="$1"
+  local icon_file="$2"
+  local current_desktop="${3:-}"
+  local desktop_dir="${4:-${DESKTOP_DIR:-$HOME/.local/share/applications}}"
+  local icon_base="${icon_file##*/}"
+  local icon_stem="${icon_base%.*}"
+  local user_data_dir="${XDG_DATA_HOME:-$HOME/.local/share}"
+  local system_fallback=""
+  local desktop line icon_val data_dir
+  local -a data_dirs desktop_dirs=()
+
+  desktop_dir="${desktop_dir%/}"
+  [[ -n $desktop_dir ]] || desktop_dir="/"
+  [[ -d $desktop_dir ]] && desktop_dirs+=("$desktop_dir")
+  IFS=: read -r -a data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for data_dir in "$HOME/.local/share" "$user_data_dir" "${data_dirs[@]}"; do
+    if [[ -n $data_dir && -d $data_dir/applications && ! $data_dir/applications -ef $desktop_dir ]]; then
+      desktop_dirs+=("$data_dir/applications")
+    fi
+  done
+  (( ${#desktop_dirs[@]} > 0 )) || return 1
+
+  while IFS= read -r -d '' desktop; do
+    [[ -f $desktop && -r $desktop ]] || continue
+    if [[ -n $current_desktop && ( $desktop == "$current_desktop" || $desktop -ef $current_desktop ) ]]; then
+      continue
+    fi
+    while IFS= read -r line || [[ -n $line ]]; do
+      line=${line%$'\r'}
+      [[ $line == Icon=* ]] || continue
+      icon_val="${line#Icon=}"
+      [[ $icon_val == "$icon_file" || $icon_val == "$icon_base" || ( $icon_val == /* && $icon_val -ef $icon_file ) ]] && return 0
+      [[ -n $icon_val && ( $icon_val == "$icon_name" || $icon_val == "$icon_stem" ) ]] || continue
+      [[ $desktop == "$desktop_dir/"* || $desktop == "$HOME/.local/share/applications/"* || $desktop == "$user_data_dir/applications/"* ]] && return 0
+
+      # System launchers with a bundled icon can still resolve it after cleanup.
+      if [[ -z $system_fallback ]]; then
+        system_fallback=no
+        system_app_icon_exists "$icon_val" && system_fallback=yes
+      fi
+      [[ $system_fallback == no ]] && return 0
+    done <"$desktop"
+  done < <(find -H "${desktop_dirs[@]}" -name '*.desktop' -print0 2>/dev/null)
+
+  return 1
+}
+
+user_icon_cleanup_candidate() {
+  # Earlier downloads could leave non-image data in the PNG path they owned.
+  [[ $1 == *.png || $(file -Lb --mime-type -- "$1") == image/* ]]
+}
+
+remove_stale_user_icons() {
+  local name="$1"
+  local keep="${2:-}"
+  local current_desktop="${3:-}"
+  local desktop_dir="${4:-${DESKTOP_DIR:-$HOME/.local/share/applications}}"
+  local file base stem
+  local removed=false
+
+  [[ -n $name && $name != */* && $name != "." && $name != ".." ]] || return 0
+  [[ -d $ICON_DIR ]] || return 0
+
+  for file in "$ICON_DIR/$name".*; do
+    [[ -f $file || -L $file ]] || continue
+    base="${file##*/}"
+    stem="${base%.*}"
+    [[ $stem == "$name" ]] || continue
+    [[ -n $keep && $base == "$keep" ]] && continue
+    user_icon_cleanup_candidate "$file" || continue
+    if icon_referenced_by_other_launcher "$name" "$file" "$current_desktop" "$desktop_dir"; then
+      continue
+    fi
+    rm -f "$file"
+    removed=true
+  done
+
+  if [[ $removed == "true" ]]; then
+    gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  fi
+}
+
+remove_user_app_icons() {
+  local app_name="$1"
+  local icon_name="$2"
+  local desktop_dir="${3:-${DESKTOP_DIR:-$HOME/.local/share/applications}}"
+  local file base stem
+
+  if [[ -n $icon_name ]]; then
+    remove_stale_user_icons "$icon_name" "" "" "$desktop_dir"
+  fi
+
+  if [[ -n $app_name && $app_name != */* && $app_name != "." && $app_name != ".." ]]; then
+    if [[ $app_name != "$icon_name" ]]; then
+      remove_stale_user_icons "$app_name" "" "" "$desktop_dir"
+    fi
+    if [[ -d $OLD_ICON_DIR ]]; then
+      for file in "$OLD_ICON_DIR/$app_name".*; do
+        [[ -f $file || -L $file ]] || continue
+        base="${file##*/}"
+        stem="${base%.*}"
+        [[ $stem == "$app_name" ]] || continue
+        user_icon_cleanup_candidate "$file" || continue
+        if icon_referenced_by_other_launcher "$app_name" "$file" "" "$desktop_dir"; then
+          continue
+        fi
+        rm -f "$file"
+      done
+    fi
+  fi
+}

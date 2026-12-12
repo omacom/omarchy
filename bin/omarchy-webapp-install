@@ -6,12 +6,9 @@
 set -e
 
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+DESKTOP_DIR="$HOME/.local/share/applications"
 
-safe_icon_name() {
-  printf '%s\n' "$1" \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
-}
+source "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/omarchy-user-icon-functions"
 
 require_plain_name() {
   # The name becomes a filename. A slash would turn it into directory levels, so
@@ -23,30 +20,6 @@ require_plain_name() {
     echo "App name cannot contain '/': $1"
     exit 1
   fi
-}
-
-icon_name_from_ref() {
-  local ref="$1"
-  local name
-  name=$(basename "$ref")
-
-  if [[ $name == *.* ]]; then
-    safe_icon_name "${name%.*}"
-  else
-    printf '%s\n' "$name"
-  fi
-}
-
-install_user_icon() {
-  local source="$1"
-  local name="$2"
-  local ext="${source##*.}"
-
-  [[ $ext == "$source" ]] && ext="png"
-  mkdir -p "$ICON_DIR"
-  cp "$source" "$ICON_DIR/$name.$ext"
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
-  printf '%s\n' "$name"
 }
 
 download_icon() {
@@ -136,6 +109,8 @@ desktop_exec_arg() {
   printf '"%s"' "$escaped"
 }
 
+USER_ICON_FILE=""
+
 if (( $# < 3 )); then
   echo -e "\e[32m$(omarchy-i18n webapp.intro)\n\e[0m"
   APP_NAME=$(gum input --prompt "$(omarchy-i18n tui.namePrompt)" --placeholder "$(omarchy-i18n webapp.namePlaceholder)")
@@ -149,6 +124,7 @@ if (( $# < 3 )); then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
   if fetch_site_icon "$APP_URL" "$ICON_DIR/$ICON_VALUE.png"; then
     gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+    USER_ICON_FILE="$ICON_VALUE.png"
     ICON_REF="$ICON_VALUE"
   else
     ICON_REF=$(gum input --prompt "$(omarchy-i18n tui.iconPrompt)" --placeholder "$(omarchy-i18n webapp.iconPlaceholder)")
@@ -182,6 +158,7 @@ if [[ -z $ICON_REF ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  USER_ICON_FILE="$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ $ICON_REF =~ ^https?:// ]]; then
   ICON_VALUE=$(safe_icon_name "$APP_NAME")
@@ -190,9 +167,11 @@ elif [[ $ICON_REF =~ ^https?:// ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
+  USER_ICON_FILE="$ICON_VALUE.png"
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
-  ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
+  ICON_VALUE=$(safe_icon_name "$APP_NAME")
+  USER_ICON_FILE=$(install_user_icon "$ICON_REF" "$ICON_VALUE")
 else
   # Bundled Omarchy icons are package-owned under /usr/share/icons/hicolor.
   # Accept either "HEY" or the historical "HEY.png" argument form.
@@ -209,7 +188,6 @@ else
 fi
 
 # Create application .desktop file
-DESKTOP_DIR="$HOME/.local/share/applications"
 DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
 mkdir -p "$DESKTOP_DIR"
 
@@ -242,6 +220,7 @@ if [[ -n $APP_URL ]]; then
 fi
 
 chmod +x "$DESKTOP_FILE"
+remove_replaced_user_icons "$(safe_icon_name "$APP_NAME")" "$USER_ICON_FILE" "$ICON_VALUE" "$DESKTOP_FILE" "$DESKTOP_DIR"
 
 if [[ $INTERACTIVE_MODE == "true" ]]; then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"
