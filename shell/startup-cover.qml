@@ -17,38 +17,13 @@ import qs.Commons as Commons
 ShellRoot {
   id: root
 
-  // Where the boot splash's bar was as it was stopped (default/splash/stop), or
-  // "none" where it showed no bar, and then this shows none. Without either, as
-  // after the login screen, the bar starts empty, as the splash's does after
-  // Enter.
-  readonly property string splashBar: String(splashProgress.text() || "").trim()
-  readonly property bool plymouthHandoff: String(plymouthStateFile.text() || "").trim().length > 0
-  readonly property bool barShown: !setupPicture && splashBar !== "none"
-
   // The first login after first-boot setup comes from setup's last frame, not
   // from the splash: the picture setup painted as it finished, which this shows
-  // in place of the logo and bar (omarchy-provision-owner, omarchy-launch-shell).
+  // in place of the logo (omarchy-provision-owner, omarchy-launch-shell).
   readonly property string setupPicture: Quickshell.env("OMARCHY_STARTUP_COVER_IMAGE") || ""
-  readonly property real startProgress: Math.min(Math.max(Number(splashBar) || 0, 0), 0.95)
-  readonly property real fakeTarget: Math.max(startProgress, 0.90)
-  // Fake progress, as nothing reports how far startup has got: from rest at
-  // startProgress it picks up within half a second, then slows as it nears
-  // 90% (or holds startProgress if already above it), which only the reveal
-  // passes.
-  readonly property real fakeProgress: {
-    const t = clock.elapsedTime / 0.4
-    return startProgress + (fakeTarget - startProgress) * (1 - (1 + t) * Math.exp(-t))
-  }
-  // How far the reveal has filled the rest of the bar (non-TTFX fallback) and
-  // the explicit reveal progress for the two-stage TTFX finish (glide to 90%,
-  // crisp 90% -> 100% right into the reverse dissolve).
-  property real finish: 0
-  property real revealProgress: 0
-  property bool ttfxBarFinishing: false
-  readonly property real progress: ttfxBarFinishing ? revealProgress : (fakeProgress + (1 - fakeProgress) * finish)
-  property real coverOpacity: 1
+  readonly property bool plymouthHandoff: String(plymouthStateFile.text() || "").trim().length > 0
   property real logoOpacity: 1
-  property real barOpacity: 1
+  property real coverOpacity: 1
   property string logoPhase: "settled"
   property bool ttfxActive: false
   property bool revealing: false
@@ -56,7 +31,6 @@ ShellRoot {
   property bool fadeDone: false
 
   function beginTtfxReverse() {
-    barOpacity = 0
     logoPhase = "reverse"
     ttfxBackdropFade.start()
     reverseFallback.start()
@@ -67,17 +41,7 @@ ShellRoot {
     if (revealing) return
     revealing = true
     if (ttfxActive && !setupPicture && !Style.reduceMotion) {
-      if (barShown) {
-        revealProgress = Math.min(Math.max(fakeProgress, startProgress), 0.99)
-        ttfxBarFinishing = true
-        barTo90.to = Math.max(revealProgress, 0.90)
-        barTo90.duration = revealProgress < 0.90
-          ? Style.duration(Math.min(280, Math.max(150, Math.round((0.90 - revealProgress) * 700))))
-          : 0
-        barFinish.start()
-      } else {
-        beginTtfxReverse()
-      }
+      beginTtfxReverse()
     } else {
       reveal.start()
     }
@@ -97,7 +61,10 @@ ShellRoot {
   }
 
   function maybeQuitReveal() {
-    if (reverseDone && fadeDone) Qt.quit()
+    if (reverseDone && fadeDone) {
+      quitFallback.stop()
+      Qt.quit()
+    }
   }
 
   // The mode and scale ("W H SCALE") the boot splash used while drawing on a
@@ -139,14 +106,6 @@ ShellRoot {
   }
 
   FileView {
-    id: splashProgress
-    path: "/run/omarchy-splash-progress"
-    blockLoading: true
-    watchChanges: false
-    printErrors: false
-  }
-
-  FileView {
     id: splashScaleFile
     path: "/run/omarchy-splash-scale"
     blockLoading: true
@@ -162,34 +121,16 @@ ShellRoot {
     printErrors: false
   }
 
-  FrameAnimation {
-    id: clock
-    running: !Style.reduceMotion
-  }
-
-  SequentialAnimation {
-    id: barFinish
-
-    NumberAnimation {
-      id: barTo90
-      target: root
-      property: "revealProgress"
-      to: 0.90
-      duration: Style.duration(260)
-      easing.type: Easing.Bezier
-      easing.bezierCurve: Style.easeOut
+  Socket {
+    id: oweIntroPlaySocket
+    path: (Quickshell.env("XDG_RUNTIME_DIR") || "") + "/owe/owed.sock"
+    onConnectedChanged: {
+      if (connected) {
+        write("{\"cmd\":\"intro-play\"}\n")
+        flush()
+        connected = false
+      }
     }
-
-    NumberAnimation {
-      target: root
-      property: "revealProgress"
-      to: 1.0
-      duration: Style.duration(160)
-      easing.type: Easing.Bezier
-      easing.bezierCurve: Style.easeOut
-    }
-
-    onFinished: root.beginTtfxReverse()
   }
 
   SequentialAnimation {
@@ -197,6 +138,10 @@ ShellRoot {
 
     PauseAnimation {
       duration: Style.duration(60)
+    }
+
+    ScriptAction {
+      script: oweIntroPlaySocket.connected = true
     }
 
     NumberAnimation {
@@ -228,28 +173,26 @@ ShellRoot {
 
     NumberAnimation {
       target: root
-      property: "finish"
-      to: 1
-      duration: root.barShown ? Style.duration(200) : 0
-      easing.type: Easing.OutQuad
+      property: "logoOpacity"
+      to: 0
+      duration: root.setupPicture ? 0 : Style.duration(160)
+      easing.type: Easing.OutCubic
     }
 
-    ParallelAnimation {
-      NumberAnimation {
-        target: root
-        property: "coverOpacity"
-        to: 0
-        duration: Style.duration(250)
-        easing.type: Easing.OutCubic
-      }
+    PauseAnimation {
+      duration: root.setupPicture ? 0 : Style.duration(40)
+    }
 
-      NumberAnimation {
-        target: root
-        property: "logoOpacity"
-        to: 0
-        duration: Style.duration(250)
-        easing.type: Easing.OutCubic
-      }
+    ScriptAction {
+      script: oweIntroPlaySocket.connected = true
+    }
+
+    NumberAnimation {
+      target: root
+      property: "coverOpacity"
+      to: 0
+      duration: Style.duration(280)
+      easing.type: Easing.OutCubic
     }
 
     ScriptAction {
@@ -326,11 +269,12 @@ ShellRoot {
         Loader {
           id: logo
           active: !root.setupPicture
+          layer.enabled: !root.ttfxActive
           // When handing off from Plymouth (ttfx-plymouth.so), match Plymouth's
           // exact 162x20 geometry (827px container -> integer cellHeight 10*dpr
           // at y = floor((H - h) * 9 / 20)) so there is zero shift before the
-          // reverse dissolve. On omarchy-splash boots, keep Splash.qml's 810px
-          // centered geometry.
+          // reverse dissolve. On omarchy-splashd boots, keep the 810px centered
+          // geometry.
           width: root.plymouthHandoff
             ? Math.min(827 * cover.splashUnit, Math.max(0, parent.width - 80))
             : Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
@@ -349,55 +293,9 @@ ShellRoot {
             item.reverseDuration = Qt.binding(() => Style.duration(280))
             if (item.ttfxReady) root.ttfxActive = true
             item.ttfxReadyChanged.connect(() => {
-              if (item && item.ttfxReady) root.ttfxActive = true
+              if (logo.item && logo.item.ttfxReady) root.ttfxActive = true
             })
             item.reverseFinished.connect(() => root.onLogoReversed())
-          }
-        }
-
-        Item {
-          visible: root.barShown && root.barOpacity > 0
-          opacity: root.barOpacity
-          width: 300 * cover.splashUnit
-          height: 10 * cover.splashUnit
-          x: Math.round((parent.width - width) / 2)
-          y: logo.y + logo.height + ((root.plymouthHandoff ? 24 : 40) + (48 - 10) / 2) * cover.splashUnit
-
-          Image {
-            id: plymouthBox
-            anchors.fill: parent
-            visible: root.plymouthHandoff && status === Image.Ready && plymouthBar.status === Image.Ready
-            source: root.plymouthHandoff ? Util.fileUrl("/usr/share/plymouth/themes/omarchy/progress_box.png") : ""
-            smooth: false
-            cache: false
-          }
-
-          Item {
-            visible: plymouthBox.visible
-            width: Math.max(1, Math.round(300 * root.progress)) * cover.splashUnit
-            height: parent.height
-            clip: true
-
-            Image {
-              id: plymouthBar
-              width: parent.parent.width
-              height: parent.parent.height
-              source: root.plymouthHandoff ? Util.fileUrl("/usr/share/plymouth/themes/omarchy/progress_bar.png") : ""
-              smooth: false
-              cache: false
-            }
-          }
-
-          Rectangle {
-            anchors.fill: parent
-            visible: !plymouthBox.visible
-            color: Qt.tint(Commons.Color.splashBackground, Qt.alpha(Commons.Color.splashForeground, 0.1))
-
-            Rectangle {
-              width: Math.max(1, Math.round(300 * root.progress)) * cover.splashUnit
-              height: parent.height
-              color: Commons.Color.splashForeground
-            }
           }
         }
       }

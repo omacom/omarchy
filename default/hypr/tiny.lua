@@ -6,10 +6,12 @@
 -- background, the logo with TINY beneath it in the theme's colors
 -- (omarchy-theme-set-tiny, from tiny.pam, made with ImageMagick from the
 -- Omarchy font's logo glyph) and a status bar (omarchy-tiny-status: workspaces,
--- clock and battery), plus queued next-boot work; drive automount and user
--- start-ups stay off. Super+Space opens
--- omarchy-tiny-launcher, a bar typed into over the status bar that starts
--- apps, runs omarchy commands, reboots, shuts down, logs out and leaves Tiny.
+-- clock and battery), plus queued next-boot work and the power profile for AC
+-- or battery (omarchy-powerprofiles-monitor); drive automount and user
+-- start-ups stay off. On a laptop the display turns off after ten idle minutes.
+-- Super+Space opens omarchy-tiny-launcher, a bar typed into over the status bar
+-- that starts apps, runs omarchy commands, reboots, shuts down, logs out and
+-- leaves Tiny.
 
 local M = {}
 
@@ -19,7 +21,35 @@ function o.tiny()
   return os.getenv("OMARCHY_TINY") == "1"
 end
 
+-- Without the shell nothing turns a laptop's display off, so a minute's tick
+-- counts idle minutes; input.lua's *_enables_dpms turn it back on.
+local function screen_off_when_idle()
+  local idle, last_cursor = 0, hl.get_cursor_pos()
+  hl.on("input.keyboard.key", function() idle = -1 end)
+  hl.timer(function()
+    local cursor = hl.get_cursor_pos()
+    if cursor and last_cursor and (cursor.x ~= last_cursor.x or cursor.y ~= last_cursor.y) then idle = -1 end
+    last_cursor = cursor
+    for _, window in ipairs(hl.get_windows()) do
+      if window.inhibiting_idle then idle = -1 end
+    end
+    -- Lit again by something else, such as a touch or a swipe.
+    if idle >= 10 then
+      for _, monitor in ipairs(hl.get_monitors()) do
+        if monitor.dpms_status then idle = -1 end
+      end
+    end
+    idle = idle + 1
+    if idle == 10 then hl.dispatch(hl.dsp.dpms({ action = "disable" })) end
+  end, { timeout = 60 * 1000, type = "repeat" })
+end
+
 if o.tiny() then
+  -- default/uwsm/default sets it at login when the machine has a battery.
+  if os.getenv("OMARCHY_TINY_BATTERY") == "1" then
+    screen_off_when_idle()
+  end
+
   -- Tiny has no shell to take global shortcuts, so bindings run their commands
   -- directly (volume and brightness keys still work, without the OSD).
   o.shell_shortcuts = false
@@ -50,6 +80,9 @@ if o.tiny() then
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("omarchy-theme-set-tiny")
     hl.exec_cmd(o.launch("omarchy-tiny-status"))
+    -- The shell switches the power profile between AC and battery; Tiny has
+    -- no shell, so a small UPower watcher does it.
+    hl.exec_cmd(o.launch("omarchy-powerprofiles-monitor"))
   end)
 end
 
