@@ -14,7 +14,7 @@ The shell is the notification daemon: `shell/plugins/notifications/Service.qml` 
 | `Security.js` | URL policy, bounds, the sender image path policy, the `omarchy-exec-argv` and glyph checks |
 | `Icons.js` | The names a card's icon may go by: site names, symbolic icons |
 | `Layout.js` | Pure deck layout: rows in, placements out |
-| `Delivery.js` | Quiet rules, ephemeral rules, bar clearance |
+| `Delivery.js` | Quiet rules, flood control, ephemeral rules, bar clearance |
 
 The JS modules also load in Node: `test/shell.d/notifications-test.sh` covers them without a compositor, along with the startup cleanup.
 
@@ -39,7 +39,7 @@ A click tries, in order: the card's `omarchy-exec-argv` command; the sender's `d
 The shell keeps its state in `~/.local/state/omarchy/notifications/` (0700), three JSON files it reads with `FileView` once at startup and rewrites whole:
 
 - `live.json`: the rows on screen, oldest first, put back after a shell restart with a 20s grace (critical ones still wait). At most 100.
-- `history.json`: closed rows, newest first, each with `closed_ts` and `closed_reason`. Capped at 100 entries and 24 hours. Rows whose reason is `silenced` were held back by Do Not Disturb; `fullscreen` marks rows held back while the target display had a fullscreen window.
+- `history.json`: closed rows, newest first, each with `closed_ts` and `closed_reason`. Capped at 100 entries and 24 hours. Rows whose reason is `silenced` were held back by Do Not Disturb; `fullscreen` marks rows held back while the target display had a fullscreen window; `flooded` marks excess rows held back by flood control.
 - `quiet.json`: `{ dnd }`.
 
 A card with the `transient` hint is never written to either file, as the hint asks: it is not put back after a restart and leaves no history when it closes. Its sender sends it again when it still applies, as `omarchy-migrate-notify` does at every login.
@@ -78,6 +78,16 @@ Three kinds of notification get through Do Not Disturb and fullscreen silencing:
 - a detected verification code: it was asked for a moment ago and expires in minutes.
 
 Silenced notifications are recorded in history, so `showHistory` can put them back on screen. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
+
+## Flood control
+
+Each sender gets a per-sender token bucket (`Delivery.floodKey`, `Delivery.floodAdmit`) keyed on `(class, app, source)` with `app` and `source` trimmed and lower-cased. A sender is an app, or for a browser notification a single site (its lifted `source`), so one noisy site does not throttle another site in the same browser or another app. Critical notifications (`urgency` 2) use a separate `critical` class bucket from normal and low notifications (`normal`), so a normal flood cannot block critical alerts from the same sender and vice versa.
+
+Each bucket allows a burst of 10 new cards (`Delivery.FLOOD_BURST`) and refills by 1 every 3 seconds (`Delivery.FLOOD_REFILL_MS`). The check runs after the 100-card live capacity check and after quiet rules. Notifications held back by Do Not Disturb or fullscreen silencing, `replaces_id` updates to a live card, word-for-word duplicate copies within the deduplication window, and verification-code notifications (even when critical) spend no token and are never dropped by flood control.
+
+An excess new notification never reaches the screen: its sender object is closed, it is recorded in `history.json` with `closed_reason` `flooded` unless it is ephemeral (in which case it is dropped), and it increments one daemon-owned summary card per bucket (`flood<md5>`). The summary card stores its count on the row (`flood`) and is translated where it is drawn so a language switch re-renders it; it is always urgency Normal (including for the critical bucket), is never persisted to `live.json` or `history.json`, and is skipped by duplicate matching so a sender cannot hijack it. While a deck is held open, a new summary card waits in the hold queue like any new card (coalescing further excess into its latest count), while a summary card already on screen updates in place. If the summary card is dismissed or expires while more excess arrives, it is left to finish leaving without being revived, and the next excess after it is gone starts a fresh summary card at 1.
+
+Limits: there is no global rate limit across senders beyond the 100 live-card cap, and a sender that renames itself on every notification lands in a fresh bucket each time and is not limited.
 
 ## Appearance
 

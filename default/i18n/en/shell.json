@@ -575,6 +575,10 @@
   "network.wrongPassword": "Wrong password",
   "notifications.copyCode": "Copy code",
   "notifications.copyThisCode": "Copy %1",
+  "notifications.flooded": {
+    "one": "%1 more notification held back",
+    "other": "%1 more notifications held back"
+  },
   "notifications.minutesAgo": "%1m",
   "notifications.noneRecent": "No recent notifications",
   "notifications.redactedBody": "Code hidden",

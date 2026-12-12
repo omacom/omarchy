@@ -61,6 +61,13 @@ Item {
     return locale.toString(then, "ddd")
   }
 
+  function headline() {
+    if (card.redacted) return I18n.t("notifications.redactedSummary")
+    if (card.row.flood > 0)
+      return I18n.tn("notifications.flooded", card.row.flood).arg(I18n.formatNumber(card.row.flood))
+    return String(card.row.summary || "")
+  }
+
   // The card's only duration: crossfades inside its own edges.
   readonly property int fade: Style.duration(150)
 
@@ -207,12 +214,12 @@ Item {
   // back out is a binding loop. hasBody, not bodyBox.visible: Item.visible
   // includes ancestors, and an inactive output must not shrink the measurement.
   readonly property real textBlock:
-      headline.height + (hasBody ? column.spacing + bodyBox.height : 0)
+      headlineRow.height + (hasBody ? column.spacing + bodyBox.height : 0)
 
   // The same block at its two-line height: the icon is centred on this so a
   // body opening on hover does not walk it down the card.
   readonly property real restingBlock:
-      headline.height + (hasBody ? column.spacing + bodyBox.restHeight : 0)
+      headlineRow.height + (hasBody ? column.spacing + bodyBox.restHeight : 0)
 
   // A block shorter than the mark is centred against it, measured at rest.
   readonly property real textOffset: Math.max(0, (thumb.height - restingBlock) / 2)
@@ -420,7 +427,7 @@ Item {
 
         // Title, marks, and when it arrived.
         Item {
-          id: headline
+          id: headlineRow
           width: parent.width
           height: Math.max(title.implicitHeight, rightSide.height)
           opacity: card.contentOpacity
@@ -433,7 +440,7 @@ Item {
             width: Math.max(1, parent.width
                    - (card.rightSideReserved ? rightSide.width + Style.space(8) : 0)
                    - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
-            text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
+            text: card.headline()
             color: Commons.Color.notifications.text
             font.family: "Liberation Sans"
             font.pixelSize: Style.font.title
