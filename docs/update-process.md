@@ -328,7 +328,7 @@ scripts.
    - `omarchy-update-mise` intentionally runs as part of `omarchy update`.
 
 5. **Orphan cleanup stays in the update path for now**
-   - It is prompt-only and never removes packages noninteractively.
+   - The update pipeline passes `-y` to remove any orphans it finds without prompting, in both attended and unattended updates. With non-terminal input or output, a standalone run without `-y` only reports any orphans it finds.
 
 6. **Direct pacman user follow-up is based on actual migration state**
    - Direct `sudo pacman -Syu` no longer uses a fake user-update marker.
