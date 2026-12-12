@@ -671,6 +671,77 @@ grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
 pass "a Fireworks key is saved in OpenCode"
 
+# Z.ai Coding Plan keys import under zai-coding-plan; pay-as-you-go keys stay under zai.
+zai_bin="$test_tmp/zai-bin"
+mkdir -p "$zai_bin"
+cat >"$zai_bin/omarchy-agent-usage-zai" <<'SH'
+#!/bin/bash
+case $ZAI_API_KEY in
+zai_coding) echo '{"usageStatusText":"","tierLabel":"Max","limits":[{"title":"Session (5-hour)","percent":0.1}]}' ;;
+zai_payg) echo '{"usageStatusText":"","tierLabel":"","limits":[]}' ;;
+*) echo '{"usageStatusText":"Sign-in expired"}' ;;
+esac
+SH
+cp "$fireworks_bin/mise" "$zai_bin/mise"
+cat >"$zai_bin/opencode" <<SH
+#!/bin/bash
+if [[ \$1 == "auth" && \$2 == "import" ]]; then
+  jq -r '.[] | "auth import \(.integrationID) \(.value.key)"' >>"$test_tmp/zai-opencode"
+else
+  echo "\$*" >>"$test_tmp/zai-opencode"
+fi
+SH
+chmod +x "$zai_bin"/*
+
+: >"$test_tmp/zai-opencode"
+PATH="$zai_bin:$PATH" omarchy-agent-account-add --events zai <<<"zai_coding" >/dev/null
+grep -q "^auth import zai-coding-plan zai_coding$" "$test_tmp/zai-opencode" &&
+  grep -q "^auth switch zai-coding-plan omarchy-" "$test_tmp/zai-opencode" ||
+  fail "a Z.ai Coding Plan key imports under zai-coding-plan" "$(cat "$test_tmp/zai-opencode")"
+
+: >"$test_tmp/zai-opencode"
+PATH="$zai_bin:$PATH" omarchy-agent-account-add --events zai <<<"zai_payg" >/dev/null
+grep -q "^auth import zai zai_payg$" "$test_tmp/zai-opencode" &&
+  grep -q "^auth switch zai omarchy-" "$test_tmp/zai-opencode" ||
+  fail "a pay-as-you-go Z.ai key imports under zai" "$(cat "$test_tmp/zai-opencode")"
+pass "Z.ai Coding Plan keys import under zai-coding-plan and pay-as-you-go keys under zai"
+
+# omarchy-agent-usage-zai reads zai-coding-plan and zhipuai-coding-plan credentials from OpenCode.
+python3 - "$ROOT" "$test_tmp" <<'PY'
+import importlib.machinery, importlib.util, json, os, sqlite3, sys
+from pathlib import Path
+
+root, tmp = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root / "shell/plugins/agents"))
+loader = importlib.machinery.SourceFileLoader("usage_zai", str(root / "bin/omarchy-agent-usage-zai"))
+spec = importlib.util.spec_from_loader("usage_zai", loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+zai_home = tmp / "zai-cred-home"
+db_path = zai_home / ".local/share/opencode/opencode.db"
+db_path.parent.mkdir(parents=True, exist_ok=True)
+os.environ["HOME"] = str(zai_home)
+os.environ["XDG_CONFIG_HOME"] = str(zai_home / ".config")
+os.environ["XDG_DATA_HOME"] = str(zai_home / ".local/share")
+for k in ("ZAI_API_KEY", "ZHIPU_API_KEY", "ZHIPUAI_API_KEY", "OPENCODE_DB", "PI_CODING_AGENT_DIR"):
+  os.environ.pop(k, None)
+
+conn = sqlite3.connect(db_path)
+conn.execute("CREATE TABLE credential (integration_id TEXT, active INTEGER, value TEXT, time_updated INTEGER)")
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 1)", ("zai", json.dumps({"type": "key", "key": "payg-key"})))
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 2)", ("zai-coding-plan", json.dumps({"type": "key", "key": "coding-key"})))
+conn.commit()
+assert mod.credentials() == ("coding-key", "zai"), mod.credentials()
+
+conn.execute("DELETE FROM credential WHERE integration_id = ?", ("zai-coding-plan",))
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 3)", ("zhipuai-coding-plan", json.dumps({"type": "key", "key": "cn-coding-key"})))
+conn.commit()
+conn.close()
+assert mod.credentials() == ("cn-coding-key", "zhipu"), mod.credentials()
+PY
+pass "omarchy-agent-usage-zai reads zai-coding-plan and zhipuai-coding-plan credentials from OpenCode"
+
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
 remove_bin="$test_tmp/remove-bin"
@@ -678,7 +749,7 @@ mkdir -p "$remove_bin"
 cat >"$remove_bin/opencode" <<SH
 #!/bin/bash
 case "\$1 \$2" in
-"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}}]' ;;
+"auth export") echo '[{"id":"omarchy-1","integrationID":"fireworks-ai","value":{"type":"key","key":"fw_secret"}},{"id":"or-1","integrationID":"openrouter","value":{"type":"key","key":"or_secret"}},{"id":"mm-cn","integrationID":"minimax-cn","value":{"type":"key","key":"mm_secret"}},{"id":"zai-cp","integrationID":"zai-coding-plan","value":{"type":"key","key":"zai_secret"}},{"id":"zhipu-cp","integrationID":"zhipuai-coding-plan","value":{"type":"key","key":"zhipu_secret"}}]' ;;
 "auth logout") echo "\$*" >>"$test_tmp/opencode-logout" ;;
 esac
 SH
@@ -692,6 +763,13 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove fireworks </dev/null >"$te
 PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/null
 [[ $(cat "$test_tmp/opencode-logout") == "auth logout minimax-cn mm-cn" ]] ||
   fail "removing MiniMax logs out a key under any id its usage is read from" "$(cat "$test_tmp/opencode-logout")"
+
+# Z.ai removes coding-plan credentials alongside pay-as-you-go ids.
+: >"$test_tmp/opencode-logout"
+PATH="$remove_bin:$PATH" omarchy-agent-account-remove zai </dev/null >/dev/null
+grep -qx "auth logout zai-coding-plan zai-cp" "$test_tmp/opencode-logout" &&
+  grep -qx "auth logout zhipuai-coding-plan zhipu-cp" "$test_tmp/opencode-logout" ||
+  fail "removing Z.ai logs out coding-plan credentials too" "$(cat "$test_tmp/opencode-logout")"
 
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"

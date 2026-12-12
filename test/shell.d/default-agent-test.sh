@@ -204,6 +204,27 @@ mapfile -d '' -t launch_args <"$launch_log"
   fail "agent launcher reopens a provider on the model OpenCode last used there: ${launch_args[*]}"
 pass "agent launcher reopens a provider on the model last used there"
 
+# Z.ai prefers its Coding Plan OpenCode provider when those models are listed.
+cat >"$provider_bin/opencode" <<'SH'
+#!/bin/bash
+if [[ $1 == "models" ]]; then
+  printf '%s\n' "zai-coding-plan/glm-5.4" "zai-coding-plan/glm-4.7" "zai/glm-4.7"
+else
+  printf '%s\0' opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
+fi
+SH
+chmod +x "$provider_bin/opencode"
+echo '{"modelUsage":{"glm-4.7":{"inputTokens":20},"glm-5.4":{"inputTokens":5}}}' \
+  >"$test_tmp/provider-state/omarchy/agents/usage/zai.json"
+echo '{"recent":[{"providerID":"zai","modelID":"glm-4.7"}]}' \
+  >"$test_tmp/provider-state/opencode/model.json"
+: >"$launch_log"
+PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider zai
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"zai-coding-plan/glm-4.7"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher opens Z.ai on zai-coding-plan when available: ${launch_args[*]}"
+pass "agent launcher opens Z.ai on zai-coding-plan when available"
+
 # --pick is for callers with nowhere to show an error, where stderr nobody sees
 # would make them look broken. It opens the agents panel to set one up instead.
 : >"$launch_log"

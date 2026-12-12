@@ -367,17 +367,18 @@ key_login() {
   # The provider has to answer for the key: a refusal returns 2, and a check
   # that couldn't reach it returns 3, so it can be tried again rather than
   # saving a key nobody has vouched for.
-  local status check_home check_args=(--force)
+  local check_output status has_plan check_home check_args=(--force)
   # Fireworks answers for a key in a second, but its full usage takes about
   # twenty, so it only checks the key.
   [[ $provider == "fireworks" ]] && check_args=(--check-key)
   check_home=$(mktemp -d) || return 3
-  status=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
+  check_output=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
     XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider^^}_API_KEY=$key" \
-    "omarchy-agent-usage-$provider" "${check_args[@]}" | jq -r '.usageStatusText // "unreadable"')
+    "omarchy-agent-usage-$provider" "${check_args[@]}")
   local check_status=$?
   rm -rf "$check_home"
-  (( check_status == 0 )) || return 3
+  (( check_status == 0 )) && [[ -n $check_output ]] || return 3
+  status=$(jq -r 'if type == "object" then (.usageStatusText // "unreadable") else "unreadable" end' <<<"$check_output" 2>/dev/null) || return 3
   # A key the provider answered for is fine even when the account is empty,
   # and OpenRouter says its balance is unavailable only after the key itself
   # was accepted; any other status means the provider wasn't reached.
@@ -387,6 +388,13 @@ key_login() {
   "Balance unavailable") [[ $provider == "openrouter" ]] || return 3 ;;
   *) return 3 ;;
   esac
+
+  # Z.ai Coding Plan keys use OpenCode's separate zai-coding-plan provider
+  # rather than the pay-as-you-go zai endpoint.
+  if [[ $provider == "zai" ]]; then
+    has_plan=$(jq -r 'if ((.limits | type == "array") and (.limits | length > 0)) or ((.tierLabel // "") != "") then "true" else "false" end' <<<"$check_output" 2>/dev/null)
+    [[ $has_plan == "true" ]] && opencode_provider="zai-coding-plan"
+  fi
 
   # OpenCode imports a credential as inactive when it already has one.
   id="omarchy-$EPOCHSECONDS"
