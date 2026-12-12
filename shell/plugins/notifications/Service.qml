@@ -510,12 +510,18 @@ Item {
   // before the fade-out finishes).
   readonly property real drawnWidth: {
     var w = layout.width
-    for (var k in departures) w = Math.max(w, departures[k].width || notificationWidth)
+    for (var k in departures) {
+      var departure = departures[k]
+      if (!departure.hidden) w = Math.max(w, departure.width || notificationWidth)
+    }
     return w
   }
   readonly property real drawnHeight: {
     var h = deckHeight
-    for (var k in departures) h = Math.max(h, Math.max(0, departures[k].y + travel) + departures[k].height)
+    for (var k in departures) {
+      var departure = departures[k]
+      if (!departure.hidden) h = Math.max(h, Math.max(0, departure.y + travel) + departure.height)
+    }
     return h
   }
 
