@@ -1052,7 +1052,8 @@ Item {
   Component.onCompleted: {
     knownScreenCount = realScreenCount()
     refreshBackground()
-    refreshFingerprintStatus()
+    // The host attaches shell after construction. Lock and preview each
+    // check enrollment with the user's lid policy in place.
     checkStrandedLock()
   }
 

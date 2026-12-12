@@ -34,12 +34,12 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
-  function wakeProcess(service) {
+  function processFor(service, command) {
     var objects = service.data || []
     for (var i = 0; i < objects.length; i++) {
-      if (String(objects[i].command || "").indexOf("omarchy-system-wake") !== -1) return objects[i]
+      if (String(objects[i].command || "").indexOf(command) !== -1) return objects[i]
     }
-    throw new Error("Missing wake process")
+    throw new Error("Missing process: " + command)
   }
 
   function run() {
@@ -48,6 +48,9 @@ ShellRoot {
     var service = component.createObject(host, { omarchyPath: rootPath })
     if (!service) throw new Error(component.errorString())
     try {
+      // The host assigns shell after createObject returns. Its lid policy
+      // cannot protect a probe that already started during construction.
+      check(!processFor(service, "fprintd-list").running, "enrollment waits for the lock service to receive its lid policy")
       var retry = timer(service, 250, false)
       var reach = timer(service, 20000, false)
       var recheck = timer(service, 1000, false)
@@ -208,7 +211,7 @@ ShellRoot {
       service.resumeFingerprint()
       check(retry.running && retry.interval === 250, "a wait that ran out while blank retries at once on wake")
 
-      var wake = wakeProcess(service)
+      var wake = processFor(service, "omarchy-system-wake")
       wake.command = ["true"]
       // Closing during an active claim cancels both retries and enrollment
       // checks. Neither a late probe nor a stale PAM result can undo that.

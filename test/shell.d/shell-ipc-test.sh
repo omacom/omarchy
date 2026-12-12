@@ -256,6 +256,10 @@ quiet_out=$(QS_FAIL_PATH="$caller_root/shell" session_call "$caller_root" -q oma
   fail "redirected quiet call succeeds"
 [[ -z $quiet_out && $(tail -n1 "$requests") == "omarchy.system-update|clear" ]] ||
   fail "redirected quiet call reaches the session shell silently" "out=$quiet_out req=$(tail -n1 "$requests")"
+quiet_out=$(QS_FAIL_PATH="$caller_root/shell" session_call "$caller_root" -q lock refreshLid 2>&1) ||
+  fail "docked lid close redirects to the running session"
+[[ -z $quiet_out && $(tail -n1 "$requests") == "lock|refreshLid" ]] ||
+  fail "quiet lid refresh reaches the running lock after a path switch" "out=$quiet_out req=$(tail -n1 "$requests")"
 for pair in \
   "lock lock" \
   "lock status" \
