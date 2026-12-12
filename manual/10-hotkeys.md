@@ -44,6 +44,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + Alt + Space` | Apps grid |
 | `Super + D` | Start or stop agent dialogue (say "stop" to end) |
 | `Super + Escape` | System menu (suspend, restart, etc) |
+| `Super + Ctrl + Escape` | Keyboard passthrough on and off (send every key to a VM or remote desktop) |
 | `Super + Ctrl + L` | Lock computer |
 | `Super + K` | Show all hotkeys |
 | `Super + Alt + K` | Show tmux hotkeys |
