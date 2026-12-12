@@ -459,6 +459,20 @@ scratch_ipc_quiet shell hide omarchy.menu >/dev/null
 [[ $(scratch_ipc shell summon missing.plugin "{}") == "unknown" ]] || fail_with_log "shell IPC rejects unknown plugin"
 pass "shell IPC summon and hide contract works"
 
+# Replacing a prompt must release the command waiting for its answer.
+input_done="$SCRATCH_DIR/input-done"
+payload=$(jq -nc --arg doneFile "$input_done" '{mode:"input", $doneFile}')
+[[ $(scratch_ipc shell summon omarchy.menu "$payload") == "ok" ]] || fail_with_log "menu opens an input request"
+[[ $(scratch_ipc shell summon omarchy.menu '{"menu":"trigger.choose-agent"}') == "ok" ]] ||
+  fail_with_log "agent chooser replaces the input request"
+for _ in {1..50}; do
+  [[ -e $input_done ]] && break
+  sleep 0.05
+done
+[[ -e $input_done ]] || fail_with_log "replaced input caller was left waiting"
+scratch_ipc_quiet shell hide omarchy.menu >/dev/null
+pass "agent chooser cancels a pending input request"
+
 [[ $(scratch_ipc notifications ping) == "ok" ]] || fail_with_log "notifications IPC responds"
 [[ $(scratch_ipc notifications setDnd false) == "off" ]] || fail_with_log "notifications IPC toggles DND"
 [[ $(scratch_ipc media ping) == "ok" ]] || fail_with_log "media IPC responds"
