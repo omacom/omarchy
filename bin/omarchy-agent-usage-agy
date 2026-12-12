@@ -26,13 +26,16 @@ import json
 import math
 import os
 import re
+import select
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -68,6 +71,7 @@ AUTH_HELP = "Run `agy` to sign in, or sign in to Antigravity in omp, pi, or open
 # How each source of a sign-in is named when it needs attention.
 SOURCE_NAMES = {"agy": "`agy`", "omp": "omp", "pi": "pi", "opencode": "opencode"}
 DEFAULT_CLOUD_CODE_URL = "https://daily-cloudcode-pa.googleapis.com"
+AGY_USAGE_TIMEOUT_MS = 20_000
 
 
 def app_root():
@@ -390,6 +394,36 @@ def post(endpoint, token, body=None):
   return open_json(request, timeout=8)
 
 
+def run_agy_probe(agy_bin, env):
+  cmd = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"]
+  # An MCP server can inherit the output descriptors and outlive agy.
+  with tempfile.TemporaryFile(mode="w+t") as stdout, tempfile.TemporaryFile(mode="w+t") as stderr:
+    with subprocess.Popen(
+      cmd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+      start_new_session=True,
+    ) as proc:
+      try:
+        pidfd = os.pidfd_open(proc.pid)
+        try:
+          exited = select.poll()
+          exited.register(pidfd, select.POLLIN)
+          timed_out = not exited.poll(AGY_USAGE_TIMEOUT_MS)
+        finally:
+          os.close(pidfd)
+      finally:
+        # Keep the group leader unreaped until after we signal its group.
+        with suppress(ProcessLookupError):
+          os.killpg(proc.pid, signal.SIGKILL)
+
+    stdout.seek(0)
+    stderr.seek(0)
+    if timed_out:
+      raise subprocess.TimeoutExpired(
+        cmd, AGY_USAGE_TIMEOUT_MS / 1000, output=stdout.buffer.read(), stderr=stderr.buffer.read(),
+      )
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout.read(), stderr.read())
+
+
 # Ask agy's own headless /usage command so the official CLI handles auth,
 # token refresh, and Google's API itself without calling private endpoints
 # directly with agy's OAuth token.
@@ -401,10 +435,7 @@ def agy_usage(agy_bin):
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as no_browser:
       (Path(no_browser) / "xdg-open").symlink_to("/usr/bin/true")
       env = {**os.environ, "PATH": no_browser + os.pathsep + os.environ.get("PATH", os.defpath)}
-      proc = subprocess.run(
-        [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
-      )
+      proc = run_agy_probe(agy_bin, env)
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
     return None, "auth" if auth_prompt.encode() in output.lower() else "transport"

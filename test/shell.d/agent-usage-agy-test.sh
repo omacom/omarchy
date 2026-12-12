@@ -13,6 +13,9 @@ agent_sandbox
 python3 - <<'PY'
 from agent_usage_fixtures import *
 
+import subprocess
+from unittest.mock import patch
+
 TIER = "v1internal:loadCodeAssist"
 SUMMARY = "v1internal:retrieveUserQuotaSummary"
 QUOTA = "v1internal:retrieveUserQuota"
@@ -41,6 +44,22 @@ def machine(agy_script=None, expiry=None):
 def agy(routes):
   with FakeHttp(routes) as http:
     return collect("agy", "--force"), http
+
+
+# The child ignores SIGTERM and inherits agy's output streams and lock.
+start_mcp = """exec 9>"$HOME/mcp.lock"
+/usr/bin/flock -x 9
+trap '' TERM
+/usr/bin/sleep 60 &
+trap - TERM
+"""
+
+
+def check_mcp_stopped(description):
+  lock = home() / "mcp.lock"
+  check(description, lock.is_file() and subprocess.run(
+    ["/usr/bin/flock", "-w", "2", str(lock), "/usr/bin/true"],
+  ).returncode == 0)
 
 
 # Ultra summary has only Claude/GPT; fallback reads Gemini's 5-hour bucket from
@@ -132,8 +151,11 @@ agy_payload = json.dumps({
     ]},
   ]}},
 })
-machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
+machine(agy_script=f"""#!/bin/bash
+{start_mcp}printf '%s\\n' '{agy_payload}'
+""", expiry=iso_in(-3600))
 record, http = agy({})
+check_mcp_stopped("the agy probe stops its child even when it inherits the output streams")
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
@@ -150,36 +172,32 @@ expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale,
 
 # The real CLI can print a manual sign-in prompt and wait past the probe's
 # deadline. This is an auth failure even though there is no JSON response.
-import subprocess
-from unittest.mock import patch
-
 browser = home() / "bin" / "xdg-open"
 browser.write_text('#!/bin/bash\n: > "$HOME/browser-opened"\n')
 browser.chmod(0o755)
-run = subprocess.run
-
-def login_prompt(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  run(["xdg-open", "https://example.test/"], env=kwargs.get("env"), check=True)
-  raise subprocess.TimeoutExpired(cmd, 20, stderr=b"Authentication required. Please visit the URL to log in:\n")
-
-agy_bin.write_text("#!/bin/bash\nexit 1\n")
-with patch.object(subprocess, "run", side_effect=login_prompt):
-  record = collect("agy", "--force")
+(home() / "mcp.lock").unlink()
+agy_bin.write_text(f"""#!/bin/bash
+{start_mcp}xdg-open https://example.test/
+printf '%s\\n' 'Authentication required. Please visit the URL to log in:' >&2
+exec /usr/bin/sleep 60
+""")
+collector = load_collector("agy")
+with patch.object(collector, "AGY_USAGE_TIMEOUT_MS", 2000):
+  record = run_main(collector, "--force")
+check_mcp_stopped("the agy probe stops its child when the deadline expires")
 check("the background agy probe does not hand the sign-in URL to the browser",
       not (home() / "browser-opened").exists())
 expect("an agy sign-in prompt at the deadline keeps stale limits without scheduling a retry",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
        ("Sign-in expired", True, 3, False), record)
 
-def silent_timeout(cmd, **kwargs):
-  if cmd[0] != str(agy_bin):
-    return run(cmd, **kwargs)
-  raise subprocess.TimeoutExpired(cmd, 20)
-
-with patch.object(subprocess, "run", side_effect=silent_timeout):
-  record, http = agy({})
+(home() / "mcp.lock").unlink()
+agy_bin.write_text(f"""#!/bin/bash
+{start_mcp}exec /usr/bin/sleep 60
+""")
+with patch.object(collector, "AGY_USAGE_TIMEOUT_MS", 2000), FakeHttp({}) as http:
+  record = run_main(collector, "--force")
+check_mcp_stopped("a silent agy timeout stops the child")
 expect("a silent agy timeout still schedules a retry",
        (record["retryAdvised"], record["limitsStale"], http.requests),
        (True, True, []), record)
