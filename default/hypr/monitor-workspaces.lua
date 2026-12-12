@@ -455,6 +455,12 @@ function M.focus(slot, monitor_name)
   end, "o.workspaces.focus(" .. slot .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
 end
 
+local function move_window_to_slot(window, monitor, slot, follow)
+  local id = M.workspace_id(monitor, slot)
+  reclaim(monitor, id)
+  hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
+end
+
 -- Move the active window to a slot on the focused monitor, following it unless
 -- `follow` is false.
 function M.move_window(slot, follow)
@@ -465,9 +471,7 @@ function M.move_window(slot, follow)
       return
     end
 
-    local id = M.workspace_id(monitor, slot)
-    reclaim(monitor, id)
-    hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
+    move_window_to_slot(window, monitor, slot, follow)
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end
 
@@ -527,6 +531,47 @@ function M.move_window_to_monitor(direction)
       hl.dispatch(hl.dsp.window.move({ monitor = target.name }))
     end
   end, "o.workspaces.move_window_to_monitor(" .. literal(direction) .. ")")
+end
+
+-- Move the active window `step` slots along the focused monitor's block,
+-- staying inside 1-10 so a four-finger swipe never escapes into another
+-- monitor's block. A visiting guest workspace sits after slot 10 on the bar,
+-- so stepping left from one lands on slot 10 and stepping right stays put.
+function M.move_window_step(step)
+  return action(function()
+    if type(step) ~= "number" or step == 0 then
+      return
+    end
+
+    local window = hl.get_active_window()
+    local monitor = hl.get_active_monitor()
+    if not window or not monitor then
+      return
+    end
+
+    if window.workspace and not regular(window.workspace) then
+      return
+    end
+
+    local active = monitor.active_workspace
+    if not regular(active) then
+      return
+    end
+
+    local base = M.workspace_id(monitor, 1) - 1
+    local block = block_of_id(base + 1)
+
+    if block_of_id(active.id) == block then
+      local slot = active.id - base
+      local target = slot + step
+      if target < 1 or target > SLOTS then
+        return
+      end
+      move_window_to_slot(window, monitor, target, true)
+    elseif step < 0 then
+      move_window_to_slot(window, monitor, SLOTS, true)
+    end
+  end, "o.workspaces.move_window_step(" .. step .. ")")
 end
 
 -- Put every workspace whose monitor is plugged in back on it, and every monitor
