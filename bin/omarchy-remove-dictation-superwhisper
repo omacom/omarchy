@@ -17,16 +17,22 @@ systemctl --user daemon-reload
 # Remove the package setup's links, preserving independently installed copies
 # and the user's preferences, history, and models.
 unlink_package_link() {
-  if [[ -L $1 && $(readlink "$1") == "$2" ]]; then
-    rm "$1"
+  # Append a marker so command substitution cannot strip target newlines.
+  if [[ -L $1 && $(readlink -n -- "$1" && printf '.') == "$2." ]]; then
+    rm -- "$1"
   fi
 }
 
 unlink_package_link "$HOME/.local/bin/superwhisper" /usr/bin/superwhisper
 unlink_package_link "$data_home/superwhisper/app/current" /opt/superwhisper
 unlink_package_link "$config_home/omarchy/plugins/superwhisper-panel" /opt/superwhisper/assets/omarchy-plugin/superwhisper-panel
-for agent in .agents .claude .codex .pi/agent; do
-  unlink_package_link "$HOME/$agent/skills/superwhisper" /opt/superwhisper/assets/agent-skill/superwhisper
+# Check the default roots too: older package setups did not honor overrides.
+for agent_root in \
+  "$HOME/.agents" "$HOME/.claude" "$HOME/.codex" "$HOME/.pi/agent" \
+  "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" \
+  "${CODEX_HOME:-$HOME/.codex}" \
+  "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"; do
+  unlink_package_link "$agent_root/skills/superwhisper" /opt/superwhisper/assets/agent-skill/superwhisper
 done
 
 backend_config="$config_home/omarchy/defaults/dictation"
