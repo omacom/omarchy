@@ -5,13 +5,8 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
-const fs = require('fs')
-const vm = require('vm')
-const Model = {}
-vm.runInNewContext(fs.readFileSync(root + '/shell/plugins/panels/elsewhen/Model.js', 'utf8').replace(/^\.pragma.*$/mg, ''), Model)
-const relative = Model.relativeOffsetLabel
+const { relativeOffsetLabel: relative } = requireFromRoot('shell/plugins/panels/elsewhen/Model.js')
 
-// From Kathmandu (UTC+5:45), every other zone is a quarter hour off the hour.
 assertEqual(relative(0, 345), '-5:45h', 'a quarter-hour gap reads as hours and minutes, not -5.7h')
 assertEqual(relative(540, 345), '+3:15h', 'a zone ahead keeps its minutes')
 assertEqual(relative(540, 0), '+9h', 'a whole-hour gap has no minutes')
