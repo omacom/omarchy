@@ -128,10 +128,12 @@ radio_is_verified() {
       return 0
       ;;
 
-    # Intel Arrow Lake CNVi (0x7740) pairs with either AX211 (iwlmvm, Wi-Fi 6E)
-    # or BE201 (iwlmld, Wi-Fi 7). Exclude Wi-Fi 7 by checking both iwlmld and
-    # phy EHT capabilities so BE201 stays protected even with disable_11be=Y.
-    iwlwifi:0x8086:0x7740)
+    # Intel Arrow Lake (0x7740) and Lunar Lake (0xa840) CNVi pair with either
+    # AX211 (iwlmvm, Wi-Fi 6E) or BE201 (iwlmld, Wi-Fi 7). Exclude Wi-Fi 7 by
+    # checking both iwlmld and phy EHT capabilities so BE201 stays protected
+    # even with disable_11be=Y.
+    iwlwifi:0x8086:0x7740 | \
+    iwlwifi:0x8086:0xa840)
       [[ ! -d $sys_module_path/iwlmld ]] || return 1
       [[ -r $net_path/$iface/phy80211/name ]] || return 1
       phy=$(<"$net_path/$iface/phy80211/name")
