@@ -588,6 +588,23 @@ echo "ok"
 STUB
 chmod +x "$put_tmp/bin/omarchy-shell"
 
+bar_config() {
+  HOME="$put_tmp/bar-home" PATH="$put_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar" "$@"
+}
+
+[[ $(bar_config autohide) == "off" ]] || fail "an existing bar defaults to always-on"
+bar_config position bottom
+bar_config autohide on
+[[ $(bar_config autohide) == "on" ]] || fail "the bar saves autohide"
+if bar_config autohide toggle >/dev/null 2>&1; then
+  fail "bar autohide rejects an invalid value"
+fi
+[[ $(bar_config autohide) == "on" ]] || fail "an invalid value leaves autohide enabled"
+bar_config autohide off
+[[ $(bar_config autohide) == "off" && $(bar_config position) == "bottom" ]] ||
+  fail "turning off autohide preserves the bar position"
+pass "bar autohide persists independently of bar position"
+
 put_output=$(PATH="$put_tmp/bin:$ROOT/bin:$PATH" OMARCHY_TEST_SHELL_STATE=missing \
   OMARCHY_SHELL_ABSENT_ATTEMPTS=2 \
   "$ROOT/bin/omarchy-bar" put omarchy.keyboard-layout --after omarchy.clock 2>&1) ||
@@ -759,3 +776,52 @@ require_quickshell "fallback bar widgets"
     fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
   pass "the fallback bar draws its clock when shell.json has no bar section"
 )
+
+run_node_test <<'JS'
+const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
+
+assertEqual(bar.shouldTuck(true, false, false, true), false,
+  'an open widget popup keeps its bar anchor visible')
+assertEqual(bar.shouldTuck(true, false, false, false), true,
+  'a closed widget popup allows an unrevealed auto-hidden bar to tuck')
+const firstWindow = {}
+const secondWindow = {}
+const popupSlots = [
+  { window: firstWindow, activeItem: { popupOpen: true } },
+  { window: secondWindow, activeItem: { popupOpen: false } }
+]
+assertEqual(bar.widgetPopupOpen(popupSlots, firstWindow), true,
+  'an open popup keeps its own bar surface revealed')
+assertEqual(bar.widgetPopupOpen(popupSlots, secondWindow), false,
+  'an open popup on another monitor leaves this bar surface tucked')
+const calendarSlots = [
+  { window: firstWindow, activeItem: { opened: true } },
+  { window: secondWindow, activeItem: { opened: false } }
+]
+assertEqual(bar.widgetPopupOpen(calendarSlots, firstWindow), true,
+  'an open clock calendar keeps its own bar surface revealed')
+assertEqual(bar.widgetPopupOpen(calendarSlots, secondWindow), false,
+  'an open clock calendar on another monitor leaves this bar surface tucked')
+assertEqual(bar.shouldTuck(true, true, false, false), false,
+  'a bar stays revealed while its pointer is over the strip')
+assertEqual(bar.shouldTuck(true, false, true, false), false,
+  'a bar stays revealed while its widgets are being dragged')
+assertEqual(bar.shouldTuckAfterDelay(true, true, false), false,
+  'an interaction leaves the bar revealed while the pointer remains over a widget')
+assertEqual(bar.shouldTuckAfterDelay(true, false, false, true), false,
+  'an auto-hidden bar stays revealed until its entrance animation finishes')
+assertEqual(bar.shouldNoteInteraction(true, false, true), true,
+  'opening a widget panel schedules an auto-hidden bar to tuck')
+assertEqual(bar.shouldNoteInteraction(true, false, false), false,
+  'an ordinary widget click does not force the bar to tuck')
+assertEqual(bar.shouldNoteInteraction(true, true, false), false,
+  'closing a widget panel does not force the bar to tuck')
+assertEqual(bar.shouldNoteInteraction(false, false, true), false,
+  'opening a widget panel leaves an always-visible bar alone')
+assertEqual(bar.shouldTuckAfterDelay(true, false, false), true,
+  'the bar tucks after the pointer leaves')
+assertEqual(bar.shouldTuckAfterDelay(true, true, false), false,
+  'the bar remains revealed while the pointer rests on it')
+assertEqual(bar.shouldTuckAfterDelay(true, false, true), false,
+  'the bar remains revealed while the pointer rests on its edge trigger')
+JS

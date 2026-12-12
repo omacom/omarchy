@@ -1956,24 +1956,57 @@ Item {
     // instead of growing once the windows are laid out. The wait ends once, for
     // good: when the mode settles it, or after two seconds without one.
     visible: cutoutWaitOver || !cutoutPending
-    // An explicit zone instead of Auto, so it moves with the surface's
-    // thickness in the same commit (settle below).
-    exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
-    exclusiveZone: surfaceThickness
+    readonly property bool autohide: root.barConfig.autohide === true
+    property bool revealed: false
+    readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive, BarModel.widgetPopupOpen(root.moduleSlots, barWindow))
+    readonly property bool parked: root.barHidden || tucked
+    readonly property real parkTarget: parked ? 1 : 0
+    property real parkProgress: parkTarget
+    onAutohideChanged: revealed = false
+
+    Behavior on parkProgress {
+      NumberAnimation {
+        duration: Style.duration(barWindow.parkTarget > barWindow.parkProgress ? 150 : 220)
+        easing.type: Easing.Bezier
+        easing.bezierCurve: Style.easeOut
+      }
+    }
+
+    Timer {
+      id: hideDelay
+      interval: 180
+      onTriggered: {
+        var revealInProgress = barWindow.parkTarget === 0 && barWindow.parkProgress > 0.001
+        var tuck = BarModel.shouldTuckAfterDelay(barWindow.autohide, barHover.hovered, edgeHover.hovered, revealInProgress)
+        if (tuck) barWindow.revealed = false
+        else if (revealInProgress) hideDelay.restart()
+      }
+    }
+
+    function noteInteraction() {
+      if (!autohide) return
+      hideDelay.restart()
+    }
+
+    // A tucked bar gives the space back. Once revealed, reserve its strip so
+    // tiled windows do not render underneath the bar and hide their contents.
+    exclusionMode: root.barHidden || tucked ? ExclusionMode.Ignore : ExclusionMode.Normal
+    exclusiveZone: thickness
 
     // sameWindow, not identity: the drag records the QsWindow interface of
     // the slot's window, which is not this PanelWindow object itself.
     readonly property bool dragActive: (root.barDragSource !== null && root.sameWindow(root.barDragWindow, barWindow)) ||
       (root.barMoveActive && root.sameWindow(root.barMoveWindow, barWindow))
 
-    // Parked by its whole thickness, so none of it stays on screen however
-    // thick a notch floor makes it.
+    // Park the whole surface, leaving only the edge trigger on screen for autohide.
+    readonly property real parkDistance: surfaceVertical ? implicitWidth : implicitHeight
+    readonly property real parkedMargin: -(parkDistance - (root.barHidden ? 0 : edgeTrigger.depth))
     // qmllint disable unresolved-type
     margins {
-      top: root.barHidden && barWindow.surfaceEdge === "top" ? -barWindow.surfaceThickness : 0
-      bottom: root.barHidden && barWindow.surfaceEdge === "bottom" ? -barWindow.surfaceThickness : 0
-      left: root.barHidden && barWindow.surfaceEdge === "left" ? -barWindow.surfaceThickness : 0
-      right: root.barHidden && barWindow.surfaceEdge === "right" ? -barWindow.surfaceThickness : 0
+      top: surfaceEdge === "top" ? barWindow.parkedMargin * barWindow.parkProgress : 0
+      bottom: surfaceEdge === "bottom" ? barWindow.parkedMargin * barWindow.parkProgress : 0
+      left: surfaceEdge === "left" ? barWindow.parkedMargin * barWindow.parkProgress : 0
+      right: surfaceEdge === "right" ? barWindow.parkedMargin * barWindow.parkProgress : 0
     }
     // qmllint enable unresolved-type
 
@@ -2145,16 +2178,124 @@ Item {
       }
     }
 
+    // Idle, only the strip takes input, so the clear expanse passes clicks
+    // through to the windows and desktop below. Under fullscreen or while
+    // hidden, the bar takes no input; while tucked, only the edge reveals it.
+    mask: dragActive ? null : (underFullscreen || root.barHidden ? noInputRegion : (tucked ? edgeInputRegion : stripInputRegion))
+
+    Region {
+      id: stripInputRegion
+      item: barStrip
+    }
+
     // Under a fullscreen window the strip takes no input: Hyprland 0.56
     // passes the pointer through a faded top layer only while it holds the
     // layer below fullscreen, and it lifts every layer on the monitor back
     // above whenever a window on any other workspace leaves fullscreen, or
     // the layer remaps. The invisible strip would then take the clicks meant
-    // for the top of the fullscreen window.
-    mask: underFullscreen && !dragActive ? noInputRegion : null
 
     Region {
       id: noInputRegion
+    }
+
+    Region {
+      id: edgeInputRegion
+      item: edgeTrigger
+    }
+
+    // The parked surface leaves only its opposite edge on-screen. That strip
+    // reveals the bar without reserving space or mapping another surface.
+    Item {
+      id: edgeTrigger
+      readonly property int depth: 2
+      x: root.position === "left" ? parent.width - depth : 0
+      y: root.position === "top" ? parent.height - depth : 0
+      width: root.vertical ? depth : parent.width
+      height: root.vertical ? parent.height : depth
+
+      HoverHandler {
+        id: edgeHover
+        enabled: barWindow.tucked
+        onHoveredChanged: {
+          if (hovered) {
+            barWindow.revealed = true
+            hideDelay.restart()
+          }
+        }
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: barWindow.tucked
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onPressed: function(mouse) {
+          barWindow.revealed = true
+          hideDelay.restart()
+          mouse.accepted = true
+        }
+      }
+    }
+
+    // The parked bar no longer occupies its normal strip, so its widgets
+    // cannot receive the first pointer event there. Keep a transparent input
+    // surface over that strip while it is tucked: hover reveals the bar, and
+    // the click that lands on this surface is consumed instead of activating
+    // a widget underneath it. The widget receives the next click once the bar
+    // has finished sliding into place.
+    PanelWindow {
+      visible: barWindow.autohide && (barWindow.tucked || barWindow.parkProgress > 0.001) &&
+        !barWindow.underFullscreen && !root.barHidden
+      screen: barWindow.screen
+      color: "transparent"
+      surfaceFormat.opaque: false
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.namespace: "omarchy-bar-reveal"
+      WlrLayershell.layer: WlrLayer.Top
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      mask: revealInputRegion
+      readonly property bool vertical: root.position === "left" || root.position === "right"
+
+      anchors {
+        top: root.position === "top" || vertical
+        bottom: root.position === "bottom" || vertical
+        left: root.position === "left" || !vertical
+        right: root.position === "right" || !vertical
+      }
+
+      implicitWidth: vertical ? barWindow.thickness : 0
+      implicitHeight: vertical ? 0 : barWindow.thickness
+
+      Region {
+        id: revealInputRegion
+        item: revealStrip
+      }
+
+      Item {
+        id: revealStrip
+        x: root.position === "right" ? parent.width - barWindow.thickness : 0
+        y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
+        width: vertical ? barWindow.thickness : parent.width
+        height: vertical ? parent.height : barWindow.thickness
+
+        HoverHandler {
+          onHoveredChanged: {
+            if (hovered) {
+              barWindow.revealed = true
+              hideDelay.restart()
+            }
+          }
+        }
+
+        MouseArea {
+          anchors.fill: parent
+          acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+          onPressed: function(mouse) {
+            barWindow.revealed = true
+            hideDelay.restart()
+            mouse.accepted = true
+          }
+        }
+      }
     }
 
     // The bar itself, along its screen edge.
@@ -2166,6 +2307,23 @@ Item {
       y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
       width: root.vertical ? barWindow.thickness : parent.width
       height: root.vertical ? parent.height : barWindow.thickness
+
+      HoverHandler {
+        id: barHover
+        enabled: barWindow.autohide && !barWindow.tucked
+        onHoveredChanged: {
+          if (hovered) barWindow.revealed = true
+          else hideDelay.restart()
+        }
+      }
+
+      // Built-in widgets handle their own clicks (the calendar and workspace
+      // buttons included), so the slot MouseArea below does not see every tap.
+      // Observe the bar surface at the parent level to tuck it consistently.
+      TapHandler {
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onTapped: barWindow.noteInteraction()
+      }
 
       Rectangle {
         anchors.fill: parent
@@ -3042,6 +3200,8 @@ Item {
     property bool inTraySection: false
     // Whether a fullscreen window covers this widget's bar surface.
     readonly property bool underFullscreen: !!owner && !!owner.window && !!owner.window.underFullscreen
+    // Whether this widget's bar surface is parked off-screen by auto-hide.
+    readonly property bool barTucked: !!owner && !!owner.window && !!owner.window.tucked
     readonly property string moduleName: root.entryId(entry)
     readonly property var moduleSettings: root.entrySettings(entry)
     readonly property string customType: root.customModuleType(entry)
@@ -3153,6 +3313,7 @@ Item {
     onFixedEdgeChanged: injectProps()
     onInTraySectionChanged: injectProps()
     onUnderFullscreenChanged: injectProps()
+    onBarTuckedChanged: injectProps()
 
     function injectProps() {
       var target = activeItem
@@ -3167,6 +3328,7 @@ Item {
       if ("settings" in target) target.settings = moduleSettings
       if ("underFullscreen" in target && ((registered && firstParty) || target.acceptsUnderFullscreen === true))
         target.underFullscreen = underFullscreen
+      if ("barTucked" in target) target.barTucked = barTucked
     }
 
     Component {
@@ -3495,7 +3657,13 @@ Item {
           return
         }
 
-        if (!root.pressModuleClickTarget(slot, mouse.button, mouse.x, mouse.y)) mouse.accepted = false
+        var panelWasOpen = slot.panelOpen
+        if (!root.pressModuleClickTarget(slot, mouse.button, mouse.x, mouse.y)) {
+          mouse.accepted = false
+        } else if (slot.window && slot.window.noteInteraction &&
+            BarModel.shouldNoteInteraction(slot.window.autohide, panelWasOpen, slot.panelOpen)) {
+          slot.window.noteInteraction()
+        }
       }
     }
   }

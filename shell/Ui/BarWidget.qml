@@ -15,6 +15,8 @@ import qs.Commons
 //                   hides it until hovered.
 //   underFullscreen - whether a fullscreen window covers this widget's bar
 //                     surface.
+//   barTucked   - whether this widget's bar surface is parked off-screen by
+//                 auto-hide (the bar is not unmapped, just moved away).
 //
 // Widgets are free to add their own properties, signals, and child items.
 Item {
@@ -26,6 +28,7 @@ Item {
   property string fixedEdge: "center"
   property bool inTraySection: false
   property bool underFullscreen: false
+  property bool barTucked: false
 
   // Bar geometry, lifted off the host. Widgets read these constantly to pick
   // between horizontal/vertical layouts; defining them on the base keeps the
