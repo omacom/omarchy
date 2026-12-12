@@ -268,6 +268,7 @@ repair_own_session() {
     # until login. Only pgrep's no-match status makes a live restart safe.
     if pgrep -u "$UID" -x easyeffects >/dev/null; then
       omarchy-state set reboot-required || fail "Could not request a reboot for PipeWire"
+      echo "PipeWire restart deferred while EasyEffects is running. Reboot to apply realtime audio."
     elif (( $? == 1 )); then
       systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
         fail "Could not restart the audio units"
