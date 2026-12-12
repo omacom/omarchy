@@ -321,7 +321,9 @@ Item {
   }
   Process {
     id: screensaverStopProcess
-    command: ["pkill", "-f", "[/]usr/lib/omarchy-screensaver/omarchy-screensaver"]
+    // foot's argv is the app id, not the library path, so the old pattern left
+    // that process running after the user came back.
+    command: ["bash", "-c", "pkill -f '[o]rg.omarchy.screensaver' || true; pkill -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver' || true"]
   }
   Process {
     id: lockProcess
