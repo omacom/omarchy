@@ -7,13 +7,6 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 leaf="$ROOT/install/hardware/apple/fix-mbp133-amdgpu.sh"
 helper="$ROOT/install/hardware/apple/mbp133-amdgpu-stability"
 monitor="$ROOT/install/hardware/apple/mbp133-amdgpu-stability-monitor"
-all="$ROOT/install/hardware/all.sh"
-migration="$ROOT/migrations/1788508181.sh"
-
-grep -q 'apple/fix-mbp133-amdgpu.sh' "$all" ||
-  fail "MacBookPro13,3 Radeon fix runs during hardware setup"
-pass "MacBookPro13,3 Radeon fix runs during hardware setup"
-
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -42,14 +35,6 @@ cat >"$stub_bin/systemctl" <<'SH'
 #!/bin/bash
 
 printf 'systemctl' >>"$TEST_LOG"
-printf '\t%s' "$@" >>"$TEST_LOG"
-printf '\n' >>"$TEST_LOG"
-SH
-
-cat >"$stub_bin/omarchy-state" <<'SH'
-#!/bin/bash
-
-printf 'omarchy-state' >>"$TEST_LOG"
 printf '\t%s' "$@" >>"$TEST_LOG"
 printf '\n' >>"$TEST_LOG"
 SH
@@ -118,15 +103,17 @@ grep -Fxq "ExecStart=$installed_monitor" "$unit_file" ||
   fail "Radeon service continuously watches for driver resets"
 grep -Fxq 'Before=display-manager.service' "$unit_file" ||
   fail "Radeon workaround applies before the display manager"
-[[ ! -e $timer_file ]] || fail "Radeon workaround removes the vulnerable delayed timer"
-grep -Fq 'sleep 0.25' "$monitor" || fail "Radeon watchdog polls rapidly during session startup"
-grep -Fq 'sleep 2' "$monitor" || fail "Radeon watchdog backs off after session startup"
-grep -Fq 'mclk_is_highest' "$monitor" || fail "Radeon watchdog writes only after a mask reset"
-grep -Fq $'systemctl\tenable\tomarchy-mbp133-amdgpu-stability.service' "$calls" ||
-  fail "Radeon service is enabled"
-grep -Fq $'systemctl\tdisable\t--now\tomarchy-mbp133-amdgpu-stability.timer' "$calls" ||
-  fail "Radeon setup disables the obsolete timer"
-pass "exact MacBookPro13,3 Radeon hardware installs the no-gap watchdog"
+if grep -Eq $'^systemctl\t(enable|start|restart|disable|stop)\t' "$calls"; then
+  fail "the experimental watchdog must require explicit activation"
+fi
+[[ $(<"$gpu/power_dpm_force_performance_level") == auto ]] || fail "setup changed the GPU"
+pass "the Radeon watchdog is installed without activating it or changing the GPU"
+
+printf '# local policy\n' >>"$unit_file"
+: >"$calls"
+invoke_leaf
+[[ ! -s $calls ]] && grep -Fxq '# local policy' "$unit_file" || fail "replay changed the local service"
+pass "repeated setup leaves an existing watchdog alone"
 
 apply_stub="$stub_bin/apply-mclk"
 cat >"$apply_stub" <<SH
@@ -248,18 +235,8 @@ invoke_leaf
 pass "Radeon workaround is limited to the validated Apple board"
 
 provide_gpu
+touch "$timer_file"
 : >"$calls"
-PATH="$stub_bin:$PATH" TEST_LOG="$calls" \
-  OMARCHY_PATH="$ROOT" \
-  OMARCHY_INSTALL="$ROOT/install" \
-  OMARCHY_MBP133_DMI_PRODUCT="$dmi_product" \
-  OMARCHY_MBP133_PCI_DEVICES="$pci_devices" \
-  OMARCHY_MBP133_HELPER="$installed_helper" \
-  OMARCHY_MBP133_MONITOR="$installed_monitor" \
-  OMARCHY_MBP133_UNIT="$unit_file" \
-  OMARCHY_MBP133_TIMER="$timer_file" \
-  bash -euo pipefail "$migration" >/dev/null
-
-grep -Fq $'omarchy-state\tset\treboot-required' "$calls" ||
-  fail "Radeon migration asks for the reboot that activates the watchdog"
-pass "Radeon migration installs the workaround and asks for a reboot"
+invoke_leaf
+[[ -f $timer_file && ! -e $unit_file && ! -s $calls ]] || fail "legacy timer was modified"
+pass "setup preserves a local timer"

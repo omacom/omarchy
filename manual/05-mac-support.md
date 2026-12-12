@@ -134,7 +134,9 @@ On the 15-inch 2016 MacBook Pro, the `apple-ib-drv-dkms` driver provides Esc, br
 
 The built-in speakers can be silent even when the sound menu shows an active output. The Touch Bar driver does not configure the CS8409 speaker amplifiers.
 
-The experimental Radeon Pro 460 workaround keeps the video memory clock at its highest level while allowing the GPU core and PCIe link to scale. It increases idle power use. GPU hangs and failed resets have still occurred with the workaround active. Suspend remains unverified.
+The experimental Radeon Pro 460 watchdog is **disabled by default**. It keeps the video memory clock at its highest level while allowing the GPU core and PCIe link to scale. This increases idle power use. GPU hangs and failed resets have still occurred with the watchdog active. Suspend remains unverified.
+
+If you choose to try it, run `sudo systemctl enable omarchy-mbp133-amdgpu-stability.service` and reboot. To return to automatic clock management, run `sudo systemctl disable omarchy-mbp133-amdgpu-stability.service` and reboot. Existing custom watchdogs and timers are left alone.
 
 #### iMac Retina 5K (2017)
 
