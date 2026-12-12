@@ -28,12 +28,19 @@ Item {
   property int selectedIndex: 0
   property var apps: []
 
-  readonly property int iconSize: Math.round(56 * Style.fontScale)
+  // A screen too narrow for minColumns of the full-size cells (a phone) gets
+  // smaller ones, so the grid shows a few apps to a row instead of one.
+  readonly property int minColumns: 3
+  readonly property int fullIconSize: Math.round(56 * Style.fontScale)
+  readonly property int iconSize: Math.min(fullIconSize, Math.round(cellWidth * 0.6))
   readonly property int labelHeight: Math.ceil(labelMetrics.height) * 2
   readonly property int versionHeight: Math.ceil(versionMetrics.height)
   readonly property int cellGutter: Style.spacing.sm
   readonly property int cellPadding: Style.spacing.lg
-  readonly property int cellWidth: Math.round(iconSize * 2.2)
+  // A hidden window has no width; the cells keep their full size until it does.
+  readonly property int cellWidth: panel.width > 0
+    ? Math.max(1, Math.min(Math.round(fullIconSize * 2.2), Math.floor((panel.width - screenMargin * 2 - inset * 2) / minColumns)))
+    : Math.round(fullIconSize * 2.2)
   readonly property int cellHeight: cellPadding * 2 + iconSize + Style.spacing.md + labelHeight + Style.spacing.xs + versionHeight
   readonly property int maxColumns: 7
   readonly property int visibleRows: 4
@@ -42,7 +49,7 @@ Item {
   readonly property int inset: contentMargin + borderWidth
   readonly property int headerHeight: Math.max(Style.space(36), Style.font.heading + Style.spacing.controlPaddingY * 2)
   readonly property int headerSpacing: Style.spacing.xl
-  readonly property int screenMargin: Style.space(40)
+  readonly property int screenMargin: Math.min(Style.space(40), Math.round(panel.width / 24))
 
   // The card fits whole columns, and the grid sits centered in it so any
   // leftover width splits evenly on both sides.
