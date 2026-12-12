@@ -8,6 +8,12 @@ Change it under _Appearance > Font_ in the Omarchy menu (`Super + Space`).
 
 Install other popular programming fonts via _Install > Style > Font_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka, and Maple Mono CN are all one click away. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on. Installing one also switches the whole system to it, and you can switch back any time under _Appearance > Font_.
 
+## Hinting
+
+Hinting nudges the shapes of letters onto whole pixels. Stronger hinting gives crisper text on a regular 1x display, especially at small sizes, at the cost of bending the letters and their spacing away from how the font was drawn. On a 2x retina-class display there are enough pixels that it makes little difference.
+
+Omarchy leaves this at the standard _Slight_ setting. If text looks soft on your display, pick _Full_ under _Appearance > Font Hinting_, or run `omarchy font hinting full`. The other choices are _None_ and _Medium_, and `omarchy font hinting reset` returns to the default. Apps that are already open pick up the change when you restart them.
+
 ## Chinese, Japanese, and Korean
 
 Chinese, Japanese, and Korean share many characters but draw some of them differently, so the same character looks right to one reader and foreign to another. Picking one of these languages under _Setup > Region > Language_, or its input method, sets the matching forms for you.

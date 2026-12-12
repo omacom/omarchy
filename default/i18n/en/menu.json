@@ -91,6 +91,9 @@
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.font-hinting": {
+    "label": "Font Hinting"
+  },
   "appearance.icons": {
     "label": "Icons"
   },
