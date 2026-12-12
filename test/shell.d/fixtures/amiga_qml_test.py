@@ -33,6 +33,11 @@ TestCase {
  property bool requestedMuted: true
  property int audioRevision: 0
  property bool audioMuted: true
+ property int navigationRevision: 0
+ property string navigationDirection: ""
+ property int controlKeyCount: 0
+ signal controlKey()
+ onControlKey: controlKeyCount++
  property string token: "owner"
  property string monitorName: ""
  property string appId: ""
@@ -41,6 +46,7 @@ TestCase {
  property bool captureFailed: false
  property bool directPresented: false
  property var source: ({})
+ property var panel: ({ screen: { name: "eDP-1" } })
 
  property string demoTitle: ""
  property bool titlePending: false
@@ -52,6 +58,9 @@ TestCase {
  function present(owner,monitor,id,title) { PRESENT }
  function commit(owner) { COMMIT }
  function captureStopped() { CAPTURE_STOPPED }
+ function direct(owner) { DIRECT }
+ function requestNavigation(direction) { NAV }
+ function hasContentChanged(hasContent) { HAS_CONTENT }
  function test_title_independent_expiry() {
    compare(present("owner","eDP-1","org.omarchy.amiga-screensaver.0123456789abcdef0123456789abcdef", "<b>Actual & title</b>"), "ok")
    compare(commit("owner"), "ok")
@@ -69,6 +78,27 @@ TestCase {
    frameArrived(firstGeneration); verify(!titleHint.running, "stale source content rearmed title")
    frameArrived(presentationGeneration); verify(titleHint.running, "content already available did not rearm title")
  }
+ function test_frame_ready_recovers_without_rearming_overlays() {
+   compare(present("owner","eDP-1","org.omarchy.amiga-screensaver.0123456789abcdef0123456789abcdef", "Demo"), "ok")
+   compare(commit("owner"), "ok")
+   hasContentChanged(true)
+   verify(frameReady); verify(titleHint.running); verify(hint.running)
+   titleHint.stop(); hint.stop()
+   hasContentChanged(false)
+   verify(!frameReady)
+   hasContentChanged(true)
+   verify(frameReady, "frameReady did not recover when capture content returned")
+   verify(!titleHint.running, "recovery re-armed titleHint")
+   verify(!hint.running, "recovery re-armed audio hint")
+   captureStopped()
+   verify(captureFailed); verify(!frameReady)
+   hasContentChanged(true)
+   verify(!frameReady, "late capture content revealed after capture failure")
+   compare(direct("owner"), "ok")
+   verify(directPresented); verify(frameReady)
+   hasContentChanged(false)
+   verify(frameReady, "ScreencopyView loss clobbered direct-presented frameReady")
+ }
  function frameArrived(generation) { ARRIVED }
  function audioApplied(owner,revision,muted) { APPLIED }
  function requestAudioToggle() { TOGGLE }
@@ -78,8 +108,21 @@ TestCase {
  function seat(isIdle) {}
  function press(event) { PRESS }
  function release(event) { RELEASE }
- function init() { hint.stop(); titleHint.stop(); dismissed = false; reason = ""; armed = true; requestedMuted = true; audioRevision = 0; presentationGeneration = 0; titlePendingGeneration = 0; titlePending = false; appId = ""; pendingAppId = ""; captureFailed = false; directPresented = false }
+ function init() { hint.stop(); titleHint.stop(); dismissed = false; reason = ""; armed = true; requestedMuted = true; audioRevision = 0; navigationRevision = 0; navigationDirection = ""; controlKeyCount = 0; presentationGeneration = 0; titlePendingGeneration = 0; titlePending = false; frameReady = false; appId = ""; pendingAppId = ""; captureFailed = false; directPresented = false }
  function m(repeat) { return {key: Qt.Key_M, isAutoRepeat: repeat, accepted: false} }
+ function test_control_keys_emit_signal_on_press_repeat_and_release() {
+   press(m(false)); compare(controlKeyCount, 1); compare(audioRevision, 1); verify(!dismissed)
+   press(m(true)); compare(controlKeyCount, 2); compare(audioRevision, 1); verify(!dismissed)
+   release(m(false)); compare(controlKeyCount, 3); verify(!dismissed)
+   press({key: Qt.Key_Left, isAutoRepeat: false, accepted: false}); compare(controlKeyCount, 4); compare(navigationRevision, 1); compare(navigationDirection, "previous"); verify(!dismissed)
+   press({key: Qt.Key_Left, isAutoRepeat: true, accepted: false}); compare(controlKeyCount, 5); compare(navigationRevision, 1); verify(!dismissed)
+   release({key: Qt.Key_Left, isAutoRepeat: false, accepted: false}); compare(controlKeyCount, 6); verify(!dismissed)
+   press({key: Qt.Key_Right, isAutoRepeat: false, accepted: false}); compare(controlKeyCount, 7); compare(navigationRevision, 2); compare(navigationDirection, "next"); verify(!dismissed)
+   press({key: Qt.Key_Right, isAutoRepeat: true, accepted: false}); compare(controlKeyCount, 8); compare(navigationRevision, 2); verify(!dismissed)
+   release({key: Qt.Key_Right, isAutoRepeat: false, accepted: false}); compare(controlKeyCount, 9); verify(!dismissed)
+   press({key: Qt.Key_Escape, isAutoRepeat: false, accepted: false}); compare(controlKeyCount, 9); verify(dismissed); compare(reason, "key")
+   release({key: Qt.Key_Escape, isAutoRepeat: false, accepted: false}); compare(controlKeyCount, 9)
+ }
  function test_seat_before_m() {
    seat(false); press(m(false)); verify(!dismissed, "M dismissed via " + reason)
  }
@@ -115,8 +158,11 @@ TestCase {
  }
 }
 '''
-for placeholder, marker in [('DISMISS', 'function dismiss('), ('PRESENT', 'function present('), ('COMMIT', 'function commit('), ('CAPTURE_STOPPED', 'function captureStopped('), ('APPLIED', 'function audioApplied('), ('TOGGLE', 'function requestAudioToggle('), ('MOTION', 'onMotion:'), ('PRESS', 'Keys.onPressed:'), ('RELEASE', 'Keys.onReleased:')]:
+for placeholder, marker in [('DISMISS', 'function dismiss('), ('PRESENT', 'function present('), ('COMMIT', 'function commit('), ('CAPTURE_STOPPED', 'function captureStopped('), ('DIRECT', 'function direct('), ('NAV', 'function requestNavigation('), ('APPLIED', 'function audioApplied('), ('TOGGLE', 'function requestAudioToggle('), ('MOTION', 'onMotion:'), ('PRESS', 'Keys.onPressed:'), ('RELEASE', 'Keys.onReleased:')]:
   qml = qml.replace(placeholder, body_after(marker))
+has_content_start = source.index('onHasContentChanged:') + len('onHasContentChanged:')
+has_content_end = source.index('}', source.index('{', has_content_start)) + 1
+qml = qml.replace('HAS_CONTENT', source[has_content_start:has_content_end].strip())
 qml = qml.replace('Timer { id: titleHint; interval: 5000 }', re.search(r'Timer \{ id: titleHint; interval: [0-9]+ \}', source).group(0))
 qml = qml.replace('ARRIVED', body_after('function frameArrived(') if 'function frameArrived(' in source else '')
 qml = qml.replace('Timer { id: hint; interval: 2000 }', re.search(r'Timer \{ id: hint; interval: [0-9]+ \}', source).group(0))

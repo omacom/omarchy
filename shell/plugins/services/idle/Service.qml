@@ -39,6 +39,7 @@ Item {
   property bool amigaWatching: false
   property double amigaTouchedAt: 0
   readonly property int amigaWatchGrace: 5000
+  property bool amigaControlKeySeen: false
 
   function invalidateLockStatus() {
     root.lockActive = true
@@ -156,8 +157,10 @@ Item {
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    amigaActivityStopTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.amigaControlKeySeen = false
     runProcess(lockProcess, "lock", "omarchy-system-lock")
   }
 
@@ -170,6 +173,8 @@ Item {
     logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
+    root.amigaControlKeySeen = false
+    amigaActivityStopTimer.stop()
 
     // Set this cycle's deadlines once: a bound interval would restart a pending
     // timer from the moment shell.json changes, locking early or late.
@@ -195,11 +200,25 @@ Item {
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    amigaActivityStopTimer.stop()
 
     if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.amigaControlKeySeen = false
+  }
+
+  function handleAmigaControlKey() {
+    if (!amigaScreensaver.open) return
+    root.amigaControlKeySeen = true
+    amigaActivityStopTimer.stop()
+  }
+
+  function confirmUserReturned() {
+    if (!root.idleEnabled || !root.idledThisCycle || idleMonitor.isIdle) return
+    if (amigaScreensaver.open && root.amigaControlKeySeen) return
+    userReturned()
   }
 
   function handleActiveSignal() {
@@ -212,11 +231,21 @@ Item {
       return
     }
 
+    if (amigaScreensaver.open) {
+      if (root.amigaControlKeySeen) {
+        logEvent("idle-monitor-active", "amiga control key")
+        return
+      }
+      amigaActivityStopTimer.restart()
+      return
+    }
+
     userReturned()
   }
 
   function userReturned() {
     // Input the screensaver never sees (a bound media key, a touchscreen) still means the user is back.
+    if (amigaScreensaver.open) amigaScreensaver.dismiss("activity")
     if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
     cancelIdleCycle("activity")
   }
@@ -232,8 +261,11 @@ Item {
     logEvent("idle-monitor", idleMonitor.isIdle ? "idle" : "active")
     if (!root.idleEnabled || !root.idleTimersEnabled) return
 
-    if (idleMonitor.isIdle) startIdleCycle()
-    else handleActiveSignal()
+    if (idleMonitor.isIdle) {
+      root.amigaControlKeySeen = false
+      amigaActivityStopTimer.stop()
+      startIdleCycle()
+    } else handleActiveSignal()
   }
 
   function statusJson() {
@@ -322,6 +354,7 @@ Item {
 
   onAppInhibitedChanged: {
     if (appInhibited) {
+      if (amigaScreensaver.open) amigaScreensaver.dismiss("app-inhibit")
       if (screensaverProcess.running) screensaverProcess.running = false
       if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
       cancelIdleCycle("app-inhibit")
@@ -361,8 +394,13 @@ Item {
     onTriggered: {
       if (!root.idleEnabled || !root.idledThisCycle || !root.lockEnabled) return
       // A deadline inside the launch grace must not lock a user who is already back.
-      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
-      else root.lockSystem("lock-timeout")
+      // A classified Amiga control key keeps the session idle and still locks on deadline.
+      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle
+          && !(amigaScreensaver.open && root.amigaControlKeySeen)) {
+        root.userReturned()
+      } else {
+        root.lockSystem("lock-timeout")
+      }
     }
   }
 
@@ -371,8 +409,20 @@ Item {
     interval: 3000
     repeat: false
     onTriggered: {
-      if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) root.userReturned()
+      if (!root.idleEnabled || !root.idledThisCycle || !root.screensaverStartedThisCycle || idleMonitor.isIdle) return
+      if (amigaScreensaver.open) {
+        if (!root.amigaControlKeySeen) amigaActivityStopTimer.restart()
+      } else {
+        root.userReturned()
+      }
     }
+  }
+
+  Timer {
+    id: amigaActivityStopTimer
+    interval: 50
+    repeat: false
+    onTriggered: root.confirmUserReturned()
   }
 
   Timer {
@@ -504,6 +554,11 @@ Item {
   // so its exit drives the same dismissal path as the native screensaver.
   AmigaScreensaver {
     id: amigaScreensaver
+    onControlKey: root.handleAmigaControlKey()
+    onClosed: {
+      root.amigaControlKeySeen = false
+      amigaActivityStopTimer.stop()
+    }
   }
 
   ShellIpc {

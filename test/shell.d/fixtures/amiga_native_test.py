@@ -278,7 +278,7 @@ class NativeTest(unittest.TestCase):
       if 'hl.dsp.window.move' in command[2]:
         client['monitor'] = 0
       if 'hl.dsp.window.fullscreen' in command[2]:
-        client['fullscreen'] = 1
+        client['fullscreen'] = 2
       return Mock(returncode=0, stdout='ok\n')
     with patch.object(amiga, 'hypr', side_effect=hypr), patch.object(amiga.subprocess, 'run', side_effect=run):
       amiga.present_direct('0xabc', 'DP-1')
@@ -293,6 +293,62 @@ class NativeTest(unittest.TestCase):
          patch.object(amiga.subprocess, 'run', return_value=Mock(returncode=0, stdout='ok\n')), \
          self.assertRaisesRegex(ValueError, 'selected output'):
       amiga.present_direct('0xabc', 'DP-1')
+
+  def test_fullscreen_rejects_maximize_and_uses_real_fullscreen_classic_fallback(self):
+    from unittest.mock import Mock, patch
+    self.assertFalse(amiga._is_real_fullscreen({'fullscreen': 0}))
+    self.assertFalse(amiga._is_real_fullscreen({'fullscreen': 1}))
+    self.assertFalse(amiga._is_real_fullscreen({'fullscreen': True}))
+    self.assertFalse(amiga._is_real_fullscreen({'fullscreen': '2'}))
+    self.assertTrue(amiga._is_real_fullscreen({'fullscreen': 2}))
+    self.assertTrue(amiga._is_real_fullscreen({'fullscreen': 3}))
+
+    # Maximized state (fullscreen: 1) must be rejected by present_direct and fullscreen_window.
+    client = {'address': '0xabc', 'monitor': 0, 'fullscreen': 1}
+    monitors = [{'name': 'DP-1', 'id': 0, 'activeWorkspace': {'id': 3}}]
+    calls = []
+    def hypr(*args):
+      return monitors if args == ('monitors',) else [dict(client)]
+    def run_keep_maximized(command, **kwargs):
+      calls.append(command)
+      return Mock(returncode=0, stdout='ok\n')
+    with patch.object(amiga, 'hypr', side_effect=hypr), \
+         patch.object(amiga.subprocess, 'run', side_effect=run_keep_maximized), \
+         self.assertRaisesRegex(ValueError, 'refused fullscreen'):
+      amiga.present_direct('0xabc', 'DP-1')
+    self.assertNotIn(['hyprctl', 'dispatch', 'fullscreen', '1'], calls)
+    self.assertIn(['hyprctl', 'dispatch', 'fullscreenstate', '2', '2'], calls)
+    self.assertIn(['hyprctl', 'dispatch', 'fullscreen', '0'], calls)
+
+    # Classic fallback uses idempotent fullscreenstate 2 2 and skips toggle fullscreen 0 once confirmed.
+    client['fullscreen'] = 0
+    calls.clear()
+    def run_classic_state(command, **kwargs):
+      calls.append(command)
+      if command == ['hyprctl', 'dispatch', 'fullscreenstate', '2', '2']:
+        client['fullscreen'] = 2
+      return Mock(returncode=0, stdout='ok\n')
+    with patch.object(amiga, 'hypr', side_effect=hypr), \
+         patch.object(amiga.subprocess, 'run', side_effect=run_classic_state):
+      amiga.present_direct('0xabc', 'DP-1')
+    self.assertIn(['hyprctl', 'dispatch', 'fullscreenstate', '2', '2'], calls)
+    self.assertNotIn(['hyprctl', 'dispatch', 'fullscreen', '1'], calls)
+    self.assertNotIn(['hyprctl', 'dispatch', 'fullscreen', '0'], calls)
+
+    # Older Hyprland without fullscreenstate falls back to fullscreen 0 (never fullscreen 1).
+    client['fullscreen'] = 0
+    calls.clear()
+    def run_classic_toggle(command, **kwargs):
+      calls.append(command)
+      if command == ['hyprctl', 'dispatch', 'fullscreen', '0']:
+        client['fullscreen'] = 2
+      return Mock(returncode=0, stdout='ok\n')
+    with patch.object(amiga, 'hypr', side_effect=hypr), \
+         patch.object(amiga.subprocess, 'run', side_effect=run_classic_toggle):
+      amiga.present_direct('0xabc', 'DP-1')
+    self.assertIn(['hyprctl', 'dispatch', 'fullscreenstate', '2', '2'], calls)
+    self.assertIn(['hyprctl', 'dispatch', 'fullscreen', '0'], calls)
+    self.assertNotIn(['hyprctl', 'dispatch', 'fullscreen', '1'], calls)
 
   def test_capture_source_staging_floats_and_sizes_the_exact_window(self):
     from unittest.mock import Mock, patch

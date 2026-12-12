@@ -41,8 +41,13 @@ Item {
   function frameArrived(generation) {
     // After a capture failure only direct() may reveal, never late capture content.
     if (captureFailed && !directPresented) return
-    if (titlePending && generation === titlePendingGeneration && active && !dismissed) {
-      captureDeadline.stop(); frameReady = true; titlePending = false; titleHint.restart(); hint.restart()
+    if (generation !== presentationGeneration || !active || dismissed || appId === "") return
+    captureDeadline.stop()
+    frameReady = true
+    if (titlePending && generation === titlePendingGeneration) {
+      titlePending = false
+      titleHint.restart()
+      hint.restart()
     }
   }
   function captureStopped() {
@@ -61,6 +66,7 @@ Item {
 
   signal opened(string owner)
   signal closed(string owner)
+  signal controlKey()
   readonly property bool active: token !== ""
   readonly property var source: {
     const windows = ToplevelManager.toplevels.values
@@ -106,7 +112,7 @@ Item {
   // releases the guard after this bounded minute.
   Timer { id: lease; interval: 60000; onTriggered: { root.reason = "lease-expired"; root.end(root.token) } }
   // Classified protocol deltas share Qt's actual wl_pointer/connection.
-  // ext-idle-notify cannot exempt M; never infer key identity from timing.
+  // ext-idle-notify cannot exempt M/Left/Right; emit classified controlKey().
   Native.RelativeMotion {
     id: motion
     onButton: { if (root.active) root.dismiss("button") }
@@ -150,7 +156,7 @@ Item {
               root.frameArrived(generation)
           })
         }
-        onHasContentChanged: if (panel.screen.name === root.monitorName) {
+        onHasContentChanged: if (panel.screen.name === root.monitorName && !root.directPresented) {
           if (!hasContent) root.frameReady = false
           else root.frameArrived(root.presentationGeneration)
         }
@@ -161,12 +167,17 @@ Item {
         Keys.onPressed: event => {
           event.accepted = true
           if (event.key === Qt.Key_M) {
+            root.controlKey()
             if (!event.isAutoRepeat) root.requestAudioToggle()
           } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+            root.controlKey()
             if (!event.isAutoRepeat) root.requestNavigation(event.key === Qt.Key_Left ? "previous" : "next")
           } else root.dismiss("key")
         }
-        Keys.onReleased: event => { event.accepted = true }
+        Keys.onReleased: event => {
+          event.accepted = true
+          if (event.key === Qt.Key_M || event.key === Qt.Key_Left || event.key === Qt.Key_Right) root.controlKey()
+        }
       }
       MouseArea {
         anchors.fill: parent; hoverEnabled: true

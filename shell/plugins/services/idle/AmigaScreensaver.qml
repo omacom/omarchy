@@ -6,6 +6,7 @@ Item {
   id: root
   signal opened(string owner)
   signal closed(string owner)
+  signal controlKey()
   readonly property bool open: !!(guard.item && guard.item.active)
   property string runtimeSource: "file:///usr/lib/omarchy-amiga-runtime/guard/Guard.qml"
   function configure(source) {
@@ -25,7 +26,7 @@ Item {
   function direct(owner) { return guard.item ? guard.item.direct(owner) : "closed" }
   function audioApplied(owner, revision, muted) { return guard.item ? guard.item.audioApplied(owner, revision, muted) : "closed" }
   function cover(owner) { return guard.item ? guard.item.cover(owner) : "closed" }
-  function dismiss() { if (guard.item) guard.item.dismiss("locked") }
+  function dismiss(reason) { if (guard.item) guard.item.dismiss(reason || "locked") }
   function end(owner) { return guard.item ? guard.item.end(owner) : "closed" }
   Loader {
     id: guard
@@ -39,5 +40,6 @@ Item {
     target: guard.item
     function onOpened(owner) { root.opened(owner) }
     function onClosed(owner) { root.closed(owner); guard.active = false }
+    function onControlKey() { root.controlKey() }
   }
 }

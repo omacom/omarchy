@@ -122,13 +122,16 @@ def stage_capture_source(address):
   focus_window(address)
 
 
+def _is_real_fullscreen(client):
+  mode = client.get('fullscreen')
+  return type(mode) is int and (mode & 2) != 0
+
+
 def _fullscreen_confirmed(address):
   try:
     for client in hypr('clients'):
       if client.get('address') == address:
-        # Hyprland generations encode the mode differently (1 vs 2); any
-        # nonzero fullscreen state presents the emulator across the output.
-        return client.get('fullscreen', 0) != 0
+        return _is_real_fullscreen(client)
   except (OSError, subprocess.SubprocessError, ValueError):
     pass
   return False
@@ -160,7 +163,9 @@ def fullscreen_window(address):
       return
   with contextlib.suppress(subprocess.SubprocessError):
     subprocess.run(['hyprctl', 'dispatch', 'focuswindow', target], capture_output=True, timeout=3)
-    subprocess.run(['hyprctl', 'dispatch', 'fullscreen', '1'], capture_output=True, timeout=3)
+    subprocess.run(['hyprctl', 'dispatch', 'fullscreenstate', '2', '2'], capture_output=True, timeout=3)
+    if not _fullscreen_confirmed(address):
+      subprocess.run(['hyprctl', 'dispatch', 'fullscreen', '0'], capture_output=True, timeout=3)
   if not _fullscreen_confirmed(address):
     raise ValueError('Compositor refused fullscreen for the owned emulator window')
 
@@ -206,5 +211,5 @@ def present_direct(address, monitor):
   output = move_to_monitor(address, monitor)
   fullscreen_window(address)
   client = _client(address)
-  if client is None or client.get('monitor') != output or client.get('fullscreen', 0) == 0:
+  if client is None or client.get('monitor') != output or not _is_real_fullscreen(client):
     raise ValueError('Owned emulator window is not fullscreen on the selected output')
