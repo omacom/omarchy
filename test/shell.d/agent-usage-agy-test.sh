@@ -214,4 +214,169 @@ record, http = agy({})
 expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
        ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
        ([("Weekly", 0.4, reset_week)], False), record)
+
+# Multi-account agy: seated account reads newest keyring username (antigravity-unified
+# over antigravity) and probes live via agy CLI while holding the accounts lock;
+# parked accounts show only their last cached limits without calling Cloud Code;
+# single-account registry stays unchanged.
+sandbox()
+os.environ.pop("AGY_DIR", None)
+stub = home() / "bin" / "secret-tool"
+stub.parent.mkdir(parents=True, exist_ok=True)
+stub.write_text('''#!/bin/bash
+cmd=$1; shift
+user=""
+while (( $# > 1 )); do [[ $1 == "username" ]] && user=$2; shift; done
+slot="$HOME/keyring.${user:-default}"
+[[ $cmd == "lookup" && -e $slot ]] && /usr/bin/cat "$slot"
+''')
+stub.chmod(0o755)
+lock_log = home() / "agy-lock-check"
+agy_bin = home() / "bin" / "agy"
+agy_bin.write_text(f"""#!/bin/bash
+lock="${{XDG_STATE_HOME:-$HOME/.local/state}}/omarchy/agents/accounts/.agy.lock"
+if [[ -e $lock ]]; then
+  if /usr/bin/flock -n -x "$lock" /usr/bin/true 2>/dev/null; then
+    echo "unlocked" >"{lock_log}"
+  else
+    echo "locked" >"{lock_log}"
+  fi
+fi
+printf '%s\\n' '{agy_payload}'
+""")
+agy_bin.chmod(0o755)
+os.environ["PATH"] = str(stub.parent) + ":/usr/bin:/bin"
+
+WORK = jwt({"sub": "sub-work", "email": "work@example.com"})
+FRESH_PARKED = jwt({"sub": "sub-third", "email": "third@example.com"})
+write_json(home() / "keyring.antigravity", {
+  "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Free",
+  "token": {"access_token": "old-main", "refresh_token": "r-main", "expiry": iso_in(600)},
+})
+write_json(home() / "keyring.antigravity-unified", {
+  "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Ultra",
+  "token": {"access_token": "fresh-main", "refresh_token": "r-main", "expiry": iso_in(3600)},
+})
+accounts_dir = state_home() / "omarchy" / "agents" / "accounts"
+write_json(accounts_dir / "agy" / "work" / "antigravity-oauth-token", {
+  "auth_method": "consumer", "id_token": WORK, "user_tier": "Google AI Pro",
+  "token": {"access_token": "token-work", "refresh_token": "r-work", "expiry": iso_in(3600)},
+})
+write_json(accounts_dir / "agy" / "third" / "antigravity-oauth-token", {
+  "auth_method": "consumer", "id_token": FRESH_PARKED, "user_tier": "Google AI Pro",
+  "token": {"access_token": "token-third", "refresh_token": "r-third", "expiry": iso_in(3600)},
+})
+
+# One-account registry leaves the record in single-account shape.
+registry("agy", [{"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"}], active="main", threshold=95)
+single, http = agy({})
+expect("single-account agy registry emits unchanged single-account record and prefers antigravity-unified",
+       ("accounts" in single, single["tierLabel"], single["accountName"], http.requests),
+       (False, "Ultra", "me@example.com", []), single)
+
+# Seed Work's last known limits cache (as written when Work was seated earlier).
+sys.path.insert(0, str(Path(os.environ["OMARCHY_PATH"]) / "shell" / "plugins" / "agents"))
+from collectors import LimitsCache
+LimitsCache("agy", "work@example.com").save(
+  [{"label": "Session (5-hour)", "title": "Session", "percent": 0.75, "resetsAt": reset_early}],
+  tierLabel="Pro",
+)
+
+# Multi-account registry: seated uses agy CLI under lock; parked accounts use
+# cached limits only and never call Google's private API.
+registry("agy", [
+  {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com", "login": str(home() / ".gemini/antigravity-cli")},
+  {"id": "work", "label": "Work", "home": str(accounts_dir / "agy" / "work"), "primary": False, "email": "work@example.com", "login": str(accounts_dir / "agy" / "work")},
+  {"id": "third", "label": "Third", "home": str(accounts_dir / "agy" / "third"), "primary": False, "email": "third@example.com", "login": str(accounts_dir / "agy" / "third")},
+], active="main", threshold=95)
+
+multi, http = agy({
+  TIER: {"paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}},
+  SUMMARY: {"groups": [{"displayName": "Gemini Models", "buckets": [{"window": "5h", "remainingFraction": 0.1, "resetTime": reset_early}]}]},
+})
+expect("parked agy accounts never call Google's private API",
+       http.requests, [], http.requests)
+expect("agy CLI probe runs while the accounts lock is held",
+       lock_log.read_text().strip(), "locked", lock_log.read_text())
+expect("multi-account agy probes seated live and reports parked accounts from cached limits marked stale",
+       [(a["id"], a["active"], a["plan"], a["email"], a["stale"], a["usageStatusText"],
+         round(a["limits"][0]["percent"], 2) if a["limits"] else None) for a in multi["accounts"]],
+       [
+         ("main", True, "Ultra", "me@example.com", False, "", 0.06),
+         ("work", False, "Pro", "work@example.com", True, "Limits paused", 0.75),
+         ("third", False, "Pro", "third@example.com", False, "Limits paused", None),
+       ], multi)
+expect("multi-account agy top-level fields describe active account and carry threshold",
+       (multi["tierLabel"], multi["accountName"], round(multi["limits"][0]["percent"], 2), multi["accountSwitch"]["threshold"]),
+       ("Ultra", "me@example.com", 0.06, 95), multi)
+
+# While a login is parked mid-add with a live owner, the collector skips probing
+# agy CLI and keeps the seated account's cached limits.
+lock_log.unlink(missing_ok=True)
+live_started = Path(f"/proc/{os.getpid()}/stat").read_text().rsplit(")", 1)[1].split()[19]
+write_json(accounts_dir / "agy" / ".pending" / "login-mid" / ".omarchy-login.json", {
+  "label": "Mid", "owner": os.getpid(), "started": live_started,
+})
+write_json(accounts_dir / "agy" / ".pending" / "login-mid" / ".omarchy-parked-login", {
+  "blob": {"raw": "{}", "data": {
+    "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Ultra",
+    "token": {"access_token": "fresh-main", "refresh_token": "r-main", "expiry": iso_in(3600)},
+  }}
+})
+(home() / "keyring.antigravity-unified").unlink()
+(home() / "keyring.antigravity").unlink()
+mid, http = agy({})
+expect("collector skips agy CLI probe while a login is parked by a live owner and keeps cached limits",
+       (lock_log.exists(), http.requests, mid["limitsStale"], round(mid["limits"][0]["percent"], 2), "another sign-in is in progress" in mid["authHelpText"]),
+       (False, [], True, 0.06, True), mid)
+
+# When the parked owner is dead and the live slot is still empty (e.g. a running
+# session prevented reclaim), keep cached limits with a restore/quit message
+# rather than claiming another sign-in is in progress.
+dead_proc = subprocess.Popen(["/usr/bin/true"])
+dead_proc.wait()
+write_json(accounts_dir / "agy" / ".pending" / "login-mid" / ".omarchy-login.json", {
+  "label": "Mid", "owner": dead_proc.pid, "started": "0",
+})
+dead_empty, http = agy({})
+expect("dead parked owner with empty live slot shows restore message instead of sign-in in progress",
+       (lock_log.exists(), http.requests, dead_empty["limitsStale"], round(dead_empty["limits"][0]["percent"], 2),
+        "another sign-in is in progress" in dead_empty["authHelpText"],
+        "Quit running Gemini sessions" in dead_empty["authHelpText"]),
+       (False, [], True, 0.06, False, True), dead_empty)
+
+# When the parked owner is dead and a live login is present, the dead parked
+# file must not hide live limits.
+write_json(home() / "keyring.antigravity-unified", {
+  "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Ultra",
+  "token": {"access_token": "fresh-main", "refresh_token": "r-main", "expiry": iso_in(3600)},
+})
+dead_live, http = agy({})
+expect("dead parked owner does not hide live limits when the live slot is signed in",
+       (lock_log.read_text().strip(), http.requests, dead_live["limitsStale"], dead_live["authHelpText"], round(dead_live["limits"][0]["percent"], 2)),
+       ("locked", [], False, "", 0.06), dead_live)
+
+# Single-account mode with a dead parked owner also returns live limits instead
+# of treating the stale parked file as an active sign-in.
+saved_reg = (accounts_dir / "agy.json").read_text()
+(accounts_dir / "agy.json").unlink()
+single_dead, http = agy({})
+expect("single-account mode ignores dead parked owner when the live slot is signed in",
+       (single_dead["limitsStale"], single_dead["authHelpText"], round(single_dead["limits"][0]["percent"], 2), http.requests),
+       (False, "", 0.06, []), single_dead)
+(accounts_dir / "agy.json").write_text(saved_reg)
+
+import shutil
+shutil.rmtree(accounts_dir / "agy" / ".pending")
+
+# End-to-end omarchy-agent-usage-update writes usage/agy.json with one entry per account.
+notif = home() / "bin" / "omarchy-notification-send"
+notif.write_text("#!/bin/bash\n")
+notif.chmod(0o755)
+upd_env = {**os.environ, "PATH": f"{stub.parent}:{os.environ['OMARCHY_PATH']}/bin:/usr/bin:/bin"}
+subprocess.run([f"{os.environ['OMARCHY_PATH']}/bin/omarchy-agent-usage-update", "--force", "agy"], env=upd_env, check=True)
+written = json.loads((state_home() / "omarchy" / "agents" / "usage" / "agy.json").read_text())
+expect("omarchy-agent-usage-update emits one agy record per account",
+       [(a["id"], a["email"]) for a in written["accounts"]],
+       [("main", "me@example.com"), ("work", "work@example.com"), ("third", "third@example.com")], written)
 PY

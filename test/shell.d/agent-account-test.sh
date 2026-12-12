@@ -90,6 +90,49 @@ fi
 echo "grok home=${GROK_HOME:-default} args=$*"
 SH
 
+cat >"$mock_bin/agy" <<'SH'
+#!/bin/bash
+if [[ -n ${OMARCHY_TEST_AGY_HOLD_PID:-} ]]; then
+  echo $$ >"$OMARCHY_TEST_AGY_HOLD_PID"
+  sleep 30 &
+  trap 'kill $! 2>/dev/null || true' TERM EXIT
+  wait $!
+  exit 0
+fi
+if [[ ${1:-} == "--hold" ]]; then
+  if [[ -n ${2:-} ]]; then
+    echo $$ >"$2"
+  fi
+  sleep 30 &
+  trap 'kill $! 2>/dev/null || true' TERM EXIT
+  wait $!
+  exit 0
+fi
+if [[ ${1:-} == "acp" && ${2:-} == "--login" ]]; then
+  if [[ -n ${OMARCHY_TEST_LOGIN_HANGS:-} ]]; then
+    echo $$ >"$OMARCHY_TEST_LOGIN_HANGS"
+    exec sleep 30
+  fi
+  if [[ -n ${OMARCHY_TEST_AGY_BREAK_ON_LOGIN:-} ]]; then
+    touch "$OMARCHY_TEST_KEYRING.fail-store"
+    exit 1
+  fi
+  [[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
+  claims=$(printf '{"sub":"%s","email":"%s"}' "$OMARCHY_TEST_LOGIN_UUID" "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" | base64 -w0 | tr '+/' '-_' | tr -d '=')
+  payload=$(printf '{"auth_method":"consumer","user_tier":"Google AI Pro","id_token":"h.%s.s","token":{"access_token":"at-%s","refresh_token":"rt-%s","expiry":%s}}\n' \
+    "$claims" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID" "${OMARCHY_TEST_TOKEN_EXPIRY:-1893456000}")
+  if [[ -n ${OMARCHY_TEST_AGY_FILE_ONLY:-} ]]; then
+    dir="${AGY_DIR:-$HOME/.gemini/antigravity-cli}"
+    mkdir -p "$dir"
+    printf '%s\n' "$payload" >"$dir/antigravity-oauth-token"
+  else
+    printf '%s\n' "$payload" | secret-tool store --label="Antigravity CLI OAuth" service gemini username "${OMARCHY_TEST_AGY_KEYRING_USER:-antigravity-unified}"
+  fi
+  exit 0
+fi
+echo "agy dir=${AGY_DIR:-default} args=$*"
+SH
+
 cat >"$mock_bin/omarchy-test-default-browser" <<'SH'
 #!/bin/bash
 printf 'default %s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
@@ -117,17 +160,36 @@ echo "$*" >>"$OMARCHY_TEST_BAR_LOG"
 SH
 printf '#!/bin/bash\necho "$(basename "$0") $*" >>"$OMARCHY_TEST_LOGOUTS"\n' >"$mock_bin/cursor-agent"
 cp "$mock_bin/cursor-agent" "$mock_bin/muse"
-# The keyring holds an entry while its file exists, and can be made to refuse
-# or to be unreachable, which it says on stderr as the real one does.
+# The keyring holds an entry per username while its file exists, and can be
+# made to refuse or to be unreachable, which it says on stderr as the real one does.
 cat >"$mock_bin/secret-tool" <<'SH'
 #!/bin/bash
 if [[ -e $OMARCHY_TEST_KEYRING.broken ]]; then
   echo "secret-tool: Cannot autolaunch D-Bus without X11 \$DISPLAY" >&2
   exit 1
 fi
-case $1 in
-lookup) [[ -e $OMARCHY_TEST_KEYRING ]] ;;
-clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
+cmd=$1
+shift
+user=""
+while (( $# > 1 )); do
+  [[ $1 == "username" ]] && user=$2
+  shift
+done
+slot="$OMARCHY_TEST_KEYRING.${user:-default}"
+case $cmd in
+lookup) [[ -e $slot ]] && cat "$slot" ;;
+store)
+  if [[ -e $OMARCHY_TEST_KEYRING.fail-store ]]; then
+    echo "secret-tool: keyring store failed" >&2
+    exit 1
+  fi
+  if [[ -e $OMARCHY_TEST_KEYRING.noop-store ]]; then
+    cat >/dev/null
+    exit 0
+  fi
+  cat >"$slot"
+  ;;
+clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$slot" ;;
 esac
 SH
 
@@ -151,8 +213,8 @@ export OMARCHY_TEST_EXTENSION_LOG="$test_tmp/extension"
 export OMARCHY_TEST_BAR_LOG="$test_tmp/bar" OMARCHY_TEST_LOGOUTS="$test_tmp/logouts" OMARCHY_TEST_KEYRING="$test_tmp/keyring"
 # A session started by an account launch pins its home through these, and
 # a run from inside one (an agent working on Omarchy) must not inherit it.
-unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME BROWSER
-unset OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME
+unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME AGY_DIR BROWSER
+unset OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME OMARCHY_AGENT_AGY_HOME
 
 accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
 
@@ -338,7 +400,7 @@ dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 system_bin="$test_tmp/system-bin"
 mkdir -p "$system_bin"
 ln -s /usr/bin/* "$system_bin/"
-rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok"
+rm -f "$system_bin/claude" "$system_bin/codex" "$system_bin/grok" "$system_bin/agy"
 cli_only_path="$mock_bin:$ROOT/bin:$system_bin"
 mv "$mock_bin/grok" "$test_tmp/grok-aside"
 PATH=$cli_only_path omarchy-agent-account-dispatch
@@ -700,22 +762,22 @@ grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
 # keyring that won't let it go fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
-touch "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.stuck"
+touch "$OMARCHY_TEST_KEYRING.antigravity" "$OMARCHY_TEST_KEYRING.antigravity-unified" "$OMARCHY_TEST_KEYRING.stuck"
 : >"$OMARCHY_TEST_BAR_LOG"
-if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
+if omarchy-agent-account-remove gemini primary </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
   fail "a keyring that keeps Gemini's sign-in fails the removal and hides nothing"
 fi
 rm "$OMARCHY_TEST_KEYRING.stuck"
 # A keyring that can't be asked isn't one without the sign-in.
 touch "$OMARCHY_TEST_KEYRING.broken"
-if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG" ||
+if omarchy-agent-account-remove gemini primary </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG" ||
   [[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]]; then
   fail "a keyring that can't be asked fails the Gemini removal and touches nothing"
 fi
 rm "$OMARCHY_TEST_KEYRING.broken"
-omarchy-agent-account-remove gemini </dev/null >/dev/null
-[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
-  fail "removing Gemini clears agy's keyring entry and token file"
+omarchy-agent-account-remove gemini primary </dev/null >/dev/null
+[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING.antigravity && ! -e $OMARCHY_TEST_KEYRING.antigravity-unified ]] ||
+  fail "removing Gemini clears both agy keyring entries and the token file"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
 : >"$notifications"
@@ -1112,9 +1174,459 @@ side = state.accounts_root() / "codex" / "side" / "auth.json"
 assert side.is_file(), "the next primary's own home keeps its login"
 assert json.loads(side.read_text())["tokens"]["account_id"] == "c-side"
 PY
-  omarchy-agent-account-remove codex main </dev/null >/dev/null
+  # An unrelated script under a directory named codex does not count as a
+  # running Codex session.
+  mkdir -p "$test_tmp/codex"
+  cat >"$test_tmp/codex/x.sh" <<'SH'
+#!/bin/bash
+echo $$ >"$1"
+sleep 30 &
+trap 'kill $! 2>/dev/null || true' TERM EXIT
+wait $!
+SH
+  rm -f "$test_tmp/unrelated-codex.pid"
+  bash "$test_tmp/codex/x.sh" "$test_tmp/unrelated-codex.pid" >/dev/null 2>&1 &
+  unrelated_codex=$!
+  for _ in {1..40}; do [[ -s $test_tmp/unrelated-codex.pid ]] && break; sleep 0.05; done
+  omarchy-agent-account-remove codex main </dev/null >/dev/null || {
+    kill "$unrelated_codex" 2>/dev/null || true
+    fail "bash .../codex/x.sh must not block removing the Codex primary"
+  }
+  kill "$unrelated_codex"; wait "$unrelated_codex" 2>/dev/null || true
   [[ $(jq -r .tokens.account_id "$HOME/.codex/auth.json") == c-side && ! -e $accounts/codex/side ]] ||
     fail "removing the Codex primary moves the next account's login into ~/.codex"
   [[ $(omarchy-agent-account-exec codex) == "codex home=default args=" ]] || fail "Codex sessions start in ~/.codex as the new primary"
+
+  # refresh still creates a non-agy provider's registry when accounts/<provider>/ exists.
+  rm -f "$accounts/codex.json"
+  mkdir -p "$accounts/codex"
+  omarchy-agent-account-state refresh codex
+  [[ -f $accounts/codex.json ]] || fail "refresh creates codex.json when accounts/codex/ exists"
 )
 pass "any account can be removed, the primary handing its role on"
+
+# Corrupt .claude.json in a parked Claude home must not break refresh, alert,
+# use, register, or remove.
+(
+  export HOME="$test_tmp/claude-corrupt-home" XDG_STATE_HOME="$test_tmp/claude-corrupt-state"
+  accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
+  mkdir -p "$HOME/.claude"
+  echo '{"oauthAccount":{"accountUuid":"u-cmain","emailAddress":"cmain@example.com"},"theme":"dark"}' >"$HOME/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"cmain-rt"}}' >"$HOME/.claude/.credentials.json"
+  echo '{}' >"$HOME/.claude/settings.json"
+  OMARCHY_TEST_LOGIN_UUID=u-cwork OMARCHY_TEST_LOGIN_EMAIL=cwork@example.com \
+    omarchy-agent-account-add claude Work </dev/null >/dev/null
+  omarchy-agent-account-use claude main >/dev/null
+  echo '{corrupt' >"$accounts/claude/work/.claude.json"
+  omarchy-agent-account-state refresh claude || fail "corrupt parked .claude.json broke refresh"
+  omarchy-agent-account-state alert claude || fail "corrupt parked .claude.json broke alert"
+  OMARCHY_TEST_LOGIN_UUID=u-cthird OMARCHY_TEST_LOGIN_EMAIL=cthird@example.com \
+    omarchy-agent-account-add claude Third </dev/null >/dev/null || fail "corrupt parked .claude.json broke register"
+  omarchy-agent-account-use claude main >/dev/null || fail "corrupt parked .claude.json broke use"
+  omarchy-agent-account-remove claude work </dev/null >/dev/null || fail "corrupt parked .claude.json broke remove"
+)
+pass "corrupt .claude.json in a parked Claude home does not break refresh, alert, use, register, or remove"
+
+# ----------------------------------------------------------- antigravity (agy)
+
+(
+  export HOME="$test_tmp/agy-home" XDG_STATE_HOME="$test_tmp/agy-state" OMARCHY_TEST_KEYRING="$test_tmp/agy-keyring"
+  accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
+  live_file="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  k_old="$OMARCHY_TEST_KEYRING.antigravity"
+  k_new="$OMARCHY_TEST_KEYRING.antigravity-unified"
+  mkdir -p "$HOME"
+  : >"$OMARCHY_TEST_BAR_LOG"
+  : >"$notifications"
+
+  agy_live_has() { grep -q "$1" "$k_old" && grep -q "$1" "$k_new" && grep -q "$1" "$live_file"; }
+
+  [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy first" ]] ||
+    fail "unsigned agy reports first" "$(omarchy-agent-account-add --check)"
+
+  OMARCHY_TEST_AGY_KEYRING_USER=antigravity OMARCHY_TEST_LOGIN_UUID=agy-1 OMARCHY_TEST_LOGIN_EMAIL=main@example.com \
+    omarchy-agent-account-add agy </dev/null >/dev/null
+  [[ -s $k_old && ! -e $accounts/agy.json ]] || fail "first agy sign-in stays single-account"
+  [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy additional" ]] ||
+    fail "signed-in agy reports additional" "$(omarchy-agent-account-add --check)"
+  pass "first agy sign-in behaves as before and reports additional"
+
+  OMARCHY_TEST_AGY_KEYRING_USER=antigravity-unified OMARCHY_TEST_LOGIN_UUID=agy-2 OMARCHY_TEST_LOGIN_EMAIL=work@example.com \
+    omarchy-agent-account-add --events agy Work </dev/null >"$test_tmp/agy-add-events"
+  grep -q "^@@omarchy paste " "$test_tmp/agy-add-events" && grep -qx "@@omarchy done Added Work (work@example.com)." "$test_tmp/agy-add-events" ||
+    fail "adding agy with --events emits paste hint and done" "$(cat "$test_tmp/agy-add-events")"
+  agy_live_has "at-agy-2" || fail "seating Work writes both keyring usernames and the token file"
+  grep -q "at-agy-1" "$accounts/agy/.primary/antigravity-oauth-token" && [[ ! -e $accounts/agy/work/antigravity-oauth-token ]] ||
+    fail "Main waits in .primary and seated Work leaves no duplicate in its store home"
+  [[ $(stat -c %a "$live_file") == 600 && $(stat -c %a "$accounts/agy/.primary/antigravity-oauth-token") == 600 && -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "agy token files are private and leave no pending home"
+  pass "adding a second agy account parks Main and seats Work into keyring and token file"
+
+  if OMARCHY_TEST_LOGIN_UUID=agy-2 OMARCHY_TEST_LOGIN_EMAIL=work@example.com \
+    omarchy-agent-account-add agy Dup </dev/null >"$test_tmp/agy-dup" 2>&1; then
+    fail "duplicate agy account is refused"
+  fi
+  grep -q "That's Work" "$test_tmp/agy-dup" && agy_live_has "at-agy-2" ||
+    fail "duplicate agy login keeps Work seated" "$(cat "$test_tmp/agy-dup")"
+
+  if OMARCHY_TEST_LOGIN_UUID="" omarchy-agent-account-add agy Fail </dev/null >/dev/null 2>&1; then
+    fail "failed agy login exits non-zero"
+  fi
+  agy_live_has "at-agy-2" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "failed agy login restores seated Work in both keyring usernames and token file"
+
+  OMARCHY_TEST_LOGIN_HANGS="$test_tmp/agy-hang.pid" omarchy-agent-account-add --events agy Slow </dev/null >/dev/null 2>&1 &
+  adding=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-hang.pid ]] && break; sleep 0.05; done
+  kill -TERM "$adding"; wait "$adding" 2>/dev/null || true
+  agy_live_has "at-agy-2" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "cancelled agy login restores seated Work and cleans up pending dir"
+  pass "duplicate, failed, and cancelled agy logins keep the seated account intact"
+
+  sed 's/at-agy-2/at-agy-2-fresh/; s/1893456000/1999999999/' "$k_new" >"$k_new.tmp" && mv "$k_new.tmp" "$k_new"
+  use_out=$(omarchy-agent-account-use agy main)
+  [[ $use_out == "New Gemini sessions now use Main (Pro). Running sessions stay on Work." ]] ||
+    fail "use agy reports new sessions switch and running stay" "$use_out"
+  agy_live_has "at-agy-1" && grep -q "at-agy-2-fresh" "$accounts/agy/work/antigravity-oauth-token" ||
+    fail "use agy swaps keyring and token file and preserves newer antigravity-unified token"
+  [[ -z $(omarchy-agent-account-home agy) ]] || fail "agy never prints a per-account home"
+  omarchy-agent-account-dispatch agy
+  [[ ! -e $HOME/.local/state/omarchy/agent-accounts/bin/agy ]] || fail "agy never gets a dispatcher shim"
+  omarchy-agent-account-rename agy work Side >/dev/null
+  omarchy-agent-account-threshold agy 90 >/dev/null
+  [[ $(omarchy-agent-account-list agy --json | jq -r '.[0] | "\(.threshold) " + ([.accounts[].id] | join(","))') == "90 main,side" ]] ||
+    fail "rename, threshold, and list work for agy"
+  pass "use swaps agy keyring and token file, prefers newer expiry, and leaves AGY_DIR unset"
+
+  OMARCHY_TEST_LOGIN_UUID=agy-2 OMARCHY_TEST_LOGIN_EMAIL=work@example.com OMARCHY_TEST_TOKEN_EXPIRY=2050000000 \
+    omarchy-agent-account-add --reauth side agy </dev/null >/dev/null
+  grep -q "2050000000" "$accounts/agy/work/antigravity-oauth-token" && agy_live_has "at-agy-1" ||
+    fail "--reauth updates parked agy store without disturbing seated Main"
+  if OMARCHY_TEST_LOGIN_UUID=agy-stranger OMARCHY_TEST_LOGIN_EMAIL=other@example.com \
+    omarchy-agent-account-add --reauth side agy </dev/null >/dev/null 2>&1; then
+    fail "--reauth as wrong agy account fails"
+  fi
+  agy_live_has "at-agy-1" && grep -q "2050000000" "$accounts/agy/work/antigravity-oauth-token" ||
+    fail "wrong-account --reauth leaves both seated and target agy accounts intact"
+  pass "--reauth refreshes agy accounts and rejects wrong-account sign-in"
+
+  mkdir -p "$XDG_STATE_HOME/omarchy/agents/usage"
+  later=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)
+  for pct in 0.40 0.96; do
+    jq -nc --arg later "$later" --argjson pct "$pct" '{id:"agy",accounts:[{id:"main",limits:[{label:"Session (5-hour)",percent:$pct,resetsAt:$later}]},{id:"side",limits:[{label:"Session (5-hour)",percent:0.20,resetsAt:$later}]}]}' \
+      >"$XDG_STATE_HOME/omarchy/agents/usage/agy.json"
+    : >"$notifications"
+    omarchy-agent-account-state alert agy
+  done
+  grep -q "Main is at 96% of a Gemini limit" "$notifications" && [[ $(jq -r .active "$accounts/agy.json") == "main" ]] ||
+    fail "agy threshold alert notifies without autoswitching" "$(cat "$notifications")"
+  pass "agy threshold alert notifies without switching automatically"
+
+  omarchy-agent-account-remove agy side </dev/null >/dev/null
+  [[ ! -d $accounts/agy/work ]] && agy_live_has "at-agy-1" || fail "removing non-seated agy forgets only its store home"
+  OMARCHY_TEST_LOGIN_UUID=agy-3 OMARCHY_TEST_LOGIN_EMAIL=third@example.com omarchy-agent-account-add agy Third </dev/null >/dev/null
+  omarchy-agent-account-remove agy third </dev/null >/dev/null
+  [[ ! -d $accounts/agy/third && $(jq -r .seated "$accounts/agy.json") == "main" ]] && agy_live_has "at-agy-1" ||
+    fail "removing seated agy seats Main first"
+
+  # Running agy process blocks use, add, remove of seated account, and reauth;
+  # includes the running-session refresh repro and asserts Work's token survives.
+  OMARCHY_TEST_LOGIN_UUID=agy-work OMARCHY_TEST_LOGIN_EMAIL=work2@example.com \
+    omarchy-agent-account-add agy Work </dev/null >/dev/null
+  omarchy-agent-account-use agy main >/dev/null
+  rm -f "$test_tmp/agy-hold.pid"
+  agy --hold "$test_tmp/agy-hold.pid" >/dev/null 2>&1 &
+  agy_holder=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-hold.pid ]] && break; sleep 0.05; done
+
+  if omarchy-agent-account-use agy work >"$test_tmp/agy-busy-use" 2>&1; then
+    kill "$agy_holder" 2>/dev/null || true
+    fail "running agy must block use"
+  fi
+  grep -Fq "Quit running Gemini sessions first, then switch." "$test_tmp/agy-busy-use" ||
+    fail "blocked use reports plain message" "$(cat "$test_tmp/agy-busy-use")"
+  [[ $(jq -r '.active + " " + .seated' "$accounts/agy.json") == "main main" ]] ||
+    fail "blocked use leaves active and seated unchanged"
+
+  if OMARCHY_TEST_LOGIN_UUID=agy-extra OMARCHY_TEST_LOGIN_EMAIL=extra@example.com \
+    omarchy-agent-account-add agy Extra </dev/null >"$test_tmp/agy-busy-add" 2>&1; then
+    kill "$agy_holder" 2>/dev/null || true
+    fail "running agy must block add"
+  fi
+  grep -Fq "Quit running Gemini sessions first, then add an account." "$test_tmp/agy-busy-add" ||
+    fail "blocked add reports plain message" "$(cat "$test_tmp/agy-busy-add")"
+
+  if OMARCHY_TEST_LOGIN_UUID=agy-1 OMARCHY_TEST_LOGIN_EMAIL=main@example.com \
+    omarchy-agent-account-add --reauth main agy </dev/null >"$test_tmp/agy-busy-reauth" 2>&1; then
+    kill "$agy_holder" 2>/dev/null || true
+    fail "running agy must block reauth"
+  fi
+  grep -Fq "Quit running Gemini sessions first, then sign in again." "$test_tmp/agy-busy-reauth" ||
+    fail "blocked reauth reports plain message" "$(cat "$test_tmp/agy-busy-reauth")"
+
+  if omarchy-agent-account-remove agy main </dev/null >"$test_tmp/agy-busy-remove" 2>&1; then
+    kill "$agy_holder" 2>/dev/null || true
+    fail "running agy must block removing seated account"
+  fi
+  grep -Fq "Quit running Gemini sessions first, then remove the account." "$test_tmp/agy-busy-remove" ||
+    fail "blocked remove reports plain message" "$(cat "$test_tmp/agy-busy-remove")"
+
+  # Running Main session refreshes its token in the keyring; Work's token is
+  # untouched and survives switching to Work and back to Main after exit.
+  sed 's/at-agy-1/at-agy-1-refreshed/; s/1893456000/2060000000/' "$k_new" >"$k_new.tmp" && mv "$k_new.tmp" "$k_new"
+  omarchy-agent-account-state refresh agy
+  kill "$agy_holder"; wait "$agy_holder" 2>/dev/null || true
+
+  omarchy-agent-account-use agy work >/dev/null || fail "use works once running agy exits"
+  agy_live_has "at-agy-work" && grep -q "at-agy-1-refreshed" "$accounts/agy/.primary/antigravity-oauth-token" ||
+    fail "switching to Work after agy exits seats Work and parks Main's refreshed token"
+  omarchy-agent-account-use agy main >/dev/null || fail "switching back to Main works"
+  agy_live_has "at-agy-1-refreshed" && grep -q "at-agy-work" "$accounts/agy/work/antigravity-oauth-token" ||
+    fail "Work's token survives Main's refresh and switching back"
+  pass "running agy blocks use, add, reauth, and seated remove, preserving Work's token"
+
+  # Isolated agy acp --gemini-dir <other> processes (such as T3 Code) do not
+  # block use, add, or remove; --gemini-dir pointing at the primary .gemini
+  # directory still blocks.
+  iso_pids=()
+  for spec in \
+    "1:--gemini-dir:$test_tmp/isolated-gemini-1" \
+    "2:--gemini-dir=$test_tmp/isolated-gemini-2" \
+    "3:--gemini_dir:$test_tmp/isolated-gemini-3" \
+    "4:--gemini_dir=$test_tmp/isolated-gemini-4"; do
+    idx=${spec%%:*}
+    rest=${spec#*:}
+    pidfile="$test_tmp/agy-iso-$idx.pid"
+    rm -f "$pidfile"
+    if [[ $rest == *:* ]]; then
+      OMARCHY_TEST_AGY_HOLD_PID="$pidfile" agy acp "${rest%%:*}" "${rest#*:}" --app-data-dir antigravity-acp >/dev/null 2>&1 &
+    else
+      OMARCHY_TEST_AGY_HOLD_PID="$pidfile" agy acp "$rest" --app-data-dir antigravity-acp >/dev/null 2>&1 &
+    fi
+    iso_pids+=($!)
+    for _ in {1..40}; do [[ -s $pidfile ]] && break; sleep 0.05; done
+  done
+
+  omarchy-agent-account-use agy work >/dev/null || {
+    kill "${iso_pids[@]}" 2>/dev/null || true
+    fail "isolated agy --gemini-dir processes must not block use"
+  }
+  OMARCHY_TEST_LOGIN_UUID=agy-iso OMARCHY_TEST_LOGIN_EMAIL=iso@example.com \
+    omarchy-agent-account-add agy Iso </dev/null >/dev/null || {
+    kill "${iso_pids[@]}" 2>/dev/null || true
+    fail "isolated agy --gemini-dir processes must not block add"
+  }
+  omarchy-agent-account-remove agy iso </dev/null >/dev/null || {
+    kill "${iso_pids[@]}" 2>/dev/null || true
+    fail "isolated agy --gemini-dir processes must not block seated remove"
+  }
+  omarchy-agent-account-use agy main >/dev/null || {
+    kill "${iso_pids[@]}" 2>/dev/null || true
+    fail "switching back to Main works while isolated agy --gemini-dir processes run"
+  }
+  kill "${iso_pids[@]}" 2>/dev/null || true
+  wait "${iso_pids[@]}" 2>/dev/null || true
+
+  rm -f "$test_tmp/agy-same-dir.pid"
+  OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-same-dir.pid" \
+    agy acp --gemini-dir "$HOME/.gemini" --app-data-dir antigravity-cli >/dev/null 2>&1 &
+  same_dir_holder=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-same-dir.pid ]] && break; sleep 0.05; done
+  if omarchy-agent-account-use agy work >/dev/null 2>&1; then
+    kill "$same_dir_holder" 2>/dev/null || true
+    fail "agy acp --gemini-dir pointing at the primary .gemini dir must still block use"
+  fi
+  kill "$same_dir_holder"; wait "$same_dir_holder" 2>/dev/null || true
+  pass "isolated agy --gemini-dir processes do not block use, add, or remove"
+
+  # An agy process with unset HOME and no --gemini-dir or AGY_DIR isolation
+  # still blocks switching; processes with another HOME or AGY_DIR stay isolated.
+  rm -f "$test_tmp/agy-no-home.pid"
+  env -u HOME OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-no-home.pid" agy >/dev/null 2>&1 &
+  no_home_holder=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-no-home.pid ]] && break; sleep 0.05; done
+  if omarchy-agent-account-use agy work >"$test_tmp/agy-no-home-use" 2>&1; then
+    kill "$no_home_holder" 2>/dev/null || true
+    fail "agy with unset HOME must block use"
+  fi
+  grep -Fq "Quit running Gemini sessions first, then switch." "$test_tmp/agy-no-home-use" ||
+    fail "blocked unset-HOME use reports plain message" "$(cat "$test_tmp/agy-no-home-use")"
+  kill "$no_home_holder"; wait "$no_home_holder" 2>/dev/null || true
+
+  rm -f "$test_tmp/agy-other-home.pid" "$test_tmp/agy-other-dir.pid"
+  HOME="$test_tmp/other-agy-home" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-home.pid" agy >/dev/null 2>&1 &
+  other_home_holder=$!
+  AGY_DIR="$test_tmp/other-agy-dir" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-dir.pid" agy >/dev/null 2>&1 &
+  other_dir_holder=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-other-home.pid && -s $test_tmp/agy-other-dir.pid ]] && break; sleep 0.05; done
+  omarchy-agent-account-use agy work >/dev/null && omarchy-agent-account-use agy main >/dev/null || {
+    kill "$other_home_holder" "$other_dir_holder" 2>/dev/null || true
+    fail "agy processes in another HOME or AGY_DIR must not block use"
+  }
+  kill "$other_home_holder" "$other_dir_holder" 2>/dev/null || true
+  wait "$other_home_holder" "$other_dir_holder" 2>/dev/null || true
+  pass "agy with unset HOME blocks use while other HOME and AGY_DIR processes stay isolated"
+
+  # Concurrent commands while a login is parked: second add refused, switching
+  # refused, and background refresh does not blank the seated accountId.
+  rm -f "$test_tmp/agy-park-hang.pid"
+  OMARCHY_TEST_LOGIN_HANGS="$test_tmp/agy-park-hang.pid" omarchy-agent-account-add --events agy Parked </dev/null >/dev/null 2>&1 &
+  parked_add=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-park-hang.pid ]] && break; sleep 0.05; done
+
+  if OMARCHY_TEST_LOGIN_UUID=agy-race OMARCHY_TEST_LOGIN_EMAIL=race@example.com \
+    omarchy-agent-account-add agy Race </dev/null >"$test_tmp/agy-parked-add" 2>&1; then
+    kill -TERM "$parked_add" 2>/dev/null || true
+    fail "second add while one is parked must be refused"
+  fi
+  grep -Fq "Another Gemini sign-in is in progress. Finish or cancel it first." "$test_tmp/agy-parked-add" ||
+    fail "second parked add reports plain message" "$(cat "$test_tmp/agy-parked-add")"
+
+  if omarchy-agent-account-use agy work >"$test_tmp/agy-parked-use" 2>&1; then
+    kill -TERM "$parked_add" 2>/dev/null || true
+    fail "switching while a login is parked must be refused"
+  fi
+  grep -Fq "Another Gemini sign-in is in progress. Finish or cancel it first." "$test_tmp/agy-parked-use" ||
+    fail "switching while parked reports plain message" "$(cat "$test_tmp/agy-parked-use")"
+
+  omarchy-agent-account-state refresh agy
+  [[ $(jq -r '.accounts[] | select(.id == "main") | .accountId' "$accounts/agy.json") == "agy-1" ]] ||
+    fail "refresh while parked must not blank seated accountId" "$(cat "$accounts/agy.json")"
+
+  kill -TERM "$parked_add"; wait "$parked_add" 2>/dev/null || true
+  agy_live_has "at-agy-1-refreshed" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "cancelling parked add restores Main cleanly"
+  pass "concurrent add, switch, and refresh stay safe while a login is parked"
+
+  # Failed restore keeps .omarchy-parked-login and a later recover restores it.
+  if OMARCHY_TEST_AGY_BREAK_ON_LOGIN=1 omarchy-agent-account-add agy BadRestore </dev/null >"$test_tmp/agy-bad-restore" 2>&1; then
+    fail "add with failed restore must exit non-zero"
+  fi
+  grep -Fq "saved and will be restored" "$test_tmp/agy-bad-restore" ||
+    fail "failed restore tells the user the parked login is saved" "$(cat "$test_tmp/agy-bad-restore")"
+  [[ -n $(find "$accounts/agy/.pending" -maxdepth 2 -name .omarchy-parked-login -print -quit) ]] ||
+    fail "failed restore keeps .omarchy-parked-login"
+  rm -f "$OMARCHY_TEST_KEYRING.fail-store"
+  omarchy-agent-account-state recover agy >/dev/null
+  agy_live_has "at-agy-1-refreshed" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "later recover restores the parked login and cleans up pending"
+  pass "failed restore preserves .omarchy-parked-login and later recover restores it"
+
+  # A dead parked login does not freeze refresh when the live slot is signed in,
+  # and does not blank the seated accountId if a running agy blocks restore.
+  dead_pending="$accounts/agy/.pending/login-dead"
+  mkdir -p "$dead_pending"
+  jq -nc --arg raw "$(cat "$k_new")" --argjson data "$(cat "$k_new")" '{blob:{raw:$raw,data:$data}}' >"$dead_pending/.omarchy-parked-login"
+  sed 's/Google AI Pro/Google AI Ultra/' "$k_new" >"$k_new.tmp" && mv "$k_new.tmp" "$k_new"
+  omarchy-agent-account-state refresh agy
+  [[ $(jq -r '.accounts[] | select(.id == "main") | .plan' "$accounts/agy.json") == "Ultra" ]] ||
+    fail "refresh updates seated account from live slot when a dead parked login has no live owner" "$(cat "$accounts/agy.json")"
+  sed 's/Google AI Ultra/Google AI Pro/' "$k_new" >"$k_new.tmp" && mv "$k_new.tmp" "$k_new"
+  omarchy-agent-account-state refresh agy
+  rm -rf "$dead_pending"
+
+  if OMARCHY_TEST_AGY_BREAK_ON_LOGIN=1 omarchy-agent-account-add agy DeadHold </dev/null >/dev/null 2>&1; then
+    fail "failed restore fixture must exit non-zero"
+  fi
+  rm -f "$OMARCHY_TEST_KEYRING.fail-store" "$test_tmp/agy-dead-hold.pid"
+  OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-dead-hold.pid" agy >/dev/null 2>&1 &
+  dead_holder=$!
+  for _ in {1..40}; do [[ -s $test_tmp/agy-dead-hold.pid ]] && break; sleep 0.05; done
+  omarchy-agent-account-state refresh agy 2>/dev/null
+  [[ $(jq -r '.accounts[] | select(.id == "main") | .accountId' "$accounts/agy.json") == "agy-1" ]] || {
+    kill "$dead_holder" 2>/dev/null || true
+    fail "refresh keeps seated accountId while a running agy blocks restoring a dead parked login" "$(cat "$accounts/agy.json")"
+  }
+  kill "$dead_holder"; wait "$dead_holder" 2>/dev/null || true
+  omarchy-agent-account-state refresh agy
+  agy_live_has "at-agy-1-refreshed" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "refresh reclaims dead parked login once running agy exits"
+  pass "refresh ignores dead parked owners when live login is present and preserves identity until reclaim"
+
+  # Keyring lookup error, store error, and silent no-op store all abort with no
+  # change to the token file or registry.
+  before_file=$(cat "$live_file")
+  before_reg=$(cat "$accounts/agy.json")
+
+  touch "$OMARCHY_TEST_KEYRING.broken"
+  if omarchy-agent-account-use agy work >/dev/null 2>&1; then
+    fail "secret-tool lookup error must abort use"
+  fi
+  [[ $(cat "$live_file") == "$before_file" && $(cat "$accounts/agy.json") == "$before_reg" ]] ||
+    fail "secret-tool lookup error must leave token file and registry unchanged"
+  rm -f "$OMARCHY_TEST_KEYRING.broken"
+
+  touch "$OMARCHY_TEST_KEYRING.fail-store"
+  if omarchy-agent-account-use agy work >/dev/null 2>&1; then
+    fail "secret-tool store failure must abort use"
+  fi
+  [[ $(cat "$live_file") == "$before_file" && $(cat "$accounts/agy.json") == "$before_reg" ]] ||
+    fail "secret-tool store failure must leave token file and registry unchanged"
+  rm -f "$OMARCHY_TEST_KEYRING.fail-store"
+
+  touch "$OMARCHY_TEST_KEYRING.noop-store"
+  if omarchy-agent-account-use agy work >/dev/null 2>&1; then
+    fail "unverified keyring write must abort use"
+  fi
+  [[ $(cat "$live_file") == "$before_file" && $(cat "$accounts/agy.json") == "$before_reg" ]] ||
+    fail "unverified keyring write must leave token file and registry unchanged"
+  rm -f "$OMARCHY_TEST_KEYRING.noop-store"
+  pass "keyring lookup error, store failure, and readback mismatch abort without touching token file or registry"
+
+  # use on a signed-out agy account fails and leaves active unchanged.
+  cp "$accounts/agy/work/antigravity-oauth-token" "$test_tmp/work-token.bak"
+  rm -f "$accounts/agy/work/antigravity-oauth-token"
+  if omarchy-agent-account-use agy work >"$test_tmp/agy-unsigned-use" 2>&1; then
+    fail "use on signed-out agy account must fail"
+  fi
+  grep -Fq "Work isn't signed in. Sign it in again first." "$test_tmp/agy-unsigned-use" &&
+    [[ $(jq -r '.active + " " + .seated' "$accounts/agy.json") == "main main" ]] ||
+    fail "use on signed-out agy account reports error and leaves active unchanged" "$(cat "$test_tmp/agy-unsigned-use" "$accounts/agy.json")"
+  mv "$test_tmp/work-token.bak" "$accounts/agy/work/antigravity-oauth-token"
+  pass "use on a signed-out agy account fails and leaves active unchanged"
+
+  # Interrupted-switch repair matches agy logins by refresh_token and keeps the
+  # newer live token instead of downgrading to the stale store copy.
+  mkdir -p "$accounts/agy/.primary"
+  cp "$live_file" "$accounts/agy/.primary/antigravity-oauth-token"
+  sed 's/at-agy-1-refreshed/at-agy-1-newest/; s/2060000000/2090000000/' "$k_new" >"$k_new.tmp" && mv "$k_new.tmp" "$k_new"
+  jq '.seated = "work"' "$accounts/agy.json" >"$test_tmp/agy-reg.tmp" && mv "$test_tmp/agy-reg.tmp" "$accounts/agy.json"
+  omarchy-agent-account-state refresh agy
+  [[ $(jq -r .seated "$accounts/agy.json") == "main" && ! -e $accounts/agy/.primary/antigravity-oauth-token ]] && agy_live_has "at-agy-1-newest" ||
+    fail "settle matches agy by refresh_token and keeps the newer live token" "$(cat "$accounts/agy.json")"
+  pass "settle repairs interrupted agy switch by refresh_token without downgrading"
+
+  # Refresh-token fallback identity is hashed; raw tokens never enter the registry.
+  STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "refresh_token fallback must be hashed"
+import importlib.machinery, importlib.util, os
+loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+state = importlib.util.module_from_spec(spec)
+loader.exec_module(state)
+ident = state.agy_identity_from_data({"token": {"access_token": "at-secret", "refresh_token": "rt-super-secret"}})
+assert ident["accountId"].startswith("sha256:"), ident
+assert "rt-super-secret" not in ident["accountId"] and "at-secret" not in ident["accountId"], ident
+PY
+  pass "agy fallback identity hashes refresh_token and never stores raw tokens"
+
+  # AGY_DIR overrides the primary token location in account state.
+  (
+    export HOME="$test_tmp/agy-dir-home" XDG_STATE_HOME="$test_tmp/agy-dir-state"
+    export OMARCHY_TEST_KEYRING="$test_tmp/agy-dir-keyring"
+    export AGY_DIR="$test_tmp/custom-agy-dir"
+    mkdir -p "$HOME"
+    OMARCHY_TEST_AGY_FILE_ONLY=1 OMARCHY_TEST_LOGIN_UUID=agy-custom OMARCHY_TEST_LOGIN_EMAIL=custom@example.com \
+      omarchy-agent-account-add agy </dev/null >/dev/null
+    [[ -f $AGY_DIR/antigravity-oauth-token && ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]] ||
+      fail "AGY_DIR is honored for primary agy home"
+    [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy additional" ]] ||
+      fail "--check honors AGY_DIR"
+  )
+  pass "AGY_DIR overrides the primary agy token directory"
+
+  omarchy-agent-account-remove agy work </dev/null >/dev/null
+  omarchy-agent-account-remove agy main </dev/null >/dev/null
+  [[ ! -e $live_file && ! -e $k_old && ! -e $k_new ]] && grep -qx 'omarchy.agents showAgent agy false' "$OMARCHY_TEST_BAR_LOG" ||
+    fail "removing last agy account clears both keyring entries, token file, and hides agy"
+  pass "remove handles non-seated, seated, and last agy accounts"
+)

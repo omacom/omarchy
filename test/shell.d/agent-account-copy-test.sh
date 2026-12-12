@@ -13,12 +13,28 @@ cat >"$test_tmp/bin/omarchy-agent-usage-update" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_REFRESH"
 SH
+cat >"$test_tmp/bin/secret-tool" <<'SH'
+#!/bin/bash
+cmd=$1
+shift
+user=""
+while (( $# > 1 )); do
+  [[ $1 == "username" ]] && user=$2
+  shift
+done
+slot="$HOME/.mock-keyring.${user:-default}"
+case $cmd in
+lookup) [[ -e $slot ]] && /usr/bin/cat "$slot" ;;
+store) /usr/bin/cat >"$slot" ;;
+clear) /usr/bin/rm -f "$slot" ;;
+esac
+SH
 chmod +x "$test_tmp/bin"/*
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_ROOT="$test_tmp"
 export OMARCHY_TEST_REFRESH="$test_tmp/refresh"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
-unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME
+unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME AGY_DIR
 
 python3 - <<'PY'
 import base64, contextlib, copy, ctypes, importlib.machinery, importlib.util, io, json, os, subprocess, sys
@@ -74,15 +90,25 @@ state.save("claude", registry)
 codex = state.primary_home("codex")
 claims = base64.urlsafe_b64encode(json.dumps({"email": "codex@example.com"}).encode()).decode().rstrip("=")
 transfer.write_json(codex / "auth.json", {"tokens": {"account_id": "codex-main", "access_token": "fake-codex", "id_token": "h." + claims + ".s"}})
+def agy_blob(sub, email, token):
+  claims = base64.urlsafe_b64encode(json.dumps({"sub": sub, "email": email}).encode()).decode().rstrip("=")
+  data = {"auth_method": "consumer", "user_tier": "Google AI Pro", "id_token": f"h.{claims}.s", "token": {"access_token": token, "refresh_token": f"rt-{sub}", "expiry": 1900000000}}
+  return {"raw": json.dumps(data), "data": data}
+
 grok = state.primary_home("grok")
 transfer.write_json(grok / "auth.json", {"issuer": {"user_id": "grok-main", "email": "grok@example.com", "access_token": "fake-grok"}})
 transfer.write_json(grok / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
-payload = transfer.export_accounts(["claude", "codex", "grok"])
+state.LOGIN_ADAPTERS["agy"].write(state.primary_home("agy"), agy_blob("agy-main", "agy-main@example.com", "fake-agy-main"))
+agy_pending = state.begin("agy")
+state.LOGIN_ADAPTERS["agy"].write(agy_pending, agy_blob("agy-work", "agy-work@example.com", "fake-agy-work"))
+state.register("agy", "Work", agy_pending)
+state.use("agy", "work")
+payload = transfer.export_accounts(["claude", "codex", "grok", "agy"])
 transfer.validate(payload)
 encoded = json.dumps(payload)
 assert str(Path.home()) not in encoded, "source paths must not be exported"
 assert "SOURCE_SETTINGS_SENTINEL" not in encoded, "only account metadata is exported"
-assert set(payload["providers"]) == {"claude", "codex", "grok"}
+assert set(payload["providers"]) == {"claude", "codex", "grok", "agy"}
 (root / "payload.json").write_text(encoded)
 
 machine("destination")
@@ -103,6 +129,81 @@ for account in registry["accounts"]:
     assert state.read_json(home / ".claude.json")["mcpServers"] == {"local": "destination-settings"}
 assert state.identity("codex", state.primary_home("codex"))["accountId"] == "codex-main"
 assert state.identity("grok", state.primary_home("grok"))["plan"] == "SuperGrok"
+agy_reg = state.load("agy")
+assert [(a["id"], a["email"]) for a in agy_reg["accounts"]] == [("main", "agy-main@example.com"), ("work", "agy-work@example.com")]
+assert agy_reg["active"] == "work" and agy_reg["seated"] == "work"
+assert "fake-agy-work" in (Path.home() / ".mock-keyring.antigravity-unified").read_text()
+assert "fake-agy-work" in (Path.home() / ".mock-keyring.antigravity").read_text()
+assert "fake-agy-main" in (state.accounts_root() / "agy" / ".primary" / "antigravity-oauth-token").read_text()
+# Failed commit on agy --replace restores the destination keyring and token file
+# while still holding the provider lock.
+state.LOGIN_ADAPTERS["agy"].write(state.primary_home("agy"), agy_blob("agy-work", "agy-work@example.com", "dest-agy-token"))
+orig_save = state.save
+orig_write = state.LOGIN_ADAPTERS["agy"].write
+rollback_lock_held = []
+def fail_on_save(p, r):
+  raise OSError("disk full")
+def spy_write(home, blob):
+  if home.resolve() == state.primary_home("agy").resolve() and "dest-agy-token" in blob["raw"]:
+    import fcntl
+    with open(state.accounts_root() / ".agy.lock", "a") as probe:
+      try:
+        fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        rollback_lock_held.append(False)
+        fcntl.flock(probe, fcntl.LOCK_UN)
+      except BlockingIOError:
+        rollback_lock_held.append(True)
+  return orig_write(home, blob)
+state.save = fail_on_save
+state.LOGIN_ADAPTERS["agy"].write = spy_write
+try:
+  transfer.import_provider("agy", payload["providers"]["agy"], True)
+except OSError:
+  pass
+else:
+  raise AssertionError("expected agy registry commit failure")
+state.save = orig_save
+state.LOGIN_ADAPTERS["agy"].write = orig_write
+assert rollback_lock_held == [True], f"rollback must run under provider lock: {rollback_lock_held}"
+assert "dest-agy-token" in (Path.home() / ".mock-keyring.antigravity-unified").read_text()
+assert "dest-agy-token" in (state.primary_home("agy") / "antigravity-oauth-token").read_text()
+
+# A mid-write failure on agy live slot still triggers rollback because live_written
+# is set before writing.
+def fail_mid_write(home, blob):
+  if home.resolve() == state.primary_home("agy").resolve() and "fake-agy-work" in blob["raw"]:
+    (Path.home() / ".mock-keyring.antigravity-unified").write_text(blob["raw"])
+    raise state.AccountError("simulated partial keyring write")
+  return orig_write(home, blob)
+state.LOGIN_ADAPTERS["agy"].write = fail_mid_write
+try:
+  transfer.import_provider("agy", payload["providers"]["agy"], True)
+except state.AccountError as err:
+  assert "simulated partial keyring write" in str(err)
+else:
+  raise AssertionError("expected partial agy write failure")
+state.LOGIN_ADAPTERS["agy"].write = orig_write
+assert "dest-agy-token" in (Path.home() / ".mock-keyring.antigravity-unified").read_text()
+assert "dest-agy-token" in (state.primary_home("agy") / "antigravity-oauth-token").read_text()
+
+# A running agy process on the receiver blocks importing into a fresh destination
+# (before seating) and leaves the live slot untouched.
+machine("running-agy-dest")
+agy_proc_code = 'import ctypes,time; ctypes.CDLL(None).prctl(15,b"agy",0,0,0); print("ready",flush=True); time.sleep(30)'
+child = subprocess.Popen([sys.executable, "-c", agy_proc_code], stdout=subprocess.PIPE, text=True)
+try:
+  assert child.stdout.readline().strip() == "ready"
+  try:
+    transfer.import_provider("agy", payload["providers"]["agy"], False)
+  except state.AccountError as error:
+    assert "running" in str(error).lower(), str(error)
+  else:
+    raise AssertionError("must refuse to import agy while agy is running on receiver")
+  assert not (Path.home() / ".mock-keyring.antigravity-unified").exists()
+finally:
+  child.terminate()
+  child.wait()
+machine("destination")
 
 # Default copy is idempotent and never replaces an existing token.
 claude(state.primary_home("claude"), "personal", "destination-token")
@@ -306,6 +407,33 @@ child_env = dict(os.environ, OMARCHY_PATH=str(backend_root), PATH=str(old_receiv
 result = subprocess.run(["/usr/bin/python3", "-I", "-c", transfer.RECEIVER_BOOTSTRAP], input=json.dumps(bundle), text=True, capture_output=True, env=child_env)
 assert result.returncode == 0, result.stderr
 assert {a["label"] for a in state.load("claude")["accounts"]} == {"Personal", "Work", "Third"}
+
+# An older destination whose capabilities omit agy fails cleanly without
+# running the sender's backend.
+machine("no-agy-capabilities")
+legacy_caps_bin = root / "legacy-caps-bin"
+legacy_caps_bin.mkdir()
+legacy_cmd = legacy_caps_bin / "omarchy-agent-account-transfer"
+legacy_cmd.write_text('#!/bin/bash\n[[ $1 == "capabilities" ]] && printf \'{"streamVersion":1,"sourceNames":true}\\n\' && exit 0\nexit 99\n')
+legacy_cmd.chmod(0o755)
+agy_only_payload = {"version": 1, "namePolicy": "source", "providers": {"agy": payload["providers"]["agy"]}}
+agy_bundle = {"version": 1, "backend": "raise RuntimeError('sender backend must not run')", "receiver": Path(transfer.__file__).read_text(), "accounts": agy_only_payload}
+child_env = dict(os.environ, OMARCHY_PATH=str(backend_root), PATH=str(legacy_caps_bin) + ":" + str(root / "bin"))
+result = subprocess.run(["/usr/bin/python3", "-I", "-c", transfer.RECEIVER_BOOTSTRAP], input=json.dumps(agy_bundle), text=True, capture_output=True, env=child_env)
+assert result.returncode != 0 and "does not support agy" in result.stderr, result.stderr
+assert "sender backend must not run" not in result.stderr
+
+# An older destination with no capabilities command and a backend lacking agy
+# also fails cleanly without falling back to the sender's backend.
+machine("no-agy-backend")
+no_agy_root = root / "no-agy-omarchy"
+(no_agy_root / "bin").mkdir(parents=True)
+no_agy_source = (Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-agent-account-state").read_text() + '\nPROVIDERS.pop("agy", None)\n'
+(no_agy_root / "bin/omarchy-agent-account-state").write_text(no_agy_source)
+child_env = dict(os.environ, OMARCHY_PATH=str(no_agy_root), PATH=str(old_receiver) + ":" + str(root / "bin"))
+result = subprocess.run(["/usr/bin/python3", "-I", "-c", transfer.RECEIVER_BOOTSTRAP], input=json.dumps(agy_bundle), text=True, capture_output=True, env=child_env)
+assert result.returncode != 0 and "does not support agy" in result.stderr, result.stderr
+assert "sender backend must not run" not in result.stderr
 
 # A missing optional refresh command must not undo a completed import.
 machine("no-updater")
