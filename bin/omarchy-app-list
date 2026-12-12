@@ -1,0 +1,210 @@
+#!/bin/bash
+
+# omarchy:group=app
+# omarchy:name=list
+# omarchy:summary=List installed community apps
+# omarchy:args=[--json]
+
+set -euo pipefail
+
+APPS_DIR="${OMARCHY_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/apps}"
+STATE_DIR="${OMARCHY_APPS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/apps}"
+
+JSON_OUT=0
+
+fail() {
+  echo "omarchy-app-list: $*" >&2
+  exit 1
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+  --json)
+    JSON_OUT=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy app list [--json]"
+    exit 0
+    ;;
+  *)
+    fail "unknown option: $1"
+    ;;
+  esac
+done
+
+python3 -I - "$APPS_DIR" "$STATE_DIR" "$JSON_OUT" <<'PY'
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+
+apps_dir, state_dir, json_flag = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+id_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
+name_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
+soname_re = re.compile(r"\A[A-Za-z0-9._+-]+\Z")
+ldconfig_re = re.compile(r"^\s*([^\s]+)\s+\([^)]*\)\s+=>\s+(.+)$")
+needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[(.*)\]\s*$")
+disallowed_tag_re = re.compile(r"\((AUDIT|DEPAUDIT|RPATH|RUNPATH)\)")
+elf_type_re = re.compile(r"^\s*Type:\s+(EXEC|DYN)\b", re.MULTILINE)
+
+c_env = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
+
+def load_ldconfig_map():
+  libs = {}
+  proc = subprocess.run(
+    ["ldconfig", "-p"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
+    text=True,
+    env=c_env,
+    check=False,
+  )
+  for line in proc.stdout.splitlines():
+    m = ldconfig_re.match(line)
+    if m:
+      libs.setdefault(m.group(1), []).append(m.group(2).strip())
+  return libs
+
+ldconfig_map = load_ldconfig_map()
+elf_class_cache = {}
+
+def file_elf_class(path):
+  if path in elf_class_cache:
+    return elf_class_cache[path]
+  cls = None
+  try:
+    with open(path, "rb") as fh:
+      ident = fh.read(5)
+    if len(ident) == 5 and ident[:4] == b"\x7fELF":
+      if ident[4] == 2:
+        cls = "ELF64"
+      elif ident[4] == 1:
+        cls = "ELF32"
+  except OSError:
+    cls = None
+  elf_class_cache[path] = cls
+  return cls
+
+def lib_present(soname, target_class):
+  if not soname_re.match(soname):
+    return False
+  candidates = list(ldconfig_map.get(soname, []))
+  for base in ("/usr/lib", "/lib", "/usr/lib64", "/lib64"):
+    candidates.append(os.path.join(base, soname))
+  for path in candidates:
+    if os.path.isfile(path) and file_elf_class(path) == target_class:
+      return True
+  return False
+
+def check_abi(binary_path):
+  if not binary_path:
+    return False, "missing", []
+  try:
+    fd = os.open(binary_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+  except OSError:
+    return False, "missing", []
+  try:
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
+      return False, "broken", ["<non-regular-file>"]
+    ident = os.read(fd, 5)
+  finally:
+    os.close(fd)
+
+  if len(ident) < 5 or ident[:4] != b"\x7fELF" or ident[4] not in (1, 2):
+    return False, "broken", ["<invalid-elf>"]
+  elf_class = "ELF64" if ident[4] == 2 else "ELF32"
+
+  hdr = subprocess.run(
+    ["readelf", "-h", "--", binary_path],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    env=c_env,
+    check=False,
+  )
+  if hdr.returncode != 0 or hdr.stderr.strip() or not elf_type_re.search(hdr.stdout):
+    return False, "broken", ["<invalid-elf>"]
+
+  dyn = subprocess.run(
+    ["readelf", "-d", "--use-dynamic", "--", binary_path],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    env=c_env,
+    check=False,
+  )
+  if dyn.returncode != 0 or dyn.stderr.strip():
+    return False, "broken", ["<invalid-elf>"]
+
+  missing = []
+  for line in dyn.stdout.splitlines():
+    if disallowed_tag_re.search(line):
+      return False, "broken", ["<disallowed-elf-tag>"]
+    m = needed_re.search(line)
+    if m:
+      soname = m.group(1)
+      if not lib_present(soname, elf_class):
+        missing.append(soname)
+
+  if missing:
+    return False, "broken", missing
+  return True, "ok", []
+
+records = []
+if os.path.isdir(state_dir) and not os.path.islink(state_dir):
+  for entry in sorted(os.listdir(state_dir)):
+    if not id_re.match(entry):
+      continue
+    entry_dir = os.path.join(state_dir, entry)
+    if os.path.islink(entry_dir):
+      continue
+    lock_path = os.path.join(entry_dir, "lock.json")
+    if not os.path.isfile(lock_path) or os.path.islink(lock_path):
+      continue
+    try:
+      with open(lock_path, "r", encoding="utf-8") as fh:
+        lock = json.load(fh)
+    except Exception:
+      continue
+    if not isinstance(lock, dict):
+      continue
+    name = str(lock.get("name") or "")
+    binary_path = os.path.join(apps_dir, entry, "bin", name) if name_re.match(name) else ""
+    abi_ok, abi_status, missing_libs = check_abi(binary_path)
+    records.append({
+      "id": entry,
+      "name": name,
+      "display_name": str(lock.get("display_name") or ""),
+      "version": str(lock.get("version") or ""),
+      "url": str(lock.get("url") or ""),
+      "ref": str(lock.get("ref") or ""),
+      "commit": str(lock.get("commit") or ""),
+      "installed_at": str(lock.get("installed_at") or ""),
+      "updated_at": str(lock.get("updated_at") or ""),
+      "approved_permissions": lock.get("approved_permissions") if isinstance(lock.get("approved_permissions"), list) else [],
+      "abi_libs": lock.get("abi_libs") if isinstance(lock.get("abi_libs"), list) else [],
+      "abi_ok": abi_ok,
+      "abi_status": abi_status,
+      "missing_libs": missing_libs,
+    })
+
+if json_flag:
+  print(json.dumps(records, indent=2))
+  sys.exit(0)
+
+if not records:
+  print("No community apps installed.")
+  sys.exit(0)
+
+print(f"{'ID':<28} {'VERSION':<10} {'REF':<12} {'PERMISSIONS':<22} {'ABI':<18} {'NAME'}")
+for r in records:
+  perms = ",".join(r["approved_permissions"]) if r["approved_permissions"] else "none"
+  abi = r["abi_status"]
+  if abi == "broken" and r["missing_libs"]:
+    abi = f"broken ({r['missing_libs'][0]})"
+  print(f"{r['id']:<28} {r['version']:<10} {r['ref']:<12} {perms:<22} {abi:<18} {r['display_name']}")
+PY

@@ -10,17 +10,27 @@ if [[ -z $1 ]]; then
   exit 1
 fi
 
-CURRENT_THEME_PATH="$HOME/.local/state/omarchy/current/theme"
-CURRENT_THEME_NAME_PATH="$HOME/.local/state/omarchy/current/theme.name"
-NEXT_THEME_PATH="$HOME/.local/state/omarchy/current/next-theme"
-CURRENT_BACKGROUND_LINK="$HOME/.local/state/omarchy/current/background"
-THEME_BACKGROUND_STATE_PATH="$HOME/.local/state/omarchy/theme-backgrounds"
+STATE_HOME="$HOME/.local/state"
+if [[ ${XDG_STATE_HOME:-} == /* ]]; then
+  STATE_HOME="$XDG_STATE_HOME"
+fi
+CONFIG_HOME="$HOME/.config"
+if [[ ${XDG_CONFIG_HOME:-} == /* ]]; then
+  CONFIG_HOME="$XDG_CONFIG_HOME"
+fi
+
+CURRENT_THEME_PATH="$STATE_HOME/omarchy/current/theme"
+CURRENT_THEME_NAME_PATH="$STATE_HOME/omarchy/current/theme.name"
+NEXT_THEME_PATH="$STATE_HOME/omarchy/current/next-theme"
+CURRENT_BACKGROUND_LINK="$STATE_HOME/omarchy/current/background"
+THEME_BACKGROUND_STATE_PATH="$STATE_HOME/omarchy/theme-backgrounds"
 BACKGROUND_TRANSITION_CACHE="$HOME/.cache/omarchy/background-transitions"
 THEME_SET_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
-THEME_SET_LOG="$HOME/.local/state/omarchy/theme-set.log"
+THEME_UI_STATE_LOCK="$STATE_HOME/omarchy/.ui-state.lock"
+THEME_SET_LOG="$STATE_HOME/omarchy/theme-set.log"
 THEME_RETINT_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-retint.lock"
-THEME_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.generation"
-USER_THEMES_PATH="$HOME/.config/omarchy/themes"
+THEME_GENERATION_PATH="$STATE_HOME/omarchy/current/theme.generation"
+USER_THEMES_PATH="$CONFIG_HOME/omarchy/themes"
 OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
 OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
 
@@ -508,9 +518,18 @@ if [[ $THEME_BACKGROUND_COVER == "true" ]]; then
   wait_for_theme_intro loading themeIntroCoverStatus "$(stat -Lc '%d:%i' "$NEXT_THEME_PATH")"
 fi
 
-# Swap next theme in as current
+# Stage ui.toml and swap next theme in as current under the shared ui-state
+# lock so concurrent writers cannot recreate CURRENT_THEME_PATH mid-swap or
+# have a newer text-size update overwritten by a stale pre-lock snapshot.
+mkdir -p "$STATE_HOME/omarchy"
+exec 7>"$THEME_UI_STATE_LOCK"
+flock 7
+rm -rf "$NEXT_THEME_PATH/ui.toml"
+omarchy-theme-write-ui-state --output-dir "$NEXT_THEME_PATH" 7>&- || true
 rm -rf "$CURRENT_THEME_PATH"
 mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
+flock -u 7
+exec 7>&-
 # Name this switch, so its deferred retints can tell when a later one replaced
 # the theme. A directory's inode would do, except that it can be reused.
 # A token that could not be written proves nothing either way, so then the
@@ -644,6 +663,11 @@ if [[ $THEME_HEADLESS != "1" ]]; then
     visible_theme_commands+=(omarchy-restart-hyprctl)
   fi
   run_parallel "${visible_theme_commands[@]}"
+  if [[ -z $THEME_INTRO_TOKEN ]]; then
+    # Refresh ui.toml after Hyprland reloads so a theme's new rounding takes effect
+    # immediately even when omarchy-shell is not running.
+    omarchy-theme-write-ui-state || true
+  fi
 
   # A switch from the theme picker, the menu or a script returns once what is
   # on screen has changed and leaves the rest running behind it, with its

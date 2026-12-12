@@ -15,6 +15,7 @@ bluez-utils
 bolt
 brightnessctl
 btop
+bubblewrap
 cliamp
 cmake
 crun
@@ -184,6 +185,7 @@ wl-clipboard
 wlroots0.20
 wtype
 woff2-font-awesome
+xdg-dbus-proxy
 xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 xdg-terminal-exec

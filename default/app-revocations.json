@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "description": "Compromised community app repository URLs, app IDs, or commit SHAs blocked by omarchy-app-install and omarchy-app-update. Entries in 'revoked' are objects with one or more of 'url', 'commit', or 'id', plus optional 'reason' and 'date' metadata.",
+  "revoked": []
+}
