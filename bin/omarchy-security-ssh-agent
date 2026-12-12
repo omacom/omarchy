@@ -16,8 +16,8 @@ gcr_enabled() {
 }
 
 disable_gcr() {
-  # The file goes before disable reloads the manager, or the environment generator keeps exporting it.
-  rm -f "$GCR_ENV_FILE"
+  # The files go before disable reloads the manager, or the environment generator keeps exporting them.
+  rm -f "$GCR_ENV_FILE" "${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/90-gcr-ssh-agent.conf"
   systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
   systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 
