@@ -7,6 +7,8 @@ use warnings;
 # manifests cannot spoof headers or truncate parsing:
 #   ===<kind>::<line-count>::<absolute-source-dir>===
 #   <exact manifest lines>
+#   === I18N::<line-count> ===   (optional, when <absolute-source-dir>/i18n.json exists)
+#   <exact i18n.json lines>
 #   === EOM ===
 
 my ($first_party_dir, $third_party_dir) = @ARGV;
@@ -43,6 +45,26 @@ sub emit_manifest {
   for my $line (@lines) {
     print "$line\n";
   }
+
+  my $i18n = "$sub/i18n.json";
+  if (-f $i18n && -r $i18n) {
+    if (open my $ifh, '<:raw', $i18n) {
+      local $/ = undef;
+      my $iraw = <$ifh>;
+      close $ifh;
+      $iraw = '' unless defined $iraw;
+      my @ilines;
+      if (length $iraw) {
+        $iraw =~ s/\n\z//;
+        @ilines = split /\n/, $iraw, -1;
+      }
+      printf "=== I18N::%d ===\n", scalar(@ilines);
+      for my $line (@ilines) {
+        print "$line\n";
+      }
+    }
+  }
+
   print "=== EOM ===\n";
 }
 
