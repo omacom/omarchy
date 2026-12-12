@@ -48,25 +48,23 @@ if [[ $* == *"/startup-cover.qml" ]]; then
 fi
 
 # Stand in for Quickshell's instance registry: list reports the instances of the
-# config it is asked about, the dead ones (no process on the pid in the lock)
-# only with --show-dead, and says so in words when there are none.
+# config it is asked about and marks the dead ones when --show-dead is passed.
 if [[ $1 == "list" ]]; then
-  [[ $* == *--show-dead* || -z ${OMARCHY_TEST_QS_LIST_FAILS:-} ]] || exit 1
-
-  instances=""
-  for lock in "${OMARCHY_TEST_QS_RUNTIME:-}"/quickshell/by-id/*/instance.lock; do
-    read -r config pid <"$lock" 2>/dev/null || continue
-    [[ " $* " == *" -p $config "* ]] || continue
-    [[ $* == *--show-dead* ]] || kill -0 "$pid" 2>/dev/null || continue
-    id=${lock%/instance.lock}
-    instances+="{\"id\": \"${id##*/}\"}"
-  done
-
-  if [[ -n $instances ]]; then
-    jq -s . <<<"$instances"
-  else
-    echo "No running instances."
+  if [[ -n ${OMARCHY_TEST_QS_LIST_FAILS:-} ]]; then
+    printf 'Instance running (dead):\n'
+    exit 1
   fi
+
+  for lock in "${OMARCHY_TEST_QS_RUNTIME:-}"/quickshell/by-id/*/instance.lock; do
+    read -r config pid 2>/dev/null <"$lock" || continue
+    [[ " $* " == *" -p $config "* ]] || continue
+    id=${lock%/instance.lock}
+    if kill -0 "$pid" 2>/dev/null; then
+      printf 'Instance %s:\n' "${id##*/}"
+    elif [[ $* == *--show-dead* ]]; then
+      printf 'Instance %s (dead):\n' "${id##*/}"
+    fi
+  done
   exit 0
 fi
 
@@ -257,7 +255,7 @@ launch_shell $'255\n0' || fail "a crashed shell is relaunched"
   fail "the last shell's runtime dir goes with the launcher, and no live or foreign instance's does" "$(ls -R "$qs_runtime")"
 pass "dead instances of the shell leave no runtime dir behind"
 
-# A query that fails names no live instance, which is not the same as none being live.
+# A failed query can leave partial output behind.
 OMARCHY_TEST_QS_LIST_FAILS=1 launch_shell '0' || fail "a shell launches when Quickshell cannot list its instances"
 [[ -d $qs_runtime/by-id/running ]] || fail "a failed query removes no runtime dir" "$(ls -R "$qs_runtime")"
 rm -rf "$qs_runtime"

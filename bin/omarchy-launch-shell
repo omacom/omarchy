@@ -96,24 +96,21 @@ run_shell() {
 # starting is never listed. Instances of other configs are not listed either.
 # A by-pid link is left: a new instance may own the pid by then.
 prune_dead_instances() {
-  local runtime=$XDG_RUNTIME_DIR/quickshell known live id
+  local runtime=$XDG_RUNTIME_DIR/quickshell instances line id
+  local dead_header='^Instance ([[:alnum:]]+) \(dead\):$'
 
   [[ -d $runtime/by-id ]] || return 0
 
-  # Listed before the live ones are, so an instance that starts in between is
-  # not among them, and one that exits in between is rightly taken for dead.
-  known=$(quickshell list -p "$OMARCHY_PATH/shell" --any-display --show-dead -j 2>/dev/null | jq -r '.[].id' 2>/dev/null)
-  [[ -n $known ]] || return 0
+  # Only the text listing marks dead instances. A second query can miss a live
+  # instance while a launch replaces the config's registry link.
+  instances=$(NO_COLOR=1 quickshell list -p "$OMARCHY_PATH/shell" --any-display --show-dead 2>/dev/null) || return 0
 
-  # A failed query says nothing about which instances are live.
-  live=$(quickshell list -p "$OMARCHY_PATH/shell" --any-display -j 2>/dev/null) || return 0
-  live=$(jq -r '.[].id' <<<"$live" 2>/dev/null)
-
-  for id in $known; do
-    if [[ $id =~ ^[[:alnum:]]+$ && $'\n'$live$'\n' != *$'\n'"$id"$'\n'* ]]; then
-      rm -rf "$runtime/by-id/$id" "$runtime/by-shell/"*"/$id"
+  while IFS= read -r line; do
+    if [[ $line =~ $dead_header ]]; then
+      id=${BASH_REMATCH[1]}
+      rm -rf -- "$runtime/by-id/$id" "$runtime/by-shell/"*"/$id"
     fi
-  done
+  done <<<"$instances"
 }
 
 # A compositor busy reconfiguring outputs can miss a query without being gone,
