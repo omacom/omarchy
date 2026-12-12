@@ -20,6 +20,7 @@ WORK="$WORK" python3 - <<'PY'
 import contextlib
 import json
 import os
+import runpy
 import sqlite3
 import sys
 import time
@@ -278,6 +279,26 @@ check(
 )
 
 # ------------------------------------------------------------------ limits
+
+synthetic_quotas = runpy.run_path(str(Path(os.environ["ROOT"]) / "bin/omarchy-agent-usage-synthetic"))["parse_quotas"]
+synthetic_payload = {
+  "subscription": {"requests": 0, "limit": 500},
+  "search": {"hourly": {"requests": 25, "limit": 250}},
+  "planWeeklyLimit": {"percentRemaining": 62.5, "nextRegenAt": "2099-08-16T04:00:00Z", "nextRegenPercent": 2},
+  "weeklyTokenLimit": {"percentRemaining": 75},
+}
+synthetic_limits = synthetic_quotas(synthetic_payload)
+check(
+  "Synthetic prefers the current weekly plan and keeps search without a weekly reset",
+  [(limit["label"], limit["percent"], limit["resetsAt"]) for limit in synthetic_limits]
+  == [("Weekly plan", 0.375, ""), ("Search (hourly)", 0.1, "")],
+  synthetic_limits,
+)
+check(
+  "Synthetic falls back to older weekly credits when the plan percentage is unreadable",
+  synthetic_quotas({**synthetic_payload, "planWeeklyLimit": {"percentRemaining": True}})[0]
+  == {"label": "Weekly credits", "percent": 0.25, "resetsAt": ""},
+)
 
 cache = collectors.LimitsCache("demo", "who@example.com")
 check("each credential gets its own limits cache", cache.path.name.startswith("demo-limits-") and cache.path != collectors.LimitsCache("demo", "other").path)
