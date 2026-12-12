@@ -9,6 +9,12 @@ const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
 const defaultMenuJsonc = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 
+assert(menu.dmenuMatches('icelandic', 'Íslenska', '5. desember', 'Icelandic'), 'select rows match an English search alias')
+assert(menu.dmenuMatches('islenska', 'Íslenska', '5. desember', 'Icelandic'), 'select rows with aliases match an unaccented native name')
+assert(menu.dmenuMatches('cest', 'Čeština', '5. prosince', 'Czech'), 'select rows fold accents outside Icelandic')
+assert(!menu.dmenuMatches('islenska', 'Íslenska', '5. desember'), 'ordinary select rows retain their literal search')
+assert(menu.dmenuMatches('desember', 'Íslenska', '5. desember', 'Icelandic'), 'select rows still match their subtext')
+
 const snapshotTitle = 'Snapshot 12 (4.0.5-1 (255bb001a) · Dec 2 00:07)'
 const [snapshotLabel, snapshotDetail] = menu.snapshotTitleParts(snapshotTitle)
 assertDeepEqual(
@@ -517,6 +523,12 @@ jq -e '
   and .maxHeight == 480
 ' "$select_tmp/select.json" >/dev/null || fail "omarchy-menu-select builds the expected JSON payload" "$(cat "$select_tmp/select.json")"
 pass "omarchy-menu-select builds the expected JSON payload"
+
+PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select-alias.json" FAKE_ANSWER=$'Íslenska\t5. desember' \
+  "$ROOT/bin/omarchy-menu-select" "Formats" $'✓\tDefault\tsample' $'○\tÍslenska\t5. desember\tIcelandic' -- --search-aliases >/dev/null
+jq -e '.options == ["✓\tDefault\tsample", "○\tÍslenska\t5. desember"] and .searchAliases == ["", "Icelandic"]' \
+  "$select_tmp/select-alias.json" >/dev/null || fail "search aliases stay separate from displayed and returned values"
+pass "search aliases stay separate from displayed and returned values"
 
 # Empty selected list and omitted dimensions stay clean (empty array, no null width/maxHeight).
 PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select-min.json" FAKE_ANSWER="One" \

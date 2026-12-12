@@ -3,7 +3,7 @@
 # omarchy:summary=Pick one or multiple options from a menu
 # omarchy:group=menu
 # omarchy:name=select
-# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --width <pixels> --maxheight <pixels>]
+# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --search-aliases --width <pixels> --maxheight <pixels>]
 # omarchy:examples=omarchy menu select Format jpg png|omarchy-menu-select Resolution 4k 1080p 720p -- --width 400
 
 # An option may lead with an icon, as "<glyph><TAB><label>", and may trail a
@@ -12,6 +12,8 @@
 # alone; an option with a subtext returns "<label><TAB><subtext>", so callers
 # with same-named rows get the subtext back as the stable key.
 
+# With --search-aliases, a fourth field supplies a search-only alias.
+# These rows also match their label without combining accents.
 # With --multiple, clicking/Enter toggles rows and Apply returns a JSON array.
 # --on-change takes a JSON command array; each toggle runs it with the selection
 # JSON appended, applies immediately, and needs no Apply row. A successful
@@ -32,6 +34,7 @@ options=()
 menu_width=""
 menu_maxheight=""
 multiple=0
+search_aliases=false
 on_change="[]"
 change_key=""
 selected=()
@@ -56,6 +59,9 @@ while (( $# > 0 )); do
             exit 1
           fi
           change_key="$1"
+          ;;
+        --search-aliases)
+          search_aliases=true
           ;;
         --multiple)
           multiple=1
@@ -120,6 +126,7 @@ payload=$(
     --arg width "$menu_width" \
     --arg maxHeight "$menu_maxheight" \
     --argjson multiple "$( (( multiple )) && echo true || echo false )" \
+    --argjson searchAliases "$search_aliases" \
     --argjson onChange "$on_change" \
     --arg changeKey "$change_key" \
     '
@@ -134,7 +141,12 @@ payload=$(
         selectionFile: $selectionFile,
         doneFile: $doneFile
       }
-      + (if ($width | length) > 0 then { width: ($width | tonumber? // 0 | trunc) } else {} end)
+      | if $searchAliases then
+          (.options | map(split("\t"))) as $rows
+          | .searchAliases = ($rows | map(.[3] // ""))
+          | .options = ($rows | map(.[0:3] | join("\t")))
+        else . end
+      | . + (if ($width | length) > 0 then { width: ($width | tonumber? // 0 | trunc) } else {} end)
       + (if ($maxHeight | length) > 0 then { maxHeight: ($maxHeight | tonumber? // 0 | trunc) } else {} end)
     ' --args -- "${options[@]}"
 )

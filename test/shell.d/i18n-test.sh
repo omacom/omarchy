@@ -492,6 +492,9 @@ assert_bash_equal "$(cat "$ELEVATE_LOG") $(cat "$LOCALE_GEN_LOG")" "sudo -n omar
 assert_bash_equal "$(grep '^export' "$region_env" | tr '\n' ' ')" "$(printf 'export %s=en_DK.UTF-8 ' $formats)" "a region sets only the format categories for the next login"
 assert_bash_equal "$(grep -c 'hl.env("LC_[A-Z]*", "en_DK.UTF-8", true)' "$SESSION_ENV_LOG") $(tail -n 1 "$SESSION_ENV_LOG")" "5 restart" "a region hands the format categories to the running session"
 assert_bash_equal "$(omarchy-region-formats)" "en-DK" "omarchy-region-formats reads the region back"
+formats_list=$(omarchy-region-formats list --english-names)
+assert_bash_equal "$(awk -F '\t' '$1 == "is" {print $3}' <<<"$formats_list")" "Icelandic" "formats supply the English name for a language's native name"
+assert_bash_equal "$(awk -F '\t' '$1 == "en-DK" {print $3}' <<<"$formats_list")" "English (Denmark)" "formats use the region's name when it has no separate English name"
 : >"$SESSION_ENV_LOG"
 omarchy-region-formats default </dev/null
 [[ ! -e $region_env ]] && pass "following the language removes the formats" || fail "following the language removes the formats"
