@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import "AppSearch.js" as AppSearch
 
 // Shared desktop-application library: the sorted entry list with hidden-entry
@@ -136,19 +137,21 @@ Item {
     var id = String(desktopId || "")
     if (!id) return
     root.beginLaunchFeedback(name)
+    var cursorTheme = Commons.Color.mode === "dark" ? "capitaine-cursors-light" : "capitaine-cursors"
+    var launchEnvironment = ["env", "XCURSOR_THEME=" + cursorTheme]
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
     // titlebars can tell Neovim from the terminal it runs in.
     var command = root.terminalCommand(DesktopEntries.byId(id))
     if (command.length > 0) {
-      Util.execArgv(["omarchy-launch-tui"].concat(command))
+      Util.execArgv(launchEnvironment.concat(["omarchy-launch-tui"].concat(command)))
       return
     }
     // Start gtk-launch inside a scope under app-graphical.slice so apps do not
     // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
     // resolver supports IDs with spaces and entries that UWSM rejects.
     // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
+    Util.execArgv(launchEnvironment.concat(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"]))
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
