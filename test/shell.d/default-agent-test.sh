@@ -1139,7 +1139,7 @@ model name	: Intel(R) Core(TM) i7-4770 CPU @ 3.40GHz
 flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc avx f16c rdrand sse4_1 sse4_2 popcnt avx2 bmi1 bmi2
 CPU
 
-bun_agents=(pi local claude opencode omp kilo freebuff amp ori)
+bun_agents=(pi local claude opencode omp kilo freebuff droid amp ori)
 
 for agent in "${bun_agents[@]}"; do
   err=$(PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" 2>&1) &&
