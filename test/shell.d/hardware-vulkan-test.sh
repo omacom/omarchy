@@ -11,10 +11,12 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 stub_bin="$test_tmp/bin"
 mkdir -p "$stub_bin"
-cat >"$stub_bin/omarchy-pkg-add" <<'SH'
+cat >"$stub_bin/pacman" <<'SH'
 #!/bin/bash
-printf '%s\n' "$*" >>"$CALL_LOG"
+echo "Unexpected package-manager call: ${0##*/}" >&2
+exit 1
 SH
+ln -s pacman "$stub_bin/sudo"
 cat >"$stub_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
 #!/bin/bash
 exit 1
@@ -34,12 +36,13 @@ add_pci() {
 
 assert_vulkan() {
   local desc=$1 pci_dir=$2 expected=$3
-  local call_log="$test_tmp/calls.log"
-  : >"$call_log"
-  CALL_LOG="$call_log" OMARCHY_PCI_DEVICES_PATH="$pci_dir" PATH="$stub_bin:$ROOT/bin:$PATH" \
-    bash -c 'source "$1"' bash "$leaf" || fail "$desc" "vulkan.sh exited non-zero"
-  local actual
-  actual=$(cat "$call_log")
+  local queue="$test_tmp/queue" actual
+  : >"$queue"
+  PATH="$stub_bin:$ROOT/bin:$PATH" OMARCHY_PCI_DEVICES_PATH="$pci_dir" \
+    OMARCHY_DRM_DEVICES="$test_tmp/drm" OMARCHY_ACPI_DEVICES="$test_tmp/acpi" \
+    OMARCHY_PKG_QUEUE_FILE="$queue" \
+    bash -e -c 'source "$1"' bash "$leaf" || fail "$desc" "vulkan.sh exited non-zero"
+  actual=$(cat "$queue")
   [[ $actual == "$expected" ]] || fail "$desc" "expected: [$expected], actual: [$actual]"
   pass "$desc"
 }
@@ -91,3 +94,18 @@ assert_vulkan "Sandy Bridge plus discrete Arc installs vulkan-intel" "$hybrid" "
 amd="$test_tmp/amd"
 add_pci "$amd" 0000:03:00.0 0x1002 0x744c 0x030000 amdgpu
 assert_vulkan "AMD GPU installs vulkan-radeon" "$amd" "vulkan-radeon"
+
+kepler="$test_tmp/kepler"
+add_pci "$kepler" 0000:01:00.0 0x10de 0x0fea 0x030000
+assert_vulkan "Kepler alone queues vulkan-nouveau" "$kepler" "vulkan-nouveau"
+add_pci "$kepler" 0000:00:02.0 0x8086 0x0412 0x030000 i915
+assert_vulkan "Intel and Kepler keep the Intel Vulkan provider" "$kepler" "vulkan-intel"
+
+for device in 0x1340 0x1e00; do
+  supported="$test_tmp/nvidia-$device"
+  add_pci "$supported" 0000:01:00.0 0x10de "$device" 0x030000
+  assert_vulkan "NVIDIA $device leaves Vulkan to nvidia.sh" "$supported" ""
+done
+
+mkdir -p "$test_tmp/no-gpu"
+assert_vulkan "No GPU queues no Vulkan provider" "$test_tmp/no-gpu" ""
