@@ -530,12 +530,59 @@ Item {
         }
 
         Item {
+          id: passwordField
           width: parent.width - Style.space(40)
           height: root.fieldHeight
+          clip: true
+
+          // Qt strips ImhHiddenText in Password mode. Paint the dots here
+          // so NoEcho can keep the password hint.
+          readonly property bool masked: !root.responseVisible
+          readonly property bool mirrored: LayoutMirroring.enabled
+          readonly property real dotWidth: passwordInput.length > 0 ? passwordDots.contentWidth / passwordInput.length : 0
+          readonly property real cursorOffset: dotWidth * passwordInput.cursorPosition
+          readonly property real visibleWidth: Math.max(0, width - Style.space(2))
+          readonly property real maxScroll: Math.max(0, passwordDots.contentWidth - visibleWidth)
+          property real scrollOffset: 0
+          readonly property real caretInset: cursorOffset - scrollOffset
+
+          // Keep the visible dots anchored while the caret stays in view.
+          function revealCaret() {
+            var offset = Math.max(cursorOffset - visibleWidth, Math.min(cursorOffset, scrollOffset))
+            scrollOffset = Math.min(maxScroll, Math.max(0, offset))
+          }
+
+          onCursorOffsetChanged: revealCaret()
+          onVisibleWidthChanged: revealCaret()
+          onMaxScrollChanged: revealCaret()
+
+          Rectangle {
+            readonly property int offset: passwordField.mirrored ? passwordInput.length - passwordInput.selectionEnd : passwordInput.selectionStart
+            x: passwordDots.x + offset * passwordField.dotWidth
+            anchors.verticalCenter: passwordDots.verticalCenter
+            width: (passwordInput.selectionEnd - passwordInput.selectionStart) * passwordField.dotWidth
+            height: passwordDots.height
+            color: passwordInput.selectionColor
+            visible: passwordField.masked && width > 0
+          }
+
+          Text {
+            id: passwordDots
+            textFormat: Text.PlainText
+            visible: passwordField.masked
+            x: passwordField.mirrored ? parent.width - contentWidth + passwordField.scrollOffset : -passwordField.scrollOffset
+            anchors.verticalCenter: parent.verticalCenter
+            text: passwordField.masked ? "\u2022".repeat(passwordInput.length) : ""
+            color: passwordInput.color
+            font: passwordInput.font
+          }
 
           TextInput {
             id: passwordInput
             anchors.fill: parent
+            horizontalAlignment: passwordField.masked ? TextInput.AlignLeft : undefined
+            leftPadding: passwordField.masked && !passwordField.mirrored ? passwordField.caretInset : 0
+            rightPadding: passwordField.masked && passwordField.mirrored ? passwordField.caretInset + 1 : 0
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
             selectByMouse: true
@@ -544,8 +591,7 @@ Item {
             selectedTextColor: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
-            echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
-            passwordCharacter: "\u2022"
+            echoMode: root.responseVisible ? TextInput.Normal : TextInput.NoEcho
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             cursorVisible: activeFocus && !root.submitted && !root.errorFlash
             readOnly: root.submitted || root.errorFlash
@@ -556,12 +602,58 @@ Item {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
                 event.accepted = true
+                return
+              }
+              if (!passwordField.masked || readOnly) return
+
+              // NoEcho leaves Qt's text layout empty, so move by mask positions.
+              var key = Util.readingKey(event)
+              var modifiers = event.modifiers & ~Qt.KeypadModifier
+              var selecting = (modifiers & Qt.ShiftModifier) !== 0
+              var wholeField = (modifiers & Qt.ControlModifier) !== 0
+              if ((key === Qt.Key_Left || key === Qt.Key_Right) && !(modifiers & ~(Qt.ShiftModifier | Qt.ControlModifier))) {
+                var forward = key === Qt.Key_Right
+                var next = wholeField ? (forward ? length : 0) : Math.max(0, Math.min(length, cursorPosition + (forward ? 1 : -1)))
+                if (selecting) moveCursorSelection(next)
+                else if (!wholeField && selectionStart !== selectionEnd) cursorPosition = forward ? selectionEnd : selectionStart
+                else cursorPosition = next
+                event.accepted = true
+              } else if (selectionStart === selectionEnd) {
+                // Give Qt a selection so its normal deletion shortcuts can act.
+                if (key === Qt.Key_Delete && (modifiers === Qt.NoModifier || modifiers === Qt.ControlModifier) && cursorPosition < length) {
+                  moveCursorSelection(wholeField ? length : cursorPosition + 1)
+                } else if (key === Qt.Key_Backspace && modifiers === Qt.ControlModifier && cursorPosition > 0) {
+                  moveCursorSelection(0)
+                }
               }
             }
 
             HoverHandler {
               enabled: !passwordInput.readOnly
               cursorShape: Qt.IBeamCursor
+            }
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            enabled: passwordField.masked && passwordInput.enabled && !passwordInput.readOnly
+            cursorShape: Qt.IBeamCursor
+
+            function positionAt(x) {
+              var offset = (passwordField.mirrored ? width - x : x) + passwordField.scrollOffset
+              var position = passwordField.dotWidth > 0 ? Math.round(offset / passwordField.dotWidth) : 0
+              return Math.max(0, Math.min(passwordInput.length, position))
+            }
+
+            onPressed: function(mouse) {
+              passwordInput.forceActiveFocus()
+              var position = positionAt(mouse.x)
+              if (mouse.modifiers & Qt.ShiftModifier) passwordInput.moveCursorSelection(position)
+              else passwordInput.cursorPosition = position
+            }
+
+            onPositionChanged: function(mouse) {
+              if (pressed) passwordInput.moveCursorSelection(positionAt(mouse.x))
             }
           }
 
