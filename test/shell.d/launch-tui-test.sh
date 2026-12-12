@@ -124,3 +124,24 @@ mapfile -d '' -t uwsm_args <"$test_tmp/uwsm-argv"
 [[ ${#uwsm_args[@]} == 2 && ${uwsm_args[0]} == "--" && ${uwsm_args[1]} == "app;touch $marker" ]] ||
   fail "single-arg launch-or-focus passes the pattern as one argument" "${uwsm_args[*]}"
 pass "single-arg launch-or-focus avoids eval"
+
+# A window whose title merely mentions the app (a terminal named after a
+# Signal task) must not win over the app's own window, wherever it is listed.
+cat >"$test_tmp/bin/hyprctl" <<STUB
+#!/bin/bash
+if [[ \$1 == "clients" ]]; then
+  printf '%s\n' '[{"address":"0xterm","class":"foot","title":"Signal notes"},{"address":"0xapp","class":"signal","title":"Signal (3)"}]'
+else
+  printf '%s\n' "\$*" >"$test_tmp/dispatch"
+fi
+STUB
+focused_after() {
+  rm -f "$test_tmp/dispatch"
+  PATH="$test_tmp/bin:$ROOT/bin:$PATH" bash "$ROOT/bin/$1" "${@:2}"
+  cat "$test_tmp/dispatch"
+}
+[[ $(focused_after omarchy-launch-or-focus signal) == *"address:0xapp"* ]] ||
+  fail "launch-or-focus focuses the window whose class matches over one whose title does" "$(cat "$test_tmp/dispatch")"
+[[ $(focused_after omarchy-launch-signal) == *"address:0xapp"* ]] ||
+  fail "launch-signal focuses Signal over a window with Signal in its title" "$(cat "$test_tmp/dispatch")"
+pass "launch-or-focus prefers a class match over a title match"
