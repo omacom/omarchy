@@ -1359,6 +1359,31 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.width, 450)
 }
 
+// The drained border retains every gradient stop and the theme's physical sides.
+{
+  const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
+  const quiet = toast.match(/function quietBorder\(spec\) \{([^]*?)\n  \}/)[1]
+  const geometry = {}
+  vm.createContext(geometry)
+  vm.runInContext(fs.readFileSync(load.dir + '/../../Commons/BorderGeometry.js', 'utf8').replace(/^\.pragma.*$/mg, ''), geometry)
+  const border = { Geometry: geometry }
+  vm.createContext(border)
+  vm.runInContext(fn('cssColor', fs.readFileSync(load.dir + '/../../Commons/Border.qml', 'utf8')), border)
+  const scope = { showsTimeLeft: true, Border: border }
+  const spec = { color: '#ff0000', widths: { top: 1, right: 4, bottom: 2, left: 0 },
+    gradient: { colors: ['#ff0000', '#0000ff80'], angle: 45, enabled: true } }
+  const faded = vm.runInNewContext('(function(spec) {' + quiet + '})(spec)', { ...scope, spec })
+  assert.equal(faded.gradient.angle, 45)
+  assert.deepEqual(Array.from(faded.gradient.colors), ['#ff00004d', '#0000ff26'])
+  assert.equal(spec.gradient.colors[0], '#ff0000')
+  const widths = toast.match(/var wt = sides\[0\],([^]*?)\n      var x0/)[0].split('\n')[0]
+  for (const mirrored of [false, true]) {
+    const sides = [1, 4, 2, 0]
+    const physical = vm.runInNewContext(widths + '; mirrored ? [wr, wl] : [wl, wr]', { sides, mirrored })
+    assert.deepEqual(Array.from(physical), [0, 4])
+  }
+}
+
 { // Dismissing by summary cancels held and queued cards as well as visible ones,
   // so an alert cleared while the deck is held open cannot appear after release.
   const s = newCapacityScope()
