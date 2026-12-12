@@ -575,6 +575,7 @@ Item {
       // Keep the window transparent throughout the fade. Paint the startup
       // color inside it so changing the window format cannot flash black.
       color: "transparent"
+      surfaceFormat.opaque: false
       mask: Region {}
       anchors { top: true; bottom: true; left: true; right: true }
       exclusionMode: ExclusionMode.Ignore
