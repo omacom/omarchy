@@ -2301,7 +2301,9 @@ Panel {
         }
       }
 
-      // Not focus targets, so typing carries on in pwField after a click.
+      // Reveal is a Tab target, but returns focus to the passphrase after
+      // activation so typing continues without an extra click. Connect and
+      // Cancel remain pointer actions and leave focus in the field.
       Row {
         id: pwActions
         visible: !row.isBusy && !row.isFailed
@@ -2310,11 +2312,17 @@ Panel {
         spacing: Style.space(2)
 
         PanelActionButton {
+          id: revealPwBtn
           iconText: passwordPanel.revealed ? "󰈉" : "󰈈"
           tooltipText: passwordPanel.revealed ? Commons.I18n.t("network.hidePassword") : Commons.I18n.t("network.showPassword")
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
-          onClicked: passwordPanel.revealed = !passwordPanel.revealed
+          focusable: true
+          Keys.onEscapePressed: root.cancelPasswordPrompt()
+          onClicked: {
+            passwordPanel.revealed = !passwordPanel.revealed
+            Qt.callLater(function() { if (pwField.visible) pwField.forceActiveFocus() })
+          }
         }
 
         PanelActionButton {
