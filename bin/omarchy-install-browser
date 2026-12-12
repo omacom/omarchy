@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Install a supported browser
-# omarchy:args=<chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>
+# omarchy:args=<chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|helium>
 # omarchy:examples=omarchy install browser chromium | omarchy install browser firefox
 
 set -e
@@ -139,8 +139,15 @@ ladybird)
   omarchy-lifecycle-dispatch post-install ladybird
   announce_browser_installed "Ladybird"
   ;;
+helium)
+  echo "Installing Helium..."
+  omarchy-pkg-aur-add helium-browser-bin || exit 1
+
+  omarchy-lifecycle-dispatch post-install helium
+  announce_browser_installed "Helium"
+  ;;
 *)
-  echo "Usage: omarchy-install-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-install-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|helium>"
   exit 1
   ;;
 esac

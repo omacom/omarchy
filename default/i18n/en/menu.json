@@ -577,6 +577,9 @@
   "setup.default.browser.ladybird": {
     "label": "Ladybird"
   },
+  "setup.default.browser.helium": {
+    "label": "Helium"
+  },
   "setup.default.dictation": {
     "label": "Dictation",
     "title": "Default Dictation"
@@ -843,6 +846,9 @@
   },
   "install.browser.ladybird": {
     "label": "Ladybird"
+  },
+  "install.browser.helium": {
+    "label": "Helium"
   },
   "install.service.1password": {
     "label": "1Password"
