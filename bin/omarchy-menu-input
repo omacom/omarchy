@@ -4,7 +4,7 @@
 # omarchy:group=menu
 # omarchy:name=input
 # omarchy:args=prompt [menu args...]
-# omarchy:examples=omarchy menu input Reminder|omarchy-menu-input "Reminder in minutes" --width 400
+# omarchy:examples=omarchy menu input Reminder|omarchy-menu-input "Reminder in minutes" --width 400|omarchy-menu-input "Passkey token PIN" --password
 
 set -euo pipefail
 
@@ -14,6 +14,7 @@ if (( $# > 0 )); then
 fi
 
 menu_width=""
+password=""
 
 while (( $# > 0 )); do
   case "$1" in
@@ -24,6 +25,11 @@ while (( $# > 0 )); do
         exit 1
       fi
       menu_width="$1"
+      ;;
+    --password)
+      # Mask what is typed: the field otherwise draws the secret in clear, and the menu is the
+      # only prompt a bare session has (systemd-ask-password has no agent to answer it).
+      password=1
       ;;
   esac
   shift
@@ -40,6 +46,7 @@ payload=$(jq -nc \
   --arg selectionFile "$selection_file" \
   --arg doneFile "$done_file" \
   --arg width "$menu_width" \
+  --arg password "$password" \
   '
     {
       mode: "input",
@@ -48,6 +55,7 @@ payload=$(jq -nc \
       doneFile: $doneFile
     }
     + (if ($width | length) > 0 then { width: ($width | tonumber? // 0 | trunc) } else {} end)
+    + (if ($password | length) > 0 then { password: true } else {} end)
   ')
 
 omarchy-shell shell summon omarchy.menu "$payload" >/dev/null
