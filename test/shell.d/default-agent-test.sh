@@ -1097,6 +1097,19 @@ done
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
 
+# The agy status command receives a new payload on each conversation change.
+status_line="$ROOT/default/agents/agy/statusline.py"
+row=$(python3 "$status_line" <<< '{"terminal_width":20,"cycle_mode":"plan","conversation_title":"東京検索テスト名"}')
+[[ $row == $'plan  \e[2m東京検索テス…\e[0m' ]] ||
+  fail "agy truncates the title by terminal cells and keeps the mode"
+row=$(python3 "$status_line" <<< '{"terminal_width":12,"cycle_mode":"plan","conversation_title":"long title"}')
+[[ $row == "plan" ]] || fail "agy drops the title on narrow terminals"
+row=$(python3 "$status_line" <<< '{"terminal_width":80,"model":{"display_name":"Gemini (High)","effort":"high"}}')
+[[ $row == "Gemini (High)" ]] || fail "agy shows effort once before a conversation is named"
+row=$(python3 "$status_line" <<< '{"terminal_width":20,"conversation_title":"a\u001b[2J\nb"}')
+[[ $row == *$'\e[2ma[2Jb\e[0m' ]] || fail "agy strips terminal controls from conversation titles"
+pass "Antigravity CLI fits conversation names into a single status row"
+
 # Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
 # fail cleanly before installing or launching, while Nehalem/Ivy Bridge,
 # non-x86 hosts, non-Bun agents, and user-installed binaries outside /usr/bin
