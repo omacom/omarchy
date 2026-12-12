@@ -15,6 +15,8 @@ TOGGLES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
 GLASSY=false
 [[ -f $TOGGLES_DIR/window-glassy.lua ]] && GLASSY=true
 status=0
+LIVE_THEME_UPDATE=false
+(( $# > 0 )) || LIVE_THEME_UPDATE=true
 
 # A literal for a sed address, whose delimiter is /.
 regex() {
@@ -43,11 +45,43 @@ remove_block() {
 }
 
 append_block() {
-  local file="$1" open="$2" close="$3" lines="$4"
-  if [[ -s $file && -n $(tail -c 1 "$file") ]]; then
-    printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$file"
+  local file="$1" open="$2" close="$3" lines="$4" strict_writable="${5:-false}" target tmp
+  target=$(readlink -m -- "$file") || return 1
+  if [[ $strict_writable == "true" && -e $target && ! -w $target ]]; then
+    echo "omarchy-theme-set-glass: cannot write $file." >&2
+    return 1
+  fi
+
+  tmp=$(mktemp "${target}.omarchy-glass.XXXXXX") || return 1
+  if [[ -e $target ]] && ! cat -- "$target" >"$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if [[ -s $target && -n $(tail -c 1 "$target") ]]; then
+    printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
   else
-    printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$file"
+    printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  fi
+  if [[ -e $target ]]; then
+    chmod --reference="$target" "$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  else
+    chmod 644 "$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  fi
+  if ! mv -- "$tmp" "$target"; then
+    rm -f -- "$tmp"
+    return 1
   fi
 }
 
@@ -57,7 +91,7 @@ append_block() {
 # them inside it, since TOML refuses a table declared twice; otherwise the
 # header comes along with them.
 glass() {
-  local file="$THEME_DIR/$1" section="$2"
+  local file="$THEME_DIR/$1" section="$2" strict_writable=false
   shift 2
   [[ -f $file ]] || return 0
 
@@ -86,7 +120,8 @@ glass() {
     return $result
   fi
 
-  append_block "$file" "#" "" "${section:+$section$'\n'}$lines"
+  [[ $LIVE_THEME_UPDATE == "true" ]] && strict_writable=true
+  append_block "$file" "#" "" "${section:+$section$'\n'}$lines" "$strict_writable"
 }
 
 if [[ $GLASSY == "true" ]]; then
@@ -126,7 +161,7 @@ if (( $# == 0 )); then
   remove_block "$gtk_css" "/*" " */" || status=1
   if [[ $GLASSY == "true" ]]; then
     { mkdir -p "${gtk_css%/*}" &&
-      append_block "$gtk_css" "/*" " */" "@import url(\"file://$OMARCHY_PATH/default/gtk/glass.css\");"; } || status=1
+      append_block "$gtk_css" "/*" " */" "@import url(\"file://$OMARCHY_PATH/default/gtk/glass.css\");" true; } || status=1
   fi
 fi
 

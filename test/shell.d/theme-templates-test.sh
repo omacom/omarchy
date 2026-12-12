@@ -77,6 +77,101 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+# A quota-limited temporary table must fail the renderer before it writes
+# partially themed files that could be installed as the current theme.
+quota_home="$test_tmp/quota-home"
+quota_next="$quota_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$quota_next"
+cp "$next/colors.toml" "$quota_next/colors.toml"
+for index in {1..100}; do
+  printf 'quota_%s = "#112233"\n' "$index" >>"$quota_next/colors.toml"
+done
+if (
+  ulimit -f 1
+  HOME="$quota_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates"
+) >"$test_tmp/quota.stdout" 2>"$test_tmp/quota.stderr"; then
+  fail "theme template rendering aborts when its temporary color table hits a quota"
+fi
+grep -qF "failed to write temporary template data; check available space and quota." "$test_tmp/quota.stderr" ||
+  fail "theme template rendering reports a temporary table write failure" "$(cat "$test_tmp/quota.stderr")"
+[[ ! -e $quota_next/kitty.conf ]] || fail "quota failure does not leave a partial Kitty theme config"
+pass "theme template rendering stops cleanly when temporary storage is exhausted"
+
+rm -f "$next/ghostty.conf"
+ln -s "$test_tmp/missing-template" "$themed/ghostty.conf.tpl"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/fallback.stderr" || fail "a dangling user template falls back to the built-in template"
+[[ -s $next/ghostty.conf ]] || fail "the built-in template supplies a dangling user template's output"
+rm "$themed/ghostty.conf.tpl"
+pass "a dangling user template falls back to its built-in template"
+
+ln -s "$test_tmp/missing-template" "$themed/missing.txt.tpl"
+HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/dangling.stderr" || fail "a dangling user template without a built-in fallback is ignored"
+[[ ! -e $next/missing.txt ]] || fail "a dangling user template does not produce an empty config"
+rm "$themed/missing.txt.tpl"
+pass "a dangling user template without a built-in fallback is ignored"
+
+printf 'unreadable={{ accent }}\n' >"$themed/unreadable.txt.tpl"
+chmod 000 "$themed/unreadable.txt.tpl"
+if (( EUID == 0 )); then
+  chmod 755 "$test_tmp" "$home" "$home/.config" "$home/.config/omarchy" "$themed" "$home/.local" "$home/.local/state" "$home/.local/state/omarchy" "$home/.local/state/omarchy/current" "$next"
+  chown -R nobody:nobody "$home"
+  unreadable_runner=(runuser -u nobody --)
+else
+  unreadable_runner=()
+fi
+if "${unreadable_runner[@]}" env HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/unreadable.stderr"; then
+  chmod 600 "$themed/unreadable.txt.tpl"
+  fail "theme template rendering rejects an unreadable input"
+fi
+chmod 600 "$themed/unreadable.txt.tpl"
+[[ ! -e $next/unreadable.txt ]] || fail "an unreadable template does not produce an empty config"
+pass "an existing but unreadable template stops theme rendering"
+
+# A successful cat at the end of a pipeline can hide awk's failed read and
+# publish an incomplete shell config. Keep the original symlink untouched.
+unreadable_shell="$test_tmp/unreadable-shell.toml"
+printf '[general]\nbase = true\n' >"$unreadable_shell"
+chmod 000 "$unreadable_shell"
+rm -f "$next/shell.toml"
+ln -s "$unreadable_shell" "$next/shell.toml"
+printf '[general]\nmarker = "override"\n' >"$next/shell.general.toml"
+if "${unreadable_runner[@]}" env HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates" 2>"$test_tmp/unreadable-shell.stderr"; then
+  chmod 600 "$unreadable_shell"
+  fail "theme template rendering rejects an unreadable shell config"
+fi
+chmod 600 "$unreadable_shell"
+[[ -L $next/shell.toml && $(readlink "$next/shell.toml") == "$unreadable_shell" ]] || fail "an unreadable shell config keeps its original symlink"
+[[ $(<"$unreadable_shell") == $'[general]\nbase = true' ]] || fail "an unreadable shell config is not replaced with truncated output"
+rm "$next/shell.toml" "$next/shell.general.toml"
+pass "theme template rendering preserves unreadable shell config symlinks"
+
+# A section override must not publish a truncated shell config when the write
+# limit is hit, and its failure must reach the theme switch's template guard.
+# Keep the override small enough for its body preparation, but make the
+# resulting shell file exceed the limit only when the changed writer emits it.
+{
+  printf '[other]\n'
+  head -c 98304 /dev/zero | tr '\0' x
+  printf '\n[general]\nbase = true\n'
+} >"$next/shell.toml"
+printf '[general]\nmarker = "override"\n' >"$next/shell.general.toml"
+cp "$next/shell.toml" "$test_tmp/shell.before"
+if (
+  ulimit -f 64
+  HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-templates"
+) 2>"$test_tmp/section-write.stderr"; then
+  fail "theme template rendering rejects a failed shell section write" "shell.toml size: $(stat -c %s "$next/shell.toml"); stderr: $(<"$test_tmp/section-write.stderr")"
+fi
+cmp -s "$test_tmp/shell.before" "$next/shell.toml" || fail "a failed section write leaves the staged shell config intact" "$(diff -u "$test_tmp/shell.before" "$next/shell.toml" || true)"
+grep -qF "failed to apply shell color override" "$test_tmp/section-write.stderr" || fail "a failed section write reports the override error"
+pass "theme template rendering stops cleanly when a shell section write fails"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 

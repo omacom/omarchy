@@ -160,6 +160,16 @@ assert_no_marker alacritty.toml "a legacy theme's alacritty.toml is not staged"
 
 pass "a theme older than colors.toml keeps its palette and loses its terminal config"
 
+# A dangling personal template must not keep the matching built-in template
+# from generating the active config.
+mkdir -p "$home/.config/omarchy/themed"
+ln -s "$test_tmp/no-such-template" "$home/.config/omarchy/themed/ghostty.conf.tpl"
+set_theme hostile || fail "omarchy-theme-set skips a dangling personal template" "$(cat "$test_tmp/stderr")"
+assert_staged ghostty.conf "a dangling personal template falls back to the built-in template"
+rm "$home/.config/omarchy/themed/ghostty.conf.tpl"
+
+pass "dangling personal templates fall back to built-in templates"
+
 # An overlay on a stock theme still repaints it, and still cannot add code.
 mkdir -p "$themes/tokyo-night/.git"
 write_colors "$themes/tokyo-night/colors.toml"
@@ -237,3 +247,78 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 
 pass "every file Omarchy generates is classified as code or colour"
+
+# A generated theme copy can retain a read-only mode. Glassy appends to this
+# staged copy by replacement while preserving the original file mode.
+glassy_theme="$test_tmp/glassy-theme"
+mkdir -p "$glassy_theme" "$home/.local/state/omarchy/toggles/hypr"
+printf 'background = "#000000"\n' >"$glassy_theme/ghostty.conf"
+chmod 0444 "$glassy_theme/ghostty.conf"
+touch "$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
+  bash "$ROOT/bin/omarchy-theme-set-glass" "$glassy_theme" || fail "Glassy updates a read-only staged Ghostty config"
+grep -q 'gtk-custom-css' "$glassy_theme/ghostty.conf" || fail "Glassy adds the GTK backdrop setting"
+[[ $(stat -c '%a' "$glassy_theme/ghostty.conf") == 444 ]] || fail "Glassy preserves the staged file mode"
+
+pass "Glassy can update a read-only staged config"
+
+# The live toggle keeps its historical append semantics, including respecting
+# user write permissions and following a config symlink instead of replacing it.
+live_theme="$home/.local/state/omarchy/current/theme"
+mkdir -p "$live_theme" "$home/.local/state/omarchy/toggles/hypr"
+touch "$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+printf 'background = "#000000"\n' >"$live_theme/ghostty.conf"
+chmod 0444 "$live_theme/ghostty.conf"
+if HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
+    "$ROOT/bin/omarchy-theme-set-glass" 2>"$test_tmp/live-readonly.stderr"; then
+  chmod 0644 "$live_theme/ghostty.conf"
+  fail "the live Glassy toggle respects a read-only Ghostty config"
+fi
+chmod 0644 "$live_theme/ghostty.conf"
+grep -qF "background = \"#000000\"" "$live_theme/ghostty.conf" || fail "the live toggle keeps the read-only Ghostty config intact"
+
+printf 'background = "#000000"\n' >"$test_tmp/live-ghostty.conf"
+rm "$live_theme/ghostty.conf"
+ln -s "$test_tmp/live-ghostty.conf" "$live_theme/ghostty.conf"
+HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
+  "$ROOT/bin/omarchy-theme-set-glass" || fail "the live Glassy toggle updates a symlinked Ghostty config"
+[[ -L $live_theme/ghostty.conf ]] || fail "the live toggle preserves the Ghostty config symlink"
+grep -qF "gtk-custom-css" "$test_tmp/live-ghostty.conf" || fail "the live toggle writes through the Ghostty config symlink"
+
+pass "the live Glassy toggle preserves write and symlink behavior"
+
+# If icon generation fails after drawing to scratch, the published icons and
+# revision remain available to readers.
+icons="$state/icons"
+mkdir -p "$icons" "$home/.config/omarchy/icons/failure"
+printf 'previous icon\n' >"$icons/preserved.svg"
+printf '100\t200\n' >"$state/icons.revision"
+printf 'failure\n' >"$state/icons.name"
+write_colors "$state/theme/colors.toml"
+{
+  printf '<svg fill="{{accent}}">\n'
+  head -c 2048 /dev/zero | tr '\0' x
+  printf '\n</svg>\n'
+} >"$home/.config/omarchy/icons/failure/large.svg.tpl"
+icon_bin="$test_tmp/icon-bin"
+mkdir -p "$icon_bin"
+real_awk=$(command -v awk)
+cat >"$icon_bin/awk" <<SH
+#!/bin/bash
+for arg in "\$@"; do
+  if [[ \$arg == */large.svg.tpl ]]; then
+    ulimit -f 1
+    break
+  fi
+done
+exec "$real_awk" "\$@"
+SH
+chmod +x "$icon_bin/awk"
+if HOME="$home" OMARCHY_PATH="$ROOT" XDG_STATE_HOME="$home/.local/state" \
+  PATH="$icon_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-icons" >/dev/null 2>"$test_tmp/icon-stderr"; then
+  fail "the icon renderer reports a file-size write failure"
+fi
+[[ $(cat "$icons/preserved.svg") == "previous icon" ]] || fail "a failed icon render preserves the published icon"
+[[ $(cat "$state/icons.revision") == $'100\t200' ]] || fail "a failed icon render preserves its revision"
+
+pass "failed icon rendering preserves published icons and revision"
