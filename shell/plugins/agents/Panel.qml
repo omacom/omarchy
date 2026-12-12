@@ -1767,6 +1767,7 @@ Panel {
   function formatMoney(value, currency) {
     var amount = Number(value)
     if (!isFinite(amount)) amount = 0
+    if (currency === "credits") return Commons.I18n.formatNumber(amount, 2)
     return currencyPrefix(currency) + Commons.I18n.formatNumber(amount, 2)
   }
 
@@ -3600,7 +3601,7 @@ Panel {
         textFormat: Text.PlainText
         width: parent.width * root.labelColumnRatio
         anchors.verticalCenter: parent.verticalCenter
-        text: Commons.I18n.t("agents.balance")
+        text: section.balance && section.balance.currency === "credits" ? Commons.I18n.t("agents.credits") : Commons.I18n.t("agents.balance")
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
