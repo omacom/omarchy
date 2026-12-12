@@ -49,6 +49,7 @@ flowtunes
 folio
 fontconfig
 foot
+fs-uae
 fzf
 ghostscript
 git
@@ -104,6 +105,7 @@ omacalc
 omacut
 omaview
 omawrite
+omarchy-ambient
 omarchy-boot-secure
 omarchy-nvim
 omarchy-hyprland-titlebars
