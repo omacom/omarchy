@@ -59,7 +59,9 @@ hl = setmetatable({
   exec_cmd = function() end,
   dispatch = function() end,
   on = function() end,
-  timer = function() end,
+  timer = function()
+    return { set_enabled = function() end }
+  end,
   get_config = function() return nil end,
   get_active_window = function() return nil end,
 }, {

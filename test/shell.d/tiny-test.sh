@@ -115,6 +115,7 @@ hl = setmetatable({
   bind = function(k, d) table.insert(binds, { k = k, d = d }) end,
   get_config = function(k) if k == "misc.startup_hold_layer" then return "" end end,
   get_active_window = function() return nil end,
+  timer = function() return { set_enabled = function() end } end,
 }, { __index = function() return function() return {} end end })
 
 require("default.hypr.omarchy")
