@@ -44,7 +44,8 @@ QML
 # restarting the shell.
 reload_widget_id="acme.reload-widget"
 reload_widget_dir="$SCRATCH_HOME/.config/omarchy/plugins/$reload_widget_id"
-mkdir -p "$reload_widget_dir"
+reload_widget_model="$reload_widget_dir/node_modules/plugin-model/Model.js"
+mkdir -p "${reload_widget_model%/*}"
 cat >"$reload_widget_dir/manifest.json" <<JSON
 {
   "schemaVersion": 1,
@@ -56,7 +57,7 @@ cat >"$reload_widget_dir/manifest.json" <<JSON
   "barWidget": {"displayName": "Reload Widget", "defaultSection": "right"}
 }
 JSON
-cat >"$reload_widget_dir/Model.js" <<'JS'
+cat >"$reload_widget_model" <<'JS'
 var helper = "js-v1"
 JS
 cat >"$reload_widget_dir/BarWidget.qml" <<'QML'
@@ -64,7 +65,7 @@ import QtQuick
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
-import "Model.js" as Model
+import "node_modules/plugin-model/Model.js" as Model
 
 BarWidget {
   id: root
@@ -519,7 +520,7 @@ done
   fail_with_log "reload fixture bar widget answered initial version with palette ($reload_widget_v1)"
 
 sed -i 's/qml-v1/qml-v2/g' "$reload_widget_dir/BarWidget.qml"
-sed -i 's/js-v1/js-v2/g' "$reload_widget_dir/Model.js"
+sed -i 's/js-v1/js-v2/g' "$reload_widget_model"
 reload_widget_v2=""
 for _ in {1..80}; do
   reload_widget_v2=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
