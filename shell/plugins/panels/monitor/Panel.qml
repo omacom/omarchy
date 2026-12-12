@@ -62,7 +62,7 @@ Panel {
   // display's rotate menu from anywhere, which j/k and Enter then walk.
   // Mouse hover on a target updates root state via the components' `hovered`
   // signal so keyboard cursor and pointer share one highlight.
-  readonly property var scalePresets: ["1", "1.25", "1.6", "2", "3", "4"]
+  readonly property var scalePresets: ["1", "1.25", "1.6", "2", "2.5", "3", "4"]
   // One entry per display that's on, in Hyprland's order, with the scales its
   // mode can reach and the resolutions it offers. Brightness stays out of it,
   // in brightnessLevels, so a slider moving doesn't rebuild the picker.

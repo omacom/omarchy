@@ -80,22 +80,34 @@ run_layout() {
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 run_scaling up
-grep -F 'scale = 3' "$eval_out" >/dev/null || fail "monitor scaling up reaches 3x"
-[[ $(setting eDP-1) == "||3" ]] || fail "monitor scaling up saves 3x" "actual: $(setting eDP-1)"
-grep -F $'requested=up\tcurrent=2\tnew=3\tmonitor=eDP-1' "$scale_log" >/dev/null || fail "monitor scaling up writes audit log"
-pass "monitor scaling up reaches 3x"
+grep -F 'scale = 2.5' "$eval_out" >/dev/null || fail "monitor scaling up reaches 2.5x"
+[[ $(setting eDP-1) == "||2.5" ]] || fail "monitor scaling up saves 2.5x" "actual: $(setting eDP-1)"
+grep -F $'requested=up\tcurrent=2\tnew=2.5\tmonitor=eDP-1' "$scale_log" >/dev/null || fail "monitor scaling up writes audit log"
+pass "monitor scaling up reaches 2.5x"
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2.5 run_scaling up
+grep -F 'scale = 3' "$eval_out" >/dev/null || fail "monitor scaling up reaches 3x from 2.5x"
+[[ $(setting eDP-1) == "||3" ]] || fail "monitor scaling up saves 3x from 2.5x" "actual: $(setting eDP-1)"
+pass "monitor scaling up reaches 3x from 2.5x"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=3 run_scaling down
-grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down recovers 3x to 2x"
-[[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x from 3x"
-pass "monitor scaling down recovers 3x to 2x"
+grep -F 'scale = 2.5' "$eval_out" >/dev/null || fail "monitor scaling down recovers 3x to 2.5x"
+[[ $(setting eDP-1) == "||2.5" ]] || fail "monitor scaling down saves 2.5x from 3x"
+pass "monitor scaling down recovers 3x to 2.5x"
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2.5 run_scaling down
+grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down recovers 2.5x to 2x"
+[[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x from 2.5x"
+pass "monitor scaling down recovers 2.5x to 2x"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=3.0000000000000004 run_scaling down
-grep -F 'scale = 2' "$eval_out" >/dev/null || fail "monitor scaling down snaps floating point 3x to 2x"
-[[ $(setting eDP-1) == "||2" ]] || fail "monitor scaling down saves 2x from floating point 3x"
-pass "monitor scaling down snaps floating point 3x to 2x"
+grep -F 'scale = 2.5' "$eval_out" >/dev/null || fail "monitor scaling down snaps floating point 3x to 2.5x"
+[[ $(setting eDP-1) == "||2.5" ]] || fail "monitor scaling down saves 2.5x from floating point 3x"
+pass "monitor scaling down snaps floating point 3x to 2.5x"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 run_scaling 3
@@ -125,7 +137,7 @@ grep -F 'scale = 3.2' "$eval_out" >/dev/null || fail "monitor scaling approximat
 pass "monitor scaling approximates explicit 3x as 3.2x"
 
 fresh
-OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling up
+OMARCHY_TEST_MONITOR_SCALE=2.5 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling up
 grep -F 'scale = 3.2' "$eval_out" >/dev/null || fail "monitor scaling up reaches approximated 3.2x"
 pass "monitor scaling up reaches approximated 3.2x"
 
@@ -136,8 +148,14 @@ pass "monitor scaling down reaches approximated 3.2x"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=6016 OMARCHY_TEST_MONITOR_HEIGHT=3384 run_scaling 1.25
-grep -F 'scale = 1.33333' "$eval_out" >/dev/null || fail "monitor scaling approximates explicit 1.25x"
+grep -F 'scale = 1.175' "$eval_out" >/dev/null || fail "monitor scaling approximates explicit 1.25x"
 pass "monitor scaling approximates explicit 1.25x"
+
+fresh
+OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=3072 OMARCHY_TEST_MONITOR_HEIGHT=1920 run_scaling 2.5
+grep -F 'scale = 2.4' "$eval_out" >/dev/null || fail "monitor scaling snaps 2.5x preset to 2.4x on 3072x1920"
+[[ $(setting eDP-1) == "||2.4" ]] || fail "monitor scaling saves 2.4x on 3072x1920" "actual: $(setting eDP-1)"
+pass "monitor scaling snaps 2.5x preset to 2.4x on 3072x1920"
 
 fresh
 OMARCHY_TEST_MONITOR_SCALE=2 OMARCHY_TEST_MONITOR_WIDTH=1280 OMARCHY_TEST_MONITOR_HEIGHT=800 run_scaling 3.2
