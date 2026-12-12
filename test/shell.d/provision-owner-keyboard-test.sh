@@ -1011,7 +1011,9 @@ env >"$kms/env"
 echo "kmscon said this"
 SH
 chmod +x "$kms/bin/kmscon"
-PATH="$kms/bin:$PATH" omarchy_kmscon "$kms/log" de-latin1-nodeadkeys ja "#00ff80" /usr/bin/setup --attempt
+mkdir -p "$kms/empty-drm" "$kms/empty-conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=i915drmfb OMARCHY_KMSCON_DRM_DIR="$kms/empty-drm" \
+  OMARCHY_KMSCON_CONF_DIR="$kms/empty-conf" omarchy_kmscon "$kms/log" de-latin1-nodeadkeys ja "#00ff80" /usr/bin/setup --attempt
 grep -qx -- '--xkb-layout=de' "$kms/args" && grep -qx -- '--xkb-variant=nodeadkeys' "$kms/args" && grep -qx -- '--xkb-model=pc105' "$kms/args" ||
   fail "kmscon is started with the keymap's layout" "$(cat "$kms/args")"
 grep -qx -- '--font-name=JetBrainsMono Nerd Font,Noto Sans Mono CJK JP,monospace' "$kms/args" || fail "kmscon is started with the language's font" "$(cat "$kms/args")"
@@ -1023,17 +1025,107 @@ grep -qx 'OMARCHY_KMSCON=1' "$kms/env" && grep -qx 'OMARCHY_KMSCON_XKB=de pc105 
 [[ $(<"$kms/log") == "kmscon said this" ]] || fail "what kmscon says goes to its log"
 [[ -z ${OMARCHY_KMSCON:-} ]] || fail "starting kmscon leaves the caller's environment alone"
 
-PATH="$kms/bin:$PATH" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=i915drmfb OMARCHY_KMSCON_DRM_DIR="$kms/empty-drm" \
+  OMARCHY_KMSCON_CONF_DIR="$kms/empty-conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
 grep -qx -- '--palette-light-red=247, 118, 142' "$kms/args" || fail "without an OEM colour bright red is Tokyo Night's" "$(cat "$kms/args")"
 pass "kmscon is started under the keymap's layout, in the language's font and an OEM's colour"
 
-PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=msmdrmfb omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=msmdrmfb OMARCHY_KMSCON_DRM_DIR="$kms/empty-drm" \
+  OMARCHY_KMSCON_CONF_DIR="$kms/empty-conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
 grep -qx -- '--no-drm' "$kms/args" || fail "msmdrmfb passes --no-drm to kmscon" "$(cat "$kms/args")"
 for fb_name in i915drmfb simpledrmdrmfb; do
-  PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=$fb_name omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+  PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=$fb_name OMARCHY_KMSCON_DRM_DIR="$kms/empty-drm" \
+    OMARCHY_KMSCON_CONF_DIR="$kms/empty-conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
   ! grep -qx -- '--no-drm' "$kms/args" || fail "$fb_name keeps DRM enabled" "$(cat "$kms/args")"
 done
 pass "kmscon falls back to --no-drm on msmdrmfb and keeps DRM on i915drmfb and other framebuffers"
+
+# Touch Bar DRM cards (Apple Silicon `adp`, Intel T2 `appletbdrm`) disable
+# their connectors on the CLI while leaving normal DRM cards untouched, and
+# skip locking `--screen` when kmscon's seat config already disables them.
+tb_drm=$kms/drm
+tb_conf=$kms/kmscon-conf
+mkdir -p "$tb_drm/drivers/adp" "$tb_drm/drivers/appletbdrm" "$tb_drm/drivers/apple" \
+  "$tb_drm/card0/device" "$tb_drm/card0-eDP-1" \
+  "$tb_drm/card1/device" "$tb_drm/card1-DSI-1" \
+  "$tb_drm/card2/device" "$tb_drm/card2-USB-1" \
+  "$tb_conf"
+ln -s "$tb_drm/drivers/apple" "$tb_drm/card0/device/driver"
+ln -s "$tb_drm/drivers/adp" "$tb_drm/card1/device/driver"
+ln -s "$tb_drm/drivers/appletbdrm" "$tb_drm/card2/device/driver"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "adp Touch Bar disables DSI-1" "$(cat "$kms/args")"
+grep -qx -- '--screen=\[USB-1\]disabled' "$kms/args" || fail "appletbdrm Touch Bar disables USB-1" "$(cat "$kms/args")"
+! grep -q -- 'eDP-1' "$kms/args" || fail "main eDP-1 connector is left enabled" "$(cat "$kms/args")"
+
+# Partial coverage (only DSI-1 disabled in seat config) emits CLI flags for all
+# detected Touch Bar connectors because --screen locks out seat0.seat.conf.
+printf 'screen=[DSI-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "partial config coverage still passes DSI-1 on CLI" "$(cat "$kms/args")"
+grep -qx -- '--screen=\[USB-1\]disabled' "$kms/args" || fail "partial config coverage still passes USB-1 on CLI" "$(cat "$kms/args")"
+
+# Full coverage in seat0.seat.conf (including whitespace after ']' and another
+# screen= rule) skips --screen so kmscon keeps the config unlocked.
+printf 'screen=left\nscreen = [DSI-1] disabled # Touch Bar\nscreen=[USB-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+! grep -q -- '^--screen=' "$kms/args" || fail "covered Touch Bar connectors skip CLI --screen" "$(cat "$kms/args")"
+
+# Commented-out rules are not coverage.
+printf '# screen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "commented-out seat rule still emits CLI --screen" "$(cat "$kms/args")"
+
+# An earlier non-disabled rule in kmscon.conf wins Pass 2 over seat0.seat.conf,
+# so the CLI flag must be emitted to override it.
+printf 'screen=[DSI-1]normal\n' >"$tb_conf/kmscon.conf"
+printf 'screen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "earlier kmscon.conf override triggers CLI --screen" "$(cat "$kms/args")"
+
+# Fail closed on no-screen=, malformed screen=, configdir= redirection,
+# non-regular seat config paths, and Pass-1 GPU-qualified rules.
+rm -f "$tb_conf/kmscon.conf"
+printf 'no-screen=[DSI-1]normal\nscreen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "no-screen= rule fails closed and emits CLI --screen" "$(cat "$kms/args")"
+
+printf 'screen=typo\nscreen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "malformed screen= line fails closed and emits CLI --screen" "$(cat "$kms/args")"
+
+printf 'configdir=/other\n' >"$tb_conf/kmscon.conf"
+printf 'screen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "configdir= in kmscon.conf fails closed and emits CLI --screen" "$(cat "$kms/args")"
+
+printf 'screen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' >"$tb_conf/kmscon.conf"
+rm -f "$tb_conf/seat0.seat.conf"
+mkdir -p "$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "directory at seat0.seat.conf fails closed and emits CLI --screen" "$(cat "$kms/args")"
+rmdir "$tb_conf/seat0.seat.conf"
+
+rm -f "$tb_conf/kmscon.conf"
+printf 'screen=[%064d]normal\nscreen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' 0 >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "overlong >63-char connector rule fails closed and emits CLI --screen" "$(cat "$kms/args")"
+
+printf 'screen=/dev/dri/card1[DSI-1]normal\nscreen=[DSI-1]disabled\nscreen=[USB-1]disabled\n' >"$tb_conf/seat0.seat.conf"
+PATH="$kms/bin:$PATH" OMARCHY_KMSCON_FB_NAME=appledrmfb OMARCHY_KMSCON_DRM_DIR="$tb_drm" \
+  OMARCHY_KMSCON_CONF_DIR="$tb_conf" omarchy_kmscon "$kms/log" us en "" /usr/bin/setup
+grep -qx -- '--screen=\[DSI-1\]disabled' "$kms/args" || fail "GPU-qualified Pass-1 rule triggers CLI --screen" "$(cat "$kms/args")"
+pass "kmscon disables adp and appletbdrm Touch Bar connectors while respecting full seat config coverage"
 
 sed -n '/^keyboard_form() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$kms/keyboard.sh"
 cat >"$kms/form.sh" <<SH
