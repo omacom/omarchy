@@ -10,6 +10,26 @@ require_command python3
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+wait_for_ready() {
+  local label="$1"
+  shift
+  local i ready f
+  for (( i = 0; i < 200; i++ )); do
+    ready=true
+    for f in "$@"; do
+      if [[ ! -s $f ]]; then
+        ready=false
+        break
+      fi
+    done
+    if [[ $ready == "true" ]]; then
+      return 0
+    fi
+    sleep 0.05
+  done
+  fail "timed out waiting for $label readiness file(s): $*"
+}
+
 mock_bin="$test_tmp/bin"
 notifications="$test_tmp/notifications"
 mkdir -p "$mock_bin" "$test_tmp/home/.claude" "$test_tmp/home/.codex"
@@ -1184,26 +1204,6 @@ sleep 30 &
 trap 'kill $! 2>/dev/null || true' TERM EXIT
 wait $!
 SH
-  wait_for_ready() {
-    local label="$1"
-    shift
-    local i ready f
-    for (( i = 0; i < 200; i++ )); do
-      ready=true
-      for f in "$@"; do
-        if [[ ! -s $f ]]; then
-          ready=false
-          break
-        fi
-      done
-      if [[ $ready == "true" ]]; then
-        return 0
-      fi
-      sleep 0.05
-    done
-    fail "timed out waiting for $label readiness file(s): $*"
-  }
-
   rm -f "$test_tmp/unrelated-codex.pid"
   bash "$test_tmp/codex/x.sh" "$test_tmp/unrelated-codex.pid" >/dev/null 2>&1 &
   unrelated_codex=$!
