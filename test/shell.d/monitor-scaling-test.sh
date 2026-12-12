@@ -332,6 +332,28 @@ fi
 [[ ! -e $settings_file ]] || fail "monitor persist saves nothing when it refuses"
 pass "monitor persist refuses a setting that would misconfigure the monitor"
 
+# Hyprland writes some EDID bytes as the literal text \xNN. awk -v would turn
+# that into raw bytes, and the saved line would never match the identity the
+# loader looks up. A second save must update that same line.
+fresh
+mkdir -p "$state_dir/monitors"
+identity='GWD ARZOPA u\xddF\x16+[S0001'
+printf '0\tHDMI-A-1\t%s\n' "$identity" >"$state_dir/monitors/workspaces"
+run_persist() {
+  HOME="$home_dir" \
+    XDG_STATE_HOME="$home_dir/.local/state" \
+    PATH="$stub_bin:$ROOT/bin:$PATH" \
+    OMARCHY_TEST_HYPRCTL_EVAL_OUT="$eval_out" \
+    "$ROOT/bin/omarchy-hyprland-monitor-persist" "$@"
+}
+run_persist HDMI-A-1 1 1920x1080@60 0x0
+expected=$'1920x1080@60\t0x0\t1\t\t'"$identity"
+[[ $(<"$settings_file") == "$expected" ]] || fail "monitor persist keeps \\xNN text in the identity" "actual: $(<"$settings_file")"
+run_persist HDMI-A-1 1 "" 1920x0
+expected=$'1920x1080@60\t1920x0\t1\t\t'"$identity"
+[[ $(<"$settings_file") == "$expected" ]] || fail "monitor persist updates the escaped identity instead of appending" "actual: $(<"$settings_file")"
+pass "monitor persist keeps an identity that contains \\xNN escapes"
+
 # An older monitors.lua gets the new template on top and keeps everything that
 # isn't one of Omarchy's own lines, exactly as written: rules, changed values,
 # block comments, conditionals.

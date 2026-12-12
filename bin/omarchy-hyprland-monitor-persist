@@ -40,15 +40,18 @@ identity=$(omarchy-hyprland-monitor-identity "$output")
 mkdir -p "${settings%/*}"
 touch "$settings"
 tmp=$(mktemp "$settings.XXXXXX")
-awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
-  $NF == identity {
+# awk -v turns \xNN in a monitor description into a raw byte, so the saved
+# identity would never match the literal text the loader looks up. The
+# environment keeps those characters as written.
+OMARCHY_MONITOR_IDENTITY=$identity awk -F'\t' -v OFS='\t' -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
+  $NF == ENVIRON["OMARCHY_MONITOR_IDENTITY"] {
     if (mode == "") mode = $1
     if (position == "") position = $2
     if (transform == "" && NF > 4) transform = $4
     next
   }
   { print }
-  END { print mode, position, scale, transform, identity }
+  END { print mode, position, scale, transform, ENVIRON["OMARCHY_MONITOR_IDENTITY"] }
 ' "$settings" >"$tmp"
 mv "$tmp" "$settings"
 
