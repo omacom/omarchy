@@ -1,0 +1,86 @@
+#!/bin/bash
+
+# omarchy:summary=Set up Facelock face authentication for the lock screen
+# omarchy:args=[--camera=<device>]
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+camera_args=()
+if (( $# > 0 )); then
+  if (( $# != 1 )) || [[ $1 != --camera=/dev/* ]] || [[ ! -c ${1#--camera=} ]]; then
+    echo 'Usage: omarchy setup security face [--camera=/dev/<camera-device>]' >&2
+    exit 2
+  fi
+  camera_args=("$1")
+fi
+
+if (( EUID == 0 )); then
+  echo 'Run this setup from the desktop user’s terminal. It will ask for sudo when needed.' >&2
+  exit 1
+fi
+
+pam_file=/etc/pam.d/omarchy-lock-face
+pam_skeleton() {
+  cat <<'EOF'
+#%PAM-1.0
+auth       required                    pam_deny.so
+account    include                     system-local-login
+EOF
+}
+
+check_face_pam() {
+  if [[ -L $pam_file ]] || [[ -e $pam_file && ! -f $pam_file ]] ||
+    { [[ -f $pam_file ]] && [[ $(sed '/^auth      sufficient pam_facelock\.so$/d' "$pam_file") != "$(pam_skeleton)" ]]; }; then
+    echo 'The existing omarchy-lock-face service has a custom configuration. Review it before running setup.' >&2
+    exit 1
+  fi
+}
+
+check_face_pam
+
+if omarchy-cmd-missing facelock; then
+  omarchy-pkg-aur-add facelock-bin
+fi
+
+# Facelock 0.3.0 supports Quickshell's user-manager PAM callers with its default policy.
+version=$(facelock --version)
+version=${version#facelock }
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ $(printf '%s\n' 0.3.0 "$version" | sort -V | head -n1) != "0.3.0" ]]; then
+  echo 'Facelock 0.3.0 or newer is required.' >&2
+  exit 1
+fi
+
+# Retire the drop-in installed by the earlier version of this setup.
+legacy=/etc/systemd/system/facelock-daemon.service.d/50-omarchy-wait-camera.conf
+if [[ -f $legacy && ! -L $legacy ]] && cmp -s "$legacy" - <<'EOF'
+[Service]
+ExecStartPre=-/usr/bin/python3 -I /etc/facelock/omarchy-wait-camera.py
+EOF
+then
+  sudo rm -- "$legacy"
+  sudo systemctl daemon-reload
+fi
+
+sudo facelock setup --no-pam --systemd "${camera_args[@]}"
+if ! facelock is-enrolled --quiet; then
+  echo 'Complete face enrollment in the Facelock setup wizard before enabling lock-screen authentication.' >&2
+  exit 1
+fi
+
+# Use the camera saved by the wizard, including on subsequent boots.
+assets="$OMARCHY_PATH/default/camera"
+sudo install -m 0644 "$assets/facelock-wait.py" /etc/facelock/omarchy-wait-camera.py
+sudo install -m 0644 "$assets/omarchy-facelock-camera.service" /etc/systemd/system/omarchy-facelock-camera.service
+sudo systemctl daemon-reload
+sudo systemctl enable omarchy-facelock-camera.service
+sudo systemctl restart facelock-daemon.service
+
+check_face_pam
+if [[ ! -e $pam_file ]]; then
+  # Noclobber also preserves a service created while the wizard was open.
+  pam_skeleton | sudo bash -C -c 'umask 022; cat > /etc/pam.d/omarchy-lock-face'
+fi
+sudo facelock pam add --service omarchy-lock-face --no-confirm
+omarchy-shell -q lock refreshFace
+echo 'Face unlock is ready. Wake the lock screen or press Enter with the password field empty.'

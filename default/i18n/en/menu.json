@@ -674,6 +674,9 @@
   "setup.security.fingerprint": {
     "label": "Fingerprint"
   },
+  "setup.security.face": {
+    "label": "Face Unlock"
+  },
   "setup.security.fido2": {
     "label": "Security Key",
     "description": "Use a YubiKey or other FIDO2 key for sudo and admin prompts"
@@ -1195,6 +1198,9 @@
   },
   "remove.security.fingerprint": {
     "label": "Fingerprint"
+  },
+  "remove.security.face": {
+    "label": "Face Unlock"
   },
   "remove.security.fido2": {
     "label": "Security Key"

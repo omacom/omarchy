@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Remove Facelock face authentication from the lock screen
+# omarchy:requires-sudo=true
+
+set -e
+
+sudo facelock pam remove --service omarchy-lock-face --if-present --no-confirm
+unit=omarchy-facelock-camera.service
+if [[ -f /etc/systemd/system/$unit ]]; then
+  sudo systemctl disable "$unit"
+  sudo rm -f "/etc/systemd/system/$unit"
+fi
+sudo rm -f /etc/systemd/system/facelock-daemon.service.d/50-omarchy-wait-camera.conf
+sudo systemctl daemon-reload
+sudo rm -f /etc/facelock/omarchy-wait-camera.py
+omarchy-shell -q lock refreshFace
+echo 'Face unlock has been disabled for the lock screen.'
