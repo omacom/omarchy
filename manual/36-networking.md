@@ -111,6 +111,8 @@ The panel also browses your machines, and that's where Taildrop, Tailscale's fil
 
 The terminal equivalent is `omarchy tailscale send <machine> [file...]`. Files sent to you land in `~/Downloads` automatically, and the notification announcing an arrival waits until you click it open or dismiss it, so a file that turns up while you're away is still there when you get back.
 
+Omarchy collects incoming files automatically while its graphical session is running. On a headless Linux device, collect incoming files from its Taildrop inbox by running `sudo tailscale file get --conflict=rename <directory>` on that device. Taildrop requires both devices to be signed in as the same Tailscale user and excludes tagged devices.
+
 Installing it also adds a web app for the Tailscale admin console.
 
 ## Other VPNs
