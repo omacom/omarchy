@@ -932,16 +932,32 @@ remove_retired_default_packages() {
     zoom
   )
 
+  local keep_iwd=0 iwd_state
+  if package_installed_exact iwd; then
+    if system_unit_enabled_at_boot NetworkManager.service; then
+      networkmanager_uses_iwd && keep_iwd=1
+    else
+      iwd_state=$(system_unit_enablement iwd.service)
+      [[ $iwd_state == "enabled" || $iwd_state == "enabled-runtime" ]] && keep_iwd=1
+    fi
+  fi
+
   log "Removing packages retired from the Omarchy quattro default install"
   local pkg
   local installed_retired=()
   for pkg in "${retired_packages[@]}"; do
+    [[ $pkg == "iwd" ]] && (( keep_iwd )) && continue
     if package_installed_exact "$pkg"; then
       installed_retired+=("$pkg")
     fi
   done
 
   ((${#installed_retired[@]})) || return 0
+
+  if (( keep_iwd )); then
+    as_root pacman -D --asexplicit iwd >/dev/null ||
+      fail "Could not mark iwd as explicitly installed before removing retired packages."
+  fi
 
   # Remove as one transaction so dependency anchors like waybar/playerctl and
   # omarchy-walker/elephant-* disappear together instead of failing one-by-one.
@@ -957,12 +973,14 @@ remove_retired_default_packages() {
   fi
 
   local group group_pkg required_by_line
+  local wireless_group="impala iwd"
+  (( keep_iwd )) && wireless_group="impala"
   local group_packages=()
   local installed_group=()
   local fallback_groups=(
     "omarchy-walker walker elephant-all elephant elephant-bluetooth elephant-calc elephant-clipboard elephant-desktopapplications elephant-files elephant-menus elephant-providerlist elephant-runner elephant-symbols elephant-todo elephant-unicode elephant-websearch"
     "waybar playerctl"
-    "impala iwd"
+    "$wireless_group"
     "blueberry bluetui"
     "wiremix pavucontrol"
   )
@@ -1343,6 +1361,69 @@ enable_system_service() {
   as_root systemctl enable "$unit" >/dev/null 2>&1 || warn "Could not enable $unit; it may not be installed on this system."
 }
 
+system_unit_enablement() {
+  as_root systemctl is-enabled "$1" 2>/dev/null || true
+}
+
+system_unit_enabled_at_boot() {
+  [[ $(system_unit_enablement "$1") == "enabled" ]]
+}
+
+networkmanager_backend() {
+  local output
+  output=$(as_root NetworkManager --print-config) || return $?
+  awk '
+    /^[[:space:]]*[#;]/ { next }
+    /^[[:space:]]*\[/ {
+      section = $0
+      sub(/^[[:space:]]*\[/, "", section)
+      sub(/\].*$/, "", section)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", section)
+      next
+    }
+    (section == "device" || section ~ /^device-/) && /^[[:space:]]*wifi\.backend[[:space:]]*=/ {
+      val = $0
+      sub(/^[^=]*=/, "", val)
+      sub(/[[:space:]]*[#;].*$/, "", val)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
+      if (section == "device") {
+        global_backend = val
+      } else if (val == "iwd") {
+        device_iwd = 1
+      }
+    }
+    END {
+      if (global_backend == "iwd" || device_iwd) {
+        print "iwd"
+      } else {
+        print global_backend
+      }
+    }
+  ' <<<"$output"
+}
+
+networkmanager_uses_iwd() {
+  local backend
+  backend=$(networkmanager_backend) || fail "Could not inspect NetworkManager configuration before retiring iwd.service."
+  [[ $backend == "iwd" ]]
+}
+
+retire_conflicting_iwd_service() {
+  if system_unit_enabled_at_boot NetworkManager.service && system_unit_enabled_at_boot iwd.service && ! networkmanager_uses_iwd; then
+    as_root systemctl disable iwd.service >/dev/null 2>&1 ||
+      fail "Could not disable iwd.service after enabling NetworkManager.service. Run 'sudo systemctl disable iwd.service', then rerun the upgrade."
+    if system_unit_enabled_at_boot iwd.service; then
+      fail "iwd.service remained enabled alongside NetworkManager.service. Run 'sudo systemctl disable iwd.service', then rerun the upgrade."
+    fi
+  fi
+}
+
+verify_network_stack_cutover() {
+  if system_unit_enabled_at_boot NetworkManager.service && system_unit_enabled_at_boot iwd.service && ! networkmanager_uses_iwd; then
+    fail "Both NetworkManager.service and iwd.service are enabled. Run 'sudo systemctl disable iwd.service', then rerun the upgrade."
+  fi
+}
+
 apply_firewall_defaults() {
   # Run the packaged config script rather than a copy of it, the same way
   # configure_snapper_policy and configure_lock_authentication already do. The
@@ -1531,10 +1612,10 @@ EOF
   enable_system_service systemd-resolved.service
   # NetworkManager replaces iwd, and both halves of that swap belong in one
   # step: a machine that boots with both enabled has two daemons fighting over
-  # the Wi-Fi adapter. iwd is disabled but never stopped, so the running
-  # connection survives until the reboot.
+  # the Wi-Fi adapter. If NetworkManager uses iwd as its backend, leave iwd
+  # enabled. Disabling iwd for the next boot leaves its running connection alone.
   enable_system_service NetworkManager.service
-  as_root systemctl disable iwd.service >/dev/null 2>&1 || true
+  retire_conflicting_iwd_service
   enable_system_service bluetooth.service
   enable_system_service power-profiles-daemon.service
 
@@ -2494,6 +2575,7 @@ run_final_system_package_upgrade
 # This also retires the stock ~/.local/share/fonts/omarchy.ttf missed by the
 # former ~/.config retirement entry, through migration 1788848726.
 run_post_upgrade_migrations
+verify_network_stack_cutover
 run_post_upgrade_update_steps
 refresh_current_theme_after_upgrade
 # Do not force-reload Hyprland in the live upgraded session. The legacy

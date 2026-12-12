@@ -335,3 +335,283 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+# NetworkManager replaces iwd, so enabling NetworkManager must retire iwd and verify
+# both are never left enabled together unless wifi.backend=iwd opts back into it.
+runs_before run_post_upgrade_migrations verify_network_stack_cutover ||
+  fail "the upgrade verifies the network stack cutover after post-upgrade migrations" "$steps"
+
+cutover_fail_output=$(
+  bash -c '
+    upgrade_completed=0
+    trap '\''printf "completed=%s\n" "$upgrade_completed"'\'' EXIT
+    for step in $(grep -xE "[a-z_0-9]+" <<<"$1"); do
+      [[ $step == "else" ]] && continue
+      eval "$step() { echo $step; }"
+    done
+    verify_network_stack_cutover() { echo verify_network_stack_cutover; return 1; }
+    run_as_user_omarchy() { :; }
+    warn() { :; }
+    log() { :; }
+    as_root() { echo "as_root $*"; }
+    gum() { return 1; }
+    boot_cmdline_unsafe=0 auto_reboot=0
+    set -euo pipefail
+    eval "$1"
+  ' bash "$upgrade_steps" </dev/null 2>/dev/null || true
+)
+[[ $cutover_fail_output == *"verify_network_stack_cutover"* && $cutover_fail_output == *"completed=0"* ]] ||
+  fail "failing verify_network_stack_cutover must abort before marking completion" "$cutover_fail_output"
+
+(
+  eval "$(sed -n \
+    '/^fail() {$/,/^}$/p;/^warn() {$/,/^}$/p;/^log() {$/,/^}$/p;/^enable_system_service() {$/,/^}$/p;/^system_unit_enablement() {$/,/^}$/p;/^system_unit_enabled_at_boot() {$/,/^}$/p;/^networkmanager_backend() {$/,/^}$/p;/^networkmanager_uses_iwd() {$/,/^}$/p;/^retire_conflicting_iwd_service() {$/,/^}$/p;/^verify_network_stack_cutover() {$/,/^}$/p;/^remove_retired_default_packages() {$/,/^}$/p' \
+    "$upgrade_to_quattro")"
+
+  test_share=$(mktemp -d)
+  trap 'rm -rf "$test_share"' EXIT
+
+  eval "$(
+    awk '
+      /^apply_system_transition\(\) \{$/ { inside = 1 }
+      /^apply_user_transition\(\) \{$/ { exit }
+      inside
+    ' "$upgrade_to_quattro" | sed "s|/usr/share/omarchy|$test_share|g"
+  )"
+
+  log() { :; }
+  warn() { :; }
+  apply_firewall_defaults() { :; }
+  normalize_login() { :; }
+
+  package_installed_exact() {
+    case " $installed_pkgs " in
+      *" $1 "*) return 0 ;;
+      *) return 1 ;;
+    esac
+  }
+
+  pacman() {
+    if [[ $1 == "-Rs" && $2 == "--print" ]]; then
+      (( batch_remove_ok == 1 )) && return 0
+      if (( fallback_group_ok == 1 )) && [[ " $* " != *" waybar "* ]]; then
+        return 0
+      fi
+      return 1
+    fi
+    return 0
+  }
+
+  as_root() {
+    case "$1" in
+      NetworkManager)
+        (( inspect_status == 0 )) || return "$inspect_status"
+        printf '%s\n' "$nm_print_config"
+        ;;
+      systemctl)
+        case "$2" in
+          enable)
+            systemctl_calls+="$*"$'\n'
+            if [[ $3 == "NetworkManager.service" ]]; then
+              nm_state="enabled"
+            fi
+            ;;
+          is-enabled)
+            case "$3" in
+              NetworkManager.service)
+                echo "$nm_state"
+                [[ $nm_state == "enabled" || $nm_state == "enabled-runtime" ]]
+                ;;
+              iwd.service)
+                echo "$iwd_state"
+                [[ $iwd_state == "enabled" || $iwd_state == "enabled-runtime" ]]
+                ;;
+            esac
+            ;;
+          disable)
+            systemctl_calls+="$*"$'\n'
+            (( disable_status == 0 )) || return "$disable_status"
+            if [[ $3 == "iwd.service" && $iwd_state == "enabled" && $disable_sticks != "yes" ]]; then
+              iwd_state="disabled"
+            fi
+            ;;
+        esac
+        ;;
+      pacman)
+        pkg_calls+="$*"$'\n'
+        if [[ $2 == "-D" ]]; then
+          return "$mark_explicit_status"
+        fi
+        ;;
+      tee)
+        cat >/dev/null
+        ;;
+      test)
+        return 1
+        ;;
+    esac
+  }
+
+  default_nm_config=$'[main]\nplugins=keyfile\n\n[device]\n#wifi.backend=wpa_supplicant'
+  iwd_nm_config=$'[main]\nplugins=keyfile\n\n[device]\nwifi.backend=iwd'
+  device_iwd_nm_config=$'[device]\nwifi.backend=wpa_supplicant\n\n[device-wlan0]\nmatch-device=interface-name:wlan0\nwifi.backend = iwd'
+  wpa_override_nm_config=$'[device]\nwifi.backend = wpa_supplicant'
+
+  # Real execution of apply_system_transition enables NetworkManager and retires iwd without --now.
+  nm_state="disabled"
+  iwd_state="enabled"
+  disable_status=0
+  disable_sticks="no"
+  inspect_status=0
+  mark_explicit_status=0
+  nm_print_config="$default_nm_config"
+  systemctl_calls=""
+  apply_system_transition
+  [[ $nm_state == "enabled" && $iwd_state == "disabled" &&
+    $systemctl_calls == *"systemctl disable iwd.service"* &&
+    $systemctl_calls != *"--now"* ]] ||
+    fail "apply_system_transition enables NetworkManager and disables iwd without --now" "$systemctl_calls"
+  verify_network_stack_cutover
+
+  # Real execution of apply_system_transition fails when disabling iwd fails.
+  nm_state="disabled"
+  iwd_state="enabled"
+  disable_status=1
+  systemctl_calls=""
+  if (apply_system_transition) 2>/dev/null; then
+    fail "apply_system_transition must fail when disabling iwd.service fails"
+  fi
+
+  disable_status=0
+  nm_state="enabled"
+
+  # Default commented or wpa_supplicant config removes iwd and impala together.
+  installed_pkgs="impala iwd"
+  batch_remove_ok=1
+  fallback_group_ok=1
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ $pkg_calls == *"pacman -Rns --noconfirm --ask 4 impala iwd"* &&
+    $pkg_calls != *"pacman -D --asexplicit iwd"* ]] ||
+    fail "remove_retired_default_packages removes iwd when NetworkManager uses wpa_supplicant" "$pkg_calls"
+
+  installed_pkgs="impala"
+  inspect_status=1
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ $pkg_calls == *"pacman -Rns --noconfirm --ask 4 impala"* ]] ||
+    fail "remove_retired_default_packages does not inspect NetworkManager without iwd installed" "$pkg_calls"
+  installed_pkgs="impala iwd"
+  inspect_status=0
+
+  # Active wifi.backend=iwd in [device] preserves iwd.service and keeps/marks iwd explicit during package removal.
+  nm_print_config="$iwd_nm_config"
+  nm_state="enabled"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
+    fail "retire_conflicting_iwd_service preserves iwd when effective NM config selects iwd" "$systemctl_calls"
+  verify_network_stack_cutover
+
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ $pkg_calls == *"pacman -D --asexplicit iwd"* &&
+    $pkg_calls == *"pacman -Rns --noconfirm --ask 4 impala"* &&
+    $pkg_calls != *"pacman -Rns --noconfirm --ask 4 impala iwd"* &&
+    $pkg_calls != *"pacman -Rns --noconfirm --ask 4 iwd"* ]] ||
+    fail "remove_retired_default_packages keeps iwd when NetworkManager uses iwd (batch)" "$pkg_calls"
+
+  mark_explicit_status=1
+  if (remove_retired_default_packages) 2>/dev/null; then
+    fail "remove_retired_default_packages aborts if it cannot protect NetworkManager's iwd dependency"
+  fi
+  installed_pkgs="iwd"
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ -z $pkg_calls ]] || fail "package cleanup does nothing when the only retired package is kept" "$pkg_calls"
+  mark_explicit_status=0
+
+  # Dependency fallback groups also exclude iwd when NetworkManager uses iwd.
+  installed_pkgs="waybar impala iwd"
+  batch_remove_ok=0
+  fallback_group_ok=1
+  pkg_calls=""
+  remove_retired_default_packages
+  [[ $pkg_calls == *"pacman -D --asexplicit iwd"* &&
+    $pkg_calls == *"pacman -Rns --noconfirm --ask 4 impala"* &&
+    $pkg_calls != *"pacman -Rns --noconfirm --ask 4 impala iwd"* &&
+    $pkg_calls != *"pacman -Rns --noconfirm --ask 4 iwd"* ]] ||
+    fail "remove_retired_default_packages keeps iwd when NetworkManager uses iwd (fallback groups)" "$pkg_calls"
+
+  # Per-device [device-*] wifi.backend=iwd also preserves iwd.
+  nm_print_config="$device_iwd_nm_config"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
+    fail "per-device wifi.backend=iwd preserves iwd.service" "$systemctl_calls"
+
+  # Explicit wpa_supplicant removes protection and disables iwd.service.
+  nm_print_config="$wpa_override_nm_config"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "explicit wpa_supplicant retires iwd.service" "$systemctl_calls"
+
+  # Commented or cleared wifi.backend also retires iwd.service.
+  nm_print_config=$'[device]\n#wifi.backend=iwd'
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "commented wifi.backend=iwd retires iwd.service" "$systemctl_calls"
+
+  nm_print_config=$'[device]\nwifi.backend = '
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ $iwd_state == "disabled" && $systemctl_calls == *"systemctl disable iwd.service"* ]] ||
+    fail "cleared wifi.backend retires iwd.service" "$systemctl_calls"
+
+  # NetworkManager disabled: leave iwd alone and preserve package.
+  nm_state="disabled"
+  iwd_state="enabled"
+  systemctl_calls=""
+  retire_conflicting_iwd_service
+  [[ -z $systemctl_calls && $iwd_state == "enabled" ]] ||
+    fail "retire_conflicting_iwd_service leaves iwd alone when NetworkManager is not enabled" "$systemctl_calls"
+  verify_network_stack_cutover
+
+  for runtime_unit in NetworkManager.service iwd.service; do
+    nm_state="enabled"
+    iwd_state="enabled"
+    if [[ $runtime_unit == "NetworkManager.service" ]]; then
+      nm_state="enabled-runtime"
+    else
+      iwd_state="enabled-runtime"
+    fi
+    systemctl_calls=""
+    retire_conflicting_iwd_service
+    verify_network_stack_cutover
+    [[ -z $systemctl_calls ]] ||
+      fail "runtime-only enablement must leave the next boot's services alone" "$systemctl_calls"
+  done
+
+  # Silent no-op disable or failed NetworkManager --print-config aborts cleanly.
+  nm_state="enabled"
+  iwd_state="enabled"
+  disable_sticks="yes"
+  if (retire_conflicting_iwd_service) 2>/dev/null; then
+    fail "retire_conflicting_iwd_service must fail when iwd.service remains enabled"
+  fi
+  if (verify_network_stack_cutover) 2>/dev/null; then
+    fail "verify_network_stack_cutover must fail when both NetworkManager and iwd are enabled"
+  fi
+  inspect_status=1
+  if (retire_conflicting_iwd_service) 2>/dev/null; then
+    fail "retire_conflicting_iwd_service must fail when NetworkManager --print-config fails"
+  fi
+)
+pass "Omarchy 4 upgrade retires iwd with NetworkManager and verifies the cutover"
