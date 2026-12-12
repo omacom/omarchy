@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set and launch the default coding agent
-# omarchy:args=[local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp]
+# omarchy:args=[local|pi|omo|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp]
 # omarchy:examples=omarchy default agent | omarchy default agent codex | omarchy default agent local | omarchy default agent local qwen4-35b-a3b-gufo
 
 installing=false
@@ -41,9 +41,11 @@ if (($# == 0)); then
   exit 0
 fi
 
+required_cli=""
 case "$1" in
-local) agent="local"; name="Local model" ;;
-pi) agent="pi"; name="Pi" ;;
+local) agent="local"; name="Local model"; required_cli=pi ;;
+pi) agent="pi"; name="Pi"; required_cli=pi ;;
+omo) agent="omo"; name="OmO"; required_cli=omo ;;
 omp | oh-my-pi) agent="omp"; name="Oh My Pi" ;;
 opencode | open-code) agent="opencode"; name="OpenCode" ;;
 ori | openrouter) agent="ori"; name="Ori" ;;
@@ -66,15 +68,14 @@ kilo | kilocode | kilo-code) agent="kilo"; name="Kilo" ;;
 devin | devin-cli) agent="devin"; name="Devin CLI" ;;
 amp | ampcode) agent="amp"; name="Amp" ;;
 *)
-  echo "Usage: omarchy-default-agent <local|pi|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp>"
+  echo "Usage: omarchy-default-agent <local|pi|omo|omp|opencode|ori|claude|codex|grok|openclaw|agy|hermes|copilot|crush|cursor-agent|muse|kimi|qwen|dsh|mcode|freebuff|kilo|devin|amp>"
   exit 1
   ;;
 esac
 
 # Hermes and OpenClaw are self-updating runtimes in the user's home, Hermes the
 # desktop app's and OpenClaw the one its Control UI updates; see
-# omarchy-install-hermes-cli and omarchy-install-openclaw-cli. Every other agent
-# is a package that omarchy-install-ai-cli installs.
+# omarchy-install-hermes-cli and omarchy-install-openclaw-cli.
 if [[ -n ${agent_installer:-} ]]; then
   # Not omarchy-cmd-present: a command on PATH says nothing about whether the
   # install behind it finished or runs the sessions omarchy-agent starts.
@@ -82,14 +83,13 @@ if [[ -n ${agent_installer:-} ]]; then
   # minutes-long install inside the menu action instead.
   agent_present() { "$agent_installer" --check; }
   agent_install() { "$agent_installer" --now; }
-elif [[ $agent == "pi" || $agent == "local" ]]; then
-  # Pi is one of Omarchy's base packages, and the local model opens in it, so
-  # there is nothing to install. Reject the packaged binary on CPUs without
-  # SSE4.2/POPCNT while allowing a user-installed pi on PATH.
+elif [[ -n $required_cli ]]; then
+  # Pi comes with Omarchy and runs local models. OmO is installed by the
+  # user. Neither has an on-demand installer, so check the actual executable.
   agent_present() {
     local location
-    location=$(type -aP pi | grep -vFm1 /omarchy/agent-accounts/bin/) || return 1
-    [[ $location != "/usr/bin/pi" && $location != "/bin/pi" ]] || omarchy-agent-cpu-supported "$agent" 2>/dev/null
+    location=$(type -aP "$required_cli" | grep -vFm1 /omarchy/agent-accounts/bin/) || return 1
+    [[ $location != "/usr/bin/$required_cli" && $location != "/bin/$required_cli" ]] || omarchy-agent-cpu-supported "$agent" 2>/dev/null
   }
   agent_install() { true; }
 else
@@ -107,7 +107,7 @@ agent_present && agent_is_present=true
 
 if [[ $agent_is_present == "false" ]]; then
   omarchy-agent-cpu-supported "$agent" || exit 1
-  if [[ $agent == "pi" || $agent == "local" ]]; then
+  if [[ -n $required_cli ]]; then
     echo "$name is not installed" >&2
     exit 1
   fi

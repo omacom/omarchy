@@ -251,6 +251,16 @@ muse)
   command=(muse --approval-mode never)
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
+omo)
+  resume_supported=true
+  command=(omo --approve)
+  if [[ -n $session ]]; then
+    command+=(--session "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
+  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
+  ;;
 omp)
   command=(omp --auto-approve)
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")

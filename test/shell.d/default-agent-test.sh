@@ -528,6 +528,7 @@ assert_bypass() {
 }
 
 assert_launch pi pi "Review this project"
+assert_launch omo omo --approve -- "Review this project"
 assert_launch omp omp --auto-approve -- "Review this project"
 assert_launch opencode opencode --auto --prompt "Review this project"
 assert_launch ori ori code --interactive --prompt "Review this project"
@@ -565,6 +566,33 @@ mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Freebuff takes no starting prompt"* ]] || fail "Freebuff launcher says where the prompt went"
 pass "agent launcher adapts initial prompts for every supported agent"
 
+# OmO comes from the user's PATH, not the package installer.
+cat >"$mock_bin/omo" <<'SH'
+#!/bin/bash
+printf '%s\0' omo "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
+SH
+chmod +x "$mock_bin/omo"
+: >"$install_history"
+: >"$terminal_log"
+: >"$launch_log"
+export OMO_CODING_AGENT_DIR="$test_home/.omo/agent"
+omarchy-default-agent --installed omo || fail "detects a user-installed OmO"
+omarchy-default-agent omo
+[[ $(omarchy-default-agent) == "omo" && ! -s $install_history && ! -s $terminal_log ]] ||
+  fail "selecting OmO uses the existing install"
+[[ $OMO_CODING_AGENT_DIR/AGENTS.md -ef $test_home/.agents/AGENTS.md ]] ||
+  fail "OmO shares the user's agent instructions"
+assert_launched omo "opens the selected OmO" omo --approve
+literal_omo_prompt=$'--help !Crash {$(touch must-not-run)}\ntrailing\\ '
+omarchy-agent --session omo-1 --prompt "$literal_omo_prompt"
+assert_launched omo "resumes with a literal prompt" omo --approve --session omo-1 -- "$literal_omo_prompt"
+omarchy agent prompt --inline "$literal_omo_prompt"
+mapfile -d '' -t omo_args <"$inline_log"
+[[ ${#omo_args[@]} == 4 && ${omo_args[0]} == "omo" && ${omo_args[1]} == "--approve" &&
+  ${omo_args[2]} == "--" && ${omo_args[3]} == "$literal_omo_prompt" ]] ||
+  fail "inline OmO receives the literal prompt after --"
+pass "user-installed OmO opens as the default and receives literal prompts"
+
 literal_muse_prompt=$'--disable-sandbox !Crash {$(touch must-not-run)}\ntrailing\\ '
 printf '%s\n' "muse" >"$agent_file"
 omarchy-agent-prompt "$literal_muse_prompt"
@@ -579,6 +607,7 @@ assert_launched hermes "binds its literal initial prompt" env -u HERMES_SESSION_
 pass "Hermes receives prompted launches as one literal query argument"
 
 assert_bypass pi pi
+assert_bypass omo omo --approve
 assert_bypass omp omp --auto-approve
 assert_bypass opencode opencode --auto
 assert_bypass ori ori code
@@ -1219,3 +1248,9 @@ err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
 [[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
   fail "selecting missing Pi should explain why without opening a terminal" "$err"
 pass "missing Pi never opens an installation terminal"
+
+err=$(HOME="$cpu_home" PATH="$arm_bin:$cpu_mock:$ROOT/bin" omarchy-default-agent omo 2>&1) &&
+  fail "selecting missing OmO should fail without installing"
+[[ $err == "OmO is not installed" && ! -s $cpu_term_log && $(HOME="$cpu_home" omarchy-default-agent) == "pi" ]] ||
+  fail "missing OmO should leave the previous default in place" "$err"
+pass "missing OmO preserves the default without opening an installer"
