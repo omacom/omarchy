@@ -35,3 +35,4 @@ fi
 
 # Every theme uses the Adwaita icons, which GTK brings along.
 set_if_changed icon-theme "Adwaita"
+set_if_changed cursor-theme "capitaine-cursors"
