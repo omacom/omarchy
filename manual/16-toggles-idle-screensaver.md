@@ -100,3 +100,18 @@ The logo it draws is yours to change, under _Appearance > Branding > Screensaver
 `Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display, resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and, if you have it running, locks 1Password on the way out.
 
 The lock screen takes a password, and it'll take a fingerprint too once you've set one up. That, and the other ways to authenticate, are covered in [hardware authentication](38-hardware-authentication.md).
+
+If you'd rather the screensaver keep running while you're locked, say on a desk machine that's always plugged in, add `"lockScreensaver": true` to the `idle` block:
+
+```json
+{
+  "version": 1,
+  "idle": {
+    "screensaver": 150,
+    "lock": 300,
+    "lockScreensaver": true
+  }
+}
+```
+
+The screensaver then carries on over the lock screen instead of the display going dark, and it comes back whenever the lock screen sits untouched for a few seconds. The machine stays locked the whole time: the first key or mouse movement takes the screensaver down and leaves you at the password prompt. If you've toggled the idle screensaver off, the display blanks as usual. The displays stay on all night this way, so it's best left off on a laptop running on battery.

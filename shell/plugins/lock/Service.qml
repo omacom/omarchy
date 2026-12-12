@@ -18,6 +18,12 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  // idle.lockScreensaver keeps the screensaver up over the lock in place of
+  // turning the displays off. Hyprland draws it above the lock (the above_lock
+  // rule in default/hypr/apps/system.lua) without giving it input, so every key
+  // and click still reaches the lock, and the first one takes it down.
+  readonly property bool lockScreensaver: !!(shell && shell.shellConfig && shell.shellConfig.idle
+    && shell.shellConfig.idle.lockScreensaver === true)
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -277,6 +283,9 @@ Item {
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
+    // The launch execs the screensaver, so stopping the process cancels a
+    // launch still on its way as well as a screensaver already up.
+    if (lockScreensaverProcess.running) lockScreensaverProcess.running = false
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
@@ -372,7 +381,11 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
-    if (!blankProcess.running) blankProcess.running = true
+    if (lockScreensaver) {
+      if (!lockScreensaverProcess.running) lockScreensaverProcess.running = true
+    } else if (!blankProcess.running) {
+      blankProcess.running = true
+    }
   }
 
   function submitPassword(value) {
@@ -849,6 +862,20 @@ Item {
   Process {
     id: blankProcess
     command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
+  }
+
+  // The screensaver won't start over a lock unless forced, so the toggle it
+  // would have checked is checked here: toggled off, the displays blank as usual.
+  Process {
+    id: lockScreensaverProcess
+    command: ["bash", "-c", "omarchy-brightness-keyboard off; if omarchy-toggle-enabled screensaver-off; then omarchy-brightness-display off; else exec omarchy-launch-screensaver force; fi"]
+    onExited: if (!lockScreensaverCursorProcess.running) lockScreensaverCursorProcess.running = true
+  }
+
+  // The screensaver hides the cursor, and a stopped one can leave it hidden.
+  Process {
+    id: lockScreensaverCursorProcess
+    command: ["hyprctl", "eval", "hl.config({ cursor = { invisible = false } })"]
   }
 
   Timer {

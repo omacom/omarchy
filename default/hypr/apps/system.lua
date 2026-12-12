@@ -48,3 +48,7 @@ o.window({ tag = "pop" }, { rounding = 8 })
 
 -- Prevent idle while open.
 o.window({ tag = "noidle" }, { idle_inhibit = "always" })
+
+-- With idle.lockScreensaver the screensaver stays up over the lock screen. It
+-- is drawn above the lock but never takes input, which the lock keeps.
+hl.layer_rule({ match = { namespace = "^org\\.omarchy\\.screensaver$" }, above_lock = 1 })
