@@ -56,6 +56,8 @@ omarchy dock unpin folio
 omarchy refresh dock                 # back to the default settings and pinned apps
 ```
 
+Two settings have no command and are edited in the `dock` block of `shell.json`: `iconSize` (24 to 64, default 36, scaled with the font) and `reveal` (`slide`, the default, or `instant` for a hidden dock that appears and goes without sliding).
+
 ## Customizing Built-In Plugins and Widgets
 
 To customize a built-in bar widget, never edit `$OMARCHY_PATH/shell/plugins/`.
