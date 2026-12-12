@@ -51,6 +51,9 @@ PanelWindow {
     return currentFullscreenMode() >= 2
   }
   readonly property bool floating: !!dock && dock.isFloating(workspaceId)
+  // The dock follows the workspace underneath. Hide it so it cannot cover
+  // windows on an open special workspace.
+  readonly property bool specialWorkspaceShown: DockModel.specialWorkspaceName(monitor ? monitor.lastIpcObject : null) !== ""
   // Whether the workspace has a window on it. One minimized to the dock waits
   // on a workspace of its own, so it does not count.
   readonly property bool occupied: {
@@ -63,7 +66,7 @@ PanelWindow {
   // An auto dock is glassy once its workspace has a window, and clear on
   // the wallpaper of an empty one.
   readonly property bool glassy: !!dock && (dock.background === "glassy" || (dock.background === "auto" && occupied))
-  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace)
+  readonly property bool present: !!dock && dock.visibility !== "off" && (floating || !!workspace) && !specialWorkspaceShown
   readonly property bool shown: present && fullscreenMode < 2
   // A hidden dock waits off screen until the pointer reaches its edge, and
   // stays while the pointer, a menu, or a drag still needs it. As it comes, the
