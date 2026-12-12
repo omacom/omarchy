@@ -205,6 +205,21 @@ check_reload 'old_x = 1536; position = "auto"; automatic = true' ||
 (( failed == 0 )) || fail "monitor restore accounts for explicit and automatic positions on reload"
 pass "monitor restore accounts for explicit and automatic positions on reload"
 
+printf '%s\t%s\t%s\t%s\t%s\n' "" "1280x0" "" "" "First External" "" "1280x0" "" "" "Second External" >"$settings"
+run_lua '
+plug("eDP-1", "Laptop Panel", { width = 1280, height = 800, scale = 1, x = 0, y = 0 })
+hl.monitor({ output = "eDP-1", position = "0x0" })
+load_module()
+plug("DP-1", "First External", { width = 1280, height = 800, scale = 1, x = 1280, y = 0 })
+handlers["monitor.added"]({ name = "DP-1" })
+check(#applied == 1 and applied[1].output == "DP-1" and applied[1].position == "1280x0",
+  "pins the first display at its saved position")
+plug("DP-2", "Second External", { width = 1280, height = 800, scale = 1, x = 2560, y = 0 })
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1, "leaves the second display on automatic placement")
+' || fail "monitor settings pin a saved position that matches automatic placement"
+pass "monitor settings pin a saved position that matches automatic placement"
+
 # Until something is saved, monitors.lua alone decides, GDK_SCALE included.
 rm -f "$settings"
 run_lua '

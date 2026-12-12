@@ -197,7 +197,7 @@ function M.apply(loading, only)
           placed[#placed + 1] = rect
         end
       end
-      if loading or (spec.position == "auto" and configured_position(monitor) ~= "auto")
+      if loading or (spec.position and configured_position(monitor) ~= spec.position)
           or not matches(monitor, saved, spec.position) then
         hl.monitor(spec)
       end
