@@ -230,7 +230,9 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
-    armBlankTimer()
+    idleBlankTimer.stop()
+    idleBlankTimer.blanked = false
+    armBlankTimer(idleBlankTimer.initialMs)
     logEvent("lock-requested")
     queueSessionLock()
 
@@ -278,7 +280,13 @@ Item {
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) armBlankTimer(delayMs)
+    if (lockRequested) {
+      if (idleBlankTimer.blanked) {
+        idleBlankTimer.blanked = false
+        delayMs = delayMs || idleBlankTimer.wakeMs
+      }
+      armBlankTimer(delayMs)
+    }
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -371,6 +379,7 @@ Item {
   }
 
   function runBlank() {
+    idleBlankTimer.blanked = true
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }
@@ -854,6 +863,10 @@ Item {
   Timer {
     id: idleBlankTimer
     readonly property int idleMs: 5000
+    // A fresh lock may be requested while its display is still waking.
+    readonly property int initialMs: 15000
+    // DPMS enables the output before a slow display finishes link training.
+    readonly property int wakeMs: 30000
     // A resume reaches this as soon as the kernel thaws, seconds before the
     // panel lights (on NVIDIA it waits out a VT switch and a modeset), so the
     // idle run-up blanked the lock just as it appeared.
@@ -861,6 +874,7 @@ Item {
     interval: idleMs
     repeat: false
     property double armedAt: 0
+    property bool blanked: false
     onTriggered: {
       // A countdown frozen by suspend fires right after resume, which would
       // blank the freshly woken unlock screen under the user. Wall-clock time
@@ -941,9 +955,9 @@ Item {
   }
 
   onAuthenticatingPasswordChanged: {
-    if (!lockRequested) return
-    if (authenticatingPassword) idleBlankTimer.stop()
-    else armBlankTimer()
+    // Blanking already waits for password checks. Keep a pending grace
+    // available if the check ends before it expires.
+    if (lockRequested && !authenticatingPassword) armBlankTimer()
   }
 
   FileView {
