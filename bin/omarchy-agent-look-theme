@@ -80,15 +80,27 @@ bgdir = os.path.join(theme, "backgrounds")
 images = sorted(f for f in os.listdir(bgdir) if not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, f))) if os.path.isdir(bgdir) else []
 if not images:
     problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
+video_extensions = (".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi")
+preview_source, preview_frame = None, None
 for name in images:
-    p = os.path.join(bgdir, name)
+    source = os.path.join(bgdir, name)
+    video = name.lower().endswith(video_extensions)
+    frame = None
     try:
-        info = subprocess.run(["magick", p, "-format", "%w %h %[fx:mean] %[fx:standard_deviation]", "info:"],
-                              capture_output=True, text=True, timeout=30).stdout.split()
+        if video:
+            video_path = os.path.join(os.getcwd(), source)
+            frame = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", video_path, "-map", "0:V:0",
+                                    "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"],
+                                   capture_output=True, check=True, timeout=30).stdout
+            source = "png:-"
+        info = subprocess.run(["magick", source, "-format", "%w %h %[fx:mean] %[fx:standard_deviation]", "info:"],
+                              input=frame, capture_output=True, check=True, timeout=30).stdout.split()
         w, h, mean, sd = int(info[0]), int(info[1]), float(info[2]), float(info[3])
-    except Exception:
-        problems.append(f"backgrounds/{name} can't be read as an image")
+    except (subprocess.SubprocessError, IndexError, ValueError):
+        problems.append(f"backgrounds/{name} can't be read as {'a video' if video else 'an image'}")
         continue
+    if preview_source is None:
+        preview_source, preview_frame = source, frame
     if w < 1920 or h < 1080:
         problems.append(f"backgrounds/{name} is {w}x{h}, under 1920x1080, so it will look blurry")
     if mode == "dark" and mean > 0.65:
@@ -99,8 +111,8 @@ for name in images:
 W, H = 1280, 720
 mono = subprocess.run(["fc-match", "-f", "%{file}", "monospace"], capture_output=True, text=True).stdout or "DejaVu-Sans-Mono"
 args = ["magick"]
-if images:
-    args += [os.path.join(bgdir, images[0]), "-resize", f"{W}x{H}^", "-gravity", "center", "-extent", f"{W}x{H}", "-gravity", "NorthWest"]
+if preview_source is not None:
+    args += [preview_source, "-resize", f"{W}x{H}^", "-gravity", "center", "-extent", f"{W}x{H}", "-gravity", "NorthWest"]
 else:
     args += ["-size", f"{W}x{H}", f"xc:{c('darker_background', bg)}"]
 
@@ -150,9 +162,12 @@ text(824, 142, "dark_foreground text", c("dark_foreground"))
 text(824, 172, "foreground text", c("foreground"))
 text(824, 202, "light_foreground text", c("light_foreground"))
 
-result = subprocess.run(args + draw + [out], capture_output=True, text=True, timeout=60)
+try:
+    result = subprocess.run(args + draw + [out], input=preview_frame, capture_output=True, timeout=60)
+except subprocess.TimeoutExpired:
+    sys.exit("preview failed: ImageMagick timed out")
 if result.returncode != 0:
-    print("preview failed: " + result.stderr.strip()[:300], file=sys.stderr)
+    print("preview failed: " + result.stderr.decode(errors="replace").strip()[:300], file=sys.stderr)
     sys.exit(1)
 print(f"screenshot: {out}")
 print(f"backgrounds: {len(images)} ({', '.join(images[:6])})")
