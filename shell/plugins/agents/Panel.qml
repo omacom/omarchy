@@ -138,6 +138,15 @@ Panel {
     bar.shell.updateEntryInline(moduleName, next)
   }
 
+  readonly property bool meterShowRemaining: !!root.settings && root.settings.meterMode === "Remaining"
+
+  function toggleMeterMode() {
+    if (!bar || !bar.shell) return
+    var next = JSON.parse(JSON.stringify(settings || {}))
+    next.meterMode = meterShowRemaining ? "Used" : "Remaining"
+    bar.shell.updateEntryInline(moduleName, next)
+  }
+
   property bool cursorActive: false
 
   // Countdowns and "last updated" ages read this instead of Date.now() so the
@@ -154,6 +163,7 @@ Panel {
   readonly property var keyRows: {
     var rows = []
     var hero = []
+    if (instructionsShown) hero.push({ kind: "meterMode", index: 0 })
     if (instructionsShown) hero.push({ kind: "instructions", index: 0 })
     if (addButtonShown) hero.push({ kind: "add", index: 0 })
     if (hero.length > 0) rows.push(hero)
@@ -1354,6 +1364,7 @@ Panel {
     var target = keyTarget
     if (!target) refreshNow()
     else if (target.kind === "add") addStage !== "" ? cancelAdd() : addAccount()
+    else if (target.kind === "meterMode") toggleMeterMode()
     else if (target.kind === "instructions") editInstructions()
     else if (target.kind === "choice") chooseAddProvider(target.index)
     else if (target.kind === "ownModel") chooseOwnModel(target.index)
@@ -1695,8 +1706,15 @@ Panel {
   }
 
   function scopedAllowanceText(scoped, windowTitle) {
-    var percent = Commons.I18n.formatNumber(Math.round(scoped.percent * 100))
+    var usedPct = Math.round(clamp(Number(scoped.percent || 0), 0, 1) * 100)
+    var percent = Commons.I18n.formatNumber(meterShowRemaining ? 100 - usedPct : usedPct)
     var value = String(windowTitle || "")
+    if (meterShowRemaining) {
+      if (value === "Session") return Commons.I18n.t("agents.scopedRemainingSession").arg(scoped.title).arg(percent)
+      if (value === "Weekly") return Commons.I18n.t("agents.scopedRemainingWeekly").arg(scoped.title).arg(percent)
+      if (value === "Monthly") return Commons.I18n.t("agents.scopedRemainingMonthly").arg(scoped.title).arg(percent)
+      return Commons.I18n.t("agents.scopedRemainingOther").arg(scoped.title).arg(percent).arg(windowDisplayTitle(value))
+    }
     if (value === "Session") return Commons.I18n.t("agents.scopedSession").arg(scoped.title).arg(percent)
     if (value === "Weekly") return Commons.I18n.t("agents.scopedWeekly").arg(scoped.title).arg(percent)
     if (value === "Monthly") return Commons.I18n.t("agents.scopedMonthly").arg(scoped.title).arg(percent)
@@ -2308,6 +2326,18 @@ Panel {
               Row {
                 spacing: Style.space(6)
                 visible: root.addButtonShown
+
+                HeroButton {
+                  id: meterModeButton
+                  visible: root.instructionsShown
+                  hasCursor: root.hasKey("meterMode")
+                  onHasCursorChanged: if (hasCursor) root.revealItem(meterModeButton)
+                  fontFamily: root.fontFamily
+                  onHovered: root.hoverAt("meterMode")
+                  glyph: "󰓡"
+                  tooltip: root.meterShowRemaining ? Commons.I18n.t("agents.switchToUsed") : Commons.I18n.t("agents.switchToRemaining")
+                  onClicked: root.toggleMeterMode()
+                }
 
                 HeroButton {
                   id: instructionsButton
@@ -3938,6 +3968,12 @@ Panel {
     property bool stale: false
     property real fetchedAt: 0
     readonly property var scoped: window && window.scoped ? window.scoped : []
+    readonly property var displayScoped: {
+      if (!root.meterShowRemaining) return scoped
+      return scoped.map(function(m) {
+        return { title: m.title, percent: root.clamp(1 - Number(m.percent || 0), 0, 1), resetAt: m.resetAt }
+      })
+    }
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
@@ -3950,10 +3986,18 @@ Panel {
         var lines = []
         if (compact.window) {
           var windowName = root.windowDisplayTitle(compact.window.title)
-          var used = Commons.I18n.formatNumber(Math.round(compact.window.percent * 100))
-          lines.push(compact.resetMs > 0
-            ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
-            : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          var usedPct = Math.round(root.clamp(compact.window.percent, 0, 1) * 100)
+          if (root.meterShowRemaining) {
+            var remaining = Commons.I18n.formatNumber(100 - usedPct)
+            lines.push(compact.resetMs > 0
+              ? Commons.I18n.t("agents.windowRemainingResets").arg(windowName).arg(remaining).arg(root.formatDuration(compact.resetMs))
+              : Commons.I18n.t("agents.windowRemaining").arg(windowName).arg(remaining))
+          } else {
+            var used = Commons.I18n.formatNumber(usedPct)
+            lines.push(compact.resetMs > 0
+              ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
+              : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
+          }
         }
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
@@ -3982,9 +4026,9 @@ Panel {
       anchors.right: compactValue.left
       anchors.rightMargin: Style.space(20)
       anchors.verticalCenter: parent.verticalCenter
-      value: compact.window ? compact.window.percent : -1
+      value: compact.window ? (root.meterShowRemaining ? root.clamp(1 - compact.window.percent, 0, 1) : compact.window.percent) : -1
       alarming: compact.alarming
-      markers: compact.scoped
+      markers: compact.displayScoped
     }
 
     // Sized to the widest time left ("19h 40m"), so every meter ends in the

@@ -66,6 +66,10 @@
   "agents.reopenSignIn": "Open the sign-in page again",
   "agents.scopedMonthly": "%1: %2% of its monthly allowance",
   "agents.scopedOther": "%1: %2% of its %3 allowance",
+  "agents.scopedRemainingMonthly": "%1: %2% of its monthly allowance remaining",
+  "agents.scopedRemainingOther": "%1: %2% of its %3 allowance remaining",
+  "agents.scopedRemainingSession": "%1: %2% of its session allowance remaining",
+  "agents.scopedRemainingWeekly": "%1: %2% of its weekly allowance remaining",
   "agents.scopedSession": "%1: %2% of its session allowance",
   "agents.scopedWeekly": "%1: %2% of its weekly allowance",
   "agents.sessionsToday": {
@@ -118,6 +122,8 @@
   "agents.theme": "Theme",
   "agents.tierPrepaid": "Prepaid",
   "agents.setUpTitle": "Set up your agent",
+  "agents.switchToRemaining": "Show remaining allowance",
+  "agents.switchToUsed": "Show used allowance",
   "agents.title": "Agents",
   "agents.tokensThisWeek": {
     "one": "%1 token this week",
@@ -131,6 +137,8 @@
   "agents.waitingForAuth": "Waiting for auth",
   "agents.windowLimit": "Limit",
   "agents.windowMonthly": "Monthly",
+  "agents.windowRemaining": "%1: %2% remaining",
+  "agents.windowRemainingResets": "%1: %2% remaining · resets in %3",
   "agents.windowSession": "Session",
   "agents.windowSpendLimit": "Spend limit",
   "agents.windowUsed": "%1: %2% used",
