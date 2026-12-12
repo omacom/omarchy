@@ -51,6 +51,8 @@ What closing the lid does depends on power and screens:
 | Plugged in, no external screen | The laptop locks, but doesn't sleep |
 | On battery | The laptop suspends as usual |
 
+If you mainly use the laptop undocked and want it to suspend when you close the lid on external power, run `omarchy system lid-on-ac suspend`. With the default dock policy, a detected dock still keeps the laptop awake. A brief dock or display disconnect can make it suspend while the lid is closed. Run `omarchy system lid-on-ac default` to remove this override, or `omarchy system lid-on-ac status` to check the active setting for an undocked laptop.
+
 ### Arranging multiple screens
 
 The display panel draws your screens where they sit: drag one against the side of another to move it there, and the arrangement is saved with each monitor's other settings.
