@@ -477,7 +477,7 @@ export OMARCHY_FORM_DEFAULTS=$lang/no-defaults
 source "$ROOT/install/provisioning/setup-form.sh"
 # No kmscon here: setup is on the console, with no relaunch to carry on from.
 KMSCON_RESUME=$tmp/no-kmscon-resume
-source <(sed -n '/^fit_console_font() {/,/^}/p; /^initial_language() {/,/^}/p; /^configure_language() {/,/^}/p; /^keyboard_form() {/,/^}/p; /^user_form() {/,/^}/p; /^clear_logo() {/,/^}/p; /^brand_logo() {/,/^}/p; /^brand_console_font() {/,/^}/p; /^confirm_shutdown() {/,/^}/p; /^eula_form() {/,/^}/p; /^run_setup() {/,/^}/p' \
+source <(sed -n '/^fit_console_font() {/,/^}/p; /^initial_language() {/,/^}/p; /^configure_language() {/,/^}/p; /^language_form() {/,/^}/p; /^keyboard_form() {/,/^}/p; /^user_form() {/,/^}/p; /^clear_logo() {/,/^}/p; /^brand_logo() {/,/^}/p; /^brand_console_font() {/,/^}/p; /^confirm_shutdown() {/,/^}/p; /^eula_form() {/,/^}/p; /^run_setup() {/,/^}/p' \
   "$ROOT/bin/omarchy-provision-owner")
 
 LANGUAGE_FILE=$lang/attempt-language
@@ -652,6 +652,152 @@ pass "setup is translated only on a console set in the font that draws the trans
   (( status == 1 )) || fail "a failed keyboard step fails the setup attempt"
 )
 pass "setup asks language, keyboard, account, review, then the agreement, and preserves its keyboard failure gate"
+
+# Repeated immediate non-zero exits from gum filter (e.g. broken kmscon grid)
+# must break the Keyboard -> Timezone loop and hand off to main()'s failure screen,
+# while intentional slow Esc presses keep unwinding cleanly.
+(
+  loop_dir=$lang/loop-guard
+  mkdir -p "$loop_dir/bin"
+  LOG_FILE=$loop_dir/log
+  LANGUAGE_FILE=$loop_dir/language
+  OMARCHY_PATH=$ROOT
+  PROVISIONING_DIR=$loop_dir/prov
+  mkdir -p "$PROVISIONING_DIR"
+  log_step() { printf '%s\n' "$*" >>"$LOG_FILE"; }
+  platform_ready() { :; }
+  fit_console_font() { :; }
+  initial_language() { omarchy_form_use_language en; }
+  clear_logo() { :; }
+  step() { :; }
+  say() { :; }
+  notice() { fail "unexpected notice during loop guard test" "$*"; }
+  confirm_reboot() { fail "unexpected reboot prompt"; }
+  omarchy_persist_input_selection() { :; }
+  apply_keyboard() { :; }
+  confirm_form() { return 0; }
+  rekey_accepts_password() { return 0; }
+  eula_form() { return 0; }
+  load_tips() { echo "reached_load_tips" >>"$LOG_FILE"; exit 0; }
+  omarchy_generate_hostname() { hostname=test-host; }
+  omarchy_prompt_username() { username=owner; }
+  omarchy_prompt_password() { password=secret; }
+
+  cat >"$loop_dir/bin/curl" <<'EOF'
+#!/bin/bash
+exit 22
+EOF
+  cat >"$loop_dir/bin/timedatectl" <<'EOF'
+#!/bin/bash
+[[ ${TIMEDATECTL_FAIL:-0} == 0 ]] || exit 1
+printf '%s\n' UTC America/Chicago
+EOF
+  cat >"$loop_dir/bin/gum" <<'EOF'
+#!/bin/bash
+case $1 in
+  choose | filter) IFS= read -r -d '' _ || true ;;
+esac
+IFS= read -r idx <"$LOOP_GUM_COUNT"
+idx=$((idx + 1))
+printf '%s\n' "$idx" >"$LOOP_GUM_COUNT"
+printf '%s\n' "$1" >>"$LOOP_GUM_CALLS"
+mapfile -t specs <"$LOOP_GUM_SCRIPT"
+spec=${specs[idx - 1]:-}
+IFS=: read -r code delay out <<<"$spec"
+[[ -z $delay || $delay == 0 ]] || sleep "$delay"
+printf '%s\n' "$out"
+exit "$code"
+EOF
+  chmod +x "$loop_dir/bin/"*
+  export PATH="$loop_dir/bin:$PATH"
+  export LOOP_GUM_COUNT="$loop_dir/gum-count" LOOP_GUM_SCRIPT="$loop_dir/gum-script" LOOP_GUM_CALLS="$loop_dir/gum-calls"
+
+  # 1) Immediate gum filter exit 1 repeats -> stops at 2nd user_form failure instead of infinite loop.
+  printf '0\n' >"$LOOP_GUM_COUNT"
+  : >"$LOOP_GUM_CALLS"
+  : >"$LOG_FILE"
+  printf '%s\n' \
+    '0:0:en' \
+    '0:0:English (US)' \
+    '1:0:' \
+    '0:0:English (US)' \
+    '1:0:' \
+    '0:0:English (US)' \
+    '1:0:' >"$LOOP_GUM_SCRIPT"
+  status=0
+  ( run_setup ) || status=$?
+  ((status == 1)) || fail "repeated immediate gum filter exits must abort setup" "status=$status"
+  ! grep -qx 'reached_load_tips' "$LOG_FILE" || fail "aborted setup must not reach provisioning worker"
+  [[ $(grep -c '^filter$' "$LOOP_GUM_CALLS") == 2 ]] ||
+    fail "run_setup aborts on the second immediate timezone failure" "$(cat "$LOOP_GUM_CALLS")"
+  grep -q 'exited non-zero repeatedly' "$LOG_FILE" ||
+    fail "repeated immediate exit logs failure details" "$(cat "$LOG_FILE")"
+
+  # 2) Intentional slow Esc presses unwind back to Keyboard multiple times and then complete.
+  printf '0\n' >"$LOOP_GUM_COUNT"
+  : >"$LOOP_GUM_CALLS"
+  : >"$LOG_FILE"
+  printf '%s\n' \
+    '0:0:en' \
+    '0:0:English (US)' \
+    '1:0.7:' \
+    '0:0:English (US)' \
+    '1:0.7:' \
+    '0:0:English (US)' \
+    '0:0:UTC' >"$LOOP_GUM_SCRIPT"
+  status=0
+  ( run_setup ) || status=$?
+  ((status == 0)) || fail "intentional Esc unwinds cleanly without aborting setup" "status=$status"
+  grep -qx 'reached_load_tips' "$LOG_FILE" || fail "completed setup must reach load_tips"
+  [[ $(grep -c '^filter$' "$LOOP_GUM_CALLS") == 3 ]] ||
+    fail "all intentional Esc cycles reached timezone and completed" "$(cat "$LOOP_GUM_CALLS")"
+
+  # 3) timedatectl failing inside user_form aborts on the first failure without bouncing to keyboard.
+  printf '0\n' >"$LOOP_GUM_COUNT"
+  : >"$LOOP_GUM_CALLS"
+  : >"$LOG_FILE"
+  printf '%s\n' \
+    '0:0:en' \
+    '0:0:English (US)' >"$LOOP_GUM_SCRIPT"
+  status=0
+  ( TIMEDATECTL_FAIL=1 run_setup ) || status=$?
+  ((status == 1)) || fail "pre-gum timedatectl failure aborts setup immediately" "status=$status"
+  [[ $(grep -c '^choose$' "$LOOP_GUM_CALLS") == 2 ]] && ! grep -q '^filter$' "$LOOP_GUM_CALLS" ||
+    fail "pre-gum failure neither calls gum filter nor loops back to keyboard" "$(cat "$LOOP_GUM_CALLS")"
+  grep -q 'failed before opening prompt' "$LOG_FILE" ||
+    fail "pre-gum failure is logged" "$(cat "$LOG_FILE")"
+
+  # 4) Narrow 4-column console fails before launching interactive prompts.
+  printf '0\n' >"$LOOP_GUM_COUNT"
+  : >"$LOOP_GUM_CALLS"
+  : >"$LOG_FILE"
+  cat >"$loop_dir/bin/stty" <<'EOF'
+#!/bin/bash
+printf '12 4\n'
+EOF
+  chmod +x "$loop_dir/bin/stty"
+  status=0
+  ( OMARCHY_FORM_TTY=/dev/null run_setup ) || status=$?
+  ((status == 1)) || fail "narrow 4-column console aborts setup" "status=$status"
+  [[ ! -s $LOOP_GUM_CALLS ]] || fail "narrow console stops before running prompts" "$(cat "$LOOP_GUM_CALLS")"
+  grep -q 'console size 4x12 is too small for setup form' "$LOG_FILE" ||
+    fail "narrow console reason is logged" "$(cat "$LOG_FILE")"
+  rm -f "$loop_dir/bin/stty"
+
+  # 5) Repeated immediate non-zero exits in language_form break out instead of spinning forever.
+  printf '0\n' >"$LOOP_GUM_COUNT"
+  : >"$LOOP_GUM_CALLS"
+  : >"$LOG_FILE"
+  printf '%s\n' '1:0:' '1:0:' '1:0:' '1:0:' >"$LOOP_GUM_SCRIPT"
+  status=0
+  ( OMARCHY_FORM_TTY=/dev/null run_setup ) || status=$?
+  ((status == 1)) || fail "repeated immediate language_form exits abort setup" "status=$status"
+  [[ $(grep -c '^choose$' "$LOOP_GUM_CALLS") == 3 ]] ||
+    fail "language_form aborts after three immediate exits" "$(cat "$LOOP_GUM_CALLS")"
+  grep -q 'language prompt exited non-zero repeatedly' "$LOG_FILE" ||
+    fail "language_form failure reason is logged" "$(cat "$LOG_FILE")"
+)
+pass "provisioning forms break out of immediate failure loops while preserving intentional Esc navigation"
 
 # The OEM's part of first boot: what its bundle names for setup's screens, and
 # its agreement, read and answered with keys the test queues.

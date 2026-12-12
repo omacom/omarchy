@@ -592,7 +592,7 @@ greeter_screen() {
 # back to, so it asks again. Ctrl+C is the way out of a screen the owner cannot
 # get past: see confirm_reboot.
 language_form() {
-  local status
+  local status immediate_backs=0
 
   while true; do
     clear_logo
@@ -601,7 +601,13 @@ language_form() {
     echo
     omarchy_prompt_language && status=0 || status=$?
     ((status == 0)) && break
-    ((status == OMARCHY_FORM_SIGNAL)) && confirm_reboot && exec systemctl reboot
+    if ((status == OMARCHY_FORM_SIGNAL)); then
+      immediate_backs=0
+      confirm_reboot && exec systemctl reboot
+    elif ! omarchy_form_should_unwind "$status" 3 immediate_backs; then
+      log_step "language prompt $OMARCHY_FORM_ABORT_REASON"
+      return 1
+    fi
   done
 
   printf '%s\n' "$language" >"$LANGUAGE_FILE"
@@ -616,7 +622,7 @@ language_form() {
 # missing or broken localectl, say), so the attempt fails and setup's own
 # retry-or-console screen takes over instead of asking forever.
 keyboard_form() {
-  local status failures=0
+  local status failures=0 immediate_backs=0
 
   while true; do
     # Every step sits under the one heading, so the screen does not shift
@@ -630,6 +636,7 @@ keyboard_form() {
 
     omarchy_prompt_keyboard && status=0 || status=$?
     if ((status == 0)); then
+      immediate_backs=0
       apply_keyboard "$keyboard" && break
       if ((++failures >= 3)); then
         log_step "no keyboard layout could be set after $failures attempts"
@@ -640,17 +647,23 @@ keyboard_form() {
       continue
     fi
 
-    # Esc means "back", to the language picker.
-    if ((status == OMARCHY_FORM_BACK)); then
-      language_form
+    if ((status == OMARCHY_FORM_SIGNAL)); then
+      immediate_backs=0
+      # Rebooting is safe but not an escape from setup: this service runs again
+      # at next boot, and encrypted machines still auto-unlock from the staged
+      # keyfile until the re-key below. Confirm it so a stray Ctrl+C doesn't
+      # bounce the machine.
+      confirm_reboot && exec systemctl reboot
       continue
     fi
 
-    # Rebooting is safe but not an escape from setup: this service runs again
-    # at next boot, and encrypted machines still auto-unlock from the staged
-    # keyfile until the re-key below. Confirm it so a stray Ctrl+C doesn't
-    # bounce the machine.
-    confirm_reboot && exec systemctl reboot
+    if ! omarchy_form_should_unwind "$status" 2 immediate_backs; then
+      log_step "keyboard prompt $OMARCHY_FORM_ABORT_REASON"
+      return 1
+    fi
+
+    # Esc means "back", to the language picker.
+    language_form || return 1
   done
 
   omarchy_persist_input_selection
@@ -1370,12 +1383,16 @@ platform_ready() {
 }
 
 run_setup() {
-  local status
+  local status bad_term="" immediate_backs=0
 
   platform_ready || return 1
 
   # Each attempt is its own process, so it learns for itself what the font draws.
   fit_console_font
+  if ! bad_term=$(omarchy_form_check_terminal); then
+    log_step "console size $bad_term is too small for setup form"
+    return 1
+  fi
   if [[ -r $KMSCON_RESUME ]]; then
     # shellcheck disable=SC1090
     source "$KMSCON_RESUME"
@@ -1383,25 +1400,31 @@ run_setup() {
     omarchy_form_use_language "$language"
   else
     initial_language
-    language_form
+    language_form || return 1
     keyboard_form || return 1
   fi
 
   while true; do
     user_form && status=0 || status=$?
     if ((status == OMARCHY_FORM_SIGNAL)); then
+      immediate_backs=0
       # Ctrl+C offers the reboot; declined, the account step starts over.
       confirm_reboot && exec systemctl reboot
       continue
     elif ((status != 0)); then
+      if ! omarchy_form_should_unwind "$status" 2 immediate_backs; then
+        log_step "user form $OMARCHY_FORM_ABORT_REASON"
+        return 1
+      fi
       # Esc unwinds to the keyboard step.
       keyboard_form || return 1
       continue
     fi
+    immediate_backs=0
 
     # "No, change it" starts over from the language, as in the installer.
     if ! confirm_form; then
-      language_form
+      language_form || return 1
       keyboard_form || return 1
       continue
     fi

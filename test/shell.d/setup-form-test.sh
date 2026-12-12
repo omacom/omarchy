@@ -452,3 +452,66 @@ pass "review uses tab-separated cells and propagates confirmation status"
   [[ $(field language) == "de" ]] || fail "language prompt resolves choice after early picker exit"
 )
 pass "keyboard and language prompts survive early picker exit under pipefail"
+
+# Prompt timing & loop guards
+
+mkdir "$tmp_dir/timedatectl-check"
+cat >"$tmp_dir/timedatectl-check/timedatectl" <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+chmod +x "$tmp_dir/timedatectl-check/timedatectl"
+(
+  PATH="$tmp_dir/timedatectl-check:$PATH"
+  omarchy_prompt_timezone && status=0 || status=$?
+  ((status == 1)) || fail "timedatectl failure propagates from omarchy_prompt_timezone"
+  [[ ${OMARCHY_FORM_PROMPT_RAN:-} == "0" ]] || fail "pre-gum failure leaves OMARCHY_FORM_PROMPT_RAN=0"
+)
+pass "timezone prompt propagates timedatectl failures before opening gum"
+
+(
+  count=0
+  OMARCHY_FORM_IMMEDIATE_MS=500
+  OMARCHY_FORM_PROMPT_RAN=1
+
+  # Slow intentional Esc resets the immediate counter and keeps unwinding.
+  OMARCHY_FORM_PROMPT_MS=600
+  omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "slow Esc unwinds cleanly"
+  ((count == 0)) || fail "slow Esc resets immediate failure count"
+
+  # First immediate non-zero exit records 1, second aborts.
+  OMARCHY_FORM_PROMPT_MS=10
+  omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "first immediate exit still unwinds once"
+  ((count == 1)) || fail "first immediate exit increments failure count"
+  ! omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "repeated immediate exits must abort"
+  [[ -n $OMARCHY_FORM_ABORT_REASON ]] || fail "abort populates OMARCHY_FORM_ABORT_REASON"
+
+  # Pre-gum or unexpected status aborts immediately.
+  count=0
+  OMARCHY_FORM_PROMPT_RAN=0
+  ! omarchy_form_should_unwind "$OMARCHY_FORM_BACK" 2 count || fail "pre-gum failure must abort immediately"
+  OMARCHY_FORM_PROMPT_RAN=1
+  ! omarchy_form_should_unwind 2 2 count || fail "unexpected status code must abort immediately"
+)
+pass "unwind helper distinguishes intentional Esc from repeated immediate and unexpected failures"
+
+(
+  stty_bin=$tmp_dir/stty-check
+  mkdir -p "$stty_bin"
+  cat >"$stty_bin/stty" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$FAKE_STTY_SIZE"
+EOF
+  chmod +x "$stty_bin/stty"
+  PATH="$stty_bin:$PATH"
+  export OMARCHY_FORM_TTY=/dev/null
+
+  FAKE_STTY_SIZE="24 80" omarchy_form_check_terminal >/dev/null || fail "80x24 console is accepted"
+  export FAKE_STTY_SIZE="12 4"
+  out=$(omarchy_form_check_terminal) && fail "4-column console must be rejected" || true
+  [[ $out == "4x12" ]] || fail "narrow console prints dimensions" "$out"
+  export FAKE_STTY_SIZE="4 80"
+  out=$(omarchy_form_check_terminal) && fail "4-row console must be rejected" || true
+  [[ $out == "80x4" ]] || fail "short console prints dimensions" "$out"
+)
+pass "terminal geometry check rejects unusable grids while allowing normal consoles"
