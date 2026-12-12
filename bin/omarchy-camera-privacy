@@ -1,0 +1,190 @@
+#!/bin/bash
+
+# omarchy:summary=Sync the camera-privacy keyboard LED and OSD with the webcam's hardware privacy switch
+# omarchy:subcommand=osd — Sync the camera-privacy LED and show the OSD (default)
+# omarchy:subcommand=sync — Sync the camera-privacy LED without showing the OSD
+# omarchy:subcommand=status — Print the current hardware camera state (on, off, or unsupported)
+
+set -euo pipefail
+
+action="${1:-osd}"
+if (( $# > 1 )) || [[ $action != "osd" && $action != "sync" && $action != "status" ]]; then
+  echo "Usage: $(basename "$0") [osd|sync|status]" >&2
+  exit 2
+fi
+
+video_glob="${OMARCHY_VIDEO_GLOB:-/dev/video*}"
+v4l_class_dir="${OMARCHY_V4L_CLASS_DIR:-/sys/class/video4linux}"
+leds_dir="${OMARCHY_LEDS_DIR:-/sys/class/leds}"
+
+read_privacy_state() {
+  python3 - "$video_glob" "$v4l_class_dir" <<'PY'
+import fcntl, glob, os, re, struct, sys
+
+VIDIOC_QUERYCAP = 0x80685600
+VIDIOC_G_CTRL = 0xC008561B
+V4L2_CID_PRIVACY = 0x009A0910
+V4L2_CAP_VIDEO_CAPTURE = 0x00000001
+V4L2_CAP_VIDEO_CAPTURE_MPLANE = 0x00001000
+V4L2_CAP_DEVICE_CAPS = 0x80000000
+
+def sort_key(path):
+  m = re.search(r"(\d+)$", path)
+  return (0, int(m.group(1)), path) if m else (1, 0, path)
+
+def classify_camera(dev_path, v4l_class_dir):
+  """Return 'internal', 'external', or None for virtual cameras with no parent device."""
+  dev_dir = os.path.join(v4l_class_dir, os.path.basename(dev_path), "device")
+  if not os.path.exists(dev_dir):
+    return None
+  try:
+    cur = os.path.realpath(dev_dir)
+  except OSError:
+    return None
+
+  while True:
+    rem = os.path.join(cur, "removable")
+    if os.path.isfile(rem):
+      try:
+        with open(rem, encoding="utf-8") as fh:
+          if fh.read().strip() == "removable":
+            return "external"
+      except OSError:
+        pass
+    parent = os.path.dirname(cur)
+    if parent == cur:
+      break
+    cur = parent
+  return "internal"
+
+internal_values = []
+external_values = []
+
+for path in sorted(glob.glob(sys.argv[1]), key=sort_key):
+  kind = classify_camera(path, sys.argv[2])
+  if kind is None:
+    continue
+  try:
+    fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+  except OSError:
+    continue
+  try:
+    cap = bytearray(104)
+    fcntl.ioctl(fd, VIDIOC_QUERYCAP, cap)
+    caps, dev_caps = struct.unpack_from("II", cap, 84)
+    effective_caps = dev_caps if (caps & V4L2_CAP_DEVICE_CAPS) else caps
+    if not (effective_caps & (V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_VIDEO_CAPTURE_MPLANE)):
+      continue
+
+    try:
+      buf = bytearray(struct.pack("Ii", V4L2_CID_PRIVACY, 0))
+      fcntl.ioctl(fd, VIDIOC_G_CTRL, buf)
+      _, val = struct.unpack("Ii", buf)
+      priv = val != 0
+    except OSError:
+      priv = None
+  except OSError:
+    continue
+  finally:
+    os.close(fd)
+
+  if kind == "external":
+    external_values.append(priv)
+  else:
+    internal_values.append(priv)
+
+if internal_values:
+  if any(v is not None for v in internal_values):
+    print("internal", "off" if all(v is True for v in internal_values) else "on")
+  else:
+    print("none", "unsupported")
+elif external_values and any(v is not None for v in external_values):
+  print("external", "off" if all(v is True for v in external_values) else "on")
+else:
+  print("none", "unsupported")
+PY
+}
+
+# Checked in priority order so webcam-in-use white indicators (such as
+# white:camera-indicator or white:indicator) are never touched. The generic
+# orange:indicator name is gated to verified ASUS Snapdragon Zenbooks whose
+# device trees expose keyboard-camera-led under that name.
+find_privacy_led() {
+  local name
+  for name in asus::camera platform::camera; do
+    if [[ -e $leds_dir/$name/brightness ]]; then
+      printf '%s\n' "$name"
+      return 0
+    fi
+  done
+  if [[ -e $leds_dir/orange:indicator/brightness ]] &&
+    omarchy-hw-match-device-tree \
+      asus,zenbook-14-ux3480qa \
+      asus,zenbook-a14-ux3407na \
+      asus,zenbook-a16-ux3607oa; then
+    printf 'orange:indicator\n'
+    return 0
+  fi
+  return 1
+}
+
+set_privacy_led() {
+  local value=$1 led
+  if led=$(find_privacy_led); then
+    brightnessctl --device="$led" set "$value" >/dev/null
+  fi
+}
+
+if [[ $action == "status" ]]; then
+  read -r _ state < <(read_privacy_state)
+  printf '%s\n' "$state"
+  exit 0
+fi
+
+# Serialize rapid keypresses and startup sync in a user-owned private directory
+# so an older read cannot overwrite the keyboard LED or OSD after a newer state.
+if [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -O $XDG_RUNTIME_DIR ]]; then
+  lock_dir=$XDG_RUNTIME_DIR
+else
+  lock_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+  mkdir -p "$lock_dir"
+  chmod 700 "$lock_dir" 2>/dev/null || true
+fi
+lock_file="$lock_dir/omarchy-camera-privacy.lock"
+exec 9>"$lock_file"
+flock 9
+
+read -r source state < <(read_privacy_state)
+
+if [[ $state == "unsupported" ]]; then
+  if [[ $action == "sync" ]]; then
+    exit 0
+  else
+    echo "No camera privacy switch found." >&2
+    exit 1
+  fi
+fi
+
+if [[ $state == "off" ]]; then
+  if [[ $source == "internal" ]]; then
+    if [[ $action == "sync" ]]; then
+      set_privacy_led 1
+    else
+      set_privacy_led 1 2>/dev/null || true
+    fi
+  fi
+  if [[ $action == "osd" ]]; then
+    omarchy-osd -i camera-off -m "$(omarchy-i18n camera.disabled)"
+  fi
+else
+  if [[ $source == "internal" ]]; then
+    if [[ $action == "sync" ]]; then
+      set_privacy_led 0
+    else
+      set_privacy_led 0 2>/dev/null || true
+    fi
+  fi
+  if [[ $action == "osd" ]]; then
+    omarchy-osd -i camera -m "$(omarchy-i18n camera.enabled)"
+  fi
+fi

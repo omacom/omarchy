@@ -365,4 +365,241 @@ run_daemon
 grep -qx "LIBCAMERA_IPA_CONFIG_PATH=$work/config/omarchy/camera/ipa:$work/pkg/ipa" "$MOCK_RELAY_OUT" ||
   fail "the relay uses the package tuning once it is installed, after the user's"
 
-echo "ok - omarchy-camera-tuning userland relay, overrides, IPA precedence, and lifecycle"
+# 10. omarchy-camera-privacy LED selection, internal-camera preference, serialization, and OSD glyphs
+mkdir -p "$work/leds/white:camera-indicator" "$work/leds/white:indicator"
+touch "$work/leds/white:camera-indicator/brightness" "$work/leds/white:indicator/brightness"
+
+PATH="$work/bin:$PATH" bash -c '
+  set -euo pipefail
+  source /dev/stdin <<EOF
+$(sed -n "/^find_privacy_led()/,/^}/p" "$1")
+EOF
+  leds_dir="$2"
+  if find_privacy_led >/dev/null; then
+    echo "unexpectedly matched white indicator" >&2
+    exit 1
+  fi
+  mkdir -p "$leds_dir/orange:indicator" && touch "$leds_dir/orange:indicator/brightness"
+  if MOCK_DT_MATCH="other,board" find_privacy_led >/dev/null; then
+    echo "unexpectedly matched generic orange:indicator on unverified board" >&2
+    exit 1
+  fi
+  [[ $(MOCK_DT_MATCH="asus,zenbook-14-ux3480qa" find_privacy_led) == "orange:indicator" ]]
+  mkdir -p "$leds_dir/platform::camera" && touch "$leds_dir/platform::camera/brightness"
+  [[ $(MOCK_DT_MATCH="other,board" find_privacy_led) == "platform::camera" ]]
+  mkdir -p "$leds_dir/asus::camera" && touch "$leds_dir/asus::camera/brightness"
+  [[ $(MOCK_DT_MATCH="other,board" find_privacy_led) == "asus::camera" ]]
+' _ "$ROOT/bin/omarchy-camera-privacy" "$work/leds" ||
+  fail "camera-privacy LED selection prioritizes dedicated privacy LEDs and gates orange:indicator"
+
+privacy_status=$(XDG_RUNTIME_DIR="$work" OMARCHY_VIDEO_GLOB="$work/no-video*" "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $privacy_status == "unsupported" ]] || fail "camera-privacy status reports unsupported without V4L2 privacy control"
+XDG_RUNTIME_DIR="$work" OMARCHY_VIDEO_GLOB="$work/no-video*" OMARCHY_LEDS_DIR="$work/leds" "$ROOT/bin/omarchy-camera-privacy" sync ||
+  fail "camera-privacy sync exits cleanly when no privacy control exists"
+if XDG_RUNTIME_DIR="$work" OMARCHY_VIDEO_GLOB="$work/no-video*" OMARCHY_LEDS_DIR="$work/leds" "$ROOT/bin/omarchy-camera-privacy" 2>"$work/privacy-err"; then
+  fail "camera-privacy default exits non-zero when no privacy control exists"
+fi
+grep -q "No camera privacy switch found" "$work/privacy-err" ||
+  fail "camera-privacy default explains when no privacy switch is present"
+
+# Built-in cameras take precedence over removable USB webcams (including a
+# fixed webcam behind a removable monitor/dock hub), removable cameras do not
+# drive the laptop keyboard LED, and disagreeing interfaces/cameras stay "on".
+mkdir -p "$work/priv-dev" "$work/priv-v4l/video0" "$work/priv-v4l/video1" "$work/priv-v4l/video2" "$work/priv-v4l/video4" \
+  "$work/priv-usb/internal/1-1:1.0" \
+  "$work/priv-usb/internal/1-1:1.2" \
+  "$work/priv-usb/dock/2-1.1/2-1.1:1.0" \
+  "$work/priv-usb/ext2/3-1:1.0" \
+  "$work/priv-py" "$work/priv-bin"
+touch "$work/priv-dev/video0" "$work/priv-dev/video1" "$work/priv-dev/video2" "$work/priv-dev/video4"
+printf 'fixed\n' >"$work/priv-usb/internal/removable"
+printf 'removable\n' >"$work/priv-usb/dock/removable"
+printf 'fixed\n' >"$work/priv-usb/dock/2-1.1/removable"
+printf 'removable\n' >"$work/priv-usb/ext2/removable"
+ln -s "$work/priv-usb/internal/1-1:1.0" "$work/priv-v4l/video0/device"
+ln -s "$work/priv-usb/dock/2-1.1/2-1.1:1.0" "$work/priv-v4l/video1/device"
+ln -s "$work/priv-usb/ext2/3-1:1.0" "$work/priv-v4l/video2/device"
+ln -s "$work/priv-usb/internal/1-1:1.2" "$work/priv-v4l/video4/device"
+
+cat >"$work/priv-py/sitecustomize.py" <<'PY'
+import errno, fcntl, os, struct
+
+VIDIOC_QUERYCAP = 0x80685600
+
+def _mock_ioctl(fd, request, buf):
+  path = os.readlink(f"/proc/self/fd/{fd}")
+  name = os.path.basename(path)
+  if request == VIDIOC_QUERYCAP:
+    struct.pack_into("II", buf, 84, 0x84A00001, 0x04200001)
+    return 0
+  raw = os.environ.get(f"MOCK_PRIV_{name}", "0")
+  if raw == "unsupported":
+    raise OSError(errno.EINVAL, "Invalid argument")
+  cid, _ = struct.unpack("Ii", buf)
+  buf[:] = struct.pack("Ii", cid, int(raw))
+  return 0
+
+fcntl.ioctl = _mock_ioctl
+PY
+
+cat >"$work/priv-bin/brightnessctl" <<'SH'
+#!/bin/bash
+printf 'led %s\n' "$*" >>"$PRIV_CALLS"
+if [[ -n ${FAIL_BRIGHTNESSCTL:-} ]]; then
+  echo "permission denied" >&2
+  exit 1
+fi
+if [[ -n ${HOLD_LED_FIRST:-} && ! -e $HOLD_LED_FIRST ]]; then
+  touch "$HOLD_LED_FIRST"
+  sleep 0.3
+fi
+SH
+cat >"$work/priv-bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s\n' "$1"
+SH
+cat >"$work/priv-bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf 'osd %s\n' "$*" >>"$PRIV_CALLS"
+SH
+chmod +x "$work/priv-bin/brightnessctl" "$work/priv-bin/omarchy-i18n" "$work/priv-bin/omarchy-osd"
+
+PRIV_CALLS="$work/priv-calls"
+export PRIV_CALLS
+
+# Built-in video0+video4 enabled (0) + removable dock video1 blocked (1) => stays on, LED off.
+: >"$PRIV_CALLS"
+PATH="$work/priv-bin:$work/bin:$PATH" PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video*" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  OMARCHY_LEDS_DIR="$work/leds" \
+  MOCK_PRIV_video0=0 MOCK_PRIV_video4=0 MOCK_PRIV_video1=1 MOCK_PRIV_video2=1 \
+  "$ROOT/bin/omarchy-camera-privacy"
+grep -qx 'led --device=asus::camera set 0' "$PRIV_CALLS" ||
+  fail "external removable camera privacy does not override built-in camera LED"
+grep -qx 'osd -i camera -m camera.enabled' "$PRIV_CALLS" ||
+  fail "external removable camera privacy does not override built-in camera OSD"
+
+# Composite internal camera with one interface blocked and one live stays "on".
+partial_internal=$(PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[04]" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  MOCK_PRIV_video0=1 MOCK_PRIV_video4=0 \
+  "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $partial_internal == "on" ]] ||
+  fail "partially private composite internal camera does not report disabled"
+
+# Built-in camera without V4L2 privacy control does not fall back to external USB webcam.
+unreadable_internal=$(PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[01]" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  MOCK_PRIV_video0=unsupported MOCK_PRIV_video1=1 \
+  "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $unreadable_internal == "unsupported" ]] ||
+  fail "built-in camera without privacy control does not substitute external webcam"
+
+# Built-in blocked camera + second built-in camera lacking privacy control stays "on".
+mixed_unknown_internal=$(PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[04]" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  MOCK_PRIV_video0=1 MOCK_PRIV_video4=unsupported \
+  "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $mixed_unknown_internal == "on" ]] ||
+  fail "built-in camera lacking privacy control prevents reporting Camera disabled"
+
+# Virtual camera (no device parent, e.g. OBS v4l2loopback) does not hide external USB webcam.
+mkdir -p "$work/priv-v4l/video9"
+touch "$work/priv-dev/video9"
+virtual_plus_external=$(PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[19]" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  MOCK_PRIV_video1=1 MOCK_PRIV_video9=unsupported \
+  "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $virtual_plus_external == "off" ]] ||
+  fail "virtual camera without parent device does not suppress removable webcam privacy state"
+
+# Only removable camera present => shows OSD but does not touch laptop keyboard LED.
+: >"$PRIV_CALLS"
+PATH="$work/priv-bin:$work/bin:$PATH" PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video1" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  OMARCHY_LEDS_DIR="$work/leds" \
+  MOCK_PRIV_video1=1 \
+  "$ROOT/bin/omarchy-camera-privacy"
+! grep -q '^led ' "$PRIV_CALLS" ||
+  fail "removable USB camera does not toggle built-in laptop privacy LED"
+grep -qx 'osd -i camera-off -m camera.disabled' "$PRIV_CALLS" ||
+  fail "removable USB camera still displays privacy OSD"
+
+# Two disagreeing removable cameras stay "on" rather than reporting disabled.
+disagree_status=$(PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video[12]" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  MOCK_PRIV_video1=1 MOCK_PRIV_video2=0 \
+  "$ROOT/bin/omarchy-camera-privacy" status)
+[[ $disagree_status == "on" ]] ||
+  fail "disagreeing external cameras do not report disabled when one is still live"
+
+# sync propagates brightnessctl write errors; hotkey osd path still displays the OSD.
+if PATH="$work/priv-bin:$work/bin:$PATH" PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video0" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  OMARCHY_LEDS_DIR="$work/leds" \
+  FAIL_BRIGHTNESSCTL=1 MOCK_PRIV_video0=1 \
+  "$ROOT/bin/omarchy-camera-privacy" sync 2>"$work/sync-err"; then
+  fail "camera-privacy sync returns non-zero when brightnessctl fails"
+fi
+: >"$PRIV_CALLS"
+PATH="$work/priv-bin:$work/bin:$PATH" PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video0" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  OMARCHY_LEDS_DIR="$work/leds" \
+  FAIL_BRIGHTNESSCTL=1 MOCK_PRIV_video0=1 \
+  "$ROOT/bin/omarchy-camera-privacy"
+grep -qx 'osd -i camera-off -m camera.disabled' "$PRIV_CALLS" ||
+  fail "camera-privacy hotkey still shows OSD if brightnessctl fails"
+
+# Concurrent invocations serialize so the second update finishes last.
+: >"$PRIV_CALLS"
+PATH="$work/priv-bin:$work/bin:$PATH" PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video0" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  OMARCHY_LEDS_DIR="$work/leds" \
+  HOLD_LED_FIRST="$work/priv-first-started" \
+  MOCK_PRIV_video0=1 \
+  "$ROOT/bin/omarchy-camera-privacy" &
+first_pid=$!
+for _ in $(seq 1 50); do
+  [[ -e $work/priv-first-started ]] && break
+  sleep 0.02
+done
+[[ -e $work/priv-first-started ]] || fail "first camera-privacy invocation entered critical section"
+PATH="$work/priv-bin:$work/bin:$PATH" PYTHONPATH="$work/priv-py" \
+  XDG_RUNTIME_DIR="$work" \
+  OMARCHY_VIDEO_GLOB="$work/priv-dev/video0" \
+  OMARCHY_V4L_CLASS_DIR="$work/priv-v4l" \
+  OMARCHY_LEDS_DIR="$work/leds" \
+  MOCK_PRIV_video0=0 \
+  "$ROOT/bin/omarchy-camera-privacy"
+wait "$first_pid"
+[[ $(tail -n 2 "$PRIV_CALLS") == $'led --device=asus::camera set 0\nosd -i camera -m camera.enabled' ]] ||
+  fail "serialized camera-privacy updates preserve latest state" "$(cat "$PRIV_CALLS")"
+
+run_node_test <<'JS'
+const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
+assertEqual(osd.iconFor('camera', -1), '󰄀', 'OSD camera icon maps to camera glyph')
+assertEqual(osd.iconFor('camera-off', -1), '󰗟', 'OSD camera-off icon maps to camera-off glyph')
+assertEqual(osd.iconFor('camera-disabled', -1), '󰗟', 'OSD camera-disabled alias maps to camera-off glyph')
+JS
+
+echo "ok - omarchy-camera-tuning userland relay, overrides, IPA precedence, lifecycle, and camera privacy"
