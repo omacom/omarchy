@@ -162,6 +162,17 @@ assertDeepEqual(
 
 assertDeepEqual(monitor.parseDisplays('{'), { displays: [], enabledDisplayCount: 0 }, 'monitor handles invalid display JSON')
 
+assertDeepEqual(
+  monitor.parseAutoBrightnessStatus('{"supported":true,"enabled":true,"active":false}'),
+  { supported: true, enabled: true, active: false },
+  'monitor parses automatic brightness state'
+)
+assertDeepEqual(
+  monitor.parseAutoBrightnessStatus('{'),
+  { supported: false, enabled: false, active: false },
+  'monitor handles invalid automatic brightness state'
+)
+
 // Rapid text-size steps must queue the latest value while textScaleProc is
 // running instead of dropping it and leaving textSizePreviewIndex stuck, and
 // mouse slider release must keep the preview stop until Style catches up.
@@ -176,6 +187,40 @@ const extractFn = (name, required = true) => {
   }
   return m[0]
 }
+const panel = {
+  opened: true,
+  stateProc: {},
+  automaticBrightnessStatusProc: { running: false },
+  closeRotateMenu() {},
+  landingSection() {},
+  sectionFirstIndex() {},
+}
+panel.root = panel
+vm.createContext(panel)
+const opened = panelSource.match(/onOpenedChanged: \{([\s\S]*?)\n  \}/)[1]
+const poll = panelSource.match(/Timer\s*\{\s*interval: 5000[\s\S]*?onTriggered: (.*)/)[1]
+vm.runInContext([extractFn('refresh'), extractFn('refreshAutomaticBrightness', false), opened].join('\n'), panel)
+assert(panel.automaticBrightnessStatusProc.running, 'opening the Display panel checks automatic brightness')
+panel.automaticBrightnessStatusProc.running = panel.stateProc.running = false
+vm.runInContext(poll, panel)
+assert(panel.stateProc.running, 'the open panel still refreshes display state')
+assert(!panel.automaticBrightnessStatusProc.running, 'the display timer skips automatic brightness probes')
+const screenChange = panelSource.match(/function onScreensChanged\(\) \{ (.*) \}/)[1]
+const serviceChange = panelSource.match(/function automaticBrightnessChanged\(\) \{([^}]*)\}/)[1]
+vm.runInContext(screenChange, panel)
+assert(panel.automaticBrightnessStatusProc.running, 'a screen change checks automatic brightness')
+vm.runInContext(serviceChange, panel)
+assert(panel.automaticBrightnessStatusProc.queued, 'a service change during a probe schedules a fresh check')
+panel.automaticBrightnessStatusProc.running = panel.opened = false
+const otherPanel = { opened: true, automaticBrightnessStatusProc: { running: false } }
+otherPanel.root = otherPanel
+vm.runInNewContext(extractFn('refreshAutomaticBrightness'), otherPanel)
+panel.moduleName = 'omarchy.monitor'
+panel.bar = { moduleWidgets: id => id === panel.moduleName ? [panel, otherPanel] : [] }
+vm.runInContext(serviceChange, panel)
+assert(otherPanel.automaticBrightnessStatusProc.running, 'a service change reaches the open panel on another screen')
+assert(!panel.automaticBrightnessStatusProc.running, 'the closed panel skips automatic brightness probes')
+
 const sliderBlock = panelSource.match(/PanelSlider\s*\{\s*id:\s*textSizeSlider[\s\S]*?\n\s*\}/)[0]
 const sliderReleaseMatch = sliderBlock.match(/onReleased:\s*(function\([^)]*\)\s*\{[\s\S]*?\})/)
 assert(sliderReleaseMatch, 'textSizeSlider defines an onReleased handler')

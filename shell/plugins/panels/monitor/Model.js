@@ -364,6 +364,21 @@ function parseDisplays(raw) {
   }
 }
 
+function parseAutoBrightnessStatus(raw) {
+  var status = {}
+  try {
+    status = raw ? JSON.parse(String(raw)) : {}
+  } catch (e) {
+    status = {}
+  }
+
+  return {
+    supported: status.supported === true,
+    enabled: status.enabled === true,
+    active: status.active === true
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     clampBrightness: clampBrightness,
@@ -382,6 +397,7 @@ if (typeof module !== "undefined") {
     placeDisplay: placeDisplay,
     sameLayout: sameLayout,
     displaySpecs: displaySpecs,
-    parseDisplays: parseDisplays
+    parseDisplays: parseDisplays,
+    parseAutoBrightnessStatus: parseAutoBrightnessStatus
   }
 }
