@@ -128,7 +128,7 @@ function runReadlink(entries) {
 
 // Sequence: A -> overwrite A -> B -> return to A (even with identical preserved mtime/size) -> overwrite A.
 // Every path switch or overwrite advances lock backgroundVersion monotonically so unshared ?lockv= keys
-// never reuse stale pixmaps, while shared desktop requests use desktop's reloadVersion (?v=).
+// never reuse stale pixmaps, while shared desktop requests use desktop's displayedVersion (?v=).
 const seq = runReadlink([
   '/wall/a.webp\n2026-11-28 10:00:00.100000000 +0000:256:1001\n',
   '/wall/a.webp\n2026-11-28 10:00:00.200000000 +0000:256:1001\n',
@@ -149,7 +149,8 @@ const bgCtx = {
   displayedBackground: '/wall/a.webp',
   currentBackground: '/wall/a.webp',
   suspended: false,
-  reloadVersion: 1,
+  displayedVersion: 1,
+  variantCatalog: { busy: false },
   nativeSizes: { '/wall/a.webp': { width: 5120, height: 2880, signature: 'sig-a-1' } },
   readlinkProc: { running: false },
   sizeProbe: { running: false },
@@ -158,6 +159,9 @@ const bgCtx = {
   backgrounds: {
     instances: [{
       screen: dp1,
+      variantPath: '',
+      // An output with no fitting variant shows the default still.
+      get displayedPath() { return this.variantPath || bgCtx.displayedBackground },
       backgroundReady: true,
       backgroundFailed: false,
       decodeSize: (p) => p === '/wall/a.webp' ? { width: 3840, height: 2160 } : { width: 0, height: 0 }
@@ -177,13 +181,24 @@ const lockCtx = {
 }
 require('vm').runInNewContext(`${desktopStillEntryFn[0]}\n${desktopStillPendingFn[0]}\n${lockRequestFn[0]}`, lockCtx)
 
-// Output with desktop panel shares desktop's physical size, reloadVersion, and ?v= prefix.
+// Output with desktop panel shares desktop's physical size, displayedVersion, and ?v= prefix.
 const reqDp1 = lockCtx.lockWallpaperRequest(dp1, 1920, 1080)
-assertEqual(reqDp1.shared, true, 'output owned by desktop background shares cache even when reloadVersion > 0')
-assertEqual(reqDp1.version, 1, 'shared request matches desktop reloadVersion')
+assertEqual(reqDp1.shared, true, 'output owned by desktop background shares cache even when displayedVersion > 0')
+assertEqual(reqDp1.version, 1, 'shared request matches desktop displayedVersion')
 assertEqual(reqDp1.versionPrefix, 'v', 'shared request uses desktop ?v= query prefix')
 assertEqual(reqDp1.width, 3840, 'shared request matches desktop physical width')
 assertEqual(reqDp1.height, 2160, 'shared request matches desktop physical height')
+
+// An output showing a size variant holds that file's decode, so the lock decodes the default itself.
+bgCtx.backgrounds.instances[0].variantPath = '/wall/a/ultrawide.webp'
+assertEqual(lockCtx.desktopStillEntry(dp1), null, 'output showing a variant does not share its decode as the default')
+bgCtx.backgrounds.instances[0].backgroundReady = false
+assertEqual(lockCtx.desktopStillPending(dp1), false, 'output decoding a variant does not defer the default preload')
+bgCtx.variantCatalog.busy = true
+assertEqual(lockCtx.desktopStillPending(dp1), true, 'unresolved variant catalog defers the preload until the output choice is known')
+bgCtx.variantCatalog.busy = false
+bgCtx.backgrounds.instances[0].backgroundReady = true
+bgCtx.backgrounds.instances[0].variantPath = ''
 
 // In-place overwrite (signature mismatch) uses disjoint ?lockv= prefix so version 1 never collides with desktop ?v=1.
 lockCtx.backgroundSignature = 'sig-a-overwritten'
@@ -270,35 +285,34 @@ assertEqual(lockCtx.desktopStillPending(dp1), false, 'failed desktop decode does
 bgCtx.backgrounds.instances[0].backgroundFailed = false
 bgCtx.backgrounds.instances[0].backgroundReady = true
 
-// Returning to an overwritten path after switching away bumps desktop reloadVersion so
-// neither desktop nor lock reuses a retained Qt pixmap with stale pixels.
+// The size probe records the file signature the lock matches on, and variant catalog
+// results that arrive afterwards keep it, so variant themes still share the decode.
 const sizeProbeBlock = backgroundQml.match(/Process \{\s*id: sizeProbe[\s\S]*?\n  \}/)[0]
 const sizeProbeExited = sizeProbeBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const catalogResolved = backgroundQml.match(/id: variantCatalog[\s\S]*?onResolved: \{([\s\S]*?)\n    \}/)[1]
 const probeCtx = {
   path: '/wall/a.webp',
   nativeSizes: {},
-  seenPathSignatures: {},
-  reloadVersion: 0,
   sizeQueue: ['/wall/a.webp'],
   sizeProbeOut: { text: '' },
+  incomingBackground: '',
+  displayedCandidates: [],
+  resolvedVariantGeneration: -1,
   probeNextSize() {}
 }
 probeCtx.root = probeCtx
 probeCtx.sizeProbe = probeCtx
-require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}`, probeCtx)
+probeCtx.variantCatalog = { generation: 1 }
+require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}\nfunction runResolved(candidates) {${catalogResolved}}`, probeCtx)
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-1\n'
 probeCtx.runExited(0)
-assertEqual(probeCtx.reloadVersion, 0, 'first sizeProbe of A keeps reloadVersion 0')
-probeCtx.nativeSizes = {} // pruned after switching away to B
-probeCtx.sizeProbeOut.text = '1920 1080\nsig-2\n'
-probeCtx.runExited(0)
-assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-away bumps desktop reloadVersion')
-
-// Transient /background-transitions/ snapshots must not grow seenPathSignatures.
-probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
-probeCtx.sizeProbeOut.text = '1920 1080\nsig-tmp\n'
-probeCtx.runExited(0)
-assertEqual(probeCtx.seenPathSignatures[probeCtx.path], undefined, 'transient transition snapshot is not retained in seenPathSignatures')
+assertEqual(probeCtx.nativeSizes['/wall/a.webp'].signature, 'sig-1', 'sizeProbe records the file signature')
+probeCtx.runResolved([
+  { path: '/wall/a.webp', width: 1920, height: 1080 },
+  { path: '/wall/a/ultrawide.webp', width: 3440, height: 1440 }
+])
+assertEqual(probeCtx.nativeSizes['/wall/a.webp'].signature, 'sig-1', 'variant catalog keeps the probed signature of the default')
+assertEqual(probeCtx.nativeSizes['/wall/a/ultrawide.webp'].width, 3440, 'variant catalog records variant dimensions')
 
 // While readlinkProc is refreshing after desktop switched A -> B, unlocked preload defers instead of decoding outgoing A.
 bgCtx.displayedBackground = '/wall/c.webp'

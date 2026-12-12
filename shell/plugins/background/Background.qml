@@ -39,7 +39,6 @@ Item {
   // decode up to cover sourceSize, so a smaller wallpaper would cost the
   // screen's worth of pixels instead of its own.
   property var nativeSizes: ({})
-  property var seenPathSignatures: ({})
   property var sizeQueue: []
   property bool finishingTransition: false
   property int backgroundVersion: 0
@@ -86,7 +85,8 @@ Item {
       var known = Object.assign({}, root.nativeSizes)
       for (var i = 0; i < candidates.length; i++) {
         var candidate = candidates[i]
-        known[candidate.path] = { width: candidate.width, height: candidate.height }
+        // Keep a probed signature: the lock screen matches on it to share this decode.
+        known[candidate.path] = Object.assign({}, known[candidate.path], { width: candidate.width, height: candidate.height })
       }
       root.nativeSizes = known
       if (!root.incomingBackground) root.displayedCandidates = candidates
@@ -121,11 +121,12 @@ Item {
     var meta = nativeSizes[path]
     if (!meta || !meta.signature || meta.signature !== signature) return null
     var panel = panelForScreen(screen)
-    if (!panel || !panel.backgroundReady) return null
+    // An output showing a variant holds that file's decode, not the default's.
+    if (!panel || !panel.backgroundReady || panel.displayedPath !== path) return null
     var size = panel.decodeSize(path)
     if (size.width <= 0 || size.height <= 0) return null
     return {
-      version: reloadVersion,
+      version: displayedVersion,
       width: size.width,
       height: size.height,
       ready: true
@@ -143,6 +144,7 @@ Item {
     if (!panel) return false
     if (displayedBackground === "") return readlinkProc.running
     if (panel.backgroundReady || panel.backgroundFailed) return false
+    if (!variantCatalog.busy && panel.displayedPath !== path) return false
     var meta = nativeSizes[path]
     if (meta === undefined) return sizeProbe.running || sizeQueue.indexOf(path) !== -1
     if (signature && (!meta.signature || meta.signature !== signature)) return false
@@ -425,11 +427,6 @@ Item {
       var known = Object.assign({}, root.nativeSizes)
       // An unreadable header records 0x0, which decodes at screen size.
       var probedSig = exitCode === 0 ? signature : ""
-      if (probedSig && path.indexOf("/background-transitions/") === -1) {
-        var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
-        root.seenPathSignatures[path] = probedSig
-      }
       known[path] = {
         width: width > 0 ? width : 0,
         height: height > 0 ? height : 0,
