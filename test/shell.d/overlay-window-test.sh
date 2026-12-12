@@ -54,12 +54,16 @@ assert(!computeHasLiveScreen({ screens: [] }, isRealScreen),
 
 const surfaceExpression = /readonly property bool surfaceReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
 const geometryExpression = /readonly property bool geometryReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
+const scaleMatchesExpression = /readonly property bool scaleMatches: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
+const strictFocusExpression = /readonly property bool strictFocusMatch: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
 const scaleExpression = /readonly property bool scaleReady: ([^\n]*(?:\n    &&[^\n]*)*)/.exec(overlay)[1]
 const strictExpression = /readonly property bool strictReady: ([^\n]+)/.exec(overlay)[1]
 const readyExpression = /readonly property bool contentReady: ([^\n]+)/.exec(overlay)[1]
 const surfaceReadyFn = new Function('shown', 'remapping', 'backingWindowVisible', 'width', 'height', `return ${surfaceExpression}`)
 const geometryReadyFn = new Function('backingWindowVisible', 'targetScreen', 'width', 'height', `return ${geometryExpression}`)
-const scaleReadyFn = new Function('targetMonitor', 'focusConfirmed', 'Hyprland', 'devicePixelRatio', `return ${scaleExpression}`)
+const scaleMatchesFn = new Function('targetMonitor', 'devicePixelRatio', `return ${scaleMatchesExpression}`)
+const strictFocusMatchFn = new Function('geometryReady', 'scaleMatches', 'targetMonitor', 'Hyprland', `return ${strictFocusExpression}`)
+const scaleReadyFn = new Function('scaleMatches', 'focusConfirmed', 'targetMonitor', 'Hyprland', `return ${scaleExpression}`)
 const strictReadyFn = new Function('geometryReady', 'scaleReady', `return ${strictExpression}`)
 const readyFn = new Function('strictReady', 'surfaceReady', 'revealFallbackReady', `return ${readyExpression}`)
 const ready = (shown, backingWindowVisible, width, height, targetScreen, targetMonitor, devicePixelRatio, opts = {}) => {
@@ -69,7 +73,8 @@ const ready = (shown, backingWindowVisible, width, height, targetScreen, targetM
   const focusedMonitor = 'focusedMonitor' in opts ? opts.focusedMonitor : targetMonitor
   const activeScreen = shown && !remapping ? targetScreen : null
   const geom = geometryReadyFn(backingWindowVisible, activeScreen, width, height)
-  const scale = scaleReadyFn(targetMonitor, focusConfirmed, { focusedMonitor }, devicePixelRatio)
+  const scaleMatches = scaleMatchesFn(targetMonitor, devicePixelRatio)
+  const scale = scaleReadyFn(scaleMatches, focusConfirmed, targetMonitor, { focusedMonitor })
   return readyFn(
     strictReadyFn(geom, scale),
     surfaceReadyFn(shown, remapping, backingWindowVisible, width, height),
@@ -103,7 +108,7 @@ assert(!ready(true, true, 1200, 750, null, monitor, 1.6) &&
 
 // Equal-logical-size, mixed-scale outputs (e.g. 1080p@1 primary + 4K@2 focused):
 // hold initial reveal while Qt still reports the primary screen before
-// wl_surface.enter, then latch focusConfirmed once strictReady is true so
+// wl_surface.enter, then latch focusConfirmed once geometry, focus, and scale match so
 // moving focus elsewhere does not blank an already-visible overlay.
 const primary1080 = { name: 'eDP-1', width: 1920, height: 1080 }
 const primaryMon = { name: 'eDP-1', scale: 1 }
@@ -126,15 +131,18 @@ assert(!ready(true, true, 1, 1, screen, null, 1, { revealFallbackReady: true }),
 
 const syncFallbackBody = /function syncRevealFallback\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const geomChangedBody = /onGeometryReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const strictChangedBody = /onStrictReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const strictFocusChangedBody = /onStrictFocusMatchChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const strictChangedBody = /onStrictReadyChanged: ([^\n]+)/.exec(overlay)[1]
 const syncFallback = new Function('window', `with (window) { ${syncFallbackBody} }`)
 const runGeomChanged = new Function('window', `with (window) { ${geomChangedBody} }`)
+const runStrictFocusChanged = new Function('window', `with (window) { ${strictFocusChangedBody} }`)
 const runStrictChanged = new Function('window', `with (window) { ${strictChangedBody} }`)
 let timerStarts = 0
 let timerStops = 0
 const fallbackState = {
   surfaceReady: false,
   geometryReady: false,
+  strictFocusMatch: false,
   strictReady: false,
   focusConfirmed: false,
   revealFallbackReady: false,
@@ -150,8 +158,10 @@ assertEqual(timerStarts, 0, 'reveal fallback timer stays idle before surface is 
 fallbackState.surfaceReady = true
 syncFallback(fallbackState)
 assertEqual(timerStarts, 1, 'reveal fallback timer starts once surface is configured without full readiness')
-// Before geometryReady is true, strictReady stays false so focusConfirmed never
+// Before geometryReady is true, strictFocusMatch stays false so focusConfirmed never
 // latches on an unconfigured surface, and readiness wobbles do not extend the deadline.
+fallbackState.strictFocusMatch = strictFocusMatchFn(false, true, focused4k, { focusedMonitor: focused4k })
+runStrictFocusChanged(fallbackState)
 runStrictChanged(fallbackState)
 assert(!fallbackState.focusConfirmed, 'focusConfirmed does not latch before fullscreen geometry and scale match')
 assertEqual(timerStarts, 1, 'readiness changes do not restart an already-running fallback timer')
@@ -164,11 +174,20 @@ runGeomChanged(fallbackState)
 assertEqual(fallbackState.revealFallbackReady, false, 'losing fullscreen geometry resets the reveal fallback latch')
 assertEqual(timerStarts, 2, 'losing fullscreen geometry starts a fresh reveal fallback wait')
 fallbackState.geometryReady = true
+fallbackState.strictFocusMatch = strictFocusMatchFn(true, false, focused4k, { focusedMonitor: focused4k })
+runStrictFocusChanged(fallbackState)
+assert(!fallbackState.focusConfirmed, 'focusConfirmed stays false while the focused monitor scale is mismatched')
 fallbackState.strictReady = true
 runStrictChanged(fallbackState)
-assert(fallbackState.focusConfirmed, 'reaching strictReady latches focusConfirmed for this mapping')
+assert(!fallbackState.focusConfirmed, 'strict readiness changes leave focus confirmation to the focus match handler')
 assert(timerStops > stopsBeforeGeometryLoss, 'matching geometry and scale stops the reveal fallback timer')
 assertEqual(timerStarts, 2, 'matching geometry and scale does not start the reveal fallback timer')
+fallbackState.strictFocusMatch = strictFocusMatchFn(true, true, focused4k, { focusedMonitor: focused4k })
+runStrictFocusChanged(fallbackState)
+assert(fallbackState.focusConfirmed, 'reaching strictFocusMatch latches focusConfirmed for this mapping')
+fallbackState.strictFocusMatch = strictFocusMatchFn(true, true, primaryMon, { focusedMonitor: focused4k })
+runStrictFocusChanged(fallbackState)
+assert(fallbackState.focusConfirmed, 'losing focus after confirmation preserves focusConfirmed for this mapping')
 const stopsBeforeHide = timerStops
 fallbackState.surfaceReady = false
 fallbackState.revealFallbackReady = true
@@ -352,3 +371,17 @@ for (const file of overlayFiles) {
   assert(namespace && unanimated.includes(namespace[1]), `${file} is exempt from Hyprland's layer animation`)
 }
 JS
+
+require_quickshell "OverlayWindow QML binding test"
+if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  skip "no Hyprland session; skipping OverlayWindow QML binding test"
+  exit 0
+fi
+
+run_qml_fixture overlay-window "OverlayWindow reveals and closes cleanly across reopen" Ui Commons
+
+if grep -q 'Binding loop detected' "$QML_FIXTURE_LOG"; then
+  sed -n '1,200p' "$QML_FIXTURE_LOG" >&2
+  fail "OverlayWindow opens without QML binding loops"
+fi
+pass "OverlayWindow opens without QML binding loops"
