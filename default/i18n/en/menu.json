@@ -205,6 +205,9 @@
   "appearance.windows.corners.rounded": {
     "label": "Rounded Corners"
   },
+  "appearance.windows.corners.squircle": {
+    "label": "Squircle Corners"
+  },
   "appearance.windows.transparency": {
     "label": "Window Opacity"
   },
