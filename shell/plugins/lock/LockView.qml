@@ -22,8 +22,27 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+  // Suspend is offered only where the menu offers it; the service checks.
+  property bool suspendAvailable: false
+  // The power action under way, shown in the field until it has happened.
+  property string powerAction: ""
+  // The power button clicked once, waiting for its confirming second click.
+  // The service holds it, so every monitor's view arms and disarms together.
+  property string armedPowerAction: ""
+  // While the display is dark a click only lights it, and so does one in the
+  // moment after it lit: the jitter of a double-click wakes it on the first
+  // press, and the second must not confirm anything.
+  property bool displayBlanked: false
+  property double litAtMs: 0
+  readonly property int wakeGraceMs: 500
+  property double armedAtMs: 0
+  readonly property int armDwellMs: 400
 
-  readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
+  readonly property bool powerBusy: powerAction.length > 0
+  readonly property string placeholderText: powerAction === "shutdown" ? Commons.I18n.t("lock.shuttingDown")
+    : powerAction === "reboot" ? Commons.I18n.t("lock.rebooting")
+    : powerAction === "suspend" ? Commons.I18n.t("lock.suspending")
+    : Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
   readonly property int fieldHeight: 67
   readonly property int outlineThickness: 3
@@ -38,11 +57,13 @@ Item {
   readonly property real passwordDotScale: dotMetrics.advanceWidth > 0
     ? Math.min(1, (passwordInput.width - 4) / dotMetrics.advanceWidth)
     : 1
-  readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
+  readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && !powerBusy && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
+  readonly property var activeBorderSpec: Border.surfaceSpec("lock", "border-active", Commons.Color.lock.borderActive, root.outlineThickness, "border-alpha")
   readonly property var inputBorderSpec: errorState
     ? Border.surfaceSpec("lock", "border-error", Commons.Color.lock.borderError, root.outlineThickness, "border-alpha")
-    : Border.surfaceSpec("lock", "border-active", Commons.Color.lock.borderActive, root.outlineThickness, "border-alpha")
+    : activeBorderSpec
+  readonly property int powerMargin: 24
 
   // A video wallpaper shows its still poster: nothing plays behind the lock.
   readonly property bool video: Util.isVideoPath(root.backgroundPath)
@@ -51,6 +72,8 @@ Item {
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
   signal wakeRequested()
+  signal armPowerRequested(string action)
+  signal powerRequested(string action)
 
   function forcePasswordFocus() {
     passwordInput.forceActiveFocus()
@@ -66,6 +89,28 @@ Item {
   // typing a password; only holding Backspace/Delete to clear stays useful.
   function dropsAutoRepeat(key) {
     return key !== Qt.Key_Backspace && key !== Qt.Key_Delete
+  }
+
+  // A stray click must not take the machine down, and the keyboard is the
+  // password's: the first click arms a button, which asks for its
+  // confirmation, and only a second click on the same button after a brief
+  // dwell acts (so a habitual double-click cannot confirm at once). Clicking or
+  // typing anywhere else disarms it. A click on a dark display, or in the
+  // moment after it lit, only wakes.
+  function requestPower(action) {
+    if (!inputEnabled || powerBusy || authenticatingPassword) return
+    wakeRequested()
+    if (displayBlanked || Date.now() - litAtMs < wakeGraceMs) return
+    if (armedPowerAction === action) {
+      if (Date.now() - armedAtMs < armDwellMs) return
+      powerRequested(action)
+    } else {
+      armPowerRequested(action)
+    }
+  }
+
+  function disarmPower() {
+    if (armedPowerAction.length > 0) armPowerRequested("")
   }
 
   function syncPasswordText() {
@@ -92,7 +137,14 @@ Item {
       shakeTransform.x = 0
     }
   }
+  onDisplayBlankedChanged: {
+    if (!displayBlanked) litAtMs = Date.now()
+  }
+  onArmedPowerActionChanged: {
+    armedAtMs = armedPowerAction.length > 0 ? Date.now() : 0
+  }
   onInputEnabledChanged: {
+    disarmPower()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
 
@@ -102,6 +154,7 @@ Item {
   Window.onActiveFocusItemChanged: Qt.callLater(restorePasswordFocus)
   Component.onCompleted: {
     viewReady = true
+    if (armedPowerAction.length > 0) armedAtMs = Date.now()
     syncPasswordText()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
@@ -152,7 +205,7 @@ Item {
     MouseArea {
       anchors.fill: parent
       hoverEnabled: true
-      onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
+      onClicked: { root.disarmPower(); root.wakeRequested(); root.forcePasswordFocus() }
       onPositionChanged: root.wakeRequested()
     }
 
@@ -194,8 +247,8 @@ Item {
         horizontalAlignment: TextInput.AlignHCenter
         activeFocusOnPress: true
         clip: true
-        enabled: root.inputEnabled && !root.authenticatingPassword
-        readOnly: root.authenticatingPassword
+        enabled: root.inputEnabled && !root.authenticatingPassword && !root.powerBusy
+        readOnly: root.authenticatingPassword || root.powerBusy
         echoMode: TextInput.Password
         passwordCharacter: "\u25CF"
         passwordMaskDelay: 0
@@ -210,6 +263,11 @@ Item {
           width: 2
           color: Commons.Color.lock.text
           visible: passwordInput.cursorVisible
+        }
+
+        // Leaves the press to the field; a tap into it disarms like any other.
+        TapHandler {
+          onTapped: root.disarmPower()
         }
 
         onTextChanged: {
@@ -228,6 +286,7 @@ Item {
 
         Keys.onPressed: function(event) {
           root.wakeRequested()
+          root.disarmPower()
           if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
             event.accepted = true
             return
@@ -291,6 +350,135 @@ Item {
       font.pixelSize: Style.font.heading
       font.italic: true
       horizontalAlignment: Text.AlignHCenter
+    }
+
+    // Suspend, reboot and shut down without unlocking, as every login screen
+    // offers: whoever is at the machine holds its power button anyway. Styled
+    // as the password field so both read as the same material; the armed one
+    // takes the field's active border and asks for its confirming click.
+    Row {
+      objectName: "powerButtons"
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.rightMargin: root.powerMargin
+      anchors.bottomMargin: root.powerMargin
+      spacing: 12
+      enabled: root.inputEnabled && !root.powerBusy && !root.authenticatingPassword
+
+      PowerButton {
+        objectName: "suspendButton"
+        visible: root.suspendAvailable
+        action: "suspend"
+        glyph: "󰒲"
+        label: Commons.I18n.t("lock.suspend")
+        confirmLabel: Commons.I18n.t("lock.suspendConfirm")
+      }
+
+      PowerButton {
+        objectName: "rebootButton"
+        action: "reboot"
+        glyph: "󰜉"
+        label: Commons.I18n.t("lock.reboot")
+        confirmLabel: Commons.I18n.t("lock.rebootConfirm")
+      }
+
+      PowerButton {
+        objectName: "shutdownButton"
+        action: "shutdown"
+        glyph: "󰐥"
+        label: Commons.I18n.t("lock.shutdown")
+        confirmLabel: Commons.I18n.t("lock.shutdownConfirm")
+      }
+    }
+  }
+
+  component PowerButton: BorderSurface {
+    id: button
+
+    required property string action
+    required property string glyph
+    required property string label
+    required property string confirmLabel
+
+    readonly property bool armed: root.armedPowerAction === action
+    readonly property bool hot: buttonMouse.containsMouse
+    readonly property color contentColor: armed || hot ? Commons.Color.lock.text : Commons.Color.lock.placeholder
+
+    implicitWidth: content.implicitWidth + contentLeftInset + contentRightInset
+    implicitHeight: content.implicitHeight + contentTopInset + contentBottomInset
+    topPadding: 12
+    bottomPadding: 12
+    leftPadding: 16
+    rightPadding: 16
+    radius: Style.cornerRadius
+    color: Commons.Color.lock.background
+    // The resting border is painted transparent at the active one's widths,
+    // so arming changes nothing but the colour.
+    readonly property var restingBorderSpec: {
+      var w = root.activeBorderSpec.widths
+      return Border.flat("transparent", [w.top, w.right, w.bottom, w.left].join(" "))
+    }
+    borderSpec: armed ? root.activeBorderSpec : restingBorderSpec
+
+    TextMetrics {
+      id: labelMetrics
+      font.family: Style.font.family
+      font.pixelSize: Style.font.title
+      text: button.label
+    }
+
+    TextMetrics {
+      id: confirmMetrics
+      font.family: Style.font.family
+      font.pixelSize: Style.font.title
+      font.bold: true
+      text: button.confirmLabel
+    }
+
+    Row {
+      id: content
+      anchors.centerIn: parent
+      anchors.horizontalCenterOffset: (button.contentLeftInset - button.contentRightInset) / 2
+      anchors.verticalCenterOffset: (button.contentTopInset - button.contentBottomInset) / 2
+      spacing: 8
+
+      Text {
+        textFormat: Text.PlainText
+        text: button.glyph
+        color: button.contentColor
+        font.family: Style.font.family
+        font.pixelSize: Style.font.iconLarge
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        text: button.armed ? button.confirmLabel : button.label
+        width: Math.ceil(Math.max(labelMetrics.advanceWidth, labelMetrics.boundingRect.width, confirmMetrics.advanceWidth, confirmMetrics.boundingRect.width))
+        horizontalAlignment: Text.AlignHCenter
+        color: button.contentColor
+        font.family: Style.font.family
+        font.pixelSize: Style.font.title
+        font.bold: button.armed
+        anchors.verticalCenter: parent.verticalCenter
+      }
+    }
+
+    MouseArea {
+      id: buttonMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      // Hover stops at the button, so pointer movement counts as activity like
+      // movement over the background; a parked pointer on a rebuilt surface does not.
+      property var lastHoverPosition: null
+      onExited: lastHoverPosition = null
+      onPositionChanged: function(mouse) {
+        var previous = lastHoverPosition
+        lastHoverPosition = Qt.point(mouse.x, mouse.y)
+        if (previous && (previous.x !== mouse.x || previous.y !== mouse.y)) root.wakeRequested()
+      }
+      onClicked: root.requestPower(button.action)
     }
   }
 }

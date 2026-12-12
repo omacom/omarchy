@@ -20,6 +20,13 @@ Item {
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
   property bool lockRequested: false
+  // The power button armed by a first click, shared by every monitor's view.
+  property string armedPowerAction: ""
+  // The power action under way: a suspend until it has gone through, a reboot
+  // or shutdown until the session goes down.
+  property string powerAction: ""
+  property bool suspendAvailable: false
+  property bool displayBlanked: false
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
@@ -199,6 +206,8 @@ Item {
   }
 
   function resetAuthenticationState() {
+    armedPowerAction = ""
+    powerAction = ""
     enteredPassword = ""
     pendingPassword = ""
     failureMessage = ""
@@ -237,9 +246,52 @@ Item {
     Qt.callLater(function() {
       root.refreshBackground()
       root.refreshFingerprintStatus()
+      root.refreshSuspendAvailable()
     })
 
     return true
+  }
+
+  function refreshSuspendAvailable() {
+    if (!suspendCheckProc.running) suspendCheckProc.running = true
+  }
+
+  // Straight to logind, like the power key: unlike the menu's omarchy-system,
+  // this does not close the session's windows first, since whoever is at a
+  // locked machine is not the one with work open in them, and a reboot logind
+  // refuses must not leave an emptied session behind the lock. Suspend comes
+  // back to this same lock. Reboot and shutdown end the session, so the field
+  // reports them until then; nothing else can show through the lock, so a
+  // refusal is reported there too.
+  function runPowerAction(action) {
+    if (action !== "suspend" && action !== "reboot" && action !== "shutdown") return
+    if (powerAction.length > 0 || powerProcess.running) return
+    armedPowerAction = ""
+    failureMessage = ""
+    enteredPassword = ""
+    powerAction = action
+    logEvent("power-requested: " + action)
+    if (action !== "suspend") {
+      if (fingerprintPam.active) fingerprintPam.abort()
+      fingerprintAuthenticating = false
+      fingerprintReachTimer.stop()
+      fingerprintRetryTimer.stop()
+    }
+    powerProcess.action = action
+    powerProcess.running = true
+  }
+
+  function reportPowerFailure(action, detail) {
+    powerAction = ""
+    if (powerProcess.running) powerProcess.running = false
+    logEvent("power-failed: " + action + (detail ? " (" + detail + ")" : ""))
+    if (action === "suspend") failureMessage = Commons.I18n.t("lock.suspendFailed")
+    else if (action === "reboot") failureMessage = Commons.I18n.t("lock.rebootFailed")
+    else failureMessage = Commons.I18n.t("lock.shutdownFailed")
+    if (lockRequested) runWake()
+    if ((action === "reboot" || action === "shutdown") && lockRequested && sessionLock.secure && fingerprintConfigured && !fingerprintPaused) {
+      startFingerprint()
+    }
   }
 
   function finishUnlock() {
@@ -271,6 +323,7 @@ Item {
   }
 
   function runWake(delayMs) {
+    displayBlanked = false
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
@@ -313,6 +366,10 @@ Item {
   // then takes both away again if nothing else happens. The idle service
   // repeats the same request without sleeping, so the sleep has to be seen.
   function noteSleepRequested() {
+    armedPowerAction = ""
+    // A brief sleep under SLEEP_GAP_MS never trips spannedSleep, so the
+    // sleep-lock IPC call proves logind has begun the suspend.
+    if (powerAction === "suspend") powerAction = ""
     if (!lockRequested || !fingerprintPaused) return
     // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
     fingerprintResumeTimer.ticksLeft = 20
@@ -372,12 +429,15 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
+    // Whoever lit the screen again starts from an unarmed row.
+    armedPowerAction = ""
+    displayBlanked = true
     if (!blankProcess.running) blankProcess.running = true
   }
 
   function submitPassword(value) {
     var password = String(value || "")
-    if (!lockRequested || authenticatingPassword || password.length === 0) return
+    if (!lockRequested || authenticatingPassword || powerAction.length > 0 || password.length === 0) return
 
     runWake()
     pendingPassword = password
@@ -413,7 +473,7 @@ Item {
   }
 
   function startFingerprint() {
-    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused) return
+    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused || powerAction === "reboot" || powerAction === "shutdown") return
     if (fingerprintPam.active || fingerprintAuthenticating) return
 
     fingerprintAuthenticating = true
@@ -479,6 +539,11 @@ Item {
   }
 
   function handleFingerprintFinished(result) {
+    if (powerAction === "reboot" || powerAction === "shutdown") {
+      fingerprintAuthenticating = false
+      fingerprintReachTimer.stop()
+      return
+    }
     if (result === PamResult.Success && lockRequested) {
       // A match after a run of misses is the recovery too; the unlock resets
       // the streak without settling, so log it here or it leaves no trace.
@@ -548,10 +613,16 @@ Item {
         inputEnabled: root.lockRequested
         loadBackground: root.locked
         passwordText: root.enteredPassword
+        suspendAvailable: root.suspendAvailable
+        armedPowerAction: root.armedPowerAction
+        powerAction: root.powerAction
+        displayBlanked: root.displayBlanked
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
+        onArmPowerRequested: function(action) { root.armedPowerAction = action }
+        onPowerRequested: function(action) { root.runPowerAction(action) }
       }
 
     }
@@ -587,6 +658,7 @@ Item {
       inputEnabled: false
       loadBackground: root.previewVisible
       passwordText: ""
+      suspendAvailable: root.suspendAvailable
     }
 
     MouseArea {
@@ -841,6 +913,65 @@ Item {
     }
   }
 
+  // The same guards as the menu's Suspend row, asked at start so the row is
+  // whole when the lock first paints, again at each lock, and when
+  // omarchy-toggle-suspend flips the toggle.
+  Process {
+    id: suspendCheckProc
+    command: ["bash", "-c", "! omarchy-toggle-enabled suspend-off && ! omarchy-sleep-disabled"]
+    onExited: function(exitCode) {
+      root.suspendAvailable = exitCode === 0
+      // A button that has just gone cannot stay the armed one.
+      if (!root.suspendAvailable && root.armedPowerAction === "suspend") root.armedPowerAction = ""
+    }
+  }
+
+  // Never a password prompt: the polkit agent cannot show through the lock,
+  // so an action logind would ask for fails here instead of hanging. The
+  // reboot-required reminders are cleared once logind has accepted the action,
+  // so a refused action leaves them intact.
+  Process {
+    id: powerProcess
+    property string action: ""
+    command: action === "suspend"
+      ? ["systemctl", "suspend", "--no-ask-password"]
+      : ["bash", "-c", "systemctl \"$1\" --no-wall --no-ask-password || exit; omarchy-state clear 're*-required' || true", "_", action === "reboot" ? "reboot" : "poweroff"]
+    stderr: StdioCollector { id: powerStderr; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (root.powerAction !== action) return
+      if (exitCode !== 0) {
+        var err = String(powerStderr.text || "").trim().replace(/\s+/g, " ")
+        root.reportPowerFailure(action, "exit=" + exitCode + (err ? ": " + err : ""))
+      }
+    }
+  }
+
+  // systemctl returns once logind has queued the job: a suspend waits out the
+  // sleep inhibitors (up to 15 seconds here), while reboot and shutdown can
+  // take longer to stop user services. Timers stand still through a suspend,
+  // so the first tick after a resume sees the wall clock jump and clears it;
+  // a job that never takes effect (or gets cancelled) expires so the user is
+  // not locked out with disabled auth.
+  Timer {
+    id: powerWatch
+    interval: 1000
+    repeat: true
+    running: root.powerAction.length > 0
+    property int ticksLeft: 0
+    property double lastTickMs: 0
+    onRunningChanged: {
+      ticksLeft = root.powerAction === "suspend" ? 60 : 180
+      lastTickMs = Date.now()
+    }
+    onTriggered: {
+      var now = Date.now()
+      var slept = root.powerAction === "suspend" && FingerprintModel.spannedSleep(now - lastTickMs, interval)
+      lastTickMs = now
+      if (slept) root.powerAction = ""
+      else if (--ticksLeft <= 0) root.reportPowerFailure(root.powerAction, "timeout")
+    }
+  }
+
   Process {
     id: wakeProcess
     command: ["bash", "-c", "omarchy-system-wake"]
@@ -970,6 +1101,7 @@ Item {
     knownScreenCount = realScreenCount()
     refreshBackground()
     refreshFingerprintStatus()
+    refreshSuspendAvailable()
     checkStrandedLock()
   }
 
@@ -1011,9 +1143,15 @@ Item {
       })
     }
 
+    function refreshSuspend(): string {
+      root.refreshSuspendAvailable()
+      return "ok"
+    }
+
     function preview(): string {
       root.refreshBackground()
       root.refreshFingerprintStatus()
+      root.refreshSuspendAvailable()
       root.previewVisible = true
       return "ok"
     }
