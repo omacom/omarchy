@@ -22,7 +22,6 @@ Item {
   property int powerProfileSignals: 0
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
-  property bool lastOnBattery: UPower.onBattery
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -146,7 +145,7 @@ Item {
 
   function checkTopUpOnceRearm() {
     if (!topUpOnce) return
-    if (BatteryModel.shouldRearmChargeLimit(topUpOnce, UPower.displayDevice, UPower.onBattery, UPower.onBattery, UPowerDeviceState.FullyCharged))
+    if (BatteryModel.shouldRearmChargeLimit(topUpOnce, UPower.displayDevice, UPower.onBattery))
       rearmChargeLimit()
   }
 
@@ -231,15 +230,13 @@ Item {
   Connections {
     target: UPower
     function onOnBatteryChanged() {
-      var wasOnBattery = root.lastOnBattery
-      root.lastOnBattery = UPower.onBattery
       root.recordUsage(true)
       root.checkBattery()
       root.applyPowerProfile()
       root.refreshPowerProfile()
       if (root.topUpOnce) {
-        if (!wasOnBattery && UPower.onBattery) topUpRearmDebounce.restart()
-        else if (!UPower.onBattery) {
+        if (UPower.onBattery) topUpRearmDebounce.restart()
+        else {
           topUpRearmDebounce.stop()
           root.checkTopUpOnceRearm()
         }
