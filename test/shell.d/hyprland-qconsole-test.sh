@@ -11,7 +11,7 @@ require_command lua
 # base-test.sh does not set -e, so the assertions have to fail the file
 # themselves rather than leaving the pass below to run regardless.
 OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
-local rules, handlers, spawned = {}, {}, {}
+local rules, handlers, spawned, timers = {}, {}, {}, {}
 local monitor = nil
 local workspace = nil
 
@@ -20,6 +20,10 @@ hl = {
   animation = function() end,
   workspace_rule = function(rule) table.insert(rules, rule) end,
   on = function(event, callback) handlers[event] = callback end,
+  timer = function(callback, options)
+    assert(options.type == "oneshot")
+    table.insert(timers, callback)
+  end,
   get_active_monitor = function() return monitor end,
   get_workspace = function() return workspace end,
   -- workspace.windows is the tiled count here and workspace.floats the floating
@@ -51,12 +55,34 @@ end
 assert(#rules > 0, "console is ruled even before a monitor can be read")
 assert(current().workspace == "special:qconsole")
 
--- Only an empty console is seeded: one created by moving a window onto it
--- already has its app, and other workspaces are none of its business.
+local function flush_timers()
+  local pending = timers
+  timers = {}
+  for _, callback in ipairs(pending) do callback() end
+end
+
+-- Hyprland creates the destination before moving the window onto it, so even
+-- a move to the closed console initially reports is_empty.
+local moved = { name = "special:qconsole", is_empty = true }
+handlers["workspace.created"](moved)
+moved.is_empty = false
+flush_timers()
+assert(#spawned == 0, "moving a window onto the closed console does not seed it")
+
 handlers["workspace.created"]({ name = "special:qconsole", is_empty = false })
 handlers["workspace.created"]({ name = "special:scratchpad", is_empty = true })
+flush_timers()
 assert(#spawned == 0, "only an empty console is seeded")
+
+-- A workspace handle can expire before the deferred callback runs.
+local removed = { name = "special:qconsole", is_empty = true }
+handlers["workspace.created"](removed)
+removed.name, removed.is_empty = nil, nil
+flush_timers()
+assert(#spawned == 0, "a removed console is not seeded")
+
 handlers["workspace.created"]({ name = "special:qconsole", is_empty = true })
+flush_timers()
 assert(#spawned == 1 and spawned[1].cmd == "omarchy-agent --pick", "console is seeded with the default agent")
 assert(spawned[1].rules.workspace == "special:qconsole silent",
   "the seed is pinned to the console rather than trusting the spawn to inherit it")
