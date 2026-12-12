@@ -162,6 +162,7 @@ boot_state() {
 # The NVRAM entry starting a loader at a path on the ESP being reset. awk reads
 # to the end, so efibootmgr is never cut off under pipefail.
 efi_entry_for() {
+  local -x LC_ALL=C
   local path=$1 partuuid
   partuuid=$(lsblk -no PARTUUID "$esp_device" 2>/dev/null)
   [[ -n $partuuid ]] || return 0
