@@ -297,3 +297,56 @@ run_wait_camera 50
 wait "$updater_pid"
 (( sleeps > 0 && sleeps < 49 )) || fail "waits for a CCI camera to get its subdevice and stops once it does" "sleeps=$sleeps"
 pass "waits for a CCI camera to get its subdevice and stops once it does"
+
+# --- Apple CPU resume ---
+
+hook="$ROOT/default/systemd/system-sleep/apple-fast-resume"
+
+cpus="$tmpdir/apple-fast-resume/cpu"
+state="$tmpdir/apple-fast-resume/state"
+mkdir -p "$cpus"/cpu{1,2,3}
+echo 1 >"$cpus/cpu1/online"
+echo 0 >"$cpus/cpu2/online"
+echo 1 >"$cpus/cpu3/online"
+
+run_hook() {
+  OMARCHY_CPU_SYSFS="$cpus" OMARCHY_APPLE_FAST_RESUME_STATE="$state" bash "$hook" "$1" suspend
+}
+
+run_hook pre
+[[ $(<"$cpus/cpu1/online") == "0" && $(<"$cpus/cpu3/online") == "0" ]] ||
+  fail "sleep takes the online CPUs offline"
+pass "sleep takes the online CPUs offline"
+
+run_hook post
+[[ $(<"$cpus/cpu1/online") == "1" && $(<"$cpus/cpu3/online") == "1" ]] ||
+  fail "resume brings back the CPUs taken offline for sleep"
+pass "resume brings back the CPUs taken offline for sleep"
+
+[[ $(<"$cpus/cpu2/online") == "0" ]] || fail "resume leaves a CPU that was already offline off"
+pass "resume leaves a CPU that was already offline off"
+
+run_hook pre
+run_hook pre
+run_hook post
+[[ $(<"$cpus/cpu1/online") == "1" && $(<"$cpus/cpu3/online") == "1" ]] ||
+  fail "a sleep that never reached post still gets its CPUs back"
+pass "a sleep that never reached post still gets its CPUs back"
+
+OMARCHY_CPU_SYSFS="$cpus" OMARCHY_APPLE_FAST_RESUME_STATE=/dev/full bash "$hook" pre suspend 2>/dev/null
+[[ $(<"$cpus/cpu1/online") == "1" && $(<"$cpus/cpu3/online") == "1" ]] ||
+  fail "CPUs stay online if the sleep hook cannot save its recovery state"
+pass "CPUs stay online if the sleep hook cannot save its recovery state"
+
+run_hook pre
+mv "$cpus/cpu3/online" "$cpus/cpu3/offline"
+mkdir "$cpus/cpu3/online"
+run_hook post 2>/dev/null
+[[ $(<"$cpus/cpu1/online") == "1" && -f $state ]] ||
+  fail "a failed CPU restore leaves the recovery record for another attempt"
+rmdir "$cpus/cpu3/online"
+mv "$cpus/cpu3/offline" "$cpus/cpu3/online"
+run_hook post
+[[ $(<"$cpus/cpu3/online") == "1" && $(<"$cpus/cpu2/online") == "0" && ! -e $state ]] ||
+  fail "retry restores the remaining CPU and clears the recovery record"
+pass "a failed CPU restore retains its record until a later post succeeds"

@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# On the MacBookPro11,4, deep sleep resume brings the non-boot CPUs
+# back one at a time, and each can take seconds. The screen stays black for
+# 10+ seconds after the lid opens. With those CPUs offline before sleep, the
+# kernel has none to bring back, and bringing them online again after resume
+# takes milliseconds per CPU.
+#
+# Only the CPUs taken offline here come back, so a CPU someone turned off on
+# purpose stays off.
+
+cpus="${OMARCHY_CPU_SYSFS:-/sys/devices/system/cpu}"
+state="${OMARCHY_APPLE_FAST_RESUME_STATE:-/run/omarchy-apple-fast-resume}"
+
+case $1 in
+  pre)
+    # Keep earlier records until post and record each CPU before offlining it.
+    for online in "$cpus"/cpu[1-9]*/online; do
+      if [[ -f $online && $(<"$online") == "1" ]] && printf '%s\n' "$online" >>"$state"; then
+        echo 0 >"$online"
+      fi
+    done
+    ;;
+  post)
+    if [[ -f $state ]]; then
+      restore_failed=0
+      while IFS= read -r online; do
+        echo 1 >"$online" || restore_failed=1
+      done <"$state"
+      if (( ! restore_failed )); then
+        rm -f "$state"
+      fi
+    fi
+    ;;
+esac
+
+exit 0
