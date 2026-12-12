@@ -21,7 +21,7 @@ GTK and X11 apps are the exception to per-monitor scaling. They share one scale 
 
 The fix is to pick 1x for that monitor in the panel, then quit and reopen the oversized apps, since the change only reaches applications started after it. (You can close all windows at once with `Ctrl + Alt + Del`!)
 
-Once you've chosen a scale, `GDK_SCALE` follows the monitor with the lowest scale, so with two different screens, these apps come out a little small on the denser one rather than oversized on the other.
+Once you've chosen a scale, `GDK_SCALE` follows the monitor with the lowest scale. On a Hyprland with `xwayland:scale`, X11 apps then draw at that one scale and are shown at their logical size on every monitor, so they keep the same size as you move them between screens. Older Hyprland shows them pixel for pixel, so with two different screens they come out a little small on the denser one rather than oversized on the other. If you set `GDK_SCALE` yourself in `~/.config/hypr/monitors.lua`, set `xwayland:scale` to the same number behind the check shown in that file.
 
 ### Making text bigger or smaller
 
