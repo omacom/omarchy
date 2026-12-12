@@ -234,7 +234,9 @@ function centerDropTarget(candidates, box, point, vertical, source, strip) {
 
   if (axis >= start && axis <= end) {
     var inside = nearestEdge(rows.filter(function(row) { return row && row.region === "center" }), axis, vertical)
-    return inside ? inside.target : { region: "center", after: true }
+    var inBox = inside || { target: { region: "center", after: true }, distance: Math.abs(axis - (start + end) / 2) }
+    var bestInBox = nearestEmptySideEdge(rows, strip, axis, vertical, inBox)
+    return bestInBox ? bestInBox.target : null
   }
 
   var outside = nearestEdge(rows.filter(function(row) { return row && row.region !== "center" }), axis, vertical)
