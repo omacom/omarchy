@@ -6,14 +6,24 @@
 # An icon set is a directory of app icons named after the Icon= of the desktop
 # entries they are for: <icon name>.svg.tpl is drawn in the theme's colors, and
 # <icon name>.svg is used as it is. Omarchy's own sets live in icons,
-# the user's in ~/.config/omarchy/icons, and `omarchy icons set` picks the one
-# in use. A set and a theme are chosen separately: the theme only ever supplies
-# the colors, so it ships no icons of its own.
+# third-party packages and local installs may contribute drop-ins under
+# <XDG data dir>/omarchy-icons/<set>, the user's sets and overrides live in
+# ~/.config/omarchy/icons, and `omarchy icons set` picks the one in use. A set
+# and a theme are chosen separately: the theme only ever supplies the colors,
+# so it ships no icons of its own.
 #
-# A user's set with the name of a built-in one is laid over it, icon by icon, so
-# ~/.config/omarchy/icons/papercraft/<icon name>.svg.tpl redraws a single icon
-# of the default set. A set that isn't there draws nothing, which is how the
-# `original` set brings every app's own icon back.
+# Precedence is lowest to highest: system XDG data drop-ins, user XDG data
+# drop-ins, Omarchy's built-in set, and finally the user's set of the same
+# name. Thus a third-party app can ship themed icons for a set without
+# touching /usr/share/omarchy or ~/.config/omarchy, built-in icons cannot be
+# shadowed by a package, and ~/.config/omarchy/icons/papercraft/<icon>.svg.tpl
+# still overrides any single icon. The `original` set always draws nothing,
+# bringing every app's own icon back.
+#
+# With --if-changed, exit immediately when the active set, theme colors and
+# selected icon files match the last completed draw. AppLibrary uses this when
+# desktop entries change so newly installed or removed app drop-ins apply
+# without redrawing on unrelated package changes.
 #
 # This runs after the theme is on screen, so drawing icons never holds up a
 # switch. The icons render into a scratch dir and each one replaces its
@@ -29,29 +39,22 @@
 #
 # The shell watches icons.revision and redraws the icons when it changes.
 
+IF_CHANGED=false
+if [[ ${1:-} == "--if-changed" ]]; then
+  IF_CHANGED=true
+elif (( $# > 0 )); then
+  echo "Usage: omarchy-theme-set-icons [--if-changed]" >&2
+  exit 1
+fi
+
 CURRENT="$HOME/.local/state/omarchy/current"
 THEME="$CURRENT/theme"
 ICONS="$CURRENT/icons"
 MODEL_FALLBACKS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local/icons"
-LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+LINKS="$DATA_HOME/icons/hicolor/scalable/apps"
 
 shopt -s nullglob
-
-# Quick switches can start runs that overlap. One at a time, and the set and
-# theme are read once the lock is held, so the last one to run draws what is
-# current and an older choice never lands last. omarchy-icons-set writes the
-# set's name under the same lock.
-mkdir -p "$CURRENT"
-exec 7>"$CURRENT/.icons.lock"
-flock 7
-
-SET=$(omarchy-icons-current --id)
-BUILT_IN_SET="$OMARCHY_PATH/icons/$SET"
-USER_SET="$HOME/.config/omarchy/icons/$SET"
-
-scratch=$(mktemp -d "$CURRENT/.icons.XXXXXX")
-trap 'rm -rf "$scratch"' EXIT
-mkdir "$scratch/set" "$scratch/out"
 
 # Run a file command in bounded argv chunks so very large custom icon sets
 # cannot hit ARG_MAX and abort mid-sync.
@@ -66,12 +69,47 @@ run_batched() {
   printf '%s\0' "$@" | xargs -0 -r "${cmd[@]}" --
 }
 
-# The user's set goes over the built-in one of the same name. An icon is given
-# once, so the user's drawing replaces the built-in template of that name and
-# the other way around. A set cloned from a git repo holds whatever its author
-# pushed, so its symlinks, which point wherever they chose, are left out.
+# Quick switches can start runs that overlap. One at a time, and the set and
+# theme are read once the lock is held, so the last one to run draws what is
+# current and an older choice never lands last. omarchy-icons-set writes the
+# set's name under the same lock.
+mkdir -p "$CURRENT"
+exec 7>"$CURRENT/.icons.lock"
+flock 7
+
+if [[ $IF_CHANGED == "true" && ! -d $THEME ]]; then
+  exit 0
+fi
+
+SET=$(omarchy-icons-current --id)
+BUILT_IN_SET="$OMARCHY_PATH/icons/$SET"
+USER_SET="$HOME/.config/omarchy/icons/$SET"
+
+# Third-party drop-ins sit below the built-in set so a package can supply icons
+# for apps Omarchy doesn't ship without shadowing Omarchy's own drawings.
+# Original always draws nothing, so drop-ins are skipped for it.
+search_dirs=()
+if [[ $SET != "original" ]]; then
+  IFS=':' read -ra xdg_data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for (( i = ${#xdg_data_dirs[@]} - 1; i >= 0; i-- )); do
+    base=${xdg_data_dirs[$i]%/}
+    [[ $base == /* ]] || continue
+    search_dirs+=("$base/omarchy-icons/$SET")
+  done
+  user_data_home=${DATA_HOME%/}
+  if [[ $user_data_home == /* ]]; then
+    search_dirs+=("$user_data_home/omarchy-icons/$SET")
+  fi
+fi
+search_dirs+=("$BUILT_IN_SET" "$USER_SET")
+
+# Higher-precedence directories overwrite lower ones icon by icon, so a user's
+# drawing replaces a built-in or drop-in template of that name and the other way
+# around. A set cloned from a git repo holds whatever its author pushed, so its
+# symlinks, which point wherever they chose, are left out.
 declare -A selected=()
-for dir in "$BUILT_IN_SET" "$USER_SET"; do
+for dir in "${search_dirs[@]}"; do
+  [[ -d $dir ]] || continue
   for icon in "$dir"/*.svg "$dir"/*.svg.tpl; do
     [[ -f $icon ]] || continue
     [[ -L $icon && -e $dir/.git ]] && continue
@@ -80,6 +118,33 @@ for dir in "$BUILT_IN_SET" "$USER_SET"; do
     selected[$name]=$icon
   done
 done
+
+stamp=""
+if stamp_out=$(
+  set -o pipefail
+  {
+    printf 'set\t%s\n' "$SET"
+    printf 'links\t%s\n' "$LINKS"
+    if [[ -f $THEME/colors.toml ]]; then
+      printf 'colors\n'
+      cat "$THEME/colors.toml" || exit 1
+      printf '\n'
+    fi
+    if (( ${#selected[@]} > 0 )); then
+      run_batched stat -L --printf='%n\t%s\t%y\n' -- "${selected[@]}" | LC_ALL=C sort
+    fi
+  } | sha256sum
+); then
+  stamp=${stamp_out%% *}
+fi
+
+if [[ $IF_CHANGED == "true" && -n $stamp && -f $CURRENT/icons.stamp && -s $CURRENT/icons.revision && $(<"$CURRENT/icons.stamp") == "$stamp" ]]; then
+  exit 0
+fi
+
+scratch=$(mktemp -d "$CURRENT/.icons.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+mkdir "$scratch/set" "$scratch/out"
 
 run_batched cp -t "$scratch/set" -- "${selected[@]}" || exit 1
 
@@ -132,6 +197,11 @@ if [[ -r $CURRENT/icons.revision ]]; then
 fi
 if (( links_changed )); then
   links_rev=$draw_rev
+fi
+
+if [[ -n $stamp ]]; then
+  printf '%s\n' "$stamp" >"$scratch/icons.stamp"
+  mv -f "$scratch/icons.stamp" "$CURRENT/icons.stamp"
 fi
 
 printf '%s\t%s\n' "$draw_rev" "$links_rev" >"$CURRENT/icons.revision"

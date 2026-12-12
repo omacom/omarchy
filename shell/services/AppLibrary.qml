@@ -29,6 +29,7 @@ Item {
   property var pendingIconIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
+  property bool iconSetSyncQueued: false
   property bool deferStartupScans: false
   property bool startupScansStarted: false
 
@@ -117,6 +118,12 @@ Item {
   function refreshIcons() {
     if (iconIndexScan.running) root.iconRescanQueued = true
     else iconIndexScan.running = true
+  }
+
+  function syncIconSet() {
+    if (!root.omarchyPath) return
+    if (iconSetSync.running) root.iconSetSyncQueued = true
+    else iconSetSync.running = true
   }
 
   function refreshDesktopEntries() {
@@ -359,12 +366,26 @@ Item {
     onExited: root.versions = root.pendingVersions
   }
 
+  Process {
+    id: iconSetSync
+    command: [root.omarchyPath + "/bin/omarchy-theme-set-icons", "--if-changed"]
+    onExited: {
+      if (root.iconSetSyncQueued) {
+        root.iconSetSyncQueued = false
+        running = true
+      }
+    }
+  }
+
   // Coalesces bursts of app-list changes (a package install touches many
-  // entries) into a single rescan.
+  // entries) into a single rescan and icon-set sync.
   Timer {
     id: iconIndexDebounce
     interval: 750
-    onTriggered: root.refreshIcons()
+    onTriggered: {
+      root.refreshIcons()
+      root.syncIconSet()
+    }
   }
 
   FileView {
@@ -453,6 +474,7 @@ Item {
     startupScansStarted = true
     if (!desktopEntryScan.running) desktopEntryScan.running = true
     if (!iconIndexScan.running) iconIndexScan.running = true
+    root.syncIconSet()
   }
 
   onDeferStartupScansChanged: {
