@@ -280,6 +280,11 @@ ShellRoot {
 
   Item { id: host }
 
+  // A bar object with no barSize, as a plugin may hand a popup or panel.
+  QtObject { id: sizelessBar; property string position: "top" }
+  PopupCard { anchorItem: host; bar: sizelessBar }
+  KeyboardPanel { anchorItem: host; bar: sizelessBar; visible: false }
+
   PanelWindow {
     id: mediaWindow
     visible: true
@@ -365,6 +370,7 @@ ShellRoot {
   QtObject {
     id: fakeBar
     property bool vertical: false
+    property string position: vertical ? "left" : "top"
     property bool barHidden: false
     property bool sessionLocked: false
     property int barSize: 26
