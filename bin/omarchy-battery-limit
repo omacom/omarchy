@@ -49,25 +49,38 @@ for path in "${battery_paths[@]}"; do
   supported_batteries+=("$path")
 done
 
+# The kernel's end threshold is the ground truth where it exists: UPower reports
+# a threshold as enabled even when the driver refused the values it wrote (it
+# pairs a start read from sysfs with the hwdb end, which can leave start above
+# end). Use UPower's flag when no usable sysfs reading is available.
+threshold_enabled() {
+  local path=$1 native end_file sysfs_end
+  native=$(upower_prop "$path" NativePath || true)
+  end_file=$power_supply_path/$native/charge_control_end_threshold
+
+  if [[ -n $native && -r $end_file ]] &&
+     { sysfs_end=$(<"$end_file"); } 2>/dev/null &&
+     [[ $sysfs_end =~ ^([0-9]{1,2}|100)$ ]]; then
+    if (( 10#$sysfs_end > 0 && 10#$sysfs_end < 100 )); then
+      printf 'true\n'
+    else
+      printf 'false\n'
+    fi
+  else
+    upower_prop "$path" ChargeThresholdEnabled
+  fi
+}
+
 effective_state() {
   if (( ${#supported_batteries[@]} == 0 )); then
     printf 'unsupported\n'
     return 0
   fi
 
-  local enabled_count=0 path enabled native sysfs_end
+  local enabled_count=0 path
   for path in "${supported_batteries[@]}"; do
-    enabled=$(upower_prop "$path" ChargeThresholdEnabled || echo "false")
-    if [[ $enabled == "true" ]]; then
-      (( enabled_count++ ))
-    else
-      native=$(upower_prop "$path" NativePath || true)
-      if [[ -n $native && -r $power_supply_path/$native/charge_control_end_threshold ]]; then
-        sysfs_end=$(<"$power_supply_path/$native/charge_control_end_threshold")
-        if [[ $sysfs_end =~ ^[0-9]+$ ]] && (( sysfs_end > 0 && sysfs_end < 100 )); then
-          (( enabled_count++ ))
-        fi
-      fi
+    if [[ $(threshold_enabled "$path") == "true" ]]; then
+      (( ++enabled_count ))
     fi
   done
 
@@ -91,9 +104,9 @@ apply_threshold() {
 
   for path in "${supported_batteries[@]}"; do
     busctl call org.freedesktop.UPower "$path" org.freedesktop.UPower.Device EnableChargeThreshold b "$want" >/dev/null
-    actual=$(upower_prop "$path" ChargeThresholdEnabled || echo "")
+    actual=$(threshold_enabled "$path") || actual=""
     if [[ $actual != "$want" ]]; then
-      echo "UPower did not apply charge threshold ($want) on $path (got: ${actual:-unknown})." >&2
+      echo "Charge threshold ($want) did not take effect on $path." >&2
       exit 1
     fi
   done
