@@ -55,6 +55,10 @@ if [[ $1 == "list" ]]; then
     exit 1
   fi
 
+  printf 'WARN: Detected a non-UTF-8 locale.\n'
+  dead_color=''
+  [[ -n ${NO_COLOR:-} ]] || dead_color=$'\033[90m'
+
   for lock in "${OMARCHY_TEST_QS_RUNTIME:-}"/quickshell/by-id/*/instance.lock; do
     read -r config pid 2>/dev/null <"$lock" || continue
     [[ " $* " == *" -p $config "* ]] || continue
@@ -62,7 +66,7 @@ if [[ $1 == "list" ]]; then
     if kill -0 "$pid" 2>/dev/null; then
       printf 'Instance %s:\n' "${id##*/}"
     elif [[ $* == *--show-dead* ]]; then
-      printf 'Instance %s (dead):\n' "${id##*/}"
+      printf '%sInstance %s (dead):\n' "$dead_color" "${id##*/}"
     fi
   done
   exit 0
@@ -151,7 +155,7 @@ launch_shell() {
   : >"$cover_env_log"
   : >"$qs_seen"
 
-  PATH="$fake_bin:$PATH" \
+  env -u NO_COLOR PATH="$fake_bin:$PATH" \
   HOME="$launch_home" \
   XDG_RUNTIME_DIR="$launch_runtime" \
   OMARCHY_PATH="$shell_root" \
