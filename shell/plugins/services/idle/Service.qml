@@ -27,6 +27,68 @@ Item {
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited
+  // Authentication services are deliberately absent from PluginShellApi.
+  // Only a recent, successful lock IPC response may authorize the input guard.
+  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property bool lockActive: true
+  property double lockCheckedAt: 0
+  property double lockProbeStartedAt: 0
+  readonly property int lockStatusMaxAge: 1000
+  // Lock polling runs only while an Amiga session is starting or on screen,
+  // so the idle shell spawns nothing when Amiga is unused.
+  property bool amigaWatching: false
+  property double amigaTouchedAt: 0
+  readonly property int amigaWatchGrace: 5000
+  property bool amigaControlKeySeen: false
+
+  function invalidateLockStatus() {
+    root.lockActive = true
+    root.lockCheckedAt = 0
+    amigaScreensaver.dismiss()
+  }
+
+  function lockStatusAllowsAmiga() {
+    var age = Date.now() - root.lockCheckedAt
+    if (root.lockActive || root.lockCheckedAt <= 0 || age < 0 || age >= root.lockStatusMaxAge) {
+      root.invalidateLockStatus()
+      return false
+    }
+    return true
+  }
+
+  function refreshLockStatus() {
+    if (lockStatusProbe.running) return
+    root.lockProbeStartedAt = Date.now()
+    lockStatusProbe.outputReady = false
+    lockStatusProbe.exitReady = false
+    lockStatusProbe.running = true
+  }
+
+  function acceptLockStatus(text, exitCode, exitStatus) {
+    // Age from request start, not completion: delayed replies cannot renew a lease.
+    var age = Date.now() - root.lockProbeStartedAt
+    if (exitCode !== 0 || exitStatus !== 0 || String(text).trim() !== "false"
+        || age < 0 || age >= root.lockStatusMaxAge) {
+      root.invalidateLockStatus()
+      return
+    }
+    root.lockCheckedAt = root.lockProbeStartedAt
+    root.lockActive = false
+  }
+
+  function watchAmiga() {
+    root.amigaTouchedAt = Date.now()
+    if (root.amigaWatching) return
+    root.amigaWatching = true
+    root.refreshLockStatus()
+  }
+
+  function settleAmigaWatch() {
+    var quiet = Date.now() - root.amigaTouchedAt
+    if (amigaScreensaver.open || (quiet >= 0 && quiet < root.amigaWatchGrace)) return
+    root.amigaWatching = false
+    root.invalidateLockStatus()
+  }
 
   // A retimed IdleMonitor can reuse its notification's address and never rebind isIdle; pulsing it off sends the pointer through null.
   // While idle that pulse would read as the user coming back, so retiming waits until they have.
@@ -89,12 +151,16 @@ Item {
   }
 
   function lockSystem(reason) {
+    root.invalidateLockStatus()
+    root.lockProbeStartedAt = 0 // Reject any unlocked reply already in flight.
     logEvent("lock-system", reason || "requested")
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    amigaActivityStopTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.amigaControlKeySeen = false
     runProcess(lockProcess, "lock", "omarchy-system-lock")
   }
 
@@ -107,6 +173,8 @@ Item {
     logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
+    root.amigaControlKeySeen = false
+    amigaActivityStopTimer.stop()
 
     // Set this cycle's deadlines once: a bound interval would restart a pending
     // timer from the moment shell.json changes, locking early or late.
@@ -132,11 +200,25 @@ Item {
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    amigaActivityStopTimer.stop()
 
     if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.amigaControlKeySeen = false
+  }
+
+  function handleAmigaControlKey() {
+    if (!amigaScreensaver.open) return
+    root.amigaControlKeySeen = true
+    amigaActivityStopTimer.stop()
+  }
+
+  function confirmUserReturned() {
+    if (!root.idleEnabled || !root.idledThisCycle || idleMonitor.isIdle) return
+    if (amigaScreensaver.open && root.amigaControlKeySeen) return
+    userReturned()
   }
 
   function handleActiveSignal() {
@@ -149,11 +231,21 @@ Item {
       return
     }
 
+    if (amigaScreensaver.open) {
+      if (root.amigaControlKeySeen) {
+        logEvent("idle-monitor-active", "amiga control key")
+        return
+      }
+      amigaActivityStopTimer.restart()
+      return
+    }
+
     userReturned()
   }
 
   function userReturned() {
     // Input the screensaver never sees (a bound media key, a touchscreen) still means the user is back.
+    if (amigaScreensaver.open) amigaScreensaver.dismiss("activity")
     if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
     cancelIdleCycle("activity")
   }
@@ -169,8 +261,11 @@ Item {
     logEvent("idle-monitor", idleMonitor.isIdle ? "idle" : "active")
     if (!root.idleEnabled || !root.idleTimersEnabled) return
 
-    if (idleMonitor.isIdle) startIdleCycle()
-    else handleActiveSignal()
+    if (idleMonitor.isIdle) {
+      root.amigaControlKeySeen = false
+      amigaActivityStopTimer.stop()
+      startIdleCycle()
+    } else handleActiveSignal()
   }
 
   function statusJson() {
@@ -259,6 +354,7 @@ Item {
 
   onAppInhibitedChanged: {
     if (appInhibited) {
+      if (amigaScreensaver.open) amigaScreensaver.dismiss("app-inhibit")
       if (screensaverProcess.running) screensaverProcess.running = false
       if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
       cancelIdleCycle("app-inhibit")
@@ -298,8 +394,13 @@ Item {
     onTriggered: {
       if (!root.idleEnabled || !root.idledThisCycle || !root.lockEnabled) return
       // A deadline inside the launch grace must not lock a user who is already back.
-      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
-      else root.lockSystem("lock-timeout")
+      // A classified Amiga control key keeps the session idle and still locks on deadline.
+      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle
+          && !(amigaScreensaver.open && root.amigaControlKeySeen)) {
+        root.userReturned()
+      } else {
+        root.lockSystem("lock-timeout")
+      }
     }
   }
 
@@ -308,7 +409,64 @@ Item {
     interval: 3000
     repeat: false
     onTriggered: {
-      if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) root.userReturned()
+      if (!root.idleEnabled || !root.idledThisCycle || !root.screensaverStartedThisCycle || idleMonitor.isIdle) return
+      if (amigaScreensaver.open) {
+        if (!root.amigaControlKeySeen) amigaActivityStopTimer.restart()
+      } else {
+        root.userReturned()
+      }
+    }
+  }
+
+  Timer {
+    id: amigaActivityStopTimer
+    interval: 50
+    repeat: false
+    onTriggered: root.confirmUserReturned()
+  }
+
+  Timer {
+    interval: 250
+    running: root.amigaWatching
+    repeat: true
+    onTriggered: {
+      root.settleAmigaWatch()
+      if (root.amigaWatching) root.refreshLockStatus()
+    }
+  }
+
+  Timer {
+    interval: 100
+    running: root.amigaWatching
+    repeat: true
+    onTriggered: root.lockStatusAllowsAmiga()
+  }
+
+  Process {
+    id: lockStatusProbe
+    // Bound the whole canonical IPC helper, including any nested qs process.
+    command: ["timeout", "--kill-after=0.2s", "0.8s", root.omarchyPath + "/bin/omarchy-shell", "lock", "isLocked"]
+    property bool outputReady: false
+    property bool exitReady: false
+    property int resultCode: -1
+    property int resultStatus: -1
+    function finish() {
+      if (outputReady && exitReady)
+        root.acceptLockStatus(lockStatusOutput.text, resultCode, resultStatus)
+    }
+    stdout: StdioCollector {
+      id: lockStatusOutput
+      waitForEnd: true
+      onStreamFinished: {
+        lockStatusProbe.outputReady = true
+        lockStatusProbe.finish()
+      }
+    }
+    onExited: function(exitCode, exitStatus) {
+      resultCode = exitCode
+      resultStatus = exitStatus
+      exitReady = true
+      finish()
     }
   }
 
@@ -392,8 +550,73 @@ Item {
     refreshStayAwakeState()
   }
 
+  // The controller runs inside screensaverProcess for the whole Amiga session,
+  // so its exit drives the same dismissal path as the native screensaver.
+  AmigaScreensaver {
+    id: amigaScreensaver
+    onControlKey: root.handleAmigaControlKey()
+    onClosed: {
+      root.amigaControlKeySeen = false
+      amigaActivityStopTimer.stop()
+    }
+  }
+
   ShellIpc {
     target: "idle"
+
+    function amigaRuntime(userPrefix: bool): string {
+      var directory = userPrefix ? root.home + "/.local/lib" : "/usr/lib"
+      return amigaScreensaver.configure("file://" + directory + "/omarchy-amiga-runtime/guard/Guard.qml")
+    }
+
+    function amigaBegin(owner: string, monitor: string): string {
+      root.watchAmiga()
+      if (!root.lockStatusAllowsAmiga()) {
+        root.refreshLockStatus()
+        return "locked"
+      }
+      return amigaScreensaver.begin(owner, monitor)
+    }
+
+    function amigaPoll(owner: string): string {
+      root.watchAmiga()
+      if (!root.lockStatusAllowsAmiga()) return "closed"
+      return amigaScreensaver.poll(owner)
+    }
+
+    function amigaPresent(owner: string, monitor: string, appId: string, title: string): string {
+      root.watchAmiga()
+      if (!root.lockStatusAllowsAmiga()) return "closed"
+      return amigaScreensaver.present(owner, monitor, appId, title)
+    }
+
+    function amigaCommit(owner: string): string {
+      root.watchAmiga()
+      if (!root.lockStatusAllowsAmiga()) return "closed"
+      return amigaScreensaver.commit(owner)
+    }
+
+    function amigaDirect(owner: string): string {
+      root.watchAmiga()
+      if (!root.lockStatusAllowsAmiga()) return "closed"
+      return amigaScreensaver.direct(owner)
+    }
+
+    function amigaAudioApplied(owner: string, revision: int, muted: bool): string {
+      root.watchAmiga()
+      if (!root.lockStatusAllowsAmiga()) return "closed"
+      return amigaScreensaver.audioApplied(owner, revision, muted)
+    }
+
+    function amigaCover(owner: string): string {
+      root.watchAmiga()
+      if (!root.lockStatusAllowsAmiga()) return "closed"
+      return amigaScreensaver.cover(owner)
+    }
+
+    function amigaEnd(owner: string): string {
+      return amigaScreensaver.end(owner)
+    }
 
     function status(): string {
       return root.statusJson()
