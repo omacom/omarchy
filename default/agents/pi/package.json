@@ -8,7 +8,8 @@
       "./extensions/web-fetch.ts",
       "./extensions/web-search.ts",
       "./extensions/backdrop.ts",
-      "./extensions/footer.ts"
+      "./extensions/footer.ts",
+      "./extensions/activity.ts"
     ],
     "changelogPath": ""
   }

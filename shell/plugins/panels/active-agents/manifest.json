@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.active-agents",
+  "name": "Active Agents",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "license": "MIT",
+  "description": "Live running coding agent sessions, sleep-inhibit status, and one-click jump to window or pane.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Active Agents",
+    "description": "Shows running coding agents next to the indicators, inhibits sleep while working, and jumps to any session on click.",
+    "category": "AI",
+    "allowMultiple": false,
+    "defaultSection": "centerBegin",
+    "defaults": {},
+    "schema": []
+  }
+}

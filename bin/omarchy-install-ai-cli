@@ -99,5 +99,6 @@ installed >/dev/null || exit 1
 # session.
 omarchy-agent-account-dispatch "$agent"
 omarchy-agent-integrate-herdr "$agent"
+omarchy-agent-integrate-state "$agent"
 omarchy-agent-launcher "$agent" || true
 omarchy-agent-instructions "$agent" >/dev/null || true

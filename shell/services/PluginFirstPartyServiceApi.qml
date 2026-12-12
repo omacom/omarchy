@@ -13,6 +13,12 @@ QtObject {
   property var sourcePlayers: []
   property bool active: false
   property var peers: []
+  property var sessions: []
+  property int workingCount: 0
+  property int blockedCount: 0
+  property int doneCount: 0
+  property int activeCount: 0
+  property bool inhibitingSleep: false
 
   property var _setIdleEnabled: null
   property var _setNightlight: null
@@ -21,6 +27,7 @@ QtObject {
   property var _playerKey: null
   property var _selectPlayer: null
   property var _refresh: null
+  property var _focusSession: null
 
   function setIdleEnabled(value) {
     if (serviceId === "omarchy.idle" && _setIdleEnabled) _setIdleEnabled(!!value)
@@ -49,5 +56,9 @@ QtObject {
 
   function refresh() {
     if (serviceId === "omarchy.remote-session" && _refresh) _refresh()
+  }
+
+  function focusSession(sessionId) {
+    if (serviceId === "omarchy.agent-activity" && _focusSession) _focusSession(String(sessionId || ""))
   }
 }
