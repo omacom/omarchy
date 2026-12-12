@@ -54,6 +54,58 @@ Item {
   function ping() { return "ok" }
 
   property string fontFamily: Style.font.menuFamily
+  // Match the px-to-pt mapping in bin/omarchy-display-text-size.
+  readonly property real terminalFontPointSize: Math.round(Style.font.baseSize * 9 / 12)
+  readonly property var fontPreviewSamples: [
+    "Aa Bb 0123456789 {} [] -> !=",
+    'puts [1, 2, 3].map { |n| n * 2 }',
+    'let nums: Vec<_> = (1..=3).collect();',
+    'const greet = (name: string) => `Hi ${name}`;',
+    'fmt.Println("Hello, world!")',
+    '$name = "world"; echo "Hello, $name!";',
+    'std::cout << "Hello, world!" << std::endl;',
+    'System.out.println("Hello, world!");'
+  ]
+  property int fontPreviewIndex: 0
+  property int fontPreviewPreviousIndex: 0
+  property real fontPreviewProgress: 1
+
+  NumberAnimation {
+    id: fontPreviewTransition
+    target: root
+    property: "fontPreviewProgress"
+    from: 0
+    to: 1
+    duration: Style.duration(220)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
+  }
+
+  // One clock keeps every font row on the same sample, even while scrolling.
+  Timer {
+    interval: 3000
+    repeat: true
+    running: root.opened && !root.dmenuActive
+      && (root.activeMenu === "appearance.font" || root.activeMenu === "install.style.font")
+    onRunningChanged: {
+      fontPreviewTransition.stop()
+      root.fontPreviewIndex = 0
+      root.fontPreviewPreviousIndex = 0
+      root.fontPreviewProgress = 1
+    }
+    onTriggered: {
+      root.fontPreviewPreviousIndex = root.fontPreviewIndex
+      root.fontPreviewIndex = (root.fontPreviewIndex + 1) % root.fontPreviewSamples.length
+      fontPreviewTransition.restart()
+    }
+  }
+
+  FontMetrics {
+    id: terminalFontMetrics
+    font.family: root.fontFamily
+    font.pointSize: root.terminalFontPointSize
+  }
+
   // JSONC menu definitions. The shell parses both at startup and merges
   // the user file on top of the defaults, so the keybind → IPC → visible
   // path doesn't have to shell out to bash + jq on every open.
@@ -150,7 +202,7 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
+  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "install.style.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
@@ -193,6 +245,18 @@ Item {
     Util.execDetached(command)
   }
 
+  // Line height of each preview font as its row renders it, keyed by the menu's
+  // previewFont. Reassigned whole so the card height, which sums row heights
+  // from the model rather than the delegates, re-evaluates.
+  property var previewLineHeights: ({})
+
+  function notePreviewLineHeight(previewFont, height) {
+    if (!previewFont || !(height > 0) || root.previewLineHeights[previewFont] === height) return
+    var next = Object.assign({}, root.previewLineHeights)
+    next[previewFont] = height
+    root.previewLineHeights = next
+  }
+
   function isSnapshotRow(itemId) {
     var entry = root.item(itemId)
     return !!(entry && entry.snapshotTitle)
@@ -202,8 +266,17 @@ Item {
     return !!detail && (root.filterText || root.dmenuActive || root.isSnapshotRow(itemId))
   }
 
-  function rowHeightForDetail(itemId, detail) {
-    return root.showsDetail(itemId, detail) ? root.detailRowHeight : root.baseRowHeight
+  function rowHeightForDetail(itemId, detail, previewFont) {
+    var showDetail = root.showsDetail(itemId, detail)
+    if (previewFont) {
+      // Rows report the line height of the family they actually render (the
+      // loaded specimen, or the menu font while it is unavailable); until a
+      // row has, assume the menu font.
+      var lineHeight = root.previewLineHeights[previewFont] || terminalFontMetrics.height
+      return Math.max(root.baseRowHeight, Math.ceil(lineHeight * 2 + Style.space(3) + Style.spacing.rowPaddingX * 2))
+        + (showDetail ? Style.font.caption + Style.space(3) : 0)
+    }
+    return showDetail ? root.detailRowHeight : root.baseRowHeight
   }
 
   // Height the card can devote to rows before running off the screen — or
@@ -249,7 +322,7 @@ Item {
       var row = rows[i]
       if (i > 0) total += root.rowSpacing
       if (row.section === "drilldown" && previousSection !== "drilldown") total += root.dividerHeight
-      total += root.rowHeightForDetail(row.itemId, row.detail)
+      total += root.rowHeightForDetail(row.itemId, row.detail, row.previewFont)
       previousSection = row.section
       totals.push(total)
     }
@@ -358,6 +431,7 @@ Item {
       script: "current=$(omarchy-font-current 2>/dev/null); omarchy-font-list 2>/dev/null | while read -r f; do [[ -z $f ]] && continue; printf '%s\\t%s\\t%s\\n' \"$f\" \"$f\" \"$current\"; done",
       icon: "",
       volatile: true,
+      previewFontFor: function(value) { return value },
       actionFor: function(value) { return "omarchy-font-set " + Util.shellQuote(value) }
     },
     "power-profiles": {
@@ -498,6 +572,8 @@ Item {
         parent: menuId,
         kind: "action",
         icon: (value === current) ? "✓" : (spec.icon || ""),
+        previewFont: spec.previewFontFor ? spec.previewFontFor(value) : "",
+        previewFontFile: "",
         label: label,
         title: "",
         target: "",
@@ -692,6 +768,7 @@ Item {
     if (root.dmenuMultiple && root.dmenuOnChange.length === 0) {
       rows.push({
         itemId: "dmenu.apply", disabled: false, kind: "dmenu", icon: "", iconFont: "",
+        previewFont: "", previewFontFile: "",
         appIcon: "", appId: "", label: Commons.I18n.t("common.apply"), target: "",
         detail: Commons.I18n.tn("menu.selectedCount", root.dmenuSelected.length).arg(Commons.I18n.formatNumber(root.dmenuSelected.length)), path: "", childCount: 0,
         action: "", provider: "", score: -1, section: ""
@@ -715,6 +792,8 @@ Item {
         kind: "dmenu",
         icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
         iconFont: "",
+        previewFont: "",
+        previewFontFile: "",
         appIcon: "",
         appId: "",
         label: label,
@@ -1712,6 +1791,8 @@ Item {
               required property string kind
               required property string icon
               required property string iconFont
+              required property string previewFont
+              required property string previewFontFile
               required property string appIcon
               required property string appId
               required property string label
@@ -1725,9 +1806,30 @@ Item {
               readonly property bool hasCursor: root.cursorActive && row.index === root.selectedIndex
               readonly property bool isApp: row.kind === "app"
               readonly property bool hasIcon: row.icon.length > 0 || row.isApp
+              readonly property bool hasPreview: row.previewFont.length > 0
+              readonly property bool previewReady: row.previewFontFile.length > 0
+                ? previewLoader.status === FontLoader.Ready
+                : row.hasPreview && Qt.fontFamilies().indexOf(row.previewFont) >= 0
+              readonly property string previewFamily: row.previewReady
+                ? (row.previewFontFile.length > 0 ? previewLoader.name : row.previewFont) : root.fontFamily
+
+              FontLoader {
+                id: previewLoader
+                source: row.previewFontFile ? root.omarchyPath + "/" + row.previewFontFile : ""
+              }
+
+              FontMetrics {
+                id: previewMetrics
+                font.family: row.previewFamily
+                font.pointSize: root.terminalFontPointSize
+              }
+
+              readonly property real previewLineHeight: previewMetrics.height
+              onPreviewLineHeightChanged: if (row.hasPreview) root.notePreviewLineHeight(row.previewFont, row.previewLineHeight)
+              Component.onCompleted: if (row.hasPreview) root.notePreviewLineHeight(row.previewFont, row.previewLineHeight)
 
               width: ListView.view.width
-              height: root.rowHeightForDetail(row.itemId, row.detail)
+              height: root.rowHeightForDetail(row.itemId, row.detail, row.previewFont)
               // Faded: the row is here to say the software is already
               // installed, not to be picked.
               opacity: row.disabled ? 0.4 : 1
@@ -1812,10 +1914,26 @@ Item {
                   width: parent.width
                   text: row.altVariant ? root.labelFor(row.altVariant) : row.label
                   color: row.hasCursor ? root.selectedText : root.foreground
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.heading
-                  font.weight: Font.Medium
+                  font: row.hasPreview
+                    ? Qt.font({ family: row.previewFamily, pointSize: root.terminalFontPointSize, weight: Font.Normal })
+                    : Qt.font({ family: root.fontFamily, pixelSize: Style.font.heading, weight: Font.Medium })
                   elide: Text.ElideRight
+                }
+
+                FontPreview {
+                  width: parent.width
+                  height: implicitHeight
+                  visible: row.hasPreview
+                  text: row.previewReady ? root.fontPreviewSamples[root.fontPreviewIndex] : Commons.I18n.t("menu.previewUnavailable")
+                  previousText: row.previewReady ? root.fontPreviewSamples[root.fontPreviewPreviousIndex] : Commons.I18n.t("menu.previewUnavailable")
+                  progress: row.previewReady ? root.fontPreviewProgress : 1
+                  syntaxColors: Commons.Color.syntax
+                  syntaxEnabled: row.previewReady && root.fontPreviewIndex > 0
+                  previousSyntaxEnabled: row.previewReady && root.fontPreviewPreviousIndex > 0
+                  color: root.foreground
+                  opacity: 0.75
+                  fontFamily: row.previewFamily
+                  pointSize: root.terminalFontPointSize
                 }
 
                 Text {
