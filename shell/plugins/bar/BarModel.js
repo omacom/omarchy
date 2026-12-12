@@ -190,20 +190,20 @@ function nearestEmptySideEdge(rows, strip, axis, vertical, best) {
   if (!isFinite(stripStart) || !isFinite(stripEnd)) return best
 
   if (!hasRegion(rows, "left")) {
-    var leftDistance = Math.abs(axis - stripStart)
+    var leftDistance = Math.max(0, axis - stripStart)
     if (!best || leftDistance < best.distance)
       best = { target: { region: "left", after: false }, distance: leftDistance }
   }
   if (!hasRegion(rows, "right")) {
-    var rightDistance = Math.abs(axis - stripEnd)
+    var rightDistance = Math.max(0, stripEnd - axis)
     if (!best || rightDistance < best.distance)
       best = { target: { region: "right", after: true }, distance: rightDistance }
   }
   return best
 }
 
-// nearestDropTarget for a bar that draws the center box, given as where a
-// drop lands in it ({ x, y, width, height }, centerDropZone). Over the box, a
+// nearestDropTarget for a bar that draws the center box ({ x, y, width,
+// height, reach }), whose drop zone covers at least reach along the bar. Over the box, a
 // drop lands among the widgets it holds, or in it when it holds none. Off it,
 // those widgets are out of reach, and the box's outer edges stand for the
 // inner ends of centerBegin and centerEnd, which may be empty. When `strip`
@@ -225,8 +225,9 @@ function centerDropTarget(candidates, box, point, vertical, source, strip) {
     var bestNoBox = nearestEmptySideEdge(rows, strip, axis, vertical, nearestEdge(rows, axis, vertical))
     return bestNoBox ? bestNoBox.target : null
   }
-  var start = Number(vertical ? box.y : box.x)
-  var end = start + Number(vertical ? box.height : box.width)
+  var zone = centerDropZone(box, box.reach, vertical)
+  var start = Number(vertical ? zone.y : zone.x)
+  var end = start + Number(vertical ? zone.height : zone.width)
   if (!isFinite(axis) || !isFinite(start) || !isFinite(end)) return null
 
   var own = ownRoomTarget(rows, axis, vertical, source)
@@ -234,9 +235,12 @@ function centerDropTarget(candidates, box, point, vertical, source, strip) {
 
   if (axis >= start && axis <= end) {
     var inside = nearestEdge(rows.filter(function(row) { return row && row.region === "center" }), axis, vertical)
-    var inBox = inside || { target: { region: "center", after: true }, distance: Math.abs(axis - (start + end) / 2) }
-    var bestInBox = nearestEmptySideEdge(rows, strip, axis, vertical, inBox)
-    return bestInBox ? bestInBox.target : null
+    // The visible box, including the room a drag just opened, takes priority over an empty side.
+    var boxStart = Number(vertical ? box.y : box.x)
+    var boxEnd = boxStart + Number(vertical ? box.height : box.width)
+    var distance = Math.max(0, boxStart - axis, axis - boxEnd)
+    var target = inside ? inside.target : { region: "center", after: true }
+    return nearestEmptySideEdge(rows, strip, axis, vertical, { target: target, distance: distance }).target
   }
 
   var outside = nearestEdge(rows.filter(function(row) { return row && row.region !== "center" }), axis, vertical)

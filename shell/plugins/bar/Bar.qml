@@ -546,16 +546,13 @@ Item {
     return null
   }
 
-  // Where a drop lands in the box, in scene coordinates. During a drag it
-  // takes in any room the box has opened for the dragged widget, so a drop
-  // that lands in the box keeps landing there until the pointer leaves that
-  // room, and it reaches the bar's thickness at least, so an empty box,
-  // which takes no room, can still be hit.
-  function centerBoxDropRect(box) {
+  // The center box in scene coordinates, including the room it opens during a drag.
+  // Its drop zone reaches at least the bar's thickness so an empty box can still be hit.
+  function centerBoxRect(box) {
     if (!box) return null
     try {
       var point = box.mapToItem(null, 0, 0)
-      return BarModel.centerDropZone({ x: point.x, y: point.y, width: box.width, height: box.height }, box.crossSize, root.vertical)
+      return { x: point.x, y: point.y, width: box.width, height: box.height, reach: box.crossSize }
     } catch (e) {
       return null
     }
@@ -1114,7 +1111,7 @@ Item {
     if (drawer) return drawer
     var onBar = candidates.filter(function(row) { return row.region !== "tray" })
     var box = sourceWindow ? root.centerBoxFor(sourceWindow) : null
-    return BarModel.centerDropTarget(onBar, root.centerBoxDropRect(box), scenePoint, root.vertical, sourceSlot, root.barStripDropRect(sourceWindow))
+    return BarModel.centerDropTarget(onBar, root.centerBoxRect(box), scenePoint, root.vertical, sourceSlot, root.barStripDropRect(sourceWindow))
   }
 
   // Where a drop lands in the tray's drawer section on a bar surface, in

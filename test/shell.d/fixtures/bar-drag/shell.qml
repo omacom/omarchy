@@ -86,7 +86,7 @@ ShellRoot {
 
   function pointAtScene(x, y) {
     var point = held.mapFromItem(null, x, y)
-    tc.mouseMove(held, point.x, point.y)
+    tc.mouseMove(held, point.x, point.y, -1, Qt.LeftButton)
   }
 
   function letGoAtScene(x, y) {
@@ -337,8 +337,8 @@ ShellRoot {
         host.mutateShellConfig(function(config) { config.bar.layout.right = [] })
       }, 300],
       [function() { root.lift(root.slotOf("test.a", "left")) }, 180],
-      [function() { root.pointAtScene(root.surface.width - 12, root.surface.height / 2) }, 180],
-      [function() { root.letGoAtScene(root.surface.width - 12, root.surface.height / 2) }, 400],
+      [function() { root.pointAtScene(root.surface.width - 4, root.surface.height / 2) }, 180],
+      [function() { root.letGoAtScene(root.surface.width - 4, root.surface.height / 2) }, 400],
       [function() {
         root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.a"]), "a widget dragged to the end edge lands in an empty right section: " + JSON.stringify(root.ids("right")))
       }, 100]

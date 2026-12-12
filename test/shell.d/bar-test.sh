@@ -243,14 +243,19 @@ assertDeepEqual(bar.centerDropTarget([notchClock], notchBox, { x: 991 }, false, 
 assertDeepEqual(bar.centerDropTarget([notchClock], notchBox, { x: 989 }, false, null, strip), { region: 'centerEnd', after: false }, 'on a notched bar, a drop on the center side of the seam lands in centerEnd')
 // On a notched bar with empty center, centerEnd, and right, centerDropZone
 // expands past stripEnd; right-edge drops still land in right rather than center.
-const emptyNotchBox = bar.centerDropZone({ x: 988, y: 0, width: 0, height: 26 }, 32, false)
+const emptyNotchBox = { x: 988, y: 0, width: 0, height: 26, reach: 32 }
 assertDeepEqual(bar.centerDropTarget([menu], emptyNotchBox, { x: 992 }, false, null, strip), { region: 'right', after: true }, 'on a notched bar with empty center and right, a drop on the right strip edge lands in right')
 assertDeepEqual(bar.centerDropTarget([menu], emptyNotchBox, { x: 996 }, false, null, strip), { region: 'right', after: true }, 'on a notched bar with empty center and right, a drop past the right strip edge lands in right')
 assertDeepEqual(bar.centerDropTarget([menu], emptyNotchBox, { x: 988 }, false, null, strip), { region: 'center', after: true }, 'on a notched bar with empty center and right, a drop on the empty center box still lands in center')
-const narrowNotchBox = bar.centerDropZone({ x: 972, y: 0, width: 16, height: 26 }, 32, false)
+const narrowNotchBox = { x: 972, y: 0, width: 16, height: 26, reach: 32 }
 const narrowNotchClock = dropRow(boxClock, 'center', 972, 16)
 assertDeepEqual(bar.centerDropTarget([menu, narrowNotchClock], narrowNotchBox, { x: 994 }, false, null, strip), { region: 'right', after: true }, 'on a notched bar with a narrow center widget and empty right, a drop near the right edge lands in right')
 assertDeepEqual(bar.centerDropTarget([menu, narrowNotchClock], narrowNotchBox, { x: 988 }, false, null, strip), { slot: boxClock, after: true }, 'on a notched bar with a narrow center widget and empty right, a drop on the widget still lands in center')
+const previewNotchBox = { x: 958, y: 0, width: 30, height: 26, reach: 32 }
+assertDeepEqual(bar.centerDropTarget([menu], previewNotchBox, { x: 987 }, false, null, strip), { region: 'center', after: true }, 'a notch center drop stays in the room opened for the dragged widget')
+assertDeepEqual(bar.centerDropTarget([menu], previewNotchBox, { x: 992 }, false, null, strip), { region: 'right', after: true }, 'a drag can leave the opened center room for the empty right section')
+const thinNotchBox = { x: 988, y: 0, width: 0, height: 20, reach: 20 }
+assertDeepEqual(bar.centerDropTarget([menu], thinNotchBox, { x: 999 }, false, null, strip), { region: 'right', after: true }, 'the outer margin stays in an empty right section beyond the end of the notch center')
 // Vertical bars resolve empty left (top) and right (bottom) along y.
 const vstrip = { x: 0, y: 8, width: 26, height: 984 }
 assertDeepEqual(bar.centerDropTarget([vclock], vbox, { x: 13, y: 20 }, true, null, vstrip), { region: 'left', after: false }, 'vertical bars drop near the top edge into an empty left section')
