@@ -6,7 +6,7 @@ Omarchy uses one monospace font for everything: the terminal, the top bar, and a
 
 Change it under _Appearance > Font_ in the Omarchy menu (`Super + Space`).
 
-Install other popular programming fonts via _Install > Style > Font_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka, and Maple Mono CN are all one click away. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on. Installing one also switches the whole system to it, and you can switch back any time under _Appearance > Font_.
+Install other popular programming fonts via _Install > Style > Font_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Mono, Bitstream Vera Mono, Iosevka, and Maple Mono CN are all one click away. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on. Installing one also switches the whole system to it, and you can switch back any time under _Appearance > Font_.
 
 ## Chinese, Japanese, and Korean
 
