@@ -417,8 +417,8 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
-  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'senderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'pruneHistoryRefs', 'replaySender', 'saveSoon', 'loadLive']
 
 function newCapacityScope() {
   const toasts = { rows: [],
@@ -429,8 +429,8 @@ function newCapacityScope() {
     remove(i) { this.rows.splice(i, 1); if (this.rows.length === 0) s.deckDisplayName = '' } }
   const later = []
   const s = {
-    toasts, refs: {}, refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
-    maxLiveNotifications: 100, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
+    toasts, refs: {}, historyRefs: Object.create(null), refsRevision: 0, keySeed: 0, liveKeys: Object.create(null),
+    maxLiveNotifications: 100, replayCount: 6, heights: {}, widths: {}, fresh: {}, leaving: {}, departures: {}, layoutRevision: 0,
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
@@ -1241,6 +1241,94 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(s.historyEntries.map(e => e.summary + ':' + e.closed_reason), ['Silenced:silenced', 'Shown:expired'])
   assert.equal(s.liveEntries.length, 0)
   assert.ok(s.unsaved.live && s.unsaved.history)
+}
+
+for (const silenced of [false, true]) {
+  const s = newCapacityScope()
+  let invoked = 0
+  const sender = s.fakeNotification(1, 'Article')
+  sender.actions = [{ identifier: 'default', invoke: () => { invoked++ } }]
+  s.doNotDisturb = silenced
+  s.admit(sender)
+  if (!silenced) s.finishClose(s.keyForOriginal(1), 'expired')
+  assert.equal(s.toasts.count, 0)
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  const replay = s.toasts.get(0).key
+  assert.equal(s.clickable(replay), true)
+  assert.equal(s.invokeSenderAction(replay, 'default'), true)
+  s.finishClose(replay, 'activated')
+  assert.equal(invoked, 1)
+  assert.equal(sender.closeAttempts, 1)
+}
+
+{ // A bare notify-send caller waiting for closure must still exit on expiry.
+  const s = newCapacityScope()
+  const sender = s.fakeNotification(1, 'Script notification')
+  sender.appName = 'notify-send'
+  sender.actions = [{ identifier: 'default', invoke() {} }]
+  s.admit(sender)
+  s.finishClose(s.toasts.get(0).key, 'expired')
+  assert.equal(sender.expiries, 1)
+  assert.equal(s.historyEntries[0].summary, 'Script notification')
+}
+
+{ // A replay still showing the old text must not invoke the sender's replacement.
+  const s = newCapacityScope()
+  s.doNotDisturb = true
+  const sender = s.fakeNotification(1, 'Original')
+  sender.actions = [{ identifier: 'default', invoke() {} }]
+  s.admit(sender)
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  const oldReplay = s.toasts.get(0).key
+  sender.replace({ summary: 'Replacement' })
+  assert.equal(s.invokeSenderAction(oldReplay, 'default'), false)
+  s.drainCallLater()
+  assert.equal(s.invokeSenderAction(oldReplay, 'default'), false)
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  assert.equal(s.invokeSenderAction(s.toasts.get(0).key, 'default'), true)
+  sender.tracked = false
+  assert.equal(s.invokeSenderAction(s.toasts.get(0).key, 'default'), false)
+}
+
+{ // A sender outside the replay window is kept only while its card is still up.
+  const s = newCapacityScope()
+  s.doNotDisturb = true
+  const notification = id => Object.assign(s.fakeNotification(id), {
+    actions: [{ identifier: 'default', invoke() {} }],
+  })
+  const shown = notification(1)
+  const hidden = notification(2)
+  s.admit(shown)
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  const replay = s.toasts.get(0).key
+  s.admit(hidden, ...Array.from({ length: s.replayCount }, (_, i) => notification(i + 3)))
+  assert.equal(hidden.expiries, 1)
+  assert.equal(s.clickable(replay), true)
+  s.finishClose(replay, 'expired')
+  assert.equal(shown.expiries, 1)
+  s.restoreRows(s.historyEntries.slice(0, s.replayCount), true)
+  s.drainCallLater()
+  assert.equal(s.invokeSenderAction(s.toasts.get(0).key, 'default'), true)
+}
+
+{ // A history write must leave a showing replay's queued replacement intact.
+  const s = newCapacityScope()
+  s.doNotDisturb = true
+  const shown = s.fakeNotification(1, 'Original')
+  shown.actions = [{ identifier: 'default', invoke() {} }]
+  s.admit(shown)
+  s.restoreRows(s.historyEntries, true)
+  s.drainCallLater()
+  s.admit(...Array.from({ length: s.replayCount }, (_, i) => s.fakeNotification(i + 2)))
+  shown.replace({ summary: 'Updated' })
+  s.handleNotification(s.fakeNotification(s.replayCount + 2))
+  s.drainCallLater()
+  assert.equal(shown.expiries, 0)
+  assert.equal(s.historyEntries[0].summary, 'Updated')
 }
 
 { // A transient card is shown but never stored, so the next login does not
