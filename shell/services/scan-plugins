@@ -85,7 +85,7 @@ sub mirror_plugin_tree {
 
   my %next_visited = (%$visited, $key => 1);
   for my $entry (@entries) {
-    next if $entry eq '.git' || $entry eq 'node_modules';
+    next if $entry eq '.git';
     my $src = "$src_dir/$entry";
     my $dst = "$dst_dir/$entry";
     if (-d $src) {
