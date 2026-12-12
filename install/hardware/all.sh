@@ -109,6 +109,7 @@ run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-pro-12th-edition.sh"
 run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-pro-12.sh"
 run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-laptop-7.sh"
 run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-laptop8.sh"
+run_logged "$OMARCHY_INSTALL/hardware/microsoft/surface-laptop-studio-2.sh"
 run_logged "$OMARCHY_INSTALL/hardware/samsung/galaxy-book4-edge-14.sh"
 
 run_logged "$OMARCHY_INSTALL/hardware/fix-bcm43xx.sh"
