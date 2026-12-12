@@ -39,6 +39,7 @@
         "minimax": { "enabled": true },
         "openrouter": { "enabled": true },
         "deepseek": { "enabled": true },
+        "gemini-api": { "enabled": true },
         "fireworks": { "enabled": true },
         "synthetic": { "enabled": true },
         "local": { "enabled": true }

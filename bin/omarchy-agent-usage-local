@@ -85,7 +85,7 @@ KNOWN_LOCAL_PROVIDERS = {
 # provider list must be a subset of this one; agent-usage-partition-test.sh
 # fails when an id is added there and not here. Two more are claimed only for some models, and only
 # those rows are left out: Ollama's cloud-tagged models (cloud_model) and
-# opencode's Antigravity plugin (antigravity_row).
+# opencode's Antigravity plugin under google-vertex (antigravity_row).
 CLAIMED_PROVIDERS = {
   "anthropic",  # claude
   "deepseek",  # deepseek
@@ -94,6 +94,7 @@ CLAIMED_PROVIDERS = {
   "kimi-coding", "kimi-code", "kimi-code-plan-global", "kimi-code-plan-cn",  # kimi
   "moonshotai", "moonshotai-cn", "moonshot",  # kimi
   "google-antigravity",  # agy, pi's Antigravity sign-in
+  "google",  # gemini-api, a Gemini API key
   "kimchi", "kimchi-dev", "kimchi-experimental",  # kimchi
   "meta", "muse-code",  # muse
   "minimax", "minimax-cn", "minimax-coding-plan", "minimax-cn-coding-plan",  # minimax
@@ -134,8 +135,9 @@ def configured_providers():
 def antigravity_row(provider, model):
   # opencode's Antigravity plugin runs under a "google" provider with model
   # ids it prefixes with antigravity-; the agy collector counts exactly
-  # those opencode rows, and every other google model stays local's to count
-  # when local.json names it.
+  # those opencode rows. Every other google model is a Gemini API key's,
+  # claimed whole above, and google-vertex's stay local's to count when
+  # local.json names them.
   return str(provider or "").strip().lower().startswith("google") and str(model or "").startswith("antigravity-")
 
 

@@ -43,7 +43,7 @@ Panel {
   // provider, and for an agent with accounts, the line's own or, where it has
   // only the one, the login this machine started with. Empty for a line with
   // no sign-in of its own.
-  readonly property var signOutProviders: ["agy", "claude", "codex", "copilot", "cursor", "deepseek", "fireworks", "grok", "minimax", "muse", "opencode", "openrouter", "synthetic", "zai"]
+  readonly property var signOutProviders: ["agy", "claude", "codex", "copilot", "cursor", "deepseek", "fireworks", "gemini-api", "grok", "minimax", "muse", "opencode", "openrouter", "synthetic", "zai"]
   function signOutArgs(line) {
     if (!line || line.localModel || signOutProviders.indexOf(line.providerId) < 0) return []
     if (line.account) return [line.providerId, String(line.account.id)]
@@ -443,13 +443,14 @@ Panel {
     // Behind More: providers whose usage Omarchy reads, so their keys can be
     // checked before they're saved in OpenCode.
     // Monthly coding plans: OpenCode Go, on the same OpenCode sign-in as the
-    // pay-as-you-go tile, and those that sign in with a key; then DeepSeek,
-    // which charges per use.
+    // pay-as-you-go tile, and those that sign in with a key; then DeepSeek
+    // and a Gemini API key, which charge per use.
     { providerId: "opencode-go", providerName: "OpenCode Go", group: "moreSubscriptions", iconId: "opencode", signsInAs: "opencode" },
     { providerId: "minimax", providerName: "MiniMax", group: "moreSubscriptions" },
     { providerId: "synthetic", providerName: "Synthetic", group: "moreSubscriptions" },
     { providerId: "zai", providerName: "Z.ai", group: "moreSubscriptions" },
     { providerId: "deepseek", providerName: "DeepSeek", group: "moreProviders" },
+    { providerId: "gemini-api", providerName: "Gemini API", group: "moreProviders" },
     { providerId: "kimi", providerName: "Kimi", group: "", terminalLogin: true, limitsElsewhere: true }
   ]
   readonly property int addColumns: 4
@@ -1275,10 +1276,16 @@ Panel {
   }
 
   // A line's name: the agent's, and its account's when it's one of several.
+  // Two agents of one name, like Gemini's subscription and its API key, add
+  // the label beside the name, as accounts do, so Remove and Start say which.
   function lineName(line) {
     if (!line) return ""
     if (line.localModel) return line.localModel.host ? line.providerName + " " + line.localModel.host : line.providerName
-    return line.account ? line.providerName + " " + String(line.account.label || line.account.id || "") : line.providerName
+    if (line.account) return line.providerName + " " + String(line.account.label || line.account.id || "")
+    var shared = line.tierLabel && providers.some(function(p) {
+      return p.providerId !== line.providerId && p.providerName === line.providerName
+    })
+    return shared ? line.providerName + " " + line.tierLabel : line.providerName
   }
 
   // The line whose sparkles were opened into its four make icons; folded
@@ -1504,7 +1511,7 @@ Panel {
 
   // The providers whose key or plan the panel saves in OpenCode open there,
   // on the model they've used most.
-  readonly property var keyProviders: ["fireworks", "openrouter", "deepseek", "minimax", "synthetic", "zai"]
+  readonly property var keyProviders: ["fireworks", "openrouter", "deepseek", "gemini-api", "minimax", "synthetic", "zai"]
 
   function opensInAgent(provider) {
     return !!provider && keyProviders.indexOf(provider.providerId) >= 0

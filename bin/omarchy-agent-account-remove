@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Forget an agent sign-in, handing a Claude, Codex, or Grok account's sessions to another
-# omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
+# omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|fireworks|gemini-api|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
 # omarchy:examples=omarchy agent account remove work | omarchy agent account remove codex side | omarchy agent account remove openrouter
 
 set -uo pipefail
@@ -30,7 +30,7 @@ has_account() {
 # like another agent (`cursor`) is still that account.
 default=$(omarchy-default-agent)
 if [[ $explicit == "false" ]] && {
-  [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
+  [[ ! ${1:-} =~ ^(agy|gemini|gemini-api|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
     { (( $# == 1 )) && ! accounts_provider "$1" && accounts_provider "$default" && has_account "$default" "$1"; }
 }; then
   accounts_provider "$default" && set -- "$default" "$@"
@@ -42,18 +42,23 @@ gemini) provider="agy" ;;
 cursor-agent) provider="cursor" ;;
 esac
 
-if [[ ! $provider =~ ^(agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
+if [[ ! $provider =~ ^(agy|claude|codex|copilot|cursor|deepseek|fireworks|gemini-api|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
   { accounts_provider "$provider" && [[ -z ${2:-} ]]; }; then
-  echo "Usage: omarchy-agent-account-remove [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]" >&2
+  echo "Usage: omarchy-agent-account-remove [agy|claude|codex|copilot|cursor|deepseek|fireworks|gemini-api|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]" >&2
   exit 1
 fi
 
 # Every OpenCode credential under the integrations the agent's usage is read
-# from, as `omarchy agent account add` saves a key there. The export carries
-# the secrets, which stay in the pipe.
+# from, as `omarchy agent account add` saves a key there, or with --keys only
+# the keys among them. The export carries the secrets, which stay in the pipe.
 opencode_logout() {
-  local credentials integration id
-  credentials=$(opencode auth export 2>/dev/null | jq -r '.[]? | select(.integrationID == ($ARGS.positional[])) | "\(.integrationID)\t\(.id)"' --args "$@") || return 1
+  local credentials integration id type=""
+  if [[ $1 == "--keys" ]]; then
+    type="key"
+    shift
+  fi
+  credentials=$(opencode auth export 2>/dev/null | jq -r --arg type "$type" \
+    '.[]? | select(.integrationID == ($ARGS.positional[]) and ($type == "" or .value.type? == $type)) | "\(.integrationID)\t\(.id)"' --args "$@") || return 1
   while IFS=$'\t' read -r integration id; do
     [[ -n $id ]] || continue
     opencode auth logout "$integration" "$id" >/dev/null 2>&1 || return 1
@@ -64,6 +69,7 @@ case $provider in
 claude | codex | grok) name=$2 ;;
 agy) name="Gemini" ;;
 deepseek) name="DeepSeek" ;;
+gemini-api) name="Gemini API" ;;
 minimax) name="MiniMax" ;;
 opencode) name="OpenCode" ;;
 openrouter) name="OpenRouter" ;;
@@ -128,6 +134,9 @@ copilot)
   fi
   ;;
 fireworks) opencode_logout fireworks-ai || exit 1 ;;
+# Only the key: opencode's Antigravity plugin keeps Gemini's sign-in under
+# google too.
+gemini-api) opencode_logout --keys google || exit 1 ;;
 minimax) opencode_logout minimax minimax-cn minimax-coding-plan minimax-cn-coding-plan || exit 1 ;;
 opencode) opencode_logout opencode opencode-go || exit 1 ;;
 zai) opencode_logout zai zhipuai || exit 1 ;;

@@ -93,8 +93,8 @@ per local coding model added.
   record keeps. Days are the ones the record dates them by (`spend.through`):
   Fireworks counts in UTC days (`spend.utc`), which aren't paired with the
   local days tokens are counted in. Fireworks and OpenRouter with a management key
-  report the account's own figures; DeepSeek, Kimchi, Ollama Cloud, and
-  OpenRouter without a management key add up the costs pi and opencode wrote
+  report the account's own figures; DeepSeek, Gemini API, Kimchi, Ollama Cloud,
+  and OpenRouter without a management key add up the costs pi and opencode wrote
   beside each reply on this machine, and mark the amount ≈ as an estimate.
   A section with a balance shows the balance alone, without the spend.
 - **Make something cool** — starter prompts (a new theme, plugin, app, or game),
@@ -105,8 +105,9 @@ per local coding model added.
   coding plans: OpenCode Go, on the OpenCode sign-in, and MiniMax, Synthetic,
   and Z.ai, which sign in with a key),
   _Use pay as you go_ (Fireworks, OpenCode Zen and Go, and OpenRouter, all
-  run in OpenCode, and More: DeepSeek, then OpenCode's own sign-in for any
-  other provider; every key is checked like Fireworks'), each a
+  run in OpenCode, and More: DeepSeek and a Gemini API key, then OpenCode's
+  own sign-in for any other provider; every key is checked like
+  Fireworks'), each a
   large mark four across — on mainland China installs (`/etc/omarchy/region` is
   `cn`), _Use a subscription_ offers MiniMax, Z.ai, and Kimi (signing in
   through `kimi login` in a terminal) and _Use pay as you go_ offers DeepSeek,
@@ -142,7 +143,7 @@ per local coding model added.
   provider, then saved in OpenCode, which is installed first if it's missing. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in
   carries on and its result arrives as a notification. Signing in to an
   agent that was hidden from the panel shows it again.
-- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini's sign-in is cleared from the keyring and agy's token file, Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
+- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini's sign-in is cleared from the keyring and agy's token file, Cursor and Muse run their own logout, a key is logged out of OpenCode (a Gemini API key alone, leaving the sign-in opencode's Antigravity plugin keeps beside it), and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
 
 The icon is always in the bar. On a machine with no agent yet, the panel is
 the blank slate for setting one up: it opens on the same choice of agents,
@@ -184,6 +185,7 @@ Adding an agent needs no QML changes: ship a collector that follows the contract
 | `minimax` | MiniMax Token Plan API (5-hour session + 7-day weekly) | MiniMax Code's session files under `~/.minimax/v2/sessions`, plus pi, omp, and opencode sessions on a MiniMax provider, and Claude Code turns sent to MiniMax or answered by a `MiniMax-*` model |
 | `openrouter` | Prepaid balance from `/credits`, key-limit meter from `/key`, each kept stale past a failed check | opencode and pi/omp sessions on the OpenRouter provider, Kimchi sessions run with `--provider openrouter`, DeepSeek Harness's `openrouter` route, MiniMax Code custom providers at openrouter.ai, and Claude Code turns sent to OpenRouter, with or without a key, or the `/activity` billing API with a management key |
 | `deepseek` | Live prepaid balance from `GET https://api.deepseek.com/user/balance`, kept stale past a failed check, and the last 30 days' spend from the costs pi and opencode wrote beside each reply (an estimate, this machine only) | pi/omp session files (profiles included) whose assistant messages ran on the deepseek provider, opencode sessions on a deepseek provider, DeepSeek Harness (`dsh`) session logs on its DeepSeek routes, and Claude Code turns sent to DeepSeek or answered by a `deepseek-*` model |
+| `gemini-api` | None (Google can't be asked what a key spent); the last 30 days' spend from the costs pi and opencode wrote beside each reply (an estimate, this machine only) | pi, omp, and OpenClaw sessions and opencode messages on the `google` provider, opencode's Antigravity plugin models left to `agy` |
 | `fireworks` | The last 30 days' spend, a bar a day, or this month's against the monthly cap when the account's tier sets one, and the rate-limit tier as the plan; kept stale past a failed check | Fireworks billing API, grouped by day and model for the last 30 days, cached per key and account |
 | `synthetic` | Synthetic's `GET /v2/quotas`: rolling five-hour requests, weekly credits, hourly search, free tool calls | pi/omp sessions and opencode messages on the `synthetic` provider; Claude Code, MiniMax Code and Codex sent to `api.synthetic.new`, and Claude Code replies by `hf:`/`syn:` models with no override |
 | `local` | None (self-hosted work has no meter) | Codex rollouts, pi/omp sessions and opencode messages on a local runtime, a provider named in `local.json`, or a Codex provider whose `base_url` is on the LAN, never a provider id another collector counts, plus Claude Code turns while `ANTHROPIC_BASE_URL` is self-hosted (not Claude models or cloud-tagged ones), and Kimi Code, Qwen Code, Hermes and Mistral Vibe requests sent to a self-hosted base URL |
@@ -267,7 +269,7 @@ The collector asks the client's own key endpoint for the subscription's session 
 
 The panel names the section for the subscription, Gemini; Antigravity is the harness that codes on it. The record's id is `agy`, the name the default agent knows it by. When the `agy` CLI is installed and signed in (its sign-in kept in the Secret Service keyring under service `gemini`, username `antigravity`, or in `antigravity-oauth-token` under `AGY_DIR`), limits are asked through `agy -p /usage --output-format json` so the official CLI handles auth, token refresh, and Google's API itself. For omp (`~/.omp/agent/agent.db`), pi (`auth.json` under `PI_CODING_AGENT_DIR` when set), and opencode's Antigravity plugin (`google` sign-in when `antigravity-accounts.json` is present), or when `agy` is absent, the plan and limits are asked of Google's Cloud Code API (`CLOUD_CODE_URL` moves the endpoint, over https only), with the token refreshed most recently asked first and a lapsed omp sign-in renewed through `omp usage`. Those credential stores are only ever read. Each Google account keeps its own last answer, so another account's limits never stand in.
 
-Local stats count `agy`'s history prompts, its conversations (a subagent's conversation counts toward the one that spawned it), and the tokens each transcript step reports, under the model the step or the last Model Selection names. Antigravity answers that pi, omp, OpenClaw (`OPENCLAW_STATE_DIR`), and opencode's plugin recorded count too, a forked copy once. No other collector counts these.
+Local stats count `agy`'s history prompts, its conversations (a subagent's conversation counts toward the one that spawned it), and the tokens each transcript step reports, under the model the step or the last Model Selection names. Antigravity answers that pi, omp, OpenClaw (`OPENCLAW_STATE_DIR`), and opencode's plugin recorded count too, a forked copy once. No other collector counts these. A Gemini API key's replies are billed apart from the subscription and count under [Gemini API](#gemini-api).
 
 ### Kimchi
 
@@ -344,6 +346,10 @@ Without a management key, tokens come from the local opencode database (`provide
 ### DeepSeek
 
 DeepSeek reads `DEEPSEEK_API_KEY` first, then the key pi stores in `~/.pi/agent/auth.json` (under `PI_CODING_AGENT_DIR` when set), then omp's `~/.omp/agent/auth.json`, never a `!command` or `$VAR` entry, then the key opencode stores in its own `auth.json` when DeepSeek is signed in there, and last the key DeepSeek Harness keeps in `$DSH_HOME/.credentials.yaml` (or the `.env` beside it; `$DSH_HOME` defaults to `~/.dsh`). Each key keeps its own last balance. DeepSeek answers one balance per currency (CNY or USD), and the panel shows the one holding credit, or the first when none does. When DeepSeek says the balance no longer covers API calls (`is_available` false), or it is spent, the status reads Out of credits in the urgent color. Local usage also counts dsh's own session logs under `$DSH_HOME/sessions` on its DeepSeek routes (`deepseek-official`, `deepseek-account`, and its pi-ai adapter's `deepseek` route), leaving out the history a forked session inherits, and Claude Code turns sent to `api.deepseek.com` or answered by a `deepseek-*` model, by the [Claude Code](#claude-code) rule. dsh's other pi-ai routes are billed by that provider: its `openrouter` route counts under OpenRouter, and a hand-declared gateway counts nowhere. DeepSeek says what is left but never what was bought, so the balance shows the remaining credit without a meter.
+
+### Gemini API
+
+A Gemini API key bills Google's API by the token, apart from any Gemini subscription, so it has a line of its own beside Gemini's. The key is `GEMINI_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`, else the one opencode, pi, or omp saved under `google`, never a `!command` or `$VAR` entry; opencode's Antigravity plugin keeps its sign-in under `google` too, with no key, and that stays Gemini's. A key, or the usage one left, puts the line in use, named Gemini like the subscription's and reading API where a subscription reads its plan. Google answers nothing about what a key spent, so there are no limits to ask for: the spend is what pi and opencode priced each reply at, marked ≈. Local usage counts pi, omp, and OpenClaw sessions and opencode messages on the `google` provider, except opencode's Antigravity plugin models (`antigravity-*`), which the subscription bills. Its terminal button opens OpenCode on OpenCode's `google` provider, never on the Antigravity plugin's models there. The panel's Gemini API tile checks a key with Google (`--check-key`, listing one model with the key in its header) before saving it in OpenCode.
 
 ### Fireworks
 

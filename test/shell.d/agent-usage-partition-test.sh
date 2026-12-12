@@ -143,7 +143,8 @@ cells_path = Path(sys.argv[2])
 #   `openai` is the ChatGPT sign-in the Codex collector reads.
 # - pi records an Antigravity sign-in as `google-antigravity`; opencode's
 #   Antigravity plugin records a `google` provider (`google`, `google-vertex`)
-#   with an `antigravity-` model.
+#   with an `antigravity-` model. `google` with any other model is a Gemini
+#   API key, which the Gemini API collector counts.
 PROVIDERS = [
   ("anthropic", "claude-pt", "", "claude", "claude"),
   ("openai-codex", "gpt-pt", "openai-codex-responses", "codex", "-"),
@@ -167,6 +168,7 @@ PROVIDERS = [
   ("google-antigravity", "antigravity-pt", "", "agy", "-"),
   ("google", "antigravity-pt", "", "-", "agy"),
   ("google-vertex", "antigravity-pt", "", "-", "agy"),
+  ("google", "gemini-pt", "", "gemini-api", "gemini-api"),
   ("devin", "devin-pt", "", "devin", "devin"),
   ("synthetic", "synthetic-pt", "", "synthetic", "synthetic"),
   ("mistral", "devstral-pt", "", "vibe", "vibe"),

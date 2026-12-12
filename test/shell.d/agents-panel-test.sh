@@ -789,4 +789,11 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+
+// Gemini's subscription and its API key share a name; Remove and Start say which.
+const lineNameSource = source.match(/function lineName\([^]*?\n  \}/)[0]
+const lineNames = providers => new Function('providers', lineNameSource + '\nreturn lineName')(providers)
+const geminiLines = [{providerId: 'agy', providerName: 'Gemini', tierLabel: 'Free'}, {providerId: 'gemini-api', providerName: 'Gemini', tierLabel: 'API'}]
+assertEqual(lineNames(geminiLines)(geminiLines[1]), 'Gemini API', 'a line sharing its name with another adds its label')
+assertEqual(lineNames(geminiLines.slice(1))(geminiLines[1]), 'Gemini', 'a line with a name of its own keeps it')
 JS

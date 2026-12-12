@@ -204,6 +204,21 @@ mapfile -d '' -t launch_args <"$launch_log"
   fail "agent launcher reopens a provider on the model OpenCode last used there: ${launch_args[*]}"
 pass "agent launcher reopens a provider on the model last used there"
 
+# A Gemini API key runs on OpenCode's google provider, on the model its
+# record has used most, never on the subscription models opencode's
+# Antigravity plugin lists there, even the one used last.
+printf '#!/bin/bash\nif [[ $1 == "models" ]]; then printf "%%s\\n" google/antigravity-gemini-pro google/gemini-flash-pt google/gemini-pro-pt; else printf "%%s\\0" opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"; fi\n' >"$provider_bin/opencode"
+echo '{"recent":[{"providerID":"google","modelID":"antigravity-gemini-pro"}]}' \
+  >"$test_tmp/provider-state/opencode/model.json"
+echo '{"modelUsage":{"gemini-pro-pt":{"inputTokens":9},"gemini-flash-pt":{"inputTokens":2}}}' \
+  >"$test_tmp/provider-state/omarchy/agents/usage/gemini-api.json"
+: >"$launch_log"
+PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider gemini-api
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'"model":"google/gemini-pro-pt"'* ]] ||
+  fail "agent launcher opens a Gemini API key in OpenCode's google provider: ${launch_args[*]}"
+pass "agent launcher opens a Gemini API key in OpenCode's google provider"
+
 # --pick is for callers with nowhere to show an error, where stderr nobody sees
 # would make them look broken. It opens the agents panel to set one up instead.
 : >"$launch_log"
