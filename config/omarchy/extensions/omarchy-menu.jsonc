@@ -10,7 +10,8 @@
   //   label       Visible row title.
   //   action      Shell command to run. If omitted, the row is a submenu.
   //   target      Existing submenu id to open. Use for links/aliases.
-  //   provider    Name of a shell-defined runtime row source (e.g. "fonts").
+  //   provider    Runtime row source: a shell-defined name (e.g. "fonts"), or
+  //               {"command": ..., "action": ...} (see below).
   //   aliases     alternate `omarchy menu summon <name>` routes; also searchable.
   //   description Optional subtitle and extra search text.
   //   when        Shell condition; hide row when it fails.
@@ -22,8 +23,10 @@
   // "personal.notes": {"icon":"󰎞","label":"Notes","action":"omarchy-launch-editor ~/notes"},
   // "personal.files": {"icon":"","label":"Files","action":"uwsm-app -- folio ~/Documents"},
   //
-  // provider can only reference row sources the shell already defines (the
-  // providers map in Menu.qml). Static submenus only need dotted ids.
+  // A provider of your own lists rows at runtime: command prints one
+  // "label<TAB>value<TAB>current" line per row, and picking one runs action
+  // with the value appended. Static submenus only need dotted ids.
+  // "personal.servers": {"icon":"󰒋","label":"Servers","provider":{"command":"printf 'web\\tweb\\nnas\\tnas\\n'","action":"omarchy-launch-terminal ssh"}},
   //
   // Example: replace the default About action by reusing the same id. Existing
   // fields are kept unless overridden.
