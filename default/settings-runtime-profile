@@ -60,3 +60,6 @@
 #   Run /usr/bin/omarchy-network-wifi-powersave auto on power-supply change and
 #   Wi-Fi connect; decides at runtime from /sys/class/power_supply and the
 #   verified low-latency radio allowlist (inert on desktops and AC).
+# etc/udev/rules.d/60-omarchy-studio-display-xdr.rules
+#   Matches only Apple's USB hub 05ac:8012, found in the Studio Display XDR;
+#   inert without one connected.
