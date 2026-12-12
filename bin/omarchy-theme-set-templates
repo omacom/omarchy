@@ -27,6 +27,7 @@ fi
 declare -A THEME_COLORS
 
 MIX_TOKEN_PATTERN='\{\{[[:space:]]*mix(_strip|_rgb)?[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[0-9]+([.][0-9]+)?%?[[:space:]]*\}\}'
+READABLE_TOKEN_PATTERN='\{\{[[:space:]]*readable[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[0-9]+([.][0-9]+)?[[:space:]]*\}\}'
 GRADIENT_TOKEN_PATTERN='\{\{[[:space:]]*(hypr_gradient|gradient_start|shell_gradient)[[:space:]]+[^}]+[[:space:]]*\}\}'
 
 # Convert hex color to decimal RGB (e.g., "#1e1e2e" -> "30,30,46")
@@ -202,6 +203,30 @@ add_mix_value() {
   printf 'mix\037%s\037%s\037%s\037%s\037%s\n' "$token" "$fn" "$start" "$end" "$amount" >>"$mix_table"
 }
 
+# A readable color is the first color, made lighter or darker with its hue
+# kept only as far as it takes to reach the contrast ratio against the third,
+# or moved toward the second when that cannot. One that already reaches it is
+# written back as it is.
+add_readable_value() {
+  local token="$1"
+  local content fn color_key toward_key on_key ratio color toward on
+
+  content="${token#\{\{}"
+  content="${content%\}\}}"
+  read -r fn color_key toward_key on_key ratio <<<"$content"
+
+  color="${THEME_COLORS[$color_key]:-}"
+  toward="${THEME_COLORS[$toward_key]:-}"
+  on="${THEME_COLORS[$on_key]:-}"
+
+  [[ -n $color ]] || return
+  if [[ $color =~ ^#[0-9A-Fa-f]{6}$ && $toward =~ ^#[0-9A-Fa-f]{6}$ && $on =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    printf 'readable\037%s\037%s\037%s\037%s\037%s\n' "$token" "$color" "$toward" "$on" "$ratio" >>"$mix_table"
+  else
+    printf '%s\037%s\n' "$token" "$color" >>"$value_table"
+  fi
+}
+
 add_gradient_function_value() {
   local token="$1"
   local content fn key fallback
@@ -242,10 +267,12 @@ add_function_values() {
 
     if [[ $token =~ ^$MIX_TOKEN_PATTERN$ ]]; then
       add_mix_value "$token"
+    elif [[ $token =~ ^$READABLE_TOKEN_PATTERN$ ]]; then
+      add_readable_value "$token"
     else
       add_gradient_function_value "$token"
     fi
-  done < <(grep -hEo "$MIX_TOKEN_PATTERN|$GRADIENT_TOKEN_PATTERN" "${template_files[@]}" 2>/dev/null || true)
+  done < <(grep -hEo "$MIX_TOKEN_PATTERN|$READABLE_TOKEN_PATTERN|$GRADIENT_TOKEN_PATTERN" "${template_files[@]}" 2>/dev/null || true)
 }
 
 strip_shell_section_header() {
@@ -383,6 +410,48 @@ render_templates() {
       return sprintf("#%02x%02x%02x", red, green, blue)
     }
 
+    function luminance(color,    channel, i, sum) {
+      sum = 0
+      for (i = 0; i < 3; i++) {
+        channel = hex_pair_to_int(substr(color, 2), 1 + i * 2) / 255
+        channel = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ^ 2.4
+        sum += (i == 0 ? 0.2126 : i == 1 ? 0.7152 : 0.0722) * channel
+      }
+      return sum
+    }
+
+    function contrast(a, b,    la, lb) {
+      la = luminance(a)
+      lb = luminance(b)
+      return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05)
+    }
+
+    function scale_color(color, factor,    i, channel, out) {
+      out = "#"
+      for (i = 0; i < 3; i++) {
+        channel = int(hex_pair_to_int(substr(color, 2), 1 + i * 2) * factor + 0.5)
+        out = out sprintf("%02x", channel > 255 ? 255 : channel)
+      }
+      return out
+    }
+
+    # Scaling every channel alike lightens or darkens a color and keeps its
+    # hue and saturation, so a red stays red. Only a color that clips to its
+    # brightest before it reads is mixed toward the second color instead.
+    function readable(color, toward, on, ratio,    step, lighter, mixed) {
+      if (contrast(color, on) >= ratio) return color
+      lighter = luminance(toward) > luminance(on)
+      for (step = 1; step < 100; step++) {
+        mixed = scale_color(color, lighter ? 100 / (100 - step) : (100 - step) / 100)
+        if (contrast(mixed, on) >= ratio) return mixed
+      }
+      for (step = 1; step <= 100; step++) {
+        mixed = mix_color(color, toward, step / 100)
+        if (contrast(mixed, on) >= ratio) return mixed
+      }
+      return mixed
+    }
+
     function render(line,    out, open, span, token) {
       out = ""
       while ((open = index(line, "{{")) > 0) {
@@ -410,6 +479,10 @@ render_templates() {
 
       while ((getline row < mix_table) > 0) {
         split(row, field, "\037")
+        if (field[1] == "readable") {
+          values[field[2]] = readable(field[3], field[4], field[5], field[6] + 0)
+          continue
+        }
         value = mix_color(field[4], field[5], field[6])
         if (field[3] == "mix_strip") {
           value = substr(value, 2)

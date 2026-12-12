@@ -190,12 +190,13 @@ selected-border-alpha     = 0.25
 # Polkit authentication prompt (sudo/password dialogs). scrim is the
 # darkening layer behind the card; background is the card itself.
 # text-error tints the lock icon, password text, and placeholder when
-# authentication fails. border-alpha applies to both border and
-# border-error (the two states are mutually exclusive in time).
+# authentication fails; it is the theme's red, made lighter or darker only
+# as far as it takes to read at 4.5:1 on background. border-alpha applies to
+# both border and border-error (the two states are mutually exclusive in time).
 background       = "{{ background }}"
 background-alpha = 1.0
 text             = "{{ foreground }}"
-text-error       = "{{ red }}"
+text-error       = "{{ readable red foreground background 4.5 }}"
 border           = "hyprland.active-border"
 border-error     = "{{ red }}"
 border-alpha     = 1.0
@@ -206,15 +207,15 @@ accent           = "{{ accent }}"
 
 [lock]
 # Lock screen password input. background/background-alpha control the
-# centered input field card; border/border-active/border-error cycle
-# through idle, typing/authenticating, and wrong-password states.
-# border-alpha applies to all three border states (they are mutually
-# exclusive in time).
+# centered input field card, which is opaque so text-error reads at 4.5:1
+# over any wallpaper; border/border-active/border-error cycle through idle,
+# typing/authenticating, and wrong-password states. border-alpha applies to
+# all three border states (they are mutually exclusive in time).
 background       = "{{ background }}"
-background-alpha = 0.8
+background-alpha = 1.0
 text             = "{{ foreground }}"
 placeholder      = "{{ mix foreground background 34% }}"
-text-error       = "{{ red }}"
+text-error       = "{{ readable red foreground background 4.5 }}"
 border           = "hyprland.active-border"
 border-active    = "hyprland.active-border"
 border-error     = "{{ red }}"

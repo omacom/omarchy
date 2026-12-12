@@ -77,6 +77,93 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 pass "theme templates render every built-in template"
 
+# Prints why error text fails on a card of the given background and alpha,
+# composed over a black, a mid-gray and a white wallpaper, or nothing when it
+# reads at 4.5:1 on all three and keeps the red's hue and saturation.
+error_text_problem() {
+  awk -v error="$1" -v red="$2" -v background="$3" -v alpha="$4" '
+    function channel(hex, i) { return strtonum("0x" substr(hex, 2 + i * 2, 2)) }
+    function over(wall,    i, out) {
+      out = "#"
+      for (i = 0; i < 3; i++) out = out sprintf("%02x", int(channel(background, i) * alpha + wall * (1 - alpha) + 0.5))
+      return out
+    }
+    function lum(hex,    i, c, sum) {
+      for (i = 0; i < 3; i++) {
+        c = channel(hex, i) / 255
+        c = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ^ 2.4
+        sum += (i == 0 ? 0.2126 : i == 1 ? 0.7152 : 0.0722) * c
+      }
+      return sum
+    }
+    function contrast(a, b,    x, y) { x = lum(a); y = lum(b); return x > y ? (x + 0.05) / (y + 0.05) : (y + 0.05) / (x + 0.05) }
+    function hsv(hex,    r, g, b, max, min, h) {
+      r = channel(hex, 0); g = channel(hex, 1); b = channel(hex, 2)
+      max = r > g ? (r > b ? r : b) : (g > b ? g : b)
+      min = r < g ? (r < b ? r : b) : (g < b ? g : b)
+      saturation = max ? (max - min) / max : 0
+      if (max == min) return 0
+      h = max == r ? (g - b) / (max - min) : max == g ? 2 + (b - r) / (max - min) : 4 + (r - g) / (max - min)
+      return (h * 60 + 360) % 360
+    }
+    BEGIN {
+      split("0 128 255", walls, " ")
+      for (i = 1; i <= 3; i++) {
+        surface = over(walls[i])
+        if (contrast(error, surface) < 4.5) { printf "%s on %s is %.2f:1", error, surface, contrast(error, surface); exit }
+      }
+      if (red == "") exit
+      err_h = hsv(error)
+      err_s = saturation
+      red_h = hsv(red)
+      red_s = saturation
+      drift = err_h - red_h
+      faded = red_s - err_s
+      drift = drift < 0 ? -drift : drift
+      if ((drift > 180 ? 360 - drift : drift) > 5 || faded > 0.03 || faded < -0.03) printf "%s is not the hue and saturation of %s", error, red
+    }
+  '
+}
+
+# Read Color.qml's fallback alpha for a section when a partial shell.<section>.toml omits it.
+color_qml_alpha() {
+  sed -n 's/.*composed("'"$1"'\.background", "'"$1"'\.background-alpha", root\.background, \([0-9.]*\)).*/\1/p' "$ROOT/shell/Commons/Color.qml"
+}
+
+# Lock and polkit error text reads at 4.5:1 on every stock theme over any
+# wallpaper (including theme-shipped shell.<section>.toml overrides), stays
+# the theme's red when generated, and keeps an already-readable red unchanged.
+for theme in "$ROOT"/themes/*/; do
+  name=$(basename "$theme")
+  theme_home="$test_tmp/contrast/$name"
+  theme_next="$theme_home/.local/state/omarchy/current/next-theme"
+  mkdir -p "$theme_next"
+  cp "$theme/colors.toml" "$theme_next/colors.toml"
+  cp "$theme"/shell*.toml "$theme_next/" 2>/dev/null || true
+  HOME="$theme_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+  red=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" red)
+  background=$("$ROOT/bin/omarchy-theme-color" --file "$theme/colors.toml" background)
+  for section in lock polkit; do
+    value() { awk -F ' = ' -v section="[$section]" -v key="$1" '$0 == section { inside = 1; next } /^\[/ { inside = 0 } inside && $1 ~ "^" key " *$" { gsub(/"/, "", $2); print $2 }' "$theme_next/shell.toml"; }
+    error=$(value text-error)
+    card_bg=$(value background)
+    card_alpha=$(value background-alpha)
+    [[ -n $card_bg ]] || card_bg=$background
+    [[ -n $card_alpha ]] || card_alpha=$(color_qml_alpha "$section")
+    if [[ -f $theme/shell.$section.toml ]]; then
+      problem=$(error_text_problem "$error" "" "$card_bg" "$card_alpha")
+      [[ -z $problem ]] || fail "$section error text reads over any wallpaper on $name ($problem)"
+    else
+      problem=$(error_text_problem "$error" "$red" "$card_bg" "$card_alpha")
+      [[ -z $problem ]] || fail "$section error text reads as $name's red over any wallpaper ($problem)"
+      if [[ -z $(error_text_problem "$red" "$red" "$background" 1) ]]; then
+        [[ $error == "$red" ]] || fail "$section error text keeps $name's readable red ($red became $error)"
+      fi
+    fi
+  done
+done
+pass "lock and polkit error text reads at 4.5:1 as the theme's red over any wallpaper"
+
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 
