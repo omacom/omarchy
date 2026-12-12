@@ -22,11 +22,13 @@ local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
 
 local M = {}
 
+local automatic_gdk_scale = (os.getenv("GDK_SCALE") or "") == ""
+if automatic_gdk_scale then
+  hl.env("GDK_SCALE", "2")
+end
+
 local function load()
   local settings = {}
-  if _G.omarchy_monitor_panel_settings == false then
-    return settings
-  end
 
   local file = io.open(STATE_FILE, "r")
   if not file then
@@ -92,14 +94,16 @@ end
 
 -- GDK_SCALE is one value for the whole session, so it follows the lowest
 -- monitor scale: XWayland apps end up a little small on denser screens rather
--- than oversized on the others. GTK only honors integers, so round it. This
--- follows the running monitors even before anything is saved in the panel.
+-- than oversized on the others. GTK only honors integers, so round it. A saved
+-- scale still takes precedence over an explicit GDK_SCALE in hypr/monitors.lua.
 local function set_gdk_scale(settings, identities)
   local lowest = nil
+  local chosen = false
 
   for _, monitor in ipairs(hl.get_monitors()) do
     if not monitor.is_mirror then
       local saved = settings[identities[monitor.name]]
+      chosen = chosen or (saved ~= nil and saved.scale ~= nil)
       local scale = (saved and saved.scale) or monitor.scale
       if scale and (not lowest or scale < lowest) then
         lowest = scale
@@ -107,7 +111,7 @@ local function set_gdk_scale(settings, identities)
     end
   end
 
-  if lowest then
+  if lowest and (automatic_gdk_scale or chosen) then
     hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))))
   end
 end

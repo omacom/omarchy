@@ -4,8 +4,6 @@
 -- hypr/monitors.lua load after these and win.
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
 
--- GDK_SCALE is the factor GTK draws its own UI at, which sizes X11/XWayland
--- windows: Omarchy leaves those unscaled by the compositor so they stay crisp.
--- Start at 2 until monitors are available. monitor-settings.lua then follows
--- the lowest connected monitor scale, even before a panel choice is saved.
-hl.env("GDK_SCALE", "2")
+-- Clear the previous scale on reload so monitor-settings.lua can distinguish
+-- an explicit value from hypr/monitors.lua from one Omarchy computed earlier.
+hl.env("GDK_SCALE", "")

@@ -17,11 +17,9 @@ Your choices in the panel are saved per physical monitor in `~/.local/state/omar
 
 #### When some apps come out oversized
 
-GTK and X11 apps are the exception to per-monitor scaling. They share one scale for all screens, set by an environment variable called `GDK_SCALE`, and they start out drawn for a 2x display until you choose a scale in the display panel. So on a 1080p or 1440p display they can come out oversized.
+GTK and X11 apps share one scale for all screens. Omarchy sets `GDK_SCALE` from the lowest connected monitor scale, rounded to a whole number, even before you open the display panel. On two different screens, those apps can look a little small on the denser one.
 
-The fix is to pick 1x for that monitor in the panel, then quit and reopen the oversized apps, since the change only reaches applications started after it. (You can close all windows at once with `Ctrl + Alt + Del`!)
-
-Once you've chosen a scale, `GDK_SCALE` follows the monitor with the lowest scale, so with two different screens, these apps come out a little small on the denser one rather than oversized on the other.
+If the automatic scale is wrong for your display, pick a scale in the panel and restart the apps that look wrong. You can also set `GDK_SCALE` with a line like `hl.env("GDK_SCALE", "1")` in `~/.config/hypr/monitors.lua`. A scale saved in the panel for a connected monitor takes precedence.
 
 ### Making text bigger or smaller
 

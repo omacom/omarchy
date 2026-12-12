@@ -21,6 +21,12 @@ package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
 applied, env, handlers, monitors, identities, timers = {}, {}, {}, {}, {}, {}
 
+local getenv = os.getenv
+os.getenv = function(name)
+  if name == "GDK_SCALE" then return env[name] end
+  return getenv(name)
+end
+
 hl = {
   get_monitors = function() return monitors end,
   monitor = function(spec) applied[#applied + 1] = spec end,
@@ -39,8 +45,10 @@ function plug(name, identity, fields)
   identities[name] = identity
 end
 
-function load_module()
-  applied, env = {}, {}
+function load_module(manual_scale)
+  dofile(os.getenv("ROOT") .. "/default/hypr/monitors.lua")
+  if manual_scale then hl.env("GDK_SCALE", manual_scale) end
+  applied = {}
   package.loaded["default.hypr.monitor-settings"] = nil
   return require("default.hypr.monitor-settings")
 end
@@ -98,8 +106,8 @@ printf '%s\t%s\t%s\t%s\n' "" "" "1.25" "LG Display 0x0804" >"$settings"
 run_lua '
 plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
 plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1.25, x = 2560, y = 0 })
-load_module()
-check(env.GDK_SCALE == "1", "rounds 1.25 down to 1, got " .. tostring(env.GDK_SCALE))
+load_module("3")
+check(env.GDK_SCALE == "1", "a saved scale overrides explicit 3x and rounds 1.25 down to 1")
 ' || fail "monitor settings round GDK_SCALE down"
 pass "monitor settings set GDK_SCALE from the lowest scale"
 
@@ -137,7 +145,7 @@ omarchy_monitor_panel_settings = false
 load_module()
 handlers["monitor.added"]({ name = "eDP-1" })
 o.monitor_settings.update_gdk_scale()
-check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing with the panel'"'"'s choices off")
+check(#applied == 0 and env.GDK_SCALE == "2", "applies only the default scale with the panel'"'"'s choices off")
 ' || fail "monitor settings stay out of the way when switched off in monitors.lua"
 pass "monitor settings stay out of the way when switched off in monitors.lua"
 
@@ -155,6 +163,16 @@ handlers["monitor.added"]({ name = "DP-1" })
 check(env.GDK_SCALE == "1", "uses the lowest scale when an unsaved monitor arrives")
 ' || fail "monitor settings set initial GTK scale from running monitors"
 pass "monitor settings set initial GTK scale from running monitors"
+
+run_lua '
+plug("eDP-1", "Chromebook", { scale = 1 })
+load_module("2")
+handlers["hyprland.start"]()
+check(env.GDK_SCALE == "2", "keeps an explicit 2x on a 1x display")
+load_module()
+check(env.GDK_SCALE == "1", "resumes automatic scaling after the explicit value is removed")
+' || fail "monitor settings honor explicit GTK scale until a panel scale is saved"
+pass "monitor settings honor explicit GTK scale until a panel scale is saved"
 
 # Removal updates only the environment, after the teardown timer fires.
 run_lua '
@@ -176,7 +194,7 @@ pass "monitor settings update GTK scale after monitor removal"
 
 run_lua '
 load_module()
-check(env.GDK_SCALE == nil, "keeps the default until a monitor exists")
+check(env.GDK_SCALE == "2", "keeps the default until a monitor exists")
 plug("eDP-1", "Retina", { scale = 2 })
 plug("DP-1", "Mirror", { scale = 1, is_mirror = true })
 handlers["hyprland.start"]()
