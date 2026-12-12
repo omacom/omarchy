@@ -84,10 +84,6 @@
   "agents.removeFailed": "%1 ہٹایا نہیں جا سکا",
   "agents.removeLocalModelConfirm": "اس مشین سے %1 حذف کریں؟ یہ رک جائے گا، اس کا ڈاؤن لوڈ حذف ہو جائے گا، اور + اسے دوبارہ سیٹ اپ کر سکتا ہے۔",
   "agents.reopenSignIn": "سائن ان صفحہ دوبارہ کھولیں",
-  "agents.scopedMonthly": "%1: اس کے ماہانہ الاؤنس کا %2%",
-  "agents.scopedOther": "%1: اس کے %3 الاؤنس کا %2%",
-  "agents.scopedSession": "%1: اس کے سیشن الاؤنس کا %2%",
-  "agents.scopedWeekly": "%1: اس کے ہفتہ وار الاؤنس کا %2%",
   "agents.sessionsToday": {
     "one": "آج %1 سیشن",
     "other": "آج %1 سیشنز"

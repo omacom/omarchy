@@ -88,10 +88,6 @@
   "agents.removeFailed": "Nepodarilo sa odstrániť %1",
   "agents.removeLocalModelConfirm": "Odstrániť %1 z tohto počítača? Zastaví sa, stiahnuté súbory sa odstránia a cez + ho môžete znova nastaviť.",
   "agents.reopenSignIn": "Znova otvoriť prihlasovaciu stránku",
-  "agents.scopedMonthly": "%1: %2% mesačného limitu",
-  "agents.scopedOther": "%1: %2% limitu %3",
-  "agents.scopedSession": "%1: %2% limitu relácie",
-  "agents.scopedWeekly": "%1: %2% týždenného limitu",
   "agents.sessionsToday": {
     "few": "%1 relácie dnes",
     "one": "%1 relácia dnes",

@@ -92,10 +92,6 @@
   "agents.removeFailed": "Не удалось удалить %1",
   "agents.removeLocalModelConfirm": "Удалить %1 с этого компьютера? Работа прекратится, загруженная копия будет удалена, и вы сможете настроить его снова.",
   "agents.reopenSignIn": "Открыть страницу входа ещё раз",
-  "agents.scopedMonthly": "%1: %2% месячного лимита",
-  "agents.scopedOther": "%1: %2% лимита (%3)",
-  "agents.scopedSession": "%1: %2% лимита сессии",
-  "agents.scopedWeekly": "%1: %2% недельного лимита",
   "agents.sessionsToday": {
     "few": "%1 сессии сегодня",
     "many": "%1 сессий сегодня",

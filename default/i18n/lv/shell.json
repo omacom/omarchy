@@ -88,10 +88,6 @@
   "agents.removeFailed": "Neizdevās noņemt %1",
   "agents.removeLocalModelConfirm": "Dzēst %1 no šī datora? Tas apstāsies, tā lejupielāde tiks dzēsta, + var to iestatīt vēlreiz.",
   "agents.reopenSignIn": "Atvērt pierakstīšanās lapu atkal",
-  "agents.scopedMonthly": "%1: %2% no mēneša limita",
-  "agents.scopedOther": "%1: %2% no %3 limita",
-  "agents.scopedSession": "%1: %2% no sesijas limita",
-  "agents.scopedWeekly": "%1: %2% no nedēļas limita",
   "agents.sessionsToday": {
     "one": "%1 sesija šodien",
     "other": "%1 sesijas šodien",

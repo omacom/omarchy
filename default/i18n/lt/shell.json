@@ -88,10 +88,6 @@
   "agents.removeFailed": "Nepavyko pašalinti %1",
   "agents.removeLocalModelConfirm": "Ištrinti %1 iš šio kompiuterio? Jis sustos, jo atsisiuntimas bus ištrintas, o naudodami + galėsite jį vėl nustatyti.",
   "agents.reopenSignIn": "Vėl atidaryti prisijungimo puslapį",
-  "agents.scopedMonthly": "%1: %2% mėnesio limito",
-  "agents.scopedOther": "%1: %2% %3 limito",
-  "agents.scopedSession": "%1: %2% sesijos limito",
-  "agents.scopedWeekly": "%1: %2% savaitės limito",
   "agents.sessionsToday": {
     "few": "%1 sesijos šiandien",
     "one": "%1 sesija šiandien",

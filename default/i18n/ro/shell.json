@@ -88,10 +88,6 @@
   "agents.removeFailed": "Nu s-a putut elimina %1",
   "agents.removeLocalModelConfirm": "Ștergi %1 de pe acest dispozitiv? Se oprește, descărcarea sa este ștearsă și îl poți configura din nou.",
   "agents.reopenSignIn": "Deschide din nou pagina de autentificare",
-  "agents.scopedMonthly": "%1: %2% din cota lunară",
-  "agents.scopedOther": "%1: %2% din cota %3",
-  "agents.scopedSession": "%1: %2% din cota pe sesiune",
-  "agents.scopedWeekly": "%1: %2% din cota săptămânală",
   "agents.sessionsToday": {
     "few": "%1 sesiuni azi",
     "one": "%1 sesiune azi",

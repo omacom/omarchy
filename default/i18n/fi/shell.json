@@ -84,10 +84,6 @@
   "agents.removeFailed": "%1:n poistaminen epäonnistui",
   "agents.removeLocalModelConfirm": "Poista %1 tältä koneelta? Se pysähtyy, sen lataus poistetaan, ja + voi määrittää sen uudelleen.",
   "agents.reopenSignIn": "Avaa kirjautumissivu uudelleen",
-  "agents.scopedMonthly": "%1: %2% sen kuukausikiintiöstä",
-  "agents.scopedOther": "%1: %2% sen %3-kiintiöstä",
-  "agents.scopedSession": "%1: %2% sen istuntokiintiöstä",
-  "agents.scopedWeekly": "%1: %2% sen viikkokiintiöstä",
   "agents.sessionsToday": {
     "one": "%1 istunto tänään",
     "other": "%1 istuntoa tänään"

@@ -80,10 +80,6 @@
   "agents.removeFailed": "Gagal membuang %1",
   "agents.removeLocalModelConfirm": "Padam %1 daripada mesin ini? Ia akan berhenti, muat turunnya dipadam, dan + boleh menyediakannya semula.",
   "agents.reopenSignIn": "Buka semula halaman log masuk",
-  "agents.scopedMonthly": "%1: %2% daripada peruntukan bulanannya",
-  "agents.scopedOther": "%1: %2% daripada peruntukan %3-nya",
-  "agents.scopedSession": "%1: %2% daripada peruntukan sesinya",
-  "agents.scopedWeekly": "%1: %2% daripada peruntukan mingguannya",
   "agents.sessionsToday": {
     "other": "%1 sesi hari ini"
   },

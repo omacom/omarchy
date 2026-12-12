@@ -88,10 +88,6 @@
   "agents.removeFailed": "הסרת %1 נכשלה",
   "agents.removeLocalModelConfirm": "למחוק את %1 מהמחשב הזה? הוא ייעצר, ההורדה שלו תימחק, ותוכלו להגדיר אותו שוב.",
   "agents.reopenSignIn": "פתחו שוב את דף ההתחברות",
-  "agents.scopedMonthly": "%1: %2% מהמכסה החודשית",
-  "agents.scopedOther": "%1: %2% ממכסת %3",
-  "agents.scopedSession": "%1: %2% ממכסת ההפעלה",
-  "agents.scopedWeekly": "%1: %2% מהמכסה השבועית",
   "agents.sessionsToday": {
     "one": "הפעלה אחת היום",
     "other": "%1 הפעלות היום",
