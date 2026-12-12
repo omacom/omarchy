@@ -34,6 +34,13 @@
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
+  local -x OMARCHY_SHELL_GLYPH_CACHE_LIMIT_APPLIED=""
+  # Large CJK fonts can make Qt grow each window's glyph textures to the
+  # GPU's maximum. Let affected users with 4096px texture support reduce it.
+  if [[ ${OMARCHY_SHELL_LIMIT_GLYPH_CACHE:-} == "1" && ! -v QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE ]]; then
+    local -x QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE=4096
+    OMARCHY_SHELL_GLYPH_CACHE_LIMIT_APPLIED=1
+  fi
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
 
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
