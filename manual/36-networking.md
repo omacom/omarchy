@@ -109,6 +109,8 @@ The panel also browses your machines, and that's where Taildrop, Tailscale's fil
 | `n` | Copy its name |
 | `d` | Copy its full DNS name |
 
+The machine list shows online machines by default. Turn on **Show offline peers** or press `o` to include offline machines; the panel remembers your choice. Offline machines still offer the copy shortcuts, but cannot receive files through the panel or be selected as exit nodes.
+
 The terminal equivalent is `omarchy tailscale send <machine> [file...]`. Files sent to you land in `~/Downloads` automatically, and the notification announcing an arrival waits until you click it open or dismiss it, so a file that turns up while you're away is still there when you get back.
 
 Installing it also adds a web app for the Tailscale admin console.
