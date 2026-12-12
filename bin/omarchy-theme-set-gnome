@@ -16,6 +16,10 @@ COLORS_FILE="$THEME_DIR/colors.toml"
 # omarchy-theme-color resolves mode from colors.toml (`mode = "light"`), a
 # legacy light.mode marker beside it, or background luminance for user themes.
 mode=$(omarchy-theme-color --file "$COLORS_FILE" mode)
+cursor_theme=capitaine-cursors
+if [[ $mode == "dark" ]]; then
+  cursor_theme=capitaine-cursors-light
+fi
 
 current_dconf=$(dconf dump /org/gnome/desktop/interface/ 2>/dev/null || true)
 set_if_changed() {
@@ -35,3 +39,10 @@ fi
 
 # Every theme uses the Adwaita icons, which GTK brings along.
 set_if_changed icon-theme "Adwaita"
+set_if_changed cursor-theme "$cursor_theme"
+
+# Xcursor environment variables are read at compositor startup. Reload the
+# running cursor manager so the selected light/dark variant takes effect now.
+if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  hyprctl setcursor "$cursor_theme" 24
+fi
