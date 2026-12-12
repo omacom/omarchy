@@ -50,6 +50,38 @@ Panel {
     return Model.hasHumanName(device)
   }
 
+  // Row order held while the pointer is on the scroll list, empty otherwise.
+  // A click acts on whatever row is under the pointer, so a device found
+  // mid-scan must not sort in above the row being aimed at and take it.
+  property var pinnedViewport: ({ order: [], sections: {}, aliases: {} })
+  // The list's hover handler lives in the lazily built content, null until it first opens.
+  readonly property var deviceListHover: panel.loadedContent ? panel.loadedContent.deviceListHover : null
+  readonly property bool rowOrderPinned: opened && !!deviceListHover && deviceListHover.hovered
+  onRowOrderPinnedChanged: {
+    if (rowOrderPinned) {
+      capturePinnedRows()
+    } else {
+      pinnedViewport = { order: [], sections: {}, aliases: {} }
+    }
+  }
+
+  function capturePinnedRows() {
+    // A deferred capture may run after the pointer leaves or the panel closes.
+    if (!rowOrderPinned) return
+    var rows = scrollRows
+    var order = rows.map(function (row) { return Model.rowKey(row.dev) })
+    var sections = ({})
+    var aliases = ({})
+    rows.forEach(function (row, index) {
+      var key = order[index]
+      sections[key] = row.displaySection
+      if (row.dev.groupKey && !row.dev.expanded)
+        row.dev.memberKeys.forEach(function (member) { aliases[member] = key })
+    })
+    var viewport = { order: order, sections: sections, aliases: aliases }
+    if (JSON.stringify(viewport) !== JSON.stringify(pinnedViewport)) pinnedViewport = viewport
+  }
+
   readonly property var deviceGroups: Model.deviceLists(devices)
   readonly property var connectedDevices: deviceGroups.connected || []
   readonly property var knownDevices: deviceGroups.known || []
@@ -127,14 +159,14 @@ Panel {
   // scan turned up — flattened into one model so a ListView can own the
   // viewport. Each entry carries the section it came from, which is what lets
   // the delegate and the cursor keep working in section-relative terms.
-  readonly property var scrollRows: {
-    var rows = []
-    for (var k = 0; k < knownDevices.length; k++)
-      rows.push({ dev: Model.deviceRow(knownDevices[k]), section: "known", indexInSection: k })
-    if (adapter && adapter.discovering)
-      for (var d = 0; d < discoveredRows.length; d++)
-        rows.push({ dev: discoveredRows[d], section: "discovered", indexInSection: d })
-    return rows
+  readonly property var scrollRows: Model.scrollRows(knownDevices,
+    adapter && adapter.discovering ? discoveredRows : [], pinnedViewport.order, pinnedViewport.sections, pinnedViewport.aliases)
+
+  // A device found while the pointer rests on the list joins the pin, so the
+  // next arrival cannot sort in above it once the pointer has moved onto it.
+  onScrollRowsChanged: {
+    // Let the rows binding finish before writing the pin that feeds it.
+    if (rowOrderPinned) Qt.callLater(capturePinnedRows)
   }
 
   // Connected devices render above the scroll area; same primitives-only
@@ -173,6 +205,16 @@ Panel {
     var expanded = Model.cloneMap(expandedDiscoveryGroups)
     if (row.expanded) delete expanded[row.groupKey]
     else expanded[row.groupKey] = true
+    if (rowOrderPinned && !row.expanded) {
+      capturePinnedRows()
+      var order = pinnedViewport.order.slice()
+      var headerIndex = order.indexOf(row.groupKey)
+      if (headerIndex >= 0) {
+        // Put the revealed members below the header without moving other rows.
+        order.splice(headerIndex + 1, 0, ...row.memberKeys.slice().sort())
+        pinnedViewport = { order: order, sections: pinnedViewport.sections, aliases: pinnedViewport.aliases }
+      }
+    }
     expandedDiscoveryGroups = expanded
   }
 
@@ -189,8 +231,8 @@ Panel {
   function scrollSectionTitle(index) {
     var rows = scrollRows
     if (index < 0 || index >= rows.length) return ""
-    if (index > 0 && rows[index - 1].section === rows[index].section) return ""
-    return rows[index].section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
+    if (index > 0 && rows[index - 1].displaySection === rows[index].displaySection) return ""
+    return rows[index].displaySection === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
   }
 
   function audioSinks() {
@@ -341,20 +383,29 @@ Panel {
   function moveCursor(delta) {
     reselectFocusedDevice()
     cursorActive = true
-    var sections = ["header"].concat(visibleSections)
-    var sectionIndex = sections.indexOf(focusSection)
-    var index = selectedIndex + delta
-    if (index >= 0 && index < sectionCount(focusSection)) {
-      selectCursor(focusSection, index, false)
-      revealCursor()
+    // Follow the rendered order: hover pinning can interleave known and
+    // discovered devices after pairing, so section order is not row order.
+    var rows = []
+    for (var i = 0; i < connectedDevices.length; i++)
+      rows.push({ section: "connected", indexInSection: i })
+    rows = rows.concat(scrollRows)
+
+    var next = 0
+    if (focusSection === "header") {
+      if (delta <= 0) return
+    } else {
+      var current = -1
+      for (var j = 0; j < rows.length; j++)
+        if (rows[j].section === focusSection && rows[j].indexInSection === selectedIndex) current = j
+      if (current >= 0) next = current + (delta > 0 ? 1 : -1)
+    }
+    if (next < 0 || rows.length === 0) {
+      selectCursor("header", 0, false)
       return
     }
-
-    var nextSection = sections[sectionIndex + delta]
-    if (nextSection) {
-      selectCursor(nextSection, delta < 0 ? Math.max(0, sectionCount(nextSection) - 1) : 0, false)
-      revealCursor()
-    }
+    if (next >= rows.length) return
+    selectCursor(rows[next].section, rows[next].indexInSection, false)
+    revealCursor()
   }
 
   function revealCursor() {
@@ -660,6 +711,7 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
+      property alias deviceListHover: deviceListHover
       function revealDeviceCursor() { Qt.callLater(deviceListView.revealCursor) }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
@@ -837,6 +889,10 @@ Panel {
           Connections {
             target: root
             function onScrollRowsByKeyChanged() { deviceListView.refreshRows() }
+          }
+
+          HoverHandler {
+            id: deviceListHover
           }
 
           delegate: Item {

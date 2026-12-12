@@ -121,11 +121,51 @@ function deviceLists(devices) {
     else discovered.push(entry.device)
   })
 
+  // Connected devices render above the scroll area, not in the pinned list.
   return {
     connected: sortedByLabel(connected),
     known: sortedByLabel(known),
     discovered: sortedByLabel(discovered)
   }
+}
+
+// Pin the whole viewport, including transitions between the two sections.
+// Display section labels stay at the same rows until hover ends; actions use
+// the current section and index, so pairing still reaches the live device.
+// `discovered` holds discoveryRows output, empty while not scanning.
+function scrollRows(known, discovered, order, sections, aliases) {
+  var rows = []
+  var rank = new Map()
+  order = order || []
+  sections = sections || {}
+  aliases = aliases || {}
+  for (var p = 0; p < order.length; p++) rank.set(order[p], p)
+  for (var k = 0; k < known.length; k++)
+    rows.push({ dev: deviceRow(known[k]), section: "known", indexInSection: k })
+  for (var d = 0; d < discovered.length; d++)
+    rows.push({ dev: discovered[d], section: "discovered", indexInSection: d })
+
+  var pinned = order.map(function () { return [] })
+  var arrived = []
+  rows.forEach(function (row) {
+    var key = rowKey(row.dev)
+    row.displaySection = sections[key] || row.section
+    var index = rank.get(key)
+    // A collapsed header and its singleton use the same slot as the group forms or dissolves.
+    if (index === undefined && row.section === "discovered") {
+      if (row.dev.groupKey && !row.dev.expanded) {
+        row.dev.memberKeys.forEach(function (member) {
+          var position = rank.get(member)
+          if (position !== undefined && (index === undefined || position < index)) index = position
+        })
+      } else if (!row.dev.groupKey && !row.dev.showAddress) {
+        index = rank.get(aliases[key])
+      }
+    }
+    if (index === undefined) arrived.push(row)
+    else pinned[index].push(row)
+  })
+  return [].concat(...pinned, arrived)
 }
 
 // A name is a display group, not a device identity. Keep every address
@@ -148,7 +188,7 @@ function discoveryRows(devices, expanded, selectedKey) {
     }
 
     var open = !!expanded[key] || members.some(function (row) { return rowKey(row) === selectedKey })
-    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open })
+    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open, memberKeys: members.map(rowKey) })
     if (open) {
       members.sort(function (a, b) { return a.address.localeCompare(b.address) })
       members.forEach(function (row) {
@@ -212,6 +252,7 @@ if (typeof module !== "undefined") {
     sortedByLabel: sortedByLabel,
     deviceRow: deviceRow,
     deviceLists: deviceLists,
+    scrollRows: scrollRows,
     discoveryRows: discoveryRows,
     rowKey: rowKey,
     cloneMap: cloneMap,
