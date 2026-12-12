@@ -24,6 +24,80 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+const serviceFunction = name => serviceQml.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0]
+const screensChanged = serviceQml.match(/function onScreensChanged\(\) \{[\s\S]*?\n    \}/)[0]
+const idleChanged = serviceQml.match(/onIsIdleChanged: \{([\s\S]*?)\n    \}/)[1]
+const lock = {
+  lockRequested: true,
+  blanksSinceWake: 0,
+  knownScreenCount: 2,
+  screens: 2,
+  blankProcess: { running: false },
+  wakeProcess: { running: false },
+  idleBlankTimer: { idleMs: 5000, running: false, restart() { this.running = true } },
+  fingerprintResumeTimer: { running: false },
+  fingerprintPaused: false,
+  pauseFingerprint() { lock.fingerprintPaused = true },
+  resumeFingerprint() { lock.fingerprintPaused = false },
+  nudgeFingerprint() {},
+  realScreenCount() { return this.screens },
+  requestSessionLock() {},
+  strandedLockRetryTimer: { rearm() {} },
+  checkStrandedLock() {},
+  logEvent(event) { this.lastEvent = event }
+}
+lock.root = lock
+require('vm').runInNewContext(
+  ['armBlankTimer', 'runBlank', 'runWake'].map(serviceFunction)
+    .concat(screensChanged, `function idleChanged(isIdle) {${idleChanged}}`).join('\n'),
+  lock
+)
+
+function blankThenReturn(alsoGoesIdle = false) {
+  lock.idleBlankTimer.running = false
+  lock.runBlank()
+  lock.blankProcess.running = false
+  if (alsoGoesIdle) lock.idleChanged(true)
+  lock.screens = 1
+  lock.onScreensChanged()
+  lock.screens = 2
+  lock.onScreensChanged()
+}
+
+blankThenReturn(true)
+assertEqual(lock.idleBlankTimer.running, true, 'the first return still gets a reblank')
+const pausedOnFirstReturn = lock.fingerprintPaused
+blankThenReturn()
+assertEqual(lock.idleBlankTimer.running, false, 'a second return without a wake does not start another blank')
+assertEqual(lock.lastEvent, 'screen-returned-after-reblank: skipping-blank', 'a suppressed reblank is logged')
+assert(pausedOnFirstReturn && lock.fingerprintPaused, 'returning outputs do not resume fingerprint')
+lock.runWake()
+assertEqual(lock.fingerprintPaused, false, 'a real wake resumes fingerprint')
+blankThenReturn()
+assertEqual(lock.idleBlankTimer.running, true, 'a real wake restores the one reblank allowance')
+
+const lockViewQml = fs.readFileSync(path.join(root, 'shell/plugins/lock/LockView.qml'), 'utf8')
+const positionHandler = lockViewQml.match(/onPositionChanged: (function\(mouse\) \{[\s\S]*?\n      \}|[^\n]+)/)[1]
+const hover = { lastHoverPosition: null, Qt: { point: (x, y) => ({ x, y }) }, wakes: 0 }
+hover.root = { wakeRequested() { hover.wakes += 1 } }
+const position = require('vm').runInNewContext(
+  positionHandler.startsWith('function') ? `(${positionHandler})` : `(function() { ${positionHandler} })`,
+  hover
+)
+position({ x: 40, y: 40 })
+position({ x: 40, y: 40 })
+assertEqual(hover.wakes, 0, 'initial and repeated positions on a rebuilt surface do not wake the lock')
+position({ x: 41, y: 40 })
+assertEqual(hover.wakes, 1, 'pointer movement on the lock surface still wakes the lock')
+
+const textChanged = lockViewQml.match(/onTextChanged: \{([\s\S]*?)\n        \}/)[1]
+const textChange = require('vm').runInNewContext(`(function(text) {${textChanged}})`, { root: hover.root })
+hover.root.passwordTextEdited = () => {}
+hover.root.clearFailureRequested = () => {}
+hover.root.syncingPasswordText = true
+textChange('secret')
+assertEqual(hover.wakes, 1, 'restoring password text on a rebuilt surface does not wake the lock')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.
