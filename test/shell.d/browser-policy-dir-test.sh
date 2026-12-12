@@ -127,6 +127,31 @@ for managed_policy in "$recommended_root"/managed/*.json; do
 done
 pass "policy setup recommends starting on the New Tab page, beside the managed policy"
 
+# Map the fixture owner to root to exercise real ownership and modes without sudo.
+if unshare --user --map-root-user true 2>/dev/null; then
+  unshare --user --map-root-user bash -euo pipefail -c '
+    source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+    managed_dir=$1/reuse/policies/managed
+    export OMARCHY_MEMINFO=$1/reuse-meminfo
+    printf "MemTotal:        8000000 kB\n" >"$OMARCHY_MEMINFO"
+    browser_policy_setup_dir "$managed_dir"
+
+    as_root() {
+      printf "Unexpected privileged operation: %s\n" "$*" >&2
+      return 1
+    }
+    browser_policy_install_defaults "$managed_dir"
+    browser_policy_install_recommended "$managed_dir"
+
+    printf "MemTotal:        12000000 kB\n" >"$OMARCHY_MEMINFO"
+    rm "$managed_dir/omarchy-low-memory.json"
+    browser_policy_install_defaults "$managed_dir"
+  ' _ "$test_tmp" || fail "current browser policies need no privileged operations"
+  pass "current browser policies need no privileged operations"
+else
+  skip "user namespaces are unavailable; skipping the root-owned browser policy fixture"
+fi
+
 owned=$test_tmp/not-root
 mkdir -p "$owned"
 chmod 755 "$owned"
