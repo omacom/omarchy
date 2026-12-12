@@ -67,23 +67,24 @@ cmd_start() {
   local -a import_vars=() cleanup_vars=()
   while IFS= read -r var; do
     case "$var" in "" | _ | SHLVL | PWD | OLDPWD) continue ;; esac
-    if [[ ! -v pre_env[$var] ]]; then
+    if [[ ! -v pre_env[$var] || ${pre_env[$var]} != "${!var}" ]]; then
       import_vars+=("$var")
-      case "$var" in HOME | USER | LOGNAME | SHELL | PATH | XDG_RUNTIME_DIR | DBUS_SESSION_BUS_ADDRESS | LANG | LC_* | TERM) ;; *)
-        cleanup_vars+=("$var")
-        ;;
+      case "$var" in
+        LC_*) cleanup_vars+=("$var") ;;
+        HOME | USER | LOGNAME | SHELL | PATH | XDG_RUNTIME_DIR | DBUS_SESSION_BUS_ADDRESS | LANG | TERM) ;;
+        *) [[ -v pre_env[$var] ]] || cleanup_vars+=("$var") ;;
       esac
-    elif [[ ${pre_env[$var]} != "${!var}" ]]; then
-      import_vars+=("$var")
+    else
+      case "$var" in
+        XDG_CURRENT_DESKTOP | XDG_SESSION_DESKTOP | XDG_SESSION_TYPE | XDG_BACKEND | XDG_SEAT | XDG_VTNR | XDG_SESSION_ID | XDG_SESSION_CLASS | PATH | OMARCHY_PATH | LANG)
+          import_vars+=("$var")
+          ;;
+      esac
     fi
   done < <(compgen -e)
 
-  for var in XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_BACKEND XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS PATH OMARCHY_PATH LANG; do
-    [[ -v $var ]] && import_vars+=("$var")
-  done
-
   mkdir -p "$RUNTIME_DIR"
-  printf '%s\n' "${cleanup_vars[@]}" "${SESSION_VARS[@]}" >"$CLEANUP_FILE"
+  printf '%s\n' "${cleanup_vars[@]}" >"$CLEANUP_FILE"
 
   if (( ${#import_vars[@]} > 0 )); then
     systemctl --user import-environment "${import_vars[@]}"
@@ -111,15 +112,18 @@ cmd_stop() {
 }
 
 cmd_cleanup_env() {
-  local -a vars=("${SESSION_VARS[@]}")
+  local -A vars=()
   local var
+  for var in "${SESSION_VARS[@]}"; do
+    vars["$var"]=1
+  done
   if [[ -f $CLEANUP_FILE && ! -L $CLEANUP_FILE ]]; then
     while IFS= read -r var; do
-      [[ $var =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && vars+=("$var")
+      [[ $var =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && vars["$var"]=1
     done <"$CLEANUP_FILE"
     rm -f -- "$CLEANUP_FILE"
   fi
-  systemctl --user unset-environment "${vars[@]}" >/dev/null 2>&1 || true
+  systemctl --user unset-environment "${!vars[@]}" >/dev/null 2>&1 || true
 }
 
 (( $# == 1 )) || usage

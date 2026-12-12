@@ -87,11 +87,21 @@ EOF
 cat >"$sess_cfg/uwsm/env.d/50-user" <<'EOF'
 export TEST_ORDER="${TEST_ORDER}:env.d"
 export TEST_USER_CUSTOM="hello"
+export LC_TIME=C
 EOF
 
 cat >"$sess_stubs/systemctl" <<'STUB'
 #!/bin/bash
 printf 'systemctl %s\n' "$*" >>"$TEST_SESS_LOG"
+case "$2" in
+  import-environment | unset-environment)
+    declare -A seen=()
+    for v in "${@:3}"; do
+      [[ ! -v seen[$v] ]] || exit 1
+      seen["$v"]=1
+    done
+    ;;
+esac
 if [[ $1 == "--user" && $2 == "import-environment" ]]; then
   shift 2
   for v in "$@"; do
@@ -118,7 +128,7 @@ run_session() {
     HOME="$sess_home" \
     XDG_CONFIG_HOME="$sess_cfg" \
     XDG_RUNTIME_DIR="$sess_run" \
-    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user \
+    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user LC_TIME=POSIX \
     OMARCHY_SESSION_SYS_ENV_DIR="$sess_sys_env" \
     TEST_SESS_LOG="$sess_log" \
     "$ROOT/bin/omarchy-system-session" "$@"
@@ -171,6 +181,8 @@ grep -q '^systemctl --user unset-environment .*TEST_USER_CUSTOM' "$sess_log" ||
   fail "cleanup-env unsets recorded session vars" "$(<"$sess_log")"
 grep -q '^systemctl --user unset-environment .*WAYLAND_DISPLAY' "$sess_log" ||
   fail "cleanup-env unsets WAYLAND_DISPLAY" "$(<"$sess_log")"
+grep -Eq '^systemctl --user unset-environment .* LC_TIME( |$)' "$sess_log" ||
+  fail "cleanup-env unsets the locale overridden at login" "$(<"$sess_log")"
 for var in XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS; do
   grep -Eq "^systemctl --user unset-environment .* ${var}( |$)" "$sess_log" ||
     fail "cleanup-env unsets the login's $var" "$(<"$sess_log")"
