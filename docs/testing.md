@@ -75,6 +75,12 @@ Two harnesses cover tests that start Quickshell. Both sit behind `require_quicks
 
 The runner also lists files with skipped checks, including files that ran some checks or later failed. Skips do not fail a run. When no files fail, a run with skips is reported as completed without failures rather than having passed every check.
 
+## Offscreen selector tests
+
+`bash test/shell.d/menu-selector-model-test.sh` runs the selector's production rebuild and selection functions in Qt Quick Test with a real `ListModel`. It covers filtering, role types, literal selection values, empty and input modes, cursor clamping, deferred reveal, and batched model signals in single-select mode. It stubs cursor reveal and result-file writing, does not need a compositor, and reports a skip when the optional Qt 6 `qmltestrunner` is unavailable.
+
+`bash test/shell.d/menu-selector-runner-test.sh` checks runner discovery without requiring Qt. The discovery helper prefers `qmltestrunner6` or the Qt 6 library-directory executable over an unversioned runner and uses a QML probe to verify the runtime version.
+
 ## Compositor-dependent tests
 
 Some tests launch Quickshell or query Hyprland, but the suite must stay green on headless machines and must not take over the active screen on a workstation.
