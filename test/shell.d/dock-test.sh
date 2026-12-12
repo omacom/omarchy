@@ -23,6 +23,14 @@ assertEqual(dock.normalizeVisibility('off'), 'off', 'dock can be turned off')
 assertEqual(dock.normalizeVisibility('sometimes'), 'first-app', 'dock falls back from an unknown visibility')
 assertEqual(dock.normalizeVisibility(undefined, true), 'hidden', 'a config that auto-hid the dock keeps it hidden')
 assertEqual(dock.normalizeVisibility('always', true), 'always', 'a visibility wins over the old auto-hide')
+assertEqual(dock.normalizeTooltips(undefined), 'off', 'dock shows no tooltips by default')
+assertEqual(dock.normalizeTooltips(' Title '), 'title', 'dock reads a tooltips mode loosely')
+assertEqual(dock.normalizeTooltips(true), 'name', 'a plain true shows the name')
+assertEqual(dock.normalizeTooltips('loud'), 'off', 'dock falls back from an unknown tooltips mode')
+assertEqual(dock.tooltipText('off', 'Files', 'Home'), '', 'no tooltip while off')
+assertEqual(dock.tooltipText('name', 'Files', 'Home'), 'Files', 'name mode shows the app name')
+assertEqual(dock.tooltipText('title', 'Files', 'Home'), 'Files \u2014 Home', 'title mode adds the window title')
+assertEqual(dock.tooltipText('title', 'Files', ''), 'Files', 'title mode without a window shows the name')
 assertEqual(dock.nearestEdge(100, 500, 1600, 1000, 'top'), 'left', 'a dock dragged near the left edge moves there')
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragged to the bar's edge goes to the next closest one")
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
@@ -254,6 +262,11 @@ fi
 pass "dock position is set and read through omarchy-dock"
 
 [[ $(omarchy_dock visibility) == "first-app" ]] || fail "dock visibility defaults to first-app"
+[[ $(omarchy_dock tooltips) == "off" ]] || fail "dock tooltips default to off"
+omarchy_dock tooltips name >/dev/null
+jq -e '.dock.tooltips == "name"' "$home/.config/omarchy/shell.json" >/dev/null ||
+  fail "dock tooltips are saved" "$(cat "$home/.config/omarchy/shell.json")"
+omarchy_dock tooltips loud >/dev/null 2>&1 && fail "dock rejects an unknown tooltips mode"
 omarchy_dock visibility always >/dev/null
 jq -e '.dock.visibility == "always"' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock visibility is saved" "$(cat "$home/.config/omarchy/shell.json")"
