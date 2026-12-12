@@ -6,6 +6,7 @@
 
 no_osd=0
 monitor=""
+restore_gamma=0
 
 while (( $# > 0 )); do
   case "$1" in
@@ -17,6 +18,12 @@ while (( $# > 0 )); do
     (( $# >= 2 )) || exit 1
     monitor="$2"
     shift 2
+    ;;
+  # Internal: the monitor watcher hands back a filter this script set when
+  # the display set changes.
+  --restore-gamma)
+    restore_gamma=1
+    shift
     ;;
   *)
     break
@@ -39,6 +46,105 @@ backlight_brightness() {
   out=$(brightnessctl -d "$1" -m 2>/dev/null) || return 1
   parse_brightnessctl_percent "$out"
 }
+
+# hyprsunset's gamma filter can keep dimming below the panel's own floor, but
+# it applies to every output: only use it while the laptop panel is the sole
+# active display, or an external monitor would dim along with it.
+lock_file="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
+gamma_state_file="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.gamma"
+gamma_default=100
+gamma_min=30
+
+hyprsunset_pid() {
+  pgrep -u "$UID" -nx hyprsunset 2>/dev/null
+}
+
+gamma_value() {
+  local gamma
+  gamma=$(hyprctl hyprsunset gamma 2>/dev/null) || return 1
+  [[ $gamma =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$gamma"
+}
+
+ensure_hyprsunset() {
+  [[ -n $(hyprsunset_pid) ]] && return 0
+
+  # The daemon outlives this command, so it must not inherit the key lock and
+  # hold it for as long as it runs.
+  setsid uwsm-app -- hyprsunset {lock_fd}>&- >/dev/null 2>&1 &
+  local attempt
+  for attempt in {1..20}; do
+    hyprctl hyprsunset gamma >/dev/null 2>&1 && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+# A gamma this script set on the hyprsunset process it set it on is ours to
+# reset; one the user configured stays untouched. The state also records the
+# gamma the user had before dimming, so resetting restores that instead of
+# assuming a neutral 100.
+gamma_owned() {
+  local pid baseline gamma
+  [[ -r $gamma_state_file ]] || return 1
+  read -r pid baseline gamma <"$gamma_state_file" || return 1
+  [[ $pid =~ ^[0-9]+$ && $baseline =~ ^[0-9]+$ && $gamma =~ ^[0-9]+$ ]] || return 1
+  [[ $(hyprsunset_pid) == "$pid" ]] || return 1
+  [[ $(gamma_value) == "$gamma" ]]
+}
+
+gamma_baseline() {
+  local pid baseline gamma
+  [[ -r $gamma_state_file ]] || return 1
+  read -r pid baseline gamma <"$gamma_state_file" || return 1
+  [[ $baseline =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$baseline"
+}
+
+reset_gamma() {
+  local baseline
+  if gamma_owned; then
+    baseline=$(gamma_baseline) || baseline=$gamma_default
+    hyprctl hyprsunset gamma "$baseline" >/dev/null 2>&1
+  fi
+  rm -f "$gamma_state_file"
+}
+
+# gamma is the level to apply; baseline is the user's gamma before this script
+# started dimming, and returning to it hands the filter back to them.
+set_gamma() {
+  local gamma=$1 baseline=$2 pid
+  (( gamma < gamma_min )) && gamma=$gamma_min
+  (( gamma > baseline )) && gamma=$baseline
+  pid=$(hyprsunset_pid) || return 1
+  hyprctl hyprsunset gamma "$gamma" >/dev/null || return 1
+  if (( gamma >= baseline )); then
+    rm -f "$gamma_state_file"
+  else
+    printf '%s %s %s\n' "$pid" "$baseline" "$gamma" >"$gamma_state_file"
+  fi
+  printf '%s\n' "$gamma"
+}
+
+# The filter is useless below the floor when an external display would dim
+# along with the panel. Exit 2 means the compositor cannot say, so do not dim.
+gamma_dim_allowed() {
+  local state=0
+  omarchy-hyprland-monitor-external-active || state=$?
+  (( state == 1 ))
+}
+
+# The monitor watcher runs this when displays come and go. Wait for a key
+# press to finish, but do not block the watcher if one is stuck.
+if (( restore_gamma )); then
+  exec {lock_fd}>"$lock_file"
+  flock -w 2 "$lock_fd" || exit 0
+
+  # Keep the filter while the panel is alone; hand it back as soon as an
+  # external display is active, or the compositor cannot say.
+  gamma_dim_allowed || reset_gamma
+  exit 0
+fi
 
 [[ -n $monitor ]] || monitor="$(omarchy-hyprland-monitor-focused 2>/dev/null || true)"
 
@@ -112,19 +218,24 @@ fi
 
 # Drop overlapping brightness key events so concurrent invocations do not race.
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
-exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
+exec {lock_fd}>"$lock_file"
 flock -n "$lock_fd" || exit 0
 
 if use_apple_display; then
+  # Adjusting another display lifts a gamma this script set, so it does not
+  # stay dim behind the user's back.
+  reset_gamma
   if (( no_osd )); then
     omarchy-brightness-display-apple --no-osd "$step"
   else
     omarchy-brightness-display-apple "$step"
   fi
 elif use_ddc_display; then
+  reset_gamma
   brightness="$(omarchy-brightness-display-ddc "$monitor" "$step")" || exit 1
   (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 elif ! use_backlight_display; then
+  reset_gamma
   exit 1
 else
   # Current device highlighted
@@ -133,35 +244,110 @@ else
   # Current brightness percentage
   current=$(backlight_brightness "$device") || exit 1
 
-  # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
-  # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.
-  if [[ $step == "+5%" ]]; then
-    if (( current < 5 )); then
-      (( target = current + 1 ))
-    else
-      (( target = current + 5 ))
-    fi
+  # Relative steps can drive the gamma range once the panel is at its floor.
+  delta=0
+  if [[ $step == "+5%" || $step == "5%-" ]]; then
+    delta=5
+  elif [[ $step == "+1%" || $step == "1%-" ]]; then
+    delta=1
+  fi
+  [[ $step == "5%-" || $step == "1%-" ]] && (( delta = -delta ))
 
-    (( target > 100 )) && target=100
-    step="$target%"
-  elif [[ $step == "5%-" ]]; then
-    if (( current <= 5 )); then
-      (( target = current - 1 ))
-    else
-      (( target = current - 5 ))
-    fi
+  gamma_step=""
+  gamma_handled=0
+  gamma_allowed=0
+  gamma_owned_now=0
+  baseline=""
 
-    (( target < 1 )) && target=1
-    step="$target%"
+  # The gamma range only belongs while the panel is the sole active display.
+  # A display that appeared or went while the filter was set makes it wrong,
+  # so hand it back before stepping, whichever way this press goes.
+  if (( current <= 1 )); then
+    if gamma_dim_allowed; then
+      gamma_allowed=1
+      gamma_owned && gamma_owned_now=1
+    elif gamma_owned; then
+      reset_gamma
+    fi
   fi
 
-  # Set brightness of the display device and parse the new percentage directly
-  # from `-m` output rather than calling brightnessctl a second time.
-  set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null)
+  if (( delta < 0 )) && (( current <= 1 )) && (( gamma_allowed )); then
+    if ensure_hyprsunset; then
+      gamma="$(gamma_value)" || gamma=$gamma_default
+      if (( gamma_owned_now )); then
+        baseline=$(gamma_baseline) || baseline=$gamma
+      else
+        baseline=$gamma
+      fi
+      if (( gamma <= gamma_min )); then
+        gamma_step=$gamma
+      else
+        (( gamma += delta ))
+        gamma_step="$(set_gamma "$gamma" "$baseline")" || gamma_step=""
+      fi
+      gamma_handled=1
+    fi
+  elif (( delta > 0 )) && (( current <= 1 )) && (( gamma_allowed && gamma_owned_now )); then
+    gamma="$(gamma_value)" || gamma=$gamma_default
+    baseline=$(gamma_baseline) || baseline=$gamma
+    (( gamma += delta ))
+    gamma_step="$(set_gamma "$gamma" "$baseline")" || gamma_step=""
+    if (( gamma_step >= baseline )); then
+      if (( baseline >= gamma_default )); then
+        gamma_step=""
+      else
+        gamma_step=$baseline
+      fi
+    fi
+    gamma_handled=1
+  fi
+
+  new_percent=""
+  if (( ! gamma_handled )); then
+    # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
+    # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.
+    if [[ $step == "+5%" ]]; then
+      if (( current < 5 )); then
+        (( target = current + 1 ))
+      else
+        (( target = current + 5 ))
+      fi
+
+      (( target > 100 )) && target=100
+      step="$target%"
+    elif [[ $step == "5%-" ]]; then
+      if (( current <= 5 )); then
+        (( target = current - 1 ))
+      else
+        (( target = current - 5 ))
+      fi
+
+      (( target < 1 )) && target=1
+      step="$target%"
+    elif [[ $step == "1%-" ]] && (( current <= 1 )); then
+      # Keep the panel at its floor: some panels blank at raw 0.
+      step="1%"
+    fi
+
+    # Set brightness of the display device and parse the new percentage directly
+    # from `-m` output rather than calling brightnessctl a second time.
+    set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null)
+    new_percent=$(parse_brightnessctl_percent "$set_out") || new_percent=""
+
+    # A backlight above its floor means the gamma range is over. Only clear a
+    # gamma this script set; a user's own filter stays untouched.
+    if [[ -n $new_percent ]] && (( new_percent > 1 )); then
+      reset_gamma
+    fi
+  fi
 
   # Show the new brightness in OSD
   if (( !no_osd )); then
-    new_percent=$(parse_brightnessctl_percent "$set_out") || new_percent=$(backlight_brightness "$device")
-    omarchy-osd -i brightness -p "$new_percent"
+    if [[ -n $gamma_step ]]; then
+      omarchy-osd -i brightness -m "$(omarchy-i18n brightness.dim "$gamma_step")"
+    else
+      [[ -n $new_percent ]] || new_percent=$(backlight_brightness "$device") || new_percent=""
+      omarchy-osd -i brightness -p "$new_percent"
+    fi
   fi
 fi
