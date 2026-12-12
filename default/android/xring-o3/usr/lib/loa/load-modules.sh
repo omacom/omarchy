@@ -143,7 +143,7 @@ udevadm trigger --subsystem-match=hall --action=add 2>/dev/null || true
 # 5. Unlock XRING O3 CPU/GPU/DDR/thermal performance.
 # Switching to cpufreq_xres calls xr_cpufreq_remove_init_limit(), and writing 0 to
 # /dev/xr_cpufreq_qos clears the UEFI boot-limit cap (unlocking policy4 2.13->3.69 GHz
-# and policy8 1.11->4.36 GHz). Switching shell-thermal (thermal_zone32) to
+# and policy8 1.11->4.36 GHz). Switching shell-thermal to
 # power_allocator (IPA) stops step_wise from throttling all clusters and GPU at 35 C.
 for p in 0 4 8; do
   echo xres > "/sys/devices/system/cpu/cpufreq/policy${p}/scaling_governor" 2>/dev/null || true
@@ -206,7 +206,7 @@ fi 2>/dev/null || true
 
 echo "50 55" > /proc/sys/walt/sched_downmigrate 2>/dev/null || true
 echo "65 70" > /proc/sys/walt/sched_upmigrate 2>/dev/null || true
-echo power_allocator > /sys/class/thermal/thermal_zone32/policy 2>/dev/null || true
+bash /usr/lib/loa/set-shell-thermal-policy.sh
 echo 1 > /sys/class/devfreq/gpufreq_core/dynamic/policy_index 2>/dev/null || true
 echo 10667000000 > /sys/class/devfreq/ddr_devfreq/max_freq 2>/dev/null || true
 echo 4200000000 > /sys/class/devfreq/ddr_devfreq/min_freq 2>/dev/null || true

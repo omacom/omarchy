@@ -223,3 +223,28 @@ fi
   cmp -s "$usb/config/loa/UDC" <(printf '\n') ||
   fail "XRING USB gadget disable must unbind even when systemd refuses the stop"
 pass "XRING USB gadget disable still attempts unbind after a refused service stop"
+
+thermal="$test_tmp/thermal"
+thermal_script="$ROOT/default/android/xring-o3/usr/lib/loa/set-shell-thermal-policy.sh"
+mkdir -p "$thermal/thermal_zone32" "$thermal/thermal_zone7"
+printf '%s\n' cpu-thermal >"$thermal/thermal_zone32/type"
+printf '%s\n' shell-thermal >"$thermal/thermal_zone7/type"
+printf '%s\n' 'step_wise power_allocator' >"$thermal/thermal_zone32/available_policies"
+printf '%s\n' step_wise >"$thermal/thermal_zone32/policy"
+printf '%s\n' step_wise >"$thermal/thermal_zone7/policy"
+
+run_thermal_policy() {
+  bash <(sed "s|/sys/class/thermal|$thermal|g" "$thermal_script")
+}
+
+printf '%s\n' step_wise >"$thermal/thermal_zone7/available_policies"
+run_thermal_policy
+[[ $(<"$thermal/thermal_zone7/policy") == "step_wise" ]] ||
+  fail "XRING thermal setup must keep the existing governor if power_allocator is unavailable"
+
+printf '%s\n' 'step_wise power_allocator' >"$thermal/thermal_zone7/available_policies"
+run_thermal_policy
+[[ $(<"$thermal/thermal_zone7/policy") == "power_allocator" &&
+   $(<"$thermal/thermal_zone32/policy") == "step_wise" ]] ||
+  fail "XRING thermal setup must select shell-thermal by type"
+pass "XRING thermal setup only applies a supported governor to shell-thermal"
