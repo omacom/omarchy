@@ -17,7 +17,10 @@
 -- that file alone in charge, GDK_SCALE included.
 
 local paths = require("default.hypr.paths")
-local configured_position = require("default.hypr.monitors")
+
+local function configured_position(monitor)
+  return o.monitor_position and o.monitor_position(monitor) or "auto"
+end
 
 local STATE_FILE = paths.state_home .. "/omarchy/monitors/settings"
 

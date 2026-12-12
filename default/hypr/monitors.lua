@@ -30,7 +30,7 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 -- display panel replaces it with one following the lowest monitor scale.
 hl.env("GDK_SCALE", "2")
 
-return function(output)
+function o.monitor_position(output)
   for i = #order, 1, -1 do
     local selector = order[i]
     local prefix = selector:match("^desc:%s*(.-)%s*$")
