@@ -321,7 +321,7 @@ try:
   _ = "".join(rbrain.stream_reply("Open the browser", []))
   assert remote_ran == [], f"remote speech triggered desktop action: {remote_ran!r}"
 
-  # If round 0 already spoke before a silent exit=0 tool call, do not repeat confirmation in round 1.
+  # A narrated tool call still returns its result to the model before the turn ends.
   narrated_calls = []
   class NarratingLLMHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args): pass
@@ -336,7 +336,7 @@ try:
         [{"choices": [{"delta": {"content": "Opening it now."}}]},
          {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "open_app", "arguments": "{\"name\":\"browser\"}"}}]}}]}]
         if not has_tool else
-        [{"choices": [{"delta": {"content": "I opened it again."}}]}]
+        [{"choices": [{"delta": {"content": "The browser is ready."}}]}]
       )
       for ch in chunks:
         self.wfile.write(f"data: {json.dumps(ch)}\n\n".encode("utf-8"))
@@ -347,7 +347,7 @@ try:
     nb = LocalModelBrain(f"http://127.0.0.1:{nsrv.server_address[1]}/v1", "test-local", "", app_opener=lambda c: (narrated_calls.append(c) or "exit=0"))
     nreply = "".join(nb.stream_reply("Open the browser", []))
     assert narrated_calls == ["browser"]
-    assert nreply == "Opening it now.", f"repeated confirmation after narrated tool call: {nreply!r}"
+    assert nreply == "Opening it now. The browser is ready.", f"unexpected reply: {nreply!r}"
   finally:
     nsrv.shutdown()
     nsrv.server_close()
@@ -1232,6 +1232,16 @@ lm_brain._open_stream = _fake_open_stream
 reply_lm = "".join(lm_brain.stream_reply("Open Omawrite and type Hey man", []))
 assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey man")], lm_events
 assert "Done." in reply_lm and lm_payloads[0] == (True, True), (reply_lm, lm_payloads)
+# Spoken progress does not end a turn with more tool calls to make.
+lm_events.clear()
+lm_rounds[:] = [
+  _sse_text("Opening the editor first.")[:-1] + _sse_tools([("open_app", {"name": "Omawrite"})]),
+  _sse_tools([("dictate_text", {"text": "Hey Sam"})]),
+  _sse_text("Done."),
+]
+reply_lm = "".join(lm_brain.stream_reply("Open Omawrite and type Hey Sam", []))
+assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey Sam")], lm_events
+assert reply_lm == "Opening the editor first. Done.", reply_lm
 # If open_app fails, dictate_text in the same turn is skipped
 lm_events.clear()
 open_res[0] = "not_installed: Omawrite"
