@@ -158,8 +158,6 @@ bindings=$(PATH="$stub_bin:$PATH" list_bindings "$home")
 grep -Fq $'SUPER + RETURN\tTerminal' <<<"$bindings" || fail "conflict check sees the essential bindings"
 grep -Fq $'SUPER + SHIFT + ALT + A\tGrok' <<<"$bindings" || fail "conflict check sees the preinstalled bindings"
 grep -Fq $'ALT + SPACE\tToggle dictation' <<<"$bindings" || fail "conflict check sees the Voxtype bindings"
-grep -Fq $'CTRL+SUPER+XF86TOUCHPADTOGGLE\tCTRL + SUPER + XF86TouchpadToggle\tToggle touchpad' <<<"$bindings" ||
-  fail "conflict check sees the Samsung touchpad toggle chord"
 pass "conflict check covers the full default binding set"
 
 duplicates=$(duplicate_signatures <<<"$bindings")

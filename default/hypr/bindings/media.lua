@@ -16,7 +16,7 @@ o.bind("CTRL + XF86MonBrightnessDown", "Keyboard brightness down", "omarchy-brig
 o.bind("CTRL + XF86MonBrightnessUp", "Keyboard brightness up", "omarchy-brightness-keyboard up", { locked = true, repeating = true })
 o.bind("XF86KbdLightOnOff", "Keyboard backlight cycle", "omarchy-brightness-keyboard cycle", { locked = true })
 o.bind("XF86TouchpadToggle", "Toggle touchpad", "omarchy-device-touchpad", { locked = true })
--- Samsung Galaxy Books send the touchpad key with Ctrl+Meta held.
+-- Some Samsung Galaxy Books send the touchpad key with Ctrl+Meta held.
 o.bind("CTRL + SUPER + XF86TouchpadToggle", "Toggle touchpad", "omarchy-device-touchpad", { locked = true })
 o.bind("XF86TouchpadOn", "Enable touchpad", "omarchy-device-touchpad on", { locked = true })
 o.bind("XF86TouchpadOff", "Disable touchpad", "omarchy-device-touchpad off", { locked = true })
