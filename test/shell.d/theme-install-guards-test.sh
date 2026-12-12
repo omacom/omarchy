@@ -266,7 +266,9 @@ empty_theme_cache="$test_tmp/empty-theme-cache"
 empty_theme_home="$test_tmp/empty-theme-home"
 empty_theme_omarchy="$test_tmp/empty-theme-omarchy"
 empty_theme_bin="$test_tmp/empty-theme-bin"
-mkdir -p "$empty_theme_home/.config/omarchy/themes" "$empty_theme_omarchy/themes" "$empty_theme_bin"
+mkdir -p "$empty_theme_home/.config/omarchy/themes" "$empty_theme_omarchy/themes" \
+  "$empty_theme_omarchy/default/omarchy" "$empty_theme_bin"
+ln -s "$ROOT/default/omarchy/theme-preview.png" "$empty_theme_omarchy/default/omarchy/theme-preview.png"
 printf '#!/bin/bash\nprintf "\\n"\n' >"$empty_theme_bin/omarchy-theme-list"
 cat >"$empty_theme_bin/omarchy-menu-images" <<'SH'
 #!/bin/bash
