@@ -623,6 +623,9 @@ def command_for(window, info):
   return argv
 
 
+CHROMIUM_TAB_URL = re.compile(r"^(?:https?://|file://|about:|chrome://|chrome-extension://|brave://|view-source:https?://)")
+
+
 # Chromium's SNSS command records and navigation Pickles are defined in
 # components/sessions/core/{session_service_commands,serialized_navigation_entry}.cc.
 def chromium_sessions(raw):
@@ -672,19 +675,28 @@ def chromium_sessions(raw):
       continue
   result = []
   for wid, window in windows.items():
-    entries = []
-    for tid, tab in sorted(tabs.items(), key=lambda pair: pair[1].get("order", 0)):
-      if tab.get("window") != wid:
-        continue
+    window_tabs = [tab for _, tab in sorted(tabs.items(), key=lambda pair: pair[1].get("order", 0)) if tab.get("window") == wid]
+    if not window_tabs:
+      continue
+    entries, unsupported = [], False
+    for tab in window_tabs:
       navigations = tab.get("navigations", {})
       navigation = navigations.get(tab.get("selected"))
       if not navigation and navigations:
         navigation = navigations[max(navigations)]
-      if navigation and re.match(r"^(https?://|file://|about:|chrome://|chrome-extension://)", navigation["url"]):
-        entries.append({**navigation, "order": tab.get("order", 0)})
+      if not navigation:
+        unsupported = True
+        continue
+      url = navigation["url"]
+      if "\0" in url or not CHROMIUM_TAB_URL.match(url):
+        unsupported = True
+      entries.append({**navigation, "order": tab.get("order", 0)})
     if entries:
       active = next((tab for tab in entries if tab["order"] == window.get("selected", 0)), entries[0])
-      result.append({"urls": [tab["url"] for tab in entries], "title": window.get("userTitle") or active["title"], "activeUrl": active["url"], "titles": [tab["title"] for tab in entries]})
+      record = {"urls": [tab["url"] for tab in entries], "title": window.get("userTitle") or active["title"], "activeUrl": active["url"], "titles": [tab["title"] for tab in entries]}
+      if unsupported:
+        record["unsupported"] = True
+      result.append(record)
   return result
 
 
@@ -763,6 +775,8 @@ def capture_app_state(window, info, cache, clients=None):
     live = [w for w in clients if w["pid"] == window["pid"] and w.get("mapped", True)
         and not chromium_webapp_class(w)]
     matched = chromium_window_matches(live, records)[window["address"]]
+    if matched.get("unsupported") or not all(isinstance(u, str) and "\0" not in u and CHROMIUM_TAB_URL.match(u) for u in matched["urls"]):
+      raise WorkspaceError("This browser window has a tab that Scenes cannot save.")
     if len(matched["urls"]) > MAX_BROWSER_TABS:
       raise WorkspaceError(f"You can save up to {MAX_BROWSER_TABS} tabs per browser window.")
     return {"kind": "browser", "urls": matched["urls"], "profile": matched["profile"], "userDataDir": str(directory)}
@@ -801,7 +815,7 @@ def state_command(window, argv):
     return cleaned + ["--profile", profile, "--new-window", *urls]
   if state.get("kind") == "browser":
     urls = state.get("urls", [])
-    if not urls or len(urls) > MAX_BROWSER_TABS or not all(isinstance(u, str) and re.match(r"^(https?://|file://|about:|chrome://|chrome-extension://)", u) and "\0" not in u for u in urls):
+    if not urls or len(urls) > MAX_BROWSER_TABS or not all(isinstance(u, str) and CHROMIUM_TAB_URL.match(u) and "\0" not in u for u in urls):
       raise WorkspaceError("The saved browser tabs are invalid.")
     # Chromium rewrites /proc cmdline as a flattened string. A multi-word
     # --window-name can leave bare words after recovery; replaying those opens

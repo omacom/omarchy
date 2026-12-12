@@ -49,6 +49,25 @@ check(len(closed)==1 and closed[0]['urls']==['https://example.org/current'], 'cl
 check(m.chromium_sessions(b'invalid')==[] and m.chromium_sessions(raw+b'\xff')==records, 'truncated or invalid session records are handled safely')
 args=m.state_command({'appState':{'kind':'browser','urls':['https://example.org/first','https://example.org/current']}},['chromium','--new-window','about:blank'])
 check(args==['chromium','--new-window','https://example.org/first','https://example.org/current'], 'opening browser state replaces launch URLs with saved tabs')
+
+view_source_raw = b'SNSS' + struct.pack('<I', 3) + pair(0, 1, 10) + pair(0, 1, 11) + pair(2, 10, 0) + pair(2, 11, 1) + pair(8, 1, 0) + navigation(10, 0, 'https://example.org/', 'Example') + navigation(11, 0, 'view-source:https://example.org/', 'Source')
+view_source_records = m.chromium_sessions(view_source_raw)
+check(view_source_records[0]['urls'] == ['https://example.org/', 'view-source:https://example.org/'] and not view_source_records[0].get('unsupported'), 'view-source tabs are preserved in Chromium sessions')
+view_source_args = m.state_command({'appState': {'kind': 'browser', 'urls': view_source_records[0]['urls']}}, ['chromium', '--new-window', 'about:blank'])
+check(view_source_args[-2:] == ['https://example.org/', 'view-source:https://example.org/'], 'view-source tabs reopen cleanly in Chromium scenes')
+
+unsupported_raw = b'SNSS' + struct.pack('<I', 3) + pair(0, 1, 10) + pair(0, 1, 11) + pair(2, 10, 0) + pair(2, 11, 1) + pair(8, 1, 0) + navigation(10, 0, 'https://example.org/', 'Example') + navigation(11, 0, 'data:text/html,hello', 'Data') + pair(0, 2, 20) + pair(2, 20, 0) + pair(8, 2, 0) + navigation(20, 0, 'https://clean.example/', 'Clean')
+unsupported_records = m.chromium_sessions(unsupported_raw)
+check(unsupported_records[0].get('unsupported') and not unsupported_records[1].get('unsupported'), 'Chromium windows with unsupported tab URLs are marked incomplete instead of silently dropping tabs')
+dirty_win = {'address': '0xdirty', 'title': 'Example - Chromium', 'class': 'chromium', 'pid': 42}
+clean_win = {'address': '0xclean', 'title': 'Clean - Chromium', 'class': 'chromium', 'pid': 42}
+try:
+  m.capture_app_state(dirty_win, {'argv': ['chromium', '--user-data-dir=/unused']}, {'/unused/Default/Sessions': unsupported_records}, [dirty_win, clean_win])
+  check(False, 'saving a browser window with an unsupported tab must fail instead of dropping that tab')
+except m.WorkspaceError as error:
+  check('cannot save' in str(error).lower(), 'saving a browser window with an unsupported tab fails clearly')
+clean_state = m.capture_app_state(clean_win, {'argv': ['chromium', '--user-data-dir=/unused']}, {'/unused/Default/Sessions': unsupported_records}, [dirty_win, clean_win])
+check(clean_state['urls'] == ['https://clean.example/'], 'an unsupported tab in another browser window does not block saving a clean window')
 uri='spotify:playlist:'+'a'*22
 check(m.state_command({'appState':{'kind':'spotify','uri':uri}},['spotify'])==['spotify',uri], 'Spotify reopens the saved playlist link')
 
