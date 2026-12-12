@@ -9,3 +9,15 @@ xkb_symbols "shift_caps_compose" {
     actions[Group1] = [ LockMods(modifiers = Lock), NoAction() ]
   };
 };
+
+// Caps Lock switches the input method on and off, and Shift + Caps Lock stays
+// the Compose key. Caps Lock sends Zenkaku_Hankaku, which Fcitx always keeps
+// among its trigger keys, and locks nothing.
+partial modifier_keys
+xkb_symbols "caps_input_method" {
+  key <CAPS> {
+    type[Group1] = "TWO_LEVEL",
+    symbols[Group1] = [ Zenkaku_Hankaku, Multi_key ],
+    actions[Group1] = [ NoAction(), NoAction() ]
+  };
+};

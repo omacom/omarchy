@@ -147,6 +147,11 @@ caps=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layo
   fail "Shift + Caps Lock composes without toggling Caps Lock" "$caps"
 pass "Shift + Caps Lock composes without toggling Caps Lock"
 
+caps=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout us,ru --options omarchy:caps_input_method,grp:alts_toggle | grep -A5 'key <CAPS>')
+[[ $caps == *"Zenkaku_Hankaku,"*"Multi_key ]"* && $caps == *"NoAction(),"*"NoAction() ]"* ]] ||
+  fail "Caps Lock switches the input method without locking" "$caps"
+pass "Caps Lock switches the input method without locking"
+
 # The greeter takes no compose or capslock options: they're session comfort
 # settings with nothing to do with typing a password. Nor a layout shortcut:
 # the screen's keyboard switches (default/splash/layouts orders the layouts,
