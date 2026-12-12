@@ -1668,6 +1668,21 @@ Panel {
     return isFinite(ms) ? ms - root.nowMs : -1
   }
 
+  // Linear pace: the share of a window's span already gone, from its reset
+  // time. An even spread of the allowance would have used this much by now.
+  // -1 when the window's length or reset time isn't known.
+  function paceElapsedFor(w) {
+    if (!w) return -1
+    var part = scopedPart(w.title)
+    var value = String(part ? part.window : w.title)
+    var span = value === "Session" ? 5 * 3600 * 1000
+      : value === "Weekly" ? 7 * 24 * 3600 * 1000
+      : value === "Monthly" ? 30 * 24 * 3600 * 1000 : 0
+    var ms = resetMsFor(w)
+    if (span <= 0 || !(ms > 0)) return -1
+    return clamp(1 - ms / span, 0, 1)
+  }
+
   function formatDuration(ms) {
     if (!(ms > 0)) return Commons.I18n.t("agents.durationNow")
     var minutes = Math.floor(ms / 60000)
@@ -3940,6 +3955,7 @@ Panel {
     readonly property var scoped: window && window.scoped ? window.scoped : []
     readonly property bool alarming: window && window.percent >= 0.9
     readonly property real resetMs: root.resetMsFor(window)
+    readonly property real pace: root.paceElapsedFor(window)
     implicitHeight: Math.max(compactTitle.implicitHeight, compactValue.implicitHeight)
 
     HoverHandler { id: compactHover }
@@ -3955,6 +3971,8 @@ Panel {
             ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
             : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
         }
+        if (compact.pace >= 0)
+          lines.push("Even pace: " + Math.round(compact.pace * 100) + "% of the window gone")
         if (compact.stale)
           lines.push(compact.fetchedAt > 0 && root.nowMs - compact.fetchedAt > 60000
             ? Commons.I18n.t("agents.lastUpdatedAgo").arg(root.formatDuration(root.nowMs - compact.fetchedAt))
@@ -3985,6 +4003,7 @@ Panel {
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
+      pace: compact.pace
     }
 
     // Sized to the widest time left ("19h 40m"), so every meter ends in the
@@ -4029,6 +4048,9 @@ Panel {
     // Other allowances on the same clock, drawn as ticks across the track.
     property var markers: []
 
+    // Linear pace along the window (0..1), drawn as one tick; -1 hides it.
+    property real pace: -1
+
     implicitHeight: thickness
 
     Rectangle {
@@ -4049,6 +4071,18 @@ Panel {
       Behavior on width {
         NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic }
       }
+    }
+
+    // Even pace: where an even spread of the window's allowance would be now.
+    Rectangle {
+      visible: meter.pace >= 0
+      width: Math.max(2, Math.round(meter.thickness * 0.5))
+      height: meter.thickness * 2.5
+      radius: width / 2
+      anchors.verticalCenter: meterTrack.verticalCenter
+      readonly property real along: root.clamp(meterTrack.width * root.clamp(meter.pace, 0, 1) - width / 2, 0, meterTrack.width - width)
+      x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
+      color: root.foreground
     }
 
     Repeater {
