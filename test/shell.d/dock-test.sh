@@ -152,6 +152,12 @@ assertEqual(dock.pickClickWindow('workspace', foot, 4), 2, 'a click on a workspa
 assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspace app restores a minimized one rather than leaving for another workspace')
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
 
+assertEqual(dock.indicatorState([]), 'none', 'dock shows no mark when an app has no open windows')
+assertEqual(dock.indicatorState([{ minimized: false, activated: false }]), 'open', 'dock marks an app with an open window')
+assertEqual(dock.indicatorState([{ minimized: true, activated: false }, { minimized: false, activated: true }]), 'focused', 'dock marks an app focused when any open window has focus')
+assertEqual(dock.indicatorState([{ minimized: true, activated: true }]), 'minimized', 'dock treats a minimized window as minimized even if its activated flag is stale')
+assertEqual(dock.indicatorState([{ minimized: true, activated: false }, { minimized: false, activated: false }]), 'open', 'dock treats an app with both open and minimized windows as open')
+
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
