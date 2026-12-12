@@ -1700,7 +1700,7 @@ def _type_dictated_text(
   proc = runner(["wtype", "--", cleaned])
   if proc.returncode == 0:
     return True
-  fallback = runner(["omarchy-clipboard-paste-text", "--universal", cleaned])
+  fallback = runner(["omarchy-clipboard-paste-text", "--universal", "--", cleaned])
   return fallback.returncode == 0
 
 
