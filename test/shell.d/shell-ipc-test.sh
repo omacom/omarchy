@@ -23,6 +23,8 @@ mkdir -p "$root_dir/shell" "$run_dir" "$stub_bin"
 touch "$root_dir/shell/shell.qml"
 display="test-display"
 calls="$test_tmp/qs-calls"
+stdout_file="$test_tmp/stdout"
+stderr_file="$test_tmp/stderr"
 
 # qs is the fallback: it logs its arguments and answers with the display it was
 # given, or hangs, or answers as a shell that is still starting.
@@ -37,6 +39,7 @@ fi
 case $QS_MODE in
   hang) sleep 5 ;;
   starting) printf 'Not ready to accept queries yet.\n' ;;
+  invalid-payload) printf 'invalid payload: %s\n' "${@: -1}" ;;
   killed)
     printf 'No running instances for: handler result\n'
     exit 143
@@ -74,6 +77,24 @@ pass "shell IPC calls fail while Quickshell is still starting"
 
 qs_mode=starting shell_call -q shell ping >/dev/null 2>&1 || fail "quiet best-effort IPC calls tolerate a starting shell"
 pass "quiet best-effort IPC calls tolerate a starting shell"
+
+qs_mode=invalid-payload shell_call osd show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status != 0 )) && [[ ! -s $stdout_file && $(<"$stderr_file") == "invalid payload: --help" ]] ||
+  fail "qs ipc fails on malformed OSD JSON with an error on stderr" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file")"
+qs_mode=invalid-payload shell_call -q osd show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ ! -s $stdout_file && ! -s $stderr_file ]] ||
+  fail "quiet qs ipc exits 0 silently on malformed OSD JSON" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file")"
+qs_mode=invalid-payload shell_call osd state >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: state" && ! -s $stderr_file ]] ||
+  fail "qs ipc preserves invalid-payload-prefixed replies for other osd methods" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file")"
+qs_mode=invalid-payload shell_call shell show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: --help" && ! -s $stderr_file ]] ||
+  fail "qs ipc preserves invalid-payload-prefixed replies for other IPC targets" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file")"
+pass "qs ipc fails only osd show on invalid payload replies and stays silent under -q"
 
 shell_call shell ping >/dev/null
 [[ $(<"$calls") == "ipc -n -p $root_dir/shell call -- shell ping" ]] ||
@@ -128,6 +149,7 @@ IFS= read -r -d $'\x1e' request
 printf '%s\n' "${request//$'\x1f'/|}" >>"$REQUESTS"
 case $(<"$MODE") in
   ok) printf 'OK\x1f%s\x1e' "answer to ${request//$'\x1f'/ }" ;;
+  invalid-payload) printf 'OK\x1finvalid payload: %s\x1e' "${request##*$'\x1f'}" ;;
   skip) printf 'SKIP\x1e' ;;
   hang) sleep 2 ;;
   close) ;;
@@ -155,6 +177,25 @@ pass "the shell answers over its socket without starting qs ipc"
 output=$(shell_call -q media next)
 [[ -z $output ]] || fail "quiet calls print nothing" "got: $output"
 pass "quiet calls over the socket print nothing"
+
+printf 'invalid-payload' >"$mode"
+shell_call osd show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status != 0 )) && [[ ! -s $stdout_file && $(<"$stderr_file") == "invalid payload: --help" && ! -s $calls ]] ||
+  fail "socket IPC fails on malformed OSD JSON without falling back to qs ipc" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file") calls=$(<"$calls")"
+shell_call -q osd show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ ! -s $stdout_file && ! -s $stderr_file && ! -s $calls ]] ||
+  fail "quiet socket IPC exits 0 silently on malformed OSD JSON" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file") calls=$(<"$calls")"
+shell_call osd state >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: state" && ! -s $stderr_file && ! -s $calls ]] ||
+  fail "socket IPC preserves invalid-payload-prefixed replies for other osd methods" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file") calls=$(<"$calls")"
+shell_call shell show --help >"$stdout_file" 2>"$stderr_file" && status=0 || status=$?
+(( status == 0 )) && [[ $(<"$stdout_file") == "invalid payload: --help" && ! -s $stderr_file && ! -s $calls ]] ||
+  fail "socket IPC preserves invalid-payload-prefixed replies for other IPC targets" \
+    "status=$status stdout=$(<"$stdout_file") stderr=$(<"$stderr_file") calls=$(<"$calls")"
+pass "socket IPC fails only osd show on invalid payload replies and stays silent under -q"
 
 printf 'skip' >"$mode"
 output=$(shell_call nosuch ping)
@@ -455,6 +496,19 @@ const boolParams = qmlFiles(path.join(root, 'shell')).flatMap(file => {
   return found
 })
 assertDeepEqual(boolParams, [], 'no shell IPC function takes a bool, which the socket would hand over as text')
+
+// OSD's IPC show() reports malformed JSON instead of claiming success, while
+// valid JSON still opens the OSD and returns "ok".
+const osdQml = fs.readFileSync(path.join(root, 'shell/plugins/osd/Osd.qml'), 'utf8')
+const osdOpenSource = osdQml.match(/function open\(payloadJson\) \{[\s\S]*?\n  \}/)[0]
+const osdIpcShowBody = osdQml.match(/ShellIpc \{[\s\S]*?function show\(payloadJson: string\): string \{([\s\S]*?)\n    \}/)[1]
+let osdShows = 0
+const osdOpen = new Function('show', `${osdOpenSource}; return open`)(() => { osdShows++ })
+const osdIpcShow = new Function('root', 'payloadJson', osdIpcShowBody).bind(null, { open: osdOpen })
+assertEqual(osdIpcShow('--help'), 'invalid payload: --help', 'osd IPC show rejects malformed JSON payloads')
+assertEqual(osdShows, 0, 'osd IPC show does not open the OSD for malformed JSON')
+assertEqual(osdIpcShow('{"message":"hi"}'), 'ok', 'osd IPC show accepts valid JSON payloads')
+assertEqual(osdShows, 1, 'osd IPC show opens the OSD for valid JSON')
 JS
 
 # The same takeover in a real Quickshell: two ShellIpc handlers for one

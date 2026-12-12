@@ -92,6 +92,9 @@ if [[ -S $socket && $request != *$'\x1e'* && $request != *$'\x1f'* ]]; then
     output=${output%$'\x1e'*}
     # Match qs ipc's path, whose $(...) drops trailing newlines.
     while [[ $output == *$'\n' ]]; do output=${output%$'\n'}; done
+    if [[ $1 == "osd" && $2 == "show" && $output == "invalid payload"* ]]; then
+      fail "$output"
+    fi
     if (( !QUIET )) && [[ -n $output ]]; then
       echo "$output"
     fi
@@ -153,6 +156,11 @@ fi
 case $output in
   "Target not found." | "Function not found." | "Too few arguments provided"* | "Too many arguments provided"*)
     fail "$output"
+    ;;
+  "invalid payload"*)
+    if [[ $1 == "osd" && $2 == "show" ]]; then
+      fail "$output"
+    fi
     ;;
   # A starting shell answers on stdout and exits 0, so a ping reads it as up
   # and the next call's answer as a result. It is as unreachable as none.
