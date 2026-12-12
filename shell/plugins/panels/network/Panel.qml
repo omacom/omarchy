@@ -1606,10 +1606,33 @@ Panel {
         spacing: Style.spacing.labelGap
 
         GridLayout {
+          id: detailsGrid
           width: parent.width
-          columns: 4
-          columnSpacing: Style.space(20)
+          readonly property int pairedSpacing: Style.space(20)
+          // Use stable sample widths so live rate and latency updates don't move the rows.
+          readonly property real pairedWidth: {
+            const _ = detailMetrics.font  // React to font changes before measuring the text.
+            const leftLabel = Math.max(detailMetrics.advanceWidth(Commons.I18n.t("network.ping")),
+              detailMetrics.advanceWidth(Commons.I18n.t("network.receiving")),
+              detailMetrics.advanceWidth(Commons.I18n.t("network.downloaded")))
+            const rightLabel = Math.max(detailMetrics.advanceWidth(Commons.I18n.t("network.packetLoss")),
+              detailMetrics.advanceWidth(Commons.I18n.t("network.sending")),
+              detailMetrics.advanceWidth(Commons.I18n.t("network.uploaded")))
+            const rate = detailMetrics.advanceWidth(root.formatRate(1023.9 * 1024))
+            const timeout = detailMetrics.advanceWidth(Commons.I18n.t("network.timeout"))
+            return Math.ceil(leftLabel) + Math.ceil(rightLabel)
+              + Math.ceil(Math.max(rate, timeout)) + Math.ceil(rate) + 3 * pairedSpacing
+          }
+
+          columns: panel.contentWidth < Style.space(380) || width < pairedWidth ? 2 : 4
+          columnSpacing: columns === 2 ? Style.space(2) : pairedSpacing
           rowSpacing: Style.spacing.labelGap
+
+          FontMetrics {
+            id: detailMetrics
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.bodySmall
+          }
 
           // Always mounted: these two used to appear a beat after the panel
           // opened, once the first probe returned, shoving everything below
@@ -1638,12 +1661,16 @@ Panel {
 
           InfoLabel { text: Commons.I18n.t("network.ipAddress") }
           DetailValue {
+            Layout.columnSpan: detailsGrid.columns - 1
+            Layout.fillWidth: true
             text: root.info.ip || "--"
             copyable: !!root.info.ip
             tooltipText: Commons.I18n.t("network.copyIp")
           }
           InfoLabel { text: Commons.I18n.t("network.gateway") }
           DetailValue {
+            Layout.columnSpan: detailsGrid.columns - 1
+            Layout.fillWidth: true
             text: root.info.gateway || "--"
             copyable: !!root.info.gateway
             tooltipText: Commons.I18n.t("network.copyGateway")
@@ -2344,7 +2371,9 @@ Panel {
     property string tooltipText: Commons.I18n.t("network.copyToClipboard")
 
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     horizontalAlignment: Text.AlignRight
+    elide: Text.ElideRight
 
     MouseArea {
       id: valueMouse
