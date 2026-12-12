@@ -15,6 +15,13 @@ readonly COREDUMP_MESSAGE_ID=fc2e22bc6ee647b6b90729ab34a250b1
 readonly OOMD_KILL_MESSAGE_ID=d989611b15e44c9dbf31e3c81256e4ed
 readonly OOM_KILL_MESSAGE_ID=fe6faa94e7774663a0da52717891d8ef
 
+# The journal fields a sender controls (MESSAGE_ID, COREDUMP_*, USER_UNIT) say
+# what an entry claims. Only the fields journald stamps from the sender's
+# process and cgroup say who wrote it, and those are the ones trusted below.
+readonly SYSTEMD_COREDUMP_EXE=/usr/lib/systemd/systemd-coredump
+readonly SYSTEMD_COREDUMPD_UNIT=systemd-coredumpd.service
+readonly SYSTEMD_EXE=/usr/lib/systemd/systemd
+
 # nf-md-robot_dead and nf-md-memory, escaped so this file reads without a Nerd Font.
 readonly CRASH_GLYPH=$'\U000f16a1'
 readonly OOM_GLYPH=$'\U000f035b'
@@ -162,7 +169,10 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    # That also means a missing _SYSTEMD_USER_UNIT reads the same as an explicit
+    # null, so a real coredump entry that omits the field is not rejected.
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us \
+      sender_exe sender_unit sender_user_unit < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -176,12 +186,55 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
+              (.COREDUMP_TIMESTAMP | field),
+              (._EXE | field),
+              (._SYSTEMD_UNIT | field),
+              (._SYSTEMD_USER_UNIT | field)] | join("\t")' <<<"$entry" 2>/dev/null
     )
 
     # Only this user's events; a daemon dying is a sysadmin's problem.
     [[ $uid =~ ^[0-9]+$ ]] || continue
     ((uid == UID)) || continue
+
+    # MESSAGE_ID and the COREDUMP_* / USER_UNIT fields are written by whoever
+    # sends the entry, so any process running as this user -- a Flatpak app
+    # included -- can forge them and raise a critical toast that bypasses Do Not
+    # Disturb. Only _EXE, _SYSTEMD_UNIT and _SYSTEMD_USER_UNIT are stamped by
+    # journald from the writer, and a client cannot set them; MESSAGE_ID alone is
+    # a claim, not proof. Validate the sender before acting on the claim.
+    case $msg_id in
+      "$COREDUMP_MESSAGE_ID")
+        # systemd-coredump's private system services are the only real sources
+        # of a core dump. systemd 262 added the socket-activated
+        # systemd-coredumpd.service; older kernels use a per-crash
+        # systemd-coredump@.service instance. Both run the same binary as system
+        # units. For the instance name, both ends are anchored and [^/] keeps it
+        # from crossing a path separator. A transient user unit cannot reuse
+        # either name in the system hierarchy, and its user-unit field would not
+        # be empty.
+        [[ $sender_exe == "$SYSTEMD_COREDUMP_EXE" ]] || continue
+        [[ $sender_unit == "$SYSTEMD_COREDUMPD_UNIT" ]] ||
+          [[ $sender_unit =~ ^systemd-coredump@[^/]+\.service$ ]] ||
+          continue
+        [[ $sender_user_unit == "-" ]] || continue
+        ;;
+      "$OOMD_KILL_MESSAGE_ID"|"$OOM_KILL_MESSAGE_ID")
+        # OOM events are logged by the manager that owns the killed unit: pid1
+        # for system units, systemd --user for this user's units. systemd 262
+        # logs both through log_unit_struct() in src/core/cgroup.c
+        # (unit_check_oomd_kill/unit_check_oom). A process in one of those units
+        # has the same _SYSTEMD_UNIT but a non-empty _SYSTEMD_USER_UNIT, which is
+        # what tells a real OOM from a forged one.
+        [[ $sender_exe == "$SYSTEMD_EXE" ]] || continue
+        [[ $sender_unit == "init.scope" || $sender_unit == "user@$UID.service" ]] || continue
+        [[ $sender_user_unit == "-" || $sender_user_unit == "init.scope" ]] || continue
+        ;;
+      *)
+        # journalctl selects only the IDs above, but never act on an entry whose
+        # meaning this script has not established.
+        continue
+        ;;
+    esac
 
     if [[ $msg_id == $OOMD_KILL_MESSAGE_ID || $msg_id == $OOM_KILL_MESSAGE_ID ]]; then
       # Kernel OOM events can propagate to parent slices; notify only for the

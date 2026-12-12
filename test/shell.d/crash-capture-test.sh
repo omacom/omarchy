@@ -96,14 +96,47 @@ reset_entries() {
   : >"$JOURNAL_ENTRIES"
 }
 
+# The sender fields journald stamps for a real core dump. Everything else in a
+# fixture is what the entry claims; these say who actually wrote it.
+coredump_id=fc2e22bc6ee647b6b90729ab34a250b1
+coredump_exe=/usr/lib/systemd/systemd-coredump
+coredump_unit=systemd-coredump@2-8193-69949_72347-0.service
+coredumpd_unit=systemd-coredumpd.service
+systemd_exe=/usr/lib/systemd/systemd
+
 # One core dump as systemd-coredump journals it. The UID must be this user's, or
 # the watcher discards it as somebody else's crash before anything under test.
-crash_entry() {
-  local comm="$1" exe="$2"
+crash_entry_at() {
+  local comm="$1" exe="$2" pid="$3" signal="$4" ts="$5"
+  local sender_unit="${6:-$coredump_unit}"
 
-  jq -cn --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
-    '{_UID: $uid, COREDUMP_COMM: $comm, COREDUMP_PID: "4242",
-      COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}' >>"$JOURNAL_ENTRIES"
+  jq -cn --arg id "$coredump_id" --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
+    --arg pid "$pid" --arg signal "$signal" --arg ts "$ts" \
+    --arg sender_exe "$coredump_exe" --arg sender_unit "$sender_unit" \
+    '{MESSAGE_ID: $id, _UID: $uid, _EXE: $sender_exe,
+      _SYSTEMD_UNIT: $sender_unit, _SYSTEMD_USER_UNIT: null,
+      COREDUMP_COMM: $comm, COREDUMP_PID: $pid, COREDUMP_EXE: $exe,
+      COREDUMP_SIGNAL_NAME: $signal}
+     + (if $ts != "" then {COREDUMP_TIMESTAMP: $ts} else {} end)' >>"$JOURNAL_ENTRIES"
+}
+
+crash_entry() {
+  crash_entry_at "$1" "$2" 4242 SIGSEGV ""
+}
+
+# A crash entry written by something other than systemd-coredump. The sender
+# fields are what journald would stamp for that writer, so this is the shape a
+# forged entry actually takes on the wire.
+forged_crash_entry() {
+  local sender_exe="$1" sender_unit="$2" sender_user_unit="$3" comm="$4" exe="$5"
+
+  jq -cn --arg id "$coredump_id" --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
+    --arg sender_exe "$sender_exe" --arg sender_unit "$sender_unit" \
+    --arg sender_user_unit "$sender_user_unit" \
+    '{MESSAGE_ID: $id, _UID: $uid, _EXE: $sender_exe,
+      _SYSTEMD_UNIT: $sender_unit, _SYSTEMD_USER_UNIT: $sender_user_unit,
+      COREDUMP_COMM: $comm, COREDUMP_PID: "4242", COREDUMP_EXE: $exe,
+      COREDUMP_SIGNAL_NAME: "SIGSEGV"}' >>"$JOURNAL_ENTRIES"
 }
 
 # The stubbed journalctl ends after the entries, so the watcher's loop ends too.
@@ -377,14 +410,76 @@ refusal=$(HOME="$mute_home" PATH="$failing_bin:$ROOT/bin:$PATH" \
   fail "a mute that could not be written still reports success, so the user believes a program is silenced when it is not"
 pass "a mute that could not be written is not reported as one"
 
+# A real entry may omit _SYSTEMD_USER_UNIT rather than set it to null. journald
+# only adds the field when there is a user manager unit to name, and treating a
+# missing field as a failed sender check would drop every such crash.
+reset_entries
+jq -cn --arg id "$coredump_id" --arg uid "$UID" \
+  '{MESSAGE_ID: $id, _UID: $uid, _EXE: "/usr/lib/systemd/systemd-coredump",
+    _SYSTEMD_UNIT: "systemd-coredump@2-8193-69949_72347-0.service",
+    COREDUMP_COMM: "nautilus", COREDUMP_PID: "4242",
+    COREDUMP_EXE: "/usr/bin/nautilus", COREDUMP_SIGNAL_NAME: "SIGSEGV"}' >>"$JOURNAL_ENTRIES"
+run_watch
+announced nautilus ||
+  fail "a crash entry that omits the user-unit field is dropped as if it were forged"
+pass "a crash entry that omits the user-unit field is still trusted"
+
+# systemd 262's socket-activated handler logs under the long-running
+# systemd-coredumpd.service rather than a per-crash systemd-coredump@ instance.
+reset_entries
+crash_entry_at nautilus /usr/bin/nautilus 4242 SIGSEGV "" "$coredumpd_unit"
+run_watch
+announced nautilus ||
+  fail "a crash entry from systemd-coredumpd.service is dropped as if it were forged"
+pass "the socket-activated coredump handler is trusted"
+
+# MESSAGE_ID and COREDUMP_* are written by the sender, so any process running as
+# this user can forge a critical crash toast that offers an approvals-off agent.
+# journald stamps _EXE and _SYSTEMD_* from the writer, and those are what
+# separate a real crash from a claim.
+reset_entries
+forged_crash_entry /app/bin/game "user@$UID.service" "app-game-1234.scope" Hooked /usr/bin/Hooked
+run_watch
+! announced Hooked ||
+  fail "a crash entry written by an ordinary process is announced as a real crash"
+pass "a crash entry written by an ordinary process is not announced"
+
+# The right binary in the wrong cgroup: on the wire, a transient user unit named
+# systemd-coredump@probe.service still reports _SYSTEMD_UNIT=user@UID.service and
+# puts its own name in _SYSTEMD_USER_UNIT. This fixture is that entry's shape.
+reset_entries
+forged_crash_entry "$coredump_exe" "user@$UID.service" "systemd-coredump@probe.service" Hooked /usr/bin/Hooked
+run_watch
+! announced Hooked ||
+  fail "systemd-coredump run from the user's session is trusted like the system crash handler"
+pass "systemd-coredump outside the system crash handler is not trusted"
+
+# A forged entry must not derail the real crashes around it.
+reset_entries
+forged_crash_entry /app/bin/game "user@$UID.service" "app-game-1234.scope" Hooked /usr/bin/Hooked
+crash_entry nautilus /usr/bin/nautilus
+run_watch
+announced nautilus ||
+  fail "a forged entry stops the watcher announcing the real crash after it"
+! announced Hooked ||
+  fail "a forged entry is announced alongside the real crash after it"
+pass "a forged entry does not hide the real crash after it"
+
 # OOM kill notifications: systemd journals SD_MESSAGE_UNIT_OOMD_KILL and
 # SD_MESSAGE_UNIT_OUT_OF_MEMORY with USER_UNIT, and Chrome's browser process
 # often dumps core right afterward in a sibling unit.
 oom_entry() {
   local unit="$1" msg_id="${2:-d989611b15e44c9dbf31e3c81256e4ed}" ts="${3:-}"
+  local sender_exe="${4:-$systemd_exe}"
+  local sender_unit="${5:-user@$UID.service}"
+  local sender_user_unit="${6:-init.scope}"
 
   jq -cn --arg id "$msg_id" --arg uid "$UID" --arg unit "$unit" --arg ts "$ts" \
-    '{MESSAGE_ID: $id, _UID: $uid, USER_UNIT: $unit}
+    --arg sender_exe "$sender_exe" --arg sender_unit "$sender_unit" \
+    --arg sender_user_unit "$sender_user_unit" \
+    '{MESSAGE_ID: $id, _UID: $uid, USER_UNIT: $unit,
+      _EXE: $sender_exe, _SYSTEMD_UNIT: $sender_unit,
+      _SYSTEMD_USER_UNIT: $sender_user_unit}
      + (if $ts != "" then {__REALTIME_TIMESTAMP: $ts} else {} end)' >>"$JOURNAL_ENTRIES"
 }
 
@@ -404,14 +499,8 @@ oom_entry 'app-Hyprland-google\x2dchrome\x2dstable-5ab4d154.scope' d989611b15e44
 # Secondary coredump during the OOM grace window (including whole-second
 # truncated COREDUMP_TIMESTAMP) is suppressed; a crash after the window still
 # announces normally.
-jq -cn --arg uid "$UID" \
-  '{_UID: $uid, COREDUMP_COMM: "chrome", COREDUMP_PID: "11052",
-    COREDUMP_EXE: "/opt/google/chrome/chrome", COREDUMP_SIGNAL_NAME: "SIGTRAP",
-    COREDUMP_TIMESTAMP: "1795796598000000"}' >>"$JOURNAL_ENTRIES"
-jq -cn --arg uid "$UID" \
-  '{_UID: $uid, COREDUMP_COMM: "nautilus", COREDUMP_PID: "4243",
-    COREDUMP_EXE: "/usr/bin/nautilus", COREDUMP_SIGNAL_NAME: "SIGSEGV",
-    COREDUMP_TIMESTAMP: "1795796630000000"}' >>"$JOURNAL_ENTRIES"
+crash_entry_at chrome /opt/google/chrome/chrome 11052 SIGTRAP 1795796598000000
+crash_entry_at nautilus /usr/bin/nautilus 4243 SIGSEGV 1795796630000000
 XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
 grep -Fq "Out of memory" "$NOTIFY_LOG" ||
   fail "an OOM kill announces an Out of memory notification" "$(cat "$NOTIFY_LOG")"
@@ -476,3 +565,14 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+# The same forgery works against OOM toasts unless the sender is checked. A
+# process running as this user is stamped with its own executable and user unit,
+# not the user manager's.
+reset_entries
+oom_entry 'app-Hyprland-evil-1234abcd.scope' d989611b15e44c9dbf31e3c81256e4ed "" \
+  /app/bin/game "user@$UID.service" "app-Hyprland-evil-1234abcd.scope"
+XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+! grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "an OOM entry written by an ordinary process is announced as a real OOM kill"
+pass "an OOM entry written by an ordinary process is not announced"
