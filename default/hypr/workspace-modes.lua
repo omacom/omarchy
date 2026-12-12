@@ -545,6 +545,7 @@ local function titlebars()
   hl.window_rule({ match = { tag = "pip" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^WebcamOverlay-(small|medium|large)$" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^Hermes$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
+  hl.window_rule({ match = { class = "^[zZ]oom$", title = "^(as_toolbar|as_preview|annotate_toolbar|zoom_linux_float_video_window)$" }, ["hyprbars:no_bar"] = true })
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
   -- icon is the text a plugin from before the shapes shows in its place. A
