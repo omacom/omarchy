@@ -83,8 +83,9 @@ if not images:
 for name in images:
     p = os.path.join(bgdir, name)
     try:
-        info = subprocess.run(["magick", p, "-format", "%w %h %[fx:mean] %[fx:standard_deviation]", "info:"],
-                              capture_output=True, text=True, timeout=30).stdout.split()
+        info = subprocess.run(["magick", p, "-format", "%w %h %[fx:mean] %[fx:standard_deviation]", "info:fd:1"],
+                              capture_output=True, text=True, timeout=30,
+                              env={**os.environ, "LC_ALL": "C"}).stdout.split()
         w, h, mean, sd = int(info[0]), int(info[1]), float(info[2]), float(info[3])
     except Exception:
         problems.append(f"backgrounds/{name} can't be read as an image")
