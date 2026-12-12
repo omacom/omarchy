@@ -802,9 +802,18 @@ Item {
   // cutout leaves a sliver of every window peeking out beside the camera, so
   // the cutout is this panel's minimum sensible top-bar height. An
   // intentionally taller bar still wins.
+  property var responsiveRows: ({})
+
+  function setResponsiveRows(screenName, count) {
+    if (responsiveRows[screenName] === count) return
+    var next = Object.assign({}, responsiveRows)
+    next[screenName] = count
+    responsiveRows = next
+  }
+
   function thicknessFor(screen) {
     if (root.vertical || !screen) return root.barSize
-    return Math.max(root.barSize, BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight))
+    return Math.max(root.barSize * (root.responsiveRows[screen.name] || 1), BarModel.notchFloor(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, root.panelModeFor(screen), Style.bar.notchHeight))
   }
 
   // Each screen's bar thickness, by screen name: barSize, or more where a notch
@@ -2269,48 +2278,64 @@ Item {
       id: horizontalBar
 
       Item {
+        id: responsiveBar
         anchors.fill: parent
 
-        WidgetPool { id: horizontalPool }
+        readonly property real edgeMargin: Style.space(8)
+        readonly property real sectionGap: Style.space(8)
+        // Measure natural widths, including the tray while its drawer expands.
+        // None of these measurements depends on row count or bar height.
+        readonly property bool stacked: leftModules.implicitWidth + middle.implicitWidth + rightModules.implicitWidth
+          + 2 * edgeMargin + 2 * sectionGap > width
+        readonly property int rowCount: stacked ? 3 : 1
+        onRowCountChanged: root.setResponsiveRows(barWindow.screen.name, rowCount)
+        Component.onCompleted: root.setResponsiveRows(barWindow.screen.name, rowCount)
 
-        CenterModules {
-          anchors.fill: parent
-          window: barWindow
-          pool: horizontalPool
-          drawn: !barWindow.centerBesideRight
-        }
+        WidgetPool { id: horizontalPool }
+        CenterGestureArea { anchors.fill: parent }
 
         LeftModules {
+          id: leftModules
           window: barWindow
           pool: horizontalPool
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
-          anchors.verticalCenter: parent.verticalCenter
+          x: responsiveBar.edgeMargin
+          y: responsiveBar.stacked ? 0 : Math.round((parent.height - height) / 2)
         }
 
-        RightModules {
-          window: barWindow
-          pool: horizontalPool
-          id: rightModules
-          anchors.right: parent.right
-          anchors.rightMargin: Style.space(8)
-          anchors.verticalCenter: parent.verticalCenter
-        }
-
-        // Where a display notch covers the middle of the bar, the center
-        // sections run on just left of the right one. They keep their regions,
-        // so settings pushes, drag and drop, and panel routing still address
-        // them. The gap lets a drop at the seam land in the section the pointer
-        // is nearer to.
         CenterSections {
+          id: middle
           window: barWindow
           pool: horizontalPool
-          active: barWindow.centerBesideRight
-          besideRight: true
-          anchors.right: rightModules.left
-          anchors.rightMargin: Style.space(4)
-          anchors.top: parent.top
-          anchors.bottom: parent.bottom
+          width: parent.width
+          height: root.barSize
+          y: responsiveBar.stacked ? root.barSize : Math.round((parent.height - height) / 2)
+          minStart: responsiveBar.stacked ? responsiveBar.edgeMargin
+            : leftModules.x + leftModules.width + responsiveBar.sectionGap
+          maxEnd: responsiveBar.stacked ? parent.width - responsiveBar.edgeMargin
+            : rightViewport.x - responsiveBar.sectionGap
+        }
+
+        // An exceptionally long tray can still be reached by dragging it
+        // horizontally, without drawing past the screen or over another row.
+        Flickable {
+          id: rightViewport
+          width: Math.min(rightModules.implicitWidth, Math.max(0, parent.width - 2 * responsiveBar.edgeMargin))
+          height: root.barSize
+          x: parent.width - responsiveBar.edgeMargin - width
+          y: responsiveBar.stacked ? 2 * root.barSize : Math.round((parent.height - height) / 2)
+          contentWidth: rightModules.implicitWidth
+          contentHeight: height
+          contentX: Math.max(0, contentWidth - width)
+          interactive: contentWidth > width
+          flickableDirection: Flickable.HorizontalFlick
+          boundsBehavior: Flickable.StopAtBounds
+          clip: true
+
+          RightModules {
+            id: rightModules
+            window: barWindow
+            pool: horizontalPool
+          }
         }
       }
     }
@@ -2646,6 +2671,8 @@ Item {
     // shows nothing.
     property bool active: true
     property bool besideRight: false
+    property real minStart: 0
+    property real maxEnd: width
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
@@ -2679,7 +2706,9 @@ Item {
       active: sections.active
       fixedEdge: sections.besideRight ? "end" : "center"
       crossSize: root.vertical ? sections.width : sections.height
-      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : Math.round((sections.width - width) / 2))
+      x: root.vertical ? 0 : (sections.besideRight ? beginList.width
+        : Math.max(sections.minStart + beginList.width,
+            Math.min(Math.round((sections.width - width) / 2), sections.maxEnd - width - endList.width)))
       y: root.vertical ? Math.round((sections.height - height) / 2) : 0
     }
   }
