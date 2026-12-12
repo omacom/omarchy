@@ -724,7 +724,7 @@ db_path.parent.mkdir(parents=True, exist_ok=True)
 os.environ["HOME"] = str(zai_home)
 os.environ["XDG_CONFIG_HOME"] = str(zai_home / ".config")
 os.environ["XDG_DATA_HOME"] = str(zai_home / ".local/share")
-for k in ("ZAI_API_KEY", "ZHIPU_API_KEY", "ZHIPUAI_API_KEY"):
+for k in ("ZAI_API_KEY", "ZHIPU_API_KEY", "ZHIPUAI_API_KEY", "OPENCODE_DB", "PI_CODING_AGENT_DIR"):
   os.environ.pop(k, None)
 
 conn = sqlite3.connect(db_path)
@@ -734,7 +734,7 @@ conn.execute("INSERT INTO credential VALUES (?, 1, ?, 2)", ("zai-coding-plan", j
 conn.commit()
 assert mod.credentials() == ("coding-key", "zai"), mod.credentials()
 
-conn.execute("DELETE FROM credential")
+conn.execute("DELETE FROM credential WHERE integration_id = ?", ("zai-coding-plan",))
 conn.execute("INSERT INTO credential VALUES (?, 1, ?, 3)", ("zhipuai-coding-plan", json.dumps({"type": "key", "key": "cn-coding-key"})))
 conn.commit()
 conn.close()

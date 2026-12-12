@@ -166,8 +166,8 @@ def credentials() -> tuple[str, str]:
   if not key:
     for provider_id, detected_platform in (
       ("zai-coding-plan", "zai"),
-      ("zai", "zai"),
       ("zhipuai-coding-plan", "zhipu"),
+      ("zai", "zai"),
       ("zhipuai", "zhipu"),
     ):
       if found := opencode_credential_key(provider_id):
