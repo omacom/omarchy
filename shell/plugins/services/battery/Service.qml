@@ -23,6 +23,10 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  // When external power last arrived (ms since epoch; 0 if not since the shell
+  // started). The power panel settles a fresh plug-in's flapping readings from
+  // this, including in widgets created after the plug-in.
+  property real pluggedInAt: 0
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -233,6 +237,7 @@ Item {
     function onOnBatteryChanged() {
       var wasOnBattery = root.lastOnBattery
       root.lastOnBattery = UPower.onBattery
+      if (wasOnBattery && !UPower.onBattery) root.pluggedInAt = Date.now()
       root.recordUsage(true)
       root.checkBattery()
       root.applyPowerProfile()
