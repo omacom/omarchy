@@ -16,6 +16,7 @@ aurora-bless
 # Hardware video decode.
 avd-fw
 libva-v4l2_request-avd
+gst-plugin-va
 
 # Widevine for DRM streaming.
 widevine
