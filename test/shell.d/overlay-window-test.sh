@@ -16,6 +16,28 @@ assert(!isVisible(true, true, true), 'remapping temporarily unmaps the overlay')
 assert(!isVisible(true, false, false), 'zero connected outputs keeps the overlay unmapped')
 assert(!isVisible(false, false, true), 'hidden overlay stays unmapped')
 
+// A late journal result must never take down a mapped overlay, a newer
+// opening, or a shell that has since become the session locker.
+const onMap = new Function('window', 'event', /function onRawEvent\(event\) \{([\s\S]*?)\n    \}/.exec(overlay)[1])
+const onProbe = new Function('window', 'since', 'code', 'status', 'Commons', 'Qt', 'console',
+  /onExited: function\(code, status\) \{([\s\S]*?)\n    \}/.exec(overlay)[1])
+const opening = { awaitingMapSince: 100, WlrLayershell: { namespace: 'omarchy-menu' } }
+function relaunches(code, lock) {
+  let exit = 0
+  onProbe(opening, 100, code, 0, { IpcRegistry: { handlerFor: () => lock } },
+    { exit: value => { exit = value } }, { warn() {} })
+  return exit !== 0
+}
+const unlocked = { isLocked: () => 'false' }
+onMap(opening, { name: 'openlayer', data: 'omarchy-bar' })
+assert(relaunches(0, unlocked), 'an unrelated layer does not mask a failed overlay present')
+assert(!relaunches(1, unlocked), 'a slow map without an EGL failure leaves the shell running')
+assert(!relaunches(0, null) && !relaunches(0, { isLocked: () => 'true' }), 'recovery requires an unlocked session')
+onMap(opening, { name: 'openlayer', data: 'omarchy-menu' })
+assert(!relaunches(0, unlocked), 'a successful map cancels recovery')
+opening.awaitingMapSince = 200
+assert(!relaunches(0, unlocked), 'an earlier failure cannot restart a later opening')
+
 const isRealScreenBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const isRealScreen = new Function('candidate', isRealScreenBody)
 const screen = { name: 'eDP-1', width: 1200, height: 750 }

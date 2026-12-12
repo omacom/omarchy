@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons as Commons
 
@@ -47,6 +48,46 @@ PanelWindow {
       if (isRealScreen(Quickshell.screens[i])) return true
     }
     return false
+  }
+
+  // Qt can configure a window but fail to submit its first buffer. Hyprland
+  // sends openlayer only once it maps, so healthy opens never run a probe.
+  property double awaitingMapSince: 0
+  onVisibleChanged: awaitingMapSince = visible ? Date.now() : 0
+
+  Connections {
+    target: Hyprland
+    enabled: window.awaitingMapSince > 0
+    function onRawEvent(event) {
+      if (event.name === "openlayer" && event.data === window.WlrLayershell.namespace)
+        window.awaitingMapSince = 0
+    }
+  }
+
+  Timer {
+    interval: 2000
+    running: window.awaitingMapSince > 0
+    onTriggered: {
+      if (presentFailure.running) return
+      presentFailure.since = window.awaitingMapSince
+      presentFailure.running = true
+    }
+  }
+
+  // A slow map alone is harmless. Require a Wayland EGL failure from this
+  // process during this open before asking omarchy-launch-shell to relaunch.
+  Process {
+    id: presentFailure
+    property double since: 0
+    command: ["journalctl", "--user", "-b", "-q", "-n1", "_PID=" + Quickshell.processId,
+      "--since=@" + since / 1000, "--grep=qt[.]qpa[.]wayland.*: (eglSwapBuffers failed|Could not create EGL surface)"]
+    onExited: function(code, status) {
+      if (code !== 0 || status !== 0 || since !== window.awaitingMapSince) return
+      var lock = Commons.IpcRegistry.handlerFor("lock")
+      if (!lock || lock.isLocked() !== "false") return
+      console.warn("Overlay failed to map after an EGL error, relaunching the shell")
+      Qt.exit(1)
+    }
   }
 
   // Wait for a configured (non-1x1) surface before arming fallback reveal.
