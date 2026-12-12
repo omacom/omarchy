@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/PluginLoad.js" as PluginLoad
 
 ShellRoot {
   id: shell
@@ -97,6 +98,9 @@ ShellRoot {
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
+  // One count per service. Each load uses a new URL so a miss cached before
+  // the entry file existed is not reused.
+  property var serviceLoadGeneration: ({})
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
@@ -996,7 +1000,9 @@ ShellRoot {
 
     var token = ({ url: url })
     _pendingServices[key] = token
-    var comp = Qt.createComponent(url, Component.PreferSynchronous)
+    var generations = PluginLoad.nextServiceGeneration(shell.serviceLoadGeneration, key)
+    shell.serviceLoadGeneration = generations
+    var comp = Qt.createComponent(PluginLoad.componentUrl(url, generations[key]), Component.PreferSynchronous)
     function finalize() {
       if (comp.status === Component.Loading) return
       var stale = _pendingServices[key] !== token
