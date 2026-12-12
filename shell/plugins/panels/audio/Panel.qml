@@ -225,6 +225,18 @@ Panel {
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
   readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
+  // The bar shows "icon", "both" (icon and volume) or "percent". A vertical
+  // bar has no room for figures, and with no output there is no volume to
+  // show, so both fall back to the icon.
+  readonly property string displayMode: {
+    var mode = setting("display", "icon")
+    return mode === "both" || mode === "percent" ? mode : "icon"
+  }
+  readonly property bool showsVolume: displayMode !== "icon" && hasOutput && !button.vertical
+  readonly property bool percentOnly: showsVolume && displayMode === "percent"
+  readonly property string volumeText: Commons.I18n.formatNumber(Math.round(outputVolume * 100)) + "%"
+  // The open-panel mark spans the painted text and icon, not an icon's width.
+  readonly property real openPanelIndicatorWidth: percentOnly ? percentButton.labelWidth : (showsVolume ? button.paintedContentWidth : 0)
 
   readonly property color hoverFill: bar
     ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
@@ -635,8 +647,29 @@ Panel {
     return Model.streamRepresentsPlayer(node, player, mprisPlayers, audioStreams)
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  function cycleDisplayMode() {
+    var next = { icon: "both", both: "percent", percent: "icon" }[displayMode]
+    root.settings = Object.assign({}, root.settings, { display: next })
+    if (root.bar && root.bar.shell) root.bar.shell.updateEntryInline(root.moduleName, root.settings)
+  }
+
+  function handleBarPress(b) {
+    if (b === Qt.RightButton) root.cycleDisplayMode()
+    else if (b === Qt.MiddleButton) root.toggleAllMuted()
+    else root.toggle()
+  }
+
+  function handleBarWheel(delta) {
+    if (!root.hasOutput) return
+    var wheel = Util.wheelSteps(root.wheelAccumulator, delta)
+    root.wheelAccumulator = wheel.remainder
+    if (wheel.steps === 0) return
+    var volume = root.setOutputVolume(root.outputVolume + wheel.steps * 0.05)
+    root.showVolumeOsd(volume)
+  }
+
+  implicitWidth: percentOnly ? percentButton.implicitWidth : button.implicitWidth
+  implicitHeight: percentOnly ? percentButton.implicitHeight : button.implicitHeight
 
   PwObjectTracker { objects: root.candidateSinks }
   PwObjectTracker { objects: root.candidateSources }
@@ -717,25 +750,31 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
+    visible: !root.percentOnly
     text: root.outputIcon()
-    onPressed: function(b) {
-      if (b === Qt.RightButton) root.toggleAllMuted()
-      else root.toggle()
-    }
+    labelText: root.showsVolume ? root.volumeText : ""
+    onPressed: function(b) { root.handleBarPress(b) }
+    onWheelMoved: function(delta) { root.handleBarWheel(delta) }
+  }
 
-    onWheelMoved: function(delta) {
-      if (!root.hasOutput) return
-      var wheel = Util.wheelSteps(root.wheelAccumulator, delta)
-      root.wheelAccumulator = wheel.remainder
-      if (wheel.steps === 0) return
-      var volume = root.setOutputVolume(root.outputVolume + wheel.steps * 0.05)
-      root.showVolumeOsd(volume)
-    }
+  // Figures alone are text, not an icon, so they take a text button's slot
+  // rather than a label beside an empty icon canvas. With no glyph to say so,
+  // a muted output dims the figures.
+  WidgetButton {
+    id: percentButton
+    anchors.fill: parent
+    bar: root.bar
+    visible: root.percentOnly
+    text: root.percentOnly ? root.volumeText : ""
+    dimmed: root.outputMuted
+    horizontalMargin: 8.75
+    onPressed: function(b) { root.handleBarPress(b) }
+    onWheelMoved: function(delta) { root.handleBarWheel(delta) }
   }
 
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    anchorItem: root.percentOnly ? percentButton : button
     owner: root
     bar: root.bar
     open: root.opened
