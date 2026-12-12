@@ -166,7 +166,8 @@ expect_jq "Codex record asks each account's own app-server" '[.accounts[] | {id,
   '[{"id":"main","active":true,"used":0.4},{"id":"side","active":false,"used":0.91}]' "$record"
 expect_jq "Codex record's own limits describe the active account" '.limits[0].percent' '0.4' "$record"
 
-record=$(run_collector "$home" codex CODEX_HOME="$accounts/codex/side")
+# A session the wrapper started pins its account beside CODEX_HOME.
+record=$(run_collector "$home" codex CODEX_HOME="$accounts/codex/side" OMARCHY_AGENT_CODEX_HOME="$accounts/codex/side")
 expect_jq "Main's Codex limits come from ~/.codex whatever CODEX_HOME says" '[.accounts[] | .limits[0].percent]' '[0.4,0.91]' "$record"
 
 # A secondary home nobody signed in to is waiting for auth, even while

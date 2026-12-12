@@ -1,13 +1,14 @@
 #!/usr/bin/python3
 # omarchy:summary=Read and change the registry of Claude, Codex, and Grok subscription accounts
-# omarchy:args=<registry|home|homes|list|refresh|begin|register|relogin|recover|use|rename|remove|threshold|link|alert> [provider] [args...]
+# omarchy:args=<registry|home|primary|homes|list|refresh|begin|register|relogin|recover|use|rename|remove|threshold|link|alert> [provider] [args...]
 # omarchy:hidden=true
 """The account registry behind `omarchy agent account`.
 
 An account is a Claude Code, Codex, or Grok login Omarchy keeps a home for.
-The login you already have stays where the CLI put it (~/.claude, ~/.codex,
-~/.grok) and
-is the primary account; added accounts get a home of their own under
+The login you already have stays where the CLI put it and is the primary
+account. That is ~/.claude, ~/.codex, or ~/.grok, unless your environment sets
+CLAUDE_CONFIG_DIR, CODEX_HOME, or GROK_HOME to move it (see primary_home).
+Added accounts get a home of their own under
 ~/.local/state/omarchy/agents/accounts/<provider>/<id>/ that holds only that
 account's credentials and links everything else back to the primary home, so
 conversation history, settings and skills stay one set across accounts.
@@ -16,9 +17,9 @@ Each provider's registry is one JSON file beside those homes. It records which
 account is active — the one new sessions start as — how switching happens, and
 display-safe identity. Tokens never enter it and never leave this process.
 
-Claude sessions all start in ~/.claude, which holds the login of the seated
+Claude sessions all start in the primary home, which holds the login of the seated
 account; every other Claude login waits in its own home. Switching moves the
-chosen login into ~/.claude, and running sessions follow on their next message.
+chosen login into it, and running sessions follow on their next message.
 """
 
 from __future__ import annotations
@@ -101,13 +102,23 @@ def usage_record_path(provider: str) -> Path:
   return state_root() / "usage" / f"{provider}.json"
 
 
-# The primary home is where the CLI keeps a login when nothing tells it
-# otherwise. It is deliberately not read from CLAUDE_CONFIG_DIR / CODEX_HOME /
-# GROK_HOME:
-# those are how an added account is selected, so honoring them here would make
-# whichever account launched this command look like the primary.
+# The primary home is where the CLI keeps the login you already had: the
+# provider's home variable (CLAUDE_CONFIG_DIR / CODEX_HOME / GROK_HOME) when
+# your own environment sets one, else ~/.<provider>. That variable is also how
+# an added account is selected, so it counts only while OMARCHY_AGENT_<PROVIDER>_HOME
+# is absent: omarchy-agent-account-exec sets that, even empty, for every
+# session it starts, and the variable then names the account that session
+# runs as, which would make it look like the primary. The wrapper sets
+# nothing for Main, so an XDG home set by the user stays authoritative.
+def configured_home(provider: str) -> Path | None:
+  if f"OMARCHY_AGENT_{provider.upper()}_HOME" in os.environ:
+    return None
+  value = os.environ.get(PROVIDERS[provider]["home_env"], "")
+  return Path(os.path.expandvars(os.path.expanduser(value))) if value else None
+
+
 def primary_home(provider: str) -> Path:
-  return Path.home() / f".{provider}"
+  return configured_home(provider) or Path.home() / f".{provider}"
 
 
 def account_home(provider: str, account: dict[str, Any]) -> Path:
@@ -116,9 +127,10 @@ def account_home(provider: str, account: dict[str, Any]) -> Path:
 
 
 # Claude keeps its account file beside the config dir for the default home
-# (~/.claude.json) and inside it for any other.
+# (~/.claude.json) and inside it for any other, a primary moved by
+# CLAUDE_CONFIG_DIR included.
 def claude_account_file(home: Path) -> Path:
-  if home == primary_home("claude"):
+  if home == primary_home("claude") and configured_home("claude") is None:
     return Path.home() / ".claude.json"
   return home / ".claude.json"
 
@@ -614,10 +626,11 @@ def home_users(provider: str, home: Path) -> list[int]:
   return users
 
 
-# The CLI's processes started as the primary, which name no home: they're
-# found by the program they run instead.
+# The CLI's processes started as the primary, which name no home or, for a
+# moved primary, its own: they're found by the program they run instead.
 def primary_users(provider: str) -> list[int]:
   wanted = f"{PROVIDERS[provider]['home_env']}=".encode()
+  primary = primary_home(provider).resolve()
   users = []
   for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
     pid = int(cmdline.parent.name)
@@ -630,7 +643,7 @@ def primary_users(provider: str) -> list[int]:
       continue
     if not any(arg and Path(arg.decode(errors="replace")).stem == provider for arg in args):
       continue
-    if any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
+    if any(entry.startswith(wanted) and len(entry) > len(wanted) and Path(entry[len(wanted):].decode(errors="replace")).resolve() != primary for entry in entries):
       continue
     users.append(pid)
   return users
@@ -1293,6 +1306,8 @@ def main(argv: list[str]) -> int:
             print(store_home(provider, account))
         elif not account.get("primary"):
           print(account_home(provider, account))
+    elif command == "primary":
+      print(primary_home(provider_arg(args)))
     elif command == "homes":
       # Where each account's login is now, for signing it in again there.
       provider = provider_arg(args)
