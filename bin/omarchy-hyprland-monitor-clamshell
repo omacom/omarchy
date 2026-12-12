@@ -146,7 +146,8 @@ saved_internal_monitor_value() {
   identity=$(omarchy-hyprland-monitor-identity "$INTERNAL")
   # The identity is the last field: lines saved before rotation was saved lack
   # the transform before it.
-  awk -F'\t' -v identity="$identity" -v field="$field" '$NF == identity { print $field; exit }' "$MONITOR_SETTINGS"
+  # Through ENVIRON, since awk -v would expand escapes Hyprland reports in it.
+  identity="$identity" awk -F'\t' -v field="$field" '$NF == ENVIRON["identity"] { print $field; exit }' "$MONITOR_SETTINGS"
 }
 
 configured_monitor_scale() {
