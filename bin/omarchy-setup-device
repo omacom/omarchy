@@ -375,13 +375,19 @@ show_guides() {
       url=$(fill "$(guide_field "$guide" url)" "$id")
       [[ -n $url ]] && actions+=("Read: $(guide_field "$guide" title)")
     done
-    local key="" marker=""
+    local key="" marker="" announceable=0
     if [[ -n $device ]]; then
       key=$(jq -r .key <<<"$device")
       marker=$(dismissed_file "$key")
+      for guide in "${guides[@]}"; do
+        if [[ $(guide_field "$guide" announce) != "false" ]]; then
+          announceable=1
+          break
+        fi
+      done
       if [[ -f $marker ]]; then
         actions+=("Remind me again")
-      elif [[ $(jq -r '(.ready | not) and .announce' <<<"$device") == "true" ]]; then
+      elif ((announceable)) && [[ $(jq -r '.ready | not' <<<"$device") == "true" ]]; then
         actions+=("Don't remind me")
       fi
     fi
