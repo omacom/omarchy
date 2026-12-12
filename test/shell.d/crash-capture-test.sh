@@ -221,6 +221,17 @@ announced mytool ||
   fail "an unrelated program's --type= flag is mistaken for a Chromium child"
 pass "a Chromium app's own crash and an unrelated --type= flag still announce"
 
+# systemd can quote Chromium's rewritten command line as one argument.
+reset_entries
+crash_entry chromium /usr/lib/chromium/chromium "\$'/usr/lib/chromium/chromium --type=zygote --no-sandbox'"
+crash_entry nautilus /usr/bin/nautilus
+run_watch
+! announced chromium ||
+  fail "a zygote abort announces itself as an application crash"
+announced nautilus ||
+  fail "a skipped zygote crash stops the watcher reading the next one"
+pass "a zygote abort is ignored without losing the next crash"
+
 # A process can set its own comm to anything prctl takes, slashes included, and
 # a crash with no recorded executable falls back to it. A name that climbed out
 # of crash-ignore/ would let a crashing program silence itself against an
