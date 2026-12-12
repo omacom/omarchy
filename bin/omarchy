@@ -92,6 +92,7 @@ GROUP_DESCRIPTIONS[rollcall]="Hardware roll call: what answers, what is there bu
 GROUP_DESCRIPTIONS[security]="Passwords, login, sudo, remote access, and Secure Boot"
 GROUP_DESCRIPTIONS[setup]="Interactive setup wizards"
 GROUP_DESCRIPTIONS[shell]="Omarchy shell IPC helpers"
+GROUP_DESCRIPTIONS[skills]="Optional local skill search and workflow composition"
 GROUP_DESCRIPTIONS[snapshot]="System snapshots"
 GROUP_DESCRIPTIONS[sudo]="Sudo configuration helpers"
 GROUP_DESCRIPTIONS[system]="System status, suspend, hibernate, reboot, shutdown, logout, and lock"
