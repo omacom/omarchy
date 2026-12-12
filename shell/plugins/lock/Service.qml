@@ -979,8 +979,12 @@ Item {
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
       // omarchy-system-sleep-lock asks for the lock before every suspend.
-      if (root.currentlyLocked()) root.noteSleepRequested()
-      if (!root.currentlyLocked() && !root.beginLock()) return "failed"
+      if (root.currentlyLocked()) {
+        root.noteSleepRequested()
+        // A later idle lock is otherwise a no-op, so a display woken while
+        // locked never blanks again.
+        if (!root.authenticatingPassword) root.armBlankTimer()
+      } else if (!root.beginLock()) return "failed"
       return "ok"
     }
 
