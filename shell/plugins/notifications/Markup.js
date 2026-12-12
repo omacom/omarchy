@@ -85,7 +85,9 @@ function liftSource(body) {
 }
 
 function linkify(escaped) {
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
+  // Trailing punctuation belongs to the sentence, not the URL, so a link ends
+  // on something else. Not ";", which closes an escaped entity here.
+  return escaped.replace(/(https?:\/\/[^\s<]*[^\s<.,:!?])/g, function(url) {
     var safe = Security.safeHttpUrl(decodeEntities(url))
     return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' : url
   })
