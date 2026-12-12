@@ -21,7 +21,8 @@ restore_vconsole_keymap() {
   local cmdline=${OMARCHY_CMDLINE:-/proc/cmdline}
   local tty=${OMARCHY_VCONSOLE_TTY:-/dev/tty0}
   local initrd=${OMARCHY_INITRD_RELEASE:-/etc/initrd-release}
-  local keymap="" keymap_toggle="" mode="-u" line key val cmdline_line tok
+  local vt_utf8=${OMARCHY_VT_UTF8:-/sys/module/vt/parameters/default_utf8}
+  local keymap="" keymap_toggle="" mode="-u" utf8 line key val cmdline_line tok
 
   [ ! -e "$initrd" ] || return 0
 
@@ -70,8 +71,6 @@ restore_vconsole_keymap() {
             esac
             keymap_toggle=$val
             ;;
-          vt.default_utf8=0) mode="-a" ;;
-          vt.default_utf8=1) mode="-u" ;;
         esac
       done
       set +f
@@ -85,6 +84,10 @@ restore_vconsole_keymap() {
     esac
 
     if [ -n "$keymap" ]; then
+      # Systemd can replace the boot-time UTF-8 default before skipping the busy VTs.
+      if [ -r "$vt_utf8" ] && read -r utf8 <"$vt_utf8" && [ "$utf8" = 0 ]; then
+        mode="-a"
+      fi
       if [ -n "$keymap_toggle" ]; then
         loadkeys -q "$mode" -C "$tty" -- "$keymap" "$keymap_toggle" 2>/dev/null || true
       else
