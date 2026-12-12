@@ -3,6 +3,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "DockModel.js" as DockModel
 
 // Every app on one grid. Type to narrow it, arrows to move, Enter to launch.
 Item {
@@ -25,6 +26,9 @@ Item {
   property var menuEntry: null
   property point menuPoint
   property string filterText: ""
+  // The slice of apps the grid opened on, by desktop category ("Game",
+  // "!Game"; DockModel.categoryFilter). Empty is every app.
+  property string categories: ""
   property int selectedIndex: 0
   property var apps: []
 
@@ -51,7 +55,14 @@ Item {
   readonly property int gridWidth: columns * cellWidth
   readonly property int cardHeight: Math.min(panel.height - screenMargin * 2, inset * 2 + headerHeight + headerSpacing + visibleRows * cellHeight)
 
-  function open() {
+  function open(categories) {
+    var slice = String(categories || "")
+    var sliceChanged = slice !== root.categories
+    root.categories = slice
+    // A switch to another slice while open starts clean: no app menu or
+    // uninstall prompt carried over from the apps it was showing.
+    root.menuEntry = null
+    root.uninstallEntry = null
     root.selectedIndex = 0
     if (root.appLibrary) {
       root.appLibrary.refreshIcons()
@@ -59,7 +70,7 @@ Item {
     }
     // The cells from last time are reused when nothing changed, so the grid
     // opens with its icons already drawn.
-    if (root.appsStale || root.filterText !== "" || root.apps.length === 0) {
+    if (root.appsStale || sliceChanged || root.filterText !== "" || root.apps.length === 0) {
       root.filterText = ""
       root.rebuild()
     } else {
@@ -120,15 +131,18 @@ Item {
     root.menuPoint = point
   }
 
-  function toggle() {
-    if (root.opened) root.close()
-    else root.open()
+  // Toggling to another slice while open switches to it instead of closing.
+  function toggle(categories) {
+    if (root.opened && String(categories || "") === root.categories) root.close()
+    else root.open(categories)
   }
 
   function rebuild() {
     root.appsStale = false
     var rows = root.appLibrary ? root.appLibrary.sortedEntries(root.filterText) : []
+    var slice = DockModel.categoryFilter(root.categories)
     root.apps = rows.map(function(row) { return row.entry })
+      .filter(function(entry) { return DockModel.matchesCategories(entry.categories, slice) })
     root.selectedIndex = Math.max(0, Math.min(root.selectedIndex, root.apps.length - 1))
     grid.positionViewAtBeginning()
   }
