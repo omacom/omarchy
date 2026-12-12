@@ -260,6 +260,32 @@ class InputMethodTest(unittest.TestCase):
     with self.assertRaises(ValueError):
       setup.font_set(self.config, "XX")
 
+  def test_font_refresh_updates_only_unmodified_legacy_preferences(self):
+    font = setup.font_path(self.config)
+    legacy = b'''<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+<alias><family>sans-serif</family><accept><family>Noto Sans CJK TC</family></accept></alias>
+<alias><family>Liberation Sans</family><accept><family>Noto Sans CJK TC</family></accept></alias>
+<alias><family>serif</family><accept><family>Noto Serif CJK TC</family></accept></alias>
+<alias><family>Liberation Serif</family><accept><family>Noto Serif CJK TC</family></accept></alias>
+<alias><family>monospace</family><accept><family>Noto Sans Mono CJK TC</family></accept></alias>
+<alias><family>JetBrainsMono Nerd Font</family><accept><family>Noto Sans Mono CJK TC</family></accept></alias>
+</fontconfig>
+'''
+    setup.font_set(self.config, None)
+    cleared = font.read_bytes()
+    setup.font_set(self.config, "TC")
+    updated = font.read_bytes()
+    self.assertNotEqual(updated, legacy)
+
+    custom = legacy + b"<!-- custom -->\n"
+    for before, after in ((legacy, updated), (updated, updated), (cleared, cleared), (custom, custom)):
+      with self.subTest(before=before):
+        font.write_bytes(before)
+        setup.font_refresh(self.config)
+        self.assertEqual(font.read_bytes(), after)
+
   def test_font_command_sets_seeds_and_clears_the_variant(self):
     font = self.config / "fontconfig/conf.d/50-omarchy-input-method.conf"
     def command(*args):
