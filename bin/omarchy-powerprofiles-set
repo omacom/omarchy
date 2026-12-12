@@ -12,29 +12,30 @@ usage() {
 }
 
 (( $# <= 2 )) || usage
+[[ $action == "autodetect" || $action == "ac" || $action == "battery" ]] || usage
 
-case "$action" in
-  autodetect)
-    # Use the same signal as the shell (UPower.onBattery) so every entry point
-    # saves and restores the profile under the same ac/battery key.
-    if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
-      action=battery
-    else
-      action=ac
-    fi
-    ;;
-  ac | battery) ;;
-  *) usage ;;
-esac
+state_dir="${OMARCHY_POWERPROFILES_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/powerprofiles}"
+if [[ ${OMARCHY_POWERPROFILES_LOCKED:-0} != "1" ]]; then
+  mkdir -p "$state_dir" || exit
+  exec {lock_fd}>"$state_dir/.lock" || exit
+  flock "$lock_fd" || exit
+fi
+
+# Read UPower.onBattery after waiting for the lock in case the source changed.
+if [[ $action == "autodetect" ]]; then
+  if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
+    action=battery
+  else
+    action=ac
+  fi
+fi
+state_file="$state_dir/$action"
 
 mapfile -t profiles < <(omarchy-powerprofiles-list)
 
 profile_available() {
   [[ " ${profiles[*]} " == *" $1 "* ]]
 }
-
-state_dir="${OMARCHY_POWERPROFILES_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/powerprofiles}"
-state_file="$state_dir/$action"
 
 if [[ -n $requested_profile ]]; then
   profile_available "$requested_profile" || {
@@ -56,9 +57,9 @@ if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
 fi
 
 powerprofilesctl set "$profile" || exit
-omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
 
 if [[ -n $requested_profile ]]; then
-  mkdir -p "$state_dir"
-  printf '%s\n' "$requested_profile" >"$state_file"
+  printf '%s\n' "$requested_profile" >"$state_file" || exit
 fi
+
+OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
