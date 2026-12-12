@@ -165,8 +165,8 @@ layer_bar_parked() {
     | (if ($m.transform // 0) % 2 == 1 then $m.width else $m.height end) / $m.scale | round as $height
     | [$levels | .. | objects | select(.namespace? == $ns)][]
     | [
-        [0, ([.x + .w, $width] | min) - ([.x, 0] | max)] | max,
-        [0, ([.y + .h, $height] | min) - ([.y, 0] | max)] | max
+        ([0, ([.x + .w, $width] | min) - ([.x, 0] | max)] | max),
+        ([0, ([.y + .h, $height] | min) - ([.y, 0] | max)] | max)
       ] as $overlap
     | select($overlap[0] <= 2 or $overlap[1] <= 2)
   ' >/dev/null
