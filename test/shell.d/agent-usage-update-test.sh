@@ -134,3 +134,204 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+EXTRA_PIDS=()
+PID_FILES=()
+cleanup() {
+  local f pid
+  for f in "${PID_FILES[@]}"; do
+    [[ -f $f ]] || continue
+    while IFS= read -r pid; do
+      [[ -n $pid ]] && kill -KILL "$pid" 2>/dev/null || true
+    done <"$f"
+  done
+  (( ${#EXTRA_PIDS[@]} > 0 )) && kill -KILL "${EXTRA_PIDS[@]}" 2>/dev/null || true
+  rm -rf "$TEST_HOME" "$FAKE_OMARCHY"
+}
+trap cleanup EXIT
+
+pid_running() {
+  local pid="$1" stat rest
+  [[ -d /proc/$pid ]] || return 1
+  IFS= read -r stat 2>/dev/null <"/proc/$pid/stat" || return 1
+  rest="${stat##*) }"
+  [[ ${rest%% *} != "Z" ]]
+}
+
+wait_gone() {
+  local pid="$1" deadline=$(( SECONDS + $2 + 1 ))
+  while pid_running "$pid" && (( SECONDS < deadline )); do
+    sleep 0.05
+  done
+  ! pid_running "$pid"
+}
+
+# A collector that runs past its timeout is stopped with its process group,
+# writes nothing, and keeps its previous record while other collectors succeed.
+HANG="$TEST_HOME/hang"
+mkdir -p "$HANG/bin"
+cat >"$HANG/bin/omarchy-agent-usage-good" <<'COLLECTOR'
+#!/bin/bash
+echo '{"id":"good"}'
+COLLECTOR
+cat >"$HANG/bin/omarchy-agent-usage-hang" <<COLLECTOR
+#!/bin/bash
+echo \$\$ >"$HANG/self"
+sleep 9 &
+echo \$! >"$HANG/child"
+setsid sleep 9 &
+echo \$! >"$HANG/detached"
+bash -c 'trap "" TERM; echo \$\$ >"$HANG/stubborn"; exec sleep 9' &
+echo '{"id":"hang","fresh":true}'
+wait
+COLLECTOR
+chmod +x "$HANG/bin/"omarchy-agent-usage-*
+PID_FILES+=("$HANG/self" "$HANG/child" "$HANG/detached" "$HANG/stubborn")
+
+rm -rf "$usage_dir"
+mkdir -p "$usage_dir"
+echo '{"id":"hang","kept":true}' >"$usage_dir/hang.json"
+start=$EPOCHREALTIME
+hang_code=0
+HOME="$TEST_HOME" OMARCHY_PATH="$HANG" XDG_STATE_HOME="" OMARCHY_AGENT_USAGE_COLLECTOR_TIMEOUT=1 \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>"$HANG/err" || hang_code=$?
+end=$EPOCHREALTIME
+elapsed_ms=$(( (${end/[.,]/} - ${start/[.,]/}) / 1000 ))
+
+(( hang_code == 1 )) ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "exit status: $hang_code"
+(( elapsed_ms < 7000 )) ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "took ${elapsed_ms}ms"
+grep -Fxq "omarchy-agent-usage-update: hang collector timed out after 1s" "$HANG/err" ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "stderr: $(<"$HANG/err")"
+jq -e '.kept == true and (has("fresh") | not)' "$usage_dir/hang.json" >/dev/null ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "hang.json: $(<"$usage_dir/hang.json")"
+[[ $(jq -r '.id' "$usage_dir/good.json" 2>/dev/null) == "good" ]] ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "good.json missing or wrong"
+[[ -s $HANG/self && -s $HANG/child && -s $HANG/stubborn ]] ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "collector did not record pids"
+wait_gone "$(<"$HANG/self")" 5 ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "hang collector still running"
+wait_gone "$(<"$HANG/child")" 5 ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "plain sleep child still running"
+wait_gone "$(<"$HANG/stubborn")" 5 ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "TERM-ignoring child still running"
+[[ -z $(find "$usage_dir" -maxdepth 1 -name '.*.??????') ]] ||
+  fail "update stops a collector that runs past its timeout and keeps its last record" "temp file left behind"
+[[ -s $HANG/detached ]] && kill -KILL "$(<"$HANG/detached")" 2>/dev/null || true
+pass "update stops a collector that runs past its timeout and keeps its last record"
+
+# Once the refresh deadline has passed, no further collectors start; those
+# already running finish and skipped collectors keep their last record.
+LATE="$TEST_HOME/late"
+mkdir -p "$LATE/bin"
+for name in a b c d; do
+  cat >"$LATE/bin/omarchy-agent-usage-$name" <<COLLECTOR
+#!/bin/bash
+sleep 3
+echo '{"id":"$name","fresh":true}'
+COLLECTOR
+done
+chmod +x "$LATE/bin/"omarchy-agent-usage-*
+
+rm -rf "$usage_dir"
+mkdir -p "$usage_dir"
+echo '{"id":"d","kept":true}' >"$usage_dir/d.json"
+late_code=0
+HOME="$TEST_HOME" OMARCHY_PATH="$LATE" XDG_STATE_HOME="" OMARCHY_AGENT_USAGE_DEADLINE=2 \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>"$LATE/err" || late_code=$?
+
+(( late_code == 1 )) ||
+  fail "update starts no more collectors once it is out of time" "exit status: $late_code"
+grep -Fxq "omarchy-agent-usage-update: out of time, skipped c d" "$LATE/err" ||
+  fail "update starts no more collectors once it is out of time" "stderr: $(<"$LATE/err")"
+jq -e '.fresh == true' "$usage_dir/a.json" >/dev/null ||
+  fail "update starts no more collectors once it is out of time" "a.json not fresh"
+jq -e '.fresh == true' "$usage_dir/b.json" >/dev/null ||
+  fail "update starts no more collectors once it is out of time" "b.json not fresh"
+[[ ! -e $usage_dir/c.json ]] ||
+  fail "update starts no more collectors once it is out of time" "c.json was written"
+jq -e '.kept == true and (has("fresh") | not)' "$usage_dir/d.json" >/dev/null ||
+  fail "update starts no more collectors once it is out of time" "d.json: $(<"$usage_dir/d.json")"
+pass "update starts no more collectors once it is out of time"
+
+# SIGTERM stops running collectors (including one ignoring TERM and a
+# TERM-ignoring child) before returning 143 and leaves no temp file or record.
+TERM_TREE="$TEST_HOME/term"
+mkdir -p "$TERM_TREE/bin"
+for name in a b c; do
+  {
+    echo '#!/bin/bash'
+    [[ $name == "b" ]] && echo "trap '' TERM"
+    echo "echo \$\$ >>\"$TERM_TREE/pids\""
+    echo "sleep 30 &"
+    echo "echo \$! >>\"$TERM_TREE/pids\""
+    [[ $name == "a" ]] && echo "bash -c 'trap \"\" TERM; echo \$\$ >\"$TERM_TREE/stubborn\"; exec sleep 30' &"
+    echo "wait"
+  } >"$TERM_TREE/bin/omarchy-agent-usage-$name"
+done
+chmod +x "$TERM_TREE/bin/"omarchy-agent-usage-*
+PID_FILES+=("$TERM_TREE/pids" "$TERM_TREE/stubborn")
+
+rm -rf "$usage_dir"
+env HOME="$TEST_HOME" OMARCHY_PATH="$TERM_TREE" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" >/dev/null 2>&1 &
+updater_pid=$!
+EXTRA_PIDS+=("$updater_pid")
+
+ready_deadline=$(( SECONDS + 10 + 1 ))
+while (( SECONDS < ready_deadline )); do
+  if [[ -f $TERM_TREE/pids ]] && (( $(wc -l <"$TERM_TREE/pids") >= 4 )) && [[ -s $TERM_TREE/stubborn ]]; then
+    break
+  fi
+  sleep 0.05
+done
+[[ -f $TERM_TREE/pids ]] && (( $(wc -l <"$TERM_TREE/pids") == 4 )) && [[ -s $TERM_TREE/stubborn ]] ||
+  fail "a stopped update has stopped its collectors by the time it returns" "collectors did not reach ready state"
+
+kill -TERM "$updater_pid"
+term_code=0
+wait "$updater_pid" || term_code=$?
+
+still_alive=()
+while IFS= read -r pid; do
+  [[ -n $pid ]] && pid_running "$pid" && still_alive+=("$pid")
+done <"$TERM_TREE/pids"
+
+(( term_code == 143 )) ||
+  fail "a stopped update has stopped its collectors by the time it returns" "exit status: $term_code"
+(( ${#still_alive[@]} == 0 )) ||
+  fail "a stopped update has stopped its collectors by the time it returns" "still running: ${still_alive[*]}"
+(( $(wc -l <"$TERM_TREE/pids") == 4 )) ||
+  fail "a stopped update has stopped its collectors by the time it returns" "collector c started"
+[[ -z $(find "$usage_dir" -maxdepth 1 -name '.*.??????') ]] ||
+  fail "a stopped update has stopped its collectors by the time it returns" "temp file left behind"
+! compgen -G "$usage_dir/*.json" >/dev/null ||
+  fail "a stopped update has stopped its collectors by the time it returns" "record written"
+wait_gone "$(<"$TERM_TREE/stubborn")" 2 ||
+  fail "a stopped update has stopped its collectors by the time it returns" "TERM-ignoring child still running"
+pass "a stopped update has stopped its collectors by the time it returns"
+
+# A published record is a private snapshot that a lingering background writer
+# left behind by the collector cannot modify.
+LW="$TEST_HOME/late-writer"
+mkdir -p "$LW/bin"
+cat >"$LW/bin/omarchy-agent-usage-lw" <<'COLLECTOR'
+#!/bin/bash
+echo '{"id":"lw"}'
+(sleep 1; echo garbage) &
+COLLECTOR
+chmod +x "$LW/bin/omarchy-agent-usage-lw"
+
+rm -rf "$usage_dir"
+lw_code=0
+(umask 022; HOME="$TEST_HOME" OMARCHY_PATH="$LW" XDG_STATE_HOME="" \
+  "$ROOT/bin/omarchy-agent-usage-update" 2>/dev/null) || lw_code=$?
+(( lw_code == 0 )) ||
+  fail "update publishes a record a lingering writer cannot change" "exit status: $lw_code"
+sleep 1.5
+[[ $(<"$usage_dir/lw.json") == '{"id":"lw"}' ]] ||
+  fail "update publishes a record a lingering writer cannot change" "content: $(<"$usage_dir/lw.json")"
+[[ $(stat -c %a "$usage_dir/lw.json") == "600" ]] ||
+  fail "update publishes a record a lingering writer cannot change" "mode: $(stat -c %a "$usage_dir/lw.json")"
+pass "update publishes a record a lingering writer cannot change"
