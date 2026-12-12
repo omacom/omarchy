@@ -118,6 +118,15 @@
   "appearance.top-bar.background.clear": {
     "label": "Clear Bar"
   },
+  "appearance.top-bar.mist": {
+    "label": "Bar Mist"
+  },
+  "appearance.top-bar.mist.auto": {
+    "label": "Auto Mist"
+  },
+  "appearance.top-bar.mist.off": {
+    "label": "No Mist"
+  },
   "appearance.top-bar.indicators": {
     "label": "Bar Indicators"
   },

@@ -58,6 +58,9 @@ Item {
   // A soft edge gradient behind a clear bar when the wallpaper strip cannot
   // hold readable contrast on its own, matching the dock's mist.
   property bool barMist: false
+  // bar.mist: auto lets a clear bar take the mist, off keeps it clear and in
+  // the theme color with the better contrast, however busy the wallpaper.
+  property bool mistAllowed: true
   // The shell has just started. A bar going clear at runtime keeps its
   // background until its text color is known, but at startup there is no bar
   // on screen to keep: holding the background there shows a solid bar for the
@@ -843,6 +846,7 @@ Item {
     // background, so a glassy one stays glassy until then rather than
     // flashing opaque. Once clear, transparent wins over a stale glassy.
     if (look !== "none") glassy = look === "glassy"
+    mistAllowed = config.mist !== "off"
     if (look !== glassSyncedLook) {
       glassSyncedLook = look
       Util.execDetached("omarchy-bar sync-glass")
@@ -1539,7 +1543,7 @@ Item {
   // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
   property int wallpaperSerial: 0
   function sampleKey() {
-    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial, mistAllowed].join(" ")
   }
   // The key and widget stretches last asked with, and the answer once in.
   property string sampledKey: ""
@@ -1632,7 +1636,7 @@ Item {
     sampledKey = sampleKey()
     sampledSpans = widgetSpans()
     sampledAnswer = ""
-    transparentForegroundProc.command = [
+    var command = [
       "omarchy-bar-text-color",
       root.position,
       String(root.barSize),
@@ -1641,11 +1645,14 @@ Item {
       "--spans",
       sampledSpans
     ]
+    if (!root.mistAllowed) command.push("--no-mist")
+    transparentForegroundProc.command = command
     transparentForegroundProc.running = true
   }
 
   onRequestedTransparentChanged: scheduleTransparentForegroundRefresh()
   onPositionChanged: scheduleTransparentForegroundRefresh()
+  onMistAllowedChanged: scheduleTransparentForegroundRefresh()
   onThemeForegroundChanged: scheduleTransparentForegroundRefresh()
   onThemeContrastForegroundChanged: scheduleTransparentForegroundRefresh()
 

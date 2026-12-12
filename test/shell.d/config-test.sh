@@ -334,6 +334,23 @@ bar_background opaque >/dev/null
 [[ ! -s $TMPDIR/hyprctl.log ]] || fail "Hyprland reloads only when the bar's glass changes"
 pass "the bar background cycles through its looks and refuses unknown ones"
 
+# A clear bar takes the mist on busy wallpapers unless bar.mist is off.
+bar_mist() { HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar mist "$@"; }
+[[ $(bar_mist) == "auto" ]] || fail "the bar mist is auto when shell.json does not set it"
+bar_mist off >/dev/null
+jq -e '.bar.mist == "off"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null ||
+  fail "shell config turns the bar mist off"
+[[ $(bar_mist) == "off" ]] || fail "a bar mist that is off is reported"
+bar_mist auto >/dev/null
+[[ $(bar_mist) == "auto" ]] || fail "the bar mist goes back to auto"
+if bar_mist sometimes 2>/dev/null; then
+  fail "an unknown bar mist is refused"
+fi
+if bar_mist auto off 2>/dev/null; then
+  fail "the bar mist takes a single value"
+fi
+pass "shell config sets the bar mist and refuses unknown values"
+
 # transparent stays for scripts written against it: true is none, false opaque.
 bar_background glassy >/dev/null
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar transparent true >/dev/null
