@@ -737,33 +737,46 @@ PKILL_LOG="$PI_TMPDIR/pkill-idle.log" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI
 pass "hunk sync skips signaling without running hunk"
 rm -f "$FAKE_BIN/pgrep" "$FAKE_BIN/pkill" "$FAKE_BIN/sleep"
 
-cat >"$FAKE_BIN/gsettings" <<'EOF'
-#!/bin/bash
-echo "$*" >>"${GSETTINGS_LOG:-/dev/null}"
-EOF
-chmod +x "$FAKE_BIN/gsettings"
-
-# Every theme gets the Adwaita icons, whatever an old theme's icons.theme names.
+# Every theme gets Adwaita icons and GTK settings, regardless of icons.theme.
 printf 'Yaru-blue\n' >"$CURRENT_THEME/icons.theme"
-GSETTINGS_LOG="$PI_TMPDIR/gsettings.log" DBUS_SESSION_BUS_ADDRESS="unix:path=$PI_TMPDIR/bus" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-gnome"
+PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-gtk"
 rm "$CURRENT_THEME/icons.theme"
-grep -q 'org.gnome.desktop.interface color-scheme prefer-light' "$PI_TMPDIR/gsettings.log" || fail "gnome sync reads mode from colors.toml"
-pass "gnome sync reads mode from colors.toml"
-grep -qx 'set org.gnome.desktop.interface icon-theme Adwaita' "$PI_TMPDIR/gsettings.log" ||
-  fail "gnome sync gives every theme the Adwaita icons"
-pass "gnome sync gives every theme the Adwaita icons"
+grep -qx 'gtk-application-prefer-dark-theme=false' "$PI_TMPDIR/.config/gtk-3.0/settings.ini" || fail "GTK sync reads mode from colors.toml"
+pass "GTK sync reads mode from colors.toml"
+grep -qx 'gtk-icon-theme-name=Adwaita' "$PI_TMPDIR/.config/gtk-3.0/settings.ini" || fail "GTK sync gives every theme the Adwaita icons"
+pass "GTK sync gives every theme the Adwaita icons"
 
 qt_home="$PI_TMPDIR/qt-home"
-mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qtengine"
-jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home/dotfiles/qtengine.json"
-ln -s "$qt_home/dotfiles/qtengine.json" "$qt_home/.config/qtengine/config.json"
-
-jq '.theme.iconTheme = "Yaru-blue"' "$qt_home/dotfiles/qtengine.json" >"$qt_home/dotfiles/qtengine.tmp" && mv "$qt_home/dotfiles/qtengine.tmp" "$qt_home/dotfiles/qtengine.json"
+mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qt6ct"
+printf '[Appearance]\nicon_theme=Yaru-blue\n' >"$qt_home/dotfiles/qt6ct.conf"
+ln -s "$qt_home/dotfiles/qt6ct.conf" "$qt_home/.config/qt6ct/qt6ct.conf"
 HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"
-[[ -L $qt_home/.config/qtengine/config.json ]] || fail "qt sync writes through a symlinked config"
-jq -e '.theme.iconTheme == "Adwaita" and .theme.font.family == "Inter"' "$qt_home/dotfiles/qtengine.json" >/dev/null ||
-  fail "qt sync changes only the icon theme in the user's config, to Adwaita"
+[[ -L $qt_home/.config/qt6ct/qt6ct.conf ]] || fail "qt sync writes through a symlinked config"
+grep -qx 'icon_theme=Adwaita' "$qt_home/dotfiles/qt6ct.conf" || fail "qt sync gives Qt the Adwaita icons"
 pass "qt sync changes only the icon theme in the user's config, to Adwaita"
+
+# A correct read-only config must not need a staging file beside its target;
+# a changed read-only dotfile should be preserved without failing a migration.
+printf '[Appearance]\nicon_theme=Adwaita\n' >"$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles"
+if ! HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"; then
+  fail "qt sync succeeds when a read-only config already has the desired icon theme"
+fi
+cmp -s "$qt_home/dotfiles/qt6ct.conf" <(printf '[Appearance]\nicon_theme=Adwaita\n') || fail "qt sync preserves a read-only config that already has the desired value"
+pass "qt sync leaves an already-correct read-only config alone"
+
+chmod u+w "$qt_home/dotfiles"
+chmod u+w "$qt_home/dotfiles/qt6ct.conf"
+printf '[Appearance]\nicon_theme=Yaru-blue\n' >"$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles/qt6ct.conf"
+chmod u-w "$qt_home/dotfiles"
+if ! HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"; then
+  fail "qt sync does not block migrations on a read-only user config"
+fi
+cmp -s "$qt_home/dotfiles/qt6ct.conf" <(printf '[Appearance]\nicon_theme=Yaru-blue\n') || fail "qt sync preserves a customized read-only config"
+chmod u+w "$qt_home/dotfiles"
+pass "qt sync preserves a customized read-only config without blocking migration"
 
 cat >"$FAKE_BIN/omarchy-cmd-present" <<'EOF'
 #!/bin/bash

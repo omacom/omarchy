@@ -5,24 +5,62 @@
 
 set -euo pipefail
 
-# qtengine follows the theme's qtengine.colors on its own, but takes the icon
-# theme from its config. Only that key is written, so the rest of the file stays
-# the user's, and the write is what makes running Qt apps reload their icons.
-CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json"
+# qt6ct reads the palette generated into the active Omarchy theme and takes the
+# icon theme from its config. Change only that key and write through dotfiles
+# symlinks so a theme switch keeps user configuration intact.
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/qt6ct.conf"
 
+if [[ ! -e $CONFIG && ! -L $CONFIG ]]; then
+  install -Dm644 "$OMARCHY_PATH/config/qt6ct/qt6ct.conf" "$CONFIG"
+fi
 [[ -f $CONFIG ]] || exit 0
 
-# The same icons omarchy-theme-set-gnome gives GTK: Adwaita, for every theme.
+# GTK and Qt apps use the same icon theme: Adwaita, for every Omarchy theme.
 icon_theme="Adwaita"
 
-if [[ $(jq -r '.theme.iconTheme // empty' "$CONFIG") == "$icon_theme" ]]; then
+config=$(realpath "$CONFIG")
+
+render_config() {
+  awk -v icon_theme="$icon_theme" '
+    BEGIN { in_appearance = 0; saw_appearance = 0; wrote_icon = 0 }
+    /^\[[^]]+\]$/ {
+      if (in_appearance && !wrote_icon) {
+        print "icon_theme=" icon_theme
+        wrote_icon = 1
+      }
+      in_appearance = ($0 == "[Appearance]")
+      if (in_appearance) saw_appearance = 1
+      print
+      next
+    }
+    in_appearance && /^icon_theme=/ {
+      print "icon_theme=" icon_theme
+      wrote_icon = 1
+      next
+    }
+    { print }
+    END {
+      if (!saw_appearance) print "[Appearance]"
+      if (!wrote_icon) print "icon_theme=" icon_theme
+    }
+  ' "$config"
+}
+
+# Do not touch a dotfiles-managed config when it already has the desired value.
+# This also lets migrations finish when the target or its directory is read-only.
+if cmp -s "$config" <(render_config); then
   exit 0
 fi
 
-# Write through a dotfiles symlink rather than replacing it.
-config=$(realpath "$CONFIG")
-if ! jq --arg icon_theme "$icon_theme" '.theme.iconTheme = $icon_theme' "$config" >"$config.omarchy-tmp"; then
-  rm -f "$config.omarchy-tmp"
-  exit 1
+config_dir=$(dirname "$config")
+if [[ ! -w $config || ! -w $config_dir ]]; then
+  echo "Skipping Qt icon theme update; $CONFIG is not writable." >&2
+  exit 0
 fi
-mv "$config.omarchy-tmp" "$config"
+
+tmp=$(mktemp --tmpdir="$config_dir" .qt6ct.conf.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+render_config >"$tmp"
+
+chmod --reference="$config" "$tmp"
+mv "$tmp" "$config"
