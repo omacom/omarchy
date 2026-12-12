@@ -198,6 +198,11 @@ omarchy-update-requires-free-space
 [[ ${1:-} != "-y" ]] || export OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-1}
 
 if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
+  # Limine package hooks write to the shared ESP, even from a booted snapshot.
+  if omarchy-hw-x86 && [[ $(omarchy-boot-backend) == "limine" && $(findmnt -nro FSTYPE --target /) == "overlay" ]]; then
+    echo -e "\e[31m$(omarchy-i18n update.limineSnapshot)\e[0m" >&2
+    exit 1
+  fi
   authorize_update
 
   # Before the snapshot: the cache is on the snapshotted subvolume, so pruning
