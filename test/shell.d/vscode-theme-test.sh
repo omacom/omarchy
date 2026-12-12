@@ -121,19 +121,24 @@ EDITOR_PROBE_LOG="$TEST_HOME/editor-probes.log" PATH="$SKIP_BIN:$FAKE_BIN:$ROOT/
   "$ROOT/bin/omarchy-theme-set-vscode" || fail "VS Code theme sync succeeds when the last editor is skipped by its toggle"
 pass "VS Code theme sync succeeds when the last editor is skipped by its toggle"
 
-# Extension ID matching in extension_installed matches ASCII case across locales.
-source <(sed -n '/^extension_installed()/,/^}/p' "$ROOT/bin/omarchy-theme-set-vscode")
-ext_test_dir="$TEST_HOME/ext-locale"
-mkdir -p "$ext_test_dir/ibm.hackerman-omarchy-1.0.0"
-printf '[{"identifier":{"id":"ibm.hackerman-omarchy"},"version":"1.0.0","relativeLocation":"ibm.hackerman-omarchy-1.0.0"}]\n' >"$ext_test_dir/extensions.json"
+# Exercise both extension lookup paths through the locale-sensitive validation.
+if tr_locale=$(locale -a 2>/dev/null | grep -im1 -E '^tr_TR\.utf-?8$') && [[ -n $tr_locale ]]; then
+  printf '{"name":"Hackerman","extension":"IBM.hackerman-omarchy"}\n' >"$CURRENT_THEME/vscode.json"
+  mkdir -p "$EXTENSIONS/ibm.hackerman-omarchy-1.0.0"
+  printf '[{"identifier":{"id":"ibm.hackerman-omarchy"},"relativeLocation":"ibm.hackerman-omarchy-1.0.0"}]\n' >"$EXTENSIONS/extensions.json"
+  LC_ALL=$tr_locale run_vscode_sync
+  [[ -z $(editor_calls) ]] || fail "VS Code recognizes an installed registry extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code recognizes an installed registry extension in the Turkish locale"
 
-LC_ALL=C extension_installed "code" "$ext_test_dir" "IBM.hackerman-omarchy" ||
-  fail "extension_installed matches uppercase ID in C locale"
+  printf '{"ibm.hackerman-omarchy-1.0.0":true}\n' >"$EXTENSIONS/.obsolete"
+  LC_ALL=$tr_locale run_vscode_sync
+  [[ $(editor_calls) == "--install-extension IBM.hackerman-omarchy" ]] || fail "VS Code reinstalls an obsolete registry extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code reinstalls an obsolete registry extension in the Turkish locale"
 
-if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
-  LC_ALL=$tr_locale extension_installed "code" "$ext_test_dir" "IBM.hackerman-omarchy" ||
-    fail "extension_installed matches uppercase ID in Turkish locale"
-  pass "extension_installed matches uppercase ID across locales"
+  mv "$EXTENSIONS/extensions.json" "$EXTENSIONS/extensions.saved.json"
+  LC_ALL=$tr_locale LISTED_EXTENSIONS=ibm.hackerman-omarchy run_vscode_sync
+  [[ $(editor_calls) == "--list-extensions" ]] || fail "VS Code recognizes an installed listed extension in the Turkish locale" "$(editor_calls)"
+  pass "VS Code recognizes an installed listed extension in the Turkish locale"
 else
-  skip "Turkish locale not available for extension_installed test"
+  skip "Turkish locale not available for extension lookup tests"
 fi
