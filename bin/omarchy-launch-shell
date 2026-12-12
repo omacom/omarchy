@@ -171,10 +171,13 @@ attempts=0
 window_started=$SECONDS
 
 while true; do
+  # Ahead of the check below, so a signal that arrives during the prune is seen
+  # before a shell is started.
+  prune_dead_instances
+
   # A signal during the backoff only reaches the trap once the sleep is over.
   (( terminating )) && exit 0
 
-  prune_dead_instances
   run_shell
   status=$?
 
