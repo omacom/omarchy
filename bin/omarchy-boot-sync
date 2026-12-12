@@ -69,6 +69,13 @@ fi
 LOADER_NAME=systemd-boot$EFI_ARCH.efi
 FALLBACK_NAME=BOOT${EFI_ARCH^^}.EFI
 SIGNED_LOADER=${OMARCHY_BOOT_SIGNED_LOADER:-/usr/lib/systemd/boot/efi/$LOADER_NAME.signed}
+# The boot splash's colors, on $BOOT, as an initrd for Type 1 entries: on x86
+# no systemd-stub hands them the credential beside it
+# (omarchy-boot-splash-initrd).
+# Not named after the splash: systemd-boot heads the kernel command line with
+# each initrd's path, and Plymouth takes the first "splash" it finds there for
+# the switch, so that word in a path turns the shutdown splash into text.
+SPLASH_INITRD=loader/credentials/omarchy-colors.cpio
 MODE_OVERRIDE=""
 
 BUILD_WORK=""
@@ -751,6 +758,9 @@ publish_type1_conf() {
 ' "$ns" "$image"
     printf 'initrd  /omarchy-%s/%s/initramfs.img
 ' "$ns" "$image"
+    # After the initramfs: the kernel looks for microcode in the first only.
+    [[ ! -s $BOOT/$SPLASH_INITRD ]] || printf 'initrd  /%s
+' "$SPLASH_INITRD"
     printf 'options %s
 ' "$cmdline"
   )
@@ -784,6 +794,10 @@ render_secure_boot_entries() {
   if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
     sync_signed_loader
   fi
+
+  # Packed before any entry is written: an entry names the archive only when
+  # it is there, as systemd-boot refuses one whose initrd is missing.
+  omarchy-boot-splash-initrd "$BOOT" || log "could not pack the boot splash's colors for $BOOT" >&2
 
   # Render every planned profile whose image is signed by our CA; fail closed if
   # a pending restore's image is unsigned.
@@ -1114,6 +1128,8 @@ cmd_sync() {
       done
       rmdir "$BOOT/omarchy-$ns" 2>/dev/null || true
     fi
+    # The splash's colors go with the last entry that names them.
+    grep -qsx "initrd  /$SPLASH_INITRD" "$BOOT"/loader/entries/*.conf || rm -f "$BOOT/$SPLASH_INITRD"
   fi
 
   gc_images
@@ -1312,6 +1328,10 @@ cmd_verify() {
     if [[ -r $conf_path ]]; then
       grep -qx "linux   /omarchy-$ns/$live/vmlinuz" "$conf_path" || { echo "$conf_path has wrong linux path" >&2; status=1; }
       grep -qx "initrd  /omarchy-$ns/$live/initramfs.img" "$conf_path" || { echo "$conf_path has wrong initrd path" >&2; status=1; }
+      if grep -qx "initrd  /$SPLASH_INITRD" "$conf_path" && [[ ! -s $BOOT/$SPLASH_INITRD ]]; then
+        echo "$BOOT/$SPLASH_INITRD is missing" >&2
+        status=1
+      fi
       while IFS=$' \t' read -r key rest || [[ -n $key ]]; do
         [[ $key == "options" ]] || continue
         IFS=$' \t' read -ra line_tokens <<<"$rest"

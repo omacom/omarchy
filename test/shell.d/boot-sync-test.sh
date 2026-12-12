@@ -358,6 +358,31 @@ grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" |
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "signed fallback loader updated"
 pass "opt-in omarchy-boot-sync publishes Type 1 signed kernel, hardening switches, and signed loader"
 
+# On x86 a Type 1 entry starts the kernel without systemd-stub, so the boot
+# splash's colors reach the initramfs as a second initrd, laid out as the stub
+# would.
+splash_initrd=$test_tmp/esp/loader/credentials/omarchy-colors.cpio
+mkdir -p "$test_tmp/esp/loader/credentials"
+printf 'accent=#445566\n' >"$test_tmp/esp/loader/credentials/omarchy-splash.cred"
+run_sb_sync sync >/dev/null
+[[ $(grep '^initrd ' "$sb_conf") == "initrd  /omarchy-$ns/live/initramfs.img"$'\n'"initrd  /loader/credentials/omarchy-colors.cpio" ]] ||
+  fail "Type 1 entry loads the splash colors after the initramfs" "$(cat "$sb_conf")"
+[[ $(bsdtar -xOf "$splash_initrd" .extra/global_credentials/omarchy-splash.cred) == "accent=#445566" ]] ||
+  fail "splash initrd carries the credential where the splash reads it" "$(bsdtar -tvf "$splash_initrd" 2>&1)"
+run_sb_sync verify >/dev/null || fail "verify accepts an entry that loads the splash colors"
+
+# systemd-boot refuses an entry whose initrd is missing, so verify reports one,
+# and an archive that can't be packed is left out of the entry.
+rm "$splash_initrd"
+! run_sb_sync verify >/dev/null 2>&1 || fail "verify rejects an entry whose splash initrd is missing"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-boot-splash-initrd"
+chmod +x "$test_tmp/bin/omarchy-boot-splash-initrd"
+run_sb_sync sync >/dev/null 2>&1 || fail "sync publishes entries when the splash colors can't be packed"
+[[ $(grep '^initrd ' "$sb_conf") == "initrd  /omarchy-$ns/live/initramfs.img" ]] ||
+  fail "an entry names no splash initrd that isn't there" "$(cat "$sb_conf")"
+rm "$test_tmp/bin/omarchy-boot-splash-initrd"
+pass "Type 1 entries load the boot splash colors as a second initrd, and never name a missing one"
+
 # Kernel upgrade keeps previous signed kernel bootable.
 add_image live2 linux-omarchy 7.3
 mark_signed live2
@@ -460,10 +485,19 @@ OMARCHY_BOOT_DEFER_DEFAULT=1 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "UKI staged while default deferred"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live.conf ]] || fail "Type 1 entry preserved while default deferred"
 [[ -f $test_tmp/esp/omarchy-$ns/live/vmlinuz ]] || fail "Type 1 kernel preserved while default deferred"
+[[ -f $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "splash initrd preserved while a Type 1 entry names it"
+oneshot "omarchy-$ns-snap_signed-snapshot-12.conf"
+run_sb_sync sync >/dev/null
+[[ -f $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] ||
+  fail "the one-shot Type 1 entry survives disabling secure_boot"
+[[ -f $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] ||
+  fail "splash initrd preserved for the one-shot Type 1 entry"
+oneshot ""
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "UKI restored after disabling secure_boot"
 [[ -z $(ls -A "$test_tmp/esp/loader/entries") ]] || fail "Type 1 entries removed after disabling secure_boot"
 [[ ! -d $test_tmp/esp/omarchy-$ns ]] || fail "Type 1 kernel directory cleaned up"
+[[ ! -e $test_tmp/esp/loader/credentials/omarchy-colors.cpio ]] || fail "splash initrd removed with the last Type 1 entry"
 pass "disabling secure_boot preserves deferred Type 1 entries and cleans up after default switches"
 
 # Missing sbverify fails with a clear sbsigntools message.
