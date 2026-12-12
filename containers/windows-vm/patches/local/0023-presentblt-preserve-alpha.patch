@@ -1,0 +1,166 @@
+diff --git i/hw/display/include/vmware_vga_dxvk.h w/hw/display/include/vmware_vga_dxvk.h
+index 52a49cd..5a19946 100644
+--- i/hw/display/include/vmware_vga_dxvk.h
++++ w/hw/display/include/vmware_vga_dxvk.h
+@@ -363,6 +363,7 @@ bool vmsvga3d_dxvk_d3d11_present_blt(
+     VMSVGA3DDxvkSurface *source, uint32_t source_subresource,
+     uint32_t source_format, const SVGA3dBox *source_box,
+     const SVGA3dSize *source_size, bool source_srgb,
++    bool force_opaque_alpha,
+     VMSVGA3DDxvkSurface *destination, uint32_t destination_subresource,
+     uint32_t destination_format, const SVGA3dBox *destination_box,
+     const SVGA3dSize *destination_size);
+diff --git i/hw/display/vmware_vga_dxvk.c w/hw/display/vmware_vga_dxvk.c
+index ad1d311..df39036 100644
+--- i/hw/display/vmware_vga_dxvk.c
++++ w/hw/display/vmware_vga_dxvk.c
+@@ -127,6 +127,8 @@ struct vmsvga3d_dxvk_s {
+     void *d3d11_blit_vertex_shader;
+     void *d3d11_blit_pixel_shader;
+     void *d3d11_blit_pixel_shader_srgb;
++    void *d3d11_blit_pixel_shader_opaque;
++    void *d3d11_blit_pixel_shader_srgb_opaque;
+     void *d3d11_blit_sampler_state;
+     void *d3d11_blit_rasterizer_state;
+     void *d3d11_blit_blend_state;
+@@ -2660,6 +2662,8 @@ void vmsvga3d_dxvk_destroy(VMSVGA3DDxvk *dxvk)
+             &dxvk->d3d11_blit_vertex_shader,
+             &dxvk->d3d11_blit_pixel_shader,
+             &dxvk->d3d11_blit_pixel_shader_srgb,
++            &dxvk->d3d11_blit_pixel_shader_opaque,
++            &dxvk->d3d11_blit_pixel_shader_srgb_opaque,
+             &dxvk->d3d11_blit_sampler_state,
+             &dxvk->d3d11_blit_rasterizer_state,
+             &dxvk->d3d11_blit_blend_state,
+@@ -7594,6 +7598,8 @@ static void vmsvga3d_dxvk_d3d11_blitter_reset(VMSVGA3DDxvk *dxvk)
+         &dxvk->d3d11_blit_vertex_shader,
+         &dxvk->d3d11_blit_pixel_shader,
+         &dxvk->d3d11_blit_pixel_shader_srgb,
++        &dxvk->d3d11_blit_pixel_shader_opaque,
++        &dxvk->d3d11_blit_pixel_shader_srgb_opaque,
+         &dxvk->d3d11_blit_sampler_state,
+         &dxvk->d3d11_blit_rasterizer_state,
+         &dxvk->d3d11_blit_blend_state,
+@@ -7630,7 +7636,40 @@ static bool vmsvga3d_dxvk_d3d11_blitter_init(VMSVGA3DDxvk *dxvk)
+         0x08000036,0x001020c2,0x00000001,0x00004002,0x00000000,0x00000000,0x3f800000,0x00000000,
+         0x0100003e
+     };
++    /*
++     * Alpha-preserving PRESENTBLT pixel shaders (sample r0.xyzw; o0.w = r0.w).
++     * Required for transparent DWM / Direct2D / DXGI BGRA8 overlays such as
++     * ID2D1HwndRenderTarget + DwmEnableBlurBehindWindow (e.g. FancyZones).
++     */
+     static const uint32_t ps_tokens[] = {
++        0x00000050,0x0000002b,0x0100086a,0x0300005a,0x00106000,0x00000000,0x04001858,0x00107000,
++        0x00000000,0x00005555,
++        0x03001062,0x00101032,0x00000001,0x03001062,0x00101042,0x00000001,0x03000065,0x001020f2,
++        0x00000000,0x02000068,0x00000001,
++        0x8b000045,0x800000c2,0x00155543,0x001000f2,0x00000000,0x00101046,0x00000001,0x00107e46,
++        0x00000000,0x00106000,0x00000000,
++        0x05000036,0x00102072,0x00000000,0x00100246,0x00000000,
++        0x05000036,0x00102082,0x00000000,0x0010003a,0x00000000,0x0100003e
++    };
++    static const uint32_t ps_srgb_tokens[] = {
++        0x00000050,0x0000003a,0x0100086a,0x0300005a,0x00106000,0x00000000,0x04001858,0x00107000,
++        0x00000000,0x00005555,
++        0x03001062,0x00101032,0x00000001,0x03001062,0x00101042,0x00000001,0x03000065,0x001020f2,
++        0x00000000,0x02000068,0x00000001,
++        0x8b000045,0x800000c2,0x00155543,0x001000f2,0x00000000,0x00101046,0x00000001,0x00107e46,
++        0x00000000,0x00106000,0x00000000,
++        0x0500002f,0x00100072,0x00000000,0x00100246,0x00000000,
++        0x0a000038,0x00100072,0x00000000,0x00100246,0x00000000,0x00004002,0x3ee8ba2f,0x3ee8ba2f,
++        0x3ee8ba2f,0x00000000,
++        0x05000019,0x00102072,0x00000000,0x00100246,0x00000000,
++        0x05000036,0x00102082,0x00000000,0x0010003a,0x00000000,0x0100003e
++    };
++    /*
++     * Opaque-alpha PRESENTBLT pixel shaders (o0.w = v1.z = 1.0f) for alpha-less
++     * guest formats such as SVGA3D_X8R8G8B8 / SVGA3D_X1R5G5B5 that are backed
++     * by alpha-capable host DXGI formats.
++     */
++    static const uint32_t ps_opaque_tokens[] = {
+         0x00000050,0x0000002b,0x0100086a,0x0300005a,0x00106000,0x00000000,0x04001858,0x00107000,
+         0x00000000,0x00005555,
+         0x03001062,0x00101032,0x00000001,0x03001062,0x00101042,0x00000001,0x03000065,0x001020f2,
+@@ -7640,7 +7679,7 @@ static bool vmsvga3d_dxvk_d3d11_blitter_init(VMSVGA3DDxvk *dxvk)
+         0x05000036,0x00102072,0x00000000,0x00100246,0x00000000,
+         0x05000036,0x00102082,0x00000000,0x0010102a,0x00000001,0x0100003e
+     };
+-    static const uint32_t ps_srgb_tokens[] = {
++    static const uint32_t ps_srgb_opaque_tokens[] = {
+         0x00000050,0x0000003a,0x0100086a,0x0300005a,0x00106000,0x00000000,0x04001858,0x00107000,
+         0x00000000,0x00005555,
+         0x03001062,0x00101032,0x00000001,0x03001062,0x00101042,0x00000001,0x03000065,0x001020f2,
+@@ -7700,7 +7739,15 @@ static bool vmsvga3d_dxvk_d3d11_blitter_init(VMSVGA3DDxvk *dxvk)
+         !vmsvga3d_dxvk_d3d11_blit_shader(dxvk,
+             VMSVGA3D_D3D10_SHADER_PROGRAM_PIXEL, ps_srgb_tokens,
+             G_N_ELEMENTS(ps_srgb_tokens), false,
+-            &dxvk->d3d11_blit_pixel_shader_srgb)) {
++            &dxvk->d3d11_blit_pixel_shader_srgb) ||
++        !vmsvga3d_dxvk_d3d11_blit_shader(dxvk,
++            VMSVGA3D_D3D10_SHADER_PROGRAM_PIXEL, ps_opaque_tokens,
++            G_N_ELEMENTS(ps_opaque_tokens), false,
++            &dxvk->d3d11_blit_pixel_shader_opaque) ||
++        !vmsvga3d_dxvk_d3d11_blit_shader(dxvk,
++            VMSVGA3D_D3D10_SHADER_PROGRAM_PIXEL, ps_srgb_opaque_tokens,
++            G_N_ELEMENTS(ps_srgb_opaque_tokens), false,
++            &dxvk->d3d11_blit_pixel_shader_srgb_opaque)) {
+         goto fail;
+     }
+ 
+@@ -7988,6 +8035,7 @@ bool vmsvga3d_dxvk_d3d11_present_blt(
+     VMSVGA3DDxvkSurface *source, uint32_t source_subresource,
+     uint32_t source_format, const SVGA3dBox *source_box,
+     const SVGA3dSize *source_size, bool source_srgb,
++    bool force_opaque_alpha,
+     VMSVGA3DDxvkSurface *destination, uint32_t destination_subresource,
+     uint32_t destination_format, const SVGA3dBox *destination_box,
+     const SVGA3dSize *destination_size)
+@@ -8071,8 +8119,11 @@ bool vmsvga3d_dxvk_d3d11_present_blt(
+     set_gs(dxvk->d3d11_context, null_shader, NULL, 0);
+     set_ps_srv(dxvk->d3d11_context, 0, 1, &srv);
+     set_ps(dxvk->d3d11_context,
+-           source_srgb ? dxvk->d3d11_blit_pixel_shader_srgb
+-                       : dxvk->d3d11_blit_pixel_shader,
++           force_opaque_alpha
++               ? (source_srgb ? dxvk->d3d11_blit_pixel_shader_srgb_opaque
++                              : dxvk->d3d11_blit_pixel_shader_opaque)
++               : (source_srgb ? dxvk->d3d11_blit_pixel_shader_srgb
++                              : dxvk->d3d11_blit_pixel_shader),
+            NULL, 0);
+     set_ps_sampler(dxvk->d3d11_context, 0, 1, &dxvk->d3d11_blit_sampler_state);
+     set_rs(dxvk->d3d11_context, dxvk->d3d11_blit_rasterizer_state);
+diff --git i/hw/display/vmware_vga_vgpu10.c w/hw/display/vmware_vga_vgpu10.c
+index 0851dab..9d6cb06 100644
+--- i/hw/display/vmware_vga_vgpu10.c
++++ w/hw/display/vmware_vga_vgpu10.c
+@@ -15537,6 +15537,21 @@ static bool vmsvga3d_d3d10_present_d3d9_cpu_shadow_live(
+     return true;
+ }
+ 
++static bool vmsvga3d_d3d10_present_blt_source_is_opaque(
++    SVGA3dSurfaceFormat format)
++{
++    switch (format) {
++    case SVGA3D_X8R8G8B8:
++    case SVGA3D_X1R5G5B5:
++    case SVGA3D_B8G8R8X8_UNORM:
++    case SVGA3D_B8G8R8X8_UNORM_SRGB:
++    case SVGA3D_B8G8R8X8_TYPELESS:
++        return true;
++    default:
++        return false;
++    }
++}
++
+ static bool vmsvga3d_d3d10_present_blt_live(
+     struct vmsvga_state_s *s, uint32_t cid,
+     const SVGA3dCmdDXPresentBlt *command)
+@@ -15757,6 +15772,7 @@ static bool vmsvga3d_d3d10_present_blt_live(
+             s->dxvk, source_dxvk, command->srcSubResource,
+             source_format.dxgi_format, &source_box, &source_image->size,
+             vmsvga3d_d3d10_is_srgb_format(source_format.dxgi_format),
++            vmsvga3d_d3d10_present_blt_source_is_opaque(source->format),
+             destination->dxvk_surface, command->destSubResource,
+             destination_format.dxgi_format, &destination_box,
+             &destination_image->size)) {

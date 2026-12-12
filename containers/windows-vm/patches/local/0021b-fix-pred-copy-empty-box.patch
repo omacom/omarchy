@@ -1,0 +1,284 @@
+diff --git i/hw/display/vmware_vga_vgpu10.c w/hw/display/vmware_vga_vgpu10.c
+index a8dc8b2..c17d642 100644
+--- i/hw/display/vmware_vga_vgpu10.c
++++ w/hw/display/vmware_vga_vgpu10.c
+@@ -13891,14 +13891,21 @@ static bool vmsvga3d_d3d10_raw_copy_subresource_live(
+         uint32_t destination_available_y;
+         uint32_t destination_available_z;
+ 
++        /* D3D11 CopySubresourceRegion treats an empty or out-of-bounds
++         * source/destination box as a legal no-op. */
+         if (copy_box->w == 0 || copy_box->h == 0 || copy_box->d == 0 ||
+             copy_box->srcx >= source_image->size.width ||
+             copy_box->srcy >= source_image->size.height ||
+             copy_box->srcz >= source_image->size.depth ||
+             copy_box->x >= destination_image->size.width ||
+             copy_box->y >= destination_image->size.height ||
+-            copy_box->z >= destination_image->size.depth ||
+-            copy_box->srcx % source_desc->block_size.width != 0 ||
++            copy_box->z >= destination_image->size.depth) {
++            if (destination_box_out != NULL) {
++                memset(destination_box_out, 0, sizeof(*destination_box_out));
++            }
++            return true;
++        }
++        if (copy_box->srcx % source_desc->block_size.width != 0 ||
+             copy_box->srcy % source_desc->block_size.height != 0 ||
+             copy_box->srcz % source_desc->block_size.depth != 0 ||
+             copy_box->x % destination_desc->block_size.width != 0 ||
+@@ -14384,8 +14391,8 @@ static bool vmsvga3d_d3d10_pred_convert_live(
+         return false;
+     }
+ 
+-    context = vmsvga3d_dx_context(s, cid);
+-    if (context == NULL) {
++    context = cid != SVGA3D_INVALID_ID ? vmsvga3d_dx_context(s, cid) : NULL;
++    if (cid != SVGA3D_INVALID_ID && context == NULL) {
+         return false;
+     }
+ 
+@@ -14454,6 +14461,46 @@ static bool vmsvga3d_d3d10_pred_convert_live(
+ }
+ 
+ 
++static bool vmsvga3d_d3d10_contextless_predicate_suspend(
++    struct vmsvga_state_s *s, VMSVGA3DDXContext **saved_ctx_out,
++    uint32_t *saved_cid_out)
++{
++    uint32_t active_cid;
++    VMSVGA3DDXContext *active_ctx;
++
++    *saved_ctx_out = NULL;
++    *saved_cid_out = SVGA3D_INVALID_ID;
++    if (s == NULL || s->svga3d == NULL) {
++        return true;
++    }
++    active_cid = s->svga3d->active_dx_context_id;
++    if (active_cid == SVGA3D_INVALID_ID) {
++        return true;
++    }
++    active_ctx = vmsvga3d_dx_context(s, active_cid);
++    if (active_ctx == NULL ||
++        active_ctx->shadow.predication.queryID == SVGA3D_INVALID_ID) {
++        return true;
++    }
++    if (!vmsvga3d_dxvk_d3d11_set_predication(
++            s->dxvk, active_cid, SVGA3D_INVALID_ID, false, false)) {
++        return false;
++    }
++    *saved_ctx_out = active_ctx;
++    *saved_cid_out = active_cid;
++    return true;
++}
++
++static void vmsvga3d_d3d10_contextless_predicate_restore(
++    struct vmsvga_state_s *s, VMSVGA3DDXContext *saved_ctx, uint32_t saved_cid)
++{
++    if (s != NULL && saved_ctx != NULL && saved_cid != SVGA3D_INVALID_ID) {
++        (void)vmsvga3d_dxvk_d3d11_set_predication(
++            s->dxvk, saved_cid, saved_ctx->shadow.predication.queryID, true,
++            saved_ctx->shadow.predication.value != 0);
++    }
++}
++
+ static bool vmsvga3d_d3d10_pred_copy_region_live(
+     struct vmsvga_state_s *s, uint32_t cid,
+     const SVGA3dCmdDXPredCopyRegion *command, uint32_t route_cmd,
+@@ -14493,7 +14540,8 @@ static bool vmsvga3d_d3d10_pred_copy_region_live(
+     raw_compatible = vmsvga3d_d3d10_raw_copy_compatible(
+         source, destination, false, NULL, NULL);
+     raw_selected =
+-        context->shadow.predication.queryID == SVGA3D_INVALID_ID &&
++        (context == NULL ||
++         context->shadow.predication.queryID == SVGA3D_INVALID_ID) &&
+         vmsvga3d_dx_level_supported(s, VMSVGA3D_D3D10_LEVEL_10_1) &&
+         raw_compatible;
+     vmsvga3d_d3d10_copy_diag_trace_route(
+@@ -14513,6 +14561,9 @@ static bool vmsvga3d_d3d10_pred_copy_region_live(
+                 false)) {
+             return false;
+         }
++        if (dirty.w == 0 || dirty.h == 0 || dirty.d == 0) {
++            return true;
++        }
+ 
+         VMVGA_TRACE_LOCAL(
+             VMVGA_TRACE_3D,
+@@ -14540,11 +14591,17 @@ static bool vmsvga3d_d3d10_pred_copy_region_live(
+         command->srcSubResource, &source->mips[command->srcSubResource].size,
+         &destination->mips[command->dstSubResource].size, &command->box, &plan);
+ 
+-    if (!vmsvga3d_dx_level_supported(s, level) ||
+-        plan.region.clipped_box.w == 0 ||
++    if (!vmsvga3d_dx_level_supported(s, level)) {
++        return false;
++    }
++    /* In D3D11, an empty or fully clipped CopySubresourceRegion is a legal
++     * no-op (e.g. DWM/RdpIdd dirty-rect copies clipped to viewport bounds). */
++    if (plan.region.clipped_box.w == 0 ||
+         plan.region.clipped_box.h == 0 ||
+-        plan.region.clipped_box.d == 0 ||
+-        !vmsvga3d_d3d10_copy_surface_materialize_live(
++        plan.region.clipped_box.d == 0) {
++        return true;
++    }
++    if (!vmsvga3d_d3d10_copy_surface_materialize_live(
+             s, source, plan.source_create_kind) ||
+         !vmsvga3d_d3d10_copy_surface_materialize_live(
+             s, destination, plan.destination_create_kind)) {
+@@ -14570,15 +14627,30 @@ static bool vmsvga3d_d3d10_pred_copy_region_live(
+         plan.region.source_box.front, plan.region.source_box.right,
+         plan.region.source_box.bottom, plan.region.source_box.back);
+ 
+-    if (!vmsvga3d_dxvk_d3d11_copy_subresource_region(
++    {
++        VMSVGA3DDXContext *saved_pred_ctx = NULL;
++        uint32_t saved_pred_cid = SVGA3D_INVALID_ID;
++        bool copy_ok;
++
++        if (context == NULL &&
++            !vmsvga3d_d3d10_contextless_predicate_suspend(
++                s, &saved_pred_ctx, &saved_pred_cid)) {
++            return false;
++        }
++        copy_ok = vmsvga3d_dxvk_d3d11_copy_subresource_region(
+             s->dxvk, destination->dxvk_surface, plan.destination_subresource,
+             plan.region.destination_x, plan.region.destination_y,
+             plan.region.destination_z, source->dxvk_surface,
+-            plan.source_subresource, &plan.region.source_box)) {
+-        return false;
++            plan.source_subresource, &plan.region.source_box);
++        vmsvga3d_d3d10_contextless_predicate_restore(
++            s, saved_pred_ctx, saved_pred_cid);
++        if (!copy_ok) {
++            return false;
++        }
+     }
+ 
+-    if (context->shadow.predication.queryID == SVGA3D_INVALID_ID) {
++    if (context == NULL ||
++        context->shadow.predication.queryID == SVGA3D_INVALID_ID) {
+         predicate_resolved = true;
+         write_executed = true;
+     } else if (vmsvga3d_d3d10_1d_d24s8_shadow_eligible(
+@@ -14616,7 +14688,8 @@ static bool vmsvga3d_d3d10_pred_copy_region_live(
+          * executed without synchronously resolving the query.  Do not claim
+          * ScreenTarget write provenance in that case; a disabled predicate is
+          * equivalent to an unconditional copy and can be tracked normally. */
+-        if (context->shadow.predication.queryID == SVGA3D_INVALID_ID ||
++        if (context == NULL ||
++            context->shadow.predication.queryID == SVGA3D_INVALID_ID ||
+             (predicate_resolved && write_executed)) {
+             (void)vmsvga3d_surface_changed_live(
+                 s, command->dstSid, plan.destination_subresource, &dirty);
+@@ -14644,8 +14717,8 @@ static bool vmsvga3d_d3d10_whole_surface_copy_live(
+         return false;
+     }
+ 
+-    context = vmsvga3d_dx_context(s, cid);
+-    if (context == NULL) {
++    context = cid != SVGA3D_INVALID_ID ? vmsvga3d_dx_context(s, cid) : NULL;
++    if (cid != SVGA3D_INVALID_ID && context == NULL) {
+         return false;
+     }
+ 
+@@ -14707,9 +14780,23 @@ static bool vmsvga3d_d3d10_whole_surface_copy_live(
+                 destination->dxvk_surface),
+             plan.source_create_kind, plan.destination_create_kind);
+ 
+-        if (!vmsvga3d_dxvk_d3d11_copy_resource(
+-                s->dxvk, destination->dxvk_surface, source->dxvk_surface)) {
+-            return false;
++        {
++            VMSVGA3DDXContext *saved_pred_ctx = NULL;
++            uint32_t saved_pred_cid = SVGA3D_INVALID_ID;
++            bool copy_ok;
++
++            if (context == NULL &&
++                !vmsvga3d_d3d10_contextless_predicate_suspend(
++                    s, &saved_pred_ctx, &saved_pred_cid)) {
++                return false;
++            }
++            copy_ok = vmsvga3d_dxvk_d3d11_copy_resource(
++                s->dxvk, destination->dxvk_surface, source->dxvk_surface);
++            vmsvga3d_d3d10_contextless_predicate_restore(
++                s, saved_pred_ctx, saved_pred_cid);
++            if (!copy_ok) {
++                return false;
++            }
+         }
+     }
+ 
+@@ -14743,8 +14830,8 @@ static bool vmsvga3d_d3d10_pred_copy_live(
+         return false;
+     }
+ 
+-    context = vmsvga3d_dx_context(s, cid);
+-    if (context == NULL) {
++    context = cid != SVGA3D_INVALID_ID ? vmsvga3d_dx_context(s, cid) : NULL;
++    if (cid != SVGA3D_INVALID_ID && context == NULL) {
+         return false;
+     }
+ 
+@@ -14758,7 +14845,8 @@ static bool vmsvga3d_d3d10_pred_copy_live(
+     raw_compatible = vmsvga3d_d3d10_raw_copy_compatible(
+         source, destination, true, NULL, NULL);
+     raw_selected =
+-        context->shadow.predication.queryID == SVGA3D_INVALID_ID &&
++        (context == NULL ||
++         context->shadow.predication.queryID == SVGA3D_INVALID_ID) &&
+         vmsvga3d_dx_level_supported(s, VMSVGA3D_D3D10_LEVEL_10_1) &&
+         raw_compatible;
+     vmsvga3d_d3d10_copy_diag_trace_route(
+@@ -14810,12 +14898,27 @@ static bool vmsvga3d_d3d10_pred_copy_live(
+         vmsvga3d_dxvk_d3d11_surface_native_format(destination->dxvk_surface),
+         plan.source_create_kind, plan.destination_create_kind);
+ 
+-    if (!vmsvga3d_dxvk_d3d11_copy_resource(
+-            s->dxvk, destination->dxvk_surface, source->dxvk_surface)) {
+-        return false;
++    {
++        VMSVGA3DDXContext *saved_pred_ctx = NULL;
++        uint32_t saved_pred_cid = SVGA3D_INVALID_ID;
++        bool copy_ok;
++
++        if (context == NULL &&
++            !vmsvga3d_d3d10_contextless_predicate_suspend(
++                s, &saved_pred_ctx, &saved_pred_cid)) {
++            return false;
++        }
++        copy_ok = vmsvga3d_dxvk_d3d11_copy_resource(
++            s->dxvk, destination->dxvk_surface, source->dxvk_surface);
++        vmsvga3d_d3d10_contextless_predicate_restore(
++            s, saved_pred_ctx, saved_pred_cid);
++        if (!copy_ok) {
++            return false;
++        }
+     }
+ 
+-    if (context->shadow.predication.queryID == SVGA3D_INVALID_ID) {
++    if (context == NULL ||
++        context->shadow.predication.queryID == SVGA3D_INVALID_ID) {
+         predicate_resolved = true;
+         write_executed = true;
+     } else if (destination->format == SVGA3D_D24_UNORM_S8_UINT &&
+@@ -14835,7 +14938,8 @@ static bool vmsvga3d_d3d10_pred_copy_live(
+      * successful submission does not prove that CopyResource actually wrote
+      * the destination, so do not establish ScreenTarget content/coverage from
+      * that submission alone. */
+-    if (context->shadow.predication.queryID == SVGA3D_INVALID_ID ||
++    if (context == NULL ||
++        context->shadow.predication.queryID == SVGA3D_INVALID_ID ||
+         (predicate_resolved && write_executed)) {
+         (void)vmsvga3d_d3d10_surface_changed_full_live(
+             s, command->dstSid, 0);
+@@ -16944,6 +17048,9 @@ static bool vmsvga3d_d3d10_command_allows_invalid_context(uint32_t cmd)
+     case SVGA_3D_CMD_DX_UPDATE_SUBRESOURCE:
+     case SVGA_3D_CMD_DX_READBACK_SUBRESOURCE:
+     case SVGA_3D_CMD_DX_INVALIDATE_SUBRESOURCE:
++    case SVGA_3D_CMD_DX_PRED_COPY_REGION:
++    case SVGA_3D_CMD_DX_PRED_COPY:
++    case SVGA_3D_CMD_WHOLE_SURFACE_COPY:
+     case SVGA_3D_CMD_DX_RESOLVE_COPY:
+     case SVGA_3D_CMD_DX_TRANSFER_FROM_BUFFER:
+     case SVGA_3D_CMD_DX_PRED_TRANSFER_FROM_BUFFER:
