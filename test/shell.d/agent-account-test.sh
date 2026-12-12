@@ -1184,10 +1184,30 @@ sleep 30 &
 trap 'kill $! 2>/dev/null || true' TERM EXIT
 wait $!
 SH
+  wait_for_ready() {
+    local label="$1"
+    shift
+    local i ready f
+    for (( i = 0; i < 200; i++ )); do
+      ready=true
+      for f in "$@"; do
+        if [[ ! -s $f ]]; then
+          ready=false
+          break
+        fi
+      done
+      if [[ $ready == "true" ]]; then
+        return 0
+      fi
+      sleep 0.05
+    done
+    fail "timed out waiting for $label readiness file(s): $*"
+  }
+
   rm -f "$test_tmp/unrelated-codex.pid"
   bash "$test_tmp/codex/x.sh" "$test_tmp/unrelated-codex.pid" >/dev/null 2>&1 &
   unrelated_codex=$!
-  for _ in {1..40}; do [[ -s $test_tmp/unrelated-codex.pid ]] && break; sleep 0.05; done
+  wait_for_ready "unrelated codex script" "$test_tmp/unrelated-codex.pid"
   omarchy-agent-account-remove codex main </dev/null >/dev/null || {
     kill "$unrelated_codex" 2>/dev/null || true
     fail "bash .../codex/x.sh must not block removing the Codex primary"
@@ -1277,7 +1297,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
 
   OMARCHY_TEST_LOGIN_HANGS="$test_tmp/agy-hang.pid" omarchy-agent-account-add --events agy Slow </dev/null >/dev/null 2>&1 &
   adding=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-hang.pid ]] && break; sleep 0.05; done
+  wait_for_ready "hanging agy login" "$test_tmp/agy-hang.pid"
   kill -TERM "$adding"; wait "$adding" 2>/dev/null || true
   agy_live_has "at-agy-2" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
     fail "cancelled agy login restores seated Work and cleans up pending dir"
@@ -1337,7 +1357,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   rm -f "$test_tmp/agy-hold.pid"
   agy --hold "$test_tmp/agy-hold.pid" >/dev/null 2>&1 &
   agy_holder=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-hold.pid ]] && break; sleep 0.05; done
+  wait_for_ready "agy holder" "$test_tmp/agy-hold.pid"
 
   if omarchy-agent-account-use agy work >"$test_tmp/agy-busy-use" 2>&1; then
     kill "$agy_holder" 2>/dev/null || true
@@ -1404,7 +1424,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
       OMARCHY_TEST_AGY_HOLD_PID="$pidfile" agy acp "$rest" --app-data-dir antigravity-acp >/dev/null 2>&1 &
     fi
     iso_pids+=($!)
-    for _ in {1..40}; do [[ -s $pidfile ]] && break; sleep 0.05; done
+    wait_for_ready "isolated agy acp ($idx)" "$pidfile"
   done
 
   omarchy-agent-account-use agy work >/dev/null || {
@@ -1431,7 +1451,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-same-dir.pid" \
     agy acp --gemini-dir "$HOME/.gemini" --app-data-dir antigravity-cli >/dev/null 2>&1 &
   same_dir_holder=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-same-dir.pid ]] && break; sleep 0.05; done
+  wait_for_ready "same-dir agy acp" "$test_tmp/agy-same-dir.pid"
   if omarchy-agent-account-use agy work >/dev/null 2>&1; then
     kill "$same_dir_holder" 2>/dev/null || true
     fail "agy acp --gemini-dir pointing at the primary .gemini dir must still block use"
@@ -1444,7 +1464,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   rm -f "$test_tmp/agy-no-home.pid"
   env -u HOME OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-no-home.pid" agy >/dev/null 2>&1 &
   no_home_holder=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-no-home.pid ]] && break; sleep 0.05; done
+  wait_for_ready "unset-HOME agy" "$test_tmp/agy-no-home.pid"
   if omarchy-agent-account-use agy work >"$test_tmp/agy-no-home-use" 2>&1; then
     kill "$no_home_holder" 2>/dev/null || true
     fail "agy with unset HOME must block use"
@@ -1456,7 +1476,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   rm -f "$test_tmp/agy-other-dir.pid"
   AGY_DIR="$test_tmp/other-agy-dir" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-dir.pid" agy >/dev/null 2>&1 &
   other_dir_holder=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-other-dir.pid ]] && break; sleep 0.05; done
+  wait_for_ready "other-AGY_DIR agy" "$test_tmp/agy-other-dir.pid"
   if omarchy-agent-account-use agy work >"$test_tmp/agy-other-dir-use" 2>&1; then
     kill "$other_dir_holder" 2>/dev/null || true
     fail "agy with a different AGY_DIR must still block use"
@@ -1468,7 +1488,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   rm -f "$test_tmp/agy-other-home.pid"
   HOME="$test_tmp/other-agy-home" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-home.pid" agy >/dev/null 2>&1 &
   other_home_holder=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-other-home.pid ]] && break; sleep 0.05; done
+  wait_for_ready "other-HOME agy" "$test_tmp/agy-other-home.pid"
   omarchy-agent-account-use agy work >/dev/null && omarchy-agent-account-use agy main >/dev/null || {
     kill "$other_home_holder" 2>/dev/null || true
     fail "agy processes in another HOME must not block use"
@@ -1498,7 +1518,7 @@ PY
   watch_sh=$!
   python3 "$test_tmp/agy/watch.py" "$test_tmp/agy-watch-py.pid" >/dev/null 2>&1 &
   watch_py=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-watch-sh.pid && -s $test_tmp/agy-watch-py.pid ]] && break; sleep 0.05; done
+  wait_for_ready "unrelated agy/ scripts" "$test_tmp/agy-watch-sh.pid" "$test_tmp/agy-watch-py.pid"
   omarchy-agent-account-use agy work >/dev/null && omarchy-agent-account-use agy main >/dev/null || {
     kill "$watch_sh" "$watch_py" 2>/dev/null || true
     fail "unrelated scripts under an agy/ directory must not block switching"
@@ -1508,7 +1528,7 @@ PY
 
   bash "$test_tmp/other-script/agy.sh" "$test_tmp/agy-script.pid" >/dev/null 2>&1 &
   agy_script=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-script.pid ]] && break; sleep 0.05; done
+  wait_for_ready "agy.sh script" "$test_tmp/agy-script.pid"
   if omarchy-agent-account-use agy work >/dev/null 2>&1; then
     kill "$agy_script" 2>/dev/null || true
     fail "a script whose stem is agy must still block switching"
@@ -1521,7 +1541,7 @@ PY
   rm -f "$test_tmp/agy-park-hang.pid"
   OMARCHY_TEST_LOGIN_HANGS="$test_tmp/agy-park-hang.pid" omarchy-agent-account-add --events agy Parked </dev/null >/dev/null 2>&1 &
   parked_add=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-park-hang.pid ]] && break; sleep 0.05; done
+  wait_for_ready "parked agy login" "$test_tmp/agy-park-hang.pid"
 
   if OMARCHY_TEST_LOGIN_UUID=agy-race OMARCHY_TEST_LOGIN_EMAIL=race@example.com \
     omarchy-agent-account-add agy Race </dev/null >"$test_tmp/agy-parked-add" 2>&1; then
@@ -1599,7 +1619,7 @@ PY
   rm -f "$OMARCHY_TEST_KEYRING.fail-store" "$test_tmp/agy-dead-hold.pid"
   OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-dead-hold.pid" agy >/dev/null 2>&1 &
   dead_holder=$!
-  for _ in {1..40}; do [[ -s $test_tmp/agy-dead-hold.pid ]] && break; sleep 0.05; done
+  wait_for_ready "dead-parked agy holder" "$test_tmp/agy-dead-hold.pid"
   omarchy-agent-account-state refresh agy 2>/dev/null
   [[ $(jq -r '.accounts[] | select(.id == "main") | .accountId' "$accounts/agy.json") == "agy-1" ]] || {
     kill "$dead_holder" 2>/dev/null || true
