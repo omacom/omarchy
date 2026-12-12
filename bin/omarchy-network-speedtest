@@ -6,6 +6,11 @@
 
 client=${OMARCHY_SPEEDTEST_BINARY:-/usr/lib/omarchy/speedtest}
 
+valid_iface() {
+  local LC_ALL=C
+  [[ $1 =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ ]]
+}
+
 # Opening the network panel triggers a multi-band hardware scan that can run
 # for 15+ seconds on tri-band Wi-Fi 7 radios. Turning scannerEnabled off only
 # stops future sweeps, so abort any in-flight scan on active Wi-Fi interfaces
@@ -27,7 +32,7 @@ abort_wifi_scans() {
     iface=${wireless%/wireless}
     iface=${iface##*/}
     [[ -r $net_path/$iface/operstate && $(<"$net_path/$iface/operstate") == up ]] || continue
-    [[ $iface =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ ]] || continue
+    valid_iface "$iface" || continue
     if (( EUID == 0 )); then
       "$iw_bin" dev "$iface" scan abort >/dev/null 2>&1 || true
     elif command -v sudo >/dev/null 2>&1; then

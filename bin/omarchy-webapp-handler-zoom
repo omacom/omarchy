@@ -6,11 +6,16 @@
 url="${1:-}"
 web_url="https://app.zoom.us/wc/home"
 
+valid_confno() {
+  local LC_ALL=C
+  [[ $1 =~ ^[A-Za-z0-9_-]+$ ]]
+}
+
 if [[ $url != *[[:cntrl:]]* && ${url,,} =~ ^zoom(mtg|us):// ]]; then
   url_no_fragment="${url%%#*}"
   confno=$(printf '%s\n' "$url_no_fragment" | sed -n 's/.*[?&]confno=\([^&]*\).*/\1/p')
 
-  if [[ $confno =~ ^[A-Za-z0-9_-]+$ ]]; then
+  if valid_confno "$confno"; then
     pwd=$(printf '%s\n' "$url_no_fragment" | sed -n 's/.*[?&]pwd=\([^&]*\).*/\1/p')
 
     if [[ -n $pwd ]]; then

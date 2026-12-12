@@ -736,3 +736,77 @@ if [[ -f /usr/share/i18n/SUPPORTED ]]; then
 else
   skip "every registry locale exists in glibc SUPPORTED"
 fi
+
+i18n_tr_locale=""
+if found_tr=$(/usr/bin/locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n 1) && [[ -n $found_tr ]]; then
+  i18n_tr_locale=$found_tr
+fi
+
+about_work="$work/about-locale"
+mkdir -p "$about_work/runtime/omarchy" "$about_work/fastfetch"
+if [[ -f $ROOT/default/fastfetch/config.jsonc ]]; then
+  cp "$ROOT/default/fastfetch/config.jsonc" "$about_work/fastfetch/"
+else
+  printf '{"modules":[]}\n' > "$about_work/fastfetch/config.jsonc"
+fi
+
+check_about_locale() {
+  local loc=$1 test_lang stamp_head csi_cleaned
+  for test_lang in it fi; do
+    printf '%s\n' "$test_lang" > "$about_work/language"
+    rm -f "$about_work/runtime/omarchy/about-fastfetch.jsonc"* "$about_work/seen-locale"
+    LC_ALL="$loc" bash -c '
+      export ROOT="$1"
+      export OMARCHY_PATH="$ROOT"
+      export OMARCHY_FASTFETCH_DIR="$2"
+      export XDG_RUNTIME_DIR="$3"
+      export ABOUT_CONFIG="$XDG_RUNTIME_DIR/omarchy/about-fastfetch.jsonc"
+      export OMARCHY_LANGUAGE_FILE="$4"
+      SEEN_LOCALE_FILE="$5"
+      about_heading() { printf "HEADING: %s\n" "$1"; }
+      display_columns() { LC_ALL=C.UTF-8 wc -L; }
+      omarchy-i18n() { printf "%s\n" "${LC_ALL:-}" > "$SEEN_LOCALE_FILE"; printf "%s\n" "$1"; }
+      eval "$(sed -n "/^valid_language() {/,/^}/p" "$ROOT/bin/omarchy-launch-about")"
+      eval "$(sed -n "/^write_about_config() {/,/^}/p" "$ROOT/bin/omarchy-launch-about")"
+      write_about_config
+    ' bash "$ROOT" "$about_work/fastfetch" "$about_work/runtime" "$about_work/language" "$about_work/seen-locale"
+    [[ -f "$about_work/runtime/omarchy/about-fastfetch.jsonc.stamp" ]] ||
+      fail "write_about_config creates stamp for language $test_lang under LC_ALL=$loc"
+    stamp_head=$(head -n 1 "$about_work/runtime/omarchy/about-fastfetch.jsonc.stamp")
+    [[ $stamp_head == "$test_lang" ]] ||
+      fail "write_about_config sets language to $test_lang under LC_ALL=$loc" "got: $stamp_head"
+    [[ $(<"$about_work/seen-locale") == "$loc" ]] ||
+      fail "write_about_config preserves ambient LC_ALL for omarchy-i18n" "$(<"$about_work/seen-locale")"
+  done
+
+  csi_cleaned=$(LC_ALL="$loc" bash -c '
+    eval "$(sed -n "/^strip_ansi() {/,/^}/p" "$1/bin/omarchy-launch-about")"
+    printf "A\x1b[2iB\x1b[1IC\x1b[38;2;1;2;3mD" | strip_ansi
+  ' bash "$ROOT")
+  [[ $csi_cleaned == "ABCD" ]] ||
+    fail "omarchy-launch-about strip_ansi removes CSI sequences ending in i/I under LC_ALL=$loc" "$csi_cleaned"
+}
+
+check_look_app_locale() {
+  local loc=$1 look_lang_out look_theme_out
+  set +e
+  look_lang_out=$(LC_ALL="$loc" "$ROOT/bin/omarchy-agent-look-app" --language it -- /bin/true 2>&1)
+  look_theme_out=$(LC_ALL="$loc" "$ROOT/bin/omarchy-agent-look-app" --theme RISTRETTO -- /bin/true 2>&1)
+  set -e
+  [[ $look_lang_out != *"--language takes a language code"* ]] ||
+    fail "look-app accepts --language it under LC_ALL=$loc" "$look_lang_out"
+  [[ $look_theme_out != *"No theme RISTRETTO"* ]] ||
+    fail "look-app accepts theme RISTRETTO case-insensitively under LC_ALL=$loc" "$look_theme_out"
+}
+
+check_about_locale C
+check_look_app_locale C
+pass "omarchy-launch-about and omarchy-agent-look-app validate languages, CSI escapes, and themes in C locale"
+
+if [[ -n $i18n_tr_locale ]]; then
+  check_about_locale "$i18n_tr_locale"
+  check_look_app_locale "$i18n_tr_locale"
+  pass "omarchy-launch-about and omarchy-agent-look-app validate languages, CSI escapes, and themes in Turkish locale"
+else
+  skip "tr_TR.UTF-8 unavailable; skipping Turkish about and look-app tests"
+fi

@@ -51,7 +51,7 @@ fi
 # ones ("Catppuccin Latte" and "catppuccin-latte" both work).
 colors=""
 if [[ -n $theme ]]; then
-  slug=$(tr '[:upper:] ' '[:lower:]-' <<<"$theme")
+  slug=$(LC_ALL=C tr '[:upper:] ' '[:lower:]-' <<<"$theme")
   for dir in "$theme" "$HOME/.config/omarchy/themes/$slug" "$OMARCHY_PATH/themes/$slug"; do
     if [[ -f $dir/colors.toml ]]; then
       colors=$dir/colors.toml
@@ -63,7 +63,11 @@ if [[ -n $theme ]]; then
     exit 2
   fi
 fi
-if [[ -n $language && ! $language =~ ^[a-z]{2,3}(-[A-Za-z0-9]+)?$ ]]; then
+valid_language() {
+  local LC_ALL=C
+  [[ $1 =~ ^[a-z]{2,3}(-[A-Za-z0-9]+)?$ ]]
+}
+if [[ -n $language ]] && ! valid_language "$language"; then
   echo "--language takes a language code, like da or pt-BR" >&2
   exit 2
 fi
