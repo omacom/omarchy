@@ -96,6 +96,23 @@ def prepare_store(provider: str, account: dict[str, Any]) -> None:
     accounts.prepare_store(provider, account)
 
 
+# Version 1 streams carry a Claude account's bare accountUuid, which is what an
+# Omarchy from before organizations compares a copied login with. The
+# organization travels in the profile, so a receiver that tells them apart
+# reads the full identity from there.
+def wire_id(provider: str, account_id: str) -> str:
+  return account_id.split(":", 1)[0] if provider == "claude" else account_id
+
+
+# The receiver may run beside an older destination backend, whose ids are the
+# bare accountUuid. Compare in the form that backend writes.
+def entry_id(provider: str, entry: dict[str, Any]) -> str:
+  full = getattr(accounts, "claude_account_id", None)
+  if provider == "claude" and full:
+    return full(entry["files"][".claude.json"]["oauthAccount"]) or entry["accountId"]
+  return entry["accountId"]
+
+
 def login_files(provider: str, home: Path) -> dict[str, Any]:
   if provider == "claude":
     identity = (accounts.read_json(accounts.claude_account_file(home)) or {}).get("oauthAccount")
@@ -119,7 +136,7 @@ def export_accounts(providers: list[str]) -> dict[str, Any]:
       found = accounts.identity(provider, home)
       files = login_files(provider, home)
       if found["accountId"] and files:
-        entries.append({"id": account["id"], "label": account["label"], "primary": bool(account.get("primary")), "accountId": found["accountId"], "files": files})
+        entries.append({"id": account["id"], "label": account["label"], "primary": bool(account.get("primary")), "accountId": wire_id(provider, found["accountId"]), "files": files})
     if entries:
       # "switch" is for an Omarchy from before automatic switching was removed,
       # which refuses a transfer without it.
@@ -146,15 +163,15 @@ def validate(payload: Any) -> None:
         raise accounts.AccountError("Invalid account transfer ID")
       if type(entry.get("primary")) is not bool or entry["id"] in ids:
         raise accounts.AccountError("Invalid account transfer account")
-      if entry["accountId"] in identities:
-        raise accounts.AccountError("Duplicate account transfer identity")
-      identities.add(entry["accountId"])
       ids.add(entry["id"])
       files = entry.get("files")
       if not isinstance(files, dict) or not files or not set(files) <= FILES[provider] or not all(isinstance(v, dict) for v in files.values()):
         raise accounts.AccountError("Invalid account transfer files")
       if provider == "claude" and (set(files) != FILES[provider] or set(files[".claude.json"]) != {"oauthAccount"} or set(files[".credentials.json"]) != {"claudeAiOauth"} or not isinstance(files[".claude.json"].get("oauthAccount"), dict) or not isinstance(files[".credentials.json"].get("claudeAiOauth"), dict)):
         raise accounts.AccountError("Invalid Claude account transfer fields")
+      if entry_id(provider, entry) in identities:
+        raise accounts.AccountError("Duplicate account transfer identity")
+      identities.add(entry_id(provider, entry))
 
     if registry["active"] not in ids:
       raise accounts.AccountError("Invalid active account in transfer")
@@ -284,7 +301,7 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
           cleanup_transfers(file_path(provider, login_home(provider, registry, a), name).parent)
       was_empty = not any(accounts.identity(provider, login_home(provider, registry, a))["accountId"] and login_files(provider, login_home(provider, registry, a)) for a in registry["accounts"])
       for entry in incoming["accounts"]:
-        existing = next((a for a in registry["accounts"] if accounts.identity(provider, login_home(provider, registry, a))["accountId"] == entry["accountId"]), None)
+        existing = next((a for a in registry["accounts"] if accounts.identity(provider, login_home(provider, registry, a))["accountId"] == entry_id(provider, entry)), None)
         if existing and login_files(provider, login_home(provider, registry, existing)) and not replace:
           copied.append((entry, existing))
           results.append(("kept", existing))
@@ -311,7 +328,7 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
           accounts.carry_settings(provider, home)
           account = {"id": account_id, "label": label, "home": str(home), "primary": False}
           registry["accounts"].append(account)
-          receipt_entry = dict(account, accountId=entry["accountId"])
+          receipt_entry = dict(account, accountId=entry_id(provider, entry))
           accounts.write_receipt(home, {"label": label, "owner": os.getpid(), "started": accounts.process_start(os.getpid()), "entry": receipt_entry})
         for name, data in entry["files"].items():
           path = file_path(provider, home, name)
@@ -333,7 +350,7 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
             data = current
           write_json(path, data)
         found = accounts.identity(provider, home)
-        if found["accountId"] != entry["accountId"] or not login_files(provider, home):
+        if found["accountId"] != entry_id(provider, entry) or not login_files(provider, home):
           raise accounts.AccountError("Transferred credentials do not match their account identity")
         # ~/.claude can hold an added account's login, and links into itself
         # would loop.
