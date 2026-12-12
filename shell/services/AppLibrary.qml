@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import "AppSearch.js" as AppSearch
 
 // Shared desktop-application library: the sorted entry list with hidden-entry
@@ -143,17 +144,19 @@ Item {
     // progress and opens no window to wait for.
     var entry = DesktopEntries.byId(id)
     if (!entry || (entry.command || [])[0] !== "omarchy-install-progress") root.beginLaunchFeedback(name)
+    var cursorTheme = Commons.Color.mode === "dark" ? "capitaine-cursors-light" : "capitaine-cursors"
+    var launchEnvironment = ["env", "XCURSOR_THEME=" + cursorTheme]
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
     // titlebars can tell Neovim from the terminal it runs in.
     var command = root.terminalCommand(entry)
     if (command.length > 0) {
-      Util.execArgv(["omarchy-launch-tui"].concat(command))
+      Util.execArgv(launchEnvironment.concat(["omarchy-launch-tui"].concat(command)))
       return
     }
     // GTK resolves desktop IDs with spaces. Keep the .desktop suffix for IDs
     // like org.telegram.desktop.
-    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
+    Util.execArgv(launchEnvironment.concat(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"]))
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
