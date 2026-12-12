@@ -56,6 +56,64 @@ PY
 
 pass "Android tablet services stop while idle"
 
+python3 - "$ROOT/default/android/xiaomi-yingtian/usr/lib/loa/autorotate.py" <<'PY'
+import json
+import os
+from pathlib import Path
+import runpy
+import socket
+import sys
+import tempfile
+
+daemon_class = runpy.run_path(sys.argv[1])["AutoRotateDaemon"]
+helpers = daemon_class.__init__.__globals__
+hall_path = None
+tablet_mode = True
+with tempfile.TemporaryDirectory() as run_dir:
+    state = Path(run_dir) / "state.json"
+    helpers.update(
+        RUN_DIR=run_dir,
+        STATE_PATH=str(state),
+        is_keyboard_attached=lambda: True,
+        find_hall_event_path=lambda: hall_path,
+        read_tablet_mode_fd=lambda _: tablet_mode,
+        apply_hypr_orientation=lambda _: True,
+    )
+    daemon = daemon_class()
+    daemon.update_bridge_for_mode = lambda: None
+    daemon.sensor_transform = 1
+    daemon.setup_hall()
+    daemon.sync_orientation()
+    assert json.loads(state.read_text())["mode"] == "keyboard-locked"
+
+    reader, writer = os.pipe()
+    hall_path = f"/proc/self/fd/{reader}"
+    uevent, notify = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+    notify.send(b"add@/devices/platform/hall/input/input0/event0")
+    daemon.on_uevent(uevent)
+    assert daemon.hall_fd is not None, "late hall device was ignored"
+    assert json.loads(state.read_text())["display_transform"] == 1
+    os.close(reader)
+
+    old_hall = daemon.hall_fd
+    replacement, replacement_writer = os.pipe()
+    hall_path = f"/proc/self/fd/{replacement}"
+    tablet_mode = False
+    notify.send(b"add@/devices/platform/hall/input/input1/event1")
+    daemon.on_uevent(uevent)
+    os.close(writer)
+    daemon.on_hall_read(old_hall)
+    assert daemon.hall_fd is not None, "hall device was not reopened after EOF"
+    assert json.loads(state.read_text())["mode"] == "keyboard-locked"
+    os.close(daemon.hall_fd)
+    os.close(replacement)
+    os.close(replacement_writer)
+    daemon.sel.close()
+    uevent.close()
+    notify.close()
+PY
+pass "Yingtian rotation recovers a late or replaced hall sensor"
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf -- "$test_tmp"' EXIT
 

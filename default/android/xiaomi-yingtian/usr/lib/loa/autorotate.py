@@ -62,13 +62,10 @@ def find_hall_event_path() -> str | None:
 
 
 def read_tablet_mode_fd(fd: int) -> bool:
-    try:
-        buf = bytearray(8)
-        fcntl.ioctl(fd, EVIOCGSW_8, buf, True)
-        bits = int.from_bytes(buf, "little")
-        return bool(bits & (1 << SW_TABLET_MODE))
-    except OSError:
-        return False
+    buf = bytearray(8)
+    fcntl.ioctl(fd, EVIOCGSW_8, buf, True)
+    bits = int.from_bytes(buf, "little")
+    return bool(bits & (1 << SW_TABLET_MODE))
 
 
 def find_hypr_sig() -> str:
@@ -380,13 +377,18 @@ class AutoRotateDaemon:
             return
         text = data.decode("utf-8", errors="replace")
         if "15D9" in text.upper() or "HID" in text.upper() or "INPUT" in text.upper():
-            attached = is_keyboard_attached()
-            if attached != self.keyboard_attached:
-                self.keyboard_attached = attached
-                self.pending_candidate = None
-                self.next_bridge_retry = 0.0
-                self.update_bridge_for_mode()
-                self.sync_orientation()
+            previous = self.keyboard_attached, self.tablet_mode
+            self.keyboard_attached = is_keyboard_attached()
+            if self.hall_fd is None:
+                self.setup_hall()
+            if previous != (self.keyboard_attached, self.tablet_mode):
+                self.sync_input_mode()
+
+    def sync_input_mode(self):
+        self.pending_candidate = None
+        self.next_bridge_retry = 0.0
+        self.update_bridge_for_mode()
+        self.sync_orientation()
 
     def setup_hall(self):
         path = find_hall_event_path()
@@ -394,11 +396,16 @@ class AutoRotateDaemon:
             return
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-            self.hall_fd = fd
-            self.tablet_mode = read_tablet_mode_fd(fd)
+        except OSError:
+            return
+        try:
+            tablet_mode = read_tablet_mode_fd(fd)
             self.sel.register(fd, selectors.EVENT_READ, self.on_hall_read)
         except OSError:
-            self.hall_fd = None
+            os.close(fd)
+            return
+        self.hall_fd = fd
+        self.tablet_mode = tablet_mode
 
     def on_hall_read(self, fd):
         try:
@@ -406,15 +413,16 @@ class AutoRotateDaemon:
         except BlockingIOError:
             return
         except OSError:
-            try:
-                self.sel.unregister(fd)
-            except Exception:
-                pass
-            try:
-                os.close(fd)
-            except Exception:
-                pass
+            data = b""
+        if not data:
+            self.sel.unregister(fd)
+            os.close(fd)
             self.hall_fd = None
+            # The replacement device's uevent can arrive before this read fails.
+            previous = self.tablet_mode
+            self.setup_hall()
+            if previous != self.tablet_mode:
+                self.sync_input_mode()
             return
         changed = False
         sz = INPUT_EVENT_STRUCT.size
@@ -426,10 +434,7 @@ class AutoRotateDaemon:
                     self.tablet_mode = new_mode
                     changed = True
         if changed:
-            self.pending_candidate = None
-            self.next_bridge_retry = 0.0
-            self.update_bridge_for_mode()
-            self.sync_orientation()
+            self.sync_input_mode()
 
     def try_connect_hypr_events(self):
         if self.hypr_sock is not None:
