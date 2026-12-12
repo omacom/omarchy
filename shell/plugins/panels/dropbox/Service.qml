@@ -159,7 +159,7 @@ Item {
     var match = String(text || "").match(/https?:\/\/\S+/)
     if (match && match[0]) {
       _loginUrlOpened = true
-      Qt.openUrlExternally(match[0])
+      Util.execArgv(["xdg-open", match[0]])
       actionStatus = I18n.t("dropbox.openedLogin")
       actionStatusTimer.restart()
       return true
@@ -259,6 +259,7 @@ Item {
 
   Process {
     id: loginProcess
+    environment: Util.childAppEnvironment
     running: false
     command: []
     stdout: SplitParser { onRead: function(data) { root.handleLoginOutput(data, false) } }
@@ -279,6 +280,7 @@ Item {
 
   Process {
     id: controlProcess
+    environment: Util.childAppEnvironment
     running: false
     command: []
     stdout: StdioCollector { id: controlStdout; waitForEnd: true; onStreamFinished: root._controlOutput = text }

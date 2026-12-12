@@ -25,7 +25,7 @@ const bad = ['https://paypal.com@evil.example', 'https://user:pass@example.com',
   ...numericHosts.map(([u]) => u)]
 for (const u of bad) {
   assert.equal(S.safeExternalUrl(u), '', u)
-  assert.equal(S.openExternalUrl(u), false, u)
+  assert.equal(S.openExternalUrl(u, () => assert.fail('launched unsafe URL: ' + u)), false, u)
   assert.ok(!M.render('<a href="' + u + '">click</a>').includes('<a href='), u)
   for (const detected of D.links(u)) assert.ok(S.safeHttpUrl(detected))
 }
@@ -34,6 +34,9 @@ for (const u of ['https://example.com', 'http://example.com/path?q=1', 'https://
   assert.ok(S.safeExternalUrl(u), u)
 assert.equal(S.safeHttpUrl('HTTPS://Example.COM.:443/a'), 'https://example.com:443/a')
 assert.equal(S.safeMailtoUrl('mailto:user@example.com?attach=/etc/passwd'), '')
+const urlLaunches = []
+assert.equal(S.openExternalUrl('HTTPS://Example.COM.:443/a', argv => urlLaunches.push(Array.from(argv))), true)
+assert.deepEqual(urlLaunches, [['xdg-open', 'https://example.com:443/a']])
 
 // -------------------------------------------------------------------- markup
 // Only the safe subset survives, however it is spelled.
