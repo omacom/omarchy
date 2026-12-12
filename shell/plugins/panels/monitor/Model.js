@@ -1,7 +1,7 @@
 function clampBrightness(value) {
   var n = Number(value)
   if (!isFinite(n)) return 1
-  return Math.max(1, Math.min(100, Math.round(n)))
+  return Math.max(0, Math.min(100, Math.round(n)))
 }
 
 function normalizeScale(scale) {

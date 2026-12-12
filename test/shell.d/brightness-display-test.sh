@@ -90,6 +90,19 @@ grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 24' "$call_log" 
   fail "absolute external brightness skips write verification"
 pass "absolute external brightness reuses the cached VCP range"
 
+run_brightness --no-osd --monitor DP-1 0%
+[[ $(tail -n 1 "$call_log") == 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 0' ]] || \
+  fail "explicit zero brightness writes zero to the external monitor"
+pass "explicit zero brightness writes zero to the external monitor"
+
+DDC_CURRENT=0 DDC_MAXIMUM=100 run_brightness --no-osd --monitor DP-1 +5%
+[[ $(tail -n 1 "$call_log") == 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 1' ]] || \
+  fail "relative brightness can recover from zero"
+DDC_CURRENT=1 DDC_MAXIMUM=100 run_brightness --no-osd --monitor DP-1 5%-
+[[ $(tail -n 1 "$call_log") == 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 1' ]] || \
+  fail "relative brightness stops decreasing at one percent"
+pass "relative brightness can recover from zero and stops decreasing at one percent"
+
 brightness=$(run_brightness --monitor eDP-1)
 [[ $brightness == "40" ]] || fail "internal monitor uses the kernel backlight" "actual: $brightness"
 grep -F 'brightnessctl -d mock_backlight -m' "$call_log" >/dev/null || \
