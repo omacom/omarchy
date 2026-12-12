@@ -231,9 +231,11 @@ leave nothing behind.
 
 The state therefore lives entirely in systemd: `show` and `clear` enumerate
 `systemctl --user list-timers "omarchy-reminder-*.timer"` — `show` as a
-summary toast, `show --json` as the JSON the bar's Reminder indicator polls
+card per reminder, `show --json` as the JSON the bar's Reminder indicator polls
 (refreshed by the same `omarchy-shell -q omarchy.indicators refresh` call the
 timers and mutations make). `omarchy-reminder -i` summons the
 `omarchy.reminders` overlay (`shell/plugins/reminders/ReminderFlow.qml`), a
 two-step minutes/message prompt that shells back out to `omarchy-reminder` to
 do the setting.
+
+`show` sends each pending reminder as its own card: the headline says when it is due ("In 12m · at 14:30") and the message sits below it, or "15-min reminder" when it was set without one. At most five reminders get a card (`SHOW_CARDS`); the rest are counted in one extra card, such as "3 more reminders". With nothing pending, a single card says so. Every card is sent with `--transient` at the default low urgency and no expire time, so it leaves the screen like any other low-urgency toast (see [Toast lifecycle](#toast-lifecycle)) and is neither kept in history nor restored after a restart.
