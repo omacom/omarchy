@@ -87,18 +87,344 @@ def run_cmd(
     return proc
 
 
+def iwd_security_suffix(key_mgmt: str | None) -> str:
+    """iwd known-network type for an NM wifi-sec.key-mgmt value. SAE is psk."""
+    km = (key_mgmt or "").strip().lower()
+    if km in ("wpa-eap", "ieee8021x", "wpa-eap-suite-b-192"):
+        return "8021x"
+    if km in ("", "none", "owe"):
+        return "open"
+    return "psk"
+
+
+def iwd_known_network_path(ssid: str, key_mgmt: str | None) -> str:
+    return f"/net/connman/iwd/{ssid.encode().hex()}_{iwd_security_suffix(key_mgmt)}"
+
+
+def _busctl(args: list[str]) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return run_cmd(["busctl", *args], timeout=3)
+    except Exception:
+        return None
+
+
+def _dbus_string(proc: subprocess.CompletedProcess[str] | None) -> str | None:
+    """Value of a busctl string property (`s "wlan0"`), or None."""
+    if proc is None or proc.returncode != 0:
+        return None
+    text = proc.stdout.strip()
+    if len(text) < 4 or not text.startswith('s "') or not text.endswith('"'):
+        return None
+    return text[3:-1]
+
+
+class _IwdLookupError(Exception):
+    """The saved-profile check did not finish, so Forget is not safe."""
+
+
+def dbus_name_owned(name: str) -> bool | None:
+    """True/False from NameHasOwner. None when the bus itself could not be asked.
+
+    NameHasOwner is a method on the bus daemon. It does not send a message to
+    `name`, so it does not activate a service. iwd's D-Bus service file sets
+    SystemdService=iwd.service, and any method call to net.connman.iwd starts
+    that unit when nothing owns the name.
+    """
+    proc = _busctl(
+        [
+            "call",
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameHasOwner",
+            "s",
+            name,
+        ]
+    )
+    if proc is None or proc.returncode != 0:
+        return None
+    text = proc.stdout.strip()
+    if text == "b true":
+        return True
+    if text == "b false":
+        return False
+    return None
+
+
+def wpa_supplicant_has_iface(iface: str) -> bool | None:
+    """True when wpa_supplicant already owns iface. None if the call did not answer.
+
+    The caller has already checked that fi.w1.wpa_supplicant1 is owned, so
+    this does not activate wpa_supplicant.
+    """
+    proc = _busctl(
+        [
+            "call",
+            "fi.w1.wpa_supplicant1",
+            "/fi/w1/wpa_supplicant1",
+            "fi.w1.wpa_supplicant1",
+            "GetInterface",
+            "s",
+            iface,
+        ]
+    )
+    if proc is None:
+        return None
+    if proc.returncode == 0:
+        return True
+    return False
+
+
+def _iwd_station_paths() -> list[tuple[str, str]] | None:
+    """(path, interface name) for each iwd station, or None if the bus walk failed."""
+    tree = _busctl(["tree", "--list", "net.connman.iwd"])
+    if tree is None or tree.returncode != 0:
+        return None
+    found: list[tuple[str, str]] = []
+    for line in tree.stdout.splitlines():
+        path = line.strip()
+        parts = path.split("/")
+        if len(parts) != 6 or not parts[4].isdigit() or not parts[5].isdigit():
+            continue
+        name = _dbus_string(
+            _busctl(
+                [
+                    "get-property",
+                    "net.connman.iwd",
+                    path,
+                    "net.connman.iwd.Device",
+                    "Name",
+                ]
+            )
+        )
+        if name:
+            found.append((path, name))
+    return found
+
+
+def adapter_uses_iwd(iface: str | None) -> bool:
+    """True only when this adapter is already managed by a running iwd.
+
+    wpa_supplicant is NetworkManager's default backend. iwd may be installed
+    and even running without owning this adapter. A call to net.connman.iwd
+    while nothing owns that name starts iwd.service.
+    """
+    if not iface:
+        return False
+    supplicant = dbus_name_owned("fi.w1.wpa_supplicant1")
+    if supplicant is None:
+        return False
+    if supplicant:
+        owned = wpa_supplicant_has_iface(iface)
+        if owned is None or owned:
+            return False
+    iwd = dbus_name_owned("net.connman.iwd")
+    if iwd is not True:
+        return False
+    stations = _iwd_station_paths()
+    if stations is None:
+        return False
+    return any(name == iface for _path, name in stations)
+
+
+def forget_iwd_known_network(ssid: str | None, key_mgmt: str | None) -> None:
+    """Drop one iwd known network. Caller has already confirmed iwd is running."""
+    if not ssid:
+        return
+    _busctl(
+        [
+            "call",
+            "net.connman.iwd",
+            iwd_known_network_path(ssid, key_mgmt),
+            "net.connman.iwd.KnownNetwork",
+            "Forget",
+        ]
+    )
+
+
+def stored_key_mgmt_iwd_security(key_mgmt: str) -> str | None:
+    """iwd security for a stored wifi-sec.key-mgmt, or None when NM does not mirror it.
+
+    Same mapping as nm_wifi_connection_get_iwd_ssid_and_security: a missing
+    setting and owe are open, wpa-psk and sae are one psk network, and
+    wpa-eap is 8021x. Stored "none" and "ieee8021x" are WEP.
+    """
+    km = key_mgmt.strip().lower()
+    if km in ("", "--", "owe"):
+        return "open"
+    if km in ("wpa-psk", "sae"):
+        return "psk"
+    if km == "wpa-eap":
+        return "8021x"
+    return None
+
+
+def iwd_cleanup_blocks(ssid: str, key_mgmt: str | None, except_uuid: str, target_iface: str) -> tuple[bool, bool]:
+    """(skip Forget, skip Disconnect) for this failed profile.
+
+    Forget is skipped when another saved profile maps to the same iwd network,
+    or when that check does not finish. Disconnect is skipped in those cases
+    too, and whenever another profile may still autoconnect on this adapter
+    or NetworkManager is already moving the adapter to a different network.
+    Station.Disconnect sets station autoconnect false before it looks at the
+    state, so it would stop that fallback.
+    """
+    wanted = iwd_security_suffix(key_mgmt)
+    blocks_forget = False
+    blocks_disconnect = False
+    proc = run_cmd(
+        ["nmcli", "-t", "-f", "NAME,UUID,TYPE,DEVICE,AUTOCONNECT", "connection", "show"],
+        timeout=3,
+    )
+    if proc.returncode != 0:
+        raise _IwdLookupError()
+    for line in proc.stdout.splitlines():
+        if blocks_forget and blocks_disconnect:
+            break
+        parts = nm_split_escaped(line)
+        if len(parts) < 5 or parts[2] != "802-11-wireless":
+            continue
+        uid, auto = parts[1], parts[4]
+        if uid == except_uuid:
+            continue
+        detail = run_cmd(
+            [
+                "nmcli",
+                "-e",
+                "no",
+                "-g",
+                "802-11-wireless.ssid,802-11-wireless-security.key-mgmt,connection.interface-name",
+                "connection",
+                "show",
+                "uuid",
+                uid,
+            ],
+            timeout=3,
+        )
+        if detail.returncode != 0:
+            raise _IwdLookupError()
+        lines = detail.stdout.splitlines()
+        profile_ssid = lines[0].strip() if len(lines) >= 1 else ""
+        km = lines[1].strip() if len(lines) >= 2 else ""
+        bound = lines[2].strip() if len(lines) >= 3 else ""
+        if bound == "--":
+            bound = ""
+        if profile_ssid == ssid and stored_key_mgmt_iwd_security(km) == wanted:
+            blocks_forget = True
+        if auto.lower() == "yes" and bound in ("", target_iface):
+            blocks_disconnect = True
+    if not blocks_disconnect and _device_busy_elsewhere(target_iface, ssid):
+        blocks_disconnect = True
+    return blocks_forget, blocks_disconnect
+
+
+def _device_busy_elsewhere(iface: str, ssid: str) -> bool:
+    """True when NetworkManager is already on a different network on iface.
+
+    A failed lookup blocks Disconnect. The adapter may be falling back.
+    """
+    try:
+        proc = run_cmd(
+            ["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"],
+            timeout=3,
+        )
+    except Exception:
+        return True
+    if proc.returncode != 0:
+        return True
+    for line in proc.stdout.splitlines():
+        parts = nm_split_escaped(line)
+        if len(parts) < 4 or parts[0] != iface:
+            continue
+        state, conn = parts[2], parts[3]
+        busy = state == "connected" or state.startswith("connected ") or state.startswith("connecting")
+        if busy and conn not in ("", "--", ssid):
+            return True
+    return False
+
+
+def disconnect_stuck_iwd_stations(target_iface: str) -> None:
+    """Release one iwd adapter that is not falling back to another network.
+
+    iwd 3.12 reports autoconnect_quick as State "disconnected". A join that
+    has not finished is "connecting". Disconnect is station-wide: it disables
+    autoconnect for every saved network on the adapter, so the caller skips
+    it when a fallback is possible. Connected and roaming stations, and every
+    other adapter, are left alone.
+    """
+    stations = _iwd_station_paths()
+    if stations is None:
+        return
+    for path, name in stations:
+        if name != target_iface:
+            continue
+        state = _dbus_string(
+            _busctl(
+                [
+                    "get-property",
+                    "net.connman.iwd",
+                    path,
+                    "net.connman.iwd.Station",
+                    "State",
+                ]
+            )
+        )
+        if state not in ("connecting", "disconnected"):
+            continue
+        _busctl(
+            [
+                "call",
+                "net.connman.iwd",
+                path,
+                "net.connman.iwd.Station",
+                "Disconnect",
+            ]
+        )
+
+
+def _delete_unactivated_profile(con_uuid: str) -> None:
+    """Remove a profile that never reached connection up. Does not talk to iwd."""
+    try:
+        run_cmd(["nmcli", "connection", "delete", "uuid", con_uuid], timeout=3)
+    except Exception:
+        pass
+
+
 def cleanup_cancelled_connection(
     con_uuid: str,
     *,
     delete_profile: bool = False,
     restore_key_mgmt: str | None = None,
+    ssid: str | None = None,
+    key_mgmt: str | None = None,
+    target_iface: str | None = None,
+    release_iwd: bool = False,
 ) -> None:
-    """Cancel an in-progress activation and roll back profile changes without interruption."""
+    """Cancel an in-progress activation and roll back profile changes without interruption.
+
+    iwd is touched only after `connection up` failed on an adapter iwd already
+    manages. Profile creation and secret setup never get here with release_iwd.
+    """
     prev_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
     try:
         run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
         if delete_profile:
+            # Forget before delete when this attempt is the last user of the
+            # iwd network. A failed or unfinished profile check skips Forget.
+            # NetworkManager keeps the iwd file while another profile maps to
+            # the same SSID and security.
+            release = bool(release_iwd and ssid and target_iface and adapter_uses_iwd(target_iface))
+            blocks_disconnect = True
+            if release:
+                try:
+                    blocks_forget, blocks_disconnect = iwd_cleanup_blocks(ssid, key_mgmt, con_uuid, target_iface)
+                except _IwdLookupError:
+                    blocks_forget, blocks_disconnect = True, True
+                if not blocks_forget:
+                    forget_iwd_known_network(ssid, key_mgmt)
             run_cmd(["nmcli", "connection", "delete", "uuid", con_uuid], timeout=3)
+            if release and not blocks_disconnect:
+                disconnect_stuck_iwd_stations(target_iface)
         elif restore_key_mgmt:
             run_cmd(
                 ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", restore_key_mgmt],
@@ -684,9 +1010,13 @@ def connect_enterprise(
         "802-1x.auth-timeout",
         "8",
     ]
+    added = False
+    started = False
     try:
         run_cmd(add_cmd, check=True)
+        added = True
         nm_set_secret_via_edit(con_uuid, "802-1x.password", password)
+        started = True
         run_cmd(
             ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
             check=True,
@@ -694,7 +1024,18 @@ def connect_enterprise(
         )
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=True)
+        if not started:
+            if added:
+                _delete_unactivated_profile(con_uuid)
+            raise
+        cleanup_cancelled_connection(
+            con_uuid,
+            delete_profile=True,
+            ssid=ssid,
+            key_mgmt="wpa-eap",
+            target_iface=target_iface,
+            release_iwd=True,
+        )
         raise
 
 
@@ -710,6 +1051,7 @@ def connect_psk_via_profile(
     matches = matching_wifi_profiles(ssid, target_iface)
     created = False
     prev_km: str | None = None
+    key_mgmt: str | None = None
     reused: tuple[str, str, str] | None = None
     for p in matches:
         meta_lines = run_cmd(
@@ -766,10 +1108,14 @@ def connect_psk_via_profile(
         if hidden:
             add_cmd += ["802-11-wireless.hidden", "yes"]
         created = True
+    added = False
+    started = False
     try:
         if created:
             run_cmd(add_cmd, check=True)
+            added = True
         nm_set_secret_via_edit(con_uuid, "wifi-sec.psk", password)
+        started = True
         run_cmd(
             ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
             check=True,
@@ -778,7 +1124,29 @@ def connect_psk_via_profile(
         if created:
             run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=created, restore_key_mgmt=prev_km)
+        # Profile creation and secret setup happen before iwd is asked to join.
+        # Rolling them back must not Forget or Disconnect.
+        if not started:
+            if added:
+                _delete_unactivated_profile(con_uuid)
+            elif prev_km:
+                try:
+                    run_cmd(
+                        ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", prev_km],
+                        timeout=3,
+                    )
+                except Exception:
+                    pass
+            raise
+        cleanup_cancelled_connection(
+            con_uuid,
+            delete_profile=created,
+            restore_key_mgmt=prev_km,
+            ssid=ssid if created else None,
+            key_mgmt=key_mgmt if created else None,
+            target_iface=target_iface if created else None,
+            release_iwd=created,
+        )
         raise
 
 
@@ -809,8 +1177,12 @@ def connect_open_via_profile(
         add_cmd += ["wifi-sec.key-mgmt", "owe"]
     if hidden:
         add_cmd += ["802-11-wireless.hidden", "yes"]
+    added = False
+    started = False
     try:
         run_cmd(add_cmd, check=True)
+        added = True
+        started = True
         run_cmd(
             ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
             check=True,
@@ -818,7 +1190,18 @@ def connect_open_via_profile(
         )
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=True)
+        if not started:
+            if added:
+                _delete_unactivated_profile(con_uuid)
+            raise
+        cleanup_cancelled_connection(
+            con_uuid,
+            delete_profile=True,
+            ssid=ssid,
+            key_mgmt="owe" if owe else "none",
+            target_iface=target_iface,
+            release_iwd=True,
+        )
         raise
 
 
