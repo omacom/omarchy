@@ -6,7 +6,7 @@ description: >
 
 # Making an Omarchy Shell Plugin
 
-The bar, notification daemon, settings panel, and assorted overlays all run inside a single long-running Quickshell process (`omarchy-shell`). A plugin is a folder of QML under `~/.config/omarchy/plugins/<plugin-id>/` that runs inside it. Saving any file under the plugin folder reloads it, and `omarchy-shell shell reloadPlugins` forces a reload if a change somehow fails to apply. The built-in plugins in `$OMARCHY_PATH/shell/plugins/` are the reference for anything bigger than the examples here.
+The bar, notification daemon, settings panel, and assorted overlays all run inside a single long-running Quickshell process (`omarchy-shell`). A plugin is a folder of QML under `~/.config/omarchy/plugins/<plugin-id>/` that runs inside it. Saving a file reloads the plugin alone, but a widget already on the bar keeps its old compiled QML — restart the shell to apply code changes (see *Reload after every change*). `omarchy-shell shell reloadPlugins` re-registers a plugin whose change fails to appear. The built-in plugins in `$OMARCHY_PATH/shell/plugins/` are the reference for anything bigger than the examples here.
 
 ## A Bar Widget
 
@@ -114,7 +114,7 @@ BarWidget {
 
   This needs `import qs.Commons as Commons` beside `import qs.Commons`. A keyboard-driven panel that a hotkey summons is more: `$OMARCHY_PATH/shell/plugins/panels/clock/` is the reference for that, for settings from `shell.json`, and for IPC.
 
-Then check it, look at it, and put it on the bar. `omarchy agent look plugin <dir>` renders the widget on a strip of bar with the current theme, without touching the running bar, and lists the QML errors it logged; open the image it prints and fix what looks wrong. It shows the widget as it starts; `--set` gives its properties values first, to look at each state it can be in (running, alerting, empty) without editing the plugin. Saving any file under the plugin folder reloads it on the bar:
+Then check it, look at it, and put it on the bar. `omarchy agent look plugin <dir>` renders the widget on a strip of bar with the current theme, without touching the running bar, and lists the QML errors it logged; open the image it prints and fix what looks wrong. It shows the widget as it starts; `--set` gives its properties values first, to look at each state it can be in (running, alerting, empty) without editing the plugin. Restart the shell to load a code change on the running bar (see *Reload after every change*):
 
 ```bash
 omarchy plugin validate ~/.config/omarchy/plugins/alice.counter
@@ -200,3 +200,14 @@ Item {
 - Format dates with `Qt.locale(Commons.I18n.formatLocale)`, not `Qt.formatDate` or a bare `Qt.locale()`: those follow the locale the shell started with, which changes only when it restarts.
 - Keep brand names, units, and keyboard keys as they are, and leave log and diagnostic output in English.
 - Use `strings.t()` only for the plugin's own text. `Commons.I18n` holds Omarchy's catalog, which can rename or drop its keys in any update.
+
+## Reload after every change
+
+Editing a plugin file does **not** recompile the widget already shown on the bar. `omarchy-shell shell reloadPlugins` re-registers the plugin, but a widget already on the bar keeps its old compiled QML — the file on disk is correct while the screen still shows the old code. Restart the shell to load the change:
+
+```bash
+pkill -x quickshell       # its omarchy-launch-shell supervisor exits with it
+omarchy-restart-shell     # starts a fresh shell
+```
+
+Confirm it came back with `omarchy-shell shell ping` (prints `ok`), then look at the widget — a screenshot (`grim`, or `omarchy capture screenshot`) is the only proof the recompile landed. If `omarchy-restart-shell` hangs, relaunch `omarchy-launch-shell` directly inside your session, with `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, and `DBUS_SESSION_BUS_ADDRESS` from your environment.
