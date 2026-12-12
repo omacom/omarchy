@@ -360,7 +360,7 @@ Item {
               width: root.cellWidth
               height: root.cellHeight
 
-              Image {
+              ColorManagedImage {
                 id: icon
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: root.cellPadding
@@ -472,7 +472,7 @@ Item {
       }
     }
     // The dragged app's icon, under the pointer.
-    Image {
+    ColorManagedImage {
       visible: root.dragging && !!root.dragEntry
       x: root.dragPoint.x - width / 2
       y: root.dragPoint.y - height / 2
