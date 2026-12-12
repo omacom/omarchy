@@ -141,6 +141,25 @@ in that ramp; Omarchy derives `selection_background = selection` and
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 
+### Shell feel
+
+Four optional keys set how the shell moves and how its section labels read.
+`omarchy-theme-set-templates` writes them into `shell.toml`; a missing or
+invalid value keeps the shell's own look.
+
+```toml
+motion = "spring"        # glide (default), snap or spring
+label_case = "upper"     # normal (default) or upper
+label_tracking = 0.12    # letter spacing in em, 0 (default) to 0.25
+label_weight = 500       # 300 to 700 (default)
+```
+
+`motion` sets the timing and curve of bar popups, keyboard panels, the polkit
+prompt's cancel button and the keyboard cursor. Every preset opens a surface
+within 200ms and moves the cursor within 90ms, and all of them drop to no
+motion when `omarchy toggle animations` turns animations off. The label keys
+style the section headers inside panels.
+
 ## Template placeholders
 
 Templates are plain files ending in `.tpl`. `omarchy-theme-set-templates`
@@ -210,7 +229,8 @@ The filename decides the target section, so the `[lock]` header is optional.
 The running shell reads `shell.toml` into two QML singletons:
 
 - `Color` for palette and surface roles like `Commons.Color.menu.border`.
-- `Style` for controls, spacing, font scale, corner radius, and bar sizing.
+- `Style` for controls, spacing, font scale, label voice (`[font] label-*`),
+  motion (`[motion] preset`), corner radius, and bar sizing.
 
 ### Borders
 

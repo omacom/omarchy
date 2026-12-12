@@ -474,6 +474,14 @@ if [[ -f $COLORS_FILE ]]; then
     fi
   fi
 
+  # The shell's feel keys reach shell.toml only when valid; any other value is
+  # replaced by the shell's own look. Tracking runs 0 to 0.25.
+  [[ ${THEME_COLORS[motion]:-} =~ ^(glide|snap|spring)$ ]] || THEME_COLORS[motion]=glide
+  [[ ${THEME_COLORS[label_case]:-} =~ ^(normal|upper)$ ]] || THEME_COLORS[label_case]=normal
+  [[ ${THEME_COLORS[label_tracking]:-} =~ ^0(\.([01][0-9]*|2([0-4][0-9]*|50*)?))?$ ]] || THEME_COLORS[label_tracking]=0
+  [[ ${THEME_COLORS[label_weight]:-} =~ ^[0-9]{3}$ ]] && (( 10#${THEME_COLORS[label_weight]} >= 300 && 10#${THEME_COLORS[label_weight]} <= 700 )) ||
+    THEME_COLORS[label_weight]=700
+
   for key in "${!THEME_COLORS[@]}"; do
     add_template_value "$key" "${THEME_COLORS[$key]}"
   done

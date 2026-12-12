@@ -118,6 +118,16 @@ base-size = 12
 # icon-small    = 11
 # icon          = 14
 # icon-large    = 18
+# Section labels: label-case is normal or upper, label-tracking is letter
+# spacing in em (0 to 0.25), label-weight runs 300 to 700. From colors.toml.
+label-case     = "{{ label_case }}"
+label-tracking = {{ label_tracking }}
+label-weight   = {{ label_weight }}
+
+[motion]
+# How popups, panels and the keyboard cursor move: glide (smooth ease-out),
+# snap (short and crisp) or spring (a slight overshoot). From colors.toml.
+preset = "{{ motion }}"
 
 [popups]
 # Shared by every bar flyout (dropdowns, OSD, popup cards).

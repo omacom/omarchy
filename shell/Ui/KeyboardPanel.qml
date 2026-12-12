@@ -544,9 +544,10 @@ PanelWindow {
       // taking its place, so there's no empty frame while that one maps.
       enabled: !root.takingOver && !(root.popoutSwitching && root.morph < 1)
       NumberAnimation {
-        duration: Style.duration(showing.targetValue > 0 ? 180 : 120)
-        easing.type: Easing.Bezier
-        easing.bezierCurve: Style.easeOut
+        duration: showing.targetValue > 0 ? Style.motion.medium : Style.motion.fast
+        easing.type: Style.motion.easingType
+        easing.bezierCurve: Style.motion.bezierCurve
+        easing.overshoot: Style.motion.overshoot
       }
     }
     opacity: shown

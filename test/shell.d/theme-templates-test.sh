@@ -80,6 +80,37 @@ pass "theme templates render every built-in template"
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"
 
+# The shell feel keys a theme's colors.toml sets, as shell.toml carries them.
+shell_feel() {
+  local colors="$1" feel="$test_tmp/feel"
+  rm -rf "$feel"
+  mkdir -p "$feel/.local/state/omarchy/current/next-theme"
+  cp "$colors" "$feel/.local/state/omarchy/current/next-theme/colors.toml"
+  HOME="$feel" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates" 2>/dev/null
+  grep -E '^(label-case|label-tracking|label-weight|preset) ' "$feel/.local/state/omarchy/current/next-theme/shell.toml" | tr -s ' ' | paste -sd ';'
+}
+feel_defaults='label-case = "normal";label-tracking = 0;label-weight = 700;preset = "glide"'
+
+for colors in "$ROOT"/themes/*/colors.toml; do
+  [[ $(shell_feel "$colors") == "$feel_defaults" ]] || fail "stock themes keep the shell's own motion and labels (${colors%/*})"
+done
+pass "stock themes keep the shell's own motion and labels"
+
+printf 'background = "#000000"\nmotion = "spring"\nlabel_case = "upper"\nlabel_tracking = 0.12\nlabel_weight = 500\n' >"$test_tmp/feel.toml"
+[[ $(shell_feel "$test_tmp/feel.toml") == 'label-case = "upper";label-tracking = 0.12;label-weight = 500;preset = "spring"' ]] ||
+  fail "a theme's motion and label keys reach shell.toml" "$(shell_feel "$test_tmp/feel.toml")"
+printf 'motion = "snap"\nlabel_tracking = 0.25\nlabel_weight = 300\n' >"$test_tmp/feel.toml"
+[[ $(shell_feel "$test_tmp/feel.toml") == 'label-case = "normal";label-tracking = 0.25;label-weight = 300;preset = "snap"' ]] ||
+  fail "motion and label keys reach shell.toml at the ends of their ranges" "$(shell_feel "$test_tmp/feel.toml")"
+pass "a theme's motion and label keys reach shell.toml"
+
+for bad in 'motion = "wobble"' 'label_case = "Upper"' 'label_tracking = 0.26' 'label_tracking = 1' 'label_tracking = -0.1' \
+  'label_weight = 299' 'label_weight = 701' 'label_weight = 0500' 'label_weight = bold'; do
+  printf '%s\n' "$bad" >"$test_tmp/feel.toml"
+  [[ $(shell_feel "$test_tmp/feel.toml") == "$feel_defaults" ]] || fail "an invalid feel key falls back to the shell's own ($bad)"
+done
+pass "invalid motion and label keys fall back to the shell's own"
+
 icon_role() {
   local colors="$1" role="$2"
   { "$ROOT/bin/omarchy-theme-color" --file "$colors" --all; "$ROOT/bin/omarchy-theme-color" --file "$colors" --raw | sed 's/^/raw_/'; } | "$ROOT/bin/omarchy-theme-icon-palette" | awk -F '\t' -v role="$role" '$1 == role { print $2 }'
