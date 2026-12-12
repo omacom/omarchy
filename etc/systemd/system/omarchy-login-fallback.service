@@ -1,0 +1,13 @@
+# Started by greetd.service's OnFailure when the graphical login screen hits
+# its restart limit. Writes a short diagnosis to /run/issue.d so agetty shows
+# it above the login prompt, then starts getty@tty1.service.
+[Unit]
+Description=Fall back to console login when the graphical login screen fails
+After=omarchy-splash-hold.service
+Conflicts=omarchy-splash-hold.service
+Before=getty@tty1.service
+Wants=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-system-login-fallback
