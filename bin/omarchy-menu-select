@@ -3,7 +3,7 @@
 # omarchy:summary=Pick one or multiple options from a menu
 # omarchy:group=menu
 # omarchy:name=select
-# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --width <pixels> --maxheight <pixels>]
+# omarchy:args=prompt [option...] [-- --multiple --allow-multiple --selected <value> --on-change <command-json> --change-key <key> --width <pixels> --maxheight <pixels>]
 # omarchy:examples=omarchy menu select Format jpg png|omarchy-menu-select Resolution 4k 1080p 720p -- --width 400
 
 # An option may lead with an icon, as "<glyph><TAB><label>", and may trail a
@@ -17,6 +17,10 @@
 # JSON appended, applies immediately, and needs no Apply row. A successful
 # command may print a JSON array of actual selections to update the checkmarks.
 # --selected takes a returned value (label plus any subtext), and can be repeated.
+
+# With --allow-multiple, the menu opens as a single pick: Enter picks the row.
+# Tab ticks a row and turns the menu into the --multiple one, Apply row and
+# all. Either way the answer is a JSON array, one value when Enter picked.
 
 set -euo pipefail
 
@@ -32,6 +36,7 @@ options=()
 menu_width=""
 menu_maxheight=""
 multiple=0
+allow_multiple=0
 on_change="[]"
 change_key=""
 selected=()
@@ -59,6 +64,9 @@ while (( $# > 0 )); do
           ;;
         --multiple)
           multiple=1
+          ;;
+        --allow-multiple)
+          allow_multiple=1
           ;;
         --selected)
           shift
@@ -120,6 +128,7 @@ payload=$(
     --arg width "$menu_width" \
     --arg maxHeight "$menu_maxheight" \
     --argjson multiple "$( (( multiple )) && echo true || echo false )" \
+    --argjson allowMultiple "$( (( allow_multiple )) && echo true || echo false )" \
     --argjson onChange "$on_change" \
     --arg changeKey "$change_key" \
     '
@@ -128,6 +137,7 @@ payload=$(
         prompt: $prompt,
         options: $ARGS.positional,
         multiple: $multiple,
+        allowMultiple: $allowMultiple,
         selected: (if length == 0 then [] else split("\u0000")[:-1] end),
         onChange: $onChange,
         changeKey: $changeKey,

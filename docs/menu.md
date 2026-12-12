@@ -188,6 +188,8 @@ how the pickers behind menu actions (`omarchy-menu-plugin`,
 
 Pass `-- --multiple` to `omarchy-menu-select` for a multi-select request. Repeat `--selected <value>` to preselect returned values (labels plus any subtext, without icons). Clicking or pressing Enter toggles an option without closing the menu; Apply returns a JSON array in option order, including `[]` when all choices are deselected. Cancellation still exits 1. Selections survive filtering.
 
+Pass `-- --allow-multiple` instead for a list that is usually a single pick but may be several. It opens as a single pick, and Enter returns the highlighted row. Tab ticks the row under the cursor and turns the menu into the `--multiple` one, Apply row and all; each further Tab ticks or unticks a row. A hint line under the rows says so. The answer is a JSON array either way, one value when Enter picked, so callers parse one format. Remove Plugin (`omarchy-menu-plugin remove`) uses it.
+
 With `--on-change <JSON command array>`, each toggle runs that command with the proposed selection JSON appended as its final argument, and no Apply row is shown. The checkbox changes only after the command succeeds; a failed command retains the previous selection. Changes persist when the menu closes. The typing selectors use this mode.
 
 For immediate multi-select requests, `--change-key <key>` identifies the setting being changed across picker openings. The menu keeps queued selections for that key when reopened, so a new toggle cannot discard a change still being saved. Without a key, the command array identifies the setting.

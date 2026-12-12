@@ -419,6 +419,8 @@
   "media.previous": "Previous",
   "media.source": "Source",
   "menu.inputPrompt": "Input",
+  "menu.multipleActiveHint": "tab to tick · enter on Apply to finish",
+  "menu.multipleHint": "tab to pick several",
   "menu.nothingHere": "Nothing here yet",
   "menu.powerProfileBalanced": "balanced",
   "menu.powerProfilePerformance": "performance",
