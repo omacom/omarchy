@@ -481,6 +481,25 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+// Fixed gradient renderer slots must preserve every authored stop, including
+// middle stops that uniform ten-slot sampling would miss.
+const borderGeometry = {}
+require('vm').runInNewContext(
+  require('fs').readFileSync(path.join(root, 'shell/Commons/BorderGeometry.js'), 'utf8').replace(/^\.pragma library\n/, ''),
+  borderGeometry
+)
+for (let count = 2; count <= 10; count++) {
+  const colors = Array.from({ length: count }, (_, i) => ({ r: i / 10, g: 0, b: 0, a: 1 }))
+  const positions = Array.from({ length: 10 }, (_, i) => borderGeometry.sampledStopPosition(colors, i, 10))
+  assert(positions[0] === 0 && positions[9] === 1 && positions.every((p, i) => i === 0 || p > positions[i - 1]), `${count} stops occupy distinct positions`)
+  for (let stop = 0; stop < count; stop++) {
+    const slot = Math.floor(stop * 9 / (count - 1))
+    assert(Math.abs(positions[slot] - stop / (count - 1)) < 1e-10, `${count}-stop palette retains authored stop ${stop} position`)
+    const color = borderGeometry.sampledStopColor(colors, slot, 10)
+    assert(Math.abs(color.r - colors[stop].r) < 1e-10, `${count}-stop palette retains authored stop ${stop} color`)
+  }
+}
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
@@ -556,3 +575,20 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+if ! command -v quickshell >/dev/null 2>&1; then
+  skip "menu gradient runtime checks require Quickshell"
+  exit 0
+fi
+
+# No windows or compositor interaction: exercise real QML bindings offscreen.
+gradient_tmp="$select_tmp/menu-gradient"
+mkdir -p "$gradient_tmp/home" "$gradient_tmp/cache"
+ln -s "$ROOT/shell/Ui" "$gradient_tmp/Ui"
+ln -s "$ROOT/shell/Commons" "$gradient_tmp/Commons"
+cp "$ROOT/test/shell.d/fixtures/menu-gradient/shell.qml" "$gradient_tmp/shell.qml"
+if ! timeout 15 env HOME="$gradient_tmp/home" XDG_CONFIG_HOME="$gradient_tmp/home/.config" XDG_CACHE_HOME="$gradient_tmp/cache" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software quickshell -p "$gradient_tmp" --no-color >"$gradient_tmp/runtime.log" 2>&1; then
+  fail "menu gradient runtime fixture exits cleanly" "$(<"$gradient_tmp/runtime.log")"
+fi
+grep -q 'RESULT pass' "$gradient_tmp/runtime.log" || fail "menu gradient bindings resolve and select their renderers" "$(<"$gradient_tmp/runtime.log")"
+pass "menu gradients preserve alpha, renderer switching, and reference fallbacks"
