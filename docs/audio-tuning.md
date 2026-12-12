@@ -26,6 +26,8 @@ Tunings apply automatically: `install/hardware/speaker-tuning.sh` installs the
 LV2 dependency and `install/user/first-run/audio-tuning.sh` applies the tuning,
 both gated on the match. Machines without a matching tuning are untouched.
 
+Automatic tuning skips Snapdragon systems where Omarchy has disabled the audio DSP. Once the DSP is enabled and the speaker sink is available, install the limiter with `omarchy pkg add lsp-plugins-lv2` and run `omarchy audio tuning on` to apply the matching tuning.
+
 Switching it on happens at first-run, not at finalize-user time, because finalize-user
 also runs in the ISO chroot where there is no audio server: the sink a tuning has
 to target does not exist there, so nothing could be written — and nothing would

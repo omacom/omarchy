@@ -8,11 +8,11 @@
   "learn": {
     "label": "배우기"
   },
+  "appearance": {
+    "label": "모양"
+  },
   "trigger": {
     "label": "실행"
-  },
-  "style": {
-    "label": "스타일"
   },
   "setup": {
     "label": "설정"
@@ -26,11 +26,11 @@
   "update": {
     "label": "업데이트"
   },
-  "about": {
-    "label": "정보"
-  },
   "system": {
     "label": "시스템"
+  },
+  "system.about": {
+    "label": "정보"
   },
   "system.screensaver": {
     "label": "화면 보호기"
@@ -62,204 +62,186 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
   "learn.community": {
     "label": "커뮤니티"
   },
-  "trigger.appearance": {
-    "label": "모양"
+  "appearance.theme": {
+    "label": "테마"
   },
-  "trigger.appearance.animations": {
-    "label": "애니메이션"
+  "appearance.background": {
+    "label": "배경"
   },
-  "trigger.appearance.top-bar": {
+  "appearance.font": {
+    "label": "글꼴"
+  },
+  "appearance.top-bar": {
     "label": "메뉴 막대"
   },
-  "trigger.appearance.top-bar.hide": {
+  "appearance.top-bar.hide": {
     "label": "막대 숨기기"
   },
-  "trigger.appearance.top-bar.show": {
+  "appearance.top-bar.show": {
     "label": "막대 표시"
   },
-  "trigger.appearance.top-bar.position": {
+  "appearance.top-bar.position": {
     "label": "막대 위치"
   },
-  "trigger.appearance.top-bar.background": {
+  "appearance.top-bar.background": {
     "label": "막대 배경"
   },
-  "trigger.appearance.top-bar.background.opaque": {
+  "appearance.top-bar.background.opaque": {
     "label": "불투명 막대"
   },
-  "trigger.appearance.top-bar.background.glassy": {
+  "appearance.top-bar.background.glassy": {
     "label": "유리 막대"
   },
-  "trigger.appearance.top-bar.background.clear": {
+  "appearance.top-bar.background.clear": {
     "label": "투명 막대"
   },
-  "trigger.appearance.top-bar.indicators": {
+  "appearance.top-bar.indicators": {
     "label": "막대 표시기"
   },
-  "trigger.appearance.top-bar.indicators.battery-percentage": {
-    "label": "배터리 백분율"
-  },
-  "trigger.appearance.top-bar.indicators.clock": {
+  "appearance.top-bar.indicators.clock": {
     "label": "시계"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-24h": {
+  "appearance.top-bar.indicators.clock.sunday-24h": {
     "label": "일요일 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-12h": {
+  "appearance.top-bar.indicators.clock.sunday-12h": {
     "label": "일요일 2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-seconds-24h": {
+  "appearance.top-bar.indicators.clock.sunday-seconds-24h": {
     "label": "일요일 14:30:05"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-seconds-12h": {
+  "appearance.top-bar.indicators.clock.sunday-seconds-12h": {
     "label": "일요일 2:30:05 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.time-24h": {
+  "appearance.top-bar.indicators.clock.time-24h": {
     "label": "14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.time-12h": {
+  "appearance.top-bar.indicators.clock.time-12h": {
     "label": "2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.date-24h": {
+  "appearance.top-bar.indicators.clock.date-24h": {
     "label": "일 5월 3일 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.date-12h": {
+  "appearance.top-bar.indicators.clock.date-12h": {
     "label": "일 5월 3일 2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.week": {
+  "appearance.top-bar.indicators.clock.week": {
     "label": "5월 3일 W18 2026"
   },
-  "trigger.appearance.top-bar.indicators.clock.iso": {
+  "appearance.top-bar.indicators.clock.iso": {
     "label": "2026-05-03 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-24h": {
+  "appearance.top-bar.indicators.clock.stacked-24h": {
     "label": "14 — 30"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-12h": {
+  "appearance.top-bar.indicators.clock.stacked-12h": {
     "label": "2 — 30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-date": {
+  "appearance.top-bar.indicators.clock.stacked-date": {
     "label": "03 5월 W18 '26"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-time": {
+  "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "trigger.appearance.top-bar.position.top": {
+  "appearance.top-bar.position.top": {
     "label": "상단 막대"
   },
-  "trigger.appearance.top-bar.position.bottom": {
+  "appearance.top-bar.position.bottom": {
     "label": "하단 막대"
   },
-  "trigger.appearance.top-bar.position.left": {
+  "appearance.top-bar.position.left": {
     "label": "왼쪽 막대"
   },
-  "trigger.appearance.top-bar.position.right": {
+  "appearance.top-bar.position.right": {
     "label": "오른쪽 막대"
   },
-  "trigger.appearance.dock": {
-    "label": "독"
-  },
-  "trigger.appearance.dock.autohide": {
-    "label": "독 자동 숨기기"
-  },
-  "trigger.appearance.dock.always-on": {
-    "label": "독 항상 표시"
-  },
-  "trigger.appearance.dock.position": {
-    "label": "독 위치"
-  },
-  "trigger.appearance.dock.position.top": {
-    "label": "상단 독"
-  },
-  "trigger.appearance.dock.position.bottom": {
-    "label": "하단 독"
-  },
-  "trigger.appearance.dock.position.left": {
-    "label": "왼쪽 독"
-  },
-  "trigger.appearance.dock.position.right": {
-    "label": "오른쪽 독"
-  },
-  "trigger.appearance.window-gaps": {
-    "label": "창 간격"
-  },
-  "trigger.appearance.window-corners": {
+  "appearance.windows.corners": {
     "label": "창 모서리"
   },
-  "trigger.appearance.window-corners.theme": {
+  "appearance.windows.corners.theme": {
     "label": "테마 모서리"
   },
-  "trigger.appearance.window-corners.sharp": {
+  "appearance.windows.corners.sharp": {
     "label": "뾰족한 모서리"
   },
-  "trigger.appearance.window-corners.rounded": {
+  "appearance.windows.corners.rounded": {
     "label": "둥근 모서리"
   },
-  "trigger.appearance.window-transparency": {
+  "appearance.windows.transparency": {
     "label": "창 불투명도"
   },
-  "trigger.appearance.window-transparency.opaque": {
+  "appearance.windows.transparency.opaque": {
     "label": "불투명 창"
   },
-  "trigger.appearance.window-transparency.transparent": {
+  "appearance.windows.transparency.transparent": {
     "label": "투명 창"
   },
-  "trigger.appearance.window-transparency.glassy": {
+  "appearance.windows.transparency.glassy": {
     "label": "유리 창"
   },
-  "trigger.appearance.one-window-ratio": {
-    "label": "1-창 비율"
+  "appearance.branding.screensaver": {
+    "label": "화면 보호기"
   },
-  "trigger.appearance.workspace-layout": {
+  "appearance.branding.about": {
+    "label": "정보"
+  },
+  "appearance.branding.about.text": {
+    "label": "텍스트 편집"
+  },
+  "appearance.branding.about.image": {
+    "label": "이미지에서 설정"
+  },
+  "appearance.branding.about.default": {
+    "label": "기본값 복원"
+  },
+  "appearance.branding.screensaver.text": {
+    "label": "텍스트 편집"
+  },
+  "appearance.branding.screensaver.image": {
+    "label": "이미지에서 설정"
+  },
+  "appearance.branding.screensaver.default": {
+    "label": "기본값 복원"
+  },
+  "appearance.dock": {
+    "label": "독"
+  },
+  "appearance.dock.position": {
+    "label": "독 위치"
+  },
+  "appearance.dock.position.top": {
+    "label": "상단 독"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "하단 독"
+  },
+  "appearance.dock.position.left": {
+    "label": "왼쪽 독"
+  },
+  "appearance.dock.position.right": {
+    "label": "오른쪽 독"
+  },
+  "appearance.workspace-layout": {
     "label": "워크스페이스 레이아웃",
     "title": "기본 워크스페이스 레이아웃"
   },
-  "trigger.appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.dwindle": {
     "label": "타일링"
   },
-  "trigger.appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.scrolling": {
     "label": "스크롤"
   },
-  "trigger.appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.floating": {
     "label": "플로팅"
-  },
-  "trigger.appearance.theme-sync": {
-    "label": "Herdr 테마 동기화"
   },
   "trigger.toggle": {
     "label": "토글"
-  },
-  "trigger.toggle.idle-lock": {
-    "label": "깨어 있기"
-  },
-  "trigger.toggle.notifications": {
-    "label": "알림"
-  },
-  "trigger.toggle.nightlight": {
-    "label": "야간 모드"
-  },
-  "trigger.toggle.screensaver": {
-    "label": "화면 보호기"
-  },
-  "trigger.toggle.crash-capture": {
-    "label": "충돌 캡처"
   },
   "trigger.emoji": {
     "label": "이모지"
@@ -315,18 +297,6 @@
   "trigger.tests": {
     "label": "속도 테스트"
   },
-  "trigger.hardware.laptop-display": {
-    "label": "노트북 화면"
-  },
-  "trigger.hardware.mirror-display": {
-    "label": "화면 미러링"
-  },
-  "trigger.hardware.hybrid-gpu": {
-    "label": "하이브리드 GPU"
-  },
-  "trigger.hardware.touchpad": {
-    "label": "터치패드"
-  },
   "trigger.hardware.touchpad-haptics": {
     "label": "터치패드 햅틱"
   },
@@ -338,9 +308,6 @@
   },
   "trigger.hardware.touchpad-haptics.high": {
     "label": "높음"
-  },
-  "trigger.hardware.touchscreen": {
-    "label": "터치스크린"
   },
   "trigger.reminder.set": {
     "label": "설정하기"
@@ -369,65 +336,14 @@
   "trigger.tests.disk-speedtest": {
     "label": "디스크 속도 테스트"
   },
-  "style.theme": {
-    "label": "테마"
-  },
-  "style.background": {
-    "label": "배경"
-  },
-  "style.unlock": {
-    "label": "잠금 해제"
-  },
-  "style.font": {
-    "label": "글꼴"
-  },
-  "style.hyprland": {
-    "label": "Hyprland"
-  },
-  "style.screensaver": {
-    "label": "화면 보호기"
-  },
-  "style.about": {
-    "label": "정보"
-  },
-  "style.about.text": {
-    "label": "텍스트 편집"
-  },
-  "style.about.image": {
-    "label": "이미지에서 설정"
-  },
-  "style.about.default": {
-    "label": "기본값 복원"
-  },
-  "style.screensaver.text": {
-    "label": "텍스트 편집"
-  },
-  "style.screensaver.image": {
-    "label": "이미지에서 설정"
-  },
-  "style.screensaver.default": {
-    "label": "기본값 복원"
-  },
-  "setup.monitors": {
-    "label": "모니터"
-  },
-  "setup.keybindings": {
-    "label": "단축키"
-  },
   "setup.input": {
     "label": "입력"
   },
-  "setup.typing": {
-    "label": "타이핑"
-  },
-  "setup.typing.keyboard": {
-    "label": "키보드 레이아웃"
-  },
-  "setup.typing.input": {
-    "label": "입력 방법"
-  },
-  "setup.language": {
+  "setup.region.language": {
     "label": "언어"
+  },
+  "setup.region.timezone": {
+    "label": "시간대"
   },
   "setup.network": {
     "label": "네트워크"
@@ -452,52 +368,6 @@
   },
   "setup.default": {
     "label": "기본값"
-  },
-  "setup.default.agent": {
-    "label": "에이전트",
-    "title": "기본 Agent"
-  },
-  "setup.default.agent.agy": {
-    "label": "Antigravity"
-  },
-  "setup.default.agent.claude": {
-    "label": "Claude"
-  },
-  "setup.default.agent.codex": {
-    "label": "Codex"
-  },
-  "setup.default.agent.copilot": {
-    "label": "Copilot"
-  },
-  "setup.default.agent.crush": {
-    "label": "Crush"
-  },
-  "setup.default.agent.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "setup.default.agent.grok": {
-    "label": "Grok"
-  },
-  "setup.default.agent.hermes": {
-    "label": "Hermes"
-  },
-  "setup.default.agent.muse": {
-    "label": "Muse Code"
-  },
-  "setup.default.agent.omp": {
-    "label": "omp"
-  },
-  "setup.default.agent.openclaw": {
-    "label": "OpenClaw"
-  },
-  "setup.default.agent.opencode": {
-    "label": "OpenCode"
-  },
-  "setup.default.agent.ori": {
-    "label": "Ori"
-  },
-  "setup.default.agent.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "브라우저",
@@ -561,7 +431,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -606,13 +476,8 @@
     "label": "지문"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH 에이전트"
+    "label": "보안 키",
+    "description": "sudo 및 관리자 프롬프트에 YubiKey 또는 기타 FIDO2 키 사용"
   },
   "setup.security.sudoless-docker": {
     "label": "sudo 없는 Docker"
@@ -629,11 +494,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "직접 부팅"
-  },
-  "setup.reset": {
-    "label": "컴퓨터 초기화"
+  "remove.factory-reset": {
+    "label": "공장 초기화"
   },
   "install.package": {
     "label": "패키지"
@@ -728,9 +590,6 @@
   "install.service.dropbox": {
     "label": "Dropbox"
   },
-  "install.service.spotify": {
-    "label": "Spotify"
-  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -752,14 +611,11 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
-  "install.service.chromium-account": {
-    "label": "Chromium 계정"
-  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -788,33 +644,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -840,7 +669,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch 게임 런처"
@@ -855,7 +684,7 @@
     "label": "JavaScript"
   },
   "install.development.go": {
-    "label": "이동"
+    "label": "Go"
   },
   "install.development.php": {
     "label": "PHP"
@@ -960,16 +789,10 @@
     "label": "지문"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "보안 키"
   },
   "remove.security.sudoless-docker": {
     "label": "sudo 없는 Docker"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -998,38 +821,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -1056,7 +852,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1066,7 +862,7 @@
     "title": "제거"
   },
   "remove.development.go": {
-    "label": "이동"
+    "label": "Go"
   },
   "remove.development.php": {
     "label": "PHP",
@@ -1151,9 +947,6 @@
   "update.password": {
     "label": "비밀번호"
   },
-  "update.timezone": {
-    "label": "시간대"
-  },
   "update.time": {
     "label": "시간"
   },
@@ -1181,9 +974,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1202,16 +992,560 @@
   "update.hardware.trackpad": {
     "label": "트랙패드"
   },
-  "update.password.drive": {
-    "label": "드라이브 암호화"
+  "appearance.top-bar.indicators.battery-percentage-on": {
+    "label": "배터리 % 표시"
   },
-  "update.password.user": {
-    "label": "사용자"
+  "appearance.top-bar.indicators.battery-percentage-off": {
+    "label": "배터리 % 숨기기"
   },
-  "system.reboot-boot-menu": {
-    "label": "부트 메뉴로 재시작"
+  "appearance.windows": {
+    "label": "창"
   },
-  "setup.default.agent.kimi": {
-    "label": "Kimi"
+  "appearance.windows.gaps-on": {
+    "label": "창 간격 켬"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "창 간격 끔"
+  },
+  "appearance.windows.one-window-ratio-on": {
+    "label": "1개 창 비율 켬"
+  },
+  "appearance.windows.one-window-ratio-off": {
+    "label": "1개 창 비율 끔"
+  },
+  "appearance.branding": {
+    "label": "브랜딩"
+  },
+  "appearance.animations-on": {
+    "label": "애니메이션 켬"
+  },
+  "appearance.animations-off": {
+    "label": "애니메이션 끔"
+  },
+  "trigger.toggle.idle-lock-on": {
+    "label": "깨어 있기"
+  },
+  "trigger.toggle.idle-lock-off": {
+    "label": "절전 허용"
+  },
+  "trigger.toggle.notifications-on": {
+    "label": "알림 켬"
+  },
+  "trigger.toggle.notifications-off": {
+    "label": "알림 무음"
+  },
+  "trigger.toggle.nightlight-on": {
+    "label": "야간 조명 켬"
+  },
+  "trigger.toggle.nightlight-off": {
+    "label": "야간 조명 끔"
+  },
+  "trigger.toggle.screensaver-on": {
+    "label": "화면 보호기 켬"
+  },
+  "trigger.toggle.screensaver-off": {
+    "label": "화면 보호기 끔"
+  },
+  "trigger.toggle.crash-capture-on": {
+    "label": "크래시 캡처 켬"
+  },
+  "trigger.toggle.crash-capture-off": {
+    "label": "크래시 캡처 끔"
+  },
+  "trigger.hardware.laptop-display-on": {
+    "label": "노트북 화면 켬"
+  },
+  "trigger.hardware.laptop-display-off": {
+    "label": "노트북 화면 끔"
+  },
+  "trigger.hardware.mirror-display-on": {
+    "label": "디스플레이 미러링 켜기"
+  },
+  "trigger.hardware.mirror-display-off": {
+    "label": "디스플레이 미러링 끄기"
+  },
+  "trigger.hardware.hybrid-gpu-on": {
+    "label": "dGPU로 전환",
+    "description": "하이브리드 전용 GPU 사용"
+  },
+  "trigger.hardware.hybrid-gpu-off": {
+    "label": "iGPU로 전환",
+    "description": "내장 GPU만 사용"
+  },
+  "trigger.hardware.touchpad-on": {
+    "label": "터치패드 켜기"
+  },
+  "trigger.hardware.touchpad-off": {
+    "label": "터치패드 끄기"
+  },
+  "trigger.hardware.touchscreen-on": {
+    "label": "터치스크린 켜기"
+  },
+  "trigger.hardware.touchscreen-off": {
+    "label": "터치스크린 끄기"
+  },
+  "setup.git": {
+    "label": "Git"
+  },
+  "remove.service.1password": {
+    "label": "1Password"
+  },
+  "update.kernel": {
+    "label": "커널"
+  },
+  "setup.default.dictation.hex": {
+    "label": "Hex"
+  },
+  "remove.dictation.hex": {
+    "label": "Hex"
+  },
+  "setup.keyboard": {
+    "label": "키보드"
+  },
+  "setup.keyboard.keybindings": {
+    "label": "단축키"
+  },
+  "setup.keyboard.inputs": {
+    "label": "키보드 입력"
+  },
+  "setup.keyboard.input-methods": {
+    "label": "입력 방식"
+  },
+  "install.service.notion": {
+    "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "일반"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "아이콘"
+  },
+  "install.style.icons": {
+    "label": "아이콘"
+  },
+  "remove.icons": {
+    "label": "아이콘"
+  },
+  "update.icons": {
+    "label": "추가 아이콘"
+  },
+  "system.firmware": {
+    "label": "BIOS로 재시작",
+    "description": "UEFI 펌웨어 설정으로 재시작"
+  },
+  "setup.region": {
+    "label": "지역"
+  },
+  "setup.region.formats": {
+    "label": "형식",
+    "description": "날짜, 시간, 숫자, 단위 표시 방식"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes 게임"
+  },
+  "update.games": {
+    "label": "Game Vibes 게임"
+  },
+  "setup.network.hostname": {
+    "label": "호스트명"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "데스크톱"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr Desktop"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "제거"
+  },
+  "remove.ai.desktop": {
+    "label": "데스크톱",
+    "title": "제거"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "제거"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "스냅샷"
+  },
+  "system.snapshots.restore": {
+    "label": "이 스냅샷 복원"
+  },
+  "setup.security.passwordless-login": {
+    "label": "비밀번호 없는 로그인"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock 표시"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "독 표시"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "앱 실행 시 독 숨기기"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "독 숨기기"
+  },
+  "install.gaming.tools": {
+    "label": "게임 도구",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.gaming.tools": {
+    "label": "게임 도구",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "update.config.dock": {
+    "label": "독"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "독 끄기"
+  },
+  "update.process.browser": {
+    "label": "브라우저"
+  },
+  "setup.region.edition": {
+    "label": "에디션",
+    "description": "중국 또는 글로벌 앱, 단축키, 미러"
+  },
+  "setup.region.edition.global": {
+    "label": "글로벌"
+  },
+  "setup.region.edition.cn": {
+    "label": "중국"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "label": "Dock 배경"
+  },
+  "appearance.dock.background.clear": {
+    "label": "투명 Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "유리 질감 Dock"
+  },
+  "appearance.dock.background.auto": {
+    "label": "자동 Dock"
+  },
+  "system.tiny": {
+    "label": "Tiny로 재부팅",
+    "description": "Hyprland만 실행합니다. 메모리 부족 시나 복구용입니다. 절전 시 잠기지 않습니다. omarchy system tiny off 전까지 유지됩니다."
+  },
+  "setup.security.secure-boot": {
+    "label": "보안 부팅"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "GitHub에 SSH 키 게시",
+    "description": "이 컴퓨터의 SSH 키를 만들어 GitHub에 추가"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub SSH 키 취소",
+    "description": "이 컴퓨터나 분실한 컴퓨터의 SSH 키를 GitHub에서 삭제"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub SSH 키 동기화",
+    "description": "GitHub의 SSH 키로 여기에 로그인하도록 허용하고, GitHub에서 제거된 키는 삭제"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH 로그인 허용",
+    "description": "승인된 키로 다른 컴퓨터가 SSH를 통해 이 컴퓨터에 로그인하도록 허용"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH 로그인 중지",
+    "description": "SSH 서버를 끄고 포트 닫기"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH를 TPM으로 전환",
+    "description": "gcr의 SSH 에이전트를 이 컴퓨터의 키를 보유한 TPM 에이전트로 교체"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH 에이전트 끄기",
+    "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기"
+  },
+  "appearance.voice-effect": {
+    "label": "음성 효과"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "하모닉 리본"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "이클립스 헤일로"
+  },
+  "setup.default.voice": {
+    "label": "음성",
+    "title": "기본 음성"
+  },
+  "setup.default.voice.woman": {
+    "label": "여성"
+  },
+  "setup.default.voice.man": {
+    "label": "남성"
   }
 }

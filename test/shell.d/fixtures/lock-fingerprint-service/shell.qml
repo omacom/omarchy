@@ -34,6 +34,14 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
+  function wakeProcess(service) {
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      if (String(objects[i].command || "").indexOf("omarchy-system-wake") !== -1) return objects[i]
+    }
+    throw new Error("Missing wake process")
+  }
+
   function run() {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) throw new Error(component.errorString())
@@ -200,12 +208,32 @@ ShellRoot {
       service.resumeFingerprint()
       check(retry.running && retry.interval === 250, "a wait that ran out while blank retries at once on wake")
 
+      var wake = wakeProcess(service)
+      wake.command = ["true"]
+      // Closing during an active claim cancels both retries and enrollment
+      // checks. Neither a late probe nor a stale PAM result can undo that.
+      service.fingerprintAuthenticating = true
+      service.authenticatingPassword = true
+      reach.start()
+      recheck.start()
+      service.applyFingerprintLid(true, false, false)
+      service.applyFingerprintProbe("Could not activate remote peer")
+      service.handleFingerprintFinished(PamResult.Success)
+      check(service.lockRequested && service.authenticatingPassword, "closing the lid preserves password unlock and rejects a cancelled match")
+      check(!service.showFingerprint && !service.fingerprintAuthenticating && !retry.running && !reach.running && !recheck.running, "closed lid stops fingerprint work and hides the prompt")
+      service.applyFingerprintLid(false, false, false)
+      check(service.showFingerprint && service.fingerprintConfigured, "reopening retains the enrollment")
+      service.authenticatingPassword = false
+
       // The blank countdown would drive the real displays, so it is stopped
       // whenever the resume path arms it.
       var resumeTimer = resumeWatch(service)
       var blankTimer = timer(service, 5000, false)
       retry.stop()
+      service.noteSleepRequested()
+      resumeTimer.triggered()
       service.pauseFingerprint()
+      check(resumeTimer.running, "a lock requested before blanking still watches for a sleep")
       service.noteSleepRequested()
       check(resumeTimer.running, "a lock request while blank watches for a sleep")
       for (var k = 0; k < 20; k++) {
@@ -218,10 +246,60 @@ ShellRoot {
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
       blankTimer.stop()
+      check(wake.running, "a resume lights a panel that was blank before the sleep")
       check(!resumeTimer.running, "the watch ends once it sees the sleep")
       check(!service.fingerprintPaused, "a resume with no input still brings the reader back")
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
+
+      // Lid open while locked and blanked with no suspend (e.g. external power):
+      // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.fingerprintRetryDueMs = Date.now() - 1000
+      service.runWake()
+      var lidBlankRunning = blankTimer.running
+      var lidBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running, "lid wake lights a panel blanked without sleeping")
+      check(!service.fingerprintPaused && retry.running && retry.interval === 250, "lid wake resumes fingerprint authentication")
+      check(lidBlankRunning && lidBlankInterval === 5000, "lid wake re-arms the lock blank timer")
+
+      // Lid open arriving right after resume before fingerprintResumeTimer ticks
+      // still applies the resume grace and longer resume blank window.
+      retry.stop()
+      wake.running = false
+      service.fingerprintUnreachedStreak = 4
+      service.fingerprintResumedAtMs = 0
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      var resumeBlankRunning = blankTimer.running
+      var resumeBlankInterval = blankTimer.interval
+      // A follow-up normal wake during the resume run-up must not shorten it to 5s.
+      service.armBlankTimer()
+      var preservedBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running && !resumeTimer.running, "lid wake after sleep lights the panel and ends the sleep watch")
+      check(!service.fingerprintPaused && service.fingerprintUnreachedStreak === 0, "lid wake after sleep opens the resume grace")
+      check(resumeBlankRunning && resumeBlankInterval === 15000, "lid wake after sleep uses the longer resume blank window")
+      check(preservedBlankInterval === 15000, "armBlankTimer preserves a longer remaining resume window")
+
+      // If fingerprint already resumed before the resume timer's next tick, a
+      // wake spanning sleep must not leave fingerprintSleptWhilePaused stranded.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      service.resumeFingerprint()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      blankTimer.stop()
+      check(!service.fingerprintSleptWhilePaused, "wake while not paused does not leave fingerprintSleptWhilePaused set")
+      resumeTimer.stop()
+
       retry.stop()
       service.pauseFingerprint()
       service.noteSleepRequested()

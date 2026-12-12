@@ -10,7 +10,7 @@ echo "Move this install to the opt-in docker group default (the group is root-eq
 # it from prompting mid-update — omarchy-update-restart handles the reboot once
 # the whole update has finished.
 if id -nG "$USER" | grep -qw docker; then
-  OMARCHY_DEFER_REBOOT=1 omarchy-remove-security-sudoless-docker
+  OMARCHY_DEFER_REBOOT=1 omarchy-security-sudoless-docker --disable
 fi
 
 # The Docker app entry copied into ~/.local/share/applications used to run
