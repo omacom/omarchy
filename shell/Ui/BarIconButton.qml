@@ -20,15 +20,22 @@ WidgetButton {
   // The label starts where a full-size icon's ink would, so the gap to the
   // neighbour is an icon's, and sits a fixed gap from this icon's ink however
   // narrow it is. Whole pixels, so the slot's neighbours stay on the pixel grid.
-  readonly property real labelExtent: label.visible ? Math.round(label.implicitWidth + Style.space(6) + labelInset - iconInset) : 0
+  readonly property real labelExtent: label.visible && !vertical ? Math.round(label.implicitWidth + Style.space(6) + labelInset - iconInset) : 0
+  // A vertical bar has no room beside the icon, so the label goes under it in
+  // caption size, starting where a full-size icon's ink would end. The slot
+  // grows by what the label adds, so the margins stay an icon's.
+  readonly property real labelBelowExtent: label.visible && vertical ? Math.round(label.implicitHeight - labelInset) : 0
   // From the label's left edge to the icon's right, for marks that span both.
   readonly property real paintedContentWidth: content.width - labelInset - iconInset
+  // From the icon's top to the label's bottom on a vertical bar.
+  readonly property real paintedContentHeight: content.height - labelInset
   // A label shifts the icon within the centered group.
   readonly property real opticalCenterErrorX:
     content.x + opticalCanvas.x + (glyph.visible ? glyph.paintedCenterX : customIcon.width / 2 + customIcon.centerErrorX) - root.width / 2
       - labelExtent / 2
   readonly property real opticalCenterErrorY:
     content.y + (glyph.visible ? glyph.paintedCenterY : customIcon.height / 2 + customIcon.centerErrorY) - root.height / 2
+      + labelBelowExtent / 2
   readonly property real glyphPaintedWidth: glyph.visible ? glyph.paintedWidth : 0
   readonly property real glyphPaintedHeight: glyph.visible ? glyph.paintedHeight : 0
   readonly property real glyphBaselineY: glyph.visible ? glyph.baselineY : 0
@@ -42,7 +49,7 @@ WidgetButton {
   fontSize: Style.bar.iconFont
   // A label widens the slot by what it adds, so the margins stay an icon's.
   fixedWidth: vertical ? -1 : slotSize + labelExtent
-  fixedHeight: vertical ? slotSize : -1
+  fixedHeight: vertical ? slotSize + labelBelowExtent : -1
 
   Item {
     id: content
@@ -53,7 +60,7 @@ WidgetButton {
     // the press scale here too.
     scale: root.pressScale
     width: root.canvasSize + root.labelExtent
-    height: root.canvasSize
+    height: root.canvasSize + root.labelBelowExtent
 
     Text {
       id: label
@@ -61,11 +68,13 @@ WidgetButton {
       textFormat: Text.PlainText
       text: root.labelText
       font.family: root.fontFamily
-      font.pixelSize: root.fontSize
+      font.pixelSize: root.vertical ? Style.font.caption : root.fontSize
       color: root.active && root.useActiveColor ? root.activeColor : root.foreground
-      x: root.labelInset
+      x: root.vertical ? Math.round((parent.width - implicitWidth) / 2) : root.labelInset
       // The figures center on the icon, measured as OpticalGlyph measures.
-      y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)
+      y: root.vertical
+        ? root.canvasSize - root.labelInset
+        : parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)
       renderType: Text.NativeRendering
     }
 
