@@ -301,6 +301,10 @@ assertEqual(network.networkFailureReason(reasons.NoSecrets, false, reasons), 'Fa
 assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, false, reasons), 'Failed to connect', 'network gives passwordless auth timeouts generic copy')
 assertEqual(network.networkFailureReason(99, true, reasons), 'Failed to connect', 'network maps unknown failures')
 
+assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: Wi-Fi passphrase must be 8-63 characters (or 64 hex characters)'), 'Use 8–63 characters or 64 hex digits', 'network shows the allowed passphrase length')
+assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: passphrase cannot contain newlines'), 'Password cannot contain line breaks', 'network explains why a multiline credential is invalid')
+assertEqual(network.wifiCredentialValidationError('omarchy-network-wifi: unexpected diagnostic'), '', 'network leaves unknown CLI diagnostics to the generic failure path')
+
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Owe }), true, 'network can forget known disconnected OWE networks')
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Open }), true, 'network can forget known disconnected open networks')
 assertEqual(network.canForgetNetwork({ known: false, connected: false, security: security.Owe }), false, 'network cannot forget unknown networks')
@@ -754,13 +758,23 @@ PY
 pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known profiles"
 
 # 5. Wi-Fi PSK connect: secret stays off argv, WPA3 selects sae, upgrades saved wpa-psk -> sae
+for psk in ' leadingpass' 'trailingpass ' '        '; do
+  : >"$NET_STATE_DIR/nmcli.log"
+  : >"$NET_STATE_DIR/nmcli_stdin.log"
+  printf '%s\n' "$psk" | wifi_cli connect SixOnly --password-stdin >/dev/null
+  expected=$(printf 'set wifi-sec.psk\n%s\nsave\nquit\n' "$psk")
+  [[ $(<"$NET_STATE_DIR/nmcli_stdin.log") == "$expected" ]] || fail "PSK whitespace must reach nmcli's value prompt unchanged"
+  grep -Fq -- "$psk" "$NET_STATE_DIR/nmcli.log" && fail "whitespace PSK leaked into nmcli argv"
+done
+pass "wifi CLI accepts leading, trailing, and all-space PSKs"
+
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/nmcli_stdin.log"
 printf 'top-secret-psk\n' | wifi_cli connect SixOnly --password-stdin --json >/dev/null
 grep -q "top-secret-psk" "$NET_STATE_DIR/nmcli.log" && fail "wifi PSK secret leaked into nmcli argv"
 grep -q "connection.autoconnect no" "$NET_STATE_DIR/nmcli.log" || fail "new PSK profile must disable autoconnect until secret is saved"
 grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID should use sae"
-grep -q "set wifi-sec.psk top-secret-psk" "$NET_STATE_DIR/nmcli_stdin.log" || fail "PSK written via stdin"
+grep -Fqx "top-secret-psk" "$NET_STATE_DIR/nmcli_stdin.log" || fail "PSK written via stdin"
 grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "autoconnect must not be set inside nmcli connection edit (triggers interactive save prompt)"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "autoconnect must be enabled via connection modify after connection up"
 
@@ -803,7 +817,7 @@ pass "wifi CLI connect supports SSIDs starting with a dash after --"
 : >"$NET_STATE_DIR/nmcli_stdin.log"
 printf 'corp-secret\n' | wifi_cli connect CorpWiFi --identity alice --password-stdin --json >/dev/null
 grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leaked into nmcli argv"
-grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
+grep -Fqx "corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "enterprise autoconnect must not be set inside nmcli connection edit"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "enterprise autoconnect must be enabled via connection modify after connection up"
 
@@ -813,7 +827,7 @@ status=0
 printf 'corp-secret\n' | TEST_FAIL_UP=1 wifi_cli connect CorpWiFi --identity alice --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "enterprise connect failure should exit 1" "got $status"
 grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leaked into nmcli argv"
-grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
+grep -Fqx "corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed enterprise profile must not enable autoconnect"
 grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile should be rolled back"
 

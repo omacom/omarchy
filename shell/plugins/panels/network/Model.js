@@ -421,6 +421,20 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
+function wifiCredentialValidationError(stderr, tr) {
+  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  switch (stderr) {
+    case "omarchy-network-wifi: passphrase cannot be empty":
+      return t("network.passphraseRequired", "Passphrase required")
+    case "omarchy-network-wifi: passphrase cannot contain newlines":
+      return t("network.passwordLineBreaks", "Password cannot contain line breaks")
+    case "omarchy-network-wifi: Wi-Fi passphrase must be 8-63 characters (or 64 hex characters)":
+      return t("network.passphraseLength", "Use 8–63 characters or 64 hex digits")
+    default:
+      return ""
+  }
+}
+
 function networkFailureReason(reason, needsCredentials, reasons, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
@@ -476,6 +490,7 @@ if (typeof module !== "undefined") {
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
+    wifiCredentialValidationError: wifiCredentialValidationError,
     networkFailureReason: networkFailureReason,
     shouldRepromptPassphrase: shouldRepromptPassphrase
   }
