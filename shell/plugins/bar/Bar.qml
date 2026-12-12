@@ -1860,7 +1860,7 @@ Item {
       BarPanel {
         required property var modelData
 
-        screen: modelData
+        outputScreen: modelData
       }
     }
   }
@@ -1941,6 +1941,9 @@ Item {
 
   component BarPanel: PanelWindow {
     id: barWindow
+
+    required property var outputScreen
+    screen: outputScreen
 
     onWidthChanged: root.noteWidgetsMoved()
     onHeightChanged: root.noteWidgetsMoved()
@@ -3165,6 +3168,8 @@ Item {
         ? root : root.pluginBarApiFor(pluginApiId, moduleName, registered)
       if ("moduleName" in target) target.moduleName = moduleName
       if ("settings" in target) target.settings = moduleSettings
+      if (firstParty && "barScreen" in target)
+        target.barScreen = Qt.binding(function() { return host.owner && host.owner.window ? host.owner.window.outputScreen : null })
       if ("underFullscreen" in target && ((registered && firstParty) || target.acceptsUnderFullscreen === true))
         target.underFullscreen = underFullscreen
     }
