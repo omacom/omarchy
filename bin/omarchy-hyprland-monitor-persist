@@ -40,7 +40,11 @@ identity=$(omarchy-hyprland-monitor-identity "$output")
 mkdir -p "${settings%/*}"
 touch "$settings"
 tmp=$(mktemp "$settings.XXXXXX")
-awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
+# The identity goes through ENVIRON, not -v: awk -v expands backslash escapes,
+# so an EDID description Hyprland reports with escapes like \xdd would be saved
+# as raw bytes and never match the identity it is looked up by.
+identity="$identity" awk -F'\t' -v OFS='\t' -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
+  BEGIN { identity = ENVIRON["identity"] }
   $NF == identity {
     if (mode == "") mode = $1
     if (position == "") position = $2

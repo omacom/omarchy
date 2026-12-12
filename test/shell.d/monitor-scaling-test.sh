@@ -48,11 +48,11 @@ fresh() {
 
 # A monitor's saved mode|position|scale, and its transform, by identity.
 setting() {
-  awk -F'\t' -v identity="$1" '$NF == identity { print $1 "|" $2 "|" $3 }' "$settings_file" 2>/dev/null
+  identity="$1" awk -F'\t' '$NF == ENVIRON["identity"] { print $1 "|" $2 "|" $3 }' "$settings_file" 2>/dev/null
 }
 
 saved_transform() {
-  awk -F'\t' -v identity="$1" '$NF == identity && NF > 4 { print $4 }' "$settings_file" 2>/dev/null
+  identity="$1" awk -F'\t' '$NF == ENVIRON["identity"] && NF > 4 { print $4 }' "$settings_file" 2>/dev/null
 }
 
 run_scaling() {
@@ -331,6 +331,23 @@ if HOME="$home_dir" PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland
 fi
 [[ ! -e $settings_file ]] || fail "monitor persist saves nothing when it refuses"
 pass "monitor persist refuses a setting that would misconfigure the monitor"
+
+# Hyprland reports non-printable EDID bytes in a description as escapes like
+# \xdd. The identity is saved as that literal text, so the loader finds it and
+# a later save replaces the line instead of adding a second one.
+fresh
+escaped_identity='GWD ARZOPA u\xddF\x16+[S0001'
+mkdir -p "$state_dir/monitors"
+printf '1\t%s\t%s\n' "HDMI-A-1" "$escaped_identity" >"$state_dir/monitors/workspaces"
+persist_escaped() {
+  HOME="$home_dir" PATH="$stub_bin:$ROOT/bin:$PATH" OMARCHY_TEST_HYPRCTL_EVAL_OUT="$eval_out" \
+    "$ROOT/bin/omarchy-hyprland-monitor-persist" HDMI-A-1 1 "$@"
+}
+persist_escaped 1920x1080@60 1920x0
+persist_escaped "" 0x0
+[[ $(setting "$escaped_identity") == "1920x1080@60|0x0|1" ]] && (( $(wc -l <"$settings_file") == 1 )) ||
+  fail "monitor persist keeps escapes in an identity as written" "actual: $(od -c "$settings_file")"
+pass "monitor persist keeps escapes in an identity as written"
 
 # An older monitors.lua gets the new template on top and keeps everything that
 # isn't one of Omarchy's own lines, exactly as written: rules, changed values,
