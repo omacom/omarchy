@@ -55,3 +55,13 @@ boot_cmdline set rtc-alarm rtc_cmos.use_acpi_alarm=1
 boot_cmdline unset rtc-alarm
 [[ ! -e $limine/rtc-alarm.conf && ! -e $cmdline/rtc-alarm.conf ]] || fail "unset removes both loaders' files"
 pass "during a trial, set keeps both loaders current and unset clears both"
+
+# A bracket range follows the locale's collation, and Latvian sorts y outside
+# a-z, so a Latvian LC_COLLATE rejected amd-gpu-memory and stopped the update.
+latvian=$(locale -a 2>/dev/null | grep -i -m1 -E '^lv_LV\.utf-?8$' || true)
+if [[ -n $latvian ]]; then
+  LC_ALL=$latvian boot_cmdline get amd-gpu-memory >/dev/null || fail "a group name with y is valid in a Latvian locale"
+  pass "a group name with y is valid in a Latvian locale"
+else
+  skip "no Latvian locale installed; skipping the locale probe"
+fi
