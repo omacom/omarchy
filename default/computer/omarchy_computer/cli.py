@@ -143,8 +143,9 @@ def main(argv: list) -> int:
     print(json.dumps(result, ensure_ascii=False, indent=indent, separators=None if indent else (",", ":")))
   except ComputerError as e:
     print(str(e), file=sys.stderr)
-    if e.details:
-      print(json.dumps(e.details, ensure_ascii=False), file=sys.stderr)
+    shown = {k: v for k, v in e.details.items() if k != "absent"}  # absent only steers a numbered press
+    if shown:
+      print(json.dumps(shown, ensure_ascii=False), file=sys.stderr)
     return e.code
   except KeyboardInterrupt:
     return 130

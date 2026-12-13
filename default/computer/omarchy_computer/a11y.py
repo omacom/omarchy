@@ -364,8 +364,8 @@ def _from_digits(control: str, window: str):
   try:
     named = _from_name(control, window, None)
   except NotFound as error:
-    if ref is None or error.details.get("candidates") or error.details.get("incomplete"):
-      raise  # several named so, or a search cut short that may have missed one
+    if ref is None or not error.details.get("absent"):
+      raise  # only a whole search that found no such name lets the listing decide
     named = None
   if ref and named and _describe(ref[0], ref[1], ref[2]) != _describe(named[0], named[1], named[2]):
     raise NotFound(f'"{control}" is both control {control} of the last listing and a control named "{control}": '
@@ -433,8 +433,8 @@ def _from_name(name: str, window: str | None, role: str | None):
     )
   if not target.complete:
     raise NotFound(f'No control named "{name}" in the part of {target.window["class"]} that could be searched; '
-                   "it is too large to search whole, so work from a screenshot", incomplete=True)
-  raise NotFound(f'No control in {target.window["class"]} is named "{name}"')
+                   "it is too large to search whole, so work from a screenshot")
+  raise NotFound(f'No control in {target.window["class"]} is named "{name}"', absent=True)
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None) -> dict:
