@@ -1,0 +1,208 @@
+#!/bin/bash
+
+# omarchy:summary=Keep an NVIDIA eGPU connected through boot (thunderbolt.host_reset=0)
+# omarchy:subcommand=status — Show whether an eGPU is attached and how the boot handles it
+# omarchy:subcommand=on [--no-rebuild] — Keep the firmware's Thunderbolt link to the eGPU at boot
+# omarchy:subcommand=off [--no-rebuild] — Let the Thunderbolt driver reset its link at boot again
+# omarchy:requires-sudo=true
+
+# With pre-boot Thunderbolt support, the firmware connects the enclosure before
+# Linux starts, and the NVIDIA modules in the initramfs bind to the GPU straight
+# away. The thunderbolt driver then resets the host router by default, which
+# tears that tunnel down under the bound driver: the GPU falls off the bus
+# (Xid 79), the pciehp thread spins at 100% CPU because the NVIDIA driver never
+# finishes the removal, and the GPU never comes back. Shutdown then hangs on it
+# too. With host_reset=0 the driver adopts the existing tunnel instead.
+#
+# The parameter covers every Thunderbolt host router, and on some USB4 displays
+# it does harm (#18213), so it is only offered where an NVIDIA eGPU is attached,
+# and a value set anywhere else is never overridden. Our own value is the
+# nvidia-egpu-thunderbolt group of omarchy-boot-cmdline.
+#
+# state (hidden) prints one word for scripts: on (our group sets it), off (no
+# source sets it), or other (something else sets it, which is left alone).
+# notify (hidden) runs at login and offers `on` once an eGPU is attached
+# without it; dismiss stops that offer.
+
+set -euo pipefail
+
+group=nvidia-egpu-thunderbolt
+param=thunderbolt.host_reset=0
+
+limine_dropins=${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}
+cmdline_dir=${OMARCHY_BOOT_CMDLINE_DIR:-/etc/cmdline.d}
+limine_default=${OMARCHY_KERNEL_LIMINE_CONF:-/etc/default/limine}
+kernel_cmdline=${OMARCHY_KERNEL_CMDLINE:-/etc/kernel/cmdline}
+running_cmdline=${OMARCHY_RUNNING_CMDLINE:-/proc/cmdline}
+dismissed=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/egpu-boot-dismissed
+
+usage() {
+  echo "Usage: omarchy-device-egpu <status|on|off> [--no-rebuild]" >&2
+  exit 2
+}
+
+as_root() {
+  if ((EUID == 0)); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# Every configured place a kernel parameter can come from, except our own group.
+# A line's comments don't count.
+other_sources() {
+  local file
+  shopt -s nullglob
+  for file in "$limine_dropins"/*.conf "$cmdline_dir"/*.conf "$limine_default" "$kernel_cmdline"; do
+    [[ -f $file && ${file##*/} != "$group.conf" ]] || continue
+    if grep -v '^[[:space:]]*#' "$file" 2>/dev/null | grep -q 'thunderbolt\.host_reset='; then
+      echo "$file"
+    fi
+  done
+  shopt -u nullglob
+}
+
+ours_set() {
+  [[ $(omarchy-boot-cmdline get "$group" 2>/dev/null) == *"$param"* ]]
+}
+
+running_value() {
+  tr ' ' '\n' <"$running_cmdline" 2>/dev/null | sed -n 's/^thunderbolt\.host_reset=//p' | tail -n 1
+}
+
+state() {
+  if [[ -n $(other_sources) ]]; then
+    echo other
+  elif ours_set; then
+    echo on
+  elif [[ -n $(running_value) ]]; then
+    # Set by something outside the files we know (a boot entry, a firmware
+    # command line): still someone else's choice.
+    echo other
+  else
+    echo off
+  fi
+}
+
+rebuild() {
+  if ! as_root omarchy-boot-rebuild; then
+    echo "The boot image was not rebuilt. Fix the error above, then run omarchy device egpu $1 again." >&2
+    return 1
+  fi
+  omarchy-state set reboot-required
+  echo "Reboot for the change to take effect."
+}
+
+cmd_status() {
+  if omarchy-hw-nvidia-egpu; then
+    echo "NVIDIA eGPU: attached"
+  else
+    echo "NVIDIA eGPU: not attached"
+  fi
+
+  local sources
+  sources=$(other_sources)
+  case $(state) in
+  on) echo "Boot: keeps the Thunderbolt link to the eGPU (omarchy device egpu off to undo)" ;;
+  off) echo "Boot: the Thunderbolt driver resets its link (omarchy device egpu on to keep it)" ;;
+  other)
+    echo "Boot: thunderbolt.host_reset is set outside Omarchy, which leaves it alone:"
+    if [[ -n $sources ]]; then
+      sed 's/^/  /' <<<"$sources"
+    else
+      echo "  the running kernel's command line"
+    fi
+    ;;
+  esac
+
+  local running
+  running=$(running_value)
+  echo "Running kernel: thunderbolt.host_reset=${running:-unset}"
+}
+
+cmd_on() {
+  local rebuild_after=1
+  case ${1:-} in
+  "") ;;
+  --no-rebuild) rebuild_after=0 ;;
+  *) usage ;;
+  esac
+
+  case $(state) in
+  on)
+    echo "Already on."
+    return 0
+    ;;
+  other)
+    echo "thunderbolt.host_reset is already set outside Omarchy; leaving it alone:" >&2
+    other_sources | sed 's/^/  /' >&2
+    return 3
+    ;;
+  esac
+
+  as_root omarchy-boot-cmdline set "$group" "$param"
+  rm -f "$dismissed"
+  if ((rebuild_after)) && ! rebuild on; then
+    # Keep the configuration matching the boot images that were really built.
+    as_root omarchy-boot-cmdline unset "$group"
+    return 1
+  fi
+  return 0
+}
+
+cmd_off() {
+  local rebuild_after=1
+  case ${1:-} in
+  "") ;;
+  --no-rebuild) rebuild_after=0 ;;
+  *) usage ;;
+  esac
+
+  if ! ours_set; then
+    echo "Already off."
+    return 0
+  fi
+
+  as_root omarchy-boot-cmdline unset "$group"
+  # Turned off on purpose: don't offer it again at every login.
+  cmd_dismiss
+  if ((rebuild_after)); then
+    rebuild off
+  fi
+}
+
+cmd_dismiss() {
+  mkdir -p "${dismissed%/*}"
+  : >"$dismissed"
+}
+
+# Runs at every login, so it answers from sysfs and files alone and stays quiet
+# unless an eGPU is attached that would drop at the next boot.
+cmd_notify() {
+  [[ ! -e $dismissed ]] || return 0
+  omarchy-hw-nvidia-egpu || return 0
+  [[ $(state) == off ]] || return 0
+
+  omarchy-notification-wait || true
+  # Transient: sent again at the next login while it still applies.
+  omarchy-notification-send -u normal --transient -g "󰢮" \
+    "$(omarchy-i18n egpu.bootTitle)" "$(omarchy-i18n egpu.bootBody)" \
+    --action "$(omarchy-i18n egpu.bootTurnOn)" omarchy-launch-floating-terminal-with-presentation omarchy-device-egpu on \
+    --action "$(omarchy-i18n egpu.bootDismiss)" omarchy-device-egpu dismiss
+}
+
+
+(($# >= 1)) || usage
+command=$1
+shift
+
+case $command in
+status) cmd_status ;;
+state) state ;;
+on) cmd_on "$@" ;;
+off) cmd_off "$@" ;;
+notify) cmd_notify ;;
+dismiss) cmd_dismiss ;;
+*) usage ;;
+esac
