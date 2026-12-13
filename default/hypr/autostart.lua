@@ -46,5 +46,5 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
   -- Run post-boot hooks after startup config has loaded.
-  hl.exec_cmd("sleep 2 && omarchy-hook post-boot")
+  hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)

@@ -35,16 +35,58 @@ read_uptime_us() {
   awk -v t="$first" 'BEGIN { if (t + 0 <= 0) exit 1; printf "%.0f\n", t * 1000000 }'
 }
 
+# Treat Mains as external power unconditionally, and accept USB*/Wireless
+# system supplies (e.g. Qualcomm USB-C qcom-battmgr-usb / UCSI, including
+# USB-PD PPS supplies that report online=2) when no present system battery is
+# actively discharging.
 read_ac_online() {
-  local supply online
+  local supply s_type s_online s_status battery_discharging=false usb_or_wls_online=false
+
   for supply in "$power_supply_path"/*; do
-    [[ -r $supply/type && $(<"$supply/type") == "Mains" && -r $supply/online ]] || continue
-    online=$(<"$supply/online")
-    if [[ $online == "1" ]]; then
-      printf '1\n'
-      return 0
-    fi
+    [[ -r $supply/type ]] || continue
+    s_type=$(<"$supply/type")
+    case "$s_type" in
+      Battery)
+        if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+          continue
+        fi
+        if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+          continue
+        fi
+        if [[ -r $supply/status ]]; then
+          s_status=$(<"$supply/status")
+          if [[ $s_status == "Charging" ]]; then
+            printf '1\n'
+            return 0
+          elif [[ $s_status == "Discharging" ]]; then
+            battery_discharging=true
+          fi
+        fi
+        ;;
+      Mains)
+        [[ -r $supply/online && $(<"$supply/online") == "1" ]] || continue
+        printf '1\n'
+        return 0
+        ;;
+      USB | USB_*)
+        [[ -r $supply/online ]] || continue
+        s_online=$(<"$supply/online")
+        if [[ $s_online == "1" || $s_online == "2" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+          usb_or_wls_online=true
+        fi
+        ;;
+      Wireless)
+        if [[ -r $supply/online && $(<"$supply/online") == "1" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+          usb_or_wls_online=true
+        fi
+        ;;
+    esac
   done
+
+  if [[ $usb_or_wls_online == "true" && $battery_discharging == "false" ]]; then
+    printf '1\n'
+    return 0
+  fi
   printf '0\n'
 }
 
