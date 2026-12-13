@@ -89,13 +89,9 @@ Item {
     powerProfileReadProcess.running = true
   }
 
-  function refreshChargeLimitState() {
+  function refreshChargeLimit() {
     topUpOnceFile.reread()
     chargeLimitSignals++
-  }
-
-  function refreshChargeLimit() {
-    refreshChargeLimitState()
     checkTopUpOnceRearm()
   }
 
@@ -121,12 +117,9 @@ Item {
 
   Process { id: warningProcess }
 
-  Process {
-    id: chargeLimitProcess
-    // A failed write leaves the marker in place. Refresh the readout, but
-    // wait for another battery event or explicit refresh before trying again.
-    onExited: root.refreshChargeLimitState()
-  }
+  // No exit handler: a successful omarchy-battery-limit refreshes the shell
+  // itself, and re-checking after a failed one would retry it in a tight loop.
+  Process { id: chargeLimitProcess }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.
