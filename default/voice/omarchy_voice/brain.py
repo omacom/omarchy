@@ -1156,7 +1156,7 @@ class LocalModelBrain:
     }
     if not self.cloud_provider:
       payload.update(temperature=0.4, cache_prompt=True, chat_template_kwargs={"enable_thinking": False})
-    elif self.cloud_provider != "openai":
+    elif self.cloud_provider == "openrouter":
       payload["temperature"] = 0.4
     if use_tools:
       blocked = set()

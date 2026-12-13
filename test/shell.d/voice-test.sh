@@ -1655,6 +1655,15 @@ with patch("omarchy_voice.brain_settings.sys.stdin.isatty", return_value=True), 
   assert "test-value" not in " ".join(keyring.call_args.args[0])
   assert keyring.call_args.kwargs["input"] == "test-value"
 
+for provider in ("anthropic", "openai", "google"):
+  model = LocalModelBrain("https://example.com/v1", "model", "test-value", cloud_provider=provider)
+  with patch("omarchy_voice.brain.urllib.request.build_opener") as http:
+    model._open_stream("https://example.com/v1/chat/completions", [], use_tools=True)
+    request = http.return_value.open.call_args.args[0]
+    payload = json.loads(request.data)
+    assert {"temperature", "cache_prompt", "chat_template_kwargs"}.isdisjoint(payload), payload
+    assert payload["stream"] is True and payload["tools"]
+
 # --- Regression: failed/timed-out desktop commands report failure instead of announcing success ---
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
 assert "couldn't" in (execute_desktop_tool("adjust_display", {"action": "set", "value": 75}, runner=fail_run) or "").lower()
