@@ -55,10 +55,15 @@ cat >"$stub_bin/omarchy-hw-x86" <<'SH'
 #!/bin/bash
 [[ -e $X86_ARCH ]]
 SH
+cat >"$stub_bin/uwsm-app" <<'SH'
+#!/bin/bash
+exit 0
+SH
 export PLATFORM_FINGERPRINT X86_ARCH
 export OMARCHY_PAM_LOCK_FINGERPRINT="$PAM_LOCK_FINGERPRINT"
+export OMARCHY_CUPS_LOCK_FILE="$TMPDIR/cups.lock"
 
-chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-fingerprint" "$stub_bin/omarchy-hw-x86"
+chmod +x "$stub_bin/pacman" "$stub_bin/lpstat" "$stub_bin/omarchy-hw-fingerprint" "$stub_bin/omarchy-hw-x86" "$stub_bin/uwsm-app"
 
 # make_device <name> <vendor> <product> <manufacturer> <product-name> <serial>
 #   then interfaces as "class/sub/proto:driver[:interface-name]" (driver - for none)
@@ -505,6 +510,7 @@ SH
 done
 cat >"$stub_bin/sudo" <<'SH'
 #!/bin/bash
+export OMARCHY_TEST_IN_SUDO=1
 [[ $1 == "udevadm" ]] && { shift; exec udevadm-real "$@"; }
 exec "$@"
 SH
@@ -765,3 +771,108 @@ grep -Fq "lpadmin -d EPSON_L380_Series" "$INSTALL_LOG" ||
   fail "first-printer path sets the new queue as default" "$(cat "$INSTALL_LOG")"
 rm -f "$LPSTAT_EMPTY_EXIT1"
 pass "first-printer path handles lpstat exit 1 ('No destinations added.') and configures the default queue"
+
+# Root-context CUPS inspection under shared lock: lpstat runs via sudo with
+# CUPS_SERVER cleared and C-locale ASCII case-folding (even under tr_TR.UTF-8
+# with uppercase I in the queue name).
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+if [[ ${OMARCHY_TEST_IN_SUDO:-0} != "1" ]]; then
+  echo "lpstat: must run under sudo to inspect the same scheduler as lpadmin" >&2
+  exit 1
+fi
+if [[ -n ${CUPS_SERVER:-} ]]; then
+  echo "lpstat: CUPS_SERVER must be unset for local root scheduler" >&2
+  exit 1
+fi
+if [[ ${LC_MESSAGES:-} != "C" || ${LC_ALL:-} != "C" || ${LANGUAGE:-} != "C" ]]; then
+  echo "lpstat: locale not pinned to C" >&2
+  exit 1
+fi
+if [[ ${1:-} == "-d" ]]; then
+  echo "no system default destination"
+  exit 0
+fi
+cat "$QUEUES"
+SH
+chmod +x "$stub_bin/lpstat"
+
+: >"$INSTALL_LOG"
+rm -f "$OMARCHY_CUPS_LOCK_FILE"
+turk_sys="$TMPDIR/turk-sys"
+mkdir -p "$turk_sys"
+saved_sys=$sys
+sys=$turk_sys
+make_device 1-1 04b8 1120 EPSON "L380 SERIES" X33Q "ff/ff/ff:-" "07/01/02:usblp"
+sys=$saved_sys
+echo "device for epson_l380_series: usb://EPSON/L380%20Series?serial=OTHER&interface=1" >"$QUEUES"
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" \
+  "1. Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux" >"$GUM_ANSWERS"
+PATH="$stub_bin:$ROOT/bin:$PATH" \
+  CUPS_SERVER="remote.cups.invalid:631" LC_ALL=tr_TR.UTF-8 \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$turk_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 >/dev/null 2>&1
+[[ -f $OMARCHY_CUPS_LOCK_FILE ]] || fail "shared CUPS lock file is acquired via sudo flock"
+grep -Fq "lpadmin -p EPSON_L380_SERIES_X33Q -E" "$INSTALL_LOG" ||
+  fail "root-context ASCII case-folding protects lowercase queue even under tr_TR.UTF-8 and CUPS_SERVER" "$(cat "$INSTALL_LOG")"
+grep -q "lpadmin -p EPSON_L380_SERIES " "$INSTALL_LOG" &&
+  fail "root-context ASCII case-folding never modifies existing lowercase queue" "$(cat "$INSTALL_LOG")"
+pass "CUPS queue inspection and write share a root flock with CUPS_SERVER unset and ASCII case-folding"
+
+# Placeholder / ambiguous USB serials: mismatched make/model or multiple
+# matching URIs fall back to Print Settings instead of configuring a guess.
+cat >"$stub_bin/lpinfo" <<'SH'
+#!/bin/bash
+case $* in
+*-v*)
+  echo "direct usb://OtherVendor/OtherModel?serial=X33Q&interface=1"
+  ;;
+*-m*)
+  echo "lsb/usr/epson-inkjet-printer-escpr/Epson-L380_Series-epson-escpr-en.ppd Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux"
+  ;;
+esac
+SH
+chmod +x "$stub_bin/lpinfo"
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" >"$GUM_ANSWERS"
+mismatch_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 2>&1)
+grep -Fq "Opening Print Settings" <<<"$mismatch_out" ||
+  fail "a USB URI with another make/model falls back to Print Settings" "$mismatch_out"
+grep -q "^lpadmin " "$INSTALL_LOG" &&
+  fail "a mismatched make/model URI never runs lpadmin" "$(cat "$INSTALL_LOG")"
+
+cat >"$stub_bin/lpinfo" <<'SH'
+#!/bin/bash
+case $* in
+*-v*)
+  echo "direct usb://EPSON/L380%20Series?serial=X33Q&interface=1"
+  echo "direct usb://EPSON/L380%20Series?serial=X33Q&interface=2"
+  ;;
+*-m*)
+  echo "lsb/usr/epson-inkjet-printer-escpr/Epson-L380_Series-epson-escpr-en.ppd Epson L380 Series, Epson Inkjet Printer Driver (ESC/P-R) for Linux"
+  ;;
+esac
+SH
+chmod +x "$stub_bin/lpinfo"
+: >"$INSTALL_LOG"
+printf '%s\n' "Install and set up" "Epson ESC/P-R driver (AUR)" "Skip" >"$GUM_ANSWERS"
+dup_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 04b8:1120 2>&1)
+grep -Fq "Opening Print Settings" <<<"$dup_out" ||
+  fail "multiple matching USB URIs fall back to Print Settings" "$dup_out"
+grep -q "^lpadmin " "$INSTALL_LOG" &&
+  fail "multiple matching USB URIs never run lpadmin" "$(cat "$INSTALL_LOG")"
+pass "USB URI matching requires make/model agreement and a single unique match"

@@ -65,8 +65,7 @@ installed() {
 }
 
 open_app() {
-  # Close fd 9 so a GUI opened from inside a flock subshell does not hold the lock.
-  setsid uwsm-app -- bash -c "$1" >/dev/null 2>&1 9>&- &
+  setsid uwsm-app -- bash -c "$1" >/dev/null 2>&1 &
 }
 
 open_url() {
@@ -111,35 +110,30 @@ print_guide() {
   fi
 }
 
-# List CUPS queues under the C locale so "device for <queue>: " is never
-# translated. CUPS exits 1 with "No destinations added" when empty; any other
-# non-zero exit fails so callers open Print Settings instead of overwriting an
-# existing queue.
-list_queues() {
-  local out status=0
-  out=$(LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -v 2>&1) || status=$?
-  if ((status != 0)); then
-    if grep -qi "no destinations" <<<"$out"; then
-      return 0
-    fi
-    return 1
-  fi
-  printf '%s\n' "$out"
+urldecode() {
+  local s=${1//+/ }
+  s=${s//\\/\\\\}
+  printf '%b' "${s//%/\\x}"
 }
 
-# The device URI of an existing CUPS queue from a captured `lpstat -v` listing.
-# CUPS queue names are case-insensitive; keep the URI's case intact.
-queue_uri() {
-  local want=${1,,} line rest q
-  while IFS= read -r line; do
-    [[ $line == "device for "*": "* ]] || continue
-    rest=${line#"device for "}
-    q=${rest%%": "*}
-    if [[ ${q,,} == "$want" ]]; then
-      printf '%s\n' "${rest#*": "}"
-      return 0
-    fi
-  done <<<"$2"
+uri_matches_printer() {
+  local LC_ALL=C
+  local uri=$1 serial=$2 manufacturer=$3 product_name=$4 name=$5
+  local rest uri_body uri_make uri_model uri_name
+  [[ $uri == "usb://"* && $uri == *"serial=$serial"* ]] || return 1
+  rest=${uri#*"serial=$serial"}
+  [[ -z $rest || $rest == [\&?]* ]] || return 1
+  uri_body=${uri#*"usb://"}
+  uri_body=${uri_body%%[?[:space:]]*}
+  [[ $uri_body == */* ]] || return 1
+  uri_make=$(urldecode "${uri_body%%/*}")
+  uri_model=$(urldecode "${uri_body#*/}")
+  if [[ -n $manufacturer && -n $product_name ]]; then
+    [[ ${uri_make,,} == "${manufacturer,,}" && ${uri_model,,} == "${product_name,,}" ]]
+  else
+    uri_name=$(tr -s ' ' <<<"${uri_make,,} ${uri_model,,}" | sed 's/^ //; s/ $//')
+    [[ $uri_name == "${name,,}" ]]
+  fi
 }
 
 escape_ere() {
@@ -152,31 +146,37 @@ escape_ere() {
 # Settings, where the user picks, whenever the match is not certain.
 # add_printer_queue <device-json> [<chosen-package>...]
 add_printer_queue() {
-  local device=$1 serial name model escaped_model uri="" ppd="" queue base line rest pkg queues
-  local drivers=() preferred=() others=() labels=() choice i
+  local device=$1 serial name path manufacturer="" product_name="" model escaped_model uri="" ppd="" line pkg
+  local matched_uris=() drivers=() preferred=() others=() labels=() choice i
   shift
   serial=$(jq -r '.key | split(":")[2:] | join(":")' <<<"$device")
   name=$(jq -r .name <<<"$device")
+  path=$(jq -r .path <<<"$device")
+  if [[ -n $path ]]; then
+    [[ -r $path/manufacturer ]] && manufacturer=$(tr -d '\0\r\n' <"$path/manufacturer" | sed 's/^ *//; s/ *$//')
+    [[ -r $path/product ]] && product_name=$(tr -d '\0\r\n' <"$path/product" | sed 's/^ *//; s/ *$//')
+  fi
   # The model is the first word with a digit after the maker's name: "EPSON
   # L380 Series" -> L380, "HP LaserJet MFP M28w" -> M28w. A name without one
   # is too vague to pick a driver by.
   model=$(awk '{for (i = 2; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$name")
 
   if [[ -n $serial ]]; then
-    # Whole, so serial X33 does not pick the printer whose serial is X33Q.
+    # Match both the whole serial and usb://<make>/<model>, and only auto-pick
+    # when a single USB URI matches (guarding against placeholder serials).
     while read -r _ line; do
-      [[ $line == *"serial=$serial"* ]] || continue
-      rest=${line#*"serial=$serial"}
-      if [[ -z $rest || $rest == [\&?]* ]]; then
-        uri=$line
-        break
+      if uri_matches_printer "$line" "$serial" "$manufacturer" "$product_name" "$name"; then
+        matched_uris+=("$line")
       fi
-    done < <(sudo lpinfo --include-schemes usb -v 2>/dev/null)
+    done < <(sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpinfo --include-schemes usb -v 2>/dev/null)
+    if ((${#matched_uris[@]} == 1)); then
+      uri=${matched_uris[0]}
+    fi
   fi
 
   if [[ -n $model ]]; then
     escaped_model=$(escape_ere "$model")
-    mapfile -t drivers < <(sudo lpinfo -m 2>/dev/null | grep -i -E "[^[:alnum:]]${escaped_model}([^[:alnum:]]|$)")
+    mapfile -t drivers < <(sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpinfo -m 2>/dev/null | grep -i -E "[^[:alnum:]]${escaped_model}([^[:alnum:]]|$)")
     for line in "${drivers[@]}"; do
       for pkg in "$@"; do
         if [[ ${line%% *} == *"$pkg"* ]]; then
@@ -207,46 +207,84 @@ add_printer_queue() {
     return 0
   fi
 
-  mkdir -p "$state_dir"
-  (
-    if ! flock -w 30 9; then
-      echo "Another printer setup is already running. Opening Print Settings to finish."
-      open_app system-config-printer
-      exit 0
-    fi
-    if ! queues=$(list_queues); then
-      echo "Couldn't read existing CUPS queues. Opening Print Settings to finish."
-      open_app system-config-printer
-      exit 0
-    fi
+  # Hold a system-wide lock across queue inspection and lpadmin, running both
+  # as root under the C locale with CUPS_SERVER unset so lpstat inspects the
+  # same local scheduler that lpadmin writes to and ASCII-folds queue names.
+  local cups_lock="${OMARCHY_CUPS_LOCK_FILE:-/run/lock/omarchy-cups.lock}"
+  local rc=0
+  sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C \
+    flock -E 10 -w 30 "$cups_lock" bash -c '
+      set -uo pipefail
+      name=$1 serial=$2 uri=$3 ppd=$4
 
-    # A queue of the same name for another printer (a second one of the same
-    # model) is left alone: this one is told apart by its serial.
-    base=$(tr -c 'A-Za-z0-9_-' '_' <<<"$name" | sed 's/_*$//')
-    queue=$base
-    line=$(queue_uri "$queue" "$queues")
-    if [[ -n $line && $line != "$uri" ]]; then
-      queue="${base}_$(tr -c 'A-Za-z0-9_-' '_' <<<"$serial" | sed 's/_*$//')"
-      line=$(queue_uri "$queue" "$queues")
-      if [[ -n $line && $line != "$uri" ]]; then
-        echo "A printer queue named $queue already belongs to another printer. Opening Print Settings to finish."
-        open_app system-config-printer
-        exit 0
+      status=0
+      queues=$(lpstat -v 2>&1) || status=$?
+      if ((status != 0)); then
+        if grep -qi "no destinations" <<<"$queues"; then
+          queues=""
+        else
+          exit 11
+        fi
       fi
-    fi
 
-    echo "Adding $name as $queue with $ppd"
-    if sudo lpadmin -p "$queue" -E -v "$uri" -m "$ppd"; then
-      # The first printer becomes the default, as it would on any other system.
-      if ! LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpstat -d 2>/dev/null | grep -q ':'; then
-        sudo lpadmin -d "$queue"
+      queue_uri() {
+        local LC_ALL=C
+        local want=${1,,} line rest q
+        while IFS= read -r line; do
+          [[ $line == "device for "*": "* ]] || continue
+          rest=${line#"device for "}
+          q=${rest%%": "*}
+          if [[ ${q,,} == "$want" ]]; then
+            printf "%s\n" "${rest#*": "}"
+            return 0
+          fi
+        done <<<"$2"
+      }
+
+      # A queue of the same name for another printer (a second one of the same
+      # model) is left alone: this one is told apart by its serial.
+      base=$(tr -c "A-Za-z0-9_-" "_" <<<"$name" | sed "s/_*$//")
+      queue=$base
+      existing=$(queue_uri "$queue" "$queues")
+      if [[ -n $existing && $existing != "$uri" ]]; then
+        queue="${base}_$(tr -c "A-Za-z0-9_-" "_" <<<"$serial" | sed "s/_*$//")"
+        existing=$(queue_uri "$queue" "$queues")
+        if [[ -n $existing && $existing != "$uri" ]]; then
+          echo "A printer queue named $queue already belongs to another printer. Opening Print Settings to finish."
+          exit 12
+        fi
       fi
-      echo "$name is ready to print."
-    else
-      echo "CUPS refused the queue. Opening Print Settings to finish."
-      open_app system-config-printer
-    fi
-  ) 9>"$state_dir/cups.lock"
+
+      echo "Adding $name as $queue with $ppd"
+      if lpadmin -p "$queue" -E -v "$uri" -m "$ppd"; then
+        # The first printer becomes the default, as it would on any other system.
+        if ! lpstat -d 2>/dev/null | grep -q ":"; then
+          lpadmin -d "$queue"
+        fi
+        echo "$name is ready to print."
+      else
+        exit 13
+      fi
+    ' _ "$name" "$serial" "$uri" "$ppd" || rc=$?
+
+  case $rc in
+  0) ;;
+  10)
+    echo "Another printer setup is already running. Opening Print Settings to finish."
+    open_app system-config-printer
+    ;;
+  11)
+    echo "Couldn't read existing CUPS queues. Opening Print Settings to finish."
+    open_app system-config-printer
+    ;;
+  12)
+    open_app system-config-printer
+    ;;
+  *)
+    echo "CUPS refused the queue. Opening Print Settings to finish."
+    open_app system-config-printer
+    ;;
+  esac
 }
 
 # SANE, gphoto2 and usbmuxd ship udev rules that let the logged-in user reach

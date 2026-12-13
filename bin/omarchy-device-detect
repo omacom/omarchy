@@ -217,6 +217,7 @@ check_passes() {
     else
       # Without a serial, match the usb://<make>/<model> URI to this printer.
       [[ -n $manufacturer && -n $product_name ]] || return 1
+      local LC_ALL=C
       local uri make model
       local want_make=${manufacturer,,} want_model=${product_name,,}
       while IFS= read -r line; do
