@@ -99,11 +99,14 @@ reset_entries() {
 # One core dump as systemd-coredump journals it. The UID must be this user's, or
 # the watcher discards it as somebody else's crash before anything under test.
 crash_entry() {
-  local comm="$1" exe="$2"
+  local comm="$1" exe="$2" cgroup="${3:-}" slice="${4:-}"
 
   jq -cn --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
+    --arg cgroup "$cgroup" --arg slice "$slice" \
     '{_UID: $uid, COREDUMP_COMM: $comm, COREDUMP_PID: "4242",
-      COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}' >>"$JOURNAL_ENTRIES"
+      COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}
+     + (if $cgroup != "" then {COREDUMP_CGROUP: $cgroup} else {} end)
+     + (if $slice != "" then {COREDUMP_SLICE: $slice} else {} end)' >>"$JOURNAL_ENTRIES"
 }
 
 # The stubbed journalctl ends after the entries, so the watcher's loop ends too.
@@ -476,3 +479,79 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+# Path, slice, and test-cache filters let users silence noisy test runners
+# without muting an entire basename like "test" globally.
+reset_entries
+crash_entry test /var/tmp/rx9-int/chk-9e7ca97f/mut-M21/zig/.zig-cache/o/295cd65c/test
+crash_entry test /usr/bin/test
+OMARCHY_CRASH_IGNORE_EXE='^/var/tmp/rx9-int/' run_watch
+! grep -Fq "/var/tmp/rx9-int/" "$NOTIFY_LOG" ||
+  fail "OMARCHY_CRASH_IGNORE_EXE suppresses crashes whose executable path matches" "$(cat "$NOTIFY_LOG")"
+grep -Fq "/usr/bin/test" "$NOTIFY_LOG" ||
+  fail "OMARCHY_CRASH_IGNORE_EXE still announces another binary sharing the same basename" "$(cat "$NOTIFY_LOG")"
+pass "OMARCHY_CRASH_IGNORE_EXE filters by executable path without muting the basename"
+
+# User slices sit inside COREDUMP_CGROUP while COREDUMP_SLICE holds only the
+# system user-<uid>.slice; matching slice components catches nested user slices
+# without matching unrelated scopes.
+reset_entries
+crash_entry test /var/tmp/rx9-int/chk-9e7ca97f/mut-M21/zig/.zig-cache/o/295cd65c/test \
+  "/user.slice/user-1000.slice/user@1000.service/app.slice/app-t3code.slice/app-t3code-agents.slice/app-t3code-agents-08111af5f78c.slice/t3code-acp-e77c4145.scope" \
+  "user-1000.slice"
+crash_entry nautilus /usr/bin/nautilus \
+  "/user.slice/user-1000.slice/user@1000.service/app.slice/app-Hyprland-nautilus-1234.scope" \
+  "user-1000.slice"
+OMARCHY_CRASH_IGNORE_SLICE='^app-t3code-agents\.slice$' run_watch
+! announced test ||
+  fail "OMARCHY_CRASH_IGNORE_SLICE suppresses crashes inside a matching user slice in COREDUMP_CGROUP" "$(cat "$NOTIFY_LOG")"
+announced nautilus ||
+  fail "OMARCHY_CRASH_IGNORE_SLICE leaves crashes in other slices announcing" "$(cat "$NOTIFY_LOG")"
+pass "OMARCHY_CRASH_IGNORE_SLICE matches user slice components from COREDUMP_CGROUP"
+
+# When COREDUMP_CGROUP has no slice component, fall back to COREDUMP_SLICE.
+reset_entries
+crash_entry test /usr/local/bin/test "" "background-tests.slice"
+OMARCHY_CRASH_IGNORE_SLICE='^background-tests\.slice$' run_watch
+! announced test ||
+  fail "OMARCHY_CRASH_IGNORE_SLICE falls back to COREDUMP_SLICE when COREDUMP_CGROUP is absent" "$(cat "$NOTIFY_LOG")"
+pass "OMARCHY_CRASH_IGNORE_SLICE falls back to COREDUMP_SLICE"
+
+# Opt-in test-cache filtering suppresses known build/test cache executables
+# (such as .zig-cache or Cargo target/debug/deps) while leaving installed
+# binaries alone, and stays off unless explicitly enabled.
+reset_entries
+crash_entry test /var/tmp/rx9-int/chk-9e7ca97f/mut-M21/zig/.zig-cache/o/295cd65c/test
+crash_entry app-test /home/eugene/proj/target/debug/deps/app-deadbeef
+crash_entry test /usr/bin/test
+OMARCHY_CRASH_IGNORE_TEST_CACHE=1 run_watch
+! grep -Fq "/.zig-cache/" "$NOTIFY_LOG" ||
+  fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 suppresses .zig-cache test binaries" "$(cat "$NOTIFY_LOG")"
+! announced app-test ||
+  fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 suppresses Cargo target/debug/deps test binaries" "$(cat "$NOTIFY_LOG")"
+grep -Fq "/usr/bin/test" "$NOTIFY_LOG" ||
+  fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 leaves installed binaries announcing" "$(cat "$NOTIFY_LOG")"
+pass "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 suppresses test-cache binaries without muting installed ones"
+
+reset_entries
+crash_entry test /var/tmp/rx9-int/chk-9e7ca97f/mut-M21/zig/.zig-cache/o/295cd65c/test
+OMARCHY_CRASH_IGNORE_TEST_CACHE=0 run_watch
+announced test ||
+  fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=0 does not suppress crashes" "$(cat "$NOTIFY_LOG")"
+pass "OMARCHY_CRASH_IGNORE_TEST_CACHE stays off when set to 0"
+
+reset_entries
+crash_entry test /var/tmp/custom-cache/run-1/test
+OMARCHY_CRASH_IGNORE_TEST_CACHE=1 OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN='/custom-cache/' run_watch
+! announced test ||
+  fail "OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN overrides the default test-cache regex" "$(cat "$NOTIFY_LOG")"
+pass "OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN overrides the default test-cache regex"
+
+# A malformed filter regex must neither abort the watcher nor silence crashes.
+reset_entries
+crash_entry nautilus /usr/bin/nautilus \
+  "/user.slice/user-1000.slice/user@1000.service/app.slice/app-Hyprland-nautilus-1234.scope"
+OMARCHY_CRASH_IGNORE_EXE='[' OMARCHY_CRASH_IGNORE_SLICE='[' run_watch
+announced nautilus ||
+  fail "malformed filter regexes fail open rather than silencing crashes or aborting the watcher" "$(cat "$NOTIFY_LOG")"
+pass "malformed filter regexes neither crash the watcher nor silence notifications"
