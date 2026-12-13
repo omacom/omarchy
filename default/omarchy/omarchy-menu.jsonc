@@ -194,7 +194,7 @@
 
   // Setup
   "setup.default": {"icon":"","label":"Defaults","aliases":["default","defaults"]},
-  "setup.default.browser": {"icon":"","label":"Browser","title":"Default Browser"},
+  "setup.default.browser": {"icon":"","label":"Browser","title":"Default Browser","provider":"browsers"},
   "setup.default.browser.chromium": {"icon":"","label":"Chromium","checked":"[[ \"$(omarchy-default-browser)\" == \"chromium\" ]]","action":"omarchy-default-browser chromium"},
   "setup.default.browser.chrome": {"icon":"󰊯","label":"Chrome","checked":"[[ \"$(omarchy-default-browser)\" == \"chrome\" ]]","action":"omarchy-default-browser chrome"},
   "setup.default.browser.brave": {"icon":"󰖟","label":"Brave","checked":"[[ \"$(omarchy-default-browser)\" == \"brave\" ]]","action":"omarchy-default-browser brave"},

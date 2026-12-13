@@ -1,13 +1,95 @@
 #!/bin/bash
 
 # omarchy:summary=Set the default browser for Omarchy and XDG handlers
-# omarchy:args=[chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird]
-# omarchy:examples=omarchy default browser firefox | omarchy default browser brave
+# omarchy:args=[chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|<custom-browser>|list]
+# omarchy:examples=omarchy default browser firefox | omarchy default browser brave | omarchy default browser list
 
 installing=false
 if [[ ${1:-} == "--install" ]]; then
   installing=true
   shift
+fi
+
+if [[ ${1:-} == "list" || ${1:-} == "--list" ]]; then
+  IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  declare -A seen_ids
+  seen_ids["omarchy-browser.desktop"]=1
+  seen_ids["chromium.desktop"]=1
+  seen_ids["google-chrome.desktop"]=1
+  seen_ids["brave-browser.desktop"]=1
+  seen_ids["brave-origin.desktop"]=1
+  seen_ids["microsoft-edge.desktop"]=1
+  seen_ids["firefox.desktop"]=1
+  seen_ids["zen.desktop"]=1
+  seen_ids["org.ladybird.Ladybird.desktop"]=1
+
+  for data_dir in "${data_dirs[@]}"; do
+    [[ -d $data_dir/applications ]] || continue
+    shopt -s nullglob
+    for desktop_file in "$data_dir/applications/"*.desktop; do
+      id=$(basename "$desktop_file")
+      [[ -n ${seen_ids["$id"]:-} ]] && continue
+      seen_ids["$id"]=1
+
+      name=""
+      exec_val=""
+      type_val=""
+      nodisplay="false"
+      hidden="false"
+      categories=""
+      mimetypes=""
+      in_entry=false
+
+      while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        if [[ $line == "[Desktop Entry]"* ]]; then
+          in_entry=true
+          continue
+        elif [[ $line == "["* ]]; then
+          in_entry=false
+          continue
+        fi
+        $in_entry || continue
+
+        if [[ -z $name && $line == Name=* ]]; then
+          name=${line#Name=}
+        elif [[ -z $exec_val && $line == Exec=* ]]; then
+          exec_val=${line#Exec=}
+        elif [[ -z $type_val && $line == Type=* ]]; then
+          type_val=${line#Type=}
+        elif [[ $line == NoDisplay=true* ]]; then
+          nodisplay="true"
+        elif [[ $line == Hidden=true* ]]; then
+          hidden="true"
+        elif [[ -z $categories && $line == Categories=* ]]; then
+          categories=${line#Categories=}
+        elif [[ -z $mimetypes && $line == MimeType=* ]]; then
+          mimetypes=${line#MimeType=}
+        fi
+      done <"$desktop_file"
+
+      [[ $type_val == "Application" || -z $type_val ]] || continue
+      [[ $nodisplay == "true" || $hidden == "true" ]] && continue
+      [[ $categories == *WebBrowser* || $mimetypes == *x-scheme-handler/http* || $mimetypes == *x-scheme-handler/https* ]] || continue
+      [[ -z $name || -z $exec_val ]] && continue
+
+      if [[ $exec_val == \"*\"* ]]; then
+        cmd=${exec_val#\"}
+        cmd=${cmd%%\"*}
+      elif [[ $exec_val == \'*\'* ]]; then
+        cmd=${exec_val#\'}
+        cmd=${cmd%%\'*}
+      else
+        cmd=${exec_val%% *}
+      fi
+
+      [[ -n $cmd ]] && omarchy-cmd-present "$cmd" || continue
+
+      printf '%s\t%s\n' "$name" "$id"
+    done
+    shopt -u nullglob
+  done | sort -f -k1,1
+  exit 0
 fi
 
 if (($# == 0)); then
@@ -36,18 +118,156 @@ firefox) browser="firefox"; command="firefox"; desktop_id="firefox.desktop"; nam
 zen) browser="zen"; command="zen-browser"; desktop_id="zen.desktop"; name="Zen"; glyph=󰖟 ;;
 ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladybird.desktop"; name="Ladybird"; glyph= ;;
 *)
-  echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
-  exit 1
+  target="$1"
+  desktop_id=""
+  desktop_file=""
+  name=""
+  command=""
+  glyph=󰖟
+
+  IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+
+  resolve_effective_entry() {
+    local id="$1" d
+    for d in "${data_dirs[@]}"; do
+      if [[ -f $d/applications/$id ]]; then
+        echo "$d/applications/$id"
+        return 0
+      fi
+    done
+    return 1
+  }
+
+  if [[ -f $target ]]; then
+    cand_id=$(basename "$target")
+    if effective=$(resolve_effective_entry "$cand_id"); then
+      desktop_id="$cand_id"
+      desktop_file="$effective"
+    else
+      echo "omarchy-default-browser: '$target' is not in an XDG applications directory" >&2
+      exit 1
+    fi
+  else
+    target_id="$target"
+    [[ $target_id != *.desktop ]] && target_id="$target_id.desktop"
+    if effective=$(resolve_effective_entry "$target_id"); then
+      desktop_id="$target_id"
+      desktop_file="$effective"
+    fi
+  fi
+
+  if [[ -z $desktop_file ]]; then
+    declare -A seen_lookup
+    target_lower=$(tr '[:upper:]' '[:lower:]' <<<"$target")
+    target_pattern=${target_lower//'['/'\['}
+    target_pattern=${target_pattern//']'/'\]'}
+    target_pattern=${target_pattern//'*'/'\*'}
+    target_pattern=${target_pattern//'?'/'\?'}
+    for data_dir in "${data_dirs[@]}"; do
+      [[ -d $data_dir/applications ]] || continue
+      shopt -s nullglob
+      for file in "$data_dir/applications/"*.desktop; do
+        fid=$(basename "$file")
+        [[ -n ${seen_lookup[$fid]:-} ]] && continue
+        seen_lookup[$fid]=1
+
+        fid_base=${fid%.desktop}
+        fid_lower=$(tr '[:upper:]' '[:lower:]' <<<"$fid_base")
+        if [[ $fid_lower == $target_pattern ]]; then
+          desktop_file="$file"
+          desktop_id="$fid"
+          break 2
+        fi
+
+        dname=""
+        while IFS= read -r line || [[ -n $line ]]; do
+          line=${line%$'\r'}
+          if [[ $line == Name=* ]]; then
+            dname=${line#Name=}
+            break
+          fi
+        done <"$file"
+
+        dname_lower=$(tr '[:upper:]' '[:lower:]' <<<"$dname")
+        if [[ -n $dname && $dname_lower == $target_pattern ]]; then
+          desktop_file="$file"
+          desktop_id="$fid"
+          name="$dname"
+          break 2
+        fi
+      done
+      shopt -u nullglob
+    done
+  fi
+
+  if [[ -n $desktop_file && -r $desktop_file ]]; then
+    exec_val=""
+    categories=""
+    mimetypes=""
+    in_entry=false
+
+    while IFS= read -r line || [[ -n $line ]]; do
+      line=${line%$'\r'}
+      if [[ $line == "[Desktop Entry]"* ]]; then
+        in_entry=true
+        continue
+      elif [[ $line == "["* ]]; then
+        in_entry=false
+        continue
+      fi
+      $in_entry || continue
+
+      if [[ -z $name && $line == Name=* ]]; then
+        name=${line#Name=}
+      elif [[ -z $exec_val && $line == Exec=* ]]; then
+        exec_val=${line#Exec=}
+      elif [[ -z $categories && $line == Categories=* ]]; then
+        categories=${line#Categories=}
+      elif [[ -z $mimetypes && $line == MimeType=* ]]; then
+        mimetypes=${line#MimeType=}
+      fi
+    done <"$desktop_file"
+
+    if [[ $desktop_id != "omarchy-browser.desktop" ]] && \
+       [[ $categories == *WebBrowser* || $mimetypes == *x-scheme-handler/http* || $mimetypes == *x-scheme-handler/https* ]]; then
+      if [[ $exec_val == \"*\"* ]]; then
+        command=${exec_val#\"}
+        command=${command%%\"*}
+      elif [[ $exec_val == \'*\'* ]]; then
+        command=${exec_val#\'}
+        command=${command%%\'*}
+      else
+        command=${exec_val%% *}
+      fi
+
+      [[ -z $name ]] && name=${desktop_id%.desktop}
+      browser="$desktop_id"
+    else
+      echo "omarchy-default-browser: '$desktop_id' is not a recognized web browser" >&2
+      exit 1
+    fi
+  else
+    echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|<custom-browser>>" >&2
+    exit 1
+  fi
   ;;
 esac
 
 if omarchy-cmd-missing "$command"; then
-  if [[ $installing == "false" ]]; then
-    exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
-  else
-    omarchy-install-browser "$browser" || exit 1
-  fi
-elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" ]] && ! omarchy-install-browser-extensions --check "$browser"; then
+  case "$browser" in
+  chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird)
+    if [[ $installing == "false" ]]; then
+      exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
+    else
+      omarchy-install-browser "$browser" || exit 1
+    fi
+    ;;
+  *)
+    echo "omarchy-default-browser: command '$command' is not installed" >&2
+    exit 1
+    ;;
+  esac
+elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" && $browser != $desktop_id ]] && ! omarchy-install-browser-extensions --check "$browser"; then
   # The bundled extensions reach each browser through copies taken at setup,
   # which go stale when an extension or its id changes. Chrome's copy is a
   # root-owned policy, so repair it where a sudo prompt can be answered.
