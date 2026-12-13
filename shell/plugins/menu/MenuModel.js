@@ -385,9 +385,10 @@ function altVariantIds(items, itemOrder) {
   return ids
 }
 
-function isVisible(items, itemOrder, whenResults, entry, depth) {
+function isVisible(items, itemOrder, whenResults, entry, organization, depth) {
   if (!entry) return false
   if (entry.when && whenResults && whenResults[entry.id] === false) return false
+  if (organization && isHidden(items, organization, entry.id)) return false
   if (entry.kind !== "menu" && entry.kind !== "link") return true
   if (entry.provider) return true
 
@@ -398,7 +399,7 @@ function isVisible(items, itemOrder, whenResults, entry, depth) {
   var order = Array.isArray(itemOrder) ? itemOrder : []
   for (var i = 0; i < order.length; i++) {
     var child = item(items, order[i])
-    if (child && child.parent === target && isVisible(items, itemOrder, whenResults, child, guard + 1)) return true
+    if (child && child.parent === target && isVisible(items, itemOrder, whenResults, child, organization, guard + 1)) return true
   }
 
   return false
@@ -407,8 +408,8 @@ function isVisible(items, itemOrder, whenResults, entry, depth) {
 // A `disabled:` row stays listed but goes dim and unselectable. The
 // Install submenus use it so software already on the machine reads as
 // installed rather than disappearing from the list it was installed from.
-function isDisabled(disabledResults, entry) {
-  if (!entry || !entry.disabled) return false
+function isDisabled(disabledResults, entry, organizing) {
+  if (organizing || !entry || !entry.disabled) return false
   return !!(disabledResults && disabledResults[entry.id])
 }
 
@@ -521,11 +522,11 @@ function searchScore(items, entry, query) {
   return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order
 }
 
-function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section) {
+function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section, organizing) {
   var target = entry.kind === "link" ? entry.target : entry.id
   return {
     itemId: entry.id,
-    disabled: isDisabled(disabledResults, entry),
+    disabled: isDisabled(disabledResults, entry, organizing),
     kind: entry.kind,
     icon: entry.icon,
     iconFont: entry.iconFont || "",

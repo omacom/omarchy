@@ -177,6 +177,11 @@ assert(!menu.isVisible(visibilityItems, visibilityOrder, { 'hardware.laptop': fa
 assert(menu.isVisible(visibilityItems, visibilityOrder, { 'hardware.laptop': true }, visibilityItems.hardware), 'menu shows a submenu with a visible child')
 assert(!menu.isVisible(visibilityItems, visibilityOrder, { 'nested.branch.leaf': false }, visibilityItems.nested), 'menu hides recursively empty submenus')
 assert(menu.isVisible(visibilityItems, visibilityOrder, {}, visibilityItems.dynamic), 'menu keeps provider-backed submenus visible')
+const hiddenLeaf = menu.organize(emptyOrganization, 'nested.branch.leaf', 'hide')
+assert(!menu.isVisible(visibilityItems, visibilityOrder, {}, visibilityItems.nested, hiddenLeaf), 'hiding the last leaf hides every empty ancestor')
+assert(menu.isVisible(visibilityItems, visibilityOrder, {}, visibilityItems.nested, menu.organize(hiddenLeaf, 'nested.branch.leaf', 'hide')), 'restoring the leaf brings its ancestors back')
+const hiddenTool = menu.organize(emptyOrganization, 'tools.omp', 'hide')
+assert(!menu.isVisible(organizationItems, Object.keys(organizationItems), {}, organizationItems.link, hiddenTool), 'links to an emptied submenu disappear too')
 
 // `disabled:` is the softer guard: the row stays listed and only loses the
 // cursor, which is how an already-installed app keeps its place in Install.
@@ -205,6 +210,10 @@ assert(
   menu.displayRow({ 'install.browser.zen': installed }, ['install.browser.zen'], {}, { 'install.browser.zen': true }, installed, '', 0).disabled,
   'menu display rows carry their disabled state'
 )
+const installedResults = { [installed.id]: true }
+const editable = menu.displayRow({ [installed.id]: installed }, [installed.id], {}, installedResults, installed, '', 0, '', true)
+assert(!menu.isDisabled(installedResults, installed, true) && !editable.disabled, 'the organizer can select a disabled install action')
+assertEqual(editable.label, 'Zen ✓', 'organizing preserves the installed marker')
 
 const entry = merged.items['style.theme']
 assert(menu.matchesQuery(entry, 'theme', true), 'menu matches labels and aliases')

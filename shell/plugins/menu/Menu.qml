@@ -613,8 +613,7 @@ Item {
   // submenus are also hidden when none of their descendants are visible;
   // provider-backed menus stay visible because their rows load on demand.
   function isVisible(entry) {
-    if (!root.organizing && entry && MenuModel.isHidden(root.items, root.organization, entry.id)) return false
-    return MenuModel.isVisible(root.items, root.itemOrder, root.whenResults, entry)
+    return MenuModel.isVisible(root.items, root.itemOrder, root.whenResults, entry, root.organizing ? null : root.organization)
   }
 
   // Label with the ✓ marker baked in when `checked:` or `disabled:` evaluated
@@ -643,15 +642,12 @@ Item {
     return MenuModel.descriptionTextMatches(query, text)
   }
 
-  // Rows whose `disabled:` evaluated truthy stay listed but dimmed, and the
-  // cursor steps over them.
+  // A disabled action can't run, but its layout can still be edited.
   function isDisabled(entry) {
-    return MenuModel.isDisabled(root.disabledResults, entry)
+    return MenuModel.isDisabled(root.disabledResults, entry, root.organizing)
   }
 
-  // A disabled row earns its place in the submenu it belongs to, where the
-  // list around it is the point. Search is a list of what you can do, so it
-  // leaves them out.
+  // Normal search lists only actions the user can take.
   function matchesQuery(entry, query) {
     return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry))
   }
@@ -661,7 +657,7 @@ Item {
   }
 
   function displayRow(entry, detail, score, section) {
-    return MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score, section)
+    return MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score, section, root.organizing)
   }
 
   function rowSelectable(index) {
@@ -809,9 +805,7 @@ Item {
       var entry = root.item(ids[i])
       if (!root.organizing && (!entry || entry.providerMenu || !root.isVisible(entry) || root.isDisabled(entry))) continue
       if (!entry) entry = MenuModel.normalizeItem(ids[i], {})
-      var row = root.displayRow(entry, root.parentPathFor(entry.id), i)
-      row.disabled = false
-      rows.push(row)
+      rows.push(root.displayRow(entry, root.parentPathFor(entry.id), i))
     }
     return rows
   }
