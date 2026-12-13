@@ -28,10 +28,26 @@ as_root() {
 # $OMARCHY_PATH trees but leaves /usr/bin untouched.
 fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
 
+# The sudo dialog's lines go first in sudo's stack: they only act when sudo
+# has no terminal, where a fingerprint wait is invisible. A stack that has our
+# lines above theirs, set up before the dialog or by an earlier version of this
+# script, is moved back below them first.
+fprintd_line="auth      sufficient pam_fprintd.so"
+dialog_end="omarchy-sudo-dialog-auth refused"
+
 # Configure sudo
+if grep -qF "$dialog_end" /etc/pam.d/sudo && grep -q pam_fprintd.so /etc/pam.d/sudo &&
+  ! sed -n "\#$dialog_end#,\$p" /etc/pam.d/sudo | grep -q pam_fprintd.so; then
+  echo "Moving fingerprint authentication below the sudo dialog..."
+  as_root sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' /etc/pam.d/sudo
+fi
 if ! grep -q pam_fprintd.so /etc/pam.d/sudo; then
   echo "Configuring sudo for fingerprint authentication..."
-  as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/sudo
+  if grep -qF "$dialog_end" /etc/pam.d/sudo; then
+    as_root sed -i "/$dialog_end/a $fprintd_line" /etc/pam.d/sudo
+  else
+    as_root sed -i "1i $fprintd_line" /etc/pam.d/sudo
+  fi
 fi
 if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
   echo "Adding clamshell gate to sudo..."

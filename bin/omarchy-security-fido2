@@ -20,10 +20,26 @@ check_fido2_hardware() {
 }
 
 setup_pam_config() {
+  # The sudo dialog's lines go first in sudo's stack: they only act when sudo
+  # has no terminal, where a key's touch cue is invisible. A stack that has the
+  # key's line above theirs, set up before the dialog or by an earlier version
+  # of this script, is moved back below them first.
+  u2f_line="auth    sufficient pam_u2f.so cue authfile=/etc/fido2/fido2"
+  dialog_end="omarchy-sudo-dialog-auth refused"
+
   # Configure sudo
+  if grep -qF "$dialog_end" /etc/pam.d/sudo && grep -q pam_u2f.so /etc/pam.d/sudo &&
+    ! sed -n "\#$dialog_end#,\$p" /etc/pam.d/sudo | grep -q pam_u2f.so; then
+    echo "Moving FIDO2 authentication below the sudo dialog..."
+    sudo sed -i '/pam_u2f\.so/d' /etc/pam.d/sudo
+  fi
   if ! grep -q pam_u2f.so /etc/pam.d/sudo; then
     echo "Configuring sudo for FIDO2 authentication..."
-    sudo sed -i '1i auth    sufficient pam_u2f.so cue authfile=/etc/fido2/fido2' /etc/pam.d/sudo
+    if grep -qF "$dialog_end" /etc/pam.d/sudo; then
+      sudo sed -i "/$dialog_end/a $u2f_line" /etc/pam.d/sudo
+    else
+      sudo sed -i "1i $u2f_line" /etc/pam.d/sudo
+    fi
   fi
 
   # Configure polkit

@@ -715,6 +715,10 @@
   "setup.security.passwordless-sudo": {
     "label": "Passwordless Sudo"
   },
+  "setup.security.sudo-dialog": {
+    "label": "Sudo Dialog",
+    "description": "Let a sudo without a terminal ask in a dialog instead of waiting on a prompt it can't show"
+  },
   "setup.security.passwordless-login": {
     "label": "Passwordless Login"
   },
@@ -1201,6 +1205,9 @@
   },
   "remove.security.sudoless-docker": {
     "label": "Sudoless Docker"
+  },
+  "remove.security.sudo-dialog": {
+    "label": "Sudo Dialog"
   },
   "remove.ai.desktop.hermes": {
     "label": "Hermes Desktop"
