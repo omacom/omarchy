@@ -1648,6 +1648,23 @@ PY
     fail "recover must register a completed parked add and restore the previous live account" "$recovered_add"
   omarchy-agent-account-remove agy third </dev/null >/dev/null
 
+  # If capture() already saved the new token and restored the previous live
+  # account before dying prior to deleting .omarchy-parked-login, recover must
+  # preserve the pending token instead of overwriting it with the live account.
+  partial_capture=$(omarchy-agent-account-state begin agy Third "$dead_add_pid")
+  omarchy-agent-account-state park agy "$partial_capture" add
+  cp "$partial_capture/.omarchy-parked-login" "$test_tmp/parked-copy.json"
+  OMARCHY_TEST_LOGIN_UUID=agy-3 OMARCHY_TEST_LOGIN_EMAIL=third@example.com agy acp --login >/dev/null
+  omarchy-agent-account-state capture agy "$partial_capture"
+  cp "$test_tmp/parked-copy.json" "$partial_capture/.omarchy-parked-login"
+  recovered_partial=$(omarchy-agent-account-state recover agy)
+  [[ $(jq -r '.[0].id' <<<"$recovered_partial") == "third" && $(jq -r '.[0].email' <<<"$recovered_partial") == "third@example.com" ]] &&
+    agy_live_has "at-agy-1-refreshed" &&
+    grep -q '"access_token":"at-agy-3"' "$accounts/agy/third/antigravity-oauth-token" &&
+    [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "recover must preserve an already-saved pending token when .omarchy-parked-login remains" "$recovered_partial"
+  omarchy-agent-account-remove agy third </dev/null >/dev/null
+
   crashed_reauth=$(omarchy-agent-account-state begin agy "" "$dead_add_pid")
   omarchy-agent-account-state park agy "$crashed_reauth" reauth
   OMARCHY_TEST_LOGIN_UUID=agy-4 OMARCHY_TEST_LOGIN_EMAIL=fourth@example.com agy acp --login >/dev/null

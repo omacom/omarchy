@@ -1274,13 +1274,13 @@ def unpark_locked(provider: str, pending: Path, save_fresh: bool = False, then: 
     if has_live_parked_login(provider, exclude=pending):
       raise AccountError(f"Another {PROVIDERS[provider]['name']} sign-in is in progress. Finish or cancel it first.")
     refuse_live_holders(provider, then)
-  primary = primary_home(provider)
-  fresh = adapter.read(primary) if save_fresh else None
-  if fresh is not None:
-    adapter.write(pending, fresh)
   parked = read_json(pending / PARKED_LOGIN)
   if not isinstance(parked, dict) or "blob" not in parked:
     return
+  primary = primary_home(provider)
+  fresh = adapter.read(primary) if (save_fresh and not adapter.has_login(pending)) else None
+  if fresh is not None:
+    adapter.write(pending, fresh)
   if parked["blob"] is not None:
     adapter.write(primary, parked["blob"])
   elif fresh is not None or adapter.has_login(primary):
