@@ -10,6 +10,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "agents", "notifications"))
+from agent_previews import antigravity_reply, preview_text
+
 names = {
   "agy": "Antigravity", "claude": "Claude", "codex": "Codex", "copilot": "Copilot",
   "crush": "Crush", "cursor-agent": "Cursor", "devin": "Devin", "grok": "Grok",
@@ -38,23 +41,6 @@ def focus_action():
   return []
 
 
-def antigravity_reply(data):
-  # Stop omits the reply. Read only the final record of this conversation,
-  # never a previous turn, tool output, or the model's thinking field.
-  conversation = data.get("conversationId", "")
-  if not re.fullmatch(r"[0-9a-f-]{36}", conversation):
-    return
-  path = Path.home() / ".gemini/antigravity-cli/brain" / conversation / ".system_generated/logs/transcript.jsonl"
-  if not path.is_file() or path.resolve() != path:
-    return
-  with path.open("rb") as stream:
-    stream.seek(max(0, path.stat().st_size - 65536))
-    record = json.loads(stream.read(65536).rstrip().rsplit(b"\n", 1)[-1])
-  if (record.get("type") == "PLANNER_RESPONSE" and record.get("source") == "MODEL"
-      and record.get("status") == "DONE" and not record.get("tool_calls")):
-    return record.get("content")
-
-
 def notify(agent, event, data):
   if data.get("agent_id") or data.get("fullyIdle") is False:
     return
@@ -69,10 +55,7 @@ def notify(agent, event, data):
     title = f"{names[agent]} finished"
     detail = data.get("last_assistant_message") or data.get("lastAssistantMessage")
     if agent == "agy" and not detail:
-      try:
-        detail = antigravity_reply(data)
-      except (OSError, ValueError):
-        pass
+      detail = antigravity_reply(data.get("conversationId"))
   else:
     lifetime = ["--sticky"]
     title = f"{names[agent]} needs your input"
@@ -91,9 +74,7 @@ def notify(agent, event, data):
     title += f" in {folder}"
 
   # The preview is plain text, never an action, a raw command or a transcript.
-  body = " ".join((detail or "").replace("\0", "").split())
-  if len(body) > 180:
-    body = body[:179].rstrip() + "…"
+  body = preview_text(detail)
 
   # Herdr delivers the notification on the attached desktop, even for
   # remote panes. Metadata values are limited to 80 characters each.

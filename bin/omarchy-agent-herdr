@@ -13,6 +13,9 @@ import sys
 import time
 from uuid import UUID
 
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "agents", "notifications"))
+from agent_previews import antigravity_reply, preview_text
+
 
 def herdr(*args, machine=""):
   return json.loads(subprocess.check_output(
@@ -38,7 +41,8 @@ def match(machine, labels):
   # idle pane with fresh completion metadata when no unseen pane matches.
   unseen = [p for p in panes if p["agent_status"] == state]
   if not unseen and agent["done"]:
-    panes = [p for p in panes if p["agent_status"] == "idle" and (p.get("tokens") or {}).get("omarchy_event") == "done"]
+    panes = [p for p in panes if p["agent_status"] == "idle" and
+             ((p.get("tokens") or {}).get("omarchy_event") == "done" or local_reply(machine, p))]
   else:
     panes = unseen
   event = "done" if agent["done"] else "input"
@@ -92,8 +96,21 @@ def codex_reply(pane):
     age = time.time() - datetime.fromisoformat(record["timestamp"]).timestamp()
     if not 0 <= age <= 15:
       return ""
-    body = " ".join((payload.get("last_agent_message") or "").replace("\0", "").split())
-    return body[:179].rstrip() + "…" if len(body) > 180 else body
+    return preview_text(payload.get("last_agent_message"))
+  return ""
+
+
+def local_reply(machine, pane):
+  if machine:
+    return ""
+  session = pane.get("agent_session") or {}
+  if agent["id"] == "agy" and session.get("kind") == "id":
+    return antigravity_reply(session.get("value"))
+  if agent["id"] == "codex":
+    try:
+      return codex_reply(pane)
+    except (OSError, ValueError, KeyError, OverflowError):
+      return ""
   return ""
 
 
@@ -101,12 +118,9 @@ def preview(machine, pane):
   tokens = pane.get("tokens") or {}
   if tokens.get("omarchy_preview") and tokens.get("omarchy_event") == ("done" if agent["done"] else "input"):
     return "".join(tokens.get("omarchy_preview" + suffix, "") for suffix in ("", "2", "3"))[:180]
-  if not machine and agent["id"] == "codex" and agent["done"]:
-    try:
-      return codex_reply(pane)
-    except (OSError, ValueError, KeyError, OverflowError):
-      return ""
-  if agent["id"] == "agy" and not agent["done"]:
+  if agent["done"]:
+    return local_reply(machine, pane)
+  if agent["id"] == "agy":
     # Antigravity has no permission hook. Use the detected dialog type
     # without copying commands or terminal contents into the notification.
     try:

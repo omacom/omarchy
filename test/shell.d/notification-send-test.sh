@@ -154,6 +154,13 @@ JSON
   jq '.result.snapshot.agents[0] |= (.agent_status="idle" | .tokens={omarchy_event:"done",omarchy_preview:"Late reply"})' "$HOME/local" >"$HOME/late"
   omarchy-agent-herdr lookup "$event" | jq -e '.body == "Late reply" and .pane == "wA:p2"' >/dev/null || fail "late Codex hook survives a seen completion"
 
+  # No hook metadata. Only the exact local Antigravity session can supply the reply.
+  jq --arg id "$conversation" '.result.snapshot.agents[0] |= (.agent="agy" | .agent_status="done" | .agent_session={kind:"id",value:$id})' "$HOME/snapshot" >"$HOME/local"
+  echo '{"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","content":"Updated h2.","thinking":"private"}' >>"$logs/transcript.jsonl"
+  omarchy-agent-herdr lookup "${event/codex/agy}" | jq -e '.body == "Updated h2."' >/dev/null || fail "Herdr recovers the Antigravity reply"
+  touch -d '1 minute ago' "$logs/transcript.jsonl"
+  omarchy-agent-herdr lookup "${event/codex/agy}" | jq -e '.body == ""' >/dev/null || fail "stale Antigravity answers stay out of notifications"
+
   export CODEX_HOME="$HOME/.codex"
   session=019b76da-a800-7000-8000-000000000001
   dir="$CODEX_HOME/sessions/$(date -d @1767225600 +%Y/%m/%d)"
