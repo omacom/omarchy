@@ -25,6 +25,8 @@ defaults, so overrides go here:
 - If `hyprctl configerrors` reports errors, address them and rerun validation until clean or until a real blocker is identified
 - Use `omarchy refresh hyprland` to reset the Lua config files to defaults
 
+Verify a saved edit with a query that shows its effect. Use `omarchy menu keybindings --print` for binding actions, `hyprctl getoption input:kb_layout` for a runtime option, or `hyprctl monitors all` for displays. Use read-only queries for verification because `keyword`, mutating `eval`, and `dispatch` can change the session independently of the saved file. If the relevant device or app is unavailable, report what the saved config passes and which live check remains.
+
 The two `.conf` files are read by separate processes, so `hyprctl` neither
 applies nor validates them:
 - `hyprsunset.conf` (night light): apply changes with `omarchy restart hyprsunset`; reset with `omarchy refresh hyprsunset`
@@ -117,6 +119,8 @@ hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "auto", scale =
 ```
 
 List monitors and supported modes: `hyprctl monitors all`
+
+For a readability adjustment, use `omarchy display text size <size>` when only text should grow, or `omarchy hyprland monitor scaling --monitor <name> up` for a supported step up in whole-display scale. Run the chosen command without a value to read the old setting first and verify the new value afterward.
 
 ## Window Rules
 

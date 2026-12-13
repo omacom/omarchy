@@ -53,7 +53,10 @@ omarchy network speedtest [down|up]
 omarchy bluetooth power <on|off|toggle>
 omarchy audio output switch                  # Next output, keeping mute
 omarchy audio input mute
-omarchy restart audio|bluetooth|wifi|trackpad   # When one gets stuck
+omarchy restart audio                        # Restarts audio services and interrupts playback
+omarchy restart bluetooth                    # Unblocks Bluetooth via rfkill
+omarchy restart wifi                         # Re-enables Wi-Fi and may drop the current connection
+omarchy restart trackpad                     # Rebinds supported drivers with sudo and can briefly interrupt input
 ```
 
 ## Security

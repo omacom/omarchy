@@ -38,6 +38,8 @@ Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make
 
 For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` with a reason for its dialog when it is not. Do not wrap commands that already manage privilege elevation themselves.
 
+Run lock, logout, shutdown, reboot, firmware reboot, or a Tiny switch that reboots only when the user authorizes the interruption. Use `omarchy system tiny status` for diagnosis.
+
 **For end-user customization tasks, NEVER modify anything in `/usr/share/omarchy/`** - but READING is safe and encouraged.
 
 This directory is owned by the omarchy package. Any local changes will be
@@ -238,12 +240,14 @@ omarchy refresh hyprland
 omarchy update                  # Full system update
 omarchy version                 # Show Omarchy version
 omarchy-debug --no-sudo --print # Debug info (ALWAYS use these flags)
-omarchy system lock             # Lock screen
+omarchy system lock             # Lock screen, or log out when running Tiny
 omarchy system shutdown         # Shutdown
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
 omarchy system firmware         # Reboot into the BIOS/UEFI setup
-omarchy system tiny on          # Reboot into Tiny (until: omarchy system tiny off)
+omarchy system tiny status      # Read whether Tiny is active or armed
+omarchy system tiny on          # Enable Tiny and reboot immediately
+omarchy system tiny off         # Disable Tiny and reboot if Tiny is active
 ```
 
 **IMPORTANT:** Always run `omarchy-debug` with `--no-sudo --print` flags to avoid interactive sudo prompts that will hang the terminal.
