@@ -11,6 +11,12 @@ assertEqual(idle.secondsFromConfig('42.9', 10), 42, 'idle floors configured seco
 assertEqual(idle.secondsFromConfig('-1', 10), 10, 'idle rejects negative seconds')
 assertEqual(idle.secondsFromConfig('nope', 10), 10, 'idle rejects invalid seconds')
 assertEqual(idle.secondsFromConfig(0, 300), 0, 'idle keeps an explicit zero timeout')
+const config = { lock: 240, profiles: { 'power-saver': { screensaver: 0, lock: 90 }, performance: { lock: null } } }
+assertEqual(idle.profileSeconds(config, 'power-saver', 'lock', 300), 90, 'profile overrides the global lock')
+assertEqual(idle.profileSeconds(config, 'power-saver', 'screensaver', 150), 0, 'profile can disable just the screensaver')
+assertEqual(idle.profileSeconds(config, 'performance', 'lock', 300), 240, 'invalid override keeps the global lock')
+assertEqual(idle.profileSeconds(config, '', 'lock', 300), 240, 'no profile uses the global lock')
+assertEqual(idle.profileSeconds(config, 'balanced', 'screensaver', 150), 150, 'missing settings use the default')
 assertEqual(idle.firstIdleTimeout(150, 300), 150, 'idle uses the sooner of screensaver and lock')
 assertEqual(idle.firstIdleTimeout(0, 300), 300, 'idle ignores a disabled screensaver when computing first idle')
 assertEqual(idle.firstIdleTimeout(150, 0), 150, 'idle ignores a disabled lock when computing first idle')

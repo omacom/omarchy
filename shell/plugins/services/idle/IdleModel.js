@@ -4,6 +4,15 @@ function secondsFromConfig(value, fallback) {
   return Math.floor(n)
 }
 
+function profileSeconds(config, profile, action, fallback) {
+  var base = secondsFromConfig(config[action], fallback)
+  var values = config.profiles && config.profiles[profile]
+  var value = values && values[action]
+  // Avoid coercing null, false or an empty string to a disabled lock.
+  if (typeof value !== "number" && !(typeof value === "string" && value.trim())) return base
+  return secondsFromConfig(value, base)
+}
+
 // 0 means the action is disabled, not "fire immediately". min(0, 300) would
 // otherwise make IdleMonitor report idle as soon as an inhibitor is released.
 function firstIdleTimeout(screensaverSeconds, lockSeconds) {
@@ -26,6 +35,7 @@ function delayAfterFirstIdle(timeoutSeconds, firstIdleSeconds) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    profileSeconds: profileSeconds,
     secondsFromConfig: secondsFromConfig,
     firstIdleTimeout: firstIdleTimeout,
     delayAfterFirstIdle: delayAfterFirstIdle

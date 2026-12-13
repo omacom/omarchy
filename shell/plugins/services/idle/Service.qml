@@ -18,8 +18,11 @@ Item {
   readonly property int defaultLockSeconds: 300
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
-  readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
-  readonly property int lockTimeoutSeconds: secondsFromConfig(idleConfig.lock, defaultLockSeconds)
+  readonly property var batteryService: idleConfig.profiles && shell && typeof shell.firstPartyServiceFor === "function"
+    ? shell.firstPartyServiceFor("omarchy.battery") : null
+  readonly property string profile: batteryService ? batteryService.activePowerProfile : ""
+  readonly property int screensaverTimeoutSeconds: IdleModel.profileSeconds(idleConfig, profile, "screensaver", defaultScreensaverSeconds)
+  readonly property int lockTimeoutSeconds: IdleModel.profileSeconds(idleConfig, profile, "lock", defaultLockSeconds)
   readonly property bool screensaverEnabled: screensaverTimeoutSeconds > 0
   readonly property bool lockEnabled: lockTimeoutSeconds > 0
   readonly property bool idleTimersEnabled: screensaverEnabled || lockEnabled
@@ -55,10 +58,6 @@ Item {
   // stay-awake without writing the user's stay-awake toggle.
   property var appInhibitors: []
   readonly property bool appInhibited: appInhibitors.length > 0
-
-  function secondsFromConfig(value, fallback) {
-    return IdleModel.secondsFromConfig(value, fallback)
-  }
 
   function nowIso() {
     return new Date().toISOString()
