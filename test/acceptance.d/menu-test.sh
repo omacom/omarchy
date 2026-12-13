@@ -93,13 +93,31 @@ const submenus = items.filter(item => {
 if (submenus.length === 0) process.exit(1)
 for (const item of submenus) {
   const firstChild = items.find(child => child.parent === item.id && menu.isVisible(itemMap, itemOrder, whenResults, child))
-  console.log(item.id + '\t' + (item.title || item.label) + '\t' + (firstChild ? (firstChild.title || firstChild.label) : ''))
+  console.log(item.id + '\t' + (item.title || item.label) + '\t' + (firstChild ? (firstChild.title || firstChild.label) : '') + '\t' + (item.provider || ''))
 }
 JS
 ) || fail "menu submenu routes can be parsed" "the menu definition did not yield any submenu routes"
 
-while IFS=$'\t' read -r menu_id menu_title first_child_title; do
-  if ((${#menu_title} <= 2)) && [[ -n $first_child_title ]]; then
+provider_first_row() {
+  local provider=$1
+
+  case $provider in
+    apps) echo "Activity Monitor" ;;
+    fonts) omarchy-font-list | awk 'NF { print; exit }' ;;
+    snapshots) omarchy-snapshot list | awk -F '\t' 'NF > 1 { print $2; exit }' ;;
+    languages) omarchy-language list | awk -F '\t' 'NF > 2 { print $1; exit }' ;;
+    kernels) omarchy-kernel list | awk 'NF { print; exit }' ;;
+    install-apps) omarchy-install-app --list | awk -F '\t' 'NF { print $1; exit }' ;;
+    install-*) omarchy-install-catalog --list "${provider#install-}" | awk -F '\t' 'NF { print $1; exit }' ;;
+  esac
+}
+
+while IFS=$'\t' read -r menu_id menu_title first_child_title provider; do
+  [[ -n $menu_id && -n $menu_title ]] || continue
+  if [[ -n $provider ]]; then
+    menu_title=$(provider_first_row "$provider")
+    [[ -n $menu_title ]] || fail "provider $provider has an expected row" "the visible provider returned no rows in the acceptance VM"
+  elif [[ -n $first_child_title ]]; then
     menu_title=$first_child_title
   fi
   printf -v menu_payload '{"menu":"%s"}' "$menu_id"
