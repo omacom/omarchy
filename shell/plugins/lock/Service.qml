@@ -22,6 +22,11 @@ Item {
   property bool lockRequested: false
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
+  // True while the password check in flight was started by the view after a
+  // typing pause, not by Enter.
+  property bool authenticatingAuto: false
+  property int autoSubmitFailures: 0
+  readonly property int autoSubmitLimit: 3
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
@@ -204,6 +209,8 @@ Item {
     failureMessage = ""
     failedAttempts = 0
     authenticatingPassword = false
+    authenticatingAuto = false
+    autoSubmitFailures = 0
     fingerprintAuthenticating = false
     fingerprintUnreachedStreak = 0
     fingerprintAttemptFastError = false
@@ -375,7 +382,7 @@ Item {
     if (!blankProcess.running) blankProcess.running = true
   }
 
-  function submitPassword(value) {
+  function submitPassword(value, auto) {
     var password = String(value || "")
     if (!lockRequested || authenticatingPassword || password.length === 0) return
 
@@ -383,6 +390,7 @@ Item {
     pendingPassword = password
     failureMessage = ""
     authenticatingPassword = true
+    authenticatingAuto = auto === true
 
     if (!passwordPam.start()) {
       handlePasswordFailure()
@@ -402,9 +410,21 @@ Item {
   function handlePasswordFailure() {
     if (!authenticatingPassword) return
 
+    var auto = authenticatingAuto
     authenticatingPassword = false
+    authenticatingAuto = false
     pendingPassword = ""
     if (!lockRequested) return
+
+    // A check the view started on a typing pause is not a submitted password:
+    // the text stays for the user to keep typing, and neither the failure line
+    // nor the attempt counter moves. The count is what caps the automatic path
+    // at a few of the lock's pam_faillock attempts.
+    if (auto) {
+      autoSubmitFailures += 1
+      runWake()
+      return
+    }
 
     enteredPassword = ""
     failedAttempts += 1
@@ -543,13 +563,16 @@ Item {
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
+        autoChecking: root.authenticatingAuto
+        autoSubmitFailures: root.autoSubmitFailures
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
-        onSubmitPassword: function(password) { root.submitPassword(password) }
+        onSubmitPassword: function(password) { root.submitPassword(password, false) }
+        onAutoSubmitPassword: function(password) { root.submitPassword(password, true) }
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
       }
@@ -1006,6 +1029,7 @@ Item {
         fingerprint: root.fingerprintConfigured,
         fingerprintUnavailable: root.fingerprintUnavailable,
         authenticating: root.authenticating,
+        autoSubmitFailures: root.autoSubmitFailures,
         lastEvent: root.lastEvent,
         lastEventAt: root.lastEventAt
       })

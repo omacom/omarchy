@@ -99,4 +99,4 @@ The logo it draws is yours to change, under _Appearance > Branding > Screensaver
 
 `Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display, resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and, if you have it running, locks 1Password on the way out.
 
-The lock screen takes a password, and it'll take a fingerprint too once you've set one up. That, and the other ways to authenticate, are covered in [hardware authentication](38-hardware-authentication.md).
+The lock screen takes a password, and it'll take a fingerprint too once you've set one up. You don't have to press Enter: once the typing stops, the password is checked, and a wrong one leaves what you typed where it is so you can carry on. That, and the other ways to authenticate, are covered in [hardware authentication](38-hardware-authentication.md).
