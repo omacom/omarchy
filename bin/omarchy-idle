@@ -28,15 +28,27 @@ firing immediately.
 USAGE
 }
 
-# The idle service takes a non-negative number of seconds and ignores anything
-# else (IdleModel.secondsFromConfig), so reading has to answer with what the
-# service would actually use rather than with whatever the file happens to say.
+# The idle service runs the stored value through Number() and falls back only
+# when the result is not a finite non-negative number (IdleModel.secondsFromConfig),
+# and 0 means off rather than firing immediately (firstIdleTimeout). Number(null),
+# Number(false) and Number("") are all 0, so a null or false lock is off, not the
+# default, while a key that is not there at all is the default. Reading has to
+# answer with what the service would actually use rather than with whatever the
+# file happens to say, so a missing key and a null value stay distinct here.
 read_setting() {
   local key="$1" default="$2"
   jq -r --arg key "$key" --argjson default "$default" '
-    (.idle[$key] | (if type == "number" then . elif type == "string" then (tonumber? // null) else null end)) as $n
-    | ($n | if . == null then $default elif . < 0 then $default else floor end) as $seconds
-    | if $seconds == 0 then "off" else ($seconds | tostring) end
+    def coerced:
+      if type == "boolean" then (if . then 1 else 0 end)
+      elif type == "string" then (if . == "" then 0 else (tonumber? // null) end)
+      elif type == "number" then .
+      elif . == null then 0
+      else null end;
+
+    .idle as $idle
+    | (if ($idle | type) == "object" and ($idle | has($key)) then ($idle[$key] | coerced) else $default end)
+    | if . == null then $default elif . < 0 then $default else floor end
+    | if . == 0 then "off" else tostring end
   ' "$(source_file)"
 }
 
