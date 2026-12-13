@@ -36,6 +36,82 @@ local function file_exists(path)
   return false
 end
 
+local function read_file(path)
+  local file = io.open(path, "rb")
+  if not file then
+    return nil
+  end
+  local content = file:read("*a")
+  file:close()
+  return content
+end
+
+-- Where nested() reads this process's launch environment, status and cgroup.
+o.proc = o.proc or "/proc"
+
+local nested
+
+-- The variables this process was started with, from <proc>/self/environ:
+-- os.getenv already sees the WAYLAND_DISPLAY Hyprland set for its own socket.
+local function launch_environment()
+  local environ = read_file(o.proc .. "/self/environ") or ""
+  local env = {}
+  local start = 1
+  while start <= #environ do
+    local stop = environ:find("\0", start, true) or (#environ + 1)
+    local entry = environ:sub(start, stop - 1)
+    local equals = entry:find("=", 1, true)
+    if equals then
+      env[entry:sub(1, equals - 1)] = entry:sub(equals + 1)
+    end
+    start = stop + 1
+  end
+  return env
+end
+
+-- This process's pid and its parent's, from <proc>/self/stat. The command name
+-- in parentheses may hold spaces or parentheses, so fields count from the last
+-- ")".
+local function pids()
+  local stat = read_file(o.proc .. "/self/stat") or ""
+  local pid = stat:match("^(%d+)")
+  local ppid = stat:match("^.*%)%s+%S+%s+(%d+)")
+  return pid, ppid
+end
+
+-- Whether this Hyprland runs inside another compositor rather than as the
+-- session's own. A nested instance must not start session services or export
+-- its WAYLAND_DISPLAY and DISPLAY to systemd and D-Bus, where they would
+-- replace the parent session's and go stale when it exits.
+--
+-- It is nested when it was started with a WAYLAND_DISPLAY already set, unless
+-- it is the session's compositor: the process systemd started for uwsm's
+-- wayland-wm@ unit (SYSTEMD_EXEC_PID), or the child of a start-hyprland watchdog
+-- that is. Both checks are needed. Every child of the session's compositor
+-- shares that unit's cgroup and inherits its SYSTEMD_EXEC_PID, so a Hyprland
+-- launched by hl.exec_cmd or a binding is told apart by its pid. A Hyprland
+-- started as a service of its own (systemd-run) is that service's main process,
+-- so it is told apart by its unit.
+function o.nested()
+  if nested == nil then
+    local env = launch_environment()
+    if (env.WAYLAND_DISPLAY or "") == "" then
+      nested = false
+    else
+      local pid, ppid = pids()
+      local exec_pid = env.SYSTEMD_EXEC_PID
+      local cgroup = read_file(o.proc .. "/self/cgroup") or ""
+      local compositor_unit = cgroup:find("/wayland%-wm@[^/\n]*%.service\n") ~= nil
+        or cgroup:find("/wayland%-wm@[^/\n]*%.service$") ~= nil
+      local main_process = exec_pid ~= nil and pid ~= nil and exec_pid == pid
+      local watchdog_child = exec_pid ~= nil and ppid ~= nil and exec_pid == ppid
+        and (read_file(o.proc .. "/" .. ppid .. "/comm") or "") == "start-hyprland\n"
+      nested = not (compositor_unit and (main_process or watchdog_child))
+    end
+  end
+  return nested
+end
+
 -- Hyprland reaps its own children, so os.execute() can't retrieve an exit status
 -- from inside the compositor. Read a marker off stdout instead.
 function o.shell_succeeds(command)
@@ -228,6 +304,10 @@ function o.launch_terminal()
 end
 
 function o.exec_on_start(command)
+  -- User start-ups belong to the session, not to a nested Hyprland in it.
+  if o.nested() then
+    return
+  end
   hl.on("hyprland.start", function()
     hl.exec_cmd(command)
   end)
