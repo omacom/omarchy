@@ -6,6 +6,12 @@ When the system first starts, you get an empty workspace with the top bar and th
 
 ![An empty workspace with the top bar above and the dock of pinned apps below](images/navigation-dock.webp)
 
+### Organizing the Omarchy menu
+
+Press `F2` in the Omarchy menu, or click the pencil, to organize it. The empty search shows your pinned items followed by hidden items; type a name to find apps, actions, or submenus. Press `Enter` to pin or unpin an item (pinning a hidden item restores it), and `Delete` to hide or restore it. Use `Ctrl + Up/Down` to reorder pins. `Escape` clears the search first, then exits organizing.
+
+Pins appear at the top of the main menu. Hiding an item also hides it from menu searches and, for a submenu, hides its contents. This does not uninstall apps or change the apps grid. The organizer works with existing menu items, not arbitrary commands. Your preferences are saved in `~/.config/omarchy/menu-layout.json`.
+
 But the Omarchy menu is not even intended to be the main way to operate the system most of the time. You can get faster than that! All the most important apps are bound directly to individual hotkeys. You start the terminal with `Super + Return` and a browser with `Super + Shift + Return`. Try doing one after the other, and you'll see the magic of Hyprland's tiling in action:
 
 ![A browser and a terminal tiled side by side](images/navigation-browser-terminal.webp)

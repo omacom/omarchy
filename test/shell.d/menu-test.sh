@@ -103,6 +103,49 @@ const userRows = menu.parseMenuJsonc('{"tools": {"label": "Tools"}}')
 assertEqual(menu.keepMenuRows(userRows, '{"tools": {', false), userRows, 'menu keeps the user extension while it is read half-saved')
 assertDeepEqual(menu.keepMenuRows(userRows, '// all commented out\n', false), [], 'menu drops the user extension once it is emptied')
 
+assertEqual(menu.readOrganization('{"pinned":'), null, 'organization keeps previous preferences on a partial read')
+assertEqual(menu.readOrganization('{"pinned":"wrong"}'), null, 'organization rejects invalid preference shapes')
+assertDeepEqual(menu.readOrganization('{}'), { pinned: [], hidden: [] }, 'organization defaults missing lists to empty')
+assertDeepEqual(
+  menu.readOrganization('{"pinned":["a","a","b",3],"hidden":["b","b"]}'),
+  { pinned: ['a'], hidden: ['b'] },
+  'organization deduplicates ids and hidden takes precedence'
+)
+
+const organizationItems = {
+  root: menu.normalizeItem('root', { label: 'Go' }),
+  tools: menu.normalizeItem('tools', { label: 'Tools' }),
+  'tools.omp': menu.normalizeItem('tools.omp', { label: 'Oh My Pi', action: 'omp' }),
+  'app.omp': { id: 'app.omp', parent: 'root', kind: 'app', label: 'Oh My Pi' },
+  link: menu.normalizeItem('link', { label: 'Tools link', target: 'tools' }),
+  cycle: menu.normalizeItem('cycle', { parent: 'cycle', target: 'cycle' })
+}
+const emptyOrganization = { pinned: [], hidden: [] }
+let organization = menu.organize(emptyOrganization, 'tools.omp', 'pin')
+organization = menu.organize(organization, 'app.omp', 'pin')
+assertDeepEqual(organization.pinned, ['tools.omp', 'app.omp'], 'same-named rows are pinned independently by id')
+assertDeepEqual(emptyOrganization, { pinned: [], hidden: [] }, 'organizing leaves previous preferences unchanged')
+assertEqual(menu.organize(organization, 'tools.omp', 'up'), organization, 'moving the first pin up is a no-op')
+assertEqual(menu.organize(organization, 'app.omp', 'down'), organization, 'moving the last pin down is a no-op')
+assertEqual(menu.organize(organization, 'missing', 'up'), organization, 'moving an unpinned row is a no-op')
+organization = menu.organize(organization, 'app.omp', 'up')
+assertDeepEqual(organization.pinned, ['app.omp', 'tools.omp'], 'moving a pin preserves the other ids')
+organization = menu.organize(organization, 'app.omp', 'hide')
+assertDeepEqual(organization, { pinned: ['tools.omp'], hidden: ['app.omp'] }, 'hiding a pin removes it from pins')
+organization = menu.organize(organization, 'app.omp', 'pin')
+assertDeepEqual(organization, { pinned: ['tools.omp'], hidden: [] }, 'pinning a hidden row restores it without pinning')
+organization = menu.organize(organization, 'app.omp', 'pin')
+organization = menu.organize(organization, 'tools.omp', 'pin')
+organization = menu.organize(organization, 'tools.omp', 'pin')
+assertDeepEqual(organization.pinned, ['app.omp', 'tools.omp'], 'unpinning and repinning appends without duplicates')
+organization = menu.organize(organization, 'tools', 'hide')
+assert(menu.isHidden(organizationItems, organization, 'tools.omp'), 'hiding a parent hides its descendants')
+assert(menu.isHidden(organizationItems, organization, 'link'), 'hiding a link target hides the link')
+assert(!menu.isHidden(organizationItems, organization, 'app.omp'), 'hiding one branch does not hide a same-named app')
+assert(!menu.isHidden(organizationItems, organization, 'cycle'), 'cyclic ancestry terminates')
+organization = menu.organize(organization, 'tools', 'hide')
+assert(!menu.isHidden(organizationItems, organization, 'tools.omp'), 'restoring a parent reveals its descendants')
+
 const user = [
   menu.normalizeItem('style.theme', { label: 'Theme picker', aliases: ['theme', 'colors'], action: 'custom-theme' }),
   menu.normalizeItem('tools', { label: 'Tools' })
