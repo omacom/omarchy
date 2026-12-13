@@ -325,6 +325,9 @@ machine ideapad-83bf
 got=$(OMARCHY_IMAGE_DEFERRED_HARDWARE=1 run_leaf hardware/lenovo/fix-ideapad-comp0001-touchpad.sh)
 [[ $got == *"sudo systemctl start --no-block omarchy-ideapad-comp0001-touchpad.service"* ]] ||
   fail "83BF COMP0001 setup starts its service on deferred first boot" "got: $got"
+grep -Fxq "ExecStart=/usr/bin/python3 \"$ROOT/install/hardware/lenovo/ideapad-comp0001-touchpad-bridge.py\"" \
+  "$root/etc/systemd/system/omarchy-ideapad-comp0001-touchpad.service" ||
+  fail "83BF COMP0001 service launches the bridge from OMARCHY_PATH" "$(<"$root/etc/systemd/system/omarchy-ideapad-comp0001-touchpad.service")"
 python3 - "$ROOT/install/hardware/lenovo/ideapad-comp0001-touchpad-bridge.py" "$test_tmp/comp0001" <<'PY' || fail "83BF COMP0001 bridge strictly validates ACPI fallback and DesignWare adapter"
 import importlib.util, os, subprocess, sys
 

@@ -10,7 +10,7 @@
 
 if omarchy-hw-match "83BF"; then
   sudo mkdir -p /etc/systemd/system
-  sudo tee /etc/systemd/system/omarchy-ideapad-comp0001-touchpad.service >/dev/null <<'EOF'
+  sudo tee /etc/systemd/system/omarchy-ideapad-comp0001-touchpad.service >/dev/null <<EOF
 [Unit]
 Description=Bridge Lenovo IdeaPad 83BF ELAN touchpad when BIOS falls back to COMP0001
 After=multi-user.target omarchy-ideapad-touchpad-fix.service
@@ -19,7 +19,7 @@ ConditionPathExists=/sys/bus/i2c/devices/i2c-COMP0001:00
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /usr/share/omarchy/install/hardware/lenovo/ideapad-comp0001-touchpad-bridge.py
+ExecStart=/usr/bin/python3 "$OMARCHY_PATH/install/hardware/lenovo/ideapad-comp0001-touchpad-bridge.py"
 
 [Install]
 WantedBy=multi-user.target
