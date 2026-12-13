@@ -22,12 +22,12 @@ def herdr(*args, machine=""):
     ["herdr", *(["--machine", machine] if machine else []), *args], stderr=subprocess.DEVNULL, timeout=3))
 
 
-def match(machine, labels):
+def matching_panes(machine, labels):
   snapshot = herdr("api", "snapshot", machine=machine)["result"]["snapshot"]
   workspace = next((w for w in snapshot["workspaces"] if w["number"] == agent["number"]
                     and w["label"] == agent["workspace"]), None)
   if not workspace:
-    return None
+    return []
 
   # Herdr gives the notification a workspace number, but no tab or pane ID.
   tabs = [t for t in snapshot["tabs"] if t["workspace_id"] == workspace["workspace_id"]]
@@ -41,37 +41,24 @@ def match(machine, labels):
   # idle pane with fresh completion metadata when no unseen pane matches.
   unseen = [p for p in panes if p["agent_status"] == state]
   if not unseen and agent["done"]:
-    panes = [p for p in panes if p["agent_status"] == "idle" and
-             ((p.get("tokens") or {}).get("omarchy_event") == "done" or local_reply(machine, p))]
-  else:
-    panes = unseen
-  event = "done" if agent["done"] else "input"
-  recent = [p for p in panes if (p.get("tokens") or {}).get("omarchy_event") == event]
-  if len(recent) == 1:
-    return recent[0]
-  if len(panes) == 1:
-    return panes[0]
-  # Multiple completed tabs can share a directory label. A single fresh
-  # session reply can identify the sender even when the hook was absent.
-  if not recent and agent["done"]:
-    replies = [p for p in panes if local_reply(machine, p)]
-    if len(replies) == 1:
-      return replies[0]
-  return None
+    return [p for p in panes if p["agent_status"] == "idle" and
+            ((p.get("tokens") or {}).get("omarchy_event") == "done" or local_reply(machine, p))]
+  return unseen
 
 
 def resolve():
   labels = agent["labels"]
-  pane = match("", labels)
-  if pane or not labels:
-    return "", pane
+  panes = matching_panes("", labels)
+  if panes or not labels:
+    return "", panes[0] if len(panes) == 1 else None
   # A tab can be called "home" or even have the same name as a machine.
   # Only forward to an enabled profile after ruling out a local match.
   machines = {m["label"] for m in herdr("machine", "list", "--json") if m["enabled"]}
   for index, label in enumerate(labels):
     if label in machines and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._-]*", label):
       try:
-        return label, match(label, labels[:index] + labels[index + 1:])
+        panes = matching_panes(label, labels[:index] + labels[index + 1:])
+        return label, panes[0] if len(panes) == 1 else None
       except (OSError, ValueError, subprocess.SubprocessError):
         return label, None
   return "", None

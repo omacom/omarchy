@@ -29,11 +29,13 @@ def focus_action():
       ["hyprctl", "clients", "-j"], stderr=subprocess.DEVNULL, timeout=1))
     pid = os.getppid()
     while pid > 1:
-      for window in clients:
-        if window.get("pid") == pid:
-          address = window.get("address", "")
-          if re.fullmatch(r"0x[0-9a-fA-F]+", address):
-            return ["--exec", "hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']
+      windows = [window for window in clients if window.get("pid") == pid]
+      if len(windows) > 1:
+        return []
+      if windows:
+        address = windows[0].get("address", "")
+        if re.fullmatch(r"0x[0-9a-fA-F]+", address):
+          return ["--exec", "hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']
       stat = Path(f"/proc/{pid}/stat").read_bytes()
       pid = int(stat.rsplit(b") ", 1)[1].split()[1])
   except (OSError, ValueError, IndexError, subprocess.SubprocessError):

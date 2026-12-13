@@ -29,6 +29,7 @@ files = {
   "kilo": config / "kilo/plugin/omarchy-notify.js",
   "omp": home / ".omp/agent/extensions/omarchy-notify.ts",
 }
+home_overrides = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
 
 
 def json_hooks(agent, text):
@@ -100,7 +101,12 @@ def install(agent, file):
 
 for agent, file in files.items():
   if agent in sys.argv[1:] or (len(sys.argv) == 1 and subprocess.call(["omarchy-cmd-present", agent]) == 0):
-    try:
-      install(agent, file)
-    except (OSError, ValueError, TypeError, AttributeError) as error:
-      print(f"Could not install notifications for {agent}: {error}", file=sys.stderr)
+    paths = [file]
+    override = os.getenv(home_overrides.get(agent, ""))
+    if override:
+      paths.append(Path(override) / file.relative_to(home / f".{agent}"))
+    for path in paths:
+      try:
+        install(agent, path)
+      except (OSError, ValueError, TypeError, AttributeError) as error:
+        print(f"Could not install notifications for {agent}: {error}", file=sys.stderr)

@@ -72,7 +72,7 @@ pass "notification wrapper never invokes notify-send"
 # must keep both the user's existing hook and a single Omarchy notification.
 (
   export HOME="$tmpdir" PATH="$tmpdir:$ROOT/bin:$PATH" OMARCHY_TEST_BUSCTL_ARGS="$args_file"
-  unset HERDR_ENV
+  unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME HERDR_ENV
   mkdir "$HOME/.claude"
   printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"command":"custom"}]}]}}' >"$HOME/.claude/settings.json"
   omarchy-agent-integrate-notifications claude
@@ -92,10 +92,23 @@ SH
   [[ ${args[11]} == "Claude finished in site" && ${args[12]} == "Built <site>" && $(hint_value omarchy-plain-body) == "true" ]] || fail "completion preview stays plain"
   [[ $(hint_value omarchy-exec-argv) == *"address:0x456"* ]] || fail "click returns to the originating terminal"
   [[ ${args[-1]} == "15000" ]] && ! has_hint omarchy-sticky || fail "finished turns expire after 15 seconds"
+  CLAUDE_CONFIG_DIR="$HOME/claude-work" CODEX_HOME="$HOME/codex-work" GROK_HOME="$HOME/grok-work" \
+    omarchy-agent-integrate-notifications claude codex grok
+  jq -e '.hooks.Stop[].hooks[].command == "omarchy-agent-notify claude done"' "$HOME/claude-work/settings.json" >/dev/null ||
+    fail "hooks reach the Claude home selected by the user"
+  cmp "$HOME/.codex/hooks.json" "$HOME/codex-work/hooks.json" || fail "hooks reach the selected and shared Codex homes"
+  cmp "$HOME/.grok/hooks/omarchy.json" "$HOME/grok-work/hooks/omarchy.json" || fail "hooks reach the selected and shared Grok homes"
   omarchy-agent-notify claude input <<<'{"cwd":"/work/site","tool_input":{"questions":[{"question":"Which port?"}]}}'
   load
   [[ ${args[11]} == "Claude needs your input in site" && ${args[12]} == "Which port?" ]] || fail "input preview shows the question"
   [[ $(hint_value omarchy-sticky) == "true" ]] && ! has_hint transient || fail "questions stay until dismissed"
+  cat >"$tmpdir/hyprctl" <<'SH'
+#!/bin/bash
+echo '[{"address":"0x123","pid":'"$terminal_pid"'},{"address":"0x456","pid":'"$terminal_pid"'}]'
+SH
+  "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
+  load
+  ! has_hint omarchy-exec-argv || fail "a shared terminal PID cannot choose a window"
   : >"$args_file"
   printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" >"$HOME/metadata"' >"$tmpdir/herdr"
   chmod +x "$tmpdir/herdr"
@@ -169,12 +182,15 @@ JSON
   jq --arg id "$session" '.result.snapshot.agents[0] |= (.agent="codex" | .agent_status="done" | .agent_session={kind:"id",value:$id})' "$HOME/snapshot" >"$HOME/local"
   jq -nc '{timestamp:(now|todate),type:"event_msg",payload:{type:"task_complete",last_agent_message:"All tests passed."}}' >"$rollout"
   omarchy-agent-herdr lookup "$event" | jq -e '.body == "All tests passed."' >/dev/null || fail "Codex fallback uses the matching session"
-  # Same tab label and state, but only one pane has a fresh final answer.
+  # A fresh answer alone cannot identify the sender among equally matching panes.
   jq '.result.snapshot.agents[1] |= (.agent="codex" | .agent_status="done" | .tokens={}) |
       .result.snapshot.tabs[1].label="build"' "$HOME/local" >"$HOME/duplicate"
   mv "$HOME/duplicate" "$HOME/local"
   jq -nc '{timestamp:(now|todate),type:"response_item",payload:{type:"message",role:"assistant",phase:"final_answer",content:[{type:"output_text",text:"New reply."}]}}' >>"$rollout"
-  omarchy-agent-herdr lookup "$event" | jq -e '.pane == "wA:p2" and .body == "New reply."' >/dev/null || fail "Codex final answer before task_complete in identically named tabs"
+  omarchy-agent-herdr lookup "$event" | jq -e '.pane == "" and .body == ""' >/dev/null || fail "ambiguous completion cannot pick another pane's answer"
+  jq '.result.snapshot.agents[1].agent_status="working"' "$HOME/local" >"$HOME/unique"
+  mv "$HOME/unique" "$HOME/local"
+  omarchy-agent-herdr lookup "$event" | jq -e '.pane == "wA:p2" and .body == "New reply."' >/dev/null || fail "Codex final answer before task_complete for a unique pane"
   echo '{"type":"event_msg","payload":{"type":"task_started"}}' >>"$rollout"
   omarchy-agent-herdr lookup "$event" | jq -e '.body == ""' >/dev/null || fail "a new turn supersedes the last reply"
   : >"$args_file"
