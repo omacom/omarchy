@@ -31,11 +31,7 @@ Item {
   }
   readonly property string topUpOncePath: stateDir + "/top-up-once"
   readonly property bool topUpOnce: topUpOnceFile.text.trim().length > 0
-  property bool restoreFailureNotified: false
-  onTopUpOnceChanged: {
-    restoreFailureNotified = false
-    if (topUpOnce) checkTopUpOnceRearm()
-  }
+  onTopUpOnceChanged: if (topUpOnce) checkTopUpOnceRearm()
 
   PersistentProperties {
     id: persisted
@@ -164,17 +160,9 @@ Item {
 
   Process { id: warningProcess }
 
-  // The exit never re-checks the limit: a successful omarchy-battery-limit
-  // refreshes the shell itself, and re-checking after a failed one would retry
-  // it in a tight loop. A failure is reported once per top-up.
-  Process {
-    id: chargeLimitProcess
-    onExited: exitCode => {
-      if (exitCode === 0 || root.restoreFailureNotified) return
-      root.restoreFailureNotified = true
-      Util.notify(I18n.t("power.chargeLimitFailed"), "", "normal")
-    }
-  }
+  // No exit handler: a successful omarchy-battery-limit refreshes the shell
+  // itself, and re-checking after a failed one would retry it in a tight loop.
+  Process { id: chargeLimitProcess }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.
