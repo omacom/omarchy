@@ -25,6 +25,8 @@ QtObject {
   property bool foregroundAnimationEnabled: true
   property bool traySectionDragActive: false
   property bool traySectionPopoutOpen: false
+  property bool freeLayout: false
+  property var freeTrayDrawer: []
   property var activePopout: null
   property var clickTargets: []
   property var layoutConfig: ({})
@@ -42,6 +44,7 @@ QtObject {
   property var _targetBelongsToWindow: null
   property var _moduleWidgets: null
   property var _run: null
+  property var _moveTrayItemToBar: null
 
   function showTooltip(target, text) {
     if (_showTooltip) _showTooltip(target, String(text || ""))
@@ -90,5 +93,9 @@ QtObject {
 
   function run(command) {
     if (_run) _run(String(command || ""))
+  }
+
+  function moveTrayItemToBar(id, ratio) {
+    if (_moveTrayItemToBar) _moveTrayItemToBar(String(id || ""), Number(ratio))
   }
 }
