@@ -84,10 +84,34 @@ acquire_password_lock() {
   lock_file="${state_dir}/drive-password.lock"
   if [[ -z $TEST_ROOT ]] && (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
     user=$(target_user)
-    runuser -u "$user" -- sh -c 'mkdir -p "$1" && [ ! -L "$2" ] && : >>"$2"' _ "$state_dir" "$lock_file" || return 1
-  else
-    mkdir -p "$state_dir" || return 1
+    # Hold the user's lock strictly under their own uid so root never opens a
+    # user-controlled path in $HOME.
+    coproc PASSWORD_LOCK_HOLDER {
+      runuser -u "$user" -- sh -c '
+        mkdir -p "$1" || exit 1
+        [ ! -L "$2" ] || exit 1
+        exec 9>>"$2" || exit 1
+        flock -n 9 || exit 75
+        printf "ok\n"
+        read -r _
+      ' _ "$state_dir" "$lock_file"
+    }
+    PASSWORD_LOCK_PID=$PASSWORD_LOCK_HOLDER_PID
+    PASSWORD_LOCK_WFD=${PASSWORD_LOCK_HOLDER[1]}
+    local reply="" status=0
+    IFS= read -r reply <&"${PASSWORD_LOCK_HOLDER[0]}" || true
+    if [[ $reply != "ok" ]]; then
+      wait "$PASSWORD_LOCK_PID" 2>/dev/null || status=$?
+      if (( status == 75 )); then
+        echo "Another disk password or TPM change is running." >&2
+      fi
+      exit 1
+    fi
+    trap 'exec {PASSWORD_LOCK_WFD}>&- 2>/dev/null || true; wait "$PASSWORD_LOCK_PID" 2>/dev/null || true' EXIT
+    return 0
   fi
+
+  mkdir -p "$state_dir" || return 1
   [[ ! -L $lock_file ]] || return 1
   exec {PASSWORD_LOCK_FD}>>"$lock_file"
   if ! flock -n "$PASSWORD_LOCK_FD"; then
@@ -97,17 +121,27 @@ acquire_password_lock() {
 }
 
 drive_password_change_pending() {
-  local root_uuid=$1 state_dir rekey_state phase="" uuid="" line
+  local root_uuid=$1 state_dir rekey_state content="" phase="" uuid="" line user
   [[ -n $root_uuid ]] || return 1
   state_dir=$(target_user_state_dir)
   rekey_state="${state_dir}/drive-password.state"
-  [[ -f $rekey_state && ! -L $rekey_state ]] || return 1
+  if [[ -z $TEST_ROOT ]] && (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    user=$(target_user)
+    content=$(runuser -u "$user" -- sh -c '
+      if [ -f "$1" ] && [ ! -L "$1" ]; then
+        cat "$1"
+      fi
+    ' _ "$rekey_state" 2>/dev/null) || return 1
+  elif [[ -f $rekey_state && ! -L $rekey_state ]]; then
+    content=$(<"$rekey_state")
+  fi
+  [[ -n $content ]] || return 1
   while IFS= read -r line; do
     case "$line" in
       phase=*) phase=${line#phase=} ;;
       uuid=*) uuid=${line#uuid=} ;;
     esac
-  done <"$rekey_state"
+  done <<<"$content"
   [[ $uuid == "$root_uuid" && ( $phase == "luks" || $phase == "record" || $phase == "login" || $phase == "accounts" || $phase == "tpm2" ) ]]
 }
 

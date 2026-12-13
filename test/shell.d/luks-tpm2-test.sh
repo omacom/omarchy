@@ -631,6 +631,14 @@ if run_cmd --active; then
 fi
 rm -f "$LUKS_DIR/slots/0"
 
+# Interrupted enrollment that stopped AFTER wiping the last bare passphrase slot but before
+# writing STATE_FILE and removing PENDING_FILE must be recovered by __reconcile.
+printf 'DEVICE_UUID=11111111-2222-3333-4444-555555555555\nPRE_PIN_SLOTS=\n' >"$FAKE_ROOT/var/lib/omarchy/tpm2.pending"
+run_cmd __reconcile || fail "__reconcile recovers enrollment stopped after bare-slot wipe"
+run_cmd --active && [[ ! -e $FAKE_ROOT/var/lib/omarchy/tpm2.pending ]] ||
+  fail "__reconcile writes active state and clears tpm2.pending when only the marked TPM2 slot remains"
+rm -f "$FAKE_ROOT/var/lib/omarchy/tpm2"
+
 # Snapshot taken before enabling TPM2 dropped /var/lib/omarchy/tpm2 while LUKS header is still TPM2-bound
 # (even when passwordless login is active and occupies an unmarked keyfile slot).
 printf 'passwordless-keyfile' >"$LUKS_DIR/slots/3"

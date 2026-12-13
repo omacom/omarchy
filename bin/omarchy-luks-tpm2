@@ -785,8 +785,9 @@ settle_tpm2_locked() (
 # state out of sync with the disk header.
 reconcile_locked() (
   setup_root_path
-  [[ ! -f $PENDING_FILE ]] || return 0
-  local dev ver uuid meta tpm_tid live_slot bare_slots tpm_slots
+  local dev ver uuid meta tpm_tid live_slot bare_slots pending_out=""
+  local -a tpm_slot_list=()
+  local _slot
   dev=$(root_luks_device 2>/dev/null) || return 0
   [[ -n $dev ]] || return 0
   ver=$(luks_version "$dev" 2>/dev/null || true)
@@ -797,14 +798,16 @@ reconcile_locked() (
   [[ -n $meta ]] || return 0
 
   tpm_tid=$(luks_omarchy_tpm2_token_id "$meta")
-  tpm_slots=$(luks_omarchy_tpm2_slots "$meta")
+  while read -r _slot; do
+    [[ -n $_slot && " ${tpm_slot_list[*]:-} " != *" $_slot "* ]] && tpm_slot_list+=("$_slot")
+  done < <(luks_omarchy_tpm2_slots "$meta")
   bare_slots=$(luks_passphrase_slots "$meta")
 
   local had_state=0
   if read_state; then
     had_state=1
-    [[ -z $STATE_DISABLE_SLOT ]] || return 0
-    if [[ -z $tpm_slots && -n $bare_slots ]]; then
+    [[ -z $STATE_DISABLE_SLOT && ! -f $PENDING_FILE ]] || return 0
+    if (( ${#tpm_slot_list[@]} == 0 )) && [[ -n $bare_slots ]]; then
       # Disk returned to bare passphrase unlock before this snapshot was restored.
       rm -f -- "$STATE_FILE"
       return 0
@@ -812,6 +815,20 @@ reconcile_locked() (
   fi
 
   if [[ -n $tpm_tid ]]; then
+    if (( ! had_state )) && [[ -f $PENDING_FILE ]]; then
+      # Finish an initial enrollment that stopped after wiping the last bare
+      # passphrase slot (single marked TPM2 slot, no bare slots, no unmarked
+      # pending PIN slots). Leave any other pending state for __rotate/__settle.
+      [[ -z $bare_slots ]] || return 0
+      (( ${#tpm_slot_list[@]} == 1 )) || return 0
+      live_slot=$(jq -r --arg tid "$tpm_tid" '(.tokens[$tid].keyslots // [])[0] // ""' <<<"$meta" 2>/dev/null || true)
+      [[ -n $live_slot ]] || return 0
+      pending_out=$(pending_unmarked_slots "$uuid" "$meta" 2>/dev/null) || return 0
+      [[ -z $pending_out || $pending_out == "$live_slot" ]] || return 0
+      write_state "$uuid" "$live_slot" || return 1
+      rm -f -- "$PENDING_FILE"
+      return 0
+    fi
     if (( ! had_state )) && [[ -n $bare_slots ]] && ! passwordless_login_active; then
       # Never promote an incomplete enrollment (bare passphrase slot still present)
       # into completed TPM2-only state.
