@@ -71,11 +71,14 @@ import subprocess
 import sys
 import threading
 import time
+from unittest.mock import patch
 
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
+  BrainUnavailable,
   DefaultAgentBrain,
   LocalModelBrain,
+  PreferredVoiceBrain,
   RoutedVoiceBrain,
   SpokenProseChunker,
   _extract_dictation_text,
@@ -91,6 +94,7 @@ from omarchy_voice.brain import (
   sanitize_spoken_text,
   try_local_reflex,
 )
+from omarchy_voice.brain_settings import BrainPreference
 from omarchy_voice.client import (
   EnergyVAD,
   VoiceAPIClient,
@@ -1584,6 +1588,47 @@ lm_reply = execute_desktop_tool("open_panel", {"panel": "local-models"}, spawn=p
 assert panel_spawns == [["omarchy-shell", "shell", "summon", "omarchy.agents"]], panel_spawns
 assert lm_reply == "Opening local models.", lm_reply
 
+# Voice prefers the catalog's active text recipe and can use the old text model while it loads.
+voice_status = {
+  "last": "text-pick", "voice_brains": ["voice-pick"],
+  "models": {
+    "text-pick": {"kind": "text", "unit": "active", "endpoint": "http://127.0.0.1:11435/v1"},
+    "voice-pick": {"kind": "text", "unit": "activating", "endpoint": "http://127.0.0.1:11436/v1"},
+  },
+}
+answers = []
+
+def reply(model, *args, on_answer, **kwargs):
+  if model.cloud_provider:
+    raise BrainUnavailable("key rejected")
+  on_answer()
+  yield model.model
+
+preferred = PreferredVoiceBrain(BrainPreference("api", "openai", "test-model"), voice_status, "", True)
+with patch.object(preferred, "_status", return_value=voice_status), patch.object(preferred, "warm"), \
+     patch("omarchy_voice.brain.api_key", return_value="test-key"), patch.object(LocalModelBrain, "stream_reply", reply):
+  assert list(preferred.stream_reply("First", [], on_answer=answers.append)) == ["text-pick"]
+  voice_status["models"]["voice-pick"]["unit"] = "active"
+  assert list(preferred.stream_reply("Second", [], on_answer=answers.append)) == ["voice-pick"]
+assert answers == ["local:text-pick", "local:voice-pick"], answers
+
+def reply_after_tool(model, *args, on_answer, **kwargs):
+  on_answer()
+  raise BrainUnavailable("disconnected after tool")
+  yield
+
+with patch.object(preferred, "_status", return_value=voice_status), patch.object(preferred, "warm"), \
+     patch("omarchy_voice.brain.api_key", return_value="test-key"), patch.object(LocalModelBrain, "stream_reply", reply_after_tool):
+  assert "couldn't finish" in "".join(preferred.stream_reply("Third", [], on_answer=answers.append))
+assert answers[-1] == "api:openai:test-model", answers
+
+with patch.object(preferred, "_status", return_value=voice_status), \
+     patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
+     patch("omarchy_voice.brain.subprocess.run") as warm_run:
+  voice_status["models"]["voice-pick"]["unit"] = "inactive"
+  preferred._warm_models()
+  assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "voice-pick"]
+
 # --- Regression: failed/timed-out desktop commands report failure instead of announcing success ---
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
 assert "couldn't" in (execute_desktop_tool("adjust_display", {"action": "set", "value": 75}, runner=fail_run) or "").lower()
@@ -1627,3 +1672,10 @@ doctor_ready=$("$ROOT/bin/omarchy-voice" doctor --json)
 jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "active" and .speech_ready == true and .brain_ready == true' >/dev/null <<<"$doctor_ready" ||
   fail "unexpected doctor json with active voice model: $doctor_ready"
 pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice and brain models"
+
+[[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
+"$ROOT/bin/omarchy-voice" brain agent claude haiku
+[[ $("$ROOT/bin/omarchy-voice" brain) == "agent claude haiku" ]] || fail "Voice did not save the subscription choice"
+"$ROOT/bin/omarchy-voice" brain api google gemini-test
+jq -e '.brain == "api google gemini-test"' "$HOME/.config/omarchy/voice.json"
+pass "omarchy-voice brain saves local, subscription and streaming API preferences"

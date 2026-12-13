@@ -30,12 +30,16 @@ from .audio import (
   soft_preamp_pcm,
 )
 from .brain import (
+  PreferredVoiceBrain,
   SpokenProseChunker,
   _resolve_default_agent_id,
-  discover_local_model,
+  _voice_recipes,
+  active_local_models,
   resolve_brain,
   try_local_reflex,
+  voice_model_status,
 )
+from .brain_settings import BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -298,6 +302,14 @@ def _save_voice_pref(key: str, value) -> None:
   data = _load_voice_config()
   data[key] = value
   _atomic_write_json(voice_config_path(), data)
+
+
+def load_brain_preference() -> BrainPreference:
+  return BrainPreference.load(_load_voice_config().get("brain"))
+
+
+def save_brain_preference(preference: BrainPreference) -> None:
+  _save_voice_pref("brain", str(preference))
 
 
 def load_voice_preference() -> str:
@@ -958,6 +970,7 @@ class VoiceEngine:
         with self._turn_lock:
           self._last_incomplete_stream = None
         _vlog("reply", source="reflex", text=reflex_reply)
+        self.overlay.update(brain="reflex")
         self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
         return
 
@@ -1049,6 +1062,12 @@ class VoiceEngine:
     def _stream_factory(on_filler: Callable[[str], None]) -> Iterable[str]:
       filler_cb_holder.append(on_filler)
       cancel_fn = lambda: not self._is_current_turn(turn_id, turn_cancel)
+      if isinstance(self.brain, PreferredVoiceBrain):
+        def on_answer(name: str) -> None:
+          if not cancel_fn():
+            self.overlay.update(brain=name)
+        return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn,
+                                       on_filler=dispatch_filler, on_answer=on_answer)
       return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler)
 
     self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay)
@@ -1442,11 +1461,12 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     endpoint = ensure_voice_model_running()
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
+      brain = None
       try:
         client.connect()
         if is_session_locked():
           return 0
-        brain = resolve_brain(allow_desktop_actions=not endpoint.remote)
+        brain = resolve_brain(allow_desktop_actions=not endpoint.remote, preference=load_brain_preference())
         overlay = ShellOverlayBridge(rdir)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
@@ -1505,6 +1525,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           finally:
             capture.stop()
       finally:
+        if isinstance(brain, PreferredVoiceBrain):
+          brain.close()
         client.close()
   finally:
     release_session_lock(rdir, lock_fp)
@@ -1542,13 +1564,20 @@ def run_say(text: str, voice: str = "") -> int:
 
 def collect_doctor_report() -> dict:
   voice_model = discover_voice_model()
-  local_text = discover_local_model()
-  default_agent = _resolve_default_agent_id()
+  status = voice_model_status()
+  local_text = next(active_local_models(status), None)
+  local_picks = _voice_recipes(status)
+  preference = load_brain_preference()
+  default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
+  cloud_ready = (
+    (preference.route == "agent" and shutil.which(preference.provider))
+    or (preference.route == "api" and api_key(preference.provider))
+  )
 
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(local_text is not None or default_agent)
+  brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
 
   return {
     "runtime_dir": str(runtime_dir()),
@@ -1570,6 +1599,8 @@ def collect_doctor_report() -> dict:
       "webrtc_aec": has_webrtc_aec(),
     },
     "brain": {
+      "preferred": str(preference),
+      "local_picks": local_picks,
       "local_model_active": local_text[1] if local_text else None,
       "default_agent": default_agent or None,
     },

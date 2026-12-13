@@ -594,6 +594,9 @@
     "label": "Voice",
     "title": "Default Voice"
   },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
   "setup.default.voice.woman": {
     "label": "Woman"
   },

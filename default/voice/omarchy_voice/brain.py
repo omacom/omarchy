@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime
 import difflib
+import http.client
 import json
 import math
 import os
@@ -21,6 +22,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+
+from .brain_settings import AGENTS, API_PROVIDERS, BrainPreference, api_key
 
 from .client import (
   _is_safe_local_endpoint,
@@ -783,12 +786,10 @@ def discover_router_model() -> tuple[str, str, str] | None:
   return None
 
 
-def discover_local_model() -> tuple[str, str, str] | None:
-  """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
-  data = _load_json(local_ai_state_dir() / "status.json")
+def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
   models = data.get("models") if data else None
   if not isinstance(models, dict):
-    return None
+    return
 
   ordered: list[str] = []
   last = data.get("last")
@@ -808,8 +809,13 @@ def discover_local_model() -> tuple[str, str, str] | None:
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
     if _is_safe_local_endpoint(endpoint):
-      return endpoint, recipe, api_key
-  return None
+      yield endpoint, recipe, api_key
+
+
+def discover_local_model() -> tuple[str, str, str] | None:
+  """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
+  data = _load_json(local_ai_state_dir() / "status.json") or {}
+  return next(active_local_models(data), None)
 
 
 def _launch_detached(cmd: list[str]) -> None:
@@ -999,6 +1005,15 @@ def _web_lookup_tool(query: str, kind: str = "general", timeout: float = 4.0) ->
   return "\n\n".join(parts)[:1800] if parts else "No web results found."
 
 
+class BrainUnavailable(RuntimeError):
+  """The selected model service could not answer."""
+
+
+class NoBrainRedirect(urllib.request.HTTPRedirectHandler):
+  def redirect_request(self, req, fp, code, msg, headers, newurl):
+    return None
+
+
 def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
   """Yield parsed delta dicts from an OpenAI-compatible SSE stream."""
   for raw_line in lines:
@@ -1012,8 +1027,12 @@ def iter_sse_chunks(lines: Iterator[bytes]) -> Iterator[dict]:
       obj = json.loads(payload)
     except json.JSONDecodeError:
       continue
+    if not isinstance(obj, dict):
+      continue
+    if obj.get("error"):
+      raise BrainUnavailable("The model service interrupted its reply.")
     choices = obj.get("choices")
-    if isinstance(choices, list) and choices:
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
       delta = choices[0].get("delta")
       if isinstance(delta, dict):
         yield delta
@@ -1106,6 +1125,7 @@ class LocalModelBrain:
     active_window_fn: Callable[[], tuple[bool, str, str, str]] | None = None,
     focus_waiter: Callable[..., bool] | None = None,
     allow_desktop_actions: bool = True,
+    cloud_provider: str = "",
   ) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
@@ -1117,8 +1137,9 @@ class LocalModelBrain:
     self.active_window_fn = active_window_fn or _active_window_info
     self.focus_waiter = focus_waiter or _wait_for_app_focus
     self.allow_desktop_actions = allow_desktop_actions
+    self.cloud_provider = cloud_provider
     self._screen_in_history = False
-    self.name = f"local:{model}"
+    self.name = f"api:{cloud_provider}:{model}" if cloud_provider else f"local:{model}"
 
   def _open_stream(
     self,
@@ -1132,10 +1153,11 @@ class LocalModelBrain:
       "model": self.model,
       "messages": messages,
       "stream": True,
-      "temperature": 0.4,
-      "cache_prompt": True,
-      "chat_template_kwargs": {"enable_thinking": False},
     }
+    if not self.cloud_provider:
+      payload.update(temperature=0.4, cache_prompt=True, chat_template_kwargs={"enable_thinking": False})
+    elif self.cloud_provider != "openai":
+      payload["temperature"] = 0.4
     if use_tools:
       blocked = set()
       if not self.allow_desktop_actions:
@@ -1151,8 +1173,8 @@ class LocalModelBrain:
     if self.api_key:
       headers["Authorization"] = f"Bearer {self.api_key}"
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    return opener.open(req, timeout=60)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoBrainRedirect())
+    return opener.open(req, timeout=20 if self.cloud_provider else 60)
 
   def stream_reply(
     self,
@@ -1161,6 +1183,7 @@ class LocalModelBrain:
     cancel_check: Callable[[], bool] | None = None,
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
+    on_answer: Callable[[], None] | None = None,
   ) -> Iterator[str]:
     url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
     user_msg: dict
@@ -1208,7 +1231,7 @@ class LocalModelBrain:
           messages = [
             m
             if not isinstance(m.get("content"), list)
-            else {"role": "user", "content": "This local model does not support image input; tell the user briefly."}
+            else {"role": "user", "content": "This model does not support image input. Tell the user briefly."}
             for m in messages
           ]
           resp_cm = self._open_stream(
@@ -1228,6 +1251,8 @@ class LocalModelBrain:
             return
           content = delta.get("content")
           if isinstance(content, str) and content:
+            if not yielded_any and on_answer:
+              on_answer()
             if yielded_any and not round_content and not content[0].isspace():
               yield " "
             round_content.append(content)
@@ -1263,6 +1288,8 @@ class LocalModelBrain:
       for call in ordered_calls:
         if cancel_check and cancel_check():
           return
+        if on_answer:
+          on_answer()
         fn_name = call["function"]["name"]
         raw_args = call["function"]["arguments"]
         try:
@@ -1372,7 +1399,38 @@ AGENT_READONLY_SYSTEM_PROMPT = (
   "Do not modify files or run state-changing commands. "
   "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
-VOICE_AGENTS = ("claude", "codex")
+VOICE_AGENTS = tuple(AGENTS)
+
+
+def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]:
+  """Return spoken text and whether the agent began a tool call."""
+  if agent_id == "claude":
+    if event.get("type") == "stream_event":
+      chunk = event.get("event") or {}
+      delta = chunk.get("delta") or {}
+      block = chunk.get("content_block") or {}
+      return delta.get("text", "") if delta.get("type") == "text_delta" else "", block.get("type") == "tool_use"
+    if event.get("type") == "assistant":
+      blocks = (event.get("message") or {}).get("content") or []
+      return "", any(block.get("type") == "tool_use" for block in blocks)
+    if event.get("type") == "result" and not streamed and not event.get("is_error"):
+      return event.get("result", ""), False
+  elif agent_id == "codex":
+    item = event.get("item") or {}
+    kind = item.get("type")
+    if event.get("type") == "item.completed" and kind == "agent_message":
+      return item.get("text", "") + "\n", False
+    return "", kind in ("command_execution", "file_change", "mcp_tool_call", "web_search", "dynamic_tool_call")
+  elif agent_id == "agy":
+    step = event.get("step_update") or {}
+    if step.get("step_type") == "agent_response":
+      return step.get("text_delta", ""), False
+    if event.get("event") == "result":
+      result = event.get("result") or {}
+      if result.get("status") == "SUCCESS" and not streamed:
+        return result.get("response", ""), False
+    return "", step.get("step_type") == "tool" or bool(step.get("subagent_info"))
+  return "", False
 
 
 def _default_agent_cwd() -> Path:
@@ -1394,39 +1452,39 @@ class DefaultAgentBrain:
     agent_id: str,
     allow_desktop_actions: bool = True,
     cwd: Path | None = None,
+    model: str = "",
   ) -> None:
     self.agent_id = agent_id
     self.allow_desktop_actions = allow_desktop_actions
     self.cwd = cwd
-    self.name = f"agent:{agent_id}"
+    self.model = model
+    self.name = f"agent:{agent_id}:{model}" if model else f"agent:{agent_id}"
 
-  def _build_command(self, prompt: str, temp_img: Path | None = None) -> list[str] | None:
+  def _build_command(self, temp_img: Path | None = None) -> list[str] | None:
     if self.agent_id == "claude" and shutil.which("claude"):
       if self.allow_desktop_actions:
-        return ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
-      return [
-        "claude",
-        "--permission-mode",
-        "plan",
-        "--tools",
-        "Read,Glob,Grep",
-        "-p",
-        prompt,
-        "--output-format",
-        "text",
-      ]
-    if self.agent_id == "codex" and shutil.which("codex"):
-      cmd = ["codex", "exec", "--skip-git-repo-check"]
+        cmd = ["claude", "--permission-mode", "auto"]
+      else:
+        cmd = ["claude", "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--strict-mcp-config"]
+      cmd += ["--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence"]
+    elif self.agent_id == "codex" and shutil.which("codex"):
+      cmd = ["codex", "exec", "--skip-git-repo-check", "--json", "--ephemeral"]
       if self.allow_desktop_actions:
         cmd.append("--dangerously-bypass-approvals-and-sandbox")
       else:
         cmd.extend(["--sandbox", "read-only"])
-      cmd.append("--ephemeral")
       if temp_img is not None:
         cmd.extend(["-i", str(temp_img)])
-      cmd.extend(["--", prompt])
-      return cmd
-    return None
+    elif self.agent_id == "agy" and shutil.which("agy"):
+      mode = "auto" if self.allow_desktop_actions else "plan"
+      cmd = ["agy", "--sandbox", "--mode", mode, "--input-format", "stream-json", "--output-format", "stream-json"]
+    else:
+      return None
+    if self.model:
+      cmd.extend(["--model", self.model])
+    if self.agent_id == "codex":
+      cmd.extend(["--", "-"])
+    return cmd
 
   def stream_reply(
     self,
@@ -1435,6 +1493,7 @@ class DefaultAgentBrain:
     cancel_check: Callable[[], bool] | None = None,
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
+    on_answer: Callable[[], None] | None = None,
   ) -> Iterator[str]:
     sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
     lines = [sys_prompt, ""]
@@ -1455,10 +1514,12 @@ class DefaultAgentBrain:
       lines.append(f"User: {user_text}")
     prompt = "\n".join(lines)
 
-    cmd = self._build_command(prompt, temp_img=temp_img)
+    cmd = self._build_command(temp_img=temp_img)
     if cmd is None:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
+      if on_answer:
+        raise BrainUnavailable("The subscription agent is unavailable.")
       if self.agent_id not in VOICE_AGENTS:
         yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
       else:
@@ -1466,17 +1527,17 @@ class DefaultAgentBrain:
       return
 
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
-    proc = subprocess.Popen(
-      cmd,
-      stdin=subprocess.DEVNULL,
-      stdout=subprocess.PIPE,
-      stderr=subprocess.DEVNULL,
-      text=True,
-      bufsize=1,
-      cwd=work_dir,
-      start_new_session=True,
-    )
+    try:
+      proc = subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, bufsize=1, cwd=work_dir, start_new_session=True,
+      )
+    except OSError:
+      if temp_img is not None:
+        temp_img.unlink(missing_ok=True)
+      raise
     assert proc.stdout is not None
+    assert proc.stdin is not None
     def _kill_proc_group(sig: int) -> None:
       try:
         os.killpg(proc.pid, sig)
@@ -1488,23 +1549,47 @@ class DefaultAgentBrain:
         except Exception:
           pass
     done_ev = threading.Event()
-    if cancel_check is not None:
-      def _cancel_watchdog() -> None:
-        while not done_ev.is_set() and proc.poll() is None:
-          if cancel_check():
-            _kill_proc_group(signal.SIGTERM)
-            return
-          done_ev.wait(timeout=0.15)
-      threading.Thread(target=_cancel_watchdog, daemon=True).start()
+    started = time.monotonic()
     yielded_any = False
+    used_tool = False
+
+    def _cancel_watchdog() -> None:
+      while not done_ev.wait(timeout=0.15) and proc.poll() is None:
+        limit = 180 if yielded_any or used_tool else 30
+        if (cancel_check and cancel_check()) or time.monotonic() - started >= limit:
+          _kill_proc_group(signal.SIGTERM)
+          if not done_ev.wait(timeout=1.0) and proc.poll() is None:
+            _kill_proc_group(signal.SIGKILL)
+          return
+
+    threading.Thread(target=_cancel_watchdog, daemon=True).start()
     try:
+      if self.agent_id == "agy":
+        prompt = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
+      try:
+        proc.stdin.write(prompt)
+        proc.stdin.close()
+      except BrokenPipeError:
+        pass
       for line in proc.stdout:
         if cancel_check and cancel_check():
-          _kill_proc_group(signal.SIGTERM)
           break
-        if line.strip():
+        try:
+          event = json.loads(line)
+        except json.JSONDecodeError:
+          continue
+        if not isinstance(event, dict):
+          continue
+        speech, tool = _agent_event(self.agent_id, event, yielded_any)
+        if tool and not used_tool:
+          used_tool = True
+          if on_answer:
+            on_answer()
+        if speech:
+          if not yielded_any and on_answer:
+            on_answer()
           yielded_any = True
-        yield line
+          yield speech
     finally:
       done_ev.set()
       if proc.poll() is None:
@@ -1516,8 +1601,11 @@ class DefaultAgentBrain:
           proc.wait(timeout=0.5)
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
-    if not yielded_any and proc.returncode and not (cancel_check and cancel_check()):
-      yield f"Sorry, {self.agent_id} couldn't answer that right now."
+    if not yielded_any and not (cancel_check and cancel_check()):
+      if on_answer:
+        raise BrainUnavailable("The subscription agent could not answer.")
+      if proc.returncode:
+        yield f"Sorry, {self.agent_id} couldn't answer that right now."
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
@@ -2323,11 +2411,182 @@ def _resolve_default_agent_id() -> str:
   return agent_id
 
 
-def resolve_brain(allow_desktop_actions: bool = True):
-  """Pick fast local router -> default agent when available; else local text model or default agent."""
-  local = discover_local_model()
-  router = discover_router_model()
-  agent_id = _resolve_default_agent_id()
+def _voice_recipes(status: dict) -> list[str]:
+  picks = status.get("voice_brains")
+  if not isinstance(picks, list):
+    return []
+  return list(dict.fromkeys(rid for rid in picks if isinstance(rid, str) and re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", rid)))
+
+
+def voice_model_status() -> dict:
+  status = _load_json(local_ai_state_dir() / "status.json") or {}
+  if "voice_brains" not in status and shutil.which("omarchy-local-ai"):
+    try:
+      result = _run_quiet(["omarchy-local-ai", "status", "--json"])
+      current = json.loads(result.stdout) if result.returncode == 0 else None
+      if isinstance(current, dict):
+        return current
+    except (OSError, ValueError):
+      pass
+  return status
+
+
+class PreferredVoiceBrain:
+  """Warm local picks and resolve each turn against the models that can answer now."""
+
+  def __init__(self, preference: BrainPreference, status: dict, agent_id: str, allow_desktop_actions: bool):
+    self.preference = preference
+    self.initial_status = status
+    self.agent_id = agent_id
+    self.allow_desktop_actions = allow_desktop_actions
+    self.name = ""
+    self._local_brains = {}
+    self._cloud_brain = None
+    self._cloud_key = ""
+    self._screen_in_history = False
+    self._warm_lock = threading.Lock()
+    self._warming = False
+    self._attempts = {}
+    self._closed = threading.Event()
+
+  def _status(self) -> dict:
+    status = _load_json(local_ai_state_dir() / "status.json")
+    if status is None:
+      return self.initial_status
+    if "voice_brains" not in status:
+      status["voice_brains"] = _voice_recipes(self.initial_status)
+    return status
+
+  def warm(self) -> None:
+    status = self._status()
+    if not _voice_recipes(status):
+      return
+    with self._warm_lock:
+      if self._warming or self._closed.is_set():
+        return
+      self._warming = True
+    threading.Thread(target=self._warm_models, daemon=True).start()
+
+  def close(self) -> None:
+    self._closed.set()
+
+  def _warm_models(self) -> None:
+    try:
+      models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
+      if not models_bin:
+        return
+      for recipe in _voice_recipes(self._status()):
+        if self._closed.is_set():
+          return
+        models = self._status().get("models") or {}
+        active = tuple(rid for _, rid, _ in active_local_models({"models": models}))
+        row = models.get(recipe) or {}
+        if row.get("unit") == "active":
+          return
+        if row.get("unit") == "activating" or (
+          row.get("unit") == "installing" and (row.get("install") or {}).get("phase") != "failed"
+        ):
+          return
+        if time.monotonic() - self._attempts.get((recipe, active), float("-inf")) < 120:
+          continue
+        try:
+          subprocess.run(
+            [models_bin, "use", "--for-voice", recipe],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, check=False,
+          )
+        except OSError:
+          pass
+        finally:
+          self._attempts[(recipe, active)] = time.monotonic()
+        if any(rid == recipe for _, rid, _ in active_local_models(self._status())):
+          return
+    finally:
+      with self._warm_lock:
+        self._warming = False
+
+  def _primary_cloud(self):
+    choice = self.preference
+    if choice.route == "agent":
+      return DefaultAgentBrain(choice.provider, allow_desktop_actions=self.allow_desktop_actions, model=choice.model)
+    if choice.route == "api":
+      key = api_key(choice.provider)
+      if not key:
+        return None
+      if self._cloud_brain is None or key != self._cloud_key:
+        self._cloud_key = key
+        self._cloud_brain = LocalModelBrain(
+          API_PROVIDERS[choice.provider][1], choice.model, key,
+          allow_desktop_actions=self.allow_desktop_actions, cloud_provider=choice.provider,
+        )
+      return self._cloud_brain
+    return None
+
+  def _candidates(self):
+    if self.preference.route != "local":
+      cloud = self._primary_cloud()
+      if cloud:
+        yield cloud
+    status = self._status()
+    self.warm()
+    local = {row[1]: row for row in active_local_models(status)}
+    for recipe in dict.fromkeys([*_voice_recipes(status), *local]):
+      if recipe not in local:
+        continue
+      endpoint = local[recipe]
+      if endpoint not in self._local_brains:
+        self._local_brains[endpoint] = LocalModelBrain(*endpoint, allow_desktop_actions=self.allow_desktop_actions)
+      yield self._local_brains[endpoint]
+    if self.preference.route == "local" and self.agent_id:
+      yield DefaultAgentBrain(self.agent_id, allow_desktop_actions=self.allow_desktop_actions)
+
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None):
+    for candidate in self._candidates():
+      if cancel_check and cancel_check():
+        return
+      committed = False
+
+      def commit():
+        nonlocal committed
+        if not committed and not (cancel_check and cancel_check()):
+          committed = True
+          self.name = candidate.name
+          if on_answer:
+            on_answer(candidate.name)
+
+      cloud = not candidate.name.startswith("local:")
+      safe_history = [] if cloud and self._screen_in_history else history
+      if isinstance(candidate, LocalModelBrain) and self._screen_in_history:
+        candidate._screen_in_history = True
+      try:
+        yield from candidate.stream_reply(user_text, safe_history, cancel_check=cancel_check, on_filler=on_filler, on_answer=commit)
+      except (BrainUnavailable, OSError, http.client.HTTPException):
+        if committed:
+          if not (cancel_check and cancel_check()):
+            yield " I couldn't finish that reply."
+          return
+        continue
+      finally:
+        self._screen_in_history |= getattr(candidate, "_screen_in_history", False)
+      if committed:
+        return
+    if cancel_check and cancel_check():
+      return
+    self.name = ""
+    if on_answer:
+      on_answer("")
+    if self._warming:
+      yield "The local voice brain is still getting ready."
+    else:
+      yield "No voice brain is available right now."
+
+
+def resolve_brain(allow_desktop_actions: bool = True, preference: BrainPreference | None = None):
+  preference = preference or BrainPreference()
+  status = voice_model_status()
+  agent_id = _resolve_default_agent_id() if preference.route == "local" else ""
+  local = next(active_local_models(status), None)
+  router = discover_router_model() if preference.route == "local" and not _voice_recipes(status) else None
 
   if router is not None:
     vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
@@ -2344,11 +2603,7 @@ def resolve_brain(allow_desktop_actions: bool = True):
       allow_desktop_actions=allow_desktop_actions,
     )
 
-  if local is not None:
-    return LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions)
-
-  if not agent_id:
-    raise RuntimeError(
-      "No voice brain available: start a local text model (`omarchy models use best text`) or sign in to an agent."
-    )
-  return DefaultAgentBrain(agent_id, allow_desktop_actions=allow_desktop_actions)
+  brain = PreferredVoiceBrain(preference, status, agent_id, allow_desktop_actions)
+  if preference.route == "local":
+    brain.warm()
+  return brain
