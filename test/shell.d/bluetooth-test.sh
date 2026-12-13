@@ -58,6 +58,36 @@ assert(
   bluetooth.discoveryRows(repeated, {}, bluetooth.rowKey(repeated[0]))[0].expanded,
   'bluetooth keeps the selected address visible when discovery creates a group around it'
 )
+
+// The m shortcut must not switch the fallback row left behind when the
+// selected headset disappears, the same rule Enter and Delete follow.
+{
+  const fs = require('fs')
+  const source = fs.readFileSync(root + '/shell/plugins/panels/bluetooth/Panel.qml', 'utf8')
+  const start = source.indexOf('function toggleSelectedAudioMode')
+  const end = source.indexOf('function deleteSelected')
+  assert(start > 0 && end > start, 'bluetooth panel exposes its audio mode shortcut')
+  const fallback = { address: 'AA:BB:CC:DD:EE:02' }
+  let cursorActive = true
+  let focusSection = 'connected'
+  let selectedIndex = 0
+  let toggled = []
+  let selectedStillListed = false
+  const reselectFocusedDevice = () => {
+    if (!selectedStillListed) cursorActive = false
+    return selectedStillListed
+  }
+  const deviceAt = () => fallback
+  const toggleAudioMode = device => toggled.push(device)
+  eval(source.slice(start, end).replace(/\/\/[^\n]*\n/g, '\n'))
+  toggleSelectedAudioMode()
+  assertDeepEqual(toggled, [], 'bluetooth audio mode shortcut ignores the fallback row after the selected headset vanishes')
+  cursorActive = true
+  selectedStillListed = true
+  toggleSelectedAudioMode()
+  assertDeepEqual(toggled, [fallback], 'bluetooth audio mode shortcut switches the selected headset')
+}
+
 const pairedDuplicate = { ...repeated[0], address: repeated[0].address.toLowerCase(), paired: true }
 const deduplicated = bluetooth.deviceLists([...repeated, pairedDuplicate])
 assertDeepEqual(deduplicated.known, [pairedDuplicate], 'bluetooth prefers the paired record at a repeated address')
