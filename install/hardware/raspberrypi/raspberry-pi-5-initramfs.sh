@@ -16,10 +16,14 @@ if omarchy-hw-match-device-tree brcm,bcm2712 brcm,bcm2712-d0 || omarchy-hw-match
   # sdhci-brcmstb and its two regulators, but only when autodetect sees their
   # devices while the image is built. The firmware's ACPI mode, where an
   # install can run, shows none of them, and an image built there would not
-  # find its root in Device Tree mode. The ? skips a module a kernel builds in
-  # or does not have.
+  # find its root in Device Tree mode.
+  #
+  # sdhci-acpi is the same the other way round. It drives the slot in ACPI
+  # mode, which is what a fresh or reset copy of the firmware starts in, and
+  # an image built in Device Tree mode would not find its root there. The ?
+  # skips a module a kernel builds in or does not have.
   mkdir -p "$mkinitcpio_dir"
   cat >"$mkinitcpio_dir/raspberry-pi-5-initramfs.conf" <<'CONF'
-MODULES+=(rp1_pci? pinctrl-rp1? dwc3? clk-rp1? sdhci-brcmstb? fixed? gpio-regulator?)
+MODULES+=(rp1_pci? pinctrl-rp1? dwc3? clk-rp1? sdhci-brcmstb? sdhci-acpi? fixed? gpio-regulator?)
 CONF
 fi
