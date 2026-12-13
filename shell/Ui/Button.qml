@@ -76,8 +76,10 @@ BorderSurface {
   implicitWidth: _contentNaturalWidth + horizontalPadding * 2 + _reservedBorderLeft + _reservedBorderRight
   implicitHeight: row.implicitHeight + verticalPadding * 2 + _reservedBorderTop + _reservedBorderBottom
   radius: Style.cornerRadius
+  opacity: enabled ? 1 : 0.4
 
-  readonly property bool hot: mouseArea.containsMouse || hasCursor
+  readonly property bool hot: hover.hovered || hasCursor
+  readonly property bool pressed: tapLeft.pressed || tapRight.pressed
   readonly property bool _showFocusRing: focusable && activeFocus
   readonly property color _selectedColor: Style.selectedStateColor(root.foreground, root.accent)
   readonly property var _tooltipBorderSpec: Border.localOrSurfaceSpec("tooltip", "border", root.tooltipBorder, Commons.Color.tooltip.border, Math.max(1, Style.normalBorderWidth))
@@ -120,7 +122,7 @@ BorderSurface {
     : bordered                 ? _normalBorderSpec
     : Border.none()
 
-  color: mouseArea.pressed ? Style.pressedFillFor(root.foreground, root.accent)
+  color: root.pressed ? Style.pressedFillFor(root.foreground, root.accent)
     : _showFocusRing       ? Style.focusFillFor(root.foreground, root.accent)
     : hot                  ? Style.hoverFillFor(root.foreground, root.accent)
     : selected             ? Style.selectedFillFor(root.foreground, root.accent)
@@ -139,7 +141,7 @@ BorderSurface {
   Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 
   // Held down, the button gives a little, so a click is felt as well as seen.
-  scale: mouseArea.pressed ? 0.97 : 1
+  scale: root.pressed ? 0.97 : 1
   Behavior on scale {
     NumberAnimation {
       duration: Style.duration(160)
@@ -149,7 +151,7 @@ BorderSurface {
   }
 
   ToolTip {
-    visible: root.tooltipText !== "" && mouseArea.containsMouse
+    visible: root.tooltipText !== "" && hover.hovered && root.enabled
     text: root.tooltipText
     delay: 400
     padding: 0
@@ -217,23 +219,42 @@ BorderSurface {
     }
   }
 
-  MouseArea {
-    id: mouseArea
+  // The button draws smaller while held. Undo that scale for input, so a
+  // press near the edge still lands here, including the padding around the
+  // label. TakeOverForbidden keeps a flickable list from stealing a press
+  // that starts on the control.
+  Item {
     anchors.fill: parent
-    // Undoes the press scale, so the button only looks smaller: a press near
-    // its edge still counts as a click when it's let go there.
     scale: 1 / root.scale
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
-    onClicked: function(mouse) {
-      if (root.focusable) root.forceActiveFocus()
-      if (mouse.button === Qt.RightButton) root.rightClicked()
-      else root.clicked()
-    }
-  }
 
-  HoverHandler {
-    onHoveredChanged: root.hovered(hovered)
+    HoverHandler {
+      id: hover
+      enabled: root.enabled
+      cursorShape: Qt.PointingHandCursor
+      onHoveredChanged: root.hovered(hovered)
+    }
+
+    TapHandler {
+      id: tapLeft
+      enabled: root.enabled
+      acceptedButtons: Qt.LeftButton
+      gesturePolicy: TapHandler.ReleaseWithinBounds
+      grabPermissions: PointerHandler.TakeOverForbidden
+      dragThreshold: Style.space(16)
+      onTapped: {
+        if (root.focusable) root.forceActiveFocus()
+        root.clicked()
+      }
+    }
+
+    TapHandler {
+      id: tapRight
+      enabled: root.enabled
+      acceptedButtons: Qt.RightButton
+      gesturePolicy: TapHandler.ReleaseWithinBounds
+      grabPermissions: PointerHandler.TakeOverForbidden
+      dragThreshold: Style.space(16)
+      onTapped: root.rightClicked()
+    }
   }
 }
