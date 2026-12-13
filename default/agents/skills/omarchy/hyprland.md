@@ -25,7 +25,7 @@ defaults, so overrides go here:
 - If `hyprctl configerrors` reports errors, address them and rerun validation until clean or until a real blocker is identified
 - Use `omarchy refresh hyprland` to reset the Lua config files to defaults
 
-Verify a saved edit with a query that shows its effect. Use `omarchy menu keybindings --print` for binding actions, `hyprctl getoption input:kb_layout` for a runtime option, or `hyprctl monitors all` for displays. Use read-only queries for verification because `keyword`, mutating `eval`, and `dispatch` can change the session independently of the saved file. If the relevant device or app is unavailable, report what the saved config passes and which live check remains.
+After reloading a saved edit, use `hyprctl binds` to check the registered chord and try the shortcut when safe to confirm what it does. Use `hyprctl getoption input:kb_layout` for the configured layout list, `hyprctl devices` for the active layout on each keyboard, or `hyprctl monitors all` for displays. Use read-only queries for verification because `keyword`, mutating `eval`, and `dispatch` can change the session independently of the saved file. If you cannot check the live effect, report what you verified and which check remains.
 
 The two `.conf` files are read by separate processes, so `hyprctl` neither
 applies nor validates them:
@@ -120,7 +120,7 @@ hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "auto", scale =
 
 List monitors and supported modes: `hyprctl monitors all`
 
-For a readability adjustment, read the current text size with `omarchy display text size` or the named display's scale with `omarchy hyprland monitor scaling --monitor <name>`. Use `omarchy display text size <size>` when only text should grow, or add `up` to the named monitor command for a supported step up in whole-display scale. Repeat the same read after the change.
+For text size, read `omarchy display text size` before and after setting it with `omarchy display text size <size>`, then check the affected app. A running Foot instance picks up the change when relaunched. For whole-display scale, read the active output with `omarchy hyprland monitor scaling --monitor <name>`, add `up` for a supported step up, then query the same output again.
 
 ## Window Rules
 

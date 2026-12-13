@@ -17,7 +17,9 @@ $OMARCHY_PATH/config/omarchy/shell.json  # Canonical defaults
 The shell hot-reloads `shell.json` on save — no restart needed for layout
 changes. `idle.screensaver` and `idle.lock` are seconds since user idle began.
 
-If the shell stops after a config edit, inspect `journalctl --user -t omarchy-shell -n 50` and check `jq empty ~/.config/omarchy/shell.json`. Repair the file in place and check `omarchy-shell shell ping`. If the ping still fails, read `omarchy system tiny status`. In Tiny, `omarchy system tiny off` reboots into the full desktop, so get authorization first. On the full desktop, check the journal for startup before running `omarchy restart shell` and checking the ping again. The restart interrupts the bar, panels, and notifications and can resize windows around the bar.
+If a shell config edit is ignored or the shell stops responding, inspect `journalctl --user -t omarchy-shell -n 50`. The shell falls back to defaults unless `~/.config/omarchy/shell.json` is a JSON object with `"version": 1`. Repair the file in place, use `omarchy-shell shell ping` to check whether the process responds, and verify the affected desktop feature.
+
+If ping still fails, read `omarchy system tiny status`. Tiny has no Omarchy shell. If the user wants the full desktop, explain that `omarchy system tiny off` disarms Tiny for future logins and reboots an active Tiny session, then get authorization. On the full desktop, check the journal before running `omarchy restart shell`. The restart interrupts the bar, panels, and notifications and can resize windows around the bar. If it refuses because the session is locked, ask the user to unlock it. After a successful restart, check that the affected feature works.
 
 ## Bar Layout
 
@@ -37,7 +39,7 @@ omarchy toggle bar [on|off]                                     # Hide or show i
 For layout edits beyond what the commands cover, edit the bar configuration
 in `~/.config/omarchy/shell.json`; it hot-reloads on save.
 
-For scripts that combine toggles, read each command's help for what `on` means. `omarchy toggle bar on` hides the bar. The script's two directions may need different arguments for the features it controls. Check the requested end state after applying it.
+For scripts that combine toggles, read each command's help and check the result. To show the bar and enable animations, use `omarchy toggle bar off` and `omarchy toggle animations on`.
 
 `bar.layout` has five sections, in the order they run along the bar: `left`,
 `centerBegin`, `center`, `centerEnd`, and `right`, plus `tray`, drawn inside

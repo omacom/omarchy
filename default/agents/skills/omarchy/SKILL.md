@@ -240,14 +240,14 @@ omarchy refresh hyprland
 omarchy update                  # Full system update
 omarchy version                 # Show Omarchy version
 omarchy-debug --no-sudo --print # Debug info (ALWAYS use these flags)
-omarchy system lock             # Lock screen, or log out when running Tiny
+omarchy system lock             # Lock screen, or log out when run inside a Tiny session
 omarchy system shutdown         # Shutdown
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
 omarchy system firmware         # Reboot into the BIOS/UEFI setup
 omarchy system tiny status      # Read whether Tiny is active or armed
 omarchy system tiny on          # Enable Tiny and reboot immediately
-omarchy system tiny off         # Disable Tiny and reboot if Tiny is active
+omarchy system tiny off         # Disarm Tiny for future logins and reboot if Tiny is active
 ```
 
 **IMPORTANT:** Always run `omarchy-debug` with `--no-sudo --print` flags to avoid interactive sudo prompts that will hang the terminal.
