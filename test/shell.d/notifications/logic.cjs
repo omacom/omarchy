@@ -16,15 +16,10 @@ const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
   assert.equal(ask.summary, 'Claude needs you in omarchy')
   assert.equal(ask.body, '')
   const remote = snap({ appName: 'Herdr', summary: 'claude needs attention', body: 'omarchy · 1 · nyc-a2' })
-  assert.equal(remote.summary, 'Claude needs you in omarchy on nyc-a2')
-  const pane = { workspace_id: 'w4', agent: 'claude', agent_status: 'blocked',
-    tokens: { omarchy_event: 'input', omarchy_preview: 'Which ', omarchy_preview2: 'port?' } }
-  const snapshot = { workspaces: [{ number: 1, label: 'omarchy', workspace_id: 'w4' }], agents: [pane] }
-  assert.equal(Store.herdrPreview(remote.herdr, snapshot), 'Which port?')
-  snapshot.agents.push({ ...pane })
-  assert.equal(Store.herdrPreview(remote.herdr, snapshot), '', 'ambiguous panes cannot supply a preview')
+  const [handler, action, payload] = JSON.parse(remote.execArgv)
+  assert.deepEqual([handler, action], ['omarchy-agent-herdr', 'focus'])
+  assert.deepEqual(JSON.parse(payload).labels, ['nyc-a2'])
   assert.ok(ask.sticky && !ask.transient)
-  assert.equal(JSON.parse(ask.execArgv)[0], 'omarchy-hyprland-focus-app')
   assert.equal(snap({ appName: 'Herdr', summary: 'Update available', body: 'omarchy · 1' }).execArgv, '')
 }
 

@@ -114,6 +114,32 @@ SH
   load
   [[ -z ${args[12]} ]] || fail "Antigravity skips tool output and earlier replies"
 
+  cat >"$tmpdir/herdr" <<'SH'
+#!/bin/bash
+case "$*" in
+  "machine list --json") echo '[{"label":"nyc-a2","enabled":true}]' ;;
+  "api snapshot") echo '{"result":{"snapshot":{"workspaces":[]}}}' ;;
+  "--machine nyc-a2 api snapshot") cat "$HOME/snapshot" ;;
+  *) echo "$*" >"$HOME/focused"; echo '{}' ;;
+esac
+SH
+  printf '%s\n' '#!/bin/bash' 'exit 0' >"$tmpdir/omarchy-hyprland-focus-app"
+  chmod +x "$tmpdir/omarchy-hyprland-focus-app"
+  cat >"$HOME/snapshot" <<'JSON'
+{"result":{"snapshot":{
+  "workspaces":[{"number":1,"label":"site","workspace_id":"wA"}],
+  "tabs":[{"workspace_id":"wA","tab_id":"wA:t2","label":"build"},{"workspace_id":"wA","tab_id":"wA:t3","label":"test"}],
+  "agents":[
+    {"workspace_id":"wA","tab_id":"wA:t2","pane_id":"wA:p2","agent":"claude","agent_status":"blocked"},
+    {"workspace_id":"wA","tab_id":"wA:t3","pane_id":"wA:p5","agent":"claude","agent_status":"blocked",
+     "tokens":{"omarchy_event":"input","omarchy_preview":"Which ","omarchy_preview2":"port?"}}
+  ]
+}}}
+JSON
+  event='{"workspace":"site","number":1,"labels":["build","nyc-a2"],"id":"claude","done":false}'
+  omarchy-agent-herdr focus "$event"
+  [[ $(<"$HOME/focused") == "--machine nyc-a2 agent focus wA:p2" ]] || fail "click targets the right tab even without a preview"
+  omarchy-agent-herdr lookup "${event/build/test}" | jq -e '.body == "Which port?" and .pane == "wA:p5"' >/dev/null || fail "preview follows the tab"
   : >"$args_file"
   omarchy-toggle agent-notifications-off on
   "${hook[@]}" <<<'{}'

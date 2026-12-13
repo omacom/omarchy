@@ -682,14 +682,11 @@ Item {
     if (row.herdr) {
       var agent = row.herdr
       delete row.herdr
-      if (!agent.machine || /^[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(agent.machine)) {
-        var machine = agent.machine ? ["--machine", agent.machine] : []
-        var lookup = herdrLookup.createObject(service, {
-          agent: agent, card: row, command: ["timeout", "3", "herdr"].concat(machine, ["api", "snapshot"])
-        })
-        liveKeys[key].preview = lookup
-        lookup.running = true
-      }
+      var lookup = herdrLookup.createObject(service, {
+        card: row, command: ["omarchy-agent-herdr", "lookup", JSON.stringify(agent)]
+      })
+      liveKeys[key].preview = lookup
+      lookup.running = true
     }
     storePut(row)
 
@@ -711,7 +708,6 @@ Item {
     id: herdrLookup
     Process {
       id: lookup
-      required property var agent
       required property var card
       stdout: StdioCollector {
         waitForEnd: true
@@ -719,12 +715,12 @@ Item {
           var key = lookup.card.key
           var pending = service.liveKeys[key]
           if (!pending || pending.preview !== lookup || service.leaving[key]) return
-          var preview
-          try { preview = Store.herdrPreview(lookup.agent, JSON.parse(text).result.snapshot) }
-          catch (e) { return }
-          if (!preview) return
+          var result
+          try { result = JSON.parse(text) } catch (e) { return }
           var row = lookup.card
-          row.body = row.rawBody = preview
+          if (result.machine && result.machine !== "home") row.summary += " on " + result.machine
+          if (result.pane) row.execArgv = JSON.stringify(JSON.parse(row.execArgv).concat([result.pane, result.machine]))
+          row.body = row.rawBody = result.body
           row = Store.normalise(row)
           service.storePut(row)
           if (pending.row) pending.row = row

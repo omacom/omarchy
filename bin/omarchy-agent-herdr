@@ -1,0 +1,93 @@
+#!/usr/bin/python3
+# omarchy:summary=Resolve or focus the pane behind a Herdr notification
+# omarchy:args=<lookup|focus> <notification-json> [pane machine]
+# omarchy:hidden=true
+
+import json
+import re
+import subprocess
+import sys
+
+
+def herdr(*args, machine=""):
+  return json.loads(subprocess.check_output(
+    ["herdr", *(["--machine", machine] if machine else []), *args], stderr=subprocess.DEVNULL, timeout=3))
+
+
+def match(machine, labels):
+  snapshot = herdr("api", "snapshot", machine=machine)["result"]["snapshot"]
+  workspace = next((w for w in snapshot["workspaces"] if w["number"] == agent["number"]
+                    and w["label"] == agent["workspace"]), None)
+  if not workspace:
+    return None
+
+  # Herdr gives the notification a workspace number, but no tab or pane ID.
+  tabs = [t["tab_id"] for t in snapshot["tabs"] if t["workspace_id"] == workspace["workspace_id"]
+          and (t["label"] == " · ".join(labels) if labels else t["label"] == str(t["number"]))]
+  state = "done" if agent["done"] else "blocked"
+  panes = [p for p in snapshot["agents"] if p["workspace_id"] == workspace["workspace_id"]
+           and p["tab_id"] in tabs and p["agent"] == agent["id"] and p["agent_status"] == state]
+  event = "done" if agent["done"] else "input"
+  recent = [p for p in panes if (p.get("tokens") or {}).get("omarchy_event") == event]
+  if len(recent) == 1:
+    return recent[0]
+  return panes[0] if len(panes) == 1 else None
+
+
+def resolve():
+  labels = agent["labels"]
+  pane = match("", labels)
+  if pane or not labels:
+    return "", pane
+  # A tab can be called "home" or even have the same name as a machine.
+  # Only forward to an enabled profile after ruling out a local match.
+  machines = {m["label"] for m in herdr("machine", "list", "--json") if m["enabled"]}
+  for index, label in enumerate(labels):
+    if label in machines and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._-]*", label):
+      try:
+        return label, match(label, labels[:index] + labels[index + 1:])
+      except (OSError, ValueError, subprocess.SubprocessError):
+        return label, None
+  return "", None
+
+
+def preview(machine, pane):
+  tokens = pane.get("tokens") or {}
+  if tokens.get("omarchy_event") == ("done" if agent["done"] else "input"):
+    return "".join(tokens.get("omarchy_preview" + suffix, "") for suffix in ("", "2", "3"))[:180]
+  if agent["id"] == "agy" and not agent["done"]:
+    # Antigravity has no permission hook. Use the detected dialog type
+    # without copying commands or terminal contents into the notification.
+    try:
+      rule = herdr("agent", "explain", pane["pane_id"], "--json", machine=machine).get("matched_rule") or {}
+      return {
+        "permission_prompt": "Review a permission request in the terminal.",
+        "question_prompt": "Choose an answer in the terminal.",
+        "trust_prompt": "Do you trust this workspace?",
+      }.get(rule.get("id"), "Review the prompt in the terminal.")
+    except (ValueError, OSError, subprocess.SubprocessError):
+      return "Review the prompt in the terminal."
+  return ""
+
+
+try:
+  action, payload, *target = sys.argv[1:]
+  agent = json.loads(payload)
+  if action == "lookup":
+    machine, pane = resolve()
+    print(json.dumps({"machine": machine, "pane": pane["pane_id"] if pane else "",
+                      "body": preview(machine, pane) if pane else ""}))
+  elif action == "focus":
+    subprocess.run(["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"])
+    # A click can beat the initial lookup, especially on remote machines.
+    if target:
+      pane_id, machine = target
+    else:
+      machine, pane = resolve()
+      pane_id = pane["pane_id"] if pane else ""
+    if machine and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._-]*", machine):
+      sys.exit(1)
+    if re.fullmatch(r"w[0-9A-Za-z]+:p[0-9A-Za-z]+", pane_id):
+      herdr("agent", "focus", pane_id, machine=machine)
+except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+  sys.exit(1)

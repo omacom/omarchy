@@ -8,7 +8,7 @@
 var QSIMAGE = /^image:\/\/qsimage\/[0-9]+\/[0-9]+$/
 
 // Herdr's local client sends "codex finished" or "codex needs attention"
-// with "workspace · number" and, for a remote session, " · machine".
+// with "workspace · number" followed by optional tab and machine labels.
 function herdrAgent(raw) {
   if (raw.app !== "Herdr") return null
   var event = /^([a-z0-9-]+) (finished|needs attention)$/i.exec(raw.summary)
@@ -19,29 +19,11 @@ function herdrAgent(raw) {
   var names = { agy: "Antigravity", omp: "Oh My Pi", opencode: "OpenCode", "cursor-agent": "Cursor" }
   var name = Object.prototype.hasOwnProperty.call(names, id) ? names[id] : id[0].toUpperCase() + id.slice(1)
   var done = event[2].toLowerCase() === "finished"
-  var machine = place[3] || ""
+  var labels = place[3] ? place[3].split(" · ") : []
   raw.summary = name + (done ? " finished in " : " needs you in ") + place[1]
-  if (machine && machine !== "home") raw.summary += " on " + machine
   raw.body = ""
-  return { id: id, done: done, workspace: place[1], number: Number(place[2]), machine: machine,
+  return { id: id, done: done, workspace: place[1], number: Number(place[2]), labels: labels,
            icon: "omarchy-agent-" + (id === "cursor" ? "cursor-agent" : id) + "-logo" }
-}
-
-// Herdr sends no pane id. Never guess between two matching panes or read
-// terminal contents. Only use the short-lived preview provided by the hook.
-function herdrPreview(agent, snapshot) {
-  var workspace = snapshot.workspaces.find(function(w) {
-    return w.number === agent.number && w.label === agent.workspace
-  })
-  if (!workspace) return ""
-  var matches = snapshot.agents.filter(function(pane) {
-    return pane.workspace_id === workspace.workspace_id && pane.agent === agent.id &&
-           pane.agent_status === (agent.done ? "done" : "blocked")
-  })
-  if (matches.length !== 1 || !matches[0].tokens) return ""
-  var tokens = matches[0].tokens
-  if (tokens.omarchy_event !== (agent.done ? "done" : "input")) return ""
-  return Security.bounded([tokens.omarchy_preview, tokens.omarchy_preview2, tokens.omarchy_preview3].join(""), 180)
 }
 
 // Everything a card draws and a history entry needs, read defensively from an
@@ -74,7 +56,7 @@ function snapshot(n, key, urgencyEnum) {
   var found = plainBody ? {} : Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
-  if (agent) argv = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
+  if (agent) argv = ["omarchy-agent-herdr", "focus", JSON.stringify(agent)]
   var actions = Security.parseExecActions(hints["omarchy-actions"])
   var row = normalise({
     key: key,
