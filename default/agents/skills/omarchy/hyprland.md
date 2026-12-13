@@ -120,7 +120,7 @@ hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "auto", scale =
 
 List monitors and supported modes: `hyprctl monitors all`
 
-For a readability adjustment, use `omarchy display text size <size>` when only text should grow, or `omarchy hyprland monitor scaling --monitor <name> up` for a supported step up in whole-display scale. Run the chosen command without a value to read the old setting first and verify the new value afterward.
+For a readability adjustment, read the current text size with `omarchy display text size` or the named display's scale with `omarchy hyprland monitor scaling --monitor <name>`. Use `omarchy display text size <size>` when only text should grow, or add `up` to the named monitor command for a supported step up in whole-display scale. Repeat the same read after the change.
 
 ## Window Rules
 
