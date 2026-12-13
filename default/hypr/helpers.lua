@@ -200,6 +200,14 @@ function o.rebind(keys, description, dispatcher, options)
 end
 
 function o.launch(command)
+  -- Hyprland exec rules (`[workspace N silent]`, `[float]`, ...) have to stay
+  -- outside omarchy-launch-app. The launcher would otherwise look up `[float]`
+  -- as the program.
+  local prefix, rest = command:match("^(%b[])%s+(.*)$")
+  if prefix and rest ~= "" then
+    return prefix .. " omarchy-launch-app -- " .. rest
+  end
+
   return "omarchy-launch-app -- " .. command
 end
 
