@@ -668,7 +668,11 @@ function M.reconcile(added, gone)
   own_views()
 
   if changed then
-    if focused_window and hl.get_window("address:" .. focused_window.address) then
+    -- Refocusing a window whose monitor is going away aborts Hyprland (issue 18448),
+    -- so only refocus when that monitor is still enabled.
+    local focused_alive = focused_name and focused_name ~= gone and hl.get_monitor(focused_name)
+    if focused_alive and focused_alive.disabled then focused_alive = nil end
+    if focused_window and focused_alive and hl.get_window("address:" .. focused_window.address) then
       hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
     elseif focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
       hl.dispatch(hl.dsp.focus({ monitor = focused_name }))
