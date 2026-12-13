@@ -59,12 +59,19 @@ def account_of(record: dict[str, Any]) -> str:
   return str(record.get("accountName") or "")
 
 
-def credits_of(record: dict[str, Any]) -> int:
-  credits = record.get("resetCredits")
+def whole(value: Any) -> int | None:
   try:
-    return int(credits.get("available") or 0) if isinstance(credits, dict) else 0
+    return max(0, int(value))
   except (TypeError, ValueError):
-    return 0
+    return None
+
+
+# None when unknown: a failed check drops the credits, it doesn't spend them.
+def credits_of(record: dict[str, Any]) -> int | None:
+  if record.get("limitsStale"):
+    return None
+  credits = record.get("resetCredits")
+  return whole(credits.get("available")) if isinstance(credits, dict) else 0
 
 
 # Back means under this, or past its reset time. A window hovering at 99%
@@ -91,11 +98,10 @@ def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.dateti
   seen = {str(l["label"]): l for l in limits}
   # A record that can't name its account is still the same account.
   account = account_of(record) or str((before or {}).get("account") or "")
-  previous_credits = int((before or {}).get("credits") or 0)
-  # A failed check drops the credits; it doesn't spend them.
-  credits = previous_credits if record.get("limitsStale") else credits_of(record)
+  credits = credits_of(record)
 
-  if not before or before.get("account") != account:
+  # An account learned later is the one that was unknown, not a switch.
+  if not before or before.get("account") not in ("", account):
     spent_now = {label: str(l.get("resetsAt") or "") for label, l in seen.items() if spent(l, now)}
     return {"account": account, "spent": spent_now, "credits": credits}, []
 
@@ -116,16 +122,21 @@ def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.dateti
       spent_now[label] = str(limit.get("resetsAt") or "") if spent(limit, now) else due
   for label, limit in seen.items():
     if spent(limit, now):
-      spent_now[label] = str(limit.get("resetsAt") or "")
+      # An answer without a reset time keeps the one already known.
+      spent_now[label] = str(limit.get("resetsAt") or "") or str(remembered.get(label) or "")
 
   events: list[dict[str, Any]] = []
+  previous_credits = whole(before.get("credits"))
+  if credits is None:
+    credits = previous_credits
+  known = credits is not None and previous_credits is not None
   # Spending a credit resets the limits; no need to announce your own.
-  redeemed = credits < previous_credits
+  redeemed = known and credits < previous_credits
   if returned and not redeemed:
     still = [(label, parse_time(due)) for label, due in spent_now.items()]
     events.append({"kind": "reset", "windows": returned, "still": still})
-  if credits > previous_credits:
-    expires = parse_time((record.get("resetCredits") or {}).get("nextExpiresAt"))
+  if known and credits > previous_credits:
+    expires = parse_time(record["resetCredits"].get("nextExpiresAt"))
     events.append({"kind": "credits", "added": credits - previous_credits, "expires": expires})
   return {"account": account, "spent": spent_now, "credits": credits}, events
 
@@ -246,7 +257,13 @@ def main(agents: list[str]) -> int:
         if not isinstance(record, dict):
           continue
         before = state.get(agent) if isinstance(state.get(agent), dict) else None
-        entry, events = decide(before, record, now)
+        try:
+          entry, events = decide(before, record, now)
+        except Exception as error:
+          # A state this can't read is dropped, so the next run starts over.
+          print(f"omarchy-agent-reset-alert: {agent}: {error!r}", file=sys.stderr)
+          state.pop(agent, None)
+          continue
         if not entry:
           continue
         state[agent] = entry

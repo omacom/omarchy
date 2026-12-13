@@ -390,8 +390,8 @@ It is the exact complement of the provider collectors: a provider id another col
 - Accounts: while an agent with several accounts has its active one within
   15 points of its alert threshold (80% at the default), the limits refresh
   every three minutes.
-- Resets: while any limit is at 100%, the limits refresh every three
-  minutes. `omarchy-agent-reset-alert` notifies when a used-up limit comes
+- Resets: while an agent has a limit at 100% with a reset time, its limits
+  refresh every three minutes. `omarchy-agent-reset-alert` notifies when a used-up limit comes
   back (saying if it came early) and when Codex gains free reset credits, and
   sets a wall-clock `systemd-run` timer to check each one when it's due. State
   lives in `~/.local/state/omarchy/agents/limit-resets.json`.

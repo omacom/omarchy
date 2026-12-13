@@ -202,3 +202,14 @@ reset_round 0 "$later" ""
 [[ $(sent) == "Codex is ready again | "* ]] ||
   fail "a record that can't name its account still announces the reset"
 pass "a record that can't name its account still announces the reset"
+
+# A state file it can't read is started over rather than breaking every run,
+# and credits first seen after a failed check aren't new.
+printf '{"codex":{"account":"me","spent":{"Weekly (7-day)":7},"credits":"lots"}}' >"$RESETS/state/omarchy/agents/limit-resets.json"
+reset_round 1 "$later" me 0 stale ||
+  fail "a state it can't read doesn't fail the run"
+reset_round 1 "$later" me 2
+reset_round 0.01 "$later" me 2
+[[ $(sent) == "Codex is ready again | "* ]] ||
+  fail "a state it can't read is started over, and known credits aren't announced" "$(sent)"
+pass "a state it can't read is started over, and known credits aren't announced"

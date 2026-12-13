@@ -145,34 +145,44 @@ Item {
     return false
   }
 
-  // While a limit is used up, check as often as near a switch threshold, so
-  // omarchy-agent-reset-alert sees an early reset quickly. The check when it's
-  // due is a systemd timer that command sets.
-  readonly property bool limitSpent: {
-    var rev = dataRevision
-    var now = Date.now()
-    for (var i = 0; i < agents.length; i++) {
-      var record = agents[i] ? agents[i].record : null
-      if (!record || !providerEnabled(String(record.id || ""))) continue
-      var limits = Array.isArray(record.limits) ? record.limits : []
-      for (var j = 0; j < limits.length; j++) {
-        var limit = limits[j] || {}
-        if (Math.round(Number(limit.percent) * 100) < 100) continue
-        var due = new Date(String(limit.resetsAt || "")).getTime()
-        if (!isFinite(due) || due > now) return true
-      }
-    }
-    return false
-  }
-
-  readonly property bool checkOften: nearLimit || limitSpent
-
   Timer {
-    interval: root.checkOften ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
+    interval: root.nearLimit ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: root.runUpdate(root.checkOften ? "limits" : "normal")
+    onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
+  }
+
+  // Agents with a limit used up until a known time. Their limits alone are
+  // checked every three minutes, so omarchy-agent-reset-alert sees an early
+  // reset quickly; the check when one is due is a systemd timer it sets. A
+  // cap with no reset time only comes back by hand, so it isn't watched.
+  readonly property var spentAgents: {
+    var rev = dataRevision
+    var now = Date.now()
+    var ids = []
+    for (var i = 0; i < agents.length; i++) {
+      var record = agents[i] ? agents[i].record : null
+      var id = String(record && record.id || "")
+      if (id === "" || !providerEnabled(id)) continue
+      var limits = Array.isArray(record.limits) ? record.limits : []
+      for (var j = 0; j < limits.length; j++) {
+        var limit = limits[j] || {}
+        var due = new Date(String(limit.resetsAt || "")).getTime()
+        if (Math.round(Number(limit.percent) * 100) >= 100 && isFinite(due) && due > now) {
+          ids.push(id)
+          break
+        }
+      }
+    }
+    return ids
+  }
+
+  Timer {
+    interval: Math.min(180, root.refreshIntervalSec) * 1000
+    running: root.spentAgents.length > 0 && !root.nearLimit
+    repeat: true
+    onTriggered: root.runUpdate("limits", root.spentAgents)
   }
 
   Process {
