@@ -80,3 +80,7 @@ sudo -u touchdesk env XDG_RUNTIME_DIR=/run/touchpad-omarchy/wl hyprctl -i 0 conf
 The remote monitor should be named `Virtual-1`. Check the receiver and decoder logs on the tablet (`/tmp/.codex-od-app-receiver.log` and `/tmp/.codex-od-decoder.log`) for negotiated resolution and increasing frame counts. The receiver's log calls the sender “Mac” even when the Linux sender connects. A visual check on the physical panel is the final display test.
 
 To stop the host desktop and disable startup, run `sudo systemctl disable --now touchpad-omarchy`. On the tablet, use `stop touchpad-omarchy` and, if enabled, `stop touchpad-tailnet` from a developer shell. Removing their files from `/var/palm/event.d` disables future startup. To revoke the tablet’s tailnet membership, remove **hp-touchpad** in the Tailscale admin console. The dedicated Linux account’s home contains the household desktop’s saved files.
+
+## Contributing
+
+This companion lives under `poweredge-t410/touchpad-omarchy/` in the existing PowerEdge fork. It uses the packaged Omarchy desktop defaults and upstream OpenDisplay binaries. The project’s [agent workflow](AGENTS.md) includes Graft for local code-context queries, Archify for the desktop transport diagram, and separate coder and reviewer roles. From this directory, run `.agents/setup-context` once, then `.agents/context check`.
