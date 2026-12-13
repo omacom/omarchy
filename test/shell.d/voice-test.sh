@@ -210,15 +210,15 @@ for fname, dname in [
 ]:
   (phonetic_apps / fname).write_text(f"[Desktop Entry]\nName={dname}\nExec=true\n", encoding="utf-8")
 assert try_local_reflex("open clean", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening cliamp."
-assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "cliamp.desktop"]
+assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "cliamp.desktop"]
 assert try_local_reflex("open client", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening cliamp."
 assert try_local_reflex("open herder", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Herdr."
 assert try_local_reflex("open glyph", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Gliff."
 assert try_local_reflex("open ether", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Aether."
 assert try_local_reflex("Open on my right.", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Write."
-assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "omawrite.desktop"]
+assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "omawrite.desktop"]
 assert try_local_reflex("No, open the application on my right.", runner=fake_run, spawn=spawned.append, app_dirs=[phonetic_apps]) == "Opening Write."
-assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "omawrite.desktop"]
+assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "omawrite.desktop"]
 # Follow-up workspace number after previous workspace switch
 ws_hist = [{"role": "user", "content": "Go to workspace 2."}, {"role": "assistant", "content": "Switched to workspace 2."}]
 assert try_local_reflex("Three.", runner=fake_run, spawn=spawned.append, history=ws_hist) == "Switched to workspace 3."
@@ -244,16 +244,16 @@ fake_apps.mkdir()
 (fake_apps / "HEY.desktop").write_text("[Desktop Entry]\nName=HEY\nExec=hey\n", encoding="utf-8")
 (fake_apps / "hidden.desktop").write_text("[Desktop Entry]\nName=HiddenApp\nNoDisplay=true\n", encoding="utf-8")
 assert try_local_reflex("Can you open Spotify?", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) == "Opening Spotify."
-assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "Spotify.desktop"]
+assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "Spotify.desktop"]
 assert _open_app_tool("HEY mail", spawn=spawned.append, app_dirs=[fake_apps]) == "exit=0"
-assert spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "HEY.desktop"]
+assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "HEY.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 assert try_local_reflex("open the pull request from yesterday", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
 
 # --- Safe app opener never spawns missing programs ---
 app_spawned = []
 assert _open_app_tool("Spotify", spawn=app_spawned.append, app_dirs=[fake_apps]) == "exit=0"
-assert app_spawned[-1] == ["uwsm-app", "--", "gtk-launch", "--", "Spotify.desktop"]
+assert app_spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "Spotify.desktop"]
 missing_res = _open_app_tool("NoSuchProgramXYZ", spawn=app_spawned.append, app_dirs=[fake_apps])
 assert missing_res.startswith("not_installed:") and len(app_spawned) == 1
 
