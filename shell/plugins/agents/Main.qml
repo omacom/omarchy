@@ -146,13 +146,11 @@ Item {
   }
 
   // While a limit is used up, check as often as near a switch threshold, so
-  // omarchy-agent-reset-alert sees an early reset quickly, and once more when
-  // the soonest one is due.
-  readonly property var spentResets: {
+  // omarchy-agent-reset-alert sees an early reset quickly. The check when it's
+  // due is a systemd timer that command sets.
+  readonly property bool limitSpent: {
     var rev = dataRevision
     var now = Date.now()
-    var spent = false
-    var soonest = 0
     for (var i = 0; i < agents.length; i++) {
       var record = agents[i] ? agents[i].record : null
       if (!record || !providerEnabled(String(record.id || ""))) continue
@@ -161,15 +159,13 @@ Item {
         var limit = limits[j] || {}
         if (Math.round(Number(limit.percent) * 100) < 100) continue
         var due = new Date(String(limit.resetsAt || "")).getTime()
-        if (isFinite(due) && due <= now) continue
-        spent = true
-        if (isFinite(due) && (soonest === 0 || due < soonest)) soonest = due
+        if (!isFinite(due) || due > now) return true
       }
     }
-    return { spent: spent, soonest: soonest }
+    return false
   }
 
-  readonly property bool checkOften: nearLimit || spentResets.spent
+  readonly property bool checkOften: nearLimit || limitSpent
 
   Timer {
     interval: root.checkOften ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
@@ -177,15 +173,6 @@ Item {
     repeat: true
     triggeredOnStart: true
     onTriggered: root.runUpdate(root.checkOften ? "limits" : "normal")
-  }
-
-  // A few seconds late, so the service has already reset.
-  Timer {
-    id: resetCheck
-    repeat: false
-    running: root.spentResets.soonest > 0
-    interval: Math.max(1000, root.spentResets.soonest - Date.now() + 5000)
-    onTriggered: root.runUpdate("limits")
   }
 
   Process {

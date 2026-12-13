@@ -25,7 +25,7 @@
   },
   "agents.limitPartlyBack": "A %1 limit has reset",
   "agents.limitReset": "%1 has reset.",
-  "agents.limitResetEarly": "%1 reset early, %2 before it was due.",
+  "agents.limitResetEarly": "%1 reset %2 early.",
   "agents.limitsBack": "%1 is ready again",
   "agents.limitStillSpent": "%1 is still used up.",
   "agents.limitStillSpentFor": "%1 is still used up for %2.",
