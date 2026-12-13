@@ -160,9 +160,18 @@ Item {
 
   Process { id: warningProcess }
 
-  // No exit handler: a successful omarchy-battery-limit refreshes the shell
-  // itself, and re-checking after a failed one would retry it in a tight loop.
-  Process { id: chargeLimitProcess }
+  // The exit never re-checks the limit: a successful omarchy-battery-limit
+  // refreshes the shell itself, and re-checking after a failed one would retry
+  // it in a tight loop. A failure is reported once, until a restore succeeds.
+  Process {
+    id: chargeLimitProcess
+    property bool failureNotified: false
+    onExited: exitCode => {
+      if (exitCode !== 0 && !failureNotified)
+        Util.execArgv(["omarchy-notification-send", "-u", "normal", I18n.t("power.chargeLimitFailed")])
+      failureNotified = exitCode !== 0
+    }
+  }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.
