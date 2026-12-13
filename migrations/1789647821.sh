@@ -1,13 +1,15 @@
 echo "Clear the eight-second enterprise Wi-Fi auth timeout"
 
-# Old panel joins pinned 802-1x.auth-timeout to 8 (#12270). Reset those
-# wpa-eap profiles to 0 (NetworkManager global default). Idempotent.
-# A failed connection list or profile lookup must exit non-zero so omarchy-migrate leaves the
-# marker unset and retries later instead of treating a failed lookup as "nothing to do".
+if ! systemctl is-active --quiet NetworkManager.service; then
+  # The live 3 -> 4 upgrade can run before NetworkManager first starts.
+  if [[ ${OMARCHY_UPGRADE_TO_QUATTRO_LIVE:-0} == "1" ]] ||
+    ! systemctl is-enabled --quiet NetworkManager.service; then
+    exit 0
+  fi
 
-# The live 3 -> 4 upgrade runs migrations before NetworkManager first starts;
-# no panel profile exists yet, and failing here would abort the upgrade.
-systemctl is-active --quiet NetworkManager.service || exit 0
+  echo "NetworkManager is not running. Retry this migration after it starts."
+  exit 75
+fi
 
 if ! connections=$(nmcli -t -f UUID,TYPE connection show); then
   echo "Could not list NetworkManager connections; leaving migration pending." >&2
@@ -21,8 +23,9 @@ while IFS=: read -r uuid type; do
   key=$(nmcli -g 802-11-wireless-security.key-mgmt connection show uuid "$uuid")
   [[ $key == "wpa-eap" ]] || continue
 
-  timeout=$(nmcli -g 802-1x.auth-timeout connection show uuid "$uuid")
-  [[ $timeout == "8" ]] || continue
+  # The old panel created PEAP/MSCHAPv2 profiles pinned to eight seconds.
+  settings=$(nmcli -g 802-1x.eap,802-1x.phase2-auth,802-1x.auth-timeout connection show uuid "$uuid")
+  [[ $settings == $'peap\nmschapv2\n8' ]] || continue
 
   nmcli connection modify uuid "$uuid" 802-1x.auth-timeout 0 >/dev/null
 done <<< "$connections"
