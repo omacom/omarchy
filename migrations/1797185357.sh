@@ -7,6 +7,13 @@ if ! omarchy-hw-aarch64-qualcomm || ! omarchy-hw-match-device-tree hp,omnibook-5
   exit 0
 fi
 
+# Pacman refuses to install over a manually placed topology at this path.
+topology=/usr/lib/firmware/qcom/x1e80100/X1P42100-HP-OMNIBOOK-5-tplg.bin.xz
+if [[ -e $topology || -L $topology ]]; then
+  echo "Keeping the existing HP OmniBook 5 audio topology at $topology"
+  exit 0
+fi
+
 if ! pacman -Si hp-omnibook-5-audio &>/dev/null; then
   echo "Waiting for hp-omnibook-5-audio to land in the configured repositories"
   exit 75
