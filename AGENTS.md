@@ -65,7 +65,7 @@ guidance does not drift from the router.
 
 # Runtime Environment
 
-- `$OMARCHY_PATH` is set at the top level by the uwsm session environment and is always available to Omarchy runtime code.
+- `$OMARCHY_PATH` is set by the environment bootstrap loaded by `omarchy-system-session` and is always available to Omarchy runtime code.
 - Commands in `bin/` and Quickshell QML should rely on `$OMARCHY_PATH` / `Quickshell.env("OMARCHY_PATH")`; do not derive fallback paths from `HOME`, `Quickshell.shellDir`, or re-export/default `OMARCHY_PATH` manually.
 
 # Platforms
@@ -142,6 +142,14 @@ Exceptions are allowed for migration and package-helper scripts where the helper
 - `config/` - default configs copied to `~/.config/`
 - `default/themed/*.tpl` - templates with `{{ variable }}` placeholders for theme colors
 - `themes/*/colors.toml` - theme color definitions (accent, background, foreground, red/green/yellow/blue/magenta/cyan and bright_* variants)
+
+# Packaging & System Paths
+
+Files added under `default/` are only copied recursively to `/usr/share/omarchy/default/` as passive templates. Package-owned live system files that apply to every machine — such as systemd units, timers, drop-ins, and unconditional `system-sleep` hooks (`default/systemd/{user,system,system-sleep}/`), initcpio hooks (`default/initcpio/`), and libalpm hooks (`default/libalpm/hooks/`) — are installed explicitly by filename in `omacom/omarchy-pkgs`. Updating [`docs/file-layout.md`](docs/file-layout.md) alone does not install them.
+
+- Whenever a change adds, renames, or removes a package-owned file under `default/` that must land under `/usr/lib/`, `/usr/share/`, or `/etc/` on every installed system, open a companion PR in `omacom/omarchy-pkgs` updating the matching stable and `-dev` PKGBUILDs (`omarchy-settings` + `omarchy-settings-dev` for settings-owned units, sleep/initcpio hooks, and settings libalpm hooks; `omarchy` + `omarchy-dev` for runtime libalpm hooks), bumping `pkgrel` on each (plus `tests/fixtures/settings-source-files` and `tests/settings-runtime-profile.sh` when updating `omarchy-settings`), and link it from the `omarchy` PR.
+- Leave hardware-conditional and feature-gated hooks (such as `force-igpu`, `fprintd-resume`, or `keyboard-backlight`, installed on demand by their setup commands) out of `omarchy-settings` so they are not installed globally.
+- Directory/glob trees (`bin/omarchy-*`, `config/**`, `default/polkit/*.policy`, and package-owned drop-ins under `etc/**`) are picked up automatically. Upstream-owned paths under `etc/` (such as `etc/security/faillock.conf` or `etc/nsswitch.conf`) are an exception: `omarchy-settings` stages them separately under `/usr/share/omarchy/etc-overrides/` and copies them in its `.install` scriptlet, so new overrides require explicit updates there too. Do not assume a feature is wired up until any required `omarchy-pkgs` PR is also open and tested; see [`docs/file-layout.md`](docs/file-layout.md) for the full repo-to-package map.
 
 # Tests
 

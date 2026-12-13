@@ -1547,5 +1547,8 @@
   },
   "setup.default.voice.man": {
     "label": "পুরুষ"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
   }
 }

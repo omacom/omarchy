@@ -266,6 +266,7 @@ if [[ $1 == "-i" ]]; then
   charge-start-threshold:        75%
   charge-end-threshold:          80%
   charge-threshold-supported:    yes
+  charge-threshold-enabled:      yes
 INFO
   exit 0
 fi
@@ -372,17 +373,111 @@ env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" p
 wrap_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 ! grep -q '^sleep_s0ix'$'\t' <<<"$wrap_out" || fail "wrapped S0ix counter is suppressed" "$wrap_out"
 
-# AC-plugged sleep suppresses sleep drain fields in battery-status --shell.
+# AC-plugged sleep is not reported as battery drain when no qualifying battery
+# sleep exists in history.
+ac_only_dir=$(mktemp -d)
+mkdir -p "$ac_only_dir/sleep-run" "$ac_only_dir/sleep-state"
 printf '1\n' >"$hwdb_dir/power/ACAD/online"
+printf '11800.00 0.00\n' >"$hwdb_dir/uptime"
+env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$ac_only_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$ac_only_dir/sleep-state" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '15400.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4640000\n' >"$hwdb_dir/power/BAT1/charge_now"
+env "${sleep_env[@]}" OMARCHY_SLEEP_RUN_DIR="$ac_only_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$ac_only_dir/sleep-state" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+ac_only_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$ac_only_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$ac_only_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+! grep -q '^sleep_duration'$'\t' <<<"$ac_only_out" || fail "AC-plugged sleep is not reported as battery drain" "$ac_only_out"
+rm -rf "$ac_only_dir"
+
+# A subsequent AC sleep or brief (<5m) sleep preserves the last qualifying
+# battery sleep from history instead of clearing Deep sleep / Stand-by to empty.
 printf '11800.00 0.00\n' >"$hwdb_dir/uptime"
 env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
 printf '15400.00 0.00\n' >"$hwdb_dir/uptime"
 printf '4640000\n' >"$hwdb_dir/power/BAT1/charge_now"
 env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+ac_fallback_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_duration\t1h' <<<"$ac_fallback_out" >/dev/null || fail "AC sleep falls back to the last qualifying battery sleep in history" "$ac_fallback_out"
 
-ac_sleep_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
-! grep -q '^sleep_duration'$'\t' <<<"$ac_sleep_out" || fail "AC-plugged sleep is not reported as battery drain" "$ac_sleep_out"
-pass "omarchy-sleep-stats tracks battery drain, clamps wrapped S0ix, and ignores AC sleep"
+printf '0\n' >"$hwdb_dir/power/ACAD/online"
+printf '15400.00 0.00\n' >"$hwdb_dir/uptime"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '15520.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4639000\n' >"$hwdb_dir/power/BAT1/charge_now"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+short_fallback_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_duration\t1h' <<<"$short_fallback_out" >/dev/null || fail "brief (<5m) sleep falls back to the last qualifying battery sleep in history" "$short_fallback_out"
+
+# USB-C external power (e.g. Qualcomm qcom-battmgr-usb where Mains stays offline)
+# counts as external power for both omarchy-sleep-stats and charge holding.
+usbc_dir=$(mktemp -d)
+mkdir -p "$usbc_dir/power/qcom-battmgr-ac" "$usbc_dir/power/qcom-battmgr-usb" "$usbc_dir/power/qcom-battmgr-bat" \
+  "$usbc_dir/sleep-run" "$usbc_dir/sleep-state" "$usbc_dir/bat-state" "$usbc_dir/bin"
+printf 'Mains\n' >"$usbc_dir/power/qcom-battmgr-ac/type"
+printf '0\n' >"$usbc_dir/power/qcom-battmgr-ac/online"
+printf 'USB\n' >"$usbc_dir/power/qcom-battmgr-usb/type"
+printf '1\n' >"$usbc_dir/power/qcom-battmgr-usb/online"
+printf 'Battery\n' >"$usbc_dir/power/qcom-battmgr-bat/type"
+printf '1\n' >"$usbc_dir/power/qcom-battmgr-bat/present"
+printf 'Not charging\n' >"$usbc_dir/power/qcom-battmgr-bat/status"
+printf '40000000\n' >"$usbc_dir/power/qcom-battmgr-bat/energy_now"
+printf '50000000\n' >"$usbc_dir/power/qcom-battmgr-bat/energy_full"
+printf '80\n' >"$usbc_dir/power/qcom-battmgr-bat/charge_control_end_threshold"
+printf 's2idle [deep]\n' >"$usbc_dir/mem_sleep"
+printf '1000.00 0.00\n' >"$usbc_dir/uptime"
+usbc_env=(
+  OMARCHY_POWER_SUPPLY_PATH="$usbc_dir/power"
+  OMARCHY_SLEEP_RUN_DIR="$usbc_dir/sleep-run"
+  OMARCHY_SLEEP_STATE_DIR="$usbc_dir/sleep-state"
+  OMARCHY_MEM_SLEEP_PATH="$usbc_dir/mem_sleep"
+  OMARCHY_UPTIME_PATH="$usbc_dir/uptime"
+  OMARCHY_SUSPEND_STATS_PATH="$usbc_dir/no-stats"
+  OMARCHY_CPUIDLE_PATH="$usbc_dir/no-cpuidle"
+  OMARCHY_PMC_DEBUG_PATH="$usbc_dir/no-pmc"
+  OMARCHY_AMD_PMC_DEBUG_PATH="$usbc_dir/no-amd"
+)
+env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '4600.00 0.00\n' >"$usbc_dir/uptime"
+env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'ac_plugged\t1' "$usbc_dir/sleep-run/last-sleep" >/dev/null || fail "USB-C external power marks sleep as ac_plugged=1 even when Mains is offline" "$(cat "$usbc_dir/sleep-run/last-sleep")"
+
+cat >"$usbc_dir/bin/upower" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_qcom_battmgr_bat"
+  exit 0
+fi
+if [[ $1 == "-i" ]]; then
+  cat <<'INFO'
+  native-path:          qcom-battmgr-bat
+  power supply:         yes
+  state:                charging
+  energy:               40.0 Wh
+  energy-full:          50.0 Wh
+  energy-rate:          0.0 W
+  percentage:           80%
+  charge-end-threshold: 80%
+INFO
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$usbc_dir/bin/upower"
+usbc_hold_out=$(OMARCHY_POWER_SUPPLY_PATH="$usbc_dir/power" OMARCHY_SLEEP_RUN_DIR="$usbc_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$usbc_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$usbc_dir/bat-state" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tholding' <<<"$usbc_hold_out" >/dev/null || fail "USB-C external power counts as AC online for charge holding" "$usbc_hold_out"
+! grep -q '^sleep_duration'$'\t' <<<"$usbc_hold_out" || fail "USB-C plugged sleep is not reported as battery drain" "$usbc_hold_out"
+
+# Active USB-PD PPS supplies report online=2 rather than 1.
+printf '2\n' >"$usbc_dir/power/qcom-battmgr-usb/online"
+printf '4600.00 0.00\n' >"$usbc_dir/uptime"
+env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '8200.00 0.00\n' >"$usbc_dir/uptime"
+env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+grep -Fx $'ac_plugged\t1' "$usbc_dir/sleep-run/last-sleep" >/dev/null || fail "USB-PD PPS (online=2) marks sleep as ac_plugged=1" "$(cat "$usbc_dir/sleep-run/last-sleep")"
+pps_hold_out=$(OMARCHY_POWER_SUPPLY_PATH="$usbc_dir/power" OMARCHY_SLEEP_RUN_DIR="$usbc_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$usbc_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$usbc_dir/bat-state" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tholding' <<<"$pps_hold_out" >/dev/null || fail "USB-PD PPS (online=2) counts as AC online for charge holding" "$pps_hold_out"
+rm -rf "$usbc_dir"
+pass "omarchy-sleep-stats tracks battery drain, detects USB-C AC, clamps wrapped S0ix, and falls back across AC/short sleeps"
 
 # omarchy-battery-limit CLI transitions (on/off/once/toggle/status) via stubbed busctl.
 printf 'false\n' >"$hwdb_dir/upower-enabled"
@@ -405,6 +500,12 @@ if [[ \$1 == "get-property" ]]; then
 fi
 if [[ \$1 == "call" && \$5 == "EnableChargeThreshold" ]]; then
   printf '%s\n' "\$7" >"$hwdb_dir/upower-enabled"
+  [[ -f "$hwdb_dir/power/BAT1/charge_control_end_threshold" ]] || exit 0
+  if [[ \$7 == "true" && ! -f "$hwdb_dir/driver-rejects" ]]; then
+    printf '80\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+  else
+    printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+  fi
   exit 0
 fi
 exit 1
@@ -424,6 +525,19 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
+
+# UPower reports the threshold enabled even when the driver refused its values.
+touch "$hwdb_dir/driver-rejects"
+! env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "battery-limit on succeeds though the kernel kept charging to 100%"
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports on though the kernel kept charging to 100%"
+rm "$hwdb_dir/driver-rejects"
+pass "omarchy-battery-limit trusts the kernel threshold over UPower's enabled flag"
+
+# Firmware-only limits have no sysfs threshold, so UPower's flag stands in.
+rm "$hwdb_dir/power/BAT1/charge_control_end_threshold"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "firmware-only limit follows UPower's enabled flag"
+pass "omarchy-battery-limit follows UPower for firmware-only limits"
 
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
