@@ -199,6 +199,7 @@ const makeScope = () => {
     extractFn('authorizationLabel'),
     extractFn('hideCancel'),
     extractFn('clearRequester'),
+    extractFn('releaseFingerprint', false),
     extractFn('resetSnapshot'),
     extractFn('readPasswordOffer'),
     extractFn('canChoosePassword'),
@@ -257,6 +258,30 @@ const makeScope = () => {
   s.beginDrive('/dev/sdb1', 'Backup')
   s.readPasswordOffer()
   assert(!s.canChoosePassword(), 'a lingering polkit flow cannot offer a switch on a drive prompt')
+}
+for (const finish of ['remote', 'escape', 'inactive', 'success', 'switch']) {
+  const s = makeScope()
+  const sent = []
+  s.passwordSwitchEnabled = true
+  s.fingerprintMode = true
+  s.passwordSwitchSender.item = { choosePassword: token => sent.push(token) }
+  const token = 'a'.repeat(32)
+  s.polkitAgent.flow.supplementaryMessage = 'fprintd:password-switch:' + token
+  s.beginFlow()
+  s.polkitAgent.flow.supplementaryMessage = 'Touch the reader'
+  if (finish === 'remote') s.onAuthenticationRequestCancelled()
+  if (finish === 'escape') s.cancelRequest()
+  if (finish === 'success') s.onAuthenticationSucceeded()
+  if (finish === 'switch') s.choosePassword()
+  s.polkitAgent.flow = null
+  s.onAgentActiveChanged(false)
+  assertEqual(sent.join(','), finish === 'success' ? '' : token, finish + ' releases only an outstanding scan, once')
+  const next = 'b'.repeat(32)
+  s.polkitAgent.flow = { supplementaryMessage: 'fprintd:password-switch:' + next }
+  s.beginFlow()
+  assert(s.canChoosePassword(), 'the next request has its own scan after ' + finish)
+  s.choosePassword()
+  assertEqual(sent.pop(), next, 'only the new scan is addressed')
 }
 {
   const s = makeScope()

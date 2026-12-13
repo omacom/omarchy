@@ -176,13 +176,22 @@ Item {
     requestSerial++
   }
 
+  // Cancelling polkit can leave its PAM helper scanning until timeout.
+  // The offer addresses only that scan, even after the flow disappears.
+  function releaseFingerprint() {
+    var token = passwordSwitchToken
+    passwordSwitchToken = ""
+    passwordSwitchFlow = null
+    if (token !== "" && passwordSwitchSender.item)
+      passwordSwitchSender.item.choosePassword(token)
+  }
+
   function resetSnapshot() {
     currentMessage = ""
     currentLabel = ""
     clearRequester()
     currentPrompt = ""
-    passwordSwitchToken = ""
-    passwordSwitchFlow = null
+    releaseFingerprint()
     responseRequired = false
     responseVisible = false
     failed = false
@@ -248,9 +257,8 @@ Item {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
       driveDevice = ""
     }
-    // A new request starts fresh even if the previous flow is still tearing down.
-    passwordSwitchToken = ""
-    passwordSwitchFlow = null
+    // An offer can arrive before authenticationRequestStarted.
+    if (passwordSwitchFlow !== polkitAgent.flow) releaseFingerprint()
     dismissed = false
     submitted = false
     hideCancel()
@@ -456,6 +464,7 @@ Item {
     }
 
     function onAuthenticationSucceeded() {
+      root.passwordSwitchToken = ""
       root.dismissPolkit()
     }
 
