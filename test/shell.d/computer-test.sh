@@ -192,6 +192,18 @@ assert a11y._from_name("Delete 1", "fake", None)[1] is items.children[0].childre
 from omarchy_computer import text
 assert text.control({"n": 3, "role": "button", "name": "Delete", "row": "Alice|Open|Delete"}) == '3 button "Delete" in "Alice"'
 
+# A control keeps its number while it exists, and a new one takes a number after the old ones, so a number
+# remembered from an earlier listing never comes to mean a different control.
+previous = [{"n": 1, "role": "button", "name": "Add", "trail": []}, {"n": 2, "role": "button", "name": "Remove", "trail": ["list item:A"]},
+            {"n": 3, "role": "button", "name": "Remove", "trail": ["list item:B"]}]
+found = [((0,), [], {"role": "button", "name": "Add"}), ((2,), ["list item:B"], {"role": "button", "name": "Remove"}),
+         ((3,), ["list item:C"], {"role": "button", "name": "Remove"})]
+assert [e["n"] for _, _, e in a11y._renumber(found, previous)] == [1, 3, 4]
+lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
+                      "gone": [{"role": "button", "name": "Remove"}], "same": 1})
+assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines
+assert text.control({"n": 1, "role": "check box", "name": "Done", "row": "•|Milk"}) == '1 check box "Done" in "Milk"'
+
 # A row with no name is recorded by the text inside it, however deep, so swapped rows are noticed.
 def row(who):
   return Tree("table row", "", Tree("table cell", ""), Tree("table cell", "", Tree("static", who)), Tree("push button", "Delete"))

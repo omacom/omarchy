@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=List a window's buttons, fields and other controls by number, from its accessibility tree
-# omarchy:args=[--window query] [--limit n]
-# omarchy:examples=omarchy computer controls | omarchy computer controls --window Settings
+# omarchy:args=[--window query] [--find text] [--role role] [--limit n] [--boxes]
+# omarchy:examples=omarchy computer controls | omarchy computer controls --window Settings | omarchy computer controls --find save
 
 PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer controls "$@"

@@ -12,8 +12,9 @@ def control(e: dict, boxes: bool = False, row: bool = True) -> str:
   parts += [e["role"], _q(e["name"])]
   if "value" in e:
     parts.append(f"= {_q(e['value'])}")
-  if row and e.get("row"):
-    parts.append(f"in {_q(e['row'].split('|')[0])}")
+  label = next((part for part in str(e.get("row", "")).split("|") if any(ch.isalnum() for ch in part)), "")
+  if row and label:
+    parts.append(f"in {_q(label)}")
   if e.get("states"):
     parts.append(f"[{' '.join(e['states'])}]")
   if boxes and e.get("center"):
@@ -27,6 +28,30 @@ def window(w: dict) -> str:
     flags.append("hidden")
   line = f"{w['address']} {w['class']} {_q(w['title'])} {w['width']}x{w['height']} at {w['x']},{w['y']} workspace {w['workspace']}"
   return line + (f" [{' '.join(flags)}]" if flags else "")
+
+
+def changes(c: dict) -> list:
+  if "unknown" in c:
+    return [f"after: {c['unknown']}"]
+  w = c["window"]
+  head = f"now {w['class']} {_q(w['title'])}"
+  if "controls" in c:
+    shown = c["controls"][:60]
+    more = len(c["controls"]) - len(shown)
+    return ([head + (" (another window)" if c.get("moved") else "") + ":"] + [control(e) for e in shown]
+            + ([f"{more} more: omarchy computer controls"] if more > 0 else []))
+  if not c["new"] and not c["gone"]:
+    return [head + ": nothing else changed"]
+  counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone" if c["gone"] else "",
+            f"{c['same']} as before"]
+  lines = [head + ": " + ", ".join(filter(None, counts))]
+  lines += [control(e) for e in c["new"][:40]]
+  if len(c["new"]) > 40:
+    lines.append(f"{len(c['new']) - 40} more: omarchy computer controls")
+  if c["gone"]:
+    names = ", ".join(f"{g['role']} {_q(g['name'])}" for g in c["gone"][:8])
+    lines.append(f"gone: {names}" + (f" and {len(c['gone']) - 8} more" if len(c["gone"]) > 8 else ""))
+  return lines
 
 
 def _notes(result: dict) -> list:
@@ -55,7 +80,8 @@ def render(verb: str, result: dict) -> str:
     return "\n".join([result["text"]] + _notes(result))
   if verb == "press":
     done = "filled" if "filled" in result else "pressed"
-    return "\n".join([f"{done} {control(result[done])} via {result['via']}"] + _notes(result))
+    return "\n".join([f"{done} {control(result[done])} via {result['via']}"] + _notes(result)
+                     + (changes(result["changes"]) if result.get("changes") else []))
   if verb == "screenshot":
     image = result["image"]
     line = (f"{result['path']} {image['width']}x{image['height']} showing {result['width']}x{result['height']}"
@@ -67,7 +93,7 @@ def render(verb: str, result: dict) -> str:
       said.append("sent " + " ".join(result["keys"]))
     if result.get("typed"):
       said.append(f"typed {result['typed']} characters")
-    return "; ".join(said) or "done"
+    return "\n".join(["; ".join(said) or "done"] + (changes(result["changes"]) if result.get("changes") else []))
   for done in ("clicked", "moved", "scrolled", "dragged"):
     if done in result:
       d = result[done]

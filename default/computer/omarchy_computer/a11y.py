@@ -359,17 +359,60 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
   return found
 
 
-def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
-  target = Target(hypr.find(window))
-  found = _list(target, limit, find, role)
+def _previous(target: Target) -> list:
+  """The last listing's entries, if it was of this window's frame."""
+  try:
+    saved = json.loads(_refs_file().read_text())
+  except (OSError, ValueError):
+    return []
+  if (saved.get("address"), saved.get("pid"), saved.get("frame")) != (
+      target.window["address"], target.window["pid"], target.frame_index):
+    return []
+  return saved.get("elements") or []
+
+
+def _identity(entry: dict) -> tuple:
+  return entry["role"], entry["name"], tuple(entry.get("trail") or ())
+
+
+def _renumber(found: list, previous: list) -> list:
+  """Give each control the number it had in the window's last listing, and new ones numbers after
+  those, so a number a caller remembers never comes to mean a different control."""
+  if not previous:
+    return found
+  old = {}
+  for entry in previous:
+    old.setdefault(_identity(entry), []).append(entry["n"])
+  top = max((entry["n"] for entry in previous), default=0)
+  numbered = []
+  for path, trail, element in found:
+    numbers = old.get((element["role"], element["name"], tuple(trail)))
+    if numbers:
+      n = numbers.pop(0)
+    else:
+      top += 1
+      n = top
+    numbered.append((path, trail, {**element, "n": n}))
+  return numbered
+
+
+def _save(target: Target, found: list) -> None:
   refs = _refs_file()
   partial = refs.with_name(f".controls.{os.getpid()}.json")
   partial.write_text(json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
-    "elements": [{"n": e["n"], "path": list(p), "trail": list(t), "role": e["role"], "name": e["name"]}
-                 for p, t, e in found],
+    "elements": [{"n": e["n"], "path": list(p), "trail": list(t), "role": e["role"], "name": e["name"],
+                  "value": e.get("value"), "states": e.get("states", [])} for p, t, e in found],
   }))
   os.replace(partial, refs)  # a press reading the listing never sees half of one
+
+
+def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
+  target = Target(hypr.find(window))
+  found = _list(target, limit, find, role)
+  if not find and not role:
+    found = _renumber(found, _previous(target))
+  _save(target, found)
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "controls": [e for _, _, e in found]}
   if len(found) >= limit:
     result["truncated"] = f"Stopped at {limit}; pass --limit for more"
@@ -494,13 +537,14 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       time.sleep(0.15)  # let the app take the keys before reading the field back
     filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
-      return {"filled": filled, "via": via, "note": "The field publishes no text to check the fill by; confirm it with a screenshot."}
+      return {"filled": filled, "via": via, "_acted_on": target.window,
+              "note": "The field publishes no text to check the fill by; confirm it with a screenshot."}
     count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
     reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
-    return {"filled": filled, "via": via}
+    return {"filled": filled, "via": via, "_acted_on": target.window}
 
   if node_role in POSITIONAL:
     raise Usage(f'"{before["name"]}" is a {node_role}: pressing it would set it to wherever its center is; '
@@ -517,17 +561,64 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     index = names.index(usable[0])
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
       time.sleep(0.05)
-      return {"pressed": _safe(lambda: _describe(target, _fresh(node), node_role), before), "via": f"action:{names[index]}"}
+      return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
+              "_acted_on": target.window}
 
   _pointer_click(target, before, "is selected by a click" if item else "has no press action")
   time.sleep(0.05)
-  return {"pressed": _safe(lambda: _describe(target, _fresh(node), node_role), before), "via": "pointer"}
+  return {"pressed": _after(target, node, node_role, before), "via": "pointer",
+          "_acted_on": target.window}
+
+
+def _after(target: Target, node, role: str, before: dict) -> dict:
+  """The control as it is now, or as it was if acting on it removed it."""
+  now = _safe(lambda: _describe(target, _fresh(node), role))
+  return now if now and (now["name"] or not before["name"]) else {**before, "states": ["gone"]}
 
 
 def _fresh(node):
   """The node with its cached properties dropped, for reading it again after acting on it."""
   _safe(lambda: node.clear_cache())
   return node
+
+
+def changes(acted_on: dict | None, limit: int = 150) -> dict:
+  """What the focused window shows once an action has settled, against the last listing of it: the
+  controls that are new or changed, the ones gone, and how many are as they were."""
+  time.sleep(0.15)
+  deadline, last = time.monotonic() + 1.5, None
+  while True:
+    window = hypr.find(None)
+    target = Target(window)
+    found = _list(target, limit)
+    shape = [(e["role"], e["name"], e.get("value"), tuple(e.get("states", []))) for _, _, e in found]
+    if shape == last or time.monotonic() >= deadline:
+      break
+    last = shape
+    time.sleep(0.1)
+  previous = _previous(target)
+  found = _renumber(found, previous)
+  _save(target, found)
+  result = {"window": {k: window[k] for k in ("address", "class", "title")}}
+  if acted_on is not None and window["address"] != acted_on["address"]:
+    result["moved"] = True  # focus went to another window: all of it is new to the caller
+  if not previous or result.get("moved"):
+    result["controls"] = [e for _, _, e in found]
+    return result
+  before = {}
+  for entry in previous:
+    before.setdefault(_identity(entry), []).append(entry)
+  fresh, same = [], 0
+  for path, trail, element in found:
+    match = before.get((element["role"], element["name"], tuple(trail)))
+    entry = match.pop(0) if match else None
+    if entry is not None and entry.get("value") == element.get("value") and entry.get("states", []) == element.get("states", []):
+      same += 1
+    else:
+      fresh.append(element)
+  gone = [{"role": e["role"], "name": e["name"]} for entries in before.values() for e in entries]
+  result.update({"new": fresh, "gone": gone, "same": same})
+  return result
 
 
 def _await_focus(node, name: str) -> None:

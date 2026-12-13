@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Press key combos in the focused window, or in --window
-# omarchy:args=<combo>... [--window query]
+# omarchy:args=<combo>... [--window query] [--no-changes]
 # omarchy:examples=omarchy computer key ctrl+l | omarchy computer key ctrl+a BackSpace --window Notes
 
 PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer key "$@"

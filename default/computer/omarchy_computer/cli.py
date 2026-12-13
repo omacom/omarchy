@@ -96,7 +96,25 @@ def _parser(verb: str) -> Parser:
   return p
 
 
-def run(verb: str, argv: list):
+def run(verb: str, argv: list, as_json: bool = False):
+  """The verb's result. After press, key and type, unless --no-changes (or --json, which reports only
+  the action), it adds what changed in the focused window, which saves the caller a listing."""
+  from . import hypr
+
+  report = verb in ("press", "key", "type") and not as_json and "--no-changes" not in argv
+  argv = [a for a in argv if a != "--no-changes"]
+  result = _act(verb, argv)
+  if report:
+    from . import a11y
+    try:
+      result["changes"] = a11y.changes(result.pop("_acted_on", None))
+    except ComputerError as e:
+      result["changes"] = {"unknown": str(e).split(". ")[0]}
+  result.pop("_acted_on", None)
+  return result
+
+
+def _act(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
@@ -129,10 +147,15 @@ def run(verb: str, argv: list):
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
   from . import keyboard
+  for combo in a.combos if verb == "key" else []:
+    keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
   window = hypr.find(a.window) if a.window is not None else None
+  acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   if verb == "key":
-    return keyboard.send(a.combos, None, window)
-  return keyboard.send([], _stdin_or(a.text), window)
+    result = keyboard.send(a.combos, None, window)
+  else:
+    result = keyboard.send([], _stdin_or(a.text), window)
+  return {**result, "_acted_on": acted_on}
 
 
 def main(argv: list) -> int:
@@ -146,7 +169,7 @@ def main(argv: list) -> int:
   as_json = "--json" in rest
   rest = [a for a in rest if a != "--json"]
   try:
-    result = run(verb, rest)
+    result = run(verb, rest, as_json)
     if as_json:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None
