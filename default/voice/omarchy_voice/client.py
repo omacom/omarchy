@@ -1,0 +1,462 @@
+"""Zero-config stdlib client for omarchy-local-ai voice servers (local loopback or paired Tailnet)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import http.client
+import json
+from pathlib import Path
+import select
+import shutil
+import socket
+import subprocess
+import threading
+import time
+import urllib.parse
+import uuid
+
+
+@dataclass(frozen=True)
+class VoiceEndpoint:
+  recipe: str
+  endpoint: str  # base URL including /v1 (e.g. http://127.0.0.1:11435/v1)
+  api_key: str
+  unit: str
+  remote: bool = False
+  host: str = ""
+
+
+def local_ai_state_dir() -> Path:
+  """Matches omarchy-local-ai's state_dir() (~/.local/state/omarchy/agent-local)."""
+  return Path.home() / ".local" / "state" / "omarchy" / "agent-local"
+
+
+def local_ai_config_dir() -> Path:
+  """Matches omarchy-local-ai's config_dir() (~/.config/omarchy/agent-local)."""
+  return Path.home() / ".config" / "omarchy" / "agent-local"
+
+
+def _read_text(path: Path) -> str:
+  try:
+    return path.read_text(encoding="utf-8").strip()
+  except OSError:
+    return ""
+
+
+def _load_json(path: Path) -> dict | None:
+  try:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else None
+  except Exception:
+    return None
+
+
+def _is_safe_local_endpoint(url: str) -> bool:
+  parsed = urllib.parse.urlsplit(url)
+  return parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None
+
+
+def _is_verified_remote_endpoint(url: str, host: str, config_dir: Path) -> bool:
+  """Verify a paired remote endpoint is HTTPS and matches the saved pairing record's DNS name."""
+  if not host or "/" in host or "\\" in host or host in (".", ".."):
+    return False
+  record = _load_json(config_dir / "remotes" / f"{host}.json")
+  if not record:
+    return False
+  expected_dns = str(record.get("dns") or "").strip().lower().rstrip(".")
+  if not expected_dns:
+    return False
+  parsed = urllib.parse.urlsplit(url)
+  actual_host = (parsed.hostname or "").strip().lower().rstrip(".")
+  return parsed.scheme == "https" and actual_host == expected_dns
+
+
+def discover_voice_model() -> VoiceEndpoint | None:
+  """Locate an omarchy-local-ai `kind == "voice"` model from status.json or network.json.
+
+  Priority:
+  1. Active local loopback voice model
+  2. Active paired remote HTTPS voice model (DNS verified against remotes/<host>.json)
+  3. Installed-but-stopped local voice model (auto-started on demand)
+  """
+  state_dir = local_ai_state_dir()
+  config_dir = local_ai_config_dir()
+  local_key = _read_text(config_dir / "key")
+
+  local_active: list[VoiceEndpoint] = []
+  local_stopped: list[VoiceEndpoint] = []
+
+  status = _load_json(state_dir / "status.json")
+  models = status.get("models") if status else None
+  if isinstance(models, dict):
+    for recipe, entry in models.items():
+      if not isinstance(entry, dict) or entry.get("kind") != "voice":
+        continue
+      unit = str(entry.get("unit") or "")
+      if unit in ("installing", "removing"):
+        continue
+      endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+      if not _is_safe_local_endpoint(endpoint):
+        continue
+      ve = VoiceEndpoint(recipe=recipe, endpoint=endpoint, api_key=local_key, unit=unit, remote=False)
+      if unit == "active":
+        local_active.append(ve)
+      else:
+        local_stopped.append(ve)
+
+  if local_active:
+    return local_active[0]
+
+  network = _load_json(state_dir / "network.json")
+  net_models = network.get("models") if network else None
+  if isinstance(net_models, dict):
+    for full_id, entry in net_models.items():
+      if not isinstance(entry, dict) or entry.get("kind") != "voice":
+        continue
+      if not entry.get("paired") or entry.get("offline") or entry.get("unit") != "active":
+        continue
+      host = str(entry.get("host") or "")
+      endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
+      if not _is_verified_remote_endpoint(endpoint, host, config_dir):
+        continue
+      remote_key = _read_text(config_dir / "remotes" / f"{host}.key")
+      return VoiceEndpoint(
+        recipe=full_id, endpoint=endpoint, api_key=remote_key, unit="active", remote=True, host=host
+      )
+
+  return local_stopped[0] if local_stopped else None
+
+
+def ensure_voice_model_running() -> VoiceEndpoint:
+  """Return an active VoiceEndpoint, starting an installed local voice model if stopped."""
+  found = discover_voice_model()
+  if found is None:
+    raise RuntimeError("No voice model is set up yet. Run: omarchy models use best voice")
+  if found.unit == "active":
+    return found
+  if found.remote:
+    raise RuntimeError(f"Remote voice model {found.recipe} is not active")
+
+  models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
+  if not models_bin:
+    raise RuntimeError(f"Voice model {found.recipe} is stopped and omarchy-models is not in PATH")
+
+  proc = subprocess.run([models_bin, "start", found.recipe], capture_output=True, text=True, check=False)
+  if proc.returncode != 0:
+    msg = (proc.stderr or proc.stdout).strip().splitlines()
+    raise RuntimeError(f"Couldn't start voice model {found.recipe}: {msg[-1] if msg else 'failed'}")
+
+  refreshed = discover_voice_model()
+  if refreshed is None or refreshed.unit != "active":
+    raise RuntimeError(f"Voice model {found.recipe} did not become active after start")
+  return refreshed
+
+
+class ModelHold:
+  """Holds a local omarchy-models recipe as in-use for the duration of a voice session."""
+
+  def __init__(self, endpoint: VoiceEndpoint) -> None:
+    self._endpoint = endpoint
+    self._proc: subprocess.Popen | None = None
+
+  def __enter__(self) -> "ModelHold":
+    if not self._endpoint.remote:
+      models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
+      if models_bin:
+        try:
+          self._proc = subprocess.Popen(
+            [models_bin, "hold", self._endpoint.recipe],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+          )
+        except OSError:
+          self._proc = None
+    return self
+
+  def __exit__(self, *_exc) -> None:
+    if self._proc is not None:
+      try:
+        if self._proc.stdin:
+          self._proc.stdin.close()
+        self._proc.wait(timeout=2.0)
+      except Exception:
+        self._proc.kill()
+      self._proc = None
+
+
+class _KeepAliveChannel:
+  """Thread-locked persistent HTTP/1.1 connection with TCP_NODELAY and immediate socket cancel."""
+
+  def __init__(self, base_root: str, api_key: str, timeout: float = 30.0) -> None:
+    parsed = urllib.parse.urlsplit(base_root)
+    if parsed.scheme not in ("http", "https"):
+      raise ValueError(f"unsupported voice endpoint scheme: {parsed.scheme!r}")
+    self._scheme = parsed.scheme
+    self._host = parsed.hostname or "127.0.0.1"
+    self._port = parsed.port or (443 if self._scheme == "https" else 80)
+    self._prefix = parsed.path.rstrip("/")
+    self._api_key = api_key
+    self._timeout = timeout
+    self._conn: http.client.HTTPConnection | None = None
+    self._active_sock: socket.socket | None = None
+    self._last_used = 0.0
+    self._aborted = False
+    self._closed = False
+    self._lock = threading.Lock()
+
+  def _connect(self) -> http.client.HTTPConnection:
+    conn: http.client.HTTPConnection = (
+      http.client.HTTPSConnection(self._host, self._port, timeout=self._timeout)
+      if self._scheme == "https"
+      else http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
+    )
+    conn.connect()
+    if conn.sock is not None:
+      try:
+        conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+      except OSError:
+        pass
+    self._active_sock = conn.sock
+    return conn
+
+  def abort_inflight(self, permanent: bool = False) -> None:
+    """Interrupt any blocking in-flight read without waiting on the channel lock."""
+    if permanent:
+      self._closed = True
+    self._aborted = True
+    sock = self._active_sock
+    if sock is not None:
+      try:
+        sock.shutdown(socket.SHUT_RDWR)
+      except OSError:
+        pass
+      try:
+        sock.close()
+      except OSError:
+        pass
+
+  def _reset_conn_locked(self) -> None:
+    if self._conn is not None:
+      try:
+        self._conn.close()
+      except Exception:
+        pass
+      self._conn = None
+    self._active_sock = None
+
+  def close(self) -> None:
+    self.abort_inflight(permanent=True)
+    with self._lock:
+      self._reset_conn_locked()
+
+  def _conn_is_stale_locked(self) -> bool:
+    if self._conn is None or self._conn.sock is None:
+      return True
+    if self._last_used > 0 and (time.monotonic() - self._last_used) >= 4.0:
+      return True
+    try:
+      # On an idle HTTP/1.1 keep-alive socket, readability before sending means EOF/close from peer.
+      readable, _, _ = select.select([self._conn.sock], [], [], 0)
+      return bool(readable)
+    except (OSError, ValueError):
+      return True
+
+  def request(
+    self,
+    method: str,
+    path: str,
+    body: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    retry: bool = True,
+  ) -> tuple[int, dict[str, str], bytes]:
+    if self._closed:
+      raise RuntimeError(f"voice client closed before {method} {path}")
+    full_path = f"{self._prefix}{path}"
+    req_headers = dict(headers or {})
+    if self._api_key:
+      req_headers["Authorization"] = f"Bearer {self._api_key}"
+
+    attempts = 2 if retry else 1
+    with self._lock:
+      if self._aborted:
+        self._aborted = False
+        self._reset_conn_locked()
+      last_err: Exception | None = None
+      tries = 0
+      while tries < attempts:
+        if self._closed:
+          raise RuntimeError(f"voice client closed during {method} {path}")
+        if self._conn is not None and self._conn_is_stale_locked():
+          self._reset_conn_locked()
+        try:
+          if self._conn is None:
+            self._conn = self._connect()
+          self._active_sock = self._conn.sock
+          self._conn.request(method, full_path, body=body, headers=req_headers)
+          resp = self._conn.getresponse()
+          data = resp.read()
+          self._last_used = time.monotonic()
+          resp_headers = {k.lower(): v for k, v in resp.getheaders()}
+          if resp_headers.get("connection", "").lower() == "close":
+            self._reset_conn_locked()
+          return resp.status, resp_headers, data
+        except (http.client.HTTPException, OSError) as exc:
+          last_err = exc
+          self._reset_conn_locked()
+          if self._aborted:
+            break
+          tries += 1
+      raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
+
+
+class VoiceAPIClient:
+  """Authenticated HTTP client for an omarchy-local-ai voice server.
+
+  Uses independent channels for VAD/turn, STT, and TTS so barge-in never waits
+  on a cancelled synthesis request.
+  """
+
+  def __init__(self, endpoint: VoiceEndpoint) -> None:
+    self.endpoint = endpoint
+    root = endpoint.endpoint.rstrip("/")
+    if root.endswith("/v1"):
+      root = root[:-3]
+    # Keep VAD/turn timeout short (<1.5s) so shutdown cleanup always finishes well before stop_session's SIGKILL deadline.
+    self._vad_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=1.5)
+    self._stt_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
+    self._tts_chan = _KeepAliveChannel(root, endpoint.api_key, timeout=30.0)
+    self._session_id = uuid.uuid4().hex[:12]
+    self._has_vad = False
+    self._has_turn = False
+    self._energy_vad = EnergyVAD()
+
+  @property
+  def has_turn(self) -> bool:
+    return self._has_turn
+
+  def cancel_speech(self) -> None:
+    """Abort an in-flight TTS request immediately on barge-in or shutdown."""
+    self._tts_chan.abort_inflight()
+
+  def abort_all(self) -> None:
+    """Abort all in-flight VAD/turn, STT, and TTS requests without locking."""
+    self._vad_chan.abort_inflight(permanent=True)
+    self._stt_chan.abort_inflight(permanent=True)
+    self._tts_chan.abort_inflight(permanent=True)
+
+  def close(self) -> None:
+    self._vad_chan.close()
+    self._stt_chan.close()
+    self._tts_chan.close()
+
+  def connect(self) -> dict:
+    """Verify server auth & discover optional VAD/turn capabilities."""
+    status, _, data = self._stt_chan.request("GET", "/props")
+    if status in (401, 403):
+      raise RuntimeError(f"Voice server rejected authentication ({status})")
+    if status != 200:
+      raise RuntimeError(f"Voice server /props returned {status}")
+    props = json.loads(data.decode("utf-8", errors="replace"))
+    models = props.get("models") if isinstance(props, dict) else {}
+    if isinstance(models, dict):
+      self._has_vad = bool(models.get("vad"))
+      self._has_turn = bool(models.get("turn"))
+    return props if isinstance(props, dict) else {}
+
+  def is_speech(self, pcm_s16: bytes, threshold: float = 0.5) -> bool:
+    if not self._has_vad:
+      return self._energy_vad.is_speech(pcm_s16)
+    try:
+      status, _, data = self._vad_chan.request(
+        "POST",
+        "/v1/audio/vad",
+        body=pcm_s16,
+        headers={
+          "Content-Type": "application/octet-stream",
+          "X-Voice-Session": self._session_id,
+        },
+        # Never retry non-idempotent recurrent VAD frames.
+        retry=False,
+      )
+      if status != 200:
+        return False
+      payload = json.loads(data.decode("utf-8", errors="replace"))
+      return float(payload.get("prob", 0.0)) >= threshold
+    except Exception:
+      return self._energy_vad.is_speech(pcm_s16)
+
+  def reset_vad(self) -> None:
+    if not self._has_vad:
+      return
+    try:
+      self._vad_chan.request(
+        "POST",
+        "/v1/audio/vad?reset=1",
+        body=b"",
+        headers={"X-Voice-Session": self._session_id},
+        retry=False,
+      )
+    except Exception:
+      pass
+
+  def turn_complete(self, pcm_s16: bytes, threshold: float = 0.55) -> bool | None:
+    if not self._has_turn:
+      return None
+    try:
+      status, _, data = self._vad_chan.request(
+        "POST",
+        f"/v1/audio/turn?threshold={threshold:.3f}",
+        body=pcm_s16,
+        headers={"Content-Type": "application/octet-stream"},
+        retry=False,
+      )
+      if status != 200:
+        return None
+      return bool(json.loads(data.decode("utf-8", errors="replace")).get("complete"))
+    except Exception:
+      return None
+
+  def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+    if not pcm_s16:
+      return ""
+    status, _, data = self._stt_chan.request(
+      "POST",
+      f"/v1/audio/transcriptions?sample_rate={int(sample_rate)}",
+      body=pcm_s16,
+      headers={"Content-Type": "application/octet-stream"},
+    )
+    if status != 200:
+      raise RuntimeError(f"STT failed ({status}): {data.decode('utf-8', errors='replace')}")
+    return str(json.loads(data.decode("utf-8", errors="replace")).get("text", "")).strip()
+
+  def synthesize(self, text: str, voice: str = "af_heart", speed: float = 1.08) -> tuple[bytes, int]:
+    cleaned = text.strip()
+    if not cleaned:
+      return b"", 24000
+    status, headers, data = self._tts_chan.request(
+      "POST",
+      "/v1/audio/speech",
+      body=json.dumps({"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}).encode("utf-8"),
+      headers={"Content-Type": "application/json"},
+      retry=False,
+    )
+    if status != 200:
+      raise RuntimeError(f"TTS failed ({status}): {data.decode('utf-8', errors='replace')}")
+    try:
+      sr = int(headers.get("x-sample-rate", "24000"))
+    except ValueError:
+      sr = 24000
+    return data, sr
+
+
+class EnergyVAD:
+  """Tiny stdlib RMS fallback VAD used in tests or when a server omits /v1/audio/vad."""
+
+  def __init__(self, threshold: float = 0.015) -> None:
+    self.threshold = threshold
+
+  def is_speech(self, pcm_s16: bytes) -> bool:
+    from .audio import pcm_rms
+
+    return pcm_rms(pcm_s16) >= self.threshold

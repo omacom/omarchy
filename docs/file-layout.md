@@ -69,6 +69,8 @@ shell layout, plugins, and themed template overrides.
 
 ## Build-time map (repo → installed paths)
 
+This map documents what `omacom/omarchy-pkgs` installs — editing it alone does not install anything. Directory/glob trees (`bin/omarchy-*`, `config/**`, `default/polkit/*.policy`, and package-owned drop-ins under `etc/**`) are picked up automatically when packages rebuild. Package-owned live system files under `default/` (such as systemd units/drop-ins, unconditional `system-sleep` hooks, `default/initcpio/*`, and `default/libalpm/hooks/*.hook`) are installed explicitly by filename in the matching stable and `-dev` PKGBUILDs (`omarchy-settings`/`omarchy-settings-dev`, or `omarchy`/`omarchy-dev` for runtime libalpm hooks), and upstream-owned files under `etc/` must be explicitly staged as `etc-overrides` in both `omarchy-settings` PKGBUILDs and applied in their `.install` scriptlets. Adding, renaming, or removing any of those explicitly installed paths requires a companion PR in `omacom/omarchy-pkgs` (with `pkgrel` bumps, plus `tests/fixtures/settings-source-files` and `tests/settings-runtime-profile.sh` when updating `omarchy-settings`). Hardware-conditional or feature-gated hooks installed on demand by setup commands are intentionally excluded from `omarchy-settings`.
+
 ```
 omarchy/                            built into          installed at
 ─────────────────────────           ──────────────      ────────────────────────────────────
@@ -142,7 +144,7 @@ default/**                     ──►  omarchy-settings    /usr/share/omarchy
   ├─ hypr/toggles/*.lua (flags,
   │    single-window-aspect-ratio, window-no-gaps)      /etc/skel/.local/state/omarchy/toggles/hypr/
   ├─ nautilus-python/extensions/*.py                    /etc/skel/.local/share/nautilus-python/extensions/
-  ├─ uwsm/env.d/10-omarchy                              /usr/share/uwsm/env.d/
+  ├─ uwsm/env.d/10-omarchy                              /usr/share/uwsm/env.d/ (read by omarchy-system-session)
   ├─ environment.d/*.conf                               /usr/lib/environment.d/
   ├─ fontconfig/conf.avail/50-omarchy.conf              /usr/share/fontconfig/conf.avail/
   │                                                       + symlink /etc/fonts/conf.d/50-omarchy.conf
@@ -252,7 +254,7 @@ Single source of truth for `OMARCHY_PATH` and dev-link-aware `PATH`. It:
 - Prepends `$OMARCHY_PATH/bin` to `PATH` **only when** `OMARCHY_PATH` is
   not `/usr/share/omarchy`. On a production install the binaries are
   already on `PATH` as `/usr/bin/omarchy-*` via the `omarchy` package.
-- Prepends `~/.local/state/omarchy/agent-accounts/bin` so subscription account dispatch runs before inherited tool binaries (and drops mise's old `command-wrappers/bin` that did this once), puts mise's shims just ahead of the system directories, so login shells and SSH commands run the versions pinned with mise over system copies as the uwsm session does, while in a login shell directories a parent put first keep their place, and appends `~/.local/bin`. SSH commands that run no shell setup get the same order from the PAM PATH line `install/config/ssh-command-path.sh` writes. The directory holds a dispatcher for each of `claude`, `codex` and `grok` that is installed, which `omarchy-agent-account-dispatch` writes when an agent is installed or removed through Omarchy. Each invocation resolves the selected account through `omarchy-agent-account-exec`, while an explicit provider home takes precedence. Claude sessions all start in `~/.claude`, which holds the active account's login; the others wait in their own homes (Main's in `accounts/claude/.primary`), and switching moves logins between them under Claude Code's own lock directories, so running sessions re-read the new login on their next message. Codex and Grok credentials and running sessions remain in their original account homes.
+- Prepends `~/.local/state/omarchy/agent-accounts/bin` so subscription account dispatch runs before inherited tool binaries (and drops mise's old `command-wrappers/bin` that did this once), puts mise's shims just ahead of the system directories, so login shells and SSH commands run the versions pinned with mise over system copies as the graphical session does, while in a login shell directories a parent put first keep their place, and puts `~/.local/bin` right behind the shims, so what a user installs for themselves wins over a copy in `/usr/local/bin` or `/usr/bin`. SSH commands that run no shell setup get the same order from the PAM PATH line `install/config/ssh-command-path.sh` writes. The directory holds a dispatcher for each of `claude`, `codex` and `grok` that is installed, which `omarchy-agent-account-dispatch` writes when an agent is installed or removed through Omarchy. Each invocation resolves the selected account through `omarchy-agent-account-exec`, while an explicit provider home takes precedence. Claude sessions all start in `~/.claude`, which holds the active account's login; the others wait in their own homes (Main's in `accounts/claude/.primary`), and switching moves logins between them under Claude Code's own lock directories, so running sessions re-read the new login on their next message. Codex and Grok credentials and running sessions remain in their original account homes.
 - Appends `/opt/rocm/bin` and sets `ROCM_PATH` when ROCm is installed, as rocm-core's `/etc/profile.d/rocm.sh` does for login shells only; AMD machines get its GPU tools (`rocminfo`, `amd-smi`, `rocm-smi`) by default.
 
 Sourced by every entry point that needs the env set:
@@ -260,7 +262,7 @@ Sourced by every entry point that needs the env set:
 ```
 /etc/profile.d/omarchy.sh                      (system login shells)
 /etc/skel/.bashrc                              (interactive shells)
-/usr/share/uwsm/env.d/10-omarchy               (Hyprland session via uwsm)
+/usr/share/uwsm/env.d/10-omarchy               (Hyprland session via omarchy-system-session)
 /usr/share/omarchy/default/bash/envs           (SSH / non-login bash)
 ```
 
@@ -324,7 +326,7 @@ machine-wide repairs should no-op when another user already applied them.
 
 Each graphical user has `omarchy-migrate-notify.service`, started once per login
 through `WantedBy=graphical-session.target` and ordered after that target so
-notification actions can safely launch through UWSM. The `omarchy-pkgs`
+the notifier runs once the graphical session is ready. The `omarchy-pkgs`
 PKGBUILD has shipped `omarchy-update-user-notify.service` as a symlink onto
 it, so users enabled under the old unit name keep working before they reach
 migration `1785095882`.
@@ -364,12 +366,10 @@ and/or a working user systemd instance:
   first login and opens the cheatsheet when clicked. The caller runs
   `omarchy-notification-wait` once before this and the Wi-Fi step, so both
   toasts land on a live notification server.
+- `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click.
 - `install/user/first-run/wifi.sh` — Wi-Fi toast, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 
-The entire sequence has one idempotency marker:
-`~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`.
-Completed users exit before any first-run step. On failure the marker is not
-written and the sequence retries next login.
+The entire sequence has one idempotency marker: `~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`. Completed users exit before the normal first-run steps, except that `install/user/first-run/disk-recovery-key.sh` still re-posts its reminder on subsequent logins while `~/.local/state/omarchy/disk-recovery-key` remains unsaved. On failure the marker is not written and the sequence retries next login.
 
 Completion markers live under `~/.local/state/omarchy/done/`. Use
 `omarchy-done check <name>` to check one and `omarchy-done mark <name>` to record it.
