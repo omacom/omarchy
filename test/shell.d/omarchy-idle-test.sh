@@ -64,9 +64,6 @@ fi
 pass "a bad value is refused and changes nothing"
 
 # Guards share a reader through GUARD_READERS, which runs it once per menu open
-# instead of once per row; docs/menu.md requires the registration.
-for reader in "omarchy-idle lock" "omarchy-idle screensaver"; do
-  grep -F "\"$reader\"," "$ROOT/shell/plugins/menu/MenuModel.js" >/dev/null ||
-    fail "$reader is missing from GUARD_READERS"
-done
-pass "both timeout readers are registered with the menu guard batch"
+# instead of once per row. menu-guards-test.sh asserts that every reader the
+# shipped menu repeats is registered, by loading the real menu and the model's
+# list, so registering it is covered there rather than by grepping this file.
