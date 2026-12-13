@@ -459,11 +459,7 @@ enroll_core_locked() (
   done < <(luks_recovery_slots "$meta_before")
 
   local cred_dir="" new_slot="" new_recovery_slot="" generated_rk="" staged_rk=0
-  local enroll_started=0 state_written=0 prev_state="" had_state=0
-  if [[ -f $STATE_FILE ]]; then
-    had_state=1
-    prev_state=$(<"$STATE_FILE")
-  fi
+  local enroll_started=0
 
   cleanup_enroll() {
     local rc=$?
@@ -489,13 +485,6 @@ enroll_core_locked() (
       fi
       luks_prune_omarchy_tokens "$dev"
       rm -f -- "$PENDING_FILE"
-      if (( state_written )); then
-        if (( had_state )); then
-          write_atomic_file "$STATE_FILE" 0644 "${prev_state}"$'\n' >/dev/null 2>&1 || true
-        else
-          rm -f -- "$STATE_FILE"
-        fi
-      fi
     fi
     exit "$rc"
   }
@@ -576,16 +565,12 @@ enroll_core_locked() (
   [[ -n $new_slot && -n $new_tid ]] || return 1
 
   luks_mark_omarchy_tpm2_slot "$dev" "$new_slot" || return 1
-  rm -f -- "$PENDING_FILE"
 
   # Step 3: Live-verify the new TPM2 token unlocks the drive BEFORE retiring old slots.
   printf '%s' "$new_pin" | cryptsetup open --test-passphrase --token-only --token-id="$new_tid" "$dev" >/dev/null 2>&1 || return 1
   new_pin=""
   rm -rf -- "$cred_dir"
   cred_dir=""
-
-  write_state "$uuid" "$new_slot" || return 1
-  state_written=1
 
   # Disarm rollback before retiring previous slots.
   trap - EXIT HUP INT TERM
@@ -608,6 +593,11 @@ enroll_core_locked() (
       [[ -n $s ]] || continue
       systemd-cryptenroll --wipe-slot="$s" "$dev" >/dev/null 2>&1 || return 1
     done < <(luks_passphrase_slots "$meta_final")
+  fi
+
+  write_state "$uuid" "$new_slot" || return 1
+  if (( retire_failed == 0 )); then
+    rm -f -- "$PENDING_FILE"
   fi
 
   (( retire_failed == 0 ))
@@ -810,7 +800,9 @@ reconcile_locked() (
   tpm_slots=$(luks_omarchy_tpm2_slots "$meta")
   bare_slots=$(luks_passphrase_slots "$meta")
 
+  local had_state=0
   if read_state; then
+    had_state=1
     [[ -z $STATE_DISABLE_SLOT ]] || return 0
     if [[ -z $tpm_slots && -n $bare_slots ]]; then
       # Disk returned to bare passphrase unlock before this snapshot was restored.
@@ -820,6 +812,11 @@ reconcile_locked() (
   fi
 
   if [[ -n $tpm_tid ]]; then
+    if (( ! had_state )) && [[ -n $bare_slots ]] && ! passwordless_login_active; then
+      # Never promote an incomplete enrollment (bare passphrase slot still present)
+      # into completed TPM2-only state.
+      return 0
+    fi
     live_slot=$(jq -r --arg tid "$tpm_tid" '(.tokens[$tid].keyslots // [])[0] // ""' <<<"$meta" 2>/dev/null || true)
     if [[ -n $live_slot && ( $STATE_UUID != "$uuid" || $STATE_SLOT != "$live_slot" ) ]]; then
       write_state "$uuid" "$live_slot" || return 1

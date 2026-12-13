@@ -621,15 +621,25 @@ fi
 run_cmd --active && [[ -f $LUKS_DIR/slots/2 ]] ||
   fail "failed __rotate leaves active TPM2 state and slot untouched"
 
-# Snapshot taken before enabling TPM2 dropped /var/lib/omarchy/tpm2 while LUKS header is still TPM2-bound
-# (even when a passwordless-login keyfile occupies an unmarked bare slot).
-printf 'passwordless-keyfile' >"$LUKS_DIR/slots/3"
+# Interrupted enrollment with a bare passphrase slot and marked TPM2 token (no state file)
+# must NOT be promoted into active TPM2-only state by __reconcile.
+printf 'my-disk-passphrase' >"$LUKS_DIR/slots/0"
 rm -f "$FAKE_ROOT/var/lib/omarchy/tpm2"
+run_cmd __reconcile || fail "__reconcile skips interrupted enrollment cleanly"
+if run_cmd --active; then
+  fail "__reconcile must not activate TPM2-only state while a bare passphrase slot remains"
+fi
+rm -f "$LUKS_DIR/slots/0"
+
+# Snapshot taken before enabling TPM2 dropped /var/lib/omarchy/tpm2 while LUKS header is still TPM2-bound
+# (even when passwordless login is active and occupies an unmarked keyfile slot).
+printf 'passwordless-keyfile' >"$LUKS_DIR/slots/3"
+touch "$FAKE_ROOT/var/lib/omarchy/passwordless-login" "$FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
 out=$(run_sec status)
 [[ $out == "TPM2 disk unlock is enabled." ]] ||
-  fail "omarchy-security-tpm status reconciles missing state even with an unmarked keyfile slot" "$out"
-run_cmd --active || fail "__reconcile re-activates state when LUKS2 header is TPM2-bound with a keyfile slot"
-rm -f "$LUKS_DIR/slots/3"
+  fail "omarchy-security-tpm status reconciles missing state when passwordless login keyfile is active" "$out"
+run_cmd --active || fail "__reconcile re-activates state when LUKS2 header is TPM2-bound with passwordless login"
+rm -f "$LUKS_DIR/slots/3" "$FAKE_ROOT/var/lib/omarchy/passwordless-login" "$FAKE_ROOT/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
 
 # Snapshot taken before disabling TPM2 restored stale /var/lib/omarchy/tpm2 after disk returned to bare passphrase.
 printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice || fail "disable before stale-state test"
