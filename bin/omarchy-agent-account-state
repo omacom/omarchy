@@ -71,7 +71,6 @@ PROVIDERS = {
     "name": "Gemini",
     "home_env": "",
     "primary_dir": ".gemini/antigravity-cli",
-    "primary_env": "AGY_DIR",
     "shared_dirs": [],
     "shared_files": [],
     "carried_keys": [],
@@ -117,16 +116,11 @@ def usage_record_path(provider: str) -> Path:
 
 
 # The primary home is where the CLI keeps a login when nothing tells it
-# otherwise. It is deliberately not read from CLAUDE_CONFIG_DIR / CODEX_HOME /
-# GROK_HOME:
-# those are how an added account is selected, so honoring them here would make
-# whichever account launched this command look like the primary.
+# otherwise. It is deliberately not read from CLAUDE_CONFIG_DIR, CODEX_HOME,
+# GROK_HOME, or AGY_DIR: the first three select an added account, and agy
+# ignores AGY_DIR for its live login at ~/.gemini/antigravity-cli.
 def primary_home(provider: str) -> Path:
-  spec = PROVIDERS[provider]
-  env = spec.get("primary_env")
-  if env and os.environ.get(env):
-    return Path(os.environ[env]).expanduser()
-  return Path.home() / spec.get("primary_dir", f".{provider}")
+  return Path.home() / PROVIDERS[provider].get("primary_dir", f".{provider}")
 
 
 def account_home(provider: str, account: dict[str, Any]) -> Path:

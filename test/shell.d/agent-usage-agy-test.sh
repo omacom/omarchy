@@ -336,8 +336,9 @@ def read_probes():
 
 WORK = jwt({"sub": "sub-work", "email": "work@example.com"})
 FRESH_PARKED = jwt({"sub": "sub-third", "email": "third@example.com"})
-seated_dir = home() / "custom-agy"
-os.environ["AGY_DIR"] = str(seated_dir)
+seated_dir = home() / ".gemini" / "antigravity-cli"
+custom_agy_dir = home() / "custom-agy"
+os.environ["AGY_DIR"] = str(custom_agy_dir)
 seated_old_data = {
   "auth_method": "consumer", "id_token": ME, "user_tier": "Google AI Free",
   "token": {"access_token": "old-main", "refresh_token": "r-main", "expiry": iso_in(600)},
@@ -349,6 +350,7 @@ seated_new_data = {
 write_json(home() / "keyring.antigravity", seated_old_data)
 write_json(home() / "keyring.antigravity-unified", seated_new_data)
 write_json(seated_dir / "antigravity-oauth-token", seated_new_data)
+(seated_dir / "antigravity-oauth-token").chmod(0o600)
 
 accounts_dir = state_home() / "omarchy" / "agents" / "accounts"
 work_token_path = accounts_dir / "agy" / "work" / "antigravity-oauth-token"
@@ -419,7 +421,7 @@ expect("seated and parked agy probes all hold the accounts lock and shim xdg-ope
 expect("seated probe keeps normal env while parked probes isolate HOME, force file storage, disable D-Bus, and strip AGY_DIR",
        [(p["isRealHome"], p["forceFile"], p["dbus"], p["hasAgyDir"], p["filesInHome"], p["tokenMode"], p["access"]) for p in probes],
        [
-         (True, None, "unix:path=/tmp/omarchy-test-dbus", True, [], None, ""),
+         (True, None, "unix:path=/tmp/omarchy-test-dbus", True, [], "0o600", "fresh-main"),
          (False, "1", "disabled:", False, [".gemini/antigravity-cli/antigravity-oauth-token"], "0o600", "token-work"),
          (False, "1", "disabled:", False, [".gemini/antigravity-cli/antigravity-oauth-token"], "0o600", "token-third"),
        ], probes)
@@ -453,6 +455,37 @@ cached = collect("agy")
 expect("fresh LimitsCache skips agy CLI probes for seated and parked accounts when --force is absent",
        (read_probes(), [(a["id"], a["stale"], round(a["limits"][0]["percent"], 2) if a["limits"] else None) for a in cached["accounts"]]),
        ([], [("main", False, 0.06), ("work", False, 0.35), ("third", False, 0.62), ("signedout", False, None)]), cached)
+
+# Multi-account mode ignores AGY_DIR even with file-only seated storage and a
+# newer decoy token under AGY_DIR.
+decoy_token_path = custom_agy_dir / "antigravity-oauth-token"
+write_json(decoy_token_path, {
+  "auth_method": "consumer",
+  "id_token": jwt({"sub": "sub-wrong", "email": "wrong@example.com"}),
+  "user_tier": "Google AI Free",
+  "token": {"access_token": "token-wrong", "refresh_token": "r-wrong", "expiry": iso_in(86400)},
+})
+(home() / "keyring.antigravity-unified").unlink()
+(home() / "keyring.antigravity").unlink()
+probe_log.unlink(missing_ok=True)
+multi_file, http = agy({})
+main_file_row = next(a for a in multi_file["accounts"] if a["id"] == "main")
+expect("multi-account file-only seated account reads ~/.gemini/antigravity-cli and ignores AGY_DIR",
+       (
+         http.requests,
+         any(p["isRealHome"] for p in read_probes()),
+         multi_file["accountName"],
+         multi_file["tierLabel"],
+         main_file_row["email"],
+         main_file_row["plan"],
+         main_file_row["stale"],
+         round(main_file_row["limits"][0]["percent"], 2) if main_file_row["limits"] else None,
+       ),
+       ([], True, "me@example.com", "Ultra", "me@example.com", "Ultra", False, 0.06),
+       multi_file)
+decoy_token_path.unlink()
+write_json(home() / "keyring.antigravity", seated_old_data)
+write_json(home() / "keyring.antigravity-unified", seated_new_data)
 
 # Keep three signed-in accounts for pending-login and update checks below.
 registry("agy", [

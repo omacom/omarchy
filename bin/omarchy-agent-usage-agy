@@ -139,7 +139,7 @@ def parse_agy_login(data):
   }
 
 
-def login():
+def login(token_dir=None):
   candidates = []
   for priority, username in ((2, "antigravity-unified"), (1, "antigravity")):
     try:
@@ -152,7 +152,7 @@ def login():
       entry = None
     if entry:
       candidates.append((entry["expiresAt"], priority, entry))
-  file_entry = parse_agy_login(read_json(app_root() / "antigravity-oauth-token"))
+  file_entry = parse_agy_login(read_json((token_dir or app_root()) / "antigravity-oauth-token"))
   if file_entry:
     candidates.append((file_entry["expiresAt"], 0, file_entry))
   return max(candidates, key=lambda item: (item[0], item[1]))[2] if candidates else None
@@ -524,7 +524,7 @@ def refused_help(entry):
 # The plan and limits, asked of Google with one sign-in after another until
 # one answers. Each account keeps its own last good answer, which stands in,
 # marked stale, when its check fails.
-def collect_limits(entries, force, token_path=None):
+def collect_limits(entries, force, token_path=None, token_dir=None):
   result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   now = time.time()
   # Each harness refreshes its own token while it runs, so the one lapsing
@@ -578,7 +578,7 @@ def collect_limits(entries, force, token_path=None):
     entry = agy_entries[0]
     limits, err_kind = agy_usage(agy_bin, token_path=token_path)
     if limits is not None:
-      refreshed = (parse_agy_login(read_json(Path(token_path))) if token_path is not None else login()) or entry
+      refreshed = (parse_agy_login(read_json(Path(token_path))) if token_path is not None else login(token_dir)) or entry
       return answered(refreshed, refreshed.get("tier") or kept_tier(refreshed) or kept_tier(entry), limits)
     if err_kind == "auth":
       refused.append(entry)
@@ -971,14 +971,14 @@ def parked_blob_entry():
 
 
 def primary_agy_dir():
-  return app_root().resolve()
+  return (Path.home() / ".gemini" / "antigravity-cli").resolve()
 
 
 def account_login(account):
   where = account.get("login") or account.get("home")
   home = Path(where).expanduser().resolve() if where else primary_agy_dir()
   if home == primary_agy_dir():
-    return login(), True, None
+    return login(primary_agy_dir()), True, None
   token_path = home / "antigravity-oauth-token"
   return parse_agy_login(read_json(token_path)), False, token_path
 
@@ -1028,7 +1028,7 @@ def account_limits(account, entry, is_seated, force, token_path=None, parked_ent
     limits = parked_limits(effective, "restore", fallback_email=str(account.get("email") or ""))
   elif is_seated:
     effective = entry
-    limits = collect_limits([entry] if entry else [], force)
+    limits = collect_limits([entry] if entry else [], force, token_dir=primary_agy_dir())
   else:
     effective = entry
     limits = collect_limits([entry], force, token_path=token_path) if entry and token_path and token_path.is_file() else collect_limits([], force)

@@ -41,10 +41,7 @@ done
 # whichever account is seated, not always the primary.
 primary_home_of() {
   if [[ $1 == "agy" ]]; then
-    local dir="${AGY_DIR:-$HOME/.gemini/antigravity-cli}"
-    dir="${dir/#\~/$HOME}"
-    [[ $dir != "/" ]] && dir="${dir%/}"
-    printf '%s\n' "$dir"
+    printf '%s\n' "$HOME/.gemini/antigravity-cli"
   else
     printf '%s\n' "$HOME/.$1"
   fi

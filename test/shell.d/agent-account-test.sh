@@ -142,7 +142,7 @@ if [[ ${1:-} == "acp" && ${2:-} == "--login" ]]; then
   payload=$(printf '{"auth_method":"consumer","user_tier":"Google AI Pro","id_token":"h.%s.s","token":{"access_token":"at-%s","refresh_token":"rt-%s","expiry":%s}}\n' \
     "$claims" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID" "${OMARCHY_TEST_TOKEN_EXPIRY:-1893456000}")
   if [[ -n ${OMARCHY_TEST_AGY_FILE_ONLY:-} ]]; then
-    dir="${AGY_DIR:-$HOME/.gemini/antigravity-cli}"
+    dir="$HOME/.gemini/antigravity-cli"
     mkdir -p "$dir"
     printf '%s\n' "$payload" >"$dir/antigravity-oauth-token"
   else
@@ -1697,20 +1697,60 @@ assert "rt-super-secret" not in ident["accountId"] and "at-secret" not in ident[
 PY
   pass "agy fallback identity hashes refresh_token and never stores raw tokens"
 
-  # AGY_DIR overrides the primary token location in account state.
+  # AGY_DIR is ignored for agy live tokens, process detection, switching, and
+  # removal: real agy always keeps its file token under ~/.gemini/antigravity-cli.
   (
     export HOME="$test_tmp/agy-dir-home" XDG_STATE_HOME="$test_tmp/agy-dir-state"
     export OMARCHY_TEST_KEYRING="$test_tmp/agy-dir-keyring"
     export AGY_DIR="$test_tmp/custom-agy-dir"
+    custom_accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
+    custom_live="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
     mkdir -p "$HOME"
-    OMARCHY_TEST_AGY_FILE_ONLY=1 OMARCHY_TEST_LOGIN_UUID=agy-custom OMARCHY_TEST_LOGIN_EMAIL=custom@example.com \
+
+    OMARCHY_TEST_AGY_FILE_ONLY=1 OMARCHY_TEST_LOGIN_UUID=agy-custom-main OMARCHY_TEST_LOGIN_EMAIL=custom-main@example.com \
       omarchy-agent-account-add agy </dev/null >/dev/null
-    [[ -f $AGY_DIR/antigravity-oauth-token && ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]] ||
-      fail "AGY_DIR is honored for primary agy home"
+    [[ -f $custom_live && ! -e $AGY_DIR ]] && grep -q "at-agy-custom-main" "$custom_live" ||
+      fail "add ignores AGY_DIR and reads/writes ~/.gemini/antigravity-cli/antigravity-oauth-token"
     [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy additional" ]] ||
-      fail "--check honors AGY_DIR"
+      fail "--check ignores AGY_DIR and reads ~/.gemini/antigravity-cli/antigravity-oauth-token"
+
+    OMARCHY_TEST_AGY_FILE_ONLY=1 OMARCHY_TEST_LOGIN_UUID=agy-custom-work OMARCHY_TEST_LOGIN_EMAIL=custom-work@example.com \
+      omarchy-agent-account-add agy Work </dev/null >/dev/null
+    [[ -f $custom_live && ! -e $AGY_DIR ]] && grep -q "at-agy-custom-work" "$custom_live" ||
+      fail "adding a second agy account ignores AGY_DIR"
+
+    omarchy-agent-account-state use agy main >/dev/null
+    rm -f "$OMARCHY_TEST_KEYRING".*
+    omarchy-agent-account-state use agy work >/dev/null
+    grep -q "at-agy-custom-work" "$custom_live" &&
+      grep -q "at-agy-custom-main" "$custom_accounts/agy/.primary/antigravity-oauth-token" &&
+      [[ ! -e $AGY_DIR ]] ||
+      fail "file-only use agy work updates ~/.gemini/antigravity-cli/antigravity-oauth-token and never writes AGY_DIR"
+
+    rm -f "$test_tmp/agy-custom-dir-hold.pid"
+    env -u AGY_DIR OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-custom-dir-hold.pid" agy >/dev/null 2>&1 &
+    custom_holder=$!
+    wait_for_ready "caller-AGY_DIR agy holder" "$test_tmp/agy-custom-dir-hold.pid"
+    if omarchy-agent-account-state use agy main >"$test_tmp/agy-custom-dir-use" 2>&1; then
+      kill "$custom_holder" 2>/dev/null || true
+      wait "$custom_holder" 2>/dev/null || true
+      fail "running agy must still block use when caller has AGY_DIR set"
+    fi
+    grep -Fq "Quit running Gemini sessions first, then switch." "$test_tmp/agy-custom-dir-use" || {
+      kill "$custom_holder" 2>/dev/null || true
+      wait "$custom_holder" 2>/dev/null || true
+      fail "blocked caller-AGY_DIR use reports plain message" "$(cat "$test_tmp/agy-custom-dir-use")"
+    }
+    kill "$custom_holder"; wait "$custom_holder" 2>/dev/null || true
+
+    omarchy-agent-account-remove agy work </dev/null >/dev/null
+    rm -f "$OMARCHY_TEST_KEYRING".*
+    omarchy-agent-account-remove agy main </dev/null >/dev/null
+    [[ ! -e $custom_live && ! -e $AGY_DIR ]] &&
+      [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy first" ]] ||
+      fail "remove clears ~/.gemini/antigravity-cli/antigravity-oauth-token when AGY_DIR is set"
   )
-  pass "AGY_DIR overrides the primary agy token directory"
+  pass "AGY_DIR is ignored for agy add, check, file-only use, process detection, and remove"
 
   omarchy-agent-account-remove agy work </dev/null >/dev/null
   omarchy-agent-account-remove agy main </dev/null >/dev/null
