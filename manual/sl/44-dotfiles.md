@@ -1,101 +1,101 @@
-# Konfiguracijske datoteke (dotfiles)
+# Konfiguracijske datoteke (Dotfiles)
 
-Skoraj vse v Omarchyju je nastavljeno v navadnih besedilnih datotekah, spreminjanje vaše namestitve pa pomeni urejanje ene od njih. V Linuxu se imenujejo dotfiles, ker se nahajajo v skritih mapah, katerih imena se začnejo s piko. Poznati morate dve mesti:
+Skoraj vse o Omarchy je nastavljeno v navadnih besedilnih datotekah, spreminjanje vaše nastavitve pa pomeni urejanje ene od njih. V Linuxu se imenujejo dotfiles, ker živijo v skritih mapah, katerih imena se začnejo s piko. Poznati morate dve mesti:
 
-- `~/.config` vsebuje vaše datoteke za vaše spremembe. Posodobitve jih pustijo pri miru, razen v redkih primerih, ko mora posodobitev konfiguracijo obnoviti v izvirno stanje; takrat se vaša različica ohrani zraven kot datoteka `.bak.<timestamp>`.
-- `/usr/share/omarchy` vsebuje privzete vrednosti Omarchyja. Teh ne urejajte: pripadajo paketu Omarchy, zato bodo vaše spremembe ob naslednji posodobitvi preprosto prepisane. Če želite spremeniti privzeto vrednost, namesto tega prepišite njeno vrednost v `~/.config`.
+- `~/.config` vsebuje vaše datoteke, za vaše spremembe. Posodobitve jih pustijo pri miru, razen v redkih primerih, ko mora posodobitev obnoviti konfiguracijo na izvirno, in takrat je vaša različica shranjena zraven nje kot datoteka `.bak.<timestamp>`.
+- `/usr/share/omarchy` vsebuje Omarchyjeve lastne privzete nastavitve. Teh ne urejajte: pripadajo paketu Omarchy, zato bodo vaše spremembe ob naslednji posodobitvi preprosto prepisane. Če želite spremeniti privzeto nastavitev, namesto tega prepišite njeno vrednost v `~/.config`.
 
-Najlažja pot je meni Omarchy (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Input_ in _Setup > Config > [file]_ odprejo ključne konfiguracije v vašem urejevalniku (Plain pri novih namestitvah, Neovim pri napravah, nameščenih pred 4.6; spremenite ga pod _Setup > Defaults > Editor_). Ko datoteko uredite na ta način, se vse, kar je treba znova zagnati, samodejno znova zažene, ko zaprete urejevalnik.
+Najlažji vstop je meni Omarchy (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Input_ in _Setup > Config > [file]_ odprejo ključne konfiguracije v vašem urejevalniku (Plain na novih namestitvah, Neovim na napravah, nameščenih pred 4.6; spremenite ga pod _Setup > Defaults > Editor_). Ko datoteko uredite na ta način, se vse, kar potrebuje ponovni zagon, samodejno znova zažene, ko zaprete urejevalnik.
 
 ### Ključne datoteke
 
-| Datoteka | Namen |
+| Datoteka                  | Namen              |
 | ----------------------- | --------------------- |
-| `~/.config/hypr/hyprland.lua` | Glavna konfiguracija Hyprlanda. Naloži privzete vrednosti Omarchyja in vaše spodaj navedene datoteke s prepisi. [Več o konfiguracijah Hyprlanda](https://wiki.hypr.land/Configuring/). |
-| `~/.config/hypr/bindings.lua` | Vaše lastne bližnjice in prepisi privzetih vrednosti. |
-| `~/.config/hypr/monitors.lua` | Nastavitve monitorja, ki jih plošča za monitor ne pokriva, na primer zasuk, dodatni načini ali ohranjanje monitorja izklopljenega. |
-| `~/.config/hypr/input.lua` | Določa postavitev vaše tipkovnice ter nastavitve miške in sledilne ploščice. |
-| `~/.config/hypr/looknfeel.lua` | Določa vrzeli, robove, animacije in preostali videz. |
-| `~/.config/hypr/autostart.lua` | Določa dodatne procese, zagnane med sejo. |
-| `~/.config/omarchy/shell.json` | Določa lupino Omarchy: položaj vrstice, postavitev in gradnike ter čase ohranjevalnika zaslona, zaklepanja in nedejavnosti. |
-| `~/.config/foot/foot.ini` | Določa vaš terminal (foot je privzeti). |
-| `~/.XCompose` | Opredeljuje vaše emodžije za hitri dostop ter samodokončanje imena/e-pošte. Po spremembah obvezno zaženite `omarchy restart xcompose`. |
+| `~/.config/hypr/hyprland.lua` | Glavna konfiguracija Hyprland. Naloži privzete nastavitve Omarchy in vaše datoteke za prepis spodaj. [Več o konfiguracijah Hyprland](https://wiki.hypr.land/Configuring/).  |
+| `~/.config/hypr/bindings.lua` | Vaše lastne bližnjice in prepisi privzetih nastavitev. |
+| `~/.config/hypr/monitors.lua` | Nastavitve monitorja, ki jih plošča za monitor ne pokriva, kot so rotacija, dodatni načini ali ohranjanje monitorja izklopljenega. |
+| `~/.config/hypr/input.lua` | Nadzira postavitev tipkovnice, miške in nastavitve sledilne ploščice. |
+| `~/.config/hypr/looknfeel.lua` | Nadzira vrzeli, obrobe, animacije in preostali videz. |
+| `~/.config/hypr/autostart.lua` | Nadzira dodatne procese, ki se zaženejo s sejo. |
+| `~/.config/omarchy/shell.json` | Nadzira lupino Omarchy: položaj vrstice, postavitev in gradnike, poleg ohranjevalnika zaslona, zaklepanja in časov nedejavnosti. |
+| `~/.config/foot/foot.ini` | Nadzira vaš terminal (foot je privzeti). |
+| `~/.XCompose` | Določa vaše emojije za hitri dostop in samodejno dokončanje imena in e-pošte. Po spremembah ne pozabite zagnati `omarchy restart xcompose`. |
 
-Če na koncu naredite veliko sprememb, da prilagodite svojo namestitev, je dobro vse te datoteke dotfiles varnostno kopirati. [Stow je odličen način za to](https://www.youtube.com/watch?v=NoFiYOqnC4o).
+Če boste na koncu naredili veliko sprememb za prilagoditev svoje nastavitve, je dobro, da varnostno kopirate vse te datoteke dotfiles. [Stow je odličen način za to](https://www.youtube.com/watch?v=NoFiYOqnC4o).
 
-### Ponastavitev na privzete vrednosti
+### Ponastavitev na privzete nastavitve
 
-Če svojo konfiguracijo spravite v nered, obstajajo tri ravni razveljavitve, od blage do drastične:
+Če boste svojo konfiguracijo spravili v zmedo, obstajajo tri ravni razveljavitve, od blage do drastične:
 
 | Kaj | Kako | Kaj naredi |
 | --- | --- | --- |
-| Ena konfiguracija | _Update > Config_ v meniju Omarchy | Ponastavi izbrano konfiguracijo na privzeto vrednost Omarchyja |
-| Vse konfiguracije | `omarchy reinstall configs` | Ponastavi vsako konfiguracijo na privzeto vrednost |
-| Konfiguracije in paketi | `omarchy reinstall` | Znova namesti vse privzete pakete Omarchyja, vas preklopi na stabilni kanal (edge pri Apple Silicon), vrne vse prenove pakete na nižjo različico in ponastavi vse konfiguracijske datoteke |
+| Ena konfiguracija | _Update > Config_ v meniju Omarchy | Ponastavi izbrano konfiguracijo na privzeto nastavitev Omarchy |
+| Vse konfiguracije | `omarchy reinstall configs` | Ponastavi vsako konfiguracijo na privzeto |
+| Konfiguracije in paketi | `omarchy reinstall` | Znova namesti vse privzete pakete Omarchy, vas preklopi na stabilni kanal (edge na Apple Silicon), zniža različico vseh paketov, ki so preveč novi, in ponastavi vse konfiguracijske datoteke |
 
-Vse tri možnosti prepišejo vaše spremembe v konfiguracijah, ki jih ponastavijo, zato najprej kopirajte vse, kar želite obdržati.
+Vse tri prepišejo vaše lastne spremembe konfiguracij, ki jih ponastavijo, zato najprej kopirajte vse, kar želite obdržati.
 
-Če je težava nastala zaradi posodobitve in ne zaradi vaših urejanj, se namesto tega [vrnite na posnetek stanja](48-system-snapshots.md).
+Če je težava nastala zaradi posodobitve in ne zaradi vaših urejanj, namesto tega [vrnite se na posnetek](48-system-snapshots.md).
 
 ### Sprememba bližnjice
 
-Iz `~/.config` lahko spremenite skoraj vsako privzeto vrednost, na primer privzete bližnjice. Uredite `~/.config/hypr/bindings.lua`, če želite recimo zamenjati [Obsidian](https://obsidian.md/) z [Joplin](https://joplinapp.org/) (namestite z `omarchy pkg add joplin-bin`):
+Iz `~/.config` lahko spremenite skoraj vsako privzeto nastavitev, na primer privzete bližnjice. Uredite `~/.config/hypr/bindings.lua`, da na primer zamenjate [Obsidian](https://obsidian.md/) z [Joplin](https://joplinapp.org/) (namestite z `omarchy pkg add joplin-bin`):
 
 ```lua
 o.rebind("SUPER + SHIFT + O", "Joplin", "joplin-desktop")
 ```
 
-`o.rebind` odstrani obstoječo vezavo, preden doda njeno zamenjavo. Sprejme iste argumente kot `o.bind`, vključno s pomočniki za zagon in možnostmi vezave. Uporabite `o.bind`, če želite dodati vezavo, ali `hl.unbind`, če jo želite odstraniti brez zamenjave.
+`o.rebind` odstrani obstoječo vezavo, preden doda njeno zamenjavo. Sprejme enake argumente kot `o.bind`, vključno s pomočniki za zagon in možnostmi vezave. Uporabite `o.bind`, da dodate vezavo, ali `hl.unbind`, da eno odstranite, ne da bi jo zamenjali.
 
-### Zagon lastnih aplikacij med sejo
+### Zagon vaših lastnih aplikacij s sejo
 
-Če želite, da se kaj zažene ob vsaki prijavi, denimo sinhronizacijski demon, aplikacija za klepet ali vaš lasten skript, to vstavite v `~/.config/hypr/autostart.lua`:
+Če želite, da se ob vsaki prijavi zažene nekaj, na primer sinhronizacijski demon, aplikacija za klepet ali vaš lastni skript, to postavite v `~/.config/hypr/autostart.lua`:
 
 ```lua
 o.launch_on_start("my-service")
 ```
 
-To zažene ukaz kot del seje, zato se ob ponovni odjavi pravilno počisti.
+To zažene ukaz kot del seje, zato se ob odjavi pravilno počisti.
 
-### Dodajanje lastnih izvozov lupine, funkcij in vzdevkov
+### Dodajanje lastnih izvozov lupine, funkcij in aliasov
 
-Omarchy prinaša kopico ergonomskih vzdevkov in uporabnih funkcij, a zelo pogosto želite dodati svoje. Vzdevke, funkcije in izvoze dodajte v `~/.bashrc`. Ta datoteka ob posodobitvah ne bo prepisana. Če želite spremeniti katero koli privzeto vrednost Omarchyja, lahko to varno storite tudi tukaj.
+Omarchy vključuje kup ergonomskih aliasov in koristnih funkcij, vendar je zelo pogosto, da želite dodati svoje. Aliase, funkcije in izvoze dodajte v `~/.bashrc`. Ta datoteka ob posodobitvah ne bo prepisana. Če želite spremeniti katero koli privzeto nastavitev Omarchy, lahko to varno storite tudi tukaj.
 
-### Nastavitev spremenljivk okolja za namizje
+### Nastavitev okoljskih spremenljivk za namizje
 
-Spremenljivke, ki jih mora videti celotno namizje in ne le vaš terminal, sodijo v datoteke pod `~/.config/uwsm/env.d/` (UWSM je upravitelj sej, ki zažene namizje). Te datoteke se zaženejo pred zagonom namizja, zato vas napaka lupine v eni od njih lahko vrne nazaj na prijavni zaslon. Med njihovim urejanjem imejte odprt delujoč terminal. Če želite prepis onemogočiti, ga premaknite iz `env.d`. Oglejte si [obnovitev prijave](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen), če sprememba prepreči prijavo.
+Spremenljivke, ki naj jih vidi celotno namizje, vključno z grafičnimi aplikacijami, sodijo v datoteke pod `~/.config/uwsm/env.d/`. Pomočnik za sejo Omarchy te datoteke Bash prebere, preden zažene Hyprland. Med njihovim urejanjem imejte odprt delujoč terminal. Če želite onemogočiti prepis, ga premaknite iz `env.d`. Glejte [obnovitev prijave](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen), če sprememba prepreči prijavo.
 
 ### Dodajanje lastnih vnosov v meni
 
-Meni Omarchy (`Super + Space`) lahko razširite z lastnimi vrsticami z urejanjem `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Vnosi so opredeljeni s pikčastim id-jem in ta id jih umesti v drevo, torej se `personal` prikaže v korenskem meniju, `personal.notes` pa se prikaže znotraj njega:
+Meni Omarchy (`Super + Space`) lahko razširite z lastnimi vrsticami z urejanjem `~/.config/omarchy/extensions/omarchy-menu.jsonc`. Vnosi so ključeni z id s piko, in id je tisti, ki jih postavi v drevo, zato se `personal` pokaže v korenskem meniju in `personal.notes` se pokaže znotraj njega:
 
 ```jsonc
 "personal": {"icon":"","label":"Personal"},
 "personal.notes": {"icon":"󰎞","label":"Notes","action":"omarchy-launch-editor ~/notes"},
 ```
 
-Če znova uporabite obstoječ id, to vrstico prepišete, namesto da bi dodali novo. Datoteka vsebuje vsa razpoložljiva polja, dokumentirana kot komentarji.
+Če znova uporabite obstoječi id, boste prepisali to vrstico, namesto da bi dodali novo. Datoteka je dobavljena z vsemi razpoložljivimi polji, dokumentiranimi kot komentarji.
 
-### Zagon skriptov ob sistemskih dogodkih
+### Zagon skript ob sistemskih dogodkih
 
-Omarchy ob nekaj trenutkih sproži hooke, nanje pa lahko obesite svoje skripte. Nahajajo se v `~/.config/omarchy/hooks/<event>.d/`, po ena mapa na dogodek, vsaka datoteka v njej, ki se ne konča z `.sample`, pa se ob dogodku zažene z bash kot vaš uporabnik:
+Omarchy sproži hooke ob nekaj trenutkih, nanje pa lahko obesite svoje skripte. Živijo v `~/.config/omarchy/hooks/<event>.d/`, en imenik na dogodek, in vsaka datoteka tam, ki se ne konča s `.sample`, se ob dogodku zažene z bash, kot vaš uporabnik:
 
 | Dogodek | Kdaj se zažene |
 | ----- | ------------ |
 | `post-boot` | Takoj po zagonu namizja |
-| `post-update` | Proti koncu `omarchy update`, po paketih, migracijah in ponovnih zagonih storitev, preden se posodobijo orodja mise |
-| `pre-refresh-pacman` | Po tem, ko `omarchy refresh pacman` znova sinhronizira konfiguracijo paketov, preden posodobi pakete; preklop kanala ga zažene med istim korakom osvežitve |
+| `post-update` | Blizu konca `omarchy update`, po paketih, migracijah in ponovnih zagonih storitev, preden se posodobijo orodja mise |
+| `pre-refresh-pacman` | Potem ko `omarchy refresh pacman` znova sinhronizira konfiguracijo paketov, preden posodobi pakete; preklop kanala ga zažene med istim korakom osvežitve |
 | `theme-set` | Po spremembi teme (ime teme v `$1`) |
 | `font-set` | Po spremembi pisave (ime pisave v `$1`) |
 | `battery-low` | Ko je baterija skoraj prazna (odstotek v `$1`) |
 
-Vsaka od teh map že vsebuje datoteko `.sample`, ki prikazuje obliko hooka. Odstranite `.sample` iz imena, da ga daste v uporabo. Če želite namestiti skript, ki ste ga napisali drugje, uporabite `omarchy hook install post-boot ~/my-hook`, ki ga kopira tja in mu nastavi izvedljivost.
+Vsak od teh imenikov že vsebuje datoteko `.sample`, ki pokaže obliko hooka. Odstranite `.sample` iz imena, da ga spravite v delo. Za namestitev skripta, ki ste ga napisali drugje, uporabite `omarchy hook install post-boot ~/my-hook`, ki ga kopira noter in ga naredi izvedljivega.
 
 Dve opombi za hooke paketov:
 
-- `pre-refresh-pacman` je mesto, kamor sodijo repozitoriji po meri ali vrstice `IgnorePkg`, saj se zažene pred transakcijo paketov.
-- Hook, ki uporablja `sudo`, vas ne bo znova vprašal za geslo: `post-update` se zažene, medtem ko je pooblastilo sudo od `omarchy update` še sveže, `pre-refresh-pacman` pa se zažene takoj po tem, ko je `omarchy refresh pacman` sam uporabil sudo.
+- `pre-refresh-pacman` je mesto, kamor sodijo skladišča po meri ali vrstice `IgnorePkg`, ker se zažene pred transakcijo paketov.
+- Hook, ki uporablja `sudo`, ne bo znova zahteval vašega gesla: `post-update` se zažene, ko je pooblastilo sudo od `omarchy update` še sveže, in `pre-refresh-pacman` se zažene takoj potem, ko je `omarchy refresh pacman` sam uporabil sudo.
 
-### Poseganje v sam Omarchy
+### Hekanje samega Omarchy
 
-Poglejte, to je vaš računalnik. Z njim lahko počnete, kar želite. Ampak če vztrajate pri spreminjanju notranjih datotek Omarchyja, ne urejajte `/usr/share/omarchy`. Namesto tega preklopite na razvojni kanal prek _Update > Channel > Dev_. To Omarchy poveže z git checkoutom izvorne kode v `~/omarchy`, ki jo lahko spreminjate po mili volji. Tukaj vam nihče ne bo ukazoval, kaj smete početi!
+Poglejte, to je vaš računalnik. Z njim lahko počnete, kar želite. Ampak če vztrajate pri spreminjanju notranjih datotek Omarchy, ne urejajte `/usr/share/omarchy`. Namesto tega prek _Update > Channel > Dev_ preklopite na dev kanal. To poveže Omarchy s klonom git izvorne kode v `~/omarchy`, ki ga lahko spreminjate po mili volji. Tukaj vam nihče ne bo govoril, kaj morate početi!
