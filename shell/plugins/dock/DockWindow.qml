@@ -148,10 +148,14 @@ PanelWindow {
     }
   }
 
+  // Use the actual layer height. The work area can be shorter than the
+  // logical screen when a bar reserves part of it.
+  readonly property int popupHeight: Math.max(0, height - (vertical ? 0 : slotSize + gap) - gap * 2)
+
   DockPreview {
     id: peek
     availableWidth: (window.vertical ? window.width - window.slotSize - window.gap : window.width) - window.gap * 2
-    availableHeight: (window.vertical ? window.height : window.height - window.slotSize - window.gap) - window.gap * 2
+    availableHeight: window.popupHeight
     slot: window.previewSlot
     dock: window.dock
     visible: !!slot && !!app && window.contentShown && !window.menuOpen
@@ -170,6 +174,7 @@ PanelWindow {
 
   DockPreferences {
     id: customPanel
+    availableHeight: window.popupHeight
     dock: window.dock
     visible: window.contentShown && window.settingsMenu && window.customizing
     x: window.popupX(window.menuSlot, customPanel)
@@ -272,9 +277,11 @@ PanelWindow {
   // fullscreen surface is given in: against its edge, clear of the space
   // other surfaces such as the bar reserve. Hyprland lists that space as
   // left, top, right, bottom.
+  readonly property var reservedInsets: monitor?.lastIpcObject?.reserved || [0, 0, 0, 0]
+  readonly property int workHeight: Math.max(1, screen.height - reservedInsets[1] - reservedInsets[3])
+
   function origin() {
-    var reserved = monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
-    var left = reserved[0] || 0, top = reserved[1] || 0, right = reserved[2] || 0, bottom = reserved[3] || 0
+    var left = reservedInsets[0], top = reservedInsets[1], right = reservedInsets[2], bottom = reservedInsets[3]
     var x = window.position === "right" ? screen.width - right - window.width : left
     var y = window.position === "bottom" ? screen.height - bottom - window.height : top
     return Qt.point(x, y)
@@ -453,7 +460,7 @@ PanelWindow {
       Math.floor((vertical ? screen.width : screen.height) * 0.72))
   readonly property int depthNeeded: Math.max(previewDepth, popupRoom + (vertical ? submenuRoom : 0))
   implicitWidth: window.vertical ? window.gap + window.slotSize + depthNeeded : 0
-  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + depthNeeded
+  implicitHeight: window.vertical ? 0 : Math.min(workHeight, window.gap + window.slotSize + depthNeeded)
 
   mask: Region {
     item: window.contentShown ? body : null

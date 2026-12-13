@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -7,6 +8,7 @@ import "Interactions.js" as Model
 BorderSurface {
   id: panel
   required property var dock
+  required property int availableHeight
   signal done()
   readonly property var prefs: dock ? dock.prefs : Model.defaults
   readonly property color ink: Commons.Color.popups.text
@@ -33,7 +35,7 @@ BorderSurface {
   readonly property int fullHeight: 4 * rowHeight + 1 + toggles.length * Style.spacing.popupRowHeight
     + (4 + toggles.length) * rows.spacing + contentTopInset + contentBottomInset
   width: Style.space(316)
-  height: rows.implicitHeight + contentTopInset + contentBottomInset
+  height: Math.min(fullHeight, availableHeight)
   padding: Style.spacing.sm
   radius: Style.cornerRadius
   color: Commons.Color.popups.background
@@ -68,67 +70,89 @@ BorderSurface {
     }
   }
 
-  Column {
-    id: rows
+  Item {
+    id: header
     x: panel.contentLeftInset
     y: panel.contentTopInset
-    width: parent.width - panel.contentLeftInset - panel.contentRightInset
-    spacing: Style.space(2)
-    Item {
-      width: parent.width
-      height: panel.rowHeight
-      Label {
-        x: Style.spacing.sm
-        text: Commons.I18n.t("dock.customize")
-        font.bold: true
-      }
-      StepButton { anchors.right: parent.right; glyph: "×"; onClicked: panel.done() }
+    width: panel.width - panel.contentLeftInset - panel.contentRightInset
+    height: panel.rowHeight
+    Label {
+      x: Style.spacing.sm
+      text: Commons.I18n.t("dock.customize")
+      font.bold: true
     }
-    Repeater {
-      model: [["size",24,80,4," px"], ["zoom",100,160,5," %"], ["opacity",0,100,5," %"]]
-      delegate: Item {
-        id: option
-        required property var modelData
-        readonly property string key: modelData[0]
-        readonly property int value: panel.prefs[key]
-        width: rows.width
-        height: panel.rowHeight
-        Label {
-          anchors.left: parent.left
-          anchors.leftMargin: Style.spacing.sm
-          anchors.right: steps.left
-          text: panel.labels[option.key]
-        }
-        Row {
-          id: steps
-          height: parent.height
-          anchors.right: parent.right
-          StepButton {
-            glyph: "−"
-            enabled: option.value > option.modelData[1]
-            onClicked: panel.dock.changeOption(option.key, Math.max(option.modelData[1], option.value - option.modelData[3]))
-          }
+    StepButton { anchors.right: parent.right; glyph: "×"; onClicked: panel.done() }
+  }
+
+  Flickable {
+    id: viewport
+    x: header.x
+    y: header.y + header.height + rows.spacing
+    width: header.width
+    height: Math.max(0, panel.height - y - panel.contentBottomInset)
+    contentWidth: width
+    contentHeight: rows.implicitHeight
+    flickableDirection: Flickable.VerticalFlick
+    boundsBehavior: Flickable.StopAtBounds
+    interactive: contentHeight > height
+    clip: true
+    onVisibleChanged: if (visible) contentY = originY
+    WheelScroll { flickable: viewport }
+    Controls.ScrollBar.vertical: Controls.ScrollBar {
+      id: scrollbar
+      policy: viewport.interactive ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+    }
+
+    Column {
+      id: rows
+      width: viewport.width - (viewport.interactive ? scrollbar.width : 0)
+      spacing: Style.space(2)
+      Repeater {
+        model: [["size",24,80,4," px"], ["zoom",100,160,5," %"], ["opacity",0,100,5," %"]]
+        delegate: Item {
+          id: option
+          required property var modelData
+          readonly property string key: modelData[0]
+          readonly property int value: panel.prefs[key]
+          width: rows.width
+          height: panel.rowHeight
           Label {
-            width: Style.space(64)
-            horizontalAlignment: Text.AlignHCenter
-            text: Commons.I18n.formatNumber(option.value) + option.modelData[4]
+            anchors.left: parent.left
+            anchors.leftMargin: Style.spacing.sm
+            anchors.right: steps.left
+            text: panel.labels[option.key]
           }
-          StepButton {
-            glyph: "+"
-            enabled: option.value < option.modelData[2]
-            onClicked: panel.dock.changeOption(option.key, Math.min(option.modelData[2], option.value + option.modelData[3]))
+          Row {
+            id: steps
+            height: parent.height
+            anchors.right: parent.right
+            StepButton {
+              glyph: "−"
+              enabled: option.value > option.modelData[1]
+              onClicked: panel.dock.changeOption(option.key, Math.max(option.modelData[1], option.value - option.modelData[3]))
+            }
+            Label {
+              width: Style.space(64)
+              horizontalAlignment: Text.AlignHCenter
+              text: Commons.I18n.formatNumber(option.value) + option.modelData[4]
+            }
+            StepButton {
+              glyph: "+"
+              enabled: option.value < option.modelData[2]
+              onClicked: panel.dock.changeOption(option.key, Math.min(option.modelData[2], option.value + option.modelData[3]))
+            }
           }
         }
       }
-    }
-    Rectangle { width: parent.width; height: 1; color: Util.alpha(panel.ink, 0.16) }
-    Repeater {
-      model: panel.toggles
-      delegate: PopupMenuRow {
-        required property string modelData
-        text: panel.labels[modelData]
-        checked: !!panel.prefs[modelData]
-        onTriggered: panel.dock.changeOption(modelData, !checked)
+      Rectangle { width: parent.width; height: 1; color: Util.alpha(panel.ink, 0.16) }
+      Repeater {
+        model: panel.toggles
+        delegate: PopupMenuRow {
+          required property string modelData
+          text: panel.labels[modelData]
+          checked: !!panel.prefs[modelData]
+          onTriggered: panel.dock.changeOption(modelData, !checked)
+        }
       }
     }
   }
