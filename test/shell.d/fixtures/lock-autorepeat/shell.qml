@@ -17,6 +17,15 @@ ShellRoot {
     if (!condition) fail(message)
   }
 
+  function focusedInput(item) {
+    if (item.focus && item instanceof TextInput) return item
+    for (var child of item.children) {
+      var input = focusedInput(child)
+      if (input) return input
+    }
+    return null
+  }
+
   function shellQuote(value) {
     return "'" + String(value).replace(/'/g, "'\\''") + "'"
   }
@@ -50,6 +59,24 @@ ShellRoot {
         if (!view) {
           root.fail("LockView failed to instantiate: " + component.errorString())
           return
+        }
+
+        // Query the effective hints seen by the IME, not inputMethodHints:
+        // Qt can remove ImhHiddenText even when explicitly requested.
+        view.forcePasswordFocus()
+        var input = root.focusedInput(view)
+        root.assertTrue(input && (input.inputMethodQuery(Qt.ImHints, null) & Qt.ImhHiddenText),
+          "the focused lock field identifies itself as hidden text to input methods")
+
+        // A composed character arrives as a text edit without a printable
+        // key event. It must reach the same buffer as the preceding keys.
+        if (input) {
+          view.passwordText = "a"
+          var edited = ""
+          view.passwordTextEdited.connect(function(value) { edited = value })
+          input.insert(input.cursorPosition, "é")
+          input.textEdited()
+          root.assertTrue(edited === "aé", "a composed character reaches the password buffer once")
         }
 
         var dropped = [Qt.Key_A, Qt.Key_Z, Qt.Key_0, Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape]
