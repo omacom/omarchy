@@ -80,7 +80,8 @@ def render(verb: str, result: dict) -> str:
     return "\n".join([result["text"]] + _notes(result))
   if verb == "press":
     done = "filled" if "filled" in result else "pressed"
-    return "\n".join([f"{done} {control(result[done])} via {result['via']}"] + _notes(result)
+    entered = " and pressed Enter" if result.get("entered") else ""
+    return "\n".join([f"{done} {control(result[done])} via {result['via']}{entered}"] + _notes(result)
                      + (changes(result["changes"]) if result.get("changes") else []))
   if verb == "screenshot":
     image = result["image"]

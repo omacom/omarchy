@@ -506,7 +506,8 @@ def _from_name(name: str, window: str | None, role: str | None):
   raise NotFound(f'No control in {target.window["class"]} is named "{name}"', absent=True)
 
 
-def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None) -> dict:
+def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
+          enter: bool = False) -> dict:
   digits = control.isascii() and control.isdigit()
   if digits and window is None and role is None:
     target, node, node_role = _from_ref(int(control))
@@ -538,12 +539,21 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
       return {"filled": filled, "via": via, "_acted_on": target.window,
-              "note": "The field publishes no text to check the fill by; confirm it with a screenshot."}
+              "note": "The field publishes no text to check the fill by; confirm it with a screenshot"
+                      + (", then press Enter yourself." if enter else ".")}
     count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
     reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
+    if enter:
+      # Return goes to whatever has keyboard focus, so the field must hold it first.
+      hypr.focus(target.window)
+      if "focused" not in filled.get("states", []):
+        _safe(lambda: Atspi.Component.grab_focus(node))
+      _await_focus(node, before["name"])
+      keyboard.send(["Return"], None, target.window)
+      return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}
 
   if node_role in POSITIONAL:

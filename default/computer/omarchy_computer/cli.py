@@ -66,6 +66,7 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--window", help=window_help)
     p.add_argument("--role", help="only controls with this role, such as \"push button\"")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
+    p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
   elif verb == "read":
     p.add_argument("--window", help=window_help)
     p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
@@ -134,7 +135,9 @@ def _act(verb: str, argv: list):
       return result
     if verb == "read":
       return a11y.read(a.window, a.limit)
-    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text))
+    if a.enter and a.text is None:
+      raise Usage("--enter goes with --text")
+    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
   if verb in ("click", "move", "scroll", "drag"):
     from . import pointer
     if verb == "click":
