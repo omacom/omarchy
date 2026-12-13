@@ -177,6 +177,8 @@
   "egpu.ejectResumeRemove": "Remove now",
   "egpu.ejectResumeTitle": "Finish removing your eGPU",
   "egpu.ejectSafe": "Safe to unplug the eGPU.",
+  "egpu.lostBody": "Your eGPU disconnected, so the desktop restarted on the laptop's graphics. Use Safely Remove eGPU before unplugging next time. Log out and in again to use the eGPU once it's back.",
+  "egpu.lostTitle": "eGPU disconnected",
   "egpu.renderOnEgpu": "From your next login, the eGPU draws the desktop.",
   "egpu.renderOnLaptop": "From your next login, the laptop's GPU draws the desktop. Losing the eGPU will only take its monitors.",
   "files.selectFile": "Select file",

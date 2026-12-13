@@ -169,3 +169,13 @@ mkdir -p "${leaving%/*}" && : >"$leaving"
 eject >/dev/null
 [[ ! -e $leaving ]] && notified "No NVIDIA eGPU" || fail "without an eGPU, eject says so and clears the mark"
 pass "without an eGPU, eject says so"
+
+# After the session restarted because the eGPU disappeared, the next login says so once.
+reset_machine
+mkdir -p "$tmp_dir/run" && echo card1 >"$tmp_dir/run/omarchy-egpu-lost"
+XDG_RUNTIME_DIR="$tmp_dir/run" eject --lost
+notified "eGPU disconnected" || fail "the restart after losing the eGPU is explained"
+rm -f "$calls"
+XDG_RUNTIME_DIR="$tmp_dir/run" eject --lost
+[[ ! -e $calls ]] || fail "the explanation is shown once"
+pass "a restart caused by losing the eGPU is explained once at login"

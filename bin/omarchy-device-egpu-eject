@@ -17,7 +17,8 @@
 # session starts without the eGPU (default/uwsm/default), and the login offers
 # to finish the removal. The mark goes once the eGPU is removed or gone.
 #
-# --resume (hidden) runs at login while the mark is set.
+# --resume (hidden) runs at login while the mark is set. --lost (hidden) runs at
+# login after the session restarted because the eGPU disappeared.
 
 set -euo pipefail
 
@@ -220,8 +221,20 @@ resume() {
     --action "$(omarchy-i18n egpu.ejectResumeKeep)" omarchy-toggle "$leaving" off
 }
 
+# The session restarted on the remaining GPU after the eGPU it rendered on
+# disappeared (omarchy-system-session start). Say what happened, once.
+lost() {
+  local marker=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-egpu-lost
+  [[ -e $marker ]] || return 0
+  rm -f "$marker"
+  omarchy-notification-wait || true
+  omarchy-notification-send -u critical -g "󰢮" \
+    "$(omarchy-i18n egpu.lostTitle)" "$(omarchy-i18n egpu.lostBody)"
+}
+
 case ${1:-} in
 "") eject ;;
+--lost) lost ;;
 --yes)
   assume_yes=1
   eject
