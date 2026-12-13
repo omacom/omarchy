@@ -172,7 +172,7 @@ Item {
     onExited: exitCode => {
       if (exitCode === 0 || root.restoreFailureNotified) return
       root.restoreFailureNotified = true
-      Util.execArgv(["omarchy-notification-send", "-u", "normal", I18n.t("power.chargeLimitFailed")])
+      Util.notify(I18n.t("power.chargeLimitFailed"), "", "normal")
     }
   }
 

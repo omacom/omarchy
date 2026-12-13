@@ -654,6 +654,22 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
+    deliver(key, row)
+  }
+
+  // A notification from the shell itself. It has no sender, so nothing crosses
+  // D-Bus and no process starts; from here on it is a card like any other.
+  function notify(summary, body, urgency) {
+    var key = nextKey()
+    if (!reserveLive(key)) return
+    var row = Store.normalise({ key: key, app: "omarchy-action", summary: summary, body: body, plainBody: true,
+                                urgency: urgency, ts: Date.now() / 1000 })
+    row.groupKey = Markup.regroup(row)
+    row.duration = durationFor(urgency, 0)
+    deliver(key, row)
+  }
+
+  function deliver(key, row) {
     // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
     // still records it (unless ephemeral), straight to history.
     var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
@@ -1528,6 +1544,13 @@ Item {
     function ping(): string { return "ok" }
 
     function isDnd(): string { return service.doNotDisturb ? "on" : "off" }
+
+    // What Util.notify calls: a card from the shell's own code.
+    function notify(summary: string, body: string, urgency: string): void {
+      var level = urgency === "critical" ? NotificationUrgency.Critical
+                : urgency === "low" ? NotificationUrgency.Low : NotificationUrgency.Normal
+      service.notify(summary, body, level)
+    }
 
     function toggleDnd(): string {
       service.setDoNotDisturb(!service.doNotDisturb)
