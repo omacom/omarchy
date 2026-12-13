@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Type text into the focused window, or into --window
+# omarchy:args=<text|-> [--window query]
+
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer type "$@"

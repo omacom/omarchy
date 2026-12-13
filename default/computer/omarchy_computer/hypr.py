@@ -1,0 +1,165 @@
+import json
+import subprocess
+import time
+
+from .errors import ComputerError, NotFound
+
+
+def query(what: str):
+  try:
+    proc = subprocess.run(["hyprctl", "-j", what], capture_output=True, text=True, timeout=5)
+  except (OSError, subprocess.TimeoutExpired) as e:
+    raise ComputerError(f"Hyprland is not reachable: {e}")
+  if proc.returncode != 0:
+    raise ComputerError(f"Hyprland is not reachable: {proc.stderr.strip() or proc.stdout.strip()}")
+  try:
+    return json.loads(proc.stdout)
+  except json.JSONDecodeError:
+    raise ComputerError(f"hyprctl {what} did not answer with JSON: {proc.stdout.strip()[:200]}")
+
+
+def dispatch(lua: str, *legacy: str) -> None:
+  """Run a dispatcher in the Lua form Hyprland 0.57 takes, falling back to the classic form."""
+  proc = subprocess.run(["hyprctl", "dispatch", lua], capture_output=True, text=True, timeout=5)
+  if proc.returncode == 0 and proc.stdout.strip() == "ok":
+    return
+  proc = subprocess.run(["hyprctl", "dispatch", *legacy], capture_output=True, text=True, timeout=5)
+  if proc.returncode != 0 or proc.stdout.strip() != "ok":
+    raise ComputerError(f"Hyprland refused {legacy[0]}: {proc.stdout.strip() or proc.stderr.strip()}")
+
+
+def monitor_box(m: dict) -> dict:
+  """A monitor's area in desktop coordinates: its mode in pixels, divided by its scale and turned with it."""
+  scale = m.get("scale") or 1
+  width, height = m["width"] / scale, m["height"] / scale
+  if m.get("transform", 0) % 2:
+    width, height = height, width
+  return {"x": m["x"], "y": m["y"], "width": round(width), "height": round(height)}
+
+
+def layout_box(monitors: list) -> dict:
+  """The rectangle around every monitor, which absolute pointer motion is spread across."""
+  boxes = [monitor_box(m) for m in monitors]
+  if not boxes:
+    raise ComputerError("Hyprland reports no monitors")
+  left = min(b["x"] for b in boxes)
+  top = min(b["y"] for b in boxes)
+  right = max(b["x"] + b["width"] for b in boxes)
+  bottom = max(b["y"] + b["height"] for b in boxes)
+  return {"x": left, "y": top, "width": right - left, "height": bottom - top}
+
+
+def monitors() -> list:
+  return query("monitors")
+
+
+def clients() -> list:
+  return [c for c in query("clients") if c.get("mapped", True)]
+
+
+def active_address() -> str:
+  active = query("activewindow")
+  return active.get("address", "") if isinstance(active, dict) else ""
+
+
+def describe(c: dict, focused: str, visible: set) -> dict:
+  workspace = c.get("workspace") or {}
+  return {
+    "address": c["address"],
+    "class": c.get("class", ""),
+    "title": c.get("title", ""),
+    "workspace": workspace.get("name") or workspace.get("id"),
+    "x": c["at"][0],
+    "y": c["at"][1],
+    "width": c["size"][0],
+    "height": c["size"][1],
+    "focused": c["address"] == focused,
+    "visible": workspace.get("id") in visible and not c.get("hidden", False),
+    "floating": c.get("floating", False),
+    "fullscreen": bool(c.get("fullscreen")),
+    "xwayland": c.get("xwayland", False),
+    "pid": c.get("pid"),
+  }
+
+
+def visible_workspaces(mons: list) -> set:
+  ids = set()
+  for m in mons:
+    ids.add((m.get("activeWorkspace") or {}).get("id"))
+    special = (m.get("specialWorkspace") or {}).get("id")
+    if special:
+      ids.add(special)
+  return ids
+
+
+def windows() -> list:
+  mons = monitors()
+  focused = active_address()
+  visible = visible_workspaces(mons)
+  found = [describe(c, focused, visible) for c in clients()]
+  found.sort(key=lambda w: (not w["focused"], not w["visible"], str(w["workspace"]), w["x"], w["y"]))
+  return found
+
+
+def find(query_text: str | None, windows_list: list | None = None) -> dict:
+  """The window --window names: an address, or a class or title, whole or in part (the focused one
+  without). A whole match beats a partial one; more than one match lists the candidates."""
+  found = windows_list if windows_list is not None else windows()
+  if not query_text:
+    for w in found:
+      if w["focused"]:
+        return w
+    raise NotFound("No window is focused")
+
+  wanted = query_text.removeprefix("address:").strip()
+  if wanted.lower().startswith("0x"):
+    for w in found:
+      if w["address"].lower() == wanted.lower():
+        return w
+    raise NotFound(f"No window has the address {wanted}")
+
+  needle = wanted.lower()
+  exact = [w for w in found if needle in (w["class"].lower(), w["title"].lower())]
+  partial = [w for w in found if needle in w["class"].lower() or needle in w["title"].lower()]
+  for matches in (exact, partial):
+    if len(matches) == 1:
+      return matches[0]
+    if matches:
+      raise NotFound(
+        f'"{query_text}" matches {len(matches)} windows; pass one of their addresses',
+        candidates=[{k: w[k] for k in ("address", "class", "title", "workspace")} for w in matches],
+      )
+  raise NotFound(f'No window\'s class or title matches "{query_text}"')
+
+
+def focus(window: dict) -> None:
+  """Focus the window and wait until Hyprland says it has, so nothing typed or clicked lands elsewhere."""
+  address = window["address"]
+  if active_address() != address:
+    dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})', "focuswindow", f"address:{address}")
+  deadline = time.monotonic() + 1.0
+  while active_address() != address:
+    if time.monotonic() >= deadline:
+      raise ComputerError(f"{window['class'] or address} did not take focus")
+    time.sleep(0.05)
+
+
+def covering(window: dict, x: float, y: float, width: float = 1, height: float = 1) -> dict | None:
+  """An on-screen window over part of this box, as far as Hyprland's layering tells: a scratchpad
+  window, a fullscreen one, or a floating one over a tiled window, or over a floating one that is
+  not focused (focusing a floating window raises it)."""
+  special = lambda w: str(w["workspace"]).startswith("special")
+  for w in windows():
+    if w["address"] == window["address"] or not w["visible"]:
+      continue
+    if w["x"] >= x + width or x >= w["x"] + w["width"] or w["y"] >= y + height or y >= w["y"] + w["height"]:
+      continue
+    if ((special(w) and not special(window)) or (w["fullscreen"] and not window["fullscreen"])
+        or (w["floating"] and (not window["floating"] or not window["focused"]))):
+      return w
+  return None
+
+
+def cursor() -> dict:
+  pos = query("cursorpos")
+  return {"x": pos.get("x"), "y": pos.get("y")}

@@ -1,0 +1,148 @@
+"""The `omarchy computer <verb>` commands: JSON on stdout, a reason on stderr, and an exit status.
+
+Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one thing) matched.
+"""
+
+import argparse
+import json
+import sys
+
+from .errors import ComputerError, Usage
+
+
+class Parser(argparse.ArgumentParser):
+  def error(self, message):
+    raise Usage(f"{message}\n{self.format_usage().strip()}")
+
+
+def _number(text: str) -> float:
+  try:
+    return float(text)
+  except ValueError:
+    raise argparse.ArgumentTypeError(f'"{text}" is not a number')
+
+
+def _bounded(low: int, high: int):
+  def parse(text: str) -> int:
+    try:
+      value = int(text)
+    except ValueError:
+      raise argparse.ArgumentTypeError(f'"{text}" is not a whole number')
+    if not low <= abs(value) <= high:
+      raise argparse.ArgumentTypeError(f"{value} is outside {low} to {high}")
+    return value
+  return parse
+
+
+def _stdin_or(text: str) -> str:
+  # Drop the newline `echo` ends with, which would otherwise be typed as an Enter.
+  return sys.stdin.read().removesuffix("\n") if text == "-" else text
+
+
+def _parser(verb: str) -> Parser:
+  p = Parser(prog=f"omarchy computer {verb}")
+  window_help = "a window address, or part of its class or title (default: the focused window)"
+  if verb == "windows":
+    pass
+  elif verb == "screenshot":
+    p.add_argument("--window", nargs="?", const="", help=window_help)
+    p.add_argument("--monitor")
+    p.add_argument("--region", help="X,Y,W,H in desktop coordinates")
+    p.add_argument("--scale", type=_number, default=1.0, help="image pixels per desktop pixel (default 1)")
+    p.add_argument("--jpeg", action="store_true")
+    p.add_argument("--out")
+  elif verb == "controls":
+    p.add_argument("--window", help=window_help)
+    p.add_argument("--limit", type=_bounded(1, 2000), default=150)
+  elif verb == "press":
+    p.add_argument("control", help="a control's number from `controls`, or its name")
+    p.add_argument("--window", help=window_help)
+    p.add_argument("--role", help="only controls with this role, such as \"push button\"")
+    p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
+  elif verb == "read":
+    p.add_argument("--window", help=window_help)
+    p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
+  elif verb in ("click", "move"):
+    p.add_argument("x", type=_number)
+    p.add_argument("y", type=_number)
+    if verb == "click":
+      p.add_argument("--button", default="left", choices=["left", "right", "middle"])
+      p.add_argument("--double", action="store_true")
+  elif verb == "scroll":
+    p.add_argument("notches", type=_bounded(1, 100), help="positive scrolls down (or right), negative up (or left)")
+    p.add_argument("x", type=_number, nargs="?")
+    p.add_argument("y", type=_number, nargs="?")
+    p.add_argument("--horizontal", action="store_true")
+  elif verb == "drag":
+    for name in ("x1", "y1", "x2", "y2"):
+      p.add_argument(name, type=_number)
+    p.add_argument("--button", default="left", choices=["left", "right", "middle"])
+    p.add_argument("--steps", type=_bounded(1, 200), default=12)
+  elif verb == "type":
+    p.add_argument("text", help="the text to type (- reads stdin)")
+    p.add_argument("--window", help=window_help)
+  elif verb == "key":
+    p.add_argument("combos", nargs="+", help="combos such as ctrl+l, shift+Tab, Return, F5")
+    p.add_argument("--window", help=window_help)
+  else:
+    raise Usage(f"Unknown verb {verb}")
+  return p
+
+
+def run(verb: str, argv: list):
+  from . import hypr
+
+  a = _parser(verb).parse_args(argv)
+  if verb == "windows":
+    return {"monitors": [{"name": m["name"], **hypr.monitor_box(m), "scale": m.get("scale", 1),
+                          "focused": m.get("focused", False),
+                          "workspace": (m.get("activeWorkspace") or {}).get("name")} for m in hypr.monitors()],
+            "windows": hypr.windows(), "cursor": hypr.cursor()}
+  if verb == "screenshot":
+    from . import capture
+    return capture.screenshot(a.window, a.monitor, a.region, a.scale, a.out, a.jpeg)
+  if verb in ("controls", "press", "read"):
+    from . import a11y
+    if verb == "controls":
+      return a11y.controls(a.window, a.limit)
+    if verb == "read":
+      return a11y.read(a.window, a.limit)
+    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text))
+  if verb in ("click", "move", "scroll", "drag"):
+    from . import pointer
+    if verb == "click":
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
+    if verb == "move":
+      return pointer.move(a.x, a.y)
+    if verb == "scroll":
+      if (a.x is None) != (a.y is None):
+        raise Usage("Give both x and y, or neither")
+      return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
+    return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
+  from . import keyboard
+  window = hypr.find(a.window) if a.window is not None else None
+  if verb == "key":
+    return keyboard.send(a.combos, None, window)
+  return keyboard.send([], _stdin_or(a.text), window)
+
+
+def main(argv: list) -> int:
+  if not argv:
+    print("Usage: omarchy computer <verb> [args]", file=sys.stderr)
+    return 2
+  verb, rest = argv[0], argv[1:]
+  try:
+    result = run(verb, rest)
+    indent = 2 if sys.stdout.isatty() else None
+    print(json.dumps(result, ensure_ascii=False, indent=indent, separators=None if indent else (",", ":")))
+  except ComputerError as e:
+    print(str(e), file=sys.stderr)
+    if e.details:
+      print(json.dumps(e.details, ensure_ascii=False), file=sys.stderr)
+    return e.code
+  except KeyboardInterrupt:
+    return 130
+  except Exception as e:  # still a reason on stderr and status 1, never a traceback
+    print(f"omarchy computer {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
+    return 1
+  return 0

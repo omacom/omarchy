@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Drag with a mouse button held from one point to another
+# omarchy:args=<x1> <y1> <x2> <y2> [--button left|right|middle] [--steps n]
+
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer drag "$@"

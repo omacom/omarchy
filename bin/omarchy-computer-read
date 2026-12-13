@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Read a window's text from its accessibility tree
+# omarchy:args=[--window query] [--limit chars]
+
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer read "$@"

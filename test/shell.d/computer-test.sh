@@ -1,0 +1,200 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+export OMARCHY_PATH="$ROOT"
+export PATH="$ROOT/bin:$PATH"
+
+TMP_ROOT=$(mktemp -d)
+trap 'rm -rf -- "$TMP_ROOT"' EXIT
+
+# Bad arguments are refused with status 2 before anything touches the desktop.
+status=0
+omarchy-computer-click left 10 >/dev/null 2>"$TMP_ROOT/err" || status=$?
+(( status == 2 )) || fail "click with a non-number should exit 2, got $status"
+status=0
+omarchy-computer-key "ctrl+" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "an incomplete combo should exit 2, got $status"
+status=0
+omarchy-computer-scroll 100000 >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "a scroll past 100 notches should exit 2, got $status"
+
+XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
+import os, socket, struct, threading
+from omarchy_computer import hypr, keyboard, capture, pointer
+from omarchy_computer.errors import NotFound, Usage
+
+# Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
+assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
+assert keyboard.parse_combo("super+space") == (["Mod4"], "space")
+assert keyboard.parse_combo("enter") == ([], "Return")
+assert keyboard.parse_combo("f5") == ([], "F5")
+for bad in ("", "ctrl+", "hyper+a"):
+  try:
+    keyboard.parse_combo(bad)
+    raise AssertionError(f"{bad!r} should be refused")
+  except Usage:
+    pass
+
+# The virtual keyboard types through the person's layout: on US English, A is Shift plus the a key,
+# Return has a key, and a character the layout lacks gets a keymap of its own that libxkbcommon accepts.
+xkb = keyboard.Xkb()
+us = xkb.compile_names({"layout": "us"})
+by_sym, by_char = xkb.table(us)
+shift = xkb.mod_mask(us, "Shift")
+assert by_char["a"] == (30, 0, 0) and by_char["A"] == (30, shift, 0), (by_char["a"], by_char["A"])
+assert by_sym[0xFF0D][0] == 28, "Return is KEY_ENTER"
+assert "é" not in by_char
+
+# Combos the desktop keeps for itself are refused before anything is sent; non-consuming binds are not.
+keyboard.hyprland_layout = lambda: {"layout": "us"}
+hypr.query = lambda what: [
+  {"modmask": 64, "key": "W", "keycode": 0, "description": "Close window"},
+  {"modmask": 64, "key": "", "keycode": 10, "description": "Switch to workspace 1"},
+  {"modmask": 4, "key": "SPACE", "keycode": 0, "non_consuming": True},
+]
+for taken in ("super+w", "super+W", "super+1"):
+  try:
+    keyboard.resolve_keys([taken])
+    raise AssertionError(f"{taken} should be refused as a desktop shortcut")
+  except Usage:
+    pass
+assert keyboard.resolve_keys(["ctrl+w", "ctrl+space"]) == [(17, 4, 0), (57, 4, 0)]
+
+# An app's accessibility frame stands for a window only when nothing else could.
+from omarchy_computer import a11y
+class Node:
+  def __init__(self, name, *states):
+    self.name, self.states = name, set(states)
+  def get_name(self): return self.name
+  def get_description(self): return ""
+  def get_state_set(self):
+    node = self
+    return type("States", (), {"contains": lambda _, s: s in node.states})()
+class App:
+  def __init__(self, *frames): self.frames = frames
+  def get_child_count(self): return len(self.frames)
+  def get_child_at_index(self, i): return self.frames[i]
+St = a11y.atspi().StateType
+shown = lambda name, *more: Node(name, St.SHOWING, *more)
+window = {"title": "Two", "focused": False, "class": "app"}
+assert a11y._frame_for(App(shown("Main")), window, 1)[0] == 0
+assert a11y._frame_for(App(shown("One"), shown("Two")), window, 2)[0] == 1
+assert a11y._frame_for(App(shown("One", St.ACTIVE), shown("Renamed")), {**window, "focused": True}, 2)[0] == 0
+for app, siblings in ((App(shown("Main")), 2), (App(shown("One"), shown("Other")), 2)):
+  try:
+    a11y._frame_for(app, window, siblings)
+    raise AssertionError("a frame that could be another window's should be refused")
+  except NotFound:
+    pass
+
+for secret in ("Password", "Passkey", "One-time code", "PIN", "Card number", "Verification code"):
+  assert a11y._secret(Node(secret), "entry"), secret
+for plain in ("Search", "Spinning", "Passenger name", "Pinned notes"):
+  assert not a11y._secret(Node(plain), "entry"), plain
+assert a11y._secret(Node("Anything"), "password text")
+
+# A second layout adds only what the first lacks, on its own group.
+ru_us = xkb.compile_names({"layout": "ru,us"})
+ru_sym, ru_char = xkb.table(ru_us)
+assert ru_char["ф"] == (30, 0, 0) and ru_char["a"] == (30, 0, 1), (ru_char["ф"], ru_char["a"])
+xkb.compile_string(keyboard.supplement(["é", "→"]))
+
+# Monitor areas are logical: the mode divided by the scale, turned with the transform.
+assert hypr.monitor_box({"x": 0, "y": 0, "width": 2880, "height": 1800, "scale": 1.5}) == {"x": 0, "y": 0, "width": 1920, "height": 1200}
+assert hypr.monitor_box({"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1, "transform": 1})["width"] == 1080
+layout = hypr.layout_box([
+  {"x": -1080, "y": -200, "width": 1920, "height": 1080, "scale": 1, "transform": 3},
+  {"x": 0, "y": 0, "width": 3840, "height": 2160, "scale": 2},
+])
+assert layout == {"x": -1080, "y": -200, "width": 3000, "height": 1920}, layout
+
+# Window lookup: a whole match beats a partial one; otherwise more than one match lists the candidates.
+def win(address, cls, title, focused=False, visible=True):
+  return {"address": address, "class": cls, "title": title, "workspace": 1, "focused": focused, "visible": visible}
+wins = [win("0x1", "firefox", "Inbox — Mozilla Firefox"), win("0x2", "kitty", "firefox notes", focused=True), win("0x3", "Alacritty", "btop", visible=False)]
+assert hypr.find("firefox", wins)["address"] == "0x1"
+try:
+  hypr.find("FIRE", wins)
+  raise AssertionError("two partial matches should be ambiguous, focused or not")
+except NotFound as e:
+  assert [c["address"] for c in e.details["candidates"]] == ["0x1", "0x2"]
+assert hypr.find(None, wins)["address"] == "0x2"
+assert hypr.find("address:0x3", wins)["address"] == "0x3"
+assert hypr.find("two", [win("0xa", "foot", "one"), win("0xb", "foot", "two")])["address"] == "0xb"
+try:
+  hypr.find("foot", [win("0xa", "foot", "shell", focused=True), win("0xb", "foot", "shell", visible=False)])
+  raise AssertionError("two matches should be ambiguous even when one is focused")
+except NotFound as e:
+  assert len(e.details["candidates"]) == 2
+
+assert capture.parse_region("10,20,300x200") == {"x": 10, "y": 20, "width": 300, "height": 200}
+for bad in ("nan,0,10,10", "0,0,inf,10", "0,0,0,10"):
+  try:
+    capture.parse_region(bad)
+    raise AssertionError(f"{bad} should be refused")
+  except Usage:
+    pass
+
+# Image sizes come from the file header, PNG or JPEG.
+png = os.path.join(os.environ["XDG_RUNTIME_DIR"], "a.png")
+open(png, "wb").write(b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", 640, 480) + b"\0" * 8)
+assert capture.image_size(png) == (640, 480)
+jpg = os.path.join(os.environ["XDG_RUNTIME_DIR"], "a.jpg")
+open(jpg, "wb").write(b"\xff\xd8" + b"\xff\xe0\x00\x04ab" + b"\xff\xc0\x00\x11\x08" + struct.pack(">HH", 360, 800) + b"\0" * 12)
+assert capture.image_size(jpg) == (800, 360)
+
+# The pointer speaks the virtual-pointer protocol: absolute motion is spread across the layout box,
+# so a point at the layout's top-left corner (here at negative coordinates) is sent as 0,0.
+path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "wayland-test")
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(path)
+server.listen(1)
+received = []
+
+def compositor():
+  conn, _ = server.accept()
+  buf = b""
+  def send(obj, op, payload=b""):
+    conn.sendall(struct.pack("<II", obj, (8 + len(payload)) << 16 | op) + payload)
+  while True:
+    chunk = conn.recv(65536)
+    if not chunk:
+      return
+    buf += chunk
+    while len(buf) >= 8:
+      obj, word = struct.unpack_from("<II", buf)
+      size = word >> 16
+      if len(buf) < size:
+        break
+      body, buf = buf[8:size], buf[size:]
+      received.append((obj, word & 0xFFFF, body))
+      if obj == 1 and word & 0xFFFF == 0:  # wl_display.sync: announce the manager once, then call back
+        if not any(r[0] == 2 for r in received):
+          name = b"zwlr_virtual_pointer_manager_v1\0"
+          send(2, 0, struct.pack("<II", 7, len(name)) + name + b"\0" * (-len(name) % 4) + struct.pack("<I", 2))
+        send(struct.unpack("<I", body)[0], 0, struct.pack("<I", 0))
+
+threading.Thread(target=compositor, daemon=True).start()
+os.environ["WAYLAND_DISPLAY"] = "wayland-test"
+vp = pointer.VirtualPointer()
+vp.move_to(-1080, -200, layout)
+vp.move_to(420, 660, layout)
+try:
+  vp.move_to(5000, 0, layout)
+  raise AssertionError("a point off the desktop should be refused")
+except Usage:
+  pass
+vp.button(pointer.BUTTONS["left"], True)
+vp.close()
+
+motions = [struct.unpack("<IIIII", body)[1:] for obj, op, body in received if obj == vp.pointer and op == 1]
+assert motions == [(0, 0, 300000, 192000), (150000, 86000, 300000, 192000)], motions
+buttons = [struct.unpack("<III", body)[1:] for obj, op, body in received if obj == vp.pointer and op == 2]
+assert buttons == [(0x110, 1)], buttons
+assert any(obj == vp.pointer and op == 8 for obj, op, body in received), "the pointer should be destroyed on close"
+PY
+
+pass "omarchy computer parses, maps and speaks the pointer protocol"

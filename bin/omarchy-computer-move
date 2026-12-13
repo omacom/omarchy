@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Move the pointer to a point in desktop coordinates
+# omarchy:args=<x> <y>
+
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer move "$@"
