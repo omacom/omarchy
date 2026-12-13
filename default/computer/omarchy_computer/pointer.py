@@ -30,9 +30,8 @@ class VirtualPointer:
     self.wl.sync()
 
   def move_to(self, x: float, y: float, layout: dict) -> None:
+    _check(x, y, layout)
     left, top = x - layout["x"], y - layout["y"]
-    if not (0 <= left <= layout["width"] and 0 <= top <= layout["height"]):
-      raise Usage(f"{x:g},{y:g} is outside the desktop ({layout['x']},{layout['y']} {layout['width']}x{layout['height']})")
     payload = struct.pack(
       "<IIIII",
       _now(),
@@ -113,11 +112,17 @@ def scroll(notches: int, x: float | None = None, y: float | None = None, horizon
   return {"scrolled": {"notches": notches, "horizontal": horizontal, "x": x, "y": y}}
 
 
+def _check(x: float, y: float, layout: dict) -> None:
+  if not (0 <= x - layout["x"] <= layout["width"] and 0 <= y - layout["y"] <= layout["height"]):
+    raise Usage(f"{x:g},{y:g} is outside the desktop ({layout['x']},{layout['y']} {layout['width']}x{layout['height']})")
+
+
 def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps: int = 12) -> dict:
   code = _button(button)
   steps = max(1, steps)
   pointer, layout = _session()
   try:
+    _check(x2, y2, layout)  # before the button goes down, so a refused drag drops nothing anywhere
     pointer.move_to(x1, y1, layout)
     time.sleep(0.03)
     pointer.button(code, True)

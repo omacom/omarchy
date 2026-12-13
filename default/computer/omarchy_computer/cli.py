@@ -22,13 +22,13 @@ def _number(text: str) -> float:
     raise argparse.ArgumentTypeError(f'"{text}" is not a number')
 
 
-def _bounded(low: int, high: int):
+def _bounded(low: int, high: int, signed: bool = False):
   def parse(text: str) -> int:
     try:
       value = int(text)
     except ValueError:
       raise argparse.ArgumentTypeError(f'"{text}" is not a whole number')
-    if not low <= abs(value) <= high:
+    if not low <= (abs(value) if signed else value) <= high:
       raise argparse.ArgumentTypeError(f"{value} is outside {low} to {high}")
     return value
   return parse
@@ -69,7 +69,7 @@ def _parser(verb: str) -> Parser:
       p.add_argument("--button", default="left", choices=["left", "right", "middle"])
       p.add_argument("--double", action="store_true")
   elif verb == "scroll":
-    p.add_argument("notches", type=_bounded(1, 100), help="positive scrolls down (or right), negative up (or left)")
+    p.add_argument("notches", type=_bounded(1, 100, signed=True), help="positive scrolls down (or right), negative up (or left)")
     p.add_argument("x", type=_number, nargs="?")
     p.add_argument("y", type=_number, nargs="?")
     p.add_argument("--horizontal", action="store_true")

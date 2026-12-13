@@ -20,6 +20,9 @@ omarchy-computer-key "ctrl+" >/dev/null 2>&1 || status=$?
 status=0
 omarchy-computer-scroll 100000 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "a scroll past 100 notches should exit 2, got $status"
+status=0
+omarchy-computer-controls --limit -5 >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "a negative limit should exit 2, got $status"
 
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
@@ -195,6 +198,20 @@ assert motions == [(0, 0, 300000, 192000), (150000, 86000, 300000, 192000)], mot
 buttons = [struct.unpack("<III", body)[1:] for obj, op, body in received if obj == vp.pointer and op == 2]
 assert buttons == [(0x110, 1)], buttons
 assert any(obj == vp.pointer and op == 8 for obj, op, body in received), "the pointer should be destroyed on close"
+
+# A drag to a point off the desktop is refused before the button goes down.
+calls = []
+class FakePointer:
+  def move_to(self, x, y, layout): calls.append(("move", x, y))
+  def button(self, code, down): calls.append(("button", down))
+  def close(self): calls.append(("close",))
+pointer._session = lambda: (FakePointer(), layout)
+try:
+  pointer.drag(0, 0, 5000, 0)
+  raise AssertionError("a drag off the desktop should be refused")
+except Usage:
+  pass
+assert calls == [("close",)], calls
 PY
 
 pass "omarchy computer parses, maps and speaks the pointer protocol"

@@ -144,6 +144,7 @@ class Target:
     Atspi = atspi()
     origin = _safe(lambda: self.frame.get_extents(Atspi.CoordType.WINDOW))
     self.origin = (origin.x, origin.y) if origin is not None else (0, 0)
+    self.complete = True  # false once a walk stops at its node, time or child budget
 
   def box(self, node):
     Atspi = atspi()
@@ -162,7 +163,10 @@ class Target:
     deadline = time.monotonic() + MAX_SECONDS
     stack = [((), self.frame, ())]
     seen = 0
-    while stack and seen < MAX_NODES and time.monotonic() < deadline:
+    while stack:
+      if seen >= MAX_NODES or time.monotonic() >= deadline:
+        self.complete = False
+        return
       path, node, trail = stack.pop()
       seen += 1
       states = _safe(node.get_state_set)
@@ -171,8 +175,10 @@ class Target:
       role = _safe(node.get_role_name) or ""
       yield (path, node, role, trail) if trails else (path, node, role)
       if trails and path and role in ROW_ROLES:
-        trail = trail + (f"{role}:{_label(node)}",)
-      count = min(_safe(node.get_child_count, 0), 500)
+        trail = trail + (f"{role}:{_row_label(node)}",)
+      count = _safe(node.get_child_count, 0) or 0
+      if count > 500:
+        self.complete, count = False, 500
       children = []
       for i in range(count):
         child = _safe(lambda: node.get_child_at_index(i))
@@ -187,7 +193,7 @@ class Target:
       if depth:
         role = _safe(node.get_role_name) or ""
         if role in ROW_ROLES:
-          trail += (f"{role}:{_label(node)}",)
+          trail += (f"{role}:{_row_label(node)}",)
       node = _safe(lambda: node.get_child_at_index(i))
       if node is None:
         return None, None
@@ -196,6 +202,19 @@ class Target:
 
 def _label(node) -> str:
   return (_safe(node.get_name) or "").strip() or (_safe(node.get_description) or "").strip()
+
+
+def _row_label(node) -> str:
+  """A row's name, or when it has none (common in tables), the names and text of its first cells."""
+  label = _label(node)
+  if label:
+    return label
+  parts = []
+  for i in range(min(_safe(node.get_child_count, 0) or 0, 4)):
+    child = _safe(lambda: node.get_child_at_index(i))
+    if child is not None:
+      parts.append(_label(child) or (_text(child, 80) if "Text" in _interfaces(child) else ""))
+  return "|".join(parts)
 
 
 def _secret(node, role: str) -> bool:
@@ -329,11 +348,15 @@ def _from_name(name: str, window: str | None, role: str | None):
       matches[kind].append((node, node_role))
   # Act only on what the name clearly means: an exact name, or the one control a name of three or
   # more letters begins. Anything looser is a guess, so it lists the candidates instead.
-  if len(matches["exact"]) == 1:
+  if target.complete and len(matches["exact"]) == 1:
     return target, *matches["exact"][0]
-  if not matches["exact"] and len(matches["prefix"]) == 1 and len(wanted) >= 3:
+  if target.complete and not matches["exact"] and len(matches["prefix"]) == 1 and len(wanted) >= 3:
     return target, *matches["prefix"][0]
   found = matches["exact"] or matches["prefix"] + matches["partial"]
+  if found and not target.complete:
+    raise NotFound(f'{target.window["class"]} is too large to be sure "{name}" is the only match: '
+                   "press it by number from `omarchy computer controls` instead",
+                   candidates=[_describe(target, node, r) for node, r in found[:20]])
   if found:
     raise NotFound(
       f'"{name}" could mean {len(found)} controls; press one by number from `omarchy computer controls`, or by its whole name',
@@ -362,12 +385,20 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
       _pointer_click(target, before, "takes no text directly")
-      keyboard.send(["ctrl+a"], text, target.window)
+      if text:
+        keyboard.send(["ctrl+a"], text, target.window)
+      else:
+        keyboard.send(["ctrl+a", "BackSpace"], None, target.window)
       time.sleep(0.15)  # let the app take the keys before reading the field back
     filled = _describe(target, node, node_role)
-    if "value" in filled and filled["value"] != text.strip()[:200]:
-      raise ComputerError(f'"{before["name"]}" reads "{filled["value"]}" after filling it, not the text given',
+    if "Text" not in _interfaces(node):
+      raise ComputerError(f'"{before["name"]}" was filled but publishes no text to check it by: confirm with a screenshot',
                           filled=filled, via=via)
+    count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
+    reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+    if reads != text:
+      shown = reads if len(reads) <= 200 else reads[:200] + "…"
+      raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
     return {"filled": filled, "via": via}
 
   if node_role in POSITIONAL:
@@ -404,6 +435,7 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
   if not _on_screen(target, element):
     raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
   hypr.focus(target.window)
+  target.window = {**target.window, "focused": True}  # focusing raised it, if it floats
   x, y = element["center"]["x"], element["center"]["y"]
   above = hypr.covering(target.window, x, y)
   if above:
