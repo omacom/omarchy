@@ -2472,7 +2472,8 @@ class PreferredVoiceBrain:
 
   def close(self) -> None:
     # Let the engine finish a setup it already owns, including its activation and rollback.
-    self._closed.set()
+    with self._warm_lock:
+      self._closed.set()
 
   def _warm_models(self) -> None:
     try:
@@ -2496,11 +2497,15 @@ class PreferredVoiceBrain:
         if time.monotonic() - self._attempts.get((recipe, active), float("-inf")) < 120:
           continue
         try:
-          subprocess.run(
-            [models_bin, "use", "--for-voice", recipe],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True, check=False,
-          )
+          with self._warm_lock:
+            if self._closed.is_set():
+              return
+            proc = subprocess.Popen(
+              [models_bin, "use", "--for-voice", recipe],
+              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+              start_new_session=True,
+            )
+          proc.wait()
         except OSError:
           pass
         finally:

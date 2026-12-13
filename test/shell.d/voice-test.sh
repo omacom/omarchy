@@ -1624,10 +1624,22 @@ assert answers[-1] == "api:openai:test-model", answers
 
 with patch.object(preferred, "_status", return_value=voice_status), \
      patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
-     patch("omarchy_voice.brain.subprocess.run") as warm_run:
+     patch("omarchy_voice.brain.subprocess.Popen") as warm_run:
   voice_status["models"]["voice-pick"]["unit"] = "inactive"
   preferred._warm_models()
   assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "voice-pick"]
+  warm_run.reset_mock()
+  preferred.close()
+  preferred._attempts.clear()
+  preferred._warm_models()
+  assert not warm_run.called
+
+with patch("omarchy_voice.brain.shutil.which", return_value="/usr/bin/agy"):
+  agy_argv = DefaultAgentBrain("agy", allow_desktop_actions=False)._build_command()
+  assert agy_argv[agy_argv.index("--mode") + 1] == "plan"
+  assert "--sandbox" in agy_argv and "--disable-slash-commands" in agy_argv
+  denied = json.loads(agy_argv[agy_argv.index("--settings") + 1])["permissions"]["deny"]
+  assert {"command(*)", "write_file(*)", "execute_url(*)", "mcp(*)"}.issubset(denied)
 
 api_choice = BrainPreference("api", "openai", "previous-model")
 with patch("omarchy_voice.brain_settings.brain_choices", return_value={"OpenAI": BrainPreference("api", "openai")}), \
