@@ -6,6 +6,17 @@
 # -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
 set -euo pipefail
 
+# A desktop-only install may sit alongside a runtime installed independently.
+# Upstream's bootstrap marker records completion, not ownership.
+if [[ -d $HOME/.hermes/hermes-agent || -d $HOME/.hermes/bin || -d $HOME/.hermes/node ]]; then
+  if [[ ! -t 0 ]]; then
+    echo "Run removal in a terminal to confirm removing the local Hermes runtime." >&2
+    exit 1
+  fi
+  gum confirm --default=false --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" \
+    "$(omarchy-i18n hermes.removeLocal)" || exit 130
+fi
+
 unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
 # Only systemd's own word counts as "stopped": a non-zero exit from is-active
