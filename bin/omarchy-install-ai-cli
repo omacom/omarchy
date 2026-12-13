@@ -80,7 +80,10 @@ if location=$(installed); then
   if [[ $mode == "install" ]] && ! omarchy-pkg-present "$package"; then
     echo "$agent is already installed at $location, so the $package package isn't needed"
   fi
-  [[ $mode == "install" ]] && omarchy-agent-account-dispatch "$agent"
+  if [[ $mode == "install" ]]; then
+    omarchy-agent-account-dispatch "$agent"
+    omarchy-agent-integrate-notifications "$agent"
+  fi
   exit 0
 elif [[ $mode == "check" ]]; then
   exit 1
@@ -99,5 +102,6 @@ installed >/dev/null || exit 1
 # session.
 omarchy-agent-account-dispatch "$agent"
 omarchy-agent-integrate-herdr "$agent"
+omarchy-agent-integrate-notifications "$agent"
 omarchy-agent-launcher "$agent" || true
 omarchy-agent-instructions "$agent" >/dev/null || true

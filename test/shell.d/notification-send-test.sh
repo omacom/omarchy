@@ -68,6 +68,43 @@ pass "notification wrapper issues a Notify call with app, icon, urgency, glyph, 
 [[ -f $tripwire ]] && fail "notification wrapper must never invoke notify-send"
 pass "notification wrapper never invokes notify-send"
 
+# Exercise installed hooks through the real notification helper. Reinstalling
+# must keep both the user's existing hook and a single Omarchy notification.
+(
+  export HOME="$tmpdir" PATH="$tmpdir:$ROOT/bin:$PATH" OMARCHY_TEST_BUSCTL_ARGS="$args_file"
+  unset HERDR_ENV
+  mkdir "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"command":"custom"}]}]}}' >"$HOME/.claude/settings.json"
+  omarchy-agent-integrate-notifications claude
+  omarchy-agent-integrate-notifications claude
+  mapfile -t hooks < <(jq -r '.hooks.Stop[].hooks[].command' "$HOME/.claude/settings.json")
+  (( ${#hooks[@]} == 2 )) && [[ ${hooks[0]} == "custom" ]] || fail "agent setup preserves existing hooks without duplicates"
+  read -ra hook <<<"${hooks[1]}"
+  # The most recently used terminal belongs to a different process.
+  cat >"$tmpdir/hyprctl" <<'SH'
+#!/bin/bash
+echo '[{"address":"0x123","pid":0},{"address":"0x456","pid":'"$terminal_pid"'}]'
+SH
+  chmod +x "$tmpdir/hyprctl"
+  export terminal_pid=$BASHPID
+  "${hook[@]}" <<<'{"cwd":"/work/site","last_assistant_message":"Built\n<site>"}'
+  load
+  [[ ${args[11]} == "Claude finished in site" && ${args[12]} == "Built <site>" && $(hint_value omarchy-plain-body) == "true" ]] || fail "completion preview stays plain"
+  [[ $(hint_value omarchy-exec-argv) == *"address:0x456"* ]] || fail "click returns to the originating terminal"
+  [[ ${args[-1]} == "15000" ]] && ! has_hint omarchy-sticky || fail "finished turns expire after 15 seconds"
+  omarchy-agent-notify claude input <<<'{"cwd":"/work/site","tool_input":{"questions":[{"question":"Which port?"}]}}'
+  load
+  [[ ${args[11]} == "Claude needs your input in site" && ${args[12]} == "Which port?" ]] || fail "input preview shows the question"
+  [[ $(hint_value omarchy-sticky) == "true" ]] && ! has_hint transient || fail "questions stay until dismissed"
+  : >"$args_file"
+  HERDR_ENV=1 "${hook[@]}" <<<'{}'
+  [[ ! -s $args_file ]] || fail "Herdr panes leave delivery to the local Herdr client"
+  omarchy-toggle agent-notifications-off on
+  "${hook[@]}" <<<'{}'
+  [[ ! -s $args_file ]] || fail "muted agents stay quiet"
+)
+pass "agent hooks preserve user settings and deliver plain previews until muted"
+
 # Replace-in-place: -p prints the returned id, -r reuses it (the display text
 # size toast refreshes one notification instead of stacking a pile).
 returned_id=$(send "Restart Foot" -p)

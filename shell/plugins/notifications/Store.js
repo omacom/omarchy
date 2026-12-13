@@ -7,6 +7,23 @@
 
 var QSIMAGE = /^image:\/\/qsimage\/[0-9]+\/[0-9]+$/
 
+// Herdr's local client sends "codex finished" or "codex needs attention"
+// with "workspace · number" and, for a remote session, " · machine".
+function herdrAgent(raw) {
+  if (raw.app !== "Herdr") return null
+  var event = /^([a-z0-9-]+) (finished|needs attention)$/i.exec(raw.summary)
+  var place = /^(.+?) · ([0-9]+)(?: · (.+))?$/.exec(raw.body)
+  if (!event || !place) return null
+
+  var id = event[1].toLowerCase()
+  var names = { agy: "Antigravity", omp: "Oh My Pi", opencode: "OpenCode", "cursor-agent": "Cursor" }
+  var name = Object.prototype.hasOwnProperty.call(names, id) ? names[id] : id[0].toUpperCase() + id.slice(1)
+  var done = event[2].toLowerCase() === "finished"
+  raw.summary = name + (done ? " finished in " : " needs your input in ") + place[1]
+  raw.body = "Workspace " + place[2] + (place[3] ? " · " + place[3] : "")
+  return { done: done, icon: "omarchy-agent-" + (id === "cursor" ? "cursor-agent" : id) + "-logo" }
+}
+
 // Everything a card draws and a history entry needs, read defensively from an
 // arbitrary sender.
 function snapshot(n, key, urgencyEnum) {
@@ -28,14 +45,16 @@ function snapshot(n, key, urgencyEnum) {
   var hints = n.hints || {}
   var raw = { app: Security.bounded(n.appName, Security.MAX_APP_NAME), summary: Security.bounded(n.summary, Security.MAX_SUMMARY),
               body: Security.bounded(n.body, Security.MAX_BODY) }
+  var agent = herdrAgent(raw)
   // The real source, and the body with the browser's origin anchor lifted off.
   // Detection scans the lifted body so Chrome does not offer to open the site
   // it announced itself with.
-  var plainBody = hints["omarchy-plain-body"] === true || hints["omarchy-plain-body"] === 1
+  var plainBody = !!agent || hints["omarchy-plain-body"] === true || hints["omarchy-plain-body"] === 1
   var id = plainBody ? { source: raw.app, body: raw.body, summary: raw.summary } : Markup.identify(raw)
   var found = plainBody ? {} : Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
+  if (agent) argv = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
   var actions = Security.parseExecActions(hints["omarchy-actions"])
   return normalise({
     key: key,
@@ -45,14 +64,14 @@ function snapshot(n, key, urgencyEnum) {
     execArgv: argv ? JSON.stringify(argv) : "",
     execActions: actions ? JSON.stringify(actions) : "",
     glyph: hints["omarchy-glyph"],
-    transient: hints["transient"] === true || hints["transient"] === 1,
+    transient: agent ? agent.done : hints["transient"] === true || hints["transient"] === 1,
     // omarchy-notification-send --sticky: news you'd come back for, like an
     // agent ready, waits like a critical one without its alarm.
-    sticky: hints["omarchy-sticky"] === true || hints["omarchy-sticky"] === 1,
+    sticky: agent ? !agent.done : hints["omarchy-sticky"] === true || hints["omarchy-sticky"] === 1,
     app: raw.app,
     // Else the desktop-entry hint, which names the app's .desktop file and so,
     // usually, its icon. normalise() drops it when it is a path (Chrome's).
-    appIcon: Security.bounded(n.appIcon || named || n.desktopEntry, 256),
+    appIcon: agent ? agent.icon : Security.bounded(n.appIcon || named || n.desktopEntry, 256),
     summary: id.summary,
     body: id.body,
     plainBody: plainBody,
@@ -64,7 +83,7 @@ function snapshot(n, key, urgencyEnum) {
     link: found.link,
     image: img,
     urgency: typeof n.urgency === "number" ? n.urgency : urgencyEnum.Normal,
-    expireTimeout: expire,
+    expireTimeout: agent && agent.done ? 15000 : expire,
     ts: Date.now() / 1000
   })
 }

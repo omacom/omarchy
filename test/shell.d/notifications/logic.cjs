@@ -7,6 +7,19 @@ const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load
 const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
+{ // Herdr relays both local and remote background agents through the same desktop client.
+  const done = snap({ appName: 'Herdr', summary: 'codex finished', body: 'omarchy · 2' })
+  assert.equal(done.summary, 'Codex finished in omarchy')
+  assert.equal(done.expireTimeout, 15000)
+  assert.equal(Icons.herdrMark(done, true), 'codex-light.svg')
+  const ask = snap({ appName: 'Herdr', summary: 'claude needs attention', body: 'omarchy · 1 · home' })
+  assert.equal(ask.summary, 'Claude needs your input in omarchy')
+  assert.equal(ask.body, 'Workspace 1 · home')
+  assert.ok(ask.sticky && !ask.transient)
+  assert.equal(JSON.parse(ask.execArgv)[0], 'omarchy-hyprland-focus-app')
+  assert.equal(snap({ appName: 'Herdr', summary: 'Update available', body: 'omarchy · 1' }).execArgv, '')
+}
+
 // ---------------------------------------------------------------- URL policy
 // Hosts a WHATWG parser reads as IPv4. Node's URL proves each canonicalisation
 // is real before the policy is checked to refuse it.

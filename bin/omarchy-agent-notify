@@ -1,0 +1,99 @@
+#!/usr/bin/python3
+# omarchy:summary=Show a coding agent's turn or input request from a JSON hook
+# omarchy:args=<agent> <done|input|notification>
+# omarchy:hidden=true
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+names = {
+  "agy": "Antigravity", "claude": "Claude", "codex": "Codex", "copilot": "Copilot",
+  "crush": "Crush", "cursor-agent": "Cursor", "devin": "Devin", "grok": "Grok",
+  "kilo": "Kilo", "kimi": "Kimi", "omp": "Oh My Pi", "opencode": "OpenCode",
+  "pi": "Pi", "qwen": "Qwen",
+}
+
+
+def focus_action():
+  # Resolve the window while the hook is still a child of the agent. The
+  # notification sender itself is short-lived and owns no window.
+  try:
+    clients = json.loads(subprocess.check_output(
+      ["hyprctl", "clients", "-j"], stderr=subprocess.DEVNULL, timeout=1))
+    pid = os.getppid()
+    while pid > 1:
+      for window in clients:
+        if window.get("pid") == pid:
+          address = window.get("address", "")
+          if re.fullmatch(r"0x[0-9a-fA-F]+", address):
+            return ["--exec", "hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']
+      stat = Path(f"/proc/{pid}/stat").read_bytes()
+      pid = int(stat.rsplit(b") ", 1)[1].split()[1])
+  except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+    pass
+  return []
+
+
+def notify(agent, event, data):
+  if data.get("agent_id") or data.get("fullyIdle") is False:
+    return
+  if data.get("terminationReason") in ("USER_CANCELED", "ERROR") or data.get("status") in ("aborted", "error"):
+    return
+  notification = data.get("notification_type") or data.get("notificationType")
+  if event == "notification" and notification not in ("permission_prompt", "elicitation_dialog", "question"):
+    return
+
+  if event == "done":
+    lifetime = ["--transient", "-t", "15000"]
+    title = f"{names[agent]} finished"
+    detail = data.get("last_assistant_message") or data.get("lastAssistantMessage")
+  else:
+    lifetime = ["--sticky"]
+    title = f"{names[agent]} needs your input"
+    tool = data.get("tool_input") or data.get("toolInput") or {}
+    name = data.get("tool_name") or data.get("toolName")
+    if name == "AskUserQuestion" and data.get("hook_event_name") == "PermissionRequest" and agent == "claude":
+      return  # PreToolUse already announced this question.
+    questions = tool.get("questions") or data.get("questions") or []
+    question = questions[0].get("question") if questions else None
+    detail = question or data.get("message") or tool.get("description")
+    if not detail and name:
+      detail = f"Approve {name}?"
+
+  folder = " ".join(Path(data.get("cwd") or os.getcwd()).name.split())
+  if folder:
+    title += f" in {folder}"
+
+  # The preview is plain text, never an action, a raw command or a transcript.
+  body = " ".join((detail or "").replace("\0", "").split())
+  if len(body) > 180:
+    body = body[:179].rstrip() + "…"
+
+  provider = data.get("provider")
+  marks = {"openai": "codex", "openai-codex": "codex", "anthropic": "claude",
+           "google": "agy", "xai": "grok", "fireworks-ai": "fireworks", "github-copilot": "copilot"}
+  logo = marks.get(provider, provider) or ("cursor" if agent == "cursor-agent" else agent)
+  image = subprocess.check_output(["omarchy-agent-logo", logo], text=True, timeout=2).strip()
+  if image.endswith(("/local.svg", "/local-light.svg")):
+    icon = ["-i", f"omarchy-agent-{agent}-logo"]
+  else:
+    icon = ["--image", image]
+  subprocess.run(["omarchy-notification-send", "--app-name", "Omarchy Agents", "-g", "󰚩",
+                  *icon, *lifetime, "--body-text", body, title, *focus_action()], timeout=3)
+
+
+# Herdr's local client reports background panes, including remote machines.
+# Let it own delivery so a local pane never produces a second notification.
+if os.getenv("HERDR_ENV") == "1":
+  sys.exit(0)
+
+# A failed notification must never block a turn or answer a permission prompt.
+try:
+  if subprocess.call(["omarchy-toggle-enabled", "agent-notifications-off"]) != 0:
+    notify(*sys.argv[1:], json.load(sys.stdin))
+except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
+  pass
