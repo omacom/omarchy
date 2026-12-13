@@ -7,6 +7,14 @@ set -e
 
 UFW_COMMENT="omarchy-android"
 
+# Uber and most other mainstream Android apps ship only ARM code. On x86 they
+# run through Google's own ARM translator, taken from the system partition of
+# Google's Android 13 emulator image, which is pinned by that partition's hash.
+NDK_IMAGE_URL="https://dl.google.com/android/repository/sys-img/google_apis_playstore/x86_64-33_r01.zip"
+NDK_SYSTEM_OFFSET=3145728
+NDK_SYSTEM_SIZE=892768256
+NDK_SYSTEM_SHA256="8925294cf184df22248ddc123353eb2e74a296f622782aa73276caf8ecab48f9"
+
 # Android gets its address and DNS from Waydroid's dnsmasq on waydroid0 and
 # reaches the internet through the host, all of which the default-deny
 # firewall refuses, so without these Android boots with no network at all.
@@ -28,6 +36,68 @@ open_firewall() {
 # neither.
 gapps_image_present() {
   [[ -f /var/lib/waydroid/images/system.img ]] && grep -q "GAPPS" /var/lib/waydroid/waydroid.cfg 2>/dev/null
+}
+
+arm_translation_present() {
+  [[ -f /var/lib/waydroid/overlay/system/lib64/libndk_translation.so ]] &&
+    grep -q "^ro.dalvik.vm.native.bridge = libndk_translation.so" /var/lib/waydroid/waydroid.cfg
+}
+
+cleanup() {
+  if [[ -n $ndk_work ]]; then
+    sudo umount -q "$ndk_work/system" 2>/dev/null || true
+    rm -rf "$ndk_work"
+  fi
+}
+trap cleanup EXIT
+
+# Only the translator for apps is copied. Its binfmt_misc rules are left out:
+# Android would register them in the host's kernel, where they point at a path
+# that exists only inside Android and take over arm64 binaries from qemu-user.
+install_arm_translation() {
+  local system overlay=/var/lib/waydroid/overlay/system
+
+  ndk_work=$(mktemp -d /var/tmp/omarchy-android.XXXXXX)
+
+  curl -fsSL "$NDK_IMAGE_URL" | bsdtar -xOf - x86_64/system.img 2>/dev/null |
+    head -c $((NDK_SYSTEM_OFFSET + NDK_SYSTEM_SIZE)) | tail -c "$NDK_SYSTEM_SIZE" >"$ndk_work/system.ext4" || true
+
+  if [[ $(sha256sum "$ndk_work/system.ext4" | cut -d" " -f1) != "$NDK_SYSTEM_SHA256" ]]; then
+    echo "Google's ARM translator did not download intact. Run omarchy-install-android again to retry." >&2
+    return 1
+  fi
+
+  mkdir "$ndk_work/system"
+  sudo mount -o ro,loop "$ndk_work/system.ext4" "$ndk_work/system"
+  system="$ndk_work/system/system"
+
+  sudo mkdir -p "$overlay/bin" "$overlay/etc" "$overlay/lib64"
+  sudo cp -a "$system/bin/arm64" "$overlay/bin/"
+  sudo cp -a "$system/etc/ld.config.arm64.txt" "$overlay/etc/"
+  sudo cp -a "$system/lib64/arm64" "$system"/lib64/libndk_translation*.so "$overlay/lib64/"
+
+  sudo python3 -I - <<'EOF'
+import configparser
+
+path = "/var/lib/waydroid/waydroid.cfg"
+cfg = configparser.ConfigParser()
+cfg.optionxform = str
+cfg.read(path)
+if not cfg.has_section("properties"):
+    cfg.add_section("properties")
+cfg["properties"].update({
+    "ro.product.cpu.abilist": "x86_64,x86,arm64-v8a",
+    "ro.product.cpu.abilist32": "x86",
+    "ro.product.cpu.abilist64": "x86_64,arm64-v8a",
+    "ro.dalvik.vm.native.bridge": "libndk_translation.so",
+    "ro.ndk_translation.version": "0.2.3",
+    "ro.ndk_translation.flags": "accurate-sigsegv",
+})
+with open(path, "w") as f:
+    cfg.write(f)
+EOF
+
+  sudo waydroid upgrade --offline >/dev/null
 }
 
 wait_for_android() {
@@ -55,6 +125,11 @@ omarchy-pkg-add waydroid python-pyclip
 if ! gapps_image_present; then
   echo -e "\nDownloading Android with Google Play (about 1.4 GB)..."
   sudo waydroid init -f -s GAPPS
+fi
+
+if omarchy-hw-x86 && ! arm_translation_present; then
+  echo -e "\nAdding Google's ARM translator for apps built only for phones (about 1.4 GB download)..."
+  install_arm_translation
 fi
 
 echo -e "\nOpening the firewall for Android..."
