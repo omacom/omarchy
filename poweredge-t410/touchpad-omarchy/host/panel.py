@@ -12,6 +12,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, Gtk, Gtk4LayerShell as Layer
 
+from lcars_panel import add_status_pages
+
 BASE = Path("/usr/local/lib/touchpad-omarchy")
 WALLPAPER = "/usr/share/omarchy/themes/tokyo-night/backgrounds/6-oma-cityscape.jpg"
 
@@ -77,7 +79,10 @@ class Desktop(Gtk.Application):
             else:
                 button.connect("clicked", self.toggle_keyboard)
             buttons.append(button)
-        bar.set_child(buttons)
+        stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        stack.append(buttons)
+        add_status_pages(stack)
+        bar.set_child(stack)
         bar.present()
 
     def toggle_keyboard(self, _button):

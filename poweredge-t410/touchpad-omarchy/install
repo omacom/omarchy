@@ -186,6 +186,9 @@ if [[ $version != "0.1.4" ]]; then
 fi
 "$palm_launch" -d "${ids[0]}" com.codex.touchpad.opendisplay
 
+sudo install -d -m 755 /usr/local/share/touchpad-omarchy/lcars
+sudo install -m 644 "$src"/lcars/art/*.png /usr/local/share/touchpad-omarchy/lcars/
+sudo install -m 644 "$src"/host/{lcars_status.py,lcars_panel.py} "$base/"
 sudo install -m 755 "$src"/host/{desktop-session,panel.py,stream.py} "$work/build"/{od-sender,wvkbd-deskintl} "$base/"
 sudo install -m 644 "$src/host/desktop.lua" "$base/"
 sudo install -m 644 "$src/host/72-touchdesk-vkms.rules" /etc/udev/rules.d/

@@ -62,6 +62,10 @@ sudo touchpad-omarchy-ctl launch-house --via lan
 
 The management listener uses mutual TLS on TCP 49756 and accepts the separate operator credential. Its worker runs as `nobody` and submits two fixed app IDs through the stock public PalmBus application manager. Status reports uptime and whether the receiver and decoder processes are running. The operator key stays root-readable on the server, outside the shared desktop account. On the tablet, `stop touchpad-control` stops management and removing `/var/palm/event.d/touchpad-control` disables its startup.
 
+## House status on the server and TouchPad
+
+The [LCARS status wall](lcars/README.md) starts with Home Assistant device readings, followed by availability, server health and chassis power. The server monitor rotates through the pages while idle and locked. The TouchPad can open the same readings in its own desktop.
+
 ## Playback and limits
 
 - A Linux application playing a video renders it on the server. OpenDisplay encodes the resulting desktop image, and the tablet decodes that stream. The initial settings cap the stream at 20 fps and 3 Mbit/s with two encoder threads. The sender sends fewer frames when the desktop is still.

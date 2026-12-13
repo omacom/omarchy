@@ -1,0 +1,232 @@
+#!/usr/bin/python3 -I
+"""Build a read-only, display-safe inventory from the Home Assistant SQLite recorder."""
+import argparse
+from collections import Counter, defaultdict
+from contextlib import closing
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sqlite3
+import tempfile
+import time
+
+# All raw recorder values outside these enumerations and ranges stay private.
+STATES = {
+    "light": ("Light", {"on", "off"}),
+    "update": ("Update", {"on", "off"}),
+    "switch": ("Switch", {"on", "off"}),
+    "media_player": ("Playback", {"playing", "paused", "idle", "off", "on", "standby", "buffering"}),
+    "weather": ("Weather", {"clear-night", "cloudy", "exceptional", "fog", "hail",
+                            "lightning", "lightning-rainy", "partlycloudy", "pouring",
+                            "rainy", "snowy", "snowy-rainy", "sunny", "windy", "windy-variant"}),
+}
+SENSORS = {
+    "power": ("Power", {"W", "kW"}, -1000000, 1000000),
+    "temperature": ("Temperature", {"°C", "°F"}, -150, 500),
+    "humidity": ("Humidity", {"%"}, 0, 100),
+    "battery": ("Battery", {"%"}, 0, 100),
+    "illuminance": ("Illuminance", {"lx"}, 0, 200000),
+    "atmospheric_pressure": ("Air pressure", {"hPa", "mbar", "kPa", "inHg"}, 0, 2000),
+    "energy": ("Energy", {"Wh", "kWh", "MWh"}, 0, 1000000000),
+    "voltage": ("Voltage", {"V", "mV"}, 0, 100000),
+    "signal_strength": ("Signal", {"dBm"}, -150, 0),
+}
+SPECIAL = {
+    ("ipp", "marker"): ("Ink", {"%"}, 0, 100),
+    ("ipp", "printer"): ("Printer", {"idle", "printing", "stopped", "processing"}),
+    ("backup", "last_successful_automatic_backup_size"): ("Backup size", {"MiB", "GiB", "MB"}, 0, 1000000),
+    ("backup", "backup_manager_state"): ("Backup", {"idle", "creating_backup", "receiving_backup", "restoring_backup", "blocked"}),
+    ("upnp", "download_speed"): ("Download", {"KiB/s", "MiB/s", "kB/s", "Mbit/s"}, 0, 10000000),
+    ("upnp", "upload_speed"): ("Upload", {"KiB/s", "MiB/s", "kB/s", "Mbit/s"}, 0, 10000000),
+    ("plex", "plex"): ("Audience", {"watching"}, 0, 100000),
+}
+CONNECTION = ("Connection", {"on", "off"})
+PRIORITY = ["Playback", "Light", "Switch", "Weather", *(v[0] for v in SPECIAL.values()),
+            *(v[0] for v in SENSORS.values()), "Connection", "Update"]
+PRIVATE_DOMAINS = {"alarm_control_panel", "camera", "device_tracker", "lock", "person", "siren"}
+PRIVATE_PLATFORMS = {"mobile_app", "ring", "homekit_controller_alarm", "alarmo"}
+PRIVATE_WORDS = re.compile(r"\b(alarm|camera|cctv|security|surveillance|doorbell|deadbolt|lock|occupancy|presence|motion|location|tracker|garage|baby|body|glucose|heart|blood)\b", re.I)
+LATEST_ROW = """
+SELECT CASE WHEN state = 'unavailable' THEN 'unavailable'
+            WHEN state IS NULL OR state IN ('', 'unknown') THEN 'unknown'
+            ELSE 'reported' END,
+       CASE WHEN ? THEN state END, last_updated_ts
+FROM states WHERE metadata_id=(SELECT metadata_id FROM states_meta WHERE entity_id=?)
+ORDER BY last_updated_ts DESC, state_id DESC LIMIT 1
+"""
+
+
+def registry(config, name, key):
+    return json.loads((config / ".storage" / name).read_text())["data"][key]
+
+
+def sensitive_text(*fields):
+    return bool(PRIVATE_WORDS.search(" ".join(str(f or "") for f in fields).replace("_", " ")))
+
+
+def protected_device(device, entities):
+    if sensitive_text(device.get("name"), device.get("name_by_user"), device.get("model"), device.get("manufacturer")):
+        return True
+    return any(domain(e) in PRIVATE_DOMAINS or e.get("platform") in PRIVATE_PLATFORMS for e in entities)
+
+
+def domain(entity):
+    return entity["entity_id"].partition(".")[0]
+
+
+def descriptor(entity, private):
+    entity_domain = domain(entity)
+    device_class = entity.get("device_class") or entity.get("original_device_class")
+    if entity.get("hidden_by") or entity.get("entity_category") == "config":
+        return None
+    # A doorbell can safely show battery health. Its recording state stays in HA.
+    if entity_domain == "sensor" and device_class in {"battery", "signal_strength"}:
+        return SENSORS[device_class]
+    if entity_domain == "binary_sensor" and device_class == "connectivity":
+        return CONNECTION
+    if private or sensitive_text(entity["entity_id"], entity.get("original_name"), device_class):
+        return None
+    if entity_domain in STATES:
+        return STATES[entity_domain]
+    if entity_domain == "sensor":
+        return SPECIAL.get((entity.get("platform"), entity.get("translation_key"))) or SENSORS.get(device_class)
+    return None
+
+
+def reading(spec, raw, timestamp, unit):
+    if not spec or raw is None or not isinstance(timestamp, (int, float)) or not math.isfinite(timestamp) or timestamp <= 0:
+        return None
+    kind, allowed, *limits = spec
+    if limits:
+        if unit not in allowed:
+            return None
+        try:
+            number = float(raw)
+        except (ValueError, OverflowError):
+            return None
+        if not limits[0] <= number <= limits[1]:
+            return None
+        value = f"{number:.2f}".rstrip("0").rstrip(".")
+    else:
+        if raw not in allowed:
+            return None
+        if kind == "Connection":
+            raw = "connected" if raw == "on" else "disconnected"
+        elif kind == "Update":
+            raw = "available" if raw == "on" else "current"
+        value, unit = raw, ""
+    return {"kind": kind, "value": value, "unit": unit, "updated_at": int(timestamp)}
+
+
+def family(device, entities):
+    domains = {domain(e) for e in entities}
+    platforms = {e.get("platform") for e in entities}
+    platforms.update(i[0] for i in device.get("identifiers", []) if isinstance(i, list) and len(i) == 2)
+    model = str(device.get("model") or "").lower()
+    if "cast" in platforms:
+        if "hub" in model:
+            return "Cast display"
+        if any(word in model for word in ("speaker", "home", "mini", "audio")):
+            return "Cast speaker"
+        return "Cast device"
+    if "plex" in platforms:
+        return "Plex player" if "media_player" in domains else "Plex server"
+    if "ring" in platforms and "doorbell" in model:
+        return "Doorbell"
+    if "camera" in domains:
+        return "Camera"
+    integration_names = {
+        "mobile_app": "Mobile device", "ipp": "Printer", "upnp": "Router", "backup": "Backup",
+        "generac_pwrcell": "Power system", "webostv": "LG TV", "roku": "Roku",
+        "sun": "Sun", "google_translate": "Speech service", "met": "Weather",
+    }
+    for integration, label in integration_names.items():
+        if integration in platforms:
+            return label
+    for d, label in (("media_player", "Media player"), ("light", "Light"), ("switch", "Switch"),
+                     ("weather", "Weather"), ("sensor", "Sensor")):
+        if d in domains:
+            return label
+    return "Device"
+
+
+def aliases_from(path):
+    if not path:
+        return {}
+    aliases = json.loads(path.read_text())
+    if not isinstance(aliases, dict) or not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9][ A-Za-z0-9-]{0,28}", v) for v in aliases.values()):
+        raise ValueError("Invalid display alias (use 1–29 letters, numbers, spaces or hyphens)")
+    if len({v.casefold() for v in aliases.values()}) != len(aliases):
+        raise ValueError("Duplicate display aliases")
+    return aliases
+
+
+def collect(config, aliases):
+    devices = registry(config, "core.device_registry", "devices")
+    linked = defaultdict(list)
+    for entity in registry(config, "core.entity_registry", "entities"):
+        linked[entity.get("device_id")].append(entity)
+
+    counters = Counter()
+    rows = []
+    database = (config / "home-assistant_v2.db").resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(database, uri=True, timeout=2)) as db:
+        db.execute("PRAGMA query_only=ON")
+        db.execute("BEGIN")
+        for device in sorted(devices, key=lambda d: (d.get("created_at") or "", d["id"])):
+            entities = linked[device["id"]]
+            private = protected_device(device, entities)
+            category = family(device, entities)
+            counters[category] += 1
+            label = aliases.get(device["id"], f"{category} {counters[category]:02d}")
+            statuses = set()
+            latest = {}
+            if not device.get("disabled_by"):
+                for entity in entities:
+                    if entity.get("disabled_by"):
+                        continue
+                    spec = descriptor(entity, private)
+                    state = db.execute(LATEST_ROW, (spec is not None, entity["entity_id"])).fetchone()
+                    if not state:
+                        statuses.add("unknown")
+                        continue
+                    status, value, timestamp = state
+                    statuses.add(status)
+                    item = reading(spec, value, timestamp, entity.get("unit_of_measurement"))
+                    if item and (item["kind"] not in latest or item["updated_at"] > latest[item["kind"]]["updated_at"]):
+                        latest[item["kind"]] = item
+            availability = ("disabled" if device.get("disabled_by") else
+                            "reported" if "reported" in statuses else
+                            "unavailable" if statuses == {"unavailable"} else "unknown")
+            rows.append({"label": label, "availability": availability,
+                         "readings": [latest[k] for k in PRIORITY if k in latest][:3]})
+
+    return {"version": 1, "collected_at": int(time.time()), "device_count": len(rows), "devices": rows}
+
+
+def write_snapshot(path, frame):
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".ha-devices-", delete=False) as f:
+        temporary = Path(f.name)
+        try:
+            f.write(json.dumps(frame, allow_nan=False).encode())
+            f.flush()
+            os.fchmod(f.fileno(), 0o640)
+            os.fsync(f.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--aliases", type=Path, help="Local JSON map from HA device registry IDs to approved display names")
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    write_snapshot(args.output, collect(args.config, aliases_from(args.aliases)))
+
+
+if __name__ == "__main__":
+    main()

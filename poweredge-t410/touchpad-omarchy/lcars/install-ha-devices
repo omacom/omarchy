@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Run as root. The HA account reads its SQLite database. The tablet never needs it.
+set -euo pipefail
+fail() { echo "$*" >&2; exit 1; }
+[[ $EUID == 0 && $# -ge 2 && $# -le 3 ]] || fail "Usage: sudo $0 HA_CONFIG_DIRECTORY HA_ACCOUNT [DESKTOP_ACCOUNT]"
+source_dir=$(realpath -e -- "$1")
+account=$2
+desktop=${3:-${SUDO_USER:-$account}}
+here=$(cd -- "$(dirname -- "$0")/../host" && pwd)
+etc=/etc/touchpad-omarchy
+public=/var/lib/touchpad-telemetry
+state=/var/lib/touchpad-ha
+
+id "$account" >/dev/null
+id "$desktop" >/dev/null
+getent group touchdesk >/dev/null || fail "Install the touchdesk desktop first."
+for required in home-assistant_v2.db .storage/core.device_registry .storage/core.entity_registry; do
+  runuser -u "$account" -- test -r "$source_dir/$required" || fail "HA account cannot read $required."
+done
+
+link_once() {
+  if [[ -L $2 ]]; then
+    [[ $(readlink -m -- "$2") == "$(readlink -m -- "$1")" ]] || fail "An existing link points elsewhere: $2"
+  elif [[ -e $2 ]]; then
+    fail "An existing file occupies $2."
+  else
+    ln -sT -- "$1" "$2"
+  fi
+}
+
+install -d -m0755 "$etc" /usr/local/lib/touchpad-omarchy
+link_once "$source_dir" "$etc/ha-config"
+if [[ ! -e $etc/ha-aliases.json ]]; then
+  install -m0600 -o "$account" /dev/null "$etc/ha-aliases.json"
+  printf '{}\n' > "$etc/ha-aliases.json"
+fi
+install -m0644 "$here/ha_devices.py" /usr/local/lib/touchpad-omarchy/
+install -m0644 "$here"/touchpad-ha-devices@.{service,timer} /etc/systemd/system/
+if [[ ! -d $public ]]; then install -d -m0750 -o root -g touchdesk "$public"; fi
+instance=$(systemd-escape --template=touchpad-ha-devices@.service "$account")
+systemctl daemon-reload
+systemctl start "$instance"
+link_once "$state/ha-devices.json" "$public/ha-devices.json"
+if ! runuser -u "$desktop" -- test -x "$public"; then setfacl -m "u:$desktop:--x" "$public"; fi
+if ! runuser -u "$desktop" -- test -r "$public/ha-devices.json"; then
+  setfacl -m "u:$desktop:r-x,d:u:$desktop:r--" "$state"
+  setfacl -m "u:$desktop:r--" "$state/ha-devices.json"
+fi
+systemctl enable --now "${instance%.service}.timer"

@@ -1,0 +1,232 @@
+#!/usr/bin/python3
+"""LCARS status cards shared by the tablet desktop and the local idle display."""
+from collections import Counter
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import time
+
+
+SUMMARY = Path("/var/lib/touchpad-telemetry/summary.json")
+PAGE_NAMES = ("DEVICES", "OPERATIONS", "POWER", "ENGINEERING")
+GROUP_SIZE = 3
+DEVICE_INTERVAL = 10
+INTERVAL = 2
+MAX_AGE = 900
+EMPTY = "—"
+
+
+def clock(value):
+    try:
+        return time.strftime("%H:%M:%S", time.localtime(value)) if value else EMPTY
+    except (OverflowError, OSError, ValueError):
+        return EMPTY
+
+
+def number(value):
+    return type(value) is int or type(value) is float and math.isfinite(value)
+
+
+def counts(summary, group, fields):
+    items = summary.get(group)
+    if not isinstance(items, dict):
+        return None
+    if any(type(value) is not int or value < 0 for value in items.values()):
+        return None
+    return {key: items.get(key, 0) for key in fields}
+
+
+class Snapshot:
+    def __init__(self, path, timestamp, validate):
+        self.path = path
+        self.timestamp = timestamp
+        self.validate = validate
+        self.last_good = {}
+
+    def read(self, now):
+        try:
+            data = json.loads(self.path.read_text())
+            timestamp = data.get(self.timestamp) if isinstance(data, dict) else None
+            if not number(timestamp) or not 0 < timestamp <= now + INTERVAL or not self.validate(data):
+                raise ValueError("Invalid telemetry snapshot")
+        except (OSError, ValueError):
+            return self.last_good, "STALE" if self.last_good else "NO SAMPLE"
+        self.last_good = data
+        return data, "STALE" if now - timestamp > MAX_AGE else "SAMPLED"
+
+
+def valid_inventory(data):
+    devices = data.get("devices")
+    if data.get("version") != 1 or not isinstance(devices, list) or data.get("device_count") != len(devices):
+        return False
+    for device in devices:
+        if not isinstance(device, dict) or not isinstance(device.get("label"), str):
+            return False
+        if device.get("availability") not in ("reported", "unavailable", "unknown", "disabled"):
+            return False
+        if not isinstance(device.get("readings"), list):
+            return False
+        for reading in device["readings"]:
+            if not isinstance(reading, dict) or not isinstance(reading.get("kind"), str):
+                return False
+            if not isinstance(reading.get("value"), str) and not number(reading.get("value")):
+                return False
+            if not isinstance(reading.get("unit", ""), str):
+                return False
+    return True
+
+
+def reading_age(timestamp, now):
+    if not number(timestamp) or not 0 < timestamp <= now:
+        return "age unknown"
+    seconds = int(now - timestamp)
+    for unit, duration in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= duration:
+            return f"{seconds // duration}{unit}"
+    return "<1m"
+
+
+def device_cards(inventory, now):
+    devices = inventory.get("devices", [])
+    if not devices:
+        line = "No devices in the HA registry export." if inventory else "Home Assistant device export unavailable."
+        return [[line]]
+    rows = []
+    for device in devices:
+        readings = []
+        for reading in device["readings"]:
+            age = reading_age(reading.get("updated_at"), now)
+            unit = reading.get("unit", "")
+            gap = " " if unit and unit != "%" else ""
+            readings.append(f"{reading['kind']} {reading['value']}{gap}{unit} ({age})")
+        values = "  ·  ".join(readings) if readings else "No shared reading"
+        rows.append(f"{device['label']}    {device['availability']}    {values}")
+    cards = []
+    for start in range(0, len(rows), GROUP_SIZE):
+        group = rows[start:start + GROUP_SIZE]
+        cards.append([
+            f"Home Assistant   ·   devices {start + 1}–{start + len(group)} of {len(rows)}",
+            *group,
+            "Last recorded states   ·   ages show time since the entity updated.",
+        ])
+    return cards
+
+
+def stamp(source, status, sample, now):
+    return f"{source}   {status}   {clock(sample)}   /   VIEW   {clock(now)}   /   2 SEC REFRESH"
+
+
+class StatusReader:
+    def __init__(self, path=SUMMARY, inventory_path=None):
+        self.summary = Snapshot(path, "sample", lambda _data: True)
+        self.inventory = Snapshot(inventory_path or path.with_name("ha-devices.json"), "collected_at", valid_inventory)
+        self.last_cpu = None
+
+    def cpu(self):
+        ticks = [int(v) for v in Path("/proc/stat").read_text().splitlines()[0].split()[1:9]]
+        total, idle = sum(ticks), sum(ticks[3:5])
+        previous = self.last_cpu
+        self.last_cpu = total, idle
+        if previous is None or total <= previous[0] or idle < previous[1]:
+            return "sampling…"
+        load = 100 * (1 - (idle - previous[1]) / (total - previous[0]))
+        return f"{min(100, max(0, load)):.1f}%"
+
+    def read(self):
+        now = time.time()
+        data, status = self.summary.read(now)
+        inventory, ha_status = self.inventory.read(now)
+        h = data.get("health")
+        h = {key: value for key, value in h.items() if number(value)} if isinstance(h, dict) else {}
+        entities = counts(data, "entities", ("reported", "unavailable", "unknown", "disabled", "unrecorded"))
+        cpu = self.cpu()
+        mem = {row.split(":")[0]: int(row.split()[1]) for row in Path("/proc/meminfo").read_text().splitlines()}
+        disk_path = Path("/var/lib/touchdesk")
+        disk = shutil.disk_usage(disk_path if disk_path.is_dir() else "/")
+        used = 100 * disk.used / disk.total
+        load = "  /  ".join(f"{v:.2f}" for v in os.getloadavg())
+        watts = data.get("watts")
+        metered = number(watts) and watts >= 0
+        value = f"{watts:g} W" if metered else "No meter reading"
+
+        power = [
+            f"Chassis input     {value}     /     IPMI · System Level",
+            f"CPU utilization     {cpu}     /     Linux · /proc/stat",
+            "Chassis power comes from the IPMI meter.",
+        ]
+        healthy = h.get("healthy_disks")
+        total_disks = h.get("total_disks")
+        disk_health = EMPTY if healthy is None else str(healthy)
+        if total_disks is not None:
+            disk_health += f" / {total_disks}"
+        engineering = [
+            f"Memory in use     {(mem['MemTotal'] - mem['MemAvailable']) / 1048576:.1f} / {mem['MemTotal'] / 1048576:.1f} GiB     ·     filesystem {used:.0f}% used",
+            f"Load average     {load}     (1 / 5 / 15 min)",
+            f"Chassis     {h.get('ambient_c', EMPTY)} °C     ·     hottest disk {h.get('max_disk_c', EMPTY)} °C     ·     SMART OK {disk_health}",
+            f"Linux /proc + statvfs   ·   T410 hardware health at {clock(h.get('sample_time'))}",
+        ]
+        cards = device_cards(inventory, now)
+        device_page = int(now // DEVICE_INTERVAL) % len(cards)
+        ha_ops = []
+        if inventory:
+            availability = Counter(device["availability"] for device in inventory["devices"])
+            ha_ops.extend([
+                f"HA registry   ·   {inventory['device_count']} devices   ·   {availability['reported']} last reported",
+                f"{availability['unavailable']} last unavailable   ·   {availability['unknown']} unknown   ·   {availability['disabled']} disabled",
+            ])
+        else:
+            ha_ops.append("Home Assistant device export unavailable.")
+        if entities is not None:
+            ha_ops.append(f"HA entities   ·   {sum(entities.values())} registered   ·   {entities['reported']} last reported")
+        if ha_status == "STALE":
+            ha_ops.append("Home Assistant export stale.")
+        alerts = []
+        if status != "SAMPLED":
+            alerts.append(f"Telemetry: {status}")
+        if not 0 <= now - h.get("sample_time", 0) <= MAX_AGE:
+            alerts.append("Hardware health sample missing or stale.")
+        else:
+            if healthy is None or total_disks is None:
+                alerts.append("Disk health coverage unavailable.")
+            elif healthy != total_disks:
+                alerts.append("Check SMART disk health.")
+            if h.get("ce_count") or h.get("ue_count"):
+                alerts.append("Check ECC counters.")
+            if h.get("ce_count") is None or h.get("ue_count") is None:
+                alerts.append("ECC counter coverage unavailable.")
+        if used >= 90:
+            alerts.append("Filesystem usage ≥ 90%.")
+        if not metered:
+            alerts.append("Chassis power reading unavailable.")
+        if not alerts:
+            alerts.append("Server hardware, filesystem and power checks clear.")
+        hardware_stamp = stamp("SERVER", status, data.get("sample"), now)
+        ha_stamp = stamp("HOME ASSISTANT", ha_status, inventory.get("collected_at"), now)
+        return {
+            "pages": dict(zip(PAGE_NAMES, (cards[device_page], ha_ops + alerts, power, engineering))),
+            "device_pages": cards,
+            "device_page": device_page,
+            "device_count": inventory.get("device_count"),
+            "device_page_count": len(cards),
+            "page_stamps": dict(zip(PAGE_NAMES, (ha_stamp, ha_stamp, hardware_stamp, hardware_stamp))),
+            "fresh": status == "SAMPLED",
+            "page_fresh": {
+                "POWER": status == "SAMPLED" and metered,
+                "ENGINEERING": status == "SAMPLED" and 0 <= now - h.get("sample_time", 0) <= MAX_AGE,
+                "DEVICES": ha_status == "SAMPLED" and bool(inventory.get("devices")),
+                "OPERATIONS": ha_status == "SAMPLED",
+            },
+            "stamp": hardware_stamp,
+        }
+
+
+if __name__ == "__main__":
+    reader = StatusReader()
+    try:
+        while True:
+            print(json.dumps(reader.read(), ensure_ascii=False, allow_nan=False), flush=True)
+            time.sleep(INTERVAL)
+    except BrokenPipeError:
+        pass

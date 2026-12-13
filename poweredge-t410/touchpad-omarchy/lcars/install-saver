@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eu
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+target=$HOME/.local/share/lcars-screensaver
+unit_dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+install -d "$target" "$unit_dir"
+install -m 0644 "$here"/{StatusWall.qml,shell.qml,watch.py} "$target/"
+install -m 0644 "$here/lcars-screensaver.service" "$unit_dir/"
+sudo install -Dm 0644 "$here/../host/lcars_status.py" /usr/local/lib/touchpad-omarchy/lcars_status.py
+sudo install -d /usr/local/share/touchpad-omarchy/lcars
+sudo install -m 0644 "$here"/art/*.png /usr/local/share/touchpad-omarchy/lcars/
+systemctl --user daemon-reload
+systemctl --user enable lcars-screensaver.service
+systemctl --user restart lcars-screensaver.service

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Build from the installed Omarchy so upstream PAM and lock recovery stay intact.
+set -euo pipefail
+umask 077
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+stock=${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/lock
+id="$(id -un).lcars-lock"
+plugins="$HOME/.config/omarchy/plugins"
+target="$plugins/$id"
+
+fail() { echo "$*" >&2; exit 1; }
+
+build() {
+  local directory=$1
+  cp -aL -- "$stock/." "$directory"
+  jq --arg id "$id" '.id = $id | .name = "LCARS Lock Screen" | .omarchy.clonedFrom = "omarchy.lock"' \
+    "$stock/manifest.json" > "$directory/manifest.json"
+  patch --batch --fuzz=0 -s -d "$directory" -p1 < "$here/secure-lock.patch"
+}
+
+if [[ ${1:-} == --stage && $# == 2 ]]; then
+  mkdir -m 700 -- "$2"
+  build "$2"
+  exit
+fi
+[[ $# == 0 ]] || fail "Usage: $0 [--stage NEW_DIRECTORY]"
+[[ -r "$HOME/.local/share/lcars-screensaver/StatusWall.qml" ]] || fail "Install the LCARS status wall first."
+[[ $(omarchy-shell lock isLocked) == false ]] || fail "Unlock the Omarchy session before changing providers."
+selected=$(omarchy plugin list --json | jq -r '.[] | select(.enabled and (.id == "omarchy.lock" or .clonedFrom == "omarchy.lock")) | .id')
+[[ $selected == omarchy.lock || $selected == "$id" ]] || fail "Another lock provider is selected. Restore the native lock before installing."
+mkdir -p -- "$plugins"
+stage=$(mktemp -d "$plugins/.lcars-lock.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+build "$stage"
+if [[ -e $target ]]; then
+  [[ -f $target/.lcars-install ]] || fail "The existing $target is locally managed."
+  if diff -qr --exclude=.lcars-install -- "$target" "$stage" >/dev/null; then
+    if [[ $selected == "$id" ]] && omarchy-shell lock status | jq -e '.passwordPam' >/dev/null; then
+      echo "LCARS secure lock is current."
+      exit
+    fi
+  else
+    # Disabling a clone restores the native lock throughout the update.
+    omarchy plugin disable "$id"
+    [[ $(omarchy-shell lock status | jq -r '.passwordPam') == true ]] || fail "Native lock is unavailable."
+    touch "$stage/.lcars-install"
+    mv -T --exchange --no-copy -- "$stage" "$target"
+  fi
+else
+  touch "$stage/.lcars-install"
+  mv -- "$stage" "$target"
+fi
+
+omarchy-shell shell rescanPlugins >/dev/null
+for _ in {1..40}; do
+  if omarchy plugin list --json | jq -e --arg id "$id" 'any(.[]; .id == $id)' >/dev/null; then break; fi
+  sleep .1
+done
+omarchy plugin enable "$id"
+for _ in {1..40}; do
+  if omarchy-shell lock status | jq -e '.passwordPam == true' >/dev/null; then
+    echo "LCARS secure lock installed. Restore the native screen with: omarchy plugin disable $id"
+    exit
+  fi
+  sleep .1
+done
+omarchy plugin disable "$id"
+fail "LCARS lock did not report a working password PAM configuration. Restored the native lock."

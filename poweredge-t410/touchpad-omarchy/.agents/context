@@ -23,13 +23,13 @@ case "$cmd" in
   diagram)
     "${run[@]}" "$archify" deliver architecture .agents/architecture.json "$cache/touchpad-desktop.html" ;;
   check)
-    for script in install setup-control setup-tailnet fetch-components host/desktop-session .agents/{context,setup-context}; do
+    for script in install setup-control setup-tailnet fetch-components host/desktop-session lcars/install-* lcars/t410/install .agents/{context,setup-context}; do
       bash -n "$script"
     done
     python3 -c '
 import ast
 from pathlib import Path
-for source in [*Path("host").glob("*.py"), Path("host/tabletctl")]:
+for source in [*Path("host").glob("*.py"), *Path("lcars").rglob("*.py"), Path("host/tabletctl")]:
     ast.parse(source.read_bytes(), filename=str(source))
 '
     "$node" --check tablet/control
