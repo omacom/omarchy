@@ -654,27 +654,7 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
-    // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
-    // still records it (unless ephemeral), straight to history.
-    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
-    if (muted) {
-      if (!Delivery.isEphemeral(row)) {
-        storeRecord(row, muted)
-        // Drop any earlier live snapshot so closing a superseded visible card
-        // cannot overwrite this newer update in history.
-        storeDrop(key)
-      }
-      release(key)
-      // A replacement for a card already on screen leaves that card as it was;
-      // one still waiting to be shown is gone, and so is its saved row.
-      if (rowIndexFor(key) < 0) {
-        releaseLive(key)
-        storeDrop(key)
-      } else {
-        liveKeys[key].row = null
-      }
-      return
-    }
+    if (suppressQuietRow(row)) return
 
     // Keep requests immediately actionable. A completion starts its 15s
     // lifetime with its reply, after a bounded lookup.
@@ -690,6 +670,26 @@ Item {
       if (agent.done) return
     }
     deliverRow(row)
+  }
+
+  function suppressQuietRow(row) {
+    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
+    if (!muted) return false
+
+    var key = row.key
+    if (!Delivery.isEphemeral(row)) {
+      storeRecord(row, muted)
+      storeDrop(key)
+    }
+    release(key)
+    // A muted replacement leaves an already visible card as it was.
+    if (rowIndexFor(key) < 0) {
+      releaseLive(key)
+      storeDrop(key)
+    } else {
+      liveKeys[key].row = null
+    }
+    return true
   }
 
   function deliverRow(row) {
@@ -723,6 +723,7 @@ Item {
       row.body = row.rawBody = result.body
       row = Store.normalise(row)
     }
+    if (suppressQuietRow(row)) return
     if (row.transient && !row.body)
       console.warn("Herdr completion without preview:", !result ? "lookup failed" : !result.pane ? "no unique pane" : "no recent reply")
     deliverRow(row)

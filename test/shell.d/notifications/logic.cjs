@@ -451,7 +451,7 @@ function runIn(scope, ...names) {
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'deliverRow', 'finishHerdr', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'suppressQuietRow', 'deliverRow', 'finishHerdr', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -550,6 +550,20 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.drainCallLater()
   assert.equal(s.toasts.get(0).bodyRich, '<b>Done</b>')
   assert.equal(s.toasts.get(0).duration, 15000)
+}
+
+{ // Quiet mode can change while a completion waits for its preview.
+  const s = newCapacityScope()
+  let lookup
+  s.herdrLookup = { createObject(_, props) { lookup = props; return props } }
+  const note = Object.assign(s.fakeNotification(12), { appName: 'Herdr', summary: 'codex finished', body: 'h2 · 1' })
+  s.admit(note)
+  s.doNotDisturb = true
+  s.finishHerdr(lookup, JSON.stringify({ pane: 'w2:pC', body: 'Done', machine: '' }))
+  s.drainCallLater()
+  assert.equal(s.toasts.count, 0)
+  assert.equal(s.liveCount(), 0)
+  assert.equal(s.historyEntries.length, 0)
 }
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
