@@ -14,7 +14,7 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree qcom,glymur qcom,
 MODULES+=(qrtr? qcom_pd_mapper? pmic_glink? pmic_glink_altmode?)
 
 # The Adreno X2's microcode, requested once if the display driver loads early.
-for firmware in qcom/gen80100_sqe.fw qcom/gen80100_gmu.bin; do
+for firmware in qcom/gen80100_sqe.fw qcom/gen80100_gmu.bin qcom/gen80100_aqe.fw; do
   for suffix in '' .zst .xz; do
     for directory in /usr/lib/firmware/updates /usr/lib/firmware; do
       if [[ -f $directory/$firmware$suffix ]]; then

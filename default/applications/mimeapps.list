@@ -1,5 +1,18 @@
 [Default Applications]
 inode/directory=folio.desktop
+application/zip=folio.desktop
+application/x-7z-compressed=folio.desktop
+application/vnd.rar=folio.desktop
+application/vnd.ms-cab-compressed=folio.desktop
+application/x-cpio=folio.desktop
+application/x-tar=folio.desktop
+application/x-compressed-tar=folio.desktop
+application/x-bzip2-compressed-tar=folio.desktop
+application/x-lz4-compressed-tar=folio.desktop
+application/x-lzip-compressed-tar=folio.desktop
+application/x-lzma-compressed-tar=folio.desktop
+application/x-xz-compressed-tar=folio.desktop
+application/x-zstd-compressed-tar=folio.desktop
 
 image/png=omaview.desktop
 image/jpeg=omaview.desktop

@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-remove="$ROOT/bin/omarchy-remove-security-fingerprint"
+remove="$ROOT/bin/omarchy-security-fingerprint"
 test_tmp=$(mktemp -d /tmp/omarchy-fingerprint-remove.XXXXXX)
 trap 'rm -rf "$test_tmp"' EXIT
 mkdir -p "$test_tmp/bin" "$test_tmp/etc/pam.d" "$test_tmp/fprint"
@@ -12,7 +12,7 @@ copy="$test_tmp/remove.sh"
 log="$test_tmp/calls"
 output="$test_tmp/output"
 
-(( $(grep -Fxc 'sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"' "$remove") == 1 )) ||
+(( $(grep -Fxc '  sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"' "$remove") == 1 )) ||
   fail "fingerprint removal has one fixed deletion path"
 sed -e "s|/etc/pam.d/|$test_tmp/etc/pam.d/|g" \
   -e "s|/var/lib/fprint/|$test_tmp/fprint/|g" \
@@ -105,9 +105,9 @@ run_remove() {
   if (( EUID == 0 )); then
     chown -R "$test_uid:$test_gid" "$test_tmp"
     setpriv --reuid="$test_uid" --regid="$test_gid" --clear-groups \
-      env -u SUDO_UID "${sudo_env[@]}" "${fixture_env[@]}" bash "$copy" >"$output" 2>&1 || status=$?
+      env -u SUDO_UID "${sudo_env[@]}" "${fixture_env[@]}" bash "$copy" --disable >"$output" 2>&1 || status=$?
   else
-    env -u SUDO_UID "${sudo_env[@]}" "${fixture_env[@]}" bash "$copy" >"$output" 2>&1 || status=$?
+    env -u SUDO_UID "${sudo_env[@]}" "${fixture_env[@]}" bash "$copy" --disable >"$output" 2>&1 || status=$?
   fi
   return "$status"
 }
@@ -245,7 +245,7 @@ if unshare -Ur true >/dev/null 2>&1; then
     TEST_LOG="$log" TEST_FPRINT="$test_tmp/fprint" TEST_EXPECTED_USER="$expected" \
       TEST_DIRECT_USER=root TEST_SUDO_USER="$sudo_user" TEST_SUDO_UID="${SUDO_UID:-}" \
       USER=spoofed SUDO_USER=spoofed PATH="$test_tmp/bin:/usr/bin:/bin" \
-      env -u SUDO_UID "${sudo_env[@]}" unshare -Ur bash "$copy" >"$output" 2>&1 || status=$?
+      env -u SUDO_UID "${sudo_env[@]}" unshare -Ur bash "$copy" --disable >"$output" 2>&1 || status=$?
     return "$status"
   }
 
@@ -259,7 +259,8 @@ if unshare -Ur true >/dev/null 2>&1; then
   # Exercise real coreutils lookup with a numeric username shadowing UID 1000.
   if unshare -Ur -m true >/dev/null 2>&1; then
     printf 'alice:x:1000:1000::/:/bin/bash\n1000:x:2000:2000::/:/bin/bash\n' >"$test_tmp/passwd"
-    awk '/^remove_pam_config\(\)/ { exit } { print }' "$remove" >"$test_tmp/identity.sh"
+    awk '/^resolve_fingerprint_user\(\)/,/^}/' "$remove" >"$test_tmp/identity.sh"
+    echo resolve_fingerprint_user >>"$test_tmp/identity.sh"
     resolved=$(unshare -Ur -m bash -c '
       mount --make-rprivate /
       mount --bind "$1" /etc/passwd

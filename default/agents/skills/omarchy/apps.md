@@ -7,7 +7,7 @@ Read this before changing which app opens something, adding a web app or TUI lau
 | Role | Default | Change it with |
 |------|---------|----------------|
 | Terminal | foot | `omarchy default terminal <alacritty\|foot\|ghostty\|kitty>` |
-| Browser | Google Chrome | `omarchy default browser <chromium\|chrome\|brave\|brave-origin\|edge\|firefox\|zen>` |
+| Browser | Google Chrome | `omarchy default browser <chromium\|chrome\|brave\|brave-origin\|edge\|firefox\|zen\|ladybird>` |
 | Editor (GUI and `$EDITOR`) | Plain | `omarchy default editor <plain\|code\|cursor\|zed\|sublime_text\|helix\|vim\|emacs\|nvim>` |
 | Dictation | Superwhisper | `omarchy default dictation <superwhisper\|voxtype\|hex>` |
 | Coding agent | chosen at first use | `omarchy default agent <claude\|codex\|opencode\|pi\|...>` |
@@ -52,7 +52,7 @@ omarchy install browser firefox
 omarchy install editor vscode          # Also helix, zed, emacs
 omarchy install dev-env ruby           # node, python, go, rust, elixir, ... (via mise)
 omarchy install service tailscale      # Also 1password, dropbox, signal, nordvpn, sunshine, ...
-omarchy install gaming steam           # Also lutris, heroic, retroarch, geforce-now, xbox-cloud, ...
+omarchy install gaming steam           # Also epic, lutris, heroic, retroarch, geforce-now, xbox-cloud, ...
 omarchy install docker dbs             # A database in Docker
 omarchy remove preinstalls             # Drop the preinstalled web apps, TUIs and apps, with their hotkeys
 omarchy install preinstalls            # Bring them back

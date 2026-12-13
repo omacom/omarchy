@@ -233,7 +233,8 @@
     "locale": "zh_CN.UTF-8",
     "decimal": ".",
     "zeroDigit": "0",
-    "site": "https://zh.omarchy.org/"
+    "site": "https://zh.omarchy.org/",
+    "font": "Maple Mono NF CN"
   },
   "pl": {
     "name": "Polski",
