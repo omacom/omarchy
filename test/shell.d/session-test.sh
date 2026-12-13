@@ -71,7 +71,7 @@ sess_cfg="$sess_home/.config"
 sess_sys_env="$test_tmp/sys-env.d"
 sess_run="$test_tmp/runtime"
 sess_log="$test_tmp/sess.log"
-mkdir -p "$sess_stubs" "$sess_cfg/uwsm/env.d" "$sess_sys_env" "$sess_run/systemd"
+mkdir -p "$sess_stubs" "$sess_cfg/uwsm/env.d" "$sess_cfg/uwsm/env-hyprland.d" "$sess_sys_env" "$sess_run/systemd"
 
 cat >"$sess_sys_env/10-base" <<'EOF'
 export TEST_ORDER="sys"
@@ -81,13 +81,22 @@ cat >"$sess_cfg/uwsm/env" <<'EOF'
 export TEST_ORDER="${TEST_ORDER}:env"
 export TEST_UNSET_OK="$UNDEFINED_USER_VAR_SHOULD_NOT_FAIL"
 EOF
-cat >"$sess_cfg/uwsm/env-hyprland" <<'EOF'
-export TEST_ORDER="${TEST_ORDER}:hyprland"
-EOF
 cat >"$sess_cfg/uwsm/env.d/50-user" <<'EOF'
 export TEST_ORDER="${TEST_ORDER}:env.d"
 export TEST_USER_CUSTOM="hello"
 export LC_TIME=C
+EOF
+cat >"$sess_cfg/uwsm/env.d/99-skip.disabled" <<'EOF'
+export TEST_SKIPPED="disabled"
+EOF
+cat >"$sess_cfg/uwsm/env.d/99-skip.broken" <<'EOF'
+export TEST_SKIPPED="broken"
+EOF
+cat >"$sess_cfg/uwsm/env-hyprland" <<'EOF'
+export TEST_ORDER="${TEST_ORDER}:hyprland"
+EOF
+cat >"$sess_cfg/uwsm/env-hyprland.d/10-desktop" <<'EOF'
+export TEST_ORDER="${TEST_ORDER}:hyprland.d"
 EOF
 
 cat >"$sess_stubs/systemctl" <<'STUB'
@@ -102,6 +111,16 @@ case "$2" in
     done
     ;;
 esac
+if [[ $1 == "--user" && $2 == "start" && $3 == "--wait" && -n ${TEST_WAIT_HOLD_FILE:-} ]]; then
+  touch "$TEST_WAIT_HOLD_FILE.started"
+  while [[ ! -e $TEST_WAIT_HOLD_FILE.release ]]; do
+    sleep 0.02
+  done
+  exit 0
+fi
+if [[ $1 == "--user" && $2 == "start" && $3 == "--no-block" && $4 == "omarchy-session-shutdown.target" && -n ${TEST_WAIT_HOLD_FILE:-} ]]; then
+  touch "$TEST_WAIT_HOLD_FILE.release"
+fi
 if [[ $1 == "--user" && $2 == "import-environment" ]]; then
   shift 2
   for v in "$@"; do
@@ -136,8 +155,10 @@ run_session() {
 
 : >"$sess_log"
 run_session start
-grep -qxF 'IMPORT TEST_ORDER=sys:env:hyprland:env.d' "$sess_log" ||
-  fail "sources system env.d, uwsm/env, uwsm/env-hyprland, and uwsm/env.d in order" "$(<"$sess_log")"
+grep -qxF 'IMPORT TEST_ORDER=sys:env:env.d:hyprland:hyprland.d' "$sess_log" ||
+  fail "sources system env.d, uwsm/env, uwsm/env.d, uwsm/env-hyprland, and uwsm/env-hyprland.d in order" "$(<"$sess_log")"
+! grep -q 'TEST_SKIPPED' "$sess_log" ||
+  fail "skips .disabled and .broken env fragments" "$(<"$sess_log")"
 grep -qxF 'IMPORT TEST_USER_CUSTOM=hello' "$sess_log" ||
   fail "imports user custom env vars into systemd --user" "$(<"$sess_log")"
 grep -qxF 'IMPORT XDG_CURRENT_DESKTOP=Hyprland' "$sess_log" ||
@@ -188,4 +209,29 @@ for var in XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS; do
     fail "cleanup-env unsets the login's $var" "$(<"$sess_log")"
 done
 [[ ! -e $cleanup_file ]] || fail "cleanup-env removes cleanup-vars file"
-pass "omarchy-system-session handles env layering, start, finalize, stop, and cleanup-env"
+
+# SIGTERM interrupts the session wait and triggers omarchy-session-shutdown.target
+hold_file="$test_tmp/wait-hold"
+: >"$sess_log"
+TEST_WAIT_HOLD_FILE="$hold_file" \
+  env -u NOTIFY_SOCKET \
+    PATH="$sess_stubs:/usr/bin" \
+    HOME="$sess_home" \
+    XDG_CONFIG_HOME="$sess_cfg" \
+    XDG_RUNTIME_DIR="$sess_run" \
+    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user LC_TIME=POSIX \
+    OMARCHY_SESSION_SYS_ENV_DIR="$sess_sys_env" \
+    TEST_SESS_LOG="$sess_log" \
+    "$ROOT/bin/omarchy-system-session" start &
+sess_pid=$!
+for (( i = 0; i < 100; i++ )); do
+  [[ -e $hold_file.started ]] && break
+  sleep 0.02
+done
+[[ -e $hold_file.started ]] || fail "session start reached systemctl --wait"
+kill -TERM "$sess_pid"
+wait "$sess_pid" || true
+grep -qxF 'systemctl --user start --no-block omarchy-session-shutdown.target' "$sess_log" ||
+  fail "SIGTERM interrupts session wait and triggers omarchy-session-shutdown.target" "$(<"$sess_log")"
+
+pass "omarchy-system-session handles env layering, start, finalize, stop, cleanup-env, and signal teardown"
