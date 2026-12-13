@@ -49,6 +49,12 @@
 --   },
 -- })
 
+-- Require a press on the built-in MacBook trackpad to avoid accidental
+-- clicks and selections while typing. Remove this block to enable taps.
+for _, name in ipairs({ "apple-spi-trackpad", "apple-mtp-multi-touch" }) do
+  hl.device({ name = name, tap_to_click = false, tap_and_drag = false })
+end
+
 -- Ignore the touchpad's three-finger tap. It is a middle click, which pastes
 -- the last selected text in most apps. Limited to the touchpad, so a mouse's
 -- middle button keeps working. Find your touchpad's name with: hyprctl devices
