@@ -1256,6 +1256,9 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   const s = newCapacityScope()
   s.notify('Could not update charge limit', '', 1)
   s.drainCallLater()
+  // A repeat within moments refreshes the card instead of stacking a copy.
+  s.notify('Could not update charge limit', '', 1)
+  s.drainCallLater()
   eq(summaries(s.toasts.rows), ['Could not update charge limit'])
   s.finishClose(s.toasts.get(0).key, 'dismissed')
   eq([s.toasts.count, s.liveCount()], [0, 0])

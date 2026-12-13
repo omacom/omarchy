@@ -660,10 +660,12 @@ Item {
   // A notification from the shell itself. It has no sender, so nothing crosses
   // D-Bus and no process starts; from here on it is a card like any other.
   function notify(summary, body, urgency) {
-    var key = nextKey()
-    if (!reserveLive(key)) return
-    var row = Store.normalise({ key: key, app: "omarchy-action", summary: summary, body: body, plainBody: true,
+    var row = Store.normalise({ app: "omarchy-action", summary: summary, body: body, plainBody: true,
                                 urgency: urgency, ts: Date.now() / 1000 })
+    // A repeat within moments takes over the card it repeats, as a sender's would.
+    var key = keyForDuplicate(row, null) || nextKey()
+    if (!reserveLive(key)) return
+    row.key = key
     row.groupKey = Markup.regroup(row)
     row.duration = durationFor(urgency, 0)
     deliver(key, row)
