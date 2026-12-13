@@ -55,7 +55,7 @@ Leave the two parts marked THE FRAME alone apart from ACTIONS, the camera, the l
 
 **The rule every game keeps: the player can always get back to Game Vibes.** `Esc` on the title and end screens and `Q` on the pause screen go back to the list, and `Esc` pauses a round, so there's a way out from anywhere, mid-round included. Never take `Esc`, `P` or `Q` for something else, never keep `Esc` from reaching the frame (a game may use it first to drop a held piece, as long as the next press pauses), and keep the pause screen's line that says `Q` goes back. A game copied from before this rule gets the frame's `leave` action and that line.
 
-**Save in-progress state when the game benefits from it.** Games with ongoing state — strategy, board, card, puzzle, RPG, city-builder, tower defense, or multi-level campaigns — should persist their state with `saved.set('state', ...)` on every move, turn, or checkpoint and restore it on load, so reloads and live-edits in Game Vibes Studio never lose the player's place. Clear saved state when a round ends (`saved.remove('state')`) and give the player a way to start a fresh run, but skip all state storage (restore, save, and clear — including fresh-run resets) when `FIXED_SEED` is true so `#seed=1` stays deterministic and never touches a real save. A game copied from an older frame gets `saved.remove` and `FIXED_SEED` from the template first. Short-round action games — pong, platformers, endless runners, arcade shooters — do not need mid-run state saving; `best` is enough.
+**Save in-progress state when the game benefits from it.** When `!FIXED_SEED`, restore saved progress inside `reset()`, save it with `saved.set('state', ...)` after a move, turn, or checkpoint, and call `saved.remove('state')` before `endRound(...)` or before starting a fresh run. For short arcade rounds, the frame's best score is enough.
 
 ## 3. Make it good
 
@@ -69,8 +69,6 @@ A plain version that plays comes first; check it (step 4), then add these in one
 - **Glow**: in a dark theme (`PALETTE.mode === 'dark'`), emissive materials on what matters and bloom (`EffectComposer`, `RenderPass`, `UnrealBloomPass` and, last, `OutputPass`, which puts the colours right, all on `THREE`) make it come alive: build the composer once and call `composer.render()` where the frame calls `renderer.render(scene, camera)`, resizing it in `resized()`. Leave bloom off in a light theme, where it washes everything out.
 - **Polish**: the end screen says what happened and whether it was a new best; a game that can be won or drawn says so in `endRound`'s title.
 
-Done is a playable game with most of these in place, each checked once. Don't tune numbers turn after turn: when they're in and the checks pass, finish the icon, open it in Game Vibes, and tell the user what you built and what could come next.
-
 ## 4. Check it, then look at it
 
 `omarchy agent look page` renders the page headless in real time on the GPU, presses keys as a player would, and prints a screenshot and the page's console errors. Fix every error first. Then look at a round in progress, pressing keys that exercise the game's main mechanic, and at the same round in a light theme:
@@ -81,7 +79,7 @@ omarchy agent look page ~/Games/vibes/<name>/index.html#seed=1 --keys "Space Arr
 omarchy agent look page ~/Games/vibes/<name>/index.html#seed=1 --keys "Space ArrowLeft" --theme catppuccin-latte
 ```
 
-`#seed=1` plays the same round every time, so a change you made is what changed. In a game that runs on its own, the world should have moved between the first two shots, and the score risen if your keys did what scores; in a turn-based one, the shots should show the moves your keys made. If the round is already over, or nothing changed, find out why before adding anything else. Without `--theme` a game shows in the template's stand-in colours.
+`#seed=1` starts each launch with the same random seed. The frame can still update the best score and mute preference. In a game that runs on its own, the world should have moved between the first two shots, and the score risen if your keys did what scores; in a turn-based one, the shots should show the moves your keys made. If the round is already over, or nothing changed, find out why before adding anything else. Without `--theme` a game shows in the template's stand-in colours.
 
 Keys go a quarter of a second apart. To steer, put a wait between them, `+600` for 600ms, and hold a key down with `ArrowLeft:800`, as a player would: `--keys "Space +900 ArrowUp +600 ArrowLeft"` turns up after almost a second and left a little later. A round that keeps ending against a wall because the keys came too early needs waits, not a change to the game. When you need to win, lose or reach some state to look at it, don't hunt for the right key sequence: make it happen at once in a scratch copy (below).
 
@@ -98,14 +96,16 @@ Open every screenshot with your tool for viewing images; reading the path is not
 - Does it look like the game you set out to make, with enough in it to be worth playing, not a few shapes on an empty field?
 - In the light theme, is it as readable and as good-looking?
 
-Look at your losing and winning moments too: make one happen at once in a scratch copy (a mine under the first reveal, a nearly cleared board) and look at that. Keep the copy in the game's own folder, as `~/Games/vibes/<name>/scratch.html`, where it still finds `../three.min.js` and Game Vibes doesn't list it, and delete it when done; a folder of its own in `~/Games/vibes` would show up in the list as another game.
+Look at your losing and winning moments too. Force each one in `~/Games/vibes/<name>/scratch.html`, where the copy still finds `../three.min.js` and stays out of the Game Vibes list. Give it a unique `NAME` before opening it so the template's `saved` keys belong to the copy. Delete the copy when done.
 
 When a fixed key sequence isn't enough, play it step by step with `playwright-cli`: one headless Chrome session that stays open between commands, so you can press, click, read the game's state and look again. It writes its screenshots and logs under `.playwright-cli/` in the current directory, and opens local files only when told to:
 
 ```bash
 cd ~/Games/vibes/<name>
 PLAYWRIGHT_MCP_ALLOW_UNRESTRICTED_FILE_ACCESS=1 playwright-cli open "file://$PWD/index.html#seed=1"
-playwright-cli press Space                # keydown / keyup <key> hold a key
+playwright-cli press Space
+playwright-cli keydown ArrowLeft         # Hold a direction until keyup
+playwright-cli keyup ArrowLeft
 playwright-cli click <ref>                # refs come from playwright-cli snapshot
 playwright-cli eval "() => document.querySelector('#score').textContent"
 playwright-cli screenshot --filename=shot.png
@@ -114,7 +114,11 @@ playwright-cli reload                     # after editing the file
 playwright-cli close
 ```
 
-Delete `.playwright-cli/` when you're done. Either way, check it yourself; the user sees the game once, when it's done (step 5).
+Before delivery, play from the title through the main mechanic, a score or state change, and the round ending. Start again and check that the round resets. Repeat the affected actions after gameplay changes.
+
+For games that save rounds, close the seeded Playwright session and open `file://$PWD/index.html` without a seed fragment. Start a round, make a move or reach a checkpoint that saves progress, then reload and start or resume to check that the same state returns. Finish that round, reload, and start again to check for a fresh round. If the game offers a fresh-run choice, use it with saved progress present, then reload and start to check that the earlier round is gone.
+
+Close the session and delete `.playwright-cli/` when done.
 
 ## 5. Give it an icon and open it in Game Vibes
 
