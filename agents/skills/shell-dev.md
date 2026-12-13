@@ -6,7 +6,12 @@ The Quickshell desktop runs as a single long-running process out of
 `shell/`. Hyprland autostart launches `bin/omarchy-launch-shell`, which runs
 `quickshell -n -p` under `systemd-cat` (journal logging), a respawn loop, and
 reload-suppressing env vars; do not start additional standalone Quickshell
-instances for individual components.
+instances for individual components. The login startup cover lives in-process in
+`shell/services/BackgroundIntro.qml` (releasing Hyprland's `startup_hold_layer`
+without spawning a second Quickshell instance; `shell/startup-cover.qml` stays
+only as a standalone fallback). The sole standalone cover exception is the
+restart cover (`shell/restart-cover.qml`), which `omarchy-restart-shell` holds
+over the desktop while it swaps the shell.
 
 Run `omarchy-restart-shell` after making changes to QML files.
 

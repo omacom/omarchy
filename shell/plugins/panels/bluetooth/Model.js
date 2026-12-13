@@ -105,19 +105,63 @@ function deviceLists(devices) {
   var known = []
   var discovered = []
 
+  var unique = new Map()
   for (var i = 0; i < values.length; i++) {
     var d = values[i]
     if (!d || !hasHumanName(d)) continue
-    if (d.connected) connected.push(d)
-    else if (d.paired || d.bonded || d.trusted) known.push(d)
-    else discovered.push(d)
+    var key = rowKey(d) || d
+    var priority = d.connected ? 2 : d.paired || d.bonded || d.trusted ? 1 : 0
+    var previous = unique.get(key)
+    if (!previous || priority > previous.priority) unique.set(key, { device: d, priority: priority })
   }
+
+  unique.forEach(function (entry) {
+    if (entry.priority === 2) connected.push(entry.device)
+    else if (entry.priority === 1) known.push(entry.device)
+    else discovered.push(entry.device)
+  })
 
   return {
     connected: sortedByLabel(connected),
     known: sortedByLabel(known),
     discovered: sortedByLabel(discovered)
   }
+}
+
+// A name is a display group, not a device identity. Keep every address
+// selectable when the group is expanded.
+function discoveryRows(devices, expanded, selectedKey) {
+  var groups = new Map()
+  for (var i = 0; i < devices.length; i++) {
+    var row = deviceRow(devices[i])
+    var label = deviceLabel(row)
+    if (!groups.has(label)) groups.set(label, [])
+    groups.get(label).push(row)
+  }
+
+  var rows = []
+  groups.forEach(function (members, label) {
+    var key = "group:" + label
+    if (members.length === 1 && !expanded[key] && selectedKey !== key) {
+      rows.push(members[0])
+      return
+    }
+
+    var open = !!expanded[key] || members.some(function (row) { return rowKey(row) === selectedKey })
+    rows.push({ name: label, groupKey: key, groupCount: members.length, expanded: open })
+    if (open) {
+      members.sort(function (a, b) { return a.address.localeCompare(b.address) })
+      members.forEach(function (row) {
+        row.showAddress = true
+        rows.push(row)
+      })
+    }
+  })
+  return rows
+}
+
+function rowKey(row) {
+  return row ? (row.groupKey || String(row.address || "").toLowerCase()) : ""
 }
 
 function cloneMap(map) {
@@ -168,6 +212,8 @@ if (typeof module !== "undefined") {
     sortedByLabel: sortedByLabel,
     deviceRow: deviceRow,
     deviceLists: deviceLists,
+    discoveryRows: discoveryRows,
+    rowKey: rowKey,
     cloneMap: cloneMap,
     pendingAction: pendingAction,
     withPendingAction: withPendingAction,

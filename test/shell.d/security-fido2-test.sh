@@ -4,18 +4,24 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-setup="$ROOT/bin/omarchy-setup-security-fido2"
+setup="$ROOT/bin/omarchy-security-fido2"
 
 test_tmp=$(mktemp -d)
 stub_bin="$test_tmp/bin"
 stages="$test_tmp/stages.log"
 calls="$test_tmp/calls.log"
 pamu_targets="$test_tmp/pamu-targets.log"
+pamu_args="$test_tmp/pamu-args.log"
+output="$test_tmp/output.log"
 bare_mktemp="$test_tmp/bare-mktemp.log"
 credential="tester:credential-handle,public-key,es256,+presence"
 authdir="$test_tmp/etc-fido2"
 authfile="$authdir/fido2"
 setup_copy="$test_tmp/setup.sh"
+default_token_info='options: rk, up, noplat, clientPin, pinUvAuthToken'
+token_info=$default_token_info
+token_info_fails=0
+token_path=/dev/hidraw0
 mkdir -p "$stub_bin"
 
 cleanup() {
@@ -192,8 +198,8 @@ case "${1:-}" in
       reject "$@"
     fi
     ;;
-  echo)
-    if (( $# != 2 )) || [[ $2 != "FIDO2 authentication test successful" ]]; then
+  -k)
+    if (( $# != 3 )) || [[ $2 != "echo" || $3 != "FIDO2 authentication test successful" ]]; then
       reject "$@"
     fi
     ;;
@@ -206,7 +212,22 @@ SH
 cat >"$stub_bin/fido2-token" <<'SH'
 #!/bin/bash
 
-echo '/dev/hidraw0: vendor=0x1050, product=0x0407 (Yubico YubiKey)'
+set -euo pipefail
+
+case "${1:-}" in
+  -L)
+    printf '%s\n' "$TEST_TOKEN_PATH: vendor=0x1050, product=0x0407 (Yubico YubiKey)"
+    printf '%s\n' '/dev/hidraw9: vendor=0x349e, product=0x0022 (Token2 FIDO2)'
+    ;;
+  -I)
+    [[ ${2:-} == "$TEST_TOKEN_PATH" ]] || exit 94
+    [[ $TEST_TOKEN_INFO_FAILS == "0" ]] || exit 1
+    printf '%s\n' "$TEST_TOKEN_INFO"
+    ;;
+  *)
+    exit 93
+    ;;
+esac
 SH
 
 cat >"$stub_bin/omarchy-pkg-add" <<'SH'
@@ -220,6 +241,12 @@ cat >"$stub_bin/pamu2fcfg" <<'SH'
 #!/bin/bash
 
 set -euo pipefail
+
+printf 'pamu2fcfg' >>"$TEST_PAMU_ARGS"
+if (( $# > 0 )); then
+  printf '\t%s' "$@" >>"$TEST_PAMU_ARGS"
+fi
+printf '\n' >>"$TEST_PAMU_ARGS"
 
 target=$(readlink /proc/self/fd/1)
 printf '%s\n' "$target" >>"$TEST_PAMU_TARGETS"
@@ -249,7 +276,12 @@ reset_run() {
   : >"$calls"
   : >"$stages"
   : >"$pamu_targets"
+  : >"$pamu_args"
   : >"$bare_mktemp"
+  : >"$output"
+  token_info=$default_token_info
+  token_info_fails=0
+  token_path=/dev/hidraw0
   rm -rf "$authdir"
 }
 
@@ -262,9 +294,11 @@ invoke_setup() {
   TEST_AUTHDIR="$authdir" TEST_AUTHFILE="$authfile" TEST_BARE_MKTEMP="$bare_mktemp" \
     TEST_CREDENTIAL="$credential" TEST_FAIL_CHMOD="$fail_chmod" TEST_FAIL_MV="$fail_mv" \
     TEST_LOG="$calls" TEST_MKTEMP_MODE="$mktemp_mode" TEST_PAMU_MODE="$pamu_mode" \
-    TEST_PAMU_TARGETS="$pamu_targets" TEST_STAGES="$stages" TEST_TMP="$test_tmp" \
+    TEST_PAMU_ARGS="$pamu_args" TEST_PAMU_TARGETS="$pamu_targets" TEST_STAGES="$stages" \
+    TEST_TMP="$test_tmp" TEST_TOKEN_INFO="$token_info" \
+    TEST_TOKEN_INFO_FAILS="$token_info_fails" TEST_TOKEN_PATH="$token_path" \
     PATH="$stub_bin:$ROOT/bin:$PATH" \
-    bash "$setup_copy" </dev/null >/dev/null
+    bash "$setup_copy" </dev/null >"$output"
 }
 
 run_setup() {
@@ -381,6 +415,8 @@ grep -Fxq $'sudo\tchmod\t644\t'"$stage_path" "$calls" ||
   fail "FIDO2 setup makes the completed authfile PAM-readable" "$(cat "$calls")"
 grep -Fxq $'sudo\tmv\t-Tf\t'"$stage_path"$'\t'"$authfile" "$calls" ||
   fail "FIDO2 setup atomically publishes the exact privileged stage" "$(cat "$calls")"
+grep -Fxq $'sudo\t-k\techo\tFIDO2 authentication test successful' "$calls" ||
+  fail "FIDO2 setup ignores cached sudo credentials during verification" "$(cat "$calls")"
 ! grep -Fq $'sudo\trm\t' "$calls" ||
   fail "successful setup leaves its cleanup trap inert" "$(cat "$calls")"
 
@@ -478,3 +514,75 @@ invoke_setup success 0 0 nonregular >/dev/null 2>&1 &&
   fail "a nonregular stage is never published" "$(cat "$calls")"
 [[ ! -e $authfile ]] || fail "a nonregular stage publishes no authfile"
 pass "FIDO2 setup rejects nonregular mktemp output before any privileged write"
+
+assert_flags_for() {
+  local description=$1 options=$2 expected=$3
+  local logged
+
+  reset_run
+  token_info=$options
+  run_setup
+
+  logged=$(cat "$pamu_args")
+  [[ $logged == "$expected" ]] ||
+    fail "$description" "pamu2fcfg was invoked as: $logged"
+  [[ -f $authfile && $(<"$authfile") == "$credential" ]] ||
+    fail "$description" "no credential was published"
+  pass "$description"
+}
+
+assert_flags_for "a key that always requires verification records its PIN" \
+  'options: rk, up, noplat, alwaysUv, credMgmt, clientPin, pinUvAuthToken' \
+  $'pamu2fcfg\t-N'
+
+assert_flags_for "a key with built-in verification records that rather than its PIN" \
+  'options: rk, up, uv, alwaysUv, clientPin, bioEnroll' \
+  $'pamu2fcfg\t-V'
+
+assert_flags_for "an alwaysUv key with unconfigured built-in verification falls back to its PIN" \
+  'options: rk, up, nouv, alwaysUv, clientPin' \
+  $'pamu2fcfg\t-N'
+
+assert_flags_for "a PIN-capable key that does not require verification is registered as before" \
+  'options: rk, up, noplat, clientPin, pinUvAuthToken' \
+  'pamu2fcfg'
+
+assert_flags_for "a key with built-in verification but no alwaysUv is registered as before" \
+  'options: rk, up, uv, clientPin, bioEnroll' \
+  'pamu2fcfg'
+
+assert_flags_for "a U2F-only key that reports no options at all is registered as before" \
+  '/dev/hidraw0: vendor=0x1050, product=0x0407 (Yubico YubiKey)' \
+  'pamu2fcfg'
+
+reset_run
+token_info='options: rk, up, alwaysUv, noclientPin'
+invoke_setup >/dev/null 2>&1 &&
+  fail "FIDO2 setup refuses a key requiring verification it cannot perform"
+[[ ! -s $stages && ! -s $pamu_targets && ! -s $pamu_args ]] ||
+  fail "FIDO2 setup stages nothing for a key it cannot register"
+[[ ! -e $authfile ]] ||
+  fail "FIDO2 setup publishes nothing for a key it cannot register"
+[[ ! -s $calls ]] ||
+  fail "FIDO2 setup refuses an unregisterable key before it escalates" "$(cat "$calls")"
+pass "FIDO2 setup refuses an alwaysUv key with no verification configured, before escalating"
+
+reset_run
+token_info_fails=1
+invoke_setup >/dev/null 2>&1 &&
+  fail "FIDO2 setup fails when it cannot read the key's capabilities"
+grep -Fq "Couldn't read the FIDO2 key's capabilities" "$output" ||
+  fail "FIDO2 setup says why it gave up on a key it cannot read" "$(cat "$output")"
+[[ ! -s $stages && ! -s $pamu_args ]] ||
+  fail "FIDO2 setup stages nothing for a key it cannot read"
+[[ ! -e $authfile ]] || fail "FIDO2 setup publishes nothing for a key it cannot read"
+[[ ! -s $calls ]] ||
+  fail "FIDO2 setup gives up on an unreadable key before it escalates" "$(cat "$calls")"
+pass "FIDO2 setup reports why it bailed when the key cannot be read"
+
+reset_run
+token_path=pcsc://slot0
+run_setup
+[[ $(cat "$pamu_args") == "pamu2fcfg" && -f $authfile ]] ||
+  fail "FIDO2 setup registers a key listed under a PC/SC path" "$(cat "$output")"
+pass "FIDO2 setup probes a key listed under a PC/SC path"

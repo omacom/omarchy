@@ -1,41 +1,68 @@
 # Að búa til þitt eigið þema
 
-Þú getur bætt þínum eigin þemum við í `~/.config/omarchy/themes`. Afritaðu bara eitt af þeim sem fyrir eru sem grunn (líttu í `/usr/share/omarchy/themes`) og lagaðu það síðan að vild. Svo lengi sem þemað þitt er inni í þeirri möppu verður það með í valmyndinni fyrir þemu.
+Þema er mappa í `~/.config/omarchy/themes`. Hjarta þess er ein skrá með litum, `colors.toml`, sem Omarchy breytir í samsvarandi stillingar fyrir hvert forrit sem það þemastillar. Svo lengi sem þemað þitt er inni í þeirri möppu er það með í valmynd þema.
 
-Aðalskráin sem þú þarft að laga er `colors.toml`. Hún skilgreinir litasettið sem síðan er notað til að búa til stillingar fyrir útstöðina (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian og alla Omarchy-skelina (efstu stikuna, valmyndina, tilkynningar, OSD og læsiskjáinn).
+Það eru tvær leiðir til að búa til eitt:
 
-Þú getur líka notað meðfylgjandi Aether-forritið til að búa til nýtt þema með fallegu GUI-viðmóti til að leika þér með liti og leita að bakgrunnum. Ræstu það bara úr forritayfirlitinu með `Super + Alt + Space`.
+- **Í höndunum.** Afritaðu eitt af fyrirliggjandi þemunum sem grunn (leitaðu í `/usr/share/omarchy/themes`), fínstilltu síðan eftir hjartans lyst.
+- **Með Aether.** Innifalda Aether forritið gerir þér kleift að búa til nýtt þema með yndislegu GUI til að leika þér með liti og leita að bakgrunnum. Ræstu það úr forritayfirlitinu með `Super + Alt + Space`.
 
-### Hvað uppsett þema getur innihaldið
+### Hvað colors.toml þemastillar
 
-Þema sem þú skrifar sjálfur í `~/.config/omarchy/themes` getur innihaldið hvað sem þú vilt — þetta er þín vél og þín skrá, og Omarchy notar allt saman.
+Aðalskráin sem þú þarft að fínstilla er `colors.toml`. Hún skilgreinir litasettið sem er notað til að búa til stillingar fyrir:
 
-Þema sem þú setur upp úr repo-i einhvers annars með `omarchy theme install` heldur öllu sem er litur og missir þann handfylli af skrám sem myndu keyra kóða á vélinni þinni: allar `.lua`-skrár, stillingar útstöðvarinnar (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) og `vscode.json`. `hyprland.lua` þema er Lua sem samsettirinn þinn keyrir við innskráningu, stilling útstöðvar nefnir forritið sem útstöðin þín ræsir og `vscode.json` nefnir VSCode-viðbót sem á að setja upp. Að setja upp þema einhvers ætti að breyta því hvernig skjáborðið þitt lítur út, aldrei því sem það keyrir.
-
-Allt annað virkar áfram nákvæmlega eins og höfundur þemans skrifaði það — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, bakgrunnarnir og forskoðanirnar varðveitast öll. Aðeins það sem var fjarlægt er endurgert úr `colors.toml` á vélinni þinni.
-
-Omarchy greinir þetta tvennt í sundur eftir því hvort þemað hefur sitt eigið git-repo inni í sér, sem er það sem `omarchy theme install` skilur eftir sig þegar það klónar. Svo þema sem þú skrifaðir helst þitt, og eitt sem þú sóttir af netinu helst litir.
+- Allt Omarchy skeljarviðmótið (efri stiku, valmynd, tilkynningar, OSD og læsiskjá) og Hyprland
+- Flugstöðina (Foot/Alacritty/Ghostty/Kitty) og btop
+- Chrome og aðra Chromium vafra
+- Neovim, Helix, VSCode og Obsidian
+- Qt forrit, forritatáknin, innsláttaraðferðina og skjádeilingarvalinn
+- Baklýsingu lyklaborðsins
+- Nokkur AI-verkfæri (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Ljós hamur
 
-Ef þú ert að búa til þema í ljósum ham skaltu setja `mode = "light"` efst í `colors.toml` þinn. Þá verður það sjálfkrafa parað við ljósan ham fyrir öll forritin. (Gamla aðferðin, að setja tóma skrá sem heitir `light.mode` í rót þemans þíns, virkar líka enn.)
+Ef þú gerir þema í ljósum ham skaltu setja `mode = "light"` efst í `colors.toml` hjá þér. Þá verður því sjálfkrafa parað við ljósan ham fyrir öll forritin. (Að setja tóma skrá sem heitir `light.mode` í rót þemans þíns virkar líka.)
 
-### Mynd fyrir aflæsingu
+### Ræsi- og innskráningarskjáir
 
-Þemu sem fylgja `unlock.png`- og `preview-unlock.png`-myndir verða skráð undir _Útlit > Aflæsa_. `unlock.png` þín ætti helst að vera gegnsæ png-mynd. Og þú getur búið til forskoðunarmyndina með `omarchy plymouth preview`.
+Skjárinn sem biður um lykilorð drifsins við ræsingu, og innskráningarskjárinn, teikna Omarchy merkið í `accent` lit þemans á `background` þess, með lykilorðareitinn í `foreground` þess og `red` fyrir rangt lykilorð. Það þarf ekkert auka að fylgja með fyrir þá, og `unlock.png` eða `preview-unlock.png` þema er ekki notað. Á Apple Silicon Mac tölvum heldur lykilorðaskjár drifsins sjálfgefnu útliti Omarchy, hvaða þema sem er.
 
 ### Að þemastilla forrit sem Omarchy nær ekki yfir
 
-Ef þú notar forrit sem er ekki á þeim lista geturðu kennt Omarchy að þemastilla það sjálfur með sniðmáti. Settu skrá í `~/.config/omarchy/themed/` sem er nefnd eftir stillingunni sem hún býr til auk `.tpl`-endingar, og skrifaðu stillinguna með `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` til `{{ color15 }}` og restinni af litavalinu sem staðgenglum. Í hvert skipti sem þú skiptir um þema er skráin endurgerð með litum þess þema.
+Ef þú notar forrit sem er ekki á listanum hér að ofan geturðu kennt Omarchy að þemastilla það sjálfur með sniðmáti. Settu skrá í `~/.config/omarchy/themed/` sem heitir eftir stillingunni sem hún býr til auk `.tpl` endingar, og skrifaðu stillinguna með `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` til og með `{{ color15 }}`, og restinni af litapallettunni sem staðgenglum. Í hvert sinn sem þú skiptir um þema er skráin endurgerð með litum þess þema.
 
-Þar í möppunni er fullkomlega útskýrð `alacritty.toml.tpl.sample` til að afrita úr — hún telur upp allar breytur sem þú getur notað, auk `_strip`- og `_rgb`-breytanna fyrir forrit sem vilja liti sína án `#` eða sem tugakerfis-RGB. Sniðmátin þín hafa forgang fram yfir þau sem Omarchy á sjálft, svo þú getur líka notað þetta til að hnekkja því hvernig innbyggt forrit er þemastillt.
+Í þeirri möppu er að fullu útskýrð `alacritty.toml.tpl.sample` til að afrita frá. Hún listar allar breytur sem þú getur notað, auk `_strip` og `_rgb` breytanna fyrir forrit sem vilja liti sína án `#` eða sem tugabrot RGB. Sniðmát þín hafa forgang fram yfir þau sem Omarchy á sjálft, þannig að þú getur líka notað þetta til að hnekkja því hvernig innbyggt forrit er þemastillt.
 
 ### Að dreifa þemanu þínu
 
-Ef þú vilt dreifa þemanu þínu svo aðrir geti notað það þarftu að setja það á opinberan git-þjón, eins og GitHub. Þá getur fólk sett það upp með _Setja upp > Stíll > Þema_ í Omarchy-valmyndinni með því að nota þá URL-slóð. Mælt er með því að þú fylgir nafnavenjunni `omarchy-[themename]-theme`, þar sem þemað mun þá birtast rétt sem bara `[themename]` í valmyndinni fyrir þemu eftir uppsetningu.
+Til að deila þemanu þínu skaltu setja það á opinberan git-þjón, eins og GitHub. Þá getur fólk sett það upp með _Install > Style > Theme_ í Omarchy valmyndinni (`Super + Space`) með þeirri URL.
 
-Sá hluti sem eftir stendur, `[themename]`, verður nafn möppunnar fyrir þemað, svo það þarf að vera nafn sem Omarchy getur meðhöndlað á öruggan hátt: það verður að byrja á bókstaf, tölustaf eða undirstriki, og restin má innihalda bókstafi, tölustafi, `.`, `_`, `+` og `-`. Hástöfum er breytt í lágstafi fyrir þig, en öllu öðru — bili, gæsalöpp, staf sem er ekki enskur — er hafnað við uppsetningu frekar en að því sé breytt í möppunafn. Svo `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` og `omarchy-c++-theme` setjast öll upp án vandræða.
+Nefndu geymsluna `omarchy-[themename]-theme`, og þemað birtist rétt sem aðeins `[themename]` í valmynd þema eftir uppsetningu. Þetta `[themename]` verður nafn möppu þemans, svo það gilda reglur um það:
 
-Mundu að þegar það er sett upp úr repo-i er öllum `.lua`-skrám, stillingum útstöðvar eða `vscode.json` sem því fylgir sleppt, svo ekki byggja þemað í kringum þær.
+- Það verður að byrja á bókstaf, tölustaf eða undirstriki.
+- Restin má innihalda bókstafi, tölustafi, `.`, `_`, `+` og `-`.
+- Hástöfum er breytt í lágstafi fyrir þig.
+- Öllu öðru, eins og bili, gæsalöpp eða staf sem er ekki enska, er hafnað við uppsetningu.
 
-Þú getur látið bæta þemanu þínu við á [síðuna með aukaþemum](https://omarchy.org/themes/) með því að senda pull request í [omarchy-site repo-ið](https://github.com/omacom-io/omarchy-site).
+Þannig að `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` og `omarchy-c++-theme` setjast öll upp án vandræða.
+
+Þú getur látið bæta þemanu þínu við [síðuna með aukaþemum](https://omarchy.org/themes/) með því að senda pull request til [omarchy-site geymslunnar](https://github.com/omacom-io/omarchy-site).
+
+### Hvað uppsett þema má innihalda
+
+Að setja upp þema einhvers annars ætti að breyta því hvernig skjáborðið þitt lítur út, aldrei því hvað það keyrir. Því fer Omarchy með þessar tvær tegundir þema á mismunandi hátt:
+
+- **Þema sem þú skrifar sjálfur** í `~/.config/omarchy/themes` má innihalda það sem þú vilt. Þetta er þín vél og þín skrá, og Omarchy beitir öllu því.
+- **Þema sett upp úr geymslu einhvers annars** með `omarchy theme install` heldur öllu sem er litur, og missir þau fáu skrár sem myndu keyra kóða á vélinni þinni.
+
+Því sem er sleppt úr uppsettu þema, og af hverju:
+
+| Skrá | Af hverju henni er sleppt |
+| --- | --- |
+| Öll `.lua` skrá | `hyprland.lua` þema er Lua sem gluggasamsetjarinn þinn keyrir við innskráningu |
+| Flugstöðvarstillingarnar (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Flugstöðvarstilling nefnir forritið sem flugstöðin þín ræsir |
+| `vscode.json` | Hún nefnir VSCode viðbót til að setja upp |
+
+Allt annað virkar áfram nákvæmlega eins og höfundur þemans skrifaði það: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, bakgrunnarnir og forskoðanirnar varðveitast öll. Aðeins það sem var sleppt er endurgert úr `colors.toml` á vélinni þinni. Svo ef þú dreifir þema skaltu ekki byggja það í kringum þær skrár.
+
+Omarchy greinir tegundirnar tvær að eftir því hvort þemað hefur eigin git-geymslu inni í sér, sem er það sem `omarchy theme install` skilur eftir sig þegar það klónar.

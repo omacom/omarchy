@@ -25,6 +25,10 @@ esac
 
 result=$(omarchy-agent-account-state use "$1" "${2:-next}") || exit 1
 
+# Commands run outside omarchy-agent follow the switch through the dispatcher,
+# which a CLI installed outside Omarchy wouldn't have yet.
+omarchy-agent-account-dispatch "$1"
+
 # Who running sessions are on, which differs from the previous choice while an
 # earlier switch is still held back.
 running=$(jq -r '.running // .previous.label' <<<"$result")
@@ -39,7 +43,7 @@ elif [[ $seated == "true" ]]; then
   # The login moved into the home every session runs in, so running sessions
   # pick it up on their next message.
   echo "$name sessions now use $active, running ones included."
-  omarchy-notification-send -g 󰚩 "$(omarchy-i18n agents.sessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningFollow)"
+  omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.sessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningFollow)"
   omarchy-agent-usage-update --limits-only "$1" >/dev/null 2>&1 &
 else
   echo "New $name sessions now use $active. Running sessions stay on $running."
@@ -50,7 +54,7 @@ else
     echo "Sessions started as $label still hold its login (pid $holders). Once they quit, running sessions move to it too."
   fi
   # The headline leaves out the plan, so it stays on one line.
-  omarchy-notification-send -g 󰚩 "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningStayOn "$running")"
+  omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningStayOn "$running")"
   # The usage record's own limits describe the active account.
   omarchy-agent-usage-update --limits-only "$1" >/dev/null 2>&1 &
 fi
