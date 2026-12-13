@@ -3,174 +3,292 @@ import Quickshell.Io
 
 Rectangle {
     id: wall
-    color: "#06070b"
+    color: "#070810"
 
     property var frame: ({})
-    // Moving the entire composition also moves the labels, dividers and frame.
-    property int phase: 0
-    property int deviceGroup: 0
-    property bool secondHalf: false
-    readonly property var pages: ["DEVICES", "OPERATIONS", "DEVICES", "ENGINEERING", "DEVICES", "POWER"]
-    readonly property int pageIndex: phase % pages.length
-    readonly property string page: pages[pageIndex]
-    readonly property var groups: frame.device_pages || []
-    readonly property var lines: page === "DEVICES" && groups.length
-        ? groups[deviceGroup % groups.length]
-        : (frame.pages && frame.pages[page] ? frame.pages[page] : ["Waiting for a telemetry sample…"])
-    readonly property string stamp: (frame.page_stamps && frame.page_stamps[page])
-        || frame.stamp || "TELEMETRY UNAVAILABLE"
-    readonly property color accent: ({"DEVICES": "#92b4d4", "OPERATIONS": "#d897a7",
-                                      "ENGINEERING": "#bca8dc", "POWER": "#e5a172"})[page]
-    readonly property real unit: Math.min(width / 1090, height / Math.max(660, card.height + 56), 1.65)
+    property var cpuHistory: []
+    readonly property real panelScale: Math.min(width / 1090, height / 810)
 
-    Timer {
-        interval: 10000
-        running: wall.visible
-        repeat: true
-        onTriggered: {
-            if (wall.page === "DEVICES" && wall.groups.length)
-                wall.deviceGroup = (wall.deviceGroup + 1) % wall.groups.length
-            if (wall.secondHalf)
-                wall.phase = (wall.phase + 1) % 24
-            wall.secondHalf = !wall.secondHalf
-        }
+    function updateFrame(next) {
+        frame = next
+        const sample = next.console || {}
+        const cpu = parseFloat(sample.cpu)
+        cpuHistory = cpuHistory.concat([isFinite(cpu) ? cpu : null]).slice(-30)
+        display.requestPaint()
     }
+
     Process {
-        id: sampler
         running: wall.visible && !restart.running
         command: ["/usr/bin/python3", "-u", "/usr/local/lib/touchpad-omarchy/lcars_status.py"]
         stdout: SplitParser {
             onRead: line => {
                 try {
-                    wall.frame = JSON.parse(line)
+                    wall.updateFrame(JSON.parse(line))
                 } catch (error) {
-                    wall.frame = {}
+                    wall.updateFrame({})
                 }
             }
         }
         onExited: {
-            wall.frame = {}
+            wall.updateFrame({})
             if (wall.visible) restart.start()
         }
     }
+
     Timer {
         id: restart
         interval: 3000
     }
 
-    Item {
-        id: card
-        width: 910
-        height: content.implicitHeight + 44
-        scale: wall.unit
-        transformOrigin: Item.TopLeft
-        // Shift the layout each visit, including later visits to the same card.
-        readonly property int circuit: Math.floor(wall.phase / wall.pages.length)
-        x: (wall.width - width * scale) * [0.12, 0.82, 0.34, 0.94][(wall.pageIndex + circuit) % 4]
-        y: (wall.height - height * scale) * [0.18, 0.76, 0.32, 0.89][(wall.pageIndex + 3 * circuit) % 4]
-        readonly property bool rightRail: wall.pageIndex % 2 === 1
+    Canvas {
+        id: display
+        anchors.fill: parent
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
 
-        Canvas {
-            anchors.fill: parent
-            property color ink: wall.accent
-            property bool mirror: card.rightRail
-            onInkChanged: requestPaint()
-            onMirrorChanged: requestPaint()
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            onPaint: {
-                const c = getContext("2d")
-                c.reset()
-                c.clearRect(0, 0, width, height)
-                if (mirror) { c.translate(width, 0); c.scale(-1, 1) }
-                const h = height
-                c.fillStyle = ink
+        onPaint: {
+            const c = getContext("2d")
+            c.reset()
+            const bg = "#070810", orange = "#ffab57", peach = "#ffce9a"
+            const violet = "#b8a9ef", mauve = "#db94af", blue = "#839fd1"
+            const white = "#f3e6d3", dim = "#b4acbc", grid = "#343044"
+            const s = wall.frame.console || {}
+            const devices = s.devices || []
+            const hasInventory = typeof s.ha_sample === "number"
+            const mark = {reported: peach, unavailable: "#ee8292", unknown: violet, disabled: "#827e90"}
+
+            function rect(x, y, w, h, color) {
+                c.fillStyle = color
+                c.fillRect(x, y, w, h)
+            }
+            function text(value, x, y, size, color, align, maxWidth, bold) {
+                c.save()
+                c.translate(x, y)
+                c.scale(0.8, 1)
+                c.font = (bold === false ? "" : "bold ") + size + 'px "Liberation Sans"'
+                c.textAlign = align || "left"
+                c.fillStyle = color
+                let label = String(value)
+                if (maxWidth && c.measureText(label).width * 0.8 > maxWidth) {
+                    while (label && c.measureText(label + "…").width * 0.8 > maxWidth)
+                        label = label.slice(0, -1)
+                    label += "…"
+                }
+                c.fillText(label, 0, 0)
+                c.restore()
+            }
+            function cap(x, y, w, h, color) {
+                c.fillStyle = color
                 c.beginPath()
-                c.moveTo(0, 76); c.lineTo(0, 33)
-                c.quadraticCurveTo(0, 0, 41, 0)
-                c.lineTo(315, 0); c.lineTo(315, 10); c.lineTo(63, 10)
-                c.quadraticCurveTo(35, 10, 35, 33)
-                c.lineTo(35, 76); c.closePath(); c.fill()
-                c.fillRect(0, 82, 35, 26)
-                c.fillStyle = "#6b667d"
-                c.fillRect(322, 0, 55, 10)
-                c.fillRect(0, 114, 35, Math.max(10, h - 160))
-                c.fillStyle = "#947a72"
-                c.fillRect(384, 0, 28, 10)
-                c.fillRect(0, h - 40, 35, 26)
-                c.fillStyle = ink
-                c.fillRect(0, h - 8, 120, 8)
+                c.arc(x + h/2, y + h/2, h/2, Math.PI/2, Math.PI*1.5)
+                c.arc(x + w - h/2, y + h/2, h/2, -Math.PI/2, Math.PI/2)
+                c.closePath()
+                c.fill()
             }
+            function elbow(x, y, w, h, railWidth, thickness, color) {
+                c.beginPath()
+                c.moveTo(x, y + h)
+                c.lineTo(x, y + 40)
+                c.quadraticCurveTo(x, y, x + 46, y)
+                c.lineTo(x + w, y)
+                c.lineTo(x + w, y + thickness)
+                c.lineTo(x + railWidth + 23, y + thickness)
+                c.quadraticCurveTo(x + railWidth, y + thickness, x + railWidth, y + thickness + 23)
+                c.lineTo(x + railWidth, y + h)
+                c.closePath()
+                c.fillStyle = color
+                c.fill()
+            }
+            function rail(y, h, label, color) {
+                rect(25, y, 125, h, color)
+                text(label, 139, y + h - 9, 16, bg, "right")
+            }
+            function metric(x, label, value, color) {
+                text(label, x, 145, 16, color)
+                text(hasInventory ? value : "—", x - 1, 188, 47, white)
+            }
+            function sourceTime(epoch) {
+                if (typeof epoch !== "number") return "—"
+                return Qt.formatTime(new Date(epoch * 1000), "HH:mm:ss")
+            }
+            function readingLabel(device) {
+                const r = device.readings && device.readings[0]
+                if (!r) return device.availability.toUpperCase()
+                const unit = r.unit || ""
+                const value = String(r.value).toUpperCase() + (unit && unit !== "%" ? " " : "") + unit
+                if (r.kind === "Playback" || r.kind === "Weather") return value
+                return r.kind.toUpperCase() + " " + value
+            }
+            function readingAge(reading) {
+                if (!reading) return ""
+                const now = typeof s.now === "number" ? s.now : Date.now() / 1000
+                const age = now - reading.updated_at
+                if (!Number.isFinite(age) || age < 0 || reading.updated_at <= 0) return "—"
+                if (age < 60) return "<1m"
+                if (age < 3600) return Math.floor(age / 60) + "m"
+                if (age < 86400) return Math.floor(age / 3600) + "h"
+                return Math.floor(age / 86400) + "d"
+            }
+            function numberWithUnit(value, unit) {
+                return typeof value === "number" ? value + unit : "—"
+            }
+
+            rect(0, 0, width, height, bg)
+            const scale = wall.panelScale
+            c.translate((width - 1090 * scale)/2, (height - 810 * scale)/2)
+            c.scale(scale, scale)
+
+            // The rails and all instrument origins are fixed in console coordinates.
+            elbow(25, 20, 477, 93, 125, 13, peach)
+            rect(508, 20, 79, 13, violet)
+            rect(593, 20, 60, 13, mauve)
+            cap(960, 20, 105, 13, orange)
+            text("LCARS  /  OPERATIONS", 945, 34, 23, orange, "right")
+            text("OPS", 139, 101, 17, bg, "right")
+            rail(119, 80, "REGISTRY", orange)
+            rail(205, 56, "PROCESSOR", mauve)
+            c.save()
+            c.translate(0, 305)
+            c.scale(1, -1)
+            elbow(25, 0, 695, 38, 125, 10, violet)
+            c.restore()
+            rect(727, 295, 104, 10, blue)
+            cap(838, 295, 227, 10, peach)
+
+            text("HOME ASSISTANT", 180, 67, 17, violet)
+            text("SYSTEM STATUS", 177, 110, 49, peach)
+            text(s.clock || "—", 1064, 90, 41, white, "right")
+            text((s.ha_status || "NO SAMPLE") + "   " + sourceTime(s.ha_sample), 1064, 111, 17,
+                 s.ha_status === "SAMPLED" ? violet : mark.unavailable, "right")
+            rect(180, 122, 885, 1, grid)
+
+            const counts = {reported: 0, unavailable: 0, disabled: 0, unknown: 0}
+            for (const device of devices) counts[device.availability]++
+            metric(181, "REGISTERED DEVICES", devices.length, orange)
+            metric(493, "LAST REPORTED", counts.reported, violet)
+            metric(795, "LAST UNAVAILABLE", counts.unavailable, mauve)
+
+            const graphX = 181, graphY = 226, graphW = 883, graphH = 50
+            text("SERVER CPU HISTORY", graphX, 215, 15, orange)
+            text((s.cpu || "—") + "     /     LAST 60 SEC", 1064, 215, 15, dim, "right")
+            for (let i = 0; i <= 3; i++)
+                rect(graphX, graphY + graphH * i/3, graphW, 1, grid)
+            for (let i = 0; i <= 12; i++)
+                rect(graphX + graphW * i/12, graphY, 1, graphH, grid)
+            c.beginPath()
+            let connected = false
+            const samples = wall.cpuHistory
+            for (let i = 0; i < samples.length; i++) {
+                const point = samples[i]
+                if (point === null) { connected = false; continue }
+                const x = graphX + (30 - samples.length + i) * graphW/29
+                const y = graphY + graphH * (1 - Math.max(0, Math.min(100, point))/100)
+                if (connected) c.lineTo(x, y)
+                else c.moveTo(x, y)
+                connected = true
+                rect(x - 1, y - 1, 3, 3, peach)
+            }
+            c.strokeStyle = orange
+            c.lineWidth = 2
+            c.stroke()
+
+            elbow(25, 319, 330, 86, 125, 12, orange)
+            rect(362, 319, 50, 12, mauve)
+            rect(419, 319, 32, 12, blue)
+            text("DEVICE TELEMETRY", 466, 333, 22, peach)
+            rect(689, 319, 223, 12, violet)
+            cap(919, 319, 146, 12, orange)
+            text("DEVICES", 139, 393, 16, bg, "right")
+            rail(411, 112, "STATUS", blue)
+            rail(529, 125, "READINGS", violet)
+            rail(660, 56, "SENSORS", mauve)
+
+            const columnCount = devices.length > 40 ? 3 : 2
+            const rows = Math.min(21, Math.max(13, Math.ceil(devices.length / columnCount)))
+            const colsX = 180, colsW = 885, gutter = 19
+            const columnWidth = (colsW - (columnCount - 1) * gutter) / columnCount
+            const nameWidth = columnWidth * 0.44
+            const ageWidth = columnCount === 2 ? 37 : 32
+            const rowHeight = 342 / rows
+            const rowFont = Math.min(19, rowHeight * 0.86)
+            const capacity = columnCount * rows
+            const overflow = devices.length > capacity
+
+            for (let col = 0; col < columnCount; col++) {
+                const x = colsX + col * (columnWidth + gutter)
+                text("DEVICE", x, 363, 15, blue)
+                text("LAST READING", x + columnWidth - ageWidth, 363, 15, mauve, "right")
+                text("AGE", x + columnWidth, 363, 14, dim, "right")
+                rect(x, 370, columnWidth, 1, grid)
+                for (let row = 0; row < rows; row++) {
+                    const index = col * rows + row
+                    const device = devices[index]
+                    if (!device) break
+                    const y = 371 + row * rowHeight
+                    if (overflow && index === capacity - 1) {
+                        text("+" + (devices.length - index) + " MORE ON TOUCHPAD", x, y + rowHeight - 5, rowFont, peach)
+                        break
+                    }
+                    cap(x, y + rowHeight/2 - 2, 8, 4, mark[device.availability] || dim)
+                    text(device.label, x + 14, y + rowHeight - 5, rowFont, white, "left", nameWidth - 15)
+                    text(readingLabel(device), x + columnWidth - ageWidth, y + rowHeight - 5, rowFont - 1,
+                         mark[device.availability] || dim, "right", columnWidth - nameWidth - ageWidth - 4)
+                    text(readingAge(device.readings && device.readings[0]), x + columnWidth, y + rowHeight - 5,
+                         rowFont - 3, dim, "right", ageWidth - 3, false)
+                    rect(x, y + rowHeight - 1, columnWidth, 1, grid)
+                }
+            }
+            if (!devices.length) {
+                text(hasInventory ? "NO REGISTERED DEVICES" : "WAITING FOR HOME ASSISTANT",
+                     colsX, 405, 22, dim)
+            }
+
+            rail(722, 66, "ENGINEERING", peach)
+            text("POWEREDGE  /  " + (s.server_status || "NO SAMPLE"), 181, 741, 15, violet)
+            text(numberWithUnit(s.watts, " W"), 181, 769, 26, white)
+            text("CHASSIS INPUT   " + sourceTime(s.server_sample), 181, 788, 14, dim)
+
+            text("MEMORY IN USE", 432, 741, 15, mauve)
+            const gib = typeof s.memory_used_gib === "number" && typeof s.memory_total_gib === "number"
+                ? s.memory_used_gib.toFixed(1) + " / " + s.memory_total_gib.toFixed(1) + " GiB" : "—"
+            text(gib, 432, 769, 24, white)
+            const disk = typeof s.disk_used_pct === "number" ? s.disk_used_pct.toFixed(0) + "%" : "—"
+            text("FILESYSTEM   " + disk, 432, 788, 14, dim)
+
+            text("ENVIRONMENT", 669, 741, 15, blue)
+            text(numberWithUnit(s.ambient_c, " °C"), 669, 769, 26, white)
+            text("HOTTEST DISK   " + numberWithUnit(s.max_disk_c, " °C"), 669, 788, 14, dim)
+
+            text("STORAGE ARRAY", 868, 741, 15, violet)
+            const smart = typeof s.healthy_disks === "number" && typeof s.total_disks === "number"
+                ? s.healthy_disks + " / " + s.total_disks : "—"
+            text(smart + "  SMART OK", 868, 769, 23, white)
+            text("HEALTH   " + sourceTime(s.health_sample), 868, 788, 14, dim)
         }
-        Column {
-            id: content
-            x: card.rightRail ? 0 : 54
-            y: 22
-            width: card.width - 58
-            spacing: 12
-            Item {
-                width: content.width
-                height: 100
-                Item {
-                    id: instrument
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 168
-                    height: 98
-                    clip: true
-                    property int step: 0
-                    readonly property bool fresh: !!(wall.frame.page_fresh && wall.frame.page_fresh[wall.page])
-                    Timer {
-                        interval: 250
-                        running: wall.visible && instrument.fresh
-                        repeat: true
-                        onTriggered: instrument.step = (instrument.step + 1) % 12
-                    }
-                    Image {
-                        width: instrument.width * 12
-                        height: instrument.height
-                        x: -instrument.width * (instrument.fresh ? instrument.step : 0)
-                        source: "file:///usr/local/share/touchpad-omarchy/lcars/" + wall.page.toLowerCase() + ".png"
-                    }
-                }
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 16
-                    Text {
-                        anchors.baseline: heading.baseline
-                        text: "LCARS"
-                        color: wall.accent
-                        font { family: "Liberation Sans"; pixelSize: 22; bold: true; letterSpacing: 2 }
-                    }
-                    Text {
-                        id: heading
-                        text: wall.page
-                        color: "#e0d7cc"
-                        font { family: "Liberation Sans"; pixelSize: 46; bold: true }
-                    }
-                }
-            }
-            Repeater {
-                model: wall.lines
-                Text {
-                    required property string modelData
-                    width: content.width
-                    text: modelData
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    color: "#c8c3be"
-                    font { family: "Liberation Sans"; pixelSize: 23 }
-                }
-            }
-            Rectangle { height: 2; width: content.width; color: "#49424c" }
-            Text {
-                width: content.width
-                text: wall.stamp.replace(/\s+/g, " ")
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: wall.accent
-                font { family: "Liberation Mono"; pixelSize: 16 }
-            }
+    }
+
+    // The ship remains at its station; propulsion lights cycle within the schematic.
+    Item {
+        id: ship
+        readonly property real unit: wall.panelScale
+        x: (wall.width - 1090 * unit)/2 + 677 * unit
+        y: (wall.height - 810 * unit)/2 + 39 * unit
+        width: 130 * unit
+        height: 76 * unit
+        clip: true
+        property int step: 0
+        readonly property bool fresh: !!(wall.frame.page_fresh && wall.frame.page_fresh.OPERATIONS)
+        Timer {
+            interval: 250
+            running: wall.visible && ship.fresh
+            repeat: true
+            onTriggered: ship.step = (ship.step + 1) % 12
+        }
+        Image {
+            width: ship.width * 12
+            height: ship.height
+            x: -ship.width * (ship.fresh ? ship.step : 0)
+            source: "file:///usr/local/share/touchpad-omarchy/lcars/engineering.png"
         }
     }
 }

@@ -12,7 +12,6 @@ import time
 SUMMARY = Path("/var/lib/touchpad-telemetry/summary.json")
 PAGE_NAMES = ("DEVICES", "OPERATIONS", "POWER", "ENGINEERING")
 GROUP_SIZE = 3
-DEVICE_INTERVAL = 10
 INTERVAL = 2
 MAX_AGE = 900
 EMPTY = "—"
@@ -88,6 +87,13 @@ def reading_age(timestamp, now):
     return "<1m"
 
 
+def format_reading(reading, now):
+    age = reading_age(reading.get("updated_at"), now)
+    unit = reading.get("unit", "")
+    gap = " " if unit and unit != "%" else ""
+    return f"{reading['kind']} {reading['value']}{gap}{unit} ({age})"
+
+
 def device_cards(inventory, now):
     devices = inventory.get("devices", [])
     if not devices:
@@ -95,12 +101,7 @@ def device_cards(inventory, now):
         return [[line]]
     rows = []
     for device in devices:
-        readings = []
-        for reading in device["readings"]:
-            age = reading_age(reading.get("updated_at"), now)
-            unit = reading.get("unit", "")
-            gap = " " if unit and unit != "%" else ""
-            readings.append(f"{reading['kind']} {reading['value']}{gap}{unit} ({age})")
+        readings = [format_reading(reading, now) for reading in device["readings"]]
         values = "  ·  ".join(readings) if readings else "No shared reading"
         rows.append(f"{device['label']}    {device['availability']}    {values}")
     cards = []
@@ -143,6 +144,8 @@ class StatusReader:
         entities = counts(data, "entities", ("reported", "unavailable", "unknown", "disabled", "unrecorded"))
         cpu = self.cpu()
         mem = {row.split(":")[0]: int(row.split()[1]) for row in Path("/proc/meminfo").read_text().splitlines()}
+        memory_used_gib = (mem["MemTotal"] - mem["MemAvailable"]) / 1048576
+        memory_total_gib = mem["MemTotal"] / 1048576
         disk_path = Path("/var/lib/touchdesk")
         disk = shutil.disk_usage(disk_path if disk_path.is_dir() else "/")
         used = 100 * disk.used / disk.total
@@ -162,16 +165,16 @@ class StatusReader:
         if total_disks is not None:
             disk_health += f" / {total_disks}"
         engineering = [
-            f"Memory in use     {(mem['MemTotal'] - mem['MemAvailable']) / 1048576:.1f} / {mem['MemTotal'] / 1048576:.1f} GiB     ·     filesystem {used:.0f}% used",
+            f"Memory in use     {memory_used_gib:.1f} / {memory_total_gib:.1f} GiB     ·     filesystem {used:.0f}% used",
             f"Load average     {load}     (1 / 5 / 15 min)",
             f"Chassis     {h.get('ambient_c', EMPTY)} °C     ·     hottest disk {h.get('max_disk_c', EMPTY)} °C     ·     SMART OK {disk_health}",
             f"Linux /proc + statvfs   ·   T410 hardware health at {clock(h.get('sample_time'))}",
         ]
         cards = device_cards(inventory, now)
-        device_page = int(now // DEVICE_INTERVAL) % len(cards)
         ha_ops = []
+        devices = inventory.get("devices", [])
+        availability = Counter(device["availability"] for device in devices)
         if inventory:
-            availability = Counter(device["availability"] for device in inventory["devices"])
             ha_ops.extend([
                 f"HA registry   ·   {inventory['device_count']} devices   ·   {availability['reported']} last reported",
                 f"{availability['unavailable']} last unavailable   ·   {availability['unknown']} unknown   ·   {availability['disabled']} disabled",
@@ -205,9 +208,29 @@ class StatusReader:
         hardware_stamp = stamp("SERVER", status, data.get("sample"), now)
         ha_stamp = stamp("HOME ASSISTANT", ha_status, inventory.get("collected_at"), now)
         return {
-            "pages": dict(zip(PAGE_NAMES, (cards[device_page], ha_ops + alerts, power, engineering))),
+            "console": {
+                "devices": devices,
+                "counts": {key: availability[key] for key in ("reported", "unknown", "unavailable", "disabled")} if inventory else {},
+                "ha_status": ha_status,
+                "ha_sample": inventory.get("collected_at"),
+                "server_status": status,
+                "server_sample": data.get("sample"),
+                "health_sample": h.get("sample_time"),
+                "watts": watts if metered else None,
+                "cpu": cpu,
+                "memory_used_gib": round(memory_used_gib, 1),
+                "memory_total_gib": round(memory_total_gib, 1),
+                "disk_used_pct": round(used),
+                "healthy_disks": healthy,
+                "total_disks": total_disks,
+                "ambient_c": h.get("ambient_c"),
+                "max_disk_c": h.get("max_disk_c"),
+                "now": now,
+                "clock": clock(now),
+            },
+            "pages": dict(zip(PAGE_NAMES, (cards[0], ha_ops + alerts, power, engineering))),
             "device_pages": cards,
-            "device_page": device_page,
+            "device_page": 0,
             "device_count": inventory.get("device_count"),
             "device_page_count": len(cards),
             "page_stamps": dict(zip(PAGE_NAMES, (ha_stamp, ha_stamp, hardware_stamp, hardware_stamp))),

@@ -22,4 +22,6 @@ The target was a tablet that somebody else in the house could pick up while I ke
 
 15. **Make Home Assistant the primary source.** Read the registry and latest recorder states on the server, grouped available readings by device, and paginated the inventory. The displays return to house devices between server pages, with Home Assistant observation times shown independently of the screen refresh. Verified complete registry coverage against the running SQLite recorder, exercised every device page on the 1024×768 virtual display, and checked the receiver and decoder over Tailscale. The display names and readings from the test household remain local.
 
+16. **Bring back the fixed console.** Compared the original local engineering dashboard with TNG production graphics and the Enterprise-D operations station. Restored fixed readout positions for Home Assistant and server telemetry, with a CPU history trace and manual device browsing on the tablet. [Layout, reference photos and recording](lcars/README.md)
+
 The [installation guide](README.md) gives the reproducible commands. Shareable code and capture files exclude pairing keys, tailnet identities, API credentials, room inventory and account configuration.

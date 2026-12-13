@@ -1,16 +1,15 @@
-"""Touch navigation for the four LCARS status cards."""
+"""Fixed Home Assistant station on the TouchPad desktop."""
 
 from pathlib import Path
-import time
 
 try:
     import cairo
 except ImportError:
     cairo = None
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk, Pango
 
-from lcars_status import DEVICE_INTERVAL, INTERVAL, PAGE_NAMES, StatusReader
+from lcars_status import GROUP_SIZE, INTERVAL, PAGE_NAMES, StatusReader, format_reading
 
 
 class StatusIcon(Gtk.DrawingArea):
@@ -64,84 +63,192 @@ class StatusIcon(Gtk.DrawingArea):
 
 def add_status_pages(stack):
     reader = StatusReader()
-    active = None
-    anchor = time.monotonic()
-    first_group = displayed_group = 0
-    nav = Gtk.Box(spacing=4, homogeneous=True)
-    nav.add_css_class("row")
-    pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-    pane.add_css_class("readout")
-    header = Gtk.Box(spacing=6)
-    title = Gtk.Label(xalign=0, hexpand=True)
-    title.add_css_class("section")
-    body = Gtk.Label(xalign=0, wrap=True)
-    body.add_css_class("values")
-    icon = StatusIcon()
-    stamp = Gtk.Label(xalign=0)
-    stamp.add_css_class("source")
+    active = "DEVICES"
+    group = 0
+    open_panel = True
 
-    def render():
-        nonlocal displayed_group
-        if active:
-            frame = reader.read()
-            title.set_text("LCARS  /  " + active)
-            lines = frame["pages"][active]
-            count = frame["device_page_count"]
-            paging = active == "DEVICES" and count > 1
-            previous.set_visible(paging)
-            following.set_visible(paging)
-            if active == "DEVICES":
-                steps = int((time.monotonic() - anchor) // DEVICE_INTERVAL)
-                displayed_group = (first_group + steps) % count
-                lines = frame["device_pages"][displayed_group]
-            body.set_text("\n".join(lines))
-            stamp.set_text(frame["page_stamps"][active])
-            icon.update_icon(active, frame["page_fresh"][active])
-        else:
-            icon.update_icon(None, False)
-        return GLib.SOURCE_CONTINUE
+    # The private household launcher and the portable launcher both host this widget.
+    style = Gtk.CssProvider()
+    style.load_from_string("""
+        .bar box.ha-station, .bar .ha-station box { padding: 0; }
+        .bar box.ha-station { background: #08090d; padding: 6px 10px 5px; }
+        .ha-station label { color: #f4dcc9; font-family: 'Liberation Sans Narrow', sans-serif; }
+        .bar .ha-station button label { color: #20151c; }
+        .ha-station label.ha-title { color: #ffbc88; font-size: 23px; font-weight: bold; }
+        .ha-station label.ha-counter { color: #ffce9a; font-size: 27px; font-weight: bold; }
+        .ha-station label.ha-caption { color: #baa3cf; font-size: 13px; font-weight: bold; }
+        .ha-station label.ha-body { font-size: 18px; }
+        .ha-station label.ha-identity { color: #f5bb91; font-size: 17px; font-weight: bold; }
+        .ha-station label.ha-foot { color: #cdb3d8; font-size: 13px; }
+        .ha-station .ha-rule { background: #af99cd; min-height: 4px; }
+        .bar .ha-station button { background: #c6a3cc; color: #20151c; min-height: 43px;
+            padding: 0 10px; border: 0; border-radius: 0; font-size: 15px; font-weight: bold; }
+        .bar .ha-station button.ha-selected { background: #ffc487; }
+        .bar .ha-station button.ha-top { border-top-left-radius: 23px; }
+        .bar .ha-station button.ha-bottom { border-bottom-left-radius: 23px; }
+        .bar .ha-station button.ha-control { background: #e4a38a; border-radius: 18px; }
+        .bar .ha-station button:disabled { background: #4a3c48; color: #c5b8bb; }
+    """)
+    Gtk.StyleContext.add_provider_for_display(
+        Gdk.Display.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
+    )
+
+    def label(css, value="", **kwargs):
+        item = Gtk.Label(label=value, xalign=0, **kwargs)
+        item.add_css_class(css)
+        return item
+
+    def button(text, callback, *args):
+        widget = Gtk.Button(label=text)
+        widget.connect("clicked", callback, *args)
+        return widget
+
+    panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    panel.add_css_class("ha-station")
+    stack.append(panel)
+
+    # The household panel uses a non-resizable window. Request its monitor width so
+    # the changing text in a device row cannot change the width of the control bar.
+    def fit_monitor(widget):
+        surface = widget.get_native().get_surface()
+        monitor = widget.get_display().get_monitor_at_surface(surface)
+        if monitor is not None:
+            stack.set_size_request(monitor.get_geometry().width, -1)
+
+    panel.connect("map", fit_monitor)
+    header = Gtk.Box(spacing=12)
+    panel.append(header)
+    header.append(label("ha-title", "HOME ASSISTANT", hexpand=True))
+    icon = StatusIcon()
+    header.append(icon)
+    counters = {}
+    for key, caption in (("total", "DEVICES"), ("reported", "REPORTED"), ("unavailable", "UNAVAILABLE")):
+        tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        tile.set_size_request(99, -1)
+        counters[key] = label("ha-counter")
+        tile.append(counters[key])
+        tile.append(label("ha-caption", caption))
+        header.append(tile)
+
+    def toggle(_button):
+        nonlocal open_panel
+        open_panel = not open_panel
+        content.set_visible(open_panel)
+        toggle_button.set_label("HIDE" if open_panel else "SHOW")
+        render()
+
+    toggle_button = button("HIDE", toggle)
+    toggle_button.add_css_class("ha-control")
+    toggle_button.set_size_request(72, -1)
+    header.append(toggle_button)
+    rule = Gtk.Separator()
+    rule.add_css_class("ha-rule")
+    panel.append(rule)
+    content = Gtk.Box(spacing=12)
+    panel.append(content)
+    nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, homogeneous=True)
+    nav.set_size_request(140, -1)
+    content.append(nav)
+    tabs = {}
 
     def select(_button, name):
-        nonlocal active, first_group, anchor
+        nonlocal active
         active = name
-        first_group = 0
-        anchor = time.monotonic()
-        pane.set_visible(active is not None)
-        nav.set_visible(active is None)
+        for target, tab in tabs.items():
+            if target == active:
+                tab.add_css_class("ha-selected")
+            else:
+                tab.remove_css_class("ha-selected")
         render()
+
+    for index, name in enumerate(PAGE_NAMES):
+        tabs[name] = button(name, select, name)
+        if index == 0:
+            tabs[name].add_css_class("ha-top")
+        elif index == len(PAGE_NAMES) - 1:
+            tabs[name].add_css_class("ha-bottom")
+        nav.append(tabs[name])
+
+    instrument = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True)
+    content.append(instrument)
+    # Fixed height and scroll on overflow keep controls aligned, including on a long alert.
+    view = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
+    view.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    view.set_min_content_height(128)
+    instrument.append(view)
+    device_grid = Gtk.Grid(column_spacing=12, row_spacing=2, row_homogeneous=True)
+    cells = []
+    for slot in range(GROUP_SIZE):
+        name = label("ha-identity", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        name.set_size_request(176, 40)
+        name.set_max_width_chars(21)
+        values = label("ha-body", hexpand=True, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        device_grid.attach(name, 0, slot, 1, 1)
+        device_grid.attach(values, 1, slot, 1, 1)
+        cells.append((name, values))
+    detail = label("ha-body", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, valign=Gtk.Align.START)
+    pages = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
+    pages.add_named(device_grid, "devices")
+    pages.add_named(detail, "detail")
+    view.set_child(pages)
+    foot = Gtk.Box(spacing=8)
+    instrument.append(foot)
+    info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+    selection = label("ha-caption")
+    source = label("ha-foot")
+    info.append(selection)
+    info.append(source)
+    foot.append(info)
 
     def change_group(_button, delta):
-        nonlocal first_group, anchor
-        first_group = displayed_group + delta
-        anchor = time.monotonic()
+        nonlocal group
+        group += delta
         render()
 
-    for name in PAGE_NAMES:
-        button = Gtk.Button(label=name)
-        button.set_size_request(-1, 54)
-        button.add_css_class("aux")
-        button.connect("clicked", select, name)
-        nav.append(button)
-    header.append(title)
-    header.append(icon)
-    previous = Gtk.Button(label="PREV")
-    following = Gtk.Button(label="NEXT")
-    for button, delta in ((previous, -1), (following, 1)):
-        button.set_size_request(78, 48)
-        button.connect("clicked", change_group, delta)
-        header.append(button)
-    refresh = Gtk.Button(label="REFRESH")
-    refresh.set_size_request(120, 48)
-    refresh.connect("clicked", lambda _button: render())
-    header.append(refresh)
-    back = Gtk.Button(label="BACK")
-    back.set_size_request(120, 48)
-    back.connect("clicked", select, None)
-    header.append(back)
-    pane.append(header)
-    pane.append(body)
-    pane.append(stamp)
-    stack.append(nav)
-    stack.append(pane)
-    select(None, "DEVICES")
+    arrows = []
+    for caption, delta in (("PREV", -1), ("NEXT", 1)):
+        arrow = button(caption, change_group, delta)
+        arrow.set_size_request(75, -1)
+        arrow.add_css_class("ha-control")
+        foot.append(arrow)
+        arrows.append(arrow)
+
+    def render():
+        nonlocal group
+        frame = reader.read()
+        console = frame.get("console", {})
+        counts = console.get("counts", {})
+        for key, counter in counters.items():
+            value = frame["device_count"] if key == "total" else counts.get(key)
+            counter.set_text("—" if value is None else str(value))
+        icon.update_icon(active if open_panel else None, frame["page_fresh"][active])
+        if not open_panel:
+            return GLib.SOURCE_CONTINUE
+        devices = active == "DEVICES"
+        count = frame["device_page_count"]
+        group %= count
+        for arrow in arrows:
+            arrow.set_sensitive(devices and count > 1)
+        pages.set_visible_child_name("devices" if devices else "detail")
+        if devices:
+            card = frame["device_pages"][group]
+            selection.set_text(card[0])
+            first = group * GROUP_SIZE
+            rows = console["devices"][first:first + GROUP_SIZE]
+            for index, (name, values) in enumerate(cells):
+                if index < len(rows):
+                    device = rows[index]
+                    name.set_text(device["label"])
+                    readings = [format_reading(r, console["now"]) for r in device["readings"]]
+                    values.set_text("   ·   ".join([device["availability"], *readings]))
+                else:
+                    name.set_text("")
+                    values.set_text("")
+        else:
+            selection.set_text(active)
+            detail.set_text("\n".join(frame["pages"][active]))
+        source.set_text(frame["page_stamps"][active].replace("   ", " "))
+        return GLib.SOURCE_CONTINUE
+
+    select(None, active)
     GLib.timeout_add_seconds(INTERVAL, render)

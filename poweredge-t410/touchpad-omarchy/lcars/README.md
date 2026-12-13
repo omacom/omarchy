@@ -1,25 +1,16 @@
 # LCARS house status
 
-The server monitor and Wi-Fi TouchPad share a read-only view of Home Assistant. The devices page cycles through the registry, including devices with no usable reading. The operations page summarizes availability. Two secondary pages show the Linux server's power and engineering readings.
+The server monitor and Wi-Fi TouchPad show Home Assistant readings in fixed positions. The desktop console uses the broad elbows, segmented rails and compact readout columns of the original local engineering screen. The Enterprise-D operations station and the Okudas’ *Operational Status* production artwork informed the shape and color of the rails. [Enterprise-D operations station image](https://www.masterreplicas.co.uk/products/star-trek-desk-mat-u-s-s-enterprise-ncc-1701-d-ops-station) · [TNG production paste-ups](https://propstoreauction.com/lot-details/index/catalog/397/lot/139465/1515-Michael-and-Denise-Okuda-Collection-Set-of-Four-Annotated-Computer-Paste-Ups-STAR-TREK-THE-NEXT-GENERATION-1987-1994)
 
-![Four animated LCARS instruments for power, engineering, devices and operations](art/preview.gif)
+![Fixed LCARS console with illustrative device and server readings](../evidence/lcars-fixed.png)
 
-| Display | What it shows | Where the readings originate |
-| --- | --- | --- |
-| Devices · scanner | Groups of registered devices, with available measurements or playback and switch states | Home Assistant device and entity registries and the most recent recorded state |
-| Operations · command insignia | Device availability and alerts | Home Assistant inventory, supplemented by server health checks |
-| Engineering · ship schematic | Load, memory, filesystem, chassis and disk temperatures, SMART status | Linux and the T410 hardware health report |
-| Power · warp core | Chassis input watts and CPU utilization | The IPMI System Level meter and Linux CPU counters |
+## Read the console
 
-The server collects, formats and renders the data. The tablet decodes the desktop video over the existing paired connection. Each instrument has twelve original animation frames played at four frames per second. Motion identifies the active instrument. Numeric measurements come from the corresponding source. A stale or missing source freezes its instrument and the card reports the available timestamps.
-
-## Read the wall
+The upper readouts summarize the house. Device labels and their latest readings sit together in the inventory. The server supplies the Linux CPU trace, IPMI chassis watts and hardware readings. The tablet decodes the desktop video over its paired connection.
 
 After 150 seconds of inactivity on the tested server, Omarchy opens the local saver. At 300 seconds the native Wayland session lock takes over and continues displaying the wall. Type or click to show the usual password prompt. After ten seconds of inactivity the prompt gives way to the readout. The lock keeps the display powered while the server is awake.
 
-Every 20 seconds the screen changes its composition and position. Each two-minute circuit visits Devices three times, interleaved with Operations, Engineering and Power. The device list advances every ten seconds it is on screen, continuing where it left off at the next visit. This moves static text and graphics to reduce prolonged exposure in one spot.
-
-On the tablet, Devices opens first. Tap **Next** or **Prev** to move immediately, or wait ten seconds for the next three devices. **Back** returns to the status page selector.
+On the TouchPad, use the status controls to choose a view. **Prev** and **Next** select a group of devices. The selection stays where you leave it while fresh readings arrive.
 
 The desktop samples what the server has collected every two seconds. The Home Assistant collector refreshes every 30 seconds. Home Assistant entity timestamps show when the recorder last stored a state. A switch can keep its state for hours. Devices with missing history, disabled entries and recorded unavailability have distinct meanings. Entities with no attached registry device can contribute to an entity count without producing a device row.
 
@@ -65,4 +56,4 @@ The original artwork can be regenerated with Python and Pycairo by running `pyth
 
 ## Visual verification
 
-The two screenshots show the retired engineering-only layout and the rotating devices layout at the same output size. Both use illustrative data in an isolated compositor. The animated preview above uses the actual sprite sheets. Live acceptance checks used the private server's telemetry on the separate tablet desktop and in an isolated native session lock. On the real T410, the session subsequently reported locked and secure with PAM ready, its status reader running, and VGA display power on. [Earlier screen](../evidence/lcars-before.png) · [Devices screen](../evidence/lcars-after.png)
+The original engineering screen, the intervening rotating layout and the fixed house console were captured with illustrative data in an isolated compositor. The short recording shows the readings updating in place. [Original engineering screen](../evidence/lcars-before.png) · [Former rotating layout](../evidence/lcars-after.png) · [Fixed console recording](../evidence/lcars-fixed.mp4)

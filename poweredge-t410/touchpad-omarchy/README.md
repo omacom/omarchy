@@ -64,7 +64,7 @@ The management listener uses mutual TLS on TCP 49756 and accepts the separate op
 
 ## House status on the server and TouchPad
 
-The [LCARS status wall](lcars/README.md) starts with Home Assistant device readings, followed by availability, server health and chassis power. The server monitor rotates through the pages while idle and locked. The TouchPad can open the same readings in its own desktop.
+Read Home Assistant device status and server telemetry at a glance on the fixed LCARS console. Readings update in place on the server monitor while idle or locked. On the TouchPad, you can leave a group of devices selected or browse another group by touch. [Console layout and setup](lcars/README.md)
 
 ## Playback and limits
 
