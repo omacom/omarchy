@@ -63,7 +63,7 @@ Omarchy ships with a bunch of ergonomic aliases and helpful functions, but it's 
 
 ### Setting environment variables for the desktop
 
-Variables that the whole desktop should see, not just your terminal, belong in files under `~/.config/uwsm/env.d/` (UWSM is the session manager that starts the desktop). These files run before your desktop starts, so a shell error in one can send you back to the login screen. Keep a working terminal open while editing them. To disable an override, move it out of `env.d`. See [login recovery](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen) if a change prevents login.
+Variables that the whole desktop should see, including graphical apps, belong in files under `~/.config/uwsm/env.d/`. The Omarchy session helper reads these Bash files before starting Hyprland. Keep a working terminal open while editing them. To disable an override, move it out of `env.d`. See [login recovery](50-troubleshooting.md#my-password-is-accepted-but-i-return-to-the-login-screen) if a change prevents login.
 
 ### Adding your own menu entries
 
