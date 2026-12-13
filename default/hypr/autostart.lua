@@ -12,9 +12,9 @@ hl.on("hyprland.start", function()
   -- Start the shell first so it brings up the desktop without competing with
   -- session helpers.
   hl.exec_cmd("omarchy-launch-shell")
-  -- Slow app launch fix -- set systemd and D-Bus activation vars before
-  -- starting session services.
-  hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+  -- Export Wayland/Hyprland runtime vars to systemd and D-Bus so
+  -- omarchy-system-session wait-ready can release graphical-session.target.
+  hl.exec_cmd("omarchy-system-session finalize")
 
   local home = os.getenv("HOME")
   if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then
@@ -23,6 +23,17 @@ hl.on("hyprland.start", function()
 
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
+
+  if
+    regular_file_exists("/sys/class/leds/asus::camera/brightness")
+    or regular_file_exists("/sys/class/leds/platform::camera/brightness")
+    or (
+      regular_file_exists("/sys/class/leds/orange:indicator/brightness")
+      and regular_file_exists("/proc/device-tree/compatible")
+    )
+  then
+    hl.exec_cmd("omarchy-camera-privacy sync")
+  end
 
   -- Queued next-boot repairs (such as browser settings migrations) must land
   -- before the user opens affected apps; with nothing queued this returns
@@ -35,5 +46,5 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
   -- Run post-boot hooks after startup config has loaded.
-  hl.exec_cmd("sleep 2 && omarchy-hook post-boot")
+  hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)

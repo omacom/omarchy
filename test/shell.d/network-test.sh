@@ -89,6 +89,32 @@ const peerTest = new Function(
 assert(peerTest.peerKept, 'deferred release on a closed panel does not stop a peer panel scan')
 assert(peerTest.soloReleased, 'deferred release stops the scanner when no peer panel is open')
 
+// Launching the speed test from the network panel must release the periodic
+// scanner before summoning omarchy.speedtest so Quickshell cannot start a new
+// sweep during the close fade after the launcher aborts the in-flight scan.
+const speedTestHelper = panelSource.match(/function summonSpeedTest\(\) \{[\s\S]*?\n {2}\}/)
+assert(speedTestHelper, 'network has a summonSpeedTest helper')
+const orderLog = []
+new Function(
+  'speedTestHelper',
+  'orderLog',
+  `
+  var controller = { hide: () => orderLog.push('hide') }
+  var cancelPasswordPrompt = () => orderLog.push('cancelPassword')
+  var releaseScanner = () => orderLog.push('releaseScanner')
+  var info = { type: 'wifi', ssid: 'Cafe' }
+  var Commons = { I18n: { t: (k) => k } }
+  var bar = { shell: { summon: (id) => orderLog.push('summon:' + id) } }
+  eval(speedTestHelper)
+  summonSpeedTest()
+  `
+)(speedTestHelper[0], orderLog)
+assert(
+  orderLog.indexOf('releaseScanner') !== -1 &&
+    orderLog.indexOf('releaseScanner') < orderLog.indexOf('summon:omarchy.speedtest'),
+  'summonSpeedTest releases the scanner before summoning omarchy.speedtest'
+)
+
 assertDeepEqual(
   network.parseNetworkStatus('wifi\tCafe WiFi\t78\t5200\n'),
   { kind: 'wifi', label: 'Cafe WiFi', signalStrength: 78, frequency: '5200' },
