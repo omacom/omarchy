@@ -151,6 +151,20 @@ except NotFound as e:
   assert "too large" in str(e)
 a11y.MAX_NODES = 6000
 
+# A number with --window follows the listing only if it was of that window and has that number:
+# otherwise it is a control so named, as on a keypad.
+import json as _json
+keypad = Tree("frame", "Fake", Tree("push button", "0"), Tree("push button", "1"))
+a11y.Target = lambda w: fake_target(keypad)
+refs = a11y._refs_file()
+refs.parent.mkdir(parents=True, exist_ok=True)
+refs.write_text(_json.dumps({"address": "0xother", "pid": 9, "frame": 0,
+                             "elements": [{"n": 1, "path": [0], "role": "push button", "name": "Elsewhere"}]}))
+assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
+refs.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": []}))
+assert a11y._from_digits("0", "fake")[1] is keypad.children[0]
+refs.unlink()
+
 # A row with no name is recorded by the text inside it, however deep, so swapped rows are noticed.
 def row(who):
   return Tree("table row", "", Tree("table cell", ""), Tree("table cell", "", Tree("static", who)), Tree("push button", "Delete"))

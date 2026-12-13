@@ -357,18 +357,10 @@ def controls(window: str | None = None, limit: int = 150) -> dict:
   return result
 
 
-def _listed_address() -> str | None:
-  try:
-    return json.loads(_refs_file().read_text()).get("address")
-  except (OSError, ValueError, AttributeError):
-    return None
-
-
 def _from_digits(control: str, window: str):
   """A number with --window: control n of that window's last listing, or a control named so (Omacalc's
   "7"). When both exist and differ, it is ambiguous rather than a guess."""
-  wanted = hypr.find(window)
-  ref = _from_ref(int(control)) if _listed_address() == wanted["address"] else None
+  ref = _from_ref(int(control), only=hypr.find(window)["address"])
   try:
     named = _from_name(control, window, None)
   except NotFound as error:
@@ -382,12 +374,18 @@ def _from_digits(control: str, window: str):
   return ref or named
 
 
-def _from_ref(n: int):
+def _from_ref(n: int, only: str | None = None):
+  """Control n of the last listing. With only (a window address), None unless that listing was of
+  that window and has an n, read from the same copy of the file the press then follows."""
   try:
     saved = json.loads(_refs_file().read_text())
     entry = next((e for e in saved["elements"] if e["n"] == n), None)
   except (OSError, ValueError, KeyError, TypeError):
+    if only:
+      return None
     raise NotFound("No controls are numbered yet: run `omarchy computer controls` first")
+  if only and (saved.get("address") != only or entry is None):
+    return None
   if entry is None:
     raise NotFound(f"The last `controls` listing has no control {n}")
   wins = hypr.windows()
