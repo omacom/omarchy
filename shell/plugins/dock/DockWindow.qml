@@ -471,6 +471,11 @@ PanelWindow {
     // once everything the switch changes has settled, so whatever comes of
     // the switch finds the two apart, in whichever order the bindings update.
     property int tuckWorkspace: -1
+    // Whether the dock was there to slide from. It follows `present` only
+    // once the change has settled, so a dock coming back from `off` finds it
+    // still false and takes its place at once, in whichever order its
+    // visibility and its tuck update.
+    property bool tuckPresent: false
 
     // Under a fullscreen window the dock is out of sight and stays where it
     // was on the workspace before. The compositor brings a layer it hid back
@@ -480,7 +485,7 @@ PanelWindow {
     function placeTuck() {
       if (window.covered()) return
       tuckMotion.stop()
-      if (window.present && tuckWorkspace === window.workspaceId) {
+      if (window.present && tuckPresent && tuckWorkspace === window.workspaceId) {
         tuckMotion.to = tuckTarget
         tuckMotion.start()
       } else {
@@ -498,15 +503,21 @@ PanelWindow {
       tuckWorkspace = window.workspaceId
     }
 
+    function settlePresence() {
+      tuckPresent = window.present
+    }
+
     onTuckTargetChanged: placeTuck()
     Component.onCompleted: {
       settleWorkspace()
+      settlePresence()
       tuck = tuckTarget
     }
 
     Connections {
       target: window
       function onWorkspaceIdChanged() { Qt.callLater(body.settleWorkspace) }
+      function onPresentChanged() { Qt.callLater(body.settlePresence) }
       function onShownChanged() { body.catchUpTuck() }
     }
 
