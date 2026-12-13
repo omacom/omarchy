@@ -509,26 +509,35 @@ announced nautilus ||
   fail "OMARCHY_CRASH_IGNORE_SLICE leaves crashes in other slices announcing" "$(cat "$NOTIFY_LOG")"
 pass "OMARCHY_CRASH_IGNORE_SLICE matches user slice components from COREDUMP_CGROUP"
 
-# When COREDUMP_CGROUP has no slice component, fall back to COREDUMP_SLICE.
+# When COREDUMP_CGROUP has no slice component, fall back to COREDUMP_SLICE;
+# when COREDUMP_CGROUP carries slices, only those slices are matched.
 reset_entries
 crash_entry test /usr/local/bin/test "" "background-tests.slice"
+crash_entry nautilus /usr/bin/nautilus \
+  "/user.slice/user-1000.slice/user@1000.service/app.slice/app-Hyprland-nautilus-1234.scope" \
+  "background-tests.slice"
 OMARCHY_CRASH_IGNORE_SLICE='^background-tests\.slice$' run_watch
 ! announced test ||
   fail "OMARCHY_CRASH_IGNORE_SLICE falls back to COREDUMP_SLICE when COREDUMP_CGROUP is absent" "$(cat "$NOTIFY_LOG")"
-pass "OMARCHY_CRASH_IGNORE_SLICE falls back to COREDUMP_SLICE"
+announced nautilus ||
+  fail "OMARCHY_CRASH_IGNORE_SLICE ignores COREDUMP_SLICE fallback when COREDUMP_CGROUP already has slices" "$(cat "$NOTIFY_LOG")"
+pass "OMARCHY_CRASH_IGNORE_SLICE falls back to COREDUMP_SLICE only when COREDUMP_CGROUP has no slices"
 
 # Opt-in test-cache filtering suppresses known build/test cache executables
-# (such as .zig-cache or Cargo target/debug/deps) while leaving installed
-# binaries alone, and stays off unless explicitly enabled.
+# (such as .zig-cache or Cargo target/debug/deps and target/<triple>/debug/deps)
+# while leaving installed binaries alone, and stays off unless explicitly enabled.
 reset_entries
 crash_entry test /var/tmp/rx9-int/chk-9e7ca97f/mut-M21/zig/.zig-cache/o/295cd65c/test
 crash_entry app-test /home/eugene/proj/target/debug/deps/app-deadbeef
+crash_entry cross-test /home/eugene/proj/target/x86_64-unknown-linux-gnu/debug/deps/app-cafebabe
 crash_entry test /usr/bin/test
 OMARCHY_CRASH_IGNORE_TEST_CACHE=1 run_watch
 ! grep -Fq "/.zig-cache/" "$NOTIFY_LOG" ||
   fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 suppresses .zig-cache test binaries" "$(cat "$NOTIFY_LOG")"
 ! announced app-test ||
   fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 suppresses Cargo target/debug/deps test binaries" "$(cat "$NOTIFY_LOG")"
+! announced cross-test ||
+  fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 suppresses cross-target Cargo test binaries" "$(cat "$NOTIFY_LOG")"
 grep -Fq "/usr/bin/test" "$NOTIFY_LOG" ||
   fail "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 leaves installed binaries announcing" "$(cat "$NOTIFY_LOG")"
 pass "OMARCHY_CRASH_IGNORE_TEST_CACHE=1 suppresses test-cache binaries without muting installed ones"
@@ -547,11 +556,21 @@ OMARCHY_CRASH_IGNORE_TEST_CACHE=1 OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN='/cust
   fail "OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN overrides the default test-cache regex" "$(cat "$NOTIFY_LOG")"
 pass "OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN overrides the default test-cache regex"
 
-# A malformed filter regex must neither abort the watcher nor silence crashes.
+# Malformed or empty-matching filter regexes (such as "[" or "foo|") must
+# neither abort the watcher nor silence valid crashes.
 reset_entries
 crash_entry nautilus /usr/bin/nautilus \
   "/user.slice/user-1000.slice/user@1000.service/app.slice/app-Hyprland-nautilus-1234.scope"
-OMARCHY_CRASH_IGNORE_EXE='[' OMARCHY_CRASH_IGNORE_SLICE='[' run_watch
+OMARCHY_CRASH_IGNORE='[' OMARCHY_CRASH_IGNORE_EXE='[' OMARCHY_CRASH_IGNORE_SLICE='[' \
+  OMARCHY_CRASH_IGNORE_TEST_CACHE=1 OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN='[' run_watch
 announced nautilus ||
   fail "malformed filter regexes fail open rather than silencing crashes or aborting the watcher" "$(cat "$NOTIFY_LOG")"
-pass "malformed filter regexes neither crash the watcher nor silence notifications"
+
+reset_entries
+crash_entry nautilus /usr/bin/nautilus \
+  "/user.slice/user-1000.slice/user@1000.service/app.slice/app-Hyprland-nautilus-1234.scope"
+OMARCHY_CRASH_IGNORE='foo|' OMARCHY_CRASH_IGNORE_EXE='foo|' OMARCHY_CRASH_IGNORE_SLICE='foo|' \
+  OMARCHY_CRASH_IGNORE_TEST_CACHE=1 OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN='foo|' run_watch
+announced nautilus ||
+  fail "empty-matching filter regexes fail open rather than silently suppressing every crash" "$(cat "$NOTIFY_LOG")"
+pass "malformed and empty-matching filter regexes neither crash the watcher nor silence notifications"

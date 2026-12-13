@@ -28,8 +28,9 @@ readonly dedupe_seconds=${OMARCHY_CRASH_DEDUPE_SECONDS:-60}
 # process) often trap and dump core right afterward.
 readonly oom_grace_seconds=${OMARCHY_OOM_CRASH_GRACE_SECONDS:-15}
 
-# Validate an extended regex once at startup so a broken override logs once and
-# fails open rather than spamming stderr on every journal record.
+# Validate an extended regex once at startup so a broken or empty-matching
+# override (such as "[" or "foo|") logs once and fails open rather than
+# spamming stderr or silently suppressing every crash.
 valid_regex() {
   local name=$1 pattern=$2 rc
 
@@ -38,6 +39,10 @@ valid_regex() {
   rc=$?
   if (( rc == 2 )); then
     printf 'omarchy-crash-watch: ignoring invalid regex in %s\n' "$name" >&2
+    return 1
+  fi
+  if (( rc == 0 )); then
+    printf 'omarchy-crash-watch: ignoring empty-matching regex in %s\n' "$name" >&2
     return 1
   fi
   return 0
@@ -61,7 +66,7 @@ readonly ignore_slice_pattern
 
 # Opt-in filter (1 or true) for ephemeral build/test cache executables such as
 # Zig's .zig-cache or Cargo's target/debug/deps test runners.
-readonly default_test_cache_pattern='(/\.zig-cache/|/target/(debug|release)/deps/|/\.cache/go-build/|/go-build[0-9]+/|/node_modules/\.cache/|/\.pytest_cache/)'
+readonly default_test_cache_pattern='(/\.zig-cache/|/target/([^/]+/)?(debug|release)/deps/|/\.cache/go-build/|/go-build[0-9]+/|/node_modules/\.cache/|/\.pytest_cache/)'
 readonly ignore_test_cache=${OMARCHY_CRASH_IGNORE_TEST_CACHE:-}
 ignore_test_cache_pattern=${OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN:-$default_test_cache_pattern}
 valid_regex OMARCHY_CRASH_IGNORE_TEST_CACHE_PATTERN "$ignore_test_cache_pattern" || ignore_test_cache_pattern=""
@@ -127,17 +132,19 @@ recent_oom() {
 }
 
 cgroup_matches_slice() {
-  local cgroup=$1 slice=$2 pattern=$3 segment
+  local cgroup=$1 slice=$2 pattern=$3 segment has_cgroup_slice=0
   local -a segments=()
 
   if [[ $cgroup == /* ]]; then
     IFS='/' read -ra segments <<<"$cgroup"
     for segment in "${segments[@]}"; do
-      [[ $segment == *.slice && $segment =~ $pattern ]] && return 0
+      [[ $segment == *.slice ]] || continue
+      has_cgroup_slice=1
+      [[ $segment =~ $pattern ]] && return 0
     done
   fi
 
-  [[ $slice != "-" && $slice == *.slice && $slice =~ $pattern ]]
+  (( !has_cgroup_slice )) && [[ $slice != "-" && $slice == *.slice && $slice =~ $pattern ]]
 }
 
 crash_ignored() {
@@ -148,11 +155,6 @@ crash_ignored() {
   # Never announce our own machinery, or it notifies about itself.
   [[ $name == omarchy-crash-* || $name == omarchy-agent-* ]] && return 0
 
-  # Muted at the end of a diagnosis, when the user was offered it and said
-  # yes. A flag per program rather than one list, so omarchy-crash-mute can
-  # lift one without reading, rewriting and re-parsing the rest.
-  omarchy-toggle-enabled "crash-ignore/$name" && return 0
-
   if [[ $exe == /* ]]; then
     [[ -n $ignore_exe_pattern && $exe =~ $ignore_exe_pattern ]] && return 0
     if [[ $ignore_test_cache == "1" || $ignore_test_cache == "true" ]]; then
@@ -161,6 +163,11 @@ crash_ignored() {
   fi
 
   [[ -n $ignore_slice_pattern ]] && cgroup_matches_slice "$cgroup" "$slice" "$ignore_slice_pattern" && return 0
+
+  # Muted at the end of a diagnosis, when the user was offered it and said
+  # yes. A flag per program rather than one list, so omarchy-crash-mute can
+  # lift one without reading, rewriting and re-parsing the rest.
+  omarchy-toggle-enabled "crash-ignore/$name" && return 0
 
   return 1
 }
