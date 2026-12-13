@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# omarchy:summary=Mirror clipboard changes into the primary (middle-click) buffer
+
+# Middle click pastes the primary selection buffer. It fills from selections in
+# apps that speak the primary-selection protocol (foot, Chromium, Firefox, Zed),
+# but clipboard-only apps such as pi and Electron never write it, so their
+# copies can't be middle clicked. wl-paste --watch runs its command with each
+# new clipboard content on that command's stdin, so piping every clipboard
+# change into wl-copy --primary keeps the middle-click buffer fed from
+# clipboard-only apps too - one event-driven pipe, no polling.
+#
+# Selections in protocol-aware apps still fill the primary buffer directly, and
+# Super+V / Ctrl+V keep pasting the clipboard: the mirror is one-way.
+
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-clipboard-mirror.lock"
+
+# A second start (session reload, manual run) exits quietly while the first
+# instance holds the lock.
+(
+  flock -n 9 || exit 0
+  exec wl-paste --watch wl-copy --primary
+) 9>"$LOCK"
