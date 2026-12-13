@@ -735,6 +735,36 @@ function freeWidgetKeys(layout, ignoredIds) {
   return { toStable: toStable, toWidget: toWidget, order: stableOrder }
 }
 
+// Persisted keys count copies in bar order. Follow layoutWidgets' instance
+// keys across an edit, reading the old positions before writing any new ones
+// so swapping two copies cannot overwrite either position.
+function remapFreeState(bar, before, after) {
+  function nextKey(key) {
+    var widget = before.toWidget[key]
+    return widget ? (after.toStable[widget] || "") : key
+  }
+
+  var changed = false
+  var saved = bar.freePositions
+  if (isPlainObject(saved)) {
+    var positions = Object.create(null)
+    for (var key in saved) {
+      var next = nextKey(key)
+      if (next !== key) changed = true
+      if (next) positions[next] = saved[key]
+    }
+    if (changed) bar.freePositions = positions
+  }
+  if (bar.freeCenterLockKey) {
+    var lock = nextKey(bar.freeCenterLockKey)
+    if (lock !== bar.freeCenterLockKey) {
+      bar.freeCenterLockKey = lock
+      changed = true
+    }
+  }
+  return changed
+}
+
 function defaultFreeRatio(region, index, count) {
   var n = Math.max(1, Number(count) || 1)
   var idx = Math.max(0, Number(index) || 0)
@@ -900,6 +930,7 @@ if (typeof module !== "undefined") {
     customModuleType: customModuleType,
     customModulePath: customModulePath,
     freeWidgetKeys: freeWidgetKeys,
+    remapFreeState: remapFreeState,
     defaultFreeRatio: defaultFreeRatio,
     freeDropRatio: freeDropRatio,
     resolveFreePositions: resolveFreePositions

@@ -528,6 +528,31 @@ const freeMap = bar.freeWidgetKeys({
   }
 })
 assertDeepEqual(freeMap.toStable, { a: 'omarchy.clock', b: 'custom.sep#0', c: 'custom.sep#1', d: 'omarchy.tray' }, 'freeWidgetKeys assigns stable keys across bar sections and skips tray section widgets')
+
+const spacer = { id: 'omarchy.spacer' }
+const spacerKeys = (left, right) => bar.freeWidgetKeys({
+  sections: { left, right }, entries: { a: spacer, b: spacer, c: spacer }
+})
+const one = spacerKeys([], ['a'])
+const two = spacerKeys(['b'], ['a'])
+const state = { freePositions: { 'omarchy.spacer': 0.5, 'trayapp:mail': 0.9 }, freeCenterLockKey: 'omarchy.spacer' }
+bar.remapFreeState(state, one, two)
+assertEqual(state.freeCenterLockKey, 'omarchy.spacer#1', 'a spacer entering from the drawer keeps the later copy locked')
+assertEqual(state.freePositions['omarchy.spacer#1'], 0.5, 'the later copy keeps its position when a duplicate precedes it')
+state.freePositions[two.toStable.b] = 0
+const three = spacerKeys(['b', 'c'], ['a'])
+bar.remapFreeState(state, two, three)
+assertEqual(state.freePositions['omarchy.spacer#2'], 0.5, 'inserting before a duplicate shifts its saved key')
+bar.remapFreeState(state, three, two)
+bar.remapFreeState(state, two, one)
+assertDeepEqual(state.freePositions, { 'omarchy.spacer': 0.5, 'trayapp:mail': 0.9 }, 'removing the first copy restores the survivor and leaves tray apps alone')
+assertEqual(state.freeCenterLockKey, 'omarchy.spacer', 'the single survivor retains its center lock')
+bar.remapFreeState(state, one, two)
+state.freePositions[two.toStable.b] = 0
+bar.remapFreeState(state, two, spacerKeys(['b'], []))
+assertEqual(state.freePositions['omarchy.spacer'], 0, 'removing the second copy keeps the first flush left')
+assertEqual(state.freeCenterLockKey, '', 'removing the locked copy releases the center')
+
 assertEqual(bar.freeDropRatio(8, 40, 1000, 8), 0, 'freeDropRatio clamps start edge to 0')
 assertEqual(bar.freeDropRatio(952, 40, 1000, 8), 1, 'freeDropRatio clamps end edge to 1')
 const freeSolved = bar.resolveFreePositions([

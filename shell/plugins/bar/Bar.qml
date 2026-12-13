@@ -892,12 +892,35 @@ Item {
     // Each widget keeps its key while it stays in the layout, wherever it
     // moves and whatever its settings, so a config write builds just the
     // widgets it adds (layoutWidgets).
+    // A layout edit from settings or the CLI can change duplicate counts
+    // without touching the saved positions. Writes from writeLayout already
+    // remap these in the same mutation as the edit.
+    var previous = barConfigSerial && !widgetMemo.expected ? freeKeyMap : null
+    var oldPositions = freePositions
+    var oldLock = freeCenterLockKey
     freeLayout = config.freeLayout === true
     freePositions = Util.isPlainObject(config.freePositions) ? config.freePositions : ({})
     freeTrayDrawer = Array.isArray(config.freeTrayDrawer) ? config.freeTrayDrawer.map(function(v) { return String(v) }) : []
     freeCenterLockKey = typeof config.freeCenterLockKey === "string" ? config.freeCenterLockKey : ""
     layoutConfig = normalizeLayout(config.layout)
     barConfigSerial++
+    if (previous && shell && typeof shell.mutateShellConfig === "function") {
+      var state = { freePositions: freePositions, freeCenterLockKey: freeCenterLockKey }
+      if (BarModel.remapFreeState(state, previous, freeKeyMap) &&
+          oldLock === freeCenterLockKey && JSON.stringify(oldPositions) === JSON.stringify(freePositions)) {
+        freePositions = state.freePositions
+        freeCenterLockKey = state.freeCenterLockKey
+        // Finish applying this config before persisting, and never clobber
+        // a newer edit that arrived in the meantime.
+        Qt.callLater(function() {
+          if (root.barConfig !== config) return
+          root.shell.mutateShellConfig(function(copy) {
+            copy.bar.freePositions = state.freePositions
+            copy.bar.freeCenterLockKey = state.freeCenterLockKey
+          })
+        })
+      }
+    }
   }
 
   // Every widget on the bar, each under a key it keeps wherever it moves
@@ -1274,10 +1297,7 @@ Item {
   function freeStableKeyForSlot(slot) {
     if (!slot) return ""
     if (slot.isTrayApp) return String(slot.freeKey || "")
-    var mapped = freeKeyMap && freeKeyMap.toStable ? freeKeyMap.toStable[slot.widgetKey] : ""
-    if (mapped) return mapped
-    var id = entryId(slot.entry)
-    return id || ""
+    return freeKeyMap.toStable[slot.widgetKey] || ""
   }
 
   function saveFreePosition(freeKey, ratio) {
@@ -1311,54 +1331,17 @@ Item {
       return
     }
     if (slot.region === "tray") {
-      var droppedRatio = freeDragRatio
-      var sections = layoutWidgets.sections
-      var fromIndex = (sections.tray || []).indexOf(slot.widgetKey)
-      var id = entryId(slot.entry)
-      var countWithId = 0
-      var barRegions = ["left", "centerBegin", "center", "centerEnd", "right"]
-      for (var r = 0; r < barRegions.length; r++) {
-        var rKeys = sections[barRegions[r]] || []
-        for (var k = 0; k < rKeys.length; k++) {
-          if (entryId(layoutWidgets.entries[rKeys[k]]) === id) countWithId++
-        }
-      }
-      var newStableKey = countWithId > 0 ? (id + "#" + countWithId) : id
-      var move = {
+      var fromIndex = layoutWidgets.sections.tray.indexOf(slot.widgetKey)
+      landBarDrag({
         key: slot.widgetKey,
-        from: { region: "tray", index: fromIndex, id: id },
+        from: { region: "tray", index: fromIndex, id: entryId(slot.entry) },
         to: { region: "left", index: -1 },
         keys: barDragKeys
-      }
-      clearBarDrag()
-      if (fromIndex >= 0 && JSON.stringify(layoutWidgets.sections) === move.keys) {
-        var expected = JSON.parse(move.keys)
-        expected.tray.splice(fromIndex, 1)
-        expected.left.push(move.key)
-        root.freePriorityKey = newStableKey
-        writeLayout(expected, function(config) {
-          BarModel.moveEntry(config, move, function(entry) { return Util.normalizeLayoutEntry(entry) })
-          if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
-          config.bar.freePositions[newStableKey] = Math.round(droppedRatio * 10000) / 10000
-        })
-      }
+      }, freeDragRatio)
       return
     }
-    if (barDragTarget && barDragRegion === "tray") {
-      var oldKey = freeStableKeyForSlot(slot)
-      var trayMove = dragMove()
-      clearBarDrag()
-      if (trayMove && JSON.stringify(layoutWidgets.sections) === trayMove.keys) {
-        var nextExpected = JSON.parse(trayMove.keys)
-        var into = nextExpected[trayMove.to.region]
-        var before = trayMove.to.index >= 0 ? into[trayMove.to.index] : null
-        nextExpected[trayMove.from.region].splice(trayMove.from.index, 1)
-        into.splice(before ? into.indexOf(before) : into.length, 0, trayMove.key)
-        writeLayout(nextExpected, function(config) {
-          BarModel.moveEntry(config, trayMove, function(entry) { return Util.normalizeLayoutEntry(entry) })
-          if (oldKey && Util.isPlainObject(config.bar.freePositions)) delete config.bar.freePositions[oldKey]
-        })
-      }
+    if (barDragRegion === "tray") {
+      landBarDrag(dragMove())
       return
     }
     var key = freeStableKeyForSlot(slot)
@@ -1589,26 +1572,43 @@ Item {
   // go for yet (onLayoutWidgetsChanged) would put it in the wrong place. Every
   // widget keeps its own instance through the move, the dragged one too,
   // whatever else shares its id (BarModel.layoutWidgets).
-  function landBarDrag(move) {
+  function landBarDrag(move, ratio) {
     clearBarDrag()
-    if (!move || JSON.stringify(layoutWidgets.sections) !== move.keys) return
+    moveLayoutWidget(move, ratio)
+  }
+
+  function moveLayoutWidget(move, ratio) {
+    if (!move || move.from.index < 0 || JSON.stringify(layoutWidgets.sections) !== move.keys) return
     var expected = JSON.parse(move.keys)
     var into = expected[move.to.region]
     var before = move.to.index >= 0 ? into[move.to.index] : null
     expected[move.from.region].splice(move.from.index, 1)
     into.splice(before ? into.indexOf(before) : into.length, 0, move.key)
     writeLayout(expected, function(config) {
-      BarModel.moveEntry(config, move, function(entry) { return Util.normalizeLayoutEntry(entry) })
-    })
+      return BarModel.moveEntry(config, move, function(entry) { return Util.normalizeLayoutEntry(entry) })
+    }, move.key, ratio)
   }
 
   // Writes a layout edit to shell.json. Widgets keep their instances through
   // the write as long as the sections come out as `expected`.
-  function writeLayout(expected, edit) {
+  function writeLayout(expected, edit, droppedKey, ratio) {
     if (!root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var before = freeKeyMap
+    var after = BarModel.freeWidgetKeys({ sections: expected, entries: layoutWidgets.entries }, freeIgnoredIds)
     widgetMemo.expected = expected
     try {
-      root.shell.mutateShellConfig(edit)
+      root.shell.mutateShellConfig(function(config) {
+        if (!edit(config)) return
+        BarModel.remapFreeState(config.bar, before, after)
+        // A widget from the drawer joins the left section, ahead of any
+        // copies in the center or right sections.
+        var key = after.toStable[droppedKey]
+        if (key && ratio >= 0) {
+          root.freePriorityKey = key
+          if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
+          config.bar.freePositions[key] = Math.round(ratio * 10000) / 10000
+        }
+      })
     } finally {
       widgetMemo.expected = null
     }
@@ -1653,7 +1653,6 @@ Item {
       barRemoval = {
         isTrayApp: false,
         key: sourceSlot.widgetKey,
-        freeKey: root.freeLayout ? freeStableKeyForSlot(sourceSlot) : "",
         region: sourceSlot.region,
         id: entryId(sourceSlot.entry)
       }
@@ -1703,9 +1702,7 @@ Item {
     if (index < 0) return
     list.splice(index, 1)
     writeLayout(expected, function(config) {
-      BarModel.removeEntry(config, { region: removal.region, index: index, id: removal.id }, function(entry) { return Util.normalizeLayoutEntry(entry) })
-      if (removal.freeKey && Util.isPlainObject(config.bar) && Util.isPlainObject(config.bar.freePositions))
-        delete config.bar.freePositions[removal.freeKey]
+      return BarModel.removeEntry(config, { region: removal.region, index: index, id: removal.id }, function(entry) { return Util.normalizeLayoutEntry(entry) })
     })
   }
 
@@ -4220,16 +4217,7 @@ Item {
       to: { region: "tray", index: -1 },
       keys: JSON.stringify(sections)
     }
-    var expected = JSON.parse(move.keys)
-    expected[slot.region].splice(fromIndex, 1)
-    expected.tray.push(slot.widgetKey)
-    writeLayout(expected, function(config) {
-      BarModel.moveEntry(config, move, function(entry) { return Util.normalizeLayoutEntry(entry) })
-      if (key && Util.isPlainObject(config.bar) && Util.isPlainObject(config.bar.freePositions))
-        delete config.bar.freePositions[key]
-      if (Util.isPlainObject(config.bar) && config.bar.freeCenterLockKey === key)
-        config.bar.freeCenterLockKey = ""
-    })
+    moveLayoutWidget(move)
   }
 
   function alignFreeSlot(slot, ratio) {
