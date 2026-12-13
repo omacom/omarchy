@@ -227,3 +227,31 @@ egpu on --no-rebuild >/dev/null
 egpu off --no-rebuild >/dev/null
 ! offers || fail "turning it on and off by hand keeps the offer dismissed"
 pass "the login offer appears only for an attached eGPU that would drop, until dismissed"
+
+# Fresh installs: the hardware setup leaf turns it on for an eGPU attached at
+# install time, leaves the rebuild to the installer, and never fails the install.
+install_leaf() {
+  HOME="$home" XDG_STATE_HOME="$home/.local/state" PATH="$stub_bin:$ROOT/bin:$PATH" \
+    OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" \
+    OMARCHY_BOOT_LIMINE_DROPINS="$etc/limine-entry-tool.d" \
+    OMARCHY_BOOT_CMDLINE_DIR="$etc/cmdline.d" \
+    OMARCHY_KERNEL_LIMINE_CONF="$etc/default-limine" \
+    OMARCHY_KERNEL_CMDLINE="$etc/kernel/cmdline" \
+    OMARCHY_RUNNING_CMDLINE="$etc/proc-cmdline" \
+    CALLS="$calls" BACKEND=limine \
+    bash -euo pipefail -c 'source "$1"' _ "$ROOT/install/hardware/nvidia/egpu-thunderbolt.sh" >/dev/null 2>&1
+}
+
+write_pci_devices 0x8086:0x030000 0x10de:0x030000:removable
+reset_system
+install_leaf || fail "install setup succeeds with an eGPU attached"
+[[ $(<"$limine_group") == "$param_line" && ! -e $calls ]] || fail "install setup turns it on without rebuilding"
+reset_system
+printf 'root=/dev/mapper/root thunderbolt.host_reset=1\n' >"$etc/kernel/cmdline"
+install_leaf || fail "install setup succeeds when host_reset is set elsewhere"
+[[ ! -e $limine_group ]] || fail "install setup leaves another host_reset alone"
+write_pci_devices 0x8086:0x030000 0x10de:0x030000:fixed
+reset_system
+install_leaf || fail "install setup succeeds without an eGPU"
+[[ ! -e $limine_group ]] || fail "install setup changes nothing without an eGPU"
+pass "fresh installs with an eGPU attached get it, and nothing else is touched"
