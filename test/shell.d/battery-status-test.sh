@@ -266,6 +266,7 @@ if [[ $1 == "-i" ]]; then
   charge-start-threshold:        75%
   charge-end-threshold:          80%
   charge-threshold-supported:    yes
+  charge-threshold-enabled:      yes
 INFO
   exit 0
 fi
@@ -369,6 +370,12 @@ if [[ \$1 == "get-property" ]]; then
 fi
 if [[ \$1 == "call" && \$5 == "EnableChargeThreshold" ]]; then
   printf '%s\n' "\$7" >"$hwdb_dir/upower-enabled"
+  [[ -f "$hwdb_dir/power/BAT1/charge_control_end_threshold" ]] || exit 0
+  if [[ \$7 == "true" && ! -f "$hwdb_dir/driver-rejects" ]]; then
+    printf '80\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+  else
+    printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+  fi
   exit 0
 fi
 exit 1
@@ -388,3 +395,15 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
+# UPower reports the threshold enabled even when the driver refused its values.
+touch "$hwdb_dir/driver-rejects"
+! env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "battery-limit on succeeds though the kernel kept charging to 100%"
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports on though the kernel kept charging to 100%"
+rm "$hwdb_dir/driver-rejects"
+pass "omarchy-battery-limit trusts the kernel threshold over UPower's enabled flag"
+
+# Firmware-only limits have no sysfs threshold, so UPower's flag stands in.
+rm "$hwdb_dir/power/BAT1/charge_control_end_threshold"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "firmware-only limit follows UPower's enabled flag"
+pass "omarchy-battery-limit follows UPower for firmware-only limits"
