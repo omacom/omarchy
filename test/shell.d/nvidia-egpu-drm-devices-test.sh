@@ -2,8 +2,8 @@
 #
 # An NVIDIA eGPU that drives a monitor is put first in AQ_DRM_DEVICES, so
 # Hyprland renders on it instead of rendering on the iGPU and copying every
-# frame over Thunderbolt. The real detector and the real nvidia.lua run against
-# a fake sysfs; only Hyprland's hl.env is captured.
+# frame over Thunderbolt. The real detector, session environment and nvidia.lua
+# run against a fake sysfs; only Hyprland's hl.env is captured.
 
 set -euo pipefail
 
@@ -136,16 +136,34 @@ intel_igpu
 drm_card card1 0000:00:02.0 eDP-1=connected
 assert_no_devices "no NVIDIA GPU leaves the iGPU rendering"
 
-# Run the real nvidia.lua and detectors; capture only Hyprland's env calls.
+# The session environment is built before Hyprland starts: source the real
+# default/uwsm/default, then run the real nvidia.lua in what it exported. Only
+# the unrelated login checks it makes are stubbed, and Hyprland's hl.env is
+# captured.
+mock_bin="$tmp_dir/mock-bin"
+mkdir -p "$mock_bin"
+for stub in omarchy-hw-amd-gfx6-8 omarchy-hibernation-encrypted omarchy-system-tiny; do
+  printf '#!/bin/bash\nexit 1\n' >"$mock_bin/$stub"
+done
+chmod +x "$mock_bin"/*
+
+session_env() {
+  env -i HOME="$tmp_dir" PATH="$mock_bin:$ROOT/bin:/usr/bin:/bin" ROOT="$ROOT" OMARCHY_PATH="$ROOT" \
+    OMARCHY_PCI_DEVICES_PATH="$OMARCHY_PCI_DEVICES_PATH" OMARCHY_DRM_CLASS_PATH="$OMARCHY_DRM_CLASS_PATH" \
+    ${PRESET_AQ_DRM_DEVICES:+AQ_DRM_DEVICES="$PRESET_AQ_DRM_DEVICES"} ${USER_AQ_DRM_DEVICES:+USER_AQ_DRM_DEVICES="$USER_AQ_DRM_DEVICES"} \
+    bash -c '. "$1/default/uwsm/default"; [ -n "${USER_AQ_DRM_DEVICES:-}" ] && export AQ_DRM_DEVICES="$USER_AQ_DRM_DEVICES"; shift; "$@"' \
+    _ "$ROOT" "$@"
+}
+
 lua_env() {
-  lua - <<'LUA'
+  session_env lua - <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 require("default.hypr.helpers")
 local env = {}
 hl = { env = function(key, value) env[key] = value end }
 require("default.hypr.nvidia")
 print(table.concat({
-  env.AQ_DRM_DEVICES or "-",
+  os.getenv("AQ_DRM_DEVICES") or "-",
   env.NVD_BACKEND or "-",
   env.LIBVA_DRIVER_NAME or "-",
   env.__GLX_VENDOR_LIBRARY_NAME or "-",
@@ -165,11 +183,22 @@ intel_igpu
 nvidia_egpu
 drm_card card1 0000:52:00.0 HDMI-A-1=connected
 drm_card card2 0000:00:02.0 eDP-1=connected
-assert_lua_env "Hyprland renders on the eGPU with NVIDIA's VA-API/GLX to match" \
+assert_lua_env "the session renders on the eGPU with NVIDIA's VA-API/GLX to match" \
   "/dev/dri/card1:/dev/dri/card2 direct nvidia nvidia"
 
-AQ_DRM_DEVICES=/dev/dri/card2 assert_lua_env "a user-set AQ_DRM_DEVICES is left alone" \
-  "- direct - -"
+PRESET_AQ_DRM_DEVICES=/dev/dri/card2 assert_lua_env "an AQ_DRM_DEVICES set before login is left alone" \
+  "/dev/dri/card2 direct - -"
+
+USER_AQ_DRM_DEVICES=/dev/dri/card2 assert_lua_env "an AQ_DRM_DEVICES from the user's env.d wins, without NVIDIA's env" \
+  "/dev/dri/card2 direct - -"
+
+reset_sysfs
+intel_igpu
+nvidia_egpu
+drm_card card1 0000:00:02.0 eDP-1=connected
+drm_card card2 0000:52:00.0 DP-1=connected
+assert_lua_env "the eGPU is found again when the cards are numbered the other way" \
+  "/dev/dri/card2:/dev/dri/card1 direct nvidia nvidia"
 
 reset_sysfs
 intel_igpu
@@ -177,3 +206,17 @@ nvidia_egpu
 drm_card card1 0000:52:00.0 HDMI-A-1=disconnected
 drm_card card2 0000:00:02.0 eDP-1=connected
 assert_lua_env "an eGPU without a monitor keeps the iGPU env" "- direct - -"
+
+reset_sysfs
+intel_igpu
+drm_card card1 0000:00:02.0 eDP-1=connected
+assert_lua_env "a machine without an eGPU gets no AQ_DRM_DEVICES" "- - - -"
+
+# sysfs reads can block on a wedged device; the login must not wait on them.
+printf '#!/bin/bash\nsleep 30\necho /dev/dri/card9\n' >"$mock_bin/omarchy-hw-nvidia-egpu-drm-devices"
+chmod +x "$mock_bin/omarchy-hw-nvidia-egpu-drm-devices"
+start=$SECONDS
+actual=$(session_env bash -c 'echo "${AQ_DRM_DEVICES:--}"')
+(( SECONDS - start < 10 )) || fail "a stalled detector holds the login up"
+[[ $actual == "-" ]] || fail "a stalled detector sets nothing" "got '$actual'"
+pass "a stalled detector is given up on without delaying the login"
