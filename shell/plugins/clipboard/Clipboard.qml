@@ -15,6 +15,8 @@ Item {
   property string filterText: ""
   property int selectedIndex: 0
   property bool cursorActive: false
+  // 0 pastes the row, 1 toggles the pin, 2 deletes it.
+  property int actionCursor: 0
   property bool clearConfirmOpen: false
   property var history: []
   property bool historyReady: false
@@ -56,6 +58,7 @@ Item {
     root.filterText = ""
     root.selectedIndex = 0
     root.cursorActive = true
+    root.actionCursor = 0
     root.disarmPointer()
     root.rebuildDisplay()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
@@ -265,6 +268,7 @@ Item {
       root.selectedIndex = displayModel.count - 2
     }
 
+    root.actionCursor = 0
     root.disarmPointer()
     root.rebuildDisplay(true)
   }
@@ -332,6 +336,7 @@ Item {
 
   function select(delta) {
     if (displayModel.count === 0) return
+    root.actionCursor = 0
     root.disarmPointer()
     if (!cursorActive) {
       cursorActive = true
@@ -344,6 +349,7 @@ Item {
 
   function selectAbsolute(index) {
     if (displayModel.count === 0) return
+    root.actionCursor = 0
     root.disarmPointer()
     root.cursorActive = true
     root.selectedIndex = Math.max(0, Math.min(index, displayModel.count - 1))
@@ -354,6 +360,7 @@ Item {
     root.filterText = nextFilter
     root.selectedIndex = 0
     root.cursorActive = true
+    root.actionCursor = 0
     root.disarmPointer()
     root.rebuildDisplay()
   }
@@ -366,6 +373,13 @@ Item {
     if (!pointerGate.moved(item, mouse)) return
     root.cursorActive = true
     root.selectedIndex = index
+    root.actionCursor = 0
+  }
+
+  // Tab walks the highlighted row: the entry, then its pin, then delete.
+  function moveActionCursor(direction) {
+    if (!root.cursorActive || displayModel.count === 0) return
+    root.actionCursor = (root.actionCursor + (direction < 0 ? -1 : 1) + 3) % 3
   }
 
   function activateIndex(index) {
@@ -597,7 +611,8 @@ Item {
           }
 
           if (event.key === Qt.Key_Escape) {
-            if (root.filterText) root.setFilter("")
+            if (root.actionCursor !== 0) root.actionCursor = 0
+            else if (root.filterText) root.setFilter("")
             else root.close()
             event.accepted = true
           } else if (Util.editsFilter(event, root.filterText)) {
@@ -607,8 +622,11 @@ Item {
             if (event.modifiers & Qt.ShiftModifier) root.requestClearHistory()
             else root.removeDisplayIndex(root.selectedIndex)
             event.accepted = true
-          } else if (event.key === Qt.Key_P && (event.modifiers & Qt.ControlModifier)) {
-            if (root.cursorActive) root.togglePinIndex(root.selectedIndex)
+          } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            root.moveActionCursor(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1)
+            event.accepted = true
+          } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+            root.moveActionCursor(event.key === Qt.Key_Left ? -1 : 1)
             event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
@@ -633,6 +651,8 @@ Item {
               if (root.cursorActive && root.selectedIndex < displayModel.count) root.sendSelected(displayModel.get(root.selectedIndex))
             } else if (root.cursorActive && (event.modifiers & Qt.AltModifier)) root.openIndex(root.selectedIndex)
             else if (root.cursorActive && (event.modifiers & Qt.ShiftModifier)) root.copyIndex(root.selectedIndex)
+            else if (root.cursorActive && root.actionCursor === 1) root.togglePinIndex(root.selectedIndex)
+            else if (root.cursorActive && root.actionCursor === 2) root.removeDisplayIndex(root.selectedIndex)
             else if (root.cursorActive) root.activateIndex(root.selectedIndex)
             else if (displayModel.count > 0) root.cursorActive = true
             event.accepted = true
@@ -743,6 +763,7 @@ Item {
                   required property bool pinned
 
                   readonly property bool hasCursor: root.cursorActive && index === root.selectedIndex
+                  readonly property bool showActions: (hasCursor || rowHover.hovered) && !root.clearConfirmOpen
 
                   width: ListView.view.width
                   height: root.rowHeight
@@ -754,7 +775,7 @@ Item {
                   Row {
                     anchors.fill: parent
                     anchors.leftMargin: Style.space(12)
-                    anchors.rightMargin: rowActions.width + pinMark.width + Style.space(18)
+                    anchors.rightMargin: rowActions.width + pinButton.width + Style.space(18)
                     anchors.topMargin: Style.space(8)
                     anchors.bottomMargin: Style.space(8)
                     spacing: Style.space(10)
@@ -797,32 +818,34 @@ Item {
                     }
                   }
 
-                  // Every row carries a pin at its end: an outline one to pin it,
-                  // a filled one once pinned. Ctrl+P toggles the selected row.
-                  Text {
-                    id: pinMark
+                  // Filled pin stays on a pinned row. Outline pin and delete
+                  // show on the highlighted row, and while the pointer is over it.
+                  PanelActionButton {
+                    id: pinButton
+                    visible: (row.pinned || row.showActions) && !root.clearConfirmOpen
+                    z: 2
                     anchors.right: rowActions.left
                     anchors.rightMargin: Style.space(4)
                     anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText
-                    text: row.pinned ? "󰐃" : "󰤱"
-                    color: row.pinned ? root.selectedText : root.foreground
-                    opacity: row.pinned ? 1 : (pinMouse.containsMouse ? 0.9 : 0.35)
-                    font.family: root.fontFamily
-                    font.pixelSize: Style.font.heading
-
-                    MouseArea {
-                      id: pinMouse
-                      anchors.fill: parent
-                      anchors.margins: -Style.space(4)
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: root.togglePinIndex(row.index)
+                    iconText: row.pinned ? "󰐃" : "󰤱"
+                    tooltipText: row.pinned ? Commons.I18n.t("clipboard.unpin") : Commons.I18n.t("clipboard.pin")
+                    foreground: Util.alpha(row.hasCursor ? root.selectedText : root.foreground, row.pinned ? 0.9 : 0.55)
+                    hoverColor: root.selectedText
+                    fontFamily: root.fontFamily
+                    fontSize: Style.font.body
+                    hasCursor: row.hasCursor && root.actionCursor === 1
+                    onClicked: {
+                      root.cursorActive = true
+                      root.actionCursor = 1
+                      root.togglePinIndex(row.index)
                     }
 
+                    HoverHandler { id: pinKeyTipGate }
+
                     PanelToolTip {
-                      visible: pinMouse.containsMouse
-                      text: (row.pinned ? Commons.I18n.t("clipboard.unpin") : Commons.I18n.t("clipboard.pin")) + "  Ctrl+P"
+                      visible: pinButton.hasCursor && !pinKeyTipGate.hovered
+                      text: pinButton.tooltipText
+                      delay: 0
                       fontFamily: root.fontFamily
                     }
                   }
@@ -831,6 +854,7 @@ Item {
                   // preview text and the pin never shift as the pointer moves.
                   Item {
                     id: rowActions
+                    z: 2
                     width: deleteButton.width
                     height: deleteButton.height
                     anchors.right: parent.right
@@ -839,14 +863,24 @@ Item {
 
                     PanelActionButton {
                       id: deleteButton
-                      visible: row.hasCursor && rowHover.hovered && !root.clearConfirmOpen
+                      visible: row.showActions
                       iconText: "✕"
                       tooltipText: Commons.I18n.t("common.delete")
                       foreground: Util.alpha(root.selectedText, 0.55)
                       hoverColor: Commons.Color.urgent
                       fontFamily: root.fontFamily
                       fontSize: Style.font.body
+                      hasCursor: row.hasCursor && root.actionCursor === 2
                       onClicked: root.removeDisplayIndex(row.index)
+
+                      HoverHandler { id: deleteKeyTipGate }
+
+                      PanelToolTip {
+                        visible: deleteButton.hasCursor && !deleteKeyTipGate.hovered
+                        text: deleteButton.tooltipText
+                        delay: 0
+                        fontFamily: root.fontFamily
+                      }
                     }
                   }
                 }
