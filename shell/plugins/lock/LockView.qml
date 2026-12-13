@@ -101,11 +101,18 @@ Item {
   // attempt on a prefix that has already been rejected.
   property string lastAutoSubmitted: ""
 
+  // An Enter pressed while a check was running, held until that check answers.
+  property string pendingExplicitSubmit: ""
+
   // A pause in typing is what a finished password looks like. Ordinary typing
   // has no inter-key gap this long, so the check lands right after the last
   // character of a fluidly typed password.
   function maybeAutoSubmit() {
-    if (!inputEnabled || explicitChecking || !autoSubmitArmed) return
+    // Never record while a check is in flight: the service drops a request it
+    // is already busy with, and recording it here would make the restart after
+    // that check skip the very password it matched, so a correct one waits for
+    // Enter. Leaving it unrecorded lets the restart pick it up.
+    if (!inputEnabled || authenticatingPassword || !autoSubmitArmed) return
     var text = root.passwordText
     if (text.length === 0 || text.length <= root.lastAutoSubmitted.length) return
     root.lastAutoSubmitted = text
@@ -134,10 +141,19 @@ Item {
   }
 
   // A check that ended may have answered a password the user has since typed
-  // past. Re-arm the pause so a password finished during the check is not left
-  // sitting there waiting for Enter.
-  onAutoCheckingChanged: {
-    if (!autoChecking) autoSubmitTimer.restart()
+  // past, and an Enter pressed during it is waiting for exactly this moment.
+  onAuthenticatingPasswordChanged: {
+    if (authenticatingPassword) return
+
+    if (root.pendingExplicitSubmit.length > 0) {
+      var queued = root.pendingExplicitSubmit
+      root.pendingExplicitSubmit = ""
+      root.passwordTextEdited("")
+      root.submitPassword(queued)
+      return
+    }
+
+    autoSubmitTimer.restart()
   }
 
   // A VT switch, which the NVIDIA driver forces around every suspend, takes the
@@ -274,9 +290,13 @@ Item {
         }
 
         onAccepted: {
-          // An automatic check is already deciding this text. Enter waits for
-          // its answer instead of clearing a password that is being checked.
-          if (root.autoChecking) return
+          // A check is already deciding text. Enter waits for it rather than
+          // dropping a password typed while it ran, and runs as soon as it
+          // answers.
+          if (root.authenticatingPassword) {
+            root.pendingExplicitSubmit = root.passwordText
+            return
+          }
           var submitted = root.passwordText
           root.passwordTextEdited("")
           if (submitted.length > 0) root.submitPassword(submitted)

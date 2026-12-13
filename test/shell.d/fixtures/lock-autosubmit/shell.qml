@@ -9,6 +9,7 @@ ShellRoot {
   readonly property string rootPath: Quickshell.env("OMARCHY_PATH")
   property var failures: []
   property var seen: []
+  property var explicitSeen: []
   property var view: null
   property int step: 0
 
@@ -63,6 +64,7 @@ ShellRoot {
           }
 
           root.view.autoSubmitPassword.connect(function(password) { root.seen.push(password) })
+          root.view.submitPassword.connect(function(password) { root.explicitSeen.push(password) })
           // Typed, then left alone: the pause is what a finished password looks like.
           root.view.passwordText = "hunter2"
           root.step = 1
@@ -72,22 +74,73 @@ ShellRoot {
         if (root.step === 1) {
           root.assertTrue(root.seen.length === 1, "a paused password is checked once, got " + root.seen.length)
           root.assertTrue(root.seen[0] === "hunter2", "the checked password is the typed one, got " + root.seen[0])
-          // Nothing changed, so nothing more to check.
-          root.view.passwordText = "hunter2"
+          // A check ends and the view re-arms the pause with the text it just
+          // checked. That restart is what the repeat guard exists for.
+          root.view.autoChecking = true
+          root.view.autoChecking = false
           root.step = 2
           return
         }
 
         if (root.step === 2) {
-          root.assertTrue(root.seen.length === 1, "unchanged text is not checked again, got " + root.seen.length)
-          // The cap: three rejected pauses end the automatic path for this lock.
-          root.view.autoSubmitFailures = 3
+          root.assertTrue(root.seen.length === 1, "re-arming the pause does not check the same text again, got " + root.seen.length)
+          // A check is still in flight when the user finishes typing. The
+          // service drops a submit it is busy with, so the view must not record
+          // this text as checked, or the restart afterwards would skip it.
+          // It is an automatic check, which is the case the field stays
+          // editable through.
+          root.view.autoChecking = true
+          root.view.authenticatingPassword = true
           root.view.passwordText = "hunter2x"
           root.step = 3
           return
         }
 
-        root.assertTrue(root.seen.length === 1, "no check past three automatic failures, got " + root.seen.length)
+        if (root.step === 3) {
+          root.assertTrue(root.seen.length === 1, "a pause during a check is not submitted, got " + root.seen.length)
+          root.view.authenticatingPassword = false
+          root.view.autoChecking = false
+          root.step = 4
+          return
+        }
+
+        if (root.step === 4) {
+          root.assertTrue(root.seen.length === 2, "the text finished during a check is checked once it ends, got " + root.seen.length)
+          root.assertTrue(root.seen[1] === "hunter2x", "the check after a settled one carries the finished text, got " + root.seen[1])
+          // The cap: three rejected pauses end the automatic path for this lock.
+          root.view.autoSubmitFailures = 3
+          root.view.passwordText = "hunter2xy"
+          root.step = 5
+          return
+        }
+
+        if (root.step === 5) {
+          root.assertTrue(root.seen.length === 2, "no check past three automatic failures, got " + root.seen.length)
+          // Enter pressed while a check runs is held, not dropped: the password
+          // typed during the check has to survive it.
+          root.view.authenticatingPassword = true
+          root.view.pendingExplicitSubmit = "hunter2z"
+          root.step = 6
+          return
+        }
+
+        if (root.step === 6) {
+          root.assertTrue(root.explicitSeen.length === 0, "a held Enter waits for the running check, got " + root.explicitSeen.length)
+          root.view.authenticatingPassword = false
+          root.step = 7
+          return
+        }
+
+        if (root.step === 7) {
+          root.assertTrue(root.explicitSeen.length === 1, "the held Enter is submitted once the check ends, got " + root.explicitSeen.length)
+          root.assertTrue(root.explicitSeen[0] === "hunter2z", "the held Enter submits the typed password, got " + root.explicitSeen[0])
+          root.view.destroy()
+          stop()
+          root.writeResult()
+          return
+        }
+
+        root.assertTrue(false, "fixture ran off the end of its steps at " + root.step)
         root.view.destroy()
         stop()
         root.writeResult()
