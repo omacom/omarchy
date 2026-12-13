@@ -31,7 +31,11 @@ Item {
   }
   readonly property string topUpOncePath: stateDir + "/top-up-once"
   readonly property bool topUpOnce: topUpOnceFile.text.trim().length > 0
-  onTopUpOnceChanged: if (topUpOnce) checkTopUpOnceRearm()
+  property bool restoreFailureNotified: false
+  onTopUpOnceChanged: {
+    restoreFailureNotified = false
+    if (topUpOnce) checkTopUpOnceRearm()
+  }
 
   PersistentProperties {
     id: persisted
@@ -162,14 +166,13 @@ Item {
 
   // The exit never re-checks the limit: a successful omarchy-battery-limit
   // refreshes the shell itself, and re-checking after a failed one would retry
-  // it in a tight loop. A failure is reported once, until a restore succeeds.
+  // it in a tight loop. A failure is reported once per top-up.
   Process {
     id: chargeLimitProcess
-    property bool failureNotified: false
     onExited: exitCode => {
-      if (exitCode !== 0 && !failureNotified)
-        Util.execArgv(["omarchy-notification-send", "-u", "normal", I18n.t("power.chargeLimitFailed")])
-      failureNotified = exitCode !== 0
+      if (exitCode === 0 || root.restoreFailureNotified) return
+      root.restoreFailureNotified = true
+      Util.execArgv(["omarchy-notification-send", "-u", "normal", I18n.t("power.chargeLimitFailed")])
     }
   }
 
