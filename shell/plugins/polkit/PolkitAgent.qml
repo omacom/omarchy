@@ -56,7 +56,7 @@ Item {
   property bool errorFlash: false
   property string fingerprintPamMode: ""
   property bool passwordSwitchEnabled: false
-  readonly property Component passwordSwitchComponent: fingerprintPamMode === "password-switch" ? Qt.createComponent(Qt.resolvedUrl("FingerprintCancelSender.qml")) : null
+  readonly property Component passwordSwitchComponent: fingerprintPamMode === "password-switch" ? Qt.createComponent(Qt.resolvedUrl("FingerprintCancelSender.qml"), Component.Asynchronous) : null
   readonly property bool passwordSwitchAvailable: passwordSwitchComponent !== null && passwordSwitchComponent.status === Component.Ready
   onPasswordSwitchEnabledChanged: if (!passwordSwitchEnabled) passwordSwitchToken = ""
   // Lid shut right now — the reader is physically unreachable, so we fall back
