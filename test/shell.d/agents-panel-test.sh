@@ -346,6 +346,11 @@ const discreteOffers = evalOffers([
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+const noFitting = new Function(fn('noFittingTextModel') + '\nreturn noFittingTextModel')()
+const tooBig = { kind: 'text', available: false }
+assertEqual(noFitting([tooBig, { kind: 'image', available: true }]), true, 'an image recipe does not satisfy the local agent picker')
+assertEqual(noFitting([]), false, 'a catalog still loading does not imply incompatibility')
+assertEqual(noFitting([tooBig, { kind: 'text', available: true }]), false, 'a compatible text model already added does not imply incompatibility')
 const builtDiscrete = build(
   { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
   [],
