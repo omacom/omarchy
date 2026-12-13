@@ -206,7 +206,12 @@ interactive() {
   scanned[$command]=1
   grep -v '^\s*#' "$script" | grep -qE 'gum (choose|filter|file|write)|\bfzf\b|[^-]onboard\b|tailscale up\b|^\s*sudo once\s*$' && { echo "$command"; return 0; }
   (( depth < 4 )) || return 1
-  for next in $(grep -v '^\s*#' "$script" | grep -oE '\bomarchy-[a-z0-9-]+' | sort -u); do
+  # omarchy-install-gaming-epic asks omarchy-boot-switch --available, which neither
+  # switches nor asks; the units the switch enables and the resume step it
+  # schedules for the next boot are not run by the install, so they are not followed.
+  [[ $command != "omarchy-boot-switch" ]] || return 1
+  # A unit the script enables (omarchy-boot-notify.service) is not a call.
+  for next in $(grep -v '^\s*#' "$script" | grep -oE '\bomarchy-[a-z0-9-]+(\.[a-z]+)?' | grep -v '\.' | sort -u); do
     interactive "$next" $((depth + 1)) && return 0
   done
   return 1
