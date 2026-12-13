@@ -110,9 +110,11 @@ done
 
 # Refuse any symlink anywhere inside the plugin folder. Symlinks could point a
 # copied plugin back at arbitrary files on disk after it lands in the trusted
-# plugins directory. The .git dir is skipped: installed plugins are git
+# plugins directory. -H follows the plugin folder argument itself so package-
+# managed or dotfiles-linked plugin roots still validate, while any symlink
+# beneath them is rejected. The .git dir is skipped: installed plugins are git
 # checkouts, and git's internals are never loaded by the shell.
-link=$(find "$PLUGIN_DIR" -name .git -prune -o -type l -print -quit 2>/dev/null)
+link=$(find -H "$PLUGIN_DIR" -name .git -prune -o -type l -print -quit 2>/dev/null)
 [[ -z $link ]] || fail "symlinks are not allowed inside a plugin folder: $link"
 
 exit 0
