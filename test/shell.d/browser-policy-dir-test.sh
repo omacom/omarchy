@@ -213,8 +213,19 @@ as_root() { unprivileged_as_root "$@"; }
 if browser_policy_firefox_hardened "$fx_link_root/opt/zen"; then
   fail "a planted Firefox distribution symlink is not treated as hardened"
 fi
-browser_policy_setup_firefox_distribution "$fx_link_root/opt/zen" ||
-  fail "Firefox setup replaces a planted distribution symlink"
+(
+  stat() {
+    if [[ $2 == "%U" && $3 == "$fx_link_root/opt"* ]]; then
+      printf 'root\n'
+    else
+      command stat "$@"
+    fi
+  }
+  browser_policy_setup_firefox_distribution "$fx_link_root/opt/zen" || exit 1
+  as_root() { return 1; }
+  browser_policy_install_firefox_preferences "$fx_link_root/opt" ||
+    fail "a second user does not need sudo after Firefox preferences are installed"
+) || fail "Firefox setup replaces a planted distribution symlink"
 [[ ! -L $fx_link_root/opt/zen ]] || fail "Firefox setup unlinks a planted distribution symlink"
 [[ -d $fx_link_root/opt/zen && ! -L $fx_link_root/opt/zen ]] ||
   fail "Firefox setup recreates the distribution directory"
@@ -373,6 +384,11 @@ browser_policy_firefox_strip_policy_preferences "$fx_merge"
 browser_policy_firefox_strip_policy_preferences "$fx_merge"
 [[ $(jq -c '.policies' "$fx_merge/policies.json") == '{"DisableAppUpdate":true,"ExtensionSettings":{},"Preferences":{"media.hardware-video-decoding.force-enabled":{"Value":false,"Status":"default"}}}' ]] ||
   fail "only Omarchy's shipped preference defaults are stripped from existing policies" "$(cat "$fx_merge/policies.json")"
+custom_preferences='{ "policies": { "Preferences": { "apz.overscroll.enabled": {"Value":true,"Status":"default","Comment":"local"} } } }'
+printf '%s\n' "$custom_preferences" >"$fx_merge/policies.json"
+browser_policy_firefox_strip_policy_preferences "$fx_merge"
+[[ $(<"$fx_merge/policies.json") == "$custom_preferences" ]] ||
+  fail "a customized Firefox preference entry leaves the entire policy file unchanged"
 printf 'not json\n' >"$fx_merge/policies.json"
 browser_policy_firefox_strip_policy_preferences "$fx_merge"
 [[ $(<"$fx_merge/policies.json") == "not json" ]] ||
