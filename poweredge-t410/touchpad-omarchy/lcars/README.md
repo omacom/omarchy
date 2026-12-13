@@ -33,6 +33,12 @@ systemctl status "touchpad-ha-devices@HA_ACCOUNT.timer"
 
 The collector opens the recorder read-only and exports device statuses, selected readings and their timestamps to `/var/lib/touchpad-telemetry/ha-devices.json`. The systemd unit has no network access. Display aliases can be set locally in `/etc/touchpad-omarchy/ha-aliases.json`, mapping registry device IDs to short household names. The device row shows that alias or a category such as printer, Cast speaker or router. Each device can show up to three distinct readings. Examples include playback state, printer ink, upload and download rates, battery level and temperature. Device IDs, media titles and live camera content stay off the wall. Data missing or more than 15 minutes old is labeled. A fresh export can still contain an older observation.
 
+### Snapshot ownership and upgrades
+
+Use distinct HA and display accounts if the display must not read the recorder. The collector runs with the HA UID and primary group, no supplementary groups, and no network. Only its completed output (up to 8 MiB) passes through a pipe to the root publisher. The publisher replaces `ha-devices.json` atomically in the root-controlled telemetry directory. Each new file has read access for `touchdesk` and the configured desktop UID, no access for others, and no non-root write access. No default ACL or reader grant is installed on the HA source or state directory. The previous published snapshot survives a failed refresh.
+
+On upgrade the installer removes only the known root-owned link to `/var/lib/touchpad-ha/ha-devices.json`, without following it. Until the first successful refresh there may be no inventory. The old HA-owned state directory and its historical ACLs are left untouched and are no longer used; an administrator can review and retire it separately. Other links, hard-linked or overly permissive snapshots, and non-root-controlled publication directories stop installation. Inspect and move unexpected entries aside before retrying; do not recursively change ownership or permissions. After deployment, `getfacl -p /var/lib/touchpad-telemetry{,/ha-devices.json}` shows the directory and snapshot grants.
+
 For IPMI and disk temperatures on a second T410, follow the [optional hardware collector setup](t410/README.md).
 
 ## Install the display

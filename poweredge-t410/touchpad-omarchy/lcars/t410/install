@@ -7,8 +7,9 @@ if (( $# != 1 || EUID == 0 )); then
 fi
 base=$(cd -- "$(dirname -- "$0")" && pwd)
 health=$(realpath -- "$1")
-if [[ ! -f $health || ! -r $health ]]; then
-  echo "The desktop account needs a readable health JSON file." >&2
+# Match report.py's restricted reader, not the login shell's extra groups.
+if [[ ! -f $health ]] || ! sudo /usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups -- /usr/bin/test -r "$health"; then
+  echo "The desktop account needs read access to the health JSON without supplementary groups." >&2
   exit 1
 fi
 systemctl cat t410-home-health.service >/dev/null

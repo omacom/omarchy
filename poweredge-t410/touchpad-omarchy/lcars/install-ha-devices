@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Run as root. The HA account reads its SQLite database. The tablet never needs it.
+# Run as root. Only the unprivileged HA worker reads the recorder and mappings.
 set -euo pipefail
+umask 077
 fail() { echo "$*" >&2; exit 1; }
 [[ $EUID == 0 && $# -ge 2 && $# -le 3 ]] || fail "Usage: sudo $0 HA_CONFIG_DIRECTORY HA_ACCOUNT [DESKTOP_ACCOUNT]"
 source_dir=$(realpath -e -- "$1")
@@ -8,44 +9,55 @@ account=$2
 desktop=${3:-${SUDO_USER:-$account}}
 here=$(cd -- "$(dirname -- "$0")/../host" && pwd)
 etc=/etc/touchpad-omarchy
+lib=/usr/local/lib/touchpad-omarchy
 public=/var/lib/touchpad-telemetry
-state=/var/lib/touchpad-ha
-
-id "$account" >/dev/null
-id "$desktop" >/dev/null
-getent group touchdesk >/dev/null || fail "Install the touchdesk desktop first."
+uid=$(id -u -- "$account"); gid=$(id -g -- "$account"); reader=$(id -u -- "$desktop")
+[[ $uid != 0 && $gid != 0 && $reader != 0 && $account != -* ]] || fail 'Use unprivileged HA and desktop accounts.'
+getent group touchdesk >/dev/null || fail 'Install the touchdesk desktop first.'
+command -v setfacl >/dev/null
 for required in home-assistant_v2.db .storage/core.device_registry .storage/core.entity_registry; do
-  runuser -u "$account" -- test -r "$source_dir/$required" || fail "HA account cannot read $required."
+  setpriv --reuid "$uid" --regid "$gid" --clear-groups test -r "$source_dir/$required" || fail "HA worker cannot read $required."
 done
 
-link_once() {
-  if [[ -L $2 ]]; then
-    [[ $(readlink -m -- "$2") == "$(readlink -m -- "$1")" ]] || fail "An existing link points elsewhere: $2"
-  elif [[ -e $2 ]]; then
-    fail "An existing file occupies $2."
-  else
-    ln -sT -- "$1" "$2"
-  fi
+# Walk from trusted parents. Never repair a foreign or writable directory in place.
+trusted_dir() {
+  [[ -d $1 && ! -L $1 && $(stat -c %u -- "$1") == 0 ]] &&
+    (( (8#$(stat -c %a -- "$1") & 022) == 0 )) || fail "Expected a root-controlled directory: $1"
 }
+for path in / /var /var/lib /etc /etc/systemd /etc/systemd/system /usr /usr/local /usr/local/lib; do trusted_dir "$path"; done
+for path in "$etc" "$lib" "$public"; do
+  if [[ ! -e $path && ! -L $path ]]; then
+    if [[ $path == "$public" ]]; then install -d -m0750 -o root -g touchdesk "$path"; else install -d -m0755 "$path"; fi
+  fi
+  trusted_dir "$path"
+done
+python3 -I "$here/ha_publish.py" --migrate
 
-install -d -m0755 "$etc" /usr/local/lib/touchpad-omarchy
-link_once "$source_dir" "$etc/ha-config"
+if [[ -L $etc/ha-config ]]; then
+  [[ $(readlink -- "$etc/ha-config") == "$source_dir" ]] || fail 'Existing HA config link points elsewhere.'
+elif [[ -e $etc/ha-config ]]; then
+  fail 'Existing HA config path is not a link.'
+else
+  ln -sT -- "$source_dir" "$etc/ha-config"
+fi
 for mapping in ha-aliases.json ha-circuits.json; do
-  if [[ ! -e $etc/$mapping ]]; then
-    install -m0600 -o "$account" /dev/null "$etc/$mapping"
-    printf '{}\n' > "$etc/$mapping"
+  path=$etc/$mapping
+  if [[ ! -e $path && ! -L $path ]]; then
+    printf '{}\n' | install -T -m0600 -o "$uid" /dev/stdin "$path"
+  else
+    [[ -f $path && ! -L $path && $(stat -c '%u:%a:%h' -- "$path") == "$uid:600:1" ]] || fail "Expected a private HA-owned mapping: $path"
   fi
 done
-install -m0644 "$here/ha_devices.py" /usr/local/lib/touchpad-omarchy/
-install -m0644 "$here"/touchpad-ha-devices@.{service,timer} /etc/systemd/system/
-if [[ ! -d $public ]]; then install -d -m0750 -o root -g touchdesk "$public"; fi
-instance=$(systemd-escape --template=touchpad-ha-devices@.service "$account")
+for file in ha_devices.py ha_publish.py; do install -T -m0644 "$here/$file" "$lib/$file"; done
+for ext in service timer; do
+  file=touchpad-ha-devices@.$ext
+  install -T -m0644 "$here/$file" "/etc/systemd/system/$file"
+done
+printf 'HA_DESKTOP_UID=%s\n' "$reader" | install -T -m0600 /dev/stdin "$etc/ha-reader.env"
+# Explicit mask: do not unmask a dormant ACL write grant in this shared directory.
+setfacl -m "u:$reader:--x,g:touchdesk:--x,m::r-x" -- "$public"
+trusted_dir "$public"
+instance=$(systemd-escape --template=touchpad-ha-devices@.service -- "$account")
 systemctl daemon-reload
 systemctl start "$instance"
-link_once "$state/ha-devices.json" "$public/ha-devices.json"
-if ! runuser -u "$desktop" -- test -x "$public"; then setfacl -m "u:$desktop:--x" "$public"; fi
-if ! runuser -u "$desktop" -- test -r "$public/ha-devices.json"; then
-  setfacl -m "u:$desktop:r-x,d:u:$desktop:r--" "$state"
-  setfacl -m "u:$desktop:r--" "$state/ha-devices.json"
-fi
 systemctl enable --now "${instance%.service}.timer"

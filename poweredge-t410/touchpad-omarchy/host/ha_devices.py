@@ -52,8 +52,9 @@ LATEST_ROW = """
 SELECT CASE WHEN state = 'unavailable' THEN 'unavailable'
             WHEN state IS NULL OR state IN ('', 'unknown') THEN 'unknown'
             ELSE 'reported' END,
-       CASE WHEN ? THEN state END, last_updated_ts
-FROM states WHERE metadata_id=(SELECT metadata_id FROM states_meta WHERE entity_id=?)
+       CASE WHEN ? THEN state END, last_updated_ts,
+       CASE WHEN ? THEN json_extract(a.shared_attrs, '$.unit_of_measurement') END
+FROM states s LEFT JOIN state_attributes a ON a.attributes_id=s.attributes_id WHERE metadata_id=(SELECT metadata_id FROM states_meta WHERE entity_id=?)
 ORDER BY last_updated_ts DESC, state_id DESC LIMIT 1
 """
 
@@ -69,6 +70,9 @@ def sensitive_text(*fields):
 def protected_device(device, entities):
     if sensitive_text(device.get("name"), device.get("name_by_user"), device.get("model"), device.get("manufacturer")):
         return True
+    if any(isinstance(i, list) and len(i) == 2 and i[0] in PRIVATE_PLATFORMS
+           for i in device.get("identifiers", [])):
+        return True
     return any(domain(e) in PRIVATE_DOMAINS or e.get("platform") in PRIVATE_PLATFORMS for e in entities)
 
 
@@ -76,17 +80,27 @@ def domain(entity):
     return entity["entity_id"].partition(".")[0]
 
 
+def excluded(entity):
+    return bool(entity.get("disabled_by") or entity.get("hidden_by") or entity.get("entity_category") == "config")
+
+
+def private_entity(entity):
+    return (domain(entity) in PRIVATE_DOMAINS or entity.get("platform") in PRIVATE_PLATFORMS
+            or sensitive_text(entity["entity_id"], entity.get("name"), entity.get("original_name"),
+                              entity.get("device_class"), entity.get("original_device_class")))
+
+
 def descriptor(entity, private):
     entity_domain = domain(entity)
     device_class = entity.get("device_class") or entity.get("original_device_class")
-    if entity.get("hidden_by") or entity.get("entity_category") == "config":
+    if excluded(entity):
         return None
     # A doorbell can safely show battery health. Its recording state stays in HA.
     if entity_domain == "sensor" and device_class in {"battery", "signal_strength"}:
         return SENSORS[device_class]
     if entity_domain == "binary_sensor" and device_class == "connectivity":
         return CONNECTION
-    if private or sensitive_text(entity["entity_id"], entity.get("original_name"), device_class):
+    if private or private_entity(entity):
         return None
     if entity_domain in STATES:
         return STATES[entity_domain]
@@ -174,7 +188,7 @@ FLOW_MAX_AGE = 180
 def solar_snapshot(db, entities, now):
     sources = defaultdict(lambda: defaultdict(list))
     for entity in entities:
-        if entity.get("platform") != "generac_pwrcell" or entity.get("disabled_by") or domain(entity) != "sensor":
+        if entity.get("platform") != "generac_pwrcell" or excluded(entity) or private_entity(entity) or domain(entity) != "sensor":
             continue
         key = next((v for k, v in SOLAR_KEYS.items() if str(entity.get("unique_id") or "").endswith("_" + k)), None)
         if key and entity.get("device_id"):
@@ -221,14 +235,16 @@ def solar_snapshot(db, entities, now):
     return frame
 
 
-def lighting_snapshot(db, entities, circuits, disabled_devices):
+def lighting_snapshot(db, entities, circuits, blocked_devices):
     native = {e["entity_id"]: e for e in entities if domain(e) == "light"}
-    disabled = {e["entity_id"] for e in entities if e.get("disabled_by") or e.get("device_id") in disabled_devices}
+    disabled = {e["entity_id"] for e in entities if excluded(e) or private_entity(e) or e.get("device_id") in blocked_devices}
     recorded = {r[0] for r in db.execute("SELECT entity_id FROM states_meta WHERE entity_id GLOB 'light.*'")}
     candidates = sorted((native.keys() | recorded | circuits.keys()) - disabled)
     rows = []
     for entity_id in candidates:
-        state = db.execute(LATEST_ROW, (True, entity_id)).fetchone()
+        if sensitive_text(entity_id):
+            continue
+        state = db.execute(LATEST_ROW, (True, False, entity_id)).fetchone()
         if entity_id not in native and entity_id not in circuits and (not state or state[1] is None):
             continue  # An orphaned recorder metadata row does not establish a present light.
         valid = state and state[1] in {"on", "off", "unavailable", "unknown"}
@@ -256,11 +272,13 @@ def collect(config, aliases, circuits=None):
         db.execute("BEGIN")
         now = int(time.time())
         disabled_devices = {d["id"] for d in devices if d.get("disabled_by")}
-        solar = solar_snapshot(db, [e for e in all_entities if e.get("device_id") not in disabled_devices], now)
-        lights = lighting_snapshot(db, all_entities, circuits, disabled_devices)
+        private_devices = {d["id"] for d in devices if protected_device(d, linked[d["id"]])}
+        blocked_devices = disabled_devices | private_devices
+        solar = solar_snapshot(db, [e for e in all_entities if e.get("device_id") not in blocked_devices], now)
+        lights = lighting_snapshot(db, all_entities, circuits, blocked_devices)
         for device in sorted(devices, key=lambda d: (d.get("created_at") or "", d["id"])):
             entities = linked[device["id"]]
-            private = protected_device(device, entities)
+            private = device["id"] in private_devices
             category = family(device, entities)
             counters[category] += 1
             label = aliases.get(device["id"], f"{category} {counters[category]:02d}")
@@ -268,16 +286,16 @@ def collect(config, aliases, circuits=None):
             latest = {}
             if not device.get("disabled_by"):
                 for entity in entities:
-                    if entity.get("disabled_by"):
+                    if excluded(entity):
                         continue
                     spec = descriptor(entity, private)
-                    state = db.execute(LATEST_ROW, (spec is not None, entity["entity_id"])).fetchone()
+                    state = db.execute(LATEST_ROW, (spec is not None, bool(spec and len(spec) == 4), entity["entity_id"])).fetchone()
                     if not state:
                         statuses.add("unknown")
                         continue
-                    status, value, timestamp = state
+                    status, value, timestamp, unit = state
                     statuses.add(status)
-                    item = reading(spec, value, timestamp, entity.get("unit_of_measurement"))
+                    item = reading(spec, value, timestamp, unit)
                     if item and (item["kind"] not in latest or item["updated_at"] > latest[item["kind"]]["updated_at"]):
                         latest[item["kind"]] = item
             availability = ("disabled" if device.get("disabled_by") else

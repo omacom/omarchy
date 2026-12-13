@@ -21,7 +21,8 @@ class HomeAssistantInventoryTest(unittest.TestCase):
             db = sqlite3.connect(config / "home-assistant_v2.db")
             db.executescript("""
                 CREATE TABLE states_meta(metadata_id INTEGER PRIMARY KEY, entity_id TEXT UNIQUE);
-                CREATE TABLE states(state_id INTEGER PRIMARY KEY, metadata_id INTEGER, state TEXT, last_updated_ts REAL);
+                CREATE TABLE states(state_id INTEGER PRIMARY KEY, metadata_id INTEGER, state TEXT, last_updated_ts REAL, attributes_id INTEGER);
+                CREATE TABLE state_attributes(attributes_id INTEGER PRIMARY KEY, shared_attrs TEXT);
                 CREATE INDEX state_search ON states(metadata_id, last_updated_ts);
             """)
 
@@ -29,8 +30,9 @@ class HomeAssistantInventoryTest(unittest.TestCase):
                 key = len(entities) + 1
                 entities.append({"device_id": str(device), "entity_id": entity, **metadata})
                 db.execute("INSERT INTO states_meta VALUES (?,?)", (key, entity))
-                db.executemany("INSERT INTO states(metadata_id,state,last_updated_ts) VALUES (?,?,?)",
-                               ((key, value, ts) for value, ts in states))
+                db.execute("INSERT INTO state_attributes VALUES (?,?)", (key, json.dumps({"unit_of_measurement": metadata.get("unit_of_measurement")})))
+                db.executemany("INSERT INTO states(metadata_id,state,last_updated_ts,attributes_id) VALUES (?,?,?,?)",
+                               ((key, value, ts, key) for value, ts in states))
 
             add(1, "media_player.example", ("off", 100), ("playing", 150))
             add(1, "sensor.show_title", ("PRIVATE TITLE", 151))
@@ -45,11 +47,16 @@ class HomeAssistantInventoryTest(unittest.TestCase):
             add(5, "sensor.number", ("NaN", 200), original_device_class="battery", unit_of_measurement="%")
             add(6, "sensor.empty")
             add(7, "switch.disabled", ("on", 123))
+            next(e for e in entities if e["entity_id"] == "sensor.air")["unit_of_measurement"] = "°F"  # Registry drift; recorder row is °C.
+            add(4, "light.relay", ("on", 180))  # Protected device, including lighting panel.
+            add(1, "switch.hidden", ("on", 180), hidden_by="user")
+            add(1, "light.ordinary", ("on", 180), name="Garage light")
             db.commit()
             db.close()
             for file, key, items in (("core.device_registry", "devices", devices), ("core.entity_registry", "entities", entities)):
                 (storage / file).write_text(json.dumps({"data": {key: items}}))
-            result = ha_devices.collect(config, {"1": "Family TV"})
+            result = ha_devices.collect(config, {"1": "Family TV"}, {"switch.hidden": "Hidden circuit"})
+            self.assertEqual(result["lights"], [{"label": "Light 01", "state": "unavailable", "updated_at": 130}])
             rows = result["devices"]
             self.assertEqual(result["device_count"], len(devices))
             self.assertEqual([r["availability"] for r in rows],
@@ -107,6 +114,12 @@ class PowerAndLightingTest(unittest.TestCase):
         frame = ha_devices.solar_snapshot(self.db, self.entities, self.now)
         self.assertEqual((frame["charge"]["value"], frame["discharge"]["value"]), (0, 200))
         self.assertEqual(set(ha_devices.solar_snapshot(self.db, self.entities, self.now + 181)), {"soc"})
+
+    def test_excluded_solar_sources(self):
+        self.source("solar_power", "100", "W")["hidden_by"] = "user"
+        self.source("net_power", "120", "W")["entity_category"] = "config"
+        self.source("home_power", "220", "W")["name"] = "Garage load"
+        self.assertEqual(ha_devices.solar_snapshot(self.db, self.entities, self.now), {})
 
     def test_unknown_ambiguous_and_conflicting_sources(self):
         self.source("solar_power", "unavailable", "W")

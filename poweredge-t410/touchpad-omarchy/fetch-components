@@ -5,7 +5,7 @@ mkdir -p "$1"
 cd "$1"
 out=$PWD
 cache=${TOUCHPAD_CACHE:-$out/downloads}
-mkdir -p "$cache" lib
+mkdir -p "$cache" lib notices/{od-sender,wvkbd}
 download() {
   local url=$1 name=$2 hash=$3
   if [[ ! -f $cache/$name ]]; then
@@ -22,6 +22,7 @@ sender=od-sender-x86_64-unknown-linux-gnu
 download "https://github.com/peetzweg/opendisplay/releases/download/v1.33.0/$sender.tar.gz" sender.tar.gz 9d297854701e3a59051f4582b4d9bde82377399eda9b4856f46dee2b6f5a9215
 tar -xzf "$cache/sender.tar.gz" "$sender/od-sender" "$sender/LICENSE" "$sender/THIRD-PARTY-LICENSES.txt"
 cp "$sender/od-sender" od-sender
+cp "$sender"/{LICENSE,THIRD-PARTY-LICENSES.txt} notices/od-sender/
 
 download https://github.com/user-attachments/files/34879096/OpenDisplay-webOS-0.1.4-install.zip install.zip 93036f4c6fd00d96084996ffb863c56b29c4b0edd2b155f9c5b1badd6f8b0199
 ipk=com.codex.touchpad.opendisplay_0.1.4_armv7.ipk
@@ -33,6 +34,8 @@ download "https://codeload.github.com/jjsullivan5196/wvkbd/tar.gz/$revision" key
 tar -xf "$cache/keyboard.tar.gz"
 make -C "wvkbd-$revision" -j2 LAYOUT=deskintl wvkbd-deskintl
 cp "wvkbd-$revision/wvkbd-deskintl" .
+find "wvkbd-$revision" -maxdepth 1 -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cp -t notices/wvkbd/ -- {} +
+compgen -G 'notices/wvkbd/*' >/dev/null || { echo 'Missing wvkbd license' >&2; exit 1; }
 
 alpine=https://dl-cdn.alpinelinux.org/alpine/v3.22
 component() {

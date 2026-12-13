@@ -7,7 +7,7 @@ The service hook runs after each successful `t410-home-health.service` sample, n
 ## Install
 
 1. Install the [T410 health service and timer](https://github.com/smilidon/omarchy-t410/tree/quattro/poweredge-t410) and confirm that the service is writing `t410-health.json`. Install the TouchPad host to create its `touchdesk` group. The collector uses Python 3, systemd and POSIX ACL tools (`acl` on Arch). Install `ipmitool` and configure local IPMI for chassis watts.
-2. From this directory, run the installer as the account that owns the local Omarchy session. Pass the actual path to its readable health snapshot.
+2. From this directory, run the installer as the account that owns the local Omarchy session. Pass the actual path to its health snapshot. The restricted reader uses only the desktop account’s UID and primary group; access through a supplementary group alone is not sufficient.
 
    ```sh
    ./install /path/to/t410-health.json

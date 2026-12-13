@@ -18,9 +18,10 @@ python3 -c 'import ipaddress,sys; assert ipaddress.IPv4Address(sys.argv[1]) in i
 
 device_id=$(awk 'NF {print $2}' <<<"$devices")
 device=("$novacom" -d "$device_id")
-device_sh() { "${device[@]}" run file:///bin/sh; }
+source "$project/tablet/setup-common.bash"
+require_receiver_pin /etc/touchpad-omarchy/touchpad-receiver.pem
 # Private directories on the ext3 /var volume protect both the identity and executable.
-device_sh <<'SH'
+device_apply <<'SH'
 set -e
 test -r /var/local/touchdesk/tablet.conf
 umask 077
@@ -38,12 +39,14 @@ url="https://raw.githubusercontent.com/webOSArchive/webos-vpn-profiles/$revision
 curl --fail --location --retry 2 -o "$work/agent.ipk" "$url"
 printf '%s  %s\n' 1a1715118148f83838b53158e80cb7847f0283ce8b0de60df732a0f7db10d1a0 "$work/agent.ipk" | sha256sum -c -
 ar p "$work/agent.ipk" data.tar.gz | tar -xzO ./usr/palm/applications/org.webosarchive.tailscale/agent/tailscaled > "$work/tailscaled"
-if ! device_sh <<'SH'
-test -x /var/local/touchdesk/tailnet/tailscaled
+installed=$(device_apply <<'SH'
+if [ -x /var/local/touchdesk/tailnet/tailscaled ]; then echo yes; else echo no; fi
 SH
-then
+)
+[[ $installed == yes || $installed == no ]] || { echo 'Unexpected tablet binary state.' >&2; exit 1; }
+if [[ $installed == no ]]; then
   "${device[@]}" put file:///var/local/touchdesk/tailnet/tailscaled.new < "$work/tailscaled"
-  device_sh <<'SH'
+  device_apply <<'SH'
 set -e
 cd /var/local/touchdesk/tailnet
 chmod 700 tailscaled.new
@@ -54,9 +57,9 @@ fi
 
 printf '%s\n' "$sender" | "${device[@]}" put file:///var/local/touchdesk/tailnet/sender-ip
 "${device[@]}" put file:///var/local/touchdesk/tailnet/job.new < "$project/tablet/touchpad-tailnet.conf"
-device_sh <<'SH'
+device_apply <<'SH'
 set -e
-if status touchpad-tailnet 2>/dev/null | grep -q running; then stop touchpad-tailnet; fi
+if job_running touchpad-tailnet; then stop touchpad-tailnet; fi
 cp /var/local/touchdesk/tailnet/job.new /var/palm/event.d/.touchpad-tailnet-new
 mv /var/palm/event.d/.touchpad-tailnet-new /var/palm/event.d/touchpad-tailnet
 sleep 1
@@ -64,9 +67,11 @@ start touchpad-tailnet
 cd /var/local/touchdesk/tailnet
 i=0
 while [ ! -S control.sock ] && [ "$i" -lt 15 ]; do sleep 1; i=$((i+1)); done
+test -S control.sock
 ./tailscale --socket=/var/local/touchdesk/tailnet/control.sock up --hostname=hp-touchpad --accept-routes=false --accept-dns=false --netfilter-mode=off --timeout=10m
 SH
-address=$(device_sh <<'SH'
+address=$(device_apply <<'SH'
+job_running touchpad-tailnet
 /var/local/touchdesk/tailnet/tailscale --socket=/var/local/touchdesk/tailnet/control.sock ip -4
 SH
 )
@@ -77,3 +82,4 @@ printf 'TABLET_TAILNET_ADDRESS=%s\n' "$address" >> "$work/host.env"
 sudo install -m 0644 "$work/host.env" /etc/touchpad-omarchy/host.env.new
 sudo mv /etc/touchpad-omarchy/host.env.new /etc/touchpad-omarchy/host.env
 sudo systemctl restart touchpad-omarchy
+sudo systemctl is-active --quiet touchpad-omarchy

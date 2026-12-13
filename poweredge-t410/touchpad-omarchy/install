@@ -38,23 +38,21 @@ listing=$("$novacom" -l)
 mapfile -t ids < <(awk '$3 == "usb" && $4 == "topaz-linux" { print $2 }' <<<"$listing")
 (( ${#ids[@]} == 1 )) || fail "Connect exactly one booted HP TouchPad in Developer Mode with its USB cable."
 device=("$novacom" -d "${ids[0]}")
-device_sh() { "${device[@]}" run file:///bin/sh; }
 device_put() { "${device[@]}" put "file://$2" < "$1"; }
-# These novacom versions do not consistently propagate a remote shell exit code.
-device_apply() {
-  local result
-  result=$({ printf 'set -e\n'; cat; printf '\nprintf "TOUCHDESK_DONE\\n"\n'; } | device_sh)
-  [[ $result == *TOUCHDESK_DONE ]] || fail "A tablet setup command failed: $result"
-}
+source "$src/tablet/setup-common.bash"
+conf=/etc/touchpad-omarchy
+if [[ -e $conf/touchpad-receiver.pem || -L $conf/touchpad-receiver.pem ]]; then
+  require_receiver_pin "$conf/touchpad-receiver.pem"
+fi
 ipv4() {
   python3 -c 'import ipaddress,sys; a=ipaddress.IPv4Address(sys.argv[1]); assert not(a.is_loopback or a.is_multicast or a.is_unspecified); print(a)' "$1"
 }
 tablet=${1:-}
 if [[ -z $tablet ]]; then
-  tablet=$(printf '%s\n' "ifconfig eth0" | device_sh | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p')
+  tablet=$(printf '%s\n' "ifconfig eth0" | device_apply | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p')
 fi
 tablet=$(ipv4 "$tablet") || fail "Supply the tablet's Wi-Fi IPv4 address as the first argument."
-clock=$(printf '%s\n' 'date +%s' | device_sh)
+clock=$(printf '%s\n' 'date +%s' | device_apply)
 [[ $clock =~ ^[0-9]+$ ]] || fail "Unable to read the tablet clock."
 delta=$(( $(date +%s) - clock ))
 (( delta >= -300 && delta <= 300 )) || fail "Set the tablet date and time within five minutes of the host before pairing."
@@ -68,7 +66,6 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 "$src/fetch-components" "$work/build"
 account=touchdesk
-conf=/etc/touchpad-omarchy
 base=/usr/local/lib/touchpad-omarchy
 if ! getent passwd "$account" >/dev/null; then
   sudo useradd --system --user-group --create-home --home-dir /var/lib/touchdesk --shell /bin/bash "$account"
@@ -167,7 +164,7 @@ device_apply <<'SH'
 cd /var/local/touchdesk
 mkdir -p .install/lib lib
 (cd .install/lib && tar xf ../libs.tar)
-if status touchpad-omarchy 2>/dev/null | grep -q '(start) running'; then stop touchpad-omarchy; fi
+if job_running touchpad-omarchy; then stop touchpad-omarchy; fi
 for f in .install/lib/*; do mv "$f" lib/; done
 mv .install/host-ip host-ip
 mv .install/tablet.conf tablet.conf
@@ -178,14 +175,20 @@ rm -f .install/libs.tar
 i=0
 until status touchpad-omarchy >/dev/null 2>&1; do i=$((i+1)); [ "$i" -lt 10 ]; sleep 1; done
 start touchpad-omarchy
+job_running touchpad-omarchy
 SH
-installed=$(printf '%s\n' 'cat /media/cryptofs/apps/usr/palm/applications/com.codex.touchpad.opendisplay/appinfo.json 2>/dev/null || echo "{}"' | device_sh)
+installed=$(printf '%s\n' 'cat /media/cryptofs/apps/usr/palm/applications/com.codex.touchpad.opendisplay/appinfo.json 2>/dev/null || echo "{}"' | device_apply)
 version=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("version", ""))' <<<"$installed")
 if [[ $version != "0.1.4" ]]; then
   "$palm_install" -d "${ids[0]}" "$work/build/com.codex.touchpad.opendisplay_0.1.4_armv7.ipk"
 fi
 "$palm_launch" -d "${ids[0]}" com.codex.touchpad.opendisplay
 
+for component in od-sender wvkbd; do
+  notices=/usr/local/share/licenses/touchpad-omarchy/$component
+  sudo install -d -m 755 "$notices"
+  sudo install -m 644 "$work/build/notices/$component/"* "$notices/"
+done
 sudo install -d -m 755 /usr/local/share/touchpad-omarchy/lcars
 sudo install -m 644 "$src"/lcars/art/*.png /usr/local/share/touchpad-omarchy/lcars/
 sudo install -m 644 "$src"/host/{lcars_status.py,lcars_panel.py} "$base/"
