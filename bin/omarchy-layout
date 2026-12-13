@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 
 
 def query(kind):
@@ -79,7 +80,9 @@ def restore(saved):
         continue
     if ws != window["workspace"]:
       dispatch("move", f'workspace = "{ws}", follow = false')
-      # The destination workspace can change the window's floating mode.
+      # workspace-modes.lua defers the destination's floating policy by 1 ms.
+      # Let the compositor run that callback before reading the window back.
+      time.sleep(0.01)
       window = next((w for w in windows(monitors) if w["address"] == address), None)
       if not window or window["workspace"] != ws or window["output"] != monitor["name"]:
         continue
