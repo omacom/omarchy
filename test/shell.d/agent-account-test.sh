@@ -703,7 +703,7 @@ printf 'cn\n' >"$test_tmp/region-cn"
 printf 'global\n' >"$test_tmp/region-global"
 
 : >"$test_tmp/minimax-opencode"
-if OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$minimax_bin:$PATH" \
+if env -u MINIMAX_REGION OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$minimax_bin:$PATH" \
   omarchy-agent-account-add --events minimax <<<"mm_cn_bad" >"$test_tmp/minimax-cn-bad" 2>&1 ||
   [[ -s $test_tmp/minimax-opencode ]] ||
   ! grep -qx "@@omarchy error MiniMax didn't accept that key." "$test_tmp/minimax-cn-bad"; then
@@ -711,7 +711,7 @@ if OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$minimax_bin:$PATH" \
 fi
 
 : >"$test_tmp/minimax-opencode"
-OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$minimax_bin:$PATH" \
+env -u MINIMAX_REGION OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$minimax_bin:$PATH" \
   omarchy-agent-account-add --events minimax <<<"mm_cn_good" >"$test_tmp/minimax-cn-good" ||
   fail "a valid MiniMax China key signs in on the China edition" "$(cat "$test_tmp/minimax-cn-good")"
 grep -qx "auth import minimax-cn-coding-plan mm_cn_good" "$test_tmp/minimax-opencode" &&
@@ -719,7 +719,7 @@ grep -qx "auth import minimax-cn-coding-plan mm_cn_good" "$test_tmp/minimax-open
   fail "a MiniMax China key imports under minimax-cn-coding-plan" "$(cat "$test_tmp/minimax-opencode")"
 
 : >"$test_tmp/minimax-opencode"
-OMARCHY_REGION_FILE="$test_tmp/region-global" PATH="$minimax_bin:$PATH" \
+env -u MINIMAX_REGION OMARCHY_REGION_FILE="$test_tmp/region-global" PATH="$minimax_bin:$PATH" \
   omarchy-agent-account-add --events minimax <<<"mm_global_good" >"$test_tmp/minimax-global-good" ||
   fail "a valid global MiniMax key still signs in" "$(cat "$test_tmp/minimax-global-good")"
 grep -qx "auth import minimax mm_global_good" "$test_tmp/minimax-opencode" &&

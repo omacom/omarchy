@@ -387,11 +387,19 @@ if [[ -n $provider ]]; then
   case $provider in
   fireworks) provider_candidates=(fireworks-ai) ;;
   minimax)
-    if [[ ${MINIMAX_REGION:-} == "cn" ]] || { [[ -z ${MINIMAX_REGION:-} ]] && omarchy-region-cn; }; then
-      provider_candidates=(minimax-cn-coding-plan minimax-cn minimax-coding-plan minimax)
-    else
-      provider_candidates=(minimax-coding-plan minimax minimax-cn-coding-plan minimax-cn)
-    fi
+    opencode_provider=$(omarchy-agent-usage-minimax --opencode-provider 2>/dev/null || true)
+    case $opencode_provider in
+    minimax | minimax-cn | minimax-coding-plan | minimax-cn-coding-plan)
+      provider_candidates=("$opencode_provider")
+      ;;
+    *)
+      if [[ ${MINIMAX_REGION:-} == "cn" ]] || { [[ -z ${MINIMAX_REGION:-} ]] && omarchy-region-cn; }; then
+        provider_candidates=(minimax-cn-coding-plan minimax-cn minimax-coding-plan minimax)
+      else
+        provider_candidates=(minimax-coding-plan minimax minimax-cn-coding-plan minimax-cn)
+      fi
+      ;;
+    esac
     ;;
   *) provider_candidates=("$provider") ;;
   esac

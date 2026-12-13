@@ -187,7 +187,7 @@ def opencode_minimax_credential(providers: tuple[str, ...]) -> tuple[str, str]:
         f" WHERE active = 1 AND integration_id IN ({placeholders})",
         providers,
       ).fetchall()
-  except sqlite3.Error:
+  except (sqlite3.Error, OSError):
     return "", ""
 
   region = os.environ.get("MINIMAX_REGION", "").strip().lower()
@@ -216,6 +216,15 @@ def opencode_minimax_credential(providers: tuple[str, ...]) -> tuple[str, str]:
   return "", ""
 
 
+def opencode_credential(providers: tuple[str, ...] | None = None) -> tuple[str, str]:
+  """(key, provider) for the OpenCode MiniMax integration the collector reads."""
+  ordered = ordered_providers() if providers is None else providers
+  api_key, provider = opencode_minimax_credential(ordered)
+  if api_key:
+    return api_key, provider
+  return saved_key(data_home() / "opencode" / "auth.json", ordered)
+
+
 def credentials() -> tuple[str, str]:
   """(key, host). A key only answers on its own region's host, so the host
   follows wherever the key came from: mmx's region applies to mmx's key
@@ -233,10 +242,10 @@ def credentials() -> tuple[str, str]:
   # provider's key only answers on the China host. opencode keeps a key it's
   # given in its database.
   providers = ordered_providers()
-  api_key, provider = opencode_minimax_credential(providers)
+  api_key, provider = opencode_credential(providers)
   if api_key:
     return api_key, override or (CN_BASE_URL if provider.startswith("minimax-cn") else DEFAULT_BASE_URL)
-  for path in (data_home() / "opencode" / "auth.json", pi_agent_dir() / "auth.json", Path.home() / ".omp" / "agent" / "auth.json"):
+  for path in (pi_agent_dir() / "auth.json", Path.home() / ".omp" / "agent" / "auth.json"):
     # Only the provider ids MiniMax bills: a key saved under any other
     # name belongs to a gateway, and is never sent to MiniMax.
     api_key, provider = saved_key(path, providers)
@@ -512,7 +521,14 @@ def main() -> int:
   parser.add_argument("--force", action="store_true")
   parser.add_argument("--limits-only", action="store_true")
   parser.add_argument("--base-url")
+  parser.add_argument("--opencode-provider", action="store_true")
   args = parser.parse_args()
+
+  if args.opencode_provider:
+    _, provider = opencode_credential()
+    if provider:
+      print(provider)
+    return 0
 
   try:
     stats = cached_local_stats(scan_max_age(args.force, args.limits_only))
