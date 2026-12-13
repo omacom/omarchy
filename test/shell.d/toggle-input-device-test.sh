@@ -9,6 +9,9 @@ require_command lua
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
+# Reload the config without reading the live Hyprland session's monitor holds.
+export XDG_RUNTIME_DIR="$tmpdir"
+
 stub_dir="$tmpdir/bin"
 home_dir="$tmpdir/home"
 xdg_decoy="$tmpdir/xdg-decoy"
