@@ -6,13 +6,13 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command lua
 
-launch_output=$(OMARCHY_PATH="$ROOT" lua <<'LUA'
+launch_output=$(OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 hl = {}
 require("default.hypr.helpers")
 print(o.launch("foot"))
 print(o.launch("[workspace 4 silent] foot"))
-print(o.launch("[float] kitty --class notes"))
+print(o.launch("  [float]kitty --class notes"))
 LUA
 ) || fail "o.launch can be evaluated"
 
@@ -20,13 +20,13 @@ expected=$'omarchy-launch-app -- foot\n[workspace 4 silent] omarchy-launch-app -
 [[ $launch_output == "$expected" ]] || fail "o.launch keeps Hyprland exec-rule brackets outside omarchy-launch-app" "$launch_output"
 pass "o.launch keeps Hyprland exec-rule brackets outside omarchy-launch-app"
 
-sole_output=$(OMARCHY_PATH="$ROOT" lua <<'LUA'
+sole_output=$(OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 hl = {}
 require("default.hypr.helpers")
 print(o.launch_sole("foot", "foot"))
 print(o.launch_sole("foot", "[workspace 4 silent] foot"))
-print(o.launch_sole("notes", "[float] kitty --class notes"))
+print(o.launch_sole("notes", "  [float]kitty --class notes"))
 LUA
 ) || fail "o.launch_sole can be evaluated"
 
@@ -91,8 +91,8 @@ grep -F 'dispatch hl.dsp.exec_cmd("[workspace 4 silent] omarchy-launch-app -- fo
 grep -E '^dispatch exec ' "$hypr_log" >/dev/null && fail "rule-prefixed focus launch does not also use the legacy exec dispatcher" "$(<"$hypr_log")"
 pass "rule-prefixed focus launch opens through Hyprland exec"
 
-run_focus_launch '[]' notes '[float] omarchy-launch-app -- kitty --class notes'
-grep -F 'dispatch hl.dsp.exec_cmd("[float] omarchy-launch-app -- kitty --class notes")' "$hypr_log" >/dev/null ||
+run_focus_launch '[]' notes '  [float]omarchy-launch-app -- kitty --class notes'
+grep -F 'dispatch hl.dsp.exec_cmd("  [float]omarchy-launch-app -- kitty --class notes")' "$hypr_log" >/dev/null ||
   fail "a float exec rule still reaches Hyprland" "$(<"$hypr_log")"
 pass "a float exec rule still reaches Hyprland"
 
