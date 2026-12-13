@@ -501,6 +501,33 @@ assertEqual(
   '/home/dhh/.config/omarchy/bar/modules/local.weather.qml',
   'bar builds default custom module paths'
 )
+
+// Free layout maps duplicate widget ids to distinct stable keys, clamps drop
+// ratios, avoids overlaps, keeps zero-width widgets at their own ratio, and
+// pins a center-locked widget dead center while neighbors pack around it.
+const freeMap = bar.freeWidgetKeys({
+  sections: { left: ['a', 'b'], centerBegin: [], center: ['c'], centerEnd: [], right: ['d'], tray: ['e'] },
+  entries: {
+    a: { id: 'omarchy.clock' },
+    b: { id: 'custom.sep' },
+    c: { id: 'custom.sep' },
+    d: { id: 'omarchy.tray' },
+    e: { id: 'omarchy.audio' }
+  }
+})
+assertDeepEqual(freeMap.toStable, { a: 'omarchy.clock', b: 'custom.sep#0', c: 'custom.sep#1', d: 'omarchy.tray' }, 'freeWidgetKeys assigns stable keys across bar sections and skips tray section widgets')
+assertEqual(bar.freeDropRatio(8, 40, 1000, 8), 0, 'freeDropRatio clamps start edge to 0')
+assertEqual(bar.freeDropRatio(952, 40, 1000, 8), 1, 'freeDropRatio clamps end edge to 1')
+const freeSolved = bar.resolveFreePositions([
+  { key: 'leftA', size: 40, ratio: 0.5, order: 0 },
+  { key: 'centerLock', size: 100, ratio: 0.1, order: 1 },
+  { key: 'rightA', size: 40, ratio: 0.5, order: 2 },
+  { key: 'hiddenA', size: 0, ratio: 0.0, order: 3 }
+], 1000, 8, 4, 'rightA', 'centerLock')
+assertEqual(freeSolved.centerLock, 450, 'centerLockKey pins the locked item to exact bar center')
+assert(freeSolved.leftA + 40 + 4 <= freeSolved.centerLock, 'left neighbour yields around exact center lock')
+assert(freeSolved.rightA >= freeSolved.centerLock + 100 + 4, 'right neighbour yields around exact center lock')
+assertEqual(freeSolved.hiddenA, 8, 'zero-width hidden widgets keep their own resolved ratio without colliding')
 JS
 
 put_tmp=$(mktemp -d)
