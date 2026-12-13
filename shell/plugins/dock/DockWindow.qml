@@ -467,15 +467,9 @@ PanelWindow {
     // in says nothing about where either went.
     readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
     property real tuck: 0
-    // The workspace the dock has been placed on. It follows a switch only
-    // once everything the switch changes has settled, so whatever comes of
-    // the switch finds the two apart, in whichever order the bindings update.
-    property int tuckWorkspace: -1
-    // Whether the dock was there to slide from. It follows `present` only
-    // once the change has settled, so a dock coming back from `off` finds it
-    // still false and takes its place at once, in whichever order its
-    // visibility and its tuck update.
-    property bool tuckPresent: false
+    // The last settled workspace where the dock was present, or null while off.
+    // Settle after bindings update so a remap or workspace switch snaps into place.
+    property var tuckWorkspace: null
 
     // Under a fullscreen window the dock is out of sight and stays where it
     // was on the workspace before. The compositor brings a layer it hid back
@@ -485,7 +479,7 @@ PanelWindow {
     function placeTuck() {
       if (window.covered()) return
       tuckMotion.stop()
-      if (window.present && tuckPresent && tuckWorkspace === window.workspaceId) {
+      if (window.present && tuckWorkspace === window.workspaceId) {
         tuckMotion.to = tuckTarget
         tuckMotion.start()
       } else {
@@ -500,24 +494,19 @@ PanelWindow {
     }
 
     function settleWorkspace() {
-      tuckWorkspace = window.workspaceId
-    }
-
-    function settlePresence() {
-      tuckPresent = window.present
+      tuckWorkspace = window.present ? window.workspaceId : null
     }
 
     onTuckTargetChanged: placeTuck()
     Component.onCompleted: {
       settleWorkspace()
-      settlePresence()
       tuck = tuckTarget
     }
 
     Connections {
       target: window
       function onWorkspaceIdChanged() { Qt.callLater(body.settleWorkspace) }
-      function onPresentChanged() { Qt.callLater(body.settlePresence) }
+      function onPresentChanged() { Qt.callLater(body.settleWorkspace) }
       function onShownChanged() { body.catchUpTuck() }
     }
 
