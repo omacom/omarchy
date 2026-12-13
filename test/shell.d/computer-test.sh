@@ -27,7 +27,7 @@ omarchy-computer-controls --limit -5 >/dev/null 2>&1 || status=$?
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer
-from omarchy_computer.errors import NotFound, Usage
+from omarchy_computer.errors import ComputerError, NotFound, Usage
 
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
@@ -98,6 +98,78 @@ for secret in ("Password", "Passkey", "One-time code", "PIN", "Card number", "Ve
 for plain in ("Search", "Spinning", "Passenger name", "Pinned notes"):
   assert not a11y._secret(Node(plain), "entry"), plain
 assert a11y._secret(Node("Anything"), "password text")
+
+# Fake accessibility trees for the checks that keep a press from landing on the wrong thing.
+class Tree:
+  def __init__(self, role, name="", *children, text=None):
+    self.role, self.name, self.children, self.text = role, name, list(children), text
+  def get_role_name(self): return self.role
+  def get_name(self): return self.name
+  def get_description(self): return ""
+  def get_child_count(self): return len(self.children)
+  def get_child_at_index(self, i): return self.children[i]
+  def get_interfaces(self): return ["Text", "EditableText"] if self.text is not None else []
+  def get_state_set(self):
+    return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE)})()
+
+real_target, real_find = a11y.Target, hypr.find
+
+def fake_target(frame, title="Fake"):
+  t = object.__new__(real_target)
+  t.window = {"address": "0xf", "class": "fake", "title": title, "visible": False, "pid": 1}
+  t.frame, t.frame_index, t.origin, t.complete = frame, 0, (0, 0), True
+  return t
+
+hypr.find = lambda query, *rest: {"address": "0xf"}
+
+# A name is pressed only when the whole window was searched, so an unseen twin cannot exist.
+frame = Tree("frame", "Fake", Tree("push button", "Delete"), Tree("push button", "Keep"))
+a11y.Target = lambda w: fake_target(frame)
+assert a11y._from_name("Delete", "fake", None)[1] is frame.children[0]
+a11y.MAX_NODES = 2
+try:
+  a11y._from_name("Delete", "fake", None)
+  raise AssertionError("a name found by an incomplete search should be refused")
+except NotFound as e:
+  assert "too large" in str(e)
+a11y.MAX_NODES = 6000
+
+# A row with no name is recorded by the text inside it, however deep, so swapped rows are noticed.
+def row(who):
+  return Tree("table row", "", Tree("table cell", ""), Tree("table cell", "", Tree("static", who)), Tree("push button", "Delete"))
+table = Tree("frame", "Fake", Tree("table", "", row("Alice"), row("Bob")))
+t = fake_target(table)
+saved = {path: trail for path, node, role, trail in t.walk(trails=True) if node.name == "Delete"}
+assert len(set(map(tuple, saved.values()))) == 2, saved
+first = next(iter(saved))
+assert t.resolve(first)[1] == list(saved[first])
+table.children[0].children.reverse()
+assert t.resolve(first)[1] != list(saved[first]), "a swapped row should change the trail"
+
+# A fill is read back whole: a field that keeps only part of the text fails the press.
+class FakeAtspi:
+  StateType = St
+  class EditableText:
+    @staticmethod
+    def set_text_contents(node, text):
+      node.text = text[: node.keeps]
+      return True
+  class Text:
+    get_character_count = staticmethod(lambda node: len(node.text))
+    get_text = staticmethod(lambda node, start, end: node.text[start:end])
+real_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+field = Tree("entry", "Note", text="")
+form = Tree("frame", "Fake", field)
+a11y.Target = lambda w: fake_target(form)
+field.keeps = 1000
+assert a11y.press("Note", "fake", text="x" * 300)["via"] == "accessibility"
+field.keeps = 200
+try:
+  a11y.press("Note", "fake", text="x" * 300)
+  raise AssertionError("a fill the field cut short should fail")
+except ComputerError as e:
+  assert "not the text given" in str(e)
+a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
 
 # A second layout adds only what the first lacks, on its own group.
 ru_us = xkb.compile_names({"layout": "ru,us"})
