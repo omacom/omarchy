@@ -3876,6 +3876,11 @@ Item {
 
   function openFreeTrayMenu(item, anchorItem, mouse) {
     if (!item) return
+    // Like Tray.openTrayMenu, let apps without a D-Bus menu draw their own.
+    if (!item.hasMenu) {
+      Util.execArgv(["omarchy-tray-context-menu", item.id])
+      return
+    }
     if (!item.menu) {
       if (anchorItem && anchorItem.QsWindow) {
         var point = anchorItem.QsWindow.contentItem.mapFromItem(anchorItem, mouse.x, mouse.y)
