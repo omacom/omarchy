@@ -384,6 +384,107 @@ ac_sleep_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR
 ! grep -q '^sleep_duration'$'\t' <<<"$ac_sleep_out" || fail "AC-plugged sleep is not reported as battery drain" "$ac_sleep_out"
 pass "omarchy-sleep-stats tracks battery drain, clamps wrapped S0ix, and ignores AC sleep"
 
+# AMD amd_pmc/s0ix_stats reports per-cycle residency (not cumulative) alongside
+# S0ix Exit Time. Verify first sleep, longer-after-shorter, shorter-after-longer,
+# and unchanged S0ix Exit Time (failed S0ix entry), plus Intel pmc_core deltas.
+mkdir -p "$hwdb_dir/amd_pmc" "$hwdb_dir/pmc_core" "$hwdb_dir/no-suspend-stats" "$hwdb_dir/no-cpuidle"
+printf '0\n' >"$hwdb_dir/power/ACAD/online"
+
+amd_sleep_env=(
+  OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power"
+  OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run"
+  OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state"
+  OMARCHY_SUSPEND_STATS_PATH="$hwdb_dir/no-suspend-stats"
+  OMARCHY_CPUIDLE_PATH="$hwdb_dir/no-cpuidle"
+  OMARCHY_MEM_SLEEP_PATH="$hwdb_dir/mem_sleep"
+  OMARCHY_UPTIME_PATH="$hwdb_dir/uptime"
+  OMARCHY_PMC_DEBUG_PATH="$hwdb_dir/no-pmc"
+  OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/amd_pmc"
+)
+
+write_amd_s0ix_stats() {
+  cat >"$hwdb_dir/amd_pmc/s0ix_stats" <<EOF
+=== S0ix statistics ===
+S0ix Entry Time: $1
+S0ix Exit Time: $2
+Residency Time: $3
+EOF
+}
+
+# 1st sleep: 1h @ 97% S0ix from fresh-boot zeros.
+printf '20000.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4600000\n' >"$hwdb_dir/power/BAT1/charge_now"
+write_amd_s0ix_stats 0 0 0
+env "${amd_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '23600.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4550000\n' >"$hwdb_dir/power/BAT1/charge_now"
+write_amd_s0ix_stats 1000000000 168616000000 3492000000
+env "${amd_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+amd_first_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t97%' <<<"$amd_first_out" >/dev/null || fail "AMD first s2idle sleep reports 97% S0ix" "$amd_first_out"
+
+# 2nd sleep: longer 2h @ 97% after 1h sleep must report 97%, not 49%.
+env "${amd_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '30800.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4450000\n' >"$hwdb_dir/power/BAT1/charge_now"
+write_amd_s0ix_stats 200000000000 535232000000 6984000000
+env "${amd_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+amd_longer_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t97%' <<<"$amd_longer_out" >/dev/null || fail "AMD longer sleep after shorter sleep uses per-cycle residency" "$amd_longer_out"
+
+# 3rd sleep: shorter 1h @ 97% after 2h sleep must report 97%, not drop sleep_s0ix.
+env "${amd_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '34400.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4400000\n' >"$hwdb_dir/power/BAT1/charge_now"
+write_amd_s0ix_stats 600000000000 767616000000 3492000000
+env "${amd_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+amd_shorter_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t97%' <<<"$amd_shorter_out" >/dev/null || fail "AMD shorter sleep after longer sleep uses per-cycle residency" "$amd_shorter_out"
+
+# 4th sleep: unchanged S0ix Exit Time (failed to enter S0ix) must report 0%
+# instead of reusing the prior cycle's residency or falling back to LPI.
+printf '10000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+amd_stale_env=(
+  OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power"
+  OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run"
+  OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state"
+  OMARCHY_SUSPEND_STATS_PATH="$hwdb_dir/no-suspend-stats"
+  OMARCHY_CPUIDLE_PATH="$hwdb_dir/cpuidle"
+  OMARCHY_MEM_SLEEP_PATH="$hwdb_dir/mem_sleep"
+  OMARCHY_UPTIME_PATH="$hwdb_dir/uptime"
+  OMARCHY_PMC_DEBUG_PATH="$hwdb_dir/no-pmc"
+  OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/amd_pmc"
+)
+env "${amd_stale_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '38000.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4350000\n' >"$hwdb_dir/power/BAT1/charge_now"
+printf '3430000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+env "${amd_stale_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+amd_stale_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t0%' <<<"$amd_stale_out" >/dev/null || fail "AMD unchanged S0ix Exit Time reports 0% instead of stale residency or LPI" "$amd_stale_out"
+
+# Intel pmc_core/slp_s0_residency_usec remains cumulative and subtracts pre from post.
+intel_sleep_env=(
+  OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power"
+  OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run"
+  OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state"
+  OMARCHY_SUSPEND_STATS_PATH="$hwdb_dir/no-suspend-stats"
+  OMARCHY_CPUIDLE_PATH="$hwdb_dir/no-cpuidle"
+  OMARCHY_MEM_SLEEP_PATH="$hwdb_dir/mem_sleep"
+  OMARCHY_UPTIME_PATH="$hwdb_dir/uptime"
+  OMARCHY_PMC_DEBUG_PATH="$hwdb_dir/pmc_core"
+  OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/no-amd"
+)
+printf '1000000000\n' >"$hwdb_dir/pmc_core/slp_s0_residency_usec"
+env "${intel_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '41600.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4300000\n' >"$hwdb_dir/power/BAT1/charge_now"
+printf '4420000000\n' >"$hwdb_dir/pmc_core/slp_s0_residency_usec"
+env "${intel_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+intel_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t95%' <<<"$intel_out" >/dev/null || fail "Intel pmc_core cumulative counter computes per-sleep delta" "$intel_out"
+pass "omarchy-sleep-stats handles per-cycle AMD s0ix_stats and cumulative Intel pmc_core"
+
 # omarchy-battery-limit CLI transitions (on/off/once/toggle/status) via stubbed busctl.
 printf 'false\n' >"$hwdb_dir/upower-enabled"
 cat >"$hwdb_dir/bin/busctl" <<STUB
