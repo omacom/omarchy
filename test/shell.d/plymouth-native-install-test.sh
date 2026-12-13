@@ -637,3 +637,117 @@ timeout 1 env "${env_common[@]}" INSTALLER="$installer" OMARCHY_PLYMOUTH_LOCK_FD
 exec {independent_lock}>&-
 exec {held_lock}>&-
 pass "shared Plymouth lock permits only a validated inherited open file description"
+
+cat >"$tmp/bin/lsinitcpio-fail" <<'SH'
+#!/bin/bash
+cat <<EOF
+usr/share/plymouth/themes/omarchy/omarchy.plymouth
+usr/share/plymouth/themes/omarchy/omarchy.script
+usr/share/plymouth/themes/omarchy/logo.png
+usr/lib/libc.so.6
+EOF
+SH
+chmod +x "$tmp/bin/lsinitcpio-fail"
+
+# On Limine, limine.conf hashes every UKI. When a native rebuild rewrites
+# limine.conf, verification rejects the new UKI, and the recovery rebuild fails
+# before rewriting the menu, rollback must restore both the old UKI and the old
+# limine.conf so the next boot does not fail a Limine hash check.
+limine_root="$tmp/limine-rollback-root"
+cp -a "$root" "$limine_root"
+printf 'old-uki\n' >"$limine_root/boot/EFI/Linux/omarchy_linux.efi"
+printf 'image_path: boot():/EFI/Linux/omarchy_linux.efi#oldhash\n' >"$limine_root/boot/limine.conf"
+printf spinner >"$tmp/limine-current-theme"
+: >"$tmp/limine-log"
+rm -f "$tmp/limine-rebuild-count"
+cat >"$tmp/bin/limine-rollback-rebuild" <<'SH'
+#!/bin/bash
+set -euo pipefail
+count=0
+[[ -f ${TEST_REBUILD_COUNT:?} ]] && count=$(<"$TEST_REBUILD_COUNT")
+echo $((count + 1)) >"$TEST_REBUILD_COUNT"
+if (( count == 0 )); then
+  printf 'uki-bad:%s\n' "$(cat "${TEST_CURRENT_THEME:?}")" >"${TEST_ROOT:?}/boot/EFI/Linux/omarchy_linux.efi"
+  printf 'image_path: boot():/EFI/Linux/omarchy_linux.efi#newhash\n' >"${TEST_ROOT:?}/boot/limine.conf"
+  exit 0
+fi
+printf 'partial-corrupt\n' >"${TEST_ROOT:?}/boot/EFI/Linux/omarchy_linux.efi"
+exit 1
+SH
+chmod +x "$tmp/bin/limine-rollback-rebuild"
+limine_env=(
+  "${env_common[@]}"
+  OMARCHY_PLYMOUTH_TEST_ROOT="$limine_root"
+  OMARCHY_PLYMOUTH_REBUILD_COMMAND="$tmp/bin/limine-rollback-rebuild"
+  OMARCHY_LSINITCPIO="$tmp/bin/lsinitcpio-fail"
+  OMARCHY_PLYMOUTH_TEST_DEPENDENCIES=/usr/lib/libc.so.6
+  TEST_ROOT="$limine_root"
+  TEST_CURRENT_THEME="$tmp/limine-current-theme"
+  TEST_LOG="$tmp/limine-log"
+  TEST_REBUILD_COUNT="$tmp/limine-rebuild-count"
+)
+if env "${limine_env[@]}" "$installer" --module "$module_source" >"$tmp/out" 2>"$tmp/err"; then
+  fail "Limine verification failure with failed recovery rebuild reports failure"
+fi
+[[ $(<"$tmp/limine-rebuild-count") == 2 ]] ||
+  fail "Limine rollback ran both native rebuild and recovery rebuild" "$(cat "$tmp/err")"
+[[ $(<"$limine_root/boot/EFI/Linux/omarchy_linux.efi") == "old-uki" ]] ||
+  fail "Limine rollback restores the original UKI"
+[[ $(<"$limine_root/boot/limine.conf") == "image_path: boot():/EFI/Linux/omarchy_linux.efi#oldhash" ]] ||
+  fail "Limine rollback restores limine.conf with the original UKI hash" "$(cat "$limine_root/boot/limine.conf")"
+pass "Limine rollback restores limine.conf alongside restored UKIs"
+
+# On Apple Silicon Macs booting Limine with the ESP mounted at /boot/efi, the
+# installer must resolve /boot/efi/EFI/Linux and /boot/efi/limine.conf instead
+# of falling through to classic preset images under /boot.
+mac_root="$tmp/mac-esp-root"
+cp -a "$root" "$mac_root"
+rm -rf "$mac_root/boot/EFI" "$mac_root/boot/limine.conf"
+mkdir -p "$mac_root/boot/efi/EFI/Linux" "$mac_root/etc/mkinitcpio.d"
+cat >"$mac_root/etc/mkinitcpio.d/linux-aurora.preset" <<'PRESET'
+PRESETS=('default')
+default_image="/boot/initramfs-linux-aurora.img"
+PRESET
+printf 'untouched-classic\n' >"$mac_root/boot/initramfs-linux-aurora.img"
+printf 'old-mac-uki\n' >"$mac_root/boot/efi/EFI/Linux/omarchy_linux-aurora.efi"
+printf 'image_path: boot():/EFI/Linux/omarchy_linux-aurora.efi#oldmachash\n' >"$mac_root/boot/efi/limine.conf"
+printf spinner >"$tmp/mac-current-theme"
+: >"$tmp/mac-log"
+rm -f "$tmp/mac-rebuild-count"
+cat >"$tmp/bin/mac-esp-rebuild" <<'SH'
+#!/bin/bash
+set -euo pipefail
+count=0
+[[ -f ${TEST_REBUILD_COUNT:?} ]] && count=$(<"$TEST_REBUILD_COUNT")
+echo $((count + 1)) >"$TEST_REBUILD_COUNT"
+if (( count == 0 )); then
+  printf 'mac-uki:%s\n' "$(cat "${TEST_CURRENT_THEME:?}")" >"${TEST_ROOT:?}/boot/efi/EFI/Linux/omarchy_linux-aurora.efi"
+  printf 'image_path: boot():/EFI/Linux/omarchy_linux-aurora.efi#newmachash\n' >"${TEST_ROOT:?}/boot/efi/limine.conf"
+  exit 0
+fi
+exit 1
+SH
+chmod +x "$tmp/bin/mac-esp-rebuild"
+mac_env=(
+  "${env_common[@]}"
+  OMARCHY_PLYMOUTH_TEST_ROOT="$mac_root"
+  OMARCHY_PLYMOUTH_REBUILD_COMMAND="$tmp/bin/mac-esp-rebuild"
+  OMARCHY_LSINITCPIO="$tmp/bin/lsinitcpio-fail"
+  OMARCHY_PLYMOUTH_TEST_DEPENDENCIES=/usr/lib/libc.so.6
+  TEST_ROOT="$mac_root"
+  TEST_CURRENT_THEME="$tmp/mac-current-theme"
+  TEST_LOG="$tmp/mac-log"
+  TEST_REBUILD_COUNT="$tmp/mac-rebuild-count"
+)
+if env "${mac_env[@]}" "$installer" --module "$module_source" >"$tmp/out" 2>"$tmp/err"; then
+  fail "Mac /boot/efi UKI verification failure reports failure"
+fi
+grep -F '/boot/efi/EFI/Linux/omarchy_linux-aurora.efi' "$tmp/err" >/dev/null ||
+  fail "Mac /boot/efi activation verifies the ESP UKI rather than classic preset images" "$(cat "$tmp/err")"
+[[ $(<"$mac_root/boot/efi/EFI/Linux/omarchy_linux-aurora.efi") == "old-mac-uki" ]] ||
+  fail "Mac /boot/efi rollback restores the ESP UKI"
+[[ $(<"$mac_root/boot/efi/limine.conf") == "image_path: boot():/EFI/Linux/omarchy_linux-aurora.efi#oldmachash" ]] ||
+  fail "Mac /boot/efi rollback restores /boot/efi/limine.conf" "$(cat "$mac_root/boot/efi/limine.conf")"
+[[ $(<"$mac_root/boot/initramfs-linux-aurora.img") == "untouched-classic" ]] ||
+  fail "Mac /boot/efi rollback leaves classic preset images untouched"
+pass "Apple Silicon /boot/efi ESP UKIs and limine.conf are verified and rolled back"

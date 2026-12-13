@@ -48,8 +48,43 @@ module_path="$system_root/usr/lib/plymouth/ttfx-plymouth.so"
 theme_dir="$system_root/usr/share/plymouth/themes/omarchy"
 recovery_dir="$system_root/usr/share/plymouth/themes/omarchy-static"
 native_template="$system_root/usr/share/omarchy/default/plymouth/omarchy.plymouth"
-uki_dir="$system_root/boot/EFI/Linux"
 boot_store="$system_root/var/lib/omarchy/boot"
+
+# Resolve the active ESP holding Limine's UKIs and limine.conf. On Apple
+# Silicon Macs this is /boot/efi (per omarchy-mac-esp); on x86 it is /boot or
+# /efi (per omarchy-boot-partitions).
+resolve_limine_esp() {
+  local esp="" boot="" candidate
+  if ! $test_mode; then
+    if [[ -x /usr/bin/omarchy-mac-esp ]] && esp=$(/usr/bin/omarchy-mac-esp 2>/dev/null) && [[ $esp == /* ]]; then
+      printf '%s\n' "$esp"
+      return 0
+    fi
+    if [[ -x /usr/bin/omarchy-boot-partitions ]] &&
+      IFS=$'\t' read -r esp boot < <(/usr/bin/omarchy-boot-partitions 2>/dev/null) &&
+      [[ $esp == /* ]]; then
+      if [[ -d $esp/EFI/Linux || -f $esp/limine.conf ]]; then
+        printf '%s\n' "$esp"
+      elif [[ -n $boot && ( -d $boot/EFI/Linux || -f $boot/limine.conf ) ]]; then
+        printf '%s\n' "$boot"
+      else
+        printf '%s\n' "$esp"
+      fi
+      return 0
+    fi
+  fi
+  for candidate in /boot/efi /efi /boot; do
+    if [[ -d $system_root$candidate/EFI/Linux || -f $system_root$candidate/limine.conf ]]; then
+      printf '%s\n' "$system_root$candidate"
+      return 0
+    fi
+  done
+  printf '%s\n' "$system_root/boot"
+}
+
+limine_esp=$(resolve_limine_esp)
+uki_dir="$limine_esp/EFI/Linux"
+limine_conf="$limine_esp/limine.conf"
 
 # The classic images mkinitcpio -P writes are the ones its presets name. A
 # kept copy beside them, such as a previous kernel's initramfs saved by hand,
@@ -77,7 +112,15 @@ preset_images() {
 }
 
 limine_ukis() {
-  find "$uki_dir" -maxdepth 1 -type f -name 'omarchy_linux*.efi' -print0 2>/dev/null | sort -z
+  local -a patterns=(-name 'omarchy_linux*.efi')
+  local machine_id=""
+  if [[ -r $system_root/etc/machine-id ]]; then
+    machine_id=$(tr -d '[:space:]' <"$system_root/etc/machine-id")
+    if [[ $machine_id =~ ^[0-9a-fA-F]+$ ]]; then
+      patterns+=(-o -name "${machine_id}_*.efi")
+    fi
+  fi
+  find "$uki_dir" -maxdepth 1 -type f \( "${patterns[@]}" \) -print0 2>/dev/null | sort -z
 }
 
 # systemd-boot keeps each kernel's current boot image in Omarchy's boot store.
@@ -126,11 +169,15 @@ verified_images() {
   boot_artifacts
 }
 
-# Writes the image list only after every image is copied, so the list means a
-# complete backup. Returns non-zero on any copy error; no images is success.
+# Writes the image list only after every image (and limine.conf when present)
+# is copied, so the list means a complete backup. Returns non-zero on any copy
+# error; no images is success.
 snapshot_boot_artifacts() {
   local image relative
   local -a images
+  if [[ -f $limine_conf && ! -L $limine_conf ]]; then
+    cp -a --no-dereference "$limine_conf" "$backup/limine.conf" || return 1
+  fi
   mapfile -d '' -t images < <(boot_artifacts)
   (( ${#images[@]} )) || return 0
   for image in "${images[@]}"; do
@@ -184,24 +231,30 @@ restore_boot_store() {
 }
 
 restore_boot_artifacts() {
-  local image relative
+  local image relative status=0
   local -a current
   mapfile -d '' -t current < <(boot_artifacts)
   for image in "${current[@]}"; do
-    rm -f -- "$image"
+    rm -f -- "$image" || status=1
   done
   if [[ -f $backup/boot-artifacts.list ]]; then
     while IFS= read -r -d '' image; do
       relative=${image#"$system_root/"}
-      install -d -m 0755 "$(dirname "$image")"
-      cp -a --no-dereference "$backup/boot/$relative" "$image"
+      install -d -m 0755 "$(dirname "$image")" &&
+        cp -a --no-dereference "$backup/boot/$relative" "$image" || status=1
     done < "$backup/boot-artifacts.list"
+  fi
+  # Restore limine.conf last, only once every UKI it hashes is back in place,
+  # so a failed recovery rebuild cannot leave Limine with mismatched UKI hashes.
+  if (( status == 0 )) && [[ -f $backup/limine.conf ]]; then
+    cp -a --remove-destination --no-dereference "$backup/limine.conf" "$limine_conf" || status=1
   fi
   # Classic initramfs lives directly in /boot; never remove that shared
   # directory. A newly created empty Limine UKI directory is safe to remove.
   if ! $uki_dir_present; then
     rmdir "$uki_dir" 2>/dev/null || true
   fi
+  return "$status"
 }
 
 check_abi() {
