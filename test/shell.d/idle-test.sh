@@ -30,7 +30,8 @@ assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disab
 const source = require('fs').readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
 const method = source.match(/function rescheduleProfile\(\) \{[\s\S]*?\n  \}/)[0]
 const cycle = {
-  Date: { now: () => 200000 }, idleSince: 0, idledThisCycle: true, idleEnabled: true,
+  idleMonitor: { timeout: 150 }, cycleTime: { elapsedMs: () => 50000 },
+  idledThisCycle: true, idleEnabled: true,
   screensaverEnabled: true, screensaverStartedThisCycle: true, screensaverTimer: { stop() {} },
   lockEnabled: true, lockTimeoutSeconds: 300,
   lockTimer: { stop() { this.running = false }, restart() { this.running = true } }
