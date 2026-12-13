@@ -601,9 +601,13 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     fs.rmSync(netHome, { recursive: true, force: true });
   }
 
-  // Streaming thinking, live tool-call drafting, and step completion across all 5 agents.
+  // Streaming thinking, live tool-call drafting, and step completion across all 6 agents.
   const streamBin = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-stream-bin-'));
   const claudeArgsFile = path.join(streamBin, 'claude-args.txt');
+  const hermesArgsFile = path.join(streamBin, 'hermes-args.txt');
+  const hermesHome = path.join(tmpHome, '.hermes');
+  fs.mkdirSync(hermesHome, { recursive: true });
+  fs.writeFileSync(path.join(hermesHome, 'config.yaml'), 'model:\n  default: qwen4-35b-a3b\n');
   const writeMockJsonl = (name, records, prelude = '') => {
     const body = records.map(r => `cat <<'JSON'\n${JSON.stringify(r)}\nJSON`).join('\n');
     fs.writeFileSync(path.join(streamBin, name), `#!/bin/bash\n${prelude}${body}\n`, { mode: 0o755 });
@@ -654,11 +658,18 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
     { type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Sound polished.' } },
   ]);
+  writeMockJsonl('hermes', [
+    { type: 'system', subtype: 'init', model: 'qwen4-35b-a3b', session_id: 'hm-1' },
+    { type: 'tool_use', name: 'patch', tool_call_id: 'hm-t1', input: { path: 'index.html' } },
+    { type: 'tool_result', name: 'patch', tool_call_id: 'hm-t1', output: 'ok', duration_ms: 150, is_error: false },
+    { type: 'text', text: 'Tuned Hermes physics.' },
+    { type: 'result', session_id: 'hm-1', exit_code: 0, text: 'Tuned Hermes physics.' },
+  ], `printf 'SRC=%s ARGS=%s\\0' "\${HERMES_SESSION_SOURCE:-}" "$*" >> "${hermesArgsFile}"\n`);
   const srv5 = spawn(
     process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
-      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', PATH: `${streamBin}:${process.env.PATH}` },
+      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', HERMES_SESSION_SOURCE: 'parent-tui', PATH: `${streamBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
@@ -677,7 +688,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     const h5 = { Host: u5.host, Cookie: c5, 'X-Vibes-Token': t5, 'Sec-Fetch-Site': 'same-origin' };
     const postH5 = { ...h5, Origin: r5.shellOrigin, 'Content-Type': 'application/json' };
 
-    const collectTurn = agent => new Promise((resolve, reject) => {
+    const collectTurn = (agent, model = '') => new Promise((resolve, reject) => {
       const evs = [];
       const sse = http.request({ hostname: '127.0.0.1', port: u5.port, method: 'GET', path: '/api/events', headers: h5 }, res => {
         let b = '';
@@ -694,7 +705,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
           }
         });
         setTimeout(() => {
-          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent }));
+          req(u5.port, 'POST', '/api/vibe', postH5, JSON.stringify({ game: 'demo-test', prompt: 'polish', agent, ...(model ? { model } : {}) }));
         }, 80);
       });
       sse.on('error', () => {});
@@ -730,6 +741,21 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');
     assert.equal(joinText(ocEvs, 'agent:delta'), 'Sound polished.');
     assert.ok(ocEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
+
+    const agents5 = JSON.parse((await req(u5.port, 'GET', '/api/agents', h5)).body).agents;
+    assert.ok(agents5.some(a => a.id === 'hermes' && a.label === 'Hermes'), 'hermes must appear in /api/agents when installed');
+    const hermesModels = JSON.parse((await req(u5.port, 'GET', '/api/models?agent=hermes', h5)).body);
+    assert.deepEqual(hermesModels.models, [{ id: 'qwen4-35b-a3b', label: 'qwen4-35b-a3b' }]);
+    assert.equal(hermesModels.defaultModel, 'qwen4-35b-a3b');
+
+    const hmEvs = await collectTurn('hermes', 'qwen4-35b-a3b');
+    assert.equal(joinText(hmEvs, 'agent:delta'), 'Tuned Hermes physics.', 'hermes text must stream once without result duplication');
+    assert.ok(hmEvs.some(e => e.type === 'agent:activity' && e.id === 'hm-t1' && e.label === 'Editing index.html' && e.state === 'done'));
+    await collectTurn('hermes', 'qwen4-35b-a3b');
+    const hmCalls = fs.readFileSync(hermesArgsFile, 'utf8').split('\0').filter(Boolean);
+    assert.equal(hmCalls.length, 2);
+    assert.match(hmCalls[0], /^SRC= ARGS=chat --yolo --format stream-json --model qwen4-35b-a3b --query=/, 'hermes must unset HERMES_SESSION_SOURCE and use stream-json query mode');
+    assert.match(hmCalls[1], /^SRC= ARGS=chat --yolo --format stream-json --model qwen4-35b-a3b --resume hm-1 --query=polish$/, 'hermes follow-up turn must resume its session');
   } finally {
     srv5.kill('SIGTERM');
     fs.rmSync(streamBin, { recursive: true, force: true });
@@ -766,6 +792,10 @@ pass "omarchy-agent-make game opens New Game Studio"
 out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --agent claude game)
 [[ $out == "launch:--new --agent claude" ]] || fail "omarchy-agent-make --agent claude game: got '$out'"
 pass "omarchy-agent-make --agent claude game pre-selects claude"
+
+out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --agent hermes game)
+[[ $out == "launch:--new --agent hermes" ]] || fail "omarchy-agent-make --agent hermes game: got '$out'"
+pass "omarchy-agent-make --agent hermes game pre-selects hermes"
 
 out=$(PATH="$make_tmp/bin:$PATH" "$ROOT/bin/omarchy-agent-make" --local-model qwen4-35b-a3b-gufo game)
 [[ $out == "launch:--new --agent local --model qwen4-35b-a3b-gufo" ]] || fail "omarchy-agent-make --local-model game: got '$out'"
