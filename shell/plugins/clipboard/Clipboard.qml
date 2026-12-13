@@ -229,6 +229,7 @@ Item {
 
   function requestClearHistory() {
     if (root.history.length <= root.pinnedCount) return
+    root.actionCursor = 0
     clearConfirm.selectedIndex = 1
     root.clearConfirmOpen = true
   }
@@ -246,6 +247,7 @@ Item {
     root.saveHistory()
     root.selectedIndex = 0
     root.cursorActive = root.history.length > 0
+    root.actionCursor = 0
     root.disarmPointer()
     root.clearConfirmOpen = false
     root.rebuildDisplay()
@@ -836,7 +838,7 @@ Item {
                     hasCursor: row.hasCursor && root.actionCursor === 1
                     onClicked: {
                       root.cursorActive = true
-                      root.actionCursor = 1
+                      root.actionCursor = 0
                       root.togglePinIndex(row.index)
                     }
 
@@ -866,7 +868,7 @@ Item {
                       visible: row.showActions
                       iconText: "✕"
                       tooltipText: Commons.I18n.t("common.delete")
-                      foreground: Util.alpha(root.selectedText, 0.55)
+                      foreground: Util.alpha(row.hasCursor ? root.selectedText : root.foreground, 0.55)
                       hoverColor: Commons.Color.urgent
                       fontFamily: root.fontFamily
                       fontSize: Style.font.body

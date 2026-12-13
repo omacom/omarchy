@@ -301,7 +301,8 @@ const qmlFns = [
   clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function togglePinIndex\(index\) \{[\s\S]*?\n  \}/)[0]
+  clipboardQml.match(/function togglePinIndex\(index\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function moveActionCursor\(direction\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 
 const savedWrites = []
@@ -319,6 +320,7 @@ const ctx = {
   opened: false,
   selectedIndex: 0,
   cursorActive: true,
+  actionCursor: 0,
   clearConfirmOpen: true,
   imageDir,
   persistScript: '/omarchy/shell/plugins/clipboard/persist.sh',
@@ -392,6 +394,19 @@ assertDeepEqual(
   [`${imageDir}/unpin-evicted.png`, '202'],
   'clipboard togglePinIndex prunes cached images evicted when unpinning'
 )
+
+ctx.actionCursor = 0
+ctx.cursorActive = true
+ctx.moveActionCursor(1)
+assertEqual(ctx.actionCursor, 1, 'clipboard moveActionCursor advances from row to pin')
+ctx.moveActionCursor(1)
+assertEqual(ctx.actionCursor, 2, 'clipboard moveActionCursor advances from pin to delete')
+ctx.moveActionCursor(1)
+assertEqual(ctx.actionCursor, 0, 'clipboard moveActionCursor wraps from delete back to row')
+ctx.moveActionCursor(-1)
+assertEqual(ctx.actionCursor, 2, 'clipboard moveActionCursor steps backwards from row to delete')
+ctx.confirmClearHistory()
+assertEqual(ctx.actionCursor, 0, 'clipboard confirmClearHistory resets actionCursor to row')
 ctx.historyLimit = 2
 
 // Run the real prune command against a real directory to prove inode matching
