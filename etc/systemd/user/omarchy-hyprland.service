@@ -16,10 +16,11 @@ CollectMode=inactive-or-failed
 [Service]
 Type=notify
 NotifyAccess=all
-# Defer READY=1 until omarchy-system-session finalize has imported
-# WAYLAND_DISPLAY and HYPRLAND_INSTANCE_SIGNATURE into systemd --user and D-Bus.
-Environment=HYPRLAND_NO_SD_NOTIFY=1
 ExecStart=/usr/bin/start-hyprland
+# Wait until WAYLAND_DISPLAY is published in systemd --user (via autostart.lua
+# or socket fallback for custom configs / safe mode) before releasing
+# graphical-session.target and units ordered After=omarchy-hyprland.service.
+ExecStartPost=/bin/bash -c 'exec "${OMARCHY_PATH:-/usr/share/omarchy}/bin/omarchy-system-session" wait-ready'
 ExecStopPost=-/bin/bash -c 'exec "${OMARCHY_PATH:-/usr/share/omarchy}/bin/omarchy-system-session" cleanup-env'
 Restart=no
 # Let start-hyprland stop the compositor before killing its shell clients.

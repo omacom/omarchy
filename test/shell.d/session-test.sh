@@ -55,6 +55,20 @@ done
 [[ $unit_arg =~ ^app-Hyprland-dev\.zed\.Zed-[0-9]+\.scope$ ]] ||
   fail "gtk-launch derives desktop entry ID without .desktop suffix" "$unit_arg"
 
+# Long non-ASCII desktop ID stays within systemd's 255-byte unit-name limit
+long_cjk="日本語の長いウェブアプリケーション名テスト用デスクトップID.desktop"
+run_app -- gtk-launch -- "$long_cjk"
+mapfile -d '' -t args <"$run_log"
+unit_arg=""
+for a in "${args[@]}"; do
+  [[ $a == --unit=* ]] && unit_arg=${a#--unit=}
+done
+(( ${#unit_arg} <= 255 )) || fail "caps long non-ASCII scope name at <= 255 bytes" "len=${#unit_arg} unit=$unit_arg"
+[[ $unit_arg =~ ^app-Hyprland-.+_[0-9a-f]{8}-[0-9]+\.scope$ ]] ||
+  fail "truncated scope name ends with 8-char hash and PID suffix" "$unit_arg"
+systemd-escape --unescape -- "${unit_arg%.scope}" >/dev/null ||
+  fail "truncated scope name has no broken \\xHH escape sequence" "$unit_arg"
+
 # Empty command rejected cleanly with exit 2
 rc=0
 run_app -- "" 2>/dev/null || rc=$?
@@ -84,6 +98,7 @@ EOF
 cat >"$sess_cfg/uwsm/env.d/50-user" <<'EOF'
 export TEST_ORDER="${TEST_ORDER}:env.d"
 export TEST_USER_CUSTOM="hello"
+export TEST_INHERITED="overridden"
 export LC_TIME=C
 EOF
 cat >"$sess_cfg/uwsm/env.d/99-skip.disabled" <<'EOF'
@@ -121,10 +136,20 @@ fi
 if [[ $1 == "--user" && $2 == "start" && $3 == "--no-block" && $4 == "omarchy-session-shutdown.target" && -n ${TEST_WAIT_HOLD_FILE:-} ]]; then
   touch "$TEST_WAIT_HOLD_FILE.release"
 fi
+if [[ $1 == "--user" && $2 == "show-environment" ]]; then
+  if [[ -f ${TEST_SHOW_ENV_FILE:-} ]]; then
+    cat "$TEST_SHOW_ENV_FILE"
+  fi
+  exit 0
+fi
 if [[ $1 == "--user" && $2 == "import-environment" ]]; then
+  [[ ${TEST_FAIL_IMPORT:-0} != "1" ]] || exit 1
   shift 2
   for v in "$@"; do
     printf 'IMPORT %s=%s\n' "$v" "${!v-}" >>"$TEST_SESS_LOG"
+    if [[ -n ${TEST_SHOW_ENV_FILE:-} ]]; then
+      printf '%s=%s\n' "$v" "${!v-}" >>"$TEST_SHOW_ENV_FILE"
+    fi
   done
 fi
 exit 0
@@ -132,6 +157,17 @@ STUB
 cat >"$sess_stubs/dbus-update-activation-environment" <<'STUB'
 #!/bin/bash
 printf 'dbus-update %s\n' "$*" >>"$TEST_SESS_LOG"
+[[ ${TEST_FAIL_DBUS:-0} != "1" ]] || exit 1
+if [[ -n ${TEST_SHOW_ENV_FILE:-} && $1 == "--systemd" ]]; then
+  shift
+  if [[ $1 == "--all" ]]; then
+    [[ -n ${WAYLAND_DISPLAY:-} ]] && printf 'WAYLAND_DISPLAY=%s\n' "$WAYLAND_DISPLAY" >>"$TEST_SHOW_ENV_FILE"
+  else
+    for v in "$@"; do
+      printf '%s=%s\n' "$v" "${!v-}" >>"$TEST_SHOW_ENV_FILE"
+    done
+  fi
+fi
 exit 0
 STUB
 cat >"$sess_stubs/systemd-notify" <<'STUB'
@@ -147,7 +183,7 @@ run_session() {
     HOME="$sess_home" \
     XDG_CONFIG_HOME="$sess_cfg" \
     XDG_RUNTIME_DIR="$sess_run" \
-    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user LC_TIME=POSIX \
+    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user LC_TIME=POSIX TEST_INHERITED=login \
     OMARCHY_SESSION_SYS_ENV_DIR="$sess_sys_env" \
     TEST_SESS_LOG="$sess_log" \
     "$ROOT/bin/omarchy-system-session" "$@"
@@ -173,21 +209,50 @@ grep -qxF 'systemctl --user start --wait omarchy-hyprland.service' "$sess_log" |
 cleanup_file="$sess_run/omarchy-session-cleanup-vars"
 [[ -f $cleanup_file ]] || fail "records cleanup vars file"
 grep -qxF 'TEST_USER_CUSTOM' "$cleanup_file" || fail "cleanup list includes session-added vars"
+grep -qxF 'TEST_INHERITED' "$cleanup_file" || fail "cleanup list includes overridden inherited vars"
 ! grep -qxF 'PATH' "$cleanup_file" || fail "cleanup list does not unset PATH"
 ! grep -qxF 'HOME' "$cleanup_file" || fail "cleanup list does not unset HOME"
 
-# finalize updates D-Bus + systemd activation env and notifies systemd ready
-python3 -c '
-import socket, sys
-s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-s.bind(sys.argv[1])
-' "$sess_run/systemd/notify"
+# finalize updates D-Bus + systemd activation env, and fails if both importers fail
+show_env_file="$test_tmp/show-env"
+: >"$show_env_file"
 : >"$sess_log"
-run_session finalize
+TEST_SHOW_ENV_FILE="$show_env_file" WAYLAND_DISPLAY=wayland-1 run_session finalize
 grep -qxF 'dbus-update --systemd --all' "$sess_log" ||
   fail "finalize updates systemd and D-Bus activation environment" "$(<"$sess_log")"
-grep -qxF "systemd-notify --ready (socket=$sess_run/systemd/notify)" "$sess_log" ||
-  fail "finalize signals systemd-notify --ready" "$(<"$sess_log")"
+
+if TEST_FAIL_DBUS=1 TEST_FAIL_IMPORT=1 run_session finalize 2>/dev/null; then
+  fail "finalize fails when both D-Bus and systemctl import fail"
+fi
+
+# wait-ready passes immediately when WAYLAND_DISPLAY is already published
+TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=2 OMARCHY_SESSION_WAIT_DELAY=0.01 \
+  run_session wait-ready || fail "wait-ready succeeds when WAYLAND_DISPLAY is present"
+
+# wait-ready discovers live sockets when a custom config skipped finalize
+: >"$show_env_file"
+: >"$sess_log"
+mkdir -p "$sess_run/hypr/test-sig-1"
+python3 -c '
+import socket, sys
+for p in sys.argv[1:]:
+  s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  s.bind(p)
+' "$sess_run/wayland-1" "$sess_run/hypr/test-sig-1/.socket.sock"
+TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=1 OMARCHY_SESSION_WAIT_DELAY=0.01 \
+  run_session wait-ready || fail "wait-ready discovers live Wayland and Hyprland sockets"
+grep -qxF 'WAYLAND_DISPLAY=wayland-1' "$show_env_file" ||
+  fail "wait-ready publishes discovered WAYLAND_DISPLAY" "$(<"$show_env_file")"
+grep -qxF 'HYPRLAND_INSTANCE_SIGNATURE=test-sig-1' "$show_env_file" ||
+  fail "wait-ready publishes discovered HYPRLAND_INSTANCE_SIGNATURE" "$(<"$show_env_file")"
+
+# wait-ready fails if no Wayland display is published or discoverable
+rm -f "$sess_run/wayland-1" "$sess_run/hypr/test-sig-1/.socket.sock"
+: >"$show_env_file"
+if TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=1 OMARCHY_SESSION_WAIT_DELAY=0.01 \
+  run_session wait-ready 2>/dev/null; then
+  fail "wait-ready fails when WAYLAND_DISPLAY is unavailable"
+fi
 
 # Logout still stops a session started before the update.
 : >"$sess_log"
@@ -200,6 +265,8 @@ grep -qxF 'systemctl --user stop omarchy-session.target omarchy-hyprland.service
 run_session cleanup-env
 grep -q '^systemctl --user unset-environment .*TEST_USER_CUSTOM' "$sess_log" ||
   fail "cleanup-env unsets recorded session vars" "$(<"$sess_log")"
+grep -q '^systemctl --user unset-environment .*TEST_INHERITED' "$sess_log" ||
+  fail "cleanup-env unsets overridden inherited vars so next login restores login value" "$(<"$sess_log")"
 grep -q '^systemctl --user unset-environment .*WAYLAND_DISPLAY' "$sess_log" ||
   fail "cleanup-env unsets WAYLAND_DISPLAY" "$(<"$sess_log")"
 grep -Eq '^systemctl --user unset-environment .* LC_TIME( |$)' "$sess_log" ||
@@ -219,7 +286,7 @@ TEST_WAIT_HOLD_FILE="$hold_file" \
     HOME="$sess_home" \
     XDG_CONFIG_HOME="$sess_cfg" \
     XDG_RUNTIME_DIR="$sess_run" \
-    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user LC_TIME=POSIX \
+    XDG_SEAT=seat0 XDG_VTNR=1 XDG_SESSION_ID=3 XDG_SESSION_CLASS=user LC_TIME=POSIX TEST_INHERITED=login \
     OMARCHY_SESSION_SYS_ENV_DIR="$sess_sys_env" \
     TEST_SESS_LOG="$sess_log" \
     "$ROOT/bin/omarchy-system-session" start &

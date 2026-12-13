@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Manage the Omarchy Hyprland systemd user session
-# omarchy:args=<start|stop|finalize|cleanup-env>
+# omarchy:args=<start|stop|finalize|wait-ready|cleanup-env>
 # omarchy:hidden=true
 
 set -euo pipefail
@@ -20,7 +20,7 @@ readonly SESSION_VARS=(
 )
 
 usage() {
-  echo "Usage: omarchy-system-session <start|stop|finalize|cleanup-env>" >&2
+  echo "Usage: omarchy-system-session <start|stop|finalize|wait-ready|cleanup-env>" >&2
   exit 2
 }
 
@@ -67,18 +67,12 @@ cmd_start() {
   local -a import_vars=() cleanup_vars=()
   while IFS= read -r var; do
     case "$var" in "" | _ | SHLVL | PWD | OLDPWD) continue ;; esac
+    import_vars+=("$var")
     if [[ ! -v pre_env[$var] || ${pre_env[$var]} != "${!var}" ]]; then
-      import_vars+=("$var")
       case "$var" in
         LC_*) cleanup_vars+=("$var") ;;
         HOME | USER | LOGNAME | SHELL | PATH | XDG_RUNTIME_DIR | DBUS_SESSION_BUS_ADDRESS | LANG | TERM) ;;
-        *) [[ -v pre_env[$var] ]] || cleanup_vars+=("$var") ;;
-      esac
-    else
-      case "$var" in
-        XDG_CURRENT_DESKTOP | XDG_SESSION_DESKTOP | XDG_SESSION_TYPE | XDG_BACKEND | XDG_SEAT | XDG_VTNR | XDG_SESSION_ID | XDG_SESSION_CLASS | PATH | OMARCHY_PATH | LANG)
-          import_vars+=("$var")
-          ;;
+        *) cleanup_vars+=("$var") ;;
       esac
     fi
   done < <(compgen -e)
@@ -110,12 +104,58 @@ cmd_start() {
 
 cmd_finalize() {
   if ! dbus-update-activation-environment --systemd --all >/dev/null 2>&1; then
-    systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY >/dev/null 2>&1 || true
+    systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY
   fi
-  local notify_socket=${NOTIFY_SOCKET:-$RUNTIME_DIR/systemd/notify}
-  if [[ -S $notify_socket ]]; then
-    NOTIFY_SOCKET=$notify_socket systemd-notify --ready
+}
+
+systemd_has_wayland_display() {
+  systemctl --user show-environment 2>/dev/null | grep -q '^WAYLAND_DISPLAY=.'
+}
+
+publish_discovered_wayland_env() {
+  local sock wayland_display="" sig="" dir
+  local -a vars=()
+  shopt -s nullglob
+  for sock in "$RUNTIME_DIR"/wayland-*; do
+    [[ -S $sock ]] || continue
+    wayland_display=${sock##*/}
+  done
+  if [[ -d $RUNTIME_DIR/hypr ]]; then
+    for dir in "$RUNTIME_DIR"/hypr/*; do
+      [[ -S $dir/.socket.sock ]] || continue
+      sig=${dir##*/}
+    done
   fi
+  shopt -u nullglob
+
+  [[ -n $wayland_display ]] || return 1
+  export WAYLAND_DISPLAY=$wayland_display
+  vars=(WAYLAND_DISPLAY)
+  if [[ -n $sig ]]; then
+    export HYPRLAND_INSTANCE_SIGNATURE=$sig
+    vars+=(HYPRLAND_INSTANCE_SIGNATURE)
+  fi
+
+  if ! dbus-update-activation-environment --systemd "${vars[@]}" >/dev/null 2>&1; then
+    systemctl --user import-environment "${vars[@]}" || return 1
+  fi
+  systemd_has_wayland_display
+}
+
+cmd_wait_ready() {
+  local steps=${OMARCHY_SESSION_WAIT_STEPS:-40}
+  local delay=${OMARCHY_SESSION_WAIT_DELAY:-0.025}
+  local i
+  for (( i = 0; i < steps; i++ )); do
+    if systemd_has_wayland_display; then
+      return 0
+    fi
+    sleep "$delay"
+  done
+
+  # Fallback for custom Hyprland configs or Hyprland safe mode that do not
+  # run default/hypr/autostart.lua.
+  publish_discovered_wayland_env
 }
 
 cmd_stop() {
@@ -144,6 +184,7 @@ case "$1" in
   start) cmd_start ;;
   stop) cmd_stop ;;
   finalize) cmd_finalize ;;
+  wait-ready) cmd_wait_ready ;;
   cleanup-env) cmd_cleanup_env ;;
   *) usage ;;
 esac
