@@ -165,8 +165,23 @@ Item {
     if (!fingerprintCheckProc.running) fingerprintCheckProc.running = true
   }
 
+  // Which PAM file the biometric conversation runs. A session has one biometric
+  // provider at a time: the probe below reports whichever is configured, and
+  // this is what the attempt points at.
+  property string biometricPamConfig: "omarchy-lock-fingerprint"
+
+  // One biometric conversation serves either provider, so a face-only machine
+  // and a fingerprint machine take the same path through the lock screen. The
+  // probe answers in fprintd-list's shape for both, which is why the face case
+  // is recognised by its provider name rather than by a second probe.
+  function noteBiometricProvider(text) {
+    var face = String(text || "").toLowerCase().indexOf("face") >= 0
+    biometricPamConfig = face ? "omarchy-lock-face" : "omarchy-lock-fingerprint"
+  }
+
   // Only definitive enrollment results may disable authentication.
   function applyFingerprintProbe(text) {
+    noteBiometricProvider(text)
     var status = FingerprintModel.classifyProbe(text)
     if (status === "unknown") {
       if (fingerprintConfigured) return
@@ -627,7 +642,7 @@ Item {
 
   PamContext {
     id: fingerprintPam
-    config: "omarchy-lock-fingerprint"
+    config: root.biometricPamConfig
     user: root.userName
 
     onPamMessage: {
@@ -811,7 +826,7 @@ Item {
   // Keep fprintd errors distinguishable from an explicit empty enrollment.
   Process {
     id: fingerprintCheckProc
-    command: ["bash", "-c", "if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; else echo no; fi"]
+    command: ["bash", "-c", "if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; elif [[ -f /etc/pam.d/omarchy-lock-face ]]; then echo ' - #0: face'; else echo no; fi"]
     stdout: StdioCollector { id: fingerprintCheckStdout; waitForEnd: true }
     onExited: root.applyFingerprintProbe(fingerprintCheckStdout.text)
   }

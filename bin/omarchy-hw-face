@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when a camera can do face authentication
+# omarchy:hidden=true
+
+# Face authentication needs a near-infrared camera: howdy and its forks tune a
+# darkness threshold and a fixed recognition model against that wavelength, and
+# a visible-light webcam matches whoever is in front of the screen far too
+# loosely to unlock a session. Integrated IR cameras name themselves in the
+# kernel's V4L2 list ("Integrated IR Camera", "HD IR Camera", "Infrared
+# Camera"), which is readable before anything is installed, so the menu row can
+# appear before the face stack is.
+#
+# The word has to stand alone: "virtual" (v4l2loopback, used by screen sharing
+# and OBS) contains "ir" and would otherwise light the row up on a machine with
+# no camera at all.
+video4linux_path="${OMARCHY_VIDEO4LINUX_PATH:-/sys/class/video4linux}"
+
+for name_file in "$video4linux_path"/*/name; do
+  [[ -r $name_file ]] || continue
+  name=$(<"$name_file")
+  name=${name,,}
+  [[ $name =~ (^|[^a-z])infrared([^a-z]|$) ]] && exit 0
+  [[ $name =~ (^|[^a-z])ir([^a-z]|$) ]] && exit 0
+done
+
+exit 1

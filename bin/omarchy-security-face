@@ -1,0 +1,150 @@
+#!/bin/bash
+
+# omarchy:summary=Configure face authentication for the lock screen
+# omarchy:group=security
+# omarchy:requires-sudo=true
+# omarchy:subcommand=[enroll] — Enroll your face and turn face unlock on for the lock screen
+# omarchy:subcommand=status — Report whether face unlock is on, and what is missing when it is not
+# omarchy:subcommand=disable — Turn face unlock off and remove its PAM file
+# omarchy:subcommand=print-pam — Print the PAM file enroll writes, for review before running it
+# omarchy:examples=omarchy security-face status | omarchy security-face print-pam
+
+set -euo pipefail
+
+face_pam_file=${OMARCHY_LOCK_FACE_PAM:-/etc/pam.d/omarchy-lock-face}
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# howdy and chowdy both ship the same pam_python shim, and where it lands is a
+# packaging decision (Arch puts it under /usr/lib/security, Debian under
+# /lib/security). Look for it rather than assuming, and fail closed: a PAM
+# stanza pointing at a file that is not there would break every unlock.
+pam_module_paths() {
+  {
+    [[ -n ${OMARCHY_FACE_PAM_MODULE:-} ]] && echo "$OMARCHY_FACE_PAM_MODULE"
+    echo /usr/lib/security/howdy/pam.py
+    echo /lib/security/howdy/pam.py
+    echo /usr/lib64/security/howdy/pam.py
+    echo /usr/local/lib/security/howdy/pam.py
+    echo /usr/lib/howdy/pam.py
+  } | awk '!seen[$0]++'
+}
+
+find_pam_module() {
+  local candidate
+  while IFS= read -r candidate; do
+    [[ -r $candidate ]] && { echo "$candidate"; return 0; }
+  done < <(pam_module_paths)
+  return 1
+}
+
+# The lock screen runs this file as one PAM conversation of its own, so it is
+# sufficient rather than required: a face that is not recognised must fall
+# through to the password field, not fail the unlock.
+pam_contents() {
+  local module="$1"
+  cat <<PAM
+#%PAM-1.0
+auth       sufficient                  pam_python.so $module
+account    include                     system-local-login
+PAM
+}
+
+face_command() {
+  if command -v howdy >/dev/null 2>&1; then
+    echo howdy
+  elif command -v chowdy >/dev/null 2>&1; then
+    echo chowdy
+  else
+    return 1
+  fi
+}
+
+describe_state() {
+  if [[ -f $face_pam_file ]]; then
+    echo "Face unlock is on for the lock screen."
+    return 0
+  fi
+
+  if ! omarchy-hw-face; then
+    echo "No infrared camera found. Face unlock needs one; a visible-light webcam matches too loosely to unlock a session."
+    return 0
+  fi
+
+  if ! face_command >/dev/null; then
+    echo "howdy is not installed. It builds dlib, so it is in the AUR rather than the Omarchy repos:"
+    echo
+    echo "  omarchy-pkg-aur-install howdy-git"
+    echo
+    echo "Then run 'omarchy security-face enroll'."
+    return 0
+  fi
+
+  if ! find_pam_module >/dev/null; then
+    echo "$(face_command) is installed but its PAM module (pam.py) was not found. Looked in:"
+    pam_module_paths | sed 's/^/  /'
+    echo
+    echo "Install the package's PAM module, or point OMARCHY_FACE_PAM_MODULE at it."
+    return 0
+  fi
+
+  echo "Face unlock is off. Run 'omarchy security-face enroll' to enroll and turn it on."
+}
+
+cmd_print_pam() {
+  local module
+  module=$(find_pam_module) || {
+    describe_state
+    exit 1
+  }
+  pam_contents "$module"
+}
+
+cmd_disable() {
+  if [[ -f $face_pam_file ]]; then
+    echo "Removing $face_pam_file..."
+    as_root rm -f "$face_pam_file"
+  fi
+  echo "Face unlock is off."
+}
+
+cmd_enroll() {
+  local face module
+  face=$(face_command) || {
+    describe_state
+    exit 1
+  }
+  module=$(find_pam_module) || {
+    describe_state
+    exit 1
+  }
+
+  # Enrollment is a camera-facing prompt of no fixed length, and the menu opens
+  # it in a terminal presentation window for that reason.
+  as_root "$face" -U "$(id -un)" add
+  echo "Writing $face_pam_file..."
+  as_root mkdir -p "$(dirname "$face_pam_file")"
+  pam_contents "$module" | as_root tee "$face_pam_file" >/dev/null
+  as_root chmod 644 "$face_pam_file"
+  echo "Face unlock is on for the lock screen."
+}
+
+command="${1:-enroll}"
+(($# > 0)) && shift
+
+case "$command" in
+  enroll) cmd_enroll "$@" ;;
+  status) describe_state "$@" ;;
+  off | disable) cmd_disable "$@" ;;
+  print-pam) cmd_print_pam "$@" ;;
+  *)
+    echo "Usage: omarchy security-face [enroll|status|disable|print-pam]" >&2
+    exit 1
+    ;;
+esac
