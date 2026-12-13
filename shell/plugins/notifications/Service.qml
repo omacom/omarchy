@@ -1496,7 +1496,7 @@ Item {
     stdout: SplitParser {
       onRead: function(level) {
         var critical = level === "critical"
-        Quickshell.execDetached(["omarchy-notification-send", "-u", critical ? "critical" : "normal",
+        Quickshell.execDetached(["omarchy-notification-send", "--transient", "-u", critical ? "critical" : "normal",
           critical ? I18n.t("notifications.diskCritical") : I18n.t("notifications.diskLow"),
           I18n.t("notifications.diskFree").arg(I18n.formatNumber(critical ? 1 : 5))])
       }
