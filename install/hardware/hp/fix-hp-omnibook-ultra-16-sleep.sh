@@ -16,7 +16,11 @@ if omarchy-hw-aarch64-n1x &&
   [[ -r $dmi_dir/sys_vendor && $(<"$dmi_dir/sys_vendor") == "HP" ]] &&
   [[ -r $dmi_dir/board_name && $(<"$dmi_dir/board_name") == "8E6A" ]]; then
   mkdir -p "$udev_rules_dir"
-  cat >"$udev_rules_dir/90-hp-omnibook-ultra-16-sleep.rules" <<'RULES'
+  (
+    udev_rules="$udev_rules_dir/90-hp-omnibook-ultra-16-sleep.rules"
+    tmp_rules=$(mktemp "$udev_rules.XXXXXX")
+    trap 'rm -f -- "$tmp_rules"' EXIT
+    cat >"$tmp_rules" <<'RULES'
 # Prevent closed-lid s2idle wakeups from the internal I2C touchpad and keyboard
 # on the HP OmniBook Ultra Laptop 16-bk0xxx (board 8E6A, NVIDIA N1x).
 # Lid-open wakeup (PNP0C0D:00) remains enabled.
@@ -30,7 +34,9 @@ ACTION=="add|bind|change", SUBSYSTEM=="i2c", KERNEL=="i2c-MKB0001:00", TEST=="po
 
 LABEL="hp_omnibook_ultra_16_sleep_end"
 RULES
-  chmod 0644 "$udev_rules_dir/90-hp-omnibook-ultra-16-sleep.rules"
+    chmod 0644 "$tmp_rules"
+    mv -fT -- "$tmp_rules" "$udev_rules"
+  )
 
   # Reload and trigger on a live booted system (first-boot setup,
   # omarchy-apply-hardware, and upgrades), skipping install chroots where

@@ -92,3 +92,20 @@ grep -qF "trigger --action=change --sysname-match=i2c-SYNA3581:00 --subsystem-ma
 grep -qF "trigger --action=change --sysname-match=i2c-MKB0001:00 --subsystem-match=i2c" "$live_log" \
   || fail "live run must trigger i2c-MKB0001:00"
 pass "live run reloads and triggers both I2C wakeup devices"
+
+# 4. An incomplete write leaves no rule for the migration to mistake for success.
+cat >"$mock_bin/cat" <<'SH'
+#!/bin/bash
+printf '# Incomplete udev rule\n'
+exit 1
+SH
+chmod +x "$mock_bin/cat"
+
+failed_udev="$test_tmp/failed-udev"
+failed_log="$test_tmp/failed-udevadm.log"
+if run_leaf 0 "$dmi_match" "$failed_udev" "$failed_log"; then
+  fail "failed rule write must fail setup"
+fi
+[[ ! -e $failed_udev/90-hp-omnibook-ultra-16-sleep.rules ]] || fail "failed write must leave the rule absent"
+[[ ! -e $failed_log ]] || fail "failed write must not call udevadm"
+pass "failed write leaves no installed rule and skips udevadm"
