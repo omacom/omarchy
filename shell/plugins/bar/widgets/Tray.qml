@@ -24,6 +24,8 @@ BarWidget {
   property var activeTrayItem: null
   property var activeTrayAnchor: null
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color barForeground: bar ? bar.barForeground : Commons.Color.foreground
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.bar.active
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property var pinnedIds: settings.pinned instanceof Array ? settings.pinned : []
   readonly property var hiddenIds: settings.hidden instanceof Array ? settings.hidden : []
@@ -512,7 +514,7 @@ BarWidget {
       implicitWidth: 16
       implicitHeight: 16
 
-      readonly property color tileColor: root.freeDrawerOpen ? Commons.Color.bar.active : root.foreground
+      readonly property color tileColor: root.freeDrawerOpen ? root.urgent : root.barForeground
 
       Rectangle {
         x: 0
@@ -745,7 +747,7 @@ BarWidget {
           spacing: root.trayItemGap
           Repeater {
             model: root.freeBarMode ? root.drawerItems : []
-            TrayItem {}
+            TrayItem { iconTint: root.foreground }
           }
         }
 
@@ -1189,6 +1191,7 @@ BarWidget {
   component TrayIcon: Item {
     id: trayIconRoot
     required property var icon
+    property color tintColor: root.foreground
     readonly property bool symbolic: root.iconIsSymbolic(icon)
 
     Image {
@@ -1209,7 +1212,7 @@ BarWidget {
     // keeps the source's lightness, so a dark fill stayed dark on a dark bar.
     Rectangle {
       anchors.fill: trayIconImage
-      color: root.foreground
+      color: trayIconRoot.tintColor
       visible: trayIconRoot.symbolic
       layer.enabled: trayIconRoot.symbolic
       layer.effect: MultiEffect {
@@ -1234,6 +1237,7 @@ BarWidget {
     id: trayItemRoot
 
     required property var modelData
+    property color iconTint: root.barForeground
 
     visible: modelData.status !== Status.Passive
     implicitWidth: visible ? root.trayItemExtent : 0
@@ -1249,6 +1253,7 @@ BarWidget {
       width: Style.bar.iconSize
       height: Style.bar.iconSize
       opacity: mouseArea.draggingOut ? 0.35 : 1.0
+      tintColor: trayItemRoot.iconTint
       icon: trayItemRoot.modelData.icon
     }
 
