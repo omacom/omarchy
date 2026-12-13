@@ -64,7 +64,7 @@ The management listener uses mutual TLS on TCP 49756 and accepts the separate op
 
 ## House status on the server and TouchPad
 
-Read Home Assistant device status and server telemetry at a glance on the fixed LCARS console. Readings update in place on the server monitor while idle or locked. On the TouchPad, you can leave a group of devices selected or browse another group by touch. [Console layout and setup](lcars/README.md)
+The server monitor and TouchPad cycle through Devices, Operations, Lights, Solar, Power and Engineering every 15 seconds. The LCARS frame stays in place. Solar shows measured household power flowing between the array, battery, utility grid and house. On the TouchPad, tap a station to hold it and **Resume** to continue the cycle. [Console layout and setup](lcars/README.md)
 
 ## Playback and limits
 

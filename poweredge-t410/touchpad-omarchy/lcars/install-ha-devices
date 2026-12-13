@@ -30,10 +30,12 @@ link_once() {
 
 install -d -m0755 "$etc" /usr/local/lib/touchpad-omarchy
 link_once "$source_dir" "$etc/ha-config"
-if [[ ! -e $etc/ha-aliases.json ]]; then
-  install -m0600 -o "$account" /dev/null "$etc/ha-aliases.json"
-  printf '{}\n' > "$etc/ha-aliases.json"
-fi
+for mapping in ha-aliases.json ha-circuits.json; do
+  if [[ ! -e $etc/$mapping ]]; then
+    install -m0600 -o "$account" /dev/null "$etc/$mapping"
+    printf '{}\n' > "$etc/$mapping"
+  fi
+done
 install -m0644 "$here/ha_devices.py" /usr/local/lib/touchpad-omarchy/
 install -m0644 "$here"/touchpad-ha-devices@.{service,timer} /etc/systemd/system/
 if [[ ! -d $public ]]; then install -d -m0750 -o root -g touchdesk "$public"; fi

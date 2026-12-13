@@ -68,5 +68,73 @@ class HomeAssistantInventoryTest(unittest.TestCase):
             self.assertEqual(output.stat().st_mode & 0o777, 0o640)
 
 
+class PowerAndLightingTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.executescript("""
+            CREATE TABLE states_meta(metadata_id INTEGER PRIMARY KEY, entity_id TEXT UNIQUE);
+            CREATE TABLE states(state_id INTEGER PRIMARY KEY, metadata_id INTEGER, state TEXT, last_updated_ts REAL, attributes_id INTEGER);
+            CREATE INDEX state_search ON states(metadata_id, last_updated_ts);
+            CREATE TABLE state_attributes(attributes_id INTEGER PRIMARY KEY,shared_attrs TEXT);
+        """)
+        self.entities = []
+        self.now = 1700000000
+
+    def source(self, key, value, unit, age=0):
+        entity = {"entity_id": f"sensor.renamed_{len(self.entities)}", "device_id": "source",
+                  "platform": "generac_pwrcell", "unique_id": f"private-home_{key}"}
+        self.entities.append(entity)
+        metadata = self.db.execute("INSERT INTO states_meta(entity_id) VALUES (?)", (entity["entity_id"],)).lastrowid
+        attrs = self.db.execute("INSERT INTO state_attributes(shared_attrs) VALUES (?)",
+                                (json.dumps({"unit_of_measurement": unit, "private": "never display"}),)).lastrowid
+        self.db.execute("INSERT INTO states(metadata_id,state,last_updated_ts,attributes_id) VALUES (?,?,?,?)",
+                        (metadata, value, self.now - age, attrs))
+        return entity
+
+    def test_signed_flow_and_recorded_units(self):
+        self.source("solar_power", "1.5", "kW")
+        self.source("home_power", "800", "W")
+        self.source("net_power", "-400", "W")
+        self.source("battery_power", "-300", "W")
+        self.source("battery_state_of_charge", "57.1", "%")
+        frame = ha_devices.solar_snapshot(self.db, self.entities, self.now)
+        self.assertEqual({k: v["value"] for k, v in frame.items()},
+                         {"production": 1500, "load": 800, "export": 400, "import": 0,
+                          "charge": 300, "discharge": 0, "soc": 57.1})
+        self.assertTrue(all(r["updated_at"] == self.now for r in frame.values()))
+        self.db.execute("UPDATE states SET state=200 WHERE state='-300'")
+        frame = ha_devices.solar_snapshot(self.db, self.entities, self.now)
+        self.assertEqual((frame["charge"]["value"], frame["discharge"]["value"]), (0, 200))
+        self.assertEqual(set(ha_devices.solar_snapshot(self.db, self.entities, self.now + 181)), {"soc"})
+
+    def test_unknown_ambiguous_and_conflicting_sources(self):
+        self.source("solar_power", "unavailable", "W")
+        self.source("home_power", "0.1", "kWh")
+        self.source("battery_state_of_charge", "110", "%")
+        self.source("grid_import_power", "12", "W")
+        self.source("grid_export_power", "3", "W")
+        self.assertEqual(ha_devices.solar_snapshot(self.db, self.entities, self.now), {})
+        self.db.execute("UPDATE states SET state='0' WHERE state='3'")
+        frame = ha_devices.solar_snapshot(self.db, self.entities, self.now)
+        self.assertEqual((frame["import"]["value"], frame["export"]["value"]), (12, 0))
+        self.source("net_power", 10, "W")["device_id"] = "another-home"
+        self.assertEqual(ha_devices.solar_snapshot(self.db, self.entities, self.now), {})
+
+    def test_lights_registered_recorded_only_and_confirmed_circuits(self):
+        names = ["light.registered", "light.recorder_only", "light.removed", "switch.confirmed",
+                 "switch.arbitrary", "light.disabled"]
+        for name, state in zip(names, [None, "on", None, "off", "on", "on"]):
+            key = self.db.execute("INSERT INTO states_meta(entity_id) VALUES (?)", (name,)).lastrowid
+            self.db.execute("INSERT INTO states(metadata_id,state,last_updated_ts) VALUES (?,?,?)",
+                            (key, state, self.now))
+        entities = [{"entity_id": "light.registered"}, {"entity_id": "light.disabled", "disabled_by": "user"}]
+        rows = ha_devices.lighting_snapshot(self.db, entities, {"switch.confirmed": "Reading Light"}, set())
+        self.assertEqual(len(rows), 3)
+        self.assertEqual([r["state"] for r in rows], ["on", "unknown", "off"])
+        self.assertEqual(rows[-1], {"label": "Reading Light", "state": "off", "updated_at": self.now})
+        self.assertNotIn("switch.", json.dumps(rows))
+
+
 if __name__ == "__main__":
     unittest.main()

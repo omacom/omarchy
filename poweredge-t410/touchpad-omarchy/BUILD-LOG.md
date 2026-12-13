@@ -24,4 +24,6 @@ The target was a tablet that somebody else in the house could pick up while I ke
 
 16. **Bring back the fixed console.** Compared the original local engineering dashboard with TNG production graphics and the Enterprise-D operations station. Restored fixed readout positions for Home Assistant and server telemetry, with a CPU history trace and manual device browsing on the tablet. [Layout, reference photos and recording](lcars/README.md)
 
+17. **Cycle six stations and instrument household power.** Verified the Generac integration’s power channels and direction conventions, linked a confirmed lighting circuit through a private mapping, and added both instruments to the fixed LCARS frame. Captured the native Omarchy saver on the physical VGA output and checked a full cycle on the tablet desktop. The public solar preview uses illustrative values. [Solar and lights](lcars/README.md#solar-and-lights)
+
 The [installation guide](README.md) gives the reproducible commands. Shareable code and capture files exclude pairing keys, tailnet identities, API credentials, room inventory and account configuration.

@@ -11,11 +11,48 @@ target="$plugins/$id"
 fail() { echo "$*" >&2; exit 1; }
 
 build() {
-  local directory=$1
-  cp -aL -- "$stock/." "$directory"
-  jq --arg id "$id" '.id = $id | .name = "LCARS Lock Screen" | .omarchy.clonedFrom = "omarchy.lock"' \
-    "$stock/manifest.json" > "$directory/manifest.json"
-  patch --batch --fuzz=0 -s -d "$directory" -p1 < "$here/secure-lock.patch"
+  local directory=$1 payload="$1/payload" revision
+  mkdir -- "$payload"
+  cp -aL -- "$stock/." "$payload/"
+  mv -- "$payload/manifest.json" "$directory/manifest.json"
+  install -m0644 "$here"/{StatusWall,SolarFlow}.qml "$payload/"
+  patch --batch --fuzz=0 -s -d "$payload" -p1 < "$here/secure-lock.patch"
+  # Qt can retain child QML components after a service is replaced. Give the
+  # complete payload a new URL when any input changes, including Omarchy's.
+  revision=$(cd "$payload" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum)
+  revision=${revision%% *}
+  sed -i "s/LCARS_BUILD_REVISION/$revision/" "$payload/Service.qml"
+  mv -- "$payload" "$directory/rev-$revision"
+  jq --arg id "$id" --arg revision "$revision" '
+    .id = $id | .name = "LCARS Lock Screen" | .omarchy.clonedFrom = "omarchy.lock" |
+    .entryPoints.service = ("rev-" + $revision + "/Service.qml")
+  ' "$stock/manifest.json" > "$directory/manifest.json"
+  echo "$revision"
+}
+
+compositor_unlocked() {
+  local code=0
+  omarchy-hyprland-session-locked || code=$?
+  [[ $code == 1 ]]
+}
+
+unlocked() {
+  compositor_unlocked && omarchy-shell lock status | jq -e '
+    .passwordPam == true and .locked == false and .requested == false
+    and .pending == false and .secure == false and .sessionLocked == false
+  ' >/dev/null
+}
+
+ready() {
+  local revision=$1
+  for _ in {1..50}; do
+    if omarchy-shell lock status 2>/dev/null |
+       jq -e --arg revision "$revision" '.passwordPam == true and (.lcarsRevision // "") == $revision' >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep .1
+  done
+  return 1
 }
 
 if [[ ${1:-} == --stage && $# == 2 ]]; then
@@ -24,45 +61,49 @@ if [[ ${1:-} == --stage && $# == 2 ]]; then
   exit
 fi
 [[ $# == 0 ]] || fail "Usage: $0 [--stage NEW_DIRECTORY]"
-[[ -r "$HOME/.local/share/lcars-screensaver/StatusWall.qml" ]] || fail "Install the LCARS status wall first."
-[[ $(omarchy-shell lock isLocked) == false ]] || fail "Unlock the Omarchy session before changing providers."
-selected=$(omarchy plugin list --json | jq -r '.[] | select(.enabled and (.id == "omarchy.lock" or .clonedFrom == "omarchy.lock")) | .id')
-[[ $selected == omarchy.lock || $selected == "$id" ]] || fail "Another lock provider is selected. Restore the native lock before installing."
 mkdir -p -- "$plugins"
+exec {lockfd}> "$plugins/.lcars-install.lock"
+flock "$lockfd"
 stage=$(mktemp -d "$plugins/.lcars-lock.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-build "$stage"
+revision=$(build "$stage")
+selected=$(omarchy plugin list --json | jq -r '.[] | select(.enabled and (.id == "omarchy.lock" or .clonedFrom == "omarchy.lock")) | .id')
+[[ $selected == omarchy.lock || $selected == "$id" ]] || fail "Another lock provider is selected. Restore the native lock before installing."
 if [[ -e $target ]]; then
   [[ -f $target/.lcars-install ]] || fail "The existing $target is locally managed."
-  if diff -qr --exclude=.lcars-install -- "$target" "$stage" >/dev/null; then
-    if [[ $selected == "$id" ]] && omarchy-shell lock status | jq -e '.passwordPam' >/dev/null; then
-      echo "LCARS secure lock is current."
-      exit
-    fi
-  else
-    # Disabling a clone restores the native lock throughout the update.
-    omarchy plugin disable "$id"
-    [[ $(omarchy-shell lock status | jq -r '.passwordPam') == true ]] || fail "Native lock is unavailable."
-    touch "$stage/.lcars-install"
-    mv -T --exchange --no-copy -- "$stage" "$target"
+  if diff -qr --exclude=.lcars-install -- "$target" "$stage" >/dev/null && [[ $selected == "$id" ]] && ready "$revision"; then
+    echo "LCARS secure lock is current."
+    exit
   fi
+fi
+
+unlocked || fail "Unlock the Omarchy session before changing providers."
+if [[ $selected == "$id" ]]; then
+  omarchy plugin disable "$id"
+  ready "" || fail "The native lock did not report a ready PAM configuration."
+fi
+touch "$stage/.lcars-install"
+if [[ -e $target ]]; then
+  mv -T --exchange --no-copy -- "$stage" "$target"
 else
-  touch "$stage/.lcars-install"
   mv -- "$stage" "$target"
 fi
 
 omarchy-shell shell rescanPlugins >/dev/null
-for _ in {1..40}; do
+for _ in {1..50}; do
   if omarchy plugin list --json | jq -e --arg id "$id" 'any(.[]; .id == $id)' >/dev/null; then break; fi
   sleep .1
 done
+unlocked || fail "The native lock became active. Unlock the session and rerun this installer."
 omarchy plugin enable "$id"
-for _ in {1..40}; do
-  if omarchy-shell lock status | jq -e '.passwordPam == true' >/dev/null; then
-    echo "LCARS secure lock installed. Restore the native screen with: omarchy plugin disable $id"
-    exit
-  fi
-  sleep .1
-done
-omarchy plugin disable "$id"
-fail "LCARS lock did not report a working password PAM configuration. Restored the native lock."
+if ready "$revision"; then
+  echo "LCARS secure lock ready ($revision). Restore with: omarchy plugin disable $id"
+  exit
+fi
+if compositor_unlocked && [[ $(omarchy-shell lock isLocked 2>/dev/null || true) != true ]]; then
+  omarchy plugin disable "$id"
+else
+  fail "A lock may be active. Unlock before restoring the native provider."
+fi
+ready "" || fail "Check the native lock provider's PAM configuration."
+fail "The requested LCARS revision did not load. The native provider is ready."

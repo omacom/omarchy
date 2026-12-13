@@ -10,10 +10,14 @@ import time
 
 
 SUMMARY = Path("/var/lib/touchpad-telemetry/summary.json")
-PAGE_NAMES = ("DEVICES", "OPERATIONS", "POWER", "ENGINEERING")
+STATIONS = ("DEVICES", "OPERATIONS", "LIGHTS", "SOLAR", "POWER", "ENGINEERING")
+PAGE_NAMES = STATIONS
+STATION_SECONDS = 15
+SOLAR_CHANNELS = ("production", "load", "import", "export", "charge", "discharge", "soc")
 GROUP_SIZE = 3
 INTERVAL = 2
 MAX_AGE = 900
+FLOW_MAX_AGE = 180
 EMPTY = "—"
 
 
@@ -115,6 +119,33 @@ def device_cards(inventory, now):
     return cards
 
 
+def solar_channels(inventory, fresh, now):
+    source = inventory.get("solar")
+    channels = {}
+    if not isinstance(source, dict):
+        return channels
+    for key in SOLAR_CHANNELS:
+        item = source.get(key)
+        if not isinstance(item, dict):
+            continue
+        value, ts = item.get("value"), item.get("updated_at")
+        if not number(value) or not 0 <= value <= (100 if key == "soc" else 1000000):
+            continue
+        if not number(ts) or not 0 < ts <= now + INTERVAL:
+            continue
+        channels[key] = {"value": value, "updated_at": ts,
+                         "live": fresh and now - ts <= (MAX_AGE if key == "soc" else FLOW_MAX_AGE)}
+    return channels
+
+
+def light_rows(inventory):
+    rows = inventory.get("lights")
+    if not isinstance(rows, list):
+        return None
+    return [row for row in rows if isinstance(row, dict) and isinstance(row.get("label"), str)
+            and row.get("state") in ("on", "off", "unknown", "unavailable")]
+
+
 def stamp(source, status, sample, now):
     return f"{source}   {status}   {clock(sample)}   /   VIEW   {clock(now)}   /   2 SEC REFRESH"
 
@@ -207,8 +238,22 @@ class StatusReader:
             alerts.append("Server hardware, filesystem and power checks clear.")
         hardware_stamp = stamp("SERVER", status, data.get("sample"), now)
         ha_stamp = stamp("HOME ASSISTANT", ha_status, inventory.get("collected_at"), now)
+        solar = solar_channels(inventory, ha_status == "SAMPLED", now)
+        lights = light_rows(inventory)
+        if lights is None:
+            light_page = ["Lighting data unavailable."]
+        else:
+            light_page = [f"{lamp['label']}   ·   {lamp['state']}   ·   {reading_age(lamp.get('updated_at'), now)}"
+                          for lamp in lights] or ["No lights reported."]
+        solar_page = [f"{name.title()}   {item['value']:g} {'%' if name == 'soc' else 'W'}" +
+                      ("" if item['live'] else "   ·   last reading")
+                      for name, item in solar.items()] or ["Solar telemetry unavailable."]
         return {
+            "stations": STATIONS,
+            "station_seconds": STATION_SECONDS,
             "console": {
+                "solar": solar,
+                "lights": lights,
                 "devices": devices,
                 "counts": {key: availability[key] for key in ("reported", "unknown", "unavailable", "disabled")} if inventory else {},
                 "ha_status": ha_status,
@@ -228,14 +273,17 @@ class StatusReader:
                 "now": now,
                 "clock": clock(now),
             },
-            "pages": dict(zip(PAGE_NAMES, (cards[0], ha_ops + alerts, power, engineering))),
+            "pages": {"DEVICES": cards[0], "OPERATIONS": ha_ops + alerts, "LIGHTS": light_page,
+                      "SOLAR": solar_page, "POWER": power, "ENGINEERING": engineering},
             "device_pages": cards,
             "device_page": 0,
             "device_count": inventory.get("device_count"),
             "device_page_count": len(cards),
-            "page_stamps": dict(zip(PAGE_NAMES, (ha_stamp, ha_stamp, hardware_stamp, hardware_stamp))),
+            "page_stamps": {name: hardware_stamp if name in ("POWER", "ENGINEERING") else ha_stamp for name in STATIONS},
             "fresh": status == "SAMPLED",
             "page_fresh": {
+                "LIGHTS": ha_status == "SAMPLED" and lights is not None,
+                "SOLAR": any(item["live"] for key, item in solar.items() if key != "soc"),
                 "POWER": status == "SAMPLED" and metered,
                 "ENGINEERING": status == "SAMPLED" and 0 <= now - h.get("sample_time", 0) <= MAX_AGE,
                 "DEVICES": ha_status == "SAMPLED" and bool(inventory.get("devices")),

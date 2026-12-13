@@ -163,10 +163,89 @@ def aliases_from(path):
     return aliases
 
 
-def collect(config, aliases):
+# Generac PWRcell's entity unique IDs end in its sensor description key. This
+# also works when an owner renames the entity, device, or friendly name.
+SOLAR_KEYS = {"solar_power": "production", "home_power": "load", "net_power": "grid",
+              "grid_import_power": "import", "grid_export_power": "export",
+              "battery_power": "battery", "battery_state_of_charge": "soc"}
+FLOW_MAX_AGE = 180
+
+
+def solar_snapshot(db, entities, now):
+    sources = defaultdict(lambda: defaultdict(list))
+    for entity in entities:
+        if entity.get("platform") != "generac_pwrcell" or entity.get("disabled_by") or domain(entity) != "sensor":
+            continue
+        key = next((v for k, v in SOLAR_KEYS.items() if str(entity.get("unique_id") or "").endswith("_" + k)), None)
+        if key and entity.get("device_id"):
+            sources[entity["device_id"]][key].append(entity["entity_id"])
+    # House totals and a battery from different installations cannot be combined.
+    if len(sources) != 1:
+        return {}
+    frame = {}
+    for key, ids in next(iter(sources.values())).items():
+        if len(ids) != 1:
+            continue
+        # HA can override native W/kW per sensor. Read only the numeric state,
+        # its own timestamp, and the unit recorded alongside that exact row.
+        row = db.execute("""
+            SELECT s.state, s.last_updated_ts, json_extract(a.shared_attrs, '$.unit_of_measurement')
+            FROM states s LEFT JOIN state_attributes a ON a.attributes_id=s.attributes_id
+            WHERE s.metadata_id=(SELECT metadata_id FROM states_meta WHERE entity_id=?)
+            ORDER BY s.last_updated_ts DESC, s.state_id DESC LIMIT 1
+        """, (ids[0],)).fetchone()
+        if not row or row[2] not in ({"%"} if key == "soc" else {"W", "kW"}):
+            continue
+        try:
+            value = float(row[0]) * (1000 if row[2] == "kW" else 1)
+            updated = int(row[1])
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(value) or not 0 < updated <= now or abs(value) > 1000000:
+            continue
+        if key == "soc":
+            if not 0 <= value <= 100:
+                continue
+        elif now - updated > FLOW_MAX_AGE or (key not in {"battery", "grid"} and value < 0):
+            continue
+        frame[key] = {"value": round(value, 2), "updated_at": updated}
+
+    for signed, positive, negative in (("grid", "import", "export"), ("battery", "discharge", "charge")):
+        sample = frame.pop(signed, None)
+        if sample:
+            frame[positive] = {**sample, "value": max(0, sample["value"])}
+            frame[negative] = {**sample, "value": max(0, -sample["value"])}
+    if frame.get("import", {}).get("value", 0) > 0 and frame.get("export", {}).get("value", 0) > 0:
+        # Conflicting independent rows cannot establish a direction.
+        del frame["import"], frame["export"]
+    return frame
+
+
+def lighting_snapshot(db, entities, circuits, disabled_devices):
+    native = {e["entity_id"]: e for e in entities if domain(e) == "light"}
+    disabled = {e["entity_id"] for e in entities if e.get("disabled_by") or e.get("device_id") in disabled_devices}
+    recorded = {r[0] for r in db.execute("SELECT entity_id FROM states_meta WHERE entity_id GLOB 'light.*'")}
+    candidates = sorted((native.keys() | recorded | circuits.keys()) - disabled)
+    rows = []
+    for entity_id in candidates:
+        state = db.execute(LATEST_ROW, (True, entity_id)).fetchone()
+        if entity_id not in native and entity_id not in circuits and (not state or state[1] is None):
+            continue  # An orphaned recorder metadata row does not establish a present light.
+        valid = state and state[1] in {"on", "off", "unavailable", "unknown"}
+        timestamp = int(state[2]) if valid and isinstance(state[2], (float, int)) and math.isfinite(state[2]) and state[2] > 0 else None
+        rows.append({"label": circuits.get(entity_id, f"Light {len(rows) + 1:02d}"),
+                     "state": state[1] if timestamp else "unknown", "updated_at": timestamp})
+    return rows
+
+
+def collect(config, aliases, circuits=None):
+    circuits = circuits or {}
+    if any(not re.fullmatch(r"(?:light|switch)\.[a-z0-9_]+", key) for key in circuits):
+        raise ValueError("A lighting circuit must reference an HA light or switch entity")
     devices = registry(config, "core.device_registry", "devices")
     linked = defaultdict(list)
-    for entity in registry(config, "core.entity_registry", "entities"):
+    all_entities = registry(config, "core.entity_registry", "entities")
+    for entity in all_entities:
         linked[entity.get("device_id")].append(entity)
 
     counters = Counter()
@@ -175,6 +254,10 @@ def collect(config, aliases):
     with closing(sqlite3.connect(database, uri=True, timeout=2)) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
+        now = int(time.time())
+        disabled_devices = {d["id"] for d in devices if d.get("disabled_by")}
+        solar = solar_snapshot(db, [e for e in all_entities if e.get("device_id") not in disabled_devices], now)
+        lights = lighting_snapshot(db, all_entities, circuits, disabled_devices)
         for device in sorted(devices, key=lambda d: (d.get("created_at") or "", d["id"])):
             entities = linked[device["id"]]
             private = protected_device(device, entities)
@@ -203,7 +286,8 @@ def collect(config, aliases):
             rows.append({"label": label, "availability": availability,
                          "readings": [latest[k] for k in PRIORITY if k in latest][:3]})
 
-    return {"version": 1, "collected_at": int(time.time()), "device_count": len(rows), "devices": rows}
+    return {"version": 1, "collected_at": now, "device_count": len(rows), "devices": rows,
+            "solar": solar, "lights": lights}
 
 
 def write_snapshot(path, frame):
@@ -223,9 +307,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--aliases", type=Path, help="Local JSON map from HA device registry IDs to approved display names")
+    parser.add_argument("--circuits", type=Path, help="Local map of confirmed lighting entities to approved display labels")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    write_snapshot(args.output, collect(args.config, aliases_from(args.aliases)))
+    write_snapshot(args.output, collect(args.config, aliases_from(args.aliases), aliases_from(args.circuits)))
 
 
 if __name__ == "__main__":

@@ -1,13 +1,6 @@
 --- a/LockView.qml
 +++ b/LockView.qml
-@@ -1,5 +1,6 @@
- import QtQuick
- import QtQuick.Effects
-+import Quickshell
- import qs.Commons
- import qs.Commons as Commons
- import qs.Ui
-@@ -52,6 +53,15 @@
+@@ -52,6 +52,15 @@
    signal clearFailureRequested()
    signal wakeRequested()
  
@@ -23,7 +16,7 @@
    function forcePasswordFocus() {
      passwordInput.forceActiveFocus()
    }
-@@ -149,6 +159,15 @@
+@@ -149,6 +158,15 @@
        contrast: -0.08
      }
  
@@ -31,7 +24,7 @@
 +      id: statusWall
 +      anchors.fill: parent
 +      active: root.loadBackground
-+      source: Qt.resolvedUrl("file://" + Quickshell.env("HOME") + "/.local/share/lcars-screensaver/StatusWall.qml")
++      source: Qt.resolvedUrl("StatusWall.qml")
 +      enabled: false
 +      focus: false
 +    }
@@ -39,7 +32,7 @@
      MouseArea {
        anchors.fill: parent
        hoverEnabled: true
-@@ -158,6 +177,7 @@
+@@ -158,6 +176,7 @@
  
      BorderSurface {
        id: inputField
@@ -47,7 +40,7 @@
        width: root.fieldWidth
        height: root.fieldHeight
        anchors.centerIn: parent
-@@ -280,6 +300,7 @@
+@@ -280,6 +299,7 @@
      // explanation and the icon only reinforces it.
      Text {
        objectName: "fingerprintUnavailableNotice"
@@ -66,3 +59,10 @@
    }
  
    Timer {
+@@ -997,5 +997,6 @@
+     function status(): string {
+       return JSON.stringify({
++        lcarsRevision: "LCARS_BUILD_REVISION",
+         locked: root.currentlyLocked(),
+         requested: root.lockRequested,
+         pending: root.pendingSessionLock,

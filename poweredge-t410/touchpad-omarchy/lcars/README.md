@@ -10,7 +10,15 @@ The upper readouts summarize the house. Device labels and their latest readings 
 
 After 150 seconds of inactivity on the tested server, Omarchy opens the local saver. At 300 seconds the native Wayland session lock takes over and continues displaying the wall. Type or click to show the usual password prompt. After ten seconds of inactivity the prompt gives way to the readout. The lock keeps the display powered while the server is awake.
 
-On the TouchPad, use the status controls to choose a view. **Prev** and **Next** select a group of devices. The selection stays where you leave it while fresh readings arrive.
+Every 15 seconds the center instrument advances through **Devices → Operations → Lights → Solar → Power → Engineering**. The frame stays put and each screen has its own heading. On the TouchPad, selecting a station or browsing with **Prev** and **Next** holds it. **Resume** continues the cycle; **Hold** pauses it while readings keep updating.
+
+### Solar and lights
+
+The Solar station draws an original schematic inspired by the Enterprise-D engineering display. Pulses travel from the solar array to the central power bus, from the bus to the house, and in the measured direction on the battery and grid connections. The diagram uses the Generac PWRcell Home Assistant integration. It reads PV production, house load, grid import/export, battery charge/discharge and state of charge. Watts from separate channels may have different observation times. Zero or missing power produces a stationary branch. A flow reading expires after three minutes. [Enterprise-D engineering panel](https://www.tng-picard.com/collection/enterprise-d-graphic-lcars-panel) · [Animated solar preview with demo readings](../evidence/lcars-solar.mp4)
+
+![LCARS solar power distribution with illustrative readings](../evidence/lcars-solar.png)
+
+Lights shows each lighting circuit's last recorded on/off state and age. Enabled Home Assistant light entities appear automatically. To include a wall switch that operates a fixture, add its entity ID and display label to the owner-only local file `/etc/touchpad-omarchy/ha-circuits.json`, for example `{"switch.example_wall_switch": "Reading Light"}`. The collector reads on the next scheduled run. The lighting station is read-only.
 
 The desktop samples what the server has collected every two seconds. The Home Assistant collector refreshes every 30 seconds. Home Assistant entity timestamps show when the recorder last stored a state. A switch can keep its state for hours. Devices with missing history, disabled entries and recorded unavailability have distinct meanings. Entities with no attached registry device can contribute to an entity count without producing a device row.
 
@@ -39,7 +47,7 @@ omarchy-shell lock status
 systemctl --user status lcars-screensaver
 ```
 
-The second command builds a clone of the installed Omarchy lock plugin, keeps its PAM flow and substitutes the status wall for the blank display. Rerun it after Omarchy upgrades. To restore the stock lock provider use the command below. To stop the pre-lock overlay, disable its user service separately.
+The second command builds the managed native lock plugin with the same QML components as the idle saver and keeps its PAM flow. On subsequent installs, `install-saver` also refreshes the active managed lock provider while the session is unlocked. Rerun it after Omarchy upgrades. To restore the stock lock provider use the command below. To stop the pre-lock overlay, disable its user service separately.
 
 ```bash
 omarchy plugin disable "$(id -un).lcars-lock"

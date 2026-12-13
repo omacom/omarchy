@@ -25,5 +25,5 @@ BindReadOnlyPaths=/etc/touchpad-omarchy/ha-config/.storage/core.entity_registry:
 BindReadOnlyPaths=/etc/touchpad-omarchy/ha-config/home-assistant_v2.db:/run/touchpad-ha-source/home-assistant_v2.db
 BindReadOnlyPaths=-/etc/touchpad-omarchy/ha-config/home-assistant_v2.db-wal:/run/touchpad-ha-source/home-assistant_v2.db-wal
 BindReadOnlyPaths=-/etc/touchpad-omarchy/ha-config/home-assistant_v2.db-shm:/run/touchpad-ha-source/home-assistant_v2.db-shm
-ExecStart=/usr/bin/python3 -I /usr/local/lib/touchpad-omarchy/ha_devices.py --config /run/touchpad-ha-source --aliases /etc/touchpad-omarchy/ha-aliases.json --output /var/lib/touchpad-ha/ha-devices.json
+ExecStart=/usr/bin/python3 -I /usr/local/lib/touchpad-omarchy/ha_devices.py --config /run/touchpad-ha-source --aliases /etc/touchpad-omarchy/ha-aliases.json --circuits /etc/touchpad-omarchy/ha-circuits.json --output /var/lib/touchpad-ha/ha-devices.json
 TimeoutStartSec=20
