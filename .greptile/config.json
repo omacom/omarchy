@@ -73,8 +73,7 @@
         "default/hypr/**",
         "config/hypr/**",
         "themes/*/hyprland.lua",
-        "default/themed/hyprland.lua.tpl",
-        "default/themed/gum_env.lua.tpl"
+        "default/themed/hyprland.lua.tpl"
       ],
       "severity": "high"
     },

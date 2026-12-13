@@ -1,29 +1,29 @@
-# Hardverska autentikacija
+# Hardverska provjera autentičnosti
 
-Ne morate svaki put upisivati lozinku. Omarchy vas može autentificirati senzorom otiska prsta vašeg prijenosnog računala ili FIDO2 sigurnosnim ključem. Oboje se postavlja iz izbornika Omarchy (`Super + Space`).
+Ne moraš svaki put upisivati lozinku. Omarchy te može provjeriti pomoću senzora otiska prsta na tvom prijenosnom računalu ili FIDO2 sigurnosnog ključa. Oboje se postavlja iz Omarchy izbornika (`Super + Space`).
 
 | | Otisak prsta | FIDO2 ključ |
 | --- | --- | --- |
 | Otključavanje sa zaključanog zaslona | Da | Ne |
 | `sudo` u terminalu | Da | Da |
-| Upiti za autorizaciju sustava | Da | Da |
+| Sistemski upiti za autorizaciju | Da | Da |
 
-### Autentikacija otiskom prsta
+### Provjera autentičnosti otiskom prsta
 
-Pokrenite _Postavljanje > Sigurnost > Otisak prsta_ u izborniku Omarchy. To otvara otisak prsta preko cijelog zaslona koji se popunjava dok dodirujete senzor. U pozadini Omarchy instalira paket za otisak prsta, uzima vaš otisak i provjerava ga.
+Pokreni _Setup > Security > Fingerprint_ u Omarchy izborniku. Time se otvara otisak prsta preko cijelog zaslona koji se popunjava dok dodiruješ senzor. U pozadini Omarchy instalira paket za otisak prsta, prikuplja tvoj otisak i provjerava ga.
 
-Od tada možete koristiti otisak prsta za otključavanje sa zaključanog zaslona (koji možete pokrenuti kombinacijom `Super + Ctrl + L`), ulazak u sudo način i autorizaciju upita sustava.
+Od tada nadalje otiskom prsta možeš otključati sa zaključanog zaslona (koji možeš pokrenuti sa `Super + Ctrl + L`), ući u sudo način rada i autorizirati sistemske upite.
 
 Nekoliko stvari koje treba znati:
 
-- Kad zaključani zaslon isključi zaslon, senzor miruje radi uštede energije, pa probudite zaslon bilo kojom tipkom ili dodirnom pločicom prije nego što dodirnete senzor.
-- Kad je poklopac prijenosnog računala zatvoren, upit za otisak prsta automatski se preskače, pa idete izravno na upit za lozinku umjesto da čekate senzor koji ne možete dosegnuti.
-- Ako inače morate raditi na vanjskoj tipkovnici koja nema senzor, pritisnite `Ctrl + C` kad `sudo` zatraži vaš otisak prsta.
+- Nakon što zaključani zaslon isključi zaslon, senzor miruje radi uštede energije, pa probudi zaslon bilo kojom tipkom ili touchpadom prije nego što ga dodirneš.
+- Kada je poklopac prijenosnog računala zatvoren, upit za otisak prsta automatski se preskače, pa ideš izravno na upit za lozinku umjesto da čekaš senzor koji ne možeš doseći.
+- Ako inače moraš raditi na vanjskoj tipkovnici koja nema senzor, pritisni `Ctrl + C` kada `sudo` zatraži tvoj otisak prsta.
 
-Autentikaciju otiskom prsta uklonite putem _Ukloni > Sigurnost > Otisak prsta_.
+Ukloni provjeru autentičnosti otiskom prsta pomoću _Remove > Security > Fingerprint_.
 
-### FIDO2 autentikacija
+### FIDO2 provjera autentičnosti
 
-Ako koristite FIDO2 uređaj, postavite ga putem _Postavljanje > Sigurnost > Fido2_. Pokriva `sudo` i upite za autorizaciju sustava, ali ne i otključavanje računala.
+Ako koristiš FIDO2 uređaj, postavi ga pomoću _Setup > Security > Security Key_. Pokriva `sudo` i sistemske upite za autorizaciju, ali ne i otključavanje računala.
 
-Uklonite ga putem _Ukloni > Sigurnost > Fido2_.
+Ukloni ga pomoću _Remove > Security > Security Key_.

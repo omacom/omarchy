@@ -75,6 +75,7 @@ build_full_hook() {
     warning() { :; }
     add_binary() { echo "binary: $*"; }
     add_module() { :; }
+    add_all_modules() { :; }
     add_checked_modules() { :; }
     add_full_dir() { echo "dir: $*"; }
     add_udev_rule() { echo "udev: $*"; }

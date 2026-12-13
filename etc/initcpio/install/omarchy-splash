@@ -80,6 +80,28 @@ build() {
   done
   add_symlink /usr/bin/plymouth /usr/lib/omarchy-splash/plymouth
 
+  # Bundle the TPM 2.0 cryptsetup token plugin, TSS libraries, and all Linux
+  # TPM drivers (~390 KB) so hardware-bound TPM2+PIN LUKS2 drives unlock
+  # natively in both generic pre-built UKIs and host-built images without a
+  # separate mkinitcpio drop-in or extra rebuild.
+  local tpm_dir tpm_drv tpm_bin
+  add_all_modules '/drivers/char/tpm/'
+  for tpm_dir in /sys/class/tpm/tpm*; do
+    [[ -e $tpm_dir ]] || continue
+    tpm_drv=$(basename "$(readlink -f "$tpm_dir/device/driver/module" 2>/dev/null)" 2>/dev/null || true)
+    [[ -n $tpm_drv ]] && add_module "${tpm_drv}?"
+  done
+  for tpm_bin in \
+    /usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so \
+    /usr/lib/libtss2-tcti-device.so.0 \
+    /usr/lib/libtss2-tcti-device.so \
+    /usr/lib/libtss2-mu.so.0 \
+    /usr/lib/libtss2-esys.so.0 \
+    /usr/lib/libtss2-rc.so.0 \
+    /usr/lib/libtss2-sys.so.1; do
+    [[ -e $tpm_bin ]] && add_binary "$tpm_bin"
+  done
+
   add_runscript
 }
 

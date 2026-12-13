@@ -1,27 +1,23 @@
 #!/bin/bash
 
-# omarchy:summary=Enable or disable an SSH agent (gcr-ssh-agent) that prompts for key passphrases graphically
-# omarchy:args=[--active|--disable]
+# omarchy:summary=Make the TPM agent this computer's SSH agent, replacing gcr where it was set up
+# omarchy:args=[--active|--auto|--gcr|--disable-gcr|--disable]
 
 set -e
 
-ENV_FILE="$HOME/.config/environment.d/90-gcr-ssh-agent.conf"
+TPM_DEVICE=${OMARCHY_TPM_DEVICE:-/dev/tpmrm0}
+AGENT_SOCKET="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+ENV_FILE="$HOME/.config/environment.d/95-ssh-tpm-agent.conf"
+DROP_IN="$HOME/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf"
+GCR_ENV_FILE="$HOME/.config/environment.d/90-gcr-ssh-agent.conf"
 
-enable_agent() {
-  systemctl --user enable --now gcr-ssh-agent.socket
-
-  mkdir -p "$(dirname "$ENV_FILE")"
-  echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh' >"$ENV_FILE"
-
-  echo ""
-  echo "SSH agent has been enabled. Log out and back in to make it available everywhere."
-  echo "The first use of a passphrase-protected key opens a dialog, with the option to"
-  echo "remember the passphrase in the keyring."
+gcr_enabled() {
+  systemctl --user -q is-enabled gcr-ssh-agent.socket
 }
 
-disable_agent() {
+disable_gcr() {
   # The file goes before disable reloads the manager, or the environment generator keeps exporting it.
-  rm -f "$ENV_FILE"
+  rm -f "$GCR_ENV_FILE"
   systemctl --user disable --now gcr-ssh-agent.socket 2>/dev/null || true
   systemctl --user stop gcr-ssh-agent.service 2>/dev/null || true
 
@@ -29,17 +25,118 @@ disable_agent() {
   if systemctl --user show-environment | grep -Fqx "SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/gcr/ssh"; then
     systemctl --user unset-environment SSH_AUTH_SOCK
   fi
+}
 
-  echo ""
-  echo "SSH agent has been disabled. Log out and back in for it to take full effect."
+# The TPM agent holds only TPM keys. Anything else, such as a key added with
+# ssh-add, goes on to OpenSSH's own agent behind it, so one socket serves both.
+enable_tpm_agent() (
+  local config="$HOME/.ssh/config" updated target staged=""
+  trap '[[ -z $staged ]] || rm -f -- "$staged"' EXIT
+
+  if [[ ! -e $TPM_DEVICE ]]; then
+    echo "This computer has no TPM, so Omarchy leaves its SSH agent to you." >&2
+    exit 1
+  fi
+
+  # Socket activation alone doesn't establish that this session can use the TPM.
+  if [[ ! -r $TPM_DEVICE || ! -w $TPM_DEVICE ]]; then
+    echo "This computer has a TPM, but this session can't use it, so SSH stays as it is." >&2
+    echo "Reboot and log in at the computer, then try again." >&2
+    exit 1
+  fi
+
+  # Stage the edit beside the symlink's target, then install it only once the new sockets are enabled.
+  if gcr_enabled && [[ -f $config ]]; then
+    updated=$(sed -E 's@^([[:space:]]*identityagent([[:space:]]*=[[:space:]]*|[[:space:]]+))"?[^"[:space:]]*/gcr/ssh"?([[:space:]]*|[[:space:]]+#.*)$@\1${XDG_RUNTIME_DIR}/ssh-tpm-agent.sock\3@I' "$config")
+    if [[ $updated != "$(<"$config")" ]]; then
+      if [[ ! -w $config ]]; then
+        echo "Make $config writable before switching SSH to the TPM agent." >&2
+        return 1
+      fi
+      target=$(readlink -f "$config")
+      staged=$(mktemp "$target.XXXXXX")
+      cp --preserve=mode "$target" "$staged"
+      printf '%s\n' "$updated" >"$staged"
+    fi
+  fi
+
+  if [[ ! -e $DROP_IN && ! -L $DROP_IN ]]; then
+    mkdir -p "$(dirname "$DROP_IN")"
+    cat >"$DROP_IN" <<'EOF'
+# Written by omarchy security ssh agent. The TPM agent holds this computer's
+# TPM key and hands every other key on to OpenSSH's agent behind it, so keys
+# added with ssh-add still work.
+#
+# To also reach keys held elsewhere, add another -A with that agent's socket,
+# such as %h/.1password/agent.sock for 1Password, then run
+# systemctl --user daemon-reload && systemctl --user restart ssh-tpm-agent.service
+[Service]
+ExecStart=
+ExecStart=/usr/bin/ssh-tpm-agent -A %t/ssh-agent.socket
+EOF
+  fi
+
+  systemctl --user daemon-reload
+  systemctl --user start ssh-agent.socket ssh-tpm-agent.socket
+  systemctl --user try-restart ssh-tpm-agent.service
+  systemctl --user enable ssh-agent.socket ssh-tpm-agent.socket
+
+  if [[ -n $staged ]]; then
+    cp -p --remove-destination "$target" "$config.bak"
+    mv -T "$staged" "$target"
+    echo "Pointed ~/.ssh/config at the TPM agent instead of gcr. The old file is ~/.ssh/config.bak."
+  fi
+
+  mkdir -p "$(dirname "$ENV_FILE")"
+  echo 'SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-tpm-agent.sock' >"$ENV_FILE"
+
+  if gcr_enabled; then
+    echo "Turning off gcr's SSH agent, which the TPM agent replaces."
+    disable_gcr
+  fi
+  # Apps started from now on, until the next login reads the file above.
+  systemctl --user set-environment SSH_AUTH_SOCK="$AGENT_SOCKET"
+
+  echo "SSH now uses the TPM agent. Log out and back in so every app picks it up."
+)
+
+# Keep gcr and skip masked units that would keep the migration pending.
+auto_setup() {
+  local state unit
+
+  [[ -e $TPM_DEVICE ]] || return 0
+  ! gcr_enabled || return 0
+
+  state=$(systemctl --user is-enabled ssh-tpm-agent.socket 2>/dev/null || true)
+  if [[ $state == enabled* || $state == masked* ]]; then
+    return 0
+  fi
+  for unit in ssh-agent.socket ssh-agent.service ssh-tpm-agent.service; do
+    state=$(systemctl --user is-enabled "$unit" 2>/dev/null || true)
+    if [[ $state == masked* ]]; then
+      return 0
+    fi
+  done
+
+  # Only a login at the computer can open the TPM, so an update over SSH leaves
+  # the setup queued for the next one instead of holding up later migrations.
+  if [[ ! -r $TPM_DEVICE || ! -w $TPM_DEVICE ]]; then
+    omarchy-provision-next-boot add omarchy-security-ssh-agent-auto
+    echo "The TPM SSH agent will be set up at the next login at this computer."
+    return 0
+  fi
+
+  enable_tpm_agent
 }
 
 case "${1:-}" in
---active) systemctl --user -q is-enabled gcr-ssh-agent.socket ;;
---disable) disable_agent ;;
-"") enable_agent ;;
+--active) systemctl --user -q is-enabled ssh-tpm-agent.socket && ! gcr_enabled ;;
+--auto) auto_setup ;;
+--gcr) gcr_enabled ;;
+--disable-gcr | --disable) disable_gcr ;;
+"") enable_tpm_agent ;;
 *)
-  echo "Usage: omarchy-security-ssh-agent [--active|--disable]" >&2
+  echo "Usage: omarchy-security-ssh-agent [--active|--auto|--gcr|--disable-gcr|--disable]" >&2
   exit 2
   ;;
 esac

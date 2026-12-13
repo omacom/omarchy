@@ -92,7 +92,7 @@ A name can use letters, numbers, and hyphens, up to 63 characters, and can't sta
 
 The firewall is on by default and blocks all incoming traffic, with one exception: port 53317, so LocalSend file sharing (see [GUIs](20-guis.md)) works out of the box.
 
-SSH, for logging in to this machine remotely, is off until you turn it on with _Setup > Security > SSHD_, which starts the service, opens port 22 rate-limited against brute force, and authorizes a key. Docker is locked down too, so containers can't accidentally expose themselves to the world. See [security](49-security.md#the-firewall) for the whole story.
+SSH, for logging in to this machine remotely, is off until you turn it on with _Setup > Security > SSH > Allow SSH Logins_, which starts the service, opens port 22 rate-limited against brute force, and authorizes a key. Docker is locked down too, so containers can't accidentally expose themselves to the world. See [security](49-security.md#the-firewall) for the whole story.
 
 ## Tailscale
 

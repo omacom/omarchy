@@ -84,8 +84,13 @@ if [[ -n ${agent_installer:-} ]]; then
   agent_install() { "$agent_installer" --now; }
 elif [[ $agent == "pi" || $agent == "local" ]]; then
   # Pi is one of Omarchy's base packages, and the local model opens in it, so
-  # there is nothing to install.
-  agent_present() { true; }
+  # there is nothing to install. Reject the packaged binary on CPUs without
+  # SSE4.2/POPCNT while allowing a user-installed pi on PATH.
+  agent_present() {
+    local location
+    location=$(type -aP pi | grep -vFm1 /omarchy/agent-accounts/bin/) || return 1
+    [[ $location != "/usr/bin/pi" && $location != "/bin/pi" ]] || omarchy-agent-cpu-supported "$agent" 2>/dev/null
+  }
   agent_install() { true; }
 else
   agent_present() { omarchy-install-ai-cli --check "$agent"; }
@@ -97,15 +102,26 @@ if [[ $checking == "true" ]]; then
   exit
 fi
 
-if [[ $selecting == "true" ]] && ! agent_present; then
+agent_is_present=false
+agent_present && agent_is_present=true
+
+if [[ $agent_is_present == "false" ]]; then
+  omarchy-agent-cpu-supported "$agent" || exit 1
+  if [[ $agent == "pi" || $agent == "local" ]]; then
+    echo "$name is not installed" >&2
+    exit 1
+  fi
+fi
+
+if [[ $selecting == "true" && $agent_is_present == "false" ]]; then
   # The agents panel's star on a subscription whose CLI isn't installed here
   # installs it in a terminal, then makes it the default.
-  if [[ -z ${agent_installer:-} && $agent != "local" && $agent != "pi" ]]; then
+  if [[ -z ${agent_installer:-} ]]; then
     exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && omarchy-default-agent --select $agent"
   fi
   echo "$name is not installed" >&2
   exit 1
-elif [[ $installing == "false" ]] && ! agent_present; then
+elif [[ $installing == "false" && $agent_is_present == "false" ]]; then
   exec omarchy-launch-floating-terminal-with-presentation omarchy-default-agent --install "$agent"
 fi
 

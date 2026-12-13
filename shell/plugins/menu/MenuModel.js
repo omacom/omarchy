@@ -503,7 +503,9 @@ var GUARD_READERS = [
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
-  "omarchy-toggle-nightlight --status"
+  "omarchy-toggle-nightlight --status",
+  "omarchy-voice voice --current",
+  "omarchy-voice effect --current"
 ]
 
 // Package and command presence account for most of what the guards ask, and

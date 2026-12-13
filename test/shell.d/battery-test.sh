@@ -120,4 +120,13 @@ assertDeepEqual(Object.keys(aged), [String(at(30, 0))], 'usage drops hours older
 assertEqual(battery.recordUsage(usage, { at: at(1, 30), plugged: false, screenOn: false, level: 79 }, { at: at(60, 0), plugged: false, screenOn: false, level: 20 }, 90)[at(60, 0)].used, 0, 'usage leaves out a drop that spans more than the day it keeps')
 assertDeepEqual(battery.parseUsage('not json'), {}, 'usage reads a broken file as empty')
 
+// Usage persistence: flush on whole-percent level change, hour rollover, or 5-minute interval.
+assert(battery.shouldSaveUsage(0, -1, { at: at(1, 30), level: 30 }, false), 'usage saves its first record')
+assert(!battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 60), level: 30.2 }, false), 'usage skips unchanged 30-second ticks')
+assert(!battery.shouldSaveUsage(at(1, 30), 30.4, { at: at(1, 60), level: 30.6 }, false), 'usage skips sub-percent jitter across a .5 rounding boundary')
+assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 60), level: 31 }, false), 'usage saves when a whole percentage point changes')
+assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 330), level: 30 }, false), 'usage saves after 5 minutes even at the same level')
+assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, false), 'usage saves on hour rollover')
+assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
+
 JS

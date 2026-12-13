@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Run open models on this machine for your agents
-# omarchy:subcommand=use <best|recipe> [text|image|video|music] — Set up and run a model, best for this machine or a named recipe
+# omarchy:subcommand=use <best|recipe> [text|image|video|music|voice] — Set up and run a model, best for this machine or a named recipe
 # omarchy:subcommand=list [--json] — List recipes and which fit this machine
 # omarchy:subcommand=status [--json] — Show the models that are set up, and whether a better one is recommended
 # omarchy:subcommand=start [recipe] — Start a model that's set up, the last one started by default
@@ -15,7 +15,7 @@
 # omarchy:subcommand=forget <host> — Unpair a machine and drop its models
 # omarchy:subcommand=logs [-n <lines>] [recipe] — Show a model's logs
 # omarchy:subcommand=link [setup <peer>] — Show the Spark cabled to this one, or prepare both
-# omarchy:examples=omarchy models use best text | omarchy models use best image | omarchy models use qwen4-35b-a3b-gufo | omarchy models stop | omarchy-models use --help
+# omarchy:examples=omarchy models use best text | omarchy models use best voice | omarchy models use best image | omarchy models use qwen4-35b-a3b-gufo | omarchy models stop | omarchy-models use --help
 
 # The engine and its recipes come in omarchy-local-ai, on every machine so the
 # agents panel knows which models fit. Podman, which runs them, is a base
