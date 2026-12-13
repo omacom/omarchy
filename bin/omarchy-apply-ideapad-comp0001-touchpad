@@ -391,6 +391,8 @@ def main():
     os.write(uhid_fd, pad_event(create_hdr + rdesc))
 
     running = True
+    wake_r, wake_w = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+    prev_wakeup_fd = signal.set_wakeup_fd(wake_w, warn_on_full_buffer=False)
 
     def stop(_sig, _frame):
         nonlocal running
@@ -402,6 +404,7 @@ def main():
     poller = select.poll()
     poller.register(uhid_fd, select.POLLIN)
     poller.register(gpio_fd, select.POLLIN)
+    poller.register(wake_r, select.POLLIN)
 
     # Cache SET_FEATURE commands from hid-multitouch so precision-touchpad mode
     # is restored automatically if the controller power-resets during suspend.
@@ -438,14 +441,17 @@ def main():
             # Sleep indefinitely when INT is high (idle); only use a short
             # timeout if INT is still asserted low after a capped drain burst.
             timeout_ms = 4 if gpio_line_is_low(gpio_fd) else -1
-            try:
-                events = poller.poll(timeout_ms)
-            except InterruptedError:
-                continue
+            events = poller.poll(timeout_ms)
 
             irq_ready = False
             for fd, _ev in events:
-                if fd == uhid_fd:
+                if fd == wake_r:
+                    while True:
+                        try:
+                            os.read(wake_r, 64)
+                        except BlockingIOError:
+                            break
+                elif fd == uhid_fd:
                     while True:
                         try:
                             ev = os.read(uhid_fd, UHID_EVENT_SIZE)
@@ -494,9 +500,14 @@ def main():
                             break
                     irq_ready = True
 
+            if not running:
+                break
             if irq_ready or gpio_line_is_low(gpio_fd):
                 drain_i2c_reports()
     finally:
+        signal.set_wakeup_fd(prev_wakeup_fd)
+        os.close(wake_r)
+        os.close(wake_w)
         try:
             os.write(uhid_fd, pad_event(struct.pack("<I", UHID_DESTROY)))
         except OSError:

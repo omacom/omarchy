@@ -163,6 +163,54 @@ assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
 assert subprocess.run([sys.executable, bridge_path], env=base_env).returncode == 0
 assert drain_notify() == ["READY=1"]
 
+# SIGTERM must wake an idle bridge blocked in poller.poll(-1) immediately.
+os.rmdir(os.path.join(real, "driver"))
+open(os.path.join(dev, "uhid"), "wb").close()
+sigterm_runner = """
+import importlib.machinery, os, struct, sys
+loader = importlib.machinery.SourceFileLoader("bridge", sys.argv[1])
+mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("bridge", loader))
+loader.exec_module(mod)
+gpio_r, gpio_w = os.pipe()
+hid_desc = struct.pack("<HHHHHHHHHHHHHI", 30, 0x0100, 4, 2, 3, 31, 4, 0, 5, 6, 0x04F3, 0x327E, 4, 0)
+mod.i2c_write_read = lambda fd, addr, wdata, rlen: hid_desc if rlen == 30 else b"\\x05\\x01\\x09\\x02"
+mod.i2c_write = lambda fd, addr, data: None
+mod.i2c_read = lambda fd, addr, length: b"\\x00" * length
+mod.open_gpio_irq = lambda chip, line: gpio_r
+mod.gpio_line_is_low = lambda fd: False
+# Keep uhid_fd idle in poll() by handing main() a silent pipe read end.
+uhid_r, uhid_w = os.pipe2(os.O_NONBLOCK)
+orig_open = os.open
+def fake_open(path, flags, *a, **kw):
+    if path.endswith("/uhid"):
+        return uhid_r
+    return orig_open(path, flags, *a, **kw)
+orig_write = os.write
+def fake_write(fd, data):
+    if fd == uhid_r:
+        return len(data)
+    return orig_write(fd, data)
+os.open = fake_open
+os.write = fake_write
+sys.argv = [sys.argv[1]]
+sys.exit(mod.main())
+"""
+proc = subprocess.Popen(
+    [sys.executable, "-c", "import importlib.util\n" + sigterm_runner, bridge_path],
+    env=base_env,
+)
+import signal as _sig, time as _time
+_time.sleep(0.2)
+assert proc.poll() is None, "bridge exited before SIGTERM"
+proc.send_signal(_sig.SIGTERM)
+try:
+    rc = proc.wait(timeout=2.0)
+except subprocess.TimeoutExpired:
+    proc.kill()
+    proc.wait()
+    raise AssertionError("SIGTERM hung while idle in poller.poll(-1)")
+assert rc == 0, f"expected clean exit 0 on SIGTERM, got {rc}"
+
 notify_sock.close()
 PY
 pass "bridge validates COMP0001:00, resolves exact adapter, and reports missing device nodes accurately"
