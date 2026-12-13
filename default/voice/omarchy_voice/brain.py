@@ -1478,6 +1478,9 @@ class DefaultAgentBrain:
     elif self.agent_id == "agy" and shutil.which("agy"):
       mode = "auto" if self.allow_desktop_actions else "plan"
       cmd = ["agy", "--sandbox", "--mode", mode, "--input-format", "stream-json", "--output-format", "stream-json"]
+      if not self.allow_desktop_actions:
+        settings = {"permissions": {"deny": ["command(*)", "write_file(*)", "execute_url(*)", "mcp(*)"]}}
+        cmd.extend(["--disable-slash-commands", "--settings", json.dumps(settings)])
     else:
       return None
     if self.model:
@@ -2468,11 +2471,12 @@ class PreferredVoiceBrain:
     threading.Thread(target=self._warm_models, daemon=True).start()
 
   def close(self) -> None:
+    # Let the engine finish a setup it already owns, including its activation and rollback.
     self._closed.set()
 
   def _warm_models(self) -> None:
     try:
-      models_bin = shutil.which("omarchy-models") or shutil.which("omarchy-local-ai")
+      models_bin = shutil.which("omarchy-local-ai") or shutil.which("omarchy-models")
       if not models_bin:
         return
       for recipe in _voice_recipes(self._status()):
@@ -2483,6 +2487,8 @@ class PreferredVoiceBrain:
         row = models.get(recipe) or {}
         if row.get("unit") == "active":
           return
+        if row.get("unit") in ("deactivating", "removing"):
+          continue
         if row.get("unit") == "activating" or (
           row.get("unit") == "installing" and (row.get("install") or {}).get("phase") != "failed"
         ):

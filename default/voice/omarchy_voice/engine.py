@@ -299,9 +299,13 @@ def _load_voice_config() -> dict:
 
 
 def _save_voice_pref(key: str, value) -> None:
-  data = _load_voice_config()
-  data[key] = value
-  _atomic_write_json(voice_config_path(), data)
+  path = voice_config_path()
+  path.parent.mkdir(parents=True, exist_ok=True)
+  with path.with_suffix(".lock").open("a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    data = _load_voice_config()
+    data[key] = value
+    _atomic_write_json(path, data)
 
 
 def load_brain_preference() -> BrainPreference:

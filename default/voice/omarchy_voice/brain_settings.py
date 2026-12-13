@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import getpass
+import json
 import os
 from pathlib import Path
 import re
@@ -101,11 +102,19 @@ def agent_signed_in(provider: str) -> bool:
     if (agy_dir / "antigravity-oauth-token").is_file():
       return True
   try:
-    return subprocess.run(
-      commands[provider], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-      stdin=subprocess.DEVNULL, timeout=3,
-    ).returncode == 0
-  except (OSError, subprocess.SubprocessError):
+    if provider == "agy":
+      return subprocess.run(
+        commands[provider], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL, timeout=3,
+      ).returncode == 0
+    status = subprocess.run(commands[provider], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=3)
+    if status.returncode:
+      return False
+    if provider == "claude":
+      account = json.loads(status.stdout)
+      return isinstance(account, dict) and account.get("loggedIn") is True and account.get("authMethod") == "claude.ai"
+    return "logged in using chatgpt" in (status.stdout + status.stderr).lower()
+  except (OSError, subprocess.SubprocessError, ValueError):
     return False
 
 
@@ -132,13 +141,12 @@ def choose_brain(current: BrainPreference) -> BrainPreference | None:
   chosen = choices.get(result.stdout.strip()) if result.returncode == 0 else None
   if chosen is None:
     return None
-  if (chosen.route, chosen.provider) == (current.route, current.provider):
-    return current
   if chosen.route != "api":
-    return chosen
-  result = subprocess.run(
-    ["omarchy-menu-input", f"{API_PROVIDERS[chosen.provider][0]} model ID"], capture_output=True, text=True,
-  )
+    return current if (chosen.route, chosen.provider) == (current.route, current.provider) else chosen
+  prompt = f"{API_PROVIDERS[chosen.provider][0]} model ID"
+  if current.provider == chosen.provider and current.model:
+    prompt += f" ({current.model})"
+  result = subprocess.run(["omarchy-menu-input", prompt], capture_output=True, text=True)
   if result.returncode:
     return None
   return BrainPreference.parse(["api", chosen.provider, result.stdout.strip()])

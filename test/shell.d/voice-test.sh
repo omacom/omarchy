@@ -94,7 +94,7 @@ from omarchy_voice.brain import (
   sanitize_spoken_text,
   try_local_reflex,
 )
-from omarchy_voice.brain_settings import BrainPreference
+from omarchy_voice.brain_settings import BrainPreference, choose_brain, store_api_key
 from omarchy_voice.client import (
   EnergyVAD,
   VoiceAPIClient,
@@ -1628,6 +1628,20 @@ with patch.object(preferred, "_status", return_value=voice_status), \
   voice_status["models"]["voice-pick"]["unit"] = "inactive"
   preferred._warm_models()
   assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "voice-pick"]
+
+api_choice = BrainPreference("api", "openai", "previous-model")
+with patch("omarchy_voice.brain_settings.brain_choices", return_value={"OpenAI": BrainPreference("api", "openai")}), \
+     patch("omarchy_voice.brain_settings.subprocess.run", side_effect=[
+       subprocess.CompletedProcess([], 0, stdout="OpenAI\n"),
+       subprocess.CompletedProcess([], 0, stdout="next-model\n"),
+     ]):
+  assert choose_brain(api_choice) == BrainPreference("api", "openai", "next-model")
+with patch("omarchy_voice.brain_settings.sys.stdin.isatty", return_value=True), \
+     patch("omarchy_voice.brain_settings.getpass.getpass", return_value="test-value"), \
+     patch("omarchy_voice.brain_settings.subprocess.run") as keyring:
+  store_api_key("google")
+  assert "test-value" not in " ".join(keyring.call_args.args[0])
+  assert keyring.call_args.kwargs["input"] == "test-value"
 
 # --- Regression: failed/timed-out desktop commands report failure instead of announcing success ---
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
