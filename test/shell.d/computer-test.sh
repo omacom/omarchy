@@ -163,6 +163,18 @@ refs.write_text(_json.dumps({"address": "0xother", "pid": 9, "frame": 0,
 assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
 refs.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": []}))
 assert a11y._from_digits("0", "fake")[1] is keypad.children[0]
+refs.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
+                             "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
+real_windows, hypr.windows = hypr.windows, lambda: [{"address": "0xf", "pid": 1}]
+assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
+a11y.MAX_NODES = 1
+try:
+  a11y._from_digits("1", "fake")
+  raise AssertionError("a number whose name search was cut short should be refused")
+except NotFound as e:
+  assert "too large" in str(e)
+a11y.MAX_NODES = 6000
+hypr.windows = real_windows
 refs.unlink()
 
 # A row with no name is recorded by the text inside it, however deep, so swapped rows are noticed.
