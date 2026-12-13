@@ -139,6 +139,7 @@
   "appearance.dock.visibility": {"icon":"󰈈","label":"Visibility","title":"Dock Visibility"},
   "appearance.dock.visibility.always": {"icon":"󰈈","label":"Show","checked":"[[ $(omarchy-dock visibility) == \"always\" ]]","action":"omarchy-dock visibility always"},
   "appearance.dock.visibility.first-app": {"icon":"󰖯","label":"Hide on App","checked":"[[ $(omarchy-dock visibility) == \"first-app\" ]]","action":"omarchy-dock visibility first-app"},
+  "appearance.dock.visibility.empty-workspace": {"icon":"󰖯","label":"Only on Empty Workspaces","checked":"[[ $(omarchy-dock visibility) == \"empty-workspace\" ]]","action":"omarchy-dock visibility empty-workspace"},
   "appearance.dock.visibility.hidden": {"icon":"󰈉","label":"Hide","checked":"[[ $(omarchy-dock visibility) == \"hidden\" ]]","action":"omarchy-dock visibility hidden"},
   "appearance.dock.visibility.off": {"icon":"󰅖","label":"Disable","checked":"[[ $(omarchy-dock visibility) == \"off\" ]]","action":"omarchy-dock visibility off"},
   "appearance.dock.background": {"icon":"󰂵","label":"Background","title":"Dock Background"},
