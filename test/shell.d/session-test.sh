@@ -128,12 +128,13 @@ case "$2" in
 esac
 if [[ $1 == "--user" && $2 == "start" && $3 == "--wait" && -n ${TEST_WAIT_HOLD_FILE:-} ]]; then
   touch "$TEST_WAIT_HOLD_FILE.started"
-  while [[ ! -e $TEST_WAIT_HOLD_FILE.release ]]; do
+  for (( i = 0; i < 250; i++ )); do
+    [[ ! -e $TEST_WAIT_HOLD_FILE.release ]] || exit 0
     sleep 0.02
   done
-  exit 0
+  exit 124
 fi
-if [[ $1 == "--user" && $2 == "start" && $3 == "--no-block" && $4 == "omarchy-session-shutdown.target" && -n ${TEST_WAIT_HOLD_FILE:-} ]]; then
+if [[ $1 == "--user" && $2 == "start" && $3 == "omarchy-session-shutdown.target" && -n ${TEST_WAIT_HOLD_FILE:-} ]]; then
   touch "$TEST_WAIT_HOLD_FILE.release"
 fi
 if [[ $1 == "--user" && $2 == "show-environment" ]]; then
@@ -277,11 +278,11 @@ for var in XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS; do
 done
 [[ ! -e $cleanup_file ]] || fail "cleanup-env removes cleanup-vars file"
 
-# SIGTERM interrupts the session wait and triggers omarchy-session-shutdown.target
+# The login shell and systemctl --wait can receive the same signal.
 hold_file="$test_tmp/wait-hold"
 : >"$sess_log"
 TEST_WAIT_HOLD_FILE="$hold_file" \
-  env -u NOTIFY_SOCKET \
+  setsid env -u NOTIFY_SOCKET \
     PATH="$sess_stubs:/usr/bin" \
     HOME="$sess_home" \
     XDG_CONFIG_HOME="$sess_cfg" \
@@ -296,9 +297,11 @@ for (( i = 0; i < 100; i++ )); do
   sleep 0.02
 done
 [[ -e $hold_file.started ]] || fail "session start reached systemctl --wait"
-kill -TERM "$sess_pid"
-wait "$sess_pid" || true
-grep -qxF 'systemctl --user start --no-block omarchy-session-shutdown.target' "$sess_log" ||
-  fail "SIGTERM interrupts session wait and triggers omarchy-session-shutdown.target" "$(<"$sess_log")"
+kill -TERM -- "-$sess_pid"
+session_status=0
+wait "$sess_pid" || session_status=$?
+(( session_status == 143 )) || fail "session exits with the SIGTERM status" "$session_status"
+grep -qxF 'systemctl --user start omarchy-session-shutdown.target' "$sess_log" ||
+  fail "process-group SIGTERM waits for the shutdown target" "$(<"$sess_log")"
 
 pass "omarchy-system-session handles env layering, start, finalize, stop, cleanup-env, and signal teardown"

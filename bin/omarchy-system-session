@@ -84,20 +84,19 @@ cmd_start() {
     systemctl --user import-environment "${import_vars[@]}"
   fi
 
-  local wait_pid="" rc=0 signaled=0
   shutdown_on_signal() {
-    signaled=1
     trap - HUP INT TERM
-    systemctl --user start --no-block omarchy-session-shutdown.target >/dev/null 2>&1 || true
+    # The login process group can lose its systemctl --wait client too.
+    systemctl --user start omarchy-session-shutdown.target || exit "$?"
+    exit "$1"
   }
-  trap shutdown_on_signal HUP INT TERM
+  trap 'shutdown_on_signal 129' HUP
+  trap 'shutdown_on_signal 130' INT
+  trap 'shutdown_on_signal 143' TERM
 
+  local rc=0
   systemctl --user start --wait omarchy-hyprland.service &
-  wait_pid=$!
-  wait "$wait_pid" || rc=$?
-  if (( signaled )); then
-    wait "$wait_pid" || rc=$?
-  fi
+  wait "$!" || rc=$?
   trap - HUP INT TERM
   return "$rc"
 }
