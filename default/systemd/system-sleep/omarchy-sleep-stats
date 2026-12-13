@@ -35,15 +35,51 @@ read_uptime_us() {
   awk -v t="$first" 'BEGIN { if (t + 0 <= 0) exit 1; printf "%.0f\n", t * 1000000 }'
 }
 
+# Treat Mains as external power unconditionally, and accept USB*/Wireless
+# system supplies (e.g. Qualcomm USB-C qcom-battmgr-usb / UCSI) when no
+# present system battery is actively discharging.
 read_ac_online() {
-  local supply online
+  local supply s_type s_online s_status battery_discharging=false
+
   for supply in "$power_supply_path"/*; do
-    [[ -r $supply/type && $(<"$supply/type") == "Mains" && -r $supply/online ]] || continue
-    online=$(<"$supply/online")
-    if [[ $online == "1" ]]; then
-      printf '1\n'
-      return 0
+    [[ -r $supply/type ]] || continue
+    s_type=$(<"$supply/type")
+    if [[ $s_type == "Battery" ]]; then
+      if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+        continue
+      fi
+      if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+        continue
+      fi
+      if [[ -r $supply/status ]]; then
+        s_status=$(<"$supply/status")
+        if [[ $s_status == "Charging" ]]; then
+          printf '1\n'
+          return 0
+        elif [[ $s_status == "Discharging" ]]; then
+          battery_discharging=true
+        fi
+      fi
     fi
+  done
+
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/type && -r $supply/online ]] || continue
+    s_type=$(<"$supply/type")
+    s_online=$(<"$supply/online")
+    [[ $s_online == "1" ]] || continue
+    case "$s_type" in
+      Mains)
+        printf '1\n'
+        return 0
+        ;;
+      USB | USB_* | Wireless)
+        if [[ $battery_discharging == "false" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+          printf '1\n'
+          return 0
+        fi
+        ;;
+    esac
   done
   printf '0\n'
 }
