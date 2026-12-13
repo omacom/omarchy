@@ -43,6 +43,7 @@ BarWidget {
   readonly property int sectionCount: bar && bar.layoutConfig && Array.isArray(bar.layoutConfig.tray) ? bar.layoutConfig.tray.length : 0
   readonly property real sectionExtent: sectionHost ? (vertical ? sectionHost.implicitHeight : sectionHost.implicitWidth) : 0
   readonly property bool freeBarMode: !!root.bar && root.bar.freeLayout === true
+    && (!root.QsWindow.window || root.QsWindow.window.useFreeLayout !== false)
   readonly property bool hasDrawer: freeBarMode || allItems.length > 0 || sectionCount > 0 || barDragging
   readonly property int drawerExtent: drawerCount * trayItemExtent + Math.max(0, drawerCount - 1) * trayItemGap + sectionExtent
   // A widget being dragged along the bar opens the drawer, to show where it

@@ -2280,7 +2280,9 @@ Item {
 
     readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
 
-    readonly property bool useFreeLayout: root.freeLayout
+    // A top cutout has a known height but no published width. Keep this
+    // screen's notch-safe sections, including its inline tray.
+    readonly property bool useFreeLayout: root.freeLayout && !centerBesideRight
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
     onCutoutPendingChanged: if (!cutoutPending) cutoutWaitOver = true
@@ -2568,27 +2570,27 @@ Item {
 
         CenterGestureArea {
           anchors.fill: parent
-          visible: root.freeLayout
+          visible: barWindow.useFreeLayout
         }
 
         FreeBarCanvas {
           anchors.fill: parent
-          visible: root.freeLayout
-          active: root.freeLayout
+          visible: barWindow.useFreeLayout
+          active: barWindow.useFreeLayout
           window: barWindow
           pool: horizontalPool
         }
 
         CenterModules {
           anchors.fill: parent
-          visible: !root.freeLayout
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: horizontalPool
-          drawn: !barWindow.centerBesideRight && !root.freeLayout
+          drawn: !barWindow.centerBesideRight && !barWindow.useFreeLayout
         }
 
         LeftModules {
-          visible: !root.freeLayout
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
@@ -2597,7 +2599,7 @@ Item {
         }
 
         RightModules {
-          visible: !root.freeLayout
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: horizontalPool
           id: rightModules
@@ -2614,7 +2616,7 @@ Item {
         CenterSections {
           window: barWindow
           pool: horizontalPool
-          active: barWindow.centerBesideRight && !root.freeLayout
+          active: barWindow.centerBesideRight
           besideRight: true
           anchors.right: rightModules.left
           anchors.rightMargin: Style.space(4)
@@ -2634,27 +2636,27 @@ Item {
 
         CenterGestureArea {
           anchors.fill: parent
-          visible: root.freeLayout
+          visible: barWindow.useFreeLayout
         }
 
         FreeBarCanvas {
           anchors.fill: parent
-          visible: root.freeLayout
-          active: root.freeLayout
+          visible: barWindow.useFreeLayout
+          active: barWindow.useFreeLayout
           window: barWindow
           pool: verticalPool
         }
 
         CenterModules {
           anchors.fill: parent
-          visible: !root.freeLayout
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: verticalPool
-          drawn: !root.freeLayout
+          drawn: !barWindow.useFreeLayout
         }
 
         LeftModules {
-          visible: !root.freeLayout
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: verticalPool
           anchors.top: parent.top
@@ -2663,7 +2665,7 @@ Item {
         }
 
         RightModules {
-          visible: !root.freeLayout
+          visible: !barWindow.useFreeLayout
           window: barWindow
           pool: verticalPool
           anchors.bottom: parent.bottom
