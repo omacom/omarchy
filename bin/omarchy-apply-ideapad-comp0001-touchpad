@@ -43,6 +43,7 @@ I2C_M_RD = 0x0001
 UHID_EVENT_SIZE = 4380
 UHID_DATA_MAX = 4096
 UHID_DESTROY = 1
+UHID_START = 2
 UHID_GET_REPORT = 9
 UHID_GET_REPORT_REPLY = 10
 UHID_CREATE2 = 11
@@ -309,7 +310,6 @@ def main():
         UHID_CREATE2, name, phys, b"", w_rdesc_len, BUS_I2C, vid, pid, ver, 0
     )
     os.write(uhid_fd, pad_event(create_hdr + rdesc))
-    sd_notify("READY=1")
 
     running = True
 
@@ -337,7 +337,9 @@ def main():
                     if len(ev) < 4:
                         break
                     ev_type = struct.unpack_from("<I", ev, 0)[0]
-                    if ev_type == UHID_GET_REPORT:
+                    if ev_type == UHID_START:
+                        sd_notify("READY=1")
+                    elif ev_type == UHID_GET_REPORT:
                         req_id, rnum, rtype = struct.unpack_from("<IBB", ev, 4)
                         cmd = build_report_cmd(w_cmd_reg, CMD_GET_REPORT, rtype, rnum)
                         cmd += struct.pack("<H", w_data_reg)
