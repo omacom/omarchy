@@ -98,14 +98,21 @@ Every workspace has a dock, with your pinned apps, everything that's running, an
 | Do this | To |
 | --- | --- |
 | Click an app | Open it, or bring its window forward. Click again to cycle through its windows |
+| Hover over an app | See its windows. Click a preview to switch to it or the cross to close it. Scroll through extra rows |
+| Scroll on an app icon | Cycle through its windows |
+| Drop a local file on an app | Open it with that app if it accepts files |
 | Middle-click an app | Open a new window |
-| Right-click an app | Keep it in the dock, take it out, or quit it |
+| Right-click an app | Pin it, unpin it, add a separator, use an app action, or quit it |
 | Drag an icon along the dock | Move it. Dragging a running app in among the others keeps it there |
 | Drag the apps button toward another edge of the screen | Move the dock there |
-| Right-click the apps button | Set _Position_, _Layout_, _Visibility_, and _Background_ |
+| Right-click the apps button | Choose _Customize_ or set _Position_, _Layout_, _Visibility_, and _Background_ |
 | Right-click an app on the grid, or press `Delete` | Uninstall it |
 
-A few apps answer a click differently. Files only brings back a window from the workspace you're on and otherwise opens a new one. Terminal and Agent always start another window, though a minimized window comes back first. Apps you keep in the dock are faded while they aren't running.
+A few apps answer a click differently. Files only brings back a window from the workspace you're on and otherwise opens a new one. Terminal starts another window unless a minimized window is waiting. Agent brings its session back. Middle-click to start another session. Apps you keep in the dock are faded while they aren't running.
+
+The number on an icon counts its windows. A preview shows the workspace number or a down arrow for a minimized window. A music player can show playback controls. When the dock fills up, use the arrows to change pages. Hold a file over an arrow to reach the next page during a drop.
+
+Under _Customize_ you can adjust icon size, zoom and opacity, turn individual features off, or enable _Minimize on click_ to hide the focused window and recall it with the next click. Apps can publish unread counts and download progress. _Estimate from titles and files_ also checks some messaging app titles and watches for partial files in Downloads. This is off by default.
 
 The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a terminal all change the same settings:
 
@@ -113,8 +120,10 @@ The apps button's menu, _Appearance_ in the Omarchy menu, and commands in a term
 | --- | --- | --- | --- |
 | _Position_ | Picks the edge of the screen the dock sits on | _Appearance > Dock > Dock Position_ | `omarchy dock position left` |
 | _Layout_ | Sets [the default layout](#the-default-layout) | _Appearance > Workspace Layout_ | `omarchy hyprland workspace layout default scrolling` |
-| _Visibility_ | Keeps the dock always on, has the first app hide it, or keeps it always hidden | _Appearance > Dock > Dock Visibility_ | `omarchy dock visibility always` |
+| _Visibility_ | Keeps the dock always on, hides it when a window opens or overlaps it, or keeps it hidden until you reach its edge | _Appearance > Dock > Dock Visibility_ | `omarchy dock visibility always` |
 | _Background_ | Keeps the icons _Glassy_ or _Clear_ always | _Appearance > Dock > Dock Background_ | `omarchy dock background glassy` |
+
+Choose _Visibility > Intelligent hiding_ or run `omarchy dock visibility smart` to keep the dock visible until a window overlaps it.
 
 Unless you set a background, the icons stand bare on an empty workspace, and on a glassy shelf that blurs whatever is behind them once the workspace has a window.
 
