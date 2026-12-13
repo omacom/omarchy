@@ -134,19 +134,28 @@ class PowerAndLightingTest(unittest.TestCase):
         self.source("net_power", 10, "W")["device_id"] = "another-home"
         self.assertEqual(ha_devices.solar_snapshot(self.db, self.entities, self.now), {})
 
-    def test_lights_registered_recorded_only_and_confirmed_circuits(self):
-        names = ["light.registered", "light.recorder_only", "light.removed", "switch.confirmed",
-                 "switch.arbitrary", "light.disabled"]
-        for name, state in zip(names, [None, "on", None, "off", "on", "on"]):
+    def test_lights_require_registration_or_local_mapping(self):
+        # A hidden light attached to a camera may outlive its registry record.
+        # Its neutral ID gives no hint of that former association.
+        observations = [("light.port_1", "on", self.now - 77),
+                        ("light.registered", "off", self.now),
+                        ("light.mapped", "off", self.now - 3),
+                        ("switch.confirmed", "off", self.now - 4)]
+        for name, state, timestamp in observations:
             key = self.db.execute("INSERT INTO states_meta(entity_id) VALUES (?)", (name,)).lastrowid
             self.db.execute("INSERT INTO states(metadata_id,state,last_updated_ts) VALUES (?,?,?)",
-                            (key, state, self.now))
-        entities = [{"entity_id": "light.registered"}, {"entity_id": "light.disabled", "disabled_by": "user"}]
-        rows = ha_devices.lighting_snapshot(self.db, entities, {"switch.confirmed": "Reading Light"}, set())
-        self.assertEqual(len(rows), 3)
-        self.assertEqual([r["state"] for r in rows], ["on", "unknown", "off"])
-        self.assertEqual(rows[-1], {"label": "Reading Light", "state": "off", "updated_at": self.now})
-        self.assertNotIn("switch.", json.dumps(rows))
+                            (key, state, timestamp))
+        hidden = {"entity_id": "light.port_1", "hidden_by": "user", "device_id": "camera-device"}
+        registered = {"entity_id": "light.registered"}
+        approved = {"light.mapped": "Mapped lamp", "switch.confirmed": "Reading light"}
+        expected = [{"label": "Mapped lamp", "state": "off", "updated_at": self.now - 3},
+                    {"label": "Light 02", "state": "off", "updated_at": self.now},
+                    {"label": "Reading light", "state": "off", "updated_at": self.now - 4}]
+        for entities, mappings in [([registered, hidden], approved | {"light.port_1": "Not eligible"}),
+                                   ([registered], approved)]:
+            with self.subTest(entities=entities):
+                rows = ha_devices.lighting_snapshot(self.db, entities, mappings, {"camera-device"})
+                self.assertEqual(rows, expected)  # Neither the private state nor its timestamp appears.
 
 
 if __name__ == "__main__":

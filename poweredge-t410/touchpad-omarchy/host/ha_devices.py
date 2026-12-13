@@ -236,17 +236,15 @@ def solar_snapshot(db, entities, now):
 
 
 def lighting_snapshot(db, entities, circuits, blocked_devices):
-    native = {e["entity_id"]: e for e in entities if domain(e) == "light"}
+    native = {e["entity_id"] for e in entities if domain(e) == "light"}
     disabled = {e["entity_id"] for e in entities if excluded(e) or private_entity(e) or e.get("device_id") in blocked_devices}
-    recorded = {r[0] for r in db.execute("SELECT entity_id FROM states_meta WHERE entity_id GLOB 'light.*'")}
-    candidates = sorted((native.keys() | recorded | circuits.keys()) - disabled)
+    # Recorder history survives deregistration; it cannot establish display eligibility.
+    candidates = sorted((native | circuits.keys()) - disabled)
     rows = []
     for entity_id in candidates:
         if sensitive_text(entity_id):
             continue
         state = db.execute(LATEST_ROW, (True, False, entity_id)).fetchone()
-        if entity_id not in native and entity_id not in circuits and (not state or state[1] is None):
-            continue  # An orphaned recorder metadata row does not establish a present light.
         valid = state and state[1] in {"on", "off", "unavailable", "unknown"}
         timestamp = int(state[2]) if valid and isinstance(state[2], (float, int)) and math.isfinite(state[2]) and state[2] > 0 else None
         rows.append({"label": circuits.get(entity_id, f"Light {len(rows) + 1:02d}"),
