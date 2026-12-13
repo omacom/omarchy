@@ -97,11 +97,24 @@ function browserFamily(key) {
   return ""
 }
 
+// A single Browser pin can own several browsers. Count distinct desktop
+// entries within each download family, not slots or individual windows.
 function partialFor(key, items, partial) {
-  var family = browserFamily(key)
-  if (!family || !partial || partial.indexOf(family) < 0) return false
-  var candidates = items.filter(function(item) { return item.windows.length && browserFamily(item.key) === family })
-  return candidates.length === 1 && candidates[0].key === key
+  if (!partial || !partial.length) return false
+  return partial.some(function(family) {
+    if (!family) return false
+    var browser = "", owner = ""
+    for (var item of items) {
+      for (var client of item.windows) {
+        var id = client.desktopId || item.key
+        if (browserFamily(id) !== family) continue
+        if (browser && (browser !== id || owner !== item.key)) return false
+        browser = id
+        owner = item.key
+      }
+    }
+    return owner === key
+  })
 }
 
 function localFiles(urls) {

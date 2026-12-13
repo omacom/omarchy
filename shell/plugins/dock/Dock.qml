@@ -218,6 +218,7 @@ Item {
       if (toplevel.parent && !minimized) continue
       var entry = root.entryForAppId(toplevel.appId)
       windows.push({
+        desktopId: entry ? entry.id : toplevel.appId,
         key: entry ? DockModel.standInKey(entry.id, entry.categories, pinned) : toplevel.appId,
         hasEntry: !!entry && !entry.noDisplay,
         workspaceId: workspace ? workspace.id : -1,

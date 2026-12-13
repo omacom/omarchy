@@ -31,9 +31,24 @@ assertEqual(actions.preferences({ zoom: 999 }).zoom, 160, 'bad settings cannot p
 assert(!actions.preferences({}).estimates, 'title and file estimates require consent')
 assertEqual(actions.localFiles(['file:///tmp/a', 'https://example.org/']).length, 0, 'reject a mixed local and remote drop')
 assertEqual(actions.localFiles(['file:///tmp/test.desktop']).length, 0, 'desktop entries are not drop targets')
-const browsers = ['brave', 'chromium'].map(key => ({ key, windows: [{}] }))
-assert(!actions.partialFor('brave', browsers, ['chromium']), 'avoid guessing which browser owns a transfer')
 
+function browsers(ids, pins = ['omarchy-browser']) {
+  return dock.buildItems(pins, ids.map(desktopId => ({
+    desktopId, key: dock.standInKey(desktopId, ['WebBrowser'], pins), hasEntry: true, workspaceId: 1
+  })))
+}
+const browserPin = 'omarchy-browser'
+const brave = browsers(['brave-origin', 'brave-origin'])
+assert(actions.partialFor(browserPin, brave, ['chromium']), 'two windows of one browser show the estimate on Browser')
+assert(!actions.partialFor(browserPin, brave, ['firefox']), 'ignore transfers from an absent browser family')
+const grouped = browsers(['brave-origin', 'chromium', 'firefox'])
+assert(!actions.partialFor(browserPin, grouped, ['chromium']), 'do not guess between browsers sharing a pin')
+assert(actions.partialFor(browserPin, grouped, ['chromium', 'firefox']), 'an ambiguous family does not block a unique one')
+const separate = browsers(['brave-origin', 'chromium'], [browserPin, 'chromium'])
+assert(separate.every(item => !actions.partialFor(item.key, separate, ['chromium'])), 'check ambiguity across separate pins')
+const firefoxPin = browsers(['firefox'], [browserPin, 'firefox'])
+assert(actions.partialFor('firefox', firefoxPin, ['firefox']) && !actions.partialFor(browserPin, firefoxPin, ['firefox']),
+  'show an estimate only on the pin with the matching windows')
 
 assertEqual(dock.normalizePosition('left'), 'left', 'dock accepts a valid position')
 assertEqual(dock.normalizePosition(' Top '), 'top', 'dock reads a position loosely')
