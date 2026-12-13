@@ -1,6 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Print AQ_DRM_DEVICES that render on an NVIDIA eGPU driving a monitor.
+# omarchy:args=[--without-egpu]
 
 # Monitors plugged into an eGPU are scanned out by it, but Aquamarine picks the
 # integrated GPU as primary, so Hyprland renders every frame on the iGPU and
@@ -16,7 +17,21 @@
 # controller, like simpledrm's firmware framebuffer, are left out.
 #
 # Read cached sysfs attributes only, which don't wake a runtime-suspended GPU.
+#
+# With --without-egpu, print every other GPU instead, so a session can start
+# without touching an attached NVIDIA eGPU (omarchy-device-egpu-eject). That
+# fails when no eGPU is attached, or when nothing else is left to render on.
 drm_class_path="${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}"
+
+without_egpu=0
+case ${1:-} in
+"") ;;
+--without-egpu) without_egpu=1 ;;
+*)
+  echo "Usage: omarchy-hw-nvidia-egpu-drm-devices [--without-egpu]" >&2
+  exit 2
+  ;;
+esac
 
 shopt -s nullglob
 
@@ -29,6 +44,11 @@ for card in "$drm_class_path"/card*; do
   device="$card/device"
   [[ -r $device/vendor && -r $device/class ]] || continue
   [[ $(< "$device/class") == 0x03* ]] || continue
+
+  if ((without_egpu)) && [[ $(< "$device/vendor") == "0x10de" && -r $device/removable && $(< "$device/removable") == "removable" ]]; then
+    egpu="/dev/dri/$name"
+    continue
+  fi
 
   if [[ -z $egpu && $(< "$device/vendor") == "0x10de" && -r $device/removable && $(< "$device/removable") == "removable" ]]; then
     for status in "$drm_class_path/$name"-*/status; do
@@ -43,7 +63,10 @@ for card in "$drm_class_path"/card*; do
   others+=("/dev/dri/$name")
 done
 
-if [[ -n $egpu ]]; then
+if ((without_egpu)); then
+  [[ -n $egpu && ${#others[@]} -gt 0 ]] || exit 1
+  (IFS=:; printf '%s\n' "${others[*]}")
+elif [[ -n $egpu ]]; then
   devices=("$egpu" "${others[@]}")
   (IFS=:; printf '%s\n' "${devices[*]}")
 else

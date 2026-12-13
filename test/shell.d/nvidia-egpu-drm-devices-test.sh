@@ -136,6 +136,23 @@ intel_igpu
 drm_card card1 0000:00:02.0 eDP-1=connected
 assert_no_devices "no NVIDIA GPU leaves the iGPU rendering"
 
+# --without-egpu lists the GPUs a session can use while an eGPU is removed.
+reset_sysfs
+intel_igpu
+nvidia_egpu
+drm_card card1 0000:52:00.0 HDMI-A-1=disconnected
+drm_card card2 0000:00:02.0 eDP-1=connected
+[[ $("$detector" --without-egpu) == /dev/dri/card2 ]] || fail "--without-egpu lists every GPU but the eGPU, monitor or not"
+reset_sysfs
+nvidia_egpu
+drm_card card0 0000:52:00.0 DP-1=connected
+! "$detector" --without-egpu >/dev/null || fail "--without-egpu fails when nothing else could render"
+reset_sysfs
+intel_igpu
+drm_card card1 0000:00:02.0 eDP-1=connected
+! "$detector" --without-egpu >/dev/null || fail "--without-egpu fails without an eGPU"
+pass "--without-egpu leaves the eGPU out, and fails when that leaves nothing or changes nothing"
+
 # The session environment is built before Hyprland starts: source the real
 # default/uwsm/default, then run the real nvidia.lua in what it exported. Only
 # the unrelated login checks it makes are stubbed, and Hyprland's hl.env is
@@ -215,6 +232,17 @@ drm_card card1 0000:00:02.0 eDP-1=connected
 drm_card card2 0000:52:00.0 DP-1=connected
 assert_lua_env "the eGPU is found again when the cards are numbered the other way" \
   "/dev/dri/card2:/dev/dri/card1 direct nvidia nvidia"
+
+# While the eGPU is being removed, the session starts without it at all.
+mkdir -p "$tmp_dir/.local/state/omarchy/toggles"
+: >"$tmp_dir/.local/state/omarchy/toggles/egpu-leaving"
+assert_lua_env "an eGPU marked as leaving is kept out of the session" \
+  "/dev/dri/card1 direct - -"
+[[ $(session_env bash -c 'echo "${VK_LOADER_DRIVERS_DISABLE:-}"') == "*nvidia*" ]] ||
+  fail "apps can't open the leaving eGPU through NVIDIA's Vulkan driver"
+rm "$tmp_dir/.local/state/omarchy/toggles/egpu-leaving"
+[[ -z $(session_env bash -c 'echo "${VK_LOADER_DRIVERS_DISABLE:-}"') ]] ||
+  fail "NVIDIA's Vulkan driver is only hidden while the eGPU is leaving"
 
 reset_sysfs
 intel_igpu

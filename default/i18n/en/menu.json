@@ -430,6 +430,10 @@
     "label": "Switch to iGPU",
     "description": "Use integrated GPU only"
   },
+  "trigger.hardware.egpu-eject": {
+    "label": "Safely Remove eGPU",
+    "description": "Before unplugging the Thunderbolt cable"
+  },
   "trigger.hardware.egpu-render-laptop": {
     "label": "Draw Desktop on Laptop GPU",
     "description": "Safer to unplug the eGPU, from next login"
