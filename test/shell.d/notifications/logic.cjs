@@ -14,11 +14,7 @@ const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
   assert.equal(Icons.herdrMark(done, true), 'codex-light.svg')
   const ask = snap({ appName: 'Herdr', summary: 'claude needs attention', body: 'omarchy · 1 · home' })
   assert.equal(ask.summary, 'Claude needs you in omarchy')
-  assert.equal(ask.body, '')
-  const remote = snap({ appName: 'Herdr', summary: 'claude needs attention', body: 'omarchy · 1 · nyc-a2' })
-  const [handler, action, payload] = JSON.parse(remote.execArgv)
-  assert.deepEqual([handler, action], ['omarchy-agent-herdr', 'focus'])
-  assert.deepEqual(JSON.parse(payload).labels, ['nyc-a2'])
+  assert.deepEqual(JSON.parse(ask.execArgv), ['omarchy-hyprland-focus-app', '^org[.]omarchy[.]herdr$'])
   assert.ok(ask.sticky && !ask.transient)
   assert.equal(snap({ appName: 'Herdr', summary: 'Update available', body: 'omarchy · 1' }).execArgv, '')
 }
@@ -550,6 +546,19 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.drainCallLater()
   assert.equal(s.toasts.get(0).bodyRich, '<b>Done</b>')
   assert.equal(s.toasts.get(0).duration, 15000)
+}
+
+{ // A remote request appears once with a pinned click target, even without hook text.
+  const s = newCapacityScope()
+  let lookup
+  s.herdrLookup = { createObject(_, props) { lookup = props; return props } }
+  s.admit(Object.assign(s.fakeNotification(13), { appName: 'Herdr', summary: 'claude needs attention', body: '~ · 1 · home' }))
+  assert.equal(s.toasts.count, 0)
+  s.finishHerdr(lookup, JSON.stringify({ pane: 'w1:p1', body: '', machine: 'home' }))
+  s.drainCallLater()
+  const row = s.toasts.get(0)
+  assert.ok(row.body && row.sticky)
+  assert.deepEqual(JSON.parse(row.execArgv), ['omarchy-agent-herdr', 'focus', 'w1:p1', 'home'])
 }
 
 { // Quiet mode can change while a completion waits for its preview.

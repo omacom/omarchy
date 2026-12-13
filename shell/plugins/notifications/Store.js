@@ -21,7 +21,7 @@ function herdrAgent(raw) {
   var done = event[2].toLowerCase() === "finished"
   var labels = place[3] ? place[3].split(" · ") : []
   raw.summary = name + (done ? " finished in " : " needs you in ") + place[1]
-  raw.body = ""
+  raw.body = done ? "" : "Open the terminal to respond."
   return { id: id, done: done, workspace: place[1], number: Number(place[2]), labels: labels,
            icon: "omarchy-agent-" + (id === "cursor" ? "cursor-agent" : id) + "-logo" }
 }
@@ -56,7 +56,7 @@ function snapshot(n, key, urgencyEnum) {
   var found = plainBody ? {} : Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
-  if (agent) argv = ["omarchy-agent-herdr", "focus", JSON.stringify(agent)]
+  if (agent) argv = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
   var actions = Security.parseExecActions(hints["omarchy-actions"])
   var row = normalise({
     key: key,

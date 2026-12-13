@@ -656,8 +656,7 @@ Item {
 
     if (suppressQuietRow(row)) return
 
-    // Keep requests immediately actionable. A completion starts its 15s
-    // lifetime with its reply, after a bounded lookup.
+    // Resolve the description and click target together before showing the card.
     liveKeys[key].preview = null
     if (row.herdr) {
       var agent = row.herdr
@@ -667,7 +666,7 @@ Item {
       })
       liveKeys[key].preview = lookup
       lookup.running = true
-      if (agent.done) return
+      return
     }
     deliverRow(row)
   }
@@ -719,8 +718,8 @@ Item {
     try { result = JSON.parse(text) } catch (e) {}
     if (result) {
       if (result.machine && result.machine !== "home") row.summary += " on " + result.machine
-      if (result.pane) row.execArgv = JSON.stringify(JSON.parse(row.execArgv).concat([result.pane, result.machine]))
-      row.body = row.rawBody = result.body
+      if (result.pane) row.execArgv = JSON.stringify(["omarchy-agent-herdr", "focus", result.pane, result.machine])
+      if (result.body) row.body = row.rawBody = result.body
       row = Store.normalise(row)
     }
     if (suppressQuietRow(row)) return

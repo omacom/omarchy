@@ -139,6 +139,7 @@ case "$*" in
       echo '{"result":{"snapshot":{"workspaces":[]}}}'
     fi ;;
   "--machine nyc-a2 api snapshot") cat "$HOME/snapshot" ;;
+  "--machine nyc-a2 agent explain wA:p2 --json") echo '{"matched_rule":{"id":"bash_permission_prompt"}}' ;;
   *) echo "$*" >"$HOME/focused"; echo '{}' ;;
 esac
 SH
@@ -156,7 +157,9 @@ SH
 }}}
 JSON
   event='{"workspace":"site","number":1,"labels":["build","nyc-a2"],"id":"claude","done":false}'
-  omarchy-agent-herdr focus "$event"
+  request=$(omarchy-agent-herdr lookup "$event")
+  jq -e '.body == "Allow this shell command?"' <<<"$request" >/dev/null || fail "remote Claude permission without hook metadata"
+  omarchy-agent-herdr focus "$(jq -r .pane <<<"$request")" "$(jq -r .machine <<<"$request")"
   [[ $(<"$HOME/focused") == "--machine nyc-a2 agent focus wA:p2" ]] || fail "click targets the right tab even without a preview"
   omarchy-agent-herdr lookup "${event/build/test}" | jq -e '.body == "Which port?" and .pane == "wA:p5"' >/dev/null || fail "preview follows the tab"
 

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # omarchy:summary=Resolve or focus the pane behind a Herdr notification
-# omarchy:args=<lookup|focus> <notification-json> [pane machine]
+# omarchy:args=lookup <notification-json> | focus <pane> <machine>
 # omarchy:hidden=true
 
 from datetime import datetime
@@ -123,25 +123,29 @@ def preview(machine, pane):
     return "".join(tokens.get("omarchy_preview" + suffix, "") for suffix in ("", "2", "3"))[:180]
   if agent["done"]:
     return local_reply(machine, pane)
-  if agent["id"] == "agy":
-    # Antigravity has no permission hook. Use the detected dialog type
-    # without copying commands or terminal contents into the notification.
-    try:
-      rule = herdr("agent", "explain", pane["pane_id"], "--json", machine=machine).get("matched_rule") or {}
-      return {
-        "permission_prompt": "Review a permission request in the terminal.",
-        "question_prompt": "Choose an answer in the terminal.",
-        "trust_prompt": "Do you trust this workspace?",
-      }.get(rule.get("id"), "Review the prompt in the terminal.")
-    except (ValueError, OSError, subprocess.SubprocessError):
-      return "Review the prompt in the terminal."
-  return ""
+  # Without a hook, Herdr can identify the dialog without exposing the
+  # command, terminal contents or previous messages.
+  try:
+    rule = herdr("agent", "explain", pane["pane_id"], "--json", machine=machine).get("matched_rule") or {}
+  except (ValueError, OSError, subprocess.SubprocessError):
+    return ""
+  kind = rule.get("id", "")
+  if "permission" in kind:
+    return "Allow this shell command?" if kind == "bash_permission_prompt" else "Review a permission request."
+  return {
+    "question_prompt": "Choose an answer in the terminal.",
+    "trust_prompt": "Do you trust this workspace?",
+    "live_blocked_form": "Choose an option to continue.",
+    "live_blocked_form_named_session": "Choose an option to continue.",
+    "dynamic_workflow_prompt": "Run a dynamic workflow?",
+    "mcp_elicitation_prompt": "An MCP server is requesting input.",
+  }.get(kind, "")
 
 
 try:
-  action, payload, *target = sys.argv[1:]
-  agent = json.loads(payload)
+  action = sys.argv[1]
   if action == "lookup":
+    agent = json.loads(sys.argv[2])
     machine, pane = resolve()
     body = preview(machine, pane) if pane else ""
     # Herdr can signal completion before the Stop hook publishes its reply.
@@ -158,15 +162,11 @@ try:
     print(json.dumps({"machine": machine, "pane": pane["pane_id"] if pane else "", "body": body}))
   elif action == "focus":
     subprocess.run(["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"])
-    # A click can beat the initial lookup, especially on remote machines.
-    if target:
-      pane_id, machine = target
-    else:
-      machine, pane = resolve()
-      pane_id = pane["pane_id"] if pane else ""
+    # Previously saved cards also have the lookup payload before these two arguments.
+    pane_id, machine = sys.argv[-2:]
     if machine and not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._-]*", machine):
       sys.exit(1)
     if re.fullmatch(r"w[0-9A-Za-z]+:p[0-9A-Za-z]+", pane_id):
       herdr("agent", "focus", pane_id, machine=machine)
-except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError):
   sys.exit(1)
