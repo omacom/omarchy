@@ -147,8 +147,8 @@ ln -s "$ROOT/shell/plugins/update/shims/launch" "$probe/env"
 output=$(PATH="$ROOT/shell/plugins/update/shims:$PATH" OMARCHY_UPDATE_WINDOW=1 SUDO_PROMPT=marker TERM=dumb "$probe/env" | grep -E '^(PATH|OMARCHY_UPDATE_WINDOW|SUDO_PROMPT|TERM)=')
 rm -rf "$probe"
 [[ $output == "PATH=$PATH" ]] || fail 'a launched app gets the environment back' "$output"
-[[ $(readlink "$ROOT/shell/plugins/update/shims/setsid") == "launch" && $(readlink "$ROOT/shell/plugins/update/shims/uwsm-app") == "launch" && $(readlink "$ROOT/shell/plugins/update/shims/gtk-launch") == "launch" ]] ||
-  fail 'a launched app gets the environment back' 'setsid, uwsm-app and gtk-launch should link to shims/launch'
+[[ $(readlink "$ROOT/shell/plugins/update/shims/setsid") == "launch" && $(readlink "$ROOT/shell/plugins/update/shims/omarchy-launch-app") == "launch" && $(readlink "$ROOT/shell/plugins/update/shims/gtk-launch") == "launch" ]] ||
+  fail 'a launched app gets the environment back' 'setsid, omarchy-launch-app and gtk-launch should link to shims/launch'
 pass 'a launched app gets the environment back'
 
 # The launch tells the window first, on the terminal, since the installer's
@@ -156,13 +156,25 @@ pass 'a launched app gets the environment back'
 # program belongs to, so a folder opened after the install is not the app.
 probe=$(mktemp -d)
 ln -s "$ROOT/shell/plugins/update/shims/launch" "$probe/true"
-output=$(script -qec "$probe/true uwsm-app -- /usr/bin/bash -c :" /dev/null 2>&1)
+output=$(script -qec "$probe/true omarchy-launch-app -- /usr/bin/bash -c :" /dev/null 2>&1)
 [[ $output == *$'\e]5150;opened;bash\a'* ]] || fail 'the window hears which app the installer launches' "$output"
 pass 'the window hears which app the installer launches'
 output=$(script -qec "$probe/true gtk-launch not.Installed" /dev/null 2>&1)
 rm -rf "$probe"
 [[ $output == *$'\e]5150;opened;not.Installed\a'* ]] || fail 'a launch no package owns is named as it is' "$output"
 pass 'a launch no package owns is named as it is'
+
+# omarchy-launch-app is handed to Omarchy's own copy, which a development
+# checkout links in place of the packaged one.
+probe=$(mktemp -d)
+mkdir -p "$probe/bin"
+printf '#!/bin/bash\necho "real:$*"\n' >"$probe/bin/omarchy-launch-app"
+chmod +x "$probe/bin/omarchy-launch-app"
+ln -s "$ROOT/shell/plugins/update/shims/launch" "$probe/omarchy-launch-app"
+output=$(OMARCHY_PATH=$probe script -qec "$probe/omarchy-launch-app -- gtk-launch not.Installed" /dev/null 2>&1)
+rm -rf "$probe"
+[[ $output == *'real:-- gtk-launch not.Installed'* ]] || fail "the launch stand-in hands omarchy-launch-app to Omarchy's own copy" "$output"
+pass "the launch stand-in hands omarchy-launch-app to Omarchy's own copy"
 
 # Inside the window, an installer handing over to another one runs in place.
 output=$(OMARCHY_UPDATE_WINDOW=1 "$ROOT/bin/omarchy-launch-install" 'echo inline')

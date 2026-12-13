@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# setsid, uwsm-app and gtk-launch link here. What an installer launches through
+# setsid, omarchy-launch-app and gtk-launch link here. What an installer launches through
 # them is an app for the user, not part of the install, so the window's stand-ins
 # stop here: an editor's terminal must put sudo and gum questions on screen, and
 # omarchy-launch-install from it must open a window. The shims leave PATH, the
@@ -12,7 +12,7 @@
 # opens afterwards (RetroArch's ~/Games) is not taken for the app.
 PATH=${PATH#"$(dirname "$(realpath "$0")"):"}
 chain=("$@")
-while (( ${#chain[@]} )) && [[ ${chain[0]} == -* || ${chain[0]} == "setsid" || ${chain[0]} == "uwsm-app" ]]; do chain=("${chain[@]:1}"); done
+while (( ${#chain[@]} )) && [[ ${chain[0]} == -* || ${chain[0]} == "setsid" || ${chain[0]} == "omarchy-launch-app" ]]; do chain=("${chain[@]:1}"); done
 if [[ ${chain[0]} == "gtk-launch" ]]; then
   app=$(pacman -Qqo "/usr/share/applications/${chain[1]}.desktop" 2>/dev/null) || app=${chain[1]}
 else
@@ -20,4 +20,10 @@ else
 fi
 printf '\e]5150;opened;%s\a' "$app" 2>/dev/null >/dev/tty
 unset OMARCHY_UPDATE_WINDOW SUDO_PROMPT TERM
-exec "/usr/bin/${0##*/}" "$@"
+# omarchy-launch-app is Omarchy's own; a development checkout links its bin in
+# place of the packaged copy, so it is run from there, not from /usr/bin.
+if [[ ${0##*/} == omarchy-* ]]; then
+  exec "$OMARCHY_PATH/bin/${0##*/}" "$@"
+else
+  exec "/usr/bin/${0##*/}" "$@"
+fi
