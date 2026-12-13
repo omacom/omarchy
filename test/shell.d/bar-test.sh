@@ -502,6 +502,18 @@ assertEqual(
   'bar builds default custom module paths'
 )
 
+// Inside the fullscreen drawer the pointer is already screen-relative.
+const screenSize = { width: 1920, height: 1080 }
+const popup = { screen: screenSize, ...screenSize }
+const bottomStrip = { screen: screenSize, width: 1920, height: 26 }
+const rightStrip = { screen: screenSize, width: 26, height: 1080 }
+assertEqual(bar.windowScreenPoint({ x: 900, y: 1070 }, popup, 'bottom').y, 1070, 'drawer to bottom bar applies no strip offset')
+assertEqual(bar.windowScreenPoint({ x: 1910, y: 500 }, popup, 'right').x, 1910, 'drawer to right bar applies no strip offset')
+const drawerRect = { x: 1800, y: 970, width: 100, height: 70 }
+assertEqual(bar.distanceOutsideRect(bar.windowScreenPoint({ x: 1840, y: -54 }, bottomStrip, 'bottom'), drawerRect), 0, 'bottom bar reaches inside the drawer')
+assertEqual(bar.distanceOutsideRect(bar.windowScreenPoint({ x: -54, y: 1000 }, rightStrip, 'right'), drawerRect), 0, 'right bar reaches inside the drawer')
+assertEqual(bar.distanceOutsideRect({ x: 1840, y: 1070 }, drawerRect), 30, 'a drop below the drawer misses it')
+
 // Free layout maps duplicate widget ids to distinct stable keys, clamps drop
 // ratios, avoids overlaps, keeps zero-width widgets at their own ratio, and
 // pins a center-locked widget dead center while neighbors pack around it.

@@ -703,16 +703,7 @@ Item {
   }
 
   function windowScreenPoint(scenePoint, window) {
-    var x = scenePoint ? scenePoint.x : 0
-    var y = scenePoint ? scenePoint.y : 0
-    if (!window || !window.screen) return { x: x, y: y }
-
-    if (root.position === "bottom")
-      y += Math.max(0, window.screen.height - window.height)
-    else if (root.position === "right")
-      x += Math.max(0, window.screen.width - window.width)
-
-    return { x: x, y: y }
+    return BarModel.windowScreenPoint(scenePoint, window, position)
   }
 
   function barDragScreenPoint(scenePoint) {
@@ -1190,65 +1181,94 @@ Item {
     return null
   }
 
-  function freePopupOffset(window) {
-    return { x: 0, y: 0 }
+  // The drawer covers the screen, while the bar surface is only a strip.
+  // Compare their items in coordinates relative to the same screen.
+  function freeDrawerRect(traySlot) {
+    var item = traySlot ? traySlot.activeItem : null
+    if (!item || !("freeDrawerSceneX" in item) || !(item.freeDrawerWidth > 0 && item.freeDrawerHeight > 0)) return null
+    return { x: item.freeDrawerSceneX, y: item.freeDrawerSceneY, width: item.freeDrawerWidth, height: item.freeDrawerHeight }
   }
 
-  function freeTraySectionDrop(scenePoint, sourceSlot) {
-    var sourceWindow = (sourceSlot && sourceSlot.window) || root.barDragWindow || root.slotWindow(sourceSlot)
-    if (!sourceSlot || sourceSlot.hostsTraySection || sourceSlot.isTrayApp) return null
-    var traySlot = freeHostTraySlot(sourceWindow)
-    var trayItem = traySlot ? traySlot.activeItem : null
-    if (!traySlot || !trayItem || !("freeDrawerSceneX" in trayItem)) return null
-    var offX = Number(trayItem.freeDrawerSceneX) || 0
-    var offY = Number(trayItem.freeDrawerSceneY) || 0
-    var pw = Number(trayItem.freeDrawerWidth) || 0
-    var ph = Number(trayItem.freeDrawerHeight) || 0
-    if (pw <= 0 || ph <= 0) return null
-    if (!scenePoint || scenePoint.x < offX || scenePoint.x > offX + pw || scenePoint.y < offY || scenePoint.y > offY + ph) return null
+  function slotScreenRect(slot) {
+    var point = windowScreenPoint(slot.mapToItem(null, 0, 0), targetWindow(slot) || slot.window)
+    return { x: point.x, y: point.y, width: slot.width, height: slot.height }
+  }
+
+  function freeTraySectionDrop(point, sourceSlot, traySlot, drawer) {
+    if (!traySlot || sourceSlot.hostsTraySection) return null
+    var inside = BarModel.distanceOutsideRect(point, drawer) === 0
+    if (sourceSlot.isTrayApp) {
+      if (inside || BarModel.distanceOutsideRect(point, slotScreenRect(traySlot)) === 0)
+        return { region: "tray", after: true }
+      return null
+    }
+    if (!inside) return null
     var candidates = []
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
-      var slotWin = slot.window || root.slotWindow(slot)
-      if (sourceWindow && !root.sameWindow(slotWin, sourceWindow)) continue
-      if (slot.region !== "tray") continue
-      var slotPoint = { x: slot.x, y: slot.y }
-      try { slotPoint = slot.mapToItem(null, 0, 0) } catch (e) {}
-      candidates.push({
-        slot: slot,
-        region: slot.region,
-        x: slotPoint.x,
-        y: slotPoint.y,
-        width: slot.width,
-        height: slot.height
-      })
+      if (!slot || slot.region !== "tray" || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!sameWindow(slot.window, traySlot.window)) continue
+      var rect = slotScreenRect(slot)
+      rect.slot = slot
+      rect.region = slot.region
+      candidates.push(rect)
     }
-    var zone = { x: offX, y: offY, width: pw, height: ph }
-    return BarModel.traySectionDropTarget(candidates, zone, scenePoint, root.vertical, sourceSlot)
+    return BarModel.traySectionDropTarget(candidates, drawer, point, vertical, sourceSlot)
   }
 
-  function freeDrawerOutsideDistance(scenePoint, window) {
-    var traySlot = freeHostTraySlot(window)
-    var trayItem = traySlot ? traySlot.activeItem : null
-    if (!trayItem || !("freeDrawerSceneX" in trayItem)) return root.barDragRemoveDistance
-    var offX = Number(trayItem.freeDrawerSceneX) || 0
-    var offY = Number(trayItem.freeDrawerSceneY) || 0
-    var pw = Number(trayItem.freeDrawerWidth) || 0
-    var ph = Number(trayItem.freeDrawerHeight) || 0
-    if (pw <= 0 || ph <= 0) return root.barDragRemoveDistance
-    return BarModel.dragDistanceOutside({ x: scenePoint.x - offX, y: scenePoint.y - offY }, pw, ph)
-  }
-
-  function freeRatioAtScene(scenePoint, slot) {
-    var win = root.barDragWindow || (slot && slot.window) || root.slotWindow(slot)
-    var span = win ? (root.vertical ? win.height : win.width) : 0
-    var margin = Style.space(8)
-    var size = root.vertical ? (slot ? slot.widgetHeight : 0) : (slot ? slot.widgetWidth : 0)
-    var dropStart = root.vertical ? (scenePoint.y - root.barDragOffsetY) : (scenePoint.x - root.barDragOffsetX)
-    var ratio = BarModel.freeDropRatio(dropStart, size, span, margin)
-    if (root.freeCenterLockKey === "" && Math.abs(ratio - 0.5) < 0.004) return 0.5
+  function freeRatioAtPoint(point, slot) {
+    var span = vertical ? barDragScreen.height : barDragScreen.width
+    var size = vertical ? slot.widgetHeight : slot.widgetWidth
+    var dropStart = vertical ? point.y - barDragOffsetY : point.x - barDragOffsetX
+    var ratio = BarModel.freeDropRatio(dropStart, size, span, Style.space(8))
+    if (freeCenterLockKey === "" && Math.abs(ratio - 0.5) < 0.004) return 0.5
     return ratio
+  }
+
+  function updateBarDrag(slot, mouse) {
+    var scene = slot.mapToItem(null, mouse.x, mouse.y)
+    var point = barDragScreenPoint(scene)
+    barDragSceneX = scene.x
+    barDragSceneY = scene.y
+    barDragScreenX = point.x
+    barDragScreenY = point.y
+
+    if (!slot.window.useFreeLayout) {
+      var drop = moduleDropAtScene(scene, slot)
+      barDragTarget = drop
+      moveDragRoom(drop)
+      setBarDragRemoveArmed(!drop && moduleRemoveDistance(point) >= barDragRemoveDistance)
+      return
+    }
+
+    var tray = freeHostTraySlot(slot.window)
+    var drawer = freeDrawerRect(tray)
+    barDragTarget = freeTraySectionDrop(point, slot, tray, drawer)
+    var distance = moduleRemoveDistance(point)
+    var fromDrawer = slot.region === "tray"
+    var overBar = distance <= (fromDrawer ? Style.gapsOut + 8 : 0)
+    if (fromDrawer) distance = Math.min(distance, BarModel.distanceOutsideRect(point, drawer))
+    var armed = !barDragTarget && distance >= barDragRemoveDistance
+    var place = !barDragTarget && (overBar || (slot.isTrayApp && !armed))
+    freeDragKey = place ? freeStableKeyForSlot(slot) : ""
+    freeDragRatio = place ? freeRatioAtPoint(point, slot) : -1
+    if (slot.isTrayApp) {
+      barDragRemoveArmed = armed
+    } else {
+      moveDragRoom(barDragTarget)
+      setBarDragRemoveArmed(armed)
+    }
+  }
+
+  function releaseBarDrag(slot, mouse) {
+    if (barDragSource !== slot) return
+    if (slot.window.useFreeLayout) updateBarDrag(slot, mouse)
+    if (slot.isTrayApp && barDragRegion === "tray") {
+      clearBarDrag()
+      moveFreeSlotToTray(slot)
+    } else if (barDragRemoveArmed) removeBarDrag(slot)
+    else if (slot.window.useFreeLayout) settleFreeBarDrag(slot)
+    else settleBarDrag(slot)
   }
 
   function freeStableKeyForSlot(slot) {
@@ -1286,7 +1306,11 @@ Item {
       settleBarDrag(slot)
       return
     }
-    if (slot.region === "tray" && !barDragTarget && freeDragRatio >= 0) {
+    if (slot.region === "tray" && freeDragRatio < 0) {
+      clearBarDrag()
+      return
+    }
+    if (slot.region === "tray") {
       var droppedRatio = freeDragRatio
       var sections = layoutWidgets.sections
       var fromIndex = (sections.tray || []).indexOf(slot.widgetKey)
@@ -1352,15 +1376,15 @@ Item {
     commitBarRemoval()
     var item = sourceSlot.activeItem
     if (item && item.opened === true && typeof item.close === "function") item.close()
-    barDragWindow = (root.freeLayout && sourceSlot.region === "tray" && sourceSlot.window)
-      ? sourceSlot.window
-      : (targetWindow(sourceSlot.activeItem) || targetWindow(sourceSlot))
+    // mapToItem(null, ...) is relative to the slot's actual window. Its
+    // section still names the thin bar window even inside the drawer.
+    barDragWindow = targetWindow(sourceSlot) || slotWindow(sourceSlot) || sourceSlot.window
     barDragScreen = barDragWindow ? barDragWindow.screen : null
     barDragOffsetX = pressX
     barDragOffsetY = pressY
     captureBarDragGhost(sourceSlot)
     barDragExtent = Math.ceil(vertical ? sourceSlot.widgetHeight : sourceSlot.widgetWidth)
-    if (root.freeLayout) {
+    if (sourceSlot.window.useFreeLayout) {
       barDragKeys = JSON.stringify(layoutWidgets.sections)
       freeDragKey = freeStableKeyForSlot(sourceSlot)
       freePriorityKey = freeDragKey
@@ -2259,6 +2283,7 @@ Item {
 
     readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
 
+    readonly property bool useFreeLayout: root.freeLayout
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
     onCutoutPendingChanged: if (!cutoutPending) cutoutWaitOver = true
@@ -3753,47 +3778,7 @@ Item {
 
         // A drag let go of from elsewhere (onLayoutWidgetsChanged) stays let
         // go of until the button comes up.
-        if (dragging && root.barDragSource === slot) {
-          var scenePoint = slot.mapToItem(null, mouse.x, mouse.y)
-          if (root.freeLayout && slot.region === "tray") {
-            var popupOff = root.freePopupOffset(root.barDragWindow)
-            scenePoint = { x: popupOff.x + scenePoint.x, y: popupOff.y + scenePoint.y }
-          }
-          var screenPoint = root.windowScreenPoint(scenePoint, root.targetWindow(slot) || root.barDragWindow)
-          root.barDragSceneX = scenePoint.x
-          root.barDragSceneY = scenePoint.y
-          root.barDragScreenX = screenPoint.x
-          root.barDragScreenY = screenPoint.y
-
-          if (root.freeLayout && slot.region === "tray") {
-            var trayDrop = root.freeTraySectionDrop(scenePoint, slot)
-            if (trayDrop) {
-              root.barDragTarget = trayDrop
-              root.freeDragKey = ""
-              root.freeDragRatio = -1
-              root.moveDragRoom(trayDrop)
-              root.setBarDragRemoveArmed(false)
-            } else if (root.moduleRemoveDistance(screenPoint) <= Style.gapsOut + 8) {
-              root.barDragTarget = null
-              root.freeDragKey = root.freeStableKeyForSlot(slot)
-              root.freeDragRatio = root.freeRatioAtScene(scenePoint, slot)
-              root.moveDragRoom(null)
-              root.setBarDragRemoveArmed(false)
-            } else {
-              root.barDragTarget = null
-              root.freeDragKey = ""
-              root.freeDragRatio = -1
-              root.moveDragRoom(null)
-              var dist = Math.min(root.moduleRemoveDistance(screenPoint), root.freeDrawerOutsideDistance(scenePoint, root.barDragWindow))
-              root.setBarDragRemoveArmed(dist >= root.barDragRemoveDistance)
-            }
-          } else {
-            var drop = root.moduleDropAtScene(scenePoint, slot)
-            root.barDragTarget = drop
-            root.moveDragRoom(drop)
-            root.setBarDragRemoveArmed(!drop && root.moduleRemoveDistance(screenPoint) >= root.barDragRemoveDistance)
-          }
-        }
+        if (dragging && root.barDragSource === slot) root.updateBarDrag(slot, mouse)
       }
 
       onReleased: function(mouse) {
@@ -3804,9 +3789,7 @@ Item {
 
         if (wasDragging) {
           suppressClick = true
-          if (root.barDragSource === slot && root.barDragRemoveArmed) root.removeBarDrag(slot)
-          else if (root.barDragSource === slot && root.freeLayout && slot.region === "tray") root.settleFreeBarDrag(slot)
-          else if (root.barDragSource === slot) root.settleBarDrag(slot)
+          root.releaseBarDrag(slot, mouse)
           mouse.accepted = true
         } else {
           root.clearBarDrag()
@@ -4806,39 +4789,7 @@ Item {
           root.hideTooltip(slot.activeItem)
         }
 
-        if (dragging && root.barDragSource === slot) {
-          var scenePoint = slot.mapToItem(null, mouse.x, mouse.y)
-          if (root.freeLayout && slot.region === "tray") {
-            var popupOff = root.freePopupOffset(root.barDragWindow)
-            scenePoint = { x: popupOff.x + scenePoint.x, y: popupOff.y + scenePoint.y }
-          }
-          var screenPoint = root.windowScreenPoint(scenePoint, root.targetWindow(slot) || root.barDragWindow)
-          root.barDragSceneX = scenePoint.x
-          root.barDragSceneY = scenePoint.y
-          root.barDragScreenX = screenPoint.x
-          root.barDragScreenY = screenPoint.y
-
-          var trayDrop = root.freeTraySectionDrop(scenePoint, slot)
-          if (trayDrop) {
-            root.barDragTarget = trayDrop
-            root.freeDragKey = ""
-            root.freeDragRatio = -1
-            root.moveDragRoom(trayDrop)
-            root.setBarDragRemoveArmed(false)
-          } else if (root.moduleRemoveDistance(screenPoint) === 0) {
-            root.barDragTarget = null
-            root.freeDragKey = slot.freeKey
-            root.freeDragRatio = root.freeRatioAtScene(scenePoint, slot)
-            root.moveDragRoom(null)
-            root.setBarDragRemoveArmed(false)
-          } else {
-            root.barDragTarget = null
-            root.freeDragKey = ""
-            root.freeDragRatio = -1
-            root.moveDragRoom(null)
-            root.setBarDragRemoveArmed(root.moduleRemoveDistance(screenPoint) >= root.barDragRemoveDistance)
-          }
-        }
+        if (dragging && root.barDragSource === slot) root.updateBarDrag(slot, mouse)
       }
 
       onReleased: function(mouse) {
@@ -4848,8 +4799,7 @@ Item {
 
         if (wasDragging) {
           suppressClick = true
-          if (root.barDragSource === slot && root.barDragRemoveArmed) root.removeBarDrag(slot)
-          else if (root.barDragSource === slot) root.settleFreeBarDrag(slot)
+          root.releaseBarDrag(slot, mouse)
           mouse.accepted = true
         } else {
           root.clearBarDrag()
@@ -5019,28 +4969,7 @@ Item {
           root.hideTooltip(slot)
         }
 
-        if (dragging && root.barDragSource === slot) {
-          var scenePoint = slot.mapToItem(null, mouse.x, mouse.y)
-          if (root.freeLayout && slot.region === "tray") {
-            var popupOff = root.freePopupOffset(root.barDragWindow)
-            scenePoint = { x: popupOff.x + scenePoint.x, y: popupOff.y + scenePoint.y }
-          }
-          var screenPoint = root.windowScreenPoint(scenePoint, root.targetWindow(slot) || root.barDragWindow)
-          root.barDragSceneX = scenePoint.x
-          root.barDragSceneY = scenePoint.y
-          root.barDragScreenX = screenPoint.x
-          root.barDragScreenY = screenPoint.y
-          root.barDragTarget = null
-          var armed = root.moduleRemoveDistance(screenPoint) >= root.barDragRemoveDistance
-          root.barDragRemoveArmed = armed
-          if (armed) {
-            root.freeDragKey = ""
-            root.freeDragRatio = -1
-          } else {
-            root.freeDragKey = slot.freeKey
-            root.freeDragRatio = root.freeRatioAtScene(scenePoint, slot)
-          }
-        }
+        if (dragging && root.barDragSource === slot) root.updateBarDrag(slot, mouse)
       }
 
       onReleased: function(mouse) {
@@ -5048,8 +4977,7 @@ Item {
         dragging = false
         if (wasDragging) {
           suppressClick = true
-          if (root.barDragSource === slot && root.barDragRemoveArmed) root.removeBarDrag(slot)
-          else if (root.barDragSource === slot) root.settleFreeBarDrag(slot)
+          root.releaseBarDrag(slot, mouse)
           mouse.accepted = true
         } else {
           root.clearBarDrag()

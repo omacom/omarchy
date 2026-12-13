@@ -674,6 +674,24 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+function windowScreenPoint(scenePoint, window, position) {
+  var x = scenePoint ? scenePoint.x : 0
+  var y = scenePoint ? scenePoint.y : 0
+  if (!window || !window.screen) return { x: x, y: y }
+
+  if (position === "bottom")
+    y += Math.max(0, window.screen.height - window.height)
+  else if (position === "right")
+    x += Math.max(0, window.screen.width - window.width)
+
+  return { x: x, y: y }
+}
+
+function distanceOutsideRect(point, rect) {
+  if (!rect || !(rect.width > 0 && rect.height > 0)) return Infinity
+  return dragDistanceOutside({ x: point.x - rect.x, y: point.y - rect.y }, rect.width, rect.height)
+}
+
 function freeWidgetKeys(layout, ignoredIds) {
   var ignore = ignoredIds || {}
   var barRegions = ["left", "centerBegin", "center", "centerEnd", "right"]
@@ -868,6 +886,8 @@ if (typeof module !== "undefined") {
     moveEntry: moveEntry,
     removeEntry: removeEntry,
     dragDistanceOutside: dragDistanceOutside,
+    windowScreenPoint: windowScreenPoint,
+    distanceOutsideRect: distanceOutsideRect,
     navigationRegions: navigationRegions,
     slotEdge: slotEdge,
     sections: sections,
