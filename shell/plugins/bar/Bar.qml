@@ -476,7 +476,8 @@ Item {
           ? root.moduleWidgets(moduleName) : []
       },
       _run: function(command) { root.run(command) },
-      _moveTrayItemToBar: function(id, ratio) { root.moveTrayItemToBar(id, ratio) }
+      _moveTrayItemToBar: function(id, ratio) { root.moveTrayItemToBar(id, ratio) },
+      _reorderTrayDrawerItem: function(fromId, toId, after) { root.reorderTrayDrawerItem(fromId, toId, after) }
     })
     if (!api) return null
     root.bindPluginBarApi(api)
@@ -1528,7 +1529,7 @@ Item {
     if (!landing) return
     var center = null
     try {
-      center = barDragScreenPoint(landing.mapToItem(null, landing.width / 2, landing.height / 2))
+      center = windowScreenPoint(landing.mapToItem(null, landing.width / 2, landing.height / 2), targetWindow(landing) || barDragWindow)
     } catch (e) {
       return
     }
@@ -3758,7 +3759,7 @@ Item {
             var popupOff = root.freePopupOffset(root.barDragWindow)
             scenePoint = { x: popupOff.x + scenePoint.x, y: popupOff.y + scenePoint.y }
           }
-          var screenPoint = root.barDragScreenPoint(scenePoint)
+          var screenPoint = root.windowScreenPoint(scenePoint, root.targetWindow(slot) || root.barDragWindow)
           root.barDragSceneX = scenePoint.x
           root.barDragSceneY = scenePoint.y
           root.barDragScreenX = screenPoint.x
@@ -4189,6 +4190,23 @@ Item {
       }
       if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
       config.bar.freePositions[key] = Math.round(r * 10000) / 10000
+    })
+  }
+
+  function reorderTrayDrawerItem(fromId, toId, after) {
+    var src = String(fromId || "")
+    var dst = String(toId || "")
+    if (!src || !dst || src === dst || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    root.shell.mutateShellConfig(function(config) {
+      if (!Util.isPlainObject(config.bar)) config.bar = {}
+      var list = Array.isArray(config.bar.freeTrayDrawer) ? config.bar.freeTrayDrawer.map(function(v) { return String(v) }) : []
+      if (list.indexOf(src) === -1) list.push(src)
+      if (list.indexOf(dst) === -1) list.push(dst)
+      list = list.filter(function(v) { return v !== src })
+      var idx = list.indexOf(dst)
+      if (idx === -1) list.push(src)
+      else list.splice(after ? idx + 1 : idx, 0, src)
+      config.bar.freeTrayDrawer = list
     })
   }
 
@@ -4794,7 +4812,7 @@ Item {
             var popupOff = root.freePopupOffset(root.barDragWindow)
             scenePoint = { x: popupOff.x + scenePoint.x, y: popupOff.y + scenePoint.y }
           }
-          var screenPoint = root.barDragScreenPoint(scenePoint)
+          var screenPoint = root.windowScreenPoint(scenePoint, root.targetWindow(slot) || root.barDragWindow)
           root.barDragSceneX = scenePoint.x
           root.barDragSceneY = scenePoint.y
           root.barDragScreenX = screenPoint.x
@@ -5007,7 +5025,7 @@ Item {
             var popupOff = root.freePopupOffset(root.barDragWindow)
             scenePoint = { x: popupOff.x + scenePoint.x, y: popupOff.y + scenePoint.y }
           }
-          var screenPoint = root.barDragScreenPoint(scenePoint)
+          var screenPoint = root.windowScreenPoint(scenePoint, root.targetWindow(slot) || root.barDragWindow)
           root.barDragSceneX = scenePoint.x
           root.barDragSceneY = scenePoint.y
           root.barDragScreenX = screenPoint.x

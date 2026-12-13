@@ -228,6 +228,13 @@ BarWidget {
       }
       if (classifyItem(item) === category) result.push(item)
     }
+    if (freeBarMode && category === "drawer" && result.length > 1) {
+      result.sort(function(a, b) {
+        var ia = drawerList.indexOf(String(a && a.id || ""))
+        var ib = drawerList.indexOf(String(b && b.id || ""))
+        return (ia === -1 ? 9999 : ia) - (ib === -1 ? 9999 : ib)
+      })
+    }
     return result
   }
 
@@ -560,7 +567,7 @@ BarWidget {
 
     readonly property bool trayPopoutActive: !!root.bar && root.bar.traySectionPopoutOpen === true
     readonly property bool open: root.freeBarMode && (root.freeDrawerOpen || root.barDragging || trayPopoutActive)
-    readonly property bool takesInput: root.freeBarMode && root.freeDrawerOpen && !root.barDragging && !trayPopoutActive && !root.trayMenuOpen && !root.managePopupOpen
+    readonly property bool takesInput: root.freeBarMode && root.freeDrawerOpen && !trayPopoutActive && !root.trayMenuOpen && !root.managePopupOpen
     property bool focusPrimed: false
     readonly property var anchorWindow: root.QsWindow ? root.QsWindow.window : null
     readonly property var popupScreen: anchorWindow ? anchorWindow.screen : null
@@ -654,7 +661,7 @@ BarWidget {
     MouseArea {
       id: freeDrawerDismissArea
       anchors.fill: parent
-      enabled: freeDrawerPopup.takesInput
+      enabled: freeDrawerPopup.takesInput && !root.barDragging
       acceptedButtons: Qt.AllButtons
 
       function inBarRegion(px, py) {
@@ -1292,6 +1299,24 @@ BarWidget {
           var ratio = Math.max(0, Math.min(1, (barCoord - Style.space(8)) / Math.max(1, span - Style.space(16) - Style.bar.iconSlot)))
           if (root.bar && typeof root.bar.moveTrayItemToBar === "function")
             root.bar.moveTrayItemToBar(trayItemRoot.modelData.id, ratio)
+        } else if (root.bar && typeof root.bar.reorderTrayDrawerItem === "function") {
+          var rowPt = trayItemRoot.mapToItem(freeDrawerTrayIcons, mouse.x, mouse.y)
+          var bestTarget = null
+          var bestDist = 1e9
+          var bestAfter = false
+          var kids = freeDrawerTrayIcons.children
+          for (var i = 0; i < kids.length; i++) {
+            var child = kids[i]
+            if (!child || !child.visible || !child.modelData || child === trayItemRoot) continue
+            var cx = child.x + child.width / 2
+            var dist = Math.abs(rowPt.x - cx)
+            if (dist < bestDist) {
+              bestDist = dist
+              bestTarget = child.modelData.id
+              bestAfter = rowPt.x >= cx
+            }
+          }
+          if (bestTarget) root.bar.reorderTrayDrawerItem(trayItemRoot.modelData.id, bestTarget, bestAfter)
         }
         mouse.accepted = true
       }

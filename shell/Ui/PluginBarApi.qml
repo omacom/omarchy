@@ -45,6 +45,7 @@ QtObject {
   property var _moduleWidgets: null
   property var _run: null
   property var _moveTrayItemToBar: null
+  property var _reorderTrayDrawerItem: null
 
   function showTooltip(target, text) {
     if (_showTooltip) _showTooltip(target, String(text || ""))
@@ -97,5 +98,9 @@ QtObject {
 
   function moveTrayItemToBar(id, ratio) {
     if (_moveTrayItemToBar) _moveTrayItemToBar(String(id || ""), Number(ratio))
+  }
+
+  function reorderTrayDrawerItem(fromId, toId, after) {
+    if (_reorderTrayDrawerItem) _reorderTrayDrawerItem(String(fromId || ""), String(toId || ""), !!after)
   }
 }
