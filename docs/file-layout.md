@@ -69,6 +69,8 @@ shell layout, plugins, and themed template overrides.
 
 ## Build-time map (repo → installed paths)
 
+This map documents what `omacom/omarchy-pkgs` installs — editing it alone does not install anything. Directory/glob trees (`bin/omarchy-*`, `config/**`, `default/polkit/*.policy`, and package-owned drop-ins under `etc/**`) are picked up automatically when packages rebuild. Package-owned live system files under `default/` (such as systemd units/drop-ins, unconditional `system-sleep` hooks, `default/initcpio/*`, and `default/libalpm/hooks/*.hook`) are installed explicitly by filename in the matching stable and `-dev` PKGBUILDs (`omarchy-settings`/`omarchy-settings-dev`, or `omarchy`/`omarchy-dev` for runtime libalpm hooks), and upstream-owned files under `etc/` must be explicitly staged as `etc-overrides` in both `omarchy-settings` PKGBUILDs and applied in their `.install` scriptlets. Adding, renaming, or removing any of those explicitly installed paths requires a companion PR in `omacom/omarchy-pkgs` (with `pkgrel` bumps, plus `tests/fixtures/settings-source-files` and `tests/settings-runtime-profile.sh` when updating `omarchy-settings`). Hardware-conditional or feature-gated hooks installed on demand by setup commands are intentionally excluded from `omarchy-settings`.
+
 ```
 omarchy/                            built into          installed at
 ─────────────────────────           ──────────────      ────────────────────────────────────
