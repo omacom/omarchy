@@ -24,6 +24,20 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+
+// Switching from an unlocked AC profile while the screensaver is already
+// running must arm the battery profile's lock from the original idle time.
+const source = require('fs').readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+const method = source.match(/function rescheduleProfile\(\) \{[\s\S]*?\n  \}/)[0]
+const cycle = {
+  Date: { now: () => 200000 }, idleSince: 0, idledThisCycle: true, idleEnabled: true,
+  screensaverEnabled: true, screensaverStartedThisCycle: true, screensaverTimer: { stop() {} },
+  lockEnabled: true, lockTimeoutSeconds: 300,
+  lockTimer: { stop() { this.running = false }, restart() { this.running = true } }
+}
+require('vm').runInNewContext(method + '\nrescheduleProfile()', cycle)
+assertEqual(cycle.lockTimer.running, true, 'profile switch arms a newly enabled lock')
+assertEqual(cycle.lockTimer.interval, 100000, 'profile switch keeps elapsed idle time')
 JS
 
 test_tmp=$(mktemp -d)

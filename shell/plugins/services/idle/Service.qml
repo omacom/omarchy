@@ -51,6 +51,9 @@ Item {
   property bool hasPendingStayAwakePersist: false
   property bool pendingStayAwakePersist: false
   property bool idledThisCycle: false
+  property double idleSince: 0
+  onProfileChanged: Qt.callLater(rescheduleProfile)
+
   property bool screensaverStartedThisCycle: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
@@ -104,6 +107,7 @@ Item {
     }
 
     logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
+    root.idleSince = Date.now() - idleMonitor.timeout * 1000
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
 
@@ -123,6 +127,24 @@ Item {
         lockTimer.interval = root.lockDelaySeconds * 1000
         lockTimer.restart()
       }
+    }
+  }
+
+  function rescheduleProfile() {
+    if (!idledThisCycle || !idleEnabled) return
+    // The monitor fired after the first timeout. Keep that elapsed time
+    // when a power change enables an action or moves its deadline.
+    var elapsed = Math.max(0, Date.now() - idleSince)
+    screensaverTimer.stop()
+    lockTimer.stop()
+    if (lockEnabled) {
+      lockTimer.interval = Math.max(1, lockTimeoutSeconds * 1000 - elapsed)
+      lockTimer.restart()
+      if (lockTimeoutSeconds * 1000 <= elapsed) return
+    }
+    if (screensaverEnabled && !screensaverStartedThisCycle) {
+      screensaverTimer.interval = Math.max(1, screensaverTimeoutSeconds * 1000 - elapsed)
+      screensaverTimer.restart()
     }
   }
 
