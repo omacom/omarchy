@@ -15,59 +15,48 @@ printf 'hello\n' >"$preview_file"
 printf 'hello\n' >"$preview_file_with_space"
 mkdir -p "$preview_dir"
 
-cat >"$tmp/bin/file" <<'SH'
+cat >"$tmp/bin/setsid" <<'SH'
 #!/bin/bash
-printf 'text/plain\n'
+printf '<%s>\n' "$@" >"$OMARCHY_PREVIEW_LOG"
 SH
-chmod +x "$tmp/bin/file"
+chmod +x "$tmp/bin/setsid"
 
-cat >"$tmp/bin/sushi" <<'SH'
-#!/bin/bash
-printf 'sushi:%s\n' "$*" >"$OMARCHY_PREVIEW_LOG"
-SH
-chmod +x "$tmp/bin/sushi"
+for preview_path in "$preview_file" "$preview_file_with_space" "$preview_dir"; do
+  OMARCHY_PREVIEW_LOG="$tmp/log" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-preview" "$preview_path"
+  expected=$(printf '<%s>\n' uwsm-app -- folio preview "$preview_path")
+  [[ $(<"$tmp/log") == "$expected" ]] ||
+    fail "preview launches Folio with one absolute path: $preview_path"
+  pass "preview launches Folio with one absolute path: $preview_path"
+done
 
-OMARCHY_PREVIEW_LOG="$tmp/log" PATH="$tmp/bin" "$ROOT/bin/omarchy-preview" "$preview_file"
-[[ $(<"$tmp/log") == "sushi:$preview_file" ]] ||
-  fail "preview uses Sushi when available"
-pass "preview uses Sushi when available"
+printf 'hello\n' >"$tmp/-notes.txt"
+(
+  cd "$tmp"
+  OMARCHY_PREVIEW_LOG="$tmp/log" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-preview" -notes.txt
+)
+expected=$(printf '<%s>\n' uwsm-app -- folio preview "$tmp/-notes.txt")
+[[ $(<"$tmp/log") == "$expected" ]] ||
+  fail "preview resolves an option-shaped relative path before launching Folio"
+pass "preview resolves an option-shaped relative path before launching Folio"
 
-OMARCHY_PREVIEW_LOG="$tmp/log" PATH="$tmp/bin" "$ROOT/bin/omarchy-preview" "$preview_file_with_space"
-[[ $(<"$tmp/log") == "sushi:$preview_file_with_space" ]] ||
-  fail "preview preserves paths with spaces for Sushi"
-pass "preview preserves paths with spaces for Sushi"
+for help_flag in --help -h; do
+  "$ROOT/bin/omarchy-preview" "$help_flag" >"$tmp/help"
+  grep -q "Folio" "$tmp/help" || fail "preview help describes Folio"
+done
+pass "preview supports both help flags"
 
-rm -f "$tmp/bin/sushi" "$tmp/log"
-cat >"$tmp/bin/gio" <<'SH'
-#!/bin/bash
-printf 'gio:%s\n' "$*" >"$OMARCHY_PREVIEW_LOG"
-SH
-chmod +x "$tmp/bin/gio"
+if "$ROOT/bin/omarchy-preview" 2>"$tmp/error"; then
+  fail "preview rejects a missing argument"
+fi
+grep -q "Usage:" "$tmp/error" || fail "preview reports usage for a missing argument"
+pass "preview rejects a missing argument"
 
-OMARCHY_PREVIEW_LOG="$tmp/log" PATH="$tmp/bin" "$ROOT/bin/omarchy-preview" "$preview_file"
-[[ $(<"$tmp/log") == "gio:open $preview_file" ]] ||
-  fail "preview falls back to gio open"
-pass "preview falls back to gio open"
-
-OMARCHY_PREVIEW_LOG="$tmp/log" PATH="$tmp/bin" "$ROOT/bin/omarchy-preview" "$preview_file_with_space"
-[[ $(<"$tmp/log") == "gio:open $preview_file_with_space" ]] ||
-  fail "preview preserves paths with spaces for gio"
-pass "preview preserves paths with spaces for gio"
-
-if PATH="$tmp/bin" "$ROOT/bin/omarchy-preview" "$preview_file" "$tmp/other" 2>"$tmp/error"; then
+if PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-preview" "$preview_file" "$tmp/other" 2>"$tmp/error"; then
   fail "preview rejects extra paths"
 fi
 grep -q "expected one path, got 2" "$tmp/error" ||
   fail "preview reports extra paths"
 pass "preview rejects extra paths"
-
-rm -f "$tmp/bin/gio"
-if PATH="$tmp/bin" "$ROOT/bin/omarchy-preview" "$preview_dir" 2>"$tmp/error"; then
-  fail "preview reports missing directory openers"
-fi
-grep -q "no preview application found for $preview_dir" "$tmp/error" ||
-  fail "preview reports missing directory openers"
-pass "preview reports missing directory openers"
 
 if "$ROOT/bin/omarchy-preview" "$tmp/missing" 2>"$tmp/error"; then
   fail "preview rejects missing paths"
