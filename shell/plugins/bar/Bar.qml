@@ -3488,6 +3488,9 @@ Item {
         root.clearBarDrag()
       }
 
+      // A double-click on a widget stays with it; only empty bar space cycles the background.
+      onDoubleClicked: function(mouse) { mouse.accepted = true }
+
       onClicked: function(mouse) {
         if (suppressClick) {
           suppressClick = false
