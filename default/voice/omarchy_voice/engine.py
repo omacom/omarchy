@@ -1,0 +1,1579 @@
+"""Zero-config full-duplex Omarchy Voice engine: AEC + omarchy-local-ai + Brain + barge-in."""
+
+from __future__ import annotations
+
+import fcntl
+import io
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from typing import Callable, Iterable
+import wave
+
+from .audio import (
+  AudioCapture,
+  AudioDucker,
+  AudioPlayer,
+  PipeWireAEC,
+  has_webrtc_aec,
+  is_headphone_output,
+  normalize_utterance_pcm,
+  pcm_rms,
+  soft_preamp_pcm,
+)
+from .brain import (
+  SpokenProseChunker,
+  _resolve_default_agent_id,
+  discover_local_model,
+  resolve_brain,
+  try_local_reflex,
+)
+from .client import (
+  ModelHold,
+  VoiceAPIClient,
+  discover_voice_model,
+  ensure_voice_model_running,
+)
+
+SAMPLE_RATE = 16000
+FRAME_MS = 32
+FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000
+VAD_THRESHOLD = 0.50
+MIN_SPEECH_FRAMES = 3
+MIN_SILENCE_SECS = 0.55
+MAX_SILENCE_SECS = 1.35
+BARGE_IN_FRAMES = 4
+SPEAKER_BARGE_IN_FRAMES = 5
+SPEAKER_BARGE_IN_VAD = 0.78
+SPEAKER_BARGE_IN_RMS = 0.015
+MIC_PREAMP_GAIN = 4.0
+POST_SPEECH_GUARD_SECS = 0.60
+SELF_ECHO_WINDOW_SECS = 3.5
+ACK_LOOP_WINDOW_SECS = 15.0
+STITCH_WINDOW_SECS = 4.5
+SMART_TURN_THRESHOLD = 0.72
+VOICE_PRESETS = ("woman", "man")
+VOICE_ALIASES = {
+  "woman": "woman", "female": "woman", "lady": "woman", "her": "woman", "she": "woman",
+  "man": "man", "male": "man", "guy": "man", "him": "man", "he": "man",
+}
+DEFAULT_VOICE = "woman"
+DEFAULT_SPEED = 1.08
+DEFAULT_EFFECT = "halo"
+BUILTIN_EFFECTS = ("halo", "ribbons")
+_PLUGIN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+MAX_UTTERANCE_SECS = 15.0
+IDLE_TIMEOUT_SECS = 45
+MAX_HISTORY_TURNS = 8
+AGENT_FILLER_DELAY_SECS = 0.25
+LOCAL_FILLER_DELAY_SECS = 1.15
+FILLER_PHRASES = ("Give me a second.", "On it.", "Let me check.")
+
+_VOICE_SWITCH_RE = re.compile(
+  r"^(?:(?:hey|hi|ok|okay|omarchy|please|can you|could you)\s+)*"
+  r"(?:switch|change|set|use|pick|choose)(?:\s+(?:your|the|my))?\s+"
+  r"(?:voice\s+(?:to\s+)?(?:the\s+|a\s+)?|"
+  r"(?:the\s+|a\s+)?)"
+  r"(woman|female|lady|man|male|guy)(?:\s+voice)?[.!?]*$",
+  re.IGNORECASE,
+)
+
+_NORM_WORDS_RE = re.compile(r"[a-z0-9']+")
+
+_ASSISTANT_ONLY_ECHO_ACKS = frozenset({
+  "glad to help",
+  "happy to help",
+  "standing by",
+  "here if you need me",
+  "ready when you are",
+  "you're welcome",
+  "youre welcome",
+  "anytime",
+  "no problem",
+  "of course",
+  "my pleasure",
+  "all set",
+})
+
+_NOISE_INTERJECTIONS = frozenset({
+  "mm",
+  "mmm",
+  "uh",
+  "um",
+  "hmm",
+  "hm",
+  "ah",
+  "eh",
+  "oh",
+  "mhm",
+  "mm hmm",
+  "uh huh",
+})
+
+_PASSIVE_ACK_PHRASES = _ASSISTANT_ONLY_ECHO_ACKS | _NOISE_INTERJECTIONS | frozenset({
+  "got it",
+  "ok",
+  "okay",
+  "alright",
+  "all right",
+  "right",
+  "sure",
+  "yeah",
+  "yep",
+  "yup",
+  "cool",
+  "nice",
+  "great",
+  "good",
+  "thanks",
+  "thank you",
+  "cheers",
+  "sounds good",
+})
+
+
+_SESSION_STOP_PHRASES = frozenset({
+  "stop",
+  "stop listening",
+  "stop voice",
+  "stop session",
+  "stop dialogue",
+  "end session",
+  "end dialogue",
+  "end voice",
+  "close voice",
+  "exit voice",
+  "quit voice",
+  "turn off voice",
+  "goodbye",
+  "bye",
+  "bye bye",
+  "that's all",
+  "thats all",
+})
+
+_STOP_PREFIX_WORDS = frozenset({"ok", "okay", "hey", "omarchy", "please"})
+
+
+def _is_session_stop_phrase(text: str) -> bool:
+  """Return True when the utterance is a standalone command to end the voice session."""
+  words = _norm_phrase(text).split()
+  while words and words[0] in _STOP_PREFIX_WORDS:
+    words.pop(0)
+  return bool(words) and " ".join(words) in _SESSION_STOP_PHRASES
+
+
+def _norm_phrase(text: str) -> str:
+  return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
+
+
+_CORRECTION_STARTERS = frozenset({"no", "nope", "wait", "actually", "not", "stop", "cancel"})
+
+
+def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
+  """Detect when STT picked up an acoustic echo of what the assistant just said."""
+  if not last_spoken or elapsed_secs < 0 or elapsed_secs > SELF_ECHO_WINDOW_SECS:
+    return False
+  u = _norm_phrase(user_text)
+  a = _norm_phrase(last_spoken)
+  if not u or not a:
+    return False
+  u_list = u.split()
+  # Never swallow explicit user corrections (e.g. "No, workspace three." after "Switched to workspace three.").
+  if u_list and u_list[0] in _CORRECTION_STARTERS:
+    return False
+  if u == a:
+    return True
+  # Avoid dropping short repeated commands like "volume up" inside "Turned volume up."
+  if len(u_list) >= 3 and u in a:
+    return True
+  u_words = set(u_list)
+  a_words = set(a.split())
+  overlap = len(u_words & a_words)
+  if len(u_words) >= 3 and (overlap / len(u_words)) >= 0.80:
+    return True
+  return False
+
+
+_DANGLING_END_WORDS = frozenset({
+  "um", "uh", "er", "and", "or", "but", "that", "which", "who", "whose",
+  "where", "when", "with", "about", "of", "to", "for", "from", "in", "on",
+  "at", "by", "as", "the", "a", "an", "my", "your", "his", "her", "their",
+  "is", "are", "was", "were", "has", "have", "had", "does", "did", "will",
+  "would", "could", "should", "can",
+})
+
+_NON_CONTINUATION_STARTERS = frozenset({
+  "open", "close", "go", "switch", "move", "set", "turn", "mute", "unmute",
+  "pause", "resume", "play", "next", "previous", "stop", "cancel", "lock",
+  "take", "dictate", "type", "what", "who", "where", "when", "why", "how",
+  "can", "could", "please", "hey", "hi", "hello", "thanks", "thank", "yes",
+  "no", "ok", "okay", "never", "nevermind", "forget", "sorry", "shut",
+  "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+})
+
+_CLAUSE_STARTERS = frozenset({"that", "which", "who", "what", "how", "why", "where", "when"})
+
+
+def _looks_like_incomplete_clause(text: str) -> bool:
+  """Detect when end-of-turn fired during a mid-sentence thinking pause."""
+  raw = (text or "").strip()
+  if not raw or raw.endswith(("?", "!")):
+    return False
+  words = _NORM_WORDS_RE.findall(raw.lower())
+  if not words:
+    return False
+  if words[-1] in _DANGLING_END_WORDS:
+    return True
+  # STT omits terminal punctuation when prosody cuts off mid-clause (e.g. "...companies that Elon Musk").
+  if not raw.endswith(".") and len(words) >= 5 and any(w in _CLAUSE_STARTERS for w in words):
+    return True
+  return False
+
+
+def _is_stitchable_continuation(text: str) -> bool:
+  """Return True if a short follow-up looks like the tail half of an interrupted sentence."""
+  words = _NORM_WORDS_RE.findall((text or "").lower())
+  if not (1 <= len(words) <= 8):
+    return False
+  if words[0] in _NON_CONTINUATION_STARTERS:
+    return False
+  return True
+
+
+def _is_ack_loop(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
+  """Prevent infinite 'Glad to help' / 'Got it' / 'Standing by' acknowledgement loops and noise grunts."""
+  u = _norm_phrase(user_text)
+  if not u:
+    return True
+  if u in _ASSISTANT_ONLY_ECHO_ACKS or u in _NOISE_INTERJECTIONS:
+    return True
+  if u not in _PASSIVE_ACK_PHRASES:
+    return False
+  a = _norm_phrase(last_spoken)
+  if a and elapsed_secs <= ACK_LOOP_WINDOW_SECS and (a in _PASSIVE_ACK_PHRASES or any(p in a for p in _ASSISTANT_ONLY_ECHO_ACKS)):
+    return True
+  if elapsed_secs <= 5.0 and u in ("got it", "ok", "okay", "yeah", "yep", "yup", "right", "alright", "all right"):
+    return True
+  return False
+
+
+def voice_config_path() -> Path:
+  xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+  base = Path(xdg) if (xdg and os.path.isabs(xdg)) else (Path.home() / ".config")
+  return base / "omarchy" / "voice.json"
+
+
+def normalize_voice_name(raw: str) -> str:
+  cleaned = (raw or "").strip()
+  if not cleaned:
+    return DEFAULT_VOICE
+  if find_voice_plugin(cleaned) is not None:
+    return cleaned
+  return VOICE_ALIASES.get(cleaned.lower(), cleaned)
+
+
+def _load_voice_config() -> dict:
+  path = voice_config_path()
+  try:
+    if path.is_file():
+      data = json.loads(path.read_text(encoding="utf-8"))
+      if isinstance(data, dict):
+        return data
+  except Exception:
+    pass
+  return {}
+
+
+def _save_voice_pref(key: str, value) -> None:
+  data = _load_voice_config()
+  data[key] = value
+  _atomic_write_json(voice_config_path(), data)
+
+
+def load_voice_preference() -> str:
+  raw = _load_voice_config().get("voice")
+  return normalize_voice_name(str(raw)) if raw else DEFAULT_VOICE
+
+
+def save_voice_preference(voice: str) -> str:
+  chosen = normalize_voice_name(voice)
+  _save_voice_pref("voice", chosen)
+  return chosen
+
+
+def voice_effects_dir() -> Path:
+  return voice_config_path().parent / "voice" / "effects"
+
+
+def voice_plugins_dir() -> Path:
+  return voice_config_path().parent / "voice" / "voices"
+
+
+def find_voice_plugin(voice: str) -> Path | None:
+  """Return an executable user TTS plugin in ~/.config/omarchy/voice/voices/<name>, if present."""
+  cleaned = (voice or "").strip()
+  if not _PLUGIN_NAME_RE.match(cleaned):
+    return None
+  candidate = voice_plugins_dir() / cleaned
+  if candidate.is_file() and os.access(candidate, os.X_OK):
+    return candidate
+  return None
+
+
+def list_voice_plugins() -> list[str]:
+  plugins: list[str] = []
+  pdir = voice_plugins_dir()
+  if pdir.is_dir():
+    for entry in sorted(pdir.iterdir()):
+      if entry.is_file() and os.access(entry, os.X_OK) and _PLUGIN_NAME_RE.match(entry.name):
+        plugins.append(entry.name)
+  return plugins
+
+
+def list_available_voices() -> list[str]:
+  voices = list(VOICE_PRESETS)
+  seen = {v.lower() for v in voices}
+  for plugin in list_voice_plugins():
+    if plugin.lower() not in seen:
+      voices.append(plugin)
+      seen.add(plugin.lower())
+  endpoint = discover_voice_model()
+  if endpoint is not None and endpoint.unit == "active":
+    client = VoiceAPIClient(endpoint)
+    try:
+      props = client.connect()
+      for name in props.get("voices") or []:
+        if isinstance(name, str) and name.strip() and name.strip().lower() not in seen:
+          voices.append(name.strip())
+          seen.add(name.strip().lower())
+    except Exception:
+      pass
+    finally:
+      client.close()
+  return voices
+
+
+def _decode_plugin_audio(raw: bytes, default_sr: int = 24000) -> tuple[bytes, int]:
+  if not raw:
+    return b"", default_sr
+  if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
+    with wave.open(io.BytesIO(raw), "rb") as wf:
+      sr = wf.getframerate()
+      width = wf.getsampwidth()
+      ch = wf.getnchannels()
+      if width != 2 or ch < 1 or sr <= 0:
+        raise RuntimeError(f"voice plugin returned unsupported WAV ({width * 8}-bit, {ch}ch, {sr}Hz)")
+      frames = wf.readframes(wf.getnframes())
+    if ch == 1:
+      return frames, sr
+    # Downmix interleaved s16le channels to mono without external deps.
+    import array
+    samples = array.array("h")
+    samples.frombytes(frames[: len(frames) - (len(frames) % (2 * ch))])
+    mono = array.array("h", (sum(samples[i : i + ch]) // ch for i in range(0, len(samples), ch)))
+    return mono.tobytes(), sr
+  usable = len(raw) - (len(raw) % 2)
+  return raw[:usable], default_sr
+
+
+def synthesize_speech(
+  client,
+  text: str,
+  voice: str,
+  speed: float = DEFAULT_SPEED,
+  cancel_check: Callable[[], bool] | None = None,
+) -> tuple[bytes, int]:
+  """Synthesize via a user voice plugin if installed for `voice`, else via the local voice server."""
+  cleaned = text.strip()
+  if not cleaned:
+    return b"", 24000
+  plugin = find_voice_plugin(voice)
+  if plugin is None:
+    return client.synthesize(cleaned, voice=voice, speed=speed)
+
+  env = os.environ.copy()
+  env["OMARCHY_VOICE_NAME"] = voice
+  env["OMARCHY_VOICE_SPEED"] = f"{speed:.2f}"
+  proc = subprocess.Popen(
+    [str(plugin)],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.DEVNULL,
+    env=env,
+    start_new_session=True,
+  )
+  def _kill_group(sig: int = signal.SIGTERM) -> None:
+    try:
+      os.killpg(proc.pid, sig)
+    except OSError:
+      try:
+        proc.kill() if sig == signal.SIGKILL else proc.terminate()
+      except OSError:
+        pass
+  done_ev = threading.Event()
+  if cancel_check is not None:
+    def _watchdog() -> None:
+      while not done_ev.is_set() and proc.poll() is None:
+        if cancel_check():
+          _kill_group(signal.SIGTERM)
+          done_ev.wait(timeout=0.25)
+          if proc.poll() is None:
+            _kill_group(signal.SIGKILL)
+          return
+        done_ev.wait(timeout=0.05)
+    threading.Thread(target=_watchdog, daemon=True).start()
+  def _terminate_and_reap() -> None:
+    _kill_group(signal.SIGTERM)
+    try:
+      proc.wait(timeout=0.25)
+    except subprocess.TimeoutExpired:
+      _kill_group(signal.SIGKILL)
+    try:
+      proc.communicate(timeout=1.0)
+    except Exception:
+      pass
+
+  try:
+    out, _ = proc.communicate(input=cleaned.encode("utf-8"), timeout=30.0)
+  except subprocess.TimeoutExpired:
+    _terminate_and_reap()
+    raise RuntimeError(f"voice plugin {plugin.name} timed out")
+  except BaseException:
+    _terminate_and_reap()
+    raise
+  finally:
+    done_ev.set()
+  if cancel_check and cancel_check():
+    return b"", 24000
+  if proc.returncode != 0:
+    raise RuntimeError(f"voice plugin {plugin.name} failed (exit {proc.returncode})")
+  return _decode_plugin_audio(out)
+
+
+def normalize_effect_name(raw: str) -> str:
+  cleaned = (raw or "").strip()
+  if not _PLUGIN_NAME_RE.match(cleaned):
+    return DEFAULT_EFFECT
+  if cleaned.lower() in BUILTIN_EFFECTS:
+    return cleaned.lower()
+  return cleaned
+
+
+def list_available_effects() -> list[str]:
+  effects = list(BUILTIN_EFFECTS)
+  seen_lower = {e.lower() for e in effects}
+  user_dir = voice_effects_dir()
+  if user_dir.is_dir():
+    for entry in sorted(user_dir.glob("*.qml")):
+      stem = entry.stem
+      if _PLUGIN_NAME_RE.match(stem) and stem.lower() not in seen_lower:
+        effects.append(stem)
+        seen_lower.add(stem.lower())
+  return effects
+
+
+def load_effect_preference() -> str:
+  raw = _load_voice_config().get("effect")
+  return normalize_effect_name(str(raw)) if raw else DEFAULT_EFFECT
+
+
+def save_effect_preference(effect: str) -> str:
+  cleaned = (effect or "").strip()
+  if not _PLUGIN_NAME_RE.match(cleaned):
+    raise ValueError(f"invalid effect name: {effect!r}")
+  if cleaned.lower() in BUILTIN_EFFECTS:
+    cleaned = cleaned.lower()
+  available = list_available_effects()
+  if cleaned not in available:
+    raise ValueError(f"unknown effect {cleaned!r} (available: {', '.join(available)})")
+  _save_voice_pref("effect", cleaned)
+  return cleaned
+
+
+def runtime_dir() -> Path:
+  override = os.environ.get("OMARCHY_VOICE_RUNTIME_DIR", "").strip()
+  if override and os.path.isabs(override):
+    return Path(override)
+  xdg = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+  if xdg and os.path.isabs(xdg):
+    return Path(xdg) / "omarchy-voice"
+  return Path(f"/tmp/omarchy-voice-{os.getuid()}")
+
+
+def is_session_locked() -> bool:
+  """Return True when the Omarchy lock screen or hyprlock is active."""
+  if shutil.which("omarchy-shell"):
+    try:
+      proc = subprocess.run(
+        ["omarchy-shell", "lock", "isLocked"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=1.0,
+        check=False,
+      )
+      if proc.returncode == 0 and proc.stdout.strip().lower() == "true":
+        return True
+    except Exception:
+      pass
+  if shutil.which("pgrep"):
+    try:
+      proc = subprocess.run(
+        ["pgrep", "-u", str(os.getuid()), "-x", "hyprlock"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=1.0,
+        check=False,
+      )
+      if proc.returncode == 0:
+        return True
+    except Exception:
+      pass
+  return False
+
+
+def acquire_session_lock(rdir: Path):
+  """Acquire exclusive non-blocking session.lock and publish voice.pid, or return None if busy."""
+  rdir.mkdir(parents=True, exist_ok=True)
+  os.chmod(rdir, 0o700)
+  lock_fp = open(rdir / "session.lock", "a+", encoding="utf-8")
+  try:
+    fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+  except BlockingIOError:
+    lock_fp.close()
+    return None
+  pid_file = rdir / "voice.pid"
+  pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")
+  os.chmod(pid_file, 0o600)
+  return lock_fp
+
+
+def release_session_lock(rdir: Path, lock_fp) -> None:
+  """Remove our PID file if we still own it and release session.lock."""
+  pid_file = rdir / "voice.pid"
+  try:
+    if pid_file.is_file() and pid_file.read_text(encoding="utf-8").strip() == str(os.getpid()):
+      pid_file.unlink()
+  except OSError:
+    pass
+  try:
+    lock_fp.close()
+  except OSError:
+    pass
+
+
+def _vlog(event: str, **fields) -> None:
+  ts = time.strftime("%H:%M:%S")
+  ms = int((time.time() % 1.0) * 1000)
+  kv = " ".join(f"{k}={v!r}" for k, v in fields.items())
+  try:
+    print(f"[{ts}.{ms:03d}] {event} {kv}", file=sys.stderr, flush=True)
+  except OSError:
+    pass
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+  path.parent.mkdir(parents=True, exist_ok=True)
+  tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{threading.get_ident()}")
+  tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+  os.chmod(tmp, 0o600)
+  os.replace(tmp, path)
+
+
+class ShellOverlayBridge:
+  """Writes 0600 state.json and nudges Quickshell asynchronously so capture frames never stall."""
+
+  def __init__(self, state_dir: Path, enable_ipc: bool = True) -> None:
+    self.state_file = state_dir / "state.json"
+    self.enable_ipc = enable_ipc and shutil.which("omarchy-shell") is not None
+    self._lock = threading.Lock()
+    self._ipc_pending: str | None = None
+    self._ipc_event = threading.Event()
+    self._ipc_started = False
+    self._state: dict = {
+      "active": False,
+      "phase": "idle",
+      "mode": "live",
+      "user_text": "",
+      "assistant_text": "",
+      "brain": "",
+      "aec": False,
+      "bg_tasks": 0,
+      "pid": os.getpid(),
+      "updated_at": time.time(),
+    }
+
+  def _ensure_ipc_worker(self) -> None:
+    if self._ipc_started:
+      return
+    self._ipc_started = True
+
+    def _worker() -> None:
+      while True:
+        self._ipc_event.wait()
+        self._ipc_event.clear()
+        with self._lock:
+          verb = self._ipc_pending
+          self._ipc_pending = None
+        if verb:
+          try:
+            subprocess.run(
+              ["omarchy-shell", "-q", "voice", verb],
+              stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL,
+              timeout=2.0,
+              check=False,
+            )
+          except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+  def update(self, **fields) -> None:
+    with self._lock:
+      self._state.update(fields)
+      self._state["pid"] = os.getpid()
+      self._state["updated_at"] = time.time()
+      snapshot = dict(self._state)
+      # Serialize state file write with state update so older snapshots can never overwrite newer ones.
+      _atomic_write_json(self.state_file, snapshot)
+      if self.enable_ipc:
+        self._ipc_pending = "refresh" if snapshot.get("active") else "close"
+        self._ensure_ipc_worker()
+        self._ipc_event.set()
+
+
+class VoiceEngine:
+  """Coordinates capture, VAD/turn detection, streaming LLM->TTS, and instant barge-in."""
+
+  def __init__(
+    self,
+    client,
+    brain,
+    player: AudioPlayer,
+    overlay: ShellOverlayBridge,
+    voice: str = DEFAULT_VOICE,
+    once: bool = False,
+    aec_active: bool = False,
+    allow_barge_in: bool = True,
+    allow_local_reflex: bool = True,
+    reflex_fn: Callable[[str], str | None] | None = None,
+    min_silence_secs: float = MIN_SILENCE_SECS,
+    max_silence_secs: float = MAX_SILENCE_SECS,
+    barge_in_frames: int = BARGE_IN_FRAMES,
+    barge_in_vad_threshold: float = VAD_THRESHOLD,
+    barge_in_rms_threshold: float = 0.0,
+    post_speech_guard_secs: float = POST_SPEECH_GUARD_SECS,
+    idle_timeout_secs: int = IDLE_TIMEOUT_SECS,
+    filler_delay_secs: float | None = None,
+    enable_filler: bool = True,
+    mic_preamp_gain: float = 1.0,
+  ) -> None:
+    self.client = client
+    self.brain = brain
+    self.player = player
+    self.overlay = overlay
+    self.voice = voice
+    self.once = once
+    self.aec_active = aec_active
+    self.allow_barge_in = allow_barge_in
+    self.reflex_fn = reflex_fn if reflex_fn is not None else (try_local_reflex if allow_local_reflex else None)
+    self.min_silence_secs = min_silence_secs
+    self.max_silence_secs = max_silence_secs
+    self.barge_in_frames = barge_in_frames
+    self.barge_in_vad_threshold = barge_in_vad_threshold
+    self.barge_in_rms_threshold = barge_in_rms_threshold
+    self.post_speech_guard_secs = post_speech_guard_secs
+    self.idle_timeout_secs = idle_timeout_secs
+    self.filler_delay_secs = filler_delay_secs
+    self.enable_filler = enable_filler
+    self.mic_preamp_gain = max(1.0, float(mic_preamp_gain))
+    self._filler_idx = 0
+
+    self.history: list[dict[str, str]] = []
+    self._stop_event = threading.Event()
+    self._turn_lock = threading.Lock()
+    self._active_turn_id = 0
+    self._active_turn_cancel: threading.Event | None = None
+    self._turn_active = threading.Event()
+    self._speaking_event = threading.Event()
+    self._thinking_event = threading.Event()
+    self._speech_cooldown_until = 0.0
+    self._last_spoken_text = ""
+    self._last_spoken_at = 0.0
+    self._turn_thread: threading.Thread | None = None
+    self._bg_lock = threading.Lock()
+    self._bg_seq = 0
+    self._bg_cancels: dict[int, threading.Event] = {}
+    self._bg_completed: queue.Queue[tuple[str, str]] = queue.Queue()
+    self._last_bg_pending: tuple[int, float, str, threading.Event] | None = None
+    self._last_incomplete_stream: tuple[float, str] | None = None
+
+  def request_stop(self) -> None:
+    """Signal-safe stop trigger: sets only the stop event without acquiring locks."""
+    self._stop_event.set()
+
+  def stop(self) -> None:
+    self._stop_event.set()
+    self.cancel_bg_tasks()
+    self._cancel_active_turn()
+
+  def _bg_task_count(self) -> int:
+    with self._bg_lock:
+      return len(self._bg_cancels)
+
+  def cancel_bg_tasks(self) -> int:
+    with self._bg_lock:
+      cancels = list(self._bg_cancels.values())
+      self._bg_cancels.clear()
+      self._last_bg_pending = None
+    for ev in cancels:
+      ev.set()
+    drained = 0
+    while True:
+      try:
+        self._bg_completed.get_nowait()
+        drained += 1
+      except queue.Empty:
+        break
+    total = len(cancels) + drained
+    if total > 0:
+      self.overlay.update(bg_tasks=0)
+    return total
+
+  def _maybe_stitch_with_pending_bg(self, user_text: str) -> str | None:
+    if not _is_stitchable_continuation(user_text):
+      return None
+    cancel_ev: threading.Event | None = None
+    prev_text = ""
+    with self._bg_lock:
+      pending = self._last_bg_pending
+      if pending is None:
+        return None
+      tid, started_at, prev_text, ev = pending
+      if tid not in self._bg_cancels or ev.is_set() or (time.monotonic() - started_at) > STITCH_WINDOW_SECS:
+        return None
+      if not _looks_like_incomplete_clause(prev_text):
+        return None
+      self._bg_cancels.pop(tid, None)
+      self._last_bg_pending = None
+      cancel_ev = ev
+      rem = len(self._bg_cancels)
+    if cancel_ev is not None:
+      cancel_ev.set()
+      self.overlay.update(bg_tasks=rem)
+      return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
+    return None
+
+  def _maybe_stitch_with_incomplete_stream(self, user_text: str) -> str | None:
+    if not _is_stitchable_continuation(user_text):
+      return None
+    with self._turn_lock:
+      pending = self._last_incomplete_stream
+      if pending is None:
+        return None
+      started_at, prev_text = pending
+      if (time.monotonic() - started_at) > STITCH_WINDOW_SECS:
+        self._last_incomplete_stream = None
+        return None
+      self._last_incomplete_stream = None
+    return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
+
+  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str]]) -> None:
+    task_cancel = threading.Event()
+    with self._bg_lock:
+      self._bg_seq += 1
+      tid = self._bg_seq
+      self._bg_cancels[tid] = task_cancel
+      self._last_bg_pending = (tid, time.monotonic(), user_text, task_cancel)
+      count = len(self._bg_cancels)
+    self.overlay.update(bg_tasks=count)
+
+    def _worker() -> None:
+      chunks: list[str] = []
+      try:
+        for tok in runner(lambda: task_cancel.is_set() or self._stop_event.is_set()):
+          if task_cancel.is_set() or self._stop_event.is_set():
+            return
+          if tok:
+            chunks.append(tok)
+        reply = "".join(chunks).strip()
+        if reply and not task_cancel.is_set() and not self._stop_event.is_set():
+          self._bg_completed.put((user_text, reply))
+      except Exception as exc:
+        if not task_cancel.is_set() and not self._stop_event.is_set():
+          self._bg_completed.put((user_text, f"Sorry, that background task failed: {exc}"))
+      finally:
+        with self._bg_lock:
+          self._bg_cancels.pop(tid, None)
+          rem = len(self._bg_cancels)
+        if not self._stop_event.is_set():
+          self.overlay.update(bg_tasks=rem)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+  def _spawn_turn(self, target: Callable, extra_args: tuple, wait_timeout: float) -> None:
+    self._cancel_active_turn()
+    self._wait_active_turn(timeout=wait_timeout)
+    turn_cancel = threading.Event()
+    with self._turn_lock:
+      self._active_turn_id += 1
+      turn_id = self._active_turn_id
+      self._active_turn_cancel = turn_cancel
+      self._turn_active.set()
+      self.player.clear_interrupt()
+      t = threading.Thread(target=target, args=(*extra_args, turn_id, turn_cancel), daemon=True)
+      self._turn_thread = t
+    t.start()
+
+  def _finish_turn(self, turn_id: int, turn_cancel: threading.Event) -> None:
+    with self._turn_lock:
+      is_latest = self._active_turn_id == turn_id
+      if is_latest:
+        self._turn_active.clear()
+    if is_latest:
+      was_speaking = self._speaking_event.is_set()
+      self._thinking_event.clear()
+      self._speaking_event.clear()
+      if was_speaking:
+        self._speech_cooldown_until = time.monotonic() + self.post_speech_guard_secs
+      if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
+        self.overlay.update(active=True, phase="listening")
+
+  def _start_announce_turn(self, user_text: str, reply_text: str) -> None:
+    self._spawn_turn(self._run_announce_turn, (user_text, reply_text), wait_timeout=0.5)
+
+  def _run_announce_turn(
+    self,
+    user_text: str,
+    reply_text: str,
+    turn_id: int,
+    turn_cancel: threading.Event,
+  ) -> None:
+    self._thinking_event.set()
+    try:
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
+      self.overlay.update(active=True, phase="speaking", user_text=user_text, assistant_text="")
+      self._speak_stream(user_text, iter([reply_text]), turn_id, turn_cancel, filler_delay=None)
+    except Exception as exc:
+      if self._is_current_turn(turn_id, turn_cancel):
+        self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
+    finally:
+      self._finish_turn(turn_id, turn_cancel)
+
+  def _cancel_active_turn(self) -> None:
+    with self._turn_lock:
+      if self._active_turn_cancel is not None:
+        self._active_turn_cancel.set()
+    self.player.interrupt()
+    if hasattr(self.client, "cancel_speech"):
+      self.client.cancel_speech()
+
+  def _wait_active_turn(self, timeout: float = 0.8) -> None:
+    with self._turn_lock:
+      t = self._turn_thread
+    if t is not None and t.is_alive():
+      t.join(timeout=timeout)
+
+  def _start_turn(self, pcm_bytes: bytes) -> None:
+    self._spawn_turn(self._run_turn, (pcm_bytes,), wait_timeout=0.8)
+
+  def _is_current_turn(self, turn_id: int, turn_cancel: threading.Event) -> bool:
+    if turn_cancel.is_set() or self._stop_event.is_set():
+      return False
+    with self._turn_lock:
+      return self._active_turn_id == turn_id
+
+  def _run_turn(self, pcm_bytes: bytes, turn_id: int, turn_cancel: threading.Event) -> None:
+    self._thinking_event.set()
+    try:
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
+      if is_session_locked():
+        self._stop_event.set()
+        return
+      self.overlay.update(active=True, phase="thinking", assistant_text="")
+      raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
+      stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
+      t_stt = time.monotonic()
+      user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
+      stt_ms = round((time.monotonic() - t_stt) * 1000.0, 1)
+      dur_s = round(len(pcm_bytes) / (SAMPLE_RATE * 2), 2)
+      _vlog(
+        "stt",
+        dur_s=dur_s,
+        raw_rms=raw_utt_rms,
+        stt_rms=round(pcm_rms(stt_pcm), 4),
+        ms=stt_ms,
+        text=user_text,
+      )
+      if not user_text or not self._is_current_turn(turn_id, turn_cancel):
+        return
+
+      since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
+      if not self.once:
+        if _is_self_echo(user_text, self._last_spoken_text, since_spoken):
+          _vlog("dropped", reason="self_echo", since_s=round(since_spoken, 2), text=user_text)
+          return
+        if _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
+          _vlog("dropped", reason="ack_loop", since_s=round(since_spoken, 2), text=user_text)
+          return
+
+      self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+
+      if _is_session_stop_phrase(user_text):
+        _vlog("session_stop", text=user_text)
+        self._stop_event.set()
+        return
+
+      vm = _VOICE_SWITCH_RE.match(user_text.strip())
+      if vm:
+        chosen = save_voice_preference(vm.group(1))
+        self.voice = chosen
+        self._speak_stream(
+          user_text,
+          iter([f"Switched to the {chosen} voice."]),
+          turn_id,
+          turn_cancel,
+          filler_delay=None,
+        )
+        return
+
+      reflex_reply = self.reflex_fn(user_text, history=list(self.history)) if self.reflex_fn else None
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
+      if reflex_reply is not None:
+        with self._turn_lock:
+          self._last_incomplete_stream = None
+        _vlog("reply", source="reflex", text=reflex_reply)
+        self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
+        return
+
+      # Stitch a mid-sentence tail onto a pending incomplete background OR interrupted foreground stream turn
+      # ONLY after confirming the fragment isn't an instant voice switch or local reflex command!
+      if not self.once:
+        stitched = self._maybe_stitch_with_pending_bg(user_text) or self._maybe_stitch_with_incomplete_stream(user_text)
+        if stitched is not None:
+          _vlog("stitched", part=user_text, combined=stitched)
+          user_text = stitched
+          self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+
+      # In live mode with a routed brain:
+      # - 'local' executes and speaks immediately
+      # - 'stream' streams fast local 35B answers directly clause-by-clause into TTS (~400ms TTFT!)
+      # - 'background' runs heavy coding-agent jobs concurrently while desktop commands stay live
+      if not self.once and hasattr(self.brain, "plan_turn"):
+        current_fn = lambda: self._is_current_turn(turn_id, turn_cancel)
+        mode, text, bg_runner = self.brain.plan_turn(
+          user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
+        )
+        if not self._is_current_turn(turn_id, turn_cancel):
+          return
+        _vlog("reply", source=f"router:{mode}", text=text)
+        if mode == "stream" and bg_runner is not None:
+          if _looks_like_incomplete_clause(user_text):
+            with self._turn_lock:
+              self._last_incomplete_stream = (time.monotonic(), user_text)
+          else:
+            with self._turn_lock:
+              self._last_incomplete_stream = None
+          def _fg_stream(on_filler: Callable[[str], None]) -> Iterable[str]:
+            if text:
+              on_filler(text)
+            return bg_runner(lambda: not self._is_current_turn(turn_id, turn_cancel))
+          fg_delay = None if text else (LOCAL_FILLER_DELAY_SECS if self.enable_filler else None)
+          self._speak_stream(user_text, _fg_stream, turn_id, turn_cancel, filler_delay=fg_delay)
+          if self._is_current_turn(turn_id, turn_cancel):
+            with self._turn_lock:
+              self._last_incomplete_stream = None
+          return
+        if mode == "background" and bg_runner is not None:
+          self._launch_bg_task(user_text, bg_runner)
+          self._speak_stream(
+            user_text, iter([text]), turn_id, turn_cancel, filler_delay=None, record_history=False
+          )
+          return
+        if text:
+          self._speak_stream(user_text, iter([text]), turn_id, turn_cancel, filler_delay=None)
+        return
+
+      filler_delay: float | None = None
+      if self.enable_filler:
+        if self.filler_delay_secs is not None:
+          filler_delay = self.filler_delay_secs
+        elif getattr(self.brain, "name", "").startswith("router:"):
+          # RoutedVoiceBrain supplies its own tailored filler via on_filler when escalating.
+          filler_delay = None
+        elif getattr(self.brain, "name", "").startswith("agent:"):
+          filler_delay = AGENT_FILLER_DELAY_SECS
+        else:
+          filler_delay = LOCAL_FILLER_DELAY_SECS
+
+      self._speak_brain_turn(user_text, turn_id, turn_cancel, filler_delay=filler_delay)
+    except Exception as exc:
+      if self._is_current_turn(turn_id, turn_cancel):
+        self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
+    finally:
+      self._finish_turn(turn_id, turn_cancel)
+
+  def _next_filler(self) -> str:
+    phrase = FILLER_PHRASES[self._filler_idx % len(FILLER_PHRASES)]
+    self._filler_idx += 1
+    return phrase
+
+  def _speak_brain_turn(
+    self,
+    user_text: str,
+    turn_id: int,
+    turn_cancel: threading.Event,
+    filler_delay: float | None = None,
+  ) -> None:
+    filler_cb_holder: list[Callable[[str], None]] = []
+
+    def dispatch_filler(phrase: str) -> None:
+      if filler_cb_holder:
+        filler_cb_holder[0](phrase)
+
+    def _stream_factory(on_filler: Callable[[str], None]) -> Iterable[str]:
+      filler_cb_holder.append(on_filler)
+      cancel_fn = lambda: not self._is_current_turn(turn_id, turn_cancel)
+      return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler)
+
+    self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay)
+
+  def _speak_stream(
+    self,
+    user_text: str,
+    token_stream: Iterable[str] | Callable[[Callable[[str], None]], Iterable[str]],
+    turn_id: int,
+    turn_cancel: threading.Event,
+    filler_delay: float | None = None,
+    record_history: bool = True,
+  ) -> None:
+    clause_queue: queue.Queue[tuple[str, bool] | None] = queue.Queue(maxsize=8)
+    spoken_parts: list[str] = []
+    worker_done = threading.Event()
+    playback_aborted = threading.Event()
+    first_clause_arrived = threading.Event()
+    filler_lock = threading.Lock()
+    real_clause_started = False
+    filler_sent = False
+    tts_error: list[Exception] = []
+
+    def cancelled() -> bool:
+      return worker_done.is_set() or not self._is_current_turn(turn_id, turn_cancel)
+
+    def emit_filler(phrase: str) -> None:
+      nonlocal filler_sent
+      cleaned = phrase.strip()
+      if not cleaned or cancelled():
+        return
+      with filler_lock:
+        if real_clause_started or filler_sent or cancelled():
+          return
+        filler_sent = True
+      self._put_clause(clause_queue, (cleaned, True), cancelled)
+
+    # Two-stage pipelined TTS: synth_worker synthesizes clause N+1 while play_worker plays clause N!
+    # End-of-stream is signaled via `synth_done` Event (never a drop-prone put_nowait sentinel).
+    pcm_queue: queue.Queue[tuple[bytes, int, str, bool]] = queue.Queue(maxsize=3)
+    synth_done = threading.Event()
+
+    def synth_worker() -> None:
+      try:
+        while not cancelled():
+          try:
+            item = clause_queue.get(timeout=0.05)
+          except queue.Empty:
+            continue
+          if item is None or cancelled():
+            break
+          clause, is_filler = item
+          pcm, sr = synthesize_speech(
+            self.client, clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled
+          )
+          if not pcm or cancelled():
+            continue
+          while not cancelled():
+            try:
+              pcm_queue.put((pcm, sr, clause, is_filler), timeout=0.05)
+              break
+            except queue.Full:
+              continue
+      except Exception as exc:
+        playback_aborted.set()
+        if self._is_current_turn(turn_id, turn_cancel):
+          tts_error.append(exc)
+        worker_done.set()
+      finally:
+        synth_done.set()
+
+    def play_worker() -> None:
+      try:
+        while not cancelled():
+          try:
+            item = pcm_queue.get(timeout=0.05)
+          except queue.Empty:
+            if synth_done.is_set() and pcm_queue.empty():
+              return
+            continue
+          pcm, sr, clause, is_filler = item
+          self._thinking_event.clear()
+          self._speaking_event.set()
+          display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
+          self._last_spoken_text = display_text
+          self._last_spoken_at = time.monotonic()
+          self.overlay.update(active=True, phase="speaking", assistant_text=display_text)
+          played = self.player.play_pcm_s16(pcm, sr)
+          self._last_spoken_at = time.monotonic()
+          if not played:
+            playback_aborted.set()
+            return
+          if is_filler and not first_clause_arrived.is_set() and not cancelled():
+            self._speaking_event.clear()
+            self._thinking_event.set()
+            self.overlay.update(active=True, phase="thinking", assistant_text=clause)
+      except Exception as exc:
+        playback_aborted.set()
+        if self._is_current_turn(turn_id, turn_cancel):
+          tts_error.append(exc)
+      finally:
+        worker_done.set()
+
+    synth_thread = threading.Thread(target=synth_worker, daemon=True)
+    play_thread = threading.Thread(target=play_worker, daemon=True)
+    synth_thread.start()
+    play_thread.start()
+
+    filler_thread: threading.Thread | None = None
+    if filler_delay is not None and filler_delay >= 0:
+      def _maybe_speak_filler() -> None:
+        if first_clause_arrived.wait(timeout=filler_delay):
+          return
+        emit_filler(self._next_filler())
+
+      filler_thread = threading.Thread(target=_maybe_speak_filler, daemon=True)
+      filler_thread.start()
+
+    resolved_stream = token_stream(emit_filler) if callable(token_stream) else token_stream
+    chunker = SpokenProseChunker()
+    try:
+      for token in resolved_stream:
+        if cancelled():
+          break
+        for clause in chunker.feed(token):
+          with filler_lock:
+            real_clause_started = True
+          first_clause_arrived.set()
+          spoken_parts.append(clause)
+          if not self._put_clause(clause_queue, (clause, False), cancelled):
+            break
+      if not cancelled():
+        for clause in chunker.flush():
+          with filler_lock:
+            real_clause_started = True
+          first_clause_arrived.set()
+          spoken_parts.append(clause)
+          if not self._put_clause(clause_queue, (clause, False), cancelled):
+            break
+    finally:
+      first_clause_arrived.set()
+      if filler_thread is not None:
+        filler_thread.join(timeout=0.5)
+      self._put_clause(clause_queue, None, cancelled)
+      synth_thread.join(timeout=30.0)
+      synth_done.set()
+      play_thread.join(timeout=30.0)
+
+    if tts_error and self._is_current_turn(turn_id, turn_cancel):
+      raise tts_error[0]
+
+    full_reply = " ".join(spoken_parts).strip()
+    if record_history and full_reply and self._is_current_turn(turn_id, turn_cancel) and not playback_aborted.is_set():
+      self.history.append({"role": "user", "content": user_text})
+      self.history.append({"role": "assistant", "content": full_reply})
+      max_msgs = MAX_HISTORY_TURNS * 2
+      if len(self.history) > max_msgs:
+        self.history = self.history[-max_msgs:]
+
+  def _put_clause(
+    self,
+    q: queue.Queue[tuple[str, bool] | None],
+    item: tuple[str, bool] | None,
+    cancelled: Callable[[], bool],
+  ) -> bool:
+    while not cancelled():
+      try:
+        q.put(item, timeout=0.05)
+        return True
+      except queue.Full:
+        continue
+    if item is None:
+      try:
+        q.put_nowait(None)
+      except queue.Full:
+        pass
+    return False
+
+  def run_frames(self, frame_iter: Iterable[bytes]) -> None:
+    """Process 32ms mono s16le PCM frames in full-duplex mode with instant barge-in."""
+    frame_secs = FRAME_MS / 1000.0
+    min_silence_frames = max(1, int(round(self.min_silence_secs / frame_secs)))
+    max_silence_frames = max(min_silence_frames, int(round(self.max_silence_secs / frame_secs)))
+    extended_silence_frames = max(max_silence_frames, int(round(max_silence_frames * 1.55)))
+    barge_in_needed = max(1, self.barge_in_frames)
+
+    in_speech = False
+    speech_frames = 0
+    speech_buf = bytearray()
+    pre_roll: list[bytes] = []
+    silence_frames = 0
+    smart_turn_incomplete = False
+    barge_in_frames = 0
+    was_gated = False
+    was_active_turn = False
+    last_activity = time.monotonic()
+
+    self.overlay.update(
+      active=True,
+      phase="listening",
+      mode="once" if self.once else "live",
+      user_text="",
+      assistant_text="",
+      brain=self.brain.name,
+      aec=self.aec_active,
+    )
+
+    try:
+      for frame in frame_iter:
+        if self._stop_event.is_set():
+          break
+
+        now = time.monotonic()
+
+        # On laptop speakers (especially behind DSP speaker tuning), mute capture while
+        # speaking plus a short acoustic tail so the assistant never hears its own voice.
+        if not self.allow_barge_in and (
+          self._speaking_event.is_set() or self._thinking_event.is_set() or now < self._speech_cooldown_until
+        ):
+          if not was_gated:
+            was_gated = True
+            in_speech = False
+            speech_buf.clear()
+            pre_roll.clear()
+            silence_frames = 0
+            self.client.reset_vad()
+          last_activity = now
+          continue
+        if was_gated:
+          was_gated = False
+          self.client.reset_vad()
+
+        speaking_now = self._speaking_event.is_set()
+        thinking_now = self._thinking_event.is_set() and not speaking_now
+        in_tail_guard = (not speaking_now) and (now < self._speech_cooldown_until) and (self.barge_in_rms_threshold > 0.0)
+        strict_guard = speaking_now or in_tail_guard
+        vad_thresh = self.barge_in_vad_threshold if strict_guard else VAD_THRESHOLD
+        raw_rms = pcm_rms(frame)
+        # Use gentle soft preamp ONLY for VAD sensitivity on quiet DMICs; keep raw undistorted
+        # PCM in pre_roll/speech_buf and linearly normalize once for STT so loud voices never clip!
+        vad_frame = soft_preamp_pcm(frame, self.mic_preamp_gain) if self.mic_preamp_gain > 1.0 else frame
+        is_speech = self.client.is_speech(vad_frame, threshold=vad_thresh)
+        if self._stop_event.is_set():
+          break
+        if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
+          if raw_rms < self.barge_in_rms_threshold:
+            is_speech = False
+
+        # While speaking or thinking, keep a continuous rolling pre-roll so soft onsets
+        # aren't clipped, and let sustained user speech interrupt or correct the pending turn.
+        if speaking_now or thinking_now:
+          was_active_turn = True
+          pre_roll.append(frame)
+          if len(pre_roll) > barge_in_needed + 8:
+            pre_roll.pop(0)
+          if is_speech:
+            barge_in_frames += 1
+            if barge_in_frames >= barge_in_needed:
+              _vlog(
+                "barge_in",
+                phase="speaking" if speaking_now else "thinking",
+                raw_rms=round(raw_rms, 4),
+                frames=barge_in_frames,
+              )
+              self._cancel_active_turn()
+              # Immediately transition to listening so subsequent frames accumulate cleanly
+              # even while the cancelled turn thread finishes unwinding.
+              self._speaking_event.clear()
+              self._thinking_event.clear()
+              self.overlay.update(active=True, phase="listening", assistant_text="")
+              was_active_turn = False
+              in_speech = True
+              speech_frames = barge_in_needed
+              speech_buf = bytearray(b"".join(pre_roll))
+              pre_roll.clear()
+              silence_frames = 0
+              barge_in_frames = 0
+              last_activity = now
+          else:
+            barge_in_frames = 0
+          continue
+
+        if was_active_turn:
+          was_active_turn = False
+          self.client.reset_vad()
+
+        if is_speech:
+          last_activity = time.monotonic()
+          if not in_speech:
+            in_speech = True
+            speech_frames = 0
+            speech_buf = bytearray(b"".join(pre_roll))
+            pre_roll.clear()
+            self.overlay.update(active=True, phase="listening")
+          speech_frames += 1
+          speech_buf.extend(frame)
+          silence_frames = 0
+          smart_turn_incomplete = False
+          if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
+            utterance = bytes(speech_buf)
+            speech_buf.clear()
+            in_speech = False
+            speech_frames = 0
+            silence_frames = 0
+            smart_turn_incomplete = False
+            self.client.reset_vad()
+            self._start_turn(utterance)
+            if self.once:
+              self._wait_active_turn(timeout=120.0)
+              break
+        elif in_speech:
+          speech_buf.extend(frame)
+          silence_frames += 1
+          turn_complete = False
+          if silence_frames >= min_silence_frames and getattr(self.client, "has_turn", False):
+            # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
+            if (silence_frames - min_silence_frames) % 4 == 0:
+              tc = self.client.turn_complete(bytes(speech_buf), threshold=SMART_TURN_THRESHOLD)
+              if self._stop_event.is_set():
+                break
+              if tc is True:
+                turn_complete = True
+              else:
+                smart_turn_incomplete = tc is False
+          silence_limit = extended_silence_frames if smart_turn_incomplete else max_silence_frames
+          if not turn_complete:
+            if silence_frames >= silence_limit:
+              turn_complete = True
+            elif not getattr(self.client, "has_turn", False) and silence_frames >= max(min_silence_frames + 4, int(0.45 / frame_secs)):
+              turn_complete = True
+
+          if turn_complete:
+            utterance = bytes(speech_buf)
+            had_enough_speech = speech_frames >= MIN_SPEECH_FRAMES
+            speech_buf.clear()
+            in_speech = False
+            speech_frames = 0
+            silence_frames = 0
+            smart_turn_incomplete = False
+            self.client.reset_vad()
+            last_activity = time.monotonic()
+            if had_enough_speech:
+              self._start_turn(utterance)
+              if self.once:
+                self._wait_active_turn(timeout=120.0)
+                break
+        else:
+          pre_roll.append(frame)
+          if len(pre_roll) > 12:
+            pre_roll.pop(0)
+          if self._bg_task_count() > 0:
+            last_activity = now
+          # Announce finished background tasks smoothly only when the session is genuinely idle.
+          if (
+            not self._bg_completed.empty()
+            and not self._turn_active.is_set()
+            and not self._speaking_event.is_set()
+            and not self._thinking_event.is_set()
+            and now >= self._speech_cooldown_until
+          ):
+            try:
+              bg_user, bg_reply = self._bg_completed.get_nowait()
+            except queue.Empty:
+              bg_user = bg_reply = ""
+            if bg_reply:
+              last_activity = now
+              self._start_announce_turn(bg_user, bg_reply)
+              continue
+          if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
+            break
+    finally:
+      self.cancel_bg_tasks()
+      self._cancel_active_turn()
+      if self._stop_event.is_set() and hasattr(self.client, "abort_all"):
+        self.client.abort_all()
+      self._wait_active_turn(timeout=0.3 if self._stop_event.is_set() else 0.8)
+      self.overlay.update(active=False, phase="idle")
+
+
+def run_live_session(once: bool = False, voice: str = "") -> int:
+  if is_session_locked():
+    return 0
+  chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
+  rdir = runtime_dir()
+
+  lock_fp = acquire_session_lock(rdir)
+  if lock_fp is None:
+    return 0
+
+  try:
+    endpoint = ensure_voice_model_running()
+    with ModelHold(endpoint):
+      client = VoiceAPIClient(endpoint)
+      try:
+        client.connect()
+        if is_session_locked():
+          return 0
+        brain = resolve_brain(allow_desktop_actions=not endpoint.remote)
+        overlay = ShellOverlayBridge(rdir)
+        headphones = is_headphone_output()
+        aec = PipeWireAEC(enabled=True, state_dir=rdir)
+        ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)
+        stop_requested = False
+        active_engine: VoiceEngine | None = None
+        active_capture: AudioCapture | None = None
+
+        def _handle_sig(_signum, _frame) -> None:
+          nonlocal stop_requested
+          # Lock-free & non-blocking: abort active HTTP calls and terminate pw-record
+          # so ducker/AEC context managers always finish cleanup well before SIGKILL.
+          stop_requested = True
+          client.abort_all()
+          if active_engine is not None:
+            active_engine.request_stop()
+          if active_capture is not None:
+            active_capture.request_stop()
+
+        signal.signal(signal.SIGTERM, _handle_sig)
+        signal.signal(signal.SIGINT, _handle_sig)
+
+        with ducker, aec:
+          if stop_requested:
+            return 0
+          capture = AudioCapture(sample_rate=SAMPLE_RATE, frame_samples=FRAME_SAMPLES, target=aec.capture_target)
+          active_capture = capture
+          player = AudioPlayer()
+          speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
+          _vlog("session_start", voice=chosen_voice, aec=aec.active)
+          engine = VoiceEngine(
+            client=client,
+            brain=brain,
+            player=player,
+            overlay=overlay,
+            voice=chosen_voice,
+            once=once,
+            aec_active=aec.active,
+            # Full-duplex barge-in on headphones AND on speakers when post-DSP monitor-mode
+            # WebRTC AEC is active; fall back to mic gating only when AEC is unavailable.
+            allow_barge_in=headphones or speaker_aec_barge_in,
+            barge_in_frames=SPEAKER_BARGE_IN_FRAMES if speaker_aec_barge_in else BARGE_IN_FRAMES,
+            barge_in_vad_threshold=SPEAKER_BARGE_IN_VAD if speaker_aec_barge_in else VAD_THRESHOLD,
+            barge_in_rms_threshold=SPEAKER_BARGE_IN_RMS if speaker_aec_barge_in else 0.0,
+            mic_preamp_gain=MIC_PREAMP_GAIN,
+            # Never execute local desktop actions from a remote server's transcript.
+            allow_local_reflex=not endpoint.remote,
+          )
+          active_engine = engine
+          if stop_requested:
+            engine.request_stop()
+            return 0
+
+          try:
+            engine.run_frames(capture.frames())
+          finally:
+            capture.stop()
+      finally:
+        client.close()
+  finally:
+    release_session_lock(rdir, lock_fp)
+  return 0
+
+
+def run_say(text: str, voice: str = "") -> int:
+  chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
+  chunker = SpokenProseChunker()
+  clauses = chunker.feed(text) + chunker.flush()
+  if not clauses:
+    return 0
+
+  player = AudioPlayer()
+  if find_voice_plugin(chosen_voice) is not None:
+    for clause in clauses:
+      pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED)
+      if pcm and not player.play_pcm_s16(pcm, sr):
+        break
+    return 0
+
+  endpoint = ensure_voice_model_running()
+  with ModelHold(endpoint):
+    client = VoiceAPIClient(endpoint)
+    try:
+      client.connect()
+      for clause in clauses:
+        pcm, sr = synthesize_speech(client, clause, voice=chosen_voice, speed=DEFAULT_SPEED)
+        if pcm and not player.play_pcm_s16(pcm, sr):
+          break
+    finally:
+      client.close()
+  return 0
+
+
+def collect_doctor_report() -> dict:
+  voice_model = discover_voice_model()
+  local_text = discover_local_model()
+  default_agent = _resolve_default_agent_id()
+
+  capture_ok = shutil.which("pw-record") is not None
+  play_ok = shutil.which("pw-play") is not None
+  speech_ready = bool(capture_ok and play_ok and voice_model is not None)
+  brain_ready = bool(local_text is not None or default_agent)
+
+  return {
+    "runtime_dir": str(runtime_dir()),
+    "voice_model": (
+      {
+        "recipe": voice_model.recipe,
+        "endpoint": voice_model.endpoint,
+        "unit": voice_model.unit,
+        "remote": voice_model.remote,
+        "host": voice_model.host,
+      }
+      if voice_model is not None
+      else None
+    ),
+    "audio": {
+      "pw_record": shutil.which("pw-record") is not None,
+      "pw_play": shutil.which("pw-play") is not None,
+      "pactl": shutil.which("pactl") is not None,
+      "webrtc_aec": has_webrtc_aec(),
+    },
+    "brain": {
+      "local_model_active": local_text[1] if local_text else None,
+      "default_agent": default_agent or None,
+    },
+    "speech_ready": speech_ready,
+    "brain_ready": brain_ready,
+    "ready": bool(speech_ready and brain_ready),
+  }
