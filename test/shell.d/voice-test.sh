@@ -1703,7 +1703,13 @@ pass "omarchy-voice doctor --json reports missing voice model with zero config"
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
 printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"},"qwen4-35b":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
-doctor_ready=$("$ROOT/bin/omarchy-voice" doctor --json)
+mkdir -p "$TMP_ROOT/models-bin"
+cat >"$TMP_ROOT/models-bin/omarchy-local-ai" <<'SH'
+#!/bin/bash
+printf '%s\n' '{"models":{},"voice_brains":[]}'
+SH
+chmod +x "$TMP_ROOT/models-bin/omarchy-local-ai"
+doctor_ready=$(PATH="$TMP_ROOT/models-bin:$PATH" "$ROOT/bin/omarchy-voice" doctor --json)
 jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "active" and .speech_ready == true and .brain_ready == true' >/dev/null <<<"$doctor_ready" ||
   fail "unexpected doctor json with active voice model: $doctor_ready"
 pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice and brain models"

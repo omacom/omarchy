@@ -2428,7 +2428,10 @@ def voice_model_status() -> dict:
       result = _run_quiet(["omarchy-local-ai", "status", "--json"])
       current = json.loads(result.stdout) if result.returncode == 0 else None
       if isinstance(current, dict):
-        return current
+        if not status:
+          return current
+        if isinstance(current.get("voice_brains"), list):
+          status["voice_brains"] = current["voice_brains"]
     except (OSError, ValueError):
       pass
   return status
