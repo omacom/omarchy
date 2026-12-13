@@ -757,8 +757,8 @@ rebuild_next_boot() {
     fi
     [[ -f $next/swap/swapfile ]] ||
       fail "hibernation setup did not recreate $next/swap/swapfile (see $LOG_FILE)"
-    # Setup switched the new swapfile on; the factory root does that itself
-    # when it boots, and an active swapfile keeps its subvolume busy.
+    # Setup switched the new swapfile on, and an active swapfile keeps its
+    # subvolume busy. The factory root turns it on only to hibernate.
     swapoff "$next/swap/swapfile" 2>/dev/null || true
   fi
 
