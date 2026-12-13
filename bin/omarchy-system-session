@@ -112,33 +112,23 @@ systemd_has_wayland_display() {
 }
 
 publish_discovered_wayland_env() {
-  local sock wayland_display="" sig="" dir
-  local -a vars=()
-  shopt -s nullglob
-  for sock in "$RUNTIME_DIR"/wayland-*; do
-    [[ -S $sock ]] || continue
-    wayland_display=${sock##*/}
-  done
-  if [[ -d $RUNTIME_DIR/hypr ]]; then
-    for dir in "$RUNTIME_DIR"/hypr/*; do
-      [[ -S $dir/.socket.sock ]] || continue
-      sig=${dir##*/}
-    done
-  fi
-  shopt -u nullglob
+  local signature display pid compositor_cgroup service_cgroup
+  service_cgroup=$(</proc/self/cgroup)
 
-  [[ -n $wayland_display ]] || return 1
-  export WAYLAND_DISPLAY=$wayland_display
-  vars=(WAYLAND_DISPLAY)
-  if [[ -n $sig ]]; then
-    export HYPRLAND_INSTANCE_SIGNATURE=$sig
-    vars+=(HYPRLAND_INSTANCE_SIGNATURE)
-  fi
+  # Match the compositor in this service so stale sockets and nested sessions cannot win.
+  while IFS=$'\t' read -r signature display pid; do
+    [[ $pid =~ ^[1-9][0-9]*$ && -S $RUNTIME_DIR/$display && -S $RUNTIME_DIR/hypr/$signature/.socket.sock ]] || continue
+    compositor_cgroup=$(cat "/proc/$pid/cgroup" 2>/dev/null) || continue
+    [[ $compositor_cgroup == "$service_cgroup" ]] || continue
 
-  if ! dbus-update-activation-environment --systemd "${vars[@]}" >/dev/null 2>&1; then
-    systemctl --user import-environment "${vars[@]}" || return 1
-  fi
-  systemd_has_wayland_display
+    export WAYLAND_DISPLAY=$display HYPRLAND_INSTANCE_SIGNATURE=$signature
+    if ! dbus-update-activation-environment --systemd WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE >/dev/null 2>&1; then
+      systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE || return 1
+    fi
+    systemd_has_wayland_display
+    return $?
+  done < <(hyprctl instances -j | jq -r '.[] | [.instance, .wl_socket, .pid] | @tsv')
+  return 1
 }
 
 cmd_wait_ready() {

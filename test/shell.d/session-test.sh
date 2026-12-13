@@ -171,10 +171,10 @@ if [[ -n ${TEST_SHOW_ENV_FILE:-} && $1 == "--systemd" ]]; then
 fi
 exit 0
 STUB
-cat >"$sess_stubs/systemd-notify" <<'STUB'
+cat >"$sess_stubs/hyprctl" <<'STUB'
 #!/bin/bash
-printf 'systemd-notify %s (socket=%s)\n' "$*" "${NOTIFY_SOCKET:-}" >>"$TEST_SESS_LOG"
-exit 0
+[[ $1 == "instances" && $2 == "-j" ]] || exit 1
+printf '%s\n' "${TEST_HYPR_INSTANCES:-[]}"
 STUB
 chmod +x "$sess_stubs"/*
 
@@ -230,16 +230,18 @@ fi
 TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=2 OMARCHY_SESSION_WAIT_DELAY=0.01 \
   run_session wait-ready || fail "wait-ready succeeds when WAYLAND_DISPLAY is present"
 
-# wait-ready discovers live sockets when a custom config skipped finalize
+# wait-ready uses the compositor's own sockets when a custom config skipped finalize
 : >"$show_env_file"
 : >"$sess_log"
-mkdir -p "$sess_run/hypr/test-sig-1"
+mkdir -p "$sess_run/hypr/test-sig-1" "$sess_run/hypr/test-sig-9"
 python3 -c '
 import socket, sys
 for p in sys.argv[1:]:
   s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
   s.bind(p)
-' "$sess_run/wayland-1" "$sess_run/hypr/test-sig-1/.socket.sock"
+' "$sess_run/wayland-1" "$sess_run/hypr/test-sig-1/.socket.sock" \
+  "$sess_run/wayland-9" "$sess_run/hypr/test-sig-9/.socket.sock"
+TEST_HYPR_INSTANCES='[{"instance":"test-sig-1","wl_socket":"wayland-1","pid":'"$$"'}]' \
 TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=1 OMARCHY_SESSION_WAIT_DELAY=0.01 \
   run_session wait-ready || fail "wait-ready discovers live Wayland and Hyprland sockets"
 grep -qxF 'WAYLAND_DISPLAY=wayland-1' "$show_env_file" ||
@@ -247,7 +249,7 @@ grep -qxF 'WAYLAND_DISPLAY=wayland-1' "$show_env_file" ||
 grep -qxF 'HYPRLAND_INSTANCE_SIGNATURE=test-sig-1' "$show_env_file" ||
   fail "wait-ready publishes discovered HYPRLAND_INSTANCE_SIGNATURE" "$(<"$show_env_file")"
 
-# wait-ready fails if no Wayland display is published or discoverable
+# wait-ready rejects stale sockets when there is no matching Hyprland instance
 rm -f "$sess_run/wayland-1" "$sess_run/hypr/test-sig-1/.socket.sock"
 : >"$show_env_file"
 if TEST_SHOW_ENV_FILE="$show_env_file" OMARCHY_SESSION_WAIT_STEPS=1 OMARCHY_SESSION_WAIT_DELAY=0.01 \
