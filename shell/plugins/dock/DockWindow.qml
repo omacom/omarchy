@@ -359,8 +359,7 @@ PanelWindow {
 
   Timer {
     id: hideTimer
-    // Long enough to cross a gap between the edge and the icons, no longer.
-    interval: 150
+    interval: window.dock ? window.dock.hideDelayMs : 150
     onTriggered: {
       if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
     }
