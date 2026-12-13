@@ -145,12 +145,47 @@ Item {
     return false
   }
 
+  // While a limit is used up, check as often as near a switch threshold, so
+  // omarchy-agent-reset-alert sees an early reset quickly, and once more when
+  // the soonest one is due.
+  readonly property var spentResets: {
+    var rev = dataRevision
+    var now = Date.now()
+    var spent = false
+    var soonest = 0
+    for (var i = 0; i < agents.length; i++) {
+      var record = agents[i] ? agents[i].record : null
+      if (!record || !providerEnabled(String(record.id || ""))) continue
+      var limits = Array.isArray(record.limits) ? record.limits : []
+      for (var j = 0; j < limits.length; j++) {
+        var limit = limits[j] || {}
+        if (Math.round(Number(limit.percent) * 100) < 100) continue
+        var due = new Date(String(limit.resetsAt || "")).getTime()
+        if (isFinite(due) && due <= now) continue
+        spent = true
+        if (isFinite(due) && (soonest === 0 || due < soonest)) soonest = due
+      }
+    }
+    return { spent: spent, soonest: soonest }
+  }
+
+  readonly property bool checkOften: nearLimit || spentResets.spent
+
   Timer {
-    interval: root.nearLimit ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
+    interval: root.checkOften ? Math.min(180, root.refreshIntervalSec) * 1000 : root.refreshIntervalSec * 1000
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: root.runUpdate(root.nearLimit ? "limits" : "normal")
+    onTriggered: root.runUpdate(root.checkOften ? "limits" : "normal")
+  }
+
+  // A few seconds late, so the service has already reset.
+  Timer {
+    id: resetCheck
+    repeat: false
+    running: root.spentResets.soonest > 0
+    interval: Math.max(1000, root.spentResets.soonest - Date.now() + 5000)
+    onTriggered: root.runUpdate("limits")
   }
 
   Process {

@@ -1,0 +1,220 @@
+#!/usr/bin/python3
+# omarchy:summary=Notify when a used-up agent limit resets
+# omarchy:args=[agent...]
+# omarchy:hidden=true
+"""Notifies when a used-up limit comes back.
+
+Run by omarchy-agent-usage-update with the agents whose records it just wrote.
+A window at 100% is used up. When one drops back, on schedule or early, the
+agent gets one notification. New free reset credits (Codex) get their own.
+
+Used-up windows are kept per agent in
+~/.local/state/omarchy/agents/limit-resets.json, with the account they belong
+to. A different account starts over silently: a switch is not a reset.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+# A reset seen more than this long before it was due came early.
+EARLY = dt.timedelta(minutes=5)
+
+
+def state_root() -> Path:
+  return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "omarchy/agents"
+
+
+def parse_time(raw: Any) -> dt.datetime | None:
+  try:
+    when = dt.datetime.fromisoformat(str(raw or "").replace("Z", "+00:00"))
+  except ValueError:
+    return None
+  return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
+
+
+# 100% can arrive as 0.9999…, so used up is anything that rounds to 100.
+def spent(limit: Any, now: dt.datetime) -> bool:
+  if not isinstance(limit, dict) or not isinstance(limit.get("percent"), (int, float)):
+    return False
+  if round(float(limit["percent"]) * 100) < 100:
+    return False
+  resets_at = parse_time(limit.get("resetsAt"))
+  return resets_at is None or resets_at > now
+
+
+# The active account when several are registered, else the one signed in.
+def account_of(record: dict[str, Any]) -> str:
+  for account in record.get("accounts") or []:
+    if isinstance(account, dict) and account.get("active"):
+      return str(account.get("id") or "")
+  return str(record.get("accountName") or "")
+
+
+def credits_of(record: dict[str, Any]) -> int:
+  credits = record.get("resetCredits")
+  try:
+    return int(credits.get("available") or 0) if isinstance(credits, dict) else 0
+  except (TypeError, ValueError):
+    return 0
+
+
+# The policy, no I/O: the remembered state and a fresh record in, the new
+# state and the events to announce out.
+def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.datetime) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+  account = account_of(record)
+  limits = [l for l in record.get("limits") or [] if isinstance(l, dict) and l.get("label")]
+  seen = {str(l["label"]): l for l in limits}
+  credits = credits_of(record)
+
+  if not before or before.get("account") != account:
+    spent_now = {label: str(l.get("resetsAt") or "") for label, l in seen.items() if spent(l, now)}
+    return {"account": account, "spent": spent_now, "credits": credits}, []
+
+  remembered = before.get("spent") if isinstance(before.get("spent"), dict) else {}
+  spent_now: dict[str, str] = {}
+  back: list[tuple[str, dt.datetime | None]] = []
+  for label, due in remembered.items():
+    limit = seen.get(label)
+    if limit is None:
+      # A window missing from the answer is unknown, not reset, until it's due.
+      if (parse_time(due) or now + EARLY) > now:
+        spent_now[label] = due
+      else:
+        back.append((label, None))
+    elif not spent(limit, now):
+      back.append((label, parse_time(due)))
+  for label, limit in seen.items():
+    if spent(limit, now):
+      spent_now[label] = str(limit.get("resetsAt") or "")
+
+  events: list[dict[str, Any]] = []
+  previous_credits = int(before.get("credits") or 0)
+  # Spending a credit resets the limits; no need to announce your own.
+  redeemed = credits < previous_credits
+  if back and not redeemed:
+    still = [(label, parse_time(due)) for label, due in spent_now.items()]
+    events.append({"kind": "reset", "windows": back, "still": still})
+  if credits > previous_credits:
+    expires = parse_time((record.get("resetCredits") or {}).get("nextExpiresAt"))
+    events.append({"kind": "credits", "added": credits - previous_credits, "expires": expires})
+  return {"account": account, "spent": spent_now, "credits": credits}, events
+
+
+# In the Omarchy language. Lookups are written "omarchy-i18n <key>" so the
+# catalog check finds them, and fall back to the English given.
+def tr(lookup: str, english: str, *args: Any, count: int | None = None) -> str:
+  key = lookup.split()[1]
+  values = [str(arg) for arg in args]
+  command = ["omarchy-i18n"] + (["--count", str(count)] if count is not None else []) + [key, *values]
+  try:
+    text = subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+  except (OSError, subprocess.CalledProcessError):
+    text = ""
+  if not text or text == key:
+    text = english
+    for index in range(len(values), 0, -1):
+      text = text.replace(f"%{index}", values[index - 1])
+  return text
+
+
+def duration(delta: dt.timedelta) -> str:
+  minutes = max(1, int(delta.total_seconds() // 60))
+  hours, minutes = divmod(minutes, 60)
+  days, hours = divmod(hours, 24)
+  if days:
+    return tr("omarchy-i18n agents.durationDaysHours", "%1d %2h", days, hours)
+  if hours:
+    return tr("omarchy-i18n battery.durationHoursMinutes", "%1h %2m", hours, minutes)
+  return tr("omarchy-i18n battery.durationMinutes", "%1m", minutes)
+
+
+def message(name: str, event: dict[str, Any], now: dt.datetime) -> tuple[str, str]:
+  if event["kind"] == "credits":
+    added = event["added"]
+    english = "%2 has a new free limit reset" if added == 1 else "%2 has %1 new free limit resets"
+    title = tr("omarchy-i18n agents.freeResetsArrived", english, added, name, count=added)
+    expires = event["expires"]
+    body = tr("omarchy-i18n agents.freeResetExpires", "The next one expires in %1.", duration(expires - now)) if expires and expires > now else ""
+    return title, body
+
+  lines = []
+  for label, due in event["windows"]:
+    if due and due - now > EARLY:
+      lines.append(tr("omarchy-i18n agents.limitResetEarly", "%1 reset early, %2 before it was due.", label, duration(due - now)))
+    else:
+      lines.append(tr("omarchy-i18n agents.limitReset", "%1 has reset.", label))
+  for label, due in event["still"]:
+    if due and due > now:
+      lines.append(tr("omarchy-i18n agents.limitStillSpentFor", "%1 is still used up for %2.", label, duration(due - now)))
+    else:
+      lines.append(tr("omarchy-i18n agents.limitStillSpent", "%1 is still used up.", label))
+  if event["still"]:
+    title = tr("omarchy-i18n agents.limitPartlyBack", "A %1 limit has reset", name)
+  else:
+    title = tr("omarchy-i18n agents.limitsBack", "%1 is ready again", name)
+  return title, "\n".join(lines)
+
+
+# With the agent's logo, like the account notifications.
+def notify(agent: str, title: str, body: str) -> None:
+  command = ["omarchy-notification-send", "--app-name", "Omarchy Agents", "-g", "󰚩"]
+  try:
+    logo = subprocess.run(["omarchy-agent-logo", agent], capture_output=True, text=True, check=True).stdout.strip()
+  except (OSError, subprocess.CalledProcessError):
+    logo = ""
+  if logo:
+    command += ["--image", logo]
+  subprocess.run(command + [title, body], check=False)
+
+
+def read_json(path: Path) -> Any:
+  try:
+    return json.loads(path.read_text())
+  except (OSError, ValueError):
+    return None
+
+
+def main(agents: list[str]) -> int:
+  root = state_root()
+  usage_dir = root / "usage"
+  state_path = root / "limit-resets.json"
+  root.mkdir(parents=True, exist_ok=True)
+  now = dt.datetime.now(dt.timezone.utc)
+
+  # Overlapping refreshes would announce the same reset twice.
+  with open(root / ".limit-resets.lock", "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    state = read_json(state_path)
+    state = state if isinstance(state, dict) else {}
+    announcements = []
+    for agent in agents:
+      record = read_json(usage_dir / f"{agent}.json")
+      if not isinstance(record, dict):
+        continue
+      before = state.get(agent) if isinstance(state.get(agent), dict) else None
+      state[agent], events = decide(before, record, now)
+      name = str(record.get("name") or agent)
+      announcements += [(agent, *message(name, event, now)) for event in events]
+
+    fd, tmp = tempfile.mkstemp(dir=root, prefix=".limit-resets.")
+    with os.fdopen(fd, "w") as out:
+      json.dump(state, out, indent=2)
+      out.write("\n")
+    os.replace(tmp, state_path)
+
+  for agent, title, body in announcements:
+    notify(agent, title, body)
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main(sys.argv[1:]))

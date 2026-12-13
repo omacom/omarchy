@@ -18,6 +18,17 @@
   "agents.allOver": "All %1 accounts are over %2%",
   "agents.atLimit": "%1 is at %2% of a %3 limit",
   "agents.durationDaysHours": "%1d %2h",
+  "agents.freeResetExpires": "The next one expires in %1.",
+  "agents.freeResetsArrived": {
+    "one": "%2 has a new free limit reset",
+    "other": "%2 has %1 new free limit resets"
+  },
+  "agents.limitPartlyBack": "A %1 limit has reset",
+  "agents.limitReset": "%1 has reset.",
+  "agents.limitResetEarly": "%1 reset early, %2 before it was due.",
+  "agents.limitsBack": "%1 is ready again",
+  "agents.limitStillSpent": "%1 is still used up.",
+  "agents.limitStillSpentFor": "%1 is still used up for %2.",
   "agents.homeFailed": "Couldn't set up a home for the new account.",
   "agents.installCliFailed": "Installing the %1 CLI didn't finish.",
   "agents.installingCli": "Installing the %1 CLI…",

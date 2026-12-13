@@ -134,3 +134,47 @@ pass "update runs its collectors at idle CPU and I/O priority"
 [[ $(<"$IDLE/alert") == *SCHED_OTHER* ]] ||
   fail "update leaves the limit alert at normal priority" "$(<"$IDLE/alert")"
 pass "update leaves the limit alert at normal priority"
+
+# A used-up limit that comes back is announced once, early or not. An account
+# switch or a spent credit is not a reset.
+RESETS="$TEST_HOME/resets"
+mkdir -p "$RESETS/bin" "$RESETS/state/omarchy/agents/usage"
+cat >"$RESETS/bin/omarchy-notification-send" <<NOTIFY
+#!/bin/bash
+echo "\${@: -2:1} | \${@: -1}" >>"$RESETS/sent"
+NOTIFY
+chmod +x "$RESETS/bin/omarchy-notification-send"
+later=$(date -u -d '+3 days' -Iseconds)
+due=$(date -u -d '+2 minutes' -Iseconds)
+
+reset_round() {
+  local percent="$1" resets_at="$2" account="${3:-me}" credits="${4:-0}"
+  printf '{"id":"codex","name":"Codex","accountName":"%s","limits":[{"label":"Weekly (7-day)","percent":%s,"resetsAt":"%s"}],"resetCredits":{"available":%s}}\n' \
+    "$account" "$percent" "$resets_at" "$credits" >"$RESETS/state/omarchy/agents/usage/codex.json"
+  PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+}
+sent() { [[ -f $RESETS/sent ]] && cat "$RESETS/sent"; rm -f "$RESETS/sent"; }
+
+reset_round 1 "$later"
+reset_round 0.01 "$later"
+[[ $(sent) == "Codex is ready again | Weekly (7-day) reset early, "*" before it was due." ]] ||
+  fail "a limit reset before it was due is announced as early"
+pass "a limit reset before it was due is announced as early"
+
+reset_round 1 "$due"
+reset_round 0 ""
+[[ $(sent) == "Codex is ready again | Weekly (7-day) has reset." ]] ||
+  fail "a limit back when it was due is announced as reset, not early"
+pass "a limit back when it was due is announced as reset, not early"
+
+reset_round 1 "$later" me 1
+[[ $(sent) == "Codex has a new free limit reset | " ]] ||
+  fail "a new free reset credit is announced"
+pass "a new free reset credit is announced"
+
+reset_round 0 "$later" me 0
+reset_round 1 "$later" me 0
+reset_round 0 "$later" someone-else 0
+[[ -z $(sent) ]] ||
+  fail "a redeemed reset or an account switch is not announced as a reset"
+pass "a redeemed reset or an account switch is not announced as a reset"

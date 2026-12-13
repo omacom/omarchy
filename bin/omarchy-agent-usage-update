@@ -77,6 +77,7 @@ export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 max_jobs=2
 
 pids=()
+ran=()
 for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   [[ -x $collector ]] || continue
   agent="${collector##*/omarchy-agent-usage-}"
@@ -88,12 +89,23 @@ for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   done
   collect "$collector" "$agent" &
   pids+=($!)
+  ran+=("$agent")
 done
 
 status=0
-for pid in "${pids[@]}"; do
-  wait "$pid" || status=1
+fresh=()
+for i in "${!pids[@]}"; do
+  if wait "${pids[i]}"; then
+    fresh+=("${ran[i]}")
+  else
+    status=1
+  fi
 done
+
+# Announce used-up limits that came back, from the records just written.
+if (( ${#fresh[@]} > 0 )); then
+  "$OMARCHY_PATH/bin/omarchy-agent-reset-alert" "${fresh[@]}"
+fi
 
 # Fresh limits are when an account near a limit gets announced.
 for agent in claude codex grok; do
