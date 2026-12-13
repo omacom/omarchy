@@ -81,4 +81,11 @@ case ":$PATH:" in
   *) PATH="${PATH:+$PATH:}$HOME/.local/bin" ;;
 esac
 export PATH
+
+# SSH_AUTH_SOCK comes from ~/.config/environment.d, which only the graphical
+# session reads. Point SSH logins at the TPM agent too, unless they forwarded
+# an agent of their own.
+if [ -z "${SSH_AUTH_SOCK:-}" ] && [ -S "${XDG_RUNTIME_DIR:-}/ssh-tpm-agent.sock" ]; then
+  export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+fi
 _OMARCHY_ENV_BOOTSTRAPPED=1
