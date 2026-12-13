@@ -563,7 +563,12 @@ Name=Test Player
 Exec=/usr/bin/true %U
 MimeType=audio/mpeg;video/mp4;video/webm;
 DESKTOP
+desktop_list="$XDG_CONFIG_HOME/hyprland-mimeapps.list"
+printf '[Default Applications]\nvideo/mp4=old.desktop\naudio/mpeg=music.desktop\nimage/png=other.desktop\n' >"$desktop_list"
 omarchy-default-player video test-player.desktop
+if grep -q 'old.desktop' "$desktop_list"; then fail "desktop override still wins"; fi
+grep -q 'music.desktop' "$desktop_list" && grep -q 'other.desktop' "$desktop_list" ||
+  fail "video player preserves audio and image defaults"
 list="$XDG_CONFIG_HOME/mimeapps.list"
 grep -q '^video/mp4=test-player.desktop' "$list" && grep -q '^video/webm=test-player.desktop' "$list" ||
   fail "default video player receives both video types"
