@@ -166,6 +166,8 @@
   "drive.newPassword": "New encryption password",
   "drive.passwordThatOpens": "Encryption password that opens %1 now (the new one if the change went through)",
   "drive.select": "Select drive",
+  "egpu.renderOnEgpu": "From your next login, the eGPU draws the desktop.",
+  "egpu.renderOnLaptop": "From your next login, the laptop's GPU draws the desktop. Losing the eGPU will only take its monitors.",
   "files.selectFile": "Select file",
   "firstRun.agentBody": "Let your favorite agent help with Omarchy.",
   "firstRun.agentTitle": "Set up your agent",

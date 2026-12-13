@@ -1,0 +1,73 @@
+#!/bin/bash
+
+# omarchy:summary=Choose which GPU draws the desktop when an NVIDIA eGPU drives a monitor
+# omarchy:subcommand=status — Show which GPU draws the desktop now and after the next login
+# omarchy:subcommand=egpu — Draw on the eGPU: fastest, but unplugging it ends the session
+# omarchy:subcommand=laptop — Draw on the laptop's GPU and copy frames to the eGPU's monitors
+
+# With an eGPU drawing the desktop, losing it (a pulled cable, a dropped link)
+# takes Hyprland down, since Aquamarine can't move to another GPU while running.
+# With the laptop's GPU drawing it, the eGPU only scans out its own monitors
+# and runs the apps started on it, so a lost eGPU costs those and no more.
+# The choice is read by default/uwsm/default when the session starts.
+
+set -euo pipefail
+
+flag=egpu-render-laptop
+
+usage() {
+  echo "Usage: omarchy-device-egpu-render <status|egpu|laptop>" >&2
+  exit 2
+}
+
+next() {
+  if omarchy-toggle-enabled "$flag"; then
+    echo laptop
+  else
+    echo egpu
+  fi
+}
+
+# Aquamarine renders on the first device in AQ_DRM_DEVICES, or on the boot GPU
+# without it, which on a laptop is its own.
+current() {
+  local first=${AQ_DRM_DEVICES:-}
+  first=${first%%:*}
+  local device=${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}/${first##*/}/device
+  if [[ -n $first && $(cat "$device/vendor" 2>/dev/null) == 0x10de && $(cat "$device/removable" 2>/dev/null) == removable ]]; then
+    echo egpu
+  else
+    echo laptop
+  fi
+}
+
+describe() {
+  case $1 in
+  egpu) echo "the eGPU" ;;
+  laptop) echo "the laptop's GPU" ;;
+  esac
+}
+
+case ${1:-} in
+status)
+  if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+    echo "Now: the desktop is drawn on $(describe "$(current)")"
+  fi
+  echo "Next login: $(describe "$(next)") (when an NVIDIA eGPU drives a monitor)"
+  ;;
+egpu | laptop)
+  if [[ $1 == laptop ]]; then
+    omarchy-toggle "$flag" on
+  else
+    omarchy-toggle "$flag" off
+  fi
+  if [[ $1 == laptop ]]; then
+    message=$(omarchy-i18n egpu.renderOnLaptop)
+  else
+    message=$(omarchy-i18n egpu.renderOnEgpu)
+  fi
+  echo "$message"
+  omarchy-notification-send -g "󰢮" "$message" 2>/dev/null || true
+  ;;
+*) usage ;;
+esac

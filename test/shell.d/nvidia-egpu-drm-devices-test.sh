@@ -192,6 +192,22 @@ PRESET_AQ_DRM_DEVICES=/dev/dri/card2 assert_lua_env "an AQ_DRM_DEVICES set befor
 USER_AQ_DRM_DEVICES=/dev/dri/card2 assert_lua_env "an AQ_DRM_DEVICES from the user's env.d wins, without NVIDIA's env" \
   "/dev/dri/card2 direct - -"
 
+# The switch to draw on the laptop's GPU, run as the user would, is read at
+# the next login: no eGPU-first device list, no NVIDIA VA-API/GLX for every app.
+printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-notification-send"
+chmod +x "$mock_bin/omarchy-notification-send"
+render() {
+  HOME="$tmp_dir" PATH="$mock_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-device-egpu-render" "$@"
+}
+render laptop >/dev/null
+assert_lua_env "omarchy device egpu render laptop keeps the desktop on the integrated GPU" \
+  "- direct - -"
+[[ $(render status) == *"Next login: the laptop's GPU"* ]] ||
+  fail "status reports the laptop's GPU for the next login" "$(render status)"
+render egpu >/dev/null
+assert_lua_env "omarchy device egpu render egpu goes back to the eGPU" \
+  "/dev/dri/card1:/dev/dri/card2 direct nvidia nvidia"
+
 reset_sysfs
 intel_igpu
 nvidia_egpu
