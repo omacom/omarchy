@@ -1,8 +1,6 @@
 import { send } from "./send.js";
 
 export default function (pi) {
-  if (process.env.HERDR_ENV === "1") return;
-
   pi.on("tool_approval_requested", (event, ctx) => {
     if (ctx.hasUI) send("omp", "input", { message: event.reason, tool_name: event.toolName });
   });

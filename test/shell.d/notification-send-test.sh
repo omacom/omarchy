@@ -97,7 +97,10 @@ SH
   [[ ${args[11]} == "Claude needs your input in site" && ${args[12]} == "Which port?" ]] || fail "input preview shows the question"
   [[ $(hint_value omarchy-sticky) == "true" ]] && ! has_hint transient || fail "questions stay until dismissed"
   : >"$args_file"
-  HERDR_ENV=1 "${hook[@]}" <<<'{}'
+  printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" >"$HOME/metadata"' >"$tmpdir/herdr"
+  chmod +x "$tmpdir/herdr"
+  HERDR_ENV=1 HERDR_PANE_ID=w4:p2 "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
+  grep -Fxq 'omarchy_preview=All tests passed.' "$tmpdir/metadata" || fail "Herdr receives a preview of the reply"
   [[ ! -s $args_file ]] || fail "Herdr panes leave delivery to the local Herdr client"
   omarchy-toggle agent-notifications-off on
   "${hook[@]}" <<<'{}'

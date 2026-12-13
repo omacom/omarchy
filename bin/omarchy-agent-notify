@@ -73,6 +73,19 @@ def notify(agent, event, data):
   if len(body) > 180:
     body = body[:179].rstrip() + "…"
 
+  # Herdr delivers the notification on the attached desktop, even for
+  # remote panes. Metadata values are limited to 80 characters each.
+  if os.getenv("HERDR_ENV") == "1":
+    pane = os.getenv("HERDR_PANE_ID")
+    if pane and body:
+      kind = "done" if event == "done" else "input"
+      subprocess.run(["herdr", "pane", "report-metadata", pane, "--source", "omarchy",
+                      "--ttl-ms", "10000", "--token", f"omarchy_event={kind}",
+                      "--token", f"omarchy_preview={body[:80]}", "--token", f"omarchy_preview2={body[80:160]}",
+                      "--token", f"omarchy_preview3={body[160:]}"], stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, timeout=1)
+    return
+
   provider = data.get("provider")
   marks = {"openai": "codex", "openai-codex": "codex", "anthropic": "claude",
            "google": "agy", "xai": "grok", "fireworks-ai": "fireworks", "github-copilot": "copilot"}
@@ -85,11 +98,6 @@ def notify(agent, event, data):
   subprocess.run(["omarchy-notification-send", "--app-name", "Omarchy Agents", "-g", "󰚩",
                   *icon, *lifetime, "--body-text", body, title, *focus_action()], timeout=3)
 
-
-# Herdr's local client reports background panes, including remote machines.
-# Let it own delivery so a local pane never produces a second notification.
-if os.getenv("HERDR_ENV") == "1":
-  sys.exit(0)
 
 # A failed notification must never block a turn or answer a permission prompt.
 try:

@@ -19,9 +19,29 @@ function herdrAgent(raw) {
   var names = { agy: "Antigravity", omp: "Oh My Pi", opencode: "OpenCode", "cursor-agent": "Cursor" }
   var name = Object.prototype.hasOwnProperty.call(names, id) ? names[id] : id[0].toUpperCase() + id.slice(1)
   var done = event[2].toLowerCase() === "finished"
-  raw.summary = name + (done ? " finished in " : " needs your input in ") + place[1]
-  raw.body = "Workspace " + place[2] + (place[3] ? " · " + place[3] : "")
-  return { done: done, icon: "omarchy-agent-" + (id === "cursor" ? "cursor-agent" : id) + "-logo" }
+  var machine = place[3] || ""
+  raw.summary = name + (done ? " finished in " : " needs you in ") + place[1]
+  if (machine && machine !== "home") raw.summary += " on " + machine
+  raw.body = ""
+  return { id: id, done: done, workspace: place[1], number: Number(place[2]), machine: machine,
+           icon: "omarchy-agent-" + (id === "cursor" ? "cursor-agent" : id) + "-logo" }
+}
+
+// Herdr sends no pane id. Never guess between two matching panes or read
+// terminal contents. Only use the short-lived preview provided by the hook.
+function herdrPreview(agent, snapshot) {
+  var workspace = snapshot.workspaces.find(function(w) {
+    return w.number === agent.number && w.label === agent.workspace
+  })
+  if (!workspace) return ""
+  var matches = snapshot.agents.filter(function(pane) {
+    return pane.workspace_id === workspace.workspace_id && pane.agent === agent.id &&
+           pane.agent_status === (agent.done ? "done" : "blocked")
+  })
+  if (matches.length !== 1 || !matches[0].tokens) return ""
+  var tokens = matches[0].tokens
+  if (tokens.omarchy_event !== (agent.done ? "done" : "input")) return ""
+  return Security.bounded([tokens.omarchy_preview, tokens.omarchy_preview2, tokens.omarchy_preview3].join(""), 180)
 }
 
 // Everything a card draws and a history entry needs, read defensively from an
@@ -56,7 +76,7 @@ function snapshot(n, key, urgencyEnum) {
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
   if (agent) argv = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
   var actions = Security.parseExecActions(hints["omarchy-actions"])
-  return normalise({
+  var row = normalise({
     key: key,
     originalId: n.id || 0,
     // A terminal relaying a notification owns a window; its pid says which.
@@ -86,6 +106,8 @@ function snapshot(n, key, urgencyEnum) {
     expireTimeout: agent && agent.done ? 15000 : expire,
     ts: Date.now() / 1000
   })
+  if (agent) row.herdr = agent
+  return row
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.

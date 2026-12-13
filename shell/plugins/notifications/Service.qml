@@ -676,6 +676,21 @@ Item {
       return
     }
 
+    // Look up a preview only on arrival. Never delay the title for a remote
+    // machine, or let a late result overwrite a replacement notification.
+    liveKeys[key].preview = null
+    if (row.herdr) {
+      var agent = row.herdr
+      delete row.herdr
+      if (!agent.machine || /^[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(agent.machine)) {
+        var machine = agent.machine ? ["--machine", agent.machine] : []
+        var lookup = herdrLookup.createObject(service, {
+          agent: agent, card: row, command: ["timeout", "3", "herdr"].concat(machine, ["api", "snapshot"])
+        })
+        liveKeys[key].preview = lookup
+        lookup.running = true
+      }
+    }
     storePut(row)
 
     // Only a new card waits while the deck is held; an update changes a card in place.
@@ -690,6 +705,37 @@ Item {
     }
 
     service.showRow(row)
+  }
+
+  Component {
+    id: herdrLookup
+    Process {
+      id: lookup
+      required property var agent
+      required property var card
+      stdout: StdioCollector {
+        waitForEnd: true
+        onStreamFinished: {
+          var key = lookup.card.key
+          var pending = service.liveKeys[key]
+          if (!pending || pending.preview !== lookup || service.leaving[key]) return
+          var preview
+          try { preview = Store.herdrPreview(lookup.agent, JSON.parse(text).result.snapshot) }
+          catch (e) { return }
+          if (!preview) return
+          var row = lookup.card
+          row.body = row.rawBody = preview
+          row = Store.normalise(row)
+          service.storePut(row)
+          if (pending.row) pending.row = row
+          else {
+            var at = service.rowIndexFor(key)
+            if (at >= 0) Store.applyTo(toasts, at, row)
+          }
+        }
+      }
+      onExited: destroy()
+    }
   }
 
   function watchNotification(notification, key) {

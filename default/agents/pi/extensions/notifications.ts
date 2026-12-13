@@ -2,8 +2,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { send } from "../../notifications/send.js";
 
 export default function (pi: ExtensionAPI) {
-  if (process.env.HERDR_ENV === "1") return;
-
   // A run can retry or continue with queued messages after agent_end.
   let reply: string | undefined;
   pi.on("agent_start", () => { reply = undefined; });

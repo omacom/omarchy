@@ -3,8 +3,6 @@ import { send } from "./send.js";
 // OpenCode and Kilo share the same plugin events. Only retain a preview of
 // the latest assistant message in each active top-level session.
 export function sessions(agent, directory) {
-  if (process.env.HERDR_ENV === "1") return {};
-
   const children = new Set();
   const replies = new Map();
   return {
