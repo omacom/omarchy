@@ -444,6 +444,25 @@ if omarchy-agent-account-rename claude work "" >/dev/null 2>&1; then
 fi
 pass "rename relabels an account without moving it"
 
+# Renaming avoids colliding with an unrelated directory on disk, while keeping
+# an id whose only directory on disk is the account's own home.
+mkdir -p "$accounts/claude/spare"
+omarchy-agent-account-rename claude work Spare >/dev/null
+[[ $(omarchy-agent-account-list claude --json | jq -r '.[0].active') == spare-2 ]] ||
+  fail "rename avoids colliding with an existing directory on disk"
+omarchy-agent-account-rename claude spare-2 "Side gig" >/dev/null
+[[ $(omarchy-agent-account-list claude --json | jq -r '.[0].active') == side-gig ]] ||
+  fail "rename accepts a free slug normally"
+omarchy-agent-account-rename claude side-gig Work >/dev/null
+[[ $(omarchy-agent-account-list claude --json | jq -r '.[0].active') == work ]] ||
+  fail "rename can return to the account's own home directory name"
+omarchy-agent-account-rename claude work "Work?" >/dev/null
+[[ $(omarchy-agent-account-list claude --json | jq -c '.[0] | {active, label: (.accounts[] | select(.id == "work") | .label)}') == '{"active":"work","label":"Work?"}' ]] ||
+  fail "rename keeps the account's current id when its home is on disk"
+omarchy-agent-account-rename claude work Work >/dev/null
+rmdir "$accounts/claude/spare"
+pass "rename checks disk collisions except against the account's own home"
+
 # ------------------------------------------------------ running sessions follow
 
 [[ $(jq -r '.accounts[] | select(.id == "work") | .login' "$accounts/claude.json") == "$HOME/.claude" && $(jq -r '.accounts[] | select(.primary) | .login' "$accounts/claude.json") == "$parked" ]] ||

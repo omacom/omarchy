@@ -524,11 +524,16 @@ def recover(provider: str) -> list[dict[str, Any]]:
 def unique_id(provider: str, registry: dict[str, Any], label: str, keep: dict[str, Any] | None = None) -> str:
   base = slug(label) or "account"
   account_id, n = base, 2
+  own_home = account_home(provider, keep).resolve() if keep is not None else None
   while True:
     taken = find(registry, account_id)
-    if account_id not in RESERVED_IDS and (taken is None or taken is keep):
-      if keep is not None or not (accounts_root() / provider / account_id).exists():
-        return account_id
+    home = accounts_root() / provider / account_id
+    if (
+      account_id not in RESERVED_IDS
+      and (taken is None or taken is keep)
+      and (not home.exists() or (own_home is not None and home.resolve() == own_home))
+    ):
+      return account_id
     account_id, n = f"{base}-{n}", n + 1
 
 
