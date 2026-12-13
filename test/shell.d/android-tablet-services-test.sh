@@ -182,10 +182,11 @@ pass "XRING sets the default firmware path without a trailing newline"
 
 usb="$test_tmp/usb-gadget"
 gadget="$test_tmp/usb-gadget.sh"
-mkdir -p "$usb/config/loa" "$usb/etc"
+mkdir -p "$usb/config/loa" "$usb/etc" "$usb/sys/udc" "$usb/controller"
 sed -e "s|/config/usb_gadget|$usb/config|g" \
     -e "s|/etc/loa|$usb/etc|g" \
     -e "s|/sys/devices/platform/soc/cc500000.xr_usb|$usb/controller|" \
+    -e "s|/sys/class/|$usb/sys/|g" \
     "$ROOT/default/android/xring-o3/usr/lib/loa/usb-gadget.sh" >"$gadget"
 
 run_gadget() {
@@ -195,6 +196,8 @@ run_gadget() {
       return "${STOP_STATUS:-0}"
     }
     ip() { :; }
+    sleep() { :; }
+    modprobe() { :; }
     source "$@"
   ' bash "$gadget" "$1"
 }
@@ -223,6 +226,23 @@ fi
   cmp -s "$usb/config/loa/UDC" <(printf '\n') ||
   fail "XRING USB gadget disable must unbind even when systemd refuses the stop"
 pass "XRING USB gadget disable still attempts unbind after a refused service stop"
+
+if run_gadget start; then
+  fail "XRING USB gadget start must fail without a UDC"
+fi
+pass "XRING USB gadget start fails without a UDC"
+
+touch "$usb/sys/udc/fake-udc"
+rm "$usb/config/loa/UDC"
+mkdir "$usb/config/loa/UDC"
+if run_gadget start; then
+  fail "XRING USB gadget start must fail when the UDC rejects the bind"
+fi
+rmdir "$usb/config/loa/UDC"
+run_gadget start
+[[ $(<"$usb/config/loa/UDC") == "fake-udc" ]] ||
+  fail "XRING USB gadget start must retry an earlier failed bind"
+pass "XRING USB gadget start retries a failed UDC bind"
 
 thermal="$test_tmp/thermal"
 thermal_script="$ROOT/default/android/xring-o3/usr/lib/loa/set-shell-thermal-policy.sh"

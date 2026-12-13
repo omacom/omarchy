@@ -27,8 +27,8 @@ start_gadget() {
   done
 
   if [[ -z $udc ]]; then
-    echo "loa-usb: no UDC found (not connected to USB host); skipping"
-    return 0
+    echo "loa-usb: no UDC found" >&2
+    return 1
   fi
 
   mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/acm.usb0" "$G/functions/ecm.usb0"
@@ -50,7 +50,10 @@ start_gadget() {
 
   echo 0 > "$XRUSB/dynamic_mode" 2>/dev/null || true
   echo 1 > "$XRUSB/dynamic_mode" 2>/dev/null || true
-  echo "$udc" > "$G/UDC"
+  if ! printf '%s\n' "$udc" >"$G/UDC"; then
+    echo "loa-usb: failed to bind to $udc" >&2
+    return 1
+  fi
   echo 0 > "$XRUSB/dynamic_mode" 2>/dev/null || true
   echo 1 > "$XRUSB/dynamic_mode" 2>/dev/null || true
 
