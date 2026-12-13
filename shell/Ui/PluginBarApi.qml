@@ -44,6 +44,7 @@ QtObject {
   property var _targetBelongsToWindow: null
   property var _moduleWidgets: null
   property var _run: null
+  property var _setFreeTrayPinned: null
   property var _moveTrayItemToBar: null
   property var _reorderTrayDrawerItem: null
 
@@ -94,6 +95,10 @@ QtObject {
 
   function run(command) {
     if (_run) _run(String(command || ""))
+  }
+
+  function setFreeTrayPinned(id, pinned) {
+    if (_setFreeTrayPinned) _setFreeTrayPinned(String(id || ""), !!pinned)
   }
 
   function moveTrayItemToBar(id, ratio) {

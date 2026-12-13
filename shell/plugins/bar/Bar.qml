@@ -476,6 +476,7 @@ Item {
           ? root.moduleWidgets(moduleName) : []
       },
       _run: function(command) { root.run(command) },
+      _setFreeTrayPinned: function(id, pinned) { root.setFreeTrayPinned(id, pinned, moduleName) },
       _moveTrayItemToBar: function(id, ratio) { root.moveTrayItemToBar(id, ratio) },
       _reorderTrayDrawerItem: function(fromId, toId, after) { root.reorderTrayDrawerItem(fromId, toId, after) }
     })
@@ -4164,6 +4165,26 @@ Item {
     freeContextMenuOpen = true
   }
 
+  function setFreeTrayPinned(id, pinned, moduleName) {
+    if (!id || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
+    var trayId = moduleName || "omarchy.tray"
+    root.shell.mutateShellConfig(function(config) {
+      var layout = config.bar && config.bar.layout
+      if (!layout) return
+      for (var r = 0; r < Util.barSections.length; r++) {
+        var list = layout[Util.barSections[r]]
+        if (!Array.isArray(list)) continue
+        for (var i = 0; i < list.length; i++) {
+          if (canonicalWidgetId(entryId(list[i])) !== trayId) continue
+          var entry = Util.normalizeLayoutEntry(list[i])
+          BarModel.setFreeTrayPinned(config.bar, id, pinned, entry)
+          list[i] = entry
+          return
+        }
+      }
+    })
+  }
+
   function moveTrayItemToBar(id, ratio) {
     var iid = String(id || "")
     if (!iid || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
@@ -4172,9 +4193,7 @@ Item {
     root.freePriorityKey = key
     root.shell.mutateShellConfig(function(config) {
       if (!Util.isPlainObject(config.bar)) config.bar = {}
-      if (Array.isArray(config.bar.freeTrayDrawer)) {
-        config.bar.freeTrayDrawer = config.bar.freeTrayDrawer.filter(function(v) { return String(v) !== iid })
-      }
+      BarModel.setFreeTrayPinned(config.bar, iid, true)
       if (!Util.isPlainObject(config.bar.freePositions)) config.bar.freePositions = {}
       config.bar.freePositions[key] = Math.round(r * 10000) / 10000
     })
@@ -4199,17 +4218,12 @@ Item {
 
   function moveFreeSlotToTray(slot) {
     if (!slot || !root.shell || typeof root.shell.mutateShellConfig !== "function") return
-    var key = freeStableKeyForSlot(slot)
     if (slot.isTrayApp) {
       var iid = String(slot.trayItem && slot.trayItem.id || "")
       if (!iid) return
       root.shell.mutateShellConfig(function(config) {
         if (!Util.isPlainObject(config.bar)) config.bar = {}
-        var drawer = Array.isArray(config.bar.freeTrayDrawer) ? config.bar.freeTrayDrawer.slice() : []
-        if (drawer.indexOf(iid) === -1) drawer.push(iid)
-        config.bar.freeTrayDrawer = drawer
-        if (Util.isPlainObject(config.bar.freePositions) && key) delete config.bar.freePositions[key]
-        if (config.bar.freeCenterLockKey === key) config.bar.freeCenterLockKey = ""
+        BarModel.setFreeTrayPinned(config.bar, iid, false)
       })
       return
     }

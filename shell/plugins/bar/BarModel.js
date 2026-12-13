@@ -692,6 +692,31 @@ function distanceOutsideRect(point, rect) {
   return dragDistanceOutside({ x: point.x - rect.x, y: point.y - rect.y }, rect.width, rect.height)
 }
 
+// Apps on the free bar are precisely the visible ones outside the drawer.
+// Manage Tray also supplies the tray entry, to keep its normal pins and
+// hidden list in sync in the same config write.
+function setFreeTrayPinned(bar, id, pinned, entry) {
+  function withoutId(list) {
+    return Array.isArray(list) ? list.filter(function(v) { return String(v) !== id }) : []
+  }
+
+  var drawer = withoutId(bar.freeTrayDrawer)
+  if (!pinned) {
+    drawer.push(id)
+    var key = "trayapp:" + id
+    if (isPlainObject(bar.freePositions)) delete bar.freePositions[key]
+    if (bar.freeCenterLockKey === key) bar.freeCenterLockKey = ""
+  }
+  bar.freeTrayDrawer = drawer
+  if (entry) {
+    entry.pinned = withoutId(entry.pinned)
+    if (pinned) {
+      entry.pinned.push(id)
+      entry.hidden = withoutId(entry.hidden)
+    }
+  }
+}
+
 function freeWidgetKeys(layout, ignoredIds) {
   var ignore = ignoredIds || {}
   var barRegions = ["left", "centerBegin", "center", "centerEnd", "right"]
@@ -929,6 +954,7 @@ if (typeof module !== "undefined") {
     customModuleSafeName: customModuleSafeName,
     customModuleType: customModuleType,
     customModulePath: customModulePath,
+    setFreeTrayPinned: setFreeTrayPinned,
     freeWidgetKeys: freeWidgetKeys,
     remapFreeState: remapFreeState,
     defaultFreeRatio: defaultFreeRatio,

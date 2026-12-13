@@ -514,6 +514,16 @@ assertEqual(bar.distanceOutsideRect(bar.windowScreenPoint({ x: 1840, y: -54 }, b
 assertEqual(bar.distanceOutsideRect(bar.windowScreenPoint({ x: -54, y: 1000 }, rightStrip, 'right'), drawerRect), 0, 'right bar reaches inside the drawer')
 assertEqual(bar.distanceOutsideRect({ x: 1840, y: 1070 }, drawerRect), 30, 'a drop below the drawer misses it')
 
+const freeTray = { freeTrayDrawer: ['mail', 'chat', 'music'], freeCenterLockKey: 'trayapp:chat', freePositions: { 'trayapp:chat': 0.5 } }
+const trayEntry = { pinned: ['mail'], hidden: ['chat'] }
+bar.setFreeTrayPinned(freeTray, 'chat', true, trayEntry)
+assertDeepEqual(freeTray.freeTrayDrawer, ['mail', 'music'], 'pinning pulls the app out without reordering the drawer')
+assertDeepEqual(trayEntry, { pinned: ['mail', 'chat'], hidden: [] }, 'pinning unhides an app and updates ordinary pins')
+bar.setFreeTrayPinned(freeTray, 'chat', false, trayEntry)
+assertDeepEqual(freeTray.freeTrayDrawer, ['mail', 'music', 'chat'], 'unpinning puts the app back in the drawer')
+assertEqual(freeTray.freeCenterLockKey, '', 'the app in the drawer no longer holds the center')
+assertDeepEqual(freeTray.freePositions, {}, 'an app moved into the drawer releases its saved position')
+
 // Free layout maps duplicate widget ids to distinct stable keys, clamps drop
 // ratios, avoids overlaps, keeps zero-width widgets at their own ratio, and
 // pins a center-locked widget dead center while neighbors pack around it.

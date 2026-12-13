@@ -27,6 +27,7 @@ BarWidget {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property var pinnedIds: settings.pinned instanceof Array ? settings.pinned : []
   readonly property var hiddenIds: settings.hidden instanceof Array ? settings.hidden : []
+  readonly property var drawerList: freeBarMode && Array.isArray(bar.freeTrayDrawer) ? bar.freeTrayDrawer : []
   readonly property var pinnedItems: bucket("pinned")
   readonly property var drawerItems: bucket("drawer")
   readonly property var allItems: bucket("all")
@@ -199,6 +200,7 @@ BarWidget {
   function classifyItem(item) {
     var iid = String(item.id || "")
     if (hiddenIds.indexOf(iid) !== -1) return "hidden"
+    if (freeBarMode) return drawerList.indexOf(iid) === -1 ? "pinned" : "drawer"
     if (pinnedIds.indexOf(iid) !== -1) return "pinned"
     return "drawer"
   }
@@ -211,23 +213,12 @@ BarWidget {
   function bucket(category) {
     if (freeBarMode && category === "pinned") return []
     var values = SystemTray.items.values
-    var drawerList = freeBarMode && root.bar && Array.isArray(root.bar.freeTrayDrawer) ? root.bar.freeTrayDrawer : []
     var result = []
     for (var i = 0; i < values.length; i++) {
       var item = values[i]
       if (item.status === Status.Passive) continue
       if (ownedByOmarchy(item)) continue
-      if (category === "all") {
-        result.push(item)
-        continue
-      }
-      if (freeBarMode) {
-        var iid = String(item.id || "")
-        if (category === "drawer" && hiddenIds.indexOf(iid) === -1 && drawerList.indexOf(iid) !== -1)
-          result.push(item)
-        continue
-      }
-      if (classifyItem(item) === category) result.push(item)
+      if (category === "all" || classifyItem(item) === category) result.push(item)
     }
     if (freeBarMode && category === "drawer" && result.length > 1) {
       result.sort(function(a, b) {
@@ -246,6 +237,10 @@ BarWidget {
   }
 
   function togglePin(iid) {
+    if (freeBarMode) {
+      root.bar.setFreeTrayPinned(iid, classifyItem({ id: iid }) !== "pinned")
+      return
+    }
     var p = pinnedIds.slice(), h = hiddenIds.slice()
     var idx = p.indexOf(iid)
     if (idx !== -1) p.splice(idx, 1)
@@ -868,7 +863,7 @@ BarWidget {
                 var slash = id.lastIndexOf("/")
                 return slash !== -1 ? id.substring(slash + 1) : (id || Commons.I18n.t("tray.unknown"))
               }
-              readonly property bool isPinned: root.pinnedIds.indexOf(itemId) !== -1
+              readonly property bool isPinned: root.classifyItem(modelData) === "pinned"
               readonly property bool isHidden: root.hiddenIds.indexOf(itemId) !== -1
 
               TrayIcon {
