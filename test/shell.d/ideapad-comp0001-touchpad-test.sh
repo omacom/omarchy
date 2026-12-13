@@ -142,6 +142,21 @@ assert drain_notify() == []
 open(os.path.join(dev, "i2c-7"), "w").close()
 assert mod.resolve_comp0001_i2c_dev(sysfs, dev) == os.path.join(dev, "i2c-7")
 
+# Missing \_SB_.GPI0 controller exits non-zero without signalling READY=1.
+assert mod.resolve_gpio_chip_dev(sysfs, dev) is None
+assert subprocess.run([sys.executable, bridge_path], env=base_env, stderr=subprocess.DEVNULL).returncode == 1
+assert drain_notify() == []
+
+# Wrong ACPI path on gpiochip0 is rejected; exact \_SB_.GPI0 on gpiochip3 resolves /dev/gpiochip3.
+for chip, acpi_path in (("gpiochip0", r"\_SB_.OTHER"), ("gpiochip3", r"\_SB_.GPI0")):
+    fw = os.path.join(sysfs, "bus", "gpio", "devices", chip, "firmware_node")
+    os.makedirs(fw, exist_ok=True)
+    open(os.path.join(fw, "path"), "w").write(acpi_path + "\n")
+open(os.path.join(dev, "gpiochip0"), "w").close()
+assert mod.resolve_gpio_chip_dev(sysfs, dev) is None
+open(os.path.join(dev, "gpiochip3"), "w").close()
+assert mod.resolve_gpio_chip_dev(sysfs, dev) == os.path.join(dev, "gpiochip3")
+
 # Already-bound kernel driver skips cleanly and signals READY=1.
 os.makedirs(os.path.join(real, "driver"), exist_ok=True)
 assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
