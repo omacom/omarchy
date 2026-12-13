@@ -2,6 +2,8 @@
 
 # omarchy:summary=Check that every disk swap a hibernation image can go to is encrypted
 
+SWAP_FILE="${OMARCHY_HIBERNATION_SWAP_FILE:-/swap/swapfile}"
+FSTAB="${OMARCHY_FSTAB_PATH:-/etc/fstab}"
 found=0
 
 while IFS= read -r swap; do
@@ -18,6 +20,11 @@ while IFS= read -r swap; do
   lsblk -J -s -p -o NAME,TYPE "$device" 2>/dev/null | jq -e '
     def encrypted: .type == "crypt" or ((.children // []) as $below | $below != [] and all($below[]; encrypted));
     .blockdevices != [] and all(.blockdevices[]; encrypted)' >/dev/null || exit 1
-done < <(swapon --show=NAME --noheadings --raw)
+done < <(
+  swapon --show=NAME --noheadings --raw
+  # The hibernation swapfile is only switched on to hibernate, and the image goes there.
+  awk -v file="$SWAP_FILE" '$1 == file && $3 == "swap" { found = 1 } END { exit !found }' "$FSTAB" 2>/dev/null &&
+    echo "$SWAP_FILE"
+)
 
 ((found))
