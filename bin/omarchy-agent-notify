@@ -38,6 +38,23 @@ def focus_action():
   return []
 
 
+def antigravity_reply(data):
+  # Stop omits the reply. Read only the final record of this conversation,
+  # never a previous turn, tool output, or the model's thinking field.
+  conversation = data.get("conversationId", "")
+  if not re.fullmatch(r"[0-9a-f-]{36}", conversation):
+    return
+  path = Path.home() / ".gemini/antigravity-cli/brain" / conversation / ".system_generated/logs/transcript.jsonl"
+  if not path.is_file() or path.resolve() != path:
+    return
+  with path.open("rb") as stream:
+    stream.seek(max(0, path.stat().st_size - 65536))
+    record = json.loads(stream.read(65536).rstrip().rsplit(b"\n", 1)[-1])
+  if (record.get("type") == "PLANNER_RESPONSE" and record.get("source") == "MODEL"
+      and record.get("status") == "DONE" and not record.get("tool_calls")):
+    return record.get("content")
+
+
 def notify(agent, event, data):
   if data.get("agent_id") or data.get("fullyIdle") is False:
     return
@@ -51,6 +68,11 @@ def notify(agent, event, data):
     lifetime = ["--transient", "-t", "15000"]
     title = f"{names[agent]} finished"
     detail = data.get("last_assistant_message") or data.get("lastAssistantMessage")
+    if agent == "agy" and not detail:
+      try:
+        detail = antigravity_reply(data)
+      except (OSError, ValueError):
+        pass
   else:
     lifetime = ["--sticky"]
     title = f"{names[agent]} needs your input"

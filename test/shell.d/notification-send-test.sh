@@ -102,6 +102,19 @@ SH
   HERDR_ENV=1 HERDR_PANE_ID=w4:p2 "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
   grep -Fxq 'omarchy_preview=All tests passed.' "$tmpdir/metadata" || fail "Herdr receives a preview of the reply"
   [[ ! -s $args_file ]] || fail "Herdr panes leave delivery to the local Herdr client"
+  conversation=11111111-2222-3333-4444-555555555555
+  logs="$HOME/.gemini/antigravity-cli/brain/$conversation/.system_generated/logs"
+  mkdir -p "$logs"
+  echo '{"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","content":"Fixed it.","thinking":"private"}' >"$logs/transcript.jsonl"
+  omarchy-agent-notify agy done <<<"{\"conversationId\":\"$conversation\"}"
+  load
+  [[ ${args[12]} == "Fixed it." ]] || fail "Antigravity previews the final reply"
+  echo '{"type":"GENERIC","content":"tool output"}' >>"$logs/transcript.jsonl"
+  omarchy-agent-notify agy done <<<"{\"conversationId\":\"$conversation\"}"
+  load
+  [[ -z ${args[12]} ]] || fail "Antigravity skips tool output and earlier replies"
+
+  : >"$args_file"
   omarchy-toggle agent-notifications-off on
   "${hook[@]}" <<<'{}'
   [[ ! -s $args_file ]] || fail "muted agents stay quiet"
