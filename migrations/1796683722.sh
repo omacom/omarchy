@@ -10,6 +10,5 @@ if grep -Fqx 'options snd_hda_intel power_save=0 power_save_controller=N' \
   exit 0
 fi
 
-sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
-  source "$OMARCHY_PATH/install/hardware/asus/fix-asus-pro-ws-w890e-sage-se-poweroff.sh"
-'
+# The updater obtains sudo authorization before running migrations.
+sudo -n /usr/bin/bash -euo pipefail "$OMARCHY_PATH/install/hardware/asus/fix-asus-pro-ws-w890e-sage-se-poweroff.sh"
