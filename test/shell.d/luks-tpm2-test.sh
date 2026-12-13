@@ -607,6 +607,52 @@ out=$(WAYLAND_DISPLAY="wayland-1" XDG_STATE_HOME="$test_tmp/custom-state" run_se
   fail "desktop enable prints the staged key when the overlay would read another state directory" "$out"
 pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
+# 2h. Concurrent __rotate never wipes an active TPM2 slot without a bare passphrase slot,
+#     __reconcile repairs snapshot-restored state in both directions, and drive-password.lock serializes runs.
+reset_fixture
+mkdir -p "$FAKE_ROOT/usr/lib/cryptsetup"
+touch "$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
+printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice || fail "enroll for concurrency test"
+
+# Simulated concurrent __rotate after enroll retired bare passphrase slots must fail closed.
+if printf 'other-passphrase\0' | run_cmd __rotate 2>/dev/null; then
+  fail "__rotate refuses to wipe active TPM2 slot when no bare passphrase slot exists"
+fi
+run_cmd --active && [[ -f $LUKS_DIR/slots/2 ]] ||
+  fail "failed __rotate leaves active TPM2 state and slot untouched"
+
+# Snapshot taken before enabling TPM2 dropped /var/lib/omarchy/tpm2 while LUKS header is still TPM2-bound.
+rm -f "$FAKE_ROOT/var/lib/omarchy/tpm2"
+run_cmd __reconcile || fail "__reconcile restores missing state from live TPM2 header"
+run_cmd --active || fail "__reconcile re-activates state when LUKS2 header is TPM2-bound"
+
+# Snapshot taken before disabling TPM2 restored stale /var/lib/omarchy/tpm2 after disk returned to bare passphrase.
+printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice || fail "disable before stale-state test"
+printf 'UUID=11111111-2222-3333-4444-555555555555\nSLOT=2\n' >"$FAKE_ROOT/var/lib/omarchy/tpm2"
+out=$(WAYLAND_DISPLAY="" run_sec)
+[[ $out == *"TPM2 disk unlock has been enabled."* ]] ||
+  fail "omarchy-security-tpm reconciles stale snapshot TPM2 state and allows re-enabling" "$out"
+run_cmd --active || fail "re-enable after stale snapshot state activates TPM2"
+
+# Holding drive-password.lock blocks concurrent omarchy-security-tpm runs.
+mkdir -p "$FAKE_ROOT/home/alice/.local/state/omarchy"
+(
+  exec 9>"$FAKE_ROOT/home/alice/.local/state/omarchy/drive-password.lock"
+  flock -n 9
+  if run_sec >/dev/null 2>&1; then
+    exit 1
+  fi
+) || fail "omarchy-security-tpm refuses to run concurrently with omarchy-drive-password"
+
+# Pending drive-password.state journal blocks enabling TPM2 until password change finishes.
+printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice || fail "disable before pending-journal test"
+printf 'uuid=11111111-2222-3333-4444-555555555555\nphase=luks\n' >"$FAKE_ROOT/home/alice/.local/state/omarchy/drive-password.state"
+if run_sec >/dev/null 2>&1; then
+  fail "omarchy-security-tpm refuses to enable while a disk password change is incomplete"
+fi
+rm -f "$FAKE_ROOT/home/alice/.local/state/omarchy/drive-password.state"
+pass "concurrent __rotate guard, snapshot state reconciliation, and drive-password lock serialization work cleanly"
+
 # 3. Boot splash answer & plymouth console fallback on TPM2-only drives
 ans_tmp="$test_tmp/answer"
 mkdir -p "$ans_tmp/run" "$ans_tmp/bin" "$ans_tmp/dev" "$ans_tmp/mapper"

@@ -123,6 +123,55 @@ platform_manages_luks_slots() {
   return 1
 }
 
+target_user_state_dir() {
+  local user home_dir
+  user=$(target_user)
+  if [[ -n $TEST_ROOT ]]; then
+    printf '%s\n' "${TEST_ROOT}/home/${user}/.local/state/omarchy"
+  elif (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    home_dir=$(getent passwd "$user" | cut -d: -f6)
+    printf '%s\n' "${home_dir}/.local/state/omarchy"
+  else
+    printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+  fi
+}
+
+acquire_password_lock() {
+  local state_dir lock_file user
+  state_dir=$(target_user_state_dir)
+  lock_file="${state_dir}/drive-password.lock"
+  if [[ -z $TEST_ROOT ]] && (( EUID == 0 )) && [[ -n ${SUDO_USER:-} && $SUDO_USER != "root" ]]; then
+    user=$(target_user)
+    runuser -u "$user" -- sh -c 'mkdir -p "$1" && [ ! -L "$2" ] && : >>"$2"' _ "$state_dir" "$lock_file" || return 1
+  else
+    mkdir -p "$state_dir" || return 1
+  fi
+  [[ ! -L $lock_file ]] || return 1
+  exec {PASSWORD_LOCK_FD}>>"$lock_file"
+  if ! flock -n "$PASSWORD_LOCK_FD"; then
+    echo "Another disk password or TPM change is running." >&2
+    exit 1
+  fi
+}
+
+drive_password_change_pending() {
+  local state_dir rekey_state root_dev root_uuid phase="" uuid="" line
+  state_dir=$(target_user_state_dir)
+  rekey_state="${state_dir}/drive-password.state"
+  [[ -f $rekey_state && ! -L $rekey_state ]] || return 1
+  root_dev=$(root_luks_device 2>/dev/null) || return 1
+  [[ -n $root_dev ]] || return 1
+  root_uuid=$(lsblk -dno UUID "$root_dev" 2>/dev/null || true)
+  [[ -n $root_uuid ]] || return 1
+  while IFS= read -r line; do
+    case "$line" in
+      phase=*) phase=${line#phase=} ;;
+      uuid=*) uuid=${line#uuid=} ;;
+    esac
+  done <"$rekey_state"
+  [[ $uuid == "$root_uuid" && ( $phase == "luks" || $phase == "record" || $phase == "login" || $phase == "accounts" || $phase == "tpm2" ) ]]
+}
+
 ensure_sudo() {
   if [[ -z $TEST_ROOT ]] && (( EUID != 0 )); then
     sudo -v
@@ -252,6 +301,11 @@ enable_tpm() {
     exit 1
   fi
 
+  if drive_password_change_pending; then
+    echo "A disk password change is incomplete. Run omarchy security password first." >&2
+    exit 1
+  fi
+
   if passwordless_login_active; then
     echo "Passwordless login is enabled. Disable it first before enabling TPM2." >&2
     exit 1
@@ -374,6 +428,21 @@ case "${1:-}" in
     exit 0
     ;;
   "")
+    acquire_password_lock
+    if ! tpm2_state --active && ! has_tpm2_hardware; then
+      echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
+      exit 1
+    fi
+    if ! root_dev=$(root_luks_device); then
+      echo "Could not determine the root drive encryption state." >&2
+      exit 1
+    fi
+    if [[ -z $root_dev ]]; then
+      echo "Root drive is not encrypted. TPM2 unlock requires LUKS encryption." >&2
+      exit 1
+    fi
+    ensure_sudo
+    run_tpm2_helper __reconcile >/dev/null 2>&1 || true
     if tpm2_state --active; then
       disable_tpm
     else

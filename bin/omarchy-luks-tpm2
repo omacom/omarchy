@@ -785,11 +785,59 @@ settle_tpm2_locked() (
   write_state "$uuid" "$kept_slot" || return 1
 )
 
+# Reconcile /var/lib/omarchy/tpm2 against the live LUKS2 header so restoring a
+# Btrfs snapshot taken before enabling or disabling TPM2 never leaves the saved
+# state out of sync with the disk header.
+reconcile_locked() (
+  setup_root_path
+  local dev ver uuid meta tpm_tid live_slot bare_slots tpm_slots
+  dev=$(root_luks_device 2>/dev/null) || return 0
+  [[ -n $dev ]] || return 0
+  ver=$(luks_version "$dev" 2>/dev/null || true)
+  [[ $ver == "2" ]] || return 0
+  uuid=$(lsblk -dno UUID "$dev" 2>/dev/null || true)
+  [[ -n $uuid ]] || return 0
+  meta=$(luks_json_metadata "$dev" 2>/dev/null) || return 0
+  [[ -n $meta ]] || return 0
+
+  tpm_tid=$(luks_omarchy_tpm2_token_id "$meta")
+  tpm_slots=$(luks_omarchy_tpm2_slots "$meta")
+  bare_slots=$(luks_passphrase_slots "$meta")
+
+  if read_state; then
+    if [[ -n $STATE_DISABLE_SLOT || -f $PENDING_FILE ]]; then
+      return 0
+    fi
+    if [[ -z $tpm_slots && -n $bare_slots ]]; then
+      # Disk returned to bare passphrase unlock before this snapshot was restored.
+      rm -f -- "$PENDING_FILE" "$STATE_FILE"
+      return 0
+    fi
+    if [[ -n $tpm_tid ]]; then
+      live_slot=$(jq -r --arg tid "$tpm_tid" '(.tokens[$tid].keyslots // [])[0] // ""' <<<"$meta" 2>/dev/null || true)
+      if [[ -n $live_slot && ( $STATE_UUID != "$uuid" || $STATE_SLOT != "$live_slot" ) ]]; then
+        write_state "$uuid" "$live_slot" || return 1
+      fi
+    fi
+  else
+    if [[ ! -f $PENDING_FILE && -n $tpm_tid && -z $bare_slots ]]; then
+      # Snapshot predates TPM2 enrollment, but the live LUKS2 header is TPM2-bound.
+      live_slot=$(jq -r --arg tid "$tpm_tid" '(.tokens[$tid].keyslots // [])[0] // ""' <<<"$meta" 2>/dev/null || true)
+      if [[ -n $live_slot ]]; then
+        write_state "$uuid" "$live_slot" || return 1
+      fi
+    fi
+  fi
+)
+
 # Called by omarchy-drive-password on non-TPM2 roots after changing a bare
 # passphrase slot so any stale/interrupted Omarchy TPM2 slot is wiped cleanly.
 rotate_locked() (
   setup_root_path
   disable_in_progress && return 1
+  local secret="" _unused=""
+  read_two_secrets secret _unused
+
   local dev ver uuid meta pending_out="" _slot
   dev=$(root_luks_device 2>/dev/null) || return 0
   [[ -n $dev ]] || return 0
@@ -806,6 +854,19 @@ rotate_locked() (
   while read -r _slot; do
     [[ -n $_slot && " ${stale[*]:-} " != *" $_slot "* ]] && stale+=("$_slot")
   done <<<"$pending_out"
+
+  if (( ${#stale[@]} > 0 )); then
+    # Never wipe Omarchy TPM2 slots if no bare passphrase slot remains (for
+    # example if a concurrent enrollment activated TPM2 and retired bare slots).
+    local bare_slots
+    bare_slots=$(luks_passphrase_slots "$meta")
+    [[ -n $bare_slots ]] || return 1
+    if read_state; then
+      [[ -n $secret ]] || return 1
+      printf '%s' "$secret" | cryptsetup open --test-passphrase --token-type passphrase-only --key-file - "$dev" >/dev/null 2>&1 || return 1
+    fi
+  fi
+  secret=""
 
   for _slot in "${stale[@]}"; do
     systemd-cryptenroll --wipe-slot="$_slot" "$dev" >/dev/null 2>&1 || return 1
@@ -916,6 +977,12 @@ case "${1:-}" in
     (($# == 1)) || usage
     require_root __settle
     with_lock settle_tpm2_locked
+    exit
+    ;;
+  __reconcile)
+    (($# == 1)) || usage
+    require_root __reconcile
+    with_lock reconcile_locked
     exit
     ;;
   __rotate)
