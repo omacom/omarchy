@@ -217,6 +217,7 @@ const idleState = {
   lockTimer: timerOf(),
   screensaverLaunchGraceTimer: timerOf(),
   amigaActivityStopTimer: timerOf(),
+  amigaControlKeyWindowTimer: timerOf(),
   screensaverProcess: { running: false, command: [] },
   screensaverStopProcess: { running: false },
   lockProcess: { running: false, command: [] },
@@ -245,6 +246,7 @@ function startAmigaIdleCycle(inGrace) {
   idleState.idleMonitor.isIdle = true
   idleState.screensaverLaunchGraceTimer.running = !!inGrace
   idleState.amigaActivityStopTimer.running = false
+  idleState.amigaControlKeyWindowTimer.running = false
   idleState.screensaverProcess.running = true
   idleState.screensaverStopProcess.running = false
   idleState.lockProcess.running = false
@@ -293,6 +295,36 @@ assert(idleState.amigaActivityStopTimer.running, 'subsequent activity after re-i
 idleState.amigaActivityStopTimer.running = false
 runActivityStopTriggered()
 assertEqual(JSON.stringify(dismissReasons), '["activity"]', 'subsequent non-control activity dismisses Amiga with "activity"')
+
+// After a controlKey makes idleMonitor active, a subsequent bound key detected
+// by amigaActivityMonitor (once the 250ms control-key window expires) still
+// dismisses Amiga without waiting for the long idle timeout to re-arm.
+startAmigaIdleCycle(false)
+idleState.handleAmigaControlKey()
+idleState.idleMonitor.isIdle = false
+idleState.handleIdleChanged()
+assertEqual(dismissReasons.length, 0, 'initial controlKey keeps Amiga open')
+// Another control key inside the window is still ignored by amigaActivityMonitor.
+idleState.handleAmigaControlKey()
+idleState.handleAmigaActivityResumed()
+assert(!idleState.amigaActivityStopTimer.running, 'repeat controlKey does not arm stop timer via secondary monitor')
+// After the control-key window expires, a bound key (volume/brightness) dismisses Amiga.
+idleState.amigaControlKeyWindowTimer.running = false
+idleState.handleAmigaActivityResumed()
+assert(idleState.amigaActivityStopTimer.running, 'bound key after controlKey arms stop timer via secondary monitor')
+idleState.amigaActivityStopTimer.running = false
+runActivityStopTriggered()
+assertEqual(JSON.stringify(dismissReasons), '["activity"]', 'bound key after controlKey dismisses Amiga with "activity"')
+assert(!idleState.idledThisCycle, 'bound key after controlKey cancels the idle cycle')
+
+// Activity before Amiga finishes opening its guard stops screensaverProcess too.
+startAmigaIdleCycle(false)
+idleState.amigaScreensaver.open = false
+idleState.screensaverProcess.running = true
+idleState.idleMonitor.isIdle = false
+idleState.handleIdleChanged()
+assert(!idleState.screensaverProcess.running, 'activity before guard opens stops in-flight screensaverProcess')
+assert(!idleState.idledThisCycle, 'activity before guard opens cancels the idle cycle')
 
 // ControlKey during launch grace keeps Amiga running when grace expires, and lockTimer still locks on deadline.
 startAmigaIdleCycle(true)

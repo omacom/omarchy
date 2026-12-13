@@ -158,6 +158,7 @@ Item {
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
     amigaActivityStopTimer.stop()
+    amigaControlKeyWindowTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
     root.amigaControlKeySeen = false
@@ -175,6 +176,7 @@ Item {
     root.screensaverStartedThisCycle = false
     root.amigaControlKeySeen = false
     amigaActivityStopTimer.stop()
+    amigaControlKeyWindowTimer.stop()
 
     // Set this cycle's deadlines once: a bound interval would restart a pending
     // timer from the moment shell.json changes, locking early or late.
@@ -201,6 +203,7 @@ Item {
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
     amigaActivityStopTimer.stop()
+    amigaControlKeyWindowTimer.stop()
 
     if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
 
@@ -212,12 +215,22 @@ Item {
   function handleAmigaControlKey() {
     if (!amigaScreensaver.open) return
     root.amigaControlKeySeen = true
+    amigaControlKeyWindowTimer.restart()
     amigaActivityStopTimer.stop()
+  }
+
+  function handleAmigaActivityResumed() {
+    if (!root.idleEnabled || !root.idledThisCycle || !amigaScreensaver.open) return
+    if (amigaControlKeyWindowTimer.running) {
+      logEvent("idle-monitor-active", "amiga control key")
+      return
+    }
+    amigaActivityStopTimer.restart()
   }
 
   function confirmUserReturned() {
     if (!root.idleEnabled || !root.idledThisCycle || idleMonitor.isIdle) return
-    if (amigaScreensaver.open && root.amigaControlKeySeen) return
+    if (amigaScreensaver.open && amigaControlKeyWindowTimer.running) return
     userReturned()
   }
 
@@ -232,7 +245,7 @@ Item {
     }
 
     if (amigaScreensaver.open) {
-      if (root.amigaControlKeySeen) {
+      if (amigaControlKeyWindowTimer.running) {
         logEvent("idle-monitor-active", "amiga control key")
         return
       }
@@ -246,6 +259,7 @@ Item {
   function userReturned() {
     // Input the screensaver never sees (a bound media key, a touchscreen) still means the user is back.
     if (amigaScreensaver.open) amigaScreensaver.dismiss("activity")
+    else if (screensaverProcess.running) screensaverProcess.running = false
     if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
     cancelIdleCycle("activity")
   }
@@ -264,6 +278,7 @@ Item {
     if (idleMonitor.isIdle) {
       root.amigaControlKeySeen = false
       amigaActivityStopTimer.stop()
+      amigaControlKeyWindowTimer.stop()
       startIdleCycle()
     } else handleActiveSignal()
   }
@@ -418,11 +433,28 @@ Item {
     }
   }
 
+  // After an Amiga control key (M/Left/Right) makes the primary IdleMonitor
+  // active, a short-timeout secondary monitor re-arms within 1s so a later
+  // compositor-bound key (volume/brightness) still dismisses Amiga.
+  IdleMonitor {
+    id: amigaActivityMonitor
+    timeout: 1
+    enabled: root.idleEnabled && root.idledThisCycle && amigaScreensaver.open && root.amigaControlKeySeen
+    respectInhibitors: false
+    onIsIdleChanged: if (!isIdle) root.handleAmigaActivityResumed()
+  }
+
   Timer {
     id: amigaActivityStopTimer
     interval: 50
     repeat: false
     onTriggered: root.confirmUserReturned()
+  }
+
+  Timer {
+    id: amigaControlKeyWindowTimer
+    interval: 250
+    repeat: false
   }
 
   Timer {
@@ -558,6 +590,7 @@ Item {
     onClosed: {
       root.amigaControlKeySeen = false
       amigaActivityStopTimer.stop()
+      amigaControlKeyWindowTimer.stop()
     }
   }
 
