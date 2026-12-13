@@ -518,3 +518,16 @@ toggle
 grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
   fail "the notification calls dwindle tiling" "$(cat "$notification_log")"
 pass "the notification calls dwindle tiling"
+
+ROOT="$ROOT" python3 - <<'PY' || fail "layout restore matches only identifiable windows"
+import os, runpy
+matches = runpy.run_path(os.environ["ROOT"] + "/bin/omarchy-layout")["matches"]
+first = dict(app="editor", address="0x1", pid=1)
+second = dict(app="editor", address="0x2", pid=2)
+new = dict(app="editor", address="0x3", pid=3)
+assert list(matches([first], [second, new])) == []
+assert list(matches([first, second], [new])) == []
+assert list(matches([first, second], [second, new])) == [(second, second), (first, new)]
+assert list(matches([first], [dict(first, app="browser")])) == []
+PY
+pass "layout restore reserves exact matches and skips ambiguous windows"
