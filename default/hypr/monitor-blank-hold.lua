@@ -50,7 +50,7 @@ local function watch()
   if marker then
     os.remove(marker)
   end
-  -- If the update guard is paused, its resume hook reloads the config.
+  -- Let the update guard reload on resume or defer to the next session.
   hl.exec_cmd("omarchy-hyprland-reload-guard paused || OMARCHY_RELOAD_SKIP_REPLACED=1 omarchy-restart-hyprctl")
 end
 

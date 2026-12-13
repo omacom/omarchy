@@ -133,11 +133,9 @@ hl = {
   end,
   -- toggles.lua goes on to restore workspace layouts, which looks at the open
   -- windows; these reloads have none. It also loads the saved monitor
-  -- settings, which listen for monitors arriving, the blank hold, which looks
-  -- at the monitors, and asks for the titlebar plugin, which every config
-  -- load does.
+  -- settings, which listen for monitors arriving, and asks for the titlebar
+  -- plugin, which every config load does.
   get_windows = function() return {} end,
-  get_monitors = function() return {} end,
   on = function() end,
   plugin = { load = function() end },
 }
@@ -172,7 +170,6 @@ hl = {
     table.insert(seen, opts)
   end,
   get_windows = function() return {} end,
-  get_monitors = function() return {} end,
   on = function() end,
   plugin = { load = function() end },
 }

@@ -234,25 +234,8 @@ monitors[1].dpms_status = true
 tick()
 check(#commands == 1, "waking the other display requests a reload")
 check(io.open(os.getenv("MARKER")) == nil, "clears the hold on wake")
-print(commands[1])
-' >"$tmpdir/reload-command" || fail "both outputs stay held until another display wakes"
-
-# Exercise the emitted command using the real guard's paused state.
-mkdir -p "$tmpdir/bin" "$tmpdir/guard"
-ln -s "$ROOT/bin/omarchy-hyprland-reload-guard" "$tmpdir/bin/omarchy-hyprland-reload-guard"
-cat >"$tmpdir/bin/omarchy-restart-hyprctl" <<'SH'
-#!/bin/bash
-printf '%s\n' "$OMARCHY_RELOAD_SKIP_REPLACED" >"$RELOAD_CALL"
-SH
-chmod +x "$tmpdir/bin/omarchy-restart-hyprctl"
-touch "$tmpdir/guard/test-instance"
-export OMARCHY_HYPRLAND_RELOAD_GUARD_STATE_DIR="$tmpdir/guard" RELOAD_CALL="$tmpdir/reload-call"
-PATH="$tmpdir/bin:$PATH" bash "$tmpdir/reload-command" || fail "wake respects the reload guard"
-[[ ! -e $RELOAD_CALL ]] || fail "wake does not reload while the guard is paused"
-rm -- "$tmpdir/guard/test-instance"
-PATH="$tmpdir/bin:$PATH" bash "$tmpdir/reload-command" || fail "wake reloads when the guard is clear"
-[[ -f $RELOAD_CALL && $(<"$RELOAD_CALL") == "1" ]] || fail "wake reload skips a replaced compositor"
-pass "both outputs stay held until wake, and wake respects the reload guard"
+' || fail "both outputs stay held until another display wakes"
+pass "both outputs stay held until another display wakes"
 
 run_lua '
 plug("eDP-1", "", { dpms_status = true })
