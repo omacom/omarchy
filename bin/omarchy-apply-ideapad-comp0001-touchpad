@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# omarchy:summary=Bridge Lenovo IdeaPad 83BF ELAN touchpad on COMP0001 BIOS fallback
+# omarchy:hidden=true
 r"""
 Userspace HID-over-I2C to /dev/uhid fallback bridge for Lenovo IdeaPad Slim 5
 14IAH8 (83BF) when the BIOS/EC falls back to ACPI COMP0001:00 (0x2c) instead of
@@ -19,6 +21,7 @@ import os
 import re
 import select
 import signal
+import socket
 import stat
 import struct
 import subprocess
@@ -83,6 +86,18 @@ def _read_text(path):
         return ""
 
 
+def sd_notify(state):
+    sock_path = os.environ.get("NOTIFY_SOCKET")
+    if not sock_path:
+        return
+    addr = "\0" + sock_path[1:] if sock_path.startswith("@") else sock_path
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.sendto(state.encode("utf-8"), addr)
+    except OSError:
+        pass
+
+
 def i2c_xfer(fd, msgs_spec):
     n = len(msgs_spec)
     msgs = (I2cMsg * n)()
@@ -130,7 +145,9 @@ def has_touchpad(input_class_path):
     return False
 
 
-def resolve_comp0001_i2c_dev(sysfs_root="/sys", dev_root="/dev"):
+def resolve_comp0001_bus(sysfs_root="/sys"):
+    """Return the matched DesignWare bus name (e.g. 'i2c-1') if COMP0001:00
+    is confirmed present and unbound on i2c_designware.0, else None."""
     acpi_dir = os.path.join(sysfs_root, "bus", "acpi", "devices", ACPI_COMP_NAME)
     if not os.path.isdir(acpi_dir):
         return None
@@ -157,6 +174,13 @@ def resolve_comp0001_i2c_dev(sysfs_root="/sys", dev_root="/dev"):
     if not re.fullmatch(r"i2c-\d+", bus_name):
         return None
 
+    return bus_name
+
+
+def resolve_comp0001_i2c_dev(sysfs_root="/sys", dev_root="/dev"):
+    bus_name = resolve_comp0001_bus(sysfs_root)
+    if bus_name is None:
+        return None
     dev_path = os.path.join(dev_root, bus_name)
     try:
         st = os.stat(dev_path)
@@ -164,8 +188,22 @@ def resolve_comp0001_i2c_dev(sysfs_root="/sys", dev_root="/dev"):
         return None
     if dev_root == "/dev" and not stat.S_ISCHR(st.st_mode):
         return None
-
     return dev_path
+
+
+def wait_for_i2c_dev(bus_name, dev_root="/dev", timeout_seconds=3.0):
+    dev_path = os.path.join(dev_root, bus_name)
+    deadline = time.monotonic() + max(0.0, timeout_seconds)
+    while True:
+        try:
+            st = os.stat(dev_path)
+            if dev_root != "/dev" or stat.S_ISCHR(st.st_mode):
+                return dev_path
+        except OSError:
+            pass
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.25)
 
 
 def build_report_cmd(cmd_reg, opcode, rtype, rnum):
@@ -186,32 +224,47 @@ def pad_event(ev_bytes):
 
 
 def main():
+    if len(sys.argv) > 1:
+        print(f"Usage: {os.path.basename(sys.argv[0])}", file=sys.stderr)
+        return 2
+
     sysfs_root = os.environ.get("OMARCHY_SYSFS_ROOT", "/sys")
     dev_root = os.environ.get("OMARCHY_DEV_ROOT", "/dev")
     input_class_path = os.environ.get(
         "OMARCHY_INPUT_CLASS_PATH",
         os.path.join(sysfs_root, "class", "input"),
     )
+    wait_seconds = float(os.environ.get("OMARCHY_COMP0001_WAIT_SECONDS", "3.0"))
 
     if has_touchpad(input_class_path):
+        sd_notify("READY=1")
         return 0
 
-    i2c_path = resolve_comp0001_i2c_dev(sysfs_root, dev_root)
-    if i2c_path is None:
+    bus_name = resolve_comp0001_bus(sysfs_root)
+    if bus_name is None:
+        sd_notify("READY=1")
         return 0
+
+    i2c_path = wait_for_i2c_dev(bus_name, dev_root, wait_seconds)
+    if i2c_path is None:
+        print(
+            f"omarchy-apply-ideapad-comp0001-touchpad: {os.path.join(dev_root, bus_name)} is not ready",
+            file=sys.stderr,
+        )
+        return 1
 
     try:
         i2c_fd = os.open(i2c_path, os.O_RDWR)
     except OSError as exc:
-        print(f"ideapad-comp0001-touchpad-bridge: cannot open {i2c_path}: {exc}", file=sys.stderr)
-        return 0
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: cannot open {i2c_path}: {exc}", file=sys.stderr)
+        return 1
 
     try:
         raw_desc = i2c_write_read(i2c_fd, ELAN_ADDR, struct.pack("<H", ELAN_HID_DESC_REG), 30)
     except OSError as exc:
-        print(f"ideapad-comp0001-touchpad-bridge: HID descriptor read failed on {i2c_path}: {exc}", file=sys.stderr)
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: HID descriptor read failed on {i2c_path}: {exc}", file=sys.stderr)
         os.close(i2c_fd)
-        return 0
+        return 1
 
     (
         w_len, bcd, w_rdesc_len, w_rdesc_reg, _w_in_reg, w_max_in,
@@ -219,8 +272,12 @@ def main():
     ) = struct.unpack("<HHHHHHHHHHHHHI", raw_desc)
 
     if w_len != 30 or bcd != 0x0100 or vid != ELAN_VENDOR_ID or not (0 < w_rdesc_len <= UHID_DATA_MAX) or not (2 < w_max_in <= UHID_DATA_MAX):
+        print(
+            f"omarchy-apply-ideapad-comp0001-touchpad: unexpected HID descriptor on {i2c_path} 0x{ELAN_ADDR:02x}",
+            file=sys.stderr,
+        )
         os.close(i2c_fd)
-        return 0
+        return 1
 
     try:
         i2c_write(i2c_fd, ELAN_ADDR, struct.pack("<HBB", w_cmd_reg, PWR_ON, CMD_SET_POWER))
@@ -233,17 +290,17 @@ def main():
             pass
         rdesc = i2c_write_read(i2c_fd, ELAN_ADDR, struct.pack("<H", w_rdesc_reg), w_rdesc_len)
     except OSError as exc:
-        print(f"ideapad-comp0001-touchpad-bridge: init failed on {i2c_path}: {exc}", file=sys.stderr)
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: init failed on {i2c_path}: {exc}", file=sys.stderr)
         os.close(i2c_fd)
-        return 0
+        return 1
 
     uhid_path = os.path.join(dev_root, "uhid")
     try:
         uhid_fd = os.open(uhid_path, os.O_RDWR | os.O_NONBLOCK)
     except OSError as exc:
-        print(f"ideapad-comp0001-touchpad-bridge: cannot open {uhid_path}: {exc}", file=sys.stderr)
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: cannot open {uhid_path}: {exc}", file=sys.stderr)
         os.close(i2c_fd)
-        return 0
+        return 1
 
     name = f"ELAN06FA:00 {vid:04X}:{pid:04X} Touchpad".encode()[:127]
     phys = f"{i2c_path}/0x{ELAN_ADDR:02x}".encode()[:63]
@@ -252,6 +309,7 @@ def main():
         UHID_CREATE2, name, phys, b"", w_rdesc_len, BUS_I2C, vid, pid, ver, 0
     )
     os.write(uhid_fd, pad_event(create_hdr + rdesc))
+    sd_notify("READY=1")
 
     running = True
 

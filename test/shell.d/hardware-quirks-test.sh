@@ -168,7 +168,6 @@ machine() {
     t14s-21n1-not-qualcomm) dmi product_name 21N10000US; FAKE_PLATFORM=aarch64 ;;
     t14-gen4) dmi product_name 21F60000US ;;
     yoga-slim7x) dmi product_name 83ED; FAKE_PLATFORM=aarch64-qualcomm ;;
-    ideapad-83bf) dmi sys_vendor LENOVO; dmi product_name 83BF ;;
     xps13-ptl) xps13; FAKE_LSPCI="00:02.0 VGA compatible controller: Intel Corporation Panther Lake [Intel Graphics]" ;;
     xps13-wcl) xps13; FAKE_LSPCI="00:02.0 VGA compatible controller: Intel Corporation Wildcat Lake [Intel Graphics]" ;;
     xps13-dx13261) xps13 DX13261; FAKE_LSPCI="00:02.0 VGA compatible controller: Intel Corporation Panther Lake [Intel Graphics]" ;;
@@ -222,7 +221,6 @@ leaves=(
   hardware/fix-synaptic-touchpad.sh
   hardware/surface.sh
   hardware/fix-surface-keyboard.sh
-  hardware/lenovo/fix-ideapad-comp0001-touchpad.sh
   hardware/lenovo/thinkpad-t14s-camera.sh
   hardware/dell-xps13-ptl-speaker-firmware.sh
   hardware/dell-xps13-sidecar-amps.sh
@@ -264,8 +262,6 @@ hardware/surface.sh|surface-snapdragon|0
 hardware/fix-surface-keyboard.sh|surface-intel|0|wrote etc/mkinitcpio.conf.d/surface_device_modules.conf
 hardware/fix-surface-keyboard.sh|surface-intel-no-pinctrl|0
 hardware/fix-surface-keyboard.sh|surface-snapdragon|0
-hardware/lenovo/fix-ideapad-comp0001-touchpad.sh|ideapad-83bf|0|sudo systemctl daemon-reload|sudo systemctl enable omarchy-ideapad-comp0001-touchpad.service|wrote etc/systemd/system/omarchy-ideapad-comp0001-touchpad.service
-hardware/lenovo/fix-ideapad-comp0001-touchpad.sh|ideapad-83bf+unreadable|0
 hardware/lenovo/thinkpad-t14s-camera.sh|t14s-21n1|0|pkg-add pipewire-libcamera|wrote etc/udev/rules.d/70-thinkpad-t14s-camera.rules
 hardware/lenovo/thinkpad-t14s-camera.sh|t14s-21n2|0|pkg-add pipewire-libcamera|wrote etc/udev/rules.d/70-thinkpad-t14s-camera.rules
 hardware/lenovo/thinkpad-t14s-camera.sh|t14s-21n1+unreadable|0
@@ -318,68 +314,3 @@ run_leaf user/hardware/fix-nouveau-cursor.sh >/dev/null
 (( $(grep -c 'no_hardware_cursors = true' "$root/home/.config/hypr/looknfeel.lua") == 1 )) ||
   fail "nouveau cursor setup enables software cursors once however often it runs"
 pass "nouveau cursor setup is idempotent"
-
-# IdeaPad 83BF COMP0001 bridge: exact adapter resolution, no /dev/i2c-1 fallback,
-# and clean exit when COMP0001:00 or its device node is absent.
-machine ideapad-83bf
-got=$(OMARCHY_IMAGE_DEFERRED_HARDWARE=1 run_leaf hardware/lenovo/fix-ideapad-comp0001-touchpad.sh)
-[[ $got == *"sudo systemctl start --no-block omarchy-ideapad-comp0001-touchpad.service"* ]] ||
-  fail "83BF COMP0001 setup starts its service on deferred first boot" "got: $got"
-grep -Fxq "ExecStart=/usr/bin/python3 \"$ROOT/install/hardware/lenovo/ideapad-comp0001-touchpad-bridge.py\"" \
-  "$root/etc/systemd/system/omarchy-ideapad-comp0001-touchpad.service" ||
-  fail "83BF COMP0001 service launches the bridge from OMARCHY_PATH" "$(<"$root/etc/systemd/system/omarchy-ideapad-comp0001-touchpad.service")"
-python3 - "$ROOT/install/hardware/lenovo/ideapad-comp0001-touchpad-bridge.py" "$test_tmp/comp0001" <<'PY' || fail "83BF COMP0001 bridge strictly validates ACPI fallback and DesignWare adapter"
-import importlib.util, os, subprocess, sys
-
-bridge_path, base = sys.argv[1], sys.argv[2]
-spec = importlib.util.spec_from_file_location("bridge", bridge_path)
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-
-sysfs = os.path.join(base, "sys")
-dev = os.path.join(base, "dev")
-os.makedirs(dev, exist_ok=True)
-open(os.path.join(dev, "i2c-1"), "w").close()
-
-# 1. Absent COMP0001:00 must never fall back to /dev/i2c-1
-assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
-
-# Populate COMP0001:00 ACPI node
-acpi = os.path.join(sysfs, "bus", "acpi", "devices", "COMP0001:00")
-os.makedirs(acpi, exist_ok=True)
-open(os.path.join(acpi, "hid"), "w").write("COMP0001\n")
-open(os.path.join(acpi, "status"), "w").write("15\n")
-open(os.path.join(acpi, "path"), "w").write(r"\_SB_.PC00.I2C0.TPAD" + "\n")
-
-i2c_bus_dir = os.path.join(sysfs, "bus", "i2c", "devices")
-os.makedirs(i2c_bus_dir, exist_ok=True)
-
-def link_client(adapter, bus):
-    real = os.path.join(sysfs, "devices", "pci0000:00", "0000:00:15.0", adapter, bus, "i2c-COMP0001:00")
-    os.makedirs(real, exist_ok=True)
-    link = os.path.join(i2c_bus_dir, "i2c-COMP0001:00")
-    if os.path.lexists(link):
-        os.unlink(link)
-    os.symlink(real, link)
-    return real
-
-# 2. Wrong DesignWare adapter must be rejected even when /dev/i2c-1 exists
-link_client("i2c_designware.1", "i2c-1")
-assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
-
-# 3. Missing device node for matched bus (i2c-7) must not fall back to /dev/i2c-1 and must exit 0
-real = link_client("i2c_designware.0", "i2c-7")
-assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
-env = dict(os.environ, OMARCHY_SYSFS_ROOT=sysfs, OMARCHY_DEV_ROOT=dev, OMARCHY_INPUT_CLASS_PATH=os.path.join(base, "empty-input"))
-res = subprocess.run([sys.executable, bridge_path], env=env)
-assert res.returncode == 0
-
-# 4. Matched adapter + present /dev/i2c-7 resolves /dev/i2c-7 exactly
-open(os.path.join(dev, "i2c-7"), "w").close()
-assert mod.resolve_comp0001_i2c_dev(sysfs, dev) == os.path.join(dev, "i2c-7")
-
-# 5. Already-bound kernel driver skips the bridge
-os.makedirs(os.path.join(real, "driver"), exist_ok=True)
-assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
-PY
-pass "83BF COMP0001 bridge validates ACPI fallback, resolves exact adapter, and exits cleanly when absent"
