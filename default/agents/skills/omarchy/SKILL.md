@@ -21,18 +21,19 @@ It is not for contributing to Omarchy source code.
 
 ## Before editing user config
 
-Read the existing config and edit the smallest relevant part. Before the first edit to each existing file, copy its contents into a private directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. Use its path relative to your home so files with the same name stay distinct. For a symlink, record its target and edit the resolved file so the link survives.
+Read the existing config and edit the smallest relevant part. Before the first edit to each existing file, copy its contents into a private directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. Preserve the home-relative path so files with the same name stay distinct. For a file outside your home, use a unique backup name and record the full original path. For a symlink, record its resolved target and edit that file so the link survives.
 
 ```bash
 rel=.config/hypr/bindings.lua  # Use the actual path relative to your home
 backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
-mkdir -p -- "$backup_root" &&
+target=$(realpath -e -- "$HOME/$rel") &&
+  mkdir -p -- "$backup_root" &&
   backup=$(mktemp -d "$backup_root/edit.XXXXXXXX") &&
   (cd "$HOME" && cp --parents --dereference -- "$rel" "$backup") &&
-  printf 'Backup: %s\n' "$backup/$rel"
+  printf 'Backup: %s\nOriginal file: %s\n' "$backup/$rel" "$target"
 ```
 
-Read the current value before changing it with an Omarchy command. Finish with the observed result and one line giving the exact undo. Name the edit to reverse, the new file to remove, or the command with the previous value. If restoring a backup, give both paths and any needed reload. Copy the saved contents back through any existing symlink. If the file has since changed, reverse only your edit.
+Read the current value before changing it with an Omarchy command. Finish with the observed result and one line giving the exact undo. Name the edit to reverse, the new file to remove, or the command with the previous value. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
 
 ## Topic Guides
 
@@ -226,7 +227,7 @@ omarchy refresh shell                    # Reset shell.json and bar defaults, th
 omarchy refresh hyprland                 # Reset the shipped Hyprland configs
 ```
 
-Save the printed backup paths for undo. `omarchy refresh hyprland` also overwrites `~/.local/state/omarchy/toggles/hypr/flags.lua` without a backup, so save that file first if it exists.
+Before running a reset, read the command to see which files it changes. Note which paths are absent so the undo can name any files the reset creates. Back up existing files the command changes without a backup. `omarchy refresh hyprland` overwrites `~/.local/state/omarchy/toggles/hypr/flags.lua`, and `omarchy refresh shell` can remove `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/bar-glassy.lua`. Keep those copies and the backup paths the refresh command prints for undo.
 
 ## System Commands
 
