@@ -145,9 +145,11 @@ def export_provider(provider: str, registry: dict[str, Any]) -> dict[str, Any] |
   return {"active": registry["active"] if any(a["id"] == registry["active"] for a in entries) else entries[0]["id"], "switch": "manual", "threshold": registry["threshold"], "accounts": entries}
 
 
-def export_accounts(providers: list[str]) -> dict[str, Any]:
+def export_accounts(providers: list[str] | None = None) -> dict[str, Any]:
+  explicit = bool(providers)
+  selected = list(providers) if providers else list(FILES)
   payload = {"version": 1, "namePolicy": "source", "providers": {}}
-  for provider in providers:
+  for provider in selected:
     if provider not in FILES:
       raise accounts.AccountError(f"Unknown subscription provider: {provider}")
     adapter = adapter_for(provider)
@@ -156,7 +158,13 @@ def export_accounts(providers: list[str]) -> dict[str, Any]:
         if accounts.has_live_parked_login(provider):
           raise accounts.AccountError(f"Another {accounts.PROVIDERS[provider]['name']} sign-in is in progress. Finish it before copying accounts.")
         accounts.reclaim_dead_parked_locked(provider, then="copy accounts")
-        exported = export_provider(provider, registry)
+        unused = not accounts.registry_path(provider).exists() and not any((accounts.primary_home(provider) / name).exists() for name in FILES[provider])
+        try:
+          exported = export_provider(provider, registry)
+        except accounts.AccountError:
+          if explicit or not unused:
+            raise
+          exported = None
     else:
       exported = export_provider(provider, accounts.load(provider))
     if exported:
@@ -341,8 +349,8 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
   registry_written = False
   primary_dir = accounts.primary_home(provider)
   parked_primary = accounts.accounts_root() / provider / ".primary"
-  had_parked_primary = parked_primary.exists()
   with accounts.Locked(provider, save_on_exit=False) as registry:
+    had_parked_primary = parked_primary.exists()
     try:
       if exclusive_live:
         accounts.reclaim_dead_parked_locked(provider, then="copy accounts")
@@ -492,7 +500,7 @@ def main(args: list[str]) -> int:
       command = ". /etc/profile.d/omarchy.sh 2>/dev/null; exec " + command
       print("/bin/bash --noprofile --norc -p -c " + shlex.quote(command))
     elif args and args[0] in ("export", "bundle"):
-      payload = export_accounts(args[1:] or list(FILES))
+      payload = export_accounts(args[1:])
       if len(json.dumps(payload).encode()) > MAX_STREAM:
         raise accounts.AccountError("Account transfer stream is too large")
       limit = MAX_STREAM

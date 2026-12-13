@@ -580,6 +580,65 @@ for prov, bad_id in [("claude", "next"), ("claude", "add"), ("claude", "primary"
     pass
   else:
     raise AssertionError(f"must reject reserved transfer ID {bad_id!r} for {prov}")
+
+# Unused Gemini with an unavailable keyring must not block a default copy of
+# other providers, while an explicit agy export still surfaces the error.
+machine("unused-agy-bad-keyring")
+claude(state.primary_home("claude"), "only-claude", "fake-only-claude")
+bad_keyring_err = state.AccountError("Couldn't read the Gemini keyring")
+orig_agy_read = state.LOGIN_ADAPTERS["agy"].read
+try:
+  state.LOGIN_ADAPTERS["agy"].read = lambda _home: (_ for _ in ()).throw(bad_keyring_err)
+  default_export = transfer.export_accounts([])
+  assert list(default_export["providers"]) == ["claude"], default_export
+  try:
+    transfer.export_accounts(["agy"])
+  except state.AccountError:
+    pass
+  else:
+    raise AssertionError("explicit agy export must still fail on keyring error")
+finally:
+  state.LOGIN_ADAPTERS["agy"].read = orig_agy_read
+
+# had_parked_primary must be checked after taking the account lock so a
+# .primary created by `use` while waiting for the lock is preserved on rollback.
+machine("parked-primary-race")
+race_main = agy_blob("agy-main", "agy-main@example.com", "dest-main-tok")
+race_work = agy_blob("agy-work", "agy-work@example.com", "dest-work-tok")
+state.LOGIN_ADAPTERS["agy"].write(state.primary_home("agy"), race_main)
+race_pending = state.begin("agy")
+state.LOGIN_ADAPTERS["agy"].write(race_pending, race_work)
+state.register("agy", "Work", race_pending)
+parked_dir = state.accounts_root() / "agy" / ".primary"
+assert not parked_dir.exists()
+orig_locked = state.Locked
+orig_save = state.save
+switched = False
+class CreatingPrimaryLocked(orig_locked):
+  def __enter__(self):
+    global switched
+    if not switched:
+      switched = True
+      state.Locked = orig_locked
+      state.save = orig_save
+      state.use("agy", "work")
+      state.Locked = CreatingPrimaryLocked
+      state.save = lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("simulated save failure"))
+    return super().__enter__()
+try:
+  state.Locked = CreatingPrimaryLocked
+  state.save = lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("simulated save failure"))
+  try:
+    transfer.import_provider("agy", payload["providers"]["agy"], True)
+  except OSError:
+    pass
+  else:
+    raise AssertionError("expected simulated save failure")
+finally:
+  state.Locked = orig_locked
+  state.save = orig_save
+assert (parked_dir / "antigravity-oauth-token").is_file(), "rollback must preserve .primary created before lock acquisition"
+assert state.LOGIN_ADAPTERS["agy"].read(parked_dir)["data"]["token"]["access_token"] == "dest-main-tok"
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
 
