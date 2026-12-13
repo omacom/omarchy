@@ -278,7 +278,9 @@ Item {
     }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
-    submitted = true
+    // On a later attempt the cue after the PIN repeats the last one, and a
+    // message that doesn't change isn't signaled: go straight to the key.
+    submitted = !(securityKeyCued && PolkitModel.promptLooksPin(currentPrompt))
     errorFlash = false
     flow.submit(passwordInput.text)
     passwordInput.text = ""
