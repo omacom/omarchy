@@ -372,6 +372,72 @@ env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" p
 wrap_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 ! grep -q '^sleep_s0ix'$'\t' <<<"$wrap_out" || fail "wrapped S0ix counter is suppressed" "$wrap_out"
 
+# Long sleep (>71.58 min) where suspend_stats/last_hw_sleep wraps modulo
+# 2^32 us (~4294.97 s) recovers true S0ix residency from 64-bit pmc_core or
+# cpuidle LPI deltas instead of reporting a bogus single-digit percentage.
+mkdir -p "$hwdb_dir/pmc_core"
+printf '221037589806\n' >"$hwdb_dir/pmc_core/slp_s0_residency_usec"
+printf '15400.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4000000\n' >"$hwdb_dir/power/BAT1/charge_now"
+env "${sleep_env[@]}" OMARCHY_PMC_DEBUG_PATH="$hwdb_dir/pmc_core" OMARCHY_CPUIDLE_PATH="$hwdb_dir/no-cpuidle" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+
+printf '22600.00 0.00\n' >"$hwdb_dir/uptime"
+printf '3800000\n' >"$hwdb_dir/power/BAT1/charge_now"
+printf '2205032704\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
+printf '227537589806\n' >"$hwdb_dir/pmc_core/slp_s0_residency_usec"
+env "${sleep_env[@]}" OMARCHY_PMC_DEBUG_PATH="$hwdb_dir/pmc_core" OMARCHY_CPUIDLE_PATH="$hwdb_dir/no-cpuidle" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+
+u32_pmc_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t90%' <<<"$u32_pmc_out" >/dev/null || fail "32-bit wrapped last_hw_sleep recovers via 64-bit pmc_core delta" "$u32_pmc_out"
+
+# An overnight wrap without pmc_core debugfs recovers via 64-bit cpuidle LPI delta.
+printf '221030089000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+printf '15400.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4000000\n' >"$hwdb_dir/power/BAT1/charge_now"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+
+printf '63400.00 0.00\n' >"$hwdb_dir/uptime"
+printf '3800000\n' >"$hwdb_dir/power/BAT1/charge_now"
+printf '3901015428\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
+printf '263584359765\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+
+u32_lpi_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t89%' <<<"$u32_lpi_out" >/dev/null || fail "32-bit wrapped last_hw_sleep recovers via 64-bit cpuidle LPI delta" "$u32_lpi_out"
+
+# Genuine 0% S0ix sleep over >71.58 min is not overridden by advancing cpuidle LPI.
+printf '10000000\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+printf '57990.00 0.00\n' >"$hwdb_dir/uptime"
+printf '4000000\n' >"$hwdb_dir/power/BAT1/charge_now"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+
+printf '65190.00 0.00\n' >"$hwdb_dir/uptime"
+printf '3900000\n' >"$hwdb_dir/power/BAT1/charge_now"
+printf '0\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
+printf '4304967296\n' >"$hwdb_dir/cpuidle/low_power_idle_system_residency_us"
+env "${sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+
+zero_s0ix_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t0%' <<<"$zero_s0ix_out" >/dev/null || fail "genuine 0% S0ix is not overridden by cpuidle LPI" "$zero_s0ix_out"
+
+# An AMD per-suspend residency difference can look like a 32-bit wrap.
+mkdir -p "$hwdb_dir/amd_pmc"
+printf 'Residency Time: 1500000000\n' >"$hwdb_dir/amd_pmc/s0ix_stats"
+env "${sleep_env[@]}" OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/amd_pmc" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+
+printf '72390.00 0.00\n' >"$hwdb_dir/uptime"
+printf '3800000\n' >"$hwdb_dir/power/BAT1/charge_now"
+printf '0\n' >"$hwdb_dir/suspend_stats/last_hw_sleep"
+printf 'Residency Time: 5794967296\n' >"$hwdb_dir/amd_pmc/s0ix_stats"
+env "${sleep_env[@]}" OMARCHY_AMD_PMC_DEBUG_PATH="$hwdb_dir/amd_pmc" \
+  "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+
+amd_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'sleep_s0ix\t0%' <<<"$amd_out" >/dev/null || fail "AMD per-suspend data preserves the kernel's zero S0ix reading" "$amd_out"
+
 # AC-plugged sleep suppresses sleep drain fields in battery-status --shell.
 printf '1\n' >"$hwdb_dir/power/ACAD/online"
 printf '11800.00 0.00\n' >"$hwdb_dir/uptime"

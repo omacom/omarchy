@@ -113,6 +113,30 @@ read_pmc_slp_s0_us() {
   fi
 }
 
+is_valid_hw_sleep() {
+  local hw=$1 wall=$2
+  [[ $hw =~ ^[0-9]+$ ]] || return 1
+  awk -v hw="$hw" -v wall="$wall" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'
+}
+
+# Detect when /sys/power/suspend_stats/last_hw_sleep wrapped modulo 2^32 µs
+# (~71.58 min on Intel s2idle) by checking whether a 64-bit counter delta
+# differs from it by a positive multiple of 2^32 µs (within 60 s tolerance for
+# pre/post hook timing).
+matches_u32_wrap() {
+  local wrapped=$1 full=$2
+  awk -v w="$wrapped" -v f="$full" 'BEGIN {
+    mod = 4294967296
+    diff = f - w
+    if (diff <= 0) exit 1
+    k = int((diff / mod) + 0.5)
+    if (k < 1) exit 1
+    err = diff - (k * mod)
+    if (err < 0) err = -err
+    exit !(err <= 60000000)
+  }'
+}
+
 atomic_write() {
   local target=$1
   local dir tmp
@@ -182,21 +206,37 @@ if [[ $action == "post" ]]; then
     ac_plugged=1
   fi
 
-  # Compute S0ix residency only for s2idle suspends, rejecting 32-bit PMC counter
-  # wrap outliers where reported hardware sleep exceeds wall time by >5%.
+  # Compute S0ix residency only for s2idle suspends, rejecting counter wrap
+  # outliers (>105% of wall time) and recovering from 32-bit microsecond
+  # truncation (~71.58 min) in suspend_stats/last_hw_sleep using 64-bit
+  # pmc_core or cpuidle LPI deltas when they match wrapped + k*2^32 µs.
   s0ix_pct=""
   if [[ $pre_mode == "s2idle" ]]; then
+    pmc_delta_us=""
+    [[ -n $pre_pmc_us && -n $post_pmc_us ]] && pmc_delta_us=$(( post_pmc_us - pre_pmc_us ))
+    lpi_delta_us=""
+    [[ -n $pre_lpi_us && -n $post_lpi_us ]] && lpi_delta_us=$(( post_lpi_us - pre_lpi_us ))
+
     hw_us=""
-    for candidate in \
-      "${last_hw_sleep_us:-}" \
-      "$([[ -n $pre_pmc_us && -n $post_pmc_us ]] && printf '%s' "$(( post_pmc_us - pre_pmc_us ))")" \
-      "$([[ -n $pre_lpi_us && -n $post_lpi_us ]] && printf '%s' "$(( post_lpi_us - pre_lpi_us ))")"; do
-      [[ $candidate =~ ^[0-9]+$ ]] || continue
-      if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
-        hw_us=$candidate
-        break
+    if is_valid_hw_sleep "${last_hw_sleep_us:-}" "$wall_us"; then
+      hw_us=$last_hw_sleep_us
+      if (( wall_us >= 4294967296 && last_hw_sleep_us < 4294967296 )); then
+        if [[ -r $pmc_debug_path/slp_s0_residency_usec ]] &&
+          is_valid_hw_sleep "$pmc_delta_us" "$wall_us" &&
+          matches_u32_wrap "$last_hw_sleep_us" "$pmc_delta_us"; then
+          hw_us=$pmc_delta_us
+        elif (( last_hw_sleep_us > 0 )) && is_valid_hw_sleep "$lpi_delta_us" "$wall_us" && matches_u32_wrap "$last_hw_sleep_us" "$lpi_delta_us"; then
+          hw_us=$lpi_delta_us
+        fi
       fi
-    done
+    else
+      for candidate in "$pmc_delta_us" "$lpi_delta_us"; do
+        if is_valid_hw_sleep "$candidate" "$wall_us"; then
+          hw_us=$candidate
+          break
+        fi
+      done
+    fi
 
     if [[ -n $hw_us ]]; then
       s0ix_pct=$(awk -v hw="$hw_us" -v wall="$wall_us" 'BEGIN {
