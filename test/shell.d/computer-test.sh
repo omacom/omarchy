@@ -177,6 +177,21 @@ a11y.MAX_NODES = 6000
 hypr.windows = real_windows
 refs.unlink()
 
+# A web table cell is not a control unless it can be selected or focused; a cell repeating the name of
+# the button inside it folds into that button, in a listing and in a press by name.
+cells = Tree("frame", "Fake", Tree("table", "", Tree("table row", "", Tree("table cell", "Delete 1", Tree("push button", "Delete 1")))))
+a11y.Target = lambda w: fake_target(cells)
+listed = [e for _, _, e in a11y._list(fake_target(cells), 10)]
+assert [(e["role"], e["name"]) for e in listed] == [("push button", "Delete 1")], listed
+assert a11y._from_name("Delete 1", "fake", None)[1] is cells.children[0].children[0].children[0].children[0]
+items = Tree("frame", "Fake", Tree("list", "", Tree("list item", "Delete 1", Tree("push button", "Delete 1")), Tree("list item", "Keep")))
+a11y.Target = lambda w: fake_target(items)
+listed = [e for _, _, e in a11y._list(fake_target(items), 10)]
+assert [(e["n"], e["role"], e["name"]) for e in listed] == [(1, "push button", "Delete 1"), (2, "list item", "Keep")], listed
+assert a11y._from_name("Delete 1", "fake", None)[1] is items.children[0].children[0].children[0]
+from omarchy_computer import text
+assert text.control({"n": 3, "role": "button", "name": "Delete", "row": "Alice|Open|Delete"}) == '3 button "Delete" in "Alice"'
+
 # A row with no name is recorded by the text inside it, however deep, so swapped rows are noticed.
 def row(who):
   return Tree("table row", "", Tree("table cell", ""), Tree("table cell", "", Tree("static", who)), Tree("push button", "Delete"))

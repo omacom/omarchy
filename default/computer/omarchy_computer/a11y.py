@@ -138,6 +138,10 @@ class Target:
     if app is None:
       raise NotFound(f"{window['class'] or window['address']} is not on the accessibility bus. {_hint(window)}")
     self.app = app
+    # Keep what each node reports for the life of this command: a walk asks the same node for its
+    # role, name and states several times, and over D-Bus that repeat is most of a listing's time.
+    Atspi = atspi()
+    _safe(lambda: app.set_cache_mask(Atspi.Cache.ALL))
     siblings = sum(1 for c in hypr.clients() if c.get("pid") == window["pid"])
     self.frame_index, self.frame = _frame_for(app, window, siblings)
     if self.frame is None:
@@ -313,6 +317,11 @@ def _is_control(node, role: str) -> bool:
     return True
   if role in NOT_CONTROLS:
     return False
+  # A web page's table cell carries a default action whether or not anything happens: only a cell
+  # that can be selected or focused, as in a file list, is something to press.
+  if role == "table cell" and not (states is not None and (
+      states.contains(Atspi.StateType.SELECTABLE) or states.contains(Atspi.StateType.FOCUSABLE))):
+    return False
   if "Action" in _interfaces(node) and (_safe(node.get_name) or "").strip():
     return (_safe(lambda: Atspi.Action.get_n_actions(node), 0) or 0) > 0
   return False
@@ -322,23 +331,37 @@ def _refs_file():
   return capture.runtime_dir() / "controls.json"
 
 
-def _list(target: Target, limit: int):
+def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
   found = []
-  for path, node, role, trail in target.walk(trails=True):
-    if not path or not _is_control(node, role):
+  wanted = find.casefold() if find else None
+  for path, node, node_role, trail in target.walk(trails=True):
+    if not path or not _is_control(node, node_role):
       continue
-    element = _describe(target, node, role, len(found) + 1)
+    element = _describe(target, node, node_role)
     if not element["name"] and "value" not in element:
       continue
+    # A cell or item that only repeats the name of a control inside it is the same thing listed
+    # twice, and a press by that name would be ambiguous: keep the control.
+    found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
+    if role and node_role != role:
+      continue
+    if wanted and wanted not in element["name"].casefold() and wanted not in str(element.get("value", "")).casefold():
+      continue
+    row = next((t.split(":", 1)[1] for t in reversed(trail) if t.split(":", 1)[1]), "")
+    if row and row != element["name"]:
+      element["row"] = row
     found.append((path, trail, element))
-    if len(found) >= limit:
+    if len(found) > limit:  # one spare, in case the next control folds the last one away
       break
+  found = found[:limit]
+  for n, (_, _, element) in enumerate(found, 1):
+    found[n - 1] = (found[n - 1][0], found[n - 1][1], {"n": n, **element})
   return found
 
 
-def controls(window: str | None = None, limit: int = 150) -> dict:
+def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
   target = Target(hypr.find(window))
-  found = _list(target, limit)
+  found = _list(target, limit, find, role)
   refs = _refs_file()
   partial = refs.with_name(f".controls.{os.getpid()}.json")
   partial.write_text(json.dumps({
@@ -353,7 +376,7 @@ def controls(window: str | None = None, limit: int = 150) -> dict:
   elif not target.complete:
     result["truncated"] = "The window is too large to list whole; these are the controls found first"
   if not found:
-    result["hint"] = _hint(target.window)
+    result["hint"] = f'No control matches "{find or role}"' if find or role else _hint(target.window)
   return result
 
 
@@ -414,9 +437,12 @@ def _from_name(name: str, window: str | None, role: str | None):
       continue
     kind = "exact" if label == wanted else "prefix" if label.startswith(wanted) else "partial" if wanted in label else None
     if kind:
-      matches[kind].append((node, node_role))
+      for tier in matches.values():  # a cell repeating its control's name is that control, as in a listing
+        tier[:] = [m for m in tier if not (m[2] == path[: len(m[2])] and m[3] == label)]
+      matches[kind].append((node, node_role, path, label))
   # Act only on what the name clearly means: an exact name, or the one control a name of three or
   # more letters begins. Anything looser is a guess, so it lists the candidates instead.
+  matches = {kind: [m[:2] for m in tier] for kind, tier in matches.items()}
   if target.complete and len(matches["exact"]) == 1:
     return target, *matches["exact"][0]
   if target.complete and not matches["exact"] and len(matches["prefix"]) == 1 and len(wanted) >= 3:
@@ -466,7 +492,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       else:
         keyboard.send(["ctrl+a", "BackSpace"], None, target.window)
       time.sleep(0.15)  # let the app take the keys before reading the field back
-    filled = _describe(target, node, node_role)
+    filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
       return {"filled": filled, "via": via, "note": "The field publishes no text to check the fill by; confirm it with a screenshot."}
     count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
@@ -491,18 +517,24 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     index = names.index(usable[0])
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
       time.sleep(0.05)
-      return {"pressed": _safe(lambda: _describe(target, node, node_role), before), "via": f"action:{names[index]}"}
+      return {"pressed": _safe(lambda: _describe(target, _fresh(node), node_role), before), "via": f"action:{names[index]}"}
 
   _pointer_click(target, before, "is selected by a click" if item else "has no press action")
   time.sleep(0.05)
-  return {"pressed": _safe(lambda: _describe(target, node, node_role), before), "via": "pointer"}
+  return {"pressed": _safe(lambda: _describe(target, _fresh(node), node_role), before), "via": "pointer"}
+
+
+def _fresh(node):
+  """The node with its cached properties dropped, for reading it again after acting on it."""
+  _safe(lambda: node.clear_cache())
+  return node
 
 
 def _await_focus(node, name: str) -> None:
   """Wait for the clicked field to take keyboard focus, so select-all and typing cannot land elsewhere."""
   deadline = time.monotonic() + 1.0
   while True:
-    states = _safe(node.get_state_set)
+    states = _safe(_fresh(node).get_state_set)
     if states is not None and states.contains(atspi().StateType.FOCUSED):
       return
     if time.monotonic() >= deadline:

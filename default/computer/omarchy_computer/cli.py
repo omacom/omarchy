@@ -1,4 +1,5 @@
-"""The `omarchy computer <verb>` commands: JSON on stdout, a reason on stderr, and an exit status.
+"""The `omarchy computer <verb>` commands: short lines on stdout (JSON with --json), a reason on stderr,
+and an exit status.
 
 Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one thing) matched.
 """
@@ -56,7 +57,10 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--out")
   elif verb == "controls":
     p.add_argument("--window", help=window_help)
+    p.add_argument("--find", help="only controls whose name or value contains this")
+    p.add_argument("--role", help="only controls with this role, such as button")
     p.add_argument("--limit", type=_bounded(1, 6000), default=150)
+    p.add_argument("--boxes", action="store_true", help="add each control's center in desktop coordinates")
   elif verb == "press":
     p.add_argument("control", help="a control's number from `controls`, or its name")
     p.add_argument("--window", help=window_help)
@@ -107,7 +111,9 @@ def run(verb: str, argv: list):
   if verb in ("controls", "press", "read"):
     from . import a11y
     if verb == "controls":
-      return a11y.controls(a.window, a.limit)
+      result = a11y.controls(a.window, a.limit, a.find, a.role)
+      result["boxes"] = a.boxes
+      return result
     if verb == "read":
       return a11y.read(a.window, a.limit)
     return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text))
@@ -137,15 +143,26 @@ def main(argv: list) -> int:
   # A region at negative coordinates starts with "-", which argparse would take for a flag.
   rest = [f"--region={rest[i + 1]}" if a == "--region" and i + 1 < len(rest) and rest[i + 1][:1] == "-" else a
           for i, a in enumerate(rest) if not (i and rest[i - 1] == "--region" and a[:1] == "-")]
+  as_json = "--json" in rest
+  rest = [a for a in rest if a != "--json"]
   try:
     result = run(verb, rest)
-    indent = 2 if sys.stdout.isatty() else None
-    print(json.dumps(result, ensure_ascii=False, indent=indent, separators=None if indent else (",", ":")))
+    if as_json:
+      result.pop("boxes", None)
+      indent = 2 if sys.stdout.isatty() else None
+      print(json.dumps(result, ensure_ascii=False, indent=indent, separators=None if indent else (",", ":")))
+    else:
+      from .text import render
+      print(render(verb, result))
   except ComputerError as e:
     print(str(e), file=sys.stderr)
     shown = {k: v for k, v in e.details.items() if k != "absent"}  # absent only steers a numbered press
     if shown:
-      print(json.dumps(shown, ensure_ascii=False), file=sys.stderr)
+      if as_json:
+        print(json.dumps(shown, ensure_ascii=False), file=sys.stderr)
+      else:
+        from .text import candidates
+        print(candidates(shown), file=sys.stderr)
     return e.code
   except KeyboardInterrupt:
     return 130

@@ -1,0 +1,97 @@
+"""The default output: a few short lines a model reads at a glance, instead of JSON it pays for in tokens."""
+
+import json
+
+
+def _q(text) -> str:
+  return json.dumps(str(text), ensure_ascii=False)
+
+
+def control(e: dict, boxes: bool = False, row: bool = True) -> str:
+  parts = [str(e["n"])] if "n" in e else []
+  parts += [e["role"], _q(e["name"])]
+  if "value" in e:
+    parts.append(f"= {_q(e['value'])}")
+  if row and e.get("row"):
+    parts.append(f"in {_q(e['row'].split('|')[0])}")
+  if e.get("states"):
+    parts.append(f"[{' '.join(e['states'])}]")
+  if boxes and e.get("center"):
+    parts.append(f"@{e['center']['x']},{e['center']['y']}")
+  return " ".join(parts)
+
+
+def window(w: dict) -> str:
+  flags = [f for f in ("focused", "floating", "fullscreen", "pinned") if w.get(f)]
+  if not w.get("visible", True):
+    flags.append("hidden")
+  line = f"{w['address']} {w['class']} {_q(w['title'])} {w['width']}x{w['height']} at {w['x']},{w['y']} workspace {w['workspace']}"
+  return line + (f" [{' '.join(flags)}]" if flags else "")
+
+
+def _notes(result: dict) -> list:
+  return [result[k] for k in ("truncated", "note", "hint") if result.get(k)]
+
+
+def render(verb: str, result: dict) -> str:
+  if verb == "windows":
+    lines = [f"monitor {m['name']} {m['width']}x{m['height']} at {m['x']},{m['y']} scale {m['scale']} workspace {m['workspace']}"
+             + (" [focused]" if m.get("focused") else "") for m in result["monitors"]]
+    lines += [window(w) for w in result["windows"]]
+    cursor = result.get("cursor") or {}
+    if cursor.get("x") is not None:
+      lines.append(f"cursor {cursor['x']},{cursor['y']}")
+    return "\n".join(lines)
+  if verb == "controls":
+    w = result["window"]
+    # A row only tells apart controls that share a name, such as a Delete on every line.
+    names = {}
+    for e in result["controls"]:
+      names[(e["role"], e["name"])] = names.get((e["role"], e["name"]), 0) + 1
+    lines = [f"{w['class']} {_q(w['title'])}"] + [
+      control(e, result.get("boxes"), names[(e["role"], e["name"])] > 1) for e in result["controls"]]
+    return "\n".join(lines + _notes(result))
+  if verb == "read":
+    return "\n".join([result["text"]] + _notes(result))
+  if verb == "press":
+    done = "filled" if "filled" in result else "pressed"
+    return "\n".join([f"{done} {control(result[done])} via {result['via']}"] + _notes(result))
+  if verb == "screenshot":
+    image = result["image"]
+    line = (f"{result['path']} {image['width']}x{image['height']} showing {result['width']}x{result['height']}"
+            f" at {result['x']},{result['y']} (scale {result['scale']})")
+    return "\n".join([line] + _notes(result))
+  if verb in ("key", "type"):
+    said = []
+    if result.get("keys"):
+      said.append("sent " + " ".join(result["keys"]))
+    if result.get("typed"):
+      said.append(f"typed {result['typed']} characters")
+    return "; ".join(said) or "done"
+  for done in ("clicked", "moved", "scrolled", "dragged"):
+    if done in result:
+      d = result[done]
+      if done == "dragged":
+        return f"dragged {d['from']['x']:g},{d['from']['y']:g} to {d['to']['x']:g},{d['to']['y']:g}"
+      if done == "scrolled":
+        at = f" at {d['x']:g},{d['y']:g}" if d.get("x") is not None else ""
+        return f"scrolled {d['notches']}{' horizontally' if d['horizontal'] else ''}{at}"
+      extra = f" {d['button']}" if d.get("button", "left") != "left" else ""
+      extra += " twice" if d.get("count") == 2 else ""
+      return f"{done} {d['x']:g},{d['y']:g}{extra}"
+  return json.dumps(result, ensure_ascii=False)
+
+
+def candidates(details: dict) -> str:
+  lines = []
+  for c in details.get("candidates", []):
+    if isinstance(c, dict) and "role" in c:
+      lines.append("  " + control(c))
+    elif isinstance(c, dict) and "address" in c:
+      lines.append(f"  {c['address']} {c.get('class', '')} {_q(c.get('title', ''))}")
+    else:
+      lines.append(f"  {c}")
+  rest = {k: v for k, v in details.items() if k != "candidates"}
+  if rest:
+    lines.append(json.dumps(rest, ensure_ascii=False))
+  return "\n".join(lines)
