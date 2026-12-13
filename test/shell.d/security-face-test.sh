@@ -10,7 +10,10 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 # The gate reads names the kernel publishes, so a fixture directory stands in
 # for sysfs. "virtual" (v4l2loopback) and "virtio" contain the letters of "ir"
-# and must not read as an infrared camera.
+# and must not read as an infrared camera. Pointing the module override at
+# nothing keeps the answer to the camera alone on a machine that has a face
+# stack installed.
+export OMARCHY_FACE_PAM_MODULE="$test_tmp/no-such-module"
 gate_face() {
   local name="$1"
   mkdir -p "$test_tmp/video0"
@@ -27,6 +30,19 @@ for name in "HD Pro Webcam C920" "Integrated_Webcam_FHD: Integrat" "virtual" "vi
   fi
 done
 pass "the face gate accepts infrared cameras and nothing else"
+
+# A machine where the face stack is installed and its module is present is a
+# machine that can authenticate, whatever its camera is called: the row has to
+# reach someone who already set this up by hand.
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/howdy"
+chmod +x "$test_tmp/howdy"
+: >"$test_tmp/pam_howdy.so"
+export OMARCHY_FACE_PAM_MODULE="$test_tmp/pam_howdy.so"
+printf 'Integrated_Webcam_FHD: Integrat\n' >"$test_tmp/video0/name"
+PATH="$test_tmp:$PATH" OMARCHY_VIDEO4LINUX_PATH="$test_tmp" omarchy-hw-face ||
+  fail "an installed face stack with its PAM module passes the gate on a visible-light camera"
+rm -f "$test_tmp/howdy"
+pass "an installed face stack passes the gate without an infrared camera"
 
 # The PAM file is what the lock screen runs, so its exact contents matter: a
 # `required` line would demand a face on top of whatever else is in the stack,
@@ -46,6 +62,17 @@ if grep -F 'required' <<<"$printed" >/dev/null; then
 fi
 pass "print-pam writes a sufficient pam_python stack"
 
+# Current howdy builds ship a native module instead, and it takes no argument:
+# sending it through pam_python would need a shim that is not there.
+native="$test_tmp/pam_howdy.so"
+native_printed=$(OMARCHY_FACE_PAM_MODULE="$native" omarchy security-face print-pam)
+grep -Fxq "auth       sufficient                  $native" <<<"$native_printed" ||
+  fail "print-pam wires a native pam_howdy.so directly"
+if grep -F 'pam_python' <<<"$native_printed" >/dev/null; then
+  fail "a native module must not be passed through pam_python.so"
+fi
+pass "print-pam writes a native module directly"
+
 # A missing module is the one case that must not write anything: a stanza
 # pointing at a file that is not there breaks the lock screen for every login.
 # Reach that branch the way a machine would: an infrared camera, a face command
@@ -62,7 +89,7 @@ if omarchy security-face print-pam >/dev/null 2>&1; then
   fail "a missing pam.py is refused rather than written into PAM"
 fi
 [[ ! -e $pam_file ]] || fail "a missing pam.py leaves no PAM file behind"
-grep -Fq 'PAM module (pam.py) was not found' <<<"$(omarchy security-face status)" ||
+grep -Fq 'PAM module was not found' <<<"$(omarchy security-face status)" ||
   fail "status names the missing PAM module"
 pass "a missing pam.py is reported and writes nothing"
 
