@@ -29,10 +29,26 @@ BarWidget {
     }
   }
 
+  readonly property var webAppEntries: {
+    try {
+      var apps = DesktopEntries && DesktopEntries.applications ? DesktopEntries.applications.values : []
+      var values = apps || []
+      var out = []
+      for (var i = 0; i < values.length; i++) {
+        var entry = values[i]
+        if (entry && String(entry.startupClass || "").indexOf("chrome-") === 0)
+          out.push({ id: entry.id, startupClass: entry.startupClass })
+      }
+      return out
+    } catch (e) {
+      return []
+    }
+  }
+
   readonly property string rawAppId: toplevel ? String(toplevel.appId || "") : ""
   readonly property string rawTitle: toplevel ? String(toplevel.title || "") : ""
 
-  readonly property string appName: toplevel ? ActiveWindowModel.resolveAppName(rawAppId, DesktopEntries, terminalEntries) : ""
+  readonly property string appName: toplevel ? ActiveWindowModel.resolveAppName(rawAppId, DesktopEntries, terminalEntries, webAppEntries) : ""
   readonly property string mode: String(setting("mode", "appName"))
   readonly property string displayText: ActiveWindowModel.labelText(mode, appName, rawTitle)
   readonly property int maxLabelWidth: Number(setting("maxWidth", 280))

@@ -47,6 +47,23 @@ assertEqual(model.resolveAppName('org.telegram.desktop', mockEntries, []), 'Tele
 assertEqual(model.resolveAppName('chromium-browser', mockEntries, []), 'Chromium', 'finds browser entry')
 assertEqual(model.resolveAppName('org.gnome.Nautilus', mockEntries, []), 'Files', 'resolves reverse DNS by last segment')
 assertEqual(model.resolveAppName('org.omarchy.nvim', mockEntries, mockTerminalEntries), 'Neovim', 'resolves terminal app via claiming entry')
+const webEntries = {
+  byId: id => id === 'HEY' ? { name: 'HEY' } : null,
+  heuristicLookup: () => null
+}
+const webAppEntries = [{ id: 'HEY', startupClass: 'chrome-app.hey.com__-Default' }]
+assertEqual(model.resolveAppName('chrome-app.hey.com__messages_new-Default', webEntries, [], webAppEntries), 'HEY', 'names a window opened further into a web app after that app')
+
+// omarchy-tui-install gives every tiled TUI the same app id, so it names none of them.
+const tuiEntries = {
+  byId: id => ({ lazydocker: { name: 'Lazydocker' }, btop: { name: 'Btop' } })[id] || null,
+  heuristicLookup: () => null
+}
+const lazydocker = { id: 'lazydocker', execString: 'xdg-terminal-exec --app-id=TUI.tile -e lazydocker' }
+const btop = { id: 'btop', execString: 'xdg-terminal-exec --app-id=TUI.tile -e btop' }
+assertEqual(model.resolveAppName('TUI.tile', tuiEntries, [lazydocker]), 'Lazydocker', 'names a TUI whose app id only its launcher passes')
+assertEqual(model.resolveAppName('TUI.tile', tuiEntries, [lazydocker, btop]), '', 'leaves a TUI app id shared by several launchers to the window title')
+
 assertEqual(model.resolveAppName('unknown-app', mockEntries, []), 'Unknown App', 'falls back to formatted name when entry not found')
 assertEqual(model.resolveAppName('', mockEntries, []), '', 'empty appId returns empty string')
 
