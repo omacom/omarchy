@@ -244,6 +244,45 @@ browser_policy_firefox_disable_app_update() {
   browser_policy_firefox_enable "$1" DisableAppUpdate
 }
 
+# Drop the preferences Omarchy used to ship inside the distribution policy,
+# now that they live in omarchy.js. Entries an administrator added or
+# overrode (a different value, or a locked status) stay untouched, as does
+# the file entirely when it holds none of the shipped defaults.
+browser_policy_firefox_strip_policy_preferences() {
+  local file=$1/policies.json
+  local defaults='{"apz.overscroll.enabled":true,"media.ffmpeg.vaapi.enabled":true,"media.hardware-video-decoding.force-enabled":true,"widget.disable-swipe-tracker":false,"widget.wayland.fractional-scale.enabled":true}'
+  local tmp
+  local status=0
+
+  browser_policy_firefox_policy_file_ok "$file" || return 0
+
+  tmp=$(mktemp) || return 1
+  if jq --argjson defaults "$defaults" '
+    if (.policies.Preferences | type) == "object" then
+      .policies.Preferences |= with_entries(
+        select(.key as $key | (($defaults | has($key)) and (try .value.Value catch null) == $defaults[$key] and (try .value.Status catch null) == "default") | not)
+      )
+      | if .policies.Preferences == {} then del(.policies.Preferences) else . end
+    else . end
+  ' "$file" >"$tmp" 2>/dev/null; then
+    if ! cmp -s <(jq -S . "$file" 2>/dev/null) <(jq -S . "$tmp"); then
+      as_root install -m 644 -o root -g root -T "$tmp" "$file" || status=1
+    fi
+  fi
+  rm -f "$tmp"
+  return $status
+}
+
+browser_policy_install_firefox_preferences() {
+  local distribution_dir=$1
+  local preferences=${2:-$OMARCHY_PATH/default/firefox/omarchy.js}
+  local prefs_dir="$(dirname -- "$distribution_dir")/browser/defaults/preferences"
+
+  browser_policy_setup_parent "$prefs_dir"
+  browser_policy_purge_dir "$prefs_dir"
+  as_root install -m 644 -o root -g root -T "$preferences" "$prefs_dir/omarchy.js"
+}
+
 browser_policy_setup_firefox_distribution() {
   local distribution_dir=$1
   local policies=${2:-$OMARCHY_PATH/default/firefox/policies.json}
@@ -251,4 +290,5 @@ browser_policy_setup_firefox_distribution() {
   browser_policy_setup_parent "$distribution_dir"
   browser_policy_purge_dir "$distribution_dir"
   browser_policy_install_firefox_policies "$distribution_dir" "$policies"
+  browser_policy_install_firefox_preferences "$distribution_dir"
 }

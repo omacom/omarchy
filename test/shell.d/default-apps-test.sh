@@ -273,6 +273,10 @@ grep -Fxq 'sudo:find /usr/lib/firefox/distribution -mindepth 1 -maxdepth 1 ! -us
   fail "Firefox browser installer drops non-root files from its distribution directory"
 grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json /usr/lib/firefox/distribution/policies.json" "$setup_log" ||
   fail "Firefox browser installer copies policies.json without following a destination symlink"
+grep -Fxq 'sudo:install -d -m 0755 -o root -g root /usr/lib/firefox/browser/defaults/preferences' "$setup_log" ||
+  fail "Firefox browser installer creates its preferences directory"
+grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/omarchy.js /usr/lib/firefox/browser/defaults/preferences/omarchy.js" "$setup_log" ||
+  fail "Firefox browser installer copies omarchy.js preferences"
 [[ -e $installed_dir/firefox ]] || fail "Firefox browser installer marks firefox installed"
 pass "Firefox browser installer restores the complete Omarchy setup"
 
@@ -288,6 +292,10 @@ grep -Fxq 'sudo:find /opt/zen-browser/distribution -mindepth 1 -maxdepth 1 ! -us
   fail "Zen browser installer drops non-root files from its distribution directory"
 grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies.json /opt/zen-browser/distribution/policies.json" "$setup_log" ||
   fail "Zen browser installer copies policies.json without following a destination symlink"
+grep -Fxq 'sudo:install -d -m 0755 -o root -g root /opt/zen-browser/browser/defaults/preferences' "$setup_log" ||
+  fail "Zen browser installer creates its preferences directory"
+grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/omarchy.js /opt/zen-browser/browser/defaults/preferences/omarchy.js" "$setup_log" ||
+  fail "Zen browser installer copies omarchy.js preferences"
 [[ -e $installed_dir/zen-browser ]] || fail "Zen browser installer marks zen-browser installed"
 pass "Zen browser installer restores the complete Omarchy setup"
 
