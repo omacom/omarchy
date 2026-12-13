@@ -77,7 +77,7 @@ Item {
           "omarchy-security-fingerprint --terminal"])
       } else {
         // What the commands said, at the end, where the error is.
-        Util.execArgv(["setsid", "uwsm-app", "--", "xdg-terminal-exec", "--app-id=org.omarchy.terminal",
+        Util.execArgv(["setsid", "omarchy-launch-app", "--", "xdg-terminal-exec", "--app-id=org.omarchy.terminal",
           "--title=Omarchy", "-e", "less", "+G", logPath])
       }
       // Dismissing resets the failure this handler is answering, so let the

@@ -58,12 +58,6 @@ if o.tiny() then
   -- included.
   function o.exec_on_start() end
 
-  -- Launch directly into a systemd scope instead of uwsm-app, which starts
-  -- wayland-wm-app-daemon (~17 MiB of Python) and leaves it resident.
-  function o.launch(command)
-    return "systemd-run --user --scope --slice=app-graphical.slice --collect --quiet --same-dir -- " .. command
-  end
-
   hl.config({
     xwayland = {
       enabled = false,
@@ -76,7 +70,7 @@ if o.tiny() then
   })
 
   hl.on("hyprland.start", function()
-    hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+    hl.exec_cmd("omarchy-system-session finalize")
     hl.exec_cmd("omarchy-provision-next-boot")
     hl.exec_cmd("omarchy-theme-set-tiny")
     hl.exec_cmd(o.launch("omarchy-tiny-status"))

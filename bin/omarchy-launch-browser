@@ -26,7 +26,7 @@ for data_dir in "${data_dirs[@]}"; do
   break
 done
 
-# Handing an empty command to uwsm-app surfaces as "Command not found: \"\"",
+# Handing an empty command to omarchy-launch-app surfaces as "Command not found: \"\"",
 # which fails a keybinding silently. Say what is missing and how to fix it.
 if [[ -z $browser_exec ]]; then
   echo "omarchy-launch-browser: no default browser found; set one with 'omarchy default browser <browser>'" >&2
@@ -72,7 +72,7 @@ done
 if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
   systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
     --property=StandardOutput=null --property=StandardError=null \
-    uwsm-app -- "$browser_exec" "${launch_args[@]}"
+    omarchy-launch-app -- "$browser_exec" "${launch_args[@]}"
 fi
 
 url=""
