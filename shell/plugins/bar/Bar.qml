@@ -2867,6 +2867,8 @@ Item {
     }
 
     onDoubleClicked: function(mouse) {
+      // A double-click propagated by a widget did not press this area.
+      if (!gestureArea.pressed) return
       if (suppressClick) {
         suppressClick = false
         return
@@ -3487,9 +3489,6 @@ Item {
         hold(null)
         root.clearBarDrag()
       }
-
-      // A double-click on a widget stays with it; only empty bar space cycles the background.
-      onDoubleClicked: function(mouse) { mouse.accepted = true }
 
       onClicked: function(mouse) {
         if (suppressClick) {
