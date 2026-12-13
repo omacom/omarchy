@@ -55,7 +55,7 @@ Leave the two parts marked THE FRAME alone apart from ACTIONS, the camera, the l
 
 **The rule every game keeps: the player can always get back to Game Vibes.** `Esc` on the title and end screens and `Q` on the pause screen go back to the list, and `Esc` pauses a round, so there's a way out from anywhere, mid-round included. Never take `Esc`, `P` or `Q` for something else, never keep `Esc` from reaching the frame (a game may use it first to drop a held piece, as long as the next press pauses), and keep the pause screen's line that says `Q` goes back. A game copied from before this rule gets the frame's `leave` action and that line.
 
-**Save in-progress state when the game benefits from it.** When `!FIXED_SEED`, restore saved progress inside `reset()`, save it with `saved.set('state', ...)` after a move, turn, or checkpoint, and call `saved.remove('state')` before `endRound(...)` or before starting a fresh run. For short arcade rounds, the frame's best score is enough.
+**Save in-progress state when the game benefits from it.** When `!FIXED_SEED`, restore saved progress inside `reset()`, save it with `saved.set('state', ...)` after a move, turn, or checkpoint, and call `saved.remove('state')` before `endRound(...)` or before starting a fresh run. In an older copy, keep the existing round save key, use equivalent helpers, and bring any missing `saved` methods or seed detection over from `template.html`. For short arcade rounds, the frame's best score is enough.
 
 ## 3. Make it good
 
