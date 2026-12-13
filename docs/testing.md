@@ -127,11 +127,12 @@ imports them directly and ignores the guard; Node loads them as CommonJS. That
 dual citizenship is what makes the shell's model logic unit-testable without a
 compositor.
 
-`run_node_test` is the bridge: it prepends a JS prelude to a heredoc and pipes
-the result into `node`. The prelude mirrors the bash assertion protocol
-(`pass`, `fail`, `assert`, `assertEqual`, `assertDeepEqual` — same
-`ok`/`not ok` lines, same exit-on-first-failure) and provides `root` (from the
-exported `ROOT`), `path`, and `requireFromRoot(relativePath)`:
+`run_node_test` is the bridge: it prepends a JS prelude to a heredoc, writes
+the result to a temporary file, and runs that file with `node`. The prelude
+mirrors the bash assertion protocol (`pass`, `fail`, `assert`, `assertEqual`,
+`assertDeepEqual` — same `ok`/`not ok` lines, same exit-on-first-failure) and
+provides `root` (from the exported `ROOT`), `path`, and
+`requireFromRoot(relativePath)`:
 
 ```bash
 run_node_test <<'JS'
