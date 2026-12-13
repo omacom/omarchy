@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House Media Remote</title>
+<style>
+body{background:#13272e;color:#edf6f4;font:24px Prelude,Arial,sans-serif;margin:0;padding:24px 32px}
+h1{font-size:36px;margin:0 0 22px}h2{font-size:26px;margin:22px 0 8px}
+button,select{font:inherit;color:#edf6f4;background:#24434c;border:1px solid #58847e;border-radius:7px;padding:11px 17px;margin:4px 7px 4px 0}
+button:active{background:#396b62}button:disabled{color:#8bafaa}select{max-width:95%}
+#playing{margin:16px 0 8px;font-size:27px;word-wrap:break-word}#message{font-size:20px;color:#b4d8d1;min-height:24px}
+#pad{max-width:550px}#pad button{min-width:100px}
+</style></head><body>
+<h1>House Media Remote</h1>
+<label for="players">Play on </label><select id="players"></select><button id="refresh">Refresh</button>
+<p id="playing"></p><div id="transport"></div>
+<section id="sourceSection"><h2>Apps and inputs</h2><div id="shortcuts"></div><select aria-label="Apps and inputs" id="sources"></select></section>
+<section id="padSection"><h2>TV remote</h2><div id="pad"></div></section>
+<p id="message" role="status"></p>
+<script src="pairing.js"></script><script src="remote.js"></script></body></html>

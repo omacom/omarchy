@@ -16,4 +16,6 @@ The target was a tablet that somebody else in the house could pick up while I ke
 
 12. **Package the work for other builders.** The public project lives in the existing PowerEdge fork and credits the upstream components. Graft and Archify provide local code lookup and architecture validation. The project-local coder/reviewer workflow keeps hardware observations, simulated input, and visual evidence distinct. [Contributor workflow](AGENTS.md)
 
+13. **Extract the home media controls.** The optional [House Remote companion](house-remote/README.md) moves player IDs and provider configuration into local settings. The HTTP bridge binds loopback and expects a trusted HTTPS reverse proxy for the tablet. The local Home Assistant token stays on the server. Mock tests covered credential rejection, allowed players and actions, and the SDK packaged the app with a throwaway device key. The existing household installation remained in use during these tests.
+
 The [installation guide](README.md) gives the reproducible commands. Shareable code and capture files exclude pairing keys, tailnet identities, API credentials, room inventory and account configuration.

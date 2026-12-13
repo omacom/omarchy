@@ -7,8 +7,14 @@ var pending = "";
 var replied = false;
 var apps = {
     "launch-desktop": "com.codex.touchpad.opendisplay",
-    "launch-house": "local.t410.houseremote"
+    "launch-house": "org.touchpadomarchy.houseremote"
 };
+
+// An existing household installation can keep its own paired House Remote card.
+try {
+    var installed = "/media/cryptofs/apps/usr/palm/applications/local.t410.houseremote/appinfo.json";
+    if (fs.statSync(installed).isFile()) apps["launch-house"] = "local.t410.houseremote";
+} catch (ignored) {}
 
 function reply(result) {
     if (replied) return;

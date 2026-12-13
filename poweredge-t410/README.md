@@ -33,3 +33,7 @@ Tested on a PowerEdge T410 with BIOS 1.14.0 and Omarchy kernel 7.3.6-11. Dell pu
 The dashboard reports physical disk SMART status. RAID virtual-disk state, rebuild progress and cache battery health require separate controller telemetry.
 
 To remove the setup, disable the timer with `sudo systemctl disable --now t410-home-health.timer`, stop the service and remove its installed files. Remove the added Home Assistant entries and files, then validate and restart Home Assistant.
+
+## HP TouchPad desktop and media remote
+
+The Wi-Fi HP TouchPad can use a separate Omarchy desktop on the T410, decode the desktop stream locally, and control configured Home Assistant media players. The companion includes USB pairing, LAN and optional Tailscale transport, and hardware verification. [TouchPad Omarchy setup](touchpad-omarchy/README.md) · [House Remote setup](touchpad-omarchy/house-remote/README.md)

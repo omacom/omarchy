@@ -52,7 +52,7 @@ The optional setup records the tablet’s tailnet IPv4 address in the host confi
 
 ## Manage the actual tablet over Wi-Fi
 
-Run `./setup-control` once from the host with the paired tablet on USB. It creates a separate operator certificate and installs a management service on the tablet. After setup, the server can check the tablet and launch either app over Wi-Fi. The **House Remote** action requires that separate, locally provisioned app. The TouchPad must have power and a working network connection.
+Run `./setup-control` once from the host with the paired tablet on USB. It creates a separate operator certificate and installs a management service on the tablet. After setup, the server can check the tablet and launch either app over Wi-Fi. The **House Remote** action opens the existing household app or the separately provisioned [portable companion](house-remote/README.md). The TouchPad must have power and a working network connection.
 
 ```bash
 sudo touchpad-omarchy-ctl status

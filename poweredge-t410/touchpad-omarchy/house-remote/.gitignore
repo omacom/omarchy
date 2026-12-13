@@ -1,0 +1,6 @@
+__pycache__/
+*.ipk
+pairing.js
+device-key
+ha-token
+config.json

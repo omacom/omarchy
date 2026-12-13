@@ -11,8 +11,8 @@ import time
 CONFIG = Path("/etc/touchpad-omarchy")
 PORT = 49756
 APPS = {
-    "launch-desktop": "com.codex.touchpad.opendisplay",
-    "launch-house": "local.t410.houseremote",
+    "launch-desktop": ("com.codex.touchpad.opendisplay",),
+    "launch-house": ("local.t410.houseremote", "org.touchpadomarchy.houseremote"),
 }
 
 
@@ -55,7 +55,7 @@ def receive(sock, command):
                 or type(result.get("receiverRunning")) is not bool
                 or type(result.get("decoderRunning")) is not bool):
             raise ValueError("invalid tablet status")
-    elif result.get("app") != APPS[command]:
+    elif result.get("app") not in APPS[command]:
         raise ValueError("tablet acknowledged a different application")
     return result
 
