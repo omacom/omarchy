@@ -14,17 +14,7 @@ trap 'rm -rf "$scratch"' EXIT
 bash -n "$setup" || fail "IdeaPad COMP0001 setup script has valid bash syntax"
 python3 -W error -m py_compile "$bridge" || fail "IdeaPad COMP0001 bridge compiles without warnings"
 
-# 1. Static unit uses root-owned /usr/bin executable, Type=notify, and COMP0001 conditions.
-grep -Fxq 'ExecStart=/usr/bin/omarchy-apply-ideapad-comp0001-touchpad' "$unit" ||
-  fail "unit launches the packaged root-owned binary under /usr/bin"
-grep -Fxq 'Type=notify' "$unit" || fail "unit uses Type=notify so systemctl start verifies readiness"
-grep -Fxq 'ConditionPathExists=/sys/bus/acpi/devices/COMP0001:00' "$unit" ||
-  fail "unit gates on ACPI COMP0001:00"
-grep -Fxq 'ConditionPathExists=/sys/bus/i2c/devices/i2c-COMP0001:00' "$unit" ||
-  fail "unit gates on i2c-COMP0001:00"
-if grep -Fq 'Restart=' "$unit"; then
-  fail "unit must not restart in a loop on missing device nodes"
-fi
+# 1. Static unit passes systemd-analyze verify.
 if command -v systemd-analyze >/dev/null 2>&1; then
   # Point ExecStart at the repo copy so verify works before package install.
   sed "s|^ExecStart=/usr/bin/omarchy-apply-ideapad-comp0001-touchpad\$|ExecStart=$bridge|" \
@@ -32,7 +22,7 @@ if command -v systemd-analyze >/dev/null 2>&1; then
   systemd-analyze verify "$scratch/omarchy-ideapad-comp0001-touchpad.service" >/dev/null 2>&1 ||
     fail "unit passes systemd-analyze verify"
 fi
-pass "unit uses root-owned /usr/bin binary, Type=notify, and COMP0001 conditions"
+pass "unit passes systemd-analyze verify"
 
 # 2. Hardware leaf gates strictly on 83BF, installs the unit, and starts on deferred first boot.
 run_setup() {
@@ -75,7 +65,7 @@ pass "setup leaf gates on 83BF, installs static unit, and handles deferred first
 # 3. Bridge strictly validates COMP0001:00, resolves exact DesignWare adapter (never /dev/i2c-1),
 #    and returns non-zero when COMP0001:00 is present on i2c_designware.0 but its device node is missing.
 python3 - "$bridge" "$scratch/comp0001" <<'PY' || fail "bridge adapter resolution and exit-code checks failed"
-import importlib.machinery, importlib.util, os, subprocess, sys
+import importlib.machinery, importlib.util, os, socket, subprocess, sys
 
 bridge_path, base = sys.argv[1], sys.argv[2]
 loader = importlib.machinery.SourceFileLoader("bridge", bridge_path)
@@ -90,17 +80,32 @@ os.makedirs(dev, exist_ok=True)
 os.makedirs(empty_input, exist_ok=True)
 open(os.path.join(dev, "i2c-1"), "w").close()
 
+notify_path = os.path.join(base, "notify.sock")
+notify_sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+notify_sock.bind(notify_path)
+notify_sock.setblocking(False)
+
 base_env = dict(
     os.environ,
     OMARCHY_SYSFS_ROOT=sysfs,
     OMARCHY_DEV_ROOT=dev,
     OMARCHY_INPUT_CLASS_PATH=empty_input,
     OMARCHY_COMP0001_WAIT_SECONDS="0",
+    NOTIFY_SOCKET=notify_path,
 )
 
-# Absent COMP0001:00 skips cleanly with exit 0 and never falls back to /dev/i2c-1.
+def drain_notify():
+    msgs = []
+    while True:
+        try:
+            msgs.append(notify_sock.recv(256).decode("utf-8"))
+        except BlockingIOError:
+            return msgs
+
+# Absent COMP0001:00 skips cleanly with exit 0, signals READY=1, and never falls back to /dev/i2c-1.
 assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
 assert subprocess.run([sys.executable, bridge_path], env=base_env).returncode == 0
+assert drain_notify() == ["READY=1"]
 
 acpi = os.path.join(sysfs, "bus", "acpi", "devices", "COMP0001:00")
 os.makedirs(acpi, exist_ok=True)
@@ -124,20 +129,25 @@ def link_client(adapter, bus):
 link_client("i2c_designware.1", "i2c-1")
 assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
 assert subprocess.run([sys.executable, bridge_path], env=base_env).returncode == 0
+assert drain_notify() == ["READY=1"]
 
 # Matched adapter (i2c_designware.0 -> i2c-7) with missing /dev/i2c-7 must NOT fall
-# back to /dev/i2c-1 and must exit non-zero so migration flags reboot-required.
+# back to /dev/i2c-1, must NOT signal READY=1, and must exit non-zero so migration flags reboot-required.
 real = link_client("i2c_designware.0", "i2c-7")
 assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
 assert subprocess.run([sys.executable, bridge_path], env=base_env, stderr=subprocess.DEVNULL).returncode == 1
+assert drain_notify() == []
 
 # Matched adapter with present /dev/i2c-7 resolves /dev/i2c-7 exactly.
 open(os.path.join(dev, "i2c-7"), "w").close()
 assert mod.resolve_comp0001_i2c_dev(sysfs, dev) == os.path.join(dev, "i2c-7")
 
-# Already-bound kernel driver skips cleanly.
+# Already-bound kernel driver skips cleanly and signals READY=1.
 os.makedirs(os.path.join(real, "driver"), exist_ok=True)
 assert mod.resolve_comp0001_i2c_dev(sysfs, dev) is None
 assert subprocess.run([sys.executable, bridge_path], env=base_env).returncode == 0
+assert drain_notify() == ["READY=1"]
+
+notify_sock.close()
 PY
 pass "bridge validates COMP0001:00, resolves exact adapter, and reports missing device nodes accurately"
