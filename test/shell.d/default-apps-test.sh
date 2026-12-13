@@ -552,3 +552,22 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+# A video choice must leave the user's audio associations alone even when
+# the player advertises both kinds of file.
+mkdir -p "$XDG_DATA_HOME/applications"
+cat >"$XDG_DATA_HOME/applications/test-player.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Test Player
+Exec=/usr/bin/true %U
+MimeType=audio/mpeg;video/mp4;video/webm;
+DESKTOP
+omarchy-default-player video test-player.desktop
+list="$XDG_CONFIG_HOME/mimeapps.list"
+grep -q '^video/mp4=test-player.desktop' "$list" && grep -q '^video/webm=test-player.desktop' "$list" ||
+  fail "default video player receives both video types"
+if grep -q '^audio/mpeg=test-player.desktop' "$list"; then fail "video choice changed audio"; fi
+omarchy-default-player audio test-player.desktop
+grep -q '^audio/mpeg=test-player.desktop' "$list" || fail "default audio player receives audio types"
+pass "audio and video defaults are independent"
