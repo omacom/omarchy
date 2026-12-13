@@ -1326,7 +1326,7 @@ Panel {
         return
       }
     }
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", entry.id + ".desktop"])
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", entry.id + ".desktop"])
   }
 
   // Starts a line's agent, or has it make `kind` when one is given, first

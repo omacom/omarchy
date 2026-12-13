@@ -19,6 +19,26 @@ check_fido2_hardware() {
   return 0
 }
 
+# A key enforcing CTAP 2.1 alwaysUv refuses assertions without user verification,
+# so a presence-only credential never lights up and sudo falls back to password.
+# Record -V (built-in verification) or -N (PIN) per credential only when the key
+# enforces alwaysUv, leaving other keys untouched.
+fido2_registration_flags() {
+  local info=$1 options
+  options=$(sed -n 's/^options:[[:space:]]*//p' <<<"$info" | tr -d ' \r')
+  REGISTRATION_FLAGS=()
+
+  if [[ ,$options, == *",alwaysUv,"* ]]; then
+    if [[ ,$options, == *",uv,"* ]]; then
+      REGISTRATION_FLAGS=(-V)
+    elif [[ ,$options, == *",clientPin,"* ]]; then
+      REGISTRATION_FLAGS=(-N)
+    else
+      return 1
+    fi
+  fi
+}
+
 setup_pam_config() {
   # Configure sudo
   if ! grep -q pam_u2f.so /etc/pam.d/sudo; then
@@ -75,9 +95,30 @@ setup_fido2() {
   fi
 
   if [[ ! -f $authfile ]]; then
+    local device device_info
+    # Take the first device path from check_fido2_hardware. NFC and PC/SC paths
+    # contain colons (nfc:..., pcsc://...), so trim at ": vendor=".
+    device=${tokens%%$'\n'*}
+    device=${device%%: vendor=*}
+
+    if [[ -z $device ]] || ! device_info=$(fido2-token -I "$device"); then
+      echo -e "\e[31m\nCouldn't read the FIDO2 key's capabilities. Replug it and try again.\e[0m"
+      exit 1
+    fi
+
+    if ! fido2_registration_flags "$device_info"; then
+      echo -e "\e[31m\nThis key always requires user verification, but has no PIN set.\e[0m"
+      echo "Set one with: fido2-token -S $device"
+      exit 1
+    fi
+
     sudo install -d -m 755 -o root -g root "$authdir"
     echo -e "\e[32m\nLet's setup your device by confirming on the device now.\e[0m"
-    echo -e "Touch your FIDO2 key when it lights up...\n"
+    if [[ ${REGISTRATION_FLAGS[0]:-} == "-N" ]]; then
+      echo -e "Enter your key's PIN when asked, then touch the key when it lights up...\n"
+    else
+      echo -e "Touch your FIDO2 key when it lights up...\n"
+    fi
 
     # A unique sibling created by root cannot be replaced by another process
     # running as this user. Stream pamu2fcfg into it instead of asking root to
@@ -119,7 +160,7 @@ setup_fido2() {
       exit 1
     fi
 
-    if pamu2fcfg | sudo tee "$stage" >/dev/null && [[ -s $stage ]]; then
+    if pamu2fcfg "${REGISTRATION_FLAGS[@]}" | sudo tee "$stage" >/dev/null && [[ -s $stage ]]; then
       sudo chmod 644 "$stage"
       sudo mv -Tf "$stage" "$authfile"
       stage=""
@@ -136,11 +177,15 @@ setup_fido2() {
   # Configure PAM
   setup_pam_config
 
-  # Test with sudo
+  # Test with sudo (-k ignores cached credentials from earlier setup steps)
   echo -e "\nTesting FIDO2 authentication with sudo..."
-  echo -e "Touch your FIDO2 key when prompted.\n"
+  if [[ ${REGISTRATION_FLAGS[0]:-} == "-N" ]]; then
+    echo -e "Enter your key's PIN and touch your FIDO2 key when prompted.\n"
+  else
+    echo -e "Touch your FIDO2 key when prompted.\n"
+  fi
 
-  if sudo echo "FIDO2 authentication test successful"; then
+  if sudo -k echo "FIDO2 authentication test successful"; then
     echo -e "\e[32m\nPerfect! FIDO2 authentication is now configured.\e[0m"
     echo "You can use your FIDO2 key for sudo and polkit authentication."
   else
