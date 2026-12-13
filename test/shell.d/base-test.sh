@@ -16,6 +16,7 @@ export ROOT
 # session points OMARCHY_PATH at; the agent usage collectors load their
 # shared module from it.
 export OMARCHY_PATH=$ROOT
+unset OMARCHY_PATH_TYPE
 
 # Commands print user-facing text in the language picked under Setup >
 # Language, so pin tests to English (a missing file means English) rather than
