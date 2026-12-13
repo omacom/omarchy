@@ -27,13 +27,13 @@ LC_ALL=C timeout 2 pactl list sink-inputs 2>/dev/null | awk '
     if (id != "" && app != "" && app != "EasyEffects" && !pinned) print id
   }
   /^Sink Input #/ { flush(); id = substr($3, 2); app = ""; pinned = 0; next }
-  /application\.name = / {
+  /^[[:space:]]*application\.name = "/ {
     app = $0
-    sub(/.*application\.name = "/, "", app)
+    sub(/^[[:space:]]*application\.name = "/, "", app)
     sub(/"$/, "", app)
     next
   }
-  /target\.object = "[^"]+"/ || /node\.dont-move = "true"/ { pinned = 1; next }
+  /^[[:space:]]*(target\.object = "[^"]+"|node\.dont-move = "true"$)/ { pinned = 1 }
   END { flush() }
 ' | while read -r input; do
   [[ -n $input ]] && timeout 2 pactl move-sink-input "$input" "$sink_name" 2>/dev/null || true

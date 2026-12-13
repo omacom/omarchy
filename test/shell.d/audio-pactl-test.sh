@@ -151,6 +151,13 @@ Sink Input #46
 	Sink: 10
 	Properties:
 		node.name = "effect_output.tuning"
+Sink Input #47
+	Sink: 20
+	Properties:
+		application.name = "Chromium"
+		target.object = ""
+		node.dont-move = "false"
+		filter.target.object = "some_filter"
 OUT
 : >"$CALLS"
 SINK_INPUTS="$work/sink-inputs" omarchy-audio-output-set-default 42 alsa_output.speakers 2>/dev/null || true
@@ -164,6 +171,8 @@ grep -q 'pactl move-sink-input 42 alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-set-default leaves EasyEffects alone' "$(calls)"
 ! grep -q 'pactl move-sink-input 46 ' "$CALLS" ||
   fail 'audio-output-set-default leaves streams without application.name alone' "$(calls)"
+grep -q 'pactl move-sink-input 47 alsa_output.speakers' "$CALLS" ||
+  fail 'audio-output-set-default moves the final stream with no active pin' "$(calls)"
 pass 'audio-output-set-default skips pinned and non-application streams'
 
 : >"$CALLS"
