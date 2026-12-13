@@ -25,8 +25,8 @@ ATTR{[dmi/id]sys_vendor}=="HP", ATTR{[dmi/id]board_name}=="8E6A", GOTO="hp_omnib
 GOTO="hp_omnibook_ultra_16_sleep_end"
 LABEL="hp_omnibook_ultra_16_sleep_start"
 
-ACTION=="add|change", SUBSYSTEM=="i2c", KERNEL=="i2c-SYNA3581:00", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
-ACTION=="add|change", SUBSYSTEM=="i2c", KERNEL=="i2c-MKB0001:00", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
+ACTION=="add|bind|change", SUBSYSTEM=="i2c", KERNEL=="i2c-SYNA3581:00", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
+ACTION=="add|bind|change", SUBSYSTEM=="i2c", KERNEL=="i2c-MKB0001:00", TEST=="power/wakeup", ATTR{power/wakeup}="disabled"
 
 LABEL="hp_omnibook_ultra_16_sleep_end"
 RULES
