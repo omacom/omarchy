@@ -36,51 +36,57 @@ read_uptime_us() {
 }
 
 # Treat Mains as external power unconditionally, and accept USB*/Wireless
-# system supplies (e.g. Qualcomm USB-C qcom-battmgr-usb / UCSI) when no
-# present system battery is actively discharging.
+# system supplies (e.g. Qualcomm USB-C qcom-battmgr-usb / UCSI, including
+# USB-PD PPS supplies that report online=2) when no present system battery is
+# actively discharging.
 read_ac_online() {
-  local supply s_type s_online s_status battery_discharging=false
+  local supply s_type s_online s_status battery_discharging=false usb_or_wls_online=false
 
   for supply in "$power_supply_path"/*; do
     [[ -r $supply/type ]] || continue
     s_type=$(<"$supply/type")
-    if [[ $s_type == "Battery" ]]; then
-      if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
-        continue
-      fi
-      if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
-        continue
-      fi
-      if [[ -r $supply/status ]]; then
-        s_status=$(<"$supply/status")
-        if [[ $s_status == "Charging" ]]; then
-          printf '1\n'
-          return 0
-        elif [[ $s_status == "Discharging" ]]; then
-          battery_discharging=true
-        fi
-      fi
-    fi
-  done
-
-  for supply in "$power_supply_path"/*; do
-    [[ -r $supply/type && -r $supply/online ]] || continue
-    s_type=$(<"$supply/type")
-    s_online=$(<"$supply/online")
-    [[ $s_online == "1" ]] || continue
     case "$s_type" in
+      Battery)
+        if [[ -r $supply/present && $(<"$supply/present") == "0" ]]; then
+          continue
+        fi
+        if [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]]; then
+          continue
+        fi
+        if [[ -r $supply/status ]]; then
+          s_status=$(<"$supply/status")
+          if [[ $s_status == "Charging" ]]; then
+            printf '1\n'
+            return 0
+          elif [[ $s_status == "Discharging" ]]; then
+            battery_discharging=true
+          fi
+        fi
+        ;;
       Mains)
+        [[ -r $supply/online && $(<"$supply/online") == "1" ]] || continue
         printf '1\n'
         return 0
         ;;
-      USB | USB_* | Wireless)
-        if [[ $battery_discharging == "false" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
-          printf '1\n'
-          return 0
+      USB | USB_*)
+        [[ -r $supply/online ]] || continue
+        s_online=$(<"$supply/online")
+        if [[ $s_online == "1" || $s_online == "2" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+          usb_or_wls_online=true
+        fi
+        ;;
+      Wireless)
+        if [[ -r $supply/online && $(<"$supply/online") == "1" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+          usb_or_wls_online=true
         fi
         ;;
     esac
   done
+
+  if [[ $usb_or_wls_online == "true" && $battery_discharging == "false" ]]; then
+    printf '1\n'
+    return 0
+  fi
   printf '0\n'
 }
 

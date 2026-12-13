@@ -157,15 +157,23 @@ time_remaining=$(format_duration "$minutes_remaining")
 ac_online=false
 for supply in "$power_supply_path"/*; do
   [[ -r $supply/type && -r $supply/online ]] || continue
-  [[ $(<"$supply/online") == "1" ]] || continue
   supply_type=$(<"$supply/type")
+  supply_online=$(<"$supply/online")
   case "$supply_type" in
     Mains)
-      ac_online=true
-      break
+      if [[ $supply_online == "1" ]]; then
+        ac_online=true
+        break
+      fi
       ;;
-    USB | USB_* | Wireless)
-      if [[ $state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+    USB | USB_*)
+      if [[ ( $supply_online == "1" || $supply_online == "2" ) && $state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+        ac_online=true
+        break
+      fi
+      ;;
+    Wireless)
+      if [[ $supply_online == "1" && $state != "discharging" ]] && [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
         ac_online=true
         break
       fi
