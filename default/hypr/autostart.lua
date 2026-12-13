@@ -12,8 +12,8 @@ hl.on("hyprland.start", function()
   -- Start the shell first so it brings up the desktop without competing with
   -- session helpers.
   hl.exec_cmd("omarchy-launch-shell")
-  -- Export Wayland/Hyprland runtime vars to systemd and D-Bus, mark the
-  -- compositor unit ready, and activate graphical-session.target.
+  -- Export Wayland/Hyprland runtime vars to systemd and D-Bus so
+  -- omarchy-system-session wait-ready can release graphical-session.target.
   hl.exec_cmd("omarchy-system-session finalize")
 
   local home = os.getenv("HOME")
