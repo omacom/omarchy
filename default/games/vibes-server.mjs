@@ -271,9 +271,23 @@ function getHermesHome() {
   return raw;
 }
 
+function getHermesConfigPath() {
+  const hermesHome = getHermesHome();
+  try {
+    const profile = fs.readFileSync(path.join(hermesHome, 'active_profile'), 'utf8').trim().toLowerCase();
+    if (profile && profile !== 'default' && !/[/\\]/.test(profile) && profile !== '.' && profile !== '..') {
+      const profileDir = path.join(hermesHome, 'profiles', profile);
+      if (fs.existsSync(profileDir) && fs.statSync(profileDir).isDirectory()) {
+        return path.join(profileDir, 'config.yaml');
+      }
+    }
+  } catch {}
+  return path.join(hermesHome, 'config.yaml');
+}
+
 function readHermesDefaultModel() {
   try {
-    const yaml = fs.readFileSync(path.join(getHermesHome(), 'config.yaml'), 'utf8');
+    const yaml = fs.readFileSync(getHermesConfigPath(), 'utf8');
     const unquote = v => v.replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
     let inModel = false;
     let modelIndent = -1;

@@ -606,8 +606,10 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   const claudeArgsFile = path.join(streamBin, 'claude-args.txt');
   const hermesArgsFile = path.join(streamBin, 'hermes-args.txt');
   const hermesHome = path.join(tmpHome, '.hermes');
-  fs.mkdirSync(hermesHome, { recursive: true });
-  fs.writeFileSync(path.join(hermesHome, 'config.yaml'), 'model:\n  default: qwen4-35b-a3b\n');
+  fs.mkdirSync(path.join(hermesHome, 'profiles', 'work'), { recursive: true });
+  fs.writeFileSync(path.join(hermesHome, 'config.yaml'), 'model:\n  default: root-model\n');
+  fs.writeFileSync(path.join(hermesHome, 'active_profile'), 'Work\n');
+  fs.writeFileSync(path.join(hermesHome, 'profiles', 'work', 'config.yaml'), 'model:\n  default: qwen4-35b-a3b\n');
   const writeMockJsonl = (name, records, prelude = '') => {
     const body = records.map(r => `cat <<'JSON'\n${JSON.stringify(r)}\nJSON`).join('\n');
     fs.writeFileSync(path.join(streamBin, name), `#!/bin/bash\n${prelude}${body}\n`, { mode: 0o755 });
@@ -669,7 +671,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
     {
-      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', HERMES_SESSION_SOURCE: 'parent-tui', PATH: `${streamBin}:${process.env.PATH}` },
+      env: { ...process.env, OMARCHY_PATH: root, HOME: tmpHome, XDG_STATE_HOME: tmpState, XDG_RUNTIME_DIR: tmpRuntime, OPENAI_API_KEY: 'sk-test', HERMES_HOME: hermesHome, HERMES_SESSION_SOURCE: 'parent-tui', PATH: `${streamBin}:${process.env.PATH}` },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
