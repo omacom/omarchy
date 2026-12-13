@@ -53,7 +53,7 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--out")
   elif verb == "controls":
     p.add_argument("--window", help=window_help)
-    p.add_argument("--limit", type=_bounded(1, 2000), default=150)
+    p.add_argument("--limit", type=_bounded(1, 6000), default=150)
   elif verb == "press":
     p.add_argument("control", help="a control's number from `controls`, or its name")
     p.add_argument("--window", help=window_help)

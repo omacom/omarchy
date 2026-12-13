@@ -205,16 +205,24 @@ def _label(node) -> str:
 
 
 def _row_label(node) -> str:
-  """A row's name, or when it has none (common in tables), the names and text of its first cells."""
+  """A row's name, or when it has none (common in tables), the first few labels and texts inside it,
+  however deep the cells keep them."""
   label = _label(node)
   if label:
     return label
-  parts = []
-  for i in range(min(_safe(node.get_child_count, 0) or 0, 4)):
-    child = _safe(lambda: node.get_child_at_index(i))
-    if child is not None:
-      parts.append(_label(child) or (_text(child, 80) if "Text" in _interfaces(child) else ""))
-  return "|".join(parts)
+  parts, queue, seen = [], [node], 0
+  while queue and len(parts) < 4 and seen < 40:
+    current = queue.pop(0)
+    seen += 1
+    for i in range(min(_safe(current.get_child_count, 0) or 0, 12)):
+      child = _safe(lambda: current.get_child_at_index(i))
+      if child is None:
+        continue
+      text = _label(child) or (_text(child, 80) if "Text" in _interfaces(child) else "")
+      if text:
+        parts.append(text)
+      queue.append(child)
+  return "|".join(parts[:4])
 
 
 def _secret(node, role: str) -> bool:
@@ -362,6 +370,9 @@ def _from_name(name: str, window: str | None, role: str | None):
       f'"{name}" could mean {len(found)} controls; press one by number from `omarchy computer controls`, or by its whole name',
       candidates=[_describe(target, node, r) for node, r in found[:20]],
     )
+  if not target.complete:
+    raise NotFound(f'No control named "{name}" in the part of {target.window["class"]} that could be searched; '
+                   "it is too large to search whole, so work from a screenshot")
   raise NotFound(f'No control in {target.window["class"]} is named "{name}"')
 
 
@@ -392,11 +403,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       time.sleep(0.15)  # let the app take the keys before reading the field back
     filled = _describe(target, node, node_role)
     if "Text" not in _interfaces(node):
-      raise ComputerError(f'"{before["name"]}" was filled but publishes no text to check it by: confirm with a screenshot',
-                          filled=filled, via=via)
+      return {"filled": filled, "via": via, "note": "The field publishes no text to check the fill by; confirm it with a screenshot."}
     count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
     reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
-    if reads != text:
+    if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
     return {"filled": filled, "via": via}
