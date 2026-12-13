@@ -23,8 +23,17 @@ DEFAULT_FILE="$MODES_DIR/default.lua"
 if (( $# == 0 )); then
   MODE=$(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$DEFAULT_FILE" 2>/dev/null)
   [[ -n $MODE ]] || MODE=$(hyprctl getoption general.layout -j 2>/dev/null | jq -r '.str // empty')
-  echo "${MODE:-dwindle}"
+  if omarchy-hyprland-workspace-layout-enabled "${MODE:-dwindle}"; then
+    echo "${MODE:-dwindle}"
+  else
+    omarchy-hyprland-workspace-layout-enabled | head -n 1
+  fi
   exit 0
+fi
+
+if ! omarchy-hyprland-workspace-layout-enabled "$1"; then
+  echo "omarchy-hyprland-workspace-layout-default: layout is disabled: $1" >&2
+  exit 1
 fi
 
 case $1 in

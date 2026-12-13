@@ -20,6 +20,7 @@
 
 require("default.hypr.helpers")
 local paths = require("default.hypr.paths")
+local layout_options = require("default.hypr.workspace-layout-options")
 
 local FLOATED_TAG = "omarchy-mode-floated"
 local WORKSPACE_TAG = "omarchy-floating-workspace"
@@ -413,14 +414,18 @@ function o.workspace_mode(spec)
   -- Appearance > Workspace Layout. A tiled default is Hyprland's own
   -- layout; a floating one is arranged once the saved modes have all loaded.
   if spec.default then
-    default_mode = spec.default
-    if spec.default ~= "floating" then
-      hl.config({ general = { layout = spec.default } })
+    default_mode = layout_options.includes(spec.default) and spec.default or layout_options.first()
+    if default_mode ~= "floating" then
+      hl.config({ general = { layout = default_mode } })
     end
     sync_open_rules()
     if anything_floats() then
       set_up_floating()
     end
+    return
+  end
+
+  if not layout_options.includes(spec.mode) then
     return
   end
 
