@@ -467,10 +467,10 @@ PanelWindow {
     // in says nothing about where either went.
     readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
     property real tuck: 0
-    // The workspace the dock has been placed on. It follows a switch only
-    // once everything the switch changes has settled, so whatever comes of
-    // the switch finds the two apart, in whichever order the bindings update.
-    property int tuckWorkspace: -1
+    // The workspace where the dock was last present, or null while it is off.
+    // Follow workspace and visibility changes after their bindings settle, so
+    // a newly mapped dock goes straight to its target instead of sliding in view.
+    property var tuckWorkspace: null
 
     // Under a fullscreen window the dock is out of sight and stays where it
     // was on the workspace before. The compositor brings a layer it hid back
@@ -495,7 +495,7 @@ PanelWindow {
     }
 
     function settleWorkspace() {
-      tuckWorkspace = window.workspaceId
+      tuckWorkspace = window.present ? window.workspaceId : null
     }
 
     onTuckTargetChanged: placeTuck()
@@ -507,6 +507,7 @@ PanelWindow {
     Connections {
       target: window
       function onWorkspaceIdChanged() { Qt.callLater(body.settleWorkspace) }
+      function onPresentChanged() { Qt.callLater(body.settleWorkspace) }
       function onShownChanged() { body.catchUpTuck() }
     }
 
