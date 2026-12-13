@@ -101,6 +101,21 @@ function render(body) {
   return out.replace(/\r?\n/g, "<br/>")
 }
 
+// Agent previews are short, single-line Markdown. Emit only StyledText
+// formatting. Links keep their labels so the whole card opens the terminal.
+function agentPreview(body) {
+  var tags = { "**": "b", "__": "b", "*": "i", "_": "i", "~~": "s" }
+  var inline = /`([^`\n]+)`|!?\[([^\]\n]+)\]\([^()\n]*\)|(\*\*?|~~|\b__?)(?!\s)([^\n]{1,180}?)\3(?!\w)/g
+  var rich = escapeAll(body).replace(inline, function(match, code, label, marker, text) {
+    if (code !== undefined) return "<code>" + code + "</code>"
+    if (label !== undefined) return label
+    var tag = tags[marker]
+    return "<" + tag + ">" + text + "</" + tag + ">"
+  })
+  return { rich: rich.replace(/\r?\n/g, "<br/>"),
+           line: decodeOnce(rich.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() }
+}
+
 // One line of plain text. Strip only what render() treats as markup (<String>
 // and <3 stay literal), then undo our own escaping once without decoding the
 // sender's text again.

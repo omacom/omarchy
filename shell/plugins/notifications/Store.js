@@ -162,7 +162,11 @@ function normalise(row) {
   out.image = QSIMAGE.test(out.image) ? out.image : Security.localImagePath(out.image)
   // Derived fields are recomputed, never trusted: a stored row from an older
   // build picks up today's rendering and grouping rules.
-  if (out.plainBody) {
+  if (out.plainBody && (out.app === "Omarchy Agents" || out.app === "Herdr")) {
+    var preview = Markup.agentPreview(out.body)
+    out.bodyRich = preview.rich
+    out.bodyLine = preview.line
+  } else if (out.plainBody) {
     out.bodyRich = Markup.escapeAll(out.body).replace(/\r?\n/g, "<br/>")
     out.bodyLine = out.body.replace(/\s+/g, " ").trim()
   } else {

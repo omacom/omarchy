@@ -81,6 +81,18 @@ assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>')
   assert.equal(M.oneLine('&#128512; &#x1F600;'), '\u{1F600} \u{1F600}')
 }
 
+{ // Markdown can style an agent reply without installing a second click target.
+  const body = "**It's a small difference.** See `a_b_c` & [details](https://example.com) <img>"
+  const direct = snap({ appName: 'Omarchy Agents', body, hints: { 'omarchy-plain-body': true } })
+  const herdr = snap({ appName: 'Herdr', summary: 'claude finished', body: 'Work · 1' })
+  for (const row of [direct, Store.normalise({ ...herdr, body })]) {
+    assert.equal(row.bodyRich, "<b>It's a small difference.</b> See <code>a_b_c</code> &amp; details &lt;img&gt;")
+    assert.equal(row.bodyLine, "It's a small difference. See a_b_c & details <img>")
+    assert.equal(row.link, '')
+  }
+  assert.equal(snap({ appName: 'Taildrop', body: '**literal**', hints: { 'omarchy-plain-body': true } }).bodyRich, '**literal**')
+}
+
 { // Clipboard previews preserve literal entities and never turn text into links.
   const body = '<b>Text</b> &amp;\n<a href="https://example.com/">label</a>'
   const row = snap({ appName: 'Taildrop', body, hints: { 'omarchy-plain-body': true } })
