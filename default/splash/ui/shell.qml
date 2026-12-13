@@ -27,6 +27,9 @@ ShellRoot {
   readonly property Password password: Password {
     editable: root.phase === "password"
   }
+  // The login screen reads the keyboard LEDs (greeter.qml). The initramfs
+  // splash has no probe, so the shared window stays quiet here.
+  readonly property bool capsLockOn: false
 
   // The layouts the session exported, which sway switches between on a click
   // or Shift+Tab (Splash.qml).
