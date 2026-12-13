@@ -209,6 +209,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   assert.deepEqual([secret.execArgv, secret.glyph], ['', ''])
 }
 
+{ // A waiting sender handles live clicks, then history can open its terminal.
+  const terminal = JSON.stringify(['omarchy-hyprland-focus-app', '^org[.]omarchy[.]herdr$'])
+  const row = snap({ appName: 'Omarchy Agents', summary: 'Codex needs you',
+    hints: { 'omarchy-history-exec-argv': terminal } }, 'herdr-request')
+  assert.equal(row.execArgv, '')
+  assert.equal(Store.restored(Store.persistable(row)).execArgv, terminal)
+}
+
 { // --action buttons: up to three, each a label and an argv held to the click's rules.
   const actions = JSON.stringify([{ label: 'Edit', argv: ['omasnap', '--file', '/tmp/a b.png'] },
                                   { label: 'Copy path', argv: ['wl-copy', '--', '/tmp/a b.png'] }])

@@ -36,6 +36,7 @@ function snapshot(n, key, urgencyEnum) {
   var found = plainBody ? {} : Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
+  var historyArgv = Security.parseExecArgv(hints["omarchy-history-exec-argv"])
   var actions = Security.parseExecActions(hints["omarchy-actions"])
   return normalise({
     key: key,
@@ -43,6 +44,7 @@ function snapshot(n, key, urgencyEnum) {
     // A terminal relaying a notification owns a window; its pid says which.
     senderPid: Number(hints["sender-pid"] || 0) || 0,
     execArgv: argv ? JSON.stringify(argv) : "",
+    historyExecArgv: historyArgv ? JSON.stringify(historyArgv) : "",
     execActions: actions ? JSON.stringify(actions) : "",
     glyph: hints["omarchy-glyph"],
     transient: hints["transient"] === true || hints["transient"] === 1,
@@ -70,7 +72,7 @@ function snapshot(n, key, urgencyEnum) {
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "historyExecArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -90,7 +92,7 @@ function applyTo(model, index, row) {
 // its text but opens a different file. The image does not: Chromium hands each
 // copy its own temporary file. Past the window, the same words are a second
 // message ("ok", an hour later), not a copy.
-var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions"]
+var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "historyExecArgv", "execActions"]
 var DUPLICATE_WINDOW = 2
 
 function isDuplicate(row, shown) {
@@ -110,7 +112,7 @@ var RESTORE_GRACE = 20000
 // from the first row it sees and silently drops keys that row lacked, so every
 // row goes through normalise() and carries every field.
 var SHAPE = {
-  key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "", plainBody: false,
+  key: "", originalId: 0, senderPid: 0, execArgv: "", historyExecArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
@@ -133,6 +135,8 @@ function normalise(row) {
   out.glyph = Security.safeGlyph(out.glyph)
   var argv = Security.parseExecArgv(out.execArgv)
   out.execArgv = argv ? JSON.stringify(argv) : ""
+  var historyArgv = Security.parseExecArgv(out.historyExecArgv)
+  out.historyExecArgv = historyArgv ? JSON.stringify(historyArgv) : ""
   var actions = Security.parseExecActions(out.execActions)
   out.execActions = actions ? JSON.stringify(actions) : ""
   out.codes = out.codes.split(" ").slice(0, Security.MAX_CODES).join(" ")
@@ -199,7 +203,8 @@ function storedSize(row) { return JSON.stringify(row).length }
 // Long text is cut until the row fits: the body first, then the click
 // command and buttons, then the summary.
 function persistable(row, limit) {
-  var clean = sanitiseForPersistence(row), out = {}
+  // A restored card no longer has the sender's live action.
+  var clean = sanitiseForPersistence(Object.assign({}, row, { execArgv: row.execArgv || row.historyExecArgv })), out = {}
   for (var i = 0; i < STORED.length; i++) out[STORED[i]] = clean[STORED[i]]
   if (out.rawBody === out.body) out.rawBody = ""
   limit = limit || LIVE_ROW_CHARS

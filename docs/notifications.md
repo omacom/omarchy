@@ -95,7 +95,7 @@ flags map onto that call:
 | Flag | Becomes | Meaning |
 |---|---|---|
 | `-g` / `--glyph` | hint `omarchy-glyph` | Nerd Font glyph for the icon slot when no image icon resolves |
-| `--wait` | default action | waits for closure and prints `default` only on activation. Herdr uses this to focus the originating pane. Incompatible with `--exec` and `--action` |
+| `--wait` | default action | waits for closure and prints `default` only on activation. Herdr uses this to focus the originating pane. With `--wait`, an optional `--exec` runs only from a restored card. Incompatible with `--action` |
 | `--exec <program> [args…]` | hint `omarchy-exec-argv` | the click command; consumes the rest of the line, so it comes last. Each word is a discrete argument the shell runs without re-parsing (see below) |
 | `--action <label> <program> [words…]` | hint `omarchy-actions` | a button, up to three; the first is also the click. Its words end at the next `--action`, `--with` or `--exec`. Cannot be combined with `--exec` |
 | `--with <args…>` | appended to every action | the data the actions act on; consumes the rest of the line, so it comes last |

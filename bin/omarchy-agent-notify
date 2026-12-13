@@ -135,11 +135,12 @@ def show(agent, done, folder, detail, provider=None, herdr=False, machine=None):
   focus = focus_action()
   if herdr:
     # Only the client that sent the event knows which pane to select.
+    terminal = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
     command.insert(1, "--wait")
-    result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
+    result = subprocess.run(command + ["--exec", *terminal], stdout=subprocess.PIPE, text=True)
     if result.stdout.strip() == "default":
       try:
-        subprocess.run(focus or ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"], timeout=2)
+        subprocess.run(focus or terminal, timeout=2)
       except (OSError, subprocess.SubprocessError):
         pass
       sys.exit(10)

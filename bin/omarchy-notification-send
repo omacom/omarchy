@@ -255,7 +255,11 @@ if ((exec_present)); then
   # NUL-delimit into jq so every byte survives as data: jq's own --args would eat
   # a bare "--", and a newline in an arg must not split the vector.
   exec_argv_json=$(printf '%s\0' "${exec_args[@]}" | jq -Rsc 'split("\u0000")[:-1]')
-  hints+=(omarchy-exec-argv s "$exec_argv_json")
+  if ((wait_for_click)); then
+    hints+=(omarchy-history-exec-argv s "$exec_argv_json")
+  else
+    hints+=(omarchy-exec-argv s "$exec_argv_json")
+  fi
 fi
 
 if ((${#action_labels[@]} > 0)); then
@@ -302,8 +306,8 @@ fi
 # A default action needs a live sender on the same connection until the
 # desktop reports a click or closes the notification.
 if ((wait_for_click)); then
-  if ((exec_present || ${#action_labels[@]})); then
-    echo "--wait cannot be combined with --exec or --action" >&2
+  if ((${#action_labels[@]})); then
+    echo "--wait cannot be combined with --action" >&2
     exit 1
   fi
   exec /usr/bin/python3 - "$app_name" "$replaces_id" "$app_icon" "$headline" "$description" \

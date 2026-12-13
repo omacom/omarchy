@@ -144,6 +144,9 @@ SH
   grep -Fxq "Which port?" "$args_file" || fail "question comes directly from the event"
   grep -Fxq -- "--sticky" "$args_file" || fail "Herdr questions wait for input"
   grep -Fxq -- "--wait" "$args_file" || fail "Herdr listens for activation"
+  load
+  [[ ${args[-3]} == "--exec" && ${args[-2]} == "omarchy-hyprland-focus-app" &&
+    ${args[-1]} == "^org[.]omarchy[.]herdr$" ]] || fail "Restored notices can open the Herdr terminal"
   omarchy-agent-notify <<<'{"version":1,"kind":"finished","agent":"agy","workspace":"h2","machine":null,"preview":null}'
   grep -Fxq "Antigravity finished in h2" "$args_file" || fail "local completion title"
   grep -Fxq "15000" "$args_file" || fail "Herdr completions expire"
@@ -159,7 +162,7 @@ pass "agent hooks preserve user settings and deliver plain previews until muted"
 send "Relayed" "--wait"
 load
 [[ ${args[12]} == "--wait" ]] || fail "a relayed description cannot block the sender"
-if send --wait "Test" --exec true 2>/dev/null; then fail "a waiting sender cannot also install a click command"; fi
+if send --wait "Test" --action "Open" true 2>/dev/null; then fail "a waiting sender cannot also install action buttons"; fi
 
 # Replace-in-place: -p prints the returned id, -r reuses it (the display text
 # size toast refreshes one notification instead of stacking a pile).
