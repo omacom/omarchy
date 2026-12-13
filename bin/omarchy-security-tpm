@@ -18,12 +18,6 @@ if (( EUID != 0 )) && [[ -n ${OMARCHY_SECURITY_TPM_TEST_ROOT:-} ]]; then
   TEST_ROOT=${OMARCHY_SECURITY_TPM_TEST_ROOT%/}
 fi
 
-readonly PASSWORDLESS_STATE="${TEST_ROOT}/var/lib/omarchy/passwordless-login"
-readonly PASSWORDLESS_DROPIN="${TEST_ROOT}/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
-readonly MKINITCPIO_CONF="${TEST_ROOT}/etc/mkinitcpio.conf"
-readonly MKINITCPIO_DROPIN_DIR="${TEST_ROOT}/etc/mkinitcpio.conf.d"
-readonly TPM_TOKEN_PLUGIN="${OMARCHY_TPM2_TOKEN_PLUGIN:-${TEST_ROOT}/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so}"
-
 usage() {
   echo "Usage: omarchy-security-tpm [status]" >&2
   exit 2
@@ -37,13 +31,19 @@ target_user() {
   fi
 }
 
+run_as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
 run_tpm2_helper() {
   if [[ -n $TEST_ROOT ]]; then
     OMARCHY_LUKS_TPM2_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
-  elif (( EUID == 0 )); then
-    "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
   else
-    sudo "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
+    run_as_root "$SCRIPT_DIR/omarchy-luks-tpm2" "$@"
   fi
 }
 
@@ -63,64 +63,6 @@ has_tpm2_hardware() {
   else
     "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
   fi
-}
-
-passwordless_login_active() {
-  [[ -f $PASSWORDLESS_STATE && ! -L $PASSWORDLESS_STATE && -f $PASSWORDLESS_DROPIN ]]
-}
-
-root_luks_device() {
-  local root_source ancestry device
-  root_source=$(findmnt -no SOURCE /) && [[ -n $root_source ]] || return 1
-  ancestry=$(lsblk -nsrpo NAME,TYPE,FSTYPE "${root_source%%[*}") || return 1
-  device=$(awk '$3 == "crypto_LUKS" { print $1; exit }' <<<"$ancestry")
-  if [[ -n $device ]]; then
-    readlink -f "$device"
-  elif awk '$2 == "crypt" { found = 1 } END { exit !found }' <<<"$ancestry"; then
-    return 1
-  fi
-}
-
-resolve_mkinitcpio_hooks() {
-  local -a files=()
-  [[ -f $MKINITCPIO_CONF ]] && files+=("$MKINITCPIO_CONF")
-  local f
-  for f in "${MKINITCPIO_DROPIN_DIR}"/*.conf; do
-    [[ -f $f ]] && files+=("$f")
-  done
-  (( ${#files[@]} > 0 )) || return 0
-  bash -c '
-    HOOKS=()
-    for cfg in "$@"; do
-      source "$cfg" 2>/dev/null || true
-    done
-    printf "%s\n" "${HOOKS[*]:-}"
-  ' _ "${files[@]}" 2>/dev/null || true
-}
-
-supports_omarchy_splash_encrypt() {
-  local hooks
-  hooks=$(resolve_mkinitcpio_hooks)
-  [[ -n $hooks ]] || return 0
-  [[ " $hooks " != *" sd-encrypt "* ]] || return 1
-  [[ " $hooks " == *" omarchy-splash "* ]]
-}
-
-platform_manages_luks_slots() {
-  local dispatcher="${SCRIPT_DIR}/omarchy-lifecycle-dispatch"
-  if [[ -n $TEST_ROOT ]]; then
-    dispatcher=$(command -v omarchy-lifecycle-dispatch 2>/dev/null || true)
-    [[ -n $dispatcher ]] || return 1
-  elif [[ ! -x $dispatcher ]]; then
-    dispatcher=$(command -v omarchy-lifecycle-dispatch 2>/dev/null || true)
-    [[ -n $dispatcher ]] || return 0
-  fi
-  local handler="" rc=0
-  handler=$("$dispatcher" --resolve luks-slots 2>/dev/null) || rc=$?
-  if (( rc != 0 && rc != 3 )) || [[ -n $handler ]]; then
-    return 0
-  fi
-  return 1
 }
 
 target_user_state_dir() {
@@ -155,14 +97,11 @@ acquire_password_lock() {
 }
 
 drive_password_change_pending() {
-  local state_dir rekey_state root_dev root_uuid phase="" uuid="" line
+  local root_uuid=$1 state_dir rekey_state phase="" uuid="" line
+  [[ -n $root_uuid ]] || return 1
   state_dir=$(target_user_state_dir)
   rekey_state="${state_dir}/drive-password.state"
   [[ -f $rekey_state && ! -L $rekey_state ]] || return 1
-  root_dev=$(root_luks_device 2>/dev/null) || return 1
-  [[ -n $root_dev ]] || return 1
-  root_uuid=$(lsblk -dno UUID "$root_dev" 2>/dev/null || true)
-  [[ -n $root_uuid ]] || return 1
   while IFS= read -r line; do
     case "$line" in
       phase=*) phase=${line#phase=} ;;
@@ -193,6 +132,10 @@ prompt_password() {
   if (( rc != 0 )); then
     exit "$rc"
   fi
+  if [[ -z $pw ]]; then
+    echo "Password cannot be empty." >&2
+    exit 1
+  fi
   printf '%s' "$pw"
 }
 
@@ -218,26 +161,15 @@ run_tpm2_with_spinner() {
 }
 
 sync_boot_images() {
-  if [[ -n $TEST_ROOT ]]; then
-    return 0
-  fi
-  if (( EUID == 0 )); then
-    "$SCRIPT_DIR/omarchy-boot-sync-initcpio"
-  else
-    sudo "$SCRIPT_DIR/omarchy-boot-sync-initcpio"
-  fi
-}
-
-is_luks2_device() {
-  local dev=$1
-  if [[ -n $TEST_ROOT ]] || (( EUID == 0 )); then
-    cryptsetup isLuks --type luks2 "$dev" 2>/dev/null
-  else
-    sudo cryptsetup isLuks --type luks2 "$dev" 2>/dev/null
+  if [[ -z $TEST_ROOT ]]; then
+    run_as_root "$SCRIPT_DIR/omarchy-boot-sync-initcpio"
   fi
 }
 
 show_status() {
+  if [[ -n $TEST_ROOT ]] || (( EUID == 0 )) || sudo -n true 2>/dev/null; then
+    run_tpm2_helper __reconcile >/dev/null 2>&1 || true
+  fi
   if tpm2_state --disabling; then
     echo "Disabling TPM2 disk unlock is incomplete."
   elif tpm2_state --active; then
@@ -286,70 +218,39 @@ present_recovery_key() {
 }
 
 enable_tpm() {
-  if ! has_tpm2_hardware; then
-    echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
-    exit 1
-  fi
-
-  local root_dev=""
-  if ! root_dev=$(root_luks_device); then
-    echo "Could not determine the root drive encryption state." >&2
-    exit 1
-  fi
-  if [[ -z $root_dev ]]; then
-    echo "Root drive is not encrypted. TPM2 unlock requires LUKS encryption." >&2
-    exit 1
-  fi
-
-  if drive_password_change_pending; then
+  local root_uuid=$1 bare_slots=$2
+  if drive_password_change_pending "$root_uuid"; then
     echo "A disk password change is incomplete. Run omarchy security password first." >&2
     exit 1
   fi
 
-  if passwordless_login_active; then
-    echo "Passwordless login is enabled. Disable it first before enabling TPM2." >&2
-    exit 1
-  fi
-
-  if platform_manages_luks_slots; then
-    echo "TPM2 disk unlock is not supported on this platform." >&2
-    exit 1
-  fi
-
-  if ! supports_omarchy_splash_encrypt; then
-    echo "TPM2 disk unlock requires the omarchy-splash boot hook." >&2
-    exit 1
-  fi
-
-  if [[ ! -f $TPM_TOKEN_PLUGIN ]]; then
-    echo "TPM2 cryptsetup plugin is not installed." >&2
-    exit 1
+  local -a bare_slot_list=()
+  if [[ -n $bare_slots ]]; then
+    IFS=, read -ra bare_slot_list <<<"$bare_slots"
   fi
 
   echo "TPM2 disk unlock is currently disabled."
   echo "Binds your disk password to this TPM chip and adds a recovery key."
+  if (( ${#bare_slot_list[@]} > 1 )); then
+    echo ""
+    echo "Warning: root drive has ${#bare_slot_list[@]} passphrase/keyfile slots (${bare_slots//,/, })."
+    echo "Enabling TPM2 replaces all of them with one TPM2 password and recovery key."
+  fi
   echo ""
 
-  if ! confirm "Enable TPM2 disk unlock?"; then
+  local prompt="Enable TPM2 disk unlock?"
+  if (( ${#bare_slot_list[@]} > 1 )); then
+    prompt="Replace all ${#bare_slot_list[@]} slots with TPM2 disk unlock?"
+  fi
+  if ! confirm "$prompt"; then
     exit 0
   fi
 
   echo ""
-  ensure_sudo
-
-  if ! is_luks2_device "$root_dev"; then
-    echo "Your root drive uses LUKS1. TPM2 disk unlock requires LUKS2." >&2
-    exit 1
-  fi
-
   sync_boot_images
 
   local password=""
   password=$(prompt_password "Current disk password")
-  if [[ -z $password ]]; then
-    echo "Password cannot be empty." >&2
-    exit 1
-  fi
 
   local status=0 user
   user=$(target_user)
@@ -373,12 +274,19 @@ enable_tpm() {
 }
 
 disable_tpm() {
-  if tpm2_state --disabling; then
+  local disabling=$1 omarchy_recovery=$2 other_recovery=$3
+  if (( disabling )); then
     echo "Disabling TPM2 disk unlock is incomplete."
   else
     echo "TPM2 disk unlock is currently enabled."
   fi
-  echo "Switches back to a standard disk password and removes the recovery key."
+  if (( omarchy_recovery )); then
+    echo "Switches back to a standard disk password and removes the recovery key."
+  elif (( other_recovery )); then
+    echo "Switches back to a standard disk password. Existing recovery key is kept."
+  else
+    echo "Switches back to a standard disk password."
+  fi
   echo ""
 
   if ! confirm "Disable TPM2 disk unlock?"; then
@@ -386,14 +294,8 @@ disable_tpm() {
   fi
 
   echo ""
-  ensure_sudo
-
   local password=""
   password=$(prompt_password "Current disk password")
-  if [[ -z $password ]]; then
-    echo "Password cannot be empty." >&2
-    exit 1
-  fi
 
   local status=0 user
   user=$(target_user)
@@ -403,7 +305,13 @@ disable_tpm() {
   if (( status == 0 )); then
     echo ""
     echo "TPM2 disk unlock has been disabled."
-    echo "Standard disk password restored and recovery key removed."
+    if (( omarchy_recovery )); then
+      echo "Standard disk password restored and Omarchy recovery key removed."
+    elif (( other_recovery )); then
+      echo "Standard disk password restored. Your existing recovery key was kept."
+    else
+      echo "Standard disk password restored."
+    fi
   elif (( status == 2 )); then
     echo "That password does not unlock the drive." >&2
     exit 1
@@ -433,20 +341,23 @@ case "${1:-}" in
       echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
       exit 1
     fi
-    if ! root_dev=$(root_luks_device); then
-      echo "Could not determine the root drive encryption state." >&2
-      exit 1
-    fi
-    if [[ -z $root_dev ]]; then
-      echo "Root drive is not encrypted. TPM2 unlock requires LUKS encryption." >&2
-      exit 1
-    fi
     ensure_sudo
-    run_tpm2_helper __reconcile >/dev/null 2>&1 || true
-    if tpm2_state --active; then
-      disable_tpm
+    preflight=$(run_tpm2_helper __preflight) || exit 1
+    mode="" root_uuid="" bare_slots="" disabling=0 omarchy_recovery=0 other_recovery=0
+    while IFS= read -r line; do
+      case "$line" in
+        MODE=*) mode=${line#MODE=} ;;
+        UUID=*) root_uuid=${line#UUID=} ;;
+        BARE_SLOTS=*) bare_slots=${line#BARE_SLOTS=} ;;
+        DISABLING=*) disabling=${line#DISABLING=} ;;
+        OMARCHY_RECOVERY=*) omarchy_recovery=${line#OMARCHY_RECOVERY=} ;;
+        OTHER_RECOVERY=*) other_recovery=${line#OTHER_RECOVERY=} ;;
+      esac
+    done <<<"$preflight"
+    if [[ $mode == "disable" ]]; then
+      disable_tpm "$disabling" "$omarchy_recovery" "$other_recovery"
     else
-      enable_tpm
+      enable_tpm "$root_uuid" "$bare_slots"
     fi
     ;;
   *)

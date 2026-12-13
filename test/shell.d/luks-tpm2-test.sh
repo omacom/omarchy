@@ -621,10 +621,15 @@ fi
 run_cmd --active && [[ -f $LUKS_DIR/slots/2 ]] ||
   fail "failed __rotate leaves active TPM2 state and slot untouched"
 
-# Snapshot taken before enabling TPM2 dropped /var/lib/omarchy/tpm2 while LUKS header is still TPM2-bound.
+# Snapshot taken before enabling TPM2 dropped /var/lib/omarchy/tpm2 while LUKS header is still TPM2-bound
+# (even when a passwordless-login keyfile occupies an unmarked bare slot).
+printf 'passwordless-keyfile' >"$LUKS_DIR/slots/3"
 rm -f "$FAKE_ROOT/var/lib/omarchy/tpm2"
-run_cmd __reconcile || fail "__reconcile restores missing state from live TPM2 header"
-run_cmd --active || fail "__reconcile re-activates state when LUKS2 header is TPM2-bound"
+out=$(run_sec status)
+[[ $out == "TPM2 disk unlock is enabled." ]] ||
+  fail "omarchy-security-tpm status reconciles missing state even with an unmarked keyfile slot" "$out"
+run_cmd --active || fail "__reconcile re-activates state when LUKS2 header is TPM2-bound with a keyfile slot"
+rm -f "$LUKS_DIR/slots/3"
 
 # Snapshot taken before disabling TPM2 restored stale /var/lib/omarchy/tpm2 after disk returned to bare passphrase.
 printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice || fail "disable before stale-state test"
@@ -651,7 +656,26 @@ if run_sec >/dev/null 2>&1; then
   fail "omarchy-security-tpm refuses to enable while a disk password change is incomplete"
 fi
 rm -f "$FAKE_ROOT/home/alice/.local/state/omarchy/drive-password.state"
-pass "concurrent __rotate guard, snapshot state reconciliation, and drive-password lock serialization work cleanly"
+
+# Multiple bare passphrase/keyfile slots warn before replacing all of them.
+printf 'second-passphrase' >"$LUKS_DIR/slots/3"
+out=$(WAYLAND_DISPLAY="" TEST_GUM_CONFIRM_RC=1 run_sec)
+[[ $out == *"2 passphrase/keyfile slots (0, 3)"* ]] ||
+  fail "omarchy-security-tpm warns when multiple bare passphrase/keyfile slots would be replaced" "$out"
+[[ -f $LUKS_DIR/slots/3 ]] && ! run_cmd --active ||
+  fail "declining multi-slot warning leaves existing slots untouched"
+rm -f "$LUKS_DIR/slots/3"
+
+# Pre-existing systemd-recovery key is preserved on disable and reported accurately.
+printf 'third-party-recovery' >"$LUKS_DIR/slots/4"
+printf '    "9":{"type":"systemd-recovery","keyslots":["4"]}\n' >"$LUKS_DIR/tokens/9"
+out=$(WAYLAND_DISPLAY="" run_sec)
+[[ $out == *"Keep your existing disk recovery key."* ]] ||
+  fail "enabling with a pre-existing systemd-recovery key keeps it" "$out"
+out=$(run_sec)
+[[ $out == *"existing recovery key was kept."* && $out != *"recovery key removed"* && -f $LUKS_DIR/slots/4 ]] ||
+  fail "disabling with a third-party systemd-recovery key reports it was kept" "$out"
+pass "concurrent __rotate guard, snapshot state reconciliation, multi-slot warning, and recovery messaging work cleanly"
 
 # 3. Boot splash answer & plymouth console fallback on TPM2-only drives
 ans_tmp="$test_tmp/answer"

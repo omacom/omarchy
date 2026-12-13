@@ -27,6 +27,11 @@ readonly PASSWORDLESS_STATE="${TEST_ROOT}/var/lib/omarchy/passwordless-login"
 readonly PASSWORDLESS_DROPIN="${TEST_ROOT}/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
 readonly MKINITCPIO_CONF="${TEST_ROOT}/etc/mkinitcpio.conf"
 readonly MKINITCPIO_DROPIN_DIR="${TEST_ROOT}/etc/mkinitcpio.conf.d"
+if [[ -n $TEST_ROOT ]]; then
+  readonly TPM_TOKEN_PLUGIN="${OMARCHY_TPM2_TOKEN_PLUGIN:-${TEST_ROOT}/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so}"
+else
+  readonly TPM_TOKEN_PLUGIN="/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
+fi
 readonly OMARCHY_TPM2_TOKEN_TYPE="omarchy-tpm2"
 readonly OMARCHY_RECOVERY_TOKEN_TYPE="omarchy-recovery"
 
@@ -790,6 +795,7 @@ settle_tpm2_locked() (
 # state out of sync with the disk header.
 reconcile_locked() (
   setup_root_path
+  [[ ! -f $PENDING_FILE ]] || return 0
   local dev ver uuid meta tpm_tid live_slot bare_slots tpm_slots
   dev=$(root_luks_device 2>/dev/null) || return 0
   [[ -n $dev ]] || return 0
@@ -805,29 +811,84 @@ reconcile_locked() (
   bare_slots=$(luks_passphrase_slots "$meta")
 
   if read_state; then
-    if [[ -n $STATE_DISABLE_SLOT || -f $PENDING_FILE ]]; then
-      return 0
-    fi
+    [[ -z $STATE_DISABLE_SLOT ]] || return 0
     if [[ -z $tpm_slots && -n $bare_slots ]]; then
       # Disk returned to bare passphrase unlock before this snapshot was restored.
-      rm -f -- "$PENDING_FILE" "$STATE_FILE"
+      rm -f -- "$STATE_FILE"
       return 0
     fi
-    if [[ -n $tpm_tid ]]; then
-      live_slot=$(jq -r --arg tid "$tpm_tid" '(.tokens[$tid].keyslots // [])[0] // ""' <<<"$meta" 2>/dev/null || true)
-      if [[ -n $live_slot && ( $STATE_UUID != "$uuid" || $STATE_SLOT != "$live_slot" ) ]]; then
-        write_state "$uuid" "$live_slot" || return 1
-      fi
-    fi
-  else
-    if [[ ! -f $PENDING_FILE && -n $tpm_tid && -z $bare_slots ]]; then
-      # Snapshot predates TPM2 enrollment, but the live LUKS2 header is TPM2-bound.
-      live_slot=$(jq -r --arg tid "$tpm_tid" '(.tokens[$tid].keyslots // [])[0] // ""' <<<"$meta" 2>/dev/null || true)
-      if [[ -n $live_slot ]]; then
-        write_state "$uuid" "$live_slot" || return 1
-      fi
+  fi
+
+  if [[ -n $tpm_tid ]]; then
+    live_slot=$(jq -r --arg tid "$tpm_tid" '(.tokens[$tid].keyslots // [])[0] // ""' <<<"$meta" 2>/dev/null || true)
+    if [[ -n $live_slot && ( $STATE_UUID != "$uuid" || $STATE_SLOT != "$live_slot" ) ]]; then
+      write_state "$uuid" "$live_slot" || return 1
     fi
   fi
+)
+
+# Reconcile saved state and report live prerequisites/slot metadata for
+# omarchy-security-tpm so all LUKS2 checks stay in one place.
+preflight_locked() (
+  setup_root_path
+  reconcile_locked || return 1
+
+  local dev ver uuid meta bare_slots omarchy_rk_slots other_rk_slots
+  if read_state; then
+    dev=$(root_luks_device 2>/dev/null || true)
+    if [[ -n $dev ]] && [[ $(luks_version "$dev" 2>/dev/null || true) == "2" ]]; then
+      meta=$(luks_json_metadata "$dev" 2>/dev/null || true)
+      omarchy_rk_slots=$(luks_omarchy_recovery_slots "$meta" | paste -sd, -)
+      other_rk_slots=$(jq -r '
+        (.tokens // {}) | to_entries[] |
+        select(.value.type == "systemd-recovery") |
+        (.value.keyslots // [])[]
+      ' <<<"$meta" 2>/dev/null | paste -sd, -)
+    fi
+    printf 'MODE=disable\nDISABLING=%s\nOMARCHY_RECOVERY=%s\nOTHER_RECOVERY=%s\n' \
+      "$([[ -n $STATE_DISABLE_SLOT ]] && echo 1 || echo 0)" \
+      "$([[ -n ${omarchy_rk_slots:-} ]] && echo 1 || echo 0)" \
+      "$([[ -n ${other_rk_slots:-} ]] && echo 1 || echo 0)"
+    return 0
+  fi
+
+  if ! has_tpm2_device; then
+    echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
+    return 1
+  fi
+  if ! dev=$(root_luks_device); then
+    echo "Could not determine the root drive encryption state." >&2
+    return 1
+  fi
+  if [[ -z $dev ]]; then
+    echo "Root drive is not encrypted. TPM2 unlock requires LUKS encryption." >&2
+    return 1
+  fi
+  if passwordless_login_active; then
+    echo "Passwordless login is enabled. Disable it first before enabling TPM2." >&2
+    return 1
+  fi
+  if platform_manages_luks_slots; then
+    echo "TPM2 disk unlock is not supported on this platform." >&2
+    return 1
+  fi
+  if ! supports_omarchy_splash_encrypt; then
+    echo "TPM2 disk unlock requires the omarchy-splash boot hook." >&2
+    return 1
+  fi
+  if [[ ! -f $TPM_TOKEN_PLUGIN ]]; then
+    echo "TPM2 cryptsetup plugin is not installed." >&2
+    return 1
+  fi
+  ver=$(luks_version "$dev" 2>/dev/null || true)
+  if [[ $ver != "2" ]]; then
+    echo "Your root drive uses LUKS1. TPM2 disk unlock requires LUKS2." >&2
+    return 1
+  fi
+  uuid=$(lsblk -dno UUID "$dev" 2>/dev/null || true)
+  meta=$(luks_json_metadata "$dev") || return 1
+  bare_slots=$(luks_passphrase_slots "$meta" | paste -sd, -)
+  printf 'MODE=enable\nUUID=%s\nBARE_SLOTS=%s\n' "$uuid" "$bare_slots"
 )
 
 # Called by omarchy-drive-password on non-TPM2 roots after changing a bare
@@ -983,6 +1044,12 @@ case "${1:-}" in
     (($# == 1)) || usage
     require_root __reconcile
     with_lock reconcile_locked
+    exit
+    ;;
+  __preflight)
+    (($# == 1)) || usage
+    require_root __preflight
+    with_lock preflight_locked
     exit
     ;;
   __rotate)
