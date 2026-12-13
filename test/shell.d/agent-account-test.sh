@@ -225,6 +225,7 @@ export XDG_STATE_HOME="$test_tmp/state"
 # No test reaches the running shell, whatever PATH it runs with.
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 mkdir -p "$XDG_RUNTIME_DIR"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 export PATH="$pkg_bin:$mock_bin:$ROOT/bin:$PATH"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_NOTIFICATIONS="$notifications"
@@ -1485,17 +1486,47 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
     fail "blocked AGY_DIR use reports plain message" "$(cat "$test_tmp/agy-other-dir-use")"
   kill "$other_dir_holder"; wait "$other_dir_holder" 2>/dev/null || true
 
+  # Another HOME still shares the desktop keyring unless keyring access is
+  # isolated too (as parked usage probes do). Same HOME with isolated keyring
+  # still blocks because it shares the live token file.
   rm -f "$test_tmp/agy-other-home.pid"
   HOME="$test_tmp/other-agy-home" OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-other-home.pid" agy >/dev/null 2>&1 &
   other_home_holder=$!
   wait_for_ready "other-HOME agy" "$test_tmp/agy-other-home.pid"
-  omarchy-agent-account-use agy work >/dev/null && omarchy-agent-account-use agy main >/dev/null || {
+  if omarchy-agent-account-use agy work >"$test_tmp/agy-other-home-use" 2>&1; then
     kill "$other_home_holder" 2>/dev/null || true
-    fail "agy processes in another HOME must not block use"
+    fail "agy in another HOME sharing the session bus must block use"
+  fi
+  grep -Fq "Quit running Gemini sessions first, then switch." "$test_tmp/agy-other-home-use" ||
+    fail "blocked other-HOME keyring-sharing use reports plain message" "$(cat "$test_tmp/agy-other-home-use")"
+  kill "$other_home_holder"; wait "$other_home_holder" 2>/dev/null || true
+
+  rm -f "$test_tmp/agy-isolated-probe.pid" "$test_tmp/agy-isolated-dbus.pid"
+  HOME="$test_tmp/other-agy-home" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 DBUS_SESSION_BUS_ADDRESS=disabled: \
+    OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-isolated-probe.pid" agy >/dev/null 2>&1 &
+  iso_probe_holder=$!
+  HOME="$test_tmp/other-agy-home" DBUS_SESSION_BUS_ADDRESS=disabled: \
+    OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-isolated-dbus.pid" agy >/dev/null 2>&1 &
+  iso_dbus_holder=$!
+  wait_for_ready "isolated other-HOME agy" "$test_tmp/agy-isolated-probe.pid" "$test_tmp/agy-isolated-dbus.pid"
+  omarchy-agent-account-use agy work >/dev/null && omarchy-agent-account-use agy main >/dev/null || {
+    kill "$iso_probe_holder" "$iso_dbus_holder" 2>/dev/null || true
+    fail "agy in another HOME with isolated keyring access must not block use"
   }
-  kill "$other_home_holder" 2>/dev/null || true
-  wait "$other_home_holder" 2>/dev/null || true
-  pass "agy with unset HOME or different AGY_DIR blocks use while other HOME stays isolated"
+  kill "$iso_probe_holder" "$iso_dbus_holder" 2>/dev/null || true
+  wait "$iso_probe_holder" "$iso_dbus_holder" 2>/dev/null || true
+
+  rm -f "$test_tmp/agy-same-home-file-only.pid"
+  AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 DBUS_SESSION_BUS_ADDRESS=disabled: \
+    OMARCHY_TEST_AGY_HOLD_PID="$test_tmp/agy-same-home-file-only.pid" agy >/dev/null 2>&1 &
+  same_home_file_holder=$!
+  wait_for_ready "same-HOME file-only agy" "$test_tmp/agy-same-home-file-only.pid"
+  if omarchy-agent-account-use agy work >/dev/null 2>&1; then
+    kill "$same_home_file_holder" 2>/dev/null || true
+    fail "file-only agy in the primary HOME must still block use"
+  fi
+  kill "$same_home_file_holder"; wait "$same_home_file_holder" 2>/dev/null || true
+  pass "agy blocks when sharing the session keyring or primary HOME, and allows isolated other-HOME probes"
 
   # Unrelated scripts inside an agy/ directory do not block switching; a script
   # whose own stem is agy still blocks.
@@ -1599,6 +1630,33 @@ PY
   agy_live_has "at-agy-1-refreshed" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
     fail "later recover restores the parked login and cleans up pending"
   pass "failed restore preserves .omarchy-parked-login and later recover restores it"
+
+  # If an add dies after agy writes the new credentials but before capture()
+  # copies them out, recover preserves and registers the completed sign-in while
+  # restoring the previously parked account; a crashed reauth does not add one.
+  bash -c 'exit 0' &
+  dead_add_pid=$!
+  wait "$dead_add_pid"
+  crashed_add=$(omarchy-agent-account-state begin agy Third "$dead_add_pid")
+  omarchy-agent-account-state park agy "$crashed_add" add
+  OMARCHY_TEST_LOGIN_UUID=agy-3 OMARCHY_TEST_LOGIN_EMAIL=third@example.com agy acp --login >/dev/null
+  recovered_add=$(omarchy-agent-account-state recover agy)
+  [[ $(jq -r '.[0].id' <<<"$recovered_add") == "third" && $(jq -r '.[0].email' <<<"$recovered_add") == "third@example.com" ]] &&
+    agy_live_has "at-agy-1-refreshed" &&
+    grep -q '"access_token":"at-agy-3"' "$accounts/agy/third/antigravity-oauth-token" &&
+    [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
+    fail "recover must register a completed parked add and restore the previous live account" "$recovered_add"
+  omarchy-agent-account-remove agy third </dev/null >/dev/null
+
+  crashed_reauth=$(omarchy-agent-account-state begin agy "" "$dead_add_pid")
+  omarchy-agent-account-state park agy "$crashed_reauth" reauth
+  OMARCHY_TEST_LOGIN_UUID=agy-4 OMARCHY_TEST_LOGIN_EMAIL=fourth@example.com agy acp --login >/dev/null
+  recovered_reauth=$(omarchy-agent-account-state recover agy)
+  [[ $recovered_reauth == "[]" ]] && agy_live_has "at-agy-1-refreshed" &&
+    [[ -z $(ls -A "$accounts/agy/.pending") ]] &&
+    [[ $(jq -rc '[.accounts[].id] | sort | join(",")' "$accounts/agy.json") == "main,work" ]] ||
+    fail "recover on a crashed reauth must restore without registering a new account" "$recovered_reauth"
+  pass "recover preserves a completed add after a pre-capture crash and restores crashed reauth cleanly"
 
   # A dead parked login does not freeze refresh when the live slot is signed in,
   # and does not blank the seated accountId if a running agy blocks restore.

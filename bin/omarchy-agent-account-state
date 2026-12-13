@@ -479,7 +479,10 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
   if home_in_use(provider, home):
     return None
   if provider in SEATED and home.parent == root / ".pending" and (home / PARKED_LOGIN).is_file():
-    restore(provider, home)
+    if parked_saves_fresh(home):
+      capture(provider, home)
+    else:
+      restore(provider, home)
     if not LOGIN_ADAPTERS[provider].has_login(home):
       shutil.rmtree(home, ignore_errors=True)
       return None
@@ -725,6 +728,30 @@ def resolve_proc_path(raw: str, proc: Path, process_home: str) -> Path | None:
     return None
 
 
+def agy_env_value(env: list[bytes], key: bytes) -> str:
+  prefix = key + b"="
+  return next((v[len(prefix):].decode(errors="replace") for v in env if v.startswith(prefix)), "")
+
+
+def agy_dbus_addresses(bus: str, runtime_dir: str, uid: int) -> set[str]:
+  raw = bus.strip()
+  if raw == "disabled:":
+    return set()
+  if not raw:
+    return {f"unix:path={runtime_dir or f'/run/user/{uid}'}/bus"}
+  return {part.split(",", 1)[0].strip() for part in raw.split(";") if part.strip() and part.strip() != "disabled:"}
+
+
+def agy_keyring_isolated(env: list[bytes], uid: int) -> bool:
+  if agy_env_value(env, b"AGY_CLI_FORCE_FILE_TOKEN_STORAGE").strip() == "1":
+    return True
+  proc_addrs = agy_dbus_addresses(agy_env_value(env, b"DBUS_SESSION_BUS_ADDRESS"), agy_env_value(env, b"XDG_RUNTIME_DIR").strip(), uid)
+  if not proc_addrs:
+    return True
+  current_addrs = agy_dbus_addresses(os.environ.get("DBUS_SESSION_BUS_ADDRESS", ""), os.environ.get("XDG_RUNTIME_DIR", "").strip(), uid)
+  return proc_addrs.isdisjoint(current_addrs)
+
+
 def agy_primary_users() -> list[int]:
   spec = PROVIDERS["agy"]
   pinned_key = b"OMARCHY_AGENT_AGY_HOME="
@@ -780,6 +807,9 @@ def agy_primary_users() -> list[int]:
       continue
     elif process_home:
       selected = resolve_proc_path(str(Path(process_home) / primary_rel), proc, process_home)
+      if selected != target and not agy_keyring_isolated(env, uid):
+        users.append(pid)
+        continue
     else:
       users.append(pid)
       continue
@@ -1258,6 +1288,11 @@ def unpark_locked(provider: str, pending: Path, save_fresh: bool = False, then: 
   (pending / PARKED_LOGIN).unlink(missing_ok=True)
 
 
+def parked_saves_fresh(home: Path) -> bool:
+  parked = read_json(home / PARKED_LOGIN)
+  return not (isinstance(parked, dict) and parked.get("action") == "reauth")
+
+
 def reclaim_dead_parked_locked(provider: str, then: str, exclude: Path | None = None) -> None:
   adapter = LOGIN_ADAPTERS.get(provider)
   if not adapter or not adapter.exclusive_live:
@@ -1266,7 +1301,8 @@ def reclaim_dead_parked_locked(provider: str, then: str, exclude: Path | None = 
     if receipt_owner_alive(home):
       raise AccountError(f"Another {PROVIDERS[provider]['name']} sign-in is in progress. Finish or cancel it first.")
   for home in parked_pending_homes(provider, exclude=exclude):
-    unpark_locked(provider, home, save_fresh=False, then=then)
+    save_fresh = (home / LOGIN_RECEIPT).is_file() and parked_saves_fresh(home)
+    unpark_locked(provider, home, save_fresh=save_fresh, then=then)
     if not adapter.has_login(home):
       shutil.rmtree(home, ignore_errors=True)
 
@@ -1279,7 +1315,7 @@ def require_live_slot(provider: str, then: str, exclude: Path | None = None) -> 
   refuse_live_holders(provider, then)
 
 
-def park(provider: str, pending: Path, then: str = "add an account") -> None:
+def park(provider: str, pending: Path, then: str = "add an account", action: str = "add") -> None:
   pending = pending_dir(provider, pending)
   adapter = LOGIN_ADAPTERS[provider]
   primary = primary_home(provider)
@@ -1287,7 +1323,7 @@ def park(provider: str, pending: Path, then: str = "add an account") -> None:
     require_live_slot(provider, then, exclude=pending)
     settle(provider, registry)
     live = adapter.read(primary)
-    write_private(pending / PARKED_LOGIN, json.dumps({"blob": live}))
+    write_private(pending / PARKED_LOGIN, json.dumps({"blob": live, "action": action}))
     try:
       if live is not None:
         adapter.forget(primary)
@@ -1905,8 +1941,9 @@ def main(argv: list[str]) -> int:
       provider = provider_arg(args)
       if len(args) < 2:
         raise AccountError("park <provider> <pending-home>")
-      then = "sign in again" if (len(args) > 2 and args[2] == "reauth") else "add an account"
-      park(provider, Path(args[1]), then=then)
+      action = "reauth" if (len(args) > 2 and args[2] == "reauth") else "add"
+      then = "sign in again" if action == "reauth" else "add an account"
+      park(provider, Path(args[1]), then=then, action=action)
     elif command == "capture":
       provider = provider_arg(args)
       if len(args) < 2:
