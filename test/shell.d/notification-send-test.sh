@@ -118,7 +118,13 @@ SH
 #!/bin/bash
 case "$*" in
   "machine list --json") echo '[{"label":"nyc-a2","enabled":true}]' ;;
-  "api snapshot") echo '{"result":{"snapshot":{"workspaces":[]}}}' ;;
+  "api snapshot")
+    if [[ -f $HOME/local ]]; then
+      cat "$HOME/local"
+      if [[ -f $HOME/late ]]; then mv "$HOME/late" "$HOME/local"; fi
+    else
+      echo '{"result":{"snapshot":{"workspaces":[]}}}'
+    fi ;;
   "--machine nyc-a2 api snapshot") cat "$HOME/snapshot" ;;
   *) echo "$*" >"$HOME/focused"; echo '{}' ;;
 esac
@@ -140,6 +146,24 @@ JSON
   omarchy-agent-herdr focus "$event"
   [[ $(<"$HOME/focused") == "--machine nyc-a2 agent focus wA:p2" ]] || fail "click targets the right tab even without a preview"
   omarchy-agent-herdr lookup "${event/build/test}" | jq -e '.body == "Which port?" and .pane == "wA:p5"' >/dev/null || fail "preview follows the tab"
+
+  # An unnamed notification can come from a named tab. Herdr may mark
+  # it seen before the Stop hook publishes the final answer.
+  event='{"workspace":"site","number":1,"labels":[],"id":"codex","done":true}'
+  jq '.result.snapshot.agents[0] |= (.agent="codex" | .agent_status="done")' "$HOME/snapshot" >"$HOME/local"
+  jq '.result.snapshot.agents[0] |= (.agent_status="idle" | .tokens={omarchy_event:"done",omarchy_preview:"Late reply"})' "$HOME/local" >"$HOME/late"
+  omarchy-agent-herdr lookup "$event" | jq -e '.body == "Late reply" and .pane == "wA:p2"' >/dev/null || fail "late Codex hook survives a seen completion"
+
+  export CODEX_HOME="$HOME/.codex"
+  session=019b76da-a800-7000-8000-000000000001
+  dir="$CODEX_HOME/sessions/$(date -d @1767225600 +%Y/%m/%d)"
+  mkdir -p "$dir"
+  rollout="$dir/rollout-test-$session.jsonl"
+  jq --arg id "$session" '.result.snapshot.agents[0] |= (.agent="codex" | .agent_status="done" | .agent_session={kind:"id",value:$id})' "$HOME/snapshot" >"$HOME/local"
+  jq -nc '{timestamp:(now|todate),type:"event_msg",payload:{type:"task_complete",last_agent_message:"All tests passed."}}' >"$rollout"
+  omarchy-agent-herdr lookup "$event" | jq -e '.body == "All tests passed."' >/dev/null || fail "Codex fallback uses the matching session"
+  echo '{"type":"event_msg","payload":{"type":"task_started"}}' >>"$rollout"
+  omarchy-agent-herdr lookup "$event" | jq -e '.body == ""' >/dev/null || fail "a new turn supersedes the last reply"
   : >"$args_file"
   omarchy-toggle agent-notifications-off on
   "${hook[@]}" <<<'{}'

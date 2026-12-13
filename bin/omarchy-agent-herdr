@@ -3,10 +3,15 @@
 # omarchy:args=<lookup|focus> <notification-json> [pane machine]
 # omarchy:hidden=true
 
+from datetime import datetime
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
+import time
+from uuid import UUID
 
 
 def herdr(*args, machine=""):
@@ -22,11 +27,20 @@ def match(machine, labels):
     return None
 
   # Herdr gives the notification a workspace number, but no tab or pane ID.
-  tabs = [t["tab_id"] for t in snapshot["tabs"] if t["workspace_id"] == workspace["workspace_id"]
-          and (t["label"] == " · ".join(labels) if labels else t["label"] == str(t["number"]))]
-  state = "done" if agent["done"] else "blocked"
+  tabs = [t for t in snapshot["tabs"] if t["workspace_id"] == workspace["workspace_id"]]
+  if labels:
+    tabs = [t for t in tabs if t["label"] == " · ".join(labels)]
+  tab_ids = {t["tab_id"] for t in tabs}
   panes = [p for p in snapshot["agents"] if p["workspace_id"] == workspace["workspace_id"]
-           and p["tab_id"] in tabs and p["agent"] == agent["id"] and p["agent_status"] == state]
+           and p["tab_id"] in tab_ids and p["agent"] == agent["id"]]
+  state = "done" if agent["done"] else "blocked"
+  # A client may already have marked the completion seen. Only accept an
+  # idle pane with fresh completion metadata when no unseen pane matches.
+  unseen = [p for p in panes if p["agent_status"] == state]
+  if not unseen and agent["done"]:
+    panes = [p for p in panes if p["agent_status"] == "idle" and (p.get("tokens") or {}).get("omarchy_event") == "done"]
+  else:
+    panes = unseen
   event = "done" if agent["done"] else "input"
   recent = [p for p in panes if (p.get("tokens") or {}).get("omarchy_event") == event]
   if len(recent) == 1:
@@ -51,10 +65,47 @@ def resolve():
   return "", None
 
 
+def codex_reply(pane):
+  # Codex session IDs are UUIDv7. The rollout directory is the session's
+  # local start date, even for an old conversation resumed today.
+  session = pane.get("agent_session") or {}
+  if session.get("kind") != "id":
+    return ""
+  key = UUID(session["value"])
+  if key.version != 7:
+    return ""
+  started = datetime.fromtimestamp((key.int >> 80) / 1000)
+  root = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex") / "sessions"
+  path = next((root / started.strftime("%Y/%m/%d")).glob(f"rollout-*-{key}.jsonl"), None)
+  if not path or not path.is_file() or path.resolve() != path:
+    return ""
+  with path.open("rb") as stream:
+    stream.seek(max(0, path.stat().st_size - 65536))
+    tail = stream.read(65536)
+  for line in reversed(tail.splitlines()):
+    record = json.loads(line)
+    payload = record.get("payload") or {}
+    if record.get("type") != "event_msg" or payload.get("type") == "token_count":
+      continue
+    if payload.get("type") != "task_complete":
+      return ""
+    age = time.time() - datetime.fromisoformat(record["timestamp"]).timestamp()
+    if not 0 <= age <= 15:
+      return ""
+    body = " ".join((payload.get("last_agent_message") or "").replace("\0", "").split())
+    return body[:179].rstrip() + "…" if len(body) > 180 else body
+  return ""
+
+
 def preview(machine, pane):
   tokens = pane.get("tokens") or {}
-  if tokens.get("omarchy_event") == ("done" if agent["done"] else "input"):
+  if tokens.get("omarchy_preview") and tokens.get("omarchy_event") == ("done" if agent["done"] else "input"):
     return "".join(tokens.get("omarchy_preview" + suffix, "") for suffix in ("", "2", "3"))[:180]
+  if not machine and agent["id"] == "codex" and agent["done"]:
+    try:
+      return codex_reply(pane)
+    except (OSError, ValueError, KeyError, OverflowError):
+      return ""
   if agent["id"] == "agy" and not agent["done"]:
     # Antigravity has no permission hook. Use the detected dialog type
     # without copying commands or terminal contents into the notification.
@@ -75,8 +126,16 @@ try:
   agent = json.loads(payload)
   if action == "lookup":
     machine, pane = resolve()
-    print(json.dumps({"machine": machine, "pane": pane["pane_id"] if pane else "",
-                      "body": preview(machine, pane) if pane else ""}))
+    body = preview(machine, pane) if pane else ""
+    # Herdr can signal completion before the Stop hook publishes its reply.
+    # Retry once, only for this notification, never switching a resolved pane.
+    if agent["done"] and not body and (pane or not machine):
+      time.sleep(0.4)
+      retry_machine, retry = resolve()
+      if retry and retry_machine == machine and (not pane or pane["pane_id"] == retry["pane_id"]):
+        pane = retry
+        body = preview(machine, pane)
+    print(json.dumps({"machine": machine, "pane": pane["pane_id"] if pane else "", "body": body}))
   elif action == "focus":
     subprocess.run(["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"])
     # A click can beat the initial lookup, especially on remote machines.
