@@ -62,7 +62,7 @@ def active_address() -> str:
   return active.get("address", "") if isinstance(active, dict) else ""
 
 
-def describe(c: dict, focused: str, visible: set) -> dict:
+def describe(c: dict, focused: str, visible: set, scales: dict | None = None) -> dict:
   workspace = c.get("workspace") or {}
   return {
     "address": c["address"],
@@ -76,9 +76,11 @@ def describe(c: dict, focused: str, visible: set) -> dict:
     "focused": c["address"] == focused,
     "visible": workspace.get("id") in visible and not c.get("hidden", False),
     "floating": c.get("floating", False),
+    "pinned": c.get("pinned", False),
     "fullscreen": bool(c.get("fullscreen")),
     "xwayland": c.get("xwayland", False),
     "pid": c.get("pid"),
+    "scale": (scales or {}).get(c.get("monitor"), 1),
   }
 
 
@@ -96,7 +98,8 @@ def windows() -> list:
   mons = monitors()
   focused = active_address()
   visible = visible_workspaces(mons)
-  found = [describe(c, focused, visible) for c in clients()]
+  scales = {m.get("id"): m.get("scale", 1) for m in mons}
+  found = [describe(c, focused, visible, scales) for c in clients()]
   found.sort(key=lambda w: (not w["focused"], not w["visible"], str(w["workspace"]), w["x"], w["y"]))
   return found
 
@@ -145,17 +148,23 @@ def focus(window: dict) -> None:
 
 
 def covering(window: dict, x: float, y: float, width: float = 1, height: float = 1) -> dict | None:
-  """An on-screen window over part of this box, as far as Hyprland's layering tells: a scratchpad
-  window, a fullscreen one, or a floating one over a tiled window, or over a floating one that is
-  not focused (focusing a floating window raises it)."""
+  """An on-screen window over part of this box once this one is focused, as far as Hyprland's layers
+  tell: a scratchpad window, a pinned one, a fullscreen one, or a floating one over a tiled window.
+  Focusing raises a floating window above other floating ones, and a fullscreen one above all but
+  pinned and scratchpad windows."""
   special = lambda w: str(w["workspace"]).startswith("special")
   for w in windows():
     if w["address"] == window["address"] or not w["visible"]:
       continue
     if w["x"] >= x + width or x >= w["x"] + w["width"] or w["y"] >= y + height or y >= w["y"] + w["height"]:
       continue
-    if ((special(w) and not special(window)) or (w["fullscreen"] and not window["fullscreen"])
-        or (w["floating"] and (not window["floating"] or not window["focused"]))):
+    if special(w) and not special(window):
+      return w
+    if window["fullscreen"]:
+      if w["pinned"]:
+        return w
+      continue
+    if w["fullscreen"] or (w["floating"] and (not window["floating"] or (w["pinned"] and not window["pinned"]))):
       return w
   return None
 

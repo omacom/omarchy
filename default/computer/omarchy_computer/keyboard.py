@@ -108,6 +108,8 @@ class Xkb:
 
   def as_string(self, keymap) -> bytes:
     ptr = self.lib.xkb_keymap_get_as_string(keymap, 1)
+    if not ptr:
+      raise ComputerError("libxkbcommon could not write out a keymap")
     try:
       return ctypes.string_at(ptr)
     finally:
@@ -124,8 +126,10 @@ class Xkb:
     by_sym, by_char = {}, {}
     syms = ctypes.POINTER(ctypes.c_uint32)()
     masks = (ctypes.c_uint32 * 8)()
-    rank = lambda entry: (entry[2], bin(entry[1]).count("1"))
-    for kc in range(self.lib.xkb_keymap_min_keycode(keymap), self.lib.xkb_keymap_max_keycode(keymap) + 1):
+    keypad = set()
+    rank = lambda entry: (entry[2], entry[0] in keypad, bin(entry[1]).count("1"))
+    # Only keycodes up to 255: apps drop keys above that, such as the phone keypad's * (evdev 522).
+    for kc in range(self.lib.xkb_keymap_min_keycode(keymap), min(self.lib.xkb_keymap_max_keycode(keymap), 255) + 1):
       for group in range(self.lib.xkb_keymap_num_layouts_for_key(keymap, kc)):
         for level in range(self.lib.xkb_keymap_num_levels_for_key(keymap, kc, group)):
           if self.lib.xkb_keymap_key_get_syms_by_level(keymap, kc, group, level, ctypes.byref(syms)) != 1:
@@ -135,6 +139,8 @@ class Xkb:
             continue
           entry = (kc - 8, min(masks[:found], key=lambda m: bin(m).count("1")), group)
           sym = syms[0]
+          if 0xFF80 <= sym <= 0xFFBD:  # KP_*: rank keypad keys after the main keys for the same character
+            keypad.add(kc - 8)
           if sym not in by_sym or rank(entry) < rank(by_sym[sym]):
             by_sym[sym] = entry
           char = self.lib.xkb_keysym_to_utf32(sym)
@@ -227,13 +233,13 @@ class VirtualKeyboard:
 
   def close(self) -> None:
     try:
-      for keymap, (kb, _) in list(self.keyboards.items()):
-        if keymap != self.real:
-          self.wl.send(kb, 3)
       if self.current != self.real and self.blank is not None:
         # Leave the real layout as the last one typed with, through a key that types nothing.
         self.use(self.real)
         self.tap(self.blank)
+      for keymap, (kb, _) in list(self.keyboards.items()):
+        if keymap != self.real:
+          self.wl.send(kb, 3)
       kb, mods = self.keyboards[self.real]
       if mods not in (None, (0, 0)):
         self.wl.send(kb, 2, struct.pack("<IIII", 0, 0, 0, 0))
@@ -258,12 +264,18 @@ def _shortcuts(xkb: Xkb, by_sym: dict) -> dict:
       continue
     if b.get("keycode"):
       code = b["keycode"] - 8
+      level = 0
     else:
-      sym = xkb.lib.xkb_keysym_to_lower(xkb.keysym(b.get("key") or ""))
+      sym = xkb.keysym(b.get("key") or "")
+      lower = xkb.lib.xkb_keysym_to_lower(sym)
+      sym = lower if lower in by_sym else sym  # "W" names the w key; "plus" stays shift+=
       if sym not in by_sym:
         continue
-      code = by_sym[sym][0]
-    found[(code, b.get("modmask", 0) & BIND_MODS)] = b.get("description") or b.get("dispatcher") or "a desktop shortcut"
+      code, level = by_sym[sym][0], by_sym[sym][1]
+    what = b.get("description") or b.get("dispatcher") or "a desktop shortcut"
+    mods = b.get("modmask", 0)
+    for mask in {mods & BIND_MODS, (mods | level) & BIND_MODS}:
+      found[(code, mask)] = what
   return found
 
 
@@ -303,6 +315,11 @@ def send(combos: list, text: str | None = None, window: dict | None = None) -> d
 
   if text is not None and not text:
     raise Usage("Nothing to type")
+  if text:
+    text = text.replace("\r\n", "\n")
+    bad = sorted({c for c in text if (ord(c) < 32 or 0x7F <= ord(c) < 0xA0) and c not in CONTROL_CHARS})
+    if bad:
+      raise Usage(f"Cannot type control characters {', '.join(repr(c) for c in bad)}: use key for keys")
   keys = resolve_keys(combos) if combos else []
   kb = VirtualKeyboard()
   try:

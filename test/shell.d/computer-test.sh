@@ -66,6 +66,23 @@ for taken in ("super+w", "super+W", "super+1"):
     pass
 assert keyboard.resolve_keys(["ctrl+w", "ctrl+space"]) == [(17, 4, 0), (57, 4, 0)]
 
+# A bind on a shifted symbol needs its Shift too: SUPER, plus is super+shift+= on us.
+hypr.query = lambda what: [{"modmask": 64, "key": "plus", "keycode": 0, "description": "Grow"}]
+try:
+  keyboard.resolve_keys(["super+plus"])
+  raise AssertionError("super+plus should be refused as a desktop shortcut")
+except Usage:
+  pass
+assert keyboard.resolve_keys(["super+shift+w"]) == [(17, 65, 0)]
+
+# Characters come from the main keys before the keypad: + and * are shift+= and shift+8 on us.
+assert by_char["+"] == (13, shift, 0) and by_char["*"] == (9, shift, 0) and by_char["/"] == (53, 0, 0), (by_char["+"], by_char["*"])
+try:
+  keyboard.send([], "a\x0bb")
+  raise AssertionError("a control character should be refused")
+except Usage:
+  pass
+
 # An app's accessibility frame stands for a window only when nothing else could.
 from omarchy_computer import a11y
 class Node:
@@ -117,7 +134,7 @@ real_target, real_find = a11y.Target, hypr.find
 def fake_target(frame, title="Fake"):
   t = object.__new__(real_target)
   t.window = {"address": "0xf", "class": "fake", "title": title, "visible": False, "pid": 1}
-  t.frame, t.frame_index, t.origin, t.complete = frame, 0, (0, 0), True
+  t.frame, t.frame_index, t.origin, t.complete, t.factor = frame, 0, (0, 0), True, 1.0
   return t
 
 hypr.find = lambda query, *rest: {"address": "0xf"}

@@ -93,8 +93,10 @@ def click(x: float, y: float, button: str = "left", count: int = 1) -> dict:
       if i:
         time.sleep(0.06)
       pointer.button(code, True)
-      time.sleep(0.02)
-      pointer.button(code, False)
+      try:
+        time.sleep(0.02)
+      finally:
+        pointer.button(code, False)
   finally:
     pointer.close()
   return {"clicked": {"x": x, "y": y, "button": button, "count": count}}

@@ -36,7 +36,10 @@ def _bounded(low: int, high: int, signed: bool = False):
 
 def _stdin_or(text: str) -> str:
   # Drop the newline `echo` ends with, which would otherwise be typed as an Enter.
-  return sys.stdin.read().removesuffix("\n") if text == "-" else text
+  if text != "-":
+    return text
+  text = sys.stdin.read()
+  return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
 def _parser(verb: str) -> Parser:
@@ -131,6 +134,9 @@ def main(argv: list) -> int:
     print("Usage: omarchy computer <verb> [args]", file=sys.stderr)
     return 2
   verb, rest = argv[0], argv[1:]
+  # A region at negative coordinates starts with "-", which argparse would take for a flag.
+  rest = [f"--region={rest[i + 1]}" if a == "--region" and i + 1 < len(rest) and rest[i + 1][:1] == "-" else a
+          for i, a in enumerate(rest) if not (i and rest[i - 1] == "--region" and a[:1] == "-")]
   try:
     result = run(verb, rest)
     indent = 2 if sys.stdout.isatty() else None

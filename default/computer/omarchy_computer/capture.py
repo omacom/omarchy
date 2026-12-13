@@ -70,8 +70,8 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
                scale: float = 1.0, out: str | None = None, jpeg: bool = False) -> dict:
   if (window is not None) + bool(monitor) + bool(region) > 1:
     raise Usage("Pass at most one of --window, --monitor and --region")
-  if not math.isfinite(scale) or scale <= 0:
-    raise Usage("--scale must be a positive number")
+  if not math.isfinite(scale) or not 0 < scale <= 4:
+    raise Usage("--scale must be a number above 0 and at most 4")
   fmt = "jpeg" if jpeg else "png"
   path = Path(out).expanduser() if out else _default_out("jpg" if jpeg else "png")
   base = ["-t", fmt, "-s", f"{scale:g}"] + (["-q", "85"] if jpeg else [])
@@ -95,7 +95,9 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
       # Some apps draw a shadow around their window, which a window capture includes: then the image
       # is not the window's box, and the screen, when it is showing, is the honest picture.
       width, height = image_size(path)
-      if abs(width - box["width"] * scale) > 1.5 or abs(height - box["height"] * scale) > 1.5:
+      # grim gives a window at the requested scale, or in buffer pixels on a scaled monitor.
+      fits = lambda s: abs(width - box["width"] * s) <= 1.5 and abs(height - box["height"] * s) <= 1.5
+      if not (fits(scale) or fits(scale * float(target.get("scale") or 1))):
         if target["visible"]:
           _grim([*base, "-g", f"{box['x']},{box['y']} {box['width']}x{box['height']}"], path)
           source = "screen"
@@ -118,7 +120,8 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
     mons = hypr.monitors()
     chosen = next((m for m in mons if m["name"] == monitor), None) if monitor else next((m for m in mons if m.get("focused")), mons[0] if mons else None)
     if chosen is None:
-      raise NotFound(f"No monitor is called {monitor}", candidates=[m["name"] for m in mons])
+      raise NotFound(f"No monitor is called {monitor}" if monitor else "There is no monitor to capture",
+                     candidates=[m["name"] for m in mons])
     box = hypr.monitor_box(chosen)
     _grim([*base, "-o", chosen["name"]], path)
     result["monitor"] = chosen["name"]

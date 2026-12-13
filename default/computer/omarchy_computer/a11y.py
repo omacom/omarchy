@@ -51,11 +51,12 @@ def atspi():
 def ensure_enabled() -> bool:
   """Turn on the session's accessibility switch, as a screen reader does; True if it was off.
   Qt apps and Firefox publish their controls only while it is on, and notice when it changes."""
+  atspi()  # says what to install when python-gobject or at-spi2-core is missing
   from gi.repository import Gio, GLib
 
-  bus = Gio.bus_get_sync(Gio.BusType.SESSION)
   args = ("org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties")
   try:
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     current = bus.call_sync(*args, "Get", GLib.Variant("(ss)", ("org.a11y.Status", "IsEnabled")),
                             GLib.VariantType("(v)"), Gio.DBusCallFlags.NONE, 2000, None).unpack()[0]
     if current:
@@ -144,17 +145,40 @@ class Target:
     Atspi = atspi()
     origin = _safe(lambda: self.frame.get_extents(Atspi.CoordType.WINDOW))
     self.origin = (origin.x, origin.y) if origin is not None else (0, 0)
-    self.complete = True  # false once a walk stops at its node, time or child budget
+    # On a scaled monitor some toolkits report device pixels: a whole frame measuring the window times
+    # the scale, or (Chromium) only the web page inside a frame that measures the window.
+    self.scale = float(window.get("scale") or 1)
+    self.frame_width = origin.width if origin is not None else 0
+    self.factor = self.scale if self._scaled(self.frame_width, window["width"]) else 1.0
+    self.pages = {}  # page node -> its own factor
+    self.complete = True
+
+  def _scaled(self, measured: float, logical: float) -> bool:
+    return self.scale > 1.05 and logical > 0 and abs(measured / logical - self.scale) <= 0.03 * self.scale
+
+  def _page_factor(self, node) -> float:
+    """The extra factor of the web page a node sits in, found by walking up to the frame."""
+    current, depth = node, 0
+    while current is not None and depth < 64 and current != self.frame:
+      if (_safe(current.get_role_name) or "") in ("document web", "document frame"):
+        if current not in self.pages:
+          ext = _safe(lambda: current.get_extents(atspi().CoordType.WINDOW))
+          self.pages[current] = self.scale if ext is not None and self._scaled(ext.width, self.frame_width) else 1.0
+        return self.pages[current]
+      current, depth = _safe(current.get_parent), depth + 1
+    return 1.0  # false once a walk stops at its node, time or child budget
 
   def box(self, node):
     Atspi = atspi()
     ext = _safe(lambda: node.get_extents(Atspi.CoordType.WINDOW))
     if ext is None or ext.width <= 0 or ext.height <= 0:
       return None
-    x = self.window["x"] + ext.x - self.origin[0]
-    y = self.window["y"] + ext.y - self.origin[1]
-    return {"x": x, "y": y, "width": ext.width, "height": ext.height,
-            "center": {"x": x + ext.width // 2, "y": y + ext.height // 2}}
+    f = self.factor * self._page_factor(node)
+    x = self.window["x"] + round((ext.x - self.origin[0]) / f)
+    y = self.window["y"] + round((ext.y - self.origin[1]) / f)
+    width, height = max(1, round(ext.width / f)), max(1, round(ext.height / f))
+    return {"x": x, "y": y, "width": width, "height": height,
+            "center": {"x": x + width // 2, "y": y + height // 2}}
 
   def walk(self, trails: bool = False):
     """Yield (path, node, role) for every showing node, depth first, within the node and time budget;
@@ -217,6 +241,8 @@ def _row_label(node) -> str:
     for i in range(min(_safe(current.get_child_count, 0) or 0, 12)):
       child = _safe(lambda: current.get_child_at_index(i))
       if child is None:
+        continue
+      if _secret(child, _safe(child.get_role_name) or ""):
         continue
       text = _label(child) or (_text(child, 80) if "Text" in _interfaces(child) else "")
       if text:
@@ -314,9 +340,36 @@ def controls(window: str | None = None, limit: int = 150) -> dict:
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "controls": [e for _, _, e in found]}
   if len(found) >= limit:
     result["truncated"] = f"Stopped at {limit}; pass --limit for more"
+  elif not target.complete:
+    result["truncated"] = "The window is too large to list whole; these are the controls found first"
   if not found:
     result["hint"] = _hint(target.window)
   return result
+
+
+def _listed_address() -> str | None:
+  try:
+    return json.loads(_refs_file().read_text()).get("address")
+  except (OSError, ValueError, AttributeError):
+    return None
+
+
+def _from_digits(control: str, window: str):
+  """A number with --window: control n of that window's last listing, or a control named so (Omacalc's
+  "7"). When both exist and differ, it is ambiguous rather than a guess."""
+  wanted = hypr.find(window)
+  ref = _from_ref(int(control)) if _listed_address() == wanted["address"] else None
+  try:
+    named = _from_name(control, window, None)
+  except NotFound:
+    if ref is None:
+      raise
+    named = None
+  if ref and named and _describe(ref[0], ref[1], ref[2]) != _describe(named[0], named[1], named[2]):
+    raise NotFound(f'"{control}" is both control {control} of the last listing and a control named "{control}": '
+                   "press the listed one without --window, or the named one with --role",
+                   candidates=[_describe(*ref), _describe(*named)])
+  return ref or named
 
 
 def _from_ref(n: int):
@@ -377,8 +430,11 @@ def _from_name(name: str, window: str | None, role: str | None):
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None) -> dict:
-  if control.isascii() and control.isdigit() and window is None and role is None:
+  digits = control.isascii() and control.isdigit()
+  if digits and window is None and role is None:
     target, node, node_role = _from_ref(int(control))
+  elif digits and role is None:
+    target, node, node_role = _from_digits(control, window)
   else:
     target, node, node_role = _from_name(control, window, role)
   Atspi = atspi()
@@ -396,6 +452,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
       _pointer_click(target, before, "takes no text directly")
+      _await_focus(node, before["name"])
       if text:
         keyboard.send(["ctrl+a"], text, target.window)
       else:
@@ -433,6 +490,18 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   return {"pressed": _safe(lambda: _describe(target, node, node_role), before), "via": "pointer"}
 
 
+def _await_focus(node, name: str) -> None:
+  """Wait for the clicked field to take keyboard focus, so select-all and typing cannot land elsewhere."""
+  deadline = time.monotonic() + 1.0
+  while True:
+    states = _safe(node.get_state_set)
+    if states is not None and states.contains(atspi().StateType.FOCUSED):
+      return
+    if time.monotonic() >= deadline:
+      raise ComputerError(f'Clicked "{name}" but it did not take keyboard focus, so nothing was typed')
+    time.sleep(0.05)
+
+
 def _on_screen(target: Target, element: dict) -> bool:
   """Whether the element's center is inside its window, on a workspace that is showing."""
   w, center = target.window, element.get("center")
@@ -444,22 +513,31 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
   """Click the element's center as a person would, only once its window has focus and nothing covers it."""
   if not _on_screen(target, element):
     raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
-  hypr.focus(target.window)
-  target.window = {**target.window, "focused": True}  # focusing raised it, if it floats
   x, y = element["center"]["x"], element["center"]["y"]
-  above = hypr.covering(target.window, x, y)
-  if above:
-    raise ComputerError(f'"{element["name"]}" {why}, and {above["class"] or above["address"]} covers it',
-                        covering={k: above[k] for k in ("address", "class", "title")})
+  for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
+    above = hypr.covering(target.window, x, y)
+    if above:
+      raise ComputerError(f'"{element["name"]}" {why}, and {above["class"] or above["address"]} covers it',
+                          covering={k: above[k] for k in ("address", "class", "title")})
+    if focused:
+      break
+    hypr.focus(target.window)
+    now = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
+    if now is None or any(now[k] != target.window[k] for k in ("x", "y", "width", "height")):
+      raise ComputerError(f'{target.window["class"]} moved when it took focus: list its controls again')
+    target.window = now
   pointer.click(x, y)
 
 
 def read(window: str | None = None, limit: int = 20000) -> dict:
   target = Target(hypr.find(window))
   Atspi = atspi()
-  lines, total = [], 0
+  lines, total, hidden = [], 0, []
   for path, node, role in target.walk():
+    if any(path[: len(h)] == h for h in hidden):
+      continue
     if _secret(node, role):
+      hidden.append(path)  # nor anything inside it
       continue
     count = 0
     if "Text" in _interfaces(node):
@@ -482,6 +560,8 @@ def read(window: str | None = None, limit: int = 20000) -> dict:
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "text": "\n".join(lines)}
   if total >= limit:
     result["truncated"] = f"Stopped at {limit} characters; pass --limit for more"
+  elif not target.complete:
+    result["truncated"] = "The window is too large to read whole; this is the text found first"
   if not lines:
     result["hint"] = "This window publishes no text to read; work from a screenshot."
   return result
