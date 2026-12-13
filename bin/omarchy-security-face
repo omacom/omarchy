@@ -7,7 +7,7 @@
 # omarchy:subcommand=status — Report whether face unlock is on, and what is missing when it is not
 # omarchy:subcommand=disable — Turn face unlock off and remove its PAM file
 # omarchy:subcommand=print-pam — Print the PAM file enroll writes, for review before running it
-# omarchy:examples=omarchy security-face status | omarchy security-face print-pam
+# omarchy:examples=omarchy security face status | omarchy security face print-pam
 
 set -euo pipefail
 
@@ -82,7 +82,7 @@ describe_state() {
     echo
     echo "  omarchy-pkg-aur-install howdy-git"
     echo
-    echo "Then run 'omarchy security-face enroll'."
+    echo "Then run 'omarchy security face enroll'."
     return 0
   fi
 
@@ -94,15 +94,18 @@ describe_state() {
     return 0
   fi
 
-  echo "Face unlock is off. Run 'omarchy security-face enroll' to enroll and turn it on."
+  echo "Face unlock is off. Run 'omarchy security face enroll' to enroll and turn it on."
 }
 
 cmd_print_pam() {
   local module
-  module=$(find_pam_module) || {
-    describe_state
+  if ! module=$(find_pam_module); then
+    echo "No face PAM module found. Looked in:" >&2
+    pam_module_paths | sed 's/^/  /' >&2
+    echo >&2
+    echo "Install the face stack's PAM module, or point OMARCHY_FACE_PAM_MODULE at it." >&2
     exit 1
-  }
+  fi
   pam_contents "$module"
 }
 
@@ -144,7 +147,7 @@ case "$command" in
   off | disable) cmd_disable "$@" ;;
   print-pam) cmd_print_pam "$@" ;;
   *)
-    echo "Usage: omarchy security-face [enroll|status|disable|print-pam]" >&2
+    echo "Usage: omarchy security face [enroll|status|disable|print-pam]" >&2
     exit 1
     ;;
 esac
