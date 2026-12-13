@@ -1139,6 +1139,7 @@ class LocalModelBrain:
     self.allow_desktop_actions = allow_desktop_actions
     self.cloud_provider = cloud_provider
     self._screen_in_history = False
+    self._saw_screen = False
     self.name = f"api:{cloud_provider}:{model}" if cloud_provider else f"local:{model}"
 
   def _open_stream(
@@ -1158,6 +1159,8 @@ class LocalModelBrain:
       payload.update(temperature=0.4, cache_prompt=True, chat_template_kwargs={"enable_thinking": False})
     elif self.cloud_provider == "openrouter":
       payload["temperature"] = 0.4
+    elif self.cloud_provider == "anthropic":
+      payload["max_tokens"] = 4096
     if use_tools:
       blocked = set()
       if not self.allow_desktop_actions:
@@ -1209,6 +1212,7 @@ class LocalModelBrain:
     # so screen-derived answers can never leak to external searches on subsequent turns.
     if image_jpeg:
       self._screen_in_history = True
+      self._saw_screen = True
     has_screen = bool(image_jpeg) or self._screen_in_history
     allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
     pending_focus: tuple[str, str | None] | None = None
@@ -1352,6 +1356,7 @@ class LocalModelBrain:
             self._screen_in_history = True
             jpg = self.screen_capturer()
             if jpg:
+              self._saw_screen = True
               attached_screenshots.append(jpg)
               result = "Screenshot captured silently and attached in the next user message."
             else:
@@ -2450,6 +2455,7 @@ class PreferredVoiceBrain:
     self._cloud_brain = None
     self._cloud_key = ""
     self._screen_in_history = False
+    self._screen_source = None
     self._warm_lock = threading.Lock()
     self._warming = False
     self._attempts = {}
@@ -2569,11 +2575,14 @@ class PreferredVoiceBrain:
             on_answer(candidate.name)
 
       cloud = not candidate.name.startswith("local:")
-      safe_history = [] if cloud and self._screen_in_history else history
+      keep_history = not cloud or not self._screen_in_history or candidate is self._screen_source
       if isinstance(candidate, LocalModelBrain) and self._screen_in_history:
         candidate._screen_in_history = True
       try:
-        yield from candidate.stream_reply(user_text, safe_history, cancel_check=cancel_check, on_filler=on_filler, on_answer=commit)
+        yield from candidate.stream_reply(
+          user_text, history if keep_history else [], cancel_check=cancel_check,
+          on_filler=on_filler, on_answer=commit,
+        )
       except (BrainUnavailable, OSError, http.client.HTTPException):
         if committed:
           if not (cancel_check and cancel_check()):
@@ -2581,7 +2590,12 @@ class PreferredVoiceBrain:
           return
         continue
       finally:
-        self._screen_in_history |= getattr(candidate, "_screen_in_history", False)
+        if isinstance(candidate, LocalModelBrain) and candidate._saw_screen:
+          if not self._screen_in_history:
+            self._screen_source = candidate
+          elif self._screen_source is not candidate:
+            self._screen_source = None
+          self._screen_in_history = True
       if committed:
         return
     if cancel_check and cancel_check():

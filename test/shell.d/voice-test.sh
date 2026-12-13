@@ -1459,7 +1459,14 @@ agent_bin = tmp / "agent-bin"
 agent_bin.mkdir()
 codex_args_file = tmp / "codex-args.json"
 (agent_bin / "codex").write_text(
-  f"#!/usr/bin/env python3\nimport json, os, sys\nopen({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'cwd': os.getcwd()}}))\nprint('ok')\n",
+  f"""#!/usr/bin/env python3
+import json, os, sys
+prompt = sys.stdin.read()
+with open({str(codex_args_file)!r}, "w") as record:
+  json.dump({{"argv": sys.argv[1:], "cwd": os.getcwd(), "prompt": prompt}}, record)
+print(json.dumps({{"type": "item.started", "item": {{"type": "command_execution"}}}}))
+print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "Codex says hello."}}}}))
+""",
   encoding="utf-8",
 )
 (agent_bin / "codex").chmod(0o755)
@@ -1471,16 +1478,66 @@ os.environ["PATH"] = f"{agent_bin}:{old_path}"
 try:
   os.chdir(proj_dir)
   # Remote transcript (allow_desktop_actions=False): strict read-only sandbox, never --dangerously-bypass-approvals-and-sandbox
-  "".join(DefaultAgentBrain("codex", allow_desktop_actions=False).stream_reply("review this repo", []))
+  codex_commits = []
+  codex_reply = "".join(DefaultAgentBrain("codex", allow_desktop_actions=False).stream_reply(
+    "review this repo", [], on_answer=lambda: codex_commits.append(True),
+  ))
   rec_remote = json.loads(codex_args_file.read_text(encoding="utf-8"))
   assert "--sandbox" in rec_remote["argv"] and "read-only" in rec_remote["argv"], rec_remote
   assert "--dangerously-bypass-approvals-and-sandbox" not in rec_remote["argv"], rec_remote
   assert Path(rec_remote["cwd"]).resolve() == proj_dir.resolve(), rec_remote
+  assert "review this repo" in rec_remote["prompt"] and "review this repo" not in rec_remote["argv"], rec_remote
+  assert codex_reply.strip() == "Codex says hello." and len(codex_commits) == 2
   # Local session (allow_desktop_actions=True): full access + preserved caller project directory
   "".join(DefaultAgentBrain("codex", allow_desktop_actions=True).stream_reply("review this repo", []))
   rec_local = json.loads(codex_args_file.read_text(encoding="utf-8"))
   assert "--dangerously-bypass-approvals-and-sandbox" in rec_local["argv"], rec_local
   assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
+
+  cli_events = {
+    "claude": [
+      {"type": "stream_event", "event": {"content_block": {"type": "tool_use"}}},
+      {"type": "stream_event", "event": {"delta": {"type": "text_delta", "text": "Claude says hello."}}},
+      {"type": "result", "result": "Claude says hello.", "is_error": False},
+    ],
+    "agy": [
+      {"event": "step_update", "step_update": {"step_type": "tool"}},
+      {"event": "step_update", "step_update": {"step_type": "agent_response", "text_delta": "Gemini says hello."}},
+      {"event": "result", "result": {"status": "SUCCESS", "response": "Gemini says hello."}},
+    ],
+  }
+  cli_replies = {"claude": "Claude says hello.", "agy": "Gemini says hello."}
+  for cli, events in cli_events.items():
+    record = tmp / f"{cli}-stdin.txt"
+    stub = agent_bin / cli
+    stub.write_text(
+      f"""#!/usr/bin/env python3
+import json, sys
+prompt = sys.stdin.read()
+with open({str(record)!r}, "w") as captured:
+  captured.write(prompt)
+events = {events!r}
+for event in events[:1] if "tool-only" in prompt else events:
+  print(json.dumps(event))
+""", encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    agent = DefaultAgentBrain(cli, allow_desktop_actions=False)
+    commits = []
+    spoken = "".join(agent.stream_reply("hello from voice", [], on_answer=lambda: commits.append(True)))
+    assert spoken == cli_replies[cli], spoken
+    prompt = record.read_text(encoding="utf-8")
+    if cli == "agy":
+      assert json.loads(prompt)["message"]["content"].endswith("User: hello from voice")
+    else:
+      assert prompt.endswith("User: hello from voice")
+    assert len(commits) == 2, commits
+    commits.clear()
+    try:
+      list(agent.stream_reply("tool-only", [], on_answer=lambda: commits.append(True)))
+      raise AssertionError("expected the tool-only agent reply to report no speech")
+    except BrainUnavailable:
+      assert commits == [True]
 finally:
   os.chdir(old_cwd)
   os.environ["PATH"] = old_path
@@ -1622,6 +1679,26 @@ with patch.object(preferred, "_status", return_value=voice_status), patch.object
   assert "couldn't finish" in "".join(preferred.stream_reply("Third", [], on_answer=answers.append))
 assert answers[-1] == "api:openai:test-model", answers
 
+screen_brain = PreferredVoiceBrain(BrainPreference("api", "openai", "test-model"), voice_status, "", True)
+screen_history = [{"role": "assistant", "content": "The terminal shows an error."}]
+seen_histories = {}
+
+def screen_reply(model, user_text, history, on_answer, **kwargs):
+  if user_text == "local screen" and model.cloud_provider:
+    raise BrainUnavailable("provider unavailable")
+  seen_histories[user_text] = history
+  if user_text in ("cloud screen", "local screen"):
+    model._saw_screen = True
+  on_answer()
+  yield "Accepted"
+
+with patch.object(screen_brain, "_status", return_value=voice_status), patch.object(screen_brain, "warm"), \
+     patch("omarchy_voice.brain.api_key", return_value="test-key"), patch.object(LocalModelBrain, "stream_reply", screen_reply):
+  for question in ("cloud screen", "cloud follow-up", "local screen", "cloud after local screen"):
+    assert list(screen_brain.stream_reply(question, screen_history)) == ["Accepted"]
+assert seen_histories["cloud follow-up"] == screen_history
+assert seen_histories["cloud after local screen"] == []
+
 with patch.object(preferred, "_status", return_value=voice_status), \
      patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
      patch("omarchy_voice.brain.subprocess.Popen") as warm_run:
@@ -1663,6 +1740,8 @@ for provider in ("anthropic", "openai", "google"):
     payload = json.loads(request.data)
     assert {"temperature", "cache_prompt", "chat_template_kwargs"}.isdisjoint(payload), payload
     assert payload["stream"] is True and payload["tools"]
+    if provider == "anthropic":
+      assert payload["max_tokens"] == 4096
 
 # --- Regression: failed/timed-out desktop commands report failure instead of announcing success ---
 fail_run = lambda cmd: subprocess.CompletedProcess(cmd, 124, stdout="", stderr="timed out")
