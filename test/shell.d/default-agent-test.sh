@@ -204,6 +204,44 @@ mapfile -d '' -t launch_args <"$launch_log"
   fail "agent launcher reopens a provider on the model OpenCode last used there: ${launch_args[*]}"
 pass "agent launcher reopens a provider on the model last used there"
 
+# MiniMax prefers its China Token Plan OpenCode provider on China installs, and
+# still discovers regional/coding-plan models across editions.
+cat >"$provider_bin/opencode" <<'SH'
+#!/bin/bash
+if [[ $1 == "models" ]]; then
+  printf '%s\n' ${OMARCHY_TEST_MINIMAX_MODELS:-"minimax/MiniMax-M3" "minimax-coding-plan/MiniMax-M4" "minimax-cn/MiniMax-M3" "minimax-cn-coding-plan/MiniMax-M3.1-Flash" "minimax-cn-coding-plan/MiniMax-M4"}
+else
+  printf '%s\0' opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
+fi
+SH
+chmod +x "$provider_bin/opencode"
+printf 'cn\n' >"$test_tmp/region-cn"
+printf 'global\n' >"$test_tmp/region-global"
+echo '{"modelUsage":{"MiniMax-M4":{"inputTokens":40},"MiniMax-M3.1-Flash":{"inputTokens":5}}}' \
+  >"$test_tmp/provider-state/omarchy/agents/usage/minimax.json"
+
+: >"$launch_log"
+OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" \
+  omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-cn-coding-plan/MiniMax-M4"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher opens MiniMax on minimax-cn-coding-plan on China installs: ${launch_args[*]}"
+
+: >"$launch_log"
+OMARCHY_REGION_FILE="$test_tmp/region-global" OMARCHY_TEST_MINIMAX_MODELS="minimax-cn-coding-plan/MiniMax-M3.1-Flash" \
+  PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-cn-coding-plan/MiniMax-M3.1-Flash"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher discovers minimax-cn-coding-plan models even on global installs: ${launch_args[*]}"
+
+: >"$launch_log"
+OMARCHY_REGION_FILE="$test_tmp/region-global" PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" \
+  omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-coding-plan/MiniMax-M4"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher prefers global coding-plan models on global installs: ${launch_args[*]}"
+pass "agent launcher routes MiniMax to the edition's Token Plan and regional providers"
+
 # --pick is for callers with nowhere to show an error, where stderr nobody sees
 # would make them look broken. It opens the agents panel to set one up instead.
 : >"$launch_log"
