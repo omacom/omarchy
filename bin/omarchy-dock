@@ -3,7 +3,7 @@
 # omarchy:summary=Configure the app dock
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
-# omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
+# omarchy:subcommand=visibility [always|first-app|empty-workspace|hidden|off] — Show the dock always, on empty workspaces with edge reveal on occupied ones, only on empty workspaces, only at the pointer's edge, or never; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
@@ -21,9 +21,10 @@ Usage: omarchy dock <command> [args...]
 
   position [top|bottom|left|right]     Dock position; prints the current one
                                        when given none
-  visibility [always|first-app|hidden|off]
-                                       When the dock is out: always, until the
-                                       workspace has a window, only while the
+  visibility [always|first-app|empty-workspace|hidden|off]
+                                       Show the dock always, on empty workspaces
+                                       with edge reveal on occupied ones, only
+                                       on empty workspaces, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
   background [auto|glassy|none]        Dock background: glassy stands the
@@ -78,7 +79,7 @@ cmd_visibility() {
 
   local visibility="$1"
   (( $# == 1 )) || fail "visibility takes a single value"
-  [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
+  [[ $visibility =~ ^(always|first-app|empty-workspace|hidden|off)$ ]] || fail "visibility must be always, first-app, empty-workspace, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
   [[ $visibility != "off" ]] || restore_minimized
   sync_glass
