@@ -443,6 +443,7 @@ Panel {
   }
 
   function toggleSelectedAudioMode() {
+    if (!cursorActive || !reselectFocusedDevice()) return
     if (focusSection !== "connected") return
     toggleAudioMode(deviceAt(focusSection, selectedIndex))
   }
