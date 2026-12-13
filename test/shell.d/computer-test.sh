@@ -23,6 +23,9 @@ omarchy-computer-scroll 100000 >/dev/null 2>&1 || status=$?
 status=0
 omarchy-computer-controls --limit -5 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "a negative limit should exit 2, got $status"
+status=0
+omarchy-computer-controls --no-changes >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "--no-changes on a verb that takes none should exit 2, got $status"
 
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
@@ -187,18 +190,27 @@ assert a11y._from_name("Delete 1", "fake", None)[1] is cells.children[0].childre
 items = Tree("frame", "Fake", Tree("list", "", Tree("list item", "Delete 1", Tree("push button", "Delete 1")), Tree("list item", "Keep")))
 a11y.Target = lambda w: fake_target(items)
 listed = [e for _, _, e in a11y._list(fake_target(items), 10)]
-assert [(e["n"], e["role"], e["name"]) for e in listed] == [(1, "push button", "Delete 1"), (2, "list item", "Keep")], listed
+assert [(e["role"], e["name"]) for e in listed] == [("push button", "Delete 1"), ("list item", "Keep")], listed
+# Asking for a role keeps a container of that role, since the control inside it is not listed.
+listed = [e for _, _, e in a11y._list(fake_target(items), 10, role="list item")]
+assert [(e["role"], e["name"]) for e in listed] == [("list item", "Delete 1"), ("list item", "Keep")], listed
 assert a11y._from_name("Delete 1", "fake", None)[1] is items.children[0].children[0].children[0]
 from omarchy_computer import text
 assert text.control({"n": 3, "role": "button", "name": "Delete", "row": "Alice|Open|Delete"}) == '3 button "Delete" in "Alice"'
 
 # A control keeps its number while it exists, and a new one takes a number after the old ones, so a number
 # remembered from an earlier listing never comes to mean a different control.
-previous = [{"n": 1, "role": "button", "name": "Add", "trail": []}, {"n": 2, "role": "button", "name": "Remove", "trail": ["list item:A"]},
-            {"n": 3, "role": "button", "name": "Remove", "trail": ["list item:B"]}]
-found = [((0,), [], {"role": "button", "name": "Add"}), ((2,), ["list item:B"], {"role": "button", "name": "Remove"}),
-         ((3,), ["list item:C"], {"role": "button", "name": "Remove"})]
-assert [e["n"] for _, _, e in a11y._renumber(found, previous)] == [1, 3, 4]
+previous = [{"n": 1, "role": "button", "name": "Add", "path": [0], "trail": []},
+            {"n": 2, "role": "button", "name": "Remove", "path": [1], "trail": ["list item:A"]},
+            {"n": 3, "role": "button", "name": "Remove", "path": [2], "trail": ["list item:B"]}]
+found = [((0,), [], {"role": "button", "name": "Add"}), ((1,), ["list item:B"], {"role": "button", "name": "Remove"}),
+         ((2,), ["list item:C"], {"role": "button", "name": "Remove"})]
+assert [e["n"] for _, _, e in a11y._renumber(found, {"elements": previous, "top": 9})] == [1, 3, 10]
+# Two alike with no row to tell them apart keep their numbers only where they stand; when one goes, the
+# other does not inherit its number.
+alike = [{"n": 2, "role": "button", "name": "Add", "path": [0, 1], "trail": []}, {"n": 8, "role": "button", "name": "Add", "path": [5, 1], "trail": []}]
+assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"})], {"elements": alike})] == [8]
+assert [e["n"] for _, _, e in a11y._renumber([((4, 1), [], {"role": "button", "name": "Add"})], {"elements": alike})] == [9]
 lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
                       "gone": [{"role": "button", "name": "Remove"}], "same": 1})
 assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines

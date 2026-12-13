@@ -94,31 +94,38 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--window", help=window_help)
   else:
     raise Usage(f"Unknown verb {verb}")
+  if verb in ("press", "key", "type"):
+    p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
+  p.add_argument("--json", action="store_true", help="print JSON, for programs")
   return p
 
 
-def run(verb: str, argv: list, as_json: bool = False):
-  """The verb's result. After press, key and type, unless --no-changes (or --json, which reports only
-  the action), it adds what changed in the focused window, which saves the caller a listing."""
-  from . import hypr
-
-  report = verb in ("press", "key", "type") and not as_json and "--no-changes" not in argv
-  argv = [a for a in argv if a != "--no-changes"]
-  result = _act(verb, argv)
-  if report:
-    from . import a11y
-    try:
-      result["changes"] = a11y.changes(result.pop("_acted_on", None))
-    except ComputerError as e:
-      result["changes"] = {"unknown": str(e).split(". ")[0]}
-  result.pop("_acted_on", None)
-  return result
-
-
-def _act(verb: str, argv: list):
+def run(verb: str, argv: list):
+  """The verb's result and whether to print it as JSON. After press, key and type, unless --no-changes
+  or --json (which reports only the action), it adds what changed in the window, saving a listing."""
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
+  if verb == "key":
+    from . import keyboard
+    for combo in a.combos:
+      keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
+  report = verb in ("press", "key", "type") and not a.json and not a.no_changes
+  focused_before = next((w for w in hypr.windows() if w["focused"]), None) if report else None
+  result = _act(verb, a)
+  if report:
+    from . import a11y
+    try:
+      result["changes"] = a11y.changes(result.get("_acted_on"), focused_before)
+    except ComputerError as e:
+      result["changes"] = {"unknown": str(e).split(". ")[0]}
+  result.pop("_acted_on", None)
+  return result, a.json
+
+
+def _act(verb: str, a):
+  from . import hypr
+
   if verb == "windows":
     return {"monitors": [{"name": m["name"], **hypr.monitor_box(m), "scale": m.get("scale", 1),
                           "focused": m.get("focused", False),
@@ -150,8 +157,6 @@ def _act(verb: str, argv: list):
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
   from . import keyboard
-  for combo in a.combos if verb == "key" else []:
-    keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
   window = hypr.find(a.window) if a.window is not None else None
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   if verb == "key":
@@ -169,10 +174,9 @@ def main(argv: list) -> int:
   # A region at negative coordinates starts with "-", which argparse would take for a flag.
   rest = [f"--region={rest[i + 1]}" if a == "--region" and i + 1 < len(rest) and rest[i + 1][:1] == "-" else a
           for i, a in enumerate(rest) if not (i and rest[i - 1] == "--region" and a[:1] == "-")]
-  as_json = "--json" in rest
-  rest = [a for a in rest if a != "--json"]
+  as_json = "--json" in rest  # for an error raised before the arguments are parsed
   try:
-    result = run(verb, rest, as_json)
+    result, as_json = run(verb, rest)
     if as_json:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None

@@ -41,13 +41,15 @@ def changes(c: dict) -> list:
     return ([head + (" (another window)" if c.get("moved") else "") + ":"] + [control(e) for e in shown]
             + ([f"{more} more: omarchy computer controls"] if more > 0 else []))
   if not c["new"] and not c["gone"]:
-    return [head + ": nothing else changed"]
+    return [head + ": nothing else changed"] + ([c["note"]] if c.get("note") else [])
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone" if c["gone"] else "",
             f"{c['same']} as before"]
   lines = [head + ": " + ", ".join(filter(None, counts))]
   lines += [control(e) for e in c["new"][:40]]
   if len(c["new"]) > 40:
     lines.append(f"{len(c['new']) - 40} more: omarchy computer controls")
+  if c.get("note"):
+    lines.append(c["note"])
   if c["gone"]:
     names = ", ".join(f"{g['role']} {_q(g['name'])}" for g in c["gone"][:8])
     lines.append(f"gone: {names}" + (f" and {len(c['gone']) - 8} more" if len(c["gone"]) > 8 else ""))

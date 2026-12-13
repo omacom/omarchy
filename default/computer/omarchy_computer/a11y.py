@@ -327,11 +327,14 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _refs_file():
-  return capture.runtime_dir() / "controls.json"
+def _refs_file(address: str | None = None):
+  """The listing a bare number refers to (the last one shown), or one window's own listing."""
+  name = f"controls.{address}.json" if address else "controls.json"
+  return capture.runtime_dir() / name
 
 
 def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
+  """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
   wanted = find.casefold() if find else None
   for path, node, node_role, trail in target.walk(trails=True):
@@ -340,79 +343,95 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     element = _describe(target, node, node_role)
     if not element["name"] and "value" not in element:
       continue
-    # A cell or item that only repeats the name of a control inside it is the same thing listed
-    # twice, and a press by that name would be ambiguous: keep the control.
-    found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
     if role and node_role != role:
       continue
     if wanted and wanted not in element["name"].casefold() and wanted not in str(element.get("value", "")).casefold():
       continue
-    row = next((t.split(":", 1)[1] for t in reversed(trail) if t.split(":", 1)[1]), "")
+    # A cell or item that only repeats the name of a control inside it is the same thing listed
+    # twice, and a press by that name would be ambiguous: keep the control.
+    found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
+    row = next((t.split(":", 1)[1] for t in reversed(trail) if t.split(":", 1)[1]), "").replace("\ufffc", "").strip()
     if row and row != element["name"]:
       element["row"] = row
     found.append((path, trail, element))
     if len(found) > limit:  # one spare, in case the next control folds the last one away
       break
-  found = found[:limit]
-  for n, (_, _, element) in enumerate(found, 1):
-    found[n - 1] = (found[n - 1][0], found[n - 1][1], {"n": n, **element})
-  return found
+  return found[:limit]
 
 
-def _previous(target: Target) -> list:
-  """The last listing's entries, if it was of this window's frame."""
+def _saved(target_or_address) -> dict:
+  """This window's own saved listing, if it is still the same app and frame."""
+  address = target_or_address if isinstance(target_or_address, str) else target_or_address.window["address"]
   try:
-    saved = json.loads(_refs_file().read_text())
+    saved = json.loads(_refs_file(address).read_text())
   except (OSError, ValueError):
-    return []
-  if (saved.get("address"), saved.get("pid"), saved.get("frame")) != (
-      target.window["address"], target.window["pid"], target.frame_index):
-    return []
-  return saved.get("elements") or []
+    return {}
+  if not isinstance(target_or_address, str):
+    target = target_or_address
+    if (saved.get("pid"), saved.get("frame")) != (target.window["pid"], target.frame_index):
+      return {}
+  return saved
 
 
-def _identity(entry: dict) -> tuple:
-  return entry["role"], entry["name"], tuple(entry.get("trail") or ())
+def _identity(role: str, name: str, trail) -> tuple:
+  return role, name, tuple(trail or ())
 
 
-def _renumber(found: list, previous: list) -> list:
-  """Give each control the number it had in the window's last listing, and new ones numbers after
-  those, so a number a caller remembers never comes to mean a different control."""
-  if not previous:
-    return found
-  old = {}
-  for entry in previous:
-    old.setdefault(_identity(entry), []).append(entry["n"])
-  top = max((entry["n"] for entry in previous), default=0)
+def _renumber(found: list, saved: dict) -> list:
+  """Give each control the number it had in the window's saved listing, and new ones numbers never
+  used before in it, so a number a caller remembers never comes to mean a different control. A control
+  keeps its number by being at the same place in the tree, or by being the only one of its kind on
+  both sides; two alike that moved get new numbers rather than a guess."""
+  old = list(saved.get("elements") or [])
+  top = max([saved.get("top", 0)] + [e["n"] for e in old])
+  numbers = [None] * len(found)
+  for i, (path, trail, element) in enumerate(found):
+    key = _identity(element["role"], element["name"], trail)
+    match = next((e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key and list(e["path"]) == list(path)), None)
+    if match:
+      numbers[i] = match["n"]
+      old.remove(match)
+  left = [i for i in range(len(found)) if numbers[i] is None]
+  keys = [_identity(found[i][2]["role"], found[i][2]["name"], found[i][1]) for i in left]
+  for i, key in zip(left, keys):
+    olds = [e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key]
+    if len(olds) == 1 and keys.count(key) == 1:
+      numbers[i] = olds[0]["n"]
+      old.remove(olds[0])
   numbered = []
-  for path, trail, element in found:
-    numbers = old.get((element["role"], element["name"], tuple(trail)))
-    if numbers:
-      n = numbers.pop(0)
-    else:
+  for i, (path, trail, element) in enumerate(found):
+    if numbers[i] is None:
       top += 1
-      n = top
-    numbered.append((path, trail, {**element, "n": n}))
+      numbers[i] = top
+    numbered.append((path, trail, {"n": numbers[i], **element}))
   return numbered
 
 
-def _save(target: Target, found: list) -> None:
-  refs = _refs_file()
-  partial = refs.with_name(f".controls.{os.getpid()}.json")
-  partial.write_text(json.dumps({
+def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
+  """Keep the listing for the window and as the one a bare number refers to. A partial listing (filtered,
+  cut short) is merged into what was saved, since it says nothing about the controls it left out."""
+  entries = [{"n": e["n"], "path": list(p), "trail": list(t), "role": e["role"], "name": e["name"],
+              "value": e.get("value"), "states": e.get("states", [])} for p, t, e in found]
+  if not whole:
+    shown = {e["n"] for e in entries}
+    entries += [e for e in saved.get("elements") or [] if e["n"] not in shown]
+  data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
-    "elements": [{"n": e["n"], "path": list(p), "trail": list(t), "role": e["role"], "name": e["name"],
-                  "value": e.get("value"), "states": e.get("states", [])} for p, t, e in found],
-  }))
-  os.replace(partial, refs)  # a press reading the listing never sees half of one
+    "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "elements": entries,
+  })
+  for refs in (_refs_file(target.window["address"]), _refs_file()):
+    partial = refs.with_name(f".{refs.name}.{os.getpid()}")
+    partial.write_text(data)
+    os.replace(partial, refs)  # a press reading the listing never sees half of one
 
 
 def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
   target = Target(hypr.find(window))
   found = _list(target, limit, find, role)
-  if not find and not role:
-    found = _renumber(found, _previous(target))
-  _save(target, found)
+  saved = _saved(target)
+  found = _renumber(found, saved)
+  whole = not find and not role and len(found) < limit and target.complete
+  _save(target, found, whole, saved)
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "controls": [e for _, _, e in found]}
   if len(found) >= limit:
     result["truncated"] = f"Stopped at {limit}; pass --limit for more"
@@ -441,10 +460,10 @@ def _from_digits(control: str, window: str):
 
 
 def _from_ref(n: int, only: str | None = None):
-  """Control n of the last listing. With only (a window address), None unless that listing was of
-  that window and has an n, read from the same copy of the file the press then follows."""
+  """Control n of the last listing shown. With only (a window address), control n of that window's own
+  listing, or None when it has none, read from the same copy of the file the press then follows."""
   try:
-    saved = json.loads(_refs_file().read_text())
+    saved = json.loads(_refs_file(only).read_text())
     entry = next((e for e in saved["elements"] if e["n"] == n), None)
   except (OSError, ValueError, KeyError, TypeError):
     if only:
@@ -592,42 +611,55 @@ def _fresh(node):
   return node
 
 
-def changes(acted_on: dict | None, limit: int = 150) -> dict:
-  """What the focused window shows once an action has settled, against the last listing of it: the
-  controls that are new or changed, the ones gone, and how many are as they were."""
+def changes(acted_on: dict | None, focused_before: dict | None = None) -> dict:
+  """What the acted-on window shows once an action has settled, against its saved listing: the controls
+  that are new or changed, the ones gone, and how many are as they were. When the action moved focus to
+  another window, such as a dialog, that window is listed whole instead."""
   time.sleep(0.15)
+  wins = hypr.windows()
+  now = next((w for w in wins if w["focused"]), None)
+  same = next((w for w in wins if acted_on and w["address"] == acted_on["address"]), None)
+  moved = now is not None and (same is None or (focused_before is not None and now["address"] != focused_before["address"]
+                                                and now["address"] != same["address"]))
+  window = now if moved else same
+  if window is None:
+    raise NotFound("No window to report on")
+  target = Target(window)
+  saved = _saved(target)
+  previous = saved.get("elements") or []
+  limit = min(6000, max(150, len(previous) + 50))
   deadline, last = time.monotonic() + 1.5, None
   while True:
-    window = hypr.find(None)
-    target = Target(window)
+    _safe(lambda: target.app.clear_cache())  # what the walk before the action, or the last pass, cached
+    target.complete = True
     found = _list(target, limit)
-    shape = [(e["role"], e["name"], e.get("value"), tuple(e.get("states", []))) for _, _, e in found]
+    shape = [(p, e["role"], e["name"], e.get("value"), tuple(e.get("states", []))) for p, _, e in found]
     if shape == last or time.monotonic() >= deadline:
       break
     last = shape
     time.sleep(0.1)
-  previous = _previous(target)
-  found = _renumber(found, previous)
-  _save(target, found)
+  whole = len(found) < limit and target.complete
+  found = _renumber(found, saved)
+  _save(target, found, whole, saved)
   result = {"window": {k: window[k] for k in ("address", "class", "title")}}
-  if acted_on is not None and window["address"] != acted_on["address"]:
-    result["moved"] = True  # focus went to another window: all of it is new to the caller
-  if not previous or result.get("moved"):
+  if moved:
+    result["moved"] = True
+  if moved or not previous:
     result["controls"] = [e for _, _, e in found]
     return result
-  before = {}
-  for entry in previous:
-    before.setdefault(_identity(entry), []).append(entry)
-  fresh, same = [], 0
+  before = {e["n"]: e for e in previous}
+  fresh, unchanged = [], 0
   for path, trail, element in found:
-    match = before.get((element["role"], element["name"], tuple(trail)))
-    entry = match.pop(0) if match else None
+    entry = before.pop(element["n"], None)
     if entry is not None and entry.get("value") == element.get("value") and entry.get("states", []) == element.get("states", []):
-      same += 1
+      unchanged += 1
     else:
       fresh.append(element)
-  gone = [{"role": e["role"], "name": e["name"]} for entries in before.values() for e in entries]
-  result.update({"new": fresh, "gone": gone, "same": same})
+  # Controls not seen are gone only if the whole window was seen.
+  gone = [{"role": e["role"], "name": e["name"]} for e in before.values()] if whole else []
+  result.update({"new": fresh, "gone": gone, "same": unchanged})
+  if not whole:
+    result["note"] = "The window is too large to compare whole: only controls seen are reported"
   return result
 
 
