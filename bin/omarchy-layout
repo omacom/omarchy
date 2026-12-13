@@ -52,11 +52,11 @@ def matches(saved, live):
 def restore(saved):
   monitors = query("monitors")
   outputs = {m["name"]: m for m in monitors}
-  owners = {w["id"]: w["monitor"] for w in query("workspaces")}
   restored = 0
   for entry, window in matches(saved, windows(monitors)):
     monitor = outputs.get(entry["output"])
     ws = int(entry["workspace"])
+    owners = {w["id"]: w["monitor"] for w in query("workspaces")}
     if not monitor or ws < 1 or owners.get(ws, entry["output"]) != entry["output"]:
       continue
     address = window["address"]
@@ -69,8 +69,20 @@ def restore(saved):
       if result != "ok":
         raise RuntimeError(result)
 
+    if ws not in owners:
+      # Hyprland creates new workspaces on the focused output. Select
+      # by live numeric id, never by interpolating a name from the file.
+      for target in (f'monitor = "{int(monitor["id"])}"', f'workspace = "{ws}"'):
+        subprocess.run(["hyprctl", "dispatch", f"hl.dsp.focus({{ {target} }})"],
+                       check=True, stdout=subprocess.DEVNULL)
+      if not any(w["id"] == ws and w["monitor"] == monitor["name"] for w in query("workspaces")):
+        continue
     if ws != window["workspace"]:
       dispatch("move", f'workspace = "{ws}", follow = false')
+      # The destination workspace can change the window's floating mode.
+      window = next((w for w in windows(monitors) if w["address"] == address), None)
+      if not window or window["workspace"] != ws or window["output"] != monitor["name"]:
+        continue
     if entry["floating"] != window["floating"]:
       dispatch("float", 'action = "on"' if entry["floating"] else 'action = "off"')
     if entry["floating"]:
