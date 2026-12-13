@@ -676,18 +676,24 @@ Item {
       return
     }
 
-    // Look up a preview only on arrival. Never delay the title for a remote
-    // machine, or let a late result overwrite a replacement notification.
+    // Keep requests immediately actionable. A completion starts its 15s
+    // lifetime with its reply, after a bounded lookup.
     liveKeys[key].preview = null
     if (row.herdr) {
       var agent = row.herdr
       delete row.herdr
       var lookup = herdrLookup.createObject(service, {
-        card: row, command: ["omarchy-agent-herdr", "lookup", JSON.stringify(agent)]
+        card: row, command: ["timeout", "4", "omarchy-agent-herdr", "lookup", JSON.stringify(agent)]
       })
       liveKeys[key].preview = lookup
       lookup.running = true
+      if (agent.done) return
     }
+    deliverRow(row)
+  }
+
+  function deliverRow(row) {
+    var key = row.key
     storePut(row)
 
     // Only a new card waits while the deck is held; an update changes a card in place.
@@ -704,6 +710,24 @@ Item {
     service.showRow(row)
   }
 
+  function finishHerdr(lookup, text) {
+    var row = lookup.card
+    var pending = liveKeys[row.key]
+    if (!pending || pending.preview !== lookup || leaving[row.key]) return
+    pending.preview = null
+    var result = null
+    try { result = JSON.parse(text) } catch (e) {}
+    if (result) {
+      if (result.machine && result.machine !== "home") row.summary += " on " + result.machine
+      if (result.pane) row.execArgv = JSON.stringify(JSON.parse(row.execArgv).concat([result.pane, result.machine]))
+      row.body = row.rawBody = result.body
+      row = Store.normalise(row)
+    }
+    if (row.transient && !row.body)
+      console.warn("Herdr completion without preview:", !result ? "lookup failed" : !result.pane ? "no unique pane" : "no recent reply")
+    deliverRow(row)
+  }
+
   Component {
     id: herdrLookup
     Process {
@@ -711,24 +735,7 @@ Item {
       required property var card
       stdout: StdioCollector {
         waitForEnd: true
-        onStreamFinished: {
-          var key = lookup.card.key
-          var pending = service.liveKeys[key]
-          if (!pending || pending.preview !== lookup || service.leaving[key]) return
-          var result
-          try { result = JSON.parse(text) } catch (e) { return }
-          var row = lookup.card
-          if (result.machine && result.machine !== "home") row.summary += " on " + result.machine
-          if (result.pane) row.execArgv = JSON.stringify(JSON.parse(row.execArgv).concat([result.pane, result.machine]))
-          row.body = row.rawBody = result.body
-          row = Store.normalise(row)
-          service.storePut(row)
-          if (pending.row) pending.row = row
-          else {
-            var at = service.rowIndexFor(key)
-            if (at >= 0) Store.applyTo(toasts, at, row)
-          }
-        }
+        onStreamFinished: service.finishHerdr(lookup, text)
       }
       onExited: destroy()
     }

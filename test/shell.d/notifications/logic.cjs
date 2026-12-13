@@ -451,7 +451,7 @@ function runIn(scope, ...names) {
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'deliverRow', 'finishHerdr', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -533,6 +533,24 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // A completion gets its full lifetime with the reply, even for an async lookup.
+  const s = newCapacityScope()
+  const lookups = []
+  s.herdrLookup = { createObject(_, props) { lookups.push(props); return props } }
+  const note = Object.assign(s.fakeNotification(12), { appName: 'Herdr', summary: 'codex finished', body: 'h2 · 1 · omarchy' })
+  s.admit(note)
+  assert.equal(s.toasts.count, 0)
+  note.replace({ body: 'h2 · 1 · other' })
+  s.drainCallLater()
+  s.finishHerdr(lookups[0], JSON.stringify({ pane: 'w2:p1', body: 'Superseded', machine: '' }))
+  s.drainCallLater()
+  assert.equal(s.toasts.count, 0)
+  s.finishHerdr(lookups[1], JSON.stringify({ pane: 'w2:pC', body: '**Done**', machine: '' }))
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).bodyRich, '<b>Done</b>')
+  assert.equal(s.toasts.get(0).duration, 15000)
+}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()

@@ -169,6 +169,12 @@ JSON
   jq --arg id "$session" '.result.snapshot.agents[0] |= (.agent="codex" | .agent_status="done" | .agent_session={kind:"id",value:$id})' "$HOME/snapshot" >"$HOME/local"
   jq -nc '{timestamp:(now|todate),type:"event_msg",payload:{type:"task_complete",last_agent_message:"All tests passed."}}' >"$rollout"
   omarchy-agent-herdr lookup "$event" | jq -e '.body == "All tests passed."' >/dev/null || fail "Codex fallback uses the matching session"
+  # Same tab label and state, but only one pane has a fresh final answer.
+  jq '.result.snapshot.agents[1] |= (.agent="codex" | .agent_status="done" | .tokens={}) |
+      .result.snapshot.tabs[1].label="build"' "$HOME/local" >"$HOME/duplicate"
+  mv "$HOME/duplicate" "$HOME/local"
+  jq -nc '{timestamp:(now|todate),type:"response_item",payload:{type:"message",role:"assistant",phase:"final_answer",content:[{type:"output_text",text:"New reply."}]}}' >>"$rollout"
+  omarchy-agent-herdr lookup "$event" | jq -e '.pane == "wA:p2" and .body == "New reply."' >/dev/null || fail "Codex final answer before task_complete in identically named tabs"
   echo '{"type":"event_msg","payload":{"type":"task_started"}}' >>"$rollout"
   omarchy-agent-herdr lookup "$event" | jq -e '.body == ""' >/dev/null || fail "a new turn supersedes the last reply"
   : >"$args_file"

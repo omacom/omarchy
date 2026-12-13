@@ -49,7 +49,15 @@ def match(machine, labels):
   recent = [p for p in panes if (p.get("tokens") or {}).get("omarchy_event") == event]
   if len(recent) == 1:
     return recent[0]
-  return panes[0] if len(panes) == 1 else None
+  if len(panes) == 1:
+    return panes[0]
+  # Multiple completed tabs can share a directory label. A single fresh
+  # session reply can identify the sender even when the hook was absent.
+  if not recent and agent["done"]:
+    replies = [p for p in panes if local_reply(machine, p)]
+    if len(replies) == 1:
+      return replies[0]
+  return None
 
 
 def resolve():
@@ -89,14 +97,22 @@ def codex_reply(pane):
   for line in reversed(tail.splitlines()):
     record = json.loads(line)
     payload = record.get("payload") or {}
-    if record.get("type") != "event_msg" or payload.get("type") == "token_count":
+    if record.get("type") == "event_msg":
+      if payload.get("type") == "token_count":
+        continue
+      if payload.get("type") != "task_complete":
+        return ""
+      text = payload.get("last_agent_message")
+    elif record.get("type") == "response_item":
+      # Codex writes the final message before it records task_complete.
+      if (payload.get("type") != "message" or payload.get("role") != "assistant"
+          or payload.get("phase") != "final_answer"):
+        return ""
+      text = " ".join(part["text"] for part in payload["content"] if part.get("type") == "output_text")
+    else:
       continue
-    if payload.get("type") != "task_complete":
-      return ""
     age = time.time() - datetime.fromisoformat(record["timestamp"]).timestamp()
-    if not 0 <= age <= 15:
-      return ""
-    return preview_text(payload.get("last_agent_message"))
+    return preview_text(text) if 0 <= age <= 15 else ""
   return ""
 
 
@@ -142,9 +158,12 @@ try:
     machine, pane = resolve()
     body = preview(machine, pane) if pane else ""
     # Herdr can signal completion before the Stop hook publishes its reply.
-    # Retry once, only for this notification, never switching a resolved pane.
-    if agent["done"] and not body and (pane or not machine):
-      time.sleep(0.4)
+    # Allow a second local retry for a late session ID. Never retarget
+    # a resolved pane or keep contacting a remote server in the background.
+    for delay in ([0.4] if machine else [0.4, 1]):
+      if not agent["done"] or body or (machine and not pane):
+        break
+      time.sleep(delay)
       retry_machine, retry = resolve()
       if retry and retry_machine == machine and (not pane or pane["pane_id"] == retry["pane_id"]):
         pane = retry
