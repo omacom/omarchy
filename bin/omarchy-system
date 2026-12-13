@@ -105,9 +105,17 @@ exit_session() {
   fi
 
   # Proceed as soon as apps exit, with a bound for unresponsive windows. The
-  # hidden browser outlives its windows, so it is stopped alongside them.
+  # hidden browser outlives its windows, so it is stopped alongside them. Its
+  # service's ExecStop already asks it to quit, so close-all leaves it alone: a
+  # second SIGTERM mid-shutdown kills it before it saves its windows.
+  local prewarm_pid prewarm_pids=""
+  prewarm_pid=$(systemctl --user show --property=MainPID --value omarchy-browser-prewarm.service 2>/dev/null)
+  if (( prewarm_pid > 0 )); then
+    prewarm_pids=$(pgrep -d, -P "$prewarm_pid")
+    prewarm_pids=$prewarm_pid${prewarm_pids:+,$prewarm_pids}
+  fi
   systemctl --user stop --no-block omarchy-browser-prewarm.service 2>/dev/null
-  timeout 2s omarchy-hyprland-window-close-all --wait
+  timeout 2s omarchy-hyprland-window-close-all --wait --quit-apps ${prewarm_pids:+--leave "$prewarm_pids"}
   if [[ -n $cover_pid ]]; then
     wait "$cover_pid"
   fi

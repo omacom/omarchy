@@ -1,13 +1,28 @@
 #!/bin/bash
 
 # omarchy:summary=Close all open windows
-# omarchy:args=[--wait]
+# omarchy:args=[--wait] [--quit-apps] [--leave <pid,...>]
+
+wait_for_exit=0
+quit_apps=0
+leave='[]'
+while (( $# )); do
+  case $1 in
+    --wait) wait_for_exit=1 ;;
+    --quit-apps) quit_apps=1 ;;
+    --leave)
+      leave=$(jq -cn --arg pids "${2:-}" '$pids | split(",") | map(tonumber? // empty)')
+      shift
+      ;;
+  esac
+  shift
+done
 
 clients=$(hyprctl clients -j) || exit 1
 
 # Capture the owning processes before their windows disappear. Window closure
 # alone does not mean an application has finished writing its shutdown state.
-if [[ ${1:-} == "--wait" ]]; then
+if (( wait_for_exit )); then
   pids=$(jq -r '[.[].pid | select(. > 0)] | unique | join(",")' <<<"$clients")
   if [[ -n $pids ]]; then
     pidwait --euid "$UID" --pid "$pids" &
@@ -15,9 +30,28 @@ if [[ ${1:-} == "--wait" ]]; then
   fi
 fi
 
-batch=$(jq -r '[.[].address | select(length > 0) | "dispatch hl.dsp.window.close({ window = \"address:\(.)\" })"] | join(" ; ")' <<<"$clients")
+# Closing an application's windows one at a time reads to it as the user closing
+# each one, so apps that restore their last session (editors, browsers) drop every
+# window but the last from it. Quit a process that owns several windows as a whole
+# instead, the way it is quit at logout, and close the rest window by window.
+# A window without a PID (0 or missing) is always closed on its own.
+# --leave names processes something else is already quitting, such as the hidden
+# browser its service stops: their windows are neither closed nor signalled, since
+# a second SIGTERM during Chromium's shutdown kills it before it saves the session,
+# but --wait still waits for them.
+quit='[]'
+if (( quit_apps )); then
+  quit=$(jq -c --argjson leave "$leave" '[.[] | select((.pid // 0) > 0) | select(.pid as $pid | $leave | index($pid) | not)] | group_by(.pid) | map(select(length > 1) | .[0].pid)' <<<"$clients")
+fi
+mapfile -t quit_pids < <(jq -r '.[]' <<<"$quit")
+
+batch=$(jq -r --argjson quit "$quit" --argjson leave "$leave" '[.[] | select((.address // "") | length > 0) | select(.pid as $pid | ($quit + $leave) | index($pid) | not) | "dispatch hl.dsp.window.close({ window = \"address:\(.address)\" })"] | join(" ; ")' <<<"$clients")
 if [[ -n $batch ]]; then
   hyprctl --batch "$batch" >/dev/null
+fi
+
+if (( ${#quit_pids[@]} > 0 )); then
+  kill -TERM "${quit_pids[@]}" 2>/dev/null
 fi
 
 # Move to the focused monitor's first workspace
