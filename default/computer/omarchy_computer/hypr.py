@@ -74,7 +74,8 @@ def describe(c: dict, focused: str, visible: set, scales: dict | None = None) ->
     "width": c["size"][0],
     "height": c["size"][1],
     "focused": c["address"] == focused,
-    "visible": workspace.get("id") in visible and not c.get("hidden", False),
+    # A pinned window shows on whatever workspace its monitor is on.
+    "visible": (workspace.get("id") in visible or c.get("pinned", False)) and not c.get("hidden", False),
     "floating": c.get("floating", False),
     "pinned": c.get("pinned", False),
     "fullscreen": bool(c.get("fullscreen")),
@@ -147,11 +148,14 @@ def focus(window: dict) -> None:
     time.sleep(0.05)
 
 
-def covering(window: dict, x: float, y: float, width: float = 1, height: float = 1) -> dict | None:
-  """An on-screen window over part of this box once this one is focused, as far as Hyprland's layers
-  tell: a scratchpad window, a pinned one, a fullscreen one, or a floating one over a tiled window.
-  Focusing raises a floating window above other floating ones, and a fullscreen one above all but
-  pinned and scratchpad windows."""
+def covering(window: dict, x: float, y: float, width: float = 1, height: float = 1,
+             raised: bool | None = None) -> dict | None:
+  """An on-screen window over part of this box, as far as Hyprland's layers tell: a scratchpad window,
+  a pinned one, a fullscreen one, or a floating one over a tiled window, or over a floating one that is
+  not raised. raised (default: whether it has focus) says the window is or will be focused, which lifts
+  a floating window above other floating ones."""
+  if raised is None:
+    raised = window.get("focused", False)
   special = lambda w: str(w["workspace"]).startswith("special")
   for w in windows():
     if w["address"] == window["address"] or not w["visible"]:
@@ -164,7 +168,7 @@ def covering(window: dict, x: float, y: float, width: float = 1, height: float =
       if w["pinned"]:
         return w
       continue
-    if w["fullscreen"] or (w["floating"] and (not window["floating"] or (w["pinned"] and not window["pinned"]))):
+    if w["fullscreen"] or (w["floating"] and (not window["floating"] or not raised or (w["pinned"] and not window["pinned"]))):
       return w
   return None
 

@@ -157,16 +157,26 @@ class Target:
     return self.scale > 1.05 and logical > 0 and abs(measured / logical - self.scale) <= 0.03 * self.scale
 
   def _page_factor(self, node) -> float:
-    """The extra factor of the web page a node sits in, found by walking up to the frame."""
-    current, depth = node, 0
-    while current is not None and depth < 64 and current != self.frame:
+    """The extra factor of the web page a node sits in. Iframes inherit the outermost page's, and that
+    page is scaled when it measures its container (or the frame) times the monitor's scale."""
+    if self.scale <= 1.05:
+      return 1.0
+    current, page, depth = node, None, 0
+    while current is not None and depth < 1000 and current != self.frame:
       if (_safe(current.get_role_name) or "") in ("document web", "document frame"):
-        if current not in self.pages:
-          ext = _safe(lambda: current.get_extents(atspi().CoordType.WINDOW))
-          self.pages[current] = self.scale if ext is not None and self._scaled(ext.width, self.frame_width) else 1.0
-        return self.pages[current]
+        page = current
       current, depth = _safe(current.get_parent), depth + 1
-    return 1.0  # false once a walk stops at its node, time or child budget
+    if page is None:
+      return 1.0
+    if page not in self.pages:
+      Atspi = atspi()
+      ext = _safe(lambda: page.get_extents(Atspi.CoordType.WINDOW))
+      parent = _safe(page.get_parent)
+      holder = _safe(lambda: parent.get_extents(Atspi.CoordType.WINDOW)) if parent is not None else None
+      scaled = ext is not None and (self._scaled(ext.width, self.frame_width) or (
+        holder is not None and self._scaled(ext.width, holder.width)))
+      self.pages[page] = self.scale if scaled else 1.0
+    return self.pages[page]  # false once a walk stops at its node, time or child budget
 
   def box(self, node):
     Atspi = atspi()
@@ -361,8 +371,8 @@ def _from_digits(control: str, window: str):
   ref = _from_ref(int(control)) if _listed_address() == wanted["address"] else None
   try:
     named = _from_name(control, window, None)
-  except NotFound:
-    if ref is None:
+  except NotFound as error:
+    if ref is None or error.details.get("candidates"):  # several named so, or a search cut short
       raise
     named = None
   if ref and named and _describe(ref[0], ref[1], ref[2]) != _describe(named[0], named[1], named[2]):
@@ -515,7 +525,7 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
     raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
   x, y = element["center"]["x"], element["center"]["y"]
   for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
-    above = hypr.covering(target.window, x, y)
+    above = hypr.covering(target.window, x, y, raised=True)
     if above:
       raise ComputerError(f'"{element["name"]}" {why}, and {above["class"] or above["address"]} covers it',
                           covering={k: above[k] for k in ("address", "class", "title")})

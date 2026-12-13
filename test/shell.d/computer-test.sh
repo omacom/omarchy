@@ -301,6 +301,23 @@ try:
 except Usage:
   pass
 assert calls == [("close",)], calls
+
+# Layers: a floating window covers an unfocused floating target, but not one that is (or will be) raised;
+# a pinned window covers even a raised one, and nothing ordinary covers a fullscreen one.
+def win(addr, **kw):
+  w = {"address": addr, "class": addr, "title": addr, "workspace": 1, "visible": True, "x": 0, "y": 0,
+       "width": 100, "height": 100, "floating": False, "fullscreen": False, "pinned": False, "focused": False}
+  w.update(kw)
+  return w
+target, other = win("target", floating=True), win("other", floating=True)
+hypr.windows = lambda: [target, other]
+assert hypr.covering(target, 50, 50) is other
+assert hypr.covering(target, 50, 50, raised=True) is None
+other["pinned"] = True
+assert hypr.covering(target, 50, 50, raised=True) is other
+other.update(pinned=False)
+target.update(floating=False, fullscreen=True)
+assert hypr.covering(target, 50, 50) is None
 PY
 
 pass "omarchy computer parses, maps and speaks the pointer protocol"
