@@ -102,6 +102,7 @@ window_title = "{hostname}: {workspace}"
 # The local client reports background agents on every connected machine.
 [ui.toast]
 delivery = "system"
+system_command = "/usr/bin/omarchy-agent-notify"
 
 [update]
 # pacman installs and updates herdr. Its own check would tell you to run

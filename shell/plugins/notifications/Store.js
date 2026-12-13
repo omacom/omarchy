@@ -7,25 +7,6 @@
 
 var QSIMAGE = /^image:\/\/qsimage\/[0-9]+\/[0-9]+$/
 
-// Herdr's local client sends "codex finished" or "codex needs attention"
-// with "workspace · number" followed by optional tab and machine labels.
-function herdrAgent(raw) {
-  if (raw.app !== "Herdr") return null
-  var event = /^([a-z0-9-]+) (finished|needs attention)$/i.exec(raw.summary)
-  var place = /^(.+?) · ([0-9]+)(?: · (.+))?$/.exec(raw.body)
-  if (!event || !place) return null
-
-  var id = event[1].toLowerCase()
-  var names = { agy: "Antigravity", omp: "Oh My Pi", opencode: "OpenCode", "cursor-agent": "Cursor" }
-  var name = Object.prototype.hasOwnProperty.call(names, id) ? names[id] : id[0].toUpperCase() + id.slice(1)
-  var done = event[2].toLowerCase() === "finished"
-  var labels = place[3] ? place[3].split(" · ") : []
-  raw.summary = name + (done ? " finished in " : " needs you in ") + place[1]
-  raw.body = done ? "" : "Open the terminal to respond."
-  return { id: id, done: done, workspace: place[1], number: Number(place[2]), labels: labels,
-           icon: "omarchy-agent-" + (id === "cursor" ? "cursor-agent" : id) + "-logo" }
-}
-
 // Everything a card draws and a history entry needs, read defensively from an
 // arbitrary sender.
 function snapshot(n, key, urgencyEnum) {
@@ -47,19 +28,16 @@ function snapshot(n, key, urgencyEnum) {
   var hints = n.hints || {}
   var raw = { app: Security.bounded(n.appName, Security.MAX_APP_NAME), summary: Security.bounded(n.summary, Security.MAX_SUMMARY),
               body: Security.bounded(n.body, Security.MAX_BODY) }
-  var originalBody = raw.body
-  var agent = herdrAgent(raw)
   // The real source, and the body with the browser's origin anchor lifted off.
   // Detection scans the lifted body so Chrome does not offer to open the site
   // it announced itself with.
-  var plainBody = !!agent || hints["omarchy-plain-body"] === true || hints["omarchy-plain-body"] === 1
+  var plainBody = hints["omarchy-plain-body"] === true || hints["omarchy-plain-body"] === 1
   var id = plainBody ? { source: raw.app, body: raw.body, summary: raw.summary } : Markup.identify(raw)
   var found = plainBody ? {} : Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
-  if (agent) argv = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]
   var actions = Security.parseExecActions(hints["omarchy-actions"])
-  var row = normalise({
+  return normalise({
     key: key,
     originalId: n.id || 0,
     // A terminal relaying a notification owns a window; its pid says which.
@@ -67,17 +45,16 @@ function snapshot(n, key, urgencyEnum) {
     execArgv: argv ? JSON.stringify(argv) : "",
     execActions: actions ? JSON.stringify(actions) : "",
     glyph: hints["omarchy-glyph"],
-    transient: agent ? agent.done : hints["transient"] === true || hints["transient"] === 1,
+    transient: hints["transient"] === true || hints["transient"] === 1,
     // omarchy-notification-send --sticky: news you'd come back for, like an
     // agent ready, waits like a critical one without its alarm.
-    sticky: agent ? !agent.done : hints["omarchy-sticky"] === true || hints["omarchy-sticky"] === 1,
+    sticky: hints["omarchy-sticky"] === true || hints["omarchy-sticky"] === 1,
     app: raw.app,
     // Else the desktop-entry hint, which names the app's .desktop file and so,
     // usually, its icon. normalise() drops it when it is a path (Chrome's).
-    appIcon: agent ? agent.icon : Security.bounded(n.appIcon || named || n.desktopEntry, 256),
+    appIcon: Security.bounded(n.appIcon || named || n.desktopEntry, 256),
     summary: id.summary,
     body: id.body,
-    herdrLocation: agent ? originalBody : "",
     plainBody: plainBody,
     // What the sender sent, so a replay keeps the source anchor.
     rawBody: raw.body,
@@ -87,15 +64,13 @@ function snapshot(n, key, urgencyEnum) {
     link: found.link,
     image: img,
     urgency: typeof n.urgency === "number" ? n.urgency : urgencyEnum.Normal,
-    expireTimeout: agent && agent.done ? 15000 : expire,
+    expireTimeout: expire,
     ts: Date.now() / 1000
   })
-  if (agent) row.herdr = agent
-  return row
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "herdrLocation", "plainBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -115,11 +90,12 @@ function applyTo(model, index, row) {
 // its text but opens a different file. The image does not: Chromium hands each
 // copy its own temporary file. Past the window, the same words are a second
 // message ("ok", an hour later), not a copy.
-// An unresolved Herdr pane shares its fallback text and click action with other workspaces.
-var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions", "herdrLocation"]
+var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions"]
 var DUPLICATE_WINDOW = 2
 
 function isDuplicate(row, shown) {
+  // Identical agent messages can take you to different panes.
+  if (row && row.app === "Omarchy Agents") return false
   if (!row || !shown || Math.abs(row.ts - shown.ts) > DUPLICATE_WINDOW) return false
   for (var i = 0; i < DUPLICATE_ROLES.length; i++)
     if (row[DUPLICATE_ROLES[i]] !== shown[DUPLICATE_ROLES[i]]) return false
@@ -136,7 +112,6 @@ var RESTORE_GRACE = 20000
 var SHAPE = {
   key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
-  herdrLocation: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
   restored: false
@@ -166,7 +141,7 @@ function normalise(row) {
   out.image = QSIMAGE.test(out.image) ? out.image : Security.localImagePath(out.image)
   // Derived fields are recomputed, never trusted: a stored row from an older
   // build picks up today's rendering and grouping rules.
-  if (out.plainBody && (out.app === "Omarchy Agents" || out.app === "Herdr")) {
+  if (out.plainBody && out.app === "Omarchy Agents") {
     var preview = Markup.agentPreview(out.body)
     out.bodyRich = preview.rich
     out.bodyLine = preview.line

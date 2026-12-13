@@ -654,45 +654,28 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
-    if (suppressQuietRow(row)) return
-
-    // Resolve the description and click target together before showing the card.
-    liveKeys[key].preview = null
-    if (row.herdr) {
-      var agent = row.herdr
-      delete row.herdr
-      var lookup = herdrLookup.createObject(service, {
-        card: row, command: ["timeout", "4", "omarchy-agent-herdr", "lookup", JSON.stringify(agent)]
-      })
-      liveKeys[key].preview = lookup
-      lookup.running = true
+    // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
+    // still records it (unless ephemeral), straight to history.
+    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
+    if (muted) {
+      if (!Delivery.isEphemeral(row)) {
+        storeRecord(row, muted)
+        // Drop any earlier live snapshot so closing a superseded visible card
+        // cannot overwrite this newer update in history.
+        storeDrop(key)
+      }
+      release(key)
+      // A replacement for a card already on screen leaves that card as it was;
+      // one still waiting to be shown is gone, and so is its saved row.
+      if (rowIndexFor(key) < 0) {
+        releaseLive(key)
+        storeDrop(key)
+      } else {
+        liveKeys[key].row = null
+      }
       return
     }
-    deliverRow(row)
-  }
 
-  function suppressQuietRow(row) {
-    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
-    if (!muted) return false
-
-    var key = row.key
-    if (!Delivery.isEphemeral(row)) {
-      storeRecord(row, muted)
-      storeDrop(key)
-    }
-    release(key)
-    // A muted replacement leaves an already visible card as it was.
-    if (rowIndexFor(key) < 0) {
-      releaseLive(key)
-      storeDrop(key)
-    } else {
-      liveKeys[key].row = null
-    }
-    return true
-  }
-
-  function deliverRow(row) {
-    var key = row.key
     storePut(row)
 
     // Only a new card waits while the deck is held; an update changes a card in place.
@@ -707,38 +690,6 @@ Item {
     }
 
     service.showRow(row)
-  }
-
-  function finishHerdr(lookup, text) {
-    var row = lookup.card
-    var pending = liveKeys[row.key]
-    if (!pending || pending.preview !== lookup || leaving[row.key]) return
-    pending.preview = null
-    var result = null
-    try { result = JSON.parse(text) } catch (e) {}
-    if (result) {
-      if (result.machine && result.machine !== "home") row.summary += " on " + result.machine
-      if (result.pane) row.execArgv = JSON.stringify(["omarchy-agent-herdr", "focus", result.pane, result.machine])
-      if (result.body) row.body = row.rawBody = result.body
-      row = Store.normalise(row)
-    }
-    if (suppressQuietRow(row)) return
-    if (row.transient && !row.body)
-      console.warn("Herdr completion without preview:", !result ? "lookup failed" : !result.pane ? "no unique pane" : "no recent reply")
-    deliverRow(row)
-  }
-
-  Component {
-    id: herdrLookup
-    Process {
-      id: lookup
-      required property var card
-      stdout: StdioCollector {
-        waitForEnd: true
-        onStreamFinished: service.finishHerdr(lookup, text)
-      }
-      onExited: destroy()
-    }
   }
 
   function watchNotification(notification, key) {

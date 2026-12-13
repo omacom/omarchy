@@ -12,7 +12,7 @@ import sys
 import tomllib
 
 config = Path(sys.argv[1])
-addition = '\n[ui.toast]\ndelivery = "system"\n'
+addition = '\n[ui.toast]\ndelivery = "system"\nsystem_command = "/usr/bin/omarchy-agent-notify"\n'
 try:
   text = config.read_text()
   if "toast" in tomllib.loads(text).get("ui", {}):

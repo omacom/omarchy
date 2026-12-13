@@ -20,7 +20,7 @@ The JS modules also load in Node: `test/shell.d/notifications-test.sh` covers th
 
 ## Decks and the scene clock
 
-Each notification gets its own key (`n…`); the sender's id names a slot that `replaces_id` reuses, not an event. A notification that repeats a live card word for word within two seconds takes over that card's slot the same way, and the copy it supersedes is closed at its sender: a web app open in several tabs sends one reminder once per tab. Same means the same app, source, headline, text and click command (`Store.isDuplicate`), offering the same buttons, the sender's own included; the picture is not compared, since Chromium hands each copy its own temporary file, and a card on its way out is left to go. Herdr agent notices must also have the same sender-reported workspace and any tab or machine labels. Cards group by source: per site for browser notifications (the leading `<a href>` Chromium adds is lifted off and becomes the source, but only from a browser and only for an http(s) href that passes the URL policy), per app name otherwise.
+Each notification gets its own key (`n…`); the sender's id names a slot that `replaces_id` reuses, not an event. A notification that repeats a live card word for word within two seconds takes over that card's slot the same way, and the copy it supersedes is closed at its sender: a web app open in several tabs sends one reminder once per tab. Same means the same app, source, headline, text and click command (`Store.isDuplicate`), offering the same buttons, the sender's own included; the picture is not compared, since Chromium hands each copy its own temporary file, and a card on its way out is left to go. Agent notifications can target different panes even when their text is identical, so each gets its own card. Cards group by source: per site for browser notifications (the leading `<a href>` Chromium adds is lifted off and becomes the source, but only from a browser and only for an http(s) href that passes the URL policy), per app name otherwise.
 
 A collapsed deck draws its cards at the front card's height; hovering opens it. While the pointer is on an open deck, new cards are held back for at most 30 seconds. All positions, scales, opacities and heights come from one clock (`Service.at()`): a change snapshots the current state, recomputes the layout, and starts one move for every card. A leaving card keeps its model row until that move finishes.
 
@@ -55,10 +55,9 @@ At startup one process makes the directory and those files; a symlink in place o
 Icons are resolved in the shell, the way the dock resolves its own, by each card (`Toast.qml`, with the names from `Icons.js`). The first that loads wins:
 
 1. The sender's image: an in-memory `image-data` picture (`image://qsimage/…`), or a local file named by the `image-path` hint.
-2. For a recognized Herdr agent notification, the bundled agent logo in the variant that matches the notification background.
-3. The icon theme (`Quickshell.iconPath`): for a browser notification the site's own names first (`app.slack.com`, then `slack`), then the app's icon hint (or its `desktop-entry` hint), source and name. An icon of your own under one of those names in `~/.local/share/icons/hicolor/` is found here, unless the active theme has its own by that name.
-4. The icon of a desktop entry matching the hint, source or app (`DesktopEntries.heuristicLookup`); for a site, only the browser's, since a fuzzy match on a domain label would put Google Contacts on `mail.google.com`.
-5. The glyph an Omarchy sender asked for, else the first letter of the source.
+2. The icon theme (`Quickshell.iconPath`): for a browser notification the site's own names first (`app.slack.com`, then `slack`), then the app's icon hint (or its `desktop-entry` hint), source and name. An icon of your own under one of those names in `~/.local/share/icons/hicolor/` is found here, unless the active theme has its own by that name.
+3. The icon of a desktop entry matching the hint, source or app (`DesktopEntries.heuristicLookup`); for a site, only the browser's, since a fuzzy match on a domain label would put Google Contacts on `mail.google.com`.
+4. The glyph an Omarchy sender asked for, else the first letter of the source.
 
 When Qt's themed lookup misses a name, the card also checks the app library's file index, which refreshes when desktop entries change. This picks up newly installed app icons without restarting the shell, including names whose earlier lookup failed. The index contains app and device icons across installed themes and `/usr/share/pixmaps`; it is checked only when the active theme misses. Copying an icon file alone does not trigger a rescan. A missing name still falls through to the glyph or letter.
 
@@ -89,13 +88,14 @@ Notifications have no settings of their own. A new deck lands on the focused dis
 `bin/omarchy-notification-send` is the one way Omarchy code sends
 notifications — never raw `notify-send`. It calls
 `org.freedesktop.Notifications.Notify` directly over the session bus (via
-`busctl --user`), so each value is one typed D-Bus parameter and there is no
+`busctl --user` or a persistent GIO connection for `--wait`), so each value is one typed D-Bus parameter and there is no
 argv layer that could reinterpret a relayed headline as an option or a hint. Its
 flags map onto that call:
 
 | Flag | Becomes | Meaning |
 |---|---|---|
 | `-g` / `--glyph` | hint `omarchy-glyph` | Nerd Font glyph for the icon slot when no image icon resolves |
+| `--wait` | default action | waits for closure and prints `default` only on activation. Herdr uses this to focus the originating pane. Incompatible with `--exec` and `--action` |
 | `--exec <program> [args…]` | hint `omarchy-exec-argv` | the click command; consumes the rest of the line, so it comes last. Each word is a discrete argument the shell runs without re-parsing (see below) |
 | `--action <label> <program> [words…]` | hint `omarchy-actions` | a button, up to three; the first is also the click. Its words end at the next `--action`, `--with` or `--exec`. Cannot be combined with `--exec` |
 | `--with <args…>` | appended to every action | the data the actions act on; consumes the rest of the line, so it comes last |

@@ -331,8 +331,7 @@ Item {
         readonly property var sources: {
           var appsRevision = DesktopEntries.applications.values.length
           var want = Icons.candidates(card.row)
-          var mark = Icons.herdrMark(card.row, Util.luminance(Commons.Color.notifications.background) >= 0.5)
-          var found = [sent, mark ? Qt.resolvedUrl("../agents/assets/" + mark).toString() : "",
+          var found = [sent,
             firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
               var entry = DesktopEntries.heuristicLookup(name)

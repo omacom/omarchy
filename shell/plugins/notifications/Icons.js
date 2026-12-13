@@ -30,19 +30,6 @@ function siteNames(source) {
   return unique(names)
 }
 
-// Use the panel's theme-aware marks where available. Other agents keep
-// their launcher mark, falling back to Herdr when it isn't installed.
-function herdrMark(row, light) {
-  if (row.app !== "Herdr") return ""
-  var match = /^omarchy-agent-([a-z0-9-]+)-logo$/.exec(row.appIcon)
-  if (!match) return ""
-  var id = match[1] === "cursor-agent" ? "cursor" : match[1]
-  if (id === "claude" || id === "qwen") return id + ".svg"
-  if (/^(agy|codex|copilot|cursor|devin|grok|hermes|kimi|muse|opencode)$/.test(id))
-    return id + (light ? "-light.svg" : ".svg")
-  return ""
-}
-
 // What to look for, in order. A site comes first and its browser last, and a
 // site's names only as exact icon names: a fuzzy desktop-entry match on
 // a domain label is how mail.google.com ends up wearing Google Contacts. The

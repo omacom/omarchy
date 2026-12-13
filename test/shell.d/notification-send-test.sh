@@ -113,7 +113,7 @@ SH
   printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" >"$HOME/metadata"' >"$tmpdir/herdr"
   chmod +x "$tmpdir/herdr"
   HERDR_ENV=1 HERDR_PANE_ID=w4:p2 "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
-  grep -Fxq 'omarchy_preview=All tests passed.' "$tmpdir/metadata" || fail "Herdr receives a preview of the reply"
+  grep -Fxq 'notification_finished=All tests passed.' "$tmpdir/metadata" || fail "Herdr receives a preview of the reply"
   [[ ! -s $args_file ]] || fail "Herdr panes leave delivery to the local Herdr client"
   conversation=11111111-2222-3333-4444-555555555555
   logs="$HOME/.gemini/antigravity-cli/brain/$conversation/.system_generated/logs"
@@ -127,81 +127,39 @@ SH
   load
   [[ -z ${args[12]} ]] || fail "Antigravity skips tool output and earlier replies"
 
-  cat >"$tmpdir/herdr" <<'SH'
+  HERDR_ENV=1 HERDR_PANE_ID=w4:p2 omarchy-agent-notify claude input <<<'{"message":"Which port?"}'
+  grep -Fxq 'notification_request=Which port?' "$tmpdir/metadata" || fail "Herdr receives a question"
+
+  cat >"$tmpdir/omarchy-notification-send" <<'SH'
 #!/bin/bash
-case "$*" in
-  "machine list --json") echo '[{"label":"nyc-a2","enabled":true}]' ;;
-  "api snapshot")
-    if [[ -f $HOME/local ]]; then
-      cat "$HOME/local"
-      if [[ -f $HOME/late ]]; then mv "$HOME/late" "$HOME/local"; fi
-    else
-      echo '{"result":{"snapshot":{"workspaces":[]}}}'
-    fi ;;
-  "--machine nyc-a2 api snapshot") cat "$HOME/snapshot" ;;
-  "--machine nyc-a2 agent explain wA:p2 --json") echo '{"matched_rule":{"id":"bash_permission_prompt"}}' ;;
-  *) echo "$*" >"$HOME/focused"; echo '{}' ;;
-esac
+printf '%s\n' "$@" >"$OMARCHY_TEST_BUSCTL_ARGS"
+echo "${clicked-}"
 SH
-  printf '%s\n' '#!/bin/bash' 'exit 0' >"$tmpdir/omarchy-hyprland-focus-app"
-  chmod +x "$tmpdir/omarchy-hyprland-focus-app"
-  cat >"$HOME/snapshot" <<'JSON'
-{"result":{"snapshot":{
-  "workspaces":[{"number":1,"label":"site","workspace_id":"wA"}],
-  "tabs":[{"workspace_id":"wA","tab_id":"wA:t2","label":"build"},{"workspace_id":"wA","tab_id":"wA:t3","label":"test"}],
-  "agents":[
-    {"workspace_id":"wA","tab_id":"wA:t2","pane_id":"wA:p2","agent":"claude","agent_status":"blocked"},
-    {"workspace_id":"wA","tab_id":"wA:t3","pane_id":"wA:p5","agent":"claude","agent_status":"blocked",
-     "tokens":{"omarchy_event":"input","omarchy_preview":"Which ","omarchy_preview2":"port?"}}
-  ]
-}}}
-JSON
-  event='{"workspace":"site","number":1,"labels":["build","nyc-a2"],"id":"claude","done":false}'
-  request=$(omarchy-agent-herdr lookup "$event")
-  jq -e '.body == "Allow this shell command?"' <<<"$request" >/dev/null || fail "remote Claude permission without hook metadata"
-  omarchy-agent-herdr focus "$(jq -r .pane <<<"$request")" "$(jq -r .machine <<<"$request")"
-  [[ $(<"$HOME/focused") == "--machine nyc-a2 agent focus wA:p2" ]] || fail "click targets the right tab even without a preview"
-  omarchy-agent-herdr lookup "${event/build/test}" | jq -e '.body == "Which port?" and .pane == "wA:p5"' >/dev/null || fail "preview follows the tab"
-
-  # An unnamed notification can come from a named tab. Herdr may mark
-  # it seen before the Stop hook publishes the final answer.
-  event='{"workspace":"site","number":1,"labels":[],"id":"codex","done":true}'
-  jq '.result.snapshot.agents[0] |= (.agent="codex" | .agent_status="done")' "$HOME/snapshot" >"$HOME/local"
-  jq '.result.snapshot.agents[0] |= (.agent_status="idle" | .tokens={omarchy_event:"done",omarchy_preview:"Late reply"})' "$HOME/local" >"$HOME/late"
-  omarchy-agent-herdr lookup "$event" | jq -e '.body == "Late reply" and .pane == "wA:p2"' >/dev/null || fail "late Codex hook survives a seen completion"
-
-  # No hook metadata. Only the exact local Antigravity session can supply the reply.
-  jq --arg id "$conversation" '.result.snapshot.agents[0] |= (.agent="agy" | .agent_status="done" | .agent_session={kind:"id",value:$id})' "$HOME/snapshot" >"$HOME/local"
-  echo '{"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","content":"Updated h2.","thinking":"private"}' >>"$logs/transcript.jsonl"
-  omarchy-agent-herdr lookup "${event/codex/agy}" | jq -e '.body == "Updated h2."' >/dev/null || fail "Herdr recovers the Antigravity reply"
-  touch -d '1 minute ago' "$logs/transcript.jsonl"
-  omarchy-agent-herdr lookup "${event/codex/agy}" | jq -e '.body == ""' >/dev/null || fail "stale Antigravity answers stay out of notifications"
-
-  export CODEX_HOME="$HOME/.codex"
-  session=019b76da-a800-7000-8000-000000000001
-  dir="$CODEX_HOME/sessions/$(date -d @1767225600 +%Y/%m/%d)"
-  mkdir -p "$dir"
-  rollout="$dir/rollout-test-$session.jsonl"
-  jq --arg id "$session" '.result.snapshot.agents[0] |= (.agent="codex" | .agent_status="done" | .agent_session={kind:"id",value:$id})' "$HOME/snapshot" >"$HOME/local"
-  jq -nc '{timestamp:(now|todate),type:"event_msg",payload:{type:"task_complete",last_agent_message:"All tests passed."}}' >"$rollout"
-  omarchy-agent-herdr lookup "$event" | jq -e '.body == "All tests passed."' >/dev/null || fail "Codex fallback uses the matching session"
-  # A fresh answer alone cannot identify the sender among equally matching panes.
-  jq '.result.snapshot.agents[1] |= (.agent="codex" | .agent_status="done" | .tokens={}) |
-      .result.snapshot.tabs[1].label="build"' "$HOME/local" >"$HOME/duplicate"
-  mv "$HOME/duplicate" "$HOME/local"
-  jq -nc '{timestamp:(now|todate),type:"response_item",payload:{type:"message",role:"assistant",phase:"final_answer",content:[{type:"output_text",text:"New reply."}]}}' >>"$rollout"
-  omarchy-agent-herdr lookup "$event" | jq -e '.pane == "" and .body == ""' >/dev/null || fail "ambiguous completion cannot pick another pane's answer"
-  jq '.result.snapshot.agents[1].agent_status="working"' "$HOME/local" >"$HOME/unique"
-  mv "$HOME/unique" "$HOME/local"
-  omarchy-agent-herdr lookup "$event" | jq -e '.pane == "wA:p2" and .body == "New reply."' >/dev/null || fail "Codex final answer before task_complete for a unique pane"
-  echo '{"type":"event_msg","payload":{"type":"task_started"}}' >>"$rollout"
-  omarchy-agent-herdr lookup "$event" | jq -e '.body == ""' >/dev/null || fail "a new turn supersedes the last reply"
+  chmod +x "$tmpdir/omarchy-notification-send"
+  event='{"version":1,"kind":"needs_attention","agent":"claude","workspace":"site","machine":"nyc-a2","preview":"Which port?"}'
+  status=0
+  clicked=default omarchy-agent-notify <<<"$event" || status=$?
+  (( status == 10 )) || fail "click returns activation to the owning Herdr client"
+  grep -Fxq "Claude needs you in site on nyc-a2" "$args_file" || fail "remote machine in title"
+  grep -Fxq "Which port?" "$args_file" || fail "question comes directly from the event"
+  grep -Fxq -- "--sticky" "$args_file" || fail "Herdr questions wait for input"
+  grep -Fxq -- "--wait" "$args_file" || fail "Herdr listens for activation"
+  omarchy-agent-notify <<<'{"version":1,"kind":"finished","agent":"agy","workspace":"h2","machine":null,"preview":null}'
+  grep -Fxq "Antigravity finished in h2" "$args_file" || fail "local completion title"
+  grep -Fxq "15000" "$args_file" || fail "Herdr completions expire"
+  grep -Fxq "Open the terminal to see the result." "$args_file" || fail "missing preview has a fallback"
+  rm "$tmpdir/omarchy-notification-send"
   : >"$args_file"
   omarchy-toggle agent-notifications-off on
   "${hook[@]}" <<<'{}'
   [[ ! -s $args_file ]] || fail "muted agents stay quiet"
 )
 pass "agent hooks preserve user settings and deliver plain previews until muted"
+
+send "Relayed" "--wait"
+load
+[[ ${args[12]} == "--wait" ]] || fail "a relayed description cannot block the sender"
+if send --wait "Test" --exec true 2>/dev/null; then fail "a waiting sender cannot also install a click command"; fi
 
 # Replace-in-place: -p prints the returned id, -r reuses it (the display text
 # size toast refreshes one notification instead of stacking a pile).

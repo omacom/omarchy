@@ -7,18 +7,6 @@ const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load
 const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
-{ // Herdr relays both local and remote background agents through the same desktop client.
-  const done = snap({ appName: 'Herdr', summary: 'codex finished', body: 'omarchy · 2' })
-  assert.equal(done.summary, 'Codex finished in omarchy')
-  assert.equal(done.expireTimeout, 15000)
-  assert.equal(Icons.herdrMark(done, true), 'codex-light.svg')
-  const ask = snap({ appName: 'Herdr', summary: 'claude needs attention', body: 'omarchy · 1 · home' })
-  assert.equal(ask.summary, 'Claude needs you in omarchy')
-  assert.deepEqual(JSON.parse(ask.execArgv), ['omarchy-hyprland-focus-app', '^org[.]omarchy[.]herdr$'])
-  assert.ok(ask.sticky && !ask.transient)
-  assert.equal(snap({ appName: 'Herdr', summary: 'Update available', body: 'omarchy · 1' }).execArgv, '')
-}
-
 // ---------------------------------------------------------------- URL policy
 // Hosts a WHATWG parser reads as IPv4. Node's URL proves each canonicalisation
 // is real before the policy is checked to refuse it.
@@ -79,13 +67,11 @@ assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>')
 
 { // Markdown can style an agent reply without installing a second click target.
   const body = "**It's a small difference.** See `a_b_c` & [details](https://example.com) <img>"
-  const direct = snap({ appName: 'Omarchy Agents', body, hints: { 'omarchy-plain-body': true } })
-  const herdr = snap({ appName: 'Herdr', summary: 'claude finished', body: 'Work · 1' })
-  for (const row of [direct, Store.normalise({ ...herdr, body })]) {
-    assert.equal(row.bodyRich, "<b>It's a small difference.</b> See <code>a_b_c</code> &amp; details &lt;img&gt;")
-    assert.equal(row.bodyLine, "It's a small difference. See a_b_c & details <img>")
-    assert.equal(row.link, '')
-  }
+  const row = snap({ appName: 'Omarchy Agents', body, hints: { 'omarchy-plain-body': true } })
+  assert.equal(Store.isDuplicate(row, { ...row, originalId: 2 }), false, 'different panes can send identical previews')
+  assert.equal(row.bodyRich, "<b>It's a small difference.</b> See <code>a_b_c</code> &amp; details &lt;img&gt;")
+  assert.equal(row.bodyLine, "It's a small difference. See a_b_c & details <img>")
+  assert.equal(row.link, '')
   assert.equal(snap({ appName: 'Taildrop', body: '**literal**', hints: { 'omarchy-plain-body': true } }).bodyRich, '**literal**')
 }
 
@@ -447,7 +433,7 @@ function runIn(scope, ...names) {
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'suppressQuietRow', 'deliverRow', 'finishHerdr', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -529,65 +515,6 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
-
-{ // A completion gets its full lifetime with the reply, even for an async lookup.
-  const s = newCapacityScope()
-  const lookups = []
-  s.herdrLookup = { createObject(_, props) { lookups.push(props); return props } }
-  const note = Object.assign(s.fakeNotification(12), { appName: 'Herdr', summary: 'codex finished', body: 'h2 · 1 · omarchy' })
-  s.admit(note)
-  assert.equal(s.toasts.count, 0)
-  note.replace({ body: 'h2 · 1 · other' })
-  s.drainCallLater()
-  s.finishHerdr(lookups[0], JSON.stringify({ pane: 'w2:p1', body: 'Superseded', machine: '' }))
-  s.drainCallLater()
-  assert.equal(s.toasts.count, 0)
-  s.finishHerdr(lookups[1], JSON.stringify({ pane: 'w2:pC', body: '**Done**', machine: '' }))
-  s.drainCallLater()
-  assert.equal(s.toasts.get(0).bodyRich, '<b>Done</b>')
-  assert.equal(s.toasts.get(0).duration, 15000)
-}
-
-{ // A remote request appears once with a pinned click target, even without hook text.
-  const s = newCapacityScope()
-  let lookup
-  s.herdrLookup = { createObject(_, props) { lookup = props; return props } }
-  s.admit(Object.assign(s.fakeNotification(13), { appName: 'Herdr', summary: 'claude needs attention', body: '~ · 1 · home' }))
-  assert.equal(s.toasts.count, 0)
-  s.finishHerdr(lookup, JSON.stringify({ pane: 'w1:p1', body: '', machine: 'home' }))
-  s.drainCallLater()
-  const row = s.toasts.get(0)
-  assert.ok(row.body && row.sticky)
-  assert.deepEqual(JSON.parse(row.execArgv), ['omarchy-agent-herdr', 'focus', 'w1:p1', 'home'])
-}
-
-{ // Identical fallback text must keep requests from different workspaces separate.
-  const s = newCapacityScope()
-  let lookup
-  s.herdrLookup = { createObject(_, props) { lookup = props; return props } }
-  for (const number of [1, 2]) {
-    s.admit(Object.assign(s.fakeNotification(20 + number), {
-      appName: 'Herdr', summary: 'claude needs attention', body: `site · ${number}`
-    }))
-    s.finishHerdr(lookup, JSON.stringify({ pane: '', body: '', machine: '' }))
-    s.drainCallLater()
-  }
-  assert.equal(s.toasts.count, 2)
-}
-
-{ // Quiet mode can change while a completion waits for its preview.
-  const s = newCapacityScope()
-  let lookup
-  s.herdrLookup = { createObject(_, props) { lookup = props; return props } }
-  const note = Object.assign(s.fakeNotification(12), { appName: 'Herdr', summary: 'codex finished', body: 'h2 · 1' })
-  s.admit(note)
-  s.doNotDisturb = true
-  s.finishHerdr(lookup, JSON.stringify({ pane: 'w2:pC', body: 'Done', machine: '' }))
-  s.drainCallLater()
-  assert.equal(s.toasts.count, 0)
-  assert.equal(s.liveCount(), 0)
-  assert.equal(s.historyEntries.length, 0)
-}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()
