@@ -65,7 +65,7 @@ pass "setup leaf gates on 83BF, installs static unit, and handles deferred first
 # 3. Bridge strictly validates COMP0001:00, resolves exact DesignWare adapter (never /dev/i2c-1),
 #    and returns non-zero when COMP0001:00 is present on i2c_designware.0 but its device node is missing.
 python3 - "$bridge" "$scratch/comp0001" <<'PY' || fail "bridge adapter resolution and exit-code checks failed"
-import importlib.machinery, importlib.util, os, socket, subprocess, sys
+import importlib.machinery, importlib.util, os, select, signal, socket, subprocess, sys
 
 bridge_path, base = sys.argv[1], sys.argv[2]
 loader = importlib.machinery.SourceFileLoader("bridge", bridge_path)
@@ -192,24 +192,37 @@ def fake_write(fd, data):
     return orig_write(fd, data)
 os.open = fake_open
 os.write = fake_write
+
+real_poll = mod.select.poll
+
+class ObservablePoll:
+    def __init__(self):
+        self.poller = real_poll()
+        self.register = self.poller.register
+
+    def poll(self, timeout):
+        if timeout == -1:
+            print("idle", flush=True)
+        return self.poller.poll(timeout)
+
+mod.select.poll = ObservablePoll
 sys.argv = [sys.argv[1]]
 sys.exit(mod.main())
 """
-proc = subprocess.Popen(
+with subprocess.Popen(
     [sys.executable, "-c", "import importlib.util\n" + sigterm_runner, bridge_path],
     env=base_env,
-)
-import signal as _sig, time as _time
-_time.sleep(0.2)
-assert proc.poll() is None, "bridge exited before SIGTERM"
-proc.send_signal(_sig.SIGTERM)
-try:
-    rc = proc.wait(timeout=2.0)
-except subprocess.TimeoutExpired:
-    proc.kill()
-    proc.wait()
-    raise AssertionError("SIGTERM hung while idle in poller.poll(-1)")
-assert rc == 0, f"expected clean exit 0 on SIGTERM, got {rc}"
+    stdout=subprocess.PIPE,
+) as proc:
+    try:
+        ready, _, _ = select.select([proc.stdout], [], [], 10)
+        assert ready and proc.stdout.readline() == b"idle\n", "bridge did not reach idle poll"
+        proc.send_signal(signal.SIGTERM)
+        rc = proc.wait(timeout=10)
+        assert rc == 0, f"expected clean exit 0 on SIGTERM, got {rc}"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
 
 notify_sock.close()
 PY
