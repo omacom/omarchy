@@ -561,6 +561,20 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.deepEqual(JSON.parse(row.execArgv), ['omarchy-agent-herdr', 'focus', 'w1:p1', 'home'])
 }
 
+{ // Identical fallback text must keep requests from different workspaces separate.
+  const s = newCapacityScope()
+  let lookup
+  s.herdrLookup = { createObject(_, props) { lookup = props; return props } }
+  for (const number of [1, 2]) {
+    s.admit(Object.assign(s.fakeNotification(20 + number), {
+      appName: 'Herdr', summary: 'claude needs attention', body: `site · ${number}`
+    }))
+    s.finishHerdr(lookup, JSON.stringify({ pane: '', body: '', machine: '' }))
+    s.drainCallLater()
+  }
+  assert.equal(s.toasts.count, 2)
+}
+
 { // Quiet mode can change while a completion waits for its preview.
   const s = newCapacityScope()
   let lookup

@@ -47,6 +47,7 @@ function snapshot(n, key, urgencyEnum) {
   var hints = n.hints || {}
   var raw = { app: Security.bounded(n.appName, Security.MAX_APP_NAME), summary: Security.bounded(n.summary, Security.MAX_SUMMARY),
               body: Security.bounded(n.body, Security.MAX_BODY) }
+  var originalBody = raw.body
   var agent = herdrAgent(raw)
   // The real source, and the body with the browser's origin anchor lifted off.
   // Detection scans the lifted body so Chrome does not offer to open the site
@@ -76,6 +77,7 @@ function snapshot(n, key, urgencyEnum) {
     appIcon: agent ? agent.icon : Security.bounded(n.appIcon || named || n.desktopEntry, 256),
     summary: id.summary,
     body: id.body,
+    herdrLocation: agent ? originalBody : "",
     plainBody: plainBody,
     // What the sender sent, so a replay keeps the source anchor.
     rawBody: raw.body,
@@ -93,7 +95,7 @@ function snapshot(n, key, urgencyEnum) {
 }
 
 // The fields an in-place update (replaces_id) must write through to the row.
-var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "plainBody", "bodyRich",
+var ROLES = ["originalId", "senderPid", "execArgv", "execActions", "glyph", "transient", "sticky", "app", "appIcon", "summary", "body", "rawBody", "herdrLocation", "plainBody", "bodyRich",
              "bodyLine", "source", "groupKey", "image", "urgency",
              "expireTimeout", "duration", "ts",
              "code", "codes", "link"]
@@ -113,7 +115,8 @@ function applyTo(model, index, row) {
 // its text but opens a different file. The image does not: Chromium hands each
 // copy its own temporary file. Past the window, the same words are a second
 // message ("ok", an hour later), not a copy.
-var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions"]
+// An unresolved Herdr pane shares its fallback text and click action with other workspaces.
+var DUPLICATE_ROLES = ["app", "source", "summary", "body", "plainBody", "execArgv", "execActions", "herdrLocation"]
 var DUPLICATE_WINDOW = 2
 
 function isDuplicate(row, shown) {
@@ -133,6 +136,7 @@ var RESTORE_GRACE = 20000
 var SHAPE = {
   key: "", originalId: 0, senderPid: 0, execArgv: "", execActions: "", glyph: "", transient: false, sticky: false, app: "", appIcon: "", summary: "", body: "", plainBody: false,
   bodyRich: "", bodyLine: "", rawBody: "", source: "", groupKey: "", image: "",
+  herdrLocation: "",
   code: "", codes: "", link: "",
   urgency: 1, expireTimeout: 0, duration: 0, ts: 0,
   restored: false
