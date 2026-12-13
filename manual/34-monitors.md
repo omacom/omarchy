@@ -83,6 +83,8 @@ You only need the rest of this if you write Hyprland [workspace rules](https://w
 
 If your screens are plugged into an NVIDIA eGPU over Thunderbolt, Omarchy draws the desktop on the eGPU itself, rather than on the laptop's integrated graphics with every frame copied over the cable. This is decided when you log in, so plug the eGPU in before you log in. Pulling it out from under a running session will take the session down with it, so choose **Safely Remove eGPU** from the Hardware menu, or run `omarchy device egpu eject`, before you unplug it. If the desktop is using the eGPU, that logs you out, starts your next session without it, and then finishes the removal. `omarchy device egpu eject --cancel` brings it back without unplugging.
 
+If the cable does come out mid-session, the NVIDIA driver can freeze the whole computer. `omarchy system restart-on-freeze on` makes it restart by itself after about 30 seconds instead of waiting for the power button.
+
 If you unplug the eGPU often, or the cable is loose, run `omarchy device egpu render laptop` and log in again. The laptop's own graphics then draw the desktop and copy it to the eGPU's monitors, which is slower, but losing the eGPU only takes its monitors and the apps running on it. `omarchy device egpu render egpu` switches back.
 
 If you'd rather choose the GPUs yourself, set `AQ_DRM_DEVICES` in a file under `~/.config/uwsm/env.d/`, and Omarchy will leave it alone.
