@@ -15,10 +15,11 @@ mkdir -p "$scratch/bin"
 export CALL_LOG="$scratch/calls"
 export PATH="$scratch/bin:$ROOT/bin:$PATH"
 
-cat > "$scratch/bin/omarchy-hw-fingerprint" <<'STUB'
-#!/bin/bash
-exit "${HARDWARE_STATUS:-0}"
-STUB
+# Use the real detector without seeing the host's USB or platform readers.
+export OMARCHY_USB_DEVICES_PATH="$scratch/usb"
+mkdir -p "$scratch/usb/reader"
+echo "Fingerprint Reader" > "$scratch/usb/reader/product"
+platform_root_copy "$ROOT/bin/omarchy-hw-fingerprint" "$scratch/bin/omarchy-hw-fingerprint" "$scratch/platform"
 cat > "$scratch/bin/sudo" <<'STUB'
 #!/bin/bash
 case "$1" in
@@ -77,6 +78,7 @@ cat > "$scratch/bin/busctl" <<'STUB'
 #!/bin/bash
 [[ -n ${SCAN_TYPE:-} ]] || exit 1
 case "$*" in
+  *--quiet*GetDefaultDevice*) exit 0 ;;
   *GetDefaultDevice*) echo 'o "/net/reactivated/Fprint/Device/0"' ;;
   *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device scan-type"*) echo "s \"$SCAN_TYPE\"" ;;
   *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device name"*) echo "s \"${READER_NAME:-Some USB reader}\"" ;;
@@ -170,9 +172,25 @@ if grep -qx enroll "$CALL_LOG"; then
 fi
 pass "a failed installation stops before enrollment"
 
-HARDWARE_STATUS=1 run_setup
+rm "$scratch/usb/reader/product"
+run_setup
 [[ ! -s $CALL_LOG ]] || fail "missing hardware stops before package operations"
 pass "missing hardware performs no package operations"
+
+# A userspace SPI driver can live outside the stock library's package.
+SCAN_TYPE=press LIBFPRINT_OWNER=libfprint INSTALLED=$'libfprint\nfprintd\nusbutils' run_setup
+grep -qx enroll "$CALL_LOG" && ! grep -q '^pacman ' "$CALL_LOG" ||
+  fail "a reader only fprintd knows reaches enrollment without replacing libfprint" "$(cat "$CALL_LOG")"
+pass "setup keeps the driver for a reader only fprintd knows"
+
+mkdir "$scratch/platform"
+echo available > "$scratch/sensor"
+echo "$scratch/sensor available" > "$scratch/platform/fingerprint-readers"
+SCAN_TYPE=press run_setup
+assert_installs "a platform reader still gets its platform driver when fprintd also answers"
+pass "platform detection takes precedence over fprintd"
+rm "$scratch/platform/fingerprint-readers"
+echo "Fingerprint Reader" > "$scratch/usb/reader/product"
 
 # Successful setup must reuse the same lock/recovery installer as updates.
 : > "$CALL_LOG"
