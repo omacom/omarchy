@@ -93,7 +93,7 @@ const submenus = items.filter(item => {
 if (submenus.length === 0) process.exit(1)
 for (const item of submenus) {
   const firstChild = items.find(child => child.parent === item.id && menu.isVisible(itemMap, itemOrder, whenResults, child))
-  console.log(item.id + '\t' + (item.title || item.label) + '\t' + (firstChild ? (firstChild.title || firstChild.label) : '') + '\t' + (item.provider || ''))
+  console.log([item.id, item.title || item.label, firstChild ? (firstChild.label || firstChild.title) : '', item.provider || ''].join('\x1f'))
 }
 JS
 ) || fail "menu submenu routes can be parsed" "the menu definition did not yield any submenu routes"
@@ -112,7 +112,7 @@ provider_first_row() {
   esac
 }
 
-while IFS=$'\t' read -r menu_id menu_title first_child_title provider; do
+while IFS=$'\x1f' read -r menu_id menu_title first_child_title provider; do
   [[ -n $menu_id && -n $menu_title ]] || continue
   if [[ -n $provider ]]; then
     menu_title=$(provider_first_row "$provider")
