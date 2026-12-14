@@ -260,3 +260,18 @@ PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$R
 ! jq -e '.codex.spent["Bool Window"]' "$RESETS/state/omarchy/agents/limit-resets.json" >/dev/null ||
   fail "a boolean percent must not be treated as a 100% limit"
 pass "stale past-due checks, signed-out records, unset OMARCHY_PATH, and boolean values are handled safely"
+
+# A model and the general allowance can share the same weekly label.
+for percent in 1 0.01; do
+  cat >"$RESETS/state/omarchy/agents/usage/codex.json" <<JSON
+{"name":"Codex","accountName":"separate","limits":[
+  {"label":"Weekly (7-day)","percent":1,"resetsAt":"$later"},
+  {"label":"Weekly (7-day)","title":"Model Weekly","percent":$percent,"resetsAt":"$due"}
+]}
+JSON
+  PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+done
+notice=$(sent)
+[[ $notice == "A Codex limit has reset | Model Weekly has reset. Weekly (7-day) is still used up for "* ]] ||
+  fail "a model reset leaves the general weekly allowance exhausted" "$notice"
+pass "a model reset leaves the general weekly allowance exhausted"

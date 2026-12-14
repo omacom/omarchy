@@ -113,7 +113,8 @@ def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.dateti
   # Signed out or never checked: nothing to compare.
   if not limits:
     return before or {}, []
-  seen = {str(l["label"]): l for l in limits}
+  # Model limits can share the general window's label but have their own title.
+  seen = {str(limit.get("title") or limit["label"]): limit for limit in limits}
   # A record that can't name its account is still the same account.
   account = account_of(record) or str((before or {}).get("account") or "")
 
