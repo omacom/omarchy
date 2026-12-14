@@ -37,7 +37,7 @@ IFS= read -r -d '' target < <(realpath -ez -- "$HOME/$rel") &&
 
 Before creating a new config file, record its path and that it is absent. For a dangling symlink, resolve the missing target the same way with `realpath -mz`, record that path as absent, and create the target while preserving the symlink. Undo either creation by removing the file you created and any empty directories you created for it.
 
-Before changing a setting with an Omarchy command, record whether the override exists and its exact value if present. Undo by restoring that value or removing the override the command created. Finish with the observed result and one line giving the exact undo. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
+Before changing a setting with an Omarchy command, read what it changes. Record the exact values and absent keys for every affected setting, including legacy keys the command removes. Undo by restoring the prior keys and values and removing any new overrides. Finish with the observed result and one line giving the exact undo. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
 
 ## Topic Guides
 
@@ -233,7 +233,7 @@ omarchy refresh hyprland                 # Reset the shipped Hyprland configs
 
 Before running a reset, read the command to see which files it changes. Note which paths are absent so the undo can name any files the reset creates. For each symlink it touches, record the link path and read its exact target with `readlink -z` and the same NUL-delimited `read`. Back up the resolved file if it exists. If the reset replaces the link, restore the original link as well as the target's original contents. Treat a dangling link as an existing link when recording what to restore.
 
-Back up existing files whose originals the reset may discard. Before `omarchy refresh shell`, save `~/.config/omarchy/shell.json` even if it matches the shipped default. The refresh can discard its own backup before bar defaults rewrite the file. Also save the bar's `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/bar-glassy.lua` if present, since the refresh can remove it. Before `omarchy refresh hyprland`, save `~/.local/state/omarchy/toggles/hypr/flags.lua` if present, since the refresh overwrites it. Keep the backup paths printed by the refresh command for undo.
+Back up existing files whose originals the reset may discard. Before `omarchy refresh shell`, save `~/.config/omarchy/shell.json` even if it matches the shipped default. The refresh can discard its own backup before bar defaults rewrite the file. Record whether `bar-glassy.lua` and `dock-glassy.lua` exist under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/` and save each one that exists. The bar reset and shell restart can change these toggles. Before `omarchy refresh hyprland`, save `~/.local/state/omarchy/toggles/hypr/flags.lua` if present, since the refresh overwrites it. Keep the backup paths printed by the refresh command for undo.
 
 ## System Commands
 
