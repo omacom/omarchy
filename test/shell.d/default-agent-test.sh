@@ -1228,8 +1228,9 @@ mkdir -p "$chooser_bin" "$chooser_dispatch" "$chooser_project"
 ln -s "$mock_bin/omarchy-test-noop" "$chooser_bin/agy"
 ln -s "$mock_bin/omarchy-test-noop" "$chooser_dispatch/devin"
 cat >"$chooser_bin/opencode" <<'SH'
-echo "Error: opencode-ai's postinstall script was not run." >&2
-exit 1
+#!/usr/bin/env node
+console.error("Error: opencode-ai's postinstall script was not run.");
+process.exit(1);
 SH
 chmod +x "$chooser_bin/opencode"
 for command in grep head jq realpath; do
@@ -1311,3 +1312,62 @@ mapfile -d '' -t notice <"$notification_history"
 [[ ${notice[3]} == "openclaw is no longer installed." ]] ||
   fail "OpenClaw should explain why the agent did not start"
 pass "chooser detects real binaries, preserves the project and default, and handles removal"
+
+# Installed agents are ordered by recent usage (collector activity + launches),
+# with the default agent breaking zero-usage ties and graceful fallback on errors.
+rank_home="$test_tmp/rank-home"
+rank_bin="$test_tmp/rank-bin"
+mkdir -p "$rank_home/.config/omarchy/defaults" "$rank_home/.local/state/omarchy/agents/usage" "$rank_bin"
+for cmd in grep head jq realpath; do
+  ln -s "$(command -v "$cmd")" "$rank_bin/$cmd"
+done
+ln -s "$chooser_bin/omarchy-launch-tui" "$rank_bin/omarchy-launch-tui"
+for id in claude codex agy cursor-agent kimi amp; do
+  ln -s "$mock_bin/omarchy-test-noop" "$rank_bin/$id"
+done
+run_rank() {
+  HOME="$rank_home" XDG_STATE_HOME="$rank_home/.local/state" PATH="$rank_bin:$ROOT/bin" "$@"
+}
+
+# Cold start: catalog order when unset, default first when configured.
+[[ $(run_rank omarchy-default-agent --list-installed) == $'Claude Code\tclaude\nCodex\tcodex\nAntigravity\tagy\nCursor CLI\tcursor-agent\nKimi\tkimi\nAmp\tamp' ]] ||
+  fail "cold start should keep catalog order"
+printf 'agy\n' >"$rank_home/.config/omarchy/defaults/agent"
+[[ $(run_rank omarchy-default-agent --list-installed | head -n1) == $'Antigravity\tagy' ]] ||
+  fail "default agent should lead zero-usage ties"
+
+# Collector activity ranks recently active agents above stale ones and maps IDs.
+today=$(date +%F)
+yesterday=$(date -d "yesterday" +%F)
+old_day=$(date -d "120 days ago" +%F)
+printf '{"id":"cursor","ready":true,"todaySessions":3,"totalSessions":12,"activeDates":["%s","%s"]}\n' "$yesterday" "$today"   >"$rank_home/.local/state/omarchy/agents/usage/cursor.json"
+printf '{"id":"kimi","ready":true,"todaySessions":0,"totalSessions":25,"activeDates":["%s"]}\n' "$old_day"   >"$rank_home/.local/state/omarchy/agents/usage/kimi.json"
+printf '{"id":"codex","ready":true,"todaySessions":0,"totalSessions":0,"activeDates":[]}\n'   >"$rank_home/.local/state/omarchy/agents/usage/codex.json"
+ranked_order=$(run_rank omarchy-default-agent --list-installed | cut -f2 | paste -sd, -)
+[[ $ranked_order == "cursor-agent,kimi,agy,codex,claude,amp" ]] ||
+  fail "collector activity should rank recent usage ahead of stale usage, default, ready, and catalog" "$ranked_order"
+
+# Launching an agent without a collector promotes it immediately; --check does not.
+run_rank omarchy-agent --check --no-install --agent amp
+[[ ! -e $rank_home/.local/state/omarchy/agents/launch-history.json ]] ||
+  fail "--check must not record a launch"
+for _ in 1 2 3 4; do
+  run_rank omarchy-agent-choose --launch amp "$chooser_project"
+done
+[[ $(run_rank omarchy-default-agent --list-installed | head -n1) == $'Amp\tamp' ]] ||
+  fail "repeated launches should promote an agent without a collector"
+
+# Corrupt history and unwritable state fall back cleanly without failing.
+printf '{broken' >"$rank_home/.local/state/omarchy/agents/launch-history.json"
+[[ $(run_rank omarchy-default-agent --list-installed | head -n1) == $'Cursor CLI\tcursor-agent' ]] ||
+  fail "corrupt launch history should fall back to collector activity"
+run_rank omarchy-agent-rank --record claude
+jq -e '.agents.claude.score == 1' "$rank_home/.local/state/omarchy/agents/launch-history.json" >/dev/null ||
+  fail "corrupt launch history should recover on next record"
+ro_state="$test_tmp/ro-state"
+mkdir -p "$ro_state"
+chmod 555 "$ro_state"
+HOME="$rank_home" XDG_STATE_HOME="$ro_state" PATH="$rank_bin:$ROOT/bin" omarchy-agent-rank --record claude ||
+  fail "unwritable state dir must not fail recording"
+chmod 755 "$ro_state"
+pass "chooser ranks installed agents by recent usage and handles corrupt or read-only state"

@@ -68,12 +68,22 @@ amp|Amp|ampcode'
 
 if [[ $1 == "--list-installed" ]]; then
   (($# == 1)) && [[ $checking == "false" && $selecting == "false" && $installing == "false" ]] || exit 2
+  rows=()
   while IFS='|' read -r id label _; do
     [[ $id != "local" ]] || continue
     type -P -- "$id" >/dev/null || continue
     omarchy-agent --check --no-install --agent "$id" >/dev/null 2>&1 || continue
-    printf '%s\t%s\n' "$label" "$id"
+    rows+=("$label"$'\t'"$id")
   done <<<"$agent_catalog"
+  (( ${#rows[@]} )) || exit 0
+  if (( ${#rows[@]} > 1 )) && command -v omarchy-agent-rank >/dev/null 2>&1; then
+    ranked=$(printf '%s\n' "${rows[@]}" | omarchy-agent-rank --rank 2>/dev/null || true)
+    if [[ -n $ranked ]]; then
+      printf '%s\n' "$ranked"
+      exit 0
+    fi
+  fi
+  printf '%s\n' "${rows[@]}"
   exit 0
 fi
 
