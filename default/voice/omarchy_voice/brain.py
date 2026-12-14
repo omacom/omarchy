@@ -1497,7 +1497,7 @@ class _ClaudeGuardUnavailable(Exception):
 
 def _guarded_claude_reply(
   proc: subprocess.Popen, prompt: str, cancelled: Callable[[], bool], on_tool: Callable[[], None],
-) -> Iterator[str]:
+) -> Iterator[str | destructive.Confirmation]:
   # Claude's Agent SDK uses the CLI's private stdin/stdout to register hooks and answer prompts.
   assert proc.stdin is not None and proc.stdout is not None
 
@@ -1539,21 +1539,28 @@ def _guarded_claude_reply(
           hook_input = request["input"]
           command = hook_input["tool_input"]["command"]
           output = {}
-          if destructive.is_destructive(command):
-            pending[tool_use_id] = hook_input["cwd"]
-            output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask"}}
+          if destructive.classify(command):
+            decision = "ask" if tool_use_id else "deny"
+            if tool_use_id:
+              pending[tool_use_id] = hook_input["cwd"]
+            output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision}}
         else:
           output = {"behavior": "deny", "message": "Permission is unavailable in this Voice turn."}
           if (request.get("subtype") == "can_use_tool" and request.get("tool_name") == "Bash"
               and tool_use_id in pending):
             # The permission host receives the final input after PreToolUse rewriting.
             tool_input = request["input"]
-            directory = pending.pop(tool_use_id)
-            reason = destructive.confirm(tool_input["command"], directory, lambda: cancelled() or proc.poll() is not None)
-            if not reason:
-              approved_input = {key: tool_input[key] for key in ("command", "description", "timeout") if key in tool_input}
+            approved_input = {key: tool_input[key] for key in ("command", "description", "timeout") if key in tool_input}
+            confirmation = destructive.Confirmation(
+              approved_input["command"], pending.pop(tool_use_id), lambda: cancelled() or proc.poll() is not None,
+            )
+            yield confirmation
+            if confirmation.cancelled():
+              return
+            if confirmation.approved:
               output = {"behavior": "allow", "updatedInput": approved_input}
             else:
+              reason = destructive.cancelled_reply()
               output["message"] = reason
         send({"type": "control_response", "response": {
           "subtype": "success", "request_id": event["request_id"], "response": output,
@@ -1647,7 +1654,7 @@ class DefaultAgentBrain:
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
     on_answer: Callable[[], None] | None = None,
-  ) -> Iterator[str]:
+  ) -> Iterator[str | destructive.Confirmation]:
     with ExitStack() as cleanup:
       guarded = self.agent_id == "claude" and self.allow_desktop_actions and self.confirm_destructive_actions
       sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
@@ -1699,7 +1706,7 @@ class DefaultAgentBrain:
   def _stream_command(
     self, cmd: list[str], cancel_check: Callable[[], bool] | None, guarded: bool, prompt: str,
     on_answer: Callable[[], None] | None,
-  ) -> Iterator[str]:
+  ) -> Iterator[str | destructive.Confirmation]:
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
     proc = subprocess.Popen(
       cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,

@@ -747,8 +747,6 @@
   "voice.idle": "Idle",
   "voice.listening": "Listening",
   "voice.speaking": "Speaking",
-  "voice.confirmCommand": "Confirm Omarchy Voice command",
-  "voice.confirmCommandEscaped": "Confirm Omarchy Voice command (escaped)",
   "voice.confirmDirectory": "In %1",
   "voice.tasks": {
     "one": "%1 task",

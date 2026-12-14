@@ -1,18 +1,16 @@
 """Confirmation hook for destructive commands in local Claude voice turns."""
 
-import hashlib
-import json
 import os
 import re
-import select
 import shlex
-import socket
-import time
+import subprocess
 import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from threading import Event
 
 
-CANCELLED = "I cancelled the command."
 UNAVAILABLE = "I couldn't get confirmation, so I left the command unrun."
 
 _SHELL_TOKEN = re.compile(
@@ -29,14 +27,30 @@ _OUTPUT_REDIRECTS = {">", ">>", ">|", ">&", "&>", "&>>", "<>"}
 _PREFIXES = {"!", "{", "}", "if", "then", "else", "elif", "while", "until", "do"}
 _WRAPPERS = {"sudo", "pkexec", "env", "command", "exec", "nohup", "busybox", "xargs", "time"}
 _SHELLS = {"bash", "sh", "zsh", "fish", "dash", "ksh"}
-_ALWAYS_CONFIRM = {
-  "rm", "rmdir", "unlink", "shred", "wipefs", "blkdiscard", "mkfs", "mkswap",
-  "omarchy-pkg-drop", "omarchy-pkg-remove",
-  "shutdown", "poweroff", "reboot", "halt", "trash-empty", "empty-trash",
+_POWER_ACTIONS = {
+  "shutdown": "shutdown", "poweroff": "shutdown", "halt": "shutdown", "reboot": "reboot",
+  "firmware": "firmware", "suspend": "suspend", "hibernate": "hibernate",
 }
-_SESSION_ACTIONS = {"exit", "logout", "halt", "poweroff", "reboot", "terminate-session", "terminate-user", "kill-session", "kill-user"}
+_SESSION_ACTIONS = {"exit", "logout", "terminate-session", "terminate-user", "kill-session", "kill-user"}
 _OMARCHY_SYSTEM_ACTIONS = {"suspend", "hibernate", "logout", "reboot", "firmware", "shutdown"}
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*=")
+
+
+@dataclass(frozen=True)
+class Action:
+  kind: str
+  targets: tuple[str, ...] = ()
+
+
+UNKNOWN = Action("unknown")
+
+
+def _operands(args: list[str]) -> tuple[str, ...]:
+  if "--" in args:
+    options, operands = args[:args.index("--")], args[args.index("--") + 1:]
+  else:
+    options, operands = args, []
+  return tuple(arg for arg in options if not arg.startswith("-")) + tuple(operands)
 
 
 def _short_option(args: list[str], letter: str) -> bool:
@@ -47,18 +61,23 @@ def _device_path(arg: str) -> bool:
   return arg.startswith("/dev/") and arg not in {"/dev/null", "/dev/stdout", "/dev/stderr"} and not arg.startswith("/dev/fd/")
 
 
-def _git_destructive(args: list[str]) -> bool:
+def _git_action(args: list[str]) -> Action | None:
   # Git accepts options such as -C <dir> and -c <key=value> before the subcommand.
+  directory = ()
   while args and args[0].startswith("-"):
+    if args[0] == "-C":
+      directory = tuple(args[1:2])
     args = args[2:] if args[0] in {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"} else args[1:]
   if not args:
-    return False
+    return None
   action, *args = args
   if action == "clean":
-    if "--" in args:
-      args = args[:args.index("--")]
-    return not ("--dry-run" in args or _short_option(args, "n"))
-  return action == "reset" and "--hard" in args
+    options = args[:args.index("--")] if "--" in args else args
+    if "--dry-run" not in options and not _short_option(options, "n"):
+      return Action("gitClean", directory)
+  if action == "reset" and "--hard" in args:
+    return Action("gitReset", directory)
+  return None
 
 
 def _command_parts(words: list[str]) -> tuple[str, list[str]]:
@@ -81,53 +100,78 @@ def _command_parts(words: list[str]) -> tuple[str, list[str]]:
   return "", []
 
 
-def _command_destructive(name: str, args: list[str], stdin_supplied: bool = False) -> bool:
-  if name in _ALWAYS_CONFIRM or name.startswith("mkfs."):
-    return args not in (["--help"], ["--version"])
+def _command_action(name: str, args: list[str], stdin_supplied: bool = False) -> Action | None:
+  help_only = args in (["--help"], ["--version"])
+  if name == "shred" and not (_short_option(args, "u") or any(arg.split("=", 1)[0] == "--remove" for arg in args)):
+    return None if help_only else Action("overwrite", _operands(args))
+  if name in {"rm", "rmdir", "unlink", "shred"}:
+    return None if help_only else Action("delete", _operands(args))
+  if name in {"mkfs", "mkswap"} or name.startswith("mkfs."):
+    return None if help_only else Action("format", _operands(args))
+  if name in {"wipefs", "blkdiscard"}:
+    return None if help_only else Action("disk", _operands(args))
+  if name in _POWER_ACTIONS:
+    return None if help_only else Action(_POWER_ACTIONS[name])
+  if name in {"trash-empty", "empty-trash"}:
+    return None if help_only else Action("trash")
   if name in _SHELLS:
     for option, script in zip(args, args[1:]):
       if _short_option([option], "c"):
-        return is_destructive(script, stdin_supplied)
+        return classify(script, stdin_supplied)
     # Input on stdin can supply shell code beyond the command line.
-    return stdin_supplied
+    return UNKNOWN if stdin_supplied else None
   if name == "find":
     if "-delete" in args:
-      return True
-    return any(
-      _command_destructive(*_command_parts(args[index + 1:]))
-      for index, arg in enumerate(args) if arg in {"-exec", "-execdir", "-ok", "-okdir"}
-    )
+      roots = []
+      for arg in args:
+        if arg.startswith("-") or arg in {"!", "("}:
+          break
+        roots.append(arg)
+      return Action("findDelete", tuple(roots))
+    for index, arg in enumerate(args):
+      if arg in {"-exec", "-execdir", "-ok", "-okdir"} and _command_action(*_command_parts(args[index + 1:])):
+        return UNKNOWN
   if name == "git":
-    return _git_destructive(args)
-  if name == "pacman":
-    return "--remove" in args or _short_option(args, "R")
-  if name == "omarchy" and args[:1] == ["pkg"]:
-    return args[1:2] in (["drop"], ["remove"])
-  if name == "dd":
-    return any(arg.startswith("of=") and _device_path(arg[3:]) for arg in args)
-  if name == "tee":
-    return any(_device_path(arg) for arg in args)
-  if name == "uwsm":
-    return args[:1] == ["stop"]
+    return _git_action(args)
+  if name == "omarchy" and args[:2] in (["pkg", "drop"], ["pkg", "remove"]):
+    return Action("package", _operands(args[2:]))
+  if name in {"omarchy-pkg-drop", "omarchy-pkg-remove"} or (
+    name == "pacman" and ("--remove" in args or _short_option(args, "R"))
+  ):
+    return None if help_only else Action("package", _operands(args))
+  if name in {"dd", "tee"}:
+    devices = tuple(arg.removeprefix("of=") for arg in args if name == "tee" or arg.startswith("of="))
+    disks = tuple(path for path in devices if _device_path(path))
+    return Action("disk", disks) if disks else None
+  if name == "uwsm" and args[:1] == ["stop"]:
+    return Action("logout")
   if name in {"systemctl", "loginctl"}:
-    if any(arg in _SESSION_ACTIONS for arg in args):
-      return True
+    for index, arg in enumerate(args):
+      if arg in _SESSION_ACTIONS:
+        return Action("logout", _operands(args[index + 1:]))
+      if arg in _POWER_ACTIONS and (name == "systemctl" or arg not in {"suspend", "hibernate", "firmware", "shutdown"}):
+        return Action(_POWER_ACTIONS[arg])
     if name == "systemctl":
-      if {"suspend", "hibernate"}.intersection(args):
-        return True
       units = {"omarchy-session.target", "omarchy-session-shutdown.target", "omarchy-hyprland.service"}
-      return ("stop" in args or "restart" in args) and bool(units.intersection(args)) or (
+      if ("stop" in args or "restart" in args) and units.intersection(args) or (
         "start" in args and "omarchy-session-shutdown.target" in args
-      )
+      ):
+        return Action("logout")
   if name == "omarchy-system-session" or (name == "omarchy" and args[:2] == ["system", "session"]):
-    return args[-1:] == ["stop"]
+    return Action("logout") if args[-1:] == ["stop"] else None
   if name in {"omarchy", "omarchy-system"}:
     if name == "omarchy" and args[:1] == ["system"]:
       args = args[1:]
-    return bool(args and args[0] in _OMARCHY_SYSTEM_ACTIONS and not {"-h", "--help"}.intersection(args))
+    if args and args[0] in _OMARCHY_SYSTEM_ACTIONS and not {"-h", "--help"}.intersection(args):
+      return Action(args[0])
+  if name.startswith("omarchy-system-") and name.removeprefix("omarchy-system-") in _OMARCHY_SYSTEM_ACTIONS:
+    return None if help_only else Action(name.removeprefix("omarchy-system-"))
   if name == "hyprctl":
-    return "exit" in args or any("hl.dsp.exit(" in arg for arg in args)
-  return name == "gio" and args[:1] == ["trash"] and "--empty" in args
+    if "exit" in args or any("hl.dsp.exit(" in arg for arg in args):
+      return Action("logout")
+  if name == "gio" and args[:1] == ["trash"] and "--empty" in args:
+    return Action("trash")
+  return None
 
 
 def _shell_word(raw: str) -> str | None:
@@ -162,7 +206,7 @@ def _scan_heredocs(command: str, position: int, heredocs: list[tuple[str, bool, 
       line = command[position:end]
       position = end + 1
       if (line.lstrip("\t") if strip_tabs else line) == delimiter:
-        if runs_shell and is_destructive(command[start:line_start]):
+        if runs_shell and classify(command[start:line_start]):
           return position, True
         break
       if not quoted and ("$(" in line or "`" in line):
@@ -170,7 +214,7 @@ def _scan_heredocs(command: str, position: int, heredocs: list[tuple[str, bool, 
   return position, False
 
 
-def is_destructive(command: str, stdin_supplied: bool = False) -> bool:
+def classify(command: str, stdin_supplied: bool = False) -> Action | None:
   # This safety net scans common commands for honest mistakes. Scripts, expansions and complex Bash syntax can hide side effects.
   # Parsing is approximate around wrapper options, piped shell arguments, Git clean exclusions and arithmetic shifts.
   words = []
@@ -180,18 +224,22 @@ def is_destructive(command: str, stdin_supplied: bool = False) -> bool:
   position = 0
   piped = False
   here_string = False
+  action = None
+  changes_directory = False
   while token := _SHELL_TOKEN.search(command, position):
     position = token.end()
     receives_stdin = stdin_supplied or piped or bool(pipe_groups and pipe_groups[-1][1])
     if token.lastgroup == "redirect":
       target = _SHELL_TOKEN.search(command, position)
       if target is None or target.lastgroup != "word":
-        return True
+        return UNKNOWN
       position = target.end()
       path = _shell_word(target[0])
       op = token[0].lstrip("0123456789")
-      if path is None or (op in _OUTPUT_REDIRECTS and _device_path(path)):
-        return True
+      if path is None:
+        return UNKNOWN
+      if op in _OUTPUT_REDIRECTS and _device_path(path):
+        action = UNKNOWN if action else Action("disk", (path,))
       if op in {"<<", "<<-"}:
         quoted = any(char in target[0].replace("\\\n", "") for char in "\\'\"")
         command_heredocs.append((path, op == "<<-", quoted))
@@ -199,8 +247,9 @@ def is_destructive(command: str, stdin_supplied: bool = False) -> bool:
         here_string = True
     elif token.lastgroup == "separator":
       name, args = _command_parts(words)
-      if _command_destructive(name, args, here_string or (receives_stdin and not command_heredocs)):
-        return True
+      changes_directory |= name in {"cd", "pushd", "popd"}
+      if found := _command_action(name, args, here_string or (receives_stdin and not command_heredocs)):
+        action = UNKNOWN if action or changes_directory else found
       if command_heredocs:
         heredocs.extend((*doc, name in _SHELLS) for doc in command_heredocs)
         command_heredocs.clear()
@@ -214,7 +263,7 @@ def is_destructive(command: str, stdin_supplied: bool = False) -> bool:
       if token[0] == "\n" and heredocs:
         position, expanding = _scan_heredocs(command, position, heredocs)
         if expanding:
-          return True
+          return UNKNOWN
         heredocs.clear()
     elif token.lastgroup == "word":
       if token[0] == "{" and all(word in _PREFIXES or _ASSIGNMENT.match(word) for word in words):
@@ -225,12 +274,13 @@ def is_destructive(command: str, stdin_supplied: bool = False) -> bool:
       if (word := _shell_word(token[0])) is not None:
         words.append(word)
     elif token.lastgroup == "invalid":
-      return True
+      return UNKNOWN
   receives_stdin = stdin_supplied or piped or bool(pipe_groups and pipe_groups[-1][1])
-  return _command_destructive(*_command_parts(words), here_string or (receives_stdin and not command_heredocs))
+  found = _command_action(*_command_parts(words), here_string or (receives_stdin and not command_heredocs))
+  return UNKNOWN if found and (action or changes_directory) else action or found
 
 
-def _display_command(command: str) -> str:
+def display_command(command: str) -> str:
   display = []
   for char in command:
     if char == "\\":
@@ -246,35 +296,108 @@ def _display_command(command: str) -> str:
   return "".join(display)
 
 
-def confirm(command: str, directory: str, cancelled: Callable[[], bool]) -> str:
-  display = _display_command(command)
-  working_dir = _display_command(directory)
-  runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
-  omarchy_path = os.environ.get("OMARCHY_PATH")
-  display_name = os.environ.get("WAYLAND_DISPLAY")
-  if (cancelled() or not (runtime_dir and omarchy_path and display_name and display.strip() and working_dir)
-      or len(display) + len(working_dir) > 2048):
-    return UNAVAILABLE
-
-  instance = hashlib.md5(f"{omarchy_path}/shell\n{display_name}".encode(), usedforsecurity=False).hexdigest()[:16]
-  path = f"{runtime_dir}/omarchy-voice-confirm-{instance}.sock"
-  preview = json.dumps({
-    "command": display, "directory": working_dir, "escaped": (display, working_dir) != (command, directory),
-  }, ensure_ascii=False)
+def _text(command: str, english: str, *args: str) -> str:
   try:
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
-      conn.settimeout(2)
-      conn.connect(path)
-      conn.sendall((preview + "\n").encode())
-      deadline = time.monotonic() + 120
-      while not cancelled() and time.monotonic() < deadline:
-        readable, _, _ = select.select([conn], [], [], 0.15)
-        if readable and not cancelled():
-          return {b"a": "", b"c": CANCELLED}.get(conn.recv(1), UNAVAILABLE)
-      # A second frame asks the shell to close our connection before we exit.
-      conn.settimeout(0.15)
-      conn.sendall(b"cancel\n")
-      conn.recv(1)
-  except (OSError, ValueError):
+    value = subprocess.check_output([*command.split(), *args], text=True, timeout=1).strip()
+    if value and value != command.split()[-1]:
+      return value
+  except (OSError, subprocess.SubprocessError):
     pass
-  return UNAVAILABLE
+  return re.sub(r"%([1-9])", lambda match: args[int(match[1]) - 1], english)
+
+
+def _spoken_path(path: Path, folder: Path) -> str:
+  home = Path.home()
+  if path == home:
+    return _text("omarchy-i18n voice.confirmHome", "your home folder")
+  if path.is_relative_to(home):
+    path = path.relative_to(home)
+  elif path != folder and path.is_relative_to(folder):
+    path = path.relative_to(folder)
+  return " ".join("".join(char if char.isprintable() else " " for char in str(path)).split())[:120]
+
+
+def _describe(action: Action, directory: str) -> str:
+  kind, targets = action.kind, action.targets
+  if kind in {"delete", "disk", "format", "overwrite", "findDelete", "gitClean", "gitReset"}:
+    folder = Path(directory)
+    if any(re.search(r"[$`*?{}\[\]]", target) for target in targets):
+      return _describe(UNKNOWN, directory)
+    paths = tuple(folder / Path(path).expanduser() if not path.startswith("~") or path.startswith("~/")
+                  else folder / path for path in targets)
+    if kind == "delete" and len(paths) == 1:
+      path = paths[0]
+      if not path.is_symlink() and path.is_dir():
+        return _text("omarchy-i18n voice.confirmDeleteFolder", "delete the folder %1", _spoken_path(path, folder))
+      return _text("omarchy-i18n voice.confirmDeletePath", "delete %1", _spoken_path(path, folder))
+    if kind == "delete" and len(paths) > 1:
+      parent = Path(os.path.commonpath([path.parent for path in paths]))
+      if len(paths) <= 32 and all(path.is_file() for path in paths):
+        return _text("omarchy-i18n voice.confirmDeleteFiles", "delete %1 files in %2", str(len(paths)), _spoken_path(parent, folder))
+      return _text("omarchy-i18n voice.confirmDeleteMany", "delete %1 paths in %2", str(len(paths)), _spoken_path(parent, folder))
+    target = _spoken_path(paths[0] if paths else folder, folder)
+    if kind == "delete":
+      return _text("omarchy-i18n voice.confirmDelete", "delete files in %1", target)
+    if kind == "findDelete":
+      if len(paths) > 1:
+        return _text("omarchy-i18n voice.confirmFindRoots", "delete matching files across %1 locations", str(len(paths)))
+      return _text("omarchy-i18n voice.confirmFindDelete", "delete matching files in %1", target)
+    if kind == "disk" and paths:
+      return _text("omarchy-i18n voice.confirmDisk", "overwrite the disk %1", target)
+    if kind == "format" and paths:
+      return _text("omarchy-i18n voice.confirmFormat", "format the disk %1", target)
+    if kind == "overwrite" and paths:
+      return _text("omarchy-i18n voice.confirmOverwrite", "overwrite %1", target)
+    if kind == "gitClean":
+      return _text("omarchy-i18n voice.confirmGitClean", "delete untracked files with Git clean in %1", target)
+    if kind == "gitReset":
+      return _text("omarchy-i18n voice.confirmGitReset", "discard changes with Git reset in %1", target)
+  if kind == "package":
+    if len(targets) > 1:
+      return _text("omarchy-i18n voice.confirmPackages", "remove %1 packages", str(len(targets)))
+    if targets:
+      return _text("omarchy-i18n voice.confirmPackage", "remove the package %1", targets[0][:120])
+  if kind == "trash":
+    return _text("omarchy-i18n voice.confirmTrash", "empty the trash")
+  if kind == "shutdown":
+    return _text("omarchy-i18n voice.confirmShutdown", "shut down")
+  if kind == "logout":
+    if targets:
+      return _text("omarchy-i18n voice.confirmEndSession", "end the session for %1", targets[0][:120])
+    return _text("omarchy-i18n voice.confirmLogout", "log out")
+  if kind == "reboot":
+    return _text("omarchy-i18n voice.confirmReboot", "reboot")
+  if kind == "firmware":
+    return _text("omarchy-i18n voice.confirmFirmware", "reboot into firmware setup")
+  if kind == "suspend":
+    return _text("omarchy-i18n voice.confirmSuspend", "suspend the computer")
+  if kind == "hibernate":
+    return _text("omarchy-i18n voice.confirmHibernate", "hibernate the computer")
+  return _text("omarchy-i18n voice.confirmUnknown", "run this command")
+
+
+def question(command: str, directory: str) -> str:
+  action = _describe(classify(command) or UNKNOWN, directory)
+  return _text("omarchy-i18n voice.confirmQuestion", "Are you sure you want to %1? Say yes to proceed.", action)
+
+
+def cancelled_reply() -> str:
+  return _text("omarchy-i18n voice.confirmCancelled", "I cancelled the command.")
+
+
+def accepts_answer(transcript: str) -> bool:
+  english = "yes|yes please|yes confirm|confirm|confirm it"
+  localized = _text("omarchy-i18n voice.confirmAnswers", english)
+  answer = " ".join(transcript.casefold().split())
+  while answer and unicodedata.category(answer[-1]).startswith("P"):
+    answer = answer[:-1].rstrip()
+  return bool(answer) and (answer in english.split("|") or answer in localized.casefold().split("|"))
+
+
+@dataclass
+class Confirmation:
+  command: str
+  directory: str
+  cancelled: Callable[[], bool] = lambda: False
+  approved: bool = False
+  done: Event = field(default_factory=Event)

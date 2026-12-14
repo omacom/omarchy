@@ -23,6 +23,9 @@ Item {
   readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
   property string caption: ""
+  property string confirmation: ""
+  property string command: ""
+  property string directory: ""
   property string configEffect: "halo"
   property string overrideEffect: ""
   readonly property string effect: overrideEffect !== "" ? overrideEffect : configEffect
@@ -208,7 +211,10 @@ Item {
       bgTasks = next.bgTasks
       caption = next.caption
       overrideEffect = next.effect
+      command = next.command
+      directory = next.directory
     }
+    confirmation = next.confirmation
     opened = next.opened
   }
 
@@ -230,93 +236,7 @@ Item {
   }
 
   function close() {
-    confirmationServer.finish("c")
     applyState("")
-  }
-
-  // Shell IPC can call panel methods. Keep decisions on the private server.
-  SocketServer {
-    id: confirmationServer
-
-    property Socket pending: null
-
-    function finish(decision) {
-      var client = confirmationServer.pending
-      if (!client) return
-      confirmationServer.pending = null
-      client.write(decision)
-      client.flush()
-      client.connected = false
-    }
-
-    path: root.shell && root.runtimeDir !== ""
-      ? root.runtimeDir + "/omarchy-voice-confirm-"
-        + Qt.md5(root.shell.omarchyPath + "/shell\n" + Quickshell.env("WAYLAND_DISPLAY")).slice(0, 16) + ".sock"
-      : ""
-    active: path !== ""
-
-    handler: Socket {
-      id: client
-      property string command: ""
-      property string directory: ""
-      property bool escaped: false
-
-      onConnectedChanged: {
-        if (!connected && confirmationServer.pending === client) confirmationServer.pending = null
-      }
-
-      parser: SplitParser {
-        onRead: function(data) {
-          if (confirmationServer.pending || !root.shell || root.shell.sessionLocked || data.length > 16384) {
-            client.connected = false
-            return
-          }
-          try {
-            const preview = JSON.parse(data)
-            if (typeof preview.command !== "string" || !preview.command.trim()
-                || typeof preview.directory !== "string" || !preview.directory
-                || preview.command.length + preview.directory.length > 4096 || typeof preview.escaped !== "boolean") {
-              client.connected = false
-              return
-            }
-            client.command = preview.command
-            client.directory = preview.directory
-            client.escaped = preview.escaped
-            confirmationDialog.selectedIndex = 0
-            confirmationServer.pending = client
-          } catch (_) {
-            client.connected = false
-          }
-        }
-      }
-    }
-  }
-
-  OverlayWindow {
-    id: confirmationWindow
-    shown: confirmationServer.pending !== null
-    WlrLayershell.namespace: "omarchy-voice-confirm"
-
-    ConfirmDialog {
-      id: confirmationDialog
-      anchors.fill: parent
-      opened: confirmationWindow.contentRevealed && confirmationServer.pending !== null
-      focus: true
-      scrollable: true
-      selectOnHover: false
-      message: {
-        const preview = confirmationServer.pending
-        if (!preview) return ""
-        const heading = preview.escaped ? Commons.I18n.t("voice.confirmCommandEscaped") : Commons.I18n.t("voice.confirmCommand")
-        return heading + "\n" + Commons.I18n.t("voice.confirmDirectory").arg(preview.directory) + "\n\n" + preview.command
-      }
-      onOpenedChanged: if (opened) forceActiveFocus()
-      Keys.onPressed: function(event) {
-        event.accepted = event.isAutoRepeat || confirmationDialog.handleKey(event)
-      }
-      onCanceled: confirmationServer.finish("c")
-      onConfirmed: confirmationServer.finish("a")
-    }
   }
 
   // Stop active or starting voice capture immediately when the desktop locks so
@@ -352,6 +272,12 @@ Item {
     onLoadFailed: root.configEffect = "halo"
   }
 
+  FileView {
+    id: cancelConfirmation
+    path: root.runtimeDir + "/omarchy-voice/cancel-confirmation"
+    printErrors: false
+  }
+
   ShellIpc {
     target: "voice"
     function refresh(): string {
@@ -376,12 +302,43 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened || root.presence > 0
-    shownKeyboardFocus: WlrKeyboardFocus.None
+    shownKeyboardFocus: root.confirmation ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
-    // Only the active effect's stop mark takes pointer input; the light, the
-    // words, and the rest of the monitor pass clicks straight through.
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
+      Region { item: commandPreview.visible ? commandPreview : null }
+    }
+
+    Rectangle {
+      id: commandPreview
+      visible: root.confirmation !== ""
+      anchors { top: parent.top; topMargin: 48; horizontalCenter: parent.horizontalCenter }
+      width: Math.min(parent.width - 32, 780)
+      height: Math.min(parent.height / 3, commandText.implicitHeight + 24)
+      color: Commons.Color.background
+      border.color: Commons.Color.accent
+      radius: 8
+      focus: visible
+      onVisibleChanged: if (visible) forceActiveFocus()
+      Keys.onEscapePressed: event => {
+        cancelConfirmation.setText(root.confirmation)
+        event.accepted = true
+      }
+
+      Flickable {
+        anchors { fill: parent; margins: 12 }
+        contentHeight: commandText.implicitHeight
+        clip: true
+        Text {
+          id: commandText
+          width: parent.width
+          text: Commons.I18n.t("voice.confirmDirectory").arg(root.directory) + "\n" + root.command
+          textFormat: Text.PlainText
+          wrapMode: Text.WrapAnywhere
+          color: root.ink
+          font.family: Commons.Style.fontFamily
+        }
+      }
     }
 
     Loader {

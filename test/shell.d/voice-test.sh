@@ -62,8 +62,10 @@ pass "VoiceModel.js parses payloads and handles invalid input safely"
 # 2. Zero-config Python client, discovery security, barge-in, and engine tests
 PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
 import http.server
+import io
 import json
 import os
+import queue
 import socket
 from pathlib import Path
 import struct
@@ -71,6 +73,7 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import urllib.error
 from unittest.mock import patch
 
@@ -85,6 +88,7 @@ from omarchy_voice.brain import (
   SpokenProseChunker,
   _extract_dictation_text,
   _extract_tool_confidence,
+  _guarded_claude_reply,
   _has_local_dictate_intent,
   _wait_for_app_focus,
   _open_app_tool,
@@ -1575,7 +1579,7 @@ for command in (
   "omarchy pkg drop scratch",
   "omarchy-pkg-remove scratch",
 ):
-  assert destructive.is_destructive(command), command
+  assert destructive.classify(command), command
 
 for command in (
   "echo 'rm -rf scratch'",
@@ -1610,16 +1614,126 @@ for command in (
   "cat <<'EOF' | bash -c 'cat'\nrm -- draft.txt\nEOF",
   "printf '%s\\n' 'rm -- draft.txt' | bash <<'EOF'\nprintf 'harmless'\nEOF",
 ):
-  assert not destructive.is_destructive(command), command
+  assert not destructive.classify(command), command
 
-assert destructive._display_command("rm -- 'file\tname'") == r"rm -- 'file\tname'"
-assert destructive._display_command(r"rm -- 'file\tname'") == r"rm -- 'file\\tname'"
-assert destructive._display_command("rm -- 'file\nname'") == r"rm -- 'file\nname'"
-assert destructive._display_command(r"rm -- 'file\nname'") == r"rm -- 'file\\nname'"
-assert destructive._display_command("rm -- 'ré'") == "rm -- 'ré'"
-assert destructive._display_command("rm -- 're\u0301'") == r"rm -- 're\u0301'"
-assert destructive._display_command("rm -- 'a\u2800b'") == r"rm -- 'a\u2800b'"
-assert destructive._display_command("rm -- 'a\u202eb'") == r"rm -- 'a\u202eb'"
+assert destructive.display_command("rm -- 'file\tname'") == r"rm -- 'file\tname'"
+assert destructive.display_command(r"rm -- 'file\tname'") == r"rm -- 'file\\tname'"
+assert destructive.display_command("rm -- 'file\nname'") == r"rm -- 'file\nname'"
+assert destructive.display_command(r"rm -- 'file\nname'") == r"rm -- 'file\\nname'"
+assert destructive.display_command("rm -- 'ré'") == "rm -- 'ré'"
+assert destructive.display_command("rm -- 're\u0301'") == r"rm -- 're\u0301'"
+assert destructive.display_command("rm -- 'a\u2800b'") == r"rm -- 'a\u2800b'"
+assert destructive.display_command("rm -- 'a\u202eb'") == r"rm -- 'a\u202eb'"
+
+home = tmp / "voice-home"
+downloads = home / "Downloads"
+(downloads / "old-builds").mkdir(parents=True)
+with patch.object(Path, "home", return_value=home):
+  for index in range(14):
+    (downloads / f"draft{index}").touch()
+  for command, action in {
+    "rm -r old-builds": "delete the folder Downloads/old-builds",
+    "rm -- draft": "delete Downloads/draft",
+    "rm -- " + " ".join(f"draft{i}" for i in range(14)): "delete 14 files in Downloads",
+    "find . -type f -delete": "delete matching files in Downloads",
+    "find one two -type f -delete": "delete matching files across 2 locations",
+    "cd elsewhere && rm -- draft": "run this command",
+    "pacman -R test-package": "remove the package test-package",
+    "dd if=image of=/dev/sdz": "overwrite the disk /dev/sdz",
+    "mkfs.ext4 /dev/sdz": "format the disk /dev/sdz",
+    "shred draft": "overwrite Downloads/draft",
+    "git clean -fd": "delete untracked files with Git clean in Downloads",
+    "git reset --hard": "discard changes with Git reset in Downloads",
+    "poweroff": "shut down",
+    "uwsm stop": "log out",
+    "loginctl terminate-session self": "end the session for self",
+    "systemctl suspend": "suspend the computer",
+    "systemctl hibernate": "hibernate the computer",
+    "omarchy-system-reboot": "reboot",
+    "omarchy system firmware": "reboot into firmware setup",
+    "gio trash --empty": "empty the trash",
+    "bash <<< 'code'": "run this command",
+    "rm draft; systemctl poweroff": "run this command",
+  }.items():
+    assert destructive.question(command, str(downloads)) == f"Are you sure you want to {action}? Say yes to proceed.", command
+for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
+  assert destructive.accepts_answer(transcript), transcript
+for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
+  assert not destructive.accepts_answer(transcript), transcript
+with patch.object(destructive.subprocess, "check_output", return_value="ja|ja tak|bekræft"):
+  assert destructive.accepts_answer("Ja tak!")
+  assert destructive.accepts_answer("yes")
+  assert not destructive.accepts_answer("nej")
+
+def permission_request(kind, request_id, tool_use_id, **extra):
+  return dict(type="control_request", request_id=request_id, request=dict(
+    subtype=kind, tool_use_id=tool_use_id, **extra,
+  ))
+
+original = "rm before-hook"
+first = "rm -- 'first\nfile'"
+second = "rm -- second"
+events = [
+  dict(type="control_response", response=dict(subtype="success", request_id="voice-init",
+    response=dict(hooks_applied=True, hook_on_failure_supported=True))),
+  permission_request("can_use_tool", "other-tool", "unmatched", tool_name="Write", input={}),
+]
+for index, command in enumerate((first, second)):
+  events.extend((
+    permission_request("hook_callback", f"hook-{index}", f"call-{index}", callback_id="voice-bash",
+      input=dict(tool_input=dict(command=original), cwd=str(downloads))),
+    permission_request("can_use_tool", f"permission-{index}", f"call-{index}", tool_name="Bash",
+      input=dict(command=command, dangerouslyDisableSandbox=True, run_in_background=True)),
+  ))
+proc = SimpleNamespace(stdin=io.StringIO(), stdout=map(json.dumps, events), poll=lambda: None)
+stream = _guarded_claude_reply(proc, "test", lambda: False, lambda: None)
+approval = next(stream)
+assert approval.command == first and approval.directory == str(downloads)
+approval.approved = True
+assert next(stream).command == second
+assert list(stream) == [destructive.cancelled_reply()]
+responses = {response["request_id"]: response["response"] for line in proc.stdin.getvalue().splitlines()
+             if (response := json.loads(line).get("response"))}
+assert responses["permission-0"] == {"behavior": "allow", "updatedInput": {"command": first}}
+assert responses["permission-1"]["behavior"] == "deny"
+assert responses["other-tool"]["behavior"] == "deny"
+
+gate_overlay = ShellOverlayBridge(tmp / "confirmation-overlay", enable_ipc=False)
+gate_player = FakePlayer()
+gate = VoiceEngine(FakeClient(), None, gate_player, gate_overlay, post_speech_guard_secs=0)
+gate_request = destructive.Confirmation(first, str(downloads))
+def playback(*_):
+  assert gate._confirmation_frames is None
+  state = json.loads(gate_overlay.state_file.read_text())
+  assert state["command"] == destructive.display_command(first)
+  return True
+
+def listen(frames, _):
+  assert frames is gate._confirmation_frames
+  assert json.loads(gate_overlay.state_file.read_text())["phase"] == "listening"
+  return "yes"
+
+with patch.object(gate_player, "play_pcm_s16", side_effect=playback), \
+     patch.object(gate, "_confirmation_answer", side_effect=listen), \
+     patch("omarchy_voice.engine.is_session_locked", return_value=False):
+  gate._confirm(gate_request, "Are you sure? Say yes to proceed.", b"pcm", 16000, lambda: False)
+assert gate_request.approved
+assert gate._confirmation_frames is None
+with patch("omarchy_voice.engine.time.monotonic", side_effect=(0, 10)):
+  assert gate._confirmation_answer(queue.Queue(), lambda: False) == ""
+
+background_request = destructive.Confirmation(first, str(downloads))
+def background_runner(cancelled):
+  yield background_request
+  assert background_request.approved and not cancelled()
+  yield "Finished."
+
+gate._launch_bg_task("Remove a temporary file", background_runner)
+assert gate._bg_completed.get(timeout=2)[1] is background_request
+assert gate._bg_completed.empty()
+with patch.object(gate, "_speak_stream", side_effect=lambda *args, **kwargs: setattr(background_request, "approved", True)):
+  gate._run_announce_turn("", background_request, 0, threading.Event())
+assert gate._bg_completed.get(timeout=2)[1] == "Finished."
 
 # --- Voice confirmation config selects CLI permissions without changing remote answers or cwd ---
 agent_bin = tmp / "agent-bin"
