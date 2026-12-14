@@ -31,8 +31,11 @@ if omarchy-pkg-present intel-lpmd; then
 fi
 
 config=/etc/intel_lpmd/intel_lpmd_config_F6_M189.xml
-if [[ -f $config ]] && grep -q '<Mode>0</Mode>' "$config"; then
-  exit 0
+if [[ -f $config ]]; then
+  lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config" 2>/dev/null || true)
+  if [[ $lnl_mode == "0" ]]; then
+    exit 0
+  fi
 fi
 
 # If a post-wake restore timer is currently armed, restore intel_lpmd before
