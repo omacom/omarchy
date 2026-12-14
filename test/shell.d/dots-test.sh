@@ -347,11 +347,21 @@ else
     echo "-- $file" >"$home/.config/hypr/$file"
   done
   echo "not a config" >"$home/.config/hypr/notes.txt"
-  paths=$(cd "$home" && env -i PATH="$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" \
-    MISE_STATE_DIR="$home/.local/state/mise" MISE_DATA_DIR="$home/.local/share/mise" \
-    MISE_CACHE_DIR="$home/.cache/mise" "$real_mise" dot paths --json)
-  jq -e '.entries[] | select(.path == "~/.config/hypr/monitors.lua") | .mode == "track-local"' <<<"$paths" >/dev/null ||
-    fail "monitors.lua uses local-only history"
+  real_dot() {
+    (cd "$home" && env -i PATH="$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" \
+      MISE_STATE_DIR="$home/.local/state/mise" MISE_DATA_DIR="$home/.local/share/mise" \
+      MISE_CACHE_DIR="$home/.cache/mise" "$real_mise" dot "$@")
+  }
+  paths=$(real_dot paths --json)
+  # Older mise lists monitors.lua among the shared paths as track-local; newer
+  # mise lists it only in local-only history.
+  monitors_mode=$(jq -r '.entries[] | select(.path == "~/.config/hypr/monitors.lua") | .mode' <<<"$paths")
+  if [[ -n $monitors_mode ]]; then
+    [[ $monitors_mode == "track-local" ]] || fail "monitors.lua uses local-only history"
+  else
+    jq -e '.entries[] | select(.path == "~/.config/hypr/monitors.lua")' <<<"$(real_dot --local paths --json)" >/dev/null ||
+      fail "monitors.lua uses local-only history"
+  fi
   jq -e '.entries[] | select(.path == "~/.bashrc")' <<<"$paths" >/dev/null ||
     fail "the dots list tracks ~/.bashrc"
   [[ $(jq '.invalid | length' <<<"$paths") == "0" ]] || fail "every dots entry is valid: $(jq -c .invalid <<<"$paths")"
