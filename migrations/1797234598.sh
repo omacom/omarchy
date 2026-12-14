@@ -22,10 +22,12 @@ fi
 # omacom/omarchy-pkgs#5662) is installed. Once upgraded, if an administrator
 # intentionally kept <Mode>0</Mode>, leave the hook in place without blocking
 # later migrations.
-pkg_ver=$(pacman -Q intel-lpmd 2>/dev/null | awk '{print $2}')
-if [[ -n $pkg_ver ]] && (( $(vercmp "$pkg_ver" 0.1.1.r0.gb35a559-1) < 0 )); then
-  echo "Waiting for intel-lpmd 0.1.1.r0.gb35a559-1 (Lunar Lake Mode=-1) before removing wake-boost hook" >&2
-  exit 75
+if omarchy-pkg-present intel-lpmd; then
+  pkg_ver=$(pacman -Q intel-lpmd | awk '{print $2}')
+  if (( $(vercmp "$pkg_ver" 0.1.1.r0.gb35a559-1) < 0 )); then
+    echo "Waiting for intel-lpmd 0.1.1.r0.gb35a559-1 (Lunar Lake Mode=-1) before removing wake-boost hook" >&2
+    exit 75
+  fi
 fi
 
 config=/etc/intel_lpmd/intel_lpmd_config_F6_M189.xml
