@@ -1713,6 +1713,26 @@ for prompt, allowed in (("What is on my screen?", True), ("What time is it?", Fa
     assert bool(captures) == allowed
     assert any(isinstance(msg["content"], list) for msg in second["messages"]) == allowed
 
+extra_content = {"google": {"thought_signature": "test-fixture"}}
+google_calls = [
+  {"index": 0, "id": "example", "function": {"name": "web_lookup", "arguments": '{"query":'},
+   "extra_content": extra_content},
+  {"index": 0, "function": {"arguments": '"sample"}'}},
+]
+google_sse = [
+  f'data: {json.dumps({"choices": [{"delta": {"tool_calls": [call]}}]})}\n'.encode()
+  for call in google_calls
+] + [b"data: [DONE]\n"]
+google = LocalModelBrain("https://example.invalid/v1", "gemini-model", "", cloud_provider="google",
+                         web_lookup=lambda query, kind: f"Found {query}")
+with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
+  send = opener.return_value.open
+  send.side_effect = [FakeSSEResp(google_sse), FakeSSEResp(_sse_text("Done."))]
+  assert list(google.stream_reply("Look up sample", [])) == ["Done."]
+  messages = json.loads(send.call_args.args[0].data)["messages"]
+  assert messages[-2]["tool_calls"][0]["extra_content"] == extra_content
+  assert messages[-1] == {"role": "tool", "tool_call_id": "example", "content": "Found sample"}
+
 with patch.object(preferred, "_status", return_value=voice_status), \
      patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
      patch("omarchy_voice.brain.subprocess.Popen") as warm_run:

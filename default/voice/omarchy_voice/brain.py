@@ -1289,6 +1289,8 @@ class LocalModelBrain:
               )
               if isinstance(tc.get("id"), str) and tc["id"]:
                 slot["id"] = tc["id"]
+              if isinstance(tc.get("extra_content"), dict):
+                slot.setdefault("extra_content", {}).update(tc["extra_content"])
               fn = tc.get("function")
               if isinstance(fn, dict):
                 if isinstance(fn.get("name"), str) and fn["name"]:
