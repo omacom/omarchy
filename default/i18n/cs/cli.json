@@ -210,6 +210,8 @@
   "gpu.switchToDgpuHint": "Pro lepší herní výkon přepněte na dedikovanou GPU v Trigger > Hardware > Switch to dGPU.",
   "gpu.useIntegrated": "Používat pouze integrovanou GPU a restartovat?",
   "hermes.deleteData": "Smazat také ~/.hermes a ~/.config/Hermes (%1: chaty, vzpomínky, dovednosti, připojení a tokeny)?",
+  "hibernate.wifiCancelledBody": "Ovladač Wi-Fi nebylo možné uvolnit a probuzení s načteným ovladačem může způsobit zamrznutí tohoto Macu. Zkuste to za chvíli znovu.",
+  "hibernate.wifiCancelledTitle": "Hibernace zrušena",
   "icons.removeExtraTitle": "Odebrat sadu ikon navíc",
   "icons.removed": "Sada ikon odebrána",
   "icons.repoPlaceholder": "URL Git repozitáře (https nebo git@host:org/repo.git)",

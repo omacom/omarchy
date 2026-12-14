@@ -208,6 +208,8 @@
   "gpu.switchToDgpuHint": "더 나은 게임 성능을 위해 Trigger > Hardware > Switch to dGPU에서 전용 GPU로 전환하세요.",
   "gpu.useIntegrated": "내장 GPU만 사용하고 재부팅할까요?",
   "hermes.deleteData": "~/.hermes와 ~/.config/Hermes(%1: 채팅, 메모리, 스킬, 연결 및 토큰)도 삭제할까요?",
+  "hibernate.wifiCancelledBody": "Wi-Fi 드라이버를 언로드할 수 없으며, 로드된 상태로 깨어나면 이 Mac이 멈출 수 있습니다. 잠시 후 다시 시도해 주세요.",
+  "hibernate.wifiCancelledTitle": "최대 절전 모드 취소됨",
   "icons.removeExtraTitle": "추가 아이콘 세트 제거",
   "icons.removed": "아이콘 세트 제거됨",
   "icons.repoPlaceholder": "Git 저장소 URL (https 또는 git@host:org/repo.git)",

@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "O‘yin unumdorligini oshirish uchun Trigger > Hardware > Switch to dGPU bo‘limida diskret GPUga o‘ting.",
   "gpu.useIntegrated": "Faqat integratsiyalangan GPU ishlatilib, qayta yuklansinmi?",
   "hermes.deleteData": "~/.hermes va ~/.config/Hermes ham oʻchirilsinmi (%1: chatlar, xotiralar, koʻnikmalar, ulanishlar va tokenlar)?",
+  "hibernate.wifiCancelledBody": "Wi-Fi drayverini tushirib boʻlmadi, va u yuklangan holda uygʻonganda bu Mac qotib qolishi mumkin. Birozdan keyin yana urinib koʻring.",
+  "hibernate.wifiCancelledTitle": "Kutish rejimi bekor qilindi",
   "icons.removeExtraTitle": "Qo‘shimcha ikonkalar to‘plamini olib tashlash",
   "icons.removed": "Ikonkalar to‘plami olib tashlandi",
   "icons.repoPlaceholder": "Git repozitoriy URL (https yoki git@host:org/repo.git)",

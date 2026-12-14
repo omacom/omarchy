@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Daha iyi oyun performansı için Trigger > Hardware > Switch to dGPU üzerinden harici GPU'nuza geçin.",
   "gpu.useIntegrated": "Yalnızca tümleşik GPU kullanılsın ve yeniden başlatılsın mı?",
   "hermes.deleteData": "~/.hermes ve ~/.config/Hermes de silinsin mi (%1: sohbetler, anılar, beceriler, bağlantılar ve tokenlar)?",
+  "hibernate.wifiCancelledBody": "Wi-Fi sürücüsü kaldırılamadı ve sürücü yüklüyken uyandırmak bu Mac'i kilitleyebilir. Biraz sonra tekrar deneyin.",
+  "hibernate.wifiCancelledTitle": "Hazırda bekletme iptal edildi",
   "icons.removeExtraTitle": "Ek simge setini kaldır",
   "icons.removed": "Simge seti kaldırıldı",
   "icons.repoPlaceholder": "Git deposu URL'si (https veya git@host:org/repo.git)",

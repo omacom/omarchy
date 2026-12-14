@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Vaihda erilliseen GPU:hun kohdassa Trigger > Hardware > Switch to dGPU, niin saat paremman pelisuorituskyvyn.",
   "gpu.useIntegrated": "Käytetäänkö vain integroitua GPU:ta ja käynnistetään uudelleen?",
   "hermes.deleteData": "Poistetaanko myös ~/.hermes ja ~/.config/Hermes (%1: keskustelut, muistit, taidot, yhteydet ja tokenit)?",
+  "hibernate.wifiCancelledBody": "Wi-Fi-ajuria ei voitu poistaa muistista, ja herääminen ajuri ladattuna voi jumittaa tämän Macin. Yritä uudelleen hetken kuluttua.",
+  "hibernate.wifiCancelledTitle": "Horrostila peruutettu",
   "icons.removeExtraTitle": "Poista ylimääräinen kuvakesarja",
   "icons.removed": "Kuvakesarja poistettu",
   "icons.repoPlaceholder": "Git-repon URL-osoite (https tai git@host:org/repo.git)",

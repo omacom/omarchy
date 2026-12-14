@@ -210,6 +210,8 @@
   "gpu.switchToDgpuHint": "Passa alla GPU dedicata in Trigger > Hardware > Switch to dGPU per prestazioni di gioco migliori.",
   "gpu.useIntegrated": "Usare solo la GPU integrata e riavviare?",
   "hermes.deleteData": "Eliminare anche ~/.hermes e ~/.config/Hermes (%1: chat, memorie, skill, connessioni e token)?",
+  "hibernate.wifiCancelledBody": "Non è stato possibile scaricare il driver Wi-Fi e la riattivazione con il driver caricato può bloccare questo Mac. Riprova tra un momento.",
+  "hibernate.wifiCancelledTitle": "Ibernazione annullata",
   "icons.removeExtraTitle": "Rimuovi set di icone aggiuntivo",
   "icons.removed": "Set di icone rimosso",
   "icons.repoPlaceholder": "URL repo Git (https o git@host:org/repo.git)",

@@ -208,6 +208,8 @@
   "gpu.switchToDgpuHint": "請在 Trigger > Hardware > Switch to dGPU 切換至獨立 GPU，以提升遊戲效能。",
   "gpu.useIntegrated": "僅使用內建 GPU 並重新開機？",
   "hermes.deleteData": "是否同時刪除 ~/.hermes 和 ~/.config/Hermes（%1：聊天、記憶、技能、連線和權杖）？",
+  "hibernate.wifiCancelledBody": "無法卸載 Wi-Fi 驅動程式，若在已載入狀態下喚醒，這台 Mac 可能會當機。請稍後再試。",
+  "hibernate.wifiCancelledTitle": "休眠已取消",
   "icons.removeExtraTitle": "移除額外圖示集",
   "icons.removed": "已移除圖示集",
   "icons.repoPlaceholder": "Git 儲存庫 URL (https or git@host:org/repo.git)",

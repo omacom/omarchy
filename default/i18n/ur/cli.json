@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "بہتر گیمنگ کارکردگی کے لیے Trigger > Hardware > Switch to dGPU میں اپنے مخصوص GPU پر سوئچ کریں۔",
   "gpu.useIntegrated": "صرف مربوط GPU استعمال کر کے ری بوٹ کریں؟",
   "hermes.deleteData": "~/.hermes اور ~/.config/Hermes بھی حذف کریں (%1: چیٹس، یادیں، سکلز، کنکشنز اور ٹوکنز)؟",
+  "hibernate.wifiCancelledBody": "Wi-Fi ڈرائیور ان لوڈ نہیں ہو سکا، اور اس کے لوڈ رہنے پر جاگنے سے یہ Mac ہینگ ہو سکتا ہے۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+  "hibernate.wifiCancelledTitle": "ہائبرنیشن منسوخ",
   "icons.removeExtraTitle": "اضافی آئیکن سیٹ ہٹائیں",
   "icons.removed": "آئیکن سیٹ ہٹا دیا گیا",
   "icons.repoPlaceholder": "Git ریپو URL (https or git@host:org/repo.git)",

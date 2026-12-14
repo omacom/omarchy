@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Skiptu yfir í sérstakt GPU í Trigger > Hardware > Switch to dGPU fyrir betri afköst í leikjum.",
   "gpu.useIntegrated": "Nota aðeins innbyggða GPU og endurræsa?",
   "hermes.deleteData": "Eyða einnig ~/.hermes og ~/.config/Hermes (%1: spjöll, minningar, færni, tengingar og tókn)?",
+  "hibernate.wifiCancelledBody": "Ekki tókst að afhlaða Wi-Fi rekilinn, og vekjun með hann enn í minni getur valdið því að þessi Mac frjósi. Reyndu aftur eftir smástund.",
+  "hibernate.wifiCancelledTitle": "Hætt við dvala",
   "icons.removeExtraTitle": "Fjarlægja aukatáknasett",
   "icons.removed": "Táknasett fjarlægt",
   "icons.repoPlaceholder": "Vefslóð Git-geymslu (https eða git@host:org/repo.git)",

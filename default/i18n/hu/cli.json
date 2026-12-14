@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Jobb játékteljesítményért válts a dedikált GPU-dra a Trigger > Hardware > Switch to dGPU alatt.",
   "gpu.useIntegrated": "Csak az integrált GPU-t használod és újraindítasz?",
   "hermes.deleteData": "A ~/.hermes és a ~/.config/Hermes is törlődjön? (%1: csevegések, emlékek, készségek, kapcsolatok és tokenek)",
+  "hibernate.wifiCancelledBody": "A Wi-Fi-illesztőprogramot nem sikerült eltávolítani, és ha betöltve marad, az ébresztés lefagyaszthatja ezt a Macet. Próbálja újra egy pillanat múlva.",
+  "hibernate.wifiCancelledTitle": "Hibernálás megszakítva",
   "icons.removeExtraTitle": "Extra ikonkészlet eltávolítása",
   "icons.removed": "Ikonkészlet eltávolítva",
   "icons.repoPlaceholder": "Git-tárhely URL-címe (https vagy git@host:org/repo.git)",

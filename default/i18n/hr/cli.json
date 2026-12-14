@@ -210,6 +210,8 @@
   "gpu.switchToDgpuHint": "Prebacite se na namjenski GPU u Trigger > Hardware > Switch to dGPU za bolje performanse u igrama.",
   "gpu.useIntegrated": "Koristiti samo integrirani GPU i ponovno pokrenuti?",
   "hermes.deleteData": "Izbrisati i ~/.hermes i ~/.config/Hermes (%1: razgovori, sjećanja, vještine, veze i tokeni)?",
+  "hibernate.wifiCancelledBody": "Upravljački program za Wi-Fi nije se mogao ukloniti, a buđenje s učitanim programom može blokirati ovaj Mac. Pokušajte ponovno za trenutak.",
+  "hibernate.wifiCancelledTitle": "Hibernacija otkazana",
   "icons.removeExtraTitle": "Ukloni dodatni skup ikona",
   "icons.removed": "Skup ikona uklonjen",
   "icons.repoPlaceholder": "URL Git repozitorija (https ili git@host:org/repo.git)",

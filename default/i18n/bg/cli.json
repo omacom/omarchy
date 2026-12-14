@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Превключи на дискретния GPU от Trigger > Hardware > Switch to dGPU за по-добра производителност в игрите.",
   "gpu.useIntegrated": "Да се използва само вграденият GPU и да се рестартира?",
   "hermes.deleteData": "Да се изтрият ли и ~/.hermes и ~/.config/Hermes (%1: чатове, спомени, умения, връзки и токени)?",
+  "hibernate.wifiCancelledBody": "Wi-Fi драйверът не можа да се разтовари, а събуждането с него зареден може да блокира този Mac. Опитайте отново след малко.",
+  "hibernate.wifiCancelledTitle": "Хибернацията е отменена",
   "icons.removeExtraTitle": "Премахни допълнителен набор икони",
   "icons.removed": "Наборът икони е премахнат",
   "icons.repoPlaceholder": "URL на Git хранилище (https или git@host:org/repo.git)",
