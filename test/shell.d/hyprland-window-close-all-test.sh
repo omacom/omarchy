@@ -15,6 +15,9 @@ cat >"$mock_bin/hyprctl" <<'SH'
 if [[ $1 == "clients" ]]; then
   default_clients='[{"address":"0xabc"},{"address":"0xdef"}]'
   printf '%s\n' "${TEST_CLIENTS:-$default_clients}"
+elif [[ $1 == "activeworkspace" ]]; then
+  default_workspace='{"id":1}'
+  printf '%s\n' "${TEST_ACTIVE_WORKSPACE:-$default_workspace}"
 else
   printf '%s\n' "$*" >>"$HYPRCTL_LOG"
 fi
@@ -31,6 +34,17 @@ EOF
 
 diff -u "$expected_log" "$hyprctl_log" || fail "close-all batches window closes with the Lua dispatcher"
 pass "close-all batches window closes with the Lua dispatcher"
+
+ws_log="$test_tmp/ws-hyprctl.log"
+ws_expected="$test_tmp/ws-expected.log"
+TEST_ACTIVE_WORKSPACE='{"id":2}' \
+TEST_CLIENTS='[{"address":"0x111","workspace":{"id":1}},{"address":"0x222","workspace":{"id":2}},{"address":"0x333","workspace":{"id":3}},{"address":"0x444","workspace":{"id":2}}]' \
+  PATH="$mock_bin:$PATH" HYPRCTL_LOG="$ws_log" "$ROOT/bin/omarchy-hyprland-window-close-all" --workspace || fail "workspace close succeeds"
+cat >"$ws_expected" <<'EOF'
+--batch dispatch hl.dsp.window.close({ window = "address:0x222" }) ; dispatch hl.dsp.window.close({ window = "address:0x444" })
+EOF
+diff -u "$ws_expected" "$ws_log" || fail "--workspace closes only active workspace windows and stays on it"
+pass "--workspace closes only active workspace windows and stays on it"
 
 export PATH="$mock_bin:$PATH" HYPRCTL_LOG="$hyprctl_log"
 sleep 0.2 &
@@ -49,3 +63,17 @@ pass "empty desktop exits immediately"
 
 TEST_CLIENTS="[{\"address\":\"0xabc\",\"pid\":$first_pid},{\"address\":\"0xdef\",\"pid\":0},{\"address\":\"0x123\"}]" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "already exited and missing PIDs succeed"
 pass "already exited and missing PIDs succeed"
+
+sleep 0.2 &
+ws_pid=$!
+sleep 10 &
+other_pid=$!
+trap 'kill "$other_pid" 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
+TEST_ACTIVE_WORKSPACE='{"id":2}' \
+TEST_CLIENTS="[{\"address\":\"0x111\",\"pid\":$other_pid,\"workspace\":{\"id\":1}},{\"address\":\"0x222\",\"pid\":$ws_pid,\"workspace\":{\"id\":2}}]" \
+  timeout 3s "$ROOT/bin/omarchy-hyprland-window-close-all" --workspace --wait || fail "--workspace --wait ignores processes on other workspaces"
+! kill -0 "$ws_pid" 2>/dev/null || fail "--workspace --wait waits for active workspace process"
+kill -0 "$other_pid" 2>/dev/null || fail "--workspace --wait leaves other workspace process running"
+kill "$other_pid" 2>/dev/null || true
+wait "$other_pid" 2>/dev/null || true
+pass "--workspace --wait waits only for processes on the active workspace"
