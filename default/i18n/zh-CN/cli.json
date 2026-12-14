@@ -510,6 +510,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 需要 %2，但 [omarchy] 中不可用（仍安装着原装 %3）。",
   "update.aur": "更新 AUR 软件包",
   "update.aurFailed": "部分 AUR 软件包无法更新。请查看上方错误，并运行 %1 重试。",
+  "update.aurSkippedRepo": "正在跳过非 AUR 外部软件包：%1",
   "update.aurUnavailable": "AUR 不可用（跳过更新）",
   "update.authExpired": "更新期间 sudo 授权已过期；需要重新认证才能继续。",
   "update.authExpiredBody": "更新期间 sudo 授权已过期。返回更新终端以继续。",

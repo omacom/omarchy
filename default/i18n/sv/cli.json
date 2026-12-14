@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 kräver %2, men de är inte tillgängliga i [omarchy] (standard %3 fortfarande installerat).",
   "update.aur": "Uppdatera AUR-paket",
   "update.aurFailed": "Vissa AUR-paket kunde inte uppdateras. Granska felen ovan och kör %1 för att försöka igen.",
+  "update.aurSkippedRepo": "Hoppar över främmande paket som inte kommer från AUR: %1",
   "update.aurUnavailable": "AUR är inte tillgängligt (hoppar över uppdateringar)",
   "update.authExpired": "Sudo-auktoriseringen har gått ut under uppdateringen; ny autentisering krävs för att fortsätta.",
   "update.authExpiredBody": "Sudo-auktoriseringen har gått ut under uppdateringen. Gå tillbaka till uppdateringsterminalen för att fortsätta.",

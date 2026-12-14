@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 %2 ni talab qiladi, ammo ular [omarchy] da mavjud emas (standart %3 hali oʻrnatilgan).",
   "update.aur": "AUR paketlarini yangilash",
   "update.aurFailed": "Baʼzi AUR paketlarini yangilab boʻlmadi. Yuqoridagi xatolarni koʻrib chiqing va qayta urinish uchun %1 ni ishga tushiring.",
+  "update.aurSkippedRepo": "AUR boʻlmagan tashqi paketlar oʻtkazib yuborilmoqda: %1",
   "update.aurUnavailable": "AUR mavjud emas (yangilanishlar oʻtkazib yuboriladi)",
   "update.authExpired": "Yangilanish vaqtida sudo avtorizatsiyasi muddati tugadi; davom etish uchun qayta autentifikatsiya talab qilinadi.",
   "update.authExpiredBody": "Yangilanish vaqtida sudo avtorizatsiyasi muddati tugadi. Davom etish uchun yangilanish terminaliga qayting.",

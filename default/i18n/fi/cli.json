@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 vaatii %2, mutta niitä ei ole saatavilla [omarchy]-varastossa (vakio-%3 on yhä asennettuna).",
   "update.aur": "Päivitetään AUR-paketit",
   "update.aurFailed": "Joitakin AUR-paketteja ei voitu päivittää. Tarkista yllä olevat virheet ja yritä uudelleen suorittamalla %1.",
+  "update.aurSkippedRepo": "Ohitetaan muut kuin AUR-vieraspaketit: %1",
   "update.aurUnavailable": "AUR ei ole käytettävissä (ohitetaan päivitykset)",
   "update.authExpired": "Sudo-valtuutus vanheni päivityksen aikana; jatkaaksesi sinun on tunnistauduttava uudelleen.",
   "update.authExpiredBody": "Sudo-valtuutus vanheni päivityksen aikana. Palaa päivityksen päätteeseen jatkaaksesi.",

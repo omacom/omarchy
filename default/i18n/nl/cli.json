@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 vereist %2, maar deze zijn niet beschikbaar in [omarchy] (standaard %3 nog geïnstalleerd).",
   "update.aur": "AUR-pakketten bijwerken",
   "update.aurFailed": "Sommige AUR-pakketten konden niet worden bijgewerkt. Controleer de fouten hierboven en voer %1 uit om het opnieuw te proberen.",
+  "update.aurSkippedRepo": "Niet-AUR vreemde pakketten overslaan: %1",
   "update.aurUnavailable": "AUR is niet beschikbaar (updates worden dus overgeslagen)",
   "update.authExpired": "De sudo-autorisatie is tijdens de update verlopen; je moet je opnieuw authenticeren om door te gaan.",
   "update.authExpiredBody": "De sudo-autorisatie is tijdens de update verlopen. Keer terug naar de update-terminal om door te gaan.",

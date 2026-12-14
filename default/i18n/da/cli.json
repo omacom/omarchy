@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 kræver %2, men de er utilgængelige i [omarchy] (standard %3 er stadig installeret).",
   "update.aur": "Opdater AUR-pakker",
   "update.aurFailed": "Nogle AUR-pakker kunne ikke opdateres. Gennemgå fejlene ovenfor, og kør %1 for at prøve igen.",
+  "update.aurSkippedRepo": "Springer ikke-AUR fremmede pakker over: %1",
   "update.aurUnavailable": "AUR er utilgængelig (springer opdateringer over)",
   "update.authExpired": "Sudo-godkendelsen udløb under opdateringen; ny godkendelse kræves for at fortsætte.",
   "update.authExpiredBody": "Sudo-godkendelsen udløb under opdateringen. Vend tilbage til opdateringsterminalen for at fortsætte.",

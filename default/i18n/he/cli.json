@@ -524,6 +524,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 דורש את %2, אך הם אינם זמינים ב־[omarchy] (ה־%3 הרגיל עדיין מותקן).",
   "update.aur": "עדכון חבילות AUR",
   "update.aurFailed": "חלק מחבילות AUR לא עודכנו. בדקו את השגיאות שלמעלה והריצו את %1 כדי לנסות שוב.",
+  "update.aurSkippedRepo": "מדלגים על חבילות זרות שאינן AUR: %1",
   "update.aurUnavailable": "AUR אינו זמין (לכן מדלגים על עדכונים)",
   "update.authExpired": "תוקף אישור ה־sudo פג במהלך העדכון; נדרש אימות מחדש כדי להמשיך.",
   "update.authExpiredBody": "תוקף אישור ה־sudo פג במהלך העדכון. חזרו למסוף העדכון כדי להמשיך.",

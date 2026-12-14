@@ -510,6 +510,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 需要 %2，但 [omarchy] 中無法取得（仍安裝原廠 %3）。",
   "update.aur": "更新 AUR 套件",
   "update.aurFailed": "部分 AUR 套件無法更新。請查看上方錯誤並執行 %1 重試。",
+  "update.aurSkippedRepo": "跳過非 AUR 外來套件：%1",
   "update.aurUnavailable": "AUR 無法使用（略過更新）",
   "update.authExpired": "更新期間 Sudo 授權已過期；需要重新驗證才能繼續。",
   "update.authExpiredBody": "更新期間 Sudo 授權已過期。請返回更新終端機以繼續。",

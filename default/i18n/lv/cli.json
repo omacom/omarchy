@@ -524,6 +524,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 prasa %2, bet tie nav pieejami [omarchy] (standarta %3 joprojām instalēts).",
   "update.aur": "Atjaunināt AUR pakotnes",
   "update.aurFailed": "Dažas AUR pakotnes neizdevās atjaunināt. Pārskati augstāk redzamās kļūdas un mēģini vēlreiz ar %1.",
+  "update.aurSkippedRepo": "Izlaiž ne-AUR svešās pakotnes: %1",
   "update.aurUnavailable": "AUR nav pieejams (izlaiž atjauninājumus)",
   "update.authExpired": "Sudo autorizācija atjaunināšanas laikā beidzās; lai turpinātu, nepieciešama atkārtota autentifikācija.",
   "update.authExpiredBody": "Sudo autorizācija atjaunināšanas laikā beidzās. Atgriezies atjaunināšanas terminālī, lai turpinātu.",

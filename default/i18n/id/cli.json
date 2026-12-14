@@ -510,6 +510,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 memerlukan %2, tetapi tidak tersedia di [omarchy] (stock %3 masih terpasang).",
   "update.aur": "Perbarui paket AUR",
   "update.aurFailed": "Beberapa paket AUR tidak dapat diperbarui. Periksa kesalahan di atas dan jalankan %1 untuk mencoba lagi.",
+  "update.aurSkippedRepo": "Melewati paket asing non-AUR: %1",
   "update.aurUnavailable": "AUR tidak tersedia (pembaruan dilewati)",
   "update.authExpired": "Otorisasi sudo kedaluwarsa selama pembaruan; autentikasi ulang diperlukan untuk melanjutkan.",
   "update.authExpiredBody": "Otorisasi sudo kedaluwarsa selama pembaruan. Kembali ke terminal pembaruan untuk melanjutkan.",

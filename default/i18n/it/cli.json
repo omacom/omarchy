@@ -524,6 +524,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 richiede %2, ma non sono disponibili in [omarchy] (%3 di serie ancora installato).",
   "update.aur": "Aggiorna i pacchetti AUR",
   "update.aurFailed": "Alcuni pacchetti AUR non sono stati aggiornati. Controlla gli errori qui sopra ed esegui %1 per riprovare.",
+  "update.aurSkippedRepo": "Salto i pacchetti esterni non AUR: %1",
   "update.aurUnavailable": "AUR non disponibile (aggiornamenti saltati)",
   "update.authExpired": "L'autorizzazione sudo è scaduta durante l'aggiornamento; serve una nuova autenticazione per continuare.",
   "update.authExpiredBody": "L'autorizzazione sudo è scaduta durante l'aggiornamento. Torna al terminale dell'aggiornamento per continuare.",
