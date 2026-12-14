@@ -24,6 +24,42 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+const requestSessionLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)[0]
+let attempts = 0
+const declined = {
+  lockRequested: true,
+  pendingSessionLock: true,
+  sessionLockRetryAvailable: true,
+  sessionLock: { get locked() { return false }, set locked(value) { if (value) attempts += 1 }, secure: false },
+  hasRealScreen: () => true,
+  logEvent() {},
+  sessionLockStabilizeTimer: { running: false, restart() { this.running = true } },
+  pendingSessionLockTimer: { stop() {} }
+}
+require('vm').runInNewContext(requestSessionLockFn, declined)
+declined.requestSessionLock()
+assert(attempts === 1 && declined.pendingSessionLock && declined.sessionLockStabilizeTimer.running,
+  'a declined acquisition schedules another attempt without a second request')
+declined.sessionLockStabilizeTimer.running = false
+declined.requestSessionLock()
+assert(attempts === 2 && !declined.pendingSessionLock && !declined.sessionLockStabilizeTimer.running,
+  'a second declined acquisition leaves no automatic retry queued')
+
+const retryStalledLockFn = serviceQml.match(/function retryStalledLock\(\) \{[\s\S]*?\n  \}/)[0]
+const awaitingConfirmation = {
+  lockRequested: true,
+  pendingSessionLock: false,
+  sessionLock: { locked: true, secure: false },
+  logEvent() {},
+  queueSessionLock() { awaitingConfirmation.pendingSessionLock = true }
+}
+require('vm').runInNewContext(retryStalledLockFn, awaitingConfirmation)
+awaitingConfirmation.retryStalledLock()
+assert(!awaitingConfirmation.pendingSessionLock, 'a held lock awaiting compositor confirmation is left alone')
+awaitingConfirmation.sessionLock.locked = false
+awaitingConfirmation.retryStalledLock()
+assert(awaitingConfirmation.pendingSessionLock, 'a new request retries after the lock is no longer in flight')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.

@@ -21,6 +21,7 @@ Item {
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
+  property bool sessionLockRetryAvailable: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
@@ -99,6 +100,7 @@ Item {
   }
 
   function queueSessionLock() {
+    sessionLockRetryAvailable = true
     pendingSessionLock = true
     if (!sessionLockStabilizeTimer.running) logEvent("lock-pending: screen-stabilizing")
     sessionLockStabilizeTimer.restart()
@@ -119,6 +121,17 @@ Item {
     pendingSessionLock = false
     pendingSessionLockTimer.stop()
     sessionLock.locked = true
+    if (!lockRequested || sessionLock.locked || sessionLock.secure) return
+    if (!sessionLockRetryAvailable) {
+      logEvent("lock-retry-exhausted")
+      return
+    }
+
+    // Suspend waits on this request, so retry once without waiting for new IPC.
+    sessionLockRetryAvailable = false
+    pendingSessionLock = true
+    logEvent("lock-declined: retrying")
+    sessionLockStabilizeTimer.restart()
   }
 
   // A lock Quickshell declines leaves the request with nothing in flight, and

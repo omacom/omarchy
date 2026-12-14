@@ -51,11 +51,11 @@ ShellRoot {
       check(ipc.lock() === "ok", "lock() answers ok while it retries")
       check(service.pendingSessionLock, "lock() queues the declined lock again")
       check(stabilize.running && pending.running, "lock() rearms the session lock retries")
+      check(service.sessionLockRetryAvailable, "lock() restores the automatic retry budget")
 
-      // A request already in flight is left to finish rather than restarted.
-      service.lastEvent = "in-flight"
+      service.sessionLockRetryAvailable = false
       check(ipc.lock() === "ok", "lock() answers ok while a lock is in flight")
-      check(service.lastEvent === "in-flight", "lock() leaves a lock in flight alone")
+      check(!service.sessionLockRetryAvailable, "lock() leaves a lock in flight alone")
     } finally {
       service.lockRequested = false
       if (stabilize) stabilize.stop()
