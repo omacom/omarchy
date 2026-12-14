@@ -150,6 +150,11 @@ echo 1024 >"$tmp_dir/cpu/cpu1/cpu_capacity"
 echo 1024 >"$tmp_dir/cpu/cpu4/cpu_capacity"
 [[ $(floor_with smallest-core) == "-m 768 -a -p 4242" ]] ||
   fail "smallest-core never raises the floor above 768" "$(floor_with smallest-core)"
+"$ROOT/bin/omarchy-powerprofiles-floor" supports smallest-core ||
+  fail "supports smallest-core exits 0"
+! "$ROOT/bin/omarchy-powerprofiles-floor" supports unknown &&
+  ! "$ROOT/bin/omarchy-powerprofiles-floor" supports ||
+  fail "supports exits non-zero for unknown or missing capabilities"
 pass "the balanced floor can follow the smallest core's capacity"
 
 # A machine without a battery gets the AC profile once and no watcher.
