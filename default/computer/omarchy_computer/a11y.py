@@ -383,6 +383,13 @@ def _identity(role: str, name: str, trail) -> tuple:
   return role, name, tuple(trail or ())
 
 
+def _twin_value(listed, now, key: tuple, entries: list) -> bool:
+  """Whether a control listed holding one value now holds another that a twin of the same kind held, so it
+  is more likely that twin moved into its place than the same control edited."""
+  return now != listed and now not in (None, "") and any(
+    _identity(e["role"], e["name"], e.get("trail")) == key and e.get("value") == now for e in entries)
+
+
 def _renumber(found: list, saved: dict, whole: bool = False) -> list:
   """Give each control the number it had in the window's saved listing, and new ones numbers never
   used before in it, so a number a caller remembers never comes to mean a different control. A control
@@ -393,7 +400,8 @@ def _renumber(found: list, saved: dict, whole: bool = False) -> list:
   numbers = [None] * len(found)
   for i, (path, trail, element) in enumerate(found):
     key = _identity(element["role"], element["name"], trail)
-    match = next((e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key and list(e["path"]) == list(path)), None)
+    match = next((e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key and list(e["path"]) == list(path)
+                  and not _twin_value(e.get("value"), element.get("value"), key, saved["elements"])), None)
     if match:
       numbers[i] = match["n"]
       old.remove(match)
@@ -504,7 +512,9 @@ def _from_ref(n: int, only: str | None = None):
   states = _safe(node.get_state_set) if node is not None else None
   if (node is None or window["pid"] != saved.get("pid") or trail != entry.get("trail")
       or (_safe(node.get_role_name) or "") != entry["role"] or _label(node) != entry["name"]
-      or states is None or not states.contains(atspi().StateType.SHOWING)):
+      or states is None or not states.contains(atspi().StateType.SHOWING)
+      or _twin_value(entry.get("value"), _describe(target, node, entry["role"]).get("value"),
+                     _identity(entry["role"], entry["name"], trail), saved["elements"])):
     raise NotFound(f"Control {n} has changed since it was listed: run `omarchy computer controls` again")
   return target, node, entry["role"]
 

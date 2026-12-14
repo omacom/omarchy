@@ -230,6 +230,12 @@ assert [e["n"] for _, _, e in a11y._renumber([((6,), [], {"role": "text", "name"
 # Two alike with no row to tell them apart keep their numbers only where they stand; when one goes, the
 # other does not inherit its number.
 alike = [{"n": 2, "role": "button", "name": "Add", "path": [0, 1], "trail": []}, {"n": 8, "role": "button", "name": "Add", "path": [5, 1], "trail": []}]
+# Two fields alike but for their values: when the first is deleted and the second moves into its place, the
+# second is not taken for the first, edited; typing into a field still keeps its number.
+twins = [{"n": 4, "role": "text", "name": "Note", "path": [3], "trail": [], "value": "alpha"},
+         {"n": 5, "role": "text", "name": "Note", "path": [6], "trail": [], "value": "beta"}]
+assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "beta"})], {"elements": twins, "top": 5})] == [6]
+assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "alphabet"})], {"elements": twins, "top": 5})] == [4]
 alike_whole = {"elements": alike, "whole": True}
 assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [8]
 assert [e["n"] for _, _, e in a11y._renumber([((4, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [9]
@@ -285,6 +291,22 @@ try:
   raise AssertionError("a fill the field cut short should fail")
 except ComputerError as e:
   assert "not the text given" in str(e)
+# A remembered number is refused when its place now holds what its twin held: that twin moved there.
+form.children = [Tree("entry", "Note", text="beta")]
+own = a11y._refs_file("0xf")
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": [
+  {"n": 4, "path": [0], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
+  {"n": 5, "path": [1], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]}))
+hypr.windows = lambda: [{"address": "0xf", "pid": 1}]
+try:
+  a11y._from_ref(4, only="0xf")
+  raise AssertionError("a number whose place now holds its twin should be refused")
+except NotFound as e:
+  assert "changed since" in str(e)
+form.children[0].text = "alphabet"
+assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
+hypr.windows = real_windows
+own.unlink()
 a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
 
 # A second layout adds only what the first lacks, on its own group.
