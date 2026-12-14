@@ -1550,5 +1550,8 @@
   },
   "setup.security.tpm": {
     "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "語音大腦"
   }
 }
