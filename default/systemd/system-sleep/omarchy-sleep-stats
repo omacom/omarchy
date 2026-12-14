@@ -30,9 +30,22 @@ read_int() {
 }
 
 read_uptime_us() {
-  local line first
+  local first sec frac
   { read -r first _ <"$uptime_path"; } 2>/dev/null || return 1
-  awk -v t="$first" 'BEGIN { if (t + 0 <= 0) exit 1; printf "%.0f\n", t * 1000000 }'
+  if [[ $first == *.* ]]; then
+    sec=${first%%.*}
+    frac=${first#*.}
+  else
+    sec=$first
+    frac=0
+  fi
+  [[ $sec =~ ^[0-9]+$ && $frac =~ ^[0-9]+$ ]] || return 1
+  # Pad or truncate fractional seconds to 6 digits (microseconds)
+  frac="${frac}000000"
+  frac="${frac:0:6}"
+  local us=$(( 10#$sec * 1000000 + 10#$frac ))
+  (( us > 0 )) || return 1
+  printf '%s\n' "$us"
 }
 
 # Treat Mains as external power unconditionally, and accept USB*/Wireless
@@ -96,10 +109,10 @@ read_sleep_mode() {
     return 0
   fi
   if [[ -r $mem_sleep_path ]]; then
-    local mode
-    mode=$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$mem_sleep_path")
-    if [[ -n $mode ]]; then
-      printf '%s\n' "$mode"
+    local line
+    { line=$(<"$mem_sleep_path"); } 2>/dev/null || line=""
+    if [[ $line =~ \[([^]]+)\] ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
       return 0
     fi
   fi
@@ -149,7 +162,14 @@ read_pmc_slp_s0_us() {
   if [[ -r $pmc_debug_path/slp_s0_residency_usec ]]; then
     read_int "$pmc_debug_path/slp_s0_residency_usec" 2>/dev/null || printf '\n'
   elif [[ -r $amd_pmc_debug_path/s0ix_stats ]]; then
-    awk '/Residency Time:/ { print $3; exit }' "$amd_pmc_debug_path/s0ix_stats" 2>/dev/null || printf '\n'
+    local line val=""
+    while IFS= read -r line; do
+      if [[ $line == *"Residency Time:"* ]]; then
+        read -r _ _ val _ <<<"$line"
+        break
+      fi
+    done <"$amd_pmc_debug_path/s0ix_stats" 2>/dev/null
+    printf '%s\n' "$val"
   else
     printf '\n'
   fi
@@ -157,12 +177,15 @@ read_pmc_slp_s0_us() {
 
 atomic_write() {
   local target=$1
-  local dir tmp
-  dir=$(dirname "$target")
-  mkdir -p "$dir"
-  tmp=$(mktemp "$dir/.tmp.XXXXXX") || return 1
-  cat >"$tmp"
-  chmod 0644 "$tmp"
+  local dir=${target%/*}
+  local tmp="$dir/.tmp.$$"
+  local content=""
+  [[ -d $dir ]] || mkdir -p "$dir"
+  IFS= read -r -d '' content || true
+  (
+    umask 022
+    printf '%s' "$content" >"$tmp"
+  ) || return 1
   mv -fT "$tmp" "$target"
 }
 
@@ -239,19 +262,17 @@ if [[ $action == "post" ]]; then
     lpi_delta=""
     [[ -n $pre_lpi_us && -n $post_lpi_us ]] && lpi_delta=$(( post_lpi_us - pre_lpi_us ))
     lpi_valid=0
-    if [[ $lpi_delta =~ ^[0-9]+$ ]] &&
-      awk -v hw="$lpi_delta" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
+    if [[ $lpi_delta =~ ^[0-9]+$ ]] && (( lpi_delta >= 0 && lpi_delta * 100 <= wall_us * 105 )); then
       lpi_valid=1
     fi
 
     hw_us=""
     for candidate in "${last_hw_sleep_us:-}" "$pmc_delta"; do
       [[ $candidate =~ ^[0-9]+$ ]] || continue
-      if (( candidate > 0 && candidate < u32_us && lpi_valid == 1 && lpi_delta > u32_us )) &&
-        awk -v wrapped="$(( candidate + u32_us ))" -v wall="$wall_us" 'BEGIN { exit !(wrapped <= wall * 1.05) }'; then
+      if (( candidate > 0 && candidate < u32_us && lpi_valid == 1 && lpi_delta > u32_us && (candidate + u32_us) * 100 <= wall_us * 105 )); then
         continue
       fi
-      if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
+      if (( candidate >= 0 && candidate * 100 <= wall_us * 105 )); then
         hw_us=$candidate
         break
       fi
@@ -262,36 +283,35 @@ if [[ $action == "post" ]]; then
     fi
 
     if [[ -n $hw_us ]]; then
-      s0ix_pct=$(awk -v hw="$hw_us" -v wall="$wall_us" 'BEGIN {
-        pct = (hw / wall) * 100
-        if (pct < 0) pct = 0
-        if (pct > 100) pct = 100
-        printf "%.0f", pct
-      }')
+      s0ix_pct=$(( (hw_us * 100 + wall_us / 2) / wall_us ))
+      (( s0ix_pct < 0 )) && s0ix_pct=0
+      (( s0ix_pct > 100 )) && s0ix_pct=100
     fi
   fi
 
-  read -r delta_pct delta_wh drain_pct_hr drain_w < <(awk \
-    -v delta_uwh="$delta_uwh" -v full_uwh="$pre_full_uwh" \
-    -v dur_s="$duration_s" -v ac="$ac_plugged" 'BEGIN {
-      if (ac == 1 || delta_uwh < 0 || full_uwh <= 0) {
-        print "0 0 - -"
-        exit
-      }
-      dpct = (delta_uwh / full_uwh) * 100
-      dwh = delta_uwh / 1000000
-      if (dur_s >= 300) {
-        hrs = dur_s / 3600
-        printf "%.1f %.2f %.1f %.1f\n", dpct, dwh, dpct / hrs, dwh / hrs
-      } else {
-        printf "%.1f %.2f - -\n", dpct, dwh
-      }
-    }')
+  if (( ac_plugged == 1 || delta_uwh < 0 || pre_full_uwh <= 0 )); then
+    delta_pct=0
+    delta_wh=0
+    drain_pct_hr=""
+    drain_w=""
+  else
+    # Fixed-point decimal formatting (avoids awk fork on resume path).
+    dp10=$(( (delta_uwh * 1000 + pre_full_uwh / 2) / pre_full_uwh ))
+    printf -v delta_pct '%d.%d' $(( dp10 / 10 )) $(( dp10 % 10 ))
+    dw100=$(( (delta_uwh + 5000) / 10000 ))
+    printf -v delta_wh '%d.%02d' $(( dw100 / 100 )) $(( dw100 % 100 ))
+    if (( duration_s >= 300 )); then
+      dph10=$(( (delta_uwh * 3600000 + (pre_full_uwh * duration_s) / 2) / (pre_full_uwh * duration_s) ))
+      printf -v drain_pct_hr '%d.%d' $(( dph10 / 10 )) $(( dph10 % 10 ))
+      dw_hr10=$(( (delta_uwh * 36 + (duration_s * 1000) / 2) / (duration_s * 1000) ))
+      printf -v drain_w '%d.%d' $(( dw_hr10 / 10 )) $(( dw_hr10 % 10 ))
+    else
+      drain_pct_hr=""
+      drain_w=""
+    fi
+  fi
 
-  [[ $drain_pct_hr == "-" ]] && drain_pct_hr=""
-  [[ $drain_w == "-" ]] && drain_w=""
-
-  timestamp=$(date +%s)
+  printf -v timestamp '%(%s)T' -1
 
   atomic_write "$last_file" <<EOF
 timestamp	$timestamp
@@ -305,9 +325,17 @@ drain_w	$drain_w
 s0ix_pct	$s0ix_pct
 EOF
 
-  mkdir -p "$state_dir"
+  [[ -d $state_dir ]] || mkdir -p "$state_dir"
+  hist_lines=()
+  if [[ -r $history_file ]]; then
+    mapfile -t hist_lines <"$history_file"
+  fi
+  hist_start=0
+  (( ${#hist_lines[@]} > 49 )) && hist_start=$(( ${#hist_lines[@]} - 49 ))
   {
-    [[ -r $history_file ]] && tail -n 49 "$history_file"
+    for (( i = hist_start; i < ${#hist_lines[@]}; i++ )); do
+      printf '%s\n' "${hist_lines[i]}"
+    done
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
       "$timestamp" "$pre_mode" "$duration_s" "$ac_plugged" \
       "$delta_pct" "$delta_wh" "$drain_pct_hr" "$drain_w" "$s0ix_pct"
