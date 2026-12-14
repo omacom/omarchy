@@ -986,11 +986,11 @@ try:
   vdir = voice_plugins_dir()
   vdir.mkdir(parents=True, exist_ok=True)
   plug = vdir / "custom_clone"
-  plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x00\\x01\\x00\\x01\\x00\\x01\\x00\\x01'\n", encoding="utf-8")
+  plug.write_text("#!/bin/bash\ncat >/dev/null\nhead -c 14400 /dev/zero\nprintf '\\x00\\x01'\n", encoding="utf-8")
   plug.chmod(0o755)
   assert "custom_clone" in list_voice_plugins()
   pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
-  assert sr_plug == 24000 and len(pcm_plug) == 8, (sr_plug, len(pcm_plug))
+  assert sr_plug == 24000 and pcm_plug == b"\0" * 14400 + b"\0\x01"
   # Installed plugin matching a built-in alias name stays selectable instead of rewriting to preset
   alias_plug = vdir / "female"
   alias_plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x02\\x00\\x02\\x00'\n", encoding="utf-8")
@@ -1009,6 +1009,25 @@ try:
   pcm_srv, _ = synthesize_speech(TrackingClient(), "Hello", voice="../escaped_voice", speed=1.0)
   assert not decoy_marker.exists(), "path traversal executed decoy outside voice_plugins_dir"
   assert srv_calls == [("Hello", "../escaped_voice")] and pcm_srv == b"\x09\x09"
+
+  class PaddedSpeechClient:
+    def __init__(self, pcm, rate):
+      self.audio = pcm, rate
+
+    def synthesize(self, text, voice="", speed=1.0):
+      return self.audio
+
+  lead = b"\0" * 14400
+  spoken = b"\0\x02\x01\0\0\0"
+  for raw, rate, expected in (
+    (lead + spoken, 24000, b"\0" * 1920 + spoken),
+    (lead + spoken, 48000, b"\0" * 3840 + spoken),
+    (lead, 24000, b"\0" * 1920),
+    (b"\0\0" + spoken, 24000, b"\0\0" + spoken),
+    (lead + spoken, -1, lead + spoken),
+    (lead + b"\x01", 24000, lead + b"\x01"),
+  ):
+    assert synthesize_speech(PaddedSpeechClient(raw, rate), "Hello", voice="woman") == (expected, rate)
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)

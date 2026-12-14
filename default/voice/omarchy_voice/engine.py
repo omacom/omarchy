@@ -399,7 +399,14 @@ def synthesize_speech(
     return b"", 24000
   plugin = find_voice_plugin(voice)
   if plugin is None:
-    return client.synthesize(cleaned, voice=voice, speed=speed)
+    pcm, rate = client.synthesize(cleaned, voice=voice, speed=speed)
+    if not isinstance(rate, int) or rate <= 0 or len(pcm) % 2:
+      return pcm, rate
+    # Kokoro can prepend hundreds of milliseconds of silence. Keep 40 ms of
+    # pre-roll and remove only whole, zero-valued samples.
+    leading_samples = (len(pcm) - len(pcm.lstrip(b"\x00"))) // 2
+    skip_samples = max(0, leading_samples - rate * 40 // 1000)
+    return pcm[skip_samples * 2:], rate
 
   env = os.environ.copy()
   env["OMARCHY_VOICE_NAME"] = voice
