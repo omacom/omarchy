@@ -25,8 +25,6 @@ defaults, so overrides go here:
 - If `hyprctl configerrors` reports errors, address them and rerun validation until clean or until a real blocker is identified
 - Use `omarchy refresh hyprland` to reset the Lua config files to defaults
 
-After reloading a saved keybinding edit, use `hyprctl binds` to check the registered chord and try the shortcut when safe to confirm what it does. For an input edit, query the specific option with `hyprctl getoption <option>` and compare it with the saved value. For example, query `input:touchpad:natural_scroll` for touchpad scrolling or `input:kb_layout` for the configured keyboard layout list. Use `hyprctl devices` for the active layout on each keyboard and `hyprctl monitors all` for displays. Use read-only queries for verification because `keyword`, mutating `eval`, and `dispatch` can change the session independently of the saved file. If you cannot check the live effect, report what you verified and which check remains.
-
 The two `.conf` files are read by separate processes, so `hyprctl` neither
 applies nor validates them:
 - `hyprsunset.conf` (night light): apply changes with `omarchy restart hyprsunset`; reset with `omarchy refresh hyprsunset`
@@ -119,10 +117,6 @@ hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "auto", scale =
 ```
 
 List monitors and supported modes: `hyprctl monitors all`
-
-For text size, read `omarchy display text size` before and after setting it with `omarchy display text size <size>`, then check the affected app. A running Foot instance picks up the change when relaunched.
-
-For whole-display scale, read the current scale with `omarchy hyprland monitor scaling --monitor <name>`. With panel settings enabled, append the desired numeric scale (1–4). For an increase, choose a value above the current scale and stop if none is available. The setter adjusts the request to fit the current mode and can apply it even if saving fails. Query the same output and confirm the effective scale matches the requested scale after adjustment, or that it moved in the requested direction if the user asked for an increase or decrease without specifying a value. Match the last tab-separated field in `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/settings` against `omarchy-hyprland-monitor-identity <name>` and confirm the third field matches the new live scale. With `omarchy_monitor_panel_settings = false`, edit the output's rule directly in `monitors.lua` and skip the setter. Run `hyprctl reload` and confirm the same output matches the saved scale or monitor rule.
 
 ## Window Rules
 

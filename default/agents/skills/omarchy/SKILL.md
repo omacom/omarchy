@@ -36,9 +36,9 @@ Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make
 
 ## Critical Safety Rules
 
-For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` with a reason for its dialog when it is not. Do not wrap commands that already manage privilege elevation themselves.
+Before any action that interrupts the session, including sleep, locking in Tiny (which signs out and closes apps), restarting the shell, or audio recovery, tell the user what will happen and wait for their go-ahead.
 
-Run lock, logout, suspend, hibernate, shutdown, reboot, firmware reboot, or a Tiny switch that reboots only when the user authorizes the interruption. Explain that sleep can lock the full desktop or sign out of Tiny. Before locking in Tiny, explain that locking signs the user out and closes their apps, then get their go-ahead. Use `omarchy system tiny status` for diagnosis.
+For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` with a reason for its dialog when it is not. Do not wrap commands that already manage privilege elevation themselves.
 
 **For end-user customization tasks, NEVER modify anything in `/usr/share/omarchy/`** - but READING is safe and encouraged.
 
@@ -234,20 +234,24 @@ omarchy refresh hyprland
 # 3. Restarts the component where the refresh needs it (e.g. `refresh shell`)
 ```
 
+## Verify Desktop Changes
+
+- Read the running value or observe the requested behavior in the desktop.
+- Read the saved setting and check that it matches the running state and the user's request.
+- Report any mismatch or check you could not make.
+
 ## System Commands
 
 ```bash
 omarchy update                  # Full system update
 omarchy version                 # Show Omarchy version
 omarchy-debug --no-sudo --print # Debug info (ALWAYS use these flags)
-omarchy system lock             # Lock screen, or log out when run inside a Tiny session
+omarchy system lock             # Lock screen
 omarchy system shutdown         # Shutdown
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
 omarchy system firmware         # Reboot into the BIOS/UEFI setup
-omarchy system tiny status      # Read whether Tiny is active or armed
-omarchy system tiny on          # Enable Tiny and reboot immediately
-omarchy system tiny off         # Disarm Tiny for future logins and reboot if Tiny is active
+omarchy system tiny on          # Reboot into Tiny (until: omarchy system tiny off)
 ```
 
 **IMPORTANT:** Always run `omarchy-debug` with `--no-sudo --print` flags to avoid interactive sudo prompts that will hang the terminal.

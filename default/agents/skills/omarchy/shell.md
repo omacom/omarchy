@@ -17,9 +17,7 @@ $OMARCHY_PATH/config/omarchy/shell.json  # Canonical defaults
 The shell hot-reloads `shell.json` on save — no restart needed for layout
 changes. `idle.screensaver` and `idle.lock` are seconds since user idle began.
 
-If a shell config edit is ignored or the shell stops responding, run `omarchy-shell shell ping`. If ping fails, run `omarchy system tiny status` before choosing a recovery action. Tiny has no Omarchy shell. If the user wants the full desktop, explain that `omarchy system tiny off` disarms Tiny for future logins and reboots an active Tiny session, then get authorization.
-
-On the full desktop, inspect `journalctl --user -b -t omarchy-shell -n 50` and record the time before any repair or restart. Repair `~/.config/omarchy/shell.json` only if the file or journal shows a config problem. For example, the shell falls back to defaults unless the file is a JSON object with `"version": 1`. If the shell still fails to respond or valid saved settings still fail to take effect, run `omarchy restart shell`. The restart interrupts the bar, panels, and notifications and can resize windows around the bar. If it refuses because the session is locked, ask the user to unlock it. After recovery, repeat `omarchy-shell shell ping` and check `journalctl --user -t omarchy-shell --since "<recorded time>"` for config errors or a fallback to defaults. Verify the affected feature matches the saved configuration.
+**Commands:** `omarchy restart shell`, `omarchy refresh shell`
 
 ## Bar Layout
 
@@ -38,8 +36,6 @@ omarchy toggle bar [on|off]                                     # Hide or show i
 
 For layout edits beyond what the commands cover, edit the bar configuration
 in `~/.config/omarchy/shell.json`; it hot-reloads on save.
-
-For scripts that combine toggles, read each command's help and check the result. To show the bar and enable animations, use `omarchy toggle bar off` and `omarchy toggle animations on`.
 
 `bar.layout` has five sections, in the order they run along the bar: `left`,
 `centerBegin`, `center`, `centerEnd`, and `right`, plus `tray`, drawn inside

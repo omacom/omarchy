@@ -53,13 +53,8 @@ omarchy network speedtest [down|up]
 omarchy bluetooth power <on|off|toggle>
 omarchy audio output switch                  # Next output, keeping mute
 omarchy audio input mute
-omarchy restart audio                        # Restarts audio services and interrupts playback
-omarchy restart bluetooth                    # Unblocks Bluetooth via rfkill
-omarchy restart wifi                         # Re-enables Wi-Fi and may drop the current connection
-omarchy restart trackpad                     # Rebinds supported drivers with sudo and can briefly interrupt input
+omarchy restart audio|bluetooth|wifi|trackpad   # When one gets stuck
 ```
-
-Before restarting audio, warn the user that recovery can cancel other pending user systemd jobs, reset USB audio devices with `sudo`, or clear saved WirePlumber USB defaults and routes. These are fallbacks for a failed restart or unresponsive PipeWire. Use a terminal where the user can respond to a sudo prompt.
 
 ## Security
 
