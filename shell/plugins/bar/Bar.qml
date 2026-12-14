@@ -159,10 +159,20 @@ Item {
     return ""
   }
 
+  function trayHostRegionFor(window) {
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (slot && slot.hostsTraySection && (!window || root.sameWindow(root.slotWindow(slot), window))) return slot.region
+    }
+    return ""
+  }
+
   function popoutAlignOf(owner) {
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.activeItem === owner) return BarModel.popoutAlign(slot.region, slot.fixedEdge)
+      if (slot && slot.activeItem === owner) {
+        return BarModel.popoutAlign(slot.region, slot.region === "tray" ? trayHostRegionFor(root.slotWindow(slot)) : "")
+      }
     }
     return ""
   }

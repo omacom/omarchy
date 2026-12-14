@@ -49,11 +49,10 @@ function navigationRegions(region) {
 // Which end of the bar a panel's section aligns to: "start" for left (and a
 // tray sitting there), "end" for right (and a tray sitting there), or "" for
 // center sections whose cards anchor under their own icon.
-function popoutAlign(region, fixedEdge) {
-  var name = String(region || "")
+function popoutAlign(region, trayHostRegion) {
+  var name = String(region === "tray" ? (trayHostRegion || "") : (region || ""))
   if (name === "left") return "start"
   if (name === "right") return "end"
-  if (name === "tray" && (fixedEdge === "start" || fixedEdge === "end")) return fixedEdge
   return ""
 }
 
