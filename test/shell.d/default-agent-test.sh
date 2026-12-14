@@ -1114,6 +1114,16 @@ row=$(python3 "$status_line" <<< '{"terminal_width":20,"cycle_mode":"plan","conv
 row=$(python3 "$status_line" <<< '{"terminal_width":15,"cycle_mode":"plan","conversation_title":"abcdef👩🏽‍💻 suffix"}')
 [[ $row == $'plan   \e[2mabcdef…\e[0m' ]] ||
   fail "agy truncates before a whole emoji when only one cell remains"
+row=$(python3 "$status_line" <<< '{"terminal_width":20,"cycle_mode":"plan","model":"bad","conversation_title":"ok"}')
+[[ $row == $'plan             \e[2mok\e[0m' ]] ||
+  fail "agy ignores a non-object model field instead of blanking the row"
+row=$(python3 "$status_line" <<< '{"terminal_width":20,"cycle_mode":"plan","conversation_title":"1️⃣ ❤️‍🔥"}')
+[[ $row == $'plan          \e[2m1️⃣ ❤️‍🔥\e[0m' ]] ||
+  fail "agy counts keycap and joined heart emoji as two cells each"
+row=$(python3 "$status_line" <<< 'null')
+[[ -z $row ]] || fail "agy handles non-object JSON roots cleanly"
+row=$(python3 "$status_line" <<< '{"terminal_width":true,"cycle_mode":"plan"}')
+[[ -z $row ]] || fail "agy ignores boolean terminal widths"
 pass "Antigravity CLI fits conversation names into a single status row"
 
 # Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs

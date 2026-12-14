@@ -56,13 +56,17 @@ def cells(text):
 
 
 def status_line(data):
+  if not isinstance(data, dict):
+    return ""
   width = data.get("terminal_width")
-  if not isinstance(width, int) or not 2 <= width <= 10000:
+  if isinstance(width, bool) or not isinstance(width, int) or not 2 <= width <= 10000:
     return ""
 
   # Leave the last column clear so a resize never wraps the prompt.
   width -= 1
-  model = data.get("model") or {}
+  model = data.get("model")
+  if not isinstance(model, dict):
+    model = {}
   name = clean(model.get("display_name"))
   effort = clean(model.get("effort"))
   if name.lower().endswith(f"({effort.lower()})"):
@@ -90,7 +94,7 @@ def status_line(data):
         break
       prefix.append(unit)
       remaining -= size
-    title = "".join(prefix).rstrip() + "…"
+    title = "".join(prefix).rstrip().rstrip("\u200c\u200d") + "…"
 
   return left + " " * (space - cells(title)) + "\033[2m" + title + "\033[0m"
 
