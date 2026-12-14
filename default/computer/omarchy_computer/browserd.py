@@ -58,9 +58,11 @@ def command(program: str, d: Path) -> list:
 
 
 class Relay:
-  def __init__(self, to_browser: int, from_browser: int, server: socket.socket):
+  def __init__(self, to_browser: int, from_browser: int, server: socket.socket, hyprland: socket.socket | None = None):
     self.to_browser, self.from_browser, self.server = to_browser, from_browser, server
     self.sel = selectors.DefaultSelector()
+    if hyprland is not None:
+      self.sel.register(hyprland, selectors.EVENT_READ, "hyprland")
     self.sel.register(from_browser, selectors.EVENT_READ, "browser")
     self.sel.register(server, selectors.EVENT_READ, "accept")
     self.clients = {}       # socket -> unread bytes
@@ -70,6 +72,8 @@ class Relay:
     self.dialogs = {}       # sessionId -> the dialog the page has open
     self.ready = set()      # sessions whose page reports to us and holds its file choosers
     self.asked = set()      # sessions whose page asked for a file since a command last looked
+    self.looking = set()    # monitors showing the agent's workspace: file choosers are the person's then
+    self.events = b""
     self.next_id = 0
     self.buffer = b""
     self.browser_pid = None  # watched by pidfd, or polled where that is not to be had
@@ -177,11 +181,22 @@ class Relay:
       self.call(None, None, "Page.enable", {}, session)
       # A file chooser is the desktop portal's window, not the browser's, and would open on the person's
       # screen: the page's ask is held and reported instead.
-      self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": True}, session)
+      self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": not self.looking}, session)
     if waiting:
       self.call(None, None, "Runtime.runIfWaitingForDebugger", {}, session)
     for c, i in self.attaching.pop(target, []):
       self.answer(c, {"id": i, "result": {"sessionId": self.sessions[target]}})
+
+  def from_hyprland(self, line: str) -> None:
+    """While the person has the agent's workspace open, a page's file chooser opens for them to choose in."""
+    event, _, data = line.partition(">>")
+    if event == "activespecial":
+      name, _, monitor = data.rpartition(",")
+      before = bool(self.looking)
+      (self.looking.add if name == hypr.AGENT_WORKSPACE else self.looking.discard)(monitor)
+      if bool(self.looking) != before:
+        for session in self.ready:
+          self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": not self.looking}, session)
 
   def run(self) -> None:
     self.call(None, None, "SystemInfo.getProcessInfo", {})
@@ -205,6 +220,18 @@ class Relay:
           self.sel.register(client, selectors.EVENT_READ, "client")
         elif key.data == "exit":
           return  # the browser is gone
+        elif key.data == "hyprland":
+          try:
+            chunk = key.fileobj.recv(1 << 16)
+          except OSError:
+            chunk = b""
+          if not chunk:
+            self.sel.unregister(key.fileobj)  # without Hyprland's events, choosers stay held
+            continue
+          self.events += chunk
+          while b"\n" in self.events:
+            line, self.events = self.events.split(b"\n", 1)
+            self.from_hyprland(line.decode(errors="replace"))
         elif key.data == "browser":
           chunk = os.read(self.from_browser, 1 << 20)
           if not chunk:
@@ -234,6 +261,19 @@ class Relay:
               continue
           if client in self.clients:
             self.clients[client] = data
+
+
+def _hyprland_events() -> socket.socket | None:
+  signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+  if not signature:
+    return None
+  events = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  try:
+    events.connect(str(Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "hypr" / signature / ".socket2.sock"))
+  except OSError:
+    events.close()
+    return None
+  return events
 
 
 def _alive(pid: int) -> bool:
@@ -328,7 +368,10 @@ def serve(timeout: float = 30.0) -> None:
     os.umask(umask)
   server.listen(16)
   try:
-    Relay(to_browser, from_browser, server).run()
+    relay = Relay(to_browser, from_browser, server, _hyprland_events())
+    with contextlib.suppress(ComputerError):
+      relay.looking = {m["name"] for m in hypr.monitors() if (m.get("specialWorkspace") or {}).get("name") == hypr.AGENT_WORKSPACE}
+    relay.run()
   finally:
     for name in ("socket", "in", "out"):
       (d / name).unlink(missing_ok=True)

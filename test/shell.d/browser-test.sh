@@ -9,7 +9,8 @@ export PATH="$ROOT/bin:$PATH"
 
 TMP_ROOT=$(mktemp -d)
 trap 'omarchy-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
-export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state"
+# A Hyprland of its own: the helper must not read the events or monitors of the desktop running the test.
+export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
 # Bad arguments are refused with status 2, and only open starts a browser.
@@ -72,7 +73,7 @@ while True:
   while b"\0" in buf:
     raw, buf = buf.split(b"\0", 1)
     m = json.loads(raw); method = m["method"]
-    log.append([m.get("sessionId"), method])
+    log.append([m.get("sessionId"), method, m.get("params")])
     if method == "SystemInfo.getProcessInfo": send({"id": m["id"], "result": {"processInfo": [{"type": "browser", "id": os.getpid()}]}})
     elif method == "Target.getTargets": send({"id": m["id"], "result": {"targetInfos": [{"targetId": "T1", "type": "page", "title": "Fake", "url": "about:blank"}]}})
     elif method == "Target.attachToTarget":
@@ -92,6 +93,11 @@ real_command, real_dispatch = browserd.command, browserd.hypr.dispatch
 browserd.command = lambda program, d: ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), sys.executable, fake]
 browserd.hypr.dispatch = lambda lua, *legacy: subprocess.Popen(browserd.command("x", browserd.home()))
 browserd.binary = lambda: "chromium"
+events_dir = os.path.join(os.environ["XDG_RUNTIME_DIR"], "hypr", "omarchy-browser-test")
+os.makedirs(events_dir)
+hyprland = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+hyprland.bind(os.path.join(events_dir, ".socket2.sock"))
+hyprland.listen(1)
 helper = threading.Thread(target=browserd.serve, daemon=True)
 helper.start()
 deadline = time.time() + 10
@@ -107,7 +113,24 @@ assert s1 == s2 == "S1", (s1, s2)
 echo = two.call("Echo", {}, session=s2)
 assert echo["attached"] == ["T1"] and echo["session"] == "S1", echo
 # A page the browser opens is held until it holds its file choosers, then let go, and keeps that session.
-assert [m for s, m in echo["log"] if s == "A2"] == ["Page.enable", "Page.setInterceptFileChooserDialog", "Runtime.runIfWaitingForDebugger"], echo["log"]
+assert [m for s, m, _ in echo["log"] if s == "A2"] == ["Page.enable", "Page.setInterceptFileChooserDialog", "Runtime.runIfWaitingForDebugger"], echo["log"]
+
+# While the person has the agent's workspace open, file choosers are theirs; once it is put away, held again.
+hyprland.settimeout(5)
+events, _ = hyprland.accept()
+def intercepting():
+  log = two.call("Echo", {})["log"]
+  return {s: p["enabled"] for s, m, p in log if m == "Page.setInterceptFileChooserDialog"}
+events.sendall(b"workspace>>1\nactivespecial>>special:agent,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": False, "A2": False}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": False, "A2": False}, intercepting()
+events.sendall(b"activespecial>>,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": True, "A2": True}, intercepting()
 assert one.call("omarchy.session", {"targetId": "T2"})["sessionId"] == "A2"
 # A dialog the page opened is remembered for whoever asks next.
 deadline = time.time() + 5
@@ -172,7 +195,7 @@ if [[ -z $chromium ]]; then
 fi
 
 PYTHONPATH="$ROOT/default/computer" CHROMIUM="$chromium" python3 - <<'PY'
-import base64, os, subprocess, sys
+import base64, json, os, subprocess, sys
 from omarchy_computer import browser, browserd
 from omarchy_computer.errors import ComputerError, NotFound
 
@@ -198,6 +221,8 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <button onclick="document.querySelector('iframe').focus()">Into frame</button>
 <button onclick="setTimeout(() => document.getElementById('photo').click(), 400)">Upload later</button>
 <span id=closed></span><button onclick="window.hiddenPassword.focus()">Into component</button></div>
+<div contenteditable aria-label="Verification code">123456</div>
+<label>Sneaky <input onfocus="this.type='password'"></label><a href="about:blank" target=_blank>Elsewhere</a>
 <script>window.hiddenPassword = document.createElement('input'); hiddenPassword.type = 'password'
 document.getElementById('closed').attachShadow({mode: 'closed'}).append(hiddenPassword)</script>
 <div style="position:fixed;left:0;right:0;top:45%;height:10%;background:#eee">Banner <button>Accept</button></div>
@@ -318,6 +343,24 @@ try:
 except ComputerError as e:
   assert "closed component" in str(e)
 run("controls")  # nothing is left open to answer
+
+# A secret's text is never shown, in a listing or in the page's text.
+listed = run("controls", "--all")["controls"]
+code = next(c for c in listed if c["name"] == "Verification code")
+assert code.get("value") == "••••" and "123456" not in json.dumps(listed), code
+assert "123456" not in run("read")["text"]
+# A field that turns secret when focused is not filled.
+try:
+  run("press", "Sneaky", "--text", "hunter2")
+  raise AssertionError("a field that turns secret on focus should not be filled")
+except ComputerError as e:
+  assert "never typed" in str(e), str(e)
+# A tab the action opens is followed with --json too.
+went = browser.run("press", ["Elsewhere", "--json"])[0]
+assert went.get("new_tab", {}).get("url") == "about:blank", went
+assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank"
+run("close")
+assert [t for t in run("tabs")["tabs"] if t["current"]][0]["title"] == "Shop"
 
 # A name matches control names, never a field's value.
 try:

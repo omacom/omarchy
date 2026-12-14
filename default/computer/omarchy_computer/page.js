@@ -51,7 +51,7 @@
       () => (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(id => document.getElementById(id)?.innerText || "").join(" "),
       () => el.labels && [...el.labels].map(labelText).join(" "),
       () => tag(el) === "input" && ["submit", "button", "reset"].includes(el.type) ? el.value : "",
-      () => ["input", "textarea", "select"].includes(tag(el)) ? "" : el.innerText,
+      () => ["input", "textarea", "select"].includes(tag(el)) || el.isContentEditable ? "" : el.innerText,
       () => el.querySelector?.("img[alt]")?.alt,
       () => el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("alt") || el.getAttribute("name"),
     ]
@@ -67,7 +67,7 @@
     if (t === "select") return cut(clean([...el.selectedOptions].map(o => o.text).join(", ")), 200)
     if (t === "input" && ["checkbox", "radio", "submit", "button", "reset", "image"].includes(el.type)) return undefined
     if (t === "input" || t === "textarea") return secret(el) ? (el.value ? "••••" : "") : cut(el.value, 200)
-    if (el.isContentEditable) return cut(clean(el.innerText), 200)
+    if (el.isContentEditable) return secret(el) ? (clean(el.innerText) ? "••••" : "") : cut(clean(el.innerText), 200)
     return el.getAttribute("aria-valuenow") ?? undefined
   }
 
@@ -251,7 +251,11 @@
     },
 
     text: limit => {
-      const text = (document.body?.innerText || "").replace(/\n{3,}/g, "\n\n").trim()
+      let text = (document.body?.innerText || "").replace(/\n{3,}/g, "\n\n").trim()
+      for (const el of document.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
+        const said = el.innerText.trim()
+        if (said && secret(el)) text = text.split(said).join("••••")
+      }
       return { ...window.__omarchy.page(), text: text.slice(0, limit), total: text.length }
     },
 

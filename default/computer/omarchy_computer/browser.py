@@ -346,6 +346,18 @@ class Watch:
     return result
 
 
+def _followed(conn: Connection, before: set, result: dict) -> dict:
+  """A tab the action opened becomes the current tab, whether or not the change report said so."""
+  if (result.get("changes") or {}).get("new_tab"):
+    return result
+  conn.pump(0.1)
+  opened = [t for t in pages(conn) if t["targetId"] not in before]
+  if opened:
+    Tab(conn, opened[-1])  # made current
+    result["new_tab"] = {"title": opened[-1].get("title", ""), "url": opened[-1].get("url", "")}
+  return result
+
+
 def _file_noted(tab: Tab, result: dict) -> dict:
   """Say when this tab's page asked for a file, which the browser holds rather than shows. The helper keeps
   the ask until a command looks, so one made late is told by the next command."""
@@ -514,6 +526,9 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
     if not tab.js(f"window.__omarchy.focused({n})"):
       raise ComputerError(f"{label} did not take focus, so nothing was typed")
   _send_keys(tab, ["ctrl+a"])
+  # Looked at again where the keys will go: a page can make a field secret, or move focus, when it is focused.
+  if _secret_focused(tab):
+    raise ComputerError(SECRET_FOCUS)
   try:
     if text:
       tab.input("Input.insertText", {"text": text})
@@ -679,8 +694,9 @@ def _run(verb: str, a, url: str | None):
   if verb == "press":
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
+    before = {t["targetId"] for t in pages(conn)}
     result = press(tab, a.control, a.role, None if a.text is None else _stdin_or(a.text), a.enter, report)
-    return _dialog_noted(tab, _file_noted(tab, result), report), a.json
+    return _dialog_noted(tab, _file_noted(tab, _followed(conn, before, result)), report), a.json
   if verb in ("type", "key"):
     text = _stdin_or(a.text) if verb == "type" else None
     if verb == "type" and not text:
@@ -688,6 +704,7 @@ def _run(verb: str, a, url: str | None):
     if verb == "type" and _secret_focused(tab):
       raise ComputerError(SECRET_FOCUS)
     watch = Watch(tab) if report else None
+    before = {t["targetId"] for t in pages(conn)}
     if verb == "type":
       try:
         tab.input("Input.insertText", {"text": text})
@@ -699,7 +716,7 @@ def _run(verb: str, a, url: str | None):
       result = {"keys": a.combos}
     if watch:
       result["changes"] = watch.report()
-    return _dialog_noted(tab, _file_noted(tab, result), report), a.json
+    return _dialog_noted(tab, _file_noted(tab, _followed(conn, before, result)), report), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
     tab.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": view["clientWidth"] / 2, "y": view["clientHeight"] / 2,
@@ -810,6 +827,8 @@ def render(verb: str, r: dict) -> str:
     lines += _changes(r["changes"])
   elif r.get("dialog"):
     lines += _changes({"dialog": r["dialog"]})
+  if r.get("new_tab"):
+    lines.append(f'opened a new tab, now current: {_q(r["new_tab"]["title"])} {r["new_tab"]["url"]}')
   if r.get("asked"):
     lines.append(r["asked"])
   return "\n".join(lines)
