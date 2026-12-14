@@ -15,6 +15,8 @@ Item {
       if (event.key === Qt.Key_Up || event.key === Qt.Key_Return) {
         handler.handled = handler.handled.concat([event.key])
         event.accepted = true
+      } else if (input.handleEditKey(event)) {
+        event.accepted = true
       }
     }
   }
@@ -89,10 +91,14 @@ Item {
       }
     }
 
+    function test_backspaceRemovesSupplementaryCharacter() {
+      input.text = "A\uD83D\uDE00"
+      keyClick(Qt.Key_Backspace)
+      compare(input.text, "A")
+    }
+
     function test_handleEditKeyEditsAndClears() {
       input.text = "hello world"
-      compare(input.handleEditKey({ key: Qt.Key_Backspace, modifiers: Qt.NoModifier }), true)
-      compare(input.text, "hello worl")
       compare(input.handleEditKey({ key: Qt.Key_Backspace, modifiers: Qt.ControlModifier }), true)
       compare(input.text, "hello ")
       compare(input.handleEditKey({ key: Qt.Key_U, modifiers: Qt.ControlModifier | Qt.ShiftModifier }), false)

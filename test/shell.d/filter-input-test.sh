@@ -108,14 +108,4 @@ assertEqual(
   'readOnly blocks Ctrl+U even with active preedit'
 )
 assertEqual(fi.resets, 0, 'readOnly handleEditKey does not reset the IME')
-
-// 6. Plain Backspace when not composing edits committed text without spurious IME resets.
-fi = makeInput('abc', '')
-assertEqual(
-  fi.handleEditKey({ key: QtConst.Key_Backspace, modifiers: QtConst.NoModifier }),
-  true,
-  'plain Backspace edits committed text when not composing'
-)
-assertEqual(fi.text, 'ab', 'plain Backspace removes the last character')
-assertEqual(fi.resets, 0, 'plain Backspace skips Qt.inputMethod.reset() when not composing')
 JS

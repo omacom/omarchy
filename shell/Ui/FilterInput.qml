@@ -24,10 +24,8 @@ TextInput {
     text = ""
   }
 
-  // Handle filter-editing shortcuts (Ctrl+U, Backspace, Ctrl+Backspace) with
-  // IME awareness: plain Backspace yields to the active preedit so the engine
-  // deletes one jamo/stroke at a time, while Ctrl+U and Ctrl+Backspace edit
-  // committed + in-progress text together.
+  // Leave ordinary Backspace to the input method or TextInput. The two
+  // explicit clear shortcuts edit committed text and preedit together.
   function handleEditKey(event) {
     if (readOnly || !effectiveText) return false
     if (event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) return false
@@ -35,11 +33,8 @@ TextInput {
       clearAll()
       return true
     }
-    if (event.key !== Qt.Key_Backspace) return false
-    if (inputMethodComposing && !(event.modifiers & Qt.ControlModifier)) return false
-    var next = (event.modifiers & Qt.ControlModifier)
-      ? effectiveText.replace(/\s+$/, "").replace(/\S+$/, "")
-      : effectiveText.slice(0, -1)
+    if (event.key !== Qt.Key_Backspace || !(event.modifiers & Qt.ControlModifier)) return false
+    var next = effectiveText.replace(/\s+$/, "").replace(/\S+$/, "")
     if (inputMethodComposing || preeditText) Qt.inputMethod.reset()
     text = next
     return true
