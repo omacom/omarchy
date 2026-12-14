@@ -221,19 +221,38 @@ Everything goes through the same sender contract, so the pieces are small:
 ## Reminders
 
 Reminders ride on notifications rather than being their own daemon.
-`bin/omarchy-reminder <minutes> [message]` creates a transient systemd user
-timer via `systemd-run --user --collect --on-active=<minutes>m` under the
-unit name `omarchy-reminder-<minutes>m-<epoch>`; the timer's payload sends the
-reminder toast, deletes its message file, and refreshes the bar indicator.
-Custom messages are stashed in `$XDG_RUNTIME_DIR/omarchy-reminders/<unit>.message`
-since a unit name cannot carry arbitrary text. `--collect` means fired timers
-leave nothing behind.
+`bin/omarchy-reminder` schedules a transient systemd user timer under an
+`omarchy-reminder-*` unit; the timer's payload sends the reminder toast,
+deletes its message file, and refreshes the bar indicator. `--collect` means
+fired timers leave nothing behind.
+
+A relative reminder takes a number of minutes:
+`bin/omarchy-reminder <minutes> [message]` creates
+`systemd-run --user --collect --on-active=<minutes>m` under
+`omarchy-reminder-<minutes>m-<epoch>`. The countdown is based on the time it
+was set, so it does not land on a wall-clock time across a suspend. Custom
+messages are stashed in `$XDG_RUNTIME_DIR/omarchy-reminders/<unit>.message`
+since a unit name cannot carry arbitrary text.
+
+A clock-time reminder takes `<HH:MM|H(:MM)AM|PM>` (for example `14:30`,
+`2:30pm`, `2pm`, or `2:30 PM`):
+`bin/omarchy-reminder <HH:MM|H(:MM)AM|PM> [message]` resolves that time to
+today, or to tomorrow when it has already passed or does not exist (the skipped
+hour on a spring-forward day), and schedules
+`systemd-run --user --collect --on-calendar="<YYYY-MM-DD> <HH:MM:SS>"` under
+`omarchy-reminder-at<HHMM>-<epoch>`. A calendar target follows the wall clock,
+so the reminder fires at the stated time even across a suspend. The confirmation
+reads "You'll be reminded at 14:30" or "You'll be reminded tomorrow at 14:30";
+without a message it defaults to "Your 14:30 reminder is up".
 
 The state therefore lives entirely in systemd: `show` and `clear` enumerate
 `systemctl --user list-timers "omarchy-reminder-*.timer"` — `show` as a
 summary toast, `show --json` as the JSON the bar's Reminder indicator polls
 (refreshed by the same `omarchy-shell -q omarchy.indicators refresh` call the
-timers and mutations make). `omarchy-reminder -i` summons the
-`omarchy.reminders` overlay (`shell/plugins/reminders/ReminderFlow.qml`), a
-two-step minutes/message prompt that shells back out to `omarchy-reminder` to
-do the setting.
+timers and mutations make). In `show --json`, a relative reminder carries its
+minute count in `minutes`, while a clock-time reminder carries `minutes: null`
+and its local fire time in `atTime` (its `label` defaults to the
+"14:30 reminder" style). `omarchy-reminder -i` summons the
+`omarchy.reminders` overlay (`shell/plugins/reminders/ReminderFlow.qml`), whose
+first prompt accepts minutes or a clock time and then asks for the message; it
+shells back out to `omarchy-reminder` to do the setting.
