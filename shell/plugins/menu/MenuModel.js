@@ -484,6 +484,8 @@ function displayRow(items, itemOrder, checkedResults, disabledResults, entry, de
 var GUARD_READERS = [
   "omarchy-bar background",
   "omarchy-bar get omarchy.power showPercentage",
+  "omarchy-bar get omarchy.clock mode",
+  "omarchy-bar get omarchy.clock face",
   "omarchy-bar get omarchy.clock format",
   "omarchy-bar get omarchy.clock verticalFormat",
   "omarchy-bar position",

@@ -32,7 +32,7 @@ Nearly every widget does something on left, right, and middle click, and several
 | --- | --- | --- | --- |
 | Menu | Omarchy menu | New terminal | — |
 | Workspaces | Focus that workspace on this monitor | — | Scroll: next/previous workspace |
-| Clock | Calendar popup | Cycle the label format | Middle: timezone picker |
+| Clock | Calendar popup | Cycle the label format or analog face | Middle: timezone picker |
 | World clock | World clock panel | Refresh | Middle: refresh |
 | Weather | Forecast popup | Full weather as a notification | Middle: refresh |
 | Audio | Audio panel | Mute | Middle: panel · scroll: volume |
@@ -192,7 +192,9 @@ All of it is stored in `~/.config/omarchy/shell.json`, under the `bar` key. Here
 }
 ```
 
-Every widget is one entry in one of the five layout arrays, and its settings sit inline on that entry. There's no separate settings file and no `config` sub-object. The clock's `format`, `formatAlt` (what right-click cycles to), and `verticalFormat` all live right there on `{ "id": "omarchy.clock" }`.
+Every widget is one entry in one of the five layout arrays, and its settings sit inline on that entry. There's no separate settings file and no `config` sub-object. The clock's `mode`, `face`, `format`, `formatAlt` (what right-click cycles to), and `verticalFormat` all live right there on `{ "id": "omarchy.clock" }`.
+
+Under *Appearance → Menu Bar → Bar Indicators → Clock*, select **Digital** or **Analog**. Reopen that menu to pick a text format or an analog face. Right-clicking the bar clock cycles through the choices for the current mode. Each mode remembers your selection. The first switch to Analog shows Outline. For example, run `omarchy bar set omarchy.clock mode analog` and `omarchy bar set omarchy.clock face pinhole` to use Pinhole. Switch back with `omarchy bar set omarchy.clock mode digital`. Wanderer and Pinhole use a single dot to show progress through the twelve-hour cycle. The tooltip follows the saved digital time format. Hover for the exact time.
 
 `center` is the box in the middle of the bar: everything in it is centered on the screen as one group. `centerBegin` and `centerEnd` hang off either side of the box, which is how the clock stays dead center even as the weather and update badge come and go. Put more than one widget in `center` and they're centered together; leave it empty and `centerBegin` and `centerEnd` meet in the middle of the bar.
 
