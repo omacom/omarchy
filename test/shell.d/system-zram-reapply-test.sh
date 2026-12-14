@@ -34,7 +34,10 @@ SH
 cat >"$test_tmp/bin/udevadm" <<'SH'
 #!/bin/bash
 echo "udevadm $*" >>"$LOG"
-[[ ${INTERRUPT:-} != settle ]] || kill -TERM "$PPID"
+case ${INTERRUPT:-} in
+  settle) kill -TERM "$PPID" ;;
+  hangup) kill -HUP "$PPID" ;;
+esac
 SH
 # The device refuses the first RESET_BUSY resets written to it, then empties; each wait is when it acts on one.
 cat >"$test_tmp/bin/sleep" <<'SH'
@@ -163,7 +166,7 @@ fi
 ! grep -q "^swapon" "$test_tmp/log" || fail "a zram that was not swapping is not switched on by the fallback" "$(cat "$test_tmp/log")"
 pass "a zram that was not swapping is not switched on by the fallback"
 
-for phase in stop settle; do
+for phase in stop settle hangup; do
   echo 8374452224 >"$test_tmp/zram0/disksize"
   if INTERRUPT=$phase RESET_BUSY=1000 reapply; then
     fail "a resize interrupted during $phase fails"

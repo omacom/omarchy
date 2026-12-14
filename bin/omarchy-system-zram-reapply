@@ -82,7 +82,7 @@ resize_swap() {
 }
 
 recover_interrupted_swap() {
-  trap '' INT TERM
+  trap '' HUP INT TERM
   if [[ -n $entry ]]; then
     # If the stop client was interrupted, wait for systemd to finish stopping the swap.
     if (( stopping_swap )); then
@@ -95,7 +95,7 @@ recover_interrupted_swap() {
 
 if [[ -d $device ]]; then
   stopping_swap=1
-  trap recover_interrupted_swap INT TERM
+  trap recover_interrupted_swap HUP INT TERM
   systemctl stop dev-zram0.swap || exit 1
   stopping_swap=0
 fi
