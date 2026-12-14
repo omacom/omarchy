@@ -15,6 +15,8 @@ module=${OMARCHY_BRCMFMAC_MODULE:-/sys/module/brcmfmac}
 vendor_module=${OMARCHY_BRCMFMAC_WCC_MODULE:-/sys/module/brcmfmac_wcc}
 pci=${OMARCHY_BRCMFMAC_PCI:-/sys/bus/pci/devices}
 pci_probe=${OMARCHY_BRCMFMAC_PCI_PROBE:-/sys/bus/pci/drivers_probe}
+# The chip binds a moment after its driver loads, within the sleep unit's stop timeout.
+probe_wait=${OMARCHY_BRCMFMAC_PROBE_WAIT:-5}
 unloaded=${OMARCHY_BRCMFMAC_RUN:-/run/lock}/brcmfmac.unloaded
 
 # The menu's omarchy-system hibernate shows nothing when the sleep fails, so each person at a seat is told why, in
@@ -34,14 +36,26 @@ notify_cancelled() {
 
 # The core loads the vendor module as it probes the chip, but a core that stayed loaded while brcmfmac_wcc went
 # leaves the chip unbound, so the vendor module is loaded by name and the chip probed again.
-restore_driver() {
+unbound_chips() {
   local device
-  modprobe brcmfmac && modprobe brcmfmac_wcc || return 1
   for device in "$pci"/*; do
-    [[ $(<"$device/vendor") == 0x14e4 && $(<"$device/device") == 0x43ba && ! -e $device/driver ]] 2>/dev/null || continue
-    echo "${device##*/}" >"$pci_probe" 2>/dev/null
+    [[ $(<"$device/vendor") == 0x14e4 && $(<"$device/device") == 0x43ba && ! -e $device/driver ]] 2>/dev/null &&
+      echo "${device##*/}"
   done
-  [[ -d $module && -d $vendor_module ]]
+}
+
+# Back means the chip has its driver again, not just that the modules are loaded.
+restore_driver() {
+  local chip _
+  modprobe brcmfmac && modprobe brcmfmac_wcc || return 1
+  for chip in $(unbound_chips); do
+    echo "$chip" >"$pci_probe" 2>/dev/null
+  done
+  for _ in $(seq "$probe_wait"); do
+    [[ -z $(unbound_chips) ]] && break
+    sleep 1
+  done
+  [[ -d $module && -d $vendor_module && -z $(unbound_chips) ]]
 }
 
 cancel_sleep() {
@@ -52,8 +66,9 @@ cancel_sleep() {
 
 case ${1:-} in
   pre)
-    rm -f "$unloaded"
+    # A driver an earlier post could not bring back keeps its marker, so this sleep's post tries again.
     [[ -d $module ]] || exit 0
+    rm -f "$unloaded"
     # modprobe -r stops at a module another one holds, after removing brcmfmac_wcc and with it the chip's
     # driver, so anything else holding brcmfmac cancels the sleep before a module is touched.
     for holder in "$module"/holders/*; do
@@ -70,8 +85,11 @@ case ${1:-} in
   post)
     # Only a driver pre unloaded comes back, so one unloaded on purpose stays out.
     if [[ -e $unloaded ]]; then
-      restore_driver || echo "The Broadcom Wi-Fi driver did not come back after the sleep" >&2
-      rm -f "$unloaded"
+      if restore_driver; then
+        rm -f "$unloaded"
+      else
+        echo "The Broadcom Wi-Fi driver did not come back after the sleep; the next sleep tries again" >&2
+      fi
     fi
     ;;
   *)

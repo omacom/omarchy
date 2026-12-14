@@ -40,6 +40,13 @@ printf '%s|%s|%s\n' "$2" "$3" "$OMARCHY_PATH" >>"$NOTIFY_LOG"
 SH
 chmod +x "$test_tmp/bin/modprobe" "$test_tmp/bin/loginctl" "$test_tmp/bin/runuser" "$test_tmp/bin/omarchy-notification-send"
 
+# The kernel binds a chip written to drivers_probe while the hook waits, unless PROBE_FAILS has its firmware fail.
+cat >"$test_tmp/bin/sleep" <<'SH'
+#!/bin/bash
+[[ -n ${PROBE_FAILS:-} ]] || ! grep -qx 0000:03:00.0 "$PROBED" 2>/dev/null || touch "$CHIP/driver"
+SH
+chmod +x "$test_tmp/bin/sleep"
+
 # One BCM43602, bound while its driver is loaded; probing it again binds it.
 mkdir -p "$test_tmp/pci/0000:03:00.0"
 echo 0x14e4 >"$test_tmp/pci/0000:03:00.0/vendor"
@@ -47,7 +54,7 @@ echo 0x43ba >"$test_tmp/pci/0000:03:00.0/device"
 
 sleep_hook() {
   PATH="$test_tmp/bin:$ROOT/bin:$PATH" MODPROBE_LOG="$test_tmp/modprobe.log" NOTIFY_LOG="$test_tmp/notify.log" MODULE="$test_tmp/module" \
-    WCC="$test_tmp/wcc" CHIP="$test_tmp/pci/0000:03:00.0" OMARCHY_BRCMFMAC_WCC_MODULE="$test_tmp/wcc" \
+    WCC="$test_tmp/wcc" CHIP="$test_tmp/pci/0000:03:00.0" OMARCHY_BRCMFMAC_WCC_MODULE="$test_tmp/wcc" PROBED="$test_tmp/drivers_probe" \
     OMARCHY_BRCMFMAC_PCI="$test_tmp/pci" OMARCHY_BRCMFMAC_PCI_PROBE="$test_tmp/drivers_probe" \
     OMARCHY_BRCMFMAC_MODULE="$test_tmp/module" OMARCHY_BRCMFMAC_RUN="${OMARCHY_BRCMFMAC_RUN_OVERRIDE:-$test_tmp/run}" \
     "$ROOT/bin/omarchy-system-sleep-brcmfmac" "$@"
@@ -78,7 +85,7 @@ pass "a driver that cannot be unloaded cancels the sleep"
 if MODPROBE_PARTIAL=1 sleep_hook pre 2>/dev/null; then
   fail "an unload that stops at the core cancels the sleep"
 fi
-[[ -d $test_tmp/wcc && $(cat "$test_tmp/drivers_probe") == 0000:03:00.0 && ! -e $test_tmp/run/brcmfmac.unloaded ]] ||
+[[ -d $test_tmp/wcc && -e $chip/driver && $(cat "$test_tmp/drivers_probe") == 0000:03:00.0 && ! -e $test_tmp/run/brcmfmac.unloaded ]] ||
   fail "an unload that stops at the core gets the vendor module back and the chip probed again" "$(cat "$test_tmp/modprobe.log")"
 pass "an unload that stops at the core cancels the sleep and gets the chip its driver back"
 
@@ -91,8 +98,25 @@ sleep_hook post
 [[ -d $test_tmp/wcc && ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "post brings back what pre could not"
 pass "a driver pre could not put back is left marked, and post brings it back"
 
-# The kernel binds a chip that is probed again; the stub's drivers_probe is only a file.
-touch "$chip/driver"
+: >"$test_tmp/modprobe.log"; : >"$test_tmp/drivers_probe"
+if MODPROBE_PARTIAL=1 PROBE_FAILS=1 sleep_hook pre 2>/dev/null; then
+  fail "an unload that stops at the core cancels the sleep"
+fi
+[[ -e $test_tmp/run/brcmfmac.unloaded ]] || fail "modules loaded beside a chip with no driver are not taken for Wi-Fi back"
+PROBE_FAILS=1 sleep_hook post 2>/dev/null
+[[ -e $test_tmp/run/brcmfmac.unloaded ]] || fail "a post that cannot bring the chip back keeps the marker"
+sleep_hook pre && sleep_hook post
+[[ -e $chip/driver && ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "the next sleep brings back what a post could not"
+pass "a chip left without its driver is not taken for Wi-Fi back, and the next sleep tries again"
+
+sleep_hook pre || fail "a loaded driver is unloaded before the sleep"
+MODPROBE_LOAD_FAIL=1 sleep_hook post 2>/dev/null
+[[ ! -d $test_tmp/module && -e $test_tmp/run/brcmfmac.unloaded ]] || fail "a driver post could not load stays marked"
+sleep_hook pre || fail "a sleep with the driver still out goes ahead"
+sleep_hook post
+loaded && [[ ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "the next sleep's post loads what the last one could not"
+pass "a driver a post could not load comes back after the next sleep"
+
 : >"$test_tmp/modprobe.log"
 if MODPROBE_KEEP=1 sleep_hook pre 2>/dev/null; then
   fail "an unload that reports success but leaves the driver loaded cancels the sleep"
