@@ -116,7 +116,7 @@ playwright-cli close
 
 Before handoff, play through a round headless. Exercise the main mechanic, confirm the score or game state changes as expected, reach the ending, then restart and check that a new round begins.
 
-For games that save progress, check that progress resumes after reload in an isolated headless browser session without `#seed=1`, using a uniquely named scratch HTML file beside `index.html` and a fresh scratch save key.
+For games that save progress, use `scratch.html` beside `index.html` with a fresh scratch save key. Studio ignores changes to that filename. Open the copy without `#seed=1` in an isolated headless browser session, make a move or reach a checkpoint, then reload and confirm that progress resumes.
 
 Delete `.playwright-cli/` when you're done. The user sees the game once, when it's done (step 5).
 
