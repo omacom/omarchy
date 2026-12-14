@@ -991,7 +991,7 @@ class VoiceEngine:
 
     self._preview_worker = VoiceTurnPreview(
       brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
-      voice, DEFAULT_SPEED, accept_text,
+      voice, DEFAULT_SPEED, accept_text, language=self.language if self.language != "en" else "",
     )
     return self._preview_worker
 
@@ -1022,7 +1022,8 @@ class VoiceEngine:
         try:
           if isinstance(self.client, VoiceAPIClient):
             user_text, detected = self.client.transcribe_with_language(stt_pcm, SAMPLE_RATE, self.language)
-            if detected and language_matches(self.client.tts_languages, detected):
+            if (detected and detected.split("-")[0] != self.language.split("-")[0]
+                and language_matches(self.client.tts_languages, detected)):
               language = detected
           else:
             user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()

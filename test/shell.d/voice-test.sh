@@ -2060,6 +2060,7 @@ class PreviewVoice:
   def __init__(self, text="Partial."):
     self.text = text
     self.synthesis_calls = 0
+    self.languages = []
     self.started = threading.Event()
     self.release = threading.Event()
     self.aborted = threading.Event()
@@ -2067,8 +2068,9 @@ class PreviewVoice:
   def transcribe(self, pcm, sample_rate):
     return self.text
 
-  def synthesize(self, text, voice, speed):
+  def synthesize(self, text, voice, speed, language=""):
     self.synthesis_calls += 1
+    self.languages.append(language)
     self.started.set()
     assert self.release.wait(2)
     return b"\x01\x00", 24000
@@ -2101,13 +2103,15 @@ preview_status = {"voice_brains": ["test-model"], "models": {"test-model": {"uni
 preferred_preview = PreferredVoiceBrain(BrainPreference(), preview_status, "", True)
 with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice), \
      patch.object(preferred_preview, "_status", return_value=preview_status), patch.object(preferred_preview, "warm"):
-  preview = VoiceTurnPreview(preferred_preview.preview_brain(), preview_endpoint, lambda: quiet, 16000, [], "woman", 1.08, accept_preview)
+  preview = VoiceTurnPreview(preferred_preview.preview_brain(), preview_endpoint, lambda: quiet,
+                             16000, [], "woman", 1.08, accept_preview, language="en-US")
   assert preview_voice.started.wait(2)
-  assert "".join(preferred_preview.stream_reply("Partial.", [], prepared=preview)) == "Prepared reply. "
+  assert "".join(preferred_preview.stream_reply("Partial.", [], prepared=preview, language="en-US")) == "Prepared reply. "
   threading.Timer(0.35, preview_voice.release.set).start()
   speech = PreviewSpeechClient(preview_voice, preview, lambda: False)
-  assert speech.synthesize("Prepared reply.", "woman", 1.08) == (b"\x01\x00", 24000)
+  assert speech.synthesize("Prepared reply.", "woman", 1.08, language="en-US") == (b"\x01\x00", 24000)
   assert preview_voice.synthesis_calls == 1
+  assert preview_voice.languages == ["en-US"]
   assert preview_requests == [("Partial.", None)]
   preview.cancel()
 
@@ -2145,7 +2149,7 @@ class CrowdedSpeechHandler(PreviewHandler):
         preview_stt_finish.set()
       payload = {"error": "server busy"}
     else:
-      payload = {"text": "Verified."}
+      payload = {"text": "Verified.", "language": "en"}
     body = json.dumps(payload).encode()
     self.send_response(503 if "error" in payload else 200)
     self.send_header("Content-Length", str(len(body)))
@@ -2175,6 +2179,7 @@ try:
     assert busy_responses == [loud, loud]
     speak_brain.assert_called_once()
     assert speak_brain.call_args.args[1] == "Verified."
+    assert speak_brain.call_args.kwargs["language"] == "en-US"
 finally:
   preview_stt_finish.set()
   if preview_eng._preview_worker is not None:
