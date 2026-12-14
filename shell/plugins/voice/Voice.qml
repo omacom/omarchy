@@ -336,7 +336,8 @@ Item {
         Text {
           id: commandText
           width: parent.width
-          text: Commons.I18n.t("voice.confirmDirectory").arg(root.directory) + "\n" + root.command
+          text: (root.replyText !== "" ? root.replyText + "\n\n" : "")
+            + Commons.I18n.t("voice.confirmDirectory").arg(root.directory) + "\n" + root.command
           textFormat: Text.PlainText
           wrapMode: Text.WrapAnywhere
           color: root.ink
