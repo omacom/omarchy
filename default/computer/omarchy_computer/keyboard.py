@@ -120,9 +120,10 @@ class Xkb:
       return self.lib.xkb_utf32_to_keysym(ord(name))
     return self.lib.xkb_keysym_from_name(name.encode(), 1)  # XKB_KEYSYM_CASE_INSENSITIVE
 
-  def table(self, keymap) -> tuple:
+  def table(self, keymap, group: int | None = None) -> tuple:
     """Maps from keysym and from character to (evdev code, modifier mask, layout), preferring the
-    first layout and then the fewest modifiers, so a second layout only adds what the first lacks."""
+    first layout and then the fewest modifiers, so a second layout only adds what the first lacks.
+    With group given, maps only keys in that active layout group."""
     by_sym, by_char = {}, {}
     syms = ctypes.POINTER(ctypes.c_uint32)()
     masks = (ctypes.c_uint32 * 8)()
@@ -130,14 +131,18 @@ class Xkb:
     rank = lambda entry: (entry[2], entry[0] in keypad, bin(entry[1]).count("1"))
     # Only keycodes up to 255: apps drop keys above that, such as the phone keypad's * (evdev 522).
     for kc in range(self.lib.xkb_keymap_min_keycode(keymap), min(self.lib.xkb_keymap_max_keycode(keymap), 255) + 1):
-      for group in range(self.lib.xkb_keymap_num_layouts_for_key(keymap, kc)):
-        for level in range(self.lib.xkb_keymap_num_levels_for_key(keymap, kc, group)):
-          if self.lib.xkb_keymap_key_get_syms_by_level(keymap, kc, group, level, ctypes.byref(syms)) != 1:
+      n_layouts = self.lib.xkb_keymap_num_layouts_for_key(keymap, kc)
+      groups = [group] if group is not None else range(n_layouts)
+      for grp in groups:
+        if grp < 0 or grp >= n_layouts:
+          continue
+        for level in range(self.lib.xkb_keymap_num_levels_for_key(keymap, kc, grp)):
+          if self.lib.xkb_keymap_key_get_syms_by_level(keymap, kc, grp, level, ctypes.byref(syms)) != 1:
             continue
-          found = self.lib.xkb_keymap_key_get_mods_for_level(keymap, kc, group, level, masks, 8)
+          found = self.lib.xkb_keymap_key_get_mods_for_level(keymap, kc, grp, level, masks, 8)
           if not found:
             continue
-          entry = (kc - 8, min(masks[:found], key=lambda m: bin(m).count("1")), group)
+          entry = (kc - 8, min(masks[:found], key=lambda m: bin(m).count("1")), grp)
           sym = syms[0]
           if 0xFF80 <= sym <= 0xFFBD:  # KP_*: rank keypad keys after the main keys for the same character
             keypad.add(kc - 8)
@@ -364,14 +369,28 @@ HYPR_MODS = (("Shift", "SHIFT"), ("Lock", "CAPS"), ("Control", "CTRL"), ("Mod1",
              ("Mod3", "MOD3"), ("Mod4", "SUPER"), ("Mod5", "MOD5"))
 
 
-def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, keysym, mod_bits: dict) -> list:
-  """(Hyprland mods, keycode) for each combo, then each character, in the first layout. A key sent to a
-  window rather than through a keyboard takes the seat's keymap, so nothing outside it can be typed."""
+def active_layout_index() -> int:
+  """The layout group currently active on Hyprland's main keyboard (0 when single-layout or unknown)."""
+  from . import hypr
+
+  try:
+    devices = hypr.query("devices")
+    keyboards = devices.get("keyboards") if isinstance(devices, dict) else None
+    main = next((k for k in (keyboards or []) if k.get("main")), keyboards[0] if keyboards else None)
+    return int((main or {}).get("active_layout_index") or 0)
+  except (ComputerError, AttributeError, TypeError, ValueError):
+    return 0
+
+
+def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, keysym, mod_bits: dict,
+                group: int = 0) -> list:
+  """(Hyprland mods, keycode) for each combo, then each character, in the active layout group. A key sent to a
+  window rather than through a keyboard takes the seat's active keymap, so nothing outside it can be typed."""
   plan = []
   for combo in combos:
     mods, name = parse_combo(combo)
     entry = by_sym.get(keysym(name))
-    if entry is None or entry[2] != 0:
+    if entry is None or entry[2] != group:
       raise Usage(f'This keyboard layout has no key "{name}" (in {combo})')
     code, mask, _ = entry
     for mod in mods:
@@ -379,9 +398,9 @@ def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, key
     plan.append((code, mask))
   for c in text or "":
     entry = by_sym.get(CONTROL_CHARS[c]) if c in CONTROL_CHARS else by_char.get(c)
-    if entry is None or entry[2] != 0:
+    if entry is None or entry[2] != group:
       raise ComputerError(f"This keyboard layout has no key for {c!r}, and a window on the agent's workspace only "
-                          "takes keys the layout has: fill the field with press --text instead")
+                          "takes keys the active layout has: fill the field with press --text instead")
     plan.append(entry[:2])
   return [(" ".join(hy for name, hy in HYPR_MODS if mask & mod_bits.get(name, 0)), code + 8) for code, mask in plan]
 
@@ -402,9 +421,10 @@ def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> 
   xkb = Xkb()
   keymap = xkb.compile_names(hyprland_layout())
   try:
-    by_sym, by_char = xkb.table(keymap)
+    group = active_layout_index()
+    by_sym, by_char = xkb.table(keymap, group=group)
     bits = {name: xkb.mod_mask(keymap, name) for name, _ in HYPR_MODS}
-    plan = window_plan(combos, text, by_sym, by_char, xkb.keysym, bits)
+    plan = window_plan(combos, text, by_sym, by_char, xkb.keysym, bits, group=group)
   finally:
     xkb.lib.xkb_keymap_unref(keymap)
   target = f"address:{window['address']}"

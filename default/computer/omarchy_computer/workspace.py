@@ -67,24 +67,27 @@ def exec_lua(argv: list, hidden: bool) -> str:
   return f"hl.dsp.exec_cmd({quoted}{rules})"
 
 
+def _runs_program(pid, program: str) -> bool:
+  path = shutil.which(program)
+  wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
+  try:
+    exe = os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")  # a program upgraded under a running copy
+  except (OSError, TypeError):
+    return False
+  return exe in wanted or os.path.basename(exe) in wanted
+
+
 def _running(program: str) -> dict | None:
   """A window, or else a process of the person's without one (an app resident in the tray), running this
   program. A launcher that hands over to a differently named program cannot be told."""
-  path = shutil.which(program)
-  wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
-  runs = lambda pid: (lambda exe: exe in wanted or os.path.basename(exe) in wanted)(
-    os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)"))  # a program upgraded under a running copy
   for w in hypr.windows():
-    try:
-      if runs(w.get("pid")):
-        return w
-    except (OSError, TypeError):
-      continue
+    if _runs_program(w.get("pid"), program):
+      return w
   if os.path.basename(program) in INTERPRETERS:
     return None  # many unrelated scripts run on one interpreter, none of them a copy of this one
   for entry in os.scandir("/proc"):
     try:
-      if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and runs(entry.name):
+      if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and _runs_program(entry.name, program):
         return {"class": os.path.basename(program), "title": "running without a window"}
     except OSError:
       continue
@@ -111,11 +114,21 @@ def _one_launch_at_a_time():
 
 
 def _launch(argv: list, hidden: bool, timeout: float) -> dict:
+  if not shutil.which(argv[0]):
+    raise ComputerError(f"Cannot launch {argv[0]}: command not found")
+  if hidden and os.path.basename(argv[0]) in CHROMIUM:
+    existing = next((w for w in hypr.windows() if w["workspace"] == hypr.AGENT_WORKSPACE and _runs_program(w.get("pid"), argv[0])), None)
+    if existing:
+      raise ComputerError(f"{argv[0]} is already running on the agent's workspace, in {existing['class']} "
+                          f"{existing['title']!r}: work in that window")
   if hidden and os.path.basename(argv[0]) not in CHROMIUM:
     # Checked under the lock, so the launch just before counts: a running copy takes the launch over and opens
     # it on the person's screen.
     running = _running(argv[0])
     if running:
+      if running.get("workspace") == hypr.AGENT_WORKSPACE:
+        raise ComputerError(f"{argv[0]} is already running on the agent's workspace, in {running['class']} "
+                            f"{running['title']!r}: work in that window")
       raise ComputerError(f"{argv[0]} is already running, in {running['class']} {running['title']!r}, and a hidden "
                           "launch would open in that copy on the person's screen: work in that window, or ask the person")
   before = {w["address"] for w in hypr.windows()}
@@ -132,8 +145,8 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
     time.sleep(0.2)
   elsewhere = [w for w in hypr.windows() if w["address"] not in before] if hidden else []
   note = (f"No new window appeared on the agent's workspace within {timeout:g}s. An app that was already running "
-          "may have opened it on the person's screen instead; it was left there. Check omarchy computer windows"
-          if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy computer windows")
+          "may have opened it on the person's screen instead; it was left there. Check omarchy agent computer windows"
+          if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy agent computer windows")
   return {"launched": command, "window": None, "note": note}
 
 
@@ -143,8 +156,9 @@ def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
   if not message.strip():
     raise Usage("Say what you need from the person")
   try:
-    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "Agent needs you", message,
-                    "--action", "Show", "omarchy-computer", "show"], check=True, capture_output=True, timeout=10)
+    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "--body-text", message,
+                    "Agent needs you", "--action", "Show", "omarchy-agent-computer", "show"],
+                   check=True, capture_output=True, timeout=10)
   except (OSError, subprocess.SubprocessError) as e:
     raise ComputerError(f"Could not notify the person: {e}")
   result = {"asked": message}

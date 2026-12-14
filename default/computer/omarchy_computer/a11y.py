@@ -30,7 +30,8 @@ POSITIONAL = {"slider", "scroll bar", "spin button", "dial"}
 ROW_ROLES = {"list item", "table row", "tree item", "table cell", "page tab", "dialog", "alert"}
 SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
                     r"card number|security code|\bcvc\b|\bcvv\b", re.I)
-CHROMIUMS = ("chromium", "chrome", "brave", "electron", "code", "slack", "discord", "obsidian", "signal")
+CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
+CHROMIUM_NAMES = {"code", "code-oss", "code-insiders", "codium", "vscodium", "signal", "signal-desktop"}
 
 _atspi = None
 
@@ -514,7 +515,9 @@ def chromium(window: dict) -> bool:
     program = os.path.basename(os.readlink(f"/proc/{window.get('pid')}/exe")).lower()
   except (OSError, TypeError):
     return True
-  return any(word in program or word in (window.get("class") or "").lower() for word in CHROMIUMS)
+  cls = (window.get("class") or "").lower()
+  tokens = {part for text in (program, cls) for part in re.split(r"[^a-z0-9-]+", text) if part}
+  return any(word in program or word in cls for word in CHROMIUMS) or bool(tokens & CHROMIUM_NAMES)
 
 
 def _action_names(node) -> list:
@@ -598,7 +601,7 @@ def _from_ref(n: int, only: str | None = None):
   except (OSError, ValueError, KeyError, TypeError):
     if only:
       return None
-    raise NotFound("No controls are numbered yet: run `omarchy computer controls` first")
+    raise NotFound("No controls are numbered yet: run `omarchy agent computer controls` first")
   if only and (saved.get("address") != only or entry is None):
     return None
   if entry is None:
@@ -615,7 +618,7 @@ def _from_ref(n: int, only: str | None = None):
       or states is None or not states.contains(atspi().StateType.SHOWING)
       or _twin_value(entry.get("value"), _describe(target, node, entry["role"]).get("value"),
                      _identity(entry["role"], entry["name"], trail), saved["elements"], lambda e: _holds(target, e))):
-    raise NotFound(f"Control {n} has changed since it was listed: run `omarchy computer controls` again")
+    raise NotFound(f"Control {n} has changed since it was listed: run `omarchy agent computer controls` again")
   return target, node, entry["role"]
 
 
@@ -644,11 +647,11 @@ def _from_name(name: str, window: str | None, role: str | None):
   found = matches["exact"] or matches["prefix"] + matches["partial"]
   if found and not target.complete:
     raise NotFound(f'{target.window["class"]} is too large to be sure "{name}" is the only match: '
-                   "press it by number from `omarchy computer controls` instead",
+                   "press it by number from `omarchy agent computer controls` instead",
                    candidates=[_describe(target, node, r) for node, r in found[:20]])
   if found:
     raise NotFound(
-      f'"{name}" could mean {len(found)} controls; press one by number from `omarchy computer controls`, or by its whole name',
+      f'"{name}" could mean {len(found)} controls; press one by number from `omarchy agent computer controls`, or by its whole name',
       candidates=[_describe(target, node, r) for node, r in found[:20]],
     )
   if not target.complete:
