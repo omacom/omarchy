@@ -27,8 +27,9 @@ for arg in "$@"; do
   if [[ $prev == "-d" || $prev == "--data" ]]; then data=" $arg"; fi
   prev=$arg
 done
-if [[ -n ${TEST_CURL_DELAY:-} && "$* $data" == *"${TEST_CURL_DELAY_ON:-}"* ]]; then
-  /usr/bin/sleep "$TEST_CURL_DELAY"
+if [[ -n ${TEST_CURL_HOLD_FILE:-} && "$* $data" == *"${TEST_CURL_HOLD_ON:-}"* ]]; then
+  [[ -n ${TEST_CURL_READY_FILE:-} ]] && : > "$TEST_CURL_READY_FILE"
+  while [[ -e $TEST_CURL_HOLD_FILE ]]; do /usr/bin/sleep 0.02; done
 fi
 printf "curl %s%s\n" "${@: -1}" "$data" >> "$TEST_LOG"
 if [[ -n ${TEST_CURL_FAIL_ON:-} && "$* $data" == *"$TEST_CURL_FAIL_ON"* ]]; then
@@ -38,6 +39,11 @@ exit "${TEST_CURL_STATUS:-0}"'
 stub omarchy-launch-webapp 'printf "webapp %s\n" "$*" >> "$TEST_WEBAPP_LOG"
 if [[ -n ${TEST_WEBAPP_FALLBACK_STATUS:-} ]]; then exec setsid /bin/sh -c "exit $TEST_WEBAPP_FALLBACK_STATUS"; fi
 if [[ -n ${TEST_WEBAPP_STATUS:-} ]]; then exit "$TEST_WEBAPP_STATUS"; fi
+if [[ -n ${TEST_WEBAPP_HOLD_FILE:-} ]]; then
+  [[ -n ${TEST_WEBAPP_READY_FILE:-} ]] && : > "$TEST_WEBAPP_READY_FILE"
+  while [[ -e $TEST_WEBAPP_HOLD_FILE ]]; do /usr/bin/sleep 0.02; done
+  exit 0
+fi
 if [[ -n ${TEST_WEBAPP_CLOSE_AFTER:-} ]]; then
   /usr/bin/sleep "$TEST_WEBAPP_CLOSE_AFTER"
   exit 0
@@ -219,32 +225,80 @@ TEST_NMCLI_PORTAL_CHECKS=400 run_portal '{"ExitNodeStatus":{"ID":"node","Online"
 grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node only once a slow sign-in completes" "$(<"$stage/log")"
 pass "keeps the exit node paused until a slow sign-in completes"
 
-# Two clicks racing during startup: Click 2 arrives while Click 1 is still
-# pausing Tailscale, then Window 1 closes before Window 2. Tailscale must stay
-# paused (without duplicating the pause) until Window 2 also closes.
-rm -f "$stage/log" "$stage/webapp" "$stage/count" "$stage/closed" "$stage/looks"
+wait_for_file() {
+  local target=$1
+  for (( i = 0; i < 200; i++ )); do
+    [[ -e $target ]] && return 0
+    /usr/bin/sleep 0.02
+  done
+  fail "timed out waiting for $target"
+}
+
+wait_for_nmcli_advance() {
+  local base=$1
+  local target=$(( base + 3 ))
+  for (( i = 0; i < 200; i++ )); do
+    local cur
+    cur=$(cat "$stage/count" 2>/dev/null || echo 0)
+    (( cur >= target )) && return 0
+    /usr/bin/sleep 0.02
+  done
+  fail "timed out waiting for nmcli count to reach $target" "$(cat "$stage/count" 2>/dev/null || echo 0)"
+}
+
+# Concurrent clicks synchronized by explicit gate files (no timing sleeps):
+# 1. Click 2 starts while Click 1 is still pausing Tailscale.
+# 2. Window 2 closes while Window 1 stays open (session tracking must stay intact).
+# 3. Click 3 opens Window 3, then Window 1 closes while Window 3 stays open.
+# Tailscale must stay paused (once) until Window 3 closes too.
+rm -f "$stage/log" "$stage/webapp" "$stage/count" "$stage/closed" "$stage/looks"   "$stage/curl-hold" "$stage/curl-ready" "$stage/win1-hold" "$stage/win1-ready"   "$stage/win2-hold" "$stage/win2-ready" "$stage/win3-hold" "$stage/win3-ready"
+: > "$stage/curl-hold"
+: > "$stage/win1-hold"
+: > "$stage/win2-hold"
+: > "$stage/win3-hold"
+
 TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage" \
   TEST_TAILSCALE_STATUS='{"BackendState":"Running","ExitNodeStatus":null}' TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
-  TEST_CURL_DELAY=0.2 TEST_CURL_DELAY_ON='"CorpDNS":false' TEST_NMCLI_DELAY=0.05 TEST_NMCLI_PORTAL_CHECKS=100000 TEST_WEBAPP_CLOSE_AFTER=0.15 \
+  TEST_CURL_HOLD_FILE="$stage/curl-hold" TEST_CURL_HOLD_ON='"CorpDNS":false' TEST_CURL_READY_FILE="$stage/curl-ready" \
+  TEST_NMCLI_DELAY=0.02 TEST_NMCLI_PORTAL_CHECKS=100000 TEST_WEBAPP_HOLD_FILE="$stage/win1-hold" TEST_WEBAPP_READY_FILE="$stage/win1-ready" \
   LC_ALL=C.UTF-8 OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt" &
 p1=$!
-/usr/bin/sleep 0.05
+wait_for_file "$stage/curl-ready"
+
 TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage" \
   TEST_TAILSCALE_STATUS='{"BackendState":"Running","ExitNodeStatus":null}' TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
-  TEST_WEBAPP_CLOSE_AFTER=0.7 \
+  TEST_WEBAPP_HOLD_FILE="$stage/win2-hold" TEST_WEBAPP_READY_FILE="$stage/win2-ready" \
   LC_ALL=C.UTF-8 OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt" &
 p2=$!
-/usr/bin/sleep 0.5
+rm -f "$stage/curl-hold"
+wait_for_file "$stage/win1-ready"
+wait_for_file "$stage/win2-ready"
+
+rm -f "$stage/win2-hold"
+wait "$p2"
+
+TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage" \
+  TEST_TAILSCALE_STATUS='{"BackendState":"Running","ExitNodeStatus":null}' TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
+  TEST_WEBAPP_HOLD_FILE="$stage/win3-hold" TEST_WEBAPP_READY_FILE="$stage/win3-ready" \
+  LC_ALL=C.UTF-8 OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt" &
+p3=$!
+wait_for_file "$stage/win3-ready"
+
+before_close=$(cat "$stage/count" 2>/dev/null || echo 0)
+rm -f "$stage/win1-hold"
+wait_for_nmcli_advance "$before_close"
 ! grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" 2>/dev/null ||
-  fail "keeps Tailscale paused after first window closes while second window is still open" "$(cat "$stage/log" 2>/dev/null)"
-wait "$p1" "$p2"
+  fail "keeps Tailscale paused after earlier windows close while a later window is still open" "$(cat "$stage/log" 2>/dev/null)"
+
+rm -f "$stage/win3-hold"
+wait "$p1" "$p3"
 [[ $(grep -cF "curl $prefs {\"CorpDNS\":false,\"CorpDNSSet\":true}" "$stage/log") -eq 1 ]] ||
-  fail "second click does not duplicate Tailscale pause" "$(<"$stage/log")"
+  fail "concurrent clicks do not duplicate Tailscale pause" "$(<"$stage/log")"
 grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" ||
-  fail "restores Tailscale once second portal window closes" "$(<"$stage/log")"
-[[ $(wc -l <"$stage/webapp") -eq 2 ]] || fail "both clicks opened a portal window" "$(<"$stage/webapp")"
+  fail "restores Tailscale once the last portal window closes" "$(<"$stage/log")"
+[[ $(wc -l <"$stage/webapp") -eq 3 ]] || fail "all three clicks opened a portal window" "$(<"$stage/webapp")"
 ! compgen -G "$stage/omarchy-captive-portal.*" >/dev/null || fail "cleans up session directory after all portal windows close"
-pass "keeps Tailscale paused across concurrent clicks until every portal window closes"
+pass "keeps Tailscale paused across concurrent and repeated clicks until every portal window closes"
 
 TEST_WINDOW_AFTER=4 TEST_NMCLI_PORTAL_CHECKS=0 run_portal '{"ExitNodeStatus":null}'
 portal_opened && grep -qF "$close" "$stage/log" || fail "closes a portal window that maps after the sign-in completed" "$(<"$stage/log")"

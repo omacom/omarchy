@@ -174,6 +174,7 @@ cleanup() {
 }
 
 cleanup_secondary() {
+  flock 8 2>/dev/null || true
   if [[ -n $reopen_profile && -d $reopen_profile ]]; then
     if ! pgrep -f -- "--user-data-dir=$reopen_profile" >/dev/null 2>&1; then
       rm -rf "$reopen_profile"
@@ -184,9 +185,14 @@ cleanup_secondary() {
   fi
   exec 7>&- 2>/dev/null || true
   if [[ -n $session_dir && -d $session_dir ]]; then
-    rmdir "$session_dir/windows" 2>/dev/null || true
-    rmdir "$session_dir" 2>/dev/null || true
+    local active_session=""
+    IFS= read -r active_session <"$session_file" 2>/dev/null || true
+    if [[ $active_session != "$session_dir" ]]; then
+      rmdir "$session_dir/windows" 2>/dev/null || true
+      rmdir "$session_dir" 2>/dev/null || true
+    fi
   fi
+  flock -u 8 2>/dev/null || true
 }
 
 # The portal signs in inside an isolated floating web app window (see
@@ -348,7 +354,8 @@ if flock -n 9; then
   fi
 else
   IFS= read -r session_dir <"$session_file" || true
-  if [[ -n $session_dir && -d $session_dir/windows ]]; then
+  if [[ -n $session_dir && -d $session_dir ]]; then
+    mkdir -p "$session_dir/windows"
     win_file="$session_dir/windows/$$"
     reopen_profile="$session_dir/profile-$$"
     mkdir -p "$reopen_profile"
