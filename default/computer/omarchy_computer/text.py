@@ -99,6 +99,17 @@ def render(verb: str, result: dict) -> str:
     if result.get("typed"):
       said.append(f"typed {result['typed']} characters")
     return "\n".join(["; ".join(said) or "done"] + (changes(result["changes"]) if result.get("changes") else []))
+  if verb == "launch":
+    return "\n".join([f"launched {result['launched']}"] + ([window(result["window"])] if result.get("window") else [])
+                     + _notes(result))
+  if verb in ("show", "hide"):
+    return f"agent workspace {result['agent_workspace']}"
+  if verb == "ask":
+    line = f"asked: {result['asked']}"
+    if "answered" in result:
+      line += ("\nthe person looked at the agent workspace and left it" if result["answered"]
+               else "\nno answer yet" + (": they looked but have not left the agent workspace" if result.get("seen") else ""))
+    return line
   for done in ("clicked", "moved", "scrolled", "dragged"):
     if done in result:
       d = result[done]
