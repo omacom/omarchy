@@ -1,0 +1,43 @@
+#!/bin/bash
+
+set -euo pipefail
+
+nvme_sysfs="${OMARCHY_MACBOOK_NVME_SYSFS:-/sys/class/nvme}"
+product_file="${OMARCHY_MACBOOK_DMI_PRODUCT:-/sys/class/dmi/id/product_name}"
+product_name=$(cat "$product_file" 2>/dev/null || true)
+# The 15-inch 13,3 and 14,3 have a Radeon at 01:00.0 and a different
+# storage controller. Never redirect their old GPU write to the SSD.
+[[ $product_name =~ ^(MacBook(9|10),1|MacBookPro1[34],[12])$ ]] || exit 0
+root_disk="${OMARCHY_MACBOOK_ROOT_DISK:-}"
+if [[ -z $root_disk ]]; then
+  root_source=$(findmnt -n -o SOURCE / 2>/dev/null || true)
+  root_source=${root_source%%\[*}
+  if [[ -n $root_source ]]; then
+    root_disk=$(lsblk -rsno NAME,TYPE "$root_source" 2>/dev/null |
+      awk '$2 == "disk" { print $1 }' | sort -u) || root_disk=""
+  fi
+fi
+
+# A multi-disk or unknown root must not select an arbitrary controller. Resolve
+# the namespace through sysfs rather than assuming its number is a PCI address.
+controllers=()
+if [[ $root_disk =~ ^nvme[0-9]+n[0-9]+$ ]]; then
+  shopt -s nullglob
+  for namespace in "$nvme_sysfs"/nvme*/"$root_disk"; do
+    [[ -d $namespace ]] && controllers+=("${namespace%/*}/device")
+  done
+fi
+
+if (( ${#controllers[@]} == 1 )); then
+  controller=${controllers[0]}
+  [[ $(cat "$controller/vendor" 2>/dev/null || true) == 0x106b ]] || exit 0
+  [[ -f $controller/d3cold_allowed ]] || exit 0
+  if [[ ${1:-} == "--print-target" ]]; then
+    printf '%s\n' "$controller/d3cold_allowed"
+  else
+    printf '0\n' >"$controller/d3cold_allowed"
+    echo "Disabled D3cold for the controller backing $root_disk"
+  fi
+elif [[ ${1:-} != "--print-target" ]]; then
+  echo "No unambiguous NVMe root controller; nothing to change"
+fi

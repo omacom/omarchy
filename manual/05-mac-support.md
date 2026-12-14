@@ -97,7 +97,8 @@ The installer detects Mac hardware and applies the needed fixes automatically:
 
 - Broadcom Wi-Fi drivers and firmware.
 - The FaceTime HD camera driver on machines with a Broadcom 1570. Its firmware is downloaded from Apple once the Mac is online, since the installer works offline.
-- The SPI keyboard driver on the MacBook models that need it, and an NVMe suspend fix for those same models.
+- The SPI keyboard driver on the MacBook models that need it. The NVMe suspend workaround applies only to affected models booting from an Apple NVMe controller. It skips the 15-inch 2016 and 2017 MacBook Pros and external USB drives.
+- 5 GHz board calibration for the BCM43602 on MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3. Existing board files take precedence. If the card has no usable address, Omarchy derives a local Wi-Fi address from the machine ID. Give cloned installations distinct machine IDs.
 
 ### Which Intel Macs work, and how well
 
@@ -107,7 +108,7 @@ What works depends mostly on which Apple security chip the Mac has.
 | --- | --- | --- | --- |
 | MacBook Pro 13-inch (2016, two Thunderbolt 3 ports) | A1706 | T1 | Touch Bar and sound don't work |
 | MacBook Pro 13-inch (2016, four Thunderbolt 3 ports) | A1708 | T1 | Touch Bar and sound don't work |
-| MacBook Pro 15-inch (2016) | A1707 | T1 | Touch Bar and sound don't work |
+| MacBook Pro 15-inch (2016) | A1707 | T1 | See [MacBookPro13,3](#macbookpro133) for Touch Bar, sound and graphics limitations |
 | iMac (Retina 5K, 27-inch, 2017) | A1419 | None | See [below](#imac-retina-5k-2017) |
 | iMac Pro (2017) | A1862 | T2 | Set up automatically |
 | MacBook Pro 13-inch (2018, four Thunderbolt 3 ports) | A1989 | T2 | Set up automatically |
@@ -126,6 +127,18 @@ The T1 chip was used only in the first-generation MacBook Pro models with Touch 
 On T2 models, the installer automatically sets up the patched `linux-t2` kernel, the T2 audio configuration, Apple's Broadcom Wi-Fi/Bluetooth firmware, and fan control via `t2fanrd`. The Touch Bar runs on the kernel's built-in Boot Camp-style support.
 
 The community is constantly working on the remaining gaps, so if one is a problem for you, join #omarchy-on-other in the [Discord](https://discord.gg/tXFUdasqhY) and see if there's an up-to-date fix.
+
+#### MacBookPro13,3
+
+On the 15-inch 2016 MacBook Pro, the `apple-ib-drv-dkms` driver provides Esc, brightness, media and volume keys. Hold Fn for F1–F12. The iBridge camera stays available. Keep `skip_acpi_power=1`. Forcing the ACPI power call can freeze the Mac. After a kernel update, check that `dkms status apple-ib-drv` lists the new kernel.
+
+If you already use T1Bridge, keep that setup. The two drivers compete for the same hardware. The installer skips the Touch Bar package when it detects an installed T1Bridge package.
+
+The built-in speakers can be silent even when the sound menu shows an active output. The Touch Bar driver does not configure the CS8409 speaker amplifiers.
+
+The experimental Radeon Pro 460 watchdog is **disabled by default**. It keeps the video memory clock at its highest level while allowing the GPU core and PCIe link to scale. This increases idle power use. GPU hangs and failed resets have still occurred with the watchdog active. Suspend remains unverified.
+
+If you choose to try it, run `sudo systemctl enable omarchy-mbp133-amdgpu-stability.service` and reboot. To return to automatic clock management, run `sudo systemctl disable omarchy-mbp133-amdgpu-stability.service` and reboot. Existing custom watchdogs and timers are left alone.
 
 #### iMac Retina 5K (2017)
 
