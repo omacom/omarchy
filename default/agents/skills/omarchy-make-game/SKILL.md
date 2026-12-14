@@ -116,7 +116,7 @@ playwright-cli close
 
 Before delivery, play from the title through the main mechanic, a score or state change, and the round ending. Start again and check that the round resets. Repeat the affected actions after gameplay changes.
 
-For games that save rounds, close the seeded Playwright session and test a temporary copy in Game Vibes Studio. Give the copy isolated storage keys as above, a unique folder name, and a distinct title. Confirm that Studio is closed or showing the game list before adding the copy and before each time you open it with `omarchy-games-vibes-launch <folder-name>`. If you cannot confirm either state, wait for the list or report the save check as pending. Make a move or reach a checkpoint, leave with the game's controls, then reopen and resume to confirm the saved state returns.
+For games that save rounds, close the seeded Playwright session and test a temporary copy in Game Vibes Studio. Give the copy isolated storage keys as above, a unique folder name, and a distinct title. When running inside Studio (`OMARCHY_GAME_VIBES_STUDIO=1`), leave its window and current game alone. Never run `omarchy-games-vibes-launch` or open a browser window from Studio. Report any Studio save checks you cannot perform as pending. From outside Studio, confirm that it is closed or showing the game list before adding the copy and before each time you open it with `omarchy-games-vibes-launch <folder-name>`. If you cannot confirm either state, wait for the list or report the save check as pending. Make a move or reach a checkpoint, leave with the game's controls, then reopen and resume to confirm the saved state returns.
 
 In the browser's DevTools Console, select the game iframe's JavaScript context. Check that `localStorage.getItem('omarchy-game:<copy-NAME>:state')` returns the saved value before finishing the round and `null` after it ends, before reopening or choosing Fresh Run. Substitute the copy's actual storage key for older games. If you cannot inspect the iframe, report save removal as pending. Start another round, save progress, leave, reopen, and choose Fresh Run. Confirm the starting board, score, and progress reset where applicable. Leave and reopen once more to confirm the discarded round stays gone. Leave the temporary game before removing the copy.
 
@@ -131,7 +131,9 @@ magick -background none ~/Games/vibes/<name>/icon.svg -resize 256x256 /tmp/<name
 magick /tmp/<name>-icon.png -resize 32x32 /tmp/<name>-icon-32.png
 ```
 
-Open the delivered game once verification is complete. If Studio already shows the delivered game, leave it open. If it shows another game or you cannot see what it shows, wait for the list or get permission to switch. Run this once when Studio is closed or showing the list, or when the user gives permission to switch.
+When running inside Studio (`OMARCHY_GAME_VIBES_STUDIO=1`), finish your reply with what you built or changed and the controls. Studio opens a new game after your turn ends and hot-reloads edits to the game already open. Leave the launch and switch to Studio.
+
+From outside Studio, open the delivered game once verification is complete. If Studio already shows the delivered game, leave it open. If it shows another game or you cannot see what it shows, wait for the list or get permission to switch. Run this once when Studio is closed or showing the list, or when the user gives permission to switch.
 
 ```bash
 omarchy-games-vibes-launch <name>
