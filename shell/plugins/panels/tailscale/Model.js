@@ -309,7 +309,7 @@ function parseStatus(raw, tr) {
 
 function parseAccounts(raw, tr) {
   var text = String(raw || "").trim()
-  if (text === "") return { accounts: [], selectedAccountId: "", selectedAccountLabel: "" }
+  if (text === "") return { accounts: [], selectedAccountId: "", selectedAccountLabel: "", selectedAccountLogin: "" }
 
   try {
     var parsed = JSON.parse(text)
@@ -332,10 +332,11 @@ function parseAccounts(raw, tr) {
     return {
       accounts: next,
       selectedAccountId: selected ? String(selected.id || "") : "",
-      selectedAccountLabel: selected ? accountLabel(selected, tr) : ""
+      selectedAccountLabel: selected ? accountLabel(selected, tr) : "",
+      selectedAccountLogin: selected ? String(selected.account || "") : ""
     }
   } catch (e) {
-    return { accounts: [], selectedAccountId: "", selectedAccountLabel: "" }
+    return { accounts: [], selectedAccountId: "", selectedAccountLabel: "", selectedAccountLogin: "" }
   }
 }
 
