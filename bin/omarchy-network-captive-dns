@@ -21,7 +21,8 @@ STATE_DIR = Path(os.environ.get("OMARCHY_CAPTIVE_DNS_STATE", "/run/omarchy-capti
 PROBE_HOST = "ping.omacom.io"
 VALID_IFACE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 VALID_DOMAIN = re.compile(r"^~?[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
-RECOVERY_DELAYS = (5, 15, 30, 60)
+RECOVERY_BACKOFF = (5, 15, 30)
+RECOVERY_POLL_INTERVAL = 60
 
 
 def valid_iface(name: str) -> bool:
@@ -240,7 +241,10 @@ def spawn_recovery() -> None:
   spawn_detached([sys.executable, str(Path(__file__).resolve()), "", "recover"])
 
 
-def recover_pinned_dns(delays: tuple[float, ...] = RECOVERY_DELAYS) -> int:
+def recover_pinned_dns(
+  backoff: tuple[float, ...] = RECOVERY_BACKOFF,
+  poll_interval: float | None = RECOVERY_POLL_INTERVAL,
+) -> int:
   if not STATE_DIR.is_dir() or not active_markers():
     return 0
   lock_path = STATE_DIR / ".recover.lock"
@@ -250,7 +254,15 @@ def recover_pinned_dns(delays: tuple[float, ...] = RECOVERY_DELAYS) -> int:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
       except BlockingIOError:
         return 0
-      for delay in delays:
+      step = 0
+      while True:
+        if step < len(backoff):
+          delay = backoff[step]
+          step += 1
+        elif poll_interval is None:
+          return 0
+        else:
+          delay = poll_interval
         time.sleep(delay)
         if not resolved_active():
           return 0
@@ -268,7 +280,6 @@ def recover_pinned_dns(delays: tuple[float, ...] = RECOVERY_DELAYS) -> int:
           return 0
   except OSError:
     return 0
-  return 0
 
 
 def current_connectivity() -> str:

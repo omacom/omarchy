@@ -162,7 +162,7 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
     self.assertFalse((self.state / "wlan0").exists())
 
-  def test_recover_reverts_when_pinned_dns_unblocks_after_full(self):
+  def test_recover_keeps_polling_until_pinned_dns_unblocks_after_full(self):
     self.state.mkdir(parents=True)
     (self.state / "wlan0").write_text("192.168.77.1\n")
     calls = []
@@ -171,19 +171,37 @@ class CaptiveDnsTests(unittest.TestCase):
     with (
       mock.patch.object(mod, "resolved_active", return_value=True),
       mock.patch.object(mod, "current_connectivity", return_value="full"),
-      mock.patch.object(mod, "probe_pinned_servers", side_effect=[False, True]),
+      mock.patch.object(mod, "probe_pinned_servers", side_effect=[False, False, False, True]),
       mock.patch.object(mod.time, "sleep") as sleep_mock,
       mock.patch.object(mod, "run_cmd", side_effect=lambda a, check=False: (calls.append(a), mock.Mock(returncode=0, stdout=""))[1]),
       mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
     ):
-      rc = mod.recover_pinned_dns(delays=(5, 15, 30))
+      rc = mod.recover_pinned_dns(backoff=(5, 15), poll_interval=60)
 
     self.assertEqual(rc, 0)
-    self.assertEqual(sleep_mock.call_count, 2)
+    self.assertEqual([c.args[0] for c in sleep_mock.call_args_list], [5, 15, 60, 60])
     self.assertIn(["resolvectl", "revert", "--", "wlan0"], calls)
     self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
     self.assertFalse((self.state / "wlan0").exists())
     self.assertEqual(mod.active_markers(), [])
+
+  def test_recover_exits_when_link_marker_disappears(self):
+    self.state.mkdir(parents=True)
+    marker = self.state / "wlan0"
+    marker.write_text("192.168.77.1\n")
+
+    def drop_marker(_delay):
+      marker.unlink(missing_ok=True)
+
+    with (
+      mock.patch.object(mod, "resolved_active", return_value=True),
+      mock.patch.object(mod, "probe_pinned_servers") as probe_mock,
+      mock.patch.object(mod.time, "sleep", side_effect=drop_marker),
+    ):
+      rc = mod.recover_pinned_dns(backoff=(5,), poll_interval=60)
+
+    self.assertEqual(rc, 0)
+    probe_mock.assert_not_called()
 
   def test_dns_change_while_limited_activates_fallback_and_while_full_reverts(self):
     calls = []
