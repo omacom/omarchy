@@ -117,6 +117,7 @@ omarchy_leaf_platform() {
       hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh | \
       hardware/lenovo/yoga-slim7x.sh | \
       hardware/lenovo/thinkpad-t14s-camera.sh | \
+      hardware/dell/latitude-7455-camera.sh | \
       hardware/lenovo/ideapad-slim-5x.sh | \
       hardware/microsoft/surface-pro-11.sh | \
       hardware/microsoft/fix-surface-pro-11-boot.sh | \
