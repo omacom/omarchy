@@ -721,6 +721,7 @@
   "tray.title": "托盘图标",
   "tray.unknown": "未知",
   "tray.unpin": "取消固定",
+  "voice.confirmDirectory": "在 %1 中",
   "voice.error": "语音错误",
   "voice.idle": "空闲",
   "voice.listening": "聆听中",

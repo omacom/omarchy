@@ -735,6 +735,7 @@
   "tray.title": "Tálcaikonok",
   "tray.unknown": "Ismeretlen",
   "tray.unpin": "Rögzítés feloldása",
+  "voice.confirmDirectory": "%1 mappában",
   "voice.error": "Hanghiba",
   "voice.idle": "Tétlen",
   "voice.listening": "Figyel",

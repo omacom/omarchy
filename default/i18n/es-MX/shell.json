@@ -749,6 +749,7 @@
   "tray.title": "Íconos de la bandeja",
   "tray.unknown": "Desconocido",
   "tray.unpin": "Desfijar",
+  "voice.confirmDirectory": "En %1",
   "voice.error": "Error de voz",
   "voice.idle": "En espera",
   "voice.listening": "Escuchando",

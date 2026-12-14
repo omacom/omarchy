@@ -735,6 +735,7 @@
   "tray.title": "Tepsi simgeleri",
   "tray.unknown": "Bilinmiyor",
   "tray.unpin": "Sabitlemeyi kaldır",
+  "voice.confirmDirectory": "%1 içinde",
   "voice.error": "Ses Hatası",
   "voice.idle": "Boşta",
   "voice.listening": "Dinliyor",

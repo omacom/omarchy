@@ -749,6 +749,7 @@
   "tray.title": "Pictograme bară",
   "tray.unknown": "Necunoscut",
   "tray.unpin": "Anulează fixarea",
+  "voice.confirmDirectory": "În %1",
   "voice.error": "Eroare vocală",
   "voice.idle": "Inactiv",
   "voice.listening": "Ascultă",

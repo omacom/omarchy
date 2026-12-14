@@ -735,6 +735,7 @@
   "tray.title": "Systeemvakpictogrammen",
   "tray.unknown": "Onbekend",
   "tray.unpin": "Losmaken",
+  "voice.confirmDirectory": "In %1",
   "voice.error": "Spraakfout",
   "voice.idle": "Inactief",
   "voice.listening": "Luistert",

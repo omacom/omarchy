@@ -735,6 +735,7 @@
   "tray.title": "Tray-Symbole",
   "tray.unknown": "Unbekannt",
   "tray.unpin": "Lösen",
+  "voice.confirmDirectory": "In %1",
   "voice.error": "Sprachfehler",
   "voice.idle": "Bereit",
   "voice.listening": "Hört zu",

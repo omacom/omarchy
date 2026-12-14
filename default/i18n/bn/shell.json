@@ -735,6 +735,7 @@
   "tray.title": "ট্রে আইকন",
   "tray.unknown": "অজানা",
   "tray.unpin": "আনপিন করুন",
+  "voice.confirmDirectory": "%1-এর মধ্যে",
   "voice.error": "ভয়েস ত্রুটি",
   "voice.idle": "নিষ্ক্রিয়",
   "voice.listening": "শুনছে",

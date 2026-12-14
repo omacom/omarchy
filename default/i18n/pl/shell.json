@@ -763,6 +763,7 @@
   "tray.title": "Ikony zasobnika",
   "tray.unknown": "Nieznane",
   "tray.unpin": "Odepnij",
+  "voice.confirmDirectory": "W %1",
   "voice.error": "Błąd głosu",
   "voice.idle": "Bezczynny",
   "voice.listening": "Słuchanie",
