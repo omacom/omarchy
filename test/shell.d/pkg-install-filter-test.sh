@@ -25,7 +25,9 @@ fi
 # A category with a filter spec narrows the list to packages its patterns
 # match, without inventing packages the repos do not carry.
 spec_dir=$(mktemp -d)
-trap 'rm -rf "$spec_dir"' EXIT
+fake_bin=$(mktemp -d)
+fake_args_file=$(mktemp)
+trap 'rm -rf "$spec_dir" "$fake_bin" "$fake_args_file"' EXIT
 mkdir -p "$spec_dir"
 cat >"$spec_dir/terminal.json" <<'JSON'
 {
@@ -68,6 +70,29 @@ if [[ $unknown == "$full_list" ]]; then
   pass "an unknown category falls back to the full list"
 else
   fail "an unknown category falls back to the full list"
+fi
+
+# A spec's "query" pre-fills the finder, including on top of a filtered
+# list: the finder records the query a fake fzf receives, then selects
+# nothing so no install runs.
+cat >"$fake_bin/fzf" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >"$FAKE_FZF_ARGS_FILE"
+EOF
+chmod +x "$fake_bin/fzf"
+cat >"$spec_dir/terminal.json" <<'JSON'
+{
+  "patterns": ["^(alacritty|kitty|foot|ghostty|wezterm)$"],
+  "query": "wez"
+}
+JSON
+OMARCHY_PKG_FILTER_DIR="$spec_dir" FAKE_FZF_ARGS_FILE="$fake_args_file" PATH="$fake_bin:$PATH" \
+  "$pkg_install" terminal >/dev/null
+if grep -q -- '--query wez' "$fake_args_file"; then
+  pass "a spec's query pre-fills the finder on top of its filtered list"
+else
+  fail "a spec's query pre-fills the finder on top of its filtered list" \
+    "fzf received: $(cat "$fake_args_file")"
 fi
 
 pass "omarchy-pkg-install category filters"

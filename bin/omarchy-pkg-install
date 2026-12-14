@@ -35,21 +35,24 @@ full_list() {
   pacman -Slq
 }
 
-# Build the category's candidate list from its filter spec. Sets "query" as
-# a side effect so the caller can pre-fill the finder.
+# Build the category's candidate list from its filter spec. Sets "filtered"
+# and "query" for the caller and prints nothing: running this in a command
+# substitution would run it in a subshell and lose the query, so the caller
+# invokes it directly and reads the globals.
 filter_list() {
   local spec=$1
   local spec_query patterns groups group
+  filtered=
   query=
   spec_query=$(jq -r '.query // ""' "$spec")
   patterns=$(jq -r '.patterns // [] | .[]' "$spec")
   groups=$(jq -r '.groups // [] | .[]' "$spec")
   if [[ -z $patterns && -z $groups ]]; then
     query=$spec_query
-    full_list
+    filtered=$(full_list)
     return
   fi
-  {
+  filtered=$({
     if [[ -n $patterns ]]; then
       grep -E -f <(printf '%s\n' "$patterns") <(full_list) || true
     fi
@@ -58,7 +61,7 @@ filter_list() {
         [[ -n $group ]] && pacman -Sgq "$group"
       done <<<"$groups"
     fi
-  } | sort -u
+  } | sort -u)
   query=$spec_query
 }
 
@@ -66,7 +69,7 @@ list=$(full_list)
 if [[ -n $category ]]; then
   spec=${OMARCHY_PKG_FILTER_DIR:-$OMARCHY_PATH/default/omarchy/pkg-filters}/$category.json
   if [[ -r $spec ]]; then
-    filtered=$(filter_list "$spec")
+    filter_list "$spec"
     if [[ -n $filtered ]]; then
       list=$filtered
     fi
