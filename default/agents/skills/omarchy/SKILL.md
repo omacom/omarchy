@@ -199,21 +199,21 @@ The Omarchy shell (bar, notifications, plugins, idle) is configured in
 
 ### Edit User Config Directly
 
-For simple changes, edit the live path in `~/.config/`. Before editing an existing config, make a copy in a private, timestamped directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. If the backup fails, stop before editing.
+For simple changes, edit the live config in `~/.config/`. Before reading it, check that it resolves to a regular file. If it is a symlink, use its resolved target for the backup, edit, and undo so the link stays in place. Keep the backup in a private, timestamped directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. If the backup fails, stop before editing.
 
 ```bash
-# 1. Read current config
-cat ~/.config/hypr/bindings.lua
-
-# 2. Back up before changes
+# 1. Read and back up the current config
+config="$HOME/.config/hypr/bindings.lua"  # Use the resolved target if this is a symlink
 backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
-mkdir -p -- "$backup_root" &&
+[[ -f $config ]] &&
+  cat -- "$config" &&
+  mkdir -p -- "$backup_root" &&
   backup_dir=$(mktemp -d -- "$backup_root/$(date +%Y%m%d-%H%M%S).XXXXXX") &&
-  cp -- "$HOME/.config/hypr/bindings.lua" "$backup_dir/bindings.lua"
+  cp -- "$config" "$backup_dir/bindings.lua"
 
-# 3. Make changes with Edit tool
+# 2. Edit the same config path
 
-# 4. Apply changes
+# 3. Apply changes
 # - Hyprland: auto-reloads on save, but MUST validate with `hyprctl reload` and `hyprctl configerrors`
 # - Omarchy shell: shell.json and user plugin code under ~/.config/omarchy/plugins/ hot-reload on save
 # - Menus/launcher: ~/.config/omarchy/extensions/omarchy-menu.jsonc hot-reloads on save
