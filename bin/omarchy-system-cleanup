@@ -82,6 +82,9 @@ fi
 coredump_dir="${OMARCHY_CLEANUP_COREDUMP_DIR:-/var/lib/systemd/coredump}"
 snapper_config="${OMARCHY_CLEANUP_SNAPPER_CONFIG:-/etc/snapper/configs/root}"
 limine_conf="${OMARCHY_CLEANUP_LIMINE_CONF:-/boot/limine.conf}"
+boot_store="${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}"
+boot_efivars="${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}"
+loader_guid="4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 proc_cmdline="${OMARCHY_CLEANUP_PROC_CMDLINE:-/proc/cmdline}"
 journal_keep_bytes=104857600
 
@@ -139,6 +142,51 @@ collect_upgrade_backups() {
 
 booted_snapshot() {
   sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$proc_cmdline" 2>/dev/null
+}
+
+efivar_string() {
+  local file="$boot_efivars/$1-$loader_guid"
+  if [[ -r $file ]]; then
+    tail -c +5 "$file" | tr -d '\0\r\n'
+  fi
+}
+
+snapshot_from_entry() {
+  local entry=$1 match=""
+  [[ -n $entry ]] || return 0
+  if [[ -r $boot_store/entries ]]; then
+    match=$(awk -F'\t' -v e="$entry" '$1 ~ /^snapshot-[0-9]+$/ && $2 == e { sub(/^snapshot-/, "", $1); print $1; exit }' "$boot_store/entries")
+  fi
+  if [[ -n $match ]]; then
+    printf '%s\n' "$match"
+    return 0
+  fi
+  if [[ $entry =~ -snapshot-([0-9]+)\.conf$ || $entry =~ @snapshot-([0-9]+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  fi
+}
+
+protected_snapshots() {
+  local booted entry snap_num restore_journal restore_state restore_source
+  printf '0\n'
+  booted=$(booted_snapshot)
+  if [[ -n $booted ]]; then
+    printf '%s\n' "$booted"
+  fi
+  for entry in "$(efivar_string LoaderEntryOneShot)" "$(efivar_string LoaderEntryDefault)"; do
+    snap_num=$(snapshot_from_entry "$entry")
+    if [[ -n $snap_num ]]; then
+      printf '%s\n' "$snap_num"
+    fi
+  done
+  restore_journal="$boot_store/restore/journal"
+  if [[ -r $restore_journal ]]; then
+    restore_state=$(sed -n 's/^STATE=//p' "$restore_journal" | tail -1)
+    restore_source=$(sed -n 's/^SOURCE=//p' "$restore_journal" | tail -1)
+    if [[ $restore_state =~ ^(pending|swapping|swapped)$ && $restore_source =~ ^[0-9]+$ ]]; then
+      printf '%s\n' "$restore_source"
+    fi
+  fi
 }
 
 pacman_db_locked() {
@@ -517,12 +565,17 @@ clean_category() {
       echo "Snapper is not configured for root; skipping snapshots."
       return 0
     fi
-    local booted snap_list ids=() snap_id
-    booted=$(booted_snapshot)
+    local snap_list ids=() snap_id
+    local -A protected=()
+    while IFS= read -r snap_id; do
+      if [[ $snap_id =~ ^[0-9]+$ ]]; then
+        protected[$snap_id]=1
+      fi
+    done < <(protected_snapshots)
     snap_list=$(run_root snapper --csvout -c root list --disable-used-space --columns number) || return 1
     while IFS= read -r snap_id; do
       [[ $snap_id =~ ^[0-9]+$ ]] || continue
-      if [[ $snap_id == "0" ]] || [[ -n $booted && $snap_id == "$booted" ]]; then
+      if [[ -n ${protected[$snap_id]:-} ]]; then
         continue
       fi
       ids+=("$snap_id")

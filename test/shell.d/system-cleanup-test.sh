@@ -16,6 +16,8 @@ fake_db_lock="$test_tmp/db.lck"
 fake_cores="$test_tmp/coredump"
 fake_snapper_cfg="$test_tmp/snapper-root"
 fake_limine="$test_tmp/limine.conf"
+fake_boot_store="$test_tmp/boot-store"
+fake_efivars="$test_tmp/efivars"
 fake_cmdline="$test_tmp/cmdline"
 cmd_log="$test_tmp/commands.log"
 
@@ -30,6 +32,8 @@ mkdir -p \
   "$fake_home/.local/share/Trash/files" \
   "$fake_home/.local/share/Trash/info" \
   "$fake_pkg/download-abc123" \
+  "$fake_boot_store/restore" \
+  "$fake_efivars" \
   "$fake_cores"
 
 printf 'upgrade-backup-data' >"$fake_home/.local/share/omarchy.omarchy-upgrade-to-quattro.20261213012553.bak/pack"
@@ -119,7 +123,11 @@ SH
 cat >"$mock_bin/snapper" <<'SH'
 #!/bin/bash
 if [[ $* == *"list"* ]]; then
-  printf 'number\n0\n1\n2\n3\n'
+  printf '%s\n' "${OMARCHY_TEST_SNAPPER_LIST:-number
+0
+1
+2
+3}"
 else
   echo "snapper $*" >>"$OMARCHY_TEST_CMD_LOG"
 fi
@@ -148,6 +156,8 @@ run_cleanup() {
     OMARCHY_CLEANUP_COREDUMP_DIR="$fake_cores" \
     OMARCHY_CLEANUP_SNAPPER_CONFIG="$fake_snapper_cfg" \
     OMARCHY_CLEANUP_LIMINE_CONF="$fake_limine" \
+    OMARCHY_BOOT_STORE="$fake_boot_store" \
+    OMARCHY_BOOT_EFIVARS="$fake_efivars" \
     OMARCHY_CLEANUP_PROC_CMDLINE="$fake_cmdline" \
     OMARCHY_TEST_CMD_LOG="$cmd_log" \
     PATH="$mock_bin:$ROOT/bin:$PATH" \
@@ -239,4 +249,36 @@ grep -qx "limine-snapper-sync " "$cmd_log" || fail "limine backend should run li
 OMARCHY_TEST_BOOT_BACKEND=systemd-boot run_cleanup --yes snapshots >/dev/null
 grep -qx "snapper -c root delete 1 3" "$cmd_log" || fail "systemd-boot snapshots cleanup must skip 0 and booted snapshot 2" "$(cat "$cmd_log")"
 grep -qx "omarchy-boot-sync sync" "$cmd_log" || fail "systemd-boot backend should run omarchy-boot-sync sync" "$(cat "$cmd_log")"
-pass "snapshots cleanup protects snapshot 0 and the booted snapshot and syncs the boot loader"
+
+# 6. Armed systemd-boot one-shot entries (Secure Boot .conf and UKI entries) and pending restores are protected.
+write_efivar() {
+  local name=$1 value=$2
+  python3 -c '
+import sys
+path, val = sys.argv[1], sys.argv[2]
+with open(path, "wb") as f:
+    f.write(b"\x07\x00\x00\x00" + val.encode("utf-16le") + b"\x00\x00")
+' "$fake_efivars/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" "$value"
+}
+
+printf 'snapshot-12\tomarchy-test-img-snapshot-12.conf\tSnapshot 12\n' >"$fake_boot_store/entries"
+write_efivar LoaderEntryOneShot "omarchy-test-img-snapshot-12.conf"
+: >"$cmd_log"
+OMARCHY_TEST_BOOT_BACKEND=systemd-boot OMARCHY_TEST_SNAPPER_LIST=$'number\n0\n1\n2\n3\n12' run_cleanup --yes snapshots >/dev/null
+grep -qx "snapper -c root delete 1 3" "$cmd_log" || fail "armed Secure Boot snapshot 12 must not be deleted" "$(cat "$cmd_log")"
+
+# Also protect a UKI snapshot entry whose filename does not embed the snapshot number, via $STORE/entries.
+printf 'snapshot-3\tomarchy-test-img.efi\tSnapshot 3\n' >"$fake_boot_store/entries"
+write_efivar LoaderEntryOneShot "omarchy-test-img.efi"
+: >"$cmd_log"
+OMARCHY_TEST_BOOT_BACKEND=systemd-boot run_cleanup --yes snapshots >/dev/null
+grep -qx "snapper -c root delete 1" "$cmd_log" || fail "armed UKI snapshot 3 must not be deleted" "$(cat "$cmd_log")"
+rm -f "$fake_efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+
+# Also protect a snapshot staged for a pending restore.
+printf 'STATE=pending\nSOURCE=3\n' >"$fake_boot_store/restore/journal"
+: >"$cmd_log"
+OMARCHY_TEST_BOOT_BACKEND=systemd-boot run_cleanup --yes snapshots >/dev/null
+grep -qx "snapper -c root delete 1" "$cmd_log" || fail "pending restore snapshot 3 must not be deleted" "$(cat "$cmd_log")"
+rm -f "$fake_boot_store/restore/journal"
+pass "snapshots cleanup protects snapshot 0, booted, armed one-shot, and pending-restore snapshots and syncs the boot loader"
