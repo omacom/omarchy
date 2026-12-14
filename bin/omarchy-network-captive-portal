@@ -123,7 +123,7 @@ cleanup() {
     paused_corp_dns=0
     if same_tailscale_profile; then
       if ! patch_tailscale_prefs '{"CorpDNS":true,"CorpDNSSet":true}'; then
-        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 9>&-
+        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 9>&-
       fi
     fi
   fi
@@ -141,7 +141,7 @@ cleanup() {
     paused_tailscale=0
     if same_tailscale_profile; then
       if ! patch_tailscale_prefs '{"WantRunning":true,"WantRunningSet":true}'; then
-        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 9>&-
+        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.connectionRestoreFailed)" "$(omarchy-i18n tailscale.connectionRestoreHint)" 9>&-
       fi
     fi
   fi
@@ -229,12 +229,11 @@ close_portal_window() {
 
 # Nothing on the machine changes when the sign-in completes, so ask
 # NetworkManager to re-check: often while a sign-in is likely, then gently
-# until it is done. Also exit if the user closes the isolated portal window so
+# until it is done. Exit as soon as the isolated portal browser closes so
 # Tailscale is never left paused.
 wait_until_online() {
   local fast_until=$(( SECONDS + 300 ))
   local wstate=0
-  local saw_window=0
 
   # nmcli translates its answer, so read it in the C locale.
   until [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true) == "full" ]]; do
@@ -242,11 +241,8 @@ wait_until_online() {
     portal_window_state || wstate=$?
     if (( wstate == 2 )); then
       exit 1
-    elif (( wstate == 1 && saw_window )); then
+    elif (( wstate == 1 )); then
       return 1
-    fi
-    if (( launcher )) && kill -0 "$launcher" 2>/dev/null; then
-      saw_window=1
     fi
     if (( SECONDS < fast_until )); then
       sleep 2
@@ -257,10 +253,11 @@ wait_until_online() {
   return 0
 }
 
-exec 9>"$lock"
+exec 9>>"$lock"
 if flock -n 9; then
   trap cleanup EXIT
   portal_profile=$(mktemp -d "$runtime_dir/omarchy-captive-portal-profile.XXXXXX")
+  printf '%s\n' "$portal_profile" >"$lock"
 
   pause_tailscale
   open_portal_window "$portal_profile"
@@ -268,12 +265,20 @@ if flock -n 9; then
     close_portal_window
   fi
 else
-  # An earlier click is already holding the pause and watching for the
-  # sign-in, so bring the portal back up in its own clean ephemeral profile.
-  reopen_profile=$(mktemp -d "$runtime_dir/omarchy-captive-portal-profile.XXXXXX")
-  open_portal_window "$reopen_profile"
-  wait "$launcher" 2>/dev/null || true
-  if ! pgrep -f -- "--user-data-dir=$reopen_profile" >/dev/null 2>&1; then
-    rm -rf "$reopen_profile"
+  # An earlier click holds the pause and watches the browser in $existing_profile.
+  # Reusing that profile lets Chromium hand the new window to the watched browser
+  # process so closing the first window does not drop the Tailscale pause early.
+  existing_profile=""
+  IFS= read -r existing_profile <"$lock" || true
+  if [[ -n $existing_profile && -d $existing_profile ]]; then
+    open_portal_window "$existing_profile"
+    wait "$launcher" 2>/dev/null || true
+  else
+    reopen_profile=$(mktemp -d "$runtime_dir/omarchy-captive-portal-profile.XXXXXX")
+    open_portal_window "$reopen_profile"
+    wait "$launcher" 2>/dev/null || true
+    if ! pgrep -f -- "--user-data-dir=$reopen_profile" >/dev/null 2>&1; then
+      rm -rf "$reopen_profile"
+    fi
   fi
 fi

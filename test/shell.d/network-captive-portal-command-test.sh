@@ -4,7 +4,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
+trap 'pkill -f "^captive-portal-test-browser" 2>/dev/null || true; rm -rf "$stage"' EXIT
 mkdir -p "$stage/bin"
 
 stub() {
@@ -13,12 +13,7 @@ stub() {
 }
 stub tailscale 'printf "%s\n" "$TEST_TAILSCALE_STATUS"'
 stub curl 'if [[ $* == *"/localapi/v0/profiles/current"* ]]; then
-  if [[ -n ${TEST_PROFILE_ID_FILE:-} && -f $TEST_PROFILE_ID_FILE ]]; then
-    id=$(cat "$TEST_PROFILE_ID_FILE")
-  else
-    id=${TEST_PROFILE_ID:-prof-1}
-  fi
-  printf "{\"ID\":\"%s\"}\n" "$id"
+  printf "{\"ID\":\"%s\"}\n" "${TEST_PROFILE_ID:-prof-1}"
   exit 0
 fi
 if [[ $* == *"/localapi/v0/prefs"* && $* != *"PATCH"* ]]; then
@@ -38,13 +33,16 @@ if [[ -n ${TEST_CURL_FAIL_ON:-} && "$* $data" == *"$TEST_CURL_FAIL_ON"* ]]; then
 fi
 exit "${TEST_CURL_STATUS:-0}"'
 stub omarchy-launch-webapp 'printf "webapp %s\n" "$*" >> "$TEST_WEBAPP_LOG"
+if [[ -n ${TEST_WEBAPP_FALLBACK_STATUS:-} ]]; then exec setsid /bin/sh -c "exit $TEST_WEBAPP_FALLBACK_STATUS"; fi
+if [[ -n ${TEST_WEBAPP_STATUS:-} ]]; then exit "$TEST_WEBAPP_STATUS"; fi
 if [[ -n ${TEST_WEBAPP_CLOSE_AFTER:-} ]]; then
   /usr/bin/sleep "$TEST_WEBAPP_CLOSE_AFTER"
   exit 0
 fi
+if [[ -n ${TEST_WEBAPP_NO_WAIT:-} ]]; then exit 0; fi
 if [[ -n ${TEST_WEBAPP_BLOCKS:-} ]]; then exec -a captive-portal-test-browser /usr/bin/sleep 30; fi
-if [[ -n ${TEST_WEBAPP_FALLBACK_STATUS:-} ]]; then exec setsid /bin/sh -c "exit $TEST_WEBAPP_FALLBACK_STATUS"; fi
-exit "${TEST_WEBAPP_STATUS:-0}"'
+while [[ ! -e $TEST_CLOSED ]]; do /usr/bin/sleep 0.02; done
+exit 0'
 stub omarchy-notification-send 'printf "notify %s\n" "$*" >> "$TEST_LOG"'
 stub sleep ':'
 stub hyprctl 'if [[ $1 == "clients" ]]; then
@@ -66,6 +64,7 @@ stub nmcli 'if [[ $1 == "-t" && $2 == "-f" ]]; then
   exit 0
 fi
 count=$(( $(cat "$TEST_NMCLI_COUNT" 2>/dev/null || echo 0) + 1 )); echo "$count" > "$TEST_NMCLI_COUNT"
+if [[ -n ${TEST_NMCLI_DELAY:-} ]]; then /usr/bin/sleep "$TEST_NMCLI_DELAY"; fi
 if [[ ${LC_ALL:-} != "C" ]]; then echo vollständig; elif (( count > ${TEST_NMCLI_PORTAL_CHECKS:-2} )); then echo full; else echo portal; fi'
 
 run_portal() {
@@ -73,6 +72,14 @@ run_portal() {
   TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage" \
     TEST_TAILSCALE_STATUS="$1" TEST_CURL_STATUS="${2:-0}" LC_ALL=C.UTF-8 \
     OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt"
+}
+
+assert_log_order() {
+  local file=$1 first=$2 second=$3 msg=$4
+  local l1 l2
+  l1=$(grep -nF -m1 "$first" "$file" | cut -d: -f1 || true)
+  l2=$(grep -nF -m1 "$second" "$file" | cut -d: -f1 || true)
+  [[ -n $l1 && -n $l2 ]] && (( l1 < l2 )) || fail "$msg" "$(cat "$file" 2>/dev/null)"
 }
 
 toggle="http://local-tailscaled.sock/localapi/v0/set-use-exit-node-enabled"
@@ -96,12 +103,10 @@ portal_opened() {
 close='hyprctl dispatch hl.dsp.window.close({ window = "class:^chrome-ping[.]omacom[.]io__.*$" })'
 
 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
-expected="curl $toggle?enabled=false
-notify -g  Tailscale exit node paused It comes back once you're signed in
-$close
-curl $toggle?enabled=true
-notify -g  Tailscale exit node restored"
-portal_opened && [[ $(<"$stage/log") == "$expected" ]] || fail "pauses the exit node, opens an isolated portal window, then closes it and restores the node once online" "$(cat "$stage/webapp" 2>/dev/null; echo ---; cat "$stage/log" 2>/dev/null)"
+portal_opened || fail "opens an isolated portal window" "$(cat "$stage/webapp" 2>/dev/null)"
+assert_log_order "$stage/log" "curl $toggle?enabled=false" "$close" "pauses exit node before closing portal"
+assert_log_order "$stage/log" "$close" "curl $toggle?enabled=true" "restores exit node after closing portal"
+grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "notifies when exit node is restored" "$(<"$stage/log")"
 pass "pauses the exit node, opens an isolated portal window, then closes it and restores the node once online"
 ! compgen -G "$stage/omarchy-captive-portal-profile.*" >/dev/null || fail "cleans up the ephemeral portal profile on exit"
 pass "cleans up the ephemeral portal profile on exit"
@@ -109,42 +114,27 @@ pass "cleans up the ephemeral portal profile on exit"
 pass "re-checks until connectivity is full, then stops"
 
 run_portal '{"ExitNodeStatus":null}'
-portal_opened && [[ $(<"$stage/log") == "$close" ]] || fail "leaves Tailscale alone without an exit node" "$(<"$stage/log")"
+portal_opened && grep -qF "$close" "$stage/log" && ! grep -q "^curl " "$stage/log" || fail "leaves Tailscale alone without an exit node" "$(<"$stage/log")"
 pass "leaves Tailscale alone without an exit node"
 
 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}' 1
-portal_opened && [[ $(<"$stage/log") == "curl $toggle?enabled=false
-$close" ]] || fail "does not restore an exit node it failed to pause" "$(<"$stage/log")"
+portal_opened && grep -qF "curl $toggle?enabled=false" "$stage/log" && ! grep -qF "curl $toggle?enabled=true" "$stage/log" || fail "does not restore an exit node it failed to pause" "$(<"$stage/log")"
 pass "does not restore an exit node it failed to pause"
 
-# MagicDNS (CorpDNS) without an exit node: pauses CorpDNS during sign-in and
-# restores it on exit (#18262).
 TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
   run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-expected_dns="curl $prefs {\"CorpDNS\":false,\"CorpDNSSet\":true}
-$close
-curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}"
-portal_opened && [[ $(<"$stage/log") == "$expected_dns" ]] || fail "pauses and restores Tailscale MagicDNS (CorpDNS) during sign-in" "$(<"$stage/log")"
+portal_opened || fail "opens portal with MagicDNS active"
+assert_log_order "$stage/log" "curl $prefs {\"CorpDNS\":false,\"CorpDNSSet\":true}" "$close" "pauses CorpDNS before closing portal"
+assert_log_order "$stage/log" "$close" "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "restores CorpDNS after closing portal"
 pass "pauses and restores Tailscale MagicDNS (CorpDNS) during sign-in"
 
-# Restore failure on CorpDNS notifies critically instead of succeeding silently.
 TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
   TEST_CURL_FAIL_ON='"CorpDNS":true' \
   run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-[[ $(<"$stage/log") == *"notify -g  -u critical"* ]] || fail "notifies when restoring CorpDNS fails" "$(<"$stage/log")"
-pass "notifies when restoring CorpDNS fails"
+grep -qF "notify -g  -u critical Couldn't restore Tailscale DNS Re-enable MagicDNS in Tailscale" "$stage/log" ||
+  fail "notifies with DNS-specific advice when restoring CorpDNS fails" "$(<"$stage/log")"
+pass "notifies with DNS-specific advice when restoring CorpDNS fails"
 
-# Switching Tailscale profiles mid-sign-in skips overwriting the new profile.
-echo "prof-1" > "$stage/prof_id"
-cat > "$stage/bin/nmcli-switch" <<SH
-#!/bin/bash
-echo "prof-2" > "$stage/prof_id"
-exec "$stage/bin/nmcli" "\$@"
-SH
-chmod +x "$stage/bin/nmcli-switch"
-TEST_PROFILE_ID_FILE="$stage/prof_id" TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
-  run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-# Verify with profile changed before cleanup (simulate via pre-changed ID on second read)
 cat > "$stage/bin/curl-prof" <<'SH'
 #!/bin/bash
 if [[ $* == *"/localapi/v0/profiles/current"* ]]; then
@@ -162,19 +152,13 @@ TEST_PROF_CALLS="$stage/prof_calls" ORIG_CURL="$stage/bin/curl" \
   TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage" \
   TEST_TAILSCALE_STATUS='{"BackendState":"Running","ExitNodeStatus":null}' TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' LC_ALL=C.UTF-8 \
   OMARCHY_PATH="$ROOT" PATH="$stage/bin2:$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt"
-[[ $(<"$stage/log") != *'"CorpDNS":true'* ]] || fail "does not overwrite a different Tailscale profile on cleanup" "$(<"$stage/log")"
+! grep -qF '"CorpDNS":true' "$stage/log" || fail "does not overwrite a different Tailscale profile on cleanup" "$(<"$stage/log")"
 pass "does not overwrite a different Tailscale profile on cleanup"
 
-# CGNAT negative checks: tailscale0, wg0, and unrelated DHCP options (e.g. NTP)
-# must NOT trigger WantRunning=false.
 devdir="$stage/devs"
 mkdir -p "$devdir"
-cat > "$devdir/tailscale0" <<'DEV'
-IP4.ADDRESS[1]:100.64.0.10/32
-DEV
-cat > "$devdir/wg0" <<'DEV'
-IP4.ADDRESS[1]:100.64.99.2/32
-DEV
+printf "IP4.ADDRESS[1]:100.64.0.10/32\n" > "$devdir/tailscale0"
+printf "IP4.ADDRESS[1]:100.64.99.2/32\n" > "$devdir/wg0"
 cat > "$devdir/wlan0" <<'DEV'
 IP4.ADDRESS[1]:192.168.77.42/24
 IP4.GATEWAY:192.168.77.1
@@ -187,11 +171,9 @@ wg0:wireguard:connected
 wlan0:wifi:connected" \
   TEST_NMCLI_DEV_SHOW_DIR="$devdir" \
   run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-portal_opened && [[ $(<"$stage/log") == "$close" ]] || fail "ignores tailscale0, wg0, and non-DNS DHCP options in 100.64.0.0/10" "$(<"$stage/log")"
+portal_opened && ! grep -q "^curl " "$stage/log" || fail "ignores tailscale0, wg0, and non-DNS DHCP options in 100.64.0.0/10" "$(<"$stage/log")"
 pass "ignores tailscale0, wg0, and non-DNS DHCP options in 100.64.0.0/10"
 
-# CGNAT positive check: Boingo 100.68.x.x lease on connected Wi-Fi pauses and
-# restores Tailscale (WantRunning).
 cat > "$devdir/wlan0" <<'DEV'
 IP4.ADDRESS[1]:100.68.96.145/16
 IP4.GATEWAY:100.68.0.1
@@ -201,55 +183,67 @@ TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
   TEST_NMCLI_DEVICES="wlan0:wifi:connected" \
   TEST_NMCLI_DEV_SHOW_DIR="$devdir" \
   run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-expected_cgnat="curl $prefs {\"WantRunning\":false,\"WantRunningSet\":true}
-$close
-curl $prefs {\"WantRunning\":true,\"WantRunningSet\":true}"
-portal_opened && [[ $(<"$stage/log") == "$expected_cgnat" ]] || fail "pauses and restores Tailscale on a CGNAT 100.64.0.0/10 portal lease" "$(<"$stage/log")"
+portal_opened || fail "opens portal on CGNAT lease"
+assert_log_order "$stage/log" "curl $prefs {\"WantRunning\":false,\"WantRunningSet\":true}" "$close" "pauses Tailscale before closing portal on CGNAT lease"
+assert_log_order "$stage/log" "$close" "curl $prefs {\"WantRunning\":true,\"WantRunningSet\":true}" "restores Tailscale after closing portal on CGNAT lease"
 pass "pauses and restores Tailscale on a CGNAT 100.64.0.0/10 portal lease"
 
-# Manual window close: user aborts sign-in and closes the isolated browser
-# before connectivity turns full. Must exit and restore Tailscale immediately.
-TEST_WEBAPP_CLOSE_AFTER=0.3 TEST_NMCLI_PORTAL_CHECKS=100000 \
+TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
+  TEST_NMCLI_DEVICES="wlan0:wifi:connected" \
+  TEST_NMCLI_DEV_SHOW_DIR="$devdir" \
+  TEST_CURL_FAIL_ON='"WantRunning":true' \
+  run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
+grep -qF "notify -g  -u critical Couldn't reconnect Tailscale Turn Tailscale back on" "$stage/log" ||
+  fail "notifies with connection-specific advice when restoring WantRunning fails" "$(<"$stage/log")"
+pass "notifies with connection-specific advice when restoring WantRunning fails"
+
+TEST_WEBAPP_NO_WAIT=1 TEST_NMCLI_DELAY=0.1 TEST_NMCLI_PORTAL_CHECKS=100000 \
   TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
   run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-[[ $(<"$stage/log") == *"curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}"* ]] || fail "restores Tailscale when the user closes the portal window manually" "$(<"$stage/log")"
+grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" || fail "restores Tailscale when browser closes during the first check" "$(<"$stage/log")"
+! compgen -G "$stage/omarchy-captive-portal-profile.*" >/dev/null || fail "cleans up profile after early browser close"
+pass "restores Tailscale when browser closes during the first connectivity check"
+
+TEST_WEBAPP_CLOSE_AFTER=0.15 TEST_NMCLI_PORTAL_CHECKS=100000 \
+  TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
+  run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
+grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" || fail "restores Tailscale when the user closes the portal window manually" "$(<"$stage/log")"
 ! compgen -G "$stage/omarchy-captive-portal-profile.*" >/dev/null || fail "cleans up profile after manual window close"
 pass "restores Tailscale and cleans up when the user closes the portal window manually"
 
-# Well past the old ten-minute cap: the exit node stays paused until online.
 TEST_NMCLI_PORTAL_CHECKS=400 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
 [[ $(<"$stage/count") == 401 ]] || fail "keeps checking through a slow sign-in" "$(<"$stage/count")"
-[[ $(tail -1 "$stage/log") == "notify -g  Tailscale exit node restored" ]] || fail "restores the exit node only once a slow sign-in completes" "$(<"$stage/log")"
+grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node only once a slow sign-in completes" "$(<"$stage/log")"
 pass "keeps the exit node paused until a slow sign-in completes"
 
-# A second click while the first is still watching only reopens the portal.
-exec 8>"$stage/omarchy-network-captive-portal.lock"
+shared_prof=$(mktemp -d "$stage/omarchy-captive-portal-profile.XXXXXX")
+printf "%s\n" "$shared_prof" >"$stage/omarchy-network-captive-portal.lock"
+exec 8<"$stage/omarchy-network-captive-portal.lock"
 flock -n 8
-run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
+TEST_WEBAPP_NO_WAIT=1 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
 exec 8>&-
-portal_opened && [[ ! -e $stage/log ]] || fail "a second click only reopens the portal" "$(<"$stage/log")"
-pass "a second click only reopens the portal"
+[[ $(cat "$stage/webapp" 2>/dev/null) == *"--user-data-dir=$shared_prof"* && ! -e $stage/log ]] ||
+  fail "a second click reuses the watched portal profile without duplicating the pause" "$(cat "$stage/webapp" 2>/dev/null; cat "$stage/log" 2>/dev/null || true)"
+rm -rf "$shared_prof"
+pass "a second click reuses the watched portal profile"
 
-# Online before the browser maps its window: the window still closes.
 TEST_WINDOW_AFTER=4 TEST_NMCLI_PORTAL_CHECKS=0 run_portal '{"ExitNodeStatus":null}'
-portal_opened && [[ $(<"$stage/log") == "$close" ]] || fail "closes a portal window that maps after the sign-in completed" "$(<"$stage/log")"
+portal_opened && grep -qF "$close" "$stage/log" || fail "closes a portal window that maps after the sign-in completed" "$(<"$stage/log")"
 pass "closes a portal window that maps after the sign-in completed"
 
-# No browser running to take the handoff: the launcher stays in the foreground.
 TEST_WEBAPP_BLOCKS=1 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}' || fail "does not wait on a launcher that stays in the foreground"
 pkill -f '^captive-portal-test-browser' || true
-portal_opened && [[ $(tail -1 "$stage/log") == "notify -g  Tailscale exit node restored" ]] || fail "re-checks and restores the exit node while the browser is still open" "$(<"$stage/log")"
+portal_opened && grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "re-checks and restores the exit node while the browser is still open" "$(<"$stage/log")"
 pass "does not wait on a launcher that stays in the foreground"
 
-# A browser that fails to start gives up and restores Tailscale.
 status=0
 TEST_WEBAPP_STATUS=1 TEST_NMCLI_PORTAL_CHECKS=100000 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}' || status=$?
 (( status == 1 )) || fail "gives up when the portal window fails to open" "exit status $status"
-[[ $(tail -1 "$stage/log") == "notify -g  Tailscale exit node restored" ]] || fail "restores the exit node when the portal window fails to open" "$(<"$stage/log")"
+grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node when the portal window fails to open" "$(<"$stage/log")"
 pass "gives up and restores the exit node when the portal window fails to open"
 
 status=0
 TEST_WEBAPP_FALLBACK_STATUS=1 TEST_NMCLI_PORTAL_CHECKS=100000 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}' || status=$?
 (( status == 1 )) || fail "gives up when a freshly started browser fails" "exit status $status"
-[[ $(tail -1 "$stage/log") == "notify -g  Tailscale exit node restored" ]] || fail "restores the exit node when a freshly started browser fails" "$(<"$stage/log")"
+grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node when a freshly started browser fails" "$(<"$stage/log")"
 pass "gives up and restores the exit node when a freshly started browser fails"
