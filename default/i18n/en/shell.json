@@ -1,4 +1,32 @@
 {
+  "activeAgents.awake": "Awake",
+  "activeAgents.awakeNote": "Sleep is on hold while an agent is working",
+  "activeAgents.done": {
+    "one": "%1 done",
+    "other": "%1 done"
+  },
+  "activeAgents.empty": "No active agents",
+  "activeAgents.hours": "%1h %2m",
+  "activeAgents.idle": {
+    "one": "%1 idle",
+    "other": "%1 idle"
+  },
+  "activeAgents.keepingAwake": "Keeping awake",
+  "activeAgents.minutes": "%1m",
+  "activeAgents.seconds": "%1s",
+  "activeAgents.sectionDone": "DONE",
+  "activeAgents.sectionIdle": "IDLE",
+  "activeAgents.sectionWaiting": "NEEDS YOU",
+  "activeAgents.sectionWorking": "WORKING",
+  "activeAgents.title": "Active Agents",
+  "activeAgents.waiting": {
+    "one": "%1 waiting",
+    "other": "%1 waiting"
+  },
+  "activeAgents.working": {
+    "one": "%1 working",
+    "other": "%1 working"
+  },
   "agents.addKinds": "Subscription, per use, or local",
   "agents.addTitle": "Add an agent",
   "agents.blockNetworkModel": "USE A NETWORK MODEL",

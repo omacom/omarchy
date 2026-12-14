@@ -19,6 +19,9 @@
       "centerBegin": [
         {
           "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.active-agents"
         }
       ],
       "center": [

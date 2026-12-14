@@ -1,0 +1,893 @@
+#!/usr/bin/python3
+# omarchy:summary=Report, inspect, and focus live coding agent sessions
+# omarchy:subcommand=report --agent <id> --state <idle|working|blocked> [options] — Record an agent's live state
+# omarchy:subcommand=clear [--id <id>|--pid <pid>] — Remove a live agent session record
+# omarchy:subcommand=focus <id> — Focus the window or pane running an agent session
+# omarchy:subcommand=list [--json] — List currently active agent sessions
+# omarchy:hidden=true
+"""Live coding-agent session state registry for Omarchy.
+
+Agent hooks and extensions call `omarchy-agent-state report` on turn start,
+permission wait, turn end, and session exit. Records live as atomic JSON files
+under `$XDG_RUNTIME_DIR/omarchy/agents/` so the Omarchy shell's
+`omarchy.agent-activity` service can watch them with inotify + pidfd, hold a
+logind sleep inhibitor while any agent is working, and jump straight back to
+the agent's terminal window, tmux pane, or Herdr pane.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+VALID_STATES = ("idle", "working", "blocked", "done")
+SHELL_WRAPPER_NAMES = {"sh", "dash", "bash", "zsh", "fish", "env", "python3", "python"}
+AGENT_LABELS = {
+  "agy": "Antigravity",
+  "amp": "Amp",
+  "claude": "Claude Code",
+  "codex": "Codex",
+  "copilot": "Copilot",
+  "crush": "Crush",
+  "cursor": "Cursor",
+  "cursor-agent": "Cursor",
+  "devin": "Devin",
+  "dsh": "DeepSeek",
+  "freebuff": "Freebuff",
+  "grok": "Grok",
+  "hermes": "Hermes",
+  "kilo": "Kilo",
+  "kimi": "Kimi",
+  "mcode": "MiniMax",
+  "muse": "Muse",
+  "omp": "Oh My Pi",
+  "openclaw": "OpenClaw",
+  "opencode": "OpenCode",
+  "ori": "Ori",
+  "pi": "Pi",
+  "qwen": "Qwen",
+}
+
+
+def state_dir() -> Path:
+  override = os.environ.get("OMARCHY_AGENT_STATE_DIR", "").strip()
+  if override:
+    return Path(override)
+  runtime = os.environ.get("XDG_RUNTIME_DIR", "").strip() or "/tmp"
+  return Path(runtime) / "omarchy" / "agents"
+
+
+def canonical_agent(agent: str) -> str:
+  value = (agent or "").strip().lower()
+  aliases = {
+    "antigravity": "agy",
+    "antigravity-cli": "agy",
+    "antigravity_cli": "agy",
+    "claude-code": "claude",
+    "cursor-agent": "cursor",
+    "kimi-code": "kimi",
+  }
+  return aliases.get(value, value or "agent")
+
+
+def safe_record_stem(raw_id: str) -> str:
+  cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_id).strip("._-")
+  if not cleaned or len(cleaned) > 96 or cleaned != raw_id:
+    digest = hashlib.sha256(raw_id.encode("utf-8")).hexdigest()[:16]
+    prefix = (cleaned[:48] or "session")
+    return f"{prefix}-{digest}"
+  return cleaned
+
+
+def pid_alive(pid: int) -> bool:
+  if pid <= 1:
+    return False
+  try:
+    os.kill(pid, 0)
+  except ProcessLookupError:
+    return False
+  except PermissionError:
+    return True
+  # Treat zombie processes as exited so pidfd/list never keep dead children alive.
+  try:
+    stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="ignore")
+    rparen = stat.rfind(")")
+    if rparen != -1:
+      fields = stat[rparen + 2 :].split()
+      if fields and fields[0] == "Z":
+        return False
+  except OSError:
+    return False
+  return True
+
+
+def proc_parent_and_comm(pid: int) -> tuple[int, str] | None:
+  try:
+    stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="ignore")
+  except OSError:
+    return None
+  lparen = stat.find("(")
+  rparen = stat.rfind(")")
+  if lparen == -1 or rparen == -1 or rparen <= lparen:
+    return None
+  comm = stat[lparen + 1 : rparen]
+  rest = stat[rparen + 2 :].split()
+  if len(rest) < 2:
+    return None
+  try:
+    ppid = int(rest[1])
+  except ValueError:
+    return None
+  return ppid, comm
+
+
+def proc_cmdline(pid: int) -> str:
+  try:
+    raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+  except OSError:
+    return ""
+  return raw.replace(b"\x00", b" ").decode("utf-8", errors="ignore")
+
+
+def ancestor_pids(start_pid: int, limit: int = 32) -> list[int]:
+  chain: list[int] = []
+  seen: set[int] = set()
+  current = start_pid
+  while current > 1 and current not in seen and len(chain) < limit:
+    seen.add(current)
+    chain.append(current)
+    info = proc_parent_and_comm(current)
+    if not info:
+      break
+    current = info[0]
+  return chain
+
+
+def infer_agent_pid() -> int:
+  """Walk up past short-lived hook wrapper shells to find the owning agent PID."""
+  current = os.getppid()
+  seen: set[int] = set()
+  fallback = current
+  while current > 1 and current not in seen:
+    seen.add(current)
+    info = proc_parent_and_comm(current)
+    if not info:
+      break
+    ppid, comm = info
+    cmdline = proc_cmdline(current)
+    is_hook_wrapper = (
+      comm in SHELL_WRAPPER_NAMES
+      and (
+        "omarchy-agent-state" in cmdline
+        or "omarchy-agent-hook" in cmdline
+        or " -c " in f" {cmdline} "
+      )
+    )
+    if not is_hook_wrapper:
+      return current
+    fallback = ppid if ppid > 1 else current
+    current = ppid
+  return fallback
+
+
+def hyprctl_base() -> list[str]:
+  if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+    return ["hyprctl"]
+  return ["hyprctl", "--instance", "0"]
+
+
+def hyprland_active_window() -> str:
+  try:
+    proc = subprocess.run(
+      hyprctl_base() + ["-j", "activewindow"],
+      capture_output=True,
+      text=True,
+      timeout=1.0,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return ""
+  if proc.returncode != 0 or not proc.stdout.strip():
+    return ""
+  try:
+    parsed = json.loads(proc.stdout)
+  except json.JSONDecodeError:
+    return ""
+  return str(parsed.get("address") or "") if isinstance(parsed, dict) else ""
+
+
+def hyprland_clients() -> list[dict[str, Any]]:
+  try:
+    proc = subprocess.run(
+      hyprctl_base() + ["-j", "clients"],
+      capture_output=True,
+      text=True,
+      timeout=1.5,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return []
+  if proc.returncode != 0 or not proc.stdout.strip():
+    return []
+  try:
+    parsed = json.loads(proc.stdout)
+  except json.JSONDecodeError:
+    return []
+  return parsed if isinstance(parsed, list) else []
+
+
+def clean_window_title(raw: str, agent: str) -> str:
+  text = (raw or "").strip()
+  if not text:
+    return ""
+  # Strip leading Claude/spinner glyphs (✳, Braille spinners, bullets).
+  text = re.sub(r"^[\u2800-\u28ff✳✦•·●○◉▸▹▹\s]+", "", text).strip()
+  lower = text.lower()
+  if lower in ("foot", "ghostty", "kitty", "alacritty", "bash", "zsh", "fish", "tmux", "herdr", agent, "claude", "codex", "agy", "pi", "opencode"):
+    return ""
+  if "@" in text and ":" in text and "~" in text:
+    # Default shell prompt title like `user@host:~/project` adds no information past cwd.
+    return ""
+  return text
+
+
+def resolve_hyprland_window(pid: int) -> dict[str, Any] | None:
+  clients = hyprland_clients()
+  if not clients:
+    return None
+  by_pid: dict[int, dict[str, Any]] = {}
+  for client in clients:
+    cpid = client.get("pid")
+    addr = client.get("address")
+    if isinstance(cpid, int) and isinstance(addr, str) and addr:
+      by_pid[cpid] = client
+  for anc in ancestor_pids(pid):
+    client = by_pid.get(anc)
+    if client:
+      return {
+        "kind": "hyprland",
+        "window": client["address"],
+        "windowClass": client.get("class") or "",
+        "windowTitle": client.get("title") or "",
+      }
+  return None
+
+
+def resolve_target(pid: int, existing: dict[str, Any] | None = None) -> dict[str, Any] | None:
+  herdr_pane = os.environ.get("HERDR_PANE_ID", "").strip()
+  if os.environ.get("HERDR_ENV") == "1" and herdr_pane:
+    target: dict[str, Any] = {
+      "kind": "herdr",
+      "paneId": herdr_pane,
+    }
+    sock = os.environ.get("HERDR_SOCKET_PATH", "").strip()
+    if sock:
+      target["socket"] = sock
+    ws = os.environ.get("HERDR_WORKSPACE_ID", "").strip()
+    if ws:
+      target["workspaceId"] = ws
+    tab = os.environ.get("HERDR_TAB_ID", "").strip()
+    if tab:
+      target["tabId"] = tab
+    return target
+
+  tmux_pane = os.environ.get("TMUX_PANE", "").strip()
+  tmux_env = os.environ.get("TMUX", "").strip()
+  if tmux_pane and tmux_env:
+    socket_path = tmux_env.split(",", 1)[0]
+    target = {
+      "kind": "tmux",
+      "pane": tmux_pane,
+      "socket": socket_path,
+    }
+    if existing and isinstance(existing.get("target"), dict) and existing["target"].get("window"):
+      target["window"] = existing["target"]["window"]
+    return target
+
+  if existing and isinstance(existing.get("target"), dict) and existing["target"].get("window"):
+    if existing.get("title"):
+      return existing["target"]
+    refreshed = resolve_hyprland_window(pid)
+    return refreshed or existing["target"]
+
+  return resolve_hyprland_window(pid)
+
+
+def read_stdin_payload() -> dict[str, Any]:
+  if sys.stdin is None or sys.stdin.isatty():
+    return {}
+  try:
+    raw = sys.stdin.read()
+  except OSError:
+    return {}
+  if not raw.strip():
+    return {}
+  try:
+    parsed = json.loads(raw)
+  except json.JSONDecodeError:
+    return {}
+  return parsed if isinstance(parsed, dict) else {}
+
+
+def first_str(data: dict[str, Any], *keys: str) -> str:
+  for key in keys:
+    value = data.get(key)
+    if isinstance(value, str) and value.strip():
+      return value.strip()
+  return ""
+
+
+def interpret_hook_state(
+  explicit_state: str,
+  stdin_format: str,
+  payload: dict[str, Any],
+) -> tuple[str | None, bool]:
+  """Return (state_or_None, should_clear). None + False means ignore this event."""
+  if payload.get("agent_id"):
+    # Claude Code subagent hooks share the parent terminal; let the parent session
+    # own live status so subagent finishes do not prematurely mark it idle.
+    return None, False
+
+  event = first_str(payload, "hook_event_name", "hookEventName", "event", "type")
+  notif_type = first_str(payload, "notification_type", "notificationType")
+
+  if explicit_state == "auto":
+    lowered = event.lower()
+    if lowered in ("sessionend", "session_end", "session_shutdown"):
+      return None, True
+    if lowered in ("sessionstart", "session_start", "stop", "afteragent", "after_agent", "postinvocation"):
+      return "idle", False
+    if lowered in (
+      "userpromptsubmit",
+      "user_prompt_submit",
+      "beforesubmitprompt",
+      "beforeagent",
+      "before_agent",
+      "pretooluse",
+      "pre_tool_use",
+      "preinvocation",
+      "posttooluse",
+      "post_tool_use",
+    ):
+      return "working", False
+    if lowered == "notification":
+      if notif_type in ("permission_prompt", "elicitation_dialog"):
+        return "blocked", False
+      if notif_type == "idle_prompt":
+        return "idle", False
+      return None, False
+    return None, False
+
+  if explicit_state == "clear":
+    return None, True
+
+  if explicit_state == "notification":
+    if notif_type in ("permission_prompt", "elicitation_dialog"):
+      return "blocked", False
+    if notif_type == "idle_prompt":
+      return "idle", False
+    if not notif_type and stdin_format not in ("claude",):
+      return "blocked", False
+    return None, False
+
+  if explicit_state in VALID_STATES:
+    return explicit_state, False
+
+  return None, False
+
+
+def read_record(path: Path) -> dict[str, Any] | None:
+  try:
+    data = json.loads(path.read_text(encoding="utf-8"))
+  except (OSError, json.JSONDecodeError):
+    return None
+  return data if isinstance(data, dict) else None
+
+
+def write_record_atomic(directory: Path, stem: str, record: dict[str, Any]) -> None:
+  directory.mkdir(parents=True, exist_ok=True)
+  target = directory / f"{stem}.json"
+  fd, tmp_name = tempfile.mkstemp(prefix=f".{stem}.", suffix=".tmp", dir=str(directory))
+  try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+      json.dump(record, handle, separators=(",", ":"), sort_keys=True)
+      handle.write("\n")
+    os.replace(tmp_name, target)
+  except BaseException:
+    try:
+      os.unlink(tmp_name)
+    except OSError:
+      pass
+    raise
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+  payload = read_stdin_payload() if args.read_stdin else {}
+  state, should_clear = interpret_hook_state(args.state, args.stdin_format, payload)
+
+  agent = canonical_agent(args.agent)
+  pid = args.pid if args.pid and args.pid > 1 else infer_agent_pid()
+
+  raw_session_id = (
+    (args.id or "").strip()
+    or first_str(payload, "session_id", "sessionId", "conversationId", "conversation_id")
+  )
+  record_id = f"{agent}:{raw_session_id}" if raw_session_id else f"{agent}:pid-{pid}"
+  stem = safe_record_stem(record_id)
+  directory = state_dir()
+  record_path = directory / f"{stem}.json"
+
+  if should_clear:
+    try:
+      record_path.unlink()
+    except FileNotFoundError:
+      pass
+    return 0
+
+  if state is None:
+    return 0
+
+  existing = read_record(record_path)
+  if existing and isinstance(existing.get("pid"), int) and pid_alive(existing["pid"]) and not args.pid:
+    # Keep the original agent PID if it is still alive and the hook didn't specify one.
+    pid = existing["pid"]
+
+  cwd = (
+    (args.cwd or "").strip()
+    or first_str(payload, "cwd", "working_directory", "workingDirectory")
+    or (existing.get("cwd") if existing else "")
+    or os.getcwd()
+  )
+  target = resolve_target(pid, existing)
+  # Finishing a working/blocked turn becomes `done` unless you're already
+  # focused on that standalone terminal window, so background completions stand
+  # out until you jump to them or start the next prompt.
+  if state == "idle" and existing and existing.get("state") in ("working", "blocked"):
+    already_focused = False
+    if isinstance(target, dict) and target.get("kind") == "hyprland" and target.get("window"):
+      active_addr = hyprland_active_window().lower().removeprefix("0x")
+      target_addr = str(target["window"]).lower().removeprefix("0x")
+      already_focused = bool(active_addr and active_addr == target_addr)
+    if not already_focused:
+      state = "done"
+
+  window_title = clean_window_title(str((target or {}).get("windowTitle") or ""), agent)
+  title = (args.title or "").strip() or window_title or (existing.get("title") if existing else "") or ""
+  message = (args.message or "").strip() or first_str(payload, "message")
+  if state != "blocked":
+    message = ""
+
+  now = time.time()
+  started_at = existing.get("startedAt", now) if existing else now
+  state_changed_at = (
+    existing.get("stateChangedAt", now)
+    if existing and existing.get("state") == state
+    else now
+  )
+
+  record: dict[str, Any] = {
+    "id": stem,
+    "sessionId": raw_session_id,
+    "agent": agent,
+    "name": AGENT_LABELS.get(agent, agent.capitalize()),
+    "state": state,
+    "pid": pid,
+    "cwd": cwd,
+    "project": Path(cwd).name if cwd else "",
+    "title": title,
+    "message": message,
+    "target": target,
+    "startedAt": started_at,
+    "stateChangedAt": state_changed_at,
+    "updatedAt": now,
+  }
+  write_record_atomic(directory, stem, record)
+  return 0
+
+
+def cmd_clear(args: argparse.Namespace) -> int:
+  payload = read_stdin_payload() if args.read_stdin else {}
+  directory = state_dir()
+  if not directory.is_dir():
+    return 0
+
+  raw_id = (
+    (args.id or "").strip()
+    or first_str(payload, "session_id", "sessionId", "conversationId", "conversation_id")
+  )
+  if raw_id:
+    candidates = [safe_record_stem(raw_id)]
+    if args.agent:
+      candidates.append(safe_record_stem(f"{canonical_agent(args.agent)}:{raw_id}"))
+    for stem in candidates:
+      try:
+        (directory / f"{stem}.json").unlink()
+      except FileNotFoundError:
+        pass
+    return 0
+
+  pid = args.pid if args.pid and args.pid > 1 else infer_agent_pid()
+  for path in directory.glob("*.json"):
+    rec = read_record(path)
+    if rec and rec.get("pid") == pid:
+      try:
+        path.unlink()
+      except FileNotFoundError:
+        pass
+  return 0
+
+
+def load_live_sessions(prune: bool = True) -> list[dict[str, Any]]:
+  directory = state_dir()
+  if not directory.is_dir():
+    return []
+
+  sessions: list[dict[str, Any]] = []
+  for path in sorted(directory.glob("*.json")):
+    rec = read_record(path)
+    if not rec:
+      continue
+    pid = rec.get("pid")
+    if isinstance(pid, int) and pid > 1 and not pid_alive(pid):
+      if prune:
+        try:
+          path.unlink()
+        except OSError:
+          pass
+      continue
+    sessions.append(rec)
+
+  order = {"blocked": 0, "working": 1, "done": 2, "idle": 3}
+  sessions.sort(
+    key=lambda item: (
+      order.get(str(item.get("state", "idle")), 4),
+      -(float(item.get("stateChangedAt") or item.get("updatedAt") or 0)),
+    )
+  )
+  return sessions
+
+
+def focus_hyprland_window(address: str) -> bool:
+  if not address:
+    return False
+  escaped = address.replace("\\", "\\\\").replace('"', '\\"')
+  lua_cmd = f'hl.dsp.focus({{ window = "address:{escaped}" }})'
+  base = hyprctl_base()
+  try:
+    proc = subprocess.run(
+      base + ["dispatch", lua_cmd],
+      capture_output=True,
+      text=True,
+      timeout=2.0,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return False
+  output = (proc.stdout + proc.stderr).strip().lower()
+  if proc.returncode == 0 and "invalid" not in output and "error" not in output:
+    return True
+  try:
+    fallback = subprocess.run(
+      base + ["dispatch", "focuswindow", f"address:{address}"],
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      timeout=2.0,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return False
+  return fallback.returncode == 0
+
+
+def focus_hyprland_class(*classes: str) -> bool:
+  clients = hyprland_clients()
+  wanted = {c.lower() for c in classes if c}
+  matches = [
+    c for c in clients
+    if str(c.get("class") or "").lower() in wanted and c.get("address")
+  ]
+  if not matches:
+    return False
+  matches.sort(key=lambda c: int(c.get("focusHistoryID", 999999)))
+  return focus_hyprland_window(str(matches[0]["address"]))
+
+
+def focus_tmux_target(target: dict[str, Any]) -> bool:
+  pane = str(target.get("pane") or "").strip()
+  sock = str(target.get("socket") or "").strip()
+  if not pane:
+    return False
+  base = ["tmux"] + (["-S", sock] if sock else [])
+
+  session_proc = subprocess.run(
+    base + ["display-message", "-p", "-t", pane, "#{session_name}"],
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  session_name = session_proc.stdout.strip()
+
+  clients_proc = subprocess.run(
+    base + ["list-clients", "-F", "#{client_pid}\t#{session_name}\t#{client_tty}\t#{client_activity}"],
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+
+  candidates: list[tuple[int, int, int, str]] = []
+  for line in clients_proc.stdout.splitlines():
+    parts = line.split("\t")
+    if len(parts) < 4:
+      continue
+    try:
+      cpid = int(parts[0])
+      activity = int(parts[3]) if parts[3].isdigit() else 0
+    except ValueError:
+      continue
+    same_session = 1 if (session_name and parts[1] == session_name) else 0
+    candidates.append((same_session, activity, cpid, parts[2]))
+
+  candidates.sort(reverse=True)
+  chosen_pid = candidates[0][2] if candidates else 0
+  chosen_tty = candidates[0][3] if candidates else ""
+
+  if chosen_tty:
+    subprocess.run(
+      base + ["switch-client", "-c", chosen_tty, "-t", pane],
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      check=False,
+    )
+  subprocess.run(base + ["select-window", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+  subprocess.run(base + ["select-pane", "-t", pane], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+  if chosen_pid > 1:
+    win = resolve_hyprland_window(chosen_pid)
+    if win and win.get("window"):
+      return focus_hyprland_window(str(win["window"]))
+
+  if target.get("window"):
+    return focus_hyprland_window(str(target["window"]))
+  return True
+
+
+def herdr_socket_call(socket_path: str, method: str, params: dict[str, Any]) -> bool:
+  if not socket_path or not os.path.exists(socket_path):
+    return False
+  req = json.dumps({"id": f"omarchy-focus:{time.time_ns()}", "method": method, "params": params}) + "\n"
+  try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+      sock.settimeout(0.5)
+      sock.connect(socket_path)
+      sock.sendall(req.encode("utf-8"))
+      raw = sock.recv(4096).decode("utf-8", errors="ignore").strip()
+    if raw:
+      parsed = json.loads(raw.splitlines()[0])
+      if isinstance(parsed, dict) and parsed.get("error"):
+        return False
+    return True
+  except (OSError, json.JSONDecodeError):
+    return False
+
+
+def find_herdr_client_window() -> str:
+  """Find the Hyprland window hosting an attached Herdr client (even inside a plain terminal)."""
+  clients = hyprland_clients()
+  if not clients:
+    return ""
+  by_pid: dict[int, dict[str, Any]] = {}
+  for client in clients:
+    cpid = client.get("pid")
+    addr = client.get("address")
+    if isinstance(cpid, int) and isinstance(addr, str) and addr:
+      by_pid[cpid] = client
+
+  uid = os.getuid()
+  matched_clients: list[dict[str, Any]] = []
+  seen_addresses: set[str] = set()
+  for entry in Path("/proc").iterdir():
+    if not entry.name.isdigit():
+      continue
+    pid = int(entry.name)
+    try:
+      if entry.stat().st_uid != uid:
+        continue
+    except OSError:
+      continue
+    info = proc_parent_and_comm(pid)
+    if not info:
+      continue
+    _, comm = info
+    if comm not in ("herdr", "herdr-app"):
+      continue
+    cmdline = proc_cmdline(pid)
+    if comm == "herdr" and (" server" in cmdline or "remote-client-bridge" in cmdline or " agent " in cmdline):
+      continue
+    for anc in ancestor_pids(pid):
+      client = by_pid.get(anc)
+      if client and client["address"] not in seen_addresses:
+        seen_addresses.add(client["address"])
+        matched_clients.append(client)
+        break
+
+  if matched_clients:
+    matched_clients.sort(key=lambda c: int(c.get("focusHistoryID", 999999)))
+    return str(matched_clients[0]["address"])
+  return ""
+
+
+def focus_herdr_target(target: dict[str, Any]) -> bool:
+  pane_id = str(target.get("paneId") or "").strip()
+  if not pane_id:
+    return False
+  sock = str(target.get("socket") or "").strip()
+  if not sock:
+    cfg = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    sock = str(Path(cfg) / "herdr" / "herdr.sock")
+
+  ws_id = str(target.get("workspaceId") or "").strip()
+  tab_id = str(target.get("tabId") or "").strip()
+  focused_pane = False
+  if os.path.exists(sock):
+    if ws_id:
+      herdr_socket_call(sock, "workspace.focus", {"workspace_id": ws_id})
+    if tab_id:
+      herdr_socket_call(sock, "tab.focus", {"tab_id": tab_id})
+    focused_pane = herdr_socket_call(sock, "pane.focus", {"pane_id": pane_id})
+
+  if not focused_pane:
+    env = os.environ.copy()
+    if sock:
+      env["HERDR_SOCKET_PATH"] = sock
+    subprocess.run(
+      ["herdr", "agent", "focus", pane_id],
+      env=env,
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      check=False,
+    )
+
+  addr = find_herdr_client_window()
+  if addr:
+    return focus_hyprland_window(addr)
+  return focus_hyprland_class("org.omarchy.herdr", "herdr", "herdr-app", "dev.herdr.app")
+
+
+def acknowledge_done(match: dict[str, Any]) -> None:
+  if match.get("state") != "done":
+    return
+  stem = str(match.get("id") or "").strip()
+  if not stem:
+    return
+  now = time.time()
+  updated = dict(match)
+  updated["state"] = "idle"
+  updated["stateChangedAt"] = now
+  updated["updatedAt"] = now
+  try:
+    write_record_atomic(state_dir(), stem, updated)
+  except OSError:
+    pass
+
+
+def cmd_focus(args: argparse.Namespace) -> int:
+  target_id = args.id.strip()
+  sessions = load_live_sessions(prune=False)
+  match = next((s for s in sessions if s.get("id") == target_id), None)
+  if not match:
+    return 1
+
+  acknowledge_done(match)
+
+  target = match.get("target")
+  if isinstance(target, dict):
+    kind = target.get("kind")
+    if kind == "herdr":
+      return 0 if focus_herdr_target(target) else 1
+    if kind == "tmux":
+      return 0 if focus_tmux_target(target) else 1
+    if kind == "hyprland" and target.get("window"):
+      if focus_hyprland_window(str(target["window"])):
+        return 0
+
+  # Fallback: re-resolve window from live PID in case the window moved or wasn't cached.
+  pid = match.get("pid")
+  if isinstance(pid, int) and pid > 1:
+    win = resolve_hyprland_window(pid)
+    if win and win.get("window"):
+      return 0 if focus_hyprland_window(str(win["window"])) else 1
+
+  return 1
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+  sessions = load_live_sessions(prune=True)
+  if args.json:
+    working = sum(1 for s in sessions if s.get("state") == "working")
+    blocked = sum(1 for s in sessions if s.get("state") == "blocked")
+    done = sum(1 for s in sessions if s.get("state") == "done")
+    print(
+      json.dumps(
+        {
+          "sessions": sessions,
+          "workingCount": working,
+          "blockedCount": blocked,
+          "doneCount": done,
+        }
+      )
+    )
+    return 0
+
+  for s in sessions:
+    project = s.get("project") or s.get("cwd") or ""
+    print(f"{s.get('state', 'idle'):8s}  {s.get('agent', ''):12s}  {project:24s}  {s.get('id', '')}")
+  return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+  parser = argparse.ArgumentParser(prog="omarchy-agent-state")
+  sub = parser.add_subparsers(dest="command", required=True)
+
+  rep = sub.add_parser("report")
+  rep.add_argument("--agent", required=True)
+  rep.add_argument("--state", required=True)
+  rep.add_argument("--id", default="")
+  rep.add_argument("--pid", type=int, default=0)
+  rep.add_argument("--cwd", default="")
+  rep.add_argument("--title", default="")
+  rep.add_argument("--message", default="")
+  rep.add_argument("--stdin-format", default="auto")
+  rep.add_argument("--read-stdin", action="store_true")
+  rep.add_argument("--emit-empty-json", action="store_true")
+
+  clr = sub.add_parser("clear")
+  clr.add_argument("--agent", default="")
+  clr.add_argument("--id", default="")
+  clr.add_argument("--pid", type=int, default=0)
+  clr.add_argument("--read-stdin", action="store_true")
+  clr.add_argument("--emit-empty-json", action="store_true")
+
+  foc = sub.add_parser("focus")
+  foc.add_argument("id")
+
+  lst = sub.add_parser("list")
+  lst.add_argument("--json", action="store_true")
+
+  return parser
+
+
+def main() -> int:
+  parser = build_parser()
+  args = parser.parse_args()
+  emit_empty = getattr(args, "emit_empty_json", False)
+  try:
+    if args.command == "report":
+      rc = cmd_report(args)
+    elif args.command == "clear":
+      rc = cmd_clear(args)
+    elif args.command == "focus":
+      rc = cmd_focus(args)
+    elif args.command == "list":
+      rc = cmd_list(args)
+    else:
+      rc = 1
+  except Exception:
+    rc = 0 if emit_empty else 1
+  if emit_empty:
+    print("{}")
+    return 0
+  return rc
+
+
+if __name__ == "__main__":
+  sys.exit(main())
