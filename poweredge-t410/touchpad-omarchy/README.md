@@ -4,6 +4,8 @@ Use a Wi-Fi HP TouchPad as a thin client for its own Omarchy desktop. Open **Ope
 
 ![The dedicated desktop with its touch keyboard open, captured on the server](evidence/desktop.webp)
 
+Cityscape visible in the desktop screenshot and recording: Tokyo Night wallpaper distributed with [Omarchy Themes Backgrounds](https://github.com/omacom/omarchy-themes-backgrounds); [package notice](notices/cityscape/LICENSE).
+
 [Build log and verification](BUILD-LOG.md) · [Home server and House Remote](HOME-SERVER.md) · [Seven-second desktop recording](evidence/keyboard-demo.mp4)
 
 ## What runs where
@@ -15,6 +17,8 @@ Use a Wi-Fi HP TouchPad as a thin client for its own Omarchy desktop. Open **Ope
 | Wi-Fi pairing | Desktop and tablet exchange public certificates over USB. The tablet authenticates the host with stunnel and forwards the authenticated stream to the receiver on loopback. USB is needed for setup. |
 | Touch controls | A persistent bar opens Files, Web and Terminal. **Keyboard** toggles a server-side on-screen keyboard. **Close window** closes the focused application. Everyone using this tablet shares the dedicated account’s files and browser profile. |
 | Optional Tailscale | The tablet can have its own IPv4 tailnet identity. The host tries home Wi-Fi first, then the paired tablet over Tailscale. Both paths use the same certificate checks. |
+
+[Third-party components, artwork and redistribution notes](THIRD-PARTY.md).
 
 The integration here is the separate desktop, Wi-Fi pairing, optional tailnet transport and touch controls. The streaming protocol, Linux sender and webOS decoder come from OpenDisplay. [OpenDisplay Linux sender](https://github.com/peetzweg/opendisplay/tree/main/linux) · [Community TouchPad receiver and device tests](https://github.com/peetzweg/opendisplay/issues/490) · [wvkbd on-screen keyboard](https://github.com/jjsullivan5196/wvkbd)
 

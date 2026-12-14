@@ -155,6 +155,7 @@ mv .install/sender.pem touchpad-sender.pem
 SH
 sudo install -m 644 "$work/receiver.pem" "$conf/touchpad-receiver.pem"
 
+device_put "$work/build/tablet-notices.tar" "$dest/.install/notices.tar"
 device_put "$work/build/tablet-libs.tar" "$dest/.install/libs.tar"
 device_put "$src/tablet/stunnel.conf" "$dest/.install/tablet.conf"
 device_put "$src/tablet/touchpad-omarchy.conf" "$dest/.install/job"
@@ -162,7 +163,9 @@ printf '%s\n' "$host" > "$work/host-ip"
 device_put "$work/host-ip" "$dest/.install/host-ip"
 device_apply <<'SH'
 cd /var/local/touchdesk
-mkdir -p .install/lib lib
+mkdir -p .install/lib lib notices
+(cd notices && tar xf ../.install/notices.tar)
+rm -f .install/notices.tar
 (cd .install/lib && tar xf ../libs.tar)
 if job_running touchpad-omarchy; then stop touchpad-omarchy; fi
 for f in .install/lib/*; do mv "$f" lib/; done
@@ -184,7 +187,7 @@ if [[ $version != "0.1.4" ]]; then
 fi
 "$palm_launch" -d "${ids[0]}" com.codex.touchpad.opendisplay
 
-for component in od-sender wvkbd; do
+for component in od-sender wvkbd receiver musl openssl stunnel; do
   notices=/usr/local/share/licenses/touchpad-omarchy/$component
   sudo install -d -m 755 "$notices"
   sudo install -m 644 "$work/build/notices/$component/"* "$notices/"

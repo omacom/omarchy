@@ -39,6 +39,15 @@ url="https://raw.githubusercontent.com/webOSArchive/webos-vpn-profiles/$revision
 curl --fail --location --retry 2 -o "$work/agent.ipk" "$url"
 printf '%s  %s\n' 1a1715118148f83838b53158e80cb7847f0283ce8b0de60df732a0f7db10d1a0 "$work/agent.ipk" | sha256sum -c -
 ar p "$work/agent.ipk" data.tar.gz | tar -xzO ./usr/palm/applications/org.webosarchive.tailscale/agent/tailscaled > "$work/tailscaled"
+"$project/stage-notices" tailnet "$work/notices"
+tar -cf "$work/notices.tar" -C "$work/notices" tailscale
+"${device[@]}" put file:///var/local/touchdesk/tailnet/notices.tar < "$work/notices.tar"
+device_apply <<'SH'
+cd /var/local/touchdesk/tailnet
+mkdir -p notices
+(cd notices && tar xf ../notices.tar)
+rm -f notices.tar
+SH
 installed=$(device_apply <<'SH'
 if [ -x /var/local/touchdesk/tailnet/tailscaled ]; then echo yes; else echo no; fi
 SH
