@@ -36,6 +36,8 @@ Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make
 
 ## Critical Safety Rules
 
+Before any action that interrupts the session, including sleep, locking in Tiny (which signs out and closes apps), restarting the shell, or audio recovery, tell the user what will happen and wait for their go-ahead.
+
 For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` with a reason for its dialog when it is not. Do not wrap commands that already manage privilege elevation themselves.
 
 **For end-user customization tasks, NEVER modify anything in `/usr/share/omarchy/`** - but READING is safe and encouraged.
@@ -246,6 +248,12 @@ omarchy refresh hyprland
 # 2. Copies default from $OMARCHY_PATH/config/
 # 3. Restarts the component where the refresh needs it (e.g. `refresh shell`)
 ```
+
+## Verify Desktop Changes
+
+- Read the running value or observe the requested behavior in the desktop.
+- Read the saved setting and check that it matches the running state and the user's request.
+- Report any mismatch or check you could not make.
 
 ## System Commands
 
