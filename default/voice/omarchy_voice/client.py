@@ -310,6 +310,10 @@ class _KeepAliveChannel:
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 
 
+class VoiceServerBusy(RuntimeError):
+  """Voice Lite had no inference slot for the request."""
+
+
 class VoiceAPIClient:
   """Authenticated HTTP client for an omarchy-local-ai voice server.
 
@@ -427,7 +431,15 @@ class VoiceAPIClient:
       headers={"Content-Type": "application/octet-stream"},
     )
     if status != 200:
-      raise RuntimeError(f"STT failed ({status}): {data.decode('utf-8', errors='replace')}")
+      detail = data.decode("utf-8", errors="replace")
+      if status == 503:
+        try:
+          busy = json.loads(detail) == {"error": "server busy"}
+        except ValueError:
+          busy = False
+        if busy:
+          raise VoiceServerBusy(f"STT failed ({status}): {detail}")
+      raise RuntimeError(f"STT failed ({status}): {detail}")
     return str(json.loads(data.decode("utf-8", errors="replace")).get("text", "")).strip()
 
   def synthesize(self, text: str, voice: str = "af_heart", speed: float = 1.08) -> tuple[bytes, int]:

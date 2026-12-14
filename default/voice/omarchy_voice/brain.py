@@ -669,8 +669,10 @@ def try_local_reflex(
   spawn: Callable[[list[str]], None] | None = None,
   app_dirs: list[Path] | None = None,
   history: list[dict[str, str]] | None = None,
+  *,
+  match_only: bool = False,
 ) -> str | None:
-  """Handle unambiguous, safe, reversible local desktop actions in <10ms."""
+  """Handle local desktop actions, or return an empty string for a match without running it."""
   run = runner or _run_quiet
   launch = spawn or _launch_detached
 
@@ -681,6 +683,8 @@ def try_local_reflex(
     return None
 
   def _dispatch(tool_name: str, args: dict) -> str | None:
+    if match_only:
+      return ""
     return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
 
   if lower in _REFLEX_EXACT:
@@ -693,6 +697,8 @@ def try_local_reflex(
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
   if (fullscreen := _fullscreen_request(fs_text)) is not None:
+    if match_only:
+      return ""
     return _reflex_fullscreen(*fullscreen, run)
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
@@ -723,6 +729,8 @@ def try_local_reflex(
   if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower):
     target = m.group(1).strip()
     if target in _BUILTIN_APP_LAUNCHERS:
+      if match_only:
+        return ""
       cmd, label = _BUILTIN_APP_LAUNCHERS[target]
       launch(cmd)
       return f"Opening {label}."
@@ -736,6 +744,8 @@ def try_local_reflex(
       url_target = _IN_BROWSER_SUFFIX_RE.sub("", url_target).strip()
 
     if dm := _DOMAIN_RE.fullmatch(url_target):
+      if match_only:
+        return ""
       url = url_target if url_target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
       launch(["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url])
       return f"Opening {dm.group(1)}."
@@ -744,6 +754,8 @@ def try_local_reflex(
     if len(target.split()) <= 3:
       match = _match_desktop_app(target, _list_desktop_apps(app_dirs=app_dirs))
       if match:
+        if match_only:
+          return ""
         app_name, desktop_id = match
         launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])
         return f"Opening {app_name}."

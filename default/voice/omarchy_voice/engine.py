@@ -41,6 +41,7 @@ from .brain import (
 from .client import (
   ModelHold,
   VoiceAPIClient,
+  VoiceServerBusy,
   discover_voice_model,
   ensure_voice_model_running,
 )
@@ -905,6 +906,7 @@ class VoiceEngine:
     if self._preview_worker is not None and self._preview_worker.busy:
       return None
     voice = self.voice
+    history = [message.copy() for message in self.history]
 
     def prepare_pcm() -> bytes | None:
       if self._stop_event.is_set() or is_session_locked() or find_voice_plugin(voice) is not None:
@@ -914,6 +916,8 @@ class VoiceEngine:
     def accept_text(text: str) -> bool:
       if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
         return False
+      if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
+        return False
       if self.once:
         return True
       since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
@@ -921,7 +925,7 @@ class VoiceEngine:
                   or _is_ack_loop(text, self._last_spoken_text, since_spoken))
 
     self._preview_worker = VoiceTurnPreview(
-      self.brain, endpoint, prepare_pcm, SAMPLE_RATE, [message.copy() for message in self.history],
+      self.brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
       voice, DEFAULT_SPEED, accept_text,
     )
     return self._preview_worker
@@ -947,7 +951,18 @@ class VoiceEngine:
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
       stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
       t_stt = time.monotonic()
-      user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
+      preview = prepared or self._preview_worker
+      while True:
+        try:
+          user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
+          break
+        except VoiceServerBusy:
+          if preview is None or time.monotonic() - t_stt >= 30.0:
+            raise
+          # A disconnected preview can still occupy a slot until inference returns.
+          preview.cancel()
+          if turn_cancel.wait(0.05) or not self._is_current_turn(turn_id, turn_cancel):
+            return
       stt_ms = round((time.monotonic() - t_stt) * 1000.0, 1)
       dur_s = round(len(pcm_bytes) / (SAMPLE_RATE * 2), 2)
       _vlog(
@@ -994,6 +1009,8 @@ class VoiceEngine:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
+        if prepared is not None:
+          prepared.cancel()
         with self._turn_lock:
           self._last_incomplete_stream = None
         _vlog("reply", source="reflex", text=reflex_reply)

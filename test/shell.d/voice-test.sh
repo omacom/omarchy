@@ -1689,6 +1689,96 @@ with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("He
   assert preview_prefilling.wait(2)
   assert preview.take(preview_brain._reply_request("Headers only.", []), None) is None
   assert preview_closed.wait(2), "headers alone must not bind the turn to a stalled preview"
+
+# Seven other requests leave only the slot held by preview STT. Closing its socket
+# does not release the slot while the server is still working.
+preview_stt_started = threading.Event()
+preview_stt_finish = threading.Event()
+busy_responses = []
+
+class CrowdedSpeechHandler(PreviewHandler):
+  def do_POST(self):
+    pcm = self.rfile.read(int(self.headers["Content-Length"]))
+    if pcm == quiet:
+      preview_stt_started.set()
+      if not preview_stt_finish.wait(3):
+        return
+      payload = {"text": "Partial."}
+    elif not preview_stt_finish.is_set():
+      busy_responses.append(pcm)
+      if len(busy_responses) == 2:
+        preview_stt_finish.set()
+      payload = {"error": "server busy"}
+    else:
+      payload = {"text": "Verified."}
+    body = json.dumps(payload).encode()
+    self.send_response(503 if "error" in payload else 200)
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    try:
+      self.wfile.write(body)
+    except BrokenPipeError:
+      pass
+
+crowded_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CrowdedSpeechHandler)
+threading.Thread(target=crowded_srv.serve_forever, daemon=True).start()
+crowded_url = f"http://127.0.0.1:{crowded_srv.server_port}/v1"
+crowded_client = VoiceAPIClient(VoiceEndpoint("voice", crowded_url, "", "active"))
+crowded_client._has_turn = True
+preview_eng = VoiceEngine(
+  client=crowded_client, brain=preview_brain, player=FakePlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-preview", enable_ipc=False), once=True,
+)
+preview_eng._active_turn_id = 1
+try:
+  with patch("omarchy_voice.engine.is_session_locked", return_value=False), patch.object(
+    preview_eng, "_speak_brain_turn"
+  ) as speak_brain:
+    preview = preview_eng._start_preview(quiet)
+    assert preview_stt_started.wait(2)
+    preview_eng._run_turn(loud, 1, threading.Event(), prepared=preview)
+    assert busy_responses == [loud, loud]
+    speak_brain.assert_called_once()
+    assert speak_brain.call_args.args[0] == "Verified."
+finally:
+  preview_stt_finish.set()
+  if preview_eng._preview_worker is not None:
+    preview_eng._preview_worker._worker.join(2)
+  crowded_client.close()
+  crowded_srv.shutdown()
+  crowded_srv.server_close()
+
+# A predicted local command skips speculative synthesis. If the final transcript
+# instead turns out to be the command, cancel any preview before speaking.
+for partial in ("Set volume to 50.", "Partial."):
+  preview_voice = PreviewVoice(partial)
+  with (
+    patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice),
+    patch("omarchy_voice.engine.is_session_locked", return_value=False),
+    patch("omarchy_voice.brain.execute_desktop_tool", return_value="Volume set to 50%.") as action,
+    patch.object(crowded_client, "transcribe", return_value="Set volume to 50."),
+  ):
+    preview = preview_eng._start_preview(quiet)
+    try:
+      if partial == "Partial.":
+        assert preview_voice.started.wait(2)
+      else:
+        preview._worker.join(2)
+        assert not preview.busy and not preview_voice.started.is_set()
+      action.assert_not_called()
+
+      def speak_reflex(user_text, reply, *_args, **_kwargs):
+        assert preview_voice.aborted.is_set(), "preview still active when the confirmation starts"
+        assert list(reply) == ["Volume set to 50%."]
+
+      with patch.object(preview_eng, "_speak_stream", side_effect=speak_reflex) as speak:
+        preview_eng._run_turn(loud, 1, threading.Event(), prepared=preview)
+        speak.assert_called_once()
+      action.assert_called_once()
+    finally:
+      preview.cancel()
+      preview_voice.release.set()
+
 preview_srv.shutdown()
 preview_srv.server_close()
 PY
