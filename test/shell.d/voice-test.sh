@@ -1568,6 +1568,8 @@ import json, os, sys
 args = sys.argv[1:]
 open({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': args, 'cwd': os.getcwd()}}))
 if '--permission-prompt-tool' in args:
+  if os.environ.get('VOICE_TEST_CLAUDE_EXITS_EARLY'):
+    sys.exit(1)
   init = json.loads(sys.stdin.readline())
   handshake = {{'hooks_applied': True}}
   if not os.environ.get('VOICE_TEST_OLD_CLAUDE'):
@@ -1582,6 +1584,8 @@ if '--permission-prompt-tool' in args:
   assert request['type'] == 'user' and 'review this repo' in request['message']['content']
   if not os.environ.get('VOICE_TEST_CLAUDE_TURN_FAILED'):
     print(json.dumps(dict(type='result', subtype='success', result='ok')))
+elif '--strict-mcp-config' in args and os.environ.get('VOICE_TEST_MANAGED_MCP'):
+  sys.exit(1)
 else:
   print('ok')
 """,
@@ -1610,17 +1614,29 @@ try:
     claude_args = agent_args("claude")
     assert "--permission-prompt-tool" in claude_args
     assert "--settings" not in claude_args or not json.loads(claude_args[claude_args.index("--settings") + 1]).get("disableAllHooks")
-    with patch.dict(os.environ, {"VOICE_TEST_OLD_CLAUDE": "1"}):
+    with patch.dict(os.environ, {"VOICE_TEST_OLD_CLAUDE": "1", "VOICE_TEST_MANAGED_MCP": "1"}):
       legacy_brain = DefaultAgentBrain("claude")
       reply = "".join(legacy_brain.stream_reply("Hello", [])).strip()
       assert "2.1.317" in reply and reply.endswith(" ok"), reply
       legacy_args = json.loads(codex_args_file.read_text(encoding="utf-8"))["argv"]
       assert legacy_args[legacy_args.index("--permission-mode") + 1] == "plan"
       assert legacy_args[legacy_args.index("--tools") + 1] == "Read,Glob,Grep"
-      assert "--strict-mcp-config" in legacy_args
       assert legacy_args[legacy_args.index("--disallowedTools") + 1] == "mcp__*"
       assert "strict read-only mode" in legacy_args[legacy_args.index("-p") + 1]
       assert "".join(legacy_brain.stream_reply("Hello again", [])).strip() == "ok"
+
+    spawn = subprocess.Popen
+
+    def spawn_with_closed_guard_pipe(*args, **kwargs):
+      proc = spawn(*args, **kwargs)
+      if kwargs.get("stdin") == subprocess.PIPE:
+        proc.wait(timeout=5)
+      return proc
+
+    with patch.dict(os.environ, {"VOICE_TEST_CLAUDE_EXITS_EARLY": "1"}), patch.object(subprocess, "Popen", spawn_with_closed_guard_pipe):
+      reply = "".join(DefaultAgentBrain("claude").stream_reply("Hello", [])).strip()
+      assert "2.1.317" in reply and reply.endswith(" ok"), reply
+
     with patch.dict(os.environ, {"VOICE_TEST_CLAUDE_TURN_FAILED": "1"}):
       agent_args("claude", reply=destructive.UNAVAILABLE)
     codex_args = agent_args("codex")

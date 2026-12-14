@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from datetime import datetime
 import difflib
 import json
@@ -1495,7 +1495,7 @@ class DefaultAgentBrain:
         return [*cmd, prompt, "--output-format", "text"]
       cmd = ["claude", "--permission-mode", "plan", "--tools", "Read,Glob,Grep"]
       if read_only:
-        cmd.extend(["--strict-mcp-config", "--disallowedTools", "mcp__*"])
+        cmd.extend(["--disallowedTools", "mcp__*"])
       return [*cmd, "-p", prompt, "--output-format", "text"]
     if self.agent_id == "codex" and shutil.which("codex"):
       cmd = ["codex", "exec", "--skip-git-repo-check"]
@@ -1619,7 +1619,8 @@ class DefaultAgentBrain:
           _kill_proc_group(signal.SIGKILL)
           proc.wait(timeout=0.5)
       if proc.stdin is not None:
-        proc.stdin.close()
+        with suppress(BrokenPipeError):
+          proc.stdin.close()
     if cancel_check and cancel_check():
       return
     if guard_reply is not None:
