@@ -15,6 +15,12 @@ Hotels, airports, and coffee shops often let you join their Wi-Fi but block the 
 
 If you use a [Tailscale](#tailscale) exit node, Omarchy pauses it while you sign in, since the sign-in page can't be reached through the tunnel, and turns the same exit node back on once you're online. A notification tells you when it does both.
 
+If you'd rather have the sign-in page open on its own the moment Omarchy notices one, the way phones do, set `autoSignIn` to `true` on the network widget in `shell.json`:
+
+```json
+{ "id": "omarchy.network", "autoSignIn": true }
+```
+
 If the panel says _Limited internet access_ instead, the network has no sign-in page to offer. It's connected, but the internet behind it isn't answering.
 
 ## Sharing your Wi-Fi
