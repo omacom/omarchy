@@ -721,6 +721,7 @@
   "tray.title": "系統匣圖示",
   "tray.unknown": "未知",
   "tray.unpin": "取消釘選",
+  "voice.confirmDirectory": "在 %1",
   "voice.error": "語音錯誤",
   "voice.idle": "閒置",
   "voice.listening": "聆聽中",

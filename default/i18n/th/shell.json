@@ -721,6 +721,7 @@
   "tray.title": "ไอคอนถาด",
   "tray.unknown": "ไม่ทราบ",
   "tray.unpin": "เลิกปักหมุด",
+  "voice.confirmDirectory": "ใน %1",
   "voice.error": "ข้อผิดพลาดเสียง",
   "voice.idle": "ว่าง",
   "voice.listening": "กำลังฟัง",

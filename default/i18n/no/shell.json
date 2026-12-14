@@ -735,6 +735,7 @@
   "tray.title": "Systemstatusikoner",
   "tray.unknown": "Ukjent",
   "tray.unpin": "Løsne",
+  "voice.confirmDirectory": "I %1",
   "voice.error": "Stemmefeil",
   "voice.idle": "Inaktiv",
   "voice.listening": "Lytter",

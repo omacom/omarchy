@@ -721,6 +721,7 @@
   "tray.title": "トレイアイコン",
   "tray.unknown": "不明",
   "tray.unpin": "固定解除",
+  "voice.confirmDirectory": "%1 内",
   "voice.error": "音声エラー",
   "voice.idle": "待機中",
   "voice.listening": "聞き取り中",

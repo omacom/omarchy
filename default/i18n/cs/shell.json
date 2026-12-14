@@ -749,6 +749,7 @@
   "tray.title": "Ikony v liště",
   "tray.unknown": "Neznámé",
   "tray.unpin": "Odepnout",
+  "voice.confirmDirectory": "V %1",
   "voice.error": "Chyba hlasu",
   "voice.idle": "Nečinný",
   "voice.listening": "Naslouchá",

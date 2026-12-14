@@ -749,6 +749,7 @@
   "tray.title": "Teknes ikonas",
   "tray.unknown": "Nezināms",
   "tray.unpin": "Atspraust",
+  "voice.confirmDirectory": "Mapē %1",
   "voice.error": "Balss kļūda",
   "voice.idle": "Dīkstāve",
   "voice.listening": "Klausās",
