@@ -13,10 +13,50 @@ if omarchy-hw-intel && omarchy-battery-present; then
       sudo systemctl enable intel_lpmd.service
     fi
 
-    # Models whose intel_lpmd config uses Mode=0 cgroup confinement (Lunar Lake,
-    # Arrow Lake-H, Panther Lake, Wildcat Lake) can pin the post-wake burst onto
-    # LP-E cores while the freshly resumed system still reads as idle.
-    if [[ $cpu_model =~ ^(189|197|204|213)$ ]]; then
+    # Models whose intel_lpmd config uses Mode=0 cgroup confinement (Arrow
+    # Lake-H, Panther Lake, Wildcat Lake) can pin the post-wake burst onto
+    # LP-E cores while the freshly resumed system still reads as idle. Lunar
+    # Lake (189) uses Mode=-1 as of intel-lpmd 0.1.1 (omacom/omarchy-pkgs#5662),
+    # but a deferred install can still select an older package on rc or stable.
+    install_wake_boost=false
+    if [[ $cpu_model =~ ^(197|204|213)$ ]]; then
+      install_wake_boost=true
+    elif [[ $cpu_model == "189" ]]; then
+      has_custom_lpmd_config=false
+      for unit_file in /etc/systemd/system/intel_lpmd.service /etc/systemd/system/intel_lpmd.service.d/*.conf; do
+        [[ -r $unit_file ]] || continue
+        if awk '
+          /^[[:space:]]*[#;]/ { next }
+          {
+            line = line $0
+            if (sub(/\\$/, "", line)) next
+            if (line ~ /^[[:space:]]*ExecStart[[:space:]]*=.*([[:space:]"'"'"']-c|[[:space:]"'"'"']--config)/) found = 1
+            line = ""
+          }
+          END {
+            if (line ~ /^[[:space:]]*ExecStart[[:space:]]*=.*([[:space:]"'"'"']-c|[[:space:]"'"'"']--config)/) found = 1
+            exit !found
+          }
+        ' "$unit_file"; then
+          has_custom_lpmd_config=true
+          break
+        fi
+      done
+      if [[ $has_custom_lpmd_config == "true" ]] ||
+        compgen -G "/etc/intel_lpmd/intel_lpmd_config_F6_M189_T*.xml" >/dev/null; then
+        install_wake_boost=true
+      elif [[ -f /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml ]]; then
+        lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml 2>/dev/null || true)
+        [[ $lnl_mode != "-1" ]] && install_wake_boost=true
+      else
+        pkg_ver=$(LC_ALL=C pacman -Si intel-lpmd 2>/dev/null | awk -F': ' '/^Version/ {print $2; exit}' || true)
+        if [[ -n $pkg_ver ]] && (( $(vercmp "$pkg_ver" 0.1.1.r0.gb35a559-1) < 0 )); then
+          install_wake_boost=true
+        fi
+      fi
+    fi
+
+    if [[ $install_wake_boost == "true" ]]; then
       install -Dm755 "$OMARCHY_PATH/default/systemd/system-sleep/omarchy-intel-lpmd-wake-boost" \
         /usr/lib/systemd/system-sleep/omarchy-intel-lpmd-wake-boost
     fi
