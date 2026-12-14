@@ -22,6 +22,8 @@ Omarchy calls it Activity Monitor (the Task Manager, if you're coming from Windo
 
 You start it (or reattach to your existing session) from the app launcher or with `Super + Ctrl + Return`. Omarchy ships a Herdr configuration that mirrors its Tmux config, so the prefix key is `Ctrl + Space` here too. You can browse all the hotkeys with `Super + Ctrl + K`.
 
+`Alt + A` (or `Ctrl + Space`, then `A`) jumps to the next agent waiting for you: first those blocked on a question or a permission, longest waiting first, then those that finished while you were elsewhere. `Alt + Shift + Up/Down` steps through all agents. Both work within the machine you have selected.
+
 ## Fastfetch
 
 [Fastfetch](https://github.com/fastfetch-cli/fastfetch) shows system information, like kernel version, uptime, theme, CPU, memory, and more. It's a successor to the popular neofetch tool.
