@@ -1,0 +1,44 @@
+#!/bin/bash
+
+# omarchy:summary=Apply a changed zram-generator config to zram0 now, while it holds nothing
+# omarchy:group=system
+# omarchy:hidden=true
+
+# Restarting dev-zram0.swap alone fails about one time in four: udev's probe of the old swap holds the device busy
+# when zram-generator resets it, leaving it configured with no swap until a reboot, and the swap's other names trip
+# its start limit. So the reset is retried until the device is empty, and the start once more after a failure.
+
+set -uo pipefail
+
+device=${OMARCHY_ZRAM_SYSFS:-/sys/block/zram0}
+swaps=${OMARCHY_PROC_SWAPS:-/proc/swaps}
+
+systemctl daemon-reload || exit 1
+
+# Swapping a device off faults every page it holds back into memory, so a zram in use is left for the next boot.
+used=$(awk '$1 == "/dev/zram0" { print $4; exit }' "$swaps" 2>/dev/null)
+if [[ ${used:-0} != 0 ]]; then
+  echo "zram is in use; its new size applies at the next boot" >&2
+  exit 1
+fi
+
+clear_failures() {
+  systemctl reset-failed 'dev-*.swap' systemd-zram-setup@zram0.service 2>/dev/null
+}
+
+if [[ -d $device ]]; then
+  systemctl stop dev-zram0.swap || exit 1
+  systemctl stop systemd-zram-setup@zram0.service 2>/dev/null
+  udevadm settle
+  for _ in $(seq 40); do
+    [[ $(<"$device/disksize") == 0 ]] && break
+    echo 1 >"$device/reset" 2>/dev/null
+    sleep 0.25
+  done
+fi
+
+clear_failures
+systemctl start dev-zram0.swap && exit 0
+sleep 1
+clear_failures
+systemctl start dev-zram0.swap

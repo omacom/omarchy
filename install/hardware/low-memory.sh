@@ -68,15 +68,7 @@ CONF
   if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
     sysctl -q -p "$sysctl_dir/zz-omarchy-low-memory.conf" ||
       echo "Warning: could not apply low-memory sysctl override" >&2
-    if systemctl daemon-reload; then
-      zram_used=$(awk '$1 == "/dev/zram0" { print $4; exit }' /proc/swaps 2>/dev/null)
-      if [[ ${zram_used:-0} == "0" ]]; then
-        systemctl restart dev-zram0.swap ||
-          echo "Warning: could not restart dev-zram0.swap; new zram sizing applies on next boot" >&2
-      fi
-    else
-      echo "Warning: systemctl daemon-reload failed; new zram sizing applies on next boot" >&2
-    fi
+    omarchy-system-zram-reapply || echo "Warning: new zram sizing applies on next boot" >&2
   fi
 else
   rm -f "$zram_dir/95-omarchy-low-memory.conf" "$sysctl_dir/zz-omarchy-low-memory.conf" \
