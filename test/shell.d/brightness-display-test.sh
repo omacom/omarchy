@@ -27,9 +27,17 @@ cat >"$mock_bin/omarchy-hw-display" <<'SH'
 printf 'mock_backlight\n'
 SH
 
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
 cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
+if [[ ${GMUX_RESTORE_FAIL:-0} == "1" && $1 == "-d" && $2 == "gmux_backlight" && $3 == "set" && $4 != "0" ]]; then
+  exit 1
+fi
 if [[ $* == *" -m"* ]]; then
   printf 'mock_backlight,backlight,40,40%%\n'
 fi
@@ -114,16 +122,42 @@ pass "unsupported external monitor has no brightness backend"
 
 rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 detect_count=$(grep -c ' detect --brief' "$call_log")
+get_count=$(grep -c ' getvcp 10 ' "$call_log")
+if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "unreadable DDC brightness is reported"
+fi
+if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "cached unreadable DDC brightness is reported"
+fi
+(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+  fail "unreadable DDC brightness is temporarily cached"
+(( $(grep -c ' getvcp 10 ' "$call_log") == get_count + 1 )) || \
+  fail "cached unreadable DDC brightness is not read again"
+pass "unreadable DDC brightness is temporarily cached"
+
+printf 'unavailable 0\n' >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+brightness=$(run_brightness --monitor DP-1)
+[[ $brightness == "50" ]] || fail "expired unreadable DDC brightness is retried" "actual: $brightness"
+pass "expired unreadable DDC brightness is retried"
+
+detect_count=$(grep -c ' detect --brief' "$call_log")
 if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
   fail "transient DDC read failure is reported"
 fi
-(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
-  fail "transient DDC read failure is not retried immediately"
 brightness=$(run_brightness --monitor DP-1)
-[[ $brightness == "50" ]] || fail "transient DDC read failure is retried on the next invocation" "actual: $brightness"
-(( $(grep -c ' detect --brief' "$call_log") == detect_count + 2 )) || \
-  fail "transient DDC read failure does not create a negative cache entry"
-pass "transient DDC read failure is retried on the next invocation"
+[[ $brightness == "50" ]] || fail "transient DDC read failure on a known bus is retried on the next invocation" "actual: $brightness"
+(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+  fail "transient DDC read failure on a known bus detects the bus again"
+pass "transient DDC read failure on a known bus is retried on the next invocation"
+
+printf '7\n' >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+if DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 2>&1; then
+  fail "unread DDC bus failure is reported"
+fi
+read -r cached_entry _ <"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+[[ $cached_entry == "unavailable" ]] || fail "a bus never read successfully is temporarily cached" "actual: $cached_entry"
+pass "a bus never read successfully is temporarily cached"
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 
 printf '7 80 0\n' >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 get_count=$(grep -c ' getvcp 10 ' "$call_log")
@@ -212,10 +246,22 @@ run_brightness off
 [[ $(<"$runtime_dir/omarchy-brightness-display-gmux") == "14478" ]] || fail "a blank saves the gmux level"
 grep -qxF 'brightnessctl -d gmux_backlight set 0' "$call_log" || fail "a blank turns the gmux backlight off"
 printf '8000\n' >"$test_tmp/backlight/gmux_backlight/brightness"
+: >"$call_log"
 run_brightness off
 [[ $(<"$runtime_dir/omarchy-brightness-display-gmux") == "14478" ]] || fail "a second blank keeps the saved gmux level"
+grep -qxF 'brightnessctl -d gmux_backlight set 0' "$call_log" || fail "a second blank zeroes a reset gmux backlight"
+GMUX_RESTORE_FAIL=1 run_brightness on
+[[ $(<"$runtime_dir/omarchy-brightness-display-gmux") == "14478" ]] || fail "a failed wake keeps the saved gmux level"
+: >"$call_log"
 run_brightness on
 grep -qxF 'brightnessctl -d gmux_backlight set 14478' "$call_log" || fail "the wake restores the gmux level"
 grep -qF 'action = "enable"' "$call_log" && fail "the wake of a lit panel skips the DPMS enable"
 [[ ! -e $runtime_dir/omarchy-brightness-display-gmux ]] || fail "the wake clears the saved gmux level"
 pass "a blank holds the gmux backlight at zero and the wake restores it"
+
+mkdir "$runtime_dir/omarchy-brightness-display-gmux"
+: >"$call_log"
+run_brightness off 2>/dev/null
+grep -qF 'action = "disable"' "$call_log" || fail "DPMS still blanks when gmux brightness cannot be saved"
+grep -qxF 'brightnessctl -d gmux_backlight set 0' "$call_log" && fail "a failed save must not turn the gmux backlight off"
+pass "a failed save leaves the gmux brightness alone"
