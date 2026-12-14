@@ -355,6 +355,21 @@ icons icons-set Original
 rm -f "$state/icons.previous"
 icons icons-toggle
 [[ $(icons icons-current --id) == "papercraft" ]] || fail "toggling from Original falls back to Papercraft when no previous set was saved"
+
+# Two quick toggles queued behind an in-flight draw serialize under the lock
+# so the second one switches back instead of repeating the first.
+icons icons-set Arcade
+exec 8>"$state/.icons.lock"
+flock 8
+icons icons-toggle 8>&- &
+first_toggle=$!
+icons icons-toggle 8>&- &
+second_toggle=$!
+sleep 0.2
+exec 8>&-
+wait "$first_toggle" "$second_toggle"
+[[ $(icons icons-current --id) == "arcade" && $(<"$state/icons/folio.svg") == *crispEdges* ]] || fail "two quick toggles serialize under the icon lock"
+icons icons-set Papercraft
 pass "toggling icon sets switches between the active themed set and Original"
 
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$state/theme/colors.toml"
