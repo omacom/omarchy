@@ -121,6 +121,11 @@ else
   APP_CLASS="TUI.tile"
 fi
 
+# The dock matches the window's app ID to its launcher. The name is also the
+# desktop filename, so two launchers for the same command still get distinct IDs.
+app_hash=$(printf '%s' "$APP_NAME" | sha256sum)
+APP_CLASS+=".app-${app_hash:0:16}"
+
 name_field=$(desktop_string_escape "$APP_NAME")
 exec_field=$(desktop_string_escape "xdg-terminal-exec --app-id=$APP_CLASS -e $APP_EXEC")
 icon_field=$(desktop_string_escape "$ICON_VALUE")
