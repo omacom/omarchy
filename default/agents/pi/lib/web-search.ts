@@ -75,8 +75,14 @@ export function parseRateLimitBuckets(headers: Headers): RateLimitBucket[] {
   return buckets;
 }
 
-function perSecondBucket(buckets: RateLimitBucket[]): RateLimitBucket | undefined {
-  return buckets.find((bucket) => bucket.limit > 0 && (bucket.windowSeconds ?? 0) <= PER_SECOND_WINDOW_SECONDS);
+function exhaustedWindowReset(buckets: RateLimitBucket[]): number | undefined {
+  let reset: number | undefined;
+  for (const { limit, windowSeconds, remaining, resetSeconds } of buckets) {
+    if (limit > 0 && windowSeconds !== null && windowSeconds > 0 && windowSeconds <= PER_SECOND_WINDOW_SECONDS && remaining === 0) {
+      reset = Math.max(reset ?? 0, resetSeconds);
+    }
+  }
+  return reset;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -101,9 +107,9 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 // response's buckets and when that response arrived. A reset moment that has
 // already passed returns 0, so stale state never delays a request.
 export function pacingWaitMs(buckets: RateLimitBucket[], stateAtMs: number, nowMs: number): number {
-  const bucket = perSecondBucket(buckets);
-  if (!bucket || bucket.remaining > 0 || stateAtMs <= 0) return 0;
-  return Math.max(0, stateAtMs + bucket.resetSeconds * 1000 + SAFETY_MARGIN_MS - nowMs);
+  const reset = exhaustedWindowReset(buckets);
+  if (reset === undefined || stateAtMs <= 0) return 0;
+  return Math.max(0, stateAtMs + reset * 1000 + SAFETY_MARGIN_MS - nowMs);
 }
 
 // Settles like work but rejects as soon as the signal fires, so an abandoned
@@ -112,10 +118,11 @@ export function pacingWaitMs(buckets: RateLimitBucket[], stateAtMs: number, nowM
 function raceAbort(work: Promise<Response>, signal?: AbortSignal): Promise<Response> {
   if (!signal) return work;
   return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      work.catch(() => undefined);
-      reject(signal.reason ?? new Error("aborted"));
-    };
+    const onAbort = () => reject(signal.reason ?? new Error("aborted"));
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
     signal.addEventListener("abort", onAbort, { once: true });
     work.then(
       (value) => {
@@ -130,13 +137,10 @@ function raceAbort(work: Promise<Response>, signal?: AbortSignal): Promise<Respo
   });
 }
 
-// Serializes requests per key and waits out any exhausted per-second bucket
-// advertised by the previous response. Backends that send no rate-limit
-// headers get serialization only, which is the right behavior for limits
-// like Tavily's 100 requests/minute.
-async function runPaced(key: string, request: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
-  const entry = searchQueues.get(key) ?? { chain: Promise.resolve(), buckets: [], stateAtMs: 0 };
-  searchQueues.set(key, entry);
+// Serialize Brave requests per endpoint so the preceding response can set the next wait.
+async function runPaced(endpoint: string, request: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
+  const entry = searchQueues.get(endpoint) ?? { chain: Promise.resolve(), buckets: [], stateAtMs: 0 };
+  searchQueues.set(endpoint, entry);
   // The queue link waits for the full preceding task, even one whose caller
   // abandoned it, so a later search never starts alongside an in-flight one.
   const work = (async () => {
@@ -371,11 +375,10 @@ async function searchSearxng(
   signal: AbortSignal,
 ): Promise<SearchOutcome> {
   const url = buildSearxngUrl(baseUrl, query);
-  const response = await runPaced(
-    `searxng:${baseUrl}`,
-    () => fetch(url, { signal, headers: { Accept: "application/json", "User-Agent": USER_AGENT } }),
+  const response = await fetch(url, {
     signal,
-  );
+    headers: { Accept: "application/json", "User-Agent": USER_AGENT },
+  });
   const raw = await readTextCapped(response, signal);
   if (!response.ok) {
     throw new Error(`SearXNG search failed (${response.status} ${response.statusText})`);
@@ -405,22 +408,17 @@ async function searchTavily(
   numResults: number,
   signal: AbortSignal,
 ): Promise<SearchOutcome> {
-  const response = await runPaced(
-    `tavily:${endpoint}`,
-    () =>
-      fetch(endpoint, {
-        method: "POST",
-        signal,
-        headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
-        body: JSON.stringify({
-          api_key: apiKey,
-          query,
-          max_results: numResults,
-          include_answer: false,
-        }),
-      }),
+  const response = await fetch(endpoint, {
+    method: "POST",
     signal,
-  );
+    headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
+    body: JSON.stringify({
+      api_key: apiKey,
+      query,
+      max_results: numResults,
+      include_answer: false,
+    }),
+  });
   const raw = await readTextCapped(response, signal);
   if (!response.ok) {
     const detail = sanitizeError(raw.trim().slice(0, 300) || response.statusText, [apiKey]);
@@ -465,17 +463,16 @@ async function searchBrave(
       },
     });
 
-  const key = `brave:${endpoint}`;
-  let response = await runPaced(key, request, signal);
+  let response = await runPaced(endpoint, request, signal);
   let raw = await readTextCapped(response, signal);
 
   // A per-second 429 can still arrive when other processes share the plan;
   // retry once after the advertised reset. Quota errors last until the next
   // month and are not retryable.
   if (response.status === 429 && errorBodyCode(raw) === "RATE_LIMITED") {
-    const bucket = perSecondBucket(parseRateLimitBuckets(response.headers));
-    await sleep((bucket?.resetSeconds ?? 1) * 1000 + SAFETY_MARGIN_MS, signal);
-    response = await runPaced(key, request, signal);
+    const reset = exhaustedWindowReset(parseRateLimitBuckets(response.headers));
+    await sleep((reset ?? 1) * 1000 + SAFETY_MARGIN_MS, signal);
+    response = await runPaced(endpoint, request, signal);
     raw = await readTextCapped(response, signal);
   }
 

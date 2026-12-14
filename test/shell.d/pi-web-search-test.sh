@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as http from "node:http";
 import { registerHooks } from "node:module";
 import * as path from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const root = process.argv[2];
@@ -73,6 +74,13 @@ const paidBuckets = parseRateLimitBuckets(
   }),
 );
 assert.equal(pacingWaitMs(paidBuckets, nowMs, nowMs), 0);
+const organizationBuckets = parseRateLimitBuckets(new Headers({
+  "x-ratelimit-limit": "50, 2000, 100",
+  "x-ratelimit-policy": "50;w=1, 2000;w=2592000, 100;w=1",
+  "x-ratelimit-remaining": "49, 0, 0",
+  "x-ratelimit-reset": "1, 1419704, 1",
+}));
+assert.equal(pacingWaitMs(organizationBuckets, nowMs, nowMs), 1100);
 assert.equal(pacingWaitMs([], nowMs, nowMs), 0);
 console.log("ok - pacing waits only for a fresh exhausted per-second bucket");
 
@@ -81,10 +89,6 @@ let lastRequest = null;
 let bravePacedCount = 0;
 let braveRetryCount = 0;
 let braveQuotaCount = 0;
-let heldCount = 0;
-const heldResponses = [];
-const heldWaiters = [];
-const waitForHeldArrival = () => new Promise((resolve) => heldWaiters.push(resolve));
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
@@ -209,25 +213,6 @@ const server = http.createServer((req, res) => {
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ web: { results: [{ title: "Retry Hit", url: "https://retry.example" }] } }));
-      return;
-    }
-
-    if (req.url.startsWith("/held")) {
-      heldCount += 1;
-      heldResponses.push(res);
-      const waiter = heldWaiters.shift();
-      if (waiter) waiter();
-      return; // response withheld until /release-held
-    }
-
-    if (req.url === "/release-held") {
-      const pending = heldResponses.splice(0);
-      for (const held of pending) {
-        held.writeHead(200, { "Content-Type": "application/json" });
-        held.end(JSON.stringify({ web: { results: [{ title: "Held Hit", url: "https://held.example" }] } }));
-      }
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ released: pending.length }));
       return;
     }
 
@@ -392,56 +377,45 @@ try {
   assert.equal(braveQuotaCount, 1);
   console.log("ok - quota 429 fails without retrying");
 
-  // Cancellation keeps serialization: an abandoned caller rejects promptly,
-  // but later searches still wait for the in-flight request. Controlled abort
-  // and an explicitly released request, checked by settlement order rather
-  // than wall-clock bounds.
-  const heldUrl = `${base}/held`;
-  const heldEnv = { BRAVE_API_KEY: "k" };
-  const heldOptions = { env: heldEnv, endpoints: { brave: heldUrl } };
-
-  const firstArrival = waitForHeldArrival();
-  const heldFirst = runSearch({ query: "first", signal: AbortSignal.timeout(15000), ...heldOptions });
-  await firstArrival; // first request in flight, response withheld
-  assert.equal(heldCount, 1);
-
-  const controller = new AbortController();
-  let secondSettled = false;
-  const heldSecond = runSearch({ query: "second", signal: controller.signal, ...heldOptions });
-  heldSecond.then(
-    () => {
-      secondSettled = true;
-    },
-    () => {
-      secondSettled = true;
-    },
-  );
-  controller.abort();
-  await new Promise((resolve) => setImmediate(resolve)); // drain promise chain
-  assert.ok(secondSettled, "abandoned caller must reject while the preceding request is in flight");
-  await assert.rejects(() => heldSecond);
-
-  // A search queued after the abandoned one must not reach the server until
-  // the in-flight request is released. Correct code gates it indefinitely,
-  // so the bounded wait can only ever detect the regression, never fail it.
-  const thirdArrival = waitForHeldArrival();
-  const heldThird = runSearch({ query: "third", signal: AbortSignal.timeout(15000), ...heldOptions });
-  const premature = await Promise.race([
-    thirdArrival.then(() => true),
-    new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
-  ]);
-  assert.ok(!premature, "queued search started before the in-flight request finished");
-
-  const release1 = await fetch(`${base}/release-held`);
-  assert.equal((await release1.json()).released, 1, "only the in-flight request may be pending");
-  await thirdArrival; // the queued search reaches the server only after the release
-  const release2 = await fetch(`${base}/release-held`);
-  assert.equal((await release2.json()).released, 1);
-  const [first, third] = await Promise.all([heldFirst, heldThird]);
-  assert.equal(first.backend, "brave");
-  assert.equal(third.backend, "brave");
-  assert.equal(heldCount, 2);
-  console.log("ok - abandoned callers reject promptly without breaking serialization");
+  // A canceled caller settles immediately while the next search stays queued.
+  const originalFetch = globalThis.fetch;
+  const firstResponse = Promise.withResolvers();
+  const fetchedQueries = [];
+  globalThis.fetch = async (url) => {
+    const query = url.searchParams.get("q");
+    fetchedQueries.push(query);
+    if (query === "first") await firstResponse.promise;
+    return Response.json({ web: { results: [{ title: query, url: "https://queued.example" }] } });
+  };
+  const searchQueue = (query, signal = new AbortController().signal) =>
+    runSearch({ query, signal, env: { BRAVE_API_KEY: "k" }, endpoints: { brave: base + "/brave-queue" } });
+  const queued = [searchQueue("first")];
+  try {
+    await setImmediate();
+    assert.deepEqual(fetchedQueries, ["first"]);
+    const controller = new AbortController();
+    let canceled = false;
+    queued.push(Promise.all([
+      assert.rejects(searchQueue("already canceled", AbortSignal.abort(new Error("already canceled"))), /already canceled/),
+      assert.rejects(searchQueue("abandoned", controller.signal), /test cancellation/),
+    ]).then(() => {
+      canceled = true;
+    }));
+    controller.abort(new Error("test cancellation"));
+    await setImmediate();
+    assert.ok(canceled, "the canceled caller must settle before the first response");
+    queued.push(searchQueue("next"));
+    await setImmediate();
+    assert.deepEqual(fetchedQueries, ["first"], "the next search must wait for the first response");
+    firstResponse.resolve();
+    await Promise.all(queued);
+    assert.deepEqual(fetchedQueries, ["first", "next"]);
+  } finally {
+    firstResponse.resolve();
+    await Promise.allSettled(queued);
+    globalThis.fetch = originalFetch;
+  }
+  console.log("ok - canceled Brave searches leave the queue without letting later searches overtake");
 
   // Empty query rejected
   await assert.rejects(
