@@ -237,6 +237,11 @@ Item {
       return JSON.stringify({ reachable: !!service, enabled: service ? service.enabled === true : false })
     }
 
+    function refreshBatteryProfile(): string {
+      var service = root.shell.firstPartyServiceFor("omarchy.battery")
+      return String(service ? service.refreshPowerProfile() : null)
+    }
+
     function probeMediaWidgetSummon(): string {
       var entryFacade = root.shell
         && typeof root.shell.pluginShellForBarEntry === "function"
@@ -842,6 +847,19 @@ jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/nu
   printf 'Replacement-bar media proxy probe: %s\n' "$media_proxy_probe" >&2
   fail_with_log "replacement-bar service proxies resolve enabled clones"
 }
+
+[[ $(scratch_ipc acme-review-bar refreshBatteryProfile) == "true" ]] ||
+  fail_with_log "battery proxy delegates profile readback to the running service"
+[[ $(scratch_ipc shell setPluginEnabled omarchy.battery false) == "ok" ]] ||
+  fail_with_log "battery service could not be disabled"
+for _ in {1..80}; do
+  battery_refresh=$(scratch_ipc acme-review-bar refreshBatteryProfile 2>/dev/null || true)
+  [[ $battery_refresh == "false" ]] && break
+  sleep 0.1
+done
+[[ $battery_refresh == "false" ]] ||
+  fail_with_log "battery proxy reports unavailable profile readback"
+pass "replacement-bar battery proxy reports whether it handled profile readback"
 
 media_summon_probe=$(scratch_ipc acme-review-bar probeMediaWidgetSummon)
 jq -e '.entryFacade == true and .osdSummoned == true and .foreignSummoned == false' \
