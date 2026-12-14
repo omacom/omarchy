@@ -67,6 +67,10 @@ JS
   chmod +x "$stage/bin/omarchy-network-wifi"
   printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "$NETWORK_TEST_BROWSER_LOG"\n' >"$stage/bin/omarchy-network-captive-portal"
   chmod +x "$stage/bin/omarchy-network-captive-portal"
+
+  # A login shell can put installed commands ahead of the fixture's stubs.
+  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$stage/bin/bash"
+  chmod +x "$stage/bin/bash"
 }
 
 # run_panel <description>: run the staged fixture to completion.
@@ -84,11 +88,13 @@ run_panel() {
 
 stage_panel captive-portal
 run_panel "network portal"
-# The panel launches the browser through a detached login shell, so the stub
-# can append its argv after the fixture's final timer has already quit. Wait
-# for the write instead of assuming it landed while the fixture ran.
+# The detached browser stub can finish after the fixture exits. Wait for its
+# arguments, since the append redirection can create an empty log first.
 tries=0
-until [[ -f $stage/browser.log ]] || (( tries >= 50 )); do sleep 0.1; (( ++tries )); done
+until [[ -s $stage/browser.log ]] || (( tries >= 50 )); do
+  sleep 0.1
+  (( ++tries ))
+done
 [[ -f $stage/browser.log ]] || fail "portal action launches the browser"
 [[ $(<"$stage/browser.log") == "http://ping.omacom.io/nm-check.txt" ]] || fail "portal opens exactly one fixed HTTP URL"
 pass "network portal, recovery, disabled checks, outage, disconnect, keyboard navigation, and browser argv work in QML"
