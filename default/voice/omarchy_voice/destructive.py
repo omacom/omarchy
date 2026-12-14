@@ -31,11 +31,10 @@ _WRAPPERS = {"sudo", "pkexec", "env", "command", "exec", "nohup", "busybox", "xa
 _SHELLS = {"bash", "sh", "zsh", "fish", "dash", "ksh"}
 _ALWAYS_CONFIRM = {
   "rm", "rmdir", "unlink", "shred", "wipefs", "blkdiscard", "mkfs", "mkswap",
-  "fdisk", "cfdisk", "sfdisk", "parted", "sgdisk",
+  "omarchy-pkg-drop", "omarchy-pkg-remove",
   "shutdown", "poweroff", "reboot", "halt", "trash-empty", "empty-trash",
 }
 _SESSION_ACTIONS = {"exit", "logout", "halt", "poweroff", "reboot", "terminate-session", "terminate-user", "kill-session", "kill-user"}
-_SESSION_PROCESSES = {"Hyprland", "hyprland", "uwsm", "systemd", "quickshell", "Xorg", "Xwayland"}
 _OMARCHY_SYSTEM_ACTIONS = {"suspend", "hibernate", "logout", "reboot", "firmware", "shutdown"}
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*=")
 
@@ -46,30 +45,6 @@ def _short_option(args: list[str], letter: str) -> bool:
 
 def _device_path(arg: str) -> bool:
   return arg.startswith("/dev/") and arg not in {"/dev/null", "/dev/stdout", "/dev/stderr"} and not arg.startswith("/dev/fd/")
-
-
-def _git_push_destructive(args: list[str]) -> bool:
-  positionals = []
-  repo_option = False
-  arg_iter = iter(args)
-  for arg in arg_iter:
-    if arg == "--":
-      positionals.extend(arg_iter)
-      break
-    if not arg.startswith("-") or arg == "-":
-      positionals.append(arg)
-      continue
-    option, equals, _ = arg.partition("=")
-    if option in {"-o", "--push-option", "--repo", "--receive-pack", "--exec", "--recurse-submodules"}:
-      if not equals:
-        next(arg_iter, None)
-      repo_option |= option == "--repo"
-    elif option in {"--force", "--force-with-lease", "--delete", "--mirror", "--prune"}:
-      return True
-    elif not option.startswith("-o") and (_short_option([option], "f") or _short_option([option], "d")):
-      return True
-  refspecs = positionals if repo_option else positionals[1:]
-  return any(ref.startswith("+") or (ref.startswith(":") and len(ref) > 1) for ref in refspecs)
 
 
 def _git_destructive(args: list[str]) -> bool:
@@ -83,16 +58,7 @@ def _git_destructive(args: list[str]) -> bool:
     if "--" in args:
       args = args[:args.index("--")]
     return not ("--dry-run" in args or _short_option(args, "n"))
-  if action == "reset":
-    return "--hard" in args
-  if action == "push":
-    return _git_push_destructive(args)
-  return (
-    action in {"rebase", "rm"}
-    or (action == "branch" and ("--delete" in args or _short_option(args, "d") or _short_option(args, "D")))
-    or (action == "stash" and args[:1] in (["drop"], ["clear"]))
-    or (action == "reflog" and args[:1] in (["expire"], ["delete"], ["drop"]))
-  )
+  return action == "reset" and "--hard" in args
 
 
 def _command_parts(words: list[str]) -> tuple[str, list[str]]:
@@ -118,8 +84,6 @@ def _command_parts(words: list[str]) -> tuple[str, list[str]]:
 def _command_destructive(name: str, args: list[str], piped: bool = False) -> bool:
   if name in _ALWAYS_CONFIRM or name.startswith("mkfs."):
     return args not in (["--help"], ["--version"])
-  if name in {"chmod", "chown", "chgrp", "setfacl"}:
-    return "--recursive" in args or _short_option(args, "R")
   if name in _SHELLS:
     for option, script in zip(args, args[1:]):
       if _short_option([option], "c"):
@@ -135,12 +99,14 @@ def _command_destructive(name: str, args: list[str], piped: bool = False) -> boo
     )
   if name == "git":
     return _git_destructive(args)
+  if name == "pacman":
+    return "--remove" in args or _short_option(args, "R")
+  if name == "omarchy" and args[:1] == ["pkg"]:
+    return args[1:2] in (["drop"], ["remove"])
   if name == "dd":
     return any(arg.startswith("of=") and _device_path(arg[3:]) for arg in args)
   if name == "tee":
     return any(_device_path(arg) for arg in args)
-  if name in {"cp", "mv", "install", "rsync"}:
-    return bool(args and _device_path(args[-1]))
   if name in {"systemctl", "loginctl"}:
     if any(arg in _SESSION_ACTIONS for arg in args):
       return True
@@ -155,12 +121,8 @@ def _command_destructive(name: str, args: list[str], piped: bool = False) -> boo
     if name == "omarchy" and args[:1] == ["system"]:
       args = args[1:]
     return bool(args and args[0] in _OMARCHY_SYSTEM_ACTIONS and not {"-h", "--help"}.intersection(args))
-  if name == "uwsm":
-    return "stop" in args
   if name == "hyprctl":
     return "exit" in args or any("hl.dsp.exit(" in arg for arg in args)
-  if name in {"killall", "pkill"}:
-    return any(os.path.basename(arg) in _SESSION_PROCESSES for arg in args)
   return name == "gio" and args[:1] == ["trash"] and "--empty" in args
 
 
@@ -205,8 +167,8 @@ def _scan_heredocs(command: str, position: int, heredocs: list[tuple[str, bool, 
 
 
 def is_destructive(command: str) -> bool:
-  # A lexical check for common commands. Scripts and shell expansions can hide
-  # side effects, so this must never be treated as a security boundary.
+  # This safety net scans common commands for honest mistakes. Scripts, expansions and complex Bash syntax can hide side effects.
+  # Parsing is approximate around wrapper options, piped shell arguments, Git clean exclusions and arithmetic shifts.
   words = []
   heredocs = []
   command_heredocs = []

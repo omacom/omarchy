@@ -170,7 +170,8 @@ const makeScope = () => {
     expected: null,
     expectedVoice: null,
     currentVoice: null,
-    confirmedVoice: null,
+    voicePreviewAccepted: false,
+    acceptedVoiceTickets: {},
     voicePreviewTimeout: { stop: () => {} },
     programText: { truncated: false, visible: true, forceLayout: () => {} },
     justification: { y: 0 },
@@ -206,6 +207,8 @@ const makeScope = () => {
     extractFn('dismissPolkit', false),
     extractFn('beginFlow'),
     extractFn('confirmVoicePreview'),
+    extractFn('takeAcceptedVoiceTicket'),
+    extractFn('revokeCurrentVoiceTicket'),
     extractFn('submitResponse'),
     extractFn('cancelRequest'),
     succeededBody,
@@ -249,11 +252,11 @@ const makeScope = () => {
   s.expectedVoice = { ticket, ...preview }
   s.beginFlow()
   assertEqual(s.getLabelProgram(), 'rm -- scratch', 'voice shows the private preview in place of the no-op')
-  assertEqual(s.confirmedVoice, null, 'drawing the prompt does not confirm the command')
+  assert(!s.voicePreviewAccepted, 'drawing the prompt does not confirm the command')
   let submissions = 0
   s.polkitAgent.flow.isResponseRequired = true
   s.polkitAgent.flow.submit = () => {
-    assertEqual(s.confirmedVoice.ticket, ticket, 'password submission confirms the displayed ticket first')
+    assert(s.voicePreviewAccepted, 'password submission confirms the displayed preview first')
     submissions++
   }
   s.programText.truncated = true
@@ -265,15 +268,25 @@ const makeScope = () => {
   s.programText.truncated = false
   s.polkitAgent.flow.isResponseRequired = false
   s.submitResponse()
-  assertEqual(s.confirmedVoice.ticket, ticket, 'Enter confirms the preview before biometric authentication')
+  assert(s.voicePreviewAccepted, 'Enter confirms the preview before biometric authentication')
   assertEqual(submissions, 0, 'biometric confirmation does not submit a password')
   s.polkitAgent.flow.isResponseRequired = true
   s.submitResponse()
   assertEqual(submissions, 1, 'password is submitted after confirming the preview')
   s.cancelRequest()
-  assertEqual(s.confirmedVoice, null, 'cancelling clears the confirmation')
+  assertEqual(s.takeAcceptedVoiceTicket(ticket), '', 'cancelling leaves no acknowledgement to collect')
   s.beginFlow()
   assertEqual(s.cancelledCount, 3, 'a voice ticket without a preview cannot show a generic prompt')
+
+  s.expectedVoice = { ticket, ...preview }
+  s.beginFlow()
+  s.submitResponse()
+  s.onAuthenticationSucceeded()
+  s.polkitAgent.flow.message = pacman
+  s.beginFlow()
+  s.cancelRequest()
+  assertEqual(s.takeAcceptedVoiceTicket(ticket), 'ok', 'another prompt cannot clear the accepted preview')
+  assertEqual(s.takeAcceptedVoiceTicket(ticket), '', 'an acknowledgement can be collected only once')
 }
 {
   const s = makeScope()

@@ -38,7 +38,8 @@ Item {
   property string currentLabel: ""
   property var expectedVoice: null
   property var currentVoice: null
-  property var confirmedVoice: null
+  property bool voicePreviewAccepted: false
+  property var acceptedVoiceTickets: ({})
   // The coding agent a prompt comes from ({ mark, name, light }), whose icon
   // in the agents plugin takes the padlock's place. Looked up per prompt, and
   // the padlock waits for the answer so it doesn't flash before the mark.
@@ -96,7 +97,7 @@ Item {
   // either the caller's reason or the default authorization heading.
   function authorizationLabel(message) {
     var label = PolkitModel.singleLine(currentLabel)
-    if (currentVoice && fingerprintMode && !confirmedVoice)
+    if (currentVoice && fingerprintMode && !voicePreviewAccepted)
       return label + " · " + I18n.t("polkit.voiceConfirmEnter")
     if (label !== "") return label
     var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
@@ -121,9 +122,7 @@ Item {
       return "ok"
     }
     function takeVoiceConfirmation(ticket: string): string {
-      if (!root.confirmedVoice || ticket !== root.confirmedVoice.ticket || Date.now() > root.confirmedVoice.until) return ""
-      root.confirmedVoice = null
-      return "ok"
+      return root.takeAcceptedVoiceTicket(ticket)
     }
     function unlockDrive(device: string, label: string): string {
       root.queueDrive(device, label)
@@ -158,6 +157,7 @@ Item {
     currentMessage = ""
     currentLabel = ""
     currentVoice = null
+    voicePreviewAccepted = false
     clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
@@ -235,7 +235,7 @@ Item {
     syncFromFlow()
     const voiceTicket = PolkitModel.voiceTicket(currentMessage)
     currentVoice = null
-    confirmedVoice = null
+    voicePreviewAccepted = false
     if (voiceTicket) {
       if (!expectedVoice || expectedVoice.ticket !== voiceTicket) {
         cancelRequest()
@@ -263,9 +263,26 @@ Item {
     if (!currentVoice) return true
     programText.forceLayout()
     if (!dialogVisible || !programText.visible || programText.truncated || justification.y < 0) return false
-    // Only user input can confirm the preview. pkexec must also authenticate it.
-    confirmedVoice = { ticket: currentVoice.ticket, until: Date.now() + 120000 }
+    const now = Date.now()
+    for (const ticket in acceptedVoiceTickets) {
+      if (acceptedVoiceTickets[ticket] < now) delete acceptedVoiceTickets[ticket]
+    }
+    // The voice hook waits for pkexec success before collecting this separate acknowledgement.
+    acceptedVoiceTickets[currentVoice.ticket] = now + 120000
+    voicePreviewAccepted = true
     return true
+  }
+
+  function takeAcceptedVoiceTicket(ticket) {
+    if (!PolkitModel.isVoiceTicket(ticket)) return ""
+    const until = acceptedVoiceTickets[ticket]
+    delete acceptedVoiceTickets[ticket]
+    return until >= Date.now() ? "ok" : ""
+  }
+
+  function revokeCurrentVoiceTicket() {
+    if (currentVoice) delete acceptedVoiceTickets[currentVoice.ticket]
+    voicePreviewAccepted = false
   }
 
   // Only a pkexec prompt names the command line its process can be found by.
@@ -337,7 +354,7 @@ Item {
     var hadDrive = driveDevice !== ""
     driveDevice = ""
     if (!hadDrive && polkitAgent.isActive) dismissed = true
-    confirmedVoice = null
+    revokeCurrentVoiceTicket()
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
@@ -456,7 +473,7 @@ Item {
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
-      root.confirmedVoice = null
+      root.revokeCurrentVoiceTicket()
       root.syncFromFlow()
       root.triggerFailureFeedback()
     }
@@ -466,7 +483,7 @@ Item {
     }
 
     function onAuthenticationRequestCancelled() {
-      root.confirmedVoice = null
+      root.revokeCurrentVoiceTicket()
       root.dismissPolkit()
     }
   }

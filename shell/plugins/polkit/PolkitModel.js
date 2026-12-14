@@ -124,6 +124,7 @@ if (typeof module !== "undefined") {
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
+    isVoiceTicket: isVoiceTicket,
     voiceTicket: voiceTicket,
     voicePreview: voicePreview,
     expectedLabel: expectedLabel,
