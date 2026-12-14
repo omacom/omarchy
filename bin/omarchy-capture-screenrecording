@@ -237,10 +237,114 @@ select_capture_target() {
 
 # gpu-screen-recorder first, then wf-recorder, of those installed. The base
 # packages carry gpu-screen-recorder, but an architecture may build none.
-recorder_backends() {
-  local backend found=false
+# The DRM card, like card1, whose connector drives the named monitor.
+monitor_drm_card() {
+  local connector
 
-  for backend in gpu-screen-recorder wf-recorder; do
+  for connector in "${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}"/card*-"$1"; do
+    [[ -e $connector ]] || continue
+    connector=${connector##*/}
+    echo "${connector%%-*}"
+    return 0
+  done
+
+  return 1
+}
+
+# The DRM card Hyprland renders on: the first of AQ_DRM_DEVICES when the user
+# chose one, else the GPU the firmware booted on, which Aquamarine picks.
+render_drm_card() {
+  local card boot_vga
+
+  if [[ -n ${AQ_DRM_DEVICES:-} ]]; then
+    card=$(readlink -f "${AQ_DRM_DEVICES%%:*}")
+    echo "${card##*/}"
+    return 0
+  fi
+
+  for card in "${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}"/card*; do
+    [[ ${card##*/} =~ ^card[0-9]+$ ]] || continue
+    read -r boot_vga 2>/dev/null <"$card/device/boot_vga" || continue
+    if [[ $boot_vga == "1" ]]; then
+      echo "${card##*/}"
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+# The render node, like /dev/dri/renderD129, of the GPU Hyprland renders on.
+render_drm_node() {
+  local card node
+
+  card=$(render_drm_card) || return 1
+  for node in "${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}/$card"/device/drm/renderD*; do
+    [[ -e $node ]] || continue
+    echo "/dev/dri/${node##*/}"
+    return 0
+  done
+
+  return 1
+}
+
+# The monitors a capture target shows: the picked monitor, or every monitor a
+# region (logical coordinates) overlaps.
+target_monitors() {
+  case $1 in
+  monitor:*)
+    echo "${1#monitor:}"
+    ;;
+  region:*)
+    [[ ${1#region:} =~ ^([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+)$ ]] || return
+    hyprctl monitors -j | jq -r \
+      --argjson rw "${BASH_REMATCH[1]}" --argjson rh "${BASH_REMATCH[2]}" \
+      --argjson rx "${BASH_REMATCH[3]}" --argjson ry "${BASH_REMATCH[4]}" '
+      .[] |
+      select((.mirrorOf // "none") == "none") |
+      (((.transform // 0) % 2) == 1) as $rot |
+      (if $rot then .height else .width end / (.scale // 1)) as $mw |
+      (if $rot then .width else .height end / (.scale // 1)) as $mh |
+      select(.x < ($rx + $rw) and (.x + $mw) > $rx and .y < ($ry + $rh) and (.y + $mh) > $ry) |
+      .name
+    '
+    ;;
+  esac
+}
+
+# Whether the target shows a monitor wired to a GPU other than the one Hyprland
+# renders on, like a hybrid laptop's HDMI port on its NVIDIA card. Hyprland
+# copies each frame across to that GPU, and gpu-screen-recorder's KMS capture
+# reads the copy there without waiting for it: about two thirds of the recorded
+# frames repeat, and some step back to an older frame, so motion flickers.
+# wf-recorder asks Hyprland for the frame it rendered, which is never stale,
+# and encodes it on the rendering GPU (see launch_wf_recorder).
+target_on_secondary_gpu() {
+  local render monitor card
+
+  render=$(render_drm_card) || return 1
+  while read -r monitor; do
+    [[ -n $monitor ]] || continue
+    card=$(monitor_drm_card "$monitor") || continue
+    if [[ $card != "$render" ]]; then
+      return 0
+    fi
+  done < <(target_monitors "$1")
+
+  return 1
+}
+
+# The recorders to try, in order, for a capture target. A monitor on a
+# secondary GPU goes to wf-recorder first, when it is installed.
+recorder_backends() {
+  local target=${1:-} backend found=false
+  local order=(gpu-screen-recorder wf-recorder)
+
+  if [[ $target == monitor:* || $target == region:* ]] && omarchy-cmd-present wf-recorder && target_on_secondary_gpu "$target"; then
+    order=(wf-recorder gpu-screen-recorder)
+  fi
+
+  for backend in "${order[@]}"; do
     if omarchy-cmd-present "$backend"; then
       echo "$backend"
       found=true
@@ -329,6 +433,15 @@ launch_wf_recorder() {
     ;;
   esac
 
+  # A monitor on a secondary GPU (see target_on_secondary_gpu) encodes on the
+  # GPU Hyprland renders on: libx264 cannot keep up with a large monitor at
+  # 60fps and repeats frames. A failed VAAPI start falls back to the next
+  # recorder like any other.
+  local encoder_args=() node
+  if target_on_secondary_gpu "$target" && node=$(render_drm_node); then
+    encoder_args=(-c h264_vaapi -d "$node")
+  fi
+
   local audio_args=() dev
   dev=$(wf_audio_device)
   [[ -n $dev ]] && audio_args=(--audio="$dev")
@@ -339,7 +452,7 @@ launch_wf_recorder() {
   # speaker DSPs, play as silence. -D captures every frame, not only changed
   # ones: wf-recorder reads a stop signal only when a frame arrives, so on a
   # still screen it would never exit and the stop would have to kill it.
-  wf-recorder "${geom_args[@]}" -D -r 60 -R 48000 "${audio_args[@]}" -f "$filename" 9>&- 2>>"$LOG_FILE" &
+  wf-recorder "${geom_args[@]}" "${encoder_args[@]}" -D -r 60 -R 48000 "${audio_args[@]}" -f "$filename" 9>&- 2>>"$LOG_FILE" &
   REC_PID=$!
 }
 
@@ -401,7 +514,7 @@ start_screenrecording() {
   local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"
   local backend pid=""
 
-  for backend in $(recorder_backends); do
+  for backend in $(recorder_backends "$target"); do
     [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
     echo "===== $(date '+%F %T') args: $* backend: $backend target: $target =====" >>"$LOG_FILE"
 

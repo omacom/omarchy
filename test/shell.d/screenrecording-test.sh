@@ -603,6 +603,58 @@ unfocused_monitor_args=$(recorder_args_for_target monitor-6k "monitor:DP-2")
   fail "selecting an unfocused 6K monitor caps to 3840x2160" "$unfocused_monitor_args"
 pass "regions and monitors above 4K are capped to stay on hardware H.264"
 
+# A monitor wired to a GPU other than the one Hyprland renders on (a hybrid
+# laptop's HDMI port on its NVIDIA card) records with wf-recorder: KMS capture
+# there repeats and reorders frames. Monitors and regions on the rendering GPU
+# keep gpu-screen-recorder, and without wf-recorder the secondary one does too.
+drm="$tmp_dir/drm"
+mkdir -p "$drm/card0/device/drm/renderD128" "$drm/card1/device/drm/renderD129" "$drm/card0-DP-1" "$drm/card1-DP-2"
+echo 1 >"$drm/card0/device/boot_vga"
+echo 0 >"$drm/card1/device/boot_vga"
+
+cat >"$stub_bin/wf-recorder" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_WF_ARGS"
+for i in "$@"; do
+  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  [[ $i == "-f" ]] && take_next=1
+done
+sleep 5
+SH
+chmod +x "$stub_bin/wf-recorder"
+
+recorder_for_gpu_target() {
+  local run="$tmp_dir/gpu-$1"
+  local target=$2
+  mkdir -p "$run/recordings"
+  PATH="$multi_bin:$PATH" XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" \
+    OMARCHY_DRM_CLASS_PATH="$drm" OMARCHY_TEST_CAPTURE_TARGET="$target" \
+    OMARCHY_TEST_GSR_ARGS="$run/gsr" OMARCHY_TEST_WF_ARGS="$run/wf" \
+    "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1
+  pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
+  pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+  if [[ -s $run/wf ]]; then
+    echo "wf-recorder $(paste -sd' ' "$run/wf")"
+  elif [[ -s $run/gsr ]]; then
+    echo gpu-screen-recorder
+  fi
+}
+
+[[ $(recorder_for_gpu_target secondary-monitor "monitor:DP-2") == "wf-recorder -o DP-2 -c h264_vaapi -d /dev/dri/renderD128 "* ]] ||
+  fail "a monitor on a secondary GPU records with wf-recorder, encoding on the rendering GPU"
+[[ $(recorder_for_gpu_target secondary-region "2000,100 800x600") == "wf-recorder -g "*" -c h264_vaapi -d /dev/dri/renderD128 "* ]] ||
+  fail "a region on a secondary GPU's monitor records with wf-recorder"
+[[ $(recorder_for_gpu_target render-monitor "monitor:DP-1") == "gpu-screen-recorder" ]] ||
+  fail "a monitor on the rendering GPU keeps gpu-screen-recorder"
+[[ $(recorder_for_gpu_target render-region "100,100 800x600") == "gpu-screen-recorder" ]] ||
+  fail "a region on the rendering GPU's monitor keeps gpu-screen-recorder"
+[[ $(AQ_DRM_DEVICES="$drm/card1" recorder_for_gpu_target aq-monitor "monitor:DP-2") == "gpu-screen-recorder" ]] ||
+  fail "AQ_DRM_DEVICES names the GPU Hyprland renders on"
+rm "$stub_bin/wf-recorder"
+[[ $(recorder_for_gpu_target no-wf "monitor:DP-2") == "gpu-screen-recorder" ]] ||
+  fail "without wf-recorder a secondary GPU's monitor still records"
+pass "a monitor on a secondary GPU records with wf-recorder"
+
 # gpu-screen-recorder aborts before recording on a GPU it does not know, such
 # as Apple Silicon's. wf-recorder takes over when it is installed, on the same
 # monitor, and its pid is the one stop and status act on.
