@@ -116,7 +116,7 @@ playwright-cli close
 
 Before delivery, play from the title through the main mechanic, a score or state change, and the round ending. Start again and check that the round resets. Repeat the affected actions after gameplay changes.
 
-For games that save rounds, close the seeded Playwright session and use the normal Game Vibes Studio launch. Test a temporary copy with isolated storage keys as above, a unique folder name, and a distinct title. Launch it with `omarchy-games-vibes-launch <folder-name>` or select the copy's tile in the open Studio. Make a move or reach a checkpoint, then leave with the game's controls and reopen it from the list. Resume and confirm the saved state returns. Finish that round and check that its save key is gone from the game iframe's storage before reopening or choosing Fresh Run. Save progress again, reopen, and choose Fresh Run. Confirm the starting board, score, and progress reset where applicable. Reopen once more to confirm the discarded round stays gone. Leave the temporary game before removing the copy.
+For games that save rounds, close the seeded Playwright session and test a temporary copy in Game Vibes Studio. Start with Studio closed or showing the game list. If you cannot confirm either state, wait for the list or report the save check as pending. Give the copy isolated storage keys as above, a unique folder name, and a distinct title before adding it. Check Studio again just before opening the copy from the list, or run `omarchy-games-vibes-launch <folder-name>` if Studio is still closed. Make a move or reach a checkpoint, then leave with the game's controls and reopen it from the list. Resume and confirm the saved state returns. Finish that round and check that its save key is gone from the game iframe's storage before reopening or choosing Fresh Run. Save progress again, reopen, and choose Fresh Run. Confirm the starting board, score, and progress reset where applicable. Reopen once more to confirm the discarded round stays gone. Leave the temporary game before removing the copy.
 
 Close the session and delete `.playwright-cli/` when done.
 
@@ -129,7 +129,7 @@ magick -background none ~/Games/vibes/<name>/icon.svg -resize 256x256 /tmp/<name
 magick /tmp/<name>-icon.png -resize 32x32 /tmp/<name>-icon-32.png
 ```
 
-Open the delivered game once verification is complete. When `OMARCHY_GAME_VIBES_STUDIO=1`, use the open Studio, which loads new games automatically. If it shows another game, choose the delivered game's tile. Otherwise, outside Studio, run this once:
+Open the delivered game once verification is complete. If Studio already shows the delivered game, leave it open. If it shows another game or you cannot see what it shows, wait for the list or get permission to switch. Open the delivered game's tile from the list. When Studio is closed, run this once.
 
 ```bash
 omarchy-games-vibes-launch <name>
