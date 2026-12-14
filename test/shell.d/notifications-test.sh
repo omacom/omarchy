@@ -212,6 +212,8 @@ Item {
   height: 400
 
   property int dismissedCount: 0
+  property real dismissedOffsetX: 0
+  property real dismissedOffsetY: 0
   property int expiredCount: 0
   property int activatedCount: 0
   property var invokedActions: []
@@ -237,7 +239,11 @@ Item {
       actions: [{ id: "reply", text: "Open" }]
       place: ({ y: 0, scale: 1, opacity: 1, z: 1, front: true, hidden: false, leaving: false })
       drawnHeight: targetHeight
-      onDismissed: harness.dismissedCount += 1
+      onDismissed: {
+        harness.dismissedOffsetX = swipeOffsetX
+        harness.dismissedOffsetY = swipeOffsetY
+        harness.dismissedCount += 1
+      }
       onExpired: harness.expiredCount += 1
       onActivated: harness.activatedCount += 1
       onActionInvoked: function(id) { harness.invokedActions = harness.invokedActions.concat([id]) }
@@ -250,6 +256,8 @@ Item {
 
     function init() {
       harness.dismissedCount = 0
+      harness.dismissedOffsetX = 0
+      harness.dismissedOffsetY = 0
       harness.expiredCount = 0
       harness.activatedCount = 0
       harness.invokedActions = []
@@ -374,8 +382,10 @@ Item {
       wait(16)
       compare(harness.dismissedCount, 1, "swipe up past threshold dismisses")
       compare(harness.activatedCount, 0, "swipe up does not activate")
+      compare(harness.dismissedOffsetX, 0, "vertical swipe keeps horizontal offset 0 on dismiss")
+      verify(harness.dismissedOffsetY <= -50, "vertical swipe preserves displacement when dismissed fires")
       compare(c.swipeOffsetX, 0)
-      compare(c.swipeOffsetY, 0)
+      verify(c.swipeOffsetY <= -50, "vertical swipe keeps displacement through exit animation")
       compare(c.swipeAxis, "")
     }
 
@@ -456,6 +466,52 @@ Item {
       wait(16)
       compare(harness.dismissedCount, 1, "horizontal swipe past threshold dismisses")
       compare(harness.activatedCount, 0, "horizontal swipe does not activate")
+      verify(harness.dismissedOffsetX >= 100, "horizontal swipe preserves displacement when dismissed fires")
+      compare(harness.dismissedOffsetY, 0, "horizontal swipe keeps vertical offset 0 on dismiss")
+      verify(c.swipeOffsetX >= 100, "horizontal swipe keeps displacement through exit animation")
+      compare(c.swipeOffsetY, 0)
+      compare(c.swipeAxis, "")
+
+      // An in-place replacement update resets any preserved swipe displacement.
+      c.row = ({
+        key: "n1",
+        app: "Chat",
+        source: "Chat",
+        summary: "Updated hello",
+        body: "Replacement arrived",
+        bodyRich: "Replacement arrived",
+        urgency: 1,
+        ts: Math.floor(Date.now() / 1000) + 1,
+        duration: 1200
+      })
+      compare(c.swipeOffsetX, 0, "replacement update resets swipe X displacement")
+      compare(c.swipeOffsetY, 0, "replacement update resets swipe Y displacement")
+    }
+
+    function test_swipe_horizontal_short_snaps_back_without_activating() {
+      var c = harness.toast
+      var cx = Math.round(c.width / 2)
+      var cy = Math.round(c.height / 2)
+      var touch = touchEvent(c)
+      touch.press(0, c, cx, cy)
+      touch.commit()
+      wait(16)
+      touch.move(0, c, cx + 10, cy)
+      touch.commit()
+      wait(16)
+      touch.move(0, c, cx + 25, cy)
+      touch.commit()
+      wait(16)
+      compare(c.swipeAxis, "x")
+      compare(c.swipeOffsetX, 25)
+      touch.release(0, c, cx + 25, cy)
+      touch.commit()
+      wait(16)
+      compare(harness.dismissedCount, 0, "short horizontal swipe does not dismiss")
+      compare(harness.activatedCount, 0, "short horizontal swipe does not activate")
+      compare(c.swipeOffsetX, 0, "short horizontal swipe resets X offset")
+      compare(c.swipeOffsetY, 0, "short horizontal swipe keeps Y offset 0")
+      compare(c.swipeAxis, "")
     }
   }
 }

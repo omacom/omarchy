@@ -107,8 +107,12 @@ Item {
           else if (card.swipeAxis === "y")
             dismiss = -card.swipeOffsetY >= Math.min(Style.space(60), Math.max(Style.space(32), card.height * 0.35))
         }
-        card.resetSwipe()
-        if (dismiss) card.dismissed()
+        if (dismiss) {
+          card.swipeAxis = ""
+          card.dismissed()
+        } else {
+          card.resetSwipe()
+        }
       }
     }
   }
@@ -242,6 +246,7 @@ Item {
   property bool reloading: false
   onArrivalChanged: {
     remaining = Number(row.duration || 0)
+    if (!dragging) resetSwipe()
     thumb.failed = 0
     reloading = true
     Qt.callLater(function() { card.reloading = false })
