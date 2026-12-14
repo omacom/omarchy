@@ -24,7 +24,7 @@ if omarchy-pkg-present intel-lpmd; then
   pkg_installed=1
   pkg_ver=$(pacman -Q intel-lpmd | awk '{print $2}')
   exec_start=$(systemctl show -p ExecStart --value intel_lpmd.service)
-  if [[ $exec_start == *" -c"* || $exec_start == *" --config-file"* ]]; then
+  if [[ $exec_start == *" -c"* || $exec_start == *" --config"* ]]; then
     exit 0
   fi
 fi
