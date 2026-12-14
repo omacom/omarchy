@@ -19,8 +19,7 @@
 # and a value set anywhere else is never overridden. Our own value is the
 # nvidia-egpu-thunderbolt group of omarchy-boot-cmdline.
 #
-# state (hidden) prints one word for scripts: on (our group sets it), off (no
-# source sets it), or other (something else sets it, which is left alone).
+# state (hidden) prints on, off, other, or the direction of an owed rebuild.
 # notify (hidden) runs at login and offers `on` once an eGPU is attached
 # without it; dismiss stops that offer.
 
@@ -30,11 +29,16 @@ group=nvidia-egpu-thunderbolt
 param=thunderbolt.host_reset=0
 
 limine_dropins=${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}
+limine_vendor_dropins=${OMARCHY_BOOT_LIMINE_VENDOR_DROPINS:-/usr/share/limine-entry-tool.d}
+limine_entry_config=${OMARCHY_BOOT_LIMINE_ENTRY_CONFIG:-/etc/limine-entry-tool.conf}
 cmdline_dir=${OMARCHY_BOOT_CMDLINE_DIR:-/etc/cmdline.d}
 limine_default=${OMARCHY_KERNEL_LIMINE_CONF:-/etc/default/limine}
 kernel_cmdline=${OMARCHY_KERNEL_CMDLINE:-/etc/kernel/cmdline}
 running_cmdline=${OMARCHY_RUNNING_CMDLINE:-/proc/cmdline}
+running_source="the running kernel's command line"
 dismissed=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/egpu-boot-dismissed
+rebuild_state=${OMARCHY_EGPU_BOOT_STATE_DIR:-/var/lib/omarchy/egpu-boot}
+rebuild_pending=$rebuild_state/rebuild-pending
 
 usage() {
   echo "Usage: omarchy-device-egpu <status|on|off> [--no-rebuild]" >&2
@@ -49,14 +53,13 @@ as_root() {
   fi
 }
 
-# Every configured place a kernel parameter can come from, except our own group.
-# A line's comments don't count.
+# Scan the boot configuration without treating our own group as an override.
 other_sources() {
   local file
   shopt -s nullglob
-  for file in "$limine_dropins"/*.conf "$cmdline_dir"/*.conf "$limine_default" "$kernel_cmdline"; do
-    [[ -f $file && ${file##*/} != "$group.conf" ]] || continue
-    if grep -v '^[[:space:]]*#' "$file" 2>/dev/null | grep -q 'thunderbolt\.host_reset='; then
+  for file in "$limine_dropins"/*.conf "$limine_vendor_dropins"/*.conf "$limine_entry_config" "$cmdline_dir"/*.conf "$limine_default" "$kernel_cmdline"; do
+    [[ -f $file && $file != "$limine_dropins/$group.conf" && $file != "$cmdline_dir/$group.conf" ]] || continue
+    if awk '/^[[:space:]]*#/ { next } /(^|[[:space:]"=])thunderbolt\.host_reset=/ { found=1 } END { exit !found }' "$file" 2>/dev/null; then
       echo "$file"
     fi
   done
@@ -72,8 +75,11 @@ running_value() {
 }
 
 state() {
-  if [[ -n $(other_sources) ]]; then
+  local sources=${1-$(other_sources)} pending
+  if [[ -n $sources ]]; then
     echo other
+  elif pending=$(cat "$rebuild_pending" 2>/dev/null); then
+    printf '%s-pending\n' "$pending"
   elif ours_set; then
     echo on
   elif [[ -n $(running_value) ]]; then
@@ -85,12 +91,29 @@ state() {
   fi
 }
 
+lock_changes() {
+  if [[ ! -d $rebuild_state ]]; then
+    as_root install -d -m 0755 "$rebuild_state"
+  fi
+  exec 9<"$rebuild_state"
+  if ! flock -w 300 9; then
+    echo "Another NVIDIA eGPU boot change is still in progress." >&2
+    return 1
+  fi
+}
+
+record_rebuild() {
+  printf '%s\n' "$1" | as_root install -m 0644 /dev/stdin "$rebuild_pending.new"
+  as_root mv -f "$rebuild_pending.new" "$rebuild_pending"
+}
+
 rebuild() {
   if ! as_root omarchy-boot-rebuild; then
-    echo "The boot image was not rebuilt. Fix the error above, then run omarchy device egpu $1 again." >&2
+    echo "Some boot images may still have the old setting. Fix the error above, then run omarchy device egpu $1 again." >&2
     return 1
   fi
   omarchy-state set reboot-required
+  as_root rm -f "$rebuild_pending"
   echo "Reboot for the change to take effect."
 }
 
@@ -101,18 +124,16 @@ cmd_status() {
     echo "NVIDIA eGPU: not attached"
   fi
 
-  local sources
+  local sources current
   sources=$(other_sources)
-  case $(state) in
+  current=$(state "$sources")
+  case $current in
   on) echo "Boot: keeps the Thunderbolt link to the eGPU (omarchy device egpu off to undo)" ;;
   off) echo "Boot: the Thunderbolt driver resets its link (omarchy device egpu on to keep it)" ;;
+  on-pending|off-pending) echo "Boot: a rebuild is pending (run omarchy device egpu ${current%-pending} again)" ;;
   other)
     echo "Boot: thunderbolt.host_reset is set outside Omarchy, which leaves it alone:"
-    if [[ -n $sources ]]; then
-      sed 's/^/  /' <<<"$sources"
-    else
-      echo "  the running kernel's command line"
-    fi
+    sed 's/^/  /' <<<"${sources:-$running_source}"
     ;;
   esac
 
@@ -122,33 +143,42 @@ cmd_status() {
 }
 
 cmd_on() {
-  local rebuild_after=1
+  local rebuild_after=1 sources
   case ${1:-} in
   "") ;;
   --no-rebuild) rebuild_after=0 ;;
   *) usage ;;
   esac
 
-  case $(state) in
+  sources=$(other_sources)
+  check_on_state "$sources" || return "$?"
+  lock_changes
+  check_on_state "$(other_sources)" || return "$?"
+
+  # A partial or interrupted rebuild can already have published an image.
+  if ((rebuild_after)) || [[ -e $rebuild_pending ]]; then
+    record_rebuild on
+  fi
+  as_root omarchy-boot-cmdline set "$group" "$param"
+  rm -f "$dismissed"
+  if ((rebuild_after)); then
+    rebuild on
+  fi
+}
+
+check_on_state() {
+  local sources=$1
+  case $(state "$sources") in
   on)
     echo "Already on."
-    return 0
+    exit 0
     ;;
   other)
     echo "thunderbolt.host_reset is already set outside Omarchy; leaving it alone:" >&2
-    other_sources | sed 's/^/  /' >&2
+    sed 's/^/  /' <<<"${sources:-$running_source}" >&2
     return 3
     ;;
   esac
-
-  as_root omarchy-boot-cmdline set "$group" "$param"
-  rm -f "$dismissed"
-  if ((rebuild_after)) && ! rebuild on; then
-    # Keep the configuration matching the boot images that were really built.
-    as_root omarchy-boot-cmdline unset "$group"
-    return 1
-  fi
-  return 0
 }
 
 cmd_off() {
@@ -159,17 +189,24 @@ cmd_off() {
   *) usage ;;
   esac
 
-  if ! ours_set; then
+  if ! ours_set && [[ ! -e $rebuild_pending ]]; then
     echo "Already off."
     return 0
   fi
 
+  lock_changes
+  if ! ours_set && [[ ! -e $rebuild_pending ]]; then
+    echo "Already off."
+    return 0
+  fi
+  if ((rebuild_after)) || [[ -e $rebuild_pending ]]; then
+    record_rebuild off
+  fi
   as_root omarchy-boot-cmdline unset "$group"
-  # Turned off on purpose: don't offer it again at every login.
-  cmd_dismiss
   if ((rebuild_after)); then
     rebuild off
   fi
+  cmd_dismiss
 }
 
 cmd_dismiss() {

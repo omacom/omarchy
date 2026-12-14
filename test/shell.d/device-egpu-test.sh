@@ -120,10 +120,13 @@ egpu() {
   HOME="$home" XDG_STATE_HOME="$home/.local/state" PATH="$stub_bin:$ROOT/bin:$PATH" \
     OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" \
     OMARCHY_BOOT_LIMINE_DROPINS="$etc/limine-entry-tool.d" \
+    OMARCHY_BOOT_LIMINE_VENDOR_DROPINS="$etc/share/limine-entry-tool.d" \
+    OMARCHY_BOOT_LIMINE_ENTRY_CONFIG="$etc/limine-entry-tool.conf" \
     OMARCHY_BOOT_CMDLINE_DIR="$etc/cmdline.d" \
     OMARCHY_KERNEL_LIMINE_CONF="$etc/default-limine" \
     OMARCHY_KERNEL_CMDLINE="$etc/kernel/cmdline" \
     OMARCHY_RUNNING_CMDLINE="$etc/proc-cmdline" \
+    OMARCHY_EGPU_BOOT_STATE_DIR="$etc/egpu-boot" \
     CALLS="$calls" REBUILD_FAILS="${REBUILD_FAILS:-}" BACKEND="${BACKEND:-limine}" \
     "$ROOT/bin/omarchy-device-egpu" "$@"
 }
@@ -180,6 +183,15 @@ printf 'KERNEL_CMDLINE[default]+=" thunderbolt.host_reset=1"\n' >"$etc/limine-en
 assert_left_alone "a host_reset in another Limine drop-in is left alone"
 
 reset_system
+printf 'KERNEL_CMDLINE[default]+=" thunderbolt.host_reset=1"\n' >"$etc/limine-entry-tool.conf"
+assert_left_alone "a host_reset in Limine's main config is left alone"
+
+reset_system
+mkdir -p "$etc/share/limine-entry-tool.d"
+printf 'KERNEL_CMDLINE[default]+=" thunderbolt.host_reset=1"\n' >"$etc/share/limine-entry-tool.d/vendor.conf"
+assert_left_alone "a host_reset in a vendor Limine drop-in is left alone"
+
+reset_system
 mkdir -p "$etc/cmdline.d"
 printf 'thunderbolt.host_reset=1\n' >"$etc/cmdline.d/admin.conf"
 assert_left_alone "a host_reset in another cmdline.d drop-in is left alone"
@@ -187,6 +199,10 @@ assert_left_alone "a host_reset in another cmdline.d drop-in is left alone"
 reset_system
 printf 'KERNEL_CMDLINE[default]="quiet thunderbolt.host_reset=1"\n' >>"$etc/default-limine"
 assert_left_alone "a host_reset in /etc/default/limine is left alone"
+
+reset_system
+printf 'KERNEL_CMDLINE[default]=thunderbolt.host_reset=1\n' >>"$etc/default-limine"
+assert_left_alone "an unquoted host_reset in /etc/default/limine is left alone"
 
 reset_system
 printf 'BOOT_IMAGE=/vmlinuz thunderbolt.host_reset=1\n' >"$etc/proc-cmdline"
@@ -199,9 +215,21 @@ pass "a commented-out host_reset is not a setting"
 
 reset_system
 REBUILD_FAILS=1 egpu on >/dev/null 2>&1 && fail "on must fail when the rebuild fails"
-[[ ! -e $limine_group && ! -e $reboot_flag && $(egpu state) == off ]] ||
-  fail "a failed rebuild leaves the configuration matching the boot images"
-pass "a failed rebuild is rolled back, so on can simply be run again"
+[[ -e $limine_group && ! -e $reboot_flag && $(egpu state) == on-pending ]] ||
+  fail "a failed enable keeps ownership and records an owed rebuild"
+egpu on >/dev/null || fail "on retries the failed rebuild"
+[[ $(rebuilds) == 2 && -e $reboot_flag && $(egpu state) == on ]] ||
+  fail "the enable retry rebuilds and clears the pending state"
+pass "on retries an incomplete enable"
+
+rm -f "$calls" "$reboot_flag"
+REBUILD_FAILS=1 egpu off >/dev/null 2>&1 && fail "off must fail when the rebuild fails"
+[[ ! -e $limine_group && ! -e $reboot_flag && $(egpu state) == off-pending ]] ||
+  fail "a failed disable removes the setting and records an owed rebuild"
+egpu off >/dev/null || fail "off retries the failed rebuild"
+[[ $(rebuilds) == 2 && -e $reboot_flag && $(egpu state) == off ]] ||
+  fail "the disable retry rebuilds and clears the pending state"
+pass "off retries an incomplete disable"
 
 # The login offer: only for an attached eGPU that would drop at the next boot.
 offers() {
@@ -234,10 +262,13 @@ install_leaf() {
   HOME="$home" XDG_STATE_HOME="$home/.local/state" PATH="$stub_bin:$ROOT/bin:$PATH" \
     OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" \
     OMARCHY_BOOT_LIMINE_DROPINS="$etc/limine-entry-tool.d" \
+    OMARCHY_BOOT_LIMINE_VENDOR_DROPINS="$etc/share/limine-entry-tool.d" \
+    OMARCHY_BOOT_LIMINE_ENTRY_CONFIG="$etc/limine-entry-tool.conf" \
     OMARCHY_BOOT_CMDLINE_DIR="$etc/cmdline.d" \
     OMARCHY_KERNEL_LIMINE_CONF="$etc/default-limine" \
     OMARCHY_KERNEL_CMDLINE="$etc/kernel/cmdline" \
     OMARCHY_RUNNING_CMDLINE="$etc/proc-cmdline" \
+    OMARCHY_EGPU_BOOT_STATE_DIR="$etc/egpu-boot" \
     CALLS="$calls" BACKEND=limine \
     bash -euo pipefail -c 'source "$1"' _ "$ROOT/install/hardware/nvidia/egpu-thunderbolt.sh" >/dev/null 2>&1
 }
