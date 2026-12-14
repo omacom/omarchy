@@ -247,12 +247,9 @@ if [[ $action == "post" ]]; then
     hw_us=""
     for candidate in "${last_hw_sleep_us:-}" "$pmc_delta"; do
       [[ $candidate =~ ^[0-9]+$ ]] || continue
-      if (( candidate > 0 && candidate < u32_us )) &&
+      if (( candidate > 0 && candidate < u32_us && lpi_valid == 1 && lpi_delta > u32_us )) &&
         awk -v wrapped="$(( candidate + u32_us ))" -v wall="$wall_us" 'BEGIN { exit !(wrapped <= wall * 1.05) }'; then
-        if [[ -r $pmc_debug_path/slp_s0_residency_usec ]] ||
-          (( lpi_valid == 1 && lpi_delta > u32_us )); then
-          continue
-        fi
+        continue
       fi
       if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
         hw_us=$candidate
