@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 const root = process.argv[2];
 const piDir = path.join(root, "default/agents/pi");
 const mod = await import(pathToFileURL(path.join(piDir, "lib/web-search.ts")).href);
-const { BYOK_HINT, buildSearxngUrl, parseMcpResponse, runSearch, sanitizeError } = mod;
+const { BYOK_HINT, buildSearxngUrl, parseMcpResponse, parseRateLimitBuckets, runSearch, sanitizeError } = mod;
 
 // 1. SSE and JSON MCP parsing
 const sse = [
@@ -45,8 +45,26 @@ assert.equal(
 );
 console.log("ok - sanitizeError redacts raw and URL-encoded API keys");
 
+// 3b. Rate-limit header parsing (Brave free plan: 1 req/s + 2000/month)
+const freePlanHeaders = new Headers({
+  "x-ratelimit-limit": "1, 2000",
+  "x-ratelimit-policy": "1;w=1, 2000;w=2592000",
+  "x-ratelimit-remaining": "0, 1945",
+  "x-ratelimit-reset": "1, 45999",
+});
+const freePlanBuckets = parseRateLimitBuckets(freePlanHeaders);
+assert.equal(freePlanBuckets.length, 2);
+assert.deepEqual(freePlanBuckets[0], { limit: 1, windowSeconds: 1, remaining: 0, resetSeconds: 1 });
+assert.equal(freePlanBuckets[1].limit, 2000);
+assert.equal(freePlanBuckets[1].windowSeconds, 2592000);
+assert.deepEqual(parseRateLimitBuckets(new Headers()), []);
+console.log("ok - parseRateLimitBuckets reads parallel Brave rate-limit buckets");
+
 // 4. Live HTTP tests against a local mock server for every backend and the Pi extension
 let lastRequest = null;
+let bravePacedCount = 0;
+let braveRetryCount = 0;
+let braveQuotaCount = 0;
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
@@ -128,6 +146,62 @@ const server = http.createServer((req, res) => {
           web: { results: [{ title: "Brave Hit", url: "https://brave.example", description: "Desc", age: "2 days ago" }] },
         }),
       );
+      return;
+    }
+
+    if (req.url.startsWith("/brave-paced")) {
+      bravePacedCount += 1;
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "X-RateLimit-Limit": "1, 2000",
+        "X-RateLimit-Policy": "1;w=1, 2000;w=2592000",
+        "X-RateLimit-Remaining": "0, 1945",
+        "X-RateLimit-Reset": "1, 45999",
+      });
+      res.end(JSON.stringify({ web: { results: [{ title: "Paced Hit", url: "https://paced.example" }] } }));
+      return;
+    }
+
+    if (req.url.startsWith("/brave-fast")) {
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "X-RateLimit-Limit": "50, 0",
+        "X-RateLimit-Policy": "50;w=1, 0;w=2592000",
+        "X-RateLimit-Remaining": "49, 0",
+        "X-RateLimit-Reset": "1, 1419704",
+      });
+      res.end(JSON.stringify({ web: { results: [{ title: "Fast Hit", url: "https://fast.example" }] } }));
+      return;
+    }
+
+    if (req.url.startsWith("/brave-retry")) {
+      braveRetryCount += 1;
+      if (braveRetryCount === 1) {
+        res.writeHead(429, {
+          "Content-Type": "application/json",
+          "X-RateLimit-Limit": "1",
+          "X-RateLimit-Policy": "1;w=1",
+          "X-RateLimit-Remaining": "0",
+          "X-RateLimit-Reset": "0",
+        });
+        res.end(JSON.stringify({ type: "ErrorResponse", error: { code: "RATE_LIMITED", status: 429 } }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ web: { results: [{ title: "Retry Hit", url: "https://retry.example" }] } }));
+      return;
+    }
+
+    if (req.url.startsWith("/brave-quota")) {
+      braveQuotaCount += 1;
+      res.writeHead(429, {
+        "Content-Type": "application/json",
+        "X-RateLimit-Limit": "1, 2000",
+        "X-RateLimit-Policy": "1;w=1, 2000;w=2592000",
+        "X-RateLimit-Remaining": "0, 0",
+        "X-RateLimit-Reset": "1, 100000",
+      });
+      res.end(JSON.stringify({ type: "ErrorResponse", error: { code: "QUOTA_LIMITED", status: 429 } }));
       return;
     }
 
@@ -229,6 +303,54 @@ try {
   assert.equal(brave.resultCount, 1);
   assert.equal(lastRequest.headers["x-subscription-token"], "brave-key");
   console.log("ok - BRAVE_API_KEY routes to Brave Search");
+
+  // Brave pacing: parallel calls wait out the exhausted per-second bucket
+  const paceStart = Date.now();
+  const paced = await Promise.all([
+    runSearch({ query: "a", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-paced` } }),
+    runSearch({ query: "b", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-paced` } }),
+  ]);
+  const paceElapsed = Date.now() - paceStart;
+  assert.equal(paced.length, 2);
+  assert.equal(paced[0].backend, "brave");
+  assert.equal(bravePacedCount, 2);
+  assert.ok(paceElapsed >= 1000, `expected per-second pacing, elapsed ${paceElapsed}ms`);
+  console.log("ok - parallel Brave calls are paced by the advertised per-second bucket");
+
+  // Higher-limit plans are not slowed: remaining quota means no waiting
+  const fastStart = Date.now();
+  await Promise.all([
+    runSearch({ query: "a", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-fast` } }),
+    runSearch({ query: "b", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-fast` } }),
+  ]);
+  assert.ok(Date.now() - fastStart < 800, "paid-plan responses must not be throttled");
+  console.log("ok - plans with remaining quota are not throttled");
+
+  // A per-second 429 is retried once after the advertised reset
+  const retried = await runSearch({
+    query: "arch",
+    signal: AbortSignal.timeout(10000),
+    env: { BRAVE_API_KEY: "k" },
+    endpoints: { brave: `${base}/brave-retry` },
+  });
+  assert.equal(retried.backend, "brave");
+  assert.match(retried.text, /Retry Hit/);
+  assert.equal(braveRetryCount, 2);
+  console.log("ok - per-second 429 retries once after the advertised reset");
+
+  // Quota exhaustion is not retried
+  await assert.rejects(
+    () =>
+      runSearch({
+        query: "arch",
+        signal: AbortSignal.timeout(10000),
+        env: { BRAVE_API_KEY: "k" },
+        endpoints: { brave: `${base}/brave-quota` },
+      }),
+    (err) => err.message.includes("429"),
+  );
+  assert.equal(braveQuotaCount, 1);
+  console.log("ok - quota 429 fails without retrying");
 
   // Empty query rejected
   await assert.rejects(
