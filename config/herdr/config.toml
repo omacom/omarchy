@@ -74,12 +74,6 @@ next_workspace = ["prefix+shift+n", "alt+down"]
 previous_agent = "alt+shift+up"
 next_agent = "alt+shift+down"
 
-[[keys.command]]
-key = ["prefix+a", "alt+a"]
-type = "shell"
-command = "omarchy-agent-next-waiting"
-description = "Next agent waiting for you"
-
 [ui]
 accent = "blue"
 

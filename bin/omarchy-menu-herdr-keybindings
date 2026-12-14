@@ -126,14 +126,6 @@ function combo_text(value,   i, ch, quote, part, text) {
   return text
 }
 
-# The contents of a single quoted string.
-function string_text(value) {
-  value = strip_comment(value)
-  gsub(/^[[:space:]]*["'"'"']|["'"'"'][[:space:]]*$/, "", value)
-
-  return value
-}
-
 function describe(action,   text) {
   sub(/^navigate_/, "", action)
   gsub(/_/, " ", action)
@@ -183,18 +175,8 @@ FNR == NR {
 
 # Pass 2: the user config, which overrides the defaults it sets.
 {
-  if ($0 ~ /^\[\[keys\.command\]\]/) { in_user_keys = 0; in_command = 1; commands++; next }
-  if ($0 ~ /^\[/) { in_user_keys = ($0 ~ /^\[keys\]/); in_command = 0; next }
-
-  # Custom commands are listed after the built-in actions.
-  if (in_command && match($0, /^[[:space:]]*(key|description)[[:space:]]*=[[:space:]]*/)) {
-    value = substr($0, RLENGTH + 1)
-    if (!is_binding_value(value)) next
-    if ($0 ~ /^[[:space:]]*key/) command_combos[commands] = combo_text(value)
-    else command_descriptions[commands] = string_text(value)
-    next
-  }
-
+  if ($0 ~ /^\[\[keys\.command\]\]/) { in_user_keys = 0; next }
+  if ($0 ~ /^\[/) { in_user_keys = ($0 ~ /^\[keys\]/); next }
   if (!in_user_keys) next
   if ($0 ~ /^[[:space:]]*#/) next
   if ($0 !~ /^[[:space:]]*[a-z_]+[[:space:]]*=/) next
@@ -227,12 +209,6 @@ END {
     if (!(action in combos)) continue
 
     printf "%-32s → %s\n", combos[action], describe(action)
-  }
-
-  for (i = 1; i <= commands; i++) {
-    if (command_combos[i] == "") continue
-
-    printf "%-32s → %s\n", command_combos[i], command_descriptions[i] == "" ? "Custom command" : command_descriptions[i]
   }
 }
 ' - "$config_file"
