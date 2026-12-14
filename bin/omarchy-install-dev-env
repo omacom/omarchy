@@ -130,6 +130,10 @@ scala)
   ;;
 lean)
   echo -e "Installing Lean 4...\n"
-  bash -c "$(curl --proto '=https' --tlsv1.2 -sSf https://elan.lean-lang.org/elan-init.sh)" -- -y
+  if elan_init=$(curl --proto '=https' --tlsv1.2 -sSf https://elan.lean-lang.org/elan-init.sh) && [[ -n $elan_init ]]; then
+    bash -c "$elan_init" -- -y
+  else
+    exit 1
+  fi
   ;;
 esac
