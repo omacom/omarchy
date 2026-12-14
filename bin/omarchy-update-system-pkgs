@@ -13,7 +13,7 @@ if [[ ${OMARCHY_UPDATE_CONFLICT:-} == 1 && ${OMARCHY_UPDATE_INTERACTIVE:-} == 1 
   exec omarchy-update-pacman -Syu --overwrite '/usr/share/omarchy/*'
 fi
 
-echo -e "\e[32m\n$(omarchy-i18n update.systemPackages)\e[0m"
+omarchy-show-step "$(omarchy-i18n update.systemPackages)"
 
 errors=$(mktemp)
 trap 'rm -f "$errors"' EXIT
