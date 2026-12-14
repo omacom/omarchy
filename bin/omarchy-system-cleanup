@@ -1,0 +1,596 @@
+#!/bin/bash
+
+# omarchy:summary=Inspect and reclaim disk space from caches, upgrade backups, and old snapshots
+# omarchy:args=[--report|--json|--yes] [category...]
+# omarchy:examples=omarchy system cleanup | omarchy system cleanup --report | omarchy system cleanup --yes pacman dev-caches
+
+set -uo pipefail
+
+usage="Usage: omarchy-system-cleanup [--report|--json|--yes] [pacman|upgrade-backups|aur|coredumps|journal|dev-caches|trash|orphans|snapshots ...]"
+
+mode="interactive"
+targets=()
+valid_targets=(pacman upgrade-backups aur coredumps journal dev-caches trash orphans snapshots)
+default_safe_targets=(pacman upgrade-backups aur coredumps journal dev-caches trash)
+
+is_valid_target() {
+  local candidate=$1 item
+  for item in "${valid_targets[@]}"; do
+    if [[ $item == "$candidate" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+while (( $# > 0 )); do
+  case $1 in
+  -h | --help)
+    echo "$usage"
+    exit 0
+    ;;
+  --report | --dry-run)
+    mode="report"
+    ;;
+  --json)
+    mode="json"
+    ;;
+  --yes)
+    mode="yes"
+    ;;
+  --)
+    shift
+    while (( $# > 0 )); do
+      targets+=("$1")
+      shift
+    done
+    break
+    ;;
+  -*)
+    echo "$usage" >&2
+    exit 2
+    ;;
+  *)
+    targets+=("$1")
+    ;;
+  esac
+  shift
+done
+
+for target in "${targets[@]}"; do
+  if ! is_valid_target "$target"; then
+    echo "Unknown cleanup category: $target" >&2
+    echo "$usage" >&2
+    exit 2
+  fi
+done
+
+if [[ $mode == "interactive" ]] && { [[ ! -t 0 || ! -t 1 ]]; }; then
+  mode="report"
+fi
+
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+cache_home="${XDG_CACHE_HOME:-$HOME/.cache}"
+pacman_cache="${OMARCHY_CLEANUP_PACMAN_CACHE:-/var/cache/pacman/pkg}"
+coredump_dir="${OMARCHY_CLEANUP_COREDUMP_DIR:-/var/lib/systemd/coredump}"
+snapper_config="${OMARCHY_CLEANUP_SNAPPER_CONFIG:-/etc/snapper/configs/root}"
+limine_conf="${OMARCHY_CLEANUP_LIMINE_CONF:-/boot/limine.conf}"
+proc_cmdline="${OMARCHY_CLEANUP_PROC_CMDLINE:-/proc/cmdline}"
+journal_keep_bytes=104857600
+
+run_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+parse_size_bytes() {
+  local value=$1 unit=$2
+  LC_ALL=C awk -v v="$value" -v u="$unit" 'BEGIN {
+    u = tolower(u)
+    mult = 1
+    if (u == "k" || u == "kb" || u == "kib") mult = 1024
+    else if (u == "m" || u == "mb" || u == "mib") mult = 1024 * 1024
+    else if (u == "g" || u == "gb" || u == "gib") mult = 1024 * 1024 * 1024
+    else if (u == "t" || u == "tb" || u == "tib") mult = 1024 * 1024 * 1024 * 1024
+    printf "%.0f\n", v * mult
+  }'
+}
+
+human_bytes() {
+  local bytes=${1:-0}
+  LC_ALL=C awk -v b="$bytes" 'BEGIN {
+    if (b >= 1073741824) printf "%.2f GiB\n", b / 1073741824
+    else if (b >= 1048576) printf "%.1f MiB\n", b / 1048576
+    else if (b >= 1024) printf "%.1f KiB\n", b / 1024
+    else printf "%.0f B\n", b
+  }'
+}
+
+dir_bytes() {
+  local total=0 path size
+  for path in "$@"; do
+    [[ -e $path && ! -L $path ]] || continue
+    size=$(LC_ALL=C du -sb "$path" 2>/dev/null | awk '{print $1}')
+    if [[ $size =~ ^[0-9]+$ ]]; then
+      total=$((total + size))
+    fi
+  done
+  printf '%s\n' "$total"
+}
+
+collect_upgrade_backups() {
+  if [[ -d $data_home ]]; then
+    find "$data_home" -maxdepth 1 -name 'omarchy.omarchy-upgrade-*.bak' -print 2>/dev/null
+  fi
+  if [[ -d $config_home ]]; then
+    find "$config_home" -maxdepth 2 -name '*.omarchy-upgrade-*.bak' -print 2>/dev/null
+  fi
+}
+
+booted_snapshot() {
+  sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$proc_cmdline" 2>/dev/null
+}
+
+declare -A cat_bytes=()
+declare -A cat_label=(
+  [pacman]="Pacman package cache (keep 1 version + aborted downloads)"
+  [upgrade-backups]="Omarchy upgrade backup leftovers"
+  [aur]="AUR helper build caches (yay, paru)"
+  [coredumps]="Systemd crash dumps"
+  [journal]="Systemd journal logs (vacuum to 100 MiB)"
+  [dev-caches]="Rebuildable dev & thumbnail caches (npm, go, cargo, pip, uv)"
+  [trash]="Trash"
+  [orphans]="Orphaned Arch packages"
+  [snapshots]="Old Btrfs Snapper snapshots (reclaims space pinned by deleted files)"
+)
+declare -A cat_detail=()
+declare -A cat_sudo=(
+  [pacman]=true
+  [upgrade-backups]=false
+  [aur]=false
+  [coredumps]=true
+  [journal]=true
+  [dev-caches]=false
+  [trash]=false
+  [orphans]=true
+  [snapshots]=true
+)
+
+upgrade_backup_paths=()
+orphan_pkgs=()
+aur_paths=("$cache_home/yay" "$cache_home/paru/clone")
+dev_cache_paths=(
+  "$HOME/.npm/_cacache"
+  "$HOME/.npm/_npx"
+  "$cache_home/go-build"
+  "$HOME/.cargo/registry/cache"
+  "$HOME/.cargo/registry/src"
+  "$cache_home/pip"
+  "$cache_home/uv"
+  "$cache_home/thumbnails"
+)
+trash_paths=("$data_home/Trash/files" "$data_home/Trash/info")
+
+root_fstype=$(LC_ALL=C findmnt -no FSTYPE / 2>/dev/null || echo "")
+home_same_subvol=false
+if [[ $root_fstype == "btrfs" ]] &&
+  [[ $(LC_ALL=C findmnt -no TARGET --target "$HOME" 2>/dev/null || echo "") == "/" ]] &&
+  [[ $(stat -c %i /home 2>/dev/null || echo "256") != "256" ]]; then
+  home_same_subvol=true
+fi
+
+snapshot_count=0
+snapper_configured=false
+
+scan_all() {
+  # pacman
+  local pacman_saved=0 paccache_out saved_k1=0 saved_uk0=0 dl_count=0
+  if [[ -d $pacman_cache ]]; then
+    if omarchy-cmd-present paccache; then
+      paccache_out=$(LC_ALL=C paccache -dk1 -c "$pacman_cache" 2>/dev/null || true)
+      if [[ $paccache_out =~ disk\ space\ saved:\ ([0-9.]+)\ ([A-Za-z]+) ]]; then
+        saved_k1=$(parse_size_bytes "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+      fi
+      paccache_out=$(LC_ALL=C paccache -duk0 -c "$pacman_cache" 2>/dev/null || true)
+      if [[ $paccache_out =~ disk\ space\ saved:\ ([0-9.]+)\ ([A-Za-z]+) ]]; then
+        saved_uk0=$(parse_size_bytes "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+      fi
+      if (( saved_uk0 > saved_k1 )); then
+        pacman_saved=$saved_uk0
+      else
+        pacman_saved=$saved_k1
+      fi
+    fi
+    local dl_dirs=()
+    while IFS= read -r dl; do
+      [[ -n $dl ]] && dl_dirs+=("$dl")
+    done < <(find "$pacman_cache" -maxdepth 1 -mindepth 1 -type d -name 'download-*' 2>/dev/null)
+    dl_count=${#dl_dirs[@]}
+    if (( dl_count > 0 )); then
+      pacman_saved=$((pacman_saved + $(dir_bytes "${dl_dirs[@]}")))
+    fi
+  fi
+  cat_bytes[pacman]=$pacman_saved
+  if (( dl_count > 0 )); then
+    cat_detail[pacman]="$dl_count aborted download dir(s)"
+  else
+    cat_detail[pacman]="$pacman_cache"
+  fi
+
+  # upgrade-backups
+  upgrade_backup_paths=()
+  while IFS= read -r p; do
+    [[ -n $p ]] && upgrade_backup_paths+=("$p")
+  done < <(collect_upgrade_backups)
+  if (( ${#upgrade_backup_paths[@]} > 0 )); then
+    cat_bytes[upgrade-backups]=$(dir_bytes "${upgrade_backup_paths[@]}")
+    cat_detail[upgrade-backups]="${#upgrade_backup_paths[@]} backup item(s)"
+  else
+    cat_bytes[upgrade-backups]=0
+    cat_detail[upgrade-backups]="none"
+  fi
+
+  # aur
+  cat_bytes[aur]=$(dir_bytes "${aur_paths[@]}")
+  cat_detail[aur]="$cache_home/yay, $cache_home/paru/clone"
+
+  # coredumps
+  local core_files=()
+  if [[ -d $coredump_dir ]]; then
+    while IFS= read -r f; do
+      [[ -n $f ]] && core_files+=("$f")
+    done < <(find "$coredump_dir" -maxdepth 1 -type f -name 'core.*' 2>/dev/null)
+  fi
+  if (( ${#core_files[@]} > 0 )); then
+    cat_bytes[coredumps]=$(dir_bytes "${core_files[@]}")
+    cat_detail[coredumps]="${#core_files[@]} dump file(s)"
+  else
+    cat_bytes[coredumps]=0
+    cat_detail[coredumps]="none"
+  fi
+
+  # journal
+  local journal_bytes=0 journal_out journal_reclaim=0
+  journal_out=$(LC_ALL=C journalctl --disk-usage 2>/dev/null || true)
+  if [[ $journal_out =~ take\ up\ ([0-9.]+)([A-Za-z]+) ]]; then
+    journal_bytes=$(parse_size_bytes "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+  fi
+  if (( journal_bytes > journal_keep_bytes )); then
+    journal_reclaim=$((journal_bytes - journal_keep_bytes))
+  fi
+  cat_bytes[journal]=$journal_reclaim
+  cat_detail[journal]="currently $(human_bytes "$journal_bytes")"
+
+  # dev-caches
+  cat_bytes[dev-caches]=$(dir_bytes "${dev_cache_paths[@]}")
+  cat_detail[dev-caches]="npm, go-build, cargo registry, pip, uv, thumbnails"
+
+  # trash
+  cat_bytes[trash]=$(dir_bytes "${trash_paths[@]}")
+  cat_detail[trash]="$data_home/Trash"
+
+  # orphans
+  orphan_pkgs=()
+  local orphan_bytes=0
+  if omarchy-cmd-present pacman; then
+    while IFS= read -r pkg; do
+      [[ -n $pkg ]] && orphan_pkgs+=("$pkg")
+    done < <(pacman -Qdtq 2>/dev/null || true)
+    if (( ${#orphan_pkgs[@]} > 0 )); then
+      orphan_bytes=$(LC_ALL=C pacman -Qi "${orphan_pkgs[@]}" 2>/dev/null | awk '/^Installed Size/ {
+        v = $4; u = tolower($5); m = 1
+        if (u == "kib" || u == "kb") m = 1024
+        else if (u == "mib" || u == "mb") m = 1024 * 1024
+        else if (u == "gib" || u == "gb") m = 1024 * 1024 * 1024
+        sum += v * m
+      } END { printf "%.0f\n", sum }')
+    fi
+  fi
+  cat_bytes[orphans]=${orphan_bytes:-0}
+  cat_detail[orphans]="${#orphan_pkgs[@]} package(s)"
+
+  # snapshots (read-only count without prompting for sudo)
+  snapshot_count=0
+  snapper_configured=false
+  if [[ -f $snapper_config ]] && omarchy-cmd-present snapper; then
+    snapper_configured=true
+    local backend
+    backend=$(omarchy-boot-backend 2>/dev/null || echo "limine")
+    if [[ $backend == "systemd-boot" && -f ${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/entries ]]; then
+      snapshot_count=$(awk -F'\t' '$1 ~ /^snapshot-[0-9]+$/ {c++} END {print c+0}' "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/entries")
+    elif [[ -r $limine_conf ]]; then
+      snapshot_count=$(grep -cE '^[[:space:]]*///[0-9]{4}-' "$limine_conf" 2>/dev/null || true)
+      snapshot_count=${snapshot_count:-0}
+    fi
+  fi
+  cat_bytes[snapshots]=0
+  if [[ $snapper_configured == "true" ]]; then
+    if (( snapshot_count > 0 )); then
+      cat_detail[snapshots]="$snapshot_count snapshot(s) (pins deleted Btrfs extents)"
+    else
+      cat_detail[snapshots]="snapper configured (run to inspect with sudo)"
+    fi
+  else
+    cat_detail[snapshots]="not configured"
+  fi
+}
+
+print_fs_line() {
+  local mount=$1 line size used avail pct
+  line=$(LC_ALL=C df -h "$mount" 2>/dev/null | awk 'NR==2 {print $2 "\t" $3 "\t" $4 "\t" $5}')
+  [[ -n $line ]] || return 0
+  IFS=$'\t' read -r size used avail pct <<<"$line"
+  printf '  %-8s %s / %s used (%s, %s free)\n' "$mount" "$used" "$size" "$pct" "$avail"
+}
+
+print_report() {
+  local total_reclaim=0 key bytes
+  echo "Disk usage:"
+  print_fs_line /
+  if mountpoint -q /boot 2>/dev/null; then
+    print_fs_line /boot
+  fi
+  if [[ $root_fstype == "btrfs" && $snapper_configured == "true" ]]; then
+    echo
+    if [[ $home_same_subvol == "true" ]]; then
+      echo "Btrfs + Snapper note: /home lives in the root subvolume, so deleted files stay allocated until old snapshots referencing them are pruned."
+    else
+      echo "Btrfs + Snapper note: deleted system files stay allocated until old root snapshots referencing them are pruned."
+    fi
+  fi
+  echo
+  echo "Reclaimable items:"
+  for key in "${valid_targets[@]}"; do
+    bytes=${cat_bytes[$key]:-0}
+    if [[ $key == "snapshots" ]]; then
+      if [[ $snapper_configured == "true" ]]; then
+        printf '  %-16s %-10s  %s (%s)\n' "$key" "Btrfs" "${cat_label[$key]}" "${cat_detail[$key]}"
+      fi
+      continue
+    fi
+    if (( bytes > 0 )) || [[ $key == "orphans" && ${#orphan_pkgs[@]} -gt 0 ]]; then
+      total_reclaim=$((total_reclaim + bytes))
+      printf '  %-16s %-10s  %s (%s)\n' "$key" "$(human_bytes "$bytes")" "${cat_label[$key]}" "${cat_detail[$key]}"
+    fi
+  done
+  echo
+  echo "Estimated reclaimable (excluding Btrfs snapshots): $(human_bytes "$total_reclaim")"
+}
+
+print_json() {
+  local root_df boot_df root_total=0 root_used=0 root_avail=0 boot_total=0 boot_used=0 boot_avail=0
+  root_df=$(LC_ALL=C df -B1 / 2>/dev/null | awk 'NR==2 {print $2 "\t" $3 "\t" $4}')
+  if [[ -n $root_df ]]; then
+    IFS=$'\t' read -r root_total root_used root_avail <<<"$root_df"
+  fi
+  if mountpoint -q /boot 2>/dev/null; then
+    boot_df=$(LC_ALL=C df -B1 /boot 2>/dev/null | awk 'NR==2 {print $2 "\t" $3 "\t" $4}')
+    if [[ -n $boot_df ]]; then
+      IFS=$'\t' read -r boot_total boot_used boot_avail <<<"$boot_df"
+    fi
+  fi
+
+  local items_json="[]" key
+  for key in "${valid_targets[@]}"; do
+    items_json=$(jq -c \
+      --arg id "$key" \
+      --arg label "${cat_label[$key]}" \
+      --arg detail "${cat_detail[$key]}" \
+      --argjson bytes "${cat_bytes[$key]:-0}" \
+      --argjson requiresSudo "${cat_sudo[$key]}" \
+      '. + [{id: $id, label: $label, detail: $detail, bytes: $bytes, requiresSudo: $requiresSudo}]' \
+      <<<"$items_json")
+  done
+
+  jq -n \
+    --arg fstype "$root_fstype" \
+    --argjson homeSameSubvol "$home_same_subvol" \
+    --argjson snapperConfigured "$snapper_configured" \
+    --argjson snapshotCount "$snapshot_count" \
+    --argjson rootTotal "$root_total" \
+    --argjson rootUsed "$root_used" \
+    --argjson rootAvail "$root_avail" \
+    --argjson bootTotal "$boot_total" \
+    --argjson bootUsed "$boot_used" \
+    --argjson bootAvail "$boot_avail" \
+    --argjson categories "$items_json" \
+    '{
+      root: {fstype: $fstype, totalBytes: $rootTotal, usedBytes: $rootUsed, availBytes: $rootAvail, homeSameSubvol: $homeSameSubvol},
+      boot: {totalBytes: $bootTotal, usedBytes: $bootUsed, availBytes: $bootAvail},
+      snapper: {configured: $snapperConfigured, snapshotCount: $snapshotCount},
+      categories: $categories
+    }'
+}
+
+clean_category() {
+  local key=$1
+  case $key in
+  pacman)
+    if [[ -d $pacman_cache ]]; then
+      if omarchy-cmd-present paccache; then
+        run_root paccache -rk1 -c "$pacman_cache" || return 1
+        run_root paccache -ruk0 -c "$pacman_cache" || return 1
+      fi
+      local dl_dirs=()
+      while IFS= read -r dl; do
+        [[ -n $dl ]] && dl_dirs+=("$dl")
+      done < <(find "$pacman_cache" -maxdepth 1 -mindepth 1 -type d -name 'download-*' 2>/dev/null)
+      if (( ${#dl_dirs[@]} > 0 )); then
+        run_root rm -rf -- "${dl_dirs[@]}" || return 1
+      fi
+    fi
+    ;;
+  upgrade-backups)
+    local p
+    for p in "${upgrade_backup_paths[@]}"; do
+      [[ -n $p && -e $p && ! -L $p ]] || continue
+      rm -rf -- "$p" || return 1
+    done
+    ;;
+  aur)
+    local p
+    for p in "${aur_paths[@]}"; do
+      [[ -n $p && -d $p && ! -L $p ]] || continue
+      rm -rf -- "$p" || return 1
+    done
+    ;;
+  coredumps)
+    local core_files=()
+    if [[ -d $coredump_dir ]]; then
+      while IFS= read -r f; do
+        [[ -n $f ]] && core_files+=("$f")
+      done < <(find "$coredump_dir" -maxdepth 1 -type f -name 'core.*' 2>/dev/null)
+    fi
+    if (( ${#core_files[@]} > 0 )); then
+      run_root rm -f -- "${core_files[@]}" || return 1
+    fi
+    ;;
+  journal)
+    if (( ${cat_bytes[journal]:-0} > 0 )); then
+      run_root journalctl --vacuum-size=100M || return 1
+    fi
+    ;;
+  dev-caches)
+    local p
+    for p in "${dev_cache_paths[@]}"; do
+      [[ -n $p && -d $p && ! -L $p ]] || continue
+      rm -rf -- "$p" || return 1
+    done
+    ;;
+  trash)
+    local p
+    for p in "${trash_paths[@]}"; do
+      [[ -n $p && -d $p && ! -L $p ]] || continue
+      find "$p" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || return 1
+    done
+    ;;
+  orphans)
+    if (( ${#orphan_pkgs[@]} > 0 )); then
+      omarchy-pkg-drop "${orphan_pkgs[@]}" || return 1
+    fi
+    ;;
+  snapshots)
+    if [[ $snapper_configured != "true" ]]; then
+      echo "Snapper is not configured for root; skipping snapshots."
+      return 0
+    fi
+    local booted snap_list ids=() snap_id
+    booted=$(booted_snapshot)
+    snap_list=$(run_root snapper --csvout -c root list --disable-used-space --columns number) || return 1
+    while IFS= read -r snap_id; do
+      [[ $snap_id =~ ^[0-9]+$ ]] || continue
+      if [[ $snap_id == "0" ]] || [[ -n $booted && $snap_id == "$booted" ]]; then
+        continue
+      fi
+      ids+=("$snap_id")
+    done < <(awk 'NR>1 {print $1}' <<<"$snap_list")
+
+    if (( ${#ids[@]} == 0 )); then
+      echo "No removable Snapper snapshots found."
+      return 0
+    fi
+
+    run_root snapper -c root delete "${ids[@]}" || return 1
+
+    local backend
+    backend=$(omarchy-boot-backend 2>/dev/null || echo "limine")
+    if [[ $backend == "systemd-boot" ]] && omarchy-cmd-present omarchy-boot-sync; then
+      run_root omarchy-boot-sync sync || return 1
+    elif omarchy-cmd-present limine-snapper-sync; then
+      run_root limine-snapper-sync || return 1
+    fi
+
+    if [[ $mode == "interactive" ]] && gum confirm "Create a fresh post-cleanup snapshot now?"; then
+      omarchy-snapshot create || return 1
+    fi
+    ;;
+  esac
+}
+
+scan_all
+
+if [[ $mode == "json" ]]; then
+  print_json
+  exit 0
+fi
+
+if [[ $mode == "report" ]]; then
+  print_report
+  exit 0
+fi
+
+selected=()
+if [[ $mode == "yes" ]]; then
+  if (( ${#targets[@]} > 0 )); then
+    selected=("${targets[@]}")
+  else
+    for key in "${default_safe_targets[@]}"; do
+      if (( ${cat_bytes[$key]:-0} > 0 )); then
+        selected+=("$key")
+      fi
+    done
+  fi
+else
+  print_report
+  echo
+  choices=()
+  for key in "${valid_targets[@]}"; do
+    if [[ $key == "snapshots" ]]; then
+      if [[ $snapper_configured == "true" ]]; then
+        choices+=("$(printf '%-16s  %-10s  %s' "$key" "Btrfs" "${cat_label[$key]}")")
+      fi
+    elif (( ${cat_bytes[$key]:-0} > 0 )) || [[ $key == "orphans" && ${#orphan_pkgs[@]} -gt 0 ]]; then
+      choices+=("$(printf '%-16s  %-10s  %s' "$key" "$(human_bytes "${cat_bytes[$key]:-0}")" "${cat_label[$key]}")")
+    fi
+  done
+
+  if (( ${#choices[@]} == 0 )); then
+    echo "Nothing to clean up."
+    exit 0
+  fi
+
+  picked=$(printf '%s\n' "${choices[@]}" | gum choose --no-limit --header "Select categories to clean (Space to toggle, Enter to confirm):") || exit 130
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    selected+=("${line%% *}")
+  done <<<"$picked"
+
+  if (( ${#selected[@]} == 0 )); then
+    echo "No categories selected."
+    exit 130
+  fi
+
+  if ! gum confirm "Clean selected categories (${selected[*]})?"; then
+    exit 130
+  fi
+fi
+
+if (( ${#selected[@]} == 0 )); then
+  echo "Nothing to clean up."
+  exit 0
+fi
+
+before_avail=$(LC_ALL=C df -B1 / 2>/dev/null | awk 'NR==2 {print $4}')
+before_avail=${before_avail:-0}
+
+for key in "${selected[@]}"; do
+  echo "Cleaning $key..."
+  clean_category "$key" || exit 1
+done
+
+after_avail=$(LC_ALL=C df -B1 / 2>/dev/null | awk 'NR==2 {print $4}')
+after_avail=${after_avail:-0}
+
+echo
+echo "Updated disk usage:"
+print_fs_line /
+if mountpoint -q /boot 2>/dev/null; then
+  print_fs_line /boot
+fi
+if (( after_avail > before_avail )); then
+  echo "Free space on / increased by $(human_bytes "$((after_avail - before_avail))")."
+fi
