@@ -1,0 +1,259 @@
+"""The agent's browser: a Chromium of its own on the agent's workspace, spoken to over its DevTools pipe.
+
+Hyprland starts it, so the agent workspace's launch rules place it there without taking the person's focus,
+and its pipe runs through two FIFOs in a directory only this user can open. This process holds them, keeps one
+session per tab so a page's numbering lives as long as the page, and relays the protocol to `omarchy browser`
+commands over a socket in the same directory. It exits with the browser."""
+
+import fcntl
+import json
+import os
+import selectors
+import shlex
+import shutil
+import socket
+import stat
+import sys
+import threading
+from pathlib import Path
+
+from . import hypr, workspace
+from .errors import ComputerError
+
+BINARIES = ("chromium", "google-chrome-stable", "google-chrome", "brave")
+CLASS = "omarchy-browser"
+
+
+def home() -> Path:
+  base = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+  d = base / "omarchy-browser"
+  d.mkdir(mode=0o700, exist_ok=True)
+  st = d.lstat()
+  if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
+    raise ComputerError(f"{d} is not a directory of this user's")
+  os.chmod(d, 0o700)
+  return d
+
+
+def profile() -> Path:
+  state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+  return state / "omarchy/browser"
+
+
+def binary() -> str:
+  for name in BINARIES:
+    if shutil.which(name):
+      return name
+  raise ComputerError("No Chromium, Chrome or Brave is installed for the agent's browser")
+
+
+def command(program: str, d: Path) -> list:
+  """The browser's command line, with its DevTools pipe on fds 3 and 4 opened from the FIFOs in d."""
+  args = [program, "--remote-debugging-pipe", f"--user-data-dir={profile()}", f"--class={CLASS}",
+          *workspace.CHROMIUM_FLAGS, "about:blank"]
+  return ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), *args]
+
+
+class Relay:
+  def __init__(self, to_browser: int, from_browser: int, server: socket.socket):
+    self.to_browser, self.from_browser, self.server = to_browser, from_browser, server
+    self.sel = selectors.DefaultSelector()
+    self.sel.register(from_browser, selectors.EVENT_READ, "browser")
+    self.sel.register(server, selectors.EVENT_READ, "accept")
+    self.clients = {}       # socket -> unread bytes
+    self.routes = {}        # our id -> (client or None, their id, method, params)
+    self.sessions = {}      # targetId -> sessionId, kept for the life of the page
+    self.attaching = {}     # targetId -> [(client, their id)] waiting for its session
+    self.dialogs = {}       # sessionId -> the dialog the page has open
+    self.next_id = 0
+    self.buffer = b""
+
+  def send_browser(self, message: dict) -> None:
+    data = json.dumps(message).encode() + b"\0"
+    while data:
+      data = data[os.write(self.to_browser, data):]
+
+  def call(self, client, their_id, method: str, params: dict, session: str | None = None) -> None:
+    self.next_id += 1
+    self.routes[self.next_id] = (client, their_id, method, params)
+    message = {"id": self.next_id, "method": method, "params": params}
+    if session:
+      message["sessionId"] = session
+    self.send_browser(message)
+
+  def answer(self, client, message: dict) -> None:
+    if client is None or client not in self.clients:
+      return
+    try:
+      client.sendall(json.dumps(message).encode() + b"\n")
+    except OSError:
+      self.drop(client)
+
+  def drop(self, client) -> None:
+    self.clients.pop(client, None)
+    try:
+      self.sel.unregister(client)
+    except (KeyError, ValueError):
+      pass
+    client.close()
+
+  def from_client(self, client, message: dict) -> None:
+    their_id, method, params = message.get("id"), message.get("method", ""), message.get("params") or {}
+    if method == "omarchy.session":
+      # One session per tab, shared by every command, so what the agent's script keeps on the page outlives
+      # the command that put it there.
+      target = params.get("targetId")
+      if target in self.sessions:
+        self.answer(client, {"id": their_id, "result": {"sessionId": self.sessions[target]}})
+      elif target in self.attaching:
+        self.attaching[target].append((client, their_id))
+      else:
+        self.attaching[target] = [(client, their_id)]
+        self.call(None, None, "Target.attachToTarget", {"targetId": target, "flatten": True})
+      return
+    if method == "omarchy.dialog":
+      self.answer(client, {"id": their_id, "result": {"dialog": self.dialogs.get(params.get("sessionId"))}})
+      return
+    self.call(client, their_id, method, params, message.get("sessionId"))
+
+  def from_browser_message(self, message: dict) -> None:
+    if "id" in message:
+      client, their_id, method, params = self.routes.pop(message["id"], (None, None, "", {}))
+      if method == "SystemInfo.getProcessInfo" and client is None:
+        # The browser's own process: its helpers keep the pipe open after it exits, so its end is watched.
+        pid = next((p["id"] for p in message.get("result", {}).get("processInfo", []) if p.get("type") == "browser"), None)
+        if pid:
+          try:
+            self.sel.register(os.pidfd_open(pid), selectors.EVENT_READ, "exit")
+          except (OSError, AttributeError):
+            pass
+        return
+      if method == "Target.attachToTarget":
+        target = params["targetId"]
+        waiting = self.attaching.pop(target, [])
+        if "result" in message:
+          session = message["result"]["sessionId"]
+          self.sessions[target] = session
+          self.call(None, None, "Page.enable", {}, session)
+          for c, i in waiting:
+            self.answer(c, {"id": i, "result": {"sessionId": session}})
+        else:
+          for c, i in waiting:
+            self.answer(c, {"id": i, "error": message.get("error")})
+        return
+      if client is not None:
+        message["id"] = their_id
+        self.answer(client, message)
+      return
+    method, params = message.get("method"), message.get("params") or {}
+    if method == "Target.detachedFromTarget":
+      for target, session in list(self.sessions.items()):
+        if session == params.get("sessionId"):
+          del self.sessions[target]
+      self.dialogs.pop(params.get("sessionId"), None)
+    elif method == "Page.javascriptDialogOpening":
+      self.dialogs[message.get("sessionId")] = {k: params.get(k) for k in ("type", "message", "defaultPrompt")}
+    elif method == "Page.javascriptDialogClosed":
+      self.dialogs.pop(message.get("sessionId"), None)
+    for client in list(self.clients):
+      self.answer(client, message)
+
+  def run(self) -> None:
+    self.call(None, None, "SystemInfo.getProcessInfo", {})
+    while True:
+      for key, _ in self.sel.select():
+        if key.data == "accept":
+          client, _ = self.server.accept()
+          client.settimeout(10)
+          self.clients[client] = b""
+          self.sel.register(client, selectors.EVENT_READ, "client")
+        elif key.data == "exit":
+          return  # the browser is gone
+        elif key.data == "browser":
+          chunk = os.read(self.from_browser, 1 << 20)
+          if not chunk:
+            return  # the browser is gone
+          self.buffer += chunk
+          while b"\0" in self.buffer:
+            raw, self.buffer = self.buffer.split(b"\0", 1)
+            try:
+              self.from_browser_message(json.loads(raw))
+            except (ValueError, KeyError):
+              continue
+        else:
+          client = key.fileobj
+          try:
+            chunk = client.recv(1 << 20)
+          except OSError:
+            chunk = b""
+          if not chunk:
+            self.drop(client)
+            continue
+          data = self.clients.get(client, b"") + chunk
+          while b"\n" in data:
+            line, data = data.split(b"\n", 1)
+            try:
+              self.from_client(client, json.loads(line))
+            except (ValueError, AttributeError):
+              continue
+          if client in self.clients:
+            self.clients[client] = data
+
+
+def _open_reading(path: Path, timeout: float) -> int:
+  """Open a FIFO for reading, waiting for the browser to open its end, or give up at the timeout."""
+  opened = []
+  opener = threading.Thread(target=lambda: opened.append(os.open(path, os.O_RDONLY)), daemon=True)
+  opener.start()
+  opener.join(timeout)
+  if not opened:
+    os.close(os.open(path, os.O_WRONLY | os.O_NONBLOCK))  # lets the waiting open finish, so nothing hangs
+    opener.join(1)
+    for fd in opened:
+      os.close(fd)
+    raise ComputerError(f"The browser did not start within {timeout:g}s")
+  return opened[0]
+
+
+def serve(timeout: float = 30.0) -> None:
+  d = home()
+  lock = open(d / "lock", "a")
+  try:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+  except BlockingIOError:
+    return  # another one already serves this user's browser
+  for name in ("in", "out", "socket"):
+    (d / name).unlink(missing_ok=True)
+  os.mkfifo(d / "in", 0o600)
+  os.mkfifo(d / "out", 0o600)
+  # Omarchy's browser policy restores the last session; the agent's browser starts with one empty tab.
+  shutil.rmtree(profile() / "Default" / "Sessions", ignore_errors=True)
+  argv = command(binary(), d)
+  hypr.dispatch(workspace.exec_lua(argv, True), "exec", f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(argv)}")
+  to_browser = os.open(d / "in", os.O_RDWR)  # held, so the browser never reads an end to its commands
+  try:
+    from_browser = _open_reading(d / "out", timeout)
+  except ComputerError:
+    for name in ("in", "out"):
+      (d / name).unlink(missing_ok=True)
+    raise
+  server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  umask = os.umask(0o177)
+  try:
+    server.bind(str(d / "socket"))
+  finally:
+    os.umask(umask)
+  server.listen(16)
+  try:
+    Relay(to_browser, from_browser, server).run()
+  finally:
+    for name in ("socket", "in", "out"):
+      (d / name).unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+  try:
+    serve()
+  except ComputerError as e:
+    print(str(e), file=sys.stderr)
+    sys.exit(1)

@@ -1,0 +1,215 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+export OMARCHY_PATH="$ROOT"
+export PATH="$ROOT/bin:$PATH"
+
+TMP_ROOT=$(mktemp -d)
+trap 'omarchy-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
+export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+
+# Bad arguments are refused with status 2, and only open starts a browser.
+status=0
+omarchy-browser key "ctrl+" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "an incomplete combo should exit 2, got $status"
+status=0
+omarchy-browser open "two words" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "a URL with a space should exit 2, got $status"
+status=0
+omarchy-browser controls >/dev/null 2>"$TMP_ROOT/err" || status=$?
+(( status == 1 )) && grep -q "not running" "$TMP_ROOT/err" || fail "controls with no browser should say it is not running"
+
+PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
+import json, os, socket, subprocess, sys, threading, time
+from omarchy_computer import browser, browserd
+from omarchy_computer.errors import ComputerError, Usage
+
+# Combos become DevTools key events; editing shortcuts carry the command Chromium runs for them.
+assert browser._key("ctrl+a") == {"key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2, "commands": ["selectAll"]}
+assert browser._key("Return")["text"] == "\r" and browser._key("shift+Tab")["modifiers"] == 8
+assert browser._key("shift+a")["key"] == "A" and browser._key("shift+a")["text"] == "A"
+assert "text" not in browser._key("ctrl+l")
+assert browser._key("ctrl++")["key"] == "+" and browser._key("ctrl++")["modifiers"] == 2 and browser._key("+")["text"] == "+"
+for bad in ("hyper+a", "ctrl+", "Nonsense"):
+  try:
+    browser._key(bad)
+    raise AssertionError(f"{bad} should be refused")
+  except Usage:
+    pass
+
+# A bare host is opened over https, localhost over http, and other schemes are refused.
+assert browser._url("example.com/a") == "https://example.com/a"
+assert browser._url("localhost:3000") == "http://localhost:3000"
+assert browser._url("about:blank") == "about:blank"
+for bad in ("ftp://example.com", "two words", ""):
+  try:
+    browser._url(bad)
+    raise AssertionError(f"{bad!r} should be refused")
+  except Usage:
+    pass
+
+# The browser is started through Hyprland on the agent's workspace, with its pipe on the FIFOs.
+argv = browserd.command("chromium", browserd.home())
+assert argv[:3] == ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"'] and "--remote-debugging-pipe" in argv
+assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-browser" in argv
+assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
+
+# A fake browser speaks the pipe, so the helper's relay and lifetime are checked without one.
+fake = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-browser.py")
+open(fake, "w").write(r'''
+import json, os, sys
+inp, out, buf = os.fdopen(3, "rb", 0), os.fdopen(4, "wb", 0), b""
+attached = []
+def send(m): out.write(json.dumps(m).encode() + b"\0")
+while True:
+  chunk = inp.read(65536)
+  if not chunk: break
+  buf += chunk
+  while b"\0" in buf:
+    raw, buf = buf.split(b"\0", 1)
+    m = json.loads(raw); method = m["method"]
+    if method == "SystemInfo.getProcessInfo": send({"id": m["id"], "result": {"processInfo": [{"type": "browser", "id": os.getpid()}]}})
+    elif method == "Target.getTargets": send({"id": m["id"], "result": {"targetInfos": [{"targetId": "T1", "type": "page", "title": "Fake", "url": "about:blank"}]}})
+    elif method == "Target.attachToTarget":
+      attached.append(m["params"]["targetId"])
+      send({"id": m["id"], "result": {"sessionId": f"S{len(attached)}"}})
+    elif method == "Page.enable":
+      send({"id": m["id"], "result": {}})
+      send({"method": "Page.javascriptDialogOpening", "sessionId": m["sessionId"], "params": {"type": "confirm", "message": "Sure?"}})
+    elif method == "Echo": send({"id": m["id"], "result": {"attached": attached, "session": m.get("sessionId")}})
+    elif method == "Browser.close": sys.exit(0)
+''')
+real_command, real_dispatch = browserd.command, browserd.hypr.dispatch
+browserd.command = lambda program, d: ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), sys.executable, fake]
+browserd.hypr.dispatch = lambda lua, *legacy: subprocess.Popen(browserd.command("x", browserd.home()))
+browserd.binary = lambda: "chromium"
+helper = threading.Thread(target=browserd.serve, daemon=True)
+helper.start()
+deadline = time.time() + 10
+while not (browserd.home() / "socket").exists() and time.time() < deadline:
+  time.sleep(0.05)
+assert os.stat(browserd.home() / "socket").st_mode & 0o777 == 0o600, "only this user may open the helper's socket"
+
+# Two commands asking for a tab's session share one, attached once; ids are each command's own.
+one, two = browser.Connection(start=False), browser.Connection(start=False)
+s1 = one.call("omarchy.session", {"targetId": "T1"})["sessionId"]
+s2 = two.call("omarchy.session", {"targetId": "T1"})["sessionId"]
+assert s1 == s2 == "S1", (s1, s2)
+echo = two.call("Echo", {}, session=s2)
+assert echo == {"attached": ["T1"], "session": "S1"}, echo
+# A dialog the page opened is remembered for whoever asks next.
+deadline = time.time() + 5
+while time.time() < deadline and not one.call("omarchy.dialog", {"sessionId": "S1"})["dialog"]:
+  time.sleep(0.05)
+assert one.call("omarchy.dialog", {"sessionId": "S1"})["dialog"]["message"] == "Sure?"
+# Tabs keep their numbers in the order first seen.
+assert [t["targetId"] for t in browser.pages(one)] == ["T1"]
+
+# Closing the browser ends the helper, which takes its socket and FIFOs with it.
+try:
+  one.call("Browser.close", timeout=2)
+except ComputerError:
+  pass
+helper.join(10)
+assert not helper.is_alive(), "the helper should exit with the browser"
+assert not any((browserd.home() / n).exists() for n in ("socket", "in", "out"))
+browserd.command, browserd.hypr.dispatch = real_command, real_dispatch
+
+# Output stays a few short lines.
+listing = {"title": "Shop", "url": "https://shop.test/", "controls": [{"n": 1, "role": "textbox", "name": "Search", "value": "", "states": ["editable"]}], "above": 0, "below": 3, "truncated": False}
+assert browser.render("controls", listing) == 'page "Shop" https://shop.test/\n1 textbox "Search" = "" [editable]\n3 more below: scroll, or controls --find or --all'
+changes = {"page": {"title": "Shop", "url": "https://shop.test/"}, "new": [{"n": 5, "role": "button", "name": "Clicked 1"}], "gone": [], "same": 7}
+assert browser.render("press", {"pressed": {"n": 5, "role": "button", "name": "Count"}, "changes": changes}) == \
+  'pressed 5 button "Count"\nnow "Shop": 1 new or changed, 7 as before\n5 button "Clicked 1"'
+assert "dialog accept or dismiss" in browser.render("press", {"pressed": {"n": 6, "role": "button", "name": "Delete"}, "changes": {"dialog": {"type": "confirm", "message": "Sure?"}}})
+PY
+
+pass "omarchy browser parses, relays and keeps its helper to this user"
+
+# With a Chromium installed, the whole path runs against a headless one: the page script lists, presses,
+# fills and refuses as it does on the agent's workspace.
+chromium=$(command -v chromium || command -v google-chrome-stable || true)
+if [[ -z $chromium ]]; then
+  echo "ok - no Chromium installed; skipping the live browser test # SKIP"
+  exit 0
+fi
+
+PYTHONPATH="$ROOT/default/computer" CHROMIUM="$chromium" python3 - <<'PY'
+import base64, os, subprocess, sys
+from omarchy_computer import browser, browserd
+from omarchy_computer.errors import ComputerError, NotFound
+
+real_command = browserd.command
+browserd.command = lambda program, d: real_command(os.environ["CHROMIUM"], d)[:-1] + ["--headless=new", "--no-sandbox", "about:blank"]
+browserd.hypr.dispatch = lambda lua, *legacy: subprocess.Popen(browserd.command("x", browserd.home()), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+import threading, time
+threading.Thread(target=browserd.serve, daemon=True).start()
+deadline = time.time() + 30
+while not (browserd.home() / "socket").exists() and time.time() < deadline:
+  time.sleep(0.05)
+
+html = """<title>Shop</title><form action="about:blank"><label>Search <input id=q></label>
+<label>Size <select><option>Small</option><option>Large</option></select></label>
+<label>Password <input type=password></label></form>
+<button onclick="this.textContent='Clicked'">Count</button>
+<button onclick="confirm('Sure?')">Delete</button>
+<div style="position:fixed;left:0;right:0;top:45%;height:10%;background:#eee">Banner <button>Accept</button></div>
+<div style="height:3000px"></div><button>Deep</button><div style="height:3000px"></div>"""
+url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
+
+def run(verb, *args):
+  return browser.run(verb, list(args))[0]
+
+page = run("open", url)
+names = [(c["n"], c["role"], c["name"]) for c in page["controls"]]
+assert (2, "combobox", "Size") in names, names
+assert page["below"] == 1, page
+
+filled = run("press", "Search", "--text", "red shoes")
+assert filled["filled"]["value"] == "red shoes" and filled["changes"]["new"][0]["n"] == 1, filled
+assert run("press", "Size", "--text", "large")["filled"]["value"] == "Large"
+try:
+  run("press", "Password", "--text", "hunter2")
+  raise AssertionError("a password field should never be filled")
+except ComputerError as e:
+  assert "never filled" in str(e)
+
+pressed = run("press", "Count")
+assert any(c["name"] == "Clicked" for c in pressed["changes"]["new"]), pressed
+
+# A control under a banner is refused, naming the banner, rather than clicked through.
+try:
+  run("press", "Deep")
+  raise AssertionError("a covered control should be refused")
+except ComputerError as e:
+  assert "covered" in str(e) and "Banner" in str(e), str(e)
+
+# A dialog the press opens is reported, blocks other commands, and is answered.
+assert run("press", "Delete")["changes"]["dialog"]["message"] == "Sure?"
+try:
+  run("controls")
+  raise AssertionError("a command under an open dialog should say so")
+except ComputerError as e:
+  assert "dialog" in str(e)
+run("dialog", "dismiss")
+
+# Numbers carry on across pages of a tab, so an old number never means a new control.
+top = max(c["n"] for c in run("controls", "--all")["controls"])
+again = run("open", url)
+assert min(c["n"] for c in again["controls"]) > top, again
+try:
+  run("press", "1")
+  raise AssertionError("a number from the last page should be gone")
+except NotFound:
+  pass
+
+shot = run("screenshot")
+assert shot["width"] > 0 and os.path.exists(shot["path"])
+run("quit")
+PY
+
+pass "omarchy browser lists, presses, fills and refuses in a headless Chromium"
