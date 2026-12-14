@@ -77,14 +77,19 @@ def _runs_program(pid, program: str) -> bool:
   return exe in wanted or os.path.basename(exe) in wanted
 
 
-def _running(program: str) -> dict | None:
-  """A window, or else a process of the person's without one (an app resident in the tray), running this
-  program. A launcher that hands over to a differently named program cannot be told."""
+def _running(program: str, *, agent_only: bool = False) -> dict | None:
+  """Prefer an existing agent window, then look for the person's copy, including tray apps."""
+  other = None
   for w in hypr.windows():
     if _runs_program(w.get("pid"), program):
-      return w
-  if os.path.basename(program) in INTERPRETERS:
-    return None  # many unrelated scripts run on one interpreter, none of them a copy of this one
+      if w["workspace"] == hypr.AGENT_WORKSPACE:
+        return w
+      if other is None:
+        other = w
+  if agent_only:
+    return None
+  if other is not None or os.path.basename(program) in INTERPRETERS:
+    return other  # many unrelated scripts run on one interpreter
   for entry in os.scandir("/proc"):
     try:
       if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and _runs_program(entry.name, program):
@@ -116,15 +121,9 @@ def _one_launch_at_a_time():
 def _launch(argv: list, hidden: bool, timeout: float) -> dict:
   if not shutil.which(argv[0]):
     raise ComputerError(f"Cannot launch {argv[0]}: command not found")
-  if hidden and os.path.basename(argv[0]) in CHROMIUM:
-    existing = next((w for w in hypr.windows() if w["workspace"] == hypr.AGENT_WORKSPACE and _runs_program(w.get("pid"), argv[0])), None)
-    if existing:
-      raise ComputerError(f"{argv[0]} is already running on the agent's workspace, in {existing['class']} "
-                          f"{existing['title']!r}: work in that window")
-  if hidden and os.path.basename(argv[0]) not in CHROMIUM:
-    # Checked under the lock, so the launch just before counts: a running copy takes the launch over and opens
-    # it on the person's screen.
-    running = _running(argv[0])
+  if hidden:
+    # Chromium launches use a separate profile on the agent's workspace.
+    running = _running(argv[0], agent_only=os.path.basename(argv[0]) in CHROMIUM)
     if running:
       if running.get("workspace") == hypr.AGENT_WORKSPACE:
         raise ComputerError(f"{argv[0]} is already running on the agent's workspace, in {running['class']} "

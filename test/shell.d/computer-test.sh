@@ -721,7 +721,10 @@ try:
   raise AssertionError("a hidden launch of a running program should be refused")
 except ComputerError as e:
   assert "person's screen" in str(e), str(e)
-hypr.windows = lambda: [win("0xrun", workspace="special:agent", pid=os.getpid())]
+hypr.windows = lambda: [
+  win("0xperson", workspace=1, pid=os.getpid()),
+  win("0xagent", workspace="special:agent", pid=os.getpid()),
+]
 try:
   workspace.launch([os.path.basename(os.readlink("/proc/self/exe"))], True, timeout=0.05)
   raise AssertionError("a hidden launch of a program already on special:agent should be refused")
@@ -772,7 +775,7 @@ def watched_lock():
   yield
   held[0] = False
 workspace._one_launch_at_a_time = watched_lock
-workspace._running = lambda program: checked_held.append(held[0]) or {"class": "x", "title": "y"}
+workspace._running = lambda program, **kwargs: checked_held.append(held[0]) or {"class": "x", "title": "y"}
 try:
   workspace.launch(["omawrite"], True, timeout=0.05)
 except ComputerError:
