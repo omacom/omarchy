@@ -115,11 +115,18 @@ Installing it also adds a web app for the Tailscale admin console.
 
 ## Using another machine's screen
 
-Gliff, Omarchy's remote desktop, puts another Omarchy machine's desktop in a window on this one. Pick _Trigger > Share > Screen_ in the Omarchy menu, or run `omarchy screen control`, and choose the machine. Your keyboard, pointer, and clipboard work on it, and `Shift + Escape` hands the keyboard back. Picking a machine that already has a window goes to that window instead of opening a second one.
+Gliff, Omarchy's remote desktop, puts another Omarchy machine's desktop in a window on this one. Pick _Trigger > Share > Screen > Control_ in the Omarchy menu, or run `omarchy screen control`, and choose the machine. Your keyboard, pointer, and clipboard work on it, and `Shift + Escape` hands the keyboard back. Picking a machine that already has a window goes to that window instead of opening a second one.
 
 The list shows the Linux machines online on your [tailnet](#tailscale) and the hosts in `~/.ssh/config`, with the one you used last on top. The other machine needs _Setup > Security > SSH > Allow SSH Logins_ with this machine's key authorized, since everything goes over SSH. When something is in the way, a notification says what: the key was refused, the host key isn't trusted yet, the machine doesn't answer, or Gliff isn't on it. If Tailscale SSH asks you to confirm the login, its page opens in your browser and the connection continues once you do.
 
 `omarchy screen control <machine> --private` gives you a screen of its own on that machine rather than the one in use. Add `--fullscreen` and this whole display becomes one more monitor of that machine.
+
+The other two rows go the other way, with this machine's screen shown on the other one:
+
+- _Extend_ (`omarchy screen extend`) makes the other machine's display one more monitor of this desktop. Move windows onto it as you would onto any monitor.
+- _Present_ (`omarchy screen present`) shows this screen fullscreen on the other machine, and its keyboard and mouse reach this one while it does.
+
+Pick the same row again, or run the command again, to stop. The row is checked while it runs. Both connect out from this machine only, so the other machine never has to reach back, which works across a tailnet relay too. A dropped connection is tried again a few times before you're told it's gone. A locked machine refuses until it is unlocked, and the other machine is kept awake while it shows the screen.
 
 ## Other VPNs
 
