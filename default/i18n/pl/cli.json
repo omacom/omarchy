@@ -531,6 +531,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 wymaga %2, ale są niedostępne w [omarchy] (standardowy %3 nadal zainstalowany).",
   "update.aur": "Aktualizacja pakietów AUR",
   "update.aurFailed": "Nie udało się zaktualizować niektórych pakietów AUR. Przejrzyj błędy powyżej i uruchom %1, aby ponowić próbę.",
+  "update.aurSkippedRepo": "Pomijanie obcych pakietów spoza AUR: %1",
   "update.aurUnavailable": "AUR niedostępny (pomijanie aktualizacji)",
   "update.authExpired": "Autoryzacja sudo wygasła podczas aktualizacji; aby kontynuować, wymagane jest ponowne uwierzytelnienie.",
   "update.authExpiredBody": "Autoryzacja sudo wygasła podczas aktualizacji. Wróć do terminala aktualizacji, aby kontynuować.",

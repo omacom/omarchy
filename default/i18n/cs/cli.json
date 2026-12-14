@@ -524,6 +524,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 vyžaduje %2, ale nejsou dostupné v [omarchy] (stále je nainstalován stock %3).",
   "update.aur": "Aktualizovat balíčky AUR",
   "update.aurFailed": "Některé balíčky AUR se nepodařilo aktualizovat. Prohlédněte si výše uvedené chyby a opakujte akci spuštěním %1.",
+  "update.aurSkippedRepo": "Přeskakují se cizí balíčky, které nejsou z AUR: %1",
   "update.aurUnavailable": "AUR je nedostupný (aktualizace se proto přeskakují)",
   "update.authExpired": "Autorizace sudo během aktualizace vypršela; k pokračování je nutné opětovné ověření.",
   "update.authExpiredBody": "Autorizace sudo během aktualizace vypršela. K pokračování se vraťte do terminálu aktualizace.",

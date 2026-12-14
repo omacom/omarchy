@@ -538,6 +538,7 @@
   "update.appleGraphicsUnavailable": "Teastaíonn %2 ó linux-aurora %1, ach níl siad ar fáil in [omarchy] (stoc %3 suiteáilte fós).",
   "update.aur": "Nuashonraigh pacáistí AUR",
   "update.aurFailed": "Níorbh fhéidir roinnt pacáistí AUR a nuashonrú. Athbhreithnigh na hearráidí thuas agus rith %1 chun triail eile a bhaint.",
+  "update.aurSkippedRepo": "Ag scipeáil pacáistí eachtracha neamh-AUR: %1",
   "update.aurUnavailable": "Níl AUR ar fáil (ag fágáil nuashonruithe ar lár)",
   "update.authExpired": "Chuaigh údarú sudo in éag le linn an nuashonraithe; tá athfhíordheimhniú ag teastáil chun leanúint ar aghaidh.",
   "update.authExpiredBody": "Chuaigh údarú sudo in éag le linn an nuashonraithe. Fill ar theirminéal an nuashonraithe chun leanúint ar aghaidh.",

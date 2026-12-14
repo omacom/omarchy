@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 vajab %2, kuid need pole [omarchy] hoidlas saadaval (standard-%3 on endiselt paigaldatud).",
   "update.aur": "Uuenda AUR pakette",
   "update.aurFailed": "Mõnda AUR paketti ei saanud uuendada. Vaata ülalolevad vead üle ja käivita uuesti proovimiseks %1.",
+  "update.aurSkippedRepo": "Mitte-AUR võõrpaketid jäetakse vahele: %1",
   "update.aurUnavailable": "AUR pole saadaval (uuendused jäetakse seega vahele)",
   "update.authExpired": "Sudo autoriseerimine aegus uuendamise ajal; jätkamiseks on vaja uuesti autentida.",
   "update.authExpiredBody": "Sudo autoriseerimine aegus uuendamise ajal. Jätkamiseks naase uuendusterminali.",

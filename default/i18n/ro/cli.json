@@ -524,6 +524,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 necesită %2, dar nu sunt disponibile în [omarchy] (varianta stock %3 este încă instalată).",
   "update.aur": "Se actualizează pachetele AUR",
   "update.aurFailed": "Unele pachete AUR nu au putut fi actualizate. Verifică erorile de mai sus și rulează %1 pentru a reîncerca.",
+  "update.aurSkippedRepo": "Se sar pachetele străine non-AUR: %1",
   "update.aurUnavailable": "AUR nu este disponibil (se sar actualizările)",
   "update.authExpired": "Autorizarea sudo a expirat în timpul actualizării; este necesară reautentificarea pentru a continua.",
   "update.authExpiredBody": "Autorizarea sudo a expirat în timpul actualizării. Întoarce-te la terminalul de actualizare pentru a continua.",

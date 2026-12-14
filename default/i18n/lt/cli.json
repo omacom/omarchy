@@ -524,6 +524,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 reikalauja %2, bet jie nepasiekiami [omarchy] (vis dar įdiegtas standartinis %3).",
   "update.aur": "Atnaujinti AUR paketus",
   "update.aurFailed": "Kai kurių AUR paketų nepavyko atnaujinti. Peržiūrėkite aukščiau pateiktas klaidas ir paleiskite %1, kad bandytumėte dar kartą.",
+  "update.aurSkippedRepo": "Praleidžiami ne AUR svetimi paketai: %1",
   "update.aurUnavailable": "AUR nepasiekiamas (atnaujinimai praleidžiami)",
   "update.authExpired": "Atnaujinimo metu pasibaigė sudo autorizacijos galiojimas; norint tęsti, reikia pakartotinės autentifikacijos.",
   "update.authExpiredBody": "Atnaujinimo metu pasibaigė sudo autorizacijos galiojimas. Norėdami tęsti, grįžkite į atnaujinimo terminalą.",

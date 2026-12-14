@@ -531,6 +531,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 zahteva %2, vendar to ni na voljo v [omarchy] (privzeti %3 je še nameščen).",
   "update.aur": "Posodobiti pakete AUR",
   "update.aurFailed": "Nekaterih paketov AUR ni bilo mogoče posodobiti. Preglejte zgornje napake in za ponovni poskus zaženite %1.",
+  "update.aurSkippedRepo": "Preskakovanje tujih paketov, ki niso iz AUR: %1",
   "update.aurUnavailable": "AUR ni na voljo (posodobitve se zato preskočijo)",
   "update.authExpired": "Pooblastilo sudo je med posodobitvijo poteklo; za nadaljevanje je potrebna ponovna avtentikacija.",
   "update.authExpiredBody": "Pooblastilo sudo je med posodobitvijo poteklo. Za nadaljevanje se vrnite v terminal za posodobitev.",

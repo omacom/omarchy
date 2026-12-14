@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "Kailangan ng linux-aurora %1 ang %2, ngunit hindi available ang mga ito sa [omarchy] (naka-install pa rin ang stock %3).",
   "update.aur": "I-update ang mga AUR package",
   "update.aurFailed": "Hindi ma-update ang ilang AUR package. Repasuhin ang mga error sa itaas at patakbuhin ang %1 para subukang muli.",
+  "update.aurSkippedRepo": "Linalaktawan ang mga foreign package na hindi AUR: %1",
   "update.aurUnavailable": "Hindi available ang AUR (kaya lalaktawan ang mga update)",
   "update.authExpired": "Nag-expire ang sudo authorization habang nag-a-update; kailangan ng muling pagpapatunay para magpatuloy.",
   "update.authExpiredBody": "Nag-expire ang sudo authorization habang nag-a-update. Bumalik sa terminal ng update para magpatuloy.",

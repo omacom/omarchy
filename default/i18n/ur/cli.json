@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 کو %2 درکار ہے، لیکن وہ [omarchy] میں دستیاب نہیں ہیں (stock %3 اب بھی انسٹال ہے)۔",
   "update.aur": "AUR پیکیجز اپ ڈیٹ کریں",
   "update.aurFailed": "کچھ AUR پیکیجز اپ ڈیٹ نہیں ہو سکے۔ اوپر کی خرابیاں دیکھیں اور دوبارہ کوشش کے لیے %1 چلائیں۔",
+  "update.aurSkippedRepo": "AUR کے علاوہ غیر ملکی پیکیجز چھوڑے جا رہے ہیں: %1",
   "update.aurUnavailable": "AUR دستیاب نہیں ہے (لہٰذا اپ ڈیٹس چھوڑی جا رہی ہیں)",
   "update.authExpired": "اپ ڈیٹ کے دوران Sudo اجازت ختم ہو گئی؛ جاری رکھنے کے لیے دوبارہ تصدیق درکار ہے۔",
   "update.authExpiredBody": "اپ ڈیٹ کے دوران Sudo اجازت ختم ہو گئی۔ جاری رکھنے کے لیے اپ ڈیٹ ٹرمینل پر واپس جائیں۔",

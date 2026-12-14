@@ -517,6 +517,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 krefst %2, en þeir eru ekki tiltækir í [omarchy] (upprunalegi %3 er enn uppsettur).",
   "update.aur": "Uppfæra AUR-pakka",
   "update.aurFailed": "Suma AUR-pakka var ekki hægt að uppfæra. Farðu yfir villurnar hér að ofan og keyrðu %1 til að reyna aftur.",
+  "update.aurSkippedRepo": "Sleppi erlendum pökkum sem eru ekki AUR-pakkar: %1",
   "update.aurUnavailable": "AUR er ekki tiltækt (sleppi uppfærslum)",
   "update.authExpired": "Sudo-heimildin rann út meðan á uppfærslu stóð; þú þarft að auðkenna þig aftur til að halda áfram.",
   "update.authExpiredBody": "Sudo-heimildin rann út meðan á uppfærslu stóð. Farðu aftur í uppfærsluútstöðina til að halda áfram.",

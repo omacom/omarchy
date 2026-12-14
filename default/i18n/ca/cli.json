@@ -524,6 +524,7 @@
   "update.appleGraphicsUnavailable": "linux-aurora %1 requereix %2, però no estan disponibles a [omarchy] (encara està instal·lat %3 de sèrie).",
   "update.aur": "Actualitzar els paquets d'AUR",
   "update.aurFailed": "Alguns paquets d'AUR no s'han pogut actualitzar. Revisa els errors anteriors i executa %1 per tornar-ho a provar.",
+  "update.aurSkippedRepo": "S'ometen els paquets estrangers que no són d'AUR: %1",
   "update.aurUnavailable": "AUR no està disponible (s'ometen les actualitzacions)",
   "update.authExpired": "L'autorització de sudo ha caducat durant l'actualització; cal una nova autenticació per continuar.",
   "update.authExpiredBody": "L'autorització de sudo ha caducat durant l'actualització. Torna al terminal d'actualització per continuar.",
