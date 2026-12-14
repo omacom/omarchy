@@ -137,22 +137,60 @@ on_winch() {
   RESIZE_PENDING=1
 }
 
+reader_pid=''
+sleep_pid=''
+
+cleanup() {
+  if [[ -n $reader_pid ]]; then
+    kill "$reader_pid" 2>/dev/null || true
+  fi
+  if [[ -n $sleep_pid ]]; then
+    kill "$sleep_pid" 2>/dev/null || true
+  fi
+}
+
 trap on_winch WINCH
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap cleanup EXIT
 
 render_logo
 
 if (( WATCH )); then
+  # Open the terminal once, before the loop: /dev/tty can pass a -r test and
+  # still fail to open, which would make every read inside the loop return
+  # immediately and spin a core.
+  tty_fd=''
+  if ! exec {tty_fd}</dev/tty 2>/dev/null; then
+    tty_fd=''
+  fi
+
+  if [[ -n $tty_fd ]]; then
+    # One background reader on the terminal. A key press ends the watcher; the
+    # shell's wait on the reader is what SIGWINCH interrupts for a redraw, so
+    # nothing polls on a timer.
+    read -rsn 1 -u "$tty_fd" _ &
+    reader_pid=$!
+  fi
+
   while true; do
     if (( RESIZE_PENDING )); then
       RESIZE_PENDING=0
       render_logo
     fi
-    if [[ -r /dev/tty ]]; then
-      if read -rsn 1 -t 0.2 _ </dev/tty 2>/dev/null; then
+    if [[ -n $tty_fd ]]; then
+      rc=0
+      wait "$reader_pid" || rc=$?
+      if (( rc <= 128 )); then
         break
       fi
     else
-      sleep 0.2
+      # No controlling terminal: nothing to read, so block on a sleep whose
+      # wait a trapped signal interrupts instead of waking on a timer.
+      sleep 86400 &
+      sleep_pid=$!
+      wait "$sleep_pid" || true
+      kill "$sleep_pid" 2>/dev/null || true
     fi
   done
 elif (( RESIZE_PENDING )); then
