@@ -405,6 +405,18 @@ try:
   raise AssertionError("reading a tab is not listing its controls")
 except ComputerError as e:
   assert "not looked at" in str(e), str(e)
+# Listing another tab does not count for this one, however it comes to be current again.
+late = [t["n"] for t in run("tabs")["tabs"] if t["current"]][0]
+run("tab", "1")
+state_file = browser.browserd.home() / "tabs.json"
+state = json.loads(state_file.read_text())
+state["current"] = state["order"][late - 1]
+state_file.write_text(json.dumps(state))
+try:
+  run("type", "x")
+  raise AssertionError("a tab never listed should stay refused after another tab is listed")
+except ComputerError as e:
+  assert "not looked at" in str(e), str(e)
 assert run("controls")["url"] == "about:blank#late"
 assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank#late"
 run("close")

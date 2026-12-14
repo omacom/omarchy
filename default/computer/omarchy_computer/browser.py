@@ -139,8 +139,9 @@ def pages(conn: Connection) -> list:
   state = _state(conn.home)
   order = [i for i in state.get("order", []) if any(t["targetId"] == i for t in found)]
   order += [t["targetId"] for t in found if t["targetId"] not in order]
-  if order != state.get("order"):
-    state["order"] = order
+  seen = [i for i in state.get("seen", []) if i in order]
+  if order != state.get("order") or seen != state.get("seen", []):
+    state["order"], state["seen"] = order, seen
     _save_state(conn.home, state)
   return sorted(found, key=lambda t: order.index(t["targetId"]))
 
@@ -167,13 +168,12 @@ class Tab:
         target = next(t for t in pages(conn) if t["targetId"] == created)
     # A tab a page opened after the last command returned becomes current now, as it would have then.
     self.followed = None
-    opened = conn.call("omarchy.opened", {})["opened"]
-    if opened and implicit:
+    opened = conn.call("omarchy.opened", {})["opened"] if implicit else []
+    if opened:
       newest = next((t for t in pages(conn) if t["targetId"] == opened[-1]), None)
       if newest:
         target = self.followed = newest
         FOLLOWED.append(newest)
-        _unseen(conn, newest["targetId"])
     self.target = target
     self.session = conn.call("omarchy.session", {"targetId": target["targetId"]})["sessionId"]
     self.context = None
@@ -351,7 +351,7 @@ class Watch:
     if self._mine("Page.frameStartedLoading"):
       note = wait_loaded(tab, self.mark)
       return {**fresh(tab), "navigated": True, **({"note": note} if note else {})}
-    after = tab.js("window.__omarchy.list({})")
+    after = fresh(tab)
     was = {e["n"]: e for e in self.before["controls"]}
     now = {e["n"]: e for e in after["controls"]}
     changed = [e for n, e in now.items() if was.get(n) != e]
@@ -372,24 +372,26 @@ def _followed(tab: Tab, result: dict) -> dict:
     newest = next((t for t in pages(tab.conn) if t["targetId"] == opened[-1]), None)
     if newest:
       Tab(tab.conn, newest)  # made current
-      _unseen(tab.conn, newest["targetId"])
       result["new_tab"] = {"title": newest.get("title", ""), "url": newest.get("url", "")}
   return result
 
 
-def _unseen(conn: Connection, target: str | None) -> None:
-  """Mark the current tab as one the agent has not been shown, or (None) clear it once it has been."""
-  state = _state(conn.home)
-  if state.get("unseen") != target:
-    state["unseen"] = target
-    _save_state(conn.home, state)
+def _seen(tab: Tab) -> None:
+  """Record that the agent has been shown this tab's controls."""
+  state = _state(tab.conn.home)
+  seen = state.setdefault("seen", [])
+  if tab.target["targetId"] not in seen:
+    seen.append(tab.target["targetId"])
+    _save_state(tab.conn.home, state)
 
 
-def _listed(result: dict) -> bool:
-  return isinstance(result, dict) and ("controls" in result or "controls" in (result.get("changes") or {}))
-
-
-UNSEEN = "The current tab is one the agent has not looked at yet: {title} {url}. List its controls before acting in it"
+def _unseen_refused(tab: Tab, what: str = "List its controls before acting in it") -> None:
+  """Pressing, typing or closing happens only in a tab whose controls the agent has been shown, whichever way it
+  became current: a page's late popup, or the tab left once the current one closed."""
+  if tab.target["targetId"] not in _state(tab.conn.home).get("seen", []):
+    raise ComputerError(f'The current tab is one the agent has not looked at yet: {_q(tab.target.get("title", ""))} '
+                        f'{tab.target.get("url", "")}. {what}',
+                        new_tab={"title": tab.target.get("title", ""), "url": tab.target.get("url", "")})
 
 
 def _file_noted(tab: Tab, result: dict) -> dict:
@@ -452,7 +454,10 @@ def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0
 
 
 def fresh(tab: Tab, **opts) -> dict:
-  return tab.js(f"window.__omarchy.list({json.dumps(opts)})")
+  """The tab's controls as shown to the agent."""
+  listing = tab.js(f"window.__omarchy.list({json.dumps(opts)})")
+  _seen(tab)
+  return listing
 
 
 def _target(tab: Tab, control: str, role: str | None) -> int:
@@ -462,7 +467,7 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
     if tab.js(f"window.__omarchy.describe({n})") is None:
       raise NotFound(f"Control {n} is no longer on the page: list the controls again")
     return n
-  found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 400})})")["controls"]
+  found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 400, 'shown': False})})")["controls"]
   wanted = control.casefold()
   # By name only: --find also matches values, and a field holding the words is not the control named so.
   for kind in (lambda e: e["name"].casefold() == wanted, lambda e: e["name"].casefold().startswith(wanted),
@@ -638,9 +643,6 @@ def run(verb: str, argv: list):
   with _one_command():
     FOLLOWED.clear()
     result, as_json = _run(verb, a, url if verb == "open" else None)
-    if _listed(result):
-      with contextlib.suppress(ComputerError, OSError):
-        _unseen(Connection(start=False), None)
     if FOLLOWED and isinstance(result, dict) and "followed" not in result:
       result["followed"] = {"title": FOLLOWED[-1].get("title", ""), "url": FOLLOWED[-1].get("url", "")}
     return result, as_json
@@ -708,16 +710,13 @@ def _run(verb: str, a, url: str | None):
       return fresh(tab), a.json
     if a.number is None:
       current = Tab(conn)
-      if _state(conn.home).get("unseen") == current.target["targetId"]:
-        raise ComputerError(UNSEEN.format(title=_q(current.target.get("title", "")), url=current.target.get("url", ""))
-                            .replace("List its controls before acting in it", "Say which tab to close"))
+      _unseen_refused(current, "Say which tab to close")
     target = tabs[a.number - 1] if a.number is not None else current.target
     conn.call("Target.closeTarget", {"targetId": target["targetId"]})
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)
-  if verb in ("press", "type", "key") and _state(conn.home).get("unseen") == tab.target["targetId"]:
-    raise ComputerError(UNSEEN.format(title=_q(tab.target.get("title", "")), url=tab.target.get("url", "")),
-                        new_tab={"title": tab.target.get("title", ""), "url": tab.target.get("url", "")})
+  if verb in ("press", "type", "key"):
+    _unseen_refused(tab)
   dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
   if verb == "dialog":
     if not dialog:
@@ -903,7 +902,7 @@ def main(argv: list) -> int:
     print(str(e), file=sys.stderr)
     if e.details and as_json:
       print(json.dumps(e.details, ensure_ascii=False), file=sys.stderr)
-    elif e.details.get("candidates"):  # the message says the rest; candidates are what to choose from
+    elif e.details and e.details.get("candidates"):  # the message says the rest; candidates are what to choose from
       print("\n".join(control(c) if "role" in c else str(c.get("option", c)) for c in e.details["candidates"]), file=sys.stderr)
     return e.code
   except KeyboardInterrupt:
