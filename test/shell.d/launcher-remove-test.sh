@@ -22,6 +22,7 @@ SCRIPT
 
 write_fake_command omarchy-webapp-remove web
 write_fake_command omarchy-tui-remove tui
+write_fake_command omarchy-appimage-remove appimage
 write_fake_command omarchy-launch-floating-terminal-with-presentation terminal
 
 cat >"$tmp_dir/bin/omarchy-notification-send" <<'SCRIPT'
@@ -60,6 +61,13 @@ Name=Docker
 Exec=xdg-terminal-exec --app-id=TUI.tile -e lazydocker
 DESKTOP
 
+cat >"$tmp_dir/data/applications/appimage-inkscape.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Inkscape
+Exec="/home/example/Applications/Inkscape-1.4-x86_64.AppImage" %f
+X-AppImage-Source=/home/example/Applications/Inkscape-1.4-x86_64.AppImage
+DESKTOP
+
 cat >"$tmp_dir/system/applications/native.desktop" <<'DESKTOP'
 [Desktop Entry]
 Name=Native
@@ -88,6 +96,7 @@ for _ in {1..50}; do
   grep -q '^terminal:' "$TEST_LOG" && break
   sleep 0.1
 done
+"$ROOT/bin/omarchy-remove-launcher-entry" appimage-inkscape.desktop Inkscape
 
 mapfile -t lines <"$TEST_LOG"
 
@@ -109,7 +118,10 @@ pass "launcher remove deletes user-owned desktop files without a terminal"
 [[ ! -e $tmp_dir/data/applications/aliens.desktop ]] || fail "launcher remove deletes user-owned desktop files"
 pass "launcher remove deletes user-owned desktop files"
 
-(( ${#lines[@]} == 3 )) || fail "launcher remove does not notify for user-owned desktop files" "$(printf '%s\n' "${lines[@]}")"
+[[ ${lines[3]} == "appimage:false:appimage-inkscape" ]] || fail "launcher remove routes AppImages by desktop name" "${lines[3]}"
+pass "launcher remove routes AppImages by desktop name"
+
+(( ${#lines[@]} == 4 )) || fail "launcher remove does not notify for user-owned desktop files" "$(printf '%s\n' "${lines[@]}")"
 pass "launcher remove does not notify for user-owned desktop files"
 
 # Traversal or option-shaped desktop IDs must be rejected before resolving paths.
