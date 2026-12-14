@@ -383,11 +383,12 @@ def _identity(role: str, name: str, trail) -> tuple:
   return role, name, tuple(trail or ())
 
 
-def _twin_value(listed, now, key: tuple, entries: list) -> bool:
-  """Whether a control listed holding one value now holds another that a twin of the same kind held, so it
-  is more likely that twin moved into its place than the same control edited."""
+def _twin_value(listed, now, key: tuple, entries: list, still_there) -> bool:
+  """Whether a control listed holding one value now holds the value a twin of the same kind held, and that
+  twin is not still in its own place holding it: then the twin more likely moved here than this was edited."""
   return now != listed and now not in (None, "") and any(
-    _identity(e["role"], e["name"], e.get("trail")) == key and e.get("value") == now for e in entries)
+    _identity(e["role"], e["name"], e.get("trail")) == key and e.get("value") == now and not still_there(e)
+    for e in entries)
 
 
 def _renumber(found: list, saved: dict, whole: bool = False) -> list:
@@ -398,10 +399,12 @@ def _renumber(found: list, saved: dict, whole: bool = False) -> list:
   old = list(saved.get("elements") or [])
   top = max([saved.get("top", 0)] + [e["n"] for e in old])
   numbers = [None] * len(found)
+  at = {tuple(p): (_identity(e["role"], e["name"], t), e.get("value")) for p, t, e in found}
+  seen = lambda e: at.get(tuple(e["path"])) == (_identity(e["role"], e["name"], e.get("trail")), e.get("value"))
   for i, (path, trail, element) in enumerate(found):
     key = _identity(element["role"], element["name"], trail)
     match = next((e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key and list(e["path"]) == list(path)
-                  and not _twin_value(e.get("value"), element.get("value"), key, saved["elements"])), None)
+                  and not _twin_value(e.get("value"), element.get("value"), key, saved["elements"], seen)), None)
     if match:
       numbers[i] = match["n"]
       old.remove(match)
@@ -489,6 +492,13 @@ def _from_digits(control: str, window: str):
   return ref or named
 
 
+def _holds(target: Target, entry: dict) -> bool:
+  """Whether the saved control is still in its place, as it was listed."""
+  node, trail = target.resolve(entry["path"])
+  return (node is not None and trail == entry.get("trail") and (_safe(node.get_role_name) or "") == entry["role"]
+          and _label(node) == entry["name"] and _describe(target, node, entry["role"]).get("value") == entry.get("value"))
+
+
 def _from_ref(n: int, only: str | None = None):
   """Control n of the last listing shown. With only (a window address), control n of that window's own
   listing, or None when it has none, read from the same copy of the file the press then follows."""
@@ -514,7 +524,7 @@ def _from_ref(n: int, only: str | None = None):
       or (_safe(node.get_role_name) or "") != entry["role"] or _label(node) != entry["name"]
       or states is None or not states.contains(atspi().StateType.SHOWING)
       or _twin_value(entry.get("value"), _describe(target, node, entry["role"]).get("value"),
-                     _identity(entry["role"], entry["name"], trail), saved["elements"])):
+                     _identity(entry["role"], entry["name"], trail), saved["elements"], lambda e: _holds(target, e))):
     raise NotFound(f"Control {n} has changed since it was listed: run `omarchy computer controls` again")
   return target, node, entry["role"]
 

@@ -236,6 +236,9 @@ twins = [{"n": 4, "role": "text", "name": "Note", "path": [3], "trail": [], "val
          {"n": 5, "role": "text", "name": "Note", "path": [6], "trail": [], "value": "beta"}]
 assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "beta"})], {"elements": twins, "top": 5})] == [6]
 assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "alphabet"})], {"elements": twins, "top": 5})] == [4]
+# Typing the twin's value into a field while the twin stays put is an edit, not a move.
+assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "beta"}),
+                                             ((6,), [], {"role": "text", "name": "Note", "value": "beta"})], {"elements": twins, "top": 5})] == [4, 5]
 alike_whole = {"elements": alike, "whole": True}
 assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [8]
 assert [e["n"] for _, _, e in a11y._renumber([((4, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [9]
@@ -304,6 +307,9 @@ try:
 except NotFound as e:
   assert "changed since" in str(e)
 form.children[0].text = "alphabet"
+assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
+# The same value with the twin still in its own place is an edit, and the number still presses.
+form.children = [Tree("entry", "Note", text="beta"), Tree("entry", "Note", text="beta")]
 assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
 hypr.windows = real_windows
 own.unlink()
