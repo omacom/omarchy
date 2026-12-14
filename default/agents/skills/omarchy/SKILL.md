@@ -21,7 +21,7 @@ It is not for contributing to Omarchy source code.
 
 ## Before editing user config
 
-Read the existing config and edit the smallest relevant part. Before the first edit to each existing file, copy its contents into a private directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. Preserve the home-relative path so files with the same name stay distinct. For a file outside your home, use a unique backup name and record the full original path. For a symlink, record its resolved target and edit that file so the link survives.
+Read the existing config and edit the smallest relevant part. Before the first edit to each existing file, copy its contents into a private directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. Preserve the home-relative path so files with the same name stay distinct. For a file outside your home, use a unique backup name and record the full original path. For a symlink, resolve the target once and use that same path for the backup, edit, and undo.
 
 ```bash
 rel=.config/hypr/bindings.lua  # Use the actual path relative to your home
@@ -29,9 +29,12 @@ backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
 target=$(realpath -e -- "$HOME/$rel") &&
   mkdir -p -- "$backup_root" &&
   backup=$(mktemp -d "$backup_root/edit.XXXXXXXX") &&
-  (cd "$HOME" && cp --parents --dereference -- "$rel" "$backup") &&
+  mkdir -p -- "$(dirname -- "$backup/$rel")" &&
+  cp -- "$target" "$backup/$rel" &&
   printf 'Backup: %s\nOriginal file: %s\n' "$backup/$rel" "$target"
 ```
+
+If the symlink dangles and the requested edit requires creating its target, record the missing path with `realpath -m -- "$HOME/$rel"` and create that target, preserving the symlink. Undo by removing the file you created and any empty directories you created for it.
 
 Read the current value before changing it with an Omarchy command. Finish with the observed result and one line giving the exact undo. Name the edit to reverse, the new file to remove, or the command with the previous value. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
 
