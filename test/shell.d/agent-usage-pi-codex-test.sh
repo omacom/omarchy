@@ -179,6 +179,42 @@ expect_jq "signed-out Pi keeps historical local stats with the standard waiting 
 
 pass "Pi and native Codex usage stay partitioned while Pi limits use a private bearer token"
 
+# A claim can transfer one canonical root without moving that root. The scan
+# cache must miss on the ownership signature rather than serving Pi's old row.
+partition_home=$(new_home pi-codex-partition-cache)
+partition_root="$partition_home/shared-sessions"
+mkdir -p "$partition_home/.pi/agent" "$partition_home/.omp/agent" "$partition_root"
+printf '{"sessionDir":"%s"}\n' "$partition_root" >"$partition_home/.pi/agent/settings.json"
+printf '{"sessionDir":"%s"}\n' "$partition_root" >"$partition_home/.omp/agent/settings.json"
+python3 - "$partition_root/session.jsonl" <<'PY'
+import sys
+from pathlib import Path
+from agent_usage_fixtures import pi_reply, write_pi_session
+
+write_pi_session(Path(sys.argv[1]), [
+  pi_reply("openai-codex", 515, id="partition-cache", model="partition-cache-model"),
+])
+PY
+
+owned_before=$(run_collector "$partition_home" pi-codex)
+expect_jq "an equal shared settings claim initially belongs to Pi" '.todayTotalTokens' '515' "$owned_before"
+mapfile -t partition_caches < <(find "$partition_home/.cache" -type f -name 'pi-codex-scan-*.json' -print)
+(( ${#partition_caches[@]} == 1 )) || fail "the Pi ownership scan writes one cache for the canonical union"
+partition_signature_before=$(jq -r '.piOmpSessionPartition' "${partition_caches[0]}")
+
+rm "$partition_home/.pi/agent/settings.json"
+owned_after=$(run_collector "$partition_home" pi-codex --)
+expect_jq "a cached Pi scan is invalidated when the unchanged union transfers to OMP" '.todayTotalTokens' '0' "$owned_after"
+mapfile -t partition_caches_after < <(find "$partition_home/.cache" -type f -name 'pi-codex-scan-*.json' -print)
+if (( ${#partition_caches_after[@]} != 1 )) || [[ ${partition_caches_after[0]} != "${partition_caches[0]}" ]]; then
+  fail "ownership changes keep the same root-keyed scan cache path"
+fi
+partition_signature_after=$(jq -r '.piOmpSessionPartition' "${partition_caches_after[0]}")
+[[ $partition_signature_after != "$partition_signature_before" ]] || fail "ownership changes update the scan cache match signature"
+owned_by_omp=$(run_collector "$partition_home" codex)
+expect_jq "the transferred shared root is retained exactly once by native Codex" '.todayTotalTokens' '515' "$owned_by_omp"
+pass "Pi scan caches invalidate on ownership changes even when canonical union roots stay unchanged"
+
 python3 - <<'PY'
 import json
 import subprocess

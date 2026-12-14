@@ -39,6 +39,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, NamedTuple
@@ -687,16 +688,73 @@ def _profile_agent_dirs(base: Path) -> list[Path]:
   return agent_dirs
 
 
-def _agent_session_roots(agent_dirs: Iterable[Path], extra_roots: Iterable[Path] = ()) -> list[Path]:
-  """The sessions and absolute settings.json sessionDir of agent trees."""
+SESSION_ROOT_DERIVED = "derived-sessions"
+SESSION_ROOT_SETTINGS = "settings-session-dir"
+SESSION_ROOT_PI_ENV = "pi-session-dir-env"
+
+
+@dataclass(frozen=True)
+class PiSessionRootClaim:
+  """One harness's claim on a canonical pi-format session subtree."""
+
+  owner: str
+  root: Path
+  provenance: str
+
+
+@dataclass(frozen=True)
+class PiOmpSessionPartition:
+  """One immutable ownership decision for all Pi and OMP session roots.
+
+  `roots` is the canonical, non-overlapping union both account-specific Codex
+  collectors scan. `owner(path)` assigns a scanned session to at most one
+  harness from the canonical claims. `signature` changes whenever those
+  ownership claims change, even when the union of roots does not.
+  """
+
+  roots: tuple[Path, ...]
+  claims: tuple[PiSessionRootClaim, ...]
+  description: tuple[tuple[str, str, str], ...]
+  signature: str
+
+  def owner_canonical(self, path: str | Path) -> str | None:
+    """The owner of an already-canonical path, without filesystem access.
+
+    Claims are stored in ownership priority order, so the first containing
+    one is authoritative. scan_pi_sessions() already returns canonical real
+    session paths; collectors memoize this lookup once per unique session.
+    """
+    canonical = Path(path)
+    for claim in self.claims:
+      if canonical.is_relative_to(claim.root):
+        return claim.owner
+    return None
+
+  def owner(self, path: str | Path) -> str | None:
+    """The owner of an arbitrary public path, canonicalized once here."""
+    return self.owner_canonical(Path(path).resolve())
+
+  def cache_match(self) -> dict[str, str]:
+    """The non-secret ownership identity for cached_scan(match=...)."""
+    return {"piOmpSessionPartition": self.signature}
+
+
+def _agent_session_claims(owner: str, agent_dirs: Iterable[Path]) -> list[PiSessionRootClaim]:
+  """The derived and absolute settings claims made by agent trees."""
   agent_dirs = list(agent_dirs)
-  roots = [agent_dir / "sessions" for agent_dir in agent_dirs]
+  claims = [PiSessionRootClaim(owner, agent_dir / "sessions", SESSION_ROOT_DERIVED) for agent_dir in agent_dirs]
   for agent_dir in agent_dirs:
     configured = read_json(agent_dir / "settings.json").get("sessionDir")
     if isinstance(configured, str) and configured.strip():
       configured_root = Path(configured.strip()).expanduser()
       if configured_root.is_absolute():
-        roots.append(configured_root)
+        claims.append(PiSessionRootClaim(owner, configured_root, SESSION_ROOT_SETTINGS))
+  return claims
+
+
+def _agent_session_roots(agent_dirs: Iterable[Path], extra_roots: Iterable[Path] = ()) -> list[Path]:
+  """The sessions and absolute settings.json sessionDir of agent trees."""
+  roots = [claim.root for claim in _agent_session_claims("", agent_dirs)]
   roots.extend(extra_roots)
   return canonical_roots(roots)
 
@@ -747,6 +805,47 @@ def pi_session_roots() -> list[Path]:
     ],
     _pi_override_session_roots(),
   )
+
+
+def pi_omp_session_partition() -> PiOmpSessionPartition:
+  """The canonical Pi/OMP roots and deterministic owner of every subtree.
+
+  Claims retain whether they came from a derived sessions directory, an
+  absolute settings.json sessionDir, or PI_CODING_AGENT_SESSION_DIR. This is
+  separate from the legacy root helpers: they keep serving collectors that
+  intentionally combine both harnesses without assigning account ownership.
+  """
+  claims = [
+    *_agent_session_claims(
+      "pi",
+      [*_profile_agent_dirs(Path.home() / ".pi"), *_pi_override_agent_dirs()],
+    ),
+    *(PiSessionRootClaim("pi", root, SESSION_ROOT_PI_ENV) for root in _pi_override_session_roots()),
+    *_agent_session_claims("omp", _profile_agent_dirs(Path.home() / ".omp")),
+  ]
+  canonical_claims = {
+    PiSessionRootClaim(claim.owner, claim.root.resolve(), claim.provenance)
+    for claim in claims
+  }
+  description_claims = sorted(canonical_claims, key=lambda claim: (str(claim.root), claim.provenance, claim.owner))
+  # Precedence is fixed in the snapshot, not recomputed for every usage row:
+  # the environment subtree first, then depth, explicit settings, and Pi ties.
+  ownership_claims = tuple(sorted(
+    canonical_claims,
+    key=lambda claim: (
+      int(claim.provenance == SESSION_ROOT_PI_ENV),
+      len(claim.root.parts),
+      int(claim.provenance == SESSION_ROOT_SETTINGS),
+      int(claim.owner == "pi"),
+      str(claim.root),
+    ),
+    reverse=True,
+  ))
+  roots = tuple(sorted(canonical_roots(claim.root for claim in canonical_claims), key=str))
+  description = tuple((claim.owner, claim.provenance, str(claim.root)) for claim in description_claims)
+  encoded = json.dumps(["pi-omp-session-partition-v1", description], separators=(",", ":"), ensure_ascii=True)
+  signature = hashlib.sha256(encoded.encode("utf-8", "surrogatepass")).hexdigest()
+  return PiOmpSessionPartition(roots, ownership_claims, description, signature)
 
 
 def canonical_roots(roots: Iterable[Path]) -> list[Path]:

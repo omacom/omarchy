@@ -32,7 +32,7 @@ from collectors import (  # noqa: E402
   jwt_claims,
   number,
   openai_oauth_label,
-  pi_only_session_roots,
+  pi_omp_session_partition,
   runtime_env,
   scan_max_age,
   scan_pi_sessions,
@@ -45,6 +45,7 @@ LIMITS_HELP = "Codex's app-server did not return limits for Pi."
 TEMPORARY_HELP = "Pi authentication is temporarily unavailable; retrying soon."
 PI_PATTERN = r'"provider"\s*:\s*"openai-codex"|"api"\s*:\s*"openai-codex'
 ENV = runtime_env()
+SESSION_PARTITION = pi_omp_session_partition()
 STATS = Stats()
 
 
@@ -58,14 +59,18 @@ def pi_billed_here(provider, model, entry):
 
 
 def scan_pi_codex_sessions():
-  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here, roots=pi_only_session_roots())
+  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here, roots=SESSION_PARTITION.roots)
+  owners = {}
   for row in rows:
-    STATS.add_row(row, model_name(row.model))
+    if row.session not in owners:
+      owners[row.session] = SESSION_PARTITION.owner_canonical(row.session)
+    if owners[row.session] == "pi":
+      STATS.add_row(row, model_name(row.model))
   return complete
 
 
 def scan_sources():
-  return pi_only_session_roots()
+  return SESSION_PARTITION.roots
 
 
 def run_local_scan():
@@ -76,7 +81,7 @@ def run_local_scan():
 
 
 def cached_local_stats(max_age):
-  return cached_scan(AGENT_ID, scan_sources(), max_age, run_local_scan)
+  return cached_scan(AGENT_ID, scan_sources(), max_age, run_local_scan, match=SESSION_PARTITION.cache_match())
 
 
 def pi_auth_path():

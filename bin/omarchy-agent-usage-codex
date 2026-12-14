@@ -46,9 +46,9 @@ from collectors import (  # noqa: E402
   now_ms,
   number,
   obj,
-  omp_session_roots,
-  opencode_db,
   openai_oauth_identity,
+  opencode_db,
+  pi_omp_session_partition,
   registered_accounts,
   runtime_env,
   scan_max_age,
@@ -105,6 +105,7 @@ def model_name(raw):
 
 
 ENV = runtime_env()
+SESSION_PARTITION = pi_omp_session_partition()
 
 
 def mise_shims_dir():
@@ -186,10 +187,15 @@ def opencode_billed_here(provider, model, entry):
 
 def scan_omp_sessions_into_stats():
   # Whether every root was read in full, so a partial scan is never cached
-  # as the whole story.
-  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here, roots=omp_session_roots())
+  # as the whole story. Ownership is applied only after the shared union has
+  # resolved fork, message, and prompt copies identically for both records.
+  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here, roots=SESSION_PARTITION.roots)
+  owners = {}
   for row in rows:
-    STATS.add_row(row, model_name(row.model))
+    if row.session not in owners:
+      owners[row.session] = SESSION_PARTITION.owner_canonical(row.session)
+    if owners[row.session] == "omp":
+      STATS.add_row(row, model_name(row.model))
   return complete
 
 
@@ -236,11 +242,10 @@ def scan_native_codex_sessions(reuse):
 
 
 
-# Every data path the scan reads: the Codex home, the opencode DB, and OMP's
-# session roots. Dropping Pi's roots changes the cache key, naturally
-# invalidating aggregate scans made before the sources were partitioned.
+# Every data path the scan reads: the Codex home, the opencode DB, and the
+# same canonical Pi/OMP union the Pi-specific collector scans.
 def scan_sources():
-  return [Path.home(), codex_home(), opencode_db(), *omp_session_roots()]
+  return [Path.home(), codex_home(), opencode_db(), *SESSION_PARTITION.roots]
 
 
 def local_stats():
@@ -259,8 +264,10 @@ def run_local_scans(max_age):
 
 
 def cached_local_stats(max_age):
-  # The route config can change who bills a rollout without it changing.
-  return cached_scan(AGENT_ID, scan_sources(), max_age, lambda: run_local_scans(max_age), match=codex_scan_match())
+  # Route config can change who bills a rollout, and session claims can change
+  # which account owns a transcript, without either source path changing.
+  match = {**codex_scan_match(), **SESSION_PARTITION.cache_match()}
+  return cached_scan(AGENT_ID, scan_sources(), max_age, lambda: run_local_scans(max_age), match=match)
 
 
 
