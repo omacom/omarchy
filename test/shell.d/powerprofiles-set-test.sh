@@ -42,10 +42,15 @@ if [[ ${BUSCTL_FAIL:-0} == "1" ]]; then
   exit 1
 fi
 
-if [[ $args == *"get-property"* && $args == *"ActiveProfile"* ]]; then
+if [[ $args == *"GetAll"* ]]; then
   active="balanced"
   [[ -n ${POWERPROFILES_ACTIVE:-} && -r $POWERPROFILES_ACTIVE ]] && active=$(<"$POWERPROFILES_ACTIVE")
-  printf '{"type":"s","data":"%s"}\n' "$active"
+  if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
+    printf '{"type":"a{sv}","data":[{"ActiveProfile":{"type":"s","data":"%s"},"Profiles":{"type":"aa{sv}","data":[]}}]}\n' "$active"
+  else
+    printf '{"type":"a{sv}","data":[{"ActiveProfile":{"type":"s","data":"%s"},"Profiles":{"type":"aa{sv}","data":[{"Profile":{"type":"s","data":"power-saver"}},{"Profile":{"type":"s","data":"balanced"}},{"Profile":{"type":"s","data":"performance"}}]}}]}
+' "$active"
+  fi
 elif [[ $args == *"get-property"* && $args == *" Profiles" ]]; then
   if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
     printf '{"type":"aa{sv}","data":[]}\n'
