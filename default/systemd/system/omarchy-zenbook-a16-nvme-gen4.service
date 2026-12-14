@@ -1,0 +1,21 @@
+[Unit]
+Description=Hold the ASUS Zenbook A16 NVMe link at PCIe Gen4
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=sysinit.target
+ConditionPathExists=/sys/bus/pci/devices/0005:00:00.0/0005:01:00.0/nvme
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Target Link Speed 16 GT/s in the root port's Link Control 2, then Retrain Link.
+ExecStart=/usr/bin/setpci -s 0005:00:00.0 CAP_EXP+0x30.w=0004:000f
+ExecStart=/usr/bin/setpci -s 0005:00:00.0 CAP_EXP+0x10.w=0020:0020
+
+[Install]
+WantedBy=sysinit.target
+# Compatibility alias: the shipped migration 1796591343 (Gen3 era) starts
+# omarchy-zenbook-a16-nvme-gen3.service by its old name. Keep that name
+# resolving to this unit so machines with both migrations pending do not
+# fail the older migration ("Unit not found") before reaching 1797277141.
+Alias=omarchy-zenbook-a16-nvme-gen3.service
