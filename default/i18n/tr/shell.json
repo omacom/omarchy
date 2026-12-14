@@ -731,6 +731,15 @@
   "tray.title": "Tepsi simgeleri",
   "tray.unknown": "Bilinmiyor",
   "tray.unpin": "Sabitlemeyi kaldır",
+  "voice.error": "Ses Hatası",
+  "voice.idle": "Boşta",
+  "voice.listening": "Dinliyor",
+  "voice.speaking": "Konuşuyor",
+  "voice.tasks": {
+    "one": "%1 görev",
+    "other": "%1 görev"
+  },
+  "voice.thinking": "Düşünüyor",
   "weather.feels": "HİSSEDİLEN",
   "weather.fetching": "Tahmin alınıyor…",
   "weather.humid": "NEM",

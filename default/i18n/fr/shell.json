@@ -745,6 +745,16 @@
   "tray.title": "Icônes système",
   "tray.unknown": "Inconnu",
   "tray.unpin": "Désépingler",
+  "voice.error": "Erreur vocale",
+  "voice.idle": "En attente",
+  "voice.listening": "Écoute",
+  "voice.speaking": "Parole",
+  "voice.tasks": {
+    "many": "%1 tâches",
+    "one": "%1 tâche",
+    "other": "%1 tâches"
+  },
+  "voice.thinking": "Réflexion",
   "weather.feels": "RESSENTI",
   "weather.fetching": "Récupération des prévisions…",
   "weather.humid": "HUMIDITÉ",

@@ -3,10 +3,21 @@
 # omarchy:summary=Restart the Omarchy shell
 # omarchy:examples=omarchy restart shell
 
+# Non-PAM callers (e.g. Tailscale SSH) leave XDG_RUNTIME_DIR unset, which
+# breaks libwayland-client resolving a relative WAYLAND_DISPLAY and leaves
+# restart-cover.qml without its socket directory.
+if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
+  runtime_dir=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_RUNTIME_DIR=//p' | tail -n 1)
+  : "${runtime_dir:=/run/user/$UID}"
+  [[ -d $runtime_dir ]] && export XDG_RUNTIME_DIR=$runtime_dir
+else
+  runtime_dir=$XDG_RUNTIME_DIR
+fi
+
 # Tiny runs no shell (omarchy-system-tiny), so there is nothing to
 # restart, and starting one would undo Tiny. Its runtime marker, unlike
 # OMARCHY_TINY, is seen from ssh too.
-if [[ -f ${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tiny ]]; then
+if [[ -f $runtime_dir/omarchy-tiny ]]; then
   exit 0
 fi
 
@@ -21,8 +32,18 @@ CONFIG_DIR="$session_omarchy_path/shell"
 # Allow running from outside the session (e.g. over ssh) by deriving the
 # Hyprland instance signature from the newest instance runtime dir.
 if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
-  hypr_dir=$(find "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
+  hypr_dir=$(find "$runtime_dir/hypr" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
   [[ -n $hypr_dir ]] && export HYPRLAND_INSTANCE_SIGNATURE=${hypr_dir##*/}
+fi
+
+# An SSH caller needs the display that belongs to the Hyprland instance it restarts.
+display_socket=${WAYLAND_DISPLAY:-}
+[[ $display_socket == /* ]] || display_socket="$runtime_dir/$display_socket"
+if [[ ! -S $display_socket ]]; then
+  unset WAYLAND_DISPLAY
+  display=$(hyprctl instances -j 2>/dev/null | jq -r --arg instance "${HYPRLAND_INSTANCE_SIGNATURE:-}" \
+    '.[] | select(.instance == $instance) | .wl_socket // empty')
+  [[ -n $display && -S $runtime_dir/$display ]] && export WAYLAND_DISPLAY=$display
 fi
 
 # Restarting a live lock client would kill the lock screen and strand the
@@ -86,14 +107,17 @@ fi
 # A restart takes the bar and wallpaper away and brings them back, and every
 # window resizes around the bar both times. The restart cover holds a still of
 # each screen over all that and fades into the fresh shell on the way out
-# (shell/restart-cover.qml). It quits at once where it has no display to cover,
-# and a session stuck behind the lock failsafe has no desktop to hold.
-# Its socket appears once it has every still, and a line written there reveals.
-cover_socket="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
+# (shell/restart-cover.qml). A session stuck behind the lock failsafe has no
+# desktop to hold. Its socket appears once it has every still, and a line
+# written there reveals.
+cover_socket="$runtime_dir/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
 
-if (( relock == 0 )); then
+# Without a display or runtime dir Qt aborts before the restart cover can quit.
+if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]; then
   rm -f "$cover_socket"
-  quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
+  QT_QPA_PLATFORM=wayland \
+    QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
+    quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
   trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 

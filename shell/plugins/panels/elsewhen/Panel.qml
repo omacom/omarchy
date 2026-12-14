@@ -33,6 +33,25 @@ Panel {
   // `cities` once written; until then the older `zones` string.
   readonly property var zones: Model.parseCities(setting("cities", null), setting("zones", ""))
   readonly property var zoneIds: zones.map(function(z) { return z.id })
+  readonly property var rowKeys: Model.rowKeys(zones)
+
+  // The rows' model, keyed by city and kept in step with zones by moves,
+  // inserts and removals, never a reset: a reorder moves each row's delegate
+  // instead of rebuilding it, so nothing on the row starts over.
+  ListModel { id: rowModel }
+  onRowKeysChanged: syncRowModel()
+  function syncRowModel() {
+    var keys = rowKeys
+    for (var i = rowModel.count - 1; i >= 0; i--)
+      if (keys.indexOf(rowModel.get(i).key) < 0) rowModel.remove(i)
+    for (var j = 0; j < keys.length; j++) {
+      var at = -1
+      for (var k = j; k < rowModel.count; k++)
+        if (rowModel.get(k).key === keys[j]) { at = k; break }
+      if (at < 0) rowModel.insert(j, { key: keys[j] })
+      else if (at !== j) rowModel.move(at, j, 1)
+    }
+  }
   // Never written: the first probe seeds the list around the local zone.
   readonly property bool needsSeed: zones.length === 0
   readonly property var probeIds: needsSeed ? zoneIds.concat(Model.seedCandidateZones()) : zoneIds
@@ -252,10 +271,17 @@ Panel {
     dropAnimation.restart()
   }
 
+  // The dropped row is already drawn in its new slot, so the shifts clear
+  // in the same instant the order lands, without easing.
+  property bool landingRowDrag: false
   function commitRowDrag() {
-    if (dragIndex >= 0 && dragTarget >= 0 && dragTarget !== dragIndex)
-      persistSettings({ cities: Model.serializeCities(Model.moveZone(zones, dragIndex, dragTarget)), zones: undefined })
+    var from = dragIndex
+    var to = dragTarget
+    landingRowDrag = true
     cancelRowDrag()
+    if (from >= 0 && to >= 0 && to !== from)
+      persistSettings({ cities: Model.serializeCities(Model.moveZone(zones, from, to)), zones: undefined })
+    landingRowDrag = false
   }
 
   function cancelRowDrag() {
@@ -723,7 +749,10 @@ Panel {
       spinPending = false; spinFallback.stop()
     }
   }
-  Component.onCompleted: refresh()
+  Component.onCompleted: {
+    syncRowModel()
+    refresh()
+  }
 
   Process {
     id: probeProc
@@ -1192,11 +1221,11 @@ Panel {
                   width: parent.width
                   spacing: Style.spacing.md
 
-                  // The zone list, not clockRows: that ticks, and would
+                  // Keyed rows, not clockRows: that ticks, and would
                   // rebuild every delegate mid-drag.
                   Repeater {
                     id: cityRows
-                    model: root.zones
+                    model: rowModel
 
                     CityRow { panel: root }
                   }

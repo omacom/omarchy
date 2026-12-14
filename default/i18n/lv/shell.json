@@ -745,6 +745,16 @@
   "tray.title": "Teknes ikonas",
   "tray.unknown": "Nezināms",
   "tray.unpin": "Atspraust",
+  "voice.error": "Balss kļūda",
+  "voice.idle": "Dīkstāve",
+  "voice.listening": "Klausās",
+  "voice.speaking": "Runā",
+  "voice.tasks": {
+    "one": "%1 uzdevums",
+    "other": "%1 uzdevumi",
+    "zero": "%1 uzdevumu"
+  },
+  "voice.thinking": "Domā",
   "weather.feels": "JŪTAS KĀ",
   "weather.fetching": "Iegūst prognozi…",
   "weather.humid": "MITRUMS",

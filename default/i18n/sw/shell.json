@@ -731,6 +731,15 @@
   "tray.title": "Picha za trei",
   "tray.unknown": "Haijulikani",
   "tray.unpin": "Bandua",
+  "voice.error": "Hitilafu ya Sauti",
+  "voice.idle": "Imetulia",
+  "voice.listening": "Inasikiliza",
+  "voice.speaking": "Inazungumza",
+  "voice.tasks": {
+    "one": "Kazi moja",
+    "other": "Kazi %1"
+  },
+  "voice.thinking": "Inafikiria",
   "weather.feels": "KAMA",
   "weather.fetching": "Inachukua utabiri…",
   "weather.humid": "UNYEVU",

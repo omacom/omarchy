@@ -717,6 +717,14 @@
   "tray.title": "托盘图标",
   "tray.unknown": "未知",
   "tray.unpin": "取消固定",
+  "voice.error": "语音错误",
+  "voice.idle": "空闲",
+  "voice.listening": "聆听中",
+  "voice.speaking": "说话中",
+  "voice.tasks": {
+    "other": "%1 个任务"
+  },
+  "voice.thinking": "思考中",
   "weather.feels": "体感",
   "weather.fetching": "正在获取预报…",
   "weather.humid": "湿度",

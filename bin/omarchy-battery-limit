@@ -50,11 +50,41 @@ read_battery() {
          (.NativePath.data // "")] | @tsv'
 }
 
+read_sysfs_threshold() {
+  local native=$1 end_file sysfs_end
+  [[ -n $native ]] || return 1
+  end_file=$power_supply_path/$native/charge_control_end_threshold
+  [[ -r $end_file ]] || return 1
+  { sysfs_end=$(<"$end_file"); } 2>/dev/null || return 1
+  [[ $sysfs_end =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$sysfs_end"
+}
+
+# The kernel's end threshold is the ground truth where it exists: UPower reports
+# a threshold as enabled even when the driver refused the values it wrote (it
+# pairs a start read from sysfs with the hwdb end, which can leave start above
+# end). UPower's flag only stands in for firmware-only limits with no sysfs file.
+threshold_enabled() {
+  local path=$1 native=$2 sysfs_end raw
+  if sysfs_end=$(read_sysfs_threshold "$native"); then
+    if (( 10#$sysfs_end > 0 && 10#$sysfs_end < 100 )); then
+      printf 'true\n'
+    else
+      printf 'false\n'
+    fi
+    return 0
+  fi
+  raw=$(busctl get-property "$service" "$path" "$interface" ChargeThresholdEnabled 2>/dev/null) || return 1
+  [[ $raw == "b true" || $raw == "b false" ]] || return 1
+  printf '%s\n' "${raw#b }"
+}
+
 # Keep enumeration failures distinct from a successful read of an empty list.
 devices=$(busctl --json=short call "$service" /org/freedesktop/UPower "$service" EnumerateDevices |
   jq -r '.data[0][]')
 
 supported_batteries=()
+supported_natives=()
 enabled_count=0
 shared_policy=""
 different_policies=false
@@ -62,17 +92,19 @@ while IFS= read -r path; do
   [[ $path == /org/freedesktop/UPower/devices/battery_* ]] || continue
   reading=$(read_battery "$path")
   [[ -n $reading ]] || continue
-  read -r enabled mode end start native <<<"$reading"
+  IFS=$'\t' read -r enabled mode end start native <<<"$reading"
   supported_batteries+=("$path")
+  supported_natives+=("$native")
 
-  # UPower may report an inactive limit even when the kernel is enforcing one.
-  if [[ $enabled == "false" && -n $native && -r $power_supply_path/$native/charge_control_end_threshold ]]; then
-    sysfs_end=$(<"$power_supply_path/$native/charge_control_end_threshold")
-    if [[ $sysfs_end =~ ^[0-9]+$ ]] && (( sysfs_end > 0 && sysfs_end < 100 )); then
+  # Trust the kernel's end threshold over UPower's flag whenever sysfs has one.
+  if sysfs_end=$(read_sysfs_threshold "$native"); then
+    if (( 10#$sysfs_end > 0 && 10#$sysfs_end < 100 )); then
       enabled=true
       if [[ $mode == "threshold" ]] && (( end == 0 )); then
-        end=$sysfs_end
+        end=$(( 10#$sysfs_end ))
       fi
+    else
+      enabled=false
     fi
   fi
   if [[ $enabled == "true" ]]; then
@@ -102,17 +134,19 @@ effective_state() {
 }
 
 apply_threshold() {
-  local want=$1 path actual
+  local want=$1 i path native actual
   if (( ${#supported_batteries[@]} == 0 )); then
     echo "Battery charge limit is not supported on this machine." >&2
     exit 1
   fi
 
-  for path in "${supported_batteries[@]}"; do
+  for i in "${!supported_batteries[@]}"; do
+    path=${supported_batteries[$i]}
+    native=${supported_natives[$i]}
     busctl call "$service" "$path" "$interface" EnableChargeThreshold b "$want" >/dev/null
-    actual=$(busctl get-property "$service" "$path" "$interface" ChargeThresholdEnabled)
-    if [[ $actual != "b $want" ]]; then
-      echo "UPower did not apply charge threshold ($want) on $path (got: ${actual:-unknown})." >&2
+    actual=$(threshold_enabled "$path" "$native") || actual=""
+    if [[ $actual != "$want" ]]; then
+      echo "Charge threshold ($want) did not take effect on $path." >&2
       exit 1
     fi
   done
