@@ -148,3 +148,10 @@ ZRAM_SWAP="/dev/zram0 partition 8178684 0 -2" RESET_BUSY=1000 reapply || true
 grep -qx "swapon --discard=pages /dev/zram0" "$test_tmp/log" ||
   fail "an old swap whose priority the kernel chose goes back without one" "$(cat "$test_tmp/log")"
 pass "an old swap whose priority the kernel chose goes back without one"
+
+echo 8374452224 >"$test_tmp/zram0/disksize"
+if ZRAM_SWAP="/dev/other partition 1 0 -2" RESET_BUSY=1000 reapply; then
+  fail "a device that never empties fails"
+fi
+! grep -q "^swapon" "$test_tmp/log" || fail "a zram that was not swapping is not switched on by the fallback" "$(cat "$test_tmp/log")"
+pass "a zram that was not swapping is not switched on by the fallback"

@@ -49,6 +49,10 @@ empty_device() {
 # A device that never let go still holds the old swap, so it goes back on at its old priority rather than leaving none.
 restore_old_swap() {
   local args=(--discard=pages /dev/zram0)
+  if [[ -z $entry ]]; then
+    echo "zram0 stayed busy, and it was not swapping before; it stays off until the next boot" >&2
+    exit 1
+  fi
   # A negative priority is one the kernel assigned, and asking for it again would move it behind the disk swap.
   [[ ${priority:-} =~ ^[0-9]+$ ]] && args=(-p "$priority" "${args[@]}")
   if swapon "${args[@]}" || { udevadm settle --timeout=10; swapon "${args[@]}"; }; then
