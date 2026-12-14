@@ -1,0 +1,227 @@
+#!/usr/bin/python3
+# omarchy:summary=Print Pi's Codex usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Pi's OpenAI Codex subscription usage into one JSON record.
+
+Local stats come only from Pi transcripts whose replies use openai-codex.
+Account-wide limits come from Codex's official app-server, composed through
+the native Codex collector with a bearer token printed by Pi's public auth
+command. The token remains in memory and private child environments only.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  Stats,
+  base_record,
+  cached_scan,
+  emit,
+  find_command,
+  jwt_claims,
+  number,
+  openai_oauth_identity,
+  openai_oauth_label,
+  pi_only_session_roots,
+  runtime_env,
+  scan_max_age,
+  scan_pi_sessions,
+)
+
+AGENT_ID = "pi-codex"
+AGENT_NAME = "Codex vía Pi"
+AUTH_HELP = "Sign in to OpenAI Codex in Pi."
+LIMITS_HELP = "Codex's app-server did not return limits for Pi."
+PI_PATTERN = r'"provider"\s*:\s*"openai-codex"|"api"\s*:\s*"openai-codex'
+ENV = runtime_env()
+STATS = Stats()
+
+
+def model_name(raw):
+  value = str(raw or "codex")
+  return value if value else "codex"
+
+
+def pi_billed_here(provider, model, entry):
+  return provider == "openai-codex" or str(entry.get("api") or "").startswith("openai-codex")
+
+
+def scan_pi_codex_sessions():
+  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here, roots=pi_only_session_roots())
+  for row in rows:
+    STATS.add_row(row, model_name(row.model))
+  return complete
+
+
+def scan_sources():
+  return pi_only_session_roots()
+
+
+def run_local_scan():
+  global STATS
+  STATS = Stats()
+  complete = scan_pi_codex_sessions()
+  return STATS.snapshot(), complete
+
+
+def cached_local_stats(max_age):
+  return cached_scan(AGENT_ID, scan_sources(), max_age, run_local_scan)
+
+
+def pi_auth_path():
+  configured = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
+  agent_dir = Path(configured).expanduser() if configured else Path.home() / ".pi" / "agent"
+  return agent_dir / "auth.json"
+
+
+def pi_bearer_token():
+  pi = find_command("pi")
+  if not pi:
+    return "", "Waiting for auth", AUTH_HELP
+  env = dict(ENV)
+  # A native Codex token in the session must not replace Pi's own sign-in.
+  env.pop("CODEX_ACCESS_TOKEN", None)
+  try:
+    result = subprocess.run(
+      [pi, "auth", "print-bearer-token", "--provider", "openai-codex", "--min-expiry", "10m"],
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      text=True,
+      env=env,
+      timeout=20,
+    )
+  except Exception:
+    return "", "Sign-in expired" if pi_auth_path().is_file() else "Waiting for auth", AUTH_HELP
+  token = result.stdout.strip() if result.returncode == 0 else ""
+  if not token or any(character.isspace() for character in token):
+    return "", "Sign-in expired" if pi_auth_path().is_file() else "Waiting for auth", AUTH_HELP
+  return token, "", ""
+
+
+def codex_limits(token, identity, account_id, plan_type, force):
+  collector = os.path.join(os.environ["OMARCHY_PATH"], "bin", "omarchy-agent-usage-codex")
+  command = [collector, "--limits-only"]
+  if force:
+    command.insert(1, "--force")
+  env = dict(ENV)
+  env["CODEX_ACCESS_TOKEN"] = token
+  env["OMARCHY_AGENT_USAGE_CODEX_TOKEN_ONLY"] = "1"
+  env["OMARCHY_AGENT_USAGE_CODEX_CHATGPT_ACCOUNT_ID"] = account_id
+  if plan_type:
+    env["OMARCHY_AGENT_USAGE_CODEX_CHATGPT_PLAN_TYPE"] = plan_type
+  if identity:
+    env["OMARCHY_AGENT_USAGE_CODEX_IDENTITY"] = identity
+  try:
+    result = subprocess.run(
+      command,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      text=True,
+      env=env,
+      timeout=30,
+    )
+  except Exception:
+    result = None
+  lines = [line for line in (result.stdout.splitlines() if result and result.returncode == 0 else []) if line.strip()]
+  try:
+    child = json.loads(lines[-1]) if lines else {}
+  except (TypeError, ValueError):
+    child = {}
+  if not isinstance(child, dict):
+    child = {}
+
+  limits = child.get("limits")
+  limits = limits if isinstance(limits, list) else []
+  status = str(child.get("usageStatusText") or "")
+  help_text = str(child.get("authHelpText") or "")
+  if status in ("Waiting for auth", "Sign-in expired"):
+    status, help_text = "Sign-in expired", AUTH_HELP
+  elif status == "Codex limits unavailable":
+    status = "Codex vía Pi limits unavailable"
+  if help_text == "Run `codex login` to authenticate.":
+    help_text = AUTH_HELP
+  if not child:
+    status, help_text = "Codex vía Pi limits unavailable", LIMITS_HELP
+
+  answer = {
+    "limits": limits,
+    "tierLabel": str(child.get("tierLabel") or ""),
+    "usageStatusText": status,
+    "authHelpText": help_text,
+    "limitsStale": child.get("limitsStale") is True,
+    "limitsFetchedAt": number(child.get("limitsFetchedAt")),
+  }
+  if child.get("retryAdvised") is True:
+    answer["retryAdvised"] = True
+  if isinstance(child.get("resetCredits"), dict):
+    answer["resetCredits"] = child["resetCredits"]
+  return answer
+
+
+def main():
+  parser = argparse.ArgumentParser()
+  parser.add_argument("--force", action="store_true")
+  parser.add_argument("--limits-only", action="store_true")
+  args = parser.parse_args()
+
+  stats = cached_local_stats(scan_max_age(args.force, args.limits_only))
+  token, auth_status, auth_help = pi_bearer_token()
+  account_name = ""
+  if token:
+    # Decoding is only for non-secret identity, routing and display claims.
+    # The token itself is never used as a cache key or emitted.
+    claims = jwt_claims(token)
+    auth = claims.get("https://api.openai.com/auth")
+    auth = auth if isinstance(auth, dict) else {}
+    account_id = str(auth.get("chatgpt_account_id") or auth.get("account_id") or "").strip()
+    plan_type = str(auth.get("chatgpt_plan_type") or "").strip()
+    identity = openai_oauth_identity(token)
+    account_name = openai_oauth_label(token)
+    if account_id:
+      limits = codex_limits(token, identity, account_id, plan_type, args.force)
+    else:
+      limits = {
+        "limits": [],
+        "tierLabel": "",
+        "usageStatusText": "Codex vía Pi limits unavailable",
+        "authHelpText": LIMITS_HELP,
+        "limitsStale": False,
+        "limitsFetchedAt": 0,
+      }
+  else:
+    limits = {
+      "limits": [],
+      "tierLabel": "",
+      "usageStatusText": auth_status,
+      "authHelpText": auth_help,
+      "limitsStale": False,
+      "limitsFetchedAt": 0,
+    }
+
+  in_use = number(stats.get("totalSessions")) > 0 or bool(token) or bool(limits["limits"]) or bool(limits["tierLabel"])
+  if not in_use:
+    limits.update(usageStatusText="", authHelpText="")
+  record = base_record(
+    AGENT_ID,
+    AGENT_NAME,
+    ready=in_use,
+    hasLocalStats=True,
+    iconId="codex",
+    launchAgent="pi",
+  )
+  record.update(stats)
+  record.update(limits)
+  if account_name:
+    record["accountName"] = account_name
+  emit(record)
+
+
+if __name__ == "__main__":
+  main()

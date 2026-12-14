@@ -139,15 +139,16 @@ cells_path = Path(sys.argv[2])
 # (provider, model stem, api, owner on pi/omp, owner on opencode). An owner of
 # None means nobody may count it; "-" means the harness never records it.
 #
-# - pi's `openai` is an OpenAI API key, which no collector bills; opencode's
-#   `openai` is the ChatGPT sign-in the Codex collector reads.
+# - Pi's openai-codex replies belong to pi-codex, while OMP's belong to the
+#   native Codex record. pi's plain `openai` is an OpenAI API key, which no
+#   collector bills; opencode's `openai` is the ChatGPT sign-in Codex reads.
 # - pi records an Antigravity sign-in as `google-antigravity`; opencode's
 #   Antigravity plugin records a `google` provider (`google`, `google-vertex`)
 #   with an `antigravity-` model.
 PROVIDERS = [
   ("anthropic", "claude-pt", "", "claude", "claude"),
-  ("openai-codex", "gpt-pt", "openai-codex-responses", "codex", "-"),
-  ("openai", "gpt-pt", "openai-codex-responses", "codex", "-"),
+  ("openai-codex", "gpt-pt", "openai-codex-responses", "codex-split", "-"),
+  ("openai", "gpt-pt", "openai-codex-responses", "codex-split", "-"),
   ("openai", "gpt-pt", "", "-", "codex"),
   ("opencode", "zen-pt", "", "opencode", "opencode"),
   ("opencode-go", "go-pt", "", "opencode", "opencode"),
@@ -248,6 +249,8 @@ for p, (provider, stem, api, pi_owner, oc_owner) in enumerate(PROVIDERS, 1):
       line = {"type": "compaction", "id": f"{source}-{tag}", "timestamp": stamp, "summary": "s", "firstKeptEntryId": "x", "tokensBefore": tokens, "usage": usage}
     lines[source].append(line)
     owner = None if source == "omp-zero-stamp" else pi_owner
+    if owner == "codex-split":
+      owner = "pi-codex" if source.startswith("pi") else "codex"
     cells.append({"tag": tag, "provider": provider, "api": api, "source": source, "tokens": tokens, "owner": owner})
   for s, source in enumerate(OC_SOURCES, len(PI_SOURCES) + 1):
     if oc_owner == "-":

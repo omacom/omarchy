@@ -564,7 +564,24 @@ check(
   ],
   "\n".join(map(str, roots)),
 )
+pi_roots = collectors.pi_only_session_roots()
+omp_roots = collectors.omp_session_roots()
+check(
+  "explicit Pi and OMP roots partition the combined roots",
+  pi_roots == [sessions.resolve(), (moved / "sessions").resolve(), alone.resolve()]
+  and omp_roots == [
+    (home / ".omp" / "agent" / "sessions").resolve(),
+    (home / ".omp" / "profiles" / "work" / "agent" / "sessions").resolve(),
+  ]
+  and set(pi_roots).isdisjoint(omp_roots)
+  and set(roots) == set(pi_roots + omp_roots),
+  json.dumps({"pi": list(map(str, pi_roots)), "omp": list(map(str, omp_roots))}),
+)
+os.environ["PI_CODING_AGENT_DIR"] = str(work / "another-pi-tree")
+os.environ["PI_CODING_AGENT_SESSION_DIR"] = str(work / "another-pi-sessions")
+check("Pi environment overrides never move OMP roots", collectors.omp_session_roots() == omp_roots)
 os.environ["PI_CODING_AGENT_DIR"] = str(home / ".pi" / "agent")
+os.environ["PI_CODING_AGENT_SESSION_DIR"] = str(alone)
 check("an override that aliases a default root is read once", collectors.pi_session_roots().count(sessions.resolve()) == 1)
 os.environ.pop("PI_CODING_AGENT_DIR")
 
@@ -572,15 +589,22 @@ os.environ.pop("PI_CODING_AGENT_DIR")
 # tree's settings.json, expanding a leading ~, and new sessions go there.
 (home / ".pi" / "agent").mkdir(parents=True, exist_ok=True)
 (home / ".pi" / "agent" / "settings.json").write_text(json.dumps({"sessionDir": "~/pi-sessions"}))
+(home / ".omp" / "agent").mkdir(parents=True, exist_ok=True)
+(home / ".omp" / "agent" / "settings.json").write_text(json.dumps({"sessionDir": "~/omp-sessions"}))
 (home / ".omp" / "profiles" / "work" / "agent").mkdir(parents=True, exist_ok=True)
 (home / ".omp" / "profiles" / "work" / "agent" / "settings.json").write_text(json.dumps({"sessionDir": "relative/sessions"}))
 roots = collectors.pi_session_roots()
 check(
-  "a settings.json sessionDir is read as a root, a relative one skipped",
-  (home / "pi-sessions").resolve() in roots and not any(root.name == "sessions" and root.parent.name == "relative" for root in roots),
+  "each harness reads its absolute settings.json sessionDir and skips a relative one",
+  (home / "pi-sessions").resolve() in collectors.pi_only_session_roots()
+  and (home / "omp-sessions").resolve() in collectors.omp_session_roots()
+  and (home / "pi-sessions").resolve() in roots
+  and (home / "omp-sessions").resolve() in roots
+  and not any(root.name == "sessions" and root.parent.name == "relative" for root in roots),
   "\n".join(map(str, roots)),
 )
 (home / ".pi" / "agent" / "settings.json").unlink()
+(home / ".omp" / "agent" / "settings.json").unlink()
 (home / ".omp" / "profiles" / "work" / "agent" / "settings.json").unlink()
 
 parent = sessions / "p" / "parent.jsonl"

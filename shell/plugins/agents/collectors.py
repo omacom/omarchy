@@ -675,28 +675,21 @@ class UsageRow(NamedTuple):
 Accept = Callable[[str, str, dict], bool]
 
 
-def pi_session_roots() -> list[Path]:
-  """pi's and omp's session trees, each profile's too.
+def _profile_agent_dirs(base: Path) -> list[Path]:
+  """The default and named-profile agent trees under one harness base."""
+  agent_dirs = [base / "agent"]
+  try:
+    # Sorted so the scan order does not depend on directory order.
+    agent_dirs.extend(sorted(child / "agent" for child in (base / "profiles").iterdir() if child.is_dir()))
+  except OSError:
+    # No profiles directory, or it is unreadable: the default root stands.
+    pass
+  return agent_dirs
 
-  `--profile=<name>` moves the whole agent tree under
-  <base>/profiles/<name>/. pi moves its agent tree with PI_CODING_AGENT_DIR
-  and its sessions alone with PI_CODING_AGENT_SESSION_DIR, both expanding a
-  leading ~; either is read as well as the default trees, which keep
-  whatever was written before the move. A `sessionDir` in an agent tree's
-  settings.json moves its sessions too and is read the same way; a relative
-  one resolves against the cwd pi started in, which can't be known here.
-  """
-  agent_dirs: list[Path] = []
-  for base in (Path.home() / ".pi", Path.home() / ".omp"):
-    agent_dirs.append(base / "agent")
-    try:
-      # Sorted so the scan order does not depend on directory order.
-      agent_dirs.extend(sorted(child / "agent" for child in (base / "profiles").iterdir() if child.is_dir()))
-    except OSError:
-      # No profiles directory, or it is unreadable: the default root stands.
-      pass
-  if os.environ.get("PI_CODING_AGENT_DIR", "").strip():
-    agent_dirs.append(Path(os.environ["PI_CODING_AGENT_DIR"].strip()).expanduser())
+
+def _agent_session_roots(agent_dirs: Iterable[Path], extra_roots: Iterable[Path] = ()) -> list[Path]:
+  """The sessions and absolute settings.json sessionDir of agent trees."""
+  agent_dirs = list(agent_dirs)
   roots = [agent_dir / "sessions" for agent_dir in agent_dirs]
   for agent_dir in agent_dirs:
     configured = read_json(agent_dir / "settings.json").get("sessionDir")
@@ -704,9 +697,56 @@ def pi_session_roots() -> list[Path]:
       configured_root = Path(configured.strip()).expanduser()
       if configured_root.is_absolute():
         roots.append(configured_root)
-  if os.environ.get("PI_CODING_AGENT_SESSION_DIR", "").strip():
-    roots.append(Path(os.environ["PI_CODING_AGENT_SESSION_DIR"].strip()).expanduser())
+  roots.extend(extra_roots)
   return canonical_roots(roots)
+
+
+def _pi_override_agent_dirs() -> list[Path]:
+  configured = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
+  return [Path(configured).expanduser()] if configured else []
+
+
+def _pi_override_session_roots() -> list[Path]:
+  configured = os.environ.get("PI_CODING_AGENT_SESSION_DIR", "").strip()
+  return [Path(configured).expanduser()] if configured else []
+
+
+def pi_only_session_roots() -> list[Path]:
+  """Pi's default, profile, settings and environment-selected sessions.
+
+  The PI_CODING_AGENT_DIR and PI_CODING_AGENT_SESSION_DIR overrides belong
+  only to Pi. Defaults remain beside them so history written before a move is
+  still counted.
+  """
+  return _agent_session_roots(
+    [*_profile_agent_dirs(Path.home() / ".pi"), *_pi_override_agent_dirs()],
+    _pi_override_session_roots(),
+  )
+
+
+def omp_session_roots() -> list[Path]:
+  """OMP's default, profile and settings-selected session trees."""
+  return _agent_session_roots(_profile_agent_dirs(Path.home() / ".omp"))
+
+
+def pi_session_roots() -> list[Path]:
+  """Pi's and OMP's session trees, preserving the combined legacy view.
+
+  `--profile=<name>` moves an agent tree under <base>/profiles/<name>/. Pi's
+  PI_CODING_AGENT_DIR and PI_CODING_AGENT_SESSION_DIR overrides apply only to
+  Pi, but remain part of this combined helper for collectors that historically
+  split both harnesses together. An absolute `sessionDir` in either harness's
+  settings.json is read too; a relative one depends on the unknown launch cwd
+  and is skipped.
+  """
+  return _agent_session_roots(
+    [
+      *_profile_agent_dirs(Path.home() / ".pi"),
+      *_profile_agent_dirs(Path.home() / ".omp"),
+      *_pi_override_agent_dirs(),
+    ],
+    _pi_override_session_roots(),
+  )
 
 
 def canonical_roots(roots: Iterable[Path]) -> list[Path]:
@@ -3743,6 +3783,43 @@ def jwt_claims(token: Any) -> dict[str, Any]:
   except (ValueError, UnicodeDecodeError):
     return {}
   return claims if isinstance(claims, dict) else {}
+
+
+def openai_oauth_identity(token: str) -> str:
+  """A stable, non-secret identity from an OpenAI OAuth access token.
+
+  ChatGPT tokens commonly carry both a workspace and user id in the OpenAI
+  auth namespace. A subject is the next best stable claim. No opaque-token
+  fallback is used: a credential must never become a cache identity itself.
+  """
+  claims = jwt_claims(token)
+  auth = obj(claims.get("https://api.openai.com/auth"))
+  workspace = str(
+    auth.get("chatgpt_account_id")
+    or auth.get("account_id")
+    or auth.get("workspace_id")
+    or claims.get("account_id")
+    or ""
+  ).strip()
+  user = str(auth.get("chatgpt_user_id") or auth.get("user_id") or claims.get("sub") or "").strip()
+  if workspace and user:
+    return f"workspace:{workspace}\nuser:{user}"
+  if user:
+    return f"user:{user}"
+  email = str(claims.get("email") or "").strip()
+  return f"email:{email}" if email else ""
+
+
+def openai_oauth_label(token: str) -> str:
+  """A human account label from non-secret OpenAI OAuth claims, if present."""
+  claims = jwt_claims(token)
+  profile = obj(claims.get("https://api.openai.com/profile"))
+  for source in (claims, profile):
+    for key in ("email", "preferred_username", "name"):
+      value = source.get(key)
+      if isinstance(value, str) and value.strip():
+        return value.strip()
+  return ""
 
 
 def token_lapsed(token: str) -> bool:
