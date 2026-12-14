@@ -6,14 +6,50 @@
 
 # On a machine that is already connected, applies what other machines pushed.
 # With a URL on a machine that is not, sets the machine up from that
-# repository. Either way, a file that differs takes the repository's version
-# only after this machine's version is saved, so `omarchy dots restore` brings
-# it back. Files kept per machine, like monitors.lua, are never touched.
+# repository. Either way it shows which files would change and asks first.
+# For each file that changed both here and in the repository, choose the
+# repository's version or keep this machine's; a kept version goes to your
+# other machines on the next push. A file that takes the repository's version
+# is saved first, so `omarchy dots restore` brings it back. Files kept per
+# machine, like monitors.lua, are never touched.
 
 set -euo pipefail
 
 url="${1:-}"
 origin=$(mise dot status --json 2>/dev/null | jq -r '.history.sync.origin // empty')
+
+nothing_applied() {
+  echo "Nothing applied."
+  exit 1
+}
+
+# Reads the files that changed on both sides, one per line, and prints the
+# ones to keep this machine's version of. Fails when the choice is cancelled.
+choose_kept() {
+  local files count choice file
+
+  files=$(cat)
+  count=$(wc -l <<<"$files")
+  printf '%s\n' "Changed here and in the repository:" "$files" | sed '2,$s/^/  /' >&2
+  choice=$(printf '%s\n' \
+    "Use the repository's version of every file" \
+    "Keep this machine's version of every file" \
+    "Choose for each file" |
+    gum choose --header "$count file(s) changed on both sides. A kept version is shared on your next push.") || return 1
+
+  case "$choice" in
+  "Use the repository's"*) ;;
+  "Keep this machine's"*) printf '%s\n' "$files" ;;
+  "Choose for each file")
+    while IFS= read -r file; do
+      choice=$(printf '%s\n' "Use the repository's version" "Keep this machine's version" |
+        gum choose --header "$file") || return 1
+      [[ $choice != Keep* ]] || printf '%s\n' "$file"
+    done <<<"$files"
+    ;;
+  *) return 1 ;;
+  esac
+}
 
 if [[ -n $origin ]]; then
   if [[ -n $url && $url != "$origin" ]]; then
@@ -21,18 +57,27 @@ if [[ -n $origin ]]; then
     exit 1
   fi
   mise dot sync --fetch-only
-  conflicts=$(mise dot status --json | jq '.history.sync.conflicts | length')
-  if (( conflicts > 0 )); then
-    mise dot status
-    if gum confirm "Use the repository's version of the files that differ? This machine's versions are saved first."; then
-      mise dot pull --take-remote-all --yes
-    else
-      echo "Nothing applied. Decide each file with: mise dot pull --take-remote <file> or --keep-local <file>"
-      exit 1
-    fi
-  else
-    mise dot pull
+  status=$(mise dot status --json)
+  conflicts=$(jq -r '.history.sync.conflicts // [] | .[][0]' <<<"$status")
+  pending=$(jq '.history.sync.pending_applications // [] | length' <<<"$status")
+  if [[ -z $conflicts ]] && ((pending == 0)); then
+    echo "Already up to date."
+    exit 0
   fi
+
+  args=()
+  if [[ -n $conflicts ]]; then
+    mise dot conflicts
+    kept=$(choose_kept <<<"$conflicts") || nothing_applied
+    args+=(--take-remote-all)
+    while IFS= read -r file; do
+      [[ -z $file ]] || args+=(--keep-local "${file/#\~/$HOME}")
+    done <<<"$kept"
+  fi
+
+  mise dot pull --dry-run "${args[@]}"
+  gum confirm "Apply these changes?" || nothing_applied
+  mise dot pull "${args[@]}"
 else
   if [[ -z $url ]]; then
     url=$(gum input --header "Git URL of your dots repository")
@@ -43,7 +88,40 @@ else
   if ! omarchy-dots-enabled; then
     omarchy-dots-enable
   fi
+
   # This machine's own history is replaced by the repository's, which then
-  # holds the versions of every machine; files that differ are saved first.
-  mise bootstrap --adopt "$url" --replace-history --take-remote-all --only dotfiles
+  # holds the versions of every machine.
+  adopt=(mise bootstrap --adopt "$url" --replace-history --only dotfiles)
+
+  # Without --take-remote-all, a dry run lists each file that differs from the
+  # repository as an unresolved conflict, and the others it would write.
+  plan=$("${adopt[@]}" --dry-run 2>&1) || {
+    echo "$plan" >&2
+    exit 1
+  }
+  files=$(awk '$1 ~ /^[~\/]/ { print $1 }' <<<"$plan")
+  conflicts=$(awk '$1 ~ /^[~\/]/ && /unresolved conflict/ { print $1 }' <<<"$plan")
+
+  echo "Setting up dots from $url replaces this machine's dots history with the repository's."
+  if [[ -n $files ]]; then
+    printf '%s\n' "Files from the repository:" "$files" | sed '2,$s/^/  /'
+  fi
+  kept=""
+  if [[ -n $conflicts ]]; then
+    kept=$(choose_kept <<<"$conflicts") || nothing_applied
+  fi
+  gum confirm "Set up dots from this repository?" || nothing_applied
+
+  # Every file that differs takes the repository's version after this
+  # machine's version is saved, so a kept file rolls back to that saved
+  # version, which is the most recent one that differs from the file on disk.
+  "${adopt[@]}" --take-remote-all
+  if [[ -n $kept ]]; then
+    keep=()
+    while IFS= read -r file; do
+      keep+=("${file/#\~/$HOME}")
+    done <<<"$kept"
+    mise dot rollback "${keep[@]}" --yes
+    echo "Kept this machine's version of ${#keep[@]} file(s). omarchy dots push shares them with your other machines."
+  fi
 fi
