@@ -1,0 +1,47 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+cd "$root"
+cache="$root/.agents/.cache"
+graft="$cache/graft-cli/tools/node_modules/@nanonets/graft/dist/cli.js"
+archify="$cache/archify/bin/archify.mjs"
+if [[ ! -f $graft || ! -f $archify ]]; then
+  echo 'Run .agents/setup-context in this project first.' >&2
+  exit 1
+fi
+node=$(command -v node)
+run=(env -i "PATH=$(dirname -- "$node"):/usr/bin:/bin" "HOME=$cache/graft-cli/home"
+  DO_NOT_TRACK=1 CI=1 DOTENV_CONFIG_PATH=/dev/null GRAFT_NO_REFRESH=1 GRAFT_NO_GITIGNORE=1 GRAFT_NO_IGNORE=1 "$node")
+cmd=${1:-map}
+if (( $# )); then shift; fi
+case "$cmd" in
+  build) "${run[@]}" "$graft" build "$root" --no-gitignore --no-ignore ;;
+  map|mcp) "${run[@]}" "$graft" "$cmd" "$root" "$@" ;;
+  ask|grep|skeleton|callers)
+    input=${1:?Supply a query, file or symbol}; shift
+    "${run[@]}" "$graft" "$cmd" "$input" "$root" "$@" ;;
+  diagram)
+    "${run[@]}" "$archify" deliver architecture .agents/architecture.json "$cache/touchpad-desktop.html" ;;
+  check)
+    for script in install setup-control setup-tailnet fetch-components host/desktop-session lcars/install-* lcars/t410/install .agents/{context,setup-context}; do
+      bash -n "$script"
+    done
+    python3 -c '
+import ast
+from pathlib import Path
+for source in [*Path("host").glob("*.py"), *Path("lcars").rglob("*.py"), Path("host/tabletctl")]:
+    ast.parse(source.read_bytes(), filename=str(source))
+'
+    "$node" --check tablet/control
+    "$root/.agents/context" build
+    "$root/.agents/context" map --max-dirs 4
+    "$root/.agents/context" ask session -n 1 --json | python3 -c '
+import json, sys
+hits = json.load(sys.stdin)["hits"]
+if not any(hit["pointer"].startswith("host/stream.py:") for hit in hits):
+    raise SystemExit("Graft could not resolve the desktop streaming session")
+print("Graft lookup:", hits[0]["pointer"])
+'
+    "${run[@]}" "$archify" validate architecture .agents/architecture.json ;;
+  *) echo 'Commands: build, map, ask, grep, skeleton, callers, mcp, diagram, check' >&2; exit 2 ;;
+esac

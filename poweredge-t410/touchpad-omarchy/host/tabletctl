@@ -1,0 +1,98 @@
+#!/usr/bin/python3
+"""Query or launch applications on a paired HP TouchPad."""
+import argparse
+import json
+from pathlib import Path
+import socket
+import ssl
+import sys
+import time
+
+CONFIG = Path("/etc/touchpad-omarchy")
+PORT = 49756
+APPS = {
+    "launch-desktop": ("com.codex.touchpad.opendisplay",),
+    "launch-house": ("local.t410.houseremote", "org.touchpadomarchy.houseremote"),
+}
+
+
+def destinations(via):
+    entries = {}
+    for line in (CONFIG / "host.env").read_text().splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() in ("TABLET_ADDRESS", "TABLET_TAILNET_ADDRESS"):
+            entries[key.strip()] = value.strip()
+    keys = {"lan": "TABLET_ADDRESS", "tailnet": "TABLET_TAILNET_ADDRESS"}
+    choices = keys if via == "auto" else [via]
+    addresses = dict.fromkeys(entries[keys[item]] for item in choices if entries.get(keys[item]))
+    if not addresses:
+        raise ValueError(f"No {via} address is configured in host.env")
+    return addresses
+
+
+def receive(sock, command):
+    frame = bytearray()
+    deadline = time.monotonic() + 7
+    while b"\n" not in frame:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("management reply timed out")
+        sock.settimeout(remaining)
+        chunk = sock.recv(513 - len(frame))
+        if not chunk or len(frame) + len(chunk) > 512:
+            raise ValueError("incomplete or oversized management reply")
+        frame.extend(chunk)
+    result = json.loads(frame)
+    if not isinstance(result, dict) or result.get("command") != command:
+        raise ValueError("unexpected management reply")
+    if result.get("ok") is not True:
+        reason = result.get("error")
+        if reason not in ("launch_rejected", "operation_unavailable", "manager_reply_invalid", "timeout"):
+            reason = "operation failed"
+        raise ValueError(f"Tablet rejected {command} ({reason})")
+    if command == "status":
+        if (type(result.get("uptimeSeconds")) is not int or result["uptimeSeconds"] < 0
+                or type(result.get("receiverRunning")) is not bool
+                or type(result.get("decoderRunning")) is not bool):
+            raise ValueError("invalid tablet status")
+    elif result.get("app") not in APPS[command]:
+        raise ValueError("tablet acknowledged a different application")
+    return result
+
+
+def request(command, via):
+    context = ssl.create_default_context(cafile=CONFIG / "touchpad-receiver.pem")
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(CONFIG / "admin-sender.pem", CONFIG / "admin-sender.key")
+    last_error = None
+    for address in destinations(via):
+        try:
+            with socket.create_connection((address, PORT), timeout=4) as raw:
+                transport = context.wrap_socket(raw, server_hostname="touchpad-receiver")
+        except (OSError, TimeoutError) as error:
+            last_error = error
+            continue
+        # After sending a verb, return its outcome once, including an ambiguous disconnect.
+        with transport:
+            transport.sendall((command + "\n").encode("ascii"))
+            return receive(transport, command)
+    raise OSError(f"Cannot connect to the paired management service ({last_error})")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["status", *APPS])
+    parser.add_argument("--via", choices=["auto", "lan", "tailnet"], default="auto",
+                        help="auto tries the LAN, then the tailnet")
+    args = parser.parse_args()
+    try:
+        result = request(args.command, args.via)
+    except (OSError, ValueError) as error:
+        print(f"tabletctl: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

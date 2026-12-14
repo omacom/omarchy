@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pem
+*.key
+*.ipk
+host.env
+node.state
+
+# Regenerable project-local agent tools and context.
+/.graft/
+/.graft-cache/
+/graft/
+.agents/.cache/

@@ -1,0 +1,5 @@
+# Expose generated Markdown cards to targeted searches while retaining cache exclusions.
+!graft/
+graft/.cache/
+graft/.graph/
+.agents/.cache/

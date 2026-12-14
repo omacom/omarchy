@@ -1,0 +1,8 @@
+{
+  "name": "touchpad-omarchy-context",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@nanonets/graft": "0.18.0"
+  }
+}
