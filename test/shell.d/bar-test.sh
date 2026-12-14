@@ -51,34 +51,32 @@ assertEqual(fullscreenOn([roundedFullscreen]), true, 'rounded fullscreen geometr
 // special workspace between monitors can report the open before the close.
 let specials = {}
 specials = bar.noteSpecial(specials, 'special:scratchpad', 'DP-2')
-assertEqual(JSON.stringify(specials), '{"DP-2":"special:scratchpad"}', 'the scratchpad opening marks its monitor')
 assertEqual(bar.specialShown(specials), true, 'an open scratchpad fills the bar')
 specials = bar.noteSpecial(specials, 'special:qconsole', 'eDP-1')
-assertEqual(JSON.stringify(specials), '{"DP-2":"special:scratchpad","eDP-1":"special:qconsole"}', 'special workspaces on two monitors are tracked apart')
 specials = bar.noteSpecial(specials, '', 'eDP-1')
 assertEqual(bar.specialShown(specials), true, 'closing one monitor keeps the other filled')
 specials = bar.noteSpecial(specials, 'special:qconsole', 'DP-2')
-assertEqual(JSON.stringify(specials), '{"DP-2":"special:qconsole"}', 'a special workspace replaces the one open on its monitor')
 specials = bar.noteSpecial(specials, 'special:qconsole', 'eDP-1')
 specials = bar.noteSpecial(specials, '', 'DP-2')
-assertEqual(JSON.stringify(specials), '{"eDP-1":"special:qconsole"}', 'a move reporting the open before the close stays shown')
+assertEqual(bar.specialShown(specials), true, 'a move reporting the open before the close stays shown')
 specials = bar.noteSpecial(specials, '', 'eDP-1')
 assertEqual(bar.specialShown(specials), false, 'the last close clears the fill')
 assertEqual(bar.specialShown(bar.noteSpecial({}, '', 'DP-2')), false, 'a close with nothing open stays clear')
 assertEqual(bar.specialShown(bar.noteSpecial({}, 'special:scratchpad', '')), false, 'an event without a monitor is ignored')
-const frozen = { 'DP-2': 'special:scratchpad' }
+const frozen = Object.freeze({ 'DP-2': true })
 bar.noteSpecial(frozen, '', 'DP-2')
-assertEqual(frozen['DP-2'], 'special:scratchpad', 'noting a special workspace returns a new map')
+assertEqual(frozen['DP-2'], true, 'noting a special workspace returns a new map')
 assertEqual(bar.specialShown(null), false, 'a missing map shows nothing')
 
 const monitor = (name, special) => ({ name, lastIpcObject: { specialWorkspace: { id: special ? -98 : 0, name: special } } })
-assertEqual(
-  JSON.stringify(bar.specialsFromMonitors([monitor('eDP-1', ''), monitor('DP-2', 'special:scratchpad')])),
-  '{"DP-2":"special:scratchpad"}',
-  'a monitor snapshot gives the special workspaces already open'
-)
-assertEqual(JSON.stringify(bar.specialsFromMonitors([{ name: 'DP-2', lastIpcObject: {} }, null])), '{}', 'a monitor not yet snapshotted shows nothing')
-assertEqual(JSON.stringify(bar.specialsFromMonitors(null)), '{}', 'no monitors show nothing')
+const snapshots = [monitor('eDP-1', ''), monitor('DP-2', 'special:scratchpad')]
+assertEqual(bar.specialShown({}, snapshots), true, 'a monitor snapshot gives the special workspaces already open')
+const closedElsewhere = bar.noteSpecial(bar.noteSpecial({}, 'special:qconsole', 'eDP-1'), '', 'eDP-1')
+assertEqual(bar.specialShown(closedElsewhere, snapshots), true, 'a late snapshot on the other monitor still fills the bar')
+const removed = bar.noteSpecial(closedElsewhere, '', 'DP-2')
+assertEqual(bar.specialShown(removed, snapshots), false, 'a close or removal overrides a stale snapshot')
+assertEqual(bar.specialShown(bar.noteSpecial(removed, undefined, 'DP-2'), snapshots), true, 'a reconnected monitor can use its snapshot again')
+assertEqual(bar.specialShown({}, [{ name: 'DP-2', lastIpcObject: {} }, null]), false, 'a monitor not yet snapshotted shows nothing')
 
 // A bar surface is built per monitor, so a panel hotkey has one live copy of
 // the widget per screen to choose between.

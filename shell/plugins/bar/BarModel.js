@@ -674,40 +674,27 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
-// The special workspace open on each monitor, as { monitorName: workspace }.
-// Hyprland's activespecial event names the workspace and the monitor it opened
-// on, or an empty workspace when it closed there. An open marks its monitor,
-// and a close clears only its own: a special workspace moved between monitors
-// can report the open on the new one before the close on the old one.
-function noteSpecial(open, workspace, monitorName) {
-  var name = String(monitorName || "")
-  var shown = String(workspace || "")
-  var next = {}
-  for (var key in open || {}) {
-    if (key !== name && Object.prototype.hasOwnProperty.call(open, key)) next[key] = open[key]
-  }
-  if (name !== "" && shown !== "") next[name] = shown
+// Keep explicit closes so stale snapshots cannot reopen the fill.
+function noteSpecial(events, workspace, monitorName) {
+  if (!monitorName) return events
+  var next = Object.assign(Object.create(null), events)
+  if (workspace === undefined) delete next[monitorName]
+  else next[monitorName] = workspace !== ""
   return next
 }
 
-function specialShown(open) {
-  return Object.keys(open || {}).length > 0
-}
-
-// The same map from Hyprland's monitor snapshots (lastIpcObject), whose
-// specialWorkspace names the special workspace open on each, or is empty.
-function specialsFromMonitors(monitors) {
-  var open = {}
+function specialShown(events, monitors) {
+  var states = events || {}
+  if (Object.keys(states).some(function(name) { return states[name] })) return true
   var list = monitors || []
   for (var i = 0; i < list.length; i++) {
     var monitor = list[i]
-    var ipc = monitor ? monitor.lastIpcObject : null
+    if (!monitor || Object.prototype.hasOwnProperty.call(states, monitor.name)) continue
+    var ipc = monitor.lastIpcObject
     var special = ipc ? ipc.specialWorkspace : null
-    var name = monitor ? String(monitor.name || "") : ""
-    var shown = special ? String(special.name || "") : ""
-    if (name !== "" && shown !== "") open[name] = shown
+    if (special && special.name) return true
   }
-  return open
+  return false
 }
 
 if (typeof module !== "undefined") {
@@ -716,7 +703,6 @@ if (typeof module !== "undefined") {
     fullscreenOn: fullscreenOn,
     noteSpecial: noteSpecial,
     specialShown: specialShown,
-    specialsFromMonitors: specialsFromMonitors,
     centerBesideRight: centerBesideRight,
     cutoutPending: cutoutPending,
     cutoutTop: cutoutTop,

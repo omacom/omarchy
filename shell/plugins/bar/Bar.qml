@@ -92,18 +92,13 @@ Item {
   // like the wallpaper-contrast color it replaces, so a screen left clear
   // would show theme text over its wallpaper.
   //
-  // The special workspace open on each monitor, by monitor name, from
-  // Hyprland's activespecial events, which land the moment it starts to slide.
-  // Moving one between screens can report the open before the close, so a
-  // close only counts for its monitor. Until the first event, the binding
-  // reads the monitors' last snapshot, so a shell started over an open
-  // scratchpad starts filled; the first event's assignment replaces it, since
-  // a snapshot can trail the events.
-  property var specialMonitors: BarModel.specialsFromMonitors(Hyprland.monitors.values)
-  readonly property bool specialShown: BarModel.specialShown(specialMonitors)
+  // Events take effect when the workspace starts to slide. Keep the snapshot
+  // for monitors that haven't reported an event, even if another monitor has.
+  property var specialEvents: ({})
+  readonly property bool specialShown: BarModel.specialShown(specialEvents, Hyprland.monitors.values)
 
   function noteSpecial(workspace, monitorName) {
-    specialMonitors = BarModel.noteSpecial(specialMonitors, workspace, monitorName)
+    specialEvents = BarModel.noteSpecial(specialEvents, workspace, monitorName)
   }
 
   // 0 with no special workspace open, 1 with one open, on their slide timing
@@ -1835,8 +1830,10 @@ Item {
         root.noteSpecial(data.slice(0, comma), data.slice(comma + 1))
         Hyprland.refreshMonitors()
       } else if (name === "monitorremoved") {
-        // A removed screen shows no special workspace, whatever it last showed.
         root.noteSpecial("", String(event.data || ""))
+      } else if (name === "monitoradded") {
+        // A returning monitor can have a new snapshot under the same name.
+        root.noteSpecial(undefined, String(event.data || ""))
       }
     }
   }
