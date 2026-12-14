@@ -43,13 +43,14 @@ empty_device() {
     echo 1 >"$device/reset" 2>/dev/null
     sleep 0.25
   done
-  return 1
+  [[ $(<"$device/disksize") == 0 ]]
 }
 
 # A device that never let go still holds the old swap, so it goes back on at its old priority rather than leaving none.
 restore_old_swap() {
   local args=(--discard=pages /dev/zram0)
-  [[ ${priority:-} =~ ^-?[0-9]+$ ]] && args=(-p "$priority" "${args[@]}")
+  # A negative priority is one the kernel assigned, and asking for it again would move it behind the disk swap.
+  [[ ${priority:-} =~ ^[0-9]+$ ]] && args=(-p "$priority" "${args[@]}")
   if swapon "${args[@]}" || { udevadm settle --timeout=10; swapon "${args[@]}"; }; then
     echo "zram0 stayed busy; keeping its old size until the next boot" >&2
   else
@@ -63,9 +64,13 @@ if [[ -d $device ]]; then
 fi
 empty_device || restore_old_swap
 
-clear_failures
-systemctl start dev-zram0.swap && exit 0
+# A start systemd skipped on a condition still succeeds, so it counts only once zram is swapping.
+start_swap() {
+  clear_failures
+  systemctl start dev-zram0.swap && awk '$1 == "/dev/zram0" { found = 1 } END { exit !found }' "$swaps"
+}
+
+start_swap && exit 0
 sleep 1
 empty_device || { echo "zram0 stayed busy after a failed start; there is no zram swap until the next boot" >&2; exit 1; }
-clear_failures
-systemctl start dev-zram0.swap
+start_swap || { echo "zram swap did not start; it applies at the next boot" >&2; exit 1; }

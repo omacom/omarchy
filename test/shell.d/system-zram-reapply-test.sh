@@ -14,9 +14,15 @@ cat >"$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
 echo "$*" >>"$LOG"
 [[ $1 != stop || $2 != dev-zram0.swap || -z ${STOP_FAILS:-} ]] || exit 1
+# Stopping the swap takes zram out of the swaps file and starting it puts it back, unless START_SKIPPED has systemd
+# skip the start on a condition, which still succeeds.
+[[ $1 != stop || $2 != dev-zram0.swap ]] || sed -i '/^\/dev\/zram0 /d' "$SWAPS_FILE"
 if [[ $1 == start ]]; then
   n=$(cat "$STATE/starts" 2>/dev/null || echo 0); echo $((n + 1)) >"$STATE/starts"
-  (( n >= ${START_FAILS:-0} )) && exit 0
+  if (( n >= ${START_FAILS:-0} )); then
+    [[ -n ${START_SKIPPED:-} ]] || echo "/dev/zram0 partition 16356352 0 100" >>"$SWAPS_FILE"
+    exit 0
+  fi
   [[ -z ${FAILED_START_CONFIGURES:-} ]] || echo 8374452224 >"$ZRAM/disksize"
   exit 1
 fi
@@ -42,20 +48,19 @@ chmod +x "$test_tmp"/bin/*
 
 reapply() {
   rm -f "$test_tmp/state/"*; mkdir -p "$test_tmp/state"; : >"$test_tmp/log"
+  printf 'Filename Type Size Used Priority\n%s\n' "${ZRAM_SWAP:-/dev/zram0 partition 8178684 0 100}" >"$test_tmp/swaps"
   PATH="$test_tmp/bin:$PATH" LOG="$test_tmp/log" STATE="$test_tmp/state" ZRAM="$test_tmp/zram0" \
-    OMARCHY_ZRAM_SYSFS="$test_tmp/zram0" OMARCHY_PROC_SWAPS="${SWAPS:-$test_tmp/swaps}" \
+    OMARCHY_ZRAM_SYSFS="$test_tmp/zram0" OMARCHY_PROC_SWAPS="${SWAPS:-$test_tmp/swaps}" SWAPS_FILE="$test_tmp/swaps" \
     "$ROOT/bin/omarchy-system-zram-reapply" 2>"$test_tmp/err"
 }
 
-printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 1024 100\n' >"$test_tmp/swaps"
 echo 8374452224 >"$test_tmp/zram0/disksize"
-if reapply; then
+if ZRAM_SWAP="/dev/zram0 partition 8178684 1024 100" reapply; then
   fail "a zram in use is left for the next boot"
 fi
 [[ $(cat "$test_tmp/log") == daemon-reload ]] || fail "a zram in use is not swapped off" "$(cat "$test_tmp/log")"
 pass "a zram in use is left for the next boot"
 
-printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 0 100\n' >"$test_tmp/swaps"
 echo 8374452224 >"$test_tmp/zram0/disksize"
 RESET_BUSY=3 reapply || fail "an empty zram is reapplied"
 [[ $(cat "$test_tmp/state/resets") == 4 && $(cat "$test_tmp/zram0/disksize") == 0 ]] ||
@@ -114,18 +119,32 @@ fi
 ! grep -q "^stop" "$test_tmp/log" || fail "a swap use that cannot be read stops nothing" "$(cat "$test_tmp/log")"
 pass "a swap use that cannot be read is left for the next boot"
 
-printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 0 200\n' >"$test_tmp/swaps"
 echo 8374452224 >"$test_tmp/zram0/disksize"
-if RESET_BUSY=1000 reapply; then
+if ZRAM_SWAP="/dev/zram0 partition 8178684 0 200" RESET_BUSY=1000 reapply; then
   fail "a device that never empties fails"
 fi
 grep -qx "swapon -p 200 --discard=pages /dev/zram0" "$test_tmp/log" ||
   fail "an old swap goes back at the priority it had" "$(cat "$test_tmp/log")"
 pass "an old swap goes back at the priority it had"
 
-printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 0 100\n' >"$test_tmp/swaps"
 echo 0 >"$test_tmp/zram0/disksize"
 FAILED_START_CONFIGURES=1 START_FAILS=1 reapply || fail "a start that failed with the device configured is retried"
 [[ $(cat "$test_tmp/zram0/disksize") == 0 && $(cat "$test_tmp/state/resets") -ge 1 ]] ||
   fail "a start that failed with the device configured empties it before the retry" "$(cat "$test_tmp/log")"
 pass "a start that failed with the device configured empties it before the retry"
+
+echo 8374452224 >"$test_tmp/zram0/disksize"
+RESET_BUSY=39 reapply || fail "a reset that takes every try still counts"
+pass "a reset that takes every try still counts"
+
+echo 0 >"$test_tmp/zram0/disksize"
+if START_SKIPPED=1 reapply; then
+  fail "a start systemd skipped is not taken for zram swapping"
+fi
+pass "a start systemd skipped is not taken for zram swapping"
+
+echo 8374452224 >"$test_tmp/zram0/disksize"
+ZRAM_SWAP="/dev/zram0 partition 8178684 0 -2" RESET_BUSY=1000 reapply || true
+grep -qx "swapon --discard=pages /dev/zram0" "$test_tmp/log" ||
+  fail "an old swap whose priority the kernel chose goes back without one" "$(cat "$test_tmp/log")"
+pass "an old swap whose priority the kernel chose goes back without one"
