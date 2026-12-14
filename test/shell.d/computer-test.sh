@@ -221,16 +221,22 @@ previous = [{"n": 1, "role": "button", "name": "Add", "path": [0], "trail": []},
             {"n": 3, "role": "button", "name": "Remove", "path": [2], "trail": ["list item:B"]}]
 found = [((0,), [], {"role": "button", "name": "Add"}), ((1,), ["list item:B"], {"role": "button", "name": "Remove"}),
          ((2,), ["list item:C"], {"role": "button", "name": "Remove"})]
-assert [e["n"] for _, _, e in a11y._renumber(found, {"elements": previous, "top": 9})] == [1, 3, 10]
+assert [e["n"] for _, _, e in a11y._renumber(found, {"elements": previous, "top": 9, "whole": True}, True)] == [1, 3, 10]
+# Two fields alike but for their values, each found alone by a search: the second is not taken for the
+# first moved, since a filtered listing cannot show it has no twin.
+notes = [{"n": 4, "role": "text", "name": "Note", "path": [3], "trail": []}]
+assert [e["n"] for _, _, e in a11y._renumber([((6,), [], {"role": "text", "name": "Note"})], {"elements": notes, "top": 4})] == [5]
+assert [e["n"] for _, _, e in a11y._renumber([((6,), [], {"role": "text", "name": "Note"})], {"elements": notes, "top": 4, "whole": True})] == [5]
 # Two alike with no row to tell them apart keep their numbers only where they stand; when one goes, the
 # other does not inherit its number.
 alike = [{"n": 2, "role": "button", "name": "Add", "path": [0, 1], "trail": []}, {"n": 8, "role": "button", "name": "Add", "path": [5, 1], "trail": []}]
-assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"})], {"elements": alike})] == [8]
-assert [e["n"] for _, _, e in a11y._renumber([((4, 1), [], {"role": "button", "name": "Add"})], {"elements": alike})] == [9]
+alike_whole = {"elements": alike, "whole": True}
+assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [8]
+assert [e["n"] for _, _, e in a11y._renumber([((4, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [9]
 # One of two alike goes, the other stays put, and a third appears elsewhere: the newcomer takes a new
 # number, not the vanished one's.
 assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"}), ((7, 1), [], {"role": "button", "name": "Add"})],
-                                             {"elements": alike})] == [8, 9]
+                                             alike_whole, True)] == [8, 9]
 # A cell repeating its button's name does not hide the row around it.
 rows = Tree("frame", "Fake", Tree("table", "", Tree("table row", "Invoice 7", Tree("table cell", "Delete", Tree("push button", "Delete")))))
 listed = [e for _, _, e in a11y._list(fake_target(rows), 10)]
@@ -238,6 +244,10 @@ assert listed[0].get("row") == "Invoice 7", listed
 lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
                       "gone": [{"role": "button", "name": "Remove"}], "same": 1})
 assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines
+# A dialog listed whole after an action still says when its walk stopped short.
+lines = text.changes({"window": {"class": "app", "title": "T"}, "moved": True, "controls": [{"n": 1, "role": "button", "name": "OK"}],
+                      "note": "The window is too large to list whole: these are the controls found first"})
+assert lines[-1].startswith("The window is too large"), lines
 assert text.control({"n": 1, "role": "check box", "name": "Done", "row": "•|Milk"}) == '1 check box "Done" in "Milk"'
 
 # A row with no name is recorded by the text inside it, however deep, so swapped rows are noticed.

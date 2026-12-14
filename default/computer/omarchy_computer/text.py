@@ -39,7 +39,7 @@ def changes(c: dict) -> list:
     shown = c["controls"][:60]
     more = len(c["controls"]) - len(shown)
     return ([head + (" (another window)" if c.get("moved") else "") + ":"] + [control(e) for e in shown]
-            + ([f"{more} more: omarchy computer controls"] if more > 0 else []))
+            + ([f"{more} more: omarchy computer controls"] if more > 0 else []) + ([c["note"]] if c.get("note") else []))
   if not c["new"] and not c["gone"]:
     return [head + ": nothing else changed"] + ([c["note"]] if c.get("note") else [])
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone" if c["gone"] else "",

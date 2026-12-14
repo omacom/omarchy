@@ -383,11 +383,11 @@ def _identity(role: str, name: str, trail) -> tuple:
   return role, name, tuple(trail or ())
 
 
-def _renumber(found: list, saved: dict) -> list:
+def _renumber(found: list, saved: dict, whole: bool = False) -> list:
   """Give each control the number it had in the window's saved listing, and new ones numbers never
   used before in it, so a number a caller remembers never comes to mean a different control. A control
-  keeps its number by being at the same place in the tree, or by being the only one of its kind on
-  both sides; two alike that moved get new numbers rather than a guess."""
+  keeps its number by being at the same place in the tree, or by being the only one of its kind in both
+  whole listings; two alike that moved, or one seen only in a partial listing, get new numbers."""
   old = list(saved.get("elements") or [])
   top = max([saved.get("top", 0)] + [e["n"] for e in old])
   numbers = [None] * len(found)
@@ -398,12 +398,13 @@ def _renumber(found: list, saved: dict) -> list:
       numbers[i] = match["n"]
       old.remove(match)
   # A control that moved inherits a number only when it is the one control of its kind on both sides,
-  # counted over whole listings, so a vanished twin's number never passes to a newcomer.
+  # counted over whole listings: a filtered or cut-short one cannot show that it has no twin.
+  unique = whole and saved.get("whole")
   everything_old = [_identity(e["role"], e["name"], e.get("trail")) for e in saved.get("elements") or []]
   everything_new = [_identity(e["role"], e["name"], trail) for _, trail, e in found]
   for i, (path, trail, element) in enumerate(found):
     key = everything_new[i]
-    if numbers[i] is None and everything_new.count(key) == 1 and everything_old.count(key) == 1:
+    if unique and numbers[i] is None and everything_new.count(key) == 1 and everything_old.count(key) == 1:
       olds = [e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key]
       if olds:
         numbers[i] = olds[0]["n"]
@@ -437,7 +438,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     entries += [e for e in saved.get("elements") or [] if e["n"] not in shown]
   data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
-    "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "elements": entries,
+    "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
   })
   for refs in (_refs_file(target.window["address"]), _refs_file()):
     partial = refs.with_name(f".{refs.name}.{os.getpid()}")
@@ -451,7 +452,7 @@ def controls(window: str | None = None, limit: int = 150, find: str | None = Non
   whole = not find and not role and len(found) < limit and target.complete
   with _listing(target.window["address"]):
     saved = _saved(target)
-    found = _renumber(found, saved)
+    found = _renumber(found, saved, whole)
     _save(target, found, whole, saved)
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "controls": [e for _, _, e in found]}
   if len(found) >= limit:
@@ -664,13 +665,15 @@ def changes(acted_on: dict | None, focused_before: dict | None = None) -> dict:
   with _listing(target.window["address"]):
     saved = _saved(target)
     previous = saved.get("elements") or []
-    found = _renumber(found, saved)
+    found = _renumber(found, saved, whole)
     _save(target, found, whole, saved)
   result = {"window": {k: window[k] for k in ("address", "class", "title")}}
   if moved:
     result["moved"] = True
   if moved or not previous:
     result["controls"] = [e for _, _, e in found]
+    if not whole:
+      result["note"] = "The window is too large to list whole: these are the controls found first"
     return result
   before = {e["n"]: e for e in previous}
   fresh, unchanged = [], 0
