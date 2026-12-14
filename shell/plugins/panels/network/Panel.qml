@@ -146,7 +146,7 @@ Panel {
   property int headerIndex: 0
   readonly property bool canDisconnect: !!connectedWifiNetwork
   readonly property bool headerHasDisconnect: false
-  readonly property bool canShareWifi: info.type === "wifi" && canShareNetwork(connectedWifiNetwork)
+  readonly property bool canShareWifi: kind === "wifi" && info.type === "wifi" && canShareNetwork(connectedWifiNetwork)
   // The hero switch is the Wi-Fi radio, so it only exists when there is a
   // radio to switch. On a wired box it would otherwise sit there reading
   // "off" beside a perfectly live Ethernet connection.
@@ -481,21 +481,49 @@ Panel {
     connectDirectly(net.ssid)
   }
 
+  function connectedDeviceNames(deviceType) {
+    var names = []
+    var devices = networkDevices || []
+    for (var i = 0; i < devices.length; i++) {
+      if (devices[i] && devices[i].type === deviceType && devices[i].connected && devices[i].name)
+        names.push(devices[i].name)
+    }
+    return names
+  }
+
   // Bar pill state, derived from the native NetworkManager service so the
-  // icon reflects connection changes without polling. Wired is preferred
-  // when both are up, matching the default-route device.
+  // icon reflects connection changes without polling. When both wired and
+  // Wi-Fi are up, follow the lowest-metric main-table physical default route
+  // so local-only Ethernet yields to Wi-Fi.
   readonly property var wiredDevice: findDevice(DeviceType.Wired)
-  readonly property string kind: {
-    if (wiredDevice && wiredDevice.connected) return "ethernet"
-    if (connectedWifiNetwork) return "wifi"
-    // NetworkManager can leave the active profile out of the device's
-    // AvailableConnections, and Quickshell only builds known networks from
-    // that list. An OWE transition-mode network does this between scans: the
-    // in-use access point carries the hidden "_owetm_" SSID, so the profile
-    // for the open SSID looks out of range even while it is connected. Trust
-    // the device's own state then instead of flickering to disconnected.
-    if (wifiDevice && wifiDevice.connected) return "wifi"
-    return "disconnected"
+  readonly property var connectedWiredNames: connectedDeviceNames(DeviceType.Wired)
+  readonly property var connectedWifiNames: connectedDeviceNames(DeviceType.Wifi)
+  readonly property bool wiredConnected: !!(wiredDevice && wiredDevice.connected)
+  // NetworkManager can leave the active profile out of the device's
+  // AvailableConnections, and Quickshell only builds known networks from
+  // that list. An OWE transition-mode network does this between scans: the
+  // in-use access point carries the hidden "_owetm_" SSID, so the profile
+  // for the open SSID looks out of range even while it is connected. Trust
+  // the device's own state then instead of flickering to disconnected.
+  readonly property bool wifiConnected: !!(connectedWifiNetwork || (wifiDevice && wifiDevice.connected))
+  readonly property bool dualConnected: wiredConnected && wifiConnected
+  property string routeKind: ""
+  property int routeGeneration: 0
+  property int routeRequest: -1
+  readonly property string kind: Model.connectionKind(wiredConnected, wifiConnected, routeKind)
+  readonly property string dualDeviceKey: dualConnected
+    ? connectedWiredNames.join(",") + "|" + connectedWifiNames.join(",")
+    : ""
+  onWiredConnectedChanged: if (!wiredConnected) routeKind = wifiConnected ? "wifi" : ""
+  onWifiConnectedChanged: if (!wiredConnected) routeKind = wifiConnected ? "wifi" : ""
+  onDualDeviceKeyChanged: if (dualDeviceKey !== "") refreshRoute()
+  onDualConnectedChanged: {
+    if (!dualConnected) {
+      routeGeneration++
+      routeSettle.stop()
+      routeMonitorRestart.stop()
+      routeKind = wifiConnected ? "wifi" : ""
+    }
   }
   readonly property int signalStrength: kind === "wifi"
     ? Model.connectedSignalStrength(connectedWifiNetwork ? connectedWifiNetwork.signalStrength : 0, activeApSignal)
@@ -509,7 +537,10 @@ Panel {
   // an nmcli read still in flight from before cannot write a stale strength.
   property int activeApSignalGeneration: 0
   property int activeApSignalRequest: -1
-  onKindChanged: if (kind !== "wifi") resetActiveApSignal()
+  onKindChanged: {
+    if (kind !== "wifi") resetActiveApSignal()
+    if (opened && !detailsProc.running) detailsProc.running = true
+  }
 
   // Switching Wi-Fi networks always passes through a non-"wifi" kind (both the
   // device and the old network drop out of the connected state while the new
@@ -631,6 +662,7 @@ Panel {
     checkConnectivity()
     if (scanWifi === undefined) scanWifi = false
     if (!detailsProc.running) detailsProc.running = true
+    if (dualConnected) refreshRoute()
     if (!dnsProc.running) {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
       dnsProc.running = true
@@ -888,7 +920,7 @@ Panel {
     if (actionKind !== "" || wifiAction.running || !network) return
     var ssid = network.name || ""
     actionSsid = ssid
-    switchingNetwork = kind === "connect" && root.kind !== "disconnected"
+    switchingNetwork = kind === "connect" && root.kind === "wifi"
     switchHeldQr = switchingNetwork && canShareWifi
     switchHeldSpeed = switchingNetwork && canRunSpeedTest
     actionKind = kind
@@ -1097,6 +1129,22 @@ Panel {
 
   Component.onCompleted: refresh()
 
+  function refreshRoute() {
+    if (!dualConnected) return
+    if (routeProc.running) {
+      routeSettle.start()
+      return
+    }
+    routeGeneration++
+    routeRequest = routeGeneration
+    routeProc.running = true
+  }
+
+  function finishRoute(raw) {
+    if (routeRequest !== routeGeneration || !dualConnected) return
+    routeKind = Model.parseDefaultRouteKind(raw, connectedWiredNames, connectedWifiNames)
+  }
+
   // Pulls everything we want about the active route's interface in one shot.
   Process {
     id: detailsProc
@@ -1106,6 +1154,33 @@ Panel {
       onStreamFinished: root.updateDetails(text)
     }
   }
+
+  // Zero-ping main-table default-route lookup active only when both Ethernet
+  // and Wi-Fi are up.
+  Process {
+    id: routeProc
+    command: ["ip", "-4", "route", "show", "default"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.finishRoute(text)
+    }
+  }
+
+  Process {
+    id: routeMonitor
+    command: ["ip", "-4", "monitor", "route"]
+    running: root.dualConnected && !routeMonitorRestart.running
+    onStarted: if (root.dualConnected) root.refreshRoute()
+    onExited: if (root.dualConnected) routeMonitorRestart.restart()
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (Model.isDefaultRouteEvent(line) && !routeSettle.running) routeSettle.start()
+      }
+    }
+  }
+
+  Timer { id: routeMonitorRestart; interval: 1000 }
+  Timer { id: routeSettle; interval: 250; onTriggered: if (root.dualConnected) root.refreshRoute() }
 
   // Reads the in-use access point's strength without triggering a scan, for
   // the connected network that has none of its own (see signalStrength).
@@ -1531,6 +1606,7 @@ Panel {
               // The HTTP restriction does not undo association. Show the live
               // SSID even before route/details polling has returned anything.
               if (root.kind === "wifi" && root.connectedWifiNetwork) return root.connectedWifiNetwork.name || "Wi-Fi"
+              if (root.kind === "ethernet" && !root.bandBusy) return Commons.I18n.t("network.ethernet")
               if (root.info.type === "wifi") return root.info.ssid || "Wi-Fi"
               if (root.info.type === "ethernet") return Commons.I18n.t("network.ethernet")
               return root.info.iface || (root.kind === "disconnected" ? Commons.I18n.t("network.disconnected") : Commons.I18n.t("network.noConnection"))

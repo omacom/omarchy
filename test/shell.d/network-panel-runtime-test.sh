@@ -75,6 +75,8 @@ run_panel() {
   output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" \
     NETWORK_TEST_BROWSER_LOG="$stage/browser.log" NETWORK_TEST_NMCLI_LOG="$stage/nmcli.log" \
     NETWORK_TEST_WIFI_LOG="$stage/wifi.log" \
+    NETWORK_TEST_ROUTE_FILE="${NETWORK_TEST_ROUTE_FILE:-}" \
+    NETWORK_TEST_ROUTE_EVENTS="${NETWORK_TEST_ROUTE_EVENTS:-}" \
     timeout 30 quickshell -p "$stage" --no-color 2>&1) || fail "$1 fixture exits cleanly" "$output"
   [[ $output == *"RESULT pass"* ]] || fail "$1 runtime assertions pass" "$output"
   if rg -q 'RESULT fail|ReferenceError|TypeError|Error:|Unable to assign|Binding loop' <<<"$output"; then
@@ -119,3 +121,48 @@ grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
 grep -q "Home" "$stage/wifi.log" &&
   fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
 pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
+
+stage_panel dual-interface
+printf 'ethernet\n' >"$stage/route.state"
+: >"$stage/route.events"
+cat >"$stage/bin/omarchy-network-status" <<'SH'
+#!/bin/bash
+mode=$(cat "$NETWORK_TEST_ROUTE_FILE" 2>/dev/null || echo ethernet)
+if [[ $mode == "wifi" ]]; then
+  printf 'type\twifi\niface\ttest-wifi\nssid\tOfficeWiFi\nip\t192.0.2.20\ngateway\t192.0.2.1\n'
+else
+  printf 'type\tethernet\niface\ttest-eth\nip\t192.0.2.10\ngateway\t192.0.2.1\nspeed\t1000\n'
+fi
+SH
+chmod +x "$stage/bin/omarchy-network-status"
+cat >"$stage/bin/ip" <<'SH'
+#!/bin/bash
+if [[ $1 == "-4" && $2 == "monitor" && $3 == "route" ]]; then
+  exec tail -n +1 -s 0.05 -F "$NETWORK_TEST_ROUTE_EVENTS" 2>/dev/null
+fi
+if [[ $1 == "-4" && $2 == "route" && $3 == "show" && $4 == "default" ]]; then
+  mode=$(cat "$NETWORK_TEST_ROUTE_FILE" 2>/dev/null || echo ethernet)
+  if [[ $mode == "wifi" ]]; then
+    printf 'default via 192.0.2.1 dev test-wifi metric 600\ndefault via 192.0.2.1 dev test-eth metric 20100\n'
+  elif [[ $mode == "vpn-eth" ]]; then
+    printf 'default dev tailscale0 scope link metric 50\ndefault via 192.0.2.1 dev test-eth metric 100\ndefault via 192.0.2.1 dev test-wifi metric 600\n'
+  else
+    printf 'default via 192.0.2.1 dev test-eth metric 100\ndefault via 192.0.2.1 dev test-wifi metric 600\n'
+  fi
+  exit 0
+fi
+exec /usr/bin/ip "$@"
+SH
+chmod +x "$stage/bin/ip"
+cat >"$stage/bin/test-set-route" <<'SH'
+#!/bin/bash
+printf '%s\n' "$1" >"$NETWORK_TEST_ROUTE_FILE"
+if [[ ${2:-} == "notify" ]]; then
+  printf 'default via 192.0.2.1 dev %s\n' "$1" >>"$NETWORK_TEST_ROUTE_EVENTS"
+elif [[ ${2:-} == "noise" ]]; then
+  printf '10.0.0.0/24 dev docker0 proto kernel\ndefault dev tailscale0 table 52\n' >>"$NETWORK_TEST_ROUTE_EVENTS"
+fi
+SH
+chmod +x "$stage/bin/test-set-route"
+NETWORK_TEST_ROUTE_FILE="$stage/route.state" NETWORK_TEST_ROUTE_EVENTS="$stage/route.events" run_panel "network dual interface"
+pass "network keeps Ethernet hero during Wi-Fi connect and follows active route when both links are up"

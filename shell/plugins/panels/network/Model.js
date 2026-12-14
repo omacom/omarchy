@@ -66,6 +66,51 @@ function connectivityState(kind, connectivity, states, checksEnabled, limitedSet
   return "unknown"
 }
 
+// Parse `ip -4 route show default` (main table) and pick the lowest-metric
+// default route on a connected physical interface, ignoring VPN tunnels so
+// NetworkManager's main-table metrics stay authoritative. Ties prefer Ethernet.
+// Virtual wired uppers (bridge, bond, VLAN, PPPoE) are not enumerated by
+// Quickshell.Networking and are ignored here.
+function parseDefaultRouteKind(raw, wiredNames, wifiNames) {
+  var lines = String(raw || "").split(/\r?\n/)
+  var bestKind = ""
+  var bestMetric = Infinity
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim()
+    if (!line || !/^default(?:\s|$)/.test(line)) continue
+    var devMatch = /\bdev\s+(\S+)/.exec(line)
+    if (!devMatch) continue
+    var dev = devMatch[1]
+    var kind = ""
+    if (wiredNames && wiredNames.indexOf(dev) >= 0) kind = "ethernet"
+    else if (wifiNames && wifiNames.indexOf(dev) >= 0) kind = "wifi"
+    else continue
+    var metricMatch = /\bmetric\s+(\d+)/.exec(line)
+    var metric = metricMatch ? parseInt(metricMatch[1], 10) : 0
+    if (metric < bestMetric || (metric === bestMetric && kind === "ethernet" && bestKind !== "ethernet")) {
+      bestMetric = metric
+      bestKind = kind
+    }
+  }
+  return bestKind
+}
+
+// Match `ip -4 monitor route` lines affecting main-table default routes only.
+function isDefaultRouteEvent(line) {
+  var trimmed = String(line || "").trim()
+  if (!/^(?:Deleted\s+)?default(?:\s|$)/.test(trimmed)) return false
+  var tableMatch = /\btable\s+(\S+)/.exec(trimmed)
+  if (tableMatch && tableMatch[1] !== "main" && tableMatch[1] !== "254") return false
+  return true
+}
+
+function connectionKind(wiredConnected, wifiConnected, routeKind) {
+  if (wiredConnected && wifiConnected) return routeKind === "wifi" ? "wifi" : "ethernet"
+  if (wiredConnected) return "ethernet"
+  if (wifiConnected) return "wifi"
+  return "disconnected"
+}
+
 function connectionIcon(kind, signalStrength, connectivity) {
   var restricted = connectivity === "portal" || connectivity === "limited"
   if (kind === "wifi") return restricted ? "󰤩" : wifiIconFor(signalStrength)
@@ -448,6 +493,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
     wifiIconFor: wifiIconFor,
+    parseDefaultRouteKind: parseDefaultRouteKind,
+    isDefaultRouteEvent: isDefaultRouteEvent,
+    connectionKind: connectionKind,
     connectionIcon: connectionIcon,
     connectedSignalStrength: connectedSignalStrength,
     parseActiveApSignal: parseActiveApSignal,
