@@ -514,7 +514,7 @@ def chromium(window: dict) -> bool:
     program = os.path.basename(os.readlink(f"/proc/{window.get('pid')}/exe")).lower()
   except (OSError, TypeError):
     return True
-  return any(word in program for word in ("chrom", "brave", "electron"))
+  return any(word in program or word in (window.get("class") or "").lower() for word in CHROMIUMS)
 
 
 def _from_ref(n: int, only: str | None = None):
@@ -694,7 +694,8 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   if acted_on and acted_on.get("workspace") == hypr.AGENT_WORKSPACE:
     # The person keeps working meanwhile, so where their focus went says nothing about the action: follow
     # only a window that opened on the agent's workspace, such as a dialog.
-    opened = [w for w in wins if w["workspace"] == hypr.AGENT_WORKSPACE and before is not None and w["address"] not in before]
+    opened = [w for w in wins if w["workspace"] == hypr.AGENT_WORKSPACE and before is not None
+              and w["address"] not in before and w.get("pid") == acted_on.get("pid")]  # the app's own, not the person's
     now, moved = (opened[0], True) if opened else (None, False)
   window = now if moved else same
   if window is None and acted_on:

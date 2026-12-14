@@ -3,6 +3,7 @@ screen, keyboard or pointer, and which the person can bring up to watch or help 
 
 import os
 import shlex
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -63,12 +64,32 @@ def exec_lua(argv: list, hidden: bool) -> str:
   return f"hl.dsp.exec_cmd({quoted}{rules})"
 
 
+def _running(program: str) -> dict | None:
+  """A window whose process runs this program, if any."""
+  path = shutil.which(program)
+  wanted = os.path.realpath(path) if path else None
+  for w in hypr.windows():
+    try:
+      exe = os.readlink(f"/proc/{w.get('pid')}/exe")
+    except (OSError, TypeError):
+      continue
+    if exe == wanted or os.path.basename(exe) == os.path.basename(program):
+      return w
+  return None
+
+
 def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
   if argv[:1] == ["--"]:
     argv = argv[1:]
   if not argv:
     raise Usage("Give the command to launch, such as omawrite or chromium https://example.com")
   argv = command_line(argv, hidden)
+  if hidden and os.path.basename(argv[0]) not in CHROMIUM:
+    # A running copy takes the launch over and opens it wherever it likes, on the person's screen.
+    running = _running(argv[0])
+    if running:
+      raise ComputerError(f"{argv[0]} is already running, in {running['class']} {running['title']!r}, and a hidden "
+                          "launch would open in that copy on the person's screen: work in that window, or ask the person")
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
   legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command

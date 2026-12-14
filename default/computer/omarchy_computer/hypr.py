@@ -159,6 +159,8 @@ def find(query_text: str | None, windows_list: list | None = None) -> dict:
 def focus(window: dict) -> None:
   """Focus the window and wait until Hyprland says it has, so nothing typed or clicked lands elsewhere."""
   address = window["address"]
+  # Read afresh: the person may have put the agent's workspace away since the window was looked up.
+  window = next((w for w in windows() if w["address"] == address), window)
   if window.get("workspace") == AGENT_WORKSPACE and not window.get("visible"):
     raise ComputerError(f"{window['class'] or address} is on the agent's hidden workspace, and focusing it would put "
                         "that workspace on the person's screen: press its controls, or give key or type its --window")

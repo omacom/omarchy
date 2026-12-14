@@ -68,7 +68,7 @@ omarchy computer key ctrl+s --window omawrite         # keys go to that window; 
 omarchy computer ask "Please sign in to the site" --wait
 ```
 
-On your workspace, `controls`, `read`, `press` and `press --text` work as anywhere else, and `key` and `type` with `--window` send keys to that window alone, in the person's layout. Nothing is clicked there, and a screenshot is the last frame the window drew while it was on screen, so prefer apps that publish their controls. A Chromium launched there gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden.
+On your workspace, `controls`, `read`, `press` and `press --text` work as anywhere else, and `key` and `type` with `--window` send keys to that window alone, in the person's layout. Nothing is clicked there, and a screenshot is the last frame the window drew while it was on screen, so prefer apps that publish their controls. A Chromium launched there gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden. A hidden launch of an app that is already running is refused, since the running copy would open it on the person's screen.
 
 The person can bring your workspace up with SUPER+ALT+A to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
 

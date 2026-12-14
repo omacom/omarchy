@@ -519,6 +519,13 @@ try:
   raise AssertionError("focusing a window on the hidden agent workspace should be refused")
 except ComputerError as e:
   assert "hidden workspace" in str(e)
+# Looked up while shown, then put away by the person before the focus: refused on what is true now.
+hypr.windows = lambda: [win("0xagent", workspace="special:agent", visible=False)]
+try:
+  hypr.focus(win("0xagent", workspace="special:agent", visible=True))
+  raise AssertionError("a window whose workspace was put away since should not be focused")
+except ComputerError as e:
+  assert "hidden workspace" in str(e)
 assert dispatched == []
 
 # key and type with --window on the agent's workspace go to that window, never through focus; a hidden
@@ -541,6 +548,11 @@ except ComputerError as e:
 keyboard.send_to, keyboard.send, a11y.chromium = real_send_to, real_send, real_chromium
 hypr.dispatch, hypr.active_address, hypr.find = real_dispatch, real_active, real_find
 
+# An Electron app known by its class counts as Chromium when its toolkit cannot be told.
+real_app_for = a11y._app_for
+a11y._app_for = lambda pid, wait: None
+assert a11y.chromium({"pid": os.getpid(), "class": "Slack"})
+a11y._app_for = real_app_for
 # A window whose toolkit cannot be told is taken for Chromium unless its program plainly is not.
 real_app_for = a11y._app_for
 class App:
@@ -556,7 +568,7 @@ assert a11y.chromium({"pid": None})
 a11y._app_for = real_app_for
 
 # Hidden, launch takes only a new window on the agent's workspace as its own, and moves nothing.
-seen_windows = iter([[], [win("0xmine", workspace=1)], [win("0xmine", workspace=1), win("0xagent2", workspace="special:agent", visible=False)]])
+seen_windows = iter([[], [], [win("0xmine", workspace=1)], [win("0xmine", workspace=1), win("0xagent2", workspace="special:agent", visible=False)]])
 hypr.windows, hypr.dispatch = lambda: next(seen_windows), lambda *a: dispatched.append(a)
 dispatched.clear()
 launched = workspace.launch(["omawrite"], True, timeout=5)
@@ -564,10 +576,19 @@ assert launched["window"]["address"] == "0xagent2", launched
 assert len(dispatched) == 1 and "exec_cmd" in dispatched[0][0], dispatched
 hypr.windows = lambda: [win("0xmine", workspace=1)]
 real_sleep, workspace.time.sleep = workspace.time.sleep, lambda s: None
-before_launch = iter([[]])
+before_launch = iter([[], []])
 hypr.windows = lambda: next(before_launch, [win("0xmine", workspace=1)])
 launched = workspace.launch(["omawrite"], True, timeout=0.05)
 assert launched["window"] is None and "was left there" in launched["note"], launched
+
+# A hidden launch of a program already running is refused: the running copy would open it on the person's screen.
+hypr.windows = lambda: [win("0xrun", workspace=1, pid=os.getpid())]
+try:
+  workspace.launch([os.path.basename(os.readlink("/proc/self/exe"))], True, timeout=0.05)
+  raise AssertionError("a hidden launch of a running program should be refused")
+except ComputerError as e:
+  assert "already running" in str(e)
+dispatched.clear()
 
 # ask --wait counts only a showing that starts after the ask, then its hiding.
 workspace.subprocess.run = lambda *a, **k: None
@@ -588,6 +609,10 @@ agent_w = win("0xf", workspace="special:agent", visible=False, pid=1)
 person_c = win("0xc", focused=True)
 a11y.Target = lambda w: (lambda t: (t.window.update(w), t)[1])(fake_target(Tree("frame", "Fake", Tree("push button", "Save"))))
 hypr.windows = lambda: [person_c, agent_w]
+report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
+assert report["window"]["address"] == "0xf" and not report.get("moved"), report
+stranger = win("0xs", workspace="special:agent", visible=True, pid=2)  # the person's own, opened there meanwhile
+hypr.windows = lambda: [person_c, agent_w, stranger]
 report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
 assert report["window"]["address"] == "0xf" and not report.get("moved"), report
 dialog = win("0xd", workspace="special:agent", visible=False, pid=1)
