@@ -337,8 +337,10 @@ os.symlink(drv_b, drv_link)
 k_drv = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={})
 assert k_drv != k1 and mod.read_cached_renderer(cfile, k_drv) is None
 
-# Mesa package update must invalidate
+# Pacman package transaction (alpm db dir mtime bump) must invalidate
 os.makedirs(os.path.join(alpm, "mesa-26.0.1-1"), exist_ok=True)
+st = os.stat(alpm)
+os.utime(alpm, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
 k_pkg = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={})
 assert k_pkg != k_drv and mod.read_cached_renderer(cfile, k_pkg) is None
 PY

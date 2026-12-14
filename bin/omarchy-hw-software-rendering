@@ -224,17 +224,17 @@ def cache_fingerprint(node, sysfs="/sys/class/drm", alpm_local="/var/lib/pacman/
         except OSError:
             continue
 
-    pkgs = []
-    for prefix in ("mesa-", "nvidia-utils-", "nvidia-open-", "vulkan-"):
-        for match in sorted(glob.glob(f"{alpm_local}/{prefix}*")):
-            pkgs.append(os.path.basename(match))
+    try:
+        alpm_mtime_ns = os.stat(alpm_local).st_mtime_ns
+    except OSError:
+        alpm_mtime_ns = 0
 
     payload = {
         "v": CACHE_VERSION,
         "node": node,
         "release": os.uname().release,
         "drivers": drivers,
-        "pkgs": pkgs,
+        "alpm_mtime_ns": alpm_mtime_ns,
         "env": {
             "LIBGL_ALWAYS_SOFTWARE": environ.get("LIBGL_ALWAYS_SOFTWARE", ""),
             "MESA_LOADER_DRIVER_OVERRIDE": environ.get("MESA_LOADER_DRIVER_OVERRIDE", ""),
