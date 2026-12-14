@@ -77,7 +77,7 @@
   "Super + L cycles in a new order": "Super + L cycles in a new order",
   "Super + Space opens the Omarchy menu, which also searches your apps, so there is no separate launcher. Super + Alt + Space, which used to open the menu, opens your apps alone.": "Super + Space opens the Omarchy menu, which also searches your apps, so there is no separate launcher. Super + Alt + Space, which used to open the menu, opens your apps alone.",
   "Super + ~ drops a console over the desktop and starts your default agent. Press it again to hide it; the session keeps running.": "Super + ~ drops a console over the desktop and starts your default agent. Press it again to hide it; the session keeps running.",
-  "Tap Alt + Space to start and stop, or hold Right Alt to talk. F9 and Super + Ctrl + X keep working.": "Tap Alt + Space to start and stop, or hold Right Alt to talk. F9 and Super + Ctrl + X keep working.",
+  "Tap Alt + Space to start and stop, or hold Right Alt to talk.": "Tap Alt + Space to start and stop, or hold Right Alt to talk.",
   "Text size in one slider": "Text size in one slider",
   "The Appearance menu picks opaque, transparent or glassy windows, and sharp, rounded or theme corners.": "The Appearance menu picks opaque, transparent or glassy windows, and sharp, rounded or theme corners.",
   "The Display panel has a text size slider that scales the shell, GTK apps and terminals together. omarchy display text size 14 sets it from a terminal.": "The Display panel has a text size slider that scales the shell, GTK apps and terminals together. omarchy display text size 14 sets it from a terminal.",

@@ -35,7 +35,7 @@
       "changed": true,
       "icon": "󰍬",
       "title": "Dictation moved to Alt + Space",
-      "body": "Tap Alt + Space to start and stop, or hold Right Alt to talk. F9 and Super + Ctrl + X keep working.",
+      "body": "Tap Alt + Space to start and stop, or hold Right Alt to talk.",
       "keys": "Alt + Space",
       "when": "omarchy-cmd-present \"$(omarchy-default-dictation 2>/dev/null)\""
     },
