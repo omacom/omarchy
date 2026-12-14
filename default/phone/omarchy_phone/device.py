@@ -1,6 +1,6 @@
 """Which phone, adb, and the server Omarchy keeps running on the phone.
 
-The server is omarchy-phone-server: a dex run by app_process as the adb shell user, holding one
+The server is omarchy-android-control: a dex run by app_process as the adb shell user, holding one
 UiAutomation connection, so reading the screen takes milliseconds instead of the seconds
 `uiautomator dump` and `screencap` spend starting up on every call.
 """
@@ -21,11 +21,11 @@ from .errors import NotFound, PhoneError, Usage
 
 SOCKET = "omarchy-phone"
 MAIN = "org.omarchy.phone.Server"
-REMOTE_LOG = "/data/local/tmp/omarchy-phone-server.log"
+REMOTE_LOG = "/data/local/tmp/omarchy-android-control.log"
 
 
 def server_dex() -> str:
-  return os.environ.get("OMARCHY_PHONE_SERVER", "/usr/share/omarchy-phone/omarchy-phone-server.dex")
+  return os.environ.get("OMARCHY_PHONE_SERVER", "/usr/share/omarchy-android-control/omarchy-android-control.dex")
 
 
 def adb(serial, *args, timeout: float = 20, input=None) -> str:
@@ -197,7 +197,7 @@ class Phone:
       with open(server_dex(), "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()[:12]
     except OSError:
-      raise PhoneError("omarchy-phone-server is missing. Install Phone first: omarchy install phone")
+      raise PhoneError("omarchy-android-control is missing. Install Phone first: omarchy install phone")
 
   def _forwarded(self):
     for line in adb(None, "forward", "--list").splitlines():
@@ -231,10 +231,11 @@ class Phone:
 
   def _start(self, build: str):
     """Pushes this build's server once, replaces any other build running, and forwards a port to it."""
-    remote = f"/data/local/tmp/omarchy-phone-server-{build}.dex"
+    remote = f"/data/local/tmp/omarchy-android-control-{build}.dex"
     if not self._exists(remote):
       # Pushed under another name and moved into place, so a push cut short is never taken for this build.
-      adb(self.serial, "shell", "rm -f /data/local/tmp/omarchy-phone-server-*", timeout=10)
+      old = "/data/local/tmp/omarchy-android-control-" + "[0-9a-f]" * 12 + ".dex"
+      adb(self.serial, "shell", f"rm -f {old} {old}.part", timeout=10)
       adb(self.serial, "push", server_dex(), remote + ".part", timeout=60)
       adb(self.serial, "shell", f"mv {remote}.part {remote}", timeout=10)
     # Stopped in a shell of its own: pkill -f would match a shell whose line also starts the server.
