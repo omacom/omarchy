@@ -151,7 +151,15 @@ reset_sysfs
 intel_igpu
 drm_card card1 0000:00:02.0 eDP-1=connected
 ! "$detector" --without-egpu >/dev/null || fail "--without-egpu fails without an eGPU"
-pass "--without-egpu leaves the eGPU out, and fails when that leaves nothing or changes nothing"
+# A session without the eGPU hides NVIDIA's drivers, so another NVIDIA GPU
+# (a laptop's own, in discrete-only mode) couldn't draw it.
+reset_sysfs
+nvidia_egpu
+drm_card card0 0000:52:00.0 DP-1=connected
+pci_device 0000:01:00.0 0x10de 0x2520 0x030000 1 fixed
+drm_card card1 0000:01:00.0 eDP-1=connected
+! "$detector" --without-egpu >/dev/null || fail "--without-egpu fails when another NVIDIA GPU would be left"
+pass "--without-egpu leaves the eGPU out, and fails when that leaves nothing, changes nothing, or leaves an NVIDIA GPU"
 
 # The session environment is built before Hyprland starts: source the real
 # default/uwsm/default, then run the real nvidia.lua in what it exported. Only

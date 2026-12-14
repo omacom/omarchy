@@ -37,6 +37,10 @@ if [[ $2 == import-environment ]]; then
     [[ $v == AQ_DRM_DEVICES ]] && printf 'IMPORT AQ_DRM_DEVICES=%s\n' "$AQ_DRM_DEVICES" >>"$TEST_LOG"
   done
 fi
+if [[ $2 == list-jobs && -n ${TEST_JOBS_STUCK:-} ]]; then
+  echo "42 omarchy-session-shutdown.target start running"
+  exit 0
+fi
 if [[ $2 == start && $3 == --wait ]]; then
   exits=($(<"$TEST_HYPR_EXITS"))
   code=${exits[0]}
@@ -74,6 +78,7 @@ start_session() {
     OMARCHY_DRM_CLASS_PATH="$tmp_dir/drm" OMARCHY_PCI_DEVICES_PATH="$tmp_dir/devices" OMARCHY_EGPU_GONE_TRIES=2 \
     TEST_LOG="$log" TEST_HYPR_EXITS="$tmp_dir/exits" TEST_DRM="$tmp_dir/drm" \
     ${TEST_EGPU_VANISHES:+TEST_EGPU_VANISHES=1} \
+    ${TEST_JOBS_STUCK:+TEST_JOBS_STUCK=1} OMARCHY_SESSION_STOP_TRIES=2 \
     "$ROOT/bin/omarchy-system-session" start
 }
 
@@ -118,3 +123,13 @@ status=0
 TEST_EGPU_VANISHES=1 start_session "1" || status=$?
 ((status == 1)) && [[ $(starts) == 1 ]] || fail "a session on the laptop's GPU isn't relaunched by this"
 pass "only a session that rendered on the eGPU is relaunched"
+
+# The failed session's shutdown still running would make a second start fail
+# and spend the one retry, so it is waited for, and if it never finishes the
+# session ends as before instead of racing it.
+reset_machine
+status=0
+TEST_EGPU_VANISHES=1 TEST_JOBS_STUCK=1 start_session "1 0" || status=$?
+((status != 0)) || fail "a session whose shutdown never finishes ends"
+[[ $(starts) == 1 ]] || fail "Hyprland isn't started against an unfinished shutdown" "$(<"$log")"
+pass "the restart waits for the failed session's shutdown, and gives up rather than racing it"

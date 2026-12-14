@@ -125,6 +125,18 @@ eject >/dev/null
 ! removed 0000:52:00.0 && [[ -e $leaving ]] || fail "Xwayland counts as the compositor"
 pass "Xwayland holding the eGPU counts as the compositor"
 
+# With nothing but the eGPU to draw the desktop, a logout would only bring it
+# back, so it is refused before marking or offering one.
+reset_machine
+rm -rf "$drm/card2" "$drm/renderD128"
+holds 3380 Hyprland /dev/dri/card1
+! eject --yes >"$tmp_dir/out" 2>&1 || fail "eject refuses when no other GPU could draw the desktop"
+[[ ! -e $leaving ]] || fail "the eGPU isn't marked as leaving when it can't be left out"
+! grep -q '^system logout' "$calls" 2>/dev/null || fail "no logout is offered when it can't help"
+grep -q "Shut down before unplugging" "$tmp_dir/out" || fail "the refusal says what to do instead" "$(<"$tmp_dir/out")"
+! removed 0000:52:00.0 || fail "the eGPU isn't removed under the desktop"
+pass "with no other GPU for the desktop, eject says to shut down instead of looping through logouts"
+
 reset_machine
 sleep 60 &
 apps+=("$!")

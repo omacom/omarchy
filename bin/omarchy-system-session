@@ -132,9 +132,11 @@ cmd_start() {
 
     # Its failure is stopping the session (OnFailure, which nothing may
     # replace); let that finish, then start clean without the eGPU, which
-    # default/uwsm/default now leaves out.
-    local tries=20
-    while ((tries-- > 0)) && [[ -n $(systemctl --user list-jobs --no-legend 2>/dev/null) ]]; do
+    # default/uwsm/default now leaves out. A start while it is still running
+    # would fail, so if it never finishes, end the session as before.
+    local tries=${OMARCHY_SESSION_STOP_TRIES:-240}
+    while [[ -n $(systemctl --user list-jobs --no-legend 2>/dev/null) ]]; do
+      ((tries-- > 0)) || break 2
       sleep 0.5
     done
     systemctl --user reset-failed omarchy-hyprland.service >/dev/null 2>&1 || true

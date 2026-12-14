@@ -171,6 +171,7 @@
   "egpu.ejectCloseApps": "Close them and remove the eGPU?",
   "egpu.ejectLogOut": "The desktop is using the eGPU, so it can't be removed while you're logged in. After you log out and back in, Omarchy starts without the eGPU and offers to finish removing it. If its monitors are your only screens, open the laptop lid first.",
   "egpu.ejectLogOutNow": "Log out now?",
+  "egpu.ejectNoOtherGpu": "The desktop is drawn on the eGPU and no other GPU could take over without NVIDIA's drivers, so it can't be removed while you're logged in. Shut down before unplugging it.",
   "egpu.ejectNone": "No NVIDIA eGPU is attached.",
   "egpu.ejectResumeBody": "The desktop started without the eGPU. Remove it now, then unplug the cable.",
   "egpu.ejectResumeKeep": "Keep using it",

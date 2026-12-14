@@ -169,6 +169,12 @@ eject() {
   done
 
   if ((compositor_holds)); then
+    # The next session can only leave the eGPU out with a GPU that works
+    # without NVIDIA's drivers; otherwise a logout would just bring it back.
+    if ! omarchy-hw-nvidia-egpu-drm-devices --without-egpu >/dev/null; then
+      say "$(omarchy-i18n egpu.ejectNoOtherGpu)"
+      return 1
+    fi
     omarchy-toggle "$leaving" on
     echo "$(omarchy-i18n egpu.ejectLogOut)"
     if confirm "$(omarchy-i18n egpu.ejectLogOutNow)"; then

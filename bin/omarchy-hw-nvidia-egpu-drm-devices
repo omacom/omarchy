@@ -20,7 +20,9 @@
 #
 # With --without-egpu, print every other GPU instead, so a session can start
 # without touching an attached NVIDIA eGPU (omarchy-device-egpu-eject). That
-# fails when no eGPU is attached, or when nothing else is left to render on.
+# fails when no eGPU is attached, when nothing else is left to render on, or
+# when another NVIDIA GPU is left: that session hides NVIDIA's drivers, which
+# the remaining NVIDIA GPU would need.
 drm_class_path="${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}"
 
 without_egpu=0
@@ -37,6 +39,7 @@ shopt -s nullglob
 
 egpu=""
 others=()
+other_nvidia=0
 
 for card in "$drm_class_path"/card*; do
   name=${card##*/}
@@ -61,10 +64,11 @@ for card in "$drm_class_path"/card*; do
   fi
 
   others+=("/dev/dri/$name")
+  [[ $(< "$device/vendor") == "0x10de" ]] && other_nvidia=1
 done
 
 if ((without_egpu)); then
-  [[ -n $egpu && ${#others[@]} -gt 0 ]] || exit 1
+  [[ -n $egpu && ${#others[@]} -gt 0 ]] && ((!other_nvidia)) || exit 1
   (IFS=:; printf '%s\n' "${others[*]}")
 elif [[ -n $egpu ]]; then
   devices=("$egpu" "${others[@]}")
