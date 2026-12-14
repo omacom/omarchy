@@ -62,7 +62,9 @@ fi
 systemctl stop omarchy-lpmd-wake-boost-end.timer omarchy-lpmd-wake-boost-end.service >/dev/null 2>&1 || true
 
 if (( pkg_installed )); then
-  if systemctl is-active --quiet intel_lpmd.service 2>/dev/null || [[ -e $restart_marker ]]; then
+  active_state=$(systemctl show -p ActiveState --value intel_lpmd.service)
+  if [[ $active_state == "active" || $active_state == "activating" || $active_state == "reloading" ]] ||
+    [[ -e $restart_marker ]]; then
     mkdir -p /run/omarchy
     : >"$restart_marker"
     systemctl restart intel_lpmd.service
