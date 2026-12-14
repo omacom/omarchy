@@ -457,6 +457,8 @@
   "t3code.nightly": "Gecelik",
   "t3code.selectChannel": "T3 Code hangi kanaldan kurulsun?",
   "t3code.stable": "Kararlı",
+  "tailscale.dnsRestoreFailed": "Tailscale DNS geri yüklenemedi",
+  "tailscale.dnsRestoreHint": "Tailscale'de MagicDNS'i yeniden etkinleştirin",
   "tailscale.exitNodePaused": "Tailscale çıkış düğümü duraklatıldı",
   "tailscale.exitNodePausedForSignIn": "Oturum açtığınızda geri gelir",
   "tailscale.exitNodeRestoreFailed": "Tailscale çıkış düğümü geri yüklenemedi",

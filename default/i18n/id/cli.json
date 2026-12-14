@@ -451,6 +451,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Instal T3 Code dari saluran mana?",
   "t3code.stable": "Stabil",
+  "tailscale.dnsRestoreFailed": "Tidak dapat memulihkan DNS Tailscale",
+  "tailscale.dnsRestoreHint": "Aktifkan kembali MagicDNS di Tailscale",
   "tailscale.exitNodePaused": "Exit node Tailscale dijeda",
   "tailscale.exitNodePausedForSignIn": "Akan kembali setelah Anda masuk",
   "tailscale.exitNodeRestoreFailed": "Tidak dapat memulihkan exit node Tailscale",

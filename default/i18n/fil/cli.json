@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Mula saang channel i-install ang T3 Code?",
   "t3code.stable": "Stable",
+  "tailscale.dnsRestoreFailed": "Hindi maibalik ang Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Paganahin muli ang MagicDNS sa Tailscale",
   "tailscale.exitNodePaused": "Naka-pause ang Tailscale exit node",
   "tailscale.exitNodePausedForSignIn": "Babalik ito kapag naka-sign in ka na",
   "tailscale.exitNodeRestoreFailed": "Hindi maibalik ang Tailscale exit node",

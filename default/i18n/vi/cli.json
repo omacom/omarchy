@@ -451,6 +451,8 @@
   "t3code.nightly": "Bản nightly",
   "t3code.selectChannel": "Cài T3 Code từ kênh nào?",
   "t3code.stable": "Bản ổn định",
+  "tailscale.dnsRestoreFailed": "Không thể khôi phục DNS Tailscale",
+  "tailscale.dnsRestoreHint": "Bật lại MagicDNS trong Tailscale",
   "tailscale.exitNodePaused": "Nút thoát Tailscale đã tạm dừng",
   "tailscale.exitNodePausedForSignIn": "Sẽ khôi phục sau khi bạn đăng nhập",
   "tailscale.exitNodeRestoreFailed": "Không thể khôi phục nút thoát Tailscale",

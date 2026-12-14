@@ -457,6 +457,8 @@
   "t3code.nightly": "Yöversio",
   "t3code.selectChannel": "Mistä kanavasta T3 Code asennetaan?",
   "t3code.stable": "Vakaa",
+  "tailscale.dnsRestoreFailed": "Tailscale-DNS:n palauttaminen ei onnistunut",
+  "tailscale.dnsRestoreHint": "Ota MagicDNS takaisin käyttöön Tailscalessa",
   "tailscale.exitNodePaused": "Tailscale-poistumissolmu tauotettu",
   "tailscale.exitNodePausedForSignIn": "Se palaa, kun olet kirjautunut sisään",
   "tailscale.exitNodeRestoreFailed": "Tailscale-poistumissolmun palauttaminen ei onnistunut",

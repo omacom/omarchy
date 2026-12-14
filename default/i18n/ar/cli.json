@@ -481,6 +481,8 @@
   "t3code.nightly": "ليلي",
   "t3code.selectChannel": "تثبيت T3 Code من أي قناة؟",
   "t3code.stable": "مستقر",
+  "tailscale.dnsRestoreFailed": "تعذّرت استعادة Tailscale DNS",
+  "tailscale.dnsRestoreHint": "أعد تفعيل MagicDNS في Tailscale",
   "tailscale.exitNodePaused": "عقدة خروج Tailscale متوقفة مؤقتًا",
   "tailscale.exitNodePausedForSignIn": "تعود بمجرد تسجيل الدخول",
   "tailscale.exitNodeRestoreFailed": "تعذّرت استعادة عقدة خروج Tailscale",

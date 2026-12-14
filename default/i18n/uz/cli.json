@@ -457,6 +457,8 @@
   "t3code.nightly": "Tungi",
   "t3code.selectChannel": "T3 Code qaysi kanaldan oʻrnatilsin?",
   "t3code.stable": "Barqaror",
+  "tailscale.dnsRestoreFailed": "Tailscale DNS-ni tiklab boʻlmadi",
+  "tailscale.dnsRestoreHint": "Tailscale orqali MagicDNS-ni qayta yoqing",
   "tailscale.exitNodePaused": "Tailscale chiqish tuguni toʻxtatib turildi",
   "tailscale.exitNodePausedForSignIn": "Tizimga kirsangiz, qayta ulanadi",
   "tailscale.exitNodeRestoreFailed": "Tailscale chiqish tugunini tiklab boʻlmadi",

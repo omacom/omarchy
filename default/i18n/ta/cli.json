@@ -457,6 +457,8 @@
   "t3code.nightly": "இரவுப் பதிப்பு",
   "t3code.selectChannel": "T3 Code ஐ எந்தச் சேனலிலிருந்து நிறுவுவது?",
   "t3code.stable": "நிலையான பதிப்பு",
+  "tailscale.dnsRestoreFailed": "Tailscale DNS ஐ மீட்டமைக்க முடியவில்லை",
+  "tailscale.dnsRestoreHint": "Tailscale இல் MagicDNS ஐ மீண்டும் இயக்கவும்",
   "tailscale.exitNodePaused": "Tailscale exit node இடைநிறுத்தப்பட்டது",
   "tailscale.exitNodePausedForSignIn": "நீங்கள் உள்நுழைந்ததும் அது மீண்டும் வரும்",
   "tailscale.exitNodeRestoreFailed": "Tailscale exit node ஐ மீட்டமைக்க முடியவில்லை",

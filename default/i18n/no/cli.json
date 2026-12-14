@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Installer T3 Code fra hvilken kanal?",
   "t3code.stable": "Stabil",
+  "tailscale.dnsRestoreFailed": "Kunne ikke gjenopprette Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Aktiver MagicDNS igjen i Tailscale",
   "tailscale.exitNodePaused": "Tailscale-utgangsnode pauset",
   "tailscale.exitNodePausedForSignIn": "Den kommer tilbake når du er logget inn",
   "tailscale.exitNodeRestoreFailed": "Kunne ikke gjenopprette Tailscale-utgangsnode",

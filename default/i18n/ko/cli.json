@@ -451,6 +451,8 @@
   "t3code.nightly": "나이틀리",
   "t3code.selectChannel": "어떤 채널에서 T3 Code를 설치할까요?",
   "t3code.stable": "안정",
+  "tailscale.dnsRestoreFailed": "Tailscale DNS를 복원할 수 없습니다",
+  "tailscale.dnsRestoreHint": "Tailscale에서 MagicDNS를 다시 켜세요",
   "tailscale.exitNodePaused": "Tailscale 출구 노드 일시 중지됨",
   "tailscale.exitNodePausedForSignIn": "로그인하면 다시 돌아옵니다",
   "tailscale.exitNodeRestoreFailed": "Tailscale 출구 노드를 복원할 수 없습니다",

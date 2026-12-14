@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Millisest kanalist T3 Code installida?",
   "t3code.stable": "Stabiilne",
+  "tailscale.dnsRestoreFailed": "Tailscale'i DNS-i taastamine ebaõnnestus",
+  "tailscale.dnsRestoreHint": "Lülita MagicDNS Tailscale'is uuesti sisse",
   "tailscale.exitNodePaused": "Tailscale'i väljumissõlm peatatud",
   "tailscale.exitNodePausedForSignIn": "Taastub, kui oled sisse logitud",
   "tailscale.exitNodeRestoreFailed": "Tailscale'i väljumissõlme taastamine ebaõnnestus",

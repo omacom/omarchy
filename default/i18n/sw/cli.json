@@ -457,6 +457,8 @@
   "t3code.nightly": "Kila usiku",
   "t3code.selectChannel": "Sakinisha T3 Code kutoka chaneli ipi?",
   "t3code.stable": "Thabiti",
+  "tailscale.dnsRestoreFailed": "Imeshindwa kurejesha DNS ya Tailscale",
+  "tailscale.dnsRestoreHint": "Washa tena MagicDNS katika Tailscale",
   "tailscale.exitNodePaused": "Nodi ya kutoka ya Tailscale imesitishwa",
   "tailscale.exitNodePausedForSignIn": "Itarejea ukishaingia",
   "tailscale.exitNodeRestoreFailed": "Imeshindwa kurejesha nodi ya kutoka ya Tailscale",

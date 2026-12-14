@@ -451,6 +451,8 @@
   "t3code.nightly": "ナイトリー版",
   "t3code.selectChannel": "T3 Code をどのチャンネルからインストールしますか？",
   "t3code.stable": "安定版",
+  "tailscale.dnsRestoreFailed": "Tailscale DNSを復元できませんでした",
+  "tailscale.dnsRestoreHint": "Tailscale で MagicDNS を再び有効にしてください",
   "tailscale.exitNodePaused": "Tailscale 出口ノード一時停止中",
   "tailscale.exitNodePausedForSignIn": "サインインすると復帰します",
   "tailscale.exitNodeRestoreFailed": "Tailscale 出口ノードを復元できませんでした",

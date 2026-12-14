@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Από ποιο κανάλι να εγκατασταθεί το T3 Code;",
   "t3code.stable": "Σταθερή",
+  "tailscale.dnsRestoreFailed": "Δεν ήταν δυνατή η επαναφορά του Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Ενεργοποιήστε ξανά το MagicDNS στο Tailscale",
   "tailscale.exitNodePaused": "Ο κόμβος εξόδου Tailscale σε παύση",
   "tailscale.exitNodePausedForSignIn": "Θα επανέλθει μόλις συνδεθείτε",
   "tailscale.exitNodeRestoreFailed": "Δεν ήταν δυνατή η επαναφορά του κόμβου εξόδου Tailscale",

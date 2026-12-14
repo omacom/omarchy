@@ -451,6 +451,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "ติดตั้ง T3 Code จากช่องทางไหน?",
   "t3code.stable": "เสถียร",
+  "tailscale.dnsRestoreFailed": "กู้คืน Tailscale DNS ไม่ได้",
+  "tailscale.dnsRestoreHint": "เปิด MagicDNS ใน Tailscale อีกครั้ง",
   "tailscale.exitNodePaused": "โหนดทางออก Tailscale ถูกพักไว้",
   "tailscale.exitNodePausedForSignIn": "จะกลับมาเมื่อคุณเข้าสู่ระบบแล้ว",
   "tailscale.exitNodeRestoreFailed": "กู้คืนโหนดทางออก Tailscale ไม่ได้",

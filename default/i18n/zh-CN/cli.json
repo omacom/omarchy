@@ -451,6 +451,8 @@
   "t3code.nightly": "每夜版",
   "t3code.selectChannel": "从哪个渠道安装 T3 Code？",
   "t3code.stable": "稳定版",
+  "tailscale.dnsRestoreFailed": "无法恢复 Tailscale DNS",
+  "tailscale.dnsRestoreHint": "在 Tailscale 中重新启用 MagicDNS",
   "tailscale.exitNodePaused": "Tailscale 出口节点已暂停",
   "tailscale.exitNodePausedForSignIn": "登录后自动恢复",
   "tailscale.exitNodeRestoreFailed": "无法恢复 Tailscale 出口节点",

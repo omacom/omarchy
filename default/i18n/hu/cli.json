@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Melyik csatornáról telepítsem a T3 Code-ot?",
   "t3code.stable": "Stabil",
+  "tailscale.dnsRestoreFailed": "Nem sikerült visszaállítani a Tailscale DNS-t",
+  "tailscale.dnsRestoreHint": "Kapcsold be újra a MagicDNS-t a Tailscale-ben",
   "tailscale.exitNodePaused": "Tailscale kilépési csomópont szünetel",
   "tailscale.exitNodePausedForSignIn": "Bejelentkezés után újra aktív lesz",
   "tailscale.exitNodeRestoreFailed": "Nem sikerült visszaállítani a Tailscale kilépési csomópontot",

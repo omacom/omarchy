@@ -469,6 +469,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Iz katerega kanala namestiti T3 Code?",
   "t3code.stable": "Stabilna",
+  "tailscale.dnsRestoreFailed": "Ni bilo mogoče obnoviti Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Znova vklopite MagicDNS v Tailscale",
   "tailscale.exitNodePaused": "Izhodno vozlišče Tailscale je ustavljeno",
   "tailscale.exitNodePausedForSignIn": "Vrne se, ko se prijavite",
   "tailscale.exitNodeRestoreFailed": "Ni bilo mogoče obnoviti izhodnega vozlišča Tailscale",
