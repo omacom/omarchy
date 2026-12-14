@@ -13,11 +13,14 @@
 # switches, reloads), the helper splits into two roles:
 # - `--daemon`: a detached session-lifetime holder that owns
 #   org.freedesktop.ScreenSaver, tracks active cookies, and publishes snapshots
-#   over org.omarchy.ScreenSaverInhibit until the session bus closes.
+#   over org.omarchy.ScreenSaverInhibit until the session bus closes or the
+#   helper script on disk is updated or rolled back.
 # - default (bridge): the shell's child process. It ensures the session holder
-#   is running, streams one JSON line per change to stdout, and exits when the
-#   shell closes stdin without dropping the holder's cookies.
+#   is running, asks an outdated holder to retire once idle, streams one JSON
+#   line per change to stdout, and exits when the shell closes stdin without
+#   dropping the holder's cookies.
 
+import hashlib
 import json
 import os
 import random
@@ -49,6 +52,8 @@ MAX_TEXT = 4096
 NO_SESSION_BUS_EXIT = 78
 DAEMON_START_TIMEOUT_MS = 5000
 DAEMON_RESPAWN_COOLDOWN_S = 5.0
+SCRIPT_CHANGE_DEBOUNCE_MS = 150
+SCRIPT_PATH = os.path.abspath(__file__)
 EMPTY_PAYLOAD = json.dumps({"inhibitors": []})
 
 INTERFACE = Gio.DBusNodeInfo.new_for_xml("""
@@ -72,12 +77,28 @@ STATE_INTERFACE = Gio.DBusNodeInfo.new_for_xml("""
     <method name="GetInhibitors">
       <arg name="payload" type="s" direction="out"/>
     </method>
+    <method name="GetVersion">
+      <arg name="version" type="s" direction="out"/>
+    </method>
+    <method name="Retire"/>
     <signal name="Changed">
       <arg name="payload" type="s"/>
     </signal>
+    <signal name="Retiring"/>
   </interface>
 </node>
 """).interfaces[0]
+
+
+def read_script_state(path=SCRIPT_PATH):
+  try:
+    with open(path, "rb") as handle:
+      data = handle.read()
+  except OSError:
+    return None, False
+  digest = hashlib.sha256(data).hexdigest()
+  supports_daemon = STATE_INTERFACE_NAME.encode("ascii") in data
+  return digest, supports_daemon
 
 
 def run_daemon():
@@ -96,6 +117,11 @@ def run_daemon():
   # skips on UnInhibit).
   next_cookie = random.randint(1, 0x7FFFFFFF)
   name_owned = False
+  daemon_version, _ = read_script_state(SCRIPT_PATH)
+  daemon_version = daemon_version or ""
+  retire_pending = False
+  retiring = False
+  script_check_id = 0
 
   def payload_json():
     return json.dumps({
@@ -113,6 +139,47 @@ def run_daemon():
       )
     except GLib.Error:
       pass
+
+  def retire_now():
+    nonlocal retiring
+    if retiring:
+      return
+    retiring = True
+    try:
+      connection.emit_signal(
+        None,
+        STATE_PATH,
+        STATE_INTERFACE_NAME,
+        "Retiring",
+        None,
+      )
+      connection.flush_sync(None)
+    except GLib.Error:
+      pass
+    loop.quit()
+
+  def check_script_update():
+    nonlocal script_check_id, retire_pending
+    script_check_id = 0
+    if not daemon_version or retiring:
+      return GLib.SOURCE_REMOVE
+    disk_version, supports_daemon = read_script_state(SCRIPT_PATH)
+    if disk_version == daemon_version:
+      return GLib.SOURCE_REMOVE
+    retire_pending = True
+    # On rollback to a non-daemon helper or script removal, exit immediately so
+    # the restored helper can own org.freedesktop.ScreenSaver instead of queuing
+    # behind a detached holder it cannot query. On a forward update to another
+    # daemon-capable helper, defer exit until active inhibits release.
+    if not supports_daemon or not inhibitors:
+      retire_now()
+    return GLib.SOURCE_REMOVE
+
+  def on_script_changed(monitor, file, other_file, event_type):
+    nonlocal script_check_id
+    if script_check_id:
+      GLib.source_remove(script_check_id)
+    script_check_id = GLib.timeout_add(SCRIPT_CHANGE_DEBOUNCE_MS, check_script_update)
 
   def allocate_cookie():
     nonlocal next_cookie
@@ -147,6 +214,8 @@ def run_daemon():
       del inhibitors[cookie]
     if gone:
       emit_changed()
+      if retire_pending and not inhibitors:
+        retire_now()
 
   def on_screensaver_call(conn, sender, path, interface, method, params, invocation):
     if method == "Inhibit":
@@ -178,10 +247,20 @@ def run_daemon():
         remove_inhibitor(cookie)
         emit_changed()
       invocation.return_value(None)
+      if retire_pending and not inhibitors:
+        retire_now()
 
   def on_state_call(conn, sender, path, interface, method, params, invocation):
+    nonlocal retire_pending
     if method == "GetInhibitors":
       invocation.return_value(GLib.Variant("(s)", (payload_json(),)))
+    elif method == "GetVersion":
+      invocation.return_value(GLib.Variant("(s)", (daemon_version,)))
+    elif method == "Retire":
+      retire_pending = True
+      invocation.return_value(None)
+      if not inhibitors:
+        retire_now()
 
   def on_name_acquired(conn, name):
     nonlocal name_owned
@@ -211,10 +290,24 @@ def run_daemon():
     on_name_lost,
   )
 
+  file_monitor = None
+  if daemon_version:
+    try:
+      file_monitor = Gio.File.new_for_path(SCRIPT_PATH).monitor_file(
+        Gio.FileMonitorFlags.NONE, None,
+      )
+      file_monitor.connect("changed", on_script_changed)
+    except GLib.Error:
+      file_monitor = None
+
   GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (loop.quit(), GLib.SOURCE_REMOVE)[1])
   GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (loop.quit(), GLib.SOURCE_REMOVE)[1])
 
   loop.run()
+  if script_check_id:
+    GLib.source_remove(script_check_id)
+  if file_monitor is not None:
+    file_monitor.cancel()
   unwatch_all_owners()
   Gio.bus_unown_name(own_id)
   return 0
@@ -232,7 +325,9 @@ def run_bridge():
   exit_code = 0
   active_owner = None
   changed_sub_id = 0
+  retiring_sub_id = 0
   synced = False
+  planned_retire = False
   last_published = None
   start_timeout_id = 0
   last_spawn_monotonic = 0.0
@@ -265,11 +360,14 @@ def run_bridge():
       GLib.source_remove(start_timeout_id)
       start_timeout_id = 0
 
-  def unsubscribe_changed():
-    nonlocal changed_sub_id
+  def unsubscribe_state_signals():
+    nonlocal changed_sub_id, retiring_sub_id
     if changed_sub_id:
       connection.signal_unsubscribe(changed_sub_id)
       changed_sub_id = 0
+    if retiring_sub_id:
+      connection.signal_unsubscribe(retiring_sub_id)
+      retiring_sub_id = 0
 
   def on_daemon_exited(pid, status):
     proc = spawned_daemons.pop(pid, None)
@@ -284,17 +382,17 @@ def run_bridge():
       loop.quit()
     return GLib.SOURCE_REMOVE
 
-  def spawn_daemon():
+  def spawn_daemon(allow_immediate=False):
     nonlocal last_spawn_monotonic, start_timeout_id, exit_code
     now = time.monotonic()
-    if last_spawn_monotonic and (now - last_spawn_monotonic) < DAEMON_RESPAWN_COOLDOWN_S:
+    if not allow_immediate and last_spawn_monotonic and (now - last_spawn_monotonic) < DAEMON_RESPAWN_COOLDOWN_S:
       exit_code = 1
       loop.quit()
       return
     last_spawn_monotonic = now
     try:
       proc = subprocess.Popen(
-        [sys.executable, os.path.abspath(__file__), "--daemon"],
+        [sys.executable, SCRIPT_PATH, "--daemon"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -316,6 +414,42 @@ def run_bridge():
     (payload,) = params.unpack()
     publish_raw(payload)
 
+  def on_retiring(conn, sender, path, interface, signal_name, params):
+    nonlocal planned_retire
+    if sender == active_owner:
+      planned_retire = True
+
+  def on_retire_done(conn, result):
+    try:
+      conn.call_finish(result)
+    except GLib.Error:
+      pass
+
+  def on_get_version(conn, result, expected_owner):
+    nonlocal planned_retire
+    if expected_owner != active_owner:
+      return
+    try:
+      reply = conn.call_finish(result)
+    except GLib.Error:
+      return
+    (daemon_version,) = reply.unpack()
+    disk_version, supports_daemon = read_script_state(SCRIPT_PATH)
+    if not supports_daemon or (disk_version is not None and daemon_version != disk_version):
+      planned_retire = True
+      conn.call(
+        expected_owner,
+        STATE_PATH,
+        STATE_INTERFACE_NAME,
+        "Retire",
+        None,
+        None,
+        Gio.DBusCallFlags.NONE,
+        5000,
+        None,
+        on_retire_done,
+      )
+
   def on_get_inhibitors(conn, result, expected_owner):
     nonlocal synced
     if expected_owner != active_owner:
@@ -326,20 +460,35 @@ def run_bridge():
       # Another non-Omarchy service owns org.freedesktop.ScreenSaver, or the
       # owner vanished mid-call. Stay quiet with an empty snapshot rather than
       # crash-looping.
-      unsubscribe_changed()
+      unsubscribe_state_signals()
       if expected_owner == active_owner:
         publish_raw(EMPTY_PAYLOAD)
       return
     (payload,) = reply.unpack()
     synced = True
-    publish_raw(payload)
+    if not publish_raw(payload):
+      return
+    conn.call(
+      expected_owner,
+      STATE_PATH,
+      STATE_INTERFACE_NAME,
+      "GetVersion",
+      None,
+      GLib.VariantType("(s)"),
+      Gio.DBusCallFlags.NONE,
+      5000,
+      None,
+      on_get_version,
+      expected_owner,
+    )
 
   def on_name_appeared(conn, name, name_owner):
-    nonlocal active_owner, changed_sub_id, synced
+    nonlocal active_owner, changed_sub_id, retiring_sub_id, synced, planned_retire
     cancel_start_timeout()
-    unsubscribe_changed()
+    unsubscribe_state_signals()
     active_owner = name_owner
     synced = False
+    planned_retire = False
     # Subscribe before requesting the snapshot so updates emitted after
     # GetInhibitors cannot be missed; signals queued before the async reply
     # are ignored until synced becomes True.
@@ -351,6 +500,15 @@ def run_bridge():
       None,
       Gio.DBusSignalFlags.NONE,
       on_changed,
+    )
+    retiring_sub_id = conn.signal_subscribe(
+      name_owner,
+      STATE_INTERFACE_NAME,
+      "Retiring",
+      STATE_PATH,
+      None,
+      Gio.DBusSignalFlags.NONE,
+      on_retiring,
     )
     conn.call(
       name_owner,
@@ -367,15 +525,23 @@ def run_bridge():
     )
 
   def on_name_vanished(conn, name):
-    nonlocal active_owner, synced
+    nonlocal active_owner, synced, planned_retire
     was_active = active_owner is not None
-    unsubscribe_changed()
+    allow_immediate = planned_retire
+    planned_retire = False
+    unsubscribe_state_signals()
     active_owner = None
     synced = False
     if was_active:
       if not publish_raw(EMPTY_PAYLOAD):
         return
-    spawn_daemon()
+    _, supports_daemon = read_script_state(SCRIPT_PATH)
+    if not supports_daemon:
+      # The script on disk was rolled back to a non-daemon helper or removed;
+      # exit cleanly so the shell runs the restored helper directly.
+      loop.quit()
+      return
+    spawn_daemon(allow_immediate=allow_immediate)
 
   # The shell holds this pipe open for as long as it runs, so its closing means
   # the shell is gone, however it went. Exit cleanly and leave the session
@@ -418,7 +584,7 @@ def run_bridge():
 
   loop.run()
   cancel_start_timeout()
-  unsubscribe_changed()
+  unsubscribe_state_signals()
   Gio.bus_unwatch_name(watch_id)
   for proc in spawned_daemons.values():
     proc.returncode = 0
