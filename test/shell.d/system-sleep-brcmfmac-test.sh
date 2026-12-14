@@ -8,17 +8,21 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 mkdir -p "$test_tmp/bin" "$test_tmp/run"
-# Unloading removes the module unless MODPROBE_FAIL refuses it or MODPROBE_KEEP has a remove rule report success
-# without doing it; loading puts it back.
+# Unloading removes the vendor module and the core, unless MODPROBE_FAIL refuses it, MODPROBE_PARTIAL removes the
+# vendor module and then stops at the core, or MODPROBE_KEEP has a remove rule report success without doing it.
+# Loading the core alone leaves the chip unbound when the vendor module is gone; MODPROBE_LOAD_FAIL refuses it.
 cat >"$test_tmp/bin/modprobe" <<'SH'
 #!/bin/bash
 echo "$*" >>"$MODPROBE_LOG"
 if [[ $1 == -r ]]; then
   [[ -z ${MODPROBE_FAIL:-} ]] || exit 1
-  [[ -n ${MODPROBE_KEEP:-} ]] || rmdir "$MODULE"
-else
-  mkdir -p "$MODULE"
+  [[ -z ${MODPROBE_PARTIAL:-} ]] || { rmdir "$WCC"; rm -f "$CHIP/driver"; exit 1; }
+  [[ -n ${MODPROBE_KEEP:-} ]] || { rmdir "$WCC" "$MODULE"; rm -f "$CHIP/driver"; }
+  exit 0
 fi
+[[ -z ${MODPROBE_LOAD_FAIL:-} ]] || exit 1
+if [[ $1 == brcmfmac_wcc ]]; then mkdir -p "$MODULE" "$WCC"
+elif [[ ! -d $MODULE ]]; then mkdir -p "$MODULE" "$WCC"; touch "$CHIP/driver"; fi
 SH
 cat >"$test_tmp/bin/loginctl" <<'SH'
 #!/bin/bash
@@ -36,8 +40,15 @@ printf '%s|%s|%s\n' "$2" "$3" "$OMARCHY_PATH" >>"$NOTIFY_LOG"
 SH
 chmod +x "$test_tmp/bin/modprobe" "$test_tmp/bin/loginctl" "$test_tmp/bin/runuser" "$test_tmp/bin/omarchy-notification-send"
 
+# One BCM43602, bound while its driver is loaded; probing it again binds it.
+mkdir -p "$test_tmp/pci/0000:03:00.0"
+echo 0x14e4 >"$test_tmp/pci/0000:03:00.0/vendor"
+echo 0x43ba >"$test_tmp/pci/0000:03:00.0/device"
+
 sleep_hook() {
   PATH="$test_tmp/bin:$ROOT/bin:$PATH" MODPROBE_LOG="$test_tmp/modprobe.log" NOTIFY_LOG="$test_tmp/notify.log" MODULE="$test_tmp/module" \
+    WCC="$test_tmp/wcc" CHIP="$test_tmp/pci/0000:03:00.0" OMARCHY_BRCMFMAC_WCC_MODULE="$test_tmp/wcc" \
+    OMARCHY_BRCMFMAC_PCI="$test_tmp/pci" OMARCHY_BRCMFMAC_PCI_PROBE="$test_tmp/drivers_probe" \
     OMARCHY_BRCMFMAC_MODULE="$test_tmp/module" OMARCHY_BRCMFMAC_RUN="${OMARCHY_BRCMFMAC_RUN_OVERRIDE:-$test_tmp/run}" \
     "$ROOT/bin/omarchy-system-sleep-brcmfmac" "$@"
 }
@@ -47,35 +58,54 @@ sleep_hook pre && sleep_hook post || fail "a sleep with the driver not loaded su
 [[ ! -s $test_tmp/modprobe.log ]] || fail "a driver that was not loaded is neither unloaded nor loaded back" "$(cat "$test_tmp/modprobe.log")"
 pass "a driver unloaded on purpose stays out after the sleep"
 
-mkdir "$test_tmp/module"
+chip="$test_tmp/pci/0000:03:00.0"
+loaded() { [[ -d $test_tmp/module && -d $test_tmp/wcc && -e $chip/driver ]]; }
+mkdir -p "$test_tmp/module" "$test_tmp/wcc"; touch "$chip/driver"
 sleep_hook pre || fail "a loaded driver is unloaded before the sleep"
+[[ ! -d $test_tmp/module && ! -d $test_tmp/wcc ]] || fail "a loaded driver is gone for the sleep"
 sleep_hook post
-[[ $(cat "$test_tmp/modprobe.log") == $'-r brcmfmac_wcc brcmfmac\nbrcmfmac' ]] ||
-  fail "a driver pre unloaded comes back after the sleep" "$(cat "$test_tmp/modprobe.log")"
+loaded || fail "a driver pre unloaded comes back after the sleep" "$(cat "$test_tmp/modprobe.log")"
 pass "a loaded driver is unloaded for the sleep and loaded back after it"
 
 : >"$test_tmp/modprobe.log"
 if MODPROBE_FAIL=1 sleep_hook pre 2>/dev/null; then
   fail "a driver that cannot be unloaded cancels the sleep"
 fi
-sleep_hook post
-[[ $(cat "$test_tmp/modprobe.log") == $'-r brcmfmac_wcc brcmfmac\nbrcmfmac' ]] ||
-  fail "a failed unload puts the driver back once, in pre" "$(cat "$test_tmp/modprobe.log")"
-pass "a driver that cannot be unloaded cancels the sleep and is put back"
+loaded && [[ ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "a refused unload leaves the driver as it was"
+pass "a driver that cannot be unloaded cancels the sleep"
 
+: >"$test_tmp/modprobe.log"; : >"$test_tmp/drivers_probe"
+if MODPROBE_PARTIAL=1 sleep_hook pre 2>/dev/null; then
+  fail "an unload that stops at the core cancels the sleep"
+fi
+[[ -d $test_tmp/wcc && $(cat "$test_tmp/drivers_probe") == 0000:03:00.0 && ! -e $test_tmp/run/brcmfmac.unloaded ]] ||
+  fail "an unload that stops at the core gets the vendor module back and the chip probed again" "$(cat "$test_tmp/modprobe.log")"
+pass "an unload that stops at the core cancels the sleep and gets the chip its driver back"
+
+: >"$test_tmp/modprobe.log"
+if MODPROBE_PARTIAL=1 MODPROBE_LOAD_FAIL=1 sleep_hook pre 2>/dev/null; then
+  fail "an unload that stops at the core cancels the sleep"
+fi
+[[ -e $test_tmp/run/brcmfmac.unloaded ]] || fail "a driver that cannot be put back in pre is left marked for post"
+sleep_hook post
+[[ -d $test_tmp/wcc && ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "post brings back what pre could not"
+pass "a driver pre could not put back is left marked, and post brings it back"
+
+# The kernel binds a chip that is probed again; the stub's drivers_probe is only a file.
+touch "$chip/driver"
 : >"$test_tmp/modprobe.log"
 if MODPROBE_KEEP=1 sleep_hook pre 2>/dev/null; then
   fail "an unload that reports success but leaves the driver loaded cancels the sleep"
 fi
-sleep_hook post
-[[ -d $test_tmp/module && $(cat "$test_tmp/modprobe.log") == $'-r brcmfmac_wcc brcmfmac\nbrcmfmac' ]] ||
-  fail "an unload that leaves the driver loaded is caught" "$(cat "$test_tmp/modprobe.log")"
+loaded || fail "an unload that leaves the driver loaded is caught" "$(cat "$test_tmp/modprobe.log")"
 pass "an unload that reports success but leaves the driver loaded cancels the sleep"
 
 : >"$test_tmp/modprobe.log"
-if OMARCHY_BRCMFMAC_RUN_OVERRIDE="$test_tmp/no-such-dir" sleep_hook pre 2>/dev/null; then
+: >"$test_tmp/notify.log"
+if SEAT_USER=$(id -un) OMARCHY_BRCMFMAC_RUN_OVERRIDE="$test_tmp/no-such-dir" sleep_hook pre 2>/dev/null; then
   fail "a marker that cannot be written cancels the sleep"
 fi
+[[ -s $test_tmp/notify.log ]] || fail "a marker that cannot be written still tells the person at the seat"
 [[ ! -s $test_tmp/modprobe.log && -d $test_tmp/module ]] ||
   fail "a marker that cannot be written leaves the driver alone" "$(cat "$test_tmp/modprobe.log")"
 pass "a marker that cannot be written cancels the sleep before anything is unloaded"
