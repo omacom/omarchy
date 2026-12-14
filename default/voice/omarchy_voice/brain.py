@@ -2471,6 +2471,8 @@ def voice_model_status() -> dict:
 class PreferredVoiceBrain:
   """Warm local picks and resolve each turn against the models that can answer now."""
 
+  START_TIMEOUT = 12 * 60  # Match the local engine's single-node start timeout.
+
   def __init__(self, preference: BrainPreference, status: dict, agent_id: str, allow_desktop_actions: bool):
     self.preference = preference
     self.initial_status = status
@@ -2510,6 +2512,29 @@ class PreferredVoiceBrain:
     with self._warm_lock:
       self._closed.set()
 
+  def _wait_for_model(self, recipe: str) -> bool:
+    deadline = time.monotonic() + self.START_TIMEOUT
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoBrainRedirect())
+    while not self._closed.is_set() and (remaining := deadline - time.monotonic()) > 0:
+      for endpoint, rid, key in active_local_models(self._status()):
+        if rid == recipe:
+          break
+      else:
+        return False
+      headers = {"Authorization": f"Bearer {key}"} if key else {}
+      request = urllib.request.Request(f"{endpoint.removesuffix('/chat/completions')}/models", headers=headers)
+      try:
+        with opener.open(request, timeout=min(2, remaining)):
+          return True
+      except urllib.error.HTTPError as error:
+        error.close()
+        if error.code != 503:
+          return False
+      except (OSError, http.client.HTTPException):
+        pass
+      self._closed.wait(min(1, max(0, deadline - time.monotonic())))
+    return False
+
   def _warm_models(self) -> None:
     try:
       models_bin = shutil.which("omarchy-local-ai") or shutil.which("omarchy-models")
@@ -2522,7 +2547,9 @@ class PreferredVoiceBrain:
         active = tuple(rid for _, rid, _ in active_local_models({"models": models}))
         row = models.get(recipe) or {}
         if row.get("unit") == "active":
-          return
+          if self._wait_for_model(recipe):
+            return
+          continue
         if row.get("unit") in ("deactivating", "removing"):
           continue
         if row.get("unit") == "activating" or (
@@ -2545,7 +2572,7 @@ class PreferredVoiceBrain:
           pass
         finally:
           self._attempts[(recipe, active)] = time.monotonic()
-        if any(rid == recipe for _, rid, _ in active_local_models(self._status())):
+        if self._wait_for_model(recipe):
           return
     finally:
       with self._warm_lock:

@@ -71,6 +71,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 from unittest.mock import patch
 
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
@@ -1791,6 +1792,43 @@ with patch.object(preferred, "_status", return_value=voice_status), \
   preferred._attempts.clear()
   preferred._warm_models()
   assert not warm_run.called
+
+# An active first pick can still answer 503 throughout the model start timeout.
+warming_status = {
+  "voice_brains": ["first-pick", "next-pick"],
+  "models": {
+    "first-pick": {"unit": "active", "endpoint": "http://127.0.0.1:11436/v1"},
+    "next-pick": {"unit": "inactive", "endpoint": "http://127.0.0.1:11437/v1"},
+  },
+}
+for recovers in (True, False):
+  warming = PreferredVoiceBrain(BrainPreference(), warming_status, "", True)
+  warming_status["models"]["next-pick"]["unit"] = "inactive"
+  clock = [0.0]
+  def elapse(seconds):
+    clock[0] += seconds
+    return False
+  def probe(req, timeout):
+    if req.full_url.endswith(":11436/v1/models") and (not recovers or clock[0] == 0):
+      raise urllib.error.HTTPError(req.full_url, 503, "Loading", {}, None)
+    return FakeSSEResp([])
+  def start_next():
+    warming_status["models"]["next-pick"]["unit"] = "active"
+  with patch.object(warming, "_status", return_value=warming_status), \
+       patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
+       patch("omarchy_voice.brain.subprocess.Popen") as warm_run, \
+       patch("omarchy_voice.brain.urllib.request.build_opener") as opener, \
+       patch("omarchy_voice.brain.time.monotonic", side_effect=lambda: clock[0]), \
+       patch.object(warming._closed, "wait", side_effect=elapse):
+    opener.return_value.open.side_effect = probe
+    warm_run.return_value.wait.side_effect = start_next
+    warming._warm_models()
+    if recovers:
+      assert 0 < clock[0] < 720 and not warm_run.called
+    else:
+      assert clock[0] >= 720
+      assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "next-pick"]
+    assert warming_status["models"]["first-pick"]["unit"] == "active"
 
 with patch("omarchy_voice.brain.shutil.which", return_value="/usr/bin/agy"):
   agy_argv = DefaultAgentBrain("agy", allow_desktop_actions=False)._build_command()
