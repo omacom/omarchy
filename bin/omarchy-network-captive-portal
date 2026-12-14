@@ -10,7 +10,12 @@ url=${1:?Usage: omarchy-network-captive-portal <url>}
 tailscale_socket=/var/run/tailscale/tailscaled.sock
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
 lock=$runtime_dir/omarchy-network-captive-portal.lock
+start_lock=$runtime_dir/omarchy-network-captive-portal.start.lock
+session_file=$runtime_dir/omarchy-network-captive-portal.session
+session_dir=""
 portal_profile=""
+win_file=""
+reopen_profile=""
 paused_exit_node=0
 paused_corp_dns=0
 paused_tailscale=0
@@ -107,7 +112,7 @@ pause_tailscale() {
 
   if exit_node_active && set_exit_node_enabled false; then
     paused_exit_node=1
-    omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 9>&-
+    omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 7>&- 8>&- 9>&-
   fi
 
   if tailscale_running && corp_dns_active; then
@@ -119,11 +124,14 @@ pause_tailscale() {
 }
 
 cleanup() {
+  flock 8 2>/dev/null || true
+  rm -f "$session_file"
+
   if (( paused_corp_dns )); then
     paused_corp_dns=0
     if same_tailscale_profile; then
       if ! patch_tailscale_prefs '{"CorpDNS":true,"CorpDNSSet":true}'; then
-        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 9>&-
+        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&-
       fi
     fi
   fi
@@ -131,9 +139,9 @@ cleanup() {
   if (( paused_exit_node )); then
     paused_exit_node=0
     if set_exit_node_enabled true; then
-      omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodeRestored)" 9>&-
+      omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodeRestored)" 7>&- 8>&- 9>&-
     else
-      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 9>&-
+      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 7>&- 8>&- 9>&-
     fi
   fi
 
@@ -141,7 +149,7 @@ cleanup() {
     paused_tailscale=0
     if same_tailscale_profile; then
       if ! patch_tailscale_prefs '{"WantRunning":true,"WantRunningSet":true}'; then
-        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.connectionRestoreFailed)" "$(omarchy-i18n tailscale.connectionRestoreHint)" 9>&-
+        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.connectionRestoreFailed)" "$(omarchy-i18n tailscale.connectionRestoreHint)" 7>&- 8>&- 9>&-
       fi
     fi
   fi
@@ -157,6 +165,27 @@ cleanup() {
     if ! pgrep -f -- "--user-data-dir=$portal_profile" >/dev/null 2>&1; then
       rm -rf "$portal_profile"
     fi
+  fi
+
+  if [[ -n $session_dir && -d $session_dir ]]; then
+    rmdir "$session_dir/windows" 2>/dev/null || true
+    rmdir "$session_dir" 2>/dev/null || true
+  fi
+}
+
+cleanup_secondary() {
+  if [[ -n $reopen_profile && -d $reopen_profile ]]; then
+    if ! pgrep -f -- "--user-data-dir=$reopen_profile" >/dev/null 2>&1; then
+      rm -rf "$reopen_profile"
+    fi
+  fi
+  if [[ -n $win_file ]]; then
+    rm -f "$win_file"
+  fi
+  exec 7>&- 2>/dev/null || true
+  if [[ -n $session_dir && -d $session_dir ]]; then
+    rmdir "$session_dir/windows" 2>/dev/null || true
+    rmdir "$session_dir" 2>/dev/null || true
   fi
 }
 
@@ -178,7 +207,7 @@ open_portal_window() {
     --no-default-browser-check \
     --password-store=basic \
     --disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstModeV2,HttpsFirstModeV2ForEngagedSites,HttpsFirstModeV2ForTypicallySecureUsers \
-    9>&- >/dev/null 2>&1 &
+    7>&- 8>&- 9>&- >/dev/null 2>&1 &
   launcher=$!
 }
 
@@ -193,9 +222,25 @@ portal_window_state() {
     if (( status != 0 )); then
       return 2
     fi
-    return 1
   fi
-  return 0
+  if (( launcher > 0 )); then
+    return 0
+  fi
+  return 1
+}
+
+secondary_windows_active() {
+  local entry
+  [[ -n $session_dir && -d $session_dir/windows ]] || return 1
+  for entry in "$session_dir/windows"/*; do
+    [[ -e $entry ]] || continue
+    if flock -n "$entry" true 2>/dev/null; then
+      rm -f "$entry"
+    else
+      return 0
+    fi
+  done
+  return 1
 }
 
 close_portal_window() {
@@ -204,19 +249,37 @@ close_portal_window() {
   # [.] rather than \. so the pattern survives both jq and the Lua string.
   local class="^chrome-${host//./[.]}__.*$"
   local seen=0
+  local pids=()
+  local entry win_pid pid
+
+  (( launcher > 0 )) && pids+=("$launcher")
+  if [[ -n $session_dir && -d $session_dir/windows ]]; then
+    for entry in "$session_dir/windows"/*; do
+      [[ -f $entry ]] || continue
+      IFS= read -r win_pid <"$entry" || true
+      [[ $win_pid =~ ^[0-9]+$ && $win_pid -gt 0 ]] && pids+=("$win_pid")
+    done
+  fi
+
+  local pid_json="[]"
+  if (( ${#pids[@]} > 0 )); then
+    pid_json=$(printf '%s\n' "${pids[@]}" | jq -s '.')
+  fi
 
   # The browser handoff can return before the window maps, so an online
   # check that wins the race still waits a moment for it to appear. Close
-  # every window of the isolated browser PID too (e.g. target="_blank" popups).
+  # every window of the isolated browser PIDs too (e.g. target="_blank" popups).
   for (( i = 0; i < 20; i++ )); do
     local clients
     clients=$(hyprctl clients -j 2>/dev/null || echo "[]")
-    if jq -e --arg class "$class" --argjson pid "$launcher" \
-      'any(.[]; (.class | test($class)) or ($pid > 0 and .pid == $pid))' <<<"$clients" >/dev/null; then
+    if jq -e --arg class "$class" --argjson pids "$pid_json" \
+      'any(.[]; (.class | test($class)) or (.pid as $p | $pids | index($p) != null))' <<<"$clients" >/dev/null; then
       seen=1
-      if (( launcher > 0 )) && jq -e --argjson pid "$launcher" 'any(.[]; .pid == $pid)' <<<"$clients" >/dev/null; then
-        hyprctl dispatch "hl.dsp.window.close({ window = \"pid:$launcher\" })" >/dev/null || true
-      fi
+      for pid in "${pids[@]}"; do
+        if jq -e --argjson pid "$pid" 'any(.[]; .pid == $pid)' <<<"$clients" >/dev/null; then
+          hyprctl dispatch "hl.dsp.window.close({ window = \"pid:$pid\" })" >/dev/null || true
+        fi
+      done
       if jq -e --arg class "$class" 'any(.[]; .class | test($class))' <<<"$clients" >/dev/null; then
         hyprctl dispatch "hl.dsp.window.close({ window = \"class:$class\" })" >/dev/null || true
       fi
@@ -229,7 +292,7 @@ close_portal_window() {
 
 # Nothing on the machine changes when the sign-in completes, so ask
 # NetworkManager to re-check: often while a sign-in is likely, then gently
-# until it is done. Exit as soon as the isolated portal browser closes so
+# until it is done. Also exit once every isolated portal window closes so
 # Tailscale is never left paused.
 wait_until_online() {
   local fast_until=$(( SECONDS + 300 ))
@@ -240,9 +303,19 @@ wait_until_online() {
     wstate=0
     portal_window_state || wstate=$?
     if (( wstate == 2 )); then
-      exit 1
+      flock 8
+      if ! secondary_windows_active; then
+        rm -f "$session_file"
+        exit 1
+      fi
+      flock -u 8
     elif (( wstate == 1 )); then
-      return 1
+      flock 8
+      if ! secondary_windows_active; then
+        rm -f "$session_file"
+        return 1
+      fi
+      flock -u 8
     fi
     if (( SECONDS < fast_until )); then
       sleep 2
@@ -253,32 +326,44 @@ wait_until_online() {
   return 0
 }
 
+# Serialize startup and shutdown handoff on $start_lock so a second click
+# always attaches to the active watcher session and holds a per-window flock
+# until its browser exits.
+exec 8>>"$start_lock"
+flock 8
 exec 9>>"$lock"
 if flock -n 9; then
   trap cleanup EXIT
-  portal_profile=$(mktemp -d "$runtime_dir/omarchy-captive-portal-profile.XXXXXX")
-  printf '%s\n' "$portal_profile" >"$lock"
+  session_dir=$(mktemp -d "$runtime_dir/omarchy-captive-portal.XXXXXX")
+  mkdir -p "$session_dir/windows"
+  portal_profile="$session_dir/profile-main"
+  mkdir -p "$portal_profile"
+  printf '%s\n' "$session_dir" >"$session_file"
 
   pause_tailscale
   open_portal_window "$portal_profile"
+  flock -u 8
   if wait_until_online; then
     close_portal_window
   fi
 else
-  # An earlier click holds the pause and watches the browser in $existing_profile.
-  # Reusing that profile lets Chromium hand the new window to the watched browser
-  # process so closing the first window does not drop the Tailscale pause early.
-  existing_profile=""
-  IFS= read -r existing_profile <"$lock" || true
-  if [[ -n $existing_profile && -d $existing_profile ]]; then
-    open_portal_window "$existing_profile"
+  IFS= read -r session_dir <"$session_file" || true
+  if [[ -n $session_dir && -d $session_dir/windows ]]; then
+    win_file="$session_dir/windows/$$"
+    reopen_profile="$session_dir/profile-$$"
+    mkdir -p "$reopen_profile"
+    exec 7>"$win_file"
+    flock 7
+    trap cleanup_secondary EXIT
+    open_portal_window "$reopen_profile"
+    printf '%s\n' "$launcher" >&7
+    flock -u 8
     wait "$launcher" 2>/dev/null || true
   else
+    flock -u 8
     reopen_profile=$(mktemp -d "$runtime_dir/omarchy-captive-portal-profile.XXXXXX")
+    trap cleanup_secondary EXIT
     open_portal_window "$reopen_profile"
     wait "$launcher" 2>/dev/null || true
-    if ! pgrep -f -- "--user-data-dir=$reopen_profile" >/dev/null 2>&1; then
-      rm -rf "$reopen_profile"
-    fi
   fi
 fi
