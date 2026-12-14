@@ -41,15 +41,8 @@ def main(argv: list[str] | None = None) -> int:
   p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
-  p_confirm = sub.add_parser(
-    "confirm-destructive-actions",
-    help="Show or change voice command confirmation",
-    description=(
-      "Confirmation is on by default. While it is on, Codex Voice runs read-only because Codex's "
-      "non-interactive hook trust override applies to all configured hooks."
-    ),
-  )
-  p_confirm.add_argument("mode", nargs="?", choices=["on", "off"], help="Use off to let the agent run destructive commands without confirmation")
+  p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
+  p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
 
   p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
   p_brain.add_argument("choice", nargs="*", help="local, agent <cli> [model], api <provider> <model>, or key <provider>")

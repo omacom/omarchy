@@ -7,11 +7,10 @@ import subprocess
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from getopt import GetoptError, gnu_getopt
 from pathlib import Path
 from threading import Event
 
-
-UNAVAILABLE = "I couldn't get confirmation, so I left the command unrun."
 
 _SHELL_TOKEN = re.compile(
   r"""
@@ -30,6 +29,27 @@ _SHELLS = {"bash", "sh", "zsh", "fish", "dash", "ksh"}
 _POWER_ACTIONS = {
   "shutdown": "shutdown", "poweroff": "shutdown", "halt": "shutdown", "reboot": "reboot",
   "firmware": "firmware", "suspend": "suspend", "hibernate": "hibernate",
+}
+_ACTION_TEXT = {
+  "unknown": ("omarchy-i18n voice.confirmUnknown", "run this command"),
+  "trash": ("omarchy-i18n voice.confirmTrash", "empty the trash"),
+  "shutdown": ("omarchy-i18n voice.confirmShutdown", "shut down"),
+  "logout": ("omarchy-i18n voice.confirmLogout", "log out"),
+  "reboot": ("omarchy-i18n voice.confirmReboot", "reboot"),
+  "firmware": ("omarchy-i18n voice.confirmFirmware", "reboot into firmware setup"),
+  "suspend": ("omarchy-i18n voice.confirmSuspend", "suspend the computer"),
+  "hibernate": ("omarchy-i18n voice.confirmHibernate", "hibernate the computer"),
+  "disk": ("omarchy-i18n voice.confirmDisk", "overwrite the disk %1"),
+  "overwrite": ("omarchy-i18n voice.confirmOverwrite", "overwrite %1"),
+  "findDelete": ("omarchy-i18n voice.confirmFindDelete", "delete matching files in %1"),
+  "gitClean": ("omarchy-i18n voice.confirmGitClean", "delete untracked files with Git clean in %1"),
+  "gitReset": ("omarchy-i18n voice.confirmGitReset", "discard changes with Git reset in %1"),
+  "format": ("omarchy-i18n voice.confirmFormat", "format the disk %1"),
+}
+_MULTIPLE_PATH_ACTIONS = {
+  "disk": ("omarchy-i18n voice.confirmManyDisks", "overwrite %1 disk targets"),
+  "overwrite": ("omarchy-i18n voice.confirmManyOverwrites", "overwrite %1 targets"),
+  "findDelete": ("omarchy-i18n voice.confirmFindRoots", "delete matching files across %1 locations"),
 }
 _SESSION_ACTIONS = {"exit", "logout", "terminate-session", "terminate-user", "kill-session", "kill-user"}
 _OMARCHY_SYSTEM_ACTIONS = {"suspend", "hibernate", "logout", "reboot", "firmware", "shutdown"}
@@ -144,6 +164,20 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
       return None
     disks = _operands(args)
     return Action("disk", disks) if disks and all(map(_device_path, disks)) else UNKNOWN
+  if name == "shutdown":
+    if help_only:
+      return None
+    try:
+      options, _ = gnu_getopt(args, "aFfHhKPkcrt:", ["halt", "help", "kexec", "no-wall", "poweroff", "reboot", "show"])
+    except GetoptError:
+      return UNKNOWN
+    flags = [flag for flag, _ in options]
+    if "-k" in flags or "--help" in flags:
+      return None
+    action = next((flag for flag in reversed(flags) if flag not in {"-a", "-f", "-F", "-t", "--no-wall"}), "")
+    if action in {"-c", "--show"}:
+      return None
+    return Action("reboot" if action in {"-K", "--kexec", "-r", "--reboot"} else "shutdown")
   if name in _POWER_ACTIONS:
     return None if help_only else Action(_POWER_ACTIONS[name])
   if name in {"trash-empty", "empty-trash"}:
@@ -191,6 +225,30 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
   if name == "uwsm" and args[:1] == ["stop"]:
     return Action("logout")
   if name in {"systemctl", "loginctl"}:
+    end_options = args.index("--") if "--" in args else len(args)
+    operands = []
+    when = None
+    dry_run = False
+    option_values = iter(args[:end_options])
+    for arg in option_values:
+      if arg in {"-h", "--help", "--version"}:
+        return None
+      if arg == "--dry-run":
+        dry_run = True
+      elif arg == "--when":
+        when = next(option_values, None)
+      elif arg.startswith("--when="):
+        when = arg.removeprefix("--when=")
+      elif arg in {"--message", "--reboot-argument", "--host", "-H", "--machine", "-M"}:
+        next(option_values, None)
+      elif not arg.startswith("-"):
+        operands.append(arg)
+    operands.extend(args[end_options + 1:])
+    if name == "systemctl" and len(operands) == 1:
+      if operands[0] in {"halt", "poweroff", "reboot"} and when in {"", "cancel", "show"}:
+        return None
+      if operands[0] in {"exit", "halt", "poweroff", "reboot", "suspend", "hibernate"} and dry_run:
+        return None
     for index, arg in enumerate(args):
       if arg in _SESSION_ACTIONS:
         return Action("logout", _operands(args[index + 1:]))
@@ -342,10 +400,11 @@ def display_command(command: str) -> str:
   return "".join(display)
 
 
-def _text(command: str, english: str, *args: str) -> str:
+def _text(invocation: str, english: str, *args: str) -> str:
+  command, key = invocation.split()
   try:
-    value = subprocess.check_output([*command.split(), *args], text=True, timeout=1).strip()
-    if value and value != command.split()[-1]:
+    value = subprocess.check_output([command, key, *args], text=True, timeout=1).strip()
+    if value and value != key:
       return value
   except (OSError, subprocess.SubprocessError):
     pass
@@ -366,11 +425,11 @@ def _spoken_path(path: Path, folder: Path) -> str:
 def _describe(action: Action, directory: str) -> str:
   kind, targets = action.kind, action.targets
   if any(not target.isprintable() for target in targets):
-    return _describe(UNKNOWN, directory)
-  if kind in {"delete", "disk", "format", "overwrite", "findDelete", "gitClean", "gitReset"}:
+    return _text(*_ACTION_TEXT["unknown"])
+  if kind in {"delete", "disk", "overwrite", "findDelete", "gitClean", "gitReset", "format"}:
     folder = Path(directory)
     if any(target.startswith("~") or re.search(r"[$`*?{}\[\]]", target) for target in targets):
-      return _describe(UNKNOWN, directory)
+      return _text(*_ACTION_TEXT["unknown"])
     paths = tuple(folder / path for path in targets)
     if kind == "delete" and len(paths) == 1:
       path = paths[0]
@@ -382,54 +441,27 @@ def _describe(action: Action, directory: str) -> str:
       if len(paths) <= 32 and all(path.is_file() for path in paths):
         return _text("omarchy-i18n voice.confirmDeleteFiles", "delete %1 files in %2", str(len(paths)), _spoken_path(parent, folder))
       return _text("omarchy-i18n voice.confirmDeleteMany", "delete %1 paths in %2", str(len(paths)), _spoken_path(parent, folder))
-    target = _spoken_path(paths[0] if paths else folder, folder)
-    if kind == "findDelete":
-      if len(paths) > 1:
-        return _text("omarchy-i18n voice.confirmFindRoots", "delete matching files across %1 locations", str(len(paths)))
-      return _text("omarchy-i18n voice.confirmFindDelete", "delete matching files in %1", target)
-    if kind == "disk" and len(paths) > 1:
-      return _text("omarchy-i18n voice.confirmManyDisks", "overwrite %1 disk targets", str(len(paths)))
-    if kind == "disk" and len(paths) == 1:
-      return _text("omarchy-i18n voice.confirmDisk", "overwrite the disk %1", target)
-    if kind == "format" and len(paths) == 1 and _device_path(str(paths[0])):
-      return _text("omarchy-i18n voice.confirmFormat", "format the disk %1", target)
-    if kind == "overwrite" and len(paths) > 1:
-      return _text("omarchy-i18n voice.confirmManyOverwrites", "overwrite %1 targets", str(len(paths)))
-    if kind == "overwrite" and len(paths) == 1:
-      return _text("omarchy-i18n voice.confirmOverwrite", "overwrite %1", target)
-    if kind == "gitClean":
-      return _text("omarchy-i18n voice.confirmGitClean", "delete untracked files with Git clean in %1", target)
-    if kind == "gitReset":
-      return _text("omarchy-i18n voice.confirmGitReset", "discard changes with Git reset in %1", target)
+    if len(paths) > 1 and kind in _MULTIPLE_PATH_ACTIONS:
+      return _text(*_MULTIPLE_PATH_ACTIONS[kind], str(len(paths)))
+    if kind in {"findDelete", "gitClean", "gitReset"} or (
+      len(paths) == 1 and (kind != "format" or _device_path(str(paths[0])))
+    ):
+      return _text(*_ACTION_TEXT[kind], _spoken_path(paths[0] if paths else folder, folder))
+    return _text(*_ACTION_TEXT["unknown"])
   if kind == "package":
     if len(targets) > 1:
       return _text("omarchy-i18n voice.confirmPackages", "remove %1 packages", str(len(targets)))
     if targets:
       return _text("omarchy-i18n voice.confirmPackage", "remove the package %1", targets[0])
-  if kind == "trash":
-    return _text("omarchy-i18n voice.confirmTrash", "empty the trash")
-  if kind == "shutdown":
-    return _text("omarchy-i18n voice.confirmShutdown", "shut down")
-  if kind == "logout":
-    if len(targets) == 1:
-      return _text("omarchy-i18n voice.confirmEndSession", "end the session for %1", targets[0])
-    if not targets:
-      return _text("omarchy-i18n voice.confirmLogout", "log out")
-  if kind == "reboot":
-    return _text("omarchy-i18n voice.confirmReboot", "reboot")
-  if kind == "firmware":
-    return _text("omarchy-i18n voice.confirmFirmware", "reboot into firmware setup")
-  if kind == "suspend":
-    return _text("omarchy-i18n voice.confirmSuspend", "suspend the computer")
-  if kind == "hibernate":
-    return _text("omarchy-i18n voice.confirmHibernate", "hibernate the computer")
-  return _text("omarchy-i18n voice.confirmUnknown", "run this command")
+  if kind == "logout" and len(targets) == 1:
+    return _text("omarchy-i18n voice.confirmEndSession", "end the session for %1", targets[0])
+  return _text(*_ACTION_TEXT.get(kind if not targets else "unknown", _ACTION_TEXT["unknown"]))
 
 
 def question(command: str, directory: str) -> str:
   action = _describe(classify(command) or UNKNOWN, directory)
   if len(action) > 160 or not action.isprintable():
-    action = _describe(UNKNOWN, directory)
+    action = _text(*_ACTION_TEXT["unknown"])
   return _text("omarchy-i18n voice.confirmQuestion", "Are you sure you want to %1? Say yes to proceed.", action)
 
 

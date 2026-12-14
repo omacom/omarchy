@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from contextlib import ExitStack, suppress
+from contextlib import suppress
 from datetime import datetime
 import difflib
 import http.client
@@ -1495,6 +1495,9 @@ class _ClaudeGuardUnavailable(Exception):
   pass
 
 
+_CLAUDE_INTERRUPTED = "Claude's reply was interrupted."
+
+
 def _guarded_claude_reply(
   proc: subprocess.Popen, prompt: str, cancelled: Callable[[], bool], on_tool: Callable[[], None],
 ) -> Iterator[str | destructive.Confirmation]:
@@ -1569,7 +1572,7 @@ def _guarded_claude_reply(
           yield f" {reason}" if streamed else reason
           return
       elif event.get("type") == "result":
-        if event.get("subtype") == "success" and isinstance(event.get("result"), str):
+        if event.get("subtype") == "success" and not event.get("is_error") and isinstance(event.get("result"), str):
           if not streamed and event["result"]:
             yield event["result"]
           return
@@ -1587,7 +1590,7 @@ def _guarded_claude_reply(
     return
   if not initialized:
     raise _ClaudeGuardUnavailable
-  yield f" {destructive.UNAVAILABLE}" if streamed else destructive.UNAVAILABLE
+  yield f" {_CLAUDE_INTERRUPTED}" if streamed else _CLAUDE_INTERRUPTED
 
 
 class DefaultAgentBrain:
@@ -1655,28 +1658,27 @@ class DefaultAgentBrain:
     image_jpeg: bytes | None = None,
     on_answer: Callable[[], None] | None = None,
   ) -> Iterator[str | destructive.Confirmation]:
-    with ExitStack() as cleanup:
-      guarded = self.agent_id == "claude" and self.allow_desktop_actions and self.confirm_destructive_actions
-      sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
-      if guarded:
-        sys_prompt += " If a tool refuses a command, report it without trying another way."
-      if self.agent_id == "codex" and self.allow_desktop_actions and self.confirm_destructive_actions:
-        sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
-      lines = [""]
-      for turn in history[-6:]:
-        role = "User" if turn.get("role") == "user" else "Assistant"
-        lines.append(f"{role}: {turn.get('content', '')}")
-      temp_img = None
+    guarded = self.agent_id == "claude" and self.allow_desktop_actions and self.confirm_destructive_actions
+    sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
+    if guarded:
+      sys_prompt += " If a tool refuses a command, report it without trying another way."
+    if self.agent_id == "codex" and self.allow_desktop_actions and self.confirm_destructive_actions:
+      sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
+    lines = [sys_prompt, ""]
+    for turn in history[-6:]:
+      role = "User" if turn.get("role") == "user" else "Assistant"
+      lines.append(f"{role}: {turn.get('content', '')}")
+    temp_img = None
+    try:
       if image_jpeg and self.allow_desktop_actions:
         fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
         temp_img = Path(tmp_name)
-        cleanup.callback(temp_img.unlink, missing_ok=True)
         with os.fdopen(fd, "wb") as image:
           image.write(image_jpeg)
         user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
       lines.append(f"User: {user_text}")
 
-      prompt = "\n".join([sys_prompt, *lines])
+      prompt = "\n".join(lines)
       cmd = self._build_command(temp_img, guarded=guarded)
       if cmd is None:
         if on_answer:
@@ -1691,17 +1693,21 @@ class DefaultAgentBrain:
       except _ClaudeGuardUnavailable:
         if cancel_check and cancel_check():
           return
-        prompt = "\n".join([AGENT_READONLY_SYSTEM_PROMPT, *lines])
+        lines[0] = AGENT_READONLY_SYSTEM_PROMPT
+        prompt = "\n".join(lines)
         cmd = self._build_command(temp_img, read_only=True)
         if cmd is None:
           if on_answer:
             raise BrainUnavailable("The subscription agent is unavailable.") from None
-          yield destructive.UNAVAILABLE
+          yield _CLAUDE_INTERRUPTED
           return
         if not self._claude_read_only_notified:
           self._claude_read_only_notified = True
           yield "Claude is in read-only mode. Voice commands with confirmation require Claude Code 2.1.317 or newer. "
         yield from self._stream_command(cmd, cancel_check, False, prompt, on_answer)
+    finally:
+      if temp_img is not None:
+        temp_img.unlink(missing_ok=True)
 
   def _stream_command(
     self, cmd: list[str], cancel_check: Callable[[], bool] | None, guarded: bool, prompt: str,
