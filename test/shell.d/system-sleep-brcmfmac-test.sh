@@ -16,13 +16,13 @@ cat >"$test_tmp/bin/modprobe" <<'SH'
 echo "$*" >>"$MODPROBE_LOG"
 if [[ $1 == -r ]]; then
   [[ -z ${MODPROBE_FAIL:-} ]] || exit 1
-  [[ -z ${MODPROBE_PARTIAL:-} ]] || { rmdir "$WCC"; rm -f "$CHIP/driver"; exit 1; }
-  [[ -n ${MODPROBE_KEEP:-} ]] || { rmdir "$WCC" "$MODULE"; rm -f "$CHIP/driver"; }
+  [[ -z ${MODPROBE_PARTIAL:-} ]] || { rmdir "$WCC"; rm -rf "$CHIP/driver" "$CHIP/net"; exit 1; }
+  [[ -n ${MODPROBE_KEEP:-} ]] || { rmdir "$WCC" "$MODULE"; rm -rf "$CHIP/driver" "$CHIP/net"; }
   exit 0
 fi
 [[ -z ${MODPROBE_LOAD_FAIL:-} ]] || exit 1
 if [[ $1 == brcmfmac_wcc ]]; then mkdir -p "$MODULE" "$WCC"
-elif [[ ! -d $MODULE ]]; then mkdir -p "$MODULE" "$WCC"; touch "$CHIP/driver"; fi
+elif [[ ! -d $MODULE ]]; then mkdir -p "$MODULE" "$WCC"; touch "$CHIP/driver"; [[ -n ${FIRMWARE_FAILS:-} ]] || mkdir -p "$CHIP/net/wlan0"; fi
 SH
 cat >"$test_tmp/bin/loginctl" <<'SH'
 #!/bin/bash
@@ -40,10 +40,12 @@ printf '%s|%s|%s\n' "$2" "$3" "$OMARCHY_PATH" >>"$NOTIFY_LOG"
 SH
 chmod +x "$test_tmp/bin/modprobe" "$test_tmp/bin/loginctl" "$test_tmp/bin/runuser" "$test_tmp/bin/omarchy-notification-send"
 
-# The kernel binds a chip written to drivers_probe while the hook waits, unless PROBE_FAILS has its firmware fail.
+# The kernel binds a chip written to drivers_probe while the hook waits, unless PROBE_FAILS has the probe fail.
 cat >"$test_tmp/bin/sleep" <<'SH'
 #!/bin/bash
-[[ -n ${PROBE_FAILS:-} ]] || ! grep -qx 0000:03:00.0 "$PROBED" 2>/dev/null || touch "$CHIP/driver"
+# FIRMWARE_FAILS has the chip bind without its firmware ever bringing up an interface.
+[[ -z ${PROBE_FAILS:-}${FIRMWARE_FAILS:-} ]] || exit 0
+! grep -qx 0000:03:00.0 "$PROBED" 2>/dev/null || { touch "$CHIP/driver"; mkdir -p "$CHIP/net/wlan0"; }
 SH
 chmod +x "$test_tmp/bin/sleep"
 
@@ -66,8 +68,8 @@ sleep_hook pre && sleep_hook post || fail "a sleep with the driver not loaded su
 pass "a driver unloaded on purpose stays out after the sleep"
 
 chip="$test_tmp/pci/0000:03:00.0"
-loaded() { [[ -d $test_tmp/module && -d $test_tmp/wcc && -e $chip/driver ]]; }
-mkdir -p "$test_tmp/module" "$test_tmp/wcc"; touch "$chip/driver"
+loaded() { [[ -d $test_tmp/module && -d $test_tmp/wcc && -e $chip/driver && -d $chip/net/wlan0 ]]; }
+mkdir -p "$test_tmp/module" "$test_tmp/wcc" "$chip/net/wlan0"; touch "$chip/driver"
 sleep_hook pre || fail "a loaded driver is unloaded before the sleep"
 [[ ! -d $test_tmp/module && ! -d $test_tmp/wcc ]] || fail "a loaded driver is gone for the sleep"
 sleep_hook post
@@ -116,6 +118,13 @@ sleep_hook pre || fail "a sleep with the driver still out goes ahead"
 sleep_hook post
 loaded && [[ ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "the next sleep's post loads what the last one could not"
 pass "a driver a post could not load comes back after the next sleep"
+
+sleep_hook pre || fail "a loaded driver is unloaded before the sleep"
+FIRMWARE_FAILS=1 sleep_hook post 2>/dev/null
+[[ -e $chip/driver && -e $test_tmp/run/brcmfmac.unloaded ]] || fail "a chip whose firmware never comes up is not taken for Wi-Fi back"
+sleep_hook pre && sleep_hook post
+loaded && [[ ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "the next sleep brings back a chip whose firmware failed"
+pass "a chip bound but without its interface is not taken for Wi-Fi back"
 
 : >"$test_tmp/modprobe.log"
 if MODPROBE_KEEP=1 sleep_hook pre 2>/dev/null; then

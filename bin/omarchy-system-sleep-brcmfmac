@@ -36,26 +36,31 @@ notify_cancelled() {
 
 # The core loads the vendor module as it probes the chip, but a core that stayed loaded while brcmfmac_wcc went
 # leaves the chip unbound, so the vendor module is loaded by name and the chip probed again.
-unbound_chips() {
+# Each BCM43602 that is <unbound|down>: without a driver, or with one whose firmware has not brought up its interface.
+chips() {
   local device
   for device in "$pci"/*; do
-    [[ $(<"$device/vendor") == 0x14e4 && $(<"$device/device") == 0x43ba && ! -e $device/driver ]] 2>/dev/null &&
+    [[ $(<"$device/vendor") == 0x14e4 && $(<"$device/device") == 0x43ba ]] 2>/dev/null || continue
+    if [[ ! -e $device/driver ]]; then
       echo "${device##*/}"
+    elif [[ $1 == down ]] && ! compgen -G "$device/net/*" >/dev/null; then
+      echo "${device##*/}"
+    fi
   done
 }
 
-# Back means the chip has its driver again, not just that the modules are loaded.
+# Back means the chip's interface is up again, not just that the modules are loaded.
 restore_driver() {
   local chip _
   modprobe brcmfmac && modprobe brcmfmac_wcc || return 1
-  for chip in $(unbound_chips); do
+  for chip in $(chips unbound); do
     echo "$chip" >"$pci_probe" 2>/dev/null
   done
   for _ in $(seq "$probe_wait"); do
-    [[ -z $(unbound_chips) ]] && break
+    [[ -z $(chips down) ]] && break
     sleep 1
   done
-  [[ -d $module && -d $vendor_module && -z $(unbound_chips) ]]
+  [[ -d $module && -d $vendor_module && -z $(chips down) ]]
 }
 
 cancel_sleep() {
