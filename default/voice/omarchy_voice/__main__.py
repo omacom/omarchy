@@ -18,8 +18,11 @@ from .engine import (
   run_say,
   save_brain_preference,
   save_effect_preference,
+  save_voice_language,
   save_voice_preference,
+  voice_language,
 )
+from .language import phrase
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,6 +42,9 @@ def main(argv: list[str] | None = None) -> int:
   p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
+  p_language = sub.add_parser("language", help="Show or set the speech language")
+  p_language.add_argument("code", nargs="?", help="Language code or auto to follow Omarchy")
+
   p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
   p_brain.add_argument("choice", nargs="*", help="local, agent <cli> [model], api <provider> <model>, or key <provider>")
   brain_mode = p_brain.add_mutually_exclusive_group()
@@ -53,6 +59,14 @@ def main(argv: list[str] | None = None) -> int:
   p_doc.add_argument("--json", action="store_true", dest="as_json")
 
   args = parser.parse_args(argv)
+
+  if args.cmd == "language":
+    try:
+      print(save_voice_language(args.code) if args.code else voice_language())
+    except ValueError as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 2
+    return 0
 
   if args.cmd == "doctor":
     report = collect_doctor_report()
@@ -91,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Voice set to: {chosen}")
     if args.preview:
       try:
-        run_say(f"Hi, I'm Omarchy using the {chosen} voice.", voice=chosen)
+        run_say(phrase(voice_language(), "voiceSample", chosen), voice=chosen)
       except Exception:
         pass
     return 0

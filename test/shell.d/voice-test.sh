@@ -2180,7 +2180,7 @@ for partial in ("Set volume to 50.", "Partial."):
     patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice),
     patch("omarchy_voice.engine.is_session_locked", return_value=False),
     patch("omarchy_voice.brain.execute_desktop_tool", return_value="Volume set to 50%.") as action,
-    patch.object(crowded_client, "transcribe", return_value="Set volume to 50."),
+    patch.object(crowded_client, "transcribe_with_language", return_value=("Set volume to 50.", "")),
   ):
     preview = preview_eng._start_preview(quiet)
     try:
@@ -2248,6 +2248,19 @@ doctor_ready=$(PATH="$TMP_ROOT/models-bin:$PATH" "$ROOT/bin/omarchy-voice" docto
 jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "active" and .speech_ready == true and .brain_ready == true' >/dev/null <<<"$doctor_ready" ||
   fail "unexpected doctor json with active voice model: $doctor_ready"
 pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice and brain models"
+
+printf 'da\n' >"$HOME/.config/omarchy/language"
+[[ $("$ROOT/bin/omarchy-voice" language) == "da" ]] || fail "Voice did not follow the Danish desktop locale"
+doctor_fallback=$(PATH="$TMP_ROOT/models-bin:$PATH" "$ROOT/bin/omarchy-voice" doctor --json)
+jq -e '.language == "en" and .voice_model.recipe == "parakeet-kokoro-voice"' >/dev/null <<<"$doctor_fallback" ||
+  fail "Voice did not keep the installed English model available"
+"$ROOT/bin/omarchy-voice" language da
+[[ $("$ROOT/bin/omarchy-voice" language) == "da" ]] || fail "Voice did not save the explicit Danish preference"
+if "$ROOT/bin/omarchy-voice" language xx; then
+  fail "Voice accepted an unknown language"
+fi
+"$ROOT/bin/omarchy-voice" language auto
+pass "Omarchy Voice follows the desktop language with an English fallback and saves an explicit override"
 
 [[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku
