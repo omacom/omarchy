@@ -20,7 +20,9 @@ notify_cancelled() {
   local uid user home
   while read -r uid user; do
     home=$(getent passwd "$user" | cut -d: -f6)
-    runuser -u "$user" -- env -u XDG_CONFIG_HOME HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
+    # A system service has no OMARCHY_PATH, and nothing of root's may choose the language for them.
+    runuser -u "$user" -- env -u XDG_CONFIG_HOME -u OMARCHY_LANGUAGE_FILE OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}" \
+      HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
       DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
       bash -c 'omarchy-notification-send -u critical "$(omarchy-i18n hibernate.wifiCancelledTitle)" "$(omarchy-i18n hibernate.wifiCancelledBody)"' \
       >/dev/null 2>&1 || true
