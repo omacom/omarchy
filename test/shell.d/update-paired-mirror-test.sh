@@ -180,16 +180,30 @@ set -e
 [[ $output == *"sudo omarchy refresh pacman rc"* ]] || fail "repair names the machine's own channel"
 pass "repair names the rc channel, not the platform default"
 
-write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
+# The pacman-conf authority path: a conf pacman-conf can fully resolve
+# (Architecture set, includes resolvable), foreign repo first.
 write_mirrorlist 'https://stable-mirror.omarchy.org/$repo/os/$arch'
-printf '[cachyos-extra-znver4]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n' >"$target_etc/pacman.conf"
+printf 'Server = https://example.com/$repo/os/$arch\n' >"$target_etc/pacman.d/cachyos-mirrorlist"
+printf '[options]\nArchitecture = auto\n\n[cachyos-extra-znver4]\nInclude = %s\n\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\nInclude = %s\n' \
+  "$target_etc/pacman.d/cachyos-mirrorlist" "$target_etc/pacman.d/mirrorlist" >"$target_etc/pacman.conf"
 set +e
 output=$(run_helper 2>&1)
 status=$?
 set -e
 (( status == 0 )) || fail "a foreign repository ahead of [omarchy] warns instead of failing"
-[[ $output == *"[cachyos-extra-znver4]"* ]] || fail "warning names the foreign repository"
+[[ $output == *"[cachyos-extra-znver4]"* ]] || fail "warning names the foreign repository (pacman-conf path)"
 pass "foreign repository ahead of [omarchy] warns but passes"
+
+# Same warning through the awk fallback: an include pacman-conf cannot resolve
+# makes it fail, and the text scan must still name the repository.
+printf '[cachyos-extra-znver4]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n' >"$target_etc/pacman.conf"
+set +e
+output=$(run_helper 2>&1)
+status=$?
+set -e
+(( status == 0 )) || fail "the awk fallback still passes the pairing check"
+[[ $output == *"[cachyos-extra-znver4]"* ]] || fail "warning names the foreign repository (awk fallback)"
+pass "unresolvable config falls back to the text scan and still warns"
 write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
 
 OMARCHY_UPDATE_FORCE=1 run_helper >/dev/null

@@ -38,9 +38,18 @@ esac
 # channel's own (the cachyos-extra case in #22172). The templates put [omarchy]
 # first; anything else there is a decision this machine's owner made, so this
 # warns instead of failing -- paired mirrors cannot fix such a layout.
-foreign_repo=$(awk '/^[[:space:]]*\[/ { gsub(/[][]/, ""); if ($0 != "options") { print; exit } }' /etc/pacman.conf 2>/dev/null || true)
-if [[ -n $foreign_repo && $foreign_repo != omarchy ]]; then
-  omarchy-i18n update.foreignRepoFirst "$foreign_repo" >&2 || true
+#
+# pacman-conf is the authority on repository order (the legacy-mac check reads
+# it the same way): it resolves Includes and #[not] directives that a raw text
+# scan cannot. It fails on unresolvable includes or a missing Architecture,
+# which is what the awk text scan below is the fallback for.
+first_repo=""
+first_repo=$(pacman-conf --config /etc/pacman.conf --repo-list 2>/dev/null | head -1 || true)
+if [[ -z $first_repo ]]; then
+  first_repo=$(awk '/^[[:space:]]*\[/ { gsub(/[][]/, ""); if ($0 != "options") { print; exit } }' /etc/pacman.conf 2>/dev/null || true)
+fi
+if [[ -n $first_repo && $first_repo != "omarchy" ]]; then
+  omarchy-i18n update.foreignRepoFirst "$first_repo" >&2 || true
 fi
 
 # The repair line names the machine's own channel: a bare 'omarchy refresh
@@ -49,18 +58,18 @@ fi
 # paired=0 only ever happens with a known channel, so $pkgs is always real here.
 
 paired=1
-if [[ $pkgs == stable || $pkgs == rc ]]; then
+if [[ $pkgs == "stable" || $pkgs == "rc" ]]; then
   # These repositories are built against the Arch snapshot the channel's own
   # mirror serves. Any other Arch mirror drifts ahead of that snapshot, and a
   # library soname bump there then leaves the combined transaction without a
   # satisfying dependency set. Fail here, where the repair can be named.
-  if [[ $mirror != "$pkgs" ]]; then
+  if [[ $mirror != $pkgs ]]; then
     paired=0
   fi
-elif [[ $pkgs == edge ]]; then
+elif [[ $pkgs == "edge" ]]; then
   # Edge's mirror tracks live Arch hourly, so rolling mirrors stay close enough.
   # Serving a stable or rc snapshot instead is the one pairing that breaks it.
-  if [[ $mirror == stable || $mirror == rc ]]; then
+  if [[ $mirror == "stable" || $mirror == "rc" ]]; then
     paired=0
   fi
 fi
