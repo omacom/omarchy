@@ -592,6 +592,7 @@ except ComputerError as e:
 hypr.windows = lambda: []
 assert workspace._running(os.path.basename(os.readlink("/proc/self/exe")))["title"] == "running without a window"
 assert workspace._running("no-such-program-anywhere") is None
+assert workspace._running("python3") is None or workspace._running("python3")["title"] != "running without a window"
 dispatched.clear()
 
 # ask --wait counts only a showing that starts after the ask, then its hiding.
@@ -631,9 +632,18 @@ for f in a11y._refs_file("0xf"), a11y._refs_file("0xd"), a11y._refs_file():
   f.unlink(missing_ok=True)
 a11y.Target = real_target
 
-# A pointer fallback looks once more just before clicking: a window put away after taking focus is not clicked.
-shown_w = win("0xf", workspace="special:agent", visible=True, focused=True)
-looks = iter([[shown_w], [win("0xf", workspace="special:agent", visible=False)]])
+# Nothing on the agent's workspace is clicked, even while it is shown.
+hypr.covering, hypr.focus = lambda *a, **k: None, lambda w: None
+agent_click = fake_target(Tree("frame", "Fake"))
+agent_click.window = win("0xf", workspace="special:agent", visible=True, focused=True)
+try:
+  a11y._pointer_click(agent_click, {"name": "Go", "center": {"x": 50, "y": 50}}, "has no action")
+  raise AssertionError("a click on the agent's workspace should be refused")
+except ComputerError as e:
+  assert "where nothing is clicked" in str(e)
+# A pointer fallback looks once more just before clicking: a window gone from the screen is not clicked.
+shown_w = win("0xf", workspace=1, visible=True, focused=True)
+looks = iter([[shown_w], [win("0xf", workspace=1, visible=False)]])
 hypr.windows = lambda: next(looks)
 real_covering, real_focus, real_click = hypr.covering, hypr.focus, a11y.pointer.click
 hypr.covering, hypr.focus = lambda *a, **k: None, lambda w: None

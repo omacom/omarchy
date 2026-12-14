@@ -767,9 +767,11 @@ def _on_screen(target: Target, element: dict) -> bool:
 
 def _pointer_click(target: Target, element: dict, why: str) -> None:
   """Click the element's center as a person would, only once its window has focus and nothing covers it."""
+  if target.window.get("workspace") == hypr.AGENT_WORKSPACE:
+    # The person may be looking at it, or put it away mid-click: nothing on the agent's workspace is clicked.
+    raise ComputerError(f'"{element["name"]}" {why}, and it is on the agent\'s workspace, where nothing is clicked')
   if not _on_screen(target, element):
-    where = " on the agent's hidden workspace, where nothing is clicked" if target.window.get("workspace") == hypr.AGENT_WORKSPACE else ""
-    raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click{where}')
+    raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
   x, y = element["center"]["x"], element["center"]["y"]
   for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
     above = hypr.covering(target.window, x, y, raised=True)

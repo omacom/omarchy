@@ -12,6 +12,7 @@ from . import hypr
 from .errors import ComputerError, Usage
 
 NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
+INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
 CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
 # A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
 CHROMIUM_FLAGS = ["--force-renderer-accessibility", "--disable-renderer-backgrounding",
@@ -69,13 +70,16 @@ def _running(program: str) -> dict | None:
   program. A launcher that hands over to a differently named program cannot be told."""
   path = shutil.which(program)
   wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
-  runs = lambda pid: (lambda exe: exe in wanted or os.path.basename(exe) in wanted)(os.readlink(f"/proc/{pid}/exe"))
+  runs = lambda pid: (lambda exe: exe in wanted or os.path.basename(exe) in wanted)(
+    os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)"))  # a program upgraded under a running copy
   for w in hypr.windows():
     try:
       if runs(w.get("pid")):
         return w
     except (OSError, TypeError):
       continue
+  if os.path.basename(program) in INTERPRETERS:
+    return None  # many unrelated scripts run on one interpreter, none of them a copy of this one
   for entry in os.scandir("/proc"):
     try:
       if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and runs(entry.name):
