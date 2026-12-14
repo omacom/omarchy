@@ -106,21 +106,25 @@ export function pacingWaitMs(buckets: RateLimitBucket[], stateAtMs: number, nowM
   return Math.max(0, stateAtMs + bucket.resetSeconds * 1000 + SAFETY_MARGIN_MS - nowMs);
 }
 
-// Waits for the queue without outliving the caller: an aborted signal rejects
-// the wait immediately instead of queueing behind a slow request.
-function waitForQueue(chain: Promise<unknown>, signal?: AbortSignal): Promise<void> {
-  if (!signal) return chain.then(() => undefined);
+// Settles like work but rejects as soon as the signal fires, so an abandoned
+// caller returns its error promptly. The underlying work keeps its place in
+// the queue either way.
+function raceAbort(work: Promise<Response>, signal?: AbortSignal): Promise<Response> {
+  if (!signal) return work;
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(signal.reason ?? new Error("aborted"));
+    const onAbort = () => {
+      work.catch(() => undefined);
+      reject(signal.reason ?? new Error("aborted"));
+    };
     signal.addEventListener("abort", onAbort, { once: true });
-    chain.then(
-      () => {
+    work.then(
+      (value) => {
         signal.removeEventListener("abort", onAbort);
-        resolve();
+        resolve(value);
       },
-      () => {
+      (err) => {
         signal.removeEventListener("abort", onAbort);
-        resolve();
+        reject(err);
       },
     );
   });
@@ -133,8 +137,10 @@ function waitForQueue(chain: Promise<unknown>, signal?: AbortSignal): Promise<vo
 async function runPaced(key: string, request: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
   const entry = searchQueues.get(key) ?? { chain: Promise.resolve(), buckets: [], stateAtMs: 0 };
   searchQueues.set(key, entry);
-  const task = (async () => {
-    await waitForQueue(entry.chain, signal);
+  // The queue link waits for the full preceding task, even one whose caller
+  // abandoned it, so a later search never starts alongside an in-flight one.
+  const work = (async () => {
+    await entry.chain;
     if (signal?.aborted) throw signal.reason ?? new Error("aborted");
     const waitMs = pacingWaitMs(entry.buckets, entry.stateAtMs, Date.now());
     if (waitMs > 0) await sleep(waitMs, signal);
@@ -143,8 +149,8 @@ async function runPaced(key: string, request: () => Promise<Response>, signal?: 
     entry.stateAtMs = Date.now();
     return response;
   })();
-  entry.chain = task.catch(() => undefined);
-  return task;
+  entry.chain = work.catch(() => undefined);
+  return raceAbort(work, signal);
 }
 
 function errorBodyCode(body: string): string | null {
