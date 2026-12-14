@@ -72,7 +72,8 @@ import sys
 import threading
 import time
 
-from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+import omarchy_voice.audio as voice_audio
+from omarchy_voice.audio import AudioCapture, AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   DefaultAgentBrain,
   LocalModelBrain,
@@ -955,6 +956,162 @@ assert ["pactl", "set-sink-input-volume", "999", "12%"] in duck_cmds
 assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
+
+# --- AudioDucker & AudioCapture: no orphan pactl on start/stop race, SIGKILL reaps zombie, pipe FDs closed ---
+import signal as _signal
+
+audio_bin = tmp / "audio-bin"
+audio_bin.mkdir(parents=True, exist_ok=True)
+fake_pactl_bin = audio_bin / "pactl"
+fake_pactl_bin.write_text(
+  "#!/usr/bin/python3\n"
+  "import os, pathlib, signal, time\n"
+  "if os.environ.get('TEST_PACTL_IGNORE_TERM') == '1':\n"
+  "  signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+  "marker = os.environ.get('TEST_PACTL_READY')\n"
+  "if marker:\n"
+  "  pathlib.Path(marker).write_text('ready\\n')\n"
+  "time.sleep(30)\n",
+  encoding="utf-8",
+)
+fake_pactl_bin.chmod(0o755)
+
+fake_pw_record = audio_bin / "pw-record"
+fake_pw_record.write_text(
+  "#!/usr/bin/python3\n"
+  "import os, sys, time\n"
+  "sys.stdout.buffer.write(b'\\x01\\x00' * 16)\n"
+  "sys.stdout.buffer.flush()\n"
+  "if os.environ.get('TEST_PW_STREAM') == '1':\n"
+  "  time.sleep(30)\n",
+  encoding="utf-8",
+)
+fake_pw_record.chmod(0o755)
+
+old_audio_path = os.environ.get("PATH", "")
+orig_audio_popen = voice_audio.subprocess.Popen
+os.environ["PATH"] = f"{audio_bin}:{old_audio_path}"
+spawned_audio_procs = []
+try:
+  # 1. stop() racing before _watch_loop stores _sub_proc must not orphan pactl or leak stdout FD.
+  race_spawned = threading.Event()
+  race_release = threading.Event()
+  race_procs = []
+
+  def race_popen(*args, **kwargs):
+    p = orig_audio_popen(*args, **kwargs)
+    race_procs.append(p)
+    spawned_audio_procs.append(p)
+    race_spawned.set()
+    race_release.wait(timeout=5.0)
+    return p
+
+  voice_audio.subprocess.Popen = race_popen
+  r_ducker = AudioDucker(state_dir=tmp / "duck-race", runner=fake_pactl, watch_new=True)
+  r_ducker.start()
+  assert race_spawned.wait(timeout=5.0), "watcher never spawned pactl"
+  watcher_t = r_ducker._sub_thread
+  stop_t = threading.Thread(target=r_ducker.stop, daemon=True)
+  stop_t.start()
+  assert r_ducker._stop_ev.wait(timeout=5.0), "stop() never set _stop_ev"
+  race_release.set()
+  stop_t.join(timeout=5.0)
+  assert not stop_t.is_alive(), "ducker.stop() hung during start/stop race"
+  assert len(race_procs) == 1
+  assert race_procs[0].poll() is not None, "start/stop race orphaned pactl subscribe"
+  assert race_procs[0].stdout is not None and race_procs[0].stdout.closed, "ducker leaked pactl stdout FD on race"
+  assert watcher_t is None or not watcher_t.is_alive(), "watcher thread stayed alive after stop()"
+
+  # A stopped watcher may still be starting when the ducker starts again.
+  race_procs.clear()
+  race_spawned.clear()
+  race_release.clear()
+  r_ducker.start()
+  stale_watcher = r_ducker._sub_thread
+  assert race_spawned.wait(timeout=5.0), "watcher never started the delayed subscription"
+  r_ducker.stop()
+  r_ducker.start()
+  race_release.set()
+  stale_watcher.join(timeout=5.0)
+  assert not stale_watcher.is_alive(), "ducker restart revived the stopped watcher"
+  assert race_procs[0].returncode is not None, "ducker restart orphaned the stopped subscription"
+  r_ducker.stop()
+
+  # 2. SIGTERM-ignoring pactl must be SIGKILLed, reaped (no zombie), and have stdout closed.
+  ign_ready = tmp / "pactl-ign-ready"
+  ign_procs = []
+
+  def track_popen(*args, **kwargs):
+    p = orig_audio_popen(*args, **kwargs)
+    ign_procs.append(p)
+    spawned_audio_procs.append(p)
+    return p
+
+  voice_audio.subprocess.Popen = track_popen
+  os.environ["TEST_PACTL_IGNORE_TERM"] = "1"
+  os.environ["TEST_PACTL_READY"] = str(ign_ready)
+  k_ducker = AudioDucker(state_dir=tmp / "duck-kill", runner=fake_pactl, watch_new=True)
+  k_ducker.start()
+  deadline = time.monotonic() + 5.0
+  while (not ign_ready.exists() or k_ducker._sub_proc is None) and time.monotonic() < deadline:
+    time.sleep(0.01)
+  assert ign_ready.exists() and k_ducker._sub_proc is not None, "SIGTERM-ignoring pactl never became ready"
+  k_ducker.stop()
+  assert len(ign_procs) == 1
+  assert ign_procs[0].returncode == -_signal.SIGKILL, f"expected reaped SIGKILL, got {ign_procs[0].returncode!r}"
+  assert ign_procs[0].stdout is not None and ign_procs[0].stdout.closed, "ducker leaked pactl stdout FD after SIGKILL"
+  os.environ.pop("TEST_PACTL_IGNORE_TERM", None)
+  os.environ.pop("TEST_PACTL_READY", None)
+
+  # 3. AudioCapture closes stdout FD on EOF and on stop(), and skips spawn if already stopped.
+  cap_procs = []
+
+  def cap_popen(*args, **kwargs):
+    p = orig_audio_popen(*args, **kwargs)
+    cap_procs.append(p)
+    spawned_audio_procs.append(p)
+    return p
+
+  voice_audio.subprocess.Popen = cap_popen
+  cap_eof = AudioCapture(sample_rate=16000, frame_samples=8)
+  got_frames = list(cap_eof.frames())
+  assert len(got_frames) == 2 and all(len(f) == 16 for f in got_frames)
+  assert len(cap_procs) == 1 and cap_procs[0].returncode is not None, "AudioCapture did not reap pw-record at EOF"
+  assert cap_procs[0].stdout is not None and cap_procs[0].stdout.closed, "AudioCapture leaked stdout FD on EOF"
+  assert list(cap_eof.frames()) == [] and len(cap_procs) == 1, "AudioCapture restarted after EOF"
+
+  os.environ["TEST_PW_STREAM"] = "1"
+  cap_stop = AudioCapture(sample_rate=16000, frame_samples=8)
+  gen = cap_stop.frames()
+  first_frame = next(gen)
+  assert len(first_frame) == 16
+  cap_stop.stop()
+  assert len(cap_procs) == 2 and cap_procs[1].poll() is not None, "AudioCapture.stop() did not reap pw-record"
+  assert cap_procs[1].stdout is not None and cap_procs[1].stdout.closed, "AudioCapture.stop() leaked stdout FD"
+  assert list(gen) == []
+  os.environ.pop("TEST_PW_STREAM", None)
+
+  cap_prestopped = AudioCapture(sample_rate=16000, frame_samples=8)
+  cap_prestopped.request_stop()
+  assert list(cap_prestopped.frames()) == [] and len(cap_procs) == 2, "pre-stopped AudioCapture spawned pw-record"
+finally:
+  voice_audio.subprocess.Popen = orig_audio_popen
+  os.environ["PATH"] = old_audio_path
+  os.environ.pop("TEST_PACTL_IGNORE_TERM", None)
+  os.environ.pop("TEST_PACTL_READY", None)
+  os.environ.pop("TEST_PW_STREAM", None)
+  for _p in spawned_audio_procs:
+    if _p.poll() is None:
+      try:
+        _p.kill()
+        _p.wait(timeout=1.0)
+      except Exception:
+        pass
+    if _p.stdout is not None:
+      try:
+        _p.stdout.close()
+      except OSError:
+        pass
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
