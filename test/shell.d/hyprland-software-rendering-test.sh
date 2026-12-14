@@ -299,6 +299,51 @@ expect_config "animations=false blur=false shadow=false" "a CPU session turns of
 expect_config "animations=false blur=false shadow=false" "a CPU session turns off Glassy windows' blur" window-glassy
 pass "a CPU session turns off animations, blur and shadows, Glassy toggles included"
 
+ROOT="$ROOT" TEST_TMP="$test_tmp" python3 -I - <<'PY' || fail "renderer cache hits on matching fingerprint and invalidates on env/driver/package change"
+import importlib.machinery
+import importlib.util
+import os
+
+path = os.environ["ROOT"] + "/bin/omarchy-hw-software-rendering"
+loader = importlib.machinery.SourceFileLoader("hw_software_rendering_cache", path)
+spec = importlib.util.spec_from_loader(loader.name, loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+base = os.path.join(os.environ["TEST_TMP"], "cache-test")
+sysfs = os.path.join(base, "sysfs")
+alpm = os.path.join(base, "alpm")
+os.makedirs(os.path.join(sysfs, "renderD128", "device"), exist_ok=True)
+os.makedirs(os.path.join(alpm, "mesa-26.0.0-1"), exist_ok=True)
+drv_a = os.path.join(base, "drv_aurora")
+drv_b = os.path.join(base, "drv_aurora_g16")
+os.makedirs(drv_a, exist_ok=True)
+os.makedirs(drv_b, exist_ok=True)
+drv_link = os.path.join(sysfs, "renderD128", "device", "driver")
+os.symlink(drv_a, drv_link)
+
+cfile = os.path.join(base, "cache.json")
+k1 = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={})
+mod.write_cached_renderer(cfile, k1, "Apple M2 (G14G B0)")
+assert mod.read_cached_renderer(cfile, k1) == "Apple M2 (G14G B0)"
+
+# Env override must invalidate
+k_sw = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={"LIBGL_ALWAYS_SOFTWARE": "1"})
+assert k_sw != k1 and mod.read_cached_renderer(cfile, k_sw) is None
+
+# Driver binding change must invalidate
+os.unlink(drv_link)
+os.symlink(drv_b, drv_link)
+k_drv = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={})
+assert k_drv != k1 and mod.read_cached_renderer(cfile, k_drv) is None
+
+# Mesa package update must invalidate
+os.makedirs(os.path.join(alpm, "mesa-26.0.1-1"), exist_ok=True)
+k_pkg = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={})
+assert k_pkg != k_drv and mod.read_cached_renderer(cfile, k_pkg) is None
+PY
+pass "renderer cache hits on matching fingerprint and invalidates on env, driver, or package change"
+
 mkdir -p "$test_tmp/home/.local/state/omarchy/toggles"
 touch "$test_tmp/home/.local/state/omarchy/toggles/animations-without-gpu"
 expect_config "animations=true blur=false shadow=false" "Appearance turns animations back on in a CPU session"

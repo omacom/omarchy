@@ -15,12 +15,15 @@ compositor holds open, which makes Mesa pick the same driver Hyprland got.
 
 import ctypes
 import glob
+import hashlib
+import json
 import os
 import re
 import sys
 
 SOFTWARE_RENDERERS = ("llvmpipe", "softpipe", "software rasterizer")
 BUILTIN_CONNECTORS = ("eDP", "LVDS", "DSI")
+CACHE_VERSION = 1
 
 EGL_PLATFORM_GBM_KHR = 0x31D7
 EGL_OPENGL_ES_API = 0x30A0
@@ -199,6 +202,77 @@ def gl_renderer(node):
         os.close(saved_stderr)
 
 
+def _cache_path(environ=os.environ):
+    if environ.get("OMARCHY_HW_RENDERER_NO_CACHE") == "1":
+        return None
+    base = environ.get("XDG_CACHE_HOME")
+    if not base:
+        home = environ.get("HOME")
+        if not home:
+            return None
+        base = os.path.join(home, ".cache")
+    return os.path.join(base, "omarchy", "hw-software-rendering.json")
+
+
+def cache_fingerprint(node, sysfs="/sys/class/drm", alpm_local="/var/lib/pacman/local", environ=os.environ):
+    """Build a cache key that invalidates whenever kernel, DRM driver bindings,
+    Mesa/NVIDIA userspace packages, or GL override environment variables change."""
+    drivers = []
+    for path in sorted(glob.glob(f"{sysfs}/renderD*/device/driver") + glob.glob(f"{sysfs}/card*/device/driver")):
+        try:
+            drivers.append((os.path.basename(os.path.dirname(os.path.dirname(path))), os.path.realpath(path)))
+        except OSError:
+            continue
+
+    pkgs = []
+    for prefix in ("mesa-", "nvidia-utils-", "nvidia-open-", "vulkan-"):
+        for match in sorted(glob.glob(f"{alpm_local}/{prefix}*")):
+            pkgs.append(os.path.basename(match))
+
+    payload = {
+        "v": CACHE_VERSION,
+        "node": node,
+        "release": os.uname().release,
+        "drivers": drivers,
+        "pkgs": pkgs,
+        "env": {
+            "LIBGL_ALWAYS_SOFTWARE": environ.get("LIBGL_ALWAYS_SOFTWARE", ""),
+            "MESA_LOADER_DRIVER_OVERRIDE": environ.get("MESA_LOADER_DRIVER_OVERRIDE", ""),
+            "GALLIUM_DRIVER": environ.get("GALLIUM_DRIVER", ""),
+            "AQ_DRM_DEVICES": environ.get("AQ_DRM_DEVICES", ""),
+            "__GLX_VENDOR_LIBRARY_NAME": environ.get("__GLX_VENDOR_LIBRARY_NAME", ""),
+        },
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def read_cached_renderer(path, key):
+    if not path:
+        return None
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        if data.get("key") == key and isinstance(data.get("renderer"), str) and data["renderer"]:
+            return data["renderer"]
+    except (OSError, ValueError, TypeError):
+        return None
+    return None
+
+
+def write_cached_renderer(path, key, renderer):
+    if not path or not renderer:
+        return
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = f"{path}.{os.getpid()}"
+        with open(tmp, "w") as f:
+            json.dump({"key": key, "renderer": renderer}, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def main(argv):
     if argv not in ([], ["--print"]):
         print("Usage: omarchy-hw-software-rendering [--print]", file=sys.stderr)
@@ -211,11 +285,19 @@ def main(argv):
     if not node:
         return 2
 
-    try:
-        renderer = gl_renderer(node)
-    except (OSError, AttributeError):
-        # A missing library or entry point: no Mesa to ask.
-        renderer = None
+    cpath = _cache_path()
+    ckey = cache_fingerprint(node) if cpath else None
+    renderer = read_cached_renderer(cpath, ckey) if cpath else None
+
+    if not renderer:
+        try:
+            renderer = gl_renderer(node)
+        except (OSError, AttributeError):
+            # A missing library or entry point: no Mesa to ask.
+            renderer = None
+        if renderer and cpath:
+            write_cached_renderer(cpath, ckey, renderer)
+
     if not renderer:
         return 2
 
