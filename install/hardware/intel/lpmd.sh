@@ -23,9 +23,27 @@ if omarchy-hw-intel && omarchy-battery-present; then
     if [[ $cpu_model =~ ^(197|204|213)$ ]]; then
       install_wake_boost=true
     elif [[ $cpu_model == "189" ]]; then
-      if grep -Eq '^[[:space:]]*ExecStart=.*([[:space:]]-c|[[:space:]]--config)' \
-        /etc/systemd/system/intel_lpmd.service \
-        /etc/systemd/system/intel_lpmd.service.d/*.conf 2>/dev/null ||
+      has_custom_lpmd_config=false
+      for unit_file in /etc/systemd/system/intel_lpmd.service /etc/systemd/system/intel_lpmd.service.d/*.conf; do
+        [[ -r $unit_file ]] || continue
+        if awk '
+          /^[[:space:]]*[#;]/ { next }
+          {
+            line = line $0
+            if (sub(/\\$/, "", line)) next
+            if (line ~ /^[[:space:]]*ExecStart=.*([[:space:]]-c|[[:space:]]--config)/) found = 1
+            line = ""
+          }
+          END {
+            if (line ~ /^[[:space:]]*ExecStart=.*([[:space:]]-c|[[:space:]]--config)/) found = 1
+            exit !found
+          }
+        ' "$unit_file"; then
+          has_custom_lpmd_config=true
+          break
+        fi
+      done
+      if [[ $has_custom_lpmd_config == "true" ]] ||
         compgen -G "/etc/intel_lpmd/intel_lpmd_config_F6_M189_T*.xml" >/dev/null; then
         install_wake_boost=true
       elif [[ -f /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml ]]; then

@@ -12,10 +12,10 @@ fi
 dst=/usr/lib/systemd/system-sleep/omarchy-intel-lpmd-wake-boost
 [[ -e $dst ]] || exit 0
 
-# Only remove the Omarchy-shipped hook; leave any custom administrator hook alone.
 src="$OMARCHY_PATH/default/systemd/system-sleep/omarchy-intel-lpmd-wake-boost"
-if [[ ! -f $src ]] || ! cmp -s "$src" "$dst"; then
-  exit 0
+if [[ ! -f $src ]]; then
+  echo "Missing shipped wake-boost hook template at $src" >&2
+  exit 1
 fi
 
 pkg_installed=0
@@ -29,17 +29,27 @@ if omarchy-pkg-present intel-lpmd; then
   fi
 fi
 
-# Perform privileged config inspection, version gating, reload, and removal in
-# one elevated call so authentication or inspection failures leave the
-# migration pending, while custom TDP overrides preserve the hook without
-# blocking later migrations.
-sudo bash -euo pipefail -s -- "$dst" "$pkg_installed" "$pkg_ver" <<'ROOT'
-dst=$1
-pkg_installed=$2
-pkg_ver=$3
+# Perform privileged hook comparison, config inspection, version gating,
+# reload, and removal in one elevated call so authentication or read failures
+# leave the migration pending, while custom hooks or overrides are preserved.
+sudo bash -euo pipefail -s -- "$src" "$dst" "$pkg_installed" "$pkg_ver" <<'ROOT'
+src=$1
+dst=$2
+pkg_installed=$3
+pkg_ver=$4
 config_dir=/etc/intel_lpmd
 config="$config_dir/intel_lpmd_config_F6_M189.xml"
 restart_marker=/run/omarchy/lpmd-lnl-restart-pending
+
+[[ -e $dst ]] || exit 0
+
+cmp_status=0
+cmp -s "$src" "$dst" || cmp_status=$?
+if (( cmp_status == 1 )); then
+  exit 0
+elif (( cmp_status > 1 )); then
+  exit "$cmp_status"
+fi
 
 if [[ -d $config_dir ]] && compgen -G "$config_dir/intel_lpmd_config_F6_M189_T*.xml" >/dev/null; then
   exit 0
