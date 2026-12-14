@@ -22,6 +22,7 @@ PanelWindow {
 
 
   property var dock: null
+  readonly property var enabledLayouts: DockModel.enabledLayouts(Quickshell.env("OMARCHY_WORKSPACE_LAYOUTS"))
 
   readonly property string position: dock ? dock.position : "bottom"
   readonly property bool vertical: dock ? dock.vertical : false
@@ -1022,7 +1023,7 @@ PanelWindow {
         delegate: PopupMenuRow {
           required property var modelData
 
-          visible: window.openSubmenu === "layout"
+          visible: window.openSubmenu === "layout" && window.enabledLayouts.indexOf(modelData[0]) !== -1
           text: modelData[1]
           // The layout of the workspace being looked at, which picking one
           // switches along with the default.
