@@ -963,7 +963,7 @@ class VoiceEngine:
 
   def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
     endpoint = getattr(self.client, "endpoint", None)
-    if self.language != "en" or endpoint is None or endpoint.remote or not self.client.has_turn:
+    if self.language.split("-")[0] != "en" or endpoint is None or endpoint.remote or not self.client.has_turn:
       return None
     if self._preview_worker is not None and self._preview_worker.busy:
       return None

@@ -2162,7 +2162,7 @@ crowded_client = VoiceAPIClient(VoiceEndpoint("voice", crowded_url, "", "active"
 crowded_client._has_turn = True
 preview_eng = VoiceEngine(
   client=crowded_client, brain=preview_brain, player=FakePlayer(),
-  overlay=ShellOverlayBridge(tmp / "runtime-preview", enable_ipc=False), once=True,
+  overlay=ShellOverlayBridge(tmp / "runtime-preview", enable_ipc=False), once=True, language="en-US",
 )
 preview_eng._active_turn_id = 1
 try:
@@ -2270,6 +2270,9 @@ mkdir -p "$HOME/.config/omarchy/agent-local/remotes"
 printf '%s\n' '{"dns":"danish.tailnet.test"}' >"$HOME/.config/omarchy/agent-local/remotes/danish.json"
 printf '%s\n' '{"models":{"danish/voice":{"paired":true,"kind":"voice","unit":"active","host":"danish","endpoint":"https://danish.tailnet.test/v1","voice_languages":["da"]}}}' \
   >"$HOME/.local/state/omarchy/agent-local/network.json"
+jq '.models["parakeet-kokoro-voice"].voice_languages = ["en-US"]' \
+  "$HOME/.local/state/omarchy/agent-local/status.json" >"$TMP_ROOT/voice-regional-status.json"
+mv "$TMP_ROOT/voice-regional-status.json" "$HOME/.local/state/omarchy/agent-local/status.json"
 doctor_fallback=$(PATH="$TMP_ROOT/models-bin:$PATH" "$ROOT/bin/omarchy-voice" doctor --json)
 jq -e '.language == "en" and .voice_model.remote == false' >/dev/null <<<"$doctor_fallback" ||
   fail "The desktop language moved local microphone processing to a paired host"

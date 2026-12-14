@@ -20,7 +20,10 @@ def language_code(value: object) -> str:
 
 
 def language_matches(languages: tuple[str, ...], language: str) -> bool:
-  return language in languages or language.split("-")[0] in languages
+  base, _, region = language.partition("-")
+  if region:
+    return language in languages or base in languages
+  return language in languages or any(code.startswith(f"{base}-") for code in languages)
 
 
 @lru_cache
