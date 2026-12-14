@@ -84,6 +84,7 @@ while True:
     elif method == "Target.setAutoAttach":
       send({"method": "Target.attachedToTarget", "params": {"sessionId": "A2", "waitingForDebugger": True,
             "targetInfo": {"targetId": "T2", "type": "page", "url": "about:blank"}}})
+    elif method == "Ask": send({"method": "Page.fileChooserOpened", "sessionId": m["params"]["session"], "params": {"mode": "selectSingle"}}); send({"id": m["id"], "result": {}})
     elif method == "Echo": send({"id": m["id"], "result": {"attached": attached, "session": m.get("sessionId"), "log": log}})
     elif method == "Browser.close": sys.exit(0)
 ''')
@@ -113,6 +114,11 @@ deadline = time.time() + 5
 while time.time() < deadline and not one.call("omarchy.dialog", {"sessionId": "S1"})["dialog"]:
   time.sleep(0.05)
 assert one.call("omarchy.dialog", {"sessionId": "S1"})["dialog"]["message"] == "Sure?"
+# A page's ask for a file is kept for its own tab until a command looks, then forgotten.
+one.call("Ask", {"session": "S1"})
+assert two.call("omarchy.asked", {"sessionId": "A2"})["asked"] is False, "another tab's ask is not this one's"
+assert two.call("omarchy.asked", {"sessionId": "S1"})["asked"] is True
+assert one.call("omarchy.asked", {"sessionId": "S1"})["asked"] is False
 # Tabs keep their numbers in the order first seen.
 assert [t["targetId"] for t in browser.pages(one)] == ["T1"]
 
@@ -189,7 +195,11 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <button onclick="document.getElementById('t').textContent='Confirm purchase'">Rename</button><button id=t>Cancel</button>
 <div style="position:fixed;top:0;right:0;width:260px"><label>Photo <input type=file id=photo></label>
 <button onclick="document.getElementById('photo').click()">Upload</button><iframe srcdoc="<input type=password autofocus>" style="height:30px"></iframe>
-<button onclick="document.querySelector('iframe').focus()">Into frame</button></div>
+<button onclick="document.querySelector('iframe').focus()">Into frame</button>
+<button onclick="setTimeout(() => document.getElementById('photo').click(), 400)">Upload later</button>
+<span id=closed></span><button onclick="window.hiddenPassword.focus()">Into component</button></div>
+<script>window.hiddenPassword = document.createElement('input'); hiddenPassword.type = 'password'
+document.getElementById('closed').attachShadow({mode: 'closed'}).append(hiddenPassword)</script>
 <div style="position:fixed;left:0;right:0;top:45%;height:10%;background:#eee">Banner <button>Accept</button></div>
 <div style="height:3000px"></div><button>Deep</button><label>Deep field <input></label><div style="height:3000px"></div>"""
 url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
@@ -297,6 +307,16 @@ try:
   raise AssertionError("a file field should not be filled either")
 except ComputerError as e:
   assert "file" in str(e)
+run("press", "Upload later", "--no-changes")
+time.sleep(0.8)
+assert "file to upload" in browser.run("key", ["Escape", "--json"])[0].get("asked", ""), "a late ask is told by the next command"
+assert "asked" not in browser.run("key", ["Escape", "--json"])[0], "and only once"
+run("press", "Into component", "--no-changes")
+try:
+  run("type", "x")
+  raise AssertionError("typing into a closed component should be refused")
+except ComputerError as e:
+  assert "closed component" in str(e)
 run("controls")  # nothing is left open to answer
 
 # A name matches control names, never a field's value.

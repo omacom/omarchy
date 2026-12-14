@@ -69,6 +69,7 @@ class Relay:
     self.attaching = {}     # targetId -> [(client, their id)] waiting for its session
     self.dialogs = {}       # sessionId -> the dialog the page has open
     self.ready = set()      # sessions whose page reports to us and holds its file choosers
+    self.asked = set()      # sessions whose page asked for a file since a command last looked
     self.next_id = 0
     self.buffer = b""
     self.browser_pid = None  # watched by pidfd, or polled where that is not to be had
@@ -117,6 +118,11 @@ class Relay:
         self.attaching[target] = [(client, their_id)]
         self.call(None, None, "Target.attachToTarget", {"targetId": target, "flatten": True})
       return
+    if method == "omarchy.asked":
+      session = params.get("sessionId")
+      self.answer(client, {"id": their_id, "result": {"asked": session in self.asked}})
+      self.asked.discard(session)
+      return
     if method == "omarchy.dialog":
       self.answer(client, {"id": their_id, "result": {"dialog": self.dialogs.get(params.get("sessionId"))}})
       return
@@ -154,6 +160,9 @@ class Relay:
         if session == params.get("sessionId"):
           del self.sessions[target]
       self.dialogs.pop(params.get("sessionId"), None)
+      self.asked.discard(params.get("sessionId"))
+    elif method == "Page.fileChooserOpened":
+      self.asked.add(message.get("sessionId"))
     elif method == "Page.javascriptDialogOpening":
       self.dialogs[message.get("sessionId")] = {k: params.get(k) for k in ("type", "message", "defaultPrompt")}
     elif method == "Page.javascriptDialogClosed":

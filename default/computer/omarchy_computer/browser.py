@@ -269,7 +269,7 @@ def _writes(event: dict) -> bool:
           (event["key"].lower() == "v" and event["modifiers"] & 2) or (event["key"] == "Insert" and event["modifiers"] == 8))
 
 
-SECRET_FOCUS = ("The page's focus is on a password or other secret field, or inside a frame that may hold one, which "
+SECRET_FOCUS = ("The page's focus is on a password or other secret field, or inside a frame or closed component that may hold one, which "
                 "is never typed into: ask the person to enter it")
 
 
@@ -278,7 +278,7 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False) -> None:
   try:
     for event in events:
       # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
-      if guard and _writes(event) and tab.js("window.__omarchy.secretFocused()"):
+      if guard and _writes(event) and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
@@ -346,12 +346,29 @@ class Watch:
     return result
 
 
-def _file_noted(conn: Connection, result: dict, mark: int) -> dict:
-  """Say when the action made the page ask for a file, which the browser holds rather than showing."""
-  conn.pump(0.05)
-  if any(e.get("method") == "Page.fileChooserOpened" for e in conn.events[mark:]):
+def _file_noted(tab: Tab, result: dict) -> dict:
+  """Say when this tab's page asked for a file, which the browser holds rather than shows. The helper keeps
+  the ask until a command looks, so one made late is told by the next command."""
+  tab.conn.pump(0.05)
+  if tab.conn.call("omarchy.asked", {"sessionId": tab.session})["asked"]:
     result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
   return result
+
+
+def _secret_focused(tab: Tab) -> bool:
+  if tab.js("window.__omarchy.secretFocused()"):
+    return True
+  # A closed shadow root hides where keys go: the page shows only its host as focused, so one is not typed into.
+  found = tab.call("Runtime.evaluate", {"contextId": tab.context, "expression": "(() => { let e = document.activeElement; "
+                   "while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e })()"})
+  handle = found.get("result", {}).get("objectId")
+  if not handle:
+    return False
+  try:
+    node = tab.call("DOM.describeNode", {"objectId": handle, "depth": 1, "pierce": True})["node"]
+  finally:
+    tab.call("Runtime.releaseObject", {"objectId": handle})
+  return any(r.get("shadowRootType") == "closed" for r in node.get("shadowRoots", []))
 
 
 def _dialog_noted(tab: Tab, result: dict, reported: bool) -> dict:
@@ -662,16 +679,14 @@ def _run(verb: str, a, url: str | None):
   if verb == "press":
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
-    mark = len(conn.events)
     result = press(tab, a.control, a.role, None if a.text is None else _stdin_or(a.text), a.enter, report)
-    return _dialog_noted(tab, _file_noted(conn, result, mark), report), a.json
+    return _dialog_noted(tab, _file_noted(tab, result), report), a.json
   if verb in ("type", "key"):
     text = _stdin_or(a.text) if verb == "type" else None
     if verb == "type" and not text:
       raise Usage("Nothing to type")
-    if verb == "type" and tab.js("window.__omarchy.secretFocused()"):
+    if verb == "type" and _secret_focused(tab):
       raise ComputerError(SECRET_FOCUS)
-    mark = len(conn.events)
     watch = Watch(tab) if report else None
     if verb == "type":
       try:
@@ -684,7 +699,7 @@ def _run(verb: str, a, url: str | None):
       result = {"keys": a.combos}
     if watch:
       result["changes"] = watch.report()
-    return _dialog_noted(tab, _file_noted(conn, result, mark), report), a.json
+    return _dialog_noted(tab, _file_noted(tab, result), report), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
     tab.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": view["clientWidth"] / 2, "y": view["clientHeight"] / 2,
