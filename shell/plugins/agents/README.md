@@ -135,8 +135,7 @@ per local coding model added.
   signing in again replaces. The
   panel then runs `omarchy-agent-account-add --events` and follows it: the
   status, the code Grok, Muse, or OpenCode asks you to confirm in the browser,
-  a field to paste back the code an older Gemini CLI's page shows (or Claude's, if its
-  page shows one instead of finishing), and a link to
+  a field to paste back a code when Gemini or Claude asks for one, and a link to
   reopen the sign-in page. Fireworks and OpenRouter have no login and open
   no browser: the panel asks for an API key, which is checked against the
   provider, then saved in OpenCode, which is installed first if it's missing. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in

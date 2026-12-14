@@ -400,7 +400,7 @@ key_login() {
 # goes to the panel, which shows the code it prints to confirm in the browser.
 if [[ $accounts == "false" ]]; then
   if [[ $provider == "agy" ]]; then
-    if agy_login_help=$(agy help login 2>/dev/null) && [[ $agy_login_help == *"Usage: agy login"* ]]; then
+    if agy_login_help=$(agy help login 2>&1) && [[ $agy_login_help == *"Usage: agy login"* ]]; then
       login_command=(agy login)
     else
       # Older agy releases sign in through `agy acp --login`, whose page ends on a code to paste back.

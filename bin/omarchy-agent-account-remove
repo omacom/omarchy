@@ -108,7 +108,7 @@ agy)
     echo "Couldn't check the keyring for Gemini's sign-in." >&2
     exit 1
   fi
-  if omarchy-cmd-present agy && agy_logout_help=$(agy help logout 2>/dev/null) && [[ $agy_logout_help == *"Usage: agy logout"* ]]; then
+  if omarchy-cmd-present agy && agy_logout_help=$(agy help logout 2>&1) && [[ $agy_logout_help == *"Usage: agy logout"* ]]; then
     agy logout >/dev/null || exit 1
     gemini_in_keyring
     keyring=$?

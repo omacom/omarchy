@@ -1148,7 +1148,7 @@ Panel {
 
   // The add command's own lines are tagged; everything else is the CLI
   // talking, and only two things in it matter here: a code to confirm in the
-  // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude).
+  // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude or Gemini).
   function handleAddLine(line) {
     var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
     var tagged = text.match(/^@@omarchy (status|progress|paste|key|done|error) (.*)$/)
@@ -1213,7 +1213,7 @@ Panel {
     // On a line of its own, or after OpenCode's "Enter code:".
     var code = text.match(/(?:^|code:)\s*([A-Z0-9]{4}-[A-Z0-9]{4})\s*$/)
     if (code) addCode = code[1]
-    if (/paste code/i.test(text)) {
+    if (/paste (?:the authorization )?code/i.test(text)) {
       addCheckingCode = false
       addNeedsPaste = true
     }

@@ -467,6 +467,11 @@ handleAddLine('Paste code here:')
 assertEqual(pasteState.addNeedsPaste, true, 'a re-prompt brings the paste field back')
 assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking state')
 
+pasteState.addProvider = 'agy'
+pasteState.addNeedsPaste = false
+handleAddLine('Paste the authorization code (or full callback URL) and press Enter:')
+assertEqual(pasteState.addNeedsPaste, true, 'Gemini shows a paste field when agy falls back to manual sign-in')
+
 // CLI install progress lines update stage, rate, and monotonic bar fill.
 Object.assign(pasteState, {
   addPhase: '', addRateBytes: 0,

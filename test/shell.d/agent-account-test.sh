@@ -130,8 +130,8 @@ fi
 case "${1:-}" in
 help)
   case "${2:-}" in
-  login) echo "Usage: agy login [flags]" ;;
-  logout) echo "Usage: agy logout [flags]" ;;
+  login) echo "Usage: agy login [flags]" >&2 ;;
+  logout) echo "Usage: agy logout [flags]" >&2 ;;
   *) exit 1 ;;
   esac
   ;;
