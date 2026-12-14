@@ -1087,7 +1087,12 @@ def _app_window_classes(target: str, run: Callable[[list[str]], subprocess.Compl
   if label in {"browser", "private browser", "terminal"}:
     query = ["xdg-terminal-exec", "--print-id"] if label == "terminal" else ["omarchy-cmd-default-browser"]
     result = run(query)
-    return _desktop_window_classes(result.stdout.strip()) if result.returncode == 0 else set()
+    if result.returncode != 0:
+      return set()
+    desktop_id = result.stdout.strip()
+    if label == "terminal":
+      desktop_id = desktop_id.partition(":")[0]
+    return _desktop_window_classes(desktop_id)
   if label == "files":
     return {"folio"}
   if label == "editor":

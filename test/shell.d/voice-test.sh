@@ -1267,6 +1267,13 @@ assert _wait_for_app_focus("private browser", "0x222", timeout=0.06, runner=ff_r
 assert _wait_for_app_focus("private browser", "0x111", timeout=0.06, runner=ff_runner) is None
 assert _wait_for_app_focus("private browser window", "0x111", timeout=0.06, runner=ff_runner) is None
 assert _wait_for_app_focus("browser window", "0x111", timeout=0.06, runner=chat_runner) is None
+
+def terminal_action_runner(cmd):
+  data = "foot.desktop:New" if cmd == ["xdg-terminal-exec", "--print-id"] else '{"address":"0x222","class":"foot","title":"Terminal"}'
+  return subprocess.CompletedProcess(cmd, 0, stdout=data, stderr="")
+
+assert _wait_for_app_focus("terminal", "0x111", timeout=0.2, runner=terminal_action_runner) == "0x222"
+
 with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(tmp)}), patch.object(subprocess, "Popen") as clipboard_offer:
   assert not voice_brain._type_dictated_text("Don't paste into chat", chat_runner, "0x111")
   clipboard_offer.assert_not_called()
