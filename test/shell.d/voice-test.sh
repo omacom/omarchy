@@ -92,6 +92,7 @@ from omarchy_voice.brain import (
   discover_router_model,
   execute_desktop_tool,
   iter_sse_chunks,
+  resolve_brain,
   sanitize_spoken_text,
   try_local_reflex,
 )
@@ -1688,6 +1689,47 @@ with patch.object(preferred, "_status", return_value=voice_status), patch.object
   assert list(preferred.stream_reply("Second", [], on_answer=answers.append)) == ["voice-pick"]
 assert answers == ["local:text-pick", "local:voice-pick"], answers
 
+# A configured router keeps its desktop tools until the recommended model serves.
+timer_status = {
+  "last": "text-pick", "voice_brains": ["voice-pick"],
+  "models": {
+    "text-pick": {"unit": "active", "endpoint": "http://127.0.0.1:11435/v1"},
+    "voice-pick": {"unit": "inactive", "endpoint": "http://127.0.0.1:11436/v1"},
+  },
+}
+for once in (False, True):
+  timer_status["models"]["voice-pick"]["unit"] = "inactive"
+  timer_overlay = ShellOverlayBridge(tmp / f"runtime-timer-{once}", enable_ipc=False)
+  with patch("omarchy_voice.brain.voice_model_status", return_value=timer_status), \
+       patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")), \
+       patch("omarchy_voice.brain._resolve_default_agent_id", return_value=""), \
+       patch.object(PreferredVoiceBrain, "_status", return_value=timer_status), \
+       patch.object(PreferredVoiceBrain, "warm"), \
+       patch("omarchy_voice.brain._launch_detached") as spawn, \
+       patch("omarchy_voice.brain.urllib.request.build_opener") as opener, \
+       patch.object(RoutedVoiceBrain, "_route_with_confidence", return_value=(
+         "desktop_action", {"action": "set_timer", "minutes": 5}, (0.99, 0.01)
+       )) as route, \
+       patch.object(LocalModelBrain, "stream_reply", reply), \
+       patch("omarchy_voice.engine.is_session_locked", return_value=False), \
+       patch.object(FakeClient, "transcribe", return_value="Set a timer for five minutes"):
+    timer_engine = VoiceEngine(
+      client=FakeClient(), brain=resolve_brain(), player=FastPlayer(), overlay=timer_overlay,
+      once=once, allow_local_reflex=False,
+    )
+    for unit in ("inactive", "active"):
+      timer_status["models"]["voice-pick"]["unit"] = unit
+      opener.return_value.open.side_effect = urllib.error.HTTPError("", 503, "Loading", {}, None)
+      timer_engine._run_turn(loud, 0, threading.Event())
+      state = json.loads(timer_overlay.state_file.read_text())
+      assert state["assistant_text"] == "Timer set for 5 minutes.", state
+      assert spawn.call_args.args[0][:5] == ["systemd-run", "--user", "--quiet", "--collect", "--on-active=5m"]
+    opener.return_value.open.side_effect = None
+    opener.return_value.open.return_value = FakeSSEResp([])
+    timer_engine._run_turn(loud, 0, threading.Event())
+    assert json.loads(timer_overlay.state_file.read_text())["brain"] == "local:voice-pick"
+    assert route.call_count == spawn.call_count == 2
+
 def reply_after_tool(model, *args, on_answer, **kwargs):
   on_answer()
   raise BrainUnavailable("disconnected after tool")
@@ -1793,7 +1835,7 @@ with patch.object(preferred, "_status", return_value=voice_status), \
   preferred._warm_models()
   assert not warm_run.called
 
-# An active first pick can still answer 503 throughout the model start timeout.
+# An active first pick can still answer 503, or its activation can stall until the start timeout.
 warming_status = {
   "voice_brains": ["first-pick", "next-pick"],
   "models": {
@@ -1801,15 +1843,23 @@ warming_status = {
     "next-pick": {"unit": "inactive", "endpoint": "http://127.0.0.1:11437/v1"},
   },
 }
-for recovers in (True, False):
+for initial_unit, outcome in (("active", "ready"), ("active", "stale"),
+                              ("activating", "ready"), ("activating", "failed"), ("activating", "stale")):
   warming = PreferredVoiceBrain(BrainPreference(), warming_status, "", True)
+  first = warming_status["models"]["first-pick"]
+  first["unit"] = initial_unit
   warming_status["models"]["next-pick"]["unit"] = "inactive"
   clock = [0.0]
   def elapse(seconds):
     clock[0] += seconds
+    if initial_unit == "activating":
+      if outcome == "ready":
+        first["unit"] = "active"
+      elif outcome == "failed":
+        first["unit"] = "failed"
     return False
   def probe(req, timeout):
-    if req.full_url.endswith(":11436/v1/models") and (not recovers or clock[0] == 0):
+    if req.full_url.endswith(":11436/v1/models") and (outcome != "ready" or clock[0] == 0):
       raise urllib.error.HTTPError(req.full_url, 503, "Loading", {}, None)
     return FakeSSEResp([])
   def start_next():
@@ -1823,12 +1873,13 @@ for recovers in (True, False):
     opener.return_value.open.side_effect = probe
     warm_run.return_value.wait.side_effect = start_next
     warming._warm_models()
-    if recovers:
-      assert 0 < clock[0] < 720 and not warm_run.called
+    if outcome == "ready":
+      assert 0 < clock[0] < warming.START_TIMEOUT and not warm_run.called
     else:
-      assert clock[0] >= 720
+      assert clock[0] == (warming.START_TIMEOUT if outcome == "stale" else 1)
+      warm_run.assert_called_once()
       assert warm_run.call_args.args[0] == ["/bin/omarchy-models", "use", "--for-voice", "next-pick"]
-    assert warming_status["models"]["first-pick"]["unit"] == "active"
+    assert first["unit"] == {"ready": "active", "failed": "failed", "stale": initial_unit}[outcome]
 
 with patch("omarchy_voice.brain.shutil.which", return_value="/usr/bin/agy"):
   agy_argv = DefaultAgentBrain("agy", allow_desktop_actions=False)._build_command()

@@ -987,17 +987,23 @@ class VoiceEngine:
           user_text = stitched
           self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
-      if not isinstance(self.brain, PreferredVoiceBrain):
-        self.overlay.update(brain=self.brain.name)
+      brain = self.brain
+      history = list(self.history)
+      if isinstance(brain, PreferredVoiceBrain):
+        brain, history = brain.for_turn(history)
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
+      if not isinstance(brain, PreferredVoiceBrain):
+        self.overlay.update(brain=brain.name)
 
       # In live mode with a routed brain:
       # - 'local' executes and speaks immediately
       # - 'stream' streams fast local 35B answers directly clause-by-clause into TTS (~400ms TTFT!)
       # - 'background' runs heavy coding-agent jobs concurrently while desktop commands stay live
-      if not self.once and hasattr(self.brain, "plan_turn"):
+      if not self.once and hasattr(brain, "plan_turn"):
         current_fn = lambda: self._is_current_turn(turn_id, turn_cancel)
-        mode, text, bg_runner = self.brain.plan_turn(
-          user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
+        mode, text, bg_runner = brain.plan_turn(
+          user_text, history, on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
         )
         if not self._is_current_turn(turn_id, turn_cancel):
           return
@@ -1033,15 +1039,15 @@ class VoiceEngine:
       if self.enable_filler:
         if self.filler_delay_secs is not None:
           filler_delay = self.filler_delay_secs
-        elif getattr(self.brain, "name", "").startswith("router:"):
+        elif getattr(brain, "name", "").startswith("router:"):
           # RoutedVoiceBrain supplies its own tailored filler via on_filler when escalating.
           filler_delay = None
-        elif getattr(self.brain, "name", "").startswith("agent:"):
+        elif getattr(brain, "name", "").startswith("agent:"):
           filler_delay = AGENT_FILLER_DELAY_SECS
         else:
           filler_delay = LOCAL_FILLER_DELAY_SECS
 
-      self._speak_brain_turn(user_text, turn_id, turn_cancel, filler_delay=filler_delay)
+      self._speak_brain_turn(brain, user_text, history, turn_id, turn_cancel, filler_delay=filler_delay)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
@@ -1055,7 +1061,9 @@ class VoiceEngine:
 
   def _speak_brain_turn(
     self,
+    brain,
     user_text: str,
+    history: list[dict[str, str]],
     turn_id: int,
     turn_cancel: threading.Event,
     filler_delay: float | None = None,
@@ -1069,13 +1077,13 @@ class VoiceEngine:
     def _stream_factory(on_filler: Callable[[str], None]) -> Iterable[str]:
       filler_cb_holder.append(on_filler)
       cancel_fn = lambda: not self._is_current_turn(turn_id, turn_cancel)
-      if isinstance(self.brain, PreferredVoiceBrain):
+      if isinstance(brain, PreferredVoiceBrain):
         def on_answer(name: str) -> None:
           if not cancel_fn():
             self.overlay.update(brain=name)
-        return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn,
-                                       on_filler=dispatch_filler, on_answer=on_answer)
-      return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler)
+        return brain.stream_reply(user_text, history, cancel_check=cancel_fn,
+                                  on_filler=dispatch_filler, on_answer=on_answer)
+      return brain.stream_reply(user_text, history, cancel_check=cancel_fn, on_filler=dispatch_filler)
 
     self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay)
 
