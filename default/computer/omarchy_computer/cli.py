@@ -92,6 +92,15 @@ def _parser(verb: str) -> Parser:
   elif verb == "key":
     p.add_argument("combos", nargs="+", help="combos such as ctrl+l, shift+Tab, Return, F5")
     p.add_argument("--window", help=window_help)
+  elif verb == "launch":
+    p.add_argument("--hidden", action="store_true", help="open it on the agent's own workspace, off the person's screen")
+    p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
+  elif verb in ("show", "hide"):
+    pass
+  elif verb == "ask":
+    p.add_argument("message", help="what you need from the person")
+    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's workspace and left it")
+    p.add_argument("--timeout", type=_bounded(1, 86400), default=600, help="seconds to wait (default 600)")
   else:
     raise Usage(f"Unknown verb {verb}")
   if verb in ("press", "key", "type"):
@@ -156,13 +165,27 @@ def _act(verb: str, a):
         raise Usage("Give both x and y, or neither")
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
+  if verb in ("launch", "show", "hide", "ask"):
+    from . import workspace
+    if verb == "launch":
+      return workspace.launch(a.command, a.hidden)
+    if verb == "ask":
+      return workspace.ask(a.message, a.wait, a.timeout)
+    return workspace.show() if verb == "show" else workspace.hide()
   from . import keyboard
   window = hypr.find(a.window) if a.window is not None else None
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
-  if verb == "key":
-    result = keyboard.send(a.combos, None, window)
+  combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
+  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+    # The agent's own windows get keys addressed to them, so the person keeps their focus.
+    if not window["visible"]:
+      from . import a11y
+      if a11y.toolkit(window) == "Chromium":
+        raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
+                            "Chromium does not take keys: press its controls, or ask the person to show the workspace")
+    result = keyboard.send_to(window, combos, text)
   else:
-    result = keyboard.send([], _stdin_or(a.text), window)
+    result = keyboard.send(combos, text, window)
   return {**result, "_acted_on": acted_on}
 
 

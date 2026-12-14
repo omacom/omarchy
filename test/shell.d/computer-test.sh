@@ -462,6 +462,76 @@ assert hypr.covering(target, 50, 50, raised=True) is other
 other.update(pinned=False)
 target.update(floating=False, fullscreen=True)
 assert hypr.covering(target, 50, 50) is None
+
+# The agent's own workspace: keys addressed to a window carry the layout's keycodes and Hyprland's
+# modifier names, and a character only another layout has is refused rather than mistyped.
+from omarchy_computer import keyboard, workspace, cli
+by_sym = {0x61: (30, 0, 0), 0xFF0D: (28, 0, 0)}
+by_char = {"a": (30, 0, 0), "A": (30, 1, 0), "\u00e9": (18, 0, 1)}
+names = {"a": 0x61, "Return": 0xFF0D}
+bits = {"Shift": 1, "Lock": 2, "Control": 4, "Mod1": 8, "Mod2": 16, "Mod3": 32, "Mod4": 64, "Mod5": 128}
+plan = keyboard.window_plan(["ctrl+a"], "Aa\n", by_sym, by_char, lambda n: names.get(n, 0), bits)
+assert plan == [("CTRL", 38), ("SHIFT", 38), ("", 38), ("", 36)], plan
+try:
+  keyboard.window_plan([], "\u00e9", by_sym, by_char, lambda n: names.get(n, 0), bits)
+  raise AssertionError("a character only a second layout has should be refused")
+except ComputerError as e:
+  assert "press --text" in str(e)
+
+# Launching hidden opens on the agent's workspace without taking focus, quoted so the command needs no escaping;
+# a hidden Chromium gets the flags that keep a hidden page running and a profile of its own.
+lua = workspace.exec_lua(["sh", "-c", "echo ]]"], True)
+assert lua == 'hl.dsp.exec_cmd([=[sh -c \'echo ]]\']=], { workspace = "special:agent silent", focus_on_activate = false })', lua
+assert workspace.exec_lua(["foot"], False) == "hl.dsp.exec_cmd([[foot]])"
+line = workspace.command_line(["chromium", "https://example.com"], True)
+assert line[0] == "chromium" and "--disable-backgrounding-occluded-windows" in line and line[-1] == "https://example.com", line
+assert any(a.startswith("--user-data-dir=") for a in line)
+assert workspace.command_line(["chromium", "x"], False) == ["chromium", "x"]
+assert workspace.shown_on([{"name": "eDP-1", "specialWorkspace": {"name": "special:agent"}}]) == "eDP-1"
+assert workspace.shown_on([{"name": "eDP-1", "specialWorkspace": {"name": ""}}]) is None
+
+# A window on a special workspace that is shown counts as visible: Hyprland 0.57 gives those a name but no id.
+mons = [{"activeWorkspace": {"id": 1, "name": "1"}, "specialWorkspace": {"name": "special:agent", "address": "special:agent"}}]
+shown = hypr.visible_workspaces(mons)
+client = {"address": "0xa", "at": [0, 0], "size": [10, 10], "workspace": {"name": "special:agent", "address": "special:agent"}}
+assert hypr.describe(client, "", shown)["visible"]
+assert not hypr.describe(client, "", hypr.visible_workspaces([{"activeWorkspace": {"id": 1, "name": "1"}, "specialWorkspace": {"name": ""}}]))["visible"]
+assert hypr.describe({**client, "workspace": {"id": 1, "name": "1"}}, "", shown)["visible"]
+
+# Nothing focuses a window on the hidden agent workspace, which would put it on the person's screen.
+dispatched = []
+real_dispatch, hypr.dispatch = hypr.dispatch, lambda *a: dispatched.append(a)
+real_active, hypr.active_address = hypr.active_address, lambda: "0xperson"
+try:
+  hypr.focus(win("0xagent", workspace="special:agent", visible=False))
+  raise AssertionError("focusing a window on the hidden agent workspace should be refused")
+except ComputerError as e:
+  assert "hidden workspace" in str(e)
+assert dispatched == []
+
+# key and type with --window on the agent's workspace go to that window, never through focus; a hidden
+# Chromium is refused, since it does not take keys.
+agent_win = win("0xagent", workspace="special:agent", visible=False, **{"class": "omawrite"})
+sent = []
+real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None: sent.append((w["address"], c, t)) or {"keys": c}
+real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not focus"))
+hypr.find = lambda q, *rest: agent_win
+from omarchy_computer import a11y
+real_toolkit, a11y.toolkit = a11y.toolkit, lambda w: "Qt"
+assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
+assert sent == [("0xagent", ["ctrl+s"], None)], sent
+a11y.toolkit = lambda w: "Chromium"
+try:
+  cli.run("type", ["hi", "--window", "chromium", "--no-changes"])
+  raise AssertionError("keys to a hidden Chromium should be refused")
+except ComputerError as e:
+  assert "does not take keys" in str(e)
+keyboard.send_to, keyboard.send, a11y.toolkit = real_send_to, real_send, real_toolkit
+hypr.dispatch, hypr.active_address, hypr.find = real_dispatch, real_active, real_find
+
+assert text.render("show", {"agent_workspace": "shown"}) == "agent workspace shown"
+assert text.render("launch", {"launched": "omawrite", "window": agent_win}).startswith("launched omawrite\n0xagent omawrite")
+assert text.render("ask", {"asked": "Sign in", "answered": True}) == "asked: Sign in\nthe person looked at the agent workspace and left it"
 PY
 
 pass "omarchy computer parses, maps and speaks the pointer protocol"

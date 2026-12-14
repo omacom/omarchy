@@ -4,6 +4,9 @@ import time
 
 from .errors import ComputerError, NotFound
 
+# The agent's own hidden workspace (see workspace.py); nothing here ever brings it on screen.
+AGENT_WORKSPACE = "special:agent"
+
 
 def query(what: str):
   try:
@@ -62,6 +65,17 @@ def active_address() -> str:
   return active.get("address", "") if isinstance(active, dict) else ""
 
 
+def dispatch_all(luas: list) -> None:
+  """Run many Lua dispatchers in one hyprctl call, so a run of keys is not a process per key."""
+  if not luas:
+    return
+  proc = subprocess.run(["hyprctl", "--batch", " ; ".join(f"dispatch {lua}" for lua in luas)],
+                        capture_output=True, text=True, timeout=30)
+  answers = [line for line in proc.stdout.split() if line]
+  if proc.returncode != 0 or len(answers) != len(luas) or any(a != "ok" for a in answers):
+    raise ComputerError(f"Hyprland refused a key: {proc.stdout.strip()[:200] or proc.stderr.strip()[:200]}")
+
+
 def describe(c: dict, focused: str, visible: set, scales: dict | None = None) -> dict:
   workspace = c.get("workspace") or {}
   return {
@@ -75,7 +89,7 @@ def describe(c: dict, focused: str, visible: set, scales: dict | None = None) ->
     "height": c["size"][1],
     "focused": c["address"] == focused,
     # A pinned window shows on whatever workspace its monitor is on.
-    "visible": (workspace.get("id") in visible or c.get("pinned", False)) and not c.get("hidden", False),
+    "visible": (_workspace_key(workspace) in visible or c.get("pinned", False)) and not c.get("hidden", False),
     "floating": c.get("floating", False),
     "pinned": c.get("pinned", False),
     "fullscreen": bool(c.get("fullscreen")),
@@ -85,14 +99,19 @@ def describe(c: dict, focused: str, visible: set, scales: dict | None = None) ->
   }
 
 
+def _workspace_key(workspace: dict):
+  # Hyprland 0.57 gives a special workspace a name and an address but no id.
+  return workspace.get("name") or workspace.get("address") or workspace.get("id")
+
+
 def visible_workspaces(mons: list) -> set:
-  ids = set()
+  keys = set()
   for m in mons:
-    ids.add((m.get("activeWorkspace") or {}).get("id"))
-    special = (m.get("specialWorkspace") or {}).get("id")
+    keys.add(_workspace_key(m.get("activeWorkspace") or {}))
+    special = _workspace_key(m.get("specialWorkspace") or {})
     if special:
-      ids.add(special)
-  return ids
+      keys.add(special)
+  return keys
 
 
 def windows() -> list:
@@ -139,6 +158,9 @@ def find(query_text: str | None, windows_list: list | None = None) -> dict:
 def focus(window: dict) -> None:
   """Focus the window and wait until Hyprland says it has, so nothing typed or clicked lands elsewhere."""
   address = window["address"]
+  if window.get("workspace") == AGENT_WORKSPACE and not window.get("visible"):
+    raise ComputerError(f"{window['class'] or address} is on the agent's hidden workspace, and focusing it would put "
+                        "that workspace on the person's screen: press its controls, or give key or type its --window")
   if active_address() != address:
     dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})', "focuswindow", f"address:{address}")
   deadline = time.monotonic() + 1.0

@@ -57,6 +57,21 @@ omarchy computer key ctrl+l Return [--window <query>]
 
 Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. The pointer is the person's own: a click moves it. `type` and `key` go to the focused window, and `--window` focuses that window first. Both type through the person's own keyboard layout, any character included. `key` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
 
+## Your own workspace
+
+There are two ways to work. On the person's screen, you drive the windows they see, as above. On your own workspace, a hidden one, you work on apps you started, without taking their screen, keyboard or pointer:
+
+```bash
+omarchy computer launch --hidden omawrite             # starts it on your workspace and prints its window
+omarchy computer press 1 --window omawrite --text "Draft"
+omarchy computer key ctrl+s --window omawrite         # keys go to that window; the person keeps their focus
+omarchy computer ask "Please sign in to the site" --wait
+```
+
+On your workspace, `controls`, `read`, `press` and `press --text` work as anywhere else, and `key` and `type` with `--window` send keys to that window alone, in the person's layout. Nothing is clicked there, and a screenshot is the last frame the window drew while it was on screen, so prefer apps that publish their controls. A Chromium launched there gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden.
+
+The person can bring your workspace up with SUPER+ALT+A to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
+
 ## Rules
 
 - **Ask before anything that cannot be taken back** — sending a message, deleting, buying, submitting a form, closing unsaved work — unless the person named that exact action.

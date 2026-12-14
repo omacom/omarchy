@@ -500,6 +500,14 @@ def _holds(target: Target, entry: dict) -> bool:
           and _label(node) == entry["name"] and _describe(target, node, entry["role"]).get("value") == entry.get("value"))
 
 
+def toolkit(window: dict) -> str:
+  """The toolkit the window's app names itself by over accessibility, such as GTK, Qt or Chromium."""
+  try:
+    return _safe(lambda: Target(window).app.get_toolkit_name(), "") or ""
+  except ComputerError:
+    return ""
+
+
 def _from_ref(n: int, only: str | None = None):
   """Control n of the last listing shown. With only (a window address), control n of that window's own
   listing, or None when it has none, read from the same copy of the file the press then follows."""
@@ -737,7 +745,8 @@ def _on_screen(target: Target, element: dict) -> bool:
 def _pointer_click(target: Target, element: dict, why: str) -> None:
   """Click the element's center as a person would, only once its window has focus and nothing covers it."""
   if not _on_screen(target, element):
-    raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
+    where = " on the agent's hidden workspace, where nothing is clicked" if target.window["workspace"] == hypr.AGENT_WORKSPACE else ""
+    raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click{where}')
   x, y = element["center"]["x"], element["center"]["y"]
   for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
     above = hypr.covering(target.window, x, y, raised=True)

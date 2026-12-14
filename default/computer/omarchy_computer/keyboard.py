@@ -357,3 +357,61 @@ def send(combos: list, text: str | None = None, window: dict | None = None, read
   if text:
     result["typed"] = len(text)
   return result
+
+
+# xkb modifier -> Hyprland's name for it, for keys sent to a window without focusing it.
+HYPR_MODS = (("Shift", "SHIFT"), ("Lock", "CAPS"), ("Control", "CTRL"), ("Mod1", "ALT"), ("Mod2", "MOD2"),
+             ("Mod3", "MOD3"), ("Mod4", "SUPER"), ("Mod5", "MOD5"))
+
+
+def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, keysym, mod_bits: dict) -> list:
+  """(Hyprland mods, keycode) for each combo, then each character, in the first layout. A key sent to a
+  window rather than through a keyboard takes the seat's keymap, so nothing outside it can be typed."""
+  plan = []
+  for combo in combos:
+    mods, name = parse_combo(combo)
+    entry = by_sym.get(keysym(name))
+    if entry is None or entry[2] != 0:
+      raise Usage(f'This keyboard layout has no key "{name}" (in {combo})')
+    code, mask, _ = entry
+    for mod in mods:
+      mask |= mod_bits.get(mod, 0)
+    plan.append((code, mask))
+  for c in text or "":
+    entry = by_sym.get(CONTROL_CHARS[c]) if c in CONTROL_CHARS else by_char.get(c)
+    if entry is None or entry[2] != 0:
+      raise ComputerError(f"This keyboard layout has no key for {c!r}, and a window on the agent's workspace only "
+                          "takes keys the layout has: fill the field with press --text instead")
+    plan.append(entry[:2])
+  return [(" ".join(hy for name, hy in HYPR_MODS if mask & mod_bits.get(name, 0)), code + 8) for code, mask in plan]
+
+
+def send_to(window: dict, combos: list, text: str | None = None) -> dict:
+  """Press the combos, then type the text, into window without focusing it or touching the pointer, as
+  Hyprland's key events addressed to that window."""
+  from . import hypr
+
+  if text is not None and not text:
+    raise Usage("Nothing to type")
+  if text:
+    text = text.replace("\r\n", "\n")
+    bad = sorted({c for c in text if (ord(c) < 32 or 0x7F <= ord(c) < 0xA0) and c not in CONTROL_CHARS})
+    if bad:
+      raise Usage(f"Cannot type control characters {', '.join(repr(c) for c in bad)}: use key for keys")
+  xkb = Xkb()
+  keymap = xkb.compile_names(hyprland_layout())
+  try:
+    by_sym, by_char = xkb.table(keymap)
+    bits = {name: xkb.mod_mask(keymap, name) for name, _ in HYPR_MODS}
+    plan = window_plan(combos, text, by_sym, by_char, xkb.keysym, bits)
+  finally:
+    xkb.lib.xkb_keymap_unref(keymap)
+  target = f"address:{window['address']}"
+  hypr.dispatch_all([f'hl.dsp.send_key_state({{ mods = "{mods}", key = "code:{code}", state = "{state}", window = "{target}" }})'
+                     for mods, code in plan for state in ("down", "up")])
+  result = {}
+  if combos:
+    result["keys"] = combos
+  if text:
+    result["typed"] = len(text)
+  return result
