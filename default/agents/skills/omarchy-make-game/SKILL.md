@@ -55,7 +55,7 @@ Leave the two parts marked THE FRAME alone apart from ACTIONS, the camera, the l
 
 **The rule every game keeps: the player can always get back to Game Vibes.** `Esc` on the title and end screens and `Q` on the pause screen go back to the list, and `Esc` pauses a round, so there's a way out from anywhere, mid-round included. Never take `Esc`, `P` or `Q` for something else, never keep `Esc` from reaching the frame (a game may use it first to drop a held piece, as long as the next press pauses), and keep the pause screen's line that says `Q` goes back. A game copied from before this rule gets the frame's `leave` action and that line.
 
-**Save in-progress state when the game benefits from it.** When `!FIXED_SEED`, restore saved progress inside `reset()`, save it with `saved.set('state', ...)` after a move, turn, or checkpoint, and call `saved.remove('state')` before `endRound(...)` or before starting a fresh run. In an older copy, keep the existing round save key, use equivalent helpers, and bring any missing `saved` methods or seed detection over from `template.html`. For short arcade rounds, the frame's best score is enough.
+**Save in-progress state when the game benefits from it.** When `!FIXED_SEED`, restore saved progress inside `reset()` and save it with `saved.set('state', ...)` after a move, turn, or checkpoint. Give players a clear choice to start a fresh run when saved progress exists. Before starting a fresh run or calling `endRound(...)`, call `saved.remove()` with the same key the game restores, either `'state'` or the existing round save key in an older copy. Use equivalent helpers in older copies and bring any missing `saved` methods or seed detection over from `template.html`. For short arcade rounds, the frame's best score is enough.
 
 ## 3. Make it good
 
@@ -116,7 +116,7 @@ playwright-cli close
 
 Before delivery, play from the title through the main mechanic, a score or state change, and the round ending. Start again and check that the round resets. Repeat the affected actions after gameplay changes.
 
-For games that save rounds, close the seeded Playwright session and open `file://$PWD/index.html` without a seed fragment. Start a round, make a move or reach a checkpoint that saves progress, then reload and start or resume to check that the same state returns. Finish that round, reload, and start again to check for a fresh round. If the game offers a fresh-run choice, use it with saved progress present, then reload and start to check that the earlier round is gone.
+For games that save rounds, close the seeded Playwright session and use the normal Game Vibes Studio launch. Studio's game iframe uses its own loopback storage origin. To protect an existing save, test a temporary copy with a unique folder name, `NAME`, and visible title. Run `omarchy-games-vibes-launch <folder-name>` with the folder of the game under test, or select its tile if Studio is already open. Start a round, make a move or reach a checkpoint, then leave with the game's controls and reopen it from the list. Start or resume to confirm the saved state returns. Finish that round, reopen the game, and confirm it starts fresh. Save progress again, reopen, choose the fresh-run option, and reopen once more to check that the discarded round never returns. Leave the temporary game before removing the copy.
 
 Close the session and delete `.playwright-cli/` when done.
 
