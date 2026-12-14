@@ -423,6 +423,8 @@
   "tailscale.exitNodeRestoreFailed": "Couldn't restore the Tailscale exit node",
   "tailscale.exitNodeRestoreHint": "Turn it back on with Tailscale",
   "tailscale.exitNodeRestored": "Tailscale exit node restored",
+  "tailscale.dnsRestoreFailed": "Couldn't restore Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Re-enable MagicDNS in Tailscale",
   "tailscale.fileCount": {
     "one": "%1 file",
     "other": "%1 files"
