@@ -510,6 +510,9 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
     elif fields == "FREQ,SSID":
         if ifname == "wlan1":
             print("2437 MHz:LabNet")
+        elif os.environ.get("TEST_IWD_SCAN") == "1":
+            print("6135 MHz:Quattro")
+            print("2417 MHz:Neighbor")
         else:
             print("5200 MHz:Quattro")
             print("6135 MHz:Quattro")
@@ -673,9 +676,9 @@ Connected to aa:bb:cc:dd:ee:01 (on wlan1)
 	tx bitrate: 144.4 MBit/s
 EOF
   else
-    cat <<'EOF'
+    cat <<EOF
 Connected to aa:bb:cc:dd:ee:ff (on wlan0)
-	SSID: Caf\xc3\xa9
+	SSID: ${TEST_IW_SSID:-Caf\\xc3\\xa9}
 	freq: 6135
 	signal: -46 dBm
 	tx bitrate: 1441.3 MBit/s
@@ -691,7 +694,22 @@ if [[ $1 == "-j" && $2 == "route" && $3 == "get" ]]; then
 fi
 SH
 
-chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip"
+cat >"$cli_tmp/bin/NetworkManager" <<'SH'
+#!/bin/bash
+if [[ $1 == "--print-config" ]]; then
+  if [[ -n ${TEST_NM_CONFIG:-} ]]; then
+    printf '%s\n' "$TEST_NM_CONFIG"
+  else
+    printf '[device]\n# wifi.backend=wpa_supplicant\n'
+  fi
+fi
+SH
+
+chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip" "$cli_tmp/bin/NetworkManager"
+
+band_cli() {
+  PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-band" "$@"
+}
 
 wifi_cli() {
   PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-wifi" "$@"
@@ -875,6 +893,67 @@ python3 - "$out" <<'PY'
 import json, sys
 assert json.loads(sys.argv[1])["current"] == "6"
 PY
+
+# Band pinning under wpa_supplicant vs iwd backend
+printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/band_pin"
+TEST_IW_SSID=Quattro band_cli 5
+grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
+  fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"
+status=0
+err=$(TEST_IW_SSID=Quattro band_cli 2.4 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"2.4GHz is not available on this network"* ]] ||
+  fail "wpa_supplicant backend rejects unavailable band" "status=$status err=$err"
+TEST_IW_SSID=Quattro band_cli auto
+[[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "band auto clears pinned band"
+
+iwd_cfg=$'[device]\nwifi.backend=iwd'
+out=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli)
+[[ $out == *$'band\t6'* && $out == *$'available\t6'* && $out != *'5'* && $out != *'2.4'* ]] ||
+  fail "iwd status reports only the active band without fabricating others" "$out"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli 6 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "iwd backend refuses pinning even the currently active band" "status=$status err=$err"
+grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" &&
+  fail "iwd backend must not write 802-11-wireless.band when pinning is refused" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "iwd backend reports unsupported backend instead of unavailable band" "status=$status err=$err"
+
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" wifi_cli band 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "wifi CLI band propagates iwd backend error" "status=$status err=$err"
+
+printf 'a\n' >"$NET_STATE_DIR/band_pin"
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli auto
+[[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "iwd backend still allows band auto to clear a stale pin"
+
+# Per-device [device-*] precedence in NetworkManager --print-config
+per_dev_wpa=$'[device]\nwifi.backend=iwd\n\n[device-usb]\nmatch-device=interface-name:wlan0\nwifi.backend=wpa_supplicant'
+TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_wpa" band_cli 5
+[[ $(<"$NET_STATE_DIR/band_pin") == "a" ]] || fail "per-device wpa_supplicant override allows band pinning"
+TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_wpa" band_cli auto
+
+per_dev_iwd=$'[device]\n# wifi.backend=wpa_supplicant\n\n[device-mac]\nmatch-device=interface-name:wl*\nwifi.backend=IWD'
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_iwd" band_cli 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "per-device iwd glob match refuses band pinning" "status=$status err=$err"
+
+per_dev_stop=$'[device]\nwifi.backend=iwd\n\n[device-stop]\nmatch-device=interface-name:wlan0\nstop-match=yes'
+TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_stop" band_cli 5
+[[ $(<"$NET_STATE_DIR/band_pin") == "a" ]] || fail "stop-match prevents falling back to global [device] iwd"
+TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_stop" band_cli auto
+pass "network band pinning preserves wpa_supplicant, refuses iwd pinning, and still clears stale pins"
+
 out=$(wifi_cli toggle --json)
 python3 - "$out" <<'PY'
 import json, sys

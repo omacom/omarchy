@@ -63,6 +63,128 @@ wifi_profile() {
   nm_get GENERAL.CONNECTION device show "$1"
 }
 
+# NetworkManager's iwd backend (NMDeviceIwd) cannot pin Wi-Fi bands:
+# - Its scan list exposes only one AP per SSID with a 2417 MHz placeholder
+#   outside the active link, and iwd's D-Bus BasicServiceSet exposes only
+#   Address (not Frequency).
+# - NMDeviceIwd never forwards 802-11-wireless.band to iwd (it only calls
+#   net.connman.iwd.Network.Connect() with no arguments, and profile mirroring
+#   omits band), while NMDeviceIwd::check_connection_available still checks
+#   802-11-wireless.band against the single AP's frequency. Writing a 5 or 6 GHz
+#   pin therefore has no effect on iwd and breaks later reconnects once the AP
+#   reverts to its 2417 MHz placeholder.
+wifi_backend_is_iwd() {
+  local device=$1
+
+  LC_ALL=C NetworkManager --print-config 2>/dev/null |
+    dev="$device" awk '
+      function trim(s) {
+        sub(/^[[:space:]]+/, "", s)
+        sub(/[[:space:]]+$/, "", s)
+        return s
+      }
+      function glob_match(str, pat,    rx, i, ch) {
+        rx = "^"
+        for (i = 1; i <= length(pat); i++) {
+          ch = substr(pat, i, 1)
+          if (ch == "*") rx = rx ".*"
+          else if (ch == "?") rx = rx "."
+          else if (index(".^$+()[]{}|\\", ch) > 0) rx = rx "\\" ch
+          else rx = rx ch
+        }
+        rx = rx "$"
+        return (str ~ rx)
+      }
+      function spec_matches(spec, dev,    pat) {
+        if (spec == "*" || spec == "type:wifi") return 1
+        if (spec ~ /^interface-name:/) {
+          pat = substr(spec, 16)
+          if (substr(pat, 1, 1) == "=") return dev == substr(pat, 2)
+          if (substr(pat, 1, 1) == "~") pat = substr(pat, 2)
+          return glob_match(dev, pat)
+        }
+        if (index(spec, ":") == 0) return dev == spec
+        return 0
+      }
+      function section_matches(match_spec, dev,    toks, n, i, tok, neg, pos_seen, pos_hit) {
+        if (match_spec == "") return 1
+        n = split(match_spec, toks, /[;,]/)
+        pos_seen = 0
+        pos_hit = 0
+        for (i = 1; i <= n; i++) {
+          tok = trim(toks[i])
+          if (tok == "") continue
+          neg = 0
+          if (tok ~ /^except:/) {
+            neg = 1
+            tok = substr(tok, 8)
+          }
+          if (neg) {
+            if (spec_matches(tok, dev)) return 0
+          } else {
+            pos_seen = 1
+            if (spec_matches(tok, dev)) pos_hit = 1
+          }
+        }
+        return pos_seen ? pos_hit : 1
+      }
+      function flush_section() {
+        if (sec == "") return
+        if (sec == "device") {
+          if (section_matches(match_dev, dev)) {
+            fallback_matches = 1
+            fallback_backend = tolower(backend)
+          }
+        } else if (sec ~ /^device./ && !stopped) {
+          if (section_matches(match_dev, dev)) {
+            if (matched_backend == "" && backend != "") {
+              matched_backend = tolower(backend)
+            }
+            if (tolower(stop_match) ~ /^(1|true|yes|on)$/) {
+              stopped = 1
+            }
+          }
+        }
+      }
+      BEGIN {
+        dev = ENVIRON["dev"]
+        sec = ""
+        fallback_matches = 0
+        fallback_backend = ""
+        matched_backend = ""
+        stopped = 0
+      }
+      /^[[:space:]]*[#;]/ || /^[[:space:]]*$/ { next }
+      /^[[:space:]]*\[[^]]+\][[:space:]]*$/ {
+        flush_section()
+        sec = trim($0)
+        sub(/^\[/, "", sec)
+        sub(/\]$/, "", sec)
+        match_dev = ""
+        stop_match = ""
+        backend = ""
+        next
+      }
+      sec == "device" || sec ~ /^device./ {
+        eq = index($0, "=")
+        if (eq > 0) {
+          key = trim(substr($0, 1, eq - 1))
+          val = trim(substr($0, eq + 1))
+          if (key == "wifi.backend") backend = val
+          else if (key == "match-device") match_dev = val
+          else if (key == "stop-match") stop_match = val
+        }
+      }
+      END {
+        flush_section()
+        if (matched_backend != "") effective = matched_backend
+        else if (!stopped && fallback_matches && fallback_backend != "") effective = fallback_backend
+        else effective = "wpa_supplicant"
+        exit (effective == "iwd" ? 0 : 1)
+      }
+    '
+}
+
 selected_band() {
   band_from_nm "$(nm_get 802-11-wireless.band connection show "$1")"
 }
@@ -143,6 +265,10 @@ set_band() {
   if [[ $target == "auto" ]]; then
     desired=""
   else
+    if wifi_backend_is_iwd "$device"; then
+      echo "Error: Wi-Fi band pinning is not supported with NetworkManager's iwd backend." >&2
+      exit 1
+    fi
     read_link "$device"
     if [[ " $(available_bands "$device" "$ssid" "$(band_for_freq "$freq" || true)") " != *" $target "* ]]; then
       echo "Error: ${target}GHz is not available on this network." >&2
