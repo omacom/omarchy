@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Iterator
 import wave
 
 from .audio import (
@@ -942,6 +942,36 @@ class VoiceEngine:
     if t is not None and t.is_alive():
       t.join(timeout=timeout)
 
+  def _feed_confirmation(self, frame: bytes) -> None:
+    frames = self._confirmation_frames
+    if frames is not None:
+      try:
+        frames.put_nowait(frame)
+      except queue.Full:
+        self._cancel_active_turn()
+
+  def _wait_once_turn(self, frames: Iterator[bytes]) -> None:
+    finished = threading.Event()
+
+    def capture_answers() -> None:
+      for frame in frames:
+        if finished.is_set() or self._stop_event.is_set():
+          break
+        self._feed_confirmation(frame)
+
+    # Keep delivering confirmation audio while the session thread bounds the turn.
+    deadline = time.monotonic() + ONCE_TURN_TIMEOUT
+    threading.Thread(target=capture_answers, daemon=True).start()
+    try:
+      turn = self._turn_thread
+      while turn is not None and turn.is_alive() and not self._stop_event.is_set():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+          break
+        turn.join(timeout=min(0.1, remaining))
+    finally:
+      finished.set()
+
   def _start_turn(self, pcm_bytes: bytes, prepared: VoiceTurnPreview | None = None) -> None:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
     self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
@@ -1465,7 +1495,7 @@ class VoiceEngine:
     was_gated = False
     was_active_turn = False
     last_activity = time.monotonic()
-    once_deadline = None
+    frames = iter(frame_iter)
 
     self.overlay.update(
       active=True,
@@ -1478,25 +1508,16 @@ class VoiceEngine:
     )
 
     try:
-      for frame in frame_iter:
+      for frame in frames:
         if self._stop_event.is_set():
           break
 
         now = time.monotonic()
-        if once_deadline is not None and (now >= once_deadline or not self._turn_active.is_set()):
-          break
         if self._confirmation_active.is_set():
-          frames = self._confirmation_frames
-          if frames is not None:
-            try:
-              frames.put_nowait(frame)
-            except queue.Full:
-              self._cancel_active_turn()
+          self._feed_confirmation(frame)
           pre_roll.clear()
           barge_in_frames = 0
           last_activity = now
-          continue
-        if once_deadline is not None:
           continue
 
         # On laptop speakers (especially behind DSP speaker tuning), mute capture while
@@ -1599,7 +1620,8 @@ class VoiceEngine:
             self.client.reset_vad()
             self._start_turn(utterance)
             if self.once:
-              once_deadline = time.monotonic() + ONCE_TURN_TIMEOUT
+              self._wait_once_turn(frames)
+              break
         elif in_speech:
           speech_buf.extend(frame)
           silence_frames += 1
@@ -1642,7 +1664,8 @@ class VoiceEngine:
                 self._start_turn(utterance, prepared)
                 prepared = None
               if self.once:
-                once_deadline = time.monotonic() + ONCE_TURN_TIMEOUT
+                self._wait_once_turn(frames)
+                break
         else:
           pre_roll.append(frame)
           if len(pre_roll) > 12:
@@ -1668,8 +1691,6 @@ class VoiceEngine:
           if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
             break
     finally:
-      if once_deadline is not None and not self._stop_event.is_set() and not self._confirmation_active.is_set():
-        self._wait_active_turn(timeout=max(0.0, once_deadline - time.monotonic()))
       if prepared is not None:
         prepared.cancel()
       self.cancel_bg_tasks()

@@ -785,24 +785,41 @@ assert len(fc.stt_payloads) == 2, f"expected 2 turns, got {len(fc.stt_payloads)}
 assert len(fc.stt_payloads[1]) >= 6 * len(loud), f"barge-in dropped frames: {len(fc.stt_payloads[1])}"
 assert player.interrupt_count >= 1 and fc.cancel_calls >= 1
 
-# A stalled reply can keep accepting confirmation audio for at most 120 seconds.
-once_engine = VoiceEngine(FakeClient(), FakeBrain(), FakePlayer(),
-                          ShellOverlayBridge(tmp / "once-deadline", enable_ipc=False),
-                          once=True, min_silence_secs=0.06, max_silence_secs=0.16)
-clock = 0.0
-def once_frames():
-  global clock
-  yield from [loud] * 4 + [quiet] * 8
-  assert once_engine._turn_active.is_set()
-  clock = 119.0
-  yield quiet
-  clock = 120.0
-  yield quiet
-  raise AssertionError("one-shot kept capturing after its turn deadline")
+# A blocked microphone read can't hold a stalled one-shot turn open.
+def check_stalled_once(stop_requested):
+  once_engine = VoiceEngine(FakeClient(), FakeBrain(), FakePlayer(),
+                            ShellOverlayBridge(tmp / "once-deadline", enable_ipc=False),
+                            once=True, min_silence_secs=0.06, max_silence_secs=0.16)
+  capture_stalled = threading.Event()
+  release_capture = threading.Event()
+  reply_cancelled = threading.Event()
 
-with patch("omarchy_voice.engine.time", SimpleNamespace(monotonic=lambda: clock, time=time.time)), \
-     patch.object(once_engine, "_start_turn", side_effect=lambda _: once_engine._turn_active.set()):
-  once_engine.run_frames(once_frames())
+  def once_frames():
+    yield from [loud] * 4 + [quiet] * 8
+    capture_stalled.set()
+    release_capture.wait(5)
+
+  def stall_reply(_pcm, _turn_id, cancel):
+    if cancel.wait(5):
+      reply_cancelled.set()
+
+  with patch("omarchy_voice.engine.ONCE_TURN_TIMEOUT", 120 if stop_requested else 0.25), \
+       patch.object(once_engine, "_run_turn", side_effect=stall_reply):
+    session = threading.Thread(target=once_engine.run_frames, args=(once_frames(),))
+    session.start()
+    try:
+      assert capture_stalled.wait(2)
+      if stop_requested:
+        once_engine.request_stop()
+      session.join(2)
+      assert not session.is_alive(), "one-shot waited for the microphone after timeout or stop"
+      assert reply_cancelled.is_set()
+    finally:
+      release_capture.set()
+      session.join(5)
+
+check_stalled_once(stop_requested=False)
+check_stalled_once(stop_requested=True)
 
 # --- Regression: speaker mode (allow_barge_in=False) ignores speaker echo during playback ---
 spk_cli = FakeClient()
@@ -1633,11 +1650,19 @@ with patch.object(Path, "home", return_value=home):
   for command, action in {
     "rm -r old-builds": "delete the folder Downloads/old-builds",
     "rm -- draft": "delete Downloads/draft",
+    "rmdir -vp -- staging/empty": "delete Downloads/staging/empty and its empty parent folders",
+    "rmdir --parents one/empty two/empty": "delete the listed paths and their empty parent folders",
+    "rmdir -- -p": "delete Downloads/-p",
     "rm -- " + " ".join(f"draft{i}" for i in range(14)): "delete 14 files in Downloads",
     "find . -type f -delete": "delete matching files in Downloads",
+    "find -L . -type f -delete": "delete matching files in Downloads and more",
     "find one two -type f -delete": "delete matching files across 2 locations",
     "cd elsewhere && rm -- draft": "run this command",
     "pacman -R test-package": "remove the package test-package",
+    "pacman -Rsc test-package": "remove the package test-package and more",
+    "pacman -R --nosave test-package": "remove the package test-package and more",
+    "pacman -Rn test-package": "remove the package test-package and more",
+    "omarchy pkg drop test-package": "remove the package test-package and more",
     "dd if=image of=/dev/sdz": "overwrite the disk /dev/sdz",
     "mkfs.ext4 /dev/sdz": "format the disk /dev/sdz",
     "shred draft": "overwrite Downloads/draft",
@@ -1658,9 +1683,9 @@ with patch.object(Path, "home", return_value=home):
     "env --chdir /tmp rm -rf build": "run this command",
     "env --chdir=/tmp rm -rf build": "run this command",
     "sudo -D /tmp rm -rf build": "run this command",
-    "git -C a -C b clean -fd": "delete untracked files with Git clean in Downloads/a/b",
-    "git -C a -C /tmp clean -fd": "delete untracked files with Git clean in /tmp",
-    "git clean -fd": "delete untracked files with Git clean in Downloads",
+    "git -C a -C b clean -f": "delete untracked files with Git clean in Downloads/a/b",
+    "git -C a -C /tmp clean -f": "delete untracked files with Git clean in /tmp",
+    "git clean -fdx": "delete untracked files with Git clean in Downloads and more",
     "git reset --hard": "discard changes with Git reset in Downloads",
     "poweroff": "shut down",
     "shutdown -r now": "reboot",
@@ -1731,11 +1756,23 @@ for error in ({}, {"subtype": "error_during_execution"}, {"subtype": "success", 
 gate_overlay = ShellOverlayBridge(tmp / "confirmation-overlay", enable_ipc=False)
 gate_player = FakePlayer()
 gate = VoiceEngine(FakeClient(), None, gate_player, gate_overlay, post_speech_guard_secs=0)
-gate_request = destructive.Confirmation(first, str(downloads))
+fake_hex = "0123456789abcdef" * 3
+fake_base64 = "YWJj" * 10 + "ZA=="
+secret_command = (
+  f"curl -H 'Authorization: Bearer {fake_hex}' --api-key 'made up key' example.test; "
+  f"AWS_SECRET_ACCESS_KEY={fake_base64} rm -- 'password=made up'"
+)
+gate_request = destructive.Confirmation(secret_command, str(downloads))
+
 def playback(*_):
   assert gate._confirmation_frames is None
   state = json.loads(gate_overlay.state_file.read_text())
-  assert state["command"] == destructive.display_command(first)
+  assert state["command"] == (
+    "curl -H 'Authorization: Bearer [redacted]' --api-key [redacted] example.test; "
+    "AWS_SECRET_ACCESS_KEY=[redacted] rm -- 'password=[redacted]'"
+  )
+  assert state["assistant_text"] == "Are you sure you want to run this command? Say yes to proceed."
+  assert gate_request.command == secret_command
   return True
 
 def listen(frames, _):
@@ -1746,7 +1783,7 @@ def listen(frames, _):
 with patch.object(gate_player, "play_pcm_s16", side_effect=playback), \
      patch.object(gate, "_confirmation_answer", side_effect=listen), \
      patch("omarchy_voice.engine.is_session_locked", return_value=False):
-  gate._confirm(gate_request, "Are you sure? Say yes to proceed.", b"pcm", 16000, lambda: False)
+  gate._confirm(gate_request, destructive.question(secret_command, str(downloads)), b"pcm", 16000, lambda: False)
 assert gate_request.approved
 assert gate._confirmation_frames is None
 with patch("omarchy_voice.engine.time.monotonic", side_effect=(0, 10)):
@@ -1773,7 +1810,7 @@ class ConfirmingBrain(FakeBrain):
     else:
       yield "Correction heard."
 
-gate_request.approved = False
+gate_request = destructive.Confirmation(first, str(downloads))
 barge_client, barge_player = RecordingClient(), FakePlayer()
 barge_gate = VoiceEngine(barge_client, ConfirmingBrain(), barge_player,
                          ShellOverlayBridge(tmp / "confirm-barge", enable_ipc=False),
