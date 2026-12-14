@@ -37,7 +37,7 @@ if [[ -e $config ]]; then
   else
     lnl_mode=$(sudo xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config")
   fi
-  if [[ $lnl_mode == "0" ]]; then
+  if [[ $lnl_mode == "0" || $lnl_mode == "1" ]]; then
     exit 0
   fi
 fi
@@ -49,5 +49,7 @@ if systemctl is-active --quiet omarchy-lpmd-wake-boost-end.timer 2>/dev/null; th
   sudo "$dst" restore >/dev/null 2>&1 || true
 fi
 sudo systemctl stop omarchy-lpmd-wake-boost-end.timer omarchy-lpmd-wake-boost-end.service >/dev/null 2>&1 || true
-sudo systemctl try-restart intel_lpmd.service >/dev/null 2>&1 || true
+if systemctl is-active --quiet intel_lpmd.service 2>/dev/null; then
+  sudo systemctl restart intel_lpmd.service
+fi
 sudo rm -f "$dst"
