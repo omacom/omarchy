@@ -333,6 +333,30 @@ done
 icons icons-set Papercraft
 pass "removing an icon set never wipes one picked at the same moment"
 
+# Toggling switches between the active themed set and Original, remembering
+# the themed set across switches and falling back to Papercraft if it was
+# removed or never recorded.
+icons icons-set Arcade
+icons icons-toggle
+[[ $(icons icons-current --id) == "original" && -z $(ls "$state/icons") ]] || fail "toggling from a themed icon set switches to Original"
+icons icons-set Original
+icons icons-toggle
+[[ $(icons icons-current --id) == "arcade" && $(<"$state/icons/folio.svg") == *crispEdges* ]] || fail "toggling from Original restores the previously active icon set"
+
+mkdir -p "$sets/toggle-me"
+printf '<svg>{{ icon_main }}</svg>\n' >"$sets/toggle-me/custom-toggle.svg.tpl"
+icons icons-set toggle-me
+icons icons-set Original
+rm -r "$sets/toggle-me"
+icons icons-toggle
+[[ $(icons icons-current --id) == "papercraft" && -L $apps/omawrite.svg ]] || fail "toggling from Original falls back to Papercraft when the previous set was removed"
+
+icons icons-set Original
+rm -f "$state/icons.previous"
+icons icons-toggle
+[[ $(icons icons-current --id) == "papercraft" ]] || fail "toggling from Original falls back to Papercraft when no previous set was saved"
+pass "toggling icon sets switches between the active themed set and Original"
+
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$state/theme/colors.toml"
 set_icons
 [[ ! -e $state/icons/omawrite.svg && ! -L $apps/omawrite.svg ]] || fail "a theme that can't draw app icons brings the packaged ones back"

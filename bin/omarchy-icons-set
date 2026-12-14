@@ -33,6 +33,12 @@ fi
 mkdir -p "$CURRENT"
 exec 7>"$CURRENT/.icons.lock"
 flock 7
+previous=$(omarchy-icons-current --id)
+if [[ $SET_NAME == "original" && $previous != "original" ]]; then
+  prev_next=$(mktemp "$CURRENT/.icons.previous.XXXXXX")
+  printf '%s\n' "$previous" >"$prev_next"
+  mv -f "$prev_next" "$CURRENT/icons.previous"
+fi
 next=$(mktemp "$CURRENT/.icons.name.XXXXXX")
 printf '%s\n' "$SET_NAME" >"$next"
 mv -f "$next" "$CURRENT/icons.name"

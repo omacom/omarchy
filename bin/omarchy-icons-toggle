@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle between themed and original app icons
+# omarchy:examples=omarchy icons toggle
+
+CURRENT="$HOME/.local/state/omarchy/current"
+
+if [[ $(omarchy-icons-current --id) == "original" ]]; then
+  previous=$(cat "$CURRENT/icons.previous" 2>/dev/null)
+  if [[ -n $previous && $previous != "original" ]] &&
+    (LC_ALL=C; [[ $previous =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) &&
+    [[ -d $HOME/.config/omarchy/icons/$previous || -d $OMARCHY_PATH/icons/$previous ]]; then
+    target="$previous"
+  else
+    target="papercraft"
+  fi
+  exec omarchy-icons-set "$target"
+else
+  exec omarchy-icons-set original
+fi
