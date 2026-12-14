@@ -1053,7 +1053,7 @@ class VoiceEngine:
 
       brain = self.brain
       if isinstance(brain, PreferredVoiceBrain):
-        brain = brain.for_turn()
+        brain = brain.for_turn(user_text)
       if prepared is not None and not isinstance(brain, (PreferredVoiceBrain, LocalModelBrain)):
         # Routing or launching a subscription agent can run tools immediately.
         prepared.cancel()

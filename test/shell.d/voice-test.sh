@@ -1729,7 +1729,7 @@ with patch.object(preferred, "_status", return_value=voice_status), patch.object
   assert list(preferred.stream_reply("Second", [], on_answer=answers.append)) == ["voice-pick"]
 assert answers == ["local:text-pick", "local:voice-pick"], answers
 
-# A configured router keeps its desktop tools until the recommended model serves.
+# A configured router can set timers both before and after the recommended model serves.
 router_status = {
   "last": "text-pick", "voice_brains": ["voice-pick"],
   "models": {
@@ -1752,23 +1752,28 @@ for once in (False, True):
        )) as route, \
        patch.object(LocalModelBrain, "stream_reply", reply), \
        patch("omarchy_voice.engine.is_session_locked", return_value=False), \
-       patch.object(FakeClient, "transcribe", return_value="Set a timer for five minutes"):
+       patch.object(FakeClient, "transcribe", side_effect=[
+         "Set a timer for five minutes", "Set a timer for five minutes",
+         "Could you set a 5-minute timer?", "How many seconds are in five minutes?",
+         "Remind me what the capital of France is?",
+       ]):
     timer_engine = VoiceEngine(
       client=FakeClient(), brain=resolve_brain(), player=FastPlayer(), overlay=timer_overlay,
       once=once, allow_local_reflex=False,
     )
-    for unit in ("inactive", "active"):
+    for unit, error in (("inactive", True), ("active", True), ("active", False)):
       router_status["models"]["voice-pick"]["unit"] = unit
-      opener.return_value.open.side_effect = urllib.error.HTTPError("", 503, "Loading", {}, None)
+      opener.return_value.open.side_effect = urllib.error.HTTPError("", 503, "Loading", {}, None) if error else None
       timer_engine._run_turn(loud, 0, threading.Event())
       state = json.loads(timer_overlay.state_file.read_text())
       assert state["assistant_text"] == "Timer set for 5 minutes.", state
       assert spawn.call_args.args[0][:5] == ["systemd-run", "--user", "--quiet", "--collect", "--on-active=5m"]
     opener.return_value.open.side_effect = None
     opener.return_value.open.return_value = FakeSSEResp([])
-    timer_engine._run_turn(loud, 0, threading.Event())
-    assert json.loads(timer_overlay.state_file.read_text())["brain"] == "local:voice-pick"
-    assert route.call_count == spawn.call_count == 2
+    for _ in range(2):
+      timer_engine._run_turn(loud, 0, threading.Event())
+      assert json.loads(timer_overlay.state_file.read_text())["brain"] == "local:voice-pick"
+    assert route.call_count == spawn.call_count == 3
 
 # Routed follow-ups keep local screen history and retain the normal pre-answer failover.
 router_status["models"]["voice-pick"]["unit"] = "inactive"

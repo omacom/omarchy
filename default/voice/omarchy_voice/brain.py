@@ -1664,6 +1664,14 @@ _TRIVIAL_QUICK_REPLY_RE = re.compile(
 
 _OPEN_APP_INTENT_RE = re.compile(r"\b(?:open|launch|start|run|pull up|fire up|bring up|pop open)\b", re.IGNORECASE)
 _TIMER_INTENT_RE = re.compile(r"\b(?:timer|alarm|remind(?:er)?|countdown|minutes?|mins?|seconds?|secs?|hours?|hrs?)\b", re.IGNORECASE)
+_TIMER_REQUEST_RE = re.compile(
+  r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|would you)[\s,]+)*"
+  r"(?:(?:timer|countdown) for\b|"
+  r"(?:set(?: up)?|start|create|schedule|give me) (?:me )?(?:an? |the )?"
+  r"(?:(?:[\w-]+[ -]){1,4}(?:seconds?|minutes?|hours?) )?"
+  r"(?:timer|countdown|alarm|reminder)\b)",
+  re.IGNORECASE,
+)
 _DICTATE_INTENT_RE = re.compile(
   r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|just|go ahead and)[\s,]+)*"
   r"(?:dictate|type(?:\s+(?:out|this|in))?|enter\s+text|insert\s+text)\b",
@@ -2637,16 +2645,20 @@ class PreferredVoiceBrain:
       self._screen_in_history = True
     return image
 
-  def for_turn(self) -> PreferredVoiceBrain | RoutedVoiceBrain:
+  def for_turn(self, user_text: str) -> PreferredVoiceBrain | RoutedVoiceBrain:
     if self.router is None:
       return self
     status = self._status()
     self.warm()
     picks = _voice_recipes(status)
     fallback = None
+    route_timer = self.allow_desktop_actions and _TIMER_REQUEST_RE.match(user_text.strip())
     for local in active_local_models(status):
       endpoint, recipe, key = local
       if recipe in picks:
+        if route_timer:
+          fallback = local
+          break
         try:
           _probe_voice_model(endpoint, key, timeout=0.5)
           return self
