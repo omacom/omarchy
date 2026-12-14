@@ -61,6 +61,8 @@ Canvas {
       ctx.strokeStyle = "black"
     }
 
+    // Gideon Dagan's TimeSphere inspired Wanderer's floating dot.
+    // Andy Wilx's The Silent Thief for Mr Jones Watches inspired Beadwork.
     if (face === "wanderer" || face === "pinhole" || face === "beadwork") {
       const minuteBead = face === "beadwork"
       const direction = ((minuteBead ? minuteAngle : hourAngle) - 90) * Math.PI / 180
