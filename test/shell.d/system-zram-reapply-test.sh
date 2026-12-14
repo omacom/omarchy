@@ -27,9 +27,11 @@ if [[ $1 == start ]]; then
   exit 1
 fi
 SH
+# INTERRUPT has the update cancelled while the helper waits on udev.
 cat >"$test_tmp/bin/udevadm" <<'SH'
 #!/bin/bash
 echo "udevadm $*" >>"$LOG"
+[[ -z ${INTERRUPT:-} ]] || kill -TERM "$PPID"
 SH
 # The device refuses the first RESET_BUSY resets written to it, then empties; each wait is when it acts on one.
 cat >"$test_tmp/bin/sleep" <<'SH'
@@ -155,3 +157,10 @@ if ZRAM_SWAP="/dev/other partition 1 0 -2" RESET_BUSY=1000 reapply; then
 fi
 ! grep -q "^swapon" "$test_tmp/log" || fail "a zram that was not swapping is not switched on by the fallback" "$(cat "$test_tmp/log")"
 pass "a zram that was not swapping is not switched on by the fallback"
+
+echo 8374452224 >"$test_tmp/zram0/disksize"
+if INTERRUPT=1 reapply; then
+  fail "an interrupted resize fails"
+fi
+[[ $(tail -n 1 "$test_tmp/log") == "start dev-zram0.swap" ]] || fail "an interrupted resize starts zram again" "$(cat "$test_tmp/log")"
+pass "an interrupted resize starts zram again rather than leaving it off"

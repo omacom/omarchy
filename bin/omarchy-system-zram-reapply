@@ -65,6 +65,8 @@ restore_old_swap() {
 
 if [[ -d $device ]]; then
   systemctl stop dev-zram0.swap || exit 1
+  # Interrupted from here on, as an update cancelled with Ctrl+C is, zram is started again rather than left off.
+  trap 'systemctl start dev-zram0.swap; exit 1' INT TERM
 fi
 empty_device || restore_old_swap
 
