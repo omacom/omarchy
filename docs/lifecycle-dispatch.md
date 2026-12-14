@@ -128,7 +128,7 @@ Failing closed holds on every platform: where `omarchy-hw-platform` can't settle
 
 ## Key slots
 
-Platforms whose boot package records LUKS slots through `luks-slots` keep only the owner's passphrase slot and create no recovery key. On generic machines with TPM 2.0 and `omarchy-splash`, owner provisioning automatically binds LUKS2 unlock via `omarchy-luks-tpm2` (a 24-character recovery key plus a hardware-bound `systemd-tpm2` PIN slot, removing the bare passphrase slot) and stages the recovery key for the first-login overlay.
+Platforms whose boot package records LUKS slots through `luks-slots` keep only the owner's passphrase slot and create no recovery key. On generic UEFI machines that pass `omarchy-hw-tpm2 --auto` and use `omarchy-splash`, owner provisioning automatically binds LUKS2 unlock via `omarchy-luks-tpm2` (a 24-character recovery key plus a hardware-bound `systemd-tpm2` PIN slot, removing the bare passphrase slot) and stages the recovery key for the first-login overlay. Machines that fail `omarchy-hw-tpm2 --auto` skip automatic binding and keep standard passphrase unlock.
 
 - **The owner's password:** the owner's slot is the re-key's own step, so a retry may still choose a new password while the staged key opens the disk, even after the boot step: the re-key then retires the old password's slot and records the final slot with `luks-slots`.
 - **Temporary key:** setup finishes only after the re-key proved the staged key opens nothing, the boot package's `provision-verify` found no boot-time copy, and `luks-slots` recorded the kept slot.

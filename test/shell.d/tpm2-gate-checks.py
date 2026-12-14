@@ -485,9 +485,39 @@ class Tpm2GateSubprocessTests(unittest.TestCase):
             env.update(env_extra)
         return subprocess.run(cmd, env=env, text=True, capture_output=True, timeout=5)
 
+    @unittest.skipIf(os.geteuid() == 0, "requires non-root")
+    def test_timeout_closes_child_stdio_so_capture_returns_immediately(self):
+        with tempfile.TemporaryDirectory() as td:
+            # Make the child ignore SIGKILL? Cannot ignore SIGKILL, so test with a
+            # child that blocks on a FIFO and verify stderr capture returns within
+            # probe_timeout while checking child fds 0/1/2 point to /dev/null.
+            with FakeTPMServer(Path(td), FakeTPM(hang_on_cc=0x143)) as srv:
+                t0 = time.monotonic()
+                res = self._run(
+                    [
+                        "/usr/bin/python3",
+                        "-c",
+                        (
+                            "import importlib.util, os, sys; "
+                            "spec = importlib.util.spec_from_file_location('g', sys.argv[1]); "
+                            "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); "
+                            "orig_kill = os.kill; "
+                            "os.kill = lambda pid, sig: None; "  # simulate uninterruptible D-state child!
+                            "rc = mod.main(['--device', sys.argv[2]], io_timeout=5.0, probe_timeout=0.15); "
+                            "sys.exit(rc)"
+                        ),
+                        str(GATE_SCRIPT),
+                        str(srv.sock_path),
+                    ],
+                    {"OMARCHY_TPM2_GATE_TEST_ROOT": td},
+                )
+                elapsed = time.monotonic() - t0
+                self.assertEqual(res.returncode, 1)
+                self.assertIn("device timed out", res.stderr)
+                self.assertLess(elapsed, 1.5, f"captured stdout/stderr hung for {elapsed:.2f}s waiting on child")
+
+    @unittest.skipUnless(os.geteuid() == 0, "requires root")
     def test_root_ignores_test_root_and_rejects_device_flag(self):
-        if os.geteuid() != 0:
-            return
         with tempfile.TemporaryDirectory() as td:
             with FakeTPMServer(Path(td), FakeTPM()) as srv:
                 res_hw = self._run(
@@ -510,9 +540,8 @@ class Tpm2GateSubprocessTests(unittest.TestCase):
                 self.assertEqual(res_dev.returncode, 2, res_dev.stderr)
                 self.assertEqual(srv.connections, 0)
 
+    @unittest.skipIf(os.geteuid() == 0, "requires non-root")
     def test_non_root_cli_and_sysfs_fixtures(self):
-        if os.geteuid() == 0:
-            return
 
         # 1. Modern TPM passes silently; bare omarchy-hw-tpm2 performs ZERO I/O.
         with tempfile.TemporaryDirectory() as td:

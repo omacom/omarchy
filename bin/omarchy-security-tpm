@@ -34,6 +34,8 @@ target_user() {
 run_as_root() {
   if (( EUID == 0 )); then
     "$@"
+  elif [[ -n ${OMARCHY_PATH:-} ]]; then
+    sudo env OMARCHY_PATH="$OMARCHY_PATH" "$@"
   else
     sudo "$@"
   fi
@@ -67,9 +69,9 @@ has_tpm2_hardware() {
 
 check_tpm2_auto() {
   if [[ -n $TEST_ROOT ]]; then
-    OMARCHY_TPM2_GATE_TEST_ROOT="$TEST_ROOT" "$SCRIPT_DIR/omarchy-hw-tpm2" --auto 2>&1
+    OMARCHY_TPM2_GATE_TEST_ROOT="$TEST_ROOT" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto 2>&1
   else
-    run_as_root "$SCRIPT_DIR/omarchy-hw-tpm2" --auto 2>&1
+    run_as_root "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto 2>&1
   fi
 }
 
@@ -301,7 +303,7 @@ enable_tpm() {
 
   local status=0 user
   user=$(target_user)
-  run_tpm2_with_spinner "Enabling TPM2 disk unlock..." "$password" enroll --stage-for "$user" || status=$?
+  run_tpm2_with_spinner "Enabling TPM2 disk unlock..." "$password" enroll --force --stage-for "$user" || status=$?
   password=""
 
   if (( status == 0 )); then

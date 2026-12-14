@@ -346,7 +346,7 @@ STUB
 chmod +x "$STUBS"/*
 
 run_cmd() {
-  env -u OMARCHY_PATH \
+  OMARCHY_PATH="$ROOT" \
     PATH="$STUBS:$PATH" \
     OMARCHY_LUKS_TPM2_TEST_ROOT="$FAKE_ROOT" \
     LUKS_DIR="$LUKS_DIR" \
@@ -359,7 +359,7 @@ run_cmd() {
 # live-verifies, stages recovery key 0600 for user, and wipes Keyslot 0.
 reset_fixture
 rk_staged="$FAKE_ROOT/home/alice/.local/state/omarchy/disk-recovery-key"
-printf 'my-disk-passphrase\0' | TEST_RECOVERY_STAGE_FILE="$rk_staged" run_cmd enroll --stage-for alice ||
+printf 'my-disk-passphrase\0' | TEST_RECOVERY_STAGE_FILE="$rk_staged" run_cmd enroll --force --stage-for alice ||
   fail "enroll makes the generated recovery key available before marking the slot for reuse"
 run_cmd --active || fail "enroll activates TPM2 state"
 grep -q -- '--tpm2-pcrs= ' "$LOG_DIR/enroll.log" || fail "enrolls with empty --tpm2-pcrs=" "$(<"$LOG_DIR/enroll.log")"
@@ -377,18 +377,18 @@ pass "enroll creates 24-char recovery key + TPM2+PIN (empty PCRs), stages key 06
 
 # 2a2. Platforms with a luks-slots handler (or failing dispatch) skip TPM2 enrollment cleanly.
 reset_fixture
-if printf 'my-disk-passphrase\0' | TEST_LUKS_SLOTS_HANDLER="/usr/lib/omarchy/mac-boot/luks-slots" run_cmd enroll --stage-for alice 2>/dev/null; then
+if printf 'my-disk-passphrase\0' | TEST_LUKS_SLOTS_HANDLER="/usr/lib/omarchy/mac-boot/luks-slots" run_cmd enroll --force --stage-for alice 2>/dev/null; then
   fail "skips enrollment when platform manages luks-slots"
 fi
 [[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 ]] || fail "platform skip leaves Keyslot 0 untouched"
-if printf 'my-disk-passphrase\0' | TEST_DISPATCH_RC=1 run_cmd enroll --stage-for alice 2>/dev/null; then
+if printf 'my-disk-passphrase\0' | TEST_DISPATCH_RC=1 run_cmd enroll --force --stage-for alice 2>/dev/null; then
   fail "fails closed when lifecycle dispatch errors"
 fi
 pass "platform luks-slots check allows x86 (empty output) and skips managed/erroring platforms"
 
 # 2b. Live verification failure rolls back recovery + TPM2 slots, stages nothing, keeps Keyslot 0.
 reset_fixture
-if printf 'my-disk-passphrase\0' | TEST_TPM2_VERIFY_FAIL=1 run_cmd enroll --stage-for alice 2>/dev/null; then
+if printf 'my-disk-passphrase\0' | TEST_TPM2_VERIFY_FAIL=1 run_cmd enroll --force --stage-for alice 2>/dev/null; then
   fail "fails when newly enrolled TPM2 slot fails live verification"
 fi
 [[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 && ! -e $LUKS_DIR/slots/2 && ! -e $rk_staged && ! -e $FAKE_ROOT/var/lib/omarchy/tpm2 ]] ||
@@ -397,7 +397,7 @@ pass "live TPM2 verification failure rolls back without touching Keyslot 0"
 
 # 2c. __verify, __rekey, __add_passphrase, and __add_keyfile on TPM2-only root
 reset_fixture
-printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice
+printf 'my-disk-passphrase\0' | run_cmd enroll --force --stage-for alice
 printf 'my-disk-passphrase\0' | run_cmd __verify || fail "__verify accepts valid PIN"
 if printf 'wrong-pass\0' | run_cmd __verify; then fail "__verify rejects wrong PIN"; fi
 printf 'my-disk-passphrase\0new-passphrase\0' | run_cmd __rekey || fail "__rekey rotates TPM2 PIN"
@@ -448,12 +448,12 @@ pass "__rotate skips LUKS1 and fails closed on ambiguous tpm2.pending"
 # 2f. enroll wrong passphrase exits 2 without mutating slots; disable restores passphrase and removes recovery key
 reset_fixture
 rc=0
-printf 'wrong-passphrase\0' | run_cmd enroll --stage-for alice 2>/dev/null || rc=$?
+printf 'wrong-passphrase\0' | run_cmd enroll --force --stage-for alice 2>/dev/null || rc=$?
 [[ $rc == "2" ]] || fail "enroll returns exit 2 on wrong passphrase" "rc=$rc"
 [[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 && ! -e $FAKE_ROOT/var/lib/omarchy/tpm2 ]] ||
   fail "wrong passphrase enroll leaves Keyslot 0 untouched"
 
-printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice || fail "enroll before disable test"
+printf 'my-disk-passphrase\0' | run_cmd enroll --force --stage-for alice || fail "enroll before disable test"
 # Keep an unrelated pre-existing slot (e.g. passwordless-login keyfile) to verify disable preserves it.
 printf 'unrelated-keyfile' >"$LUKS_DIR/slots/5"
 
@@ -485,7 +485,7 @@ fi
 pass "omarchy-luks-tpm2 disable restores bare passphrase, removes recovery key, and rolls back on verify failure"
 
 reset_fixture
-printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice || fail "enroll before disable retry"
+printf 'my-disk-passphrase\0' | run_cmd enroll --force --stage-for alice || fail "enroll before disable retry"
 if printf 'my-disk-passphrase\0' | TEST_WIPE_FAIL_SLOT=1 run_cmd disable --clear-staged-for alice; then
   fail "disable must report a failed recovery slot wipe"
 fi
@@ -507,7 +507,7 @@ pass "interrupted disable resumes after the TPM2 slot is gone"
 
 # Keep the disable state when the staged file cannot be removed.
 reset_fixture
-printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice || fail "enroll before testing staged key cleanup"
+printf 'my-disk-passphrase\0' | run_cmd enroll --force --stage-for alice || fail "enroll before testing staged key cleanup"
 chmod 500 "${rk_staged%/*}"
 rc=0
 printf 'my-disk-passphrase\0' | run_cmd disable --clear-staged-for alice 2>/dev/null || rc=$?
@@ -547,7 +547,7 @@ STUB
 chmod +x "$STUBS/gum" "$STUBS/omarchy-shell"
 
 run_sec() {
-  env -u OMARCHY_PATH \
+  OMARCHY_PATH="$ROOT" \
     PATH="$STUBS:$PATH" \
     OMARCHY_SECURITY_TPM_TEST_ROOT="$FAKE_ROOT" \
     OMARCHY_TPM2_TOKEN_PLUGIN="$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so" \
@@ -612,7 +612,7 @@ pass "omarchy-security-tpm handles status, interactive enable/disable, recovery 
 reset_fixture
 mkdir -p "$FAKE_ROOT/usr/lib/cryptsetup"
 touch "$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
-printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice || fail "enroll for concurrency test"
+printf 'my-disk-passphrase\0' | run_cmd enroll --force --stage-for alice || fail "enroll for concurrency test"
 
 # Simulated concurrent __rotate after enroll retired bare passphrase slots must fail closed.
 if printf 'other-passphrase\0' | run_cmd __rotate 2>/dev/null; then
@@ -910,3 +910,27 @@ run_prov "$prov_dir/modern" "$prov_dir/modern.log" "$prov_dir/modern.calls"
 grep -qx "enroll --stage-for alice" "$prov_dir/modern.calls" ||
   fail "omarchy-provision-owner enrolls TPM2 on an eligible modern TPM" "$(<"$prov_dir/modern.calls")"
 pass "omarchy-provision-owner gates auto-enrollment on omarchy-hw-tpm2 --auto and logs skip reasons"
+
+# 4c. Default omarchy-luks-tpm2 enroll enforces omarchy-hw-tpm2 --auto (gating ISO and
+#     automatic callers), while --force preserves manual opt-in on ineligible chips.
+reset_fixture
+rm -rf "${FAKE_ROOT:?}/sys/class/tpmrm" "${FAKE_ROOT:?}/dev"
+start_fake_tpm "$FAKE_ROOT" slb9665 fake_slb_pid
+if printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice 2>/dev/null; then
+  fail "default omarchy-luks-tpm2 enroll rejects ineligible SLB 9665 without --force"
+fi
+[[ -f $LUKS_DIR/slots/0 && ! -e $LUKS_DIR/slots/1 ]] ||
+  fail "rejected enroll leaves Keyslot 0 untouched"
+printf 'my-disk-passphrase\0' | run_cmd enroll --force --stage-for alice ||
+  fail "omarchy-luks-tpm2 enroll --force preserves manual opt-in on ineligible TPM"
+kill "$fake_slb_pid" 2>/dev/null && wait "$fake_slb_pid" 2>/dev/null || true
+fake_slb_pid=""
+
+reset_fixture
+rm -rf "${FAKE_ROOT:?}/sys/class/tpmrm" "${FAKE_ROOT:?}/dev"
+start_fake_tpm "$FAKE_ROOT" modern fake_modern_pid
+printf 'my-disk-passphrase\0' | run_cmd enroll --stage-for alice ||
+  fail "default omarchy-luks-tpm2 enroll succeeds on eligible modern TPM"
+kill "$fake_modern_pid" 2>/dev/null && wait "$fake_modern_pid" 2>/dev/null || true
+fake_modern_pid=""
+pass "omarchy-luks-tpm2 enroll enforces hardware gate by default and allows manual --force override"

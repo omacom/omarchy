@@ -234,6 +234,18 @@ def run_probe_bounded(
     pid = os.fork()
     if pid == 0:
         os.close(r_fd)
+        try:
+            devnull = os.open(os.devnull, os.O_RDWR)
+            for std_fd in (0, 1, 2):
+                os.dup2(devnull, std_fd)
+            if devnull > 2:
+                os.close(devnull)
+        except OSError:
+            for std_fd in (0, 1, 2):
+                try:
+                    os.close(std_fd)
+                except OSError:
+                    pass
         err = ""
         try:
             with open_tpm(dev_path, allow_socket=allow_socket, timeout=io_timeout) as fd:

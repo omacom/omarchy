@@ -27,14 +27,7 @@ elif (( $# == 1 )) && [[ $1 == "--auto" ]]; then
     echo "tpm2: no TPM 2.0 device" >&2
     exit 1
   else
-    script_self=$(readlink -e -- "${BASH_SOURCE[0]}")
-    script_dir=${script_self%/*}
-    if [[ -f ${script_dir%/*}/default/boot/tpm2-gate.py ]]; then
-      gate="${script_dir%/*}/default/boot/tpm2-gate.py"
-    else
-      gate="${OMARCHY_PATH:-/usr/share/omarchy}/default/boot/tpm2-gate.py"
-    fi
-    exec /usr/bin/python3 "$gate"
+    exec /usr/bin/python3 "$OMARCHY_PATH/default/boot/tpm2-gate.py"
   fi
 else
   echo "Usage: omarchy-hw-tpm2 [--auto]" >&2
