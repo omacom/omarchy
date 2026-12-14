@@ -56,6 +56,28 @@ pass "Ethernet and no route at all are not Wi-Fi"
 ! ROUTE_DEV=wlan0 NM_DOWN=1 connected || fail "Wi-Fi NetworkManager cannot answer for is not connected"
 pass "Wi-Fi counts only once NetworkManager has it activated, as omarchy-network-status does"
 
+# A policy-routed tunnel answers `ip route get`, but the Wi-Fi default route
+# is still the carrier. The QR row stays, matching omarchy-network-status.
+mkdir -p "$net_class/tun0"
+printf '65534\n' >"$net_class/tun0/type"
+printf 'x' >"$net_class/tun0/tun_flags"
+cat >"$stub_bin/ip" <<'SH'
+#!/bin/bash
+if [[ $* == "route get 1.1.1.1" ]]; then
+  printf '1.1.1.1 dev tun0 src 100.64.0.6\n'
+  exit 0
+fi
+if [[ $* == "-4 -j route show table all" ]]; then
+  printf '%s\n' '[{"dst":"default","dev":"tun0"},{"dst":"default","dev":"wlan0","gateway":"192.168.1.1","prefsrc":"192.168.1.20","metric":600}]'
+  exit 0
+fi
+echo "unexpected ip invocation: $*" >&2
+exit 64
+SH
+chmod +x "$stub_bin/ip"
+connected || fail "Wi-Fi stays the carrier when the probe lands on a tunnel"
+pass "Wi-Fi stays the carrier when the probe lands on a tunnel"
+
 # First-run Wi-Fi wait backs off when nm-online fails immediately (e.g. NM down)
 # and still runs both follow-up setup hooks once a link comes up.
 wifi_bin="$test_tmp/wifi-bin"
