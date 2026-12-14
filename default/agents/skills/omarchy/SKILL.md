@@ -213,7 +213,9 @@ backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
   cp -- "$config" "$backup" &&
   cat -- "$backup"
 
-# 2. Edit the live config path after confirming it still has the same identity and contents as when backed up
+# 2. Edit the live config path only if its identity and contents still match
+[[ -f $config && $(stat -Lc '%d:%i' -- "$config") == "$original_id" ]] &&
+  cmp -s -- "$config" "$backup"
 
 # 3. Apply changes
 # - Hyprland: auto-reloads on save, but MUST validate with `hyprctl reload` and `hyprctl configerrors`
@@ -222,7 +224,7 @@ backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
 # - Terminals: apply with `omarchy restart terminal` (reloads running terminals; foot picks changes up in new windows)
 ```
 
-After applying the edit, record `edited_id` with `stat -Lc '%d:%i' -- "$config"` and `edited_checksum` with `sha256sum < "$config"`. Give the user the following restore command with the actual paths and recorded values filled in so it can run in a new shell. Restore only when requested. If the guard fails, show what the restore would replace and ask before proceeding.
+After applying the edit, record the output of `stat -Lc '%d:%i' -- "$config"` as `edited_id` and the full output of `sha256sum < "$config"`, including the trailing `  -`, as `edited_checksum`. When giving the user the command below, include assignments for both recorded values and the two absolute paths, quoting each value so the command works in a new shell. Restore only when requested. If the guard fails, show what the restore would replace and ask before proceeding.
 
 ```bash
 [[ -f $config && $(stat -Lc '%d:%i' -- "$config") == "$edited_id" &&
