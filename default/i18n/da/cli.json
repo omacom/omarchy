@@ -579,7 +579,7 @@
   "voice.fillerCheck": "Jeg undersøger det.",
   "voice.error": "Fejl: %1",
   "voice.voiceChanged": "Jeg har skiftet til stemmen %1.",
-  "voice.voiceSample": "Hej, jeg er Omarchy.",
+  "voice.voiceSample": "Hej, du hører Omarchy med stemmen %1.",
   "voice.replyInterrupted": "Jeg kunne ikke gøre svaret færdigt.",
   "voice.brainWarming": "Den lokale stemmeassistent er ved at starte.",
   "voice.brainUnavailable": "Stemmeassistenten er ikke tilgængelig lige nu.",
