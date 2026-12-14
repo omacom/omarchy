@@ -433,6 +433,17 @@ announced nautilus ||
   fail "a crash entry from systemd-coredumpd.service is dropped as if it were forged"
 pass "the socket-activated coredump handler is trusted"
 
+# Real coredump entries have been observed without _EXE on systemd 262.2. The
+# trusted system coredump unit and empty user-unit field are still stamped by
+# journald, and an unprivileged process cannot run in or be moved into those
+# root-owned cgroups.
+reset_entries
+jq -cn --arg id "$coredump_id" --arg uid "$UID" --arg sender_unit "$coredump_unit"   '{MESSAGE_ID:$id,_UID:$uid,_SYSTEMD_UNIT:$sender_unit,_SYSTEMD_USER_UNIT:null,COREDUMP_COMM:"nautilus",COREDUMP_PID:"4242",COREDUMP_EXE:"/usr/bin/nautilus",COREDUMP_SIGNAL_NAME:"SIGSEGV"}' >>"$JOURNAL_ENTRIES"
+run_watch
+announced nautilus ||
+  fail "a real coredump entry missing _EXE is dropped"
+pass "a real coredump entry missing _EXE is still trusted"
+
 # MESSAGE_ID and COREDUMP_* are written by the sender, so any process running as
 # this user can forge a critical crash toast that offers an approvals-off agent.
 # journald stamps _EXE and _SYSTEMD_* from the writer, and those are what
@@ -453,6 +464,15 @@ run_watch
 ! announced Hooked ||
   fail "systemd-coredump run from the user's session is trusted like the system crash handler"
 pass "systemd-coredump outside the system crash handler is not trusted"
+
+# Missing _EXE is only tolerated for a trusted system coredump unit. A forged
+# user-scope entry that omits _EXE must still be dropped.
+reset_entries
+jq -cn --arg id "$coredump_id" --arg uid "$UID" --arg sender_unit "user@$UID.service"   '{MESSAGE_ID:$id,_UID:$uid,_SYSTEMD_UNIT:$sender_unit,_SYSTEMD_USER_UNIT:"app-game-1234.scope",COREDUMP_COMM:"Hooked",COREDUMP_PID:"4242",COREDUMP_EXE:"/usr/bin/Hooked",COREDUMP_SIGNAL_NAME:"SIGSEGV"}' >>"$JOURNAL_ENTRIES"
+run_watch
+announced Hooked &&
+  fail "a forged user-scope entry missing _EXE is trusted"
+pass "a forged user-scope entry missing _EXE is not trusted"
 
 # A forged entry must not derail the real crashes around it.
 reset_entries

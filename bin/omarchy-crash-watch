@@ -212,7 +212,13 @@ journalctl -f -n 0 -o json \
         # from crossing a path separator. A transient user unit cannot reuse
         # either name in the system hierarchy, and its user-unit field would not
         # be empty.
-        [[ $sender_exe == "$SYSTEMD_COREDUMP_EXE" ]] || continue
+        #
+        # _EXE is normally stamped by journald too, but real coredump entries
+        # have been observed without it on systemd 262.2. Accept a missing _EXE
+        # only together with the trusted system coredump unit and an empty
+        # _SYSTEMD_USER_UNIT; an unprivileged process cannot run in or be moved
+        # into those root-owned system cgroups.
+        [[ $sender_exe == "$SYSTEMD_COREDUMP_EXE" || $sender_exe == "-" ]] || continue
         [[ $sender_unit == "$SYSTEMD_COREDUMPD_UNIT" ]] ||
           [[ $sender_unit =~ ^systemd-coredump@[^/]+\.service$ ]] ||
           continue
