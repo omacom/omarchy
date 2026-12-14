@@ -208,6 +208,8 @@
   "gpu.switchToDgpuHint": "Chuyển sang GPU rời trong Trigger > Hardware > Switch to dGPU để chơi game tốt hơn.",
   "gpu.useIntegrated": "Chỉ dùng GPU tích hợp và khởi động lại?",
   "hermes.deleteData": "Xóa cả ~/.hermes và ~/.config/Hermes (%1: trò chuyện, bộ nhớ, kỹ năng, kết nối và token)?",
+  "hibernate.wifiCancelledBody": "Không thể gỡ trình điều khiển Wi-Fi, và việc đánh thức khi nó vẫn đang được nạp có thể làm máy Mac này bị treo. Hãy thử lại sau một lát.",
+  "hibernate.wifiCancelledTitle": "Đã hủy ngủ đông",
   "icons.removeExtraTitle": "Xóa bộ biểu tượng thêm",
   "icons.removed": "Đã xóa bộ biểu tượng",
   "icons.repoPlaceholder": "URL kho Git (https hoặc git@host:org/repo.git)",

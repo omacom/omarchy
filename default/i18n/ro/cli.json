@@ -210,6 +210,8 @@
   "gpu.switchToDgpuHint": "Comută la GPU-ul dedicat în Trigger > Hardware > Switch to dGPU pentru o performanță mai bună în jocuri.",
   "gpu.useIntegrated": "Utilizați doar GPU-ul integrat și reporniți?",
   "hermes.deleteData": "Ștergeți și ~/.hermes și ~/.config/Hermes (%1: conversații, amintiri, abilități, conexiuni și tokenuri)?",
+  "hibernate.wifiCancelledBody": "Driverul Wi-Fi nu a putut fi descărcat, iar trezirea cu el încărcat poate bloca acest Mac. Încearcă din nou peste un moment.",
+  "hibernate.wifiCancelledTitle": "Hibernare anulată",
   "icons.removeExtraTitle": "Elimină setul suplimentar de pictograme",
   "icons.removed": "Set de pictograme eliminat",
   "icons.repoPlaceholder": "URL depozit Git (https sau git@host:org/repo.git)",

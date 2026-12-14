@@ -208,6 +208,8 @@
   "gpu.switchToDgpuHint": "Tukar ke GPU khusus anda melalui Trigger > Hardware > Switch to dGPU untuk prestasi permainan yang lebih baik.",
   "gpu.useIntegrated": "Guna GPU bersepadu sahaja dan but semula?",
   "hermes.deleteData": "Padam juga ~/.hermes dan ~/.config/Hermes (%1: sembang, ingatan, kemahiran, sambungan dan token)?",
+  "hibernate.wifiCancelledBody": "Pemacu Wi-Fi tidak dapat dinyahmuat, dan bangun semula dengan ia masih dimuat boleh menyebabkan Mac ini beku. Cuba lagi sebentar lagi.",
+  "hibernate.wifiCancelledTitle": "Hibernasi dibatalkan",
   "icons.removeExtraTitle": "Buang set ikon tambahan",
   "icons.removed": "Set ikon dibuang",
   "icons.repoPlaceholder": "URL repo Git (https atau git@host:org/repo.git)",

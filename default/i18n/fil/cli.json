@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Lumipat sa dedicated GPU mo sa Trigger > Hardware > Switch to dGPU para sa mas magandang performance sa gaming.",
   "gpu.useIntegrated": "Gamitin lang ang integrated GPU at mag-reboot?",
   "hermes.deleteData": "Tanggalin din ang ~/.hermes at ~/.config/Hermes (%1: mga chat, memory, skill, koneksyon, at token)?",
+  "hibernate.wifiCancelledBody": "Hindi ma-unload ang Wi-Fi driver, at maaaring mag-hang ang Mac na ito kapag nagising nang naka-load ito. Subukan ulit pagkalipas ng ilang sandali.",
+  "hibernate.wifiCancelledTitle": "Kinansela ang hibernation",
   "icons.removeExtraTitle": "Alisin ang dagdag na set ng icon",
   "icons.removed": "Naalis na ang set ng icon",
   "icons.repoPlaceholder": "URL ng Git repo (https or git@host:org/repo.git)",

@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "சிறந்த கேமிங் செயல்திறனுக்கு Trigger > Hardware > Switch to dGPU இல் உங்கள் தனியான GPU-க்கு மாறவும்.",
   "gpu.useIntegrated": "ஒருங்கிணைந்த GPU-ஐ மட்டும் பயன்படுத்தி மறுதொடக்கம் செய்யவா?",
   "hermes.deleteData": "~/.hermes மற்றும் ~/.config/Hermes-ஐயும் நீக்கவா (%1: அரட்டைகள், நினைவகங்கள், திறன்கள், இணைப்புகள் மற்றும் டோக்கன்கள்)?",
+  "hibernate.wifiCancelledBody": "Wi-Fi இயக்கியை இறக்க முடியவில்லை, அது ஏற்றப்பட்ட நிலையில் எழுப்பினால் இந்த Mac செயலிழந்து நிற்கலாம். சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.",
+  "hibernate.wifiCancelledTitle": "ஆழ்ந்த உறக்கம் ரத்து செய்யப்பட்டது",
   "icons.removeExtraTitle": "கூடுதல் ஐகான் தொகுப்பை நீக்கு",
   "icons.removed": "ஐகான் தொகுப்பு நீக்கப்பட்டது",
   "icons.repoPlaceholder": "Git களஞ்சிய URL (https or git@host:org/repo.git)",

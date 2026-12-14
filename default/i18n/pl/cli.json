@@ -211,6 +211,8 @@
   "gpu.switchToDgpuHint": "Przełącz na dedykowane GPU w Trigger > Hardware > Switch to dGPU, aby poprawić wydajność w grach.",
   "gpu.useIntegrated": "Użyć tylko zintegrowanego GPU i uruchomić ponownie?",
   "hermes.deleteData": "Usunąć także ~/.hermes i ~/.config/Hermes (%1: czaty, wspomnienia, umiejętności, połączenia i tokeny)?",
+  "hibernate.wifiCancelledBody": "Sterownika Wi-Fi nie udało się wyładować, a wybudzenie z załadowanym sterownikiem może zawiesić tego Maca. Spróbuj ponownie za chwilę.",
+  "hibernate.wifiCancelledTitle": "Hibernacja anulowana",
   "icons.removeExtraTitle": "Usuń dodatkowy zestaw ikon",
   "icons.removed": "Usunięto zestaw ikon",
   "icons.repoPlaceholder": "Adres URL repozytorium Git (https lub git@host:org/repo.git)",

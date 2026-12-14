@@ -210,6 +210,8 @@
   "gpu.switchToDgpuHint": "Alterne para sua GPU dedicada em Trigger > Hardware > Switch to dGPU para melhor desempenho em jogos.",
   "gpu.useIntegrated": "Usar apenas a GPU integrada e reiniciar?",
   "hermes.deleteData": "Também excluir ~/.hermes e ~/.config/Hermes (%1: conversas, memórias, habilidades, conexões e tokens)?",
+  "hibernate.wifiCancelledBody": "O driver Wi-Fi não pôde ser descarregado, e retomar com ele carregado pode travar este Mac. Tente novamente em instantes.",
+  "hibernate.wifiCancelledTitle": "Hibernação cancelada",
   "icons.removeExtraTitle": "Remover ícones extras",
   "icons.removed": "Conjunto de ícones removido",
   "icons.repoPlaceholder": "URL do repositório Git (https ou git@host:org/repo.git)",

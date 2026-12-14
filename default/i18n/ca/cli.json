@@ -210,6 +210,8 @@
   "gpu.switchToDgpuHint": "Canvia a la GPU dedicada des de Trigger > Maquinari > Canvia a dGPU per millorar el rendiment en jocs.",
   "gpu.useIntegrated": "Fer servir només la GPU integrada i reiniciar?",
   "hermes.deleteData": "També vols suprimir ~/.hermes i ~/.config/Hermes (%1: xats, records, habilitats, connexions i tokens)?",
+  "hibernate.wifiCancelledBody": "No s'ha pogut descarregar el controlador Wi-Fi, i despertar-lo amb el controlador carregat pot bloquejar aquest Mac. Torna-ho a provar d'aquí a un moment.",
+  "hibernate.wifiCancelledTitle": "Hibernació cancel·lada",
   "icons.removeExtraTitle": "Elimina el conjunt d'icones extra",
   "icons.removed": "Conjunt d'icones eliminat",
   "icons.repoPlaceholder": "URL del repositori Git (https o git@host:org/repo.git)",
