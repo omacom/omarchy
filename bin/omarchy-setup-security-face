@@ -25,6 +25,18 @@ fi
 echo "Downloading models and starting the Facelock daemon..."
 sudo facelock setup --non-interactive --yes --no-pam --systemd --no-enroll
 
+# Facelock refuses any sudo inside SSH. Omarchy decides that itself: a sudo
+# over SSH gets the face only after the Copilot key is pressed here, for the
+# user signed in at this unlocked screen, which shows what asks and from where.
+config=/etc/facelock/config.toml
+if ! sudo grep -q '^abort_if_ssh = false' "$config"; then
+  if ! sudo grep -q '^\[security\]' "$config"; then
+    printf '\n[security]\n' | sudo tee -a "$config" >/dev/null
+  fi
+  sudo sed -i -E '/^\[security\]/,/^\[/ s/^#? *abort_if_ssh *=.*/abort_if_ssh = false/' "$config"
+  sudo grep -q '^abort_if_ssh = false' "$config" || sudo sed -i '/^\[security\]/a abort_if_ssh = false' "$config"
+fi
+
 if facelock is-enrolled --quiet; then
   echo "A face is already enrolled."
 else

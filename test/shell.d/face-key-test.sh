@@ -19,18 +19,19 @@ copy="$test_tmp/face-key"
 log="$test_tmp/calls.log"
 service_log="$test_tmp/service.log"
 me=$(id -un)
-mkdir -p "$test_tmp/dev/input" "$test_tmp/sys/class/input" "$test_tmp/bin"
+mkdir -p "$test_tmp/dev/input" "$test_tmp/sys/class/input" "$test_tmp/bin" "$test_tmp/armed"
 
 # The service names root's socket, the kernel's input trees, the face policy
 # and the notification tools; a scratch copy retargets each, idles out after a
 # second instead of thirty, and gives the key back from the lock's scan and grace
 # after a second each.
-for literal in 'SOCKET_PATH = "/run/omarchy-face-key.sock"' 'INPUT_DIR = "/dev/input"' 'INPUT_SYSFS = "/sys/class/input"' \
+for literal in 'SOCKET_PATH = "/run/omarchy-face-key.sock"' 'ARMED_DIR = "/run/omarchy-face-key"' 'INPUT_DIR = "/dev/input"' 'INPUT_SYSFS = "/sys/class/input"' \
   'FACE_CONF = "/etc/omarchy/face.conf"' 'SETPRIV = "/usr/bin/setpriv"' 'NOTIFY = "/usr/bin/omarchy-notification-send"' 'IDLE_EXIT_S = 30' \
   'LOCK_GRACE_S = 5' 'LOCK_SCAN_S = 15'; do
   (( $(grep -Fxc "$literal" "$key") == 1 )) || fail "the service names $literal exactly once"
 done
 sed -e "s|^SOCKET_PATH = .*|SOCKET_PATH = \"$test_tmp/key.sock\"|" \
+  -e "s|^ARMED_DIR = .*|ARMED_DIR = \"$test_tmp/armed\"|" \
   -e "s|^INPUT_DIR = .*|INPUT_DIR = \"$test_tmp/dev/input\"|" \
   -e "s|^INPUT_SYSFS = .*|INPUT_SYSFS = \"$test_tmp/sys/class/input\"|" \
   -e "s|^FACE_CONF = .*|FACE_CONF = \"$test_tmp/face.conf\"|" \
@@ -228,6 +229,17 @@ for kill, typed in ((b"\x15", [b"\x15", b"\n"]), (b"\0", [b"\n"])):
   key.clear_and_submit(99)
   check([arg for _, arg in calls] == typed and all(request == key.termios.TIOCSTI for request, _ in calls),
      f"the key clears the line with its kill character {kill!r} and submits it empty")
+
+chars = [0] * 32
+chars[key.termios.VKILL], chars[key.termios.VINTR] = b"\x15", b"\x03"
+check(key.card_keys("ok\n", chars) == "face", "the card answering with the key leaves the typing to the key")
+check(key.card_keys("ok\nhunter2", chars) == b"\x15hunter2\n", "the card's password replaces the terminal's line and enters it")
+check(key.card_keys("cancel\n", chars) == b"\x03", "the card's Cancel interrupts the sudo")
+for reply in ("ok\nhunter2\nls", "ok\nhunt\x03er", "ok\nhunt\x7fer", "nonsense", ""):
+  check(key.card_keys(reply, chars) is None, f"the card's answer {reply!r} types nothing")
+chars[key.termios.VKILL], chars[key.termios.VINTR] = b"\0", b"\0"
+check(key.card_keys("ok\npw", chars) == b"pw\n" and key.card_keys("cancel\n", chars) is None,
+   "a terminal without kill or interrupt characters gets the password alone, and nothing for Cancel")
 PY
 pass "the lock's window, the requester's name and sudo's terminal answer are computed as intended"
 
@@ -732,6 +744,56 @@ event 1
 until_true 30 logged_at_least 'key pressed for' $((presses + 1)) || fail "the detached prompt is released" "$(cat "$service_log")"
 key_take "$g" || fail "the detached prompt's press is there for the helper to take"
 pass "a detached prompt keeps waiting in the background and its press can be taken"
+
+# A sudo over SSH that reads a terminal there gets the sudo card on this
+# screen, from its waiter rather than as a notification, and the card's answer
+# comes back through a FIFO only the user can open.
+# card_fifo: the FIFO the latest card was asked to answer through.
+card_fifo() {
+  grep -o "omarchy.polkit askSudo $test_tmp/armed/answer-[0-9]*" "$log" | tail -n 1 | awk '{print $3}'
+}
+: >"$log"
+terminal_prompt
+c=$prompt_pid
+waiter "$c" --tty --remote alba
+wc=$waiter_pid
+until_true 30 grep -q 'askSudo' "$log" || fail "a sudo over SSH with a terminal asks in the card" "$(cat "$log" "$test_tmp/waiter-$c")"
+grep -qF "setpriv --reuid=$(id -u) --regid=$(id -g) --init-groups /usr/bin/omarchy-shell omarchy.polkit askSudo $(card_fifo) sleep 300 1  alba" "$log" ||
+  fail "the card runs as the user, armed, naming the command and the computer it comes from" "$(cat "$log")"
+[[ $(stat -c '%F %a %U' "$(card_fifo)") == "fifo 600 $me" ]] || fail "only the user may answer the card" "$(stat -c '%F %a %U' "$(card_fifo)")"
+grep -q 'omarchy-notification-send' "$log" && fail "a sudo with the card gets no notification" "$(cat "$log")"
+printf 'cancel\n' >"$(card_fifo)"
+exited_with "$wc" 0 || fail "the card's answer ends the wait" "$(cat "$test_tmp/waiter-$c")"
+grep -q 'dropSudo' "$log" && fail "a card that answered is not taken down" "$(cat "$log")"
+compgen -G "$test_tmp/armed/answer-*" >/dev/null && fail "the card's FIFO goes with its wait"
+kill "$c"
+
+: >"$log"
+terminal_prompt
+c=$prompt_pid
+waiter "$c" --tty --remote alba
+wc=$waiter_pid
+until_true 30 grep -q 'askSudo' "$log" || fail "the next sudo over SSH asks in the card"
+fifo=$(card_fifo)
+kill "$c"
+exited_with "$wc" 1 || fail "a sudo gone stops waiting"
+grep -qF "omarchy.polkit dropSudo $fifo" "$log" || fail "the card of a sudo gone is taken down" "$(cat "$log")"
+
+: >"$log"
+terminal_prompt
+c=$prompt_pid
+waiter "$c" --tty --remote alba
+wc=$waiter_pid
+until_true 30 grep -q 'askSudo' "$log" || fail "a third sudo over SSH asks in the card"
+printf 'ok\n' >"$(card_fifo)"
+sleep 0.3
+running "$wc" || fail "the card taking the key keeps waiting for the press itself"
+event 1
+until_true 10 gone "$wc" || fail "the press ends the wait without lingering, the card having answered"
+grep -q 'dropSudo' "$log" && fail "a card that took the key stays to say so" "$(cat "$log")"
+key_take "$c" || fail "the press that answered the card is there for the helper to take"
+kill "$c"
+pass "a sudo over SSH with a terminal asks in the sudo card here, whose answer goes to that terminal"
 
 prompt
 status=0

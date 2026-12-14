@@ -40,6 +40,6 @@ A few things to know:
 - A `sudo` with no terminal, like one a coding agent runs, opens a dialog that shows the command and takes the Copilot key or your password. Press `Esc` to refuse it.
 - The lock screen offers your face three times per lock, within an hour of locking. After that it asks for your password until you unlock. Set `LOCK_ATTEMPTS` and `LOCK_WINDOW_MINUTES` in `/etc/omarchy/face.conf` to change that.
 - A missed face doesn't count against your password lockout, and a locked-out account stays locked.
-- Remote `sudo` over SSH always asks for the password.
+- A `sudo` over SSH from another computer can use your face only while you're signed in here, as the same user, with the screen unlocked. This screen then shows the same dialog, naming the computer it comes from. Press the Copilot key, or type your password in either place. Otherwise it asks for the password over SSH.
 
 Remove face authentication, your face models, and Facelock with _Remove > Security > Face_.

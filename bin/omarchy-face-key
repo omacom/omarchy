@@ -65,6 +65,9 @@ FACE_CONF = "/etc/omarchy/face.conf"
 SETPRIV = "/usr/bin/setpriv"
 NOTIFY = "/usr/bin/omarchy-notification-send"
 I18N = "/usr/bin/omarchy-i18n"
+SHELL_IPC = "/usr/bin/omarchy-shell"
+# How long a sudo card the key answered may take to say so, before it is taken down.
+CARD_LINGER_S = 2
 
 # The Copilot key arrives as Super+Shift+F23; F23 alone marks it.
 KEY_F23 = 193
@@ -158,7 +161,8 @@ class Server:
     self.pressed = {}
     self.takes = {}
     self.children = []
-    # The notification on screen for each sudo over SSH that waits, by conversation.
+    # The notification on screen for each sudo over SSH that waits with no
+    # terminal, by conversation.
     self.remote_notes = {}
     # Notifications to take down once their sender has said which they are.
     self.closing = []
@@ -501,8 +505,10 @@ class Server:
 
   # A sudo over SSH waits where nobody at this screen sees it, and the press it
   # waits for is the same tap that opens the menu, so this screen says what
-  # asks and from where. The service shows it, not the asking side, which a
-  # remote program could leave out (sudo takes any askpass from SUDO_ASKPASS).
+  # asks and from where. One reading a terminal there gets the sudo card from
+  # its waiter (Card). One with no terminal asks through an askpass, which the
+  # remote side chooses (sudo takes any from SUDO_ASKPASS) and could leave
+  # quiet, so the service itself tells this screen about it.
   def notify_remote(self, pam_id, user, description, host):
     title = translate(user, "face.remote.title", f"sudo over SSH from {host}", host)
     body = translate(user, "face.remote.body",
@@ -539,30 +545,35 @@ class Server:
                         keep_output=print_id)
 
   def as_user(self, user, command, keep_output=False):
-    try:
-      account = pwd.getpwnam(user)
-    except KeyError:
-      return
-    runtime = f"/run/user/{account.pw_uid}"
-    env = {
-      "PATH": "/usr/local/bin:/usr/bin:/bin",
-      "HOME": account.pw_dir,
-      "USER": user,
-      "LOGNAME": user,
-      "OMARCHY_PATH": omarchy_path(),
-      "XDG_RUNTIME_DIR": runtime,
-      "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus",
-    }
-    command = [SETPRIV, f"--reuid={account.pw_uid}", f"--regid={account.pw_gid}", "--init-groups", *command]
-    try:
-      child = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.PIPE if keep_output else subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError as error:
-      log(f"could not run {command[4]} as {user}: {error}")
-      return None
-    if not keep_output:
+    child = run_as(user, command, keep_output)
+    if child is not None and not keep_output:
       self.children.append(child)
     return child
+
+
+def run_as(user, command, keep_output=False):
+  """Start a command as this user, with what it needs to reach their desktop."""
+  try:
+    account = pwd.getpwnam(user)
+  except KeyError:
+    return None
+  runtime = f"/run/user/{account.pw_uid}"
+  env = {
+    "PATH": "/usr/local/bin:/usr/bin:/bin",
+    "HOME": account.pw_dir,
+    "USER": user,
+    "LOGNAME": user,
+    "OMARCHY_PATH": omarchy_path(),
+    "XDG_RUNTIME_DIR": runtime,
+    "DBUS_SESSION_BUS_ADDRESS": f"unix:path={runtime}/bus",
+  }
+  command = [SETPRIV, f"--reuid={account.pw_uid}", f"--regid={account.pw_gid}", "--init-groups", *command]
+  try:
+    return subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE if keep_output else subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  except OSError as error:
+    log(f"could not run {command[4]} as {user}: {error}")
+    return None
 
 
 # The service runs from systemd as root, outside the session that sets
@@ -634,12 +645,16 @@ def comm(pid):
     return ""
 
 
-def describe(pid):
+def argv_of(pid):
   try:
     with open(f"/proc/{pid}/cmdline", "rb") as f:
-      argv = [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+      return [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
   except OSError:
-    argv = []
+    return []
+
+
+def describe(pid):
+  argv = argv_of(pid)
   if argv and os.path.basename(argv[0]) == "polkit-agent-helper-1":
     return "a polkit dialog"
   text = clean(" ".join(argv) or comm(pid) or str(pid), 80)
@@ -725,9 +740,99 @@ def conversation_tty(pid):
 
 def clear_and_submit(tty):
   """Answer the prompt reading this terminal with nothing, dropping what was typed."""
-  kill = termios.tcgetattr(tty)[6][termios.VKILL]
-  for byte in (b"" if kill == b"\0" else kill) + b"\n":
-    fcntl.ioctl(tty, termios.TIOCSTI, bytes([byte]))
+  type_into(tty, typed_line(termios.tcgetattr(tty)[6], b""))
+
+
+def typed_line(chars, text):
+  """Keys that replace what was typed so far on a terminal's line with this text, and enter it."""
+  kill = chars[termios.VKILL]
+  return (b"" if kill == b"\0" else kill) + text + b"\n"
+
+
+def type_into(tty, keys):
+  try:
+    for byte in keys:
+      fcntl.ioctl(tty, termios.TIOCSTI, bytes([byte]))
+  except OSError as error:
+    log(f"could not answer the terminal: {error}")
+
+
+def card_keys(reply, chars):
+  """What a sudo card's answer types into the terminal the sudo reads.
+
+  "face" when it took the Copilot key, which the key's own press answers;
+  otherwise the keys for its password, or for Cancel the terminal's interrupt,
+  and None for nothing at all. A password holding a control character is
+  typed nowhere: on a terminal it would act, not be read.
+  """
+  status, _, password = reply.partition("\n")
+  if status == "cancel":
+    interrupt = chars[termios.VINTR]
+    return None if interrupt == b"\0" else interrupt
+  if status != "ok":
+    return None
+  if password == "":
+    return "face"
+  text = password.encode()
+  if any(byte < 0x20 or byte == 0x7f for byte in text):
+    return None
+  return typed_line(chars, text)
+
+
+class Card:
+  """The shell's sudo card for a sudo over SSH that reads a terminal there.
+
+  Shown on this screen by root, it names the computer the sudo comes from and
+  takes the Copilot key, a password or Cancel, as a sudo here does. Its answer
+  comes back through a FIFO only the user may open, and the waiter types it
+  into the sudo's terminal.
+  """
+
+  def __init__(self, user, pid, remote):
+    account = pwd.getpwnam(user)
+    self.user = user
+    self.fifo = os.path.join(ARMED_DIR, f"answer-{os.getpid()}")
+    try:
+      os.unlink(self.fifo)
+    except FileNotFoundError:
+      pass
+    os.mkfifo(self.fifo, 0o600)
+    os.chown(self.fifo, account.pw_uid, account.pw_gid)
+    self.fd = os.open(self.fifo, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    self.reply = b""
+    self.answered = False
+    command = " ".join(argv_of(pid)) or "sudo"
+    run_as(user, [SHELL_IPC, "omarchy.polkit", "askSudo", self.fifo, command, "1", "", remote])
+
+  def read(self):
+    """The card's answer once it is all written, None while it is not."""
+    while True:
+      try:
+        data = os.read(self.fd, 4096)
+      except BlockingIOError:
+        return None
+      if not data or len(self.reply) > 65536:
+        self.answered = True
+        return self.reply.decode(errors="replace")
+      self.reply += data
+
+  def linger(self):
+    """Give the card a moment to say the key answered it, so it stays to show so."""
+    poller = select.poll()
+    poller.register(self.fd, select.POLLIN)
+    until = time.monotonic() + CARD_LINGER_S
+    while not self.answered and (left := until - time.monotonic()) > 0:
+      if poller.poll(left * 1000):
+        self.read()
+
+  def close(self):
+    if not self.answered:
+      run_as(self.user, [SHELL_IPC, "omarchy.polkit", "dropSudo", self.fifo])
+    os.close(self.fd)
+    try:
+      os.unlink(self.fifo)
+    except OSError:
+      pass
 
 
 def tell_lock(line):
@@ -758,7 +863,10 @@ def wait(args):
   watched = watch_process(pam_pid)
   conn = connect()
   kind = "lock" if args.lock else "prompt"
-  remote = f"\tremote={args.remote}" if args.remote and not args.lock else ""
+  # A sudo over SSH reading a terminal there gets the sudo card on this screen
+  # from here; the service tells this screen about one with no terminal.
+  card_from = args.remote if args.remote and tty is not None and not args.lock else None
+  remote = f"\tremote={args.remote}" if args.remote and not args.lock and card_from is None else ""
   conn.sendall(f"WAIT\t{pam_id(pam_pid)}\t{args.user}\t{kind}\t{describe(pam_pid)}{remote}\n".encode())
   lines = Lines(conn)
   fields = lines.next().split("\t")
@@ -782,12 +890,33 @@ def wait(args):
     for fd in (0, 1, 2):
       os.dup2(null, fd)
 
+  card = None
+  try:
+    if card_from is not None:
+      # Without the card nothing here would say what the press is for.
+      try:
+        card = Card(args.user, pam_pid, card_from)
+      except (KeyError, OSError) as error:
+        log(f"could not show the sudo card: {error}")
+        return 1
+    return wait_for_key(args, conn, lines, watched, pam_pid, tty, spent, card)
+  finally:
+    if card is not None:
+      card.close()
+
+
+def wait_for_key(args, conn, lines, watched, pam_pid, tty, spent, card):
   poller = select.poll()
   poller.register(conn, select.POLLIN)
   if watched is not None:
     poller.register(watched, select.POLLIN)
   if args.lock and stat.S_ISFIFO(os.fstat(1).st_mode):
     poller.register(1, 0)
+  if card is not None:
+    poller.register(card.fd, select.POLLIN)
+  # The card's own answer to the Copilot key enters the prompt at once; the
+  # press, which the service sees too, must not enter it again.
+  submitted = False
 
   while True:
     if not lines.pending():
@@ -795,14 +924,29 @@ def wait(args):
       if watched is None and not os.path.exists(f"/proc/{pam_pid}"):
         return 1
       ready = [fd for fd, _ in poller.poll(timeout * 1000)]
+      if card is not None and card.fd in ready:
+        ready.remove(card.fd)
+        reply = card.read()
+        if reply is not None:
+          poller.unregister(card.fd)
+          keys = card_keys(reply, termios.tcgetattr(tty)[6])
+          if keys == "face":
+            clear_and_submit(tty)
+            submitted = True
+          else:
+            if keys is not None:
+              type_into(tty, keys)
+            return 0
       if any(fd != conn.fileno() for fd in ready):
         return 1
       if not ready:
         continue
     fields = lines.next().split("\t")
     if fields[0] == "KEY" and not spent:
-      if tty is not None:
+      if tty is not None and not submitted:
         clear_and_submit(tty)
+      if card is not None:
+        card.linger()
       return 0
     if fields[0] == "CONFLICT":
       refused = translate(args.user, *REFUSED)
