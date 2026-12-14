@@ -216,8 +216,25 @@ custom="$test_tmp/custom-mise"
 MISE_CONFIG_DIR="$custom" run omarchy-dots-enable >/dev/null
 MISE_CONFIG_DIR="$custom" run omarchy-dots-enabled || fail "dots are on under a custom MISE_CONFIG_DIR"
 run omarchy-dots-enabled && fail "dots are off for the default mise directory"
-! grep -q 'conf.d/omarchy-dots.toml' "$ROOT/default/omarchy/omarchy-menu.jsonc" || fail "menu guards use omarchy-dots-enabled"
-pass "the menu and commands agree on where dots are linked"
+pass "omarchy-dots-enabled finds dots linked under a custom MISE_CONFIG_DIR"
+
+# Evaluates the dots rows' `when` guards from the shipped menu the way the menu
+# does, in one batch built by MenuModel, and checks which rows show.
+dots_menu_shows() {
+  HOME="$home" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="" EXPECT_SHOWN="$1" DESCRIPTION="$2" \
+    run_node_test <<'JS'
+const fs = require('fs')
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const rows = menu.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
+  .filter((item) => item.id.startsWith('setup.dots.') || item.id === 'update.config.restore')
+const answers = require('child_process').execFileSync('bash', ['-c', menu.guardScript(Object.fromEntries(rows.map((row) => [row.id, row])))], { encoding: 'utf8' })
+const shown = answers.trim().split('\n').filter((line) => line.endsWith(':w:1')).map((line) => line.split(':')[0]).sort()
+assertDeepEqual(shown, process.env.EXPECT_SHOWN.split(' ').sort(), process.env.DESCRIPTION)
+JS
+}
+dots_on_rows="setup.dots.history setup.dots.changes setup.dots.restore setup.dots.push setup.dots.disable update.config.restore"
+MISE_CONFIG_DIR="$custom" dots_menu_shows "$dots_on_rows" "the menu shows the dots rows for dots linked under a custom MISE_CONFIG_DIR"
+dots_menu_shows "setup.dots.enable" "the menu offers to turn dots on when they are off in the default directory"
 
 new_home old
 TEST_OLD_MISE=1 run omarchy-dots-enable --auto >/dev/null

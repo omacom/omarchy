@@ -51,7 +51,7 @@ If you make a mess of your configuration, there are three levels of undo, from m
 | All configs | `omarchy reinstall configs` | Resets every config to the default |
 | Configs and packages | `omarchy reinstall` | Reinstalls all the default Omarchy packages, puts you on the stable channel (edge on Apple Silicon), downgrades any packages that are too new, and resets all the configuration files |
 
-All three overwrite your own changes to the configs they reset, so copy anything you want to keep first. Changed your mind after a reset? _Update > Config > Restore Previous_ takes a file back to the version you had.
+All three overwrite your own changes to the configs they reset. With dots on, Omarchy saves your version of the files dots tracks first (`omarchy dots status --verbose` lists them), and _Update > Config > Restore Previous_ takes one of those back. Other configs, like `~/.config/tmux/tmux.conf`, aren't saved, so copy any you changed before resetting. Without dots, copy anything you want to keep first.
 
 If the problem came from an update rather than your own edits, [roll back to a snapshot](48-system-snapshots.md) instead.
 
