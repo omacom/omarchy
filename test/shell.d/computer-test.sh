@@ -1,0 +1,467 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+export OMARCHY_PATH="$ROOT"
+export PATH="$ROOT/bin:$PATH"
+
+TMP_ROOT=$(mktemp -d)
+trap 'rm -rf -- "$TMP_ROOT"' EXIT
+
+# Bad arguments are refused with status 2 before anything touches the desktop.
+status=0
+omarchy-computer click left 10 >/dev/null 2>"$TMP_ROOT/err" || status=$?
+(( status == 2 )) || fail "click with a non-number should exit 2, got $status"
+status=0
+omarchy-computer key "ctrl+" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "an incomplete combo should exit 2, got $status"
+status=0
+omarchy-computer scroll 100000 >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "a scroll past 100 notches should exit 2, got $status"
+status=0
+omarchy-computer controls --limit -5 >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "a negative limit should exit 2, got $status"
+status=0
+omarchy-computer controls --no-changes >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "--no-changes on a verb that takes none should exit 2, got $status"
+
+XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
+import os, socket, struct, threading
+from omarchy_computer import hypr, keyboard, capture, pointer
+from omarchy_computer.errors import ComputerError, NotFound, Usage
+
+# Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
+assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
+assert keyboard.parse_combo("super+space") == (["Mod4"], "space")
+assert keyboard.parse_combo("enter") == ([], "Return")
+assert keyboard.parse_combo("f5") == ([], "F5")
+for bad in ("", "ctrl+", "hyper+a"):
+  try:
+    keyboard.parse_combo(bad)
+    raise AssertionError(f"{bad!r} should be refused")
+  except Usage:
+    pass
+
+# The virtual keyboard types through the person's layout: on US English, A is Shift plus the a key,
+# Return has a key, and a character the layout lacks gets a keymap of its own that libxkbcommon accepts.
+xkb = keyboard.Xkb()
+us = xkb.compile_names({"layout": "us"})
+by_sym, by_char = xkb.table(us)
+shift = xkb.mod_mask(us, "Shift")
+assert by_char["a"] == (30, 0, 0) and by_char["A"] == (30, shift, 0), (by_char["a"], by_char["A"])
+assert by_sym[0xFF0D][0] == 28, "Return is KEY_ENTER"
+assert "é" not in by_char
+
+# Combos the desktop keeps for itself are refused before anything is sent; non-consuming binds are not.
+keyboard.hyprland_layout = lambda: {"layout": "us"}
+hypr.query = lambda what: [
+  {"modmask": 64, "key": "W", "keycode": 0, "description": "Close window"},
+  {"modmask": 64, "key": "", "keycode": 10, "description": "Switch to workspace 1"},
+  {"modmask": 4, "key": "SPACE", "keycode": 0, "non_consuming": True},
+]
+for taken in ("super+w", "super+W", "super+1"):
+  try:
+    keyboard.resolve_keys([taken])
+    raise AssertionError(f"{taken} should be refused as a desktop shortcut")
+  except Usage:
+    pass
+assert keyboard.resolve_keys(["ctrl+w", "ctrl+space"]) == [(17, 4, 0), (57, 4, 0)]
+
+# A bind on a shifted symbol needs its Shift too: SUPER, plus is super+shift+= on us.
+hypr.query = lambda what: [{"modmask": 64, "key": "plus", "keycode": 0, "description": "Grow"}]
+try:
+  keyboard.resolve_keys(["super+plus"])
+  raise AssertionError("super+plus should be refused as a desktop shortcut")
+except Usage:
+  pass
+assert keyboard.resolve_keys(["super+shift+w"]) == [(17, 65, 0)]
+
+# Characters come from the main keys before the keypad: + and * are shift+= and shift+8 on us.
+assert by_char["+"] == (13, shift, 0) and by_char["*"] == (9, shift, 0) and by_char["/"] == (53, 0, 0), (by_char["+"], by_char["*"])
+try:
+  keyboard.send([], "a\x0bb")
+  raise AssertionError("a control character should be refused")
+except Usage:
+  pass
+
+# An app's accessibility frame stands for a window only when nothing else could.
+from omarchy_computer import a11y
+class Node:
+  def __init__(self, name, *states):
+    self.name, self.states = name, set(states)
+  def get_name(self): return self.name
+  def get_description(self): return ""
+  def get_state_set(self):
+    node = self
+    return type("States", (), {"contains": lambda _, s: s in node.states})()
+class App:
+  def __init__(self, *frames): self.frames = frames
+  def get_child_count(self): return len(self.frames)
+  def get_child_at_index(self, i): return self.frames[i]
+St = a11y.atspi().StateType
+shown = lambda name, *more: Node(name, St.SHOWING, *more)
+window = {"title": "Two", "focused": False, "class": "app"}
+assert a11y._frame_for(App(shown("Main")), window, 1)[0] == 0
+assert a11y._frame_for(App(shown("One"), shown("Two")), window, 2)[0] == 1
+assert a11y._frame_for(App(shown("One", St.ACTIVE), shown("Renamed")), {**window, "focused": True}, 2)[0] == 0
+for app, siblings in ((App(shown("Main")), 2), (App(shown("One"), shown("Other")), 2)):
+  try:
+    a11y._frame_for(app, window, siblings)
+    raise AssertionError("a frame that could be another window's should be refused")
+  except NotFound:
+    pass
+
+for secret in ("Password", "Passkey", "One-time code", "PIN", "Card number", "Verification code"):
+  assert a11y._secret(Node(secret), "entry"), secret
+for plain in ("Search", "Spinning", "Passenger name", "Pinned notes"):
+  assert not a11y._secret(Node(plain), "entry"), plain
+assert a11y._secret(Node("Anything"), "password text")
+
+# Fake accessibility trees for the checks that keep a press from landing on the wrong thing.
+class Tree:
+  def __init__(self, role, name="", *children, text=None):
+    self.role, self.name, self.children, self.text = role, name, list(children), text
+  def get_role_name(self): return self.role
+  def get_name(self): return self.name
+  def get_description(self): return ""
+  def get_child_count(self): return len(self.children)
+  def get_child_at_index(self, i): return self.children[i]
+  def get_interfaces(self): return ["Text", "EditableText"] if self.text is not None else []
+  def get_state_set(self):
+    return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE)})()
+
+real_target, real_find = a11y.Target, hypr.find
+
+def fake_target(frame, title="Fake"):
+  t = object.__new__(real_target)
+  t.window = {"address": "0xf", "class": "fake", "title": title, "visible": False, "pid": 1}
+  t.frame, t.frame_index, t.origin, t.complete, t.factor = frame, 0, (0, 0), True, 1.0
+  return t
+
+hypr.find = lambda query, *rest: {"address": "0xf"}
+
+# A name is pressed only when the whole window was searched, so an unseen twin cannot exist.
+frame = Tree("frame", "Fake", Tree("push button", "Delete"), Tree("push button", "Keep"))
+a11y.Target = lambda w: fake_target(frame)
+assert a11y._from_name("Delete", "fake", None)[1] is frame.children[0]
+a11y.MAX_NODES = 2
+try:
+  a11y._from_name("Delete", "fake", None)
+  raise AssertionError("a name found by an incomplete search should be refused")
+except NotFound as e:
+  assert "too large" in str(e)
+a11y.MAX_NODES = 6000
+
+# A number with --window follows the listing only if it was of that window and has that number:
+# otherwise it is a control so named, as on a keypad.
+import json as _json
+keypad = Tree("frame", "Fake", Tree("push button", "0"), Tree("push button", "1"))
+a11y.Target = lambda w: fake_target(keypad)
+refs = a11y._refs_file()
+refs.parent.mkdir(parents=True, exist_ok=True)
+refs.write_text(_json.dumps({"address": "0xother", "pid": 9, "frame": 0,
+                             "elements": [{"n": 1, "path": [0], "role": "push button", "name": "Elsewhere"}]}))
+assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
+own = a11y._refs_file("0xf")  # a number with --window reads that window's own listing
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": []}))
+assert a11y._from_digits("0", "fake")[1] is keypad.children[0]
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
+                            "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
+real_windows, hypr.windows = hypr.windows, lambda: [{"address": "0xf", "pid": 1}]
+assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
+# Listed control 1 is the "0" key while another key is named "1": that is ambiguous, not a guess.
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
+                            "elements": [{"n": 1, "path": [0], "trail": [], "role": "push button", "name": "0"}]}))
+try:
+  a11y._from_digits("1", "fake")
+  raise AssertionError("a number that is one control listed and another named should be refused")
+except NotFound as e:
+  assert "both" in str(e)
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
+                            "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
+a11y.MAX_NODES = 1
+try:
+  a11y._from_digits("1", "fake")
+  raise AssertionError("a number whose name search was cut short should be refused")
+except NotFound as e:
+  assert "too large" in str(e)
+a11y.MAX_NODES = 6000
+hypr.windows = real_windows
+# A window whose frame moved keeps its retired numbers retired.
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 1, "top": 9,
+                            "elements": [{"n": 4, "path": [0], "trail": [], "role": "push button", "name": "0"}]}))
+assert a11y._saved(fake_target(keypad)) == {"top": 9}
+refs.unlink()
+own.unlink()
+
+# A web table cell is not a control unless it can be selected or focused; a cell repeating the name of
+# the button inside it folds into that button, in a listing and in a press by name.
+cells = Tree("frame", "Fake", Tree("table", "", Tree("table row", "", Tree("table cell", "Delete 1", Tree("push button", "Delete 1")))))
+a11y.Target = lambda w: fake_target(cells)
+listed = [e for _, _, e in a11y._list(fake_target(cells), 10)]
+assert [(e["role"], e["name"]) for e in listed] == [("push button", "Delete 1")], listed
+assert a11y._from_name("Delete 1", "fake", None)[1] is cells.children[0].children[0].children[0].children[0]
+items = Tree("frame", "Fake", Tree("list", "", Tree("list item", "Delete 1", Tree("push button", "Delete 1")), Tree("list item", "Keep")))
+a11y.Target = lambda w: fake_target(items)
+listed = [e for _, _, e in a11y._list(fake_target(items), 10)]
+assert [(e["role"], e["name"]) for e in listed] == [("push button", "Delete 1"), ("list item", "Keep")], listed
+# Asking for a role keeps a container of that role, since the control inside it is not listed.
+listed = [e for _, _, e in a11y._list(fake_target(items), 10, role="list item")]
+assert [(e["role"], e["name"]) for e in listed] == [("list item", "Delete 1"), ("list item", "Keep")], listed
+assert a11y._from_name("Delete 1", "fake", None)[1] is items.children[0].children[0].children[0]
+from omarchy_computer import text
+assert text.control({"n": 3, "role": "button", "name": "Delete", "row": "Alice|Open|Delete"}) == '3 button "Delete" in "Alice"'
+
+# A control keeps its number while it exists, and a new one takes a number after the old ones, so a number
+# remembered from an earlier listing never comes to mean a different control.
+previous = [{"n": 1, "role": "button", "name": "Add", "path": [0], "trail": []},
+            {"n": 2, "role": "button", "name": "Remove", "path": [1], "trail": ["list item:A"]},
+            {"n": 3, "role": "button", "name": "Remove", "path": [2], "trail": ["list item:B"]}]
+found = [((0,), [], {"role": "button", "name": "Add"}), ((1,), ["list item:B"], {"role": "button", "name": "Remove"}),
+         ((2,), ["list item:C"], {"role": "button", "name": "Remove"})]
+assert [e["n"] for _, _, e in a11y._renumber(found, {"elements": previous, "top": 9, "whole": True}, True)] == [1, 3, 10]
+# Two fields alike but for their values, each found alone by a search: the second is not taken for the
+# first moved, since a filtered listing cannot show it has no twin.
+notes = [{"n": 4, "role": "text", "name": "Note", "path": [3], "trail": []}]
+assert [e["n"] for _, _, e in a11y._renumber([((6,), [], {"role": "text", "name": "Note"})], {"elements": notes, "top": 4})] == [5]
+assert [e["n"] for _, _, e in a11y._renumber([((6,), [], {"role": "text", "name": "Note"})], {"elements": notes, "top": 4, "whole": True})] == [5]
+# Two alike with no row to tell them apart keep their numbers only where they stand; when one goes, the
+# other does not inherit its number.
+alike = [{"n": 2, "role": "button", "name": "Add", "path": [0, 1], "trail": []}, {"n": 8, "role": "button", "name": "Add", "path": [5, 1], "trail": []}]
+# Two fields alike but for their values: when the first is deleted and the second moves into its place, the
+# second is not taken for the first, edited; typing into a field still keeps its number.
+twins = [{"n": 4, "role": "text", "name": "Note", "path": [3], "trail": [], "value": "alpha"},
+         {"n": 5, "role": "text", "name": "Note", "path": [6], "trail": [], "value": "beta"}]
+assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "beta"})], {"elements": twins, "top": 5})] == [6]
+assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "alphabet"})], {"elements": twins, "top": 5})] == [4]
+# Typing the twin's value into a field while the twin stays put is an edit, not a move.
+assert [e["n"] for _, _, e in a11y._renumber([((3,), [], {"role": "text", "name": "Note", "value": "beta"}),
+                                             ((6,), [], {"role": "text", "name": "Note", "value": "beta"})], {"elements": twins, "top": 5})] == [4, 5]
+alike_whole = {"elements": alike, "whole": True}
+assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [8]
+assert [e["n"] for _, _, e in a11y._renumber([((4, 1), [], {"role": "button", "name": "Add"})], alike_whole, True)] == [9]
+# One of two alike goes, the other stays put, and a third appears elsewhere: the newcomer takes a new
+# number, not the vanished one's.
+assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"}), ((7, 1), [], {"role": "button", "name": "Add"})],
+                                             alike_whole, True)] == [8, 9]
+# A cell repeating its button's name does not hide the row around it.
+rows = Tree("frame", "Fake", Tree("table", "", Tree("table row", "Invoice 7", Tree("table cell", "Delete", Tree("push button", "Delete")))))
+listed = [e for _, _, e in a11y._list(fake_target(rows), 10)]
+assert listed[0].get("row") == "Invoice 7", listed
+lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
+                      "gone": [{"role": "button", "name": "Remove"}], "same": 1})
+assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines
+assert text.changes({"window": {"class": "app", "title": "T"}, "new": [], "gone": [], "same": 3})[0].startswith('now app "T": no controls changed'), "text is not compared"
+# Closing a background window while focus stays put reports it closed, never the focused window's contents.
+real_windows_ = hypr.windows
+hypr.windows = lambda: [{"address": "0xdoc", "focused": True, "class": "doc", "title": "Private"}]
+closed = a11y.changes({"address": "0xgone", "class": "app", "title": "T"}, {"address": "0xdoc"})
+assert closed == {"window": {"address": "0xgone", "class": "app", "title": "T"}, "closed": True}, closed
+assert text.changes(closed) == ['app "T" closed']
+hypr.windows = real_windows_
+# A partial listing that gives a control at an old number's place a new number retires the old one there.
+twin_target = fake_target(Tree("frame", "Fake", Tree("entry", "Note", text="beta")))
+a11y._save(twin_target, [((3,), [], {"n": 6, "role": "entry", "name": "Note", "value": "beta"})], False,
+           {"top": 5, "elements": [{"n": 4, "path": [3], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
+                                   {"n": 5, "path": [6], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]})
+kept = _json.loads(a11y._refs_file("0xf").read_text())
+assert [e["n"] for e in kept["elements"]] == [6, 5] and kept["top"] == 6, kept
+a11y._refs_file("0xf").unlink()
+a11y._refs_file().unlink()
+# A dialog listed whole after an action still says when its walk stopped short.
+lines = text.changes({"window": {"class": "app", "title": "T"}, "moved": True, "controls": [{"n": 1, "role": "button", "name": "OK"}],
+                      "note": "The window is too large to list whole: these are the controls found first"})
+assert lines[-1].startswith("The window is too large"), lines
+assert text.control({"n": 1, "role": "check box", "name": "Done", "row": "•|Milk"}) == '1 check box "Done" in "Milk"'
+
+# A row with no name is recorded by the text inside it, however deep, so swapped rows are noticed.
+def row(who):
+  return Tree("table row", "", Tree("table cell", ""), Tree("table cell", "", Tree("static", who)), Tree("push button", "Delete"))
+table = Tree("frame", "Fake", Tree("table", "", row("Alice"), row("Bob")))
+t = fake_target(table)
+saved = {path: trail for path, node, role, trail in t.walk(trails=True) if node.name == "Delete"}
+assert len(set(map(tuple, saved.values()))) == 2, saved
+first = next(iter(saved))
+assert t.resolve(first)[1] == list(saved[first])
+table.children[0].children.reverse()
+assert t.resolve(first)[1] != list(saved[first]), "a swapped row should change the trail"
+
+# A fill is read back whole: a field that keeps only part of the text fails the press.
+class FakeAtspi:
+  StateType = St
+  class EditableText:
+    @staticmethod
+    def set_text_contents(node, text):
+      node.text = text[: node.keeps]
+      return True
+  class Text:
+    get_character_count = staticmethod(lambda node: len(node.text))
+    get_text = staticmethod(lambda node, start, end: node.text[start:end])
+real_atspi, a11y._atspi = a11y._atspi, FakeAtspi
+field = Tree("entry", "Note", text="")
+form = Tree("frame", "Fake", field)
+a11y.Target = lambda w: fake_target(form)
+field.keeps = 1000
+assert a11y.press("Note", "fake", text="x" * 300)["via"] == "accessibility"
+field.keeps = 200
+try:
+  a11y.press("Note", "fake", text="x" * 300)
+  raise AssertionError("a fill the field cut short should fail")
+except ComputerError as e:
+  assert "not the text given" in str(e)
+# A remembered number is refused when its place now holds what its twin held: that twin moved there.
+form.children = [Tree("entry", "Note", text="beta")]
+own = a11y._refs_file("0xf")
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": [
+  {"n": 4, "path": [0], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
+  {"n": 5, "path": [1], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]}))
+hypr.windows = lambda: [{"address": "0xf", "pid": 1}]
+try:
+  a11y._from_ref(4, only="0xf")
+  raise AssertionError("a number whose place now holds its twin should be refused")
+except NotFound as e:
+  assert "changed since" in str(e)
+form.children[0].text = "alphabet"
+assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
+# The same value with the twin still in its own place is an edit, and the number still presses.
+form.children = [Tree("entry", "Note", text="beta"), Tree("entry", "Note", text="beta")]
+assert a11y._from_ref(4, only="0xf")[1] is form.children[0]
+hypr.windows = real_windows
+own.unlink()
+a11y._atspi, a11y.Target, hypr.find = real_atspi, real_target, real_find
+
+# A second layout adds only what the first lacks, on its own group.
+ru_us = xkb.compile_names({"layout": "ru,us"})
+ru_sym, ru_char = xkb.table(ru_us)
+assert ru_char["ф"] == (30, 0, 0) and ru_char["a"] == (30, 0, 1), (ru_char["ф"], ru_char["a"])
+xkb.compile_string(keyboard.supplement(["é", "→"]))
+
+# Monitor areas are logical: the mode divided by the scale, turned with the transform.
+assert hypr.monitor_box({"x": 0, "y": 0, "width": 2880, "height": 1800, "scale": 1.5}) == {"x": 0, "y": 0, "width": 1920, "height": 1200}
+assert hypr.monitor_box({"x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1, "transform": 1})["width"] == 1080
+layout = hypr.layout_box([
+  {"x": -1080, "y": -200, "width": 1920, "height": 1080, "scale": 1, "transform": 3},
+  {"x": 0, "y": 0, "width": 3840, "height": 2160, "scale": 2},
+])
+assert layout == {"x": -1080, "y": -200, "width": 3000, "height": 1920}, layout
+
+# Window lookup: a whole match beats a partial one; otherwise more than one match lists the candidates.
+def win(address, cls, title, focused=False, visible=True):
+  return {"address": address, "class": cls, "title": title, "workspace": 1, "focused": focused, "visible": visible}
+wins = [win("0x1", "firefox", "Inbox — Mozilla Firefox"), win("0x2", "kitty", "firefox notes", focused=True), win("0x3", "Alacritty", "btop", visible=False)]
+assert hypr.find("firefox", wins)["address"] == "0x1"
+try:
+  hypr.find("FIRE", wins)
+  raise AssertionError("two partial matches should be ambiguous, focused or not")
+except NotFound as e:
+  assert [c["address"] for c in e.details["candidates"]] == ["0x1", "0x2"]
+assert hypr.find(None, wins)["address"] == "0x2"
+assert hypr.find("address:0x3", wins)["address"] == "0x3"
+assert hypr.find("two", [win("0xa", "foot", "one"), win("0xb", "foot", "two")])["address"] == "0xb"
+try:
+  hypr.find("foot", [win("0xa", "foot", "shell", focused=True), win("0xb", "foot", "shell", visible=False)])
+  raise AssertionError("two matches should be ambiguous even when one is focused")
+except NotFound as e:
+  assert len(e.details["candidates"]) == 2
+
+assert capture.parse_region("10,20,300x200") == {"x": 10, "y": 20, "width": 300, "height": 200}
+for bad in ("nan,0,10,10", "0,0,inf,10", "0,0,0,10"):
+  try:
+    capture.parse_region(bad)
+    raise AssertionError(f"{bad} should be refused")
+  except Usage:
+    pass
+
+# Image sizes come from the file header, PNG or JPEG.
+png = os.path.join(os.environ["XDG_RUNTIME_DIR"], "a.png")
+open(png, "wb").write(b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", 640, 480) + b"\0" * 8)
+assert capture.image_size(png) == (640, 480)
+jpg = os.path.join(os.environ["XDG_RUNTIME_DIR"], "a.jpg")
+open(jpg, "wb").write(b"\xff\xd8" + b"\xff\xe0\x00\x04ab" + b"\xff\xc0\x00\x11\x08" + struct.pack(">HH", 360, 800) + b"\0" * 12)
+assert capture.image_size(jpg) == (800, 360)
+
+# The pointer speaks the virtual-pointer protocol: absolute motion is spread across the layout box,
+# so a point at the layout's top-left corner (here at negative coordinates) is sent as 0,0.
+path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "wayland-test")
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(path)
+server.listen(1)
+received = []
+
+def compositor():
+  conn, _ = server.accept()
+  buf = b""
+  def send(obj, op, payload=b""):
+    conn.sendall(struct.pack("<II", obj, (8 + len(payload)) << 16 | op) + payload)
+  while True:
+    chunk = conn.recv(65536)
+    if not chunk:
+      return
+    buf += chunk
+    while len(buf) >= 8:
+      obj, word = struct.unpack_from("<II", buf)
+      size = word >> 16
+      if len(buf) < size:
+        break
+      body, buf = buf[8:size], buf[size:]
+      received.append((obj, word & 0xFFFF, body))
+      if obj == 1 and word & 0xFFFF == 0:  # wl_display.sync: announce the manager once, then call back
+        if not any(r[0] == 2 for r in received):
+          name = b"zwlr_virtual_pointer_manager_v1\0"
+          send(2, 0, struct.pack("<II", 7, len(name)) + name + b"\0" * (-len(name) % 4) + struct.pack("<I", 2))
+        send(struct.unpack("<I", body)[0], 0, struct.pack("<I", 0))
+
+threading.Thread(target=compositor, daemon=True).start()
+os.environ["WAYLAND_DISPLAY"] = "wayland-test"
+vp = pointer.VirtualPointer()
+vp.move_to(-1080, -200, layout)
+vp.move_to(420, 660, layout)
+try:
+  vp.move_to(5000, 0, layout)
+  raise AssertionError("a point off the desktop should be refused")
+except Usage:
+  pass
+vp.button(pointer.BUTTONS["left"], True)
+vp.close()
+
+motions = [struct.unpack("<IIIII", body)[1:] for obj, op, body in received if obj == vp.pointer and op == 1]
+assert motions == [(0, 0, 300000, 192000), (150000, 86000, 300000, 192000)], motions
+buttons = [struct.unpack("<III", body)[1:] for obj, op, body in received if obj == vp.pointer and op == 2]
+assert buttons == [(0x110, 1)], buttons
+assert any(obj == vp.pointer and op == 8 for obj, op, body in received), "the pointer should be destroyed on close"
+
+# A drag to a point off the desktop is refused before the button goes down.
+calls = []
+class FakePointer:
+  def move_to(self, x, y, layout): calls.append(("move", x, y))
+  def button(self, code, down): calls.append(("button", down))
+  def close(self): calls.append(("close",))
+pointer._session = lambda: (FakePointer(), layout)
+try:
+  pointer.drag(0, 0, 5000, 0)
+  raise AssertionError("a drag off the desktop should be refused")
+except Usage:
+  pass
+assert calls == [("close",)], calls
+
+# Layers: a floating window covers an unfocused floating target, but not one that is (or will be) raised;
+# a pinned window covers even a raised one, and nothing ordinary covers a fullscreen one.
+def win(addr, **kw):
+  w = {"address": addr, "class": addr, "title": addr, "workspace": 1, "visible": True, "x": 0, "y": 0,
+       "width": 100, "height": 100, "floating": False, "fullscreen": False, "pinned": False, "focused": False}
+  w.update(kw)
+  return w
+target, other = win("target", floating=True), win("other", floating=True)
+hypr.windows = lambda: [target, other]
+assert hypr.covering(target, 50, 50) is other
+assert hypr.covering(target, 50, 50, raised=True) is None
+other["pinned"] = True
+assert hypr.covering(target, 50, 50, raised=True) is other
+other.update(pinned=False)
+target.update(floating=False, fullscreen=True)
+assert hypr.covering(target, 50, 50) is None
+PY
+
+pass "omarchy computer parses, maps and speaks the pointer protocol"
