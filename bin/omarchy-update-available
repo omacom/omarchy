@@ -29,17 +29,37 @@ fi
 
 # Until the first omarchy update, any package counts: a machine installed from
 # older media needs one even when Omarchy's own package is current.
+first_update_done=1
 if ! omarchy-done check first-update; then
-  mapfile -t pending < <(checkupdates --nocolor 2>/dev/null || true)
-  updates+=("${pending[@]}")
-elif [[ -n $package ]]; then
-  update=$(checkupdates --nocolor 2>/dev/null | awk -v package="$package" '$1 == package { print; exit }' || true)
-  [[ -z $update ]] || updates+=("$update")
+  first_update_done=0
+fi
+
+check_failed=0
+if (( ! first_update_done )) || [[ -n $package ]]; then
+  check_status=0
+  check_output=$(checkupdates --nocolor 2>/dev/null) || check_status=$?
+
+  if (( check_status == 0 )); then
+    if (( ! first_update_done )); then
+      if [[ -n $check_output ]]; then
+        mapfile -t pending <<<"$check_output"
+        updates+=("${pending[@]}")
+      fi
+    else
+      update=$(awk -v package="$package" '$1 == package { print; exit }' <<<"$check_output")
+      [[ -z $update ]] || updates+=("$update")
+    fi
+  elif (( check_status != 2 )); then
+    check_failed=1
+  fi
 fi
 
 if (( ${#updates[@]} > 0 )); then
   printf '%s\n' "${updates[@]}"
   exit 0
+elif (( check_failed )); then
+  echo "Could not check for Omarchy updates" >&2
+  exit 2
 else
   echo "Omarchy is up to date"
   exit 1
