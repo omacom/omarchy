@@ -156,4 +156,4 @@ o.bind("SUPER + CTRL + L", "Lock system", "omarchy-system-lock")
 
 -- Refresh the Caps Lock bar indicator and show an OSD toast when Caps Lock
 -- changes state, without consuming the key or adding a keybindings menu row.
-hl.bind("Caps_Lock", hl.dsp.exec_cmd("omarchy-capslock-notify"), { non_consuming = true, locked = true, release = true, ignore_mods = true })
+o.bind("Caps_Lock", nil, "omarchy-capslock-notify", { non_consuming = true, locked = true, release = true, ignore_mods = true, transparent = true })

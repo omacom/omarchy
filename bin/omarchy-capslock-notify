@@ -6,6 +6,13 @@
 set -euo pipefail
 
 state_file="${OMARCHY_CAPSLOCK_STATE_FILE:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-capslock-state}"
+state_dir=$(dirname "$state_file")
+mkdir -p "$state_dir"
+
+# Serialize rapid toggles before querying Hyprland so an older event cannot
+# overwrite a newer state or emit a stale OSD toast.
+exec 9>"${state_file}.lock"
+flock 9
 
 # Read Caps Lock across real typed keyboards rather than relying on Hyprland's
 # `main` flag, which virtual keyboards such as fcitx5 can temporarily claim.
@@ -42,8 +49,6 @@ if [[ $state == "$prev" ]]; then
   exit 0
 fi
 
-state_dir=$(dirname "$state_file")
-mkdir -p "$state_dir"
 tmp_file=$(mktemp "$state_dir/.omarchy-capslock-state.XXXXXX")
 printf '%s\n' "$state" >"$tmp_file"
 mv -f "$tmp_file" "$state_file"
