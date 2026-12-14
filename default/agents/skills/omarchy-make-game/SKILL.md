@@ -96,7 +96,7 @@ Open every screenshot with your tool for viewing images; reading the path is not
 - Does it look like the game you set out to make, with enough in it to be worth playing, not a few shapes on an empty field?
 - In the light theme, is it as readable and as good-looking?
 
-Look at your losing and winning moments too. Force each one in `~/Games/vibes/<name>/scratch.html`, where the copy still finds `../three.min.js` and stays out of the Game Vibes list. Give it a unique `NAME` before opening it so the template's `saved` keys belong to the copy. Delete the copy when done.
+Look at your losing and winning moments too. Force each one in `~/Games/vibes/<name>/scratch.html`, where the copy still finds `../three.min.js` and stays out of the Game Vibes list. Before opening any test copy, give it a unique `NAME` and prefix any fixed storage keys it reads, writes, or clears with that unique name. Delete the scratch copy when done.
 
 When a fixed key sequence isn't enough, play it step by step with `playwright-cli`: one headless Chrome session that stays open between commands, so you can press, click, read the game's state and look again. It writes its screenshots and logs under `.playwright-cli/` in the current directory, and opens local files only when told to:
 
@@ -116,7 +116,7 @@ playwright-cli close
 
 Before delivery, play from the title through the main mechanic, a score or state change, and the round ending. Start again and check that the round resets. Repeat the affected actions after gameplay changes.
 
-For games that save rounds, close the seeded Playwright session and use the normal Game Vibes Studio launch. Studio's game iframe uses its own loopback storage origin. Test a temporary copy with a unique folder name, `NAME`, and visible title so it has its own save data. Run `omarchy-games-vibes-launch <folder-name>` with the temporary folder name, or select the copy's tile if Studio is already open. Start a round, make a move or reach a checkpoint, then leave with the game's controls and reopen it from the list. Start or resume to confirm the saved state returns. Finish that round, reopen the game, and confirm it starts fresh. Save progress again, reopen, and choose the fresh-run option. Confirm immediately that the game shows a clean round, including its starting board, score, and progress where applicable. Then reopen once more to confirm the discarded round stays gone. Leave the temporary game before removing the copy.
+For games that save rounds, close the seeded Playwright session and use the normal Game Vibes Studio launch. Test a temporary copy with isolated storage keys as above, a unique folder name, and a distinct title. Launch it with `omarchy-games-vibes-launch <folder-name>` or select the copy's tile in the open Studio. Make a move or reach a checkpoint, then leave with the game's controls and reopen it from the list. Resume and confirm the saved state returns. Finish that round and check that its save key is gone from the game iframe's storage before reopening or choosing Fresh Run. Save progress again, reopen, and choose Fresh Run. Confirm the starting board, score, and progress reset where applicable. Reopen once more to confirm the discarded round stays gone. Leave the temporary game before removing the copy.
 
 Close the session and delete `.playwright-cli/` when done.
 
