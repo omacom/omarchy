@@ -337,24 +337,15 @@ render_card_for_secondary_target() {
 }
 
 recorder_backends() {
-  local secondary_card=$1 render_node=$2 backend found=false
-  local order=(gpu-screen-recorder wf-recorder)
+  local render_card=$1 render_node=$2
 
   if [[ -n $render_node ]]; then
-    order=(wf-recorder-vaapi gpu-screen-recorder wf-recorder)
-  elif [[ -n $secondary_card ]]; then
-    order=(wf-recorder gpu-screen-recorder)
+    printf '%s\n' wf-recorder-vaapi gpu-screen-recorder wf-recorder
+  elif [[ -n $render_card ]]; then
+    printf '%s\n' wf-recorder gpu-screen-recorder
+  else
+    printf '%s\n' gpu-screen-recorder wf-recorder
   fi
-
-  for backend in "${order[@]}"; do
-    if omarchy-cmd-present "${backend%-vaapi}"; then
-      echo "$backend"
-      found=true
-    fi
-  done
-
-  # Neither installed: fail the way a missing gpu-screen-recorder always has.
-  $found || echo gpu-screen-recorder
 }
 
 # wf-recorder records a single audio device. Map the desktop/mic flags onto one:
@@ -510,19 +501,20 @@ start_screenrecording() {
   start_cancelled && return 1
 
   local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"
-  local backend pid="" secondary_card="" render_node="" encoder_node
+  local backend pid="" render_card="" render_node="" encoder_node
 
   # Scaling is only available with gpu-screen-recorder. Keep its priority
   # whenever the caller requests a size or the automatic 4K cap applies.
   if [[ $target != "portal" && -z $RESOLUTION && ( -z $res || $res == "0x0" ) ]]; then
-    secondary_card=$(render_card_for_secondary_target "$target")
-    if [[ -n $secondary_card ]] && ! screenrecording_needs_cpu_encoder; then
-      render_node=$(render_drm_node "$secondary_card")
+    render_card=$(render_card_for_secondary_target "$target")
+    if [[ -n $render_card ]] && ! screenrecording_needs_cpu_encoder; then
+      render_node=$(render_drm_node "$render_card")
     fi
   fi
 
-  for backend in $(recorder_backends "$secondary_card" "$render_node"); do
+  for backend in $(recorder_backends "$render_card" "$render_node"); do
     [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
+    [[ $backend == "gpu-screen-recorder" ]] && omarchy-cmd-missing gpu-screen-recorder && continue
     echo "===== $(date '+%F %T') args: $* backend: $backend target: $target =====" >>"$LOG_FILE"
 
     if [[ $backend == wf-recorder* ]]; then
