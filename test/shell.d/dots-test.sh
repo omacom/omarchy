@@ -44,14 +44,45 @@ case "$1 $2" in
   "dot sync")
     [[ -n ${TEST_OLD_MISE:-} || -n ${TEST_NO_SECRET_SCAN:-} ]] || echo "--allow-plaintext-history  versions that look like they contain secrets"
     ;;
+  "dot status")
+    # TEST_MISE_ORIGIN connects the machine; TEST_MISE_CONFLICTS lists the
+    # files that changed on both sides, separated by spaces.
+    jq -n --arg origin "${TEST_MISE_ORIGIN:-}" --arg conflicts "${TEST_MISE_CONFLICTS:-}" --arg pending "${TEST_MISE_PENDING:-}" \
+      '{history: {sync: {
+        origin: (if $origin == "" then null else $origin end),
+        conflicts: [$conflicts | splits(" ") | select(. != "") | [., "both sides changed the same lines"]],
+        pending_applications: [$pending | splits(" ") | select(. != "")]
+      }}}'
+    ;;
+  "bootstrap --adopt")
+    if [[ " $* " == *" --dry-run "* && " $* " != *" --take-remote-all "* ]]; then
+      for file in ${TEST_MISE_CONFLICTS:-}; do
+        printf '%s  held: unresolved conflict  home/%s\n' "$file" "${file#\~/}"
+      done
+      printf '%s\n' "~/.bashrc  held: sharing paused for the entire setup  home/.bashrc" "Dry run: nothing was changed."
+    fi
+    ;;
 esac
 exit 0
 SH
-# gum picks the first line it is given; TEST_GUM_CANCEL simulates escape.
+# gum picks the first line it is given, or the line that contains the next
+# answer in TEST_GUM_ANSWERS; TEST_GUM_CANCEL simulates escape, and
+# TEST_GUM_DECLINE answers no to gum confirm.
 cat >"$stub_bin/gum" <<'SH'
 #!/bin/bash
+if [[ $1 == confirm ]]; then
+  [[ -z ${TEST_GUM_DECLINE:-} ]]
+  exit
+fi
 [[ -z ${TEST_GUM_CANCEL:-} ]] || exit 130
-head -n 1
+options=$(cat)
+if [[ -s ${TEST_GUM_ANSWERS:-} ]]; then
+  answer=$(head -n 1 "$TEST_GUM_ANSWERS")
+  sed -i 1d "$TEST_GUM_ANSWERS"
+  grep -m 1 -F -- "$answer" <<<"$options" || exit 130
+else
+  head -n 1 <<<"$options"
+fi
 SH
 cat >"$stub_bin/systemctl" <<'SH'
 #!/bin/bash
@@ -225,6 +256,84 @@ if TEST_GUM_CANCEL=1 run omarchy-dots-restore >/dev/null 2>&1; then
 fi
 ! grep -q '^dot rollback' "$calls" || fail "a cancelled restore rolls nothing back"
 pass "cancelling a picker restores nothing"
+
+# ---- pull
+
+answers="$test_tmp/gum-answers"
+bindings=\~/.config/hypr/bindings.lua
+input=\~/.config/hypr/input.lua
+
+new_home pull-current
+TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-pull >"$test_tmp/pull.out"
+grep -qx 'dot sync --fetch-only' "$calls" || fail "pull fetches first"
+grep -q 'Already up to date' "$test_tmp/pull.out" || fail "pull says when nothing came in"
+! grep -q '^dot pull' "$calls" || fail "pull applies nothing when nothing came in"
+pass "pull stops when nothing came in"
+
+new_home pull-incoming
+TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" run omarchy-dots-pull >/dev/null
+[[ $(grep '^dot pull' "$calls") == $'dot pull --dry-run\ndot pull' ]] || fail "pull previews incoming changes, then applies them" "$(cat "$calls")"
+pass "pull previews incoming changes before applying them"
+
+new_home pull-choose
+printf '%s\n' "Choose for each file" "repository's" "Keep" >"$answers"
+TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings $input" TEST_MISE_PENDING="$bindings" \
+  TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull >/dev/null 2>&1
+grep -qx 'dot conflicts' "$calls" || fail "pull shows both sides of each conflict"
+keep_input="--take-remote-all --keep-local $home/.config/hypr/input.lua"
+grep -qx "dot pull --dry-run $keep_input" "$calls" || fail "pull previews the chosen versions" "$(cat "$calls")"
+grep -qx "dot pull $keep_input" "$calls" || fail "pull keeps the files chosen per file" "$(cat "$calls")"
+pass "pull takes the repository's version or keeps this machine's, file by file"
+
+new_home pull-keep-all
+printf '%s\n' "Keep this machine's version of every file" >"$answers"
+TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings $input" \
+  TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull >/dev/null 2>&1
+grep -qx "dot pull --take-remote-all --keep-local $home/.config/hypr/bindings.lua --keep-local $home/.config/hypr/input.lua" "$calls" ||
+  fail "pull keeps every conflicted file" "$(cat "$calls")"
+pass "pull can keep this machine's version of every conflicted file"
+
+new_home pull-cancel
+if TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings" TEST_GUM_CANCEL=1 \
+  run omarchy-dots-pull >/dev/null 2>&1; then
+  fail "cancelling the choice stops pull"
+fi
+! grep -q '^dot pull' "$calls" || fail "a cancelled pull applies nothing"
+: >"$calls"
+if TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" TEST_GUM_DECLINE=1 \
+  run omarchy-dots-pull >/dev/null 2>&1; then
+  fail "declining the preview stops pull"
+fi
+[[ $(grep '^dot pull' "$calls") == 'dot pull --dry-run' ]] || fail "a declined pull only previews"
+pass "cancelling or declining pull applies nothing"
+
+new_home adopt
+run omarchy-dots-enable >/dev/null
+: >"$calls"
+url=https://example.com/dots.git
+adopt="bootstrap --adopt $url --replace-history --only dotfiles"
+printf '%s\n' "Choose for each file" "Keep" "repository's" >"$answers"
+TEST_MISE_CONFLICTS="$bindings $input" TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull "$url" >"$test_tmp/adopt.out" 2>&1
+grep -qx "$adopt --dry-run" "$calls" || fail "a new machine previews the repository first"
+grep -q '~/.bashrc' "$test_tmp/adopt.out" || fail "the preview lists the repository's files"
+grep -qx "$adopt --take-remote-all" "$calls" || fail "a new machine adopts the repository"
+grep -qx "dot rollback $home/.config/hypr/bindings.lua --yes" "$calls" || fail "a new machine rolls kept files back to its own version" "$(cat "$calls")"
+pass "a new machine previews the repository and keeps the files chosen"
+
+new_home adopt-take
+run omarchy-dots-enable >/dev/null
+TEST_MISE_CONFLICTS="$bindings" run omarchy-dots-pull "$url" >/dev/null 2>&1
+grep -qx "$adopt --take-remote-all" "$calls" || fail "a new machine adopts the repository"
+! grep -q '^dot rollback' "$calls" || fail "taking the repository's versions rolls nothing back"
+pass "a new machine can take the repository's version of every file"
+
+new_home adopt-decline
+run omarchy-dots-enable >/dev/null
+if TEST_MISE_CONFLICTS="$bindings" TEST_GUM_DECLINE=1 run omarchy-dots-pull "$url" >/dev/null 2>&1; then
+  fail "declining the preview stops the setup"
+fi
+! grep -q -- '--take-remote-all' "$calls" || fail "a declined setup adopts nothing"
+pass "declining the preview leaves a new machine as it was"
 
 # ---- the dots list, read by a real mise
 
