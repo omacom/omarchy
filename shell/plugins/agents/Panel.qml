@@ -164,9 +164,12 @@ Panel {
         for (var c = 0; c < blocks[b].length; c += addColumns)
           rows.push(blocks[b].slice(c, c + addColumns).map(function(choice) { return { kind: "choice", index: choice.providerId } }))
       for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o }])
+      if (unavailableLocalModels.length > addColumns) rows.push([{ kind: "moreLocal", index: 0 }])
     } else if (addStage === "more") {
-      var more = moreChoices
-      for (var r = 0; r < more.length; r++) rows.push([{ kind: "choice", index: more[r].providerId }])
+      if (addMore !== "moreLocalModels") {
+        var more = moreChoices
+        for (var r = 0; r < more.length; r++) rows.push([{ kind: "choice", index: more[r].providerId }])
+      }
     } else if (addStage === "running") {
       if (pasteLinkShown) rows.push([{ kind: "pasteCode", index: 0 }])
       if (addUrl !== "" && !addCheckingCode) rows.push([{ kind: "reopenSignIn", index: 0 }])
@@ -645,12 +648,58 @@ Panel {
   readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
   readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
     localModelsService ? localModelsService.localRecipes : null, localModels)
+  readonly property var unavailableLocalModels: localModelUnavailable
+    ? buildUnavailableLocalModels(localModelsService ? localModelsService.localRecipes : null)
+    : []
 
   function showLocalModelUnavailable(offerCount, recipes, models) {
     if (recipes === null || offerCount > 0 || Object.values(models).some(function(model) {
       return model.kind === "text" && model.fits === true && model.unit !== "removing"
     })) return false
     return recipes.every(function(recipe) { return recipe.kind !== "text" || recipe.available === false })
+  }
+
+  // Unavailable text recipes deduplicated by model name, preferring a
+  // memory-shortfall reason over a runtime-mismatch reason so the closest
+  // models lead the picker's compact row.
+  function buildUnavailableLocalModels(recipes) {
+    if (!Array.isArray(recipes)) return []
+    var byName = {}
+    var order = []
+    for (var i = 0; i < recipes.length; i++) {
+      var r = recipes[i]
+      if (!r || r.kind !== "text" || r.available !== false || r.retired === true) continue
+      var name = String(r.name || r.id || "").trim()
+      if (name === "") continue
+      var reason = String(r.reason || "").trim()
+      var memMatch = reason.match(/needs\s+(\d+(?:\.\d+)?)\s*GiB/i)
+      var memGib = memMatch ? Number(memMatch[1]) : -1
+      var isMem = memGib >= 0 || (/memory|ram|vram|gib/i.test(reason) && !/^runtime\b/i.test(reason))
+      var existing = byName[name]
+      if (!existing) {
+        var entry = {
+          id: String(r.id || name),
+          name: name,
+          vendor: String(r.vendor || "local"),
+          reason: reason,
+          memGib: memGib,
+          isMem: isMem
+        }
+        byName[name] = entry
+        order.push(entry)
+      } else if (isMem && (!existing.isMem || (memGib >= 0 && (existing.memGib < 0 || memGib < existing.memGib)))) {
+        existing.id = String(r.id || existing.id)
+        existing.reason = reason
+        existing.memGib = memGib
+        existing.isMem = true
+      }
+    }
+    order.sort(function(a, b) {
+      if (a.isMem !== b.isMem) return a.isMem ? -1 : 1
+      if (a.memGib >= 0 && b.memGib >= 0 && a.memGib !== b.memGib) return a.memGib - b.memGib
+      return a.name.localeCompare(b.name)
+    })
+    return order
   }
 
   function offerRecommended(offer, localCount) {
@@ -1366,6 +1415,7 @@ Panel {
     else if (target.kind === "instructions") editInstructions()
     else if (target.kind === "choice") chooseAddProvider(target.index)
     else if (target.kind === "ownModel") chooseOwnModel(target.index)
+    else if (target.kind === "moreLocal") { addMore = "moreLocalModels"; addStage = "more" }
     else if (target.kind === "pasteCode") openPasteField()
     else if (target.kind === "reopenSignIn") reopenSignIn()
     else if (target.kind === "providerLaunch") runLine(providers[target.index])
@@ -2224,7 +2274,7 @@ Panel {
       onMoveRequested: function(dx, dy) {
         // Naming has its own field; there the arrows scroll. Signing in walks
         // its links, and a code field takes its own keys once it's open.
-        if (root.addStage === "" || root.addStage === "running" || root.addStage === "more" || root.picking) root.moveKey(dx, dy)
+        if (root.addStage === "" || root.addStage === "running" || (root.addStage === "more" && root.addMore !== "moreLocalModels") || root.picking) root.moveKey(dx, dy)
         else if (dy !== 0)
           panelFlick.contentY = root.clamp(panelFlick.contentY + dy * Style.space(56), 0,
                                            Math.max(0, panelFlick.contentHeight - panelFlick.height))
@@ -2586,7 +2636,7 @@ Panel {
         }
 
         Text {
-          visible: root.localModelUnavailable
+          visible: root.localModelUnavailable && root.unavailableLocalModels.length === 0
           width: parent.width
           text: Commons.I18n.t("agents.noFittingLocalModel")
           textFormat: Text.PlainText
@@ -2594,6 +2644,135 @@ Panel {
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           wrapMode: Text.Wrap
+        }
+
+        // Unavailable local models in the same 4-column icon grid as the
+        // blocks above (3 dimmed marks + More when more than 4 exist), so
+        // users still see what Omarchy ships and why each doesn't fit here.
+        Grid {
+          id: unavailableLocalGrid
+          visible: root.localModelUnavailable && root.unavailableLocalModels.length > 0
+          width: parent.width
+          columns: root.addColumns
+          spacing: Style.space(10)
+
+          readonly property bool hasMore: root.unavailableLocalModels.length > root.addColumns
+          readonly property var visibleTiles: hasMore
+            ? root.unavailableLocalModels.slice(0, root.addColumns - 1)
+            : root.unavailableLocalModels
+
+          Repeater {
+            model: unavailableLocalGrid.visibleTiles
+
+            Item {
+              id: unavailableTile
+              required property var modelData
+              width: (unavailableLocalGrid.width - unavailableLocalGrid.spacing * (root.addColumns - 1)) / root.addColumns
+              implicitHeight: unavailableBody.implicitHeight + Style.space(16)
+
+              Column {
+                id: unavailableBody
+                anchors.top: parent.top
+                anchors.topMargin: Style.space(8)
+                anchors.left: parent.left
+                anchors.right: parent.right
+                spacing: Style.space(8)
+
+                ProviderIcon {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  provider: ({ providerId: unavailableTile.modelData.vendor })
+                  size: Style.font.display * 1.6
+                  opacity: unavailableMouse.containsMouse ? 0.55 : 0.32
+                  Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutQuad } }
+                }
+
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: unavailableTile.modelData.name
+                  color: root.dim
+                  opacity: unavailableMouse.containsMouse ? 0.95 : 0.65
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  horizontalAlignment: Text.AlignHCenter
+                  wrapMode: Text.WordWrap
+                  maximumLineCount: 2
+                  elide: Text.ElideRight
+                  Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutQuad } }
+                }
+              }
+
+              MouseArea {
+                id: unavailableMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.ArrowCursor
+              }
+
+              PanelToolTip {
+                visible: unavailableMouse.containsMouse && unavailableTile.modelData.reason !== ""
+                implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, Style.space(320))
+                text: unavailableTile.modelData.name + "\n" + unavailableTile.modelData.reason
+              }
+            }
+          }
+
+          Item {
+            id: moreLocalTile
+            visible: unavailableLocalGrid.hasMore
+            readonly property bool hasCursor: root.hasKey("moreLocal")
+            width: (unavailableLocalGrid.width - unavailableLocalGrid.spacing * (root.addColumns - 1)) / root.addColumns
+            implicitHeight: moreLocalBody.implicitHeight + Style.space(16)
+            onHasCursorChanged: if (hasCursor) root.revealItem(moreLocalTile)
+
+            Column {
+              id: moreLocalBody
+              anchors.top: parent.top
+              anchors.topMargin: Style.space(8)
+              anchors.horizontalCenter: parent.horizontalCenter
+              spacing: Style.space(8)
+
+              Item {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Style.font.display * 1.6
+                height: width
+                scale: moreLocalTile.hasCursor ? 1.08 : 1.0
+                Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutQuad } }
+
+                Text {
+                  anchors.centerIn: parent
+                  text: "󰇘"
+                  textFormat: Text.PlainText
+                  color: moreLocalTile.hasCursor ? Commons.Color.accent : root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.display * 1.6
+                }
+              }
+
+              Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                textFormat: Text.PlainText
+                text: Commons.I18n.t("agents.more")
+                color: moreLocalTile.hasCursor ? Commons.Color.accent : root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.caption
+                font.bold: true
+              }
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onEntered: root.pointAt("moreLocal", 0)
+              onExited: if (root.pointerActive && root.hasKey("moreLocal")) root.cursorActive = false
+              onClicked: {
+                root.addMore = "moreLocalModels"
+                root.addStage = "more"
+              }
+            }
+          }
         }
 
         Repeater {
@@ -2747,13 +2926,15 @@ Panel {
       spacing: Style.space(4)
 
       PanelSectionHeader {
-        text: root.addMore === "moreSubscriptions" ? Commons.I18n.t("agents.blockSubscriptions") : Commons.I18n.t("agents.blockProviders")
+        text: root.addMore === "moreSubscriptions" ? Commons.I18n.t("agents.blockSubscriptions")
+          : root.addMore === "moreLocalModels" ? Commons.I18n.t("agents.blockOwnModel")
+          : Commons.I18n.t("agents.blockProviders")
         foreground: root.foreground
         fontFamily: root.fontFamily
       }
 
       Repeater {
-        model: root.addStage === "more" ? root.moreChoices : []
+        model: root.addStage === "more" && root.addMore !== "moreLocalModels" ? root.moreChoices : []
 
         Item {
           id: moreRow
@@ -2801,6 +2982,72 @@ Panel {
             onClicked: root.chooseAddProvider(moreRow.modelData.providerId)
           }
         }
+      }
+
+      Repeater {
+        model: root.addStage === "more" && root.addMore === "moreLocalModels" ? root.unavailableLocalModels : []
+
+        Item {
+          id: moreLocalRow
+          required property var modelData
+          width: parent.width
+          implicitHeight: moreLocalRowText.implicitHeight + Style.space(16)
+
+          ProviderIcon {
+            id: moreLocalRowMark
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            provider: ({ providerId: moreLocalRow.modelData.vendor })
+            size: Style.font.display
+            opacity: 0.45
+          }
+
+          Column {
+            id: moreLocalRowText
+            anchors.left: moreLocalRowMark.right
+            anchors.leftMargin: Style.space(12)
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+
+            Text {
+              width: parent.width
+              text: moreLocalRow.modelData.name
+              textFormat: Text.PlainText
+              color: root.dim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              font.bold: true
+              elide: Text.ElideRight
+            }
+
+            Text {
+              visible: text !== ""
+              width: parent.width
+              text: moreLocalRow.modelData.reason
+              textFormat: Text.PlainText
+              color: root.dim
+              opacity: 0.8
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              wrapMode: Text.WordWrap
+            }
+          }
+        }
+      }
+
+      Text {
+        visible: root.addStage === "more" && root.addMore === "moreLocalModels"
+        width: parent.width
+        topPadding: Style.space(8)
+        text: Commons.I18n.t("agents.noFittingLocalModel")
+        textFormat: Text.PlainText
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        wrapMode: Text.WordWrap
       }
     }
 
