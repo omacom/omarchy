@@ -1,7 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Capture the focused monitor, a window, a monitor or a region, and say how its pixels map to the desktop
-# omarchy:args=[--window [query]] [--monitor name] [--region X,Y,W,H] [--scale n] [--jpeg] [--out file]
-# omarchy:examples=omarchy computer screenshot | omarchy computer screenshot --window firefox --jpeg
-
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer screenshot "$@"

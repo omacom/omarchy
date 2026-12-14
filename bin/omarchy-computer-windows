@@ -1,5 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=List monitors and windows, with their places in desktop coordinates
-
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer windows "$@"

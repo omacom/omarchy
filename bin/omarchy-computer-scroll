@@ -1,7 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Scroll by wheel notches, optionally at a point; positive is down
-# omarchy:args=<notches> [x y] [--horizontal]
-# omarchy:examples=omarchy computer scroll 5 | omarchy computer scroll -3 960 540
-
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer scroll "$@"
