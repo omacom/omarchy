@@ -31,17 +31,23 @@ if omarchy-pkg-present intel-lpmd; then
 fi
 
 config=/etc/intel_lpmd/intel_lpmd_config_F6_M189.xml
-if [[ -f $config ]]; then
-  lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config" 2>/dev/null || true)
+if [[ -e $config ]]; then
+  if [[ -r $config ]]; then
+    lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config")
+  else
+    lnl_mode=$(sudo xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config")
+  fi
   if [[ $lnl_mode == "0" ]]; then
     exit 0
   fi
 fi
 
-# If a post-wake restore timer is currently armed, restore intel_lpmd before
-# cancelling the timer and removing the hook so LPMD is not left OFF.
+# Ensure any running intel_lpmd has reloaded the Mode=-1 config before
+# removing the wake-boost hook. If a post-wake restore timer is armed,
+# restore intel_lpmd first so LPMD is not left OFF.
 if systemctl is-active --quiet omarchy-lpmd-wake-boost-end.timer 2>/dev/null; then
   sudo "$dst" restore >/dev/null 2>&1 || true
 fi
 sudo systemctl stop omarchy-lpmd-wake-boost-end.timer omarchy-lpmd-wake-boost-end.service >/dev/null 2>&1 || true
+sudo systemctl try-restart intel_lpmd.service >/dev/null 2>&1 || true
 sudo rm -f "$dst"
