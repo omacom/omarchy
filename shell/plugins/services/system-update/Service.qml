@@ -11,8 +11,9 @@ Item {
   property bool updateAvailable: false
   property double lastCheckedMs: 0
   // Set if connectivity turns Full or refresh() is called while a check is in
-  // flight; triggers one follow-up only if that in-flight check fails.
+  // flight; triggers one follow-up if that check fails or clear() invalidates it.
   property bool retryOnFailure: false
+  property bool checkInvalidated: false
   readonly property int checkIntervalMs: 21600000
   // First-party services stay loaded when the widget is removed from the bar;
   // stop background polling unless the widget is placed in the default bar, a
@@ -37,6 +38,8 @@ Item {
   }
 
   function clear() {
+    checkInvalidated = updateProc.running
+    retryOnFailure = false
     updateAvailable = false
     lastCheckedMs = Date.now()
     if (widgetActive) refreshTimer.restart()
@@ -62,7 +65,9 @@ Item {
     id: updateProc
     command: ["omarchy-update-available"]
     onExited: function(exitCode) {
-      if (exitCode === 0 || exitCode === 1) {
+      var current = !root.checkInvalidated
+      root.checkInvalidated = false
+      if (current && (exitCode === 0 || exitCode === 1)) {
         root.updateAvailable = exitCode === 0
         root.lastCheckedMs = Date.now()
         root.retryOnFailure = false

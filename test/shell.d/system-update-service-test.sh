@@ -23,9 +23,9 @@ flock 9
 idx=$(wc -l <"$OMARCHY_QML_TEST_CALLS")
 printf 'call %d\n' "$idx" >&9
 flock -u 9
-if [[ ${OMARCHY_QML_TEST_HOLD_IDX:-} == "$idx" && -n ${OMARCHY_QML_TEST_HOLD_GATE:-} ]]; then
+if [[ ,${OMARCHY_QML_TEST_HOLD_IDX:-}, == *",$idx,"* && -n ${OMARCHY_QML_TEST_HOLD_GATE:-} ]]; then
   for _ in {1..250}; do
-    [[ -f $OMARCHY_QML_TEST_HOLD_GATE ]] && break
+    [[ -f $OMARCHY_QML_TEST_HOLD_GATE && $(<"$OMARCHY_QML_TEST_HOLD_GATE") == "$idx" ]] && break
     sleep 0.02
   done
 fi
@@ -35,12 +35,12 @@ STUB
 chmod +x "$QML_FIXTURE_TMP/bin/omarchy-update-available"
 
 OMARCHY_QML_TEST_CALLS="$calls_file" \
-OMARCHY_QML_TEST_EXIT_SEQ="0,2,2,1" \
-OMARCHY_QML_TEST_HOLD_IDX="2" \
+OMARCHY_QML_TEST_EXIT_SEQ="0,2,2,1,0,0" \
+OMARCHY_QML_TEST_HOLD_IDX="2,4,5" \
 OMARCHY_QML_TEST_HOLD_GATE="$gate_file" \
   run_qml_fixture system-update-service "system-update service shares state and bounds polling" Ui Commons
 
 call_count=$(wc -l <"$calls_file")
-(( call_count == 4 )) ||
-  fail "system-update service made exactly 4 update checks (got $call_count)" "$(cat "$calls_file")"
-pass "system-update service made exactly 4 update checks across multi-monitor, retry, and toggle lifecycle"
+(( call_count == 6 )) ||
+  fail "system-update service made exactly 6 update checks (got $call_count)" "$(cat "$calls_file")"
+pass "system-update service made exactly 6 update checks across multi-monitor, retry, and toggle lifecycle"

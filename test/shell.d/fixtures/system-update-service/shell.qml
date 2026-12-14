@@ -210,7 +210,7 @@ ShellRoot {
       assertTrue(updateProc.running, "call 2 is still in flight before gate release")
       service.refresh()
       assertTrue(service.retryOnFailure === true, "in-flight refresh() sets retryOnFailure")
-      gateFile.setText("go\n")
+      gateFile.setText("2\n")
       stage = 5
       return
     }
@@ -234,6 +234,37 @@ ShellRoot {
       assertTrue(service.widgetActive, "replacement bar sets widgetActive true")
       assertTrue(!updateProc.running, "replacement bar does not re-poll while fresh")
 
+      service.refresh()
+      stage = 6
+      return
+    }
+
+    if (stage === 6) {
+      if (observedCalls < 5) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(updateProc.running, "the pre-update result is still in flight")
+      service.clear()
+      service.refresh()
+      gateFile.setText("4\n")
+      stage = 7
+      return
+    }
+
+    if (stage === 7) {
+      if (observedCalls < 6) {
+        callsFile.reload()
+        return
+      }
+      assertTrue(!service.updateAvailable, "a pre-update result cannot restore the cleared indicator")
+      gateFile.setText("5\n")
+      stage = 8
+      return
+    }
+
+    if (stage === 8 && !updateProc.running) {
+      assertTrue(service.updateAvailable && widgetA.visible && widgetB.visible, "the refresh queued after clear updates both widgets")
       finish()
     }
   }
