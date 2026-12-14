@@ -16,6 +16,6 @@
 # omarchy:subcommand=show — Bring the agent's workspace onto the person's screen
 # omarchy:subcommand=hide — Take the agent's workspace off the person's screen
 # omarchy:subcommand=ask <message> [--wait] [--timeout seconds] — Tell the person the agent needs them, with a button that shows the agent's workspace
-# omarchy:examples=omarchy computer launch omawrite | omarchy computer press 1 --text 'Draft' | omarchy computer key ctrl+s | omarchy computer ask 'Please sign in to the site' --wait | omarchy computer controls --window Settings --foreground | omarchy computer press Search --text 'night light' --foreground | omarchy computer screenshot --window firefox --jpeg
+# omarchy:examples=omarchy computer launch omawrite | omarchy computer controls | omarchy computer press 1 --text 'Draft' | omarchy computer key ctrl+s | omarchy computer ask 'Please sign in to the site' --wait | omarchy computer controls --window Settings --foreground | omarchy computer press Search --text 'night light' --foreground | omarchy computer screenshot --window firefox --jpeg
 
 PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer "$@"

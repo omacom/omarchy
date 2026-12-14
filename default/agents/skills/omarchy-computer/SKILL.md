@@ -22,7 +22,8 @@ You work on a workspace of your own, out of the person's sight, so you never wre
 
 ```bash
 omarchy computer launch omawrite                      # starts it on your workspace and prints its window
-omarchy computer press 1 --text "Draft"               # a command without --window works on your window there
+omarchy computer controls                             # a command without --window works on your window there
+omarchy computer press 1 --text "Draft"
 omarchy computer key ctrl+s                           # keys go to that window; the person keeps their focus
 omarchy computer ask "Please sign in to the site" --wait
 ```
@@ -43,7 +44,7 @@ A Chromium launched on your workspace gets a profile of its own and publishes it
 4. **Fill a field.** `omarchy computer press Search --text "night light"` sets an editable field's whole text, reads it back, and fails if the field then says something else; a field that publishes no text gets a note instead, so check it with a screenshot. `--text ""` clears a field, and `-` reads the text from stdin. `--enter` then presses Enter in the field, for a search box, an address bar or a chat input, in the same call.
 5. **Read.** `omarchy computer read --window <query>` prints the window's text, which answers "what does it say" without a screenshot.
 
-`press`, `key` and `type` wait for the window to settle and then say what changed in the focused window: the controls that are new or changed, with their numbers, the ones gone, and how many are as they were, or the whole listing when focus moved to another window, such as a dialog. That is the check that the action worked and the next listing in one, so there is no need to list the controls again after an action. It compares controls, not text: after an action that changes what a page says, `read` it. A window that closed is reported closed. `--no-changes` skips it when nothing needs checking.
+`press`, `key` and `type` wait for the window to settle and then say what changed in the window acted on: the controls that are new or changed, with their numbers, the ones gone, and how many are as they were, or the whole listing when focus moved to another window, such as a dialog. That is the check that the action worked and the next listing in one, so there is no need to list the controls again after an action. It compares controls, not text: after an action that changes what a page says, `read` it. A window that closed is reported closed. `--no-changes` skips it when nothing needs checking.
 
 With `--foreground`, pressing and filling work on a window that is covered or on another workspace too, without taking the person's focus or pointer: name the window with `--window`. Only the pointer fallback and typing need the window on screen: they focus it first, and `press` refuses rather than click a control that is off screen or under a floating, fullscreen or scratchpad window. It cannot see notifications or the launcher, so close those first. A disabled control is refused too, and so is a slider, which a press would set to its midpoint: focus it and use arrow keys.
 
