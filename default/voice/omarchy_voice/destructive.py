@@ -140,7 +140,10 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
   if name in {"mkfs", "mkswap"} or name.startswith("mkfs."):
     return None if help_only else Action("format", _operands(args))
   if name in {"wipefs", "blkdiscard"}:
-    return None if help_only else Action("disk", _operands(args))
+    if help_only:
+      return None
+    disks = _operands(args)
+    return Action("disk", disks) if disks and all(map(_device_path, disks)) else UNKNOWN
   if name in _POWER_ACTIONS:
     return None if help_only else Action(_POWER_ACTIONS[name])
   if name in {"trash-empty", "empty-trash"}:
@@ -176,9 +179,15 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
   ):
     return None if help_only else Action("package", _operands(args, "Rns", frozenset({"--remove", "--recursive", "--nosave"})))
   if name in {"dd", "tee"}:
-    devices = tuple(arg.removeprefix("of=") for arg in args if name == "tee" or arg.startswith("of="))
+    devices = tuple(arg[3:] for arg in args if arg.startswith("of=")) if name == "dd" else tuple(args)
     disks = tuple(path for path in devices if _device_path(path))
-    return Action("disk", disks) if disks else None
+    if not disks:
+      return None
+    if name == "dd" and len(devices) != 1:
+      return UNKNOWN
+    if name == "tee" and _operands(args, "ip", frozenset({"--ignore-interrupts", "--output-error"})) != disks:
+      return UNKNOWN
+    return Action("disk", disks)
   if name == "uwsm" and args[:1] == ["stop"]:
     return Action("logout")
   if name in {"systemctl", "loginctl"}:
@@ -351,17 +360,18 @@ def _spoken_path(path: Path, folder: Path) -> str:
     path = path.relative_to(home)
   elif path != folder and path.is_relative_to(folder):
     path = path.relative_to(folder)
-  return " ".join("".join(char if char.isprintable() else " " for char in str(path)).split())[:120]
+  return str(path)
 
 
 def _describe(action: Action, directory: str) -> str:
   kind, targets = action.kind, action.targets
+  if any(not target.isprintable() for target in targets):
+    return _describe(UNKNOWN, directory)
   if kind in {"delete", "disk", "format", "overwrite", "findDelete", "gitClean", "gitReset"}:
     folder = Path(directory)
-    if any(re.search(r"[$`*?{}\[\]]", target) for target in targets):
+    if any(target.startswith("~") or re.search(r"[$`*?{}\[\]]", target) for target in targets):
       return _describe(UNKNOWN, directory)
-    paths = tuple(folder / Path(path).expanduser() if not path.startswith("~") or path.startswith("~/")
-                  else folder / path for path in targets)
+    paths = tuple(folder / path for path in targets)
     if kind == "delete" and len(paths) == 1:
       path = paths[0]
       if not path.is_symlink() and path.is_dir():
@@ -377,11 +387,15 @@ def _describe(action: Action, directory: str) -> str:
       if len(paths) > 1:
         return _text("omarchy-i18n voice.confirmFindRoots", "delete matching files across %1 locations", str(len(paths)))
       return _text("omarchy-i18n voice.confirmFindDelete", "delete matching files in %1", target)
-    if kind == "disk" and paths:
+    if kind == "disk" and len(paths) > 1:
+      return _text("omarchy-i18n voice.confirmManyDisks", "overwrite %1 disk targets", str(len(paths)))
+    if kind == "disk" and len(paths) == 1:
       return _text("omarchy-i18n voice.confirmDisk", "overwrite the disk %1", target)
-    if kind == "format" and paths:
+    if kind == "format" and len(paths) == 1 and _device_path(str(paths[0])):
       return _text("omarchy-i18n voice.confirmFormat", "format the disk %1", target)
-    if kind == "overwrite" and paths:
+    if kind == "overwrite" and len(paths) > 1:
+      return _text("omarchy-i18n voice.confirmManyOverwrites", "overwrite %1 targets", str(len(paths)))
+    if kind == "overwrite" and len(paths) == 1:
       return _text("omarchy-i18n voice.confirmOverwrite", "overwrite %1", target)
     if kind == "gitClean":
       return _text("omarchy-i18n voice.confirmGitClean", "delete untracked files with Git clean in %1", target)
@@ -391,15 +405,16 @@ def _describe(action: Action, directory: str) -> str:
     if len(targets) > 1:
       return _text("omarchy-i18n voice.confirmPackages", "remove %1 packages", str(len(targets)))
     if targets:
-      return _text("omarchy-i18n voice.confirmPackage", "remove the package %1", targets[0][:120])
+      return _text("omarchy-i18n voice.confirmPackage", "remove the package %1", targets[0])
   if kind == "trash":
     return _text("omarchy-i18n voice.confirmTrash", "empty the trash")
   if kind == "shutdown":
     return _text("omarchy-i18n voice.confirmShutdown", "shut down")
   if kind == "logout":
-    if targets:
-      return _text("omarchy-i18n voice.confirmEndSession", "end the session for %1", targets[0][:120])
-    return _text("omarchy-i18n voice.confirmLogout", "log out")
+    if len(targets) == 1:
+      return _text("omarchy-i18n voice.confirmEndSession", "end the session for %1", targets[0])
+    if not targets:
+      return _text("omarchy-i18n voice.confirmLogout", "log out")
   if kind == "reboot":
     return _text("omarchy-i18n voice.confirmReboot", "reboot")
   if kind == "firmware":
@@ -413,6 +428,8 @@ def _describe(action: Action, directory: str) -> str:
 
 def question(command: str, directory: str) -> str:
   action = _describe(classify(command) or UNKNOWN, directory)
+  if len(action) > 160 or not action.isprintable():
+    action = _describe(UNKNOWN, directory)
   return _text("omarchy-i18n voice.confirmQuestion", "Are you sure you want to %1? Say yes to proceed.", action)
 
 
