@@ -252,6 +252,7 @@
 
     text: limit => {
       let text = (document.body?.innerText || "").replace(/\n{3,}/g, "\n\n").trim()
+      // innerText leaves out shadow roots, so only the document's own editable text needs masking.
       for (const el of document.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
         const said = el.innerText.trim()
         if (said && secret(el)) text = text.split(said).join("••••")

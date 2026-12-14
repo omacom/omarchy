@@ -86,6 +86,9 @@ while True:
       send({"method": "Target.attachedToTarget", "params": {"sessionId": "A2", "waitingForDebugger": True,
             "targetInfo": {"targetId": "T2", "type": "page", "url": "about:blank"}}})
     elif method == "Ask": send({"method": "Page.fileChooserOpened", "sessionId": m["params"]["session"], "params": {"mode": "selectSingle"}}); send({"id": m["id"], "result": {}})
+    elif method == "Open":
+      send({"method": "Target.attachedToTarget", "params": {"sessionId": "A3", "waitingForDebugger": True,
+            "targetInfo": {"targetId": "T3", "type": "page", "url": "about:blank", "openerId": "T1"}}}); send({"id": m["id"], "result": {}})
     elif method == "Echo": send({"id": m["id"], "result": {"attached": attached, "session": m.get("sessionId"), "log": log}})
     elif method == "Browser.close": sys.exit(0)
 ''')
@@ -131,6 +134,24 @@ deadline = time.time() + 5
 while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
   time.sleep(0.05)
 assert intercepting() == {"S1": True, "A2": True}, intercepting()
+# If Hyprland's events stop while the person is looking, there is no telling when they stop: choosers are held.
+events.sendall(b"activespecial>>special:agent,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": False, "A2": False}:
+  time.sleep(0.05)
+events.close()
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": True, "A2": True}, intercepting()
+
+# A tab a page opens is told once to whoever asks about the page that opened it.
+one.call("Open", {})
+deadline = time.time() + 5
+while time.time() < deadline and "A3" not in [s for s, m, _ in two.call("Echo", {})["log"]]:
+  time.sleep(0.05)
+assert one.call("omarchy.opened", {"targetId": "T1"})["opened"] == ["T3"]
+assert one.call("omarchy.opened", {"targetId": "T1"})["opened"] == []
 assert one.call("omarchy.session", {"targetId": "T2"})["sessionId"] == "A2"
 # A dialog the page opened is remembered for whoever asks next.
 deadline = time.time() + 5
@@ -195,7 +216,7 @@ if [[ -z $chromium ]]; then
 fi
 
 PYTHONPATH="$ROOT/default/computer" CHROMIUM="$chromium" python3 - <<'PY'
-import base64, json, os, subprocess, sys
+import base64, json, os, subprocess, sys, time
 from omarchy_computer import browser, browserd
 from omarchy_computer.errors import ComputerError, NotFound
 
@@ -221,10 +242,12 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <button onclick="document.querySelector('iframe').focus()">Into frame</button>
 <button onclick="setTimeout(() => document.getElementById('photo').click(), 400)">Upload later</button>
 <span id=closed></span><button onclick="window.hiddenPassword.focus()">Into component</button></div>
-<div contenteditable aria-label="Verification code">123456</div>
+<div contenteditable aria-label="Verification code">123456</div><span id=otp></span>
+<button onclick="setTimeout(() => window.open('about:blank#late'), 600)">Later elsewhere</button>
 <label>Sneaky <input onfocus="this.type='password'"></label><a href="about:blank" target=_blank>Elsewhere</a>
 <script>window.hiddenPassword = document.createElement('input'); hiddenPassword.type = 'password'
-document.getElementById('closed').attachShadow({mode: 'closed'}).append(hiddenPassword)</script>
+document.getElementById('closed').attachShadow({mode: 'closed'}).append(hiddenPassword)
+document.getElementById('otp').attachShadow({mode: 'open'}).innerHTML = '<div contenteditable aria-label="One-time code">654321</div>'</script>
 <div style="position:fixed;left:0;right:0;top:45%;height:10%;background:#eee">Banner <button>Accept</button></div>
 <div style="height:3000px"></div><button>Deep</button><label>Deep field <input></label><div style="height:3000px"></div>"""
 url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
@@ -347,7 +370,8 @@ run("controls")  # nothing is left open to answer
 # A secret's text is never shown, in a listing or in the page's text.
 listed = run("controls", "--all")["controls"]
 code = next(c for c in listed if c["name"] == "Verification code")
-assert code.get("value") == "••••" and "123456" not in json.dumps(listed), code
+shadowed = next(c for c in listed if c["name"] == "One-time code")
+assert code.get("value") == shadowed.get("value") == "••••" and "123456" not in json.dumps(listed) and "654321" not in json.dumps(listed), (code, shadowed)
 assert "123456" not in run("read")["text"]
 # A field that turns secret when focused is not filled.
 try:
@@ -361,6 +385,18 @@ assert went.get("new_tab", {}).get("url") == "about:blank", went
 assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank"
 run("close")
 assert [t for t in run("tabs")["tabs"] if t["current"]][0]["title"] == "Shop"
+# One opened after the command returned is followed by the next, which will not act on a number from before.
+browser.run("press", ["Later elsewhere", "--json"])
+time.sleep(1.2)
+try:
+  run("press", "1")
+  raise AssertionError("a press after a late new tab should be refused until it is listed")
+except ComputerError as e:
+  assert "new tab" in str(e), str(e)
+assert run("controls")["url"] == "about:blank#late"
+assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank#late"
+run("close")
+assert run("controls")["title"] == "Shop"
 
 # A name matches control names, never a field's value.
 try:

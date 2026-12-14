@@ -73,6 +73,7 @@ class Relay:
     self.ready = set()      # sessions whose page reports to us and holds its file choosers
     self.asked = set()      # sessions whose page asked for a file since a command last looked
     self.looking = set()    # monitors showing the agent's workspace: file choosers are the person's then
+    self.opened = {}        # targetId -> the tabs it opened that no command has followed yet
     self.events = b""
     self.next_id = 0
     self.buffer = b""
@@ -122,6 +123,10 @@ class Relay:
         self.attaching[target] = [(client, their_id)]
         self.call(None, None, "Target.attachToTarget", {"targetId": target, "flatten": True})
       return
+    if method == "omarchy.opened":
+      found = [t for t in self.opened.pop(params.get("targetId"), []) if t in self.sessions]
+      self.answer(client, {"id": their_id, "result": {"opened": found}})
+      return
     if method == "omarchy.asked":
       session = params.get("sessionId")
       self.answer(client, {"id": their_id, "result": {"asked": session in self.asked}})
@@ -158,7 +163,10 @@ class Relay:
       return
     method, params = message.get("method"), message.get("params") or {}
     if method == "Target.attachedToTarget" and params.get("targetInfo", {}).get("type") == "page":
-      self.attached(params["targetInfo"]["targetId"], params["sessionId"], params.get("waitingForDebugger"))
+      info = params["targetInfo"]
+      if info.get("openerId"):
+        self.opened.setdefault(info["openerId"], []).append(info["targetId"])
+      self.attached(info["targetId"], params["sessionId"], params.get("waitingForDebugger"))
     elif method == "Target.detachedFromTarget":
       for target, session in list(self.sessions.items()):
         if session == params.get("sessionId"):
@@ -187,6 +195,10 @@ class Relay:
     for c, i in self.attaching.pop(target, []):
       self.answer(c, {"id": i, "result": {"sessionId": self.sessions[target]}})
 
+  def intercept(self, held: bool) -> None:
+    for session in self.ready:
+      self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": held}, session)
+
   def from_hyprland(self, line: str) -> None:
     """While the person has the agent's workspace open, a page's file chooser opens for them to choose in."""
     event, _, data = line.partition(">>")
@@ -195,8 +207,7 @@ class Relay:
       before = bool(self.looking)
       (self.looking.add if name == hypr.AGENT_WORKSPACE else self.looking.discard)(monitor)
       if bool(self.looking) != before:
-        for session in self.ready:
-          self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": not self.looking}, session)
+        self.intercept(not self.looking)
 
   def run(self) -> None:
     self.call(None, None, "SystemInfo.getProcessInfo", {})
@@ -208,8 +219,9 @@ class Relay:
     self.call(None, None, "Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
     while True:
       ready = self.sel.select(timeout=1)
-      if self.browser_pid is None and time.monotonic() - self.started > 10:
-        return  # it never said which process it is: it is not answering
+      # Not answering at all: a first start on a fresh machine takes over ten seconds, so this allows a minute.
+      if self.browser_pid is None and time.monotonic() - self.started > 60:
+        return
       if self.browser_pid and self.browser_pid > 0 and not _alive(self.browser_pid):
         return
       for key, _ in ready:
@@ -226,7 +238,11 @@ class Relay:
           except OSError:
             chunk = b""
           if not chunk:
-            self.sel.unregister(key.fileobj)  # without Hyprland's events, choosers stay held
+            # Without Hyprland's events there is no telling when the person stops looking: choosers are held.
+            self.sel.unregister(key.fileobj)
+            if self.looking:
+              self.looking.clear()
+              self.intercept(True)
             continue
           self.events += chunk
           while b"\n" in self.events:
@@ -368,9 +384,11 @@ def serve(timeout: float = 30.0) -> None:
     os.umask(umask)
   server.listen(16)
   try:
-    relay = Relay(to_browser, from_browser, server, _hyprland_events())
+    events = _hyprland_events()
+    relay = Relay(to_browser, from_browser, server, events)
     with contextlib.suppress(ComputerError):
-      relay.looking = {m["name"] for m in hypr.monitors() if (m.get("specialWorkspace") or {}).get("name") == hypr.AGENT_WORKSPACE}
+      if events is not None:  # only what Hyprland can later say has ended
+        relay.looking = {m["name"] for m in hypr.monitors() if (m.get("specialWorkspace") or {}).get("name") == hypr.AGENT_WORKSPACE}
     relay.run()
   finally:
     for name in ("socket", "in", "out"):

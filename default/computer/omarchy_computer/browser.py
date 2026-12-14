@@ -34,8 +34,11 @@ class Connection:
 
   def __init__(self, start: bool = True, timeout: float = 30.0):
     self.home = browserd.home()
+    self.started = False
     self.sock = self._connect(start, timeout)
     self.buffer, self.events, self.n = b"", [], 0
+    if self.started:
+      self.call("Target.getTargets", timeout=60)  # a first start on a fresh machine takes a while to answer
 
   def _dial(self) -> socket.socket:
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -58,6 +61,7 @@ class Connection:
     with open(self.home / "log", "ab") as log:
       helper = subprocess.Popen([sys.executable, "-m", "omarchy_computer.browserd"], stdin=subprocess.DEVNULL,
                                 stdout=log, stderr=log, start_new_session=True, env=env, cwd="/")
+    self.started = True
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
       try:
@@ -141,11 +145,15 @@ def pages(conn: Connection) -> list:
   return sorted(found, key=lambda t: order.index(t["targetId"]))
 
 
+FOLLOWED = []  # a tab this command moved to because the last action opened it late
+
+
 class Tab:
   """The current tab, through the helper's session for it and an isolated world of the agent's own."""
 
   def __init__(self, conn: Connection, target: dict | None = None):
     self.conn = conn
+    implicit = target is None
     if target is None:
       tabs = pages(conn)
       current = _state(conn.home).get("current")
@@ -157,6 +165,14 @@ class Tab:
       if target is None:
         created = conn.call("Target.createTarget", {"url": "about:blank"})["targetId"]
         target = next(t for t in pages(conn) if t["targetId"] == created)
+    # A tab this one opened after the last command returned becomes current now, as it would have then.
+    self.followed = None
+    opened = conn.call("omarchy.opened", {"targetId": target["targetId"]})["opened"]
+    if opened and implicit:
+      newest = next((t for t in pages(conn) if t["targetId"] == opened[-1]), None)
+      if newest:
+        target = self.followed = newest
+        FOLLOWED.append(newest)
     self.target = target
     self.session = conn.call("omarchy.session", {"targetId": target["targetId"]})["sessionId"]
     self.context = None
@@ -346,15 +362,16 @@ class Watch:
     return result
 
 
-def _followed(conn: Connection, before: set, result: dict) -> dict:
-  """A tab the action opened becomes the current tab, whether or not the change report said so."""
-  if (result.get("changes") or {}).get("new_tab"):
-    return result
-  conn.pump(0.1)
-  opened = [t for t in pages(conn) if t["targetId"] not in before]
-  if opened:
-    Tab(conn, opened[-1])  # made current
-    result["new_tab"] = {"title": opened[-1].get("title", ""), "url": opened[-1].get("url", "")}
+def _followed(tab: Tab, result: dict) -> dict:
+  """A tab the action opened becomes the current tab, whether or not the change report said so. One it
+  opens later is followed by the next command."""
+  tab.conn.pump(0.1)
+  opened = tab.conn.call("omarchy.opened", {"targetId": tab.target["targetId"]})["opened"]
+  if opened and not (result.get("changes") or {}).get("new_tab"):
+    newest = next((t for t in pages(tab.conn) if t["targetId"] == opened[-1]), None)
+    if newest:
+      Tab(tab.conn, newest)  # made current
+      result["new_tab"] = {"title": newest.get("title", ""), "url": newest.get("url", "")}
   return result
 
 
@@ -602,7 +619,11 @@ def run(verb: str, argv: list):
   if verb == "open":
     url = _url(a.url)
   with _one_command():
-    return _run(verb, a, url if verb == "open" else None)
+    FOLLOWED.clear()
+    result, as_json = _run(verb, a, url if verb == "open" else None)
+    if FOLLOWED and isinstance(result, dict) and "followed" not in result:
+      result["followed"] = {"title": FOLLOWED[-1].get("title", ""), "url": FOLLOWED[-1].get("url", "")}
+    return result, as_json
 
 
 @contextlib.contextmanager
@@ -622,7 +643,9 @@ def _run(verb: str, a, url: str | None):
       return {"quit": "not running"}, a.json
     try:
       conn.call("Browser.close", timeout=5)
-      conn.pump(10)  # until the helper hangs up, so a command right after starts a new browser
+      # Until the helper hangs up, so a command right after starts a new browser. After a page from the network,
+      # Chromium takes seconds to save and exit, and is let finish so a sign-in it holds is kept.
+      conn.pump(30)
     except ComputerError:
       pass
     if (conn.home / "socket").exists():
@@ -663,10 +686,19 @@ def _run(verb: str, a, url: str | None):
       tab = Tab(conn, tabs[a.number - 1])
       tab.call("Page.bringToFront")
       return fresh(tab), a.json
-    target = tabs[a.number - 1] if a.number is not None else Tab(conn).target
+    if a.number is None:
+      current = Tab(conn)
+      if current.followed:
+        raise ComputerError(f'The last action opened a new tab, now current: {_q(current.followed["title"])} '
+                            f'{current.followed["url"]}. Say which tab to close')
+    target = tabs[a.number - 1] if a.number is not None else current.target
     conn.call("Target.closeTarget", {"targetId": target["targetId"]})
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)
+  if tab.followed and verb in ("press", "type", "key"):
+    raise ComputerError(f'The last action opened a new tab, now current: {_q(tab.followed["title"])} '
+                        f'{tab.followed["url"]}. List its controls before acting in it',
+                        new_tab={"title": tab.followed["title"], "url": tab.followed["url"]})
   dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
   if verb == "dialog":
     if not dialog:
@@ -694,9 +726,8 @@ def _run(verb: str, a, url: str | None):
   if verb == "press":
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
-    before = {t["targetId"] for t in pages(conn)}
     result = press(tab, a.control, a.role, None if a.text is None else _stdin_or(a.text), a.enter, report)
-    return _dialog_noted(tab, _file_noted(tab, _followed(conn, before, result)), report), a.json
+    return _dialog_noted(tab, _file_noted(tab, _followed(tab, result)), report), a.json
   if verb in ("type", "key"):
     text = _stdin_or(a.text) if verb == "type" else None
     if verb == "type" and not text:
@@ -704,7 +735,6 @@ def _run(verb: str, a, url: str | None):
     if verb == "type" and _secret_focused(tab):
       raise ComputerError(SECRET_FOCUS)
     watch = Watch(tab) if report else None
-    before = {t["targetId"] for t in pages(conn)}
     if verb == "type":
       try:
         tab.input("Input.insertText", {"text": text})
@@ -716,7 +746,7 @@ def _run(verb: str, a, url: str | None):
       result = {"keys": a.combos}
     if watch:
       result["changes"] = watch.report()
-    return _dialog_noted(tab, _file_noted(tab, _followed(conn, before, result)), report), a.json
+    return _dialog_noted(tab, _file_noted(tab, _followed(tab, result)), report), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
     tab.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": view["clientWidth"] / 2, "y": view["clientHeight"] / 2,
@@ -793,6 +823,9 @@ def _changes(c: dict) -> list:
 
 
 def render(verb: str, r: dict) -> str:
+  if r.get("followed"):
+    head = f'in the new tab the last action opened: {_q(r["followed"]["title"])} {r["followed"]["url"]}'
+    return head + "\n" + render(verb, {k: v for k, v in r.items() if k != "followed"})
   if "dialog" in r and verb in ("open", "back", "forward", "reload"):
     return "\n".join(_changes({"dialog": r["dialog"]}))
   if verb in ("open", "controls", "tab", "scroll", "back", "forward", "reload"):
