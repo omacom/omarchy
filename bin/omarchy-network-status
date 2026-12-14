@@ -82,8 +82,22 @@ print_ping_samples() {
   rm -rf "$tmpdir"
 }
 
+print_portal_iface() {
+  local dev type state ip4 ip6
+
+  while IFS=: read -r dev type state ip4 ip6; do
+    [[ $state == "connected" && ( $type == "wifi" || $type == "ethernet" ) ]] || continue
+    if [[ $ip4 == "portal" || $ip6 == "portal" ]]; then
+      printf 'portal_iface\t%s\n' "$dev"
+      return 0
+    fi
+  done < <(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE,IP4-CONNECTIVITY,IP6-CONNECTIVITY device status 2>/dev/null)
+}
+
 print_verbose() {
   local route_json iface gw src prefix link
+
+  print_portal_iface
 
   route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
   [[ -z $route_json ]] && return

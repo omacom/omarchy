@@ -20,10 +20,20 @@ for (const kind of ['wifi', 'ethernet']) {
   assertEqual(network.connectivityState(kind, states.Portal, states, true, false), 'portal',
     `${kind} reports a portal at once, since only a finished probe finds one`)
   assertEqual(network.connectivityState(kind, 99, states, true), 'unknown', `${kind} handles unknown connectivity`)
+  assertEqual(network.connectivityState(kind, states.Limited, states, true, false, 'eth1'), 'portal',
+    `${kind} promotes Limited to portal immediately when a link reports portal`)
+  assertEqual(network.connectivityState(kind, states.Limited, states, true, true, 'eth1'), 'portal',
+    `${kind} promotes settled Limited to portal when a link reports portal`)
+  assertEqual(network.connectivityState(kind, states.Unknown, states, true, false, 'eth1'), 'portal',
+    `${kind} promotes Unknown to portal when a link reports portal`)
+  assertEqual(network.connectivityState(kind, states.Full, states, true, false, 'eth1'), 'full',
+    `${kind} never lets a per-link portal override Full global connectivity`)
   for (const native of Object.values(states)) {
-    assertEqual(network.connectivityState(kind, native, states, false), 'unknown', `${kind} ignores stale results with probing disabled (${native})`)
+    assertEqual(network.connectivityState(kind, native, states, false, true, 'eth1'), 'unknown', `${kind} ignores stale results with probing disabled (${native})`)
   }
 }
+assertEqual(network.connectivityState('disconnected', states.Limited, states, true, true, 'eth1'), 'none',
+  'disconnect clears per-link portal state')
 for (const native of Object.values(states)) {
   assertEqual(network.connectivityState('disconnected', native, states, true), 'none', `disconnect clears stale connectivity (${native})`)
 }
@@ -53,3 +63,48 @@ panel_uri=$(sed -n 's/^var captivePortalUrl = "\(.*\)"$/\1/p' "$ROOT/shell/plugi
 pass "NetworkManager probes the URL the panel opens"
 [[ $(sed -n 's/^response=\(.*\)$/[\1]/p' "$nm_conf") == "[]" ]] || fail "NetworkManager expects the endpoint's empty 204"
 pass "NetworkManager expects the endpoint's empty 204"
+
+# omarchy-network-status --verbose emits portal_iface when a connected Wi-Fi or
+# Ethernet link reports portal connectivity, even when another link is limited
+# or no IPv4 default route exists.
+status_stage=$(mktemp -d)
+trap 'rm -rf "$status_stage"' EXIT
+mkdir -p "$status_stage/bin"
+cat >"$status_stage/bin/ip" <<'SH'
+#!/bin/bash
+printf '%s\n' "${TEST_IP_ROUTE:-}"
+SH
+cat >"$status_stage/bin/ping" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$status_stage/bin/nmcli" <<'SH'
+#!/bin/bash
+if [[ ${LC_ALL:-} != "C" || $* != "-t -f DEVICE,TYPE,STATE,IP4-CONNECTIVITY,IP6-CONNECTIVITY device status" ]]; then
+  echo "unexpected nmcli call: LC_ALL=${LC_ALL:-} args=$*" >&2
+  exit 2
+fi
+printf '%s\n' "${TEST_NMCLI_STATUS:-}"
+SH
+chmod +x "$status_stage/bin/ip" "$status_stage/bin/ping" "$status_stage/bin/nmcli"
+
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
+  TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\neth1:ethernet:connected:portal:none' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'portal_iface\teth1' <<<"$out" || fail "omarchy-network-status emits portal_iface on a multi-NIC portal" "$out"
+pass "omarchy-network-status emits portal_iface when a second link reports portal"
+
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='' \
+  TEST_NMCLI_STATUS=$'wlan0:wifi:connected:none:portal' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'portal_iface\twlan0' <<<"$out" || fail "omarchy-network-status emits portal_iface for IPv6-only portals without an IPv4 route" "$out"
+pass "omarchy-network-status emits portal_iface for IPv6-only portals"
+
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
+  TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\nwg0:wireguard:connected:portal:none' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+! grep -q '^portal_iface' <<<"$out" || fail "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states" "$out"
+pass "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states"

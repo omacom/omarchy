@@ -548,13 +548,29 @@ Panel {
   readonly property string connectivity: Model.connectivityState(kind, Networking.connectivity, {
     Portal: NetworkConnectivity.Portal, Limited: NetworkConnectivity.Limited,
     Full: NetworkConnectivity.Full, None: NetworkConnectivity.None
-  }, connectivityChecksEnabled, limitedSettled)
+  }, connectivityChecksEnabled, limitedSettled, portalIface)
   // A network switch passes through Limited for a fraction of a second while
   // NetworkManager's first probe is in flight. Wait that out rather than flash
   // the outage warning on every connect.
   readonly property bool nativeLimited: Networking.connectivity === NetworkConnectivity.Limited
+  readonly property bool nativeFull: Networking.connectivity === NetworkConnectivity.Full
   property bool limitedSettled: false
+  property string portalIface: ""
+  property int detailsGeneration: 0
+  property int detailsRequest: -1
   onNativeLimitedChanged: if (!nativeLimited) limitedSettled = false
+  onNativeFullChanged: if (nativeFull) resetPortalIface()
+
+  function resetPortalIface() {
+    portalIface = ""
+    detailsGeneration++
+  }
+
+  function startDetailsRead() {
+    if (detailsProc.running) return
+    detailsRequest = detailsGeneration
+    detailsProc.running = true
+  }
   Timer {
     id: limitedSettle
     interval: 3000
@@ -571,8 +587,14 @@ Panel {
     ? kind + ":" + wifiDevice.name
     : (kind === "ethernet" && wiredDevice ? kind + ":" + wiredDevice.name : "")
 
-  onConnectionKeyChanged: Qt.callLater(checkConnectivity)
-  onConnectivityChecksEnabledChanged: Qt.callLater(checkConnectivity)
+  onConnectionKeyChanged: {
+    resetPortalIface()
+    Qt.callLater(checkConnectivity)
+  }
+  onConnectivityChecksEnabledChanged: {
+    if (!connectivityChecksEnabled) resetPortalIface()
+    Qt.callLater(checkConnectivity)
+  }
   onHasCaptivePortalChanged: {
     if (hasCaptivePortal && opened && passwordSsid === "") {
       focusSection = "portal"
@@ -630,7 +652,7 @@ Panel {
   function refresh(scanWifi) {
     checkConnectivity()
     if (scanWifi === undefined) scanWifi = false
-    if (!detailsProc.running) detailsProc.running = true
+    startDetailsRead()
     if (!dnsProc.running) {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
       dnsProc.running = true
@@ -667,6 +689,11 @@ Panel {
 
   function updateDetails(raw) {
     var next = Model.parseKeyValue(raw)
+    if (detailsRequest === detailsGeneration) {
+      portalIface = connectivityChecksEnabled && kind !== "disconnected" && !nativeFull
+        ? (next.portal_iface || "")
+        : ""
+    }
 
     // A band change tears the link down and brings it back, and the status
     // command reports nothing at all while there is no route. Publishing that
@@ -1205,7 +1232,7 @@ Panel {
     interval: 1500
     repeat: true
     running: root.opened
-    onTriggered: if (!detailsProc.running) detailsProc.running = true
+    onTriggered: root.startDetailsRead()
   }
 
   Timer {
