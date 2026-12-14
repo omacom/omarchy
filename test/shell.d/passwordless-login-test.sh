@@ -297,6 +297,14 @@ run_cmd --active || fail "Always activates passwordless login"
 run_cmd __boot-tick >/dev/null
 run_cmd --active || fail "Always survives boot ticks"
 
+printf 'UUID=11111111-2222-3333-4444-555555555555\nSLOT=2\nDISABLE_SLOT=0\n' >"$FAKE_ROOT/var/lib/omarchy/tpm2"
+if run_cmd 1 >/dev/null 2>&1; then
+  fail "changing passwordless duration refuses an interrupted TPM2 disable"
+fi
+[[ ! -e $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] ||
+  fail "refused duration change leaves Always active without an expiry unit"
+rm -f "$FAKE_ROOT/var/lib/omarchy/tpm2"
+
 # Switching Always -> 1 adds the expiry unit even if the loader is now unmanaged.
 TEST_BOOT_BACKEND=none run_cmd 1 >/dev/null
 [[ -f $FAKE_ROOT/etc/systemd/system/omarchy-passwordless-login-expire.service ]] || fail "switching Always to 1 installs expiry unit"
