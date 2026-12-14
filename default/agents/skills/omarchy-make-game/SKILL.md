@@ -116,7 +116,7 @@ playwright-cli close
 
 Before delivery, play from the title through the main mechanic, a score or state change, and the round ending. Start again and check that the round resets. Repeat the affected actions after gameplay changes.
 
-For games that save rounds, close the seeded Playwright session and use the normal Game Vibes Studio launch. Studio's game iframe uses its own loopback storage origin. To protect an existing save, test a temporary copy with a unique folder name, `NAME`, and visible title. Run `omarchy-games-vibes-launch <folder-name>` with the folder of the game under test, or select its tile if Studio is already open. Start a round, make a move or reach a checkpoint, then leave with the game's controls and reopen it from the list. Start or resume to confirm the saved state returns. Finish that round, reopen the game, and confirm it starts fresh. Save progress again, reopen, choose the fresh-run option, and reopen once more to check that the discarded round never returns. Leave the temporary game before removing the copy.
+For games that save rounds, close the seeded Playwright session and use the normal Game Vibes Studio launch. Studio's game iframe uses its own loopback storage origin. Test a temporary copy with a unique folder name, `NAME`, and visible title so it has its own save data. Run `omarchy-games-vibes-launch <folder-name>` with the temporary folder name, or select the copy's tile if Studio is already open. Start a round, make a move or reach a checkpoint, then leave with the game's controls and reopen it from the list. Start or resume to confirm the saved state returns. Finish that round, reopen the game, and confirm it starts fresh. Save progress again, reopen, and choose the fresh-run option. Confirm immediately that the game shows a clean round, including its starting board, score, and progress where applicable. Then reopen once more to confirm the discarded round stays gone. Leave the temporary game before removing the copy.
 
 Close the session and delete `.playwright-cli/` when done.
 
@@ -129,13 +129,13 @@ magick -background none ~/Games/vibes/<name>/icon.svg -resize 256x256 /tmp/<name
 magick /tmp/<name>-icon.png -resize 32x32 /tmp/<name>-icon-32.png
 ```
 
-When it's done, open it for the user in Game Vibes, which lists it by its `<title>` and icon and opens straight into it:
+Open the delivered game once verification is complete. When `OMARCHY_GAME_VIBES_STUDIO=1`, use the open Studio, which loads new games automatically. If it shows another game, choose the delivered game's tile. Otherwise, outside Studio, run this once:
 
 ```bash
 omarchy-games-vibes-launch <name>
 ```
 
-Do this once, at the end, not while checking (skip it when `OMARCHY_GAME_VIBES_STUDIO=1`, since Game Vibes Studio is already open and loads new games automatically). Game Vibes refreshes its list each time it opens, so later edits and a changed title need nothing more. Tell the user the game is open, that it's in Game Vibes in the app launcher (Super + Space), where the file is, and the controls.
+Game Vibes refreshes its list each time it opens, so later edits and a changed title need nothing more. Confirm the delivered game is open, then tell the user it's in Game Vibes in the app launcher (Super + Space), where the file is, and the controls.
 
 ## Sharing a game
 
