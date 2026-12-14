@@ -152,6 +152,20 @@ fi
 rm -rf "$test_tmp/module/holders"
 pass "a driver another module holds cancels the sleep before anything is unloaded"
 
+# A post whose chip never came up leaves the core loaded and the marker set; a cancelled pre keeps it for post.
+sleep_hook pre || fail "a loaded driver is unloaded before the sleep"
+FIRMWARE_FAILS=1 sleep_hook post 2>/dev/null
+mkdir -p "$test_tmp/module/holders/brcmfmac_cyw"
+if sleep_hook pre 2>/dev/null; then
+  fail "a driver another module holds cancels the sleep"
+fi
+[[ -e $test_tmp/run/brcmfmac.unloaded ]] || fail "a cancelled sleep keeps the marker an earlier post left"
+rm -rf "$test_tmp/module/holders"
+rm -rf "$chip/driver" # the kernel unbinds a chip whose firmware failed
+sleep_hook post
+loaded && [[ ! -e $test_tmp/run/brcmfmac.unloaded ]] || fail "the cancelled sleep's post brings Wi-Fi back"
+pass "a cancelled sleep keeps the marker a failed post left, and its post brings Wi-Fi back"
+
 : >"$test_tmp/notify.log"
 if SEAT_USER=$(id -un) MODPROBE_FAIL=1 sleep_hook pre 2>/dev/null; then
   fail "a driver that cannot be unloaded cancels the sleep"

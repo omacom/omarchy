@@ -71,9 +71,8 @@ cancel_sleep() {
 
 case ${1:-} in
   pre)
-    # A driver an earlier post could not bring back keeps its marker, so this sleep's post tries again.
+    # A marker an earlier post could not clear stays, whatever this pre decides, so this sleep's post tries again.
     [[ -d $module ]] || exit 0
-    rm -f "$unloaded"
     # modprobe -r stops at a module another one holds, after removing brcmfmac_wcc and with it the chip's
     # driver, so anything else holding brcmfmac cancels the sleep before a module is touched.
     for holder in "$module"/holders/*; do
