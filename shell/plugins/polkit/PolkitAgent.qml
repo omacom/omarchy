@@ -36,7 +36,7 @@ Item {
   // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
   property var expected: null
   property string currentLabel: ""
-  property var expectedVoice: null
+  property var expectedVoicePreviews: ({})
   property var currentVoice: null
   property bool voicePreviewAccepted: false
   property var acceptedVoiceTickets: ({})
@@ -114,12 +114,7 @@ Item {
       return "ok"
     }
     function expectVoice(ticket: string, preview: string): string {
-      if (!polkitAgent.isRegistered || !PolkitModel.isVoiceTicket(ticket)) return ""
-      const parsed = PolkitModel.voicePreview(preview)
-      if (!parsed) return ""
-      root.expectedVoice = { ticket: ticket, command: parsed.command, escaped: parsed.escaped }
-      voicePreviewTimeout.restart()
-      return "ok"
+      return polkitAgent.isRegistered ? root.expectVoicePreview(ticket, preview) : ""
     }
     function takeVoiceConfirmation(ticket: string): string {
       return root.takeAcceptedVoiceTicket(ticket)
@@ -132,8 +127,33 @@ Item {
 
   Timer {
     id: voicePreviewTimeout
-    interval: 15000
-    onTriggered: root.expectedVoice = null
+    onTriggered: root.expireVoicePreviews()
+  }
+
+  function expectVoicePreview(ticket, preview) {
+    if (!PolkitModel.isVoiceTicket(ticket)) return ""
+    const parsed = PolkitModel.voicePreview(preview)
+    if (!parsed) return ""
+    // The prompt can wait behind another authentication request for the lifetime of pkexec.
+    expectedVoicePreviews[ticket] = { ticket: ticket, command: parsed.command, escaped: parsed.escaped, until: Date.now() + 120000 }
+    expireVoicePreviews()
+    return "ok"
+  }
+
+  function expireVoicePreviews() {
+    const now = Date.now()
+    let next = Infinity
+    for (const ticket in expectedVoicePreviews) {
+      const until = expectedVoicePreviews[ticket].until
+      if (until <= now) delete expectedVoicePreviews[ticket]
+      else next = Math.min(next, until)
+    }
+    if (next < Infinity) {
+      voicePreviewTimeout.interval = next - now
+      voicePreviewTimeout.restart()
+    } else {
+      voicePreviewTimeout.stop()
+    }
   }
 
   function loadPamConfig(raw) {
@@ -233,17 +253,18 @@ Item {
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
-    const voiceTicket = PolkitModel.voiceTicket(currentMessage)
+    const voiceTicket = PolkitModel.voiceTicket(polkitAgent.flow.actionId, currentMessage)
     currentVoice = null
     voicePreviewAccepted = false
     if (voiceTicket) {
-      if (!expectedVoice || expectedVoice.ticket !== voiceTicket) {
+      const preview = expectedVoicePreviews[voiceTicket]
+      delete expectedVoicePreviews[voiceTicket]
+      expireVoicePreviews()
+      if (!preview || preview.until <= Date.now()) {
         cancelRequest()
         return
       }
-      currentVoice = expectedVoice
-      expectedVoice = null
-      voicePreviewTimeout.stop()
+      currentVoice = preview
       currentLabel = currentVoice.escaped ? I18n.t("polkit.confirmVoiceCommandEscaped") : I18n.t("polkit.confirmVoiceCommand")
       clearRequester()
       Qt.callLater(refocus)

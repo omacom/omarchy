@@ -271,7 +271,7 @@ def _hook(status_path: Path | None) -> int:
   try:
     if status_path is not None:
       with status_path.open("a+", encoding="utf-8") as status:
-        # Omarchy's polkit agent accepts one expected command label at a time.
+        # Keep a cancellation latched for the other Bash calls in this turn.
         fcntl.flock(status, fcntl.LOCK_EX)
         status.seek(0)
         reason = status.read()
