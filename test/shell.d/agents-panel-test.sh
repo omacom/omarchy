@@ -76,9 +76,9 @@ JS
 run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
-const panelRoot = { nowMs: Date.now() }
+const panelRoot = { nowMs: Date.UTC(2027, 1, 3) }
 const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('function resetMsFor')
+const end = source.indexOf('function formatDuration')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
 eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
 
@@ -88,23 +88,126 @@ assertDeepEqual(
     { label: 'Opus 5 (1M context) Weekly', title: 'Opus 5 (1M context) Weekly', percent: 0.42, resetsAt: '' }
   ] }),
   [
-    { title: 'Session', percent: 0.78, resetAt: '' },
-    { title: 'Opus 5 (1M context) Weekly', percent: 0.42, resetAt: '' }
+    { title: 'Session', spanMs: 18000000, percent: 0.78, resetAt: '' },
+    { title: 'Opus 5 (1M context) Weekly', spanMs: 604800000, percent: 0.42, resetAt: '' }
   ],
   'agents panel titles a limit off the collector when it states one'
 )
 
 assertDeepEqual(
   limitWindows({ limits: [{ label: 'Weekly (7-day)', percent: 0.12, resetsAt: '' }] }),
-  [{ title: 'Weekly', percent: 0.12, resetAt: '' }],
+  [{ title: 'Weekly', spanMs: 604800000, percent: 0.12, resetAt: '' }],
   'agents panel still reads a window out of a label that carries no title'
 )
 
 const resetAt = new Date(panelRoot.nowMs + 1000).toISOString()
+const dayMs = 86400000
+const devin = limitWindows({ providerId: 'devin', limits: [{ label: 'Daily', percent: 0.2, resetsAt: new Date(panelRoot.nowMs + dayMs / 2).toISOString() }] })[0]
+assertEqual(devin.title, 'Daily', 'Devin keeps its daily quota distinct from a session')
+assertDeepEqual(limitPace(devin, panelRoot.nowMs), { percent: 40 }, 'Devin projects daily usage over 24 hours')
+const search = limitWindow('Search (hourly)', 0.25, new Date(panelRoot.nowMs + 30 * 60000).toISOString(), 'Search', 'synthetic')
+assertDeepEqual(limitPace(search, panelRoot.nowMs), { percent: 50 }, 'Synthetic projects search usage over one hour')
+const modelSession = 'Opus 5 (1M context) Session'
+const sessionReset = new Date(panelRoot.nowMs + 3 * 3600000).toISOString()
+const opus = limitWindow(modelSession, 0.2, sessionReset, modelSession, 'claude')
+assertDeepEqual(limitPace(opus, panelRoot.nowMs), { percent: 50 }, 'Claude model sessions use five hours, not the context size')
+assertDeepEqual(limitPace({ ...opus, percent: 0.07 }, Date.parse(sessionReset) - opus.spanMs + 21 * 60000),
+  { percent: 100 }, '7% after 21 minutes runs out exactly at the five-hour reset')
+const agySession = { label: 'Claude/GPT Session', title: 'Claude/GPT Session', percent: 0.3, resetsAt: new Date(panelRoot.nowMs + 4 * 3600000).toISOString() }
+const standalone = displayWindows({ providerId: 'agy', limits: [agySession] })[0]
+assertEqual(limitPace(standalone, panelRoot.nowMs), null, 'Antigravity can label a weekly bucket with no window as Claude/GPT Session')
+assertEqual(standalone.resetAt, agySession.resetsAt, 'an ambiguous Antigravity window keeps its countdown')
+const gemini = limitWindow('Session (5-hour)', 0.2, sessionReset, 'Session', 'agy')
+assertDeepEqual(limitPace(gemini, panelRoot.nowMs), { percent: 50 }, 'Antigravity still projects a stated five-hour session')
+const weekly = displayWindows({ providerId: 'agy', limits: [
+  { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.52, resetsAt: new Date(panelRoot.nowMs + 3 * dayMs).toISOString() },
+  { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 0.815, resetsAt: new Date(panelRoot.nowMs + 23 * 3600000).toISOString() }
+] })[0]
+assertDeepEqual(limitPace(weekly.scoped[0], panelRoot.nowMs), { percent: 94 }, 'a model marker forecasts from its own reset, not the row’s')
+const scopedLines = source.match(/for \(var i = 0; i < compact\.scoped\.length[^]*?\n        \}/)[0]
+const strings = requireFromRoot('default/i18n/en/shell.json')
+const message = (text, n = 1) => text.includes('%' + n)
+  ? { arg: value => message(text.replace('%' + n, value), n + 1) } : text
+const Commons = { I18n: { t: key => message(strings[key]), formatNumber: String } }
+const tooltip = new Function('Commons', 'root', 'compact', 'var lines = []; ' + scopedLines + '; return lines')
+const markerTooltip = marker => tooltip(Commons, { resetMsFor, limitPace, paceText, formatDuration: String, scopedAllowanceText: m => m.title },
+  { window: weekly, resetMs: resetMsFor(weekly), scoped: [marker], fetchedAt: panelRoot.nowMs })
+const marker = weekly.scoped[0]
+const countdown = String(23 * 3600000)
+const forecast = strings['agents.paceAtReset'].replace('%1', '94')
+assertDeepEqual(markerTooltip(marker), [marker.title, strings['agents.countdownWithPace'].replace('%1', countdown).replace('%2', forecast)],
+  'the tooltip pairs the model’s own countdown with its forecast')
+assertDeepEqual(markerTooltip({ ...marker, percent: 1 }), [marker.title, countdown],
+  'a spent model keeps its own reset countdown without a forecast')
+
+const cursor = limitWindow('Included total', 0.2, new Date(panelRoot.nowMs + 3.5 * dayMs).toISOString(), 'Weekly', 'cursor')
+assertDeepEqual(limitPace(cursor, panelRoot.nowMs), { percent: 40 }, 'Cursor states its weekly window in the title only')
+const credits = { label: 'Included credits', title: 'Monthly', percent: 0.3, resetsAt: '2027-10-01T09:30:00Z' }
+const ollama = displayWindows({ providerId: 'ollama', limits: [credits] })[0]
+assertEqual(limitPace(ollama, Date.UTC(2027, 8, 16, 9, 30)), null, 'an Ollama plan switch can reset credits mid-cycle')
+assertEqual(ollama.resetAt, credits.resetsAt, 'Ollama keeps the original renewal countdown')
+const march = Date.UTC(2027, 2, 1)
+const budget = { label: 'Budget', title: 'Monthly', percent: 0.1, resetsAt: new Date(march).toISOString() }
+const kimi = limitWindow('3d limit', 0.25, new Date(panelRoot.nowMs + 2 * dayMs).toISOString(), undefined, 'kimi')
+assertEqual(kimi.title, '3d limit', 'Kimi keeps its day count instead of calling it a session')
+assertDeepEqual(limitPace(kimi, panelRoot.nowMs), { percent: 75 }, 'Kimi projects usage over the stated number of days')
+for (const [label, title] of [['Monthly total', undefined], ['Monthly code', 'Code Monthly']]) {
+  const row = displayWindows({ providerId: 'kimi', limits: [{ ...budget, label, title }] })[0]
+  assertEqual(limitPace(row, panelRoot.nowMs), null, 'Kimi does not distinguish a 30-day cycle from an anniversary reset for ' + label)
+}
+const go = limitWindows({ providerId: 'opencode', limits: [{ label: 'Monthly', percent: 0.1, resetsAt: budget.resetsAt }] })[0]
+assertEqual(limitPace(go, panelRoot.nowMs), null, 'OpenCode Go can prorate the first month')
+for (const [label, title] of [['Included total', 'Monthly'], ['On-demand $1.00 / $10.00', 'On-demand $1.00 / $10.00 Monthly']]) {
+  const row = displayWindows({ providerId: 'cursor', limits: [{ ...budget, label, title }] })[0]
+  assertEqual(limitPace(row, panelRoot.nowMs), null, 'Cursor reports only the billing cycle end for ' + label)
+}
+const kimchi = limitWindows({ providerId: 'kimchi', limits: [budget] })[0]
+assertEqual(limitPace(kimchi, panelRoot.nowMs), null, 'a Kimchi budget ending March 1 could have started January 30')
+const kimchiWeekly = limitWindow('Budget', 0.17, '2027-02-09T12:00:00Z', 'Weekly', 'kimchi')
+assertEqual(limitPace(kimchiWeekly, Date.UTC(2027, 1, 3, 12)), null, 'Kimchi also labels a seven-and-a-half-day budget Weekly')
+assertEqual(kimchiWeekly.resetAt, '2027-02-09T12:00:00Z', 'Kimchi keeps the budget countdown')
+const grok = limitWindows({ providerId: 'grok', limits: [{ label: 'Monthly', percent: 0.1, resetsAt: budget.resetsAt }] })[0]
+assertEqual(limitPace(grok, panelRoot.nowMs), null, 'a Grok billing period ending March 1 need not start February 1')
+const local = { label: 'Monthly allowance (est.)', percent: 0.0503, resetsAt: budget.resetsAt }
+const copilot = { providerId: 'copilot', limits: [local], limitsFetchedAt: 0, updatedAt: '2027-02-02T09:50:00Z' }
+const allowance = displayWindows(copilot)[0]
+assertEqual(limitPace(allowance, limitReadingTime(copilot)), null, 'a cached Copilot estimate has no measurement time to forecast from')
+assertEqual(allowance.resetAt, local.resetsAt, 'an untimed estimate keeps its countdown')
+assertEqual(limitReadingTime({ ...copilot, limitsFetchedAt: march - dayMs }), march - dayMs, 'a measured quota keeps its timestamp')
+const feb = windowSpanMs('Monthly allowance', march)
+assertEqual(feb, 28 * dayMs, 'February calendar allowance')
+assertDeepEqual(limitPace({ spanMs: feb, percent: 0.1, resetAt: new Date(march).toISOString() }, Date.UTC(2027, 1, 3)),
+  { early: 8 * dayMs }, '10% after two February days runs out eight days early')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2028, 2, 1)), 29 * dayMs, 'leap February')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2027, 0, 1)), 31 * dayMs, 'year boundary')
+assertEqual(windowSpanMs('Monthly', Date.UTC(2027, 2, 15)), 0, 'unknown billing cycle start')
+assertEqual(windowSpanMs('Monthly (30-day)', march), 30 * dayMs, 'fixed thirty-day window')
+const sample = { spanMs: 2000, percent: 0.16, resetAt }
+assertDeepEqual(limitPace(sample, panelRoot.nowMs), { percent: 32 }, 'projects use at reset')
+assertDeepEqual(limitPace({ ...sample, percent: 0.8 }, panelRoot.nowMs), { early: 750 }, 'time short of reset')
+assertEqual(limitPace(sample, panelRoot.nowMs - 1000), null, 'no elapsed time')
+assertEqual(limitPace(sample, panelRoot.nowMs - 901), null, 'an initial burst before 5% of the window gives no forecast')
+assertDeepEqual(limitPace(sample, panelRoot.nowMs - 900), { early: 1375 }, 'forecasts start at 5% of the window')
+assertEqual(limitPace({ ...sample, spanMs: 0 }, panelRoot.nowMs), null, 'unknown period')
+assertEqual(limitPace({ ...sample, percent: 1 }, panelRoot.nowMs), null, 'already spent')
+
+// One long countdown must not take the meter away from every row.
+const columns = source.match(/id: limitRows[^]*?readonly property var columns: \{([^]*?)\n        \}/)[1]
+const measure = new Function('section', 'root', 'Style', 'count', 'itemAt', columns)
+const layoutFor = rows => measure({ width: 305 }, { labelColumnRatio: 0.34 }, { space: px => px }, rows.length, i => rows[i])
+const short = { titleWidth: 48, countdownWidth: 60, pace: '75%', forecastWidth: 120 }
+const long = { ...short, countdownWidth: 216, forecastWidth: 276 }
+const fitted = layoutFor([short])
+assert(fitted.showPace && fitted.valueWidth >= short.forecastWidth, 'a fitting forecast appears next to the countdown')
+const mixed = layoutFor([short, long])
+assert(!mixed.showPace, 'a long countdown takes priority over another row’s forecast')
+assert(mixed.valueWidth >= short.countdownWidth && 305 * (1 - 0.34) - 20 - mixed.valueWidth >= 40,
+  'the shared column leaves room for both a short countdown and a 40px meter')
+
 const measured = { limits: [{ label: 'Session (5-hour)', percent: 0.78, resetsAt: resetAt }] }
 assertEqual(limitWindows(measured)[0].percent, 0.78, 'usage remains until the reset time')
 panelRoot.nowMs += 1000
-assertDeepEqual(limitWindows(measured), [{ title: 'Session', percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
+assertDeepEqual(limitWindows(measured), [{ title: 'Session', spanMs: 18000000, percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
 assertEqual(measured.limits[0].percent, 0.78, 'display reset leaves the measured record intact')
 
 // A model's weekly allowance rides under the Weekly row; one whose window has
@@ -117,9 +220,9 @@ assertDeepEqual(
     { label: 'Opus Monthly', title: 'Opus Monthly', percent: 0.5, resetsAt: '' }
   ] }),
   [
-    { title: 'Session', percent: 0.94, resetAt: '', scoped: [] },
-    { title: 'Weekly', percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', percent: 0.09, resetAt: 'w' }] },
-    { title: 'Opus Monthly', percent: 0.5, resetAt: '', scoped: [] }
+    { title: 'Session', spanMs: 18000000, percent: 0.94, resetAt: '', scoped: [] },
+    { title: 'Weekly', spanMs: 604800000, percent: 0.25, resetAt: 'w', scoped: [{ title: 'Fable', spanMs: 604800000, percent: 0.09, resetAt: 'w' }] },
+    { title: 'Opus Monthly', spanMs: 0, percent: 0.5, resetAt: '', scoped: [] }
   ],
   'agents panel shows a model-scoped window under the window it runs on'
 )
@@ -132,7 +235,7 @@ assertDeepEqual(
     { label: 'Weekly (7-day)', title: 'Weekly', percent: 0.6, resetsAt: '' },
     { label: 'Claude/GPT Weekly', title: 'Claude/GPT Weekly', percent: 1, resetsAt: '' }
   ] }),
-  { title: 'Weekly', percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', percent: 1, resetAt: '' }] },
+  { title: 'Weekly', spanMs: 604800000, percent: 0.6, resetAt: '', scoped: [{ title: 'Claude/GPT', spanMs: 604800000, percent: 1, resetAt: '' }] },
   'agents panel judges room by the rows, not a model-scoped allowance under one'
 )
 assertEqual(
@@ -957,3 +1060,45 @@ assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal
 cliNav.moveKey(-1, 0)
 assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
 JS
+
+# Exercise the panel's actual Text layout, not just the width allotted to it.
+qml_test_runner=""
+for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
+  if [[ -x $candidate ]]; then
+    qml_test_runner=$candidate
+    break
+  fi
+done
+
+if [[ -z $qml_test_runner ]]; then
+  skip "qt6 qmltestrunner not found; skipping countdown wrapping"
+  exit 0
+fi
+
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/tst_countdown.qml" <<QML
+import QtQuick
+import QtTest
+
+TestCase {
+  id: compact
+  name: "Countdown"
+  property var root: ({ dim: "gray", fontFamily: "monospace" })
+  property var columns: ({ showPace: false, valueWidth: 60 })
+  property string countdown: "12d 23h 59m"
+
+  Text {
+$(sed -n '/^      id: compactValue$/,/^    }$/ { s/Style.font.bodySmall/14/; p; }' "$ROOT/shell/plugins/agents/Panel.qml")
+
+  function test_long_countdown() {
+    compare(compactValue.text, countdown)
+    verify(compactValue.lineCount > 1, "countdown did not wrap")
+    verify(!compactValue.truncated)
+    verify(compactValue.contentWidth <= compactValue.width)
+  }
+}
+QML
+
+output=$(QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$QML_FIXTURE_TMP/tst_countdown.qml" -o -,txt 2>&1) ||
+  fail "a long countdown wraps inside its column" "$output"
+pass "a long countdown wraps inside its column"
