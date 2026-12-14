@@ -7,6 +7,7 @@
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
+# omarchy:subcommand=brain [local|agent <cli> [model]|api <provider> <model>|key <provider>|--list] — Choose the model that answers Voice
 # omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Voice HUD visual effect
 # omarchy:subcommand=confirm-destructive-actions [on|off] — Show or change voice command confirmation
 # omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
@@ -224,6 +225,9 @@ effect)
     omarchy-shell -q voice setEffect "$1" >/dev/null 2>&1 || true
   fi
   ;;
+brain)
+  run_py brain "$@"
+  ;;
 stop)
   acquire_cli_lock
   stop_session
@@ -255,7 +259,7 @@ confirm-destructive-actions)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|once|voice|effect|say|status|setup|doctor|confirm-destructive-actions>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|once|voice|brain|effect|say|status|setup|doctor|confirm-destructive-actions>" >&2
   exit 2
   ;;
 esac

@@ -349,6 +349,14 @@ function runIn(scope, ...names) {
   return scope
 }
 
+{ // Leaving the bottom edge must not hide actions until the deck collapses.
+  const s = runIn({ pointerIn: false, keyboardMode: false }, 'showActions')
+  assert.equal(s.showActions(true, true, false), true)
+  s.keyboardMode = true
+  assert.equal(s.showActions(true, true, false), false)
+  assert.equal(s.showActions(false, true, true), true)
+}
+
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }

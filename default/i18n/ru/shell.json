@@ -72,6 +72,7 @@
   "agents.moreInOpenCode": "Другой провайдер в OpenCode…",
   "agents.mostlyModel": "В основном %1",
   "agents.nameAccount": "Назовите этот аккаунт. Вход выполняется через приватное окно, поэтому текущий аккаунт браузера не подхватывается.",
+  "agents.noFittingLocalModel": "Ни одна локальная текстовая модель не подходит для этого компьютера. Для подробностей выполните omarchy models list.",
   "agents.openDesktopApp": "Открыть %1",
   "agents.outOfCredits": "Кредиты закончились",
   "agents.pasteCode": "Если страница показывает код вместо завершения, вставьте его сюда.",
