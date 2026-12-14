@@ -287,6 +287,25 @@
         "install/hardware/**",
         "migrations/**"
       ]
+    },
+    {
+      "path": "docs/whats-new.md",
+      "description": "What's-new tours: the per-feature-release notes files, who is offered the tour and when, and the changelog overlay that shows them",
+      "scope": [
+        "default/omarchy/whats-new/**",
+        "bin/omarchy-update-whats-new*",
+        "bin/omarchy-changelog",
+        "shell/plugins/changelog/**",
+        "shell/plugins/bar/widgets/SystemUpdate.qml",
+        "install/user/whats-new.sh"
+      ]
+    },
+    {
+      "path": "agents/skills/release-notes.md",
+      "description": "Procedure for drafting a feature release's what's-new summary from its tags and release post",
+      "scope": [
+        "default/omarchy/whats-new/**"
+      ]
     }
   ]
 }

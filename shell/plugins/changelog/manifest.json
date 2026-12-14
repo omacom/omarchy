@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.changelog",
+  "name": "Changelog",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "What's new in Omarchy, and every release's notes",
+  "kinds": [
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Changelog.qml"
+  }
+}
