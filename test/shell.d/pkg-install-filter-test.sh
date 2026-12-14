@@ -25,7 +25,8 @@ fi
 # A category with a filter spec narrows the list to packages its patterns
 # match, without inventing packages the repos do not carry.
 spec_dir=$(mktemp -d)
-trap 'rm -rf "$spec_dir"' EXIT
+query_probe=$(mktemp -d)
+trap 'rm -rf "$spec_dir" "$query_probe"' EXIT
 mkdir -p "$spec_dir"
 cat >"$spec_dir/terminal.json" <<'JSON'
 {
@@ -68,6 +69,59 @@ if [[ $unknown == "$full_list" ]]; then
   pass "an unknown category falls back to the full list"
 else
   fail "an unknown category falls back to the full list"
+fi
+
+# A spec with only a "query" keeps the full list as its candidates.
+cat >"$spec_dir/query-only.json" <<'JSON'
+{
+  "query": "wander",
+  "patterns": []
+}
+JSON
+
+query_only=$(OMARCHY_PKG_INSTALL_LIST_ONLY=1 OMARCHY_PKG_FILTER_DIR="$spec_dir" "$pkg_install" query-only)
+if [[ $query_only == "$full_list" ]]; then
+  pass "a query-only spec keeps every repository package as candidates"
+else
+  fail "a query-only spec keeps every repository package as candidates"
+fi
+
+# The spec's "query" pre-fills the finder, both on its own and on top of a
+# pattern-filtered list. filter_list runs inside $(), so a query set there
+# never reaches the finder; the fake fzf records the arguments it receives.
+cat >"$query_probe/fzf" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$@" >"${FAKE_FZF_ARGS:?}"
+exit 1
+STUB
+chmod +x "$query_probe/fzf"
+
+probe_query() {
+  local category=$1
+  FAKE_FZF_ARGS="$query_probe/args" PATH="$query_probe:$PATH" \
+    OMARCHY_PKG_FILTER_DIR="$spec_dir" "$pkg_install" "$category" >/dev/null 2>&1
+  sed -n '/^--query$/{n;p}' "$query_probe/args"
+}
+
+observed=$(probe_query query-only)
+if [[ $observed == wander ]]; then
+  pass "a query-only spec pre-fills the finder's query"
+else
+  fail "a query-only spec pre-fills the finder's query" "finder received query: ${observed:-none}"
+fi
+
+cat >"$spec_dir/patterned.json" <<'JSON'
+{
+  "query": "kitty",
+  "patterns": ["^(kitty|alacritty)$"]
+}
+JSON
+
+observed=$(probe_query patterned)
+if [[ $observed == kitty ]]; then
+  pass "a spec's query pre-fills the finder on top of its filtered list"
+else
+  fail "a spec's query pre-fills the finder on top of its filtered list" "finder received query: ${observed:-none}"
 fi
 
 pass "omarchy-pkg-install category filters"
