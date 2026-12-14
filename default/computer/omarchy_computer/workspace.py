@@ -97,12 +97,6 @@ def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
   if not argv:
     raise Usage("Give the command to launch, such as omawrite or chromium https://example.com")
   argv = command_line(argv, hidden)
-  if hidden and os.path.basename(argv[0]) not in CHROMIUM:
-    # A running copy takes the launch over and opens it wherever it likes, on the person's screen.
-    running = _running(argv[0])
-    if running:
-      raise ComputerError(f"{argv[0]} is already running, in {running['class']} {running['title']!r}, and a hidden "
-                          "launch would open in that copy on the person's screen: work in that window, or ask the person")
   with _one_launch_at_a_time():
     return _launch(argv, hidden, timeout)
 
@@ -117,6 +111,13 @@ def _one_launch_at_a_time():
 
 
 def _launch(argv: list, hidden: bool, timeout: float) -> dict:
+  if hidden and os.path.basename(argv[0]) not in CHROMIUM:
+    # Checked under the lock, so the launch just before counts: a running copy takes the launch over and opens
+    # it on the person's screen.
+    running = _running(argv[0])
+    if running:
+      raise ComputerError(f"{argv[0]} is already running, in {running['class']} {running['title']!r}, and a hidden "
+                          "launch would open in that copy on the person's screen: work in that window, or ask the person")
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
   legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command

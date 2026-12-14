@@ -602,7 +602,7 @@ assert workspace._running("python3") is None or workspace._running("python3")["t
 dispatched.clear()
 
 # Two launches at once run one after the other, so neither takes the other's window.
-import tempfile
+import contextlib, tempfile
 os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp()
 inside, overlapped = [0], [False]
 def fake_launch(argv, hidden, timeout):
@@ -618,6 +618,22 @@ threads = [threading.Thread(target=workspace.launch, args=(["omawrite"], False))
 [t.start() for t in threads]; [t.join() for t in threads]
 assert not overlapped[0], "launches overlapped"
 workspace._launch = real_launch_
+# The check for a running copy is made under the lock, so a launch that finished just before counts.
+held, checked_held = [False], []
+real_lock_, real_running_ = workspace._one_launch_at_a_time, workspace._running
+@contextlib.contextmanager
+def watched_lock():
+  held[0] = True
+  yield
+  held[0] = False
+workspace._one_launch_at_a_time = watched_lock
+workspace._running = lambda program: checked_held.append(held[0]) or {"class": "x", "title": "y"}
+try:
+  workspace.launch(["omawrite"], True, timeout=0.05)
+except ComputerError:
+  pass
+assert checked_held == [True], checked_held
+workspace._one_launch_at_a_time, workspace._running = real_lock_, real_running_
 workspace.time.sleep = lambda s: None
 
 # ask --wait counts only a showing that starts after the ask, then its hiding.
