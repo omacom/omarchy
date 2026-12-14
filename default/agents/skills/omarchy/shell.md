@@ -17,9 +17,9 @@ $OMARCHY_PATH/config/omarchy/shell.json  # Canonical defaults
 The shell hot-reloads `shell.json` on save — no restart needed for layout
 changes. `idle.screensaver` and `idle.lock` are seconds since user idle began.
 
-If a shell config edit is ignored or the shell stops responding, inspect `journalctl --user -t omarchy-shell -n 50`. The shell falls back to defaults unless `~/.config/omarchy/shell.json` is a JSON object with `"version": 1`. Repair the file in place, use `omarchy-shell shell ping` to check whether the process responds, and verify the affected desktop feature.
+If a shell config edit is ignored or the shell stops responding, run `omarchy-shell shell ping` and inspect `journalctl --user -t omarchy-shell -n 50`. If ping fails, run `omarchy system tiny status` before choosing a recovery action. Tiny has no Omarchy shell. If the user wants the full desktop, explain that `omarchy system tiny off` disarms Tiny for future logins and reboots an active Tiny session, then get authorization.
 
-If ping still fails, read `omarchy system tiny status`. Tiny has no Omarchy shell. If the user wants the full desktop, explain that `omarchy system tiny off` disarms Tiny for future logins and reboots an active Tiny session, then get authorization. On the full desktop, check the journal before running `omarchy restart shell`. The restart interrupts the bar, panels, and notifications and can resize windows around the bar. If it refuses because the session is locked, ask the user to unlock it. After a successful restart, check that the affected feature works.
+On the full desktop, repair `~/.config/omarchy/shell.json` only if the file or journal shows a config problem. For example, the shell falls back to defaults unless the file is a JSON object with `"version": 1`. If the shell still fails to respond, run `omarchy restart shell`. The restart interrupts the bar, panels, and notifications and can resize windows around the bar. If it refuses because the session is locked, ask the user to unlock it. After recovery, verify that the affected feature works.
 
 ## Bar Layout
 

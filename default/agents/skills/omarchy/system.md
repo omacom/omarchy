@@ -59,7 +59,7 @@ omarchy restart wifi                         # Re-enables Wi-Fi and may drop the
 omarchy restart trackpad                     # Rebinds supported drivers with sudo and can briefly interrupt input
 ```
 
-Before restarting audio, tell the user that a failed restart can cancel other pending user systemd jobs. If PipeWire still does not respond, recovery can reset USB audio devices with `sudo` and clear saved WirePlumber USB defaults and routes. Use a terminal where the user can respond to a sudo prompt.
+Before restarting audio, warn the user that recovery can cancel other pending user systemd jobs, reset USB audio devices with `sudo`, or clear saved WirePlumber USB defaults and routes. These are fallbacks for a failed restart or unresponsive PipeWire. Use a terminal where the user can respond to a sudo prompt.
 
 ## Security
 
