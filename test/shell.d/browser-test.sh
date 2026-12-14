@@ -86,9 +86,15 @@ while True:
       send({"method": "Target.attachedToTarget", "params": {"sessionId": "A2", "waitingForDebugger": True,
             "targetInfo": {"targetId": "T2", "type": "page", "url": "about:blank"}}})
     elif method == "Ask": send({"method": "Page.fileChooserOpened", "sessionId": m["params"]["session"], "params": {"mode": "selectSingle"}}); send({"id": m["id"], "result": {}})
+    elif method == "Worker":
+      send({"method": "Target.attachedToTarget", "params": {"sessionId": "W1", "waitingForDebugger": True,
+            "targetInfo": {"targetId": "TW", "type": "worker", "url": ""}}}); send({"id": m["id"], "result": {}})
     elif method == "Open":
       send({"method": "Target.attachedToTarget", "params": {"sessionId": "A3", "waitingForDebugger": True,
             "targetInfo": {"targetId": "T3", "type": "page", "url": "about:blank", "openerId": "T1"}}}); send({"id": m["id"], "result": {}})
+    elif method == "Flood":
+      for i in range(m["params"]["n"]): send({"method": "Page.frameStartedLoading", "params": {"frameId": "F", "pad": "x" * 1024}})
+      send({"id": m["id"], "result": {}})
     elif method == "Echo": send({"id": m["id"], "result": {"attached": attached, "session": m.get("sessionId"), "log": log}})
     elif method == "Browser.close": sys.exit(0)
 ''')
@@ -134,6 +140,16 @@ deadline = time.time() + 5
 while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
   time.sleep(0.05)
 assert intercepting() == {"S1": True, "A2": True}, intercepting()
+# A monitor unplugged while showing the workspace says nothing more about it: choosers are held again.
+events.sendall(b"activespecial>>special:agent,DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": False, "A2": False}:
+  time.sleep(0.05)
+events.sendall(b"monitorremoved>>DP-1\n")
+deadline = time.time() + 5
+while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
+  time.sleep(0.05)
+assert intercepting() == {"S1": True, "A2": True}, intercepting()
 # If Hyprland's events stop while the person is looking, there is no telling when they stop: choosers are held.
 events.sendall(b"activespecial>>special:agent,DP-1\n")
 deadline = time.time() + 5
@@ -144,6 +160,13 @@ deadline = time.time() + 5
 while time.time() < deadline and intercepting() != {"S1": True, "A2": True}:
   time.sleep(0.05)
 assert intercepting() == {"S1": True, "A2": True}, intercepting()
+
+# Nothing the browser attaches is left paused, whatever kind it is.
+one.call("Worker", {})
+deadline = time.time() + 5
+while time.time() < deadline and ["W1", "Runtime.runIfWaitingForDebugger"] not in [[s, m] for s, m, _ in two.call("Echo", {})["log"]]:
+  time.sleep(0.05)
+assert ["W1", "Runtime.runIfWaitingForDebugger"] in [[s, m] for s, m, _ in two.call("Echo", {})["log"]]
 
 # A tab a page opens is told once to whoever asks about the page that opened it.
 one.call("Open", {})
@@ -163,6 +186,14 @@ one.call("Ask", {"session": "S1"})
 assert two.call("omarchy.asked", {"sessionId": "A2"})["asked"] is False, "another tab's ask is not this one's"
 assert two.call("omarchy.asked", {"sessionId": "S1"})["asked"] is True
 assert one.call("omarchy.asked", {"sessionId": "S1"})["asked"] is False
+# A command that stops reading never holds up the others: the browser's events wait in its buffer, not in the helper.
+idle = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+idle.connect(str(browserd.home() / "socket"))
+one.call("Flood", {"n": 20000}, timeout=30)  # about 20 MB of events, far more than a socket holds
+started = time.monotonic()
+two.call("Echo", {})
+assert time.monotonic() - started < 2, f"a command waited {time.monotonic() - started:.1f}s behind one that is not reading"
+idle.close()
 # Tabs keep their numbers in the order first seen.
 assert [t["targetId"] for t in browser.pages(one)] == ["T1"]
 
@@ -324,17 +355,14 @@ try:
   raise AssertionError("tabbing into a password field and typing should be refused")
 except ComputerError as e:
   assert "never typed" in str(e)
-run("press", "Password", "--no-changes")
-try:
-  run("key", "ctrl+shift+v")
-  raise AssertionError("a paste by any shortcut should be refused")
-except ComputerError as e:
-  assert "never typed" in str(e)
-try:
-  run("key", "ctrl+v")
-  raise AssertionError("pasting into a focused password field should be refused")
-except ComputerError as e:
-  assert "never typed" in str(e)
+# The clipboard is the person's: no paste, copy or cut, by any shortcut, in any field.
+run("press", "Search", "--no-changes")
+for combo in ("ctrl+v", "ctrl+shift+v", "shift+Insert", "ctrl+c", "ctrl+x", "ctrl+Insert", "shift+Delete"):
+  try:
+    run("key", combo)
+    raise AssertionError(f"{combo} should be refused as the person's clipboard")
+  except ComputerError as e:
+    assert "clipboard" in str(e), (combo, str(e))
 run("press", "Into frame", "--no-changes")
 try:
   run("type", "x")
@@ -454,6 +482,59 @@ assert browser.run("press", ["Delete", "--json"])[0]["dialog"]["message"] == "Su
 run("dialog", "dismiss")
 
 # A page that asks before it is left: the question is reported, not waited out.
+# Harder pages: secrets the markup hides, presses that would land elsewhere, focus that moves.
+hard = """<title>Hard</title>
+<label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option>02</option></select></label>
+<div role="textbox" tabindex="0" aria-label="PIN code" style="width: 80px; height: 20px; border: 1px solid"></div>
+<label>Number <input id="cardNumber"></label>
+<label><input type="checkbox"> Subscribe</label>
+<div onclick="document.title = 'card pressed'" style="padding: 6px"><button style="pointer-events: none">Ghost</button></div>
+<label>Jumpy <input onkeydown="if (event.ctrlKey) document.getElementById('calm').focus()"></label><label>Calm <input id="calm" value="kept"></label>
+<span id="wrap"></span>
+<button onclick="addPlan()">Add plan</button>
+<script>
+document.getElementById('wrap').attachShadow({mode: 'open'}).innerHTML = '<span id="l">Security code</span><input aria-labelledby="l">'
+function addPlan() {
+  const b = document.createElement('button'); b.textContent = 'Keep plan'; b.style.marginTop = '3000px'; document.body.append(b)
+  addEventListener('scroll', () => { b.textContent = 'Cancel plan' }, {once: true})
+}
+</script>"""
+listed = run("open", "data:text/html;base64," + base64.b64encode(hard.encode()).decode())["controls"]
+states = {c["name"]: c.get("states", []) for c in listed}
+for secret_one in ("Expiry month", "PIN code", "Number", "Security code"):
+  assert "secret" in states.get(secret_one, []), (secret_one, states)
+assert "editable" not in states["Subscribe"], states["Subscribe"]
+for name, text in (("Expiry month", "02"), ("Number", "4111"), ("Security code", "123")):
+  try:
+    run("press", name, "--text", text)
+    raise AssertionError(f"{name} should never be filled")
+  except ComputerError as e:
+    assert "never filled" in str(e), (name, str(e))
+run("press", "PIN code", "--no-changes")
+try:
+  run("type", "1234")
+  raise AssertionError("typing into a PIN widget should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e), str(e)
+try:
+  run("press", "Ghost")
+  raise AssertionError("a control that takes no press should be refused, not its holder pressed")
+except ComputerError as e:
+  assert "does not take a press" in str(e), str(e)
+assert run("read")["title"] == "Hard"
+try:
+  run("press", "Jumpy", "--text", "oops")
+  raise AssertionError("a fill whose focus moves away should stop")
+except ComputerError as e:
+  assert "moved focus" in str(e), str(e)
+assert next(c for c in run("controls")["controls"] if c["name"] == "Calm")["value"] == "kept"
+run("press", "Add plan", "--no-changes")
+try:
+  run("press", "Keep plan")
+  raise AssertionError("a control renamed as it was scrolled to should be refused")
+except NotFound as e:
+  assert "Cancel plan" in str(e), str(e)
+
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())
 left = run("press", "Leave")

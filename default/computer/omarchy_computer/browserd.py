@@ -65,7 +65,11 @@ class Relay:
       self.sel.register(hyprland, selectors.EVENT_READ, "hyprland")
     self.sel.register(from_browser, selectors.EVENT_READ, "browser")
     self.sel.register(server, selectors.EVENT_READ, "accept")
-    self.clients = {}       # socket -> unread bytes
+    # Nothing here waits on a reader: what a command or the browser has not taken yet waits in a buffer, written
+    # when it can be, so one slow command never holds up the browser or another command.
+    self.clients = {}       # socket -> [unread bytes, unsent bytes]
+    self.unsent = bytearray()  # to the browser
+    os.set_blocking(to_browser, False)
     self.routes = {}        # our id -> (client or None, their id, method, params)
     self.sessions = {}      # targetId -> sessionId, kept for the life of the page
     self.attaching = {}     # targetId -> [(client, their id)] waiting for its session
@@ -81,9 +85,20 @@ class Relay:
     self.started = time.monotonic()
 
   def send_browser(self, message: dict) -> None:
-    data = json.dumps(message).encode() + b"\0"
-    while data:
-      data = data[os.write(self.to_browser, data):]
+    self.unsent += json.dumps(message).encode() + b"\0"
+    self.flush_browser()
+
+  def flush_browser(self) -> None:
+    try:
+      while self.unsent:
+        del self.unsent[:os.write(self.to_browser, self.unsent)]
+    except BlockingIOError:
+      pass
+    waiting = self.to_browser in self.sel.get_map()
+    if self.unsent and not waiting:
+      self.sel.register(self.to_browser, selectors.EVENT_WRITE, "to-browser")
+    elif waiting and not self.unsent:
+      self.sel.unregister(self.to_browser)
 
   def call(self, client, their_id, method: str, params: dict, session: str | None = None) -> None:
     self.next_id += 1
@@ -96,10 +111,25 @@ class Relay:
   def answer(self, client, message: dict) -> None:
     if client is None or client not in self.clients:
       return
+    unsent = self.clients[client][1]
+    was_waiting = bool(unsent)
+    unsent += json.dumps(message).encode() + b"\n"
+    if len(unsent) > 256 << 20:
+      self.drop(client)  # a command this far behind has stopped reading
+    elif not was_waiting:
+      self.flush_client(client)
+
+  def flush_client(self, client) -> None:
+    unsent = self.clients[client][1]
     try:
-      client.sendall(json.dumps(message).encode() + b"\n")
+      while unsent:
+        del unsent[:client.send(unsent)]
+    except BlockingIOError:
+      pass
     except OSError:
       self.drop(client)
+      return
+    self.sel.modify(client, selectors.EVENT_READ | (selectors.EVENT_WRITE if unsent else 0), "client")
 
   def drop(self, client) -> None:
     self.clients.pop(client, None)
@@ -168,12 +198,15 @@ class Relay:
       if info.get("openerId"):
         self.opened.append(info["targetId"])
       self.attached(info["targetId"], params["sessionId"], params.get("waitingForDebugger"))
+    elif method == "Target.attachedToTarget" and params.get("waitingForDebugger"):
+      self.call(None, None, "Runtime.runIfWaitingForDebugger", {}, params["sessionId"])  # nothing else is left paused
     elif method == "Target.detachedFromTarget":
       for target, session in list(self.sessions.items()):
         if session == params.get("sessionId"):
           del self.sessions[target]
       self.dialogs.pop(params.get("sessionId"), None)
       self.asked.discard(params.get("sessionId"))
+      self.ready.discard(params.get("sessionId"))
     elif method == "Page.fileChooserOpened":
       self.asked.add(message.get("sessionId"))
     elif method == "Page.javascriptDialogOpening":
@@ -203,12 +236,14 @@ class Relay:
   def from_hyprland(self, line: str) -> None:
     """While the person has the agent's workspace open, a page's file chooser opens for them to choose in."""
     event, _, data = line.partition(">>")
+    before = bool(self.looking)
     if event == "activespecial":
       name, _, monitor = data.rpartition(",")
-      before = bool(self.looking)
       (self.looking.add if name == hypr.AGENT_WORKSPACE else self.looking.discard)(monitor)
-      if bool(self.looking) != before:
-        self.intercept(not self.looking)
+    elif event == "monitorremoved":  # a monitor unplugged while showing the workspace says nothing else
+      self.looking.discard(data)
+    if bool(self.looking) != before:
+      self.intercept(not self.looking)
 
   def run(self) -> None:
     self.call(None, None, "SystemInfo.getProcessInfo", {})
@@ -225,11 +260,13 @@ class Relay:
         return
       if self.browser_pid and self.browser_pid > 0 and not _alive(self.browser_pid):
         return
-      for key, _ in ready:
-        if key.data == "accept":
+      for key, mask in ready:
+        if key.data == "to-browser":
+          self.flush_browser()
+        elif key.data == "accept":
           client, _ = self.server.accept()
-          client.settimeout(10)
-          self.clients[client] = b""
+          client.setblocking(False)
+          self.clients[client] = [b"", bytearray()]
           self.sel.register(client, selectors.EVENT_READ, "client")
         elif key.data == "exit":
           return  # the browser is gone
@@ -241,6 +278,7 @@ class Relay:
           if not chunk:
             # Without Hyprland's events there is no telling when the person stops looking: choosers are held.
             self.sel.unregister(key.fileobj)
+            key.fileobj.close()
             if self.looking:
               self.looking.clear()
               self.intercept(True)
@@ -253,31 +291,36 @@ class Relay:
           chunk = os.read(self.from_browser, 1 << 20)
           if not chunk:
             return  # the browser is gone
-          self.buffer += chunk
-          while b"\0" in self.buffer:
-            raw, self.buffer = self.buffer.split(b"\0", 1)
+          *messages, self.buffer = (self.buffer + chunk).split(b"\0")
+          for raw in messages:
             try:
               self.from_browser_message(json.loads(raw))
             except (ValueError, KeyError):
               continue
         else:
           client = key.fileobj
+          if mask & selectors.EVENT_WRITE and client in self.clients:
+            self.flush_client(client)
+          if not mask & selectors.EVENT_READ or client not in self.clients:
+            continue
           try:
             chunk = client.recv(1 << 20)
+          except BlockingIOError:
+            continue
           except OSError:
             chunk = b""
           if not chunk:
             self.drop(client)
             continue
-          data = self.clients.get(client, b"") + chunk
-          while b"\n" in data:
-            line, data = data.split(b"\n", 1)
+          *lines, rest = (self.clients[client][0] + chunk).split(b"\n")
+          self.clients[client][0] = rest
+          for line in lines:
+            if client not in self.clients:
+              break
             try:
               self.from_client(client, json.loads(line))
             except (ValueError, AttributeError):
               continue
-          if client in self.clients:
-            self.clients[client] = data
 
 
 def _hyprland_events() -> socket.socket | None:

@@ -34,12 +34,24 @@
     return "control"
   }
 
+  // Takes typed text: not a checkbox, a slider, a file or a button, however it is styled.
+  const NOT_TYPED = ["checkbox", "radio", "range", "color", "file", "submit", "button", "reset", "image", "hidden"]
+  const typed = el => (tag(el) === "input" && !NOT_TYPED.includes((el.type || "text").toLowerCase())) ||
+    tag(el) === "textarea" || el.isContentEditable || ["textbox", "searchbox", "spinbutton"].includes(el.getAttribute("role"))
+
+  // Every word the page uses for a field, not only the one shown as its name, and ids split at their capitals.
   const secret = el => {
-    if (!["input", "textarea"].includes(tag(el)) && !el.isContentEditable) return false
-    if (el.type === "password" || SECRET_FILL.test(el.autocomplete || "")) return true
-    const said = [name(el), el.getAttribute("name"), el.id, el.getAttribute("placeholder")].join(" ").replace(/[_-]+/g, " ")
+    if (!typed(el) && tag(el) !== "select") return false
+    if (el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
+    const said = [el.getAttribute("aria-label"), labelledBy(el), el.labels && [...el.labels].map(labelText).join(" "),
+                  el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("title")]
+      .join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
     return SECRET_WORDS.test(said)
   }
+
+  // Ids are looked up where the field lives, so a label inside a shadow root is found.
+  const labelledBy = el => (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
+    .map(id => (el.getRootNode().getElementById?.(id) || document.getElementById(id))?.innerText || "").join(" ")
 
   // A label's words without those of the fields inside it, such as a select's options.
   const labelText = label => [...label.childNodes].map(n => n.nodeType !== 1 ? n.textContent
@@ -48,7 +60,7 @@
   const name = el => {
     const tried = [
       () => el.getAttribute("aria-label"),
-      () => (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(id => document.getElementById(id)?.innerText || "").join(" "),
+      () => labelledBy(el),
       () => el.labels && [...el.labels].map(labelText).join(" "),
       () => tag(el) === "input" && ["submit", "button", "reset"].includes(el.type) ? el.value : "",
       () => ["input", "textarea", "select"].includes(tag(el)) || el.isContentEditable ? "" : el.innerText,
@@ -86,7 +98,7 @@
     if (expanded === "true") s.push("expanded")
     if (expanded === "false") s.push("collapsed")
     if (el.getAttribute("aria-selected") === "true") s.push("selected")
-    if ((["input", "textarea"].includes(tag(el)) && role(el) !== "button" && !el.readOnly && !el.disabled) || el.isContentEditable) s.push("editable")
+    if (typed(el) && !el.readOnly && !el.disabled) s.push("editable")
     if (secret(el)) s.push("secret")
     return s
   }
@@ -140,12 +152,9 @@
     return hit
   }
 
-  const covers = (el, hit) => {
-    if (!hit) return false
-    const host = node => node.getRootNode()?.host
-    for (let n = hit; n; n = n.parentElement || host(n)) if (n === el) return false
-    for (let n = el; n; n = n.parentElement || host(n)) if (n === hit) return false
-    return true
+  const within = (node, el) => {
+    for (let n = node; n; n = n.parentElement || n.getRootNode()?.host) if (n === el) return true
+    return false
   }
 
   window.__omarchy = {
@@ -200,16 +209,28 @@
         return { changed: { was: { role, name }, now } }
       }
       if (scroll) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
-      const r = box(el)
-      if (!r) return { hidden: true, control: describe(el) }
+      const whole = box(el)
+      if (!whole) return { hidden: true, control: describe(el) }
+      // A link wrapped over two lines has a box whose middle is between them: aim at its first line.
+      const lines = [...el.getClientRects()].filter(q => q.width >= 1 && q.height >= 1)
+      const r = lines.length > 1 ? lines[0] : whole
       const x = r.left + r.width / 2, y = r.top + r.height / 2
-      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return { offscreen: true, control: describe(el) }
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return { offscreen: true, control: describe(el) }
       const hit = at(x, y)
-      if (covers(el, hit)) {
+      if (!hit) return { offscreen: true, control: describe(el) }
+      if (!within(hit, el)) {
+        // Something around it takes the press, as when it ignores the pointer or is clipped: never pressed.
+        if (within(el, hit)) return { unpressable: true, control: describe(el) }
         const over = hit.closest(CONTROLS)
         return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, control: describe(el) }
       }
       return { x, y, control: describe(el) }
+    },
+
+    // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
+    mark: n => {
+      const el = element(n)
+      if (el) describe(el, true)
     },
 
     focus: n => {

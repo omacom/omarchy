@@ -4,6 +4,7 @@ exit statuses as `omarchy computer`: 0 done, 1 failed, 2 bad arguments, 3 nothin
 """
 
 import base64
+import collections
 import contextlib
 import fcntl
 import json
@@ -36,7 +37,7 @@ class Connection:
     self.home = browserd.home()
     self.started = False
     self.sock = self._connect(start, timeout)
-    self.buffer, self.events, self.n = b"", [], 0
+    self.partial, self.lines, self.events, self.n = b"", collections.deque(), [], 0
     if self.started:
       self.call("Target.getTargets", timeout=60)  # a first start on a fresh machine takes a while to answer
 
@@ -75,7 +76,7 @@ class Connection:
     raise ComputerError(f"The agent's browser did not start within {timeout:g}s")
 
   def _message(self, deadline: float) -> dict | None:
-    while b"\n" not in self.buffer:
+    while not self.lines:
       left = deadline - time.monotonic()
       if left <= 0:
         return None
@@ -86,9 +87,10 @@ class Connection:
         return None
       if not chunk:
         raise ComputerError("The agent's browser closed")
-      self.buffer += chunk
-    line, self.buffer = self.buffer.split(b"\n", 1)
-    return json.loads(line)
+      # Split once per chunk: taking one line at a time off the front copies the rest each time.
+      *done, self.partial = (self.partial + chunk).split(b"\n")
+      self.lines.extend(done)
+    return json.loads(self.lines.popleft())
 
   def call(self, method: str, params: dict | None = None, session: str | None = None, timeout: float = 15.0,
            interrupt=None):
@@ -96,6 +98,7 @@ class Connection:
     message = {"id": self.n, "method": method, "params": params or {}}
     if session:
       message["sessionId"] = session
+    self.sock.settimeout(timeout)  # not what the last wait for a message left
     self.sock.sendall(json.dumps(message).encode() + b"\n")
     deadline = time.monotonic() + timeout
     while True:
@@ -270,10 +273,14 @@ def _key(combo: str) -> dict:
     text = name
   else:
     raise Usage(f'"{key}" in {combo} is not a key this knows: use a character or a name such as Return, Tab or Down')
+  # The clipboard is the person's, shared with the agent's browser: a paste would hand theirs to the page, and a
+  # copy or cut would replace it, or carry a masked secret out of its field.
+  if (bits & 2 and lower in ("c", "x", "v")) or (lower == "insert" and bits & (2 | 8)) or (lower == "delete" and bits == 8):
+    raise ComputerError(f"{combo} uses the clipboard, which is the person's: type the text instead")
   event = {"key": name, "code": code, "windowsVirtualKeyCode": vk, "modifiers": bits}
   if text and not bits & (2 | 1 | 4):
     event["text"] = text
-  commands = {"a": "selectAll", "c": "copy", "x": "cut", "v": "paste", "z": "undo", "y": "redo"}
+  commands = {"a": "selectAll", "z": "undo", "y": "redo"}
   if bits == 2 and lower in commands:
     event["commands"] = [commands[lower]]
   elif bits == 2 | 8 and lower == "z":
@@ -440,7 +447,7 @@ def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0
       break
     if not started:
       try:
-        if tab.js("document.readyState") == "complete":
+        if tab.js("document.readyState", timeout=max(0.5, deadline - time.monotonic())) == "complete":
           break
       except ComputerError:
         pass
@@ -468,13 +475,14 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
     if tab.js(f"window.__omarchy.describe({n})") is None:
       raise NotFound(f"Control {n} is no longer on the page: list the controls again")
     return n
-  found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 400, 'shown': False})})")["controls"]
+  found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 100000, 'shown': False})})")["controls"]
   wanted = control.casefold()
   # By name only: --find also matches values, and a field holding the words is not the control named so.
   for kind in (lambda e: e["name"].casefold() == wanted, lambda e: e["name"].casefold().startswith(wanted),
                lambda e: wanted in e["name"].casefold()):
     matches = [e for e in found if kind(e)]
     if len(matches) == 1:
+      tab.js(f"window.__omarchy.mark({matches[0]['n']})")
       return matches[0]["n"]
     if matches:
       raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number',
@@ -507,6 +515,8 @@ def _click(tab: Tab, n: int) -> dict:
     raise ComputerError(f"{label} is disabled")
   if aim.get("hidden") or aim.get("offscreen"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
+  if aim.get("unpressable"):
+    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
   if what.get("role") == "file":
     raise ComputerError(f"{label} uploads a file, which is the person's to choose: ask them")
   if aim.get("covered"):
@@ -565,10 +575,14 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
     _click(tab, n)
     if not tab.js(f"window.__omarchy.focused({n})"):
       raise ComputerError(f"{label} did not take focus, so nothing was typed")
-  _send_keys(tab, ["ctrl+a"])
   # Looked at again where the keys will go: a page can make a field secret, or move focus, when it is focused.
-  if _secret_focused(tab):
-    raise ComputerError(SECRET_FOCUS)
+  for step in ("select", "type"):
+    if not tab.js(f"window.__omarchy.focused({n})"):
+      raise ComputerError(f"The page moved focus away from {label}, so nothing was typed")
+    if _secret_focused(tab):
+      raise ComputerError(SECRET_FOCUS)
+    if step == "select":
+      _send_keys(tab, ["ctrl+a"])
   try:
     if text:
       tab.input("Input.insertText", {"text": text})
@@ -714,6 +728,9 @@ def _run(verb: str, a, url: str | None):
       _unseen_refused(current, "Say which tab to close")
     target = tabs[a.number - 1] if a.number is not None else current.target
     conn.call("Target.closeTarget", {"targetId": target["targetId"]})
+    deadline = time.monotonic() + 5  # the browser answers before the tab is gone; tabs right after must not list it
+    while time.monotonic() < deadline and any(t["targetId"] == target["targetId"] for t in pages(conn)):
+      conn.pump(0.05)
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)
   if verb in ("press", "type", "key"):
