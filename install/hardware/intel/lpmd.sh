@@ -30,11 +30,11 @@ if omarchy-hw-intel && omarchy-battery-present; then
           {
             line = line $0
             if (sub(/\\$/, "", line)) next
-            if (line ~ /^[[:space:]]*ExecStart=.*([[:space:]]-c|[[:space:]]--config)/) found = 1
+            if (line ~ /^[[:space:]]*ExecStart[[:space:]]*=.*([[:space:]"'"'"']-c|[[:space:]"'"'"']--config)/) found = 1
             line = ""
           }
           END {
-            if (line ~ /^[[:space:]]*ExecStart=.*([[:space:]]-c|[[:space:]]--config)/) found = 1
+            if (line ~ /^[[:space:]]*ExecStart[[:space:]]*=.*([[:space:]"'"'"']-c|[[:space:]"'"'"']--config)/) found = 1
             exit !found
           }
         ' "$unit_file"; then
