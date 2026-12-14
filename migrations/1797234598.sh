@@ -52,7 +52,7 @@ if (( pkg_installed )); then
   fi
 
   [[ -f $config ]] || exit 0
-  lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config" 2>/dev/null || true)
+  lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config")
   [[ $lnl_mode == "-1" ]] || exit 0
 fi
 
@@ -61,10 +61,14 @@ if systemctl is-active --quiet omarchy-lpmd-wake-boost-end.timer 2>/dev/null; th
 fi
 systemctl stop omarchy-lpmd-wake-boost-end.timer omarchy-lpmd-wake-boost-end.service >/dev/null 2>&1 || true
 
-if systemctl is-active --quiet intel_lpmd.service 2>/dev/null || [[ -e $restart_marker ]]; then
-  mkdir -p /run/omarchy
-  : >"$restart_marker"
-  systemctl restart intel_lpmd.service
+if (( pkg_installed )); then
+  if systemctl is-active --quiet intel_lpmd.service 2>/dev/null || [[ -e $restart_marker ]]; then
+    mkdir -p /run/omarchy
+    : >"$restart_marker"
+    systemctl restart intel_lpmd.service
+    rm -f "$restart_marker"
+  fi
+else
   rm -f "$restart_marker"
 fi
 
