@@ -81,15 +81,15 @@ def _command_parts(words: list[str]) -> tuple[str, list[str]]:
   return "", []
 
 
-def _command_destructive(name: str, args: list[str], piped: bool = False) -> bool:
+def _command_destructive(name: str, args: list[str], stdin_supplied: bool = False) -> bool:
   if name in _ALWAYS_CONFIRM or name.startswith("mkfs."):
     return args not in (["--help"], ["--version"])
   if name in _SHELLS:
     for option, script in zip(args, args[1:]):
       if _short_option([option], "c"):
-        return is_destructive(script)
-    # A pipe can supply shell code the scanner cannot see.
-    return piped
+        return is_destructive(script, stdin_supplied)
+    # Input on stdin can supply shell code beyond the command line.
+    return stdin_supplied
   if name == "find":
     if "-delete" in args:
       return True
@@ -170,7 +170,7 @@ def _scan_heredocs(command: str, position: int, heredocs: list[tuple[str, bool, 
   return position, False
 
 
-def is_destructive(command: str) -> bool:
+def is_destructive(command: str, stdin_supplied: bool = False) -> bool:
   # This safety net scans common commands for honest mistakes. Scripts, expansions and complex Bash syntax can hide side effects.
   # Parsing is approximate around wrapper options, piped shell arguments, Git clean exclusions and arithmetic shifts.
   words = []
@@ -179,9 +179,10 @@ def is_destructive(command: str) -> bool:
   pipe_groups: list[tuple[str, bool]] = []
   position = 0
   piped = False
+  here_string = False
   while token := _SHELL_TOKEN.search(command, position):
     position = token.end()
-    receives_pipe = piped or bool(pipe_groups and pipe_groups[-1][1])
+    receives_stdin = stdin_supplied or piped or bool(pipe_groups and pipe_groups[-1][1])
     if token.lastgroup == "redirect":
       target = _SHELL_TOKEN.search(command, position)
       if target is None or target.lastgroup != "word":
@@ -194,19 +195,22 @@ def is_destructive(command: str) -> bool:
       if op in {"<<", "<<-"}:
         quoted = any(char in target[0].replace("\\\n", "") for char in "\\'\"")
         command_heredocs.append((path, op == "<<-", quoted))
+      elif op == "<<<" and token[0].lstrip("0") == op:
+        here_string = True
     elif token.lastgroup == "separator":
       name, args = _command_parts(words)
-      if _command_destructive(name, args, receives_pipe and not command_heredocs):
+      if _command_destructive(name, args, here_string or (receives_stdin and not command_heredocs)):
         return True
       if command_heredocs:
         heredocs.extend((*doc, name in _SHELLS) for doc in command_heredocs)
         command_heredocs.clear()
       piped = token[0] in {"|", "|&"} or (piped and not words and token[0] == "\n")
       if token[0] == "(":
-        pipe_groups.append((")", receives_pipe))
+        pipe_groups.append((")", receives_stdin))
       elif token[0] == ")" and pipe_groups and pipe_groups[-1][0] == ")":
         pipe_groups.pop()
       words = []
+      here_string = False
       if token[0] == "\n" and heredocs:
         position, expanding = _scan_heredocs(command, position, heredocs)
         if expanding:
@@ -214,7 +218,7 @@ def is_destructive(command: str) -> bool:
         heredocs.clear()
     elif token.lastgroup == "word":
       if token[0] == "{" and all(word in _PREFIXES or _ASSIGNMENT.match(word) for word in words):
-        pipe_groups.append(("}", receives_pipe))
+        pipe_groups.append(("}", receives_stdin))
         continue
       elif not words and token[0] == "}" and pipe_groups and pipe_groups[-1][0] == "}":
         pipe_groups.pop()
@@ -222,8 +226,8 @@ def is_destructive(command: str) -> bool:
         words.append(word)
     elif token.lastgroup == "invalid":
       return True
-  receives_pipe = piped or bool(pipe_groups and pipe_groups[-1][1])
-  return _command_destructive(*_command_parts(words), receives_pipe and not command_heredocs)
+  receives_stdin = stdin_supplied or piped or bool(pipe_groups and pipe_groups[-1][1])
+  return _command_destructive(*_command_parts(words), here_string or (receives_stdin and not command_heredocs))
 
 
 def _display_command(command: str) -> str:
