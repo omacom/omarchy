@@ -1497,6 +1497,9 @@ for command in (
   "cat <<EOF\n$(rm draft.txt)\nEOF",
   "<<'EOF' command bash\nrm draft.txt\nEOF",
   "cat <<'DATA'; env sh <<'SCRIPT'\nplain text\nDATA\nrm draft.txt\nSCRIPT",
+  "cat <<'EOF' | bash\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' |& command sh\nrm -- draft.txt\nEOF",
+  "printf '%s\\n' 'rm -- draft.txt' |\n  bash",
   "git rm draft.txt",
   "git push --force-with-lease origin main",
   "git push origin --delete obsolete",
@@ -1527,6 +1530,9 @@ for command in (
   "cat <<'EOF' > notes\nrm draft.txt\nEOF",
   "cat <<-'EOF' > notes\n\trm draft.txt\n\tEOF",
   "bash <<'EOF'\nprintf 'rm draft.txt'\nEOF",
+  "cat <<'EOF' | grep rm\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | bash -c 'cat'\nrm -- draft.txt\nEOF",
+  "printf '%s\\n' 'rm -- draft.txt' | bash <<'EOF'\nprintf 'harmless'\nEOF",
 ):
   assert not destructive.is_destructive(command), command
 

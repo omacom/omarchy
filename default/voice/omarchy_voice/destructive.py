@@ -18,7 +18,7 @@ _SHELL_TOKEN = re.compile(
   r"""
   (?P<comment>\#[^\n]*)
   | (?P<redirect>&>>?|[0-9]*(?:<<<|<<-?|<&|<>|<|>>|>\||>&|>))
-  | (?P<separator>&&|\|\||[;&|()\n])
+  | (?P<separator>&&|\|\||\|&|[;&|()\n])
   | (?P<word>(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^ \t\r\n;&|()<>\\'"])+)
   | (?P<invalid>\S)
   """,
@@ -92,7 +92,7 @@ def _command_parts(words: list[str]) -> tuple[str, list[str]]:
   return "", []
 
 
-def _command_destructive(name: str, args: list[str]) -> bool:
+def _command_destructive(name: str, args: list[str], piped: bool = False) -> bool:
   if name in _ALWAYS_CONFIRM or name.startswith("mkfs."):
     return args not in (["--help"], ["--version"])
   if name in {"chmod", "chown", "chgrp", "setfacl"}:
@@ -101,6 +101,8 @@ def _command_destructive(name: str, args: list[str]) -> bool:
     for option, script in zip(args, args[1:]):
       if _short_option([option], "c"):
         return is_destructive(script)
+    # A pipe can supply shell code the scanner cannot see.
+    return piped
   if name == "find":
     if "-delete" in args:
       return True
@@ -186,6 +188,7 @@ def is_destructive(command: str) -> bool:
   heredocs = []
   command_heredocs = []
   position = 0
+  piped = False
   while token := _SHELL_TOKEN.search(command, position):
     position = token.end()
     if token.lastgroup == "redirect":
@@ -202,11 +205,12 @@ def is_destructive(command: str) -> bool:
         command_heredocs.append((path, op == "<<-", quoted))
     elif token.lastgroup == "separator":
       name, args = _command_parts(words)
-      if _command_destructive(name, args):
+      if _command_destructive(name, args, piped and not command_heredocs):
         return True
       if command_heredocs:
         heredocs.extend((*doc, name in _SHELLS) for doc in command_heredocs)
         command_heredocs.clear()
+      piped = token[0] in {"|", "|&"} or (piped and not words and token[0] == "\n")
       words = []
       if token[0] == "\n" and heredocs:
         position, expanding = _scan_heredocs(command, position, heredocs)
@@ -218,7 +222,7 @@ def is_destructive(command: str) -> bool:
         words.append(word)
     elif token.lastgroup == "invalid":
       return True
-  return _command_destructive(*_command_parts(words))
+  return _command_destructive(*_command_parts(words), piped and not command_heredocs)
 
 
 def _confirm(command: str) -> str:
