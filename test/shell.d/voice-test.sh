@@ -2249,7 +2249,8 @@ jq -e '.voice_model.recipe == "parakeet-kokoro-voice" and .voice_model.unit == "
   fail "unexpected doctor json with active voice model: $doctor_ready"
 pass "omarchy-voice doctor --json discovers active omarchy-local-ai voice and brain models"
 
-printf 'da\n' >"$HOME/.config/omarchy/language"
+export OMARCHY_LANGUAGE_FILE="$TMP_ROOT/voice-desktop-language"
+printf 'da\n' >"$OMARCHY_LANGUAGE_FILE"
 [[ $("$ROOT/bin/omarchy-voice" language) == "da" ]] || fail "Voice did not follow the Danish desktop locale"
 doctor_fallback=$(PATH="$TMP_ROOT/models-bin:$PATH" "$ROOT/bin/omarchy-voice" doctor --json)
 jq -e '.language == "en" and .voice_model.recipe == "parakeet-kokoro-voice"' >/dev/null <<<"$doctor_fallback" ||

@@ -49,7 +49,7 @@ from .client import (
   discover_voice_model,
   ensure_voice_model_running,
 )
-from .language import desktop_language, known_language, language_code, language_matches, phrase
+from .language import desktop_language, known_language, language_code, language_matches, voice_phrase
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 
 SAMPLE_RATE = 16000
@@ -85,7 +85,6 @@ IDLE_TIMEOUT_SECS = 45
 MAX_HISTORY_TURNS = 8
 AGENT_FILLER_DELAY_SECS = 0.25
 LOCAL_FILLER_DELAY_SECS = 1.15
-FILLER_KEYS = ("fillerWait", "fillerWorking", "fillerCheck")
 
 _VOICE_SWITCH_RE = re.compile(
   r"^(?:(?:hey|hi|ok|okay|omarchy|please|can you|could you)\s+)*"
@@ -318,7 +317,7 @@ def voice_language() -> str:
   return language_code(_load_voice_config().get("language")) or desktop_language(voice_config_path().parent)
 
 
-def _session_language() -> str:
+def session_language() -> str:
   configured = language_code(_load_voice_config().get("language"))
   if configured:
     return configured
@@ -391,7 +390,7 @@ def list_available_voices() -> list[str]:
     if plugin.lower() not in seen:
       voices.append(plugin)
       seen.add(plugin.lower())
-  endpoint = discover_voice_model(_session_language())
+  endpoint = discover_voice_model(session_language())
   if endpoint is not None and endpoint.unit == "active":
     client = VoiceAPIClient(endpoint)
     try:
@@ -925,7 +924,7 @@ class VoiceEngine:
       self._speak_stream(user_text, iter([reply_text]), turn_id, turn_cancel, filler_delay=None)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=phrase(self.language, "error", str(exc)))
+        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(self.language, "voice.error", str(exc)))
     finally:
       self._finish_turn(turn_id, turn_cancel)
 
@@ -1049,7 +1048,7 @@ class VoiceEngine:
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
       stop = (_is_session_stop_phrase(user_text) if english else
-              user_text.casefold().strip(" .!?") in phrase(language, "stopPhrases").split("|"))
+              user_text.casefold().strip(" .!?") in voice_phrase(language, "voice.stopPhrases").split("|"))
       if stop:
         _vlog("session_stop", text=user_text)
         self._stop_event.set()
@@ -1061,7 +1060,7 @@ class VoiceEngine:
         self.voice = chosen
         self._speak_stream(
           user_text,
-          iter([phrase(language, "voiceChanged", chosen)]),
+          iter([voice_phrase(language, "voice.voiceChanged", chosen)]),
           turn_id,
           turn_cancel,
           filler_delay=None,
@@ -1159,16 +1158,21 @@ class VoiceEngine:
                              filler_delay=filler_delay, prepared=prepared, language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=phrase(language, "error", str(exc)))
+        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)))
     finally:
       if prepared is not None:
         prepared.cancel()
       self._finish_turn(turn_id, turn_cancel)
 
   def _next_filler(self, language: str) -> str:
-    key = FILLER_KEYS[self._filler_idx % len(FILLER_KEYS)]
+    fillers = (
+      voice_phrase(language, "voice.fillerWait"),
+      voice_phrase(language, "voice.fillerWorking"),
+      voice_phrase(language, "voice.fillerCheck"),
+    )
+    phrase = fillers[self._filler_idx % len(fillers)]
     self._filler_idx += 1
-    return phrase(language, key)
+    return phrase
 
   def _speak_brain_turn(
     self,
@@ -1607,7 +1611,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
   if is_session_locked():
     return 0
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
-  language = _session_language()
+  language = session_language()
   rdir = runtime_dir()
 
   lock_fp = acquire_session_lock(rdir)
@@ -1693,7 +1697,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
 
 def run_say(text: str, voice: str = "") -> int:
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
-  language = _session_language()
+  language = session_language()
   chunker = SpokenProseChunker()
   clauses = chunker.feed(text) + chunker.flush()
   if not clauses:
@@ -1722,7 +1726,7 @@ def run_say(text: str, voice: str = "") -> int:
 
 
 def collect_doctor_report() -> dict:
-  language = _session_language()
+  language = session_language()
   voice_model = discover_voice_model(language)
   status = voice_model_status()
   local_text = next(active_local_models(status), None)

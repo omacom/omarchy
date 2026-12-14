@@ -20,9 +20,10 @@ from .engine import (
   save_effect_preference,
   save_voice_language,
   save_voice_preference,
+  session_language,
   voice_language,
 )
-from .language import phrase
+from .language import voice_phrase
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Voice set to: {chosen}")
     if args.preview:
       try:
-        run_say(phrase(voice_language(), "voiceSample", chosen), voice=chosen)
+        run_say(voice_phrase(session_language(), "voice.voiceSample", chosen), voice=chosen)
       except Exception:
         pass
     return 0

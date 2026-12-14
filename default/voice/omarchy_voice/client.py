@@ -15,7 +15,7 @@ import time
 import urllib.parse
 import uuid
 
-from .language import language_code, language_matches, phrase
+from .language import language_code, language_matches, voice_phrase
 
 
 @dataclass(frozen=True)
@@ -143,7 +143,7 @@ def ensure_voice_model_running(language: str = "en") -> VoiceEndpoint:
   """Return an active VoiceEndpoint, starting an installed local voice model if stopped."""
   found = discover_voice_model(language)
   if found is None:
-    raise RuntimeError(phrase(language, "speechUnavailable", language))
+    raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
   if found.unit == "active":
     return found
   if found.remote:

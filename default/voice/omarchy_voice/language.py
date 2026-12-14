@@ -46,14 +46,14 @@ def known_language(code: str) -> bool:
   return code in registry or code.split("-")[0] in registry
 
 
-def phrase(language: str, key: str, *values: str) -> str:
+def voice_phrase(language: str, key: str, *values: str) -> str:
   code = language_code(language) or "en"
   for locale in dict.fromkeys((code, code.split("-")[0], "en")):
-    value = _catalog(I18N / locale / "cli.json").get(f"voice.{key}")
+    value = _catalog(I18N / locale / "cli.json").get(key)
     if isinstance(value, str):
       return re.sub(r"%([1-9])", lambda match: str(values[int(match[1]) - 1])
                     if int(match[1]) <= len(values) else match[0], value)
-  return f"voice.{key}"
+  return key
 
 
 def reply_language_instruction(language: str) -> str:

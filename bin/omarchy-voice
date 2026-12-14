@@ -252,8 +252,9 @@ setup)
     language=$(run_py language)
     if [[ $language == "en" ]]; then
       exec omarchy-models use best voice
+    else
+      exec omarchy-models use best voice --language "$language"
     fi
-    exec omarchy-models use best voice --language "$language"
   fi
   ;;
 doctor)

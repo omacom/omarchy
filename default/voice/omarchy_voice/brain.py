@@ -32,7 +32,7 @@ from .client import (
   local_ai_config_dir,
   local_ai_state_dir,
 )
-from .language import phrase, reply_language_instruction
+from .language import reply_language_instruction, voice_phrase
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -1577,9 +1577,9 @@ class DefaultAgentBrain:
       if on_answer:
         raise BrainUnavailable("The subscription agent is unavailable.")
       if self.agent_id not in VOICE_AGENTS:
-        yield phrase(language, "agentUnsupported", self.agent_id)
+        yield voice_phrase(language, "voice.agentUnsupported", self.agent_id)
       else:
-        yield phrase(language, "agentNotReady", self.agent_id)
+        yield voice_phrase(language, "voice.agentNotReady", self.agent_id)
       return
 
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
@@ -1661,7 +1661,7 @@ class DefaultAgentBrain:
       if on_answer:
         raise BrainUnavailable("The subscription agent could not answer.")
       if proc.returncode:
-        yield phrase(language, "agentUnavailable", self.agent_id)
+        yield voice_phrase(language, "voice.agentUnavailable", self.agent_id)
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
@@ -2472,7 +2472,7 @@ class RoutedVoiceBrain:
       if brain is None and isinstance(self.agent_brain, DefaultAgentBrain):
         brain = DefaultAgentBrain(self.agent_brain.agent_id, allow_desktop_actions=False)
       if brain is None:
-        yield phrase(language, "brainUnavailable")
+        yield voice_phrase(language, "voice.brainUnavailable")
         return
       safe_history = [] if self.private_history and brain is not self.vision_brain else history
       yield from brain.stream_reply(user_text, safe_history, cancel_check=cancel_check,
@@ -2777,7 +2777,7 @@ class PreferredVoiceBrain:
       except (BrainUnavailable, OSError, http.client.HTTPException):
         if committed:
           if not (cancel_check and cancel_check()):
-            yield " " + phrase(language, "replyInterrupted")
+            yield " " + voice_phrase(language, "voice.replyInterrupted")
           return
         if prepared is not None:
           prepared.cancel()
@@ -2798,9 +2798,9 @@ class PreferredVoiceBrain:
     if on_answer:
       on_answer("")
     if self._warming:
-      yield phrase(language, "brainWarming")
+      yield voice_phrase(language, "voice.brainWarming")
     else:
-      yield phrase(language, "brainUnavailable")
+      yield voice_phrase(language, "voice.brainUnavailable")
 
 
 def resolve_brain(allow_desktop_actions: bool = True, preference: BrainPreference | None = None):
