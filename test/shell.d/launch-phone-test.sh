@@ -23,8 +23,14 @@ echo "$audio" >>"$PHONE_TEST/attempts"
 if [[ -f $PHONE_TEST/scrcpy-$audio ]]; then cat "$PHONE_TEST/scrcpy-$audio"; exit 1; fi'
 stub omarchy-notification-send 'echo "$*" >>"$PHONE_TEST/notified"'
 
+# A window command still running in the background finishes before the files it writes are cleared.
 reset() {
-  rm -f "$test_tmp"/attempts "$test_tmp"/notified "$test_tmp"/scrcpy-* "$test_tmp"/launched "$test_tmp"/qr "$test_tmp"/reconnects
+  for _ in {1..100}; do
+    [[ ! -f $test_tmp/window-started || -f $test_tmp/window-finished ]] && break
+    sleep 0.1
+  done
+  rm -f "$test_tmp"/attempts "$test_tmp"/notified "$test_tmp"/scrcpy-* "$test_tmp"/launched "$test_tmp"/qr "$test_tmp"/reconnects \
+    "$test_tmp"/window-started "$test_tmp"/window-finished "$test_tmp"/waits
 }
 
 reset
@@ -74,8 +80,9 @@ stub adb 'case "$*" in
 esac'
 stub qrencode 'echo "$*" >"$PHONE_TEST/qr"
 if [[ -f $PHONE_TEST/reconnects ]]; then printf "%s\n" "$(cat "$PHONE_TEST/devices")" "192.168.1.5:5555	device" >"$PHONE_TEST/devices"; fi'
-# Records the window it was asked for, then opens it the way systemd-run would.
-stub omarchy-launch-app 'echo "$ANDROID_SERIAL $*" >"$PHONE_TEST/launched"; shift; exec "$@"'
+# Records the window it was asked for, then opens it the way systemd-run would, noting when it is done.
+stub omarchy-launch-app 'touch "$PHONE_TEST/window-started"; echo "$ANDROID_SERIAL $*" >"$PHONE_TEST/launched"; shift
+status=0; "$@" || status=$?; touch "$PHONE_TEST/window-finished"; exit $status'
 stub omarchy-launch-floating-terminal-with-presentation 'echo "$*" >"$PHONE_TEST/launched"'
 
 wait_launched() {
@@ -130,12 +137,14 @@ if script -qec true /dev/null >/dev/null 2>&1; then
   stub gum 'cat >/dev/null; cat "$PHONE_TEST/pick"'
   stub hyprctl 'echo "[]"'
   echo "[server] ERROR: Could not start app com.ubercab" >"$test_tmp/scrcpy-default"
+  # Counts the picker's half-second waits for the window, of which waiting it out takes 30.
+  stub sleep '[[ $* == 0.5 ]] && echo >>"$PHONE_TEST/waits"; exec /usr/bin/sleep "$@"'
   status=0
-  SECONDS=0
   output=$(script -qec "omarchy-launch-phone app" /dev/null | tr -d '\r') || status=$?
+  rm "$stubs/sleep"
   [[ $status != 0 && $status != 130 ]] || fail "an app that cannot open is reported as a failure"
   [[ $output == *"Uber did not open."* ]] || fail "an app that cannot open says so in the picker"
-  ((SECONDS < 5)) || fail "an app that cannot open is reported without waiting it out"
+  (($(wc -l <"$test_tmp/waits" 2>/dev/null || echo 0) < 5)) || fail "an app that cannot open is reported without waiting it out"
   [[ $(cat "$test_tmp/notified") == *"Could not start app com.ubercab" ]] || fail "an app that cannot open names the error"
   pass "an app that cannot open says so at once, with scrcpy's error"
 fi
