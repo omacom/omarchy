@@ -45,9 +45,9 @@ remove_block() {
 }
 
 append_block() {
-  local file="$1" open="$2" close="$3" lines="$4" strict_writable="${5:-false}" target tmp
+  local file="$1" open="$2" close="$3" lines="$4" target tmp
   target=$(readlink -m -- "$file") || return 1
-  if [[ $strict_writable == "true" && -e $target && ! -w $target ]]; then
+  if [[ $LIVE_THEME_UPDATE == "true" && -e $target && ! -w $target ]]; then
     echo "omarchy-theme-set-glass: cannot write $file." >&2
     return 1
   fi
@@ -100,7 +100,7 @@ append_block() {
 # them inside it, since TOML refuses a table declared twice; otherwise the
 # header comes along with them.
 glass() {
-  local file="$THEME_DIR/$1" section="$2" strict_writable=false
+  local file="$THEME_DIR/$1" section="$2"
   shift 2
   [[ -f $file ]] || return 0
 
@@ -133,8 +133,7 @@ glass() {
     return $result
   fi
 
-  [[ $LIVE_THEME_UPDATE == "true" ]] && strict_writable=true
-  append_block "$file" "#" "" "${section:+$section$'\n'}$lines" "$strict_writable"
+  append_block "$file" "#" "" "${section:+$section$'\n'}$lines"
 }
 
 if [[ $GLASSY == "true" ]]; then
@@ -174,7 +173,7 @@ if (( $# == 0 )); then
   remove_block "$gtk_css" "/*" " */" || status=1
   if [[ $GLASSY == "true" ]]; then
     { mkdir -p "${gtk_css%/*}" &&
-      append_block "$gtk_css" "/*" " */" "@import url(\"file://$OMARCHY_PATH/default/gtk/glass.css\");" true; } || status=1
+      append_block "$gtk_css" "/*" " */" "@import url(\"file://$OMARCHY_PATH/default/gtk/glass.css\");"; } || status=1
   fi
 fi
 
