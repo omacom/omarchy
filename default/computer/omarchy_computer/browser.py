@@ -263,10 +263,23 @@ def _key(combo: str) -> dict:
   return event
 
 
-def _send_keys(tab: Tab, combos: list) -> None:
+def _writes(event: dict) -> bool:
+  """Whether a key puts text in the focused field: a character, or a paste by any shortcut."""
+  return ("text" in event or "paste" in event.get("commands", []) or
+          (event["key"].lower() == "v" and event["modifiers"] & 2) or (event["key"] == "Insert" and event["modifiers"] == 8))
+
+
+SECRET_FOCUS = ("The page's focus is on a password or other secret field, or inside a frame that may hold one, which "
+                "is never typed into: ask the person to enter it")
+
+
+def _send_keys(tab: Tab, combos: list, guard: bool = False) -> None:
   events = [_key(c) for c in combos]  # every combo is checked before the first is sent
   try:
     for event in events:
+      # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
+      if guard and _writes(event) and tab.js("window.__omarchy.secretFocused()"):
+        raise ComputerError(SECRET_FOCUS)
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
   except Interrupted:
@@ -322,7 +335,6 @@ class Watch:
       note = wait_loaded(tab, self.mark)
       return {**fresh(tab), "navigated": True, **({"note": note} if note else {})}
     after = tab.js("window.__omarchy.list({})")
-    asked_file = bool(self._mine("Page.fileChooserOpened"))
     was = {e["n"]: e for e in self.before["controls"]}
     now = {e["n"]: e for e in after["controls"]}
     changed = [e for n, e in now.items() if was.get(n) != e]
@@ -331,9 +343,15 @@ class Watch:
               "same": len(now) - len(changed)}
     if after["url"] != self.before["url"]:
       result["moved"] = True
-    if asked_file:
-      result["note"] = "The page asked for a file to upload, which is the person's to choose: ask them"
     return result
+
+
+def _file_noted(conn: Connection, result: dict, mark: int) -> dict:
+  """Say when the action made the page ask for a file, which the browser holds rather than showing."""
+  conn.pump(0.05)
+  if any(e.get("method") == "Page.fileChooserOpened" for e in conn.events[mark:]):
+    result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
+  return result
 
 
 def _dialog_noted(tab: Tab, result: dict, reported: bool) -> dict:
@@ -461,6 +479,8 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
     over = aim["covered"]
     raise ComputerError(f'{label} is covered by {over.get("role", "something")} {_q(over.get("name", ""))}: '
                         "deal with that first, such as a cookie banner or a dialog", covering=over)
+  if what.get("role") == "file":
+    raise ComputerError(f"{label} uploads a file, which is the person's to choose: ask them")
   if "secret" in what.get("states", []):
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
   if "disabled" in what.get("states", []):
@@ -642,17 +662,16 @@ def _run(verb: str, a, url: str | None):
   if verb == "press":
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
+    mark = len(conn.events)
     result = press(tab, a.control, a.role, None if a.text is None else _stdin_or(a.text), a.enter, report)
-    return _dialog_noted(tab, result, report), a.json
+    return _dialog_noted(tab, _file_noted(conn, result, mark), report), a.json
   if verb in ("type", "key"):
     text = _stdin_or(a.text) if verb == "type" else None
     if verb == "type" and not text:
       raise Usage("Nothing to type")
-    writes = verb == "type" or any("text" in e or "paste" in e.get("commands", []) or (e["key"] == "Insert" and e["modifiers"] == 8)
-                                   for e in map(_key, a.combos))
-    if writes and tab.js("window.__omarchy.secretFocused()"):
-      raise ComputerError("The page's focus is on a password or other secret field, or inside a frame that may hold "
-                          "one, which is never typed into: ask the person to enter it")
+    if verb == "type" and tab.js("window.__omarchy.secretFocused()"):
+      raise ComputerError(SECRET_FOCUS)
+    mark = len(conn.events)
     watch = Watch(tab) if report else None
     if verb == "type":
       try:
@@ -661,11 +680,11 @@ def _run(verb: str, a, url: str | None):
         pass
       result = {"typed": len(text)}
     else:
-      _send_keys(tab, a.combos)
+      _send_keys(tab, a.combos, guard=True)
       result = {"keys": a.combos}
     if watch:
       result["changes"] = watch.report()
-    return _dialog_noted(tab, result, report), a.json
+    return _dialog_noted(tab, _file_noted(conn, result, mark), report), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
     tab.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": view["clientWidth"] / 2, "y": view["clientHeight"] / 2,
@@ -731,15 +750,14 @@ def _changes(c: dict) -> list:
     head = "opened a new tab, now current:" if c.get("new_tab") else "now:"
     return [head] + _listing(c) + ([c["note"]] if c.get("note") else [])
   page = _page_line(c["page"]) if c.get("moved") else f"now {_q(c['page']['title'])}"
-  note = [c["note"]] if c.get("note") else []
   if not c["new"] and not c["gone"]:
-    return [f"{page}: no controls changed in view (text is not compared: omarchy browser read)"] + note
+    return [f"{page}: no controls changed in view (text is not compared: omarchy browser read)"]
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone from view" if c["gone"] else "",
             f"{c['same']} as before"]
   lines = [f"{page}: " + ", ".join(filter(None, counts))] + [control(e) for e in c["new"][:40]]
   if len(c["new"]) > 40:
     lines.append(f"{len(c['new']) - 40} more: omarchy browser controls")
-  return lines + note
+  return lines
 
 
 def render(verb: str, r: dict) -> str:
@@ -777,6 +795,8 @@ def render(verb: str, r: dict) -> str:
     lines += _changes(r["changes"])
   elif r.get("dialog"):
     lines += _changes({"dialog": r["dialog"]})
+  if r.get("asked"):
+    lines.append(r["asked"])
   return "\n".join(lines)
 
 

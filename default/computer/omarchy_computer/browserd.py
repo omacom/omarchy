@@ -68,6 +68,7 @@ class Relay:
     self.sessions = {}      # targetId -> sessionId, kept for the life of the page
     self.attaching = {}     # targetId -> [(client, their id)] waiting for its session
     self.dialogs = {}       # sessionId -> the dialog the page has open
+    self.ready = set()      # sessions whose page reports to us and holds its file choosers
     self.next_id = 0
     self.buffer = b""
     self.browser_pid = None  # watched by pidfd, or polled where that is not to be had
@@ -135,19 +136,10 @@ class Relay:
             pass
         return
       if method == "Target.attachToTarget":
-        target = params["targetId"]
-        waiting = self.attaching.pop(target, [])
         if "result" in message:
-          session = message["result"]["sessionId"]
-          self.sessions[target] = session
-          self.call(None, None, "Page.enable", {}, session)
-          # A file chooser is the desktop portal's window, not the browser's, and would open on the person's
-          # screen: the page's ask is held and reported instead.
-          self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": True}, session)
-          for c, i in waiting:
-            self.answer(c, {"id": i, "result": {"sessionId": session}})
+          self.attached(params["targetId"], message["result"]["sessionId"])
         else:
-          for c, i in waiting:
+          for c, i in self.attaching.pop(params["targetId"], []):
             self.answer(c, {"id": i, "error": message.get("error")})
         return
       if client is not None:
@@ -155,7 +147,9 @@ class Relay:
         self.answer(client, message)
       return
     method, params = message.get("method"), message.get("params") or {}
-    if method == "Target.detachedFromTarget":
+    if method == "Target.attachedToTarget" and params.get("targetInfo", {}).get("type") == "page":
+      self.attached(params["targetInfo"]["targetId"], params["sessionId"], params.get("waitingForDebugger"))
+    elif method == "Target.detachedFromTarget":
       for target, session in list(self.sessions.items()):
         if session == params.get("sessionId"):
           del self.sessions[target]
@@ -167,8 +161,24 @@ class Relay:
     for client in list(self.clients):
       self.answer(client, message)
 
+  def attached(self, target: str, session: str, waiting: bool = False) -> None:
+    self.sessions.setdefault(target, session)
+    if session not in self.ready:
+      self.ready.add(session)
+      self.call(None, None, "Page.enable", {}, session)
+      # A file chooser is the desktop portal's window, not the browser's, and would open on the person's
+      # screen: the page's ask is held and reported instead.
+      self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": True}, session)
+    if waiting:
+      self.call(None, None, "Runtime.runIfWaitingForDebugger", {}, session)
+    for c, i in self.attaching.pop(target, []):
+      self.answer(c, {"id": i, "result": {"sessionId": self.sessions[target]}})
+
   def run(self) -> None:
     self.call(None, None, "SystemInfo.getProcessInfo", {})
+    # Every new page, a popup included, is held until it holds its file choosers, so none opens one first.
+    self.call(None, None, "Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True,
+                                                   "filter": [{"type": "page"}]})
     # Downloads go straight to the Downloads folder, so no save dialog opens on the person's screen.
     downloads = Path(os.environ.get("XDG_DOWNLOAD_DIR") or Path.home() / "Downloads")
     self.call(None, None, "Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})

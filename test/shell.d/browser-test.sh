@@ -63,7 +63,7 @@ fake = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-browser.py")
 open(fake, "w").write(r'''
 import json, os, sys
 inp, out, buf = os.fdopen(3, "rb", 0), os.fdopen(4, "wb", 0), b""
-attached = []
+attached, log = [], []
 def send(m): out.write(json.dumps(m).encode() + b"\0")
 while True:
   chunk = inp.read(65536)
@@ -72,6 +72,7 @@ while True:
   while b"\0" in buf:
     raw, buf = buf.split(b"\0", 1)
     m = json.loads(raw); method = m["method"]
+    log.append([m.get("sessionId"), method])
     if method == "SystemInfo.getProcessInfo": send({"id": m["id"], "result": {"processInfo": [{"type": "browser", "id": os.getpid()}]}})
     elif method == "Target.getTargets": send({"id": m["id"], "result": {"targetInfos": [{"targetId": "T1", "type": "page", "title": "Fake", "url": "about:blank"}]}})
     elif method == "Target.attachToTarget":
@@ -80,7 +81,10 @@ while True:
     elif method == "Page.enable":
       send({"id": m["id"], "result": {}})
       send({"method": "Page.javascriptDialogOpening", "sessionId": m["sessionId"], "params": {"type": "confirm", "message": "Sure?"}})
-    elif method == "Echo": send({"id": m["id"], "result": {"attached": attached, "session": m.get("sessionId")}})
+    elif method == "Target.setAutoAttach":
+      send({"method": "Target.attachedToTarget", "params": {"sessionId": "A2", "waitingForDebugger": True,
+            "targetInfo": {"targetId": "T2", "type": "page", "url": "about:blank"}}})
+    elif method == "Echo": send({"id": m["id"], "result": {"attached": attached, "session": m.get("sessionId"), "log": log}})
     elif method == "Browser.close": sys.exit(0)
 ''')
 real_command, real_dispatch = browserd.command, browserd.hypr.dispatch
@@ -100,7 +104,10 @@ s1 = one.call("omarchy.session", {"targetId": "T1"})["sessionId"]
 s2 = two.call("omarchy.session", {"targetId": "T1"})["sessionId"]
 assert s1 == s2 == "S1", (s1, s2)
 echo = two.call("Echo", {}, session=s2)
-assert echo == {"attached": ["T1"], "session": "S1"}, echo
+assert echo["attached"] == ["T1"] and echo["session"] == "S1", echo
+# A page the browser opens is held until it holds its file choosers, then let go, and keeps that session.
+assert [m for s, m in echo["log"] if s == "A2"] == ["Page.enable", "Page.setInterceptFileChooserDialog", "Runtime.runIfWaitingForDebugger"], echo["log"]
+assert one.call("omarchy.session", {"targetId": "T2"})["sessionId"] == "A2"
 # A dialog the page opened is remembered for whoever asks next.
 deadline = time.time() + 5
 while time.time() < deadline and not one.call("omarchy.dialog", {"sessionId": "S1"})["dialog"]:
@@ -253,7 +260,18 @@ except ComputerError as e:
   assert "never typed" in str(e)
 
 # Nothing pastes into a secret field either, and a frame this cannot see into is taken for one.
+run("press", "Search", "--no-changes")
+try:
+  run("key", "Tab", "Tab", "h", "i")
+  raise AssertionError("tabbing into a password field and typing should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e)
 run("press", "Password", "--no-changes")
+try:
+  run("key", "ctrl+shift+v")
+  raise AssertionError("a paste by any shortcut should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e)
 try:
   run("key", "ctrl+v")
   raise AssertionError("pasting into a focused password field should be refused")
@@ -272,7 +290,13 @@ try:
   raise AssertionError("a file field should be refused")
 except ComputerError as e:
   assert "file" in str(e)
-assert "file to upload" in run("press", "Upload")["changes"].get("note", "")
+assert "file to upload" in run("press", "Upload").get("asked", "")
+assert "file to upload" in browser.run("press", ["Upload", "--json"])[0].get("asked", ""), "asked again, and said with --json"
+try:
+  run("press", "Photo", "--text", "/etc/passwd")
+  raise AssertionError("a file field should not be filled either")
+except ComputerError as e:
+  assert "file" in str(e)
 run("controls")  # nothing is left open to answer
 
 # A name matches control names, never a field's value.
