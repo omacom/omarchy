@@ -1,12 +1,14 @@
 ---
 name: omarchy
 description: >
-  REQUIRED for end-user customization of an Omarchy desktop, and when editing ANY file in ~/.config/
+  REQUIRED for end-user customization of an Omarchy desktop, privileged/sudo/pkexec system tasks
+  (including editing /etc/ or running pacman), and when editing ANY file in ~/.config/
   (hypr, omarchy, alacritty, foot, kitty, ghostty). Triggers: Hyprland, keybindings, monitors, window
   rules, gaps, borders, blur, opacity, animations, workspaces, the bar, dock and widgets, themes, fonts,
   backgrounds, terminal config, default apps (browser, terminal, editor), web apps, installing software,
-  environment variables, keyboard layouts, language, power profiles, night light, idle, lock screen,
-  screenshots, screen recording, reminders, and user-facing omarchy commands. Not for Omarchy source
+  pacman, AUR, sudo, pkexec, privilege escalation, environment variables, keyboard layouts, language,
+  power profiles, night light, idle, lock screen, screenshots, screen recording, reminders, and
+  user-facing omarchy commands. Not for Omarchy source
   development (`omarchy dev link`). Making a new theme, shell plugin, app, or game follows
   omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, or omarchy-make-game instead, and
   reporting a bug or contributing upstream follows omarchy-contribute.
