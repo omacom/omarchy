@@ -1348,7 +1348,7 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(s.liveEntries.length, 100, 'a second load event is ignored')
 }
 
-{ // Edge windows: its classes are microsoft-edge and msedge-<appid>-<profile>,
+{ // Edge and Chrome windows: Edge's classes are microsoft-edge and msedge-<appid>-<profile>,
   // and its title suffix has a zero-width space in "Microsoft Edge".
   const s = newCapacityScope()
   const windows = [
@@ -1360,6 +1360,8 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(s.windowForSource('outlook.office.com').address, '0x2')
   s.openWindows = () => [windows[2]]
   assert.equal(s.windowForSource('news.microsoft.com'), null, 'the browser name is not part of the title')
+  s.openWindows = () => [{ wmClass: 'google-chrome', title: '(2) Chat | Microsoft Teams - Google Chrome', address: '0x4', focusOrder: 4 }]
+  assert.equal(s.windowForSource('teams.cloud.microsoft').address, '0x4', "Google Chrome's class is google-chrome")
 }
 
 { // Dynamic card widths: a collapsed deck shares its front card's width, an
