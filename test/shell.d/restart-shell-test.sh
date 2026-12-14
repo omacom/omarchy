@@ -402,9 +402,7 @@ pass "restart stops a worktree's shell and leaves other Quickshell configs alone
 
 # A frozen shell never answers the IPC kill, and the fresh shell cannot start
 # beside it, so the restart kills it, with a signal it cannot ignore.
-mkdir -p "$test_tmp/frozen"
-ln -sf "$(command -v sleep)" "$test_tmp/frozen/quickshell"
-(trap '' TERM; exec "$test_tmp/frozen/quickshell" 60) >/dev/null 2>&1 &
+(trap '' TERM; exec sleep 60) >/dev/null 2>&1 &
 restart_pid_one=$!
 disown "$restart_pid_one"
 printf '%s %s frozen\n' "$worktree_root/shell" "$restart_pid_one" >"$test_tmp/strays"
