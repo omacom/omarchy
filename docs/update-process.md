@@ -228,7 +228,7 @@ Fallbacks:
 
 ## Shell update indicator
 
-The bar widget `omarchy.system-update` runs:
+The `omarchy.system-update` shell service runs:
 
 ```bash
 omarchy-update-available
@@ -249,10 +249,9 @@ Exit codes:
 
 - `0` — Omarchy updates are available; stdout is the update list.
 - `1` — no Omarchy updates are available; stdout says Omarchy is up to date.
-- `2` — the update check failed; stderr reports the failure and the widget keeps its previous state.
+- `2` — the package update check failed; stderr explains why, and the shell keeps its previous indicator state.
 
-The widget runs this check on shell startup and every six hours. Clicking the
-update icon launches `omarchy-update` in a floating terminal.
+The `omarchy.system-update` shell service runs this check once per session on startup, every six hours, and when NetworkManager reaches full connectivity if no check has succeeded yet or six hours have elapsed. Bar widgets on every monitor read that shared state. Clicking the update icon launches `omarchy-update` in a floating terminal.
 
 ## Channels and versions
 
