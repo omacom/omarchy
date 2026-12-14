@@ -14,9 +14,12 @@ if omarchy-hw-intel && omarchy-battery-present; then
     fi
 
     # Models whose intel_lpmd config uses Mode=0 cgroup confinement (Arrow
-    # Lake-H, Panther Lake, Wildcat Lake) can pin the post-wake burst onto
-    # LP-E cores while the freshly resumed system still reads as idle.
-    if [[ $cpu_model =~ ^(197|204|213)$ ]]; then
+    # Lake-H, Panther Lake, Wildcat Lake, or Lunar Lake on older intel-lpmd
+    # packages before 0.1.1) can pin the post-wake burst onto LP-E cores while
+    # the freshly resumed system still reads as idle.
+    if [[ $cpu_model =~ ^(197|204|213)$ ]] ||
+      { [[ $cpu_model == "189" && -f /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml ]] &&
+        grep -q '<Mode>0</Mode>' /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml; }; then
       install -Dm755 "$OMARCHY_PATH/default/systemd/system-sleep/omarchy-intel-lpmd-wake-boost" \
         /usr/lib/systemd/system-sleep/omarchy-intel-lpmd-wake-boost
     fi

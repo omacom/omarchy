@@ -18,13 +18,25 @@ if [[ ! -f $src ]] || ! cmp -s "$src" "$dst"; then
   exit 0
 fi
 
-# Wait for intel-lpmd to move Lunar Lake off Mode=0 cgroup confinement before
-# dropping the wake-boost workaround (omacom/omarchy-pkgs#5662).
-config=/etc/intel_lpmd/intel_lpmd_config_F6_M189.xml
-if [[ -f $config ]] && grep -q '<Mode>0</Mode>' "$config"; then
-  echo "Waiting for intel-lpmd package with Lunar Lake Mode=-1 before removing wake-boost hook" >&2
+# Defer until the updated intel-lpmd package (Lunar Lake Mode=-1,
+# omacom/omarchy-pkgs#5662) is installed. Once upgraded, if an administrator
+# intentionally kept <Mode>0</Mode>, leave the hook in place without blocking
+# later migrations.
+pkg_ver=$(pacman -Q intel-lpmd 2>/dev/null | awk '{print $2}')
+if [[ -n $pkg_ver ]] && (( $(vercmp "$pkg_ver" 0.1.1.r0.gb35a559-1) < 0 )); then
+  echo "Waiting for intel-lpmd 0.1.1.r0.gb35a559-1 (Lunar Lake Mode=-1) before removing wake-boost hook" >&2
   exit 75
 fi
 
+config=/etc/intel_lpmd/intel_lpmd_config_F6_M189.xml
+if [[ -f $config ]] && grep -q '<Mode>0</Mode>' "$config"; then
+  exit 0
+fi
+
+# If a post-wake restore timer is currently armed, restore intel_lpmd before
+# cancelling the timer and removing the hook so LPMD is not left OFF.
+if systemctl is-active --quiet omarchy-lpmd-wake-boost-end.timer 2>/dev/null; then
+  sudo "$dst" restore >/dev/null 2>&1 || true
+fi
 sudo systemctl stop omarchy-lpmd-wake-boost-end.timer omarchy-lpmd-wake-boost-end.service >/dev/null 2>&1 || true
 sudo rm -f "$dst"
