@@ -1,9 +1,148 @@
 #!/bin/bash
 
-# omarchy:summary=Display the Omarchy logo in the terminal using green color.
+# omarchy:summary=Display the responsive Braille Omarchy logo in the terminal.
+# omarchy:args=[--watch] [--no-clear]
 
-clear
-echo -e "\033[32m"
-cat <$OMARCHY_PATH/logo.txt
-echo -e "\033[0m"
-echo
+set -euo pipefail
+
+WATCH=0
+CLEAR_SCREEN=1
+
+for arg in "$@"; do
+  case $arg in
+    --watch) WATCH=1 ;;
+    --no-clear) CLEAR_SCREEN=0 ;;
+    *)
+      echo "Usage: omarchy-show-logo [--watch] [--no-clear]" >&2
+      exit 1
+      ;;
+  esac
+done
+
+LOGO_WIDE=$(cat <<'EOF'
+ ⢀⣤⣤⣤⣤⡀    ⢠⣤⣤⣤⣿⣿⣿⣤⣤⣤⡄    ⢠⣤⣤⣤⣤⣤⣤   ⣠⣤⣤⣤⣤⣤⡄   ⣤⣤⣤⣤⣤⣤⡄   ⣤  ⢠⡄    ⢀⡄  ⢠⡀
+⣶⣿⡟⠉⠉⢻⣿⣶  ⣾⣿⡏⠉⠉⣿⣿⣿⠉⠉⢹⣿⣶  ⣶⣿⡏⠉⠉⣿⣿⣿ ⢠⣾⣿⡏⠉⠉⣿⣿⡇ ⢰⣾⣿⠋⠉⠙⣿⣿⡇ ⣴⣿⣿  ⢸⣿⣷  ⣶⣿⡇  ⢸⣿⣶
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿ ⢸⣿⣿⡇  ⣿⣿⡇ ⢸⣿⣿   ⡿⠏⠁ ⣿⣿⣿  ⢸⣿⣿  ⣿⣿⡇  ⢸⣿⣿
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿ ⣤⣿⣿⣧⣤⣤⣿⣿⣿ ⣼⣿⣿⣧⣤⣤⣿⣿⠃ ⢸⣿⣿   ⠁  ⢠⣿⣿⣿⣤⣤⣼⣿⣿⣤ ⣿⣿⣧⣤⣤⣼⣿⣿
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿ ⠛⣿⣿⡟⠛⠛⣿⣿⣿ ⢻⣿⣿⡟⠛⠛⠛   ⢸⣿⣿     ⠘⠛⣿⣿⣿⠛⠛⢻⣿⣿⠁ ⠛⠛⠛⠛⠛⢻⣿⣿
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿ ⢿⣿⣿⡿⠿⠿⣿⣿⡇ ⢸⣿⣿   ⣷⣄⡀ ⣿⣿⣿  ⢸⣿⣿  ⣴⣿⡇  ⢸⣿⣿
+⠿⣿⣇⣀⣀⣸⣿⠿  ⢿⣿⡇  ⣿⣿⣿  ⢸⣿⠿  ⣿⣿⡇  ⣿⣿⠿ ⢸⣿⣿⡇  ⣿⣿⡇ ⢸⣿⣿⣀⣀⣠⣿⡿⠇ ⣿⣿⣿  ⢸⣿⡿  ⠿⣿⣇⣀⣀⣸⣿⠿
+ ⠉⠛⠛⠛⠛⠉    ⠙⠃  ⠛⠛⠛  ⠘⠋   ⠛⠛⠃  ⠛⠉  ⢸⣿⣿⡇  ⣿⣿⠃ ⠘⠛⠛⠛⠛⠛⠋⠁  ⠛⠛⠛  ⠘⠋    ⠉⠛⠛⠛⠛⠉
+                                  ⠘⠛⠛⠃  ⠛
+EOF
+)
+
+LOGO_MEDIUM=$(cat <<'EOF'
+⢀⣴⣶⣶⣄  ⣠⣶⣶⣿⣿⣶⣶⣄  ⣠⣶⣶⣶⣶ ⢀⣴⣶⣶⣶⡆ ⣠⣶⣶⣶⣶ ⢀⣴ ⢰⣄  ⣠⡆ ⣴⡀
+⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⠟ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿
+⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⢸⣿⡇⣼⣿⣧⣤⣿⣿⢠⣿⣿⣤⣼⡿⠃⢸⣿⡇   ⣠⣿⣿⣤⣼⣿⡧⢸⣿⣧⣤⣿⣿
+⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿⢰⣿⣿⣶⣶⣶⡆⢸⣿⡇ ⣤⡀ ⣿⣿ ⢸⣿⡇⢀⣴⡆ ⣿⣿
+⠻⣿⣤⣼⡿⠃⠘⢿⡇ ⣿⣿ ⢸⡿⠃⢸⣿⡇ ⣿⠟ ⣿⣿ ⢸⣿⡇⢸⣿⣧⣤⣿⠟ ⣿⣿ ⢸⡿⠃⠘⢿⣧⣤⣿⠟
+ ⠈⠉⠉      ⠈⠁     ⠉     ⠿⠿ ⠸⠏  ⠉⠉⠉⠁  ⠈⠁      ⠉⠉⠁
+EOF
+)
+
+LOGO_COMPACT=$(cat <<'EOF'
+⣴⠒⣦ ⣴⠚⣿⠒⣦⢠⡖⠲⣶⢠⡖⢲⡆⢰⡖⢲⠆⣴ ⣶ ⣴ ⣦
+⣿ ⣿ ⣿ ⣿ ⣿⢸⡷⠶⣿⢼⣷⠾⠃⢸⡇ ⠠⣿⠶⣿⠂⠿⠶⣿
+⠻⣤⡿ ⠿ ⡿ ⠟⠸⡇⠠⠟⢹⡏⢹⡇⢸⣧⡼⠂⢿ ⠿ ⢿⣤⠟
+             ⠈⠁⠈
+EOF
+)
+
+LOGO_MICRO=$(cat <<'EOF'
+⡞⢳⢰⠙⡏⣦⣴⣹⣰⣏⡇⣾⠹⢰⣀⡆⣆⣰
+⠧⠼⠸ ⠇⠟⠿⠸⢻⡏⡆⠿⠴⠸⠁⠇⠦⠽
+EOF
+)
+
+RESIZE_PENDING=0
+
+terminal_size() {
+  local size="" rows="" cols=""
+
+  if [[ -n ${COLUMNS:-} && -n ${LINES:-} ]]; then
+    cols=$COLUMNS
+    rows=$LINES
+  elif [[ -r /dev/tty && -w /dev/tty ]] && size=$(stty size </dev/tty 2>/dev/null); then
+    rows=${size%% *}
+    cols=${size##* }
+  fi
+
+  if [[ -z $cols || $cols == "0" ]]; then
+    cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
+  fi
+  if [[ -z $rows || $rows == "0" ]]; then
+    rows=${LINES:-$(tput lines 2>/dev/null || echo 24)}
+  fi
+
+  (( cols > 0 )) || cols=80
+  (( rows > 0 )) || rows=24
+  printf '%s %s\n' "$cols" "$rows"
+}
+
+select_logo() {
+  local cols=$1 rows=$2
+  local avail_rows=$((rows > 3 ? rows - 2 : rows))
+  local tier_cols tier_rows tier_var
+
+  while IFS='|' read -r tier_cols tier_rows tier_var; do
+    if (( cols >= tier_cols && avail_rows >= tier_rows )); then
+      printf '%s\n' "${!tier_var}"
+      return 0
+    fi
+  done <<'TIERS'
+72|9|LOGO_WIDE
+48|6|LOGO_MEDIUM
+28|4|LOGO_COMPACT
+18|2|LOGO_MICRO
+TIERS
+
+  local fallback="⣿ Omarchy"
+  if (( cols < ${#fallback} )); then
+    fallback="Omarchy"
+  fi
+  if (( cols < ${#fallback} )); then
+    fallback=${fallback:0:cols}
+  fi
+  printf '%s\n' "$fallback"
+}
+
+render_logo() {
+  local cols rows logo
+  read -r cols rows < <(terminal_size)
+  logo=$(select_logo "$cols" "$rows")
+
+  if (( CLEAR_SCREEN )); then
+    printf '\033[2J\033[H'
+  fi
+  printf '\033[32m\n%s\n\033[0m\n' "$logo"
+}
+
+on_winch() {
+  unset COLUMNS LINES
+  RESIZE_PENDING=1
+}
+
+trap on_winch WINCH
+
+render_logo
+
+if (( WATCH )); then
+  while true; do
+    if (( RESIZE_PENDING )); then
+      RESIZE_PENDING=0
+      render_logo
+    fi
+    if [[ -r /dev/tty ]]; then
+      if read -rsn 1 -t 0.2 _ </dev/tty 2>/dev/null; then
+        break
+      fi
+    else
+      sleep 0.2
+    fi
+  done
+elif (( RESIZE_PENDING )); then
+  RESIZE_PENDING=0
+  render_logo
+fi
