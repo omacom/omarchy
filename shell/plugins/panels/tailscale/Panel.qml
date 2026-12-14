@@ -14,7 +14,9 @@ Panel {
   // Items inside the panel's lazily built content, null until it first
   // opens. Code inside the content reaches its own ids directly.
   readonly property Item hero: panel.loadedContent ? panel.loadedContent.hero : null
+  readonly property Item accountFlick: panel.loadedContent ? panel.loadedContent.accountFlick : null
   readonly property var accountRepeater: panel.loadedContent ? panel.loadedContent.accountRepeater : null
+  readonly property var exitNodeList: panel.loadedContent ? panel.loadedContent.exitNodeList : null
   readonly property Item mullvadSearch: panel.loadedContent ? panel.loadedContent.mullvadSearch : null
   readonly property var mullvadRegionList: panel.loadedContent ? panel.loadedContent.mullvadRegionList : null
   readonly property Item peerSearch: panel.loadedContent ? panel.loadedContent.peerSearch : null
@@ -367,6 +369,14 @@ Panel {
     if (focusSection === "peers" && peerList && filteredPeers.length > 0) {
       peerList.positionViewAtIndex(Math.max(0, Math.min(peerIndex, filteredPeers.length - 1)), ListView.Contain)
       peerList.rememberPosition()
+    } else if (focusSection === "exitNodes" && exitNodeList && exitNodes.length > 0) {
+      exitNodeList.positionViewAtIndex(Math.max(0, Math.min(exitNodeIndex, exitNodes.length - 1)), ListView.Contain)
+    } else if (focusSection === "accounts" && accountFlick && accountRepeater && accountIndex >= 0 && accountIndex < accountRepeater.count) {
+      var row = accountRepeater.itemAt(accountIndex)
+      if (row) {
+        if (row.y < accountFlick.contentY) accountFlick.contentY = row.y
+        else if (row.y + row.height > accountFlick.contentY + accountFlick.height) accountFlick.contentY = row.y + row.height - accountFlick.height
+      }
     }
   }
 
@@ -456,6 +466,7 @@ Panel {
       peerSearch.text = ""
     }
   }
+  onAccountIndexChanged: scrollCursorIntoView()
   onPeerIndexChanged: scrollCursorIntoView()
   onExitNodeIndexChanged: scrollCursorIntoView()
   onMullvadRegionIndexChanged: if (mullvadPickerOpen) scrollMullvadRegionCursorIntoView()
@@ -553,7 +564,9 @@ Panel {
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias hero: hero
+      property alias accountFlick: accountFlick
       property alias accountRepeater: accountRepeater
+      property alias exitNodeList: exitNodeList
       property alias mullvadSearch: mullvadSearch
       property alias mullvadRegionList: mullvadRegionList
       property alias peerSearch: peerSearch
@@ -710,25 +723,39 @@ Panel {
             }
           }
 
-          Column {
+          Flickable {
+            id: accountFlick
             visible: tailscale.accountsAccessDenied || tailscale.accounts.length > 0
             width: parent.width
-            spacing: Style.space(6)
+            height: Math.min(contentHeight, Style.space(160))
+            contentWidth: width
+            contentHeight: accountColumn.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            interactive: contentHeight > height
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-            AuthRow {
-              visible: tailscale.accountsAccessDenied
+            Column {
+              id: accountColumn
               width: parent.width
-            }
+              spacing: Style.space(6)
 
-            Repeater {
-              id: accountRepeater
-              model: tailscale.accounts
-              AccountRow {
-                required property var modelData
-                required property int index
+              AuthRow {
+                visible: tailscale.accountsAccessDenied
                 width: parent.width
-                account: modelData
-                rowIndex: index
+              }
+
+              Repeater {
+                id: accountRepeater
+                model: tailscale.accounts
+                AccountRow {
+                  required property var modelData
+                  required property int index
+                  width: parent.width
+                  account: modelData
+                  rowIndex: index
+                }
               }
             }
           }
@@ -757,12 +784,23 @@ Panel {
             Layout.fillHeight: root.mullvadPickerOpen
             spacing: Style.space(6)
 
-            Repeater {
+            ListView {
+              id: exitNodeList
+              Layout.fillWidth: true
+              Layout.preferredHeight: Math.min(contentHeight, Style.space(180))
+              Layout.maximumHeight: Math.min(contentHeight, Style.space(180))
+              clip: true
+              spacing: Style.space(6)
               model: root.exitNodes
-              ExitNodeRow {
+              boundsBehavior: Flickable.StopAtBounds
+              flickableDirection: Flickable.VerticalFlick
+              interactive: contentHeight > height
+              ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+              delegate: ExitNodeRow {
                 required property var modelData
                 required property int index
-                Layout.fillWidth: true
+                width: exitNodeList.width
                 peer: modelData
                 rowIndex: index
               }
