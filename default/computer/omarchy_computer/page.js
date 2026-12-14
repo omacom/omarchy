@@ -77,7 +77,7 @@
 
   const value = el => {
     const t = tag(el)
-    if (t === "select") return cut(clean([...el.selectedOptions].map(o => o.text).join(", ")), 200)
+    if (t === "select") return secret(el) ? (el.value ? "••••" : "") : cut(clean([...el.selectedOptions].map(o => o.text).join(", ")), 200)
     if (t === "input" && ["checkbox", "radio", "submit", "button", "reset", "image"].includes(el.type)) return undefined
     if (t === "input" || t === "textarea") return secret(el) ? (el.value ? "••••" : "") : cut(el.value, 200)
     if (el.isContentEditable) return secret(el) ? (clean(el.innerText) ? "••••" : "") : cut(clean(el.innerText), 200)

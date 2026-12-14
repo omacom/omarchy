@@ -495,7 +495,8 @@ run("dialog", "dismiss")
 # A page that asks before it is left: the question is reported, not waited out.
 # Harder pages: secrets the markup hides, presses that would land elsewhere, focus that moves.
 hard = """<title>Hard</title>
-<label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option>02</option></select></label>
+<label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option selected>02</option></select></label>
+<label>Plan <select onchange="confirm('Switch plans?')"><option>Basic</option><option>Pro</option></select></label>
 <div role="textbox" tabindex="0" aria-label="PIN code" style="width: 80px; height: 20px; border: 1px solid"></div>
 <label>Number <input id="cardNumber"></label>
 <label><input type="checkbox"> Subscribe</label>
@@ -527,6 +528,12 @@ run("open", "data:text/html;base64," + base64.b64encode(hard.encode()).decode())
 for secret_one in ("Expiry month", "PIN code", "Number", "Security code", "Password"):
   assert "secret" in states.get(secret_one, []), (secret_one, states)
 assert "editable" not in states["Subscribe"], states["Subscribe"]
+assert next(c for c in listed if c["name"] == "Expiry month")["value"] == "••••"
+# An option whose handler opens a dialog says so at once, rather than waiting out the call.
+started = time.monotonic()
+result = run("press", "Plan", "--text", "Pro")
+assert time.monotonic() - started < 5 and "dialog" in result.get("note", ""), (time.monotonic() - started, result)
+run("dialog", "dismiss")
 for name, text in (("Expiry month", "02"), ("Number", "4111"), ("Security code", "123")):
   try:
     run("press", name, "--text", text)

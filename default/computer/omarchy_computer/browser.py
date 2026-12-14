@@ -189,19 +189,21 @@ class Tab:
       state["current"] = self.target["targetId"]
       _save_state(self.conn.home, state)
 
-  def call(self, method: str, params: dict | None = None, timeout: float = 15.0):
-    return self.conn.call(method, params, self.session, timeout)
+  def call(self, method: str, params: dict | None = None, timeout: float = 15.0, interrupt=None):
+    return self.conn.call(method, params, self.session, timeout, interrupt)
+
+  def _dialog(self, event: dict) -> bool:
+    return event.get("sessionId") == self.session and event.get("method") == "Page.javascriptDialogOpening"
 
   def input(self, method: str, params: dict, timeout: float = 15.0):
     """Send input or a navigation, stopping at a dialog it opens, such as a page asking whether to leave:
     the page answers only once the dialog is closed."""
-    return self.conn.call(method, params, self.session, timeout, interrupt=lambda e: e.get("sessionId") == self.session
-                          and e.get("method") == "Page.javascriptDialogOpening")
+    return self.conn.call(method, params, self.session, timeout, interrupt=self._dialog)
 
   def frame(self) -> str:
     return self.call("Page.getFrameTree")["frameTree"]["frame"]["id"]
 
-  def js(self, expression: str, timeout: float = 15.0):
+  def js(self, expression: str, timeout: float = 15.0, acts: bool = False):
     """Evaluate in the agent's world, installing its script first on a page that does not have it yet. The
     tab's numbers carry on from where its last page left off, so no number ever means two controls."""
     state = _state(self.conn.home)
@@ -212,8 +214,9 @@ class Tab:
       if self.context is None:
         self.context = self.call("Page.createIsolatedWorld", {"frameId": self.frame(), "worldName": WORLD})["executionContextId"]
       try:
+        # One that acts on the page runs its handlers, which may open a dialog: that ends the wait, as for input.
         reply = self.call("Runtime.evaluate", {"expression": wrapped, "contextId": self.context, "returnByValue": True,
-                                               "awaitPromise": True}, timeout)
+                                               "awaitPromise": True}, timeout, self._dialog if acts else None)
       except ComputerError as e:
         if attempt == 1 and "context" in str(e).lower():
           self.context = None  # the page moved on to a new document
@@ -564,14 +567,21 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
   if "disabled" in what.get("states", []):
     raise ComputerError(f"{label} is disabled")
-  chosen = tab.js(f"window.__omarchy.choose({n}, {json.dumps(text)})")
+  try:
+    chosen = tab.js(f"window.__omarchy.choose({n}, {json.dumps(text)})", acts=True)
+  except Interrupted:
+    return {"filled": what, "note": "The page opened a dialog when the option was chosen"}
   if chosen is not None:
     if "options" in chosen:
       raise NotFound(f"{label} has no option {_q(text)}", candidates=[{"option": o} for o in chosen["options"]])
     return {"filled": tab.js(f"window.__omarchy.describe({n})")}
   if "editable" not in what.get("states", []):
     raise ComputerError(f"{label} is not a field that takes text: press it instead")
-  if not tab.js(f"window.__omarchy.focus({n})"):
+  try:
+    took = tab.js(f"window.__omarchy.focus({n})", acts=True)
+  except Interrupted:
+    return {"filled": what, "note": "The page opened a dialog when the field was focused, so nothing was typed"}
+  if not took:
     _click(tab, n)
     if not tab.js(f"window.__omarchy.focused({n})"):
       raise ComputerError(f"{label} did not take focus, so nothing was typed")
