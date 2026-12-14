@@ -750,6 +750,7 @@
   "voice.idle": "Idle",
   "voice.listening": "Listening",
   "voice.speaking": "Speaking",
+  "voice.confirmDirectory": "In %1",
   "voice.tasks": {
     "one": "%1 task",
     "other": "%1 tasks"

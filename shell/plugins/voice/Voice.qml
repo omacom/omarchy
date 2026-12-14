@@ -23,6 +23,9 @@ Item {
   readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
   property string caption: ""
+  property string confirmation: ""
+  property string command: ""
+  property string directory: ""
   property string configEffect: "halo"
   property string overrideEffect: ""
   readonly property string effect: overrideEffect !== "" ? overrideEffect : configEffect
@@ -208,7 +211,10 @@ Item {
       bgTasks = next.bgTasks
       caption = next.caption
       overrideEffect = next.effect
+      command = next.command
+      directory = next.directory
     }
+    confirmation = next.confirmation
     opened = next.opened
   }
 
@@ -266,6 +272,12 @@ Item {
     onLoadFailed: root.configEffect = "halo"
   }
 
+  FileView {
+    id: cancelConfirmation
+    path: root.runtimeDir + "/omarchy-voice/cancel-confirmation"
+    printErrors: false
+  }
+
   ShellIpc {
     target: "voice"
     function refresh(): string {
@@ -290,12 +302,43 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened || root.presence > 0
-    shownKeyboardFocus: WlrKeyboardFocus.None
+    shownKeyboardFocus: root.confirmation ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
-    // Only the active effect's stop mark takes pointer input; the light, the
-    // words, and the rest of the monitor pass clicks straight through.
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
+      Region { item: commandPreview.visible ? commandPreview : null }
+    }
+
+    Rectangle {
+      id: commandPreview
+      visible: root.confirmation !== ""
+      anchors { top: parent.top; topMargin: 48; horizontalCenter: parent.horizontalCenter }
+      width: Math.min(parent.width - 32, 780)
+      height: Math.min(parent.height / 3, commandText.implicitHeight + 24)
+      color: Commons.Color.background
+      border.color: Commons.Color.accent
+      radius: 8
+      focus: visible
+      onVisibleChanged: if (visible) forceActiveFocus()
+      Keys.onEscapePressed: event => {
+        cancelConfirmation.setText(root.confirmation)
+        event.accepted = true
+      }
+
+      Flickable {
+        anchors { fill: parent; margins: 12 }
+        contentHeight: commandText.implicitHeight
+        clip: true
+        Text {
+          id: commandText
+          width: parent.width
+          text: Commons.I18n.t("voice.confirmDirectory").arg(root.directory) + "\n" + root.command
+          textFormat: Text.PlainText
+          wrapMode: Text.WrapAnywhere
+          color: root.ink
+          font.family: Commons.Style.fontFamily
+        }
+      }
     }
 
     Loader {
