@@ -1263,6 +1263,7 @@ class LocalModelBrain:
           raise
 
       round_content: list[str] = []
+      reasoning_details: list[dict] = []
       tool_calls: dict[int, dict] = {}
       with resp_cm as resp:
         for delta in iter_sse_chunks(resp):
@@ -1277,6 +1278,9 @@ class LocalModelBrain:
             round_content.append(content)
             yielded_any = True
             yield content
+          details = delta.get("reasoning_details")
+          if isinstance(details, list):
+            reasoning_details.extend(details)
           raw_calls = delta.get("tool_calls")
           if isinstance(raw_calls, list):
             for tc in raw_calls:
@@ -1303,7 +1307,10 @@ class LocalModelBrain:
 
       ordered_calls = [tool_calls[i] for i in sorted(tool_calls)]
       spoken_round_text = "".join(round_content).strip()
-      messages.append({"role": "assistant", "content": spoken_round_text or None, "tool_calls": ordered_calls})
+      assistant = {"role": "assistant", "content": spoken_round_text or None, "tool_calls": ordered_calls}
+      if reasoning_details:
+        assistant["reasoning_details"] = reasoning_details
+      messages.append(assistant)
       all_silent_ok = True
       attached_screenshots: list[bytes] = []
       for call in ordered_calls:

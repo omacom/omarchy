@@ -1757,6 +1757,29 @@ with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
   assert messages[-2]["tool_calls"][0]["extra_content"] == extra_content
   assert messages[-1] == {"role": "tool", "tool_call_id": "example", "content": "Found sample"}
 
+reasoning = [
+  {"type": "reasoning.text", "index": 0, "text": "Looking"},
+  {"type": "reasoning.text", "index": 0, "text": " it up"},
+  {"type": "reasoning.encrypted", "index": 1, "data": "fixture-signature"},
+]
+router_deltas = [
+  {"reasoning_details": reasoning[:1]},
+  {"reasoning_details": reasoning[1:2], "tool_calls": [google_calls[0]]},
+  {"tool_calls": [google_calls[1]]},
+  {"reasoning_details": reasoning[2:]},
+]
+router_sse = [f'data: {json.dumps({"choices": [{"delta": delta}]})}\n'.encode() for delta in router_deltas]
+openrouter = LocalModelBrain("https://example.invalid/v1", "gemini-model", "", cloud_provider="openrouter",
+                             web_lookup=lambda query, kind: f"Found {query}")
+with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
+  send = opener.return_value.open
+  send.side_effect = [FakeSSEResp(router_sse), FakeSSEResp(_sse_text("Done."))]
+  assert list(openrouter.stream_reply("Look up sample", [])) == ["Done."]
+  messages = json.loads(send.call_args.args[0].data)["messages"]
+  assert messages[-2]["reasoning_details"] == reasoning
+  assert messages[-2]["tool_calls"][0]["extra_content"] == extra_content
+  assert messages[-1] == {"role": "tool", "tool_call_id": "example", "content": "Found sample"}
+
 with patch.object(preferred, "_status", return_value=voice_status), \
      patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
      patch("omarchy_voice.brain.subprocess.Popen") as warm_run:
