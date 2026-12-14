@@ -152,17 +152,6 @@ output=$(shell_call media next extra-arg)
 [[ $(tail -n1 "$requests") == "media|next|extra-arg" ]] || fail "arguments travel as separate fields" "got: $(tail -n1 "$requests")"
 pass "the shell answers over its socket without starting qs ipc"
 
-output=$(printf '%s\n' 'private preview' | shell_call --stdin preview set ticket)
-[[ $(tail -n1 "$requests") == "preview|set|ticket|private preview" && ! -s $calls ]] ||
-  fail "the stdin argument is an IPC field and never starts qs ipc"
-printf 'skip' >"$mode"
-if printf '%s\n' 'private preview' | shell_call --stdin preview set ticket >"$test_tmp/stdin-output" 2>&1; then
-  fail "shell refuses to send an stdin argument through the CLI fallback"
-fi
-[[ ! -s $calls ]] || fail "a failed stdin request never starts qs ipc"
-printf 'ok' >"$mode"
-pass "stdin arguments only travel over the shell socket"
-
 output=$(shell_call -q media next)
 [[ -z $output ]] || fail "quiet calls print nothing" "got: $output"
 pass "quiet calls over the socket print nothing"

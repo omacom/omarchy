@@ -585,11 +585,8 @@
   "polkit.authorizeCommand": "Authorize running command",
   "polkit.authorizeFormatting": "Authorize formatting of %1",
   "polkit.checking": "Checking...",
-  "polkit.confirmVoiceCommand": "Confirm Omarchy Voice command",
-  "polkit.confirmVoiceCommandEscaped": "Confirm Omarchy Voice command (escaped)",
   "polkit.enterPassword": "Enter password",
   "polkit.unlockDrive": "Unlock %1",
-  "polkit.voiceConfirmEnter": "Press Enter before scanning",
   "polkit.wrong": "Wrong",
   "power.battery": "Battery",
   "power.batteryHealth": "Battery health",
@@ -749,6 +746,9 @@
   "voice.idle": "Idle",
   "voice.listening": "Listening",
   "voice.speaking": "Speaking",
+  "voice.confirmCommand": "Confirm Omarchy Voice command",
+  "voice.confirmCommandEscaped": "Confirm Omarchy Voice command (escaped)",
+  "voice.confirmDirectory": "In %1",
   "voice.tasks": {
     "one": "%1 task",
     "other": "%1 tasks"

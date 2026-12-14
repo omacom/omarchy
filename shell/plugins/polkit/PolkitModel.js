@@ -28,17 +28,6 @@ function promptProgram(message) {
   return match ? match[1] : ""
 }
 
-function isVoiceTicket(ticket) {
-  return /^omarchy-voice-[0-9a-f]{24}$/.test(ticket)
-}
-
-function voicePreview(raw) {
-  var preview
-  try { preview = JSON.parse(raw) } catch (_) { return null }
-  if (!preview || typeof preview.command !== "string" || !preview.command || preview.command.length > 4096 || typeof preview.escaped !== "boolean") return null
-  return preview
-}
-
 // pkexec's prompt cuts a command line longer than 80 bytes to its first 38
 // and last 37, so one expected whole is cut the same way to match it. This
 // counts characters, which are bytes for an ASCII command line.
@@ -117,8 +106,6 @@ if (typeof module !== "undefined") {
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
-    isVoiceTicket: isVoiceTicket,
-    voicePreview: voicePreview,
     expectedLabel: expectedLabel,
     parseRequester: parseRequester
   }

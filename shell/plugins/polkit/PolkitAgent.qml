@@ -36,10 +36,6 @@ Item {
   // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
   property var expected: null
   property string currentLabel: ""
-  property var expectedVoicePreviews: Object.create(null)
-  property var currentVoice: null
-  property bool voicePreviewAccepted: false
-  property var acceptedVoiceTickets: ({})
   // The coding agent a prompt comes from ({ mark, name, light }), whose icon
   // in the agents plugin takes the padlock's place. Looked up per prompt, and
   // the padlock waits for the answer so it doesn't flash before the mark.
@@ -97,15 +93,13 @@ Item {
   // either the caller's reason or the default authorization heading.
   function authorizationLabel(message) {
     var label = PolkitModel.singleLine(currentLabel)
-    if (currentVoice && fingerprintMode && !voicePreviewAccepted)
-      return label + " · " + I18n.t("polkit.voiceConfirmEnter")
     if (label !== "") return label
     var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
     return text !== "" ? text : I18n.t("polkit.authenticationNeeded")
   }
 
   // The command a pkexec prompt runs, shown on the second line under the heading.
-  readonly property string labelProgram: currentVoice ? currentVoice.command : PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
 
   ShellIpc {
     target: "omarchy.polkit"
@@ -113,46 +107,9 @@ Item {
       root.expected = { program: program, label: label, until: Date.now() + 60000 }
       return "ok"
     }
-    function expectVoice(ticket: string, preview: string): string {
-      return polkitAgent.isRegistered ? root.expectVoicePreview(ticket, preview) : ""
-    }
-    function takeVoiceConfirmation(ticket: string): string {
-      return root.takeAcceptedVoiceTicket(ticket)
-    }
     function unlockDrive(device: string, label: string): string {
       root.queueDrive(device, label)
       return "ok"
-    }
-  }
-
-  Timer {
-    id: voicePreviewTimeout
-    onTriggered: root.expireVoicePreviews()
-  }
-
-  function expectVoicePreview(ticket, preview) {
-    if (!PolkitModel.isVoiceTicket(ticket)) return ""
-    const parsed = PolkitModel.voicePreview(preview)
-    if (!parsed) return ""
-    // The prompt can wait behind another authentication request for the lifetime of pkexec.
-    expectedVoicePreviews["/usr/bin/true omarchy-voice-confirm " + ticket] = { ticket: ticket, command: parsed.command, escaped: parsed.escaped, until: Date.now() + 120000 }
-    expireVoicePreviews()
-    return "ok"
-  }
-
-  function expireVoicePreviews() {
-    const now = Date.now()
-    let next = Infinity
-    for (const commandLine in expectedVoicePreviews) {
-      const until = expectedVoicePreviews[commandLine].until
-      if (until <= now) delete expectedVoicePreviews[commandLine]
-      else next = Math.min(next, until)
-    }
-    if (next < Infinity) {
-      voicePreviewTimeout.interval = next - now
-      voicePreviewTimeout.restart()
-    } else {
-      voicePreviewTimeout.stop()
     }
   }
 
@@ -176,8 +133,6 @@ Item {
   function resetSnapshot() {
     currentMessage = ""
     currentLabel = ""
-    currentVoice = null
-    voicePreviewAccepted = false
     clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
@@ -253,22 +208,6 @@ Item {
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
-    currentVoice = null
-    voicePreviewAccepted = false
-    if (polkitAgent.flow.actionId === "org.omarchy.voice-confirm") {
-      const preview = expectedVoicePreviews[currentMessage]
-      delete expectedVoicePreviews[currentMessage]
-      expireVoicePreviews()
-      if (!preview || preview.until <= Date.now()) {
-        cancelRequest()
-        return
-      }
-      currentVoice = preview
-      currentLabel = currentVoice.escaped ? I18n.t("polkit.confirmVoiceCommandEscaped") : I18n.t("polkit.confirmVoiceCommand")
-      clearRequester()
-      Qt.callLater(refocus)
-      return
-    }
     // Each request takes the label it was expected with, or none, so one
     // arriving while the last dialog closes doesn't keep the last label. It is
     // taken here and not in syncFromFlow, which runs first: Quickshell sets the
@@ -277,32 +216,6 @@ Item {
     if (currentLabel !== "") expected = null
     findRequester()
     Qt.callLater(refocus)
-  }
-
-  function confirmVoicePreview() {
-    if (!currentVoice) return true
-    programText.forceLayout()
-    if (!dialogVisible || !programText.visible || programText.truncated || justification.y < 0) return false
-    const now = Date.now()
-    for (const ticket in acceptedVoiceTickets) {
-      if (acceptedVoiceTickets[ticket] < now) delete acceptedVoiceTickets[ticket]
-    }
-    // The voice hook waits for pkexec success before collecting this separate acknowledgement.
-    acceptedVoiceTickets[currentVoice.ticket] = now + 120000
-    voicePreviewAccepted = true
-    return true
-  }
-
-  function takeAcceptedVoiceTicket(ticket) {
-    if (!PolkitModel.isVoiceTicket(ticket)) return ""
-    const until = acceptedVoiceTickets[ticket]
-    delete acceptedVoiceTickets[ticket]
-    return until >= Date.now() ? "ok" : ""
-  }
-
-  function revokeCurrentVoiceTicket() {
-    if (currentVoice) delete acceptedVoiceTickets[currentVoice.ticket]
-    voicePreviewAccepted = false
   }
 
   // Only a pkexec prompt names the command line its process can be found by.
@@ -356,12 +269,7 @@ Item {
       return
     }
     var flow = polkitAgent.flow
-    if (!flow) return
-    if (!confirmVoicePreview()) {
-      cancelRequest()
-      return
-    }
-    if (!flow.isResponseRequired) return
+    if (!flow || !flow.isResponseRequired) return
     submitted = true
     errorFlash = false
     flow.submit(passwordInput.text)
@@ -374,7 +282,6 @@ Item {
     var hadDrive = driveDevice !== ""
     driveDevice = ""
     if (!hadDrive && polkitAgent.isActive) dismissed = true
-    revokeCurrentVoiceTicket()
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
@@ -493,7 +400,6 @@ Item {
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
-      root.revokeCurrentVoiceTicket()
       root.syncFromFlow()
       root.triggerFailureFeedback()
     }
@@ -503,7 +409,6 @@ Item {
     }
 
     function onAuthenticationRequestCancelled() {
-      root.revokeCurrentVoiceTicket()
       root.dismissPolkit()
     }
   }
@@ -567,7 +472,7 @@ Item {
             root.cancelRequest()
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (root.responseRequired || root.currentVoice) root.submitResponse()
+            if (root.responseRequired) root.submitResponse()
             event.accepted = true
           }
         }
@@ -687,7 +592,6 @@ Item {
     }
 
     Rectangle {
-      id: justification
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
@@ -735,8 +639,7 @@ Item {
           id: programText
           textFormat: Text.PlainText
           width: parent.width
-          maximumLineCount: root.currentVoice ? 8 : 1
-          wrapMode: root.currentVoice ? Text.WrapAnywhere : Text.NoWrap
+          maximumLineCount: 1
           visible: text !== ""
           text: root.labelProgram
           color: root.foreground

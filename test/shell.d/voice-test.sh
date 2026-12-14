@@ -62,7 +62,6 @@ pass "VoiceModel.js parses payloads and handles invalid input safely"
 # 2. Zero-config Python client, discovery security, barge-in, and engine tests
 PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
 import http.server
-import io
 import json
 import os
 import socket
@@ -1550,36 +1549,14 @@ for command in (
 ):
   assert not destructive.is_destructive(command), command
 
-guard_status = tmp / "voice-guard-status"
 assert destructive._display_command("rm -- 'file\tname'") == r"rm -- 'file\tname'"
 assert destructive._display_command(r"rm -- 'file\tname'") == r"rm -- 'file\\tname'"
 assert destructive._display_command("rm -- 'file\nname'") == r"rm -- 'file\nname'"
 assert destructive._display_command(r"rm -- 'file\nname'") == r"rm -- 'file\\nname'"
 assert destructive._display_command("rm -- 'ré'") == "rm -- 'ré'"
 assert destructive._display_command("rm -- 're\u0301'") == r"rm -- 're\u0301'"
-approval_command = "rm -- scratch"
-hook_input = json.dumps({"tool_input": {"command": approval_command}})
-def cancel_preview(argv, **kwargs):
-  assert all(approval_command not in arg for arg in argv), argv
-  if argv[0] == "omarchy-shell":
-    assert argv[1:4] == ["--stdin", "omarchy.polkit", "expectVoice"], argv
-    assert json.loads(kwargs["input"]) == {"command": approval_command, "escaped": False}
-    return subprocess.CompletedProcess(argv, 0, stdout="ok\n")
-  assert argv[:4] == ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", "omarchy-voice-confirm"], argv
-  return subprocess.CompletedProcess(argv, 126)
-
-with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive.subprocess, "run", side_effect=cancel_preview):
-  assert destructive._hook(guard_status) == 2
-  assert guard_status.read_text() == destructive.CANCELLED
-with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive, "_confirm") as confirm:
-  assert destructive._hook(guard_status) == 2
-  confirm.assert_not_called()
-with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive, "_confirm", return_value=""):
-  assert destructive._hook(tmp / "voice-approved-status") == 0
-with patch("sys.stdin", io.StringIO("{}")):
-  invalid_status = tmp / "voice-invalid-status"
-  assert destructive._hook(invalid_status) == 2
-  assert invalid_status.read_text() == destructive.UNAVAILABLE
+assert destructive._display_command("rm -- 'a\u2800b'") == r"rm -- 'a\u2800b'"
+assert destructive._display_command("rm -- 'a\u202eb'") == r"rm -- 'a\u202eb'"
 
 # --- Voice confirmation config selects CLI permissions without changing remote answers or cwd ---
 agent_bin = tmp / "agent-bin"
@@ -1587,22 +1564,21 @@ agent_bin.mkdir()
 codex_args_file = tmp / "codex-args.json"
 (agent_bin / "codex").write_text(
   f"""#!/usr/bin/env python3
-import json, os, shlex, subprocess, sys
+import json, os, sys
 args = sys.argv[1:]
 open({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': args, 'cwd': os.getcwd()}}))
 if '--settings' in args:
-  settings = json.loads(args[args.index('--settings') + 1])
-  if os.environ.get('VOICE_TEST_DISABLE_HOOKS'):
-    assert not sys.stdin.read(), 'voice sent a request without a startup hook'
+  init = json.loads(sys.stdin.readline())
+  supported = not os.environ.get('VOICE_TEST_DISABLE_HOOKS')
+  print(json.dumps(dict(type='control_response', response=dict(
+    request_id=init['request_id'], subtype='success',
+    response=dict(hooks_applied=supported, hook_on_failure_supported=True),
+  ))), flush=True)
+  if not supported:
+    assert not sys.stdin.read(), 'voice sent a request without a registered hook'
     sys.exit(0)
-  start = settings['hooks']['SessionStart'][0]['hooks'][0]
-  subprocess.run(shlex.split(start['command']), check=True)
   request = json.loads(sys.stdin.readline())
   assert request['type'] == 'user' and 'review this repo' in request['message']['content']
-  hook = settings['hooks']['PreToolUse'][0]['hooks'][0]
-  if not os.environ.get('VOICE_TEST_ALLOW_HOOK'):
-    result = subprocess.run(shlex.split(hook['command']), input="{{}}", text=True, capture_output=True)
-    assert result.returncode == 2, result
   print(json.dumps(dict(type='result', subtype='success', result='ok')))
 else:
   print('ok')
@@ -1629,11 +1605,7 @@ try:
       return rec["argv"]
 
     assert load_confirm_destructive_actions()
-    claude_args = agent_args("claude", reply=destructive.UNAVAILABLE)
-    settings = json.loads(claude_args[claude_args.index("--settings") + 1])
-    assert settings["hooks"]["PreToolUse"][0]["matcher"] == "Bash"
-    with patch.dict(os.environ, {"VOICE_TEST_ALLOW_HOOK": "1"}):
-      agent_args("claude")
+    assert "--permission-prompt-tool" in agent_args("claude")
     with patch.dict(os.environ, {"VOICE_TEST_DISABLE_HOOKS": "1"}):
       agent_args("claude", reply=destructive.UNAVAILABLE)
     codex_args = agent_args("codex")

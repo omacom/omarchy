@@ -230,7 +230,91 @@ Item {
   }
 
   function close() {
+    finishConfirmation("c")
     applyState("")
+  }
+
+  property Socket confirmation: null
+
+  function finishConfirmation(decision) {
+    var client = root.confirmation
+    if (!client) return
+    root.confirmation = null
+    client.write(decision)
+    client.flush()
+    client.connected = false
+  }
+
+  // A connection carries one preview and receives only its own decision.
+  // Shell IPC can dismiss the dialog through close(), but cannot approve it.
+  SocketServer {
+    path: root.shell && root.runtimeDir !== ""
+      ? root.runtimeDir + "/omarchy-voice-confirm-"
+        + Qt.md5(root.shell.omarchyPath + "/shell\n" + Quickshell.env("WAYLAND_DISPLAY")).slice(0, 16) + ".sock"
+      : ""
+    active: path !== ""
+
+    handler: Socket {
+      id: client
+      property string command: ""
+      property string directory: ""
+      property bool escaped: false
+
+      onConnectedChanged: {
+        if (!connected && root.confirmation === client) root.confirmation = null
+      }
+
+      parser: SplitParser {
+        onRead: function(data) {
+          if (root.confirmation || !root.shell || root.shell.sessionLocked || data.length > 16384) {
+            client.connected = false
+            return
+          }
+          try {
+            const preview = JSON.parse(data)
+            if (typeof preview.command !== "string" || !preview.command.trim()
+                || typeof preview.directory !== "string" || !preview.directory
+                || preview.command.length + preview.directory.length > 4096 || typeof preview.escaped !== "boolean") {
+              client.connected = false
+              return
+            }
+            client.command = preview.command
+            client.directory = preview.directory
+            client.escaped = preview.escaped
+            confirmationDialog.selectedIndex = 0
+            root.confirmation = client
+          } catch (_) {
+            client.connected = false
+          }
+        }
+      }
+    }
+  }
+
+  OverlayWindow {
+    id: confirmationWindow
+    shown: root.confirmation !== null
+    WlrLayershell.namespace: "omarchy-voice-confirm"
+
+    ConfirmDialog {
+      id: confirmationDialog
+      anchors.fill: parent
+      opened: confirmationWindow.contentRevealed && root.confirmation !== null
+      focus: true
+      scrollable: true
+      selectOnHover: false
+      message: root.confirmation
+        ? (root.confirmation.escaped ? Commons.I18n.t("voice.confirmCommandEscaped") : Commons.I18n.t("voice.confirmCommand"))
+          + "\n" + Commons.I18n.t("voice.confirmDirectory").arg(root.confirmation.directory)
+          + "\n\n" + root.confirmation.command
+        : ""
+      onOpenedChanged: if (opened) forceActiveFocus()
+      Keys.onPressed: function(event) {
+        event.accepted = event.isAutoRepeat || confirmationDialog.handleKey(event)
+      }
+      onCanceled: root.finishConfirmation("c")
+      onConfirmed: root.finishConfirmation("a")
+    }
   }
 
   // Stop active or starting voice capture immediately when the desktop locks so

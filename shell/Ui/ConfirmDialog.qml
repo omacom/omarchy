@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as Controls
 import qs.Commons
 import qs.Commons as Commons
 
@@ -10,6 +11,8 @@ Item {
   property string cancelText: Commons.I18n.t("common.cancel")
   property string confirmText: Commons.I18n.t("common.confirm")
   property int selectedIndex: 1
+  property bool scrollable: false
+  property bool selectOnHover: true
   property color background: Commons.Color.background
   property color foreground: Commons.Color.foreground
   property color scrim: Util.alpha(Commons.Color.background, 0.7)
@@ -24,6 +27,11 @@ Item {
   function handleKey(event) {
     if (!root.opened) return false
 
+    if (root.scrollable && (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown)) {
+      var offset = event.key === Qt.Key_PageUp ? -messageView.height : messageView.height
+      messageView.contentY = Math.max(0, Math.min(messageView.contentY + offset, messageView.contentHeight - messageView.height))
+      return true
+    }
     if (event.key === Qt.Key_Escape) {
       root.canceled()
       return true
@@ -49,10 +57,13 @@ Item {
 
     BorderSurface {
       id: card
-      width: Math.min(parent.width - Style.space(32), Style.space(370))
+      width: Math.min(parent.width - Style.space(32), Style.space(root.scrollable ? 660 : 370))
       // Grows with the wrapped message so narrow hosts (like the menu card)
       // don't squeeze the text into the buttons.
-      height: card.contentTopInset + card.contentBottomInset + messageText.implicitHeight + Style.space(20) + Style.space(34)
+      readonly property real chromeHeight: card.contentTopInset + card.contentBottomInset + Style.space(54)
+      height: root.scrollable
+        ? Math.min(parent.height - Style.space(32), chromeHeight + messageText.implicitHeight)
+        : chromeHeight + messageText.implicitHeight
       anchors.centerIn: parent
       color: root.background
       borderSpec: Border.flat(root.selectedText, Style.normalBorderWidth)
@@ -68,20 +79,37 @@ Item {
         anchors.bottomMargin: card.contentBottomInset
         anchors.leftMargin: card.contentLeftInset
 
-        Text {
-          id: messageText
-          textFormat: Text.PlainText
+        Flickable {
+          id: messageView
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.top: parent.top
-          text: root.message
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.title
-          wrapMode: Text.WordWrap
+          anchors.bottom: buttons.top
+          anchors.bottomMargin: Style.space(20)
+          clip: root.scrollable
+          interactive: root.scrollable && contentHeight > height
+          boundsBehavior: Flickable.StopAtBounds
+          contentHeight: messageText.implicitHeight
+          onVisibleChanged: if (visible) contentY = 0
+
+          Text {
+            id: messageText
+            width: messageView.width
+            textFormat: Text.PlainText
+            text: root.message
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.title
+            wrapMode: root.scrollable ? Text.Wrap : Text.WordWrap
+          }
+          WheelScroll { enabled: messageView.interactive; flickable: messageView }
+          Controls.ScrollBar.vertical: Controls.ScrollBar {
+            policy: messageView.interactive ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+          }
         }
 
         Row {
+          id: buttons
           anchors.right: parent.right
           anchors.bottom: parent.bottom
           spacing: Style.space(10)
@@ -119,7 +147,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onEntered: root.selectedIndex = index
+                onEntered: if (root.selectOnHover) root.selectedIndex = index
                 onClicked: {
                   if (index === 0) root.canceled()
                   else root.confirmed()

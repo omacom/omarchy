@@ -11,11 +11,9 @@ import math
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -1390,23 +1388,74 @@ def _default_agent_cwd() -> Path:
   return Path.home()
 
 
-def _send_guarded_prompt(
-  proc: subprocess.Popen, prompt: str, ready: Path, cancel_check: Callable[[], bool] | None,
-) -> bool:
-  # Wait for the startup hook before Claude gets a request it could act on.
-  deadline = time.monotonic() + 5
-  while not ready.is_file():
-    if proc.poll() is not None or time.monotonic() >= deadline or (cancel_check and cancel_check()):
-      return False
-    time.sleep(0.02)
-  if cancel_check and cancel_check():
-    return False
+def _guarded_claude_reply(proc: subprocess.Popen, prompt: str, cancelled: Callable[[], bool]) -> str:
+  # Claude's Agent SDK uses the CLI's private stdin/stdout to register hooks and answer prompts.
+  assert proc.stdin is not None and proc.stdout is not None
+
+  def send(message: dict) -> None:
+    proc.stdin.write(json.dumps(message) + "\n")
+
   try:
-    with proc.stdin as stream:
-      stream.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
-  except BrokenPipeError:
-    return False
-  return True
+    send({"type": "control_request", "request_id": "voice-init", "request": {
+      "subtype": "initialize", "hooks": {"PreToolUse": [
+        {"matcher": "Bash", "hookCallbackIds": ["voice-bash"], "onFailure": "block"},
+      ]},
+    }})
+    initialized = False
+    pending = {}
+    for line in proc.stdout:
+      if cancelled():
+        break
+      event = json.loads(line)
+      if not isinstance(event, dict):
+        continue
+      if not initialized:
+        if event.get("type") != "control_response":
+          continue
+        init = event["response"]
+        value = init.get("response", {})
+        if init.get("request_id") != "voice-init" or init.get("subtype") != "success":
+          break
+        if not (value.get("hooks_applied") and value.get("hook_on_failure_supported")):
+          break
+        send({"type": "user", "message": {"role": "user", "content": prompt}})
+        initialized = True
+      elif event.get("type") == "control_request":
+        request = event["request"]
+        tool_use_id = request.get("tool_use_id")
+        reason = ""
+        if request.get("subtype") == "hook_callback" and request.get("callback_id") == "voice-bash":
+          hook_input = request["input"]
+          command = hook_input["tool_input"]["command"]
+          output = {}
+          if destructive.is_destructive(command):
+            pending[tool_use_id] = hook_input["cwd"]
+            output = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask"}}
+        else:
+          output = {"behavior": "deny", "message": "Permission is unavailable in this Voice turn."}
+          if (request.get("subtype") == "can_use_tool" and request.get("tool_name") == "Bash"
+              and tool_use_id in pending):
+            # The permission host receives the final input after PreToolUse rewriting.
+            tool_input = request["input"]
+            directory = pending.pop(tool_use_id)
+            reason = destructive.confirm(tool_input["command"], directory, lambda: cancelled() or proc.poll() is not None)
+            if not reason:
+              approved_input = {key: tool_input[key] for key in ("command", "description", "timeout") if key in tool_input}
+              output = {"behavior": "allow", "updatedInput": approved_input}
+            else:
+              output["message"] = reason
+        send({"type": "control_response", "response": {
+          "subtype": "success", "request_id": event["request_id"], "response": output,
+        }})
+        if reason:
+          return reason
+      elif event.get("type") == "result":
+        if event.get("subtype") == "success" and isinstance(event.get("result"), str):
+          return event["result"]
+        break
+  except (OSError, ValueError, AttributeError, KeyError, TypeError, RecursionError):
+    pass
+  return destructive.UNAVAILABLE
 
 
 class DefaultAgentBrain:
@@ -1425,22 +1474,16 @@ class DefaultAgentBrain:
     self.confirm_destructive_actions = confirm_destructive_actions
     self.name = f"agent:{agent_id}"
 
-  def _build_command(self, prompt: str, temp_img: Path | None, guard_status: Path | None) -> list[str] | None:
+  def _build_command(self, prompt: str, temp_img: Path | None, guarded: bool) -> list[str] | None:
     if self.agent_id == "claude" and shutil.which("claude"):
       if self.allow_desktop_actions:
         cmd = ["claude", "--permission-mode", "auto", "-p"]
-        if guard_status is None:
-          return [*cmd, prompt, "--output-format", "text"]
-        hook = [sys.executable, destructive.__file__]
-        settings = {"hooks": {
-          "SessionStart": [{"matcher": "startup", "hooks": [
-            {"type": "command", "command": shlex.join([*hook, "--ready", str(guard_status.with_suffix(".ready"))])},
-          ]}],
-          "PreToolUse": [{"matcher": "Bash", "hooks": [
-            {"type": "command", "command": shlex.join([*hook, str(guard_status)]), "timeout": 150, "onFailure": "block"},
-          ]}],
-        }}
-        return [*cmd, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--settings", json.dumps(settings)]
+        if guarded:
+          return [
+            *cmd, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--permission-prompt-tool", "stdio", "--settings", '{"disableAllHooks":true}',
+          ]
+        return [*cmd, prompt, "--output-format", "text"]
       return [
         "claude",
         "--permission-mode",
@@ -1474,14 +1517,12 @@ class DefaultAgentBrain:
     image_jpeg: bytes | None = None,
   ) -> Iterator[str]:
     with ExitStack() as cleanup:
-      guard_status = None
+      guarded = self.agent_id == "claude" and self.allow_desktop_actions and self.confirm_destructive_actions
       sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
-      if self.allow_desktop_actions and self.confirm_destructive_actions:
-        if self.agent_id == "claude":
-          guard_status = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="omarchy-voice-confirm-"))) / "status"
-          sys_prompt = AGENT_SYSTEM_PROMPT + " If a tool refuses a command, report it without trying another way."
-        elif self.agent_id == "codex":
-          sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
+      if guarded:
+        sys_prompt += " If a tool refuses a command, report it without trying another way."
+      if self.agent_id == "codex" and self.allow_desktop_actions and self.confirm_destructive_actions:
+        sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
       lines = [sys_prompt, ""]
       for turn in history[-6:]:
         role = "User" if turn.get("role") == "user" else "Assistant"
@@ -1497,22 +1538,22 @@ class DefaultAgentBrain:
       lines.append(f"User: {user_text}")
 
       prompt = "\n".join(lines)
-      cmd = self._build_command(prompt, temp_img, guard_status)
+      cmd = self._build_command(prompt, temp_img, guarded)
       if cmd is None:
         if self.agent_id not in VOICE_AGENTS:
           yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
         else:
           yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
         return
-      yield from self._stream_command(cmd, cancel_check, guard_status, prompt)
+      yield from self._stream_command(cmd, cancel_check, guarded, prompt)
 
   def _stream_command(
-    self, cmd: list[str], cancel_check: Callable[[], bool] | None, guard_status: Path | None, prompt: str,
+    self, cmd: list[str], cancel_check: Callable[[], bool] | None, guarded: bool, prompt: str,
   ) -> Iterator[str]:
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
     proc = subprocess.Popen(
       cmd,
-      stdin=subprocess.PIPE if guard_status is not None else subprocess.DEVNULL,
+      stdin=subprocess.PIPE if guarded else subprocess.DEVNULL,
       stdout=subprocess.PIPE,
       stderr=subprocess.DEVNULL,
       text=True,
@@ -1541,37 +1582,20 @@ class DefaultAgentBrain:
           done_ev.wait(timeout=0.15)
       threading.Thread(target=_cancel_watchdog, daemon=True).start()
     yielded_any = False
-    guard_reply = ""
+    guard_reply = None
     try:
-      if guard_status is not None and not _send_guarded_prompt(proc, prompt, guard_status.with_suffix(".ready"), cancel_check):
-        if not (cancel_check and cancel_check()):
-          yield destructive.UNAVAILABLE
-        return
-      for line in proc.stdout:
-        if cancel_check and cancel_check():
-          _kill_proc_group(signal.SIGTERM)
-          break
-        if guard_status is not None and guard_status.exists():
-          guard_reply = guard_status.read_text(encoding="utf-8")
-          if guard_reply:
+      if guarded:
+        guard_reply = _guarded_claude_reply(proc, prompt, cancel_check or (lambda: False))
+      else:
+        for line in proc.stdout:
+          if cancel_check and cancel_check():
+            _kill_proc_group(signal.SIGTERM)
             break
-        if guard_status is not None:
-          try:
-            event = json.loads(line)
-          except json.JSONDecodeError:
-            continue
-          if not isinstance(event, dict) or event.get("type") != "result" or event.get("subtype") != "success":
-            continue
-          line = event.get("result") or ""
-          if not isinstance(line, str):
-            continue
-        if line.strip():
-          yielded_any = True
-        yield line
+          if line.strip():
+            yielded_any = True
+          yield line
     finally:
       done_ev.set()
-      if proc.stdin is not None:
-        proc.stdin.close()
       if proc.poll() is None:
         _kill_proc_group(signal.SIGTERM)
         try:
@@ -1579,11 +1603,11 @@ class DefaultAgentBrain:
         except subprocess.TimeoutExpired:
           _kill_proc_group(signal.SIGKILL)
           proc.wait(timeout=0.5)
+      if proc.stdin is not None:
+        proc.stdin.close()
     if cancel_check and cancel_check():
       return
-    if guard_status is not None and guard_status.exists():
-      guard_reply = guard_status.read_text(encoding="utf-8")
-    if guard_reply:
+    if guard_reply is not None:
       yield guard_reply
       return
     if not yielded_any and proc.returncode:

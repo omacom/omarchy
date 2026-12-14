@@ -1,15 +1,15 @@
 """Confirmation hook for destructive commands in local Claude voice turns."""
 
-import fcntl
+import hashlib
 import json
 import os
-from pathlib import Path
 import re
-import secrets
+import select
 import shlex
-import subprocess
-import sys
+import socket
+import time
 import unicodedata
+from collections.abc import Callable
 
 
 CANCELLED = "I cancelled the command."
@@ -235,75 +235,46 @@ def _display_command(command: str) -> str:
   for char in command:
     if char == "\\":
       display.append("\\\\")
-    elif char.isprintable() and unicodedata.category(char) not in {"Mn", "Me"}:
+    elif (
+      char.isprintable() and not unicodedata.category(char).startswith("M")
+      and unicodedata.bidirectional(char) not in {"R", "AL", "AN"}
+      and char not in "\u115f\u1160\u2800\u3164\uffa0"
+    ):
       display.append(char)
     else:
       display.append(ascii(char)[1:-1])
   return "".join(display)
 
 
-def _confirm(command: str) -> str:
+def confirm(command: str, directory: str, cancelled: Callable[[], bool]) -> str:
   display = _display_command(command)
-  if not display.strip() or len(display) > 2048:
+  working_dir = _display_command(directory)
+  runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+  omarchy_path = os.environ.get("OMARCHY_PATH")
+  display_name = os.environ.get("WAYLAND_DISPLAY")
+  if (cancelled() or not (runtime_dir and omarchy_path and display_name and display.strip() and working_dir)
+      or len(display) + len(working_dir) > 2048):
     return UNAVAILABLE
 
-  ticket = "omarchy-voice-" + secrets.token_hex(12)
-
-  def shell_reply(method: str, preview: str | None = None) -> str:
-    argv = ["omarchy-shell"]
-    if preview is not None:
-      argv.append("--stdin")
-    return subprocess.run(
-      [*argv, "omarchy.polkit", method, ticket], input=preview or "",
-      capture_output=True, text=True, check=True, timeout=2,
-    ).stdout.strip()
-
+  instance = hashlib.md5(f"{omarchy_path}/shell\n{display_name}".encode(), usedforsecurity=False).hexdigest()[:16]
+  path = f"{runtime_dir}/omarchy-voice-confirm-{instance}.sock"
+  preview = json.dumps({
+    "command": display, "directory": working_dir, "escaped": (display, working_dir) != (command, directory),
+  }, ensure_ascii=False)
   try:
-    # Keep even a multi-line preview in one IPC field and out of process arguments.
-    preview = {"command": display, "escaped": command != display}
-    if shell_reply("expectVoice", json.dumps(preview, ensure_ascii=False) + "\n") != "ok":
-      return UNAVAILABLE
-    result = subprocess.run(
-      ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", "omarchy-voice-confirm", ticket],
-      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
-    )
-    if result.returncode == 0 and shell_reply("takeVoiceConfirmation") == "ok":
-      return ""
-  except (OSError, ValueError, subprocess.SubprocessError):
-    return UNAVAILABLE
-  return CANCELLED if result.returncode == 126 else UNAVAILABLE
-
-
-def _hook(status_path: Path | None) -> int:
-  reason = UNAVAILABLE
-  try:
-    if status_path is not None:
-      with status_path.open("a+", encoding="utf-8") as status:
-        # Keep a cancellation latched for the other Bash calls in this turn.
-        fcntl.flock(status, fcntl.LOCK_EX)
-        status.seek(0)
-        reason = status.read()
-        if not reason:
-          try:
-            command = json.load(sys.stdin)["tool_input"]["command"]
-            if not isinstance(command, str):
-              raise TypeError("Bash hook command is not text")
-            if is_destructive(command):
-              reason = _confirm(command)
-          except (ValueError, KeyError, TypeError, RecursionError):
-            reason = UNAVAILABLE
-          if reason:
-            status.write(reason)
-  except OSError:
-    reason = UNAVAILABLE
-  if reason:
-    print(f"{reason} Do not retry this action in this turn.", file=sys.stderr)
-    return 2
-  return 0
-
-
-if __name__ == "__main__":
-  if len(sys.argv) == 3 and sys.argv[1] == "--ready":
-    Path(sys.argv[2]).touch()
-  else:
-    sys.exit(_hook(Path(sys.argv[1]) if len(sys.argv) == 2 else None))
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+      conn.settimeout(2)
+      conn.connect(path)
+      conn.sendall((preview + "\n").encode())
+      deadline = time.monotonic() + 120
+      while not cancelled() and time.monotonic() < deadline:
+        readable, _, _ = select.select([conn], [], [], 0.15)
+        if readable and not cancelled():
+          return {b"a": "", b"c": CANCELLED}.get(conn.recv(1), UNAVAILABLE)
+      # A second frame asks the shell to close our connection before we exit.
+      conn.settimeout(0.15)
+      conn.sendall(b"cancel\n")
+      conn.recv(1)
+  except (OSError, ValueError):
+    pass
+  return UNAVAILABLE
