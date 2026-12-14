@@ -18,14 +18,12 @@ win_file=""
 reopen_profile=""
 paused_exit_node=0
 paused_corp_dns=0
-paused_tailscale=0
 paused_profile_id=""
 tailscale_status=""
 
 # An exit node routes the portal's sign-in page into a tunnel the portal is
 # still blocking. MagicDNS (CorpDNS) routes DNS into tailscale0 (~.), blocking
-# resolution of ping.omacom.io. On CGNAT (100.64.0.0/10) portals such as
-# Boingo, Tailscale's Linux ts-input rule drops portal replies until paused.
+# resolution of ping.omacom.io until temporarily paused.
 read_tailscale_status() {
   if omarchy-cmd-present tailscale; then
     tailscale_status=$(tailscale status --json 2>/dev/null || true)
@@ -52,34 +50,6 @@ corp_dns_active() {
   jq -e '.CorpDNS == true' <<<"$prefs" >/dev/null 2>&1
 }
 
-# Only check connected Wi-Fi/Ethernet interfaces and only their IP, gateway,
-# and DHCP DNS fields so unrelated VPN/container/NTP addresses never match.
-cgnat_lease_active() {
-  local dev type state line val
-  local cgnat_re='(^|[^0-9])100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+([^0-9]|$)'
-
-  while IFS=: read -r dev type state; do
-    [[ $state == "connected" && ( $type == "wifi" || $type == "ethernet" ) ]] || continue
-    while IFS= read -r line; do
-      case "$line" in
-      IP4.ADDRESS*:* | IP4.GATEWAY:*)
-        val=${line#*:}
-        ;;
-      DHCP4.OPTION*:domain_name_servers\ =\ *)
-        val=${line#* = }
-        ;;
-      *)
-        continue
-        ;;
-      esac
-      if [[ $val =~ $cgnat_re ]]; then
-        return 0
-      fi
-    done < <(LC_ALL=C timeout 5 nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,DHCP4.OPTION device show "$dev" 2>/dev/null || true)
-  done < <(LC_ALL=C timeout 5 nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null || true)
-  return 1
-}
-
 set_exit_node_enabled() {
   curl -fsS --unix-socket "$tailscale_socket" -X POST \
     "http://local-tailscaled.sock/localapi/v0/set-use-exit-node-enabled?enabled=$1" >/dev/null
@@ -91,24 +61,9 @@ patch_tailscale_prefs() {
     "http://local-tailscaled.sock/localapi/v0/prefs" >/dev/null
 }
 
-same_tailscale_profile() {
-  [[ -z $paused_profile_id ]] && return 0
-  local current=""
-  current=$(tailscale_current_profile_id 2>/dev/null) || return 1
-  [[ $current == "$paused_profile_id" ]]
-}
-
 pause_tailscale() {
   read_tailscale_status
   [[ -n $tailscale_status ]] || return 0
-
-  if tailscale_running && cgnat_lease_active; then
-    paused_profile_id=$(tailscale_current_profile_id 2>/dev/null || true)
-    if patch_tailscale_prefs '{"WantRunning":false,"WantRunningSet":true}'; then
-      paused_tailscale=1
-    fi
-    return 0
-  fi
 
   if exit_node_active && set_exit_node_enabled false; then
     paused_exit_node=1
@@ -116,9 +71,10 @@ pause_tailscale() {
   fi
 
   if tailscale_running && corp_dns_active; then
-    paused_profile_id=$(tailscale_current_profile_id 2>/dev/null || true)
-    if patch_tailscale_prefs '{"CorpDNS":false,"CorpDNSSet":true}'; then
-      paused_corp_dns=1
+    if paused_profile_id=$(tailscale_current_profile_id 2>/dev/null) && [[ -n $paused_profile_id ]]; then
+      if patch_tailscale_prefs '{"CorpDNS":false,"CorpDNSSet":true}'; then
+        paused_corp_dns=1
+      fi
     fi
   fi
 }
@@ -129,7 +85,10 @@ cleanup() {
 
   if (( paused_corp_dns )); then
     paused_corp_dns=0
-    if same_tailscale_profile; then
+    local current_profile=""
+    if ! current_profile=$(tailscale_current_profile_id 2>/dev/null) || [[ -z $current_profile ]]; then
+      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&-
+    elif [[ $current_profile == "$paused_profile_id" ]]; then
       if ! patch_tailscale_prefs '{"CorpDNS":true,"CorpDNSSet":true}'; then
         omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&-
       fi
@@ -145,22 +104,11 @@ cleanup() {
     fi
   fi
 
-  if (( paused_tailscale )); then
-    paused_tailscale=0
-    if same_tailscale_profile; then
-      if ! patch_tailscale_prefs '{"WantRunning":true,"WantRunningSet":true}'; then
-        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.connectionRestoreFailed)" "$(omarchy-i18n tailscale.connectionRestoreHint)" 7>&- 8>&- 9>&-
-      fi
-    fi
-  fi
-
   if [[ -n $portal_profile && -d $portal_profile ]]; then
-    if (( launcher )); then
-      for (( i = 0; i < 20; i++ )); do
-        kill -0 "$launcher" 2>/dev/null || break
-        sleep 0.1
-      done
-    fi
+    for (( i = 0; i < 20; i++ )); do
+      pgrep -f -- "--user-data-dir=$portal_profile" >/dev/null 2>&1 || break
+      sleep 0.1
+    done
     # Never delete a profile directory while a browser process still holds it open.
     if ! pgrep -f -- "--user-data-dir=$portal_profile" >/dev/null 2>&1; then
       rm -rf "$portal_profile"
@@ -263,7 +211,7 @@ close_portal_window() {
     for entry in "$session_dir/windows"/*; do
       [[ -f $entry ]] || continue
       IFS= read -r win_pid <"$entry" || true
-      [[ $win_pid =~ ^[0-9]+$ && $win_pid -gt 0 ]] && pids+=("$win_pid")
+      [[ $win_pid =~ ^[0-9]+$ ]] && (( win_pid > 0 )) && pids+=("$win_pid")
     done
   fi
 
@@ -353,7 +301,7 @@ if flock -n 9; then
     close_portal_window
   fi
 else
-  IFS= read -r session_dir <"$session_file" || true
+  IFS= read -r session_dir <"$session_file" 2>/dev/null || true
   if [[ -n $session_dir && -d $session_dir ]]; then
     mkdir -p "$session_dir/windows"
     win_file="$session_dir/windows/$$"

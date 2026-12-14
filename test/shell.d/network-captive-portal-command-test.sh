@@ -13,6 +13,12 @@ stub() {
 }
 stub tailscale 'printf "%s\n" "$TEST_TAILSCALE_STATUS"'
 stub curl 'if [[ $* == *"/localapi/v0/profiles/current"* ]]; then
+  if [[ -n ${TEST_PROFILE_FAIL_AFTER:-} ]]; then
+    pcount=$(( $(cat "$TEST_PROFILE_COUNT" 2>/dev/null || echo 0) + 1 ))
+    echo "$pcount" > "$TEST_PROFILE_COUNT"
+    if (( pcount > TEST_PROFILE_FAIL_AFTER )); then exit 1; fi
+  fi
+  if [[ -n ${TEST_PROFILE_STATUS:-} ]]; then exit "$TEST_PROFILE_STATUS"; fi
   printf "{\"ID\":\"%s\"}\n" "${TEST_PROFILE_ID:-prof-1}"
   exit 0
 fi
@@ -77,8 +83,8 @@ if [[ -n ${TEST_NMCLI_DELAY:-} ]]; then /usr/bin/sleep "$TEST_NMCLI_DELAY"; fi
 if [[ ${LC_ALL:-} != "C" ]]; then echo vollständig; elif (( count > ${TEST_NMCLI_PORTAL_CHECKS:-2} )); then echo full; else echo portal; fi'
 
 run_portal() {
-  rm -f "$stage/log" "$stage/webapp" "$stage/count" "$stage/closed" "$stage/looks"
-  TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage" \
+  rm -f "$stage/log" "$stage/webapp" "$stage/count" "$stage/closed" "$stage/looks" "$stage/pcount"
+  TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" TEST_PROFILE_COUNT="$stage/pcount" XDG_RUNTIME_DIR="$stage" \
     TEST_TAILSCALE_STATUS="$1" TEST_CURL_STATUS="${2:-0}" LC_ALL=C.UTF-8 \
     OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt"
 }
@@ -164,47 +170,20 @@ TEST_PROF_CALLS="$stage/prof_calls" ORIG_CURL="$stage/bin/curl" \
 ! grep -qF '"CorpDNS":true' "$stage/log" || fail "does not overwrite a different Tailscale profile on cleanup" "$(<"$stage/log")"
 pass "does not overwrite a different Tailscale profile on cleanup"
 
-devdir="$stage/devs"
-mkdir -p "$devdir"
-printf "IP4.ADDRESS[1]:100.64.0.10/32\n" > "$devdir/tailscale0"
-printf "IP4.ADDRESS[1]:100.64.99.2/32\n" > "$devdir/wg0"
-cat > "$devdir/wlan0" <<'DEV'
-IP4.ADDRESS[1]:192.168.77.42/24
-IP4.GATEWAY:192.168.77.1
-DHCP4.OPTION[5]:domain_name_servers = 192.168.77.1
-DHCP4.OPTION[9]:ntp_servers = 100.68.0.31
-DEV
-TEST_TAILSCALE_PREFS='{"CorpDNS":false,"WantRunning":true}' \
-  TEST_NMCLI_DEVICES="tailscale0:tun:connected
-wg0:wireguard:connected
-wlan0:wifi:connected" \
-  TEST_NMCLI_DEV_SHOW_DIR="$devdir" \
+# Profile lookup failure before pause: do not modify CorpDNS without a known profile ID.
+TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' TEST_PROFILE_STATUS=1 \
   run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-portal_opened && ! grep -q "^curl " "$stage/log" || fail "ignores tailscale0, wg0, and non-DNS DHCP options in 100.64.0.0/10" "$(<"$stage/log")"
-pass "ignores tailscale0, wg0, and non-DNS DHCP options in 100.64.0.0/10"
+! grep -q "^curl " "$stage/log" || fail "does not pause CorpDNS when profile lookup fails" "$(<"$stage/log")"
+pass "does not pause CorpDNS when profile lookup fails"
 
-cat > "$devdir/wlan0" <<'DEV'
-IP4.ADDRESS[1]:100.68.96.145/16
-IP4.GATEWAY:100.68.0.1
-DHCP4.OPTION[5]:domain_name_servers = 100.68.0.31
-DEV
-TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
-  TEST_NMCLI_DEVICES="wlan0:wifi:connected" \
-  TEST_NMCLI_DEV_SHOW_DIR="$devdir" \
+# Profile lookup failure on cleanup: notify the user instead of silently skipping restore.
+TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' TEST_PROFILE_FAIL_AFTER=1 \
   run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-portal_opened || fail "opens portal on CGNAT lease"
-assert_log_order "$stage/log" "curl $prefs {\"WantRunning\":false,\"WantRunningSet\":true}" "$close" "pauses Tailscale before closing portal on CGNAT lease"
-assert_log_order "$stage/log" "$close" "curl $prefs {\"WantRunning\":true,\"WantRunningSet\":true}" "restores Tailscale after closing portal on CGNAT lease"
-pass "pauses and restores Tailscale on a CGNAT 100.64.0.0/10 portal lease"
-
-TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
-  TEST_NMCLI_DEVICES="wlan0:wifi:connected" \
-  TEST_NMCLI_DEV_SHOW_DIR="$devdir" \
-  TEST_CURL_FAIL_ON='"WantRunning":true' \
-  run_portal '{"BackendState":"Running","ExitNodeStatus":null}'
-grep -qF "notify -g  -u critical Couldn't reconnect Tailscale Turn Tailscale back on" "$stage/log" ||
-  fail "notifies with connection-specific advice when restoring WantRunning fails" "$(<"$stage/log")"
-pass "notifies with connection-specific advice when restoring WantRunning fails"
+grep -qF "notify -g  -u critical Couldn't restore Tailscale DNS Re-enable MagicDNS in Tailscale" "$stage/log" ||
+  fail "notifies when cleanup cannot confirm the Tailscale profile" "$(<"$stage/log")"
+! grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" ||
+  fail "does not patch CorpDNS when cleanup cannot confirm the Tailscale profile" "$(<"$stage/log")"
+pass "notifies when cleanup cannot confirm the Tailscale profile"
 
 TEST_WEBAPP_NO_WAIT=1 TEST_NMCLI_DELAY=0.1 TEST_NMCLI_PORTAL_CHECKS=100000 \
   TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
@@ -292,11 +271,11 @@ wait_for_nmcli_advance "$before_close"
 
 rm -f "$stage/win3-hold"
 wait "$p1" "$p3"
-[[ $(grep -cF "curl $prefs {\"CorpDNS\":false,\"CorpDNSSet\":true}" "$stage/log") -eq 1 ]] ||
+(( $(grep -cF "curl $prefs {\"CorpDNS\":false,\"CorpDNSSet\":true}" "$stage/log") == 1 )) ||
   fail "concurrent clicks do not duplicate Tailscale pause" "$(<"$stage/log")"
 grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" ||
   fail "restores Tailscale once the last portal window closes" "$(<"$stage/log")"
-[[ $(wc -l <"$stage/webapp") -eq 3 ]] || fail "all three clicks opened a portal window" "$(<"$stage/webapp")"
+(( $(wc -l <"$stage/webapp") == 3 )) || fail "all three clicks opened a portal window" "$(<"$stage/webapp")"
 ! compgen -G "$stage/omarchy-captive-portal.*" >/dev/null || fail "cleans up session directory after all portal windows close"
 pass "keeps Tailscale paused across concurrent and repeated clicks until every portal window closes"
 
