@@ -311,6 +311,14 @@ for (const region of ['centerBegin', 'center', 'centerEnd'])
 assertDeepEqual(bar.navigationRegions('left'), ['left'], 'panel navigation in the left section stays in it')
 assertDeepEqual(bar.navigationRegions('right'), ['right'], 'panel navigation in the right section stays in it')
 
+assertEqual(bar.popoutAlign('left', 'start'), 'start', 'left-section panels align to the start edge')
+assertEqual(bar.popoutAlign('right', 'end'), 'end', 'right-section panels align to the end edge')
+assertEqual(bar.popoutAlign('tray', 'end'), 'end', 'tray-section panels follow a right-side tray to the end edge')
+assertEqual(bar.popoutAlign('tray', 'start'), 'start', 'tray-section panels follow a left-side tray to the start edge')
+assertEqual(bar.popoutAlign('tray', 'center'), '', 'centered tray-section panels keep icon anchoring')
+for (const region of ['centerBegin', 'center', 'centerEnd'])
+  assertEqual(bar.popoutAlign(region, 'end'), '', `${region} panels keep icon anchoring`)
+
 // The first and last of several widgets in the centered box grow away from
 // its middle, as centerBegin's and centerEnd's do; one alone grows both ways.
 assertDeepEqual([0, 1, 2].map(index => bar.slotEdge(3, index, 'center', 'end', 'start')), ['end', 'center', 'start'], 'the outer widgets of several grow away from the middle')

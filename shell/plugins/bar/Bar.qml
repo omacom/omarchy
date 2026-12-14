@@ -159,6 +159,14 @@ Item {
     return ""
   }
 
+  function popoutAlignOf(owner) {
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (slot && slot.activeItem === owner) return BarModel.popoutAlign(slot.region, slot.fixedEdge)
+    }
+    return ""
+  }
+
   // Reported by the open panel. Only a screen name and four numbers are kept,
   // whoever reports them; the section comes from the bar's own layout.
   function notePopoutCard(card) {
@@ -424,6 +432,7 @@ Item {
       _switchPanelFrom: function(owner, direction) { return root.switchPanelFrom(owner, direction) },
       _notePopoutCard: function(card) { root.notePopoutCard(card) },
       _popoutCardFor: function(owner) { return root.popoutCardFor(owner) },
+      _popoutAlignOf: function(owner) { return root.popoutAlignOf(owner) },
       _targetBelongsToWindow: function(target, window) { return root.targetBelongsToWindow(target, window) },
       _moduleWidgets: function(requestedId) {
         return String(requestedId || "") === String(moduleName || "")
