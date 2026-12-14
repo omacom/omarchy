@@ -34,6 +34,13 @@ end
 table.insert(kept, 1, bin_dir)
 hl.env("PATH", table.concat(kept, ":"))
 
+-- Raise Mesa's on-disk shader cache ceiling from its 1 GiB default so browsers,
+-- Electron apps, Vulkan games, and engines (DXVK/VKD3D/UE5) do not constantly
+-- evict and recompile shaders. Keep cleanup enabled and respect user overrides.
+if not os.getenv("MESA_SHADER_CACHE_MAX_SIZE") then
+  hl.env("MESA_SHADER_CACHE_MAX_SIZE", "8G")
+end
+
 -- Hardware-specific environment.
 require("default.hypr.nvidia")
 

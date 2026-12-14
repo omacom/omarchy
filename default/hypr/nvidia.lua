@@ -9,6 +9,13 @@ local nvidia_without_gsp = paths.omarchy_path .. "/bin/omarchy-hw-nvidia-without
 -- lspci reads PCI config space, which resumes a runtime-suspended GPU, and on a
 -- hybrid laptop that wake alone outlasts Hyprland's 1.5s config reload budget.
 if o.shell_succeeds(o.shell_quote(nvidia)) then
+  -- Raise NVIDIA's on-disk shader cache ceiling from its ~1 GiB default to 8 GiB
+  -- without disabling cleanup, so browsers/Electron alone do not evict Vulkan
+  -- and game shaders on every launch. Respect user overrides.
+  if not os.getenv("__GL_SHADER_DISK_CACHE_SIZE") then
+    hl.env("__GL_SHADER_DISK_CACHE_SIZE", "8589934592")
+  end
+
   -- GTK 4.16+ defaults to the Vulkan renderer, which leaves GTK4 apps
   -- (Nautilus, Loupe) as blank windows or crashing on NVIDIA machines, most
   -- reliably when GTK's Vulkan device isn't the GPU Hyprland composites on.
