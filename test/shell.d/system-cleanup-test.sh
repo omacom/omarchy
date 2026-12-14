@@ -12,6 +12,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 mock_bin="$test_tmp/bin"
 fake_home="$test_tmp/home"
 fake_pkg="$test_tmp/pacman-pkg"
+fake_db_lock="$test_tmp/db.lck"
 fake_cores="$test_tmp/coredump"
 fake_snapper_cfg="$test_tmp/snapper-root"
 fake_limine="$test_tmp/limine.conf"
@@ -40,6 +41,10 @@ printf 'npm-obj' >"$fake_home/.npm/_cacache/obj"
 printf 'trashed-file' >"$fake_home/.local/share/Trash/files/old.txt"
 printf 'trash-meta' >"$fake_home/.local/share/Trash/info/old.txt.trashinfo"
 printf 'partial-pkg' >"$fake_pkg/download-abc123/partial.pkg"
+head -c 10000 /dev/zero >"$fake_pkg/installed-1.0-1-x86_64.pkg.tar.zst"
+head -c 200 /dev/zero >"$fake_pkg/installed-1.0-1-x86_64.pkg.tar.zst.sig"
+head -c 20000 /dev/zero >"$fake_pkg/removed-1.0-1-x86_64.pkg.tar.zst"
+head -c 30000 /dev/zero >"$fake_pkg/removed-2.0-1-x86_64.pkg.tar.zst"
 printf 'core-dump' >"$fake_cores/core.app.1000.zst"
 touch "$fake_snapper_cfg"
 cat >"$fake_limine" <<'EOF'
@@ -58,10 +63,21 @@ SH
 
 cat >"$mock_bin/paccache" <<'SH'
 #!/bin/bash
-if [[ $* == *"-dk1"* ]]; then
-  echo "==> finished dry run: 10 candidates (disk space saved: 2.50 MiB)"
-elif [[ $* == *"-duk0"* ]]; then
-  echo "==> finished dry run: 2 candidates (disk space saved: 512.00 KiB)"
+if [[ ${OMARCHY_TEST_FAIL_PACCACHE:-0} == "1" ]]; then
+  echo "paccache: simulated failure" >&2
+  exit 127
+fi
+cache_dir=""
+args=("$@")
+for (( i = 0; i < ${#args[@]}; i++ )); do
+  if [[ ${args[i]} == "-c" && $((i + 1)) -lt ${#args[@]} ]]; then
+    cache_dir=${args[i + 1]}
+  fi
+done
+if [[ $* == *"-dvv"* && $* == *"-k1"* ]]; then
+  printf '==> Candidate packages:\n%s/installed-1.0-1-x86_64.pkg.tar.zst\n%s/installed-1.0-1-x86_64.pkg.tar.zst.sig\n%s/removed-1.0-1-x86_64.pkg.tar.zst\n\n==> finished dry run: 2 candidates (disk space saved: 29.49 KiB)\n' "$cache_dir" "$cache_dir" "$cache_dir"
+elif [[ $* == *"-dvv"* && $* == *"-uk0"* ]]; then
+  printf '==> Candidate packages:\n%s/removed-1.0-1-x86_64.pkg.tar.zst\n%s/removed-2.0-1-x86_64.pkg.tar.zst\n\n==> finished dry run: 2 candidates (disk space saved: 48.83 KiB)\n' "$cache_dir" "$cache_dir"
 else
   echo "paccache $*" >>"$OMARCHY_TEST_CMD_LOG"
 fi
@@ -79,6 +95,9 @@ SH
 cat >"$mock_bin/pacman" <<'SH'
 #!/bin/bash
 if [[ ${1:-} == "-Qdtq" ]]; then
+  if [[ ${OMARCHY_TEST_NO_ORPHANS:-0} == "1" ]]; then
+    exit 1
+  fi
   printf 'orphan-a\norphan-b\n'
 elif [[ ${1:-} == "-Qi" ]]; then
   printf 'Name : orphan-a\nInstalled Size : 10.00 MiB\nName : orphan-b\nInstalled Size : 5.00 MiB\n'
@@ -125,6 +144,7 @@ run_cleanup() {
     XDG_CACHE_HOME="$fake_home/.cache" \
     OMARCHY_PATH="$ROOT" \
     OMARCHY_CLEANUP_PACMAN_CACHE="$fake_pkg" \
+    OMARCHY_CLEANUP_PACMAN_DB_LOCK="$fake_db_lock" \
     OMARCHY_CLEANUP_COREDUMP_DIR="$fake_cores" \
     OMARCHY_CLEANUP_SNAPPER_CONFIG="$fake_snapper_cfg" \
     OMARCHY_CLEANUP_LIMINE_CONF="$fake_limine" \
@@ -143,12 +163,15 @@ if run_cleanup --yes nonexistent >/dev/null 2>&1; then
 fi
 pass "rejects unknown flags and categories"
 
-# 2. --json and --report are read-only and report every reclaimable category.
+# 2. --json and --report are read-only, deduplicate combined paccache candidates, and report every reclaimable category.
 : >"$cmd_log"
+dl_dir_bytes=$(LC_ALL=C du -sb "$fake_pkg/download-abc123" | awk '{print $1}')
+expected_pacman_bytes=$((10000 + 200 + 20000 + 30000 + dl_dir_bytes))
 json=$(run_cleanup --json)
 [[ $(jq -r '.snapper.configured' <<<"$json") == "true" ]] || fail "--json detects snapper config" "$json"
 [[ $(jq -r '.snapper.snapshotCount' <<<"$json") == "2" ]] || fail "--json counts limine snapshot entries" "$json"
-[[ $(jq -r '.categories[] | select(.id == "pacman") | .bytes' <<<"$json") -gt 2600000 ]] || fail "--json reports pacman cache bytes" "$json"
+[[ $(jq -r '.categories[] | select(.id == "pacman") | .bytes' <<<"$json") == "$expected_pacman_bytes" ]] ||
+  fail "--json should measure exact combined deduplicated pacman bytes ($expected_pacman_bytes)" "$json"
 [[ $(jq -r '.categories[] | select(.id == "journal") | .bytes' <<<"$json") -gt 150000000 ]] || fail "--json reports journal vacuum bytes" "$json"
 [[ $(jq -r '.categories[] | select(.id == "orphans") | .bytes' <<<"$json") -gt 15000000 ]] || fail "--json reports orphan package bytes" "$json"
 [[ ! -s $cmd_log ]] || fail "--json must not run any mutating command" "$(cat "$cmd_log")"
@@ -157,7 +180,31 @@ report=$(run_cleanup --report)
 grep -q "Reclaimable items:" <<<"$report" && grep -q "upgrade-backups" <<<"$report" && grep -q "snapshots" <<<"$report" ||
   fail "--report lists disk usage and reclaimable categories" "$report"
 [[ ! -s $cmd_log ]] || fail "--report must not run any mutating command" "$(cat "$cmd_log")"
-pass "--json and --report scan accurately without mutating anything"
+
+# Zero orphans (pacman -Qdtq exit 1 with empty output) is handled cleanly; failing paccache is not silently skipped.
+no_orphan_json=$(OMARCHY_TEST_NO_ORPHANS=1 run_cleanup --json)
+[[ $(jq -r '.categories[] | select(.id == "orphans") | .bytes' <<<"$no_orphan_json") == "0" ]] ||
+  fail "empty pacman -Qdtq exit 1 should report 0 orphan bytes" "$no_orphan_json"
+if OMARCHY_TEST_FAIL_PACCACHE=1 run_cleanup --report >/dev/null 2>&1; then
+  fail "failing required command (paccache) must not be silently skipped"
+fi
+pass "--json and --report scan accurately, deduplicate pacman candidates, and report command failures"
+
+# 2b. Active pacman transaction (db.lck) excludes download-* from estimates and refuses pacman cleanup.
+: >"$cmd_log"
+touch "$fake_db_lock"
+locked_json=$(run_cleanup --json)
+[[ $(jq -r '.categories[] | select(.id == "pacman") | .bytes' <<<"$locked_json") == "60200" ]] ||
+  fail "active pacman transaction should exclude download-* dirs from estimate" "$locked_json"
+[[ $(jq -r '.categories[] | select(.id == "pacman") | .detail' <<<"$locked_json") == *"pacman transaction in progress"* ]] ||
+  fail "active pacman transaction should be noted in pacman detail" "$locked_json"
+if run_cleanup --yes pacman >/dev/null 2>&1; then
+  fail "pacman cleanup must refuse while db.lck exists"
+fi
+[[ -d $fake_pkg/download-abc123 ]] || fail "active pacman download-* dir must be preserved while db.lck exists"
+[[ ! -s $cmd_log ]] || fail "refused pacman cleanup must not run paccache" "$(cat "$cmd_log")"
+rm -f "$fake_db_lock"
+pass "active pacman transaction (db.lck) protects download-* dirs and refuses pacman cleanup"
 
 # 3. Default --yes cleans safe categories, preserves user backups, and never touches orphans or snapshots.
 run_cleanup --yes >/dev/null
@@ -171,7 +218,7 @@ run_cleanup --yes >/dev/null
 [[ ! -e $fake_cores/core.app.1000.zst ]] || fail "coredumps should be removed"
 grep -q "^paccache -rk1 -c $fake_pkg$" "$cmd_log" && grep -q "^paccache -ruk0 -c $fake_pkg$" "$cmd_log" ||
   fail "pacman cleanup should run paccache -rk1 and -ruk0" "$(cat "$cmd_log")"
-grep -q "^journalctl --vacuum-size=100M$" "$cmd_log" || fail "journal cleanup should vacuum to 100M" "$(cat "$cmd_log")"
+grep -q "^journalctl --rotate --vacuum-size=100M$" "$cmd_log" || fail "journal cleanup should rotate and vacuum to 100M" "$(cat "$cmd_log")"
 ! grep -q "^omarchy-pkg-drop " "$cmd_log" || fail "default --yes must not remove orphan packages" "$(cat "$cmd_log")"
 ! grep -q "^snapper " "$cmd_log" || fail "default --yes must not delete snapshots" "$(cat "$cmd_log")"
 pass "default --yes cleans safe caches and upgrade backups without touching user backups, orphans, or snapshots"

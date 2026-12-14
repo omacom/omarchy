@@ -73,6 +73,12 @@ config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 cache_home="${XDG_CACHE_HOME:-$HOME/.cache}"
 pacman_cache="${OMARCHY_CLEANUP_PACMAN_CACHE:-/var/cache/pacman/pkg}"
+if [[ -n ${OMARCHY_CLEANUP_PACMAN_DB_LOCK:-} ]]; then
+  pacman_db_lock=$OMARCHY_CLEANUP_PACMAN_DB_LOCK
+else
+  pacman_db_path=$(pacman-conf DBPath) || exit $?
+  pacman_db_lock="${pacman_db_path%/}/db.lck"
+fi
 coredump_dir="${OMARCHY_CLEANUP_COREDUMP_DIR:-/var/lib/systemd/coredump}"
 snapper_config="${OMARCHY_CLEANUP_SNAPPER_CONFIG:-/etc/snapper/configs/root}"
 limine_conf="${OMARCHY_CLEANUP_LIMINE_CONF:-/boot/limine.conf}"
@@ -135,6 +141,20 @@ booted_snapshot() {
   sed -n 's#.*rootflags=[^ ]*subvol=[^ ,]*/\.snapshots/\([0-9]*\)/snapshot.*#\1#p' "$proc_cmdline" 2>/dev/null
 }
 
+pacman_db_locked() {
+  [[ -e $pacman_db_lock ]]
+}
+
+collect_paccache_candidates() {
+  local mode_flag=$1 out line
+  out=$(LC_ALL=C paccache -dvv --nocolor "$mode_flag" -c "$pacman_cache") || return $?
+  while IFS= read -r line; do
+    if [[ $line == /* && -f $line ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <<<"$out"
+}
+
 declare -A cat_bytes=()
 declare -A cat_label=(
   [pacman]="Pacman package cache (keep 1 version + aborted downloads)"
@@ -188,34 +208,41 @@ snapper_configured=false
 
 scan_all() {
   # pacman
-  local pacman_saved=0 paccache_out saved_k1=0 saved_uk0=0 dl_count=0
+  local pacman_saved=0 dl_count=0 pacman_locked=false
+  if pacman_db_locked; then
+    pacman_locked=true
+  fi
   if [[ -d $pacman_cache ]]; then
-    if omarchy-cmd-present paccache; then
-      paccache_out=$(LC_ALL=C paccache -dk1 -c "$pacman_cache" 2>/dev/null || true)
-      if [[ $paccache_out =~ disk\ space\ saved:\ ([0-9.]+)\ ([A-Za-z]+) ]]; then
-        saved_k1=$(parse_size_bytes "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+    local cand_k1 cand_uk0 cand
+    cand_k1=$(collect_paccache_candidates -k1) || return $?
+    cand_uk0=$(collect_paccache_candidates -uk0) || return $?
+    local combined_candidates=()
+    while IFS= read -r cand; do
+      if [[ -n $cand && -f $cand ]]; then
+        combined_candidates+=("$cand")
       fi
-      paccache_out=$(LC_ALL=C paccache -duk0 -c "$pacman_cache" 2>/dev/null || true)
-      if [[ $paccache_out =~ disk\ space\ saved:\ ([0-9.]+)\ ([A-Za-z]+) ]]; then
-        saved_uk0=$(parse_size_bytes "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
-      fi
-      if (( saved_uk0 > saved_k1 )); then
-        pacman_saved=$saved_uk0
-      else
-        pacman_saved=$saved_k1
-      fi
+    done < <(printf '%s\n%s\n' "$cand_k1" "$cand_uk0" | awk 'NF && !seen[$0]++')
+    if (( ${#combined_candidates[@]} > 0 )); then
+      pacman_saved=$(printf '%s\0' "${combined_candidates[@]}" | xargs -0 stat -c %s | awk '{ sum += $1 } END { printf "%.0f\n", sum }') || return $?
     fi
-    local dl_dirs=()
-    while IFS= read -r dl; do
-      [[ -n $dl ]] && dl_dirs+=("$dl")
-    done < <(find "$pacman_cache" -maxdepth 1 -mindepth 1 -type d -name 'download-*' 2>/dev/null)
-    dl_count=${#dl_dirs[@]}
-    if (( dl_count > 0 )); then
-      pacman_saved=$((pacman_saved + $(dir_bytes "${dl_dirs[@]}")))
+
+    if [[ $pacman_locked == "false" ]]; then
+      local dl_dirs=()
+      while IFS= read -r dl; do
+        if [[ -n $dl ]]; then
+          dl_dirs+=("$dl")
+        fi
+      done < <(find "$pacman_cache" -maxdepth 1 -mindepth 1 -type d -name 'download-*' 2>/dev/null)
+      dl_count=${#dl_dirs[@]}
+      if (( dl_count > 0 )); then
+        pacman_saved=$((pacman_saved + $(dir_bytes "${dl_dirs[@]}")))
+      fi
     fi
   fi
   cat_bytes[pacman]=$pacman_saved
-  if (( dl_count > 0 )); then
+  if [[ $pacman_locked == "true" ]]; then
+    cat_detail[pacman]="pacman transaction in progress ($pacman_db_lock)"
+  elif (( dl_count > 0 )); then
     cat_detail[pacman]="$dl_count aborted download dir(s)"
   else
     cat_detail[pacman]="$pacman_cache"
@@ -255,7 +282,7 @@ scan_all() {
 
   # journal
   local journal_bytes=0 journal_out journal_reclaim=0
-  journal_out=$(LC_ALL=C journalctl --disk-usage 2>/dev/null || true)
+  journal_out=$(LC_ALL=C journalctl --disk-usage) || return $?
   if [[ $journal_out =~ take\ up\ ([0-9.]+)([A-Za-z]+) ]]; then
     journal_bytes=$(parse_size_bytes "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
   fi
@@ -275,20 +302,24 @@ scan_all() {
 
   # orphans
   orphan_pkgs=()
-  local orphan_bytes=0
-  if omarchy-cmd-present pacman; then
-    while IFS= read -r pkg; do
-      [[ -n $pkg ]] && orphan_pkgs+=("$pkg")
-    done < <(pacman -Qdtq 2>/dev/null || true)
-    if (( ${#orphan_pkgs[@]} > 0 )); then
-      orphan_bytes=$(LC_ALL=C pacman -Qi "${orphan_pkgs[@]}" 2>/dev/null | awk '/^Installed Size/ {
-        v = $4; u = tolower($5); m = 1
-        if (u == "kib" || u == "kb") m = 1024
-        else if (u == "mib" || u == "mb") m = 1024 * 1024
-        else if (u == "gib" || u == "gb") m = 1024 * 1024 * 1024
-        sum += v * m
-      } END { printf "%.0f\n", sum }')
+  local orphan_bytes=0 orphan_out orphan_rc=0
+  orphan_out=$(pacman -Qdtq) || orphan_rc=$?
+  if (( orphan_rc != 0 && !(orphan_rc == 1 && ${#orphan_out} == 0) )); then
+    return "$orphan_rc"
+  fi
+  while IFS= read -r pkg; do
+    if [[ -n $pkg ]]; then
+      orphan_pkgs+=("$pkg")
     fi
+  done <<<"$orphan_out"
+  if (( ${#orphan_pkgs[@]} > 0 )); then
+    orphan_bytes=$(LC_ALL=C pacman -Qi "${orphan_pkgs[@]}" | awk '/^Installed Size/ {
+      v = $4; u = tolower($5); m = 1
+      if (u == "kib" || u == "kb") m = 1024
+      else if (u == "mib" || u == "mb") m = 1024 * 1024
+      else if (u == "gib" || u == "gb") m = 1024 * 1024 * 1024
+      sum += v * m
+    } END { printf "%.0f\n", sum }') || return $?
   fi
   cat_bytes[orphans]=${orphan_bytes:-0}
   cat_detail[orphans]="${#orphan_pkgs[@]} package(s)"
@@ -296,13 +327,13 @@ scan_all() {
   # snapshots (read-only count without prompting for sudo)
   snapshot_count=0
   snapper_configured=false
-  if [[ -f $snapper_config ]] && omarchy-cmd-present snapper; then
+  if [[ -f $snapper_config ]]; then
     snapper_configured=true
     local backend
-    backend=$(omarchy-boot-backend 2>/dev/null || echo "limine")
+    backend=$(omarchy-boot-backend) || return $?
     if [[ $backend == "systemd-boot" && -f ${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/entries ]]; then
       snapshot_count=$(awk -F'\t' '$1 ~ /^snapshot-[0-9]+$/ {c++} END {print c+0}' "${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}/entries")
-    elif [[ -r $limine_conf ]]; then
+    elif [[ $backend == "limine" && -r $limine_conf ]]; then
       snapshot_count=$(grep -cE '^[[:space:]]*///[0-9]{4}-' "$limine_conf" 2>/dev/null || true)
       snapshot_count=${snapshot_count:-0}
     fi
@@ -411,15 +442,23 @@ clean_category() {
   case $key in
   pacman)
     if [[ -d $pacman_cache ]]; then
-      if omarchy-cmd-present paccache; then
-        run_root paccache -rk1 -c "$pacman_cache" || return 1
-        run_root paccache -ruk0 -c "$pacman_cache" || return 1
+      if pacman_db_locked; then
+        echo "A pacman transaction is active ($pacman_db_lock exists); refusing to clean pacman cache." >&2
+        return 1
       fi
+      run_root paccache -rk1 -c "$pacman_cache" || return 1
+      run_root paccache -ruk0 -c "$pacman_cache" || return 1
       local dl_dirs=()
       while IFS= read -r dl; do
-        [[ -n $dl ]] && dl_dirs+=("$dl")
+        if [[ -n $dl ]]; then
+          dl_dirs+=("$dl")
+        fi
       done < <(find "$pacman_cache" -maxdepth 1 -mindepth 1 -type d -name 'download-*' 2>/dev/null)
       if (( ${#dl_dirs[@]} > 0 )); then
+        if pacman_db_locked; then
+          echo "A pacman transaction is active ($pacman_db_lock exists); refusing to remove pacman download directories." >&2
+          return 1
+        fi
         run_root rm -rf -- "${dl_dirs[@]}" || return 1
       fi
     fi
@@ -451,7 +490,7 @@ clean_category() {
     ;;
   journal)
     if (( ${cat_bytes[journal]:-0} > 0 )); then
-      run_root journalctl --vacuum-size=100M || return 1
+      run_root journalctl --rotate --vacuum-size=100M || return 1
     fi
     ;;
   dev-caches)
@@ -497,10 +536,10 @@ clean_category() {
     run_root snapper -c root delete "${ids[@]}" || return 1
 
     local backend
-    backend=$(omarchy-boot-backend 2>/dev/null || echo "limine")
-    if [[ $backend == "systemd-boot" ]] && omarchy-cmd-present omarchy-boot-sync; then
+    backend=$(omarchy-boot-backend) || return $?
+    if [[ $backend == "systemd-boot" ]]; then
       run_root omarchy-boot-sync sync || return 1
-    elif omarchy-cmd-present limine-snapper-sync; then
+    elif [[ $backend == "limine" ]]; then
       run_root limine-snapper-sync || return 1
     fi
 
@@ -511,7 +550,7 @@ clean_category() {
   esac
 }
 
-scan_all
+scan_all || exit $?
 
 if [[ $mode == "json" ]]; then
   print_json
