@@ -35,10 +35,14 @@ if [[ -d $device ]]; then
     echo 1 >"$device/reset" 2>/dev/null
     sleep 0.25
   done
-  # A device that never let go still holds the old swap, so it goes back on rather than leaving none.
+  # A device that never let go still holds the old swap, so it goes back on, ahead of the disk swapfile as
+  # 90-omarchy.conf puts it, rather than leaving none.
   if [[ $(<"$device/disksize") != 0 ]]; then
-    echo "zram0 stayed busy; keeping its old size until the next boot" >&2
-    swapon /dev/zram0
+    if swapon -p 100 --discard=pages /dev/zram0 || { udevadm settle; swapon -p 100 --discard=pages /dev/zram0; }; then
+      echo "zram0 stayed busy; keeping its old size until the next boot" >&2
+    else
+      echo "zram0 stayed busy and its old swap would not come back; there is no zram swap until the next boot" >&2
+    fi
     exit 1
   fi
 fi

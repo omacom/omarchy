@@ -33,6 +33,7 @@ SH
 cat >"$test_tmp/bin/swapon" <<'SH'
 #!/bin/bash
 echo "swapon $*" >>"$LOG"
+[[ -z ${SWAPON_FAILS:-} ]]
 SH
 chmod +x "$test_tmp"/bin/*
 
@@ -40,7 +41,7 @@ reapply() {
   rm -f "$test_tmp/state/"*; mkdir -p "$test_tmp/state"; : >"$test_tmp/log"
   PATH="$test_tmp/bin:$PATH" LOG="$test_tmp/log" STATE="$test_tmp/state" ZRAM="$test_tmp/zram0" \
     OMARCHY_ZRAM_SYSFS="$test_tmp/zram0" OMARCHY_PROC_SWAPS="$test_tmp/swaps" \
-    "$ROOT/bin/omarchy-system-zram-reapply" 2>/dev/null
+    "$ROOT/bin/omarchy-system-zram-reapply" 2>"$test_tmp/err"
 }
 
 printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 1024 100\n' >"$test_tmp/swaps"
@@ -75,9 +76,17 @@ echo 8374452224 >"$test_tmp/zram0/disksize"
 if RESET_BUSY=1000 reapply; then
   fail "a device that never empties fails"
 fi
-grep -qx "swapon /dev/zram0" "$test_tmp/log" && ! grep -q "^start" "$test_tmp/log" ||
+grep -qx "swapon -p 100 --discard=pages /dev/zram0" "$test_tmp/log" && ! grep -q "^start" "$test_tmp/log" ||
   fail "a device that never empties gets its old swap back" "$(cat "$test_tmp/log")"
 pass "a device that never empties gets its old swap back"
+
+echo 8374452224 >"$test_tmp/zram0/disksize"
+if SWAPON_FAILS=1 RESET_BUSY=1000 reapply; then
+  fail "an old swap that will not come back fails"
+fi
+[[ $(grep -c "^swapon" "$test_tmp/log") == 2 ]] || fail "an old swap that will not come back is tried twice" "$(cat "$test_tmp/log")"
+grep -q "no zram swap until the next boot" "$test_tmp/err" || fail "an old swap that will not come back says so" "$(cat "$test_tmp/err")"
+pass "an old swap that will not come back is retried, and says there is no swap"
 
 if STOP_FAILS=1 reapply; then
   fail "a swap that will not stop fails"
