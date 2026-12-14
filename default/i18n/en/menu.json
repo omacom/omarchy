@@ -811,6 +811,12 @@
   "install.tui": {
     "label": "TUI"
   },
+  "install.tui.packages": {
+    "label": "Packages"
+  },
+  "install.tui.shortcuts": {
+    "label": "Shortcut"
+  },
   "install.windows": {
     "label": "Windows"
   },
