@@ -317,8 +317,7 @@ Item {
 
     root.loadedImageRows = rows
     var nextIndex = root.indexForSelectedImage(newImages)
-    var query = root.activeFilterText !== undefined ? root.activeFilterText : root.filterText
-    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, query)
+    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.activeFilterText)
     root.neighborImagesEnabled = false
     root.imageArray = newImages
     root.imagesLoaded = true
@@ -556,8 +555,7 @@ Item {
     pendingDeleteTheme = ""
     if (!name || deleteThemeProc.running) return
     // Keep the user's place in the list once the deleted theme is gone.
-    var query = root.activeFilterText !== undefined ? root.activeFilterText : filterText
-    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, query)
+    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, root.activeFilterText)
     deleteThemeProc.command = ["omarchy-theme-remove", name]
     deleteThemeProc.running = true
   }

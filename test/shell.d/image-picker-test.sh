@@ -86,7 +86,7 @@ const imagePickerQml = fs.readFileSync(path.join(root, 'shell/plugins/image-pick
 // catch a row refresh selecting an image outside the active filter.
 const refreshHandler = imagePickerQml.match(/function loadRows\(rows, reveal\) \{[\s\S]*?\n  \}/)[0]
 const refreshRoot = {
-  filterText: 'dark',
+  activeFilterText: 'dark',
   selectedImage: '/themes/removed-dark.png',
   requestSerial: 1,
   indexForSelectedImage(images) { return picker.indexForSelectedImage(images, this.selectedImage) },
@@ -110,20 +110,12 @@ assertEqual(refreshRoot.selectedIndex, 2, 'filtered refresh preserves a selected
 refreshRoot.selectedImage = '/themes/light.png'
 refreshContext.loadRows(refreshRows, false)
 assertEqual(refreshRoot.selectedIndex, 1, 'filtered refresh moves a hidden selection to the first match')
-refreshRoot.filterText = 'missing'
+refreshRoot.activeFilterText = 'missing'
 refreshContext.loadRows(refreshRows, false)
 assertEqual(refreshRoot.selectedIndex, -1, 'filtered refresh leaves no selection when nothing matches')
-refreshRoot.filterText = ''
+refreshRoot.activeFilterText = ''
 refreshContext.loadRows(refreshRows, false)
 assertEqual(refreshRoot.selectedIndex, 0, 'unfiltered refresh retains its first-row fallback')
-// An uncommitted IME preedit populates activeFilterText while filterText is still empty.
-refreshRoot.filterText = ''
-refreshRoot.activeFilterText = 'dark'
-refreshRoot.selectedImage = '/themes/light.png'
-refreshContext.loadRows(refreshRows, false)
-assertEqual(refreshRoot.selectedIndex, 1, 'filtered refresh during IME preedit selects a visible matching theme')
-delete refreshRoot.activeFilterText
-refreshRoot.filterText = ''
 refreshContext.loadRows('', false)
 assertEqual(refreshRoot.selectedIndex, -1, 'empty refresh has no selected image')
 
@@ -218,7 +210,7 @@ function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
     deleteConfirmOpen: false,
     imageArray: [{ filePath: path }],
     selectedIndex: 0,
-    filterText: '',
+    activeFilterText: '',
     deleteThemeProc: { running: false, command: [] },
     deleteConfirm: { selectedIndex: 0 },
     ImagePickerModel: picker,
@@ -283,7 +275,7 @@ function retentionContext(paths, selected, filter) {
   const ctx = deleteContext(paths[selected], paths.map(filePath => picker.nameForPath(filePath)), true)
   ctx.imageArray = paths.map(filePath => ({ filePath }))
   ctx.selectedIndex = selected
-  ctx.filterText = filter
+  ctx.activeFilterText = filter
   ctx.deleteSelectionPath = ''
   return ctx
 }
