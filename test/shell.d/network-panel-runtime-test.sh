@@ -84,6 +84,11 @@ run_panel() {
 
 stage_panel captive-portal
 run_panel "network portal"
+# The panel launches the browser through a detached login shell, so the stub
+# can append its argv after the fixture's final timer has already quit. Wait
+# for the write instead of assuming it landed while the fixture ran.
+tries=0
+until [[ -f $stage/browser.log ]] || (( tries >= 50 )); do sleep 0.1; (( ++tries )); done
 [[ -f $stage/browser.log ]] || fail "portal action launches the browser"
 [[ $(<"$stage/browser.log") == "http://ping.omacom.io/nm-check.txt" ]] || fail "portal opens exactly one fixed HTTP URL"
 pass "network portal, recovery, disabled checks, outage, disconnect, keyboard navigation, and browser argv work in QML"
