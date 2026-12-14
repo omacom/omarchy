@@ -175,7 +175,15 @@ Item {
   // probe answers in fprintd-list's shape for both, which is why the face case
   // is recognised by its provider name rather than by a second probe.
   function noteBiometricProvider(text) {
-    var face = String(text || "").toLowerCase().indexOf("face") >= 0
+    // The synthetic enrolment row is the whole signal. A substring search for
+    // "face" would also match a header or a user name such as "scarface" in
+    // fprintd-list output, switching a fingerprint machine to a file it does
+    // not have.
+    var face = false
+    var lines = String(text || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].trim() === "- #0: face") face = true
+    }
     biometricPamConfig = face ? "omarchy-lock-face" : "omarchy-lock-fingerprint"
   }
 

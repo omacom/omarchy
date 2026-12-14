@@ -59,7 +59,7 @@ find_pam_module() {
 pam_contents() {
   local module="$1"
 
-  if [[ $module == *.so ]]; then
+  if [[ "$module" == *.so ]]; then
     cat <<PAM
 #%PAM-1.0
 auth       sufficient                  $module
@@ -76,12 +76,24 @@ PAM
 }
 
 face_command() {
-  if command -v howdy >/dev/null 2>&1; then
+  if omarchy-cmd-present howdy; then
     echo howdy
-  elif command -v chowdy >/dev/null 2>&1; then
+  elif omarchy-cmd-present chowdy; then
     echo chowdy
   else
     return 1
+  fi
+}
+
+# The PAM file is shared, but the face it enrols belongs to whoever runs the
+# command. Elevated, id -un is root and enroll would record root's face while
+# the lock screen authenticates the desktop user, so resolve the invoking
+# account from sudo instead.
+face_user() {
+  if [[ -n ${SUDO_USER:-} ]]; then
+    echo "$SUDO_USER"
+  else
+    id -un
   fi
 }
 
@@ -149,7 +161,12 @@ cmd_disable() {
 }
 
 cmd_enroll() {
-  local face module
+  local face module user
+  if (( EUID == 0 )) && [[ -z ${SUDO_USER:-} ]]; then
+    echo "Run 'omarchy security face enroll' as your desktop user, without sudo." >&2
+    exit 1
+  fi
+  user=$(face_user)
   face=$(face_command) || {
     describe_state
     exit 1
@@ -161,7 +178,7 @@ cmd_enroll() {
 
   # Enrollment is a camera-facing prompt of no fixed length, and the menu opens
   # it in a terminal presentation window for that reason.
-  as_root "$face" -U "$(id -un)" add
+  as_root "$face" -U "$user" add
   echo "Writing $face_pam_file..."
   as_root mkdir -p "$(dirname "$face_pam_file")"
   pam_contents "$module" | as_root tee "$face_pam_file" >/dev/null

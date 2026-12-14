@@ -82,6 +82,8 @@ function providerFor(probeText) {
 }
 assertEqual(providerFor(' - #0: right-index-finger'), 'omarchy-lock-fingerprint', 'a finger enrollment keeps the fingerprint PAM file')
 assertEqual(providerFor(' - #0: face'), 'omarchy-lock-face', 'a face enrollment points the conversation at the face PAM file')
+assertEqual(providerFor(' - #0: scarface'), 'omarchy-lock-fingerprint', 'a user name containing face does not select the face PAM file')
+assertEqual(providerFor('fprintd: user scarface\n - #0: right-index-finger'), 'omarchy-lock-fingerprint', 'a header containing face does not select the face PAM file')
 assertEqual(providerFor('no'), 'omarchy-lock-fingerprint', 'an unconfigured probe leaves the fingerprint default')
 // Exercise the real readlinkProc handler, Background.stillCacheEntry/stillPending,
 // and lockWallpaperRequest without stubbing the desktop helpers.

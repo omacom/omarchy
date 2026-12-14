@@ -33,6 +33,8 @@ face_pam_module_paths() {
     /lib/security/pam_howdy.so \
     /usr/lib/security/howdy/pam.py \
     /lib/security/howdy/pam.py \
+    /usr/lib64/security/howdy/pam.py \
+    /usr/local/lib/security/howdy/pam.py \
     /usr/lib/howdy/pam.py
 }
 
@@ -44,7 +46,7 @@ face_pam_module() {
   return 1
 }
 
-if [[ ${1:-} != --camera-only ]] && { command -v howdy >/dev/null 2>&1 || command -v chowdy >/dev/null 2>&1; } && face_pam_module; then
+if [[ "${1:-}" != "--camera-only" ]] && { omarchy-cmd-present howdy || omarchy-cmd-present chowdy; } && face_pam_module; then
   exit 0
 fi
 
@@ -60,7 +62,7 @@ done
 
 # Formats, not names, once v4l-utils is there to ask. A fixture path means the
 # caller is answering for the hardware, so the real devices are left alone.
-if [[ -z ${OMARCHY_VIDEO4LINUX_PATH:-} ]] && command -v v4l2-ctl >/dev/null 2>&1; then
+if [[ -z ${OMARCHY_VIDEO4LINUX_PATH:-} ]] && omarchy-cmd-present v4l2-ctl; then
   for device in /dev/video*; do
     [[ -c $device ]] || continue
     formats=$(v4l2-ctl -d "$device" --list-formats 2>/dev/null)

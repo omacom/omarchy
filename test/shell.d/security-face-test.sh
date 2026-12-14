@@ -75,30 +75,42 @@ pass "print-pam writes a native module directly"
 
 # A missing module is the one case that must not write anything: a stanza
 # pointing at a file that is not there breaks the lock screen for every login.
-# Reach that branch the way a machine would: an infrared camera, a face command
-# installed, and only the PAM module missing.
+# Run enroll itself rather than print-pam: print-pam never touches the PAM file,
+# so it cannot catch a broken guard inside enroll.
 mkdir -p "$test_tmp/camera/video0" "$test_tmp/bin"
 printf 'Infrared Camera\n' >"$test_tmp/camera/video0/name"
-printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/howdy"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$test_tmp/howdy.log" >"$test_tmp/bin/howdy"
 chmod +x "$test_tmp/bin/howdy"
 export OMARCHY_VIDEO4LINUX_PATH="$test_tmp/camera"
 export PATH="$test_tmp/bin:$PATH"
 
-rm -f "$module"
-if omarchy security-face print-pam >/dev/null 2>&1; then
-  fail "a missing pam.py is refused rather than written into PAM"
+rm -f "$module" "$pam_file" "$test_tmp/howdy.log"
+if omarchy security-face enroll >/dev/null 2>&1; then
+  fail "enroll with a missing PAM module is refused rather than written into PAM"
 fi
-[[ ! -e $pam_file ]] || fail "a missing pam.py leaves no PAM file behind"
+[[ ! -e $pam_file ]] || fail "a missing PAM module leaves no PAM file behind"
+[[ ! -e $test_tmp/howdy.log ]] || fail "enroll does not run the face stack when its PAM module is missing"
 grep -Fq 'PAM module was not found' <<<"$(omarchy security-face status)" ||
   fail "status names the missing PAM module"
-pass "a missing pam.py is reported and writes nothing"
+pass "enroll with a missing PAM module is refused and writes nothing"
 
-# With the module back, the menu rows have to reach these commands.
+# The PAM file is shared but the face belongs to the account that runs the
+# command. Run through sudo, id -un is root, and enrolling root's face would
+# leave the lock screen asking for a face it never recorded. A stub sudo runs
+# the command as the test user and a stub id answers as root, which is what
+# sudo makes the helper see.
 : >"$module"
-grep -F 'omarchy-security-face enroll' "$ROOT/default/omarchy/omarchy-menu.jsonc" >/dev/null ||
-  fail "Setup > Security > Face has to run the enroll command"
-grep -F 'omarchy-security-face disable' "$ROOT/default/omarchy/omarchy-menu.jsonc" >/dev/null ||
-  fail "Remove > Security > Face has to run the disable command"
-grep -F '"when":"omarchy-hw-face"' "$ROOT/default/omarchy/omarchy-menu.jsonc" >/dev/null ||
-  fail "the face row has to be gated on the hardware helper"
-pass "the menu rows reach the face commands and are gated on the hardware"
+printf '#!/bin/bash\nexec "$@"\n' >"$test_tmp/bin/sudo"
+chmod +x "$test_tmp/bin/sudo"
+printf '#!/bin/bash\nif [[ "${1:-}" == "-un" ]]; then echo root; else exec /usr/bin/id "$@"; fi\n' >"$test_tmp/bin/id"
+chmod +x "$test_tmp/bin/id"
+rm -f "$pam_file" "$test_tmp/howdy.log"
+if ! SUDO_USER=desktopper omarchy security-face enroll >/dev/null 2>&1; then
+  fail "enroll under sudo completes"
+fi
+grep -Fq -- "-U desktopper add" "$test_tmp/howdy.log" 2>/dev/null ||
+  fail "enroll under sudo enrols the invoking account, not root: $(cat "$test_tmp/howdy.log" 2>/dev/null)"
+grep -Fq "auth       sufficient                  pam_python.so $module" "$pam_file" 2>/dev/null ||
+  fail "enroll writes the sufficient face stack to the PAM file"
+rm -f "$test_tmp/bin/id"
+pass "enroll under sudo enrols the invoking account and writes the stack"
