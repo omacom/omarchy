@@ -117,6 +117,28 @@ echo "$*" >>"$OMARCHY_TEST_BAR_LOG"
 SH
 printf '#!/bin/bash\necho "$(basename "$0") $*" >>"$OMARCHY_TEST_LOGOUTS"\n' >"$mock_bin/cursor-agent"
 cp "$mock_bin/cursor-agent" "$mock_bin/muse"
+cat >"$mock_bin/agy" <<'SH'
+#!/bin/bash
+if [[ -n ${OMARCHY_TEST_AGY_LEGACY:-} ]]; then
+  if [[ ${1:-} == "help" ]]; then
+    echo "Error: unknown subcommand: ${2:-}" >&2
+    exit 1
+  fi
+  echo "agy $*" >>"$OMARCHY_TEST_LOGOUTS"
+  exit 0
+fi
+case "${1:-}" in
+help)
+  case "${2:-}" in
+  login) echo "Usage: agy login [flags]" ;;
+  logout) echo "Usage: agy logout [flags]" ;;
+  *) exit 1 ;;
+  esac
+  ;;
+login | logout) echo "agy $*" >>"$OMARCHY_TEST_LOGOUTS" ;;
+*) exit 1 ;;
+esac
+SH
 # The keyring holds an entry while its file exists, and can be made to refuse
 # or to be unreachable, which it says on stderr as the real one does.
 cat >"$mock_bin/secret-tool" <<'SH'
@@ -696,26 +718,59 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/n
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
 
-# Gemini has no logout, so its sign-in is cleared where agy keeps it, and a
-# keyring that won't let it go fails the removal, hiding nothing.
+# Gemini signs in with `agy login` when supported (finishing in the browser
+# without a paste prompt), falling back to `agy acp --login` with a paste prompt
+# on older agy releases.
+: >"$OMARCHY_TEST_LOGOUTS"
+omarchy-agent-account-add --events agy </dev/null >"$test_tmp/agy-add" 2>&1 ||
+  fail "signing in to Gemini with agy login works" "$(cat "$test_tmp/agy-add")"
+[[ $(cat "$OMARCHY_TEST_LOGOUTS") == "agy login" ]] &&
+  ! grep -q "^@@omarchy paste " "$test_tmp/agy-add" &&
+  grep -qx "@@omarchy done Signed in to Gemini." "$test_tmp/agy-add" ||
+  fail "modern agy signs in with agy login without asking to paste a code" "$(cat "$OMARCHY_TEST_LOGOUTS" "$test_tmp/agy-add")"
+: >"$OMARCHY_TEST_LOGOUTS"
+OMARCHY_TEST_AGY_LEGACY=1 omarchy-agent-account-add --events agy </dev/null >"$test_tmp/agy-add-legacy" 2>&1 ||
+  fail "signing in to Gemini falls back to agy acp --login on older agy" "$(cat "$test_tmp/agy-add-legacy")"
+[[ $(cat "$OMARCHY_TEST_LOGOUTS") == "agy acp --login" ]] &&
+  grep -q "^@@omarchy paste " "$test_tmp/agy-add-legacy" &&
+  grep -qx "@@omarchy done Signed in to Gemini." "$test_tmp/agy-add-legacy" ||
+  fail "older agy falls back to agy acp --login and asks to paste the sign-in code" "$(cat "$OMARCHY_TEST_LOGOUTS" "$test_tmp/agy-add-legacy")"
+pass "Gemini signs in with agy login and falls back to agy acp --login on older agy"
+
+# Gemini runs `agy logout` when available and clears its keyring entry, token
+# file, and unified-session marker. A stuck or unreachable keyring fails the
+# removal and hides nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+touch "$HOME/.gemini/antigravity-unified-session"
 touch "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.stuck"
 : >"$OMARCHY_TEST_BAR_LOG"
+: >"$OMARCHY_TEST_LOGOUTS"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
   fail "a keyring that keeps Gemini's sign-in fails the removal and hides nothing"
 fi
 rm "$OMARCHY_TEST_KEYRING.stuck"
 # A keyring that can't be asked isn't one without the sign-in.
+: >"$OMARCHY_TEST_LOGOUTS"
 touch "$OMARCHY_TEST_KEYRING.broken"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG" ||
-  [[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]]; then
+  [[ -s $OMARCHY_TEST_LOGOUTS || ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token || ! -e $HOME/.gemini/antigravity-unified-session ]]; then
   fail "a keyring that can't be asked fails the Gemini removal and touches nothing"
 fi
 rm "$OMARCHY_TEST_KEYRING.broken"
 omarchy-agent-account-remove gemini </dev/null >/dev/null
-[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
-  fail "removing Gemini clears agy's keyring entry and token file"
+[[ $(cat "$OMARCHY_TEST_LOGOUTS") == "agy logout" && ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token &&
+  ! -e $HOME/.gemini/antigravity-unified-session && ! -e $OMARCHY_TEST_KEYRING ]] ||
+  fail "removing Gemini runs agy logout and clears its keyring entry, token file, and unified-session marker" "$(cat "$OMARCHY_TEST_LOGOUTS" 2>/dev/null)"
+# Older agy without logout still clears the keyring, token file, and marker.
+echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+touch "$HOME/.gemini/antigravity-unified-session" "$OMARCHY_TEST_KEYRING"
+: >"$OMARCHY_TEST_LOGOUTS"
+OMARCHY_TEST_AGY_LEGACY=1 omarchy-agent-account-remove gemini </dev/null >/dev/null
+[[ ! -s $OMARCHY_TEST_LOGOUTS && ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token &&
+  ! -e $HOME/.gemini/antigravity-unified-session && ! -e $OMARCHY_TEST_KEYRING ]] ||
+  fail "removing Gemini with an older agy still clears the keyring, token file, and unified-session marker"
+: >"$OMARCHY_TEST_LOGOUTS"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
 : >"$notifications"

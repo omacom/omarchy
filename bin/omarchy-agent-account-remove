@@ -99,14 +99,25 @@ claude | codex | grok)
   [[ $(jq -r .last <<<"$account") == "true" ]] || hides=false
   ;;
 agy)
-  # agy keeps its sign-in in the keyring, or in a file where there's none,
-  # and has no logout of its own.
+  # Check the keyring is reachable before deleting anything, then let agy sign
+  # itself out when it provides a logout command. Keep clearing the keyring
+  # entry and files afterward for older or uninstalled agy and custom AGY_DIR.
   gemini_in_keyring
   keyring=$?
   if (( keyring == 2 )); then
     echo "Couldn't check the keyring for Gemini's sign-in." >&2
     exit 1
-  elif (( keyring == 0 )); then
+  fi
+  if omarchy-cmd-present agy && agy_logout_help=$(agy help logout 2>/dev/null) && [[ $agy_logout_help == *"Usage: agy logout"* ]]; then
+    agy logout >/dev/null || exit 1
+    gemini_in_keyring
+    keyring=$?
+    if (( keyring == 2 )); then
+      echo "Couldn't check the keyring for Gemini's sign-in." >&2
+      exit 1
+    fi
+  fi
+  if (( keyring == 0 )); then
     secret-tool clear service gemini username antigravity 2>/dev/null
     gemini_in_keyring
     if (( $? != 1 )); then
@@ -114,7 +125,7 @@ agy)
       exit 1
     fi
   fi
-  rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
+  rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" "$HOME/.gemini/antigravity-unified-session" || exit 1
   ;;
 muse) muse logout >/dev/null || exit 1 ;;
 cursor) cursor-agent logout >/dev/null || exit 1 ;;

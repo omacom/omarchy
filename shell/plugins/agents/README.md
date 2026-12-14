@@ -135,14 +135,14 @@ per local coding model added.
   signing in again replaces. The
   panel then runs `omarchy-agent-account-add --events` and follows it: the
   status, the code Grok, Muse, or OpenCode asks you to confirm in the browser,
-  a field to paste back the code Gemini's page shows (or Claude's, if its
+  a field to paste back the code an older Gemini CLI's page shows (or Claude's, if its
   page shows one instead of finishing), and a link to
   reopen the sign-in page. Fireworks and OpenRouter have no login and open
   no browser: the panel asks for an API key, which is checked against the
   provider, then saved in OpenCode, which is installed first if it's missing. Esc or the X stops the login. The browser taking focus may close the panel; the sign-in
   carries on and its result arrives as a notification. Signing in to an
   agent that was hidden from the panel shows it again.
-- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini's sign-in is cleared from the keyring and agy's token file, Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
+- **Deleting** — Delete (or X) on a line forgets its sign-in through `omarchy agent account remove`, then hides the agent, so a key it still reads from the environment, pi, or omp doesn't bring it back. One of several Claude, Codex, or Grok accounts is only forgotten, its sessions moving to another account first when it's the one in use. Gemini runs `agy logout` when available and clears the keyring, agy's token file, and its unified session marker, Cursor and Muse run their own logout, a key is logged out of OpenCode, and Copilot opens a terminal on its own `/logout`. An agent with no sign-in of its own is only hidden.
 
 The icon is always in the bar. On a machine with no agent yet, the panel is
 the blank slate for setting one up: it opens on the same choice of agents,
