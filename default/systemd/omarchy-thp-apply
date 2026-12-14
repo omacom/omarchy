@@ -30,7 +30,7 @@ write_sysfs() {
   local val=$1 path=$2 quiet=${3:-0}
   if ! printf '%s\n' "$val" 2>/dev/null >"$path"; then
     if (( quiet == 0 )); then
-      echo "omarchy-system-thp: failed to write '$val' to $path" >&2
+      echo "omarchy-thp-apply: failed to write '$val' to $path" >&2
     fi
     return 1
   fi
@@ -91,6 +91,10 @@ if (( cmdline_override == 0 && pmd_bytes > 0 )); then
     done
     shopt -u nullglob
   fi
+fi
+
+if [[ -e $sysfs/defrag ]]; then
+  write_sysfs 'defer' "$sysfs/defrag" || true
 fi
 
 if [[ -e $sysfs/khugepaged/defrag ]]; then

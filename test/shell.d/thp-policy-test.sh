@@ -31,6 +31,7 @@ setup_sysfs() {
     printf '%s\n' "$pmd_bytes" >"$sysfs/hpage_pmd_size"
   fi
   printf 'always\n' >"$sysfs/enabled"
+  printf 'madvise\n' >"$sysfs/defrag"
   printf '1\n' >"$sysfs/khugepaged/defrag"
   printf 'inherit\n' >"$sysfs/hugepages-64kB/enabled"
   printf 'madvise\n' >"$sysfs/hugepages-256kB/enabled"
@@ -48,6 +49,8 @@ printf 'MemTotal:        8000000 kB\n' >"$meminfo"
 run_thp
 [[ $(<"$sysfs/enabled") == "madvise" ]] ||
   fail "2 MiB PMD kernel should set enabled=madvise" "$(<"$sysfs/enabled")"
+[[ $(<"$sysfs/defrag") == "defer" ]] ||
+  fail "defrag should be defer" "$(<"$sysfs/defrag")"
 [[ $(<"$sysfs/khugepaged/defrag") == "0" ]] ||
   fail "khugepaged/defrag should be 0" "$(<"$sysfs/khugepaged/defrag")"
 pass "4 KiB kernel (2 MiB PMD, 8 GB) selects madvise"
@@ -98,6 +101,8 @@ printf 'MemTotal:        8000000 kB\n' >"$meminfo"
 run_thp
 [[ $(<"$sysfs/enabled") == "never" ]] ||
   fail "missing hpage_pmd_size must fail closed" "$(<"$sysfs/enabled")"
+[[ $(<"$sysfs/defrag") == "defer" ]] ||
+  fail "missing hpage_pmd_size must still set defrag=defer" "$(<"$sysfs/defrag")"
 [[ $(<"$sysfs/khugepaged/defrag") == "0" ]] ||
   fail "missing hpage_pmd_size must still clear khugepaged/defrag" "$(<"$sysfs/khugepaged/defrag")"
 pass "missing hpage_pmd_size fails closed"
