@@ -144,4 +144,25 @@ assertEqual(tray.isMonochromePixels(emptyBuffer), false, 'fully transparent buff
 assertEqual(tray.isMonochromePixels(faintOnly), false, 'buffer without opaque pixels returns false')
 assertEqual(tray.isMonochromePixels(null), false, 'null buffer returns false')
 assertEqual(tray.isMonochromePixels([]), false, 'empty array returns false')
+assertEqual(tray.iconIsSymbolic('image://icon/network-wired-symbolic'), true, 'symbolic icon suffix is detected')
+assertEqual(tray.iconIsSymbolic('image://icon/network-wired-symbolic?path=/tmp'), true, 'symbolic icon suffix ignores query string')
+assertEqual(tray.iconIsSymbolic('image://icon/chromium'), false, 'non-symbolic icon is not flagged as symbolic')
 JS
+
+# /usr/bin/qmltestrunner is the Qt 5 binary, which exits 0 having run nothing.
+qml_test_runner=""
+for candidate in /usr/lib/qt6/bin/qmltestrunner /usr/lib/qt6/qmltestrunner; do
+  if [[ -x $candidate ]]; then
+    qml_test_runner=$candidate
+    break
+  fi
+done
+
+if [[ -z $qml_test_runner ]]; then
+  skip "qt6 qmltestrunner not found; skipping TrayIcon Canvas probe tests"
+  exit 0
+fi
+
+output=$(QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$SHELL_TEST_DIR/tray-icon/qml" -o -,txt 2>&1) ||
+  fail "TrayIcon Canvas probe classifies icons, tints monochrome glyphs, and unloads" "$output"
+pass "TrayIcon Canvas probe classifies icons, tints monochrome glyphs, and unloads"

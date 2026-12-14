@@ -73,6 +73,14 @@ function shownSpan(clipStart, clipLength, start, length) {
   return { start: from, length: to - from }
 }
 
+// Symbolic icons ship a fixed fill (light or dark) that the host is meant
+// to recolor to its foreground; detect them by the freedesktop "-symbolic"
+// name suffix so they can be tinted instead of rendered as-is.
+function iconIsSymbolic(icon) {
+  var name = String(icon || "").split("?")[0]
+  return name.slice(-9) === "-symbolic"
+}
+
 // Inspect an RGBA pixel buffer (4 bytes per pixel) to decide whether a tray
 // icon is a flat monochrome glyph that should be tinted to match the bar or
 // popup foreground. Any saturated pixel (chroma > 28) opts out so full-color
@@ -127,6 +135,7 @@ if (typeof module !== "undefined") {
     layoutHasWidget: layoutHasWidget,
     ownedByOmarchy: ownedByOmarchy,
     activatesOnDoubleClick: activatesOnDoubleClick,
+    iconIsSymbolic: iconIsSymbolic,
     isMonochromePixels: isMonochromePixels
   }
 }
