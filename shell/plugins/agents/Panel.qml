@@ -644,14 +644,13 @@ Panel {
   // Local models offered for this machine, excluding a cabled-Spark link offer.
   readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
   readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
-    localModelsService ? localModelsService.localRecipes : [], localModels)
+    localModelsService ? localModelsService.localRecipes : null, localModels)
 
   function showLocalModelUnavailable(offerCount, recipes, models) {
-    if (offerCount > 0 || Object.values(models).some(function(model) {
+    if (recipes === null || offerCount > 0 || Object.values(models).some(function(model) {
       return model.kind === "text" && model.fits === true && model.unit !== "removing"
     })) return false
-    var textRecipes = recipes.filter(function(recipe) { return recipe.kind === "text" })
-    return textRecipes.length > 0 && textRecipes.every(function(recipe) { return recipe.available === false })
+    return recipes.every(function(recipe) { return recipe.kind !== "text" || recipe.available === false })
   }
 
   function offerRecommended(offer, localCount) {
