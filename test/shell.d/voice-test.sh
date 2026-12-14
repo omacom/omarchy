@@ -1470,6 +1470,9 @@ for command in (
   'omarchy-system firmware',
   'omarchy system session stop',
   'omarchy-system-session stop',
+  'uwsm stop',
+  'systemctl suspend',
+  'systemctl hibernate',
   'systemctl --user stop omarchy-session.target',
   'systemctl --user start omarchy-session-shutdown.target',
   'sudo -n 2>/dev/null rm -rf -- scratch',
@@ -1544,6 +1547,8 @@ for command in (
 guard_status = tmp / "voice-guard-status"
 assert destructive._display_command("rm -- 'file\tname'") == r"rm -- 'file\tname'"
 assert destructive._display_command(r"rm -- 'file\tname'") == r"rm -- 'file\\tname'"
+assert destructive._display_command("rm -- 'file\nname'") == r"rm -- 'file\nname'"
+assert destructive._display_command(r"rm -- 'file\nname'") == r"rm -- 'file\\nname'"
 assert destructive._display_command("rm -- 'ré'") == "rm -- 'ré'"
 assert destructive._display_command("rm -- 're\u0301'") == r"rm -- 're\u0301'"
 approval_command = "rm -- scratch"

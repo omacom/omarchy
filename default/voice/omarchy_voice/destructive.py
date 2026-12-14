@@ -107,10 +107,14 @@ def _command_destructive(name: str, args: list[str], piped: bool = False) -> boo
     return any(arg.startswith("of=") and _device_path(arg[3:]) for arg in args)
   if name == "tee":
     return any(_device_path(arg) for arg in args)
+  if name == "uwsm":
+    return args[:1] == ["stop"]
   if name in {"systemctl", "loginctl"}:
     if any(arg in _SESSION_ACTIONS for arg in args):
       return True
     if name == "systemctl":
+      if {"suspend", "hibernate"}.intersection(args):
+        return True
       units = {"omarchy-session.target", "omarchy-session-shutdown.target", "omarchy-hyprland.service"}
       return ("stop" in args or "restart" in args) and bool(units.intersection(args)) or (
         "start" in args and "omarchy-session-shutdown.target" in args
@@ -227,7 +231,7 @@ def _display_command(command: str) -> str:
   for char in command:
     if char == "\\":
       display.append("\\\\")
-    elif char == "\n" or (char.isprintable() and unicodedata.category(char) not in {"Mn", "Me"}):
+    elif char.isprintable() and unicodedata.category(char) not in {"Mn", "Me"}:
       display.append(char)
     else:
       display.append(ascii(char)[1:-1])
