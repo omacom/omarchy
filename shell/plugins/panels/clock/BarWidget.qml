@@ -220,6 +220,7 @@ BarWidget {
       slotSize: Style.bar.statusSlot
       tooltipText: root.displayDate.toLocaleTimeString(root.formatLocale,
         /AP|ap/.test(root.configuredFormat) ? "h:mm AP" : /H/.test(root.configuredFormat) ? "HH:mm" : Locale.ShortFormat)
+      onTooltipTextChanged: if (tooltipHovered && bar) bar.showTooltip(icon, tooltipText)
       Accessible.role: Accessible.Button
       Accessible.name: I18n.t("clock.accessibleTime", "Clock, %1").arg(tooltipText)
       Accessible.description: I18n.t("clock.toggleFormat")
