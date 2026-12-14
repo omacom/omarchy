@@ -328,3 +328,159 @@ for no_foreign in 1 0; do
     fail "AUR authorization prompted when there was no work or skipped the prompt when there was" "$(<"$SUDO_TEST_LOG")"
 done
 pass "optional AUR authorization neither prompts without work nor blocks boot checks when declined"
+
+# Foreign-package provenance filtering in omarchy-update-aur-pkgs: exclude
+# repository-validated and distro-packaged entries from yay -Sua while keeping
+# locally built AUR packages working.
+aur_tmp="$boundary_tmp/aur-pkgs"
+aur_bin="$aur_tmp/bin"
+mkdir -p "$aur_bin"
+
+cat >"$aur_bin/pacman" <<'STUB'
+#!/bin/bash
+printf 'pacman COLUMNS=%s %s\n' "${COLUMNS:-unset}" "$*" >>"$AUR_TEST_LOG"
+case "$*" in
+  -Qem)
+    (( ${TEST_QEM_RC:-0} == 0 )) || exit "$TEST_QEM_RC"
+    [[ -z ${TEST_QEM_OUT:-} ]] || printf '%s\n' "$TEST_QEM_OUT"
+    exit 0
+    ;;
+  -Qmi)
+    [[ -z ${TEST_QMI_ERR:-} ]] || printf '%s\n' "$TEST_QMI_ERR" >&2
+    [[ -z ${TEST_QMI_OUT:-} ]] || printf '%s\n' "$TEST_QMI_OUT"
+    exit "${TEST_QMI_RC:-0}"
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+STUB
+
+cat >"$aur_bin/omarchy-pkg-aur-accessible" <<'STUB'
+#!/bin/bash
+printf 'omarchy-pkg-aur-accessible\n' >>"$AUR_TEST_LOG"
+exit "${TEST_AUR_ACCESSIBLE_RC:-0}"
+STUB
+
+cat >"$aur_bin/yay" <<'STUB'
+#!/bin/bash
+printf 'yay %s\n' "$*" >>"$AUR_TEST_LOG"
+exit "${TEST_YAY_RC:-0}"
+STUB
+
+chmod +x "$aur_bin/"*
+
+run_aur_update() {
+  : >"$aur_tmp/log"
+  AUR_TEST_LOG="$aur_tmp/log" \
+    OMARCHY_PATH="$SUDO_TEST_ROOT" \
+    PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+    "$@" "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" >"$aur_tmp/out" 2>"$aur_tmp/err"
+}
+
+aur_stanza() {
+  local name=$1 packager=$2 reason=$3 validated=$4
+  printf 'Name            : %s\nVersion         : 1.0.0-1\nPackager        : %s\nInstall Reason  : %s\nValidated By    : %s\n\n' \
+    "$name" "$packager" "$reason" "$validated"
+}
+
+qmi_signed=$(aur_stanza "repo-kernel" "Unknown Packager" "Explicitly installed" "Signature")
+run_aur_update env TEST_QEM_OUT="repo-kernel 1.0.0-1" TEST_QMI_OUT="$qmi_signed" ||
+  fail "repo-validated foreign package run exits 0" "$(<"$aur_tmp/err")"
+if grep -Fq "yay " "$aur_tmp/log"; then
+  fail "repo-validated foreign package must not invoke yay" "$(<"$aur_tmp/log")"
+fi
+if grep -Fq "omarchy-pkg-aur-accessible" "$aur_tmp/log"; then
+  fail "repo-validated foreign package must not probe AUR" "$(<"$aur_tmp/log")"
+fi
+grep -Fq "repo-kernel" "$aur_tmp/out" ||
+  fail "skipped repo-origin foreign package is reported" "$(<"$aur_tmp/out")"
+pass "signed former-repository foreign package is skipped without invoking yay"
+
+qmi_distro=$({
+  aur_stanza "repo-hash" "Unknown Packager" "Explicitly installed" "SHA-256 Sum"
+  aur_stanza "omarchy-local" "Omarchy <pkgs@omarchy.org>" "Explicitly installed" "None"
+  aur_stanza "arch-local" "Christian Hesse <eworm@archlinux.org>" "Explicitly installed" "None"
+  aur_stanza "alarm-local" "Arch Linux ARM Build System <builder+n1@archlinuxarm.org>" "Explicitly installed" "None"
+})
+run_aur_update env TEST_QEM_OUT="repo-hash 1.0.0-1" TEST_QMI_OUT="$qmi_distro" ||
+  fail "checksum and distro-packaged foreign packages exit 0" "$(<"$aur_tmp/err")"
+if grep -Fq "yay " "$aur_tmp/log"; then
+  fail "checksum and distro-packaged foreign packages must not invoke yay" "$(<"$aur_tmp/log")"
+fi
+for pkg in repo-hash omarchy-local arch-local alarm-local; do
+  grep -Fq "$pkg" "$aur_tmp/out" || fail "notice includes $pkg" "$(<"$aur_tmp/out")"
+done
+pass "checksum-validated and distro-packaged foreign packages are skipped"
+
+qmi_mixed=$({
+  aur_stanza "repo-kernel" "Omarchy <pkgs@omarchy.org>" "Explicitly installed" "Signature"
+  aur_stanza "repo-dep" "Omarchy <pkgs@omarchy.org>" "Installed as a dependency for another package" "Signature"
+  aur_stanza "local-app" "Unknown Packager" "Explicitly installed" "None"
+})
+run_aur_update env TEST_QEM_OUT="local-app 1.0.0-1" TEST_QMI_OUT="$qmi_mixed" ||
+  fail "mixed foreign packages run exits 0" "$(<"$aur_tmp/err")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo-kernel,repo-dep" "$aur_tmp/log" ||
+  fail "yay ignores repo-origin explicit and dependency foreign packages" "$(<"$aur_tmp/log")"
+grep -Fq "repo-kernel" "$aur_tmp/out" ||
+  fail "mixed run reports skipped repo-kernel" "$(<"$aur_tmp/out")"
+grep -Fq "repo-dep" "$aur_tmp/out" ||
+  fail "mixed run reports skipped repo-dep" "$(<"$aur_tmp/out")"
+pass "mixed foreign packages update locally built AUR packages while ignoring repo-origin ones"
+
+qmi_local=$(aur_stanza "local-app" "Unknown Packager" "Explicitly installed" "None")
+run_aur_update env TEST_QEM_OUT="local-app 1.0.0-1" TEST_QMI_OUT="$qmi_local" ||
+  fail "pure local AUR package run exits 0" "$(<"$aur_tmp/err")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs" "$aur_tmp/log" ||
+  fail "pure local AUR package keeps default ignore list" "$(<"$aur_tmp/log")"
+if grep -Fq "Skipping" "$aur_tmp/out"; then
+  fail "pure local AUR package must not print skip notice" "$(<"$aur_tmp/out")"
+fi
+pass "locally built AUR packages keep default yay upgrade behavior"
+
+run_aur_update env TEST_QEM_RC=1 TEST_QMI_RC=1 ||
+  fail "empty foreign package list exits 0" "$(<"$aur_tmp/err")"
+if grep -Fq "yay " "$aur_tmp/log" || grep -Fq "omarchy-pkg-aur-accessible" "$aur_tmp/log"; then
+  fail "empty foreign package list must not call yay or probe AUR" "$(<"$aur_tmp/log")"
+fi
+pass "empty foreign package list exits cleanly"
+
+if run_aur_update env TEST_QMI_RC=1 TEST_QMI_ERR="error: failed to initialize alpm library"; then
+  fail "pacman query failure must exit non-zero"
+fi
+grep -Fq "failed to initialize alpm library" "$aur_tmp/err" ||
+  fail "pacman query error is preserved on stderr" "$(<"$aur_tmp/err")"
+if grep -Fq "yay " "$aur_tmp/log"; then
+  fail "pacman query failure must not call yay" "$(<"$aur_tmp/log")"
+fi
+pass "pacman query error fails without invoking yay"
+
+qmi_missing_val=$(printf 'Name            : partial-pkg\nPackager        : Unknown Packager\nInstall Reason  : Explicitly installed\n\n')
+run_aur_update env TEST_QEM_OUT="partial-pkg 1.0.0-1" TEST_QMI_OUT="$qmi_missing_val" ||
+  fail "stanza missing Validated By exits 0" "$(<"$aur_tmp/err")"
+if grep -Fq "yay " "$aur_tmp/log"; then
+  fail "stanza missing Validated By must not invoke yay" "$(<"$aur_tmp/log")"
+fi
+pass "incomplete package metadata fails closed"
+
+qmi_dep_only=$({
+  aur_stanza "repo-kernel" "Omarchy <pkgs@omarchy.org>" "Explicitly installed" "Signature"
+  aur_stanza "local-dep" "Unknown Packager" "Installed as a dependency for another package" "None"
+})
+run_aur_update env TEST_QEM_OUT="repo-kernel 1.0.0-1" TEST_QMI_OUT="$qmi_dep_only" ||
+  fail "local dependency with repo explicit exits 0" "$(<"$aur_tmp/err")"
+if grep -Fq "yay " "$aur_tmp/log"; then
+  fail "dependency-only local foreign package must not trigger yay" "$(<"$aur_tmp/log")"
+fi
+pass "dependency-only local foreign package does not trigger yay"
+
+run_aur_update env COLUMNS=35 TEST_QMI_RC=1 TEST_QMI_ERR="warning: config file /etc/pacman.conf, line 12: directive 'foo' not recognized." ||
+  fail "warning-only empty foreign list exits 0" "$(<"$aur_tmp/err")"
+grep -Fq "warning: config file /etc/pacman.conf" "$aur_tmp/err" ||
+  fail "pacman warning is preserved on stderr" "$(<"$aur_tmp/err")"
+grep -Fq "pacman COLUMNS=0 -Qmi" "$aur_tmp/log" ||
+  fail "pacman -Qmi disables terminal line wrapping with COLUMNS=0" "$(<"$aur_tmp/log")"
+if grep -Fq "yay " "$aur_tmp/log"; then
+  fail "warning-only empty foreign list must not call yay" "$(<"$aur_tmp/log")"
+fi
+pass "benign pacman warnings on empty foreign list exit 0 and query uses COLUMNS=0"
