@@ -14,12 +14,16 @@ set -uo pipefail
 module=${OMARCHY_BRCMFMAC_MODULE:-/sys/module/brcmfmac}
 unloaded=${OMARCHY_BRCMFMAC_RUN:-/run/lock}/brcmfmac.unloaded
 
-# The menu's omarchy-system hibernate shows nothing when the sleep fails, so each person at a seat is told why.
-notify_seats() {
-  local uid user
+# The menu's omarchy-system hibernate shows nothing when the sleep fails, so each person at a seat is told why, in
+# their own language: omarchy-i18n reads it from their home.
+notify_cancelled() {
+  local uid user home
   while read -r uid user; do
-    runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-      omarchy-notification-send -u critical "$1" "$2" >/dev/null 2>&1 || true
+    home=$(getent passwd "$user" | cut -d: -f6)
+    runuser -u "$user" -- env -u XDG_CONFIG_HOME HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+      bash -c 'omarchy-notification-send -u critical "$(omarchy-i18n hibernate.wifiCancelledTitle)" "$(omarchy-i18n hibernate.wifiCancelledBody)"' \
+      >/dev/null 2>&1 || true
   done < <(loginctl list-sessions --no-legend 2>/dev/null | awk '$4 ~ /^seat/ { print $2, $3 }' | sort -u)
 }
 
@@ -31,7 +35,7 @@ case ${1:-} in
       touch "$unloaded"
     else
       echo "Not hibernating: the Broadcom Wi-Fi driver could not be unloaded, and restoring with it loaded can hang" >&2
-      notify_seats "Hibernation cancelled" "The Wi-Fi driver could not be unloaded, and waking with it loaded can hang this Mac. Try again in a moment."
+      notify_cancelled
       exit 1
     fi
     ;;
