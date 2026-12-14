@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Open a captive portal's sign-in window, pausing any Tailscale exit node until online
+# omarchy:summary=Open a captive portal's sign-in window, pausing Tailscale blockers until online
 # omarchy:group=network
 # omarchy:args=<url>
 
@@ -8,14 +8,71 @@ set -euo pipefail
 
 url=${1:?Usage: omarchy-network-captive-portal <url>}
 tailscale_socket=/var/run/tailscale/tailscaled.sock
-lock=${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-network-captive-portal.lock
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+lock=$runtime_dir/omarchy-network-captive-portal.lock
+portal_profile=""
 paused_exit_node=0
+paused_corp_dns=0
+paused_tailscale=0
+paused_profile_id=""
+tailscale_status=""
 
 # An exit node routes the portal's sign-in page into a tunnel the portal is
-# still blocking. tailscaled's own toggle (the one Tailscale's apps use) turns
-# it off and remembers the node, so the same one comes back afterwards.
+# still blocking. MagicDNS (CorpDNS) routes DNS into tailscale0 (~.), blocking
+# resolution of ping.omacom.io. On CGNAT (100.64.0.0/10) portals such as
+# Boingo, Tailscale's Linux ts-input rule drops portal replies until paused.
+read_tailscale_status() {
+  if omarchy-cmd-present tailscale; then
+    tailscale_status=$(tailscale status --json 2>/dev/null || true)
+  fi
+}
+
 exit_node_active() {
-  omarchy-cmd-present tailscale && tailscale status --json 2>/dev/null | jq -e '.ExitNodeStatus != null' >/dev/null
+  [[ -n $tailscale_status ]] && jq -e '.ExitNodeStatus != null' <<<"$tailscale_status" >/dev/null 2>&1
+}
+
+tailscale_running() {
+  [[ -n $tailscale_status ]] && jq -e '.BackendState == "Running"' <<<"$tailscale_status" >/dev/null 2>&1
+}
+
+tailscale_current_profile_id() {
+  local profile
+  profile=$(curl -fsS --unix-socket "$tailscale_socket" "http://local-tailscaled.sock/localapi/v0/profiles/current" 2>/dev/null) || return 1
+  jq -er '.ID // empty' <<<"$profile" 2>/dev/null
+}
+
+corp_dns_active() {
+  local prefs
+  prefs=$(curl -fsS --unix-socket "$tailscale_socket" "http://local-tailscaled.sock/localapi/v0/prefs" 2>/dev/null) || return 1
+  jq -e '.CorpDNS == true' <<<"$prefs" >/dev/null 2>&1
+}
+
+# Only check connected Wi-Fi/Ethernet interfaces and only their IP, gateway,
+# and DHCP DNS fields so unrelated VPN/container/NTP addresses never match.
+cgnat_lease_active() {
+  local dev type state line val
+  local cgnat_re='(^|[^0-9])100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+([^0-9]|$)'
+
+  while IFS=: read -r dev type state; do
+    [[ $state == "connected" && ( $type == "wifi" || $type == "ethernet" ) ]] || continue
+    while IFS= read -r line; do
+      case "$line" in
+      IP4.ADDRESS*:* | IP4.GATEWAY:*)
+        val=${line#*:}
+        ;;
+      DHCP4.OPTION*:domain_name_servers\ =\ *)
+        val=${line#* = }
+        ;;
+      *)
+        continue
+        ;;
+      esac
+      if [[ $val =~ $cgnat_re ]]; then
+        return 0
+      fi
+    done < <(LC_ALL=C timeout 5 nmcli -t -f IP4.ADDRESS,IP4.GATEWAY,DHCP4.OPTION device show "$dev" 2>/dev/null || true)
+  done < <(LC_ALL=C timeout 5 nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null || true)
+  return 1
 }
 
 set_exit_node_enabled() {
@@ -23,7 +80,54 @@ set_exit_node_enabled() {
     "http://local-tailscaled.sock/localapi/v0/set-use-exit-node-enabled?enabled=$1" >/dev/null
 }
 
-restore_exit_node() {
+patch_tailscale_prefs() {
+  curl -fsS --unix-socket "$tailscale_socket" -X PATCH \
+    -H "Content-Type: application/json" -d "$1" \
+    "http://local-tailscaled.sock/localapi/v0/prefs" >/dev/null
+}
+
+same_tailscale_profile() {
+  [[ -z $paused_profile_id ]] && return 0
+  local current=""
+  current=$(tailscale_current_profile_id 2>/dev/null) || return 1
+  [[ $current == "$paused_profile_id" ]]
+}
+
+pause_tailscale() {
+  read_tailscale_status
+  [[ -n $tailscale_status ]] || return 0
+
+  if tailscale_running && cgnat_lease_active; then
+    paused_profile_id=$(tailscale_current_profile_id 2>/dev/null || true)
+    if patch_tailscale_prefs '{"WantRunning":false,"WantRunningSet":true}'; then
+      paused_tailscale=1
+    fi
+    return 0
+  fi
+
+  if exit_node_active && set_exit_node_enabled false; then
+    paused_exit_node=1
+    omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 9>&-
+  fi
+
+  if tailscale_running && corp_dns_active; then
+    paused_profile_id=$(tailscale_current_profile_id 2>/dev/null || true)
+    if patch_tailscale_prefs '{"CorpDNS":false,"CorpDNSSet":true}'; then
+      paused_corp_dns=1
+    fi
+  fi
+}
+
+cleanup() {
+  if (( paused_corp_dns )); then
+    paused_corp_dns=0
+    if same_tailscale_profile; then
+      if ! patch_tailscale_prefs '{"CorpDNS":true,"CorpDNSSet":true}'; then
+        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 9>&-
+      fi
+    fi
+  fi
+
   if (( paused_exit_node )); then
     paused_exit_node=0
     if set_exit_node_enabled true; then
@@ -32,36 +136,66 @@ restore_exit_node() {
       omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 9>&-
     fi
   fi
+
+  if (( paused_tailscale )); then
+    paused_tailscale=0
+    if same_tailscale_profile; then
+      if ! patch_tailscale_prefs '{"WantRunning":true,"WantRunningSet":true}'; then
+        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 9>&-
+      fi
+    fi
+  fi
+
+  if [[ -n $portal_profile && -d $portal_profile ]]; then
+    if (( launcher )); then
+      for (( i = 0; i < 20; i++ )); do
+        kill -0 "$launcher" 2>/dev/null || break
+        sleep 0.1
+      done
+    fi
+    # Never delete a profile directory while a browser process still holds it open.
+    if ! pgrep -f -- "--user-data-dir=$portal_profile" >/dev/null 2>&1; then
+      rm -rf "$portal_profile"
+    fi
+  fi
 }
 
-# The portal signs in inside a floating web app window (see
-# default/hypr/apps/captive-portal.lua), named by Chromium after the URL's
-# host, which closes once the internet is reachable. Launched in the
-# background: with no browser running to take the handoff, the launcher stays
-# in the foreground until the browser exits, and the wait for the sign-in
-# must start right away. Not under setsid: that would make the launcher a
-# session leader, so its own `setsid omarchy-launch-app` would fork the browser off and
-# report success before the browser had even started.
+# The portal signs in inside an isolated floating web app window (see
+# default/hypr/apps/captive-portal.lua). An ephemeral profile keeps portal
+# cookies and HSTS out of the user's browser and bypasses proxies, extensions,
+# and Chromium HTTPS-First upgrades across every redirect hop. Omit --incognito:
+# Chrome enables HTTPS-First in incognito separately, and the profile directory
+# is deleted on exit.
 launcher=0
 
 open_portal_window() {
-  omarchy-launch-webapp "$url" 9>&- >/dev/null 2>&1 &
+  local profile=$1
+  omarchy-launch-webapp "$url" \
+    "--user-data-dir=$profile" \
+    --no-proxy-server \
+    --disable-extensions \
+    --no-first-run \
+    --no-default-browser-check \
+    --password-store=basic \
+    --disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstModeV2,HttpsFirstModeV2ForEngagedSites,HttpsFirstModeV2ForTypicallySecureUsers \
+    9>&- >/dev/null 2>&1 &
   launcher=$!
 }
 
-# A launcher that failed means there is no window to sign in with, so stop
-# (restoring the exit node) instead of waiting for a sign-in that can't come.
-# One that exited cleanly handed the window to a running browser; one still
-# running is that browser.
-portal_window_failed() {
+# Because --user-data-dir bypasses omarchy-cmd-browser-handoff, $launcher runs
+# for the lifetime of the isolated browser process. Track whether it is still
+# alive (0), exited cleanly because the user closed it (1), or failed (2).
+portal_window_state() {
   if (( launcher )) && ! kill -0 "$launcher" 2>/dev/null; then
     local status=0
     wait "$launcher" || status=$?
     launcher=0
-    (( status != 0 ))
-  else
-    false
+    if (( status != 0 )); then
+      return 2
+    fi
+    return 1
   fi
+  return 0
 }
 
 close_portal_window() {
@@ -72,11 +206,20 @@ close_portal_window() {
   local seen=0
 
   # The browser handoff can return before the window maps, so an online
-  # check that wins the race still waits a moment for it to appear.
+  # check that wins the race still waits a moment for it to appear. Close
+  # every window of the isolated browser PID too (e.g. target="_blank" popups).
   for (( i = 0; i < 20; i++ )); do
-    if hyprctl clients -j | jq -e --arg class "$class" 'any(.[]; .class | test($class))' >/dev/null; then
+    local clients
+    clients=$(hyprctl clients -j 2>/dev/null || echo "[]")
+    if jq -e --arg class "$class" --argjson pid "$launcher" \
+      'any(.[]; (.class | test($class)) or ($pid > 0 and .pid == $pid))' <<<"$clients" >/dev/null; then
       seen=1
-      hyprctl dispatch "hl.dsp.window.close({ window = \"class:$class\" })" >/dev/null
+      if (( launcher > 0 )) && jq -e --argjson pid "$launcher" 'any(.[]; .pid == $pid)' <<<"$clients" >/dev/null; then
+        hyprctl dispatch "hl.dsp.window.close({ window = \"pid:$launcher\" })" >/dev/null || true
+      fi
+      if jq -e --arg class "$class" 'any(.[]; .class | test($class))' <<<"$clients" >/dev/null; then
+        hyprctl dispatch "hl.dsp.window.close({ window = \"class:$class\" })" >/dev/null || true
+      fi
     elif (( seen )); then
       break
     fi
@@ -86,15 +229,24 @@ close_portal_window() {
 
 # Nothing on the machine changes when the sign-in completes, so ask
 # NetworkManager to re-check: often while a sign-in is likely, then gently
-# until it is done. Its connectivity state updates as it does, which is what
-# the panel shows. Joining any other working network ends the wait too.
+# until it is done. Also exit if the user closes the isolated portal window so
+# Tailscale is never left paused.
 wait_until_online() {
   local fast_until=$(( SECONDS + 300 ))
+  local wstate=0
+  local saw_window=0
 
   # nmcli translates its answer, so read it in the C locale.
-  until [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null) == "full" ]]; do
-    if portal_window_failed; then
+  until [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true) == "full" ]]; do
+    wstate=0
+    portal_window_state || wstate=$?
+    if (( wstate == 2 )); then
       exit 1
+    elif (( wstate == 1 && saw_window )); then
+      return 1
+    fi
+    if (( launcher )) && kill -0 "$launcher" 2>/dev/null; then
+      saw_window=1
     fi
     if (( SECONDS < fast_until )); then
       sleep 2
@@ -102,22 +254,26 @@ wait_until_online() {
       sleep 15
     fi
   done
+  return 0
 }
 
 exec 9>"$lock"
 if flock -n 9; then
-  trap restore_exit_node EXIT
+  trap cleanup EXIT
+  portal_profile=$(mktemp -d "$runtime_dir/omarchy-captive-portal-profile.XXXXXX")
 
-  if exit_node_active && set_exit_node_enabled false; then
-    paused_exit_node=1
-    omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 9>&-
+  pause_tailscale
+  open_portal_window "$portal_profile"
+  if wait_until_online; then
+    close_portal_window
   fi
-
-  open_portal_window
-  wait_until_online
-  close_portal_window
 else
   # An earlier click is already holding the pause and watching for the
-  # sign-in, so this one only brings the portal back up.
-  open_portal_window
+  # sign-in, so bring the portal back up in its own clean ephemeral profile.
+  reopen_profile=$(mktemp -d "$runtime_dir/omarchy-captive-portal-profile.XXXXXX")
+  open_portal_window "$reopen_profile"
+  wait "$launcher" 2>/dev/null || true
+  if ! pgrep -f -- "--user-data-dir=$reopen_profile" >/dev/null 2>&1; then
+    rm -rf "$reopen_profile"
+  fi
 fi
