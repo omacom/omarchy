@@ -213,3 +213,34 @@ reset_round 0.01 "$later" me 2
 [[ $(sent) == "Codex is ready again | "* ]] ||
   fail "a state it can't read is started over, and known credits aren't announced" "$(sent)"
 pass "a state it can't read is started over, and known credits aren't announced"
+
+# A stale check after a window's old reset time must not announce a reset,
+# and an unset OMARCHY_PATH still schedules the real update command path.
+past=$(date -u -d '-2 minutes' -Iseconds)
+reset_round 1 "$later" me 1
+: >"$RESETS/sent"
+: >"$RESETS/timers"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":1,"resetsAt":"%s"}],"limitsStale":true}\n' "$past" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ -z $(sent) && ! -s $RESETS/timers ]] ||
+  fail "a stale check past the old reset time must neither notify nor schedule timers"
+reset_round 0 "" me 1
+[[ $(sent) == "Codex is ready again | Weekly (7-day) reset "* ]] ||
+  fail "a fresh check after a stale check still announces the real reset"
+
+# Signed-out empty limits skip timers, boolean percent is ignored, and unset OMARCHY_PATH falls back.
+reset_round 1 "$later" me 1
+: >"$RESETS/timers"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[]}\n' >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ ! -s $RESETS/timers ]] ||
+  fail "a signed-out record with no limits must not schedule timers"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":1,"resetsAt":"%s"}]}\n' "$later" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" env -u OMARCHY_PATH "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ $(<"$RESETS/timers") == *"--setenv=OMARCHY_PATH=$ROOT"*"$ROOT/bin/omarchy-agent-usage-update --limits-only codex" ]] ||
+  fail "unset OMARCHY_PATH should fall back to the script's repo root" "$(<"$RESETS/timers")"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Bool Window","percent":true,"resetsAt":"%s"}]}\n' "$later" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+! jq -e '.codex.spent["Bool Window"]' "$RESETS/state/omarchy/agents/limit-resets.json" >/dev/null ||
+  fail "a boolean percent must not be treated as a 100% limit"
+pass "stale past-due checks, signed-out records, unset OMARCHY_PATH, and boolean values are handled safely"
