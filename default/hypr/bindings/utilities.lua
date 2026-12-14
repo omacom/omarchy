@@ -4,6 +4,7 @@ o.bind("SUPER + SPACE", "Omarchy menu", { menu = "root" })
 o.bind("SUPER + ALT + SPACE", "Apps", { ipc = "omarchy.dock.apps" })
 o.bind("SUPER + D", "Agent dialogue", "omarchy-voice toggle")
 o.bind("SUPER + CTRL + E", "Emojis", { panel = "omarchy.emojis" })
+o.bind("XF86ContextualInsert", "Emojis", { panel = "omarchy.emojis" })
 o.bind("SUPER + CTRL + C", "Capture menu", { menu = "capture" })
 o.bind("SUPER + CTRL + O", "Toggle menu", { menu = "toggle" })
 o.bind("SUPER + CTRL + H", "Hardware menu", { menu = "hardware" })
@@ -152,3 +153,7 @@ o.bind("SUPER + CTRL + ALT + Z", "Reset zoom", function()
 end)
 
 o.bind("SUPER + CTRL + L", "Lock system", "omarchy-system-lock")
+
+-- Refresh the Caps Lock bar indicator and show an OSD toast when Caps Lock
+-- changes state, without consuming the key or adding a keybindings menu row.
+hl.bind("Caps_Lock", hl.dsp.exec_cmd("omarchy-capslock-notify"), { non_consuming = true, locked = true, release = true, ignore_mods = true })
