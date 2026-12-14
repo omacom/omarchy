@@ -35,6 +35,7 @@ o.self_framed_apps = "(" .. table.concat({
   "discord",
   "vesktop",
   "spotify",
+  "obsidian",
   "md.obsidian.Obsidian",
 }, "|") .. ")"
 
