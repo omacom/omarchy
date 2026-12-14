@@ -2193,8 +2193,10 @@ Item {
 
       visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
       color: "transparent"
-      implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
-      implicitHeight: Math.ceil(tooltipBubble.implicitHeight)
+      readonly property var shadowSpec: Shadow.surfaceSpec("tooltip")
+      implicitWidth: Math.ceil(tooltipBubble.implicitWidth) + shadowSpec.left + shadowSpec.right
+      implicitHeight: Math.ceil(tooltipBubble.implicitHeight) + shadowSpec.top + shadowSpec.bottom
+      mask: Region { item: tooltipBubble }
 
       // Each show maps a fresh surface at a whole-number scale before Qt receives
       // the output's fractional one. Keep the bubble transparent until it matches the bar.
@@ -2219,8 +2221,8 @@ Item {
           var target = root.tooltipTarget
           if (!root.targetBelongsToWindow(target, barWindow)) return
 
-          var popupWidth = tooltipWindow.implicitWidth
-          var popupHeight = tooltipWindow.implicitHeight
+          var popupWidth = tooltipBubble.width
+          var popupHeight = tooltipBubble.height
           var localX = target.width / 2 - popupWidth / 2
           var localY = target.height + 6
 
@@ -2236,14 +2238,17 @@ Item {
 
           var point = barWindow.contentItem.mapFromItem(target, localX, localY)
           // qmllint disable unresolved-type
-          tooltipWindow.anchor.rect.x = Math.round(point.x)
-          tooltipWindow.anchor.rect.y = Math.round(point.y)
+          tooltipWindow.anchor.rect.x = Math.round(point.x - tooltipWindow.shadowSpec.left)
+          tooltipWindow.anchor.rect.y = Math.round(point.y - tooltipWindow.shadowSpec.top)
           // qmllint enable unresolved-type
         }
       }
 
       BorderSurface {
         id: tooltipBubble
+        x: tooltipWindow.shadowSpec.left
+        y: tooltipWindow.shadowSpec.top
+        shadowSection: "tooltip"
         opacity: tooltipWindow.revealed ? 1 : 0
         implicitWidth: tooltipLabel.implicitWidth + 20
         implicitHeight: tooltipLabel.implicitHeight + 14
