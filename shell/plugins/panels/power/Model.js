@@ -49,6 +49,17 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// UPower reports the device it wants a power UI to follow as the display
+// device, and a machine with no battery of its own promotes whatever it finds
+// there: a USB UPS, a wireless mouse, a phone on a cable. The power widget
+// speaks for the computer, so a present device of another type is not its
+// battery. A device that reports no type still counts; firmware that never
+// sends one would otherwise lose the widget.
+function isMachineBattery(device, types) {
+  if (!(device && device.isPresent)) return false
+  return device.type === types.Battery || device.type === types.Unknown
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
@@ -248,6 +259,7 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    isMachineBattery: isMachineBattery,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
