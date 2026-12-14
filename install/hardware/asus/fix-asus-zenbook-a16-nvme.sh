@@ -9,7 +9,10 @@
 # speed change enabled for training-time fallback. Gen5 is never targeted:
 # it storms RxErr at idle on this machine.
 
-if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3607OA"; then
+# The older migration still starts Gen3 by name. Leave its installed unit
+# in place until migration 1797277141 removes it and can create the alias.
+if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3607OA" &&
+  [[ ! -e /etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service || -L /etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service ]]; then
   install -Dm644 "$OMARCHY_PATH/default/systemd/system/omarchy-zenbook-a16-nvme-gen4.service" \
     /etc/systemd/system/omarchy-zenbook-a16-nvme-gen4.service
   systemctl enable omarchy-zenbook-a16-nvme-gen4.service

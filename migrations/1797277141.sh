@@ -7,9 +7,12 @@ if ! omarchy-hw-aarch64-qualcomm || ! omarchy-hw-match "UX3607OA"; then
   exit 0
 fi
 
-sudo systemctl disable --now omarchy-zenbook-a16-nvme-gen3.service || true
-sudo rm -f /etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service
-sudo systemctl daemon-reload
+legacy_unit=/etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service
+if [[ -f $legacy_unit && ! -L $legacy_unit ]]; then
+  sudo systemctl disable --now omarchy-zenbook-a16-nvme-gen3.service || true
+  sudo rm -f "$legacy_unit"
+  sudo systemctl daemon-reload
+fi
 
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   source "$OMARCHY_PATH/install/hardware/asus/fix-asus-zenbook-a16-nvme.sh"
