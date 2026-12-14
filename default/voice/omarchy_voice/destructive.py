@@ -7,9 +7,12 @@ import subprocess
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from getopt import GetoptError, gnu_getopt
 from pathlib import Path
 from threading import Event
+
+from .language import voice_phrase
 
 
 _SHELL_TOKEN = re.compile(
@@ -442,21 +445,24 @@ def display_command(command: str) -> str:
   return "".join(display)
 
 
-def _text(invocation: str, english: str, *args: str) -> str:
+def _text(invocation: str, english: str, *args: str, language: str = "") -> str:
   command, key = invocation.split()
-  try:
-    value = subprocess.check_output([command, key, *args], text=True, timeout=1).strip()
-    if value and value != key:
-      return value
-  except (OSError, subprocess.SubprocessError):
-    pass
+  if language:
+    value = voice_phrase(language, key, *args)
+  else:
+    try:
+      value = subprocess.check_output([command, key, *args], text=True, timeout=1).strip()
+    except (OSError, subprocess.SubprocessError):
+      value = ""
+  if value and value != key:
+    return value
   return re.sub(r"%([1-9])", lambda match: args[int(match[1]) - 1], english)
 
 
-def _spoken_path(path: Path, folder: Path) -> str:
+def _spoken_path(path: Path, folder: Path, text: Callable[..., str]) -> str:
   home = Path.home()
   if path == home:
-    return _text("omarchy-i18n voice.confirmHome", "your home folder")
+    return text("omarchy-i18n voice.confirmHome", "your home folder")
   if path.is_relative_to(home):
     path = path.relative_to(home)
   elif path != folder and path.is_relative_to(folder):
@@ -464,64 +470,65 @@ def _spoken_path(path: Path, folder: Path) -> str:
   return str(path)
 
 
-def _describe(action: Action, directory: str) -> str:
+def _describe(action: Action, directory: str, text: Callable[..., str]) -> str:
   kind, targets = action.kind, action.targets
   if any(not target.isprintable() for target in targets):
-    return _text(*_ACTION_TEXT["unknown"])
+    return text(*_ACTION_TEXT["unknown"])
   if kind in {"delete", "deleteParents", "disk", "overwrite", "findDelete", "gitClean", "gitReset", "format"}:
     folder = Path(directory)
     if any(target.startswith("~") or re.search(r"[$`*?{}\[\]]", target) for target in targets):
-      return _text(*_ACTION_TEXT["unknown"])
+      return text(*_ACTION_TEXT["unknown"])
     paths = tuple(folder / path for path in targets)
     if kind == "deleteParents" and len(paths) == 1:
-      return _text("omarchy-i18n voice.confirmDeleteParents", "delete %1 and its empty parent folders", _spoken_path(paths[0], folder))
+      return text("omarchy-i18n voice.confirmDeleteParents", "delete %1 and its empty parent folders", _spoken_path(paths[0], folder, text))
     if kind == "deleteParents" and len(paths) > 1:
-      return _text("omarchy-i18n voice.confirmDeleteManyParents", "delete the listed paths and their empty parent folders")
+      return text("omarchy-i18n voice.confirmDeleteManyParents", "delete the listed paths and their empty parent folders")
     if kind == "delete" and len(paths) == 1:
       path = paths[0]
       if not path.is_symlink() and path.is_dir():
-        return _text("omarchy-i18n voice.confirmDeleteFolder", "delete the folder %1", _spoken_path(path, folder))
-      return _text("omarchy-i18n voice.confirmDeletePath", "delete %1", _spoken_path(path, folder))
+        return text("omarchy-i18n voice.confirmDeleteFolder", "delete the folder %1", _spoken_path(path, folder, text))
+      return text("omarchy-i18n voice.confirmDeletePath", "delete %1", _spoken_path(path, folder, text))
     if kind == "delete" and len(paths) > 1:
       parent = Path(os.path.commonpath([path.parent for path in paths]))
       if len(paths) <= 32 and all(path.is_file() for path in paths):
-        return _text("omarchy-i18n voice.confirmDeleteFiles", "delete %1 files in %2", str(len(paths)), _spoken_path(parent, folder))
-      return _text("omarchy-i18n voice.confirmDeleteMany", "delete %1 paths in %2", str(len(paths)), _spoken_path(parent, folder))
+        return text("omarchy-i18n voice.confirmDeleteFiles", "delete %1 files in %2", str(len(paths)), _spoken_path(parent, folder, text))
+      return text("omarchy-i18n voice.confirmDeleteMany", "delete %1 paths in %2", str(len(paths)), _spoken_path(parent, folder, text))
     if len(paths) > 1 and kind in _MULTIPLE_PATH_ACTIONS:
-      return _text(*_MULTIPLE_PATH_ACTIONS[kind], str(len(paths)))
+      return text(*_MULTIPLE_PATH_ACTIONS[kind], str(len(paths)))
     if kind in {"findDelete", "gitClean", "gitReset"} or (
       len(paths) == 1 and (kind != "format" or _device_path(str(paths[0])))
     ):
-      return _text(*_ACTION_TEXT[kind], _spoken_path(paths[0] if paths else folder, folder))
-    return _text(*_ACTION_TEXT["unknown"])
+      return text(*_ACTION_TEXT[kind], _spoken_path(paths[0] if paths else folder, folder, text))
+    return text(*_ACTION_TEXT["unknown"])
   if kind == "package":
     if len(targets) > 1:
-      return _text("omarchy-i18n voice.confirmPackages", "remove %1 packages", str(len(targets)))
+      return text("omarchy-i18n voice.confirmPackages", "remove %1 packages", str(len(targets)))
     if targets:
-      return _text("omarchy-i18n voice.confirmPackage", "remove the package %1", targets[0])
+      return text("omarchy-i18n voice.confirmPackage", "remove the package %1", targets[0])
   if kind == "logout" and len(targets) == 1:
-    return _text("omarchy-i18n voice.confirmEndSession", "end the session for %1", targets[0])
-  return _text(*_ACTION_TEXT.get(kind if not targets else "unknown", _ACTION_TEXT["unknown"]))
+    return text("omarchy-i18n voice.confirmEndSession", "end the session for %1", targets[0])
+  return text(*_ACTION_TEXT.get(kind if not targets else "unknown", _ACTION_TEXT["unknown"]))
 
 
-def question(command: str, directory: str) -> str:
+def question(command: str, directory: str, language: str = "") -> str:
+  text = partial(_text, language=language)
   has_secret = _redact_secrets(command) != command or _redact_secrets(directory) != directory
   action = UNKNOWN if has_secret else classify(command) or UNKNOWN
-  description = _describe(action, directory)
-  if action.more and description != _text(*_ACTION_TEXT["unknown"]):
-    description = _text("omarchy-i18n voice.confirmAndMore", "%1 and more", description)
+  description = _describe(action, directory, text)
+  if action.more and description != text(*_ACTION_TEXT["unknown"]):
+    description = text("omarchy-i18n voice.confirmAndMore", "%1 and more", description)
   if len(description) > 160 or not description.isprintable():
-    description = _text(*_ACTION_TEXT["unknown"])
-  return _text("omarchy-i18n voice.confirmQuestion", "Are you sure you want to %1? Say yes to proceed.", description)
+    description = text(*_ACTION_TEXT["unknown"])
+  return text("omarchy-i18n voice.confirmQuestion", "Are you sure you want to %1? Say yes to proceed.", description)
 
 
-def cancelled_reply() -> str:
-  return _text("omarchy-i18n voice.confirmCancelled", "I cancelled the command.")
+def cancelled_reply(language: str = "") -> str:
+  return _text("omarchy-i18n voice.confirmCancelled", "I cancelled the command.", language=language)
 
 
-def accepts_answer(transcript: str) -> bool:
+def accepts_answer(transcript: str, language: str = "") -> bool:
   english = "yes|yes please|yes confirm|confirm|confirm it"
-  localized = _text("omarchy-i18n voice.confirmAnswers", english)
+  localized = _text("omarchy-i18n voice.confirmAnswers", english, language=language)
   answer = " ".join(transcript.casefold().split())
   while answer and unicodedata.category(answer[-1]).startswith("P"):
     answer = answer[:-1].rstrip()

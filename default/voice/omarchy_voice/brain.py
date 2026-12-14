@@ -34,6 +34,7 @@ from .client import (
   local_ai_state_dir,
 )
 from . import destructive
+from .language import reply_language_instruction, voice_phrase
 
 ROUTER_SYSTEM_PROMPT = (
   "Omarchy Voice Router. Call exactly one tool. "
@@ -1214,7 +1215,8 @@ class LocalModelBrain:
     return opener.open(req, timeout=20 if self.cloud_provider else 60)
 
   def _reply_request(
-    self, user_text: str, history: list[dict[str, str]], image_jpeg: bytes | None = None
+    self, user_text: str, history: list[dict[str, str]], image_jpeg: bytes | None = None,
+    language: str = "",
   ) -> tuple[str, list[dict], bool, bool, bool, bool]:
     url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
     user_msg: dict
@@ -1231,15 +1233,18 @@ class LocalModelBrain:
       user_msg = {"role": "user", "content": user_text}
     today = datetime.now().strftime("%A, %B %-d, %Y")
     messages: list[dict] = [
-      {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT} Today is {today}."},
+      {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT} Today is {today}.{reply_language_instruction(language)}"},
       *history,
       user_msg,
     ]
     use_tools = self.MAX_TOOL_ROUNDS > 1
     allow_web = not (image_jpeg or self._screen_in_history)
-    allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
+    # Keep the same explicit intent requirements for localized commands.
+    danish = language.split("-")[0] == "da"
+    allow_dictate = self.allow_desktop_actions and has_dictate_intent(user_text, language)
     allow_screen = self.allow_desktop_actions and (
       not self.cloud_provider or bool(_SCREEN_REQUEST_RE.fullmatch(user_text.strip()))
+      or (danish and bool(_DANISH_SCREEN_RE.fullmatch(user_text.strip())))
     )
     return url, messages, use_tools, allow_web, allow_dictate, allow_screen
 
@@ -1252,13 +1257,15 @@ class LocalModelBrain:
     image_jpeg: bytes | None = None,
     on_answer: Callable[[], None] | None = None,
     prepared=None,
+    language: str = "",
   ) -> Iterator[str]:
     # Latch screen privacy permanently for this brain instance once any screenshot enters context
     # so screen-derived answers can never leak to external searches on subsequent turns.
     if image_jpeg:
       self._screen_in_history = True
       self._saw_screen = True
-    url, messages, use_tools, allow_web, allow_dictate, allow_screen = self._reply_request(user_text, history, image_jpeg)
+    url, messages, use_tools, allow_web, allow_dictate, allow_screen = self._reply_request(
+      user_text, history, image_jpeg, language)
     has_screen = not allow_web
     pending_focus: tuple[str, str | None] | None = None
     open_app_failed = False
@@ -1500,6 +1507,7 @@ _CLAUDE_INTERRUPTED = "Claude's reply was interrupted."
 
 def _guarded_claude_reply(
   proc: subprocess.Popen, prompt: str, cancelled: Callable[[], bool], on_tool: Callable[[], None],
+  language: str = "",
 ) -> Iterator[str | destructive.Confirmation]:
   # Claude's Agent SDK uses the CLI's private stdin/stdout to register hooks and answer prompts.
   assert proc.stdin is not None and proc.stdout is not None
@@ -1563,7 +1571,7 @@ def _guarded_claude_reply(
             if confirmation.approved:
               output = {"behavior": "allow", "updatedInput": approved_input}
             else:
-              reason = destructive.cancelled_reply()
+              reason = destructive.cancelled_reply(language)
               output["message"] = reason
         send({"type": "control_response", "response": {
           "subtype": "success", "request_id": event["request_id"], "response": output,
@@ -1657,6 +1665,7 @@ class DefaultAgentBrain:
     on_filler: Callable[[str], None] | None = None,
     image_jpeg: bytes | None = None,
     on_answer: Callable[[], None] | None = None,
+    language: str = "",
   ) -> Iterator[str | destructive.Confirmation]:
     guarded = self.agent_id == "claude" and self.allow_desktop_actions and self.confirm_destructive_actions
     sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
@@ -1664,11 +1673,11 @@ class DefaultAgentBrain:
       sys_prompt += " If a tool refuses a command, report it without trying another way."
     if self.agent_id == "codex" and self.allow_desktop_actions and self.confirm_destructive_actions:
       sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
-    lines = [sys_prompt, ""]
+    lines = [sys_prompt + reply_language_instruction(language), ""]
     for turn in history[-6:]:
       role = "User" if turn.get("role") == "user" else "Assistant"
       lines.append(f"{role}: {turn.get('content', '')}")
-    temp_img = None
+    temp_img: Path | None = None
     try:
       if image_jpeg and self.allow_desktop_actions:
         fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
@@ -1684,16 +1693,16 @@ class DefaultAgentBrain:
         if on_answer:
           raise BrainUnavailable("The subscription agent is unavailable.")
         if self.agent_id not in VOICE_AGENTS:
-          yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
+          yield voice_phrase(language, "voice.agentUnsupported", self.agent_id)
         else:
-          yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
+          yield voice_phrase(language, "voice.agentNotReady", self.agent_id)
         return
       try:
-        yield from self._stream_command(cmd, cancel_check, guarded, prompt, on_answer)
+        yield from self._stream_command(cmd, cancel_check, guarded, prompt, on_answer, language)
       except _ClaudeGuardUnavailable:
         if cancel_check and cancel_check():
           return
-        lines[0] = AGENT_READONLY_SYSTEM_PROMPT
+        lines[0] = AGENT_READONLY_SYSTEM_PROMPT + reply_language_instruction(language)
         prompt = "\n".join(lines)
         cmd = self._build_command(temp_img, read_only=True)
         if cmd is None:
@@ -1704,14 +1713,14 @@ class DefaultAgentBrain:
         if not self._claude_read_only_notified:
           self._claude_read_only_notified = True
           yield "Claude is in read-only mode. Voice commands with confirmation require Claude Code 2.1.317 or newer. "
-        yield from self._stream_command(cmd, cancel_check, False, prompt, on_answer)
+        yield from self._stream_command(cmd, cancel_check, False, prompt, on_answer, language)
     finally:
       if temp_img is not None:
         temp_img.unlink(missing_ok=True)
 
   def _stream_command(
     self, cmd: list[str], cancel_check: Callable[[], bool] | None, guarded: bool, prompt: str,
-    on_answer: Callable[[], None] | None,
+    on_answer: Callable[[], None] | None, language: str,
   ) -> Iterator[str | destructive.Confirmation]:
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
     proc = subprocess.Popen(
@@ -1755,7 +1764,7 @@ class DefaultAgentBrain:
     threading.Thread(target=_cancel_watchdog, daemon=True).start()
     try:
       if guarded:
-        for speech in _guarded_claude_reply(proc, prompt, cancel_check or (lambda: False), mark_tool):
+        for speech in _guarded_claude_reply(proc, prompt, cancel_check or (lambda: False), mark_tool, language):
           if cancel_check and cancel_check():
             break
           if not yielded_any and on_answer:
@@ -1802,7 +1811,7 @@ class DefaultAgentBrain:
       if on_answer:
         raise BrainUnavailable("The subscription agent could not answer.")
       if proc.returncode:
-        yield f"Sorry, {self.agent_id} couldn't answer that right now."
+        yield voice_phrase(language, "voice.agentUnavailable", self.agent_id)
 
 
 _TRIVIAL_QUICK_REPLY_RE = re.compile(
@@ -1813,6 +1822,19 @@ _TRIVIAL_QUICK_REPLY_RE = re.compile(
 
 _OPEN_APP_INTENT_RE = re.compile(r"\b(?:open|launch|start|run|pull up|fire up|bring up|pop open)\b", re.IGNORECASE)
 _TIMER_INTENT_RE = re.compile(r"\b(?:timer|alarm|remind(?:er)?|countdown|minutes?|mins?|seconds?|secs?|hours?|hrs?)\b", re.IGNORECASE)
+_DANISH_DICTATE_RE = re.compile(
+  r"(?:^(?:(?:øh|omarchy)[, ]+)*(?:(?:vil|kan) du )?|[.!?]\s+|\bog\s+(?:øh\s+)?)"
+  r"(?:(?:dikt[eé]r(?:e)?|indtast(?:e)?) \S"
+  r"|skriv(?:e)? (?=.+\s(?:i|ind i)\s(?:terminalen|vinduet|feltet|editoren)\b))",
+  re.IGNORECASE,
+)
+
+
+def has_dictate_intent(user_text: str, language: str = "") -> bool:
+  return _has_local_dictate_intent(user_text) or (
+    language.split("-")[0] == "da" and bool(_DANISH_DICTATE_RE.search(user_text.strip()))
+  )
+_DANISH_SCREEN_RE = re.compile(r"(?:vil du |kan du )?(?:se|kig|kigge|se lige|kig lige) på (?:min |den )?skærm[.?!]*", re.IGNORECASE)
 _TIMER_REQUEST_RE = re.compile(
   r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|would you)[\s,]+)*"
   r"(?:(?:timer|countdown) for\b|"
@@ -2593,7 +2615,17 @@ class RoutedVoiceBrain:
     cancel_check: Callable[[], bool] | None = None,
     on_filler: Callable[[str], None] | None = None,
     on_cancel_tasks: Callable[[], int] | None = None,
+    language: str = "",
   ) -> Iterator[str]:
+    if language and language.split("-")[0] != "en":
+      brain = self.vision_brain or self.agent_brain
+      if brain is None:
+        yield voice_phrase(language, "voice.brainUnavailable")
+        return
+      safe_history = [] if self.private_history and brain is not self.vision_brain else history
+      yield from brain.stream_reply(user_text, safe_history, cancel_check=cancel_check,
+                                    on_filler=on_filler, language=language)
+      return
     is_current = (lambda: not cancel_check()) if cancel_check is not None else None
     mode, text, bg_runner = self.plan_turn(
       user_text, history, on_cancel_tasks=on_cancel_tasks, is_current=is_current
@@ -2862,7 +2894,8 @@ class PreferredVoiceBrain:
       return None
     return self._local_brain(endpoint)
 
-  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None):
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
+                   language=""):
     if any(brain._saw_screen for brain in tuple(self._local_brains.values())):
       self._screen_in_history = True
     for candidate in self._candidates():
@@ -2886,6 +2919,8 @@ class PreferredVoiceBrain:
         prepared.cancel()
         prepared = None
       kwargs = {"prepared": prepared} if prepared is not None else {}
+      if language:
+        kwargs["language"] = language
       try:
         yield from candidate.stream_reply(
           user_text, history if keep_history else [], cancel_check=cancel_check,
@@ -2894,7 +2929,7 @@ class PreferredVoiceBrain:
       except (BrainUnavailable, OSError, http.client.HTTPException):
         if committed:
           if not (cancel_check and cancel_check()):
-            yield " I couldn't finish that reply."
+            yield " " + voice_phrase(language, "voice.replyInterrupted")
           return
         if prepared is not None:
           prepared.cancel()
@@ -2915,9 +2950,9 @@ class PreferredVoiceBrain:
     if on_answer:
       on_answer("")
     if self._warming:
-      yield "The local voice brain is still getting ready."
+      yield voice_phrase(language, "voice.brainWarming")
     else:
-      yield "No voice brain is available right now."
+      yield voice_phrase(language, "voice.brainUnavailable")
 
 
 def resolve_brain(
