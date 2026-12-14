@@ -1,0 +1,11 @@
+{
+  "query": "",
+  "patterns": [
+    "(^|[-_])ai([-_]|$)",
+    "ollama", "llama", "gpt", "llm", "openai", "anthropic", "claude",
+    "gemini", "copilot", "deepseek", "mistral", "qwen", "kimi", "minimax",
+    "stable-diffusion", "comfyui", "whisper", "onnx", "tensorflow",
+    "pytorch", "transformers", "vllm", "kobold", "aichat", "aider",
+    "tabby", "codeium", "localai", "text-generation"
+  ]
+}

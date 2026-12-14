@@ -1,0 +1,4 @@
+{
+  "query": "",
+  "patterns": ["vim", "emacs", "helix", "kakoune", "zed", "lapce", "sublime", "vscode", "vscodium", "neovim"]
+}

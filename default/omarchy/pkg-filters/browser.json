@@ -1,0 +1,8 @@
+{
+  "query": "",
+  "patterns": [
+    "chromium", "chrome", "firefox", "brave", "edge", "opera", "vivaldi",
+    "librewolf", "thorium", "falkon", "epiphany", "qutebrowser",
+    "zen-browser", "netsurf"
+  ]
+}

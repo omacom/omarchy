@@ -1,0 +1,4 @@
+{
+  "query": "",
+  "patterns": ["alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "tilix", "terminator", "urxvt", "rxvt", "contour"]
+}
