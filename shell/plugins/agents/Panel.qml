@@ -164,7 +164,14 @@ Panel {
         for (var c = 0; c < blocks[b].length; c += addColumns)
           rows.push(blocks[b].slice(c, c + addColumns).map(function(choice) { return { kind: "choice", index: choice.providerId } }))
       for (var o = 0; o < ownModelOffers.length; o++) rows.push([{ kind: "ownModel", index: o }])
-      if (unavailableLocalModels.length > addColumns) rows.push([{ kind: "moreLocal", index: 0 }])
+      if (unavailableLocalModels.length > 0) {
+        var hasMoreLocal = unavailableLocalModels.length > addColumns
+        var visibleLocalCount = hasMoreLocal ? addColumns - 1 : unavailableLocalModels.length
+        var localRow = []
+        for (var u = 0; u < visibleLocalCount; u++) localRow.push({ kind: "unavailableLocal", index: u })
+        if (hasMoreLocal) localRow.push({ kind: "moreLocal", index: 0 })
+        rows.push(localRow)
+      }
     } else if (addStage === "more") {
       if (addMore !== "moreLocalModels") {
         var more = moreChoices
@@ -2656,10 +2663,20 @@ Panel {
           columns: root.addColumns
           spacing: Style.space(10)
 
+          property int hoveredIndex: -1
           readonly property bool hasMore: root.unavailableLocalModels.length > root.addColumns
           readonly property var visibleTiles: hasMore
             ? root.unavailableLocalModels.slice(0, root.addColumns - 1)
             : root.unavailableLocalModels
+          readonly property int activeTipIndex: {
+            if (hoveredIndex >= 0 && hoveredIndex < visibleTiles.length) return hoveredIndex
+            if (root.cursorActive && root.keyTarget && root.keyTarget.kind === "unavailableLocal"
+                && root.keyTarget.index >= 0 && root.keyTarget.index < visibleTiles.length)
+              return root.keyTarget.index
+            return -1
+          }
+          readonly property var activeTipModel: activeTipIndex >= 0 ? visibleTiles[activeTipIndex] : null
+          readonly property real tileWidth: (width - spacing * (root.addColumns - 1)) / root.addColumns
 
           Repeater {
             model: unavailableLocalGrid.visibleTiles
@@ -2667,8 +2684,11 @@ Panel {
             Item {
               id: unavailableTile
               required property var modelData
-              width: (unavailableLocalGrid.width - unavailableLocalGrid.spacing * (root.addColumns - 1)) / root.addColumns
+              required property int index
+              readonly property bool hasCursor: root.hasKey("unavailableLocal", index)
+              width: unavailableLocalGrid.tileWidth
               implicitHeight: unavailableBody.implicitHeight + Style.space(16)
+              onHasCursorChanged: if (hasCursor) root.revealItem(unavailableTile)
 
               Column {
                 id: unavailableBody
@@ -2682,16 +2702,18 @@ Panel {
                   anchors.horizontalCenter: parent.horizontalCenter
                   provider: ({ providerId: unavailableTile.modelData.vendor })
                   size: Style.font.display * 1.6
-                  opacity: unavailableMouse.containsMouse ? 0.55 : 0.32
+                  opacity: unavailableTile.hasCursor || unavailableMouse.containsMouse ? 0.58 : 0.32
+                  scale: unavailableTile.hasCursor ? 1.04 : 1.0
                   Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutQuad } }
+                  Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutQuad } }
                 }
 
                 Text {
                   width: parent.width
                   textFormat: Text.PlainText
                   text: unavailableTile.modelData.name
-                  color: root.dim
-                  opacity: unavailableMouse.containsMouse ? 0.95 : 0.65
+                  color: unavailableTile.hasCursor ? Commons.Color.accent : root.dim
+                  opacity: unavailableTile.hasCursor || unavailableMouse.containsMouse ? 1.0 : 0.65
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -2708,14 +2730,30 @@ Panel {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.ArrowCursor
-              }
-
-              PanelToolTip {
-                visible: unavailableMouse.containsMouse && unavailableTile.modelData.reason !== ""
-                implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, Style.space(320))
-                text: unavailableTile.modelData.name + "\n" + unavailableTile.modelData.reason
+                onEntered: {
+                  unavailableLocalGrid.hoveredIndex = unavailableTile.index
+                  root.pointAt("unavailableLocal", unavailableTile.index)
+                }
+                onExited: if (unavailableLocalGrid.hoveredIndex === unavailableTile.index) unavailableLocalGrid.hoveredIndex = -1
               }
             }
+          }
+
+          PanelToolTip {
+            delay: unavailableLocalGrid.hoveredIndex < 0 && unavailableLocalGrid.activeTipIndex >= 0 ? 0 : 400
+            visible: !!unavailableLocalGrid.activeTipModel && unavailableLocalGrid.activeTipModel.reason !== ""
+            implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, unavailableLocalGrid.width)
+            x: root.clamp(
+              (unavailableLocalGrid.activeTipIndex + 0.5) * unavailableLocalGrid.tileWidth
+                + Math.max(0, unavailableLocalGrid.activeTipIndex) * unavailableLocalGrid.spacing
+                - width / 2,
+              0,
+              Math.max(0, unavailableLocalGrid.width - width)
+            )
+            y: -height - Style.space(6)
+            text: unavailableLocalGrid.activeTipModel
+              ? unavailableLocalGrid.activeTipModel.name + "\n" + unavailableLocalGrid.activeTipModel.reason
+              : ""
           }
 
           Item {
@@ -2731,7 +2769,7 @@ Panel {
               anchors.top: parent.top
               anchors.topMargin: Style.space(8)
               anchors.horizontalCenter: parent.horizontalCenter
-              spacing: Style.space(8)
+              spacing: Style.space(10)
 
               Item {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -2744,7 +2782,7 @@ Panel {
                   anchors.centerIn: parent
                   text: "󰇘"
                   textFormat: Text.PlainText
-                  color: moreLocalTile.hasCursor ? Commons.Color.accent : root.dim
+                  color: moreLocalTile.hasCursor ? Commons.Color.accent : root.foreground
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.display * 1.6
                 }
@@ -2754,9 +2792,9 @@ Panel {
                 anchors.horizontalCenter: parent.horizontalCenter
                 textFormat: Text.PlainText
                 text: Commons.I18n.t("agents.more")
-                color: moreLocalTile.hasCursor ? Commons.Color.accent : root.dim
+                color: moreLocalTile.hasCursor ? Commons.Color.accent : root.foreground
                 font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
+                font.pixelSize: Style.font.body
                 font.bold: true
               }
             }
@@ -2766,13 +2804,23 @@ Panel {
               hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onEntered: root.pointAt("moreLocal", 0)
-              onExited: if (root.pointerActive && root.hasKey("moreLocal")) root.cursorActive = false
               onClicked: {
                 root.addMore = "moreLocalModels"
                 root.addStage = "more"
               }
             }
           }
+        }
+
+        Text {
+          visible: unavailableLocalGrid.visible
+          width: parent.width
+          text: Commons.I18n.t("agents.unavailableLocalHint")
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
         }
 
         Repeater {

@@ -821,8 +821,9 @@ const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
 
-// When more unavailable local models exist than fit in one grid row, the More
-// tile is reachable by keyboard and opens the local-models More sheet.
+// Unavailable local model tiles are keyboard-reachable so keyboard users can
+// read per-model reasons via tooltips, and the More tile follows when they
+// overflow one grid row.
 const localMoreNav = evalKeyNav({
   picking: true,
   addStage: 'pick',
@@ -832,10 +833,18 @@ const localMoreNav = evalKeyNav({
   ownModelOffers: [],
   unavailableLocalModels: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }, { name: 'E' }]
 })
-assert(localMoreNav.keyRows.some(row => row.some(stop => stop.kind === 'moreLocal')), 'moreLocal stop is added when unavailable local models overflow one row')
+assertDeepEqual(
+  localMoreNav.keyRows[1].map(stop => stop.kind + ':' + stop.index),
+  ['unavailableLocal:0', 'unavailableLocal:1', 'unavailableLocal:2', 'moreLocal:0'],
+  'overflowing unavailable local models expose 3 tile stops followed by moreLocal'
+)
 localMoreNav.moveKey(0, 1) // lights hero
-localMoreNav.moveKey(0, 1) // lands on moreLocal
-assertEqual(localMoreNav.keyTarget.kind, 'moreLocal', 'Down reaches the local models More tile')
+localMoreNav.moveKey(0, 1) // lands on unavailableLocal:0
+assertDeepEqual(localMoreNav.keyTarget, { kind: 'unavailableLocal', index: 0 }, 'Down lands on the first unavailable local model tile')
+localMoreNav.moveKey(1, 0)
+localMoreNav.moveKey(1, 0)
+localMoreNav.moveKey(1, 0)
+assertEqual(localMoreNav.keyTarget.kind, 'moreLocal', 'Right reaches the local models More tile')
 localMoreNav.activateSelection()
 assertEqual(localMoreNav.addMore, 'moreLocalModels', 'activating moreLocal targets the local models More sheet')
 assertEqual(localMoreNav.addStage, 'more', 'activating moreLocal opens the More stage')
@@ -848,5 +857,9 @@ const compactLocalNav = evalKeyNav({
   ownModelOffers: [],
   unavailableLocalModels: [{ name: 'A' }, { name: 'B' }, { name: 'C' }]
 })
-assert(!compactLocalNav.keyRows.some(row => row.some(stop => stop.kind === 'moreLocal')), 'moreLocal stop is omitted when all unavailable local models fit in one row')
+assertDeepEqual(
+  compactLocalNav.keyRows[1].map(stop => stop.kind + ':' + stop.index),
+  ['unavailableLocal:0', 'unavailableLocal:1', 'unavailableLocal:2'],
+  'compact unavailable local models expose each tile to keyboard navigation without a More stop'
+)
 JS
