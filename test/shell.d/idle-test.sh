@@ -135,4 +135,6 @@ env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$R
 pass "screensaver helper exits 78 without a session bus"
 
 require_quickshell "idle inhibit grace runtime test"
-DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-inhibit "brief ScreenSaver inhibits keep IdleMonitor armed while sustained inhibits reset it" Commons
+(
+  DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-inhibit "brief ScreenSaver inhibits keep IdleMonitor armed while sustained inhibits reset it" Commons
+)

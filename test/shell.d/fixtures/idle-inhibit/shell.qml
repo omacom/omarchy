@@ -114,6 +114,20 @@ ShellRoot {
       check(!service.idledThisCycle && !service.screensaverStartedThisCycle && !service.deferredLock, "ending a brief inhibit with an active user during launch grace clears the cycle")
       check(service.lastEvent === "process-skip: wake already running", "ending a brief inhibit with an active user during launch grace wakes instead of locking (got: " + service.lastEvent + ")")
 
+      service.idledThisCycle = true
+      service.applyAppInhibitors('{"inhibitors":[{"app":"chromium","reason":"Capturing"}]}')
+      screensaverTimer.triggered()
+      lockTimer.triggered()
+      check(service.deferredScreensaver && service.deferredLock, "both deadlines defer while the brief inhibit is active")
+      service.shell = { idleConfig: { screensaver: 150, lock: 0 } }
+      check(service.deferredScreensaver && !service.deferredLock, "disabling lock drops its deferred deadline")
+      service.shell = { idleConfig: { screensaver: 150, lock: 150 } }
+      service.shell = { idleConfig: { screensaver: 0, lock: 150 } }
+      check(!service.deferredScreensaver && !service.deferredLock, "disabling the screensaver drops its deferred deadline without restoring lock")
+      service.shell = { idleConfig: { screensaver: 150, lock: 300 } }
+      service.applyAppInhibitors('{"inhibitors":[]}')
+      service.resumeAfterBriefInhibit()
+
       // 3. A sustained inhibit (>= appInhibitGraceMs, e.g. video or presentation)
       // cancels any active cycle and disables IdleMonitor so the user gets a
       // full fresh timeout once the inhibit ends.

@@ -63,6 +63,9 @@ Item {
   property bool deferredScreensaver: false
   property bool deferredLock: false
 
+  onScreensaverEnabledChanged: if (!screensaverEnabled) deferredScreensaver = false
+  onLockEnabledChanged: if (!lockEnabled) deferredLock = false
+
   function secondsFromConfig(value, fallback) {
     return IdleModel.secondsFromConfig(value, fallback)
   }
@@ -105,6 +108,12 @@ Item {
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
     runProcess(lockProcess, "lock", "omarchy-system-lock")
+  }
+
+  function lockAtIdleDeadline() {
+    // A deadline inside the launch grace must not lock a user who is already back.
+    if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+    else root.lockSystem("lock-timeout")
   }
 
   function startIdleCycle() {
@@ -196,11 +205,7 @@ Item {
         return
       }
       if (root.deferredLock && root.lockEnabled) {
-        root.deferredLock = false
-        root.deferredScreensaver = false
-        // A deadline inside the launch grace must not lock a user who is already back.
-        if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
-        else root.lockSystem("lock-timeout")
+        root.lockAtIdleDeadline()
         return
       }
       if (root.deferredScreensaver && root.screensaverEnabled) {
@@ -367,9 +372,7 @@ Item {
         return
       }
       if (!root.idleEnabled) return
-      // A deadline inside the launch grace must not lock a user who is already back.
-      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
-      else root.lockSystem("lock-timeout")
+      root.lockAtIdleDeadline()
     }
   }
 
