@@ -16,7 +16,9 @@ echo "$*" >>"$LOG"
 [[ $1 != stop || $2 != dev-zram0.swap || -z ${STOP_FAILS:-} ]] || exit 1
 if [[ $1 == start ]]; then
   n=$(cat "$STATE/starts" 2>/dev/null || echo 0); echo $((n + 1)) >"$STATE/starts"
-  (( n >= ${START_FAILS:-0} ))
+  (( n >= ${START_FAILS:-0} )) && exit 0
+  [[ -z ${FAILED_START_CONFIGURES:-} ]] || echo 8374452224 >"$ZRAM/disksize"
+  exit 1
 fi
 SH
 cat >"$test_tmp/bin/udevadm" <<'SH'
@@ -41,7 +43,7 @@ chmod +x "$test_tmp"/bin/*
 reapply() {
   rm -f "$test_tmp/state/"*; mkdir -p "$test_tmp/state"; : >"$test_tmp/log"
   PATH="$test_tmp/bin:$PATH" LOG="$test_tmp/log" STATE="$test_tmp/state" ZRAM="$test_tmp/zram0" \
-    OMARCHY_ZRAM_SYSFS="$test_tmp/zram0" OMARCHY_PROC_SWAPS="$test_tmp/swaps" \
+    OMARCHY_ZRAM_SYSFS="$test_tmp/zram0" OMARCHY_PROC_SWAPS="${SWAPS:-$test_tmp/swaps}" \
     "$ROOT/bin/omarchy-system-zram-reapply" 2>"$test_tmp/err"
 }
 
@@ -86,7 +88,7 @@ echo 8374452224 >"$test_tmp/zram0/disksize"
 if SWAPON_FAILS=1 RESET_BUSY=1000 reapply; then
   fail "an old swap that will not come back fails"
 fi
-restore=$'swapon -p 100 --discard=pages /dev/zram0\nudevadm settle\nswapon -p 100 --discard=pages /dev/zram0'
+restore=$'swapon -p 100 --discard=pages /dev/zram0\nudevadm settle --timeout=10\nswapon -p 100 --discard=pages /dev/zram0'
 [[ $(grep -E "^(swapon|udevadm)" "$test_tmp/log" | tail -n 3) == "$restore" ]] ||
   fail "an old swap that will not come back is tried again once udev settles" "$(cat "$test_tmp/log")"
 grep -q "no zram swap until the next boot" "$test_tmp/err" || fail "an old swap that will not come back says so" "$(cat "$test_tmp/err")"
@@ -104,3 +106,26 @@ reapply || fail "a missing device is set up"
 [[ $(grep -c "^stop" "$test_tmp/log") == 0 && $(grep -c "^start dev-zram0.swap$" "$test_tmp/log") == 1 ]] ||
   fail "a missing device is started without stopping anything" "$(cat "$test_tmp/log")"
 pass "a missing device is set up without stopping anything"
+
+mv "$test_tmp/zram0.away" "$test_tmp/zram0"
+if SWAPS="$test_tmp/missing" reapply; then
+  fail "a swap use that cannot be read is left for the next boot"
+fi
+! grep -q "^stop" "$test_tmp/log" || fail "a swap use that cannot be read stops nothing" "$(cat "$test_tmp/log")"
+pass "a swap use that cannot be read is left for the next boot"
+
+printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 0 200\n' >"$test_tmp/swaps"
+echo 8374452224 >"$test_tmp/zram0/disksize"
+if RESET_BUSY=1000 reapply; then
+  fail "a device that never empties fails"
+fi
+grep -qx "swapon -p 200 --discard=pages /dev/zram0" "$test_tmp/log" ||
+  fail "an old swap goes back at the priority it had" "$(cat "$test_tmp/log")"
+pass "an old swap goes back at the priority it had"
+
+printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 0 100\n' >"$test_tmp/swaps"
+echo 0 >"$test_tmp/zram0/disksize"
+FAILED_START_CONFIGURES=1 START_FAILS=1 reapply || fail "a start that failed with the device configured is retried"
+[[ $(cat "$test_tmp/zram0/disksize") == 0 && $(cat "$test_tmp/state/resets") -ge 1 ]] ||
+  fail "a start that failed with the device configured empties it before the retry" "$(cat "$test_tmp/log")"
+pass "a start that failed with the device configured empties it before the retry"

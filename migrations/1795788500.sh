@@ -44,13 +44,10 @@ if (( zram_ready == 1 )); then
   exit 0
 fi
 
-if sudo systemctl daemon-reload; then
-  # Resizing swaps the device off first, which faults every stored page back
-  # into memory. Only do that while it is empty; otherwise pick it up on reboot.
-  zram_used=$(awk '$1 == "/dev/zram0" { print $4; exit }' /proc/swaps 2>/dev/null)
-  if [[ ${zram_used:-0} == "0" ]] && sudo systemctl restart dev-zram0.swap; then
-    exit 0
-  fi
+# omarchy-system-zram-reapply leaves a zram that holds pages for the next boot, since resizing it faults them all
+# back into memory, and survives udev holding the device busy, which a plain restart of dev-zram0.swap does not.
+if sudo omarchy-system-zram-reapply; then
+  exit 0
 fi
 
 omarchy-state set reboot-required
