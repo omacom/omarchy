@@ -1108,6 +1108,15 @@ def _wait_for_app_focus(
     time.sleep(0.05)
 
 
+_SCREEN_REQUEST_RE = re.compile(
+  r"(?:please\s+|(?:can|could|would) you\s+)?(?:"
+  r"(?:look at|check|inspect) (?:my|the) screen|"
+  r"(?:tell me )?what(?:['’]s| is) on (?:my|the) screen"
+  r")[.!?]*",
+  re.IGNORECASE,
+)
+
+
 class LocalModelBrain:
   """Streaming SSE client with safe desktop tools (open_app, dictate_text, see_screen, web_lookup) for a local text model."""
 
@@ -1149,6 +1158,7 @@ class LocalModelBrain:
     use_tools: bool,
     allow_web: bool = True,
     allow_dictate: bool = False,
+    allow_screen: bool = False,
   ):
     payload: dict = {
       "model": self.model,
@@ -1164,7 +1174,9 @@ class LocalModelBrain:
     if use_tools:
       blocked = set()
       if not self.allow_desktop_actions:
-        blocked.update(("open_app", "see_screen", "dictate_text"))
+        blocked.update(("open_app", "dictate_text"))
+      if not allow_screen:
+        blocked.add("see_screen")
       if not allow_dictate:
         blocked.add("dictate_text")
       if not allow_web:
@@ -1215,6 +1227,9 @@ class LocalModelBrain:
       self._saw_screen = True
     has_screen = bool(image_jpeg) or self._screen_in_history
     allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
+    allow_screen = self.allow_desktop_actions and (
+      not self.cloud_provider or bool(_SCREEN_REQUEST_RE.fullmatch(user_text.strip()))
+    )
     pending_focus: tuple[str, str | None] | None = None
     open_app_failed = False
     yielded_any = False
@@ -1226,7 +1241,7 @@ class LocalModelBrain:
       round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
         resp_cm = self._open_stream(
-          url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
+          url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate, allow_screen=allow_screen
         )
       except urllib.error.HTTPError as exc:
         if exc.code in (400, 422) and any(
@@ -1239,7 +1254,7 @@ class LocalModelBrain:
             for m in messages
           ]
           resp_cm = self._open_stream(
-            url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
+            url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate, allow_screen=allow_screen
           )
         elif round_tools and exc.code in (400, 422):
           use_tools = False
@@ -1351,6 +1366,8 @@ class LocalModelBrain:
         elif fn_name == "see_screen":
           if not self.allow_desktop_actions:
             result = "blocked: screen capture is disabled for remote speech transcripts."
+          elif not allow_screen:
+            result = "blocked: cloud screen capture requires an explicit request to look at the screen in this turn."
           else:
             has_screen = True
             self._screen_in_history = True

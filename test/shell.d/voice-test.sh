@@ -389,7 +389,7 @@ try:
       "",
       screen_capturer=lambda: b"\xff\xd8\xffFAKEJPEG",
     )
-    vreply = "".join(vb.stream_reply("What is on my screen?", []))
+    vreply = "".join(vb.stream_reply("Can you help me understand this?", []))
     assert saw_image_url and saw_image_url[0].startswith("data:image/jpeg;base64,"), f"missing image_url: {saw_image_url!r}"
     assert vreply == "I see your terminal.", f"unexpected vision reply: {vreply!r}"
   finally:
@@ -1229,7 +1229,7 @@ lm_brain = LocalModelBrain(
   active_window_fn=lambda: (True, "0x111", "terminal", "shell"),
   focus_waiter=lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0],
 )
-def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False):
+def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False, allow_screen=False):
   lm_payloads.append((use_tools, allow_dictate))
   return FakeSSEResp(lm_rounds.pop(0))
 lm_brain._open_stream = _fake_open_stream
@@ -1698,6 +1698,20 @@ with patch.object(screen_brain, "_status", return_value=voice_status), patch.obj
     assert list(screen_brain.stream_reply(question, screen_history)) == ["Accepted"]
 assert seen_histories["cloud follow-up"] == screen_history
 assert seen_histories["cloud after local screen"] == []
+
+captures = []
+vision = LocalModelBrain("https://example.invalid/v1", "vision", "", cloud_provider="openai",
+                         screen_capturer=lambda: captures.append(True) or b"fixture JPEG")
+for prompt, allowed in (("What is on my screen?", True), ("What time is it?", False)):
+  captures.clear()
+  with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
+    send = opener.return_value.open
+    send.side_effect = [FakeSSEResp(_sse_tools([("see_screen", {})])), FakeSSEResp(_sse_text("Done."))]
+    assert list(vision.stream_reply(prompt, [{"role": "user", "content": "Look at my screen."}])) == ["Done."]
+    first, second = [json.loads(call.args[0].data) for call in send.call_args_list]
+    assert any(tool["function"]["name"] == "see_screen" for tool in first["tools"]) == allowed
+    assert bool(captures) == allowed
+    assert any(isinstance(msg["content"], list) for msg in second["messages"]) == allowed
 
 with patch.object(preferred, "_status", return_value=voice_status), \
      patch("omarchy_voice.brain.shutil.which", return_value="/bin/omarchy-models"), \
