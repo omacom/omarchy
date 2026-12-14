@@ -158,7 +158,7 @@ mkdir -p "$sets/mine"
 printf '<svg>{{ icon_mark }}</svg>\n' >"$sets/mine/custom-app.svg.tpl"
 printf 'fixed\n' >"$sets/mine/mpv.svg"
 [[ $(icons icons-current) == "Papercraft" ]] || fail "the default icon set is in use until another is picked"
-for listed in Papercraft Mine Original; do
+for listed in Papercraft Arcade Glasscraft Mine Original; do
   icons icons-list | grep -Fxq "$listed" || fail "icon sets list the built-in ones, the user's and Original ($listed)"
 done
 icons icons-set Mine
@@ -261,7 +261,7 @@ icons icons-set Papercraft
 picked=$(XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher)
 previews="$test_tmp/cache/omarchy/icons-selector/previews"
 [[ $picked == "arcade" ]] || fail "the icon switcher prints the set that was picked"
-[[ $(readlink "$previews/arcade.png") == "$ROOT/icons/arcade/preview.png" && $(readlink "$previews/original.png") == "$ROOT/icons/original/preview.png" ]] || fail "the icon switcher shows each built-in set's preview"
+[[ $(readlink "$previews/arcade.png") == "$ROOT/icons/arcade/preview.png" && $(readlink "$previews/glasscraft.png") == "$ROOT/icons/glasscraft/preview.png" && $(readlink "$previews/original.png") == "$ROOT/icons/original/preview.png" ]] || fail "the icon switcher shows each built-in set's preview"
 [[ $(<"$previews/papercraft.png") == "mine" ]] || fail "a user's preview goes ahead of the built-in set's"
 grep -Fxq -- "$previews/papercraft.png" "$test_tmp/picker-args" && grep -Fxq -- "--print-name" "$test_tmp/picker-args" || fail "the icon switcher opens the picker on the set in use"
 if command -v rsvg-convert >/dev/null && command -v magick >/dev/null; then
