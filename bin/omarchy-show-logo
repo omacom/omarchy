@@ -109,14 +109,27 @@ TIERS
 }
 
 render_logo() {
-  local cols rows logo
+  local cols rows logo logo_lines pad=0
   read -r cols rows < <(terminal_size)
   logo=$(select_logo "$cols" "$rows")
+  logo_lines=$(printf '%s\n' "$logo" | wc -l)
+
+  # The blank line above and the blank line below the logo need two spare
+  # rows; drop the padding when the window is too short for logo plus padding.
+  if (( rows >= logo_lines + 2 )); then
+    pad=1
+  fi
 
   if (( CLEAR_SCREEN )); then
     printf '\033[2J\033[H'
   fi
-  printf '\033[32m\n%s\n\033[0m\n' "$logo"
+  if (( pad )); then
+    printf '\n'
+  fi
+  printf '\033[32m%s\033[0m\n' "$logo"
+  if (( pad )); then
+    printf '\n'
+  fi
 }
 
 on_winch() {

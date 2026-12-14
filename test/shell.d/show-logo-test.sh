@@ -13,12 +13,14 @@ print(max((len(l) for l in lines), default=0))
 '
 }
 
-for dims in "80:24" "50:12" "30:8" "18:6" "10:4" "4:2"; do
+for dims in "80:24" "50:12" "30:8" "18:6" "18:4" "18:3" "18:2" "10:4" "4:2"; do
   cols=${dims%%:*}
   rows=${dims##*:}
   output=$(COLUMNS=$cols LINES=$rows bash "$SHOW_LOGO" --no-clear)
   width=$(printf '%s\n' "$output" | max_line_width)
+  height=$(printf '%s\n' "$output" | awk 'END { print NR }')
   (( width <= cols )) || fail "logo width $width exceeded terminal cols $cols at ${cols}x${rows}"
+  (( height <= rows )) || fail "logo height $height exceeded terminal rows $rows at ${cols}x${rows}"
   [[ -n $output ]] || fail "logo output was empty at ${cols}x${rows}"
 done
 
