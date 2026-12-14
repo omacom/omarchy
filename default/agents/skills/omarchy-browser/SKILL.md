@@ -29,7 +29,7 @@ omarchy browser read                                # the page's text
 4. **Fill.** `press Search --text "night light"` fills a field and reads it back; for a select it chooses the option with that text. `--enter` then presses Enter in the field, which submits most search boxes and forms in the same call.
 5. **Read.** `read` prints the page's text, which answers "what does it say" in one call.
 
-`press`, `key` and `type` wait for the page to settle and then say what happened: the controls in view that are new or changed, the new page when it navigated, the new tab when one opened (it becomes the current tab), or a dialog the page opened. That is the check and the next listing in one, so there is no need to list again after an action.
+`press`, `key` and `type` wait for the page to settle and then say what happened: the controls in view that are new or changed, the new page when it navigated, the new tab when one opened (it becomes the current tab), or a dialog the page opened. That is the check and the next listing in one, so there is no need to list again after an action. A tab a page opens later, after the command has returned, becomes current at your next command, which says so; `press`, `type` and `key` are refused there until you have listed its controls.
 
 A control keeps its number for as long as the page keeps it, and numbers carry on from page to page in a tab, so a number from an earlier page never comes to mean a new control: it is refused as gone instead. A control whose role or name has changed since you were shown it is refused too, naming what it reads now: list again before pressing it.
 

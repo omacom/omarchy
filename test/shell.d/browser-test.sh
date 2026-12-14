@@ -150,8 +150,8 @@ one.call("Open", {})
 deadline = time.time() + 5
 while time.time() < deadline and "A3" not in [s for s, m, _ in two.call("Echo", {})["log"]]:
   time.sleep(0.05)
-assert one.call("omarchy.opened", {"targetId": "T1"})["opened"] == ["T3"]
-assert one.call("omarchy.opened", {"targetId": "T1"})["opened"] == []
+assert one.call("omarchy.opened", {})["opened"] == ["T3"]
+assert one.call("omarchy.opened", {})["opened"] == []
 assert one.call("omarchy.session", {"targetId": "T2"})["sessionId"] == "A2"
 # A dialog the page opened is remembered for whoever asks next.
 deadline = time.time() + 5
@@ -383,16 +383,28 @@ except ComputerError as e:
 went = browser.run("press", ["Elsewhere", "--json"])[0]
 assert went.get("new_tab", {}).get("url") == "about:blank", went
 assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank"
-run("close")
+try:
+  run("close")
+  raise AssertionError("a tab followed without being shown is not closed without naming it")
+except ComputerError as e:
+  assert "Say which tab" in str(e), str(e)
+run("close", str([t["n"] for t in run("tabs")["tabs"] if t["current"]][0]))
 assert [t for t in run("tabs")["tabs"] if t["current"]][0]["title"] == "Shop"
 # One opened after the command returned is followed by the next, which will not act on a number from before.
 browser.run("press", ["Later elsewhere", "--json"])
 time.sleep(1.2)
+for attempt in (1, 2):  # and stays refused, however often it is tried, until the tab has been listed
+  try:
+    run("press", "1")
+    raise AssertionError(f"a press after a late new tab should be refused until it is listed (try {attempt})")
+  except ComputerError as e:
+    assert "not looked at" in str(e), str(e)
+assert run("read")["url"] == "about:blank#late"
 try:
-  run("press", "1")
-  raise AssertionError("a press after a late new tab should be refused until it is listed")
+  run("key", "x")
+  raise AssertionError("reading a tab is not listing its controls")
 except ComputerError as e:
-  assert "new tab" in str(e), str(e)
+  assert "not looked at" in str(e), str(e)
 assert run("controls")["url"] == "about:blank#late"
 assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank#late"
 run("close")

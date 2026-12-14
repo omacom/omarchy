@@ -73,7 +73,7 @@ class Relay:
     self.ready = set()      # sessions whose page reports to us and holds its file choosers
     self.asked = set()      # sessions whose page asked for a file since a command last looked
     self.looking = set()    # monitors showing the agent's workspace: file choosers are the person's then
-    self.opened = {}        # targetId -> the tabs it opened that no command has followed yet
+    self.opened = []        # tabs pages opened that no command has looked at yet, oldest first
     self.events = b""
     self.next_id = 0
     self.buffer = b""
@@ -124,7 +124,8 @@ class Relay:
         self.call(None, None, "Target.attachToTarget", {"targetId": target, "flatten": True})
       return
     if method == "omarchy.opened":
-      found = [t for t in self.opened.pop(params.get("targetId"), []) if t in self.sessions]
+      # Whichever tab opened them, even one closed since: the tabs still open, and then forgotten.
+      found, self.opened = [t for t in self.opened if t in self.sessions], []
       self.answer(client, {"id": their_id, "result": {"opened": found}})
       return
     if method == "omarchy.asked":
@@ -165,7 +166,7 @@ class Relay:
     if method == "Target.attachedToTarget" and params.get("targetInfo", {}).get("type") == "page":
       info = params["targetInfo"]
       if info.get("openerId"):
-        self.opened.setdefault(info["openerId"], []).append(info["targetId"])
+        self.opened.append(info["targetId"])
       self.attached(info["targetId"], params["sessionId"], params.get("waitingForDebugger"))
     elif method == "Target.detachedFromTarget":
       for target, session in list(self.sessions.items()):
