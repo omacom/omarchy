@@ -25,7 +25,7 @@ defaults, so overrides go here:
 - If `hyprctl configerrors` reports errors, address them and rerun validation until clean or until a real blocker is identified
 - Use `omarchy refresh hyprland` to reset the Lua config files to defaults
 
-After reloading a saved edit, use `hyprctl binds` to check the registered chord and try the shortcut when safe to confirm what it does. Use `hyprctl getoption input:kb_layout` for the configured layout list, `hyprctl devices` for the active layout on each keyboard, or `hyprctl monitors all` for displays. Use read-only queries for verification because `keyword`, mutating `eval`, and `dispatch` can change the session independently of the saved file. If you cannot check the live effect, report what you verified and which check remains.
+After reloading a saved edit, use `hyprctl binds` to check the registered chord and try the shortcut when safe to confirm what it does. For an input edit, query the specific option with `hyprctl getoption <option>` and compare it with the saved value. For example, query `input:touchpad:natural_scroll` for touchpad scrolling or `input:kb_layout` for the configured keyboard layout list. Use `hyprctl devices` for the active layout on each keyboard and `hyprctl monitors all` for displays. Use read-only queries for verification because `keyword`, mutating `eval`, and `dispatch` can change the session independently of the saved file. If you cannot check the live effect, report what you verified and which check remains.
 
 The two `.conf` files are read by separate processes, so `hyprctl` neither
 applies nor validates them:
