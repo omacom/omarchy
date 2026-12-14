@@ -43,6 +43,10 @@ assert.strictEqual(malformed.opened, false);
 assert.strictEqual(malformed.phase, "idle");
 
 const nullPayload = m.stateFromPayload("null");
+const textReply = m.stateFromPayload(JSON.stringify({
+  active: true, phase: "listening", user_text: "¿Qué hora es?", assistant_text: "Son las dos.", text_reply: true
+}));
+assert.strictEqual(textReply.caption, "Son las dos.", "a recognition-only reply stays visible between turns");
 assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
@@ -1729,6 +1733,10 @@ for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm i
   assert destructive.accepts_answer(transcript), transcript
 for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
   assert not destructive.accepts_answer(transcript), transcript
+for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "はい。", "いいえ。")):
+  assert destructive.accepts_answer(yes, language)
+  assert destructive.accepts_answer("confirm", language)
+  assert not destructive.accepts_answer(no, language)
 with patch.object(destructive.subprocess, "check_output", return_value="ja|ja tak|bekræft"):
   assert destructive.accepts_answer("Ja tak!")
   assert destructive.accepts_answer("yes")

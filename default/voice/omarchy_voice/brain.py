@@ -148,7 +148,7 @@ _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _SPACE_RE = re.compile(r"\s+")
-_SENTENCE_BREAK_RE = re.compile(r"(?:(?<=[.!?])|(?<=[;:]))\s+")
+_SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 
 def sanitize_spoken_text(text: str) -> str:
@@ -215,7 +215,7 @@ class SpokenProseChunker:
 
     while True:
       m = _SENTENCE_BREAK_RE.search(text)
-      if m and m.start() >= self.min_clause_chars:
+      if m and (m.start() >= self.min_clause_chars or text[m.start() - 1] in "。！？"):
         cleaned = sanitize_spoken_text(text[: m.start()])
         if cleaned:
           emitted.append(cleaned)
@@ -1828,12 +1828,30 @@ _DANISH_DICTATE_RE = re.compile(
   r"|skriv(?:e)? (?=.+\s(?:i|ind i)\s(?:terminalen|vinduet|feltet|editoren)\b))",
   re.IGNORECASE,
 )
+_LOCALIZED_DICTATE = {
+  "de": r"(?:^|\bund\s+)[, ]*(?:bitte\s+)?(?:schreib(?:e)?|diktier(?:e)?)\s+\S|\btipp(?:e)?\s+(?:nur|einfach)\b",
+  "es": r"(?:^|\by\s+|\b(?:solo|nada más)\s+)\s*(?:escribe|teclea|dicta)\s+\S|\b(?:escribe|teclea)\s+solo\b",
+  "fr": r"(?:^|\bet\s+)\s*(?:tape|saisis|dicte)\s+\S|\btape\s+(?:juste|seulement)\b",
+  "pt": r"(?:^|\be\s+)\s*(?:escreve|digita|digite|dita)\s+\S|\b(?:escreve|digita|digite)\s+s[óo]\b",
+  "it": r"(?:^|\be\s+)\s*(?:scrivi|digita|detta)\s+\S|\b(?:scrivi|digita)\s+solo\b",
+  "nl": r"(?:^|\ben\s+)\s*(?:typ|dicteer)\s+\S|\btyp\s+alleen\b",
+  "sv": r"(?:^|\boch\s+)\s*(?:skriv|diktera)\s+\S|\bskriv\s+bara\b",
+  "no": r"(?:^|\bog\s+|\bbare\s+)\s*(?:skriv|dikter)\s+\S",
+  "pl": r"(?:^|\bi\s+)\s*(?:wpisz|podyktuj)\s+\S|\bwpisz\s+tylko\b",
+  "ja": r"(?:入力|タイプ|書き込んで)(?:して|ください)?[。！!.\s]*$",
+  "zh": r"(?:^|然后|然後|只要|只)[，,\s]*(?:输入|輸入|打字|打數字)\S",
+  "ko": r"(?:입력|타이핑)해\s*(?:줘|주세요)[.!。\s]*$",
+}
 
 
 def has_dictate_intent(user_text: str, language: str = "") -> bool:
-  return _has_local_dictate_intent(user_text) or (
-    language.split("-")[0] == "da" and bool(_DANISH_DICTATE_RE.search(user_text.strip()))
-  )
+  if _has_local_dictate_intent(user_text):
+    return True
+  base = language.split("-")[0]
+  if base == "da":
+    return bool(_DANISH_DICTATE_RE.search(user_text.strip()))
+  pattern = _LOCALIZED_DICTATE.get(base)
+  return bool(pattern and re.search(pattern, user_text.strip(), re.IGNORECASE))
 _DANISH_SCREEN_RE = re.compile(r"(?:vil du |kan du )?(?:se|kig|kigge|se lige|kig lige) på (?:min |den )?skærm[.?!]*", re.IGNORECASE)
 _TIMER_REQUEST_RE = re.compile(
   r"^(?:(?:hey|ok|okay|omarchy|please|can you|could you|would you)[\s,]+)*"

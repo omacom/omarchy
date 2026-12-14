@@ -30,7 +30,7 @@ class VoiceEndpoint:
 
 def _voice_languages(value: object) -> tuple[str, ...]:
   if isinstance(value, list):
-    return tuple(code for item in value if (code := language_code(item))) or ("en",)
+    return tuple(code for item in value if (code := language_code(item)))
   return ("en",)
 
 

@@ -71,11 +71,11 @@ function truncateCaption(raw, maxLen) {
   return text.slice(0, limit - 1).trim() + "…"
 }
 
-function captionForState(phase, userText, assistantText) {
+function captionForState(phase, userText, assistantText, textReply) {
   var p = normalizePhase(phase)
   var user = truncateCaption(userText, 160)
   var assistant = truncateCaption(assistantText, 200)
-  if (p === "speaking" || p === "error") {
+  if (p === "speaking" || p === "error" || textReply) {
     return assistant || user
   }
   return user || assistant
@@ -107,7 +107,7 @@ function stateFromPayload(payloadJson, tr) {
     phase: phase,
     label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
-    caption: captionForState(phase, userText, assistantText),
+    caption: captionForState(phase, userText, assistantText, parsed.text_reply === true),
     effect: effect,
     confirmation: active && typeof parsed.confirmation === "string" ? parsed.confirmation : "",
     command: String(parsed.command || ""),

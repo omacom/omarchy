@@ -54,7 +54,7 @@ from .client import (
   ensure_voice_model_running,
 )
 from .destructive import Confirmation, accepts_answer, display_command, question
-from .language import desktop_language, known_language, language_code, language_matches, voice_phrase
+from .language import desktop_language, keeps_localized_session, known_language, language_code, language_matches, voice_phrase
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 
 SAMPLE_RATE = 16000
@@ -333,7 +333,7 @@ def _session_voice() -> tuple[str, VoiceEndpoint | None]:
   if language.split("-")[0] == "en":
     return language, discover_voice_model(language)
   preferred_local = discover_voice_model(language, allow_remote=False)
-  if preferred_local is not None:
+  if preferred_local is not None or keeps_localized_session(language):
     return language, preferred_local
   # A desktop locale change must not move microphone processing off this machine.
   english_local = discover_voice_model("en", allow_remote=False)
@@ -471,7 +471,7 @@ def synthesize_speech(
   cleaned = text.strip()
   if not cleaned:
     return b"", 24000
-  plugin = find_voice_plugin(voice)
+  plugin = find_voice_plugin(voice) if language.split("-")[0] in ("", "en") else None
   if plugin is None:
     kwargs = {"language": language} if language else {}
     pcm, rate = client.synthesize(cleaned, voice=voice, speed=speed, **kwargs)
@@ -1265,15 +1265,15 @@ class VoiceEngine:
       return
     try:
       self.overlay.update(
-        phase="speaking", assistant_text=spoken_question, confirmation=token,
+        phase="speaking" if pcm else "listening", assistant_text=spoken_question, confirmation=token,
         command=display_command(request.command), directory=display_command(request.directory),
       )
       self._last_spoken_text = spoken_question
       self._confirmation_active.set()
-      if rejected() or not self.player.play_pcm_s16(pcm, sample_rate):
+      if rejected() or (pcm and not self.player.play_pcm_s16(pcm, sample_rate)):
         return
       # Capture discards every frame during playback and its acoustic tail.
-      if self._stop_event.wait(self.post_speech_guard_secs) or rejected():
+      if (pcm and self._stop_event.wait(self.post_speech_guard_secs)) or rejected():
         return
       self.client.reset_vad()
       frames: queue.Queue[bytes] = queue.Queue(maxsize=128)
@@ -1370,6 +1370,8 @@ class VoiceEngine:
     language: str | None = None,
   ) -> None:
     language = language or self.language
+    speaks = language_matches(getattr(self.client, "tts_languages", ("en",)), language)
+    self.overlay.update(text_reply=not speaks)
     clause_queue: queue.Queue[tuple[str, bool | Confirmation] | None] = queue.Queue(maxsize=8)
     confirmation_done = threading.Event()
     spoken_parts: list[str] = []
@@ -1389,7 +1391,7 @@ class VoiceEngine:
     def emit_filler(phrase: str) -> None:
       nonlocal filler_sent
       cleaned = phrase.strip()
-      if not cleaned or cancelled():
+      if not speaks or not cleaned or cancelled():
         return
       with filler_lock:
         if real_clause_started or filler_sent or cancelled():
@@ -1412,14 +1414,18 @@ class VoiceEngine:
           if item is None or cancelled():
             break
           clause, is_filler = item
-          pcm, sr = synthesize_speech(
-            self.client if is_filler else speech_client,
-            clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled,
-            language=language if language != "en" or self.language != "en" else "",
-          )
-          if not pcm and isinstance(is_filler, Confirmation):
-            confirmation_done.set()
-          if not pcm or cancelled():
+          pcm, sr = b"", 0
+          if speaks:
+            pcm, sr = synthesize_speech(
+              self.client if is_filler else speech_client,
+              clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled,
+              language=language if language != "en" or self.language != "en" else "",
+            )
+            if not pcm:
+              if isinstance(is_filler, Confirmation):
+                confirmation_done.set()
+              continue
+          if cancelled():
             continue
           while not cancelled():
             try:
@@ -1436,6 +1442,7 @@ class VoiceEngine:
         synth_done.set()
 
     def play_worker() -> None:
+      shown_parts: list[str] = []
       try:
         while not cancelled():
           try:
@@ -1448,6 +1455,10 @@ class VoiceEngine:
           if isinstance(is_filler, Confirmation):
             self._confirm(is_filler, clause, pcm, sr, cancelled, language)
             confirmation_done.set()
+            continue
+          if not speaks:
+            shown_parts.append(clause)
+            self.overlay.update(active=True, phase="thinking", assistant_text=" ".join(shown_parts))
             continue
           self._thinking_event.clear()
           self._speaking_event.set()
@@ -1477,7 +1488,7 @@ class VoiceEngine:
     play_thread.start()
 
     filler_thread: threading.Thread | None = None
-    if filler_delay is not None and filler_delay >= 0:
+    if speaks and filler_delay is not None and filler_delay >= 0:
       def _maybe_speak_filler() -> None:
         if first_clause_arrived.wait(timeout=filler_delay):
           return
@@ -1527,6 +1538,8 @@ class VoiceEngine:
       max_msgs = MAX_HISTORY_TURNS * 2
       if len(self.history) > max_msgs:
         self.history = self.history[-max_msgs:]
+    if self.once and not speaks and full_reply and self._is_current_turn(turn_id, turn_cancel):
+      turn_cancel.wait(4.0)
 
   def _put_clause(
     self,
@@ -1871,15 +1884,15 @@ def run_say(text: str, voice: str = "") -> int:
   if not clauses:
     return 0
 
+  language, selected = _session_voice()
   player = AudioPlayer()
-  if find_voice_plugin(chosen_voice) is not None:
+  if language.split("-")[0] == "en" and find_voice_plugin(chosen_voice) is not None:
     for clause in clauses:
       pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED)
       if pcm and not player.play_pcm_s16(pcm, sr):
         break
     return 0
 
-  language, selected = _session_voice()
   endpoint = ensure_voice_model_running(language, selected)
   with ModelHold(endpoint):
     client = VoiceAPIClient(endpoint)

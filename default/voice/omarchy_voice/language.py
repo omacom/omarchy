@@ -9,6 +9,10 @@ import re
 
 I18N = Path(__file__).resolve().parents[2] / "i18n"
 _CODE = re.compile(r"([a-z]{2,3})(?:[-_]([a-z]{2}))?", re.IGNORECASE | re.ASCII)
+_VOICE_ONLY_NAMES = {"es": "Spanish (Spain)"}
+_WAVE_LANGUAGES = {
+  "de", "es", "es-MX", "fr", "pt", "pt-BR", "it", "nl", "sv", "no", "pl", "ja", "zh-CN", "zh-TW", "ko",
+}
 
 
 def language_code(value: object) -> str:
@@ -46,7 +50,12 @@ def desktop_language(config_dir: Path) -> str:
 
 def known_language(code: str) -> bool:
   registry = _catalog(I18N / "locales.json")
-  return code in registry or code.split("-")[0] in registry
+  base = code.split("-")[0]
+  return code in registry or base in registry or base in _VOICE_ONLY_NAMES
+
+
+def keeps_localized_session(code: str) -> bool:
+  return code in _WAVE_LANGUAGES or code.split("-")[0] in _WAVE_LANGUAGES
 
 
 def voice_phrase(language: str, key: str, *values: str) -> str:
@@ -64,7 +73,7 @@ def reply_language_instruction(language: str) -> str:
   if not code:
     return ""
   locale = _catalog(I18N / "locales.json").get(code) or _catalog(I18N / "locales.json").get(code.split("-")[0], {})
-  name = locale.get("englishName", code)
+  name = locale.get("englishName", _VOICE_ONLY_NAMES.get(code.split("-")[0], code))
   return (
     f" The speaker's language is {name}. Reply in {name} using natural spoken wording, "
     "including local ways of saying numbers, dates and times. Keep tool arguments and verbatim dictation intact."
