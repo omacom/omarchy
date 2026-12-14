@@ -1793,6 +1793,45 @@ Panel {
     return !!s && s.cap > 0 && s.amount / s.cap >= 0.9
   }
 
+  // A balance normally stands alone. A spend with a label of its own is a
+  // separate ledger — OpenCode's API usage comes out of prepaid credits
+  // beside a Go allowance — so that one sits beside the balance.
+  function spendShown(section) {
+    return !!section.spend && (!section.balance || String(section.spend.label || "") !== "")
+  }
+
+  // A labeled spend may carry the models that made it up. Those replace the
+  // single total row with a caption and one row per model.
+  function spendHasModels(section) {
+    return spendShown(section) && !!section.spend.models && section.spend.models.length > 0
+  }
+
+  function spendTitle(s) {
+    if (!s) return ""
+    var label = String(s.label || "")
+    if (label !== "") {
+      // The collector's fixed labels cross the record as English; the one the
+      // panel knows maps to the catalog at display time.
+      if (label === "API usage") return Commons.I18n.t("agents.spendApiUsage")
+      return label
+    }
+    return s.cap > 0 ? Commons.I18n.t("agents.spendThisMonth") : Commons.I18n.t("agents.spendLast30Days")
+  }
+
+  // Only a spend with a real cap fills a meter: progress toward a monthly
+  // allowance is a finite thing. Everything else is a bar per day. A labeled
+  // spend beside a balance puts its bars in the balance row, so a top-up
+  // moves only the amount, never the shape of the spend.
+  function spendMeterShown(section) {
+    return !!section.spend && Number(section.spend.cap) > 0
+  }
+
+  function spendMeterValue(section) {
+    var cap = section.spend ? Number(section.spend.cap) : 0
+    if (!(cap > 0)) return -1
+    return Number(section.spend.amount) / cap
+  }
+
   function spendValueText(s) {
     if (!s) return ""
     var amount = formatMoney(s.amount, s.currency)
@@ -1801,28 +1840,24 @@ Panel {
     return s.cap > 0 ? Commons.I18n.t("agents.spendOfCap").arg(amount).arg(formatMoney(s.cap, s.currency)) : amount
   }
 
-  // What one of the spend's days cost, for its bar's tooltip, with the tokens
-  // it took when the record still has them (the last week's). The days end
-  // on the collector's today, the last of the record's recent days.
-  function spendDayText(s, recentDays, index) {
-    if (!s || !(index >= 0 && index < s.days.length)) return ""
-    // Tokens are counted in local days, so a record dated in UTC days has
-    // none to pair with its bars.
-    var recent = s.utc ? [] : (recentDays || [])
-    var last = s.through !== "" ? s.through : recent.length > 0 ? String(recent[recent.length - 1].date) : ""
-    var day = new Date(last !== "" ? last + "T12:00:00" : nowMs)
-    if (isNaN(day.getTime())) day = new Date(nowMs)
-    day.setDate(day.getDate() - (s.days.length - 1 - index))
-    var date = Qt.formatDate(day, "yyyy-MM-dd")
-    var label = day.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "d MMM")
-    var cost = formatMoney(s.days[index], s.currency)
-    if (s.estimated) cost = Commons.I18n.t("agents.spendEstimated").arg(cost)
-    var tokens = 0
-    for (var i = 0; i < recent.length; i++)
-      if (recent[i].date === date) tokens = Number(recent[i].messageCount) || 0
-    return tokens > 0
-      ? Commons.I18n.tn("agents.spendDayTokens", tokens).arg(label).arg(cost).arg(usage.formatTokenCount(tokens))
-      : Commons.I18n.t("agents.spendDay").arg(label).arg(cost)
+  // Console dates its spend in UTC; a day that has just started UTC is
+  // already tomorrow west of Greenwich. The graph leaves those trailing days
+  // out, while the spend amount still counts them.
+  function spendBarsTrimmedTail(spend, nowMs) {
+    if (!spend || spend.utc !== true) return 0
+    var days = spend.days || []
+    var base = String(spend.through || "")
+    if (days.length === 0 || base === "") return 0
+    var day = new Date(base + "T12:00:00")
+    if (isNaN(day.getTime())) return 0
+    var today = Qt.formatDate(new Date(nowMs), "yyyy-MM-dd")
+    var trim = 0
+    for (var i = days.length - 1; i >= 0; i--) {
+      if (Qt.formatDate(day, "yyyy-MM-dd") <= today) break
+      trim++
+      day.setDate(day.getDate() - 1)
+    }
+    return trim
   }
 
   // ---------------------------------------------------------------- summary
@@ -3097,6 +3132,11 @@ Panel {
     readonly property bool noteInRow: windows.length > 0 && root.resetMsFor(windows[0]) <= 0
     readonly property var balance: provider ? (provider.balance || null) : null
     readonly property var spend: provider ? (provider.spend || null) : null
+    // Only OpenCode carries the Go subscription and API credits on one line.
+    readonly property bool openCode: !!provider && provider.providerId === "opencode"
+    readonly property bool hasGo: openCode && windows.length > 0
+    readonly property bool hasApi: openCode && (!!balance || !!spend)
+    readonly property bool bothProducts: hasGo && hasApi
     spacing: Style.space(16)
     readonly property bool dragged: root.dragIndex === providerIndex
     // The pointer or the keyboard, whichever moved last, is on this agent.
@@ -3256,7 +3296,7 @@ Panel {
         anchors.left: sectionAccount.visible ? sectionAccount.right : sectionName.right
         anchors.leftMargin: Style.space(8)
         anchors.baseline: sectionName.baseline
-        visible: !section.editingName && text !== ""
+        visible: !section.editingName && text !== "" && !section.bothProducts
         width: Math.max(0, Math.min(implicitWidth, sectionHead.textEnd - x))
         elide: Text.ElideRight
         textFormat: Text.PlainText
@@ -3559,9 +3599,16 @@ Panel {
 
 
     Column {
-      visible: section.windows.length > 0
+      visible: section.windows.length > 0 || !!section.balance || root.spendShown(section)
       width: parent.width
       spacing: Style.space(12)
+
+      PanelSectionHeader {
+        visible: section.bothProducts
+        text: "GO"
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+      }
 
       Repeater {
         model: section.windows
@@ -3586,137 +3633,142 @@ Panel {
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
       }
-    }
 
-    // The meter fills with what has been spent, the way a limit window fills
-    // toward its cap.
-    Item {
-      visible: !!section.balance
-      width: parent.width
-      implicitHeight: balanceTitle.implicitHeight
-
-      Text {
-        id: balanceTitle
-        textFormat: Text.PlainText
-        width: parent.width * root.labelColumnRatio
-        anchors.verticalCenter: parent.verticalCenter
-        text: Commons.I18n.t("agents.balance")
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.bodySmall
+      PanelSectionHeader {
+        visible: section.hasApi
+        text: Commons.I18n.t("agents.api")
+        foreground: root.foreground
+        fontFamily: root.fontFamily
       }
 
-      // Without a funded figure there is nothing to fill toward, so no meter.
-      Meter {
-        visible: !!section.balance && section.balance.funded > 0
-        anchors.left: balanceTitle.right
-        anchors.right: balanceValue.left
-        anchors.rightMargin: Style.space(20)
-        anchors.verticalCenter: parent.verticalCenter
-        value: visible ? 1 - section.balance.remaining / section.balance.funded : -1
-        alarming: root.balanceAlarming(section.balance)
+      // What is left, with the daily API spend beside it. A prepaid balance is
+      // not a share of a budget: it is topped up, so a meter of lifetime
+      // funding would move whenever credit is added. The daily bars show
+      // consumption instead, and the amount is what remains.
+      BalanceRow {
+        visible: !!section.balance
+        balance: section.balance
+        spend: root.spendShown(section) ? section.spend : null
+        recentDays: section.provider ? section.provider.recentDays : []
       }
 
-      Text {
-        id: balanceValue
-        textFormat: Text.PlainText
-        width: Math.max(root.valueColumnWidth, implicitWidth)
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        horizontalAlignment: Text.AlignRight
-        text: section.balance ? root.formatMoney(section.balance.remaining, section.balance.currency) : ""
-        color: root.balanceAlarming(section.balance) ? root.urgent : root.dim
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.bodySmall
-      }
-    }
-
-    // Against a real monthly cap the spend is this month's meter; without
-    // one, a bar for each of the last 30 days, scaled to the busiest, shows
-    // where it went. A section with a balance shows that alone.
-    Item {
-      visible: !!section.spend && !section.balance
-      width: parent.width
-      implicitHeight: spendTitle.implicitHeight
-
-      Text {
-        id: spendTitle
-        textFormat: Text.PlainText
-        width: parent.width * root.labelColumnRatio
-        anchors.verticalCenter: parent.verticalCenter
-        text: section.spend && section.spend.cap > 0 ? Commons.I18n.t("agents.spendThisMonth") : Commons.I18n.t("agents.spendLast30Days")
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        elide: Text.ElideRight
-      }
-
-      Meter {
-        visible: !!section.spend && section.spend.cap > 0
-        anchors.left: spendTitle.right
-        anchors.right: spendValue.left
-        anchors.rightMargin: Style.space(20)
-        anchors.verticalCenter: parent.verticalCenter
-        value: visible ? section.spend.amount / section.spend.cap : -1
-        alarming: root.spendAlarming(section.spend)
-      }
-
+      // Against a real monthly cap the spend is this month's meter; without
+      // one, a bar for each of the last 30 days, scaled to the busiest, shows
+      // where it went. A section with a balance shows that alone, unless the
+      // spend carries its own label: OpenCode's API usage is charged to the
+      // prepaid credits beside a Go allowance, so both rows are worth showing.
+      // That labeled row's bars live in the balance row above, so the spend
+      // row itself shows only its title and amount there.
       Item {
-        id: spendDays
-        visible: !!section.spend && section.spend.cap <= 0 && section.spend.days.length > 0
-        anchors.left: spendTitle.right
-        anchors.right: spendValue.left
-        anchors.rightMargin: Style.space(20)
-        // The bars stand on the title's baseline, as tall as its letters rise.
-        anchors.bottom: spendTitle.baseline
-        height: spendTitle.baselineOffset
-        readonly property var days: section.spend ? section.spend.days : []
-        readonly property real busiest: Math.max.apply(null, days.concat([0]))
-        readonly property real gap: Style.space(2)
-        readonly property real stub: Math.max(Style.space(2), Math.round(Style.spacing.controlHeight * 0.07))
-        // The day under the pointer: its bar lights up, and the tooltip says
-        // what it cost. A mirrored row counts from the other end.
-        readonly property real hoverX: LayoutMirroring.enabled ? width - dayHover.point.position.x : dayHover.point.position.x
-        readonly property int hoveredDay: dayHover.hovered && days.length > 0
-          ? root.clamp(Math.floor(hoverX / width * days.length), 0, days.length - 1) : -1
+        visible: root.spendShown(section) && !root.spendHasModels(section)
+        width: parent.width
+        implicitHeight: spendTitle.implicitHeight
 
-        HoverHandler { id: dayHover }
-
-        PanelToolTip {
-          visible: spendDays.hoveredDay >= 0
-          text: root.spendDayText(section.spend, section.provider ? section.provider.recentDays : [], spendDays.hoveredDay)
+        Text {
+          id: spendTitle
+          textFormat: Text.PlainText
+          width: parent.width * root.labelColumnRatio
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.spendTitle(section.spend)
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          elide: Text.ElideRight
         }
 
-        Row {
-          anchors.fill: parent
-          spacing: spendDays.gap
+        Meter {
+          visible: root.spendMeterShown(section)
+          anchors.left: spendTitle.right
+          anchors.right: spendValue.left
+          anchors.rightMargin: Style.space(20)
+          anchors.verticalCenter: parent.verticalCenter
+          value: visible ? root.spendMeterValue(section) : -1
+          alarming: root.spendAlarming(section.spend)
+        }
 
-          Repeater {
-            model: spendDays.days.length
+        SpendBars {
+          visible: root.spendShown(section) && !root.spendMeterShown(section)
+            && !section.balance && section.spend.days.length > 0
+          anchors.left: spendTitle.right
+          anchors.right: spendValue.left
+          anchors.rightMargin: Style.space(20)
+          // The bars stand on the title's baseline, as tall as its letters rise.
+          anchors.bottom: spendTitle.baseline
+          height: spendTitle.baselineOffset
+          spend: section.spend
+          recentDays: section.provider ? section.provider.recentDays : []
+        }
 
-            Rectangle {
-              readonly property real cost: spendDays.days[index]
-              width: (spendDays.width - spendDays.gap * (spendDays.days.length - 1)) / spendDays.days.length
-              height: cost > 0 && spendDays.busiest > 0 ? Math.max(spendDays.stub, spendDays.height * cost / spendDays.busiest) : spendDays.stub
-              anchors.bottom: parent ? parent.bottom : undefined
-              radius: Math.min(width, height) / 2
-              color: index === spendDays.hoveredDay ? Commons.Color.accent : cost > 0 ? root.foreground : root.track
-            }
+        Text {
+          id: spendValue
+          textFormat: Text.PlainText
+          width: Math.max(root.valueColumnWidth, implicitWidth)
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          horizontalAlignment: Text.AlignRight
+          text: root.spendValueText(section.spend)
+          color: root.spendAlarming(section.spend) ? root.urgent : root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+      }
+
+      // The dearest API models of the last 30 days, when the collector has
+      // the breakdown. These replace the single total row above. The balance
+      // above is current; this caption is the models' timeframe.
+      Text {
+        visible: root.spendHasModels(section)
+        width: parent.width
+        textFormat: Text.PlainText
+        text: Commons.I18n.t("agents.spendLast30Days")
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+      }
+
+      Repeater {
+        model: root.spendHasModels(section) ? section.spend.models : []
+
+        Item {
+          required property var modelData
+          width: parent.width
+          implicitHeight: modelName.implicitHeight
+
+          Text {
+            id: modelName
+            textFormat: Text.PlainText
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: usage.friendlyModelName(modelData.model)
+            width: Math.min(implicitWidth, Math.max(0, parent.width - modelValue.width - Style.space(24)))
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            elide: Text.ElideRight
+          }
+
+          DashedLeader {
+            anchors.left: modelName.right
+            anchors.right: modelValue.left
+            anchors.leftMargin: Style.space(8)
+            anchors.rightMargin: Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            color: root.track
+          }
+
+          Text {
+            id: modelValue
+            textFormat: Text.PlainText
+            width: Math.max(root.valueColumnWidth, implicitWidth)
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignRight
+            text: root.formatMoney(modelData.amount, section.spend.currency)
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
           }
         }
-      }
-
-      Text {
-        id: spendValue
-        textFormat: Text.PlainText
-        width: Math.max(root.valueColumnWidth, implicitWidth)
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        horizontalAlignment: Text.AlignRight
-        text: root.spendValueText(section.spend)
-        color: root.spendAlarming(section.spend) ? root.urgent : root.dim
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.bodySmall
       }
     }
 
@@ -4066,6 +4118,168 @@ Panel {
         x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
         color: meter.alarming ? root.urgent : root.foreground
       }
+    }
+  }
+
+  // What is left of a prepaid balance, with a bar a day of its spend when
+  // the caller has a labeled spend for the same pool. The shared row keeps
+  // every prepaid agent aligned: title, daily spend, amount.
+  component BalanceRow: Item {
+    id: balanceRow
+    property var balance: null
+    property var spend: null
+    property var recentDays: []
+
+    width: parent ? parent.width : 0
+    implicitHeight: balanceTitle.implicitHeight
+
+    Text {
+      id: balanceTitle
+      textFormat: Text.PlainText
+      width: parent.width * root.labelColumnRatio
+      anchors.verticalCenter: parent.verticalCenter
+      text: Commons.I18n.t("agents.balance")
+      color: root.foreground
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+
+    SpendBars {
+      id: balanceSpend
+      visible: !!balanceRow.balance && balanceSpend.days.length > 0
+      anchors.left: balanceTitle.right
+      anchors.right: balanceValue.left
+      anchors.rightMargin: Style.space(20)
+      // The bars stand on the title's baseline, as tall as its letters rise.
+      anchors.bottom: balanceTitle.baseline
+      height: balanceTitle.baselineOffset
+      spend: balanceRow.spend
+      recentDays: balanceRow.recentDays
+    }
+
+    Text {
+      id: balanceValue
+      textFormat: Text.PlainText
+      width: Math.max(root.valueColumnWidth, implicitWidth)
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      horizontalAlignment: Text.AlignRight
+      text: balanceRow.balance ? root.formatMoney(balanceRow.balance.remaining, balanceRow.balance.currency) : ""
+      color: root.balanceAlarming(balanceRow.balance) ? root.urgent : root.dim
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+    }
+  }
+
+  // A spend's days as a bar each: the consumption side of a balance, and the
+  // fallback for a pay-as-you-go spend with no cap. It is never a share of a
+  // funding total, so a top-up leaves it untouched.
+  component SpendBars: Item {
+    id: bars
+    property var spend: null
+    property var recentDays: []
+
+    readonly property var allDays: spend && spend.days ? spend.days : []
+    readonly property string baseThrough: {
+      var s = bars.spend
+      if (!s) return ""
+      if (String(s.through || "") !== "") return String(s.through)
+      var recent = s.utc ? [] : (bars.recentDays || [])
+      return recent.length > 0 ? String(recent[recent.length - 1].date) : ""
+    }
+    readonly property int trimmedTail: root.spendBarsTrimmedTail(bars.spend, root.nowMs)
+    readonly property var days: bars.trimmedTail > 0
+      ? bars.allDays.slice(0, bars.allDays.length - bars.trimmedTail) : bars.allDays
+    // The last day actually drawn, after any empty UTC day past today is
+    // dropped.
+    readonly property string through: {
+      if (bars.trimmedTail === 0 || bars.baseThrough === "") return bars.baseThrough
+      var day = new Date(bars.baseThrough + "T12:00:00")
+      if (isNaN(day.getTime())) return bars.baseThrough
+      day.setDate(day.getDate() - bars.trimmedTail)
+      return Qt.formatDate(day, "yyyy-MM-dd")
+    }
+    readonly property real busiest: Math.max.apply(null, days.concat([0]))
+    readonly property real gap: Style.space(2)
+    readonly property real stub: Math.max(Style.space(2), Math.round(Style.spacing.controlHeight * 0.07))
+    // The day under the pointer: its bar lights up, and the tooltip says what
+    // it cost. A mirrored row counts from the other end.
+    readonly property real hoverX: LayoutMirroring.enabled ? width - dayHover.point.position.x : dayHover.point.position.x
+    readonly property int hoveredDay: dayHover.hovered && days.length > 0
+      ? root.clamp(Math.floor(hoverX / Math.max(1, width) * days.length), 0, days.length - 1) : -1
+
+    // What one of the spend's days cost, with the tokens it took when the
+    // record still has them (the last week's). The days end on the
+    // collector's today, the last of the record's recent days.
+    function dayText(index) {
+      var s = bars.spend
+      if (!s || !(index >= 0 && index < bars.days.length)) return ""
+      // Tokens are counted in local days, so a record dated in UTC days has
+      // none to pair with its bars.
+      var recent = s.utc ? [] : (bars.recentDays || [])
+      var day = new Date(bars.through !== "" ? bars.through + "T12:00:00" : root.nowMs)
+      if (isNaN(day.getTime())) day = new Date(root.nowMs)
+      day.setDate(day.getDate() - (bars.days.length - 1 - index))
+      var date = Qt.formatDate(day, "yyyy-MM-dd")
+      var label = day.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "d MMM")
+      if (s.utc) label += " UTC"
+      var cost = root.formatMoney(bars.days[index], s.currency)
+      if (s.estimated) cost = Commons.I18n.t("agents.spendEstimated").arg(cost)
+      var tokens = 0
+      for (var i = 0; i < recent.length; i++)
+        if (recent[i].date === date) tokens = Number(recent[i].messageCount) || 0
+      return tokens > 0
+        ? Commons.I18n.tn("agents.spendDayTokens", tokens).arg(label).arg(cost).arg(usage.formatTokenCount(tokens))
+        : Commons.I18n.t("agents.spendDay").arg(label).arg(cost)
+    }
+
+    HoverHandler { id: dayHover }
+
+    PanelToolTip {
+      visible: bars.hoveredDay >= 0
+      text: bars.dayText(bars.hoveredDay)
+    }
+
+    Row {
+      anchors.fill: parent
+      spacing: bars.gap
+
+      Repeater {
+        model: bars.days.length
+
+        Rectangle {
+          readonly property real cost: bars.days[index]
+          width: (bars.width - bars.gap * (bars.days.length - 1)) / Math.max(1, bars.days.length)
+          height: cost > 0 && bars.busiest > 0 ? Math.max(bars.stub, bars.height * cost / bars.busiest) : bars.stub
+          anchors.bottom: parent ? parent.bottom : undefined
+          // A day is a bar, not a pill: rounding stops at a couple of pixels
+          // however wide the day's column gets.
+          radius: Math.min(width, height, Style.space(4)) / 2
+          color: index === bars.hoveredDay ? Commons.Color.accent : cost > 0 ? root.foreground : root.track
+        }
+      }
+    }
+  }
+
+  // Subtle dashed leader connecting a row's left label to its right value.
+  component DashedLeader: Canvas {
+    id: leader
+    property color color: root.track
+    height: 1
+    renderStrategy: Canvas.Cooperative
+    onWidthChanged: requestPaint()
+    onColorChanged: requestPaint()
+    onPaint: {
+      var ctx = getContext("2d")
+      ctx.reset()
+      if (width <= 0) return
+      ctx.strokeStyle = String(leader.color)
+      ctx.lineWidth = 1
+      ctx.setLineDash([2, 4])
+      ctx.beginPath()
+      ctx.moveTo(0, 0.5)
+      ctx.lineTo(width, 0.5)
+      ctx.stroke()
     }
   }
 

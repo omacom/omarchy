@@ -72,8 +72,11 @@ per local coding model added.
   terminal button, which opens into a theme, plugin, app, and game icon that
   start that line's agent on the task through `omarchy agent make`, as the
   starter tiles do with the default. They fold back when the line is left.
-- **Balance** — prepaid agents show a credit ledger instead of limits: a
-  meter that fills as the funded credit is spent, and the remaining credit.
+- **Balance** — prepaid agents show a credit ledger instead of limits: the
+  remaining credit, with the daily API spend as a bar a day when the record
+  carries a labeled spend (OpenCode's API usage beside a Go allowance). There
+  is no meter: a prepaid balance is topped up, so its share of lifetime
+  funding is not progress.
 - **Terminal button** — at the end of a line, it opens the harness made for
   that subscription, switching to an account first when it isn't the one in
   use. Pay-as-you-go providers have none of their own, so theirs opens
@@ -96,7 +99,13 @@ per local coding model added.
   report the account's own figures; DeepSeek, Kimchi, Ollama Cloud, and
   OpenRouter without a management key add up the costs pi and opencode wrote
   beside each reply on this machine, and mark the amount ≈ as an estimate.
-  A section with a balance shows the balance alone, without the spend.
+  A section with a balance shows the balance alone, without the spend, unless
+  the spend has a label of its own: OpenCode's _API usage_ is charged to the
+  prepaid credits beside its Go allowance, so both rows show. A labeled spend
+  beside a balance puts its daily bars in the balance row, and the dearest
+  models of the last 30 days sit under them, one row each, when the collector
+  sends the breakdown; without one the bars themselves are the picture, even
+  when a lone day reads as a sparkline with one column.
 - **Make something cool** — starter prompts (a new theme, plugin, app, or game),
   two across, that start the default agent on the task through `omarchy agent make`.
 - **Adding a subscription** — the + in the hero's corner swaps the page for
@@ -104,7 +113,7 @@ per local coding model added.
   signed in through Antigravity, Muse, Cursor, Copilot, and More: the
   coding plans: OpenCode Go, on the OpenCode sign-in, and MiniMax, Synthetic,
   and Z.ai, which sign in with a key),
-  _Use pay as you go_ (Fireworks, OpenCode Zen and Go, and OpenRouter, all
+  _Use pay as you go_ (Fireworks, OpenCode API and Go, and OpenRouter, all
   run in OpenCode, and More: DeepSeek, then OpenCode's own sign-in for any
   other provider; every key is checked like Fireworks'), each a
   large mark four across — on mainland China installs (`/etc/omarchy/region` is
@@ -178,7 +187,7 @@ Adding an agent needs no QML changes: ship a collector that follows the contract
 | `devin` | The daily and weekly quota (plus credit buckets on credit plans) from the GetUserStatus answer the Devin CLI caches in `$XDG_CACHE_HOME/devin/cli/user_status.*.bin`; no network call | the CLI's `$XDG_DATA_HOME/devin/cli/sessions.db` (per-message metrics and `prompt_history`), plus pi/omp and opencode sessions on the `devin` provider |
 | `vibe` | None (Mistral publishes no usage limits) | Vibe's Unified Harness store under `~/.vibe/logs/session/unified` and older releases' per-session `meta.json` under `~/.vibe/logs/session` (`VIBE_HOME`), only sessions on a Mistral-served model, plus pi/omp and opencode sessions on the `mistral` provider |
 | `qwen` | None (neither Qwen Code nor Alibaba publishes a way to read a Coding Plan or Token Plan quota) | Session transcripts under `~/.qwen/projects/*/chats` (`QWEN_HOME`, `QWEN_RUNTIME_DIR`, `advanced.runtimeOutputDir`): billed API responses on Alibaba's routes and typed prompts, plus pi, omp, and opencode sessions on Alibaba's Coding Plan, Token Plan, and Qwen OAuth providers |
-| `opencode` | OpenCode Go's usage endpoint (rolling + weekly + monthly), with an API key or the Console session; a key without a Go plan shows local usage alone | pi and omp sessions (profiles included) on the Zen and Go providers, plus opencode's own `message` and `session_message` stores |
+| `opencode` | OpenCode Go's usage endpoint (rolling + weekly + monthly), with an API key or the Console session, plus the Console session's prepaid credit balance and the API usage charged to it, with the dearest API models (shown as GO and API blocks in one OpenCode line); a key without a Go plan shows local usage alone | pi and omp sessions (profiles included) on the API and Go providers, plus opencode's own `message` and `session_message` stores |
 | `zai` | Z.ai's coding-plan monitor endpoint (5-hour session + 7-day weekly), for keys that carry a GLM Coding Plan | pi, omp, and opencode sessions on Z.ai's and Zhipu's providers (`zai`, `zhipu`, pi's `zai-coding-cn`, omp's `zhipu-coding-plan`, opencode's `zhipuai`, `zai-coding-plan` and `zhipuai-coding-plan`; `glm-*` models), plus Claude Code turns sent to Z.ai or answered by a `glm-*` model |
 | `ollama` | Ollama Cloud's balance endpoint (5-hour session + 7-day weekly on a legacy plan, or the monthly included credits), plus any purchased credits left as a balance | pi, omp, and opencode sessions on the `ollama-cloud` provider, plus cloud-tagged models reached through the local daemon's `ollama` provider (Codex `--oss` rollouts included), Codex rollouts on a `model_providers` entry at ollama.com, and Claude Code turns sent to ollama.com or answered by a cloud-tagged model |
 | `minimax` | MiniMax Token Plan API (5-hour session + 7-day weekly) | MiniMax Code's session files under `~/.minimax/v2/sessions`, plus pi, omp, and opencode sessions on a MiniMax provider, and Claude Code turns sent to MiniMax or answered by a `MiniMax-*` model |
@@ -257,7 +266,7 @@ The monthly meter is the account-wide allowance of AI credits from GitHub's inte
 
 ### Muse
 
-Muse reads native CLI sessions from `$XDG_DATA_HOME/muse/sessions` (defaulting to `~/.local/share/muse/sessions`, and overridable via `MUSE_DATA_DIR`), with the real prompt and session counts from the CLI's `session-index.db` beside them (completions stand in when it is missing, and for a session it has no row for yet; since the index keeps each session's running prompt count, today's prompts are what each count grew by since the last scan before today), plus pi, omp, and opencode sessions on the `meta` provider and omp's `muse-code` (its Muse Code sign-in). Muse Spark through the OpenCode Zen gateway counts in the `opencode` record instead. The OAuth token comes from `MUSE_AUTH_PATH` when set, otherwise from `~/.config/muse/auth.json` (which `muse login` creates); the file is only ever read, never refreshed or rewritten. A Muse CLI set up on the machine without a login waits for one.
+Muse reads native CLI sessions from `$XDG_DATA_HOME/muse/sessions` (defaulting to `~/.local/share/muse/sessions`, and overridable via `MUSE_DATA_DIR`), with the real prompt and session counts from the CLI's `session-index.db` beside them (completions stand in when it is missing, and for a session it has no row for yet; since the index keeps each session's running prompt count, today's prompts are what each count grew by since the last scan before today), plus pi, omp, and opencode sessions on the `meta` provider and omp's `muse-code` (its Muse Code sign-in). Muse Spark through the OpenCode API gateway counts in the `opencode` record instead. The OAuth token comes from `MUSE_AUTH_PATH` when set, otherwise from `~/.config/muse/auth.json` (which `muse login` creates); the file is only ever read, never refreshed or rewritten. A Muse CLI set up on the machine without a login waits for one.
 
 A session's subagent logs roll up into it. Every billed call a child agent made counts too: most children keep a log of their own, and one that doesn't (a skill reminder) is counted from the `goal_usage_attribution` record the session's log keeps for it, on the session's model, answering no prompt.
 
@@ -297,9 +306,11 @@ There is no meter. Alibaba shows a Coding Plan's 5-hour, weekly, and monthly req
 
 ### OpenCode
 
-One record covers the OpenCode subscription, Zen and Go together: usage on the `opencode` and `opencode-go` providers. opencode sessions on an Anthropic or OpenAI provider stay in the `claude` and `codex` records, so nothing counts twice. Both of opencode's message stores are read (`message` and V2's `session_message`, deduplicated by message id, leaving out the copies a fork makes), from the database `OPENCODE_DB` names when set.
+One record covers the OpenCode subscription, API and Go together: usage on the `opencode` and `opencode-go` providers. The panel shows them as one OpenCode line with GO and API section headings — Go with its meters, API with the prepaid balance and the last 30 days' dearest models — because the credit balance and the API spend are not Go's Extra usage. An API-only account gets the API heading alone; a Go-only account stays GO alone. opencode sessions on an Anthropic or OpenAI provider stay in the `claude` and `codex` records, so nothing counts twice. Both of opencode's message stores are read (`message` and V2's `session_message`, deduplicated by message id, leaving out the copies a fork makes), from the database `OPENCODE_DB` names when set.
 
-The Go meters read `OPENCODE_API_KEY` or `OPENCODE_GO_API_KEY` first, then the keys opencode keeps in its database and `auth.json`, then pi's (under `PI_CODING_AGENT_DIR` when set), then omp's, and last the OpenCode Console session, which asks Console's own endpoint with its workspace id. A refused credential hands over to the next one, and when every one is refused the record asks for a new sign-in. A rate-limited window reads as full. A key without a Go plan (Zen pay-as-you-go) is no trouble: the panel shows local token usage alone, and that key isn't asked again for an hour. Without any key, local usage shows the same way.
+The Go meters read `OPENCODE_API_KEY` or `OPENCODE_GO_API_KEY` first, then the keys opencode keeps in its database and `auth.json`, then pi's (under `PI_CODING_AGENT_DIR` when set), then omp's, and last the OpenCode Console session, which asks Console's own endpoint with its workspace id. A refused credential hands over to the next one, and when every one is refused the record asks for a new sign-in. A rate-limited window reads as full. A key without a Go plan (API pay-as-you-go) is no trouble: the panel shows local token usage alone, and that key isn't asked again for an hour. Without any key, local usage shows the same way.
+
+Beyond the Go meters, the same Console session reads the workspace's prepaid credits. `GET {server}/api/billing/drawer/status` gives the remaining balance, `GET {server}/api/billing/drawer/usage` gives each day's total cost and the part the Go allowance covered, and `GET {server}/api/billing/ledger` gives what was ever funded. Their difference is what the credits paid, so the record carries a balance and a spend labeled _API usage_, and the panel shows them under an API heading. The balance row shows what remains, with the daily API spend as a bar a day beside it. The dearest API models of the last 30 days (up to four, each at least a cent) sit under the balance with their cost, so the line says where the credits went, not just how much. Only the Console session can read those endpoints — an inference key is refused — so a machine signed in with a key alone keeps the Go meters and local stats without them. A failed check keeps the last good figures.
 
 ### Z.ai
 

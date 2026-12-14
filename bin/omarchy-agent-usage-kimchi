@@ -175,7 +175,7 @@ def plan_label(raw):
 
 
 # The credits answer names the plan and what's left of the prepaid balance.
-# It says how much remains but not how much was bought, so the gauge shows
+# It says how much remains but not how much was bought, so the balance shows
 # the remaining figure alone.
 def credits_part(data):
   # A reply that names none of the credits fields isn't an answer, so it
@@ -191,7 +191,7 @@ def credits_part(data):
     part["balance"] = {"remaining": remaining, "funded": 0, "spent": 0, "currency": "USD", "estimated": False}
   has_credits = next((data[k] for k in ("has_credits", "hasCredits") if k in data), None)
   # The gateway throttles an account with no credits left, and with no funded
-  # figure the balance gauge has no way to raise that alarm itself.
+  # figure the balance alarm has no way to raise itself.
   if has_credits is False or (remaining is not None and remaining <= 0):
     part["outOfCredits"] = True
   return part
@@ -215,7 +215,7 @@ def period_title(period):
 # period ends. A provider capped inside it is its own allowance on the same
 # clock, which the panel draws as a tick on that budget's meter; in a period
 # the panel has no clock name for, it gets a line of its own. A cap is what
-# may be spent, not what was bought, so it never funds the balance gauge.
+# may be spent, not what was bought, so it never becomes a funded figure.
 #
 # The panel hangs a provider's tick on the meter its title names, so with
 # several budgets on one clock each is titled by its scope ("Team pool
@@ -350,9 +350,9 @@ def collect_billing(force):
     result["usageStatusText"] = "Sign-in expired"
     result["authHelpText"] = REJECTED_HELP
   elif credits.get("outOfCredits") or credits.get("usageStatusText"):
-    # With no funded figure the balance gauge can't raise this alarm itself,
-    # so the status does. A credits answer kept before outOfCredits marked it
-    # with a status of its own.
+    # With no funded figure the balance alarm can't raise itself, so the
+    # status does. A credits answer kept before outOfCredits marked it with a
+    # status of its own.
     result["usageStatusText"] = "Out of credits"
     result["authHelpText"] = OUT_OF_CREDITS_HELP
   elif "credits" not in parts:

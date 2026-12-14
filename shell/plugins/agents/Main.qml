@@ -473,6 +473,15 @@ Item {
     var cap = Number(raw.cap)
     if (!isFinite(amount) || amount < 0) return null
     var days = Array.isArray(raw.days) ? raw.days.map(function(d) { return Math.max(0, Number(d) || 0) }) : []
+    // A provider-rated spend may carry the dearest models that made it up,
+    // instead of (or beside) the day bars.
+    var models = Array.isArray(raw.models) ? raw.models.map(function(m) {
+      if (!m || typeof m !== "object") return null
+      var id = String(m.model || "")
+      var amount = Number(m.amount)
+      if (id === "" || !isFinite(amount) || amount <= 0) return null
+      return { model: id, amount: amount, requests: Number(m.requests) || 0, tokens: Number(m.tokens) || 0 }
+    }).filter(function(m) { return m !== null }) : []
     return {
       amount: amount,
       cap: isFinite(cap) && cap > 0 ? cap : 0,
@@ -482,6 +491,10 @@ Item {
       // counts in UTC, the estimates in local days.
       through: String(raw.through || ""),
       utc: raw.utc === true,
+      // A collector-set title for a spend that is not the generic last-30-days
+      // total (OpenCode's API usage, paid from prepaid credits).
+      label: String(raw.label || ""),
+      models: models,
       // Counted from this machine's sessions, not rated by the provider.
       estimated: raw.estimated === true
     }

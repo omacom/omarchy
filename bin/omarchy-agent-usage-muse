@@ -11,8 +11,8 @@ session counts, per-day and per-model breakdowns. Sources (all local):
     with the real prompt and session counts from the CLI's own
     session-index.db beside them when it is there,
   - opencode sessions with providerID == "meta" (any Muse Spark model).
-    Muse Spark served through OpenCode Zen (providerID == "opencode") is
-    Zen usage, and the opencode record counts it.
+    Muse Spark served through the OpenCode API (providerID == "opencode") is
+    API usage, and the opencode record counts it.
   - pi/omp sessions on the `meta` provider, or omp's `muse-code` (its Muse
     Code sign-in), in every session root (profiles and PI_CODING_AGENT_DIR
     included).
@@ -475,7 +475,7 @@ def scan_native_muse_sessions(stats, indexed=frozenset()):
 # pi, omp, and opencode alike: the meta provider is Meta's own Muse Spark API
 # and only serves Muse Spark models, so any model on it counts (muse-spark
 # 1.1/1.2/1.3, ...), and so does omp's `muse-code`, the same API reached
-# through a Muse Code sign-in. Muse Spark through the Zen gateway
+# through a Muse Code sign-in. Muse Spark through the API gateway
 # (providerID "opencode") is OpenCode usage, so the opencode record keeps it.
 PROVIDERS = ("meta", "muse-code")
 
