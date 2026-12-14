@@ -30,6 +30,15 @@ if omarchy-pkg-present intel-lpmd; then
   fi
 fi
 
+# If an administrator overrode intel_lpmd.service with a custom config file or
+# added a TDP-specific Lunar Lake override XML, conservatively leave the hook
+# in place.
+exec_start=$(systemctl show -p ExecStart --value intel_lpmd.service 2>/dev/null || true)
+if [[ $exec_start == *" -c"* || $exec_start == *" --config-file"* ]] ||
+  compgen -G "/etc/intel_lpmd/intel_lpmd_config_F6_M189_T*.xml" >/dev/null; then
+  exit 0
+fi
+
 config=/etc/intel_lpmd/intel_lpmd_config_F6_M189.xml
 if [[ -e $config ]]; then
   if [[ -r $config ]]; then
