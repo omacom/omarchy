@@ -208,6 +208,7 @@
   "setup.default.dictation.superwhisper": {"icon":"","label":"Superwhisper","checked":"[[ \"$(omarchy-default-dictation)\" == \"superwhisper\" ]]","action":"omarchy-default-dictation superwhisper"},
   "setup.default.dictation.voxtype": {"icon":"","label":"Voxtype","checked":"[[ \"$(omarchy-default-dictation)\" == \"voxtype\" ]]","action":"omarchy-default-dictation voxtype"},
   "setup.default.voice": {"icon":"󰍬","label":"Voice","title":"Default Voice"},
+  "setup.default.voice-brain": {"icon":"󰍬","label":"Voice Brain","action":"omarchy-voice brain --menu"},
   "setup.default.voice.woman": {"icon":"󰍬","label":"Woman","checked":"[[ \"$(omarchy-voice voice --current)\" == \"woman\" ]]","action":"omarchy-voice voice woman"},
   "setup.default.voice.man": {"icon":"󰍬","label":"Man","checked":"[[ \"$(omarchy-voice voice --current)\" == \"man\" ]]","action":"omarchy-voice voice man"},
   "setup.default.terminal": {"icon":"","label":"Terminal","title":"Default Terminal"},

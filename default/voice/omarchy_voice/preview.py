@@ -16,6 +16,7 @@ class VoiceTurnPreview:
   """Keep speculative model output private until the committed request matches."""
 
   def __init__(self, brain, endpoint, prepare_pcm, rate, history, voice, speed, accept_text):
+    self._brain = brain
     self._client = VoiceAPIClient(endpoint)
     self._voice = voice
     self._speed = speed
@@ -51,8 +52,9 @@ class VoiceTurnPreview:
       except OSError:
         pass
 
-  def take(self, request, cancel_check):
-    if (self._cancelled.is_set() or self._request != request or not self._response_ready.wait(timeout=0.04)
+  def take(self, brain, request, cancel_check):
+    if (self._cancelled.is_set() or self._brain is not brain or self._request != request
+        or not self._response_ready.wait(timeout=0.04)
         or not self._response_ok or self._error is not None):
       self.cancel()
       return None
@@ -156,7 +158,7 @@ class VoiceTurnPreview:
     self._tts_thread.start()
 
   def speech(self, text, voice, speed, cancelled):
-    if not self._taken or (text, voice, speed) != (self._clause, self._voice, self._speed):
+    if self._cancelled.is_set() or not self._taken or (text, voice, speed) != (self._clause, self._voice, self._speed):
       return None
     # The verified clause is already rendering on the same server. Wait for
     # that request's ordinary TTS deadline so we do not render it twice.
