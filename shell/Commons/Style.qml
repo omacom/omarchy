@@ -370,9 +370,16 @@ QtObject {
   }
 
   // Off with Hyprland's own animations, as `omarchy toggle animations` turns
-  // them off for machines that render on the CPU. Every shell animation runs
-  // for Style.duration(ms), which is then 0, so nothing is drawn in between.
-  property bool reduceMotion: false
+  // them off for machines that render on the CPU, and on by default whenever
+  // Qt renders on the software backend (`QT_QUICK_BACKEND=software`). User
+  // config (`[motion] reduce-motion` in shell.toml) overrides either default.
+  readonly property bool softwareRenderer:
+    String(Quickshell.env("QT_QUICK_BACKEND") || "").replace(/^\s+|\s+$/g, "").toLowerCase() === "software"
+  property bool hyprAnimationsDisabled: false
+  property var reduceMotionOverride: null
+  property bool reduceMotion: reduceMotionOverride !== null
+    ? reduceMotionOverride
+    : (hyprAnimationsDisabled || softwareRenderer)
 
   function duration(ms) {
     return reduceMotion ? 0 : ms
@@ -434,7 +441,7 @@ QtObject {
         var json = JSON.parse(chunk)
         if (json.option === "decoration:rounding") applyRoundingOption(json)
         else if (json.option === "general:gaps_out") applyGapsOutOption(json)
-        else if (json.option === "animations:enabled") root.reduceMotion = json.bool === false
+        else if (json.option === "animations:enabled") root.hyprAnimationsDisabled = json.bool === false
       } catch (e) {
         // hyprctl missing / Hyprland not running — leave the previous value.
       }
@@ -453,6 +460,7 @@ QtObject {
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
     var nextBarScaleWithFont = true
+    var nextReduceMotionOverride = null
     var v = values || {}
     for (var fullKey in v) {
       var dot = fullKey.indexOf(".")
@@ -483,6 +491,8 @@ QtObject {
           if (key === "scale") nextSpacingScale = fval
           else spacingOut[key] = fval
         }
+      } else if (section === "motion") {
+        if (key === "reduce-motion") nextReduceMotionOverride = boolToken(raw, nextReduceMotionOverride)
       } else if (section === "controls" || section === "style") {
         // Strings are passed through; styleRawNum/styleString coerce on read.
         // [style] is the legacy name for [controls].
@@ -502,6 +512,7 @@ QtObject {
     barScaleWithFont = nextBarScaleWithFont
     spacingOverrides = spacingOut
     styleOverrides = styleOut
+    reduceMotionOverride = nextReduceMotionOverride
   }
 
   property Process hyprctlProc: Process {
