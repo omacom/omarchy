@@ -371,7 +371,9 @@ pass "wrong disk passphrase prints error and rolls back cleanly"
 # doing before prompting, and the bar indicator routes active clicks to
 # --disable and inactive clicks to setup.
 reset_fixture
-run_cmd 1 >/dev/null
+enable_out=$(run_cmd 1)
+[[ $enable_out == *"Idle screen locking remains active"* && $enable_out == *"idle.lock in ~/.config/omarchy/shell.json"* ]] ||
+  fail "enable output states idle screen locking stays active" "$enable_out"
 grep -qxF -- "-q omarchy.indicators refresh" "$LOG_DIR/refresh.log" ||
   fail "enabling refreshes the bar indicator" "$(<"$LOG_DIR/refresh.log")"
 : >"$LOG_DIR/refresh.log"
