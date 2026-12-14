@@ -23,6 +23,8 @@ if #M.enabled == 0 then
   end
 end
 
+M.restricted = #M.enabled < #all
+
 function M.includes(layout)
   return allowed[layout] == true
 end

@@ -89,6 +89,33 @@ pass "workspace layout options can be restricted per session"
 ') == "scrolling" ]] || fail "Hyprland config sees the configured layout subset"
 pass "the Hyprland layout module follows the session option"
 
+startup_script="$tmpdir/workspace-layout-startup.lua"
+cat >"$startup_script" <<'LUA'
+local applied = {}
+hl = {
+  on = function() end,
+  config = function(values)
+    if values.general and values.general.layout then
+      applied.layout = values.general.layout
+    end
+  end,
+  get_config = function(name)
+    if name == "general.layout" then return "dwindle" end
+  end,
+}
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+require("default.hypr.helpers")
+local modes = require("default.hypr.workspace-modes")
+modes.prepare_default()
+assert(applied.layout == "scrolling", "restricted startup kept the disabled dwindle layout")
+LUA
+
+OMARCHY_WORKSPACE_LAYOUTS=scrolling HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+  OMARCHY_PATH="$ROOT" LUA_PATH="$ROOT/?.lua;;" lua "$startup_script" ||
+  fail "a restricted session applies an enabled default before saved modes load"
+pass "a restricted session replaces a disabled startup layout"
+
 # Nothing saved yet, so the cycle starts from the layout Hyprland reports.
 : >"$notification_log"
 toggle OMARCHY_WORKSPACE_LAYOUTS=dwindle,floating

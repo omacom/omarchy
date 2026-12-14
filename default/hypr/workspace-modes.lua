@@ -447,6 +447,15 @@ function o.workspace_mode(spec)
   sync_open_rules()
 end
 
+-- Apply a valid default before loading saved workspace modes. Without a saved
+-- default, Hyprland's looknfeel layout remains in effect when it is allowed;
+-- a restricted session replaces only a layout that the session disabled.
+function M.prepare_default()
+  if layout_options.restricted and not layout_options.includes(hl.get_config("general.layout")) then
+    o.workspace_mode({ default = layout_options.first() })
+  end
+end
+
 local function theme_colors()
   local colors = {}
   -- omarchy-theme-set writes the current theme under ~/.local/state whatever
