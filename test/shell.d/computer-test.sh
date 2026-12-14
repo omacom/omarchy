@@ -588,6 +588,10 @@ try:
   raise AssertionError("a hidden launch of a running program should be refused")
 except ComputerError as e:
   assert "already running" in str(e)
+# Running without a window, as an app resident in the tray, counts too.
+hypr.windows = lambda: []
+assert workspace._running(os.path.basename(os.readlink("/proc/self/exe")))["title"] == "running without a window"
+assert workspace._running("no-such-program-anywhere") is None
 dispatched.clear()
 
 # ask --wait counts only a showing that starts after the ask, then its hiding.
@@ -615,13 +619,33 @@ stranger = win("0xs", workspace="special:agent", visible=True, pid=2)  # the per
 hypr.windows = lambda: [person_c, agent_w, stranger]
 report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
 assert report["window"]["address"] == "0xf" and not report.get("moved"), report
-dialog = win("0xd", workspace="special:agent", visible=False, pid=1)
+dialog = win("0xd", workspace="special:agent", visible=False, pid=1, floating=True)
+same_app = win("0xe", workspace="special:agent", visible=True, pid=1)  # the person's new window of the same app
+hypr.windows = lambda: [person_c, agent_w, same_app]
+report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
+assert report["window"]["address"] == "0xf" and not report.get("moved"), report
 hypr.windows = lambda: [person_c, agent_w, dialog]
 report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
 assert report["window"]["address"] == "0xd" and report.get("moved"), report
 for f in a11y._refs_file("0xf"), a11y._refs_file("0xd"), a11y._refs_file():
   f.unlink(missing_ok=True)
 a11y.Target = real_target
+
+# A pointer fallback looks once more just before clicking: a window put away after taking focus is not clicked.
+shown_w = win("0xf", workspace="special:agent", visible=True, focused=True)
+looks = iter([[shown_w], [win("0xf", workspace="special:agent", visible=False)]])
+hypr.windows = lambda: next(looks)
+real_covering, real_focus, real_click = hypr.covering, hypr.focus, a11y.pointer.click
+hypr.covering, hypr.focus = lambda *a, **k: None, lambda w: None
+a11y.pointer.click = lambda *a: (_ for _ in ()).throw(AssertionError("must not click a window that left the screen"))
+clicked_target = fake_target(Tree("frame", "Fake"))
+clicked_target.window = dict(shown_w)
+try:
+  a11y._pointer_click(clicked_target, {"name": "Go", "center": {"x": 50, "y": 50}}, "has no action")
+  raise AssertionError("a click on a window that left the screen should be refused")
+except ComputerError as e:
+  assert "nothing was clicked" in str(e)
+hypr.covering, hypr.focus, a11y.pointer.click = real_covering, real_focus, real_click
 
 # Long runs of keys go to Hyprland in chunks that fit in one argument.
 batches = []

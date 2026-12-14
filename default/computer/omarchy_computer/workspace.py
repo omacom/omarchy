@@ -65,16 +65,23 @@ def exec_lua(argv: list, hidden: bool) -> str:
 
 
 def _running(program: str) -> dict | None:
-  """A window whose process runs this program, if any."""
+  """A window, or else a process of the person's without one (an app resident in the tray), running this
+  program. A launcher that hands over to a differently named program cannot be told."""
   path = shutil.which(program)
-  wanted = os.path.realpath(path) if path else None
+  wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
+  runs = lambda pid: (lambda exe: exe in wanted or os.path.basename(exe) in wanted)(os.readlink(f"/proc/{pid}/exe"))
   for w in hypr.windows():
     try:
-      exe = os.readlink(f"/proc/{w.get('pid')}/exe")
+      if runs(w.get("pid")):
+        return w
     except (OSError, TypeError):
       continue
-    if exe == wanted or os.path.basename(exe) == os.path.basename(program):
-      return w
+  for entry in os.scandir("/proc"):
+    try:
+      if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and runs(entry.name):
+        return {"class": os.path.basename(program), "title": "running without a window"}
+    except OSError:
+      continue
   return None
 
 

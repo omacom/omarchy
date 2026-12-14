@@ -695,7 +695,7 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
     # The person keeps working meanwhile, so where their focus went says nothing about the action: follow
     # only a window that opened on the agent's workspace, such as a dialog.
     opened = [w for w in wins if w["workspace"] == hypr.AGENT_WORKSPACE and before is not None
-              and w["address"] not in before and w.get("pid") == acted_on.get("pid")]  # the app's own, not the person's
+              and w["address"] not in before and w.get("pid") == acted_on.get("pid") and w.get("floating")]  # a dialog of the app's
     now, moved = (opened[0], True) if opened else (None, False)
   window = now if moved else same
   if window is None and acted_on:
@@ -783,6 +783,10 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
     if now is None or any(now[k] != target.window[k] for k in ("x", "y", "width", "height")):
       raise ComputerError(f'{target.window["class"]} moved when it took focus: list its controls again')
     target.window = now
+  # Last look before the click: the person may have put the window's workspace away or focused elsewhere.
+  last = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
+  if last is None or not last["visible"] or not last["focused"]:
+    raise ComputerError(f'{target.window["class"]} left the screen or lost focus before the click: nothing was clicked')
   pointer.click(x, y)
 
 
