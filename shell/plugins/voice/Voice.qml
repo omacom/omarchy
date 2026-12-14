@@ -230,24 +230,25 @@ Item {
   }
 
   function close() {
-    finishConfirmation("c")
+    confirmationServer.finish("c")
     applyState("")
   }
 
-  property Socket confirmation: null
-
-  function finishConfirmation(decision) {
-    var client = root.confirmation
-    if (!client) return
-    root.confirmation = null
-    client.write(decision)
-    client.flush()
-    client.connected = false
-  }
-
-  // A connection carries one preview and receives only its own decision.
-  // Shell IPC can dismiss the dialog through close(), but cannot approve it.
+  // Shell IPC can call panel methods. Keep decisions on the private server.
   SocketServer {
+    id: confirmationServer
+
+    property Socket pending: null
+
+    function finish(decision) {
+      var client = confirmationServer.pending
+      if (!client) return
+      confirmationServer.pending = null
+      client.write(decision)
+      client.flush()
+      client.connected = false
+    }
+
     path: root.shell && root.runtimeDir !== ""
       ? root.runtimeDir + "/omarchy-voice-confirm-"
         + Qt.md5(root.shell.omarchyPath + "/shell\n" + Quickshell.env("WAYLAND_DISPLAY")).slice(0, 16) + ".sock"
@@ -261,12 +262,12 @@ Item {
       property bool escaped: false
 
       onConnectedChanged: {
-        if (!connected && root.confirmation === client) root.confirmation = null
+        if (!connected && confirmationServer.pending === client) confirmationServer.pending = null
       }
 
       parser: SplitParser {
         onRead: function(data) {
-          if (root.confirmation || !root.shell || root.shell.sessionLocked || data.length > 16384) {
+          if (confirmationServer.pending || !root.shell || root.shell.sessionLocked || data.length > 16384) {
             client.connected = false
             return
           }
@@ -282,7 +283,7 @@ Item {
             client.directory = preview.directory
             client.escaped = preview.escaped
             confirmationDialog.selectedIndex = 0
-            root.confirmation = client
+            confirmationServer.pending = client
           } catch (_) {
             client.connected = false
           }
@@ -293,27 +294,28 @@ Item {
 
   OverlayWindow {
     id: confirmationWindow
-    shown: root.confirmation !== null
+    shown: confirmationServer.pending !== null
     WlrLayershell.namespace: "omarchy-voice-confirm"
 
     ConfirmDialog {
       id: confirmationDialog
       anchors.fill: parent
-      opened: confirmationWindow.contentRevealed && root.confirmation !== null
+      opened: confirmationWindow.contentRevealed && confirmationServer.pending !== null
       focus: true
       scrollable: true
       selectOnHover: false
-      message: root.confirmation
-        ? (root.confirmation.escaped ? Commons.I18n.t("voice.confirmCommandEscaped") : Commons.I18n.t("voice.confirmCommand"))
-          + "\n" + Commons.I18n.t("voice.confirmDirectory").arg(root.confirmation.directory)
-          + "\n\n" + root.confirmation.command
-        : ""
+      message: {
+        const preview = confirmationServer.pending
+        if (!preview) return ""
+        const heading = preview.escaped ? Commons.I18n.t("voice.confirmCommandEscaped") : Commons.I18n.t("voice.confirmCommand")
+        return heading + "\n" + Commons.I18n.t("voice.confirmDirectory").arg(preview.directory) + "\n\n" + preview.command
+      }
       onOpenedChanged: if (opened) forceActiveFocus()
       Keys.onPressed: function(event) {
         event.accepted = event.isAutoRepeat || confirmationDialog.handleKey(event)
       }
-      onCanceled: root.finishConfirmation("c")
-      onConfirmed: root.finishConfirmation("a")
+      onCanceled: confirmationServer.finish("c")
+      onConfirmed: confirmationServer.finish("a")
     }
   }
 
