@@ -1737,6 +1737,11 @@ for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "
   assert destructive.accepts_answer(yes, language)
   assert destructive.accepts_answer("confirm", language)
   assert not destructive.accepts_answer(no, language)
+from omarchy_voice.language import is_local_stop_phrase
+assert is_local_stop_phrase("ja", "やめて。")
+assert is_local_stop_phrase("ja", "止めて！")
+assert is_local_stop_phrase("zh-CN", "停下。")
+assert not is_local_stop_phrase("zh-CN", "先不要停下。")
 with patch.object(destructive.subprocess, "check_output", return_value="ja|ja tak|bekræft"):
   assert destructive.accepts_answer("Ja tak!")
   assert destructive.accepts_answer("yes")

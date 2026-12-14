@@ -54,7 +54,10 @@ from .client import (
   ensure_voice_model_running,
 )
 from .destructive import Confirmation, accepts_answer, display_command, question
-from .language import desktop_language, keeps_localized_session, known_language, language_code, language_matches, voice_phrase
+from .language import (
+  desktop_language, is_local_stop_phrase, keeps_localized_session, known_language, language_code, language_matches,
+  voice_phrase,
+)
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 
 SAMPLE_RATE = 16000
@@ -1120,7 +1123,7 @@ class VoiceEngine:
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
       stop = (_is_session_stop_phrase(user_text) if english else
-              user_text.casefold().strip(" .!?") in voice_phrase(language, "voice.stopPhrases").split("|"))
+              is_local_stop_phrase(language, user_text))
       if stop:
         _vlog("session_stop", text=user_text)
         self._stop_event.set()

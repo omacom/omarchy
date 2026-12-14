@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import unicodedata
 
 
 I18N = Path(__file__).resolve().parents[2] / "i18n"
@@ -28,6 +29,17 @@ def language_matches(languages: tuple[str, ...], language: str) -> bool:
   if region:
     return language in languages or base in languages
   return language in languages or any(code.startswith(f"{base}-") for code in languages)
+
+
+def normalize_spoken_command(text: str) -> str:
+  command = " ".join(text.casefold().split())
+  while command and unicodedata.category(command[-1]).startswith("P"):
+    command = command[:-1].rstrip()
+  return command
+
+
+def is_local_stop_phrase(language: str, text: str) -> bool:
+  return normalize_spoken_command(text) in voice_phrase(language, "voice.stopPhrases").split("|")
 
 
 @lru_cache
