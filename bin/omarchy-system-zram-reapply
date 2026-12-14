@@ -46,8 +46,8 @@ empty_device() {
   [[ $(<"$device/disksize") == 0 ]]
 }
 
-# A device that never let go still holds the old swap, so it goes back on at its old priority rather than leaving none.
-restore_old_swap() {
+# A busy device may still have a usable swap header, so try reactivating it at its previous priority.
+restore_swap() {
   local args=(--discard=pages /dev/zram0)
   if [[ -z $entry ]]; then
     echo "zram0 stayed busy, and it was not swapping before; it stays off until the next boot" >&2
@@ -56,27 +56,47 @@ restore_old_swap() {
   # A negative priority is one the kernel assigned, and asking for it again would move it behind the disk swap.
   [[ ${priority:-} =~ ^[0-9]+$ ]] && args=(-p "$priority" "${args[@]}")
   if swapon "${args[@]}" || { udevadm settle --timeout=10; swapon "${args[@]}"; }; then
-    echo "zram0 stayed busy; keeping its old size until the next boot" >&2
+    echo "zram0 stayed busy; keeping its current size until the next boot" >&2
   else
-    echo "zram0 stayed busy and its old swap would not come back; there is no zram swap until the next boot" >&2
+    echo "zram0 stayed busy and its swap would not come back; there is no zram swap until the next boot" >&2
+  fi
+  exit 1
+}
+
+swap_active() {
+  awk '$1 == "/dev/zram0" { found = 1 } END { exit !found }' "$swaps"
+}
+
+# A start systemd skipped on a condition still succeeds, so it counts only once zram is swapping.
+start_swap() {
+  clear_failures
+  systemctl start dev-zram0.swap && swap_active
+}
+
+resize_swap() {
+  empty_device || restore_swap
+  start_swap && return 0
+  sleep 1
+  empty_device || restore_swap
+  start_swap || { echo "zram swap did not start; it applies at the next boot" >&2; return 1; }
+}
+
+recover_interrupted_swap() {
+  trap '' INT TERM
+  if [[ -n $entry ]]; then
+    # If the stop client was interrupted, wait for systemd to finish stopping the swap.
+    if (( stopping_swap )); then
+      systemctl stop dev-zram0.swap
+    fi
+    swap_active || resize_swap
   fi
   exit 1
 }
 
 if [[ -d $device ]]; then
+  stopping_swap=1
+  trap recover_interrupted_swap INT TERM
   systemctl stop dev-zram0.swap || exit 1
-  # Interrupted from here on, as an update cancelled with Ctrl+C is, zram is started again rather than left off.
-  trap 'systemctl start dev-zram0.swap; exit 1' INT TERM
+  stopping_swap=0
 fi
-empty_device || restore_old_swap
-
-# A start systemd skipped on a condition still succeeds, so it counts only once zram is swapping.
-start_swap() {
-  clear_failures
-  systemctl start dev-zram0.swap && awk '$1 == "/dev/zram0" { found = 1 } END { exit !found }' "$swaps"
-}
-
-start_swap && exit 0
-sleep 1
-empty_device || { echo "zram0 stayed busy after a failed start; there is no zram swap until the next boot" >&2; exit 1; }
-start_swap || { echo "zram swap did not start; it applies at the next boot" >&2; exit 1; }
+resize_swap

@@ -16,7 +16,10 @@ echo "$*" >>"$LOG"
 [[ $1 != stop || $2 != dev-zram0.swap || -z ${STOP_FAILS:-} ]] || exit 1
 # Stopping the swap takes zram out of the swaps file and starting it puts it back, unless START_SKIPPED has systemd
 # skip the start on a condition, which still succeeds.
-[[ $1 != stop || $2 != dev-zram0.swap ]] || sed -i '/^\/dev\/zram0 /d' "$SWAPS_FILE"
+if [[ $1 == stop && $2 == dev-zram0.swap ]]; then
+  sed -i '/^\/dev\/zram0 /d' "$SWAPS_FILE"
+  [[ ${INTERRUPT:-} != stop ]] || kill -TERM "$PPID"
+fi
 if [[ $1 == start ]]; then
   n=$(cat "$STATE/starts" 2>/dev/null || echo 0); echo $((n + 1)) >"$STATE/starts"
   if (( n >= ${START_FAILS:-0} )); then
@@ -31,7 +34,7 @@ SH
 cat >"$test_tmp/bin/udevadm" <<'SH'
 #!/bin/bash
 echo "udevadm $*" >>"$LOG"
-[[ -z ${INTERRUPT:-} ]] || kill -TERM "$PPID"
+[[ ${INTERRUPT:-} != settle ]] || kill -TERM "$PPID"
 SH
 # The device refuses the first RESET_BUSY resets written to it, then empties; each wait is when it acts on one.
 cat >"$test_tmp/bin/sleep" <<'SH'
@@ -88,7 +91,7 @@ if RESET_BUSY=1000 reapply; then
 fi
 grep -qx "swapon -p 100 --discard=pages /dev/zram0" "$test_tmp/log" && ! grep -q "^start" "$test_tmp/log" ||
   fail "a device that never empties gets its old swap back" "$(cat "$test_tmp/log")"
-grep -q "keeping its old size" "$test_tmp/err" || fail "a restored swap says it kept its old size" "$(cat "$test_tmp/err")"
+grep -q "keeping its current size" "$test_tmp/err" || fail "a restored swap says it kept its old size" "$(cat "$test_tmp/err")"
 pass "a device that never empties gets its old swap back"
 
 echo 8374452224 >"$test_tmp/zram0/disksize"
@@ -158,9 +161,12 @@ fi
 ! grep -q "^swapon" "$test_tmp/log" || fail "a zram that was not swapping is not switched on by the fallback" "$(cat "$test_tmp/log")"
 pass "a zram that was not swapping is not switched on by the fallback"
 
-echo 8374452224 >"$test_tmp/zram0/disksize"
-if INTERRUPT=1 reapply; then
-  fail "an interrupted resize fails"
-fi
-[[ $(tail -n 1 "$test_tmp/log") == "start dev-zram0.swap" ]] || fail "an interrupted resize starts zram again" "$(cat "$test_tmp/log")"
-pass "an interrupted resize starts zram again rather than leaving it off"
+for phase in stop settle; do
+  echo 8374452224 >"$test_tmp/zram0/disksize"
+  if INTERRUPT=$phase RESET_BUSY=1000 reapply; then
+    fail "a resize interrupted during $phase fails"
+  fi
+  grep -qx "swapon -p 100 --discard=pages /dev/zram0" "$test_tmp/log" && ! grep -q "^start" "$test_tmp/log" ||
+    fail "a resize interrupted during $phase restores the old swap if the device stays busy" "$(cat "$test_tmp/log")"
+  pass "a resize interrupted during $phase restores the old swap if the device stays busy"
+done
