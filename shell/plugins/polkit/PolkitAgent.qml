@@ -36,7 +36,7 @@ Item {
   // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
   property var expected: null
   property string currentLabel: ""
-  property var expectedVoicePreviews: ({})
+  property var expectedVoicePreviews: Object.create(null)
   property var currentVoice: null
   property bool voicePreviewAccepted: false
   property var acceptedVoiceTickets: ({})
@@ -135,7 +135,7 @@ Item {
     const parsed = PolkitModel.voicePreview(preview)
     if (!parsed) return ""
     // The prompt can wait behind another authentication request for the lifetime of pkexec.
-    expectedVoicePreviews[ticket] = { ticket: ticket, command: parsed.command, escaped: parsed.escaped, until: Date.now() + 120000 }
+    expectedVoicePreviews["/usr/bin/true omarchy-voice-confirm " + ticket] = { ticket: ticket, command: parsed.command, escaped: parsed.escaped, until: Date.now() + 120000 }
     expireVoicePreviews()
     return "ok"
   }
@@ -143,9 +143,9 @@ Item {
   function expireVoicePreviews() {
     const now = Date.now()
     let next = Infinity
-    for (const ticket in expectedVoicePreviews) {
-      const until = expectedVoicePreviews[ticket].until
-      if (until <= now) delete expectedVoicePreviews[ticket]
+    for (const commandLine in expectedVoicePreviews) {
+      const until = expectedVoicePreviews[commandLine].until
+      if (until <= now) delete expectedVoicePreviews[commandLine]
       else next = Math.min(next, until)
     }
     if (next < Infinity) {
@@ -253,12 +253,11 @@ Item {
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
-    const voiceTicket = PolkitModel.voiceTicket(polkitAgent.flow.actionId, currentMessage)
     currentVoice = null
     voicePreviewAccepted = false
-    if (voiceTicket) {
-      const preview = expectedVoicePreviews[voiceTicket]
-      delete expectedVoicePreviews[voiceTicket]
+    if (polkitAgent.flow.actionId === "org.omarchy.voice-confirm") {
+      const preview = expectedVoicePreviews[currentMessage]
+      delete expectedVoicePreviews[currentMessage]
       expireVoicePreviews()
       if (!preview || preview.until <= Date.now()) {
         cancelRequest()

@@ -169,7 +169,7 @@ const makeScope = () => {
     requesterPending: false,
     requestSerial: 0,
     expected: null,
-    expectedVoicePreviews: {},
+    expectedVoicePreviews: Object.create(null),
     currentVoice: null,
     voicePreviewAccepted: false,
     acceptedVoiceTickets: {},
@@ -250,14 +250,13 @@ const makeScope = () => {
   const ticket = 'omarchy-voice-123456789012345678901234'
   const laterTicket = 'omarchy-voice-abcdef123456abcdef123456'
   const preview = JSON.stringify({ command: 'rm -- scratch', escaped: false })
-  const german = `Legitimierung ist erforderlich, um »/usr/bin/true ${ticket}« als Superuser auszuführen`
-  assertEqual(polkit.voiceTicket(pkexecAction, german), ticket, 'recognizes the same command in a translated pkexec prompt')
-  assertEqual(polkit.voiceTicket('different.action', german), '', 'only pkexec can take a private voice preview')
-  assertEqual(polkit.voiceTicket(pkexecAction, `Authentication is needed to run '/usr/bin/echo "/usr/bin/true ${ticket}"' as the super user`), '', 'only the exact no-op can take a private voice preview')
-  assertEqual(polkit.voiceTicket(pkexecAction, `Authentication is needed to run '/usr/bin/true ${ticket} extra' as the super user`), '', 'extra arguments disqualify the no-op')
-  s.polkitAgent.flow.message = german
+  const commandLine = '/usr/bin/true omarchy-voice-confirm '
+  s.polkitAgent.flow.message = commandLine + ticket
   assertEqual(s.expectVoicePreview(ticket, preview), 'ok', 'stores the first preview')
   assertEqual(s.expectVoicePreview(laterTicket, JSON.stringify({ command: 'rm -- later', escaped: false })), 'ok', 'stores another preview before the first prompt starts')
+  s.beginFlow()
+  assertEqual(s.currentVoice, null, 'only the dedicated action can take a private voice preview')
+  s.polkitAgent.flow.actionId = 'org.omarchy.voice-confirm'
   s.beginFlow()
   assertEqual(s.getLabelProgram(), 'rm -- scratch', 'voice shows the private preview in place of the no-op')
   assert(!s.voicePreviewAccepted, 'drawing the prompt does not confirm the command')
@@ -290,12 +289,14 @@ const makeScope = () => {
   s.beginFlow()
   s.submitResponse()
   s.onAuthenticationSucceeded()
+  s.polkitAgent.flow.actionId = pkexecAction
   s.polkitAgent.flow.message = pacman
   s.beginFlow()
   s.cancelRequest()
   assertEqual(s.takeAcceptedVoiceTicket(ticket), 'ok', 'another prompt cannot clear the accepted preview')
   assertEqual(s.takeAcceptedVoiceTicket(ticket), '', 'an acknowledgement can be collected only once')
-  s.polkitAgent.flow.message = `Authentication is needed to run '/usr/bin/true ${laterTicket}' as the super user`
+  s.polkitAgent.flow.actionId = 'org.omarchy.voice-confirm'
+  s.polkitAgent.flow.message = commandLine + laterTicket
   s.beginFlow()
   assertEqual(s.getLabelProgram(), 'rm -- later', 'second preview survives all of the earlier prompts')
 }

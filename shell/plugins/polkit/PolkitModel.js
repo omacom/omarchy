@@ -32,20 +32,6 @@ function isVoiceTicket(ticket) {
   return /^omarchy-voice-[0-9a-f]{24}$/.test(ticket)
 }
 
-function voiceTicket(actionId, message) {
-  if (actionId !== "org.freedesktop.policykit.exec") return ""
-  var quoted = String(message || "").match(/([`'"«»„“”「])\s*(\/[\s\S]*)/)
-  if (!quoted) return ""
-  // Polkit translates the prompt, but interpolates the same command line in quotes.
-  var closing = { "`": "'`", "'": "'", '"': '"', "«": "»", "»": "«", "„": "“”", "“": "”", "”": "”", "「": "」" }[quoted[1]]
-  var end = Math.max(...Array.from(closing, quote => quoted[2].lastIndexOf(quote)))
-  if (end < 0) return ""
-  var command = quoted[2].slice(0, end).trim()
-  var prefix = "/usr/bin/true "
-  var ticket = command.slice(prefix.length)
-  return command.startsWith(prefix) && isVoiceTicket(ticket) ? ticket : ""
-}
-
 function voicePreview(raw) {
   var preview
   try { preview = JSON.parse(raw) } catch (_) { return null }
@@ -132,7 +118,6 @@ if (typeof module !== "undefined") {
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     isVoiceTicket: isVoiceTicket,
-    voiceTicket: voiceTicket,
     voicePreview: voicePreview,
     expectedLabel: expectedLabel,
     parseRequester: parseRequester

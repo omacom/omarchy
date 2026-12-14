@@ -256,7 +256,7 @@ def _confirm(command: str) -> str:
     if shell_reply("expectVoice", json.dumps(preview, ensure_ascii=False) + "\n") != "ok":
       return UNAVAILABLE
     result = subprocess.run(
-      ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", ticket],
+      ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", "omarchy-voice-confirm", ticket],
       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
     )
     if result.returncode == 0 and shell_reply("takeVoiceConfirmation") == "ok":

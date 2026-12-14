@@ -1554,7 +1554,7 @@ def cancel_preview(argv, **kwargs):
     assert argv[1:4] == ["--stdin", "omarchy.polkit", "expectVoice"], argv
     assert json.loads(kwargs["input"]) == {"command": approval_command, "escaped": False}
     return subprocess.CompletedProcess(argv, 0, stdout="ok\n")
-  assert argv[:3] == ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true"], argv
+  assert argv[:4] == ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", "omarchy-voice-confirm"], argv
   return subprocess.CompletedProcess(argv, 126)
 
 with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive.subprocess, "run", side_effect=cancel_preview):
