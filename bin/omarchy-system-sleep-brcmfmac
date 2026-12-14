@@ -1,0 +1,55 @@
+#!/bin/bash
+
+# omarchy:summary=Unload Broadcom Wi-Fi for hibernation on MacBookPro12,1, and bring back only what it unloaded
+# omarchy:args=<pre|post>
+# omarchy:group=system
+# omarchy:hidden=true
+
+# Restoring an image saved with brcmfmac loaded can hang after LUKS unlock, so the hibernating sleep units run this
+# before they start and after they stop. Failing in pre is what cancels the sleep: systemd ignores a failing
+# system-sleep hook.
+
+set -uo pipefail
+
+module=${OMARCHY_BRCMFMAC_MODULE:-/sys/module/brcmfmac}
+unloaded=${OMARCHY_BRCMFMAC_RUN:-/run/lock}/brcmfmac.unloaded
+
+# The menu's omarchy-system hibernate shows nothing when the sleep fails, so each person at a seat is told why, in
+# their own language: omarchy-i18n reads it from their home.
+notify_cancelled() {
+  local uid user home
+  while read -r uid user; do
+    home=$(getent passwd "$user" | cut -d: -f6)
+    # A system service has no OMARCHY_PATH, and nothing of root's may choose the language for them.
+    runuser -u "$user" -- env -u XDG_CONFIG_HOME -u OMARCHY_LANGUAGE_FILE OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}" \
+      HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+      bash -c 'omarchy-notification-send -u critical "$(omarchy-i18n hibernate.wifiCancelledTitle)" "$(omarchy-i18n hibernate.wifiCancelledBody)"' \
+      >/dev/null 2>&1 || true
+  done < <(loginctl list-sessions --no-legend 2>/dev/null | awk '$4 ~ /^seat/ { print $2, $3 }' | sort -u)
+}
+
+case ${1:-} in
+  pre)
+    rm -f "$unloaded"
+    [[ -d $module ]] || exit 0
+    if modprobe -r brcmfmac_wcc brcmfmac; then
+      touch "$unloaded"
+    else
+      echo "Not hibernating: the Broadcom Wi-Fi driver could not be unloaded, and restoring with it loaded can hang" >&2
+      notify_cancelled
+      exit 1
+    fi
+    ;;
+  post)
+    # Only a driver pre unloaded comes back, so one unloaded on purpose stays out.
+    if [[ -e $unloaded ]]; then
+      modprobe brcmfmac || echo "The Broadcom Wi-Fi driver did not come back after the sleep" >&2
+      rm -f "$unloaded"
+    fi
+    ;;
+  *)
+    echo "Usage: omarchy-system-sleep-brcmfmac <pre|post>" >&2
+    exit 1
+    ;;
+esac
