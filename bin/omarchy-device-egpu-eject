@@ -1,8 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Safely remove an NVIDIA eGPU so its Thunderbolt cable can be unplugged
-# omarchy:subcommand=[--yes] — Stop using the eGPU and remove it, logging out first if the desktop uses it
-# omarchy:subcommand=--cancel — Bring a removed eGPU back without unplugging it
+# omarchy:args=[--yes|--cancel]
 # omarchy:requires-sudo=true
 
 # Pulling an NVIDIA eGPU out while anything has it open is a surprise removal:
@@ -19,6 +18,10 @@
 #
 # --resume (hidden) runs at login while the mark is set. --lost (hidden) runs at
 # login after the session restarted because the eGPU disappeared.
+
+# Without arguments it stops using the eGPU and removes it, logging out first
+# if the desktop uses it; --yes answers its questions with yes. --cancel brings
+# a removed eGPU back without unplugging it.
 
 set -euo pipefail
 

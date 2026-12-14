@@ -179,3 +179,17 @@ rm -f "$calls"
 XDG_RUNTIME_DIR="$tmp_dir/run" eject --lost
 [[ ! -e $calls ]] || fail "the explanation is shown once"
 pass "a restart caused by losing the eGPU is explained once at login"
+
+# `omarchy device egpu eject` runs the command bare; its flags are optional.
+router="$tmp_dir/router"
+mkdir -p "$router/bin"
+for f in "$ROOT"/bin/*; do ln -s "$f" "$router/bin/"; done
+rm "$router/bin/omarchy-device-egpu-eject"
+sed '/^set -euo pipefail/q' "$ROOT/bin/omarchy-device-egpu-eject" >"$router/bin/omarchy-device-egpu-eject"
+echo 'echo "ran [$*]"' >>"$router/bin/omarchy-device-egpu-eject"
+chmod +x "$router/bin/omarchy-device-egpu-eject"
+ln -s "$ROOT/default" "$router/default"
+out=$(PATH="$router/bin:/usr/bin:/bin" OMARCHY_PATH="$router" HOME="$home" "$router/bin/omarchy" device egpu eject 2>&1) ||
+  fail "omarchy device egpu eject runs without arguments" "$out"
+[[ $out == "ran []" ]] || fail "omarchy device egpu eject runs the command, not its help" "$out"
+pass "omarchy device egpu eject runs without arguments"
