@@ -36,6 +36,7 @@ stub omarchy-agent 'echo "cwd=$PWD" >>"$OMARCHY_TEST_CALLS"; [[ ${OMARCHY_TEST_F
 stub omarchy-launch-terminal-herdr '[[ ${OMARCHY_TEST_FAIL:-} == "herdr" ]] && exit 1; [[ ${OMARCHY_TEST_FAIL:-} == "herdr-ready" ]] && { /usr/bin/sleep 0.05; exit 23; }; touch "$OMARCHY_TEST_STATE.herdr"'
 # Starting T3 Code writes its CLI on the first launch, as the real app does.
 stub setsid 'mkdir -p "$T3CODE_HOME/bin"; cp "$OMARCHY_TEST_STATE.t3cli" "$T3CODE_HOME/bin/t3"'
+stub xdg-open ''
 
 # herdr answers once its window has started. Its panes report where each shell
 # is now, which moves when someone runs cd, so the test sets them.
@@ -72,6 +73,15 @@ if [[ ${OMARCHY_TEST_T3_DELAY:-0} == "never" ]] || ((count < ${OMARCHY_TEST_T3_D
   exit 1
 fi
 (IFS="|"; printf 't3|%s\n' "$*") >>"$OMARCHY_TEST_CALLS"
+# A thread starts on the message read from stdin and prints its id as JSON.
+if [[ "$1 $2" == "thread start" ]]; then
+  printf 'message=%s\n' "$(cat)" >>"$OMARCHY_TEST_CALLS"
+  if [[ ${OMARCHY_TEST_FAIL:-} == "thread" ]]; then
+    echo "No project contains $4." >&2
+    exit 1
+  fi
+  echo '{"threadId":"thread-7","projectId":"project-3","runId":"run-1"}'
+fi
 SH
 chmod +x "$OMARCHY_TEST_STATE.t3cli"
 
@@ -237,3 +247,39 @@ if output=$(OMARCHY_TEST_T3_DELAY=never omarchy-launch-work-surface "$alpha" 2>&
 fi
 [[ $output == *"DesktopAppUnreachableError"* ]] || fail "it passes on T3's own reason" "$output"
 pass "a T3 Code that never answers fails with T3's own reason"
+
+# A prompt starts a thread of its own, and the window moves to it.
+reset
+mkdir -p "$T3CODE_HOME/userdata"
+echo "env-1" >"$T3CODE_HOME/userdata/environment-id"
+status=0
+output=$(omarchy-launch-work-surface --prompt "Why did it crash?" "$spaced" 2>&1) || status=$?
+((status == 0)) || fail "a prompt sent to T3 Code is an open" "status $status: $output"
+assert_called "the folder opens first" "t3|app|$spaced"
+assert_called "the agent starts in the folder" "t3|thread|start|--json|$spaced|-"
+assert_called "the prompt reaches it whole" "message=Why did it crash?"
+assert_called "the window moves to the agent's thread" "xdg-open|t3code://threads/env-1/thread-7"
+[[ -z $output ]] || fail "a prompt that arrives says nothing" "$output"
+pass "T3 Code starts the agent on the prompt and shows its thread"
+
+reset
+omarchy-launch-work-surface "$alpha"
+assert_not_called "no prompt starts no thread" "thread|start"
+assert_not_called "no prompt moves no window" "xdg-open"
+pass "T3 Code without a prompt only opens the folder"
+
+reset
+rm "$T3CODE_HOME/userdata/environment-id"
+status=0
+output=$(omarchy-launch-work-surface --prompt "Why did it crash?" "$alpha" 2>&1) || status=$?
+((status == 0)) || fail "a running agent is an open, even when its window can't be moved" "status $status"
+assert_not_called "no environment id moves no window" "xdg-open"
+[[ $output == *"thread-7"* ]] || fail "it names the thread to open" "$output"
+pass "without T3's environment id the agent still runs, and its thread is named"
+
+reset
+status=0
+output=$(OMARCHY_TEST_FAIL=thread omarchy-launch-work-surface --prompt "Why did it crash?" "$alpha" 2>&1) || status=$?
+((status == 1)) || fail "a prompt T3 Code refuses is a failure" "status $status"
+[[ $output == *"No project contains"* ]] || fail "it passes on T3's reason" "$output"
+pass "a prompt T3 Code won't start fails with T3's own reason"

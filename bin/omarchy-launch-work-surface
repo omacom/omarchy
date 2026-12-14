@@ -8,9 +8,10 @@
 # and never waits for a window to close. Exit 0 opened, 1 failed, 2 usage.
 # An outside launcher owes the same: return once its surface has the folder.
 # Nothing is printed on stdout; reasons go to stderr. A prompt reaches the
-# terminal and outside surfaces; Herdr and T3 Code open the folder without it.
+# terminal, T3 Code and outside surfaces, and opened then means the agent has
+# it; Herdr opens the folder without it.
 # Waits at most: about 2 s for a terminal, 12 s for Herdr's server to answer,
-# 60 s for T3 Code to start and take the folder.
+# 60 s for T3 Code to start and take the folder, then 30 s to start a prompt.
 
 target=""
 target_given=false
@@ -181,6 +182,38 @@ t3_open() {
   [[ -x $t3 ]] && t3_error=$(timeout 10 "$t3" app "$dir" 2>&1)
 }
 
+# `t3 app` leaves the window on an empty new thread, so a prompt starts a
+# thread of its own and the window is moved to it by T3's thread link. The link
+# needs T3's environment id, which no t3 command prints, so it is read from
+# T3's data folder. The agent already has the prompt by then, so a move that
+# fails names the thread instead of failing the launch.
+t3_start_prompt() {
+  local output thread environment=""
+  local environment_file="${T3CODE_HOME:-$HOME/.t3}/userdata/environment-id"
+
+  if ! output=$(printf '%s' "$prompt" | timeout 30 "$t3" thread start --json "$dir" - 2>&1) ||
+    ! thread=$(jq -er '.threadId' <<<"$output" 2>/dev/null); then
+    echo "T3 Code opened $dir but didn't start the prompt. ${output:-Its t3 command gave no reason.}" | head -n 1 >&2
+    return 1
+  fi
+
+  [[ -r $environment_file ]] && environment=$(<"$environment_file")
+  if [[ $environment =~ ^[A-Za-z0-9-]+$ && $thread =~ ^[A-Za-z0-9-]+$ ]]; then
+    start_window xdg-open "t3code://threads/$environment/$thread"
+    window_opened && return 0
+  fi
+  echo "The prompt is running in T3 Code as thread $thread, but its window stayed where it was." >&2
+}
+
+# Opened, with any prompt handed to an agent.
+t3_opened() {
+  if [[ -n $prompt ]] && ! t3_start_prompt; then
+    exit 1
+  else
+    exit 0
+  fi
+}
+
 open_in_t3code() {
   local attempt deadline
 
@@ -188,14 +221,14 @@ open_in_t3code() {
   t3_error=""
 
   if t3_open; then
-    exit 0
+    t3_opened
   else
     start_window setsid uwsm-app -- gtk-launch t3code
     deadline=$((SECONDS + 45))
     for ((attempt = 0; attempt < 30 && SECONDS < deadline; attempt++)); do
       sleep 1
       if t3_open; then
-        exit 0
+        t3_opened
       elif window_failed; then
         echo "T3 Code didn't start." >&2
         exit 1
@@ -206,7 +239,7 @@ open_in_t3code() {
   fi
 }
 
-if [[ -n $prompt && $surface =~ ^(herdr|t3code)$ ]]; then
+if [[ -n $prompt && $surface == "herdr" ]]; then
   echo "$surface opens the project without the prompt; it wasn't sent." >&2
 fi
 
