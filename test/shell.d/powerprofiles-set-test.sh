@@ -28,10 +28,42 @@ chmod +x "$tmp_dir/bin/powerprofilesctl"
 cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
-if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
-  echo "b true"
+args="$*"
+if [[ $args == *"OnBattery"* ]]; then
+  if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
+    echo "b true"
+  else
+    echo "b false"
+  fi
+  exit 0
+fi
+
+if [[ ${BUSCTL_FAIL:-0} == "1" ]]; then
+  exit 1
+fi
+
+if [[ $args == *"get-property"* && $args == *"ActiveProfile"* ]]; then
+  active="balanced"
+  [[ -n ${POWERPROFILES_ACTIVE:-} && -r $POWERPROFILES_ACTIVE ]] && active=$(<"$POWERPROFILES_ACTIVE")
+  printf '{"type":"s","data":"%s"}\n' "$active"
+elif [[ $args == *"get-property"* && $args == *" Profiles" ]]; then
+  if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
+    printf '{"type":"aa{sv}","data":[]}\n'
+  else
+    printf '{"type":"aa{sv}","data":[{"Profile":{"type":"s","data":"power-saver"}},{"Profile":{"type":"s","data":"balanced"}},{"Profile":{"type":"s","data":"performance"}}]}\n'
+  fi
+elif [[ $args == *"set-property"* && $args == *"ActiveProfile"* ]]; then
+  [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
+  if [[ -n ${POWERPROFILES_SET_ENTERED:-} && ! -e $POWERPROFILES_SET_ENTERED ]]; then
+    touch "$POWERPROFILES_SET_ENTERED"
+    while [[ -e $POWERPROFILES_SET_ENTERED && ! -e $POWERPROFILES_SET_RELEASE ]]; do
+      sleep 0.01
+    done
+  fi
+  [[ -n ${POWERPROFILES_ACTIVE:-} ]] && printf '%s\n' "${@: -1}" >"$POWERPROFILES_ACTIVE"
+  printf '%s\n' "${@: -1}" >>"$POWERPROFILES_LOG"
 else
-  echo "b false"
+  exit 1
 fi
 EOF
 chmod +x "$tmp_dir/bin/busctl"
@@ -39,6 +71,20 @@ chmod +x "$tmp_dir/bin/busctl"
 export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
 export POWERPROFILES_LOG="$tmp_dir/calls"
 export OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/state"
+
+expected_list=$'power-saver\nbalanced\nperformance'
+[[ $("$ROOT/bin/omarchy-powerprofiles-list") == "$expected_list" ]] || fail "powerprofiles-list reads profiles via busctl in order"
+expected_state=$'power-saver\t0\nbalanced\t1\nperformance\t0'
+[[ $("$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_state" ]] || fail "powerprofiles-list --active-state marks active profile via busctl"
+expected_fallback=$'performance\nbalanced\npower-saver'
+expected_fallback_state=$'performance\t0\nbalanced\t1\npower-saver\t0'
+[[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list") == "$expected_fallback" ]] || fail "powerprofiles-list falls back to powerprofilesctl when busctl fails"
+[[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_fallback_state" ]] || fail "powerprofiles-list --active-state falls back to powerprofilesctl when busctl fails"
+pass "powerprofiles-list uses busctl fast path and falls back cleanly"
+
+BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance
+[[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "powerprofiles-set falls back to powerprofilesctl when busctl fails"
+pass "powerprofiles-set falls back to powerprofilesctl when busctl fails"
 
 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced
 [[ $(<"$tmp_dir/state/ac") == "balanced" ]] || fail "power profile stores AC preference"
