@@ -120,7 +120,9 @@ hl.monitor({ output = "DP-2", mode = "2560x1440@144", position = "auto", scale =
 
 List monitors and supported modes: `hyprctl monitors all`
 
-For text size, read `omarchy display text size` before and after setting it with `omarchy display text size <size>`, then check the affected app. A running Foot instance picks up the change when relaunched. For whole-display scale, read the active output with `omarchy hyprland monitor scaling --monitor <name>`, add `up` for a supported step up, then query the same output again.
+For text size, read `omarchy display text size` before and after setting it with `omarchy display text size <size>`, then check the affected app. A running Foot instance picks up the change when relaunched.
+
+For whole-display scale, read the active output with `omarchy hyprland monitor scaling --monitor <name>`. With panel settings enabled, add `up` for a supported step up. The setter can apply the scale live even if the save failed. Match the last tab-separated field in `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/settings` against `omarchy-hyprland-monitor-identity <name>` and confirm the third field on that line is the new scale. With `omarchy_monitor_panel_settings = false`, edit the output's rule directly in `monitors.lua` and skip the setter. In both cases, run `hyprctl reload` and query the same output again.
 
 ## Window Rules
 
