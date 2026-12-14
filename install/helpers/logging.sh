@@ -100,6 +100,7 @@ omarchy_leaf_platform() {
       hardware/lenovo/fix-lenovo-ideapad-slim-5-15q8y11-audio.sh | \
       hardware/lenovo/fix-lenovo-ideapad-slim-5-15q8y11-sleep.sh | \
       hardware/dell/fix-dell-xps13-9345-camera.sh | \
+      hardware/dell/latitude-7455-camera.sh | \
       hardware/asus/fix-asus-zenbook-a16-speakers.sh | \
       hardware/asus/fix-asus-zenbook-a16-boot.sh | \
       hardware/asus/fix-asus-zenbook-a16-nvme.sh | \
