@@ -731,6 +731,15 @@
   "tray.title": "Systemstatusikoner",
   "tray.unknown": "Ukjent",
   "tray.unpin": "Løsne",
+  "voice.error": "Stemmefeil",
+  "voice.idle": "Inaktiv",
+  "voice.listening": "Lytter",
+  "voice.speaking": "Snakker",
+  "voice.tasks": {
+    "one": "%1 oppgave",
+    "other": "%1 oppgaver"
+  },
+  "voice.thinking": "Tenker",
   "weather.feels": "FØLES",
   "weather.fetching": "Henter værmelding…",
   "weather.humid": "FUKT",

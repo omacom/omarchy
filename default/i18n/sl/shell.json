@@ -759,6 +759,17 @@
   "tray.title": "Ikone pladnja",
   "tray.unknown": "Neznano",
   "tray.unpin": "Odpni",
+  "voice.error": "Glasovna napaka",
+  "voice.idle": "V mirovanju",
+  "voice.listening": "Posluša",
+  "voice.speaking": "Govori",
+  "voice.tasks": {
+    "few": "%1 naloge",
+    "one": "%1 naloga",
+    "other": "%1 nalog",
+    "two": "%1 nalogi"
+  },
+  "voice.thinking": "Razmišlja",
   "weather.feels": "OBČUTI SE",
   "weather.fetching": "Pridobivanje napovedi…",
   "weather.humid": "VLAŽNOST",

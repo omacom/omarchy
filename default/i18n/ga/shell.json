@@ -773,6 +773,18 @@
   "tray.title": "Íocóin tráidire",
   "tray.unknown": "Anaithnid",
   "tray.unpin": "Díphinnáil",
+  "voice.error": "Earráid Gutha",
+  "voice.idle": "Díomhaoin",
+  "voice.listening": "Ag éisteacht",
+  "voice.speaking": "Ag labhairt",
+  "voice.tasks": {
+    "few": "%1 thasc",
+    "many": "%1 dtascanna",
+    "one": "%1 thasc",
+    "other": "%1 tascanna",
+    "two": "%1 thasc"
+  },
+  "voice.thinking": "Ag smaoineamh",
   "weather.feels": "BRAITHEANN",
   "weather.fetching": "Ag fáil réamhaisnéise…",
   "weather.humid": "TAIS",

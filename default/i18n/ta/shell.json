@@ -731,6 +731,15 @@
   "tray.title": "Tray ஐகான்கள்",
   "tray.unknown": "தெரியாதது",
   "tray.unpin": "பொருத்தை நீக்கு",
+  "voice.error": "குரல் பிழை",
+  "voice.idle": "செயலற்றது",
+  "voice.listening": "கேட்கிறது",
+  "voice.speaking": "பேசுகிறது",
+  "voice.tasks": {
+    "one": "%1 பணி",
+    "other": "%1 பணிகள்"
+  },
+  "voice.thinking": "சிந்திக்கிறது",
   "weather.feels": "உணரப்படும்",
   "weather.fetching": "முன்னறிவிப்பைப் பெறுகிறது…",
   "weather.humid": "ஈரப்பதம்",

@@ -717,6 +717,14 @@
   "tray.title": "트레이 아이콘",
   "tray.unknown": "알 수 없음",
   "tray.unpin": "고정 해제",
+  "voice.error": "음성 오류",
+  "voice.idle": "대기 중",
+  "voice.listening": "듣는 중",
+  "voice.speaking": "말하는 중",
+  "voice.tasks": {
+    "other": "%1개 작업"
+  },
+  "voice.thinking": "생각 중",
   "weather.feels": "체감",
   "weather.fetching": "날씨 예보를 가져오는 중…",
   "weather.humid": "습도",

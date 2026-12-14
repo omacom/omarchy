@@ -717,6 +717,14 @@
   "tray.title": "トレイアイコン",
   "tray.unknown": "不明",
   "tray.unpin": "固定解除",
+  "voice.error": "音声エラー",
+  "voice.idle": "待機中",
+  "voice.listening": "聞き取り中",
+  "voice.speaking": "発話中",
+  "voice.tasks": {
+    "other": "%1件のタスク"
+  },
+  "voice.thinking": "考え中",
   "weather.feels": "体感",
   "weather.fetching": "予報を取得中…",
   "weather.humid": "湿度",

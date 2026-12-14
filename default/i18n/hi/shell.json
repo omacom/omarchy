@@ -731,6 +731,15 @@
   "tray.title": "ट्रे आइकन",
   "tray.unknown": "अज्ञात",
   "tray.unpin": "पिन हटाएँ",
+  "voice.error": "आवाज़ त्रुटि",
+  "voice.idle": "निष्क्रिय",
+  "voice.listening": "सुन रहा है",
+  "voice.speaking": "बोल रहा है",
+  "voice.tasks": {
+    "one": "%1 कार्य",
+    "other": "%1 कार्य"
+  },
+  "voice.thinking": "सोच रहा है",
   "weather.feels": "महसूस",
   "weather.fetching": "पूर्वानुमान लाया जा रहा है…",
   "weather.humid": "नमी",

@@ -745,6 +745,16 @@
   "tray.title": "Ikone programske trake",
   "tray.unknown": "Nepoznato",
   "tray.unpin": "Otkvači",
+  "voice.error": "Pogreška glasa",
+  "voice.idle": "Mirovanje",
+  "voice.listening": "Sluša",
+  "voice.speaking": "Govori",
+  "voice.tasks": {
+    "few": "%1 zadatka",
+    "one": "%1 zadatak",
+    "other": "%1 zadataka"
+  },
+  "voice.thinking": "Razmišlja",
   "weather.feels": "OSJEĆA SE",
   "weather.fetching": "Dohvaćanje prognoze…",
   "weather.humid": "VLAŽNO",

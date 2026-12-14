@@ -717,6 +717,14 @@
   "tray.title": "系統匣圖示",
   "tray.unknown": "未知",
   "tray.unpin": "取消釘選",
+  "voice.error": "語音錯誤",
+  "voice.idle": "閒置",
+  "voice.listening": "聆聽中",
+  "voice.speaking": "說話中",
+  "voice.tasks": {
+    "other": "%1 個任務"
+  },
+  "voice.thinking": "思考中",
   "weather.feels": "體感",
   "weather.fetching": "取得天氣預報中…",
   "weather.humid": "濕度",

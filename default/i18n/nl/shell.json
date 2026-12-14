@@ -731,6 +731,15 @@
   "tray.title": "Systeemvakpictogrammen",
   "tray.unknown": "Onbekend",
   "tray.unpin": "Losmaken",
+  "voice.error": "Spraakfout",
+  "voice.idle": "Inactief",
+  "voice.listening": "Luistert",
+  "voice.speaking": "Spreekt",
+  "voice.tasks": {
+    "one": "%1 taak",
+    "other": "%1 taken"
+  },
+  "voice.thinking": "Denkt na",
   "weather.feels": "VOELT",
   "weather.fetching": "Weersverwachting ophalen…",
   "weather.humid": "VOCHT",
