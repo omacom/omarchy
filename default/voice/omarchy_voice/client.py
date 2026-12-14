@@ -79,7 +79,7 @@ def _is_verified_remote_endpoint(url: str, host: str, config_dir: Path) -> bool:
   return parsed.scheme == "https" and actual_host == expected_dns
 
 
-def discover_voice_model(language: str = "en") -> VoiceEndpoint | None:
+def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> VoiceEndpoint | None:
   """Locate an omarchy-local-ai `kind == "voice"` model from status.json or network.json.
 
   Priority:
@@ -117,6 +117,9 @@ def discover_voice_model(language: str = "en") -> VoiceEndpoint | None:
   if local_active:
     return local_active[0]
 
+  if not allow_remote:
+    return local_stopped[0] if local_stopped else None
+
   network = _load_json(state_dir / "network.json")
   net_models = network.get("models") if network else None
   if isinstance(net_models, dict):
@@ -139,9 +142,8 @@ def discover_voice_model(language: str = "en") -> VoiceEndpoint | None:
   return local_stopped[0] if local_stopped else None
 
 
-def ensure_voice_model_running(language: str = "en") -> VoiceEndpoint:
+def ensure_voice_model_running(language: str, found: VoiceEndpoint | None) -> VoiceEndpoint:
   """Return an active VoiceEndpoint, starting an installed local voice model if stopped."""
-  found = discover_voice_model(language)
   if found is None:
     raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
   if found.unit == "active":
@@ -158,7 +160,7 @@ def ensure_voice_model_running(language: str = "en") -> VoiceEndpoint:
     msg = (proc.stderr or proc.stdout).strip().splitlines()
     raise RuntimeError(f"Couldn't start voice model {found.recipe}: {msg[-1] if msg else 'failed'}")
 
-  refreshed = discover_voice_model(language)
+  refreshed = discover_voice_model(language, allow_remote=False)
   if refreshed is None or refreshed.unit != "active":
     raise RuntimeError(f"Voice model {found.recipe} did not become active after start")
   return refreshed

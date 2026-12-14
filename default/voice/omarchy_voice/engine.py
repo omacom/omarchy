@@ -45,6 +45,7 @@ from .brain_settings import BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
+  VoiceEndpoint,
   VoiceServerBusy,
   discover_voice_model,
   ensure_voice_model_running,
@@ -317,14 +318,28 @@ def voice_language() -> str:
   return language_code(_load_voice_config().get("language")) or desktop_language(voice_config_path().parent)
 
 
-def session_language() -> str:
+def _session_voice() -> tuple[str, VoiceEndpoint | None]:
   configured = language_code(_load_voice_config().get("language"))
   if configured:
-    return configured
+    return configured, discover_voice_model(configured)
   language = desktop_language(voice_config_path().parent)
-  if language != "en" and discover_voice_model(language) is None and discover_voice_model("en") is not None:
-    return "en"
-  return language
+  if language.split("-")[0] == "en":
+    return language, discover_voice_model(language)
+  preferred_local = discover_voice_model(language, allow_remote=False)
+  if preferred_local is not None:
+    return language, preferred_local
+  # A desktop locale change must not move microphone processing off this machine.
+  english_local = discover_voice_model("en", allow_remote=False)
+  if english_local is not None:
+    return "en", english_local
+  preferred = discover_voice_model(language)
+  if preferred is None and (english := discover_voice_model("en")) is not None:
+    return "en", english
+  return language, preferred
+
+
+def session_language() -> str:
+  return _session_voice()[0]
 
 
 def save_voice_language(value: str) -> str:
@@ -390,7 +405,7 @@ def list_available_voices() -> list[str]:
     if plugin.lower() not in seen:
       voices.append(plugin)
       seen.add(plugin.lower())
-  endpoint = discover_voice_model(session_language())
+  _, endpoint = _session_voice()
   if endpoint is not None and endpoint.unit == "active":
     client = VoiceAPIClient(endpoint)
     try:
@@ -1611,7 +1626,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
   if is_session_locked():
     return 0
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
-  language = session_language()
   rdir = runtime_dir()
 
   lock_fp = acquire_session_lock(rdir)
@@ -1619,7 +1633,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     return 0
 
   try:
-    endpoint = ensure_voice_model_running(language)
+    language, selected = _session_voice()
+    endpoint = ensure_voice_model_running(language, selected)
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
       brain = None
@@ -1697,7 +1712,6 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
 
 def run_say(text: str, voice: str = "") -> int:
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
-  language = session_language()
   chunker = SpokenProseChunker()
   clauses = chunker.feed(text) + chunker.flush()
   if not clauses:
@@ -1711,7 +1725,8 @@ def run_say(text: str, voice: str = "") -> int:
         break
     return 0
 
-  endpoint = ensure_voice_model_running(language)
+  language, selected = _session_voice()
+  endpoint = ensure_voice_model_running(language, selected)
   with ModelHold(endpoint):
     client = VoiceAPIClient(endpoint)
     try:
@@ -1726,8 +1741,7 @@ def run_say(text: str, voice: str = "") -> int:
 
 
 def collect_doctor_report() -> dict:
-  language = session_language()
-  voice_model = discover_voice_model(language)
+  language, voice_model = _session_voice()
   status = voice_model_status()
   local_text = next(active_local_models(status), None)
   local_picks = _voice_recipes(status)
