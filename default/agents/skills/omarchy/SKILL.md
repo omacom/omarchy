@@ -38,7 +38,7 @@ Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make
 
 For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` with a reason for its dialog when it is not. Do not wrap commands that already manage privilege elevation themselves.
 
-Run lock, logout, shutdown, reboot, firmware reboot, or a Tiny switch that reboots only when the user authorizes the interruption. Use `omarchy system tiny status` for diagnosis.
+Run lock, logout, suspend, hibernate, shutdown, reboot, firmware reboot, or a Tiny switch that reboots only when the user authorizes the interruption. Explain that sleep can lock the full desktop or sign out of Tiny. Use `omarchy system tiny status` for diagnosis.
 
 **For end-user customization tasks, NEVER modify anything in `/usr/share/omarchy/`** - but READING is safe and encouraged.
 
