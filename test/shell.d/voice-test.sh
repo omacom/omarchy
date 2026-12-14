@@ -19,6 +19,14 @@ assert.strictEqual(m.normalizePhase("SPEAKING"), "speaking");
 assert.strictEqual(m.normalizePhase("bogus"), "idle");
 assert.strictEqual(m.labelForPhase("thinking"), "Thinking");
 assert.strictEqual(m.labelForPhase("listening", (key) => "TR:" + key), "TR:voice.listening");
+assert.strictEqual(m.labelForState("listening", "ready"), "Listening");
+assert.strictEqual(m.labelForState("listening", "muted"), "Mic muted");
+assert.strictEqual(m.labelForState("listening", "missing"), "No microphone");
+assert.strictEqual(m.labelForState("LISTENING", "muted", (key) => "TR:" + key), "TR:voice.micMuted");
+assert.strictEqual(m.labelForState("listening", "missing", (key) => "TR:" + key), "TR:voice.micMissing");
+assert.strictEqual(m.labelForState("thinking", "muted"), "Thinking");
+assert.strictEqual(m.labelForState("speaking", "missing"), "Speaking");
+assert.strictEqual(m.labelForState("error", "muted"), "Voice Error");
 
 const active = m.stateFromPayload(JSON.stringify({
   active: true,
