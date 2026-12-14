@@ -149,7 +149,9 @@ fi
 pass "a start systemd skipped is not taken for zram swapping"
 
 echo 8374452224 >"$test_tmp/zram0/disksize"
-ZRAM_SWAP="/dev/zram0 partition 8178684 0 -2" RESET_BUSY=1000 reapply || true
+if ZRAM_SWAP="/dev/zram0 partition 8178684 0 -2" RESET_BUSY=1000 reapply; then
+  fail "a busy zram with automatic priority still defers the resize"
+fi
 grep -qx "swapon --discard=pages /dev/zram0" "$test_tmp/log" ||
   fail "an old swap whose priority the kernel chose goes back without one" "$(cat "$test_tmp/log")"
 pass "an old swap whose priority the kernel chose goes back without one"
