@@ -57,14 +57,6 @@ with_lock() {
   return "$rc"
 }
 
-has_tpm2_device() {
-  local dev
-  for dev in "${TEST_ROOT}"/sys/class/tpmrm/tpmrm* "${TEST_ROOT}"/dev/tpmrm*; do
-    [[ -e $dev ]] && return 0
-  done
-  return 1
-}
-
 passwordless_login_active() {
   [[ -f $PASSWORDLESS_STATE && ! -L $PASSWORDLESS_STATE && -f $PASSWORDLESS_DROPIN ]]
 }
@@ -405,7 +397,7 @@ enroll_core_locked() (
     return 1
   fi
 
-  has_tpm2_device || return 1
+  OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" OMARCHY_DEV_PATH="${TEST_ROOT}/dev" "$SCRIPT_DIR/omarchy-hw-tpm2" || return 1
   if [[ $unlock_mode == "passphrase" ]] && passwordless_login_active; then
     return 1
   fi
@@ -866,7 +858,7 @@ preflight_locked() (
     return 0
   fi
 
-  if ! has_tpm2_device; then
+  if ! OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" OMARCHY_DEV_PATH="${TEST_ROOT}/dev" "$SCRIPT_DIR/omarchy-hw-tpm2"; then
     echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
     return 1
   fi

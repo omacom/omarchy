@@ -803,3 +803,110 @@ PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_ANSWER="$ans_tmp/answer" OMARCHY_TPM2_T
 grep -q -- 'open --type luks /dev/nvme0n1p2 root' "$ANS_LOG" || fail "non-TPM2 console fallback strips --key-file=-"
 ! grep -q -- '--key-file=-' "$ANS_LOG" || fail "non-TPM2 console fallback does not forward --key-file=-"
 pass "boot splash and console unlock handle TPM2+PIN, fast typo retry, and recovery-key bypass"
+
+# 4. TPM2 hardware gate unit checks + caller integration
+OMARCHY_PATH="$ROOT" /usr/bin/python3 "$ROOT/test/shell.d/tpm2-gate-checks.py" >/dev/null ||
+  fail "tpm2-gate-checks.py unit and wire-protocol tests pass"
+pass "tpm2-gate-checks.py passes all hardware-gate wire and sysfs checks"
+
+start_fake_tpm() {
+  local dir=$1 profile=$2 pid_var=$3
+  mkdir -p "$dir"
+  OMARCHY_PATH="$ROOT" /usr/bin/python3 "$ROOT/test/shell.d/tpm2-gate-checks.py" --serve "$dir" "$profile" >/dev/null 2>&1 &
+  local pid=$!
+  printf -v "$pid_var" '%s' "$pid"
+  local i
+  for (( i = 0; i < 250; i++ )); do
+    [[ -f $dir/.ready ]] && return 0
+    sleep 0.02
+  done
+  kill "$pid" 2>/dev/null || true
+  fail "fake TPM server ($profile) failed to start"
+}
+
+fake_slb_pid=""
+fake_modern_pid=""
+cleanup_all() {
+  [[ -n $fake_slb_pid ]] && kill "$fake_slb_pid" 2>/dev/null && wait "$fake_slb_pid" 2>/dev/null || true
+  [[ -n $fake_modern_pid ]] && kill "$fake_modern_pid" 2>/dev/null && wait "$fake_modern_pid" 2>/dev/null || true
+  rm -rf "$test_tmp"
+}
+trap cleanup_all EXIT
+
+# 4a. omarchy-security-tpm prints a non-blocking warning on ineligible TPMs and stays quiet on eligible ones.
+reset_fixture
+mkdir -p "$FAKE_ROOT/usr/lib/cryptsetup"
+touch "$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
+rm -rf "${FAKE_ROOT:?}/sys/class/tpmrm" "${FAKE_ROOT:?}/dev"
+start_fake_tpm "$FAKE_ROOT" slb9665 fake_slb_pid
+out=$(WAYLAND_DISPLAY="" run_sec)
+[[ $out == *"Warning:"* && $out == *"1.16 < 1.38 (IFX)"* && $out == *"TPM2 disk unlock has been enabled."* ]] ||
+  fail "omarchy-security-tpm prints non-blocking compatibility warning on SLB 9665 and still allows opt-in" "$out"
+kill "$fake_slb_pid" 2>/dev/null && wait "$fake_slb_pid" 2>/dev/null || true
+fake_slb_pid=""
+
+reset_fixture
+mkdir -p "$FAKE_ROOT/usr/lib/cryptsetup"
+touch "$FAKE_ROOT/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so"
+rm -rf "${FAKE_ROOT:?}/sys/class/tpmrm" "${FAKE_ROOT:?}/dev"
+start_fake_tpm "$FAKE_ROOT" modern fake_modern_pid
+out=$(WAYLAND_DISPLAY="" run_sec)
+[[ $out != *"Warning:"* && $out == *"TPM2 disk unlock has been enabled."* ]] ||
+  fail "omarchy-security-tpm prints no compatibility warning on an eligible modern TPM" "$out"
+kill "$fake_modern_pid" 2>/dev/null && wait "$fake_modern_pid" 2>/dev/null || true
+fake_modern_pid=""
+pass "omarchy-security-tpm warns without blocking on ineligible TPMs and stays quiet on modern TPMs"
+
+# 4b. omarchy-provision-owner gates auto-enrollment on omarchy-hw-tpm2 --auto and logs the skip reason.
+prov_dir="$test_tmp/provision"
+mkdir -p "$prov_dir/bin" "$prov_dir/slb" "$prov_dir/modern"
+ln -s "$ROOT/bin/omarchy-hw-tpm2" "$prov_dir/bin/omarchy-hw-tpm2"
+ln -s "$ROOT/default" "$prov_dir/default"
+cat >"$prov_dir/bin/omarchy-luks-tpm2" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$PROV_CALLS"
+exit 0
+STUB
+chmod +x "$prov_dir/bin/omarchy-luks-tpm2"
+sed -n '/^run_provisioning() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" >"$prov_dir/run_provisioning.sh"
+grep -q '^run_provisioning() {' "$prov_dir/run_provisioning.sh" ||
+  fail "omarchy-provision-owner defines run_provisioning"
+
+start_fake_tpm "$prov_dir/slb" slb9665 fake_slb_pid
+start_fake_tpm "$prov_dir/modern" modern fake_modern_pid
+
+run_prov() {
+  local gate_root=$1 log_file=$2 call_file=$3
+  : >"$log_file"
+  : >"$call_file"
+  OMARCHY_PATH="$prov_dir" OMARCHY_TPM2_GATE_TEST_ROOT="$gate_root" PROV_CALLS="$call_file" \
+    bash -euo pipefail -c '
+      source "$1"
+      username=alice password=secret language=en hostname=box timezone=UTC
+      STATE_FILE="$2" FINALIZE_WARNING_FLAG="$3" LOG_FILE="$4"
+      log_step() { printf "%s\n" "$1" >>"$LOG_FILE"; }
+      create_user() { :; }
+      record_eula() { :; }
+      install_authorized_keys() { :; }
+      configure_login() { :; }
+      configure_language() { :; }
+      configure_hostname() { :; }
+      configure_timezone() { :; }
+      finalize_user() { :; }
+      luks_rekey_pending() { return 1; }
+      luks_device() { echo /dev/nvme0n1p2; }
+      limine_entries_stale() { return 1; }
+      luks_staged_unlock_remains() { return 1; }
+      cleanup_oem_state() { :; }
+      run_provisioning
+    ' _ "$prov_dir/run_provisioning.sh" "$prov_dir/state" "$prov_dir/warn" "$log_file"
+}
+
+run_prov "$prov_dir/slb" "$prov_dir/slb.log" "$prov_dir/slb.calls"
+[[ ! -s $prov_dir/slb.calls ]] || fail "omarchy-provision-owner skips TPM2 enrollment on SLB 9665" "$(<"$prov_dir/slb.calls")"
+grep -q "1.16 < 1.38 (IFX)" "$prov_dir/slb.log" || fail "omarchy-provision-owner logs the TPM2 gate skip reason" "$(<"$prov_dir/slb.log")"
+
+run_prov "$prov_dir/modern" "$prov_dir/modern.log" "$prov_dir/modern.calls"
+grep -qx "enroll --stage-for alice" "$prov_dir/modern.calls" ||
+  fail "omarchy-provision-owner enrolls TPM2 on an eligible modern TPM" "$(<"$prov_dir/modern.calls")"
+pass "omarchy-provision-owner gates auto-enrollment on omarchy-hw-tpm2 --auto and logs skip reasons"

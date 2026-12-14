@@ -5,6 +5,9 @@
 
 set -e
 
+SCRIPT_SELF=$(readlink -e -- "${BASH_SOURCE[0]}")
+SCRIPT_DIR=${SCRIPT_SELF%/*}
+
 TPM_DEVICE=${OMARCHY_TPM_DEVICE:-/dev/tpmrm0}
 AGENT_SOCKET="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
 ENV_FILE="$HOME/.config/environment.d/95-ssh-tpm-agent.conf"
@@ -125,6 +128,8 @@ auto_setup() {
     echo "The TPM SSH agent will be set up at the next login at this computer."
     return 0
   fi
+
+  "$SCRIPT_DIR/omarchy-hw-tpm2" --auto >/dev/null 2>&1 || return 0
 
   enable_tpm_agent
 }
