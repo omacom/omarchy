@@ -225,20 +225,39 @@ if [[ $action == "post" ]]; then
   fi
 
   # Compute S0ix residency only for s2idle suspends, rejecting 32-bit PMC counter
-  # wrap outliers where reported hardware sleep exceeds wall time by >5%.
+  # wrap outliers. On Intel PMC, last_hw_sleep and slp_s0_residency_usec come
+  # from a 32-bit microsecond register that wraps every 2^32 us (~71.6 min), so
+  # on sleeps longer than 2^32 us a nonzero reading below 2^32 us has wrapped
+  # modulo 2^32 and would report a bogus low percentage. Fall through to the
+  # 64-bit cpuidle LPI residency counter in that case.
   s0ix_pct=""
   if [[ $pre_mode == "s2idle" ]]; then
+    u32_us=4294967296
+    pmc_delta=""
+    [[ -n $pre_pmc_us && -n $post_pmc_us ]] && pmc_delta=$(( post_pmc_us - pre_pmc_us ))
+    lpi_delta=""
+    [[ -n $pre_lpi_us && -n $post_lpi_us ]] && lpi_delta=$(( post_lpi_us - pre_lpi_us ))
+
     hw_us=""
-    for candidate in \
-      "${last_hw_sleep_us:-}" \
-      "$([[ -n $pre_pmc_us && -n $post_pmc_us ]] && printf '%s' "$(( post_pmc_us - pre_pmc_us ))")" \
-      "$([[ -n $pre_lpi_us && -n $post_lpi_us ]] && printf '%s' "$(( post_lpi_us - pre_lpi_us ))")"; do
+    for candidate in "${last_hw_sleep_us:-}" "$pmc_delta"; do
       [[ $candidate =~ ^[0-9]+$ ]] || continue
+      if (( wall_us > u32_us && candidate > 0 && candidate < u32_us )); then
+        if [[ -r $pmc_debug_path/slp_s0_residency_usec ]] ||
+          { [[ $lpi_delta =~ ^[0-9]+$ ]] && (( lpi_delta > u32_us )); }; then
+          continue
+        fi
+      fi
       if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
         hw_us=$candidate
         break
       fi
     done
+
+    if [[ -z $hw_us && $lpi_delta =~ ^[0-9]+$ ]]; then
+      if awk -v hw="$lpi_delta" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
+        hw_us=$lpi_delta
+      fi
+    fi
 
     if [[ -n $hw_us ]]; then
       s0ix_pct=$(awk -v hw="$hw_us" -v wall="$wall_us" 'BEGIN {
