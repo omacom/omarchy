@@ -1,0 +1,604 @@
+#!/bin/bash
+
+# omarchy:group=app
+# omarchy:name=rebuild
+# omarchy:summary=Rebuild installed community apps from their pinned source
+# omarchy:args=[<app-id>|--broken]
+
+set -euo pipefail
+
+APPS_DIR="${OMARCHY_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/apps}"
+STATE_DIR="${OMARCHY_APPS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/apps}"
+DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+TARGET_ID=""
+ONLY_BROKEN=0
+CURRENT_STAGE=""
+
+fail() {
+  echo "omarchy-app-rebuild: $*" >&2
+  exit 1
+}
+
+clear_stage() {
+  if [[ -n $CURRENT_STAGE && -d $CURRENT_STAGE ]]; then
+    chmod -R u+rwx "$CURRENT_STAGE" 2>/dev/null || true
+    rm -rf -- "$CURRENT_STAGE"
+  fi
+  CURRENT_STAGE=""
+}
+
+trap clear_stage EXIT
+
+valid_app_id() {
+  (LC_ALL=C; [[ $1 =~ ^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$ ]])
+}
+
+valid_app_name() {
+  (LC_ALL=C; [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]])
+}
+
+desktop_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g'
+}
+
+safe_git() {
+  git \
+    -c core.hooksPath=/dev/null \
+    -c core.fsmonitor=false \
+    -c core.symlinks=false \
+    -c core.useReplaceRefs=false \
+    -c submodule.recurse=false \
+    -c protocol.ext.allow=never \
+    -c protocol.fd.allow=never \
+    -c filter.lfs.smudge= \
+    -c filter.lfs.clean= \
+    -c filter.lfs.process= \
+    "$@"
+}
+
+# Static ELF linkage verification (never invokes host ldd / dynamic loader).
+# Returns 0 if binary is broken or missing, 1 if healthy.
+binary_is_broken() {
+  local binary="$1"
+
+  python3 -I - "$binary" <<'PY'
+import os
+import re
+import stat
+import subprocess
+import sys
+
+binary_path = sys.argv[1]
+soname_re = re.compile(r"\A[A-Za-z0-9._+-]+\Z")
+ldconfig_re = re.compile(r"^\s*([^\s]+)\s+\([^)]*\)\s+=>\s+(.+)$")
+needed_re = re.compile(r"\(NEEDED\)\s+Shared library:\s+\[(.*)\]\s*$")
+disallowed_tag_re = re.compile(r"\((AUDIT|DEPAUDIT|RPATH|RUNPATH)\)")
+elf_type_re = re.compile(r"^\s*Type:\s+(EXEC|DYN)\b", re.MULTILINE)
+
+try:
+  fd = os.open(binary_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+except OSError:
+  sys.exit(0)
+try:
+  st = os.fstat(fd)
+  if not stat.S_ISREG(st.st_mode):
+    sys.exit(0)
+  ident = os.read(fd, 5)
+finally:
+  os.close(fd)
+
+if len(ident) < 5 or ident[:4] != b"\x7fELF" or ident[4] not in (1, 2):
+  sys.exit(0)
+elf_class = "ELF64" if ident[4] == 2 else "ELF32"
+
+c_env = {**os.environ, "LC_ALL": "C", "LANGUAGE": "C"}
+
+hdr = subprocess.run(
+  ["readelf", "-h", "--", binary_path],
+  stdout=subprocess.PIPE,
+  stderr=subprocess.PIPE,
+  text=True,
+  env=c_env,
+  check=False,
+)
+if hdr.returncode != 0 or hdr.stderr.strip() or not elf_type_re.search(hdr.stdout):
+  sys.exit(0)
+
+dyn = subprocess.run(
+  ["readelf", "-d", "--use-dynamic", "--", binary_path],
+  stdout=subprocess.PIPE,
+  stderr=subprocess.PIPE,
+  text=True,
+  env=c_env,
+  check=False,
+)
+if dyn.returncode != 0 or dyn.stderr.strip():
+  sys.exit(0)
+
+ldconfig_map = {}
+ldp = subprocess.run(
+  ["ldconfig", "-p"],
+  stdout=subprocess.PIPE,
+  stderr=subprocess.DEVNULL,
+  text=True,
+  env=c_env,
+  check=False,
+)
+for line in ldp.stdout.splitlines():
+  m = ldconfig_re.match(line)
+  if m:
+    ldconfig_map.setdefault(m.group(1), []).append(m.group(2).strip())
+
+def file_elf_class(path):
+  try:
+    with open(path, "rb") as fh:
+      b = fh.read(5)
+    if len(b) == 5 and b[:4] == b"\x7fELF":
+      return "ELF64" if b[4] == 2 else ("ELF32" if b[4] == 1 else None)
+  except OSError:
+    return None
+  return None
+
+def lib_present(soname):
+  if not soname_re.match(soname):
+    return False
+  candidates = list(ldconfig_map.get(soname, []))
+  for base in ("/usr/lib", "/lib", "/usr/lib64", "/lib64"):
+    candidates.append(os.path.join(base, soname))
+  for path in candidates:
+    if os.path.isfile(path) and file_elf_class(path) == elf_class:
+      return True
+  return False
+
+for line in dyn.stdout.splitlines():
+  if disallowed_tag_re.search(line):
+    sys.exit(0)
+  m = needed_re.search(line)
+  if m and not lib_present(m.group(1)):
+    sys.exit(0)
+
+sys.exit(1)
+PY
+}
+
+rebuild_one() {
+  local app_id="$1"
+  local lock_file="$STATE_DIR/$app_id/lock.json"
+  local app_dir="$APPS_DIR/$app_id"
+  local source_dir="$app_dir/source"
+
+  if [[ -L $app_dir || -L $STATE_DIR/$app_id || -L $lock_file || -L $source_dir ]]; then
+    echo "omarchy-app-rebuild: refusing to operate on symlinked path for '$app_id'" >&2
+    return 1
+  fi
+
+  if [[ ! -f $lock_file ]]; then
+    echo "omarchy-app-rebuild: lockfile missing for '$app_id'" >&2
+    return 1
+  fi
+
+  if [[ ! -d $source_dir/.git || -L $source_dir/.git ]]; then
+    echo "omarchy-app-rebuild: valid git source repository missing for '$app_id'" >&2
+    return 1
+  fi
+
+  local orig_lock_sha app_name display_name version url ref commit installed_at approved_perms_json
+  orig_lock_sha=$(sha256sum -- "$lock_file" | awk '{print $1}') || return 1
+  app_name=$(jq -r '.name // empty' "$lock_file") || return 1
+  display_name=$(jq -r '.display_name // empty' "$lock_file") || return 1
+  version=$(jq -r '.version // empty' "$lock_file") || return 1
+  url=$(jq -r '.url // empty' "$lock_file") || return 1
+  ref=$(jq -r '.ref // empty' "$lock_file") || return 1
+  commit=$(jq -r '.commit // empty' "$lock_file") || return 1
+  installed_at=$(jq -r '.installed_at // empty' "$lock_file") || return 1
+  approved_perms_json=$(jq -c '.approved_permissions // []' "$lock_file") || return 1
+
+  if ! valid_app_name "$app_name"; then
+    echo "omarchy-app-rebuild: invalid app name '$app_name' in lockfile for '$app_id'" >&2
+    return 1
+  fi
+
+  if ! (LC_ALL=C; [[ $commit =~ ^[0-9a-f]{40}$ ]]); then
+    echo "omarchy-app-rebuild: lockfile missing valid 40-char pinned commit for '$app_id'" >&2
+    return 1
+  fi
+
+  mkdir -p -- "$APPS_DIR" "$STATE_DIR" "$DESKTOP_DIR" || return 1
+  CURRENT_STAGE=$(mktemp -d "$APPS_DIR/.rebuild.XXXXXX") || return 1
+
+  # Materialize a clean snapshot at the exact pinned commit (never building a
+  # dirty or untrusted live working tree or copying live .git/config).
+  if ! safe_git init -q "$CURRENT_STAGE/source"; then
+    echo "omarchy-app-rebuild: failed to initialize clean rebuild staging repo for '$app_id'" >&2
+    clear_stage
+    return 1
+  fi
+
+  if ! safe_git -C "$CURRENT_STAGE/source" fetch --quiet --no-tags --no-recurse-submodules -- "$source_dir" "$commit" 2>/dev/null; then
+    echo "omarchy-app-rebuild: pinned commit $commit not found in source repository for '$app_id'" >&2
+    clear_stage
+    return 1
+  fi
+
+  if ! safe_git -C "$CURRENT_STAGE/source" checkout --quiet --detach "$commit"; then
+    echo "omarchy-app-rebuild: failed to checkout pinned commit $commit for '$app_id'" >&2
+    clear_stage
+    return 1
+  fi
+
+  # Re-audit the clean snapshot before building.
+  local audit_rc=0
+  local audit_json=""
+  audit_json=$(omarchy-app-audit "$CURRENT_STAGE/source" --json) || audit_rc=$?
+  if (( audit_rc != 0 )); then
+    echo "omarchy-app-rebuild: security audit failed for '$app_id' (exit $audit_rc); refusing rebuild" >&2
+    clear_stage
+    return 1
+  fi
+  if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$audit_json"; then
+    echo "omarchy-app-rebuild: omarchy-app-audit returned invalid JSON for '$app_id'; refusing rebuild" >&2
+    clear_stage
+    return 1
+  fi
+  if jq -e '((.errors // []) | length > 0) or ((.violations // []) | length > 0) or ((.hard_failures // []) | length > 0)' >/dev/null 2>&1 <<<"$audit_json"; then
+    echo "omarchy-app-rebuild: security audit reported hard violations for '$app_id'; refusing rebuild" >&2
+    clear_stage
+    return 1
+  fi
+
+  # Verify manifest matches lockfile name/id and requests no unapproved permissions.
+  local description=""
+  if ! description=$(python3 -I - "$CURRENT_STAGE/source/omarchy-app.toml" "$app_id" "$app_name" "$approved_perms_json" <<'PY'
+import json
+import os
+import re
+import sys
+import tomllib
+import unicodedata
+
+manifest_path, expected_id, expected_name, approved_raw = sys.argv[1:5]
+if not os.path.isfile(manifest_path) or os.path.islink(manifest_path):
+  print("omarchy-app.toml missing or invalid", file=sys.stderr)
+  sys.exit(1)
+
+with open(manifest_path, "rb") as fh:
+  data = tomllib.load(fh)
+
+id_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*\Z")
+name_re = re.compile(r"\A[a-z0-9][a-z0-9-]*\Z")
+allowed_perms = {"network", "audio", "camera", "gpu", "notifications"}
+
+def has_unsafe_chars(s):
+  for ch in s:
+    if ord(ch) < 32 or ord(ch) == 127 or ch in ("\u0085", "\u2028", "\u2029"):
+      return True
+    if unicodedata.category(ch).startswith("C"):
+      return True
+  return False
+
+mid = data.get("id")
+if mid is not None:
+  if not isinstance(mid, str) or not id_re.match(mid) or mid != expected_id:
+    print(f"manifest id mismatch: {mid!r} != {expected_id!r}", file=sys.stderr)
+    sys.exit(1)
+
+name = data.get("name")
+if not isinstance(name, str) or not name_re.match(name) or name != expected_name:
+  print(f"manifest name mismatch: {name!r} != {expected_name!r}", file=sys.stderr)
+  sys.exit(1)
+
+perms = data.get("permissions", [])
+if not isinstance(perms, list) or not all(isinstance(p, str) and p in allowed_perms for p in perms):
+  print("invalid permissions in omarchy-app.toml", file=sys.stderr)
+  sys.exit(1)
+
+approved = set(json.loads(approved_raw))
+unapproved = sorted(set(perms) - approved)
+if unapproved:
+  print(f"manifest requests unapproved permissions: {', '.join(unapproved)}", file=sys.stderr)
+  sys.exit(1)
+
+desc = data.get("description", "")
+if not isinstance(desc, str) or has_unsafe_chars(desc):
+  print("invalid description in omarchy-app.toml", file=sys.stderr)
+  sys.exit(1)
+
+print(desc.strip())
+PY
+  ); then
+    echo "omarchy-app-rebuild: manifest verification failed for '$app_id'" >&2
+    clear_stage
+    return 1
+  fi
+
+  mkdir -p -- "$CURRENT_STAGE/out" || { clear_stage; return 1; }
+  if ! omarchy-app-build "$CURRENT_STAGE/source" "$CURRENT_STAGE/out" --ensure-sdk; then
+    echo "omarchy-app-rebuild: build failed for '$app_id'" >&2
+    clear_stage
+    return 1
+  fi
+
+  if [[ ! -f $CURRENT_STAGE/out/bin/$app_name || -L $CURRENT_STAGE/out/bin/$app_name || ! -x $CURRENT_STAGE/out/bin/$app_name ]]; then
+    echo "omarchy-app-rebuild: build output missing executable binary bin/$app_name" >&2
+    clear_stage
+    return 1
+  fi
+
+  if [[ ! -f $CURRENT_STAGE/out/omarchy-app.toml || -L $CURRENT_STAGE/out/omarchy-app.toml ]]; then
+    echo "omarchy-app-rebuild: build output missing omarchy-app.toml" >&2
+    clear_stage
+    return 1
+  fi
+
+  if [[ ! -f $CURRENT_STAGE/out/abi.json || -L $CURRENT_STAGE/out/abi.json ]]; then
+    echo "omarchy-app-rebuild: build output missing abi.json" >&2
+    clear_stage
+    return 1
+  fi
+
+  if [[ -n $(find "$CURRENT_STAGE/out" -type l -print -quit) ]]; then
+    echo "omarchy-app-rebuild: build output contains unexpected symlinks" >&2
+    clear_stage
+    return 1
+  fi
+
+  if [[ -n $(find "$CURRENT_STAGE/out" \( -perm -4000 -o -perm -2000 \) -print -quit) ]]; then
+    echo "omarchy-app-rebuild: build output contains setuid/setgid files" >&2
+    clear_stage
+    return 1
+  fi
+
+  if ! cmp -s "$CURRENT_STAGE/source/omarchy-app.toml" "$CURRENT_STAGE/out/omarchy-app.toml"; then
+    echo "omarchy-app-rebuild: build output modified omarchy-app.toml after audit" >&2
+    clear_stage
+    return 1
+  fi
+
+  # Prepare and validate lock.json before taking lock and mutating live directories.
+  local now_iso lock_tmp
+  now_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ") || { clear_stage; return 1; }
+  [[ -n $installed_at ]] || installed_at="$now_iso"
+  lock_tmp=$(mktemp "$STATE_DIR/$app_id/.lock.json.XXXXXX") || { clear_stage; return 1; }
+  if ! python3 -I - "$app_id" "$app_name" "$display_name" "$version" "$url" "$ref" "$commit" "$installed_at" "$now_iso" "$approved_perms_json" "$CURRENT_STAGE/out/abi.json" >"$lock_tmp" <<'PY'
+import json
+import os
+import sys
+
+(
+  app_id,
+  name,
+  display_name,
+  version,
+  url,
+  ref,
+  commit,
+  installed_at,
+  updated_at,
+  approved_perms_raw,
+  abi_path,
+) = sys.argv[1:12]
+
+if not os.path.isfile(abi_path) or os.path.islink(abi_path):
+  print("abi.json missing or invalid", file=sys.stderr)
+  sys.exit(1)
+
+with open(abi_path, "r", encoding="utf-8") as fh:
+  raw_abi = json.load(fh)
+
+abi_libs = None
+if isinstance(raw_abi, list):
+  abi_libs = raw_abi
+elif isinstance(raw_abi, dict):
+  for k in ("abi_libs", "needed", "libs"):
+    if isinstance(raw_abi.get(k), list):
+      abi_libs = raw_abi[k]
+      break
+
+if abi_libs is None or not all(isinstance(x, str) and x for x in abi_libs):
+  print("abi.json must be a JSON array of non-empty library strings", file=sys.stderr)
+  sys.exit(1)
+
+lock = {
+  "id": app_id,
+  "name": name,
+  "display_name": display_name,
+  "version": version,
+  "url": url,
+  "ref": ref,
+  "commit": commit,
+  "installed_at": installed_at,
+  "updated_at": updated_at,
+  "approved_permissions": json.loads(approved_perms_raw),
+  "abi_libs": abi_libs,
+}
+print(json.dumps(lock, indent=2))
+PY
+  then
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+  chmod 0644 "$lock_tmp" || { rm -f -- "$lock_tmp"; clear_stage; return 1; }
+
+  if [[ -L $APPS_DIR/.apps.lock ]]; then
+    echo "omarchy-app-rebuild: refusing to use symlinked lockfile: $APPS_DIR/.apps.lock" >&2
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+  exec 9>>"$APPS_DIR/.apps.lock" || { rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  flock 9 || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+
+  # Re-verify exact lock.json content hash under the lock to prevent concurrent races.
+  if [[ ! -f $lock_file || -L $lock_file || -L $app_dir ]]; then
+    echo "omarchy-app-rebuild: '$app_id' state disappeared or changed while rebuilding" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+  local cur_lock_sha=""
+  cur_lock_sha=$(sha256sum -- "$lock_file" 2>/dev/null | awk '{print $1}') || cur_lock_sha=""
+  if [[ -z $cur_lock_sha || $cur_lock_sha != "$orig_lock_sha" ]]; then
+    echo "omarchy-app-rebuild: '$app_id' was modified concurrently during rebuild; aborting" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+
+  local desktop_file="$DESKTOP_DIR/omarchy-app-${app_id}.desktop"
+  if [[ -d $desktop_file && ! -L $desktop_file ]]; then
+    echo "omarchy-app-rebuild: desktop target path is a directory: $desktop_file" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+  if [[ -d $lock_file ]]; then
+    echo "omarchy-app-rebuild: lockfile target path is a directory: $lock_file" >&2
+    exec 9>&-
+    rm -f -- "$lock_tmp"
+    clear_stage
+    return 1
+  fi
+
+  mkdir -p -- "$CURRENT_STAGE/app" "$CURRENT_STAGE/old" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  cp -a "$CURRENT_STAGE/out/bin" "$CURRENT_STAGE/app/bin" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  chmod 0755 "$CURRENT_STAGE/app/bin/$app_name" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  if [[ -d $CURRENT_STAGE/out/share ]]; then
+    cp -a "$CURRENT_STAGE/out/share" "$CURRENT_STAGE/app/share" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  else
+    mkdir -p -- "$CURRENT_STAGE/app/share" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  fi
+  cp "$CURRENT_STAGE/out/omarchy-app.toml" "$CURRENT_STAGE/app/omarchy-app.toml" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+
+  local item
+  for item in bin share; do
+    if [[ -e $app_dir/$item || -L $app_dir/$item ]]; then
+      mv -T -- "$app_dir/$item" "$CURRENT_STAGE/old/$item" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+    fi
+    mv -T -- "$CURRENT_STAGE/app/$item" "$app_dir/$item" || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  done
+
+  local tmp_manifest
+  tmp_manifest=$(mktemp "$app_dir/.omarchy-app.toml.XXXXXX") || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  cp "$CURRENT_STAGE/app/omarchy-app.toml" "$tmp_manifest" &&
+    chmod 0644 "$tmp_manifest" &&
+    mv -fT -- "$tmp_manifest" "$app_dir/omarchy-app.toml" || {
+      rm -f -- "$tmp_manifest"; exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1
+    }
+
+  # Refresh sanitized .desktop entry atomically.
+  local desktop_tmp icon_path safe_display_name escaped_display_name escaped_description
+  safe_display_name=$(python3 -I - "$display_name" <<'PY'
+import sys, unicodedata
+s = sys.argv[1]
+clean = "".join(ch for ch in s if not (ord(ch) < 32 or ord(ch) == 127 or ch in ("\u0085", "\u2028", "\u2029") or unicodedata.category(ch).startswith("C")))
+print(clean.strip())
+PY
+  ) || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  escaped_display_name=$(desktop_escape "$safe_display_name")
+  escaped_description=$(desktop_escape "$description")
+  desktop_tmp=$(mktemp "$DESKTOP_DIR/.omarchy-app-${app_id}.desktop.XXXXXX") || { exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1; }
+  icon_path="$app_dir/share/${app_name}.svg"
+  {
+    printf '[Desktop Entry]\n'
+    printf 'Version=1.0\n'
+    printf 'Type=Application\n'
+    printf 'Name=%s\n' "$escaped_display_name"
+    printf 'Comment=%s\n' "$escaped_description"
+    printf 'Exec=omarchy-app-run %s %%U\n' "$app_id"
+    printf 'Icon=%s\n' "$icon_path"
+    printf 'StartupWMClass=%s\n' "$app_name"
+    printf 'Terminal=false\n'
+  } >"$desktop_tmp" &&
+    chmod 0644 "$desktop_tmp" &&
+    mv -fT -- "$desktop_tmp" "$DESKTOP_DIR/omarchy-app-${app_id}.desktop" || {
+      rm -f -- "$desktop_tmp"; exec 9>&-; rm -f -- "$lock_tmp"; clear_stage; return 1
+    }
+
+  # Publish lock.json atomically.
+  mv -fT -- "$lock_tmp" "$lock_file" || { rm -f -- "$lock_tmp"; exec 9>&-; clear_stage; return 1; }
+
+  exec 9>&-
+  clear_stage
+
+  echo "Rebuilt $app_id ($display_name v$version @ ${commit:0:12})."
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+  --broken)
+    ONLY_BROKEN=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy app rebuild [<app-id>|--broken]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $TARGET_ID ]] || fail "unexpected argument: $1"
+    TARGET_ID="$1"
+    shift
+    ;;
+  esac
+done
+
+if (( ONLY_BROKEN )) && [[ -n $TARGET_ID ]]; then
+  fail "cannot combine <app-id> with --broken"
+fi
+
+if [[ -n $TARGET_ID ]]; then
+  valid_app_id "$TARGET_ID" || fail "invalid app id '$TARGET_ID'"
+  [[ -f $STATE_DIR/$TARGET_ID/lock.json ]] || fail "app '$TARGET_ID' is not installed"
+  rebuild_one "$TARGET_ID"
+  exit $?
+fi
+
+# Collect installed apps.
+installed=()
+if [[ -d $STATE_DIR && ! -L $STATE_DIR ]]; then
+  for lock_file in "$STATE_DIR"/*/lock.json; do
+    [[ -f $lock_file && ! -L $lock_file ]] || continue
+    candidate=$(basename -- "$(dirname -- "$lock_file")")
+    valid_app_id "$candidate" || continue
+    installed+=("$candidate")
+  done
+fi
+
+if (( ${#installed[@]} == 0 )); then
+  if (( ONLY_BROKEN )); then
+    # Silent no-op for omarchy-update when no community apps are installed.
+    exit 0
+  else
+    echo "No community apps installed."
+    exit 0
+  fi
+fi
+
+targets=()
+if (( ONLY_BROKEN )); then
+  for id in "${installed[@]}"; do
+    app_name=$(jq -r '.name // empty' "$STATE_DIR/$id/lock.json" 2>/dev/null || true)
+    if ! valid_app_name "$app_name" || binary_is_broken "$APPS_DIR/$id/bin/$app_name"; then
+      targets+=("$id")
+    fi
+  done
+  if (( ${#targets[@]} == 0 )); then
+    exit 0
+  fi
+else
+  targets=("${installed[@]}")
+fi
+
+rc=0
+for id in "${targets[@]}"; do
+  rebuild_one "$id" || rc=1
+done
+
+exit "$rc"

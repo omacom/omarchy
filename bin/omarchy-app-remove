@@ -1,0 +1,121 @@
+#!/bin/bash
+
+# omarchy:group=app
+# omarchy:name=remove
+# omarchy:summary=Remove an installed community app
+# omarchy:args=<app-id> [--purge] [--yes]
+
+set -euo pipefail
+
+APPS_DIR="${OMARCHY_APPS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/apps}"
+STATE_DIR="${OMARCHY_APPS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/apps}"
+DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+APP_ID=""
+PURGE=0
+ASSUME_YES=0
+
+fail() {
+  echo "omarchy-app-remove: $*" >&2
+  exit 1
+}
+
+interactive() {
+  [[ -t 0 && -t 1 ]]
+}
+
+confirm() {
+  local prompt="$1"
+  (( ASSUME_YES )) && return 0
+  if interactive; then
+    gum confirm "$prompt"
+  else
+    fail "refusing to continue without confirmation; pass --yes"
+  fi
+}
+
+valid_app_id() {
+  (LC_ALL=C; [[ $1 =~ ^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$ ]])
+}
+
+while (( $# > 0 )); do
+  case "$1" in
+  --purge)
+    PURGE=1
+    shift
+    ;;
+  --yes | -y)
+    ASSUME_YES=1
+    shift
+    ;;
+  -h | --help)
+    echo "Usage: omarchy app remove <app-id> [--purge] [--yes]"
+    exit 0
+    ;;
+  -*)
+    fail "unknown option: $1"
+    ;;
+  *)
+    [[ -z $APP_ID ]] || fail "unexpected argument: $1"
+    APP_ID="$1"
+    shift
+    ;;
+  esac
+done
+
+[[ -n $APP_ID ]] || fail "an <app-id> is required"
+valid_app_id "$APP_ID" || fail "invalid app id '$APP_ID'"
+
+APP_DIR="$APPS_DIR/$APP_ID"
+APP_STATE_DIR="$STATE_DIR/$APP_ID"
+DESKTOP_FILE="$DESKTOP_DIR/omarchy-app-${APP_ID}.desktop"
+
+if [[ ! -d $APP_DIR && ! -L $APP_DIR && ! -d $APP_STATE_DIR && ! -e $DESKTOP_FILE ]]; then
+  fail "app '$APP_ID' is not installed"
+fi
+
+if (( PURGE )); then
+  confirm "Remove $APP_ID and permanently delete its data, config, and cache?" || fail "aborted"
+else
+  confirm "Remove $APP_ID (preserving private data, config, and cache)?" || fail "aborted"
+fi
+
+if [[ -d $APPS_DIR ]]; then
+  [[ ! -L $APPS_DIR/.apps.lock ]] || fail "refusing to use symlinked lockfile: $APPS_DIR/.apps.lock"
+  exec 9>>"$APPS_DIR/.apps.lock"
+  flock 9
+fi
+
+# Capture origin ownership before deleting lock.json so preserved user data
+# cannot be hijacked by a different repository claiming the same app ID.
+owner_url=""
+if [[ -f $APP_STATE_DIR/lock.json && ! -L $APP_STATE_DIR/lock.json ]]; then
+  owner_url=$(jq -r '.url // empty' "$APP_STATE_DIR/lock.json" 2>/dev/null || true)
+elif [[ -f $APP_DIR/.owner.json && ! -L $APP_DIR/.owner.json ]]; then
+  owner_url=$(jq -r '.url // empty' "$APP_DIR/.owner.json" 2>/dev/null || true)
+fi
+
+rm -f -- "$DESKTOP_FILE"
+rm -rf -- "$APP_STATE_DIR"
+
+if (( PURGE )); then
+  rm -rf -- "$APP_DIR"
+  echo "Removed $APP_ID and purged all app data."
+else
+  if [[ -L $APP_DIR ]]; then
+    rm -f -- "$APP_DIR"
+  elif [[ -d $APP_DIR ]]; then
+    rm -rf -- "$APP_DIR/bin" "$APP_DIR/share" "$APP_DIR/source" "$APP_DIR/omarchy-app.toml"
+    if [[ -n $owner_url ]]; then
+      owner_tmp=$(mktemp "$APP_DIR/.owner.json.XXXXXX")
+      jq -n --arg id "$APP_ID" --arg url "$owner_url" '{"id":$id,"url":$url}' >"$owner_tmp"
+      chmod 0644 "$owner_tmp"
+      mv -fT -- "$owner_tmp" "$APP_DIR/.owner.json"
+    fi
+  fi
+  echo "Removed $APP_ID (preserved data/, config/, and cache/ in $APP_DIR; pass --purge to delete them)."
+fi
+
+if [[ -d $APPS_DIR ]]; then
+  exec 9>&-
+fi

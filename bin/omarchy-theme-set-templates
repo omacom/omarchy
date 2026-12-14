@@ -4,8 +4,16 @@
 # omarchy:hidden=true
 
 TEMPLATES_DIR="$OMARCHY_PATH/default/themed"
-USER_TEMPLATES_DIR="$HOME/.config/omarchy/themed"
-NEXT_THEME_DIR="$HOME/.local/state/omarchy/current/next-theme"
+CONFIG_HOME="$HOME/.config"
+if [[ ${XDG_CONFIG_HOME:-} == /* ]]; then
+  CONFIG_HOME="$XDG_CONFIG_HOME"
+fi
+STATE_HOME="$HOME/.local/state"
+if [[ ${XDG_STATE_HOME:-} == /* ]]; then
+  STATE_HOME="$XDG_STATE_HOME"
+fi
+USER_TEMPLATES_DIR="$CONFIG_HOME/omarchy/themed"
+NEXT_THEME_DIR="$STATE_HOME/omarchy/current/next-theme"
 COLORS_FILE="$NEXT_THEME_DIR/colors.toml"
 
 # With --icons <theme dir> <out dir> <set dir>, render only the app icon

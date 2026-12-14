@@ -236,6 +236,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   ensure_update_authorization
   omarchy-update-orphan-pkgs -y
 
+  # Rebuild any community apps whose shared library linkage broke across the
+  # system package upgrade. Silent no-op when no community apps are installed.
+  omarchy-app-rebuild --broken || true
+
   omarchy-update-analyze-logs "$update_log_start"
 
   # The dev checkout was fast-forwarded and the full upgrade went through, so

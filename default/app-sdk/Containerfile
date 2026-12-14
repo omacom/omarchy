@@ -1,0 +1,26 @@
+FROM docker.io/library/archlinux:base-devel
+
+# Install the minimal Qt6 + CMake/Ninja toolchain for offline community app builds.
+RUN pacman -Syu --noconfirm --needed \
+      cmake \
+      ninja \
+      qt6-base \
+      qt6-declarative \
+      qt6-multimedia \
+      qt6-svg \
+      qt6-wayland \
+    && pacman -Scc --noconfirm \
+    && rm -rf /var/cache/pacman/pkg/* /var/lib/pacman/sync/*
+
+# Non-root build user and mountpoints for read-only rootfs containment.
+RUN useradd --create-home --uid 1000 --shell /bin/bash builder \
+    && mkdir -p /src /build /out \
+    && chown builder:builder /build /out
+
+ENV HOME=/tmp \
+    XDG_CACHE_HOME=/tmp/.cache \
+    XDG_CONFIG_HOME=/tmp/.config \
+    QT_QPA_PLATFORM=offscreen
+
+USER builder
+WORKDIR /build

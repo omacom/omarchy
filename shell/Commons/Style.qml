@@ -384,6 +384,12 @@ QtObject {
 
   property bool refreshPending: false
   property bool fontResolvePending: false
+  property bool hasRounding: false
+  property bool uiStatePending: false
+  property int uiStateRunningRounding: -1
+  property int uiStateRunningTextSize: -1
+  property int lastSyncedRounding: -1
+  property int lastSyncedTextSize: -1
 
   function refresh() {
     if (hyprctlProc.running) {
@@ -397,9 +403,26 @@ QtObject {
     refreshTimer.restart()
   }
 
+  function syncUiState() {
+    if (!hasRounding) return
+    if (cornerRadius === lastSyncedRounding && fontBaseSize === lastSyncedTextSize && !uiStateProc.running) return
+    if (uiStateProc.running) {
+      uiStatePending = true
+      return
+    }
+    uiStateRunningRounding = cornerRadius
+    uiStateRunningTextSize = fontBaseSize
+    uiStateProc.command = ["omarchy-theme-write-ui-state", "--rounding", String(cornerRadius)]
+    uiStateProc.running = true
+  }
+
   function applyRoundingOption(json) {
     var n = Number(json.int)
-    if (isFinite(n) && n >= 0) cornerRadius = n
+    if (isFinite(n) && n >= 0) {
+      cornerRadius = Math.round(n)
+      hasRounding = true
+      syncUiState()
+    }
   }
 
   function applyGapsOutOption(json) {
@@ -502,6 +525,7 @@ QtObject {
     barScaleWithFont = nextBarScaleWithFont
     spacingOverrides = spacingOut
     styleOverrides = styleOut
+    syncUiState()
   }
 
   property Process hyprctlProc: Process {
@@ -515,6 +539,27 @@ QtObject {
       if (root.refreshPending) {
         root.refreshPending = false
         running = true
+      }
+    }
+  }
+
+  // Publish effective rounding and text size to current/theme/ui.toml so
+  // sandboxed apps follow Hyprland reloads and shell.toml edits without polling.
+  property Process uiStateProc: Process {
+    id: uiStateProc
+    onExited: function(exitCode) {
+      if (exitCode === 0) {
+        root.lastSyncedRounding = root.uiStateRunningRounding
+        root.lastSyncedTextSize = root.uiStateRunningTextSize
+      }
+      if (root.uiStatePending) {
+        root.uiStatePending = false
+        if (root.cornerRadius !== root.lastSyncedRounding || root.fontBaseSize !== root.lastSyncedTextSize) {
+          root.uiStateRunningRounding = root.cornerRadius
+          root.uiStateRunningTextSize = root.fontBaseSize
+          command = ["omarchy-theme-write-ui-state", "--rounding", String(root.cornerRadius)]
+          running = true
+        }
       }
     }
   }

@@ -18,9 +18,17 @@ if not args or not re.fullmatch(r"[a-z][a-z0-9-]*", args[0]):
     sys.exit("usage: scaffold <name> [<Display Name>] [--no-build]  (name: lowercase letters, digits, dashes)")
 name = args[0]
 display = args[1] if len(args) > 1 else name.replace("-", " ").title()
-# The display name is written into a QML string and a .desktop line as it is.
-if re.search(r'["\\\x00-\x1f]', display):
-    sys.exit("scaffold: the display name can't contain quotes, backslashes or line breaks")
+# The display name is written into omarchy-app.toml, QML, and .desktop; enforce
+# the same bounds and character safety as omarchy-app-audit.
+if (
+    not display.strip()
+    or display != display.strip()
+    or len(display) > 128
+    or re.search(r'["\\\x00-\x1f\x7f\u0080-\u009f\u2028\u2029]', display)
+):
+    sys.exit(
+        "scaffold: display name must be 1..128 characters without leading/trailing whitespace, quotes, backslashes, or control characters"
+    )
 
 existing = [p for p in os.listdir(".") if p not in (".git",)]
 if existing:
@@ -61,7 +69,7 @@ if identifier[0].isdigit():
 
 def fill(text):
     text = text.replace("<Name>Tests", identifier + "Tests")
-    return text.replace("<name>", name).replace("<Name>", display)
+    return text.replace("<name>", name).replace("<Name>", display).replace("<Display Name>", display)
 
 
 written = []

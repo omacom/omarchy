@@ -51,6 +51,18 @@ install(FILES share/<name>.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolo
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/<name>)
 ```
 
+## `omarchy-app.toml`
+
+Declares the app's identity and the optional sandbox permissions it requests (`network`, `audio`, `camera`, `gpu`, `notifications`). Keep `permissions = []` unless the app genuinely needs a capability.
+
+```toml
+name = "<name>"
+display_name = "<Name>"
+version = "0.1.0"
+description = ""
+permissions = []
+```
+
 ## `bin/build`
 
 Shared.
@@ -217,7 +229,7 @@ int main(int argc, char *argv[]) {
 
 ## `src/theme.h` and `src/theme.cpp`
 
-Follows the Omarchy theme live: the whole palette, light or dark, a readable color to put on the accent, and Hyprland's window rounding as `radius`, asked for on start and again only when Hyprland's event socket says its config reloaded, with no timer polling it. Tests construct it with a temp directory, a fake `hyprctl`, and their own event socket.
+Follows the Omarchy theme live: the whole palette, light or dark, a readable color to put on the accent, window rounding as `radius`, and the desktop's base text size as `textSize`. Reads `rounding` and `text_size` from `theme/ui.toml` first via `QFileSystemWatcher` so sandboxed apps need neither `hyprctl` nor `HYPRLAND_INSTANCE_SIGNATURE`, and falls back to `hyprctl` and Hyprland's event socket only when `ui.toml` is absent and `HYPRLAND_INSTANCE_SIGNATURE` is set, with no timer polling it. Tests construct it with a temp directory, and pass a fake `hyprctl` and local event socket when covering the fallback path.
 
 ```cpp
 #pragma once
@@ -232,7 +244,7 @@ Follows the Omarchy theme live: the whole palette, light or dark, a readable col
 #include <QVariantMap>
 
 // Follows the Omarchy theme live: its whole palette, whether it is light or
-// dark, and Hyprland's window rounding as radius.
+// dark, window rounding as radius, and desktop text size as textSize.
 class Theme : public QObject {
     Q_OBJECT
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
@@ -242,9 +254,10 @@ class Theme : public QObject {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
     Q_PROPERTY(bool light READ light NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
+    Q_PROPERTY(int textSize READ textSize NOTIFY changed)
 
 public:
-    // Tests pass a temp directory, a fake hyprctl, and their own event socket.
+    // Tests pass a temp directory, and optionally a fake hyprctl and local event socket.
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {},
                    const QString &hyprlandEvents = {});
     ~Theme() override;
@@ -256,6 +269,7 @@ public:
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
+    int textSize() const { return m_textSize; }
 
     struct Palette {
         QHash<QString, QColor> colors;
@@ -263,12 +277,23 @@ public:
     };
     static Palette readThemeColors(const QString &path);
 
+    struct UiState {
+        bool present = false;
+        int rounding = 0;
+        bool hasRounding = false;
+        int textSize = 12;
+        bool hasTextSize = false;
+    };
+    static UiState readUiState(const QString &path);
+
 signals:
     void changed();
 
 private:
     QColor color(const QString &key) const;
     void reload();
+    void startHyprlandFallback();
+    void stopHyprlandFallback();
     void refreshRounding();
 
     QString m_directory;
@@ -277,7 +302,10 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;
+    QString m_eventsPath;
     int m_radius = 0;
+    int m_textSize = 12;
+    bool m_fallbackActive = false;
     bool m_roundingAgain = false;
     QProcess m_roundingProcess;
     QTimer m_roundingTimeout;
@@ -300,6 +328,12 @@ private:
 #include <cmath>
 
 namespace {
+
+QString defaultCurrentDirectory() {
+    const QString stateHome = qEnvironmentVariable("XDG_STATE_HOME");
+    const QString base = stateHome.startsWith('/') ? stateHome : QDir::homePath() + "/.local/state";
+    return base + "/omarchy/current";
+}
 
 // Without Omarchy: a dark surface and Omarchy's fallback yellow.
 const QHash<QString, QColor> &fallbackColors() {
@@ -334,24 +368,32 @@ double luminance(const QColor &c) {
 
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+      m_directory(directory.isEmpty() ? defaultCurrentDirectory() : directory) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_debounce.start(); });
     connect(&m_debounce, &QTimer::timeout, this, &Theme::reload);
 
-    // Corners follow Hyprland's effective rounding, which themes and personal
-    // overrides can both set, so ask hyprctl rather than reading its config.
-    // Without Hyprland the corners stay sharp, like Omarchy's default.
+    // Corners and text size come from current/theme/ui.toml first so sandboxed
+    // apps need no compositor socket. Only when ui.toml is absent and
+    // HYPRLAND_INSTANCE_SIGNATURE is set (or tests inject them) do we fall back
+    // to hyprctl and Hyprland's event socket.
     const bool hyprland = directory.isEmpty() && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE");
     m_hyprctl = !hyprctl.isEmpty() ? hyprctl : hyprland ? QStandardPaths::findExecutable("hyprctl") : QString();
+    m_eventsPath = !hyprlandEvents.isEmpty() ? hyprlandEvents
+                 : hyprland ? qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/"
+                                  + qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE") + "/.socket2.sock"
+                            : QString();
+
     m_roundingTimeout.setSingleShot(true);
     m_roundingTimeout.setInterval(500);
     connect(&m_roundingTimeout, &QTimer::timeout, &m_roundingProcess, &QProcess::kill);
     connect(&m_roundingProcess, &QProcess::errorOccurred, this, [this] { m_roundingTimeout.stop(); });
     connect(&m_roundingProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         m_roundingTimeout.stop();
+        if (!m_fallbackActive)
+            return;
         const auto value = QJsonDocument::fromJson(m_roundingProcess.readAllStandardOutput()).object().value("int");
         if (code == 0 && status == QProcess::NormalExit && value.isDouble() && value.toInt(-1) >= 0
             && value.toInt() != m_radius) {
@@ -364,41 +406,40 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
         }
     });
 
-    // Hyprland announces a reload on its event socket once the new values are
-    // in effect (a theme switch, the user's own config), so ask again then
-    // rather than polling.
-    const QString events = !hyprlandEvents.isEmpty() ? hyprlandEvents
-                         : hyprland ? qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/"
-                                          + qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE") + "/.socket2.sock"
-                                    : QString();
     connect(&m_events, &QLocalSocket::readyRead, this, [this] {
         while (m_events.canReadLine())
-            if (m_events.readLine().startsWith("configreloaded>>"))
+            if (m_events.readLine().startsWith("configreloaded>>") && m_fallbackActive)
                 refreshRounding();
     });
     // Asked again on every connection, since a reload may have come between.
     connect(&m_events, &QLocalSocket::connected, this, [this] {
         m_reconnect.setInterval(1000);
-        refreshRounding();
+        if (m_fallbackActive)
+            refreshRounding();
     });
     // A socket that can't be reached or drops is tried again, less often each time.
     m_reconnect.setSingleShot(true);
     m_reconnect.setInterval(1000);
-    connect(&m_events, &QLocalSocket::disconnected, &m_reconnect, qOverload<>(&QTimer::start));
-    connect(&m_events, &QLocalSocket::errorOccurred, &m_reconnect, qOverload<>(&QTimer::start));
-    connect(&m_reconnect, &QTimer::timeout, this, [this, events] {
+    auto scheduleReconnect = [this] {
+        if (m_fallbackActive)
+            m_reconnect.start();
+    };
+    connect(&m_events, &QLocalSocket::disconnected, this, scheduleReconnect);
+    connect(&m_events, &QLocalSocket::errorOccurred, this, scheduleReconnect);
+    connect(&m_reconnect, &QTimer::timeout, this, [this] {
+        if (!m_fallbackActive || m_eventsPath.isEmpty())
+            return;
         m_reconnect.setInterval(std::min(m_reconnect.interval() * 2, 60000));
         m_events.abort();
-        m_events.connectToServer(events, QIODevice::ReadOnly);
+        m_events.connectToServer(m_eventsPath, QIODevice::ReadOnly);
     });
-    if (!events.isEmpty())
-        m_events.connectToServer(events, QIODevice::ReadOnly);
-    refreshRounding();
     reload();
 }
 
 Theme::~Theme() {
     // Nothing reconnects or asks again while the members go.
+    m_fallbackActive = false;
+    m_reconnect.stop();
     m_events.disconnect();
     m_roundingProcess.disconnect();
     if (m_roundingProcess.state() != QProcess::NotRunning) {
@@ -407,8 +448,30 @@ Theme::~Theme() {
     }
 }
 
+void Theme::startHyprlandFallback() {
+    if (m_fallbackActive || (m_hyprctl.isEmpty() && m_eventsPath.isEmpty()))
+        return;
+    m_fallbackActive = true;
+    m_reconnect.setInterval(1000);
+    if (!m_eventsPath.isEmpty())
+        m_events.connectToServer(m_eventsPath, QIODevice::ReadOnly);
+    refreshRounding();
+}
+
+void Theme::stopHyprlandFallback() {
+    if (!m_fallbackActive)
+        return;
+    m_fallbackActive = false;
+    m_roundingAgain = false;
+    m_reconnect.stop();
+    m_roundingTimeout.stop();
+    m_events.abort();
+    if (m_roundingProcess.state() != QProcess::NotRunning)
+        m_roundingProcess.kill();
+}
+
 void Theme::refreshRounding() {
-    if (m_hyprctl.isEmpty())
+    if (!m_fallbackActive || m_hyprctl.isEmpty())
         return;
     // A query still running may have read the value from before the reload.
     if (m_roundingProcess.state() != QProcess::NotRunning) {
@@ -455,6 +518,43 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
     return palette;
 }
 
+// Reads sandbox-safe top-level UI state (`rounding` and `text_size`) from ui.toml.
+Theme::UiState Theme::readUiState(const QString &path) {
+    UiState state;
+    // Treat an existing but unreadable ui.toml as present so reload() never
+    // escalates to the compositor socket fallback when the file exists.
+    const QFileInfo info(path);
+    state.present = info.exists() || info.isSymLink();
+    if (!state.present)
+        return state;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return state;
+    static const QRegularExpression sectionHeader(R"re(^\s*\[)re");
+    static const QRegularExpression entry(R"re(^\s*([a-z0-9_]+)\s*=\s*([0-9]+)\s*(#.*)?$)re");
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine()).trimmed();
+        if (sectionHeader.match(line).hasMatch())
+            break;
+        const auto match = entry.match(line);
+        if (!match.hasMatch())
+            continue;
+        bool ok = false;
+        const int value = match.captured(2).toInt(&ok);
+        if (!ok)
+            continue;
+        const QString key = match.captured(1);
+        if (key == "rounding" && value >= 0 && value <= 256) {
+            state.rounding = value;
+            state.hasRounding = true;
+        } else if (key == "text_size" && value >= 1 && value <= 256) {
+            state.textSize = value;
+            state.hasTextSize = true;
+        }
+    }
+    return state;
+}
+
 QColor Theme::color(const QString &key) const {
     if (const auto it = m_colors.constFind(key); it != m_colors.constEnd())
         return *it;
@@ -487,7 +587,8 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml",
+                           m_directory + "/theme/ui.toml"};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
@@ -495,9 +596,26 @@ void Theme::reload() {
 
     const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
-    if (palette.colors != m_colors || light != m_light) {
+    const UiState ui = readUiState(m_directory + "/theme/ui.toml");
+
+    int nextRadius = m_radius;
+    int nextTextSize = m_textSize;
+    if (ui.present) {
+        stopHyprlandFallback();
+        nextRadius = ui.hasRounding ? ui.rounding : 0;
+        nextTextSize = ui.hasTextSize ? ui.textSize : 12;
+    } else {
+        nextTextSize = 12;
+        if (!m_fallbackActive)
+            nextRadius = 0;
+        startHyprlandFallback();
+    }
+
+    if (palette.colors != m_colors || light != m_light || nextRadius != m_radius || nextTextSize != m_textSize) {
         m_colors = palette.colors;
         m_light = light;
+        m_radius = nextRadius;
+        m_textSize = nextTextSize;
         emit changed();
     }
 }
@@ -931,6 +1049,9 @@ One flat JSON object per language, keyed by the English exactly as it appears in
 One `private slots:` case per behavior. These cover the backend, the theme's palette and rounding, the translator's language file, fallbacks, and plurals, the catalogs against the sources, and the real window answering the keyboard, so a broken theme, catalog, or binding shows up in `bin/test`. The catalog tests read the sources beside the test file through `QFINDTESTDATA`.
 
 ```cpp
+#include <cstdio>
+#include <unistd.h>
+
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -1115,6 +1236,7 @@ private slots:
         QCOMPARE(theme.accentForeground(), QColor("black"));
         QVERIFY(!theme.light());
         QCOMPARE(theme.radius(), 0);
+        QCOMPARE(theme.textSize(), 12);
     }
 
     void themeReadsThePalette() {
@@ -1136,9 +1258,71 @@ private slots:
         QVERIFY(theme.light());
     }
 
+    void themeFollowsUiStateWithoutHyprland() {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.radius(), 0);
+        QCOMPARE(theme.textSize(), 12);
+
+        QSignalSpy changed(&theme, &Theme::changed);
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        const QString uiPath = dir.path() + "/theme/ui.toml";
+        QVERIFY(write(uiPath, "rounding = 6\ntext_size = 15\n"));
+        QTRY_COMPARE(theme.radius(), 6);
+        QCOMPARE(theme.textSize(), 15);
+        QVERIFY(changed.count() >= 1);
+
+        // Atomic replacement via rename in the same directory must trigger a live reload,
+        // and keys under [section] headers must not override top-level values.
+        const QString tmpPath = dir.path() + "/theme/.ui.toml.tmp";
+        QVERIFY(write(tmpPath, "rounding = 10\ntext_size = 18\n[extra]\nrounding = 99\ntext_size = 99\n"));
+        QCOMPARE(std::rename(tmpPath.toLocal8Bit().constData(), uiPath.toLocal8Bit().constData()), 0);
+        QTRY_COMPARE(theme.radius(), 10);
+        QCOMPARE(theme.textSize(), 18);
+    }
+
+    void themePrefersUiStateOverHyprland() {
+        QTemporaryDir dir, hypr;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        const QString uiPath = dir.path() + "/theme/ui.toml";
+        QVERIFY(write(uiPath, "rounding = 8\ntext_size = 14\n"));
+        const QString command = fakeHyprctl(hypr.path());
+        QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+
+        Theme theme(dir.path(), nullptr, command, events.fullServerName());
+        QTest::qWait(150);
+        QCOMPARE(theme.radius(), 8);
+        QCOMPARE(theme.textSize(), 14);
+        QCOMPARE(lines(hypr.filePath("calls")), 0);
+        QVERIFY(!events.hasPendingConnections());
+
+        // An existing but unreadable ui.toml must still suppress Hyprland fallback.
+        if (::geteuid() != 0) {
+            QTemporaryDir unreadableDir, unreadableHypr;
+            QVERIFY(QDir(unreadableDir.path()).mkpath("theme"));
+            const QString lockedPath = unreadableDir.path() + "/theme/ui.toml";
+            QVERIFY(write(lockedPath, "rounding = 8\ntext_size = 14\n"));
+            QVERIFY(QFile::setPermissions(lockedPath, QFileDevice::Permissions{}));
+            const QString lockedCommand = fakeHyprctl(unreadableHypr.path());
+            QVERIFY(write(unreadableHypr.filePath("response.json"), "{\"int\":4}"));
+            QLocalServer lockedEvents;
+            QVERIFY(lockedEvents.listen(unreadableHypr.filePath("events.sock")));
+
+            Theme lockedTheme(unreadableDir.path(), nullptr, lockedCommand, lockedEvents.fullServerName());
+            QTest::qWait(150);
+            QCOMPARE(lockedTheme.radius(), 0);
+            QCOMPARE(lockedTheme.textSize(), 12);
+            QCOMPARE(lines(unreadableHypr.filePath("calls")), 0);
+            QVERIFY(!lockedEvents.hasPendingConnections());
+            QVERIFY(QFile::setPermissions(lockedPath, QFile::ReadOwner | QFile::WriteOwner));
+        }
+    }
+
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
         // The fake Hyprland lives outside the theme directory, whose changes
-        // the Theme also follows.
+        // the Theme also follows. Without ui.toml, Theme falls back to hyprctl.
         QTemporaryDir dir, hypr;
         const QString command = fakeHyprctl(hypr.path());
         QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
@@ -1162,6 +1346,18 @@ private slots:
         QCOMPARE(lines(hypr.filePath("calls")), 2);
         hyprland->write("oaded>>\n");
         QTRY_COMPARE(theme.radius(), 10);
+        QCOMPARE(lines(hypr.filePath("calls")), 3);
+
+        // Once ui.toml appears, Theme switches to it, disconnects the event socket, and stops asking Hyprland.
+        QSignalSpy disconnectedSpy(hyprland, &QLocalSocket::disconnected);
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.path() + "/theme/ui.toml", "rounding = 12\ntext_size = 16\n"));
+        QTRY_COMPARE(theme.radius(), 12);
+        QCOMPARE(theme.textSize(), 16);
+        QTRY_VERIFY(disconnectedSpy.count() >= 1);
+        QVERIFY(write(hypr.filePath("response.json"), "{\"int\":2}"));
+        QTest::qWait(150);
+        QCOMPARE(theme.radius(), 12);
         QCOMPARE(lines(hypr.filePath("calls")), 3);
     }
 
