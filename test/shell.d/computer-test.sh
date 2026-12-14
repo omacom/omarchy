@@ -311,6 +311,18 @@ try:
   raise AssertionError("a fill the field cut short should fail")
 except ComputerError as e:
   assert "not the text given" in str(e)
+# On the agent's hidden workspace, Enter goes only to a field that holds focus there; otherwise the fill
+# stands and the reply says Enter was not sent.
+from omarchy_computer import keyboard as _kb
+hidden_form = fake_target(form)
+hidden_form.window.update(workspace="special:agent", visible=False)
+a11y.Target = lambda w: hidden_form
+field.keeps = 1000
+real_send_to_, _kb.send_to = _kb.send_to, lambda *a: (_ for _ in ()).throw(AssertionError("Enter must not go to an unfocused field"))
+done = a11y.press("Note", "fake", text="hello", enter=True)
+assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note"] and "entered" not in done, done
+_kb.send_to = real_send_to_
+a11y.Target = lambda w: fake_target(form)
 # A remembered number is refused when its place now holds what its twin held: that twin moved there.
 form.children = [Tree("entry", "Note", text="beta")]
 own = a11y._refs_file("0xf")
@@ -517,17 +529,81 @@ real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None: sent.app
 real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not focus"))
 hypr.find = lambda q, *rest: agent_win
 from omarchy_computer import a11y
-real_toolkit, a11y.toolkit = a11y.toolkit, lambda w: "Qt"
+real_chromium, a11y.chromium = a11y.chromium, lambda w: False
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
-a11y.toolkit = lambda w: "Chromium"
+a11y.chromium = lambda w: True
 try:
   cli.run("type", ["hi", "--window", "chromium", "--no-changes"])
   raise AssertionError("keys to a hidden Chromium should be refused")
 except ComputerError as e:
   assert "does not take keys" in str(e)
-keyboard.send_to, keyboard.send, a11y.toolkit = real_send_to, real_send, real_toolkit
+keyboard.send_to, keyboard.send, a11y.chromium = real_send_to, real_send, real_chromium
 hypr.dispatch, hypr.active_address, hypr.find = real_dispatch, real_active, real_find
+
+# A window whose toolkit cannot be told is taken for Chromium unless its program plainly is not.
+real_app_for = a11y._app_for
+class App:
+  def __init__(self, name): self.name = name
+  def get_toolkit_name(self): return self.name
+a11y._app_for = lambda pid, wait: App("Chromium")
+assert a11y.chromium({"pid": os.getpid()})
+a11y._app_for = lambda pid, wait: App("Qt")
+assert not a11y.chromium({"pid": os.getpid()})
+a11y._app_for = lambda pid, wait: None
+assert not a11y.chromium({"pid": os.getpid()}), "this test's own python is not Chromium"
+assert a11y.chromium({"pid": None})
+a11y._app_for = real_app_for
+
+# Hidden, launch takes only a new window on the agent's workspace as its own, and moves nothing.
+seen_windows = iter([[], [win("0xmine", workspace=1)], [win("0xmine", workspace=1), win("0xagent2", workspace="special:agent", visible=False)]])
+hypr.windows, hypr.dispatch = lambda: next(seen_windows), lambda *a: dispatched.append(a)
+dispatched.clear()
+launched = workspace.launch(["omawrite"], True, timeout=5)
+assert launched["window"]["address"] == "0xagent2", launched
+assert len(dispatched) == 1 and "exec_cmd" in dispatched[0][0], dispatched
+hypr.windows = lambda: [win("0xmine", workspace=1)]
+real_sleep, workspace.time.sleep = workspace.time.sleep, lambda s: None
+before_launch = iter([[]])
+hypr.windows = lambda: next(before_launch, [win("0xmine", workspace=1)])
+launched = workspace.launch(["omawrite"], True, timeout=0.05)
+assert launched["window"] is None and "was left there" in launched["note"], launched
+
+# ask --wait counts only a showing that starts after the ask, then its hiding.
+workspace.subprocess.run = lambda *a, **k: None
+states = iter([True, False, True, False])  # already up, put away, shown for this, put away
+workspace.shown_on = lambda: "eDP-1" if next(states) else None
+assert workspace.ask("Sign in", True, 60)["answered"] is True
+states = iter([True, True, False] + [False] * 1000)  # already up, then only put away
+workspace.time.monotonic = iter(range(0, 10000)).__next__
+assert workspace.ask("Sign in", True, 5)["answered"] is False
+workspace.time.sleep = real_sleep
+import time as _time
+workspace.time.monotonic = _time.monotonic
+hypr.dispatch = real_dispatch
+
+# After an action on the agent's window, the report stays on it while the person switches their own windows,
+# and follows only a window that opened on the agent's workspace.
+agent_w = win("0xf", workspace="special:agent", visible=False, pid=1)
+person_c = win("0xc", focused=True)
+a11y.Target = lambda w: (lambda t: (t.window.update(w), t)[1])(fake_target(Tree("frame", "Fake", Tree("push button", "Save"))))
+hypr.windows = lambda: [person_c, agent_w]
+report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
+assert report["window"]["address"] == "0xf" and not report.get("moved"), report
+dialog = win("0xd", workspace="special:agent", visible=False, pid=1)
+hypr.windows = lambda: [person_c, agent_w, dialog]
+report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
+assert report["window"]["address"] == "0xd" and report.get("moved"), report
+for f in a11y._refs_file("0xf"), a11y._refs_file("0xd"), a11y._refs_file():
+  f.unlink(missing_ok=True)
+a11y.Target = real_target
+
+# Long runs of keys go to Hyprland in chunks that fit in one argument.
+batches = []
+real_run, hypr.subprocess.run = hypr.subprocess.run, lambda argv, **k: batches.append(argv[2].count("dispatch ")) or type("P", (), {"returncode": 0, "stdout": "ok\n" * argv[2].count("dispatch "), "stderr": ""})()
+hypr.dispatch_all(["hl.dsp.no_op()"] * 450)
+hypr.subprocess.run = real_run
+assert batches == [200, 200, 50], batches
 
 assert text.render("show", {"agent_workspace": "shown"}) == "agent workspace shown"
 assert text.render("launch", {"launched": "omawrite", "window": agent_win}).startswith("launched omawrite\n0xagent omawrite")

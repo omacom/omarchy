@@ -69,7 +69,6 @@ def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
   if not argv:
     raise Usage("Give the command to launch, such as omawrite or chromium https://example.com")
   argv = command_line(argv, hidden)
-  focused_before = hypr.active_address()
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
   legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command
@@ -77,21 +76,16 @@ def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
   deadline = time.monotonic() + timeout
   while time.monotonic() < deadline:
     new = [w for w in hypr.windows() if w["address"] not in before]
-    if new:
-      window = new[0]
-      if hidden and window["workspace"] != hypr.AGENT_WORKSPACE:
-        # An app already running opened this window for us, wherever it likes: put it where it belongs.
-        address = window["address"]
-        hypr.dispatch(f'hl.dsp.window.move({{ workspace = "{hypr.AGENT_WORKSPACE}", follow = false, window = "address:{address}" }})',
-                      "movetoworkspacesilent", f"{hypr.AGENT_WORKSPACE},address:{address}")
-        if focused_before and hypr.active_address() != focused_before:
-          hypr.dispatch(f'hl.dsp.focus({{ window = "address:{focused_before}" }})', "focuswindow", f"address:{focused_before}")
-        window = next((w for w in hypr.windows() if w["address"] == address), window)
-      return {"launched": command, "window": window}
+    # Hidden, only a window on the agent's workspace is surely ours: one elsewhere may be the person's own.
+    ours = [w for w in new if w["workspace"] == hypr.AGENT_WORKSPACE] if hidden else new
+    if ours:
+      return {"launched": command, "window": ours[0]}
     time.sleep(0.2)
-  return {"launched": command, "window": None,
-          "note": f"No new window appeared within {timeout:g}s: it may still be starting, or an app already running "
-                  "showed it in a window of its own. Check omarchy computer windows"}
+  elsewhere = [w for w in hypr.windows() if w["address"] not in before] if hidden else []
+  note = (f"No new window appeared on the agent's workspace within {timeout:g}s. An app that was already running "
+          "may have opened it on the person's screen instead; it was left there. Check omarchy computer windows"
+          if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy computer windows")
+  return {"launched": command, "window": None, "note": note}
 
 
 def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
@@ -107,12 +101,16 @@ def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
   result = {"asked": message}
   if not wait:
     return result
-  deadline, seen = time.monotonic() + timeout, False
+  # Only a showing that starts after the ask counts, then its hiding: a workspace already up that the person
+  # puts away may not have been looked at for this.
+  deadline, hidden_since, seen = time.monotonic() + timeout, shown_on() is None, False
   while time.monotonic() < deadline:
     shown = shown_on() is not None
-    if shown:
+    if not shown:
+      if seen:
+        return {**result, "answered": True}
+      hidden_since = True
+    elif hidden_since:
       seen = True
-    elif seen:
-      return {**result, "answered": True}
     time.sleep(0.5)
   return {**result, "answered": False, "seen": seen}

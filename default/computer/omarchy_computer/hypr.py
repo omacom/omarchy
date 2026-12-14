@@ -65,15 +65,16 @@ def active_address() -> str:
   return active.get("address", "") if isinstance(active, dict) else ""
 
 
-def dispatch_all(luas: list) -> None:
-  """Run many Lua dispatchers in one hyprctl call, so a run of keys is not a process per key."""
-  if not luas:
-    return
-  proc = subprocess.run(["hyprctl", "--batch", " ; ".join(f"dispatch {lua}" for lua in luas)],
-                        capture_output=True, text=True, timeout=30)
-  answers = [line for line in proc.stdout.split() if line]
-  if proc.returncode != 0 or len(answers) != len(luas) or any(a != "ok" for a in answers):
-    raise ComputerError(f"Hyprland refused a key: {proc.stdout.strip()[:200] or proc.stderr.strip()[:200]}")
+def dispatch_all(luas: list, chunk: int = 200) -> None:
+  """Run many Lua dispatchers a batch of hyprctl calls at a time, so a run of keys is not a process per key
+  and a long one still fits in one argument."""
+  for start in range(0, len(luas), chunk):
+    part = luas[start : start + chunk]
+    proc = subprocess.run(["hyprctl", "--batch", " ; ".join(f"dispatch {lua}" for lua in part)],
+                          capture_output=True, text=True, timeout=30)
+    answers = [line for line in proc.stdout.split() if line]
+    if proc.returncode != 0 or len(answers) != len(part) or any(a != "ok" for a in answers):
+      raise ComputerError(f"Hyprland refused a key: {proc.stdout.strip()[:200] or proc.stderr.strip()[:200]}")
 
 
 def describe(c: dict, focused: str, visible: set, scales: dict | None = None) -> dict:

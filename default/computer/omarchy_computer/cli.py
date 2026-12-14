@@ -120,12 +120,14 @@ def run(verb: str, argv: list):
     for combo in a.combos:
       keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
   report = verb in ("press", "key", "type") and not a.json and not a.no_changes
-  focused_before = next((w for w in hypr.windows() if w["focused"]), None) if report else None
+  shown = hypr.windows() if report else []
+  focused_before = next((w for w in shown if w["focused"]), None)
+  before = {w["address"] for w in shown}
   result = _act(verb, a)
   if report:
     from . import a11y
     try:
-      result["changes"] = a11y.changes(result.get("_acted_on"), focused_before)
+      result["changes"] = a11y.changes(result.get("_acted_on"), focused_before, before)
     except ComputerError as e:
       result["changes"] = {"unknown": str(e).split(". ")[0]}
   result.pop("_acted_on", None)
@@ -180,7 +182,7 @@ def _act(verb: str, a):
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
     if not window["visible"]:
       from . import a11y
-      if a11y.toolkit(window) == "Chromium":
+      if a11y.chromium(window):
         raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
                             "Chromium does not take keys: press its controls, or ask the person to show the workspace")
     result = keyboard.send_to(window, combos, text)

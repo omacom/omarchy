@@ -500,12 +500,21 @@ def _holds(target: Target, entry: dict) -> bool:
           and _label(node) == entry["name"] and _describe(target, node, entry["role"]).get("value") == entry.get("value"))
 
 
-def toolkit(window: dict) -> str:
-  """The toolkit the window's app names itself by over accessibility, such as GTK, Qt or Chromium."""
+def chromium(window: dict) -> bool:
+  """Whether the window is Chromium's or an Electron app's: by the toolkit its app names over accessibility,
+  or else by its program. A window that cannot be told counts as one."""
   try:
-    return _safe(lambda: Target(window).app.get_toolkit_name(), "") or ""
+    app = _app_for(window.get("pid"), 0)
   except ComputerError:
-    return ""
+    app = None
+  name = (_safe(app.get_toolkit_name, "") or "") if app is not None else ""
+  if name:
+    return name == "Chromium"
+  try:
+    program = os.path.basename(os.readlink(f"/proc/{window.get('pid')}/exe")).lower()
+  except (OSError, TypeError):
+    return True
+  return any(word in program for word in ("chrom", "brave", "electron"))
 
 
 def _from_ref(n: int, only: str | None = None):
@@ -616,6 +625,14 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
+    if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE and not target.window.get("visible"):
+      # Return is addressed to the hidden window, so it lands in the field only if the field holds focus there.
+      if "focused" not in filled.get("states", []):
+        return {"filled": filled, "via": via, "_acted_on": target.window,
+                "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
+                        "send key Return with its --window"}
+      keyboard.send_to(target.window, ["Return"])
+      return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:
       # Return goes to whatever has keyboard focus, so the field must hold it first.
       hypr.focus(target.window)
@@ -662,7 +679,7 @@ def _fresh(node):
   return node
 
 
-def changes(acted_on: dict | None, focused_before: dict | None = None) -> dict:
+def changes(acted_on: dict | None, focused_before: dict | None = None, before: set | None = None) -> dict:
   """What the acted-on window shows once an action has settled, against its saved listing: the controls
   that are new or changed, the ones gone, and how many are as they were. When the action moved focus to
   another window, such as a dialog, that window is listed whole instead, and only then: a window that
@@ -674,6 +691,11 @@ def changes(acted_on: dict | None, focused_before: dict | None = None) -> dict:
   # Moved: focus is now on a window that is neither the one acted on nor the one focused before (if any).
   moved = now is not None and (same is None or now["address"] != same["address"]) and (
     focused_before is None or now["address"] != focused_before["address"])
+  if acted_on and acted_on.get("workspace") == hypr.AGENT_WORKSPACE:
+    # The person keeps working meanwhile, so where their focus went says nothing about the action: follow
+    # only a window that opened on the agent's workspace, such as a dialog.
+    opened = [w for w in wins if w["workspace"] == hypr.AGENT_WORKSPACE and before is not None and w["address"] not in before]
+    now, moved = (opened[0], True) if opened else (None, False)
   window = now if moved else same
   if window is None and acted_on:
     return {"window": {k: acted_on.get(k) for k in ("address", "class", "title")}, "closed": True}
@@ -745,7 +767,7 @@ def _on_screen(target: Target, element: dict) -> bool:
 def _pointer_click(target: Target, element: dict, why: str) -> None:
   """Click the element's center as a person would, only once its window has focus and nothing covers it."""
   if not _on_screen(target, element):
-    where = " on the agent's hidden workspace, where nothing is clicked" if target.window["workspace"] == hypr.AGENT_WORKSPACE else ""
+    where = " on the agent's hidden workspace, where nothing is clicked" if target.window.get("workspace") == hypr.AGENT_WORKSPACE else ""
     raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click{where}')
   x, y = element["center"]["x"], element["center"]["y"]
   for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
