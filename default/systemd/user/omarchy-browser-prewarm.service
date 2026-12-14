@@ -11,6 +11,10 @@ ConditionMemory=>=5G
 
 [Service]
 Type=exec
+# Place the prewarmed browser in app-graphical.slice rather than app.slice so
+# it shares the graphical session lifecycle and memory ceiling. Scoped to this
+# unit only so SSH, timer, and headless scopes under app-.scope.d stay outside.
+Slice=app-graphical.slice
 ExecStart=/usr/bin/omarchy-launch-browser-prewarm
 # The browser leaves this cgroup at startup, so it is asked to quit before
 # systemd kills the helpers it needs to shut down cleanly.
