@@ -2618,9 +2618,7 @@ class RoutedVoiceBrain:
     language: str = "",
   ) -> Iterator[str]:
     if language and language.split("-")[0] != "en":
-      brain = self.vision_brain
-      if brain is None and isinstance(self.agent_brain, DefaultAgentBrain):
-        brain = DefaultAgentBrain(self.agent_brain.agent_id, allow_desktop_actions=False)
+      brain = self.vision_brain or self.agent_brain
       if brain is None:
         yield voice_phrase(language, "voice.brainUnavailable")
         return
@@ -2869,7 +2867,7 @@ class PreferredVoiceBrain:
       private_history=private_history,
     )
 
-  def _candidates(self, language=""):
+  def _candidates(self):
     if self.preference.route != "local":
       cloud = self._primary_cloud()
       if cloud:
@@ -2879,10 +2877,7 @@ class PreferredVoiceBrain:
     for endpoint in self._local_endpoints(status):
       yield self._local_brain(endpoint)
     if self.preference.route == "local" and self.agent_brain:
-      if not language or language.split("-")[0] == "en":
-        yield self.agent_brain
-      else:
-        yield DefaultAgentBrain(self.agent_brain.agent_id, allow_desktop_actions=False)
+      yield self.agent_brain
 
   def _local_endpoints(self, status: dict) -> Iterator[tuple[str, str, str]]:
     local = {row[1]: row for row in active_local_models(status)}
@@ -2903,7 +2898,7 @@ class PreferredVoiceBrain:
                    language=""):
     if any(brain._saw_screen for brain in tuple(self._local_brains.values())):
       self._screen_in_history = True
-    for candidate in self._candidates(language) if language else self._candidates():
+    for candidate in self._candidates():
       if cancel_check and cancel_check():
         return
       committed = False

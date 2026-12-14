@@ -2212,6 +2212,24 @@ with patch("omarchy_voice.brain.voice_model_status", return_value=router_status)
   assert routed_histories[("agent", "What should I try next?")] == []
   assert routed_histories[("agent", "Ask my agent.")] == []
 
+with patch.object(PreferredVoiceBrain, "_status", return_value={}), \
+     patch.object(PreferredVoiceBrain, "warm"), \
+     patch.object(RoutedVoiceBrain, "plan_turn") as route, \
+     patch.object(DefaultAgentBrain, "stream_reply", autospec=True, side_effect=routed_agent_reply) as reply:
+  for local_speech in (True, False):
+    preferred_agent = PreferredVoiceBrain(BrainPreference(), {}, "claude", allow_desktop_actions=local_speech)
+    routed_agent = RoutedVoiceBrain(
+      "http://127.0.0.1:11438/v1", "router", "", agent_brain=preferred_agent.agent_brain,
+      allow_desktop_actions=local_speech,
+    )
+    for fallback in (preferred_agent, routed_agent):
+      assert list(fallback.stream_reply("Åbn browseren.", [], language="da")) == ["Check the application log."]
+      agent = reply.call_args.args[0]
+      assert agent is preferred_agent.agent_brain
+      assert agent.allow_desktop_actions == local_speech and agent.confirm_destructive_actions
+      assert reply.call_args.kwargs["language"] == "da"
+  route.assert_not_called()
+
 def reply_after_tool(model, *args, on_answer, **kwargs):
   on_answer()
   raise BrainUnavailable("disconnected after tool")
