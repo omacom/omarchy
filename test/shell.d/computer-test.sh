@@ -164,12 +164,23 @@ refs.parent.mkdir(parents=True, exist_ok=True)
 refs.write_text(_json.dumps({"address": "0xother", "pid": 9, "frame": 0,
                              "elements": [{"n": 1, "path": [0], "role": "push button", "name": "Elsewhere"}]}))
 assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
-refs.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": []}))
+own = a11y._refs_file("0xf")  # a number with --window reads that window's own listing
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": []}))
 assert a11y._from_digits("0", "fake")[1] is keypad.children[0]
-refs.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
-                             "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
+                            "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
 real_windows, hypr.windows = hypr.windows, lambda: [{"address": "0xf", "pid": 1}]
 assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
+# Listed control 1 is the "0" key while another key is named "1": that is ambiguous, not a guess.
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
+                            "elements": [{"n": 1, "path": [0], "trail": [], "role": "push button", "name": "0"}]}))
+try:
+  a11y._from_digits("1", "fake")
+  raise AssertionError("a number that is one control listed and another named should be refused")
+except NotFound as e:
+  assert "both" in str(e)
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
+                            "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
 a11y.MAX_NODES = 1
 try:
   a11y._from_digits("1", "fake")
@@ -178,7 +189,12 @@ except NotFound as e:
   assert "too large" in str(e)
 a11y.MAX_NODES = 6000
 hypr.windows = real_windows
+# A window whose frame moved keeps its retired numbers retired.
+own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 1, "top": 9,
+                            "elements": [{"n": 4, "path": [0], "trail": [], "role": "push button", "name": "0"}]}))
+assert a11y._saved(fake_target(keypad)) == {"top": 9}
 refs.unlink()
+own.unlink()
 
 # A web table cell is not a control unless it can be selected or focused; a cell repeating the name of
 # the button inside it folds into that button, in a listing and in a press by name.

@@ -308,9 +308,10 @@ def resolve_keys(combos: list) -> list:
     xkb.lib.xkb_keymap_unref(keymap)
 
 
-def send(combos: list, text: str | None = None, window: dict | None = None) -> dict:
+def send(combos: list, text: str | None = None, window: dict | None = None, ready=None) -> dict:
   """Press the combos, then type the text, into window (focused first) or the focused one. Everything
-  is resolved and the keyboards made before focusing, so nothing slow sits between focus and keys."""
+  is resolved and the keyboards made before focusing, so nothing slow sits between focus and keys;
+  ready, if given, is the last check before the first key, and raises to send none."""
   from . import hypr
 
   if text is not None and not text:
@@ -343,6 +344,8 @@ def send(combos: list, text: str | None = None, window: dict | None = None) -> d
     kb.use(kb.real)
     if window is not None:
       hypr.focus(window)
+    if ready is not None:
+      ready()
     for keymap, key in plan:
       kb.use(keymap)
       kb.tap(*key)

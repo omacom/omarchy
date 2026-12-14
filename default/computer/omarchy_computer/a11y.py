@@ -369,7 +369,8 @@ def _saved(target_or_address) -> dict:
   if not isinstance(target_or_address, str):
     target = target_or_address
     if (saved.get("pid"), saved.get("frame")) != (target.window["pid"], target.frame_index):
-      return {}
+      # Its controls may not be the same any more, but numbers it handed out stay retired.
+      return {"top": max([saved.get("top", 0)] + [e["n"] for e in saved.get("elements") or []])}
   return saved
 
 
@@ -570,8 +571,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       hypr.focus(target.window)
       if "focused" not in filled.get("states", []):
         _safe(lambda: Atspi.Component.grab_focus(node))
-      _await_focus(node, before["name"])
-      keyboard.send(["Return"], None, target.window)
+      # Checked again once the keyboard is ready, so an autocomplete that took focus meanwhile stops it.
+      keyboard.send(["Return"], None, target.window, ready=lambda: _await_focus(node, before["name"]))
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}
 
@@ -619,8 +620,9 @@ def changes(acted_on: dict | None, focused_before: dict | None = None) -> dict:
   wins = hypr.windows()
   now = next((w for w in wins if w["focused"]), None)
   same = next((w for w in wins if acted_on and w["address"] == acted_on["address"]), None)
-  moved = now is not None and (same is None or (focused_before is not None and now["address"] != focused_before["address"]
-                                                and now["address"] != same["address"]))
+  # Moved: focus is now on a window that is neither the one acted on nor the one focused before (if any).
+  moved = now is not None and (same is None or (now["address"] != same["address"] and (
+    focused_before is None or now["address"] != focused_before["address"])))
   window = now if moved else same
   if window is None:
     raise NotFound("No window to report on")
