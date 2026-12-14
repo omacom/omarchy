@@ -1,0 +1,165 @@
+"""The agent's own workspace: a hidden special workspace where an agent works without taking the person's
+screen, keyboard or pointer, and which the person can bring up to watch or help (SUPER+U)."""
+
+import contextlib
+import fcntl
+import os
+import shlex
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from . import hypr
+from .errors import ComputerError, Usage
+
+NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
+INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
+CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
+# A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
+CHROMIUM_FLAGS = ["--force-renderer-accessibility", "--disable-renderer-backgrounding",
+                  "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run"]
+
+
+def shown_on(monitors: list | None = None) -> str | None:
+  """The monitor showing the agent's workspace, if any."""
+  for m in monitors if monitors is not None else hypr.monitors():
+    if (m.get("specialWorkspace") or {}).get("name") == hypr.AGENT_WORKSPACE:
+      return m["name"]
+  return None
+
+
+def _toggle() -> None:
+  hypr.dispatch(f'hl.dsp.workspace.toggle_special("{NAME}")', "togglespecialworkspace", NAME)
+
+
+def show() -> dict:
+  if shown_on():
+    return {"agent_workspace": "already shown"}
+  _toggle()
+  return {"agent_workspace": "shown"}
+
+
+def hide() -> dict:
+  if not shown_on():
+    return {"agent_workspace": "already hidden"}
+  _toggle()
+  return {"agent_workspace": "hidden"}
+
+
+def command_line(argv: list, hidden: bool) -> list:
+  if hidden and os.path.basename(argv[0]) in CHROMIUM:
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    profile = state / "omarchy/computer/chromium"
+    return [argv[0], *CHROMIUM_FLAGS, f"--user-data-dir={profile}", *argv[1:]]
+  return list(argv)
+
+
+def exec_lua(argv: list, hidden: bool) -> str:
+  """Hyprland's exec_cmd for the command, as a Lua long string so no quoting in it needs escaping. Hidden,
+  its windows open on the agent's workspace and may not take focus when they ask for it."""
+  command = shlex.join(argv)
+  level = 0
+  while f"]{'=' * level}]" in command:
+    level += 1
+  quoted = f"[{'=' * level}[{command}]{'=' * level}]"
+  rules = f', {{ workspace = "{hypr.AGENT_WORKSPACE} silent", focus_on_activate = false }}' if hidden else ""
+  return f"hl.dsp.exec_cmd({quoted}{rules})"
+
+
+def _running(program: str) -> dict | None:
+  """A window, or else a process of the person's without one (an app resident in the tray), running this
+  program. A launcher that hands over to a differently named program cannot be told."""
+  path = shutil.which(program)
+  wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
+  runs = lambda pid: (lambda exe: exe in wanted or os.path.basename(exe) in wanted)(
+    os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)"))  # a program upgraded under a running copy
+  for w in hypr.windows():
+    try:
+      if runs(w.get("pid")):
+        return w
+    except (OSError, TypeError):
+      continue
+  if os.path.basename(program) in INTERPRETERS:
+    return None  # many unrelated scripts run on one interpreter, none of them a copy of this one
+  for entry in os.scandir("/proc"):
+    try:
+      if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and runs(entry.name):
+        return {"class": os.path.basename(program), "title": "running without a window"}
+    except OSError:
+      continue
+  return None
+
+
+def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
+  if argv[:1] == ["--"]:
+    argv = argv[1:]
+  if not argv:
+    raise Usage("Give the command to launch, such as omawrite or chromium https://example.com")
+  argv = command_line(argv, hidden)
+  with _one_launch_at_a_time():
+    return _launch(argv, hidden, timeout)
+
+
+@contextlib.contextmanager
+def _one_launch_at_a_time():
+  """Launches overlap only one by one, so each takes the first new window as its own and no other's."""
+  path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "omarchy-computer-launch.lock")
+  with open(path, "a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    yield
+
+
+def _launch(argv: list, hidden: bool, timeout: float) -> dict:
+  if hidden and os.path.basename(argv[0]) not in CHROMIUM:
+    # Checked under the lock, so the launch just before counts: a running copy takes the launch over and opens
+    # it on the person's screen.
+    running = _running(argv[0])
+    if running:
+      raise ComputerError(f"{argv[0]} is already running, in {running['class']} {running['title']!r}, and a hidden "
+                          "launch would open in that copy on the person's screen: work in that window, or ask the person")
+  before = {w["address"] for w in hypr.windows()}
+  command = shlex.join(argv)
+  legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command
+  hypr.dispatch(exec_lua(argv, hidden), "exec", legacy)
+  deadline = time.monotonic() + timeout
+  while time.monotonic() < deadline:
+    new = [w for w in hypr.windows() if w["address"] not in before]
+    # Hidden, only a window on the agent's workspace is surely ours: one elsewhere may be the person's own.
+    ours = [w for w in new if w["workspace"] == hypr.AGENT_WORKSPACE] if hidden else new
+    if ours:
+      return {"launched": command, "window": ours[0]}
+    time.sleep(0.2)
+  elsewhere = [w for w in hypr.windows() if w["address"] not in before] if hidden else []
+  note = (f"No new window appeared on the agent's workspace within {timeout:g}s. An app that was already running "
+          "may have opened it on the person's screen instead; it was left there. Check omarchy computer windows"
+          if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy computer windows")
+  return {"launched": command, "window": None, "note": note}
+
+
+def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
+  """Tell the person the agent needs them, with a button that shows the agent's workspace. With wait, return
+  once they have shown it and hidden it again, or at the timeout."""
+  if not message.strip():
+    raise Usage("Say what you need from the person")
+  try:
+    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "Agent needs you", message,
+                    "--action", "Show", "omarchy-computer", "show"], check=True, capture_output=True, timeout=10)
+  except (OSError, subprocess.SubprocessError) as e:
+    raise ComputerError(f"Could not notify the person: {e}")
+  result = {"asked": message}
+  if not wait:
+    return result
+  # Only a showing that starts after the ask counts, then its hiding: a workspace already up that the person
+  # puts away may not have been looked at for this.
+  deadline, hidden_since, seen = time.monotonic() + timeout, shown_on() is None, False
+  while time.monotonic() < deadline:
+    shown = shown_on() is not None
+    if not shown:
+      if seen:
+        return {**result, "answered": True}
+      hidden_since = True
+    elif hidden_since:
+      seen = True
+    time.sleep(0.5)
+  return {**result, "answered": False, "seen": seen}

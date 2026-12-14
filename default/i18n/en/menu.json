@@ -606,6 +606,9 @@
     "label": "Voice",
     "title": "Default Voice"
   },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
   "setup.default.voice.woman": {
     "label": "Woman"
   },
@@ -732,6 +735,9 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
   },
   "setup.git": {
     "label": "Git"

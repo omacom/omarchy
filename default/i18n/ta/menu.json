@@ -1547,5 +1547,11 @@
   },
   "setup.default.voice.man": {
     "label": "ஆண்"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "குரல் மூளை"
   }
 }

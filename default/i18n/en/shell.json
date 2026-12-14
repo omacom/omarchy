@@ -3,6 +3,7 @@
   "agents.addTitle": "Add an agent",
   "agents.blockNetworkModel": "USE A NETWORK MODEL",
   "agents.blockOwnModel": "USE A LOCAL MODEL",
+  "agents.noFittingLocalModel": "No local text model fits this machine. Run omarchy models list for details.",
   "agents.blockProviders": "USE PAY AS YOU GO",
   "agents.blockSubscriptions": "USE A SUBSCRIPTION",
   "agents.firstBecomesDefault": "The first one is your default",
@@ -661,6 +662,9 @@
   "speedtest.runAgain": "Run Again",
   "speedtest.upload": "UPLOAD",
   "tailscale.account": "Account",
+  "tailscale.addAccount": "Add account",
+  "tailscale.addAccountFailed": "Could not add Tailscale account",
+  "tailscale.addingAccount": "Adding Tailscale account…",
   "tailscale.authorizationFailed": "Tailscale authorization failed",
   "tailscale.authorizeDevice": "Authorize this device",
   "tailscale.authorizeHelp": "Allow this user to operate this Tailscale profile",
@@ -746,6 +750,7 @@
   "voice.idle": "Idle",
   "voice.listening": "Listening",
   "voice.speaking": "Speaking",
+  "voice.confirmDirectory": "In %1",
   "voice.tasks": {
     "one": "%1 task",
     "other": "%1 tasks"
