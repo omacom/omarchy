@@ -21,6 +21,7 @@ fi
 SH
 cat >"$test_tmp/bin/udevadm" <<'SH'
 #!/bin/bash
+echo "udevadm $*" >>"$LOG"
 SH
 # The device refuses the first RESET_BUSY resets written to it, then empties; each wait is when it acts on one.
 cat >"$test_tmp/bin/sleep" <<'SH'
@@ -78,13 +79,16 @@ if RESET_BUSY=1000 reapply; then
 fi
 grep -qx "swapon -p 100 --discard=pages /dev/zram0" "$test_tmp/log" && ! grep -q "^start" "$test_tmp/log" ||
   fail "a device that never empties gets its old swap back" "$(cat "$test_tmp/log")"
+grep -q "keeping its old size" "$test_tmp/err" || fail "a restored swap says it kept its old size" "$(cat "$test_tmp/err")"
 pass "a device that never empties gets its old swap back"
 
 echo 8374452224 >"$test_tmp/zram0/disksize"
 if SWAPON_FAILS=1 RESET_BUSY=1000 reapply; then
   fail "an old swap that will not come back fails"
 fi
-[[ $(grep -c "^swapon" "$test_tmp/log") == 2 ]] || fail "an old swap that will not come back is tried twice" "$(cat "$test_tmp/log")"
+restore=$'swapon -p 100 --discard=pages /dev/zram0\nudevadm settle\nswapon -p 100 --discard=pages /dev/zram0'
+[[ $(grep -E "^(swapon|udevadm)" "$test_tmp/log" | tail -n 3) == "$restore" ]] ||
+  fail "an old swap that will not come back is tried again once udev settles" "$(cat "$test_tmp/log")"
 grep -q "no zram swap until the next boot" "$test_tmp/err" || fail "an old swap that will not come back says so" "$(cat "$test_tmp/err")"
 pass "an old swap that will not come back is retried, and says there is no swap"
 
