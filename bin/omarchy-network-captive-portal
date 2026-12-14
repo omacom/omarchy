@@ -298,6 +298,8 @@ if flock -n 9; then
   open_portal_window "$portal_profile"
   flock -u 8
   if wait_until_online; then
+    # Keep new clicks out of this session while closing its windows.
+    flock 8
     close_portal_window
   fi
 else

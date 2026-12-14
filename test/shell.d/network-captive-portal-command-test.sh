@@ -43,6 +43,10 @@ if [[ -n ${TEST_CURL_FAIL_ON:-} && "$* $data" == *"$TEST_CURL_FAIL_ON"* ]]; then
 fi
 exit "${TEST_CURL_STATUS:-0}"'
 stub omarchy-launch-webapp 'printf "webapp %s\n" "$*" >> "$TEST_WEBAPP_LOG"
+if [[ -n ${TEST_LATE_OPEN:-} ]]; then
+  echo "late window opened" >> "$TEST_LOG"
+  : > "$TEST_LATE_OPEN"
+fi
 if [[ -n ${TEST_WEBAPP_FALLBACK_STATUS:-} ]]; then exec setsid /bin/sh -c "exit $TEST_WEBAPP_FALLBACK_STATUS"; fi
 if [[ -n ${TEST_WEBAPP_STATUS:-} ]]; then exit "$TEST_WEBAPP_STATUS"; fi
 if [[ -n ${TEST_WEBAPP_HOLD_FILE:-} ]]; then
@@ -60,7 +64,19 @@ while [[ ! -e $TEST_CLOSED ]]; do /usr/bin/sleep 0.02; done
 exit 0'
 stub omarchy-notification-send 'printf "notify %s\n" "$*" >> "$TEST_LOG"'
 stub sleep ':'
+stub flock 'if [[ $* == "8" && -n ${TEST_LATE_LOCK:-} && ! -e $TEST_LATE_LOCK ]]; then
+  if /usr/bin/flock -n "$@"; then
+    echo acquired > "$TEST_LATE_LOCK"
+    exit 0
+  fi
+  echo blocked > "$TEST_LATE_LOCK"
+fi
+exec /usr/bin/flock "$@"'
 stub hyprctl 'if [[ $1 == "clients" ]]; then
+  if [[ -e ${TEST_CLOSE_HOLD:-} ]]; then
+    : > "$TEST_CLOSE_READY"
+    while [[ -e $TEST_CLOSE_HOLD ]]; do /usr/bin/sleep 0.02; done
+  fi
   looks=$(( $(cat "$TEST_LOOKS" 2>/dev/null || echo 0) + 1 )); echo "$looks" > "$TEST_LOOKS"
   if [[ -e $TEST_CLOSED ]] || (( looks < ${TEST_WINDOW_AFTER:-1} )); then echo "[]"; else echo "[{\"class\":\"chrome-ping.omacom.io__nm-check.txt-Default\",\"pid\":0}]"; fi
 else
@@ -278,6 +294,33 @@ grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" ||
 (( $(wc -l <"$stage/webapp") == 3 )) || fail "all three clicks opened a portal window" "$(<"$stage/webapp")"
 ! compgen -G "$stage/omarchy-captive-portal.*" >/dev/null || fail "cleans up session directory after all portal windows close"
 pass "keeps Tailscale paused across concurrent and repeated clicks until every portal window closes"
+
+(
+  rm -f "$stage/log" "$stage/webapp" "$stage/count" "$stage/closed" "$stage/looks"
+  : > "$stage/close-hold"
+  export TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count"
+  export TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage"
+  export TEST_TAILSCALE_STATUS='{"ExitNodeStatus":{"ID":"node","Online":true}}' TEST_NMCLI_PORTAL_CHECKS=0
+  export OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH"
+
+  TEST_CLOSE_HOLD="$stage/close-hold" TEST_CLOSE_READY="$stage/close-ready" \
+    timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt" &
+  first=$!
+  wait_for_file "$stage/close-ready"
+
+  TEST_LATE_LOCK="$stage/late-lock" TEST_LATE_OPEN="$stage/late-open" \
+    timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt" &
+  second=$!
+  wait_for_file "$stage/late-lock"
+  if [[ $(<"$stage/late-lock") == "acquired" ]]; then
+    wait_for_file "$stage/late-open"
+  fi
+
+  rm -f "$stage/close-hold"
+  wait "$first" "$second"
+  assert_log_order "$stage/log" "curl $toggle?enabled=true" "late window opened" "finishes the old session before reopening a portal during shutdown"
+)
+pass "finishes the old session before reopening a portal during shutdown"
 
 TEST_WINDOW_AFTER=4 TEST_NMCLI_PORTAL_CHECKS=0 run_portal '{"ExitNodeStatus":null}'
 portal_opened && grep -qF "$close" "$stage/log" || fail "closes a portal window that maps after the sign-in completed" "$(<"$stage/log")"
