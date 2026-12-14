@@ -203,6 +203,7 @@ class TouchTracker:
         self.dev = dev
         self.slots: dict[int, dict[str, int | None]] = {}
         self.current_slot = 0
+        self.dropping_events = False
         self.seq_triggered = False
         self.btn_touch_released = False
         self.gesture: dict | None = None
@@ -214,6 +215,7 @@ class TouchTracker:
             abs_slot = dev.absinfo(ecodes.ABS_MT_SLOT)
             if abs_slot and abs_slot.max >= 0:
                 self.num_slots = min(32, abs_slot.max + 1)
+                self.current_slot = abs_slot.value
             abs_x = dev.absinfo(ecodes.ABS_MT_POSITION_X)
             abs_y = dev.absinfo(ecodes.ABS_MT_POSITION_Y)
             if abs_x and abs_x.resolution > 0:
@@ -249,6 +251,9 @@ class TouchTracker:
             pass
 
     def reset(self) -> None:
+        abs_slot = self.dev.absinfo(ecodes.ABS_MT_SLOT)
+        if abs_slot is not None:
+            self.current_slot = abs_slot.value
         for entry in self.slots.values():
             entry["tid"] = -1
         self._sync_slots_from_kernel()
@@ -266,6 +271,12 @@ class TouchTracker:
                 return
 
             for ev in events:
+                if self.dropping_events:
+                    if ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
+                        self.reset()
+                        self.dropping_events = False
+                    continue
+
                 if ev.type == ecodes.EV_ABS:
                     if ev.code == ecodes.ABS_MT_SLOT:
                         self.current_slot = ev.value
@@ -289,7 +300,7 @@ class TouchTracker:
                         self.btn_touch_released = True
                 elif ev.type == ecodes.EV_SYN:
                     if ev.code == ecodes.SYN_DROPPED:
-                        self.reset()
+                        self.dropping_events = True
                     elif ev.code == ecodes.SYN_REPORT:
                         self._handle_syn_report()
 

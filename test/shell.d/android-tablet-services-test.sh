@@ -56,6 +56,70 @@ PY
 
 pass "Android tablet services stop while idle"
 
+python3 - "$ROOT/default/android/xiaomi-yingtian/usr/lib/loa/touch-gestures.py" <<'PY'
+import runpy
+import sys
+from types import SimpleNamespace
+
+codes = SimpleNamespace(
+    EV_SYN=0, EV_KEY=1, EV_ABS=3, SYN_REPORT=0, SYN_DROPPED=3,
+    ABS_MT_SLOT=47, ABS_MT_POSITION_X=53, ABS_MT_POSITION_Y=54,
+    ABS_MT_TRACKING_ID=57, BTN_TOUCH=330,
+)
+sys.modules["evdev"] = SimpleNamespace(InputDevice=object, ecodes=codes)
+tracker_class = runpy.run_path(sys.argv[1])["TouchTracker"]
+
+def event(event_type, code, value=0):
+    return SimpleNamespace(type=event_type, code=code, value=value)
+
+frames = []
+snapshots = []
+kernel_slot = 1
+
+def snapshot(tracker):
+    snapshots.append(kernel_slot)
+    tracker.slots = {
+        0: {"tid": 5, "x": 10, "y": 20},
+        1: {"tid": 6, "x": 30, "y": 40},
+    }
+
+tracker_class._sync_slots_from_kernel = snapshot
+dev = SimpleNamespace(absinfo=lambda _: SimpleNamespace(max=1, value=kernel_slot, resolution=0))
+tracker = tracker_class(dev)
+tracker._handle_syn_report = lambda: frames.append(
+    (tracker.slots[0]["x"], tracker.slots[1]["x"], tracker.btn_touch_released)
+)
+snapshots.clear()
+tracker.gesture = {"last_eval": "left"}
+
+batches = iter((
+    [
+        event(codes.EV_SYN, codes.SYN_DROPPED),
+        event(codes.EV_ABS, codes.ABS_MT_SLOT, 1),
+        event(codes.EV_ABS, codes.ABS_MT_POSITION_X, 999),
+        event(codes.EV_KEY, codes.BTN_TOUCH),
+    ],
+    [],
+    [
+        event(codes.EV_SYN, codes.SYN_REPORT),
+        event(codes.EV_ABS, codes.ABS_MT_POSITION_X, 50),
+        event(codes.EV_SYN, codes.SYN_REPORT),
+    ],
+    [],
+))
+dev.read = lambda: next(batches)
+tracker.process_events()
+assert snapshots == [], "queried kernel state before the dropped frame ended"
+assert tracker.current_slot == 1, tracker.current_slot
+kernel_slot = 0
+tracker.process_events()
+assert snapshots == [0], snapshots
+assert frames == [(50, 30, False)], frames
+assert tracker.gesture is None, "kept a gesture from before the dropped frame"
+PY
+
+pass "Android touchscreen discards a dropped frame and resumes on the kernel's current slot"
+
 python3 - "$ROOT/default/android/xiaomi-yingtian/usr/lib/loa/autorotate.py" <<'PY'
 import json
 import os
