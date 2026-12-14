@@ -5,16 +5,19 @@ and its pipe runs through two FIFOs in a directory only this user can open. This
 session per tab so a page's numbering lives as long as the page, and relays the protocol to `omarchy browser`
 commands over a socket in the same directory. It exits with the browser."""
 
+import contextlib
 import fcntl
 import json
 import os
 import selectors
 import shlex
 import shutil
+import signal
 import socket
 import stat
 import sys
 import threading
+import time
 from pathlib import Path
 
 from . import hypr, workspace
@@ -67,6 +70,8 @@ class Relay:
     self.dialogs = {}       # sessionId -> the dialog the page has open
     self.next_id = 0
     self.buffer = b""
+    self.browser_pid = None  # watched by pidfd, or polled where that is not to be had
+    self.started = time.monotonic()
 
   def send_browser(self, message: dict) -> None:
     data = json.dumps(message).encode() + b"\0"
@@ -122,6 +127,7 @@ class Relay:
       if method == "SystemInfo.getProcessInfo" and client is None:
         # The browser's own process: its helpers keep the pipe open after it exits, so its end is watched.
         pid = next((p["id"] for p in message.get("result", {}).get("processInfo", []) if p.get("type") == "browser"), None)
+        self.browser_pid = pid or -1
         if pid:
           try:
             self.sel.register(os.pidfd_open(pid), selectors.EVENT_READ, "exit")
@@ -161,7 +167,12 @@ class Relay:
   def run(self) -> None:
     self.call(None, None, "SystemInfo.getProcessInfo", {})
     while True:
-      for key, _ in self.sel.select():
+      ready = self.sel.select(timeout=1)
+      if self.browser_pid is None and time.monotonic() - self.started > 10:
+        return  # it never said which process it is: it is not answering
+      if self.browser_pid and self.browser_pid > 0 and not _alive(self.browser_pid):
+        return
+      for key, _ in ready:
         if key.data == "accept":
           client, _ = self.server.accept()
           client.settimeout(10)
@@ -200,6 +211,52 @@ class Relay:
             self.clients[client] = data
 
 
+def _alive(pid: int) -> bool:
+  try:
+    os.kill(pid, 0)
+  except ProcessLookupError:
+    return False
+  except PermissionError:
+    return True
+  try:
+    return Path(f"/proc/{pid}/stat").read_text().split(") ")[-1][:1] != "Z"
+  except OSError:
+    return False
+
+
+def orphans() -> list:
+  """Browsers of the agent's profile still running with no helper, which no command could reach. A new
+  browser on the same profile would only hand its launch to one of them."""
+  wanted = f"--user-data-dir={profile()}".encode()
+  found = []
+  for entry in os.scandir("/proc"):
+    if not entry.name.isdigit():
+      continue
+    try:
+      if entry.stat().st_uid != os.getuid():
+        continue
+      argv = Path(entry.path, "cmdline").read_bytes().split(b"\0")
+    except OSError:
+      continue
+    if wanted in argv and b"--remote-debugging-pipe" in argv and not any(a.startswith(b"--type=") for a in argv):
+      found.append(int(entry.name))
+  return found
+
+
+def end_orphans(timeout: float = 5.0) -> None:
+  pids = orphans()
+  for pid in pids:
+    with contextlib.suppress(OSError):
+      os.kill(pid, signal.SIGTERM)
+  deadline = time.monotonic() + timeout
+  while pids and time.monotonic() < deadline:
+    pids = [p for p in pids if _alive(p)]
+    time.sleep(0.1)
+  for pid in pids:
+    with contextlib.suppress(OSError):
+      os.kill(pid, signal.SIGKILL)
+
+
 def _open_reading(path: Path, timeout: float) -> int:
   """Open a FIFO for reading, waiting for the browser to open its end, or give up at the timeout."""
   opened = []
@@ -226,6 +283,7 @@ def serve(timeout: float = 30.0) -> None:
     (d / name).unlink(missing_ok=True)
   os.mkfifo(d / "in", 0o600)
   os.mkfifo(d / "out", 0o600)
+  end_orphans()
   # Omarchy's browser policy restores the last session; the agent's browser starts with one empty tab.
   shutil.rmtree(profile() / "Default" / "Sessions", ignore_errors=True)
   argv = command(binary(), d)

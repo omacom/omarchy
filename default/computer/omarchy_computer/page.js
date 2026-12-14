@@ -13,7 +13,9 @@
   const INPUT_ROLES = { checkbox: "checkbox", radio: "radio", button: "button", submit: "button", reset: "button",
                         image: "button", range: "slider", number: "spinbutton", search: "searchbox", file: "file",
                         color: "color" }
-  const SECRET = /(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp\S*)(\s|$)/
+  const SECRET_FILL = /(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp\S*)(\s|$)/
+  // As omarchy computer tells a secret field by its label: the page's markup alone often does not say.
+  const SECRET_WORDS = /pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|card number|security code|\bcvc\b|\bcvv\b/i
 
   const clean = text => (text || "").replace(/\s+/g, " ").trim()
   const cut = (text, n = 80) => text.length > n ? text.slice(0, n - 1) + "…" : text
@@ -32,7 +34,12 @@
     return "control"
   }
 
-  const secret = el => tag(el) === "input" && (el.type === "password" || SECRET.test(el.autocomplete || ""))
+  const secret = el => {
+    if (!["input", "textarea"].includes(tag(el)) && !el.isContentEditable) return false
+    if (el.type === "password" || SECRET_FILL.test(el.autocomplete || "")) return true
+    const said = [name(el), el.getAttribute("name"), el.id, el.getAttribute("placeholder")].join(" ").replace(/[_-]+/g, " ")
+    return SECRET_WORDS.test(said)
+  }
 
   // A label's words without those of the fields inside it, such as a select's options.
   const labelText = label => [...label.childNodes].map(n => n.nodeType !== 1 ? n.textContent
@@ -107,8 +114,10 @@
     return el.__omarchyN
   }
 
-  const describe = el => {
+  // listed: the agent has now seen it so, and a press later refuses it if it no longer reads the same.
+  const describe = (el, listed = false) => {
     const e = { n: number(el), role: role(el), name: name(el) }
+    if (listed) el.__omarchySaid = `${e.role}\n${e.name}`
     const v = value(el)
     if (v !== undefined) e.value = v
     const s = states(el)
@@ -145,7 +154,8 @@
     top: () => state.top,
 
     // The controls in view, or with all, find or role, the whole page's that match.
-    list: ({ all = false, find = "", role: only = "", limit = 150 } = {}) => {
+    // shown: false for a listing kept to compare against, which the agent is not shown.
+    list: ({ all = false, find = "", role: only = "", limit = 150, shown = true } = {}) => {
       const out = [], wanted = find.toLowerCase(), whole = all || !!find || !!only
       let above = 0, below = 0, truncated = false
       const seen = new Set()
@@ -167,7 +177,7 @@
         if (only && e.role !== only) continue
         if (wanted && !(e.name.toLowerCase().includes(wanted) || String(value(el) ?? "").toLowerCase().includes(wanted))) continue
         if (out.length >= limit) { truncated = true; break }
-        const d = describe(el)
+        const d = describe(el, shown)
         if (!inView) d.offscreen = true
         out.push(d)
       }
@@ -179,11 +189,17 @@
       return el ? describe(el) : null
     },
 
-    // Bring the control into view and say where to press it, or what covers it.
-    aim: n => {
+    // Bring the control into view and say where to press it, or what covers it, or that it no longer
+    // reads as it did when the agent saw it.
+    aim: (n, scroll = true) => {
       const el = element(n)
       if (!el) return { gone: true }
-      el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
+      const now = describe(el)
+      if (el.__omarchySaid && el.__omarchySaid !== `${now.role}\n${now.name}`) {
+        const [role, name] = el.__omarchySaid.split("\n")
+        return { changed: { was: { role, name }, now } }
+      }
+      if (scroll) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
       const r = box(el)
       if (!r) return { hidden: true, control: describe(el) }
       const x = r.left + r.width / 2, y = r.top + r.height / 2
@@ -221,6 +237,11 @@
     value: n => {
       const el = element(n)
       return el ? (secret(el) ? null : (["input", "textarea", "select"].includes(tag(el)) ? el.value : el.innerText)) : null
+    },
+
+    secretFocused: () => {
+      const el = active()
+      return !!el && secret(el)
     },
 
     focused: n => {

@@ -119,6 +119,26 @@ assert not helper.is_alive(), "the helper should exit with the browser"
 assert not any((browserd.home() / n).exists() for n in ("socket", "in", "out"))
 browserd.command, browserd.hypr.dispatch = real_command, real_dispatch
 
+# Commands take turns: one waits while another holds the browser.
+import fcntl
+with open(browserd.home() / "command.lock", "a") as held:
+  fcntl.flock(held, fcntl.LOCK_EX)
+  waiting = subprocess.Popen(["omarchy-browser", "tabs"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  time.sleep(0.5)
+  assert waiting.poll() is None, "a command should wait while another holds the browser"
+assert waiting.wait(10) == 1, "once free, it runs (and says no browser is running)"
+
+# A browser of the agent's profile left without a helper is ended before a new one starts; a renderer of it,
+# or any other program, is not.
+profile = f"--user-data-dir={browserd.profile()}"
+stray = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", profile, "--remote-debugging-pipe"])
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", profile, "--remote-debugging-pipe", "--type=renderer"])
+time.sleep(0.2)
+assert stray.pid in browserd.orphans() and child.pid not in browserd.orphans()
+browserd.end_orphans(timeout=5)
+assert stray.wait(5) is not None and child.poll() is None
+child.kill()
+
 # Output stays a few short lines.
 listing = {"title": "Shop", "url": "https://shop.test/", "controls": [{"n": 1, "role": "textbox", "name": "Search", "value": "", "states": ["editable"]}], "above": 0, "below": 3, "truncated": False}
 assert browser.render("controls", listing) == 'page "Shop" https://shop.test/\n1 textbox "Search" = "" [editable]\n3 more below: scroll, or controls --find or --all'
@@ -157,6 +177,9 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <label>Password <input type=password></label></form>
 <button onclick="this.textContent='Clicked'">Count</button>
 <button onclick="confirm('Sure?')">Delete</button>
+<label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
+<label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
+<button onclick="document.getElementById('t').textContent='Confirm purchase'">Rename</button><button id=t>Cancel</button>
 <div style="position:fixed;left:0;right:0;top:45%;height:10%;background:#eee">Banner <button>Accept</button></div>
 <div style="height:3000px"></div><button>Deep</button><div style="height:3000px"></div>"""
 url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
@@ -206,6 +229,49 @@ try:
   raise AssertionError("a number from the last page should be gone")
 except NotFound:
   pass
+
+# A field labelled as a secret is never filled, and nothing is typed into a focused password field.
+try:
+  run("press", "Card number", "--text", "4111 1111 1111 1111")
+  raise AssertionError("a card number field should never be filled")
+except ComputerError as e:
+  assert "never filled" in str(e)
+run("press", "Password", "--no-changes")
+try:
+  run("type", "hunter2")
+  raise AssertionError("typing into a focused password field should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e)
+
+# A name matches control names, never a field's value.
+try:
+  run("press", "Pay now")
+  raise AssertionError("a field's value should not answer to a name")
+except NotFound:
+  pass
+
+# A control whose label changed since it was listed is refused, not pressed.
+cancel = next(c["n"] for c in run("controls", "--all")["controls"] if c["name"] == "Cancel")
+run("press", "Rename", "--no-changes")
+try:
+  run("press", str(cancel))
+  raise AssertionError("a control that now reads differently should be refused")
+except NotFound as e:
+  assert "Confirm purchase" in str(e), str(e)
+
+# A dialog opened while filling stops the fill and is reported, with --json too.
+filled = run("press", "Dialog field", "--text", "x")
+assert "dialog" in filled.get("note", ""), filled
+run("dialog", "dismiss")
+assert browser.run("press", ["Delete", "--json"])[0]["dialog"]["message"] == "Sure?"
+run("dialog", "dismiss")
+
+# A page that asks before it is left: the question is reported, not waited out.
+leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
+run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())
+left = run("press", "Leave")
+assert left["changes"]["dialog"]["type"] == "beforeunload", left
+run("dialog", "accept")
 
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
