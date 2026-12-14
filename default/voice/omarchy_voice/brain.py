@@ -379,24 +379,30 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
   return best_theme if best_score >= 0.68 else None
 
 
+def _desktop_app_dirs() -> list[Path]:
+  data_home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
+  data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+  return [Path(directory) / "applications" for directory in (data_home, *data_dirs.split(":")) if directory]
+
+
+def _desktop_entries(directory: Path) -> Iterator[tuple[Path, str]]:
+  for path in sorted(directory.rglob("*.desktop")):
+    yield path, path.relative_to(directory).as_posix().replace("/", "-")
+
+
 def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str]]:
   """Return [(display_name, desktop_id)] from standard XDG application directories."""
-  dirs = app_dirs or [
-    Path.home() / ".local" / "share" / "applications",
-    Path("/usr/local/share/applications"),
-    Path("/usr/share/applications"),
-  ]
+  dirs = app_dirs or _desktop_app_dirs()
   seen: set[str] = set()
   apps: list[tuple[str, str]] = []
   for directory in dirs:
     if not directory.is_dir():
       continue
     try:
-      entries = sorted(directory.glob("*.desktop"))
+      entries = list(_desktop_entries(directory))
     except OSError:
       continue
-    for path in entries:
-      desktop_id = path.name
+    for path, desktop_id in entries:
       if desktop_id in seen:
         continue
       seen.add(desktop_id)
@@ -828,8 +834,10 @@ _BUILTIN_APP_LAUNCHERS: dict[str, tuple[list[str], str]] = {
   "browser window": (["omarchy-launch-browser"], "browser"),
   "internet": (["omarchy-launch-browser"], "browser"),
   "private browser": (["omarchy-launch-browser", "--private"], "private browser"),
+  "private browser window": (["omarchy-launch-browser", "--private"], "private browser"),
   "incognito": (["omarchy-launch-browser", "--private"], "private browser"),
   "incognito browser": (["omarchy-launch-browser", "--private"], "private browser"),
+  "incognito browser window": (["omarchy-launch-browser", "--private"], "private browser"),
   "private window": (["omarchy-launch-browser", "--private"], "private browser"),
   "incognito window": (["omarchy-launch-browser", "--private"], "private browser"),
   "terminal": (["omarchy-launch-terminal"], "terminal"),
@@ -1055,38 +1063,87 @@ def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
   return any(re.search(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])", hay) for t in all_tokens)
 
 
+def _desktop_window_classes(desktop_id: str) -> set[str]:
+  if not desktop_id.endswith(".desktop") or Path(desktop_id).name != desktop_id:
+    return set()
+  app_id = desktop_id.removesuffix(".desktop").lower()
+  for directory in _desktop_app_dirs():
+    try:
+      path = directory / desktop_id
+      if not path.is_file():
+        path = next((path for path, entry_id in _desktop_entries(directory) if entry_id == desktop_id), path)
+      entry = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+      continue
+    entry = entry.split("[Desktop Entry]", 1)[-1].split("\n[", 1)[0]
+    if match := re.search(r"^StartupWMClass=(.+)$", entry, re.MULTILINE):
+      return {app_id, match[1].strip().lower()}
+    break
+  return {app_id}
+
+
+def _app_window_classes(target: str, run: Callable[[list[str]], subprocess.CompletedProcess[str]]) -> set[str]:
+  _, label = _BUILTIN_APP_LAUNCHERS.get(target, ([], ""))
+  if label in {"browser", "private browser", "terminal"}:
+    query = ["xdg-terminal-exec", "--print-id"] if label == "terminal" else ["omarchy-cmd-default-browser"]
+    result = run(query)
+    if result.returncode != 0:
+      return set()
+    desktop_id = result.stdout.strip()
+    if label == "terminal":
+      desktop_id = desktop_id.partition(":")[0]
+    return _desktop_window_classes(desktop_id)
+  if label == "files":
+    return {"folio"}
+  if label == "editor":
+    editor = _read_text(Path.home() / ".local/state/omarchy/defaults/editor") or "plain"
+    editor = "subl" if editor == "sublime_text" else editor
+    name = Path(editor).name.lower() if shutil.which(editor) else "nvim"
+    if name in {"nvim", "vim", "vi", "nano", "micro", "hx", "helix", "fresh"}:
+      return {f"org.omarchy.{name}"}
+    if match := _match_desktop_app(name, _list_desktop_apps()):
+      return _desktop_window_classes(match[1])
+    return {name}
+  if match := _match_desktop_app(target, _list_desktop_apps()):
+    return _desktop_window_classes(match[1])
+  return set()
+
+
 def _wait_for_app_focus(
   app_name: str,
   prev_address: str | None,
   timeout: float = 2.5,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   cancel_check: Callable[[], bool] | None = None,
-) -> bool:
-  """Wait until Hyprland focuses the requested app (or a new window for built-in launchers) after open_app."""
+) -> str | None:
+  """Return the address of the requested app once its window holds focus."""
   target = re.sub(r"[.!?,]+$", "", (app_name or "").strip()).strip().lower()
-  allow_any_new_window = target in _BUILTIN_APP_LAUNCHERS
+  _, label = _BUILTIN_APP_LAUNCHERS.get(target, ([], ""))
+  if label == "private browser" or _PRIVATE_SUFFIX_RE.search(target):
+    # The compositor cannot distinguish a private window from a regular one.
+    return None
+  classes = _app_window_classes(target, runner or _run_quiet)
+  if not classes:
+    return None
+  needs_new_window = bool(label and label != "browser")
   deadline = time.monotonic() + max(0.05, timeout)
+  focused_address = ""
+  focused_since = 0.0
   while True:
     if cancel_check and cancel_check():
-      return False
-    ok, addr, cls, title = _active_window_info(runner=runner)
-    switched = prev_address is not None and addr != prev_address
-    if ok and addr:
-      if switched:
-        ready = allow_any_new_window or _window_matches_app(target, cls, title)
-      else:
-        # Never mistake a browser tab title on the previous window for the newly launched app.
-        ready = _window_matches_app(target, cls, "")
-      if ready:
-        settle_until = time.monotonic() + 0.1
-        while time.monotonic() < settle_until:
-          if cancel_check and cancel_check():
-            return False
-          time.sleep(0.02)
-        return not (cancel_check and cancel_check())
-    if time.monotonic() >= deadline:
-      return False
-    time.sleep(0.05)
+      return None
+    ok, addr, cls, _ = _active_window_info(runner=runner)
+    now = time.monotonic()
+    if ok and addr and cls in classes and (not needs_new_window or addr != prev_address):
+      if addr != focused_address:
+        focused_address, focused_since = addr, now
+      elif now >= focused_since + 0.1:
+        return None if cancel_check and cancel_check() else addr
+    else:
+      focused_address = ""
+    if now >= deadline and (not focused_address or focused_since > deadline):
+      return None
+    time.sleep(0.02)
 
 
 class LocalModelBrain:
@@ -1104,7 +1161,7 @@ class LocalModelBrain:
     web_lookup: Callable[[str, str], str] | None = None,
     text_typer: Callable[[str], bool] | None = None,
     active_window_fn: Callable[[], tuple[bool, str, str, str]] | None = None,
-    focus_waiter: Callable[..., bool] | None = None,
+    focus_waiter: Callable[..., str | bool | None] | None = None,
     allow_desktop_actions: bool = True,
   ) -> None:
     self.base_url = base_url.rstrip("/")
@@ -1113,7 +1170,7 @@ class LocalModelBrain:
     self.app_opener = app_opener or _open_app_tool
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.web_lookup = web_lookup or _web_lookup_tool
-    self.text_typer = text_typer or (lambda text: _type_dictated_text(text, _run_quiet))
+    self.text_typer = text_typer
     self.active_window_fn = active_window_fn or _active_window_info
     self.focus_waiter = focus_waiter or _wait_for_app_focus
     self.allow_desktop_actions = allow_desktop_actions
@@ -1298,9 +1355,9 @@ class LocalModelBrain:
               all_silent_ok = False
             else:
               ready_to_type = True
+              address = None
               if pending_focus is not None:
                 waited_app, prev_addr = pending_focus
-                pending_focus = None
                 focused = (
                   self.focus_waiter(waited_app, prev_addr, cancel_check=cancel_check)
                   if self.focus_waiter is _wait_for_app_focus
@@ -1308,15 +1365,27 @@ class LocalModelBrain:
                 )
                 if cancel_check and cancel_check():
                   return
-                if not focused:
+                if isinstance(focused, str):
+                  address = focused
+                elif focused:
+                  ok, active_address, _, _ = self.active_window_fn()
+                  address = active_address if ok else None
+                if not address:
                   open_app_failed = True
                   ready_to_type = False
-                  result = f"error: timed out waiting for {waited_app} to take focus before typing"
+                  result = f"error: couldn't verify the {waited_app} window before typing"
                   all_silent_ok = False
               if ready_to_type:
                 if cancel_check and cancel_check():
                   return
-                result = "exit=0" if self.text_typer(text_to_type) else "error: could not type into the focused window"
+                if self.text_typer and address is not None:
+                  ok, active_address, _, _ = self.active_window_fn()
+                  typed = ok and active_address == address and self.text_typer(text_to_type)
+                elif self.text_typer:
+                  typed = self.text_typer(text_to_type)
+                else:
+                  typed = _type_dictated_text(text_to_type, _run_quiet, address, cancel_check)
+                result = "exit=0" if typed else "error: could not type into the requested window"
         elif fn_name == "see_screen":
           if not self.allow_desktop_actions:
             result = "blocked: screen capture is disabled for remote speech transcripts."
@@ -1688,15 +1757,97 @@ def _is_high_risk_tool(tool_name: str, args: dict) -> bool:
   return False
 
 
+_DICTATION_CLIPBOARD_LOCK = threading.Lock()
+_dictation_clipboard_offer: subprocess.Popen | None = None
+
+
+def _paste_into_window(
+  text: str, address: str, runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
+  cancel_check: Callable[[], bool] | None,
+) -> bool:
+  global _dictation_clipboard_offer
+  runtime = os.environ.get("XDG_RUNTIME_DIR")
+  if not runtime or not re.fullmatch(r"0x[0-9a-fA-F]+", address):
+    return False
+  # Keep the sensitive clipboard offer alive only for this attempt. Clipboard
+  # observers can consume --paste-once before the intended window receives it.
+  # Split the shortcut into down and up events like Omarchy's universal paste.
+  paste = (
+    'function() local window = hl.get_active_window(); '
+    f'if not window or window.address ~= "{address}" then error("dictation window lost focus") end; '
+    'local mods = "CTRL"; for _, tag in ipairs(window.tags or {}) do '
+    'if tag == "terminal" or tag == "terminal*" then mods = "CTRL SHIFT"; break end end; '
+    'local chord = { window = "address:" .. window.address, mods = mods, key = "V", state = "down" }; '
+    'hl.dispatch(hl.dsp.send_key_state(chord)); '
+    'hl.timer(function() chord.state = "up"; hl.dispatch(hl.dsp.send_key_state(chord)) end, '
+    '{ timeout = 50, type = "oneshot" }) end'
+  )
+  wait_deadline = time.monotonic() + 2.5
+  while not _DICTATION_CLIPBOARD_LOCK.acquire(timeout=0.05):
+    if time.monotonic() >= wait_deadline or (cancel_check and cancel_check()):
+      return False
+  offer = None
+  sent = False
+  try:
+    # Consecutive pastes keep their selections alive for the intended recipient.
+    while _dictation_clipboard_offer is not None and _dictation_clipboard_offer.poll() is None:
+      if time.monotonic() >= wait_deadline or (cancel_check and cancel_check()):
+        return False
+      time.sleep(0.02)
+    if cancel_check and cancel_check():
+      return False
+    ok, active_address, _, _ = _active_window_info(runner=runner)
+    if not ok or active_address != address:
+      return False
+    offer = subprocess.Popen(
+      ["timeout", "--foreground", "--kill-after=0.2s", "2s", "wl-copy", "--foreground", "--sensitive", "--type", "text/plain"],
+      stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+      encoding="utf-8", env={**os.environ, "TMPDIR": runtime},
+    )
+    _dictation_clipboard_offer = offer
+    with offer.stdin as source:
+      source.write(text)
+    deadline = time.monotonic() + 0.5
+    while offer.poll() is None and time.monotonic() < deadline and not (cancel_check and cancel_check()):
+      current = runner(["wl-paste", "--no-newline", "--type", "text/plain"])
+      if current.returncode == 0 and current.stdout == text:
+        if cancel_check and cancel_check():
+          return False
+        sent = _hypr_ok(runner(["hyprctl", "dispatch", paste]))
+        return sent
+      time.sleep(0.02)
+    return False
+  except (OSError, UnicodeError):
+    return False
+  finally:
+    try:
+      if offer is not None and not sent and offer.poll() is None:
+        offer.terminate()
+        offer.wait(timeout=0.5)
+    except (OSError, subprocess.TimeoutExpired):
+      pass
+    finally:
+      _DICTATION_CLIPBOARD_LOCK.release()
+    if offer is not None and offer.poll() is None:
+      try:
+        threading.Thread(target=offer.wait, daemon=True).start()
+      except RuntimeError:
+        pass
+
+
 def _type_dictated_text(
   text: str,
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
+  address: str | None = None,
+  cancel_check: Callable[[], bool] | None = None,
 ) -> bool:
   """Type literal dictated text into the focused Wayland window via wtype, falling back to universal paste."""
   # Strip control characters (including CR/LF) so dictated text can never execute a shell command in a terminal!
   cleaned = _CONTROL_CHARS_RE.sub(" ", text or "").strip()
   if not cleaned:
     return False
+  if address is not None:
+    return _paste_into_window(cleaned, address, runner, cancel_check)
   proc = runner(["wtype", "--", cleaned])
   if proc.returncode == 0:
     return True
