@@ -128,6 +128,7 @@ from omarchy_voice.engine import (
   load_effect_preference,
   load_voice_preference,
   normalize_voice_name,
+  run_say,
   save_effect_preference,
   save_voice_preference,
   synthesize_speech,
@@ -1056,6 +1057,16 @@ try:
   assert "custom_clone" in list_voice_plugins()
   pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
   assert sr_plug == 24000 and pcm_plug == b"\0" * 14400 + b"\0\x01"
+  assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (b"", 24000)
+  with patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
+       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as find_model:
+    try:
+      run_say("こんにちは", voice="custom_clone", language="ja")
+    except RuntimeError:
+      find_model.assert_called_once_with("ja")
+    else:
+      raise AssertionError("verbatim Japanese speech fell back to an English plugin")
+  plug.with_name("custom_clone.languages").write_text("en ja\n", encoding="utf-8")
   assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (pcm_plug, sr_plug)
   # Installed plugin matching a built-in alias name stays selectable instead of rewriting to preset
   alias_plug = vdir / "female"

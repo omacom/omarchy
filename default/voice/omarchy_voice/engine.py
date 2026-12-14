@@ -406,6 +406,17 @@ def find_voice_plugin(voice: str) -> Path | None:
   return None
 
 
+def voice_plugin_speaks(plugin: Path, language: str) -> bool:
+  try:
+    declared = plugin.with_name(plugin.name + ".languages").read_text(encoding="utf-8")
+  except FileNotFoundError:
+    return language_matches(("en",), language or "en")
+  except (OSError, UnicodeError):
+    return False
+  languages = tuple(filter(None, map(language_code, declared.split())))
+  return language_matches(languages, language or "en")
+
+
 def list_voice_plugins() -> list[str]:
   plugins: list[str] = []
   pdir = voice_plugins_dir()
@@ -475,7 +486,11 @@ def synthesize_speech(
   if not cleaned:
     return b"", 24000
   plugin = find_voice_plugin(voice)
+  if plugin is not None and not voice_plugin_speaks(plugin, language):
+    voice, plugin = DEFAULT_VOICE, None
   if plugin is None:
+    if client is None:
+      return b"", 24000
     kwargs = {"language": language} if language else {}
     pcm, rate = client.synthesize(cleaned, voice=voice, speed=speed, **kwargs)
     if not isinstance(rate, int) or rate <= 0 or len(pcm) % 2:
@@ -1375,7 +1390,8 @@ class VoiceEngine:
     language: str | None = None,
   ) -> None:
     language = language or self.language
-    speaks = find_voice_plugin(self.voice) is not None or language_matches(
+    plugin = find_voice_plugin(self.voice)
+    speaks = (plugin is not None and voice_plugin_speaks(plugin, language)) or language_matches(
       getattr(self.client, "tts_languages", ("en",)), language,
     )
     self.overlay.update(text_reply=not speaks)
@@ -1884,7 +1900,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
   return 0
 
 
-def run_say(text: str, voice: str = "") -> int:
+def run_say(text: str, voice: str = "", language: str = "") -> int:
   chosen_voice = normalize_voice_name(voice) if voice else load_voice_preference()
   chunker = SpokenProseChunker()
   clauses = chunker.feed(text) + chunker.flush()
@@ -1892,20 +1908,25 @@ def run_say(text: str, voice: str = "") -> int:
     return 0
 
   player = AudioPlayer()
-  if find_voice_plugin(chosen_voice) is not None:
-    language = voice_language()
+  plugin = find_voice_plugin(chosen_voice)
+  language = language or voice_language()
+  if plugin is not None and voice_plugin_speaks(plugin, language):
     for clause in clauses:
       pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
       if pcm and not player.play_pcm_s16(pcm, sr):
         break
     return 0
 
-  language, selected = _session_voice()
+  session_locale, selected = _session_voice()
+  if session_locale != language:
+    selected = discover_voice_model(language)
   endpoint = ensure_voice_model_running(language, selected)
   with ModelHold(endpoint):
     client = VoiceAPIClient(endpoint)
     try:
       client.connect()
+      if not language_matches(client.tts_languages, language):
+        raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
       for clause in clauses:
         pcm, sr = synthesize_speech(client, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
         if pcm and not player.play_pcm_s16(pcm, sr):

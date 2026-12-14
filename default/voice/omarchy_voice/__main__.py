@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
   p_run.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
 
   p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man, server voice, or custom plugin)")
-  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>")
+  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>. To use a plugin outside English, list its language codes in <name>.languages beside it.")
   p_voice.add_argument("--list", action="store_true", dest="list_all", help="List available built-in, custom plugin, and active server voices")
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
 
@@ -111,7 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Voice set to: {chosen}")
     if args.preview:
       try:
-        run_say(voice_phrase(session_language(), "voice.voiceSample", chosen), voice=chosen)
+        locale = session_language()
+        run_say(voice_phrase(locale, "voice.voiceSample", chosen), voice=chosen, language=locale)
       except Exception:
         pass
     return 0
