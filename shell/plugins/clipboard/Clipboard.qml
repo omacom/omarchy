@@ -281,8 +281,7 @@ Item {
 
   function rebuildDisplay(preserveScroll) {
     var savedY = resultList.contentY
-    var query = root.activeFilterText !== undefined ? root.activeFilterText : root.filterText
-    var rows = ClipboardHistory.displayRows(root.history, query, 50, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
+    var rows = ClipboardHistory.displayRows(root.history, root.activeFilterText, 50, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
 
     displayModel.clear()
     for (var i = 0; i < rows.length; i++) {

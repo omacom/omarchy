@@ -135,7 +135,7 @@ Item {
   }
 
   function rebuild() {
-    var query = root.activeFilterText !== undefined ? root.activeFilterText : root.filterText
+    var query = root.activeFilterText
     root.appsStale = false
     root.appsFiltered = query !== ""
     var rows = root.appLibrary ? root.appLibrary.sortedEntries(query) : []
