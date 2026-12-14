@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+from functools import partial
 import io
 import json
 import os
@@ -30,6 +31,7 @@ from .audio import (
   soft_preamp_pcm,
 )
 from .brain import (
+  LocalModelBrain,
   SpokenProseChunker,
   _resolve_default_agent_id,
   discover_local_model,
@@ -39,9 +41,11 @@ from .brain import (
 from .client import (
   ModelHold,
   VoiceAPIClient,
+  VoiceServerBusy,
   discover_voice_model,
   ensure_voice_model_running,
 )
+from .preview import PreviewSpeechClient, VoiceTurnPreview
 
 SAMPLE_RATE = 16000
 FRAME_MS = 32
@@ -49,6 +53,7 @@ FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000
 VAD_THRESHOLD = 0.50
 MIN_SPEECH_FRAMES = 3
 MIN_SILENCE_SECS = 0.55
+PREVIEW_SILENCE_FRAMES = 7
 MAX_SILENCE_SECS = 1.35
 BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
@@ -720,6 +725,7 @@ class VoiceEngine:
     self._last_spoken_text = ""
     self._last_spoken_at = 0.0
     self._turn_thread: threading.Thread | None = None
+    self._preview_worker: VoiceTurnPreview | None = None
     self._bg_lock = threading.Lock()
     self._bg_seq = 0
     self._bg_cancels: dict[int, threading.Event] = {}
@@ -894,8 +900,42 @@ class VoiceEngine:
     if t is not None and t.is_alive():
       t.join(timeout=timeout)
 
-  def _start_turn(self, pcm_bytes: bytes) -> None:
-    self._spawn_turn(self._run_turn, (pcm_bytes,), wait_timeout=0.8)
+  def _start_turn(self, pcm_bytes: bytes, prepared: VoiceTurnPreview | None = None) -> None:
+    target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
+    self._spawn_turn(target, (pcm_bytes,), wait_timeout=0.8)
+
+  def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
+    endpoint = getattr(self.client, "endpoint", None)
+    if not isinstance(self.brain, LocalModelBrain) or not self.brain.allow_preview:
+      return None
+    if endpoint is None or endpoint.remote or not self.client.has_turn:
+      return None
+    if self._preview_worker is not None and self._preview_worker.busy:
+      return None
+    voice = self.voice
+    history = [message.copy() for message in self.history]
+
+    def prepare_pcm() -> bytes | None:
+      if self._stop_event.is_set() or is_session_locked() or find_voice_plugin(voice) is not None:
+        return None
+      return normalize_utterance_pcm(pcm) if self.mic_preamp_gain > 1.0 else pcm
+
+    def accept_text(text: str) -> bool:
+      if _is_session_stop_phrase(text) or _VOICE_SWITCH_RE.match(text):
+        return False
+      if self.reflex_fn is try_local_reflex and try_local_reflex(text, history=history, match_only=True) is not None:
+        return False
+      if self.once:
+        return True
+      since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
+      return not (_is_self_echo(text, self._last_spoken_text, since_spoken)
+                  or _is_ack_loop(text, self._last_spoken_text, since_spoken))
+
+    self._preview_worker = VoiceTurnPreview(
+      self.brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
+      voice, DEFAULT_SPEED, accept_text,
+    )
+    return self._preview_worker
 
   def _is_current_turn(self, turn_id: int, turn_cancel: threading.Event) -> bool:
     if turn_cancel.is_set() or self._stop_event.is_set():
@@ -903,7 +943,10 @@ class VoiceEngine:
     with self._turn_lock:
       return self._active_turn_id == turn_id
 
-  def _run_turn(self, pcm_bytes: bytes, turn_id: int, turn_cancel: threading.Event) -> None:
+  def _run_turn(
+    self, pcm_bytes: bytes, turn_id: int, turn_cancel: threading.Event,
+    prepared: VoiceTurnPreview | None = None,
+  ) -> None:
     self._thinking_event.set()
     try:
       if not self._is_current_turn(turn_id, turn_cancel):
@@ -915,7 +958,18 @@ class VoiceEngine:
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
       stt_pcm = normalize_utterance_pcm(pcm_bytes) if self.mic_preamp_gain > 1.0 else pcm_bytes
       t_stt = time.monotonic()
-      user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
+      preview = prepared or self._preview_worker
+      while True:
+        try:
+          user_text = self.client.transcribe(stt_pcm, sample_rate=SAMPLE_RATE).strip()
+          break
+        except VoiceServerBusy:
+          if preview is None or time.monotonic() - t_stt >= 30.0:
+            raise
+          # A disconnected preview can still occupy a slot until inference returns.
+          preview.cancel()
+          if turn_cancel.wait(0.05) or not self._is_current_turn(turn_id, turn_cancel):
+            return
       stt_ms = round((time.monotonic() - t_stt) * 1000.0, 1)
       dur_s = round(len(pcm_bytes) / (SAMPLE_RATE * 2), 2)
       _vlog(
@@ -962,6 +1016,8 @@ class VoiceEngine:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if reflex_reply is not None:
+        if prepared is not None:
+          prepared.cancel()
         with self._turn_lock:
           self._last_incomplete_stream = None
         _vlog("reply", source="reflex", text=reflex_reply)
@@ -1028,11 +1084,13 @@ class VoiceEngine:
         else:
           filler_delay = LOCAL_FILLER_DELAY_SECS
 
-      self._speak_brain_turn(user_text, turn_id, turn_cancel, filler_delay=filler_delay)
+      self._speak_brain_turn(user_text, turn_id, turn_cancel, filler_delay=filler_delay, prepared=prepared)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
     finally:
+      if prepared is not None:
+        prepared.cancel()
       self._finish_turn(turn_id, turn_cancel)
 
   def _next_filler(self) -> str:
@@ -1046,6 +1104,7 @@ class VoiceEngine:
     turn_id: int,
     turn_cancel: threading.Event,
     filler_delay: float | None = None,
+    prepared: VoiceTurnPreview | None = None,
   ) -> None:
     filler_cb_holder: list[Callable[[str], None]] = []
 
@@ -1056,9 +1115,12 @@ class VoiceEngine:
     def _stream_factory(on_filler: Callable[[str], None]) -> Iterable[str]:
       filler_cb_holder.append(on_filler)
       cancel_fn = lambda: not self._is_current_turn(turn_id, turn_cancel)
-      return self.brain.stream_reply(user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler)
+      kwargs = {"prepared": prepared} if prepared is not None else {}
+      return self.brain.stream_reply(
+        user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler, **kwargs
+      )
 
-    self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay)
+    self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay, prepared=prepared)
 
   def _speak_stream(
     self,
@@ -1068,6 +1130,7 @@ class VoiceEngine:
     turn_cancel: threading.Event,
     filler_delay: float | None = None,
     record_history: bool = True,
+    prepared: VoiceTurnPreview | None = None,
   ) -> None:
     clause_queue: queue.Queue[tuple[str, bool] | None] = queue.Queue(maxsize=8)
     spoken_parts: list[str] = []
@@ -1081,6 +1144,8 @@ class VoiceEngine:
 
     def cancelled() -> bool:
       return worker_done.is_set() or not self._is_current_turn(turn_id, turn_cancel)
+
+    speech_client = self.client if prepared is None else PreviewSpeechClient(self.client, prepared, cancelled)
 
     def emit_filler(phrase: str) -> None:
       nonlocal filler_sent
@@ -1109,7 +1174,8 @@ class VoiceEngine:
             break
           clause, is_filler = item
           pcm, sr = synthesize_speech(
-            self.client, clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled
+            self.client if is_filler else speech_client,
+            clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled,
           )
           if not pcm or cancelled():
             continue
@@ -1248,6 +1314,7 @@ class VoiceEngine:
     pre_roll: list[bytes] = []
     silence_frames = 0
     smart_turn_incomplete = False
+    prepared: VoiceTurnPreview | None = None
     barge_in_frames = 0
     was_gated = False
     was_active_turn = False
@@ -1281,6 +1348,9 @@ class VoiceEngine:
             speech_buf.clear()
             pre_roll.clear()
             silence_frames = 0
+            if prepared is not None:
+              prepared.cancel()
+              prepared = None
             self.client.reset_vad()
           last_activity = now
           continue
@@ -1343,6 +1413,9 @@ class VoiceEngine:
           self.client.reset_vad()
 
         if is_speech:
+          if prepared is not None:
+            prepared.cancel()
+            prepared = None
           last_activity = time.monotonic()
           if not in_speech:
             in_speech = True
@@ -1369,6 +1442,10 @@ class VoiceEngine:
         elif in_speech:
           speech_buf.extend(frame)
           silence_frames += 1
+          # Start private work while the normal endpoint is still gathering silence.
+          if silence_frames == PREVIEW_SILENCE_FRAMES < min_silence_frames and speech_frames >= MIN_SPEECH_FRAMES:
+            preview_pcm = bytes(speech_buf) + bytes(FRAME_SAMPLES * 2 * (min_silence_frames - silence_frames))
+            prepared = self._start_preview(preview_pcm)
           turn_complete = False
           if silence_frames >= min_silence_frames and getattr(self.client, "has_turn", False):
             # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
@@ -1398,7 +1475,11 @@ class VoiceEngine:
             self.client.reset_vad()
             last_activity = time.monotonic()
             if had_enough_speech:
-              self._start_turn(utterance)
+              if prepared is None:
+                self._start_turn(utterance)
+              else:
+                self._start_turn(utterance, prepared)
+                prepared = None
               if self.once:
                 self._wait_active_turn(timeout=120.0)
                 break
@@ -1427,6 +1508,8 @@ class VoiceEngine:
           if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
             break
     finally:
+      if prepared is not None:
+        prepared.cancel()
       self.cancel_bg_tasks()
       self._cancel_active_turn()
       if self._stop_event.is_set() and hasattr(self.client, "abort_all"):
