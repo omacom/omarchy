@@ -86,6 +86,8 @@ The **Tailscale** panel connects and disconnects your tailnet (the private netwo
 
 It also browses your machines. With one selected, `s` sends files to it over Taildrop, Tailscale's file transfer, which is the fastest way to move a file to your phone or another laptop. `c` copies the machine's IP, `n` its name, and `d` its full DNS name. There's a send button on each machine row too, if you'd rather click. The same thing from the terminal is `omarchy tailscale send <machine> [file...]`. See [networking](36-networking.md) for more.
 
+The machine list shows online machines by default. Turn on **Show offline peers** or press `o` to include offline machines; the panel remembers your choice. You can copy an offline machine's details, but sending files requires an online machine.
+
 The **Dropbox** panel handles login, shows how much storage you've used, and lists recently synced files.
 
 Removing either service takes its widget back off the top bar.
