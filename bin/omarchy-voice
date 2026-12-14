@@ -115,11 +115,28 @@ start_session() {
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
-  if ! run_py doctor --json >/dev/null 2>&1; then
+  local doctor_json missing body terminal=0
+  if ! doctor_json=$(run_py doctor --json 2>/dev/null); then
+    missing=$(jq -er '
+      if .voice_model == null then "model"
+      elif .brain_ready != true then "brain"
+      else "audio"
+      end
+    ' <<<"$doctor_json" 2>/dev/null) || missing=model
     if [[ -t 0 && -t 1 ]]; then
-      echo "No voice model is set up yet. Run: omarchy models use best voice" >&2
+      terminal=1
+      # Without a language file, omarchy-i18n uses the English catalog.
+      local -x OMARCHY_LANGUAGE_FILE=/dev/null
+    fi
+    case "$missing" in
+    brain) body=$(omarchy-i18n voice.brainMissingBody) ;;
+    audio) body=$(omarchy-i18n voice.audioMissingBody) ;;
+    *) body=$(omarchy-i18n voice.modelMissingBody) ;;
+    esac
+    if (( terminal )); then
+      printf '%s\n' "$body" >&2
     else
-      omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.modelMissingBody)" >/dev/null 2>&1 || true
+      omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$body" >/dev/null 2>&1 || true
     fi
     return 1
   fi
