@@ -168,8 +168,9 @@ class Tab:
         target = next(t for t in pages(conn) if t["targetId"] == created)
     # A tab a page opened after the last command returned becomes current now, as it would have then.
     self.followed = None
-    opened = conn.call("omarchy.opened", {})["opened"] if implicit else []
-    if opened:
+    # Choosing a tab by name sets aside any the page opened meanwhile; they stay listed in tabs.
+    opened = conn.call("omarchy.opened", {})["opened"]
+    if opened and implicit:
       newest = next((t for t in pages(conn) if t["targetId"] == opened[-1]), None)
       if newest:
         target = self.followed = newest

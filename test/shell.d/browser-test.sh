@@ -421,6 +421,14 @@ assert run("controls")["url"] == "about:blank#late"
 assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank#late"
 run("close")
 assert run("controls")["title"] == "Shop"
+# Choosing a tab sets aside a tab the page opened meanwhile, so the next command stays where the agent chose.
+browser.run("press", ["Later elsewhere", "--json"])
+time.sleep(1.2)
+run("tab", "1")
+assert run("read")["title"] == "Shop", "the late tab should not take over after the agent chose a tab"
+late = [t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late"]
+assert late, "the late tab stays open, only set aside"
+run("close", str(late[0]))
 
 # A name matches control names, never a field's value.
 try:
