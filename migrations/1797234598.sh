@@ -18,38 +18,25 @@ if [[ ! -f $src ]] || ! cmp -s "$src" "$dst"; then
   exit 0
 fi
 
-# If an administrator overrode intel_lpmd.service with a custom config file,
-# conservatively leave the hook in place without blocking later migrations.
-exec_start=$(systemctl show -p ExecStart --value intel_lpmd.service 2>/dev/null || true)
-if [[ $exec_start == *" -c"* || $exec_start == *" --config-file"* ]]; then
-  exit 0
-fi
-
-# Check TDP-specific XML overrides before the version gate when readable so a
-# pinned package with a custom TDP override never blocks later migrations.
-config_dir=/etc/intel_lpmd
-if [[ -d $config_dir && -r $config_dir && -x $config_dir ]]; then
-  compgen -G "$config_dir/intel_lpmd_config_F6_M189_T*.xml" >/dev/null && exit 0
-fi
-
-# Defer until the updated intel-lpmd package (Lunar Lake Mode=-1,
-# omacom/omarchy-pkgs#5662) is installed.
 pkg_installed=0
+pkg_ver=""
 if omarchy-pkg-present intel-lpmd; then
   pkg_installed=1
   pkg_ver=$(pacman -Q intel-lpmd | awk '{print $2}')
-  if (( $(vercmp "$pkg_ver" 0.1.1.r0.gb35a559-1) < 0 )); then
-    echo "Waiting for intel-lpmd 0.1.1.r0.gb35a559-1 (Lunar Lake Mode=-1) before removing wake-boost hook" >&2
-    exit 75
+  exec_start=$(systemctl show -p ExecStart --value intel_lpmd.service)
+  if [[ $exec_start == *" -c"* || $exec_start == *" --config-file"* ]]; then
+    exit 0
   fi
 fi
 
-# Perform privileged config inspection, reload, and removal in one elevated
-# call so authentication failures leave the migration pending instead of
-# looking like missing config files.
-sudo bash -euo pipefail -s -- "$dst" "$pkg_installed" <<'ROOT'
+# Perform privileged config inspection, version gating, reload, and removal in
+# one elevated call so authentication or inspection failures leave the
+# migration pending, while custom TDP overrides preserve the hook without
+# blocking later migrations.
+sudo bash -euo pipefail -s -- "$dst" "$pkg_installed" "$pkg_ver" <<'ROOT'
 dst=$1
 pkg_installed=$2
+pkg_ver=$3
 config_dir=/etc/intel_lpmd
 config="$config_dir/intel_lpmd_config_F6_M189.xml"
 restart_marker=/run/omarchy/lpmd-lnl-restart-pending
@@ -59,6 +46,11 @@ if [[ -d $config_dir ]] && compgen -G "$config_dir/intel_lpmd_config_F6_M189_T*.
 fi
 
 if (( pkg_installed )); then
+  if (( $(vercmp "$pkg_ver" 0.1.1.r0.gb35a559-1) < 0 )); then
+    echo "Waiting for intel-lpmd 0.1.1.r0.gb35a559-1 (Lunar Lake Mode=-1) before removing wake-boost hook" >&2
+    exit 75
+  fi
+
   [[ -f $config ]] || exit 0
   lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config" 2>/dev/null || true)
   [[ $lnl_mode == "-1" ]] || exit 0
