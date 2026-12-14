@@ -199,19 +199,21 @@ The Omarchy shell (bar, notifications, plugins, idle) is configured in
 
 ### Edit User Config Directly
 
-For simple changes, edit the live path in `~/.config/`. Before editing an existing config, record the file's identity and make a copy in a private, timestamped directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. If the backup fails, stop before editing.
+For simple changes, edit the live path in `~/.config/`. If the config is a symlink to a regular file, write through the link and keep it in place. Before editing an existing config, record its device and inode and make a copy in a private, timestamped directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. If the backup fails, stop before editing.
 
 ```bash
 # 1. Read and back up the current config
 config="$HOME/.config/hypr/bindings.lua"
 backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
 [[ -f $config ]] &&
-  cat -- "$config" &&
+  original_id=$(stat -Lc '%d:%i' -- "$config") &&
   mkdir -p -- "$backup_root" &&
   backup_dir=$(mktemp -d -- "$backup_root/$(date +%Y%m%d-%H%M%S).XXXXXX") &&
-  cp -- "$config" "$backup_dir/bindings.lua"
+  backup="$backup_dir/bindings.lua" &&
+  cp -- "$config" "$backup" &&
+  cat -- "$backup"
 
-# 2. Edit the live config path
+# 2. Edit the live config path after confirming it still has the same identity and contents as when backed up
 
 # 3. Apply changes
 # - Hyprland: auto-reloads on save, but MUST validate with `hyprctl reload` and `hyprctl configerrors`
@@ -220,7 +222,13 @@ backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
 # - Terminals: apply with `omarchy restart terminal` (reloads running terminals; foot picks changes up in new windows)
 ```
 
-After editing the backed-up file, give the user the exact copy command with the actual paths, guarded by the file's post-edit identity and checksum. Restore only when requested. If the live path or the contents have changed, show what the restore would replace and ask before proceeding.
+After applying the edit, record `edited_id` with `stat -Lc '%d:%i' -- "$config"` and `edited_checksum` with `sha256sum < "$config"`. Give the user the following restore command with the actual paths and recorded values filled in so it can run in a new shell. Restore only when requested. If the guard fails, show what the restore would replace and ask before proceeding.
+
+```bash
+[[ -f $config && $(stat -Lc '%d:%i' -- "$config") == "$edited_id" &&
+  $(sha256sum < "$config") == "$edited_checksum" ]] &&
+  cp -- "$backup" "$config"
+```
 
 ### Reset to Defaults -- ALWAYS SEEK USER CONFIRMATION BEFORE RUNNING
 
