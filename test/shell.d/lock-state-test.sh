@@ -307,4 +307,138 @@ lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
 
+// Exercise the real session-lock retry helpers when WlSessionLock silently
+// refuses locked = true during a modeset without emitting lockStateChanged.
+const retryDelaysMatch = serviceQml.match(/readonly property var sessionLockRetryDelaysMs:\s*(\[[^\]]+\])/)
+assert(retryDelaysMatch !== null, 'Service.qml declares bounded sessionLockRetryDelaysMs')
+const stopRetryFn = serviceQml.match(/function stopSessionLockRetry\(\) \{[\s\S]*?\n  \}/)
+const scheduleRetryFn = serviceQml.match(/function scheduleSessionLockRetry\(\) \{[\s\S]*?\n  \}/)
+const queueLockFn = serviceQml.match(/function queueSessionLock\(\) \{[\s\S]*?\n  \}/)
+const requestLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)
+const finishUnlockFn = serviceQml.match(/function finishUnlock\(\) \{[\s\S]*?\n  \}/)
+const screensConnBlock = serviceQml.match(/Connections \{\s*target: Quickshell[\s\S]*?\n  \}/)
+const onScreensChangedFn = screensConnBlock && screensConnBlock[0].match(/function onScreensChanged\(\) \{[\s\S]*?\n    \}/)
+assert(
+  stopRetryFn && scheduleRetryFn && queueLockFn && requestLockFn && finishUnlockFn && onScreensChangedFn,
+  'Service.qml exposes session-lock retry lifecycle functions'
+)
+
+function makeTimer(onTriggered) {
+  return {
+    interval: 0,
+    running: false,
+    start() { this.running = true },
+    restart() { this.running = true },
+    stop() { this.running = false },
+    fire() {
+      if (!this.running) return
+      this.running = false
+      onTriggered()
+    }
+  }
+}
+
+function makeRetryHarness(refuseRemaining) {
+  let lockedVal = false
+  let refuse = refuseRemaining
+  const events = []
+  const delays = []
+  let screens = 1
+  const ctx = {
+    lockRequested: true,
+    pendingSessionLock: false,
+    knownScreenCount: 1,
+    sessionLockRetryDelaysMs: JSON.parse(retryDelaysMatch[1]),
+    sessionLockRetryAttempts: 0,
+    lastEvent: '',
+    lockAttempts: 0,
+    sessionLock: {
+      secure: false,
+      get locked() { return lockedVal },
+      set locked(v) {
+        if (!v) { lockedVal = false; return }
+        ctx.lockAttempts += 1
+        if (refuse > 0) { refuse -= 1; return }
+        lockedVal = true
+      }
+    },
+    setRefuse(n) { refuse = n },
+    setScreens(n) { screens = n },
+    realScreenCount() { return screens },
+    hasRealScreen() { return screens > 0 },
+    currentlyLocked() { return this.lockRequested || this.sessionLock.locked || this.sessionLock.secure },
+    logEvent(e) { ctx.lastEvent = e; events.push(e) },
+    resetAuthenticationState() {},
+    syncSessionLocked() {},
+    runWake() {},
+    resumeFingerprint() {},
+    armBlankTimer() {},
+    checkStrandedLock() {},
+    idleBlankTimer: makeTimer(() => {}),
+    sessionLockStabilizeTimer: makeTimer(() => {}),
+    pendingSessionLockTimer: makeTimer(() => {}),
+    strandedLockRetryTimer: { rearm() {} },
+    events,
+    delays
+  }
+  ctx.sessionLockRetryTimer = makeTimer(() => ctx.requestSessionLock())
+  const origRestart = ctx.sessionLockRetryTimer.restart.bind(ctx.sessionLockRetryTimer)
+  ctx.sessionLockRetryTimer.restart = function() {
+    delays.push(this.interval)
+    origRestart()
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(
+    [stopRetryFn[0], scheduleRetryFn[0], queueLockFn[0], requestLockFn[0], finishUnlockFn[0], onScreensChangedFn[0]].join('\n'),
+    ctx
+  )
+  return ctx
+}
+
+// Transient refusal retries with 50, 150, 400 ms backoff and stops once locked.
+let h = makeRetryHarness(3)
+h.requestSessionLock()
+assertEqual(h.sessionLock.locked, false, 'first refused lock leaves sessionLock.locked false')
+assertEqual(h.pendingSessionLock, true, 'refused lock keeps pendingSessionLock armed')
+assertEqual(h.sessionLockRetryTimer.running, true, 'refused lock arms retry timer')
+while (h.sessionLockRetryTimer.running) h.sessionLockRetryTimer.fire()
+assertEqual(h.sessionLock.locked, true, 'session lock succeeds after transient refusals clear')
+assertEqual(h.lockAttempts, 4, '1 initial attempt plus 3 retries acquire the lock')
+assertDeepEqual(h.delays, [50, 150, 400], 'retry backoff starts at 50, 150, 400 ms')
+assertEqual(h.sessionLockRetryAttempts, 0, 'retry counter resets once lock sticks')
+assertEqual(h.pendingSessionLock, false, 'pendingSessionLock clears once lock sticks')
+
+// Unlocking mid-retry cancels retries immediately.
+h = makeRetryHarness(10)
+h.requestSessionLock()
+assertEqual(h.sessionLockRetryTimer.running, true, 'retry armed before unlock')
+h.finishUnlock()
+assertEqual(h.lockRequested, false, 'finishUnlock clears lockRequested')
+assertEqual(h.pendingSessionLock, false, 'finishUnlock clears pendingSessionLock')
+assertEqual(h.sessionLockRetryTimer.running, false, 'finishUnlock stops retry timer')
+assertEqual(h.sessionLockRetryAttempts, 0, 'finishUnlock resets retry counter')
+
+// Persistent refusal stops after the bounded budget, and a new screen re-arms it.
+h = makeRetryHarness(99)
+h.requestSessionLock()
+while (h.sessionLockRetryTimer.running) h.sessionLockRetryTimer.fire()
+assertEqual(h.lockAttempts, 11, '1 initial attempt plus 10 bounded retries')
+assertEqual(h.pendingSessionLock, false, 'pendingSessionLock clears on retry exhaustion')
+assertEqual(h.lastEvent, 'lock-retry-exhausted: attempts=10', 'exhaustion logs retry count')
+h.setRefuse(0)
+h.setScreens(2)
+h.onScreensChanged()
+assertEqual(h.sessionLock.locked, true, 'a newly arrived output re-arms and acquires the lock')
+assertEqual(h.sessionLockRetryAttempts, 0, 'retry counter resets after screen-arrival acquisition')
+
+// Losing all screens mid-retry pauses the retry timer and falls back to pendingSessionLockTimer.
+h = makeRetryHarness(5)
+h.requestSessionLock()
+assertEqual(h.sessionLockRetryTimer.running, true, 'retry armed before screens vanish')
+h.setScreens(0)
+h.requestSessionLock()
+assertEqual(h.sessionLockRetryTimer.running, false, 'losing all screens stops retry timer')
+assertEqual(h.pendingSessionLockTimer.running, true, 'losing all screens arms pendingSessionLockTimer')
+assertEqual(h.lastEvent, 'lock-pending: no-real-screen', 'losing all screens logs no-real-screen')
+
 JS

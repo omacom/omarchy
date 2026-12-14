@@ -62,6 +62,10 @@ Item {
   readonly property bool videoBackground: Util.isVideoPath(backgroundPath)
   property bool strandedLock: false
   property bool strandedLockResolved: false
+  // Bounded backoff when the compositor transiently refuses ext-session-lock
+  // during a modeset or output change without emitting lockStateChanged.
+  readonly property var sessionLockRetryDelaysMs: [50, 150, 400, 400, 400, 400, 400, 400, 400, 400]
+  property int sessionLockRetryAttempts: 0
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
@@ -98,7 +102,32 @@ Item {
     return realScreenCount() > 0
   }
 
+  function stopSessionLockRetry() {
+    sessionLockRetryTimer.stop()
+    sessionLockRetryAttempts = 0
+  }
+
+  function scheduleSessionLockRetry() {
+    if (!lockRequested || sessionLock.locked || sessionLock.secure) {
+      stopSessionLockRetry()
+      return
+    }
+    if (sessionLockRetryAttempts >= sessionLockRetryDelaysMs.length) {
+      pendingSessionLock = false
+      sessionLockRetryTimer.stop()
+      logEvent("lock-retry-exhausted: attempts=" + sessionLockRetryAttempts)
+      return
+    }
+    var delay = sessionLockRetryDelaysMs[sessionLockRetryAttempts]
+    sessionLockRetryAttempts += 1
+    pendingSessionLock = true
+    logEvent("lock-retry: attempt=" + sessionLockRetryAttempts + " delay=" + delay)
+    sessionLockRetryTimer.interval = delay
+    sessionLockRetryTimer.restart()
+  }
+
   function queueSessionLock() {
+    stopSessionLockRetry()
     pendingSessionLock = true
     if (!sessionLockStabilizeTimer.running) logEvent("lock-pending: screen-stabilizing")
     sessionLockStabilizeTimer.restart()
@@ -106,10 +135,14 @@ Item {
   }
 
   function requestSessionLock() {
-    if (!lockRequested || sessionLock.locked || sessionLock.secure) return
+    if (!lockRequested || sessionLock.locked || sessionLock.secure) {
+      stopSessionLockRetry()
+      return
+    }
     if (sessionLockStabilizeTimer.running) return
 
     if (!hasRealScreen()) {
+      sessionLockRetryTimer.stop()
       if (!pendingSessionLock || lastEvent !== "lock-pending: no-real-screen") logEvent("lock-pending: no-real-screen")
       pendingSessionLock = true
       if (!pendingSessionLockTimer.running) pendingSessionLockTimer.start()
@@ -118,7 +151,15 @@ Item {
 
     pendingSessionLock = false
     pendingSessionLockTimer.stop()
+    sessionLockRetryTimer.stop()
     sessionLock.locked = true
+
+    if (sessionLock.locked || sessionLock.secure) {
+      stopSessionLockRetry()
+      return
+    }
+
+    scheduleSessionLockRetry()
   }
 
   // ext-session-lock outlives its client, and a restart carries no lock over, so
@@ -249,6 +290,7 @@ Item {
     pendingSessionLock = false
     sessionLockStabilizeTimer.stop()
     pendingSessionLockTimer.stop()
+    stopSessionLockRetry()
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
@@ -500,6 +542,7 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
+        root.stopSessionLockRetry()
         root.startFingerprint()
       }
     }
@@ -511,6 +554,7 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
+        root.stopSessionLockRetry()
       }
 
       if (!locked && root.lockRequested) {
@@ -518,6 +562,7 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
+        root.stopSessionLockRetry()
         root.resetAuthenticationState()
         root.runWake()
       }
@@ -905,6 +950,13 @@ Item {
   }
 
   Timer {
+    id: sessionLockRetryTimer
+    interval: 50
+    repeat: false
+    onTriggered: root.requestSessionLock()
+  }
+
+  Timer {
     id: strandedLockRetryTimer
     interval: 500
     repeat: true
@@ -929,7 +981,10 @@ Item {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
         root.resumeFingerprint()
-        if (root.lockRequested) root.armBlankTimer()
+        if (root.lockRequested) {
+          root.armBlankTimer()
+          if (!sessionLock.locked && !sessionLock.secure) root.sessionLockRetryAttempts = 0
+        }
       }
       root.knownScreenCount = screens
       root.requestSessionLock()
