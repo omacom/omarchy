@@ -8,7 +8,7 @@ set -e
 applications="$HOME/.local/share/applications"
 
 adb kill-server >/dev/null 2>&1 || true
-omarchy-pkg-drop scrcpy
+omarchy-pkg-drop scrcpy omarchy-phone-server
 
 # Only the entries Phone wrote, not overrides of scrcpy made by hand.
 for entry in scrcpy.desktop scrcpy-phone-apps.desktop scrcpy-console.desktop; do

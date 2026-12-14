@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Install Phone, which mirrors and controls an Android phone over USB or Wi-Fi with scrcpy
+# omarchy:summary=Install Phone, which mirrors and controls an Android phone over USB or Wi-Fi with scrcpy, and lets agents operate it
 # omarchy:requires-sudo=true
 
 set -e
@@ -8,7 +8,7 @@ set -e
 applications="$HOME/.local/share/applications"
 
 echo "Installing scrcpy..."
-omarchy-pkg-add scrcpy
+omarchy-pkg-add scrcpy omarchy-phone-server
 
 # Entries named like scrcpy's own replace them in the app launcher: one opens
 # the phone without a terminal, and its console variant is hidden.
