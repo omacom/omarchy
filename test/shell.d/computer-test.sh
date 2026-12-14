@@ -253,6 +253,23 @@ assert listed[0].get("row") == "Invoice 7", listed
 lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
                       "gone": [{"role": "button", "name": "Remove"}], "same": 1})
 assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines
+assert text.changes({"window": {"class": "app", "title": "T"}, "new": [], "gone": [], "same": 3})[0].startswith('now app "T": no controls changed'), "text is not compared"
+# Closing a background window while focus stays put reports it closed, never the focused window's contents.
+real_windows_ = hypr.windows
+hypr.windows = lambda: [{"address": "0xdoc", "focused": True, "class": "doc", "title": "Private"}]
+closed = a11y.changes({"address": "0xgone", "class": "app", "title": "T"}, {"address": "0xdoc"})
+assert closed == {"window": {"address": "0xgone", "class": "app", "title": "T"}, "closed": True}, closed
+assert text.changes(closed) == ['app "T" closed']
+hypr.windows = real_windows_
+# A partial listing that gives a control at an old number's place a new number retires the old one there.
+twin_target = fake_target(Tree("frame", "Fake", Tree("entry", "Note", text="beta")))
+a11y._save(twin_target, [((3,), [], {"n": 6, "role": "entry", "name": "Note", "value": "beta"})], False,
+           {"top": 5, "elements": [{"n": 4, "path": [3], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
+                                   {"n": 5, "path": [6], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]})
+kept = _json.loads(a11y._refs_file("0xf").read_text())
+assert [e["n"] for e in kept["elements"]] == [6, 5] and kept["top"] == 6, kept
+a11y._refs_file("0xf").unlink()
+a11y._refs_file().unlink()
 # A dialog listed whole after an action still says when its walk stopped short.
 lines = text.changes({"window": {"class": "app", "title": "T"}, "moved": True, "controls": [{"n": 1, "role": "button", "name": "OK"}],
                       "note": "The window is too large to list whole: these are the controls found first"})

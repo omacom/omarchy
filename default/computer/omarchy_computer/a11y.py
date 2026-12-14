@@ -445,8 +445,9 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
   entries = [{"n": e["n"], "path": list(p), "trail": list(t), "role": e["role"], "name": e["name"],
               "value": e.get("value"), "states": e.get("states", [])} for p, t, e in found]
   if not whole:
-    shown = {e["n"] for e in entries}
-    entries += [e for e in saved.get("elements") or [] if e["n"] not in shown]
+    # Keep what this listing left out, but not an old number at a place a control shown now holds.
+    shown, places = {e["n"] for e in entries}, {tuple(e["path"]) for e in entries}
+    entries += [e for e in saved.get("elements") or [] if e["n"] not in shown and tuple(e["path"]) not in places]
   data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
     "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
@@ -656,15 +657,18 @@ def _fresh(node):
 def changes(acted_on: dict | None, focused_before: dict | None = None) -> dict:
   """What the acted-on window shows once an action has settled, against its saved listing: the controls
   that are new or changed, the ones gone, and how many are as they were. When the action moved focus to
-  another window, such as a dialog, that window is listed whole instead."""
+  another window, such as a dialog, that window is listed whole instead, and only then: a window that
+  closed while focus stayed put is reported closed, never swapped for whatever else is focused."""
   time.sleep(0.15)
   wins = hypr.windows()
   now = next((w for w in wins if w["focused"]), None)
   same = next((w for w in wins if acted_on and w["address"] == acted_on["address"]), None)
   # Moved: focus is now on a window that is neither the one acted on nor the one focused before (if any).
-  moved = now is not None and (same is None or (now["address"] != same["address"] and (
-    focused_before is None or now["address"] != focused_before["address"])))
+  moved = now is not None and (same is None or now["address"] != same["address"]) and (
+    focused_before is None or now["address"] != focused_before["address"])
   window = now if moved else same
+  if window is None and acted_on:
+    return {"window": {k: acted_on.get(k) for k in ("address", "class", "title")}, "closed": True}
   if window is None:
     raise NotFound("No window to report on")
   target = Target(window)

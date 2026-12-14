@@ -34,6 +34,8 @@ def changes(c: dict) -> list:
   if "unknown" in c:
     return [f"after: {c['unknown']}"]
   w = c["window"]
+  if c.get("closed"):
+    return [f"{w['class']} {_q(w['title'])} closed"]
   head = f"now {w['class']} {_q(w['title'])}"
   if "controls" in c:
     shown = c["controls"][:60]
@@ -41,7 +43,7 @@ def changes(c: dict) -> list:
     return ([head + (" (another window)" if c.get("moved") else "") + ":"] + [control(e) for e in shown]
             + ([f"{more} more: omarchy computer controls"] if more > 0 else []) + ([c["note"]] if c.get("note") else []))
   if not c["new"] and not c["gone"]:
-    return [head + ": nothing else changed"] + ([c["note"]] if c.get("note") else [])
+    return [head + ": no controls changed (text is not compared: omarchy computer read)"] + ([c["note"]] if c.get("note") else [])
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone" if c["gone"] else "",
             f"{c['same']} as before"]
   lines = [head + ": " + ", ".join(filter(None, counts))]
