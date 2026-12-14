@@ -220,7 +220,8 @@
       const hit = at(x, y)
       if (!hit) return { offscreen: true, control: describe(el) }
       const inner = hit.closest(CONTROLS)
-      if (within(hit, el) && inner && inner !== el && within(inner, el))  // a control of its own inside it
+      // A control of its own inside it, unless it is the one listed in its place: a button inside a link of its name.
+      if (within(hit, el) && inner && inner !== el && within(inner, el) && name(inner) !== name(el))
         return { covered: describe(inner), control: describe(el) }
       if (!within(hit, el)) {
         // Something around it takes the press, as when it ignores the pointer or is clipped: never pressed.

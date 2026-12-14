@@ -503,6 +503,7 @@ hard = """<title>Hard</title>
 <label>Jumpy <input onkeydown="if (event.ctrlKey) document.getElementById('calm').focus()"></label><label>Calm <input id="calm" value="kept"></label>
 <span id="wrap"></span>
 <span id="hl" style="visibility: hidden">Password</span><input aria-labelledby="hl" placeholder="Hidden label">
+<a href="#checked-out" onclick="document.title = 'checked out'"><button>Checkout</button></a>
 <div role="button" tabindex="0" aria-label="Save card" style="display: inline-block; padding: 2px"><button onclick="document.title = 'deleted'">Delete card</button></div>
 <button onclick="addPlan()">Add plan</button>
 <script>
@@ -520,6 +521,9 @@ try:
 except ComputerError as e:
   assert "Delete card" in str(e), str(e)
 assert run("read")["title"] == "Hard"
+run("press", "Checkout", "--no-changes")  # a button inside a link of its name is one control
+assert run("read")["title"] == "checked out"
+run("open", "data:text/html;base64," + base64.b64encode(hard.encode()).decode())
 for secret_one in ("Expiry month", "PIN code", "Number", "Security code", "Password"):
   assert "secret" in states.get(secret_one, []), (secret_one, states)
 assert "editable" not in states["Subscribe"], states["Subscribe"]
