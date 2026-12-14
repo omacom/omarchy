@@ -28,16 +28,21 @@ function promptProgram(message) {
   return match ? match[1] : ""
 }
 
-function voiceTicket(message) {
-  var match = String(message || "").match(/\/usr\/bin\/true (omarchy-voice-[a-z0-9_]{8})(?![a-z0-9_-])/)
-  return match ? match[1] : ""
+function isVoiceTicket(ticket) {
+  return /^omarchy-voice-[0-9a-f]{24}$/.test(ticket)
 }
 
-function voicePreview(raw, ticket) {
+function voiceTicket(message) {
+  var command = promptProgram(message)
+  var prefix = "/usr/bin/true "
+  var ticket = command.slice(prefix.length)
+  return command.startsWith(prefix) && isVoiceTicket(ticket) ? ticket : ""
+}
+
+function voicePreview(raw) {
   var preview
-  try { preview = JSON.parse(raw) } catch (_) { return null }
-  if (!preview || preview.ticket !== ticket || typeof preview.command !== "string" || !preview.command || preview.command.length > 4096) return null
-  return preview
+  try { preview = JSON.parse(raw) } catch (_) { return "" }
+  return typeof preview === "string" && preview.length <= 4096 ? preview : ""
 }
 
 // pkexec's prompt cuts a command line longer than 80 bytes to its first 38

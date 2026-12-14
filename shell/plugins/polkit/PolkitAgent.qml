@@ -110,16 +110,11 @@ Item {
       root.expected = { program: program, label: label, until: Date.now() + 60000 }
       return "ok"
     }
-    function expectVoice(ticket: string): string {
-      if (!polkitAgent.isRegistered || !/^omarchy-voice-[a-z0-9_]{8}$/.test(ticket)) return ""
-      const runtime = Quickshell.env("XDG_RUNTIME_DIR")
-      if (!runtime) return ""
-      voicePreview.path = runtime + "/" + ticket
-      const raw = voicePreview.text()
-      voicePreview.path = ""
-      const preview = PolkitModel.voicePreview(raw, ticket)
-      if (!preview) return ""
-      root.expectedVoice = preview
+    function expectVoice(ticket: string, preview: string): string {
+      if (!polkitAgent.isRegistered || !PolkitModel.isVoiceTicket(ticket)) return ""
+      const command = PolkitModel.voicePreview(preview)
+      if (!command) return ""
+      root.expectedVoice = { ticket: ticket, command: command }
       voicePreviewTimeout.restart()
       return "ok"
     }
@@ -132,12 +127,6 @@ Item {
       root.queueDrive(device, label)
       return "ok"
     }
-  }
-
-  FileView {
-    id: voicePreview
-    blockAllReads: true
-    printErrors: false
   }
 
   Timer {

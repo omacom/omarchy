@@ -1460,6 +1460,8 @@ for command in (
   "echo ready;>/tmp/log rm scratch",
   "LC_ALL=C 2>&1 rm scratch",
   'ls && sudo -u root /usr/bin/rm scratch',
+  'command rm -v draft.txt',
+  'time -p rm draft.txt',
   "cd scratch && " + "\\\n" + "rm -- draft",
   "r" + "\\\n" + "m -- draft",
   'omarchy logout',
@@ -1483,14 +1485,22 @@ for command in (
   "cat image >/dev/sdz",
   "cat image >&/dev/sdz",
   "cat image &>>/dev/sdz",
+  "tee /dev/sdz /dev/null < image",
   "gio trash --empty",
   "loginctl terminate-session self",
   "git -C scratch reset --hard",
   "git -C 2 >/dev/null reset --hard",
   "git -C scratch 2>/dev/null reset --hard",
   "git clean -fd",
+  "git clean -fd -- -n draft.txt",
+  "cat <<'EOF'\nrm draft.txt\nEOF\nrm scratch",
+  "cat <<EOF\n$(rm draft.txt)\nEOF",
+  "<<'EOF' command bash\nrm draft.txt\nEOF",
+  "cat <<'DATA'; env sh <<'SCRIPT'\nplain text\nDATA\nrm draft.txt\nSCRIPT",
   "git rm draft.txt",
   "git push --force-with-lease origin main",
+  "git push origin --delete obsolete",
+  "git branch --delete --force obsolete",
 ):
   assert destructive.is_destructive(command), command
 
@@ -1500,6 +1510,8 @@ for command in (
   "echo '>' rm scratch",
   "2>/dev/null ls scratch",
   "command -v rm",
+  "command -p -v rm",
+  "command -pv rm",
   "rm --help",
   "find . -name rm -print",
   "chmod 644 report.txt",
@@ -1512,6 +1524,9 @@ for command in (
   "systemctl --user status omarchy-session.target",
   "git reset --soft HEAD~1",
   "git clean -nfd",
+  "cat <<'EOF' > notes\nrm draft.txt\nEOF",
+  "cat <<-'EOF' > notes\n\trm draft.txt\n\tEOF",
+  "bash <<'EOF'\nprintf 'rm draft.txt'\nEOF",
 ):
   assert not destructive.is_destructive(command), command
 
@@ -1520,16 +1535,14 @@ approval_command = "rm -- scratch"
 hook_input = json.dumps({"tool_input": {"command": approval_command}})
 def cancel_preview(argv, **kwargs):
   assert all(approval_command not in arg for arg in argv), argv
-  preview = tmp / argv[-1]
   if argv[0] == "omarchy-shell":
-    assert argv[1:3] == ["omarchy.polkit", "expectVoice"], argv
-    assert json.loads(preview.read_text()) == {"ticket": argv[-1], "command": approval_command}
-    assert preview.stat().st_mode & 0o777 == 0o600
+    assert argv[1:4] == ["--stdin", "omarchy.polkit", "expectVoice"], argv
+    assert json.loads(kwargs["input"]) == approval_command
     return subprocess.CompletedProcess(argv, 0, stdout="ok\n")
-  assert not preview.exists()
+  assert argv[:3] == ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true"], argv
   return subprocess.CompletedProcess(argv, 126)
 
-with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(tmp)}), patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive.subprocess, "run", side_effect=cancel_preview):
+with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive.subprocess, "run", side_effect=cancel_preview):
   assert destructive._hook(guard_status) == 2
   assert guard_status.read_text() == destructive.CANCELLED
 with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive, "_confirm") as confirm:

@@ -238,11 +238,12 @@ const makeScope = () => {
 }
 {
   const s = makeScope()
-  const ticket = 'omarchy-voice-12345678'
-  const preview = JSON.stringify({ ticket, command: 'rm -- scratch' })
-  assertEqual(polkit.voicePreview(preview, 'omarchy-voice-87654321'), null, 'a cached preview cannot be used for a different voice ticket')
+  const ticket = 'omarchy-voice-123456789012345678901234'
+  const command = polkit.voicePreview(JSON.stringify('rm -- scratch'))
+  assertEqual(polkit.voiceTicket(`Authentication is needed to run '/usr/bin/echo /usr/bin/true ${ticket}' as the super user`), '', 'only the exact no-op can take a private voice preview')
+  assertEqual(polkit.voiceTicket(`Authentication is needed to run '/usr/bin/true ${ticket} extra' as the super user`), '', 'extra arguments disqualify the no-op')
   s.polkitAgent.flow.message = `Authentication is needed to run '/usr/bin/true ${ticket}' as the super user`
-  s.expectedVoice = polkit.voicePreview(preview, ticket)
+  s.expectedVoice = { ticket, command }
   s.beginFlow()
   assertEqual(s.getLabelProgram(), 'rm -- scratch', 'voice shows the private preview in place of the no-op')
   assertEqual(s.presentedVoice.ticket, ticket, 'voice records which command was displayed')

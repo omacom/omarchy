@@ -5,10 +5,10 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shlex
 import subprocess
 import sys
-import tempfile
 
 
 CANCELLED = "I cancelled the command."
@@ -26,7 +26,8 @@ _SHELL_TOKEN = re.compile(
 )
 _OUTPUT_REDIRECTS = {">", ">>", ">|", ">&", "&>", "&>>", "<>"}
 _PREFIXES = {"!", "{", "}", "if", "then", "else", "elif", "while", "until", "do"}
-_WRAPPERS = {"sudo", "pkexec", "env", "command", "exec", "nohup", "busybox", "xargs"}
+_WRAPPERS = {"sudo", "pkexec", "env", "command", "exec", "nohup", "busybox", "xargs", "time"}
+_SHELLS = {"bash", "sh", "zsh", "fish", "dash", "ksh"}
 _ALWAYS_CONFIRM = {
   "rm", "rmdir", "unlink", "shred", "wipefs", "blkdiscard", "mkfs", "mkswap",
   "fdisk", "cfdisk", "sfdisk", "parted", "sgdisk",
@@ -54,43 +55,49 @@ def _git_destructive(args: list[str]) -> bool:
     return False
   action, *args = args
   if action == "clean":
+    if "--" in args:
+      args = args[:args.index("--")]
     return not ("--dry-run" in args or _short_option(args, "n"))
   if action == "reset":
     return "--hard" in args
   if action == "push":
-    return "--force" in args or _short_option(args, "f") or any(
+    return bool({"--force", "--delete"}.intersection(args)) or _short_option(args, "f") or _short_option(args, "d") or any(
       arg.startswith(("+", "--force-with-lease")) for arg in args
     )
   return (
     action in {"rebase", "rm"}
-    or (action == "branch" and _short_option(args, "D"))
+    or (action == "branch" and ("--delete" in args or _short_option(args, "d") or _short_option(args, "D")))
     or (action == "stash" and args[:1] in (["drop"], ["clear"]))
     or (action == "reflog" and args[:1] in (["expire"], ["delete"], ["drop"]))
   )
 
 
-def _command_destructive(words: list[str]) -> bool:
+def _command_parts(words: list[str]) -> tuple[str, list[str]]:
   while words:
     executable, *args = words
     name = os.path.basename(executable)
     if name in _PREFIXES or _ASSIGNMENT.match(executable):
       words = args
     elif name in _WRAPPERS:
-      if name == "command" and ("-v" in args or "-V" in args):
-        return False
       while args and (args[0].startswith("-") or _ASSIGNMENT.match(args[0])):
+        if args[0] == "--":
+          args = args[1:]
+          break
+        if name == "command" and (_short_option(args[:1], "v") or _short_option(args[:1], "V")):
+          return "", []
         args = args[2:] if args[0] in {"-u", "--user", "-g", "--group", "--unset", "-C", "--chdir"} else args[1:]
       words = args
     else:
-      break
-  else:
-    return False
+      return name, args
+  return "", []
 
+
+def _command_destructive(name: str, args: list[str]) -> bool:
   if name in _ALWAYS_CONFIRM or name.startswith("mkfs."):
     return args not in (["--help"], ["--version"])
   if name in {"chmod", "chown", "chgrp", "setfacl"}:
     return "--recursive" in args or _short_option(args, "R")
-  if name in {"bash", "sh", "zsh", "fish"}:
+  if name in _SHELLS:
     for option, script in zip(args, args[1:]):
       if _short_option([option], "c"):
         return is_destructive(script)
@@ -98,14 +105,16 @@ def _command_destructive(words: list[str]) -> bool:
     if "-delete" in args:
       return True
     return any(
-      _command_destructive(args[index + 1:])
+      _command_destructive(*_command_parts(args[index + 1:]))
       for index, arg in enumerate(args) if arg in {"-exec", "-execdir", "-ok", "-okdir"}
     )
   if name == "git":
     return _git_destructive(args)
   if name == "dd":
     return any(arg.startswith("of=") and _device_path(arg[3:]) for arg in args)
-  if name in {"cp", "mv", "install", "tee", "rsync"}:
+  if name == "tee":
+    return any(_device_path(arg) for arg in args)
+  if name in {"cp", "mv", "install", "rsync"}:
     return bool(args and _device_path(args[-1]))
   if name in {"systemctl", "loginctl"}:
     if any(arg in _SESSION_ACTIONS for arg in args):
@@ -151,29 +160,65 @@ def _shell_word(raw: str) -> str | None:
   return shlex.split(raw)[0] if raw else None
 
 
+def _scan_heredocs(command: str, position: int, heredocs: list[tuple[str, bool, bool, bool]]) -> tuple[int, bool]:
+  for delimiter, strip_tabs, quoted, runs_shell in heredocs:
+    start = position
+    while position < len(command):
+      line_start = position
+      end = command.find("\n", position)
+      if end == -1:
+        end = len(command)
+      line = command[position:end]
+      position = end + 1
+      if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+        if runs_shell and is_destructive(command[start:line_start]):
+          return position, True
+        break
+      if not quoted and ("$(" in line or "`" in line):
+        return position, True
+  return position, False
+
+
 def is_destructive(command: str) -> bool:
   # A lexical check for common commands. Scripts and shell expansions can hide
   # side effects, so this must never be treated as a security boundary.
   words = []
-  tokens = _SHELL_TOKEN.finditer(command)
-  for token in tokens:
+  heredocs = []
+  command_heredocs = []
+  position = 0
+  while token := _SHELL_TOKEN.search(command, position):
+    position = token.end()
     if token.lastgroup == "redirect":
-      target = next(tokens, None)
+      target = _SHELL_TOKEN.search(command, position)
       if target is None or target.lastgroup != "word":
         return True
+      position = target.end()
       path = _shell_word(target[0])
-      if path is None or (token[0].lstrip("0123456789") in _OUTPUT_REDIRECTS and _device_path(path)):
+      op = token[0].lstrip("0123456789")
+      if path is None or (op in _OUTPUT_REDIRECTS and _device_path(path)):
         return True
+      if op in {"<<", "<<-"}:
+        quoted = any(char in target[0].replace("\\\n", "") for char in "\\'\"")
+        command_heredocs.append((path, op == "<<-", quoted))
     elif token.lastgroup == "separator":
-      if _command_destructive(words):
+      name, args = _command_parts(words)
+      if _command_destructive(name, args):
         return True
+      if command_heredocs:
+        heredocs.extend((*doc, name in _SHELLS) for doc in command_heredocs)
+        command_heredocs.clear()
       words = []
+      if token[0] == "\n" and heredocs:
+        position, expanding = _scan_heredocs(command, position, heredocs)
+        if expanding:
+          return True
+        heredocs.clear()
     elif token.lastgroup == "word":
       if (word := _shell_word(token[0])) is not None:
         words.append(word)
     elif token.lastgroup == "invalid":
       return True
-  return _command_destructive(words)
+  return _command_destructive(*_command_parts(words))
 
 
 def _confirm(command: str) -> str:
@@ -181,26 +226,26 @@ def _confirm(command: str) -> str:
   if not display or len(display) > 2048:
     return UNAVAILABLE
 
-  def shell_reply(method: str, ticket: str) -> str:
+  ticket = "omarchy-voice-" + secrets.token_hex(12)
+
+  def shell_reply(method: str, preview: str | None = None) -> str:
+    argv = ["omarchy-shell"]
+    if preview is not None:
+      argv.append("--stdin")
     return subprocess.run(
-      ["omarchy-shell", "omarchy.polkit", method, ticket],
-      stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True, timeout=2,
+      [*argv, "omarchy.polkit", method, ticket], input=preview or "",
+      capture_output=True, text=True, check=True, timeout=2,
     ).stdout.strip()
 
   try:
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
-    # The shell reads the preview before pkexec starts. Only the ticket reaches argv.
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="omarchy-voice-", dir=runtime) as preview:
-      ticket = Path(preview.name).name
-      json.dump({"ticket": ticket, "command": display}, preview, ensure_ascii=False)
-      preview.flush()
-      if shell_reply("expectVoice", ticket) != "ok":
-        return UNAVAILABLE
+    # Keep even a multi-line preview in one IPC field and out of process arguments.
+    if shell_reply("expectVoice", json.dumps(display, ensure_ascii=False) + "\n") != "ok":
+      return UNAVAILABLE
     result = subprocess.run(
       ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", ticket],
       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
     )
-    if result.returncode == 0 and shell_reply("takeVoicePresentation", ticket) == "ok":
+    if result.returncode == 0 and shell_reply("takeVoicePresentation") == "ok":
       return ""
   except (OSError, ValueError, subprocess.SubprocessError):
     return UNAVAILABLE
