@@ -108,18 +108,21 @@ output=$(run_update -y)
 status=$?
 set -e
 (( status == 1 )) || fail "non-interactive update exits non-zero with low disk space"
-[[ $output == *"You need at least 10 GiB free to safely update Omarchy."* ]] || fail "low disk space emits a warning"
+[[ $output == *"9.0GiB free on /"* && $output == *"needs 10 GiB"* ]] ||
+  fail "low disk space identifies the filesystem and reports available and required space"
 [[ ! -f $gum_marker ]] || fail "non-interactive update does not prompt for low disk space"
 [[ ! -f $snapshot_marker ]] || fail "non-interactive update stops before snapshotting with low disk space"
 pass "non-interactive update stops with low disk space"
 
 rm -f "$snapshot_marker" "$gum_marker"
 set +e
-output=$(run_update)
+output=$(TEST_AVAILABLE_BYTES=965591040 run_update)
 status=$?
 set -e
 (( status == 1 )) || fail "interactive update exits non-zero with low disk space"
-[[ $output == *"You need at least 10 GiB free to safely update Omarchy."* ]] || fail "interactive low-space update explains the requirement"
+[[ $output == *"Free at least another 9.2GiB on /"* && $output == *"run omarchy update again"* ]] ||
+  fail "interactive low-space update rounds the shortfall up and explains how to retry"
+[[ $output != *"Something went wrong"* ]] || fail "low disk space skips the generic error footer"
 [[ ! -f $gum_marker ]] || fail "interactive update stops before confirmation with low disk space"
 [[ ! -f $snapshot_marker ]] || fail "interactive update stops before snapshotting with low disk space"
 pass "interactive update stops before confirmation with low disk space"
@@ -133,7 +136,7 @@ pass "forced update skips the free-space requirement"
 
 rm -f "$snapshot_marker" "$gum_marker"
 output=$(TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) run_update -y)
-[[ $output != *"You need at least 10 GiB free"* ]] || fail "space equal to the threshold does not produce a warning"
+[[ $output != *"Update stopped"* ]] || fail "space equal to the threshold does not produce a warning"
 [[ -f $snapshot_marker ]] || fail "space equal to the threshold allows the update"
 pass "disk-space threshold includes the exact boundary"
 
