@@ -377,7 +377,12 @@ Panel {
     }
   }
 
-  onBatteryPresentChanged: if (!batteryPresent) close()
+  onBatteryPresentChanged: {
+    if (!batteryPresent) {
+      requestedChargeLimit = ""
+      close()
+    }
+  }
 
   visible: batteryPresent
   implicitWidth: batteryPresent ? button.implicitWidth : 0
@@ -457,11 +462,22 @@ Panel {
 
   // The UPower QML binding does not expose charge-threshold properties.
   Process {
+    id: chargeLimitMonitor
+    property bool sawNameState: false
     running: root.opened && root.batteryPresent
     command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.UPower"]
+    onRunningChanged: sawNameState = false
     stdout: SplitParser {
       onRead: function(line) {
-        if (/Charge\w*Threshold|\b(?:IsPresent|PowerSupply)\b|\.Device(?:Added|Removed)\b|^The name /.test(line))
+        if (/^The name /.test(line)) {
+          if (!chargeLimitMonitor.sawNameState) {
+            chargeLimitMonitor.sawNameState = true
+            return
+          }
+          root.refreshChargeLimit()
+          return
+        }
+        if (/Charge\w*Threshold|\b(?:IsPresent|PowerSupply)\b|\.Device(?:Added|Removed)\b/.test(line))
           root.refreshChargeLimit()
       }
     }
@@ -962,6 +978,7 @@ Panel {
                 checked: root.chargeLimitEnabled
                 busy: root.chargeLimitBusy
                 interactive: root.chargeLimitAvailable
+                cursorRing: true
                 opacity: root.chargeLimitAvailable ? 1 : 0.5
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
