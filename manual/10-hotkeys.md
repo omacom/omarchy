@@ -144,7 +144,7 @@ Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-
 | `Super + Ctrl + A`           | Audio panel    |
 | `Super + Ctrl + B`           | Bluetooth panel    |
 | `Super + Ctrl + N`           | Wifi/network panel    |
-| `Super + Ctrl + D`           | Display panel    |
+| `Super + Ctrl + D` or `Super + P` | Display panel |
 | `Super + Ctrl + P`           | Power panel    |
 | `Super + Ctrl + X`           | Agents panel    |
 | `Super + Ctrl + Alt + D`           | Calendar panel    |
