@@ -36,6 +36,7 @@ const PER_SECOND_WINDOW_SECONDS = 5;
 interface QueueEntry {
   chain: Promise<unknown>;
   buckets: RateLimitBucket[];
+  stateAtMs: number;
 }
 
 const searchQueues = new Map<string, QueueEntry>();
@@ -96,22 +97,52 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+// Milliseconds the next request should wait, derived from the previous
+// response's buckets and when that response arrived. A reset moment that has
+// already passed returns 0, so stale state never delays a request.
+export function pacingWaitMs(buckets: RateLimitBucket[], stateAtMs: number, nowMs: number): number {
+  const bucket = perSecondBucket(buckets);
+  if (!bucket || bucket.remaining > 0 || stateAtMs <= 0) return 0;
+  return Math.max(0, stateAtMs + bucket.resetSeconds * 1000 + SAFETY_MARGIN_MS - nowMs);
+}
+
+// Waits for the queue without outliving the caller: an aborted signal rejects
+// the wait immediately instead of queueing behind a slow request.
+function waitForQueue(chain: Promise<unknown>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return chain.then(() => undefined);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new Error("aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    chain.then(
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      },
+      () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      },
+    );
+  });
+}
+
 // Serializes requests per key and waits out any exhausted per-second bucket
 // advertised by the previous response. Backends that send no rate-limit
 // headers get serialization only, which is the right behavior for limits
 // like Tavily's 100 requests/minute.
 async function runPaced(key: string, request: () => Promise<Response>, signal?: AbortSignal): Promise<Response> {
-  const entry = searchQueues.get(key) ?? { chain: Promise.resolve(), buckets: [] };
+  const entry = searchQueues.get(key) ?? { chain: Promise.resolve(), buckets: [], stateAtMs: 0 };
   searchQueues.set(key, entry);
-  const task = entry.chain.then(async () => {
-    const bucket = perSecondBucket(entry.buckets);
-    if (bucket && bucket.remaining <= 0 && bucket.resetSeconds > 0) {
-      await sleep(bucket.resetSeconds * 1000 + SAFETY_MARGIN_MS, signal);
-    }
+  const task = (async () => {
+    await waitForQueue(entry.chain, signal);
+    if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+    const waitMs = pacingWaitMs(entry.buckets, entry.stateAtMs, Date.now());
+    if (waitMs > 0) await sleep(waitMs, signal);
     const response = await request();
     entry.buckets = parseRateLimitBuckets(response.headers);
+    entry.stateAtMs = Date.now();
     return response;
-  });
+  })();
   entry.chain = task.catch(() => undefined);
   return task;
 }

@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 const root = process.argv[2];
 const piDir = path.join(root, "default/agents/pi");
 const mod = await import(pathToFileURL(path.join(piDir, "lib/web-search.ts")).href);
-const { BYOK_HINT, buildSearxngUrl, parseMcpResponse, parseRateLimitBuckets, runSearch, sanitizeError } = mod;
+const { BYOK_HINT, buildSearxngUrl, pacingWaitMs, parseMcpResponse, parseRateLimitBuckets, runSearch, sanitizeError } = mod;
 
 // 1. SSE and JSON MCP parsing
 const sse = [
@@ -60,11 +60,28 @@ assert.equal(freePlanBuckets[1].windowSeconds, 2592000);
 assert.deepEqual(parseRateLimitBuckets(new Headers()), []);
 console.log("ok - parseRateLimitBuckets reads parallel Brave rate-limit buckets");
 
+// 3c. Pacing decision: a fresh exhausted bucket waits, stale state never does
+const nowMs = 1_000_000;
+assert.equal(pacingWaitMs(freePlanBuckets, nowMs, nowMs), 1100);
+assert.equal(pacingWaitMs(freePlanBuckets, nowMs - 5000, nowMs), 0);
+const paidBuckets = parseRateLimitBuckets(
+  new Headers({
+    "x-ratelimit-limit": "50, 0",
+    "x-ratelimit-policy": "50;w=1, 0;w=2592000",
+    "x-ratelimit-remaining": "49, 0",
+    "x-ratelimit-reset": "1, 1419704",
+  }),
+);
+assert.equal(pacingWaitMs(paidBuckets, nowMs, nowMs), 0);
+assert.equal(pacingWaitMs([], nowMs, nowMs), 0);
+console.log("ok - pacing waits only for a fresh exhausted per-second bucket");
+
 // 4. Live HTTP tests against a local mock server for every backend and the Pi extension
 let lastRequest = null;
 let bravePacedCount = 0;
 let braveRetryCount = 0;
 let braveQuotaCount = 0;
+let braveSlowCount = 0;
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
@@ -189,6 +206,15 @@ const server = http.createServer((req, res) => {
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ web: { results: [{ title: "Retry Hit", url: "https://retry.example" }] } }));
+      return;
+    }
+
+    if (req.url.startsWith("/brave-slow")) {
+      braveSlowCount += 1;
+      setTimeout(() => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ web: { results: [{ title: "Slow Hit", url: "https://slow.example" }] } }));
+      }, 2000);
       return;
     }
 
@@ -317,14 +343,15 @@ try {
   assert.ok(paceElapsed >= 1000, `expected per-second pacing, elapsed ${paceElapsed}ms`);
   console.log("ok - parallel Brave calls are paced by the advertised per-second bucket");
 
-  // Higher-limit plans are not slowed: remaining quota means no waiting
-  const fastStart = Date.now();
-  await Promise.all([
+  // Higher-limit plans complete without pacing; the no-wait decision itself is
+  // covered by the pacingWaitMs unit test, so no wall-clock deadline here that
+  // a busy CI could fail.
+  const fast = await Promise.all([
     runSearch({ query: "a", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-fast` } }),
     runSearch({ query: "b", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-fast` } }),
   ]);
-  assert.ok(Date.now() - fastStart < 800, "paid-plan responses must not be throttled");
-  console.log("ok - plans with remaining quota are not throttled");
+  assert.equal(fast.length, 2);
+  console.log("ok - plans with remaining quota complete without pacing");
 
   // A per-second 429 is retried once after the advertised reset
   const retried = await runSearch({
@@ -351,6 +378,19 @@ try {
   );
   assert.equal(braveQuotaCount, 1);
   console.log("ok - quota 429 fails without retrying");
+
+  // An abandoned caller leaves the queue immediately instead of waiting out a slow request
+  const abortStart = Date.now();
+  const slowFirst = runSearch({ query: "slow", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-slow` } });
+  const abandoned = runSearch({ query: "abandoned", signal: AbortSignal.timeout(1000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-slow` } });
+  await assert.rejects(() => abandoned);
+  const abandonElapsed = Date.now() - abortStart;
+  assert.ok(abandonElapsed < 1500, `abandoned caller waited ${abandonElapsed}ms for the slow request`);
+  await slowFirst;
+  const recovered = await runSearch({ query: "after", signal: AbortSignal.timeout(10000), env: { BRAVE_API_KEY: "k" }, endpoints: { brave: `${base}/brave-slow` } });
+  assert.equal(recovered.backend, "brave");
+  assert.equal(braveSlowCount, 2);
+  console.log("ok - abandoned callers leave the queue and the queue recovers");
 
   // Empty query rejected
   await assert.rejects(
