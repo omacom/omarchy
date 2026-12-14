@@ -312,8 +312,13 @@ assert(resize.window == floating and resize.relative == false and resize.x == 12
 assert(dispatched[2].args.window == floating, "the resized window is the one centered")
 
 dispatched = {}
+floating.at = { x = -1200, y = 0 }
 floating.size = { x = 640, y = 780 }
-handlers["layer.opened"]({ namespace = "omarchy-bar" })
+laptop.reserved.top = 0
+handlers["workspace.special_active"](workspace, laptop)
+assert(#dispatched == 0, "a floating console fits before the bar opens")
+laptop.reserved.top = 26
+handlers["layer.opened"]({ namespace = "omarchy-bar", monitor = laptop })
 assert(#dispatched == 2 and dispatched[1].args.x == 640 and dispatched[1].args.y == 774,
   "a bar that opens later reduces the maximum height of a floating console")
 
@@ -321,6 +326,17 @@ dispatched = {}
 floating.size = { x = 640, y = 500 }
 handlers["window.update_rules"]()
 assert(#dispatched == 0, "unrelated rule changes leave the position of a float alone")
+local _, _, before_bar_bottom = gaps()
+handlers["layer.opened"]({ namespace = "omarchy-bar", monitor = dell })
+local _, _, after_bar_bottom = gaps()
+assert(#dispatched == 0 and before_bar_bottom == after_bar_bottom,
+  "a bar on another monitor leaves both the floating console and tiled gaps alone")
+handlers["layer.opened"]({ namespace = "omarchy-bar", monitor = laptop })
+assert(#dispatched == 1 and dispatched[1].action == "center",
+  "a late bar moves a float that fits but overlaps its reserved area without resizing it")
+
+dispatched = {}
+floating.at = { x = -1300, y = 0 }
 handlers["workspace.special_active"](workspace, laptop)
 assert(#dispatched == 1 and dispatched[1].action == "center",
   "a clipped float that fits the work area is centered on arrival without resizing")

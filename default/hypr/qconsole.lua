@@ -237,8 +237,14 @@ hl.on("window.update_rules", recount)
 
 -- A bar can map after the console has already fitted to a new output.
 hl.on("layer.opened", function(layer)
-  if layer.namespace == "omarchy-bar" then
-    recount()
+  if layer.namespace ~= "omarchy-bar" then
+    return
+  end
+
+  local monitor = layer.monitor
+  local ws = hl.get_workspace(CONSOLE)
+  if monitor and ws and ws.visible and ws.monitor == monitor then
+    refit(monitor, true)
   end
 end)
 
