@@ -104,7 +104,11 @@ write_pacman_conf() {
 }
 
 write_mirrorlist() {
-  printf 'Server = %s\n' "$1" >"$target_etc/pacman.d/mirrorlist"
+  local server
+  : >"$target_etc/pacman.d/mirrorlist"
+  for server in "$@"; do
+    printf 'Server = %s\n' "$server" >>"$target_etc/pacman.d/mirrorlist"
+  done
 }
 
 unset_pacman_config() {
@@ -157,6 +161,36 @@ set -e
 [[ $output == *"unresolvable dependencies"* ]] || fail "mismatch explains the breakage"
 [[ $output == *"sudo omarchy refresh pacman"* ]] || fail "mismatch names the repair command"
 pass "rolling Arch mirror against the stable repository fails with the repair"
+
+set +e
+output=$(write_mirrorlist 'https://geo.mirror.pkgbuild.com/$repo/os/$arch' 'https://stable-mirror.omarchy.org/$repo/os/$arch'
+write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
+run_helper 2>&1)
+status=$?
+set -e
+(( status == 1 )) || fail "rolling mirror ahead of the paired mirror must fail"
+pass "pacman tries servers in order: rolling mirror listed first fails"
+
+set +e
+output=$(write_mirrorlist 'https://geo.mirror.pkgbuild.com/$repo/os/$arch'
+write_pacman_conf 'https://pkgs.omarchy.org/rc/$arch'
+run_helper 2>&1)
+status=$?
+set -e
+[[ $output == *"sudo omarchy refresh pacman rc"* ]] || fail "repair names the machine's own channel"
+pass "repair names the rc channel, not the platform default"
+
+write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
+write_mirrorlist 'https://stable-mirror.omarchy.org/$repo/os/$arch'
+printf '[cachyos-extra-znver4]\nInclude = /etc/pacman.d/cachyos-mirrorlist\n\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n' >"$target_etc/pacman.conf"
+set +e
+output=$(run_helper 2>&1)
+status=$?
+set -e
+(( status == 0 )) || fail "a foreign repository ahead of [omarchy] warns instead of failing"
+[[ $output == *"[cachyos-extra-znver4]"* ]] || fail "warning names the foreign repository"
+pass "foreign repository ahead of [omarchy] warns but passes"
+write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
 
 OMARCHY_UPDATE_FORCE=1 run_helper >/dev/null
 pass "OMARCHY_UPDATE_FORCE=1 skips the pairing requirement"
