@@ -20,7 +20,7 @@ This is the person's own phone, with their accounts, messages and money on it. A
 
 ## Work from names, not pixels
 
-1. **Open the app.** `omarchy phone open Maps` starts an app by its name or package; `omarchy phone apps --find map` lists what is installed. A link opens in whatever app handles it: `omarchy phone open https://...`, `tel:...`, `geo:...`, `mailto:...`, or an app's own link; `intent:` links are refused. Opening a `tel:` link only dials it; nothing calls until a person, or a press, starts the call.
+1. **Open the app.** `omarchy phone open Maps` starts an app by its name or package; `omarchy phone apps --find map` lists what is installed. A link opens in whatever app handles it: `omarchy phone open https://...`, `tel:...`, `geo:...`, `mailto:...`, or an app's own link such as `spotify:track:...`; `intent:`, `android-app:`, `content:`, `file:`, `javascript:` and `data:` links are refused. Opening a `tel:` link only dials it; nothing calls until a person, or a press, starts the call.
 2. **List the controls.** `omarchy phone controls` prints the app in front and a line per button, field, switch, tab, list and item on screen: `12 switch "Wi-Fi" in "Network & internet" [checked]`, that is number, role, name, `= value` for a field, the row it sits in, and its states. `--find <text>` lists only controls whose name or value contains the text and `--role <role>` only one role, which is the cheap way to look for one thing. `--boxes` adds each center as `@x,y`.
 3. **Press one.** `omarchy phone press 12` presses control 12; `omarchy phone press "Send"` presses by name, and waits a moment for a name a screen just opened is still drawing. Pressing goes through the control's own accessibility action when it has one, and taps its center otherwise. `--long` long-presses.
 4. **Fill a field.** `omarchy phone press Search --text "coffee"` sets a field's whole text, reads it back, and fails if the field then says something else. `--enter` then submits it the way the keyboard's Enter key would, for a search box or a chat input, in the same call. `--text ""` clears a field, and `-` reads the text from stdin. `omarchy phone type "more"` types into the field that has focus, at the cursor, and refuses when no field has it.
@@ -37,7 +37,7 @@ A control keeps its number for as long as it is on screen in the same row, and a
 ```bash
 omarchy phone key back                 # also home, recents, enter, backspace, volumeup, ctrl+a
 omarchy phone key notifications        # pull down the shade; quicksettings for the toggles
-omarchy phone scroll down [<list>]     # the largest list on screen unless one is named
+omarchy phone scroll down [<list>]     # the largest list on screen unless one is named; left and right only for a list wider than tall
 omarchy phone tap 540 1200 [--long]
 omarchy phone swipe 540 1800 540 600 [--ms 300]
 ```
