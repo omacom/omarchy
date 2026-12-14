@@ -669,8 +669,10 @@ def try_local_reflex(
   spawn: Callable[[list[str]], None] | None = None,
   app_dirs: list[Path] | None = None,
   history: list[dict[str, str]] | None = None,
+  *,
+  match_only: bool = False,
 ) -> str | None:
-  """Handle unambiguous, safe, reversible local desktop actions in <10ms."""
+  """Handle local desktop actions, or return an empty string for a match without running it."""
   run = runner or _run_quiet
   launch = spawn or _launch_detached
 
@@ -681,6 +683,8 @@ def try_local_reflex(
     return None
 
   def _dispatch(tool_name: str, args: dict) -> str | None:
+    if match_only:
+      return ""
     return execute_desktop_tool(tool_name, args, runner=run, spawn=launch, user_text=user_text)
 
   if lower in _REFLEX_EXACT:
@@ -693,6 +697,8 @@ def try_local_reflex(
   # Strip wake/polite prefixes without stripping "no", so "No full screen" and "Hey Omarchy, no full screen" stay exit.
   fs_text = _FULLSCREEN_PREFIX_RE.sub("", re.sub(r"[.!?,]+$", "", user_text.strip()).strip().lower()).strip()
   if (fullscreen := _fullscreen_request(fs_text)) is not None:
+    if match_only:
+      return ""
     return _reflex_fullscreen(*fullscreen, run)
 
   if re.fullmatch(r"(how'?s my battery|battery|battery level|check battery|how much battery.*)", lower):
@@ -723,6 +729,8 @@ def try_local_reflex(
   if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", lower):
     target = m.group(1).strip()
     if target in _BUILTIN_APP_LAUNCHERS:
+      if match_only:
+        return ""
       cmd, label = _BUILTIN_APP_LAUNCHERS[target]
       launch(cmd)
       return f"Opening {label}."
@@ -736,6 +744,8 @@ def try_local_reflex(
       url_target = _IN_BROWSER_SUFFIX_RE.sub("", url_target).strip()
 
     if dm := _DOMAIN_RE.fullmatch(url_target):
+      if match_only:
+        return ""
       url = url_target if url_target.startswith(("http://", "https://")) else f"https://{dm.group(1)}"
       launch(["omarchy-launch-browser", "--private", url] if private else ["omarchy-launch-browser", url])
       return f"Opening {dm.group(1)}."
@@ -744,6 +754,8 @@ def try_local_reflex(
     if len(target.split()) <= 3:
       match = _match_desktop_app(target, _list_desktop_apps(app_dirs=app_dirs))
       if match:
+        if match_only:
+          return ""
         app_name, desktop_id = match
         launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])
         return f"Opening {app_name}."
@@ -1106,6 +1118,7 @@ class LocalModelBrain:
     active_window_fn: Callable[[], tuple[bool, str, str, str]] | None = None,
     focus_waiter: Callable[..., bool] | None = None,
     allow_desktop_actions: bool = True,
+    allow_preview: bool = False,
   ) -> None:
     self.base_url = base_url.rstrip("/")
     self.model = model
@@ -1117,10 +1130,11 @@ class LocalModelBrain:
     self.active_window_fn = active_window_fn or _active_window_info
     self.focus_waiter = focus_waiter or _wait_for_app_focus
     self.allow_desktop_actions = allow_desktop_actions
+    self.allow_preview = allow_preview and _is_safe_local_endpoint(base_url)
     self._screen_in_history = False
     self.name = f"local:{model}"
 
-  def _open_stream(
+  def _stream_request(
     self,
     url: str,
     messages: list[dict],
@@ -1150,18 +1164,18 @@ class LocalModelBrain:
     headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
     if self.api_key:
       headers["Authorization"] = f"Bearer {self.api_key}"
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    return urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+
+  def _open_stream(
+    self, url: str, messages: list[dict], use_tools: bool, allow_web: bool = True, allow_dictate: bool = False
+  ):
+    req = self._stream_request(url, messages, use_tools, allow_web, allow_dictate)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     return opener.open(req, timeout=60)
 
-  def stream_reply(
-    self,
-    user_text: str,
-    history: list[dict[str, str]],
-    cancel_check: Callable[[], bool] | None = None,
-    on_filler: Callable[[str], None] | None = None,
-    image_jpeg: bytes | None = None,
-  ) -> Iterator[str]:
+  def _reply_request(
+    self, user_text: str, history: list[dict[str, str]], image_jpeg: bytes | None = None
+  ) -> tuple[str, list[dict], bool, bool, bool]:
     url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
     user_msg: dict
     if image_jpeg:
@@ -1181,13 +1195,26 @@ class LocalModelBrain:
       *history,
       user_msg,
     ]
-    use_tools = True
+    use_tools = self.MAX_TOOL_ROUNDS > 1
+    allow_web = not (image_jpeg or self._screen_in_history)
+    allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
+    return url, messages, use_tools, allow_web, allow_dictate
+
+  def stream_reply(
+    self,
+    user_text: str,
+    history: list[dict[str, str]],
+    cancel_check: Callable[[], bool] | None = None,
+    on_filler: Callable[[str], None] | None = None,
+    image_jpeg: bytes | None = None,
+    prepared=None,
+  ) -> Iterator[str]:
     # Latch screen privacy permanently for this brain instance once any screenshot enters context
     # so screen-derived answers can never leak to external searches on subsequent turns.
     if image_jpeg:
       self._screen_in_history = True
-    has_screen = bool(image_jpeg) or self._screen_in_history
-    allow_dictate = self.allow_desktop_actions and _has_local_dictate_intent(user_text)
+    url, messages, use_tools, allow_web, allow_dictate = self._reply_request(user_text, history, image_jpeg)
+    has_screen = not allow_web
     pending_focus: tuple[str, str | None] | None = None
     open_app_failed = False
     yielded_any = False
@@ -1195,12 +1222,15 @@ class LocalModelBrain:
     for round_idx in range(self.MAX_TOOL_ROUNDS):
       if cancel_check and cancel_check():
         return
-      # Force a clean spoken answer on the final round if prior tool calls produced no prose yet.
+      # Reserve the final round for a spoken answer.
       round_tools = use_tools and (round_idx < self.MAX_TOOL_ROUNDS - 1)
       try:
-        resp_cm = self._open_stream(
-          url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
-        )
+        request = (url, messages, round_tools, not has_screen, allow_dictate)
+        resp_cm = prepared.take(request, cancel_check) if round_idx == 0 and prepared is not None else None
+        if resp_cm is None:
+          resp_cm = self._open_stream(
+            url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
+          )
       except urllib.error.HTTPError as exc:
         if exc.code in (400, 422) and any(
           isinstance(m.get("content"), list) for m in messages
@@ -1215,7 +1245,7 @@ class LocalModelBrain:
             url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
           )
         elif round_tools and exc.code in (400, 422):
-          use_tools = False
+          use_tools = round_tools = False
           resp_cm = self._open_stream(url, messages, use_tools=False, allow_web=False, allow_dictate=False)
         else:
           raise
@@ -1234,7 +1264,7 @@ class LocalModelBrain:
             yielded_any = True
             yield content
           raw_calls = delta.get("tool_calls")
-          if isinstance(raw_calls, list):
+          if round_tools and isinstance(raw_calls, list):
             for tc in raw_calls:
               if not isinstance(tc, dict):
                 continue
@@ -1258,7 +1288,6 @@ class LocalModelBrain:
       ordered_calls = [tool_calls[i] for i in sorted(tool_calls)]
       spoken_round_text = "".join(round_content).strip()
       messages.append({"role": "assistant", "content": spoken_round_text or None, "tool_calls": ordered_calls})
-      all_silent_ok = True
       attached_screenshots: list[bytes] = []
       for call in ordered_calls:
         if cancel_check and cancel_check():
@@ -1272,7 +1301,6 @@ class LocalModelBrain:
         if fn_name == "open_app" and isinstance(parsed_args, dict):
           if not self.allow_desktop_actions:
             result = "blocked: desktop actions are disabled for remote speech transcripts."
-            all_silent_ok = False
             open_app_failed = True
           else:
             target_app = str(parsed_args.get("name") or "")
@@ -1287,15 +1315,12 @@ class LocalModelBrain:
         elif fn_name == "dictate_text" and isinstance(parsed_args, dict):
           if not allow_dictate:
             result = "blocked: dictate_text requires an explicit user request to type or dictate text."
-            all_silent_ok = False
           elif open_app_failed:
             result = "error: skipped typing because opening or focusing the requested app failed"
-            all_silent_ok = False
           else:
             text_to_type = str(parsed_args.get("text") or "").strip()
             if not text_to_type:
               result = "error: empty text"
-              all_silent_ok = False
             else:
               ready_to_type = True
               if pending_focus is not None:
@@ -1312,7 +1337,6 @@ class LocalModelBrain:
                   open_app_failed = True
                   ready_to_type = False
                   result = f"error: timed out waiting for {waited_app} to take focus before typing"
-                  all_silent_ok = False
               if ready_to_type:
                 if cancel_check and cancel_check():
                   return
@@ -1329,7 +1353,6 @@ class LocalModelBrain:
               result = "Screenshot captured silently and attached in the next user message."
             else:
               result = "error: could not capture screen screenshot"
-          all_silent_ok = False
         elif fn_name == "web_lookup" and isinstance(parsed_args, dict):
           if has_screen:
             result = "blocked: web_lookup is disabled while screen capture content is in context."
@@ -1337,11 +1360,8 @@ class LocalModelBrain:
             q = str(parsed_args.get("query") or "")
             k = str(parsed_args.get("kind") or "general").lower()
             result = self.web_lookup(q, k)
-          all_silent_ok = False
         else:
           result = f"error: unsupported tool {fn_name}"
-        if result.strip() != "exit=0":
-          all_silent_ok = False
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
       for jpg in attached_screenshots:
@@ -1355,11 +1375,6 @@ class LocalModelBrain:
             ],
           }
         )
-
-      # If the model already told the user what it was doing in this round and every
-      # command succeeded cleanly with no output to read aloud, stop so it doesn't repeat itself.
-      if spoken_round_text and all_silent_ok:
-        return
 
 
 AGENT_SYSTEM_PROMPT = (
@@ -2345,7 +2360,7 @@ def resolve_brain(allow_desktop_actions: bool = True):
     )
 
   if local is not None:
-    return LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions)
+    return LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions, allow_preview=True)
 
   if not agent_id:
     raise RuntimeError(

@@ -71,6 +71,7 @@ import subprocess
 import sys
 import threading
 import time
+from unittest.mock import patch
 
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
@@ -117,6 +118,7 @@ from omarchy_voice.engine import (
   voice_effects_dir,
   voice_plugins_dir,
 )
+from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 
 tmp = Path(sys.argv[1])
 
@@ -321,7 +323,7 @@ try:
   _ = "".join(rbrain.stream_reply("Open the browser", []))
   assert remote_ran == [], f"remote speech triggered desktop action: {remote_ran!r}"
 
-  # If round 0 already spoke before a silent exit=0 tool call, do not repeat confirmation in round 1.
+  # A narrated tool call still returns its result to the model before the turn ends.
   narrated_calls = []
   class NarratingLLMHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args): pass
@@ -336,7 +338,7 @@ try:
         [{"choices": [{"delta": {"content": "Opening it now."}}]},
          {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "open_app", "arguments": "{\"name\":\"browser\"}"}}]}}]}]
         if not has_tool else
-        [{"choices": [{"delta": {"content": "I opened it again."}}]}]
+        [{"choices": [{"delta": {"content": "The browser is ready."}}]}]
       )
       for ch in chunks:
         self.wfile.write(f"data: {json.dumps(ch)}\n\n".encode("utf-8"))
@@ -347,7 +349,7 @@ try:
     nb = LocalModelBrain(f"http://127.0.0.1:{nsrv.server_address[1]}/v1", "test-local", "", app_opener=lambda c: (narrated_calls.append(c) or "exit=0"))
     nreply = "".join(nb.stream_reply("Open the browser", []))
     assert narrated_calls == ["browser"]
-    assert nreply == "Opening it now.", f"repeated confirmation after narrated tool call: {nreply!r}"
+    assert nreply == "Opening it now. The browser is ready.", f"unexpected reply: {nreply!r}"
   finally:
     nsrv.shutdown()
     nsrv.server_close()
@@ -986,11 +988,11 @@ try:
   vdir = voice_plugins_dir()
   vdir.mkdir(parents=True, exist_ok=True)
   plug = vdir / "custom_clone"
-  plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x00\\x01\\x00\\x01\\x00\\x01\\x00\\x01'\n", encoding="utf-8")
+  plug.write_text("#!/bin/bash\ncat >/dev/null\nhead -c 14400 /dev/zero\nprintf '\\x00\\x01'\n", encoding="utf-8")
   plug.chmod(0o755)
   assert "custom_clone" in list_voice_plugins()
   pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
-  assert sr_plug == 24000 and len(pcm_plug) == 8, (sr_plug, len(pcm_plug))
+  assert sr_plug == 24000 and pcm_plug == b"\0" * 14400 + b"\0\x01"
   # Installed plugin matching a built-in alias name stays selectable instead of rewriting to preset
   alias_plug = vdir / "female"
   alias_plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x02\\x00\\x02\\x00'\n", encoding="utf-8")
@@ -1009,6 +1011,25 @@ try:
   pcm_srv, _ = synthesize_speech(TrackingClient(), "Hello", voice="../escaped_voice", speed=1.0)
   assert not decoy_marker.exists(), "path traversal executed decoy outside voice_plugins_dir"
   assert srv_calls == [("Hello", "../escaped_voice")] and pcm_srv == b"\x09\x09"
+
+  class PaddedSpeechClient:
+    def __init__(self, pcm, rate):
+      self.audio = pcm, rate
+
+    def synthesize(self, text, voice="", speed=1.0):
+      return self.audio
+
+  lead = b"\0" * 14400
+  spoken = b"\0\x02\x01\0\0\0"
+  for raw, rate, expected in (
+    (lead + spoken, 24000, b"\0" * 1920 + spoken),
+    (lead + spoken, 48000, b"\0" * 3840 + spoken),
+    (lead, 24000, b"\0" * 1920),
+    (b"\0\0" + spoken, 24000, b"\0\0" + spoken),
+    (lead + spoken, -1, lead + spoken),
+    (lead + b"\x01", 24000, lead + b"\x01"),
+  ):
+    assert synthesize_speech(PaddedSpeechClient(raw, rate), "Hello", voice="woman") == (expected, rate)
 finally:
   if old_xdg_cfg is None:
     os.environ.pop("XDG_CONFIG_HOME", None)
@@ -1232,6 +1253,26 @@ lm_brain._open_stream = _fake_open_stream
 reply_lm = "".join(lm_brain.stream_reply("Open Omawrite and type Hey man", []))
 assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey man")], lm_events
 assert "Done." in reply_lm and lm_payloads[0] == (True, True), (reply_lm, lm_payloads)
+# Spoken progress does not end a turn with more tool calls to make.
+lm_events.clear()
+lm_rounds[:] = [
+  _sse_text("Opening the editor first.")[:-1] + _sse_tools([("open_app", {"name": "Omawrite"})]),
+  _sse_tools([("dictate_text", {"text": "Hey Sam"})]),
+  _sse_text("Done."),
+]
+reply_lm = "".join(lm_brain.stream_reply("Open Omawrite and type Hey Sam", []))
+assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey Sam")], lm_events
+assert reply_lm == "Opening the editor first. Done.", reply_lm
+
+# The final response may speak, even if the model sends an unrequested tool call.
+lm_events.clear()
+lm_payloads.clear()
+lm_rounds[:] = [_sse_tools([("open_app", {"name": name})]) for name in ("browser", "Omawrite", "files")]
+lm_rounds.append(_sse_text("Done.")[:-1] + _sse_tools([("open_app", {"name": "terminal"})]))
+assert "".join(lm_brain.stream_reply("Open some apps", [])) == "Done."
+assert [use_tools for use_tools, _ in lm_payloads] == [True, True, True, False], lm_payloads
+assert lm_events == [("open", "browser"), ("open", "Omawrite"), ("open", "files")], lm_events
+
 # If open_app fails, dictate_text in the same turn is skipped
 lm_events.clear()
 open_res[0] = "not_installed: Omawrite"
@@ -1590,6 +1631,195 @@ assert "couldn't" in (execute_desktop_tool("adjust_display", {"action": "set", "
 assert "couldn't" in (execute_desktop_tool("adjust_audio", {"action": "up"}, runner=fail_run) or "").lower()
 assert "couldn't" in (execute_desktop_tool("switch_workspace", {"target": "2"}, runner=fail_run) or "").lower()
 assert "couldn't" in (execute_desktop_tool("window_action", {"action": "close"}, runner=fail_run) or "").lower()
+
+# A preview based on old history can be synthesizing when the actual request commits.
+preview_requests = []
+preview_prefilling = threading.Event()
+preview_closed = threading.Event()
+
+class PreviewHandler(http.server.BaseHTTPRequestHandler):
+  def do_POST(self):
+    messages = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["messages"]
+    text = messages[-1]["content"]
+    previous = messages[-2]["content"] if len(messages) > 2 else None
+    preview_requests.append((text, previous))
+    if text in ("Slow.", "Headers only."):
+      if text == "Headers only.":
+        self.send_response(200)
+        self.end_headers()
+      self.connection.settimeout(2)
+      preview_prefilling.set()
+      if not self.connection.recv(1):
+        preview_closed.set()
+      return
+    reply = "Committed reply." if previous == "New history." else "Prepared reply."
+    packet = {"choices": [{"delta": {"content": reply + " "}}]}
+    body = b"data: " + json.dumps(packet).encode() + b"\n\ndata: [DONE]\n\n"
+    self.send_response(200)
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    self.wfile.write(body)
+
+  def log_message(self, *_args):
+    pass
+
+class PreviewVoice:
+  def __init__(self, text="Partial."):
+    self.text = text
+    self.synthesis_calls = 0
+    self.started = threading.Event()
+    self.release = threading.Event()
+    self.aborted = threading.Event()
+
+  def transcribe(self, pcm, sample_rate):
+    return self.text
+
+  def synthesize(self, text, voice, speed):
+    self.synthesis_calls += 1
+    self.started.set()
+    assert self.release.wait(2)
+    return b"\x01\x00", 24000
+
+  def abort_all(self):
+    self.aborted.set()
+
+preview_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PreviewHandler)
+threading.Thread(target=preview_srv.serve_forever, daemon=True).start()
+preview_url = f"http://127.0.0.1:{preview_srv.server_port}/v1"
+preview_endpoint = VoiceEndpoint("voice", preview_url, "", "active", False)
+preview_brain = LocalModelBrain(preview_url, "test-model", "", allow_preview=True)
+accept_preview = lambda _text: True
+preview_voice = PreviewVoice()
+old_history = [{"role": "assistant", "content": "Old history."}]
+new_history = [{"role": "assistant", "content": "New history."}]
+with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice):
+  preview = VoiceTurnPreview(preview_brain, preview_endpoint, lambda: quiet, 16000, old_history, "woman", 1.08, accept_preview)
+  assert preview_voice.started.wait(2)
+  assert "".join(preview_brain.stream_reply("Partial.", new_history, prepared=preview)) == "Committed reply. "
+  assert preview_voice.aborted.is_set()
+  preview_voice.release.set()
+  assert preview._audio_done.wait(2)
+  assert preview.speech("Prepared reply.", "woman", 1.08, lambda: False) is None
+  assert preview_requests == [("Partial.", "Old history."), ("Partial.", "New history.")]
+
+preview_requests.clear()
+preview_voice = PreviewVoice()
+with patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice):
+  preview = VoiceTurnPreview(preview_brain, preview_endpoint, lambda: quiet, 16000, [], "woman", 1.08, accept_preview)
+  assert preview_voice.started.wait(2)
+  assert "".join(preview_brain.stream_reply("Partial.", [], prepared=preview)) == "Prepared reply. "
+  threading.Timer(0.35, preview_voice.release.set).start()
+  speech = PreviewSpeechClient(preview_voice, preview, lambda: False)
+  assert speech.synthesize("Prepared reply.", "woman", 1.08) == (b"\x01\x00", 24000)
+  assert preview_voice.synthesis_calls == 1
+  assert preview_requests == [("Partial.", None)]
+  preview.cancel()
+
+with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("Slow.")):
+  preview = VoiceTurnPreview(preview_brain, preview_endpoint, lambda: quiet, 16000, [], "woman", 1.08, accept_preview)
+  assert preview_prefilling.wait(2)
+  preview.cancel()
+  assert preview_closed.wait(2), "cancelling must close the model socket before the first token"
+
+preview_prefilling.clear()
+preview_closed.clear()
+with patch("omarchy_voice.preview.VoiceAPIClient", return_value=PreviewVoice("Headers only.")):
+  preview = VoiceTurnPreview(preview_brain, preview_endpoint, lambda: quiet, 16000, [], "woman", 1.08, accept_preview)
+  assert preview_prefilling.wait(2)
+  assert preview.take(preview_brain._reply_request("Headers only.", []), None) is None
+  assert preview_closed.wait(2), "headers alone must not bind the turn to a stalled preview"
+
+# Seven other requests leave only the slot held by preview STT. Closing its socket
+# does not release the slot while the server is still working.
+preview_stt_started = threading.Event()
+preview_stt_finish = threading.Event()
+busy_responses = []
+
+class CrowdedSpeechHandler(PreviewHandler):
+  def do_POST(self):
+    pcm = self.rfile.read(int(self.headers["Content-Length"]))
+    if pcm == quiet:
+      preview_stt_started.set()
+      if not preview_stt_finish.wait(3):
+        return
+      payload = {"text": "Partial."}
+    elif not preview_stt_finish.is_set():
+      busy_responses.append(pcm)
+      if len(busy_responses) == 2:
+        preview_stt_finish.set()
+      payload = {"error": "server busy"}
+    else:
+      payload = {"text": "Verified."}
+    body = json.dumps(payload).encode()
+    self.send_response(503 if "error" in payload else 200)
+    self.send_header("Content-Length", str(len(body)))
+    self.end_headers()
+    try:
+      self.wfile.write(body)
+    except BrokenPipeError:
+      pass
+
+crowded_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CrowdedSpeechHandler)
+threading.Thread(target=crowded_srv.serve_forever, daemon=True).start()
+crowded_url = f"http://127.0.0.1:{crowded_srv.server_port}/v1"
+crowded_client = VoiceAPIClient(VoiceEndpoint("voice", crowded_url, "", "active"))
+crowded_client._has_turn = True
+preview_eng = VoiceEngine(
+  client=crowded_client, brain=preview_brain, player=FakePlayer(),
+  overlay=ShellOverlayBridge(tmp / "runtime-preview", enable_ipc=False), once=True,
+)
+preview_eng._active_turn_id = 1
+try:
+  with patch("omarchy_voice.engine.is_session_locked", return_value=False), patch.object(
+    preview_eng, "_speak_brain_turn"
+  ) as speak_brain:
+    preview = preview_eng._start_preview(quiet)
+    assert preview_stt_started.wait(2)
+    preview_eng._run_turn(loud, 1, threading.Event(), prepared=preview)
+    assert busy_responses == [loud, loud]
+    speak_brain.assert_called_once()
+    assert speak_brain.call_args.args[0] == "Verified."
+finally:
+  preview_stt_finish.set()
+  if preview_eng._preview_worker is not None:
+    preview_eng._preview_worker._worker.join(2)
+  crowded_client.close()
+  crowded_srv.shutdown()
+  crowded_srv.server_close()
+
+# A predicted local command skips speculative synthesis. If the final transcript
+# instead turns out to be the command, cancel any preview before speaking.
+for partial in ("Set volume to 50.", "Partial."):
+  preview_voice = PreviewVoice(partial)
+  with (
+    patch("omarchy_voice.preview.VoiceAPIClient", return_value=preview_voice),
+    patch("omarchy_voice.engine.is_session_locked", return_value=False),
+    patch("omarchy_voice.brain.execute_desktop_tool", return_value="Volume set to 50%.") as action,
+    patch.object(crowded_client, "transcribe", return_value="Set volume to 50."),
+  ):
+    preview = preview_eng._start_preview(quiet)
+    try:
+      if partial == "Partial.":
+        assert preview_voice.started.wait(2)
+      else:
+        preview._worker.join(2)
+        assert not preview.busy and not preview_voice.started.is_set()
+      action.assert_not_called()
+
+      def speak_reflex(user_text, reply, *_args, **_kwargs):
+        assert preview_voice.aborted.is_set(), "preview still active when the confirmation starts"
+        assert list(reply) == ["Volume set to 50%."]
+
+      with patch.object(preview_eng, "_speak_stream", side_effect=speak_reflex) as speak:
+        preview_eng._run_turn(loud, 1, threading.Event(), prepared=preview)
+        speak.assert_called_once()
+      action.assert_called_once()
+    finally:
+      preview.cancel()
+      preview_voice.release.set()
+
+preview_srv.shutdown()
+preview_srv.server_close()
 PY
 pass "Zero-config voice client, security checks, barge-in frame preservation, and TTS error handling work"
 
