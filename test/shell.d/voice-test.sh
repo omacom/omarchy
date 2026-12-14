@@ -73,6 +73,7 @@ import threading
 import time
 from unittest.mock import patch
 
+from omarchy_voice import brain as voice_brain
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   DefaultAgentBrain,
@@ -1222,16 +1223,19 @@ lm_rounds = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"
 lm_brain = LocalModelBrain(
   base_url="http://127.0.0.1:11434/v1", model="test", api_key="",
   app_opener=lambda name: lm_events.append(("open", name)) or open_res[0],
-  text_typer=lambda t: lm_events.append(("type", t)) or True,
   active_window_fn=lambda: (True, "0x111", "terminal", "shell"),
-  focus_waiter=lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0],
+  focus_waiter=lambda app, prev: lm_events.append(("wait_focus", app, prev)) or ("0x222" if focus_ok[0] else None),
 )
 def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False):
   lm_payloads.append((use_tools, allow_dictate))
   return FakeSSEResp(lm_rounds.pop(0))
 lm_brain._open_stream = _fake_open_stream
-reply_lm = "".join(lm_brain.stream_reply("Open Omawrite and type Hey man", []))
-assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey man")], lm_events
+def _stream_with_targeted_typing(user_text):
+  with patch.object(voice_brain, "_type_dictated_text", side_effect=lambda text, runner, address, cancel_check: lm_events.append(("type", text, address)) or True):
+    return "".join(lm_brain.stream_reply(user_text, []))
+
+reply_lm = _stream_with_targeted_typing("Open Omawrite and type Hey man")
+assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey man", "0x222")], lm_events
 assert "Done." in reply_lm and lm_payloads[0] == (True, True), (reply_lm, lm_payloads)
 # Spoken progress does not end a turn with more tool calls to make.
 lm_events.clear()
@@ -1240,15 +1244,16 @@ lm_rounds[:] = [
   _sse_tools([("dictate_text", {"text": "Hey Sam"})]),
   _sse_text("Done."),
 ]
-reply_lm = "".join(lm_brain.stream_reply("Open Omawrite and type Hey Sam", []))
-assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey Sam")], lm_events
+reply_lm = _stream_with_targeted_typing("Open Omawrite and type Hey Sam")
+assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111"), ("type", "Hey Sam", "0x222")], lm_events
 assert reply_lm == "Opening the editor first. Done.", reply_lm
 # The final response can speak, even if a model sends an unrequested tool call.
 lm_events.clear()
 lm_payloads.clear()
 lm_rounds[:] = [_sse_tools([("open_app", {"name": name})]) for name in ("browser", "Omawrite", "files")]
-lm_rounds.append(_sse_text("Done.")[:-1] + _sse_tools([("open_app", {"name": "terminal"})]))
-assert "".join(lm_brain.stream_reply("Open the browser", [])) == "Done."
+unexpected_calls = [("open_app", {"name": "terminal"}), ("dictate_text", {"text": "Do not type this"})]
+lm_rounds.append(_sse_text("Done.")[:-1] + _sse_tools(unexpected_calls))
+assert _stream_with_targeted_typing("Open the browser and type a test") == "Done."
 assert [use_tools for use_tools, _ in lm_payloads] == [True, True, True, False], lm_payloads
 assert lm_events == [("open", "browser"), ("open", "Omawrite"), ("open", "files")], lm_events
 # If open_app fails, dictate_text in the same turn is skipped
@@ -1274,27 +1279,32 @@ def chat_runner(cmd):
     return ff_runner(cmd)
   return subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x222","class":"messenger","title":"Firefox tips - Chat"}', stderr="")
 
-assert _wait_for_app_focus("browser window", "0x111", timeout=0.2, runner=ff_runner) is True
-assert _wait_for_app_focus("browser window", "", timeout=0.06, runner=ff_runner) is True
-assert _wait_for_app_focus("browser window", "0x111", timeout=0.06, runner=chat_runner) is False
+assert _wait_for_app_focus("browser window", "0x111", timeout=0.2, runner=ff_runner) == "0x222"
+assert _wait_for_app_focus("browser window", "", timeout=0.06, runner=ff_runner) == "0x222"
+assert _wait_for_app_focus("browser window", "0x222", timeout=0.06, runner=ff_runner) == "0x222"
+assert _wait_for_app_focus("private browser", "0x222", timeout=0.06, runner=ff_runner) is None
+assert _wait_for_app_focus("browser window", "0x111", timeout=0.06, runner=chat_runner) is None
+with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(tmp)}), patch.object(subprocess, "Popen") as clipboard_offer:
+  assert not voice_brain._type_dictated_text("Don't paste into chat", chat_runner, "0x111")
+  clipboard_offer.assert_not_called()
 focus_sequence = iter([ff_runner])
 def focus_changes_runner(cmd):
   if cmd == ["omarchy-cmd-default-browser"]:
     return ff_runner(cmd)
   return next(focus_sequence, chat_runner)(cmd)
 
-assert _wait_for_app_focus("browser window", "0x111", timeout=0.06, runner=focus_changes_runner) is False
+assert _wait_for_app_focus("browser window", "0x111", timeout=0.06, runner=focus_changes_runner) is None
 # Web apps can supply a window class that differs from their display name or desktop ID.
 focus_data = tmp / "focus-data"
-(focus_data / "applications").mkdir(parents=True)
-(focus_data / "applications/X.desktop").write_text("[Desktop Entry]\nName=X\nStartupWMClass=chrome-x.com__-Default\n")
+(focus_data / "applications/vendor").mkdir(parents=True)
+(focus_data / "applications/vendor/X.desktop").write_text("[Desktop Entry]\nName=X\nStartupWMClass=chrome-x.com__-Default\n")
 x_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x333","class":"chrome-x.com__-Default","title":"Home / X"}', stderr="")
 with patch.dict(os.environ, {"XDG_DATA_HOME": str(focus_data)}):
-  assert _wait_for_app_focus("X", "0x111", timeout=0.2, runner=x_runner) is True
-  assert _wait_for_app_focus("X", "0x111", timeout=0.06, runner=ff_runner) is False
+  assert _wait_for_app_focus("X", "0x111", timeout=0.2, runner=x_runner) == "0x333"
+  assert _wait_for_app_focus("X", "0x111", timeout=0.06, runner=ff_runner) is None
 # Previous window whose title mentions the app (e.g. a browser tab) must NOT satisfy focus wait
 tab_runner = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout='{"address":"0x111","class":"firefox","title":"Omawrite — GitHub"}', stderr="")
-assert _wait_for_app_focus("Omawrite", "0x111", timeout=0.06, runner=tab_runner) is False
+assert _wait_for_app_focus("Omawrite", "0x111", timeout=0.06, runner=tab_runner) is None
 # If the turn is canceled while focus_waiter is waiting, text_typer must NOT run
 lm_events.clear()
 open_res[0] = "exit=0"
@@ -1303,12 +1313,12 @@ canceled_mid_wait = [False]
 def _canceling_waiter(app, prev):
   lm_events.append(("wait_focus", app, prev))
   canceled_mid_wait[0] = True
-  return True
+  return "0x222"
 lm_brain.focus_waiter = _canceling_waiter
 lm_rounds[:] = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"text": "abandoned"})]), _sse_text("Done.")]
 "".join(lm_brain.stream_reply("Open Omawrite and type abandoned", [], cancel_check=lambda: canceled_mid_wait[0]))
 assert lm_events == [("open", "Omawrite"), ("wait_focus", "Omawrite", "0x111")], lm_events
-lm_brain.focus_waiter = lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0]
+lm_brain.focus_waiter = lambda app, prev: lm_events.append(("wait_focus", app, prev)) or ("0x222" if focus_ok[0] else None)
 # Without dictate intent, dictate_text is neither offered nor allowed even if the model emits it
 lm_events.clear()
 lm_payloads.clear()
