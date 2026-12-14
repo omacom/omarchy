@@ -91,9 +91,19 @@ Item {
           probeCanvas.probed = true
           var ctx = probeCanvas.getContext("2d")
           if (!ctx) return
+          // Qt Quick Canvas backs its QImage at physical pixels (width * dpr),
+          // while Context2D.getImageData(0, 0, w, h) routes through
+          // QQuickCanvasItem::toImage(rect), which skips dpr scaling for a
+          // non-empty rect and crops to the top-left 1/dpr quadrant. Read the
+          // full physical backing store so corner badges stay inside the probe
+          // on HiDPI screens and under fractional scaling.
+          var windowDpr = probeCanvas.Window.window ? probeCanvas.Window.window.devicePixelRatio : 1
+          var dpr = Math.max(1, windowDpr || 1, Screen.devicePixelRatio || 1)
+          var sampleWidth = Math.ceil(probeCanvas.width * dpr)
+          var sampleHeight = Math.ceil(probeCanvas.height * dpr)
           ctx.clearRect(0, 0, probeCanvas.width, probeCanvas.height)
           ctx.drawImage(probedSource, 0, 0, probeCanvas.width, probeCanvas.height)
-          var img = ctx.getImageData(0, 0, probeCanvas.width, probeCanvas.height)
+          var img = ctx.getImageData(0, 0, sampleWidth, sampleHeight)
           var isMono = TrayModel.isMonochromePixels(img ? img.data : null)
           Qt.callLater(function() {
             if (!trayIconRoot || trayIconRoot.iconSource !== probedSource) return

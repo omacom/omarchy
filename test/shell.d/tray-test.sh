@@ -163,6 +163,8 @@ if [[ -z $qml_test_runner ]]; then
   exit 0
 fi
 
-output=$(QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$qml_test_runner" -input "$SHELL_TEST_DIR/tray-icon/qml" -o -,txt 2>&1) ||
-  fail "TrayIcon Canvas probe classifies icons, tints monochrome glyphs, and unloads" "$output"
-pass "TrayIcon Canvas probe classifies icons, tints monochrome glyphs, and unloads"
+for scale in 1 1.5 2; do
+  output=$(QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" "$qml_test_runner" -input "$SHELL_TEST_DIR/tray-icon/qml" -o -,txt 2>&1) ||
+    fail "TrayIcon Canvas probe classifies icons, tints monochrome glyphs, and unloads at ${scale}x" "$output"
+  pass "TrayIcon Canvas probe classifies icons, tints monochrome glyphs, and unloads at ${scale}x"
+done
