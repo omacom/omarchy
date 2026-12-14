@@ -19,29 +19,6 @@ Manage [Omarchy](https://omarchy.org/) Linux systems - a beautiful, fun, agentic
 This skill is for end-user customization on installed systems.
 It is not for contributing to Omarchy source code.
 
-## Before editing user config
-
-Before reading an existing config, check that it resolves to a regular file. Back it up to a private directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. Stop if the backup fails. Preserve the home-relative path so files with the same name stay distinct. For a file outside your home, use a unique backup name and record the full original path. For a symlink, resolve the target once and use that same path for the backup, edit, and undo. Edit only what you need to change.
-
-```bash
-rel=.config/hypr/bindings.lua  # Use the actual path relative to your home
-backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
-IFS= read -r -d '' target < <(realpath -ez -- "$HOME/$rel") &&
-  [[ -f $target ]] &&
-  mkdir -p -- "$backup_root" &&
-  backup=$(mktemp -d "$backup_root/edit.XXXXXXXX") &&
-  destination=$backup/$rel &&
-  mkdir -p -- "${destination%/*}" &&
-  cp -- "$target" "$destination" &&
-  printf 'Backup: %q\nOriginal file: %q\n' "$destination" "$target"
-```
-
-Before creating a new config file, record its path and that it is absent. For a dangling symlink, resolve the missing target the same way with `realpath -mz`, record that path as absent, and create the target while preserving the symlink. Undo either creation by removing the file you created and any empty directories you created for it.
-
-Before running a setting command or reset, read what it changes. For every file the command may create, remove, or rewrite, record whether it exists. For a symlink, record the link path and its exact target using `readlink -z` with the same NUL-delimited `read` as above, even if the target is missing. Back up existing regular files, including resolved targets. Stop if an affected path resolves to a non-regular file or a backup fails.
-
-For a setting change, record the exact prior values and absent keys, including any legacy keys the command removes. After applying the change, record the values and absences it left. Finish with the observed result and one line giving the exact undo and any needed reload. Before undoing, read the affected settings again. If any differs from what you applied, tell the user what changed and ask before restoring it. To undo, remove files the command created, restore replaced links, and restore saved contents to the recorded paths. If a file has changed since your edit, restore only the keys or lines you changed and remove any overrides you added.
-
 ## Topic Guides
 
 Deeper instructions for common areas live next to this file. Read the
@@ -222,21 +199,43 @@ The Omarchy shell (bar, notifications, plugins, idle) is configured in
 
 ### Edit User Config Directly
 
-Review the diff, then validate and apply the saved edit. Use `hyprctl reload` followed by `hyprctl configerrors` for Hyprland Lua. Shell and menu configs hot-reload. Use `omarchy restart terminal` to reload Alacritty, Kitty, and Ghostty. Foot reads changes in new windows.
+For simple changes, edit the live path in `~/.config/`. Before editing an existing config, make a copy in a private, timestamped directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. If the backup fails, stop before editing.
+
+```bash
+# 1. Read current config
+cat ~/.config/hypr/bindings.lua
+
+# 2. Back up before changes
+backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
+mkdir -p -- "$backup_root" &&
+  backup_dir=$(mktemp -d -- "$backup_root/$(date +%Y%m%d-%H%M%S).XXXXXX") &&
+  cp -- "$HOME/.config/hypr/bindings.lua" "$backup_dir/bindings.lua"
+
+# 3. Make changes with Edit tool
+
+# 4. Apply changes
+# - Hyprland: auto-reloads on save, but MUST validate with `hyprctl reload` and `hyprctl configerrors`
+# - Omarchy shell: shell.json and user plugin code under ~/.config/omarchy/plugins/ hot-reload on save
+# - Menus/launcher: ~/.config/omarchy/extensions/omarchy-menu.jsonc hot-reloads on save
+# - Terminals: apply with `omarchy restart terminal` (reloads running terminals; foot picks changes up in new windows)
+```
+
+After the edit, give the user the exact copy command to undo it, with the actual backup and config paths. Restore only when requested. If the file has changed since the edit or you cannot verify it is still the same file with the same contents, show what the restore would change and wait for confirmation.
 
 ### Reset to Defaults -- ALWAYS SEEK USER CONFIRMATION BEFORE RUNNING
 
 When customizations go wrong:
 
 ```bash
-omarchy refresh config hypr/bindings.lua  # Reset one file and print its backup if changed
-omarchy refresh shell                    # Reset shell.json and bar defaults, then restart the shell
-omarchy refresh hyprland                 # Reset the shipped Hyprland configs
+# Reset specific config (creates backup automatically)
+omarchy refresh shell
+omarchy refresh hyprland
+
+# The refresh command:
+# 1. Backs up current config with timestamp
+# 2. Copies default from $OMARCHY_PATH/config/
+# 3. Restarts the component where the refresh needs it (e.g. `refresh shell`)
 ```
-
-Follow the [backup and undo steps above](#before-editing-user-config) before running a reset.
-
-Back up existing files whose originals the reset may discard. Before `omarchy refresh shell`, save `~/.config/omarchy/shell.json` even if it matches the shipped default. The refresh can discard its own backup before bar defaults rewrite the file. Record whether `bar-glassy.lua` and `dock-glassy.lua` exist under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/` and save each one that exists. The bar reset and shell restart can change these toggles. Before `omarchy refresh hyprland`, save `~/.local/state/omarchy/toggles/hypr/flags.lua` if present, since the refresh overwrites it. Keep the backup paths printed by the refresh command for undo.
 
 ## System Commands
 
