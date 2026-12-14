@@ -227,7 +227,9 @@ omarchy refresh shell                    # Reset shell.json and bar defaults, th
 omarchy refresh hyprland                 # Reset the shipped Hyprland configs
 ```
 
-Before running a reset, read the command to see which files it changes. Note which paths are absent so the undo can name any files the reset creates. Back up existing files the command changes without a backup. `omarchy refresh hyprland` overwrites `~/.local/state/omarchy/toggles/hypr/flags.lua`, and `omarchy refresh shell` can remove `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/bar-glassy.lua`. Keep those copies and the backup paths the refresh command prints for undo.
+Before running a reset, read the command to see which files it changes. Note which paths are absent so the undo can name any files the reset creates. For each symlink it touches, record the link path and its exact target as returned by `readlink`. Back up the resolved file if it exists. If the reset replaces the link, restore the original link as well as the target's original contents. Treat a dangling link as an existing link when recording what to restore.
+
+Back up existing files whose originals the reset may discard. Before `omarchy refresh shell`, save `~/.config/omarchy/shell.json` even if it matches the shipped default. The refresh can discard its own backup before bar defaults rewrite the file. Also save the bar's `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/bar-glassy.lua` if present, since the refresh can remove it. Before `omarchy refresh hyprland`, save `~/.local/state/omarchy/toggles/hypr/flags.lua` if present, since the refresh overwrites it. Keep the backup paths printed by the refresh command for undo.
 
 ## System Commands
 
