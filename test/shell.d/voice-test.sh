@@ -1283,9 +1283,16 @@ assert _wait_for_app_focus("browser window", "0x111", timeout=0.2, runner=ff_run
 assert _wait_for_app_focus("browser window", "", timeout=0.06, runner=ff_runner) == "0x222"
 assert _wait_for_app_focus("browser window", "0x222", timeout=0.06, runner=ff_runner) == "0x222"
 assert _wait_for_app_focus("private browser", "0x222", timeout=0.06, runner=ff_runner) is None
+assert _wait_for_app_focus("private browser", "0x111", timeout=0.06, runner=ff_runner) is None
+assert _wait_for_app_focus("private browser window", "0x111", timeout=0.06, runner=ff_runner) is None
 assert _wait_for_app_focus("browser window", "0x111", timeout=0.06, runner=chat_runner) is None
 with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(tmp)}), patch.object(subprocess, "Popen") as clipboard_offer:
   assert not voice_brain._type_dictated_text("Don't paste into chat", chat_runner, "0x111")
+  clipboard_offer.assert_not_called()
+  with patch.object(voice_brain, "_DICTATION_CLIPBOARD_LOCK") as busy_lock, patch.object(voice_brain.time, "monotonic", side_effect=[1.0, 4.0]):
+    busy_lock.acquire.return_value = False
+    assert not voice_brain._type_dictated_text("Do not wait forever", ff_runner, "0x222")
+    busy_lock.release.assert_not_called()
   clipboard_offer.assert_not_called()
 focus_sequence = iter([ff_runner])
 def focus_changes_runner(cmd):

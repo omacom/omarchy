@@ -834,8 +834,10 @@ _BUILTIN_APP_LAUNCHERS: dict[str, tuple[list[str], str]] = {
   "browser window": (["omarchy-launch-browser"], "browser"),
   "internet": (["omarchy-launch-browser"], "browser"),
   "private browser": (["omarchy-launch-browser", "--private"], "private browser"),
+  "private browser window": (["omarchy-launch-browser", "--private"], "private browser"),
   "incognito": (["omarchy-launch-browser", "--private"], "private browser"),
   "incognito browser": (["omarchy-launch-browser", "--private"], "private browser"),
+  "incognito browser window": (["omarchy-launch-browser", "--private"], "private browser"),
   "private window": (["omarchy-launch-browser", "--private"], "private browser"),
   "incognito window": (["omarchy-launch-browser", "--private"], "private browser"),
   "terminal": (["omarchy-launch-terminal"], "terminal"),
@@ -1111,10 +1113,13 @@ def _wait_for_app_focus(
 ) -> str | None:
   """Return the address of the requested app once its window holds focus."""
   target = re.sub(r"[.!?,]+$", "", (app_name or "").strip()).strip().lower()
+  _, label = _BUILTIN_APP_LAUNCHERS.get(target, ([], ""))
+  if label == "private browser" or _PRIVATE_SUFFIX_RE.search(target):
+    # The compositor cannot distinguish a private window from a regular one.
+    return None
   classes = _app_window_classes(target, runner or _run_quiet)
   if not classes:
     return None
-  _, label = _BUILTIN_APP_LAUNCHERS.get(target, ([], ""))
   needs_new_window = bool(label and label != "browser")
   deadline = time.monotonic() + max(0.05, timeout)
   focused_address = ""
@@ -1358,7 +1363,7 @@ class LocalModelBrain:
                 if not address:
                   open_app_failed = True
                   ready_to_type = False
-                  result = f"error: timed out waiting for {waited_app} to take focus before typing"
+                  result = f"error: couldn't verify the {waited_app} window before typing"
               if ready_to_type:
                 if cancel_check and cancel_check():
                   return
@@ -1732,17 +1737,18 @@ def _is_high_risk_tool(tool_name: str, args: dict) -> bool:
   return False
 
 
+_DICTATION_CLIPBOARD_LOCK = threading.Lock()
+_dictation_clipboard_offer: subprocess.Popen | None = None
+
+
 def _paste_into_window(
   text: str, address: str, runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
   cancel_check: Callable[[], bool] | None,
 ) -> bool:
+  global _dictation_clipboard_offer
   runtime = os.environ.get("XDG_RUNTIME_DIR")
   if not runtime or not re.fullmatch(r"0x[0-9a-fA-F]+", address):
     return False
-  ok, active_address, _, _ = _active_window_info(runner=runner)
-  if not ok or active_address != address:
-    return False
-
   # Keep the sensitive clipboard offer alive only for this attempt. Clipboard
   # observers can consume --paste-once before the intended window receives it.
   # Split the shortcut into down and up events like Omarchy's universal paste.
@@ -1756,16 +1762,29 @@ def _paste_into_window(
     'hl.timer(function() chord.state = "up"; hl.dispatch(hl.dsp.send_key_state(chord)) end, '
     '{ timeout = 50, type = "oneshot" }) end'
   )
+  wait_deadline = time.monotonic() + 2.5
+  while not _DICTATION_CLIPBOARD_LOCK.acquire(timeout=0.05):
+    if time.monotonic() >= wait_deadline or (cancel_check and cancel_check()):
+      return False
+  offer = None
   sent = False
   try:
+    # Consecutive pastes keep their selections alive for the intended recipient.
+    while _dictation_clipboard_offer is not None and _dictation_clipboard_offer.poll() is None:
+      if time.monotonic() >= wait_deadline or (cancel_check and cancel_check()):
+        return False
+      time.sleep(0.02)
+    if cancel_check and cancel_check():
+      return False
+    ok, active_address, _, _ = _active_window_info(runner=runner)
+    if not ok or active_address != address:
+      return False
     offer = subprocess.Popen(
       ["timeout", "--foreground", "--kill-after=0.2s", "2s", "wl-copy", "--foreground", "--sensitive", "--type", "text/plain"],
       stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
       encoding="utf-8", env={**os.environ, "TMPDIR": runtime},
     )
-  except OSError:
-    return False
-  try:
+    _dictation_clipboard_offer = offer
     with offer.stdin as source:
       source.write(text)
     deadline = time.monotonic() + 0.5
@@ -1781,15 +1800,19 @@ def _paste_into_window(
   except (OSError, UnicodeError):
     return False
   finally:
-    if sent:
-      threading.Thread(target=offer.wait, daemon=True).start()
-    else:
-      if offer.poll() is None:
+    try:
+      if offer is not None and not sent and offer.poll() is None:
         offer.terminate()
-      try:
         offer.wait(timeout=0.5)
-      except subprocess.TimeoutExpired:
+    except (OSError, subprocess.TimeoutExpired):
+      pass
+    finally:
+      _DICTATION_CLIPBOARD_LOCK.release()
+    if offer is not None and offer.poll() is None:
+      try:
         threading.Thread(target=offer.wait, daemon=True).start()
+      except RuntimeError:
+        pass
 
 
 def _type_dictated_text(
