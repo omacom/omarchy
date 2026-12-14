@@ -121,7 +121,7 @@ platform_manages_luks_slots() {
 supports_omarchy_splash_encrypt() {
   local hooks
   hooks=$(resolve_mkinitcpio_hooks)
-  [[ -n $hooks ]] || return 0
+  [[ -n $hooks ]] || return 1
   [[ " $hooks " != *" sd-encrypt "* ]] || return 1
   [[ " $hooks " == *" omarchy-splash "* ]]
 }
@@ -406,6 +406,7 @@ enroll_core_locked() (
   fi
 
   has_tpm2_device || return 1
+  [[ -f $TPM_TOKEN_PLUGIN ]] || return 1
   if [[ $unlock_mode == "passphrase" ]] && passwordless_login_active; then
     return 1
   fi
@@ -509,6 +510,10 @@ enroll_core_locked() (
   # Step 1: Ensure a 24-character recovery key slot exists before touching Keyslot 0.
   if (( ${#existing_recovery_slots[@]} == 0 )); then
     [[ $unlock_mode == "passphrase" ]] || return 1
+    if [[ -z $stage_user ]]; then
+      echo "Refusing to generate a recovery key without --stage-for <user>." >&2
+      return 1
+    fi
     local -a pre_bare_slots=()
     while read -r _slot; do
       [[ -n $_slot ]] && pre_bare_slots+=("$_slot")
@@ -1015,7 +1020,7 @@ case "${1:-}" in
     shift
     stage_user=""
     if [[ ${1:-} == "--stage-for" ]]; then
-      (($# == 2)) || usage
+      (($# == 2)) && [[ -n $2 ]] || usage
       stage_user=$2
     elif (($# > 0)); then
       usage

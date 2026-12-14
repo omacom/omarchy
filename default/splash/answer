@@ -19,6 +19,7 @@
 
 run=/run/omarchy-splash
 tpm_token_plugin=${OMARCHY_TPM2_TOKEN_PLUGIN:-/usr/lib/cryptsetup/libcryptsetup-token-systemd-tpm2.so}
+tpm_timeout=${OMARCHY_TPM2_TIMEOUT:-15}
 console_mode=0
 if [ "${1:-}" = "--console" ]; then
   console_mode=1
@@ -67,13 +68,15 @@ cryptsetup_device() {
 # token plugin are present. Targeting the exact token ID avoids trying unrelated
 # user-enrolled TPM2 tokens with different PINs.
 omarchy_tpm2_probe() {
-  local device=$1
+  local device=$1 tpm_avail=0
   [ -n "$device" ] || return 1
   [ -f "$tpm_token_plugin" ] || return 1
-  has_tpm2_device || return 1
+  if has_tpm2_device; then
+    tpm_avail=1
+  fi
   # Read the LUKS2 JSON metadata directly rather than human-readable luksDump,
   # because libcryptsetup-token-systemd-tpm2 writes token fields to stderr.
-  cryptsetup luksDump --dump-json-metadata "$device" 2>/dev/null | awk '
+  cryptsetup luksDump --dump-json-metadata "$device" 2>/dev/null | awk -v tpm_avail="$tpm_avail" '
     /^  "keyslots":[ \t]*\{[ \t]*$/ { section = "keyslots"; next }
     /^  "tokens":[ \t]*\{[ \t]*$/ { section = "tokens"; next }
     section != "" && /^  \}/ { section = ""; next }
@@ -147,17 +150,64 @@ omarchy_tpm2_probe() {
           break
         }
       }
-      printf "%s %d\n", chosen, has_bare
+      printf "%s %d\n", (tpm_avail ? chosen : "none"), has_bare
       exit 0
     }
   '
 }
 
-# Whether the file $1 holds a recovery key — either Omarchy's 24-character
-# recovery key (6 groups of 4 uppercase alphanumerics, matching macOS FileVault)
-# or a legacy 64-character systemd-recovery modhex key (8 groups of 8).
+# Whether the file $1 holds Omarchy's 24-character recovery key (6 groups of 4
+# alphanumerics, case-insensitive) or a legacy 64-character systemd-recovery
+# modhex key (8 groups of 8 lowercase letters).
+is_omarchy_recovery_key_file() {
+  grep -Eq '^[A-Za-z2-9]{4}(-[A-Za-z2-9]{4}){5}$' "$1" 2>/dev/null
+}
+
+is_systemd_recovery_key_file() {
+  grep -Eq '^[a-z]{8}(-[a-z]{8}){7}$' "$1" 2>/dev/null
+}
+
 is_recovery_key_file() {
-  grep -Eq '^([A-Z2-9]{4}(-[A-Z2-9]{4}){5}|[a-z]{8}(-[a-z]{8}){7})$' "$1" 2>/dev/null
+  is_omarchy_recovery_key_file "$1" || is_systemd_recovery_key_file "$1"
+}
+
+has_lowercase_file() {
+  grep -q '[a-z]' "$1" 2>/dev/null
+}
+
+# Normalize Omarchy's 24-character recovery key to uppercase without modifying
+# $pwfile (preserving exact case if it turns out to be a TPM2 PIN instead).
+run_recovery_attempt() {
+  local pwfile=$1
+  shift
+  if is_omarchy_recovery_key_file "$pwfile"; then
+    awk '{ printf "%s", toupper($0) }' "$pwfile" | "$@"
+  else
+    "$@" <"$pwfile"
+  fi
+}
+
+print_console_tpm2_error() {
+  local rc=$1 err=$2
+  if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
+    echo "TPM2 unlock timed out. Enter your recovery key instead." >&2
+  elif printf '%s\n' "$err" | grep -qiE 'lock-?out'; then
+    echo "TPM2 is locked out after too many failed attempts. Enter your recovery key instead." >&2
+  elif printf '%s\n' "$err" | grep -qiE 'bad (pin|password)|authorization hmac check failed'; then
+    echo "No key available with this passphrase." >&2
+  elif printf '%s\n' "$err" | grep -qiE 'failed to unseal|key integrity check failed|policy does not match|nv index referenced|failed to open tpm|no tpm2 device|could not find tpm2 device'; then
+    echo "TPM2 unlock failed. Enter your recovery key instead." >&2
+  else
+    echo "No key available with this passphrase." >&2
+  fi
+}
+
+run_with_tpm_timeout() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 2 "$tpm_timeout" "$@"
+  else
+    "$@"
+  fi
 }
 
 # Linux's in-kernel TPM resource manager (/dev/tpmrm0) runs TPM2_ContextLoad +
@@ -169,7 +219,7 @@ is_recovery_key_file() {
 # the TPM, falling back cleanly to /dev/tpmrm0 if /dev/tpm0 is unavailable.
 run_tpm2_direct() {
   if [ -c /dev/tpm0 ] && [ -c /dev/tpmrm0 ] && [ -r /dev/tpm0 ] && command -v unshare >/dev/null 2>&1; then
-    unshare -m sh -c '
+    run_with_tpm_timeout unshare -m sh -c '
       mount --make-rprivate / 2>/dev/null || true
       if ( : </dev/tpm0 ) 2>/dev/null; then
         mount --bind /dev/tpm0 /dev/tpmrm0 2>/dev/null || true
@@ -177,7 +227,7 @@ run_tpm2_direct() {
       exec "$@"
     ' _ "$@"
   else
-    "$@"
+    run_with_tpm_timeout "$@"
   fi
 }
 
@@ -264,23 +314,55 @@ if [ "$console_mode" = 1 ]; then
   trap 'rm -f "$pwfile"' EXIT
   ( umask 077; printf '%s' "$pw" >"$pwfile" )
   pw=""
-  if is_recovery_key_file "$pwfile"; then
-    if "$@" <"$pwfile" >/dev/null 2>&1; then
-      status=0
-    elif run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
+  tpm_err=""
+  tpm_rc=0
+  if [ "$token_id" = "none" ]; then
+    if is_omarchy_recovery_key_file "$pwfile" && has_lowercase_file "$pwfile"; then
+      if run_recovery_attempt "$pwfile" "$@" >/dev/null 2>&1; then
+        status=0
+      elif [ "$has_bare" = 1 ] && "$@" <"$pwfile" >/dev/null 2>&1; then
+        status=0
+      else
+        status=2
+      fi
+    elif "$@" <"$pwfile" >/dev/null 2>&1; then
       status=0
     else
-      echo "No key available with this passphrase." >&2
       status=2
     fi
-  elif run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
+    if [ "$status" != 0 ]; then
+      if [ "$has_bare" = 0 ]; then
+        echo "TPM2 unlock failed. Enter your recovery key instead." >&2
+      else
+        echo "No key available with this passphrase." >&2
+      fi
+    fi
+  elif is_recovery_key_file "$pwfile"; then
+    if run_recovery_attempt "$pwfile" "$@" >/dev/null 2>&1; then
+      status=0
+    elif tpm_err=$(run_tpm2_attempt "$pwfile" "$token_id" "$@" 2>&1 >/dev/null); then
+      status=0
+    else
+      tpm_rc=$?
+      if [ "$has_bare" = 1 ] && is_omarchy_recovery_key_file "$pwfile" && has_lowercase_file "$pwfile"; then
+        "$@" <"$pwfile"
+        status=$?
+      else
+        print_console_tpm2_error "$tpm_rc" "$tpm_err"
+        status=2
+      fi
+    fi
+  elif tpm_err=$(run_tpm2_attempt "$pwfile" "$token_id" "$@" 2>&1 >/dev/null); then
     status=0
-  elif [ "$has_bare" = 1 ]; then
-    "$@" <"$pwfile"
-    status=$?
   else
-    echo "No key available with this passphrase." >&2
-    status=2
+    tpm_rc=$?
+    if [ "$has_bare" = 1 ]; then
+      "$@" <"$pwfile"
+      status=$?
+    else
+      print_console_tpm2_error "$tpm_rc" "$tpm_err"
+      status=2
+    fi
   fi
   rm -f "$pwfile"
   exit "$status"
@@ -304,11 +386,28 @@ exec 3<&0
     trap 'rm -f "$pwfile"' EXIT
     ( umask 077; cat >"$pwfile" ) <&3
     exec 3<&-
-    if is_recovery_key_file "$pwfile"; then
-      if "$@" <"$pwfile"; then
+    if [ "$token_id" = "none" ]; then
+      if is_omarchy_recovery_key_file "$pwfile" && has_lowercase_file "$pwfile"; then
+        if run_recovery_attempt "$pwfile" "$@"; then
+          status=0
+        elif [ "$has_bare" = 1 ] && "$@" <"$pwfile"; then
+          status=0
+        else
+          status=2
+        fi
+      elif "$@" <"$pwfile"; then
+        status=0
+      else
+        status=2
+      fi
+    elif is_recovery_key_file "$pwfile"; then
+      if run_recovery_attempt "$pwfile" "$@"; then
         status=0
       elif run_tpm2_attempt "$pwfile" "$token_id" "$@" >/dev/null 2>&1; then
         status=0
+      elif [ "$has_bare" = 1 ] && is_omarchy_recovery_key_file "$pwfile" && has_lowercase_file "$pwfile"; then
+        "$@" <"$pwfile"
+        status=$?
       else
         status=2
       fi
@@ -319,6 +418,19 @@ exec 3<&0
       status=$?
     else
       status=2
+    fi
+    rm -f "$pwfile"
+  elif [ -n "$device" ]; then
+    pwfile="$run/pw.$$"
+    trap 'rm -f "$pwfile"' EXIT
+    ( umask 077; cat >"$pwfile" ) <&3
+    exec 3<&-
+    status=0
+    "$@" <"$pwfile" || status=$?
+    if [ "$status" != 0 ] && is_omarchy_recovery_key_file "$pwfile" && has_lowercase_file "$pwfile"; then
+      if run_recovery_attempt "$pwfile" "$@"; then
+        status=0
+      fi
     fi
     rm -f "$pwfile"
   else

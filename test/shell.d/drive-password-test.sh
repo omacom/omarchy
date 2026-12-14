@@ -572,6 +572,14 @@ attempt 0 "$old_password" || fail "a saved TPM2 login sync finishes after disabl
 pass "a pending TPM2 login sync can finish after the disk returns to an ordinary password"
 
 fixture
+mkdir -p "$tmp/tpm2-root/var/lib/omarchy"
+printf 'UUID=%s\nSLOT=2\nDISABLE_SLOT=0\n' "$(<"$system.uuid")" >"$tmp/tpm2-root/var/lib/omarchy/tpm2"
+if attempt 0 "$old_password"; then fail "an interrupted TPM2 disable blocks changing the system disk password"; fi
+said "Run omarchy security tpm to finish disabling TPM2 disk unlock first."
+rm -f "$tmp/tpm2-root/var/lib/omarchy/tpm2"
+pass "an interrupted TPM2 disable tells the user to finish disabling before changing the password"
+
+fixture
 export TEST_CHANGE_FAIL=1
 if attempt 0 "$old_password" "$new_password" "$new_password"; then fail "a failed luksChangeKey fails the command"; fi
 [[ -n $(opens "$system" "$old_password") && ! -e $journal ]] || fail "a failed luksChangeKey leaves the disk and no journal"
