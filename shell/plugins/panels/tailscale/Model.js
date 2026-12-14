@@ -82,6 +82,19 @@ function loginPlan(needsLogin, authUrl) {
   return { authUrl: "", command: ["tailscale", "up"] }
 }
 
+// `tailscale login` switches tailscaled to a new empty profile whose
+// OperatorUser is blank, so running it unprivileged strands the daemon with
+// access denied before login starts. Running via pkexec with --operator
+// creates the profile already authorized for this user, and --timeout keeps
+// an abandoned browser tab from leaving a root process waiting forever.
+function addAccountPlan(userName) {
+  var user = String(userName || "")
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) return null
+  return {
+    command: ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
+  }
+}
+
 function shellQuote(value) {
   var text = String(value || "")
   if (/^[A-Za-z0-9_@.,:+-]+$/.test(text)) return text
@@ -349,6 +362,7 @@ if (typeof module !== "undefined") {
     osIcon: osIcon,
     accountLabel: accountLabel,
     loginPlan: loginPlan,
+    addAccountPlan: addAccountPlan,
     renamePlan: renamePlan,
     hasFileSharing: hasFileSharing,
     isTaildropTarget: isTaildropTarget,
