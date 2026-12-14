@@ -987,6 +987,9 @@ class VoiceEngine:
           user_text = stitched
           self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
+      if not isinstance(self.brain, PreferredVoiceBrain):
+        self.overlay.update(brain=self.brain.name)
+
       # In live mode with a routed brain:
       # - 'local' executes and speaks immediately
       # - 'stream' streams fast local 35B answers directly clause-by-clause into TTS (~400ms TTFT!)

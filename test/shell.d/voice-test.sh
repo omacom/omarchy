@@ -1379,6 +1379,24 @@ agent_only_brain._route_with_confidence = lambda user_text, history=None: (
 m_safe, txt_safe, bg_safe = agent_only_brain.plan_turn("Lock it.", [])
 assert m_safe == "local" and bg_safe is None and "again" in txt_safe.lower(), (m_safe, txt_safe, bg_safe)
 
+# Voice status follows a legacy router answer after a reflex turn.
+for once in (False, True):
+  routed_status = ShellOverlayBridge(tmp / f"runtime-routed-status-{once}", enable_ipc=False)
+  routed_engine = VoiceEngine(
+    client=FakeClient(), brain=agent_only_brain, player=FastPlayer(), overlay=routed_status,
+    once=once, reflex_fn=lambda text, **_: "Reflex answer." if text == "first question" else None,
+  )
+  with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
+       patch.object(agent_only_brain, "_route_with_confidence", return_value=(
+         "quick_reply", {"text": "Hello there."}, (None, 0.0)
+       )), patch.object(routed_engine.client, "transcribe", side_effect=("first question", "Hello")):
+    routed_engine._run_turn(loud, 0, threading.Event())
+    assert json.loads(routed_status.state_file.read_text())["brain"] == "reflex"
+    routed_engine._run_turn(loud, 0, threading.Event())
+    state = json.loads(routed_status.state_file.read_text())
+    assert state["assistant_text"] == "Hello there.", state
+    assert state["brain"] == agent_only_brain.name, state
+
 # Smart Turn patience: returning False mid-sentence extends silence window so resumption stays one turn
 class SmartTurnClient(FakeClient):
   has_turn = True
