@@ -8,6 +8,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 
 CANCELLED = "I cancelled the command."
@@ -33,6 +34,7 @@ _ALWAYS_CONFIRM = {
 }
 _SESSION_ACTIONS = {"exit", "logout", "halt", "poweroff", "reboot", "terminate-session", "terminate-user", "kill-session", "kill-user"}
 _SESSION_PROCESSES = {"Hyprland", "hyprland", "uwsm", "systemd", "quickshell", "Xorg", "Xwayland"}
+_OMARCHY_SYSTEM_ACTIONS = {"suspend", "hibernate", "logout", "reboot", "firmware", "shutdown"}
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*=")
 
 
@@ -106,7 +108,19 @@ def _command_destructive(words: list[str]) -> bool:
   if name in {"cp", "mv", "install", "tee", "rsync"}:
     return bool(args and _device_path(args[-1]))
   if name in {"systemctl", "loginctl"}:
-    return any(arg in _SESSION_ACTIONS for arg in args)
+    if any(arg in _SESSION_ACTIONS for arg in args):
+      return True
+    if name == "systemctl":
+      units = {"omarchy-session.target", "omarchy-session-shutdown.target", "omarchy-hyprland.service"}
+      return ("stop" in args or "restart" in args) and bool(units.intersection(args)) or (
+        "start" in args and "omarchy-session-shutdown.target" in args
+      )
+  if name == "omarchy-system-session" or (name == "omarchy" and args[:2] == ["system", "session"]):
+    return args[-1:] == ["stop"]
+  if name in {"omarchy", "omarchy-system"}:
+    if name == "omarchy" and args[:1] == ["system"]:
+      args = args[1:]
+    return bool(args and args[0] in _OMARCHY_SYSTEM_ACTIONS and not {"-h", "--help"}.intersection(args))
   if name == "uwsm":
     return "stop" in args
   if name == "hyprctl":
@@ -114,6 +128,27 @@ def _command_destructive(words: list[str]) -> bool:
   if name in {"killall", "pkill"}:
     return any(os.path.basename(arg) in _SESSION_PROCESSES for arg in args)
   return name == "gio" and args[:1] == ["trash"] and "--empty" in args
+
+
+def _shell_word(raw: str) -> str | None:
+  # Bash removes an unquoted or double-quoted backslash-newline before parsing.
+  if "\\\n" in raw:
+    chars = iter(raw)
+    spliced = []
+    quote = ""
+    for char in chars:
+      if char == "\\" and quote != "'":
+        escaped = next(chars, "")
+        if escaped != "\n":
+          spliced.extend((char, escaped))
+        continue
+      if char == quote:
+        quote = ""
+      elif not quote and char in "'\"":
+        quote = char
+      spliced.append(char)
+    raw = "".join(spliced)
+  return shlex.split(raw)[0] if raw else None
 
 
 def is_destructive(command: str) -> bool:
@@ -126,40 +161,49 @@ def is_destructive(command: str) -> bool:
       target = next(tokens, None)
       if target is None or target.lastgroup != "word":
         return True
-      if token[0].lstrip("0123456789") in _OUTPUT_REDIRECTS and _device_path(shlex.split(target[0])[0]):
+      path = _shell_word(target[0])
+      if path is None or (token[0].lstrip("0123456789") in _OUTPUT_REDIRECTS and _device_path(path)):
         return True
     elif token.lastgroup == "separator":
       if _command_destructive(words):
         return True
       words = []
     elif token.lastgroup == "word":
-      words.append(shlex.split(token[0])[0])
+      if (word := _shell_word(token[0])) is not None:
+        words.append(word)
     elif token.lastgroup == "invalid":
       return True
   return _command_destructive(words)
 
 
 def _confirm(command: str) -> str:
-  # pkexec authenticates a fixed no-op. The agent's command stays an argument
-  # for display and Claude can only run it later with the desktop user's rights.
-  display = "".join(char if char.isprintable() else " " for char in command).strip()
-  argv = ["/usr/bin/true", display]
+  display = "".join(char if char.isprintable() or char == "\n" else ascii(char)[1:-1] for char in command).strip()
+  if not display or len(display) > 2048:
+    return UNAVAILABLE
+
+  def shell_reply(method: str, ticket: str) -> str:
+    return subprocess.run(
+      ["omarchy-shell", "omarchy.polkit", method, ticket],
+      stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True, timeout=2,
+    ).stdout.strip()
+
   try:
-    subprocess.run(
-      ["omarchy-shell", "-q", "omarchy.polkit", "expect", " ".join(argv), "Confirm Omarchy Voice command"],
-      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
-    )
-  except (OSError, subprocess.TimeoutExpired):
-    pass
-  try:
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    # The shell reads the preview before pkexec starts. Only the ticket reaches argv.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="omarchy-voice-", dir=runtime) as preview:
+      ticket = Path(preview.name).name
+      json.dump({"ticket": ticket, "command": display}, preview, ensure_ascii=False)
+      preview.flush()
+      if shell_reply("expectVoice", ticket) != "ok":
+        return UNAVAILABLE
     result = subprocess.run(
-      ["/usr/bin/pkexec", "--disable-internal-agent", *argv],
+      ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", ticket],
       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
     )
-  except (OSError, subprocess.TimeoutExpired):
+    if result.returncode == 0 and shell_reply("takeVoicePresentation", ticket) == "ok":
+      return ""
+  except (OSError, ValueError, subprocess.SubprocessError):
     return UNAVAILABLE
-  if result.returncode == 0:
-    return ""
   return CANCELLED if result.returncode == 126 else UNAVAILABLE
 
 
@@ -192,4 +236,7 @@ def _hook(status_path: Path | None) -> int:
 
 
 if __name__ == "__main__":
-  sys.exit(_hook(Path(sys.argv[1]) if len(sys.argv) == 2 else None))
+  if len(sys.argv) == 3 and sys.argv[1] == "--ready":
+    Path(sys.argv[2]).touch()
+  else:
+    sys.exit(_hook(Path(sys.argv[1]) if len(sys.argv) == 2 else None))

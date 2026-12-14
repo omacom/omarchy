@@ -168,6 +168,12 @@ const makeScope = () => {
     requesterPending: false,
     requestSerial: 0,
     expected: null,
+    expectedVoice: null,
+    currentVoice: null,
+    presentedVoice: null,
+    voicePreviewTimeout: { stop: () => {} },
+    programText: { truncated: false, visible: true },
+    justification: { y: 0 },
     PolkitModel: polkit,
     findRequester: () => {},
     currentPrompt: 'Password:',
@@ -181,7 +187,7 @@ const makeScope = () => {
     refreshLidState: () => {},
     triggerFailureFeedback: () => {},
     refocus: () => {},
-    Qt: { callLater: () => {} },
+    Qt: { callLater: callback => callback() },
     get cancelledCount() { return cancelled },
   }
   scope.root = scope
@@ -197,12 +203,14 @@ const makeScope = () => {
     extractFn('driveChecked'),
     extractFn('dismissPolkit', false),
     extractFn('beginFlow'),
+    extractFn('markVoicePresented'),
     extractFn('cancelRequest'),
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
   ].filter(Boolean).join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
+  Object.defineProperty(scope, 'dialogVisible', { get: scope.isDialogVisible })
   scope.getLabelProgram = () => vm.runInContext(`(${labelProgramExpr})`, scope)
   return scope
 }
@@ -227,6 +235,26 @@ const makeScope = () => {
   s.beginFlow()
   assertEqual(s.currentLabel, 'Install Valkey', 'beginFlow preserves an expected label even after isActive fires first')
   assertEqual(s.expected, null, 'consuming an expected label clears it for subsequent requests')
+}
+{
+  const s = makeScope()
+  const ticket = 'omarchy-voice-12345678'
+  const preview = JSON.stringify({ ticket, command: 'rm -- scratch' })
+  assertEqual(polkit.voicePreview(preview, 'omarchy-voice-87654321'), null, 'a cached preview cannot be used for a different voice ticket')
+  s.polkitAgent.flow.message = `Authentication is needed to run '/usr/bin/true ${ticket}' as the super user`
+  s.expectedVoice = polkit.voicePreview(preview, ticket)
+  s.beginFlow()
+  assertEqual(s.getLabelProgram(), 'rm -- scratch', 'voice shows the private preview in place of the no-op')
+  assertEqual(s.presentedVoice.ticket, ticket, 'voice records which command was displayed')
+  s.programText.truncated = true
+  s.markVoicePresented()
+  assertEqual(s.presentedVoice, null, 'a clipped preview revokes the presentation')
+  s.programText.truncated = false
+  s.markVoicePresented()
+  s.cancelRequest()
+  assertEqual(s.presentedVoice, null, 'cancelling clears the presentation')
+  s.beginFlow()
+  assertEqual(s.cancelledCount, 2, 'a voice ticket without a preview cannot show a generic prompt')
 }
 {
   const s = makeScope()

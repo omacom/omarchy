@@ -1390,6 +1390,25 @@ def _default_agent_cwd() -> Path:
   return Path.home()
 
 
+def _send_guarded_prompt(
+  proc: subprocess.Popen, prompt: str, ready: Path, cancel_check: Callable[[], bool] | None,
+) -> bool:
+  # Wait for the startup hook before Claude gets a request it could act on.
+  deadline = time.monotonic() + 5
+  while not ready.is_file():
+    if proc.poll() is not None or time.monotonic() >= deadline or (cancel_check and cancel_check()):
+      return False
+    time.sleep(0.02)
+  if cancel_check and cancel_check():
+    return False
+  try:
+    with proc.stdin as stream:
+      stream.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n")
+  except BrokenPipeError:
+    return False
+  return True
+
+
 class DefaultAgentBrain:
   """Fallback brain invoking Omarchy's configured default agent non-interactively (read-only for remote transcripts)."""
 
@@ -1409,15 +1428,19 @@ class DefaultAgentBrain:
   def _build_command(self, prompt: str, temp_img: Path | None, guard_status: Path | None) -> list[str] | None:
     if self.agent_id == "claude" and shutil.which("claude"):
       if self.allow_desktop_actions:
-        cmd = ["claude", "--permission-mode", "auto", "-p", prompt, "--output-format", "text"]
-        if guard_status is not None:
-          hook = shlex.join([sys.executable, destructive.__file__, str(guard_status)])
-          settings = {"hooks": {"PreToolUse": [{
-            "matcher": "Bash",
-            "hooks": [{"type": "command", "command": hook, "timeout": 150, "onFailure": "block"}],
-          }]}}
-          cmd.extend(["--settings", json.dumps(settings)])
-        return cmd
+        cmd = ["claude", "--permission-mode", "auto", "-p"]
+        if guard_status is None:
+          return [*cmd, prompt, "--output-format", "text"]
+        hook = [sys.executable, destructive.__file__]
+        settings = {"hooks": {
+          "SessionStart": [{"matcher": "startup", "hooks": [
+            {"type": "command", "command": shlex.join([*hook, "--ready", str(guard_status.with_suffix(".ready"))])},
+          ]}],
+          "PreToolUse": [{"matcher": "Bash", "hooks": [
+            {"type": "command", "command": shlex.join([*hook, str(guard_status)]), "timeout": 150, "onFailure": "block"},
+          ]}],
+        }}
+        return [*cmd, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--settings", json.dumps(settings)]
       return [
         "claude",
         "--permission-mode",
@@ -1473,22 +1496,23 @@ class DefaultAgentBrain:
         user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
       lines.append(f"User: {user_text}")
 
-      cmd = self._build_command("\n".join(lines), temp_img, guard_status)
+      prompt = "\n".join(lines)
+      cmd = self._build_command(prompt, temp_img, guard_status)
       if cmd is None:
         if self.agent_id not in VOICE_AGENTS:
           yield f"Your default agent {self.agent_id} doesn't support voice replies yet."
         else:
           yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
         return
-      yield from self._stream_command(cmd, cancel_check, guard_status)
+      yield from self._stream_command(cmd, cancel_check, guard_status, prompt)
 
   def _stream_command(
-    self, cmd: list[str], cancel_check: Callable[[], bool] | None, guard_status: Path | None,
+    self, cmd: list[str], cancel_check: Callable[[], bool] | None, guard_status: Path | None, prompt: str,
   ) -> Iterator[str]:
     work_dir = self.cwd if self.cwd is not None else _default_agent_cwd()
     proc = subprocess.Popen(
       cmd,
-      stdin=subprocess.DEVNULL,
+      stdin=subprocess.PIPE if guard_status is not None else subprocess.DEVNULL,
       stdout=subprocess.PIPE,
       stderr=subprocess.DEVNULL,
       text=True,
@@ -1519,6 +1543,10 @@ class DefaultAgentBrain:
     yielded_any = False
     guard_reply = ""
     try:
+      if guard_status is not None and not _send_guarded_prompt(proc, prompt, guard_status.with_suffix(".ready"), cancel_check):
+        if not (cancel_check and cancel_check()):
+          yield destructive.UNAVAILABLE
+        return
       for line in proc.stdout:
         if cancel_check and cancel_check():
           _kill_proc_group(signal.SIGTERM)
@@ -1527,11 +1555,23 @@ class DefaultAgentBrain:
           guard_reply = guard_status.read_text(encoding="utf-8")
           if guard_reply:
             break
+        if guard_status is not None:
+          try:
+            event = json.loads(line)
+          except json.JSONDecodeError:
+            continue
+          if not isinstance(event, dict) or event.get("type") != "result" or event.get("subtype") != "success":
+            continue
+          line = event.get("result") or ""
+          if not isinstance(line, str):
+            continue
         if line.strip():
           yielded_any = True
         yield line
     finally:
       done_ev.set()
+      if proc.stdin is not None:
+        proc.stdin.close()
       if proc.poll() is None:
         _kill_proc_group(signal.SIGTERM)
         try:

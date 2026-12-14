@@ -1460,6 +1460,16 @@ for command in (
   "echo ready;>/tmp/log rm scratch",
   "LC_ALL=C 2>&1 rm scratch",
   'ls && sudo -u root /usr/bin/rm scratch',
+  "cd scratch && " + "\\\n" + "rm -- draft",
+  "r" + "\\\n" + "m -- draft",
+  'omarchy logout',
+  'omarchy shutdown',
+  'omarchy system reboot',
+  'omarchy-system firmware',
+  'omarchy system session stop',
+  'omarchy-system-session stop',
+  'systemctl --user stop omarchy-session.target',
+  'systemctl --user start omarchy-session-shutdown.target',
   'sudo -n 2>/dev/null rm -rf -- scratch',
   'ls # check first\nrm scratch',
   "printf '# scratch'; rm scratch",
@@ -1497,6 +1507,9 @@ for command in (
   "cat report.txt >/dev/null",
   "gio trash report.txt",
   "loginctl list-sessions",
+  "omarchy system reboot --help",
+  "omarchy sound toggle",
+  "systemctl --user status omarchy-session.target",
   "git reset --soft HEAD~1",
   "git clean -nfd",
 ):
@@ -1505,14 +1518,20 @@ for command in (
 guard_status = tmp / "voice-guard-status"
 approval_command = "rm -- scratch"
 hook_input = json.dumps({"tool_input": {"command": approval_command}})
-with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive.subprocess, "run") as run:
-  run.side_effect = [subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 126)]
+def cancel_preview(argv, **kwargs):
+  assert all(approval_command not in arg for arg in argv), argv
+  preview = tmp / argv[-1]
+  if argv[0] == "omarchy-shell":
+    assert argv[1:3] == ["omarchy.polkit", "expectVoice"], argv
+    assert json.loads(preview.read_text()) == {"ticket": argv[-1], "command": approval_command}
+    assert preview.stat().st_mode & 0o777 == 0o600
+    return subprocess.CompletedProcess(argv, 0, stdout="ok\n")
+  assert not preview.exists()
+  return subprocess.CompletedProcess(argv, 126)
+
+with patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(tmp)}), patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive.subprocess, "run", side_effect=cancel_preview):
   assert destructive._hook(guard_status) == 2
   assert guard_status.read_text() == destructive.CANCELLED
-  label, pkexec = [call.args[0] for call in run.call_args_list]
-  assert label[:4] == ["omarchy-shell", "-q", "omarchy.polkit", "expect"]
-  assert pkexec == ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", approval_command]
-  assert label[4] == " ".join(pkexec[2:])
 with patch("sys.stdin", io.StringIO(hook_input)), patch.object(destructive, "_confirm") as confirm:
   assert destructive._hook(guard_status) == 2
   confirm.assert_not_called()
@@ -1534,10 +1553,20 @@ args = sys.argv[1:]
 open({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': args, 'cwd': os.getcwd()}}))
 if '--settings' in args:
   settings = json.loads(args[args.index('--settings') + 1])
+  if os.environ.get('VOICE_TEST_DISABLE_HOOKS'):
+    assert not sys.stdin.read(), 'voice sent a request without a startup hook'
+    sys.exit(0)
+  start = settings['hooks']['SessionStart'][0]['hooks'][0]
+  subprocess.run(shlex.split(start['command']), check=True)
+  request = json.loads(sys.stdin.readline())
+  assert request['type'] == 'user' and 'review this repo' in request['message']['content']
   hook = settings['hooks']['PreToolUse'][0]['hooks'][0]
-  result = subprocess.run(shlex.split(hook['command']), input="{{}}", text=True, capture_output=True)
-  assert result.returncode == 2, result
-print('ok')
+  if not os.environ.get('VOICE_TEST_ALLOW_HOOK'):
+    result = subprocess.run(shlex.split(hook['command']), input="{{}}", text=True, capture_output=True)
+    assert result.returncode == 2, result
+  print(json.dumps(dict(type='result', subtype='success', result='ok')))
+else:
+  print('ok')
 """,
   encoding="utf-8",
 )
@@ -1564,6 +1593,10 @@ try:
     claude_args = agent_args("claude", reply=destructive.UNAVAILABLE)
     settings = json.loads(claude_args[claude_args.index("--settings") + 1])
     assert settings["hooks"]["PreToolUse"][0]["matcher"] == "Bash"
+    with patch.dict(os.environ, {"VOICE_TEST_ALLOW_HOOK": "1"}):
+      agent_args("claude")
+    with patch.dict(os.environ, {"VOICE_TEST_DISABLE_HOOKS": "1"}):
+      agent_args("claude", reply=destructive.UNAVAILABLE)
     codex_args = agent_args("codex")
     assert codex_args[codex_args.index("--sandbox") + 1] == "read-only"
     assert codex_args[codex_args.index("-c") + 1] == 'approval_policy="never"'

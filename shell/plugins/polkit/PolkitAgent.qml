@@ -36,6 +36,9 @@ Item {
   // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
   property var expected: null
   property string currentLabel: ""
+  property var expectedVoice: null
+  property var currentVoice: null
+  property var presentedVoice: null
   // The coding agent a prompt comes from ({ mark, name, light }), whose icon
   // in the agents plugin takes the padlock's place. Looked up per prompt, and
   // the padlock waits for the answer so it doesn't flash before the mark.
@@ -99,7 +102,7 @@ Item {
   }
 
   // The command a pkexec prompt runs, shown on the second line under the heading.
-  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+  readonly property string labelProgram: currentVoice ? currentVoice.command : PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
 
   ShellIpc {
     target: "omarchy.polkit"
@@ -107,10 +110,40 @@ Item {
       root.expected = { program: program, label: label, until: Date.now() + 60000 }
       return "ok"
     }
+    function expectVoice(ticket: string): string {
+      if (!polkitAgent.isRegistered || !/^omarchy-voice-[a-z0-9_]{8}$/.test(ticket)) return ""
+      const runtime = Quickshell.env("XDG_RUNTIME_DIR")
+      if (!runtime) return ""
+      voicePreview.path = runtime + "/" + ticket
+      const raw = voicePreview.text()
+      voicePreview.path = ""
+      const preview = PolkitModel.voicePreview(raw, ticket)
+      if (!preview) return ""
+      root.expectedVoice = preview
+      voicePreviewTimeout.restart()
+      return "ok"
+    }
+    function takeVoicePresentation(ticket: string): string {
+      if (!root.presentedVoice || ticket !== root.presentedVoice.ticket || Date.now() > root.presentedVoice.until) return ""
+      root.presentedVoice = null
+      return "ok"
+    }
     function unlockDrive(device: string, label: string): string {
       root.queueDrive(device, label)
       return "ok"
     }
+  }
+
+  FileView {
+    id: voicePreview
+    blockAllReads: true
+    printErrors: false
+  }
+
+  Timer {
+    id: voicePreviewTimeout
+    interval: 15000
+    onTriggered: root.expectedVoice = null
   }
 
   function loadPamConfig(raw) {
@@ -133,6 +166,7 @@ Item {
   function resetSnapshot() {
     currentMessage = ""
     currentLabel = ""
+    currentVoice = null
     clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
@@ -208,6 +242,23 @@ Item {
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
+    const voiceTicket = PolkitModel.voiceTicket(currentMessage)
+    currentVoice = null
+    presentedVoice = null
+    if (voiceTicket) {
+      if (!expectedVoice || expectedVoice.ticket !== voiceTicket) {
+        cancelRequest()
+        return
+      }
+      currentVoice = expectedVoice
+      expectedVoice = null
+      voicePreviewTimeout.stop()
+      currentLabel = I18n.t("polkit.confirmVoiceCommand")
+      clearRequester()
+      Qt.callLater(markVoicePresented)
+      Qt.callLater(refocus)
+      return
+    }
     // Each request takes the label it was expected with, or none, so one
     // arriving while the last dialog closes doesn't keep the last label. It is
     // taken here and not in syncFromFlow, which runs first: Quickshell sets the
@@ -216,6 +267,13 @@ Item {
     if (currentLabel !== "") expected = null
     findRequester()
     Qt.callLater(refocus)
+  }
+
+  function markVoicePresented() {
+    if (!currentVoice || !dialogVisible) return
+    // Voice still requires pkexec to report successful authentication for this ticket.
+    presentedVoice = programText.visible && !programText.truncated && justification.y >= 0
+      ? { ticket: currentVoice.ticket, until: Date.now() + 120000 } : null
   }
 
   // Only a pkexec prompt names the command line its process can be found by.
@@ -282,6 +340,7 @@ Item {
     var hadDrive = driveDevice !== ""
     driveDevice = ""
     if (!hadDrive && polkitAgent.isActive) dismissed = true
+    presentedVoice = null
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
@@ -391,6 +450,7 @@ Item {
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
       if (!polkitAgent.flow || !polkitAgent.flow.isResponseRequired) passwordInput.text = ""
+      if (root.responseRequired) Qt.callLater(root.markVoicePresented)
       Qt.callLater(root.refocus)
     }
 
@@ -400,6 +460,7 @@ Item {
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
+      root.presentedVoice = null
       root.syncFromFlow()
       root.triggerFailureFeedback()
     }
@@ -409,6 +470,7 @@ Item {
     }
 
     function onAuthenticationRequestCancelled() {
+      root.presentedVoice = null
       root.dismissPolkit()
     }
   }
@@ -592,6 +654,7 @@ Item {
     }
 
     Rectangle {
+      id: justification
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
@@ -609,6 +672,7 @@ Item {
       radius: root.cornerRadius
       color: root.background
       clip: true
+      onYChanged: Qt.callLater(root.markVoicePresented)
 
       TextMetrics { id: labelMetrics; font: justificationText.font; text: justificationText.text }
       TextMetrics { id: programMetrics; font: programText.font; text: programText.text }
@@ -639,7 +703,8 @@ Item {
           id: programText
           textFormat: Text.PlainText
           width: parent.width
-          maximumLineCount: 1
+          maximumLineCount: root.currentVoice ? 8 : 1
+          wrapMode: root.currentVoice ? Text.WrapAnywhere : Text.NoWrap
           visible: text !== ""
           text: root.labelProgram
           color: root.foreground
@@ -648,6 +713,7 @@ Item {
           font.pixelSize: Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
           elide: Text.ElideMiddle
+          onTruncatedChanged: root.markVoicePresented()
         }
       }
     }
