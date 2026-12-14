@@ -476,8 +476,19 @@
     "label": "Receive"
   },
   "trigger.share.screen": {
-    "label": "Screen",
+    "label": "Screen"
+  },
+  "trigger.share.screen.control": {
+    "label": "Control",
     "description": "Use another machine's desktop from here"
+  },
+  "trigger.share.screen.extend": {
+    "label": "Extend",
+    "description": "Use another machine's display as one more monitor"
+  },
+  "trigger.share.screen.present": {
+    "label": "Present",
+    "description": "Show this screen on another machine's display"
   },
   "trigger.tests.network-speedtest": {
     "label": "Network Speed Test"
