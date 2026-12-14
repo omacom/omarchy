@@ -10,6 +10,18 @@ copy_boundary_file bin/omarchy-apply-pacman
 # Replace the step symlink, preserving the real fixture dispatcher.
 rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 copy_boundary_file bin/omarchy-update-aur-pkgs
+# Model a locally built AUR package so the real omarchy-update-aur-pkgs reaches yay.
+rm "$SUDO_TEST_ROOT/bin/pacman"
+cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
+#!/bin/bash
+if [[ $* == "-Qmi" ]]; then
+  printf 'Name            : example-aur\nPackager        : Unknown Packager\nInstall Reason  : Explicitly installed\nValidated By    : None\n'
+  exit 0
+fi
+printf 'step:pacman %s\n' "$*" >>"$SUDO_TEST_LOG"
+[[ ${SUDO_TEST_FAIL_STEP:-} != "pacman" ]] || exit 17
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/pacman"
 export OMARCHY_UPDATE_LOGGED=1
 
 # Default to no registered platform boot verifier so hosts with one installed
