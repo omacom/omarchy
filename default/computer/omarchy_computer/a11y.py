@@ -628,12 +628,13 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
-      # holds focus there.
+      # holds focus there, read afresh: the person may have clicked elsewhere in it since the fill.
       if not target.window.get("visible") and chromium(target.window):
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
                         "when the person looks. Press the form's submit button instead"}
-      if "focused" not in filled.get("states", []):
+      states = _safe(_fresh(node).get_state_set)
+      if states is None or not states.contains(Atspi.StateType.FOCUSED):
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}

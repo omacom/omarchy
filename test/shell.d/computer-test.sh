@@ -326,6 +326,32 @@ assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note
 a11y.chromium = lambda w: True
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert "Enter was not sent" in done["note"] and "Chromium" in done["note"] and "entered" not in done, done
+# Focus is read again right before Return: a field that was focused when the fill was read back, but lost
+# focus just after, gets no Return.
+class FocusTree(Tree):
+  def get_state_set(self):
+    held = (St.SHOWING, St.ENABLED, St.SENSITIVE) + ((St.FOCUSED,) if self.focused else ())
+    return type("States", (), {"contains": lambda _, s: s in held})()
+a11y.chromium = lambda w: False
+real_describe = a11y._describe
+for drop, entered in ((False, True), (True, False)):
+  moving = FocusTree("entry", "Note", text="")
+  moving.keeps, moving.focused = 1000, True
+  def describe(*args, **kwargs):
+    got_ = real_describe(*args, **kwargs)
+    if drop and got_.get("value") == "hello":
+      moving.focused = False  # the person clicks elsewhere right after the fill was read back
+    return got_
+  a11y._describe = describe
+  shown_form = fake_target(Tree("frame", "Fake", moving))
+  shown_form.window.update(workspace="special:agent", visible=True)
+  a11y.Target = lambda w: shown_form
+  got = []
+  _kb.send_to = lambda w, combos, text=None: got.append(combos) or {"keys": combos}
+  done = a11y.press("Note", "fake", text="hello", enter=True)
+  assert done["filled"]["value"] == "hello" and "focused" in done["filled"]["states"], done
+  assert bool(done.get("entered")) == entered and got == ([["Return"]] if entered else []), (drop, done, got)
+a11y._describe = real_describe
 a11y.chromium = real_chromium_
 _kb.send_to = real_send_to_
 a11y.Target = lambda w: fake_target(form)
