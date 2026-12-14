@@ -115,6 +115,22 @@ grep -qx $'portal_iface\twlan0' <<<"$out" || fail "omarchy-network-status emits 
 pass "omarchy-network-status emits portal_iface for an IPv6-only default-route portal"
 
 out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
+  TEST_IP6_ROUTE='[{"dev":"wlan0","gateway":"fe80::1"}]' \
+  TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\nwlan0:wifi:connected:none:portal' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'portal_iface\twlan0' <<<"$out" || fail "IPv6 default-route portal still appears with a limited IPv4 default route" "$out"
+pass "IPv6 default-route portal still appears with a limited IPv4 default route"
+
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
+  TEST_IP6_ROUTE='[{"dev":"wlan0","gateway":"fe80::1"}]' \
+  TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:portal\nwlan0:wifi:connected:portal:limited' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+! grep -q '^portal_iface' <<<"$out" || fail "portal state must match the address family of the route" "$out"
+pass "portal state must match the address family of the route"
+
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   TEST_IP_ROUTE='[{"dev":"wg0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
   TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\nwg0:wireguard:connected:portal:none' \
   "$ROOT/bin/omarchy-network-status" --verbose)
