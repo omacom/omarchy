@@ -9,6 +9,7 @@ import secrets
 import shlex
 import subprocess
 import sys
+import unicodedata
 
 
 CANCELLED = "I cancelled the command."
@@ -47,6 +48,30 @@ def _device_path(arg: str) -> bool:
   return arg.startswith("/dev/") and arg not in {"/dev/null", "/dev/stdout", "/dev/stderr"} and not arg.startswith("/dev/fd/")
 
 
+def _git_push_destructive(args: list[str]) -> bool:
+  positionals = []
+  repo_option = False
+  arg_iter = iter(args)
+  for arg in arg_iter:
+    if arg == "--":
+      positionals.extend(arg_iter)
+      break
+    if not arg.startswith("-") or arg == "-":
+      positionals.append(arg)
+      continue
+    option, equals, _ = arg.partition("=")
+    if option in {"-o", "--push-option", "--repo", "--receive-pack", "--exec", "--recurse-submodules"}:
+      if not equals:
+        next(arg_iter, None)
+      repo_option |= option == "--repo"
+    elif option in {"--force", "--force-with-lease", "--delete", "--mirror", "--prune"}:
+      return True
+    elif not option.startswith("-o") and (_short_option([option], "f") or _short_option([option], "d")):
+      return True
+  refspecs = positionals if repo_option else positionals[1:]
+  return any(ref.startswith("+") or (ref.startswith(":") and len(ref) > 1) for ref in refspecs)
+
+
 def _git_destructive(args: list[str]) -> bool:
   # Git accepts options such as -C <dir> and -c <key=value> before the subcommand.
   while args and args[0].startswith("-"):
@@ -61,9 +86,7 @@ def _git_destructive(args: list[str]) -> bool:
   if action == "reset":
     return "--hard" in args
   if action == "push":
-    return bool({"--force", "--delete"}.intersection(args)) or _short_option(args, "f") or _short_option(args, "d") or any(
-      arg.startswith(("+", "--force-with-lease")) for arg in args
-    )
+    return _git_push_destructive(args)
   return (
     action in {"rebase", "rm"}
     or (action == "branch" and ("--delete" in args or _short_option(args, "d") or _short_option(args, "D")))
@@ -187,10 +210,12 @@ def is_destructive(command: str) -> bool:
   words = []
   heredocs = []
   command_heredocs = []
+  pipe_groups: list[tuple[str, bool]] = []
   position = 0
   piped = False
   while token := _SHELL_TOKEN.search(command, position):
     position = token.end()
+    receives_pipe = piped or bool(pipe_groups and pipe_groups[-1][1])
     if token.lastgroup == "redirect":
       target = _SHELL_TOKEN.search(command, position)
       if target is None or target.lastgroup != "word":
@@ -205,12 +230,16 @@ def is_destructive(command: str) -> bool:
         command_heredocs.append((path, op == "<<-", quoted))
     elif token.lastgroup == "separator":
       name, args = _command_parts(words)
-      if _command_destructive(name, args, piped and not command_heredocs):
+      if _command_destructive(name, args, receives_pipe and not command_heredocs):
         return True
       if command_heredocs:
         heredocs.extend((*doc, name in _SHELLS) for doc in command_heredocs)
         command_heredocs.clear()
       piped = token[0] in {"|", "|&"} or (piped and not words and token[0] == "\n")
+      if token[0] == "(":
+        pipe_groups.append((")", receives_pipe))
+      elif token[0] == ")" and pipe_groups and pipe_groups[-1][0] == ")":
+        pipe_groups.pop()
       words = []
       if token[0] == "\n" and heredocs:
         position, expanding = _scan_heredocs(command, position, heredocs)
@@ -218,16 +247,34 @@ def is_destructive(command: str) -> bool:
           return True
         heredocs.clear()
     elif token.lastgroup == "word":
+      if token[0] == "{" and all(word in _PREFIXES or _ASSIGNMENT.match(word) for word in words):
+        pipe_groups.append(("}", receives_pipe))
+        continue
+      elif not words and token[0] == "}" and pipe_groups and pipe_groups[-1][0] == "}":
+        pipe_groups.pop()
       if (word := _shell_word(token[0])) is not None:
         words.append(word)
     elif token.lastgroup == "invalid":
       return True
-  return _command_destructive(*_command_parts(words), piped and not command_heredocs)
+  receives_pipe = piped or bool(pipe_groups and pipe_groups[-1][1])
+  return _command_destructive(*_command_parts(words), receives_pipe and not command_heredocs)
+
+
+def _display_command(command: str) -> str:
+  display = []
+  for char in command:
+    if char == "\\":
+      display.append("\\\\")
+    elif char == "\n" or (char.isprintable() and unicodedata.category(char) not in {"Mn", "Me"}):
+      display.append(char)
+    else:
+      display.append(ascii(char)[1:-1])
+  return "".join(display)
 
 
 def _confirm(command: str) -> str:
-  display = "".join(char if char.isprintable() or char == "\n" else ascii(char)[1:-1] for char in command).strip()
-  if not display or len(display) > 2048:
+  display = _display_command(command)
+  if not display.strip() or len(display) > 2048:
     return UNAVAILABLE
 
   ticket = "omarchy-voice-" + secrets.token_hex(12)
@@ -243,13 +290,14 @@ def _confirm(command: str) -> str:
 
   try:
     # Keep even a multi-line preview in one IPC field and out of process arguments.
-    if shell_reply("expectVoice", json.dumps(display, ensure_ascii=False) + "\n") != "ok":
+    preview = {"command": display, "escaped": command != display}
+    if shell_reply("expectVoice", json.dumps(preview, ensure_ascii=False) + "\n") != "ok":
       return UNAVAILABLE
     result = subprocess.run(
       ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true", ticket],
       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120,
     )
-    if result.returncode == 0 and shell_reply("takeVoicePresentation") == "ok":
+    if result.returncode == 0 and shell_reply("takeVoiceConfirmation") == "ok":
       return ""
   except (OSError, ValueError, subprocess.SubprocessError):
     return UNAVAILABLE

@@ -1499,10 +1499,15 @@ for command in (
   "cat <<'DATA'; env sh <<'SCRIPT'\nplain text\nDATA\nrm draft.txt\nSCRIPT",
   "cat <<'EOF' | bash\nrm -- draft.txt\nEOF",
   "cat <<'EOF' |& command sh\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | (bash)\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | { echo ready; bash; }\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | { { echo ready; }; bash; }\nrm -- draft.txt\nEOF",
   "printf '%s\\n' 'rm -- draft.txt' |\n  bash",
   "git rm draft.txt",
   "git push --force-with-lease origin main",
   "git push origin --delete obsolete",
+  "git push origin :obsolete",
+  "git push --repo=origin :obsolete",
   "git branch --delete --force obsolete",
 ):
   assert destructive.is_destructive(command), command
@@ -1527,23 +1532,31 @@ for command in (
   "systemctl --user status omarchy-session.target",
   "git reset --soft HEAD~1",
   "git clean -nfd",
+  "git push origin :",
+  "git push -o :canary origin main",
   "cat <<'EOF' > notes\nrm draft.txt\nEOF",
   "cat <<-'EOF' > notes\n\trm draft.txt\n\tEOF",
   "bash <<'EOF'\nprintf 'rm draft.txt'\nEOF",
   "cat <<'EOF' | grep rm\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | (grep rm)\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | { { echo ready; }; grep rm; }\nrm -- draft.txt\nEOF",
   "cat <<'EOF' | bash -c 'cat'\nrm -- draft.txt\nEOF",
   "printf '%s\\n' 'rm -- draft.txt' | bash <<'EOF'\nprintf 'harmless'\nEOF",
 ):
   assert not destructive.is_destructive(command), command
 
 guard_status = tmp / "voice-guard-status"
+assert destructive._display_command("rm -- 'file\tname'") == r"rm -- 'file\tname'"
+assert destructive._display_command(r"rm -- 'file\tname'") == r"rm -- 'file\\tname'"
+assert destructive._display_command("rm -- 'ré'") == "rm -- 'ré'"
+assert destructive._display_command("rm -- 're\u0301'") == r"rm -- 're\u0301'"
 approval_command = "rm -- scratch"
 hook_input = json.dumps({"tool_input": {"command": approval_command}})
 def cancel_preview(argv, **kwargs):
   assert all(approval_command not in arg for arg in argv), argv
   if argv[0] == "omarchy-shell":
     assert argv[1:4] == ["--stdin", "omarchy.polkit", "expectVoice"], argv
-    assert json.loads(kwargs["input"]) == approval_command
+    assert json.loads(kwargs["input"]) == {"command": approval_command, "escaped": False}
     return subprocess.CompletedProcess(argv, 0, stdout="ok\n")
   assert argv[:3] == ["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/true"], argv
   return subprocess.CompletedProcess(argv, 126)

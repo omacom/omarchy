@@ -170,10 +170,12 @@ const makeScope = () => {
     expected: null,
     expectedVoice: null,
     currentVoice: null,
-    presentedVoice: null,
+    confirmedVoice: null,
     voicePreviewTimeout: { stop: () => {} },
-    programText: { truncated: false, visible: true },
+    programText: { truncated: false, visible: true, forceLayout: () => {} },
     justification: { y: 0 },
+    fingerprintMode: false,
+    keyCatcher: { forceActiveFocus: () => {} },
     PolkitModel: polkit,
     findRequester: () => {},
     currentPrompt: 'Password:',
@@ -203,7 +205,8 @@ const makeScope = () => {
     extractFn('driveChecked'),
     extractFn('dismissPolkit', false),
     extractFn('beginFlow'),
-    extractFn('markVoicePresented'),
+    extractFn('confirmVoicePreview'),
+    extractFn('submitResponse'),
     extractFn('cancelRequest'),
     succeededBody,
     cancelledBody,
@@ -239,23 +242,38 @@ const makeScope = () => {
 {
   const s = makeScope()
   const ticket = 'omarchy-voice-123456789012345678901234'
-  const command = polkit.voicePreview(JSON.stringify('rm -- scratch'))
+  const preview = polkit.voicePreview(JSON.stringify({ command: 'rm -- scratch', escaped: false }))
   assertEqual(polkit.voiceTicket(`Authentication is needed to run '/usr/bin/echo /usr/bin/true ${ticket}' as the super user`), '', 'only the exact no-op can take a private voice preview')
   assertEqual(polkit.voiceTicket(`Authentication is needed to run '/usr/bin/true ${ticket} extra' as the super user`), '', 'extra arguments disqualify the no-op')
   s.polkitAgent.flow.message = `Authentication is needed to run '/usr/bin/true ${ticket}' as the super user`
-  s.expectedVoice = { ticket, command }
+  s.expectedVoice = { ticket, ...preview }
   s.beginFlow()
   assertEqual(s.getLabelProgram(), 'rm -- scratch', 'voice shows the private preview in place of the no-op')
-  assertEqual(s.presentedVoice.ticket, ticket, 'voice records which command was displayed')
+  assertEqual(s.confirmedVoice, null, 'drawing the prompt does not confirm the command')
+  let submissions = 0
+  s.polkitAgent.flow.isResponseRequired = true
+  s.polkitAgent.flow.submit = () => {
+    assertEqual(s.confirmedVoice.ticket, ticket, 'password submission confirms the displayed ticket first')
+    submissions++
+  }
   s.programText.truncated = true
-  s.markVoicePresented()
-  assertEqual(s.presentedVoice, null, 'a clipped preview revokes the presentation')
-  s.programText.truncated = false
-  s.markVoicePresented()
-  s.cancelRequest()
-  assertEqual(s.presentedVoice, null, 'cancelling clears the presentation')
+  s.submitResponse()
+  assertEqual(submissions, 0, 'a clipped preview does not submit the password')
+  assertEqual(s.cancelledCount, 1, 'submitting with a clipped preview cancels the request')
+  s.expectedVoice = { ticket, ...preview }
   s.beginFlow()
-  assertEqual(s.cancelledCount, 2, 'a voice ticket without a preview cannot show a generic prompt')
+  s.programText.truncated = false
+  s.polkitAgent.flow.isResponseRequired = false
+  s.submitResponse()
+  assertEqual(s.confirmedVoice.ticket, ticket, 'Enter confirms the preview before biometric authentication')
+  assertEqual(submissions, 0, 'biometric confirmation does not submit a password')
+  s.polkitAgent.flow.isResponseRequired = true
+  s.submitResponse()
+  assertEqual(submissions, 1, 'password is submitted after confirming the preview')
+  s.cancelRequest()
+  assertEqual(s.confirmedVoice, null, 'cancelling clears the confirmation')
+  s.beginFlow()
+  assertEqual(s.cancelledCount, 3, 'a voice ticket without a preview cannot show a generic prompt')
 }
 {
   const s = makeScope()

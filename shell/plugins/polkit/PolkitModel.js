@@ -41,8 +41,9 @@ function voiceTicket(message) {
 
 function voicePreview(raw) {
   var preview
-  try { preview = JSON.parse(raw) } catch (_) { return "" }
-  return typeof preview === "string" && preview.length <= 4096 ? preview : ""
+  try { preview = JSON.parse(raw) } catch (_) { return null }
+  if (!preview || typeof preview.command !== "string" || !preview.command || preview.command.length > 4096 || typeof preview.escaped !== "boolean") return null
+  return preview
 }
 
 // pkexec's prompt cuts a command line longer than 80 bytes to its first 38

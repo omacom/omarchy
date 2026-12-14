@@ -38,7 +38,7 @@ Item {
   property string currentLabel: ""
   property var expectedVoice: null
   property var currentVoice: null
-  property var presentedVoice: null
+  property var confirmedVoice: null
   // The coding agent a prompt comes from ({ mark, name, light }), whose icon
   // in the agents plugin takes the padlock's place. Looked up per prompt, and
   // the padlock waits for the answer so it doesn't flash before the mark.
@@ -96,6 +96,8 @@ Item {
   // either the caller's reason or the default authorization heading.
   function authorizationLabel(message) {
     var label = PolkitModel.singleLine(currentLabel)
+    if (currentVoice && fingerprintMode && !confirmedVoice)
+      return label + " · " + I18n.t("polkit.voiceConfirmEnter")
     if (label !== "") return label
     var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
     return text !== "" ? text : I18n.t("polkit.authenticationNeeded")
@@ -112,15 +114,15 @@ Item {
     }
     function expectVoice(ticket: string, preview: string): string {
       if (!polkitAgent.isRegistered || !PolkitModel.isVoiceTicket(ticket)) return ""
-      const command = PolkitModel.voicePreview(preview)
-      if (!command) return ""
-      root.expectedVoice = { ticket: ticket, command: command }
+      const parsed = PolkitModel.voicePreview(preview)
+      if (!parsed) return ""
+      root.expectedVoice = { ticket: ticket, command: parsed.command, escaped: parsed.escaped }
       voicePreviewTimeout.restart()
       return "ok"
     }
-    function takeVoicePresentation(ticket: string): string {
-      if (!root.presentedVoice || ticket !== root.presentedVoice.ticket || Date.now() > root.presentedVoice.until) return ""
-      root.presentedVoice = null
+    function takeVoiceConfirmation(ticket: string): string {
+      if (!root.confirmedVoice || ticket !== root.confirmedVoice.ticket || Date.now() > root.confirmedVoice.until) return ""
+      root.confirmedVoice = null
       return "ok"
     }
     function unlockDrive(device: string, label: string): string {
@@ -233,7 +235,7 @@ Item {
     syncFromFlow()
     const voiceTicket = PolkitModel.voiceTicket(currentMessage)
     currentVoice = null
-    presentedVoice = null
+    confirmedVoice = null
     if (voiceTicket) {
       if (!expectedVoice || expectedVoice.ticket !== voiceTicket) {
         cancelRequest()
@@ -242,9 +244,8 @@ Item {
       currentVoice = expectedVoice
       expectedVoice = null
       voicePreviewTimeout.stop()
-      currentLabel = I18n.t("polkit.confirmVoiceCommand")
+      currentLabel = currentVoice.escaped ? I18n.t("polkit.confirmVoiceCommandEscaped") : I18n.t("polkit.confirmVoiceCommand")
       clearRequester()
-      Qt.callLater(markVoicePresented)
       Qt.callLater(refocus)
       return
     }
@@ -258,11 +259,13 @@ Item {
     Qt.callLater(refocus)
   }
 
-  function markVoicePresented() {
-    if (!currentVoice || !dialogVisible) return
-    // Voice still requires pkexec to report successful authentication for this ticket.
-    presentedVoice = programText.visible && !programText.truncated && justification.y >= 0
-      ? { ticket: currentVoice.ticket, until: Date.now() + 120000 } : null
+  function confirmVoicePreview() {
+    if (!currentVoice) return true
+    programText.forceLayout()
+    if (!dialogVisible || !programText.visible || programText.truncated || justification.y < 0) return false
+    // Only user input can confirm the preview. pkexec must also authenticate it.
+    confirmedVoice = { ticket: currentVoice.ticket, until: Date.now() + 120000 }
+    return true
   }
 
   // Only a pkexec prompt names the command line its process can be found by.
@@ -316,7 +319,12 @@ Item {
       return
     }
     var flow = polkitAgent.flow
-    if (!flow || !flow.isResponseRequired) return
+    if (!flow) return
+    if (!confirmVoicePreview()) {
+      cancelRequest()
+      return
+    }
+    if (!flow.isResponseRequired) return
     submitted = true
     errorFlash = false
     flow.submit(passwordInput.text)
@@ -329,7 +337,7 @@ Item {
     var hadDrive = driveDevice !== ""
     driveDevice = ""
     if (!hadDrive && polkitAgent.isActive) dismissed = true
-    presentedVoice = null
+    confirmedVoice = null
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
     nextDrive()
@@ -439,7 +447,6 @@ Item {
     function onIsResponseRequiredChanged() {
       root.syncFromFlow()
       if (!polkitAgent.flow || !polkitAgent.flow.isResponseRequired) passwordInput.text = ""
-      if (root.responseRequired) Qt.callLater(root.markVoicePresented)
       Qt.callLater(root.refocus)
     }
 
@@ -449,7 +456,7 @@ Item {
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
-      root.presentedVoice = null
+      root.confirmedVoice = null
       root.syncFromFlow()
       root.triggerFailureFeedback()
     }
@@ -459,7 +466,7 @@ Item {
     }
 
     function onAuthenticationRequestCancelled() {
-      root.presentedVoice = null
+      root.confirmedVoice = null
       root.dismissPolkit()
     }
   }
@@ -523,7 +530,7 @@ Item {
             root.cancelRequest()
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (root.responseRequired) root.submitResponse()
+            if (root.responseRequired || root.currentVoice) root.submitResponse()
             event.accepted = true
           }
         }
@@ -661,7 +668,6 @@ Item {
       radius: root.cornerRadius
       color: root.background
       clip: true
-      onYChanged: Qt.callLater(root.markVoicePresented)
 
       TextMetrics { id: labelMetrics; font: justificationText.font; text: justificationText.text }
       TextMetrics { id: programMetrics; font: programText.font; text: programText.text }
@@ -702,7 +708,6 @@ Item {
           font.pixelSize: Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
           elide: Text.ElideMiddle
-          onTruncatedChanged: root.markVoicePresented()
         }
       }
     }
