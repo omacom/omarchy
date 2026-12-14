@@ -179,6 +179,31 @@ TestCase {
     compare(Commons.Style.reduceMotion, false)
     compare(Commons.Style.duration(150), 150)
   }
+
+  function test_override_precedence_over_hyprland_and_software() {
+    // Explicit [motion] reduce-motion = false wins even when both Hyprland
+    // animations are disabled and Qt Quick is using the software backend.
+    Quickshell.vars = ({ QT_QUICK_BACKEND: "software" })
+    Commons.Style.applyBatchOptionsJson('{"option":"animations:enabled","bool":false}')
+    compare(Commons.Style.hyprAnimationsDisabled, true)
+    compare(Commons.Style.softwareRenderer, true)
+    compare(Commons.Style.reduceMotion, true)
+
+    Commons.Color.loadUserShell("[motion]\nreduce-motion = false\n")
+    compare(Commons.Style.reduceMotion, false)
+    compare(Commons.Style.duration(150), 150)
+
+    // Explicit false also wins over Hyprland animations:enabled=false on GPU.
+    Quickshell.vars = ({ QT_QUICK_BACKEND: "rhi" })
+    compare(Commons.Style.softwareRenderer, false)
+    compare(Commons.Style.reduceMotion, false)
+    compare(Commons.Style.duration(150), 150)
+
+    // Clearing the explicit override restores Hyprland's animations:enabled=false.
+    Commons.Color.loadUserShell("")
+    compare(Commons.Style.reduceMotion, true)
+    compare(Commons.Style.duration(150), 0)
+  }
 }
 EOF
 
