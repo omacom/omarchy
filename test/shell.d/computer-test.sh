@@ -554,6 +554,79 @@ except ComputerError as e:
 keyboard.send_to, keyboard.send, a11y.chromium = real_send_to, real_send, real_chromium
 hypr.dispatch, hypr.active_address, hypr.find = real_dispatch, real_active, real_find
 
+# Without --foreground the command line keeps to the agent's workspace: a bare command means the window there,
+# the person's windows can be read but not acted on, the pointer is refused, and launch opens there.
+assert hypr.FOREGROUND is True, "called as a library, it drives the person's screen"
+mine = win("0xme", workspace="special:agent", visible=False, **{"class": "omawrite"})
+theirs = win("0xthem", focused=True, **{"class": "firefox"})
+hypr.FOREGROUND = False
+assert hypr.find(None, [theirs, mine])["address"] == "0xme"
+try:
+  hypr.find(None, [theirs])
+  raise AssertionError("with nothing on the agent's workspace a bare command should say so")
+except NotFound as e:
+  assert "launch" in str(e)
+second = win("0xme2", workspace="special:agent", visible=False)
+try:
+  hypr.find(None, [mine, second, theirs])
+  raise AssertionError("two windows there and none listed should ask for --window")
+except NotFound as e:
+  assert len(e.details["candidates"]) == 2
+listing = capture.runtime_dir() / "controls.json"
+kept = listing.read_text() if listing.exists() else None
+listing.write_text(_json.dumps({"address": "0xme2"}))
+assert hypr.find(None, [mine, second, theirs])["address"] == "0xme2"
+listing.unlink() if kept is None else listing.write_text(kept)
+try:
+  hypr.may_act(theirs)
+  raise AssertionError("acting on the person's window should need --foreground")
+except ComputerError as e:
+  assert "--foreground" in str(e), str(e)
+hypr.may_act(mine)
+# press refuses the person's window before touching it, whether named or numbered from a listing.
+real_target_, a11y.Target = a11y.Target, lambda w: fake_target(Tree("frame", "Fake", Tree("push button", "Go")))
+real_find_, hypr.find = hypr.find, lambda q, *rest: theirs
+try:
+  a11y.press("Go", "fake")
+  raise AssertionError("pressing in the person's window should need --foreground")
+except ComputerError as e:
+  assert "--foreground" in str(e), str(e)
+a11y.Target, hypr.find = real_target_, real_find_
+hypr.FOREGROUND = True
+hypr.may_act(theirs)
+
+sent = []
+real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None: sent.append((w["address"], c, t)) or {"keys": c}
+real_send, keyboard.send = keyboard.send, lambda c, t, w, **k: sent.append(("focused" if w is None else w["address"], c, t)) or {"keys": c}
+real_windows, real_chromium = hypr.windows, a11y.chromium
+hypr.windows, a11y.chromium = lambda: [theirs, mine], lambda w: False
+assert cli.run("key", ["ctrl+s", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
+assert sent[-1] == ("0xme", ["ctrl+s"], None), sent
+assert hypr.FOREGROUND is True, "the command line puts the mode back"
+try:
+  cli.run("type", ["hi", "--window", "firefox", "--no-changes"])
+  raise AssertionError("typing into the person's window should need --foreground")
+except ComputerError as e:
+  assert "--foreground" in str(e), str(e)
+real_focus_ = hypr.focus
+cli.run("key", ["ctrl+s", "--foreground", "--no-changes"])
+assert sent[-1] == ("focused", ["ctrl+s"], None), sent
+try:
+  cli.run("click", ["10", "10"])
+  raise AssertionError("the pointer should need --foreground")
+except ComputerError as e:
+  assert "--foreground" in str(e), str(e)
+from omarchy_computer import pointer as _pointer
+real_click_, _pointer.click = _pointer.click, lambda *a: {"clicked": a[:2]}
+assert cli.run("click", ["10", "10", "--foreground"])[0] == {"clicked": (10.0, 10.0)}
+_pointer.click = real_click_
+launches = []
+real_launch_ws, workspace.launch = workspace.launch, lambda argv, hidden: launches.append((argv, hidden)) or {"launched": argv}
+cli.run("launch", ["omawrite"]); cli.run("launch", ["--foreground", "omawrite", "--foreground"])
+assert launches == [(["omawrite"], True), (["omawrite", "--foreground"], False)], launches
+workspace.launch = real_launch_ws
+keyboard.send_to, keyboard.send, hypr.windows, a11y.chromium = real_send_to, real_send, real_windows, real_chromium
+
 # An Electron app known by its class counts as Chromium when its toolkit cannot be told.
 real_app_for = a11y._app_for
 a11y._app_for = lambda pid, wait: None

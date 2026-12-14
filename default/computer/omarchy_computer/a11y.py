@@ -594,6 +594,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     target, node, node_role = _from_digits(control, window)
   else:
     target, node, node_role = _from_name(control, window, role)
+  hypr.may_act(target.window)
   Atspi = atspi()
   before = _describe(target, node, node_role)
   interfaces = _interfaces(node)
@@ -625,9 +626,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
-    if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE and not target.window.get("visible"):
-      # Return is addressed to the hidden window, so it lands in the field only if the field holds focus there.
-      if chromium(target.window):
+    if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
+      # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
+      # holds focus there.
+      if not target.window.get("visible") and chromium(target.window):
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
                         "when the person looks. Press the form's submit button instead"}

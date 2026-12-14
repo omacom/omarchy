@@ -6,6 +6,9 @@ from .errors import ComputerError, NotFound
 
 # The agent's own hidden workspace (see workspace.py); nothing here ever brings it on screen.
 AGENT_WORKSPACE = "special:agent"
+# Whether to drive the person's screen. The command line works on the agent's workspace unless given
+# --foreground; called as a library, this drives what the person sees.
+FOREGROUND = True
 
 
 def query(what: str):
@@ -129,6 +132,8 @@ def find(query_text: str | None, windows_list: list | None = None) -> dict:
   """The window --window names: an address, or a class or title, whole or in part (the focused one
   without). A whole match beats a partial one; more than one match lists the candidates."""
   found = windows_list if windows_list is not None else windows()
+  if not query_text and not FOREGROUND:
+    return agent_window(found)
   if not query_text:
     for w in found:
       if w["focused"]:
@@ -154,6 +159,36 @@ def find(query_text: str | None, windows_list: list | None = None) -> dict:
         candidates=[{k: w[k] for k in ("address", "class", "title", "workspace")} for w in matches],
       )
   raise NotFound(f'No window\'s class or title matches "{query_text}"')
+
+
+def agent_window(found: list | None = None) -> dict:
+  """The window on the agent's workspace a command without --window means: the only one there, or the one
+  last listed when there are several."""
+  ours = [w for w in (found if found is not None else windows()) if w["workspace"] == AGENT_WORKSPACE]
+  if not ours:
+    raise NotFound("Nothing is on the agent's workspace: start an app there with omarchy computer launch <app>, "
+                   "or pass --foreground to work on the person's screen")
+  if len(ours) == 1:
+    return ours[0]
+  from . import capture
+  try:
+    listed = json.loads((capture.runtime_dir() / "controls.json").read_text()).get("address")
+  except (OSError, ValueError):
+    listed = None
+  for w in ours:
+    if w["address"] == listed:
+      return w
+  raise NotFound(f"{len(ours)} windows are on the agent's workspace; pass one with --window",
+                 candidates=[{k: w[k] for k in ("address", "class", "title", "workspace")} for w in ours])
+
+
+def may_act(window: dict) -> None:
+  """Refuse to act on the person's windows unless the agent was told to work in the foreground."""
+  if FOREGROUND or window.get("workspace") == AGENT_WORKSPACE:
+    return
+  raise ComputerError(f"{window['class'] or window['address']} is on the person's screen, and without --foreground "
+                      "you work only on your own workspace: start your own copy with omarchy computer launch, or "
+                      "pass --foreground if the person asked you to work on their screen")
 
 
 def focus(window: dict) -> None:
