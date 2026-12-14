@@ -141,6 +141,8 @@ launches() {
 launch_shell '0' || fail "a clean launch succeeds"
 [[ $(launches) == 1 ]] || fail "a shell that exits cleanly is not relaunched" "$(<"$qs_log")"
 grep -F -- "-n -p $shell_root/shell" "$qs_log" >/dev/null || fail "the shell launches from OMARCHY_PATH"
+grep -F -- "--no-detailed-logs" "$qs_log" >/dev/null || fail "the shell disables uncapped detailed runtime logs" "$(<"$qs_log")"
+grep -F -- "--log-rules quickshell.wayland.idle_notify=true" "$qs_log" >/dev/null || fail "the shell keeps idle_notify logs enabled for omarchy-debug-idle" "$(<"$qs_log")"
 pass "a shell that exits cleanly is left alone"
 
 # A misspelled variable would leave Quickshell hot-reloading the tree pacman

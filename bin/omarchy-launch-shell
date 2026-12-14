@@ -7,6 +7,13 @@
 # dies the idle/lock event trail is gone after a reboot. The journal keeps it
 # across sessions, bounded and timestamped, under the omarchy-shell tag.
 #
+# Quickshell's detailed log ($XDG_RUNTIME_DIR/quickshell/by-id/<id>/log.qslog)
+# has no size cap or rotation and records every internal quickshell.* debug
+# category by default, so D-Bus property chatter (BlueZ, UPower, NetworkManager)
+# can fill the runtime tmpfs during a long session. Disable detailed logs while
+# keeping quickshell.wayland.idle_notify enabled so omarchy-debug-idle retains
+# its idle diagnostics.
+#
 # Backgrounded because bash defers a trap until a foreground command returns but
 # interrupts wait. systemd-cat execs, so the job is Quickshell itself.
 #
@@ -71,7 +78,8 @@ run_shell() {
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
+    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" \
+      --no-detailed-logs --log-rules 'quickshell.wayland.idle_notify=true' &
   shell_pid=$!
 
   local status
