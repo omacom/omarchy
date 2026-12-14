@@ -792,11 +792,10 @@ workspace.shown_on = lambda: "eDP-1" if next(states) else None
 assert workspace.ask("--sticky <Sign & in>", True, 60)["answered"] is True
 assert "--body-text" in asked_cmds[-1] and "omarchy-agent-computer" in asked_cmds[-1], asked_cmds[-1]
 states = iter([True, True, False] + [False] * 1000)  # already up, then only put away
-workspace.time.monotonic = iter(range(0, 10000)).__next__
+real_monotonic, workspace.time.monotonic = workspace.time.monotonic, iter(range(0, 10000)).__next__
 assert workspace.ask("Sign in", True, 5)["answered"] is False
 workspace.time.sleep = real_sleep
-import time as _time
-workspace.time.monotonic = _time.monotonic
+workspace.time.monotonic = real_monotonic
 hypr.dispatch = real_dispatch
 
 # After an action on the agent's window, the report stays on it while the person switches their own windows,
@@ -888,12 +887,20 @@ a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(
 a11y.focus_for_keys(qt_win, typing=True)
 assert sole.focused, "sole editable field in hidden Qt window should take focus before keys"
 
+no_focus = QtField("Draft", actions=())
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Write", no_focus)))
+try:
+  a11y.focus_for_keys(qt_win, typing=True)
+  raise AssertionError("typing should stop if the only field cannot take focus")
+except ComputerError as e:
+  assert "Could not focus" in str(e), str(e)
+
 first, second = QtField("First"), QtField("Second", focused=True)
 a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Form", first, second)))
 a11y.focus_for_keys(qt_win, typing=True)
 assert not first.focused and second.focused, "already-focused control should keep focus"
 
-f1, f2 = QtField("Username"), QtField("Password", role="password text")
+f1, f2 = QtField("Username"), QtField("Password", role="password text", actions=())
 a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Login", f1, f2)))
 try:
   a11y.focus_for_keys(qt_win, typing=True)

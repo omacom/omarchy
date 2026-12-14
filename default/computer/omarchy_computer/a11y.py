@@ -577,15 +577,19 @@ def focus_for_keys(window: dict, typing: bool = False) -> None:
     return
   if len(editable) == 1:
     node, role = editable[0]
-    if not _secret(node, role) and _focus_node(node):
+    if _secret(node, role):
+      return
+    if _focus_node(node):
       deadline = time.monotonic() + 0.3
       while time.monotonic() < deadline:
         states = _safe(_fresh(node).get_state_set)
         if states is not None and states.contains(Atspi.StateType.FOCUSED):
           return
         time.sleep(0.02)
-    return
-  if typing and len(editable) > 1 and all("set focus" in _action_names(n) for n, _ in editable):
+    if typing:
+      raise ComputerError(f"Could not focus the editable field in {window['class']}. "
+                          "Press one first, or fill it with press --text")
+  elif typing and len(editable) > 1:
     raise ComputerError(
       f"{window['class']} has {len(editable)} editable fields and none is focused on the hidden agent workspace: "
       "press one first, or fill it with press --text"
