@@ -32,12 +32,16 @@ from .audio import (
 )
 from .brain import (
   LocalModelBrain,
+  PreferredVoiceBrain,
   SpokenProseChunker,
   _resolve_default_agent_id,
-  discover_local_model,
+  _voice_recipes,
+  active_local_models,
   resolve_brain,
   try_local_reflex,
+  voice_model_status,
 )
+from .brain_settings import BrainPreference, api_key
 from .client import (
   ModelHold,
   VoiceAPIClient,
@@ -300,9 +304,21 @@ def _load_voice_config() -> dict:
 
 
 def _save_voice_pref(key: str, value) -> None:
-  data = _load_voice_config()
-  data[key] = value
-  _atomic_write_json(voice_config_path(), data)
+  path = voice_config_path()
+  path.parent.mkdir(parents=True, exist_ok=True)
+  with path.with_suffix(".lock").open("a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    data = _load_voice_config()
+    data[key] = value
+    _atomic_write_json(path, data)
+
+
+def load_brain_preference() -> BrainPreference:
+  return BrainPreference.load(_load_voice_config().get("brain"))
+
+
+def save_brain_preference(preference: BrainPreference) -> None:
+  _save_voice_pref("brain", str(preference))
 
 
 def load_voice_preference() -> str:
@@ -906,11 +922,12 @@ class VoiceEngine:
 
   def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
     endpoint = getattr(self.client, "endpoint", None)
-    if not isinstance(self.brain, LocalModelBrain) or not self.brain.allow_preview:
-      return None
     if endpoint is None or endpoint.remote or not self.client.has_turn:
       return None
     if self._preview_worker is not None and self._preview_worker.busy:
+      return None
+    brain = self.brain.preview_brain() if isinstance(self.brain, PreferredVoiceBrain) else self.brain
+    if not isinstance(brain, LocalModelBrain) or not brain.allow_preview:
       return None
     voice = self.voice
     history = [message.copy() for message in self.history]
@@ -932,7 +949,7 @@ class VoiceEngine:
                   or _is_ack_loop(text, self._last_spoken_text, since_spoken))
 
     self._preview_worker = VoiceTurnPreview(
-      self.brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
+      brain, endpoint, prepare_pcm, SAMPLE_RATE, history,
       voice, DEFAULT_SPEED, accept_text,
     )
     return self._preview_worker
@@ -1021,6 +1038,7 @@ class VoiceEngine:
         with self._turn_lock:
           self._last_incomplete_stream = None
         _vlog("reply", source="reflex", text=reflex_reply)
+        self.overlay.update(brain="reflex")
         self._speak_stream(user_text, iter([reflex_reply]), turn_id, turn_cancel, filler_delay=None)
         return
 
@@ -1033,14 +1051,27 @@ class VoiceEngine:
           user_text = stitched
           self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
+      brain = self.brain
+      if isinstance(brain, PreferredVoiceBrain):
+        brain = brain.for_turn(user_text)
+      if prepared is not None and not isinstance(brain, (PreferredVoiceBrain, LocalModelBrain)):
+        # Routing or launching a subscription agent can run tools immediately.
+        prepared.cancel()
+        prepared = None
+      history = list(self.history)
+      if not self._is_current_turn(turn_id, turn_cancel):
+        return
+      if not isinstance(brain, PreferredVoiceBrain):
+        self.overlay.update(brain=brain.name)
+
       # In live mode with a routed brain:
       # - 'local' executes and speaks immediately
       # - 'stream' streams fast local 35B answers directly clause-by-clause into TTS (~400ms TTFT!)
       # - 'background' runs heavy coding-agent jobs concurrently while desktop commands stay live
-      if not self.once and hasattr(self.brain, "plan_turn"):
+      if not self.once and hasattr(brain, "plan_turn"):
         current_fn = lambda: self._is_current_turn(turn_id, turn_cancel)
-        mode, text, bg_runner = self.brain.plan_turn(
-          user_text, list(self.history), on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
+        mode, text, bg_runner = brain.plan_turn(
+          user_text, history, on_cancel_tasks=self.cancel_bg_tasks, is_current=current_fn
         )
         if not self._is_current_turn(turn_id, turn_cancel):
           return
@@ -1076,15 +1107,15 @@ class VoiceEngine:
       if self.enable_filler:
         if self.filler_delay_secs is not None:
           filler_delay = self.filler_delay_secs
-        elif getattr(self.brain, "name", "").startswith("router:"):
+        elif getattr(brain, "name", "").startswith("router:"):
           # RoutedVoiceBrain supplies its own tailored filler via on_filler when escalating.
           filler_delay = None
-        elif getattr(self.brain, "name", "").startswith("agent:"):
+        elif getattr(brain, "name", "").startswith("agent:"):
           filler_delay = AGENT_FILLER_DELAY_SECS
         else:
           filler_delay = LOCAL_FILLER_DELAY_SECS
 
-      self._speak_brain_turn(user_text, turn_id, turn_cancel, filler_delay=filler_delay, prepared=prepared)
+      self._speak_brain_turn(brain, user_text, history, turn_id, turn_cancel, filler_delay=filler_delay, prepared=prepared)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=f"Error: {exc}")
@@ -1100,7 +1131,9 @@ class VoiceEngine:
 
   def _speak_brain_turn(
     self,
+    brain,
     user_text: str,
+    history: list[dict[str, str]],
     turn_id: int,
     turn_cancel: threading.Event,
     filler_delay: float | None = None,
@@ -1116,9 +1149,13 @@ class VoiceEngine:
       filler_cb_holder.append(on_filler)
       cancel_fn = lambda: not self._is_current_turn(turn_id, turn_cancel)
       kwargs = {"prepared": prepared} if prepared is not None else {}
-      return self.brain.stream_reply(
-        user_text, list(self.history), cancel_check=cancel_fn, on_filler=dispatch_filler, **kwargs
-      )
+      if isinstance(brain, PreferredVoiceBrain):
+        def on_answer(name: str) -> None:
+          if not cancel_fn():
+            self.overlay.update(brain=name)
+        return brain.stream_reply(user_text, history, cancel_check=cancel_fn,
+                                  on_filler=dispatch_filler, on_answer=on_answer, **kwargs)
+      return brain.stream_reply(user_text, history, cancel_check=cancel_fn, on_filler=dispatch_filler, **kwargs)
 
     self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel, filler_delay=filler_delay, prepared=prepared)
 
@@ -1532,11 +1569,12 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     endpoint = ensure_voice_model_running()
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
+      brain = None
       try:
         client.connect()
         if is_session_locked():
           return 0
-        brain = resolve_brain(allow_desktop_actions=not endpoint.remote)
+        brain = resolve_brain(allow_desktop_actions=not endpoint.remote, preference=load_brain_preference())
         overlay = ShellOverlayBridge(rdir)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
@@ -1595,6 +1633,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           finally:
             capture.stop()
       finally:
+        if isinstance(brain, PreferredVoiceBrain):
+          brain.close()
         client.close()
   finally:
     release_session_lock(rdir, lock_fp)
@@ -1632,13 +1672,20 @@ def run_say(text: str, voice: str = "") -> int:
 
 def collect_doctor_report() -> dict:
   voice_model = discover_voice_model()
-  local_text = discover_local_model()
-  default_agent = _resolve_default_agent_id()
+  status = voice_model_status()
+  local_text = next(active_local_models(status), None)
+  local_picks = _voice_recipes(status)
+  preference = load_brain_preference()
+  default_agent = _resolve_default_agent_id() if preference.route == "local" else ""
+  cloud_ready = (
+    (preference.route == "agent" and shutil.which(preference.provider))
+    or (preference.route == "api" and api_key(preference.provider))
+  )
 
   capture_ok = shutil.which("pw-record") is not None
   play_ok = shutil.which("pw-play") is not None
   speech_ready = bool(capture_ok and play_ok and voice_model is not None)
-  brain_ready = bool(local_text is not None or default_agent)
+  brain_ready = bool(local_text or local_picks or cloud_ready or default_agent)
 
   return {
     "runtime_dir": str(runtime_dir()),
@@ -1660,6 +1707,8 @@ def collect_doctor_report() -> dict:
       "webrtc_aec": has_webrtc_aec(),
     },
     "brain": {
+      "preferred": str(preference),
+      "local_picks": local_picks,
       "local_model_active": local_text[1] if local_text else None,
       "default_agent": default_agent or None,
     },
