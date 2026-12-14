@@ -384,7 +384,7 @@ pass "minimize sends a window to the dock and keeps focus on its workspace"
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in
-  clients) printf '[{"address":"0xabc","workspace":{"id":7},"tags":["omarchy-minimized-from-3"]}]\n' ;;
+  clients) printf '[{"address":"0xabc","workspace":{"id":7},"tags":["omarchy-minimized-from-3","omarchy-minimized-at-100"]}]\n' ;;
   dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
 esac
 STUB
@@ -394,7 +394,38 @@ grep -qxF 'hl.dsp.window.tag({ tag = "-omarchy-minimized-from-3", window = "addr
   fail "minimize forgets the previous workspace" "$(cat "$TMPDIR/hyprctl.log")"
 grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
-pass "minimize remembers only the workspace the window is leaving"
+grep -qF 'tag = "-omarchy-minimized-at-100"' "$TMPDIR/hyprctl.log" &&
+  grep -qE 'tag = "\+omarchy-minimized-at-[0-9]+"' "$TMPDIR/hyprctl.log" ||
+  fail "minimizing again replaces the old timestamp" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimize updates the workspace and time the window left"
+
+# A titlebar can minimize a background window after the last focused one.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  activeworkspace) echo '{"id":5}' ;;
+  clients) cat "$TMPDIR/clients.json" ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+restore() { PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-restore; }
+cat >"$TMPDIR/clients.json" <<'EOF'
+[
+  {"address":"0xabc","workspace":{"name":"special:minimized"},"focusHistoryID":2,"tags":["omarchy-minimized-at-200"]},
+  {"address":"0xdef","workspace":{"name":"special:minimized"},"focusHistoryID":1,"tags":["omarchy-minimized-at-100"]}
+]
+EOF
+: >"$TMPDIR/hyprctl.log"
+restore
+grep -qxF 'hl.dsp.window.move({ workspace = "5", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.focus({ window = "address:0xabc" })' "$TMPDIR/hyprctl.log" &&
+  ! grep -qF '0xdef' "$TMPDIR/hyprctl.log" ||
+  fail "restore brings back only the last minimized window" "$(cat "$TMPDIR/hyprctl.log")"
+echo '[{"address":"0xabc","workspace":{"name":"5"},"tags":["omarchy-minimized-at-200"]}]' >"$TMPDIR/clients.json"
+: >"$TMPDIR/hyprctl.log"
+restore
+[[ ! -s $TMPDIR/hyprctl.log ]] || fail "restore ignores windows already back on screen"
+pass "restore brings back one window in minimize order and stops when the dock is empty"
 
 # With the dock off there is nowhere to bring a window back from, so nothing is
 # minimized.
