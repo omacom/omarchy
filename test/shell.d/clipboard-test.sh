@@ -436,7 +436,7 @@ const rows = [], positioned = [], deferred = []
 const scrollList = { originY: 0, height: 100, contentHeight: 0, contentY: 0, positionViewAtIndex(i, m) { positioned.push([i, m, this.contentY]) } }
 const scrollCtx = {
   history: ['a', 'b', 'c', 'd', 'e', 'f'].map(text => ({ type: 'text', text })),
-  filterText: '', selectedIndex: 4, cursorActive: true, resultList: scrollList,
+  activeFilterText: '', selectedIndex: 4, cursorActive: true, resultList: scrollList,
   ClipboardHistory: clipboard, Util: utilCtx, ListView: { Contain: 1 }, Commons: { I18n: {} },
   Qt: { callLater(fn) { deferred.push(fn) } }, pruneRemovedImages() {}, saveHistory() {}, disarmPointer() {},
   displayModel: {
@@ -457,11 +457,10 @@ assertDeepEqual(positioned, [[4, 1, 150]], 'clipboard removeDisplayIndex preserv
 scrollList.contentY = 120; scrollCtx.rebuildDisplay(); flush()
 assertDeepEqual(positioned, [[4, 1, 0]], 'clipboard rebuildDisplay without preserveScroll does not restore prior scroll')
 scrollCtx.history = [{ type: 'text', text: '한글 테스트' }, { type: 'text', text: 'english entry' }]
-scrollCtx.filterText = ''
 scrollCtx.activeFilterText = '한'
 scrollCtx.rebuildDisplay(); flush()
 assertDeepEqual(rows.map(r => r.fullText), ['한글 테스트'], 'clipboard rebuildDisplay filters by uncommitted IME preedit via activeFilterText')
-delete scrollCtx.activeFilterText
+scrollCtx.activeFilterText = ''
 scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.rebuildDisplay(); flush()
 scrollCtx.removeDisplayIndex(0); flush()
 assert(rows.length === 0 && !scrollCtx.cursorActive && positioned.length === 0, 'clipboard removeDisplayIndex skips positioning on empty list')

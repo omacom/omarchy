@@ -261,7 +261,7 @@ Item {
     var path = currentPath()
 
     if (ImagePickerModel.isMore(path)) {
-      var query = root.activeFilterText !== undefined ? root.activeFilterText : filterText
+      var query = root.activeFilterText
       cancel()
       shell.summon("omarchy.theme-browser", JSON.stringify({ search: query }))
       return
@@ -343,8 +343,7 @@ Item {
     // Its themes may be gone.
     if (!newImages.some(function(image) { return image.group === root.group })) root.group = ""
     var nextIndex = root.indexForSelectedImage(newImages)
-    var query = root.activeFilterText !== undefined ? root.activeFilterText : root.filterText
-    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, query, root.group)
+    root.selectedIndex = ImagePickerModel.nextSelectedIndexForFilter(newImages, nextIndex, root.activeFilterText, root.group)
     root.neighborImagesEnabled = false
     root.imageArray = newImages
     root.imagesLoaded = true
@@ -600,8 +599,7 @@ Item {
     pendingDeleteTheme = ""
     if (!name || deleteThemeProc.running) return
     // Keep the user's place in the list once the deleted theme is gone.
-    var query = root.activeFilterText !== undefined ? root.activeFilterText : filterText
-    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, query, group)
+    if (name === selectedThemeName()) deleteSelectionPath = ImagePickerModel.replacementSelectionPath(imageArray, selectedIndex, root.activeFilterText, group)
     deleteThemeProc.command = ["omarchy-theme-remove", name]
     deleteThemeProc.running = true
   }
