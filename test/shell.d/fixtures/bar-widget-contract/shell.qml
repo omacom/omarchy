@@ -170,6 +170,11 @@ ShellRoot {
     root.assertEqual(item.scrolling, true, "omarchy.media resumes via PluginBarApi when shown")
     item.bar = fakeBar
 
+    item.settings = { scroll: false }
+    root.assertEqual(item.scrolling, false, "omarchy.media stops scrolling when scroll setting is false")
+    item.settings = {}
+    root.assertEqual(item.scrolling, true, "omarchy.media scrolls when scroll setting uses default")
+
     item.popupOpen = true
     root.assertEqual(item.scrolling, false, "omarchy.media pauses scrolling while popup is open")
     mediaWaitTimer.waitFor(
