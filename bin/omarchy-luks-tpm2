@@ -386,10 +386,10 @@ clear_staged_recovery_key_for_user() {
 # Enroll a 24-character recovery key + TPM2+PIN slot (--tpm2-pcrs=""), live-verify
 # TPM2 unlock, optionally stage the recovery key for first-login UI, and remove
 # bare passphrase slots so the drive is hardware-bound.
-# Args: <unlock_mode: passphrase|tpm2> [stage_user] [force_hw: 0|1]
+# Args: <unlock_mode: passphrase|tpm2> [stage_user]
 # Stdin: <unlock_secret>\0[<new_pin>\0]
 enroll_core_locked() (
-  local unlock_mode=${1:-passphrase} stage_user=${2:-} force_hw=${3:-0}
+  local unlock_mode=${1:-passphrase} stage_user=${2:-}
   setup_root_path
 
   if disable_in_progress; then
@@ -397,15 +397,7 @@ enroll_core_locked() (
     return 1
   fi
 
-  if [[ $unlock_mode == "passphrase" ]] && (( force_hw == 0 )); then
-    if [[ -n $TEST_ROOT ]]; then
-      OMARCHY_TPM2_GATE_TEST_ROOT="$TEST_ROOT" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto || return 1
-    else
-      "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto || return 1
-    fi
-  else
-    OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" OMARCHY_DEV_PATH="${TEST_ROOT}/dev" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" || return 1
-  fi
+  OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" OMARCHY_DEV_PATH="${TEST_ROOT}/dev" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" || return 1
   if [[ $unlock_mode == "passphrase" ]] && passwordless_login_active; then
     return 1
   fi
@@ -1031,7 +1023,14 @@ case "${1:-}" in
           ;;
       esac
     done
-    with_lock enroll_core_locked passphrase "$stage_user" "$force_hw"
+    if (( force_hw == 0 )); then
+      if [[ -n $TEST_ROOT ]]; then
+        OMARCHY_TPM2_GATE_TEST_ROOT="$TEST_ROOT" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto || exit 1
+      else
+        "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto || exit 1
+      fi
+    fi
+    with_lock enroll_core_locked passphrase "$stage_user"
     exit
     ;;
   disable)

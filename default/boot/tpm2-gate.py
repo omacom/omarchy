@@ -234,6 +234,8 @@ def run_probe_bounded(
     pid = os.fork()
     if pid == 0:
         os.close(r_fd)
+        os.closerange(3, w_fd)
+        os.closerange(w_fd + 1, 1 << 30)
         try:
             devnull = os.open(os.devnull, os.O_RDWR)
             for std_fd in (0, 1, 2):

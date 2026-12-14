@@ -516,6 +516,36 @@ class Tpm2GateSubprocessTests(unittest.TestCase):
                 self.assertIn("device timed out", res.stderr)
                 self.assertLess(elapsed, 1.5, f"captured stdout/stderr hung for {elapsed:.2f}s waiting on child")
 
+            # Also prove an inherited flock fd is NOT held by a hung child after timeout.
+            lock_path = Path(td) / "caller.lock"
+            with FakeTPMServer(Path(td), FakeTPM(hang_on_cc=0x143)) as srv:
+                res = self._run(
+                    [
+                        "/usr/bin/python3",
+                        "-c",
+                        (
+                            "import fcntl, importlib.util, os, sys; "
+                            "spec = importlib.util.spec_from_file_location('g', sys.argv[1]); "
+                            "mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); "
+                            "lfd = os.open(sys.argv[3], os.O_CREAT | os.O_RDWR, 0o600); "
+                            "fcntl.flock(lfd, fcntl.LOCK_EX | fcntl.LOCK_NB); "
+                            "os.kill = lambda pid, sig: None; "
+                            "rc = mod.main(['--device', sys.argv[2]], io_timeout=5.0, probe_timeout=0.15); "
+                            "os.close(lfd); "
+                            "chk = os.open(sys.argv[3], os.O_RDWR); "
+                            "fcntl.flock(chk, fcntl.LOCK_EX | fcntl.LOCK_NB); "
+                            "os.close(chk); "
+                            "sys.exit(42 if rc == 1 else 99)"
+                        ),
+                        str(GATE_SCRIPT),
+                        str(srv.sock_path),
+                        str(lock_path),
+                    ],
+                    {"OMARCHY_TPM2_GATE_TEST_ROOT": td},
+                )
+                self.assertEqual(res.returncode, 42, res.stderr)
+                self.assertIn("device timed out", res.stderr)
+
     @unittest.skipUnless(os.geteuid() == 0, "requires root")
     def test_root_ignores_test_root_and_rejects_device_flag(self):
         with tempfile.TemporaryDirectory() as td:
