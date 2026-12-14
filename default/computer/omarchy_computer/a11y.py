@@ -633,12 +633,16 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
                         "when the person looks. Press the form's submit button instead"}
-      states = _safe(_fresh(node).get_state_set)
-      if states is None or not states.contains(Atspi.StateType.FOCUSED):
+      def still_focused():
+        states = _safe(_fresh(node).get_state_set)
+        if states is None or not states.contains(Atspi.StateType.FOCUSED):
+          raise _FocusMoved()
+      try:
+        keyboard.send_to(target.window, ["Return"], ready=still_focused)
+      except _FocusMoved:
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}
-      keyboard.send_to(target.window, ["Return"])
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:
       # Return goes to whatever has keyboard focus, so the field must hold it first.
@@ -678,6 +682,10 @@ def _after(target: Target, node, role: str, before: dict) -> dict:
   """The control as it is now, or as it was if acting on it removed it."""
   now = _safe(lambda: _describe(target, _fresh(node), role))
   return now if now and (now["name"] or not before["name"]) else {**before, "states": ["gone"]}
+
+
+class _FocusMoved(Exception):
+  """The field lost focus before Return went out."""
 
 
 def _fresh(node):

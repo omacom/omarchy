@@ -386,9 +386,10 @@ def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, key
   return [(" ".join(hy for name, hy in HYPR_MODS if mask & mod_bits.get(name, 0)), code + 8) for code, mask in plan]
 
 
-def send_to(window: dict, combos: list, text: str | None = None) -> dict:
+def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> dict:
   """Press the combos, then type the text, into window without focusing it or touching the pointer, as
-  Hyprland's key events addressed to that window."""
+  Hyprland's key events addressed to that window. ready, if given, is called just before the keys go out
+  and stops them by raising."""
   from . import hypr
 
   if text is not None and not text:
@@ -407,6 +408,8 @@ def send_to(window: dict, combos: list, text: str | None = None) -> dict:
   finally:
     xkb.lib.xkb_keymap_unref(keymap)
   target = f"address:{window['address']}"
+  if ready:
+    ready()
   hypr.dispatch_all([f'hl.dsp.send_key_state({{ mods = "{mods}", key = "code:{code}", state = "{state}", window = "{target}" }})'
                      for mods, code in plan for state in ("down", "up")])
   result = {}

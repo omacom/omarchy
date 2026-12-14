@@ -319,7 +319,7 @@ hidden_form.window.update(workspace="special:agent", visible=False)
 a11y.Target = lambda w: hidden_form
 field.keeps = 1000
 real_chromium_, a11y.chromium = a11y.chromium, lambda w: False
-real_send_to_, _kb.send_to = _kb.send_to, lambda *a: (_ for _ in ()).throw(AssertionError("Enter must not go to an unfocused field"))
+real_send_to_, _kb.send_to = _kb.send_to, lambda *a, ready=None, **k: (ready and ready(), (_ for _ in ()).throw(AssertionError("Enter must not go to an unfocused field")))
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note"] and "entered" not in done, done
 # A hidden Chromium would hold Return until the person shows it, and submit then: it is not sent.
@@ -347,7 +347,7 @@ for drop, entered in ((False, True), (True, False)):
   shown_form.window.update(workspace="special:agent", visible=True)
   a11y.Target = lambda w: shown_form
   got = []
-  _kb.send_to = lambda w, combos, text=None: got.append(combos) or {"keys": combos}
+  _kb.send_to = lambda w, combos, text=None, ready=None: (ready and ready(), got.append(combos)) and {"keys": combos}
   done = a11y.press("Note", "fake", text="hello", enter=True)
   assert done["filled"]["value"] == "hello" and "focused" in done["filled"]["states"], done
   assert bool(done.get("entered")) == entered and got == ([["Return"]] if entered else []), (drop, done, got)
@@ -514,6 +514,20 @@ by_sym = {0x61: (30, 0, 0), 0xFF0D: (28, 0, 0)}
 by_char = {"a": (30, 0, 0), "A": (30, 1, 0), "\u00e9": (18, 0, 1)}
 names = {"a": 0x61, "Return": 0xFF0D}
 bits = {"Shift": 1, "Lock": 2, "Control": 4, "Mod1": 8, "Mod2": 16, "Mod3": 32, "Mod4": 64, "Mod5": 128}
+# send_to calls ready once the keys are planned and right before they go out, and a raise stops them.
+order = []
+real_dispatch_all, hypr.dispatch_all = hypr.dispatch_all, lambda luas: order.append("sent")
+keyboard.send_to({"address": "0xa"}, ["Return"], ready=lambda: order.append("ready"))
+assert order == ["ready", "sent"], order
+order.clear()
+try:
+  keyboard.send_to({"address": "0xa"}, ["Return"], ready=lambda: (_ for _ in ()).throw(RuntimeError("moved")))
+  raise AssertionError("a raising ready should stop the keys")
+except RuntimeError:
+  pass
+assert order == [], order
+hypr.dispatch_all = real_dispatch_all
+
 plan = keyboard.window_plan(["ctrl+a"], "Aa\n", by_sym, by_char, lambda n: names.get(n, 0), bits)
 assert plan == [("CTRL", 38), ("SHIFT", 38), ("", 38), ("", 36)], plan
 try:
@@ -564,7 +578,7 @@ assert dispatched == []
 # Chromium is refused, since it does not take keys.
 agent_win = win("0xagent", workspace="special:agent", visible=False, **{"class": "omawrite"})
 sent = []
-real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None: sent.append((w["address"], c, t)) or {"keys": c}
+real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None, **k: sent.append((w["address"], c, t)) or {"keys": c}
 real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not focus"))
 hypr.find = lambda q, *rest: agent_win
 from omarchy_computer import a11y
@@ -622,7 +636,7 @@ hypr.FOREGROUND = True
 hypr.may_act(theirs)
 
 sent = []
-real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None: sent.append((w["address"], c, t)) or {"keys": c}
+real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None, **k: sent.append((w["address"], c, t)) or {"keys": c}
 real_send, keyboard.send = keyboard.send, lambda c, t, w, **k: sent.append(("focused" if w is None else w["address"], c, t)) or {"keys": c}
 real_windows, real_chromium = hypr.windows, a11y.chromium
 hypr.windows, a11y.chromium = lambda: [theirs, mine], lambda w: False
