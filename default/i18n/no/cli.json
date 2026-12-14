@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Bytt til dedikert GPU i Trigger > Hardware > Switch to dGPU for bedre spillytelse.",
   "gpu.useIntegrated": "Bruk kun integrert GPU og start på nytt?",
   "hermes.deleteData": "Slette også ~/.hermes og ~/.config/Hermes (%1: chatter, minner, ferdigheter, tilkoblinger og tokens)?",
+  "hibernate.wifiCancelledBody": "Wi-Fi-driveren kunne ikke avlastes, og oppvåkning med den aktiv kan få denne Macen til å henge. Prøv igjen om et øyeblikk.",
+  "hibernate.wifiCancelledTitle": "Dvale avbrutt",
   "icons.removeExtraTitle": "Fjern ekstra ikonsett",
   "icons.removed": "Ikonsett fjernet",
   "icons.repoPlaceholder": "URL til Git-repo (https eller git@host:org/repo.git)",

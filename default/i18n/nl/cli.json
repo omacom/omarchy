@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Schakel over naar je dedicated GPU via Trigger > Hardware > Switch to dGPU voor betere prestaties in games.",
   "gpu.useIntegrated": "Alleen de geïntegreerde GPU gebruiken en opnieuw opstarten?",
   "hermes.deleteData": "Ook ~/.hermes en ~/.config/Hermes (%1: chats, herinneringen, vaardigheden, verbindingen en tokens) verwijderen?",
+  "hibernate.wifiCancelledBody": "Het Wi-Fi-stuurprogramma kon niet worden ontladen en deze Mac kan vastlopen bij het ontwaken als het geladen blijft. Probeer het over een ogenblik opnieuw.",
+  "hibernate.wifiCancelledTitle": "Winterslaap geannuleerd",
   "icons.removeExtraTitle": "Extra pictogramset verwijderen",
   "icons.removed": "Pictogramset verwijderd",
   "icons.repoPlaceholder": "Git-repo-URL (https of git@host:org/repo.git)",

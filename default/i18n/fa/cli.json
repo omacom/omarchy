@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "برای عملکرد بهتر در بازی، از مسیر Trigger > Hardware > Switch to dGPU به GPU اختصاصی خود سوئیچ کنید.",
   "gpu.useIntegrated": "فقط از GPU یکپارچه استفاده و راه‌اندازی مجدد شود؟",
   "hermes.deleteData": "~/.hermes و ~/.config/Hermes هم حذف شود (%1: گفت‌وگوها، حافظه‌ها، مهارت‌ها، اتصال‌ها و توکن‌ها)؟",
+  "hibernate.wifiCancelledBody": "درایور Wi-Fi تخلیه نشد و بیدار شدن با آن ممکن است این Mac را هنگ کند. کمی بعد دوباره تلاش کنید.",
+  "hibernate.wifiCancelledTitle": "خواب زمستانی لغو شد",
   "icons.removeExtraTitle": "حذف مجموعه آیکون اضافی",
   "icons.removed": "مجموعه آیکون حذف شد",
   "icons.repoPlaceholder": "نشانی مخزن Git (https یا git@host:org/repo.git)",

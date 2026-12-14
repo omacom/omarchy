@@ -12,11 +12,13 @@ from .engine import (
   list_available_effects,
   list_available_voices,
   load_brain_preference,
+  load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
   run_live_session,
   run_say,
   save_brain_preference,
+  save_confirm_destructive_actions,
   save_effect_preference,
   save_voice_preference,
 )
@@ -38,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
   p_effect = sub.add_parser("effect", help="Show or set the Voice HUD visual effect")
   p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
+
+  p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
+  p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
 
   p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
   p_brain.add_argument("choice", nargs="*", help="local, agent <cli> [model], api <provider> <model>, or key <provider>")
@@ -115,6 +120,12 @@ def main(argv: list[str] | None = None) -> int:
 
   if args.cmd == "say":
     return run_say(" ".join(args.text), voice=args.voice)
+
+  if args.cmd == "confirm-destructive-actions":
+    if args.mode:
+      save_confirm_destructive_actions(args.mode == "on")
+    print("on" if load_confirm_destructive_actions() else "off")
+    return 0
 
   if args.cmd == "run":
     return run_live_session(once=args.once, voice=args.voice)

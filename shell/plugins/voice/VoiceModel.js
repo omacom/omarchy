@@ -108,7 +108,10 @@ function stateFromPayload(payloadJson, tr) {
     label: labelForPhase(phase, tr),
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
     caption: captionForState(phase, userText, assistantText),
-    effect: effect
+    effect: effect,
+    confirmation: active && typeof parsed.confirmation === "string" ? parsed.confirmation : "",
+    command: String(parsed.command || ""),
+    directory: String(parsed.directory || "")
   }
 }
 

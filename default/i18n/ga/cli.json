@@ -212,6 +212,8 @@
   "gpu.switchToDgpuHint": "Athraigh chuig do GPU tiomnaithe in Trigger > Hardware > Switch to dGPU chun feidhmíocht chearrbhachais níos fearr a fháil.",
   "gpu.useIntegrated": "GPU comhtháite amháin a úsáid agus atosú?",
   "hermes.deleteData": "An scriosfar ~/.hermes agus ~/.config/Hermes freisin (%1: comhráite, cuimhní, scileanna, ceangail agus comharthaí)?",
+  "hibernate.wifiCancelledBody": "Níorbh fhéidir an tiománaí Wi-Fi a dhílódáil, agus d'fhéadfadh dúiseacht agus é lódáilte an Mac seo a chrochadh. Bain triail eile as i gceann tamaill.",
+  "hibernate.wifiCancelledTitle": "Cealaíodh an geimhriú",
   "icons.removeExtraTitle": "Bain tacar deilbhíní breise",
   "icons.removed": "Tacar deilbhíní bainte",
   "icons.repoPlaceholder": "URL stór Git (https nó git@host:org/repo.git)",
