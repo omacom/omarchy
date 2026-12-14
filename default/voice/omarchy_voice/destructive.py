@@ -55,18 +55,21 @@ _SESSION_ACTIONS = {"exit", "logout", "terminate-session", "terminate-user", "ki
 _OMARCHY_SYSTEM_ACTIONS = {"suspend", "hibernate", "logout", "reboot", "firmware", "shutdown"}
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z_0-9]*=")
 _CREDENTIAL_NAME = r"\b(?:[\w-]*[-_])?(?:password|passwd|token|api[-_]?key|secret)(?:[-_][\w-]+)?\b"
+_DOUBLE_QUOTED_VALUE = r'(?:\\.|[^"\\])*'
+_CREDENTIAL_WORD_PART = rf"""(?:'[^']*'|"{_DOUBLE_QUOTED_VALUE}"|\\.|[^\s'";&|()<>\\])"""
 _SECRET = re.compile(
   rf"""
   (?P<label>
-    (?:(?P<quote>['"])(?:\\.|[^\s'";&|()<>])*?)?
+    (?:(?P<quote>(?P<double>")|')(?:\\.|[^\s'";&|()<>])*?)?
     (?:\b(?:authorization|x-api-key):[ \t]*(?:(?:bearer|basic)[ \t]+)?
         |\bbearer[ \t]+
         |{_CREDENTIAL_NAME}(?:=|[ \t]*:[ \t]*)
         |--{_CREDENTIAL_NAME}[ \t]+)
   )
-  (?(quote)(?:\\.|[\s\S])+?(?P=quote)|(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s'";&|()<>\\])+)
+  (?(quote)(?P<quoted>(?(double){_DOUBLE_QUOTED_VALUE}|[^']*))(?P=quote)(?P<suffix>{_CREDENTIAL_WORD_PART}*)
+    |(?P<value>{_CREDENTIAL_WORD_PART}+))
   """,
-  re.IGNORECASE | re.VERBOSE,
+  re.IGNORECASE | re.VERBOSE | re.DOTALL,
 )
 
 
@@ -414,7 +417,13 @@ def classify(command: str, stdin_supplied: bool = False) -> Action | None:
 
 
 def _redact_secrets(text: str) -> str:
-  return _SECRET.sub(lambda match: match["label"] + "[redacted]" + (match["quote"] or ""), text)
+  def redact(match: re.Match) -> str:
+    unquoted = match["suffix"] or match["value"] or ""
+    if not match["quoted"] and re.fullmatch(r"""(?:''|"")*""", unquoted):
+      return match[0]
+    return match["label"] + "[redacted]" + (match["quote"] or "")
+
+  return _SECRET.sub(redact, text)
 
 
 def display_command(command: str) -> str:
@@ -496,7 +505,8 @@ def _describe(action: Action, directory: str) -> str:
 
 
 def question(command: str, directory: str) -> str:
-  action = UNKNOWN if _SECRET.search(command) or _SECRET.search(directory) else classify(command) or UNKNOWN
+  has_secret = _redact_secrets(command) != command or _redact_secrets(directory) != directory
+  action = UNKNOWN if has_secret else classify(command) or UNKNOWN
   description = _describe(action, directory)
   if action.more and description != _text(*_ACTION_TEXT["unknown"]):
     description = _text("omarchy-i18n voice.confirmAndMore", "%1 and more", description)

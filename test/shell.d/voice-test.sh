@@ -1641,10 +1641,20 @@ for raw, escaped in (("file\tname", r"file\tname"), ("file\nname", r"file\nname"
                      ("a\u2800b", r"a\u2800b"), ("a\u202eb", r"a\u202eb")):
   assert destructive.display_command(f"rm -- '{raw}'") == f"rm -- '{escaped}'"
 
+empty_credentials = ("'TOKEN='", "TOKEN=''", 'TOKEN=""')
+for secret in ("'TOKEN='fixture", "'TOKEN=fix'ture", '"TOKEN=fix' + "\\\n" + 'ture"'):
+  quote = secret[0]
+  command = f"env {secret} rm -rf -- 'old builds'"
+  assert destructive.display_command(command) == f"env {quote}TOKEN=[redacted]{quote} rm -rf -- 'old builds'"
+
 home = tmp / "voice-home"
 downloads = home / "Downloads"
 (downloads / "old-builds").mkdir(parents=True)
 with patch.object(Path, "home", return_value=home):
+  for assignment in empty_credentials:
+    command = f"env {assignment} rm -rf -- 'old builds'"
+    assert destructive.display_command(command) == command
+    assert destructive.question(command, str(downloads)) == "Are you sure you want to delete Downloads/old builds? Say yes to proceed."
   for index in range(14):
     (downloads / f"draft{index}").touch()
   for command, action in {
