@@ -910,6 +910,10 @@ run_prov "$prov_dir/modern" "$prov_dir/modern.log" "$prov_dir/modern.calls"
 grep -qx "enroll --stage-for alice" "$prov_dir/modern.calls" ||
   fail "omarchy-provision-owner enrolls TPM2 on an eligible modern TPM" "$(<"$prov_dir/modern.calls")"
 pass "omarchy-provision-owner gates auto-enrollment on omarchy-hw-tpm2 --auto and logs skip reasons"
+kill "$fake_slb_pid" "$fake_modern_pid" 2>/dev/null || true
+wait "$fake_slb_pid" "$fake_modern_pid" 2>/dev/null || true
+fake_slb_pid=""
+fake_modern_pid=""
 
 # 4c. Default omarchy-luks-tpm2 enroll enforces omarchy-hw-tpm2 --auto (gating ISO and
 #     automatic callers), while --force preserves manual opt-in on ineligible chips.

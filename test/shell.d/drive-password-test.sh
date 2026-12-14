@@ -1022,3 +1022,33 @@ echo "$data" >"$tmp/select"
 attempt 0 "$data_password" "$new_password" "$new_password" || fail "apple: a data drive changes" "$(cat "$tmp/output")"
 [[ ! -e $tmp/slot-record && -n $(opens "$data" "$new_password") ]] || fail "apple: a data drive records no slot"
 pass "apple: only the system disk's slot is recorded"
+
+# Without OMARCHY_LUKS_TPM2_TEST_ROOT, run_tpm2_helper elevates through sudo and
+# forwards OMARCHY_PATH even when sudo resets the caller's environment.
+use fake x86
+fixture
+sudo_root=$tmp/sudo-omarchy-root
+mkdir -p "$sudo_root/bin" "$tmp/sudo-reset-bin"
+ln -s "$ROOT/install" "$sudo_root/install"
+ln -s "$ROOT/bin/"* "$sudo_root/bin/"
+rm -f "$sudo_root/bin/omarchy-luks-tpm2"
+cat >"$sudo_root/bin/omarchy-luks-tpm2" <<SH
+#!/bin/bash
+printf '%s\t%s\n' "\${OMARCHY_PATH:-}" "\$*" >>"$tmp/tpm2-sudo-env"
+[[ \$1 == --active || \$1 == --disabling ]] && exit 1
+exit 0
+SH
+cat >"$tmp/sudo-reset-bin/sudo" <<SH
+#!/bin/bash
+exec env -u OMARCHY_PATH "$tmp/bin/sudo" "\$@"
+SH
+chmod +x "$sudo_root/bin/omarchy-luks-tpm2" "$tmp/sudo-reset-bin/sudo"
+(
+  unset OMARCHY_LUKS_TPM2_TEST_ROOT
+  export OMARCHY_PATH=$sudo_root
+  export PATH="$tmp/sudo-reset-bin:$PATH"
+  attempt 0 "$old_password" "$new_password" "$new_password"
+) || fail "run_tpm2_helper works under an env-resetting sudo" "$(cat "$tmp/output")"
+grep -qxF "$sudo_root"$'\t'"__reconcile" "$tmp/tpm2-sudo-env" ||
+  fail "run_tpm2_helper forwards OMARCHY_PATH across sudo" "$(cat "$tmp/tpm2-sudo-env" 2>/dev/null || true)"
+pass "run_tpm2_helper forwards OMARCHY_PATH across an env-resetting sudo"
