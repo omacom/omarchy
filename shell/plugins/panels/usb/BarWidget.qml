@@ -20,6 +20,11 @@ BarWidget {
   // Write state: "" idle, otherwise the device being written.
   property string writingTo: ""
   property string writeTarget: ""
+  // Identity of the selected drive, captured when the write was armed: a
+  // refresh that no longer sees that identity clears the target, so a
+  // replacement drive handed the same name is never written by surprise.
+  property string writeTargetSize: ""
+  property string writeTargetModel: ""
   property string statusText: ""
 
   // The widget only takes bar space when it has something to show: a
@@ -98,6 +103,18 @@ BarWidget {
       return
     }
     if (JSON.stringify(found) !== JSON.stringify(root.drives)) root.drives = found
+
+    // A selected drive that is gone (or replaced by another one on the same
+    // name) disarms the write: never write a drive the user did not pick.
+    if (root.writeTarget !== "") {
+      var stillThere = found.some(function(d) {
+        return d.device === root.writeTarget && d.size === root.writeTargetSize
+      })
+      if (!stillThere) {
+        root.writeTarget = ""
+        root.statusText = root.writingTo === "" ? Commons.I18n.t("usb.targetGone") : root.statusText
+      }
+    }
   }
 
   // Eject: unmount every mounted partition, then power the drive off.
@@ -138,8 +155,25 @@ BarWidget {
     stderr: StdioCollector { waitForEnd: true }
   }
 
+  function armWrite(drive) {
+    root.writeTarget = drive.device
+    root.writeTargetSize = drive.size
+    root.writeTargetModel = drive.model
+  }
+
   function startWrite(imagePath, device) {
     if (root.writingTo !== "") return
+    // Re-check the identity the target was armed with: the drive must still
+    // be the same one before anything is written to it.
+    var picked = null
+    for (var i = 0; i < root.drives.length; i++) {
+      if (root.drives[i].device === device) { picked = root.drives[i]; break }
+    }
+    if (!picked || picked.size !== root.writeTargetSize || picked.model !== root.writeTargetModel) {
+      root.statusText = Commons.I18n.t("usb.targetGone")
+      root.writeTarget = ""
+      return
+    }
     root.writeTarget = device
     root.writingTo = device
     root.statusText = Commons.I18n.t("usb.writing")
@@ -243,7 +277,7 @@ BarWidget {
               text: Commons.I18n.t("usb.writeImage")
               enabled: root.writingTo === ""
               onClicked: {
-                root.writeTarget = drive.device
+                root.armWrite(drive)
                 writePanel.visible = true
               }
             }

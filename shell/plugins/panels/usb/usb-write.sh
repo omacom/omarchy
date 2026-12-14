@@ -28,19 +28,37 @@ if [[ ! -f $image ]]; then
   exit 1
 fi
 
-# Unmount anything mounted on the drive or its partitions before writing.
-umount "$device" 2>/dev/null || true
-for part in "/sys/block/$base"/*/; do
-  part_name=$(basename "$part")
-  umount "/dev/$part_name" 2>/dev/null || true
-done
+# One writer per drive: a second invocation on the same device is refused
+# instead of racing the first.
+exec 9>"/run/lock/usb-write-${base}.lock"
+if ! flock -n 9; then
+  echo "FAIL busy"
+  exit 1
+fi
+
+# Unmount everything on the drive. A busy mount refuses the write rather
+# than letting dd cut the filesystem out from under its users.
+targets=$(findmnt -rno TARGET -S "$device" || true)
+while IFS= read -r name; do
+  [[ -n $name ]] || continue
+  targets+=$'\n'$(findmnt -rno TARGET -S "/dev/$name" || true)
+done < <(lsblk -rno NAME "$device" | tail -n +2)
+
+unmounted=$(printf '%s\n' "$targets" | sed '/^$/d' | sort -u)
+if [[ -n $unmounted ]]; then
+  while IFS= read -r mount_point; do
+    umount "$mount_point" || { echo "FAIL busy-mount $mount_point"; exit 1; }
+  done <<< "$unmounted"
+fi
 
 dd if="$image" of="$device" bs=4M conv=fsync status=none
 sync
 
+# Hash the drive back from the media, not from the page cache the write
+# just filled: drop the caches first, then read exactly the image's length.
 size=$(stat -c%s "$image")
-blocks=$(( (size + 4194303) / 4194304 ))
-readback=$(dd if="$device" bs=4M count=$blocks 2>/dev/null | head -c "$size" | sha256sum | cut -d' ' -f1)
+echo 3 > /proc/sys/vm/drop_caches
+readback=$(head -c "$size" "$device" | sha256sum | cut -d' ' -f1)
 source_sha=$(sha256sum "$image" | cut -d' ' -f1)
 
 if [[ $readback == "$source_sha" ]]; then

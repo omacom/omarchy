@@ -728,6 +728,7 @@
   "usb.empty": "No removable drive plugged in",
   "usb.no": "Cancel",
   "usb.title": "USB drives",
+  "usb.targetGone": "The selected drive changed; pick it again",
   "usb.tooltip": "USB drives",
   "usb.unknownDrive": "USB drive",
   "usb.write": "Write to",
