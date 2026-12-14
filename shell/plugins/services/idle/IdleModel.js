@@ -1,3 +1,8 @@
+// Brief ScreenSaver inhibits (such as Chromium's sub-second "Capturing" wake
+// lock during screenshots) suppress idle actions while active, but only disable
+// IdleMonitor and reset elapsed idle time once held continuously this long.
+var APP_INHIBIT_GRACE_MS = 2000
+
 function secondsFromConfig(value, fallback) {
   var n = Number(value)
   if (!isFinite(n) || n < 0) return fallback
@@ -26,6 +31,7 @@ function delayAfterFirstIdle(timeoutSeconds, firstIdleSeconds) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    APP_INHIBIT_GRACE_MS: APP_INHIBIT_GRACE_MS,
     secondsFromConfig: secondsFromConfig,
     firstIdleTimeout: firstIdleTimeout,
     delayAfterFirstIdle: delayAfterFirstIdle
