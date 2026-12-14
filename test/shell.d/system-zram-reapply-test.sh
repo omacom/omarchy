@@ -13,6 +13,7 @@ mkdir -p "$test_tmp/bin" "$test_tmp/zram0"
 cat >"$test_tmp/bin/systemctl" <<'SH'
 #!/bin/bash
 echo "$*" >>"$LOG"
+[[ $1 != stop || $2 != dev-zram0.swap || -z ${STOP_FAILS:-} ]] || exit 1
 if [[ $1 == start ]]; then
   n=$(cat "$STATE/starts" 2>/dev/null || echo 0); echo $((n + 1)) >"$STATE/starts"
   (( n >= ${START_FAILS:-0} ))
@@ -21,11 +22,17 @@ SH
 cat >"$test_tmp/bin/udevadm" <<'SH'
 #!/bin/bash
 SH
-# Each wait counts; after RESET_BUSY of them the device has emptied.
+# The device refuses the first RESET_BUSY resets written to it, then empties; each wait is when it acts on one.
 cat >"$test_tmp/bin/sleep" <<'SH'
 #!/bin/bash
-n=$(( $(cat "$STATE/sleeps" 2>/dev/null || echo 0) + 1 )); echo $n >"$STATE/sleeps"
-(( n < ${RESET_BUSY:-0} )) || echo 0 >"$ZRAM/disksize"
+[[ -s $ZRAM/reset ]] || exit 0
+: >"$ZRAM/reset"
+n=$(( $(cat "$STATE/resets" 2>/dev/null || echo 0) + 1 )); echo $n >"$STATE/resets"
+(( n <= ${RESET_BUSY:-0} )) || echo 0 >"$ZRAM/disksize"
+SH
+cat >"$test_tmp/bin/swapon" <<'SH'
+#!/bin/bash
+echo "swapon $*" >>"$LOG"
 SH
 chmod +x "$test_tmp"/bin/*
 
@@ -47,8 +54,8 @@ pass "a zram in use is left for the next boot"
 printf 'Filename Type Size Used Priority\n/dev/zram0 partition 8178684 0 100\n' >"$test_tmp/swaps"
 echo 8374452224 >"$test_tmp/zram0/disksize"
 RESET_BUSY=3 reapply || fail "an empty zram is reapplied"
-[[ $(cat "$test_tmp/state/sleeps") == 3 && $(cat "$test_tmp/zram0/disksize") == 0 ]] ||
-  fail "a reset the device refuses is retried until it empties" "sleeps=$(cat "$test_tmp/state/sleeps" 2>/dev/null)"
+[[ $(cat "$test_tmp/state/resets") == 4 && $(cat "$test_tmp/zram0/disksize") == 0 ]] ||
+  fail "a reset the device refuses is retried until it empties" "resets=$(cat "$test_tmp/state/resets" 2>/dev/null)"
 grep -qx "stop dev-zram0.swap" "$test_tmp/log" && grep -qx "start dev-zram0.swap" "$test_tmp/log" ||
   fail "an empty zram is swapped off and on again" "$(cat "$test_tmp/log")"
 pass "an empty zram is swapped off and started again"
@@ -63,3 +70,24 @@ if START_FAILS=2 reapply; then
   fail "a start refused twice fails"
 fi
 pass "a start refused twice fails, for the caller to defer to the next boot"
+
+echo 8374452224 >"$test_tmp/zram0/disksize"
+if RESET_BUSY=1000 reapply; then
+  fail "a device that never empties fails"
+fi
+grep -qx "swapon /dev/zram0" "$test_tmp/log" && ! grep -q "^start" "$test_tmp/log" ||
+  fail "a device that never empties gets its old swap back" "$(cat "$test_tmp/log")"
+pass "a device that never empties gets its old swap back"
+
+if STOP_FAILS=1 reapply; then
+  fail "a swap that will not stop fails"
+fi
+[[ ! -s $test_tmp/zram0/reset ]] && ! grep -q "^start" "$test_tmp/log" ||
+  fail "a swap that will not stop is left alone" "$(cat "$test_tmp/log")"
+pass "a swap that will not stop is left alone"
+
+mv "$test_tmp/zram0" "$test_tmp/zram0.away"
+reapply || fail "a missing device is set up"
+[[ $(grep -c "^stop" "$test_tmp/log") == 0 && $(grep -c "^start dev-zram0.swap$" "$test_tmp/log") == 1 ]] ||
+  fail "a missing device is started without stopping anything" "$(cat "$test_tmp/log")"
+pass "a missing device is set up without stopping anything"

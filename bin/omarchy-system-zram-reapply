@@ -23,7 +23,7 @@ if [[ ${used:-0} != 0 ]]; then
 fi
 
 clear_failures() {
-  systemctl reset-failed 'dev-*.swap' systemd-zram-setup@zram0.service 2>/dev/null
+  systemctl reset-failed dev-zram0.swap systemd-zram-setup@zram0.service 2>/dev/null
 }
 
 if [[ -d $device ]]; then
@@ -35,6 +35,12 @@ if [[ -d $device ]]; then
     echo 1 >"$device/reset" 2>/dev/null
     sleep 0.25
   done
+  # A device that never let go still holds the old swap, so it goes back on rather than leaving none.
+  if [[ $(<"$device/disksize") != 0 ]]; then
+    echo "zram0 stayed busy; keeping its old size until the next boot" >&2
+    swapon /dev/zram0
+    exit 1
+  fi
 fi
 
 clear_failures
