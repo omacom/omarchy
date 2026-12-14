@@ -40,7 +40,7 @@ Before creating a new config file, record its path and that it is absent. For a 
 
 Before running a setting command or reset, read what it changes. For every file the command may create, remove, or rewrite, record whether it exists. For a symlink, record the link path and its exact target using `readlink -z` with the same NUL-delimited `read` as above, even if the target is missing. Back up existing regular files, including resolved targets. Stop if an affected path resolves to a non-regular file or a backup fails.
 
-For a setting change, record the exact prior values and absent keys, including any legacy keys the command removes. Finish with the observed result and one line giving the exact undo and any needed reload. To undo, remove files the command created, restore replaced links, and restore saved contents to the recorded paths. If a file has changed since your edit, restore only the keys or lines you changed and remove any overrides you added.
+For a setting change, record the exact prior values and absent keys, including any legacy keys the command removes. After applying the change, record the values and absences it left. Finish with the observed result and one line giving the exact undo and any needed reload. Before undoing, read the affected settings again. If any differs from what you applied, tell the user what changed and ask before restoring it. To undo, remove files the command created, restore replaced links, and restore saved contents to the recorded paths. If a file has changed since your edit, restore only the keys or lines you changed and remove any overrides you added.
 
 ## Topic Guides
 
