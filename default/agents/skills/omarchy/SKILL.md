@@ -26,17 +26,18 @@ Read the existing config and edit the smallest relevant part. Before the first e
 ```bash
 rel=.config/hypr/bindings.lua  # Use the actual path relative to your home
 backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
-target=$(realpath -e -- "$HOME/$rel") &&
+IFS= read -r -d '' target < <(realpath -ez -- "$HOME/$rel") &&
   mkdir -p -- "$backup_root" &&
   backup=$(mktemp -d "$backup_root/edit.XXXXXXXX") &&
-  mkdir -p -- "$(dirname -- "$backup/$rel")" &&
-  cp -- "$target" "$backup/$rel" &&
-  printf 'Backup: %s\nOriginal file: %s\n' "$backup/$rel" "$target"
+  destination=$backup/$rel &&
+  mkdir -p -- "${destination%/*}" &&
+  cp -- "$target" "$destination" &&
+  printf 'Backup: %q\nOriginal file: %q\n' "$destination" "$target"
 ```
 
-Before creating a new config file, record its path and that it is absent. For a dangling symlink, resolve the missing target with `realpath -m -- "$HOME/$rel"`, record that path as absent, and create the target while preserving the symlink. Undo either creation by removing the file you created and any empty directories you created for it.
+Before creating a new config file, record its path and that it is absent. For a dangling symlink, resolve the missing target the same way with `realpath -mz`, record that path as absent, and create the target while preserving the symlink. Undo either creation by removing the file you created and any empty directories you created for it.
 
-Read and record the exact current value before changing it with an Omarchy command. Finish with the observed result and one line giving the exact undo. Name the edit to reverse, the new file to remove, or the command with the recorded value. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
+Before changing a setting with an Omarchy command, record whether the override exists and its exact value if present. Undo by restoring that value or removing the override the command created. Finish with the observed result and one line giving the exact undo. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
 
 ## Topic Guides
 
@@ -230,7 +231,7 @@ omarchy refresh shell                    # Reset shell.json and bar defaults, th
 omarchy refresh hyprland                 # Reset the shipped Hyprland configs
 ```
 
-Before running a reset, read the command to see which files it changes. Note which paths are absent so the undo can name any files the reset creates. For each symlink it touches, record the link path and its exact target as returned by `readlink`. Back up the resolved file if it exists. If the reset replaces the link, restore the original link as well as the target's original contents. Treat a dangling link as an existing link when recording what to restore.
+Before running a reset, read the command to see which files it changes. Note which paths are absent so the undo can name any files the reset creates. For each symlink it touches, record the link path and read its exact target with `readlink -z` and the same NUL-delimited `read`. Back up the resolved file if it exists. If the reset replaces the link, restore the original link as well as the target's original contents. Treat a dangling link as an existing link when recording what to restore.
 
 Back up existing files whose originals the reset may discard. Before `omarchy refresh shell`, save `~/.config/omarchy/shell.json` even if it matches the shipped default. The refresh can discard its own backup before bar defaults rewrite the file. Also save the bar's `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr/bar-glassy.lua` if present, since the refresh can remove it. Before `omarchy refresh hyprland`, save `~/.local/state/omarchy/toggles/hypr/flags.lua` if present, since the refresh overwrites it. Keep the backup paths printed by the refresh command for undo.
 
