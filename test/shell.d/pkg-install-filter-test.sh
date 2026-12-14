@@ -124,4 +124,48 @@ else
   fail "a spec's query pre-fills the finder on top of its filtered list" "finder received query: ${observed:-none}"
 fi
 
+# A package the spec maps to a dedicated installer routes through it instead
+# of a bare pacman call — Steam's installer sets up the matching lib32 Vulkan
+# drivers first, which pacman alone would resolve to the wrong provider —
+# while unmapped packages in the same selection still go to pacman.
+cat >"$spec_dir/gaming.json" <<'JSON'
+{
+  "patterns": ["^(steam|lutris)$"],
+  "installers": {"steam": "omarchy-install-gaming-steam"}
+}
+JSON
+cat >"$query_probe/fzf" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$@" >"${FAKE_FZF_ARGS:?}"
+printf '%s\n' "${FAKE_FZF_PICK:?}"
+exit 0
+STUB
+printf '#!/bin/bash\n' >"$query_probe/omarchy-sudo-keepalive"
+cat >"$query_probe/sudo" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$@" >>"${FAKE_SUDO_LOG:?}"
+exit 0
+STUB
+cat >"$query_probe/omarchy-install-gaming-steam" <<'STUB'
+#!/bin/bash
+: >"${FAKE_INSTALLER_LOG:?}"
+STUB
+chmod +x "$query_probe/fzf" "$query_probe/sudo" \
+  "$query_probe/omarchy-sudo-keepalive" "$query_probe/omarchy-install-gaming-steam"
+
+FAKE_FZF_PICK=$'steam\nlutris' FAKE_FZF_ARGS="$query_probe/args" FAKE_SUDO_LOG="$query_probe/sudo.log" \
+  FAKE_INSTALLER_LOG="$query_probe/installer.log" OMARCHY_PKG_FILTER_DIR="$spec_dir" \
+  PATH="$query_probe:$PATH" "$pkg_install" gaming >/dev/null 2>&1
+
+if [[ -f $query_probe/installer.log ]]; then
+  pass "a package with a dedicated installer routes through it"
+else
+  fail "a package with a dedicated installer routes through it" "the installer never ran"
+fi
+if grep -qx 'lutris' "$query_probe/sudo.log" 2>/dev/null && ! grep -q steam "$query_probe/sudo.log" 2>/dev/null; then
+  pass "unmapped packages in the same selection still go to pacman"
+else
+  fail "unmapped packages in the same selection still go to pacman" "sudo saw: $(tr '\n' ' ' <"$query_probe/sudo.log" 2>/dev/null || echo nothing)"
+fi
+
 pass "omarchy-pkg-install category filters"
