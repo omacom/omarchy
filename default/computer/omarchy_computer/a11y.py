@@ -1,5 +1,7 @@
 """A window's controls and text, read from the accessibility tree (AT-SPI) rather than from pixels."""
 
+import contextlib
+import fcntl
 import json
 import os
 import re
@@ -350,8 +352,11 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
     found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
-    row = next((t.split(":", 1)[1] for t in reversed(trail) if t.split(":", 1)[1]), "").replace("\ufffc", "").strip()
-    if row and row != element["name"]:
+    # The nearest enclosing label that says something the name does not: a cell repeating its button's
+    # name is skipped for the row around it.
+    labels = (t.split(":", 1)[1].replace("\ufffc", "").strip() for t in reversed(trail))
+    row = next((label for label in labels if label and label != element["name"]), "")
+    if row:
       element["row"] = row
     found.append((path, trail, element))
     if len(found) > limit:  # one spare, in case the next control folds the last one away
@@ -392,13 +397,17 @@ def _renumber(found: list, saved: dict) -> list:
     if match:
       numbers[i] = match["n"]
       old.remove(match)
-  left = [i for i in range(len(found)) if numbers[i] is None]
-  keys = [_identity(found[i][2]["role"], found[i][2]["name"], found[i][1]) for i in left]
-  for i, key in zip(left, keys):
-    olds = [e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key]
-    if len(olds) == 1 and keys.count(key) == 1:
-      numbers[i] = olds[0]["n"]
-      old.remove(olds[0])
+  # A control that moved inherits a number only when it is the one control of its kind on both sides,
+  # counted over whole listings, so a vanished twin's number never passes to a newcomer.
+  everything_old = [_identity(e["role"], e["name"], e.get("trail")) for e in saved.get("elements") or []]
+  everything_new = [_identity(e["role"], e["name"], trail) for _, trail, e in found]
+  for i, (path, trail, element) in enumerate(found):
+    key = everything_new[i]
+    if numbers[i] is None and everything_new.count(key) == 1 and everything_old.count(key) == 1:
+      olds = [e for e in old if _identity(e["role"], e["name"], e.get("trail")) == key]
+      if olds:
+        numbers[i] = olds[0]["n"]
+        old.remove(olds[0])
   numbered = []
   for i, (path, trail, element) in enumerate(found):
     if numbers[i] is None:
@@ -406,6 +415,16 @@ def _renumber(found: list, saved: dict) -> list:
       numbers[i] = top
     numbered.append((path, trail, {"n": numbers[i], **element}))
   return numbered
+
+
+@contextlib.contextmanager
+def _listing(address: str):
+  """Hold this window's listing while it is read, numbered and saved, so two at once cannot hand out
+  the same number."""
+  lock = capture.runtime_dir() / f".controls.{address}.lock"
+  with open(lock, "a") as handle:
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    yield
 
 
 def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
@@ -429,10 +448,11 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
 def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
   target = Target(hypr.find(window))
   found = _list(target, limit, find, role)
-  saved = _saved(target)
-  found = _renumber(found, saved)
   whole = not find and not role and len(found) < limit and target.complete
-  _save(target, found, whole, saved)
+  with _listing(target.window["address"]):
+    saved = _saved(target)
+    found = _renumber(found, saved)
+    _save(target, found, whole, saved)
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "controls": [e for _, _, e in found]}
   if len(found) >= limit:
     result["truncated"] = f"Stopped at {limit}; pass --limit for more"
@@ -641,8 +661,11 @@ def changes(acted_on: dict | None, focused_before: dict | None = None) -> dict:
     last = shape
     time.sleep(0.1)
   whole = len(found) < limit and target.complete
-  found = _renumber(found, saved)
-  _save(target, found, whole, saved)
+  with _listing(target.window["address"]):
+    saved = _saved(target)
+    previous = saved.get("elements") or []
+    found = _renumber(found, saved)
+    _save(target, found, whole, saved)
   result = {"window": {k: window[k] for k in ("address", "class", "title")}}
   if moved:
     result["moved"] = True

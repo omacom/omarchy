@@ -227,6 +227,14 @@ assert [e["n"] for _, _, e in a11y._renumber(found, {"elements": previous, "top"
 alike = [{"n": 2, "role": "button", "name": "Add", "path": [0, 1], "trail": []}, {"n": 8, "role": "button", "name": "Add", "path": [5, 1], "trail": []}]
 assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"})], {"elements": alike})] == [8]
 assert [e["n"] for _, _, e in a11y._renumber([((4, 1), [], {"role": "button", "name": "Add"})], {"elements": alike})] == [9]
+# One of two alike goes, the other stays put, and a third appears elsewhere: the newcomer takes a new
+# number, not the vanished one's.
+assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "name": "Add"}), ((7, 1), [], {"role": "button", "name": "Add"})],
+                                             {"elements": alike})] == [8, 9]
+# A cell repeating its button's name does not hide the row around it.
+rows = Tree("frame", "Fake", Tree("table", "", Tree("table row", "Invoice 7", Tree("table cell", "Delete", Tree("push button", "Delete")))))
+listed = [e for _, _, e in a11y._list(fake_target(rows), 10)]
+assert listed[0].get("row") == "Invoice 7", listed
 lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
                       "gone": [{"role": "button", "name": "Remove"}], "same": 1})
 assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines
