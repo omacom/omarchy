@@ -237,8 +237,24 @@ PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$R
   fail "a signed-out record with no limits must not schedule timers"
 printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":1,"resetsAt":"%s"}]}\n' "$later" >"$RESETS/state/omarchy/agents/usage/codex.json"
 PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" env -u OMARCHY_PATH "$ROOT/bin/omarchy-agent-reset-alert" codex
-[[ $(<"$RESETS/timers") == *"--setenv=OMARCHY_PATH=$ROOT"*"$ROOT/bin/omarchy-agent-usage-update --limits-only codex" ]] ||
-  fail "unset OMARCHY_PATH should fall back to the script's repo root" "$(<"$RESETS/timers")"
+[[ ! -s $RESETS/timers ]] ||
+  fail "unset OMARCHY_PATH should skip scheduling timers instead of using a broken path" "$(<"$RESETS/timers")"
+
+# A cached non-stale answer fetched before an elapsed window's reset time
+# (Claude 429 cache) must not announce a reset until a post-reset fetch arrives.
+before_ms=$(( ($(date +%s) - 600) * 1000 ))
+after_ms=$(( ($(date +%s) + 10) * 1000 ))
+past_due=$(date -u -d '-1 minute' -Iseconds)
+printf '{"codex":{"account":"me","spent":{"Weekly (7-day)":"%s"},"credits":0}}\n' "$past_due" >"$RESETS/state/omarchy/agents/limit-resets.json"
+: >"$RESETS/sent"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":0,"resetsAt":""}],"limitsStale":false,"limitsFetchedAt":%s}\n' "$before_ms" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ -z $(sent) ]] ||
+  fail "a cached response fetched before the reset time must not announce a reset" "$(sent)"
+printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Weekly (7-day)","percent":0,"resetsAt":""}],"limitsStale":false,"limitsFetchedAt":%s}\n' "$after_ms" >"$RESETS/state/omarchy/agents/usage/codex.json"
+PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
+[[ $(sent) == "Codex is ready again | Weekly (7-day) has reset." ]] ||
+  fail "a fresh check fetched after the reset time should announce the reset" "$(sent)"
 printf '{"id":"codex","name":"Codex","accountName":"me","limits":[{"label":"Bool Window","percent":true,"resetsAt":"%s"}]}\n' "$later" >"$RESETS/state/omarchy/agents/usage/codex.json"
 PATH="$RESETS/bin:$PATH" XDG_STATE_HOME="$RESETS/state" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-agent-reset-alert" codex
 ! jq -e '.codex.spent["Bool Window"]' "$RESETS/state/omarchy/agents/limit-resets.json" >/dev/null ||

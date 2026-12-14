@@ -43,6 +43,16 @@ def parse_time(raw: Any) -> dt.datetime | None:
   return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
 
 
+def fetched_at_of(record: dict[str, Any]) -> dt.datetime | None:
+  raw = record.get("limitsFetchedAt")
+  if not is_number(raw) or float(raw) <= 0:
+    return None
+  try:
+    return dt.datetime.fromtimestamp(float(raw) / 1000.0, tz=dt.timezone.utc)
+  except (OverflowError, OSError, ValueError):
+    return None
+
+
 def is_number(value: Any) -> bool:
   return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
@@ -125,13 +135,20 @@ def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.dateti
     return {"account": account, "spent": spent_now, "credits": credits}, []
 
   remembered = before.get("spent") if isinstance(before.get("spent"), dict) else {}
+  fetched = fetched_at_of(record)
   spent_now: dict[str, str] = {}
   returned: list[tuple[str, dt.datetime | None]] = []
   for label, due in remembered.items():
+    due_time = parse_time(due)
+    # A cached answer measured before an elapsed window's reset time (such as
+    # Claude's 429 cache zeroing past-due windows while keeping limitsStale
+    # false) has not confirmed the reset yet.
+    if due_time is not None and due_time <= now and fetched is not None and fetched < due_time:
+      spent_now[label] = due
+      continue
     limit = seen.get(label)
     if limit is None:
       # A window missing from the answer is unknown, not reset, until it's due.
-      due_time = parse_time(due)
       if due_time is None:
         continue
       if due_time > now:
@@ -139,7 +156,7 @@ def decide(before: dict[str, Any] | None, record: dict[str, Any], now: dt.dateti
       else:
         returned.append((label, None))
     elif back(limit, due, now):
-      returned.append((label, parse_time(due)))
+      returned.append((label, due_time))
     else:
       spent_now[label] = str(limit.get("resetsAt") or "") if spent(limit, now) else due
   for label, limit in seen.items():
@@ -243,7 +260,9 @@ def read_json(path: Path) -> Any:
 # clock so a reset during suspend is checked on resume. The unit is named for
 # the agent and the time, so a later run asks for the same one and is refused.
 def schedule_checks(agent: str, entry: dict[str, Any], now: dt.datetime) -> None:
-  omarchy_path = os.environ.get("OMARCHY_PATH") or str(Path(__file__).resolve().parent.parent)
+  omarchy_path = os.environ.get("OMARCHY_PATH", "")
+  if not omarchy_path:
+    return
   safe_agent = re.sub(r"[^A-Za-z0-9_.@-]+", "-", agent).strip("-") or "agent"
   for due in set((entry.get("spent") or {}).values()):
     when = parse_time(due)
