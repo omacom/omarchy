@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,12 @@ loader = importlib.machinery.SourceFileLoader("captive_dns", str(HELPER))
 spec = importlib.util.spec_from_loader("captive_dns", loader)
 mod = importlib.util.module_from_spec(spec)
 loader.exec_module(mod)
+
+
+def make_dns_reply(query: bytes, rcode: int, ancount: int, qr: int = 1) -> bytes:
+  txid = struct.unpack("!H", query[:2])[0]
+  flags = (qr << 15) | 0x0180 | (rcode & 0x0F)
+  return struct.pack("!HHHHHH", txid, flags, 1, ancount, 0, 0) + query[12:]
 
 
 class CaptiveDnsTests(unittest.TestCase):
@@ -31,17 +38,32 @@ class CaptiveDnsTests(unittest.TestCase):
     got = mod.parse_valid_ips(["-h", "--interface=eth0", "192.168.77.1", "fe80::1", "not-an-ip", "1.1.1.1#cloudflare-dns.com"])
     self.assertEqual(got, ["192.168.77.1", "fe80::1", "1.1.1.1"])
 
-  def test_connected_links_keeps_dual_stack_ipv4_and_ipv6_and_skips_requested_flag(self):
+  def test_parse_valid_domains_keeps_search_and_routing_domains_and_rejects_flags(self):
+    got = mod.parse_valid_domains(["guest.test.", "guest.test", "~corp.local", "~.", ".", "-badflag", "--help"])
+    self.assertEqual(got, ["guest.test", "~corp.local"])
+
+  def test_dns_response_ok_rejects_servfail_refused_and_empty_answers(self):
+    query = mod.build_dns_query("ping.omacom.io")
+    self.assertFalse(mod.dns_response_ok(query, make_dns_reply(query, rcode=2, ancount=0)))
+    self.assertFalse(mod.dns_response_ok(query, make_dns_reply(query, rcode=5, ancount=0)))
+    self.assertFalse(mod.dns_response_ok(query, make_dns_reply(query, rcode=0, ancount=0)))
+    self.assertFalse(mod.dns_response_ok(query, make_dns_reply(query, rcode=0, ancount=1, qr=0)))
+    self.assertTrue(mod.dns_response_ok(query, make_dns_reply(query, rcode=0, ancount=1)))
+
+  def test_connected_links_keeps_dual_stack_dns_and_search_domains(self):
     def fake_run(argv, check=False):
       if argv[:4] == ["nmcli", "-t", "-f", "DEVICE,TYPE,STATE"]:
         return mock.Mock(returncode=0, stdout="wlan0:wifi:connected\nwg0:wireguard:connected\n")
-      if "IP4.GATEWAY,IP6.GATEWAY" in argv:
-        return mock.Mock(returncode=0, stdout="IP4.GATEWAY:192.168.77.1\nIP6.GATEWAY:fe80::1\n")
-      if "DHCP4.OPTION,DHCP6.OPTION" in argv:
+      if "device" in argv and "show" in argv:
         return mock.Mock(
           returncode=0,
           stdout=(
+            "IP4.GATEWAY:192.168.77.1\n"
+            "IP6.GATEWAY:fe80::1\n"
+            "IP4.DOMAIN[1]:guest.test\n"
+            "IP6.DOMAIN[1]:v6.test\n"
             "DHCP4.OPTION[5]:domain_name_servers = 192.168.77.1 -badflag\n"
+            "DHCP4.OPTION[8]:domain_name = guest.test\n"
             "DHCP4.OPTION[12]:requested_domain_name_servers = 1\n"
             "DHCP6.OPTION[2]:dhcp6_name_servers = fd00::53\n"
           ),
@@ -50,9 +72,9 @@ class CaptiveDnsTests(unittest.TestCase):
 
     with mock.patch.object(mod, "run_cmd", side_effect=fake_run):
       links = mod.connected_links_with_dhcp_dns()
-    self.assertEqual(links, [("wlan0", ["192.168.77.1", "fd00::53"])])
+    self.assertEqual(links, [("wlan0", ["192.168.77.1", "fd00::53"], ["guest.test", "v6.test"])])
 
-  def test_limited_blocked_pinned_dns_applies_validated_dhcp_dns_with_double_dash(self):
+  def test_limited_blocked_pinned_dns_applies_dhcp_dns_and_preserves_search_domains(self):
     calls = []
     detached = []
 
@@ -63,7 +85,11 @@ class CaptiveDnsTests(unittest.TestCase):
     with (
       mock.patch.object(mod, "resolved_active", return_value=True),
       mock.patch.object(mod, "probe_pinned_servers", return_value=False),
-      mock.patch.object(mod, "connected_links_with_dhcp_dns", return_value=[("wlan0", ["192.168.77.1", "fd00::53"])]),
+      mock.patch.object(
+        mod,
+        "connected_links_with_dhcp_dns",
+        return_value=[("wlan0", ["192.168.77.1", "fd00::53"], ["guest.test"])],
+      ),
       mock.patch.object(mod, "run_cmd", side_effect=fake_run),
       mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
       mock.patch.dict(os.environ, {"CONNECTIVITY_STATE": "LIMITED"}),
@@ -72,7 +98,7 @@ class CaptiveDnsTests(unittest.TestCase):
 
     self.assertEqual(rc, 0)
     self.assertIn(["resolvectl", "dns", "--", "wlan0", "192.168.77.1", "fd00::53"], calls)
-    self.assertIn(["resolvectl", "domain", "--", "wlan0", "~."], calls)
+    self.assertIn(["resolvectl", "domain", "--", "wlan0", "guest.test", "~."], calls)
     self.assertTrue((self.state / "wlan0").is_file())
     self.assertEqual(detached, [["nmcli", "networking", "connectivity", "check"]])
 
@@ -106,7 +132,7 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
     self.assertFalse((self.state / "wlan0").exists())
 
-  def test_full_keeps_dhcp_dns_if_venue_still_blocks_pinned_dns_until_down(self):
+  def test_full_schedules_recovery_when_pinned_dns_still_blocked_and_down_cleans_up(self):
     self.state.mkdir(parents=True)
     (self.state / "wlan0").write_text("192.168.77.1\n")
     calls = []
@@ -122,7 +148,10 @@ class CaptiveDnsTests(unittest.TestCase):
       mod.main(["helper", "", "connectivity-change"])
     self.assertTrue((self.state / "wlan0").is_file())
     self.assertEqual(calls, [])
+    self.assertEqual(len(detached), 1)
+    self.assertEqual(detached[0][-2:], ["", "recover"])
 
+    detached.clear()
     with (
       mock.patch.object(mod, "resolved_active", return_value=True),
       mock.patch.object(mod, "run_cmd", side_effect=lambda a, check=False: (calls.append(a), mock.Mock(returncode=0, stdout=""))[1]),
@@ -133,7 +162,30 @@ class CaptiveDnsTests(unittest.TestCase):
     self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
     self.assertFalse((self.state / "wlan0").exists())
 
-  def test_dns_change_while_limited_activates_fallback(self):
+  def test_recover_reverts_when_pinned_dns_unblocks_after_full(self):
+    self.state.mkdir(parents=True)
+    (self.state / "wlan0").write_text("192.168.77.1\n")
+    calls = []
+    detached = []
+
+    with (
+      mock.patch.object(mod, "resolved_active", return_value=True),
+      mock.patch.object(mod, "current_connectivity", return_value="full"),
+      mock.patch.object(mod, "probe_pinned_servers", side_effect=[False, True]),
+      mock.patch.object(mod.time, "sleep") as sleep_mock,
+      mock.patch.object(mod, "run_cmd", side_effect=lambda a, check=False: (calls.append(a), mock.Mock(returncode=0, stdout=""))[1]),
+      mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
+    ):
+      rc = mod.recover_pinned_dns(delays=(5, 15, 30))
+
+    self.assertEqual(rc, 0)
+    self.assertEqual(sleep_mock.call_count, 2)
+    self.assertIn(["resolvectl", "revert", "--", "wlan0"], calls)
+    self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
+    self.assertFalse((self.state / "wlan0").exists())
+    self.assertEqual(mod.active_markers(), [])
+
+  def test_dns_change_while_limited_activates_fallback_and_while_full_reverts(self):
     calls = []
     detached = []
 
@@ -141,13 +193,27 @@ class CaptiveDnsTests(unittest.TestCase):
       mock.patch.object(mod, "resolved_active", return_value=True),
       mock.patch.object(mod, "current_connectivity", return_value="limited"),
       mock.patch.object(mod, "probe_pinned_servers", return_value=False),
-      mock.patch.object(mod, "connected_links_with_dhcp_dns", return_value=[("wlan0", ["192.168.77.1"])]),
+      mock.patch.object(mod, "connected_links_with_dhcp_dns", return_value=[("wlan0", ["192.168.77.1"], [])]),
       mock.patch.object(mod, "run_cmd", side_effect=lambda a, check=False: (calls.append(a), mock.Mock(returncode=0, stdout=""))[1]),
       mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
     ):
       mod.main(["helper", "", "dns-change"])
     self.assertIn(["resolvectl", "dns", "--", "wlan0", "192.168.77.1"], calls)
     self.assertTrue((self.state / "wlan0").is_file())
+
+    calls.clear()
+    detached.clear()
+    with (
+      mock.patch.object(mod, "resolved_active", return_value=True),
+      mock.patch.object(mod, "current_connectivity", return_value="full"),
+      mock.patch.object(mod, "probe_pinned_servers", return_value=True),
+      mock.patch.object(mod, "run_cmd", side_effect=lambda a, check=False: (calls.append(a), mock.Mock(returncode=0, stdout=""))[1]),
+      mock.patch.object(mod, "spawn_detached", side_effect=detached.append),
+    ):
+      mod.main(["helper", "", "dns-change"])
+    self.assertIn(["resolvectl", "revert", "--", "wlan0"], calls)
+    self.assertIn(["nmcli", "general", "reload", "dns-full"], detached)
+    self.assertFalse((self.state / "wlan0").exists())
 
 
 if __name__ == "__main__":
