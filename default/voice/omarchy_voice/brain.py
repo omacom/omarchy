@@ -379,13 +379,15 @@ def _match_theme(spoken: str, themes: list[str]) -> str | None:
   return best_theme if best_score >= 0.68 else None
 
 
+def _desktop_app_dirs() -> list[Path]:
+  data_home = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
+  data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+  return [Path(directory) / "applications" for directory in (data_home, *data_dirs.split(":")) if directory]
+
+
 def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, str]]:
   """Return [(display_name, desktop_id)] from standard XDG application directories."""
-  dirs = app_dirs or [
-    Path.home() / ".local" / "share" / "applications",
-    Path("/usr/local/share/applications"),
-    Path("/usr/share/applications"),
-  ]
+  dirs = app_dirs or _desktop_app_dirs()
   seen: set[str] = set()
   apps: list[tuple[str, str]] = []
   for directory in dirs:
@@ -1055,6 +1057,44 @@ def _window_matches_app(app_name: str, win_class: str, win_title: str) -> bool:
   return any(re.search(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])", hay) for t in all_tokens)
 
 
+def _desktop_window_classes(desktop_id: str) -> set[str]:
+  if not desktop_id.endswith(".desktop") or Path(desktop_id).name != desktop_id:
+    return set()
+  app_id = desktop_id.removesuffix(".desktop").lower()
+  for directory in _desktop_app_dirs():
+    try:
+      entry = (directory / desktop_id).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+      continue
+    entry = entry.split("[Desktop Entry]", 1)[-1].split("\n[", 1)[0]
+    if match := re.search(r"^StartupWMClass=(.+)$", entry, re.MULTILINE):
+      return {app_id, match[1].strip().lower()}
+    break
+  return {app_id}
+
+
+def _app_window_classes(target: str, run: Callable[[list[str]], subprocess.CompletedProcess[str]]) -> set[str]:
+  _, label = _BUILTIN_APP_LAUNCHERS.get(target, ([], ""))
+  if label in {"browser", "private browser", "terminal"}:
+    query = ["xdg-terminal-exec", "--print-id"] if label == "terminal" else ["omarchy-cmd-default-browser"]
+    result = run(query)
+    return _desktop_window_classes(result.stdout.strip()) if result.returncode == 0 else set()
+  if label == "files":
+    return {"folio"}
+  if label == "editor":
+    editor = _read_text(Path.home() / ".local/state/omarchy/defaults/editor") or "plain"
+    editor = "subl" if editor == "sublime_text" else editor
+    name = Path(editor).name.lower() if shutil.which(editor) else "nvim"
+    if name in {"nvim", "vim", "vi", "nano", "micro", "hx", "helix", "fresh"}:
+      return {f"org.omarchy.{name}"}
+    if match := _match_desktop_app(name, _list_desktop_apps()):
+      return _desktop_window_classes(match[1])
+    return {name}
+  if match := _match_desktop_app(target, _list_desktop_apps()):
+    return _desktop_window_classes(match[1])
+  return set()
+
+
 def _wait_for_app_focus(
   app_name: str,
   prev_address: str | None,
@@ -1062,31 +1102,30 @@ def _wait_for_app_focus(
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
   cancel_check: Callable[[], bool] | None = None,
 ) -> bool:
-  """Wait until Hyprland focuses the requested app (or a new window for built-in launchers) after open_app."""
+  """Wait for the requested app to hold focus before typing."""
   target = re.sub(r"[.!?,]+$", "", (app_name or "").strip()).strip().lower()
-  allow_any_new_window = target in _BUILTIN_APP_LAUNCHERS
+  classes = _app_window_classes(target, runner or _run_quiet)
+  if not classes:
+    return False
+  needs_new_window = target in _BUILTIN_APP_LAUNCHERS
   deadline = time.monotonic() + max(0.05, timeout)
+  focused_address = ""
+  focused_since = 0.0
   while True:
     if cancel_check and cancel_check():
       return False
-    ok, addr, cls, title = _active_window_info(runner=runner)
-    switched = prev_address is not None and addr != prev_address
-    if ok and addr:
-      if switched:
-        ready = allow_any_new_window or _window_matches_app(target, cls, title)
-      else:
-        # Never mistake a browser tab title on the previous window for the newly launched app.
-        ready = _window_matches_app(target, cls, "")
-      if ready:
-        settle_until = time.monotonic() + 0.1
-        while time.monotonic() < settle_until:
-          if cancel_check and cancel_check():
-            return False
-          time.sleep(0.02)
+    ok, addr, cls, _ = _active_window_info(runner=runner)
+    now = time.monotonic()
+    if ok and addr and cls in classes and (not needs_new_window or addr != prev_address):
+      if addr != focused_address:
+        focused_address, focused_since = addr, now
+      elif now >= focused_since + 0.1:
         return not (cancel_check and cancel_check())
-    if time.monotonic() >= deadline:
+    else:
+      focused_address = ""
+    if now >= deadline and (not focused_address or focused_since > deadline):
       return False
-    time.sleep(0.05)
+    time.sleep(0.02)
 
 
 class LocalModelBrain:
@@ -1215,7 +1254,7 @@ class LocalModelBrain:
             url, messages, use_tools=round_tools, allow_web=not has_screen, allow_dictate=allow_dictate
           )
         elif round_tools and exc.code in (400, 422):
-          use_tools = False
+          use_tools = round_tools = False
           resp_cm = self._open_stream(url, messages, use_tools=False, allow_web=False, allow_dictate=False)
         else:
           raise
@@ -1234,7 +1273,7 @@ class LocalModelBrain:
             yielded_any = True
             yield content
           raw_calls = delta.get("tool_calls")
-          if isinstance(raw_calls, list):
+          if round_tools and isinstance(raw_calls, list):
             for tc in raw_calls:
               if not isinstance(tc, dict):
                 continue
@@ -1295,7 +1334,6 @@ class LocalModelBrain:
               ready_to_type = True
               if pending_focus is not None:
                 waited_app, prev_addr = pending_focus
-                pending_focus = None
                 focused = (
                   self.focus_waiter(waited_app, prev_addr, cancel_check=cancel_check)
                   if self.focus_waiter is _wait_for_app_focus
