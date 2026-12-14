@@ -318,9 +318,15 @@ hidden_form = fake_target(form)
 hidden_form.window.update(workspace="special:agent", visible=False)
 a11y.Target = lambda w: hidden_form
 field.keeps = 1000
+real_chromium_, a11y.chromium = a11y.chromium, lambda w: False
 real_send_to_, _kb.send_to = _kb.send_to, lambda *a: (_ for _ in ()).throw(AssertionError("Enter must not go to an unfocused field"))
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note"] and "entered" not in done, done
+# A hidden Chromium would hold Return until the person shows it, and submit then: it is not sent.
+a11y.chromium = lambda w: True
+done = a11y.press("Note", "fake", text="hello", enter=True)
+assert "Enter was not sent" in done["note"] and "Chromium" in done["note"] and "entered" not in done, done
+a11y.chromium = real_chromium_
 _kb.send_to = real_send_to_
 a11y.Target = lambda w: fake_target(form)
 # A remembered number is refused when its place now holds what its twin held: that twin moved there.
@@ -594,6 +600,25 @@ assert workspace._running(os.path.basename(os.readlink("/proc/self/exe")))["titl
 assert workspace._running("no-such-program-anywhere") is None
 assert workspace._running("python3") is None or workspace._running("python3")["title"] != "running without a window"
 dispatched.clear()
+
+# Two launches at once run one after the other, so neither takes the other's window.
+import tempfile
+os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp()
+inside, overlapped = [0], [False]
+def fake_launch(argv, hidden, timeout):
+  inside[0] += 1
+  overlapped[0] |= inside[0] > 1
+  _time.sleep(0.2)
+  inside[0] -= 1
+  return {"window": None}
+import time as _time
+real_launch_, workspace._launch = workspace._launch, fake_launch
+workspace.time.sleep = real_sleep
+threads = [threading.Thread(target=workspace.launch, args=(["omawrite"], False)) for _ in range(2)]
+[t.start() for t in threads]; [t.join() for t in threads]
+assert not overlapped[0], "launches overlapped"
+workspace._launch = real_launch_
+workspace.time.sleep = lambda s: None
 
 # ask --wait counts only a showing that starts after the ask, then its hiding.
 workspace.subprocess.run = lambda *a, **k: None

@@ -627,6 +627,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE and not target.window.get("visible"):
       # Return is addressed to the hidden window, so it lands in the field only if the field holds focus there.
+      if chromium(target.window):
+        return {"filled": filled, "via": via, "_acted_on": target.window,
+                "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
+                        "when the person looks. Press the form's submit button instead"}
       if "focused" not in filled.get("states", []):
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "

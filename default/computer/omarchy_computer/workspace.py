@@ -1,6 +1,8 @@
 """The agent's own workspace: a hidden special workspace where an agent works without taking the person's
-screen, keyboard or pointer, and which the person can bring up to watch or help (SUPER+ALT+A)."""
+screen, keyboard or pointer, and which the person can bring up to watch or help (SUPER+U)."""
 
+import contextlib
+import fcntl
 import os
 import shlex
 import shutil
@@ -101,6 +103,20 @@ def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
     if running:
       raise ComputerError(f"{argv[0]} is already running, in {running['class']} {running['title']!r}, and a hidden "
                           "launch would open in that copy on the person's screen: work in that window, or ask the person")
+  with _one_launch_at_a_time():
+    return _launch(argv, hidden, timeout)
+
+
+@contextlib.contextmanager
+def _one_launch_at_a_time():
+  """Launches overlap only one by one, so each takes the first new window as its own and no other's."""
+  path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "omarchy-computer-launch.lock")
+  with open(path, "a") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    yield
+
+
+def _launch(argv: list, hidden: bool, timeout: float) -> dict:
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
   legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command
