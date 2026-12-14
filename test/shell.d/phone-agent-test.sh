@@ -174,6 +174,27 @@ again = [c for c in screen.snapshot(recycled, st)["controls"] if c["name"] == "D
 assert delete[0]["row"] == "Airplane mode" and again[0]["row"] == "Bluetooth", (delete, again)
 assert delete[0]["n"] != again[0]["n"], (delete, again)
 
+# So is one in a row that is not itself clickable, however far down a long list it is, and
+# whether the rows are the list's own or sit in one layout inside it, as in a ScrollView.
+for wrapped in (False, True):
+  inbox = [node("2:1", -1, "android.widget.FrameLayout", [0, 0, 1080, 2400]),
+           node("2:2", 0, "android.widget.ScrollView", [0, 200, 1080, 2400], flags=["scrollable"], id="com.example.mail:id/inbox")]
+  if wrapped:
+    inbox.append(node("2:3", 1, "android.widget.LinearLayout", [0, 200, 1080, 2400]))
+  for r in range(6):
+    inbox.append(node(f"2:{10 + r}", len(inbox) - 1 if r == 0 and wrapped else (2 if wrapped else 1),
+                      "android.widget.LinearLayout", [0, 200 + r * 200, 1080, 400 + r * 200]))
+    row = len(inbox) - 1
+    inbox.append(node(f"2:{20 + r}", row, "android.widget.TextView", [40, 220 + r * 200, 800, 300 + r * 200], text=f"Message {r + 1}"))
+    inbox.append(node(f"2:{30 + r}", row, "android.widget.ImageButton", [900, 250 + r * 200, 1040, 350 + r * 200], desc="Delete", flags=["clickable"]))
+  inbox = tree(inbox)
+  replaced = json.loads(json.dumps(inbox))
+  next(n for n in replaced["nodes"] if n["text"] == "Message 5")["text"] = "Message 9"
+  st = {}
+  fifth = next(c for c in screen.snapshot(inbox, st)["controls"] if c.get("row") == "Message 5")
+  now = next(c for c in screen.snapshot(replaced, st)["controls"] if c["key"] == fifth["key"])
+  assert now["row"] == "Message 9" and now["n"] != fifth["n"], (wrapped, fifth, now)
+
 # Text that appears without being a control, such as an error, is part of what changed.
 errored = json.loads(json.dumps(network))
 errored["nodes"].append(node("2:20", 0, "android.widget.TextView", [0, 2000, 1080, 2100], text="No connection"))
@@ -220,6 +241,8 @@ def serve():
         if req["action"] == "settext":
           reply["text"] = req["text"]
         reply["done"] = True
+      elif cmd == "apps":
+        reply["apps"] = [{"name": "Radio:FM", "package": "com.example.radio", "activity": "com.example.radio.Main"}]
       elif cmd == "key" and req["name"] == "NOPE":
         reply = {"ok": False, "error": "no key named NOPE", "kind": "usage"}
       f.write((json.dumps(reply) + "\n").encode())
@@ -276,8 +299,41 @@ assert rc == 0, err
 rc, out, err = phone("open", "https://example.com/Error", "--no-changes")
 assert rc == 0, err
 
+rc, out, err = phone("open", "spotify:track:6rqhFgbbKwnb9MLmUQDhG6", "--no-changes")
+assert rc == 0, err
+# An app named like a link is the app.
+rc, out, err = phone("open", "Radio:FM", "--no-changes")
+assert rc == 0, err
+assert "com.example.radio/com.example.radio.Main" in open(os.environ["ADB_LOG"]).read()
+rc, out, err = phone("open", "android-app://com.example/https/example.com")
+assert rc == 2 and "android-app:" in err, (rc, err)
+
 rc, out, err = phone("scroll", "down", "Search")
 assert rc == 1 and "not a list" in err, (rc, err)
+
+# A list scrolls only the way its shape says: a swipe across a tall list's rows can archive one.
+rc, out, err = phone("scroll", "right", "settings list", "--no-changes")
+assert rc == 1 and "scrolls up and down" in err, (rc, err)
+rc, out, err = phone("scroll", "right", "--no-changes")
+assert rc == 1 and "Nothing on screen scrolls sideways" in err, (rc, err)
+rc, out, err = phone("scroll", "down", "Sear")
+assert rc == 1 and 'field "Search" is not a list' in err, (rc, err)
+screens["now"] = json.loads(json.dumps(network))
+screens["now"]["nodes"].append(node("2:41", 0, "androidx.recyclerview.widget.RecyclerView", [0, 2100, 1080, 2300], flags=["scrollable"], id="com.example.settings:id/photos"))
+del calls[:]
+rc, out, err = phone("scroll", "right", "photos", "--no-changes")
+assert rc == 0, err
+assert any(c["cmd"] == "act" and c["key"] == "2:41" and c["action"] == "scrollforward" for c in calls), calls
+screens["now"] = network
+
+# A list is found by its name even when a button shares it.
+screens["now"] = json.loads(json.dumps(network))
+screens["now"]["nodes"].append(node("2:40", 0, "android.widget.Button", [0, 100, 300, 190], text="Settings list", flags=["clickable"]))
+del calls[:]
+rc, out, err = phone("scroll", "down", "settings list", "--no-changes")
+assert rc == 0, err
+assert any(c["cmd"] == "act" and c["key"] == "2:2" and c["action"] == "scrollforward" for c in calls), calls
+screens["now"] = network
 log = open(os.environ["ADB_LOG"]).read()
 assert "'https://example.com/?a=1&b=2'" in log, log
 PY

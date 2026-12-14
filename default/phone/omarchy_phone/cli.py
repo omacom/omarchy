@@ -23,7 +23,11 @@ ALIASES = {"recents": "APP_SWITCH", "backspace": "DEL", "delete": "FORWARD_DEL",
            "volumeup": "VOLUME_UP", "volumedown": "VOLUME_DOWN", "pageup": "PAGE_UP", "pagedown": "PAGE_DOWN"}
 MODIFIERS = {"ctrl": 0x3000, "shift": 0x41, "alt": 0x12, "meta": 0x30000}
 SHADES = {"notifications": "expand-notifications", "quicksettings": "expand-settings"}
-LINK = re.compile(r"^([a-z][a-z0-9+.-]*://|(tel|mailto|sms|smsto|geo|market):)", re.I)
+# Any scheme opens its app, spotify:track:… as much as https://….
+LINK = re.compile(r"^[a-z][a-z0-9+.-]*:\S+$", re.I)
+# An intent or android-app link can start any activity with any extras, content: and file: hand over
+# the phone's own files, and javascript: and data: run or make up a page in the browser.
+REFUSED_SCHEMES = ("intent", "android-app", "content", "file", "javascript", "data")
 
 
 class Parser(argparse.ArgumentParser):
@@ -265,9 +269,11 @@ def _am_failed(out: str) -> bool:
 def _open(target: str, phone) -> dict:
   from .device import shell
 
-  if target.lower().split(":", 1)[0] in ("intent", "content", "file"):
-    raise Usage("omarchy phone open takes web, tel:, mailto:, geo: and app links, not intent:, content: or file: links")
-  if LINK.match(target):
+  if target.lower().split(":", 1)[0].strip() in REFUSED_SCHEMES:
+    raise Usage("omarchy phone open takes web, tel:, mailto:, geo: and app links, not "
+                + ", ".join(s + ":" for s in REFUSED_SCHEMES) + " links")
+  # An app named like a link, such as Radio:FM, is the app; a link with // never names one.
+  if LINK.match(target) and ("://" in target or not any(x["name"].casefold() == target.casefold() for x in phone.call("apps")["apps"])):
     out = shell(phone.serial, "am", "start", "-a", "android.intent.action.VIEW", "-d", target)
     if _am_failed(out):
       raise PhoneError(f"Nothing on the phone opens {target}")
@@ -389,16 +395,41 @@ def _press(a, phone, before) -> dict:
 def _scroll(a, phone, before) -> dict:
   from . import screen
 
+  # Android's scroll actions name no axis, and a swipe across a list's rows can archive or delete
+  # one, so a list scrolls only the way its shape says it does: wider than tall is sideways.
+  def runs_sideways(c):
+    left, top, right, bottom = c["box"]
+    return right - left > bottom - top
+
+  def area(c):
+    return (c["box"][2] - c["box"][0]) * (c["box"][3] - c["box"][1])
+
+  sideways = a.direction in ("left", "right")
+  lists = [c for c in before["controls"] if c["role"] == "list" and c["key"] in before["scrollable"]]
   if a.control:
-    target = screen.find(before, a.control)
+    # A name looks among lists only, so a button sharing a list's name neither wins nor makes it ambiguous.
+    try:
+      target = screen.find(before, a.control, None if a.control.isdigit() else "list")
+    except NotFound as missing:
+      try:
+        other = screen.find(before, a.control)
+      except NotFound:
+        raise missing
+      if other["role"] == "list":
+        raise missing
+      raise PhoneError(f'{other["role"]} "{other["name"]}" is not a list to scroll')
     if target["role"] != "list" or target["key"] not in before["scrollable"]:
       raise PhoneError(f'{target["role"]} "{target["name"]}" is not a list to scroll')
+    if runs_sideways(target) != sideways:
+      raise PhoneError(f'list "{target["name"]}" scrolls {"sideways" if runs_sideways(target) else "up and down"}, not {a.direction}')
   else:
-    lists = [c for c in before["controls"] if c["role"] == "list" and c["key"] in before["scrollable"]]
-    target = max(lists, key=lambda c: (c["box"][2] - c["box"][0]) * (c["box"][3] - c["box"][1]), default=None)
+    target = max((c for c in lists if runs_sideways(c) == sideways), key=area, default=None)
+    if not target and sideways and lists:
+      raise PhoneError("Nothing on screen scrolls sideways, and a swipe across a list can archive or delete a row."
+                       " To swipe on purpose: omarchy phone swipe")
   forward = a.direction in ("down", "right")
   if target and phone.call("act", key=target["key"], box=target["box"], says=before["says"][target["key"]],
-                          action="scrollforward" if forward else "scrollbackward")["done"]:
+                           action="scrollforward" if forward else "scrollbackward")["done"]:
     return {"scrolled": {"direction": a.direction, "list": target}}
   # A swipe within the list named, or the whole screen when none is: never across something else.
   if target:
@@ -408,10 +439,10 @@ def _scroll(a, phone, before) -> dict:
     left, top, right, bottom = 0, 0, info["width"], info["height"]
   far, near = (0.75, 0.25) if forward else (0.25, 0.75)
   cx, cy = (left + right) / 2, (top + bottom) / 2
-  if a.direction in ("down", "up"):
-    phone.call("swipe", x1=cx, y1=top + (bottom - top) * far, x2=cx, y2=top + (bottom - top) * near, ms=300)
-  else:
+  if sideways:
     phone.call("swipe", x1=left + (right - left) * far, y1=cy, x2=left + (right - left) * near, y2=cy, ms=300)
+  else:
+    phone.call("swipe", x1=cx, y1=top + (bottom - top) * far, x2=cx, y2=top + (bottom - top) * near, ms=300)
   return {"scrolled": {"direction": a.direction, "list": target, "swiped": True}}
 
 

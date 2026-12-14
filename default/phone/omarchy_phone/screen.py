@@ -108,6 +108,18 @@ def snapshot(tree: dict, state: dict) -> dict:
       label(c, depth + 1, parts)
     return parts
 
+  # A control in a list belongs to the row it sits in, clickable or not: the nearest container
+  # inside the list with text of its own, which tells one row's Delete button from the next.
+  def row_of(i):
+    row, parent = None, nodes[i]["parent"]
+    while parent >= 0:
+      if "scrollable" in nodes[parent]["flags"]:
+        return row or ""
+      if row is None and label(parent):
+        row = " ".join(" ".join(label(parent)).split())[:120]
+      parent = nodes[parent]["parent"]
+    return ""
+
   controls = []
   says = {}
   scrollable = set()
@@ -124,7 +136,7 @@ def snapshot(tree: dict, state: dict) -> dict:
     parent = n["parent"]
     while parent >= 0 and parent not in by_index:
       parent = nodes[parent]["parent"]
-    row = by_index[parent]["name"] if parent >= 0 else ""
+    row = row_of(i) or (by_index[parent]["name"] if parent >= 0 else "")
     if role == "field":
       name = n.get("hint") or n["desc"] or (n["text"] if "hintshown" in flags else "")
       name = name or " ".join(label(i)) or _humanize_id(n["id"])
