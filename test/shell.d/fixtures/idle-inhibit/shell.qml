@@ -35,6 +35,7 @@ ShellRoot {
 
     var idleMonitor = findChild(service, function(o) { return o.respectInhibitors !== undefined }, "IdleMonitor")
     var graceTimer = findChild(service, function(o) { return o.interval === service.appInhibitGraceMs && o.repeat === false }, "appInhibitGraceTimer")
+    var launchGraceTimer = findChild(service, function(o) { return o.interval === 3000 && o.repeat === false }, "screensaverLaunchGraceTimer")
     // Collect both default-interval (1000ms) cycle timers in declaration order:
     // screensaverTimer, then lockTimer.
     var cycleTimers = []
@@ -99,6 +100,20 @@ ShellRoot {
       service.resumeAfterBriefInhibit()
       check(!service.idledThisCycle && !service.deferredLock, "ending the brief inhibit after user return does not fire a stale lock")
 
+      // 2b. If the user returned during screensaver launch grace while a brief
+      // inhibit spanned the lock deadline, ending the inhibit wakes rather than locking.
+      service.idledThisCycle = true
+      service.screensaverStartedThisCycle = true
+      launchGraceTimer.restart()
+      service.applyAppInhibitors('{"inhibitors":[{"app":"chromium","reason":"Capturing"}]}')
+      lockTimer.triggered()
+      service.handleIdleChanged()
+      check(service.idledThisCycle && service.deferredLock && launchGraceTimer.running, "activity during launch grace keeps cycle armed until the inhibit ends")
+      service.applyAppInhibitors('{"inhibitors":[]}')
+      service.resumeAfterBriefInhibit()
+      check(!service.idledThisCycle && !service.screensaverStartedThisCycle && !service.deferredLock, "ending a brief inhibit with an active user during launch grace clears the cycle")
+      check(service.lastEvent === "process-skip: wake already running", "ending a brief inhibit with an active user during launch grace wakes instead of locking (got: " + service.lastEvent + ")")
+
       // 3. A sustained inhibit (>= appInhibitGraceMs, e.g. video or presentation)
       // cancels any active cycle and disables IdleMonitor so the user gets a
       // full fresh timeout once the inhibit ends.
@@ -123,6 +138,7 @@ ShellRoot {
         if (processes[p]) processes[p].running = false
       }
       graceTimer.stop()
+      launchGraceTimer.stop()
       service.destroy()
     }
   }

@@ -134,8 +134,5 @@ env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$R
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
 
-if command -v quickshell >/dev/null; then
-  DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-inhibit "brief ScreenSaver inhibits keep IdleMonitor armed while sustained inhibits reset it" Commons
-else
-  skip "brief ScreenSaver inhibits keep IdleMonitor armed while sustained inhibits reset it"
-fi
+require_quickshell "idle inhibit grace runtime test"
+DBUS_SESSION_BUS_ADDRESS="" run_qml_fixture idle-inhibit "brief ScreenSaver inhibits keep IdleMonitor armed while sustained inhibits reset it" Commons

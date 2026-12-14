@@ -198,7 +198,9 @@ Item {
       if (root.deferredLock && root.lockEnabled) {
         root.deferredLock = false
         root.deferredScreensaver = false
-        root.lockSystem("lock-timeout")
+        // A deadline inside the launch grace must not lock a user who is already back.
+        if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+        else root.lockSystem("lock-timeout")
         return
       }
       if (root.deferredScreensaver && root.screensaverEnabled) {
