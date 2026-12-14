@@ -55,7 +55,7 @@ from .client import (
 )
 from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import (
-  desktop_language, is_local_stop_phrase, keeps_localized_session, known_language, language_code, language_matches,
+  desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
   voice_phrase,
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
@@ -336,7 +336,7 @@ def _session_voice() -> tuple[str, VoiceEndpoint | None]:
   if language.split("-")[0] == "en":
     return language, discover_voice_model(language)
   preferred_local = discover_voice_model(language, allow_remote=False)
-  if preferred_local is not None or keeps_localized_session(language):
+  if preferred_local is not None:
     return language, preferred_local
   # A desktop locale change must not move microphone processing off this machine.
   english_local = discover_voice_model("en", allow_remote=False)
@@ -474,7 +474,7 @@ def synthesize_speech(
   cleaned = text.strip()
   if not cleaned:
     return b"", 24000
-  plugin = find_voice_plugin(voice) if language.split("-")[0] in ("", "en") else None
+  plugin = find_voice_plugin(voice)
   if plugin is None:
     kwargs = {"language": language} if language else {}
     pcm, rate = client.synthesize(cleaned, voice=voice, speed=speed, **kwargs)
@@ -489,6 +489,8 @@ def synthesize_speech(
   env = os.environ.copy()
   env["OMARCHY_VOICE_NAME"] = voice
   env["OMARCHY_VOICE_SPEED"] = f"{speed:.2f}"
+  if language:
+    env["OMARCHY_VOICE_LANGUAGE"] = language
   proc = subprocess.Popen(
     [str(plugin)],
     stdin=subprocess.PIPE,
@@ -1373,7 +1375,9 @@ class VoiceEngine:
     language: str | None = None,
   ) -> None:
     language = language or self.language
-    speaks = language_matches(getattr(self.client, "tts_languages", ("en",)), language)
+    speaks = find_voice_plugin(self.voice) is not None or language_matches(
+      getattr(self.client, "tts_languages", ("en",)), language,
+    )
     self.overlay.update(text_reply=not speaks)
     clause_queue: queue.Queue[tuple[str, bool | Confirmation] | None] = queue.Queue(maxsize=8)
     confirmation_done = threading.Event()
@@ -1542,7 +1546,7 @@ class VoiceEngine:
       if len(self.history) > max_msgs:
         self.history = self.history[-max_msgs:]
     if self.once and not speaks and full_reply and self._is_current_turn(turn_id, turn_cancel):
-      turn_cancel.wait(4.0)
+      turn_cancel.wait(min(45.0, max(4.0, len(full_reply) / 9)))
 
   def _put_clause(
     self,
@@ -1887,15 +1891,16 @@ def run_say(text: str, voice: str = "") -> int:
   if not clauses:
     return 0
 
-  language, selected = _session_voice()
   player = AudioPlayer()
-  if language.split("-")[0] == "en" and find_voice_plugin(chosen_voice) is not None:
+  if find_voice_plugin(chosen_voice) is not None:
+    language = voice_language()
     for clause in clauses:
-      pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED)
+      pcm, sr = synthesize_speech(None, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)
       if pcm and not player.play_pcm_s16(pcm, sr):
         break
     return 0
 
+  language, selected = _session_voice()
   endpoint = ensure_voice_model_running(language, selected)
   with ModelHold(endpoint):
     client = VoiceAPIClient(endpoint)

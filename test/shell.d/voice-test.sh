@@ -43,10 +43,12 @@ assert.strictEqual(malformed.opened, false);
 assert.strictEqual(malformed.phase, "idle");
 
 const nullPayload = m.stateFromPayload("null");
+const longReply = "Son las dos.\n".repeat(80) + "Fin.";
 const textReply = m.stateFromPayload(JSON.stringify({
-  active: true, phase: "listening", user_text: "¿Qué hora es?", assistant_text: "Son las dos.", text_reply: true
+  active: true, phase: "listening", user_text: "¿Qué hora es?", assistant_text: longReply, text_reply: true
 }));
-assert.strictEqual(textReply.caption, "Son las dos.", "a recognition-only reply stays visible between turns");
+assert.strictEqual(textReply.replyText, longReply, "the complete recognition-only reply stays visible between turns");
+assert.strictEqual(textReply.caption, "");
 assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
@@ -1054,6 +1056,7 @@ try:
   assert "custom_clone" in list_voice_plugins()
   pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
   assert sr_plug == 24000 and pcm_plug == b"\0" * 14400 + b"\0\x01"
+  assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (pcm_plug, sr_plug)
   # Installed plugin matching a built-in alias name stays selectable instead of rewriting to preset
   alias_plug = vdir / "female"
   alias_plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x02\\x00\\x02\\x00'\n", encoding="utf-8")
@@ -1254,6 +1257,8 @@ assert try_local_reflex("Type error in Python", runner=dict_run, spawn=lambda _:
 assert _extract_dictation_text("TypeScript is great") is None
 assert _has_local_dictate_intent("Open Omawrite and type Hey man") is True
 assert _has_local_dictate_intent("Open Omawrite and write out Hello Sam") is True
+from omarchy_voice.brain import has_dictate_intent
+assert has_dictate_intent("「こんにちは」と入力してください。", "ja") is True
 assert _has_local_dictate_intent("What type of car is that?") is False
 assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."

@@ -1838,7 +1838,7 @@ _LOCALIZED_DICTATE = {
   "sv": r"(?:^|\boch\s+)\s*(?:skriv|diktera)\s+\S|\bskriv\s+bara\b",
   "no": r"(?:^|\bog\s+|\bbare\s+)\s*(?:skriv|dikter)\s+\S",
   "pl": r"(?:^|\bi\s+)\s*(?:wpisz|podyktuj)\s+\S|\bwpisz\s+tylko\b",
-  "ja": r"(?:入力|タイプ|書き込んで)(?:して|ください)?[。！!.\s]*$",
+  "ja": r"(?:入力|タイプ|書き込んで)(?:して)?(?:ください)?[。！!.\s]*$",
   "zh": r"(?:^|然后|然後|只要|只)[，,\s]*(?:输入|輸入|打字|打數字)\S",
   "ko": r"(?:입력|타이핑)해\s*(?:줘|주세요)[.!。\s]*$",
 }
