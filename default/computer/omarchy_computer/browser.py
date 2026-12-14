@@ -482,7 +482,7 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
                lambda e: wanted in e["name"].casefold()):
     matches = [e for e in found if kind(e)]
     if len(matches) == 1:
-      tab.js(f"window.__omarchy.mark({matches[0]['n']})")
+      tab.js(f"window.__omarchy.mark({matches[0]['n']}, {json.dumps(matches[0]['role'])}, {json.dumps(matches[0]['name'])})")
       return matches[0]["n"]
     if matches:
       raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number',
@@ -729,7 +729,9 @@ def _run(verb: str, a, url: str | None):
     target = tabs[a.number - 1] if a.number is not None else current.target
     conn.call("Target.closeTarget", {"targetId": target["targetId"]})
     deadline = time.monotonic() + 5  # the browser answers before the tab is gone; tabs right after must not list it
-    while time.monotonic() < deadline and any(t["targetId"] == target["targetId"] for t in pages(conn)):
+    while any(t["targetId"] == target["targetId"] for t in conn.call("Target.getTargets", timeout=5)["targetInfos"]):
+      if time.monotonic() > deadline:
+        raise ComputerError(f"Tab {_q(target['title'])} was asked to close but is still open: the page may be busy")
       conn.pump(0.05)
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)

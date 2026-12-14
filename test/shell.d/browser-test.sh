@@ -30,6 +30,17 @@ from omarchy_computer import browser, browserd
 from omarchy_computer.errors import ComputerError, Usage
 
 # Combos become DevTools key events; editing shortcuts carry the command Chromium runs for them.
+# What waits for a slow reader goes out whole and in order, however little it takes at a time.
+box, got = browserd.Outbox(), bytearray()
+for i in range(3000):
+  box.add(f"message {i}\n".encode())
+def slowly(part):
+  got.extend(bytes(part[:7]))
+  return min(7, len(part))
+while len(box):
+  box.write(slowly)
+  box.add(b"")
+assert got.decode().splitlines() == [f"message {i}" for i in range(3000)]
 assert browser._key("ctrl+a") == {"key": "a", "code": "KeyA", "windowsVirtualKeyCode": 65, "modifiers": 2, "commands": ["selectAll"]}
 assert browser._key("Return")["text"] == "\r" and browser._key("shift+Tab")["modifiers"] == 8
 assert browser._key("shift+a")["key"] == "A" and browser._key("shift+a")["text"] == "A"
@@ -491,6 +502,8 @@ hard = """<title>Hard</title>
 <div onclick="document.title = 'card pressed'" style="padding: 6px"><button style="pointer-events: none">Ghost</button></div>
 <label>Jumpy <input onkeydown="if (event.ctrlKey) document.getElementById('calm').focus()"></label><label>Calm <input id="calm" value="kept"></label>
 <span id="wrap"></span>
+<span id="hl" style="visibility: hidden">Password</span><input aria-labelledby="hl" placeholder="Hidden label">
+<div role="button" tabindex="0" aria-label="Save card" style="display: inline-block; padding: 2px"><button onclick="document.title = 'deleted'">Delete card</button></div>
 <button onclick="addPlan()">Add plan</button>
 <script>
 document.getElementById('wrap').attachShadow({mode: 'open'}).innerHTML = '<span id="l">Security code</span><input aria-labelledby="l">'
@@ -501,7 +514,13 @@ function addPlan() {
 </script>"""
 listed = run("open", "data:text/html;base64," + base64.b64encode(hard.encode()).decode())["controls"]
 states = {c["name"]: c.get("states", []) for c in listed}
-for secret_one in ("Expiry month", "PIN code", "Number", "Security code"):
+try:
+  run("press", "Save card")
+  raise AssertionError("a press landing on a control inside the one named should be refused")
+except ComputerError as e:
+  assert "Delete card" in str(e), str(e)
+assert run("read")["title"] == "Hard"
+for secret_one in ("Expiry month", "PIN code", "Number", "Security code", "Password"):
   assert "secret" in states.get(secret_one, []), (secret_one, states)
 assert "editable" not in states["Subscribe"], states["Subscribe"]
 for name, text in (("Expiry month", "02"), ("Number", "4111"), ("Security code", "123")):

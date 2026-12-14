@@ -57,6 +57,35 @@ def command(program: str, d: Path) -> list:
   return ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), *args]
 
 
+BEHIND = 256 << 20  # bytes a reader may fall behind before it is taken to have stopped reading
+
+
+class Outbox:
+  """Bytes waiting for a reader, taken from the front by an offset so a slow reader costs no copying."""
+
+  def __init__(self):
+    self.data, self.at = bytearray(), 0
+
+  def __len__(self) -> int:
+    return len(self.data) - self.at
+
+  def add(self, data: bytes) -> None:
+    self.data += data
+
+  def write(self, put) -> None:
+    """Hand what waits to put() until it takes no more; a few MB at a time, so the relay returns to its loop."""
+    for _ in range(64):
+      if not len(self):
+        break
+      with memoryview(self.data) as whole, whole[self.at:self.at + (1 << 20)] as part:
+        self.at += put(part)
+    if self.at == len(self.data):
+      self.data, self.at = bytearray(), 0
+    elif self.at > len(self.data) // 2:
+      del self.data[:self.at]
+      self.at = 0
+
+
 class Relay:
   def __init__(self, to_browser: int, from_browser: int, server: socket.socket, hyprland: socket.socket | None = None):
     self.to_browser, self.from_browser, self.server = to_browser, from_browser, server
@@ -67,8 +96,9 @@ class Relay:
     self.sel.register(server, selectors.EVENT_READ, "accept")
     # Nothing here waits on a reader: what a command or the browser has not taken yet waits in a buffer, written
     # when it can be, so one slow command never holds up the browser or another command.
-    self.clients = {}       # socket -> [unread bytes, unsent bytes]
-    self.unsent = bytearray()  # to the browser
+    self.clients = {}       # socket -> [unread bytes, Outbox]
+    self.unsent = Outbox()  # to the browser
+    self.gone = False       # the browser stopped taking what is written to it
     os.set_blocking(to_browser, False)
     self.routes = {}        # our id -> (client or None, their id, method, params)
     self.sessions = {}      # targetId -> sessionId, kept for the life of the page
@@ -85,15 +115,18 @@ class Relay:
     self.started = time.monotonic()
 
   def send_browser(self, message: dict) -> None:
-    self.unsent += json.dumps(message).encode() + b"\0"
+    if self.gone:
+      return
+    self.unsent.add(json.dumps(message).encode() + b"\0")
     self.flush_browser()
 
   def flush_browser(self) -> None:
     try:
-      while self.unsent:
-        del self.unsent[:os.write(self.to_browser, self.unsent)]
+      self.unsent.write(lambda part: os.write(self.to_browser, part))
     except BlockingIOError:
       pass
+    except OSError:
+      self.gone, self.unsent = True, Outbox()  # the run loop ends, as when the browser's output closes
     waiting = self.to_browser in self.sel.get_map()
     if self.unsent and not waiting:
       self.sel.register(self.to_browser, selectors.EVENT_WRITE, "to-browser")
@@ -112,9 +145,9 @@ class Relay:
     if client is None or client not in self.clients:
       return
     unsent = self.clients[client][1]
-    was_waiting = bool(unsent)
-    unsent += json.dumps(message).encode() + b"\n"
-    if len(unsent) > 256 << 20:
+    was_waiting = bool(len(unsent))
+    unsent.add(json.dumps(message).encode() + b"\n")
+    if len(unsent) > BEHIND:
       self.drop(client)  # a command this far behind has stopped reading
     elif not was_waiting:
       self.flush_client(client)
@@ -122,14 +155,13 @@ class Relay:
   def flush_client(self, client) -> None:
     unsent = self.clients[client][1]
     try:
-      while unsent:
-        del unsent[:client.send(unsent)]
+      unsent.write(client.send)
     except BlockingIOError:
       pass
     except OSError:
       self.drop(client)
       return
-    self.sel.modify(client, selectors.EVENT_READ | (selectors.EVENT_WRITE if unsent else 0), "client")
+    self.sel.modify(client, selectors.EVENT_READ | (selectors.EVENT_WRITE if len(unsent) else 0), "client")
 
   def drop(self, client) -> None:
     self.clients.pop(client, None)
@@ -165,6 +197,9 @@ class Relay:
       return
     if method == "omarchy.dialog":
       self.answer(client, {"id": their_id, "result": {"dialog": self.dialogs.get(params.get("sessionId"))}})
+      return
+    if len(self.unsent) > BEHIND:
+      self.answer(client, {"id": their_id, "error": {"message": "The agent's browser has stopped taking commands"}})
       return
     self.call(client, their_id, method, params, message.get("sessionId"))
 
@@ -253,7 +288,7 @@ class Relay:
     # Downloads go straight to the Downloads folder, so no save dialog opens on the person's screen.
     downloads = Path(os.environ.get("XDG_DOWNLOAD_DIR") or Path.home() / "Downloads")
     self.call(None, None, "Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
-    while True:
+    while not self.gone:
       ready = self.sel.select(timeout=1)
       # Not answering at all: a first start on a fresh machine takes over ten seconds, so this allows a minute.
       if self.browser_pid is None and time.monotonic() - self.started > 60:
@@ -266,7 +301,7 @@ class Relay:
         elif key.data == "accept":
           client, _ = self.server.accept()
           client.setblocking(False)
-          self.clients[client] = [b"", bytearray()]
+          self.clients[client] = [b"", Outbox()]
           self.sel.register(client, selectors.EVENT_READ, "client")
         elif key.data == "exit":
           return  # the browser is gone

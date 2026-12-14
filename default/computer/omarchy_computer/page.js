@@ -51,7 +51,8 @@
 
   // Ids are looked up where the field lives, so a label inside a shadow root is found.
   const labelledBy = el => (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
-    .map(id => (el.getRootNode().getElementById?.(id) || document.getElementById(id))?.innerText || "").join(" ")
+    .map(id => (el.getRootNode().getElementById?.(id) || document.getElementById(id)))
+    .map(e => e ? e.innerText || e.textContent : "").join(" ")  // a hidden label still names the field
 
   // A label's words without those of the fields inside it, such as a select's options.
   const labelText = label => [...label.childNodes].map(n => n.nodeType !== 1 ? n.textContent
@@ -218,6 +219,9 @@
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return { offscreen: true, control: describe(el) }
       const hit = at(x, y)
       if (!hit) return { offscreen: true, control: describe(el) }
+      const inner = hit.closest(CONTROLS)
+      if (within(hit, el) && inner && inner !== el && within(inner, el))  // a control of its own inside it
+        return { covered: describe(inner), control: describe(el) }
       if (!within(hit, el)) {
         // Something around it takes the press, as when it ignores the pointer or is clipped: never pressed.
         if (within(el, hit)) return { unpressable: true, control: describe(el) }
@@ -228,9 +232,9 @@
     },
 
     // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
-    mark: n => {
+    mark: (n, role, name) => {
       const el = element(n)
-      if (el) describe(el, true)
+      if (el) el.__omarchySaid = `${role}\n${name}`  // what was matched, so a swap since then is caught
     },
 
     focus: n => {
