@@ -1,6 +1,6 @@
-"""The `omarchy browser` commands: the agent's own Chromium on its workspace, worked over the DevTools
+"""The `omarchy agent browser` commands: the agent's own Chromium on its workspace, worked over the DevTools
 protocol instead of the desktop. Short lines on stdout (JSON with --json), a reason on stderr, and the same
-exit statuses as `omarchy computer`: 0 done, 1 failed, 2 bad arguments, 3 nothing (or several things) matched.
+exit statuses as `omarchy agent computer`: 0 done, 1 failed, 2 bad arguments, 3 nothing (or several things) matched.
 """
 
 import base64
@@ -55,7 +55,7 @@ class Connection:
       return self._dial()
     except OSError:
       if not start:
-        raise ComputerError("The agent's browser is not running: open a page with omarchy browser open <url>")
+        raise ComputerError("The agent's browser is not running: open a page with omarchy agent browser open <url>")
     env = dict(os.environ)
     package = str(Path(__file__).resolve().parent.parent)
     env["PYTHONPATH"] = package + (f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
@@ -617,7 +617,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
 
 
 def _parser(verb: str) -> Parser:
-  p = Parser(prog=f"omarchy browser {verb}")
+  p = Parser(prog=f"omarchy agent browser {verb}")
   if verb == "open":
     p.add_argument("url")
     p.add_argument("--new-tab", action="store_true", help="open it in a new tab instead of the current one")
@@ -706,7 +706,7 @@ def _run(verb: str, a, url: str | None):
       dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
       if dialog:
         raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
-                            "Answer it with omarchy browser dialog accept or dismiss", dialog=dialog)
+                            "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
     if a.new_tab:
       created = conn.call("Target.createTarget", {"url": "about:blank"})["targetId"]
       tab = Tab(conn, next(t for t in pages(conn) if t["targetId"] == created))
@@ -728,7 +728,7 @@ def _run(verb: str, a, url: str | None):
   if verb in ("tab", "close"):
     tabs = pages(conn)
     if a.number is not None and not 1 <= a.number <= len(tabs):
-      raise NotFound(f"There is no tab {a.number}: omarchy browser tabs lists them")
+      raise NotFound(f"There is no tab {a.number}: omarchy agent browser tabs lists them")
     if verb == "tab":
       tab = Tab(conn, tabs[a.number - 1])
       tab.call("Page.bringToFront")
@@ -766,7 +766,7 @@ def _run(verb: str, a, url: str | None):
     return result, a.json
   if dialog:
     raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
-                        "Answer it with omarchy browser dialog accept or dismiss", dialog=dialog)
+                        "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
   if verb == "controls":
     return fresh(tab, all=a.all, find=a.find, role=a.role, limit=a.limit), a.json
   if verb == "read":
@@ -855,18 +855,18 @@ def _changes(c: dict) -> list:
   if "dialog" in c:
     d = c["dialog"]
     return [f"the page opened a {d.get('type', '')} dialog: {_q(d.get('message', ''))}",
-            "answer it with omarchy browser dialog accept or dismiss"]
+            "answer it with omarchy agent browser dialog accept or dismiss"]
   if c.get("navigated") or c.get("new_tab"):
     head = "opened a new tab, now current:" if c.get("new_tab") else "now:"
     return [head] + _listing(c) + ([c["note"]] if c.get("note") else [])
   page = _page_line(c["page"]) if c.get("moved") else f"now {_q(c['page']['title'])}"
   if not c["new"] and not c["gone"]:
-    return [f"{page}: no controls changed in view (text is not compared: omarchy browser read)"]
+    return [f"{page}: no controls changed in view (text is not compared: omarchy agent browser read)"]
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone from view" if c["gone"] else "",
             f"{c['same']} as before"]
   lines = [f"{page}: " + ", ".join(filter(None, counts))] + [control(e) for e in c["new"][:40]]
   if len(c["new"]) > 40:
-    lines.append(f"{len(c['new']) - 40} more: omarchy browser controls")
+    lines.append(f"{len(c['new']) - 40} more: omarchy agent browser controls")
   return lines
 
 
@@ -917,7 +917,7 @@ def render(verb: str, r: dict) -> str:
 
 def main(argv: list) -> int:
   if not argv:
-    print("Usage: omarchy browser <verb> [args]", file=sys.stderr)
+    print("Usage: omarchy agent browser <verb> [args]", file=sys.stderr)
     return 2
   verb, rest = argv[0], argv[1:]
   as_json = "--json" in rest
@@ -938,7 +938,7 @@ def main(argv: list) -> int:
   except KeyboardInterrupt:
     return 130
   except Exception as e:  # still a reason on stderr and status 1, never a traceback
-    print(f"omarchy browser {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
+    print(f"omarchy agent browser {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 1
   return 0
 

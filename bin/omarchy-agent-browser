@@ -17,6 +17,6 @@
 # omarchy:subcommand=screenshot [--full] [--jpeg] [--out file] — Capture the page as it is now, even while hidden
 # omarchy:subcommand=dialog accept|dismiss [--text text] — Answer a dialog the page opened
 # omarchy:subcommand=quit — Close the agent's browser
-# omarchy:examples=omarchy browser open example.com | omarchy browser press 'More information' | omarchy browser press Search --text 'night light' --enter | omarchy browser controls --find price | omarchy browser read | omarchy browser screenshot --full
+# omarchy:examples=omarchy agent browser open example.com | omarchy agent browser press 'More information' | omarchy agent browser press Search --text 'night light' --enter | omarchy agent browser controls --find price | omarchy agent browser read | omarchy agent browser screenshot --full
 
 PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer.browser "$@"

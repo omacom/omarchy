@@ -8,20 +8,20 @@ export OMARCHY_PATH="$ROOT"
 export PATH="$ROOT/bin:$PATH"
 
 TMP_ROOT=$(mktemp -d)
-trap 'omarchy-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
+trap 'omarchy-agent-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
 # A Hyprland of its own: the helper must not read the events or monitors of the desktop running the test.
 export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
 # Bad arguments are refused with status 2, and only open starts a browser.
 status=0
-omarchy-browser key "ctrl+" >/dev/null 2>&1 || status=$?
+omarchy-agent-browser key "ctrl+" >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "an incomplete combo should exit 2, got $status"
 status=0
-omarchy-browser open "two words" >/dev/null 2>&1 || status=$?
+omarchy-agent-browser open "two words" >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "a URL with a space should exit 2, got $status"
 status=0
-omarchy-browser controls >/dev/null 2>"$TMP_ROOT/err" || status=$?
+omarchy-agent-browser controls >/dev/null 2>"$TMP_ROOT/err" || status=$?
 (( status == 1 )) && grep -q "not running" "$TMP_ROOT/err" || fail "controls with no browser should say it is not running"
 
 PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
@@ -222,7 +222,7 @@ browserd.command, browserd.hypr.dispatch = real_command, real_dispatch
 import fcntl
 with open(browserd.home() / "command.lock", "a") as held:
   fcntl.flock(held, fcntl.LOCK_EX)
-  waiting = subprocess.Popen(["omarchy-browser", "tabs"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  waiting = subprocess.Popen(["omarchy-agent-browser", "tabs"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
   time.sleep(0.5)
   assert waiting.poll() is None, "a command should wait while another holds the browser"
 assert waiting.wait(10) == 1, "once free, it runs (and says no browser is running)"
@@ -247,7 +247,7 @@ assert browser.render("press", {"pressed": {"n": 5, "role": "button", "name": "C
 assert "dialog accept or dismiss" in browser.render("press", {"pressed": {"n": 6, "role": "button", "name": "Delete"}, "changes": {"dialog": {"type": "confirm", "message": "Sure?"}}})
 PY
 
-pass "omarchy browser parses, relays and keeps its helper to this user"
+pass "omarchy agent browser parses, relays and keeps its helper to this user"
 
 # With a Chromium installed, the whole path runs against a headless one: the page script lists, presses,
 # fills and refuses as it does on the agent's workspace.
@@ -576,4 +576,4 @@ assert shot["width"] > 0 and os.path.exists(shot["path"])
 run("quit")
 PY
 
-pass "omarchy browser lists, presses, fills and refuses in a headless Chromium"
+pass "omarchy agent browser lists, presses, fills and refuses in a headless Chromium"

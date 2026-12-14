@@ -1,5 +1,5 @@
 // Runs in an isolated world of its own on each page, out of the page's reach: numbers the page's controls,
-// lists them, and finds, aims at and fills them for `omarchy browser`. Numbers live on the elements, so a
+// lists them, and finds, aims at and fills them for `omarchy agent browser`. Numbers live on the elements, so a
 // control keeps its number for as long as the page keeps it, and a new one gets the next.
 (() => {
   if (window.__omarchy) return

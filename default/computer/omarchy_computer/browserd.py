@@ -2,7 +2,7 @@
 
 Hyprland starts it, so the agent workspace's launch rules place it there without taking the person's focus,
 and its pipe runs through two FIFOs in a directory only this user can open. This process holds them, keeps one
-session per tab so a page's numbering lives as long as the page, and relays the protocol to `omarchy browser`
+session per tab so a page's numbering lives as long as the page, and relays the protocol to `omarchy agent browser`
 commands over a socket in the same directory. It exits with the browser."""
 
 import contextlib
