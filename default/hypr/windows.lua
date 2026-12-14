@@ -1,10 +1,6 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Window-Rules/
 
--- Hyprland reports every app as maximized and takes any maximize request as a
--- toggle, so a browser asking to return to "maximized" after leaving fullscreen
--- would maximize a normal window. Suppress it only for the browsers that do
--- this: every other app keeps its own maximize button and header double-click.
-o.window(o.chromium_browsers, { suppress_event = "maximize" })
+o.window(".*", { suppress_event = "maximize" })
 
 -- Fix some dragging issues with XWayland.
 o.window(
