@@ -301,16 +301,16 @@ try {
   }
   const tool = tools.get("omarchy_search");
   assert.ok(tool, "package.json extensions register the omarchy_search tool");
-  const fetchTool = tools.get("omarchy_fetch");
-  assert.ok(fetchTool, "package.json extensions register the omarchy_fetch tool");
+  const fetchTool = tools.get("web_fetch");
+  assert.ok(fetchTool, "package.json extensions keep the web_fetch tool name for existing --tools allowlists");
   assert.ok(
-    !tools.has("web_search") && !tools.has("web_fetch"),
-    "bundled tools leave the generic web_search/web_fetch names free so packages like pi-web-access load without a conflict",
+    !tools.has("web_search"),
+    "bundled search leaves web_search free so packages like pi-web-access load without a conflict",
   );
 
   const theme = { fg: (_c, s) => s, bold: (s) => s };
   assert.match(tool.renderCall({ query: "omarchy", num_results: 3 }, theme).text, /omarchy_search omarchy \(3\)/);
-  assert.match(fetchTool.renderCall({ url: "https://example.test" }, theme).text, /omarchy_fetch https:\/\/example\.test/);
+  assert.match(fetchTool.renderCall({ url: "https://example.test" }, theme).text, /web_fetch https:\/\/example\.test/);
 
   const prevSearx = process.env.SEARXNG_URL;
   try {
