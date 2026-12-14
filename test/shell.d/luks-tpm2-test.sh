@@ -747,7 +747,9 @@ chmod +x "$ans_tmp/answer" "$ans_tmp/plymouth"
 cat >"$ans_tmp/bin/cryptsetup" <<'STUB'
 #!/bin/bash
 if [[ $1 == "luksDump" && ${2:-} == "--dump-json-metadata" ]]; then
-  if [[ ${TEST_NO_TPM_TOKEN:-0} == "1" ]]; then
+  if [[ ${TEST_PLAIN_VOLUME:-0} == "1" ]]; then
+    printf '{"keyslots":{"0":{"type":"luks2"}},"tokens":{}}\n'
+  elif [[ ${TEST_NO_TPM_TOKEN:-0} == "1" ]]; then
     cat <<'DUMP'
 {
   "keyslots":{
@@ -872,7 +874,7 @@ printf '%s\n' "$TEST_RECOVERY_KEY" | PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_AN
 # Non-TPM2 console fallback strips --key-file=- so cryptsetup prompts on TTY with echo disabled.
 ANS_LOG="$ans_tmp/calls-console-plain.log"
 : >"$ANS_LOG"
-PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_ANSWER="$ans_tmp/answer" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/missing-plugin.so" ANS_LOG="$ANS_LOG" \
+PATH="$ans_tmp/bin:$PATH" OMARCHY_SPLASH_ANSWER="$ans_tmp/answer" TEST_PLAIN_VOLUME=1 ANS_LOG="$ANS_LOG" \
   sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root </dev/null >/dev/null 2>&1 || true
 grep -q -- 'open --type luks /dev/nvme0n1p2 root' "$ANS_LOG" || fail "non-TPM2 console fallback strips --key-file=-"
 ! grep -q -- '--key-file=-' "$ANS_LOG" || fail "non-TPM2 console fallback does not forward --key-file=-"
@@ -890,8 +892,8 @@ printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_
 wait "$rpid"
 [[ $(<"$ans_tmp/res-lower") == ".5 0" && $(wc -l <"$ANS_LOG") == 1 ]] ||
   fail "lowercase recovery key bypasses TPM2 and unlocks" "$(cat "$ANS_LOG")"
-grep -q -- "|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$" "$ANS_LOG" ||
-  fail "lowercase recovery key is normalized to uppercase for cryptsetup" "$(cat "$ANS_LOG")"
+grep -q -- '--key-slot=1.*|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$' "$ANS_LOG" ||
+  fail "lowercase recovery key is normalized only for the Omarchy recovery slot" "$(cat "$ANS_LOG")"
 
 ANS_LOG="$ans_tmp/calls-console-rk-lower.log"
 : >"$ANS_LOG"
@@ -1017,6 +1019,15 @@ printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_
 wait "$rpid"
 [[ $(<"$ans_tmp/res-plain-rk") == ".11 0" ]] && grep -q -- "|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$" "$ANS_LOG" ||
   fail "splash mode retries uppercase 24-char recovery key even when drive has no TPM2 token" "$(cat "$ANS_LOG")"
+
+ANS_LOG="$ans_tmp/calls-console-recovery-only.log"
+: >"$ANS_LOG"
+printf 'k7mp-4xnr-9qwt-6vbc-2hjd-8fzy\n' | PATH="$ans_tmp/bin:$PATH" OMARCHY_TPM2_TOKEN_PLUGIN="$ans_tmp/missing-plugin.so" ANS_LOG="$ANS_LOG" TEST_NO_TPM_TOKEN=1 \
+  sh "$ans_tmp/answer" --console cryptsetup open --type luks --key-file=- /dev/nvme0n1p2 root ||
+  fail "console unlocks lowercase recovery key even without a TPM2 token or plugin"
+grep -q -- '--key-slot=1.*|K7MP-4XNR-9QWT-6VBC-2HJD-8FZY$' "$ANS_LOG" ||
+  fail "console recovery without a TPM2 token uses the marked key slot" "$(cat "$ANS_LOG")"
+
 touch "$ans_tmp/dev/tpmrm0"
 pass "mixed bare lowercase passphrases and absent-TPM recovery keys unlock cleanly"
 
