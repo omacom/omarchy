@@ -80,21 +80,41 @@ ShellRoot {
       panel.selectedIndex = 0
       panel.openPasswordPrompt("Cafe")
       panel.passwordText = "hunter"
-      Qt.callLater(opened)
+      waitForPrompt.start()
+    }
+  }
+
+  // A callLater can run before the first frame of the prompt's fade-in.
+  // Wait for the same visible, focused entry a keyboard user starts from.
+  Timer {
+    id: waitForPrompt
+    interval: 25
+    repeat: true
+    property int attempts: 0
+    onTriggered: {
+      var delegate = panel.testNetworkList.itemAtIndex(0)
+      passwordField = findChild(delegate, "testPasswordField")
+      revealButton = findChild(delegate, "testRevealButton")
+      if (passwordField && passwordField.visible && passwordField.activeFocus && revealButton && revealButton.visible) {
+        stop()
+        opened()
+      } else if (++attempts >= 80) {
+        stop()
+        check(false, "the prompt shows both controls and focuses the passphrase")
+        done.start()
+      }
     }
   }
 
   function opened() {
-    var delegate = panel.testNetworkList.itemAtIndex(0)
-    passwordField = findChild(delegate, "testPasswordField")
-    revealButton = findChild(delegate, "testRevealButton")
-    check(passwordField !== null && revealButton !== null, "the password controls are available")
-    if (!passwordField || !revealButton) return done.start()
     check(passwordField._masked, "the passphrase starts masked")
     check(passwordField.text === "hunter", "the passphrase remains entered")
     check(revealButton.tooltipText === "Show password", "the reveal action starts labelled")
     check(revealButton.Accessible.role === Accessible.Button, "the reveal action exposes its button role")
     check(revealButton.Accessible.name === "Show password", "the reveal action exposes its current label")
+    check(revealButton.activeFocusOnTab, "the reveal action participates in Tab navigation")
+    revealButton.forceActiveFocus()
+    check(revealButton.activeFocus, "the reveal action has focus before activation")
     revealButton.Accessible.pressAction()
     Qt.callLater(revealed)
   }
@@ -105,6 +125,7 @@ ShellRoot {
     check(revealButton.tooltipText === "Hide password", "the reveal action describes its next state")
     check(revealButton.Accessible.name === "Hide password", "the accessible label follows the next action")
     check(passwordField.activeFocus, "revealing returns focus to passphrase entry")
+    revealButton.forceActiveFocus()
     revealButton.clicked()
     Qt.callLater(hidden)
   }
