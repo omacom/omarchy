@@ -348,6 +348,7 @@ class VoiceAPIClient:
     self._has_vad = False
     self._has_turn = False
     self.tts_languages = ("en",)
+    self._speech_presets: dict[str, tuple[str, ...]] = {}
     self._energy_vad = EnergyVAD()
 
   @property
@@ -383,6 +384,13 @@ class VoiceAPIClient:
       self._has_turn = bool(models.get("turn"))
     if isinstance(props, dict):
       self.tts_languages = _voice_languages(props.get("tts_languages"))
+      presets = props.get("tts_presets")
+      if isinstance(presets, dict):
+        self._speech_presets = {
+          language_code(code): tuple(voice.strip() for voice in voices if isinstance(voice, str) and voice.strip())
+          for code, voices in presets.items()
+          if language_code(code) and isinstance(voices, list)
+        }
       return props
     return {}
 
@@ -473,6 +481,11 @@ class VoiceAPIClient:
     cleaned = text.strip()
     if not cleaned:
       return b"", 24000
+    code = language_code(language)
+    base_code = code.split("-")[0]
+    presets = self._speech_presets.get(code) or self._speech_presets.get(base_code, ())
+    if base_code not in ("", "en") and language_matches(self.tts_languages, code) and presets:
+      voice = next((preset for preset in presets if preset.casefold() == voice.casefold()), presets[0])
     payload = {"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}
     if language:
       payload["language"] = language

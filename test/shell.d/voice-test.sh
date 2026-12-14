@@ -561,6 +561,7 @@ finally:
 
 # --- VoiceAPIClient keep-alive, auth failure fast-fail, and endpoints ---
 stub_voice_socks = []
+stub_speech_requests = []
 class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
   disable_nagle_algorithm = True
@@ -581,7 +582,10 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     return True
   def do_GET(self):
     if not self._check_auth(): return
-    body = json.dumps({"models": {"stt": ["s"], "tts": ["t"], "vad": ["v"], "turn": ["u"]}}).encode()
+    body = json.dumps({
+      "models": {"stt": ["s"], "tts": ["t"], "vad": ["v"], "turn": ["u"]},
+      "tts_languages": ["da"], "voices": ["woman"], "tts_presets": {"da": ["woman"]},
+    }).encode()
     self.send_response(200)
     self.send_header("Content-Length", str(len(body)))
     self.end_headers()
@@ -597,6 +601,7 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     elif self.path.startswith("/v1/audio/transcriptions"):
       body = json.dumps({"text": f"heard {len(raw)} bytes"}).encode()
     elif self.path.startswith("/v1/audio/speech"):
+      stub_speech_requests.append(json.loads(raw))
       pcm = b"\x01\x02" * 16
       self.send_response(200)
       self.send_header("X-Sample-Rate", "24000")
@@ -636,6 +641,12 @@ try:
   assert cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
   pcm_out, sr_out = cli.synthesize("Hello world")
   assert sr_out == 24000 and len(pcm_out) == 32
+  cli.synthesize("Hej", voice="man", language="da-DK")
+  assert stub_speech_requests[-1]["voice"] == "woman"
+  cli.synthesize("Hello", voice="man", language="en")
+  assert stub_speech_requests[-1]["voice"] == "man"
+  cli.synthesize("Hej", voice="man", language="sv")
+  assert stub_speech_requests[-1]["voice"] == "man"
   # The server drops idle kept-alive connections, as voice-lite does while a
   # slow agent answers: the next request reconnects instead of failing the turn.
   for sock in list(stub_voice_socks):
