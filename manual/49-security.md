@@ -79,7 +79,7 @@ Two more things are locked down that you might expect to be open:
 
 ## Where your software comes from
 
-By default, Omarchy only relies on packages from Arch's own core/extra/multilib repositories (Arch Linux ARM's on ARM machines) and its own Omarchy Package Repository. You can install software from the AUR, but the base install doesn't. Only a few optional installs, like the third-party browsers, pull from the AUR.
+By default, Omarchy only relies on packages from Arch's own core/extra/multilib repositories (Arch Linux ARM's on ARM machines) and its own Omarchy Package Repository. You can install software from the AUR, but neither the base install nor the built-in installers pull from it.
 
 Omarchy's distribution infrastructure (the ISOs, the Omarchy packages, the Arch mirror) is hosted on Cloudflare's CDN, behind its DDoS protection, which keeps it available. Everything is signed, see [signing keys](#signing-keys).
 
