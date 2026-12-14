@@ -21,7 +21,11 @@ if omarchy-hw-intel && omarchy-battery-present; then
     if [[ $cpu_model =~ ^(197|204|213)$ ]]; then
       install_wake_boost=true
     elif [[ $cpu_model == "189" ]]; then
-      if [[ -f /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml ]]; then
+      exec_start=$(systemctl show -p ExecStart --value intel_lpmd.service 2>/dev/null || true)
+      if [[ $exec_start == *" -c"* || $exec_start == *" --config-file"* ]] ||
+        compgen -G "/etc/intel_lpmd/intel_lpmd_config_F6_M189_T*.xml" >/dev/null; then
+        install_wake_boost=true
+      elif [[ -f /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml ]]; then
         lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' /etc/intel_lpmd/intel_lpmd_config_F6_M189.xml 2>/dev/null || true)
         [[ $lnl_mode == "0" || $lnl_mode == "1" ]] && install_wake_boost=true
       else
