@@ -228,7 +228,7 @@ Fallbacks:
 
 ## Shell update indicator
 
-The bar widget `omarchy.system-update` runs:
+The `omarchy.system-update` shell service runs:
 
 ```bash
 omarchy-update-available
@@ -241,18 +241,15 @@ omarchy-update-available
 - otherwise `omarchy`, when installed
 - any repository package, until this user's first `omarchy update` has upgraded the system (the `first-update` done marker). A machine installed from older media needs that first update even when Omarchy's own package is current, so this is how first boot prompts for it instead of a toast.
 
-The dev check fetches the checkout's configured upstream before comparing it
-with `HEAD`. A failed fetch is quiet and falls back to the existing remote-
-tracking state.
+The dev check fetches the checkout's configured upstream before comparing it with `HEAD`. If the fetch fails, the checker still reports updates already known from the remote-tracking ref.
 
 Exit codes:
 
 - `0` — Omarchy updates are available; stdout is the update list.
 - `1` — no Omarchy updates are available; stdout says Omarchy is up to date.
-- `2` — the update check failed; stderr reports the failure and the widget keeps its previous state.
+- `2` — a package update check or dev checkout fetch failed and there are no known updates. The shell keeps its previous indicator state.
 
-The widget runs this check on shell startup and every six hours. Clicking the
-update icon launches `omarchy-update` in a floating terminal.
+The `omarchy.system-update` shell service runs this check once per session on startup, every six hours, and when NetworkManager reaches full connectivity if no check has succeeded yet or six hours have elapsed. Bar widgets on every monitor read that shared state. Clicking the update icon launches `omarchy-update` in a floating terminal.
 
 ## Channels and versions
 
