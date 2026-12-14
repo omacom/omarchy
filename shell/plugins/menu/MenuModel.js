@@ -571,12 +571,12 @@ function searchScore(items, entry, query, options, row) {
 }
 
 function sortSearchRows(rows) {
-  // A direct prefix belongs after exact matches and before deeper prefixes.
-  // Without one, keep the usual frecency crossover between whole words and
-  // prefixes (a frequently used Obsidian can beat OBS Studio for "obs").
-  var directPrefix = rows.some(function(row) { return row.direct && row.tier === 10 })
+  // Separate tiers only when directness would put a prefix ahead of a
+  // deeper exact match. Otherwise let usage rank whole words and prefixes.
+  var separateTiers = rows.some(function(row) { return row.direct && row.tier === 10 })
+    && rows.some(function(row) { return !row.direct && row.tier === 0 })
   function tier(row) {
-    return !directPrefix && row.tier === 10 ? 0 : row.tier
+    return !separateTiers && row.tier === 10 ? 0 : row.tier
   }
 
   rows.sort(function(a, b) {

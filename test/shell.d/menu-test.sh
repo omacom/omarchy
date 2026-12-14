@@ -631,6 +631,8 @@ assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1,
       'a direct CLI match wins over a deeper CLI match in Install')
     assertEqual(firstMatch('root', 'obs', [fuzzyItems['apps.obs'], fuzzyItems['apps.obsidian']]), 'apps.obsidian',
       'frecency still promotes a frequently used app prefix over a whole word')
+    assertEqual(firstMatch('apps', 'obs', [fuzzyItems['apps.obs'], fuzzyItems['apps.obsidian']]), 'apps.obsidian',
+      'opening Apps preserves the same frecency promotion for direct matches')
 
     // Opt-out toggles.
     assert(!menu.matchesQuery(fuzzyItems['apps.firefox'], 'frfx', true, { fuzzy: false }), 'menu opt-out: fuzzy: false rejects frfx')
