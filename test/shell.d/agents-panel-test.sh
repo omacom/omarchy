@@ -33,6 +33,22 @@ assertEqual(signIn.usageNote({providerId: 'grok', usageStatusText: '', limitsSta
 assertEqual(signIn.usageNote({usageStatusText: '', stale: true, authHelpText: 'Endpoint returned 500.'}),
   'Endpoint returned 500.', 'an account whose refresh failed still says why')
 
+// Prepaid credit with a date to lapse says so in the same note, soonest first.
+// Qt's String.arg, which plain node has no equivalent of.
+String.prototype.arg = function (value) { return this.replace(/%\d/, value) }
+const expiry = new Function('Commons', 'nowMs', 'formatMoney', 'formatDuration',
+  panelSource.match(/function expiryText\([^]*?\n  \}/)[0] + '\nreturn expiryText')(
+  { I18n: { t: key => key === 'agents.creditExpires' ? '%1 expires in %2' : 'Balance expires in %1' } },
+  Date.parse('2027-01-01T00:00:00Z'), amount => '$' + amount.toFixed(2), ms => Math.round(ms / 86400000) + 'd')
+assertEqual(expiry({ currency: 'USD', expiring: [
+  { amount: 50, expiresAt: '2027-01-11T00:00:00Z' },
+  { amount: 4.97, expiresAt: '2027-01-03T00:00:00Z' },
+  { amount: 1, expiresAt: '2026-12-01T00:00:00Z' }, { expiresAt: 'soon' }
+] }), '$4.97 expires in 2d\n$50.00 expires in 10d', 'batches list soonest first and lapsed or undated ones are left out')
+assertEqual(expiry({ expiring: [{ expiresAt: '2027-01-06T00:00:00Z' }] }), 'Balance expires in 5d', 'a batch with no amount speaks for the whole balance')
+assertEqual(expiry(null), '', 'no balance, no expiry note')
+delete String.prototype.arg
+
 // Local history alone feeds the summary; a section needs a subscription to show.
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const subscribed = new Function(mainSource.match(/function providerHasSubscription\([^]*?\n  \}/)[0] + '\nreturn providerHasSubscription')()

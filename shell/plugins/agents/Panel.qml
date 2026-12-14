@@ -1468,6 +1468,25 @@ Panel {
     return Commons.I18n.tn("agents.freeResets", count).arg(Commons.I18n.formatNumber(count))
   }
 
+  // When prepaid credit lapses, soonest first: one line per batch the record
+  // names in balance.expiring, said in the note beside the agent's name.
+  function expiryText(balance) {
+    var batches = balance && balance.expiring || []
+    var lines = []
+    for (var i = 0; i < batches.length; i++) {
+      var batch = batches[i] || {}
+      var left = new Date(String(batch.expiresAt || "")).getTime() - nowMs
+      if (!(left > 0)) continue
+      var amount = Number(batch.amount)
+      var text = amount > 0
+        ? Commons.I18n.t("agents.creditExpires").arg(formatMoney(amount, balance.currency)).arg(formatDuration(left))
+        : Commons.I18n.t("agents.balanceExpires").arg(formatDuration(left))
+      lines.push({ left: left, text: text })
+    }
+    lines.sort(function(a, b) { return a.left - b.left })
+    return lines.map(function(line) { return line.text }).join("\n")
+  }
+
   function planLabel(p) {
     var tier = String(p && p.tierLabel || "")
     if (tier === "Prepaid") return Commons.I18n.t("agents.tierPrepaid")
@@ -3904,11 +3923,12 @@ Panel {
   // right. Clicking the name edits it in place: Enter renames, Esc or
   // clicking away leaves it as it was.
   // A mark beside the name when the numbers aren't current, with why and
-  // what to do on hover.
+  // what to do on hover, or when prepaid credit has a date to lapse.
   component UsageNote: Text {
     id: noteMark
     property var record: null
-    readonly property string message: root.usageNote(record)
+    readonly property string message: [root.usageNote(record), root.expiryText(record ? record.balance : null)]
+      .filter(function(part) { return part !== "" }).join("\n")
     visible: message !== ""
     text: "󰋽"
     textFormat: Text.PlainText
