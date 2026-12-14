@@ -270,16 +270,17 @@ pass 'the run gets the session environment back'
 # repositories does, instead of passing for up to date.
 mock=$(mktemp -d)
 printf '#!/bin/bash\nexit 2\n' >"$mock/checkupdates"
-printf '#!/bin/bash\n[[ $1 == -Qem ]] && echo "foreign-pkg 1.0-1"\n' >"$mock/pacman"
+printf '#!/bin/bash\nexit 1\n' >"$mock/pacman"
+printf '#!/bin/bash\n[[ $1 == --pending ]] && echo foreign-pkg\n' >"$mock/omarchy-update-aur-pkgs"
 printf '#!/bin/bash\nexit 1\n' >"$mock/omarchy-pkg-aur-accessible"
-printf '#!/bin/bash\necho "foreign-pkg 1.0-1 -> 1.1-1"\n' >"$mock/yay"
+printf '#!/bin/bash\necho "foreign-pkg 1.0-1 -> 1.1-1"\necho "repo-origin-pkg 2.0-1 -> 2.1-1"\n' >"$mock/yay"
 chmod +x "$mock"/*
 output=$(HOME=$mock OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 [[ $output == "unknown" ]] || fail 'an unreachable AUR is no answer' "$output"
 printf '#!/bin/bash\nexit 0\n' >"$mock/omarchy-pkg-aur-accessible"
 output=$(HOME=$mock OMARCHY_PATH=/usr/share/omarchy PATH="$mock:$PATH" "$ROOT/shell/plugins/update/pending.sh")
 rm -rf "$mock"
-[[ $output == $'aur\tforeign-pkg\t1.0-1\t1.1-1\t' ]] || fail 'an unreachable AUR is no answer' "a reachable AUR lists its updates: $output"
+[[ $output == $'aur\tforeign-pkg\t1.0-1\t1.1-1\t' ]] || fail 'an unreachable AUR is no answer' "a reachable AUR lists the updates the AUR step would make: $output"
 pass 'an unreachable AUR is no answer'
 
 # A development checkout behind its upstream is the update the bar's icon
@@ -287,6 +288,7 @@ pass 'an unreachable AUR is no answer'
 mock=$(mktemp -d)
 printf '#!/bin/bash\nexit 2\n' >"$mock/checkupdates"
 printf '#!/bin/bash\nexit 1\n' >"$mock/pacman"
+printf '#!/bin/bash\nexit 1\n' >"$mock/omarchy-update-aur-pkgs"
 chmod +x "$mock"/*
 git -c init.defaultBranch=main init -q "$mock/upstream"
 commit() { git -C "$1" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m "$2"; }
@@ -306,6 +308,7 @@ pass 'a checkout behind its upstream is listed'
 mock=$(mktemp -d)
 printf '#!/bin/bash\nexit 2\n' >"$mock/checkupdates"
 printf '#!/bin/bash\nexit 1\n' >"$mock/pacman"
+printf '#!/bin/bash\nexit 1\n' >"$mock/omarchy-update-aur-pkgs"
 chmod +x "$mock"/*
 plugins="$mock/home/.config/omarchy/plugins"
 mkdir -p "$plugins/local.notes"
