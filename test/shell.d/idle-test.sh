@@ -310,8 +310,8 @@ def call_ss(connection, method, args):
 def get_version(connection):
   return connection.call_sync(
     "org.freedesktop.ScreenSaver", "/org/omarchy/ScreenSaverInhibit", "org.omarchy.ScreenSaverInhibit",
-    "GetVersion", None, GLib.VariantType("(s)"), 0, 5000, None,
-  ).unpack()[0]
+    "GetVersion", None, GLib.VariantType("(ss)"), 0, 5000, None,
+  ).unpack()
 
 def has_owner(connection, name):
   return connection.call_sync(
@@ -331,7 +331,7 @@ def record_pid(pid):
     with open(pids_path, "w") as handle:
       handle.write("\n".join(str(p) for p in recorded_pids) + "\n")
 
-def wait_for_new_owner(connection, old_pid, expected_version=None):
+def wait_for_new_owner(connection, old_pid, expected_version=None, expected_path=None):
   for _ in range(60):
     try:
       pid = owner_pid(connection, "org.freedesktop.ScreenSaver")
@@ -342,7 +342,8 @@ def wait_for_new_owner(connection, old_pid, expected_version=None):
       if expected_version is None:
         return pid
       try:
-        if get_version(connection) == expected_version:
+        version, path = get_version(connection)
+        if version == expected_version and (expected_path is None or path == expected_path):
           return pid
       except GLib.Error:
         pass
@@ -362,18 +363,79 @@ with open(script, "r", encoding="utf-8") as handle:
   original_source = handle.read()
 
 bus = client()
+real_script = os.path.realpath(script)
+
+# 0. Same-path version mismatch triggers GetVersion -> Retire() without relying
+# on Gio.FileMonitor events.
+stub = client()
+stub_iface = Gio.DBusNodeInfo.new_for_xml("""
+<node>
+  <interface name="org.omarchy.ScreenSaverInhibit">
+    <method name="GetInhibitors">
+      <arg name="payload" type="s" direction="out"/>
+    </method>
+    <method name="GetVersion">
+      <arg name="version" type="s" direction="out"/>
+      <arg name="path" type="s" direction="out"/>
+    </method>
+    <method name="Retire"/>
+    <signal name="Changed">
+      <arg name="payload" type="s"/>
+    </signal>
+    <signal name="Retiring"/>
+  </interface>
+</node>
+""").interfaces[0]
+stub_retired = False
+
+def on_stub_call(conn, sender, path, interface, method, params, invocation):
+  global stub_retired
+  if method == "GetInhibitors":
+    invocation.return_value(GLib.Variant("(s)", (json.dumps({"inhibitors": [{"app": "vlc", "reason": "Playing video"}]}),)))
+  elif method == "GetVersion":
+    invocation.return_value(GLib.Variant("(ss)", ("stale-version", real_script)))
+  elif method == "Retire":
+    stub_retired = True
+    invocation.return_value(None)
+    conn.emit_signal(None, "/org/omarchy/ScreenSaverInhibit", "org.omarchy.ScreenSaverInhibit", "Retiring", None)
+    conn.call_sync(
+      "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName",
+      GLib.Variant("(s)", ("org.freedesktop.ScreenSaver",)), None, 0, 5000, None,
+    )
+
+stub_reg = stub.register_object("/org/omarchy/ScreenSaverInhibit", stub_iface, on_stub_call)
+stub.call_sync(
+  "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+  GLib.Variant("(su)", ("org.freedesktop.ScreenSaver", 0)), None, 0, 5000, None,
+)
+
+bridge1 = spawn_bridge()
+ctx = GLib.MainContext.default()
+deadline = time.monotonic() + 5.0
+bridge1_events = []
+while time.monotonic() < deadline and not (stub_retired and len(bridge1_events) >= 2):
+  while ctx.iteration(False):
+    pass
+  if select.select([bridge1.stdout], [], [], 0.02)[0]:
+    line = bridge1.stdout.readline()
+    if not line:
+      sys.exit("bridge closed stdout during same-path Retire() test")
+    bridge1_events.append([i["app"] for i in json.loads(line)["inhibitors"]])
+
+assert stub_retired, "same-path version mismatch must invoke Retire()"
+assert bridge1_events == [["vlc"], []], f"unexpected bridge events during Retire() takeover: {bridge1_events}"
+stub.unregister_object(stub_reg)
+stub.close_sync(None)
 
 # 1. Forward update while idle: detached holder retires immediately and the
 # replacement daemon takes over with the updated script version.
-bridge1 = spawn_bridge()
-assert read_apps(bridge1) == []
-pid1 = owner_pid(bus, "org.freedesktop.ScreenSaver")
+pid1 = wait_for_new_owner(bus, os.getpid(), file_digest(script), real_script)
 record_pid(pid1)
-assert get_version(bus) == file_digest(script)
+assert get_version(bus) == (file_digest(script), real_script)
 
 atomic_write(script, original_source + "\n# update-v2\n")
 v2_digest = file_digest(script)
-pid2 = wait_for_new_owner(bus, pid1, v2_digest)
+pid2 = wait_for_new_owner(bus, pid1, v2_digest, real_script)
 record_pid(pid2)
 wait_pid_gone(pid1)
 
@@ -397,35 +459,13 @@ assert owner_pid(bus, "org.freedesktop.ScreenSaver") == pid2, "retiring daemon s
 # Releasing the last inhibit triggers deferred retirement and immediate takeover.
 call_ss(bus, "UnInhibit", GLib.Variant("(u)", (cookie,)))
 assert read_apps(bridge2) == []
-pid3 = wait_for_new_owner(bus, pid2, v3_digest)
+pid3 = wait_for_new_owner(bus, pid2, v3_digest, real_script)
 record_pid(pid3)
 wait_pid_gone(pid2)
 
 (cookie2,) = call_ss(bus, "Inhibit", GLib.Variant("(ss)", ("mpv", "Playing video"))).unpack()
 assert cookie2 != 0
 assert read_apps(bridge2) == ["mpv"], "replacement daemon handles new inhibits"
-
-# 2b. Version-mismatch Retire() from a bridge at a different path (exercises
-# GetVersion + Retire without relying on file-monitor events on the old path).
-alt_script = f"{script}.v4"
-atomic_write(alt_script, original_source + "\n# update-v4\n")
-v4_digest = file_digest(alt_script)
-bridge2.stdin.close()
-assert bridge2.wait(5) == 0
-bridge3 = spawn_bridge(alt_script)
-assert read_apps(bridge3) == ["mpv"], "new-path bridge recovers active inhibit before retiring"
-time.sleep(0.25)
-assert owner_pid(bus, "org.freedesktop.ScreenSaver") == pid3, "Retire() defers exit while inhibit is active"
-call_ss(bus, "UnInhibit", GLib.Variant("(u)", (cookie2,)))
-assert read_apps(bridge3) == []
-pid4 = wait_for_new_owner(bus, pid3, v4_digest)
-record_pid(pid4)
-wait_pid_gone(pid3)
-
-# Re-establish active inhibit on alt_script daemon before testing rollback.
-(cookie_rb,) = call_ss(bus, "Inhibit", GLib.Variant("(ss)", ("mpv", "Playing video"))).unpack()
-assert cookie_rb != 0
-assert read_apps(bridge3) == ["mpv"]
 
 # 3. Live rollback to a pre-daemon direct-owning helper (even while an inhibit
 # is held): detached holder exits cleanly so the restored helper owns ScreenSaver.
@@ -473,14 +513,14 @@ GLibUnix.fd_add_full(GLib.PRIORITY_DEFAULT, sys.stdin.fileno(), GLib.IOCondition
 print(json.dumps({"inhibitors": []}), flush=True)
 loop.run()
 """
-atomic_write(alt_script, pre_daemon_helper)
-bridge3.stdin.close()
-assert bridge3.wait(5) == 0
+atomic_write(script, pre_daemon_helper)
+bridge2.stdin.close()
+assert bridge2.wait(5) == 0
 
-restored = spawn_bridge(alt_script)
+restored = spawn_bridge(script)
 assert read_apps(restored) == []
-wait_pid_gone(pid4)
-restored_pid = wait_for_new_owner(bus, pid4)
+wait_pid_gone(pid3)
+restored_pid = wait_for_new_owner(bus, pid3)
 assert restored_pid == restored.pid, f"expected restored helper pid {restored.pid} to own ScreenSaver, got {restored_pid}"
 
 (cookie3,) = call_ss(bus, "Inhibit", GLib.Variant("(ss)", ("firefox", "Playing video"))).unpack()
@@ -499,6 +539,143 @@ PY
     wait_pid_gone "$pid" || fail "screensaver daemon exits after lifecycle test" "daemon pid $pid still running"
   done <"$lifecycle_pids_file"
   pass "screensaver helper replaces detached daemon cleanly on updates and live rollbacks"
+
+  coexist_pids_file="$test_tmp/coexist-daemon.pids"
+  coexist_script_a="$test_tmp/screensaver-desktop.py"
+  coexist_script_b="$test_tmp/screensaver-scratch.py"
+  cp "$ROOT/shell/plugins/services/idle/screensaver.py" "$coexist_script_a"
+  cp "$ROOT/shell/plugins/services/idle/screensaver.py" "$coexist_script_b"
+  printf '\n# desktop-copy\n' >>"$coexist_script_a"
+  printf '\n# scratch-copy\n' >>"$coexist_script_b"
+  if ! output=$(timeout 25 dbus-run-session -- /usr/bin/python3 - "$coexist_script_a" "$coexist_script_b" "$coexist_pids_file" 2>&1 <<'PY'
+import hashlib, json, os, select, subprocess, sys, time
+from gi.repository import Gio, GLib
+
+script_a, script_b, pids_path = sys.argv[1], sys.argv[2], sys.argv[3]
+
+def file_digest(path):
+  with open(path, "rb") as handle:
+    return hashlib.sha256(handle.read()).hexdigest()
+
+def spawn_bridge(path):
+  return subprocess.Popen(["/usr/bin/python3", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+def read_apps(proc):
+  if not select.select([proc.stdout], [], [], 5)[0]:
+    sys.exit("helper published nothing")
+  line = proc.stdout.readline()
+  if not line:
+    sys.exit("helper closed stdout unexpectedly")
+  return [i["app"] for i in json.loads(line)["inhibitors"]]
+
+def client():
+  address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)
+  flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
+  return Gio.DBusConnection.new_for_address_sync(address, flags, None, None)
+
+def owner_pid(connection, name):
+  return connection.call_sync(
+    "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+    GLib.Variant("(s)", (name,)), None, 0, 5000, None,
+  ).unpack()[0]
+
+def get_version(connection):
+  return connection.call_sync(
+    "org.freedesktop.ScreenSaver", "/org/omarchy/ScreenSaverInhibit", "org.omarchy.ScreenSaverInhibit",
+    "GetVersion", None, GLib.VariantType("(ss)"), 0, 5000, None,
+  ).unpack()
+
+def call_ss(connection, method, args):
+  return connection.call_sync(
+    "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver",
+    method, args, None, 0, 5000, None,
+  )
+
+def pump(seconds):
+  ctx = GLib.MainContext.default()
+  deadline = time.monotonic() + seconds
+  while time.monotonic() < deadline:
+    while ctx.iteration(False):
+      pass
+    time.sleep(0.01)
+  while ctx.iteration(False):
+    pass
+
+real_a, real_b = os.path.realpath(script_a), os.path.realpath(script_b)
+digest_a, digest_b = file_digest(script_a), file_digest(script_b)
+assert real_a != real_b and digest_a != digest_b
+
+bus = client()
+bridge_a = spawn_bridge(script_a)
+assert read_apps(bridge_a) == []
+pid_a = owner_pid(bus, "org.freedesktop.ScreenSaver")
+with open(pids_path, "w") as handle:
+  handle.write(f"{pid_a}\n")
+assert get_version(bus) == (digest_a, real_a)
+
+owner_changes = []
+retiring_signals = []
+bus.signal_subscribe(
+  "org.freedesktop.DBus",
+  "org.freedesktop.DBus",
+  "NameOwnerChanged",
+  "/org/freedesktop/DBus",
+  "org.freedesktop.ScreenSaver",
+  Gio.DBusSignalFlags.NONE,
+  lambda conn, sender, path, iface, sig, params: owner_changes.append(params.unpack()),
+)
+bus.signal_subscribe(
+  None,
+  "org.omarchy.ScreenSaverInhibit",
+  "Retiring",
+  "/org/omarchy/ScreenSaverInhibit",
+  None,
+  Gio.DBusSignalFlags.NONE,
+  lambda conn, sender, path, iface, sig, params: retiring_signals.append(sender),
+)
+
+# Start a second bridge from a different path with different file contents while
+# no inhibits are active: it must share the running holder with zero Retire() or
+# respawn ping-pong.
+bridge_b = spawn_bridge(script_b)
+assert read_apps(bridge_b) == []
+pump(0.6)
+assert owner_changes == [], f"unexpected ScreenSaver owner churn: {owner_changes}"
+assert retiring_signals == [], f"unexpected Retiring signals: {retiring_signals}"
+assert owner_pid(bus, "org.freedesktop.ScreenSaver") == pid_a, "holder PID must stay unchanged across different-path bridges"
+assert get_version(bus) == (digest_a, real_a)
+assert bridge_a.poll() is None and bridge_b.poll() is None
+
+# Both bridges receive inhibit and uninhibit updates cleanly from the shared holder.
+(cookie,) = call_ss(bus, "Inhibit", GLib.Variant("(ss)", ("chromium", "Video Wake Lock"))).unpack()
+assert cookie != 0
+assert read_apps(bridge_a) == ["chromium"]
+assert read_apps(bridge_b) == ["chromium"]
+
+call_ss(bus, "UnInhibit", GLib.Variant("(u)", (cookie,)))
+assert read_apps(bridge_a) == []
+assert read_apps(bridge_b) == []
+
+pump(0.4)
+assert owner_changes == [], f"unexpected ScreenSaver owner churn after uninhibit: {owner_changes}"
+assert retiring_signals == [], f"unexpected Retiring signals after uninhibit: {retiring_signals}"
+assert owner_pid(bus, "org.freedesktop.ScreenSaver") == pid_a
+assert bridge_a.poll() is None and bridge_b.poll() is None
+
+bridge_b.stdin.close()
+assert bridge_b.wait(5) == 0
+bridge_a.stdin.close()
+assert bridge_a.wait(5) == 0
+bus.close_sync(None)
+PY
+  ); then
+    fail "screensaver helper shares existing daemon across bridges from different paths without ping-pong" "$output"
+  fi
+  while IFS= read -r pid; do
+    [[ -n $pid ]] || continue
+    wait_pid_gone "$pid" || fail "screensaver daemon exits after multi-path coexist test" "daemon pid $pid still running"
+  done <"$coexist_pids_file"
+  pass "screensaver helper shares existing daemon across bridges from different paths without ping-pong"
 fi
 
 no_bus_status=0

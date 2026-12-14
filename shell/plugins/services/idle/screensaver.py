@@ -16,9 +16,9 @@
 #   over org.omarchy.ScreenSaverInhibit until the session bus closes or the
 #   helper script on disk is updated or rolled back.
 # - default (bridge): the shell's child process. It ensures the session holder
-#   is running, asks an outdated holder to retire once idle, streams one JSON
-#   line per change to stdout, and exits when the shell closes stdin without
-#   dropping the holder's cookies.
+#   is running, asks an outdated holder at the same path to retire once idle,
+#   streams one JSON line per change to stdout, and exits when the shell closes
+#   stdin without dropping the holder's cookies.
 
 import hashlib
 import json
@@ -53,7 +53,7 @@ NO_SESSION_BUS_EXIT = 78
 DAEMON_START_TIMEOUT_MS = 5000
 DAEMON_RESPAWN_COOLDOWN_S = 5.0
 SCRIPT_CHANGE_DEBOUNCE_MS = 150
-SCRIPT_PATH = os.path.abspath(__file__)
+SCRIPT_PATH = os.path.realpath(__file__)
 EMPTY_PAYLOAD = json.dumps({"inhibitors": []})
 
 INTERFACE = Gio.DBusNodeInfo.new_for_xml("""
@@ -79,6 +79,7 @@ STATE_INTERFACE = Gio.DBusNodeInfo.new_for_xml("""
     </method>
     <method name="GetVersion">
       <arg name="version" type="s" direction="out"/>
+      <arg name="path" type="s" direction="out"/>
     </method>
     <method name="Retire"/>
     <signal name="Changed">
@@ -255,7 +256,7 @@ def run_daemon():
     if method == "GetInhibitors":
       invocation.return_value(GLib.Variant("(s)", (payload_json(),)))
     elif method == "GetVersion":
-      invocation.return_value(GLib.Variant("(s)", (daemon_version,)))
+      invocation.return_value(GLib.Variant("(ss)", (daemon_version, SCRIPT_PATH)))
     elif method == "Retire":
       retire_pending = True
       invocation.return_value(None)
@@ -433,7 +434,12 @@ def run_bridge():
       reply = conn.call_finish(result)
     except GLib.Error:
       return
-    (daemon_version,) = reply.unpack()
+    daemon_version, daemon_path = reply.unpack()
+    # Only retire a holder launched from this same script path (an in-place
+    # update or rollback). A bridge from another checkout shares the running
+    # session holder instead of ping-ponging replacements.
+    if daemon_path != SCRIPT_PATH:
+      return
     disk_version, supports_daemon = read_script_state(SCRIPT_PATH)
     if not supports_daemon or (disk_version is not None and daemon_version != disk_version):
       planned_retire = True
@@ -474,7 +480,7 @@ def run_bridge():
       STATE_INTERFACE_NAME,
       "GetVersion",
       None,
-      GLib.VariantType("(s)"),
+      GLib.VariantType("(ss)"),
       Gio.DBusCallFlags.NONE,
       5000,
       None,
