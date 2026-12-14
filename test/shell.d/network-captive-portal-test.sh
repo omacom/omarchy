@@ -64,15 +64,19 @@ pass "NetworkManager probes the URL the panel opens"
 [[ $(sed -n 's/^response=\(.*\)$/[\1]/p' "$nm_conf") == "[]" ]] || fail "NetworkManager expects the endpoint's empty 204"
 pass "NetworkManager expects the endpoint's empty 204"
 
-# omarchy-network-status --verbose emits portal_iface when a connected Wi-Fi or
-# Ethernet link reports portal connectivity, even when another link is limited
-# or no IPv4 default route exists.
+# omarchy-network-status --verbose emits portal_iface only when the active
+# default-route Wi-Fi or Ethernet link reports portal connectivity (so Sign in
+# opens on a route that can actually reach the portal).
 status_stage=$(mktemp -d)
 trap 'rm -rf "$status_stage"' EXIT
 mkdir -p "$status_stage/bin"
 cat >"$status_stage/bin/ip" <<'SH'
 #!/bin/bash
-printf '%s\n' "${TEST_IP_ROUTE:-}"
+if [[ $1 == "-6" ]]; then
+  printf '%s\n' "${TEST_IP6_ROUTE:-}"
+else
+  printf '%s\n' "${TEST_IP_ROUTE:-}"
+fi
 SH
 cat >"$status_stage/bin/ping" <<'SH'
 #!/bin/bash
@@ -89,21 +93,29 @@ SH
 chmod +x "$status_stage/bin/ip" "$status_stage/bin/ping" "$status_stage/bin/nmcli"
 
 out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='[{"dev":"eth1","gateway":"192.168.77.1","prefsrc":"192.168.77.10"}]' \
+  TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\neth1:ethernet:connected:portal:none' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'portal_iface\teth1' <<<"$out" || fail "omarchy-network-status emits portal_iface when the default-route link reports portal" "$out"
+pass "omarchy-network-status emits portal_iface when the default-route link reports portal"
+
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
   TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\neth1:ethernet:connected:portal:none' \
   "$ROOT/bin/omarchy-network-status" --verbose)
-grep -qx $'portal_iface\teth1' <<<"$out" || fail "omarchy-network-status emits portal_iface on a multi-NIC portal" "$out"
-pass "omarchy-network-status emits portal_iface when a second link reports portal"
+! grep -q '^portal_iface' <<<"$out" || fail "omarchy-network-status ignores portal on a non-default-route link" "$out"
+pass "omarchy-network-status ignores portal on a non-default-route link"
 
 out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   TEST_IP_ROUTE='' \
+  TEST_IP6_ROUTE='[{"dev":"wlan0","gateway":"fe80::1"}]' \
   TEST_NMCLI_STATUS=$'wlan0:wifi:connected:none:portal' \
   "$ROOT/bin/omarchy-network-status" --verbose)
-grep -qx $'portal_iface\twlan0' <<<"$out" || fail "omarchy-network-status emits portal_iface for IPv6-only portals without an IPv4 route" "$out"
-pass "omarchy-network-status emits portal_iface for IPv6-only portals"
+grep -qx $'portal_iface\twlan0' <<<"$out" || fail "omarchy-network-status emits portal_iface for an IPv6-only default-route portal" "$out"
+pass "omarchy-network-status emits portal_iface for an IPv6-only default-route portal"
 
 out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
-  TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
+  TEST_IP_ROUTE='[{"dev":"wg0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
   TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\nwg0:wireguard:connected:portal:none' \
   "$ROOT/bin/omarchy-network-status" --verbose)
 ! grep -q '^portal_iface' <<<"$out" || fail "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states" "$out"

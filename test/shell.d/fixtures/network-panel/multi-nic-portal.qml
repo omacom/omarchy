@@ -45,13 +45,17 @@ ShellRoot {
     function onHasCaptivePortalChanged() {
       if (test.sawPortal || !panel.hasCaptivePortal) return
       test.sawPortal = true
-      test.check(panel.connectivity === "portal" && panel.restricted, "per-link portal promotes Limited global state")
-      test.check(panel.testButton.visible && panel.testBarButton.active, "multi-NIC portal shows sign-in button and active bar state")
-      test.check(panel.testMeta.text === "" && !panel.testMeta.visible, "multi-NIC portal hides limited outage text")
-      panel.openCaptivePortal()
-      NetworkMock.connectivity = NetworkConnectivity.Full
-      Qt.callLater(afterFull)
+      Qt.callLater(portalVisibleChecks)
     }
+  }
+
+  function portalVisibleChecks() {
+    check(panel.connectivity === "portal" && panel.restricted, "per-link portal promotes Limited global state")
+    check(panel.testButton.visible && panel.testBarButton.active, "multi-NIC portal shows sign-in button and active bar state")
+    check(panel.testMeta.text === "" && !panel.testMeta.visible, "multi-NIC portal hides limited outage text")
+    panel.openCaptivePortal()
+    NetworkMock.connectivity = NetworkConnectivity.Full
+    Qt.callLater(afterFull)
   }
 
   function afterFull() {
@@ -76,7 +80,7 @@ ShellRoot {
       test.check(panel.testEnsureContent() !== null, "panel content builds on demand")
       test.check(!panel.hasCaptivePortal && panel.connectivity === "full", "Full global connectivity ignores portal_iface")
       NetworkMock.connectivity = NetworkConnectivity.Limited
-      panel.open()
+      panel.refresh()
     }
   }
 

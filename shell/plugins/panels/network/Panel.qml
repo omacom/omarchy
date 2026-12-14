@@ -558,12 +558,25 @@ Panel {
   property string portalIface: ""
   property int detailsGeneration: 0
   property int detailsRequest: -1
+  readonly property string connectedLinksKey: {
+    var devices = networkDevices || []
+    var names = []
+    for (var i = 0; i < devices.length; i++) {
+      var device = devices[i]
+      if (device && device.connected && device.name) names.push(device.name)
+    }
+    return names.sort().join(",")
+  }
   onNativeLimitedChanged: if (!nativeLimited) limitedSettled = false
   onNativeFullChanged: if (nativeFull) resetPortalIface()
+  onConnectedLinksKeyChanged: resetPortalIface()
 
   function resetPortalIface() {
-    portalIface = ""
     detailsGeneration++
+    var gen = detailsGeneration
+    Qt.callLater(function() {
+      if (detailsGeneration === gen && portalIface !== "") portalIface = ""
+    })
   }
 
   function startDetailsRead() {
