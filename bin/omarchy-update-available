@@ -5,11 +5,14 @@
 set -euo pipefail
 
 updates=()
+check_failed=0
 
 if [[ $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
   upstream=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
   if [[ -n $upstream ]]; then
-    GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet 2>/dev/null || true
+    if ! GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet 2>/dev/null; then
+      check_failed=1
+    fi
 
     behind=$(git -C "$OMARCHY_PATH" rev-list --count "HEAD..$upstream" 2>/dev/null || echo 0)
     if (( behind > 0 )); then
@@ -34,7 +37,6 @@ if ! omarchy-done check first-update; then
   first_update_done=0
 fi
 
-check_failed=0
 if (( ! first_update_done )) || [[ -n $package ]]; then
   check_status=0
   check_output=$(checkupdates --nocolor 2>/dev/null) || check_status=$?

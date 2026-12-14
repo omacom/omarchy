@@ -177,6 +177,7 @@ When to add a test. A test earns its place only by catching a regression nothing
 - A test must fail without your change. Revert the fix, or reason it through, and check that the test goes red for the reason the change exists. One that stays green guards nothing.
 - Don't test your own stub. If a fake binary or fixture the test writes provides the behaviour under test, nothing real is tested.
 - No change-detectors: snapshots of large output, file lists, or exact counts that break whenever someone adds an unrelated entry.
+- Never hardcode translated strings from `default/i18n/` in tests; read expected localized text from the catalog so automated translation syncs never break CI.
 - Extend the area's existing test file (`git grep` the command or function under `test/`) rather than adding a new `*-test.sh`, and follow its style.
 - Keep tests in proportion to the change. A few lines of change rarely justify more than a few lines of test, and usually none.
 - No test for a migration. It runs once and is frozen once it ships; test logic it needs by moving that logic into a `bin/` command.
