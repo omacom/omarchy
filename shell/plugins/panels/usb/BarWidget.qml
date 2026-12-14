@@ -10,8 +10,8 @@ import qs.Ui
 BarWidget {
   id: root
   moduleName: "omarchy.usb"
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.occupied ? button.implicitWidth : 0
+  implicitHeight: root.occupied ? button.implicitHeight : 0
 
   // Removable disks as {device, size, model} objects; refreshed on udev
   // block events, never on a timer.
@@ -21,6 +21,11 @@ BarWidget {
   property string writingTo: ""
   property string writeTarget: ""
   property string statusText: ""
+
+  // The widget only takes bar space when it has something to show: a
+  // removable drive, or a write in progress.
+  readonly property bool occupied: root.drives.length > 0 || root.writingTo !== ""
+  onOccupiedChanged: if (!occupied) root.popupOpen = false
 
   readonly property string helperPath: {
     var url = Qt.resolvedUrl("usb-write.sh").toString()
@@ -163,11 +168,11 @@ BarWidget {
   WidgetButton {
     id: button
     anchors.fill: parent
+    visible: root.occupied
     bar: root.bar
     text: "\u{F0553}"
-    dimmed: root.drives.length === 0 && root.writingTo === ""
     tooltipText: Commons.I18n.t("usb.tooltip")
-    active: root.writingTo !== "" || root.drives.length > 0
+    active: root.writingTo !== ""
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) return
       root.popupOpen = !root.popupOpen
