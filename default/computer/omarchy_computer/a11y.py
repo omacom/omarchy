@@ -517,6 +517,78 @@ def chromium(window: dict) -> bool:
   return any(word in program or word in (window.get("class") or "").lower() for word in CHROMIUMS)
 
 
+def _action_names(node) -> list:
+  Atspi = atspi()
+  return [(_safe(lambda: Atspi.Action.get_action_name(node, i)) or "").lower()
+          for i in range(_safe(lambda: Atspi.Action.get_n_actions(node), 0) or 0)]
+
+
+def _focus_node(node, interfaces: set | None = None, names: list | None = None) -> bool:
+  """Give a control internal keyboard focus inside its window, without activating the window or touching
+  the compositor's focus. Qt Quick drops keys sent to a hidden window until a control holds focus there."""
+  Atspi = atspi()
+  ifaces = _interfaces(node) if interfaces is None else interfaces
+  if names is None and "Action" in ifaces:
+    names = _action_names(node)
+  if names and "set focus" in names and _safe(lambda: Atspi.Action.do_action(node, names.index("set focus")), False):
+    return True
+  if "Component" in ifaces and _safe(lambda: Atspi.Component.grab_focus(node), False):
+    return True
+  return False
+
+
+def focus_for_keys(window: dict, typing: bool = False) -> None:
+  """Ensure a hidden Qt window on the agent's workspace has an active-focus control before keys go to it.
+  Qt Quick leaves activeFocusItem empty while the window has not been activated, so keys sent via Hyprland
+  without activating it are dropped unless a control holds focus internally."""
+  pid = window.get("pid")
+  if not pid:
+    return
+  try:
+    app = _app_for(pid, 0)
+    if app is None and ensure_enabled():
+      app = _app_for(pid, 1.5)
+  except ComputerError:
+    return
+  if app is None or (_safe(app.get_toolkit_name, "") or "") != "Qt":
+    return
+  try:
+    target = Target(window)
+  except ComputerError:
+    return
+  Atspi = atspi()
+  editable = []
+  for path, node, role in target.walk():
+    if not path:
+      continue
+    states = _safe(node.get_state_set)
+    if states is None:
+      continue
+    if states.contains(Atspi.StateType.FOCUSED):
+      return
+    if (states.contains(Atspi.StateType.FOCUSABLE)
+        and states.contains(Atspi.StateType.ENABLED)
+        and (states.contains(Atspi.StateType.EDITABLE) or "EditableText" in _interfaces(node))):
+      editable.append((node, role))
+  if not target.complete:
+    return
+  if len(editable) == 1:
+    node, role = editable[0]
+    if not _secret(node, role) and _focus_node(node):
+      deadline = time.monotonic() + 0.3
+      while time.monotonic() < deadline:
+        states = _safe(_fresh(node).get_state_set)
+        if states is not None and states.contains(Atspi.StateType.FOCUSED):
+          return
+        time.sleep(0.02)
+    return
+  if typing and len(editable) > 1 and all("set focus" in _action_names(n) for n, _ in editable):
+    raise ComputerError(
+      f"{window['class']} has {len(editable)} editable fields and none is focused on the hidden agent workspace: "
+      "press one first, or fill it with press --text"
+    )
+
+
 def _from_ref(n: int, only: str | None = None):
   """Control n of the last listing shown. With only (a window address), control n of that window's own
   listing, or None when it has none, read from the same copy of the file the press then follows."""
@@ -633,6 +705,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
                         "when the person looks. Press the form's submit button instead"}
+      if not target.window.get("visible") and "focused" not in filled.get("states", []):
+        _focus_node(node, interfaces)
       def still_focused():
         states = _safe(_fresh(node).get_state_set)
         if states is None or not states.contains(Atspi.StateType.FOCUSED):
@@ -657,10 +731,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   if node_role in POSITIONAL:
     raise Usage(f'"{before["name"]}" is a {node_role}: pressing it would set it to wherever its center is; '
                 "focus it and use key Left, Right, Up or Down")
-  names = []
-  if "Action" in interfaces:
-    names = [(_safe(lambda: Atspi.Action.get_action_name(node, i)) or "").lower()
-             for i in range(_safe(lambda: Atspi.Action.get_n_actions(node), 0) or 0)]
+  names = _action_names(node) if "Action" in interfaces else []
   # An item's "activate" is a double-click, not a selection (GTK's row-activated): select it, or click it
   # as a person would.
   item = node_role in SELECTABLE and not {"click", "press"} & set(names)
@@ -671,6 +742,12 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       time.sleep(0.05)
       return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
               "_acted_on": target.window}
+
+  editable = "EditableText" in interfaces or "editable" in before.get("states", [])
+  if editable and _focus_node(node, interfaces, names):
+    time.sleep(0.05)
+    return {"pressed": _after(target, node, node_role, before), "via": "focus",
+            "_acted_on": target.window}
 
   _pointer_click(target, before, "is selected by a click" if item else "has no press action")
   time.sleep(0.05)

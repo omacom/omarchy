@@ -208,6 +208,7 @@ def _act(verb: str, a):
       if a11y.chromium(window):
         raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
                             "Chromium does not take keys: press its controls, or ask the person to show the workspace")
+      a11y.focus_for_keys(window, typing=bool(text))
     result = keyboard.send_to(window, combos, text)
   else:
     result = keyboard.send(combos, text, window)

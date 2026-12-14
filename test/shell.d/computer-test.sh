@@ -811,6 +811,72 @@ except ComputerError as e:
   assert "nothing was clicked" in str(e)
 hypr.covering, hypr.focus, a11y.pointer.click = real_covering, real_focus, real_click
 
+# Hidden Qt Quick windows have no activeFocusItem until a control holds focus internally: focus_for_keys
+# focuses a sole non-secret editable field, leaves existing focus alone, refuses ambiguous multi-field
+# typing, and press on an editable field uses its Set Focus action instead of failing to click.
+class QtField(Tree):
+  def __init__(self, name="", role="text", focused=False, actions=("Set Focus",)):
+    super().__init__(role, name, text="")
+    self.focused, self.actions = focused, list(actions)
+  def get_interfaces(self):
+    return ["Text", "EditableText", "Action", "Component"]
+  def get_state_set(self):
+    held = (St.SHOWING, St.ENABLED, St.SENSITIVE, St.FOCUSABLE, St.EDITABLE) + ((St.FOCUSED,) if self.focused else ())
+    return type("States", (), {"contains": lambda _, s: s in held})()
+  def clear_cache(self): pass
+
+class FakeQtAtspi:
+  StateType = St
+  class Action:
+    get_n_actions = staticmethod(lambda node: len(getattr(node, "actions", [])))
+    get_action_name = staticmethod(lambda node, i: node.actions[i])
+    @staticmethod
+    def do_action(node, i):
+      if node.actions[i].lower() == "set focus":
+        node.focused = True
+        return True
+      return False
+  class Text:
+    get_character_count = staticmethod(lambda node: len(node.text or ""))
+    get_text = staticmethod(lambda node, start, end: (node.text or "")[start:end])
+
+real_atspi_, real_app_for_, real_target_, real_find_ = a11y._atspi, a11y._app_for, a11y.Target, hypr.find
+a11y._atspi = FakeQtAtspi
+a11y._app_for = lambda pid, wait: type("App", (), {"get_toolkit_name": lambda self: "Qt"})()
+qt_win = win("0xqt", workspace="special:agent", visible=False, pid=1, **{"class": "omawrite"})
+hypr.find = lambda q, *rest: qt_win
+
+sole = QtField("")
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Write", sole)))
+a11y.focus_for_keys(qt_win, typing=True)
+assert sole.focused, "sole editable field in hidden Qt window should take focus before keys"
+
+first, second = QtField("First"), QtField("Second", focused=True)
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Form", first, second)))
+a11y.focus_for_keys(qt_win, typing=True)
+assert not first.focused and second.focused, "already-focused control should keep focus"
+
+f1, f2 = QtField("Username"), QtField("Password", role="password text")
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Login", f1, f2)))
+try:
+  a11y.focus_for_keys(qt_win, typing=True)
+  raise AssertionError("two unfocused editable fields should not guess which to type into")
+except ComputerError as e:
+  assert "press one first" in str(e), str(e)
+assert not f1.focused and not f2.focused
+
+secret_only = QtField("Password", role="password text")
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Auth", secret_only)))
+a11y.focus_for_keys(qt_win, typing=True)
+assert not secret_only.focused, "a sole secret field must not be auto-focused"
+
+# press on an editable field with only Set Focus focuses it without needing a pointer click.
+f1, f2 = QtField("First"), QtField("Second")
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Form", f1, f2)))
+pressed = a11y.press("Second", "omawrite")
+assert pressed["via"] == "focus" and f2.focused and not f1.focused, pressed
+a11y._atspi, a11y._app_for, a11y.Target, hypr.find = real_atspi_, real_app_for_, real_target_, real_find_
+
 # Long runs of keys go to Hyprland in chunks that fit in one argument.
 batches = []
 real_run, hypr.subprocess.run = hypr.subprocess.run, lambda argv, **k: batches.append(argv[2].count("dispatch ")) or type("P", (), {"returncode": 0, "stdout": "ok\n" * argv[2].count("dispatch "), "stderr": ""})()
