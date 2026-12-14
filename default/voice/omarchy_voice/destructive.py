@@ -45,12 +45,21 @@ class Action:
 UNKNOWN = Action("unknown")
 
 
-def _operands(args: list[str]) -> tuple[str, ...]:
+def _operands(args: list[str], switches: str = "", long_switches: frozenset[str] = frozenset()) -> tuple[str, ...]:
   if "--" in args:
     options, operands = args[:args.index("--")], args[args.index("--") + 1:]
   else:
     options, operands = args, []
-  return tuple(arg for arg in options if not arg.startswith("-")) + tuple(operands)
+  targets = []
+  for arg in options:
+    if not arg.startswith("-") or arg == "-":
+      targets.append(arg)
+    elif arg.startswith("--"):
+      if arg.split("=", 1)[0] not in long_switches:
+        return ()
+    elif not set(arg[1:]).issubset(switches):
+      return ()
+  return tuple(targets + operands)
 
 
 def _short_option(args: list[str], letter: str) -> bool:
@@ -63,24 +72,30 @@ def _device_path(arg: str) -> bool:
 
 def _git_action(args: list[str]) -> Action | None:
   # Git accepts options such as -C <dir> and -c <key=value> before the subcommand.
-  directory = ()
+  directory = ""
+  worktree_override = False
   while args and args[0].startswith("-"):
-    if args[0] == "-C":
-      directory = tuple(args[1:2])
+    option = args[0]
+    if option == "-C" and len(args) > 1 and args[1]:
+      directory = os.path.join(directory, args[1])
+    if option.split("=", 1)[0] in {"-c", "--git-dir", "--work-tree", "--config-env"}:
+      worktree_override = True
     args = args[2:] if args[0] in {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"} else args[1:]
   if not args:
     return None
   action, *args = args
+  targets = (directory,) if directory else ()
   if action == "clean":
     options = args[:args.index("--")] if "--" in args else args
     if "--dry-run" not in options and not _short_option(options, "n"):
-      return Action("gitClean", directory)
+      return UNKNOWN if worktree_override else Action("gitClean", targets)
   if action == "reset" and "--hard" in args:
-    return Action("gitReset", directory)
+    return UNKNOWN if worktree_override else Action("gitReset", targets)
   return None
 
 
-def _command_parts(words: list[str]) -> tuple[str, list[str]]:
+def _command_parts(words: list[str]) -> tuple[str, list[str], bool]:
+  wrapped_directory = False
   while words:
     executable, *args = words
     name = os.path.basename(executable)
@@ -92,20 +107,36 @@ def _command_parts(words: list[str]) -> tuple[str, list[str]]:
           args = args[1:]
           break
         if name == "command" and (_short_option(args[:1], "v") or _short_option(args[:1], "V")):
-          return "", []
-        args = args[2:] if args[0] in {"-u", "--user", "-g", "--group", "--unset", "-C", "--chdir"} else args[1:]
+          return "", [], False
+        option = args[0]
+        if option.split("=", 1)[0] == "--chdir" or (name == "env" and option.startswith("-C")) or (
+          name == "sudo" and option.startswith("-D")
+        ):
+          wrapped_directory = True
+        args = args[2:] if option in {"-u", "--user", "-g", "--group", "--unset", "-C", "-D", "--chdir"} else args[1:]
       words = args
     else:
-      return name, args
-  return "", []
+      return name, args, wrapped_directory
+  return "", [], False
 
 
 def _command_action(name: str, args: list[str], stdin_supplied: bool = False) -> Action | None:
   help_only = args in (["--help"], ["--version"])
   if name == "shred" and not (_short_option(args, "u") or any(arg.split("=", 1)[0] == "--remove" for arg in args)):
-    return None if help_only else Action("overwrite", _operands(args))
+    return None if help_only else Action("overwrite", _operands(args, "fvxz"))
   if name in {"rm", "rmdir", "unlink", "shred"}:
-    return None if help_only else Action("delete", _operands(args))
+    if name == "rm":
+      targets = _operands(args, "dfiIrRv", frozenset({
+        "--dir", "--force", "--interactive", "--no-preserve-root", "--one-file-system",
+        "--preserve-root", "--recursive", "--verbose",
+      }))
+    elif name == "rmdir":
+      targets = _operands(args, "pv", frozenset({"--parents", "--ignore-fail-on-non-empty", "--verbose"}))
+    elif name == "shred":
+      targets = _operands(args, "fuvxz", frozenset({"--remove"}))
+    else:
+      targets = _operands(args)
+    return None if help_only else Action("delete", targets)
   if name in {"mkfs", "mkswap"} or name.startswith("mkfs."):
     return None if help_only else Action("format", _operands(args))
   if name in {"wipefs", "blkdiscard"}:
@@ -123,14 +154,19 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
   if name == "find":
     if "-delete" in args:
       roots = []
-      for arg in args:
+      roots_start = next((i for i, arg in enumerate(args) if arg not in {"-H", "-L", "-P"}), len(args))
+      for arg in args[roots_start:]:
         if arg.startswith("-") or arg in {"!", "("}:
           break
         roots.append(arg)
+      if not roots and args and args[roots_start:roots_start + 1] not in (["-delete"], ["-type"], ["-name"]):
+        return UNKNOWN
       return Action("findDelete", tuple(roots))
     for index, arg in enumerate(args):
-      if arg in {"-exec", "-execdir", "-ok", "-okdir"} and _command_action(*_command_parts(args[index + 1:])):
-        return UNKNOWN
+      if arg in {"-exec", "-execdir", "-ok", "-okdir"}:
+        executable, operands, _ = _command_parts(args[index + 1:])
+        if _command_action(executable, operands):
+          return UNKNOWN
   if name == "git":
     return _git_action(args)
   if name == "omarchy" and args[:2] in (["pkg", "drop"], ["pkg", "remove"]):
@@ -138,7 +174,7 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
   if name in {"omarchy-pkg-drop", "omarchy-pkg-remove"} or (
     name == "pacman" and ("--remove" in args or _short_option(args, "R"))
   ):
-    return None if help_only else Action("package", _operands(args))
+    return None if help_only else Action("package", _operands(args, "Rns", frozenset({"--remove", "--recursive", "--nosave"})))
   if name in {"dd", "tee"}:
     devices = tuple(arg.removeprefix("of=") for arg in args if name == "tee" or arg.startswith("of="))
     disks = tuple(path for path in devices if _device_path(path))
@@ -246,10 +282,10 @@ def classify(command: str, stdin_supplied: bool = False) -> Action | None:
       elif op == "<<<" and token[0].lstrip("0") == op:
         here_string = True
     elif token.lastgroup == "separator":
-      name, args = _command_parts(words)
+      name, args, wrapped_directory = _command_parts(words)
       changes_directory |= name in {"cd", "pushd", "popd"}
       if found := _command_action(name, args, here_string or (receives_stdin and not command_heredocs)):
-        action = UNKNOWN if action or changes_directory else found
+        action = UNKNOWN if action or changes_directory or wrapped_directory else found
       if command_heredocs:
         heredocs.extend((*doc, name in _SHELLS) for doc in command_heredocs)
         command_heredocs.clear()
@@ -276,8 +312,9 @@ def classify(command: str, stdin_supplied: bool = False) -> Action | None:
     elif token.lastgroup == "invalid":
       return UNKNOWN
   receives_stdin = stdin_supplied or piped or bool(pipe_groups and pipe_groups[-1][1])
-  found = _command_action(*_command_parts(words), here_string or (receives_stdin and not command_heredocs))
-  return UNKNOWN if found and (action or changes_directory) else action or found
+  name, args, wrapped_directory = _command_parts(words)
+  found = _command_action(name, args, here_string or (receives_stdin and not command_heredocs))
+  return UNKNOWN if found and (action or changes_directory or wrapped_directory) else action or found
 
 
 def display_command(command: str) -> str:
@@ -336,8 +373,6 @@ def _describe(action: Action, directory: str) -> str:
         return _text("omarchy-i18n voice.confirmDeleteFiles", "delete %1 files in %2", str(len(paths)), _spoken_path(parent, folder))
       return _text("omarchy-i18n voice.confirmDeleteMany", "delete %1 paths in %2", str(len(paths)), _spoken_path(parent, folder))
     target = _spoken_path(paths[0] if paths else folder, folder)
-    if kind == "delete":
-      return _text("omarchy-i18n voice.confirmDelete", "delete files in %1", target)
     if kind == "findDelete":
       if len(paths) > 1:
         return _text("omarchy-i18n voice.confirmFindRoots", "delete matching files across %1 locations", str(len(paths)))
