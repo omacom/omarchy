@@ -10,6 +10,7 @@ copy_boundary_file bin/omarchy-apply-pacman
 # Replace the step symlink, preserving the real fixture dispatcher.
 rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 copy_boundary_file bin/omarchy-update-aur-pkgs
+copy_boundary_file bin/omarchy-cmd-system-toolchain
 export OMARCHY_UPDATE_LOGGED=1
 
 # Default to no registered platform boot verifier so hosts with one installed

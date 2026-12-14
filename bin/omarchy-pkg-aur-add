@@ -4,7 +4,7 @@
 # omarchy:args=<packages...>
 
 if omarchy-pkg-missing "$@"; then
-  yay -S --noconfirm --needed -- "$@" || exit 1
+  omarchy-cmd-system-toolchain yay -S --noconfirm --needed -- "$@" || exit 1
 
   for pkg in "$@"; do
     # Secondary check to handle states where pacman doesn't actually register an error
