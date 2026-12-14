@@ -218,6 +218,20 @@ grep -Fx 'omarchy-dev-checkout 1 new commit on origin/quattro' "$stdout" >/dev/n
 pass "update checker uses cached dev state when fetching is unavailable"
 
 if capture_checker "$stdout" "$stderr" \
+  TEST_CHECKUPDATES=none \
+  TEST_INSTALLED_PACKAGE=omarchy-dev \
+  TEST_OMARCHY_PATH="$test_tmp/checkout" \
+  TEST_GIT_FETCH=fail \
+  TEST_GIT_BEHIND=0; then
+  status=0
+else
+  status=$?
+fi
+[[ $status -eq 2 ]] || fail "a failed fetch with no known updates needs a retry"
+[[ ! -s $stdout ]] || fail "a cached ref alone cannot establish that a dev checkout is up to date" "$(cat "$stdout")"
+pass "update checker distinguishes a failed dev fetch from a current checkout"
+
+if capture_checker "$stdout" "$stderr" \
   TEST_CHECKUPDATES=updates \
   TEST_INSTALLED_PACKAGE=omarchy \
   TEST_HOME="$test_tmp/fresh-home"; then

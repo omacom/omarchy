@@ -39,10 +39,7 @@ Run `omarchy-restart-shell` after making changes to QML files.
   `ping`, `summon`, `hide`, `toggle`, `call`, `rescanPlugins`, `reloadPlugins`, `reloadConfig`,
   `setPluginEnabled`, and `listPlugins`. `shell.qml` also registers
   `image-selector`, which drives the `omarchy.image-picker` panel.
-- Individual plugins register their own IPC targets, named for the plugin rather
-  than for where they appear: the background switcher registers `background`, and
-  bar widgets register one target each — `omarchy.indicators`,
-  `omarchy.system-update`, `omarchy.clock`. There is no `bar` target.
+- Individual plugins register their own IPC targets, named for the plugin rather than for where they appear: services register `background` and `omarchy.system-update`, and bar widgets register one target each — `omarchy.indicators`, `omarchy.clock`. There is no `bar` target.
 
 ## Keeping state current without polling
 
