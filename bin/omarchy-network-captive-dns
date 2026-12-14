@@ -1,0 +1,243 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Fall back transiently to DHCP DNS when pinned DNS is blocked behind a captive portal
+# omarchy:group=network
+# omarchy:args=<interface> <action>
+# omarchy:hidden=true
+
+import ipaddress
+import os
+import re
+import socket
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+NM_DNS_CONF = Path(os.environ.get("OMARCHY_NM_DNS_CONF", "/etc/NetworkManager/conf.d/20-omarchy-dns.conf"))
+STATE_DIR = Path(os.environ.get("OMARCHY_CAPTIVE_DNS_STATE", "/run/omarchy-captive-dns"))
+PROBE_HOST = "ping.omacom.io"
+VALID_IFACE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def valid_iface(name: str) -> bool:
+  return bool(name and VALID_IFACE.match(name))
+
+
+def parse_valid_ips(tokens) -> list[str]:
+  result: list[str] = []
+  seen: set[str] = set()
+  for raw in tokens:
+    token = raw.strip()
+    if not token or token.startswith("-"):
+      continue
+    for prefix in ("dns+tls://", "dns+udp://"):
+      if token.startswith(prefix):
+        token = token[len(prefix):]
+    token = token.split("#", 1)[0].strip("[]")
+    try:
+      addr = str(ipaddress.ip_address(token))
+    except ValueError:
+      continue
+    if addr not in seen:
+      seen.add(addr)
+      result.append(addr)
+  return result
+
+
+def read_pinned_servers(conf: Path | None = None) -> list[str]:
+  path = conf if conf is not None else NM_DNS_CONF
+  if not path.is_file():
+    return []
+  in_default = False
+  for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#"):
+      continue
+    if line == "[global-dns-domain-*]":
+      in_default = True
+      continue
+    if line.startswith("["):
+      in_default = False
+      continue
+    if in_default and line.startswith("servers") and "=" in line:
+      value = line.split("=", 1)[1]
+      return parse_valid_ips(re.split(r"[\s,]+", value))
+  return []
+
+
+def build_dns_query(host: str, txid: int = 0x51A7) -> bytes:
+  header = struct.pack("!HHHHHH", txid, 0x0100, 1, 0, 0, 0)
+  qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in host.rstrip(".").split(".")) + b"\x00"
+  return header + qname + struct.pack("!HH", 1, 1)
+
+
+def probe_pinned_servers(servers: list[str], timeout: float = 2.0) -> bool:
+  """Send a direct UDP DNS query to configured pinned servers (never via systemd-resolved)."""
+  query = build_dns_query(PROBE_HOST)
+  for server in servers:
+    try:
+      ip = ipaddress.ip_address(server)
+    except ValueError:
+      continue
+    family = socket.AF_INET6 if ip.version == 6 else socket.AF_INET
+    try:
+      with socket.socket(family, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(timeout)
+        sock.sendto(query, (server, 53))
+        resp, _ = sock.recvfrom(512)
+        if len(resp) >= 12 and resp[:2] == query[:2] and (resp[2] & 0x80):
+          return True
+    except OSError:
+      continue
+  return False
+
+
+def run_cmd(argv: list[str], check: bool = False) -> subprocess.CompletedProcess:
+  env = os.environ.copy()
+  env["LC_ALL"] = "C"
+  return subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, check=check)
+
+
+def spawn_detached(argv: list[str]) -> None:
+  env = os.environ.copy()
+  env["LC_ALL"] = "C"
+  subprocess.Popen(
+    argv,
+    stdin=subprocess.DEVNULL,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    env=env,
+    start_new_session=True,
+  )
+
+
+def resolved_active() -> bool:
+  return run_cmd(["systemctl", "is-active", "--quiet", "systemd-resolved.service"]).returncode == 0
+
+
+def connected_links_with_dhcp_dns() -> list[tuple[str, list[str]]]:
+  status = run_cmd(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device", "status"])
+  if status.returncode != 0:
+    return []
+  links: list[tuple[str, list[str]]] = []
+  for line in status.stdout.splitlines():
+    parts = line.split(":")
+    if len(parts) < 3:
+      continue
+    dev, kind, state = parts[0], parts[1], parts[2]
+    if state != "connected" or kind not in ("wifi", "ethernet") or not valid_iface(dev):
+      continue
+    gw_out = run_cmd(["nmcli", "-t", "-f", "IP4.GATEWAY,IP6.GATEWAY", "device", "show", dev]).stdout
+    has_gw = any(
+      val not in ("", "--", "0.0.0.0", "::")
+      for raw in gw_out.splitlines()
+      if ":" in raw
+      for val in [raw.split(":", 1)[1].strip()]
+    )
+    if not has_gw:
+      continue
+    dhcp_out = run_cmd(["nmcli", "-t", "-f", "DHCP4.OPTION,DHCP6.OPTION", "device", "show", dev]).stdout
+    tokens: list[str] = []
+    for raw in dhcp_out.splitlines():
+      if " = " not in raw:
+        continue
+      left, right = raw.split(" = ", 1)
+      key = left.rsplit(":", 1)[-1].strip()
+      if key in ("domain_name_servers", "dhcp6_name_servers"):
+        tokens.extend(right.split())
+    servers = parse_valid_ips(tokens)
+    if servers:
+      links.append((dev, servers))
+  return links
+
+
+def apply_dhcp_dns(dev: str, servers: list[str]) -> bool:
+  steps = [
+    ["resolvectl", "dns", "--", dev, *servers],
+    ["resolvectl", "domain", "--", dev, "~."],
+    ["resolvectl", "dnsovertls", "--", dev, "no"],
+    ["resolvectl", "default-route", "--", dev, "yes"],
+    ["resolvectl", "flush-caches"],
+  ]
+  for argv in steps:
+    if run_cmd(argv).returncode != 0:
+      run_cmd(["resolvectl", "revert", "--", dev])
+      return False
+  return True
+
+
+def revert_and_reload(devs: list[str]) -> None:
+  for dev in devs:
+    if valid_iface(dev):
+      run_cmd(["resolvectl", "revert", "--", dev])
+      marker = STATE_DIR / dev
+      if marker.exists():
+        marker.unlink(missing_ok=True)
+  if devs:
+    run_cmd(["resolvectl", "flush-caches"])
+    spawn_detached(["nmcli", "general", "reload", "dns-full"])
+
+
+def fallback_active_links(servers: list[str]) -> None:
+  if probe_pinned_servers(servers):
+    return
+  applied = False
+  for dev, dhcp_dns in connected_links_with_dhcp_dns():
+    if apply_dhcp_dns(dev, dhcp_dns):
+      STATE_DIR.mkdir(mode=0o755, parents=True, exist_ok=True)
+      (STATE_DIR / dev).write_text(" ".join(dhcp_dns) + "\n", encoding="utf-8")
+      applied = True
+  if applied:
+    spawn_detached(["nmcli", "networking", "connectivity", "check"])
+
+
+def current_connectivity() -> str:
+  return run_cmd(["nmcli", "networking", "connectivity"]).stdout.strip().lower()
+
+
+def active_markers() -> list[str]:
+  if not STATE_DIR.is_dir():
+    return []
+  return sorted(p.name for p in STATE_DIR.iterdir() if p.is_file() and valid_iface(p.name))
+
+
+def main(argv: list[str]) -> int:
+  iface = argv[1] if len(argv) > 1 else ""
+  action = argv[2] if len(argv) > 2 else ""
+
+  if not resolved_active():
+    return 0
+
+  if action == "down":
+    if valid_iface(iface) and (STATE_DIR / iface).is_file():
+      revert_and_reload([iface])
+    return 0
+
+  pinned = read_pinned_servers()
+
+  if action == "dns-change":
+    if not pinned:
+      markers = active_markers()
+      if markers:
+        revert_and_reload(markers)
+      return 0
+    if current_connectivity() in ("limited", "portal"):
+      fallback_active_links(pinned)
+    return 0
+
+  if action == "connectivity-change":
+    state = os.environ.get("CONNECTIVITY_STATE", "")
+    if state == "LIMITED" and pinned:
+      fallback_active_links(pinned)
+    elif state == "FULL":
+      markers = active_markers()
+      if markers and (not pinned or probe_pinned_servers(pinned)):
+        revert_and_reload(markers)
+    return 0
+
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv))
