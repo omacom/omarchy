@@ -29,17 +29,28 @@ notify_cancelled() {
   done < <(loginctl list-sessions --no-legend 2>/dev/null | awk '$4 ~ /^seat/ { print $2, $3 }' | sort -u)
 }
 
+cancel_sleep() {
+  echo "Not hibernating: the Broadcom Wi-Fi driver could not be unloaded, and restoring with it loaded can hang" >&2
+  notify_cancelled
+  exit 1
+}
+
 case ${1:-} in
   pre)
     rm -f "$unloaded"
     [[ -d $module ]] || exit 0
-    if modprobe -r brcmfmac_wcc brcmfmac; then
-      touch "$unloaded"
-    else
-      echo "Not hibernating: the Broadcom Wi-Fi driver could not be unloaded, and restoring with it loaded can hang" >&2
-      notify_cancelled
-      exit 1
-    fi
+    # modprobe -r stops at a module another one holds, after removing brcmfmac_wcc and with it the chip's
+    # driver, so anything else holding brcmfmac cancels the sleep before a module is touched.
+    for holder in "$module"/holders/*; do
+      [[ ! -e $holder || ${holder##*/} == brcmfmac_wcc ]] || cancel_sleep
+    done
+    # Marked first, so post brings back a driver even if the unload stops halfway.
+    touch "$unloaded" || exit 1
+    # A modprobe.d remove rule can report success without unloading, so the driver has to be gone.
+    modprobe -r brcmfmac_wcc brcmfmac && [[ ! -d $module ]] && exit 0
+    modprobe brcmfmac
+    rm -f "$unloaded"
+    cancel_sleep
     ;;
   post)
     # Only a driver pre unloaded comes back, so one unloaded on purpose stays out.

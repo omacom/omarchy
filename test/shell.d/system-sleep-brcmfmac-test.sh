@@ -8,10 +8,17 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 mkdir -p "$test_tmp/bin" "$test_tmp/run"
+# Unloading removes the module unless MODPROBE_FAIL refuses it or MODPROBE_KEEP has a remove rule report success
+# without doing it; loading puts it back.
 cat >"$test_tmp/bin/modprobe" <<'SH'
 #!/bin/bash
 echo "$*" >>"$MODPROBE_LOG"
-[[ -z ${MODPROBE_FAIL:-} ]]
+if [[ $1 == -r ]]; then
+  [[ -z ${MODPROBE_FAIL:-} ]] || exit 1
+  [[ -n ${MODPROBE_KEEP:-} ]] || rmdir "$MODULE"
+else
+  mkdir -p "$MODULE"
+fi
 SH
 cat >"$test_tmp/bin/loginctl" <<'SH'
 #!/bin/bash
@@ -30,8 +37,8 @@ SH
 chmod +x "$test_tmp/bin/modprobe" "$test_tmp/bin/loginctl" "$test_tmp/bin/runuser" "$test_tmp/bin/omarchy-notification-send"
 
 sleep_hook() {
-  PATH="$test_tmp/bin:$ROOT/bin:$PATH" MODPROBE_LOG="$test_tmp/modprobe.log" NOTIFY_LOG="$test_tmp/notify.log" \
-    OMARCHY_BRCMFMAC_MODULE="$test_tmp/module" OMARCHY_BRCMFMAC_RUN="$test_tmp/run" \
+  PATH="$test_tmp/bin:$ROOT/bin:$PATH" MODPROBE_LOG="$test_tmp/modprobe.log" NOTIFY_LOG="$test_tmp/notify.log" MODULE="$test_tmp/module" \
+    OMARCHY_BRCMFMAC_MODULE="$test_tmp/module" OMARCHY_BRCMFMAC_RUN="${OMARCHY_BRCMFMAC_RUN_OVERRIDE:-$test_tmp/run}" \
     "$ROOT/bin/omarchy-system-sleep-brcmfmac" "$@"
 }
 
@@ -52,9 +59,35 @@ if MODPROBE_FAIL=1 sleep_hook pre 2>/dev/null; then
   fail "a driver that cannot be unloaded cancels the sleep"
 fi
 sleep_hook post
-[[ $(cat "$test_tmp/modprobe.log") == "-r brcmfmac_wcc brcmfmac" ]] ||
-  fail "a sleep cancelled in pre loads nothing back" "$(cat "$test_tmp/modprobe.log")"
-pass "a driver that cannot be unloaded cancels the sleep"
+[[ $(cat "$test_tmp/modprobe.log") == $'-r brcmfmac_wcc brcmfmac\nbrcmfmac' ]] ||
+  fail "a failed unload puts the driver back once, in pre" "$(cat "$test_tmp/modprobe.log")"
+pass "a driver that cannot be unloaded cancels the sleep and is put back"
+
+: >"$test_tmp/modprobe.log"
+if MODPROBE_KEEP=1 sleep_hook pre 2>/dev/null; then
+  fail "an unload that reports success but leaves the driver loaded cancels the sleep"
+fi
+sleep_hook post
+[[ -d $test_tmp/module && $(cat "$test_tmp/modprobe.log") == $'-r brcmfmac_wcc brcmfmac\nbrcmfmac' ]] ||
+  fail "an unload that leaves the driver loaded is caught" "$(cat "$test_tmp/modprobe.log")"
+pass "an unload that reports success but leaves the driver loaded cancels the sleep"
+
+: >"$test_tmp/modprobe.log"
+if OMARCHY_BRCMFMAC_RUN_OVERRIDE="$test_tmp/no-such-dir" sleep_hook pre 2>/dev/null; then
+  fail "a marker that cannot be written cancels the sleep"
+fi
+[[ ! -s $test_tmp/modprobe.log && -d $test_tmp/module ]] ||
+  fail "a marker that cannot be written leaves the driver alone" "$(cat "$test_tmp/modprobe.log")"
+pass "a marker that cannot be written cancels the sleep before anything is unloaded"
+
+: >"$test_tmp/modprobe.log"
+mkdir -p "$test_tmp/module/holders/brcmfmac_wcc" "$test_tmp/module/holders/brcmfmac_cyw"
+if sleep_hook pre 2>/dev/null; then
+  fail "a driver another module holds cancels the sleep"
+fi
+[[ ! -s $test_tmp/modprobe.log ]] || fail "a driver another module holds is left untouched" "$(cat "$test_tmp/modprobe.log")"
+rm -rf "$test_tmp/module/holders"
+pass "a driver another module holds cancels the sleep before anything is unloaded"
 
 : >"$test_tmp/notify.log"
 if SEAT_USER=$(id -un) MODPROBE_FAIL=1 sleep_hook pre 2>/dev/null; then
