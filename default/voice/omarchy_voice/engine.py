@@ -988,9 +988,9 @@ class VoiceEngine:
           self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
 
       brain = self.brain
-      history = list(self.history)
       if isinstance(brain, PreferredVoiceBrain):
-        brain, history = brain.for_turn(history)
+        brain = brain.for_turn()
+      history = list(self.history)
       if not self._is_current_turn(turn_id, turn_cancel):
         return
       if not isinstance(brain, PreferredVoiceBrain):

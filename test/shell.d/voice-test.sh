@@ -1690,7 +1690,7 @@ with patch.object(preferred, "_status", return_value=voice_status), patch.object
 assert answers == ["local:text-pick", "local:voice-pick"], answers
 
 # A configured router keeps its desktop tools until the recommended model serves.
-timer_status = {
+router_status = {
   "last": "text-pick", "voice_brains": ["voice-pick"],
   "models": {
     "text-pick": {"unit": "active", "endpoint": "http://127.0.0.1:11435/v1"},
@@ -1698,12 +1698,12 @@ timer_status = {
   },
 }
 for once in (False, True):
-  timer_status["models"]["voice-pick"]["unit"] = "inactive"
+  router_status["models"]["voice-pick"]["unit"] = "inactive"
   timer_overlay = ShellOverlayBridge(tmp / f"runtime-timer-{once}", enable_ipc=False)
-  with patch("omarchy_voice.brain.voice_model_status", return_value=timer_status), \
+  with patch("omarchy_voice.brain.voice_model_status", return_value=router_status), \
        patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")), \
        patch("omarchy_voice.brain._resolve_default_agent_id", return_value=""), \
-       patch.object(PreferredVoiceBrain, "_status", return_value=timer_status), \
+       patch.object(PreferredVoiceBrain, "_status", return_value=router_status), \
        patch.object(PreferredVoiceBrain, "warm"), \
        patch("omarchy_voice.brain._launch_detached") as spawn, \
        patch("omarchy_voice.brain.urllib.request.build_opener") as opener, \
@@ -1718,7 +1718,7 @@ for once in (False, True):
       once=once, allow_local_reflex=False,
     )
     for unit in ("inactive", "active"):
-      timer_status["models"]["voice-pick"]["unit"] = unit
+      router_status["models"]["voice-pick"]["unit"] = unit
       opener.return_value.open.side_effect = urllib.error.HTTPError("", 503, "Loading", {}, None)
       timer_engine._run_turn(loud, 0, threading.Event())
       state = json.loads(timer_overlay.state_file.read_text())
@@ -1729,6 +1729,55 @@ for once in (False, True):
     timer_engine._run_turn(loud, 0, threading.Event())
     assert json.loads(timer_overlay.state_file.read_text())["brain"] == "local:voice-pick"
     assert route.call_count == spawn.call_count == 2
+
+# Routed follow-ups keep local screen history and retain the normal pre-answer failover.
+router_status["models"]["voice-pick"]["unit"] = "inactive"
+routed_histories = {}
+
+def routed_local_reply(model, user_text, history, on_answer=None, image_jpeg=None, **kwargs):
+  routed_histories[user_text] = history
+  if image_jpeg:
+    yield "The screen shows an error."
+    return
+  if user_text == "What should I try next?":
+    raise urllib.error.HTTPError("", 503, "Unavailable", {}, None)
+  on_answer()
+  yield "Try restarting the app."
+
+def routed_agent_reply(model, user_text, history, on_answer=None, **kwargs):
+  routed_histories[("agent", user_text)] = history
+  if on_answer:
+    on_answer()
+  yield "Check the application log."
+
+with patch("omarchy_voice.brain.voice_model_status", return_value=router_status), \
+     patch("omarchy_voice.brain.discover_router_model", return_value=("http://127.0.0.1:11438/v1", "router", "")), \
+     patch("omarchy_voice.brain._resolve_default_agent_id", return_value="claude"), \
+     patch("omarchy_voice.brain._capture_screen_jpeg", return_value=b"fixture JPEG"), \
+     patch.object(PreferredVoiceBrain, "_status", return_value=router_status), \
+     patch.object(PreferredVoiceBrain, "warm"), \
+     patch.object(RoutedVoiceBrain, "_route_with_confidence", side_effect=[
+       ("see_screen", {}, (0.99, 0.0)), ("escalate", {"target": "local"}, (0.99, 0.0)),
+       ("escalate", {"target": "local"}, (0.99, 0.0)), ("escalate", {"target": "agent"}, (0.99, 0.0)),
+     ]) as route, \
+     patch.object(LocalModelBrain, "stream_reply", routed_local_reply), \
+     patch.object(DefaultAgentBrain, "stream_reply", routed_agent_reply), \
+     patch("omarchy_voice.engine.is_session_locked", return_value=False), \
+     patch.object(FakeClient, "transcribe", side_effect=[
+       "Describe my screen.", "How do I fix that error?", "What should I try next?", "Ask my agent.",
+     ]):
+  routed_overlay = ShellOverlayBridge(tmp / "runtime-routed-screen", enable_ipc=False)
+  routed_engine = VoiceEngine(
+    client=FakeClient(), brain=resolve_brain(), player=FastPlayer(), overlay=routed_overlay,
+    once=True, allow_local_reflex=False,
+  )
+  for _ in range(4):
+    routed_engine._run_turn(loud, 0, threading.Event())
+  screen_answer = {"role": "assistant", "content": "The screen shows an error."}
+  assert screen_answer in routed_histories["How do I fix that error?"]
+  assert screen_answer in route.call_args_list[1].kwargs["history"]
+  assert routed_histories[("agent", "What should I try next?")] == []
+  assert routed_histories[("agent", "Ask my agent.")] == []
 
 def reply_after_tool(model, *args, on_answer, **kwargs):
   on_answer()

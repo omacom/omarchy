@@ -2242,6 +2242,8 @@ class RoutedVoiceBrain:
     app_opener: Callable[[str], str] | None = None,
     screen_capturer: Callable[[], bytes | None] | None = None,
     allow_desktop_actions: bool = True,
+    local_reply: Callable[..., Iterator[str]] | None = None,
+    private_history: bool = False,
   ) -> None:
     self.router_url = router_url.rstrip("/")
     self.router_model = router_model
@@ -2253,6 +2255,8 @@ class RoutedVoiceBrain:
     self.app_opener = app_opener or (lambda name: _open_app_tool(name, spawn=self.spawn))
     self.screen_capturer = screen_capturer or _capture_screen_jpeg
     self.allow_desktop_actions = allow_desktop_actions
+    self.local_reply = local_reply
+    self.private_history = private_history
     tiers = f"{vision_brain.name}+" if vision_brain is not None and vision_brain is not agent_brain else ""
     self.name = f"router:{router_model}->{tiers}{agent_brain.name}"
 
@@ -2343,17 +2347,20 @@ class RoutedVoiceBrain:
     if is_current is not None and not is_current():
       return ("local", "", None)
 
-    def _local_escalation() -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
+    agent_history = [] if self.private_history and self.agent_brain is not self.vision_brain else history
+
+    def _local_escalation(allow_agent: bool = True) -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
       if self.vision_brain is not None:
+        reply = (self.local_reply if allow_agent else None) or self.vision_brain.stream_reply
         return (
           "stream",
           "",
-          lambda cancel_check: self.vision_brain.stream_reply(user_text, history, cancel_check=cancel_check),
+          lambda cancel_check: reply(user_text, history, cancel_check=cancel_check),
         )
       return (
         "background",
         "Let me check.",
-        lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
+        lambda cancel_check: self.agent_brain.stream_reply(user_text, agent_history, cancel_check=cancel_check),
       )
 
     if decision_full is not None:
@@ -2365,7 +2372,7 @@ class RoutedVoiceBrain:
         if tool_prob < min_conf or esc_alt >= 0.18:
           # Low-confidence desktop side-effect: ask local LLM if present; never hand an uncertain command to unrestricted agent!
           if self.vision_brain is not None:
-            return _local_escalation()
+            return _local_escalation(allow_agent=False)
           return ("local", "Sorry, could you say that again?", None)
       if tool_name == "see_screen":
         if tool_prob is not None and (tool_prob < 0.78 or esc_alt >= 0.22):
@@ -2383,7 +2390,7 @@ class RoutedVoiceBrain:
         return (
           "background",
           "Let me take a look.",
-          lambda cancel_check: target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
+          lambda cancel_check: target_brain.stream_reply(question, agent_history, cancel_check=cancel_check, image_jpeg=jpg),
         )
 
       if tool_name == "quick_reply" and not _TRIVIAL_QUICK_REPLY_RE.match(user_text.strip()):
@@ -2402,7 +2409,7 @@ class RoutedVoiceBrain:
       return (
         "background",
         "On it.",
-        lambda cancel_check: self.agent_brain.stream_reply(user_text, history, cancel_check=cancel_check),
+        lambda cancel_check: self.agent_brain.stream_reply(user_text, agent_history, cancel_check=cancel_check),
       )
 
     # On router error or empty call, default safely to the local LLM first (never straight to unrestricted agent).
@@ -2614,9 +2621,9 @@ class PreferredVoiceBrain:
       self._screen_in_history = True
     return image
 
-  def for_turn(self, history: list[dict[str, str]]) -> tuple[PreferredVoiceBrain | RoutedVoiceBrain, list[dict[str, str]]]:
+  def for_turn(self) -> PreferredVoiceBrain | RoutedVoiceBrain:
     if self.router is None:
-      return self, history
+      return self
     status = self._status()
     self.warm()
     picks = _voice_recipes(status)
@@ -2626,7 +2633,7 @@ class PreferredVoiceBrain:
       if recipe in picks:
         try:
           _probe_voice_model(endpoint, key, timeout=0.5)
-          return self, history
+          return self
         except urllib.error.HTTPError as error:
           error.close()
         except (OSError, http.client.HTTPException):
@@ -2636,12 +2643,15 @@ class PreferredVoiceBrain:
     vision = self._local_brain(fallback) if fallback else None
     agent = DefaultAgentBrain(self.agent_id, allow_desktop_actions=self.allow_desktop_actions) if self.agent_id else vision
     if agent is None:
-      return self, history
-    if self._screen_in_history or any(brain._saw_screen for brain in tuple(self._local_brains.values())):
-      history = []
-    router = RoutedVoiceBrain(*self.router, agent_brain=agent, vision_brain=vision,
-                              screen_capturer=self._capture_router_screen, allow_desktop_actions=self.allow_desktop_actions)
-    return router, history
+      return self
+    private_history = self._screen_in_history or any(brain._saw_screen for brain in tuple(self._local_brains.values()))
+    if vision is not None and private_history:
+      vision._screen_in_history = True
+    return RoutedVoiceBrain(
+      *self.router, agent_brain=agent, vision_brain=vision, local_reply=self.stream_reply,
+      screen_capturer=self._capture_router_screen, allow_desktop_actions=self.allow_desktop_actions,
+      private_history=private_history,
+    )
 
   def _candidates(self):
     if self.preference.route != "local":
