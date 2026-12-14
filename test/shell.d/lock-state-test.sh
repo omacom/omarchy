@@ -307,20 +307,30 @@ lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
 
-// Exercise the real session-lock retry helpers when WlSessionLock silently
-// refuses locked = true during a modeset without emitting lockStateChanged.
+// Exercise the real session-lock retry, async refusal, and stalled-lock recovery
+// helpers from shell/plugins/lock/Service.qml.
 const retryDelaysMatch = serviceQml.match(/readonly property var sessionLockRetryDelaysMs:\s*(\[[^\]]+\])/)
 assert(retryDelaysMatch !== null, 'Service.qml declares bounded sessionLockRetryDelaysMs')
 const stopRetryFn = serviceQml.match(/function stopSessionLockRetry\(\) \{[\s\S]*?\n  \}/)
 const scheduleRetryFn = serviceQml.match(/function scheduleSessionLockRetry\(\) \{[\s\S]*?\n  \}/)
+const handleRefusedFn = serviceQml.match(/function handleSessionLockRefused\(\) \{[\s\S]*?\n  \}/)
+const reconcileLockFn = serviceQml.match(/function reconcileSessionLock\(\) \{[\s\S]*?\n  \}/)
+const retryStalledFn = serviceQml.match(/function retryStalledLock\(\) \{[\s\S]*?\n  \}/)
 const queueLockFn = serviceQml.match(/function queueSessionLock\(\) \{[\s\S]*?\n  \}/)
 const requestLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)
 const finishUnlockFn = serviceQml.match(/function finishUnlock\(\) \{[\s\S]*?\n  \}/)
 const screensConnBlock = serviceQml.match(/Connections \{\s*target: Quickshell[\s\S]*?\n  \}/)
 const onScreensChangedFn = screensConnBlock && screensConnBlock[0].match(/function onScreensChanged\(\) \{[\s\S]*?\n    \}/)
+const wlLockBlock = serviceQml.match(/WlSessionLock \{[\s\S]*?\n    WlSessionLockSurface \{/)
+const onSecureStateChangedBody = wlLockBlock && wlLockBlock[0].match(/onSecureStateChanged:\s*\{([\s\S]*?)\n    \}/)
+const onLockStateChangedBody = wlLockBlock && wlLockBlock[0].match(/onLockStateChanged:\s*\{([\s\S]*?)\n    \}/)
+const shellIpcBlock = serviceQml.match(/ShellIpc \{\s*target: "lock"[\s\S]*?\n  \}/)
+const ipcLockFn = shellIpcBlock && shellIpcBlock[0].match(/function lock\(\): string \{([\s\S]*?)\n    \}/)
 assert(
-  stopRetryFn && scheduleRetryFn && queueLockFn && requestLockFn && finishUnlockFn && onScreensChangedFn,
-  'Service.qml exposes session-lock retry lifecycle functions'
+  stopRetryFn && scheduleRetryFn && handleRefusedFn && reconcileLockFn && retryStalledFn &&
+    queueLockFn && requestLockFn && finishUnlockFn && onScreensChangedFn &&
+    onSecureStateChangedBody && onLockStateChangedBody && ipcLockFn,
+  'Service.qml exposes session-lock retry, async reconciliation, and stalled-lock recovery'
 )
 
 function makeTimer(onTriggered) {
@@ -340,27 +350,70 @@ function makeTimer(onTriggered) {
 
 function makeRetryHarness(refuseRemaining) {
   let lockedVal = false
+  let secureVal = false
   let refuse = refuseRemaining
   const events = []
   const delays = []
+  const laterQueue = []
   let screens = 1
   const ctx = {
     lockRequested: true,
     pendingSessionLock: false,
+    sessionLockAttemptActive: false,
+    sessionLockConfirmed: false,
+    passwordPamConfigured: true,
     knownScreenCount: 1,
     sessionLockRetryDelaysMs: JSON.parse(retryDelaysMatch[1]),
     sessionLockRetryAttempts: 0,
     lastEvent: '',
     lockAttempts: 0,
+    wakeCount: 0,
+    resetAuthCount: 0,
+    sleepNotedCount: 0,
+    beginLockCount: 0,
+    fingerprintStarts: 0,
+    Qt: {
+      callLater(fn) { laterQueue.push(fn) }
+    },
+    flushLater() {
+      while (laterQueue.length > 0) {
+        const fn = laterQueue.shift()
+        fn()
+      }
+    },
     sessionLock: {
-      secure: false,
+      get secure() { return secureVal },
+      set secure(v) { secureVal = !!v },
       get locked() { return lockedVal },
       set locked(v) {
-        if (!v) { lockedVal = false; return }
+        if (!v) {
+          lockedVal = false
+          secureVal = false
+          return
+        }
         ctx.lockAttempts += 1
         if (refuse > 0) { refuse -= 1; return }
         lockedVal = true
+        ctx.fireLockStateChanged()
       }
+    },
+    confirmSecure() {
+      lockedVal = true
+      secureVal = true
+      ctx.fireSecureStateChanged()
+    },
+    // Simulates Quickshell's ext_session_lock_v1.finished path: secureStateChanged(false)
+    // fires while locked is still true, then WlSessionLock::unlock() clears locked to false
+    // without emitting lockStateChanged (unless emitLockChanged is true).
+    compositorFinished(emitLockChanged = false) {
+      secureVal = false
+      ctx.fireSecureStateChanged()
+      lockedVal = false
+      if (emitLockChanged) ctx.fireLockStateChanged()
+    },
+    dropLockSilently() {
+      lockedVal = false
+      secureVal = false
     },
     setRefuse(n) { refuse = n },
     setScreens(n) { screens = n },
@@ -368,20 +421,24 @@ function makeRetryHarness(refuseRemaining) {
     hasRealScreen() { return screens > 0 },
     currentlyLocked() { return this.lockRequested || this.sessionLock.locked || this.sessionLock.secure },
     logEvent(e) { ctx.lastEvent = e; events.push(e) },
-    resetAuthenticationState() {},
+    resetAuthenticationState() { ctx.resetAuthCount += 1 },
     syncSessionLocked() {},
-    runWake() {},
+    runWake() { ctx.wakeCount += 1 },
     resumeFingerprint() {},
+    startFingerprint() { ctx.fingerprintStarts += 1 },
+    noteSleepRequested() { ctx.sleepNotedCount += 1 },
+    beginLock() { ctx.beginLockCount += 1; ctx.lockRequested = true; ctx.queueSessionLock(); return true },
     armBlankTimer() {},
     checkStrandedLock() {},
     idleBlankTimer: makeTimer(() => {}),
-    sessionLockStabilizeTimer: makeTimer(() => {}),
-    pendingSessionLockTimer: makeTimer(() => {}),
+    sessionLockStabilizeTimer: makeTimer(() => ctx.requestSessionLock()),
+    pendingSessionLockTimer: makeTimer(() => ctx.requestSessionLock()),
     strandedLockRetryTimer: { rearm() {} },
     events,
     delays
   }
   ctx.sessionLockRetryTimer = makeTimer(() => ctx.requestSessionLock())
+  ctx.sessionLockConfirmTimer = makeTimer(() => ctx.reconcileSessionLock())
   const origRestart = ctx.sessionLockRetryTimer.restart.bind(ctx.sessionLockRetryTimer)
   ctx.sessionLockRetryTimer.restart = function() {
     delays.push(this.interval)
@@ -389,26 +446,92 @@ function makeRetryHarness(refuseRemaining) {
   }
   ctx.root = ctx
   require('vm').runInNewContext(
-    [stopRetryFn[0], scheduleRetryFn[0], queueLockFn[0], requestLockFn[0], finishUnlockFn[0], onScreensChangedFn[0]].join('\n'),
+    [
+      stopRetryFn[0],
+      scheduleRetryFn[0],
+      handleRefusedFn[0],
+      reconcileLockFn[0],
+      retryStalledFn[0],
+      queueLockFn[0],
+      requestLockFn[0],
+      finishUnlockFn[0],
+      onScreensChangedFn[0],
+      `function fireSecureStateChanged() { const secure = sessionLock.secure; const locked = sessionLock.locked; ${onSecureStateChangedBody[1]} }`,
+      `function fireLockStateChanged() { const locked = sessionLock.locked; const secure = sessionLock.secure; ${onLockStateChangedBody[1]} }`,
+      `function ipcLock() { ${ipcLockFn[1]} }`
+    ].join('\n'),
     ctx
   )
   return ctx
 }
 
-// Transient refusal retries with 50, 150, 400 ms backoff and stops once locked.
+// 1. Synchronous transient refusal retries with 50, 150, 400 ms backoff and resets once confirmed secure.
 let h = makeRetryHarness(3)
 h.requestSessionLock()
 assertEqual(h.sessionLock.locked, false, 'first refused lock leaves sessionLock.locked false')
 assertEqual(h.pendingSessionLock, true, 'refused lock keeps pendingSessionLock armed')
 assertEqual(h.sessionLockRetryTimer.running, true, 'refused lock arms retry timer')
 while (h.sessionLockRetryTimer.running) h.sessionLockRetryTimer.fire()
-assertEqual(h.sessionLock.locked, true, 'session lock succeeds after transient refusals clear')
+assertEqual(h.sessionLock.locked, true, 'session lock succeeds locally after transient refusals clear')
 assertEqual(h.lockAttempts, 4, '1 initial attempt plus 3 retries acquire the lock')
 assertDeepEqual(h.delays, [50, 150, 400], 'retry backoff starts at 50, 150, 400 ms')
-assertEqual(h.sessionLockRetryAttempts, 0, 'retry counter resets once lock sticks')
+assertEqual(h.sessionLockRetryAttempts, 3, 'retry counter stays intact until compositor confirms secure')
+assertEqual(h.sessionLockConfirmTimer.running, true, 'confirm timer armed while awaiting compositor confirmation')
+h.confirmSecure()
+assertEqual(h.sessionLockRetryAttempts, 0, 'retry counter resets once compositor confirms secure')
+assertEqual(h.sessionLockConfirmTimer.running, false, 'confirm timer stops once compositor confirms secure')
 assertEqual(h.pendingSessionLock, false, 'pendingSessionLock clears once lock sticks')
 
-// Unlocking mid-retry cancels retries immediately.
+// 2. Asynchronous compositor refusal (ext_session_lock_v1.finished without lockStateChanged)
+// retries with bounded backoff and resets once the compositor confirms secure.
+h = makeRetryHarness(0)
+h.requestSessionLock()
+assertEqual(h.sessionLock.locked, true, 'local lock object exists before compositor responds')
+for (let i = 0; i < 3; i += 1) {
+  h.compositorFinished(false)
+  h.flushLater()
+  assertEqual(h.lockRequested, true, 'async compositor refusal before secure keeps lockRequested true')
+  assertEqual(h.sessionLockRetryTimer.running, true, 'async compositor refusal schedules bounded retry')
+  h.sessionLockRetryTimer.fire()
+}
+assertEqual(h.lockAttempts, 4, '1 initial attempt plus 3 async-refusal retries')
+assertDeepEqual(h.delays, [50, 150, 400], 'async compositor refusal uses 50, 150, 400 ms backoff')
+assertEqual(h.sessionLockRetryAttempts, 3, 'async refusal retry count accumulates across locked=true attempts')
+h.confirmSecure()
+assertEqual(h.sessionLockRetryAttempts, 0, 'retry counter resets after async lock becomes secure')
+
+// 3. Dual-signal async refusal (secureStateChanged + lockStateChanged) consumes only one retry slot.
+h = makeRetryHarness(0)
+h.requestSessionLock()
+h.compositorFinished(true)
+h.flushLater()
+assertEqual(h.lockRequested, true, 'dual-signal async refusal before secure keeps lockRequested true')
+assertEqual(h.sessionLockRetryAttempts, 1, 'duplicate refusal signals consume only one retry slot')
+assertEqual(h.sessionLockRetryTimer.running, true, 'dual-signal async refusal arms one retry')
+
+// 4. Confirm timer catches silent lock drops, but leaves an active held lock alone.
+h = makeRetryHarness(0)
+h.requestSessionLock()
+assertEqual(h.sessionLockConfirmTimer.running, true, 'confirm timer armed after local lock')
+h.sessionLockConfirmTimer.fire()
+assertEqual(h.sessionLockRetryTimer.running, false, 'confirm timer does not retry while lock object is still held')
+h.dropLockSilently()
+h.reconcileSessionLock()
+assertEqual(h.sessionLockRetryTimer.running, true, 'silent drop of unconfirmed lock schedules retry')
+assertEqual(h.sessionLockRetryAttempts, 1, 'silent drop consumes one retry slot')
+
+// 5. External teardown of an already-confirmed lock clears lockRequested and wakes.
+h = makeRetryHarness(0)
+h.requestSessionLock()
+h.confirmSecure()
+h.compositorFinished(false)
+h.flushLater()
+assertEqual(h.lockRequested, false, 'compositor unlock after secure confirmation clears lockRequested')
+assertEqual(h.sessionLockRetryTimer.running, false, 'teardown of confirmed lock does not schedule retry')
+assertEqual(h.wakeCount, 1, 'teardown of confirmed lock wakes display')
+assertEqual(h.resetAuthCount, 1, 'teardown of confirmed lock resets auth state')
+
+// 6. Unlocking mid-retry cancels retries immediately.
 h = makeRetryHarness(10)
 h.requestSessionLock()
 assertEqual(h.sessionLockRetryTimer.running, true, 'retry armed before unlock')
@@ -416,22 +539,53 @@ h.finishUnlock()
 assertEqual(h.lockRequested, false, 'finishUnlock clears lockRequested')
 assertEqual(h.pendingSessionLock, false, 'finishUnlock clears pendingSessionLock')
 assertEqual(h.sessionLockRetryTimer.running, false, 'finishUnlock stops retry timer')
+assertEqual(h.sessionLockConfirmTimer.running, false, 'finishUnlock stops confirm timer')
 assertEqual(h.sessionLockRetryAttempts, 0, 'finishUnlock resets retry counter')
 
-// Persistent refusal stops after the bounded budget, and a new screen re-arms it.
+// 7. Persistent refusal stops after the bounded budget; a new screen resets the budget
+// and genuinely re-arms retries, and a later lock() IPC retries from the stalled state.
 h = makeRetryHarness(99)
 h.requestSessionLock()
 while (h.sessionLockRetryTimer.running) h.sessionLockRetryTimer.fire()
 assertEqual(h.lockAttempts, 11, '1 initial attempt plus 10 bounded retries')
 assertEqual(h.pendingSessionLock, false, 'pendingSessionLock clears on retry exhaustion')
 assertEqual(h.lastEvent, 'lock-retry-exhausted: attempts=10', 'exhaustion logs retry count')
-h.setRefuse(0)
+// Screen arrival genuinely resets the retry budget (verified with one more refusal).
+h.setRefuse(1)
 h.setScreens(2)
 h.onScreensChanged()
-assertEqual(h.sessionLock.locked, true, 'a newly arrived output re-arms and acquires the lock')
-assertEqual(h.sessionLockRetryAttempts, 0, 'retry counter resets after screen-arrival acquisition')
+assertEqual(h.sessionLock.locked, false, 'first lock request after screen arrival is still refused')
+assertEqual(h.sessionLockRetryTimer.running, true, 'a newly arrived output re-arms retries after exhaustion')
+assertEqual(h.sessionLockRetryAttempts, 1, 'screen arrival starts a fresh retry budget')
+h.sessionLockRetryTimer.fire()
+assertEqual(h.sessionLock.locked, true, 'retry after screen arrival acquires the lock')
+h.confirmSecure()
+assertEqual(h.sessionLockRetryAttempts, 0, 'retry counter resets after screen-arrival confirmation')
 
-// Losing all screens mid-retry pauses the retry timer and falls back to pendingSessionLockTimer.
+// 8. After exhaustion (stalled state), a later explicit lock() IPC queues a fresh attempt,
+// while an in-flight lock is left untouched.
+h = makeRetryHarness(99)
+h.requestSessionLock()
+while (h.sessionLockRetryTimer.running) h.sessionLockRetryTimer.fire()
+assertEqual(h.lastEvent, 'lock-retry-exhausted: attempts=10', 'retries exhausted before ipc lock')
+assertEqual(h.ipcLock(), 'ok', 'lock() returns ok while re-queueing stalled lock')
+assertEqual(h.events.includes('lock-stalled: retrying'), true, 'stalled lock() logs lock-stalled: retrying')
+assertEqual(h.pendingSessionLock, true, 'stalled lock() re-queues pendingSessionLock')
+assertEqual(h.sessionLockStabilizeTimer.running, true, 'stalled lock() arms stabilize timer')
+assertEqual(h.pendingSessionLockTimer.running, true, 'stalled lock() arms pending timer')
+assertEqual(h.sessionLockRetryAttempts, 0, 'stalled lock() resets retry budget')
+// Calling lock() again while that retry is already in flight must leave it alone.
+h.lastEvent = 'in-flight'
+assertEqual(h.ipcLock(), 'ok', 'lock() returns ok while retry is already in flight')
+assertEqual(h.lastEvent, 'in-flight', 'lock() leaves an in-flight lock untouched')
+h.setRefuse(0)
+h.sessionLockStabilizeTimer.fire()
+assertEqual(h.sessionLock.locked, true, 're-queued stalled lock acquires session lock')
+h.lastEvent = 'held-unconfirmed'
+assertEqual(h.ipcLock(), 'ok', 'lock() returns ok while local lock is held awaiting compositor')
+assertEqual(h.lastEvent, 'held-unconfirmed', 'lock() leaves a held lock untouched')
+
+// 9. Losing all screens mid-retry pauses the retry timer and falls back to pendingSessionLockTimer.
 h = makeRetryHarness(5)
 h.requestSessionLock()
 assertEqual(h.sessionLockRetryTimer.running, true, 'retry armed before screens vanish')

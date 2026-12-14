@@ -62,10 +62,13 @@ Item {
   readonly property bool videoBackground: Util.isVideoPath(backgroundPath)
   property bool strandedLock: false
   property bool strandedLockResolved: false
-  // Bounded backoff when the compositor transiently refuses ext-session-lock
-  // during a modeset or output change without emitting lockStateChanged.
+  // Bounded backoff when a session-lock request is refused synchronously by
+  // Quickshell or asynchronously via ext_session_lock_v1.finished before the
+  // compositor confirms secure.
   readonly property var sessionLockRetryDelaysMs: [50, 150, 400, 400, 400, 400, 400, 400, 400, 400]
   property int sessionLockRetryAttempts: 0
+  property bool sessionLockAttemptActive: false
+  property bool sessionLockConfirmed: false
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
@@ -104,17 +107,21 @@ Item {
 
   function stopSessionLockRetry() {
     sessionLockRetryTimer.stop()
+    sessionLockConfirmTimer.stop()
+    sessionLockAttemptActive = false
     sessionLockRetryAttempts = 0
   }
 
   function scheduleSessionLockRetry() {
     if (!lockRequested || sessionLock.locked || sessionLock.secure) {
-      stopSessionLockRetry()
+      if (!lockRequested || sessionLock.secure) stopSessionLockRetry()
       return
     }
     if (sessionLockRetryAttempts >= sessionLockRetryDelaysMs.length) {
       pendingSessionLock = false
       sessionLockRetryTimer.stop()
+      sessionLockConfirmTimer.stop()
+      sessionLockAttemptActive = false
       logEvent("lock-retry-exhausted: attempts=" + sessionLockRetryAttempts)
       return
     }
@@ -124,6 +131,41 @@ Item {
     logEvent("lock-retry: attempt=" + sessionLockRetryAttempts + " delay=" + delay)
     sessionLockRetryTimer.interval = delay
     sessionLockRetryTimer.restart()
+  }
+
+  function handleSessionLockRefused() {
+    if (!sessionLockAttemptActive) return
+    sessionLockAttemptActive = false
+    sessionLockConfirmTimer.stop()
+    scheduleSessionLockRetry()
+  }
+
+  function reconcileSessionLock() {
+    if (!lockRequested || sessionLock.locked || sessionLock.secure) return
+
+    if (sessionLockConfirmed) {
+      lockRequested = false
+      sessionLockConfirmed = false
+      pendingSessionLock = false
+      sessionLockStabilizeTimer.stop()
+      pendingSessionLockTimer.stop()
+      stopSessionLockRetry()
+      resetAuthenticationState()
+      runWake()
+      return
+    }
+
+    if (sessionLockAttemptActive) handleSessionLockRefused()
+  }
+
+  // A declined or exhausted lock can leave lockRequested latched with nothing
+  // pending, held, or confirmed; a later lock() call queues a fresh attempt.
+  function retryStalledLock() {
+    if (!lockRequested || pendingSessionLock || sessionLock.locked || sessionLock.secure) return
+    if (sessionLockStabilizeTimer.running || sessionLockRetryTimer.running || sessionLockAttemptActive) return
+
+    logEvent("lock-stalled: retrying")
+    queueSessionLock()
   }
 
   function queueSessionLock() {
@@ -136,13 +178,15 @@ Item {
 
   function requestSessionLock() {
     if (!lockRequested || sessionLock.locked || sessionLock.secure) {
-      stopSessionLockRetry()
+      if (!lockRequested || sessionLock.secure) stopSessionLockRetry()
       return
     }
     if (sessionLockStabilizeTimer.running) return
 
     if (!hasRealScreen()) {
       sessionLockRetryTimer.stop()
+      sessionLockConfirmTimer.stop()
+      sessionLockAttemptActive = false
       if (!pendingSessionLock || lastEvent !== "lock-pending: no-real-screen") logEvent("lock-pending: no-real-screen")
       pendingSessionLock = true
       if (!pendingSessionLockTimer.running) pendingSessionLockTimer.start()
@@ -152,14 +196,22 @@ Item {
     pendingSessionLock = false
     pendingSessionLockTimer.stop()
     sessionLockRetryTimer.stop()
+    sessionLockConfirmTimer.stop()
+    sessionLockAttemptActive = true
     sessionLock.locked = true
 
-    if (sessionLock.locked || sessionLock.secure) {
+    if (sessionLock.secure) {
+      sessionLockConfirmed = true
       stopSessionLockRetry()
       return
     }
 
-    scheduleSessionLockRetry()
+    if (sessionLock.locked) {
+      sessionLockConfirmTimer.restart()
+      return
+    }
+
+    handleSessionLockRefused()
   }
 
   // ext-session-lock outlives its client, and a restart carries no lock over, so
@@ -270,6 +322,7 @@ Item {
     }
 
     resetAuthenticationState()
+    sessionLockConfirmed = false
     lockRequested = true
     armBlankTimer()
     logEvent("lock-requested")
@@ -287,6 +340,7 @@ Item {
     if (!root.currentlyLocked()) return
 
     lockRequested = false
+    sessionLockConfirmed = false
     pendingSessionLock = false
     sessionLockStabilizeTimer.stop()
     pendingSessionLockTimer.stop()
@@ -539,11 +593,17 @@ Item {
     onSecureStateChanged: {
       root.logEvent("secure=" + secure)
       if (secure) {
+        root.sessionLockConfirmed = true
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.stopSessionLockRetry()
         root.startFingerprint()
+      } else if (root.lockRequested) {
+        // ext_session_lock_v1.finished notifies secureStateChanged before
+        // WlSessionLock::unlock() clears the lock object and may not emit
+        // lockStateChanged. Reconcile on the next turn once both settle.
+        Qt.callLater(root.reconcileSessionLock)
       }
     }
 
@@ -554,17 +614,15 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
-        root.stopSessionLockRetry()
+        sessionLockRetryTimer.stop()
+        if (secure) {
+          root.sessionLockConfirmed = true
+          root.stopSessionLockRetry()
+        }
       }
 
       if (!locked && root.lockRequested) {
-        root.lockRequested = false
-        root.pendingSessionLock = false
-        sessionLockStabilizeTimer.stop()
-        pendingSessionLockTimer.stop()
-        root.stopSessionLockRetry()
-        root.resetAuthenticationState()
-        root.runWake()
+        root.reconcileSessionLock()
       }
     }
 
@@ -957,6 +1015,13 @@ Item {
   }
 
   Timer {
+    id: sessionLockConfirmTimer
+    interval: 200
+    repeat: false
+    onTriggered: root.reconcileSessionLock()
+  }
+
+  Timer {
     id: strandedLockRetryTimer
     interval: 500
     repeat: true
@@ -1036,6 +1101,7 @@ Item {
       // omarchy-system-sleep-lock asks for the lock before every suspend.
       if (root.currentlyLocked()) root.noteSleepRequested()
       if (!root.currentlyLocked() && !root.beginLock()) return "failed"
+      root.retryStalledLock()
       return "ok"
     }
 
