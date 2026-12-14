@@ -70,7 +70,8 @@ Item {
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
   // A sudo with no terminal, asking through omarchy-sudo-askpass, which
-  // waits on sudoFifo for the answer: { fifo, command, armed, agent }.
+  // waits on sudoFifo for the answer: { fifo, command, armed, agent, remote },
+  // remote naming the computer a sudo over SSH comes from.
   property var sudoRequest: null
   property var sudoQueue: []
   // Answered, and held on screen as "Checking..." for a moment, as a polkit
@@ -109,6 +110,7 @@ Item {
   // A pkexec prompt always shows what it runs on a dimmer second line under
   // either the caller's reason or the default authorization heading.
   function authorizationLabel(message) {
+    if (sudoRequest && sudoRequest.remote) return I18n.t("polkit.sudoRemote").replace("%1", sudoRequest.remote)
     if (sudoRequest) return currentAgent ? I18n.t("polkit.sudoAgent").replace("%1", currentAgent.name) : I18n.t("polkit.sudo")
     var label = PolkitModel.singleLine(currentLabel)
     if (label !== "") return label
@@ -129,8 +131,8 @@ Item {
       root.queueDrive(device, label)
       return "ok"
     }
-    function askSudo(fifo: string, command: string, armed: string, agent: string): string {
-      root.queueSudo({ fifo: fifo, command: command, armed: armed === "1", agent: agent })
+    function askSudo(fifo: string, command: string, armed: string, agent: string, remote: string): string {
+      root.queueSudo({ fifo: fifo, command: command, armed: armed === "1", agent: agent, remote: remote })
       return "ok"
     }
     function dropSudo(fifo: string): string {

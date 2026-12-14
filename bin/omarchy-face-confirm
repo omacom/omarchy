@@ -29,7 +29,8 @@ def parse_kv(output):
 
 def session_props(session_id):
   res = subprocess.run(
-    ["/usr/bin/loginctl", "show-session", session_id, "-p", "Id", "-p", "Name", "-p", "LockedHint", "-p", "Remote"],
+    ["/usr/bin/loginctl", "show-session", session_id, "-p", "Id", "-p", "Name", "-p", "LockedHint", "-p", "Remote",
+     "-p", "RemoteHost", "-p", "Service"],
     env=ENV,
     capture_output=True,
     text=True,
@@ -117,12 +118,34 @@ def process_exe_name(pid):
     return ""
 
 
-def session_available(pid, user=None):
+def remote_name(host):
+  """The computer an SSH session comes from, as a person would name it."""
+  if re.fullmatch(r"[0-9a-fA-F.:]+", host):
+    try:
+      res = subprocess.run(["/usr/bin/getent", "hosts", host], env=ENV, capture_output=True, text=True, timeout=2)
+      names = res.stdout.split()[1:] if res.returncode == 0 else []
+    except subprocess.TimeoutExpired:
+      names = []
+    if names:
+      host = names[0].split(".")[0]
+  elif host:
+    host = host.split(".")[0]
+  return host if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,62}", host) else "another computer"
+
+
+def caller_place(pid, user=None):
+  """Where the conversation asking for the face runs.
+
+  ("local", None) for this laptop's unlocked session; ("ssh", name) for a sudo
+  over SSH by the same person while that session is theirs and unlocked, since
+  the face still needs a press of the Copilot key here and a face at the camera,
+  and omarchy-face-key shows on this screen what asks; None offers no face.
+  """
   if os.environ.get("PAM_RHOST", "").strip():
-    return False
+    return None
   user = user if user is not None else os.environ.get("PAM_USER", "")
   if not user:
-    return False
+    return None
 
   seat = subprocess.run(
     ["/usr/bin/loginctl", "show-seat", "seat0", "-p", "ActiveSession", "--value"],
@@ -131,39 +154,42 @@ def session_available(pid, user=None):
     text=True,
   ).stdout.strip()
   if not seat:
-    return False
+    return None
   seat_props = session_props(seat)
   if not seat_props:
-    return False
+    return None
   if seat_props.get("Remote") != "no" or seat_props.get("LockedHint") != "no" or seat_props.get("Name") != user:
-    return False
+    return None
 
   caller_session = caller_session_id(pid)
   if caller_session is not None:
     caller_props = session_props(caller_session)
-    if not caller_props:
-      return False
-    return (
-      caller_props.get("Remote") == "no"
-      and caller_props.get("LockedHint") == "no"
-      and caller_props.get("Name") == user
-      and caller_props.get("Id") == seat
-    )
+    if not caller_props or caller_props.get("Name") != user:
+      return None
+    if caller_props.get("Id") == seat:
+      return ("local", None) if caller_props.get("Remote") == "no" and caller_props.get("LockedHint") == "no" else None
+    if (
+      os.environ.get("PAM_SERVICE") == "sudo"
+      and caller_props.get("Remote") == "yes"
+      and caller_props.get("Service") == "sshd"
+    ):
+      return ("ssh", remote_name(caller_props.get("RemoteHost", "")))
+    return None
 
   # Processes launched under user@<uid>.service (e.g. Hyprland terminals and
   # setuid polkit-agent-helper-1) or socket-activated polkit-agent-helper@.service
   # (polkit >= 125) carry no session scope; reject any SSH environment or remote
   # daemon ancestor.
   if has_ssh_environ(pid) or has_remote_ancestor(pid):
-    return False
+    return None
   try:
     cgroup = Path(f"/proc/{pid}/cgroup").read_text()
   except OSError:
-    return False
+    return None
   if os.environ.get("PAM_SERVICE") == "polkit-1":
     if process_exe_name(pid) == "polkit-agent-helper-1" and "polkit-agent-helper@" in cgroup:
-      return True
-  return "user@" in cgroup and "sshd" not in cgroup
+      return ("local", None)
+  return ("local", None) if "user@" in cgroup and "sshd" not in cgroup else None
 
 
 def main():
@@ -174,13 +200,16 @@ def main():
   pid = os.getppid()
   identity = ["--pam-pid", str(pid)]
   if sys.argv[1:] == ["offer"]:
-    if not session_available(pid):
+    place = caller_place(pid)
+    if place is None:
       return 1
     if subprocess.run(["/usr/bin/omarchy-hw-laptop-closed"], env=ENV).returncode == 0:
       return 1
     args = [KEY, "wait", *identity, "--user", os.environ["PAM_USER"], "--detach"]
     if os.environ["PAM_SERVICE"] == "sudo":
       args.append("--tty")
+    if place[0] == "ssh":
+      args += ["--remote", place[1]]
     if subprocess.run(args, env=ENV).returncode:
       return 1
     if os.environ["PAM_SERVICE"] == "polkit-1":
@@ -192,7 +221,7 @@ def main():
   if sys.stdin.buffer.read(1) not in (b"", b"\0"):
     subprocess.run([KEY, "drop", *identity], env=ENV)
     return 1
-  return 0 if session_available(pid) and subprocess.run([KEY, "take", *identity], env=ENV).returncode == 0 else 1
+  return 0 if caller_place(pid) is not None and subprocess.run([KEY, "take", *identity], env=ENV).returncode == 0 else 1
 
 
 if __name__ == "__main__":

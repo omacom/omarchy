@@ -355,6 +355,54 @@ check(sudo.sent == ["WAITING"], "a prompt registers without a window")
 server.key_pressed()
 check(sudo.sent[-1] == "KEY" and "1:1" in server.pressed, "with no lock about, the press releases the one waiting prompt")
 
+# A sudo over SSH waits unseen here, so the service itself puts it on screen,
+# once per conversation, and takes it down when the prompt ends.
+class Note:
+  def __init__(self, data):
+    self.done = False
+    self.data = data
+    self.stdout = self
+
+  def poll(self):
+    return 0 if self.done else None
+
+  def read(self):
+    return self.data
+
+  def close(self):
+    pass
+
+def watch_notes():
+  shown, notes, closed = [], [], []
+  def send(user, title, body, print_id=False):
+    shown.append((user, title, body, print_id))
+    notes.append(Note(b"42\n"))
+    return notes[-1]
+  server.send_notification = send
+  server.as_user = lambda user, command, keep_output=False: closed.append((user, command[-1]))
+  return shown, notes, closed
+
+fresh()
+shown, notes, closed = watch_notes()
+wait("prompt", "40:1")
+check(shown == [], "a sudo at this laptop shows no notification")
+remote = connect()
+server.handle(remote, ["WAIT", "40:2", "alice", "prompt", "sudo pacman -Syu (from bash)", "remote=alba"])
+check(remote.sent == ["WAITING"], "a sudo over SSH waits like any prompt")
+check(len(shown) == 1 and shown[0][0] == "alice" and "alba" in shown[0][1] and "sudo pacman -Syu" in shown[0][2] and shown[0][3],
+      "a sudo over SSH is shown on this screen with what asks and from where")
+again = connect()
+server.handle(again, ["WAIT", "40:2", "alice", "prompt", "sudo pacman -Syu (from bash)", "remote=alba"])
+check(len(shown) == 1 and remote.closed and closed == [], "asking again after a wrong password keeps the one notification")
+server.handle(connect(), ["DROP", "40:2"])
+check(closed == [], "the notification waits for its id before it is taken down")
+notes[0].done = True
+server.finish_closing()
+check(closed == [("alice", "42")] and server.closing == [], "the notification goes once its prompt ends")
+bad = connect()
+server.handle(bad, ["WAIT", "40:3", "alice", "prompt", "sudo ls", "notify"])
+check(bad.closed and len(shown) == 1, "a sixth field that names no remote is refused")
+
 fresh()
 lock = wait("lock", "2:2")
 check(left(lock) == 60, "the lock's first check gets the whole window")

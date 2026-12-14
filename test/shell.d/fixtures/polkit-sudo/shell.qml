@@ -61,6 +61,11 @@ ShellRoot {
     agent.dropSudo(fifoDir + "/gone")
     check(agent.sudoRequest === null && !agent.dialogVisible, "a sudo that went away takes its card down")
 
+    agent.queueSudo({ fifo: fifoDir + "/ssh", command: "sudo ls", armed: true, agent: "", remote: "alba" })
+    check(agent.authorizationLabel("") === I18n.t("polkit.sudoRemote").replace("%1", "alba"),
+      "a sudo over SSH names the computer it comes from")
+    agent.dropSudo(fifoDir + "/ssh")
+
     ask("face", true)
     check(agent.errorFlash === true, "the same command asking again soon shakes like a failed attempt")
     typeInto("leftover")

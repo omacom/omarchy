@@ -10,6 +10,7 @@ exits non-zero, which ends the sudo.
 import importlib.util
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -49,6 +50,19 @@ def agent_of(pid):
   return f"{mark}\t{name}\t{light}"
 
 
+def remote_of():
+  """The computer a sudo over SSH comes from, as a person would name it; "" here."""
+  host = os.environ.get("SSH_CONNECTION", "").split(" ")[0]
+  if not host:
+    return ""
+  try:
+    names = subprocess.run(["getent", "hosts", host], capture_output=True, text=True, timeout=2).stdout.split()[1:]
+  except (OSError, subprocess.TimeoutExpired):
+    names = []
+  name = names[0].split(".")[0] if names else host
+  return name if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:-]{0,62}", name) else "another computer"
+
+
 def shell(*args):
   return subprocess.run(["omarchy-shell", "omarchy.polkit", *args], capture_output=True, text=True)
 
@@ -83,7 +97,7 @@ def main():
     signal.signal(signum, give_up)
   try:
     os.mkfifo(fifo, 0o600)
-    asked = shell("askSudo", fifo, command_of(sudo), "1" if armed else "0", agent_of(sudo))
+    asked = shell("askSudo", fifo, command_of(sudo), "1" if armed else "0", agent_of(sudo), remote_of())
     if asked.returncode != 0 or asked.stdout.strip() != "ok":
       return 1
     threading.Thread(target=watch_sudo, daemon=True).start()

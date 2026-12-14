@@ -589,6 +589,7 @@
   "polkit.enterPassword": "Enter password",
   "polkit.sudo": "Run as root",
   "polkit.sudoAgent": "Authorize %1 to run as root",
+  "polkit.sudoRemote": "Authorize SSH from %1 to run as root",
   "polkit.unlockDrive": "Unlock %1",
   "polkit.wrong": "Wrong",
   "power.battery": "Battery",
