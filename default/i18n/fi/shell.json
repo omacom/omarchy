@@ -66,6 +66,7 @@
   "agents.moreInOpenCode": "Toinen palveluntarjoaja OpenCodessa…",
   "agents.mostlyModel": "Enimmäkseen %1",
   "agents.nameAccount": "Nimeä tämä tili. Se kirjautuu yksityisen ikkunan kautta, joten selaimesi nykyistä tiliä ei käytetä.",
+  "agents.noFittingLocalModel": "Yksikään paikallinen tekstimalli ei sovi tälle koneelle. Lisätietoja saat suorittamalla omarchy models list.",
   "agents.openDesktopApp": "Avaa %1",
   "agents.outOfCredits": "Krediitit loppu",
   "agents.pasteCode": "Jos sivu näyttää koodin valmistumisen sijaan, liitä se tähän.",
