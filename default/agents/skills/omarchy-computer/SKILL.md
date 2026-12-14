@@ -16,6 +16,26 @@ description: >
 
 This is the person's own desktop, in front of them. Act on it only when they asked for something done in an app, and do the smallest thing that does it.
 
+## Your workspace, or the person's screen
+
+You work on a workspace of your own, out of the person's sight, so you never wrestle them for the keyboard or the pointer. Start the apps you need there and work them:
+
+```bash
+omarchy computer launch omawrite                      # starts it on your workspace and prints its window
+omarchy computer controls                             # a command without --window works on your window there
+omarchy computer press 1 --text "Draft"
+omarchy computer key ctrl+s                           # keys go to that window; the person keeps their focus
+omarchy computer ask "Please sign in to the site" --wait
+```
+
+Without `--window`, a command works on the window on your workspace, or the one you last listed when there are several. You can list, read and screenshot the person's windows too, but `press`, `key` and `type` act only on yours, and the pointer is never moved. Nothing there is clicked, even while the person has your workspace up, so prefer apps that publish their controls.
+
+When the person asks you to work on what they see, in an app they have open, pass `--foreground` to every command: it drives the windows on their screen with their keyboard and pointer, as described below, and `launch --foreground` opens an app there. Never take over to get around a refusal on your own workspace.
+
+The person can bring your workspace up with Super + U to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
+
+A Chromium launched on your workspace gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden. A hidden window's screenshot is the last frame it drew while on screen. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A launcher that hands over to a differently named program, such as libreoffice to soffice.bin, cannot be told: if a launch opens on the person's screen, say so and leave the window to them.
+
 ## Work from names, not pixels
 
 1. **Find the window.** `omarchy computer windows` prints a line per monitor and window: address, class, title, size, place, workspace, and flags such as `[focused]`. Every `--window` takes an address or part of a class or title; when that matches more than one window it exits 3 with the candidates, and their addresses tell them apart.
@@ -24,9 +44,9 @@ This is the person's own desktop, in front of them. Act on it only when they ask
 4. **Fill a field.** `omarchy computer press Search --text "night light"` sets an editable field's whole text, reads it back, and fails if the field then says something else; a field that publishes no text gets a note instead, so check it with a screenshot. `--text ""` clears a field, and `-` reads the text from stdin. `--enter` then presses Enter in the field, for a search box, an address bar or a chat input, in the same call.
 5. **Read.** `omarchy computer read --window <query>` prints the window's text, which answers "what does it say" without a screenshot.
 
-`press`, `key` and `type` wait for the window to settle and then say what changed in the focused window: the controls that are new or changed, with their numbers, the ones gone, and how many are as they were, or the whole listing when focus moved to another window, such as a dialog. That is the check that the action worked and the next listing in one, so there is no need to list the controls again after an action. It compares controls, not text: after an action that changes what a page says, `read` it. A window that closed is reported closed. `--no-changes` skips it when nothing needs checking.
+`press`, `key` and `type` wait for the window to settle and then say what changed in the window acted on: the controls that are new or changed, with their numbers, the ones gone, and how many are as they were, or the whole listing when focus moved to another window, such as a dialog. That is the check that the action worked and the next listing in one, so there is no need to list the controls again after an action. It compares controls, not text: after an action that changes what a page says, `read` it. A window that closed is reported closed. `--no-changes` skips it when nothing needs checking.
 
-Pressing and filling work on a window that is covered or on another workspace too, so a task can run beside the person without taking their focus or pointer: name the window with `--window`. Only the pointer fallback and typing need the window on screen: they focus it first, and `press` refuses rather than click a control that is off screen or under a floating, fullscreen or scratchpad window. It cannot see notifications or the launcher, so close those first. A disabled control is refused too, and so is a slider, which a press would set to its midpoint: focus it and use arrow keys.
+With `--foreground`, pressing and filling work on a window that is covered or on another workspace too, without taking the person's focus or pointer: name the window with `--window`. Only the pointer fallback and typing need the window on screen: they focus it first, and `press` refuses rather than click a control that is off screen or under a floating, fullscreen or scratchpad window. It cannot see notifications or the launcher, so close those first. A disabled control is refused too, and so is a slider, which a press would set to its midpoint: focus it and use arrow keys.
 
 A control keeps its number for as long as it is on screen, and a new one gets a number after the old ones, so a number seen earlier never comes to mean a different control. If the control changed since, or the row it sits in, `press` refuses with status 3: list the controls again rather than guessing.
 
@@ -42,20 +62,20 @@ omarchy computer screenshot --window <query>          # or no flag for the focus
 
 A window on a hidden workspace is not redrawn, so its screenshot is the last frame it drew. When the window cannot be captured alone, the image is what the screen shows there, which can include a window over it. Either way a note under the path says so.
 
-It prints the image's path (open it to look), its size, and the desktop box it shows with its scale, image pixels per desktop pixel: `/run/.../shot.png 1280x800 showing 1280x800 at 0,0 (scale 1.0)`. A point at image pixel (px, py) is at desktop `x + px / scale`, `y + py / scale`; hand that to `omarchy computer click`. Pass `--jpeg` for a smaller file, and `--scale 0.5` for a smaller image.
+It prints the image's path (open it to look), its size, and the desktop box it shows with its scale, image pixels per desktop pixel: `/run/.../shot.png 1280x800 showing 1280x800 at 0,0 (scale 1.0)`. A point at image pixel (px, py) is at desktop `x + px / scale`, `y + py / scale`; hand that to `omarchy computer click --foreground`. Pass `--jpeg` for a smaller file, and `--scale 0.5` for a smaller image.
 
 ## Pointer and keyboard
 
 ```bash
-omarchy computer click 640 400 [--button right] [--double]
-omarchy computer move 640 400
-omarchy computer scroll 5 [640 400]               # positive down, negative up; --horizontal for sideways
-omarchy computer drag 200 300 700 300
 omarchy computer type "hello" [--window <query>]  # unicode-safe; - reads stdin
 omarchy computer key ctrl+l Return [--window <query>]
+omarchy computer click 640 400 --foreground [--button right] [--double]
+omarchy computer move 640 400 --foreground
+omarchy computer scroll 5 [640 400] --foreground   # positive down, negative up; --horizontal for sideways
+omarchy computer drag 200 300 700 300 --foreground
 ```
 
-Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. The pointer is the person's own: a click moves it. `type` and `key` go to the focused window, and `--window` focuses that window first. Both type through the person's own keyboard layout, any character included. `key` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
+On your workspace, `type` and `key` send keys to your window alone. With `--foreground`, they go to the focused window, and `--window` focuses that window first. The pointer verbs are the person's own pointer, so they need `--foreground`: a click moves it. Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. Both type through the person's own keyboard layout, any character included. `key` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
 
 ## Rules
 

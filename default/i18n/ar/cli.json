@@ -213,6 +213,8 @@
   "gpu.switchToDgpuHint": "بدّل إلى GPU المخصص من Trigger > Hardware > Switch to dGPU لتحسين أداء الألعاب.",
   "gpu.useIntegrated": "استخدام GPU المدمج فقط وإعادة التشغيل؟",
   "hermes.deleteData": "حذف ~/.hermes و~/.config/Hermes أيضًا (%1: المحادثات والذكريات والمهارات والاتصالات والرموز)؟",
+  "hibernate.wifiCancelledBody": "تعذّر إلغاء تحميل برنامج تشغيل Wi-Fi، وقد يتسبب الاستيقاظ وهو محمّل في توقف هذا Mac. حاول مجددًا بعد قليل.",
+  "hibernate.wifiCancelledTitle": "أُلغي الإسبات",
   "icons.removeExtraTitle": "إزالة مجموعة الأيقونات الإضافية",
   "icons.removed": "تمت إزالة مجموعة الأيقونات",
   "icons.repoPlaceholder": "رابط مستودع Git (https أو git@host:org/repo.git)",

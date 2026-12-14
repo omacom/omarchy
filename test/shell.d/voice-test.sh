@@ -62,8 +62,10 @@ pass "VoiceModel.js parses payloads and handles invalid input safely"
 # 2. Zero-config Python client, discovery security, barge-in, and engine tests
 PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
 import http.server
+import io
 import json
 import os
+import queue
 import socket
 from pathlib import Path
 import struct
@@ -71,9 +73,11 @@ import subprocess
 import sys
 import threading
 import time
+from types import SimpleNamespace
 import urllib.error
 from unittest.mock import patch
 
+from omarchy_voice import destructive
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
@@ -84,6 +88,7 @@ from omarchy_voice.brain import (
   SpokenProseChunker,
   _extract_dictation_text,
   _extract_tool_confidence,
+  _guarded_claude_reply,
   _has_local_dictate_intent,
   _wait_for_app_focus,
   _open_app_tool,
@@ -790,6 +795,42 @@ engine.run_frames(frame_gen())
 assert len(fc.stt_payloads) == 2, f"expected 2 turns, got {len(fc.stt_payloads)}"
 assert len(fc.stt_payloads[1]) >= 6 * len(loud), f"barge-in dropped frames: {len(fc.stt_payloads[1])}"
 assert player.interrupt_count >= 1 and fc.cancel_calls >= 1
+
+# A blocked microphone read can't hold a stalled one-shot turn open.
+def check_stalled_once(stop_requested):
+  once_engine = VoiceEngine(FakeClient(), FakeBrain(), FakePlayer(),
+                            ShellOverlayBridge(tmp / "once-deadline", enable_ipc=False),
+                            once=True, min_silence_secs=0.06, max_silence_secs=0.16)
+  capture_stalled = threading.Event()
+  release_capture = threading.Event()
+  reply_cancelled = threading.Event()
+
+  def once_frames():
+    yield from [loud] * 4 + [quiet] * 8
+    capture_stalled.set()
+    release_capture.wait(5)
+
+  def stall_reply(_pcm, _turn_id, cancel):
+    if cancel.wait(5):
+      reply_cancelled.set()
+
+  with patch("omarchy_voice.engine.ONCE_TURN_TIMEOUT", 120 if stop_requested else 0.25), \
+       patch.object(once_engine, "_run_turn", side_effect=stall_reply):
+    session = threading.Thread(target=once_engine.run_frames, args=(once_frames(),))
+    session.start()
+    try:
+      assert capture_stalled.wait(2)
+      if stop_requested:
+        once_engine.request_stop()
+      session.join(2)
+      assert not session.is_alive(), "one-shot waited for the microphone after timeout or stop"
+      assert reply_cancelled.is_set()
+    finally:
+      release_capture.set()
+      session.join(5)
+
+check_stalled_once(stop_requested=False)
+check_stalled_once(stop_requested=True)
 
 # --- Regression: speaker mode (allow_barge_in=False) ignores speaker echo during playback ---
 spk_cli = FakeClient()
@@ -1525,6 +1566,286 @@ try:
 finally:
   os.environ["PATH"] = old_path
 
+# --- Destructive voice commands require confirmation before a Claude Bash call ---
+for command in (
+  "2>/dev/null rm -rf -- scratch",
+  'ls && sudo -u root /usr/bin/rm scratch',
+  'time -p rm draft.txt',
+  "r" + "\\\n" + "m -- draft",
+  'omarchy system reboot',
+  'omarchy system session stop',
+  'systemctl --user stop omarchy-session.target',
+  'systemctl --user start omarchy-session-shutdown.target',
+  'ls # check first\nrm scratch',
+  "if test -d scratch; then rmdir scratch; fi",
+  "find . -type f -exec rm {} +",
+  "bash -lc 'rm scratch'",
+  "bash <<< ':'",
+  "bash 0<<< ':'; printf done",
+  "bash -c 'exec sh' <<< ':'",
+  "cat image >/dev/sdz",
+  "cat image >&/dev/sdz",
+  "cat image &>>/dev/sdz",
+  "tee /dev/sdz /dev/null < image",
+  "systemctl --message reboot --when=cancel suspend",
+  "git -C scratch 2>/dev/null reset --hard",
+  "git clean -fd -- -n draft.txt",
+  "cat <<'EOF'\nrm draft.txt\nEOF\nrm scratch",
+  "cat <<EOF\n$(rm draft.txt)\nEOF",
+  "<<'EOF' command bash\nrm draft.txt\nEOF",
+  "cat <<'DATA'; env sh <<'SCRIPT'\nplain text\nDATA\nrm draft.txt\nSCRIPT",
+  "cat <<'EOF' | bash\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' |& command sh\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | (bash)\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | { echo ready; bash; }\nrm -- draft.txt\nEOF",
+  "printf '%s\\n' 'rm -- draft.txt' |\n  bash",
+  "sudo pacman -Rns scratch",
+  "omarchy pkg drop scratch",
+  "omarchy-pkg-remove scratch",
+):
+  assert destructive.classify(command), command
+
+for command in (
+  "echo 'rm -rf scratch'",
+  "echo ready # rm -rf scratch",
+  "echo '>' rm scratch",
+  "2>/dev/null ls scratch",
+  "command -v rm",
+  "command -pv rm",
+  "rm --help",
+  "find . -name rm -print",
+  "dd if=/dev/sdz of=image",
+  "cat report.txt >/dev/null",
+  "gio trash report.txt",
+  "loginctl list-sessions",
+  "loginctl --help terminate-session self",
+  "shutdown -c",
+  "sudo shutdown -c 'False alarm'",
+  "shutdown --show",
+  "shutdown --version",
+  "shutdown -k now",
+  "systemctl --when=cancel poweroff",
+  "systemctl reboot --when cancel",
+  "systemctl halt --when=show",
+  "systemctl --dry-run reboot",
+  "omarchy system reboot --help",
+  "omarchy sound toggle",
+  "systemctl --user status omarchy-session.target",
+  "git reset --soft HEAD~1",
+  "git clean -nfd",
+  "pacman -Q scratch",
+  "cat <<'EOF' > notes\nrm draft.txt\nEOF",
+  "cat <<-'EOF' > notes\n\trm draft.txt\n\tEOF",
+  "bash <<'EOF'\nprintf 'rm draft.txt'\nEOF",
+  "cat <<< 'text'; bash -s",
+  "bash -c 'printf ok' <<< 'data'",
+  "bash -c 'cat' <<< 'data'",
+  "cat <<'EOF' | grep rm\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | { { echo ready; }; grep rm; }\nrm -- draft.txt\nEOF",
+  "cat <<'EOF' | bash -c 'cat'\nrm -- draft.txt\nEOF",
+  "printf '%s\\n' 'rm -- draft.txt' | bash <<'EOF'\nprintf 'harmless'\nEOF",
+):
+  assert not destructive.classify(command), command
+
+for raw, escaped in (("file\tname", r"file\tname"), ("file\nname", r"file\nname"),
+                     (r"file\nname", r"file\\nname"), ("ré", "ré"), ("re\u0301", r"re\u0301"),
+                     ("a\u2800b", r"a\u2800b"), ("a\u202eb", r"a\u202eb")):
+  assert destructive.display_command(f"rm -- '{raw}'") == f"rm -- '{escaped}'"
+
+empty_credentials = ("'TOKEN='", "TOKEN=''", 'TOKEN=""')
+for secret in ("'TOKEN='fixture", "'TOKEN=fix'ture", '"TOKEN=fix' + "\\\n" + 'ture"'):
+  quote = secret[0]
+  command = f"env {secret} rm -rf -- 'old builds'"
+  assert destructive.display_command(command) == f"env {quote}TOKEN=[redacted]{quote} rm -rf -- 'old builds'"
+
+home = tmp / "voice-home"
+downloads = home / "Downloads"
+(downloads / "old-builds").mkdir(parents=True)
+with patch.object(Path, "home", return_value=home):
+  for assignment in empty_credentials:
+    command = f"env {assignment} rm -rf -- 'old builds'"
+    assert destructive.display_command(command) == command
+    assert destructive.question(command, str(downloads)) == "Are you sure you want to delete Downloads/old builds? Say yes to proceed."
+  for index in range(14):
+    (downloads / f"draft{index}").touch()
+  for command, action in {
+    "rm -r old-builds": "delete the folder Downloads/old-builds",
+    "rm -- draft": "delete Downloads/draft",
+    "rmdir -vp -- staging/empty": "delete Downloads/staging/empty and its empty parent folders",
+    "rmdir --parents one/empty two/empty": "delete the listed paths and their empty parent folders",
+    "rmdir -- -p": "delete Downloads/-p",
+    "rm -- " + " ".join(f"draft{i}" for i in range(14)): "delete 14 files in Downloads",
+    "find . -type f -delete": "delete matching files in Downloads",
+    "find -L . -type f -delete": "delete matching files in Downloads and more",
+    "find one two -type f -delete": "delete matching files across 2 locations",
+    "cd elsewhere && rm -- draft": "run this command",
+    "pacman -R test-package": "remove the package test-package",
+    "pacman -Rsc test-package": "remove the package test-package and more",
+    "pacman -R --nosave test-package": "remove the package test-package and more",
+    "pacman -Rn test-package": "remove the package test-package and more",
+    "omarchy pkg drop test-package": "remove the package test-package and more",
+    "dd if=image of=/dev/sdz": "overwrite the disk /dev/sdz",
+    "mkfs.ext4 /dev/sdz": "format the disk /dev/sdz",
+    "shred draft": "overwrite Downloads/draft",
+    "shred draft important": "overwrite 2 targets",
+    "tee /dev/sda /dev/sdb": "overwrite 2 disk targets",
+    "tee /dev/sda draft": "run this command",
+    "wipefs /dev/sda /dev/sdb": "overwrite 2 disk targets",
+    "wipefs /dev/sda draft": "run this command",
+    "dd of=/dev/sda of=draft": "run this command",
+    "mkfs.btrfs /dev/sda /dev/sdb": "run this command",
+    "rm -rf -- '~/cache'": "run this command",
+    "rm -rf -- ~/cache": "run this command",
+    "rm -- 'line\nbreak'": "run this command",
+    "rm -- " + "a" * 180: "run this command",
+    "shred -s 100 draft": "run this command",
+    "mkfs.ext4 -L DATA /dev/sdz": "run this command",
+    "wipefs -o 0x1001 /dev/sdz": "run this command",
+    "env --chdir /tmp rm -rf build": "run this command",
+    "env --chdir=/tmp rm -rf build": "run this command",
+    "sudo -D /tmp rm -rf build": "run this command",
+    "git -C a -C b clean -f": "delete untracked files with Git clean in Downloads/a/b",
+    "git -C a -C /tmp clean -f": "delete untracked files with Git clean in /tmp",
+    "git clean -fdx": "delete untracked files with Git clean in Downloads and more",
+    "git reset --hard": "discard changes with Git reset in Downloads",
+    "poweroff": "shut down",
+    "shutdown -r now": "reboot",
+    "shutdown -cr now": "reboot",
+    "shutdown now -- -c": "shut down",
+    "systemctl reboot --when=cancel --when=+10min": "reboot",
+    "systemctl --message --when=cancel reboot": "reboot",
+    "uwsm stop": "log out",
+    "loginctl terminate-session self": "end the session for self",
+    "systemctl suspend": "suspend the computer",
+    "systemctl hibernate": "hibernate the computer",
+    "omarchy-system-reboot": "reboot",
+    "omarchy system firmware": "reboot into firmware setup",
+    "gio trash --empty": "empty the trash",
+    "bash <<< 'code'": "run this command",
+    "rm draft; systemctl poweroff": "run this command",
+  }.items():
+    assert destructive.question(command, str(downloads)) == f"Are you sure you want to {action}? Say yes to proceed.", command
+for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
+  assert destructive.accepts_answer(transcript), transcript
+for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
+  assert not destructive.accepts_answer(transcript), transcript
+with patch.object(destructive.subprocess, "check_output", return_value="ja|ja tak|bekræft"):
+  assert destructive.accepts_answer("Ja tak!")
+  assert destructive.accepts_answer("yes")
+  assert not destructive.accepts_answer("nej")
+
+def permission_request(kind, request_id, tool_use_id, **extra):
+  return dict(type="control_request", request_id=request_id, request=dict(
+    subtype=kind, tool_use_id=tool_use_id, **extra,
+  ))
+
+original = "rm before-hook"
+first = "rm -- 'first\nfile'"
+second = "rm -- second"
+events = [
+  dict(type="control_response", response=dict(subtype="success", request_id="voice-init",
+    response=dict(hooks_applied=True, hook_on_failure_supported=True))),
+  permission_request("can_use_tool", "other-tool", "unmatched", tool_name="Write", input={}),
+]
+for index, command in enumerate((first, second)):
+  events.extend((
+    permission_request("hook_callback", f"hook-{index}", f"call-{index}", callback_id="voice-bash",
+      input=dict(tool_input=dict(command=original), cwd=str(downloads))),
+    permission_request("can_use_tool", f"permission-{index}", f"call-{index}", tool_name="Bash",
+      input=dict(command=command, dangerouslyDisableSandbox=True, run_in_background=True)),
+  ))
+proc = SimpleNamespace(stdin=io.StringIO(), stdout=map(json.dumps, events), poll=lambda: None)
+stream = _guarded_claude_reply(proc, "test", lambda: False, lambda: None)
+approval = next(stream)
+assert approval.command == first and approval.directory == str(downloads)
+approval.approved = True
+assert next(stream).command == second
+assert list(stream) == [destructive.cancelled_reply()]
+responses = {response["request_id"]: response["response"] for line in proc.stdin.getvalue().splitlines()
+             if (response := json.loads(line).get("response"))}
+assert responses["permission-0"] == {"behavior": "allow", "updatedInput": {"command": first}}
+assert responses["permission-1"]["behavior"] == "deny"
+assert responses["other-tool"]["behavior"] == "deny"
+
+for error in ({}, {"subtype": "error_during_execution"}, {"subtype": "success", "is_error": True, "result": "API Error"}):
+  ending = [dict(type="result", **error)] if error else []
+  proc = SimpleNamespace(stdin=io.StringIO(), stdout=map(json.dumps, events[:4] + ending), poll=lambda: None)
+  stream = _guarded_claude_reply(proc, "test", lambda: False, lambda: None)
+  next(stream).approved = True
+  assert list(stream) == ["Claude's reply was interrupted."]
+
+gate_overlay = ShellOverlayBridge(tmp / "confirmation-overlay", enable_ipc=False)
+gate_player = FakePlayer()
+gate = VoiceEngine(FakeClient(), None, gate_player, gate_overlay, post_speech_guard_secs=0)
+fake_hex = "0123456789abcdef" * 3
+fake_base64 = "YWJj" * 10 + "ZA=="
+secret_command = (
+  f"curl -H 'Authorization: Bearer {fake_hex}' --api-key 'made up key' example.test; "
+  f"AWS_SECRET_ACCESS_KEY={fake_base64} rm -- 'password=made up'"
+)
+gate_request = destructive.Confirmation(secret_command, str(downloads))
+
+def playback(*_):
+  assert gate._confirmation_frames is None
+  state = json.loads(gate_overlay.state_file.read_text())
+  assert state["command"] == (
+    "curl -H 'Authorization: Bearer [redacted]' --api-key [redacted] example.test; "
+    "AWS_SECRET_ACCESS_KEY=[redacted] rm -- 'password=[redacted]'"
+  )
+  assert state["assistant_text"] == "Are you sure you want to run this command? Say yes to proceed."
+  assert gate_request.command == secret_command
+  return True
+
+def listen(frames, _):
+  assert frames is gate._confirmation_frames
+  assert json.loads(gate_overlay.state_file.read_text())["phase"] == "listening"
+  return "yes"
+
+with patch.object(gate_player, "play_pcm_s16", side_effect=playback), \
+     patch.object(gate, "_confirmation_answer", side_effect=listen), \
+     patch("omarchy_voice.engine.is_session_locked", return_value=False):
+  gate._confirm(gate_request, destructive.question(secret_command, str(downloads)), b"pcm", 16000, lambda: False)
+assert gate_request.approved
+assert gate._confirmation_frames is None
+with patch("omarchy_voice.engine.time.monotonic", side_effect=(0, 10)):
+  assert gate._confirmation_answer(queue.Queue(), lambda: False) == ""
+
+background_request = destructive.Confirmation(first, str(downloads))
+def background_runner(cancelled):
+  yield background_request
+  assert background_request.approved and not cancelled()
+  yield "Finished."
+
+gate._launch_bg_task("Remove a temporary file", background_runner)
+assert gate._bg_completed.get(timeout=2)[1] is background_request
+assert gate._bg_completed.empty()
+with patch.object(gate, "_speak_stream", side_effect=lambda *args, **kwargs: setattr(background_request, "approved", True)):
+  gate._run_announce_turn("", background_request, 0, threading.Event())
+assert gate._bg_completed.get(timeout=2)[1] == "Finished."
+
+class ConfirmingBrain(FakeBrain):
+  def stream_reply(self, user_text, history, **_):
+    if user_text == "first question":
+      yield "I am checking the requested file. "
+      yield gate_request
+    else:
+      yield "Correction heard."
+
+gate_request = destructive.Confirmation(first, str(downloads))
+barge_client, barge_player = RecordingClient(), FakePlayer()
+barge_gate = VoiceEngine(barge_client, ConfirmingBrain(), barge_player,
+                         ShellOverlayBridge(tmp / "confirm-barge", enable_ipc=False),
+                         allow_barge_in=True, barge_in_frames=2, min_silence_secs=0.06, max_silence_secs=0.16)
+def confirmation_barge_frames():
+  yield from [loud] * 4 + [quiet] * 6
+  assert barge_player.started.wait(5)
+  assert barge_client.wait_text(destructive.question(first, str(downloads)))
+  yield from [loud] * 6 + [quiet] * 6
+  assert barge_client.wait_stt(2), "queued confirmation swallowed the correction"
+
+barge_gate.run_frames(confirmation_barge_frames())
+assert not gate_request.approved
+
 # --- Regression: DefaultAgentBrain enforces read-only mode when allow_desktop_actions=False and preserves cwd ---
 agent_bin = tmp / "agent-bin"
 agent_bin.mkdir()
@@ -1548,6 +1869,46 @@ old_cwd = os.getcwd()
 os.environ["PATH"] = f"{agent_bin}:{old_path}"
 try:
   os.chdir(proj_dir)
+
+  from omarchy_voice.engine import load_brain_preference, load_confirm_destructive_actions, save_voice_preference
+
+  voice_cli = [str(Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-voice")]
+  with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(tmp / "voice-guard-config")}):
+    subprocess.check_call([*voice_cli, "brain", "agent", "claude", "sonnet"], stdout=subprocess.DEVNULL)
+    agent = resolve_brain(preference=load_brain_preference(),
+                          confirm_destructive_actions=load_confirm_destructive_actions())
+    assert load_confirm_destructive_actions()
+    save_voice_preference("man")
+    for mode in ("off", "on"):
+      assert subprocess.check_output([*voice_cli, "confirm-destructive-actions", mode], text=True).strip() == mode
+      assert load_confirm_destructive_actions() == (mode == "on")
+      assert load_brain_preference().model == "sonnet" and load_voice_preference() == "man"
+
+  guard_reply = dict(type="control_response", response=dict(subtype="success", request_id="voice-init",
+    response=dict(hooks_applied=True)))
+  fallback = dict(type="result", subtype="success", result="Legacy Claude answered.")
+  for broken_pipe in (False, True):
+    stdin = io.StringIO()
+    old = SimpleNamespace(stdin=stdin, stdout=iter([json.dumps(guard_reply)]), poll=lambda: 0, returncode=0)
+    read_only = SimpleNamespace(stdin=io.StringIO(), stdout=iter([json.dumps(fallback)]),
+                                poll=lambda: 0, returncode=0)
+    brain = DefaultAgentBrain("claude", model="sonnet") if broken_pipe else agent
+    with patch.object(stdin, "write", wraps=stdin.write, side_effect=BrokenPipeError if broken_pipe else None), \
+         patch.object(stdin, "close"), patch.object(subprocess, "Popen", side_effect=(old, read_only)) as launch, \
+         patch("omarchy_voice.brain.shutil.which", return_value="claude"):
+      reply = "".join(brain.stream_reply("Hello", []))
+    assert '"type": "user"' not in stdin.getvalue()
+    assert "2.1.317" in reply and reply.endswith(" Legacy Claude answered."), reply
+    guarded, legacy = [call.args[0] for call in launch.call_args_list]
+    assert "--permission-prompt-tool" in guarded and "--settings" not in guarded
+    assert legacy[:6] == ["claude", "--permission-mode", "plan", "--tools", "Read,Glob,Grep", "--disallowedTools"]
+    assert "mcp__*" in legacy and "sonnet" in legacy
+
+  for desktop, confirm in ((True, True), (False, True), (True, False)):
+    args = DefaultAgentBrain("codex", allow_desktop_actions=desktop,
+                            confirm_destructive_actions=confirm)._build_command()
+    assert ("read-only" in args) == (confirm or not desktop)
+    assert ("--dangerously-bypass-approvals-and-sandbox" in args) == (desktop and not confirm)
   # Remote transcript (allow_desktop_actions=False): strict read-only sandbox, never --dangerously-bypass-approvals-and-sandbox
   codex_commits = []
   codex_reply = "".join(DefaultAgentBrain("codex", allow_desktop_actions=False).stream_reply(
@@ -1560,7 +1921,7 @@ try:
   assert "review this repo" in rec_remote["prompt"] and "review this repo" not in rec_remote["argv"], rec_remote
   assert codex_reply.strip() == "Codex says hello." and len(codex_commits) == 2
   # Local session (allow_desktop_actions=True): full access + preserved caller project directory
-  "".join(DefaultAgentBrain("codex", allow_desktop_actions=True).stream_reply("review this repo", []))
+  "".join(DefaultAgentBrain("codex", confirm_destructive_actions=False).stream_reply("review this repo", []))
   rec_local = json.loads(codex_args_file.read_text(encoding="utf-8"))
   assert "--dangerously-bypass-approvals-and-sandbox" in rec_local["argv"], rec_local
   assert Path(rec_local["cwd"]).resolve() == proj_dir.resolve(), rec_local
@@ -1612,6 +1973,10 @@ for event in events[:1] if "tool-only" in prompt else events:
 finally:
   os.chdir(old_cwd)
   os.environ["PATH"] = old_path
+
+with patch.object(DefaultAgentBrain, "_build_command", return_value=["/usr/bin/false"]):
+  agent = DefaultAgentBrain("claude", allow_desktop_actions=False)
+  assert "".join(agent.stream_reply("Hvad er klokken?", [], language="da")) == "claude kunne desværre ikke svare lige nu."
 
 # --- Regression: DefaultAgentBrain never runs agents it has no voice wiring for (e.g. pi) ---
 pi_bin = tmp / "pi-bin"

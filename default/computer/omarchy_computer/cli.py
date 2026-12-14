@@ -43,9 +43,14 @@ def _stdin_or(text: str) -> str:
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
+# Verbs that act, or default to a window: without --foreground they keep to the agent's own workspace.
+IN_FOREGROUND = ("screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
+
+
 def _parser(verb: str) -> Parser:
   p = Parser(prog=f"omarchy computer {verb}")
-  window_help = "a window address, or part of its class or title (default: the focused window)"
+  window_help = ("a window address, or part of its class or title (default: your window on the agent's "
+                 "workspace, or with --foreground the focused one)")
   if verb == "windows":
     pass
   elif verb == "screenshot":
@@ -92,8 +97,19 @@ def _parser(verb: str) -> Parser:
   elif verb == "key":
     p.add_argument("combos", nargs="+", help="combos such as ctrl+l, shift+Tab, Return, F5")
     p.add_argument("--window", help=window_help)
+  elif verb == "launch":
+    p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
+  elif verb in ("show", "hide"):
+    pass
+  elif verb == "ask":
+    p.add_argument("message", help="what you need from the person")
+    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's workspace and left it")
+    p.add_argument("--timeout", type=_bounded(1, 86400), default=600, help="seconds to wait (default 600)")
   else:
     raise Usage(f"Unknown verb {verb}")
+  if verb in IN_FOREGROUND:
+    p.add_argument("--foreground", action="store_true",
+                   help="drive the person's screen, their windows, keyboard and pointer, instead of your own workspace")
   if verb in ("press", "key", "type"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
@@ -106,17 +122,29 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
+  foreground, hypr.FOREGROUND = hypr.FOREGROUND, getattr(a, "foreground", False)
+  try:
+    return _run(verb, a)
+  finally:
+    hypr.FOREGROUND = foreground
+
+
+def _run(verb: str, a):
+  from . import hypr
+
   if verb == "key":
     from . import keyboard
     for combo in a.combos:
       keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
   report = verb in ("press", "key", "type") and not a.json and not a.no_changes
-  focused_before = next((w for w in hypr.windows() if w["focused"]), None) if report else None
+  shown = hypr.windows() if report else []
+  focused_before = next((w for w in shown if w["focused"]), None)
+  before = {w["address"] for w in shown}
   result = _act(verb, a)
   if report:
     from . import a11y
     try:
-      result["changes"] = a11y.changes(result.get("_acted_on"), focused_before)
+      result["changes"] = a11y.changes(result.get("_acted_on"), focused_before, before)
     except ComputerError as e:
       result["changes"] = {"unknown": str(e).split(". ")[0]}
   result.pop("_acted_on", None)
@@ -146,6 +174,10 @@ def _act(verb: str, a):
       raise Usage("--enter goes with --text")
     return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
   if verb in ("click", "move", "scroll", "drag"):
+    if not hypr.FOREGROUND:
+      raise ComputerError("The pointer is the person's, so moving it needs --foreground, and nothing on your own "
+                          "workspace is clicked: press controls instead, or pass --foreground if the person asked you "
+                          "to work on their screen")
     from . import pointer
     if verb == "click":
       return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
@@ -156,13 +188,29 @@ def _act(verb: str, a):
         raise Usage("Give both x and y, or neither")
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
+  if verb in ("launch", "show", "hide", "ask"):
+    from . import workspace
+    if verb == "launch":
+      return workspace.launch(a.command, not a.foreground)
+    if verb == "ask":
+      return workspace.ask(a.message, a.wait, a.timeout)
+    return workspace.show() if verb == "show" else workspace.hide()
   from . import keyboard
-  window = hypr.find(a.window) if a.window is not None else None
+  window = hypr.find(a.window) if a.window is not None or not hypr.FOREGROUND else None
+  if window is not None:
+    hypr.may_act(window)
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
-  if verb == "key":
-    result = keyboard.send(a.combos, None, window)
+  combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
+  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+    # The agent's own windows get keys addressed to them, so the person keeps their focus.
+    if not window["visible"]:
+      from . import a11y
+      if a11y.chromium(window):
+        raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
+                            "Chromium does not take keys: press its controls, or ask the person to show the workspace")
+    result = keyboard.send_to(window, combos, text)
   else:
-    result = keyboard.send([], _stdin_or(a.text), window)
+    result = keyboard.send(combos, text, window)
   return {**result, "_acted_on": acted_on}
 
 

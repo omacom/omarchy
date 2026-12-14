@@ -209,6 +209,8 @@
   "gpu.switchToDgpuHint": "Parema mängujõudluse jaoks lülitu eraldiseisvale GPU-le: Trigger > Hardware > Switch to dGPU.",
   "gpu.useIntegrated": "Kasuta ainult integreeritud GPU-d ja taaskäivita?",
   "hermes.deleteData": "Kustutada ka ~/.hermes ja ~/.config/Hermes (%1: vestlused, mälestused, oskused, ühendused ja tokenid)?",
+  "hibernate.wifiCancelledBody": "Wi-Fi draiverit ei õnnestunud maha laadida ning ärkamine laaditud draiveriga võib selle Maci hanguma panna. Proovi hetke pärast uuesti.",
+  "hibernate.wifiCancelledTitle": "Talveuni tühistatud",
   "icons.removeExtraTitle": "Eemalda lisaikoonide komplekt",
   "icons.removed": "Ikoonide komplekt eemaldatud",
   "icons.repoPlaceholder": "Git repo URL (https või git@host:org/repo.git)",

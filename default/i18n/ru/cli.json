@@ -211,6 +211,8 @@
   "gpu.switchToDgpuHint": "Переключитесь на дискретный GPU в Trigger > Hardware > Switch to dGPU для лучшей производительности в играх.",
   "gpu.useIntegrated": "Использовать только встроенный GPU и перезагрузиться?",
   "hermes.deleteData": "Также удалить ~/.hermes и ~/.config/Hermes (%1: чаты, воспоминания, навыки, подключения и токены)?",
+  "hibernate.wifiCancelledBody": "Не удалось выгрузить драйвер Wi-Fi, и пробуждение с загруженным драйвером может привести к зависанию этого Mac. Повторите попытку через мгновение.",
+  "hibernate.wifiCancelledTitle": "Гибернация отменена",
   "icons.removeExtraTitle": "Удалить дополнительный набор значков",
   "icons.removed": "Набор значков удалён",
   "icons.repoPlaceholder": "URL Git-репозитория (https или git@host:org/repo.git)",

@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
+from collections import deque
 import fcntl
 from functools import partial
 import io
+from itertools import chain
 import json
 import os
 from pathlib import Path
 import queue
 import re
+import secrets
 import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Iterator
 import wave
 
 from .audio import (
@@ -50,6 +53,7 @@ from .client import (
   discover_voice_model,
   ensure_voice_model_running,
 )
+from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import desktop_language, known_language, language_code, language_matches, voice_phrase
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 
@@ -67,6 +71,9 @@ SPEAKER_BARGE_IN_VAD = 0.78
 SPEAKER_BARGE_IN_RMS = 0.015
 MIC_PREAMP_GAIN = 4.0
 POST_SPEECH_GUARD_SECS = 0.60
+CONFIRMATION_TIMEOUT = 10.0
+CONFIRMATION_UTTERANCE_LIMIT = 4.0
+ONCE_TURN_TIMEOUT = 120.0
 SELF_ECHO_WINDOW_SECS = 3.5
 ACK_LOOP_WINDOW_SECS = 15.0
 STITCH_WINDOW_SECS = 4.5
@@ -367,6 +374,14 @@ def save_voice_preference(voice: str) -> str:
   chosen = normalize_voice_name(voice)
   _save_voice_pref("voice", chosen)
   return chosen
+
+
+def load_confirm_destructive_actions() -> bool:
+  return _load_voice_config().get("confirm_destructive_actions") is not False
+
+
+def save_confirm_destructive_actions(enabled: bool) -> None:
+  _save_voice_pref("confirm_destructive_actions", enabled)
 
 
 def voice_effects_dir() -> Path:
@@ -778,6 +793,8 @@ class VoiceEngine:
     self._turn_active = threading.Event()
     self._speaking_event = threading.Event()
     self._thinking_event = threading.Event()
+    self._confirmation_active = threading.Event()
+    self._confirmation_frames: queue.Queue[bytes] | None = None
     self._speech_cooldown_until = 0.0
     self._last_spoken_text = ""
     self._last_spoken_at = 0.0
@@ -786,7 +803,7 @@ class VoiceEngine:
     self._bg_lock = threading.Lock()
     self._bg_seq = 0
     self._bg_cancels: dict[int, threading.Event] = {}
-    self._bg_completed: queue.Queue[tuple[str, str]] = queue.Queue()
+    self._bg_completed: queue.Queue[tuple[str, str | Confirmation]] = queue.Queue()
     self._last_bg_pending: tuple[int, float, str, threading.Event] | None = None
     self._last_incomplete_stream: tuple[float, str] | None = None
 
@@ -860,7 +877,7 @@ class VoiceEngine:
       self._last_incomplete_stream = None
     return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
 
-  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str]]) -> None:
+  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str | Confirmation]]) -> None:
     task_cancel = threading.Event()
     with self._bg_lock:
       self._bg_seq += 1
@@ -876,7 +893,11 @@ class VoiceEngine:
         for tok in runner(lambda: task_cancel.is_set() or self._stop_event.is_set()):
           if task_cancel.is_set() or self._stop_event.is_set():
             return
-          if tok:
+          if isinstance(tok, Confirmation):
+            self._bg_completed.put((user_text, tok))
+            while not tok.cancelled() and not tok.done.wait(0.05):
+              pass
+          elif tok:
             chunks.append(tok)
         reply = "".join(chunks).strip()
         if reply and not task_cancel.is_set() and not self._stop_event.is_set():
@@ -921,13 +942,13 @@ class VoiceEngine:
       if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
         self.overlay.update(active=True, phase="listening")
 
-  def _start_announce_turn(self, user_text: str, reply_text: str) -> None:
+  def _start_announce_turn(self, user_text: str, reply_text: str | Confirmation) -> None:
     self._spawn_turn(self._run_announce_turn, (user_text, reply_text), wait_timeout=0.5)
 
   def _run_announce_turn(
     self,
     user_text: str,
-    reply_text: str,
+    reply_text: str | Confirmation,
     turn_id: int,
     turn_cancel: threading.Event,
   ) -> None:
@@ -935,12 +956,17 @@ class VoiceEngine:
     try:
       if not self._is_current_turn(turn_id, turn_cancel):
         return
+      if isinstance(reply_text, Confirmation) and reply_text.cancelled():
+        return
       self.overlay.update(active=True, phase="speaking", user_text=user_text, assistant_text="")
-      self._speak_stream(user_text, iter([reply_text]), turn_id, turn_cancel, filler_delay=None)
+      self._speak_stream(user_text, iter([reply_text]), turn_id, turn_cancel,
+                         filler_delay=None, record_history=isinstance(reply_text, str))
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
         self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(self.language, "voice.error", str(exc)))
     finally:
+      if isinstance(reply_text, Confirmation):
+        reply_text.done.set()
       self._finish_turn(turn_id, turn_cancel)
 
   def _cancel_active_turn(self) -> None:
@@ -956,6 +982,36 @@ class VoiceEngine:
       t = self._turn_thread
     if t is not None and t.is_alive():
       t.join(timeout=timeout)
+
+  def _feed_confirmation(self, frame: bytes) -> None:
+    frames = self._confirmation_frames
+    if frames is not None:
+      try:
+        frames.put_nowait(frame)
+      except queue.Full:
+        self._cancel_active_turn()
+
+  def _wait_once_turn(self, frames: Iterator[bytes]) -> None:
+    finished = threading.Event()
+
+    def capture_answers() -> None:
+      for frame in frames:
+        if finished.is_set() or self._stop_event.is_set():
+          break
+        self._feed_confirmation(frame)
+
+    # Keep delivering confirmation audio while the session thread bounds the turn.
+    deadline = time.monotonic() + ONCE_TURN_TIMEOUT
+    threading.Thread(target=capture_answers, daemon=True).start()
+    try:
+      turn = self._turn_thread
+      while turn is not None and turn.is_alive() and not self._stop_event.is_set():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+          break
+        turn.join(timeout=min(0.1, remaining))
+    finally:
+      finished.set()
 
   def _start_turn(self, pcm_bytes: bytes, prepared: VoiceTurnPreview | None = None) -> None:
     target = self._run_turn if prepared is None else partial(self._run_turn, prepared=prepared)
@@ -1190,6 +1246,81 @@ class VoiceEngine:
     self._filler_idx += 1
     return phrase
 
+  def _confirm(
+    self, request: Confirmation, spoken_question: str, pcm: bytes, sample_rate: int, cancelled: Callable[[], bool],
+  ) -> None:
+    token = secrets.token_hex(12)
+    escape_file = self.overlay.state_file.with_name("cancel-confirmation")
+
+    def rejected() -> bool:
+      if cancelled() or request.cancelled():
+        return True
+      try:
+        return escape_file.read_text() == token
+      except OSError:
+        return False
+
+    if rejected():
+      return
+    try:
+      self.overlay.update(
+        phase="speaking", assistant_text=spoken_question, confirmation=token,
+        command=display_command(request.command), directory=display_command(request.directory),
+      )
+      self._last_spoken_text = spoken_question
+      self._confirmation_active.set()
+      if rejected() or not self.player.play_pcm_s16(pcm, sample_rate):
+        return
+      # Capture discards every frame during playback and its acoustic tail.
+      if self._stop_event.wait(self.post_speech_guard_secs) or rejected():
+        return
+      self.client.reset_vad()
+      frames: queue.Queue[bytes] = queue.Queue(maxsize=128)
+      self._confirmation_frames = frames
+      self.overlay.update(phase="listening")
+      answer = self._confirmation_answer(frames, rejected)
+      self._confirmation_frames = None
+      request.approved = (
+        bool(answer) and accepts_answer(answer) and not is_session_locked() and not rejected()
+      )
+    except (OSError, VoiceServerBusy) as exc:
+      _vlog("confirmation_audio_error", error=str(exc))
+    finally:
+      self._confirmation_frames = None
+      self._last_spoken_at = time.monotonic()
+      self.overlay.update(phase="thinking", confirmation="", command="", directory="")
+      self._confirmation_active.clear()
+
+  def _confirmation_answer(self, frames: queue.Queue[bytes], rejected: Callable[[], bool]) -> str:
+    deadline = time.monotonic() + CONFIRMATION_TIMEOUT
+    utterance = bytearray()
+    onset: deque[bytes] = deque(maxlen=8)
+    silent = 0
+    while not rejected() and time.monotonic() < deadline:
+      try:
+        frame = frames.get(timeout=0.05)
+      except queue.Empty:
+        continue
+      vad_frame = soft_preamp_pcm(frame, self.mic_preamp_gain) if self.mic_preamp_gain > 1.0 else frame
+      if self.client.is_speech(vad_frame, threshold=VAD_THRESHOLD):
+        if not utterance:
+          deadline = time.monotonic() + CONFIRMATION_UTTERANCE_LIMIT
+          utterance.extend(b"".join(onset))
+        silent = 0
+      elif not utterance:
+        onset.append(frame)
+        continue
+      else:
+        silent += 1
+      utterance.extend(frame)
+      if silent * FRAME_MS >= self.min_silence_secs * 1000 and not rejected():
+        self._confirmation_frames = None
+        pcm = bytes(utterance)
+        if self.mic_preamp_gain > 1.0:
+          pcm = normalize_utterance_pcm(pcm)
+        return self.client.transcribe(pcm, sample_rate=SAMPLE_RATE)
+    return ""
+
   def _speak_brain_turn(
     self,
     brain,
@@ -1227,7 +1358,7 @@ class VoiceEngine:
   def _speak_stream(
     self,
     user_text: str,
-    token_stream: Iterable[str] | Callable[[Callable[[str], None]], Iterable[str]],
+    token_stream: Iterable[str | Confirmation] | Callable[[Callable[[str], None]], Iterable[str | Confirmation]],
     turn_id: int,
     turn_cancel: threading.Event,
     filler_delay: float | None = None,
@@ -1236,7 +1367,8 @@ class VoiceEngine:
     language: str | None = None,
   ) -> None:
     language = language or self.language
-    clause_queue: queue.Queue[tuple[str, bool] | None] = queue.Queue(maxsize=8)
+    clause_queue: queue.Queue[tuple[str, bool | Confirmation] | None] = queue.Queue(maxsize=8)
+    confirmation_done = threading.Event()
     spoken_parts: list[str] = []
     worker_done = threading.Event()
     playback_aborted = threading.Event()
@@ -1264,7 +1396,7 @@ class VoiceEngine:
 
     # Two-stage pipelined TTS: synth_worker synthesizes clause N+1 while play_worker plays clause N!
     # End-of-stream is signaled via `synth_done` Event (never a drop-prone put_nowait sentinel).
-    pcm_queue: queue.Queue[tuple[bytes, int, str, bool]] = queue.Queue(maxsize=3)
+    pcm_queue: queue.Queue[tuple[bytes, int, str, bool | Confirmation]] = queue.Queue(maxsize=3)
     synth_done = threading.Event()
 
     def synth_worker() -> None:
@@ -1282,6 +1414,8 @@ class VoiceEngine:
             clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled,
             language=language if language != "en" or self.language != "en" else "",
           )
+          if not pcm and isinstance(is_filler, Confirmation):
+            confirmation_done.set()
           if not pcm or cancelled():
             continue
           while not cancelled():
@@ -1308,6 +1442,10 @@ class VoiceEngine:
               return
             continue
           pcm, sr, clause, is_filler = item
+          if isinstance(is_filler, Confirmation):
+            self._confirm(is_filler, clause, pcm, sr, cancelled)
+            confirmation_done.set()
+            continue
           self._thinking_event.clear()
           self._speaking_event.set()
           display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
@@ -1348,24 +1486,25 @@ class VoiceEngine:
     resolved_stream = token_stream(emit_filler) if callable(token_stream) else token_stream
     chunker = SpokenProseChunker()
     try:
-      for token in resolved_stream:
+      for token in chain(resolved_stream, (None,)):
         if cancelled():
           break
-        for clause in chunker.feed(token):
+        is_confirmation = isinstance(token, Confirmation)
+        for clause in chunker.flush() if is_confirmation or token is None else chunker.feed(token):
           with filler_lock:
             real_clause_started = True
           first_clause_arrived.set()
           spoken_parts.append(clause)
           if not self._put_clause(clause_queue, (clause, False), cancelled):
             break
-      if not cancelled():
-        for clause in chunker.flush():
+        if is_confirmation:
           with filler_lock:
             real_clause_started = True
           first_clause_arrived.set()
-          spoken_parts.append(clause)
-          if not self._put_clause(clause_queue, (clause, False), cancelled):
-            break
+          confirmation_done.clear()
+          self._put_clause(clause_queue, (question(token.command, token.directory), token), cancelled)
+          while not cancelled() and not confirmation_done.wait(0.05):
+            pass
     finally:
       first_clause_arrived.set()
       if filler_thread is not None:
@@ -1424,6 +1563,7 @@ class VoiceEngine:
     was_gated = False
     was_active_turn = False
     last_activity = time.monotonic()
+    frames = iter(frame_iter)
 
     self.overlay.update(
       active=True,
@@ -1436,11 +1576,17 @@ class VoiceEngine:
     )
 
     try:
-      for frame in frame_iter:
+      for frame in frames:
         if self._stop_event.is_set():
           break
 
         now = time.monotonic()
+        if self._confirmation_active.is_set():
+          self._feed_confirmation(frame)
+          pre_roll.clear()
+          barge_in_frames = 0
+          last_activity = now
+          continue
 
         # On laptop speakers (especially behind DSP speaker tuning), mute capture while
         # speaking plus a short acoustic tail so the assistant never hears its own voice.
@@ -1542,7 +1688,7 @@ class VoiceEngine:
             self.client.reset_vad()
             self._start_turn(utterance)
             if self.once:
-              self._wait_active_turn(timeout=120.0)
+              self._wait_once_turn(frames)
               break
         elif in_speech:
           speech_buf.extend(frame)
@@ -1586,7 +1732,7 @@ class VoiceEngine:
                 self._start_turn(utterance, prepared)
                 prepared = None
               if self.once:
-                self._wait_active_turn(timeout=120.0)
+                self._wait_once_turn(frames)
                 break
         else:
           pre_roll.append(frame)
@@ -1594,7 +1740,7 @@ class VoiceEngine:
             pre_roll.pop(0)
           if self._bg_task_count() > 0:
             last_activity = now
-          # Announce finished background tasks smoothly only when the session is genuinely idle.
+          # Speak background replies and confirmation questions only when the session is idle.
           if (
             not self._bg_completed.empty()
             and not self._turn_active.is_set()
@@ -1643,7 +1789,11 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         client.connect()
         if is_session_locked():
           return 0
-        brain = resolve_brain(allow_desktop_actions=not endpoint.remote, preference=load_brain_preference())
+        brain = resolve_brain(
+          allow_desktop_actions=not endpoint.remote,
+          preference=load_brain_preference(),
+          confirm_destructive_actions=load_confirm_destructive_actions(),
+        )
         overlay = ShellOverlayBridge(rdir)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
