@@ -227,6 +227,7 @@ rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<STUB
 #!/bin/bash
 set -euo pipefail
+[[ \${1:-} != "--pending" ]] || exit 0
 printf 'step:omarchy-update-aur-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
 if [[ \${SUDO_TEST_DROP_CACHE_AUR:-0} == "1" ]]; then
   /usr/bin/rm -f "\$SUDO_TEST_CACHE"
@@ -276,6 +277,7 @@ chmod +x "$SUDO_TEST_ROOT/bin/sleep"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" <<STUB
 #!/bin/bash
 set -euo pipefail
+[[ \${1:-} != "--pending" ]] || exit 0
 printf 'step:omarchy-update-aur-pkgs %s\n' "\$*" >>"\$SUDO_TEST_LOG"
 /usr/bin/rm -f "\$SUDO_TEST_CACHE"
 waited=0
@@ -312,22 +314,51 @@ rm -f "\$SUDO_TEST_CACHE"
 STUB
 cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
 #!/bin/bash
-[[ $* == "-Qem" && ${SUDO_TEST_NO_FOREIGN:-0} != 1 ]]
+case "$*" in
+  -Qem)
+    case "${SUDO_TEST_FOREIGN_MODE:-none}" in
+      none) exit 1 ;;
+      repo) printf 'repo-kernel 1.0.0-1\n'; exit 0 ;;
+      aur) printf 'example-aur 1.0.0-1\n'; exit 0 ;;
+    esac
+    ;;
+  -Qmi)
+    case "${SUDO_TEST_FOREIGN_MODE:-none}" in
+      none) exit 1 ;;
+      repo)
+        printf 'Name            : repo-kernel\nPackager        : Omarchy <pkgs@omarchy.org>\nInstall Reason  : Explicitly installed\nValidated By    : Signature\n'
+        exit 0
+        ;;
+      aur)
+        printf 'Name            : example-aur\nPackager        : Unknown Packager\nInstall Reason  : Explicitly installed\nValidated By    : None\n'
+        exit 0
+        ;;
+    esac
+    ;;
+esac
+exit 1
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-mise" "$SUDO_TEST_ROOT/bin/pacman"
 
-for no_foreign in 1 0; do
+for mode in none repo aur; do
   reset_boundary
   : >"$notify_log"
   rm -f "$boundary_tmp/fail-next-auth"
-  SUDO_TEST_NO_FOREIGN="$no_foreign" run_update -y ||
-    fail "optional AUR authorization aborted the update" "$(<"$boundary_tmp/output")"
-  grep -Fxq 'step:omarchy-update-boot ' "$SUDO_TEST_LOG" || fail "optional AUR authorization skipped boot verification"
-  grep -Fxq 'step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG" || fail "optional AUR authorization skipped the reboot offer"
-  [[ $(grep -Fxc 'sudo true' "$SUDO_TEST_LOG") == $((2 - no_foreign)) ]] ||
-    fail "AUR authorization prompted when there was no work or skipped the prompt when there was" "$(<"$SUDO_TEST_LOG")"
+  SUDO_TEST_FOREIGN_MODE="$mode" run_update -y ||
+    fail "optional AUR authorization ($mode) aborted the update" "$(<"$boundary_tmp/output")"
+  grep -Fxq 'step:omarchy-update-boot ' "$SUDO_TEST_LOG" || fail "optional AUR authorization ($mode) skipped boot verification"
+  grep -Fxq 'step:omarchy-update-restart --reboot-only' "$SUDO_TEST_LOG" || fail "optional AUR authorization ($mode) skipped the reboot offer"
+  expected_prompts=1
+  if [[ $mode == "aur" ]]; then
+    expected_prompts=2
+  fi
+  [[ $(grep -Fxc 'sudo true' "$SUDO_TEST_LOG") == "$expected_prompts" ]] ||
+    fail "AUR authorization ($mode) prompt count mismatch" "$(<"$SUDO_TEST_LOG")"
+  if [[ $mode != "aur" ]] && grep -Fq "Some AUR packages could not be updated" "$boundary_tmp/output"; then
+    fail "AUR authorization ($mode) emitted a failure warning with no eligible AUR work" "$(<"$boundary_tmp/output")"
+  fi
 done
-pass "optional AUR authorization neither prompts without work nor blocks boot checks when declined"
+pass "optional AUR authorization neither prompts without eligible work nor blocks boot checks when declined"
 
 # Foreign-package provenance filtering in omarchy-update-aur-pkgs: exclude
 # repository-validated and distro-packaged entries from yay -Sua while keeping
@@ -484,3 +515,15 @@ if grep -Fq "yay " "$aur_tmp/log"; then
   fail "warning-only empty foreign list must not call yay" "$(<"$aur_tmp/log")"
 fi
 pass "benign pacman warnings on empty foreign list exit 0 and query uses COLUMNS=0"
+
+if AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH"   TEST_QMI_OUT="$qmi_signed" "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err"; then
+  fail "--pending must exit non-zero when only repo-origin foreign packages exist"
+fi
+if [[ -s $aur_tmp/out ]]; then
+  fail "--pending with only repo-origin packages must not print output" "$(<"$aur_tmp/out")"
+fi
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH"   TEST_QMI_OUT="$qmi_mixed" "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "--pending must exit 0 when an eligible locally built package exists" "$(<"$aur_tmp/err")"
+[[ $(<"$aur_tmp/out") == "local-app" ]] ||
+  fail "--pending prints only eligible locally built explicit packages" "$(<"$aur_tmp/out")"
+pass "--pending reports only eligible locally built AUR packages without side effects"
