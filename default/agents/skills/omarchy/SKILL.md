@@ -34,9 +34,9 @@ target=$(realpath -e -- "$HOME/$rel") &&
   printf 'Backup: %s\nOriginal file: %s\n' "$backup/$rel" "$target"
 ```
 
-If the symlink dangles and the requested edit requires creating its target, record the missing path with `realpath -m -- "$HOME/$rel"` and create that target, preserving the symlink. Undo by removing the file you created and any empty directories you created for it.
+Before creating a new config file, record its path and that it is absent. For a dangling symlink, resolve the missing target with `realpath -m -- "$HOME/$rel"`, record that path as absent, and create the target while preserving the symlink. Undo either creation by removing the file you created and any empty directories you created for it.
 
-Read the current value before changing it with an Omarchy command. Finish with the observed result and one line giving the exact undo. Name the edit to reverse, the new file to remove, or the command with the previous value. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
+Read and record the exact current value before changing it with an Omarchy command. Finish with the observed result and one line giving the exact undo. Name the edit to reverse, the new file to remove, or the command with the recorded value. If restoring a backup, give both paths and any needed reload. Restore the saved contents to the file you edited, using the recorded target for a symlink. If the file has since changed, reverse only your edit.
 
 ## Topic Guides
 
