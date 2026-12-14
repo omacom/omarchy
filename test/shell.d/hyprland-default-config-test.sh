@@ -367,3 +367,22 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# Fcitx5 XWayland/XIM popups float without taking focus or decorations and
+# register themselves as self-floating so floating workspaces leave them alone.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Fcitx5 XWayland popups float without focus or decorations"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local rules = {}
+hl = {
+  window_rule = function(rule) table.insert(rules, rule) end,
+}
+require("default.hypr.helpers")
+require("default.hypr.apps.fcitx")
+assert(#rules == 1, "expected one fcitx window rule")
+local rule = rules[1]
+assert(rule.match.class == "^fcitx$" and rule.match.xwayland == true, "fcitx rule should match XWayland fcitx popups")
+assert(rule.float == true and rule.no_focus == true and rule.no_initial_focus == true, "fcitx popups should float without taking focus")
+assert(rule.no_anim == true and rule.border_size == 0 and rule.no_shadow == true, "fcitx popups should drop animations, borders, and shadows")
+assert(o.floating_apps.class[1] == "^fcitx$", "fcitx popups should register as self-floating")
+LUA
+pass "Fcitx5 XWayland popups float without taking focus or decorations"
