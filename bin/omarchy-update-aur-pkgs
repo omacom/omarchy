@@ -104,6 +104,9 @@ if [[ $mode == "pending" ]]; then
     printf '%s\n' "${eligible_explicit[@]}"
     exit 0
   else
+    if (( ${#skipped_repo[@]} > 0 )); then
+      echo -e "\e[33m\n$(omarchy-i18n update.aurSkippedRepo "${skipped_repo[*]}")\e[0m" >&2
+    fi
     exit 1
   fi
 fi

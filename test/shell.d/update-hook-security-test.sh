@@ -357,6 +357,9 @@ for mode in none repo aur; do
   if [[ $mode != "aur" ]] && grep -Fq "Some AUR packages could not be updated" "$boundary_tmp/output"; then
     fail "AUR authorization ($mode) emitted a failure warning with no eligible AUR work" "$(<"$boundary_tmp/output")"
   fi
+  if [[ $mode == "repo" ]] && ! grep -Fq "Skipping non-AUR foreign packages: repo-kernel" "$boundary_tmp/output"; then
+    fail "AUR authorization (repo) hid the skipped-packages notice" "$(<"$boundary_tmp/output")"
+  fi
 done
 pass "optional AUR authorization neither prompts without eligible work nor blocks boot checks when declined"
 
@@ -516,13 +519,15 @@ if grep -Fq "yay " "$aur_tmp/log"; then
 fi
 pass "benign pacman warnings on empty foreign list exit 0 and query uses COLUMNS=0"
 
-if AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH"   TEST_QMI_OUT="$qmi_signed" "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err"; then
+if AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH"  TEST_QMI_OUT="$qmi_signed" "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err"; then
   fail "--pending must exit non-zero when only repo-origin foreign packages exist"
 fi
 if [[ -s $aur_tmp/out ]]; then
   fail "--pending with only repo-origin packages must not print output" "$(<"$aur_tmp/out")"
 fi
-AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH"   TEST_QMI_OUT="$qmi_mixed" "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+grep -Fq "Skipping non-AUR foreign packages: repo-kernel" "$aur_tmp/err" ||
+  fail "--pending with only repo-origin packages reports skipped packages on stderr" "$(<"$aur_tmp/err")"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH"  TEST_QMI_OUT="$qmi_mixed" "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err" ||
   fail "--pending must exit 0 when an eligible locally built package exists" "$(<"$aur_tmp/err")"
 [[ $(<"$aur_tmp/out") == "local-app" ]] ||
   fail "--pending prints only eligible locally built explicit packages" "$(<"$aur_tmp/out")"
