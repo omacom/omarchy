@@ -32,6 +32,25 @@ Panel {
   // Live connection details from `ip` / /sys / iw.
   property var info: ({})  // { iface, type, ip, prefix, gateway, speed, duplex, ssid, signal, freq, bitrate, rx_bytes, tx_bytes, router_ping_ms, internet_ping_ms }
 
+  // External public IP and GeoIP country fetched on demand while the panel is
+  // open via `omarchy-network-public-ip` (which respects active VPNs and
+  // system proxy settings). Deferred until fresh route details land so an
+  // offline or switched network never displays or copies a stale address.
+  property string publicIp: ""
+  property string publicCountry: ""
+  property string publicCountryCode: ""
+  property bool publicIpLoading: false
+  property bool publicIpForceRefresh: false
+  property string publicIpLookupKey: ""
+  property int publicIpGeneration: 0
+  property int publicIpRequestGeneration: -1
+  property real publicIpFetchedAt: 0
+  property int publicIpRefreshIntervalMs: 30000
+  property int publicIpRetryCount: 0
+  property int publicIpRetryBaseMs: 3000
+  readonly property int publicIpMaxRetries: 3
+  readonly property string publicCountryDisplay: Model.formatCountryDisplay(publicCountry, publicCountryCode)
+
   // Throughput tracking. Rates are computed as deltas between successive
   // `omarchy-network-status --verbose` samples (~1.5s apart via detailsPoll).
   // We hold "prev" alongside a timestamp so the first sample after open or
@@ -384,6 +403,7 @@ Panel {
       routerPingLatency = -1
       internetPingLatency = -1
       internetPingPacketLoss = 0
+      clearPublicIp()
       // Quickshell's WifiDevice.scannerEnabled write is synchronous on D-Bus
       // (~80-100ms), so wait for KeyboardPanel's close fade to finish
       // (panel.onVisibleChanged) before releasing it; release now only if the
@@ -585,6 +605,93 @@ Panel {
   onRestrictedChanged: {
     connectionPhraseSwap.stop()
     if (panel.loadedContent) panel.loadedContent.heroMeta.opacity = 1.0
+    if (restricted) clearPublicIp()
+    else if (opened && info.iface) {
+      publicIpForceRefresh = true
+      syncPublicIp(info)
+    }
+  }
+
+  Connections {
+    target: Commons.I18n
+    function onLanguageChanged() {
+      if (root.opened && root.info.iface && !root.restricted) root.syncPublicIp(root.info)
+    }
+  }
+
+  function clearPublicIp() {
+    publicIpRetryTimer.stop()
+    publicIpGeneration++
+    publicIpForceRefresh = false
+    publicIpLookupKey = ""
+    publicIpFetchedAt = 0
+    publicIpRetryCount = 0
+    publicIp = ""
+    publicCountry = ""
+    publicCountryCode = ""
+    publicIpLoading = false
+  }
+
+  function publicIpKeyFor(details) {
+    var d = details || {}
+    return (d.iface || "") + "|" + (d.ip || "") + "|" + Commons.I18n.language
+  }
+
+  function startPublicIpLookup() {
+    publicIpRetryTimer.stop()
+    publicIpGeneration++
+    publicIpLoading = true
+    if (publicIpProc.running) return
+    publicIpRequestGeneration = publicIpGeneration
+    publicIpProc.command = ["omarchy-network-public-ip", "--lang", Commons.I18n.language]
+    publicIpProc.running = true
+  }
+
+  function schedulePublicIpRetry() {
+    if (!opened || restricted || !info.iface) return
+    if (publicIpRetryCount >= publicIpMaxRetries) return
+    publicIpRetryTimer.interval = publicIpRetryBaseMs * Math.pow(2, publicIpRetryCount)
+    publicIpRetryCount++
+    publicIpRetryTimer.restart()
+  }
+
+  function syncPublicIp(details) {
+    if (!opened || restricted || !details || !details.iface) {
+      clearPublicIp()
+      return
+    }
+    var key = publicIpKeyFor(details)
+    var routeChanged = key !== publicIpLookupKey
+    var expired = !publicIpLoading && publicIpFetchedAt > 0
+      && (Date.now() - publicIpFetchedAt) >= publicIpRefreshIntervalMs
+    if (!publicIpForceRefresh && !routeChanged && !expired) return
+    publicIpLookupKey = key
+    publicIpForceRefresh = false
+    if (routeChanged) {
+      publicIpRetryTimer.stop()
+      publicIpFetchedAt = 0
+      publicIpRetryCount = 0
+      publicIp = ""
+      publicCountry = ""
+      publicCountryCode = ""
+    }
+    startPublicIpLookup()
+  }
+
+  function finishPublicIp(raw) {
+    if (!opened || publicIpRequestGeneration !== publicIpGeneration) return
+    var parsed = Model.parsePublicIpInfo(raw)
+    publicIp = parsed.ip
+    publicCountry = parsed.country
+    publicCountryCode = parsed.countryCode
+    if (parsed.ip !== "") {
+      publicIpFetchedAt = Date.now()
+      publicIpRetryCount = 0
+      publicIpRetryTimer.stop()
+    } else {
+      publicIpFetchedAt = 0
+    }
+    publicIpLoading = false
   }
 
   function checkConnectivity() {
@@ -630,6 +737,11 @@ Panel {
   function refresh(scanWifi) {
     checkConnectivity()
     if (scanWifi === undefined) scanWifi = false
+    if (opened) {
+      publicIpRetryTimer.stop()
+      publicIpRetryCount = 0
+      publicIpForceRefresh = true
+    }
     if (!detailsProc.running) detailsProc.running = true
     if (!dnsProc.running) {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
@@ -678,6 +790,7 @@ Panel {
     info = next
     updateThroughput(next)
     updatePingLatency(next)
+    syncPublicIp(next)
   }
 
   function updateThroughput(next) {
@@ -1104,6 +1217,51 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.updateDetails(text)
+    }
+  }
+
+  // Fetches the external public IP and country through the active VPN/proxy.
+  Process {
+    id: publicIpProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.finishPublicIp(text)
+    }
+    onExited: function(exitCode) {
+      if (root.publicIpRequestGeneration !== root.publicIpGeneration) {
+        if (root.opened && !root.restricted && root.info.iface) {
+          Qt.callLater(function() {
+            if (!root.opened || root.restricted || !root.info.iface || publicIpProc.running) return
+            root.publicIpRequestGeneration = root.publicIpGeneration
+            root.publicIpLoading = true
+            publicIpProc.command = ["omarchy-network-public-ip", "--lang", Commons.I18n.language]
+            publicIpProc.running = true
+          })
+        }
+        return
+      }
+      if (exitCode !== 0) {
+        root.publicIp = ""
+        root.publicCountry = ""
+        root.publicCountryCode = ""
+        root.publicIpFetchedAt = 0
+        root.publicIpLoading = false
+        root.schedulePublicIpRetry()
+        return
+      }
+      root.publicIpLoading = false
+    }
+  }
+
+  // Bounded backoff retry when a transient network or proxy startup failure
+  // interrupts the public IP lookup while the panel remains open.
+  Timer {
+    id: publicIpRetryTimer
+    repeat: false
+    onTriggered: {
+      if (root.opened && !root.restricted && root.info.iface && !publicIpProc.running) {
+        root.startPublicIpLookup()
+      }
     }
   }
 
@@ -1647,6 +1805,24 @@ Panel {
             text: root.info.gateway || "--"
             copyable: !!root.info.gateway
             tooltipText: Commons.I18n.t("network.copyGateway")
+          }
+
+          InfoLabel { text: Commons.I18n.t("network.publicIp") }
+          DetailValue {
+            Layout.columnSpan: 3
+            elide: Text.ElideMiddle
+            text: root.publicIp !== "" ? root.publicIp : (root.publicIpLoading ? Commons.I18n.t("network.lookingUp") : "--")
+            copyable: root.publicIp !== ""
+            tooltipText: Commons.I18n.t("network.copyPublicIp")
+          }
+
+          InfoLabel { text: Commons.I18n.t("network.country") }
+          DetailValue {
+            Layout.columnSpan: 3
+            elide: Text.ElideRight
+            text: root.publicCountryDisplay !== "" ? root.publicCountryDisplay : (root.publicIpLoading ? Commons.I18n.t("network.lookingUp") : "--")
+            copyable: root.publicCountryDisplay !== ""
+            tooltipText: Commons.I18n.t("network.copyCountry")
           }
         }
       }
@@ -2344,6 +2520,7 @@ Panel {
     property string tooltipText: Commons.I18n.t("network.copyToClipboard")
 
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     horizontalAlignment: Text.AlignRight
 
     MouseArea {

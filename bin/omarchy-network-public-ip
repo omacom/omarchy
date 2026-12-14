@@ -1,0 +1,265 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Print external public IP address and country
+# omarchy:group=network
+# omarchy:args=[--lang <code>]
+
+import argparse
+import gettext
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+MAX_RESPONSE_BYTES = 65536
+ISO_3166_JSON = Path("/usr/share/iso-codes/json/iso_3166-1.json")
+PROXY_ENV_KEYS = (
+    "HTTPS_PROXY",
+    "https_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+)
+
+ENDPOINTS = (
+    ("https://ifconfig.co/json", "ip", "country_iso", "country"),
+    ("https://api.ip.sb/geoip", "ip", "country_code", "country"),
+    ("https://ipwho.is/", "ip", "country_code", "country"),
+    ("https://get.geojs.io/v1/ip/geo.json", "ip", "country_code", "country"),
+    ("https://api.country.is/", "ip", "country", None),
+)
+
+
+def sanitize_text(value: object, max_len: int = 48) -> str:
+    if not isinstance(value, str):
+        return ""
+    cleaned = re.sub(r"[\x00-\x1f\x7f<>\"'&]+", " ", value).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned[:max_len]
+
+
+def validate_ip(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    candidate = value.strip()
+    if not candidate or len(candidate) > 45:
+        return ""
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return ""
+
+
+def validate_country_code(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    code = value.strip().upper()
+    return code if re.fullmatch(r"[A-Z]{2}", code) else ""
+
+
+def validate_proxy_url(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    proxy = value.strip()
+    if not proxy or len(proxy) > 256:
+        return ""
+    if any(ch in proxy for ch in "\r\n\t\x00 "):
+        return ""
+    if re.match(r"^(https?|socks4a?|socks5h?)://", proxy, re.IGNORECASE):
+        return proxy
+    return ""
+
+
+def gsettings_get(schema: str, key: str) -> str:
+    try:
+        proc = subprocess.run(
+            ["gsettings", "get", schema, key],
+            capture_output=True,
+            text=True,
+            timeout=1,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if proc.returncode != 0:
+        return ""
+    return proc.stdout.strip().strip("'\"")
+
+
+def detect_proxy() -> str:
+    # 1. Process environment variables.
+    for key in PROXY_ENV_KEYS:
+        proxy = validate_proxy_url(os.environ.get(key, ""))
+        if proxy:
+            return proxy
+
+    # 2. systemd user manager environment (picks up proxy apps started after shell).
+    try:
+        proc = subprocess.run(
+            ["systemctl", "--user", "show-environment"],
+            capture_output=True,
+            text=True,
+            timeout=1,
+            check=False,
+        )
+        if proc.returncode == 0:
+            env_map = {}
+            for line in proc.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    env_map[k] = v
+            for key in PROXY_ENV_KEYS:
+                proxy = validate_proxy_url(env_map.get(key, ""))
+                if proxy:
+                    return proxy
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    # 3. Desktop manual proxy settings (e.g. proxy apps in System Proxy mode).
+    if gsettings_get("org.gnome.system.proxy", "mode") == "manual":
+        for sub, scheme in (("https", "http"), ("http", "http"), ("socks", "socks5h")):
+            host = gsettings_get(f"org.gnome.system.proxy.{sub}", "host")
+            port = gsettings_get(f"org.gnome.system.proxy.{sub}", "port")
+            if host and port.isdigit() and 1 <= int(port) <= 65535:
+                proxy = validate_proxy_url(f"{scheme}://{host}:{port}")
+                if proxy:
+                    return proxy
+
+    return ""
+
+
+def localize_country(code: str, fallback_name: str, lang: str) -> str:
+    english_name = fallback_name
+    if code and ISO_3166_JSON.is_file():
+        try:
+            data = json.loads(ISO_3166_JSON.read_text(encoding="utf-8"))
+            for entry in data.get("3166-1", []):
+                if entry.get("alpha_2") == code:
+                    english_name = entry.get("common_name") or entry.get("name") or english_name
+                    break
+        except (OSError, ValueError, TypeError):
+            pass
+
+    if english_name and lang:
+        normalized = lang.replace("-", "_")
+        candidates = [normalized]
+        base = normalized.split("_")[0]
+        if base and base != normalized:
+            candidates.append(base)
+        try:
+            trans = gettext.translation("iso_3166-1", languages=candidates, fallback=True)
+            translated = trans.gettext(english_name)
+            if translated:
+                return sanitize_text(translated)
+        except OSError:
+            pass
+
+    return sanitize_text(english_name)
+
+
+def query_endpoint(
+    url: str,
+    ip_key: str,
+    code_key: str,
+    name_key: str | None,
+    proxy: str,
+    ipv4_only: bool,
+) -> tuple[str, str, str] | None:
+    cmd = [
+        "curl",
+        "-fsSL",
+        "--connect-timeout",
+        "2",
+        "--max-time",
+        "4",
+        "--max-filesize",
+        str(MAX_RESPONSE_BYTES),
+        "-H",
+        "Accept: application/json",
+    ]
+    if ipv4_only:
+        cmd.append("-4")
+    if proxy:
+        cmd.extend(["--proxy", proxy])
+    cmd.append(url)
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    if proc.returncode != 0 or not proc.stdout or len(proc.stdout) > MAX_RESPONSE_BYTES:
+        return None
+
+    try:
+        payload = json.loads(proc.stdout.decode("utf-8", errors="replace"))
+    except ValueError:
+        return None
+
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("success") is False:
+        return None
+
+    ip = validate_ip(payload.get(ip_key))
+    if not ip:
+        return None
+
+    code = validate_country_code(payload.get(code_key))
+    name = sanitize_text(payload.get(name_key)) if name_key else ""
+    return ip, code, name
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="omarchy-network-public-ip",
+        description="Print external public IP address and country as tab-separated key/value pairs.",
+    )
+    parser.add_argument("--lang", default="", help="Language code for country localization (e.g. en, ru)")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    lang = sanitize_text(args.lang, 16)
+    proxy = detect_proxy()
+
+    result = None
+    # Prefer IPv4 first so output stays compact on dual-stack links.
+    for url, ip_key, code_key, name_key in ENDPOINTS:
+        result = query_endpoint(url, ip_key, code_key, name_key, proxy, ipv4_only=True)
+        if result:
+            break
+
+    # Fall back to dual-stack/IPv6 when IPv4 is unavailable.
+    if not result:
+        for url, ip_key, code_key, name_key in ENDPOINTS[:2]:
+            result = query_endpoint(url, ip_key, code_key, name_key, proxy, ipv4_only=False)
+            if result:
+                break
+
+    if not result:
+        return 1
+
+    ip, code, raw_name = result
+    country = localize_country(code, raw_name, lang)
+
+    print(f"ip\t{ip}")
+    if code:
+        print(f"country_code\t{code}")
+    if country:
+        print(f"country\t{country}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
