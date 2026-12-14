@@ -1388,6 +1388,10 @@ def _default_agent_cwd() -> Path:
   return Path.home()
 
 
+class _ClaudeGuardUnavailable(Exception):
+  pass
+
+
 def _guarded_claude_reply(proc: subprocess.Popen, prompt: str, cancelled: Callable[[], bool]) -> str:
   # Claude's Agent SDK uses the CLI's private stdin/stdout to register hooks and answer prompts.
   assert proc.stdin is not None and proc.stdout is not None
@@ -1395,13 +1399,13 @@ def _guarded_claude_reply(proc: subprocess.Popen, prompt: str, cancelled: Callab
   def send(message: dict) -> None:
     proc.stdin.write(json.dumps(message) + "\n")
 
+  initialized = False
   try:
     send({"type": "control_request", "request_id": "voice-init", "request": {
       "subtype": "initialize", "hooks": {"PreToolUse": [
         {"matcher": "Bash", "hookCallbackIds": ["voice-bash"], "onFailure": "block"},
       ]},
     }})
-    initialized = False
     pending = {}
     for line in proc.stdout:
       if cancelled():
@@ -1416,10 +1420,10 @@ def _guarded_claude_reply(proc: subprocess.Popen, prompt: str, cancelled: Callab
         value = init.get("response", {})
         if init.get("request_id") != "voice-init" or init.get("subtype") != "success":
           break
-        if not (value.get("hooks_applied") and value.get("hook_on_failure_supported")):
+        if value.get("hooks_applied") is not True or value.get("hook_on_failure_supported") is not True:
           break
-        send({"type": "user", "message": {"role": "user", "content": prompt}})
         initialized = True
+        send({"type": "user", "message": {"role": "user", "content": prompt}})
       elif event.get("type") == "control_request":
         request = event["request"]
         tool_use_id = request.get("tool_use_id")
@@ -1455,6 +1459,8 @@ def _guarded_claude_reply(proc: subprocess.Popen, prompt: str, cancelled: Callab
         break
   except (OSError, ValueError, AttributeError, KeyError, TypeError, RecursionError):
     pass
+  if not initialized and not cancelled():
+    raise _ClaudeGuardUnavailable
   return destructive.UNAVAILABLE
 
 
@@ -1472,29 +1478,25 @@ class DefaultAgentBrain:
     self.allow_desktop_actions = allow_desktop_actions
     self.cwd = cwd
     self.confirm_destructive_actions = confirm_destructive_actions
+    self._claude_read_only_notified = False
     self.name = f"agent:{agent_id}"
 
-  def _build_command(self, prompt: str, temp_img: Path | None, guarded: bool) -> list[str] | None:
+  def _build_command(
+    self, prompt: str, temp_img: Path | None, guarded: bool, *, read_only: bool = False,
+  ) -> list[str] | None:
     if self.agent_id == "claude" and shutil.which("claude"):
-      if self.allow_desktop_actions:
+      if self.allow_desktop_actions and not read_only:
         cmd = ["claude", "--permission-mode", "auto", "-p"]
         if guarded:
           return [
             *cmd, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-            "--permission-prompt-tool", "stdio", "--settings", '{"disableAllHooks":true}',
+            "--permission-prompt-tool", "stdio",
           ]
         return [*cmd, prompt, "--output-format", "text"]
-      return [
-        "claude",
-        "--permission-mode",
-        "plan",
-        "--tools",
-        "Read,Glob,Grep",
-        "-p",
-        prompt,
-        "--output-format",
-        "text",
-      ]
+      cmd = ["claude", "--permission-mode", "plan", "--tools", "Read,Glob,Grep"]
+      if read_only:
+        cmd.extend(["--strict-mcp-config", "--disallowedTools", "mcp__*"])
+      return [*cmd, "-p", prompt, "--output-format", "text"]
     if self.agent_id == "codex" and shutil.which("codex"):
       cmd = ["codex", "exec", "--skip-git-repo-check"]
       if self.allow_desktop_actions and not self.confirm_destructive_actions:
@@ -1523,7 +1525,7 @@ class DefaultAgentBrain:
         sys_prompt += " If a tool refuses a command, report it without trying another way."
       if self.agent_id == "codex" and self.allow_desktop_actions and self.confirm_destructive_actions:
         sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
-      lines = [sys_prompt, ""]
+      lines = [""]
       for turn in history[-6:]:
         role = "User" if turn.get("role") == "user" else "Assistant"
         lines.append(f"{role}: {turn.get('content', '')}")
@@ -1537,7 +1539,7 @@ class DefaultAgentBrain:
         user_text += f" (A current screenshot of the user's screen is at {temp_img}.)"
       lines.append(f"User: {user_text}")
 
-      prompt = "\n".join(lines)
+      prompt = "\n".join([sys_prompt, *lines])
       cmd = self._build_command(prompt, temp_img, guarded)
       if cmd is None:
         if self.agent_id not in VOICE_AGENTS:
@@ -1545,7 +1547,20 @@ class DefaultAgentBrain:
         else:
           yield f"Your default agent {self.agent_id} isn't available for voice replies yet."
         return
-      yield from self._stream_command(cmd, cancel_check, guarded, prompt)
+      try:
+        yield from self._stream_command(cmd, cancel_check, guarded, prompt)
+      except _ClaudeGuardUnavailable:
+        if cancel_check and cancel_check():
+          return
+        prompt = "\n".join([AGENT_READONLY_SYSTEM_PROMPT, *lines])
+        cmd = self._build_command(prompt, temp_img, guarded=False, read_only=True)
+        if cmd is None:
+          yield destructive.UNAVAILABLE
+          return
+        if not self._claude_read_only_notified:
+          self._claude_read_only_notified = True
+          yield "Claude is in read-only mode. Voice commands with confirmation require Claude Code 2.1.317 or newer. "
+        yield from self._stream_command(cmd, cancel_check, False, prompt)
 
   def _stream_command(
     self, cmd: list[str], cancel_check: Callable[[], bool] | None, guarded: bool, prompt: str,

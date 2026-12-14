@@ -1567,19 +1567,21 @@ codex_args_file = tmp / "codex-args.json"
 import json, os, sys
 args = sys.argv[1:]
 open({str(codex_args_file)!r}, 'w').write(json.dumps({{'argv': args, 'cwd': os.getcwd()}}))
-if '--settings' in args:
+if '--permission-prompt-tool' in args:
   init = json.loads(sys.stdin.readline())
-  supported = not os.environ.get('VOICE_TEST_DISABLE_HOOKS')
+  handshake = {{'hooks_applied': True}}
+  if not os.environ.get('VOICE_TEST_OLD_CLAUDE'):
+    handshake['hook_on_failure_supported'] = True
   print(json.dumps(dict(type='control_response', response=dict(
-    request_id=init['request_id'], subtype='success',
-    response=dict(hooks_applied=supported, hook_on_failure_supported=True),
+    request_id=init['request_id'], subtype='success', response=handshake,
   ))), flush=True)
-  if not supported:
+  if 'hook_on_failure_supported' not in handshake:
     assert not sys.stdin.read(), 'voice sent a request without a registered hook'
     sys.exit(0)
   request = json.loads(sys.stdin.readline())
   assert request['type'] == 'user' and 'review this repo' in request['message']['content']
-  print(json.dumps(dict(type='result', subtype='success', result='ok')))
+  if not os.environ.get('VOICE_TEST_CLAUDE_TURN_FAILED'):
+    print(json.dumps(dict(type='result', subtype='success', result='ok')))
 else:
   print('ok')
 """,
@@ -1605,8 +1607,21 @@ try:
       return rec["argv"]
 
     assert load_confirm_destructive_actions()
-    assert "--permission-prompt-tool" in agent_args("claude")
-    with patch.dict(os.environ, {"VOICE_TEST_DISABLE_HOOKS": "1"}):
+    claude_args = agent_args("claude")
+    assert "--permission-prompt-tool" in claude_args
+    assert "--settings" not in claude_args or not json.loads(claude_args[claude_args.index("--settings") + 1]).get("disableAllHooks")
+    with patch.dict(os.environ, {"VOICE_TEST_OLD_CLAUDE": "1"}):
+      legacy_brain = DefaultAgentBrain("claude")
+      reply = "".join(legacy_brain.stream_reply("Hello", [])).strip()
+      assert "2.1.317" in reply and reply.endswith(" ok"), reply
+      legacy_args = json.loads(codex_args_file.read_text(encoding="utf-8"))["argv"]
+      assert legacy_args[legacy_args.index("--permission-mode") + 1] == "plan"
+      assert legacy_args[legacy_args.index("--tools") + 1] == "Read,Glob,Grep"
+      assert "--strict-mcp-config" in legacy_args
+      assert legacy_args[legacy_args.index("--disallowedTools") + 1] == "mcp__*"
+      assert "strict read-only mode" in legacy_args[legacy_args.index("-p") + 1]
+      assert "".join(legacy_brain.stream_reply("Hello again", [])).strip() == "ok"
+    with patch.dict(os.environ, {"VOICE_TEST_CLAUDE_TURN_FAILED": "1"}):
       agent_args("claude", reply=destructive.UNAVAILABLE)
     codex_args = agent_args("codex")
     assert codex_args[codex_args.index("--sandbox") + 1] == "read-only"
