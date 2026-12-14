@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# omarchy:summary=See and operate the apps on this desktop: windows, controls, text, keys, pointer and screenshots. Works on the agent's own workspace unless given --foreground, which drives the person's screen; --json on any verb prints JSON for programs
+# omarchy:subcommand=windows — List monitors and windows, with their places in desktop coordinates
+# omarchy:subcommand=controls [--window query] [--foreground] [--find text] [--role role] [--limit n] [--boxes] — List a window's buttons, fields and other controls by number, from its accessibility tree
+# omarchy:subcommand=press <number|name> [--window query] [--foreground] [--role role] [--text text|-] [--enter] [--no-changes] — Press a control by its number from controls or by its name, or fill a field with --text
+# omarchy:subcommand=read [--window query] [--foreground] [--limit chars] — Read a window's text from its accessibility tree
+# omarchy:subcommand=type <text|-> [--window query] [--foreground] [--no-changes] — Type text into your window, or with --foreground the focused one
+# omarchy:subcommand=key <combo>... [--window query] [--foreground] [--no-changes] — Press key combos in your window, or with --foreground the focused one
+# omarchy:subcommand=click <x> <y> --foreground [--button left|right|middle] [--double] — Click at a point in desktop coordinates
+# omarchy:subcommand=move <x> <y> --foreground — Move the pointer to a point in desktop coordinates
+# omarchy:subcommand=scroll <notches> [x y] --foreground [--horizontal] — Scroll by wheel notches, optionally at a point; positive is down
+# omarchy:subcommand=drag <x1> <y1> <x2> <y2> --foreground [--button left|right|middle] [--steps n] — Drag with a mouse button held from one point to another
+# omarchy:subcommand=screenshot [--window [query]] [--foreground] [--monitor name] [--region X,Y,W,H] [--scale n] [--jpeg] [--out file] — Capture the focused monitor, a window, a monitor or a region, and say how its pixels map to the desktop
+# omarchy:subcommand=launch [--foreground] <command>... — Start an app on the agent's own workspace, or with --foreground on the person's screen, and say which window it opened
+# omarchy:subcommand=show — Bring the agent's workspace onto the person's screen
+# omarchy:subcommand=hide — Take the agent's workspace off the person's screen
+# omarchy:subcommand=ask <message> [--wait] [--timeout seconds] — Tell the person the agent needs them, with a button that shows the agent's workspace
+# omarchy:examples=omarchy computer launch omawrite | omarchy computer controls | omarchy computer press 1 --text 'Draft' | omarchy computer key ctrl+s | omarchy computer ask 'Please sign in to the site' --wait | omarchy computer controls --window Settings --foreground | omarchy computer press Search --text 'night light' --foreground | omarchy computer screenshot --window firefox --jpeg
+
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer "$@"

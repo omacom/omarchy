@@ -13,11 +13,12 @@ Panel {
 
   // Items inside the panel's lazily built content, null until it first
   // opens. Code inside the content reaches its own ids directly.
-  readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property Item hero: panel.loadedContent ? panel.loadedContent.hero : null
-  readonly property Item exitNodeColumn: panel.loadedContent ? panel.loadedContent.exitNodeColumn : null
+  readonly property Item accountFlick: panel.loadedContent ? panel.loadedContent.accountFlick : null
+  readonly property var accountRepeater: panel.loadedContent ? panel.loadedContent.accountRepeater : null
+  readonly property var exitNodeList: panel.loadedContent ? panel.loadedContent.exitNodeList : null
   readonly property Item mullvadSearch: panel.loadedContent ? panel.loadedContent.mullvadSearch : null
-  readonly property Item mullvadRegionColumn: panel.loadedContent ? panel.loadedContent.mullvadRegionColumn : null
+  readonly property var mullvadRegionList: panel.loadedContent ? panel.loadedContent.mullvadRegionList : null
   readonly property Item peerSearch: panel.loadedContent ? panel.loadedContent.peerSearch : null
   readonly property Item peerList: panel.loadedContent ? panel.loadedContent.peerList : null
   readonly property var sharedCopyPopup: panel.loadedContent ? panel.loadedContent.sharedCopyPopup : null
@@ -63,8 +64,9 @@ Panel {
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-  readonly property bool showConnections: tailscale.accounts.length > 1 || tailscale.accountsAccessDenied
-  readonly property bool showPeers: tailscale.active && filteredPeers.length > 0
+  readonly property bool showConnections: tailscale.installed
+  readonly property bool showAccounts: tailscale.accounts.length > 0
+  readonly property bool showPeers: tailscale.active && !mullvadPickerOpen && filteredPeers.length > 0
   readonly property var recentMullvadRegions: settings.recentMullvadRegions instanceof Array ? settings.recentMullvadRegions : (settings.recentMullvadCountries instanceof Array ? settings.recentMullvadCountries : [])
   readonly property var recentMullvadExitNodes: recentMullvadNodes()
   readonly property var exitNodes: displayExitNodes()
@@ -279,6 +281,17 @@ Panel {
     return tailscale.accounts[Math.max(0, Math.min(accountIndex, tailscale.accounts.length - 1))]
   }
 
+  function navSections() {
+    var sections = []
+    if (tailscale.installed) sections.push("header")
+    if (showConnections) sections.push("addAccount")
+    if (tailscale.accountsAccessDenied) sections.push("auth")
+    if (showAccounts) sections.push("accounts")
+    if (showExitNodes) sections.push("exitNodes")
+    if (showPeers) sections.push("peers")
+    return sections
+  }
+
   function ensureCursor() {
     if (headerIndex < 0) headerIndex = 0
     if (headerIndex > 0) headerIndex = 0
@@ -286,52 +299,35 @@ Panel {
     if (peerIndex >= filteredPeers.length) peerIndex = Math.max(0, filteredPeers.length - 1)
     if (exitNodeIndex >= exitNodes.length) exitNodeIndex = Math.max(0, exitNodes.length - 1)
     if (mullvadRegionIndex >= filteredMullvadRegions.length) mullvadRegionIndex = Math.max(0, filteredMullvadRegions.length - 1)
-    if (focusSection === "auth" && !tailscale.accountsAccessDenied) focusSection = tailscale.accounts.length > 1 ? "accounts" : (showExitNodes ? "exitNodes" : (showPeers ? "peers" : "header"))
-    if (focusSection === "accounts" && tailscale.accounts.length <= 1) focusSection = tailscale.accountsAccessDenied ? "auth" : (showExitNodes ? "exitNodes" : (showPeers ? "peers" : "header"))
-    if (focusSection === "peers" && !showPeers) focusSection = showExitNodes ? "exitNodes" : (tailscale.accountsAccessDenied ? "auth" : (tailscale.accounts.length > 1 ? "accounts" : "header"))
-    if (focusSection === "exitNodes" && !showExitNodes) focusSection = showPeers ? "peers" : (tailscale.accountsAccessDenied ? "auth" : (tailscale.accounts.length > 1 ? "accounts" : "header"))
+    var sections = navSections()
+    if (sections.indexOf(focusSection) === -1) focusSection = sections.length > 0 ? sections[0] : "header"
   }
 
   function moveCursor(dx, dy) {
     cursorActive = true
     ensureCursor()
     if (dy !== 0) {
-      if (focusSection === "header") {
-        if (dy > 0) {
-          if (tailscale.accountsAccessDenied) focusSection = "auth"
-          else if (tailscale.accounts.length > 1) focusSection = "accounts"
-          else if (showExitNodes) focusSection = "exitNodes"
-          else if (showPeers) focusSection = "peers"
+      var sections = navSections()
+      var si = sections.indexOf(focusSection)
+      if (dy < 0) {
+        if (focusSection === "accounts" && accountIndex > 0) accountIndex--
+        else if (focusSection === "exitNodes" && exitNodeIndex > 0) exitNodeIndex--
+        else if (focusSection === "peers" && peerIndex > 0) peerIndex--
+        else if (si > 0) {
+          focusSection = sections[si - 1]
+          if (focusSection === "accounts") accountIndex = Math.max(0, tailscale.accounts.length - 1)
+          else if (focusSection === "exitNodes") exitNodeIndex = Math.max(0, exitNodes.length - 1)
+          else if (focusSection === "peers") peerIndex = Math.max(0, filteredPeers.length - 1)
         }
-      } else if (focusSection === "auth") {
-        if (dy < 0) focusSection = "header"
-        else if (tailscale.accounts.length > 1) focusSection = "accounts"
-        else if (showExitNodes) focusSection = "exitNodes"
-        else if (showPeers) focusSection = "peers"
-      } else if (focusSection === "accounts") {
-        if (dy < 0) {
-          if (accountIndex <= 0) focusSection = tailscale.accountsAccessDenied ? "auth" : "header"
-          else accountIndex--
-        } else {
-          if (accountIndex < tailscale.accounts.length - 1) accountIndex++
-          else if (showExitNodes) focusSection = "exitNodes"
-          else if (showPeers) focusSection = "peers"
-        }
-      } else if (focusSection === "peers") {
-        if (dy < 0) {
-          if (peerIndex <= 0) focusSection = showExitNodes ? "exitNodes" : (tailscale.accounts.length > 1 ? "accounts" : (tailscale.accountsAccessDenied ? "auth" : "header"))
-          else peerIndex--
-        } else if (peerIndex < filteredPeers.length - 1) {
-          peerIndex++
-        }
-      } else if (focusSection === "exitNodes") {
-        if (dy < 0) {
-          if (exitNodeIndex <= 0) focusSection = tailscale.accounts.length > 1 ? "accounts" : (tailscale.accountsAccessDenied ? "auth" : "header")
-          else exitNodeIndex--
-        } else if (exitNodeIndex < exitNodes.length - 1) {
-          exitNodeIndex++
-        } else if (showPeers) {
-          focusSection = "peers"
+      } else {
+        if (focusSection === "accounts" && accountIndex < tailscale.accounts.length - 1) accountIndex++
+        else if (focusSection === "exitNodes" && exitNodeIndex < exitNodes.length - 1) exitNodeIndex++
+        else if (focusSection === "peers" && peerIndex < filteredPeers.length - 1) peerIndex++
+        else if (si !== -1 && si < sections.length - 1) {
+          focusSection = sections[si + 1]
+          if (focusSection === "accounts") accountIndex = 0
+          else if (focusSection === "exitNodes") exitNodeIndex = 0
+          else if (focusSection === "peers") peerIndex = 0
         }
       }
     }
@@ -343,6 +339,8 @@ Panel {
     ensureCursor()
     if (focusSection === "header") {
       tailscale.toggleTailscale()
+    } else if (focusSection === "addAccount") {
+      tailscale.addAccount()
     } else if (focusSection === "auth") {
       tailscale.authorizeTailscaleOperator()
     } else if (focusSection === "accounts") {
@@ -367,32 +365,25 @@ Panel {
     if (region) chooseExitNode(region)
   }
 
-  function scrollItemIntoView(item) {
-    if (!panelFlick || !item) return
-    Qt.callLater(function() {
-      if (!item) return
-      var margin = Style.space(6)
-      var point = item.mapToItem(panelFlick.contentItem, 0, 0)
-      var top = point.y
-      var bottom = top + item.height
-      var viewTop = panelFlick.contentY
-      var viewBottom = viewTop + panelFlick.height
-      var maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
-      if (top < viewTop + margin) panelFlick.contentY = Math.max(0, top - margin)
-      else if (bottom > viewBottom - margin) panelFlick.contentY = Math.min(maxY, bottom + margin - panelFlick.height)
-    })
-  }
-
   function scrollCursorIntoView() {
     if (focusSection === "peers" && peerList && filteredPeers.length > 0) {
       peerList.positionViewAtIndex(Math.max(0, Math.min(peerIndex, filteredPeers.length - 1)), ListView.Contain)
       peerList.rememberPosition()
-      scrollItemIntoView(peerList)
-    } else if (focusSection === "exitNodes" && exitNodeColumn && exitNodeIndex >= 0 && exitNodeIndex < exitNodeColumn.children.length) scrollItemIntoView(exitNodeColumn.children[exitNodeIndex])
+    } else if (focusSection === "exitNodes" && exitNodeList && exitNodes.length > 0) {
+      exitNodeList.positionViewAtIndex(Math.max(0, Math.min(exitNodeIndex, exitNodes.length - 1)), ListView.Contain)
+    } else if (focusSection === "accounts" && accountFlick && accountRepeater && accountIndex >= 0 && accountIndex < accountRepeater.count) {
+      var row = accountRepeater.itemAt(accountIndex)
+      if (row) {
+        if (row.y < accountFlick.contentY) accountFlick.contentY = row.y
+        else if (row.y + row.height > accountFlick.contentY + accountFlick.height) accountFlick.contentY = row.y + row.height - accountFlick.height
+      }
+    }
   }
 
   function scrollMullvadRegionCursorIntoView() {
-    if (mullvadRegionColumn && mullvadRegionIndex >= 0 && mullvadRegionIndex < mullvadRegionColumn.children.length) scrollItemIntoView(mullvadRegionColumn.children[mullvadRegionIndex])
+    if (mullvadRegionList && filteredMullvadRegions.length > 0) {
+      mullvadRegionList.positionViewAtIndex(Math.max(0, Math.min(mullvadRegionIndex, filteredMullvadRegions.length - 1)), ListView.Contain)
+    }
   }
 
   function setPeerCursor(index) {
@@ -435,6 +426,11 @@ Panel {
     if (row) row.beginRename()
   }
 
+  function setAddAccountCursor() {
+    cursorActive = true
+    focusSection = "addAccount"
+  }
+
   function setAuthCursor() {
     cursorActive = true
     focusSection = "auth"
@@ -451,7 +447,7 @@ Panel {
 
   onOpenedChanged: if (opened) {
     cursorActive = false
-    if (panelFlick) panelFlick.contentY = 0
+    focusSection = "header"
     if (peerList) {
       peerList.rememberedY = 0
       peerList.positionViewAtBeginning()
@@ -459,15 +455,18 @@ Panel {
     tailscale.refresh(false, true)
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
   } else {
-    // An unfinished rename must not survive the panel: reopening would land
-    // on a surprise input box instead of the list.
+    // An unfinished rename or picker must not survive the panel: reopening
+    // would land on a surprise input box instead of the list.
     editingAccountId = ""
+    mullvadPickerOpen = false
+    mullvadQuery = ""
     if (peerSearch && peerSearch.text !== "") {
       // A query must not survive the panel: reopening to a silently filtered
       // list looks like machines are missing.
       peerSearch.text = ""
     }
   }
+  onAccountIndexChanged: scrollCursorIntoView()
   onPeerIndexChanged: scrollCursorIntoView()
   onExitNodeIndexChanged: scrollCursorIntoView()
   onMullvadRegionIndexChanged: if (mullvadPickerOpen) scrollMullvadRegionCursorIntoView()
@@ -560,15 +559,16 @@ Panel {
     open: root.opened
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(560))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
       id: keyCatcher
-      property alias panelFlick: panelFlick
       property alias hero: hero
-      property alias exitNodeColumn: exitNodeColumn
+      property alias accountFlick: accountFlick
+      property alias accountRepeater: accountRepeater
+      property alias exitNodeList: exitNodeList
       property alias mullvadSearch: mullvadSearch
-      property alias mullvadRegionColumn: mullvadRegionColumn
+      property alias mullvadRegionList: mullvadRegionList
       property alias peerSearch: peerSearch
       property alias peerList: peerList
       property alias sharedCopyPopup: sharedCopyPopup
@@ -584,6 +584,7 @@ Panel {
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
         if (t === "t" || t === "T") tailscale.toggleTailscale()
+        else if (t === "a" || t === "A") tailscale.addAccount()
         else if (t === "c" || t === "C") tailscale.copyPeerIp(root.selectedPeer())
         else if (t === "n" || t === "N") tailscale.copyPeerName(root.selectedPeer())
         else if (t === "d" || t === "D") tailscale.copyPeerDnsName(root.selectedPeer())
@@ -592,448 +593,506 @@ Panel {
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
       }
 
-      Flickable {
-        id: panelFlick
+      ColumnLayout {
+        id: column
         anchors.fill: parent
-        contentWidth: width
-        contentHeight: column.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.VerticalFlick
-        interactive: contentHeight > height
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        spacing: Style.space(12)
 
-        Column {
-          id: column
-          width: panelFlick.width
-          spacing: Style.space(12)
+        Item {
+          id: header
+          Layout.fillWidth: true
+          implicitHeight: hero.implicitHeight
+          // Exposed for the hero's trailingControl, whose `root` resolves to
+          // PanelHero (not this Panel) — reach panel state via `header`.
+          readonly property bool ringVisible: root.headerHasCursor
+          function focusHero() { root.setHeaderCursor() }
 
-          Item {
-            id: header
+          PanelHero {
+            id: hero
             width: parent.width
-            implicitHeight: hero.implicitHeight
-            // Exposed for the hero's trailingControl, whose `root` resolves to
-            // PanelHero (not this Panel) — reach panel state via `header`.
-            readonly property bool ringVisible: root.headerHasCursor
-            function focusHero() { root.setHeaderCursor() }
-
-            PanelHero {
-              id: hero
-              width: parent.width
-              title: tailscale.installed ? (tailscale.selfName || "Tailscale") : "Tailscale"
-              meta: tailscale.active ? root.heroPhraseText : Commons.I18n.t("tailscale.disconnectedMeta")
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              iconOpacity: tailscale.active ? 1.0 : 0.5
-              // Status only — the switch owns toggling, mouse and keyboard alike.
-              iconComponent: Component {
-                TailscaleIcon {
-                  iconSize: Style.font.display
-                  color: root.iconColor
-                  badgeColor: root.urgent
-                  crossed: !tailscale.active && !tailscale.needsLogin
-                  warning: tailscale.needsLogin
-                }
+            title: tailscale.installed ? (tailscale.selfName || "Tailscale") : "Tailscale"
+            meta: tailscale.active ? root.heroPhraseText : Commons.I18n.t("tailscale.disconnectedMeta")
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            iconOpacity: tailscale.active ? 1.0 : 0.5
+            // Status only — the switch owns toggling, mouse and keyboard alike.
+            iconComponent: Component {
+              TailscaleIcon {
+                iconSize: Style.font.display
+                color: root.iconColor
+                badgeColor: root.urgent
+                crossed: !tailscale.active && !tailscale.needsLogin
+                warning: tailscale.needsLogin
               }
+            }
 
-              // Compact on/off switch on the trailing edge of the hero, and the
-              // header's only cursor target. The service already flips `active`
-              // optimistically, so the knob throws the instant you click it.
-              trailingControl: Component {
-                ToggleSwitch {
-                  id: powerSwitch
-                  visible: tailscale.installed
-                  checked: tailscale.active
-                  busy: tailscale.busy
-                  hasCursor: header.ringVisible
-                  foreground: hero.foreground
-                  onHovered: function(on) { if (on) header.focusHero() }
-                  onToggled: tailscale.toggleTailscale()
+            // Compact on/off switch on the trailing edge of the hero, and the
+            // header's only cursor target. The service already flips `active`
+            // optimistically, so the knob throws the instant you click it.
+            trailingControl: Component {
+              ToggleSwitch {
+                id: powerSwitch
+                visible: tailscale.installed
+                checked: tailscale.active
+                busy: tailscale.busy
+                hasCursor: header.ringVisible
+                foreground: hero.foreground
+                onHovered: function(on) { if (on) header.focusHero() }
+                onToggled: tailscale.toggleTailscale()
 
-                  PanelToolTip {
-                    visible: powerSwitch.containsMouse
-                    text: root.toggleHint
-                    fontFamily: hero.fontFamily
-                  }
+                PanelToolTip {
+                  visible: powerSwitch.containsMouse
+                  text: root.toggleHint
+                  fontFamily: hero.fontFamily
                 }
               }
             }
           }
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: tailscale.actionStatus !== "" || tailscale.lastError !== ""
+          Layout.fillWidth: true
+          text: tailscale.actionStatus !== "" ? tailscale.actionStatus : tailscale.lastError
+          color: tailscale.lastError !== "" && tailscale.actionStatus === "" ? root.urgent : root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+        }
+
+        CursorSurface {
+          visible: !tailscale.installed
+          Layout.fillWidth: true
+          implicitHeight: missingText.implicitHeight + Style.spacing.rowPaddingX
+          foreground: root.foreground
 
           Text {
+            id: missingText
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: Style.space(12)
+            text: Commons.I18n.t("tailscale.notInstalled")
             textFormat: Text.PlainText
-            visible: tailscale.actionStatus !== "" || tailscale.lastError !== ""
-            width: parent.width
-            text: tailscale.actionStatus !== "" ? tailscale.actionStatus : tailscale.lastError
-            color: tailscale.lastError !== "" && tailscale.actionStatus === "" ? root.urgent : root.dim
+            color: root.dim
             font.family: root.fontFamily
-            font.pixelSize: Style.font.bodySmall
+            font.pixelSize: Style.font.body
             wrapMode: Text.WordWrap
           }
+        }
 
-          CursorSurface {
-            visible: !tailscale.installed
+        PanelSeparator {
+          visible: root.showConnections
+          Layout.fillWidth: true
+          foreground: root.foreground
+        }
+
+        Column {
+          visible: root.showConnections
+          Layout.fillWidth: true
+          spacing: Style.space(10)
+
+          Item {
             width: parent.width
-            implicitHeight: missingText.implicitHeight + Style.spacing.rowPaddingX
-            foreground: root.foreground
-
-            Text {
-              id: missingText
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              anchors.margins: Style.space(12)
-              text: Commons.I18n.t("tailscale.notInstalled")
-              textFormat: Text.PlainText
-              color: root.dim
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.body
-              wrapMode: Text.WordWrap
-            }
-          }
-
-          PanelSeparator {
-            visible: root.showConnections
-            foreground: root.foreground
-          }
-
-          Column {
-            visible: root.showConnections
-            width: parent.width
-            spacing: Style.space(10)
+            implicitHeight: Math.max(connectionsHeader.implicitHeight, addAccountButton.implicitHeight)
 
             PanelSectionHeader {
+              id: connectionsHeader
               text: Commons.I18n.t("tailscale.connections")
               foreground: root.foreground
               fontFamily: root.fontFamily
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
             }
 
-            AuthRow {
-              visible: tailscale.accountsAccessDenied
-              width: parent.width
-            }
-
-            Repeater {
-              id: accountRepeater
-              model: tailscale.accounts
-              AccountRow {
-                required property var modelData
-                required property int index
-                width: parent.width
-                account: modelData
-                rowIndex: index
-              }
-            }
-          }
-
-          PanelSeparator {
-            visible: root.showExitNodes
-            foreground: root.foreground
-          }
-
-          Column {
-            visible: root.showExitNodes
-            width: parent.width
-            spacing: Style.space(10)
-
-            PanelSectionHeader {
-              text: Commons.I18n.t("tailscale.exitNodes")
+            PanelActionButton {
+              id: addAccountButton
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "󰐕"
+              tooltipText: Commons.I18n.t("tailscale.addAccount")
               foreground: root.foreground
               fontFamily: root.fontFamily
+              outlined: true
+              hasCursor: root.cursorActive && root.focusSection === "addAccount"
+              enabled: !tailscale.accountActionBusy
+              onHovered: function(on) { if (on) root.setAddAccountCursor() }
+              onClicked: tailscale.addAccount()
             }
+          }
+
+          Flickable {
+            id: accountFlick
+            visible: tailscale.accountsAccessDenied || tailscale.accounts.length > 0
+            width: parent.width
+            height: Math.min(contentHeight, Style.space(160))
+            contentWidth: width
+            contentHeight: accountColumn.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            interactive: contentHeight > height
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
             Column {
-              id: exitNodeColumn
+              id: accountColumn
               width: parent.width
               spacing: Style.space(6)
 
+              AuthRow {
+                visible: tailscale.accountsAccessDenied
+                width: parent.width
+              }
+
               Repeater {
-                model: root.exitNodes
-                ExitNodeRow {
+                id: accountRepeater
+                model: tailscale.accounts
+                AccountRow {
                   required property var modelData
                   required property int index
-                  width: exitNodeColumn.width
-                  peer: modelData
+                  width: parent.width
+                  account: modelData
                   rowIndex: index
                 }
               }
-
-              Column {
-                visible: root.mullvadPickerOpen
-                width: parent.width
-                spacing: Style.space(6)
-
-                TextField {
-                  id: mullvadSearch
-                  width: parent.width
-                  foreground: root.foreground
-                  placeholderText: Commons.I18n.t("tailscale.searchRegions")
-                  text: root.mullvadQuery
-                  onTextChanged: {
-                    root.mullvadQuery = text
-                    root.mullvadRegionIndex = 0
-                  }
-                  onAccepted: {
-                    root.activateMullvadRegionCursor()
-                  }
-                  Keys.onPressed: function(event) {
-                    if (event.key === Qt.Key_Down) {
-                      root.moveMullvadRegionCursor(1)
-                      event.accepted = true
-                      return
-                    }
-                    if (event.key === Qt.Key_Up) {
-                      root.moveMullvadRegionCursor(-1)
-                      event.accepted = true
-                      return
-                    }
-                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                      root.activateMullvadRegionCursor()
-                      event.accepted = true
-                      return
-                    }
-                    if (event.key === Qt.Key_Escape) {
-                      root.mullvadPickerOpen = false
-                      keyCatcher.forceActiveFocus()
-                      event.accepted = true
-                    }
-                  }
-                }
-
-                Text {
-                  visible: root.filteredMullvadRegions.length === 0
-                  width: parent.width
-                  text: Commons.I18n.t("tailscale.noRegions")
-                  textFormat: Text.PlainText
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.bodySmall
-                  horizontalAlignment: Text.AlignHCenter
-                }
-
-                Column {
-                  id: mullvadRegionColumn
-                  width: parent.width
-                  spacing: Style.space(6)
-
-                  Repeater {
-                    model: root.filteredMullvadRegions
-                    MullvadRegionRow {
-                      required property var modelData
-                      required property int index
-                      width: parent.width
-                      peer: modelData
-                      rowIndex: index
-                    }
-                  }
-                }
-              }
             }
           }
+        }
 
-          PanelSeparator {
-            visible: tailscale.installed && tailscale.active
+        PanelSeparator {
+          visible: root.showExitNodes
+          Layout.fillWidth: true
+          foreground: root.foreground
+        }
+
+        ColumnLayout {
+          visible: root.showExitNodes
+          Layout.fillWidth: true
+          Layout.fillHeight: root.mullvadPickerOpen
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("tailscale.exitNodes")
             foreground: root.foreground
+            fontFamily: root.fontFamily
           }
 
-          Column {
-            visible: tailscale.installed && tailscale.active
-            width: parent.width
-            spacing: Style.space(10)
+          ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: root.mullvadPickerOpen
+            spacing: Style.space(6)
 
-            PanelSectionHeader {
-              text: {
-                if (tailscale.peers.length === 0) return Commons.I18n.t("tailscale.machines")
-                var total = Commons.I18n.formatNumber(tailscale.peers.length)
-                if (root.peerQuery.trim() === "") return Commons.I18n.t("tailscale.machinesCount").arg(total)
-                return Commons.I18n.t("tailscale.machinesFiltered").arg(Commons.I18n.formatNumber(root.filteredPeers.length)).arg(total)
-              }
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-            }
-
-            TextField {
-              id: peerSearch
-              visible: tailscale.peers.length > 8
-              width: parent.width
-              foreground: root.foreground
-              placeholderText: Commons.I18n.t("tailscale.searchMachines")
-              // The field can disappear (account switch to a small tailnet)
-              // while a query is typed; a filter with no visible box and no
-              // `/` shortcut to clear it would look like missing machines.
-              onVisibleChanged: if (!visible && text !== "") text = ""
-              onTextChanged: {
-                root.peerQuery = text
-                root.peerIndex = 0
-                peerList.rememberedY = 0
-                peerList.positionViewAtBeginning()
-              }
-              onAccepted: {
-                root.setPeerCursor(0)
-                keyCatcher.forceActiveFocus()
-              }
-              Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Down) {
-                  root.setPeerCursor(0)
-                  keyCatcher.forceActiveFocus()
-                  event.accepted = true
-                  return
-                }
-                if (event.key === Qt.Key_Up) {
-                  // Unhandled Up propagates past the field and moves the
-                  // panel's section cursor out from under the query.
-                  keyCatcher.forceActiveFocus()
-                  event.accepted = true
-                  return
-                }
-                if (event.key === Qt.Key_Escape) {
-                  if (peerSearch.text !== "") peerSearch.text = ""
-                  else keyCatcher.forceActiveFocus()
-                  event.accepted = true
-                }
-              }
-            }
-
-            Text {
-              // Only claim an empty tailnet once a full peer fetch has
-              // answered; before that the panel is simply still loading.
-              visible: tailscale.installed && tailscale.active && tailscale.peersLoaded && tailscale.peers.length === 0
-              width: parent.width
-              text: Commons.I18n.t("tailscale.noMachines")
-              textFormat: Text.PlainText
-              color: root.dim
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.body
-              horizontalAlignment: Text.AlignHCenter
-            }
-
-            Text {
-              visible: tailscale.installed && tailscale.active && !tailscale.peersLoaded && tailscale.peers.length === 0
-              width: parent.width
-              text: Commons.I18n.t("tailscale.loadingMachines")
-              textFormat: Text.PlainText
-              color: root.dim
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.body
-              horizontalAlignment: Text.AlignHCenter
-            }
-
-            Text {
-              visible: tailscale.peers.length > 0 && root.filteredPeers.length === 0
-              width: parent.width
-              text: Commons.I18n.t("tailscale.noMatchingMachines")
-              textFormat: Text.PlainText
-              color: root.dim
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.bodySmall
-              horizontalAlignment: Text.AlignHCenter
-            }
-
-            // Virtualized: only the visible slice of the tailnet exists as
-            // delegates, and rows are pooled instead of destroyed on refresh.
             ListView {
-              id: peerList
-              visible: root.showPeers
-              width: parent.width
-              height: Math.min(contentHeight, Style.space(300))
+              id: exitNodeList
+              Layout.fillWidth: true
+              Layout.preferredHeight: Math.min(contentHeight, Style.space(180))
+              Layout.maximumHeight: Math.min(contentHeight, Style.space(180))
               clip: true
               spacing: Style.space(6)
-              model: root.filteredPeers
-              reuseItems: true
+              model: root.exitNodes
               boundsBehavior: Flickable.StopAtBounds
               flickableDirection: Flickable.VerticalFlick
               interactive: contentHeight > height
-              // Qt resets contentY whenever a JS-array model is reassigned,
-              // and any poll where a peer changed publishes a new array — so
-              // without this a background refresh scrolls the list to the top
-              // under the user's finger. Remember the position the user (or
-              // keyboard cursor) chose and put it back; filter changes and
-              // panel opens reset it explicitly instead.
-              property real rememberedY: 0
-              function rememberPosition() { rememberedY = contentY }
-              onContentYChanged: if (moving || dragging) rememberedY = contentY
-              onModelChanged: contentY = Math.max(0, Math.min(rememberedY, Math.max(0, contentHeight - height)))
-              ScrollBar.vertical: ScrollBar {
-                policy: ScrollBar.AsNeeded
-                onPressedChanged: if (!pressed) peerList.rememberPosition()
-              }
+              ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-              delegate: PeerRow {
+              delegate: ExitNodeRow {
                 required property var modelData
                 required property int index
-                width: peerList.width
+                width: exitNodeList.width
                 peer: modelData
                 rowIndex: index
               }
             }
 
-            Popup {
-              id: sharedCopyPopup
-              parent: peerList
-              width: Style.space(280)
-              padding: 0
-              // Modal so clicking outside closes the menu without passing
-              // through to a peer row underneath and reopening it.
-              modal: true
-              dim: false
-              focus: true
-              closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-              function handleKey(event) {
-                if (event.key === Qt.Key_Escape) {
-                  close()
-                  event.accepted = true
-                  return
-                }
-                if (event.key === Qt.Key_Down || event.text === "j") {
-                  root.moveCopyCursor(1)
-                  event.accepted = true
-                  return
-                }
-                if (event.key === Qt.Key_Up || event.text === "k") {
-                  root.moveCopyCursor(-1)
-                  event.accepted = true
-                  return
-                }
-                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                  root.copyCurrentOption()
-                  event.accepted = true
-                }
-              }
-              onOpenedChanged: {
-                root.copyMenuOpen = opened
-                if (opened) {
-                  root.clampCopyIndex()
-                  Qt.callLater(function() { sharedCopyContent.forceActiveFocus() })
-                } else if (root.opened) {
-                  Qt.callLater(function() { keyCatcher.forceActiveFocus() })
-                }
-              }
-              background: BorderSurface {
-                color: Commons.Color.background
-                borderSpec: Border.flat(root.dim, 1)
-                radius: Style.cornerRadius
-              }
+            ColumnLayout {
+              visible: root.mullvadPickerOpen
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              spacing: Style.space(6)
 
-              contentItem: Column {
-                id: sharedCopyContent
-                width: parent.width
-                focus: true
-                Keys.priority: Keys.BeforeItem
-                Keys.onPressed: function(event) { sharedCopyPopup.handleKey(event) }
-
-                Repeater {
-                  model: root.copyOptions
-                  CopyChoice {
-                    required property var modelData
-                    required property int index
-                    width: parent.width
-                    label: String(modelData.label || "")
-                    selected: root.copyIndex === index
-                    onHovered: root.copyIndex = index
-                    onChosen: root.copyOption(String(modelData.kind || ""))
+              TextField {
+                id: mullvadSearch
+                Layout.fillWidth: true
+                foreground: root.foreground
+                placeholderText: Commons.I18n.t("tailscale.searchRegions")
+                text: root.mullvadQuery
+                onTextChanged: {
+                  root.mullvadQuery = text
+                  root.mullvadRegionIndex = 0
+                }
+                onAccepted: {
+                  root.activateMullvadRegionCursor()
+                }
+                Keys.onPressed: function(event) {
+                  if (event.key === Qt.Key_Down) {
+                    root.moveMullvadRegionCursor(1)
+                    event.accepted = true
+                    return
+                  }
+                  if (event.key === Qt.Key_Up) {
+                    root.moveMullvadRegionCursor(-1)
+                    event.accepted = true
+                    return
+                  }
+                  if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    root.activateMullvadRegionCursor()
+                    event.accepted = true
+                    return
+                  }
+                  if (event.key === Qt.Key_Escape) {
+                    root.mullvadPickerOpen = false
+                    keyCatcher.forceActiveFocus()
+                    event.accepted = true
                   }
                 }
               }
+
+              Text {
+                visible: root.filteredMullvadRegions.length === 0
+                Layout.fillWidth: true
+                text: Commons.I18n.t("tailscale.noRegions")
+                textFormat: Text.PlainText
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                horizontalAlignment: Text.AlignHCenter
+              }
+
+              ListView {
+                id: mullvadRegionList
+                visible: root.filteredMullvadRegions.length > 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: Math.min(contentHeight, Style.space(260))
+                Layout.maximumHeight: Math.min(contentHeight, Style.space(260))
+                clip: true
+                spacing: Style.space(6)
+                model: root.filteredMullvadRegions
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.VerticalFlick
+                interactive: contentHeight > height
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                delegate: MullvadRegionRow {
+                  required property var modelData
+                  required property int index
+                  width: mullvadRegionList.width
+                  peer: modelData
+                  rowIndex: index
+                }
+              }
+            }
+          }
+        }
+
+        PanelSeparator {
+          visible: tailscale.installed && tailscale.active && !root.mullvadPickerOpen
+          Layout.fillWidth: true
+          foreground: root.foreground
+        }
+
+        ColumnLayout {
+          visible: tailscale.installed && tailscale.active && !root.mullvadPickerOpen
+          Layout.fillWidth: true
+          Layout.fillHeight: root.showPeers
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: {
+              if (tailscale.peers.length === 0) return Commons.I18n.t("tailscale.machines")
+              var total = Commons.I18n.formatNumber(tailscale.peers.length)
+              if (root.peerQuery.trim() === "") return Commons.I18n.t("tailscale.machinesCount").arg(total)
+              return Commons.I18n.t("tailscale.machinesFiltered").arg(Commons.I18n.formatNumber(root.filteredPeers.length)).arg(total)
+            }
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+          }
+
+          TextField {
+            id: peerSearch
+            visible: tailscale.peers.length > 8
+            Layout.fillWidth: true
+            foreground: root.foreground
+            placeholderText: Commons.I18n.t("tailscale.searchMachines")
+            // The field can disappear (account switch to a small tailnet)
+            // while a query is typed; a filter with no visible box and no
+            // `/` shortcut to clear it would look like missing machines.
+            onVisibleChanged: if (!visible && text !== "") text = ""
+            onTextChanged: {
+              root.peerQuery = text
+              root.peerIndex = 0
+              peerList.rememberedY = 0
+              peerList.positionViewAtBeginning()
+            }
+            onAccepted: {
+              root.setPeerCursor(0)
+              keyCatcher.forceActiveFocus()
+            }
+            Keys.onPressed: function(event) {
+              if (event.key === Qt.Key_Down) {
+                root.setPeerCursor(0)
+                keyCatcher.forceActiveFocus()
+                event.accepted = true
+                return
+              }
+              if (event.key === Qt.Key_Up) {
+                // Unhandled Up propagates past the field and moves the
+                // panel's section cursor out from under the query.
+                keyCatcher.forceActiveFocus()
+                event.accepted = true
+                return
+              }
+              if (event.key === Qt.Key_Escape) {
+                if (peerSearch.text !== "") peerSearch.text = ""
+                else keyCatcher.forceActiveFocus()
+                event.accepted = true
+              }
+            }
+          }
+
+          Text {
+            // Only claim an empty tailnet once a full peer fetch has
+            // answered; before that the panel is simply still loading.
+            visible: tailscale.installed && tailscale.active && tailscale.peersLoaded && tailscale.peers.length === 0
+            Layout.fillWidth: true
+            text: Commons.I18n.t("tailscale.noMachines")
+            textFormat: Text.PlainText
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
+            horizontalAlignment: Text.AlignHCenter
+          }
+
+          Text {
+            visible: tailscale.installed && tailscale.active && !tailscale.peersLoaded && tailscale.peers.length === 0
+            Layout.fillWidth: true
+            text: Commons.I18n.t("tailscale.loadingMachines")
+            textFormat: Text.PlainText
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
+            horizontalAlignment: Text.AlignHCenter
+          }
+
+          Text {
+            visible: tailscale.peers.length > 0 && root.filteredPeers.length === 0
+            Layout.fillWidth: true
+            text: Commons.I18n.t("tailscale.noMatchingMachines")
+            textFormat: Text.PlainText
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            horizontalAlignment: Text.AlignHCenter
+          }
+
+          // Virtualized: only the visible slice of the tailnet exists as
+          // delegates, and rows are pooled instead of destroyed on refresh.
+          ListView {
+            id: peerList
+            visible: root.showPeers
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredHeight: Math.min(contentHeight, Style.space(300))
+            Layout.maximumHeight: Math.min(contentHeight, Style.space(300))
+            clip: true
+            spacing: Style.space(6)
+            model: root.filteredPeers
+            reuseItems: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            interactive: contentHeight > height
+            // Qt resets contentY whenever a JS-array model is reassigned,
+            // and any poll where a peer changed publishes a new array — so
+            // without this a background refresh scrolls the list to the top
+            // under the user's finger. Remember the position the user (or
+            // keyboard cursor) chose and put it back; filter changes and
+            // panel opens reset it explicitly instead.
+            property real rememberedY: 0
+            function rememberPosition() { rememberedY = contentY }
+            onContentYChanged: if (moving || dragging) rememberedY = contentY
+            onModelChanged: contentY = Math.max(0, Math.min(rememberedY, Math.max(0, contentHeight - height)))
+            ScrollBar.vertical: ScrollBar {
+              policy: ScrollBar.AsNeeded
+              onPressedChanged: if (!pressed) peerList.rememberPosition()
+            }
+
+            delegate: PeerRow {
+              required property var modelData
+              required property int index
+              width: peerList.width
+              peer: modelData
+              rowIndex: index
+            }
+          }
+        }
+      }
+
+      Popup {
+        id: sharedCopyPopup
+        parent: peerList
+        width: Style.space(280)
+        padding: 0
+        // Modal so clicking outside closes the menu without passing
+        // through to a peer row underneath and reopening it.
+        modal: true
+        dim: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        function handleKey(event) {
+          if (event.key === Qt.Key_Escape) {
+            close()
+            event.accepted = true
+            return
+          }
+          if (event.key === Qt.Key_Down || event.text === "j") {
+            root.moveCopyCursor(1)
+            event.accepted = true
+            return
+          }
+          if (event.key === Qt.Key_Up || event.text === "k") {
+            root.moveCopyCursor(-1)
+            event.accepted = true
+            return
+          }
+          if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            root.copyCurrentOption()
+            event.accepted = true
+          }
+        }
+        onOpenedChanged: {
+          root.copyMenuOpen = opened
+          if (opened) {
+            root.clampCopyIndex()
+            Qt.callLater(function() { sharedCopyContent.forceActiveFocus() })
+          } else if (root.opened) {
+            Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+          }
+        }
+        background: BorderSurface {
+          color: Commons.Color.background
+          borderSpec: Border.flat(root.dim, 1)
+          radius: Style.cornerRadius
+        }
+
+        contentItem: Column {
+          id: sharedCopyContent
+          width: parent.width
+          focus: true
+          Keys.priority: Keys.BeforeItem
+          Keys.onPressed: function(event) { sharedCopyPopup.handleKey(event) }
+
+          Repeater {
+            model: root.copyOptions
+            CopyChoice {
+              required property var modelData
+              required property int index
+              width: parent.width
+              label: String(modelData.label || "")
+              selected: root.copyIndex === index
+              onHovered: root.copyIndex = index
+              onChosen: root.copyOption(String(modelData.kind || ""))
             }
           }
         }

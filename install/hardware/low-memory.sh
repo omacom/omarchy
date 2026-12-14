@@ -11,6 +11,7 @@
 meminfo=${OMARCHY_MEMINFO:-/proc/meminfo}
 sysctl_dir=${OMARCHY_SYSCTL_DIR:-/etc/sysctl.d}
 zram_dir=${OMARCHY_ZRAM_DIR:-/etc/systemd/zram-generator.conf.d}
+systemd_dir=${OMARCHY_SYSTEMD_DIR:-/etc/systemd}
 # 9 GiB catches 8 GiB machines (whose MemTotal reads ~7.3-7.9 GiB) while
 # leaving 12 GiB and larger machines on the default profile.
 low_memory_kib=9437184
@@ -48,6 +49,20 @@ CONF
 vm.swappiness=100
 CONF
 
+  # The desktop's MemoryMin=1G floors are sized for 8 GiB. On less, 1G shields most
+  # or all of RAM from reclaim and the kernel OOM-kills the session itself, so the
+  # floors become an eighth of RAM, which is the same 1G at 8 GiB.
+  for unit in user.slice user-.slice user@.service session.slice; do
+    case $unit in
+      session.slice) dir=$systemd_dir/user/$unit.d section=Slice ;;
+      *.service) dir=$systemd_dir/system/$unit.d section=Service ;;
+      *) dir=$systemd_dir/system/$unit.d section=Slice ;;
+    esac
+    mkdir -p "$dir"
+    printf '# <=8 GiB machines: see install/hardware/low-memory.sh.\n[%s]\nMemoryMin=12.5%%\n' "$section" |
+      write_atomic "$dir/zz-omarchy-low-memory.conf"
+  done
+
   # An image's first boot runs this after systemd-sysctl and zram-generator
   # have already run, and its migration is already marked done, so apply now.
   if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
@@ -64,5 +79,7 @@ CONF
     fi
   fi
 else
-  rm -f "$zram_dir/95-omarchy-low-memory.conf" "$sysctl_dir/zz-omarchy-low-memory.conf"
+  rm -f "$zram_dir/95-omarchy-low-memory.conf" "$sysctl_dir/zz-omarchy-low-memory.conf" \
+    "$systemd_dir"/system/{user.slice,user-.slice,user@.service}.d/zz-omarchy-low-memory.conf \
+    "$systemd_dir/user/session.slice.d/zz-omarchy-low-memory.conf"
 fi
