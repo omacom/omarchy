@@ -921,10 +921,20 @@ pressed = a11y.press("Second", "omawrite")
 assert pressed["via"] == "focus" and f2.focused and not f1.focused, pressed
 a11y._atspi, a11y._app_for, a11y.Target, hypr.find = real_atspi_, real_app_for_, real_target_, real_find_
 
-# Multi-layout active group: Xkb.table(group=1) maps keys in group 1 so send_to matches the active layout.
-g1_sym, g1_char = xkb.table(ru_us, group=1)
-assert "a" in g1_char and g1_char["a"][2] == 1 and "ф" not in g1_char
-assert keyboard.window_plan([], "a", g1_sym, g1_char, xkb.keysym, bits, group=1) == [("", 38)]
+# Hyprland sends addressed keys in group 0 even when a different layout is active on the keyboard.
+real_layout, real_query, real_dispatch = keyboard.hyprland_layout, hypr.query, hypr.dispatch_all
+keyboard.hyprland_layout = lambda: {"layout": "us,ru"}
+hypr.query = lambda what: {"keyboards": [{"main": True, "active_layout_index": 1}]}
+sent = []
+hypr.dispatch_all = sent.extend
+keyboard.send_to({"address": "0xa"}, ["Return", "Tab", "Escape"], "a")
+assert [int(call.split('code:')[1].split('"')[0]) for call in sent] == [36, 36, 23, 23, 9, 9, 38, 38], sent
+try:
+  keyboard.send_to({"address": "0xa"}, [], "ф")
+  raise AssertionError("a character only in the second group must be refused")
+except ComputerError as e:
+  assert "no key for" in str(e), str(e)
+keyboard.hyprland_layout, hypr.query, hypr.dispatch_all = real_layout, real_query, real_dispatch
 
 # Bare screenshot without --foreground captures the agent's window rather than the person's monitor.
 real_grim_, real_clients_, real_monitors_, real_find_cap = capture._grim, hypr.clients, hypr.monitors, hypr.find
