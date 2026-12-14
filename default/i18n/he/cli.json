@@ -463,6 +463,8 @@
   "t3code.nightly": "לילי",
   "t3code.selectChannel": "מאיזה ערוץ להתקין את T3 Code?",
   "t3code.stable": "יציב",
+  "tailscale.dnsRestoreFailed": "לא ניתן לשחזר את DNS של Tailscale",
+  "tailscale.dnsRestoreHint": "הפעל מחדש את MagicDNS ב-Tailscale",
   "tailscale.exitNodePaused": "צומת היציאה של Tailscale מושהה",
   "tailscale.exitNodePausedForSignIn": "הוא יחזור ברגע שתתחבר",
   "tailscale.exitNodeRestoreFailed": "לא ניתן לשחזר את צומת היציאה של Tailscale",

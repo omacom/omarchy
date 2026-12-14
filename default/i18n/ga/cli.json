@@ -475,6 +475,8 @@
   "t3code.nightly": "Oíche",
   "t3code.selectChannel": "Ó cén cainéal a shuiteálfar T3 Code?",
   "t3code.stable": "Cobhsaí",
+  "tailscale.dnsRestoreFailed": "Níorbh fhéidir DNS Tailscale a athchóiriú",
+  "tailscale.dnsRestoreHint": "Cuir MagicDNS ar siúl arís le Tailscale",
   "tailscale.exitNodePaused": "Nód amach Tailscale ar sos",
   "tailscale.exitNodePausedForSignIn": "Tiocfaidh sé ar ais nuair a bheidh tú sínithe isteach",
   "tailscale.exitNodeRestoreFailed": "Níorbh fhéidir nód amach Tailscale a athchóiriú",

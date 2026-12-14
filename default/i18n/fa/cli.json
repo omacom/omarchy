@@ -457,6 +457,8 @@
   "t3code.nightly": "شبانه",
   "t3code.selectChannel": "T3 Code از کدام کانال نصب شود؟",
   "t3code.stable": "پایدار",
+  "tailscale.dnsRestoreFailed": "بازیابی DNS Tailscale نشد",
+  "tailscale.dnsRestoreHint": "MagicDNS را در Tailscale دوباره فعال کنید",
   "tailscale.exitNodePaused": "گرهٔ خروجی Tailscale متوقف شد",
   "tailscale.exitNodePausedForSignIn": "پس از ورود، برمی‌گردد",
   "tailscale.exitNodeRestoreFailed": "بازیابی گرهٔ خروجی Tailscale نشد",

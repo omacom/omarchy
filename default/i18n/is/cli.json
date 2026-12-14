@@ -457,6 +457,8 @@
   "t3code.nightly": "Næturútgáfa",
   "t3code.selectChannel": "Af hvaða rás á að setja upp T3 Code?",
   "t3code.stable": "Stöðug",
+  "tailscale.dnsRestoreFailed": "Ekki tókst að endurheimta Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Kveiktu aftur á MagicDNS í Tailscale",
   "tailscale.exitNodePaused": "Tailscale-útgangshnútur í hléi",
   "tailscale.exitNodePausedForSignIn": "Hann kemur aftur þegar þú hefur skráð þig inn",
   "tailscale.exitNodeRestoreFailed": "Ekki tókst að endurheimta Tailscale-útgangshnútinn",

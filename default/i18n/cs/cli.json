@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Z kterého kanálu nainstalovat T3 Code?",
   "t3code.stable": "Stabilní",
+  "tailscale.dnsRestoreFailed": "Nepodařilo se obnovit Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Znovu zapněte MagicDNS v Tailscale",
   "tailscale.exitNodePaused": "Výstupní uzel Tailscale pozastaven",
   "tailscale.exitNodePausedForSignIn": "Obnoví se, jakmile se přihlásíte",
   "tailscale.exitNodeRestoreFailed": "Nepodařilo se obnovit výstupní uzel Tailscale",

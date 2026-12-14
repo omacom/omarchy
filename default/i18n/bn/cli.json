@@ -457,6 +457,8 @@
   "t3code.nightly": "নাইটলি",
   "t3code.selectChannel": "কোন চ্যানেল থেকে T3 Code ইনস্টল করবেন?",
   "t3code.stable": "স্টেবল",
+  "tailscale.dnsRestoreFailed": "Tailscale DNS পুনরুদ্ধার করা যায়নি",
+  "tailscale.dnsRestoreHint": "Tailscale-এ MagicDNS আবার চালু করুন",
   "tailscale.exitNodePaused": "Tailscale এক্সিট নোড বিরত আছে",
   "tailscale.exitNodePausedForSignIn": "সাইন ইন করলেই ফিরে আসবে",
   "tailscale.exitNodeRestoreFailed": "Tailscale এক্সিট নোড পুনরুদ্ধার করা যায়নি",

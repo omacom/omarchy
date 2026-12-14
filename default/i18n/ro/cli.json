@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "De pe ce canal instalezi T3 Code?",
   "t3code.stable": "Stabil",
+  "tailscale.dnsRestoreFailed": "Nu s-a putut restabili DNS-ul Tailscale",
+  "tailscale.dnsRestoreHint": "Reactivează MagicDNS în Tailscale",
   "tailscale.exitNodePaused": "Nod de ieșire Tailscale pus pe pauză",
   "tailscale.exitNodePausedForSignIn": "Revine imediat ce te autentifici",
   "tailscale.exitNodeRestoreFailed": "Nu s-a putut restabili nodul de ieșire Tailscale",

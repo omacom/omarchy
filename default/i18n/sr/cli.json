@@ -463,6 +463,8 @@
   "t3code.nightly": "Ноћна",
   "t3code.selectChannel": "Са ког канала инсталирати T3 Code?",
   "t3code.stable": "Стабилна",
+  "tailscale.dnsRestoreFailed": "Није могуће вратити Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Поново укључи MagicDNS у Tailscale-у",
   "tailscale.exitNodePaused": "Tailscale излазни чвор је паузиран",
   "tailscale.exitNodePausedForSignIn": "Вратиће се када се пријавиш",
   "tailscale.exitNodeRestoreFailed": "Није могуће вратити Tailscale излазни чвор",

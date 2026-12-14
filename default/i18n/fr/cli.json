@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Installer T3 Code depuis quel canal ?",
   "t3code.stable": "Stable",
+  "tailscale.dnsRestoreFailed": "Impossible de restaurer le DNS Tailscale",
+  "tailscale.dnsRestoreHint": "Réactivez MagicDNS dans Tailscale",
   "tailscale.exitNodePaused": "Nœud de sortie Tailscale en pause",
   "tailscale.exitNodePausedForSignIn": "Il reviendra dès que vous serez connecté",
   "tailscale.exitNodeRestoreFailed": "Impossible de restaurer le nœud de sortie Tailscale",

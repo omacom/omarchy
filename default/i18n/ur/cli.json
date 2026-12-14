@@ -457,6 +457,8 @@
   "t3code.nightly": "نائٹلی",
   "t3code.selectChannel": "T3 Code کس چینل سے انسٹال کریں؟",
   "t3code.stable": "مستحکم",
+  "tailscale.dnsRestoreFailed": "Tailscale DNS بحال نہیں ہو سکا",
+  "tailscale.dnsRestoreHint": "Tailscale میں MagicDNS دوبارہ فعال کریں",
   "tailscale.exitNodePaused": "Tailscale ایگزٹ نوڈ موقوف ہے",
   "tailscale.exitNodePausedForSignIn": "سائن ان کرتے ہی یہ واپس آ جائے گا",
   "tailscale.exitNodeRestoreFailed": "Tailscale ایگزٹ نوڈ بحال نہیں ہو سکا",

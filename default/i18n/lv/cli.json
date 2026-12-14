@@ -463,6 +463,8 @@
   "t3code.nightly": "Nakts versija",
   "t3code.selectChannel": "No kura kanāla instalēt T3 Code?",
   "t3code.stable": "Stabilā versija",
+  "tailscale.dnsRestoreFailed": "Neizdevās atjaunot Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Ieslēdziet MagicDNS atkal ar Tailscale",
   "tailscale.exitNodePaused": "Tailscale izejas mezgls apturēts",
   "tailscale.exitNodePausedForSignIn": "Tas atgriezīsies, tiklīdz pierakstīsieties",
   "tailscale.exitNodeRestoreFailed": "Neizdevās atjaunot Tailscale izejas mezglu",

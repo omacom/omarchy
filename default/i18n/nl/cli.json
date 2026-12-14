@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Van welk kanaal T3 Code installeren?",
   "t3code.stable": "Stabiel",
+  "tailscale.dnsRestoreFailed": "Kon Tailscale DNS niet herstellen",
+  "tailscale.dnsRestoreHint": "Schakel MagicDNS weer in met Tailscale",
   "tailscale.exitNodePaused": "Tailscale exit node gepauzeerd",
   "tailscale.exitNodePausedForSignIn": "Komt terug zodra je bent aangemeld",
   "tailscale.exitNodeRestoreFailed": "Kon Tailscale exit node niet herstellen",

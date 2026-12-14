@@ -457,6 +457,8 @@
   "t3code.nightly": "Нощна",
   "t3code.selectChannel": "От кой канал да се инсталира T3 Code?",
   "t3code.stable": "Стабилна",
+  "tailscale.dnsRestoreFailed": "Не можа да се възстанови Tailscale DNS",
+  "tailscale.dnsRestoreHint": "Включете отново MagicDNS в Tailscale",
   "tailscale.exitNodePaused": "Изходният възел на Tailscale е на пауза",
   "tailscale.exitNodePausedForSignIn": "Ще се върне, след като влезете",
   "tailscale.exitNodeRestoreFailed": "Не можа да се възстанови изходният възел на Tailscale",
