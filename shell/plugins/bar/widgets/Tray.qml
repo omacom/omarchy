@@ -18,6 +18,7 @@ BarWidget {
   property var activeTrayItem: null
   property var activeTrayAnchor: null
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color barForeground: bar && bar.barForeground !== undefined ? bar.barForeground : foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property var pinnedIds: settings.pinned instanceof Array ? settings.pinned : []
   readonly property var hiddenIds: settings.hidden instanceof Array ? settings.hidden : []
@@ -584,6 +585,8 @@ BarWidget {
                 width: 16
                 height: 16
                 icon: rowRoot.modelData.icon
+                tintColor: root.foreground
+                probeEnabled: managePopup.visible
               }
 
               Text {
@@ -894,13 +897,27 @@ BarWidget {
     }
   }
 
-  // Renders a tray icon, recoloring symbolic icons to the bar foreground so
-  // they stay visible on any theme (a raw symbolic icon keeps its baked-in
-  // fill and disappears against a matching background).
+  // Renders a tray icon, recoloring symbolic icons and flat monochrome icons
+  // so they stay visible on light themes and transparent bars over light
+  // wallpapers (a raw symbolic or solid-white icon keeps its baked-in fill
+  // and disappears against a matching background).
   component TrayIcon: Item {
     id: trayIconRoot
     required property var icon
-    readonly property bool symbolic: root.iconIsSymbolic(icon)
+    // Bar icons follow the bar text color; the manage popup passes its
+    // own text color so icons stay readable on the popup background.
+    property color tintColor: root.barForeground
+    property bool probeEnabled: true
+    readonly property string iconSource: root.trayIconSource(icon)
+    readonly property bool symbolicByName: root.iconIsSymbolic(icon)
+    property bool monochromeChecked: false
+    property bool monochromeDetected: false
+    readonly property bool tinted: symbolicByName || monochromeDetected
+
+    onIconSourceChanged: {
+      monochromeChecked = false
+      monochromeDetected = false
+    }
 
     Image {
       id: trayIconImage
@@ -910,19 +927,83 @@ BarWidget {
       // which leaves PNG icons upscaled and blurry on HiDPI displays.
       sourceSize.width: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
       sourceSize.height: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
-      source: root.trayIconSource(trayIconRoot.icon)
+      source: trayIconRoot.iconSource
       // Kept as a hidden layer so the effect can sample it as a texture.
-      visible: !trayIconRoot.symbolic
-      layer.enabled: trayIconRoot.symbolic
+      visible: !trayIconRoot.tinted
+      layer.enabled: trayIconRoot.tinted
     }
 
-    // Paint the foreground through the icon's alpha. MultiEffect's colorization
+    // One-shot pixel probe for icons without a "-symbolic" suffix (such as
+    // Electron/Chromium IconPixmap buffers or solid-white SVGs). Unloads
+    // itself as soon as the icon is classified so idle icons hold no Canvas.
+    Loader {
+      id: probeLoader
+      active: trayIconRoot.probeEnabled
+        && !trayIconRoot.symbolicByName
+        && !trayIconRoot.monochromeChecked
+        && trayIconRoot.iconSource !== ""
+        && trayIconImage.status === Image.Ready
+        && trayIconImage.width > 0
+        && trayIconImage.height > 0
+
+      sourceComponent: Component {
+        Canvas {
+          id: probeCanvas
+          width: 24
+          height: 24
+          opacity: 0.001
+          readonly property string targetSource: trayIconRoot.iconSource
+          property bool probed: false
+
+          function startProbe() {
+            probeCanvas.probed = false
+            if (probeCanvas.targetSource === "") return
+            probeCanvas.loadImage(probeCanvas.targetSource)
+            if (probeCanvas.isImageLoaded(probeCanvas.targetSource) || probeCanvas.isImageError(probeCanvas.targetSource))
+              probeCanvas.requestPaint()
+          }
+
+          Component.onCompleted: probeCanvas.startProbe()
+          onTargetSourceChanged: probeCanvas.startProbe()
+          onImageLoaded: if (!probeCanvas.probed) probeCanvas.requestPaint()
+
+          onPaint: {
+            if (probeCanvas.probed || probeCanvas.targetSource === "") return
+            var probedSource = probeCanvas.targetSource
+            if (probeCanvas.isImageError(probedSource)) {
+              probeCanvas.probed = true
+              Qt.callLater(function() {
+                if (!trayIconRoot || trayIconRoot.iconSource !== probedSource) return
+                trayIconRoot.monochromeDetected = false
+                trayIconRoot.monochromeChecked = true
+              })
+              return
+            }
+            if (!probeCanvas.isImageLoaded(probedSource)) return
+            probeCanvas.probed = true
+            var ctx = probeCanvas.getContext("2d")
+            if (!ctx) return
+            ctx.clearRect(0, 0, probeCanvas.width, probeCanvas.height)
+            ctx.drawImage(probedSource, 0, 0, probeCanvas.width, probeCanvas.height)
+            var img = ctx.getImageData(0, 0, probeCanvas.width, probeCanvas.height)
+            var isMono = TrayModel.isMonochromePixels(img ? img.data : null)
+            Qt.callLater(function() {
+              if (!trayIconRoot || trayIconRoot.iconSource !== probedSource) return
+              trayIconRoot.monochromeDetected = isMono
+              trayIconRoot.monochromeChecked = true
+            })
+          }
+        }
+      }
+    }
+
+    // Paint the tint through the icon's alpha. MultiEffect's colorization
     // keeps the source's lightness, so a dark fill stayed dark on a dark bar.
     Rectangle {
       anchors.fill: trayIconImage
-      color: root.foreground
-      visible: trayIconRoot.symbolic
-      layer.enabled: trayIconRoot.symbolic
+      color: trayIconRoot.tintColor
+      visible: trayIconRoot.tinted
+      layer.enabled: trayIconRoot.tinted
       layer.effect: MultiEffect {
         maskEnabled: true
         maskSource: trayIconImage
