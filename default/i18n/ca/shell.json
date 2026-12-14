@@ -749,6 +749,7 @@
   "tray.title": "Icones de la safata",
   "tray.unknown": "Desconegut",
   "tray.unpin": "Desfixa",
+  "voice.confirmDirectory": "A %1",
   "voice.error": "Error de veu",
   "voice.idle": "Inactiu",
   "voice.listening": "Escoltant",

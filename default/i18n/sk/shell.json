@@ -749,6 +749,7 @@
   "tray.title": "Ikony zásobníka",
   "tray.unknown": "Neznáme",
   "tray.unpin": "Odopnúť",
+  "voice.confirmDirectory": "V %1",
   "voice.error": "Chyba hlasu",
   "voice.idle": "Nečinné",
   "voice.listening": "Počúva",

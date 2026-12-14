@@ -1507,6 +1507,7 @@ _CLAUDE_INTERRUPTED = "Claude's reply was interrupted."
 
 def _guarded_claude_reply(
   proc: subprocess.Popen, prompt: str, cancelled: Callable[[], bool], on_tool: Callable[[], None],
+  language: str = "",
 ) -> Iterator[str | destructive.Confirmation]:
   # Claude's Agent SDK uses the CLI's private stdin/stdout to register hooks and answer prompts.
   assert proc.stdin is not None and proc.stdout is not None
@@ -1570,7 +1571,7 @@ def _guarded_claude_reply(
             if confirmation.approved:
               output = {"behavior": "allow", "updatedInput": approved_input}
             else:
-              reason = destructive.cancelled_reply()
+              reason = destructive.cancelled_reply(language)
               output["message"] = reason
         send({"type": "control_response", "response": {
           "subtype": "success", "request_id": event["request_id"], "response": output,
@@ -1763,7 +1764,7 @@ class DefaultAgentBrain:
     threading.Thread(target=_cancel_watchdog, daemon=True).start()
     try:
       if guarded:
-        for speech in _guarded_claude_reply(proc, prompt, cancel_check or (lambda: False), mark_tool):
+        for speech in _guarded_claude_reply(proc, prompt, cancel_check or (lambda: False), mark_tool, language):
           if cancel_check and cancel_check():
             break
           if not yielded_any and on_answer:

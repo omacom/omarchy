@@ -1733,6 +1733,7 @@ with patch.object(destructive.subprocess, "check_output", return_value="ja|ja ta
   assert destructive.accepts_answer("Ja tak!")
   assert destructive.accepts_answer("yes")
   assert not destructive.accepts_answer("nej")
+assert destructive.cancelled_reply("da") == "Jeg annullerede kommandoen."
 
 def permission_request(kind, request_id, tool_use_id, **extra):
   return dict(type="control_request", request_id=request_id, request=dict(
@@ -1792,23 +1793,34 @@ def playback(*_):
     "curl -H 'Authorization: Bearer [redacted]' --api-key [redacted] example.test; "
     "AWS_SECRET_ACCESS_KEY=[redacted] rm -- 'password=[redacted]'"
   )
-  assert state["assistant_text"] == "Are you sure you want to run this command? Say yes to proceed."
+  assert state["assistant_text"] == "Er du sikker på, at du vil køre denne kommando? Sig ja for at fortsætte."
   assert gate_request.command == secret_command
   return True
 
-def listen(frames, _):
+def listen(frames, _, language):
   assert frames is gate._confirmation_frames
   assert json.loads(gate_overlay.state_file.read_text())["phase"] == "listening"
-  return "yes"
+  assert language == "da"
+  return "ja"
 
 with patch.object(gate_player, "play_pcm_s16", side_effect=playback), \
      patch.object(gate, "_confirmation_answer", side_effect=listen), \
      patch("omarchy_voice.engine.is_session_locked", return_value=False):
-  gate._confirm(gate_request, destructive.question(secret_command, str(downloads)), b"pcm", 16000, lambda: False)
+  gate._confirm(gate_request, destructive.question(secret_command, str(downloads), "da"), b"pcm", 16000, lambda: False, "da")
 assert gate_request.approved
 assert gate._confirmation_frames is None
 with patch("omarchy_voice.engine.time.monotonic", side_effect=(0, 10)):
-  assert gate._confirmation_answer(queue.Queue(), lambda: False) == ""
+  assert gate._confirmation_answer(queue.Queue(), lambda: False, "da") == ""
+
+approval_audio = queue.Queue()
+for frame in [loud] * 4 + [quiet] * 30:
+  approval_audio.put(frame)
+speech_api = VoiceAPIClient.__new__(VoiceAPIClient)
+with patch.object(gate, "client", speech_api), \
+     patch.object(speech_api, "is_speech", side_effect=lambda frame, threshold: frame == loud), \
+     patch.object(speech_api, "transcribe_with_language", return_value=("ja", "da")) as transcribe:
+  assert gate._confirmation_answer(approval_audio, lambda: False, "da") == "ja"
+  assert transcribe.call_args.args[1:] == (16000, "da")
 
 background_request = destructive.Confirmation(first, str(downloads))
 def background_runner(cancelled):

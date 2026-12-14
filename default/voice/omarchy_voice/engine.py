@@ -1248,6 +1248,7 @@ class VoiceEngine:
 
   def _confirm(
     self, request: Confirmation, spoken_question: str, pcm: bytes, sample_rate: int, cancelled: Callable[[], bool],
+    language: str,
   ) -> None:
     token = secrets.token_hex(12)
     escape_file = self.overlay.state_file.with_name("cancel-confirmation")
@@ -1278,10 +1279,10 @@ class VoiceEngine:
       frames: queue.Queue[bytes] = queue.Queue(maxsize=128)
       self._confirmation_frames = frames
       self.overlay.update(phase="listening")
-      answer = self._confirmation_answer(frames, rejected)
+      answer = self._confirmation_answer(frames, rejected, language)
       self._confirmation_frames = None
       request.approved = (
-        bool(answer) and accepts_answer(answer) and not is_session_locked() and not rejected()
+        bool(answer) and accepts_answer(answer, language) and not is_session_locked() and not rejected()
       )
     except (OSError, VoiceServerBusy) as exc:
       _vlog("confirmation_audio_error", error=str(exc))
@@ -1291,7 +1292,7 @@ class VoiceEngine:
       self.overlay.update(phase="thinking", confirmation="", command="", directory="")
       self._confirmation_active.clear()
 
-  def _confirmation_answer(self, frames: queue.Queue[bytes], rejected: Callable[[], bool]) -> str:
+  def _confirmation_answer(self, frames: queue.Queue[bytes], rejected: Callable[[], bool], language: str) -> str:
     deadline = time.monotonic() + CONFIRMATION_TIMEOUT
     utterance = bytearray()
     onset: deque[bytes] = deque(maxlen=8)
@@ -1318,6 +1319,8 @@ class VoiceEngine:
         pcm = bytes(utterance)
         if self.mic_preamp_gain > 1.0:
           pcm = normalize_utterance_pcm(pcm)
+        if isinstance(self.client, VoiceAPIClient):
+          return self.client.transcribe_with_language(pcm, SAMPLE_RATE, language)[0]
         return self.client.transcribe(pcm, sample_rate=SAMPLE_RATE)
     return ""
 
@@ -1443,7 +1446,7 @@ class VoiceEngine:
             continue
           pcm, sr, clause, is_filler = item
           if isinstance(is_filler, Confirmation):
-            self._confirm(is_filler, clause, pcm, sr, cancelled)
+            self._confirm(is_filler, clause, pcm, sr, cancelled, language)
             confirmation_done.set()
             continue
           self._thinking_event.clear()
@@ -1502,7 +1505,7 @@ class VoiceEngine:
             real_clause_started = True
           first_clause_arrived.set()
           confirmation_done.clear()
-          self._put_clause(clause_queue, (question(token.command, token.directory), token), cancelled)
+          self._put_clause(clause_queue, (question(token.command, token.directory, language), token), cancelled)
           while not cancelled() and not confirmation_done.wait(0.05):
             pass
     finally:
