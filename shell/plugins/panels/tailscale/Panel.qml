@@ -155,7 +155,20 @@ Panel {
     // Opens toward the row, from whichever end its copy button sits at.
     var x = peerList.LayoutMirroring.enabled ? point.x : point.x + anchor.width - sharedCopyPopup.width
     sharedCopyPopup.x = Math.max(0, Math.min(peerList.width - sharedCopyPopup.width, x))
-    sharedCopyPopup.y = point.y + Style.space(4)
+    // Opens away from the bar, so a bottom bar's panel does not push the
+    // menu off screen; flips to the other side when only that one fits.
+    // The Column lays out on polish, so force it to size the new options now.
+    sharedCopyPopup.contentItem.forceLayout()
+    var gap = Style.space(4)
+    var below = point.y + gap
+    var above = point.y - anchor.height - gap - sharedCopyPopup.implicitHeight
+    var windowTop = anchor.mapToItem(null, 0, 0).y
+    var windowHeight = peerList.Window.height
+    var fitsBelow = windowTop + anchor.height + gap + sharedCopyPopup.implicitHeight <= windowHeight
+    var fitsAbove = windowTop - gap - sharedCopyPopup.implicitHeight >= 0
+    var preferAbove = !!bar && bar.position === "bottom"
+    var useAbove = preferAbove ? (fitsAbove || !fitsBelow) : (!fitsBelow && fitsAbove)
+    sharedCopyPopup.y = useAbove ? above : below
     sharedCopyPopup.open()
   }
 
