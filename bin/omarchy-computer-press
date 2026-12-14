@@ -1,7 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Press a control by its number from controls or by its name, or fill a field with --text
-# omarchy:args=<number|name> [--window query] [--role role] [--text text|-]
-# omarchy:examples=omarchy computer press 4 | omarchy computer press Send --window HEY | omarchy computer press Search --text 'night light'
-
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer press "$@"

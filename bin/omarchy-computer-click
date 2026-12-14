@@ -1,6 +1,0 @@
-#!/bin/bash
-
-# omarchy:summary=Click at a point in desktop coordinates
-# omarchy:args=<x> <y> [--button left|right|middle] [--double]
-
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer click "$@"

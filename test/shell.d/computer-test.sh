@@ -12,16 +12,16 @@ trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
 # Bad arguments are refused with status 2 before anything touches the desktop.
 status=0
-omarchy-computer-click left 10 >/dev/null 2>"$TMP_ROOT/err" || status=$?
+omarchy-computer click left 10 >/dev/null 2>"$TMP_ROOT/err" || status=$?
 (( status == 2 )) || fail "click with a non-number should exit 2, got $status"
 status=0
-omarchy-computer-key "ctrl+" >/dev/null 2>&1 || status=$?
+omarchy-computer key "ctrl+" >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "an incomplete combo should exit 2, got $status"
 status=0
-omarchy-computer-scroll 100000 >/dev/null 2>&1 || status=$?
+omarchy-computer scroll 100000 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "a scroll past 100 notches should exit 2, got $status"
 status=0
-omarchy-computer-controls --limit -5 >/dev/null 2>&1 || status=$?
+omarchy-computer controls --limit -5 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "a negative limit should exit 2, got $status"
 
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'

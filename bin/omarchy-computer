@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=See and operate the apps on this desktop: windows, controls, text, keys, pointer and screenshots
+# omarchy:subcommand=windows — List monitors and windows, with their places in desktop coordinates, as JSON
+# omarchy:subcommand=controls [--window query] [--limit n] — List a window's buttons, fields and other controls by number, from its accessibility tree
+# omarchy:subcommand=press <number|name> [--window query] [--role role] [--text text|-] — Press a control by its number from controls or by its name, or fill a field with --text
+# omarchy:subcommand=read [--window query] [--limit chars] — Read a window's text from its accessibility tree
+# omarchy:subcommand=type <text|-> [--window query] — Type text into the focused window, or into --window
+# omarchy:subcommand=key <combo>... [--window query] — Press key combos in the focused window, or in --window
+# omarchy:subcommand=click <x> <y> [--button left|right|middle] [--double] — Click at a point in desktop coordinates
+# omarchy:subcommand=move <x> <y> — Move the pointer to a point in desktop coordinates
+# omarchy:subcommand=scroll <notches> [x y] [--horizontal] — Scroll by wheel notches, optionally at a point; positive is down
+# omarchy:subcommand=drag <x1> <y1> <x2> <y2> [--button left|right|middle] [--steps n] — Drag with a mouse button held from one point to another
+# omarchy:subcommand=screenshot [--window [query]] [--monitor name] [--region X,Y,W,H] [--scale n] [--jpeg] [--out file] — Capture the focused monitor, a window, a monitor or a region, and say how its pixels map to the desktop
+# omarchy:examples=omarchy computer controls --window Settings | omarchy computer press 4 | omarchy computer press Search --text 'night light' | omarchy computer key ctrl+l | omarchy computer screenshot --window firefox --jpeg
+
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer "$@"
