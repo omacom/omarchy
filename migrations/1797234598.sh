@@ -37,9 +37,9 @@ if [[ -d $config_dir ]]; then
 fi
 
 # Defer until the updated intel-lpmd package (Lunar Lake Mode=-1,
-# omacom/omarchy-pkgs#5662) is installed. Once upgraded, if an administrator
-# intentionally kept a cgroup confinement mode (0 or 1), leave the hook in
-# place without blocking later migrations.
+# omacom/omarchy-pkgs#5662) is installed. Once upgraded, remove the hook only
+# when /Configuration/Mode is explicitly -1; otherwise conservatively keep it
+# without blocking later migrations.
 if omarchy-pkg-present intel-lpmd; then
   pkg_ver=$(pacman -Q intel-lpmd | awk '{print $2}')
   if (( $(vercmp "$pkg_ver" 0.1.1.r0.gb35a559-1) < 0 )); then
@@ -48,23 +48,26 @@ if omarchy-pkg-present intel-lpmd; then
   fi
 
   if [[ -r $config ]]; then
-    lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config")
+    lnl_mode=$(xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config" 2>/dev/null || true)
+  elif sudo test -f "$config"; then
+    lnl_mode=$(sudo xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config" 2>/dev/null || true)
   else
-    lnl_mode=$(sudo xmllint --xpath 'normalize-space(/Configuration/Mode)' "$config")
+    exit 0
   fi
-  if [[ $lnl_mode == "0" || $lnl_mode == "1" ]]; then
+  if [[ $lnl_mode != "-1" ]]; then
     exit 0
   fi
 fi
 
-# Ensure any running intel_lpmd has reloaded the Mode=-1 config before
-# removing the wake-boost hook. If a post-wake restore timer is armed,
-# restore intel_lpmd first so LPMD is not left OFF.
+# Ensure any running (or failed from a prior restart attempt) intel_lpmd has
+# reloaded the Mode=-1 config before removing the wake-boost hook. If a
+# post-wake restore timer is armed, restore intel_lpmd first so it is not left OFF.
 if systemctl is-active --quiet omarchy-lpmd-wake-boost-end.timer 2>/dev/null; then
   sudo "$dst" restore >/dev/null 2>&1 || true
 fi
 sudo systemctl stop omarchy-lpmd-wake-boost-end.timer omarchy-lpmd-wake-boost-end.service >/dev/null 2>&1 || true
-if systemctl is-active --quiet intel_lpmd.service 2>/dev/null; then
+if systemctl is-active --quiet intel_lpmd.service 2>/dev/null ||
+  systemctl is-failed --quiet intel_lpmd.service 2>/dev/null; then
   sudo systemctl restart intel_lpmd.service
 fi
 sudo rm -f "$dst"
