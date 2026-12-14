@@ -76,6 +76,8 @@ ShellRoot {
         var scrolled = grid.itemAt(grid.width / 2, grid.contentY + grid.height / 2)
         if (scrolled) tc.mouseMove(scrolled, Math.round(scrolled.width / 2), Math.round(scrolled.height / 2))
         root.check(!!scrolled && root.picker.selectedIndex === 2, "wheel scroll blocks stationary hover steal: " + root.picker.selectedIndex)
+        root.picker.setFilter("ракета")
+        root.check(root.picker.filteredEmojis.some(item => item.e === "🚀"), "Russian query finds the rocket in the picker")
       } catch (e) {
         root.check(false, "threw: " + e)
       }
