@@ -13,10 +13,10 @@ if omarchy-hw-intel && omarchy-battery-present; then
       sudo systemctl enable intel_lpmd.service
     fi
 
-    # Models whose intel_lpmd config uses Mode=0 cgroup confinement (Lunar Lake,
-    # Arrow Lake-H, Panther Lake, Wildcat Lake) can pin the post-wake burst onto
+    # Models whose intel_lpmd config uses Mode=0 cgroup confinement (Arrow
+    # Lake-H, Panther Lake, Wildcat Lake) can pin the post-wake burst onto
     # LP-E cores while the freshly resumed system still reads as idle.
-    if [[ $cpu_model =~ ^(189|197|204|213)$ ]]; then
+    if [[ $cpu_model =~ ^(197|204|213)$ ]]; then
       install -Dm755 "$OMARCHY_PATH/default/systemd/system-sleep/omarchy-intel-lpmd-wake-boost" \
         /usr/lib/systemd/system-sleep/omarchy-intel-lpmd-wake-boost
     fi
