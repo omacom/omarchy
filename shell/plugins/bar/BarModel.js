@@ -674,10 +674,49 @@ function fullscreenOn(toplevels, workspaceId, hasFullscreen, specialWorkspaceNam
   return false
 }
 
+// The special workspace open on each monitor, as { monitorName: workspace }.
+// Hyprland's activespecial event names the workspace and the monitor it opened
+// on, or an empty workspace when it closed there. An open marks its monitor,
+// and a close clears only its own: a special workspace moved between monitors
+// can report the open on the new one before the close on the old one.
+function noteSpecial(open, workspace, monitorName) {
+  var name = String(monitorName || "")
+  var shown = String(workspace || "")
+  var next = {}
+  for (var key in open || {}) {
+    if (key !== name && Object.prototype.hasOwnProperty.call(open, key)) next[key] = open[key]
+  }
+  if (name !== "" && shown !== "") next[name] = shown
+  return next
+}
+
+function specialShown(open) {
+  return Object.keys(open || {}).length > 0
+}
+
+// The same map from Hyprland's monitor snapshots (lastIpcObject), whose
+// specialWorkspace names the special workspace open on each, or is empty.
+function specialsFromMonitors(monitors) {
+  var open = {}
+  var list = monitors || []
+  for (var i = 0; i < list.length; i++) {
+    var monitor = list[i]
+    var ipc = monitor ? monitor.lastIpcObject : null
+    var special = ipc ? ipc.specialWorkspace : null
+    var name = monitor ? String(monitor.name || "") : ""
+    var shown = special ? String(special.name || "") : ""
+    if (name !== "" && shown !== "") open[name] = shown
+  }
+  return open
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     barSizeFor: barSizeFor,
     fullscreenOn: fullscreenOn,
+    noteSpecial: noteSpecial,
+    specialShown: specialShown,
+    specialsFromMonitors: specialsFromMonitors,
     centerBesideRight: centerBesideRight,
     cutoutPending: cutoutPending,
     cutoutTop: cutoutTop,
