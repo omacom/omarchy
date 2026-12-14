@@ -2669,7 +2669,7 @@ Panel {
             ? root.unavailableLocalModels.slice(0, root.addColumns - 1)
             : root.unavailableLocalModels
           readonly property int activeTipIndex: {
-            if (hoveredIndex >= 0 && hoveredIndex < visibleTiles.length) return hoveredIndex
+            if (root.pointerActive && hoveredIndex >= 0 && hoveredIndex < visibleTiles.length) return hoveredIndex
             if (root.cursorActive && root.keyTarget && root.keyTarget.kind === "unavailableLocal"
                 && root.keyTarget.index >= 0 && root.keyTarget.index < visibleTiles.length)
               return root.keyTarget.index
@@ -2686,6 +2686,7 @@ Panel {
               required property var modelData
               required property int index
               readonly property bool hasCursor: root.hasKey("unavailableLocal", index)
+              readonly property bool highlighted: hasCursor || (root.pointerActive && unavailableMouse.containsMouse)
               width: unavailableLocalGrid.tileWidth
               implicitHeight: unavailableBody.implicitHeight + Style.space(16)
               onHasCursorChanged: if (hasCursor) root.revealItem(unavailableTile)
@@ -2702,7 +2703,7 @@ Panel {
                   anchors.horizontalCenter: parent.horizontalCenter
                   provider: ({ providerId: unavailableTile.modelData.vendor })
                   size: Style.font.display * 1.6
-                  opacity: unavailableTile.hasCursor || unavailableMouse.containsMouse ? 0.58 : 0.32
+                  opacity: unavailableTile.highlighted ? 0.58 : 0.32
                   scale: unavailableTile.hasCursor ? 1.04 : 1.0
                   Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutQuad } }
                   Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutQuad } }
@@ -2713,7 +2714,7 @@ Panel {
                   textFormat: Text.PlainText
                   text: unavailableTile.modelData.name
                   color: unavailableTile.hasCursor ? Commons.Color.accent : root.dim
-                  opacity: unavailableTile.hasCursor || unavailableMouse.containsMouse ? 1.0 : 0.65
+                  opacity: unavailableTile.highlighted ? 1.0 : 0.65
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
                   font.bold: true
@@ -2740,7 +2741,7 @@ Panel {
           }
 
           PanelToolTip {
-            delay: unavailableLocalGrid.hoveredIndex < 0 && unavailableLocalGrid.activeTipIndex >= 0 ? 0 : 400
+            delay: root.pointerActive ? 400 : 0
             visible: !!unavailableLocalGrid.activeTipModel && unavailableLocalGrid.activeTipModel.reason !== ""
             implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, unavailableLocalGrid.width)
             x: root.clamp(
