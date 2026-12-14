@@ -1745,12 +1745,16 @@ def _paste_into_window(
 
   # Keep the sensitive clipboard offer alive only for this attempt. Clipboard
   # observers can consume --paste-once before the intended window receives it.
+  # Split the shortcut into down and up events like Omarchy's universal paste.
   paste = (
     'function() local window = hl.get_active_window(); '
     f'if not window or window.address ~= "{address}" then error("dictation window lost focus") end; '
     'local mods = "CTRL"; for _, tag in ipairs(window.tags or {}) do '
     'if tag == "terminal" or tag == "terminal*" then mods = "CTRL SHIFT"; break end end; '
-    'hl.dispatch(hl.dsp.send_shortcut({ window = window, mods = mods, key = "V" })) end'
+    'local chord = { window = "address:" .. window.address, mods = mods, key = "V", state = "down" }; '
+    'hl.dispatch(hl.dsp.send_key_state(chord)); '
+    'hl.timer(function() chord.state = "up"; hl.dispatch(hl.dsp.send_key_state(chord)) end, '
+    '{ timeout = 50, type = "oneshot" }) end'
   )
   sent = False
   try:
