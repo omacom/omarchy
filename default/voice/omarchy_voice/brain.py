@@ -745,7 +745,7 @@ def try_local_reflex(
       match = _match_desktop_app(target, _list_desktop_apps(app_dirs=app_dirs))
       if match:
         app_name, desktop_id = match
-        launch(["uwsm-app", "--", "gtk-launch", "--", desktop_id])
+        launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])
         return f"Opening {app_name}."
 
   return None
@@ -866,7 +866,7 @@ def _open_app_tool(
   match = _match_desktop_app(target, apps)
   if match:
     _app_name, desktop_id = match
-    launch(["uwsm-app", "--", "gtk-launch", "--", desktop_id])
+    launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])
     return "exit=0"
 
   sample = ", ".join(app_name for app_name, _ in apps[:15])
