@@ -21,9 +21,10 @@
 # Backend: gpu-screen-recorder. Where it is not installed, or it exits before
 # the recording starts (it knows only NVIDIA, AMD, Intel and Broadcom GPUs, and
 # aborts on others such as Apple Silicon's), wf-recorder records instead when
-# it is installed. wf-recorder encodes on the CPU and captures one audio
-# device, so desktop and microphone audio together go through a temporary null
-# sink. Portal capture and --resolution are gpu-screen-recorder only.
+# it is installed. It also records eligible targets on a secondary GPU, using
+# VAAPI on the rendering GPU where possible. It captures one audio device, so
+# desktop and microphone audio together go through a temporary null sink.
+# Portal capture and --resolution are gpu-screen-recorder only.
 
 DESKTOP_AUDIO="false"
 MICROPHONE_AUDIO="false"
@@ -235,8 +236,6 @@ select_capture_target() {
   echo "region:${BASH_REMATCH[3]}x${BASH_REMATCH[4]}+${BASH_REMATCH[1]}+${BASH_REMATCH[2]}"
 }
 
-# gpu-screen-recorder first, then wf-recorder, of those installed. The base
-# packages carry gpu-screen-recorder, but an architecture may build none.
 # The DRM card, like card1, whose connector drives the named monitor.
 monitor_drm_card() {
   local connector
@@ -251,34 +250,48 @@ monitor_drm_card() {
   return 1
 }
 
-# The DRM card Hyprland renders on: the first of AQ_DRM_DEVICES when the user
-# chose one, else the GPU the firmware booted on, which Aquamarine picks.
+# Aquamarine prefers the first available configured card, then the one with
+# the most connected built-in panels, with boot VGA taking precedence on ties.
 render_drm_card() {
-  local card boot_vga
+  local drm=${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}
+  local device card status boot_vga panels best_card="" best_panels=0
+  local devices=()
 
   if [[ -n ${AQ_DRM_DEVICES:-} ]]; then
-    card=$(readlink -f "${AQ_DRM_DEVICES%%:*}")
-    echo "${card##*/}"
-    return 0
+    IFS=: read -ra devices <<<"$AQ_DRM_DEVICES"
+    for device in "${devices[@]}"; do
+      card=$(readlink -e "$device") || continue
+      card=${card##*/}
+      if [[ $card =~ ^card[0-9]+$ && -e $drm/$card ]]; then
+        echo "$card"
+        return 0
+      fi
+    done
+    return 1
   fi
 
-  for card in "${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}"/card*; do
+  for card in "$drm"/card*; do
     [[ ${card##*/} =~ ^card[0-9]+$ ]] || continue
-    read -r boot_vga 2>/dev/null <"$card/device/boot_vga" || continue
-    if [[ $boot_vga == "1" ]]; then
-      echo "${card##*/}"
-      return 0
+    read -r boot_vga 2>/dev/null <"$card/device/boot_vga" || boot_vga=0
+    panels=0
+    for status in "$card"-{eDP,LVDS,DSI}-*/status; do
+      if [[ -r $status && $(<"$status") == "connected" ]]; then
+        ((panels++))
+      fi
+    done
+    if ((panels > best_panels)) || { ((panels == best_panels)) && [[ $boot_vga == "1" ]]; }; then
+      best_card=${card##*/}
+      best_panels=$panels
     fi
   done
 
-  return 1
+  [[ -n $best_card ]] && echo "$best_card"
 }
 
 # The render node, like /dev/dri/renderD129, of the GPU Hyprland renders on.
 render_drm_node() {
-  local card node
+  local card=$1 node
 
-  card=$(render_drm_card) || return 1
   for node in "${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}/$card"/device/drm/renderD*; do
     [[ -e $node ]] || continue
     echo "/dev/dri/${node##*/}"
@@ -288,9 +301,8 @@ render_drm_node() {
   return 1
 }
 
-# The monitors a capture target shows: the picked monitor, or every monitor a
-# region (logical coordinates) overlaps.
-target_monitors() {
+# wf-recorder can capture a region only when one output contains it.
+target_monitor() {
   case $1 in
   monitor:*)
     echo "${1#monitor:}"
@@ -300,52 +312,42 @@ target_monitors() {
     hyprctl monitors -j | jq -r \
       --argjson rw "${BASH_REMATCH[1]}" --argjson rh "${BASH_REMATCH[2]}" \
       --argjson rx "${BASH_REMATCH[3]}" --argjson ry "${BASH_REMATCH[4]}" '
-      .[] |
+      first(.[] |
       select((.mirrorOf // "none") == "none") |
       (((.transform // 0) % 2) == 1) as $rot |
       (if $rot then .height else .width end / (.scale // 1)) as $mw |
       (if $rot then .width else .height end / (.scale // 1)) as $mh |
-      select(.x < ($rx + $rw) and (.x + $mw) > $rx and .y < ($ry + $rh) and (.y + $mh) > $ry) |
-      .name
+      select(.x <= $rx and (.x + $mw) >= ($rx + $rw) and .y <= $ry and (.y + $mh) >= ($ry + $rh)) |
+      .name)
     '
     ;;
   esac
 }
 
-# Whether the target shows a monitor wired to a GPU other than the one Hyprland
-# renders on, like a hybrid laptop's HDMI port on its NVIDIA card. Hyprland
-# copies each frame across to that GPU, and gpu-screen-recorder's KMS capture
-# reads the copy there without waiting for it: about two thirds of the recorded
-# frames repeat, and some step back to an older frame, so motion flickers.
-# wf-recorder asks Hyprland for the frame it rendered, which is never stale,
-# and encodes it on the rendering GPU (see launch_wf_recorder).
-target_on_secondary_gpu() {
+# Cross-GPU KMS capture can read an older frame. Report the rendering card
+# when we can instead ask Hyprland for the selected output's frames.
+render_card_for_secondary_target() {
   local render monitor card
 
+  monitor=$(target_monitor "$1")
+  [[ -n $monitor ]] || return 1
+  card=$(monitor_drm_card "$monitor") || return 1
   render=$(render_drm_card) || return 1
-  while read -r monitor; do
-    [[ -n $monitor ]] || continue
-    card=$(monitor_drm_card "$monitor") || continue
-    if [[ $card != "$render" ]]; then
-      return 0
-    fi
-  done < <(target_monitors "$1")
-
-  return 1
+  [[ $card != "$render" ]] && echo "$render"
 }
 
-# The recorders to try, in order, for a capture target. A monitor on a
-# secondary GPU goes to wf-recorder first, when it is installed.
 recorder_backends() {
-  local target=${1:-} backend found=false
+  local secondary_card=$1 render_node=$2 backend found=false
   local order=(gpu-screen-recorder wf-recorder)
 
-  if [[ $target == monitor:* || $target == region:* ]] && omarchy-cmd-present wf-recorder && target_on_secondary_gpu "$target"; then
+  if [[ -n $render_node ]]; then
+    order=(wf-recorder-vaapi gpu-screen-recorder wf-recorder)
+  elif [[ -n $secondary_card ]]; then
     order=(wf-recorder gpu-screen-recorder)
   fi
 
   for backend in "${order[@]}"; do
-    if omarchy-cmd-present "$backend"; then
+    if omarchy-cmd-present "${backend%-vaapi}"; then
       echo "$backend"
       found=true
     fi
@@ -416,7 +418,7 @@ wf_audio_cleanup() {
 
 # Launches wf-recorder for the given picker target, backgrounded, with REC_PID set.
 launch_wf_recorder() {
-  local target=$1 filename=$2
+  local target=$1 filename=$2 render_node=$3
   local geom_args=()
 
   case $target in
@@ -433,14 +435,8 @@ launch_wf_recorder() {
     ;;
   esac
 
-  # A monitor on a secondary GPU (see target_on_secondary_gpu) encodes on the
-  # GPU Hyprland renders on: libx264 cannot keep up with a large monitor at
-  # 60fps and repeats frames. A failed VAAPI start falls back to the next
-  # recorder like any other.
-  local encoder_args=() node
-  if target_on_secondary_gpu "$target" && node=$(render_drm_node); then
-    encoder_args=(-c h264_vaapi -d "$node")
-  fi
+  local encoder_args=()
+  [[ -n $render_node ]] && encoder_args=(-c h264_vaapi -d "$render_node")
 
   local audio_args=() dev
   dev=$(wf_audio_device)
@@ -479,7 +475,7 @@ start_screenrecording() {
   # this one from the toggle until it has started and saved its own.
   rm -f "$REC_PID_FILE"
   local capture_args=()
-  local target
+  local target res=""
 
   # Opt-in path for HDR, external-GPU monitors, and window capture (all things
   # the portal backend supports and the kms backend doesn't). Default flow uses
@@ -490,18 +486,20 @@ start_screenrecording() {
     capture_args=(-w portal -s "${RESOLUTION:-$(default_resolution)}")
   elif [[ $FULLSCREEN == "true" ]]; then
     target="monitor:$(omarchy-hyprland-monitor-focused)"
-    capture_args=(-w "${target#monitor:}" -s "${RESOLUTION:-$(default_resolution "${target#monitor:}")}")
+    res=${RESOLUTION:-$(default_resolution "${target#monitor:}")}
+    capture_args=(-w "${target#monitor:}" -s "$res")
   else
     target=$(select_capture_target) || return 1
     start_cancelled && return 1
 
     case $target in
     monitor:*)
-      capture_args=(-w "${target#monitor:}" -s "${RESOLUTION:-$(default_resolution "${target#monitor:}")}")
+      res=${RESOLUTION:-$(default_resolution "${target#monitor:}")}
+      capture_args=(-w "${target#monitor:}" -s "$res")
       ;;
     region:*)
       local region=${target#region:}
-      local res="${RESOLUTION:-$(region_resolution "$region")}"
+      res=${RESOLUTION:-$(region_resolution "$region")}
       capture_args=(-w "$region")
       [[ -n $res ]] && capture_args+=(-s "$res")
       ;;
@@ -512,14 +510,25 @@ start_screenrecording() {
   start_cancelled && return 1
 
   local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"
-  local backend pid=""
+  local backend pid="" secondary_card="" render_node="" encoder_node
 
-  for backend in $(recorder_backends "$target"); do
+  # Scaling is only available with gpu-screen-recorder. Keep its priority
+  # whenever the caller requests a size or the automatic 4K cap applies.
+  if [[ $target != "portal" && -z $RESOLUTION && ( -z $res || $res == "0x0" ) ]]; then
+    secondary_card=$(render_card_for_secondary_target "$target")
+    if [[ -n $secondary_card ]] && ! screenrecording_needs_cpu_encoder; then
+      render_node=$(render_drm_node "$secondary_card")
+    fi
+  fi
+
+  for backend in $(recorder_backends "$secondary_card" "$render_node"); do
     [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
     echo "===== $(date '+%F %T') args: $* backend: $backend target: $target =====" >>"$LOG_FILE"
 
-    if [[ $backend == "wf-recorder" ]]; then
-      launch_wf_recorder "$target" "$filename" || continue
+    if [[ $backend == wf-recorder* ]]; then
+      encoder_node=""
+      [[ $backend == "wf-recorder-vaapi" ]] && encoder_node=$render_node
+      launch_wf_recorder "$target" "$filename" "$encoder_node" || continue
       pid=$REC_PID
     else
       local audio_devices=""

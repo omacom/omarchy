@@ -522,6 +522,7 @@ pass "fallback directory is private even when it already existed"
 # the CPU; any other GPU, AMD's included, keeps hardware encoding.
 cat >"$stub_bin/gpu-screen-recorder" <<'SH'
 #!/bin/bash
+[[ ${OMARCHY_TEST_GSR_FAIL:-} == "true" ]] && exit 1
 printf '%s\n' "$@" >"$OMARCHY_TEST_GSR_ARGS"
 for i in "$@"; do
   [[ -n ${take_next:-} ]] && { : >"$i"; break; }
@@ -614,6 +615,9 @@ echo 0 >"$drm/card1/device/boot_vga"
 
 cat >"$stub_bin/wf-recorder" <<'SH'
 #!/bin/bash
+if [[ ${OMARCHY_TEST_WF_NO_VAAPI:-} == "true" && " $* " == *" h264_vaapi "* ]]; then
+  exit 1
+fi
 printf '%s\n' "$@" >"$OMARCHY_TEST_WF_ARGS"
 for i in "$@"; do
   [[ -n ${take_next:-} ]] && { : >"$i"; break; }
@@ -626,11 +630,12 @@ chmod +x "$stub_bin/wf-recorder"
 recorder_for_gpu_target() {
   local run="$tmp_dir/gpu-$1"
   local target=$2
+  shift 2
   mkdir -p "$run/recordings"
   PATH="$multi_bin:$PATH" XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" \
     OMARCHY_DRM_CLASS_PATH="$drm" OMARCHY_TEST_CAPTURE_TARGET="$target" \
     OMARCHY_TEST_GSR_ARGS="$run/gsr" OMARCHY_TEST_WF_ARGS="$run/wf" \
-    "$ROOT/bin/omarchy-capture-screenrecording" >/dev/null 2>&1
+    "$ROOT/bin/omarchy-capture-screenrecording" "$@" >/dev/null 2>&1
   pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
   pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
   if [[ -s $run/wf ]]; then
@@ -640,8 +645,16 @@ recorder_for_gpu_target() {
   fi
 }
 
-[[ $(recorder_for_gpu_target secondary-monitor "monitor:DP-2") == "wf-recorder -o DP-2 -c h264_vaapi -d /dev/dri/renderD128 "* ]] ||
-  fail "a monitor on a secondary GPU records with wf-recorder, encoding on the rendering GPU"
+[[ $(AQ_DRM_DEVICES="$drm/card1" recorder_for_gpu_target secondary-monitor "monitor:DP-1" --resolution=1280x720) == "gpu-screen-recorder" ]] ||
+  fail "a secondary GPU monitor keeps explicit recording sizes"
+[[ $(recorder_for_gpu_target secondary-6k "monitor:DP-2") == "gpu-screen-recorder" ]] ||
+  fail "a secondary 6K monitor keeps the automatic 4K cap"
+[[ $(recorder_for_gpu_target secondary-large-region "2000,100 2560x1408") == "gpu-screen-recorder" ]] ||
+  fail "a large region on a secondary GPU keeps the automatic 4K cap"
+[[ $(recorder_for_gpu_target spanning-region "1820,100 200x150") == "gpu-screen-recorder" ]] ||
+  fail "a region spanning GPUs keeps the recorder that can capture both outputs"
+[[ $(AQ_DRM_DEVICES="$drm/card1" recorder_for_gpu_target secondary-within-4k "monitor:DP-1") == "wf-recorder -o DP-1 -c h264_vaapi -d /dev/dri/renderD129 "* ]] ||
+  fail "a secondary GPU monitor records with wf-recorder using the rendering GPU"
 [[ $(recorder_for_gpu_target secondary-region "2000,100 800x600") == "wf-recorder -g "*" -c h264_vaapi -d /dev/dri/renderD128 "* ]] ||
   fail "a region on a secondary GPU's monitor records with wf-recorder"
 [[ $(recorder_for_gpu_target render-monitor "monitor:DP-1") == "gpu-screen-recorder" ]] ||
@@ -650,8 +663,22 @@ recorder_for_gpu_target() {
   fail "a region on the rendering GPU's monitor keeps gpu-screen-recorder"
 [[ $(AQ_DRM_DEVICES="$drm/card1" recorder_for_gpu_target aq-monitor "monitor:DP-2") == "gpu-screen-recorder" ]] ||
   fail "AQ_DRM_DEVICES names the GPU Hyprland renders on"
+[[ $(AQ_DRM_DEVICES="$drm/missing:$drm/card0" recorder_for_gpu_target missing-aq "monitor:DP-1") == "gpu-screen-recorder" ]] ||
+  fail "a missing AQ_DRM_DEVICES entry does not change the backend"
+
+mkdir -p "$drm/card0-eDP-1"
+echo connected >"$drm/card0-eDP-1/status"
+echo 0 >"$drm/card0/device/boot_vga"
+echo 1 >"$drm/card1/device/boot_vga"
+[[ $(recorder_for_gpu_target connected-panel "2000,100 800x600") == "wf-recorder -g "*" -c h264_vaapi -d /dev/dri/renderD128 "* ]] ||
+  fail "the card with a connected built-in display takes priority over boot VGA"
+[[ $(OMARCHY_PCI_DEVICES_PATH="$tmp_dir/amd-67df/pci" recorder_for_gpu_target polaris-secondary "2000,100 800x600") == "wf-recorder -g 2000,100 800x600 -D "* ]] ||
+  fail "wf-recorder keeps the CPU encoder when a Polaris GPU is present"
+[[ $(OMARCHY_TEST_GSR_FAIL=true OMARCHY_TEST_WF_NO_VAAPI=true recorder_for_gpu_target software-fallback "2000,100 800x600") == "wf-recorder -g 2000,100 800x600 -D "* ]] ||
+  fail "wf-recorder retries CPU encoding when both hardware attempts fail"
+
 rm "$stub_bin/wf-recorder"
-[[ $(recorder_for_gpu_target no-wf "monitor:DP-2") == "gpu-screen-recorder" ]] ||
+[[ $(recorder_for_gpu_target no-wf "2000,100 800x600") == "gpu-screen-recorder" ]] ||
   fail "without wf-recorder a secondary GPU's monitor still records"
 pass "a monitor on a secondary GPU records with wf-recorder"
 
