@@ -274,6 +274,12 @@ Item {
 
         onTextChanged: {
           if (!root.syncingPasswordText) root.passwordTextEdited(text)
+          // A held Enter belongs to the text it was pressed on. Editing or
+          // clearing the field cancels the hold, or the answer would submit the
+          // old password over the correction the user is typing.
+          if (root.pendingExplicitSubmit.length > 0 && text !== root.pendingExplicitSubmit) {
+            root.pendingExplicitSubmit = ""
+          }
           // Cleared text (Escape, Ctrl+U, a rejected Enter) opens the way for
           // the next password to be checked again; anything else arms the
           // pause that decides whether this one is finished.

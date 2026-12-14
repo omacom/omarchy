@@ -134,6 +134,26 @@ ShellRoot {
         if (root.step === 7) {
           root.assertTrue(root.explicitSeen.length === 1, "the held Enter is submitted once the check ends, got " + root.explicitSeen.length)
           root.assertTrue(root.explicitSeen[0] === "hunter2z", "the held Enter submits the typed password, got " + root.explicitSeen[0])
+          // Enter held on one text, then the field is edited before the check
+          // ends. The hold belongs to the old text: editing cancels it, or the
+          // answer would submit the old password over the correction.
+          root.view.authenticatingPassword = true
+          root.view.pendingExplicitSubmit = "hunter2old"
+          root.view.passwordText = "hunter2new"
+          root.step = 8
+          return
+        }
+
+        if (root.step === 8) {
+          root.assertTrue(root.view.pendingExplicitSubmit.length === 0, "editing the field cancels a held Enter, got " + root.view.pendingExplicitSubmit)
+          root.view.authenticatingPassword = false
+          root.step = 9
+          return
+        }
+
+        if (root.step === 9) {
+          root.assertTrue(root.explicitSeen.length === 1, "a cancelled Enter submits nothing when the check ends, got " + root.explicitSeen.length)
+          root.assertTrue(root.view.passwordText === "hunter2new", "the correction stays in the field, got " + root.view.passwordText)
           root.view.destroy()
           stop()
           root.writeResult()
