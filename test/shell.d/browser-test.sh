@@ -180,8 +180,11 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
 <button onclick="document.getElementById('t').textContent='Confirm purchase'">Rename</button><button id=t>Cancel</button>
+<div style="position:fixed;top:0;right:0;width:260px"><label>Photo <input type=file id=photo></label>
+<button onclick="document.getElementById('photo').click()">Upload</button><iframe srcdoc="<input type=password autofocus>" style="height:30px"></iframe>
+<button onclick="document.querySelector('iframe').focus()">Into frame</button></div>
 <div style="position:fixed;left:0;right:0;top:45%;height:10%;background:#eee">Banner <button>Accept</button></div>
-<div style="height:3000px"></div><button>Deep</button><div style="height:3000px"></div>"""
+<div style="height:3000px"></div><button>Deep</button><label>Deep field <input></label><div style="height:3000px"></div>"""
 url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
 
 def run(verb, *args):
@@ -190,7 +193,7 @@ def run(verb, *args):
 page = run("open", url)
 names = [(c["n"], c["role"], c["name"]) for c in page["controls"]]
 assert (2, "combobox", "Size") in names, names
-assert page["below"] == 1, page
+assert page["below"] == 2, page
 
 filled = run("press", "Search", "--text", "red shoes")
 assert filled["filled"]["value"] == "red shoes" and filled["changes"]["new"][0]["n"] == 1, filled
@@ -210,6 +213,12 @@ try:
   raise AssertionError("a covered control should be refused")
 except ComputerError as e:
   assert "covered" in str(e) and "Banner" in str(e), str(e)
+
+try:
+  run("press", "Deep field", "--text", "x")
+  raise AssertionError("a covered field should be refused, not filled behind what covers it")
+except ComputerError as e:
+  assert "covered" in str(e), str(e)
 
 # A dialog the press opens is reported, blocks other commands, and is answered.
 assert run("press", "Delete")["changes"]["dialog"]["message"] == "Sure?"
@@ -242,6 +251,29 @@ try:
   raise AssertionError("typing into a focused password field should be refused")
 except ComputerError as e:
   assert "never typed" in str(e)
+
+# Nothing pastes into a secret field either, and a frame this cannot see into is taken for one.
+run("press", "Password", "--no-changes")
+try:
+  run("key", "ctrl+v")
+  raise AssertionError("pasting into a focused password field should be refused")
+except ComputerError as e:
+  assert "never typed" in str(e)
+run("press", "Into frame", "--no-changes")
+try:
+  run("type", "x")
+  raise AssertionError("typing into a frame should be refused")
+except ComputerError as e:
+  assert "frame" in str(e)
+
+# A file upload is the person's: its field is refused, and a page that opens a chooser gets none, only a note.
+try:
+  run("press", "Photo")
+  raise AssertionError("a file field should be refused")
+except ComputerError as e:
+  assert "file" in str(e)
+assert "file to upload" in run("press", "Upload")["changes"].get("note", "")
+run("controls")  # nothing is left open to answer
 
 # A name matches control names, never a field's value.
 try:

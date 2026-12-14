@@ -322,6 +322,7 @@ class Watch:
       note = wait_loaded(tab, self.mark)
       return {**fresh(tab), "navigated": True, **({"note": note} if note else {})}
     after = tab.js("window.__omarchy.list({})")
+    asked_file = bool(self._mine("Page.fileChooserOpened"))
     was = {e["n"]: e for e in self.before["controls"]}
     now = {e["n"]: e for e in after["controls"]}
     changed = [e for n, e in now.items() if was.get(n) != e]
@@ -330,6 +331,8 @@ class Watch:
               "same": len(now) - len(changed)}
     if after["url"] != self.before["url"]:
       result["moved"] = True
+    if asked_file:
+      result["note"] = "The page asked for a file to upload, which is the person's to choose: ask them"
     return result
 
 
@@ -417,6 +420,8 @@ def _click(tab: Tab, n: int) -> dict:
     raise ComputerError(f"{label} is disabled")
   if aim.get("hidden") or aim.get("offscreen"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
+  if what.get("role") == "file":
+    raise ComputerError(f"{label} uploads a file, which is the person's to choose: ask them")
   if aim.get("covered"):
     over = aim["covered"]
     raise ComputerError(f'{label} is covered by {over.get("role", "something")} {_q(over.get("name", ""))}: '
@@ -444,8 +449,18 @@ def press(tab: Tab, control: str, role: str | None, text: str | None, enter: boo
 
 
 def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
-  what = _aim(tab, n)["control"]
+  _aim(tab, n)
+  try:
+    tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)
+  except ComputerError:
+    pass
+  aim = _aim(tab, n, scroll=False)  # as it reads once in view: scrolling it there can change it
+  what = aim["control"]
   label = f'{what["role"]} {_q(what["name"])}'
+  if aim.get("covered"):
+    over = aim["covered"]
+    raise ComputerError(f'{label} is covered by {over.get("role", "something")} {_q(over.get("name", ""))}: '
+                        "deal with that first, such as a cookie banner or a dialog", covering=over)
   if "secret" in what.get("states", []):
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
   if "disabled" in what.get("states", []):
@@ -633,9 +648,11 @@ def _run(verb: str, a, url: str | None):
     text = _stdin_or(a.text) if verb == "type" else None
     if verb == "type" and not text:
       raise Usage("Nothing to type")
-    if (verb == "type" or any("text" in _key(c) for c in a.combos)) and tab.js("window.__omarchy.secretFocused()"):
-      raise ComputerError("The page's focus is on a password or other secret field, which is never typed into: "
-                          "ask the person to enter it")
+    writes = verb == "type" or any("text" in e or "paste" in e.get("commands", []) or (e["key"] == "Insert" and e["modifiers"] == 8)
+                                   for e in map(_key, a.combos))
+    if writes and tab.js("window.__omarchy.secretFocused()"):
+      raise ComputerError("The page's focus is on a password or other secret field, or inside a frame that may hold "
+                          "one, which is never typed into: ask the person to enter it")
     watch = Watch(tab) if report else None
     if verb == "type":
       try:
@@ -714,14 +731,15 @@ def _changes(c: dict) -> list:
     head = "opened a new tab, now current:" if c.get("new_tab") else "now:"
     return [head] + _listing(c) + ([c["note"]] if c.get("note") else [])
   page = _page_line(c["page"]) if c.get("moved") else f"now {_q(c['page']['title'])}"
+  note = [c["note"]] if c.get("note") else []
   if not c["new"] and not c["gone"]:
-    return [f"{page}: no controls changed in view (text is not compared: omarchy browser read)"]
+    return [f"{page}: no controls changed in view (text is not compared: omarchy browser read)"] + note
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone from view" if c["gone"] else "",
             f"{c['same']} as before"]
   lines = [f"{page}: " + ", ".join(filter(None, counts))] + [control(e) for e in c["new"][:40]]
   if len(c["new"]) > 40:
     lines.append(f"{len(c['new']) - 40} more: omarchy browser controls")
-  return lines
+  return lines + note
 
 
 def render(verb: str, r: dict) -> str:

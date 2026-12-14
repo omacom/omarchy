@@ -239,9 +239,10 @@
       return el ? (secret(el) ? null : (["input", "textarea", "select"].includes(tag(el)) ? el.value : el.innerText)) : null
     },
 
+    // A secret field, or a frame this cannot see into, which may hold one.
     secretFocused: () => {
       const el = active()
-      return !!el && secret(el)
+      return !!el && (secret(el) || ["iframe", "frame", "embed", "object"].includes(tag(el)))
     },
 
     focused: n => {

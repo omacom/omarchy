@@ -141,6 +141,9 @@ class Relay:
           session = message["result"]["sessionId"]
           self.sessions[target] = session
           self.call(None, None, "Page.enable", {}, session)
+          # A file chooser is the desktop portal's window, not the browser's, and would open on the person's
+          # screen: the page's ask is held and reported instead.
+          self.call(None, None, "Page.setInterceptFileChooserDialog", {"enabled": True}, session)
           for c, i in waiting:
             self.answer(c, {"id": i, "result": {"sessionId": session}})
         else:
@@ -166,6 +169,9 @@ class Relay:
 
   def run(self) -> None:
     self.call(None, None, "SystemInfo.getProcessInfo", {})
+    # Downloads go straight to the Downloads folder, so no save dialog opens on the person's screen.
+    downloads = Path(os.environ.get("XDG_DOWNLOAD_DIR") or Path.home() / "Downloads")
+    self.call(None, None, "Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
     while True:
       ready = self.sel.select(timeout=1)
       if self.browser_pid is None and time.monotonic() - self.started > 10:
