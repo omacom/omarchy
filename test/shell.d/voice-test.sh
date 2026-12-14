@@ -1702,7 +1702,13 @@ assert seen_histories["cloud after local screen"] == []
 captures = []
 vision = LocalModelBrain("https://example.invalid/v1", "vision", "", cloud_provider="openai",
                          screen_capturer=lambda: captures.append(True) or b"fixture JPEG")
-for prompt, allowed in (("What is on my screen?", True), ("What time is it?", False)):
+for prompt, allowed in (
+  ("What is on my screen?", True),
+  ("Can you please look at my screen?", True),
+  ("Look at my screen and explain this error", True),
+  ("What time is it?", False),
+  ("Check my screen resolution", False),
+):
   captures.clear()
   with patch("omarchy_voice.brain.urllib.request.build_opener") as opener:
     send = opener.return_value.open

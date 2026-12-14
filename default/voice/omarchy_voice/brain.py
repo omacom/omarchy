@@ -1109,10 +1109,10 @@ def _wait_for_app_focus(
 
 
 _SCREEN_REQUEST_RE = re.compile(
-  r"(?:please\s+|(?:can|could|would) you\s+)?(?:"
+  r"(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:"
   r"(?:look at|check|inspect) (?:my|the) screen|"
   r"(?:tell me )?what(?:['’]s| is) on (?:my|the) screen"
-  r")[.!?]*",
+  r")(?:,?\s+and\s+(?:explain|describe|read|tell me|help me|identify|summari[sz]e)\b.*)?[.!?]*",
   re.IGNORECASE,
 )
 
