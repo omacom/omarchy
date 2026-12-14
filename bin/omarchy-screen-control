@@ -98,6 +98,19 @@ make_fullscreen() {
   hyprctl dispatch "hl.dsp.window.tag({ tag = \"+noidle\", window = \"address:$address\" })" >/dev/null
 }
 
+# Extend or present running to the machine: its window would show this screen
+# inside itself.
+sharing_to() {
+  local escaped mode
+  escaped=$(systemd-escape -- "$1")
+  for mode in extend present; do
+    if systemctl --user is-active --quiet "omarchy-screen-$mode-$escaped.service"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 address=$(window_showing "$machine" "$private")
 
 if [[ -n $address ]]; then
@@ -106,6 +119,10 @@ if [[ -n $address ]]; then
     make_fullscreen "$address"
   fi
 else
+  if sharing_to "$machine"; then
+    fail "$(omarchy-i18n screen.alreadySharing "$machine")" "$(omarchy-i18n screen.alreadySharingHint)"
+  fi
+
   omarchy-screen-check "$machine" || exit 1
 
   args=()

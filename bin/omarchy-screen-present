@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Show this machine's screen on another machine's display
+# omarchy:args=[machine] [--stop]
+# omarchy:examples=omarchy screen present | omarchy screen present desk | omarchy screen present desk --stop
+
+# Run it again to stop. The keyboard and mouse of the other machine reach this
+# one while it shows.
+
+exec omarchy-screen-relay toggle present "$@"

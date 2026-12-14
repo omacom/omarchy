@@ -1,0 +1,490 @@
+#!/bin/bash
+
+# omarchy:summary=Show a screen of this machine on another machine's display
+# omarchy:args=<toggle|run> <extend|present> [machine] [--stop]
+# omarchy:hidden=true
+
+# What omarchy-screen-extend and omarchy-screen-present share.
+#
+# A gliff-server started here is shown by the gliff on the other machine, and
+# the stream between them travels through one ssh from here to there, so the
+# other machine never has to reach this one. The gliff there still believes it
+# connects out: for the length of the session it finds an "ssh" on its PATH
+# that only relays the stream it was handed as descriptors 3 and 4. The
+# technique is from gliff pull request 103 by Andrés Villagrán.
+#
+# "toggle" starts the screen in a user unit of its own, or stops the one that is
+# running. "run" is what that unit executes.
+
+set -uo pipefail
+shopt -u patsub_replacement 2>/dev/null || true
+
+GLYPH=$'\U000f0379'
+RETRIES="${OMARCHY_SCREEN_RETRIES:-4}"
+RETRY_SECONDS="${OMARCHY_SCREEN_RETRY_SECONDS:-5}"
+[[ $RETRIES =~ ^[0-9]+$ ]] || RETRIES=4
+[[ $RETRY_SECONDS =~ ^[0-9]+$ ]] || RETRY_SECONDS=5
+
+# Runs on the other machine as `sh -c <this> omarchy-screen <mode> <name>`,
+# with the stream on its stdin and stdout. It travels inside single quotes, so
+# it must hold no single quote and no backslash.
+#
+# gliff asks `ssh -G` how the host's keys are checked before it connects, so
+# the relay answers that with nothing and only then takes the stream. Without
+# it the question would swallow the stream and the window would wait forever.
+#
+# gliff connects again to the machines it had open last time, with the flags
+# it is given now. It gets a config directory that mirrors the real one without
+# its own, and its own cache directory, so it shows only this stream and leaves
+# nothing behind. Present disables clipboard sharing on the far gliff.
+#
+# The window is made fullscreen and tagged noidle: nobody types on a machine
+# that is being a screen, and it would otherwise fall asleep.
+read -r -d '' REMOTE_SCRIPT <<'REMOTE' || true
+mode=$1 name=$2
+r=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+if [ -z "$HYPRLAND_INSTANCE_SIGNATURE" ]; then
+  for i in $(ls -t "$r/hypr" 2>/dev/null); do
+    [ -S "$r/hypr/$i/.socket.sock" ] && HYPRLAND_INSTANCE_SIGNATURE=$i hyprctl version >/dev/null 2>&1 &&
+      HYPRLAND_INSTANCE_SIGNATURE=$i && break
+  done
+fi
+[ -n "$HYPRLAND_INSTANCE_SIGNATURE" ] || exit 4
+[ -n "$WAYLAND_DISPLAY" ] || WAYLAND_DISPLAY=$(sed -n 2p "$r/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock")
+export XDG_RUNTIME_DIR="$r" HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY
+if command -v omarchy-hyprland-session-locked >/dev/null 2>&1 && omarchy-hyprland-session-locked; then
+  exit 3
+fi
+d=$(mktemp -d) || exit 1
+g=
+w=
+cleanup() {
+  [ -n "$w" ] && kill "$w" 2>/dev/null
+  [ -n "$g" ] && kill "$g" 2>/dev/null
+  [ -n "$d" ] && rm -rf -- "$d"
+}
+trap cleanup EXIT
+trap "exit 1" HUP INT TERM
+cat >"$d/ssh" <<"END" || exit 1
+#!/bin/sh
+for a in "$@"; do [ "$a" = -G ] && exit 0; done
+st() { read -r s </proc/$PPID/stat && set -- ${s##*) } && shift 19 && echo "$1"; } 2>/dev/null
+t=$(st)
+{ cat <&3; [ -n "$t" ] && [ "$(st)" = "$t" ] && kill "$PPID"; } 4>&- 2>/dev/null &
+exec cat 3<&- >&4 2>/dev/null
+END
+chmod 700 "$d/ssh" || exit 1
+c=${XDG_CONFIG_HOME:-$HOME/.config}
+mkdir "$d/config" "$d/cache" || exit 1
+for f in "$c"/* "$c"/.[!.]*; do [ -e "$f" ] && ln -s "$f" "$d/config/"; done
+rm -f "$d/config/gliff"
+flag=--no-clipboard
+[ "$mode" = extend ] && flag=--headless
+exec 3<&0 4>&1
+PATH="$d:$PATH" XDG_CONFIG_HOME="$d/config" XDG_CACHE_HOME="$d/cache" gliff $flag -- "$name" </dev/null >/dev/null &
+g=$!
+{
+  found=0
+  for i in $(seq 50); do
+    kill -0 "$g" 2>/dev/null || exit 0
+    if hyprctl clients | grep -q "pid: $g$"; then
+      found=1
+      break
+    fi
+    sleep 0.2
+  done
+  if [ "$found" = 1 ]; then
+    hyprctl dispatch "hl.dsp.window.fullscreen({ mode = [[fullscreen]], action = [[set]], window = [[pid:$g]] })"
+    hyprctl dispatch "hl.dsp.window.tag({ tag = [[+noidle]], window = [[pid:$g]] })"
+  fi
+} </dev/null >/dev/null 2>&1 3<&- 4>&- &
+w=$!
+wait "$g"
+REMOTE
+
+usage() {
+  echo "Usage: omarchy-screen-relay <toggle|run> <extend|present> [machine] [--stop]" >&2
+  exit 2
+}
+
+# What the person typed was omarchy-screen-extend or omarchy-screen-present.
+toggle_usage() {
+  echo "Usage: omarchy-screen-$1 [machine] [--stop]"
+}
+
+sanitize_reason() {
+  local line
+  line=$(printf '%s' "$1" | sed -E 's/\x1b\[[0-9;?]*[ -/]*[@-~]//g; s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' | tr -d '\000-\037\177')
+  line="${line:0:200}"
+  if [[ $line == -* ]]; then
+    line="ssh: $line"
+  fi
+  printf '%s' "$line"
+}
+
+notify() {
+  omarchy-notification-send -g "$GLYPH" "$@"
+}
+
+fail() {
+  notify -u critical "$1" "${2:-}"
+  echo "omarchy-screen: $1${2:+ ($2)}" >&2
+  exit 1
+}
+
+valid_machine() {
+  [[ -n $1 && $1 != -* && $1 =~ ^[A-Za-z0-9._:@%+~-]+$ ]]
+}
+
+unit_for() {
+  printf 'omarchy-screen-%s-%s.service' "$1" "$(systemd-escape -- "$2")"
+}
+
+running_units() {
+  systemctl --user list-units --type=service --state=active,activating --plain --no-legend "omarchy-screen-$1-*" 2>/dev/null |
+    awk '{ print $1 }'
+}
+
+# Showing a screen here on a machine whose screen is shown here would put each
+# inside the other, and the pointer never gets out.
+viewing() {
+  local uid pattern
+  uid=$(id -u)
+  pattern="^ssh .* -- $(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g') gliff-server --stdio"
+  if pgrep -u "$uid" -f -- "$pattern" >/dev/null 2>&1; then
+    return 0
+  fi
+  if hyprctl clients -j 2>/dev/null | jq -e --arg title "$1 — Gliff" \
+    'any(.[]; .class == "gliff" and .title == $title)' >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+screens() {
+  hyprctl monitors all -j 2>/dev/null | jq -r '.[].name' 2>/dev/null
+}
+
+# A gliff-server that was killed or crashed leaves its screen behind. Any gliff-N
+# that was not there before ($1) is taken away, unless another gliff-server
+# is running and may be the one it belongs to.
+remove_left_screens() {
+  local before="$1" name uid
+  uid=$(id -u)
+
+  pgrep -u "$uid" -x gliff-server >/dev/null 2>&1 && return 0
+
+  while IFS= read -r name; do
+    if [[ $name == gliff-* ]] && ! grep -qxF -- "$name" <<<"$before"; then
+      hyprctl output remove "$name" >/dev/null 2>&1
+    fi
+  done < <(screens)
+}
+
+unit_state() {
+  local state
+  state=$(systemctl --user show -P ActiveState "$1" 2>/dev/null || true)
+  if [[ -n $state ]]; then
+    printf '%s' "$state"
+  elif systemctl --user is-active --quiet "$1" 2>/dev/null; then
+    printf 'active'
+  else
+    printf 'inactive'
+  fi
+}
+
+toggle() {
+  local mode="${1:-}" machine="" saw_machine=0 stop=0 unit state running title env_args=() var
+  shift || true
+
+  [[ $mode == "extend" || $mode == "present" ]] || usage
+
+  while (( $# > 0 )); do
+    case "$1" in
+    --stop) stop=1 ;;
+    -h | --help)
+      toggle_usage "$mode"
+      exit 0
+      ;;
+    -*)
+      toggle_usage "$mode" >&2
+      exit 2
+      ;;
+    *)
+      if (( saw_machine )) || [[ -z $1 ]]; then
+        toggle_usage "$mode" >&2
+        exit 2
+      fi
+      machine="$1"
+      saw_machine=1
+      ;;
+    esac
+    shift
+  done
+
+  if (( ! saw_machine )); then
+    # No machine named: whatever runs in this mode is what the toggle means.
+    mapfile -t running < <(running_units "$mode")
+    if (( ${#running[@]} > 0 )); then
+      systemctl --user stop "${running[@]}"
+      exit 0
+    elif (( stop )); then
+      exit 0
+    fi
+
+    if [[ $mode == "extend" ]]; then
+      title=$(omarchy-i18n screen.extendTitle)
+    else
+      title=$(omarchy-i18n screen.presentTitle)
+    fi
+    machine=$(omarchy-screen-machines --pick "$title") || exit 0
+  fi
+
+  if ! valid_machine "$machine"; then
+    toggle_usage "$mode" >&2
+    exit 2
+  fi
+  unit=$(unit_for "$mode" "$machine")
+  state=$(unit_state "$unit")
+
+  if [[ $state == "active" || $state == "activating" ]]; then
+    systemctl --user stop "$unit"
+  elif [[ $state == "deactivating" ]]; then
+    # Already stopping; wait for it to finish rather than colliding on the unit name.
+    for _ in {1..50}; do
+      [[ $(unit_state "$unit") == "deactivating" ]] || break
+      sleep 0.2
+    done
+    if (( ! stop )) && [[ $(unit_state "$unit") == "active" ]]; then
+      systemctl --user stop "$unit"
+    fi
+  elif (( stop )); then
+    :
+  else
+    if viewing "$machine"; then
+      fail "$(omarchy-i18n screen.insideItself "$machine")" \
+        "$(omarchy-i18n screen.insideItselfHint)"
+    fi
+    omarchy-screen-check "$machine" || exit 1
+    for var in OMARCHY_SCREEN_VIDEO GLIFF_VIDEO OMARCHY_SCREEN_RETRIES OMARCHY_SCREEN_RETRY_SECONDS; do
+      if [[ -n ${!var:-} ]]; then
+        env_args+=("--setenv=$var=${!var}")
+      fi
+    done
+    systemd-run --user --collect --quiet --unit="$unit" \
+      --description="Omarchy screen ($mode) on $machine" \
+      --property=KillMode=mixed --property=TimeoutStopSec=10 \
+      "${env_args[@]}" \
+      -- "$OMARCHY_PATH/bin/omarchy-screen-relay" run "$mode" "$machine" ||
+      fail "$(omarchy-i18n screen.failed "$machine")"
+  fi
+}
+
+# One session: a gliff-server here, its stream through one ssh to the gliff
+# there. Leaves how ssh ended in status and its last words in reason. Works on
+# run's mode, machine, name, server, announce, stopped and errors_file.
+session() {
+  local server_pid server_out server_in ssh_pid key_args screens_before crashed=0 announce_pid="" raw_reason
+
+  errors_file=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-screen.XXXXXX") || exit 1
+  mapfile -t key_args < <(omarchy-screen-check --ssh-options "$machine")
+
+  if (( stopped )); then
+    rm -f "$errors_file"
+    errors_file=""
+    return 0
+  fi
+
+  screens_before=$(screens)
+
+  coproc SERVER { exec "${server[@]}"; }
+  # Bash forgets these once the coprocess ends, and closes them in subshells;
+  # plain copies stay.
+  # shellcheck disable=SC2153 # SERVER_PID is set by coproc
+  server_pid="${SERVER_PID:-}" server_out="${SERVER[0]:-}" server_in="${SERVER[1]:-}"
+  if [[ -z $server_pid || -z $server_out || -z $server_in ]]; then
+    [[ -n $server_pid ]] && wait "$server_pid" 2>/dev/null
+    status=1
+    reason="gliff-server exited before starting"
+    rm -f "$errors_file"
+    errors_file=""
+    return 0
+  fi
+  exec 5<&"$server_out" 6>&"$server_in"
+
+  # A connection of its own, never one shared with other ssh sessions: only
+  # then do the keepalives end it when the link is gone.
+  ssh -T -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=8 \
+    -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes -o PermitLocalCommand=no \
+    -o Compression=no -o IPQoS=lowdelay -o ServerAliveInterval=10 -o ServerAliveCountMax=3 "${key_args[@]}" \
+    -- "$machine" sh -c "'$REMOTE_SCRIPT'" omarchy-screen "$mode" "$name" <&5 >&6 2>"$errors_file" &
+  ssh_pid=$!
+
+  # Still connected after a few seconds: the window is up there.
+  if (( announce && ! stopped )); then
+    {
+      sleep 3 &
+      spid=$!
+      trap 'kill "$spid" 2>/dev/null; exit 0' TERM INT HUP
+      wait "$spid" 2>/dev/null || exit 0
+      if kill -0 "$ssh_pid" 2>/dev/null; then
+        if [[ $mode == "extend" ]]; then
+          notify "$(omarchy-i18n screen.extendStarted "$machine")" "$(omarchy-i18n screen.startedHint)"
+        else
+          notify "$(omarchy-i18n screen.presentStarted "$machine")" "$(omarchy-i18n screen.startedHint)"
+        fi
+      fi
+    } 5<&- 6>&- &
+    announce_pid=$!
+  fi
+
+  if (( ! stopped )); then
+    wait "$ssh_pid"
+    status=$?
+  fi
+  if [[ -n $announce_pid ]]; then
+    kill "$announce_pid" 2>/dev/null
+    wait "$announce_pid" 2>/dev/null
+  fi
+
+  # Both ends stop by the stream ending. On a stop the server goes first: it
+  # removes its screen, ssh passes the end of the stream on, the window there
+  # closes, and ssh returns by itself. An ssh that is cut instead can leave
+  # that window up for many seconds.
+  if (( stopped )); then
+    kill "$server_pid" 2>/dev/null
+  fi
+  exec 5<&- 6>&-
+  eval "exec $server_out<&- $server_in>&-" 2>/dev/null
+
+  for _ in {1..30}; do
+    kill -0 "$server_pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  if kill -0 "$server_pid" 2>/dev/null; then
+    # Seen on old Intel graphics: the server waits on the GPU forever, deaf to
+    # the end of its stream and to signals.
+    echo "omarchy-screen: gliff-server did not end by itself; killed it" >&2
+    kill -KILL "$server_pid" 2>/dev/null
+  fi
+  # A server that was killed or crashed did not remove its screen.
+  wait "$server_pid" 2>/dev/null || crashed=1
+  if (( crashed )); then
+    remove_left_screens "$screens_before"
+  fi
+
+  if (( stopped )); then
+    for _ in {1..40}; do
+      kill -0 "$ssh_pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill "$ssh_pid" 2>/dev/null
+    wait "$ssh_pid" 2>/dev/null
+  fi
+
+  raw_reason=$(grep -v '^[[:space:]]*$' "$errors_file" | tail -n 1)
+  reason=$(sanitize_reason "$raw_reason")
+  if [[ -n $reason ]]; then
+    echo "omarchy-screen: $reason" >&2
+  fi
+  rm -f "$errors_file"
+  errors_file=""
+}
+
+run() {
+  local mode="${1:-}" machine="${2:-}" name server status=0 reason="" stopped=0 announce=1 tries=0 began sleep_pid="" errors_file=""
+
+  (( $# == 2 )) || usage
+  [[ $mode == "extend" || $mode == "present" ]] || usage
+  valid_machine "$machine" || usage
+
+  if [[ $mode == "extend" ]]; then
+    server=(gliff-server --stdio --headless)
+  else
+    server=(gliff-server --stdio --output auto)
+  fi
+
+  # Graphics too old for Gliff's GPU encoder can be told to use the CPU one.
+  if [[ ${OMARCHY_SCREEN_VIDEO:-} == "cpu" || ${OMARCHY_SCREEN_VIDEO:-} == "gpu" ]]; then
+    server+=(--video "$OMARCHY_SCREEN_VIDEO")
+  fi
+
+  # The name the window there is titled with: one plain word.
+  name=$(hostname)
+  [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || name="omarchy"
+
+  trap '[[ -n $errors_file ]] && rm -f "$errors_file"' EXIT
+  trap 'stopped=1' TERM INT HUP
+
+  # A link that drops is tried again a few times. A session that held for a
+  # minute starts the count over.
+  while :; do
+    began=$SECONDS
+    session
+    if (( stopped )); then
+      exit 0
+    fi
+    if (( status != 255 )); then
+      break
+    fi
+    if (( SECONDS - began >= 60 )); then
+      tries=0
+    fi
+    tries=$((tries + 1))
+    if (( tries > RETRIES )); then
+      break
+    fi
+    if (( tries == 1 )); then
+      notify "$(omarchy-i18n screen.lost "$machine")" "$(omarchy-i18n screen.retrying)"
+    fi
+    if (( stopped )); then
+      exit 0
+    fi
+    sleep "$RETRY_SECONDS" &
+    sleep_pid=$!
+    wait "$sleep_pid" 2>/dev/null
+    if (( stopped )); then
+      kill "$sleep_pid" 2>/dev/null
+      wait "$sleep_pid" 2>/dev/null
+      exit 0
+    fi
+    announce=0
+  done
+
+  case "$status" in
+  0)
+    notify "$(omarchy-i18n screen.ended "$machine")"
+    ;;
+  3)
+    notify -u critical "$(omarchy-i18n screen.locked "$machine")" \
+      "$(omarchy-i18n screen.lockedHint)"
+    ;;
+  4)
+    notify -u critical "$(omarchy-i18n screen.noSession "$machine")"
+    ;;
+  255)
+    notify -u critical "$(omarchy-i18n screen.lost "$machine")" "$reason"
+    ;;
+  *)
+    notify -u critical "$(omarchy-i18n screen.stopped "$machine")" "$reason"
+    ;;
+  esac
+  exit "$status"
+}
+
+case "${1:-}" in
+toggle)
+  shift
+  toggle "$@"
+  ;;
+run)
+  shift
+  run "$@"
+  ;;
+remote-script)
+  printf '%s\n' "$REMOTE_SCRIPT"
+  ;;
+*)
+  usage
+  ;;
+esac

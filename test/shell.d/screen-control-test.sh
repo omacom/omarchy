@@ -100,6 +100,10 @@ while read -r pid ppid args; do
   [[ \$2 == "ppid=" ]] && echo "  \$ppid" || echo "\$args"
 done <"$WORKDIR/procs" 2>/dev/null
 SH
+cat >"$WORKDIR/bin/systemctl" <<SH
+#!/bin/bash
+[[ \$* == *"omarchy-screen-extend-desk.service"* && -e "$WORKDIR/sharing" ]]
+SH
 # Opening Gliff makes its window appear in the client list.
 cat >"$WORKDIR/bin/omarchy-launch-app" <<SH
 #!/bin/bash
@@ -274,6 +278,11 @@ printf '777 1 /usr/bin/gliff --headless -- desk\n4242 777 ssh -T -- desk gliff-s
 run omarchy-screen-control desk --private --fullscreen >/dev/null
 expect_in "a new window is made fullscreen once it appears" "$(log dispatch)" 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = "address:0xabc" })'
 rm "$WORKDIR/windows" "$WORKDIR/opens" "$WORKDIR/procs" "$WORKDIR/opens-procs"
+
+touch "$WORKDIR/sharing"
+expect "a machine this screen is shown on is refused" "$(run omarchy-screen-control desk)/$(log launched)" "1/"
+expect_in "with the reason" "$(log notifications)" "$(msg screen.alreadySharing desk)"
+rm "$WORKDIR/sharing"
 
 scenario "ssh: connect to host desk port 22: Connection timed out" 0 255
 expect "a machine that cannot be reached opens no window" "$(run omarchy-screen-control desk)/$(launched)" "1/"
