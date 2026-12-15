@@ -77,10 +77,15 @@ set_core_ctl() {
 }
 
 set_wifi_ps() {
-  local mode="$1"
-  if [[ -d /sys/class/net/wlan0 ]]; then
-    iw dev wlan0 set power_save "$mode" >/dev/null 2>&1 || true
-  fi
+  local mode=$1 uuid powersave
+  [[ -d /sys/class/net/wlan0 ]] || return 0
+
+  uuid=$(nmcli -g GENERAL.CON-UUID dev show wlan0 2>/dev/null) || return 0
+  [[ -n $uuid && $uuid != "--" ]] || return 0
+  powersave=$(nmcli -g 802-11-wireless.powersave con show uuid "$uuid" 2>/dev/null) || return 0
+  case "$powersave" in
+    0 | "0 "* | default) iw dev wlan0 set power_save "$mode" >/dev/null 2>&1 || true ;;
+  esac
 }
 
 set_dsi_refresh() {

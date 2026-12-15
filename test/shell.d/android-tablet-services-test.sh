@@ -317,6 +317,38 @@ run_gadget start
   fail "XRING USB gadget start must retry an earlier failed bind"
 pass "XRING USB gadget start retries a failed UDC bind"
 
+power_profile="$test_tmp/power-profile.sh"
+mkdir -p "$test_tmp/sys/class/net/wlan0"
+sed -e "s|/sys/|$test_tmp/sys/|g" \
+    -e "s|/run/user/|$test_tmp/run/user/|g" \
+    -e "s|/usr/bin/omarchy-powerprofiles-floor|$test_tmp/omarchy-powerprofiles-floor|g" \
+    "$ROOT/default/android/xring-o3/usr/lib/loa/power-profile.sh" >"$power_profile"
+
+run_power_profile() {
+  bash -c '
+    wifi_override=$2
+    iw_log=$3
+    powerprofilesctl() { echo balanced; }
+    nmcli() {
+      case "$2" in
+        GENERAL.CON-UUID) echo test-connection ;;
+        802-11-wireless.powersave) echo "$wifi_override" ;;
+      esac
+    }
+    iw() { printf "%s\n" "$*" >>"$iw_log"; }
+    source "$1" apply
+  ' bash "$power_profile" "$1" "$iw_log"
+}
+
+iw_log="$test_tmp/iw.log"
+: >"$iw_log"
+run_power_profile "2 (disable)"
+[[ ! -s $iw_log ]] || fail "XRING must preserve an explicit Wi-Fi powersave setting"
+run_power_profile "0 (default)"
+[[ $(<"$iw_log") == "dev wlan0 set power_save on" ]] ||
+  fail "XRING must apply the power profile to Wi-Fi connections using the default"
+pass "XRING Wi-Fi power tuning respects per-connection settings"
+
 thermal="$test_tmp/thermal"
 thermal_script="$ROOT/default/android/xring-o3/usr/lib/loa/set-shell-thermal-policy.sh"
 mkdir -p "$thermal/thermal_zone32" "$thermal/thermal_zone7"
