@@ -675,7 +675,7 @@ check_graphics() {
     return $FAIL
   fi
 
-  renderer=$(timeout 10s omarchy-hw-software-rendering --print 2>/dev/null)
+  renderer=$(OMARCHY_HW_RENDERER_NO_CACHE=1 timeout 10s omarchy-hw-software-rendering --print 2>/dev/null)
   status=$?
 
   case $status in

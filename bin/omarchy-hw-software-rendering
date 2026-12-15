@@ -13,9 +13,7 @@ neither config nor hyprctl, so ask Mesa directly, on the DRM device the running
 compositor holds open, which makes Mesa pick the same driver Hyprland got.
 """
 
-import ctypes
 import glob
-import hashlib
 import json
 import os
 import re
@@ -145,6 +143,7 @@ def compositor_nodes():
 
 
 def gl_renderer(node):
+    import ctypes
     egl = ctypes.CDLL("libEGL.so.1")
     gbm = ctypes.CDLL("libgbm.so.1")
     gles = ctypes.CDLL("libGLESv2.so.2")
@@ -229,22 +228,24 @@ def cache_fingerprint(node, sysfs="/sys/class/drm", alpm_local="/var/lib/pacman/
     except OSError:
         alpm_mtime_ns = 0
 
-    payload = {
+    return {
         "v": CACHE_VERSION,
         "node": node,
         "release": os.uname().release,
-        "drivers": drivers,
+        "drivers": [[k, v] for k, v in drivers],
         "alpm_mtime_ns": alpm_mtime_ns,
         "env": {
             "LIBGL_ALWAYS_SOFTWARE": environ.get("LIBGL_ALWAYS_SOFTWARE", ""),
             "MESA_LOADER_DRIVER_OVERRIDE": environ.get("MESA_LOADER_DRIVER_OVERRIDE", ""),
             "GALLIUM_DRIVER": environ.get("GALLIUM_DRIVER", ""),
             "AQ_DRM_DEVICES": environ.get("AQ_DRM_DEVICES", ""),
-            "__GLX_VENDOR_LIBRARY_NAME": environ.get("__GLX_VENDOR_LIBRARY_NAME", ""),
+            "GBM_BACKEND": environ.get("GBM_BACKEND", ""),
+            "LIBGL_DRIVERS_PATH": environ.get("LIBGL_DRIVERS_PATH", ""),
+            "LD_LIBRARY_PATH": environ.get("LD_LIBRARY_PATH", ""),
+            "__EGL_VENDOR_LIBRARY_FILENAMES": environ.get("__EGL_VENDOR_LIBRARY_FILENAMES", ""),
+            "__EGL_VENDOR_LIBRARY_DIRS": environ.get("__EGL_VENDOR_LIBRARY_DIRS", ""),
         },
     }
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(raw).hexdigest()
 
 
 def read_cached_renderer(path, key):
@@ -295,7 +296,9 @@ def main(argv):
         except (OSError, AttributeError):
             # A missing library or entry point: no Mesa to ask.
             renderer = None
-        if renderer and cpath:
+        # Only cache hardware-accelerated renderers; software sessions stay rare
+        # and probing live avoids pinning animations/blur off after a driver fix.
+        if renderer and cpath and not is_software(renderer):
             write_cached_renderer(cpath, ckey, renderer)
 
     if not renderer:

@@ -343,6 +343,13 @@ st = os.stat(alpm)
 os.utime(alpm, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
 k_pkg = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={})
 assert k_pkg != k_drv and mod.read_cached_renderer(cfile, k_pkg) is None
+
+# EGL/GBM override env vars must invalidate, and NO_CACHE=1 disables cache path
+k_egl = mod.cache_fingerprint("/dev/dri/renderD128", sysfs=sysfs, alpm_local=alpm, environ={"GBM_BACKEND": "nvidia-drm"})
+assert k_egl != k_pkg
+assert mod._cache_path({"OMARCHY_HW_RENDERER_NO_CACHE": "1", "HOME": base}) is None
+assert mod.is_software("llvmpipe (LLVM 19.1.0, 256 bits)")
+assert not mod.is_software("Apple M2 (G14G B0)")
 PY
 pass "renderer cache hits on matching fingerprint and invalidates on env, driver, or package change"
 
