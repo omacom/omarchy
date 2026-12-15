@@ -104,7 +104,7 @@ function sinkLabel(node, port, tr) {
 }
 
 function isHeadphones(node, port) {
-  if (port) return port.headphones
+  if (port && port.headphones !== undefined) return port.headphones
   if (!node) return false
   var p = nodeProps(node)
   var blob = String([

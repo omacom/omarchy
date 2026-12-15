@@ -103,12 +103,10 @@ function parseSinkPorts(text) {
     var type = String(port.type || "").toLowerCase()
     var name = String(port.name || "").toLowerCase()
     var headphones = /headphone|headset/.test(type + " " + name)
-    var speaker = /speaker/.test(type + " " + name)
-    if (headphones || speaker) {
-      ports[sink.name] = {
-        headphones: headphones,
-        label: sink.ports.length > 1 ? String(port.description || "") : ""
-      }
+    var speaker = /speaker|line[- ]?out/.test(type + " " + name) || type === "line"
+    ports[sink.name] = {
+      headphones: headphones || speaker ? headphones : undefined,
+      label: sink.ports.length > 1 ? String(port.description || "") : ""
     }
   }
   return ports
