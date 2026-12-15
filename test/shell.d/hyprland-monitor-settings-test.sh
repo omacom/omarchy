@@ -411,6 +411,27 @@ check(rule_for("DP-2", lg).cm == "srgb" and rule_for("DP-2", lg).supports_wide_c
 ' || fail "EDID color the wrapper gives keeps wide-gamut signalling off"
 pass "EDID color the wrapper gives keeps wide-gamut signalling off"
 
+# When overlapping description rules choose different cm values, a port rule
+# inherits from the last matching description rule (matching Hyprland's
+# last-rule-wins order), regardless of Lua hash-table iteration order.
+run_lua "apple = true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc", cm = "srgb" })
+hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", cm = "dcip3" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "dcip3", "takes cm from the later narrower description rule, got " .. tostring(rule_for("DP-2", xdr).cm))
+' || fail "port rule inherits cm from the last matching description rule (broad then narrow)"
+run_lua "apple = true $wide_gamut"'
+plug("DP-2", "", { description = xdr })
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc ProDisplayXDR", cm = "dcip3" })
+hl.monitor({ output = "desc:Apple Computer Inc", cm = "srgb" })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("DP-2", xdr).cm == "srgb", "takes cm from the later broader description rule, got " .. tostring(rule_for("DP-2", xdr).cm))
+' || fail "port rule inherits cm from the last matching description rule (narrow then broad)"
+pass "port rule inherits cm from the last matching description rule"
+
 run_lua "apple = false $wide_gamut"'
 hl.monitor({ output = "", mode = "preferred", scale = "auto" })
 hl.monitor({ output = "DP-2", scale = 2 })
