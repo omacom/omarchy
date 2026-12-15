@@ -136,28 +136,35 @@ def _save_state(home: Path, state: dict) -> None:
 
 
 def pages(conn: Connection) -> list:
-  """The browser's tabs in the order they were first seen, so a tab keeps its number."""
+  """The browser's open tabs, each with the number it keeps until the browser closes: none is reused, so a
+  number remembered from before a tab closed never means another."""
   found = [t for t in conn.call("Target.getTargets")["targetInfos"]
            if t["type"] == "page" and not t["url"].startswith(("devtools://", "chrome-extension://"))]
   state = _state(conn.home)
-  order = [i for i in state.get("order", []) if any(t["targetId"] == i for t in found)]
-  order += [t["targetId"] for t in found if t["targetId"] not in order]
-  seen = [i for i in state.get("seen", []) if i in order]
-  if order != state.get("order") or seen != state.get("seen", []):
-    state["order"], state["seen"] = order, seen
+  order = state.get("order", [])
+  if new := [t["targetId"] for t in found if t["targetId"] not in order]:
+    state["order"] = order = order + new
     _save_state(conn.home, state)
-  return sorted(found, key=lambda t: order.index(t["targetId"]))
+  return sorted(({**t, "n": order.index(t["targetId"]) + 1} for t in found), key=lambda t: t["n"])
 
 
-FOLLOWED = []  # a tab this command moved to because the last action opened it late
+def _new_tab(conn: Connection) -> dict:
+  created = conn.call("Target.createTarget", {"url": "about:blank"})["targetId"]
+  return next(t for t in pages(conn) if t["targetId"] == created)
+
+
+def _opened(conn: Connection, before: set) -> list:
+  """Tabs opened since before, as the agent is told of them: never made current, which only tab does."""
+  conn.pump(0.1)
+  return [{"n": t["n"], "title": t["title"], "url": t["url"]} for t in pages(conn) if t["targetId"] not in before]
 
 
 class Tab:
   """The current tab, through the helper's session for it and an isolated world of the agent's own."""
 
-  def __init__(self, conn: Connection, target: dict | None = None):
+  def __init__(self, conn: Connection, target: dict | None = None, navigating: bool = False):
     self.conn = conn
-    implicit = target is None
+    choose = False
     if target is None:
       tabs = pages(conn)
       current = _state(conn.home).get("current")
@@ -165,23 +172,18 @@ class Tab:
       while not tabs and time.monotonic() < deadline:  # a browser just started has not shown its tab yet
         time.sleep(0.1)
         tabs = pages(conn)
-      target = next((t for t in tabs if t["targetId"] == current), tabs[0] if tabs else None)
+      target = next((t for t in tabs if t["targetId"] == current), None)
+      if target is None and current and not navigating:
+        # Its numbers would mean another tab's controls, and its page may hold someone's unfinished work.
+        raise ComputerError("The current tab has closed: omarchy browser tabs lists the others, and tab <number> chooses one")
       if target is None:
-        created = conn.call("Target.createTarget", {"url": "about:blank"})["targetId"]
-        target = next(t for t in pages(conn) if t["targetId"] == created)
-    # A tab a page opened after the last command returned becomes current now, as it would have then.
-    self.followed = None
-    # Choosing a tab by name sets aside any the page opened meanwhile; they stay listed in tabs.
-    opened = conn.call("omarchy.opened", {})["opened"]
-    if opened and implicit:
-      newest = next((t for t in pages(conn) if t["targetId"] == opened[-1]), None)
-      if newest:
-        target = self.followed = newest
-        FOLLOWED.append(newest)
+        target = tabs[0] if tabs and not current else _new_tab(conn)  # open after a close gets a tab of its own
+        choose = True
     self.target = target
     self.session = conn.call("omarchy.session", {"targetId": target["targetId"]})["sessionId"]
     self.context = None
-    self.choose()
+    if choose:
+      self.choose()
 
   def choose(self) -> None:
     state = _state(self.conn.home)
@@ -291,12 +293,6 @@ def _key(combo: str) -> dict:
   return event
 
 
-def _writes(event: dict) -> bool:
-  """Whether a key puts text in the focused field: a character, or a paste by any shortcut."""
-  return ("text" in event or "paste" in event.get("commands", []) or
-          (event["key"].lower() == "v" and event["modifiers"] & 2) or (event["key"] == "Insert" and event["modifiers"] == 8))
-
-
 SECRET_FOCUS = ("The page's focus is on a password or other secret field, or inside a frame or closed component that may hold one, which "
                 "is never typed into: ask the person to enter it")
 
@@ -306,7 +302,7 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False) -> None:
   try:
     for event in events:
       # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
-      if guard and _writes(event) and _secret_focused(tab):
+      if guard and "text" in event and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
@@ -326,19 +322,26 @@ def _url(text: str) -> str:
 
 
 class Watch:
-  """What an action did to the tab: a new page, a new tab, a dialog, or changed controls."""
+  """What an action did to the tab: a new page, a dialog, or changed controls."""
 
   def __init__(self, tab: Tab):
     self.tab = tab
     self.before = tab.js("window.__omarchy.list({shown: false})")
-    self.tabs = {t["targetId"] for t in pages(tab.conn)}
     self.mark = len(tab.conn.events)
 
   def _mine(self, method: str) -> list:
     return [e for e in self.tab.conn.events[self.mark:]
             if e.get("method") == method and e.get("sessionId") == self.tab.session]
 
-  def report(self, settle: bool = True) -> dict:
+  def report(self) -> dict:
+    try:
+      return self._report()
+    except ComputerError:
+      if any(t["targetId"] == self.tab.target["targetId"] for t in pages(self.tab.conn)):
+        raise
+      return {"closed": True}  # the action closed its own tab, as a sign-in popup does
+
+  def _report(self) -> dict:
     conn, tab = self.tab.conn, self.tab
     conn.pump(0.1)
     # A dialog first: while it is open the page answers nothing, whatever else the action started.
@@ -348,16 +351,10 @@ class Watch:
     if self._mine("Page.frameRequestedNavigation") or self._mine("Page.frameStartedLoading"):
       note = wait_loaded(tab, self.mark)
       return {**fresh(tab), "navigated": True, **({"note": note} if note else {})}
-    opened = [t for t in pages(conn) if t["targetId"] not in self.tabs]
-    if opened:
-      new = Tab(conn, opened[-1])
-      note = wait_loaded(new, len(conn.events), started=False)
-      return {**fresh(new), "new_tab": True, **({"note": note} if note else {})}
-    if settle:
-      try:
-        tab.js("window.__omarchy.settle(150, 2000)", timeout=5)
-      except ComputerError:
-        pass
+    try:
+      tab.js("window.__omarchy.settle(150, 2000)", timeout=5)
+    except ComputerError:
+      pass
     conn.pump(0)
     if self._mine("Page.frameStartedLoading"):
       note = wait_loaded(tab, self.mark)
@@ -374,43 +371,16 @@ class Watch:
     return result
 
 
-def _followed(tab: Tab, result: dict) -> dict:
-  """A tab the action opened becomes the current tab, whether or not the change report said so. One it
-  opens later is followed by the next command."""
-  tab.conn.pump(0.1)
-  opened = tab.conn.call("omarchy.opened", {})["opened"]
-  if opened and not (result.get("changes") or {}).get("new_tab"):
-    newest = next((t for t in pages(tab.conn) if t["targetId"] == opened[-1]), None)
-    if newest:
-      Tab(tab.conn, newest)  # made current
-      result["new_tab"] = {"title": newest.get("title", ""), "url": newest.get("url", "")}
-  return result
-
-
-def _seen(tab: Tab) -> None:
-  """Record that the agent has been shown this tab's controls."""
-  state = _state(tab.conn.home)
-  seen = state.setdefault("seen", [])
-  if tab.target["targetId"] not in seen:
-    seen.append(tab.target["targetId"])
-    _save_state(tab.conn.home, state)
-
-
-def _unseen_refused(tab: Tab, what: str = "List its controls before acting in it") -> None:
-  """Pressing, typing or closing happens only in a tab whose controls the agent has been shown, whichever way it
-  became current: a page's late popup, or the tab left once the current one closed."""
-  if tab.target["targetId"] not in _state(tab.conn.home).get("seen", []):
-    raise ComputerError(f'The current tab is one the agent has not looked at yet: {_q(tab.target.get("title", ""))} '
-                        f'{tab.target.get("url", "")}. {what}',
-                        new_tab={"title": tab.target.get("title", ""), "url": tab.target.get("url", "")})
-
-
-def _file_noted(tab: Tab, result: dict) -> dict:
-  """Say when this tab's page asked for a file, which the browser holds rather than shows. The helper keeps
-  the ask until a command looks, so one made late is told by the next command."""
-  tab.conn.pump(0.05)
+def _noted(tab: Tab, result: dict, before: set, reported: bool) -> dict:
+  """What else the action did: tabs it opened, a file its page asked for, which the browser holds rather than
+  shows (the helper keeps the ask until a command looks, so a late one is told by the next), and without a change
+  report, a dialog it left open."""
+  if opened := _opened(tab.conn, before):
+    result["opened"] = opened
   if tab.conn.call("omarchy.asked", {"sessionId": tab.session})["asked"]:
     result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
+  if not reported and (dialog := tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]):
+    result["dialog"] = dialog
   return result
 
 
@@ -428,15 +398,6 @@ def _secret_focused(tab: Tab) -> bool:
   finally:
     tab.call("Runtime.releaseObject", {"objectId": handle})
   return any(r.get("shadowRootType") == "closed" for r in node.get("shadowRoots", []))
-
-
-def _dialog_noted(tab: Tab, result: dict, reported: bool) -> dict:
-  """Without a change report, still say when the action left a dialog open."""
-  if not reported:
-    dialog = tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
-    if dialog:
-      result["dialog"] = dialog
-  return result
 
 
 def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0) -> str | None:
@@ -466,18 +427,16 @@ def wait_loaded(tab: Tab, mark: int, started: bool = True, timeout: float = 20.0
 
 def fresh(tab: Tab, **opts) -> dict:
   """The tab's controls as shown to the agent."""
-  listing = tab.js(f"window.__omarchy.list({json.dumps(opts)})")
-  _seen(tab)
-  return listing
+  return tab.js(f"window.__omarchy.list({json.dumps(opts)})")
 
 
 def _target(tab: Tab, control: str, role: str | None) -> int:
   """The number of the control meant by a number or a name."""
   if control.isascii() and control.isdigit() and role is None:
-    n = int(control)
-    if tab.js(f"window.__omarchy.describe({n})") is None:
-      raise NotFound(f"Control {n} is no longer on the page: list the controls again")
-    return n
+    # Checked before the change report lists the page, which would number a control the agent has not seen.
+    if tab.js(f"window.__omarchy.describe({int(control)})") is None:
+      raise NotFound(f"Control {control} is not on the page: list the controls again")
+    return int(control)
   found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 100000, 'shown': False})})")["controls"]
   wanted = control.casefold()
   # By name only: --find also matches values, and a field holding the words is not the control named so.
@@ -504,28 +463,34 @@ def _aim(tab: Tab, n: int, scroll: bool = True) -> dict:
   return aim
 
 
-def _click(tab: Tab, n: int) -> dict:
-  aim = _aim(tab, n)
-  # Looked at again once the page has answered the scroll, so a banner it slides in is seen, not clicked.
+def _ready(tab: Tab, n: int) -> tuple:
+  """Scroll the control into view and look at it again once the page has answered, so a banner the scroll slides
+  in is seen: what it reads then, and why it cannot be acted on, if it cannot."""
+  _aim(tab, n)
   try:
     tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)  # not a frame: a hidden window draws none
   except ComputerError:
     pass
   aim = _aim(tab, n, scroll=False)
-  what = aim.get("control") or {}
-  label = f'{what.get("role", "control")} {_q(what.get("name", ""))}'
+  what = aim["control"]
+  label = f'{what["role"]} {_q(what["name"])}'
   if "disabled" in what.get("states", []):
     raise ComputerError(f"{label} is disabled")
-  if aim.get("hidden") or aim.get("offscreen"):
-    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
-  if aim.get("unpressable"):
-    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
   if what.get("role") == "file":
     raise ComputerError(f"{label} uploads a file, which is the person's to choose: ask them")
   if aim.get("covered"):
     over = aim["covered"]
     raise ComputerError(f'{label} is covered by {over.get("role", "something")} {_q(over.get("name", ""))}: '
                         "deal with that first, such as a cookie banner or a dialog", covering=over)
+  return aim, what, label
+
+
+def _click(tab: Tab, n: int) -> dict:
+  aim, what, label = _ready(tab, n)
+  if aim.get("hidden") or aim.get("offscreen"):
+    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
+  if aim.get("unpressable"):
+    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
   # No move first: a hidden window draws no frames, and a move waits for one.
   try:
     for kind in ("mousePressed", "mouseReleased"):
@@ -535,45 +500,17 @@ def _click(tab: Tab, n: int) -> dict:
   return what
 
 
-def press(tab: Tab, control: str, role: str | None, text: str | None, enter: bool, report: bool) -> dict:
-  n = _target(tab, control, role)
-  _aim(tab, n, scroll=False)  # a control that reads differently from its listing is refused before anything
-  watch = Watch(tab) if report else None
-  if text is None:
-    result = {"pressed": _click(tab, n)}
-  else:
-    result = fill(tab, n, text, enter)
-  if watch:
-    result["changes"] = watch.report()
-  return result
-
-
 def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
-  _aim(tab, n)
-  try:
-    tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)
-  except ComputerError:
-    pass
-  aim = _aim(tab, n, scroll=False)  # as it reads once in view: scrolling it there can change it
-  what = aim["control"]
-  label = f'{what["role"]} {_q(what["name"])}'
-  if aim.get("covered"):
-    over = aim["covered"]
-    raise ComputerError(f'{label} is covered by {over.get("role", "something")} {_q(over.get("name", ""))}: '
-                        "deal with that first, such as a cookie banner or a dialog", covering=over)
-  if what.get("role") == "file":
-    raise ComputerError(f"{label} uploads a file, which is the person's to choose: ask them")
+  _, what, label = _ready(tab, n)
   if "secret" in what.get("states", []):
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
-  if "disabled" in what.get("states", []):
-    raise ComputerError(f"{label} is disabled")
   try:
     chosen = tab.js(f"window.__omarchy.choose({n}, {json.dumps(text)})", acts=True)
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the option was chosen"}
   if chosen is not None:
-    if "options" in chosen:
-      raise NotFound(f"{label} has no option {_q(text)}", candidates=[{"option": o} for o in chosen["options"]])
+    if isinstance(chosen, dict):
+      raise NotFound(f"{label} has no one option {_q(text)}: name it as listed", candidates=[{"option": o} for o in chosen["options"]])
     return {"filled": tab.js(f"window.__omarchy.describe({n})")}
   if "editable" not in what.get("states", []):
     raise ComputerError(f"{label} is not a field that takes text: press it instead")
@@ -644,7 +581,7 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--jpeg", action="store_true")
     p.add_argument("--out")
   elif verb in ("tab", "close"):
-    p.add_argument("number", type=_bounded(1, 1000), nargs="?" if verb == "close" else None)
+    p.add_argument("number", type=_bounded(1, 1 << 31), nargs="?" if verb == "close" else None)
   elif verb == "dialog":
     p.add_argument("answer", choices=["accept", "dismiss"])
     p.add_argument("--text", help="what to answer a prompt with")
@@ -666,11 +603,7 @@ def run(verb: str, argv: list):
   if verb == "open":
     url = _url(a.url)
   with _one_command():
-    FOLLOWED.clear()
-    result, as_json = _run(verb, a, url if verb == "open" else None)
-    if FOLLOWED and isinstance(result, dict) and "followed" not in result:
-      result["followed"] = {"title": FOLLOWED[-1].get("title", ""), "url": FOLLOWED[-1].get("url", "")}
-    return result, as_json
+    return _run(verb, a, url if verb == "open" else None)
 
 
 @contextlib.contextmanager
@@ -702,14 +635,14 @@ def _run(verb: str, a, url: str | None):
   report = verb in ("press", "type", "key") and not a.json and not a.no_changes
   if verb == "open":
     if not a.new_tab:
-      tab = Tab(conn)
+      tab = Tab(conn, navigating=True)
       dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
       if dialog:
         raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
                             "Answer it with omarchy browser dialog accept or dismiss", dialog=dialog)
     if a.new_tab:
-      created = conn.call("Target.createTarget", {"url": "about:blank"})["targetId"]
-      tab = Tab(conn, next(t for t in pages(conn) if t["targetId"] == created))
+      tab = Tab(conn, _new_tab(conn))
+      tab.choose()
     mark = len(conn.events)
     try:
       went = tab.input("Page.navigate", {"url": url}, timeout=30)
@@ -722,21 +655,19 @@ def _run(verb: str, a, url: str | None):
   if verb == "tabs":
     current = _state(conn.home).get("current")
     tabs = pages(conn)
-    current = current if any(t["targetId"] == current for t in tabs) else (tabs[0]["targetId"] if tabs else None)
-    return {"tabs": [{"n": i + 1, "title": t["title"], "url": t["url"], "current": t["targetId"] == current}
-                     for i, t in enumerate(tabs)]}, a.json
+    current = current or (tabs[0]["targetId"] if tabs else None)
+    return {"tabs": [{"n": t["n"], "title": t["title"], "url": t["url"], "current": t["targetId"] == current}
+                     for t in tabs]}, a.json
   if verb in ("tab", "close"):
-    tabs = pages(conn)
-    if a.number is not None and not 1 <= a.number <= len(tabs):
+    chosen = next((t for t in pages(conn) if t["n"] == a.number), None)
+    if a.number is not None and chosen is None:
       raise NotFound(f"There is no tab {a.number}: omarchy browser tabs lists them")
     if verb == "tab":
-      tab = Tab(conn, tabs[a.number - 1])
+      tab = Tab(conn, chosen)
+      tab.choose()
       tab.call("Page.bringToFront")
       return fresh(tab), a.json
-    if a.number is None:
-      current = Tab(conn)
-      _unseen_refused(current, "Say which tab to close")
-    target = tabs[a.number - 1] if a.number is not None else current.target
+    target = chosen or Tab(conn).target
     conn.call("Target.closeTarget", {"targetId": target["targetId"]})
     deadline = time.monotonic() + 5  # the browser answers before the tab is gone; tabs right after must not list it
     while any(t["targetId"] == target["targetId"] for t in conn.call("Target.getTargets", timeout=5)["targetInfos"]):
@@ -745,8 +676,7 @@ def _run(verb: str, a, url: str | None):
       conn.pump(0.05)
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)
-  if verb in ("press", "type", "key"):
-    _unseen_refused(tab)
+  before = {t["targetId"] for t in pages(conn)} if verb in ("press", "type", "key") else set()
   dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
   if verb == "dialog":
     if not dialog:
@@ -771,19 +701,21 @@ def _run(verb: str, a, url: str | None):
     return fresh(tab, all=a.all, find=a.find, role=a.role, limit=a.limit), a.json
   if verb == "read":
     return tab.js(f"window.__omarchy.text({a.limit})"), a.json
-  if verb == "press":
-    if a.enter and a.text is None:
-      raise Usage("--enter goes with --text")
-    result = press(tab, a.control, a.role, None if a.text is None else _stdin_or(a.text), a.enter, report)
-    return _dialog_noted(tab, _file_noted(tab, _followed(tab, result)), report), a.json
-  if verb in ("type", "key"):
-    text = _stdin_or(a.text) if verb == "type" else None
-    if verb == "type" and not text:
-      raise Usage("Nothing to type")
-    if verb == "type" and _secret_focused(tab):
-      raise ComputerError(SECRET_FOCUS)
+  if verb in ("press", "type", "key"):
+    if verb == "press":
+      if a.enter and a.text is None:
+        raise Usage("--enter goes with --text")
+      n, text = _target(tab, a.control, a.role), None if a.text is None else _stdin_or(a.text)
+    elif verb == "type":
+      text = _stdin_or(a.text)
+      if not text:
+        raise Usage("Nothing to type")
+      if _secret_focused(tab):
+        raise ComputerError(SECRET_FOCUS)
     watch = Watch(tab) if report else None
-    if verb == "type":
+    if verb == "press":
+      result = {"pressed": _click(tab, n)} if text is None else fill(tab, n, text, a.enter)
+    elif verb == "type":
       try:
         tab.input("Input.insertText", {"text": text})
       except Interrupted:
@@ -794,7 +726,7 @@ def _run(verb: str, a, url: str | None):
       result = {"keys": a.combos}
     if watch:
       result["changes"] = watch.report()
-    return _dialog_noted(tab, _file_noted(tab, _followed(tab, result)), report), a.json
+    return _noted(tab, result, before, report), a.json
   if verb == "scroll":
     view = tab.call("Page.getLayoutMetrics")["cssLayoutViewport"]
     tab.call("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": view["clientWidth"] / 2, "y": view["clientHeight"] / 2,
@@ -852,13 +784,14 @@ def _listing(r: dict) -> list:
 
 
 def _changes(c: dict) -> list:
+  if c.get("closed"):
+    return ["the tab closed: omarchy browser tabs lists the others, and tab <number> chooses one"]
   if "dialog" in c:
     d = c["dialog"]
     return [f"the page opened a {d.get('type', '')} dialog: {_q(d.get('message', ''))}",
             "answer it with omarchy browser dialog accept or dismiss"]
-  if c.get("navigated") or c.get("new_tab"):
-    head = "opened a new tab, now current:" if c.get("new_tab") else "now:"
-    return [head] + _listing(c) + ([c["note"]] if c.get("note") else [])
+  if c.get("navigated"):
+    return ["now:"] + _listing(c) + ([c["note"]] if c.get("note") else [])
   page = _page_line(c["page"]) if c.get("moved") else f"now {_q(c['page']['title'])}"
   if not c["new"] and not c["gone"]:
     return [f"{page}: no controls changed in view (text is not compared: omarchy browser read)"]
@@ -871,9 +804,6 @@ def _changes(c: dict) -> list:
 
 
 def render(verb: str, r: dict) -> str:
-  if r.get("followed"):
-    head = f'in the new tab the last action opened: {_q(r["followed"]["title"])} {r["followed"]["url"]}'
-    return head + "\n" + render(verb, {k: v for k, v in r.items() if k != "followed"})
   if "dialog" in r and verb in ("open", "back", "forward", "reload"):
     return "\n".join(_changes({"dialog": r["dialog"]}))
   if verb in ("open", "controls", "tab", "scroll", "back", "forward", "reload"):
@@ -908,8 +838,8 @@ def render(verb: str, r: dict) -> str:
     lines += _changes(r["changes"])
   elif r.get("dialog"):
     lines += _changes({"dialog": r["dialog"]})
-  if r.get("new_tab"):
-    lines.append(f'opened a new tab, now current: {_q(r["new_tab"]["title"])} {r["new_tab"]["url"]}')
+  for t in r.get("opened", []):
+    lines.append(f'opened tab {t["n"]}: {_q(t["title"])} {t["url"]} (omarchy browser tab {t["n"]} goes there)')
   if r.get("asked"):
     lines.append(r["asked"])
   return "\n".join(lines)

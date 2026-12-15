@@ -249,15 +249,16 @@
     choose: (n, text) => {
       const el = element(n)
       if (!el || tag(el) !== "select") return null
-      const options = [...el.options]
-      const wanted = text.toLowerCase()
-      const option = options.find(o => clean(o.text).toLowerCase() === wanted) ||
-                     options.find(o => clean(o.text).toLowerCase().includes(wanted))
-      if (!option) return { options: options.map(o => clean(o.text)).slice(0, 30) }
-      el.value = option.value
+      const all = [...el.options], options = all.filter(o => !o.matches(":disabled"))  // a disabled group's too
+      const wanted = text.toLowerCase(), said = o => clean(o.text).toLowerCase()
+      // An exact name is that option or nothing: a disabled one is not swapped for a longer name that contains it.
+      const exact = all.filter(o => said(o) === wanted)
+      const near = exact.length ? exact.filter(o => options.includes(o)) : options.filter(o => said(o).includes(wanted))
+      if (near.length !== 1) return { options: options.map(o => clean(o.text)).slice(0, 30) }
+      el.selectedIndex = near[0].index  // by index: two options can share a value
       el.dispatchEvent(new Event("input", { bubbles: true }))
       el.dispatchEvent(new Event("change", { bubbles: true }))
-      return { chosen: clean(option.text) }
+      return true
     },
 
     value: n => {

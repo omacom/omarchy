@@ -179,13 +179,12 @@ while time.time() < deadline and ["W1", "Runtime.runIfWaitingForDebugger"] not i
   time.sleep(0.05)
 assert ["W1", "Runtime.runIfWaitingForDebugger"] in [[s, m] for s, m, _ in two.call("Echo", {})["log"]]
 
-# A tab a page opens is told once to whoever asks about the page that opened it.
+# A tab a page opens is attached and held like any other.
 one.call("Open", {})
 deadline = time.time() + 5
 while time.time() < deadline and "A3" not in [s for s, m, _ in two.call("Echo", {})["log"]]:
   time.sleep(0.05)
-assert one.call("omarchy.opened", {})["opened"] == ["T3"]
-assert one.call("omarchy.opened", {})["opened"] == []
+assert ["A3", "Runtime.runIfWaitingForDebugger"] in [[s, m] for s, m, _ in two.call("Echo", {})["log"]]
 assert one.call("omarchy.session", {"targetId": "T2"})["sessionId"] == "A2"
 # A dialog the page opened is remembered for whoever asks next.
 deadline = time.time() + 5
@@ -258,7 +257,7 @@ if [[ -z $chromium ]]; then
 fi
 
 PYTHONPATH="$ROOT/default/computer" CHROMIUM="$chromium" python3 - <<'PY'
-import base64, json, os, subprocess, sys, time
+import base64, json, os, pathlib, subprocess, sys, time
 from omarchy_computer import browser, browserd
 from omarchy_computer.errors import ComputerError, NotFound
 
@@ -418,56 +417,40 @@ try:
   raise AssertionError("a field that turns secret on focus should not be filled")
 except ComputerError as e:
   assert "never typed" in str(e), str(e)
-# A tab the action opens is followed with --json too.
+# A tab the action opens is reported, never made current: tab chooses it.
+shop = next(t["n"] for t in run("tabs")["tabs"] if t["current"])
 went = browser.run("press", ["Elsewhere", "--json"])[0]
-assert went.get("new_tab", {}).get("url") == "about:blank", went
-assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank"
-try:
-  run("close")
-  raise AssertionError("a tab followed without being shown is not closed without naming it")
-except ComputerError as e:
-  assert "Say which tab" in str(e), str(e)
-run("close", str([t["n"] for t in run("tabs")["tabs"] if t["current"]][0]))
-assert [t for t in run("tabs")["tabs"] if t["current"]][0]["title"] == "Shop"
-# One opened after the command returned is followed by the next, which will not act on a number from before.
+assert [t["url"] for t in went.get("opened", [])] == ["about:blank"], went
+assert next(t for t in run("tabs")["tabs"] if t["current"])["n"] == shop
+opened = went["opened"][0]["n"]
+# Nor does one opened after the command returned.
 browser.run("press", ["Later elsewhere", "--json"])
 time.sleep(1.2)
-for attempt in (1, 2):  # and stays refused, however often it is tried, until the tab has been listed
-  try:
-    run("press", "1")
-    raise AssertionError(f"a press after a late new tab should be refused until it is listed (try {attempt})")
-  except ComputerError as e:
-    assert "not looked at" in str(e), str(e)
-assert run("read")["url"] == "about:blank#late"
+assert run("read")["title"] == "Shop"
+late = next(t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late")
+# A closed tab's number is never reused, so one remembered from before means no other tab.
+run("close", str(opened))
 try:
-  run("key", "x")
-  raise AssertionError("reading a tab is not listing its controls")
-except ComputerError as e:
-  assert "not looked at" in str(e), str(e)
-# Listing another tab does not count for this one, however it comes to be current again.
-late = [t["n"] for t in run("tabs")["tabs"] if t["current"]][0]
-run("tab", "1")
-state_file = browser.browserd.home() / "tabs.json"
-state = json.loads(state_file.read_text())
-state["current"] = state["order"][late - 1]
-state_file.write_text(json.dumps(state))
-try:
-  run("type", "x")
-  raise AssertionError("a tab never listed should stay refused after another tab is listed")
-except ComputerError as e:
-  assert "not looked at" in str(e), str(e)
-assert run("controls")["url"] == "about:blank#late"
-assert [t for t in run("tabs")["tabs"] if t["current"]][0]["url"] == "about:blank#late"
+  run("close", str(opened))
+  raise AssertionError("a closed tab's number should name no tab")
+except NotFound:
+  pass
+assert next(t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late") == late
+# When the current tab closes, no other becomes current: its numbers would mean another tab's controls.
+run("tab", str(late))
 run("close")
+try:
+  run("press", "1")
+  raise AssertionError("after the current tab closed, a press should be refused")
+except ComputerError as e:
+  assert "current tab has closed" in str(e), str(e)
+# open then takes a tab of its own, leaving the others' pages as they are.
+count = len(run("tabs")["tabs"])
+run("open", "data:text/html,<title>Fresh</title>")
+assert len(run("tabs")["tabs"]) == count + 1 and run("read")["title"] == "Fresh"
+run("close")
+run("tab", str(shop))
 assert run("controls")["title"] == "Shop"
-# Choosing a tab sets aside a tab the page opened meanwhile, so the next command stays where the agent chose.
-browser.run("press", ["Later elsewhere", "--json"])
-time.sleep(1.2)
-run("tab", "1")
-assert run("read")["title"] == "Shop", "the late tab should not take over after the agent chose a tab"
-late = [t["n"] for t in run("tabs")["tabs"] if t["url"] == "about:blank#late"]
-assert late, "the late tab stays open, only set aside"
-run("close", str(late[0]))
 
 # A name matches control names, never a field's value.
 try:
@@ -497,6 +480,7 @@ run("dialog", "dismiss")
 hard = """<title>Hard</title>
 <label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option selected>02</option></select></label>
 <label>Plan <select onchange="confirm('Switch plans?')"><option>Basic</option><option>Pro</option></select></label>
+<label>Shipping <select><option value="std">Standard</option><option value="std">Express</option><option disabled>Overnight</option><option>Overnight Plus</option><optgroup label="Freight" disabled><option>Pallet</option></optgroup></select></label>
 <div role="textbox" tabindex="0" aria-label="PIN code" style="width: 80px; height: 20px; border: 1px solid"></div>
 <label>Number <input id="cardNumber"></label>
 <label><input type="checkbox"> Subscribe</label>
@@ -507,6 +491,8 @@ hard = """<title>Hard</title>
 <a href="#checked-out" onclick="document.title = 'checked out'"><button>Checkout</button></a>
 <div role="button" tabindex="0" aria-label="Save card" style="display: inline-block; padding: 2px"><button onclick="document.title = 'deleted'">Delete card</button></div>
 <button onclick="addPlan()">Add plan</button>
+<button onclick="document.body.append(Object.assign(document.createElement('button'), {textContent: 'Unseen'}))">Add one</button>
+<button onclick="window.open('').document.write('<title>Popup</title><button onclick=window.close()>Done</button>')">Sign in</button>
 <script>
 document.getElementById('wrap').attachShadow({mode: 'open'}).innerHTML = '<span id="l">Security code</span><input aria-labelledby="l">'
 function addPlan() {
@@ -534,6 +520,29 @@ started = time.monotonic()
 result = run("press", "Plan", "--text", "Pro")
 assert time.monotonic() - started < 5 and "dialog" in result.get("note", ""), (time.monotonic() - started, result)
 run("dialog", "dismiss")
+# An option is chosen as itself, though another shares its value, and a disabled one is not chosen.
+run("press", "Shipping", "--text", "Express")
+assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
+for unavailable in ("Overnight", "Pallet"):  # nor one in a disabled group, nor a longer name for a disabled one
+  try:
+    run("press", "Shipping", "--text", unavailable)
+    raise AssertionError(f"{unavailable} should not be chosen")
+  except NotFound:
+    pass
+assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
+# An action that closes its own tab says so, as a sign-in popup does when it is done.
+popup = run("press", "Sign in")["opened"][0]["n"]
+run("tab", str(popup))
+assert run("press", "Done")["changes"] == {"closed": True}
+run("tab", str(next(t["n"] for t in run("tabs")["tabs"] if t["title"] == "Hard")))
+# A number names a control the agent was shown: one the page added since is refused, though the report lists it.
+added = max(c["n"] for c in run("controls", "--all")["controls"]) + 1
+run("press", "Add one", "--no-changes")
+try:
+  run("press", str(added))
+  raise AssertionError("a number the agent was never shown should be refused")
+except NotFound:
+  pass
 for name, text in (("Expiry month", "02"), ("Number", "4111"), ("Security code", "123")):
   try:
     run("press", name, "--text", text)
@@ -573,6 +582,13 @@ run("dialog", "accept")
 
 shot = run("screenshot")
 assert shot["width"] > 0 and os.path.exists(shot["path"])
+# A page can neither use the person's clipboard nor ask for a file but through a file field.
+probe = pathlib.Path(os.environ["XDG_STATE_HOME"]) / "probe.html"
+probe.write_text("<title>probe</title><script>navigator.permissions.query({name: 'clipboard-write'}).then(p => "
+                 "document.title = [typeof showOpenFilePicker, typeof showSaveFilePicker, p.state].join(' '))</script>")
+run("open", probe.as_uri())
+time.sleep(0.3)
+assert run("read")["title"] == "undefined undefined denied", run("read")["title"]
 run("quit")
 PY
 

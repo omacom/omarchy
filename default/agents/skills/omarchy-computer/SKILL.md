@@ -36,26 +36,6 @@ The person can bring your workspace up with Super + U to watch or help, and put 
 
 A Chromium launched on your workspace gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden: for web pages, use `omarchy browser`. A hidden window's screenshot is the last frame it drew while on screen. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A launcher that hands over to a differently named program, such as libreoffice to soffice.bin, cannot be told: if a launch opens on the person's screen, say so and leave the window to them.
 
-## Your workspace, or the person's screen
-
-You work on a workspace of your own, out of the person's sight, so you never wrestle them for the keyboard or the pointer. Start the apps you need there and work them:
-
-```bash
-omarchy computer launch omawrite                      # starts it on your workspace and prints its window
-omarchy computer controls                             # a command without --window works on your window there
-omarchy computer press 1 --text "Draft"
-omarchy computer key ctrl+s                           # keys go to that window; the person keeps their focus
-omarchy computer ask "Please sign in to the site" --wait
-```
-
-Without `--window`, a command works on the window on your workspace, or the one you last listed when there are several. You can list, read and screenshot the person's windows too, but `press`, `key` and `type` act only on yours, and the pointer is never moved. Nothing there is clicked, even while the person has your workspace up, so prefer apps that publish their controls.
-
-When the person asks you to work on what they see, in an app they have open, pass `--foreground` to every command: it drives the windows on their screen with their keyboard and pointer, as described below, and `launch --foreground` opens an app there. Never take over to get around a refusal on your own workspace.
-
-The person can bring your workspace up with Super + U to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
-
-A Chromium launched on your workspace gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden. A hidden window's screenshot is the last frame it drew while on screen. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A launcher that hands over to a differently named program, such as libreoffice to soffice.bin, cannot be told: if a launch opens on the person's screen, say so and leave the window to them.
-
 ## Work from names, not pixels
 
 1. **Find the window.** `omarchy computer windows` prints a line per monitor and window: address, class, title, size, place, workspace, and flags such as `[focused]`. Every `--window` takes an address or part of a class or title; when that matches more than one window it exits 3 with the candidates, and their addresses tell them apart.

@@ -52,8 +52,9 @@ def binary() -> str:
 
 def command(program: str, d: Path) -> list:
   """The browser's command line, with its DevTools pipe on fds 3 and 4 opened from the FIFOs in d."""
+  # Without the File System Access pickers, a page asks for a file through a file field, whose chooser is held.
   args = [program, "--remote-debugging-pipe", f"--user-data-dir={profile()}", f"--class={CLASS}",
-          *workspace.CHROMIUM_FLAGS, "about:blank"]
+          "--disable-blink-features=FileSystemAccessLocal", *workspace.CHROMIUM_FLAGS, "about:blank"]
   return ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), *args]
 
 
@@ -107,7 +108,6 @@ class Relay:
     self.ready = set()      # sessions whose page reports to us and holds its file choosers
     self.asked = set()      # sessions whose page asked for a file since a command last looked
     self.looking = set()    # monitors showing the agent's workspace: file choosers are the person's then
-    self.opened = []        # tabs pages opened that no command has looked at yet, oldest first
     self.events = b""
     self.next_id = 0
     self.buffer = b""
@@ -185,11 +185,6 @@ class Relay:
         self.attaching[target] = [(client, their_id)]
         self.call(None, None, "Target.attachToTarget", {"targetId": target, "flatten": True})
       return
-    if method == "omarchy.opened":
-      # Whichever tab opened them, even one closed since: the tabs still open, and then forgotten.
-      found, self.opened = [t for t in self.opened if t in self.sessions], []
-      self.answer(client, {"id": their_id, "result": {"opened": found}})
-      return
     if method == "omarchy.asked":
       session = params.get("sessionId")
       self.answer(client, {"id": their_id, "result": {"asked": session in self.asked}})
@@ -229,10 +224,7 @@ class Relay:
       return
     method, params = message.get("method"), message.get("params") or {}
     if method == "Target.attachedToTarget" and params.get("targetInfo", {}).get("type") == "page":
-      info = params["targetInfo"]
-      if info.get("openerId"):
-        self.opened.append(info["targetId"])
-      self.attached(info["targetId"], params["sessionId"], params.get("waitingForDebugger"))
+      self.attached(params["targetInfo"]["targetId"], params["sessionId"], params.get("waitingForDebugger"))
     elif method == "Target.attachedToTarget" and params.get("waitingForDebugger"):
       self.call(None, None, "Runtime.runIfWaitingForDebugger", {}, params["sessionId"])  # nothing else is left paused
     elif method == "Target.detachedFromTarget":
@@ -288,6 +280,9 @@ class Relay:
     # Downloads go straight to the Downloads folder, so no save dialog opens on the person's screen.
     downloads = Path(os.environ.get("XDG_DOWNLOAD_DIR") or Path.home() / "Downloads")
     self.call(None, None, "Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
+    # The clipboard is the person's: no page reads it, or writes it on the strength of a press the agent made.
+    for name in ("clipboard-read", "clipboard-write"):
+      self.call(None, None, "Browser.setPermission", {"permission": {"name": name}, "setting": "denied"})
     while not self.gone:
       ready = self.sel.select(timeout=1)
       # Not answering at all: a first start on a fresh machine takes over ten seconds, so this allows a minute.
@@ -439,7 +434,7 @@ def serve(timeout: float = 30.0) -> None:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
   except BlockingIOError:
     return  # another one already serves this user's browser
-  for name in ("in", "out", "socket"):
+  for name in ("in", "out", "socket", "tabs.json"):  # tab numbers start again with the browser
     (d / name).unlink(missing_ok=True)
   os.mkfifo(d / "in", 0o600)
   os.mkfifo(d / "out", 0o600)
