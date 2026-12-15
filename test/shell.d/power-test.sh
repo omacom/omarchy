@@ -257,6 +257,9 @@ assertEqual(panel.batteryIcon(), chargingIcon, 'charging with a stale daemon fla
 for (const state of [states.Unknown, states.PendingCharge, states.PendingDischarge]) {
   assertDeepEqual(display(state, true), draining, 'state ' + state + ' falls back to onBattery throughout the panel')
 }
+for (const state of [states.Unknown, states.PendingDischarge]) {
+  assertDeepEqual(display(state, false), charging, 'state ' + state + ' keeps the charging presentation on external power')
+}
 assertDeepEqual(display(states.FullyCharged, false, { percentage: 1 }), {
   charging: false, discharging: false, hero: strings['power.fullyCharged'].toUpperCase(),
   timeLabel: strings['power.timeToFull'], timeValue: '-', rateLabel: strings['power.charging'], rateValue: '-', pulse: false

@@ -127,10 +127,7 @@ Panel {
     return Model.batteryFraction(d)
   }
 
-  readonly property bool charging: {
-    var d = UPower.displayDevice
-    return !!(d && d.isPresent && d.state === UPowerDeviceState.Charging && !root.batteryFlowIdle)
-  }
+  readonly property bool charging: root.batteryPresent && !root.discharging && !root.batteryFlowIdle
 
   readonly property color batteryFillColor: {
     return root.bar ? root.bar.foreground : Commons.Color.foreground
