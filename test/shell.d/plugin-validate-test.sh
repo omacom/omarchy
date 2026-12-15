@@ -132,6 +132,6 @@ grep -qF "symlinks are not allowed inside a plugin folder" <<<"$output" \
 pass "validate refuses a symlink inside a plugin folder"
 
 output=$(validate "$TMPDIR/symlink-root") && fail "validate refuses an internal symlink reached through a symlinked root" "$output"
-grep -qF "symlinks are not allowed inside a plugin folder" <<<"$output" \
-  || fail "validate reports internal symlink rejection through a symlinked root" "$output"
+grep -qxF "omarchy-plugin-validate: symlinks are not allowed inside a plugin folder: $TMPDIR/symlink-root/Escape.qml" <<<"$output" \
+  || fail "validate names the internal symlink reached through a symlinked root" "$output"
 pass "validate refuses an internal symlink reached through a symlinked root"
