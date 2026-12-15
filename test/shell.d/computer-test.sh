@@ -852,6 +852,29 @@ hypr.focus = lambda w: focused_k.append(w["address"])
 sent.clear()
 cli.run("key", ["alt+Tab", "a", "--window", "firefox", "--no-changes"])
 assert focused_k == ["0xthem"] and sent == [("focused", ["alt+Tab"], None), ("focused", ["a"], None)], (focused_k, sent)
+
+# A batch pins a window even within a multi-key step, and reports a partially run first step.
+from argparse import Namespace
+original_window = {**theirs, "pid": 77}
+focused_address = ["0xthem"]
+batch_keys = []
+def switch_window(combos, text, window, ready):
+  ready()
+  batch_keys.extend(combos)
+  focused_address[0] = "0xnew"
+  return {"keys": combos}
+
+with patch.object(hypr, "find", return_value=original_window), \
+     patch.object(hypr, "clients", return_value=[{"address": "0xthem", "pid": 77, "stableId": 12}]), \
+     patch.object(hypr, "active_address", side_effect=lambda: focused_address[0]), \
+     patch.object(keyboard, "send", side_effect=switch_window):
+  steps = cli._sequence('[["key","ctrl+n","a"]]')
+  try:
+    cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
+    raise AssertionError("a later key must not follow focus into a new window")
+  except ComputerError as error:
+    assert "Focus left" in str(error) and batch_keys == ["ctrl+n"], (error, batch_keys)
+    assert error.details["steps"] == [] and error.details["_acted_on"] == original_window
 # The look before each key is at the window focused then, not the one the keys started in.
 dialog = win("0xdialog", focused=True, **{"class": "dialog"})
 hypr.windows = lambda: [dialog] if sent else [dict(theirs), mine]
