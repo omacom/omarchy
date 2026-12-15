@@ -239,6 +239,19 @@ echo "signal time=3 sender=:1.6 -> destination=(null destination) path=/org/free
 EOF
 chmod +x "$tmp_dir/bin/loginctl" "$tmp_dir/bin/pgrep" "$tmp_dir/bin/uclampset" "$tmp_dir/bin/dbus-monitor"
 
+cat >"$tmp_dir/bin/busctl" <<'EOF'
+#!/bin/bash
+if [[ ${BUSCTL_FAIL:-0} == "0" && $* == *"ActiveProfile"* && -n ${POWERPROFILES_QUEUE:-} ]]; then
+  read -r next <"$POWERPROFILES_QUEUE" || exit 1
+  tail -n +2 "$POWERPROFILES_QUEUE" >"$POWERPROFILES_QUEUE.next"
+  mv "$POWERPROFILES_QUEUE.next" "$POWERPROFILES_QUEUE"
+  printf 's "%s"\n' "$next"
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$tmp_dir/bin/busctl"
+
 export POWERPROFILES_QUEUE="$tmp_dir/profiles" UCLAMP_LOG="$tmp_dir/uclamp"
 printf '%s\n' balanced performance power-saver >"$POWERPROFILES_QUEUE"
 # The mock monitor's stream ends, which must fail so the service restarts it
@@ -249,6 +262,13 @@ expected=$'-m 768 -a -p 4242\n-m 1024 -a -p 4242\n-m 0 -a -p 4242'
 [[ $(<"$UCLAMP_LOG") == "$expected" ]] ||
   fail "power profile floor follows the profile once listening, on profile changes and logins" "$(<"$UCLAMP_LOG")"
 pass "power profile floor follows the profile once listening, on profile changes and logins"
+
+: >"$UCLAMP_LOG"
+printf '%s\n' balanced >"$POWERPROFILES_QUEUE"
+BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-floor" apply
+[[ $(<"$UCLAMP_LOG") == "-m 768 -a -p 4242" ]] ||
+  fail "power profile floor falls back to powerprofilesctl when busctl fails" "$(<"$UCLAMP_LOG")"
+pass "power profile floor falls back to powerprofilesctl when busctl fails"
 
 # A machine without a battery gets the AC profile once and no watcher.
 mkdir -p "$tmp_dir/power_supply/AC"

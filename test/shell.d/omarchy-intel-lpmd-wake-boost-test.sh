@@ -28,6 +28,17 @@ exit 0
 SH
 chmod +x "$mock_bin/systemctl"
 
+cat >"$mock_bin/busctl" <<SH
+#!/bin/bash
+[[ \${BUSCTL_FAIL:-0} == "0" ]] || exit 1
+if [[ -n \${POWER_PROFILE-balanced} ]]; then
+  printf 's "%s"\n' "\${POWER_PROFILE-balanced}"
+else
+  exit 1
+fi
+SH
+chmod +x "$mock_bin/busctl"
+
 cat >"$mock_bin/powerprofilesctl" <<SH
 #!/bin/bash
 echo "\${POWER_PROFILE-balanced}"
@@ -88,3 +99,8 @@ run_hook "$mock_bin/intel_lpmd_control" 1 performance 1 post
 grep -qx 'ctl OFF' "$calls" && ! grep -q '^ctl AUTO$' "$calls" ||
   fail "failed systemd-run in performance profile must still keep LPMD off"
 pass "omarchy-intel-lpmd-wake-boost falls back cleanly if systemd-run fails"
+
+# Fallback to powerprofilesctl when busctl fails.
+BUSCTL_FAIL=1 run_hook "$mock_bin/intel_lpmd_control" 1 balanced 0 restore
+grep -qx 'ctl AUTO' "$calls" || fail "restore falls back to powerprofilesctl when busctl fails"
+pass "omarchy-intel-lpmd-wake-boost falls back to powerprofilesctl when busctl fails"

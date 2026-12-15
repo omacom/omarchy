@@ -13,8 +13,23 @@ systemctl is-active --quiet intel_lpmd.service 2>/dev/null || exit 0
 hook=$(readlink -f "$0")
 unit="omarchy-lpmd-wake-boost-end"
 
+active_profile() {
+  local svc path out re='^s[[:space:]]+"([^"]+)"$'
+  if command -v busctl >/dev/null 2>&1; then
+    for svc in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+      path="/${svc//./\/}"
+      out=$(busctl --timeout=1 get-property "$svc" "$path" "$svc" ActiveProfile 2>/dev/null) || continue
+      if [[ $out =~ $re ]]; then
+        printf '%s\n' "${BASH_REMATCH[1]}"
+        return 0
+      fi
+    done
+  fi
+  timeout 2 powerprofilesctl get 2>/dev/null || true
+}
+
 restore_lpmd() {
-  case $(timeout 2 powerprofilesctl get 2>/dev/null || true) in
+  case $(active_profile) in
     balanced | power-saver)
       timeout 2 "$ctl" AUTO >/dev/null 2>&1 || true
       ;;
