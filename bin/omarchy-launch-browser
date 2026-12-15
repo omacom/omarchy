@@ -7,7 +7,7 @@ default_browser=$(omarchy-cmd-default-browser)
 
 source "$OMARCHY_PATH/bin/omarchy-cmd-browser-exec"
 
-# Handing an empty command to uwsm-app surfaces as "Command not found: \"\"",
+# Handing an empty command to omarchy-launch-app surfaces as "Command not found: \"\"",
 # which fails a keybinding silently. Say what is missing and how to fix it.
 if ! desktop_exec_argv "$default_browser"; then
   echo "omarchy-launch-browser: no default browser found; set one with 'omarchy default browser <browser>'" >&2
@@ -52,14 +52,26 @@ done
 # Only a private launch needs the browser's flag, and probing a Firefox-family
 # browser's --help starts the whole binary, so ordinary launches skip it and
 # leave their arguments as they are. A Flatpak is named by its app id instead.
+has_private=false
+for argument in "$@"; do
+  if [[ $argument == "--private" ]]; then
+    has_private=true
+    break
+  fi
+done
+
 private_flag="--private"
-if [[ " $* " == *" --private "* ]]; then
+if [[ $has_private == "true" ]]; then
   if [[ -n $flatpak_app ]]; then
     case ${flatpak_app,,} in
     org.mozilla.firefox | io.gitlab.librewolf-community | app.zen_browser.zen | net.waterfox.waterfox | one.ablaze.floorp) private_flag="--private-window" ;;
     com.microsoft.edge) private_flag="--inprivate" ;;
     *) private_flag="--incognito" ;;
     esac
+  elif [[ $browser_exec =~ [Ll]adybird ]]; then
+    # Ladybird has no private window and refuses to start on a flag it doesn't
+    # know. A profile that is deleted when it closes is its nearest equivalent.
+    private_flag="--temporary-profile"
   elif "$browser_exec" --help 2>/dev/null | grep -q MOZ_LOG; then
     private_flag="--private-window"
   elif [[ $browser_exec =~ edge ]]; then
@@ -69,10 +81,19 @@ if [[ " $* " == *" --private "* ]]; then
   fi
 fi
 
-if ! omarchy-cmd-browser-handoff "${desktop_exec_argv[@]}" "${@/--private/$private_flag}"; then
+launch_args=()
+for argument in "$@"; do
+  if [[ $argument == "--private" ]]; then
+    launch_args+=("$private_flag")
+  else
+    launch_args+=("$argument")
+  fi
+done
+
+if ! omarchy-cmd-browser-handoff "${desktop_exec_argv[@]}" "${launch_args[@]}"; then
   systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
     --property=StandardOutput=null --property=StandardError=null \
-    uwsm-app -- "${desktop_exec_argv[@]}" "${@/--private/$private_flag}"
+    omarchy-launch-app -- "${desktop_exec_argv[@]}" "${launch_args[@]}"
 fi
 
 url=""
