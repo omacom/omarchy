@@ -155,8 +155,8 @@ profile_dns_info() {
   local info external
 
   external=$(connection_external "$1") || return 1
-  info=$(nmcli -g connection.type,connection.controller,ipv4.method,ipv4.ignore-auto-dns,ipv6.method,ipv6.ignore-auto-dns connection show "$1") || return 1
-  printf '%s\n%s\n' "$info" "$external"
+  info=$(nmcli --escape no -g connection.type,connection.controller,ipv4.method,ipv4.ignore-auto-dns,ipv6.method,ipv6.ignore-auto-dns,ipv4.dns,ipv6.dns connection show "$1") || return 1
+  printf '%s\n%s\n' "$external" "$info"
 }
 
 # Generated external connections describe devices owned by other software.
@@ -176,9 +176,24 @@ connection_external() {
   echo no
 }
 
+ipv6_dns_matches() {
+  [[ $1 == "${2// /,}" ]] || python3 -I - "$1" "$2" <<'PYTHON'
+import sys
+from ipaddress import IPv6Address
+
+# NetworkManager prints addresses in canonical form. Custom DNS need not use it.
+try:
+    saved = [IPv6Address(address) for address in sys.argv[1].replace(",", " ").split()]
+    selected = [IPv6Address(address) for address in sys.argv[2].split()]
+except ValueError:
+    sys.exit(1)
+sys.exit(saved != selected)
+PYTHON
+}
+
 # From <info> (profile_dns_info's output), fill profile_dns_settings with the
 # nmcli settings that pin <ipv4> <ipv6>, and set profile_dns_pinned=yes when the
-# profile already ignores automatic DNS on every family it can carry. Returns 1
+# profile already uses the selected servers on every family it can carry. Returns 1
 # when the profile takes no DNS of its own: not an uplink type, a bridge, bond
 # or team port (its controller carries its IP settings), a hotspot (ipv4.method
 # shared hands clients the host's resolver; the uplink is another profile), or
@@ -193,23 +208,26 @@ read_profile_dns_settings() {
   profile_dns_pinned=yes
 
   mapfile -t fields <<<"$info"
-  networkmanager_dns_connection "${fields[0]:-}" || return 1
-  [[ -z ${fields[1]:-} ]] || return 1
-  [[ ${fields[6]:-no} != "yes" ]] || return 1
-  [[ ${fields[2]:-} != "shared" ]] || return 1
+  [[ ${fields[0]} == "no" ]] || return 1
+  networkmanager_dns_connection "${fields[1]:-}" || return 1
+  [[ -z ${fields[2]:-} ]] || return 1
+  [[ ${fields[3]:-} != "shared" ]] || return 1
 
-  case "${fields[2]:-}" in
+  case "${fields[3]:-}" in
     link-local|disabled) ;;
     *)
       profile_dns_settings+=(ipv4.ignore-auto-dns yes ipv4.dns "$ipv4_dns")
-      [[ ${fields[3]:-} == "yes" ]] || profile_dns_pinned=no
+      [[ ${fields[4]:-} == "yes" && ${fields[7]:-} == "${ipv4_dns// /,}" ]] || profile_dns_pinned=no
       ;;
   esac
-  case "${fields[4]:-}" in
+  case "${fields[5]:-}" in
     link-local|ignore|disabled) ;;
     *)
       profile_dns_settings+=(ipv6.ignore-auto-dns yes ipv6.dns "$ipv6_dns")
-      [[ ${fields[5]:-} == "yes" ]] || profile_dns_pinned=no
+      if [[ $profile_dns_pinned == "yes" ]] &&
+        { [[ ${fields[6]:-} != "yes" ]] || ! ipv6_dns_matches "${fields[8]:-}" "$ipv6_dns"; }; then
+        profile_dns_pinned=no
+      fi
       ;;
   esac
   (( ${#profile_dns_settings[@]} > 0 ))
