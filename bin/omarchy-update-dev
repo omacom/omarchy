@@ -44,7 +44,14 @@ if git -C "$OMARCHY_PATH" remote get-url upstream >/dev/null 2>&1; then
   fi
 
   echo "Merging $upstream_ref into the local Omarchy branch (local changes win conflicts)."
-  git -C "$OMARCHY_PATH" merge --no-edit -X ours "$upstream_ref"
+  if ! git -C "$OMARCHY_PATH" merge --no-edit -X ours "$upstream_ref"; then
+    # -X ours does not resolve modify/delete conflicts, and runtime commands
+    # use this checkout: undo the failed merge so the checkout and its index
+    # are exactly as they were, then stop the update before system mutation.
+    git -C "$OMARCHY_PATH" merge --abort >/dev/null 2>&1 || true
+    echo "Error: merging $upstream_ref failed; the checkout was left unchanged." >&2
+    exit 1
+  fi
 else
   # Installed upstream checkouts have no fork remote: keep their fast-forward
   # update path, which requires a configured tracking branch. A filtered fetch
