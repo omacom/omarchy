@@ -98,6 +98,7 @@ The installer detects Mac hardware and applies the needed fixes automatically:
 - Broadcom Wi-Fi drivers and firmware.
 - The FaceTime HD camera driver on machines with a Broadcom 1570. Its firmware is downloaded from Apple once the Mac is online, since the installer works offline.
 - The SPI keyboard driver on the MacBook models that need it, and an NVMe suspend fix for those same models.
+- On the 15-inch 2017 MacBook Pro (`MacBookPro14,3`), the AMD GPU stays powered off while Intel drives the built-in panel; external monitors need the AMD GPU, which an NVRAM reset (`Cmd+Option+P+R` at power-on) restores.
 
 ### Which Intel Macs work, and how well
 
