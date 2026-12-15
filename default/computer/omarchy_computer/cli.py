@@ -1,4 +1,4 @@
-"""The `omarchy computer <verb>` commands: short lines on stdout (JSON with --json), a reason on stderr,
+"""The `omarchy agent computer <verb>` commands: short lines on stdout (JSON with --json), a reason on stderr,
 and an exit status.
 
 Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one thing) matched.
@@ -48,7 +48,7 @@ IN_FOREGROUND = ("screenshot", "controls", "press", "read", "click", "move", "sc
 
 
 def _parser(verb: str) -> Parser:
-  p = Parser(prog=f"omarchy computer {verb}")
+  p = Parser(prog=f"omarchy agent computer {verb}")
   window_help = ("a window address, or part of its class or title (default: your window on the agent's "
                  "workspace, or with --foreground the focused one)")
   if verb == "windows":
@@ -208,6 +208,9 @@ def _act(verb: str, a):
       if a11y.chromium(window):
         raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
                             "Chromium does not take keys: press its controls, or ask the person to show the workspace")
+    if not window["focused"]:
+      from . import a11y
+      a11y.focus_for_keys(window, typing=bool(text))
     result = keyboard.send_to(window, combos, text)
   else:
     result = keyboard.send(combos, text, window)
@@ -216,7 +219,7 @@ def _act(verb: str, a):
 
 def main(argv: list) -> int:
   if not argv:
-    print("Usage: omarchy computer <verb> [args]", file=sys.stderr)
+    print("Usage: omarchy agent computer <verb> [args]", file=sys.stderr)
     return 2
   verb, rest = argv[0], argv[1:]
   # A region at negative coordinates starts with "-", which argparse would take for a flag.
@@ -245,6 +248,6 @@ def main(argv: list) -> int:
   except KeyboardInterrupt:
     return 130
   except Exception as e:  # still a reason on stderr and status 1, never a traceback
-    print(f"omarchy computer {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
+    print(f"omarchy agent computer {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 1
   return 0

@@ -2015,9 +2015,13 @@ finally:
   os.chdir(old_cwd)
   os.environ["PATH"] = old_path
 
+i18n_root = Path(os.environ["OMARCHY_PATH"]) / "default/i18n"
+da_unavailable = json.loads((i18n_root / "da/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
+en_unavailable = json.loads((i18n_root / "en/cli.json").read_text(encoding="utf-8"))["voice.agentUnavailable"].replace("%1", "claude")
+assert da_unavailable != en_unavailable
 with patch.object(DefaultAgentBrain, "_build_command", return_value=["/usr/bin/false"]):
   agent = DefaultAgentBrain("claude", allow_desktop_actions=False)
-  assert "".join(agent.stream_reply("Hvad er klokken?", [], language="da")) == "claude kunne desværre ikke svare lige nu."
+  assert "".join(agent.stream_reply("Hvad er klokken?", [], language="da")) == da_unavailable
 
 # --- Regression: DefaultAgentBrain never runs agents it has no voice wiring for (e.g. pi) ---
 pi_bin = tmp / "pi-bin"
