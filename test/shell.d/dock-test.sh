@@ -361,23 +361,30 @@ cat >"$mock_bin/hyprctl" <<STUB
 case "\$1" in
   clients) printf '[{"address":"0xabc","workspace":{"id":3}}]\n' ;;
   activewindow) printf '{"address":"0xdef","workspace":{"id":5}}\n' ;;
-  dispatch|eval) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+  eval) printf 'eval %s\n' "\$2" | paste -sd ' ' >>"$TMPDIR/hyprctl.log" ;;
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
 minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
+
+focuses_workspace_last() {
+  local workspace=$1
+  [[ $(tail -1 "$TMPDIR/hyprctl.log") == "eval "*"hl.dsp.focus({ workspace = \"$workspace\" })"* ]]
+}
 
 minimize 0xabc
 grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-3", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize remembers the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize moves the window to the dock's hidden workspace" "$(cat "$TMPDIR/hyprctl.log")"
-grep -qF 'hl.dsp.focus({ workspace = "3" })' "$TMPDIR/hyprctl.log" ||
+focuses_workspace_last 3 ||
   fail "minimize focuses the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 : >"$TMPDIR/hyprctl.log"
 minimize
 grep -qF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-5", window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
-  grep -qF 'address:0xdef' "$TMPDIR/hyprctl.log" && grep -qF 'hl.dsp.focus({ workspace = "5" })' "$TMPDIR/hyprctl.log" ||
+  grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
+  focuses_workspace_last 5 ||
   fail "minimize takes the active window when given none" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize sends a window to the dock and keeps focus on its workspace"
 
