@@ -26,6 +26,8 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
   udevadm control --reload-rules 2>/dev/null || true
 
   if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
+    # XRING may have registered the touchscreen and stylus before the hwdb was installed.
+    udevadm trigger --action=change --subsystem-match=input --sysname-match='event*' --settle || true
     systemctl start --no-block "${yingtian_units[@]}" || true
   fi
 fi

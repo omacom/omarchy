@@ -181,6 +181,36 @@ pass "Yingtian rotation recovers a late or replaced hall sensor"
 test_tmp=$(mktemp -d)
 trap 'rm -rf -- "$test_tmp"' EXIT
 
+(
+  export OMARCHY_PATH="$test_tmp"
+  export OMARCHY_IMAGE_DEFERRED_HARDWARE=1
+  mkdir -p "$OMARCHY_PATH/default/android/xiaomi-yingtian"
+  omarchy-hw-aarch64-android() { return 0; }
+  omarchy-hw-match-device-tree() { return 0; }
+  systemd-hwdb() { touch "$test_tmp/hwdb-updated"; }
+  udevadm() {
+    case $1 in
+      control)
+        [[ -f $test_tmp/hwdb-updated ]] && touch "$test_tmp/rules-reloaded"
+        ;;
+      trigger)
+        [[ -f $test_tmp/rules-reloaded && $* == *--action=change* && $* == *--settle* ]] &&
+          touch "$test_tmp/input-refreshed"
+        ;;
+    esac
+  }
+  systemctl() {
+    if [[ $1 == "start" ]]; then
+      [[ -f $test_tmp/input-refreshed ]] || fail "Yingtian services started before existing input devices were refreshed"
+      touch "$test_tmp/yingtian-started"
+    fi
+  }
+
+  source "$ROOT/install/hardware/android/xiaomi-yingtian.sh"
+  [[ -f $test_tmp/yingtian-started ]] || fail "Yingtian services did not start during deferred hardware setup"
+)
+pass "Yingtian first boot refreshes existing input devices before starting its services"
+
 importer="$test_tmp/import-vendor.sh"
 mkdir -p "$test_tmp/block/other"
 printf '%s\n' PARTNAME=other >"$test_tmp/block/other/uevent"
