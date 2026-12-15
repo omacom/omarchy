@@ -111,7 +111,7 @@ Turkish|trq
 Ukrainian|ua'
 
 OMARCHY_USERNAME_PATTERN='^[a-z_][a-z0-9_-]*[$]?$'
-OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm)$'
+OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm|docker|locate)$'
 OMARCHY_HOSTNAME_PATTERN='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
 OMARCHY_HOSTNAME_DEFAULT='omarchy'
 
@@ -120,11 +120,13 @@ OMARCHY_HOSTNAME_DEFAULT='omarchy'
 # a real getent passwd check because that machine already has users.
 omarchy_username_taken() { return 1; }
 
-# useradd -m -U (Arch default) refuses to create a login whose name matches an
-# existing group. The reserved-name regex catches some of those (root, lp), but
-# not ordinary base groups like audio/docker/wheel — reject those here so the
-# installer does not abort later inside useradd. Live and target share the same
-# Arch base groups, so getent group on the ISO is a fair preview of the target.
+# useradd refuses to create a login whose name matches an existing group
+# (Arch's login.defs sets USERGROUPS_ENAB yes). The reserved-name regex catches
+# some of those (root, lp), but not ordinary base groups like audio/wheel, so
+# reject those here before the install fails later inside useradd. On first boot
+# getent group reads the machine useradd runs on. In the ISO configurator it
+# reads the live ISO, which lacks groups the target's root image already has,
+# such as docker and locate; those two are in the reserved-name regex above.
 omarchy_username_conflicts_group() { getent group "$1" >/dev/null 2>&1; }
 
 # `x=$(gum ...) && status=0 || status=$?` rather than a bare assignment followed
