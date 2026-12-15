@@ -572,12 +572,15 @@ def controls(window: str | None = None, limit: int = 150, find: str | None = Non
       raise NotFound("The search did not identify one control to scroll to: narrow --find or add --role")
     if matches:
       path, trail, element = matches[0]
-      if not _on_screen(target, element):
-        node, current_trail = target.resolve(path)
-        if (node is None or tuple(current_trail) != trail or _label(node) != element["name"]
-            or _safe(node.get_role_name) != element["role"]):
-          raise NotFound("The matching control changed before it could be scrolled to: find it again")
-        Atspi = atspi()
+      node, current_trail = target.resolve(path)
+      if (node is None or tuple(current_trail) != trail or _label(node) != element["name"]
+          or _safe(node.get_role_name) != element["role"]):
+        raise NotFound("The matching control changed before it could be scrolled to: find it again")
+      Atspi = atspi()
+      states = _safe(node.get_state_set)
+      if states is None:
+        raise ComputerError("The app no longer reports whether the matching control is showing")
+      if not states.contains(Atspi.StateType.SHOWING) or not _on_screen(target, element):
         if "Component" not in _interfaces(node) or not _safe(lambda: Atspi.Component.scroll_to(node, Atspi.ScrollType.ANYWHERE), False):
           raise ComputerError("This app does not let accessibility scroll to that control")
         target = Target(hypr.find(target.window["address"]))
