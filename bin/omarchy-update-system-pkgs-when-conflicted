@@ -114,7 +114,12 @@ if grep -q 'could not satisfy dependencies' "$errors"; then
 
   # Not --asdeps on the upgrade itself: that marks every package it touches as
   # a dependency, and the orphan cleanup would then remove explicit installs.
-  sudo pacman -D --asdeps "${split_out[@]}" >/dev/null
+  installed=$(pacman -Qq) || exit 1
+  # The retry can skip an ignored target if another target provides it.
+  mapfile -t installed_split_out < <(grep -xFf <(printf '%s\n' "${split_out[@]}") <<<"$installed")
+  if ((${#installed_split_out[@]})); then
+    sudo pacman -D --asdeps "${installed_split_out[@]}" >/dev/null
+  fi
   exit 0
 fi
 

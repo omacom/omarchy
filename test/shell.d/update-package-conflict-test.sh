@@ -37,13 +37,22 @@ cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
 case $1 in
   -Sup)
-    [[ ! -f $BROKEN_DEPENDENCY ]] ||
-      printf ":: installing dotnet-runtime (11.0.1-1) breaks dependency '%s' required by pinta\n" "$(cat "$BROKEN_DEPENDENCY")"
+    if [[ -f $BROKEN_DEPENDENCY ]]; then
+      while IFS= read -r dependency; do
+        printf ":: installing dotnet-runtime (11.0.1-1) breaks dependency '%s' required by pinta\n" "$dependency"
+      done <"$BROKEN_DEPENDENCY"
+    fi
     echo "error: failed to prepare transaction (could not satisfy dependencies)" >&2
     exit 1
     ;;
-  -Qq) printf '%s\n' dotnet-runtime pinta && exit 0 ;;
-  -Slq) printf '%s\n' dotnet-runtime dotnet-runtime-10.0 pinta && exit 0 ;;
+  -Qq)
+    printf '%s\n' dotnet-runtime pinta
+    if (($(cat "$PACMAN_ATTEMPTS") == 2)); then
+      printf '%s\n' "${INSTALLED_SPLIT_PACKAGE:-dotnet-runtime-10.0}"
+    fi
+    exit 0
+    ;;
+  -Slq) printf '%s\n' dotnet-runtime dotnet-runtime-10.0 pinta runtime-alternative && exit 0 ;;
   -D) printf 'mark %s\n' "$*" >>"$PACMAN_CALLS" && exit 0 ;;
 esac
 
@@ -57,6 +66,10 @@ echo "$attempt" >"$PACMAN_ATTEMPTS"
 } >>"$PACMAN_CALLS"
 
 if ((attempt == 1)); then
+  cat "$CONFLICT_REPORT" >&2
+  exit 1
+fi
+if [[ ${IGNORE_SPLIT_PACKAGE:-} == 1 && -z ${INSTALLED_SPLIT_PACKAGE:-} && " $* " == *" --ask 1 "* ]]; then
   cat "$CONFLICT_REPORT" >&2
   exit 1
 fi
@@ -86,6 +99,8 @@ update_env() {
     "PACMAN_CALLS=$test_tmp/calls" \
     "CONFLICT_REPORT=$test_tmp/report" \
     "BROKEN_DEPENDENCY=$test_tmp/broken-dependency" \
+    "IGNORE_SPLIT_PACKAGE=${IGNORE_SPLIT_PACKAGE:-}" \
+    "INSTALLED_SPLIT_PACKAGE=${INSTALLED_SPLIT_PACKAGE:-}" \
     "OWNED_PATHS=" \
     "OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-}" \
     "OMARCHY_UPDATE_INTERACTIVE=${OMARCHY_UPDATE_INTERACTIVE:-}" \
@@ -200,6 +215,22 @@ run_headless || fail "a dependency split out into its own package still stops th
 grep -qx 'mark -D --asdeps dotnet-runtime-10.0' "$test_tmp/calls" ||
   fail "the split-out package is left as an explicit install"
 pass "an upgrade pulls in a package a dependency was split out into"
+
+write_dependency_report dotnet-runtime-10.0
+if IGNORE_SPLIT_PACKAGE=1 run_headless; then
+  fail "the upgrade accepts pacman's offer to install an ignored package"
+fi
+if grep -q '^mark ' "$test_tmp/calls"; then
+  fail "the unsuccessful retry changes a package's install reason"
+fi
+pass "the upgrade respects the ignore list during a split-package retry"
+
+write_dependency_report $'dotnet-runtime-10.0\nruntime-alternative'
+IGNORE_SPLIT_PACKAGE=1 INSTALLED_SPLIT_PACKAGE=runtime-alternative run_headless ||
+  fail "an alternative provider gets installed but the upgrade fails"
+[[ $(grep '^mark ' "$test_tmp/calls") == 'mark -D --asdeps runtime-alternative' ]] ||
+  fail "the upgrade changes the install reason of a package pacman skipped"
+pass "only a split-out package the retry installed is marked as a dependency"
 
 # A held package pinning a library version breaks the same way, and adding a
 # package cannot help it.

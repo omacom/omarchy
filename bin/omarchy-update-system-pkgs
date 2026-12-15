@@ -15,10 +15,11 @@ fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.systemPackages)\e[0m"
 
-# Packages the conflict handler found the upgrade has to pull in to go through.
-added=()
+retry_args=()
 if [[ ${OMARCHY_UPDATE_CONFLICT:-} == 1 && -n ${OMARCHY_UPDATE_ADD:-} ]]; then
-  read -r -a added <<<"$OMARCHY_UPDATE_ADD"
+  read -r -a targets <<<"$OMARCHY_UPDATE_ADD"
+  # Answer no to ALPM_QUESTION_INSTALL_IGNOREPKG for explicit retry targets.
+  retry_args=(--ask 1 "${targets[@]}")
 fi
 
 errors=$(mktemp)
@@ -30,7 +31,7 @@ trap 'rm -f "$errors"' EXIT
 # Progress bars stay on stdout. Errors are on stderr, kept for the conflict
 # handler below; LC_ALL=C is what keeps them parseable in any locale.
 if LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
-  --overwrite '/usr/share/omarchy/*' "${added[@]}" 2>"$errors"; then
+  --overwrite '/usr/share/omarchy/*' "${retry_args[@]}" 2>"$errors"; then
   cat "$errors" >&2
   exit 0
 fi
