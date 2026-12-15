@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# omarchy:summary=Start the watcher that saves dots edits as they happen
+# omarchy:hidden=true
+
+# mise starts services with `mise bootstrap services apply`, which applies every
+# service the user's mise configuration declares. Omarchy only means to start
+# its own, so it applies only when that changes no other service, and otherwise
+# leaves the command to the user. Never fails: without the watcher, changes are
+# still saved around Omarchy updates.
+
+if ! omarchy-dots-enabled || ! systemctl --user show-environment &>/dev/null; then
+  exit 0
+fi
+
+if ! others=$(mise bootstrap services status --json 2>/dev/null |
+  jq -r '[.[] | select(.id.name != "mise-history" and .action != "noop") | .id.name] | join(", ")' 2>/dev/null); then
+  echo "Could not start the dots watcher; changes are still saved around Omarchy updates. Retry with: omarchy dots enable"
+elif [[ -n $others ]]; then
+  echo "Starting the dots watcher would also change other services from your mise config ($others). Start them together with: mise bootstrap services apply"
+elif ! mise bootstrap services apply --yes; then
+  echo "Could not start the dots watcher; changes are still saved around Omarchy updates. Retry with: omarchy dots enable"
+fi
+
+exit 0

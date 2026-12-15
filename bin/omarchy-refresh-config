@@ -5,11 +5,6 @@
 
 config_file=${1:-}
 
-# Snapshot the config this replaces, so `omarchy dots restore` can take it back.
-if [[ -n $config_file && -z ${OMARCHY_DOTS_CAPTURED:-} ]] && omarchy-dots-enabled 2>/dev/null; then
-  exec omarchy-dots-capture "omarchy refresh config $config_file" -- "$0" "$@"
-fi
-
 if [[ -z $config_file ]]; then
   cat <<USAGE
   Usage: $0 [config_file]
@@ -34,6 +29,13 @@ backup_config_file="$user_config_file.bak.$(date +%s)"
 if [[ ! -e $default_config_file ]]; then
   echo "Not a shipped user config: $config_file" >&2
   exit 1
+fi
+
+# Snapshot the config this replaces, so `omarchy dots restore` can take it back.
+# Only a config dots saves: one it does not, like tmux, has nothing to snapshot.
+if [[ -z ${OMARCHY_DOTS_CAPTURED:-} && -f $user_config_file ]] && omarchy-dots-enabled 2>/dev/null &&
+  mise dot files "$user_config_file" --tracked --json 2>/dev/null | jq -e 'length > 0' >/dev/null 2>&1; then
+  exec omarchy-dots-capture "omarchy refresh config $config_file" -- "$0" "$@"
 fi
 
 mkdir -p "$(dirname "$user_config_file")"

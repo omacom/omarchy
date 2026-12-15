@@ -4,6 +4,10 @@ set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
 
+# Every home here is a fake one under $HOME, so a developer's own mise
+# configuration directory must not leak in.
+unset MISE_CONFIG_DIR XDG_CONFIG_HOME
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
@@ -26,6 +30,28 @@ case "$1 $2" in
     ;;
   "dot track")
     ;;
+  "dot save")
+    [[ -z ${TEST_MISE_SAVE_FAILS:-} ]] || exit 1
+    ;;
+  "dot paths")
+    printf '{"entries":[%s]}\n' "${TEST_MISE_ENTRIES:-}"
+    ;;
+  "dot files")
+    # dots saves everything but tmux
+    case "$3" in
+      *tmux*) echo '[]' ;;
+      *) echo '[{"status":"tracked"}]' ;;
+    esac
+    ;;
+  "bootstrap services")
+    if [[ $3 == status ]]; then
+      if [[ -n ${TEST_MISE_SERVICES:-} ]]; then
+        printf '%s\n' "$TEST_MISE_SERVICES"
+      else
+        echo '[{"id":{"name":"mise-history"},"action":"create"}]'
+      fi
+    fi
+    ;;
   "dot --help")
     [[ -n ${TEST_OLD_MISE:-} ]] || echo "track-local"
     ;;
@@ -34,6 +60,7 @@ case "$1 $2" in
     ;;
   "dot history"|"dot --local")
     case "$*" in
+      *--local\ paths*) echo '{"entries":[]}' ;;
       *--local*--path*) printf '%s\n' '[]' ;;
       *--path*monitors.lua*) printf '%s\n' '[{"id":7,"created_at":"2026-10-10T10:35:50Z","description":"local monitor edit"}]' ;;
       *--path*) printf '%s\n' '[{"id":42,"created_at":"2026-10-09T10:35:50Z","description":"omarchy refresh hyprland"},{"id":41,"created_at":"2026-10-08T09:00:00Z","description":"edit"}]' ;;
@@ -42,7 +69,7 @@ case "$1 $2" in
     esac
     ;;
   "dot sync")
-    [[ -n ${TEST_OLD_MISE:-} || -n ${TEST_NO_SECRET_SCAN:-} ]] || echo "--allow-plaintext-history  versions that look like they contain secrets"
+    [[ -n ${TEST_OLD_MISE:-} || -n ${TEST_NO_SECRET_SCAN:-} ]] || echo "--allow-plaintext-history  publish versions that look like they"
     ;;
   "dot status")
     # TEST_MISE_ORIGIN connects the machine; TEST_MISE_CONFLICTS lists the
@@ -50,6 +77,7 @@ case "$1 $2" in
     jq -n --arg origin "${TEST_MISE_ORIGIN:-}" --arg conflicts "${TEST_MISE_CONFLICTS:-}" --arg pending "${TEST_MISE_PENDING:-}" \
       '{history: {sync: {
         origin: (if $origin == "" then null else $origin end),
+        mode: "manual",
         conflicts: [$conflicts | splits(" ") | select(. != "") | [., "both sides changed the same lines"]],
         pending_applications: [$pending | splits(" ") | select(. != "")]
       }}}'
@@ -59,7 +87,11 @@ case "$1 $2" in
       for file in ${TEST_MISE_CONFLICTS:-}; do
         printf '%s  held: unresolved conflict  home/%s\n' "$file" "${file#\~/}"
       done
-      printf '%s\n' "~/.bashrc  held: sharing paused for the entire setup  home/.bashrc" "Dry run: nothing was changed."
+      # columns are two or more spaces apart; a path may hold single spaces
+      if [[ -n ${TEST_MISE_SPACED:-} ]]; then
+        printf '%s\n' "~/.config/omarchy/extensions/my file.lua  held: unresolved conflict  home/.config/omarchy/extensions/my file.lua"
+      fi
+      printf '%s\n' "~/.bashrc                                 held: sharing paused for the entire setup  home/.bashrc" "Dry run: nothing was changed."
     fi
     ;;
 esac
@@ -75,6 +107,10 @@ if [[ $1 == confirm ]]; then
   exit
 fi
 [[ -z ${TEST_GUM_CANCEL:-} ]] || exit 130
+if [[ $1 == input ]]; then
+  printf '%s\n' "${TEST_GUM_INPUT-omarchy-dots}"
+  exit
+fi
 options=$(cat)
 if [[ -s ${TEST_GUM_ANSWERS:-} ]]; then
   answer=$(head -n 1 "$TEST_GUM_ANSWERS")
@@ -84,11 +120,36 @@ else
   head -n 1 <<<"$options"
 fi
 SH
+# No user manager runs unless TEST_SYSTEMD says one does.
 cat >"$stub_bin/systemctl" <<'SH'
 #!/bin/bash
-exit 1
+[[ -n ${TEST_SYSTEMD:-} ]]
 SH
-chmod +x "$stub_bin/mise" "$stub_bin/gum" "$stub_bin/systemctl"
+# gh is signed in as tester when TEST_GH is set; TEST_GH_REPO says the
+# repository exists and whether it is private (true or false).
+cat >"$stub_bin/gh" <<'SH'
+#!/bin/bash
+printf 'gh %s\n' "$*" >>"$TEST_MISE_CALLS"
+case "$1 $2" in
+  "auth status")
+    [[ -n ${TEST_GH:-} ]]
+    exit
+    ;;
+  "api user")
+    echo tester
+    ;;
+  "repo view")
+    [[ -n ${TEST_GH_REPO:-} ]] || exit 1
+    [[ $* != *isPrivate* ]] || echo "$TEST_GH_REPO"
+    ;;
+esac
+exit 0
+SH
+cat >"$stub_bin/omarchy-dock" <<'SH'
+#!/bin/bash
+printf 'omarchy-dock %s\n' "$*" >>"$TEST_MISE_CALLS"
+SH
+chmod +x "$stub_bin/mise" "$stub_bin/gum" "$stub_bin/systemctl" "$stub_bin/gh" "$stub_bin/omarchy-dock"
 
 new_home() {
   home="$test_tmp/home-$1"
@@ -107,6 +168,21 @@ run() {
 
 link_of() {
   readlink "$home/.config/mise/conf.d/omarchy-dots.toml"
+}
+
+# A home with dots already on, and no calls recorded yet.
+new_home_on() {
+  new_home "$1"
+  run omarchy-dots-enable >/dev/null
+  : >"$calls"
+}
+
+# Fails unless the command exits with the given status.
+exits() {
+  local expected=$1 description=$2 status=0
+  shift 2
+  "$@" >/dev/null 2>&1 || status=$?
+  (( status == expected )) || fail "$description" "exit status $status, expected $expected"
 }
 
 # ---- capture
@@ -211,6 +287,74 @@ run omarchy-dots-enable --auto >/dev/null
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a linked parent directory"
 pass "enable stands down when Stow links a directory above a tracked file"
 
+new_home stowdeep
+mkdir -p "$home/dotfiles" "$home/.config/omarchy/hooks/post-update.d"
+touch "$home/dotfiles/notify"
+ln -s "$home/dotfiles/notify" "$home/.config/omarchy/hooks/post-update.d/notify"
+run omarchy-dots-enable --auto >/dev/null
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a link deep inside a tracked directory"
+new_home stowhidden
+mkdir -p "$home/dotfiles" "$home/.config/hypr"
+touch "$home/dotfiles/.luarc.json"
+ln -s "$home/dotfiles/.luarc.json" "$home/.config/hypr/.luarc.json"
+run omarchy-dots-enable --auto >/dev/null
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a hidden link inside a tracked directory"
+pass "enable stands down when Stow links a nested or hidden file in a tracked directory"
+
+new_home mise-origin
+TEST_MISE_ORIGIN=https://example.com/mine.git run omarchy-dots-enable --auto >"$test_tmp/mise.out"
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a mise that already syncs dotfiles"
+grep -q 'mise already syncs your dotfiles with https://example.com/mine.git' "$test_tmp/mise.out" || fail "enable says mise already syncs" "$(cat "$test_tmp/mise.out")"
+exits 1 "enabling by hand reports the mise setup" env TEST_MISE_ORIGIN=https://example.com/mine.git HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable
+new_home mise-entries
+TEST_MISE_ENTRIES='{"path":"~/.config/nvim"}' run omarchy-dots-enable --auto >/dev/null
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a mise that already tracks dotfiles"
+! grep -q '^dot save' "$calls" || fail "standing down saves nothing"
+pass "enable stands down for dotfiles mise already tracks or syncs"
+
+new_home mise-ours
+run omarchy-dots-enable >/dev/null
+run omarchy-dots-disable >/dev/null
+TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-enable >/dev/null
+[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable comes back on with the repository dots connected"
+pass "turning dots back on keeps the repository they connected"
+
+new_home own-file
+mkdir -p "$home/.config/mise/conf.d"
+echo "# mine" >"$home/.config/mise/conf.d/omarchy-dots.toml"
+run omarchy-dots-enable --auto >"$test_tmp/own.out"
+exits 1 "enabling by hand refuses to replace the user's file" run omarchy-dots-enable --force
+[[ $(cat "$home/.config/mise/conf.d/omarchy-dots.toml") == "# mine" ]] || fail "enable never replaces a file that is not its link"
+grep -q "is not Omarchy's link" "$test_tmp/own.out" || fail "enable says the file is not its link"
+run omarchy-dots-enabled && fail "a file of the user's own is not dots being on"
+run omarchy-dots-disable >/dev/null
+[[ $(cat "$home/.config/mise/conf.d/omarchy-dots.toml") == "# mine" ]] || fail "disable leaves a file that is not its link"
+pass "enable and disable leave a file of the user's own at the link's path"
+
+new_home save-fails
+run omarchy-dots-disable >/dev/null
+exits 1 "enable fails when the first snapshot does" env TEST_MISE_SAVE_FAILS=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a failed first snapshot removes the new link"
+[[ -e $home/.local/state/omarchy/dots-disabled ]] || fail "a failed first snapshot leaves dots marked off"
+pass "enable leaves dots off when the first snapshot fails"
+
+new_home watcher
+TEST_SYSTEMD=1 run omarchy-dots-enable >/dev/null
+grep -qx 'bootstrap services apply --yes' "$calls" || fail "enable starts the watcher"
+: >"$calls"
+TEST_SYSTEMD=1 TEST_MISE_SERVICES='[{"id":{"name":"mise-history"},"action":"create"},{"id":{"name":"docker"},"action":"update"},{"id":{"name":"sshd"},"action":"noop"}]' \
+  run omarchy-dots-watcher >"$test_tmp/watcher.out"
+! grep -q '^bootstrap services apply' "$calls" || fail "the watcher start never applies the user's other services"
+grep -q 'docker' "$test_tmp/watcher.out" || fail "the watcher start names the services it left alone"
+: >"$calls"
+TEST_SYSTEMD=1 TEST_MISE_SERVICES='[{"id":{"name":"mise-history"},"action":"create"},{"id":{"name":"sshd"},"action":"noop"}]' \
+  run omarchy-dots-watcher >/dev/null
+grep -qx 'bootstrap services apply --yes' "$calls" || fail "the watcher starts when no other service would change"
+: >"$calls"
+TEST_SYSTEMD=1 TEST_MISE_SERVICES='not json' run bash "$ROOT/install/user/first-run/dots-watcher.sh" >/dev/null ||
+  fail "first run goes on when the watcher cannot start"
+pass "the watcher start changes only the dots watcher, and never fails first run"
+
 new_home customdir
 custom="$test_tmp/custom-mise"
 MISE_CONFIG_DIR="$custom" run omarchy-dots-enable >/dev/null
@@ -237,14 +381,30 @@ MISE_CONFIG_DIR="$custom" dots_menu_shows "$dots_on_rows" "the menu shows the do
 dots_menu_shows "setup.dots.enable" "the menu offers to turn dots on when they are off in the default directory"
 
 new_home old
-TEST_OLD_MISE=1 run omarchy-dots-enable --auto >/dev/null
+exits 75 "an older mise defers automatic enabling" env TEST_OLD_MISE=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable --auto
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for an older mise"
 pass "enable stands down for a mise without local-only tracking"
 
 new_home nosecretscan
-TEST_NO_SECRET_SCAN=1 run omarchy-dots-enable --auto >/dev/null
+exits 75 "a mise without the secret check defers automatic enabling" env TEST_NO_SECRET_SCAN=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-enable --auto
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable stands down for a mise that publishes secrets"
 pass "enable stands down for a mise without the secret check"
+
+# The enabling migration, run by omarchy-migrate from a tree that holds only it.
+new_home migration
+dots_migration=$(grep -l 'omarchy-dots-enable --auto' "$ROOT"/migrations/*.sh)
+mkdir -p "$test_tmp/omarchy-dots/migrations"
+cp "$dots_migration" "$test_tmp/omarchy-dots/migrations/"
+migrate_dots() {
+  HOME="$home" OMARCHY_PATH="$test_tmp/omarchy-dots" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" \
+    "$ROOT/bin/omarchy-migrate" >/dev/null 2>&1
+}
+TEST_OLD_MISE=1 migrate_dots || fail "an update goes on past a deferred dots migration"
+[[ ! -e $home/.local/state/omarchy/migrations/${dots_migration##*/} ]] || fail "the dots migration stays pending while mise is too old"
+migrate_dots
+[[ -e $home/.local/state/omarchy/migrations/${dots_migration##*/} ]] || fail "the dots migration completes with a newer mise"
+[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "the dots migration turns dots on"
+pass "the dots migration waits for a newer mise instead of being skipped for good"
 
 # ---- restore
 
@@ -280,19 +440,24 @@ answers="$test_tmp/gum-answers"
 bindings=\~/.config/hypr/bindings.lua
 input=\~/.config/hypr/input.lua
 
-new_home pull-current
+new_home pull-off
+exits 1 "pull refuses a connected machine with dots off" env TEST_MISE_ORIGIN=https://example.com/dots.git HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-pull
+! grep -q '^dot sync\|^dot pull' "$calls" || fail "pull does nothing on a connected machine with dots off"
+pass "pull asks for dots to be on before applying from a connected repository"
+
+new_home_on pull-current
 TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-pull >"$test_tmp/pull.out"
 grep -qx 'dot sync --fetch-only' "$calls" || fail "pull fetches first"
 grep -q 'Already up to date' "$test_tmp/pull.out" || fail "pull says when nothing came in"
 ! grep -q '^dot pull' "$calls" || fail "pull applies nothing when nothing came in"
 pass "pull stops when nothing came in"
 
-new_home pull-incoming
+new_home_on pull-incoming
 TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" run omarchy-dots-pull >/dev/null
 [[ $(grep '^dot pull' "$calls") == $'dot pull --dry-run\ndot pull' ]] || fail "pull previews incoming changes, then applies them" "$(cat "$calls")"
 pass "pull previews incoming changes before applying them"
 
-new_home pull-choose
+new_home_on pull-choose
 printf '%s\n' "Choose for each file" "repository's" "Keep" >"$answers"
 TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings $input" TEST_MISE_PENDING="$bindings" \
   TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull >/dev/null 2>&1
@@ -302,7 +467,7 @@ grep -qx "dot pull --dry-run $keep_input" "$calls" || fail "pull previews the ch
 grep -qx "dot pull $keep_input" "$calls" || fail "pull keeps the files chosen per file" "$(cat "$calls")"
 pass "pull takes the repository's version or keeps this machine's, file by file"
 
-new_home pull-keep-all
+new_home_on pull-keep-all
 printf '%s\n' "Keep this machine's version of every file" >"$answers"
 TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings $input" \
   TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull >/dev/null 2>&1
@@ -310,77 +475,294 @@ grep -qx "dot pull --take-remote-all --keep-local $home/.config/hypr/bindings.lu
   fail "pull keeps every conflicted file" "$(cat "$calls")"
 pass "pull can keep this machine's version of every conflicted file"
 
-new_home pull-cancel
-if TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings" TEST_GUM_CANCEL=1 \
-  run omarchy-dots-pull >/dev/null 2>&1; then
-  fail "cancelling the choice stops pull"
-fi
+new_home_on pull-cancel
+exits 130 "cancelling the choice exits as a cancellation" env TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_CONFLICTS="$bindings" TEST_GUM_CANCEL=1 \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-pull
 ! grep -q '^dot pull' "$calls" || fail "a cancelled pull applies nothing"
 : >"$calls"
-if TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" TEST_GUM_DECLINE=1 \
-  run omarchy-dots-pull >/dev/null 2>&1; then
-  fail "declining the preview stops pull"
-fi
+exits 130 "declining the preview exits as a cancellation" env TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_PENDING="$bindings" TEST_GUM_DECLINE=1 \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-pull
 [[ $(grep '^dot pull' "$calls") == 'dot pull --dry-run' ]] || fail "a declined pull only previews"
 pass "cancelling or declining pull applies nothing"
 
-new_home adopt
-run omarchy-dots-enable >/dev/null
-: >"$calls"
 url=https://example.com/dots.git
 adopt="bootstrap --adopt $url --replace-history --only dotfiles"
-printf '%s\n' "Choose for each file" "Keep" "repository's" >"$answers"
-TEST_MISE_CONFLICTS="$bindings $input" TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull "$url" >"$test_tmp/adopt.out" 2>&1
+spaced=\~/.config/omarchy/extensions/my\ file.lua
+
+new_home adopt
+run omarchy-dots-disable >/dev/null
+: >"$calls"
+printf '%s\n' "Choose for each file" "Keep" "repository's" "Keep" >"$answers"
+TEST_MISE_CONFLICTS="$bindings $input" TEST_MISE_SPACED=1 TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull "$url" >"$test_tmp/adopt.out" 2>&1
 grep -qx "$adopt --dry-run" "$calls" || fail "a new machine previews the repository first"
 grep -q '~/.bashrc' "$test_tmp/adopt.out" || fail "the preview lists the repository's files"
-grep -qx "$adopt --take-remote-all" "$calls" || fail "a new machine adopts the repository"
-grep -qx "dot rollback $home/.config/hypr/bindings.lua --yes" "$calls" || fail "a new machine rolls kept files back to its own version" "$(cat "$calls")"
-pass "a new machine previews the repository and keeps the files chosen"
+grep -qx "  $spaced" "$test_tmp/adopt.out" || fail "the preview keeps a path with a space whole" "$(cat "$test_tmp/adopt.out")"
+grep -qx "$adopt --take-remote-all --yes" "$calls" || fail "a new machine adopts the repository without a second question" "$(cat "$calls")"
+grep -qx "dot rollback $home/.config/hypr/bindings.lua $home/.config/omarchy/extensions/my file.lua --yes" "$calls" ||
+  fail "a new machine rolls kept files back to its own version, spaces included" "$(cat "$calls")"
+[[ $(grep -n -m 1 '^dot save' "$calls" | cut -d: -f1) -gt $(grep -n -m 1 -- '--dry-run' "$calls" | cut -d: -f1) ]] ||
+  fail "dots turn on only after the preview is accepted"
+[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "adopting a repository turns dots on"
+pass "a new machine previews the repository, then turns dots on and keeps the files chosen"
 
-new_home adopt-take
-run omarchy-dots-enable >/dev/null
+new_home_on adopt-take
 TEST_MISE_CONFLICTS="$bindings" run omarchy-dots-pull "$url" >/dev/null 2>&1
-grep -qx "$adopt --take-remote-all" "$calls" || fail "a new machine adopts the repository"
+grep -qx "$adopt --take-remote-all --yes" "$calls" || fail "a new machine adopts the repository"
 ! grep -q '^dot rollback' "$calls" || fail "taking the repository's versions rolls nothing back"
 pass "a new machine can take the repository's version of every file"
 
 new_home adopt-decline
-run omarchy-dots-enable >/dev/null
-if TEST_MISE_CONFLICTS="$bindings" TEST_GUM_DECLINE=1 run omarchy-dots-pull "$url" >/dev/null 2>&1; then
-  fail "declining the preview stops the setup"
-fi
+run omarchy-dots-disable >/dev/null
+: >"$calls"
+exits 130 "declining the setup exits as a cancellation" env TEST_MISE_CONFLICTS="$bindings" TEST_GUM_DECLINE=1 \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-pull "$url"
 ! grep -q -- '--take-remote-all' "$calls" || fail "a declined setup adopts nothing"
-pass "declining the preview leaves a new machine as it was"
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a declined setup leaves dots off"
+[[ -e $home/.local/state/omarchy/dots-disabled ]] || fail "a declined setup leaves dots marked off"
+! grep -q '^dot save' "$calls" || fail "a declined setup saves nothing"
+exits 130 "an empty repository URL exits as a cancellation" env TEST_GUM_INPUT="" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-pull
+pass "declining the preview leaves a new machine as it was, dots off included"
 
-# ---- the dots list, read by a real mise
+# ---- push
 
-if [[ -z $real_mise ]] || ! "$real_mise" dot --help 2>/dev/null | grep -q -- 'track-local'; then
-  skip "the dots list needs a mise with local-only tracking"
+stub_env() {
+  env HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" "$@"
+}
+
+new_home push-off
+exits 1 "push needs dots on" stub_env omarchy-dots-push
+pass "push asks for dots to be on"
+
+new_home_on push-new
+TEST_GH=1 run omarchy-dots-push >/dev/null 2>&1
+grep -qx 'gh repo create tester/omarchy-dots --private --description Omarchy dots' "$calls" || fail "the first push creates a private repository" "$(cat "$calls")"
+grep -qx 'gh auth setup-git' "$calls" || fail "the first push lets git use gh's sign-in"
+grep -qx 'dot origin set https://github.com/tester/omarchy-dots.git --sync manual' "$calls" || fail "the first push connects the repository, shared by hand"
+[[ $(grep '^dot save\|^dot sync$' "$calls" | tail -n 2) == $'dot save --best-effort\ndot sync' ]] || fail "push saves, then publishes" "$(cat "$calls")"
+pass "the first push creates and connects a private GitHub repository"
+
+new_home_on push-connected
+TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-push >/dev/null
+! grep -q '^gh \|^dot origin' "$calls" || fail "a connected machine pushes without setting up a repository"
+grep -qx 'dot sync' "$calls" || fail "a connected machine publishes"
+pass "push publishes to the repository already connected"
+
+# Nothing may happen after a cancelled or refused setup: no repository, no
+# change to the git credential helper, no origin, nothing published.
+push_changed_nothing() {
+  ! grep -q '^gh repo create\|^gh auth setup-git\|^dot origin\|^dot save\|^dot sync$' "$calls" || fail "$1" "$(cat "$calls")"
+}
+new_home_on push-cancel
+exits 130 "cancelling the repository name cancels push" stub_env TEST_GH=1 TEST_GUM_CANCEL=1 omarchy-dots-push
+push_changed_nothing "a cancelled push changes nothing"
+exits 130 "an empty repository name cancels push" stub_env TEST_GH=1 TEST_GUM_INPUT="" omarchy-dots-push
+push_changed_nothing "an empty repository name changes nothing"
+exits 1 "a repository name with a slash is refused" stub_env TEST_GH=1 TEST_GUM_INPUT="other/repo" omarchy-dots-push
+push_changed_nothing "a refused repository name changes nothing"
+exits 1 "a public repository is refused" stub_env TEST_GH=1 TEST_GH_REPO=false omarchy-dots-push
+push_changed_nothing "a public repository changes nothing"
+exits 130 "an empty Git URL cancels push" stub_env TEST_GUM_INPUT="" omarchy-dots-push
+push_changed_nothing "an empty Git URL changes nothing"
+pass "a cancelled or refused repository setup stops push before it changes anything"
+
+new_home_on push-url
+TEST_GUM_INPUT=git@example.com:me/dots.git run omarchy-dots-push >/dev/null 2>&1
+grep -qx 'dot origin set git@example.com:me/dots.git --sync manual' "$calls" || fail "push without gh connects the given Git URL"
+pass "push without gh connects any Git URL"
+
+# ---- diff
+
+new_home_on diff-fresh
+run omarchy-dots-diff >"$test_tmp/diff.out" || fail "diff succeeds before any update or reset"
+grep -q 'No Omarchy update or reset' "$test_tmp/diff.out" || fail "diff says nothing has been changed yet"
+! grep -q '^dot history diff --operation' "$calls" || fail "diff asks mise for an operation only when one is recorded"
+pass "diff says so when no update or reset has run yet"
+
+# ---- resets that are captured
+
+new_home_on resets
+mkdir -p "$home/.config/hypr" "$home/.config/tmux"
+echo "-- mine" >"$home/.config/hypr/bindings.lua"
+echo "# mine" >"$home/.config/tmux/tmux.conf"
+run omarchy-refresh-config hypr/bindings.lua >/dev/null
+grep -q '^dot capture --label omarchy refresh config hypr/bindings.lua -- ' "$calls" || fail "refreshing a config dots saves is captured"
+: >"$calls"
+run omarchy-refresh-config tmux/tmux.conf >/dev/null
+cmp -s "$home/.config/tmux/tmux.conf" "$ROOT/config/tmux/tmux.conf" || fail "a config dots does not save is still refreshed"
+! grep -q '^dot capture' "$calls" || fail "refreshing a config dots does not save records no snapshot"
+exits 1 "an invalid config path is refused" run omarchy-refresh-config ../outside
+exits 1 "a config Omarchy does not ship is refused" run omarchy-refresh-config hypr/nothing.lua
+! grep -q '^dot capture' "$calls" || fail "a refused refresh records no snapshot"
+pass "refreshing a config snapshots it only when dots saves it and the path is valid"
+
+: >"$calls"
+run omarchy-refresh-dock >/dev/null
+[[ $(grep '^dot capture\|^omarchy-dock' "$calls") == "dot capture --label omarchy refresh dock -- "*$'\nomarchy-dock defaults' ]] ||
+  fail "resetting the dock is captured" "$(cat "$calls")"
+pass "resetting the dock snapshots shell.json"
+
+# As root in a user namespace, where one can be made.
+if unshare -r true 2>/dev/null; then
+  : >"$calls"
+  exits 1 "reinstalling configs refuses root" run unshare -r "$ROOT/bin/omarchy-reinstall-configs"
+  [[ ! -s $calls ]] || fail "root is refused before anything is written to dots history" "$(cat "$calls")"
+  pass "reinstalling configs rejects root before writing dots history"
 else
-  home="$test_tmp/home-real"
-  mkdir -p "$home/.config/mise/conf.d" "$home/.config/hypr"
-  ln -s "$ROOT/default/mise/dots.toml" "$home/.config/mise/conf.d/omarchy-dots.toml"
-  for file in bindings.lua monitors.lua input.lua; do
-    echo "-- $file" >"$home/.config/hypr/$file"
+  # Without user namespaces, at least the order in the script.
+  root_check=$(grep -n -m 1 'EUID == 0' "$ROOT/bin/omarchy-reinstall-configs" | cut -d: -f1)
+  capture_line=$(grep -n -m 1 'exec omarchy-dots-capture' "$ROOT/bin/omarchy-reinstall-configs" | cut -d: -f1)
+  (( root_check < capture_line )) || fail "reinstalling configs rejects root before it snapshots"
+  pass "reinstalling configs checks for root before writing dots history"
+fi
+
+# ---- real mise: two machines and a repository
+
+# The stubs above check what Omarchy asks of mise. This checks that a real mise
+# does it, with machine A and machine B sharing a bare repository on disk. gum
+# and gh stay stubs: gh is signed out, so push asks for a Git URL.
+real_bin="$test_tmp/real-bin"
+mkdir -p "$real_bin"
+cp "$stub_bin/gum" "$stub_bin/gh" "$stub_bin/systemctl" "$real_bin/"
+
+real_home() {
+  local h="$test_tmp/real-$1"
+  mkdir -p "$h/.config/hypr" "$h/.config/omarchy/extensions"
+  echo "# bashrc $1" >"$h/.bashrc"
+  for file in bindings.lua input.lua monitors.lua; do
+    echo "-- $file $1" >"$h/.config/hypr/$file"
   done
-  echo "not a config" >"$home/.config/hypr/notes.txt"
-  real_dot() {
-    (cd "$home" && env -i PATH="$PATH" HOME="$home" XDG_CONFIG_HOME="$home/.config" \
-      MISE_STATE_DIR="$home/.local/state/mise" MISE_DATA_DIR="$home/.local/share/mise" \
-      MISE_CACHE_DIR="$home/.cache/mise" "$real_mise" dot "$@")
-  }
-  paths=$(real_dot paths --json)
-  # Older mise lists monitors.lua among the shared paths as track-local; newer
-  # mise lists it only in local-only history.
-  monitors_mode=$(jq -r '.entries[] | select(.path == "~/.config/hypr/monitors.lua") | .mode' <<<"$paths")
-  if [[ -n $monitors_mode ]]; then
-    [[ $monitors_mode == "track-local" ]] || fail "monitors.lua uses local-only history"
-  else
-    jq -e '.entries[] | select(.path == "~/.config/hypr/monitors.lua")' <<<"$(real_dot --local paths --json)" >/dev/null ||
-      fail "monitors.lua uses local-only history"
-  fi
-  jq -e '.entries[] | select(.path == "~/.bashrc")' <<<"$paths" >/dev/null ||
-    fail "the dots list tracks ~/.bashrc"
+  echo "-- my file $1" >"$h/.config/omarchy/extensions/my file.lua"
+  echo "not a config" >"$h/.config/hypr/notes.txt"
+  printf '%s\n' "$h"
+}
+
+# real <home> [VAR=value...] command [args...], with nothing of the developer's
+# own environment, and no terminal to answer a question mise might ask.
+real() {
+  local h=$1
+  shift
+  (cd "$h" && env -i PATH="$real_bin:$ROOT/bin:$PATH" HOME="$h" XDG_CONFIG_HOME="$h/.config" \
+    OMARCHY_PATH="$ROOT" GIT_CONFIG_GLOBAL=/dev/null TEST_MISE_CALLS=/dev/null TMPDIR="${TMPDIR:-/tmp}" \
+    MISE_STATE_DIR="$h/.local/state/mise" MISE_DATA_DIR="$h/.local/share/mise" \
+    MISE_CACHE_DIR="$h/.cache/mise" "$@" </dev/null)
+}
+
+real_sync() {
+  real "$1" mise dot status --json | jq -c '.history.sync | [.origin != null, .mode]'
+}
+
+if [[ -z $real_mise ]] || ! command -v git >/dev/null ||
+  ! grep -q -- 'track-local' <<<"$("$real_mise" dot --help 2>/dev/null)" ||
+  ! grep -q -- '--take-remote-all' <<<"$("$real_mise" bootstrap --help 2>/dev/null)" ||
+  ! grep -q -- '--allow-plaintext-history' <<<"$("$real_mise" dot sync --help 2>/dev/null)"; then
+  skip "dots with a real mise need a mise with local-only tracking and the secret check"
+else
+  origin="$test_tmp/origin.git"
+  git init -q --bare "$origin"
+  a=$(real_home a)
+  b=$(real_home b)
+
+  # A narrow terminal wraps mise's help; the checks for a new enough mise hold.
+  real "$a" COLUMNS=60 omarchy-dots-enable >/dev/null 2>&1 || fail "enable accepts a real mise in a narrow terminal"
+  real "$a" omarchy-dots-enabled || fail "a real mise turns dots on"
+  paths=$(real "$a" mise dot paths --json)
+  jq -e '.entries[] | select(.path == "~/.bashrc")' <<<"$paths" >/dev/null || fail "the dots list tracks ~/.bashrc"
   [[ $(jq '.invalid | length' <<<"$paths") == "0" ]] || fail "every dots entry is valid: $(jq -c .invalid <<<"$paths")"
+  jq -e '.entries[] | select(.path == "~/.config/hypr/monitors.lua")' <<<"$(real "$a" mise dot --local paths --json)" >/dev/null ||
+    fail "monitors.lua uses local-only history"
   pass "a real mise reads the dots list, with monitors.lua local-only"
+
+  real "$a" omarchy-dots-diff >"$test_tmp/real-diff.out" 2>&1 || fail "diff succeeds on a fresh install" "$(cat "$test_tmp/real-diff.out")"
+  grep -q 'No Omarchy update or reset' "$test_tmp/real-diff.out" || fail "diff on a fresh install says nothing has changed"
+  # shellcheck disable=SC2016 # expanded by the inner bash
+  real "$a" omarchy-dots-capture "omarchy refresh hyprland" -- bash -c 'echo "-- reset" >>"$HOME/.config/hypr/monitors.lua"; echo "-- reset" >>"$HOME/.config/hypr/bindings.lua"' >/dev/null 2>&1
+  real "$a" omarchy-dots-diff >"$test_tmp/real-diff.out" 2>&1
+  grep -q 'bindings.lua' "$test_tmp/real-diff.out" || fail "diff shows what a reset changed" "$(cat "$test_tmp/real-diff.out")"
+  [[ $(grep -A 8 'Kept on this machine only' "$test_tmp/real-diff.out" | grep -c '^+-- reset\|monitors.lua') -ge 2 ]] ||
+    fail "diff shows what a reset changed in monitors.lua" "$(cat "$test_tmp/real-diff.out")"
+  pass "diff shows a reset's changes, local-only files included, and nothing on a fresh install"
+
+  real "$a" TEST_GUM_INPUT="file://$origin" omarchy-dots-push >/dev/null 2>&1 || fail "the first push publishes to a Git URL"
+  git -C "$origin" rev-parse --verify -q main >/dev/null || fail "the repository holds what machine A pushed"
+  [[ $(real_sync "$a") == '[true,"manual"]' ]] || fail "a connected machine shares by hand: $(real_sync "$a")"
+  ! grep -q monitors.lua <<<"$(git -C "$origin" ls-tree -r --name-only main)" || fail "monitors.lua is never published"
+  pass "push publishes to a repository through a real mise, without monitors.lua"
+
+  # Machine B turned dots off, then sets itself up from A's repository.
+  real "$b" omarchy-dots-disable >/dev/null
+  status=0
+  real "$b" TEST_GUM_DECLINE=1 omarchy-dots-pull "file://$origin" >/dev/null 2>&1 || status=$?
+  (( status == 130 )) || fail "declining the setup exits as a cancellation (got $status)"
+  real "$b" omarchy-dots-enabled && fail "declining the setup leaves dots off"
+  [[ $(cat "$b/.bashrc") == "# bashrc b" ]] || fail "declining the setup changes no file"
+
+  # The four files differ on both machines, in path order: take A's .bashrc and
+  # bindings.lua, keep B's input.lua and the file with a space in its name.
+  printf '%s\n' "Choose for each file" "repository's" "repository's" "Keep" "Keep" >"$answers"
+  real "$b" TEST_GUM_ANSWERS="$answers" omarchy-dots-pull "file://$origin" >"$test_tmp/real-adopt.out" 2>&1 ||
+    fail "a new machine sets itself up from the repository without a terminal" "$(cat "$test_tmp/real-adopt.out")"
+  real "$b" omarchy-dots-enabled || fail "setting up from a repository turns dots on"
+  [[ $(cat "$b/.bashrc") == "# bashrc a" ]] || fail "the new machine takes the repository's .bashrc"
+  [[ $(head -n 1 "$b/.config/hypr/bindings.lua") == "-- bindings.lua a" ]] || fail "the new machine takes the repository's bindings.lua"
+  [[ $(cat "$b/.config/hypr/input.lua") == "-- input.lua b" ]] || fail "the new machine keeps its own input.lua"
+  [[ $(cat "$b/.config/omarchy/extensions/my file.lua") == "-- my file b" ]] ||
+    fail "the new machine keeps its own file with a space in its name" "$(cat "$test_tmp/real-adopt.out")"
+  [[ $(cat "$b/.config/hypr/monitors.lua") == "-- monitors.lua b" ]] || fail "monitors.lua stays this machine's"
+  [[ $(real_sync "$b") == '[true,"manual"]' ]] || fail "an adopted repository is shared by hand: $(real_sync "$b")"
+  pass "a new machine adopts a repository through a real mise, keeping the files chosen"
+
+  # B's kept files reach A; A's next edit reaches B.
+  real "$b" omarchy-dots-push >/dev/null 2>&1 || fail "the new machine pushes its kept files"
+  real "$a" omarchy-dots-pull >/dev/null 2>&1 || fail "a connected machine pulls"
+  [[ $(cat "$a/.config/hypr/input.lua") == "-- input.lua b" ]] || fail "a kept file reaches the other machine on the next push"
+  [[ $(cat "$a/.config/omarchy/extensions/my file.lua") == "-- my file b" ]] || fail "a kept file with a space reaches the other machine"
+  real "$a" omarchy-dots-pull >"$test_tmp/real-pull.out" 2>&1 || fail "pulling again succeeds"
+  grep -q 'Already up to date' "$test_tmp/real-pull.out" || fail "pulling again finds nothing new" "$(cat "$test_tmp/real-pull.out")"
+  pass "a connected machine pulls what another pushed through a real mise"
+
+  # Both machines edit .bashrc; B keeps its own.
+  before_edit=$(real "$b" mise dot history --json --limit 0 --path "$b/.bashrc" | jq -r '.[0].id')
+  echo "# from a" >>"$a/.bashrc"
+  real "$a" omarchy-dots-push >/dev/null 2>&1
+  echo "# from b" >>"$b/.bashrc"
+  real "$b" omarchy-dots-snapshot >/dev/null 2>&1
+  printf '%s\n' "Keep this machine's version of every file" >"$answers"
+  real "$b" TEST_GUM_ANSWERS="$answers" omarchy-dots-pull >"$test_tmp/real-conflict.out" 2>&1 ||
+    fail "a pull with a conflict applies the choice" "$(cat "$test_tmp/real-conflict.out")"
+  [[ $(tail -n 1 "$b/.bashrc") == "# from b" ]] || fail "a kept file keeps this machine's version" "$(cat "$test_tmp/real-conflict.out")"
+  pass "a pull keeps this machine's version of a file changed on both, through a real mise"
+
+  # Restore the .bashrc from before B's edit.
+  real "$b" omarchy-dots-restore "$b/.bashrc" --at "$before_edit" >/dev/null 2>&1 || fail "restore rolls a file back"
+  ! grep -q '# from b' "$b/.bashrc" || fail "restore brings back the earlier version"
+  pass "restore brings back an earlier version through a real mise"
+
+  real "$b" omarchy-dots-disable >/dev/null 2>&1
+  real "$b" omarchy-dots-enabled && fail "disable turns dots off"
+  [[ $(real_sync "$b") == '[true,"manual"]' ]] || fail "turning dots off keeps sharing manual: $(real_sync "$b")"
+  status=0
+  real "$b" omarchy-dots-pull >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || fail "pull refuses a connected machine with dots off (got $status)"
+  real "$b" omarchy-dots-enable >/dev/null 2>&1 || fail "dots come back on with their repository connected"
+  pass "turning dots off keeps the repository connected and shared only by hand"
+
+  # A user who already tracks and syncs dotfiles with mise is left alone.
+  own=$(real_home own)
+  mkdir -p "$own/.config/mise" "$own/.config/nvim"
+  echo "-- init" >"$own/.config/nvim/init.lua"
+  printf '%s\n' '[dotfiles]' '"~/.config/nvim/init.lua" = { mode = "track" }' >"$own/.config/mise/config.toml"
+  real "$own" omarchy-dots-enable --auto >"$test_tmp/real-own.out" 2>&1 || fail "automatic enabling stands down quietly"
+  real "$own" omarchy-dots-enabled && fail "dots stay off for a user who already tracks dotfiles with mise" "$(cat "$test_tmp/real-own.out")"
+  grep -q 'mise already tracks dotfiles of yours' "$test_tmp/real-own.out" || fail "enable says mise already tracks dotfiles"
+  pass "dots stay off for dotfiles a real mise already tracks"
+
+  nohistory=$(real_home nohistory)
+  mkdir -p "$nohistory/.config/mise"
+  printf '%s\n' '[settings.history]' 'enabled = false' >"$nohistory/.config/mise/config.toml"
+  status=0
+  real "$nohistory" omarchy-dots-enable >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || fail "enable fails when mise cannot save (got $status)"
+  [[ ! -e $nohistory/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a failed first snapshot leaves no link behind"
+  pass "dots stay off when a real mise cannot save the first snapshot"
 fi

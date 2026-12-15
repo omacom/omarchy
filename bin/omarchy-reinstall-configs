@@ -2,16 +2,17 @@
 
 # omarchy:summary=Reset Omarchy user configs and shipped defaults in $HOME (destructive)
 
-# Snapshot the configs this changes, so `omarchy dots restore` can take it back.
-if [[ -z ${OMARCHY_DOTS_CAPTURED:-} ]] && omarchy-dots-enabled 2>/dev/null; then
-  exec omarchy-dots-capture "omarchy reinstall configs" -- "$0" "$@"
-fi
-
 set -euo pipefail
 
 if (( EUID == 0 )); then
   echo "Error: This script should not be run as root"
   exit 1
+fi
+
+# Snapshot the configs this changes, so `omarchy dots restore` can take it back.
+# After the root check: root must never write into the user's dots history.
+if [[ -z ${OMARCHY_DOTS_CAPTURED:-} ]] && omarchy-dots-enabled 2>/dev/null; then
+  exec omarchy-dots-capture "omarchy reinstall configs" -- "$0" "$@"
 fi
 
 echo "Resetting Omarchy user configs to shipped defaults..."
