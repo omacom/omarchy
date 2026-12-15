@@ -17,6 +17,8 @@ systemctl daemon-reload || exit 1
 used=$(awk '$1 == "/dev/zram0" { print $4 }' "$swaps")
 [[ ${used:-0} == 0 ]] || exit 1
 
+# Closing the update's terminal or cancelling it between the stop and the start would leave zram off until a reboot.
+trap 'systemctl start dev-zram0.swap; exit 1' HUP INT TERM
 for attempt in 1 2 3; do
   systemctl stop dev-zram0.swap systemd-zram-setup@zram0.service
   udevadm settle --timeout=10

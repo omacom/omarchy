@@ -23,7 +23,8 @@ case $1 in
     ;;
 esac
 SH
-printf '#!/bin/bash\necho "udevadm $*" >>"$LOG"\n' >"$test_tmp/bin/udevadm"
+# HANGUP has the update's terminal closed while the helper waits on udev.
+printf '#!/bin/bash\necho "udevadm $*" >>"$LOG"\n[[ -z ${HANGUP:-} ]] || kill -HUP "$PPID"\n' >"$test_tmp/bin/udevadm"
 printf '#!/bin/bash\n' >"$test_tmp/bin/sleep"
 chmod +x "$test_tmp"/bin/*
 
@@ -65,3 +66,9 @@ if SKIPPED=1 reapply; then
   fail "a start systemd skipped does not count as a resize"
 fi
 pass "a start that leaves zram not swapping does not count as a resize"
+
+if HANGUP=1 reapply; then
+  fail "a resize whose terminal closes fails"
+fi
+[[ $(tail -n 1 "$test_tmp/log") == "start dev-zram0.swap" ]] || fail "a resize whose terminal closes starts zram again" "$(cat "$test_tmp/log")"
+pass "a resize whose terminal closes starts zram again rather than leaving it off"
