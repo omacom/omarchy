@@ -19,13 +19,15 @@ browser_class=$desktop_exec_class
 
 # The browser is what an env or flatpak wrapper runs, including inside an
 # env -S string; a Flatpak's is its app id, which is no command on the host.
-browser_exec="" flatpak_app="" flatpak=0
+browser_exec="" flatpak_app="" flatpak=0 split_env=false
+probe_prefix=()
 tokens=("${desktop_exec_argv[@]}")
 for (( i = 0; i < ${#tokens[@]}; i++ )); do
   token=${tokens[i]}
   case $token in
   -u | --unset | -C | --chdir) (( i++ )) ;;
   -S | --split-string | -S?* | --split-string=*)
+    split_env=true
     if [[ $token == "-S" || $token == "--split-string" ]]; then
       split_value=${tokens[i + 1]}
       rest=("${tokens[@]:i+2}")
@@ -42,6 +44,10 @@ for (( i = 0; i < ${#tokens[@]}; i++ )); do
   flatpak | */flatpak) flatpak=1 ;;
   *)
     browser_exec=$token
+    # The xargs split only identifies the browser; it is not GNU env -S parsing.
+    if [[ ${tokens[0]##*/} == "env" && $split_env == "false" ]]; then
+      probe_prefix=("${tokens[@]:0:i}")
+    fi
     (( flatpak )) && flatpak_app=$token
     break
     ;;
@@ -72,7 +78,7 @@ if [[ $has_private == "true" ]]; then
     # Ladybird has no private window and refuses to start on a flag it doesn't
     # know. A profile that is deleted when it closes is its nearest equivalent.
     private_flag="--temporary-profile"
-  elif "$browser_exec" --help 2>/dev/null | grep -q MOZ_LOG; then
+  elif "${probe_prefix[@]}" "$browser_exec" --help 2>/dev/null | grep -q MOZ_LOG; then
     private_flag="--private-window"
   elif [[ $browser_exec =~ edge ]]; then
     private_flag="--inprivate"

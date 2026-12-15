@@ -28,7 +28,6 @@ desktop_exec_argv() {
   local desktop=$1
   local file="" line="" name="" data_dir entry_line exec_found=0 name_found=0
   desktop_exec_argv=()
-  desktop_exec_file=""
   desktop_exec_class=""
   # Read Exec= from the same data dirs omarchy-cmd-default-browser searched, in
   # the same order, so the command always comes from the entry that was checked.
@@ -52,7 +51,6 @@ desktop_exec_argv() {
     break
   done
   [[ -n $line ]] || return 1
-  desktop_exec_file=$file
   desktop_string "$name"
   name=$REPLY
 

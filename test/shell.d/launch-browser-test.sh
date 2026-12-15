@@ -229,6 +229,13 @@ expected=$(printf '%s\n' /usr/bin/env -S "LABEL='Work Browser' MOZ_ENABLE_WAYLAN
   fail "a private launch passes the private flag of the browser inside env -S"
 pass "a private launch finds the browser inside env -S"
 
+printf '[Desktop Entry]\nExec=/usr/bin/env -C "%s" ./firefox %%u\n' "$mock_bin" >"$test_home/.local/share/applications/chromium.desktop"
+launch --private
+expected=$(printf '%s\n' /usr/bin/env -C "$mock_bin" ./firefox --private-window)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a private launch probes Firefox from the directory set by env -C" "$(cat "$launch_log")"
+pass "a private launch preserves the env wrapper for the browser probe"
+
 cp "$mock_bin/chromium" "$mock_bin/flatpak"
 cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
 [Desktop Entry]
