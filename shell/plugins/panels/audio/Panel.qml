@@ -48,8 +48,7 @@ Panel {
     var list = []
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i]
-      if (!n || n.isSink || n.isStream) continue
-      if (!isAudioSource(n) && !Model.isUntypedSource(n, sourceAvailability)) continue
+      if (!Model.isSourceCandidate(n, sourceAvailability)) continue
       var name = n.name || ""
       if (name === "quickshell" || platformHides(n)) continue
       list.push(n)
@@ -83,10 +82,6 @@ Panel {
   // `isSink: true`; capture streams publish as stream sources.
   function isPlaybackStream(node) {
     return Model.isPlaybackStream(node)
-  }
-
-  function isAudioSource(node) {
-    return Model.isAudioSource(node)
   }
 
   property var cachedAudioSinks: []
