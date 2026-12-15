@@ -9,7 +9,18 @@ Dots saves the history of the user's key configs and, optionally, shares them be
 - `omarchy-dots-capture <label> -- <command>` runs a command between two labeled snapshots (`mise dot capture`). It wraps `omarchy-migrate` (label `omarchy update`, only when migrations are pending), `omarchy-refresh-config` (only for a valid path that dots saves, so refreshing tmux records nothing), `omarchy-refresh-dock`, the batch `omarchy-refresh-*` commands that reset tracked files, and `omarchy-reinstall-configs` (after it has refused root, which must never write into the user's history). The command runs exactly once: `OMARCHY_DOTS_CAPTURED` marks the nested commands of a batch, and when mise cannot start the command, the wrapper runs it directly.
 - Install runs `install/user/dots.sh` after mise is set up, which saves the first snapshot in the chroot; first run starts the watcher once the user manager is up. A migration turns dots on for existing installs.
 - `omarchy-dots-watcher` starts the watcher. mise can only apply every service a config declares (`mise bootstrap services apply` takes no name), so it applies only when `mise bootstrap services status --json` shows no other service that would change, and otherwise prints the command for the user to run. It never fails, so first run and `omarchy dots enable` go on without the watcher.
-- `omarchy dots diff` shows the newest operation with `mise dot history diff --operation`, or says that none has run yet. Local-only history records no operations, so for `monitors.lua` it compares the newest two local versions saved under the operation's label.
+- `omarchy dots diff` shows the newest operation with `mise dot history diff --operation`, or says that none has run yet. For `monitors.lua` it finds the newest local-only version saved under the operation's label, after the operation began. Where mise recorded that version as an operation, it shows `mise dot --local history diff <version> --operation`; where local-only history holds no operations, it compares that version with the labeled one before it.
+
+## Files kept on one machine
+
+`monitors.lua` is the only file the list keeps per machine. A user keeps another one per machine by declaring it `track-local` in `~/.config/mise/config.toml`, which wins over the list for that file:
+
+```toml
+[dotfiles]
+"~/.config/hypr/input.lua" = { mode = "track-local" }
+```
+
+From then on that machine saves the file in its local-only history, `omarchy dots push` publishes no further version of it, and `omarchy dots pull` leaves it alone. The setting is per machine: another machine without the line keeps sharing its copy. Versions pushed before the line was added stay in the repository's history.
 
 ## Standing down
 

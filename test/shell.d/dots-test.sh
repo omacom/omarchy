@@ -709,6 +709,15 @@ else
   grep -q 'bindings.lua' "$test_tmp/real-diff.out" || fail "diff shows what a reset changed" "$(cat "$test_tmp/real-diff.out")"
   [[ $(grep -A 8 'Kept on this machine only' "$test_tmp/real-diff.out" | grep -c '^+-- reset\|monitors.lua') -ge 2 ]] ||
     fail "diff shows what a reset changed in monitors.lua" "$(cat "$test_tmp/real-diff.out")"
+  # A hand edit to monitors.lua is not the next reset's change.
+  echo "-- by hand" >>"$a/.config/hypr/monitors.lua"
+  real "$a" omarchy-dots-snapshot >/dev/null 2>&1
+  # shellcheck disable=SC2016 # expanded by the inner bash
+  real "$a" omarchy-dots-capture "omarchy refresh hyprland" -- bash -c 'echo "-- again" >>"$HOME/.config/hypr/bindings.lua"' >/dev/null 2>&1
+  real "$a" omarchy-dots-diff >"$test_tmp/real-diff.out" 2>&1
+  grep -q '^+-- again' "$test_tmp/real-diff.out" || fail "diff shows the newest reset" "$(cat "$test_tmp/real-diff.out")"
+  ! grep -q 'Kept on this machine only\|by hand' "$test_tmp/real-diff.out" ||
+    fail "diff leaves out a local-only file the reset did not change" "$(cat "$test_tmp/real-diff.out")"
   pass "diff shows a reset's changes, local-only files included, and nothing on a fresh install"
 
   real "$a" TEST_GUM_INPUT="file://$origin" omarchy-dots-push >/dev/null 2>&1 || fail "the first push publishes to a Git URL"
@@ -775,6 +784,23 @@ else
   (( status == 1 )) || fail "pull refuses a connected machine with dots off (got $status)"
   real "$b" omarchy-dots-enable >/dev/null 2>&1 || fail "dots come back on with their repository connected"
   pass "turning dots off keeps the repository connected and shared only by hand"
+
+  # A marks input.lua as its own: its edits stay off the repository, and B's
+  # edits to its copy, which B still shares, no longer reach A.
+  printf '%s\n' '[dotfiles]' '"~/.config/hypr/input.lua" = { mode = "track-local" }' >>"$a/.config/mise/config.toml"
+  [[ $(real "$a" mise dot paths --json | jq '.invalid | length') == "0" ]] || fail "a per-machine entry of the user's is valid"
+  echo "-- only on a" >>"$a/.config/hypr/input.lua"
+  real "$a" omarchy-dots-push >/dev/null 2>&1 || fail "a machine with a per-machine file pushes"
+  published=$(git -C "$origin" show main:home/.config/hypr/input.lua)
+  [[ $published != *"only on a"* ]] || fail "a per-machine file's edits are not published"
+  echo "-- from b" >>"$b/.config/hypr/input.lua"
+  real "$b" omarchy-dots-push >/dev/null 2>&1 || fail "the other machine still shares its copy"
+  printf '%s\n' "Use the repository's version of every file" >"$answers"
+  real "$a" TEST_GUM_ANSWERS="$answers" omarchy-dots-pull >"$test_tmp/real-local.out" 2>&1 ||
+    fail "a machine with a per-machine file pulls" "$(cat "$test_tmp/real-local.out")"
+  [[ $(tail -n 1 "$a/.config/hypr/input.lua") == "-- only on a" ]] ||
+    fail "a pull leaves a per-machine file alone" "$(cat "$test_tmp/real-local.out")"
+  pass "a file the user marks per-machine is neither published nor replaced by a pull, through a real mise"
 
   # A user who already tracks and syncs dotfiles with mise is left alone.
   own=$(real_home own)

@@ -9,6 +9,11 @@
 # Turn off one entry in ~/.config/mise/config.toml, for example:
 #   [dotfiles]
 #   "~/.config/starship.toml" = { mode = "track", enabled = false }
+#
+# Keep one file on this machine only, the same way: saved here, never pushed,
+# never replaced by a pull. Versions already pushed stay in the repository.
+#   [dotfiles]
+#   "~/.config/hypr/input.lua" = { mode = "track-local" }
 
 [dotfiles]
 "~/.bashrc" = { mode = "track" }
