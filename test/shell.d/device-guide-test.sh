@@ -365,7 +365,9 @@ compgen -G "$state/recent-*" >/dev/null &&
 rm "$NOTIFY_FAIL"
 
 run_watch
-grep -Fq "EPSON L380 Series Printer and scanner detected. Click to see how to set them up. --exec omarchy-launch-floating-terminal-with-presentation omarchy-setup-device 04b8:1120" "$NOTIFY_LOG" ||
+expected_notify_body=$(jq -r '.["devices.printerScanner"]' "$ROOT/default/i18n/en/cli.json")
+[[ -n $expected_notify_body && $expected_notify_body != "null" ]] || fail "devices.printerScanner exists in default/i18n/en/cli.json"
+grep -Fq "EPSON L380 Series $expected_notify_body --exec omarchy-launch-floating-terminal-with-presentation omarchy-setup-device 04b8:1120" "$NOTIFY_LOG" ||
   fail "a printer needing a driver is announced with a click that opens its guide" "$(cat "$NOTIFY_LOG")"
 pass "a device that needs software is announced with a click that opens its guide"
 
