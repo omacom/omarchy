@@ -112,13 +112,19 @@ fi
 if [[ $imported_kernel != "$K" ]]; then
   echo "Importing vendor modules and firmware for $K..."
   mkdir -p "/usr/lib/modules/$K/vendor" "/usr/lib/modules/$K/system_dlkm" /usr/lib/firmware
+  vendor_modules=""
+  system_modules=""
   if [[ -d /android/vendor_dlkm/lib/modules ]]; then
-    find /android/vendor_dlkm/lib/modules -maxdepth 1 -name '*.ko' \
-      -exec cp -a -t "/usr/lib/modules/$K/vendor/" {} +
+    vendor_modules=$(find /android/vendor_dlkm/lib/modules -maxdepth 1 -name '*.ko' -print \
+      -exec cp -a -t "/usr/lib/modules/$K/vendor/" {} +)
   fi
   if [[ -d /android/system_dlkm/lib/modules ]]; then
-    find /android/system_dlkm/lib/modules -name '*.ko' -not -path '*/16k-mode/*' \
-      -exec cp -a -t "/usr/lib/modules/$K/system_dlkm/" {} +
+    system_modules=$(find /android/system_dlkm/lib/modules -name '*.ko' -not -path '*/16k-mode/*' -print \
+      -exec cp -a -t "/usr/lib/modules/$K/system_dlkm/" {} +)
+  fi
+  if [[ -z $vendor_modules && -z $system_modules ]]; then
+    echo "No Android modules to import for $K from slot $SLOT" >&2
+    exit 1
   fi
   cp -an /android/vendor/firmware/. /usr/lib/firmware/ 2>/dev/null || true
   cp -an /android/odm/firmware/. /usr/lib/firmware/ 2>/dev/null || true

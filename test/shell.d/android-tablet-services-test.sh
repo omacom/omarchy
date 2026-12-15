@@ -187,6 +187,14 @@ printf '%s\n' PARTNAME=other >"$test_tmp/block/other/uevent"
 sed -e "s|/proc/cmdline|$test_tmp/cmdline|" \
     -e "s|/proc/bootconfig|$test_tmp/bootconfig|" \
     -e "s|/sys/class/block|$test_tmp/block|" \
+    -e "s|/dev/\$(sed|$test_tmp/dev/\$(sed|" \
+    -e 's/-b \$SUPER/-f $SUPER/' \
+    -e "s|/dev/mapper|$test_tmp/dev/mapper|g" \
+    -e "s|/android/|$test_tmp/android/|g" \
+    -e "s|mkdir -p /android |mkdir -p $test_tmp/android |" \
+    -e "s|/usr/lib/modules|$test_tmp/modules|g" \
+    -e "s|/usr/lib/firmware|$test_tmp/firmware|g" \
+    -e "s|/var/lib/loa|$test_tmp/state|" \
     "$ROOT/default/android/core/usr/lib/loa/import-vendor.sh" >"$importer"
 
 # No super partition exists in this fixture, so the importer stops before mapping.
@@ -221,6 +229,34 @@ expect_importer_error "$slot_error (cmdline: <missing>; bootconfig: _c)"
 : >"$test_tmp/bootconfig"
 expect_importer_error "$slot_error (cmdline: <missing>; bootconfig: <missing>)"
 pass "Android importer only maps a known, unambiguous boot slot"
+
+run_module_import() (
+  # Supply the mounted trees directly and keep the kernel module index untouched.
+  python3() { true; }
+  depmod() { true; }
+  sync() { true; }
+  export -f python3 depmod sync
+  bash "$importer"
+)
+
+mkdir -p "$test_tmp/block/super" "$test_tmp/dev" \
+  "$test_tmp/android/vendor_dlkm/lib/modules" "$test_tmp/android/system_dlkm/lib/modules/16k-mode"
+printf '%s\n' PARTNAME=super DEVNAME=super >"$test_tmp/block/super/uevent"
+printf '%s\n' 'androidboot.slot_suffix=_a' >"$test_tmp/cmdline"
+touch "$test_tmp/dev/super" "$test_tmp/android/system_dlkm/lib/modules/16k-mode/ignored.ko"
+if output=$(run_module_import 2>&1); then
+  fail "Android module importer unexpectedly accepted an empty import"
+fi
+[[ $output == *"No Android modules to import"* ]] || fail "Expected an empty module import error, got '$output'"
+marker="$test_tmp/state/vendor-imported"
+[[ ! -e $marker ]] || fail "An empty module import wrote its completion marker"
+printf '%s\n' "fixture module" >"$test_tmp/android/vendor_dlkm/lib/modules/vendor.ko"
+output=$(run_module_import 2>&1) || fail "Retrying a module import failed: $output"
+kernel_release=$(uname -r)
+cmp -s "$test_tmp/android/vendor_dlkm/lib/modules/vendor.ko" "$test_tmp/modules/$kernel_release/vendor/vendor.ko" ||
+  fail "Retrying a module import did not install the vendor module"
+[[ -f $marker && $(<"$marker") == "$kernel_release" ]] || fail "A successful module import omitted its completion marker"
+pass "Android vendor import retries an empty module import and records the successful retry"
 
 firmware_path="$test_tmp/firmware-path"
 loader="$test_tmp/load-modules.sh"
