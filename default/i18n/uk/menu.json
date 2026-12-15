@@ -938,8 +938,7 @@
     "title": "Перезапустити"
   },
   "update.hardware": {
-    "label": "Обладнання",
-    "title": "Перезапустити"
+    "label": "Обладнання"
   },
   "update.firmware": {
     "label": "Прошивка"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "Голосовий мозок"
+  },
+  "setup.default.voice.install": {
+    "label": "Встановити голос"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Налаштування RAM",
+    "description": "Переналаштувати zram, reclaim і пам’ять GPU для встановленої RAM"
   }
 }

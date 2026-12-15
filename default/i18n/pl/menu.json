@@ -938,8 +938,7 @@
     "title": "Uruchom ponownie"
   },
   "update.hardware": {
-    "label": "Sprzęt",
-    "title": "Uruchom ponownie"
+    "label": "Sprzęt"
   },
   "update.firmware": {
     "label": "Oprogramowanie sprzętowe"
@@ -1548,10 +1547,17 @@
   "setup.default.voice.man": {
     "label": "Mężczyzna"
   },
+  "setup.default.voice.install": {
+    "label": "Zainstaluj głos"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
     "label": "Mózg głosowy"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Strojenie RAM",
+    "description": "Dostrój zram, odzyskiwanie i pamięć GPU do zainstalowanej pamięci RAM"
   }
 }

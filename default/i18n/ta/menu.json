@@ -938,8 +938,7 @@
     "title": "மறுதொடக்கம்"
   },
   "update.hardware": {
-    "label": "வன்பொருள்",
-    "title": "மறுதொடக்கம்"
+    "label": "வன்பொருள்"
   },
   "update.firmware": {
     "label": "நிலைபொருள்"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "குரல் மூளை"
+  },
+  "setup.default.voice.install": {
+    "label": "குரலை நிறுவு"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM ட்யூனிங்",
+    "description": "நிறுவப்பட்ட RAM-க்கு zram, reclaim மற்றும் GPU நினைவகத்தை மீண்டும் சரிசெய்க"
   }
 }

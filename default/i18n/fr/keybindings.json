@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Raccourcis Tmux",
   "Toggle Quake console": "Afficher/masquer la console Quake",
+  "Toggle agent workspace": "Basculer l'espace de travail de l'agent",
   "Toggle dictation": "Activer/désactiver la dictée",
   "Toggle full screen desktop": "Basculer le bureau en plein écran",
   "Toggle laptop display": "Activer/désactiver l’écran du portable",
