@@ -308,6 +308,28 @@ assertEqual(peerCtx.opened, 1, 'clicking a peer row opens the copy menu')
 const copyPopupBlock = panelQml.match(/id: sharedCopyPopup[\s\S]*?closePolicy:/)[0]
 assert(/\bmodal:\s*true\b/.test(copyPopupBlock), 'sharedCopyPopup is modal so outside clicks do not pass through to peer rows')
 
+const openCopyMenu = panelQml.match(/function openCopyMenuFor\(peer, row\) \{[\s\S]*?\n  \}/)[0]
+const popup = { width: 100, implicitHeight: 80, contentItem: { forceLayout() {} }, open() {} }
+const placement = {
+  bar: { position: 'bottom' },
+  peerList: { width: 200, LayoutMirroring: { enabled: false }, Window: { height: 260 } },
+  sharedCopyPopup: popup,
+  copyPeer: null,
+  Style: { space: n => n },
+  copyOptionsFor: () => [{ kind: 'ip' }],
+  clampCopyIndex() {}
+}
+const row = { width: 200, height: 30, mapToItem: (_item, _x, y) => ({ x: 0, y: 130 + y }) }
+vm.runInNewContext(openCopyMenu, placement)
+placement.openCopyMenuFor({ id: 'peer' }, row)
+assertEqual(popup.y, 46, 'bottom bar opens the Tailscale copy menu above the peer row')
+placement.bar.position = 'top'
+placement.openCopyMenuFor({ id: 'peer' }, row)
+assertEqual(popup.y, 164, 'top bar opens the Tailscale copy menu below the peer row when it fits')
+placement.peerList.Window.height = 200
+placement.openCopyMenuFor({ id: 'peer' }, row)
+assertEqual(popup.y, 46, 'Tailscale copy menu flips above a peer row when it would clip below')
+
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
 // and authorizeTailscaleOperator rejects malformed usernames.
 const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
