@@ -89,3 +89,20 @@ run_case amd 50000000 49500000 60000000 100.00 1100.00 0 0 951000000
 last="$tmp_dir/amd/run/last-sleep"
 [[ $(field "$last" s0ix_pct) == "95" ]] || fail "sleep-stats computes AMD PMC S0ix residency percentage" "$(cat "$last")"
 pass "sleep-stats parses amd_pmc s0ix_stats residency"
+
+# 5. Distinguish changed behavior from base hook:
+#    (a) hook succeeds with awk/sed/date/dirname/mktemp/chmod/cat/tail blocked on PATH
+#    (b) exact 0.25% midpoint rounds half-up to 0.3% (base awk rounds half-to-even to 0.2%)
+block_bin="$tmp_dir/blocked_bin"
+mkdir -p "$block_bin"
+for cmd in awk sed date dirname mktemp chmod cat tail; do
+  printf '#!/bin/bash\necho "unexpected %s call" >&2\nexit 99\n' "$cmd" >"$block_bin/$cmd"
+  chmod +x "$block_bin/$cmd"
+done
+PATH="$block_bin:$PATH" run_case lowfork 50000000 49850000 60000000 100.00 3700.00 0 52
+last="$tmp_dir/lowfork/run/last-sleep"
+hist="$tmp_dir/lowfork/state/sleep-history.tsv"
+[[ $(field "$last" delta_pct) == "0.3" ]] || fail "sleep-stats rounds 0.25% half-up without external awk" "$(cat "$last")"
+[[ $(field "$last" delta_wh) == "0.15" ]] || fail "sleep-stats computes delta_wh without external helpers"
+[[ $(wc -l <"$hist") -eq 50 ]] || fail "sleep-stats trims history to 50 lines without tail"
+pass "sleep-stats runs without awk/sed/date/dirname/mktemp/chmod/cat/tail and rounds half-up"
