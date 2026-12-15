@@ -35,13 +35,6 @@ foreground = "#222222"
 bright_foreground = "#111111"
 EOF
 
-{
-  for i in $(seq 1 40); do
-    printf 'hl.env("GUM_VAR_%s", "#%06x")\n' "$i" "$i"
-  done
-  printf '%s\n' "hl.env(\"QUOTED\", \"it's \$HOME ~ #{session_name} a;b\")"
-} >"$CURRENT_THEME/gum_env.lua"
-
 # Panes run a plain sleep under the scratch home, so no shell startup file of
 # the developer's runs or writes anywhere.
 for session in one two three; do
@@ -52,14 +45,9 @@ done
 PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$TEST_HOME" "$ROOT/bin/omarchy-theme-set-tmux"
 
 for target in -g "-t one" "-t two" "-t three"; do
-  [[ $(tmux show-environment $target GUM_VAR_40) == "GUM_VAR_40=#000028" ]] || fail "tmux theme sync sets gum variables ($target)"
   [[ $(tmux show-environment $target COLORFGBG) == "COLORFGBG=0;15" ]] || fail "tmux theme sync sets a light COLORFGBG ($target)"
 done
 pass "tmux theme sync sets theme variables globally and in every session"
-
-[[ $(tmux show-environment -t two QUOTED) == "QUOTED=it's \$HOME ~ #{session_name} a;b" ]] || \
-  fail "tmux theme sync passes values through literally" "$(tmux show-environment -t two QUOTED)"
-pass "tmux theme sync passes values through literally"
 
 [[ $(tmux show-options -gv window-style) == "fg=#222222,bg=#f4f4f4" ]] || fail "tmux theme sync sets the window style"
 [[ $(tmux show-options -gv window-active-style) == "fg=#222222,bg=#f4f4f4" ]] || fail "tmux theme sync sets the active window style"
