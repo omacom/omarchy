@@ -269,6 +269,10 @@ android_fw android-generic
 expect yingtian aarch64 aarch64-android "the live Xiaomi Pad 9 Pro Max (XiaoMi,Xring_o3-q81a-pad) device tree is aarch64-android"
 expect xring-only aarch64 aarch64-android "an xring,* root compatible is aarch64-android"
 expect android-generic aarch64 aarch64-android "an Android firmware node is aarch64-android"
+uefi xring-only
+uefi android-generic
+expect xring-only aarch64 aarch64 "a UEFI boot with an XRING device tree uses generic aarch64"
+expect android-generic aarch64 aarch64 "a UEFI boot with an Android firmware node uses generic aarch64"
 expect_contradiction yingtian x86_64 "an Android device tree on an x86 CPU fails"
 write_tree android-apple proc apple,j314s apple,t6000
 android_fw android-apple

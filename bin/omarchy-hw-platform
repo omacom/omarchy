@@ -281,12 +281,13 @@ fi
 if [[ $vendor == "xring" || -n $android_fw_source ]]; then
   android_src=${android_fw_source:-$vendor_source}
   [[ $vendor != apple ]] || contradiction "$vendor_source names Apple hardware but $android_src names Android hardware"
-  if [[ $vendor == "qcom" && -n $sys && -d $sys/firmware/efi ]]; then
-    contradiction "$vendor_source names UEFI Qualcomm hardware but $android_src names Android firmware"
-  fi
   [[ $machine == "aarch64" ]] || contradiction "$android_src names Android hardware but the CPU is $machine"
-  echo aarch64-android
-  exit 0
+  if [[ -n $sys && -d $sys/firmware/efi ]]; then
+    [[ $vendor != qcom ]] || contradiction "$vendor_source names UEFI Qualcomm hardware but $android_src names Android firmware"
+  else
+    echo aarch64-android
+    exit 0
+  fi
 fi
 
 case $vendor in
