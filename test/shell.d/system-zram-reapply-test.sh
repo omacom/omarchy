@@ -70,5 +70,6 @@ pass "a start that leaves zram not swapping does not count as a resize"
 if HANGUP=1 reapply; then
   fail "a resize whose terminal closes fails"
 fi
-[[ $(tail -n 1 "$test_tmp/log") == "start dev-zram0.swap" ]] || fail "a resize whose terminal closes starts zram again" "$(cat "$test_tmp/log")"
+[[ $(tail -n 2 "$test_tmp/log" | head -n 1) == "reset-failed dev-zram0.swap systemd-zram-setup@zram0.service" && $(tail -n 1 "$test_tmp/log") == "start dev-zram0.swap" ]] ||
+  fail "a resize whose terminal closes starts zram again from a cleared start limit" "$(cat "$test_tmp/log")"
 pass "a resize whose terminal closes starts zram again rather than leaving it off"

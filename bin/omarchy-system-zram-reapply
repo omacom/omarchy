@@ -17,15 +17,19 @@ systemctl daemon-reload || exit 1
 used=$(awk '$1 == "/dev/zram0" { print $4 }' "$swaps")
 [[ ${used:-0} == 0 ]] || exit 1
 
-# Closing the update's terminal or cancelling it between the stop and the start would leave zram off until a reboot.
-trap 'systemctl start dev-zram0.swap; exit 1' HUP INT TERM
-for attempt in 1 2 3; do
+start_fresh() {
   systemctl stop dev-zram0.swap systemd-zram-setup@zram0.service
   udevadm settle --timeout=10
   # The stop's own reset may have lost to udev, and a setup that then failed will not reset it again.
   [[ ! -e $zram/reset ]] || echo 1 >"$zram/reset" 2>/dev/null
   systemctl reset-failed dev-zram0.swap systemd-zram-setup@zram0.service 2>/dev/null
-  systemctl start dev-zram0.swap && grep -q '^/dev/zram0 ' "$swaps" && exit 0
+  systemctl start dev-zram0.swap && grep -q '^/dev/zram0 ' "$swaps"
+}
+
+# Closing the update's terminal or cancelling it mid-resize would leave zram off until a reboot, so it gets one more go.
+trap 'trap "" HUP INT TERM; start_fresh; exit 1' HUP INT TERM
+for attempt in 1 2 3; do
+  start_fresh && exit 0
   sleep 1
 done
 
