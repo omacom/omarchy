@@ -105,9 +105,11 @@ What works depends mostly on which Apple security chip the Mac has.
 
 | Mac | Model | Chip | What to expect |
 | --- | --- | --- | --- |
-| MacBook Pro 13-inch (2016, two Thunderbolt 3 ports) | A1706 | T1 | Touch Bar and sound don't work |
-| MacBook Pro 13-inch (2016, four Thunderbolt 3 ports) | A1708 | T1 | Touch Bar and sound don't work |
-| MacBook Pro 15-inch (2016) | A1707 | T1 | Touch Bar and sound don't work |
+| MacBook Pro 13-inch (2016, two Thunderbolt 3 ports) | A1708 (MacBookPro13,1) | None | No Touch Bar or T1 chip |
+| MacBook Pro 13-inch (2016, four Thunderbolt 3 ports) | A1706 (MacBookPro13,2) | T1 | Touch Bar and sound don't work |
+| MacBook Pro 15-inch (2016) | A1707 (MacBookPro13,3) | T1 | Touch Bar and sound don't work |
+| MacBook Pro 13-inch (2017, four Thunderbolt 3 ports) | A1706 (MacBookPro14,2) | T1 | Touch Bar and sound don't work |
+| MacBook Pro 15-inch (2017) | A1707 (MacBookPro14,3) | T1 | Touch Bar and sound don't work |
 | iMac (Retina 5K, 27-inch, 2017) | A1419 | None | See [below](#imac-retina-5k-2017) |
 | iMac Pro (2017) | A1862 | T2 | Set up automatically |
 | MacBook Pro 13-inch (2018, four Thunderbolt 3 ports) | A1989 | T2 | Set up automatically |
@@ -121,7 +123,7 @@ What works depends mostly on which Apple security chip the Mac has.
 | MacBook Pro 13-inch (2020, two Thunderbolt 3 ports) | A2265 | T2 | Set up automatically |
 | MacBook Pro 15-inch (2020) | A1990 | T2 | Set up automatically |
 
-The T1 chip was used only in the first-generation MacBook Pro models with Touch Bar, from late 2016. The T2 chip followed in 2017 and lasted until the move to Apple Silicon in 2020.
+The T1 chip was used in the 2016 and 2017 MacBook Pro models with Touch Bar (MacBookPro13,2, MacBookPro13,3, MacBookPro14,2 and MacBookPro14,3). The T2 chip followed in 2017 and lasted until the move to Apple Silicon in 2020.
 
 On T2 models, the installer automatically sets up the patched `linux-t2` kernel, the T2 audio configuration, Apple's Broadcom Wi-Fi/Bluetooth firmware, and fan control via `t2fanrd`. The Touch Bar runs on the kernel's built-in Boot Camp-style support.
 
