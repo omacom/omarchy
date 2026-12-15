@@ -215,6 +215,24 @@ else
   fail "background switcher with no backgrounds says so instead of opening an empty picker" "exit $status: $(cat "$tmp/bg-calls" 2>/dev/null)"
 fi
 
+# --print-rows lets the shell preload backgrounds without notifying on an empty
+# theme and prints the resolved row list when images exist.
+: >"$tmp/bg-calls"
+empty_rows=$(HOME="$bg_home" OMARCHY_PATH="$ROOT" PATH="$bg_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$cache_home" BG_CALLS="$tmp/bg-calls" \
+  "$ROOT/bin/omarchy-theme-bg-switcher" --print-rows)
+if [[ -z $empty_rows && ! -s $tmp/bg-calls ]]; then
+  pass "background switcher --print-rows prints nothing silently when no backgrounds exist"
+else
+  fail "background switcher --print-rows prints nothing silently when no backgrounds exist" "rows=$empty_rows calls=$(cat "$tmp/bg-calls" 2>/dev/null)"
+fi
+
+printf 'bg' >"$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png"
+bg_rows=$(HOME="$bg_home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$cache_home" \
+  "$ROOT/bin/omarchy-theme-bg-switcher" --print-rows)
+grep -q "$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png" <<<"$bg_rows" ||
+  fail "background switcher --print-rows prints the current theme's backgrounds" "$bg_rows"
+pass "background switcher --print-rows prints the current theme's backgrounds"
+
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
 lazy_images="$tmp/lazy-images"
@@ -263,6 +281,19 @@ lazy_rows() {
   rows=$(<"$lazy_state/rows")
 }
 
+# The stub updates active, peak, and completed under $lazy_state/lock, so
+# readers take the same lock to avoid empty mid-write reads or a stale peak.
+read_lazy_counts() {
+  local lock_fd
+  exec {lock_fd}>"$lazy_state/lock"
+  flock "$lock_fd"
+  active=$(<"$lazy_state/active")
+  peak=$(<"$lazy_state/peak")
+  completed=0
+  [[ ! -f $lazy_state/completed ]] || completed=$(wc -l <"$lazy_state/completed")
+  exec {lock_fd}>&-
+}
+
 for cores in 1 2 8; do
   rm -f "$lazy_images/new.png"
   printf 'image' >"$lazy_images/0.png"
@@ -277,10 +308,12 @@ for cores in 1 2 8; do
     (( $(wc -l <<<"$rows") == 40 )) || fail "lazy image menu returns all rows before conversion"
   done
   for attempt in {1..100}; do
-    (( $(<"$lazy_state/active") == expected_workers )) && break
+    read_lazy_counts
+    (( active == expected_workers )) && break
     sleep 0.02
   done
-  (( $(<"$lazy_state/active") == expected_workers && $(<"$lazy_state/peak") == expected_workers )) ||
+  read_lazy_counts
+  (( active == expected_workers && peak == expected_workers )) ||
     fail "lazy image menu bounds repeated refreshes to $expected_workers workers on $cores cores"
   [[ ! -e $lazy_state/completed ]] || fail "lazy image menu does not wait for conversion"
   [[ ! -e $lazy_state/priority-failed ]] || fail "lazy image menu reserves CPU and I/O priority for the UI"
@@ -310,13 +343,14 @@ for cores in 1 2 8; do
   # place, so wait for the thumbnails themselves, not only the count.
   touch "$lazy_state/gate"
   for attempt in {1..500}; do
-    if [[ -f $lazy_state/completed ]] && (( $(wc -l <"$lazy_state/completed") == 42 )) &&
-      [[ -f ${changed_thumbnails[0]} && -f ${changed_thumbnails[1]} ]]; then
+    read_lazy_counts
+    if (( completed == 42 )) && [[ -f ${changed_thumbnails[0]} && -f ${changed_thumbnails[1]} ]]; then
       break
     fi
     sleep 0.02
   done
-  (( $(wc -l <"$lazy_state/completed") == 42 && $(<"$lazy_state/peak") == expected_workers )) ||
+  read_lazy_counts
+  (( completed == 42 && peak == expected_workers )) ||
     fail "lazy image menu completes the queue after its parent and queue path are gone"
   for thumbnail in "${changed_thumbnails[@]}"; do
     [[ -f $thumbnail ]] || fail "lazy image menu retains new and changed jobs while its pool is busy"
