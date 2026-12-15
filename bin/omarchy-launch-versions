@@ -8,35 +8,196 @@
 # precedence order and the first owned entry per id wins, so an unowned
 # override of a packaged app, like Omarchy's own for foot, still shows the
 # version of the package it launches.
+#
+# Asking pacman -Qo over every desktop entry is most of the runtime, yet the
+# answer only changes when a package transaction or the desktop entries do. Keep
+# the rendered list in $XDG_RUNTIME_DIR, stamped with pacman.conf (so cache hits
+# and post-transaction misses skip spawning pacman-conf DBPath unless pacman.conf
+# moves; an Include-only DBPath edit is rare and bounded to the session), the
+# local database directory's identity and change times, and the ordered desktop
+# entries with their target dev:ino (catching retargeted directory symlinks).
+# A list is stored only from a query that accounted for every desktop entry and
+# that no transaction or config change could have overlapped, and read through
+# one descriptor so a concurrent replacement cannot pair one stamp with another
+# list.
 
-dirs=("${XDG_DATA_HOME:-$HOME/.local/share}/applications")
+raw_dirs=("${XDG_DATA_HOME:-$HOME/.local/share}/applications")
 IFS=":" read -ra data_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for dir in "${data_dirs[@]}"; do
-  dirs+=("$dir/applications")
+  [[ -n $dir ]] || continue
+  raw_dirs+=("$dir/applications")
 done
 
-declare -A file_ids seen_ids
+declare -A seen_dirs=()
+dirs=()
+for dir in "${raw_dirs[@]}"; do
+  [[ $dir == /* && -d $dir ]] && cd -P -- "$dir" 2>/dev/null || continue
+  if [[ -z ${seen_dirs[$PWD]-} ]]; then
+    seen_dirs[$PWD]=1
+    dirs+=("$PWD")
+  fi
+done
+
+(( ${#dirs[@]} )) || exit 0
+
+stamp_of() {
+  stat -c "%d:%i:%.9Y:%.9Z" -- "$@" 2>/dev/null
+}
+
+desktop_stream() {
+  local dir
+  for dir in "${dirs[@]}"; do
+    printf 'D%s\0' "$dir"
+    find -L "$dir" ! -type d -name "*.desktop" -printf 'F%p\t%D:%i\0' 2>/dev/null | sort -z
+  done
+}
+
+cache_file=""
+if [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && ! -L $XDG_RUNTIME_DIR && -O $XDG_RUNTIME_DIR && -w $XDG_RUNTIME_DIR ]]; then
+  cache_file="$XDG_RUNTIME_DIR/omarchy-launch-versions"
+fi
+conf_file=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
+reuse_db=""
+reuse_conf_stamp=""
+
+if [[ -n $cache_file && ! -L $cache_file && -O $cache_file ]]; then
+  {
+    if IFS=$'\t' read -r cached_conf cached_db cached_local cached_hash &&
+      [[ -n $cached_hash && $cached_db == /* && -n $cached_local ]]; then
+      db_ok=0
+      if [[ -n ${OMARCHY_PACMAN_DB_PATH:-} ]]; then
+        if [[ $cached_db == "${OMARCHY_PACMAN_DB_PATH%/}" ]] &&
+          [[ $(stamp_of "$cached_db/local") == "$cached_local" ]]; then
+          db_ok=1
+        fi
+      elif [[ -n $cached_conf && $cached_conf != "-" ]]; then
+        st=$(stamp_of "$conf_file" "$cached_db/local") || st=""
+        if [[ ${st%%$'\n'*} == "$cached_conf" ]]; then
+          reuse_db=$cached_db
+          reuse_conf_stamp=$cached_conf
+          [[ $st == "$cached_conf"$'\n'"$cached_local" ]] && db_ok=1
+        fi
+      fi
+      if (( db_ok )); then
+        files_hash=$(desktop_stream | sha256sum)
+        if [[ $cached_hash == "${files_hash%% *}" ]]; then
+          cat
+          exit 0
+        fi
+      fi
+    fi
+  } 2>/dev/null <"$cache_file"
+fi
+
+conf_stamp=""
+pkg_db=""
+if [[ -n ${OMARCHY_PACMAN_DB_PATH:-} ]]; then
+  pkg_db=${OMARCHY_PACMAN_DB_PATH%/}
+elif [[ -n $reuse_db ]]; then
+  pkg_db=$reuse_db
+  conf_stamp=$reuse_conf_stamp
+elif [[ -n $cache_file ]]; then
+  conf_stamp=$(stamp_of "$conf_file") || conf_stamp=""
+  pkg_db=$(pacman-conf DBPath 2>/dev/null) || pkg_db=""
+  pkg_db=${pkg_db%/}
+fi
+
+local_stamp=""
+can_cache=0
+if [[ -n $cache_file && $pkg_db == /* && ! -e $pkg_db/db.lck ]] &&
+  local_stamp=$(stamp_of "$pkg_db/local"); then
+  if [[ -n ${OMARCHY_PACMAN_DB_PATH:-} || -n $conf_stamp ]]; then
+    can_cache=1
+  fi
+fi
+
+mapfile -d "" entries < <(desktop_stream)
+
+declare -A file_ids=() seen_ids=() answered_paths=()
 files=()
-for dir in "${dirs[@]}"; do
-  [[ -d $dir ]] || continue
-  while IFS= read -r -d "" file; do
-    id="${file#"$dir"/}"
-    id="${id%.desktop}"
-    id="${id//\//-}"
-    file_ids[$file]="$id"
-    files+=("$file")
-  done < <(find -L "$dir" -name "*.desktop" -print0 2>/dev/null | sort -z)
+cur_dir=""
+for entry in "${entries[@]}"; do
+  if [[ $entry == D* ]]; then
+    cur_dir=${entry#D}
+    continue
+  fi
+  file=${entry#F}
+  file=${file%$'\t'*}
+  id=${file#"$cur_dir"/}
+  id=${id%.desktop}
+  id=${id//\//-}
+  [[ -n $id ]] || continue
+  file_ids[$file]=$id
+  files+=("$file")
 done
 
 (( ${#files[@]} )) || exit 0
 
-LC_ALL=C pacman -Qo "${files[@]}" 2>/dev/null | while IFS= read -r line; do
+err_file=""
+tmp_cache=""
+cleanup() {
+  [[ -n $err_file ]] && rm -f -- "$err_file" 2>/dev/null || :
+  [[ -n $tmp_cache ]] && rm -f -- "$tmp_cache" 2>/dev/null || :
+}
+trap cleanup EXIT
+
+if (( can_cache )); then
+  err_file=$(mktemp "$cache_file.err.XXXXXX" 2>/dev/null) || can_cache=0
+fi
+
+pacman_args=(-Qo)
+[[ -n ${OMARCHY_PACMAN_DB_PATH:-} ]] && pacman_args+=(-b "$pkg_db")
+
+# Keep pacman stdout and stderr separate: stdout is block-buffered on a pipe
+# while stderr is unbuffered, so merging 2>&1 can split an owned line mid-write
+# and lets crafted unowned filenames hit the owned-file regex.
+output=()
+while IFS= read -r line; do
   [[ $line =~ ^(.*)\ is\ owned\ by\ [^\ ]+\ ([^\ ]+)$ ]] || continue
   file="${BASH_REMATCH[1]}"
+  [[ -n $file && -n ${file_ids[$file]+set} ]] || continue
+  answered_paths[$file]=1
   version="${BASH_REMATCH[2]#*:}"
   version="${version%-*}"
   id="${file_ids[$file]}"
   [[ -n ${seen_ids[$id]-} ]] && continue
   seen_ids[$id]=1
-  printf '%s\t%s\n' "$id" "$version"
-done
+  output+=("$id"$'\t'"$version")
+done < <(
+  if (( can_cache )); then
+    LC_ALL=C pacman "${pacman_args[@]}" -- "${files[@]}" 2>"$err_file"
+  else
+    LC_ALL=C pacman "${pacman_args[@]}" -- "${files[@]}" 2>/dev/null
+  fi
+)
+
+if (( ${#output[@]} )); then
+  printf '%s\n' "${output[@]}"
+fi
+
+if (( can_cache )); then
+  query_ok=1
+  while IFS= read -r line; do
+    if [[ $line == "error: No package owns "* ]]; then
+      file="${line#"error: No package owns "}"
+      [[ -n $file && -n ${file_ids[$file]+set} ]] && answered_paths[$file]=1
+    elif [[ $line == error:* ]]; then
+      query_ok=0
+    fi
+  done <"$err_file"
+
+  if (( query_ok && ${#answered_paths[@]} == ${#file_ids[@]} )) &&
+    [[ ! -e $pkg_db/db.lck && $(stamp_of "$pkg_db/local") == "$local_stamp" ]] &&
+    { [[ -n ${OMARCHY_PACMAN_DB_PATH:-} ]] || [[ $(stamp_of "$conf_file") == "$conf_stamp" ]]; }; then
+    files_hash=$(printf '%s\0' "${entries[@]}" | sha256sum)
+    stamp="${conf_stamp:--}"$'\t'"$pkg_db"$'\t'"$local_stamp"$'\t'"${files_hash%% *}"
+    if tmp_cache=$(mktemp "$cache_file.XXXXXX" 2>/dev/null); then
+      {
+        printf '%s\n' "$stamp"
+        if (( ${#output[@]} )); then
+          printf '%s\n' "${output[@]}"
+        fi
+      } >"$tmp_cache" 2>/dev/null && mv -f -- "$tmp_cache" "$cache_file" 2>/dev/null && tmp_cache="" || :
+    fi
+  fi
+fi
