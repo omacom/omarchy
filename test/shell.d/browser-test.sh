@@ -559,8 +559,8 @@ for unavailable in ("Overnight", "Pallet"):  # nor one in a disabled group, nor 
   try:
     run("press", "Shipping", "--text", unavailable)
     raise AssertionError(f"{unavailable} should not be chosen")
-  except NotFound:
-    pass
+  except ComputerError as e:
+    assert "is disabled" in str(e), str(e)
 assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
 # An action that closes its own tab says so, as a sign-in popup does when it is done.
 popup = run("press", "Sign in")["opened"][0]["n"]
@@ -674,6 +674,22 @@ t0 = time.monotonic()
 switched = run("tab", str(late_idx))
 assert time.monotonic() - t0 < 5 and switched.get("dialog", {}).get("message") == "Late hello", (time.monotonic() - t0, switched)
 run("dialog", "dismiss")
+
+# Disabled select options (including inside a disabled optgroup) are refused without firing change handlers.
+disabled_opts = """<title>Shipping</title>
+<label>Shipping <select onchange="document.title = 'changed'">
+  <option>Standard</option>
+  <option disabled>Express</option>
+  <optgroup label="Paused" disabled><option>Overnight</option></optgroup>
+</select></label>"""
+run("open", "data:text/html;base64," + base64.b64encode(disabled_opts.encode()).decode())
+for bad_opt in ("Express", "Overnight"):
+  try:
+    run("press", "Shipping", "--text", bad_opt)
+    raise AssertionError(f"disabled option {bad_opt} should be refused")
+  except ComputerError as e:
+    assert "disabled" in str(e), str(e)
+assert run("read")["title"] == "Shipping"
 
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())

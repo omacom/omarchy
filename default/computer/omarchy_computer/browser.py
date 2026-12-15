@@ -558,6 +558,9 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the option was chosen"}
   if chosen is not None:
+    if isinstance(chosen, dict) and "disabled" in chosen:
+      raise ComputerError(f'{label} option {_q(chosen["disabled"])} is disabled',
+                          candidates=[{"option": o} for o in chosen["options"]])
     if isinstance(chosen, dict):
       raise NotFound(f"{label} has no one option {_q(text)}: name it as listed", candidates=[{"option": o} for o in chosen["options"]])
     return {"filled": _shown(tab, n)}
