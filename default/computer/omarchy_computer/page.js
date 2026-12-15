@@ -259,11 +259,18 @@
     choose: (n, text) => {
       const el = element(n)
       if (!el || tag(el) !== "select") return null
+      const disabled = o => o.disabled || !!o.closest("optgroup[disabled]")
       const options = [...el.options]
+      const enabled = options.filter(o => !disabled(o))
       const wanted = text.toLowerCase()
-      const option = options.find(o => clean(o.text).toLowerCase() === wanted) ||
-                     options.find(o => clean(o.text).toLowerCase().includes(wanted))
-      if (!option) return { options: options.map(o => clean(o.text)).slice(0, 30) }
+      const match = list => list.find(o => clean(o.text).toLowerCase() === wanted) ||
+                            list.find(o => clean(o.text).toLowerCase().includes(wanted))
+      const option = match(enabled)
+      if (!option) {
+        const hit = match(options)
+        if (hit) return { disabled: clean(hit.text), options: enabled.map(o => clean(o.text)).slice(0, 30) }
+        return { options: enabled.map(o => clean(o.text)).slice(0, 30) }
+      }
       el.value = option.value
       el.dispatchEvent(new Event("input", { bubbles: true }))
       el.dispatchEvent(new Event("change", { bubbles: true }))

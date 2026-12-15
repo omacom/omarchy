@@ -603,6 +603,9 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the option was chosen"}
   if chosen is not None:
+    if "disabled" in chosen:
+      raise ComputerError(f'{label} option {_q(chosen["disabled"])} is disabled',
+                          candidates=[{"option": o} for o in chosen["options"]])
     if "options" in chosen:
       raise NotFound(f"{label} has no option {_q(text)}", candidates=[{"option": o} for o in chosen["options"]])
     return {"filled": tab.js(f"window.__omarchy.describe({n})")}
