@@ -24,13 +24,7 @@ Panel {
   property string pendingBrightnessMonitor: ""
   property int pendingBrightnessPercent: 0
   property bool brightnessSetQueued: false
-  property bool automaticBrightnessSupported: false
-  property bool automaticBrightnessEnabled: false
-  property bool automaticBrightnessActive: false
-  property bool automaticBrightnessBusy: false
-  // Stay visible while enabled, so the switch can turn it off when the sensor
-  // or its display is gone.
-  readonly property bool automaticBrightnessShown: automaticBrightnessSupported || automaticBrightnessEnabled
+  readonly property alias autoBrightness: autoBrightness
   property string internalMonitor: ""
   property string externalMonitor: ""
   property string focusedMonitor: ""
@@ -242,7 +236,7 @@ Panel {
     var list = []
     if (segments.length > 1) list.push("displays")
     if (currentBrightness >= 0) list.push("brightness")
-    if (automaticBrightnessShown) list.push("automatic-brightness")
+    if (autoBrightness.shown) list.push("automatic-brightness")
     list.push("textsize")
     if (current && current.scales.length > 0) list.push("scale")
     if (current && current.resolutions.length > 0) list.push("resolution")
@@ -309,7 +303,7 @@ Panel {
 
   function activateCursor() {
     if (focusSection === "automatic-brightness") {
-      toggleAutomaticBrightness()
+      autoBrightness.toggle()
       return
     }
     if (focusSection === "mirror" && selectedIndex >= 0 && selectedIndex < mirrorModes.length) {
@@ -383,7 +377,7 @@ Panel {
     function automaticBrightnessChanged() {
       var panels = root.bar && typeof root.bar.moduleWidgets === "function"
         ? root.bar.moduleWidgets(root.moduleName) : [root]
-      for (var i = 0; i < panels.length; i++) panels[i].refreshAutomaticBrightness()
+      for (var i = 0; i < panels.length; i++) panels[i].autoBrightness.refresh()
     }
     function state(): string { return root.stateIpc() }
     function open() { root.open() }
@@ -395,32 +389,6 @@ Panel {
 
   function refresh() {
     if (!stateProc.running) stateProc.running = true
-  }
-
-  function refreshAutomaticBrightness() {
-    if (!root.opened || root.automaticBrightnessBusy) return
-    automaticBrightnessStatusProc.queued = automaticBrightnessStatusProc.running
-    if (!automaticBrightnessStatusProc.running) automaticBrightnessStatusProc.running = true
-  }
-
-  function updateAutomaticBrightness(statusJson) {
-    if (root.automaticBrightnessBusy || automaticBrightnessStatusProc.queued) return
-    var status = Model.parseAutoBrightnessStatus(statusJson)
-    root.automaticBrightnessSupported = status.supported
-    root.automaticBrightnessEnabled = status.enabled
-    root.automaticBrightnessActive = status.active
-  }
-
-  function toggleAutomaticBrightness() {
-    if (!root.automaticBrightnessShown || root.automaticBrightnessBusy) return
-
-    root.automaticBrightnessEnabled = !root.automaticBrightnessEnabled
-    root.automaticBrightnessBusy = true
-    automaticBrightnessActionProc.command = [
-      "omarchy-brightness-auto",
-      root.automaticBrightnessEnabled ? "on" : "off"
-    ]
-    automaticBrightnessActionProc.running = true
   }
 
   // The focused display's brightness, for the bar icon's wheel and IPC.
@@ -713,7 +681,6 @@ Panel {
     closeRotateMenu()
     if (opened) {
       refresh()
-      refreshAutomaticBrightness()
       selectedName = ""
       focusSection = landingSection()
       selectedIndex = sectionFirstIndex(focusSection)
@@ -726,9 +693,9 @@ Panel {
   onDisplaysChanged: clampCursor()
   onVisibleSectionsChanged: clampCursor()
 
-  Connections {
-    target: Quickshell
-    function onScreensChanged() { root.refreshAutomaticBrightness() }
+  AutoBrightness {
+    id: autoBrightness
+    panelOpen: root.opened
   }
 
   // Only poll while the panel is open; the bar glyph tracks monitor count via
@@ -781,29 +748,6 @@ Panel {
         if (!root.actionBusy) root.pendingRects = null
         root.mirrorManaged = String(lines[8] || "").trim() === "on"
       }
-    }
-  }
-
-  Process {
-    id: automaticBrightnessStatusProc
-    property bool queued: false
-    command: ["omarchy-brightness-auto", "status"]
-    onRunningChanged: {
-      if (!running && queued) Qt.callLater(root.refreshAutomaticBrightness)
-    }
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.updateAutomaticBrightness(text)
-    }
-  }
-
-  Process {
-    id: automaticBrightnessActionProc
-    stdout: StdioCollector { waitForEnd: true }
-    onRunningChanged: {
-      if (running) return
-      root.automaticBrightnessBusy = false
-      root.refreshAutomaticBrightness()
     }
   }
 
@@ -1153,27 +1097,26 @@ Panel {
                 onHoveredChanged: if (hovered) root.pointAt("brightness", -1)
               }
             }
-
           }
 
           PanelSeparator {
-            visible: root.automaticBrightnessShown
+            visible: autoBrightness.shown
             foreground: root.bar.foreground
           }
 
           Toggle {
             id: automaticBrightnessToggle
-            visible: root.automaticBrightnessShown
+            visible: autoBrightness.shown
             width: parent.width
             label: Commons.I18n.t("monitor.automaticBrightness")
-            description: root.automaticBrightnessActive ? Commons.I18n.t("monitor.automaticBrightnessActive") : Commons.I18n.t("monitor.automaticBrightnessHint")
-            checked: root.automaticBrightnessEnabled
-            enabled: !root.automaticBrightnessBusy
+            description: autoBrightness.active ? Commons.I18n.t("monitor.automaticBrightnessActive") : Commons.I18n.t("monitor.automaticBrightnessHint")
+            checked: autoBrightness.enabled
+            enabled: !autoBrightness.busy
             opacity: enabled ? 1.0 : 0.65
             hasCursor: root.cursorActive && root.focusSection === "automatic-brightness"
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
-            onClicked: root.toggleAutomaticBrightness()
+            onClicked: autoBrightness.toggle()
             onHovered: function(isHovered) { if (isHovered) root.pointAt("automatic-brightness", 0) }
             onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(automaticBrightnessToggle)
           }

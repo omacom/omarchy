@@ -103,12 +103,6 @@ else
   [[ $? == 75 ]] || fail "nonblocking automatic writes use the busy exit status"
 fi
 
-if run_contended 35% --nonblocking; then
-  fail "trailing nonblocking writes report lock contention"
-else
-  [[ $? == 75 ]] || fail "trailing nonblocking writes use the busy exit status"
-fi
-
 cat >"$mock_bin/flock" <<'SH'
 #!/bin/bash
 if (( $# == 1 )) && ! /usr/bin/flock -n "$1"; then

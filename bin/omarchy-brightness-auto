@@ -9,7 +9,6 @@ curve_dim_percent_per_octave=5
 curve_percent_per_octave=7.5
 smoothing_new_weight=0.25
 change_threshold=2
-max_step=1
 poll_seconds=1
 ramp_ms=100
 retry_seconds=5
@@ -21,7 +20,6 @@ unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$service"
 last_status=""
 events=""
 last_tick=0
-next_tick=0
 monitors_changed=0
 
 is_apple_sensor() {
@@ -44,28 +42,10 @@ is_apple_sensor() {
 }
 
 find_illuminance_channel() {
-  local sensor="$1"
   local channel=""
-  local name=""
 
-  if [[ -r $sensor/in_illuminance_input ]]; then
-    printf '%s\n' "$sensor/in_illuminance_input"
-    return
-  fi
-  for channel in "$sensor"/in_illuminance*_input; do
-    name=${channel##*/}
-    if [[ -r $channel && $name =~ ^in_illuminance[0-9]+_input$ ]]; then
-      printf '%s\n' "$channel"
-      return
-    fi
-  done
-  if [[ -r $sensor/in_illuminance_raw ]]; then
-    printf '%s\n' "$sensor/in_illuminance_raw"
-    return
-  fi
-  for channel in "$sensor"/in_illuminance*_raw; do
-    name=${channel##*/}
-    if [[ -r $channel && $name =~ ^in_illuminance[0-9]+_raw$ ]]; then
+  for channel in "$1"/in_illuminance{_input,[0-9]*_input,_raw,[0-9]*_raw}; do
+    if [[ -r $channel && ${channel##*/} =~ ^in_illuminance[0-9]*_(input|raw)$ ]]; then
       printf '%s\n' "$channel"
       return
     fi
@@ -79,15 +59,15 @@ find_sensors() {
   local apple=()
   local fallback=""
   local sensor=""
+  local channel=""
 
   for sensor in "$root"/iio:device*; do
-    [[ -e $sensor ]] || continue
-    find_illuminance_channel "$sensor" >/dev/null || continue
+    channel="$(find_illuminance_channel "$sensor")" || continue
 
     if is_apple_sensor "$sensor"; then
-      apple+=("$sensor")
+      apple+=("$channel")
     elif [[ -z $fallback ]]; then
-      fallback="$sensor"
+      fallback="$channel"
     fi
   done
 
@@ -101,39 +81,23 @@ find_sensors() {
 }
 
 read_lux() {
-  local sensor="$1"
-  local channel="${2:-}"
-  local raw="${3:-}"
+  local channel="$1"
+  local raw="$2"
+  local sensor="${channel%/*}"
   local offset=0
   local scale=1
 
-  [[ -n $channel ]] || channel="$(find_illuminance_channel "$sensor")" || return 1
-  if [[ -z $raw ]]; then
-    read -r raw <"$channel" || return 1
-  fi
-  if [[ $channel == *_input ]]; then
-    if [[ $raw =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
-      printf '%s\n' "$raw"
-      return 0
+  if [[ $channel == *_raw ]]; then
+    if [[ -r ${channel%_raw}_offset ]]; then
+      read -r offset <"${channel%_raw}_offset" || return 1
+    elif [[ -r $sensor/in_illuminance_offset ]]; then
+      read -r offset <"$sensor/in_illuminance_offset" || return 1
     fi
-    awk -v value="$raw" '
-      BEGIN {
-        if (value !~ /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?$/) exit 1
-        printf "%.10g\n", value + 0
-      }
-    '
-    return
-  fi
-
-  if [[ -r ${channel%_raw}_offset ]]; then
-    read -r offset <"${channel%_raw}_offset" || return 1
-  elif [[ -r $sensor/in_illuminance_offset ]]; then
-    read -r offset <"$sensor/in_illuminance_offset" || return 1
-  fi
-  if [[ -r ${channel%_raw}_scale ]]; then
-    read -r scale <"${channel%_raw}_scale" || return 1
-  elif [[ -r $sensor/in_illuminance_scale ]]; then
-    read -r scale <"$sensor/in_illuminance_scale" || return 1
+    if [[ -r ${channel%_raw}_scale ]]; then
+      read -r scale <"${channel%_raw}_scale" || return 1
+    elif [[ -r $sensor/in_illuminance_scale ]]; then
+      read -r scale <"$sensor/in_illuminance_scale" || return 1
+    fi
   fi
 
   awk -v raw="$raw" -v offset="$offset" -v scale="$scale" '
@@ -147,34 +111,26 @@ read_lux() {
   '
 }
 
-max_lux() {
-  (( $# > 0 )) || return 1
-  (( $# == 1 )) && { printf '%s\n' "$1"; return 0; }
-  awk '
-    BEGIN {
-      max_value = ARGV[1] + 0
-      best = ARGV[1]
-      for (i = 2; i < ARGC; i++) {
-        if (ARGV[i] + 0 > max_value) {
-          max_value = ARGV[i] + 0
-          best = ARGV[i]
-        }
-      }
-      print best
-    }
-  ' "$@"
-}
-
-brightest_lux() {
-  local lux=""
-  local sensor=""
+read_light() {
+  local i=0
+  local raw=""
+  local raws=()
   local values=()
+  local changed=0
 
-  for sensor in "$@"; do
-    lux="$(read_lux "$sensor")" || return 1
-    values+=("$lux")
+  for i in "${!channels[@]}"; do
+    read -r raw <"${channels[i]}" || return 1
+    raws+=("$raw")
+    reading_changed "${last_raws[i]:-}" "$raw" && changed=1
   done
-  max_lux "${values[@]}"
+  (( changed )) || return 0
+
+  for i in "${!channels[@]}"; do
+    raw="$(read_lux "${channels[i]}" "${raws[i]}")" || return 1
+    values+=("$raw")
+  done
+  last_raws=("${raws[@]}")
+  lux="$(printf '%s\n' "${values[@]}" | LC_ALL=C sort -rg | head -n 1)"
 }
 
 smooth_and_curve() {
@@ -236,26 +192,6 @@ target_with_offset() {
   printf '%s\n' "$target"
 }
 
-needs_adjustment() {
-  local difference=$(( $1 - $2 ))
-
-  (( difference < 0 )) && difference=$(( -difference ))
-  (( difference >= change_threshold || ($1 == 100 && $2 == 99) ))
-}
-
-step_toward() {
-  local target="$1"
-  local current="$2"
-
-  if (( target - current > max_step )); then
-    printf '%s\n' "$(( current + max_step ))"
-  elif (( current - target > max_step )); then
-    printf '%s\n' "$(( current - max_step ))"
-  else
-    printf '%s\n' "$target"
-  fi
-}
-
 select_monitor() {
   local kind="$1"
   local monitors=""
@@ -299,44 +235,38 @@ write_brightness() {
 
   [[ $brightness =~ ^[0-9]+$ ]] || return 1
   (( brightness >= 1 && brightness <= 100 )) || return 1
-  omarchy-brightness-display --no-osd --monitor "$monitor" "$brightness%" --nonblocking >/dev/null
+  omarchy-brightness-display --no-osd --nonblocking --monitor "$monitor" "$brightness%" >/dev/null
+}
+
+next_event() {
+  local remaining=$(( $1 - ${EPOCHREALTIME//[!0-9]/} ))
+
+  (( remaining > 0 )) || return 1
+  printf -v remaining '%d.%06d' $(( remaining / 1000000 )) $(( remaining % 1000000 ))
+  IFS= read -r -t "$remaining" -u "$events" event && return 0
+  (( $? > 128 )) && return 1
+  return 2
 }
 
 wait_for_tick() {
-  local interval_us="${1:-$(( poll_seconds * 1000000 ))}"
-  local line=""
-  local now=0
-  local remaining=0
+  local deadline=$(( last_tick + $1 ))
+  local event=""
+  local status=0
 
-  if (( next_tick == 0 && last_tick > 0 )); then
-    next_tick=$(( last_tick + interval_us ))
-  fi
-  while true; do
-    now=${EPOCHREALTIME//[!0-9]/}
-    remaining=$(( next_tick - now ))
-    if (( remaining <= 0 )); then
-      last_tick="$now"
-      next_tick=0
-      return 0
-    fi
-    printf -v remaining '%d.%06d' $(( remaining / 1000000 )) $(( remaining % 1000000 ))
-    if IFS= read -r -t "$remaining" -u "$events" line; then
-      [[ $line == monitoradded* || $line == monitorremoved* ]] && monitors_changed=1
-    elif (( $? <= 128 )); then
-      return 1
-    fi
+  while (( status == 0 )); do
+    next_event "$deadline" || status=$?
+    [[ $event == monitor@(added|removed)* ]] && monitors_changed=1
   done
+  (( status == 1 )) || return 1
+  last_tick=${EPOCHREALTIME//[!0-9]/}
 }
 
 wait_for_monitor_change() {
   local deadline=$(( ${EPOCHREALTIME//[!0-9]/} + pause_seconds * 1000000 ))
-  local line=""
-  local remaining=0
+  local event=""
 
-  while (( (remaining = deadline - ${EPOCHREALTIME//[!0-9]/}) > 0 )); do
-    printf -v remaining '%d.%06d' $(( remaining / 1000000 )) $(( remaining % 1000000 ))
-    IFS= read -r -t "$remaining" -u "$events" line || return 0
-    [[ $line == monitoradded* || $line == monitorremoved* ]] && return 0
+  while next_event "$deadline"; do
+    [[ $event == monitor@(added|removed)* ]] && return 0
   done
 }
 
@@ -347,241 +277,159 @@ open_events() {
   exec {events}< <(socat -U - "UNIX-CONNECT:$socket")
 }
 
-log_message() {
-  printf 'omarchy-brightness-auto: %s\n' "$*" >&2
-}
-
 log_state() {
   local status="$*"
 
   [[ $status == "$last_status" ]] && return 0
   last_status="$status"
-  log_message "$status"
+  printf 'omarchy-brightness-auto: %s\n' "$status" >&2
+}
+
+set_baseline() {
+  last_auto="$1"
+  anchor_lux="$2"
+  target="$last_auto"
+  fading=0
+  read -r smoothed_lux curve_level < <(smooth_and_curve "$anchor_lux") || return 1
+  settled_curve_level="$curve_level"
+  offset=$(( last_auto - curve_level ))
+}
+
+follow_light() {
+  read -r smoothed_lux curve_level < <(smooth_and_curve "$smoothed_lux" "$lux") || return 1
+  target="$(target_with_offset "$curve_level" "$offset")"
+}
+
+light_moved() {
+  local difference=$(( curve_level - settled_curve_level ))
+
+  (( difference >= change_threshold || -difference >= change_threshold || (target == 100 && last_auto == 99) ))
+}
+
+manual_change_recorded() {
+  local stamp=""
+
+  [[ -r $manual_stamp ]] && read -r stamp <"$manual_stamp" 2>/dev/null
+  [[ $stamp != "$last_stamp" ]] || return 1
+  last_stamp="$stamp"
+}
+
+refresh_channels() {
+  local found=()
+
+  read -ra found < <(find_sensors) || return 1
+  [[ ${found[0]} == "$kind" ]] || return 1
+  [[ ${found[*]:1} == "${channels[*]}" ]] && return 0
+  channels=("${found[@]:1}")
+  last_raws=()
+  since_poll_us=$poll_us
 }
 
 control_session() {
   local kind="$1"
   local monitor="$2"
   shift 2
-  local sensors=("$@")
-  local found=()
+  local channels=("$@")
+  local last_raws=()
   local lux=""
-  local lux_values=()
   local anchor_lux=""
   local smoothed_lux=""
-  local base_target=""
+  local curve_level=""
+  local settled_curve_level=""
+  local offset=""
   local target=""
   local current=""
   local last_auto=""
-  local offset=""
-  local next=""
-  local mapped_monitor=""
-  local write_status=0
-  local channel=""
-  local channels=()
-  local raw=""
-  local raws=()
-  local last_raws=()
-  local changed=0
-  local ramping=0
-  local check_brightness=0
-  local manual_seen=""
-  local manual_now=""
-  local manual_pending=""
-  local manual_baseline=""
-  local interval_us=0
+  local last_stamp=""
+  local fading=0
+  local check_display=0
   local poll_us=$(( poll_seconds * 1000000 ))
-  local since_sensor_us=0
-  local i=0
+  local fade_us=$(( ramp_ms * 1000 ))
+  local interval_us=$poll_us
+  local since_poll_us=0
+  local write_status=0
 
-  for i in "${!sensors[@]}"; do
-    channel="$(find_illuminance_channel "${sensors[i]}")" || {
-      log_state "unable to read sensor ${sensors[i]}"
-      return 1
-    }
-    channels+=("$channel")
-    read -r raw <"$channel" || {
-      log_state "unable to read sensor ${sensors[i]}"
-      return 1
-    }
-    last_raws+=("$raw")
-    lux="$(read_lux "${sensors[i]}" "$channel" "$raw")" || {
-      log_state "unable to read sensor ${sensors[i]}"
-      return 1
-    }
-    lux_values+=("$lux")
-  done
-  lux="$(max_lux "${lux_values[@]}")" || {
-    log_state "unable to read sensor ${sensors[*]}"
+  read_light || {
+    log_state "unable to read sensor ${channels[*]}"
     return 1
   }
-  anchor_lux="$lux"
-  read -r smoothed_lux base_target < <(smooth_and_curve "$lux") || return 1
   current="$(read_brightness "$monitor")" || {
     log_state "unable to read brightness for $monitor"
     return 1
   }
-  offset=$(( current - base_target ))
-  last_auto="$current"
-  target="$current"
-  log_state "controlling $monitor from ${sensors[*]} at $current%"
+  set_baseline "$current" "$lux" || return 1
+  manual_change_recorded || true
+  log_state "controlling $monitor from ${channels[*]} at $current%"
 
   monitors_changed=0
-  [[ -r $manual_stamp ]] && read -r manual_seen <"$manual_stamp" 2>/dev/null || true
-  manual_pending="$manual_seen"
-  manual_baseline="$manual_seen"
   last_tick=${EPOCHREALTIME//[!0-9]/}
-  next_tick=0
-  interval_us=$poll_us
   while wait_for_tick "$interval_us"; do
-    (( since_sensor_us += interval_us ))
+    (( since_poll_us += interval_us ))
     interval_us=$poll_us
+
     if (( monitors_changed )); then
       monitors_changed=0
-      mapped_monitor="$(select_monitor "$kind")" || {
+      [[ $(select_monitor "$kind") == "$monitor" ]] && refresh_channels || {
         log_state "lost display $monitor"
         return 1
       }
-      if [[ $mapped_monitor != "$monitor" ]]; then
-        log_state "display mapping changed from $monitor to $mapped_monitor"
+    fi
+    if (( since_poll_us >= poll_us )); then
+      since_poll_us=0
+      read_light || {
+        log_state "lost sensor ${channels[*]}"
         return 1
-      fi
-      read -ra found < <(find_sensors) || return 1
-      [[ ${found[0]} == "$kind" ]] || return 1
-      if [[ ${found[*]:1} != "${sensors[*]}" ]]; then
-        sensors=("${found[@]:1}")
-        channels=()
-        for i in "${!sensors[@]}"; do
-          channel="$(find_illuminance_channel "${sensors[i]}")" || return 1
-          channels+=("$channel")
-        done
-        last_raws=()
-        since_sensor_us=$poll_us
-      fi
-    fi
-    changed=0
-    if (( since_sensor_us >= poll_us )); then
-      since_sensor_us=0
-      raws=()
-      for i in "${!channels[@]}"; do
-        read -r raw <"${channels[i]}" || {
-          log_state "lost sensor ${sensors[i]}"
-          return 1
-        }
-        raws+=("$raw")
-        reading_changed "${last_raws[i]:-}" "$raw" && changed=1
-      done
-      if (( changed )); then
-        last_raws=("${raws[@]}")
-        lux_values=()
-        for i in "${!sensors[@]}"; do
-          lux="$(read_lux "${sensors[i]}" "${channels[i]}" "${raws[i]}")" || {
-            log_state "lost sensor ${sensors[i]}"
-            return 1
-          }
-          lux_values+=("$lux")
-        done
-        lux="$(max_lux "${lux_values[@]}")" || {
-          log_state "lost sensor ${sensors[*]}"
-          return 1
-        }
-      fi
-    fi
-    if (( ! ramping && since_sensor_us == 0 )); then
-      manual_now=""
-      [[ -r $manual_stamp ]] && read -r manual_now <"$manual_stamp" 2>/dev/null || true
-      if [[ $manual_now != "$manual_pending" ]]; then
-        manual_pending="$manual_now"
-      elif [[ $manual_now != "$manual_baseline" ]] && select_monitor "$kind" awake >/dev/null; then
-        current="$(read_brightness "$monitor")" || {
-          log_state "lost brightness control for $monitor"
-          return 1
-        }
-        manual_baseline="$manual_now"
-        if (( current != last_auto )); then
-          manual_seen="$manual_now"
-          anchor_lux="$lux"
-          read -r smoothed_lux base_target < <(smooth_and_curve "$lux") || return 1
-          offset=$(( current - base_target ))
-          last_auto="$current"
-          target="$current"
-          continue
-        fi
-      fi
-    fi
-    if [[ $smoothed_lux == "$lux" ]] && (( ! changed && ! ramping )) &&
-      ! needs_adjustment "$target" "$last_auto"; then
-      continue
+      }
     fi
     if [[ $smoothed_lux != "$lux" ]]; then
-      read -r smoothed_lux base_target < <(smooth_and_curve "$smoothed_lux" "$lux") || return 1
-      target="$(target_with_offset "$base_target" "$offset")"
+      follow_light || return 1
+      interval_us=$fade_us
     fi
-    if (( ! ramping )); then
-      if needs_adjustment "$target" "$last_auto"; then
-        ramping=1
-        check_brightness=1
-      else
-        [[ $smoothed_lux == "$lux" ]] || interval_us=$(( ramp_ms * 1000 ))
-        continue
-      fi
+    if (( ! fading )); then
+      light_moved || continue
+      fading=1
+      check_display=1
     fi
 
-    if (( target == last_auto )); then
-      if [[ $smoothed_lux == "$lux" ]]; then
-        ramping=0
-      else
-        interval_us=$(( ramp_ms * 1000 ))
-      fi
+    if [[ $(select_monitor "$kind" awake) != "$monitor" ]]; then
+      check_display=1
+      interval_us=$poll_us
       continue
     fi
-
-    if ! mapped_monitor="$(select_monitor "$kind" awake)" || [[ $mapped_monitor != "$monitor" ]]; then
-      check_brightness=1
-      continue
+    if manual_change_recorded || { (( target != last_auto )) && [[ $kind != "apple" || $since_poll_us == 0 ]]; }; then
+      check_display=1
     fi
-
-    manual_now=""
-    [[ -r $manual_stamp ]] && read -r manual_now <"$manual_stamp" 2>/dev/null || true
-    if [[ $manual_now != "$manual_seen" ]]; then
-      manual_seen="$manual_now"
-      check_brightness=1
-    fi
-    if [[ $kind != "apple" ]] || (( check_brightness || since_sensor_us == 0 )); then
-      check_brightness=0
+    if (( check_display )); then
+      check_display=0
       current="$(read_brightness "$monitor")" || {
         log_state "lost brightness control for $monitor"
         return 1
       }
       if (( current != last_auto )); then
-        read -r smoothed_lux base_target < <(smooth_and_curve "$anchor_lux") || return 1
-        offset=$(( current - base_target ))
-        last_auto="$current"
-        target="$current"
-        ramping=0
-        [[ $smoothed_lux == "$lux" ]] || interval_us=$(( ramp_ms * 1000 ))
+        set_baseline "$current" "$anchor_lux" || return 1
         continue
       fi
     fi
-
     anchor_lux="$lux"
-    next="$(step_toward "$target" "$last_auto")"
-    if write_brightness "$monitor" "$next"; then
-      last_auto="$next"
-      if [[ $smoothed_lux == "$lux" ]] && (( last_auto == target )); then
-        ramping=0
+
+    if (( target != last_auto )); then
+      current=$(( last_auto + (target > last_auto ? 1 : -1) ))
+      write_status=0
+      write_brightness "$monitor" "$current" || write_status=$?
+      if (( write_status == 0 )); then
+        last_auto="$current"
+      elif (( write_status == 75 )); then
+        check_display=1
       else
-        interval_us=$(( ramp_ms * 1000 ))
+        log_state "unable to set brightness for $monitor"
+        return 1
       fi
+    fi
+    if [[ $smoothed_lux != "$lux" ]] || (( target != last_auto )); then
+      interval_us=$fade_us
     else
-      write_status=$?
-      if (( write_status == 75 )); then
-        check_brightness=1
-        interval_us=$(( ramp_ms * 1000 ))
-        continue
-      fi
-      log_state "unable to set brightness for $monitor"
-      return 1
+      fading=0
+      settled_curve_level="$curve_level"
     fi
   done
 }

@@ -29,13 +29,6 @@ while (( $# > 0 )); do
   esac
 done
 
-# Keep this form compatible with older dispatchers, which ignore arguments
-# after the brightness value.
-if (( $# == 2 )) && [[ $2 == "--nonblocking" ]]; then
-  nonblocking=1
-  set -- "$1"
-fi
-
 # Parse percentage from `brightnessctl -m` output ("dev,class,cur,pct%,max").
 parse_brightnessctl_percent() {
   local line="${1%%$'\n'*}" pct
@@ -127,13 +120,12 @@ fi
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
 if (( nonblocking )); then
   flock -n "$lock_fd" || exit 75
-elif [[ $step =~ ^[0-9]+%$ ]]; then
-  flock "$lock_fd"
 else
-  flock -n "$lock_fd" || exit 0
-fi
-
-if (( ! nonblocking )); then
+  if [[ $step =~ ^[0-9]+%$ ]]; then
+    flock "$lock_fd"
+  else
+    flock -n "$lock_fd" || exit 0
+  fi
   printf '%s\n' "${EPOCHREALTIME:-1}" >"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.manual" 2>/dev/null || true
 fi
 
