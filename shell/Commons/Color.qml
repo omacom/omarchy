@@ -174,7 +174,7 @@ QtObject {
     // from the previous theme. Explicit foreground, background, and accent
     // take precedence over their Base24 aliases.
     foreground = named.foreground || named.color7 || _paletteDefaults.foreground
-    background = named.background || named.color0 || _paletteDefaults.background
+    background = named.background || named.bg || named.color0 || _paletteDefaults.background
     declaredMode = nextMode
     refreshMode()
     accent = named.accent || named.color4 || _paletteDefaults.accent
