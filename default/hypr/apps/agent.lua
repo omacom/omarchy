@@ -20,7 +20,8 @@ hl.on("window.open", function(window)
   local env = "\0" .. (file:read("*a") or "")
   file:close()
   local launched = tonumber(env:match("%zOMARCHY_AGENT_LAUNCH=(%d+)%z"))
-  if launched and os.time() - launched <= 60 then
+  local age = launched and os.time() - launched
+  if age and age >= 0 and age <= 60 then
     hl.dispatch(hl.dsp.window.move({ workspace = "special:agent", follow = false, window = window }))
   end
 end)

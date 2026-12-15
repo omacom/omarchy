@@ -354,12 +354,6 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _refs_file(address: str | None = None):
-  """The listing a bare number refers to (the last one shown), or one window's own listing."""
-  name = f"controls.{address}.json" if address else "controls.json"
-  return capture.runtime_dir() / name
-
-
 def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
@@ -396,7 +390,7 @@ def _saved(target_or_address) -> dict:
   """This window's own saved listing, if it is still the same app and frame."""
   address = target_or_address if isinstance(target_or_address, str) else target_or_address.window["address"]
   try:
-    saved = json.loads(_refs_file(address).read_text())
+    saved = json.loads(capture.controls_file(address).read_text())
   except (OSError, ValueError):
     return {}
   if not isinstance(target_or_address, str):
@@ -480,7 +474,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
     "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
   })
-  for refs in (_refs_file(target.window["address"]), _refs_file()):
+  for refs in (capture.controls_file(target.window["address"]), capture.controls_file()):
     partial = refs.with_name(f".{refs.name}.{os.getpid()}")
     partial.write_text(data)
     os.replace(partial, refs)  # a press reading the listing never sees half of one
@@ -648,7 +642,7 @@ def _from_ref(n: int, only: str | None = None):
   """Control n of the last listing shown. With only (a window address), control n of that window's own
   listing, or None when it has none, read from the same copy of the file the press then follows."""
   try:
-    saved = json.loads(_refs_file(only).read_text())
+    saved = json.loads(capture.controls_file(only).read_text())
     address = saved["address"]
     if not isinstance(address, str):
       raise ValueError("Invalid window address in the saved listing")

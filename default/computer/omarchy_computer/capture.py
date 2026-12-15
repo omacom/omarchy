@@ -20,6 +20,12 @@ def runtime_dir() -> Path:
   return path
 
 
+def controls_file(address: str | None = None) -> Path:
+  """The last listing shown, or one window's own listing."""
+  name = f"controls.{address}.json" if address else "controls.json"
+  return runtime_dir() / name
+
+
 def _default_out(fmt: str) -> Path:
   folder = runtime_dir()
   for old in sorted(folder.glob("screenshot-*"))[:-KEEP + 1]:

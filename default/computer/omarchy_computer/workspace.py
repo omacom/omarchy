@@ -159,7 +159,7 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
 def _make_current(window: dict) -> None:
   """Commands without --window, and bare numbers, now mean the launched window, which has nothing listed yet."""
   from . import capture
-  refs = capture.runtime_dir() / "controls.json"
+  refs = capture.controls_file()
   partial = refs.with_name(f".{refs.name}.{os.getpid()}")
   partial.write_text(json.dumps({"address": window["address"], "pid": window.get("pid"), "elements": []}))
   os.replace(partial, refs)

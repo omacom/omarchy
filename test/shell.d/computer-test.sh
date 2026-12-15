@@ -181,12 +181,12 @@ finally:
 import json as _json
 keypad = Tree("frame", "Fake", Tree("push button", "0"), Tree("push button", "1"))
 a11y.Target = lambda w: fake_target(keypad)
-refs = a11y._refs_file()
+refs = capture.controls_file()
 refs.parent.mkdir(parents=True, exist_ok=True)
 refs.write_text(_json.dumps({"address": "0xother", "pid": 9, "frame": 0,
                              "elements": [{"n": 1, "path": [0], "role": "push button", "name": "Elsewhere"}]}))
 assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
-own = a11y._refs_file("0xf")  # a number with --window reads that window's own listing
+own = capture.controls_file("0xf")  # a number with --window reads that window's own listing
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": []}))
 assert a11y._from_digits("0", "fake")[1] is keypad.children[0]
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
@@ -313,10 +313,10 @@ twin_target = fake_target(Tree("frame", "Fake", Tree("entry", "Note", text="beta
 a11y._save(twin_target, [((3,), [], {"n": 6, "role": "entry", "name": "Note", "value": "beta"})], False,
            {"top": 5, "elements": [{"n": 4, "path": [3], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
                                    {"n": 5, "path": [6], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]})
-kept = _json.loads(a11y._refs_file("0xf").read_text())
+kept = _json.loads(capture.controls_file("0xf").read_text())
 assert [e["n"] for e in kept["elements"]] == [6, 5] and kept["top"] == 6, kept
-a11y._refs_file("0xf").unlink()
-a11y._refs_file().unlink()
+capture.controls_file("0xf").unlink()
+capture.controls_file().unlink()
 # A dialog listed whole after an action still says when its walk stopped short.
 lines = text.changes({"window": {"class": "app", "title": "T"}, "moved": True, "controls": [{"n": 1, "role": "button", "name": "OK"}],
                       "note": "The window is too large to list whole: these are the controls found first"})
@@ -401,7 +401,7 @@ _kb.send_to = real_send_to_
 a11y.Target = lambda w: fake_target(form)
 # A remembered number is refused when its place now holds what its twin held: that twin moved there.
 form.children = [Tree("entry", "Note", text="beta")]
-own = a11y._refs_file("0xf")
+own = capture.controls_file("0xf")
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": [
   {"n": 4, "path": [0], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
   {"n": 5, "path": [1], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]}))
@@ -626,10 +626,10 @@ real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(
 hypr.find = lambda q, *rest: agent_win
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
-for text, message in (("", "Nothing to type"), ("first\tsecond", "Use key for Tab or Return"),
-                      ("first\nsecond", "Use key for Tab or Return")):
+for input_text, message in (("", "Nothing to type"), ("first\tsecond", "Use key for Tab or Return"),
+                            ("first\nsecond", "Use key for Tab or Return")):
   try:
-    cli.run("type", [text, "--window", "omawrite", "--no-changes"])
+    cli.run("type", [input_text, "--window", "omawrite", "--no-changes"])
     raise AssertionError("type should refuse empty input and embedded keys")
   except Usage as e:
     assert str(e).startswith(message) and sent == [("0xagent", ["ctrl+s"], None)], (str(e), sent)
@@ -901,7 +901,7 @@ assert report["window"]["address"] == "0xf" and not report.get("moved"), report
 hypr.windows = lambda: [person_c, agent_w, dialog]
 report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
 assert report["window"]["address"] == "0xd" and report.get("moved"), report
-for f in a11y._refs_file("0xf"), a11y._refs_file("0xd"), a11y._refs_file():
+for f in capture.controls_file("0xf"), capture.controls_file("0xd"), capture.controls_file():
   f.unlink(missing_ok=True)
 a11y.Target = real_target
 
