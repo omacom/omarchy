@@ -10,6 +10,7 @@ import time
 
 from . import capture, hypr, keyboard, pointer
 from .errors import ComputerError, NotFound, Usage
+from .text import begins
 
 INTERACTIVE = {
   "push button", "button", "toggle button", "check box", "radio button", "switch",
@@ -674,13 +675,13 @@ def _from_name(name: str, window: str | None, role: str | None):
     label = _label(node).casefold()
     if not label:
       continue
-    kind = "exact" if label == wanted else "prefix" if label.startswith(wanted) else "partial" if wanted in label else None
+    kind = "exact" if label == wanted else "prefix" if begins(label, wanted) else "partial" if wanted in label else None
     if kind:
       for tier in matches.values():  # a cell repeating its control's name is that control, as in a listing
         tier[:] = [m for m in tier if not (m[2] == path[: len(m[2])] and m[3] == label)]
       matches[kind].append((node, node_role, path, label))
-  # Act only on what the name clearly means: an exact name, or the one control a name of three or
-  # more letters begins. Anything looser is a guess, so it lists the candidates instead.
+  # Act only on what the name clearly means: an exact name, or the one control whose name begins with the
+  # words given, three letters or more. Anything looser is a guess, so it lists the candidates instead.
   matches = {kind: [m[:2] for m in tier] for kind, tier in matches.items()}
   if target.complete and len(matches["exact"]) == 1:
     return target, *matches["exact"][0]

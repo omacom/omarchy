@@ -19,7 +19,7 @@ from . import browserd
 from .capture import image_size
 from .cli import Parser, _bounded, _stdin_or
 from .errors import ComputerError, NotFound, Usage
-from .text import _q, control
+from .text import _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
 WORLD = "omarchy"
@@ -478,17 +478,19 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
     return int(control)
   found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 100000, 'shown': False})})")["controls"]
   wanted = control.casefold()
-  # By name only: --find also matches values, and a field holding the words is not the control named so.
-  for kind in (lambda e: e["name"].casefold() == wanted, lambda e: e["name"].casefold().startswith(wanted),
-               lambda e: wanted in e["name"].casefold()):
+  # By name only: --find also matches values, and a field holding the words is not the control named so. A name
+  # that only contains the words is a guess: "new" is not "Hacker News", so it is listed but never pressed.
+  for acts, kind in ((True, lambda e: e["name"].casefold() == wanted), (True, lambda e: begins(e["name"].casefold(), wanted)),
+                     (False, lambda e: wanted in e["name"].casefold())):
     matches = [e for e in found if kind(e)]
-    if len(matches) == 1:
+    if len(matches) == 1 and acts:
       tab.js(f"window.__omarchy.mark({matches[0]['n']}, {json.dumps(matches[0]['role'])}, {json.dumps(matches[0]['name'])})")
       return matches[0]["n"]
     if matches:
       # The candidates are printed with their numbers, so they count as shown.
       tab.js(f"window.__omarchy.markAll({json.dumps([[e['n'], e['role'], e['name']] for e in matches[:20]])})")
-      raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number',
+      raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number' if acts else
+                     f'No control is named "{control}", but {len(matches)} contain it: press one by its number',
                      candidates=matches[:20])
   raise NotFound(f'No control on the page is named "{control}"' + (f" with role {role}" if role else ""))
 

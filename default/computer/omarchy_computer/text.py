@@ -3,6 +3,11 @@
 import json
 
 
+def begins(label: str, words: str) -> bool:
+  """Whether label starts with words and a word ends there: "Save" begins "Save as…", "new" does not begin "News"."""
+  return label.startswith(words) and not label[len(words):len(words) + 1].isalnum()
+
+
 def _q(text) -> str:
   return json.dumps(str(text), ensure_ascii=False)
 

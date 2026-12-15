@@ -153,6 +153,15 @@ try:
 except NotFound as e:
   assert "too large" in str(e)
 a11y.MAX_NODES = 6000
+# A name is pressed by the words it begins with, never by part of a word: "new" is not "Newsletter".
+news = Tree("frame", "Fake", Tree("push button", "Hacker News"), Tree("push button", "Newsletter"), Tree("push button", "Save as…"))
+a11y.Target = lambda w: fake_target(news)
+assert a11y._from_name("Save", "fake", None)[1] is news.children[2]
+try:
+  a11y._from_name("new", "fake", None)
+  raise AssertionError("part of a word should not press a control")
+except NotFound as e:
+  assert "ambiguous" in str(e) and len(e.details["candidates"]) == 2, (str(e), e.details)
 
 # A repeated name should ask for the listing that can supply a usable number.
 twins = Tree("frame", "Fake", Tree("push button", "Approve"), Tree("push button", "Approve"))

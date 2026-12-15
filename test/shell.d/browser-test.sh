@@ -304,7 +304,7 @@ while not (browserd.home() / "socket").exists() and time.time() < deadline:
 html = """<title>Shop</title><form action="about:blank"><label>Search <input id=q></label>
 <label>Size <select><option>Small</option><option>Large</option></select></label>
 <label>Password <input type=password></label></form>
-<button onclick="this.textContent='Clicked'">Count</button>
+<button onclick="this.textContent='Clicked'">Count</button><button onclick="this.textContent='Subscribed'">Newsletter</button>
 <button onclick="confirm('Sure?')">Delete</button>
 <label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
@@ -341,6 +341,12 @@ try:
 except ComputerError as e:
   assert "never filled" in str(e)
 
+# Part of a word presses nothing: "News" only lists Newsletter.
+try:
+  run("press", "News")
+  raise AssertionError("part of a word should not press a control")
+except ComputerError as e:
+  assert "contain it" in str(e), str(e)
 pressed = run("press", "Count")
 assert any(c["name"] == "Clicked" for c in pressed["changes"]["new"]), pressed
 
