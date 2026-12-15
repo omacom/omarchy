@@ -284,7 +284,8 @@ status=0
 launch_webapp || status=$?
 [[ ! -e $launch_log ]] || fail "web app launcher skips a stale Helium desktop entry"
 (( status == 1 )) || fail "web app launcher exits 1 with no usable fallback" "status: $status"
-grep -F "Web apps need a Chromium-based browser" "$notify_log" >/dev/null ||
+needs_chromium=$(jq -r '."browser.webappNeedsChromium"' "$ROOT/default/i18n/en/cli.json")
+grep -F "$needs_chromium" "$notify_log" >/dev/null ||
   fail "a stale Helium desktop entry leaves the missing-browser notification intact"
 
 cp "$mock_bin/firefox" "$helium_exec"
