@@ -77,7 +77,7 @@
 
   const value = el => {
     const t = tag(el)
-    if (t === "select") return secret(el) ? (el.value ? "••••" : "") : cut(clean([...el.selectedOptions].map(o => o.text).join(", ")), 200)
+    if (t === "select") return secret(el) ? (el.value ? "••••" : "") : cut(clean([...el.selectedOptions].map(o => o.label).join(", ")), 200)
     if (t === "input" && ["checkbox", "radio", "submit", "button", "reset", "image"].includes(el.type)) return undefined
     if (t === "input" || t === "textarea") return secret(el) ? (el.value ? "••••" : "") : cut(el.value, 200)
     if (el.isContentEditable) return secret(el) ? (clean(el.innerText) ? "••••" : "") : cut(clean(el.innerText), 200)
@@ -198,7 +198,7 @@
 
     describe: n => {
       const el = element(n)
-      return el ? describe(el) : null
+      return el ? { ...describe(el), seen: !!el.__omarchySaid } : null
     },
 
     // Bring the control into view and say where to press it, or what covers it, or that it no longer
@@ -260,11 +260,11 @@
       const el = element(n)
       if (!el || tag(el) !== "select") return null
       const all = [...el.options], options = all.filter(o => !o.matches(":disabled"))  // a disabled group's too
-      const wanted = text.toLowerCase(), said = o => clean(o.text).toLowerCase()
+      const wanted = text.toLowerCase(), said = o => clean(o.label).toLowerCase()
       // An exact name is that option or nothing: a disabled one is not swapped for a longer name that contains it.
       const exact = all.filter(o => said(o) === wanted)
       const near = exact.length ? exact.filter(o => options.includes(o)) : options.filter(o => said(o).includes(wanted))
-      if (near.length !== 1) return { options: options.map(o => clean(o.text)).slice(0, 30) }
+      if (near.length !== 1) return { options: options.map(o => clean(o.label)).slice(0, 30) }
       el.selectedIndex = near[0].index  // by index: two options can share a value
       el.dispatchEvent(new Event("input", { bubbles: true }))
       el.dispatchEvent(new Event("change", { bubbles: true }))

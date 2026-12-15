@@ -341,9 +341,9 @@ class Watch:
 
   def report(self) -> dict:
     try:
-      return self._report()
+      return {"closed": True} if _gone(self.tab) else self._report()
     except ComputerError:
-      if any(t["targetId"] == self.tab.target["targetId"] for t in pages(self.tab.conn)):
+      if not _gone(self.tab):
         raise
       return {"closed": True}  # the action closed its own tab, as a sign-in popup does
 
@@ -387,6 +387,10 @@ class Watch:
     return result
 
 
+def _gone(tab: Tab) -> bool:
+  return not any(t["targetId"] == tab.target["targetId"] for t in pages(tab.conn))
+
+
 def _noted(tab: Tab, result: dict, before: set, reported: bool) -> dict:
   """What else the action did: tabs it opened, a file its page asked for, which the browser holds rather than
   shows (the helper keeps the ask until a command looks, so a late one is told by the next), and without a change
@@ -395,7 +399,9 @@ def _noted(tab: Tab, result: dict, before: set, reported: bool) -> dict:
     result["opened"] = opened
   if tab.conn.call("omarchy.asked", {"sessionId": tab.session})["asked"]:
     result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
-  if not reported and (dialog := tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]):
+  if not reported and _gone(tab):
+    result["closed"] = True
+  elif not reported and (dialog := tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]):
     result["dialog"] = dialog
   return result
 
@@ -464,8 +470,11 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
   """The number of the control meant by a number or a name."""
   if control.isascii() and control.isdigit() and role is None:
     # Checked before the change report lists the page, which would number a control the agent has not seen.
-    if tab.js(f"window.__omarchy.describe({int(control)})") is None:
+    shown = tab.js(f"window.__omarchy.describe({int(control)})")
+    if shown is None:
       raise NotFound(f"Control {control} is not on the page: list the controls again")
+    if not shown["seen"]:  # numbered by a report's comparison, but never printed: a guess
+      raise NotFound(f"Control {control} has not been listed: list the controls and press one by the number shown")
     return int(control)
   found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 100000, 'shown': False})})")["controls"]
   wanted = control.casefold()
@@ -480,6 +489,11 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
       raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number',
                      candidates=matches[:20])
   raise NotFound(f'No control on the page is named "{control}"' + (f" with role {role}" if role else ""))
+
+
+def _shown(tab: Tab, n: int) -> dict | None:
+  control = tab.js(f"window.__omarchy.describe({n})")
+  return control and {k: v for k, v in control.items() if k != "seen"}
 
 
 def _aim(tab: Tab, n: int, scroll: bool = True) -> dict:
@@ -527,6 +541,9 @@ def _click(tab: Tab, n: int) -> dict:
       tab.input("Input.dispatchMouseEvent", {"type": kind, "x": aim["x"], "y": aim["y"], "button": "left", "clickCount": 1})
   except Interrupted:
     pass  # a dialog opened: the report says so
+  except ComputerError:
+    if not _gone(tab):
+      raise  # else the press closed the tab before its release, as a popup closing on mousedown does
   return what
 
 
@@ -541,7 +558,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
   if chosen is not None:
     if isinstance(chosen, dict):
       raise NotFound(f"{label} has no one option {_q(text)}: name it as listed", candidates=[{"option": o} for o in chosen["options"]])
-    return {"filled": tab.js(f"window.__omarchy.describe({n})")}
+    return {"filled": _shown(tab, n)}
   if "editable" not in what.get("states", []):
     raise ComputerError(f"{label} is not a field that takes text: press it instead")
   try:
@@ -573,7 +590,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
   if reads is not None and reads.rstrip() != text.rstrip():
     shown = reads if len(reads) <= 200 else reads[:200] + "…"
     raise ComputerError(f'{label} reads "{shown}" after filling it, not the text given')
-  result = {"filled": tab.js(f"window.__omarchy.describe({n})")}
+  result = {"filled": _shown(tab, n)}
   if enter:
     if not tab.js(f"window.__omarchy.focused({n})"):
       result["note"] = "Enter was not sent: the field lost focus after the fill"
@@ -870,6 +887,8 @@ def render(verb: str, r: dict) -> str:
     lines.append(f"sent {' '.join(r['keys'])}")
   if r.get("changes"):
     lines += _changes(r["changes"])
+  elif r.get("closed"):
+    lines += _changes({"closed": True})
   elif r.get("dialog"):
     lines += _changes({"dialog": r["dialog"]})
   for t in r.get("opened", []):

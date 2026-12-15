@@ -511,7 +511,7 @@ run("dialog", "dismiss")
 hard = """<title>Hard</title>
 <label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option selected>02</option></select></label>
 <label>Plan <select onchange="confirm('Switch plans?')"><option>Basic</option><option>Pro</option></select></label>
-<label>Shipping <select><option value="std">Standard</option><option value="std">Express</option><option disabled>Overnight</option><option>Overnight Plus</option><optgroup label="Freight" disabled><option>Pallet</option></optgroup></select></label>
+<label>Shipping <select><option value="std">Standard</option><option value="std">Express</option><option disabled label="Overnight">Unavailable</option><option>Overnight Plus</option><optgroup label="Freight" disabled><option>Pallet</option></optgroup></select></label>
 <div role="textbox" tabindex="0" aria-label="PIN code" style="width: 80px; height: 20px; border: 1px solid"></div>
 <label>Number <input id="cardNumber"></label>
 <label><input type="checkbox"> Subscribe</label>
@@ -523,7 +523,7 @@ hard = """<title>Hard</title>
 <div role="button" tabindex="0" aria-label="Save card" style="display: inline-block; padding: 2px"><button onclick="document.title = 'deleted'">Delete card</button></div>
 <button onclick="addPlan()">Add plan</button>
 <button onclick="document.body.append(Object.assign(document.createElement('button'), {textContent: 'Unseen'}))">Add one</button>
-<button onclick="window.open('').document.write('<title>Popup</title><button onclick=window.close()>Done</button>')">Sign in</button>
+<button onclick="window.open('').document.write('<title>Popup</title><button onclick=window.close()>Done</button><button onmousedown=window.close()>Quit</button>')">Sign in</button>
 <script>
 document.getElementById('wrap').attachShadow({mode: 'open'}).innerHTML = '<span id="l">Security code</span><input aria-labelledby="l">'
 function addPlan() {
@@ -565,6 +565,14 @@ assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["
 popup = run("press", "Sign in")["opened"][0]["n"]
 run("tab", str(popup))
 assert run("press", "Done")["changes"] == {"closed": True}
+# Also when it closes on the press rather than the release, and without a report.
+hard_tab = lambda: run("tab", str(next(t["n"] for t in run("tabs")["tabs"] if t["title"] == "Hard")))
+hard_tab()
+run("tab", str(run("press", "Sign in")["opened"][0]["n"]))
+assert run("press", "Quit", "--no-changes").get("closed") is True
+hard_tab()
+run("tab", str(run("press", "Sign in")["opened"][0]["n"]))
+assert run("press", "Quit")["changes"] == {"closed": True}
 run("tab", str(next(t["n"] for t in run("tabs")["tabs"] if t["title"] == "Hard")))
 # A number names a control the agent was shown: one the page added since is refused, though the report lists it.
 added = max(c["n"] for c in run("controls", "--all")["controls"]) + 1
@@ -574,6 +582,13 @@ try:
   raise AssertionError("a number the agent was never shown should be refused")
 except NotFound:
   pass
+# Nor once a later report has compared it unchanged without printing it.
+run("key", "Escape")
+try:
+  run("press", str(added))
+  raise AssertionError("a number a report never printed should be refused")
+except NotFound as e:
+  assert "not been listed" in str(e), str(e)
 for name, text in (("Expiry month", "02"), ("Number", "4111"), ("Security code", "123")):
   try:
     run("press", name, "--text", text)
