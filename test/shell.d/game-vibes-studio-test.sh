@@ -34,6 +34,8 @@ assert.equal(cardsInput.wasPressed('deal'), false, 'Colemak K must not deal');
 listeners.keydown({ code: 'KeyJ', key: 'N', preventDefault() {} });
 assert.equal(cardsInput.wasPressed('deal'), true, 'Colemak N must deal');
 assert.equal(cardsInput.isHeld('deal'), true);
+listeners.keydown({ code: 'KeyJ', key: 'j', repeat: true, preventDefault() {} });
+assert.equal(cardsInput.isHeld('deal'), true, 'A layout change during auto-repeat must preserve the held binding');
 listeners.keyup({ code: 'KeyJ' });  // Studio releases held keys by code on blur.
 assert.equal(cardsInput.isHeld('deal'), false);
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));

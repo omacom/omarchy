@@ -286,7 +286,7 @@ let _inStep = false;
 const isHeld = action => [..._held.values()].some(key => ACTIONS[action].includes(key));
 const wasPressed = action => ACTIONS[action].some(key => (_inStep ? _stepPressed : _pressed).has(key));
 addEventListener('keydown', event => {
-  const key = keyBinding(event);
+  const key = (event.repeat && _held.get(event.code)) || keyBinding(event);
   if (Object.values(ACTIONS).flat().includes(key)) event.preventDefault();
   const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(key));
   if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(key); _stepPressed.add(key); }
