@@ -337,6 +337,45 @@ assert text.render("controls", {"window": {"class": "fake", "title": "Orders"}, 
 city = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", Tree("menu item", "Oslo"), Tree("menu item", "Bergen", states=(St.SELECTED,)))))
 listed = [e for _, _, e in a11y._list(fake_target(city), 150)]
 assert listed[0]["role"] == "combo box" and listed[0]["value"] == "Bergen", listed
+from unittest.mock import patch
+
+class ChoiceMenu(Tree):
+  def get_interfaces(self): return ["Selection"]
+
+class DisabledOption(Tree):
+  def get_state_set(self):
+    return type("States", (), {"contains": lambda _, state: False})()
+
+oslo, old = Tree("menu item", "Oslo"), Tree("menu item", "Oslo Old Town")
+disabled = DisabledOption("menu item", "Trondheim")
+menu = ChoiceMenu("menu", "", oslo, old, disabled)
+combo = Tree("combo box", "City", menu)
+target = fake_target(Tree("frame", "Fake", combo))
+element = {"name": "City", "role": "combo box"}
+
+def select_city(parent, index):
+  parent.children[index].states = (St.SELECTED,)
+  return True
+
+with patch.object(a11y.atspi().Selection, "select_child", side_effect=select_city) as select:
+  assert a11y._choose(target, combo, element, "Oslo")["filled"]["value"] == "Oslo"
+  select.assert_called_once_with(menu, 0)
+  select.reset_mock()
+  for name, expected in (("Os", "no one enabled option"), ("Trondheim", "disabled")):
+    try:
+      a11y._choose(target, combo, element, name)
+      raise AssertionError(f"{name} must be refused as an option")
+    except ComputerError as error:
+      assert expected in str(error), error
+  select.assert_not_called()
+
+with patch.object(a11y.atspi().Selection, "select_child", return_value=True) as select:
+  try:
+    a11y._choose(target, combo, element, "Oslo Old Town")
+    raise AssertionError("an acknowledged but unreported selection is not success")
+  except ComputerError as error:
+    assert "did not report" in str(error), error
+  select.assert_called_once_with(menu, 1)
 # The choice is found at the end of a long list too: the popup above the options takes no option's place.
 many = [Tree("menu item", f"City {i}") for i in range(499)] + [Tree("menu item", "Last", states=(St.SELECTED,))]
 long_list = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", *many)))
