@@ -37,7 +37,12 @@ reserve_mib=11264
 swap_max_mib=8192
 
 total_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' "$meminfo" 2>/dev/null || true)
-if [[ ! $total_kib =~ ^[0-9]+$ ]] || (( total_kib < high_memory_kib )); then
+if [[ ! $total_kib =~ ^[0-9]+$ ]] || (( total_kib == 0 )); then
+  exit 0
+fi
+
+if (( total_kib < high_memory_kib )); then
+  rm -f "$dropin_file"
   exit 0
 fi
 

@@ -150,3 +150,126 @@ fi
 [[ ! -e $runtime_dir ]] ||
   fail "unknown arguments must not write a drop-in"
 pass "unknown arguments are rejected cleanly"
+
+# Shrinking RAM below 56 GiB removes a stale app-graphical.slice cap.
+printf 'MemTotal:      131072000 kB\n' >"$meminfo"
+run_high_memory
+[[ -f $graphical_cap ]] || fail "128 GiB run writes app-graphical.slice cap before downgrade check"
+printf 'MemTotal:       32000000 kB\n' >"$meminfo"
+run_high_memory
+[[ ! -e $graphical_cap ]] || fail "dropping below 56 GiB removes stale app-graphical.slice cap"
+pass "dropping below 56 GiB removes stale app-graphical.slice cap"
+
+# omarchy-update-memory orchestrates RAM-tiered configs, live sysctl, high-memory cap, and reboot detection.
+mock_bin="$test_tmp/mock-bin"
+sysctl_log="$test_tmp/sysctl.log"
+state_log="$test_tmp/state.log"
+swaps_file="$test_tmp/swaps"
+zram_disk="$test_tmp/zram-disksize"
+zram_algo="$test_tmp/zram-algo"
+fake_swapfile="$test_tmp/swapfile"
+mkdir -p "$mock_bin"
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+[[ ${1:-} == "-v" ]] && exit 0
+exec "$@"
+SH
+cat >"$mock_bin/systemctl" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$mock_bin/systemd-sysctl" <<SH
+#!/bin/bash
+if [[ \${1:-} == "--cat-config" ]]; then
+  printf 'vm.swappiness=60\nvm.watermark_scale_factor=25\n'
+  exit 0
+fi
+printf '%s\n' "\$*" >>"$sysctl_log"
+SH
+cat >"$mock_bin/sysctl" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-n" && ${2:-} == "vm.swappiness" ]]; then
+  echo "${MOCK_LIVE_SWAPPINESS:-60}"
+  exit 0
+fi
+exit 0
+SH
+cat >"$mock_bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo none
+SH
+cat >"$mock_bin/omarchy-state" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$state_log"
+SH
+chmod +x "$mock_bin"/*
+
+run_update_memory() {
+  OMARCHY_PATH="$ROOT" \
+    OMARCHY_MEMINFO="$meminfo" \
+    OMARCHY_ZRAM_DIR="$zram_dir" \
+    OMARCHY_SYSCTL_DIR="$sysctl_dir" \
+    OMARCHY_SYSTEMD_DIR="$systemd_dir" \
+    OMARCHY_USER_RUNTIME_DIR="$runtime_dir" \
+    OMARCHY_SWAPS_PATH="$swaps_file" \
+    OMARCHY_HIBERNATION_SWAP_FILE="$fake_swapfile" \
+    OMARCHY_ZRAM_DISKSIZE="$zram_disk" \
+    OMARCHY_ZRAM_ALGO="$zram_algo" \
+    OMARCHY_VENDOR_ZRAM_DROPIN="$ROOT/default/systemd/zram-generator.conf.d/90-omarchy.conf" \
+    OMARCHY_SYSTEMD_SYSCTL="$mock_bin/systemd-sysctl" \
+    OMARCHY_BROWSER_POLICY_DIRS="" \
+    PATH="$mock_bin:$ROOT/bin:/usr/bin:/bin" \
+    "$ROOT/bin/omarchy-update-memory" "$@"
+}
+
+printf 'Filename\tType\tSize\tUsed\tPriority\n/dev/zram0\tpartition\t8388604\t0\t100\n' >"$swaps_file"
+printf '8589934592\n' >"$zram_disk"
+printf '[zstd] lzo-rle\n' >"$zram_algo"
+truncate -s $(( 8 * 1024 * 1024 * 1024 )) "$fake_swapfile"
+
+# Seed 8 GiB low-memory overrides first so removal on upgrade is genuinely tested.
+printf 'MemTotal:        8000000 kB\n' >"$meminfo"
+run_low_memory
+[[ -f $zram_dir/95-omarchy-low-memory.conf && -f $sysctl_dir/zz-omarchy-low-memory.conf && -f ${floors[0]} ]] ||
+  fail "8 GiB seed must exist before upgrade check"
+
+# Upgrading from 8 GiB -> 64 GiB replaces low-memory overrides, writes watermark=25 and high-memory cap,
+# requests reboot (8G zstd != 16G lzo-rle), and warns about the smaller hibernation swapfile.
+printf 'MemTotal:       65000000 kB\n' >"$meminfo"
+rm -f "$sysctl_log" "$state_log"
+out=$(run_update_memory --no-reboot)
+[[ ! -e $zram_dir/95-omarchy-low-memory.conf && ! -e $sysctl_dir/zz-omarchy-low-memory.conf && ! -e ${floors[0]} ]] ||
+  fail "omarchy-update-memory clears <=16 GiB overrides and floors on 64 GiB"
+grep -Fqx 'vm.watermark_scale_factor=25' "$sysctl_dir/99-omarchy-watermark.conf" ||
+  fail "omarchy-update-memory writes 64 GiB watermark override"
+grep -Fqx 'MemorySwapMax=8192M' "$graphical_cap" ||
+  fail "omarchy-update-memory writes app-graphical.slice cap on 64 GiB"
+grep -Fq -- '--prefix=vm.swappiness --prefix=vm.watermark_scale_factor' "$sysctl_log" ||
+  fail "omarchy-update-memory applies both sysctls when only zram swap is active"
+grep -Fqx 'set reboot-required' "$state_log" ||
+  fail "omarchy-update-memory requests reboot when live zram mismatches target"
+[[ $out == *"hibernation swapfile"* ]] ||
+  fail "omarchy-update-memory warns when hibernation swapfile is smaller than RAM" "$out"
+
+# Matching live zram + active disk swap defers live swappiness and skips reboot-required when live swappiness already matches.
+printf 'Filename\tType\tSize\tUsed\tPriority\n/dev/zram0\tpartition\t16777212\t0\t100\n/swap/swapfile\tfile\t65000000\t0\t0\n' >"$swaps_file"
+printf '17179869184\n' >"$zram_disk"
+printf '[lzo-rle] zstd\n' >"$zram_algo"
+rm -f "$sysctl_log" "$state_log" "$fake_swapfile"
+MOCK_LIVE_SWAPPINESS=60 run_update_memory --no-reboot >/dev/null
+grep -Fqx -- '--prefix=vm.watermark_scale_factor' "$sysctl_log" ||
+  fail "omarchy-update-memory defers live swappiness when disk swap is active" "$(cat "$sysctl_log" 2>/dev/null || true)"
+[[ ! -e $state_log ]] || fail "omarchy-update-memory skips reboot-required when deferred swappiness already matches live"
+
+# Matching live zram + active disk swap DOES set reboot-required when live swappiness still differs.
+rm -f "$sysctl_log" "$state_log"
+MOCK_LIVE_SWAPPINESS=1 run_update_memory --no-reboot >/dev/null
+grep -Fqx 'set reboot-required' "$state_log" ||
+  fail "omarchy-update-memory sets reboot-required when deferred swappiness differs from live"
+
+# Matching live zram with no disk swap sets no reboot-required.
+printf 'Filename\tType\tSize\tUsed\tPriority\n/dev/zram0\tpartition\t16777212\t0\t100\n' >"$swaps_file"
+rm -f "$sysctl_log" "$state_log"
+run_update_memory --no-reboot >/dev/null
+[[ ! -e $state_log ]] || fail "omarchy-update-memory sets no reboot-required when live zram already matches"
+pass "omarchy-update-memory rescales memory tuning, caps, sysctls, and reboot detection cleanly"
