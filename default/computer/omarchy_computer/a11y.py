@@ -276,10 +276,20 @@ def _interfaces(node) -> set:
   return set(_safe(node.get_interfaces, []) or [])
 
 
+# Qt hands over a field's text as it stores it, a paragraph break as U+2029 and a soft line break as U+2028.
+# Each reads as one newline, so counts and limits stay as the app gave them.
+BREAKS = str.maketrans("\u2028\u2029", "\n\n")
+
+
+def _get_text(node, end: int) -> str:
+  Atspi = atspi()
+  return (_safe(lambda: Atspi.Text.get_text(node, 0, end), "") or "").translate(BREAKS)
+
+
 def _text(node, limit: int = 200) -> str:
   Atspi = atspi()
   count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-  return (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
+  return _get_text(node, min(count, limit)).strip()
 
 
 def _describe(target: Target, node, role: str, n: int | None = None):
@@ -701,8 +711,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
               "note": "The field publishes no text to check the fill by; confirm it with a screenshot"
                       + (", then press Enter yourself." if enter else ".")}
     count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-    reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
-    if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
+    reads = _get_text(node, count)
+    if reads.rstrip() != text.translate(BREAKS).rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
@@ -905,7 +915,7 @@ def read(window: str | None = None, limit: int = 20000) -> dict:
     if "Text" in _interfaces(node):
       count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
     if count:
-      text = (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit - total)), "") or "").strip()
+      text = _get_text(node, min(count, limit - total)).strip()
     elif role in LABEL_ROLES:
       # Qt Quick and some GTK labels carry their text only as the accessible name.
       text = (_safe(node.get_name) or "").strip()[: limit - total]
