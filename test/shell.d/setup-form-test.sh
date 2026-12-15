@@ -219,7 +219,7 @@ assert_notices "username prompt explains each rejection" "Username must be alpha
 Username is reserved for system
 Username is reserved for system
 That username already exists on this machine
-Username conflicts with a system group"
+$(omarchy_form_text setupForm.usernameGroupConflict)"
 pass "username prompt rejects malformed, reserved, taken, and group-colliding names"
 
 run_prompt omarchy_prompt_username "1:"
