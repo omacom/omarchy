@@ -117,6 +117,9 @@ grep -qx 'omarchy-shell shell setPluginEnabled tester.menu false' "$CALLS" ||
 grep -q 'Restored omarchy.menu.' <<<"$remove_output" ||
   fail "removing a clone does not report its restored source"
 pass "removing an enabled clone goes through plugin disable and reports its source"
+grep -q '^omarchy-notification-send .* ~/.config/omarchy/plugins$' "$CALLS" ||
+  fail "removing a plugin without a repo does not say where its backup went" "$(cat "$CALLS")"
+pass "removing a plugin without a repo says where its backup went"
 
 require_command script
 mkdir -p "$TMPDIR/empty-home/.config/omarchy/plugins"

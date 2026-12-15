@@ -48,7 +48,10 @@ if [[ $1 == "clone" ]]; then
   omarchy-launch-floating-terminal-with-presentation \
     "omarchy-plugin-clone $(printf '%q' "$id") --edit"
 elif [[ $1 == "remove" ]]; then
-  omarchy-launch-floating-terminal-with-presentation "omarchy-plugin-remove $(printf '%q' "$id")"
+  # Like Remove > Theme, the pick is the confirmation: no terminal opens, and
+  # the command's notification says where a backup went.
+  omarchy-plugin-remove "$id" --yes >/dev/null ||
+    omarchy-notification-send -g "$PLUGIN_ICON" "$(omarchy-i18n plugin.removeFailed "$id")"
 else
   "omarchy-plugin-$1" "$id"
 fi

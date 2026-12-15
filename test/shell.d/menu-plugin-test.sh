@@ -20,7 +20,7 @@ cat >"$STUB_DIR/omarchy-plugin-list" <<'STUB'
 cat "$FAKE_PLUGINS"
 STUB
 
-for command in omarchy-plugin-enable omarchy-plugin-disable; do
+for command in omarchy-plugin-enable omarchy-plugin-disable omarchy-plugin-remove; do
   cat >"$STUB_DIR/$command" <<'STUB'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >>"$FAKE_CALLS"
@@ -82,10 +82,12 @@ pass "picker offers the id as subtext on every row"
   || fail "picker acts on the row that was picked, not the one that shares its name" "$CALLS"
 pass "picker acts on the row that was picked, not the one that shares its name"
 
+# Like Remove > Theme, the pick is the confirmation, so removal runs on its own
+# instead of asking again in a terminal.
 pick remove "$(printf 'Clock\ttester.clock')"
-[[ $CALLS == *"omarchy-plugin-remove tester.clock"* ]] \
-  || fail "picker removes the plugin whose row was picked" "$CALLS"
-pass "picker removes the plugin whose row was picked"
+[[ $CALLS == *"omarchy-plugin-remove tester.clock --yes"* && $CALLS != *"terminal:"* ]] \
+  || fail "picker removes the plugin whose row was picked, without a terminal" "$CALLS"
+pass "picker removes the plugin whose row was picked, without a terminal"
 
 # Clone offers only first-party plugins that no installed clone points back at,
 # then hands the pick to the clone command, which opens the result in $EDITOR.
