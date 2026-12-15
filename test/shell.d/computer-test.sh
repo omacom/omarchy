@@ -33,6 +33,19 @@ XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer
 from omarchy_computer.errors import ComputerError, NotFound, Usage
+from io import StringIO
+from unittest.mock import patch
+from omarchy_computer import cli as computer_cli
+
+with patch("sys.stdin", StringIO("pipe text\r\n")):
+  assert computer_cli._stdin_or("-") == "pipe text"
+for commands in ('[["type","ok"],["press","Save","--enter"]]',
+                 '[["type","ok"],["key","--hel"]]', '[["type","ok"],["key","ctrl+v"]]'):
+  try:
+    computer_cli._sequence(commands)
+    raise AssertionError("the full sequence must be validated before acting")
+  except ComputerError as error:
+    assert str(error).startswith("Step 2:"), error
 
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
