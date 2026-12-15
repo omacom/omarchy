@@ -6,11 +6,13 @@ session per tab so a page's numbering lives as long as the page, and relays the 
 commands over a socket in the same directory. It exits with the browser."""
 
 import contextlib
+import errno
 import fcntl
 import json
 import os
 import re
 import selectors
+import secrets
 import shlex
 import shutil
 import signal
@@ -76,10 +78,24 @@ def name_download(source: Path, folder: Path, guid: str, suggested: str) -> tupl
     file = os.stat(guid, dir_fd=source_fd, follow_symlinks=False)
     if not stat.S_ISREG(file.st_mode):
       raise ValueError("The browser's completed download is not a file")
+    entry, entry_fd = guid, source_fd
     for i in range(1000):
       candidate = f"{stem} ({i}){suffix}" if i else f"{stem}{suffix}"
       try:
-        os.link(guid, candidate, src_dir_fd=source_fd, dst_dir_fd=directory, follow_symlinks=False)
+        try:
+          os.link(entry, candidate, src_dir_fd=entry_fd, dst_dir_fd=directory, follow_symlinks=False)
+        except OSError as error:
+          if error.errno != errno.EXDEV or entry_fd == directory:
+            raise
+          entry = f".omarchy-download-{secrets.token_hex(16)}"
+          entry_fd = directory
+          staged = os.open(entry, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=entry_fd)
+          stack.callback(os.unlink, entry, dir_fd=entry_fd)
+          with os.fdopen(staged, "wb") as output:
+            original = os.open(guid, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=source_fd)
+            with os.fdopen(original, "rb") as downloaded:
+              shutil.copyfileobj(downloaded, output)
+          os.link(entry, candidate, src_dir_fd=entry_fd, dst_dir_fd=directory, follow_symlinks=False)
       except FileExistsError:
         continue
       os.unlink(guid, dir_fd=source_fd)

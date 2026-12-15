@@ -268,6 +268,37 @@ if hasattr(os, "pidfd_open"):
   assert timeouts[-1] is None, f"expected event-only wait once pidfd is registered, got {timeouts}"
   assert len(alive_calls) == 1, f"expected only the single post-pidfd check, got {alive_calls}"
 
+import errno
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+# Mounted download folders still get an atomically published name with no overwrite.
+with TemporaryDirectory() as work:
+  source, folder = Path(work) / "downloads", Path(work) / "folder"
+  source.mkdir()
+  folder.mkdir()
+  (source / "guid").write_bytes(b"new file")
+  (folder / "notes.txt").write_bytes(b"existing")
+  real_link = os.link
+  def mounted_link(*args, **kwargs):
+    if kwargs["src_dir_fd"] != kwargs["dst_dir_fd"]:
+      raise OSError(errno.EXDEV, "cross-device link")
+    return real_link(*args, **kwargs)
+  with patch.object(os, "link", side_effect=mounted_link):
+    saved, size = browserd.name_download(source, folder, "guid", "notes.txt")
+  assert saved.name == "notes (1).txt" and size == 8 and saved.read_bytes() == b"new file"
+  assert (folder / "notes.txt").read_bytes() == b"existing"
+  assert not list(source.iterdir()) and len(list(folder.iterdir())) == 2
+
+# A banner appearing after the download directory is armed still blocks the click.
+covered = {"control": {"role": "link", "name": "Notes"}, "covered": {"role": "dialog", "name": "Cookies"}}
+try:
+  browser._checked_aim(covered)
+  raise AssertionError("a fresh cover must block clicking")
+except ComputerError as error:
+  assert error.details.get("covering") == covered["covered"], error
+
 # Output stays a few short lines.
 listing = {"title": "Shop", "url": "https://shop.test/", "controls": [{"n": 1, "role": "textbox", "name": "Search", "value": "", "states": ["editable"]}], "above": 0, "below": 3, "truncated": False}
 assert browser.render("controls", listing) == 'page "Shop" https://shop.test/\n1 textbox "Search" = "" [editable]\n3 more below: scroll, or controls --find or --all'
