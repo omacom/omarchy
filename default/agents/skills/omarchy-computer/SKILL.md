@@ -14,7 +14,7 @@ description: >
 
 `omarchy agent computer` is how an agent sees and works the apps on this desktop. Every verb prints a few short lines on stdout (JSON with `--json`, for programs), a reason on stderr when it fails, and exits 0 done, 1 failed, 2 bad arguments, or 3 nothing matched (or several things did, listed as candidates).
 
-This is the person's own desktop, in front of them. Act on it only when they asked for something done in an app, and do the smallest thing that does it.
+This is the person's own desktop, in front of them. Act on it only when they asked for something done in an app, and do the smallest thing that does it. A task on a website goes to `omarchy agent browser` instead (the omarchy-browser skill): it works the page itself, far faster, and types into it while hidden.
 
 ## Your workspace, or the person's screen
 
@@ -34,7 +34,7 @@ When the person asks you to work on what they see, in an app they have open, pas
 
 The person can bring your workspace up with Super + U to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
 
-A Chromium launched on your workspace gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden. A hidden window's screenshot is the last frame it drew while on screen. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A launcher that hands over to a differently named program, such as libreoffice to soffice.bin, cannot be told: if a launch opens on the person's screen, say so and leave the window to them.
+A Chromium launched on your workspace gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden: for web pages, use `omarchy agent browser`. A hidden window's screenshot is the last frame it drew while on screen. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A launcher that hands over to a differently named program, such as libreoffice to soffice.bin, cannot be told: if a launch opens on the person's screen, say so and leave the window to them.
 
 ## Work from names, not pixels
 
