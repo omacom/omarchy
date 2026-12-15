@@ -12,6 +12,8 @@ mkdir -p "$tmp_dir/bin" "$tmp_dir/state"
 cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
 #!/bin/bash
 
+[[ ${POWERPROFILESCTL_FAIL:-0} == "0" ]] || exit 99
+
 if [[ $1 == "list" ]]; then
   printf '  performance:\n* balanced:\n  power-saver:\n'
 elif [[ $1 == "set" ]]; then
@@ -78,16 +80,18 @@ export POWERPROFILES_LOG="$tmp_dir/calls"
 export OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/state"
 
 expected_list=$'power-saver\nbalanced\nperformance'
-[[ $("$ROOT/bin/omarchy-powerprofiles-list") == "$expected_list" ]] || fail "powerprofiles-list reads profiles via busctl in order"
+[[ $(POWERPROFILESCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list") == "$expected_list" ]] || fail "powerprofiles-list reads profiles via busctl without invoking powerprofilesctl"
 expected_state=$'power-saver\t0\nbalanced\t1\nperformance\t0'
-[[ $("$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_state" ]] || fail "powerprofiles-list --active-state marks active profile via busctl"
+[[ $(POWERPROFILESCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_state" ]] || fail "powerprofiles-list --active-state uses busctl without invoking powerprofilesctl"
 [[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list") == "$expected_list" ]] || fail "powerprofiles-list fallback matches busctl output"
 [[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_state" ]] || fail "powerprofiles-list --active-state fallback matches busctl output"
 pass "powerprofiles-list uses busctl fast path and falls back cleanly"
 
+POWERPROFILESCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced
+[[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "powerprofiles-set applies profile via busctl without invoking powerprofilesctl"
 BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance
 [[ $(tail -n 1 "$tmp_dir/calls") == "performance" ]] || fail "powerprofiles-set falls back to powerprofilesctl when busctl fails"
-pass "powerprofiles-set falls back to powerprofilesctl when busctl fails"
+pass "powerprofiles-set uses busctl fast path and falls back cleanly"
 
 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced
 [[ $(<"$tmp_dir/state/ac") == "balanced" ]] || fail "power profile stores AC preference"
