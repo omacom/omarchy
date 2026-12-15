@@ -6,10 +6,12 @@ session per tab so a page's numbering lives as long as the page, and relays the 
 commands over a socket in the same directory. It exits with the browser."""
 
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
 import errno
 import fcntl
 import json
 import os
+from queue import SimpleQueue
 import re
 import selectors
 import secrets
@@ -157,6 +159,8 @@ class Relay:
     self.download_scope = None
     self.download_guid = None
     self.downloading = {}
+    self.download_worker = None
+    self.download_ready = SimpleQueue()
     self.looking = set()    # monitors showing the agent's workspace: file choosers are the person's then
     self.events = b""
     self.next_id = 0
@@ -231,7 +235,8 @@ class Relay:
       "behavior": "allowAndName" if unique else "allow", "downloadPath": str(path), "eventsEnabled": True,
     })
 
-  def download_event(self, method: str, data: dict) -> None:
+  def download_event(self, message: dict) -> bool:
+    method, data = message["method"], message.get("params") or {}
     guid = data.get("guid", "")
     if method == "Browser.downloadWillBegin" and self.download_scope is not None:
       if re.fullmatch(r"[0-9a-f-]{36}", guid):
@@ -246,16 +251,36 @@ class Relay:
       if pending:
         source, folder, suggested, selected = pending
         if data.get("filePath") and Path(data["filePath"]) != source / guid:
-          return  # a download the browser started before this command set its directory
+          return False  # a download the browser started before this command set its directory
         data["omarchySelected"] = selected
         if data.get("state") == "canceled":
-          return
-        try:
-          path, size = name_download(source, folder, guid, suggested)
-        except (OSError, ValueError) as error:
-          data["omarchyDownloadError"] = str(error)
-        else:
-          data.update(filePath=str(path), receivedBytes=size)
+          return False
+        if self.download_worker is None:
+          self.download_reader, self.download_writer = socket.socketpair()
+          self.download_reader.setblocking(False)
+          self.download_writer.setblocking(False)
+          self.sel.register(self.download_reader, selectors.EVENT_READ, "download")
+          self.download_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="browser-download")
+        self.download_worker.submit(self.finish_download, message, source, folder, guid, suggested)
+        return True
+    return False
+
+  def finish_download(self, message: dict, source: Path, folder: Path, guid: str, suggested: str) -> None:
+    # A copy to a slow mount must not stop the relay from reading the browser or Hyprland.
+    data = message["params"]
+    try:
+      path, size = name_download(source, folder, guid, suggested)
+    except (OSError, ValueError) as error:
+      data["omarchyDownloadError"] = str(error)
+    else:
+      data.update(filePath=str(path), receivedBytes=size)
+    self.download_ready.put(message)
+    with contextlib.suppress(OSError):
+      self.download_writer.send(b"\0")  # a full buffer already signals that the queue needs draining
+
+  def broadcast(self, message: dict) -> None:
+    for client in list(self.clients):
+      self.answer(client, message)
 
   def from_client(self, client, message: dict) -> None:
     owner = self.download_client
@@ -351,8 +376,8 @@ class Relay:
         self.answer(client, message)
       return
     method, params = message.get("method"), message.get("params") or {}
-    if method in ("Browser.downloadWillBegin", "Browser.downloadProgress"):
-      self.download_event(method, params)
+    if method in ("Browser.downloadWillBegin", "Browser.downloadProgress") and self.download_event(message):
+      return  # deliver completion after the file has its final name
     if method == "Target.attachedToTarget" and params.get("targetInfo", {}).get("type") == "page":
       self.attached(params["targetInfo"]["targetId"], params["sessionId"], params.get("waitingForDebugger"))
     elif method == "Target.attachedToTarget" and params.get("waitingForDebugger"):
@@ -370,8 +395,7 @@ class Relay:
       self.dialogs[message.get("sessionId")] = {k: params.get(k) for k in ("type", "message", "defaultPrompt")}
     elif method == "Page.javascriptDialogClosed":
       self.dialogs.pop(message.get("sessionId"), None)
-    for client in list(self.clients):
-      self.answer(client, message)
+    self.broadcast(message)
 
   def attached(self, target: str, session: str, waiting: bool = False) -> None:
     self.sessions.setdefault(target, session)
@@ -432,6 +456,10 @@ class Relay:
         for key, mask in ready:
           if key.data == "to-browser":
             self.flush_browser()
+          elif key.data == "download":
+            self.download_reader.recv(1 << 16)
+            while not self.download_ready.empty():
+              self.broadcast(self.download_ready.get())
           elif key.data == "accept":
             client, _ = self.server.accept()
             client.setblocking(False)
@@ -491,6 +519,11 @@ class Relay:
               except (ValueError, AttributeError):
                 continue
     finally:
+      if self.download_worker is not None:
+        self.download_worker.shutdown(wait=False)
+        self.sel.unregister(self.download_reader)
+        self.download_reader.close()
+        self.download_writer.close()
       if self.exit_fd is not None:
         with contextlib.suppress(KeyError, ValueError):
           self.sel.unregister(self.exit_fd)
