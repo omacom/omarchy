@@ -261,7 +261,7 @@ function openMeteoCurrentCondition(dailyForecastReport) {
     FeelsLikeF: roundedTemp(celsiusToFahrenheit(current.apparent_temperature)),
     windspeedKmph: roundedTemp(current.wind_speed_10m),
     windspeedMiles: roundedTemp(current.wind_speed_10m * 0.621371),
-    windspeedMps: roundedTemp(current.wind_speed_10m / 3.6),
+    windspeedMps: current.wind_speed_10m === undefined || current.wind_speed_10m === null || current.wind_speed_10m === "" ? "" : roundedTemp(current.wind_speed_10m / 3.6),
     humidity: roundedTemp(current.relative_humidity_2m),
     openMeteoWeatherCode: current.weather_code,
     isDay: current.is_day
