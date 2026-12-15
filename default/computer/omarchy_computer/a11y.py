@@ -150,7 +150,10 @@ class Target:
     # Keep what each node reports for the life of this command: a walk asks the same node for its
     # role, name and states several times, and over D-Bus that repeat is most of a listing's time.
     Atspi = atspi()
-    _safe(lambda: app.set_cache_mask(Atspi.Cache.ALL))
+    # Chromium's snapshot of its tree, which the cache starts from, misses what changed since, such as a dialog
+    # that opened: there each node is asked afresh.
+    if _safe(app.get_toolkit_name) != "Chromium":
+      _safe(lambda: app.set_cache_mask(Atspi.Cache.ALL))
     siblings = sum(1 for c in hypr.clients() if c.get("pid") == window["pid"])
     self.frame_index, self.frame = _frame_for(app, window, siblings)
     if self.frame is None:
