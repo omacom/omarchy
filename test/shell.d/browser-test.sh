@@ -238,6 +238,37 @@ browserd.end_orphans(timeout=5)
 assert stray.wait(5) is not None and child.poll() is None
 child.kill()
 
+# Once pidfd_open watches the browser process, Relay.run blocks without periodic polling or _alive() calls.
+if hasattr(os, "pidfd_open"):
+  r_in, w_in = os.pipe()
+  r_out, w_out = os.pipe()
+  srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  sock_path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "pidfd-test.sock")
+  srv.bind(sock_path)
+  srv.listen(1)
+  relay = browserd.Relay(w_in, r_out, srv)
+  timeouts, alive_calls = [], []
+  real_select, real_alive = relay.sel.select, browserd._alive
+  def watched_select(timeout=None):
+    timeouts.append(timeout)
+    if relay.exit_fd is not None:
+      relay.gone = True
+      return []
+    return real_select(timeout=timeout)
+  relay.sel.select = watched_select
+  browserd._alive = lambda pid: alive_calls.append(pid) or True
+  os.write(w_out, json.dumps({"id": 1, "result": {"processInfo": [{"type": "browser", "id": os.getpid()}]}}).encode() + b"\0")
+  try:
+    relay.run()
+  finally:
+    browserd._alive = real_alive
+    for fd in (r_in, w_in, r_out, w_out):
+      os.close(fd)
+    srv.close()
+    os.unlink(sock_path)
+  assert timeouts[-1] is None, f"expected event-only wait once pidfd is registered, got {timeouts}"
+  assert len(alive_calls) == 1, f"expected only the single post-pidfd check, got {alive_calls}"
+
 # Output stays a few short lines.
 listing = {"title": "Shop", "url": "https://shop.test/", "controls": [{"n": 1, "role": "textbox", "name": "Search", "value": "", "states": ["editable"]}], "above": 0, "below": 3, "truncated": False}
 assert browser.render("controls", listing) == 'page "Shop" https://shop.test/\n1 textbox "Search" = "" [editable]\n3 more below: scroll, or controls --find or --all'
@@ -564,6 +595,52 @@ try:
   raise AssertionError("a control renamed as it was scrolled to should be refused")
 except NotFound as e:
   assert "Cancel plan" in str(e), str(e)
+
+# Multiline contenteditable secrets stay masked even when blank lines collapse.
+multiline_secret = """<title>Secrets</title>
+<p>Public</p>
+<div contenteditable="true" aria-label="Secret">alpha<br><br><br>beta</div>"""
+run("open", "data:text/html;base64," + base64.b64encode(multiline_secret.encode()).decode())
+secret_text = run("read")["text"]
+assert "alpha" not in secret_text and "beta" not in secret_text and "••••" in secret_text, secret_text
+
+# A button renamed before an unrelated press is reported if printed, and never silently approved if unprinted.
+rename_page = """<title>Rename</title>
+<button id="other">Other</button>
+""" + "".join(f"<button class='pad'>Pad {i}</button>" for i in range(45)) + """
+<button id="target">Cancel</button>"""
+controls_before = run("open", "data:text/html;base64," + base64.b64encode(rename_page.encode()).decode())["controls"]
+cancel_n = next(c["n"] for c in controls_before if c["name"] == "Cancel")
+# Mutate all 45 pads plus the target so target falls past the 40-item printed slice in the change report.
+tab = browser.Tab(browser.Connection(start=False))
+tab.js("(() => { document.querySelectorAll('.pad').forEach((b, i) => b.textContent = 'New ' + i); document.getElementById('target').textContent = 'Delete account' })()")
+run("press", "Other")
+try:
+  run("press", str(cancel_n))
+  raise AssertionError("an unprinted renamed button must still be refused when pressed by its old number")
+except NotFound as e:
+  assert "Delete account" in str(e), str(e)
+# When it IS within the printed change report, the renamed button is reported to the agent.
+small_rename = """<title>SmallRename</title><button id="other">Other</button><button id="target">Cancel</button>"""
+small_before = run("open", "data:text/html;base64," + base64.b64encode(small_rename.encode()).decode())["controls"]
+small_n = next(c["n"] for c in small_before if c["name"] == "Cancel")
+tab = browser.Tab(browser.Connection(start=False))
+tab.js("document.getElementById('target').textContent = 'Delete account'")
+rep = run("press", "Other")["changes"]
+assert any(c["n"] == small_n and c["name"] == "Delete account" for c in rep["new"]), rep
+
+# A late alert() during load reports the dialog promptly, and switching to a tab with an open dialog reports it too.
+late_dialog = "<title>Late</title><script>onload = () => alert('Late hello')</script>"
+t0 = time.monotonic()
+opened_d = run("open", "data:text/html;base64," + base64.b64encode(late_dialog.encode()).decode())
+assert time.monotonic() - t0 < 5 and opened_d.get("dialog", {}).get("message") == "Late hello", (time.monotonic() - t0, opened_d)
+run("open", "--new-tab", "data:text/html;base64," + base64.b64encode(b"<title>Second</title><button>Hi</button>").decode())
+all_tabs = run("tabs")["tabs"]
+late_idx = next(t["n"] for t in all_tabs if t["title"] == "Late" or "Late" in t["url"] or not t["current"])
+t0 = time.monotonic()
+switched = run("tab", str(late_idx))
+assert time.monotonic() - t0 < 5 and switched.get("dialog", {}).get("message") == "Late hello", (time.monotonic() - t0, switched)
+run("dialog", "dismiss")
 
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())

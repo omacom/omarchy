@@ -165,7 +165,8 @@
 
     // The controls in view, or with all, find or role, the whole page's that match.
     // shown: false for a listing kept to compare against, which the agent is not shown.
-    list: ({ all = false, find = "", role: only = "", limit = 150, shown = true } = {}) => {
+    // check: true marks controls whose label changed since they were last shown to the agent.
+    list: ({ all = false, find = "", role: only = "", limit = 150, shown = true, check = false } = {}) => {
       const out = [], wanted = find.toLowerCase(), whole = all || !!find || !!only
       let above = 0, below = 0, truncated = false
       const seen = new Set()
@@ -188,6 +189,7 @@
         if (wanted && !(e.name.toLowerCase().includes(wanted) || String(value(el) ?? "").toLowerCase().includes(wanted))) continue
         if (out.length >= limit) { truncated = true; break }
         const d = describe(el, shown)
+        if (check && !shown && el.__omarchySaid && el.__omarchySaid !== `${d.role}\n${d.name}`) d.stale = true
         if (!inView) d.offscreen = true
         out.push(d)
       }
@@ -238,6 +240,14 @@
       if (el) el.__omarchySaid = `${role}\n${name}`  // what was matched, so a swap since then is caught
     },
 
+    // Record the controls actually printed in a change report, leaving unprinted ones at their last shown label.
+    markAll: items => {
+      for (const [n, role, name] of items) {
+        const el = element(n)
+        if (el) el.__omarchySaid = `${role}\n${name}`
+      }
+    },
+
     focus: n => {
       const el = element(n)
       if (!el) return false
@@ -277,10 +287,11 @@
     },
 
     text: limit => {
-      let text = (document.body?.innerText || "").replace(/\n{3,}/g, "\n\n").trim()
+      const squash = s => s.replace(/\n{3,}/g, "\n\n").trim()
+      let text = squash(document.body?.innerText || "")
       // innerText leaves out shadow roots, so only the document's own editable text needs masking.
       for (const el of document.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
-        const said = el.innerText.trim()
+        const said = squash(el.innerText || "")
         if (said && secret(el)) text = text.split(said).join("••••")
       }
       return { ...window.__omarchy.page(), text: text.slice(0, limit), total: text.length }
