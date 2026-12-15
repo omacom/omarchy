@@ -236,6 +236,14 @@ expected=$(printf '%s\n' /usr/bin/env -C "$mock_bin" ./firefox --private-window)
   fail "a private launch probes Firefox from the directory set by env -C" "$(cat "$launch_log")"
 pass "a private launch preserves the env wrapper for the browser probe"
 
+split_command='-C ${OMARCHY_TEST_BROWSER_DIR} ./firefox'
+printf '[Desktop Entry]\nExec=/usr/bin/env -S "%s" %%u\n' "$split_command" >"$test_home/.local/share/applications/chromium.desktop"
+OMARCHY_TEST_BROWSER_DIR="$mock_bin" launch --private
+expected=$(printf '%s\n' /usr/bin/env -S "$split_command" --private-window)
+[[ $(sed '1,/^--$/d' "$launch_log") == "$expected" ]] ||
+  fail "a private launch recognizes the working directory expanded by env -S" "$(cat "$launch_log")"
+pass "a private launch preserves the env -S wrapper for the browser probe"
+
 cp "$mock_bin/chromium" "$mock_bin/flatpak"
 cat >"$test_home/.local/share/applications/chromium.desktop" <<'EOF'
 [Desktop Entry]
