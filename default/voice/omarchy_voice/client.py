@@ -59,6 +59,14 @@ def _load_json(path: Path) -> dict | None:
     return None
 
 
+def installed_voice_languages():
+  for path in (local_ai_state_dir() / "models").glob("*.json"):
+    manifest = _load_json(path) or {}
+    recipe = manifest.get("recipe")
+    if isinstance(recipe, dict) and recipe.get("kind") == "voice":
+      yield _voice_languages(recipe.get("voice_languages"))
+
+
 def _is_safe_local_endpoint(url: str) -> bool:
   parsed = urllib.parse.urlsplit(url)
   return parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None

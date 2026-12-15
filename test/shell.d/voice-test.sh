@@ -933,6 +933,37 @@ assert fill_cli.synthesized[0] == "Give me a second."
 assert fill_cli.synthesized[-1] == "The tests are all passing."
 assert len(fill_eng.history) == 2 and fill_eng.history[1]["content"] == "The tests are all passing."
 
+# A text-only turn preserves the original stream and never sends it to synthesis.
+full_reply = "다음 예제를 보세요. https://example.org/voice\n\n```python\nprint('안녕')\n```"
+for reply in (full_reply, "https://example.org/voice"):
+  cli = RecordingClient()
+  cli.tts_languages = ()
+  overlay = ShellOverlayBridge(tmp / "runtime-text-reply", enable_ipc=False)
+  eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), overlay, language="ko")
+  eng._speak_stream("예제를 보여 주세요", iter((reply[:17], reply[17:])), 0, threading.Event())
+  state = json.loads(overlay.state_file.read_text())
+  assert state["text_reply"] and state["assistant_text"] == reply
+  assert eng.history[-1]["content"] == reply and not cli.synthesized
+
+cli = RecordingClient()
+overlay = ShellOverlayBridge(tmp / "runtime-spoken-reply", enable_ipc=False)
+eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), overlay)
+eng._speak_stream("Show an example", iter((full_reply,)), 0, threading.Event())
+assert cli.synthesized and all("https://" not in clause and "print(" not in clause for clause in cli.synthesized)
+assert eng.history[-1]["content"] == full_reply
+
+# The desktop's automatic English fallback must warn and refuse to type dictation.
+cli = RecordingClient()
+cli.transcribe = lambda *_args, **_kwargs: "Type this literal German text"
+overlay = ShellOverlayBridge(tmp / "runtime-english-only", enable_ipc=False)
+with patch("omarchy_voice.engine.try_local_reflex") as reflex:
+  eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), overlay, requested_language="de")
+  eng._run_turn(loud, 0, threading.Event())
+  reflex.assert_not_called()
+state = json.loads(overlay.state_file.read_text())
+assert state["text_reply"] and "only recognize English" in state["assistant_text"]
+assert "omarchy voice setup" in state["assistant_text"] and not cli.synthesized
+
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
   name = "router:test->local:qwen4+agent:codex"
@@ -1029,6 +1060,28 @@ try:
   assert load_voice_preference() == "woman"
   assert normalize_voice_name("female") == "woman"
   assert normalize_voice_name("male") == "man"
+  from omarchy_voice.engine import prepare_desktop_language, save_voice_language, voice_language
+  with patch("omarchy_voice.engine.desktop_language", return_value="de"), \
+       patch("omarchy_voice.engine.installed_voice_languages", return_value=[("de",), ("fr",)]), \
+       patch("omarchy_voice.engine.subprocess.run") as remove:
+    prepare_desktop_language("ja")
+    remove.assert_called_once_with(
+      ["omarchy-models", "remove", "--switch-voice-language", "de", "ja"],
+      stdin=subprocess.DEVNULL, check=True,
+    )
+    remove.side_effect = subprocess.CalledProcessError(1, "remove")
+    try:
+      save_voice_language("ja")
+    except subprocess.CalledProcessError:
+      assert voice_language() == "de"
+    else:
+      raise AssertionError("the language changed despite failed removal")
+    remove.side_effect = None
+    assert save_voice_language("ja") == "ja" and voice_language() == "ja"
+    remove.reset_mock()
+    prepare_desktop_language("fr")
+    remove.assert_not_called()
+    save_voice_language("auto")
   save_voice_preference("man")
   assert load_voice_preference() == "man"
   # Pluggable HUD effect persistence (halo default) + custom user effect discovery + rejection of invalid/unknown names
@@ -1057,13 +1110,24 @@ try:
   assert "custom_clone" in list_voice_plugins()
   pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
   assert sr_plug == 24000 and pcm_plug == b"\0" * 14400 + b"\0\x01"
+  from omarchy_voice.__main__ import main
+  with patch("omarchy_voice.engine.voice_language", return_value="de"), \
+       patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
+       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as discover, \
+       patch("omarchy_voice.engine.AudioPlayer") as player, patch("sys.stderr", new_callable=io.StringIO) as error:
+    assert main(["say", "--voice", "custom_clone", "Hallo"]) == 1
+    assert "omarchy voice setup" in error.getvalue()
+    discover.assert_called_once_with("de", allow_remote=False)
+    player.return_value.play_pcm_s16.assert_not_called()
+    assert main(["say", "--voice", "custom_clone", "--language", "en", "Hello"]) == 0
+    player.return_value.play_pcm_s16.assert_called_once()
   assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (b"", 24000)
   with patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
        patch("omarchy_voice.engine.discover_voice_model", return_value=None) as find_model:
     try:
       run_say("こんにちは", voice="custom_clone", language="ja")
     except RuntimeError:
-      find_model.assert_called_once_with("ja")
+      find_model.assert_called_once_with("ja", allow_remote=True)
     else:
       raise AssertionError("verbatim Japanese speech fell back to an English plugin")
   plug.with_name("custom_clone.languages").write_text("en ja\n", encoding="utf-8")
@@ -1270,6 +1334,14 @@ assert _has_local_dictate_intent("Open Omawrite and type Hey man") is True
 assert _has_local_dictate_intent("Open Omawrite and write out Hello Sam") is True
 from omarchy_voice.brain import has_dictate_intent
 assert has_dictate_intent("「こんにちは」と入力してください。", "ja") is True
+assert has_dictate_intent("Tippe Hallo Welt", "de")
+assert has_dictate_intent("Schreibe „Hallo Welt“", "de")
+assert not has_dictate_intent("Schreibe ein Gedicht", "de")
+assert not has_dictate_intent("Escribe un poema", "es")
+assert not has_dictate_intent("Escreve um poema", "pt")
+assert not has_dictate_intent("Scrivi una poesia", "it")
+assert not has_dictate_intent("Skriv en dikt", "sv")
+assert not has_dictate_intent("Skriv et dikt", "no")
 assert _has_local_dictate_intent("What type of car is that?") is False
 assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."

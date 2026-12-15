@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 
 from .brain_settings import BrainPreference, brain_choices, choose_brain, store_api_key
@@ -15,6 +16,7 @@ from .engine import (
   load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
+  prepare_desktop_language,
   run_live_session,
   run_say,
   save_brain_preference,
@@ -25,7 +27,7 @@ from .engine import (
   session_language,
   voice_language,
 )
-from .language import voice_phrase
+from .language import language_code, known_language, voice_phrase
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -47,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
 
   p_language = sub.add_parser("language", help="Show or set the speech language")
   p_language.add_argument("code", nargs="?", help="Language code or auto to follow Omarchy")
+  p_language.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
 
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
   p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
@@ -59,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
+  p_say.add_argument("--language", default="", help="Speak in this language instead of the current Voice language")
   p_say.add_argument("text", nargs="+", help="Text to speak")
 
   p_doc = sub.add_parser("doctor", help="Check audio, omarchy-models voice server, and brain readiness")
@@ -68,10 +72,17 @@ def main(argv: list[str] | None = None) -> int:
 
   if args.cmd == "language":
     try:
-      print(save_voice_language(args.code) if args.code else voice_language())
-    except ValueError as exc:
+      if args.desktop_change:
+        if not args.code or not known_language(args.code):
+          p_language.error("--desktop-change requires an Omarchy language code")
+        prepare_desktop_language(args.code)
+      else:
+        print(save_voice_language(args.code) if args.code else voice_language())
+    except (OSError, ValueError) as exc:
       print(f"omarchy-voice: {exc}", file=sys.stderr)
       return 2
+    except subprocess.CalledProcessError as exc:
+      return exc.returncode
     return 0
 
   if args.cmd == "doctor":
@@ -135,7 +146,14 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
   if args.cmd == "say":
-    return run_say(" ".join(args.text), voice=args.voice)
+    language = language_code(args.language)
+    if args.language and not known_language(language):
+      p_say.error("--language needs an Omarchy language code, such as da or en")
+    try:
+      return run_say(" ".join(args.text), voice=args.voice, language=language)
+    except RuntimeError as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 1
 
   if args.cmd == "confirm-destructive-actions":
     if args.mode:

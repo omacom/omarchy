@@ -320,6 +320,10 @@ cat >"$work/stubs/omarchy-notification-send" <<'STUB'
 #!/bin/bash
 echo "$@" >>"$NOTIFY_LOG"
 STUB
+cat >"$work/stubs/omarchy-voice" <<'STUB'
+#!/bin/bash
+echo "$@" >>"$VOICE_LOG"
+STUB
 cat >"$work/stubs/locale" <<'STUB'
 #!/bin/bash
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
@@ -359,6 +363,7 @@ STUB
 chmod +x "$work/stubs/"*
 export PATH="$work/stubs:$PATH"
 export LOCALE_GEN_LOG=$work/locale-gen.log NOTIFY_LOG=$work/notify.log ELEVATE_LOG=$work/elevate.log SESSION_ENV_LOG=$work/session-env.log
+export VOICE_LOG=$work/voice.log
 export HYPRLAND_INSTANCE_SIGNATURE=test
 : >"$LOCALE_GEN_LOG"; : >"$NOTIFY_LOG"; : >"$ELEVATE_LOG"; : >"$SESSION_ENV_LOG"
 
@@ -382,6 +387,7 @@ assert_bash_equal "$(omarchy-language locale da)" "da_DK.UTF-8" "omarchy-languag
 # stdin is not a tty here, as when picked from the menu, and this machine has
 # no passwordless grant, so generating the locale asks through polkit.
 omarchy-language da </dev/null
+assert_bash_equal "$(cat "$VOICE_LOG")" "language --desktop-change da" "the language switch gives Voice the new desktop locale"
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "pkexec omarchy-locale-generate da" "without the grant, the menu generates the locale through pkexec"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "da" "omarchy-language persists the choice"
 assert_bash_equal "$(omarchy-language)" "da" "omarchy-language reads the persisted choice"

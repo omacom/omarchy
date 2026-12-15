@@ -11,7 +11,7 @@
 # omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Voice HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=confirm-destructive-actions [on|off] — Show or change voice command confirmation
-# omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
+# omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
 # omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
@@ -238,7 +238,7 @@ stop)
   ;;
 say)
   (( $# > 0 )) || {
-    echo "Usage: omarchy voice say [--voice <name>] <text...>" >&2
+    echo "Usage: omarchy voice say [--voice <name>] [--language <code>] <text...>" >&2
     exit 2
   }
   run_py say "$@"

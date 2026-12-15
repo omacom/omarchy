@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from contextlib import contextmanager
 import fcntl
 from functools import partial
 import io
@@ -34,12 +35,15 @@ from .audio import (
   soft_preamp_pcm,
 )
 from .brain import (
+  DefaultAgentBrain,
   LocalModelBrain,
   PreferredVoiceBrain,
+  RoutedVoiceBrain,
   SpokenProseChunker,
   _resolve_default_agent_id,
   _voice_recipes,
   active_local_models,
+  has_dictate_intent,
   resolve_brain,
   try_local_reflex,
   voice_model_status,
@@ -52,6 +56,7 @@ from .client import (
   VoiceServerBusy,
   discover_voice_model,
   ensure_voice_model_running,
+  installed_voice_languages,
 )
 from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import (
@@ -314,14 +319,22 @@ def _load_voice_config() -> dict:
   return {}
 
 
-def _save_voice_pref(key: str, value) -> None:
+@contextmanager
+def _voice_preferences():
   path = voice_config_path()
   path.parent.mkdir(parents=True, exist_ok=True)
   with path.with_suffix(".lock").open("a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     data = _load_voice_config()
+    previous = data.copy()
+    yield data
+    if data != previous:
+      _atomic_write_json(path, data)
+
+
+def _save_voice_pref(key: str, value) -> None:
+  with _voice_preferences() as data:
     data[key] = value
-    _atomic_write_json(path, data)
 
 
 def voice_language() -> str:
@@ -356,8 +369,29 @@ def save_voice_language(value: str) -> str:
   language = "auto" if value == "auto" else language_code(value)
   if language != "auto" and not known_language(language):
     raise ValueError("Choose an Omarchy language code, such as da or en, or auto.")
-  _save_voice_pref("language", language)
+  with _voice_preferences() as data:
+    desktop = desktop_language(voice_config_path().parent)
+    previous = language_code(data.get("language")) or desktop
+    remove_previous_voices(previous, desktop if language == "auto" else language)
+    data["language"] = language
   return language
+
+
+def remove_previous_voices(previous: str, language: str) -> None:
+  if previous != language and any(
+      language_matches(codes, previous) and not language_matches(codes, language)
+      for codes in installed_voice_languages()
+  ):
+    subprocess.run(
+      ["omarchy-models", "remove", "--switch-voice-language", previous, language],
+      stdin=subprocess.DEVNULL, check=True,
+    )
+
+
+def prepare_desktop_language(language: str) -> None:
+  with _voice_preferences() as data:
+    if not language_code(data.get("language")):
+      remove_previous_voices(desktop_language(voice_config_path().parent), language)
 
 
 def load_brain_preference() -> BrainPreference:
@@ -782,6 +816,7 @@ class VoiceEngine:
     enable_filler: bool = True,
     mic_preamp_gain: float = 1.0,
     language: str = "en",
+    requested_language: str | None = None,
   ) -> None:
     self.client = client
     self.brain = brain
@@ -803,6 +838,12 @@ class VoiceEngine:
     self.enable_filler = enable_filler
     self.mic_preamp_gain = max(1.0, float(mic_preamp_gain))
     self.language = language
+    self.requested_language = requested_language or language
+    self.recognition_notice = (
+      voice_phrase(self.requested_language, "voice.englishRecognitionOnly", self.requested_language)
+      if language_matches(("en",), language) and not language_matches(("en",), self.requested_language)
+      else ""
+    )
     self._filler_idx = 0
 
     self.history: list[dict[str, str]] = []
@@ -1039,7 +1080,7 @@ class VoiceEngine:
 
   def _start_preview(self, pcm: bytes) -> VoiceTurnPreview | None:
     endpoint = getattr(self.client, "endpoint", None)
-    if self.language.split("-")[0] != "en" or endpoint is None or endpoint.remote or not self.client.has_turn:
+    if self.recognition_notice or self.language.split("-")[0] != "en" or endpoint is None or endpoint.remote or not self.client.has_turn:
       return None
     if self._preview_worker is not None and self._preview_worker.busy:
       return None
@@ -1138,6 +1179,10 @@ class VoiceEngine:
           return
 
       self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+
+      if self.recognition_notice and has_dictate_intent(user_text, self.requested_language):
+        self.overlay.update(active=True, phase="listening", text_reply=True, assistant_text=self.recognition_notice)
+        return
 
       stop = (_is_session_stop_phrase(user_text) if english else
               is_local_stop_phrase(language, user_text))
@@ -1367,6 +1412,8 @@ class VoiceEngine:
       kwargs = {"prepared": prepared} if prepared is not None else {}
       if language != "en" or self.language != "en":
         kwargs["language"] = language
+      if isinstance(brain, (DefaultAgentBrain, LocalModelBrain, PreferredVoiceBrain, RoutedVoiceBrain)) and not self._can_speak(language):
+        kwargs["text_reply"] = True
       if isinstance(brain, PreferredVoiceBrain):
         def on_answer(name: str) -> None:
           if not cancel_fn():
@@ -1377,6 +1424,12 @@ class VoiceEngine:
 
     self._speak_stream(user_text, _stream_factory, turn_id, turn_cancel,
                        filler_delay=filler_delay, prepared=prepared, language=language)
+
+  def _can_speak(self, language: str) -> bool:
+    plugin = find_voice_plugin(self.voice)
+    return (plugin is not None and voice_plugin_speaks(plugin, language)) or language_matches(
+      getattr(self.client, "tts_languages", ("en",)), language,
+    )
 
   def _speak_stream(
     self,
@@ -1390,14 +1443,12 @@ class VoiceEngine:
     language: str | None = None,
   ) -> None:
     language = language or self.language
-    plugin = find_voice_plugin(self.voice)
-    speaks = (plugin is not None and voice_plugin_speaks(plugin, language)) or language_matches(
-      getattr(self.client, "tts_languages", ("en",)), language,
-    )
+    speaks = self._can_speak(language)
     self.overlay.update(text_reply=not speaks)
     clause_queue: queue.Queue[tuple[str, bool | Confirmation] | None] = queue.Queue(maxsize=8)
     confirmation_done = threading.Event()
     spoken_parts: list[str] = []
+    reply_parts: list[str] = []
     worker_done = threading.Event()
     playback_aborted = threading.Event()
     first_clause_arrived = threading.Event()
@@ -1465,7 +1516,6 @@ class VoiceEngine:
         synth_done.set()
 
     def play_worker() -> None:
-      shown_parts: list[str] = []
       try:
         while not cancelled():
           try:
@@ -1478,10 +1528,6 @@ class VoiceEngine:
           if isinstance(is_filler, Confirmation):
             self._confirm(is_filler, clause, pcm, sr, cancelled, language)
             confirmation_done.set()
-            continue
-          if not speaks:
-            shown_parts.append(clause)
-            self.overlay.update(active=True, phase="thinking", assistant_text=" ".join(shown_parts))
             continue
           self._thinking_event.clear()
           self._speaking_event.set()
@@ -1527,13 +1573,16 @@ class VoiceEngine:
         if cancelled():
           break
         is_confirmation = isinstance(token, Confirmation)
-        for clause in chunker.flush() if is_confirmation or token is None else chunker.feed(token):
-          with filler_lock:
-            real_clause_started = True
-          first_clause_arrived.set()
-          spoken_parts.append(clause)
-          if not self._put_clause(clause_queue, (clause, False), cancelled):
-            break
+        if isinstance(token, str):
+          reply_parts.append(token)
+        if speaks:
+          for clause in chunker.flush() if is_confirmation or token is None else chunker.feed(token):
+            with filler_lock:
+              real_clause_started = True
+            first_clause_arrived.set()
+            spoken_parts.append(clause)
+            if not self._put_clause(clause_queue, (clause, False), cancelled):
+              break
         if is_confirmation:
           with filler_lock:
             real_clause_started = True
@@ -1554,15 +1603,17 @@ class VoiceEngine:
     if tts_error and self._is_current_turn(turn_id, turn_cancel):
       raise tts_error[0]
 
-    full_reply = " ".join(spoken_parts).strip()
-    if record_history and full_reply and self._is_current_turn(turn_id, turn_cancel) and not playback_aborted.is_set():
-      self.history.append({"role": "user", "content": user_text})
-      self.history.append({"role": "assistant", "content": full_reply})
-      max_msgs = MAX_HISTORY_TURNS * 2
-      if len(self.history) > max_msgs:
-        self.history = self.history[-max_msgs:]
-    if self.once and not speaks and full_reply and self._is_current_turn(turn_id, turn_cancel):
-      turn_cancel.wait(min(45.0, max(4.0, len(full_reply) / 9)))
+    if not self._is_current_turn(turn_id, turn_cancel) or playback_aborted.is_set():
+      return
+    full_reply = "".join(reply_parts)
+    if not speaks:
+      self.overlay.update(active=True, phase="thinking", assistant_text=full_reply)
+    if full_reply.strip():
+      if record_history:
+        self.history.extend(({"role": "user", "content": user_text}, {"role": "assistant", "content": full_reply}))
+        self.history = self.history[-MAX_HISTORY_TURNS * 2:]
+      if self.once and not speaks:
+        turn_cancel.wait(min(45.0, max(4.0, len(full_reply) / 9)))
 
   def _put_clause(
     self,
@@ -1609,7 +1660,8 @@ class VoiceEngine:
       phase="listening",
       mode="once" if self.once else "live",
       user_text="",
-      assistant_text="",
+      assistant_text=self.recognition_notice,
+      text_reply=bool(self.recognition_notice),
       brain=self.brain.name,
       aec=self.aec_active,
     )
@@ -1819,6 +1871,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     return 0
 
   try:
+    requested_language = voice_language()
     language, selected = _session_voice()
     endpoint = ensure_voice_model_running(language, selected)
     with ModelHold(endpoint):
@@ -1879,6 +1932,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             barge_in_rms_threshold=SPEAKER_BARGE_IN_RMS if speaker_aec_barge_in else 0.0,
             mic_preamp_gain=MIC_PREAMP_GAIN,
             language=language,
+            requested_language=requested_language,
             # Never execute local desktop actions from a remote server's transcript.
             allow_local_reflex=not endpoint.remote,
           )
@@ -1909,6 +1963,7 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
 
   player = AudioPlayer()
   plugin = find_voice_plugin(chosen_voice)
+  explicit_language = bool(language)
   language = language or voice_language()
   if plugin is not None and voice_plugin_speaks(plugin, language):
     for clause in clauses:
@@ -1919,7 +1974,8 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
 
   session_locale, selected = _session_voice()
   if session_locale != language:
-    selected = discover_voice_model(language)
+    # An automatic language mismatch must not redirect local speech to a paired machine.
+    selected = discover_voice_model(language, allow_remote=explicit_language)
   endpoint = ensure_voice_model_running(language, selected)
   with ModelHold(endpoint):
     client = VoiceAPIClient(endpoint)

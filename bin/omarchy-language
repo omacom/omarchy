@@ -101,6 +101,8 @@ set_language() {
 
   generate_locale "$code" "$locale"
 
+  omarchy-voice language --desktop-change "$code"
+
   # The choice is only persisted once the locale exists, so a cancelled
   # password prompt cannot leave the interface switched with LANG behind it.
   mkdir -p "$(dirname "$language_file")"

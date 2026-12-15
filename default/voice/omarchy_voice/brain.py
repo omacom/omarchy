@@ -63,13 +63,15 @@ ROUTER_TOOLS = [
   {"type": "function", "function": {"name": "escalate", "description": "Escalate to local LLM for knowledge/chat/writing or coding agent for repo/git/shell/email/login tasks", "parameters": {"type": "object", "properties": {"target": {"type": "string", "enum": ["local", "agent"]}}, "required": ["target"]}}},
 ]
 
+SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
+TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
+
 VOICE_SYSTEM_PROMPT = (
   "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
   "You CANNOT open apps, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
   "Always use open_app for programs, and if it returns not_installed say so briefly. "
   "Use dictate_text ONLY when the user explicitly asks to type, dictate, or write text into the focused window. "
   "Use web_lookup only when the user asks for current events, recent news, or factual details you are unsure about; answer general knowledge directly without tools. "
-  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 
 DESKTOP_TOOLS = [
@@ -1216,7 +1218,7 @@ class LocalModelBrain:
 
   def _reply_request(
     self, user_text: str, history: list[dict[str, str]], image_jpeg: bytes | None = None,
-    language: str = "",
+    language: str = "", text_reply: bool = False,
   ) -> tuple[str, list[dict], bool, bool, bool, bool]:
     url = self.base_url if self.base_url.endswith("/chat/completions") else f"{self.base_url}/chat/completions"
     user_msg: dict
@@ -1232,8 +1234,9 @@ class LocalModelBrain:
     else:
       user_msg = {"role": "user", "content": user_text}
     today = datetime.now().strftime("%A, %B %-d, %Y")
+    style = TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE
     messages: list[dict] = [
-      {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT} Today is {today}.{reply_language_instruction(language)}"},
+      {"role": "system", "content": f"{VOICE_SYSTEM_PROMPT}{style} Today is {today}.{reply_language_instruction(language, text_reply)}"},
       *history,
       user_msg,
     ]
@@ -1258,6 +1261,7 @@ class LocalModelBrain:
     on_answer: Callable[[], None] | None = None,
     prepared=None,
     language: str = "",
+    text_reply: bool = False,
   ) -> Iterator[str]:
     # Latch screen privacy permanently for this brain instance once any screenshot enters context
     # so screen-derived answers can never leak to external searches on subsequent turns.
@@ -1265,7 +1269,7 @@ class LocalModelBrain:
       self._screen_in_history = True
       self._saw_screen = True
     url, messages, use_tools, allow_web, allow_dictate, allow_screen = self._reply_request(
-      user_text, history, image_jpeg, language)
+      user_text, history, image_jpeg, language, text_reply)
     has_screen = not allow_web
     pending_focus: tuple[str, str | None] | None = None
     open_app_failed = False
@@ -1446,12 +1450,10 @@ class LocalModelBrain:
 AGENT_SYSTEM_PROMPT = (
   "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
   "Do what the user asks, as you would in their terminal. "
-  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 AGENT_READONLY_SYSTEM_PROMPT = (
   "You are Omarchy, a fast voice assistant answering questions in strict read-only mode. "
   "Do not modify files or run state-changing commands. "
-  "Reply in 1 to 3 concise spoken sentences with no markdown, bullets, code fences, or raw paths."
 )
 VOICE_AGENTS = tuple(AGENTS)
 
@@ -1666,6 +1668,7 @@ class DefaultAgentBrain:
     image_jpeg: bytes | None = None,
     on_answer: Callable[[], None] | None = None,
     language: str = "",
+    text_reply: bool = False,
   ) -> Iterator[str | destructive.Confirmation]:
     guarded = self.agent_id == "claude" and self.allow_desktop_actions and self.confirm_destructive_actions
     sys_prompt = AGENT_SYSTEM_PROMPT if self.allow_desktop_actions else AGENT_READONLY_SYSTEM_PROMPT
@@ -1673,7 +1676,8 @@ class DefaultAgentBrain:
       sys_prompt += " If a tool refuses a command, report it without trying another way."
     if self.agent_id == "codex" and self.allow_desktop_actions and self.confirm_destructive_actions:
       sys_prompt = AGENT_READONLY_SYSTEM_PROMPT + " Explain that command confirmation is unavailable for Codex voice if asked to make changes."
-    lines = [sys_prompt + reply_language_instruction(language), ""]
+    reply_instructions = (TEXT_REPLY_STYLE if text_reply else SPOKEN_REPLY_STYLE) + reply_language_instruction(language, text_reply)
+    lines = [sys_prompt.rstrip() + " " + reply_instructions, ""]
     for turn in history[-6:]:
       role = "User" if turn.get("role") == "user" else "Assistant"
       lines.append(f"{role}: {turn.get('content', '')}")
@@ -1702,7 +1706,7 @@ class DefaultAgentBrain:
       except _ClaudeGuardUnavailable:
         if cancel_check and cancel_check():
           return
-        lines[0] = AGENT_READONLY_SYSTEM_PROMPT + reply_language_instruction(language)
+        lines[0] = AGENT_READONLY_SYSTEM_PROMPT + reply_instructions
         prompt = "\n".join(lines)
         cmd = self._build_command(temp_img, read_only=True)
         if cmd is None:
@@ -1829,14 +1833,14 @@ _DANISH_DICTATE_RE = re.compile(
   re.IGNORECASE,
 )
 _LOCALIZED_DICTATE = {
-  "de": r"(?:^|\bund\s+)[, ]*(?:bitte\s+)?(?:schreib(?:e)?|diktier(?:e)?)\s+\S|\btipp(?:e)?\s+(?:nur|einfach)\b",
-  "es": r"(?:^|\by\s+|\b(?:solo|nada más)\s+)\s*(?:escribe|teclea|dicta)\s+\S|\b(?:escribe|teclea)\s+solo\b",
+  "de": r"(?:^|\bund\s+)[, ]*(?:bitte\s+)?(?:tipp(?:e)?|diktier(?:e)?|schreib(?:e)?(?=\s+[„“\"]))\s+\S",
+  "es": r"(?:^|\by\s+|\b(?:solo|nada más)\s+)\s*(?:teclea|dicta|escribe(?=\s+[«“\"]))\s+\S",
   "fr": r"(?:^|\bet\s+)\s*(?:tape|saisis|dicte)\s+\S|\btape\s+(?:juste|seulement)\b",
-  "pt": r"(?:^|\be\s+)\s*(?:escreve|digita|digite|dita)\s+\S|\b(?:escreve|digita|digite)\s+s[óo]\b",
-  "it": r"(?:^|\be\s+)\s*(?:scrivi|digita|detta)\s+\S|\b(?:scrivi|digita)\s+solo\b",
+  "pt": r"(?:^|\be\s+)\s*(?:digita|digite|dita|escreve(?=\s+[«“\"]))\s+\S",
+  "it": r"(?:^|\be\s+)\s*(?:digita|detta|scrivi(?=\s+[«“\"]))\s+\S",
   "nl": r"(?:^|\ben\s+)\s*(?:typ|dicteer)\s+\S|\btyp\s+alleen\b",
-  "sv": r"(?:^|\boch\s+)\s*(?:skriv|diktera)\s+\S|\bskriv\s+bara\b",
-  "no": r"(?:^|\bog\s+|\bbare\s+)\s*(?:skriv|dikter)\s+\S",
+  "sv": r"(?:^|\boch\s+)\s*(?:diktera|skriv(?: in|(?=\s+[”\"])))\s+\S",
+  "no": r"(?:^|\bog\s+|\bbare\s+)\s*(?:dikter|skriv(?: inn|(?=\s+[«“\"])))\s+\S",
   "pl": r"(?:^|\bi\s+)\s*(?:wpisz|podyktuj)\s+\S|\bwpisz\s+tylko\b",
   "ja": r"(?:入力|タイプ|書き込んで)(?:して)?(?:ください)?[。！!.\s]*$",
   "zh": r"(?:^|然后|然後|只要|只)[，,\s]*(?:输入|輸入|打字|打數字)\S",
@@ -2634,15 +2638,17 @@ class RoutedVoiceBrain:
     on_filler: Callable[[str], None] | None = None,
     on_cancel_tasks: Callable[[], int] | None = None,
     language: str = "",
+    text_reply: bool = False,
   ) -> Iterator[str]:
-    if language and language.split("-")[0] != "en":
+    if text_reply or (language and language.split("-")[0] != "en"):
       brain = self.vision_brain or self.agent_brain
       if brain is None:
         yield voice_phrase(language, "voice.brainUnavailable")
         return
       safe_history = [] if self.private_history and brain is not self.vision_brain else history
+      kwargs = {"text_reply": True} if text_reply else {}
       yield from brain.stream_reply(user_text, safe_history, cancel_check=cancel_check,
-                                    on_filler=on_filler, language=language)
+                                    on_filler=on_filler, language=language, **kwargs)
       return
     is_current = (lambda: not cancel_check()) if cancel_check is not None else None
     mode, text, bg_runner = self.plan_turn(
@@ -2913,7 +2919,7 @@ class PreferredVoiceBrain:
     return self._local_brain(endpoint)
 
   def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, on_answer=None, prepared=None,
-                   language=""):
+                   language="", text_reply=False):
     if any(brain._saw_screen for brain in tuple(self._local_brains.values())):
       self._screen_in_history = True
     for candidate in self._candidates():
@@ -2939,6 +2945,8 @@ class PreferredVoiceBrain:
       kwargs = {"prepared": prepared} if prepared is not None else {}
       if language:
         kwargs["language"] = language
+      if text_reply:
+        kwargs["text_reply"] = True
       try:
         yield from candidate.stream_reply(
           user_text, history if keep_history else [], cancel_check=cancel_check,

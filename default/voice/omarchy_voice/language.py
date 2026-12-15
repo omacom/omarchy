@@ -73,12 +73,14 @@ def voice_phrase(language: str, key: str, *values: str) -> str:
   return key
 
 
-def reply_language_instruction(language: str) -> str:
+def reply_language_instruction(language: str, text_reply: bool = False) -> str:
   code = language_code(language)
   if not code:
     return ""
   locale = _catalog(I18N / "locales.json").get(code) or _catalog(I18N / "locales.json").get(code.split("-")[0], {})
   name = locale.get("englishName", _VOICE_ONLY_NAMES.get(code.split("-")[0], code))
+  if text_reply:
+    return f" The speaker's language is {name}. Reply in {name}. Keep tool arguments and verbatim dictation intact."
   return (
     f" The speaker's language is {name}. Reply in {name} using natural spoken wording, "
     "including local ways of saying numbers, dates and times. Keep tool arguments and verbatim dictation intact."
