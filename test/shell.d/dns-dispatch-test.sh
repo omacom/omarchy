@@ -41,12 +41,12 @@ case "$*" in
     ;;
   "-t -f UUID,TYPE connection show") printf '%s\n' "${STUB_PROFILES:-}" ;;
   "-g connection.controller connection show "*) printf '%s\n' "$controller" ;;
-  "-g connection.type,connection.controller,ipv4.method,ipv4.ignore-auto-dns,ipv6.method,ipv6.ignore-auto-dns connection show "*)
+  "--escape no -g connection.type,connection.controller,ipv4.method,ipv4.ignore-auto-dns,ipv6.method,ipv6.ignore-auto-dns,ipv4.dns,ipv6.dns connection show "*)
     # nmcli prints nothing for a port's ip settings, since it has none.
     if [[ -n $controller ]]; then
       printf '%s\n%s\n' "${STUB_TYPE:-802-3-ethernet}" "$controller"
     else
-      printf '%s\n\n%s\n%s\n%s\n%s\n' "${STUB_TYPE:-802-3-ethernet}" "${STUB_METHOD4:-auto}" "${STUB_IGNORE4:-no}" "${STUB_METHOD6:-auto}" "${STUB_IGNORE6:-no}"
+      printf '%s\n\n%s\n%s\n%s\n%s\n%s\n%s\n' "${STUB_TYPE:-802-3-ethernet}" "${STUB_METHOD4:-auto}" "${STUB_IGNORE4:-no}" "${STUB_METHOD6:-auto}" "${STUB_IGNORE6:-no}" "${STUB_DNS4-1.1.1.1,1.0.0.1}" "${STUB_DNS6-2606:4700:4700::1111,2606:4700:4700::1001}"
     fi
     ;;
   "connection modify ${STUB_REJECT:-none} "*) exit 1 ;;
@@ -116,7 +116,7 @@ grep -Fx "$modify" "$work/log" >/dev/null ||
   fail "dispatcher pins a managed bridge with non-external activation flags" "log: $(cat "$work/log")"
 pass "dispatcher pins a managed bridge with non-external activation flags"
 
-STUB_EXTERNAL=yes pin "$cloudflare" bridge no
+STUB_EXTERNAL=yes STUB_DNS4="" STUB_DNS6="" pin "$cloudflare" bridge no
 refute_modify "dispatcher leaves externally managed bridges alone"
 
 for provider in Cloudflare DHCP; do
@@ -145,6 +145,24 @@ pass "dispatcher pins a profile whose IPv6 DNS is still automatic"
 
 pin "$cloudflare" 802-11-wireless yes
 refute_modify "dispatcher leaves an already pinned profile alone"
+
+STUB_DNS4=192.0.2.53 pin "$cloudflare" 802-3-ethernet yes
+grep -Fx "$modify" "$work/log" >/dev/null ||
+  fail "dispatcher restores provider DNS after a static DNS edit" "log: $(cat "$work/log")"
+pass "dispatcher restores provider DNS after a static DNS edit"
+
+STUB_DNS6=2001:db8::53 pin "$cloudflare" 802-3-ethernet yes
+grep -Fx "$modify" "$work/log" >/dev/null ||
+  fail "dispatcher restores provider DNS when only IPv6 differs" "log: $(cat "$work/log")"
+pass "dispatcher restores provider DNS when only IPv6 differs"
+
+STUB_DNS6="" pin '[Resolve]
+DNS=1.1.1.1 1.0.0.1' 802-3-ethernet yes
+refute_modify "dispatcher leaves matching IPv4-only Custom DNS alone"
+
+pin '[Resolve]
+DNS=1.1.1.1 1.0.0.1 2606:4700:4700:0:0:0:0:1111 2606:4700:4700::1001' 802-3-ethernet yes
+refute_modify "dispatcher leaves equivalent IPv6 addresses in place"
 
 # nmcli refuses ipv6.dns on a profile with IPv6 disabled and fails the whole
 # modify, which would leave IPv4 on DHCP DNS too.
