@@ -11,6 +11,8 @@ trap 'rm -rf "$WORKDIR"' EXIT
 
 TAB=$'\t'
 export HOME="$WORKDIR/home"
+export XDG_RUNTIME_DIR="$WORKDIR/run"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
 mkdir -p "$WORKDIR/bin" "$HOME/.ssh/conf.d"
 
 expect() {
@@ -169,3 +171,48 @@ list --pick Control >/dev/null || status=$?
 expect "--pick with nothing to offer fails" "$status" "1"
 [[ $(<"$WORKDIR/notifications") == *"$("$ROOT/bin/omarchy-i18n" screen.noMachines)"* ]] || fail "and says why"
 pass "and says why"
+
+# Count real OpenSSH lookups without replacing its config parser.
+cat >"$WORKDIR/bin/ssh" <<'SH'
+#!/bin/bash
+echo lookup >>"$XDG_RUNTIME_DIR/lookups"
+[[ ! -e $XDG_RUNTIME_DIR/fail-ssh ]] || exit 1
+exec /usr/bin/ssh "$@"
+SH
+chmod +x "$WORKDIR/bin/ssh"
+
+config="$HOME/.ssh/config"
+echo 'Host laptop
+  HostName 100.64.0.3' >"$config"
+expect "a cold lookup offers the ssh alias" "$(list)" "laptop${TAB}ssh"
+rm "$WORKDIR/no-tailscale"
+: >"$XDG_RUNTIME_DIR/lookups"
+[[ $(list) == "laptop${TAB}tailnet"* ]] || fail "a warm lookup still checks which peers are online"
+[[ ! -s $XDG_RUNTIME_DIR/lookups ]] || fail "unchanged routes should not need ssh -G"
+pass "reuse ssh routes but refresh the tailnet"
+
+touch "$WORKDIR/no-tailscale"
+echo 'Host server
+  HostName 100.64.0.3' >"$config"
+expect "a same-size edit replaces cached aliases" "$(list)" "server${TAB}ssh"
+
+echo "Include $HOME/.ssh/conf.d/*.conf" >"$config"
+expect "read an included alias" "$(list)" "incbox${TAB}ssh"
+echo 'Host newbox' >"$HOME/.ssh/conf.d/extra.conf"
+expect "included files can change without touching the main config" "$(list)" "newbox${TAB}ssh"
+
+echo 'Host desk
+Match all
+  Port 2222' >"$config"
+list >/dev/null
+: >"$XDG_RUNTIME_DIR/lookups"
+list >/dev/null
+[[ -s $XDG_RUNTIME_DIR/lookups ]] || fail "Match conditions must be reevaluated"
+pass "Match conditions are checked on every invocation"
+
+echo 'Host one two
+  HostName shared.example.org' >"$config"
+touch "$XDG_RUNTIME_DIR/fail-ssh"
+list >/dev/null
+rm "$XDG_RUNTIME_DIR/fail-ssh"
+expect "failed lookups are retried so aliases can collapse again" "$(list)" "one${TAB}ssh"
