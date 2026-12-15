@@ -53,6 +53,18 @@ ShellRoot {
       var recheck = timer(service, 1000, false)
       service.lockRequested = true
 
+      service.enteredPassword = "typed before status arrived"
+      service.applyPasswordStatus(0, service.userName + " NP 2026-01-01")
+      check(service.passwordless && !service.enteredPassword, "a passwordless prompt clears early input")
+      for (const status of ["P", "L", ""]) {
+        service.applyPasswordStatus(0, service.userName + " " + status)
+        check(!service.passwordless, "protected, locked and unknown accounts keep password entry")
+      }
+      service.applyPasswordStatus(0, service.userName + "-other NP")
+      check(!service.passwordless, "another account's status cannot change the prompt")
+      service.applyPasswordStatus(1, service.userName + " NP")
+      check(!service.passwordless, "a failed status lookup keeps password entry")
+
       service.applyFingerprintProbe("Could not activate remote peer")
       check(!service.fingerprintConfigured, "unknown cannot invent an enrollment")
       check(recheck.running && recheck.interval === 1000, "unknown schedules a paced probe")
