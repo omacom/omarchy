@@ -102,32 +102,35 @@ class Indicator:
     self.methods = None
     self.multi_group = None
 
+  def _snapshot(self):
+    state = snapshot(self.bus)
+    # A shortcut can read another group between polls. Recheck it next poll.
+    self.group = None
+    self.methods = list(state["methods"])
+    return state
+
   def _read(self, refresh_methods):
     if refresh_methods or self.methods is None:
-      state = snapshot(self.bus)
-      self.methods = list(state["methods"])
-      return state
+      return self._snapshot()
     if self.multi_group:
       group = call(self.bus, "CurrentInputMethodGroup")[0]
       if group != self.group:
         self.group, self.methods = group_methods(self.bus, group)
     state = {"methods": list(self.methods), **current_info(self.bus)}
     if state["current"] and state["current"] not in self.methods:
-      state = snapshot(self.bus)
-      self.methods = list(state["methods"])
+      return self._snapshot()
     return state
 
   def select_next(self, step=1):
     devices = subprocess.run(["hyprctl", "-j", "devices"], check=True, text=True, capture_output=True)
     keyboards = json.loads(devices.stdout).get("keyboards", [])
     try:
-      state = snapshot(self.bus)
+      state = self._snapshot()
     except GLib.Error:
       # Without Fcitx, Super+I still cycles the compositor layouts.
       for command in layout_switches(keyboards, step=step):
         subprocess.run(command, check=True, capture_output=True)
       return
-    self.methods = list(state["methods"])
     methods = state["methods"]
     current = self.pending or state["current"] or self.last
     state["current"] = current if current in methods else next(iter(methods), "")

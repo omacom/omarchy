@@ -466,6 +466,13 @@ with patch.object(indicator, "call", side_effect=recording_call):
   switched = reader.refresh(refresh_methods=False)
   assert switched["methods"] == ["keyboard-us", "hangul"]
   assert called == ["CurrentInputMethodGroup", "InputMethodGroupInfo", "CurrentInputMethodInfo"], called
+
+  # A shortcut reads a different group between polls. Both groups share keyboard-us.
+  current_group[0] = "Default"
+  group_items["Default"] = [("keyboard-us", "")]
+  assert reader.refresh()["methods"] == ["keyboard-us"]
+  current_group[0] = "Second"
+  assert reader.refresh(refresh_methods=False)["methods"] == ["keyboard-us", "hangul"]
 print("ok - steady-state polls cache group methods (1 D-Bus call on single-group, 2 on multi-group)")
 
 PY
