@@ -161,13 +161,8 @@ OMARCHY_HOSTNAME_DEFAULT='omarchy'
 # a real getent passwd check because that machine already has users.
 omarchy_username_taken() { return 1; }
 
-# useradd refuses to create a login whose name matches an existing group
-# (Arch's login.defs sets USERGROUPS_ENAB yes). The reserved-name regex catches
-# some of those (root, lp), but not ordinary base groups like audio/wheel, so
-# reject those here before the install fails later inside useradd. On first boot
-# getent group reads the machine useradd runs on. In the ISO configurator it
-# reads the live ISO, which lacks groups the target's root image already has,
-# such as docker and locate; those two are in the reserved-name regex above.
+# The ISO prompt sees the live group database. Reserve docker and locate above
+# because those groups can exist in the target image alone.
 omarchy_username_conflicts_group() { getent group "$1" >/dev/null 2>&1; }
 
 # `x=$(gum ...) && status=0 || status=$?` rather than a bare assignment followed
