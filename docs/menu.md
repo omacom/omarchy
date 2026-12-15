@@ -190,4 +190,6 @@ Pass `-- --multiple` to `omarchy-menu-select` for a multi-select request. Repeat
 
 With `--on-change <JSON command array>`, each toggle runs that command with the proposed selection JSON appended as its final argument, and no Apply row is shown. The checkbox changes only after the command succeeds; a failed command retains the previous selection. Changes persist when the menu closes. The typing selectors use this mode.
 
+A single-select request can ask before a pick returns: `--confirm <message>` opens the dialog the launcher shows before an uninstall over the list, with `%1` in the message replaced by the picked label and `--confirm-text <text>` on the confirm button. Cancel goes back to the list; confirming returns the pick as usual. Remove Plugin uses it, so removing a checkout needs no terminal.
+
 For immediate multi-select requests, `--change-key <key>` identifies the setting being changed across picker openings. The menu keeps queued selections for that key when reopened, so a new toggle cannot discard a change still being saved. Without a key, the command array identifies the setting.

@@ -27,9 +27,11 @@ printf '%s %s\n' "${0##*/}" "$*" >>"$FAKE_CALLS"
 STUB
 done
 
-# Records the rows it was offered, then answers with the pick under test.
+# Records the rows it was offered and how it was asked, then answers with the
+# pick under test.
 cat >"$STUB_DIR/omarchy-menu-select" <<'STUB'
 #!/bin/bash
+printf '%s\n' "$*" >"$FAKE_ARGS"
 cat >"$FAKE_ROWS"
 printf '%s\n' "$FAKE_PICK"
 STUB
@@ -58,10 +60,12 @@ pick() {
     FAKE_PLUGINS="$TMPDIR/plugins.json" \
     FAKE_CALLS="$TMPDIR/calls" \
     FAKE_ROWS="$TMPDIR/rows" \
+    FAKE_ARGS="$TMPDIR/args" \
     FAKE_PICK="$choice" \
     "$ROOT/bin/omarchy-menu-plugin" "$verb" >/dev/null 2>&1
 
   ROWS=$(cat "$TMPDIR/rows")
+  ARGS=$(cat "$TMPDIR/args" 2>/dev/null || true)
   CALLS=$(cat "$TMPDIR/calls")
 }
 
@@ -82,9 +86,12 @@ pass "picker offers the id as subtext on every row"
   || fail "picker acts on the row that was picked, not the one that shares its name" "$CALLS"
 pass "picker acts on the row that was picked, not the one that shares its name"
 
-# Like Remove > Theme, the pick is the confirmation, so removal runs on its own
-# instead of asking again in a terminal.
+# The menu asks before a pick returns, like the launcher before an uninstall,
+# so removal runs on its own instead of asking again in a terminal.
 pick remove "$(printf 'Clock\ttester.clock')"
+[[ $ARGS == *"--confirm "* ]] \
+  || fail "remove picker asks for confirmation in the menu" "$ARGS"
+pass "remove picker asks for confirmation in the menu"
 [[ $CALLS == *"omarchy-plugin-remove tester.clock --yes"* && $CALLS != *"terminal:"* ]] \
   || fail "picker removes the plugin whose row was picked, without a terminal" "$CALLS"
 pass "picker removes the plugin whose row was picked, without a terminal"

@@ -91,6 +91,8 @@ Item {
   property var dmenuSaved: []
   property string dmenuChangeKey: ""
   property var dmenuOnChange: []
+  // { message, confirmText } when a pick must be confirmed before it returns.
+  property var dmenuConfirm: null
   property string selectionFile: ""
   property string doneFile: ""
   property int dmenuWidth: 300
@@ -153,9 +155,11 @@ Item {
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
-  property int cardHeight: root.dmenuActive
-    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
-    : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
+  property int cardHeight: Math.min(Math.max(root.dmenuActive
+    ? contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight)
+    : contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight,
+    // A confirm over a short list needs more room than the rows do.
+    deleteConfirmOpen ? deleteConfirm.dialogHeight + Style.space(32) : 0), panel.height - Style.gapsOut * 2)
 
   function finishRequest(selection) {
     if (!root.requestActive || !root.doneFile) {
@@ -947,7 +951,9 @@ Item {
           }
         }
       } else {
-        root.applyDmenuSelection(picked.detail ? picked.label + "\t" + picked.detail : picked.label)
+        var pickedValue = picked.detail ? picked.label + "\t" + picked.detail : picked.label
+        if (root.dmenuConfirm) root.requestDmenuConfirm(pickedValue, picked.label)
+        else root.applyDmenuSelection(pickedValue)
       }
       return
     }
@@ -992,6 +998,21 @@ Item {
     root.deleteConfirmOpen = true
   }
 
+  // A select request with a confirm asks in the uninstall dialog before the
+  // pick returns; confirmDelete hands it back once confirmed.
+  function requestDmenuConfirm(value, label) {
+    root.deleteTarget = { selection: value, label: label }
+    deleteConfirm.selectedIndex = 1
+    root.deleteConfirmOpen = true
+  }
+
+  function confirmMessage(target) {
+    var label = (target && target.label) || ""
+    if (target && target.selection !== undefined && root.dmenuConfirm)
+      return String(root.dmenuConfirm.message).replace("%1", label)
+    return Commons.I18n.t("common.uninstallConfirm").arg(label)
+  }
+
   function cancelDelete() {
     root.deleteConfirmOpen = false
     root.deleteTarget = null
@@ -1005,6 +1026,10 @@ Item {
     root.deleteConfirmOpen = false
     root.deleteTarget = null
     if (!target) return
+    if (target.selection !== undefined) {
+      root.applyDmenuSelection(target.selection)
+      return
+    }
     // The menu stays open: the app drops out of the list once it is gone, and
     // only an uninstall that needs a terminal closes it.
     deleteConfirm.selectedIndex = 1
@@ -1068,6 +1093,9 @@ Item {
     dmenuOnChange = dmenuMultiple && Array.isArray(payload.onChange)
       && payload.onChange.every(function(arg) { return typeof arg === "string" }) ? payload.onChange : []
     dmenuChangeKey = String(payload.changeKey || JSON.stringify(dmenuOnChange))
+    dmenuConfirm = mode === "select" && !dmenuMultiple && payload.confirm && typeof payload.confirm.message === "string" && payload.confirm.message
+      ? { message: payload.confirm.message, confirmText: String(payload.confirm.confirmText || "") }
+      : null
     dmenuSelected = MenuModel.dmenuSelections(dmenuOptions, Array.isArray(payload.selected) ? payload.selected : [], dmenuOnChange.length > 0)
     dmenuSaved = dmenuSelected
     if (dmenuOnChange.length > 0)
@@ -1113,6 +1141,7 @@ Item {
     dmenuMultiple = false
     dmenuOnChange = []
     dmenuChangeKey = ""
+    dmenuConfirm = null
     dmenuSelected = []
     dmenuSaved = []
     selectionFile = ""
@@ -1594,8 +1623,10 @@ Item {
           anchors.fill: parent
           opened: root.deleteConfirmOpen
           z: 10
-          message: Commons.I18n.t("common.uninstallConfirm").arg((root.deleteTarget && root.deleteTarget.label) || "")
-          confirmText: Commons.I18n.t("common.uninstall")
+          message: root.confirmMessage(root.deleteTarget)
+          confirmText: root.deleteTarget && root.deleteTarget.selection !== undefined && root.dmenuConfirm
+            ? (root.dmenuConfirm.confirmText || Commons.I18n.t("common.confirm"))
+            : Commons.I18n.t("common.uninstall")
           background: root.background
           foreground: root.foreground
           scrim: root.scrim

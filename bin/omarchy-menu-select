@@ -3,7 +3,7 @@
 # omarchy:summary=Pick one or multiple options from a menu
 # omarchy:group=menu
 # omarchy:name=select
-# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --width <pixels> --maxheight <pixels>]
+# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --confirm <message> --confirm-text <text> --width <pixels> --maxheight <pixels>]
 # omarchy:examples=omarchy menu select Format jpg png|omarchy-menu-select Resolution 4k 1080p 720p -- --width 400
 
 # An option may lead with an icon, as "<glyph><TAB><label>", and may trail a
@@ -17,6 +17,11 @@
 # JSON appended, applies immediately, and needs no Apply row. A successful
 # command may print a JSON array of actual selections to update the checkmarks.
 # --selected takes a returned value (label plus any subtext), and can be repeated.
+
+# --confirm asks before a pick of a single-select request returns, in the same
+# dialog the launcher shows before an uninstall: %1 in the message becomes the
+# picked label, and --confirm-text names the confirm button. Cancel goes back
+# to the list.
 
 set -euo pipefail
 
@@ -34,6 +39,8 @@ menu_maxheight=""
 multiple=0
 on_change="[]"
 change_key=""
+confirm=""
+confirm_text=""
 selected=()
 
 while (( $# > 0 )); do
@@ -59,6 +66,22 @@ while (( $# > 0 )); do
           ;;
         --multiple)
           multiple=1
+          ;;
+        --confirm)
+          shift
+          if (( $# == 0 )); then
+            echo "omarchy-menu-select: --confirm requires a message" >&2
+            exit 1
+          fi
+          confirm="$1"
+          ;;
+        --confirm-text)
+          shift
+          if (( $# == 0 )); then
+            echo "omarchy-menu-select: --confirm-text requires a value" >&2
+            exit 1
+          fi
+          confirm_text="$1"
           ;;
         --selected)
           shift
@@ -122,6 +145,8 @@ payload=$(
     --argjson multiple "$( (( multiple )) && echo true || echo false )" \
     --argjson onChange "$on_change" \
     --arg changeKey "$change_key" \
+    --arg confirm "$confirm" \
+    --arg confirmText "$confirm_text" \
     '
       {
         mode: "select",
@@ -136,6 +161,7 @@ payload=$(
       }
       + (if ($width | length) > 0 then { width: ($width | tonumber? // 0 | trunc) } else {} end)
       + (if ($maxHeight | length) > 0 then { maxHeight: ($maxHeight | tonumber? // 0 | trunc) } else {} end)
+      + (if ($confirm | length) > 0 then { confirm: { message: $confirm, confirmText: $confirmText } } else {} end)
     ' --args -- "${options[@]}"
 )
 

@@ -320,6 +320,8 @@
   "plugin.removed": "Plugin removed",
   "plugin.removedBackup": "%1 is backed up in %2",
   "plugin.removeFailed": "Could not remove %1",
+  "plugin.remove": "Remove",
+  "plugin.removeConfirm": "Do you want to remove %1?",
   "plugin.replacedByClone": "Original plugin has been replace by clone.",
   "powerprofiles.balanced": "Balanced",
   "powerprofiles.performance": "Performance",
