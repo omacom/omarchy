@@ -34,7 +34,7 @@ When the person asks you to work on what they see, in an app they have open, pas
 
 The person can bring your workspace up with Super + U to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
 
-A Chromium launched on your workspace gets a profile of its own and publishes its pages, and pressing works, but it takes no keys while hidden: for web pages, use `omarchy agent browser`. A hidden window's screenshot is the last frame it drew while on screen. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A launcher that hands over to a differently named program, such as libreoffice to soffice.bin, cannot be told: if a launch opens on the person's screen, say so and leave the window to them.
+A Chromium launched on your workspace gets a profile of its own and publishes its pages, but for web pages use `omarchy agent browser`. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A launcher that hands over to a differently named program, such as libreoffice to soffice.bin, cannot be told: if a launch opens on the person's screen, say so and leave the window to them.
 
 ## Work from names, not pixels
 
@@ -60,7 +60,7 @@ The first `controls`, `read` or `press` turns on the session's accessibility swi
 omarchy agent computer screenshot [--window <query>]  # your window by default; with --foreground the focused monitor, or --monitor / --region X,Y,W,H
 ```
 
-A window on a hidden workspace is not redrawn, so its screenshot is the last frame it drew. When the window cannot be captured alone, the image is what the screen shows there, which can include a window over it. Either way a note under the path says so.
+Your windows keep drawing while the workspace is hidden, so their screenshots are current; a window on another hidden workspace shows the last frame it drew. When the window cannot be captured alone, the image is what the screen shows there, which can include a window over it. Either way a note under the path says so.
 
 It prints the image's path (open it to look), its size, and the desktop box it shows with its scale, image pixels per desktop pixel: `/run/.../shot.png 1280x800 showing 1280x800 at 0,0 (scale 1.0)`. A point at image pixel (px, py) is at desktop `x + px / scale`, `y + py / scale`; hand that to `omarchy agent computer click --foreground`. Pass `--jpeg` for a smaller file, and `--scale 0.5` for a smaller image.
 

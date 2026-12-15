@@ -356,21 +356,15 @@ hidden_form = fake_target(form)
 hidden_form.window.update(workspace="special:agent", visible=False)
 a11y.Target = lambda w: hidden_form
 field.keeps = 1000
-real_chromium_, a11y.chromium = a11y.chromium, lambda w: False
 real_send_to_, _kb.send_to = _kb.send_to, lambda *a, ready=None, **k: (ready and ready(), (_ for _ in ()).throw(AssertionError("Enter must not go to an unfocused field")))
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note"] and "entered" not in done, done
-# A hidden Chromium would hold Return until the person shows it, and submit then: it is not sent.
-a11y.chromium = lambda w: True
-done = a11y.press("Note", "fake", text="hello", enter=True)
-assert "Enter was not sent" in done["note"] and "Chromium" in done["note"] and "entered" not in done, done
 # Focus is read again right before Return: a field that was focused when the fill was read back, but lost
 # focus just after, gets no Return.
 class FocusTree(Tree):
   def get_state_set(self):
     held = (St.SHOWING, St.ENABLED, St.SENSITIVE) + ((St.FOCUSED,) if self.focused else ())
     return type("States", (), {"contains": lambda _, s: s in held})()
-a11y.chromium = lambda w: False
 real_describe = a11y._describe
 for drop, entered in ((False, True), (True, False)):
   moving = FocusTree("entry", "Note", text="")
@@ -390,7 +384,6 @@ for drop, entered in ((False, True), (True, False)):
   assert done["filled"]["value"] == "hello" and "focused" in done["filled"]["states"], done
   assert bool(done.get("entered")) == entered and got == ([["Return"]] if entered else []), (drop, done, got)
 a11y._describe = real_describe
-a11y.chromium = real_chromium_
 _kb.send_to = real_send_to_
 a11y.Target = lambda w: fake_target(form)
 # A remembered number is refused when its place now holds what its twin held: that twin moved there.
@@ -612,24 +605,15 @@ except ComputerError as e:
   assert "hidden workspace" in str(e)
 assert dispatched == []
 
-# key and type with --window on the agent's workspace go to that window, never through focus; a hidden
-# Chromium is refused, since it does not take keys.
+# key and type with --window on the agent's workspace go to that window, never through focus.
 agent_win = win("0xagent", workspace="special:agent", visible=False, **{"class": "omawrite"})
 sent = []
 real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None, **k: sent.append((w["address"], c, t)) or {"keys": c}
 real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not focus"))
 hypr.find = lambda q, *rest: agent_win
-from omarchy_computer import a11y
-real_chromium, a11y.chromium = a11y.chromium, lambda w: False
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
-a11y.chromium = lambda w: True
-try:
-  cli.run("type", ["hi", "--window", "chromium", "--no-changes"])
-  raise AssertionError("keys to a hidden Chromium should be refused")
-except ComputerError as e:
-  assert "does not take keys" in str(e)
-keyboard.send_to, keyboard.send, a11y.chromium = real_send_to, real_send, real_chromium
+keyboard.send_to, keyboard.send = real_send_to, real_send
 hypr.dispatch, hypr.active_address, hypr.find = real_dispatch, real_active, real_find
 
 # Without --foreground the command line keeps to the agent's workspace: a bare command means the window there,
@@ -676,8 +660,8 @@ hypr.may_act(theirs)
 sent = []
 real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None, **k: sent.append((w["address"], c, t)) or {"keys": c}
 real_send, keyboard.send = keyboard.send, lambda c, t, w, **k: sent.append(("focused" if w is None else w["address"], c, t)) or {"keys": c}
-real_windows, real_chromium = hypr.windows, a11y.chromium
-hypr.windows, a11y.chromium = lambda: [theirs, mine], lambda w: False
+real_windows = hypr.windows
+hypr.windows = lambda: [theirs, mine]
 assert cli.run("key", ["ctrl+s", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent[-1] == ("0xme", ["ctrl+s"], None), sent
 assert hypr.FOREGROUND is True, "the command line puts the mode back"
@@ -703,31 +687,7 @@ real_launch_ws, workspace.launch = workspace.launch, lambda argv, hidden: launch
 cli.run("launch", ["omawrite"]); cli.run("launch", ["--foreground", "omawrite", "--foreground"])
 assert launches == [(["omawrite"], True), (["omawrite", "--foreground"], False)], launches
 workspace.launch = real_launch_ws
-keyboard.send_to, keyboard.send, hypr.windows, a11y.chromium = real_send_to, real_send, real_windows, real_chromium
-
-# An Electron app known by its class counts as Chromium when its toolkit cannot be told; substring
-# collisions like opencode or qrencode do not.
-real_app_for = a11y._app_for
-a11y._app_for = lambda pid, wait: None
-assert a11y.chromium({"pid": os.getpid(), "class": "Slack"})
-assert a11y.chromium({"pid": os.getpid(), "class": "Code"})
-assert a11y.chromium({"pid": os.getpid(), "class": "Signal"})
-assert not a11y.chromium({"pid": os.getpid(), "class": "opencode"})
-assert not a11y.chromium({"pid": os.getpid(), "class": "qrencode"})
-a11y._app_for = real_app_for
-# A window whose toolkit cannot be told is taken for Chromium unless its program plainly is not.
-real_app_for = a11y._app_for
-class App:
-  def __init__(self, name): self.name = name
-  def get_toolkit_name(self): return self.name
-a11y._app_for = lambda pid, wait: App("Chromium")
-assert a11y.chromium({"pid": os.getpid()})
-a11y._app_for = lambda pid, wait: App("Qt")
-assert not a11y.chromium({"pid": os.getpid()})
-a11y._app_for = lambda pid, wait: None
-assert not a11y.chromium({"pid": os.getpid()}), "this test's own python is not Chromium"
-assert a11y.chromium({"pid": None})
-a11y._app_for = real_app_for
+keyboard.send_to, keyboard.send, hypr.windows = real_send_to, real_send, real_windows
 
 # Hidden, launch takes only a new window on the agent's workspace as its own, and moves nothing.
 real_which = workspace.shutil.which

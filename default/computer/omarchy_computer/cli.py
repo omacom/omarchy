@@ -203,11 +203,6 @@ def _act(verb: str, a):
   combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
   if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
-    if not window["visible"]:
-      from . import a11y
-      if a11y.chromium(window):
-        raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
-                            "Chromium does not take keys: press its controls, or ask the person to show the workspace")
     if not window["focused"]:
       from . import a11y
       a11y.focus_for_keys(window, typing=bool(text))

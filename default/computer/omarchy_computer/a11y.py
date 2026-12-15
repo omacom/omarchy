@@ -34,7 +34,6 @@ OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "opti
 SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
                     r"card number|security code|\bcvc\b|\bcvv\b", re.I)
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
-CHROMIUM_NAMES = {"code", "code-oss", "code-insiders", "codium", "vscodium", "signal", "signal-desktop"}
 
 _atspi = None
 
@@ -537,25 +536,6 @@ def _holds(target: Target, entry: dict) -> bool:
           and _label(node) == entry["name"] and _describe(target, node, entry["role"]).get("value") == entry.get("value"))
 
 
-def chromium(window: dict) -> bool:
-  """Whether the window is Chromium's or an Electron app's: by the toolkit its app names over accessibility,
-  or else by its program. A window that cannot be told counts as one."""
-  try:
-    app = _app_for(window.get("pid"), 0)
-  except ComputerError:
-    app = None
-  name = (_safe(app.get_toolkit_name, "") or "") if app is not None else ""
-  if name:
-    return name == "Chromium"
-  try:
-    program = os.path.basename(os.readlink(f"/proc/{window.get('pid')}/exe")).lower()
-  except (OSError, TypeError):
-    return True
-  cls = (window.get("class") or "").lower()
-  tokens = {part for text in (program, cls) for part in re.split(r"[^a-z0-9-]+", text) if part}
-  return any(word in program or word in cls for word in CHROMIUMS) or bool(tokens & CHROMIUM_NAMES)
-
-
 def _action_names(node) -> list:
   Atspi = atspi()
   return [(_safe(lambda: Atspi.Action.get_action_name(node, i)) or "").lower()
@@ -768,10 +748,6 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
       # holds focus there, read afresh: the person may have clicked elsewhere in it since the fill.
-      if not target.window.get("visible") and chromium(target.window):
-        return {"filled": filled, "via": via, "_acted_on": target.window,
-                "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
-                        "when the person looks. Press the form's submit button instead"}
       if not target.window.get("visible") and "focused" not in filled.get("states", []):
         _focus_node(node, interfaces)
       def still_focused():

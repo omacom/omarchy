@@ -113,8 +113,8 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
         result["note"] = f"Part of this is {above['class'] or above['address']}, which covers the window on screen."
     result["window"] = {k: target[k] for k in ("address", "class", "title")}
     result["source"] = source
-    if not target["visible"]:
-      # A window on a hidden workspace is not redrawn, so grim gets the last frame it drew.
+    if not target["visible"] and target["workspace"] != hypr.AGENT_WORKSPACE:
+      # A window on a hidden workspace is not redrawn, so grim gets the last frame it drew; the agent's own are.
       result["note"] = " ".join(filter(None, ["The window is not on screen: this is how it last looked, which may be out of date.", result.get("note")]))
   elif region:
     box = parse_region(region)
