@@ -180,12 +180,14 @@ set -e
 [[ $output == *"sudo omarchy refresh pacman rc"* ]] || fail "repair names the machine's own channel"
 pass "repair names the rc channel, not the platform default"
 
-# The pacman-conf authority path: a conf pacman-conf can fully resolve
-# (Architecture set, includes resolvable), foreign repo first.
+# The pacman-conf authority path, in the layout the shipped
+# add-custom-repo.sample produces: the foreign repository's whole section lives
+# in an included file, so a raw text scan of pacman.conf sees [omarchy] first
+# and stays silent. Only pacman-conf resolves the include and spots it.
 write_mirrorlist 'https://stable-mirror.omarchy.org/$repo/os/$arch'
-printf 'Server = https://example.com/$repo/os/$arch\n' >"$target_etc/pacman.d/cachyos-mirrorlist"
-printf '[options]\nArchitecture = auto\n\n[cachyos-extra-znver4]\nInclude = %s\n\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\nInclude = %s\n' \
-  "$target_etc/pacman.d/cachyos-mirrorlist" "$target_etc/pacman.d/mirrorlist" >"$target_etc/pacman.conf"
+printf '[cachyos-extra-znver4]\nServer = https://example.com/$repo/os/$arch\n' >"$target_etc/pacman.d/custom-repos.conf"
+printf '[options]\nArchitecture = auto\n\nInclude = %s\n\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\nInclude = %s\n' \
+  "$target_etc/pacman.d/custom-repos.conf" "$target_etc/pacman.d/mirrorlist" >"$target_etc/pacman.conf"
 set +e
 output=$(run_helper 2>&1)
 status=$?
