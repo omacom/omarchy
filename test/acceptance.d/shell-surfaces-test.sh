@@ -71,17 +71,20 @@ screenshot "success-theme-selector"
 wtype -k Escape
 wait_until "theme selector closes" 15 layer_absent "omarchy-image-selector"
 
-# Walk the reminder flow through each input screen, but dismiss before it
-# schedules a real timer in the test user's session.
+# Fill both parts of the reminder prompt, then clear and dismiss it without
+# pressing Enter, so no real timer is scheduled in the test user's session.
 omarchy-shell shell summon omarchy.reminders >/dev/null
 wait_until "reminder flow opens" 15 layer_on_overlay "omarchy-reminders"
-screenshot "success-reminder-01-minutes-prompt"
+wait_until "reminder prompt shows its message part" 15 screen_contains "Message"
+screenshot "success-reminder-01-prompt"
 wtype "5"
 sleep 1
 screenshot "success-reminder-02-minutes-entered"
-wtype -k Return
-wait_until "reminder message prompt opens" 15 screen_contains "Reminder message"
-screenshot "success-reminder-03-message-prompt"
+wtype " Tea ready"
+wait_until "reminder message is typed beside the minutes" 15 screen_contains "Tea ready"
+screenshot "success-reminder-03-message-entered"
+wtype -k Escape
+wait_until "escape clears the reminder prompt" 15 screen_contains "Message"
 wtype -k Escape
 wait_until "reminder flow closes" 15 layer_absent "omarchy-reminders"
 
