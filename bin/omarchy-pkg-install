@@ -113,11 +113,12 @@ if [[ -n $pkg_names ]]; then
     fi
   done <<<"$pkg_names"
 
+  install_status=0
   if (( ${#plain_packages[@]} > 0 )); then
-    printf '%s\n' "${plain_packages[@]}" | xargs sudo pacman -S --noconfirm
+    printf '%s\n' "${plain_packages[@]}" | xargs sudo pacman -S --noconfirm || install_status=$?
   fi
   for installer_command in "${installer_commands[@]}"; do
-    "$installer_command"
+    "$installer_command" || install_status=$?
   done
-  omarchy-show-done $?
+  omarchy-show-done "$install_status"
 fi
