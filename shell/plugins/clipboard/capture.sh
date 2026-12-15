@@ -7,6 +7,23 @@
 set -o pipefail
 umask 077
 
+case "${1:-}" in
+text) source_kind="text" ;;
+image/*) source_kind="image" ;;
+*) source_kind="" ;;
+esac
+
+case "${CLIPBOARD_STATE:-}" in
+nil)
+  [[ -n $source_kind ]] && printf '{"type":"empty","source":"%s"}\n' "$source_kind"
+  exit 0
+  ;;
+clear|sensitive)
+  [[ -n $source_kind ]] && printf '{"type":"%s"}\n' "$CLIPBOARD_STATE"
+  exit 0
+  ;;
+esac
+
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
 IMAGE_DIR="$STATE_DIR/clipboard-images"
 mkdir -p "$IMAGE_DIR"
@@ -14,7 +31,8 @@ chmod 700 "$IMAGE_DIR"
 
 types=$(timeout 2s wl-paste --list-types 2>/dev/null || true)
 
-if [[ ${CLIPBOARD_STATE:-} == "sensitive" ]] || grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then
+if grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then
+  [[ -n $source_kind ]] && printf '{"type":"sensitive"}\n'
   exit 0
 fi
 
@@ -110,8 +128,8 @@ emit_text() {
 }
 
 case "${1:-}" in
-text) emit_text cat; exit 0 ;;
-image/*) emit_image "$1" cat; exit 0 ;;
+text) emit_text cat || printf '{"type":"disarm"}\n'; exit 0 ;;
+image/*) emit_image "$1" cat || printf '{"type":"disarm"}\n'; exit 0 ;;
 esac
 
 for mime in image/png image/jpeg image/webp image/gif image/bmp image/tiff; do

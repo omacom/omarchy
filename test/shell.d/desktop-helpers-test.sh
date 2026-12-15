@@ -44,6 +44,40 @@ grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tm
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 
+# Headless, as install sets a language's font, it writes the configs and signals,
+# restarts and notifies nothing.
+mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
+printf '#!/bin/bash\necho "Maple Mono NF CN"\n' >"$tmp/headless-bin/fc-list"
+for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
+  printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
+done
+chmod +x "$tmp/headless-bin/"*
+printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
+printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
+  grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  fail "a headless font set writes the terminal configs and the monospace default"
+[[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
+pass "omarchy-font-set headless writes the font and touches no session"
+
+# The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
+# beside single-width ones, each once.
+mkdir -p "$tmp/list-bin"
+cat >"$tmp/list-bin/fc-list" <<'SH'
+#!/bin/bash
+[[ $2 == "-f" && $3 == '%{family[0]}\n' ]] || exit 1
+case $1 in
+:spacing=100) printf '%s\n' "JetBrainsMono Nerd Font" "Noto Color Emoji" "Omarchy" ;;
+:spacing=90) printf '%s\n' "Maple Mono NF CN" "Maple Mono NF CN" ;;
+esac
+SH
+chmod +x "$tmp/list-bin/fc-list"
+[[ $(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list") == $'JetBrainsMono Nerd Font\nMaple Mono NF CN' ]] ||
+  fail "the font list offers single and dual width monospace fonts once each" "$(PATH="$tmp/list-bin:$PATH" "$ROOT/bin/omarchy-font-list")"
+pass "the font list offers single and dual width monospace fonts once each"
+
 # Stub gsettings and treat foot as not running for omarchy-display-text-size
 # (after omarchy-font-set has run with the original pgrep=0 stub above).
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gsettings"
@@ -112,3 +146,80 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
 [[ $(<"$tmp/wl-copy-out") == "file://$tmp/pics/My%20Photo%20100%25%20%231-low.jpg" ]] ||
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
+
+# omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
+# batches focused window operations, falls back when Lua dispatchers are rejected,
+# and avoids replaying toggles after a partial batch failure.
+cat >"$tmp/bin/hyprctl" <<SH
+#!/bin/bash
+if [[ \$1 == "activewindow" ]]; then
+  if [[ -n \${POP_ACTIVE_JSON:-} ]]; then
+    printf '%s\n' "\$POP_ACTIVE_JSON"
+  else
+    echo '{}'
+  fi
+  exit 0
+fi
+printf '%s\n' "\$*" >>"$tmp/hyprctl-pop-calls"
+if [[ \$1 == "--batch" ]]; then
+  case "\${POP_BATCH_MODE:-ok}" in
+    ok)
+      IFS=';' read -ra cmds <<<"\$2"
+      for _ in "\${cmds[@]}"; do printf 'ok\n\n\n'; done
+      ;;
+    reject)
+      IFS=';' read -ra cmds <<<"\$2"
+      for _ in "\${cmds[@]}"; do printf 'Invalid dispatcher\n\n\n'; done
+      ;;
+    partial)
+      printf 'ok\n\n\nInvalid dispatcher\n\n\nok\n'
+      ;;
+    fail)
+      exit 1
+      ;;
+  esac
+elif [[ \$1 == "dispatch" && \$2 == hl.dsp.* && \${POP_BATCH_MODE:-ok} == "reject" ]]; then
+  exit 1
+fi
+SH
+chmod +x "$tmp/bin/hyprctl"
+
+rm -f "$tmp/hyprctl-pop-calls"
+PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+[[ ! -e "$tmp/hyprctl-pop-calls" ]] ||
+  fail "omarchy-hyprland-window-pop does not dispatch when no window is focused" "$(<"$tmp/hyprctl-pop-calls")"
+pass "omarchy-hyprland-window-pop exits cleanly on an empty workspace"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false}' POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop" 1200 800
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
+  grep -Fq 'hl.dsp.window.float({ window = "address:0x1234", action = "toggle" })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.center({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "+pop" })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop batches unpinned window pop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
+  grep -Fq 'hl.dsp.window.pin({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "-pop" })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop batches pinned window unpop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=reject \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+grep -Fq 'dispatch pin address:0x1234' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'dispatch togglefloating address:0x1234' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'dispatch tagwindow -pop address:0x1234' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop falls back to legacy dispatchers when batch replies reject Lua" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+if POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=partial \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"; then
+  fail "omarchy-hyprland-window-pop fails cleanly on partial batch failure"
+fi
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
+  fail "omarchy-hyprland-window-pop does not replay toggles after a partial batch failure" "$(<"$tmp/hyprctl-pop-calls")"
+pass "omarchy-hyprland-window-pop batches dispatches and handles fallback safely"
