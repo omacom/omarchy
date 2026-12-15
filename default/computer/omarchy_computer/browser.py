@@ -486,6 +486,8 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
       tab.js(f"window.__omarchy.mark({matches[0]['n']}, {json.dumps(matches[0]['role'])}, {json.dumps(matches[0]['name'])})")
       return matches[0]["n"]
     if matches:
+      # The candidates are printed with their numbers, so they count as shown.
+      tab.js(f"window.__omarchy.markAll({json.dumps([[e['n'], e['role'], e['name']] for e in matches[:20]])})")
       raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number',
                      candidates=matches[:20])
   raise NotFound(f'No control on the page is named "{control}"' + (f" with role {role}" if role else ""))
@@ -870,7 +872,8 @@ def render(verb: str, r: dict) -> str:
     head = f"dialog {'accepted' if r['dialog'] == 'accept' else 'dismissed'}: {_q(r.get('message') or '')}"
     if r.get("page") and "dialog" in r["page"]:
       return "\n".join([head] + _changes({"dialog": r["page"]["dialog"]}))
-    return "\n".join([head] + (_listing(r["page"]) if r.get("page") else []))
+    page = r.get("page") or {}
+    return "\n".join([head] + (_listing(page) + ([page["note"]] if page.get("note") else []) if page else []))
   if verb == "screenshot":
     return f"{r['path']} {r['width']}x{r['height']}\n{_page_line(r)}"
   lines = []

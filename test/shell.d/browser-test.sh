@@ -522,7 +522,8 @@ hard = """<title>Hard</title>
 <a href="#checked-out" onclick="document.title = 'checked out'"><button>Checkout</button></a>
 <div role="button" tabindex="0" aria-label="Save card" style="display: inline-block; padding: 2px"><button onclick="document.title = 'deleted'">Delete card</button></div>
 <button onclick="addPlan()">Add plan</button>
-<button onclick="document.body.append(Object.assign(document.createElement('button'), {textContent: 'Unseen'}))">Add one</button>
+<button onclick="document.body.prepend(Object.assign(document.createElement('button'), {textContent: 'Unseen'}))">Add one</button>
+<button onclick="document.body.prepend(...['Removed', ''].map(t => Object.assign(document.createElement('button'), {textContent: 'Remove', onclick() { this.textContent = t || 'Remove' }})))">Add pair</button>
 <button onclick="window.open('').document.write('<title>Popup</title><button onclick=window.close()>Done</button><button onmousedown=window.close()>Quit</button>')">Sign in</button>
 <script>
 document.getElementById('wrap').attachShadow({mode: 'open'}).innerHTML = '<span id="l">Security code</span><input aria-labelledby="l">'
@@ -574,6 +575,14 @@ hard_tab()
 run("tab", str(run("press", "Sign in")["opened"][0]["n"]))
 assert run("press", "Quit")["changes"] == {"closed": True}
 run("tab", str(next(t["n"] for t in run("tabs")["tabs"] if t["title"] == "Hard")))
+# Candidates an ambiguous name prints are shown with their numbers, so one is pressed by its number.
+run("press", "Add pair", "--no-changes")
+try:
+  run("press", "Remove")
+  raise AssertionError("two controls named alike should be ambiguous")
+except NotFound as e:
+  first = e.details["candidates"][0]["n"]
+assert any(c["name"] == "Removed" for c in run("press", str(first))["changes"]["new"])
 # A number names a control the agent was shown: one the page added since is refused, though the report lists it.
 added = max(c["n"] for c in run("controls", "--all")["controls"]) + 1
 run("press", "Add one", "--no-changes")
