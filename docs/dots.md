@@ -25,7 +25,7 @@ Dots saves the history of the user's key configs and, optionally, shares them be
 
 `omarchy dots enable` reports the same reasons, and `--force` overrides the dotfile-manager and existing-mise checks. Configs stay as they are, and `.bak` files from `omarchy refresh` keep working either way.
 
-`omarchy dots disable` removes the link. The list is what sets `history.sync = "manual"`, so with a repository connected it first writes that setting to the user's own mise config; otherwise mise would return to syncing automatically.
+`omarchy dots disable` removes the link. The list is what sets `history.sync = "manual"`, so with a repository connected it first writes that setting to the user's own mise config; otherwise mise would return to syncing automatically. It stops the watcher with `systemctl --user stop` before `mise bootstrap services remove`, so the unit stops inside the two seconds Omarchy allows and is not left failed.
 
 ## Sync
 

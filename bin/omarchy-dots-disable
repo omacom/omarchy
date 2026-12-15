@@ -30,7 +30,11 @@ mkdir -p "$(dirname "$disabled")"
 touch "$disabled"
 
 # The watcher belongs to the user's own mise configuration when it declares one.
+# Stopped first: Omarchy gives a user unit two seconds to stop, and a watcher
+# still running when its unit is removed can take longer, which systemd then
+# lists as a failed unit.
 if ! grep -qs 'mise-history' "$config_dir"/config*.toml "$config_dir"/conf.d/*.toml; then
+  systemctl --user stop dev.mise.mise-history.service >/dev/null 2>&1 || true
   mise bootstrap services remove mise-history >/dev/null 2>&1 || true
 fi
 
