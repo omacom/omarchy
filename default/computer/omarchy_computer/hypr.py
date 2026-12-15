@@ -9,6 +9,8 @@ AGENT_WORKSPACE = "special:agent"
 # Whether to drive the person's screen. The command line works on the agent's workspace unless given
 # --foreground; called as a library, this drives what the person sees.
 FOREGROUND = True
+# Whether the command line is in the agent's own desktop (desktop.py), where FOREGROUND drives that desktop.
+DESKTOP = False
 
 
 def query(what: str):

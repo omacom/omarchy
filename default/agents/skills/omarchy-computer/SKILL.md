@@ -18,25 +18,25 @@ This is the person's own desktop, in front of them. Act on it only when they ask
 
 ## Your workspace, or the person's screen
 
-You work on a workspace of your own, out of the person's sight, so you never wrestle them for the keyboard or the pointer. Start the apps you need there and work them:
+You work on a desktop of your own, out of the person's sight, with a pointer and keyboard that are not theirs, so you never wrestle them for either. Start the apps you need there and work them:
 
 ```bash
-omarchy agent computer launch omawrite                      # starts it on your workspace and prints its window
-omarchy agent computer controls                             # a command without --window works on your window there
+omarchy agent computer launch omawrite                      # starts it on your desktop and prints its window
+omarchy agent computer controls                             # a command without --window works on your focused window there
 omarchy agent computer press 1 --text "Draft"
-omarchy agent computer type "Hello"                         # keys go to that window; the person keeps their focus
+omarchy agent computer type "Hello"                         # keys go to that window; the person keeps theirs
 omarchy agent computer ask "Please sign in to the site" --wait
 ```
 
-Without `--window`, a command works on the window on your workspace, or the one you last listed when there are several. You can list, read and screenshot the person's windows too, but `press`, `key` and `type` act only on yours, and the pointer stays the person's. Prefer apps that publish their controls.
+Your desktop is an ordinary screen to every command: `windows` lists it, `click`, `drag` and `scroll` move your own pointer on it, and `key` and `type` go to the window focused there, shortcuts included. Without `--window`, a command works on that focused window. Prefer apps that publish their controls; the pointer is for what has none, such as a canvas.
 
-When the person asks you to work on what they see, in an app they have open, pass `--foreground` to every command that names a window or moves the pointer, follow-ups included (`windows` lists both either way): it drives the windows on their screen with their keyboard and pointer, as described below, and `launch --foreground` opens an app there. When your own workspace cannot do something, `ask` the person rather than taking over with `--foreground`.
+When the person asks you to work on what they see, in an app they have open, pass `--foreground` to every command that takes it, follow-ups included: `windows --foreground` lists their screen, and the rest drive the windows there with their keyboard and pointer, as described below, and `launch --foreground` opens an app there. When your own desktop cannot do something, `ask` the person rather than taking over with `--foreground`.
 
-The person can bring your workspace up with Super + U to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it, or at the timeout with `answered: false`; neither says they did what you asked, so check. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
+The person can bring your desktop up with Super + U to watch or help, work in it themselves, and put it away the same way; closing its window ends it and your apps in it, and your next command starts a fresh one. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your desktop; `--wait` returns once they have looked and left it, or at the timeout with `answered: false`; neither says they did what you asked, so check. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
 
-Some things need the screen: an app with no controls to list, a canvas or drag, or an app that ignores keys while hidden (a change report will tell you). Then `omarchy agent computer borrow "draw the chart in GIMP"` asks the person to lend it, and returns once they have put your workspace up, or at the timeout with nothing lent. While it is up, `click`, `drag`, `scroll` and `move` reach your windows without `--foreground`, and only them. Do just the part that needed it, then give the screen back with `omarchy agent computer hide`.
+A Chromium launched on your desktop by its usual name gets a profile of its own and publishes its pages, but for web pages use `omarchy agent browser`. If a launch opens no window on your desktop, the person's own running copy may have taken it: say so and leave that window to them.
 
-A Chromium launched on your workspace gets a profile of its own and publishes its pages, but for web pages use `omarchy agent browser`. Some apps, LibreOffice among them, ignore keys while your workspace is hidden: when `type` changes nothing there, fill the field with `press <n> --text`, or `borrow` the screen. Launching an app that is already running, with a window or in the tray, is refused, since the running copy would open it on the person's screen. A window that a launcher hands over to another program for, such as libreoffice to soffice.bin, is moved to your workspace. If a launch still opens on the person's screen, their own running copy took it: say so and leave the window to them.
+Where your own desktop cannot run, such as a machine without a GPU, you work on a hidden workspace on the person's Hyprland instead: `windows` then lists the person's windows too, and yours are the ones on `special:agent`. There the pointer is the person's: an app with no controls, a canvas or drag, or an app that ignores keys while hidden (a change report will tell you) needs the screen, so `omarchy agent computer borrow "draw the chart in GIMP"` asks them to lend it, and returns once they have put your workspace up, or at the timeout with nothing lent. While it is up, `click`, `drag`, `scroll` and `move` reach your windows without `--foreground`, and only them; do just that part, then give it back with `omarchy agent computer hide`. Keys there go to your window without focusing it, which LibreOffice and window-scoped Qt shortcuts such as `ctrl+s` ignore: fill fields with `press <n> --text` instead.
 
 ## Work from names, not pixels
 
@@ -59,25 +59,25 @@ The first `controls`, `read` or `press` turns on the session's accessibility swi
 `controls` and `read` print a hint instead of controls when an app does not publish an accessibility tree. Chromium and Electron apps publish their pages only when started with `--force-renderer-accessibility`; XWayland apps and terminals mostly publish nothing. Work from a screenshot instead:
 
 ```bash
-omarchy agent computer screenshot [--window <query>]  # your window by default; with --foreground the focused monitor, or --monitor / --region X,Y,W,H
+omarchy agent computer screenshot [--window <query>]  # your whole desktop by default, or with --foreground the person's focused monitor; or --monitor / --region X,Y,W,H
 ```
 
-Your windows keep drawing while the workspace is hidden, so their screenshots are current; a window on another hidden workspace shows the last frame it drew. When the window cannot be captured alone, the image is what the screen shows there, which can include a window over it. Either way a note under the path says so.
+Your windows keep drawing while your desktop is hidden, so their screenshots are current; a window on another hidden workspace shows the last frame it drew. When the window cannot be captured alone, the image is what the screen shows there, which can include a window over it. Either way a note under the path says so.
 
-It prints the image's path (open it to look), its size, and the desktop box it shows with its scale, image pixels per desktop pixel: `/run/.../shot.png 1280x800 showing 1280x800 at 0,0 (scale 1.0)`. A point at image pixel (px, py) is at desktop `x + px / scale`, `y + py / scale`; hand that to `omarchy agent computer click --foreground`. Pass `--jpeg` for a smaller file, and `--scale 0.5` for a smaller image.
+It prints the image's path (open it to look), its size, and the desktop box it shows with its scale, image pixels per desktop pixel: `/run/.../shot.png 1280x800 showing 1280x800 at 0,0 (scale 1.0)`. A point at image pixel (px, py) is at desktop `x + px / scale`, `y + py / scale`; hand that to `omarchy agent computer click`, with `--foreground` only if the screenshot was of the person's screen. Pass `--jpeg` for a smaller file, and `--scale 0.5` for a smaller image.
 
 ## Pointer and keyboard
 
 ```bash
 omarchy agent computer type "hello" [--window <query>]  # - reads stdin
 omarchy agent computer key ctrl+l Return [--window <query>]
-omarchy agent computer click 640 400 --foreground [--button right] [--double]
-omarchy agent computer move 640 400 --foreground
-omarchy agent computer scroll 5 [640 400] --foreground   # positive down, negative up; --horizontal for sideways
-omarchy agent computer drag 200 300 700 300 --foreground
+omarchy agent computer click 640 400 [--button right] [--double]
+omarchy agent computer move 640 400
+omarchy agent computer scroll 5 [640 400]   # positive down, negative up; --horizontal for sideways
+omarchy agent computer drag 200 300 700 300
 ```
 
-On your workspace, `type` and `key` send keys to your window alone using the first configured keyboard layout. Use `press --text` for characters outside that layout. Window-scoped Qt shortcuts such as `ctrl+s` reach a Qt app only while your workspace is shown: press its button, or `borrow` the screen. With `--foreground`, they go through a Unicode-capable virtual keyboard to the focused window, and `--window` focuses that window first. Use `key` for Tab or Return, and `press --text` to fill a multiline field. The pointer verbs are the person's own pointer, so they need `--foreground`, or the screen lent with `borrow` for your windows: a click moves it. Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. `key` with `--foreground` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
+On your desktop, `type` and `key` go to its focused window, and `--window` focuses one there first. With `--foreground`, they go through a Unicode-capable virtual keyboard to the focused window, and `--window` focuses that window first. Use `key` for Tab or Return, and `press --text` to fill a multiline field. The pointer verbs move your desktop's own pointer, and with `--foreground` the person's. Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. `key` with `--foreground` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
 
 ## Rules
 

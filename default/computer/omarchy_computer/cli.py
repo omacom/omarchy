@@ -44,14 +44,14 @@ def _stdin_or(text: str) -> str:
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
-# Verbs that act, or default to a window: without --foreground they keep to the agent's own workspace.
-IN_FOREGROUND = ("screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
+# Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
+IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
 
 
 def _parser(verb: str) -> Parser:
   p = Parser(prog=f"omarchy agent computer {verb}")
-  window_help = ("a window address, or part of its class or title (default: your window on the agent's "
-                 "workspace, or with --foreground the focused one)")
+  window_help = ("a window address, or part of its class or title (default: the focused window on your own "
+                 "desktop, or with --foreground the person's)")
   if verb == "windows":
     pass
   elif verb == "screenshot":
@@ -107,13 +107,13 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--timeout", type=_bounded(1, 86400), default=300, help="seconds to wait (default 300)")
   elif verb == "ask":
     p.add_argument("message", help="what you need from the person")
-    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's workspace and left it")
+    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's desktop and left it")
     p.add_argument("--timeout", type=_bounded(1, 86400), default=600, help="seconds to wait (default 600)")
   else:
     raise Usage(f"Unknown verb {verb}")
   if verb in IN_FOREGROUND:
     p.add_argument("--foreground", action="store_true",
-                   help="drive the person's screen, their windows, keyboard and pointer, instead of your own workspace")
+                   help="drive the person's screen, their windows, keyboard and pointer, instead of your own desktop")
   if verb in ("press", "key", "type"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
@@ -126,11 +126,17 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
-  foreground, hypr.FOREGROUND = hypr.FOREGROUND, getattr(a, "foreground", False)
+  wanted, inside = getattr(a, "foreground", False), False
+  # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
+  if verb in IN_FOREGROUND and not wanted:
+    from . import desktop
+    inside = desktop.enter()
+  saved = hypr.FOREGROUND, hypr.DESKTOP
+  hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
   try:
     return _run(verb, a)
   finally:
-    hypr.FOREGROUND = foreground
+    hypr.FOREGROUND, hypr.DESKTOP = saved
 
 
 def _run(verb: str, a):
@@ -201,7 +207,7 @@ def _act(verb: str, a):
   if verb in ("launch", "show", "hide", "ask", "borrow"):
     from . import workspace
     if verb == "launch":
-      return workspace.launch(a.command, not a.foreground)
+      return workspace.launch(a.command, not hypr.FOREGROUND, own_profile=not a.foreground)
     if verb == "borrow":
       return workspace.borrow(a.reason, a.timeout)
     if verb == "ask":
@@ -233,8 +239,9 @@ def _act(verb: str, a):
       return keyboard.send_to(window, combos, text)
     return keyboard.send(combos, text, window)
 
-  def no_secret():
-    if acted_on is not None and (secret := a11y.focused_secret(acted_on)):
+  def no_secret(target=None):
+    target = target or acted_on
+    if target is not None and (secret := a11y.focused_secret(target)):
       raise ComputerError(f'"{secret}" holds focus and takes a password or other secret: ask the person to type it themselves')
 
   if text:
@@ -244,17 +251,22 @@ def _act(verb: str, a):
             for mods, key in parsed]
   if not any(typing):
     return {**send(combos, None), "_acted_on": acted_on}
-  if window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
+  if hypr.DESKTOP:
+    if window is not None:
+      hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
+      window = None
+  elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
     # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
     no_secret()
     return {**send(combos, None), "_acted_on": acted_on}
-  # Addressed to the agent's window, one at a time, looking before each that types: a Tab before it can move
-  # focus into a secret field.
+  # In the agent's own desktop or window, one at a time, looking before each that types: a Tab before it can
+  # move focus into a secret field.
   for i, (combo, types) in enumerate(zip(combos, typing)):
     if types:
       if i:
         time.sleep(0.15)  # for the app to report where the keys before moved focus
-      no_secret()
+      # In the desktop the keys before may have moved focus to another window, such as a dialog Return opened.
+      no_secret(next((w for w in hypr.windows() if w["focused"]), None) if hypr.DESKTOP else None)
     send([combo], None)
   return {"keys": combos, "_acted_on": acted_on}
 
