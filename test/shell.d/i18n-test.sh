@@ -323,6 +323,7 @@ STUB
 cat >"$work/stubs/omarchy-voice" <<'STUB'
 #!/bin/bash
 echo "$@" >>"$VOICE_LOG"
+exit "${TEST_VOICE_STATUS:-0}"
 STUB
 cat >"$work/stubs/locale" <<'STUB'
 #!/bin/bash
@@ -387,7 +388,7 @@ assert_bash_equal "$(omarchy-language locale da)" "da_DK.UTF-8" "omarchy-languag
 # stdin is not a tty here, as when picked from the menu, and this machine has
 # no passwordless grant, so generating the locale asks through polkit.
 omarchy-language da </dev/null
-assert_bash_equal "$(cat "$VOICE_LOG")" "language --desktop-change da" "the language switch gives Voice the new desktop locale"
+assert_bash_equal "$(cat "$VOICE_LOG")" "language --desktop-change en" "the language switch gives Voice the previous desktop locale"
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "pkexec omarchy-locale-generate da" "without the grant, the menu generates the locale through pkexec"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "da" "omarchy-language persists the choice"
 assert_bash_equal "$(omarchy-language)" "da" "omarchy-language reads the persisted choice"
@@ -465,10 +466,13 @@ cat >"$work/stubs/locale" <<'STUB'
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
 STUB
 : >"$LOCALE_GEN_LOG"; : >"$ELEVATE_LOG"
-TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
+TEST_VOICE_STATUS=1 TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "sudo -n omarchy-locale-generate sv" "with the grant, a new language generates its locale without a password prompt"
 assert_bash_equal "$(cat "$LOCALE_GEN_LOG")" "sv_SE.UTF-8" "the passwordless helper generates the language's locale"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "sv" "the passwordless switch persists the choice"
+grep -Fq "$(omarchy-i18n voice.cleanupDeferred)" "$NOTIFY_LOG" &&
+  pass "a Voice cleanup failure leaves the desktop language switched and reports the deferred work" ||
+  fail "a Voice cleanup failure leaves the desktop language switched and reports the deferred work"
 
 # A CJK language brings its glyph forms, and its input method where Fcitx
 # answers; without a session bus the switch still succeeds and says how.

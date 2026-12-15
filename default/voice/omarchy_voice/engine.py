@@ -372,26 +372,49 @@ def save_voice_language(value: str) -> str:
   with _voice_preferences() as data:
     desktop = desktop_language(voice_config_path().parent)
     previous = language_code(data.get("language")) or desktop
-    remove_previous_voices(previous, desktop if language == "auto" else language)
     data["language"] = language
+    _remember_voice_switch(data, previous, desktop if language == "auto" else language)
+  clean_up_voices()
   return language
 
 
-def remove_previous_voices(previous: str, language: str) -> None:
-  if previous != language and any(
+def _has_departing_voices(previous: str, language: str) -> bool:
+  return previous != language and any(
       language_matches(codes, previous) and not language_matches(codes, language)
       for codes in installed_voice_languages()
-  ):
-    subprocess.run(
-      ["omarchy-models", "remove", "--switch-voice-language", previous, language],
-      stdin=subprocess.DEVNULL, check=True,
-    )
+  )
 
 
-def prepare_desktop_language(language: str) -> None:
+def _remember_voice_switch(data: dict, previous: str, language: str) -> None:
+  if _has_departing_voices(previous, language):
+    data["voice_cleanup"] = list(dict.fromkeys([*data.get("voice_cleanup", []), previous]))
+
+
+def desktop_voice_language_changed(previous: str) -> None:
   with _voice_preferences() as data:
-    if not language_code(data.get("language")):
-      remove_previous_voices(desktop_language(voice_config_path().parent), language)
+    if language_code(data.get("language")):
+      return
+    _remember_voice_switch(data, previous, desktop_language(voice_config_path().parent))
+  clean_up_voices()
+
+
+def clean_up_voices() -> None:
+  with _voice_preferences() as data:
+    pending = data.get("voice_cleanup", [])
+    if not pending:
+      return
+    language = language_code(data.get("language")) or desktop_language(voice_config_path().parent)
+    for previous in pending:
+      if _has_departing_voices(previous, language):
+        subprocess.run(
+          ["omarchy-models", "remove", "--switch-voice-language", previous, language],
+          stdin=subprocess.DEVNULL, check=True,
+        )
+    remaining = [previous for previous in pending if _has_departing_voices(previous, language)]
+    if remaining:
+      data["voice_cleanup"] = remaining
+    else:
+      data.pop("voice_cleanup", None)
 
 
 def load_brain_preference() -> BrainPreference:
@@ -1182,10 +1205,14 @@ class VoiceEngine:
 
       if self.recognition_notice and has_dictate_intent(user_text, self.requested_language):
         self.overlay.update(active=True, phase="listening", text_reply=True, assistant_text=self.recognition_notice)
+        if self.once:
+          turn_cancel.wait(4.0)
         return
 
       stop = (_is_session_stop_phrase(user_text) if english else
               is_local_stop_phrase(language, user_text))
+      if self.recognition_notice:
+        stop = stop or is_local_stop_phrase(self.requested_language, user_text)
       if stop:
         _vlog("session_stop", text=user_text)
         self._stop_event.set()
@@ -1874,6 +1901,8 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     requested_language = voice_language()
     language, selected = _session_voice()
     endpoint = ensure_voice_model_running(language, selected)
+    english_fallback = language == "en" and not language_matches(("en",), requested_language)
+    allow_desktop_actions = not endpoint.remote and not english_fallback
     with ModelHold(endpoint):
       client = VoiceAPIClient(endpoint)
       brain = None
@@ -1882,7 +1911,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
         if is_session_locked():
           return 0
         brain = resolve_brain(
-          allow_desktop_actions=not endpoint.remote,
+          allow_desktop_actions=allow_desktop_actions,
           preference=load_brain_preference(),
           confirm_destructive_actions=load_confirm_destructive_actions(),
         )
@@ -1933,8 +1962,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             mic_preamp_gain=MIC_PREAMP_GAIN,
             language=language,
             requested_language=requested_language,
-            # Never execute local desktop actions from a remote server's transcript.
-            allow_local_reflex=not endpoint.remote,
+            allow_local_reflex=allow_desktop_actions,
           )
           active_engine = engine
           if stop_requested:

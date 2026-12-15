@@ -963,6 +963,20 @@ with patch("omarchy_voice.engine.try_local_reflex") as reflex:
 state = json.loads(overlay.state_file.read_text())
 assert state["text_reply"] and "only recognize English" in state["assistant_text"]
 assert "omarchy voice setup" in state["assistant_text"] and not cli.synthesized
+from omarchy_voice.engine import run_live_session
+with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
+     patch("omarchy_voice.engine.acquire_session_lock", return_value=object()), \
+     patch("omarchy_voice.engine.release_session_lock"), \
+     patch("omarchy_voice.engine.voice_language", return_value="de"), \
+     patch("omarchy_voice.engine._session_voice", return_value=("en", None)), \
+     patch("omarchy_voice.engine.ensure_voice_model_running", return_value=SimpleNamespace(remote=False)), \
+     patch("omarchy_voice.engine.ModelHold"), patch("omarchy_voice.engine.VoiceAPIClient"), \
+     patch("omarchy_voice.engine.resolve_brain", side_effect=RuntimeError("brain test")) as resolve:
+  try:
+    run_live_session()
+  except RuntimeError as exc:
+    assert str(exc) == "brain test"
+  assert resolve.call_args.kwargs["allow_desktop_actions"] is False
 
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
@@ -1060,26 +1074,31 @@ try:
   assert load_voice_preference() == "woman"
   assert normalize_voice_name("female") == "woman"
   assert normalize_voice_name("male") == "man"
-  from omarchy_voice.engine import prepare_desktop_language, save_voice_language, voice_language
-  with patch("omarchy_voice.engine.desktop_language", return_value="de"), \
-       patch("omarchy_voice.engine.installed_voice_languages", return_value=[("de",), ("fr",)]), \
+  from omarchy_voice.engine import clean_up_voices, desktop_voice_language_changed, save_voice_language, voice_language
+  with patch("omarchy_voice.engine.desktop_language", return_value="ja") as desktop, \
+       patch("omarchy_voice.engine.installed_voice_languages", return_value=[("de",), ("fr",)]) as installed, \
        patch("omarchy_voice.engine.subprocess.run") as remove:
-    prepare_desktop_language("ja")
+    desktop_voice_language_changed("de")
     remove.assert_called_once_with(
       ["omarchy-models", "remove", "--switch-voice-language", "de", "ja"],
       stdin=subprocess.DEVNULL, check=True,
     )
+    desktop.return_value = "de"
+    remove.reset_mock()
     remove.side_effect = subprocess.CalledProcessError(1, "remove")
     try:
       save_voice_language("ja")
     except subprocess.CalledProcessError:
-      assert voice_language() == "de"
+      assert voice_language() == "ja"
     else:
-      raise AssertionError("the language changed despite failed removal")
-    remove.side_effect = None
-    assert save_voice_language("ja") == "ja" and voice_language() == "ja"
+      raise AssertionError("failed removal was hidden")
+    remove.side_effect = lambda *_args, **_kwargs: setattr(installed, "return_value", [("fr",)])
     remove.reset_mock()
-    prepare_desktop_language("fr")
+    clean_up_voices()
+    remove.assert_called_once()
+    remove.reset_mock()
+    clean_up_voices()
+    desktop_voice_language_changed("fr")
     remove.assert_not_called()
     save_voice_language("auto")
   save_voice_preference("man")

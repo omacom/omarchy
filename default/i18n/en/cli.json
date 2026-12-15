@@ -582,6 +582,7 @@
   "voice.fillerWait": "Give me a second.",
   "voice.fillerWorking": "On it.",
   "voice.fillerCheck": "Let me check.",
+  "voice.cleanupDeferred": "The previous voice could not be removed. Stop any old voice models and run 'omarchy voice setup' to retry.",
   "voice.englishRecognitionOnly": "Voice can only recognize English right now. Run 'omarchy voice setup' to install recognition for %1.",
   "voice.error": "Error: %1",
   "voice.voiceChanged": "Switched to the %1 voice.",

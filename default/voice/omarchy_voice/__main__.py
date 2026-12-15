@@ -9,14 +9,15 @@ import sys
 
 from .brain_settings import BrainPreference, brain_choices, choose_brain, store_api_key
 from .engine import (
+  clean_up_voices,
   collect_doctor_report,
+  desktop_voice_language_changed,
   list_available_effects,
   list_available_voices,
   load_brain_preference,
   load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
-  prepare_desktop_language,
   run_live_session,
   run_say,
   save_brain_preference,
@@ -50,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
   p_language = sub.add_parser("language", help="Show or set the speech language")
   p_language.add_argument("code", nargs="?", help="Language code or auto to follow Omarchy")
   p_language.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
+  p_language.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
 
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
   p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
@@ -75,13 +77,18 @@ def main(argv: list[str] | None = None) -> int:
       if args.desktop_change:
         if not args.code or not known_language(args.code):
           p_language.error("--desktop-change requires an Omarchy language code")
-        prepare_desktop_language(args.code)
+        desktop_voice_language_changed(args.code)
+      elif args.clean_up:
+        clean_up_voices()
       else:
         print(save_voice_language(args.code) if args.code else voice_language())
     except (OSError, ValueError) as exc:
       print(f"omarchy-voice: {exc}", file=sys.stderr)
       return 2
     except subprocess.CalledProcessError as exc:
+      if args.code and not args.desktop_change:
+        print(voice_language())
+        print(voice_phrase(voice_language(), "voice.cleanupDeferred"), file=sys.stderr)
       return exc.returncode
     return 0
 

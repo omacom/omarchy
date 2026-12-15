@@ -248,14 +248,17 @@ status)
   ;;
 setup)
   if (( $# > 0 )); then
-    exec omarchy-models use "$@"
+    omarchy-models use "$@"
   else
     language=$(run_py language)
     if [[ $language == "en" ]]; then
-      exec omarchy-models use best voice
+      omarchy-models use best voice
     else
-      exec omarchy-models use best voice --language "$language"
+      omarchy-models use best voice --language "$language"
     fi
+  fi
+  if ! run_py language --clean-up; then
+    omarchy-i18n voice.cleanupDeferred >&2
   fi
   ;;
 doctor)
