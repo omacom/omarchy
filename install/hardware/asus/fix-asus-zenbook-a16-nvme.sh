@@ -14,6 +14,15 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3607OA"; then
     /etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service
   systemctl enable omarchy-zenbook-a16-nvme-gen3.service
 
+  # Replay the block settings on later device add/change events so the
+  # generic io-scheduler rule (which writes kyber) cannot undo them.
+  install -Dm644 "$OMARCHY_PATH/default/udev/zenbook-a16-nvme.rules" \
+    /etc/udev/rules.d/61-omarchy-zenbook-a16-nvme.rules
+  if [[ -d /run/udev ]] && ! systemd-detect-virt --chroot -q 2>/dev/null; then
+    udevadm control --reload-rules || true
+    udevadm trigger --action=change --sysname-match=nvme0n1 || true
+  fi
+
   # An image's first boot runs this after the boot's start jobs are queued, so
   # apply the tuning now rather than waiting for a second boot.
   if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then

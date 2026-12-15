@@ -1,0 +1,7 @@
+# ASUS Zenbook A16 (UX3607OA) NVMe tuning: scheduler "none" and 128 KiB
+# requests, scoped to the Glymur PCIe segment (0005) controller so other
+# machines keep the generic rules. Numbered after
+# 60-omarchy-io-scheduler.rules so later add/change events re-apply these
+# values instead of the generic kyber default. Pairs with strict IOMMU
+# invalidation in the qualcomm kernel-params; see #23193.
+SUBSYSTEM=="block", KERNEL=="nvme0n1", DEVPATH=="*1b40000.pcie/pci0005:00/0005:01:00.0*", ATTR{queue/scheduler}="none", ATTR{queue/max_sectors_kb}="128"

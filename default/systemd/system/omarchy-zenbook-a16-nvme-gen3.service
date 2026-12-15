@@ -15,7 +15,9 @@ RemainAfterExit=yes
 # With strict invalidation (install/hardware/qualcomm/kernel-params.sh)
 # and 128 KiB requests under scheduler "none", full kernel compiles run
 # AER-clean at native Gen5. Scheduler "none" also measured ~10% faster
-# than kyber for sequential reads on this drive.
+# than kyber for sequential reads on this drive. The udev rule installed
+# alongside this unit (61-omarchy-zenbook-a16-nvme.rules) replays both
+# values on later device add/change events.
 ExecStart=/bin/sh -c 'echo none > /sys/block/nvme0n1/queue/scheduler; echo 128 > /sys/block/nvme0n1/queue/max_sectors_kb'
 
 [Install]
