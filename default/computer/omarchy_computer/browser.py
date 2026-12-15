@@ -532,7 +532,10 @@ def _ready(tab: Tab, n: int) -> tuple:
       tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)
     except ComputerError:
       pass
-  aim = _aim(tab, n, scroll=False)
+  return _checked_aim(_aim(tab, n, scroll=False))
+
+
+def _checked_aim(aim: dict) -> tuple:
   what = aim["control"]
   label = f'{what["role"]} {_q(what["name"])}'
   if "disabled" in what.get("states", []):
@@ -571,10 +574,11 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
 def _download(tab: Tab, n: int, folder: str | None, timeout: int) -> dict:
   conn = tab.conn
   frame = tab.frame()
-  _, what, label = _ready(tab, n)
+  _ready(tab, n)
   conn.call("omarchy.downloadDirectory", {"folder": folder, "frame": frame})
   mark = len(conn.events)
-  _click_ready(tab, _aim(tab, n, scroll=False), what, label)
+  aim, what, label = _checked_aim(_aim(tab, n, scroll=False))
+  _click_ready(tab, aim, what, label)
   guid = None
   deadline = time.monotonic() + timeout
   while True:
