@@ -93,6 +93,10 @@ function nodeLabel(node, tr) {
   if (!node) return t("audio.unknownDevice", "Unknown")
   var p = nodeProps(node)
   var nickname = friendlyDeviceLabel(node.nickname || node.nick || p["node.nick"] || p["device.profile.description"] || "")
+  if (nickname && p["device.profile.name"] === "stereo-fallback" && nickname === friendlyDeviceLabel(p["device.profile.description"])) {
+    var cardName = String(p["api.alsa.card.name"] || "").trim()
+    if (cardName) return cardName
+  }
   if (nickname) return nickname
   return friendlyDeviceLabel(node.description || p["node.description"] || node.name || t("audio.unknownDevice", "Unknown"))
 }
