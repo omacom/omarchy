@@ -181,7 +181,7 @@ SH
 cat >"$mock_bin/systemd-sysctl" <<SH
 #!/bin/bash
 if [[ \${1:-} == "--cat-config" ]]; then
-  printf 'vm.swappiness=60\nvm.watermark_scale_factor=25\n'
+  printf 'vm.swappiness=%s\nvm.watermark_scale_factor=%s\n' "\${MOCK_EFF_SWAPPINESS:-60}" "\${MOCK_EFF_WATERMARK:-25}"
   exit 0
 fi
 printf '%s\n' "\$*" >>"$sysctl_log"
@@ -267,9 +267,11 @@ MOCK_LIVE_SWAPPINESS=1 run_update_memory --no-reboot >/dev/null
 grep -Fqx 'set reboot-required' "$state_log" ||
   fail "omarchy-update-memory sets reboot-required when deferred swappiness differs from live"
 
-# Matching live zram with no disk swap sets no reboot-required.
+# Matching live zram with no disk swap sets no reboot-required, and summary shows admin sysctl overrides.
 printf 'Filename\tType\tSize\tUsed\tPriority\n/dev/zram0\tpartition\t16777212\t0\t100\n' >"$swaps_file"
 rm -f "$sysctl_log" "$state_log"
-run_update_memory --no-reboot >/dev/null
+out=$(MOCK_EFF_SWAPPINESS=10 run_update_memory --no-reboot)
 [[ ! -e $state_log ]] || fail "omarchy-update-memory sets no reboot-required when live zram already matches"
+[[ $out == *"  swappiness:    10 (override)"* ]] ||
+  fail "omarchy-update-memory reports preserved admin sysctl overrides in its summary" "$out"
 pass "omarchy-update-memory rescales memory tuning, caps, sysctls, and reboot detection cleanly"

@@ -189,8 +189,13 @@ if [[ -z ${OMARCHY_BROWSER_POLICY_DIRS+x} ]]; then
 fi
 
 # 4. Refresh unified GPU memory cap (ttm.pages_limit) on AMD APUs / Intel Xe.
+# Create the rebuild marker before mutating boot parameters so an interruption
+# between writing the setting and rebuilding the boot image is retried next run.
 if [[ $(omarchy-boot-backend 2>/dev/null || echo none) != "none" ]]; then
+  had_pending_gpu_rebuild=0
+  [[ -e $gpu_rebuild_marker ]] && had_pending_gpu_rebuild=1
   before_gpu=$("$OMARCHY_PATH/bin/omarchy-boot-cmdline" get amd-gpu-memory 2>/dev/null || true)
+  run_as_root install -Dm644 /dev/null "$gpu_rebuild_marker"
   if (( total_kib <= 16777216 )); then
     if [[ -n $before_gpu ]]; then
       run_as_root "$OMARCHY_PATH/bin/omarchy-boot-cmdline" unset amd-gpu-memory
@@ -199,14 +204,13 @@ if [[ $(omarchy-boot-backend 2>/dev/null || echo none) != "none" ]]; then
     run_as_root "$OMARCHY_PATH/bin/omarchy-apply-gpu-memory"
   fi
   after_gpu=$("$OMARCHY_PATH/bin/omarchy-boot-cmdline" get amd-gpu-memory 2>/dev/null || true)
-  if [[ $before_gpu != "$after_gpu" ]]; then
-    run_as_root install -Dm644 /dev/null "$gpu_rebuild_marker"
-  fi
-  if [[ -e $gpu_rebuild_marker ]]; then
+  if [[ $before_gpu != "$after_gpu" ]] || (( had_pending_gpu_rebuild == 1 )); then
     echo "Rebuilding boot image for updated GPU memory cap..."
     run_as_root "$OMARCHY_PATH/bin/omarchy-boot-rebuild"
     run_as_root rm -f "$gpu_rebuild_marker"
     needs_reboot=1
+  else
+    run_as_root rm -f "$gpu_rebuild_marker"
   fi
 fi
 
@@ -233,6 +237,15 @@ else
   fi
   zram_desc="min(RAM/2, ${vendor_zram_cap_gib} GiB) (lzo-rle)"
   swappiness_desc="60"
+fi
+
+eff_swappiness=$(effective_sysctl vm.swappiness)
+if [[ -n $eff_swappiness && $eff_swappiness != "$swappiness_desc" ]]; then
+  swappiness_desc="$eff_swappiness (override)"
+fi
+eff_watermark=$(effective_sysctl vm.watermark_scale_factor)
+if [[ -n $eff_watermark && $eff_watermark != "$watermark_desc" ]]; then
+  watermark_desc="$eff_watermark (override)"
 fi
 
 echo "Applied RAM tuning:"
