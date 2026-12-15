@@ -271,12 +271,15 @@ hl = setmetatable({
 
 require("default.hypr.helpers")
 hl.config({ animations = { enabled = true }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })
+if os.getenv("USER_POPUPS") == "true" then
+  hl.config({ decoration = { blur = { popups = true } } })
+end
 require("default.hypr.software-rendering")
 if os.getenv("TOGGLE") ~= "" then
   dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/" .. os.getenv("TOGGLE") .. ".lua")
 end
-print(string.format("animations=%s blur=%s shadow=%s", tostring(values.animations.enabled),
-  tostring(values.decoration.blur.enabled), tostring(values.decoration.shadow.enabled)))
+print(string.format("animations=%s blur=%s popups=%s shadow=%s", tostring(values.animations.enabled),
+  tostring(values.decoration.blur.enabled), tostring(values.decoration.blur.popups), tostring(values.decoration.shadow.enabled)))
 LUA
 }
 
@@ -288,19 +291,21 @@ expect_config() {
 }
 
 reset_session
-expect_config "animations=true blur=false shadow=false" "a GPU session keeps Omarchy's defaults"
-expect_config "animations=true blur=true shadow=false" "a GPU session keeps the Glassy bar's blur" bar-glassy
-expect_config "animations=true blur=true shadow=false" "a GPU session keeps Glassy windows' blur" window-glassy
+expect_config "animations=true blur=false popups=nil shadow=false" "a GPU session keeps Omarchy's defaults"
+expect_config "animations=true blur=true popups=true shadow=false" "a GPU session keeps the Glassy bar's blur and popup blur" bar-glassy
+expect_config "animations=true blur=true popups=nil shadow=false" "a GPU session keeps the Glassy dock's blur without enabling global popup blur" dock-glassy
+USER_POPUPS=true expect_config "animations=true blur=true popups=true shadow=false" "Glassy dock preserves an explicit user blur.popups override" dock-glassy
+expect_config "animations=true blur=true popups=true shadow=false" "a GPU session keeps Glassy windows' blur and popup blur" window-glassy
 pass "a GPU session is unchanged, Glassy toggles included"
 
 printf 'llvmpipe\n' >"$marker"
-expect_config "animations=false blur=false shadow=false" "a CPU session turns off animations, blur and shadows"
-expect_config "animations=false blur=false shadow=false" "a CPU session turns off the Glassy bar's blur" bar-glassy
-expect_config "animations=false blur=false shadow=false" "a CPU session turns off Glassy windows' blur" window-glassy
+expect_config "animations=false blur=false popups=nil shadow=false" "a CPU session turns off animations, blur and shadows"
+expect_config "animations=false blur=false popups=nil shadow=false" "a CPU session turns off the Glassy bar's blur" bar-glassy
+expect_config "animations=false blur=false popups=nil shadow=false" "a CPU session turns off Glassy windows' blur" window-glassy
 pass "a CPU session turns off animations, blur and shadows, Glassy toggles included"
 
 mkdir -p "$test_tmp/home/.local/state/omarchy/toggles"
 touch "$test_tmp/home/.local/state/omarchy/toggles/animations-without-gpu"
-expect_config "animations=true blur=false shadow=false" "Appearance turns animations back on in a CPU session"
-expect_config "animations=true blur=true shadow=false" "Appearance brings the Glassy bar's blur back in a CPU session" bar-glassy
+expect_config "animations=true blur=false popups=nil shadow=false" "Appearance turns animations back on in a CPU session"
+expect_config "animations=true blur=true popups=true shadow=false" "Appearance brings the Glassy bar's blur back in a CPU session" bar-glassy
 pass "turning animations on in Appearance lifts the CPU session's defaults"

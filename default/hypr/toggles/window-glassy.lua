@@ -1,7 +1,7 @@
 -- Frosted glass from the glassy Starship (#14726): whatever is behind a
 -- see-through window or shell surface is blurred. omarchy-theme-set-glass has
 -- the terminals and GTK apps that must ask for that blur do so.
-require("default.hypr.glass")()
+require("default.hypr.glass")({ popups = true })
 
 -- Every window fades as a whole, since most apps draw their backgrounds solid.
 -- GTK apps, such as Nautilus, get their blur from the backdrop-filter Glassy
