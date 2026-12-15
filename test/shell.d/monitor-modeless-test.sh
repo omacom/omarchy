@@ -288,4 +288,17 @@ sleep 0.6
 [[ ! -s $reload_log ]] || fail "a healthy machine is left alone" "$(<"$reload_log")"
 pass "a healthy machine is never reloaded"
 
+# Unrelated Hyprland chatter (windowtitle, activewindow, etc.) is filtered
+# before reaching the bash read loop, while a trailing configreloaded still
+# triggers recovery.
+printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
+rm -f "$recovered"
+for _ in $(seq 1 2000); do
+  printf 'windowtitlev2>>12345,Terminal title update\n'
+done >&"$events_fd"
+printf 'configreloaded>>\n' >&"$events_fd"
+
+await_reloads 1 || fail "monitor recovery still triggers after unrelated socket2 chatter"
+pass "unrelated socket2 events are filtered without dropping configreloaded"
+
 stop_watcher
