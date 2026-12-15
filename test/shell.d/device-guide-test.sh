@@ -876,3 +876,155 @@ grep -Fq "Opening Print Settings" <<<"$dup_out" ||
 grep -q "^lpadmin " "$INSTALL_LOG" &&
   fail "multiple matching USB URIs never run lpadmin" "$(cat "$INSTALL_LOG")"
 pass "USB URI matching requires make/model agreement and a single unique match"
+
+# HP USB printers: CUPS maps Hewlett-Packard -> HP and strips the leading maker
+# word from the model (and preserves literal '+' in URI paths). Both setup and
+# serial-less readiness in omarchy-device-detect match like with like, including
+# via sysfs ieee1284_id when present.
+hp_sys="$TMPDIR/hp-sys"
+mkdir -p "$hp_sys"
+saved_sys=$sys
+sys=$hp_sys
+make_device 1-1 03f0 002a "Hewlett-Packard" "HP LaserJet Professional P1102" "000000000Q801234" "07/01/02:usblp"
+make_device 1-2 03f0 002b "Hewlett-Packard" "HP LaserJet Professional P1102" "" "07/01/02:usblp"
+make_device 1-3 03f0 002c "Hewlett-Packard" "USB Printing Support" "" "07/01/02:usblp"
+printf 'MFG:Hewlett-Packard;MDL:HP DeskJet 2700+;CLS:PRINTER;\n' >"$hp_sys/1-3/1-3:1.0/ieee1284_id"
+sys=$saved_sys
+
+cat >"$stub_bin/lpinfo" <<'SH'
+#!/bin/bash
+case $* in
+*-v*)
+  echo "direct usb://HP/LaserJet%20Professional%20P1102?serial=000000000Q801234"
+  ;;
+*-m*)
+  echo "drv:///hp/hpcups.drv/hp-laserjet_professional_p1102.ppd HP LaserJet Professional P1102, hpcups 3.24"
+  ;;
+esac
+SH
+chmod +x "$stub_bin/lpinfo"
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+printf '%s\n' "Install and set up" "HPLIP (the package repositories)" >"$GUM_ANSWERS"
+hp_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$hp_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 03f0:002a 2>&1)
+grep -Fq "lpadmin -p Hewlett-Packard_HP_LaserJet_Professional_P1102 -E -v usb://HP/LaserJet%20Professional%20P1102?serial=000000000Q801234" "$INSTALL_LOG" ||
+  fail "HP USB printer matches normalized CUPS usb://HP/... URI" "$(cat "$INSTALL_LOG") / $hp_out"
+grep -Fq "is ready to print." <<<"$hp_out" ||
+  fail "HP USB printer setup completes cleanly" "$hp_out"
+
+# Serial-less HP readiness in omarchy-device-detect (both normalized USB strings
+# and ieee1284_id with literal '+' in model name).
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+if [[ ${LC_MESSAGES:-} != "C" || ${LC_ALL:-} != "C" || ${LANGUAGE:-} != "C" ]]; then
+  exit 1
+fi
+cat "$QUEUES"
+SH
+chmod +x "$stub_bin/lpstat"
+printf '%s\n' \
+  "device for HP_P1102: usb://HP/LaserJet%20Professional%20P1102" \
+  "device for HP_2700: usb://HP/DeskJet%202700+" >"$QUEUES"
+hp_detect_p1102=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$hp_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$hp_sys/1-2")
+[[ $(jq -r .ready <<<"$hp_detect_p1102") == "true" ]] ||
+  fail "serial-less HP printer matches normalized usb://HP/LaserJet%20Professional%20P1102 queue" "$hp_detect_p1102"
+hp_detect_2700=$(PATH="$stub_bin:$ROOT/bin:$PATH" INSTALLED="$INSTALLED" QUEUES="$QUEUES" \
+  OMARCHY_USB_DEVICES_PATH="$hp_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-device-detect" "$hp_sys/1-3")
+[[ $(jq -r .ready <<<"$hp_detect_2700") == "true" ]] ||
+  fail "serial-less printer matches ieee1284_id MFG/MDL with literal '+' in model name" "$hp_detect_2700"
+pass "HP USB setup and serial-less readiness normalize Hewlett-Packard/HP and honor ieee1284_id"
+
+# Duplicate identical connected printers sharing a placeholder vendor:product:serial
+# fall back to Print Settings even when lpinfo returns one matching URI.
+dup_usb_sys="$TMPDIR/dup-usb-sys"
+mkdir -p "$dup_usb_sys"
+saved_sys=$sys
+sys=$dup_usb_sys
+make_device 1-1 03f0 002a "Hewlett-Packard" "HP LaserJet Professional P1102" "000000000Q801234" "07/01/02:usblp"
+make_device 1-2 03f0 002a "Hewlett-Packard" "HP LaserJet Professional P1102" "000000000Q801234" "07/01/02:usblp"
+sys=$saved_sys
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+printf '%s\n' \
+  "1. Hewlett-Packard HP LaserJet Professional P1102  (03f0:002a:000000000Q801234)" \
+  "Install and set up" \
+  "HPLIP (the package repositories)" >"$GUM_ANSWERS"
+dup_usb_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$dup_usb_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 03f0:002a 2>&1)
+grep -Fq "Opening Print Settings" <<<"$dup_usb_out" ||
+  fail "two identical printers with the same placeholder serial fall back to Print Settings" "$dup_usb_out"
+grep -q "^lpadmin " "$INSTALL_LOG" &&
+  fail "two identical printers with the same placeholder serial never run lpadmin" "$(cat "$INSTALL_LOG")"
+pass "two identical printers sharing a placeholder serial fall back to Print Settings"
+
+# A failing lpstat -d must not overwrite an existing system default printer.
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-d" ]]; then
+  echo "lpstat: Transport endpoint is not connected" >&2
+  exit 1
+fi
+cat "$QUEUES"
+SH
+chmod +x "$stub_bin/lpstat"
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+printf '%s\n' "Install and set up" "HPLIP (the package repositories)" >"$GUM_ANSWERS"
+lpstat_d_fail_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$hp_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 03f0:002a 2>&1)
+grep -Fq "lpadmin -p Hewlett-Packard_HP_LaserJet_Professional_P1102 -E" "$INSTALL_LOG" ||
+  fail "queue creation succeeds even when lpstat -d fails" "$(cat "$INSTALL_LOG")"
+grep -q "^lpadmin -d " "$INSTALL_LOG" &&
+  fail "a failing lpstat -d never runs lpadmin -d" "$(cat "$INSTALL_LOG")"
+grep -Fq "could not check the system default printer" <<<"$lpstat_d_fail_out" ||
+  fail "a failing lpstat -d reports that default check failed" "$lpstat_d_fail_out"
+pass "a failing lpstat -d leaves the existing system default printer untouched"
+
+# A failing lpadmin -d is reported clearly instead of claiming the printer is ready.
+cat >"$stub_bin/lpstat" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == "-d" ]]; then
+  echo "no system default destination"
+  exit 0
+fi
+cat "$QUEUES"
+SH
+cat >"$stub_bin/lpadmin" <<'SH'
+#!/bin/bash
+echo "lpadmin $*" >>"$INSTALL_LOG"
+[[ ${1:-} == "-d" ]] && exit 1
+exit 0
+SH
+chmod +x "$stub_bin/lpstat" "$stub_bin/lpadmin"
+: >"$INSTALL_LOG"
+: >"$QUEUES"
+printf '%s\n' "Install and set up" "HPLIP (the package repositories)" >"$GUM_ANSWERS"
+lpadmin_d_fail_out=$(PATH="$stub_bin:$ROOT/bin:$PATH" \
+  HOME="$watch_home" XDG_STATE_HOME="$watch_home/.local/state" \
+  INSTALLED="$INSTALLED" QUEUES="$QUEUES" GUM_LOG="$GUM_LOG" GUM_ANSWERS="$GUM_ANSWERS" GUM_CONFIRM="$GUM_CONFIRM" \
+  INSTALL_LOG="$INSTALL_LOG" \
+  OMARCHY_USB_DEVICES_PATH="$hp_sys" OMARCHY_DEVICE_CATALOG="$catalog" \
+    "$ROOT/bin/omarchy-setup-device" 03f0:002a 2>&1)
+grep -Fq "could not be set as the default printer" <<<"$lpadmin_d_fail_out" ||
+  fail "a failing lpadmin -d reports default-printer failure" "$lpadmin_d_fail_out"
+grep -Fq "is ready to print." <<<"$lpadmin_d_fail_out" &&
+  fail "a failing lpadmin -d does not claim the printer is ready" "$lpadmin_d_fail_out"
+grep -Fq "CUPS refused the queue" <<<"$lpadmin_d_fail_out" &&
+  fail "a failing lpadmin -d does not misreport queue refusal" "$lpadmin_d_fail_out"
+pass "a failing lpadmin -d reports the failure and opens Print Settings"

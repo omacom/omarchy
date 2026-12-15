@@ -194,13 +194,85 @@ pacman_has() {
 }
 
 urldecode() {
-  local s=${1//+/ }
-  s=${s//\\/\\\\}
+  local s=${1//\\/\\\\}
   printf '%b' "${s//%/\\x}"
 }
 
+normalize_cups_text() {
+  local LC_ALL=C
+  local s=${1,,}
+  s=$(tr -s '[:space:]' ' ' <<<"$s")
+  s=${s# }
+  s=${s% }
+  printf '%s' "$s"
+}
+
+normalize_cups_make() {
+  local LC_ALL=C
+  local make
+  make=$(normalize_cups_text "$1")
+  case $make in
+  "hewlett-packard" | "hewlett packard") make="hp" ;;
+  esac
+  printf '%s' "$make"
+}
+
+normalize_cups_model() {
+  local LC_ALL=C
+  local raw_make norm_make model
+  raw_make=$(normalize_cups_text "$1")
+  norm_make=$(normalize_cups_make "$1")
+  model=$(normalize_cups_text "$2")
+  if [[ -n $raw_make && $model == "$raw_make "* ]]; then
+    model=${model#"$raw_make "}
+  elif [[ -n $norm_make && $model == "$norm_make "* ]]; then
+    model=${model#"$norm_make "}
+  fi
+  model=${model# }
+  printf '%s' "$model"
+}
+
+cups_make_model_matches() {
+  local uri_make=$1 uri_model=$2 dev_make=$3 dev_model=$4
+  local n_umake n_umodel n_dmake n_dmodel
+  [[ -n $dev_make && -n $dev_model ]] || return 1
+  n_umake=$(normalize_cups_make "$uri_make")
+  n_dmake=$(normalize_cups_make "$dev_make")
+  [[ -n $n_umake && $n_umake == "$n_dmake" ]] || return 1
+  n_umodel=$(normalize_cups_model "$uri_make" "$uri_model")
+  n_dmodel=$(normalize_cups_model "$dev_make" "$dev_model")
+  [[ -n $n_umodel && $n_umodel == "$n_dmodel" ]]
+}
+
+read_ieee1284_make_model() {
+  local dev=$1 file raw part key val mfg="" mdl=""
+  local parts=()
+  for file in "$dev/ieee1284_id" "$dev"/*/ieee1284_id; do
+    [[ -r $file ]] || continue
+    raw=$(tr -d '\0\r\n' <"$file")
+    [[ -n $raw ]] || continue
+    local LC_ALL=C
+    IFS=';' read -ra parts <<<"$raw"
+    for part in "${parts[@]}"; do
+      [[ $part == *:* ]] || continue
+      key=${part%%:*}
+      val=${part#*:}
+      key=$(normalize_cups_text "$key")
+      case $key in
+      mfg | manufacturer) [[ -z $mfg ]] && mfg=$val ;;
+      mdl | model) [[ -z $mdl ]] && mdl=$val ;;
+      esac
+    done
+    if [[ -n $mfg && -n $mdl ]]; then
+      printf '%s\t%s\n' "$mfg" "$mdl"
+      return 0
+    fi
+  done
+  return 1
+}
+
 check_passes() {
-  local check=$1 serial=$2 manufacturer=${3:-} product_name=${4:-}
+  local check=$1 serial=$2 manufacturer=${3:-} product_name=${4:-} ieee_make=${5:-} ieee_model=${6:-}
   case $check in
   cups-queue)
     # The CUPS usb backend writes the device's serial into the queue URI.
@@ -215,11 +287,11 @@ check_passes() {
       done <<<"$queues"
       return 1
     else
-      # Without a serial, match the usb://<make>/<model> URI to this printer.
-      [[ -n $manufacturer && -n $product_name ]] || return 1
+      # Without a serial, match the usb://<make>/<model> URI to this printer
+      # using IEEE 1284 MFG/MDL (when present) and CUPS make/model normalization.
+      [[ (-n $ieee_make && -n $ieee_model) || (-n $manufacturer && -n $product_name) ]] || return 1
       local LC_ALL=C
       local uri make model
-      local want_make=${manufacturer,,} want_model=${product_name,,}
       while IFS= read -r line; do
         [[ $line == *"usb://"* ]] || continue
         uri=${line#*"usb://"}
@@ -227,7 +299,12 @@ check_passes() {
         [[ $uri == */* ]] || continue
         make=$(urldecode "${uri%%/*}")
         model=$(urldecode "${uri#*/}")
-        [[ ${make,,} == "$want_make" && ${model,,} == "$want_model" ]] && return 0
+        if [[ -n $ieee_make && -n $ieee_model ]] && cups_make_model_matches "$make" "$model" "$ieee_make" "$ieee_model"; then
+          return 0
+        fi
+        if [[ -n $manufacturer && -n $product_name ]] && cups_make_model_matches "$make" "$model" "$manufacturer" "$product_name"; then
+          return 0
+        fi
       done <<<"$queues"
       return 1
     fi
@@ -244,7 +321,8 @@ check_passes() {
 # A guide is satisfied once one of its options is fully installed and every
 # check passes. Options are what the user picks between, so any of them counts.
 guide_ready() {
-  local guide=$1 serial=$2 manufacturer=${3:-} product_name=${4:-} packages check installed=0 installable=0
+  local guide=$1 serial=$2 manufacturer=${3:-} product_name=${4:-} ieee_make=${5:-} ieee_model=${6:-}
+  local packages check installed=0 installable=0
 
   while IFS= read -r packages; do
     [[ -n $packages ]] || continue
@@ -259,7 +337,7 @@ guide_ready() {
 
   while IFS= read -r check; do
     [[ -n $check ]] || continue
-    check_passes "$check" "$serial" "$manufacturer" "$product_name" || return 1
+    check_passes "$check" "$serial" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model" || return 1
     # A queue matching this printer (by serial, or make/model when serial-less)
     # also covers vendor-installed drivers.
     if [[ $check == "cups-queue" ]]; then installed=1; fi
@@ -273,7 +351,8 @@ guide_ready() {
 }
 
 describe() {
-  local dev=$1 vendor product serial manufacturer product_name name roles=() guides=() role guide ipp=0 ready=true
+  local dev=$1 vendor product serial manufacturer product_name ieee_pair="" ieee_make="" ieee_model=""
+  local name roles=() guides=() role guide ipp=0 ready=true
   vendor=$(read_attr "$dev/idVendor")
   product=$(read_attr "$dev/idProduct")
   [[ $vendor =~ ^[0-9a-f]{4}$ && $product =~ ^[0-9a-f]{4}$ ]] || return 0
@@ -297,10 +376,14 @@ describe() {
   serial=$(read_attr "$dev/serial")
   manufacturer=$(read_attr "$dev/manufacturer")
   product_name=$(read_attr "$dev/product")
+  if ieee_pair=$(read_ieee1284_make_model "$dev"); then
+    ieee_make=${ieee_pair%%$'\t'*}
+    ieee_model=${ieee_pair#*$'\t'}
+  fi
   for role in "${roles[@]}"; do
     guide=$(guide_for "$role" "$vendor" "$product" "$ipp") || continue
     guides+=("$guide")
-    guide_ready "$guide" "$serial" "$manufacturer" "$product_name" || ready=false
+    guide_ready "$guide" "$serial" "$manufacturer" "$product_name" "$ieee_make" "$ieee_model" || ready=false
   done
 
   ((${#guides[@]})) || return 0

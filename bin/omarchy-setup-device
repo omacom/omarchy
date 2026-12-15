@@ -111,14 +111,101 @@ print_guide() {
 }
 
 urldecode() {
-  local s=${1//+/ }
-  s=${s//\\/\\\\}
+  local s=${1//\\/\\\\}
   printf '%b' "${s//%/\\x}"
+}
+
+normalize_cups_text() {
+  local LC_ALL=C
+  local s=${1,,}
+  s=$(tr -s '[:space:]' ' ' <<<"$s")
+  s=${s# }
+  s=${s% }
+  printf '%s' "$s"
+}
+
+normalize_cups_make() {
+  local LC_ALL=C
+  local make
+  make=$(normalize_cups_text "$1")
+  case $make in
+  "hewlett-packard" | "hewlett packard") make="hp" ;;
+  esac
+  printf '%s' "$make"
+}
+
+normalize_cups_model() {
+  local LC_ALL=C
+  local raw_make norm_make model
+  raw_make=$(normalize_cups_text "$1")
+  norm_make=$(normalize_cups_make "$1")
+  model=$(normalize_cups_text "$2")
+  if [[ -n $raw_make && $model == "$raw_make "* ]]; then
+    model=${model#"$raw_make "}
+  elif [[ -n $norm_make && $model == "$norm_make "* ]]; then
+    model=${model#"$norm_make "}
+  fi
+  model=${model# }
+  printf '%s' "$model"
+}
+
+cups_make_model_matches() {
+  local uri_make=$1 uri_model=$2 dev_make=$3 dev_model=$4
+  local n_umake n_umodel n_dmake n_dmodel
+  [[ -n $dev_make && -n $dev_model ]] || return 1
+  n_umake=$(normalize_cups_make "$uri_make")
+  n_dmake=$(normalize_cups_make "$dev_make")
+  [[ -n $n_umake && $n_umake == "$n_dmake" ]] || return 1
+  n_umodel=$(normalize_cups_model "$uri_make" "$uri_model")
+  n_dmodel=$(normalize_cups_model "$dev_make" "$dev_model")
+  [[ -n $n_umodel && $n_umodel == "$n_dmodel" ]]
+}
+
+read_ieee1284_make_model() {
+  local dev=$1 file raw part key val mfg="" mdl=""
+  local parts=()
+  for file in "$dev/ieee1284_id" "$dev"/*/ieee1284_id; do
+    [[ -r $file ]] || continue
+    raw=$(tr -d '\0\r\n' <"$file")
+    [[ -n $raw ]] || continue
+    local LC_ALL=C
+    IFS=';' read -ra parts <<<"$raw"
+    for part in "${parts[@]}"; do
+      [[ $part == *:* ]] || continue
+      key=${part%%:*}
+      val=${part#*:}
+      key=$(normalize_cups_text "$key")
+      case $key in
+      mfg | manufacturer) [[ -z $mfg ]] && mfg=$val ;;
+      mdl | model) [[ -z $mdl ]] && mdl=$val ;;
+      esac
+    done
+    if [[ -n $mfg && -n $mdl ]]; then
+      printf '%s\t%s\n' "$mfg" "$mdl"
+      return 0
+    fi
+  done
+  return 1
+}
+
+count_same_usb_key() {
+  local want_key=$1 usb_root=${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}
+  local dev v p s count=0
+  for dev in "$usb_root"/*; do
+    [[ ${dev##*/} == *:* ]] && continue
+    [[ -r $dev/idVendor && -r $dev/idProduct ]] || continue
+    v=$(<"$dev/idVendor")
+    p=$(<"$dev/idProduct")
+    s=""
+    [[ -r $dev/serial ]] && s=$(<"$dev/serial")
+    [[ "$v:$p${s:+:$s}" == "$want_key" ]] && ((count++))
+  done
+  printf '%d\n' "$count"
 }
 
 uri_matches_printer() {
   local LC_ALL=C
-  local uri=$1 serial=$2 manufacturer=$3 product_name=$4 name=$5
+  local uri=$1 serial=$2 manufacturer=$3 product_name=$4 name=$5 ieee_make=${6:-} ieee_model=${7:-}
   local rest uri_body uri_make uri_model uri_name
   [[ $uri == "usb://"* && $uri == *"serial=$serial"* ]] || return 1
   rest=${uri#*"serial=$serial"}
@@ -128,11 +215,14 @@ uri_matches_printer() {
   [[ $uri_body == */* ]] || return 1
   uri_make=$(urldecode "${uri_body%%/*}")
   uri_model=$(urldecode "${uri_body#*/}")
+  if [[ -n $ieee_make && -n $ieee_model ]] && cups_make_model_matches "$uri_make" "$uri_model" "$ieee_make" "$ieee_model"; then
+    return 0
+  fi
   if [[ -n $manufacturer && -n $product_name ]]; then
-    [[ ${uri_make,,} == "${manufacturer,,}" && ${uri_model,,} == "${product_name,,}" ]]
+    cups_make_model_matches "$uri_make" "$uri_model" "$manufacturer" "$product_name"
   else
-    uri_name=$(tr -s ' ' <<<"${uri_make,,} ${uri_model,,}" | sed 's/^ //; s/ $//')
-    [[ $uri_name == "${name,,}" ]]
+    uri_name=$(normalize_cups_text "$(normalize_cups_make "$uri_make") $(normalize_cups_model "$uri_make" "$uri_model")")
+    [[ $uri_name == "$(normalize_cups_text "$name")" ]]
   fi
 }
 
@@ -146,15 +236,21 @@ escape_ere() {
 # Settings, where the user picks, whenever the match is not certain.
 # add_printer_queue <device-json> [<chosen-package>...]
 add_printer_queue() {
-  local device=$1 serial name path manufacturer="" product_name="" model escaped_model uri="" ppd="" line pkg
+  local device=$1 key serial name path manufacturer="" product_name="" ieee_make="" ieee_model="" ieee_pair=""
+  local model escaped_model uri="" ppd="" line pkg same_key_count=1
   local matched_uris=() drivers=() preferred=() others=() labels=() choice i
   shift
+  key=$(jq -r .key <<<"$device")
   serial=$(jq -r '.key | split(":")[2:] | join(":")' <<<"$device")
   name=$(jq -r .name <<<"$device")
   path=$(jq -r .path <<<"$device")
   if [[ -n $path ]]; then
     [[ -r $path/manufacturer ]] && manufacturer=$(tr -d '\0\r\n' <"$path/manufacturer" | sed 's/^ *//; s/ *$//')
     [[ -r $path/product ]] && product_name=$(tr -d '\0\r\n' <"$path/product" | sed 's/^ *//; s/ *$//')
+    if ieee_pair=$(read_ieee1284_make_model "$path"); then
+      ieee_make=${ieee_pair%%$'\t'*}
+      ieee_model=${ieee_pair#*$'\t'}
+    fi
   fi
   # The model is the first word with a digit after the maker's name: "EPSON
   # L380 Series" -> L380, "HP LaserJet MFP M28w" -> M28w. A name without one
@@ -162,15 +258,18 @@ add_printer_queue() {
   model=$(awk '{for (i = 2; i <= NF; i++) if ($i ~ /[0-9]/) { print $i; exit }}' <<<"$name")
 
   if [[ -n $serial ]]; then
-    # Match both the whole serial and usb://<make>/<model>, and only auto-pick
-    # when a single USB URI matches (guarding against placeholder serials).
-    while read -r _ line; do
-      if uri_matches_printer "$line" "$serial" "$manufacturer" "$product_name" "$name"; then
-        matched_uris+=("$line")
+    # Fall back to Print Settings if multiple connected printers share the same
+    # vendor:product:serial (placeholder serials) or if multiple USB URIs match.
+    same_key_count=$(count_same_usb_key "$key")
+    if ((same_key_count <= 1)); then
+      while read -r _ line; do
+        if uri_matches_printer "$line" "$serial" "$manufacturer" "$product_name" "$name" "$ieee_make" "$ieee_model"; then
+          matched_uris+=("$line")
+        fi
+      done < <(sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpinfo --include-schemes usb -v 2>/dev/null)
+      if ((${#matched_uris[@]} == 1)); then
+        uri=${matched_uris[0]}
       fi
-    done < <(sudo env -u CUPS_SERVER LC_ALL=C LANGUAGE=C LC_MESSAGES=C lpinfo --include-schemes usb -v 2>/dev/null)
-    if ((${#matched_uris[@]} == 1)); then
-      uri=${matched_uris[0]}
     fi
   fi
 
@@ -258,8 +357,15 @@ add_printer_queue() {
       echo "Adding $name as $queue with $ppd"
       if lpadmin -p "$queue" -E -v "$uri" -m "$ppd"; then
         # The first printer becomes the default, as it would on any other system.
-        if ! lpstat -d 2>/dev/null | grep -q ":"; then
-          lpadmin -d "$queue"
+        default_status=0
+        default_out=$(lpstat -d 2>&1) || default_status=$?
+        if ((default_status == 0)) && grep -qi "no system default destination" <<<"$default_out"; then
+          if ! lpadmin -d "$queue"; then
+            echo "$name was added as $queue, but could not be set as the default printer."
+            exit 14
+          fi
+        elif ((default_status != 0)); then
+          echo "$name was added as $queue, but could not check the system default printer."
         fi
         echo "$name is ready to print."
       else
@@ -278,6 +384,10 @@ add_printer_queue() {
     open_app system-config-printer
     ;;
   12)
+    open_app system-config-printer
+    ;;
+  14)
+    echo "Opening Print Settings to finish."
     open_app system-config-printer
     ;;
   *)
