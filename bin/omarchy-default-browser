@@ -34,7 +34,7 @@ brave-origin) browser="brave-origin"; command="brave-origin"; desktop_id="brave-
 edge) browser="edge"; command="microsoft-edge-stable"; desktop_id="microsoft-edge.desktop"; name="Edge"; glyph=󰇩 ;;
 firefox) browser="firefox"; command="firefox"; desktop_id="firefox.desktop"; name="Firefox"; glyph=󰈹 ;;
 zen) browser="zen"; command="zen-browser"; desktop_id="zen.desktop"; name="Zen"; glyph=󰖟 ;;
-ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladybird.desktop"; name="Ladybird"; glyph=󰠭 ;;
+ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladybird.desktop"; name="Ladybird"; glyph= ;;
 *)
   echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
   exit 1

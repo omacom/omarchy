@@ -1,0 +1,59 @@
+#!/bin/bash
+
+# omarchy:summary=Offer to switch to the network's local time
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Ask the kernel where internet traffic goes, without sending a packet.
+# An exit node routes over tailscale0, ordinary mesh traffic leaves the
+# internet routes alone. Skip tunnels and ambiguous dual-stack routes.
+connection() {
+  local address route device="" info
+  for address in 1.1.1.1 2606:4700:4700::1111; do
+    route=$(ip route get "$address" 2>/dev/null) || continue
+    [[ $route =~ [[:space:]]dev[[:space:]]+([^[:space:]]+) ]] || return 1
+    [[ -z $device || $device == "${BASH_REMATCH[1]}" ]] || return 1
+    device=${BASH_REMATCH[1]}
+  done
+  [[ -n $device ]] || return 1
+  info=$(nmcli -g GENERAL.TYPE,GENERAL.CON-UUID device show "$device" 2>/dev/null) || return 1
+  [[ $info =~ ^(wifi|ethernet)$'\n'([0-9a-f-]{36})$ ]] || return 1
+  echo "${BASH_REMATCH[2]}"
+}
+
+network=$(connection) || exit 0
+current=$(timedatectl show -p Timezone --value)
+stamp="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-timezone-$network"
+if [[ ${1:-} == "switch" ]]; then
+  # The notification may have outlived its network or a manual clock change.
+  [[ $network == "$2" && $current == "$3" ]] || exit 0
+  [[ -f $stamp && $(<"$stamp") == "$current $4" ]] || exit 0
+  if sudo -n timedatectl set-timezone "$4"; then
+    rm -f "$stamp"
+    omarchy-shell -q omarchy.clock refresh
+    omarchy-notification-send "$(omarchy-i18n timezone.changed "$4")"
+  else
+    omarchy-notification-send -u normal "$(omarchy-i18n timezone.failed "$4")"
+  fi
+else
+  zone=$(curl -fsS --max-time 5 https://geo.omarchy.org/ 2>/dev/null | jq -er '.timezone | strings' 2>/dev/null) || exit 0
+  [[ $zone != "$current" && $zone != *$'\n'* ]] || exit 0
+  zones=$(timedatectl list-timezones)
+  [[ $'\n'$zones$'\n' == *$'\n'"$zone"$'\n'* ]] || exit 0
+
+  now=$(date +%s)
+  here=$(TZ="$current" date -d "@$now" +%H:%M)
+  there=$(TZ="$zone" date -d "@$now" +%H:%M)
+  [[ $here != "$there" && $(connection) == "$network" ]] || exit 0
+
+  # A dismissal or timeout should not nag on every wake or reconnect.
+  [[ ! -f $stamp || $(<"$stamp") != "$current $zone" ]] || exit 0
+
+  city=${zone##*/}
+  omarchy-notification-send -g '󰴞' -t 30000 --transient \
+    "$(omarchy-i18n timezone.suggest "${city//_/ }")" "$(omarchy-i18n timezone.preview "$here" "$there")" \
+    --action "$(omarchy-i18n timezone.switch)" omarchy-network-suggest-timezone switch \
+    --action "$(omarchy-i18n timezone.keep)" true --with "$network" "$current" "$zone"
+  echo "$current $zone" >"$stamp"
+fi

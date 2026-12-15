@@ -124,8 +124,9 @@ default_if_unset() {
   fi
 }
 
-# A first sign-in announces the agent as ready, and an added account that it's
-# ready for more; clicking either starts one. Any other says which account it was.
+# A first sign-in announces the agent as ready, an added account that it's
+# ready for more, and signing in again that it's ready again; clicking one
+# starts the agent. An added account that sessions couldn't switch to says so.
 # Each stays up until it's clicked or closed: the sign-in finishes in the
 # browser, where a toast that leaves on its own goes unseen.
 finish() {
@@ -133,6 +134,12 @@ finish() {
   # however it was signed in to.
   omarchy-shell omarchy.agents showAgent "$provider" true >/dev/null 2>&1
   install_launcher
+  # A Claude subscription brings the Claude browser extension with it. The
+  # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
+  # and does nothing once the extension is seeded.
+  if [[ $provider == "claude" ]]; then
+    interruptible omarchy-install-chromium-claude </dev/null >/dev/null 2>&1 || true
+  fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
     if [[ ${2:-} == "ready" ]]; then
@@ -143,8 +150,18 @@ finish() {
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyForMore "$ready_name")" "$(omarchy-i18n agents.readyForMoreBody "$3")" \
         --exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness"
+    elif [[ ${2:-} == "again" ]]; then
+      # A click starts the agent only when sessions use the renewed account;
+      # otherwise it would start on another one.
+      start=()
+      if [[ $3 == "1" ]]; then
+        start=(--exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness")
+      fi
+      omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
+        "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" "${start[@]}"
     else
-      omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" "$1"
+      omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
+        "$(omarchy-i18n agents.addedNotSelectedTitle "$3")" "$(omarchy-i18n agents.addedNotSelectedBody)"
     fi
   else
     echo
@@ -172,7 +189,7 @@ announce_added() {
     fi
   else
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
-    finish "$(omarchy-i18n agents.addedNotSelected "$added")"
+    finish "$(omarchy-i18n agents.addedNotSelected "$added")" unswitched "$(jq -r .label <<<"$newest")"
   fi
 }
 
@@ -451,7 +468,7 @@ if [[ -n $reauth ]]; then
   fi
 
   omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
-  finish "$(omarchy-i18n agents.signedInAgain "$name")"
+  finish "$(omarchy-i18n agents.signedInAgain "$name")" again "$(cut -f3 <<<"$found")"
   exit 0
 fi
 
