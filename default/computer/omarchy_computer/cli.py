@@ -45,7 +45,31 @@ def _stdin_or(text: str) -> str:
 
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
-IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
+IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "sequence", "launch")
+
+
+def _sequence(text: str):
+  try:
+    steps = json.loads(text)
+  except ValueError:
+    raise Usage("Give the sequence as a JSON array of commands") from None
+  if not isinstance(steps, list) or not 1 <= len(steps) <= 24:
+    raise Usage("Give one to 24 steps, each an array starting with press, type or key")
+  parsed = []
+  for index, step in enumerate(steps, 1):
+    if (not isinstance(step, list) or not step or any(not isinstance(word, str) for word in step)
+        or step[0] not in ("press", "type", "key") or "--help" in step or "-h" in step):
+      raise Usage(f"Step {index} needs a press, type or key command with its arguments")
+    verb, *words = step
+    args = _parser(verb).parse_args(words)
+    if args.foreground or args.window is not None or args.json or args.no_changes or getattr(args, "text", None) == "-":
+      raise Usage(f"Step {index}: pass the window and mode to sequence, and give text directly")
+    if verb == "key":
+      from . import keyboard
+      for combo in args.combos:
+        keyboard.parse_combo(combo)
+    parsed.append((verb, words, args))
+  return parsed
 
 
 def _parser(verb: str) -> Parser:
@@ -99,6 +123,9 @@ def _parser(verb: str) -> Parser:
   elif verb == "key":
     p.add_argument("combos", nargs="+", help="combos such as ctrl+l, shift+Tab, Return, F5")
     p.add_argument("--window", help=window_help)
+  elif verb == "sequence":
+    p.add_argument("steps", type=_sequence, help='JSON steps, for example [["type","hello"],["key","Return"]]')
+    p.add_argument("--window", help=window_help)
   elif verb == "launch":
     p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
   elif verb in ("show", "hide"):
@@ -115,7 +142,7 @@ def _parser(verb: str) -> Parser:
   if verb in IN_FOREGROUND:
     p.add_argument("--foreground", action="store_true",
                    help="drive the person's screen, their windows, keyboard and pointer, instead of your own desktop")
-  if verb in ("press", "key", "type"):
+  if verb in ("press", "key", "type", "sequence"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
   return p
@@ -147,7 +174,7 @@ def _run(verb: str, a):
     from . import keyboard
     for combo in a.combos:
       keyboard.parse_combo(combo)  # a bad combo is a usage error before anything is asked of the desktop
-  report = verb in ("press", "key", "type") and not a.json and not a.no_changes
+  report = verb in ("press", "key", "type", "sequence") and not a.json and not a.no_changes
   shown = hypr.windows() if report else []
   focused_before = next((w for w in shown if w["focused"]), None)
   before = {w["address"] for w in shown}
@@ -178,6 +205,21 @@ def _act(verb: str, a):
   if verb == "screenshot":
     from . import capture
     return capture.screenshot(a.window, a.monitor, a.region, a.scale, a.out, a.jpeg)
+  if verb == "sequence":
+    window = hypr.find(a.window)
+    hypr.may_act(window)
+    actions = []
+    for index, (name, _, step) in enumerate(a.steps, 1):
+      step.window = window["address"]
+      try:
+        if hypr.find(step.window)["pid"] != window["pid"]:
+          raise ComputerError("The sequence window was replaced")
+        action = _act(name, step)
+      except ComputerError as error:
+        raise type(error)(f"Step {index} stopped the sequence after {len(actions)} completed: {error}", **error.details) from None
+      action.pop("_acted_on", None)
+      actions.append({"verb": name, "result": action})
+    return {"steps": actions, "_acted_on": window}
   if verb in ("controls", "press", "read"):
     from . import a11y
     if verb == "controls":

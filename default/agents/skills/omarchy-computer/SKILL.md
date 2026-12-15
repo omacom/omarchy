@@ -82,6 +82,8 @@ omarchy agent computer drag 200 300 700 300
 
 On your desktop, `type` and `key` go to its focused window, and `--window` focuses one there first. With `--foreground`, they go through a Unicode-capable virtual keyboard to the focused window, and `--window` focuses that window first. Use `key` for Tab or Return, and `press --text` to fill a multiline field. The pointer verbs move your desktop's own pointer, and with `--foreground` the person's. Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. `key` with `--foreground` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
 
+Use `omarchy agent computer sequence '[["press","Search"],["type","Juniper"],["key","Return"]]' --window <query>` when you already know several actions in one window. It stops on the first error and reports how many steps finished. It reports changed controls after the last step. If the next action depends on what a dialog says, wait for that dialog before giving its command.
+
 ## Rules
 
 - **Ask before anything that cannot be taken back** — sending a message, deleting, buying, submitting a form, closing unsaved work — unless the person named that exact action.
