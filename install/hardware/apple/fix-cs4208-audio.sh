@@ -6,7 +6,7 @@
 # https://github.com/leifliddy/macbook12-audio-driver
 # https://github.com/basecamp/omarchy/issues/2101
 
-product_name="${OMARCHY_MACBOOK12_AUDIO_MODEL:-$(cat /sys/class/dmi/id/product_name 2>/dev/null)}"
+product_name="${OMARCHY_MACBOOK12_AUDIO_MODEL:-$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)}"
 if [[ $product_name == "MacBook9,1" || $product_name == "MacBook10,1" ]]; then
   echo "Detected 12-inch MacBook with CS4208 audio"
 

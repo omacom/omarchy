@@ -6,7 +6,7 @@ echo "Install the CS4208 speaker driver on 12-inch MacBooks"
 # enabled. Skip machines that already have the packaged module or the same
 # DKMS driver installed by hand.
 
-product_name="${OMARCHY_MACBOOK12_AUDIO_MODEL:-$(cat /sys/class/dmi/id/product_name 2>/dev/null)}"
+product_name="${OMARCHY_MACBOOK12_AUDIO_MODEL:-$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)}"
 if [[ $product_name != "MacBook9,1" && $product_name != "MacBook10,1" ]]; then
   exit 0
 fi
