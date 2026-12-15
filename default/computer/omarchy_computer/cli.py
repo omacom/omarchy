@@ -256,13 +256,21 @@ def _act(verb: str, a):
     from . import pointer, workspace
     if verb == "click-at":
       from . import capture
-      a.x, a.y, _ = capture.screenshot_point(a.shot, a.x, a.y)
+      a.x, a.y, photographed = capture.screenshot_point(a.shot, a.x, a.y)
     allowed = None
     if not hypr.FOREGROUND:
       # Every point a drag passes, since what it carries is offered to each window under it.
       _lent([(a.x1, a.y1), *pointer.path(a.x1, a.y1, a.x2, a.y2, a.steps)] if verb == "drag" else [(a.x, a.y)])
       allowed = lambda: workspace.shown_on() is not None
-    if verb in ("click", "click-at"):
+    if verb == "click-at":
+      def guard():
+        if allowed is not None and not allowed():
+          raise ComputerError("The screen is no longer lent")
+        capture.guard_screenshot_point(photographed, a.x, a.y)
+
+      guard()
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard)
+    if verb == "click":
       return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
     if verb == "move":
       return pointer.move(a.x, a.y)

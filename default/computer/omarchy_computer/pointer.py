@@ -83,7 +83,7 @@ def move(x: float, y: float) -> dict:
   return {"moved": {"x": x, "y": y}}
 
 
-def click(x: float, y: float, button: str = "left", count: int = 1) -> dict:
+def click(x: float, y: float, button: str = "left", count: int = 1, guard=None) -> dict:
   code = _button(button)
   pointer, layout = _session()
   try:
@@ -92,6 +92,8 @@ def click(x: float, y: float, button: str = "left", count: int = 1) -> dict:
     for i in range(count):
       if i:
         time.sleep(0.06)
+      if guard is not None:
+        guard()
       pointer.button(code, True)
       try:
         time.sleep(0.02)
