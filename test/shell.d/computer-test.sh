@@ -147,7 +147,6 @@ class CacheApp(App):
   def __init__(self, toolkit): super().__init__(shown("Main")); self.toolkit, self.masked = toolkit, False
   def get_toolkit_name(self): return self.toolkit
   def set_cache_mask(self, mask): self.masked = True
-  def get_extents(self, kind): return None
 real_app_for, real_enabled, real_clients = a11y._app_for, a11y.ensure_enabled, hypr.clients
 a11y.ensure_enabled, hypr.clients = lambda: False, lambda: []
 for toolkit, masked in (("Chromium", False), ("Qt", True), ("gtk", True)):
