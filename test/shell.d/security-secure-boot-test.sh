@@ -1170,3 +1170,40 @@ rc=0; OMARCHY_PRESENTATION=1 run_case redraw-disable FAKE_SUDO_CACHED=1 FAKE_STA
 grep -qx "omarchy-show-logo" "$test_dir/redraw-disable.calls" ||
   fail "presentation mode redraws logo before Turn off Secure Boot in UEFI first" "$(cat "$test_dir/redraw-disable.calls")"
 pass "Presentation mode redraws header after sudo and before disable instructions"
+
+# 18. MSI boards get the Maximum Security preset hint on pre-activation prompts and stay silent once active
+root="$test_dir/msi-enrolled-off/root"
+mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+echo "Micro-Star International Co., Ltd." >"$root/sys/class/dmi/id/board_vendor"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case msi-enrolled-off FAKE_STATUS_MODE=sb-off FAKE_CHOOSE=Done)
+grep -q "Maximum Security" <<<"$out" || fail "MSI enrolled-off screen shows Maximum Security hint"
+
+root="$test_dir/msi-setup-enable/root"
+mkdir -p "$root/sys/class/dmi/id"
+echo "MSI" >"$root/sys/class/dmi/id/sys_vendor"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 1
+out=$(run_case msi-setup-enable FAKE_CONFIRM_ANSWERS=yes,no)
+grep -q "Maximum Security" <<<"$out" || fail "MSI post-enroll screen shows Maximum Security hint"
+
+root="$test_dir/msi-active/root"
+mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+echo "Micro-Star International Co., Ltd." >"$root/sys/class/dmi/id/board_vendor"
+write_efivar "$root" SecureBoot 1
+write_efivar "$root" SetupMode 0
+out=$(run_case msi-active FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
+! grep -q "Maximum Security" <<<"$out" || fail "MSI active status screen stays free of setup preset hint"
+
+root="$test_dir/non-msi-enrolled-off/root"
+mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
+echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+echo "IMSI Corp." >"$root/sys/class/dmi/id/sys_vendor"
+write_efivar "$root" SecureBoot 0
+write_efivar "$root" SetupMode 0
+out=$(run_case non-msi-enrolled-off FAKE_STATUS_MODE=sb-off FAKE_CHOOSE=Done)
+! grep -q "Maximum Security" <<<"$out" || fail "non-MSI vendor containing substring msi must not show MSI hint"
+pass "MSI Maximum Security preset hint appears only on pre-activation MSI prompts"

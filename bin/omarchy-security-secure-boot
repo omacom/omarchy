@@ -44,6 +44,24 @@ is_asus() {
   return 1
 }
 
+is_msi() {
+  local f v
+  for f in sys_vendor board_vendor; do
+    [[ -r $DMI_DIR/$f ]] || continue
+    v=$(<"$DMI_DIR/$f")
+    case "${v,,}" in
+      *micro-star*|msi|"msi "*|"msi-"*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+print_msi_preset_note() {
+  if is_msi; then
+    echo "On MSI boards, set Secure Boot Preset to Maximum Security (or Image Execution Policy to Deny Execute), if shown."
+  fi
+}
+
 vendor_bios_guidance() {
   local f v
   for f in sys_vendor board_vendor; do
@@ -293,6 +311,7 @@ handle_configured() {
     if is_asus; then
       echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
     fi
+    print_msi_preset_note
     echo ""
     if confirm "Reboot now?"; then
       restart_and_resume reboot
@@ -304,6 +323,7 @@ handle_configured() {
       echo "On ASUS boards, set OS Type to Windows UEFI Mode."
     else
       echo "Open UEFI settings and set Secure Boot to Enabled."
+      print_msi_preset_note
     fi
     echo ""
     print_status "$status_out"
@@ -608,6 +628,7 @@ handle_setup() {
       echo "On ASUS boards, if Secure Boot stays off after reboot, set OS Type to Windows UEFI Mode."
     fi
   fi
+  print_msi_preset_note
   if (( win )); then
     echo "To re-enable BitLocker, boot Windows directly and run: manage-bde -protectors -enable C:"
   fi
