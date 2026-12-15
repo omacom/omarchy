@@ -1,5 +1,5 @@
 [Unit]
-Description=Hold the ASUS Zenbook A16 NVMe link at PCIe Gen3
+Description=Apply ASUS Zenbook A16 NVMe tuning (scheduler none, 128 KiB requests) for native Gen5 link operation
 DefaultDependencies=no
 After=systemd-remount-fs.service
 Before=sysinit.target
@@ -8,9 +8,15 @@ ConditionPathExists=/sys/bus/pci/devices/0005:00:00.0/0005:01:00.0/nvme
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# Target Link Speed 8 GT/s in the root port's Link Control 2, then Retrain Link.
-ExecStart=/usr/bin/setpci -s 0005:00:00.0 CAP_EXP+0x30.w=0003:000f
-ExecStart=/usr/bin/setpci -s 0005:00:00.0 CAP_EXP+0x10.w=0020:0020
+# Unit name retained from the former Gen3 link cap (#22132) so migration
+# 1796591343, which starts this unit by name, keeps working. The cap itself
+# is gone: isolation in #23193 traced the Gen5 AER bursts and hangs to lazy
+# DMA-FQ TLB invalidation and to 512 KiB requests under kyber, not to Gen5.
+# With strict invalidation (install/hardware/qualcomm/kernel-params.sh)
+# and 128 KiB requests under scheduler "none", full kernel compiles run
+# AER-clean at native Gen5. Scheduler "none" also measured ~10% faster
+# than kyber for sequential reads on this drive.
+ExecStart=/bin/sh -c 'echo none > /sys/block/nvme0n1/queue/scheduler; echo 128 > /sys/block/nvme0n1/queue/max_sectors_kb'
 
 [Install]
 WantedBy=sysinit.target
