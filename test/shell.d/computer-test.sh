@@ -885,7 +885,9 @@ assert workspace.borrow("draw the chart", 60) == {"borrowed": True, "reason": "d
 assert "Lend" in asked_cmds[0] and "show" in asked_cmds[0], asked_cmds
 assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Agent needs your screen"], asked_cmds  # not left over the window
 states = iter([False] * 1000)
+asked_cmds.clear()
 assert workspace.borrow("draw the chart", 5)["borrowed"] is False
+assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Agent needs your screen"], asked_cmds  # no Lend left to press
 asked_cmds.clear()
 states = iter([True])
 assert workspace.borrow("draw the chart", 5)["borrowed"] is True and asked_cmds == [], asked_cmds  # already up: lent
