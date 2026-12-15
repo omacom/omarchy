@@ -131,12 +131,39 @@ if (( ${#other_battery_infos[@]} > 0 )); then
   battery_lines+=("$(battery_line "$native_path" "$percentage" "$state" "$power_rate_raw")")
   states=" $state "
 
+  # The first battery's own reading, for the time to full, and what it takes to
+  # stand in for a charge no battery reported: a battery that leaves its energy
+  # out has an unknown charge, not an empty one.
+  first_energy=$energy
+  first_full=$energy_full
+  energy_known=true
+  [[ -n $energy ]] || energy_known=false
+  percentage_sum=$percentage
+  percentage_weighted=$(awk -v percentage="$percentage" -v full="${energy_full:-0}" 'BEGIN { print percentage * full }')
+  others_charge_room=0
+
   for other_info in "${other_battery_infos[@]}"; do
     other_path=$(awk '/native-path/ { print $2; exit }' <<<"$other_info")
     other_state=$(awk '/state/ { print $2; exit }' <<<"$other_info")
     other_rate=$(live_rate "$power_supply_path/$other_path") || other_rate=$(awk '/energy-rate/ { print $2; exit }' <<<"$other_info")
-    battery_lines+=("$(battery_line "$other_path" "$(awk '/percentage/ { print int($2); exit }' <<<"$other_info")" "$other_state" "$other_rate")")
+    other_percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$other_info")
+    other_energy=$(awk '/^ *energy:/ { print $2; exit }' <<<"$other_info")
+    other_full=$(awk '/energy-full:/ { print $2; exit }' <<<"$other_info")
+    battery_lines+=("$(battery_line "$other_path" "$other_percentage" "$other_state" "$other_rate")")
     states+="$other_state "
+
+    [[ -n $other_energy ]] || energy_known=false
+    percentage_sum=$(( percentage_sum + ${other_percentage:-0} ))
+    percentage_weighted=$(awk -v sum="$percentage_weighted" -v percentage="${other_percentage:-0}" -v full="${other_full:-0}" 'BEGIN { print sum + percentage * full }')
+
+    # Each battery charges to its own limit, so the energy still to go in is
+    # counted battery by battery.
+    other_limit=$(read_sysfs_number "$power_supply_path/$other_path/charge_control_end_threshold" || true)
+    [[ -n $other_limit ]] && (( other_limit > 0 && other_limit < 100 )) || other_limit=100
+    others_charge_room=$(awk -v room="$others_charge_room" -v energy="${other_energy:-0}" -v full="${other_full:-0}" -v limit="$other_limit" 'BEGIN {
+      left = full * limit / 100 - energy
+      print room + (left > 0 ? left : 0)
+    }')
 
     read -r energy energy_full energy_full_design power_rate_raw < <(awk \
       -v energy="$energy" -v full="$energy_full" -v design="$energy_full_design" -v rate="${power_rate_raw:-0}" -v other_rate="${other_rate:-0}" '
@@ -151,9 +178,19 @@ if (( ${#other_battery_infos[@]} > 0 )); then
   done
 
   if awk -v full="$energy_full" 'BEGIN { exit !(full > 0) }'; then
-    percentage=$(awk -v energy="$energy" -v full="$energy_full" 'BEGIN { print int(energy / full * 100) }')
+    if [[ $energy_known == "true" ]]; then
+      percentage=$(awk -v energy="$energy" -v full="$energy_full" 'BEGIN { print int(energy / full * 100) }')
+    else
+      percentage=$(awk -v weighted="$percentage_weighted" -v full="$energy_full" 'BEGIN { print int(weighted / full) }')
+    fi
     capacity=$(awk -v full="$energy_full" 'BEGIN { printf "%d", full }')
+  elif [[ $energy_known != "true" ]]; then
+    percentage=$(( percentage_sum / (${#other_battery_infos[@]} + 1) ))
   fi
+
+  # Without every battery's energy there is no total to count the time from;
+  # UPower's own estimate stands in, as it does for a single battery.
+  [[ $energy_known == "true" ]] || energy=""
 
   if [[ $states == *" discharging "* ]]; then
     state="discharging"
@@ -209,15 +246,25 @@ if [[ -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
   fi
 fi
 
+# With more than one battery, what is left to charge is the first battery's room
+# under its own limit plus the room worked out for each of the others.
+charge_room=""
+if (( ${#other_battery_infos[@]} > 0 )) && [[ $energy_known == "true" ]]; then
+  charge_room=$(awk -v energy="$first_energy" -v full="${first_full:-0}" -v limit="$charge_limit" -v others="$others_charge_room" 'BEGIN {
+    left = full * limit / 100 - energy
+    print (left > 0 ? left : 0) + others
+  }')
+fi
+
 # Time left is the energy left over the draw shown beside it, so the two always
 # agree; charging counts up to the charge limit. UPower's own estimate averages
 # the draw, and stands in only when the readings to do the sum are missing.
 minutes_remaining=$(awk \
   -v energy="$energy" -v full="$energy_full" -v rate="${power_rate_raw:-0}" \
-  -v state="$state" -v limit="$charge_limit" -v fallback="$upower_hours" 'BEGIN {
+  -v state="$state" -v limit="$charge_limit" -v fallback="$upower_hours" -v room="$charge_room" 'BEGIN {
   if (rate < 0) rate = -rate
   if (energy != "" && full != "" && rate > 0.2) {
-    hours = state == "charging" ? (full * limit / 100 - energy) / rate : energy / rate
+    hours = state == "charging" ? (room != "" ? room : full * limit / 100 - energy) / rate : energy / rate
   } else {
     hours = fallback
   }

@@ -561,3 +561,25 @@ grep -Fx $'battery.BAT0\t100%;fully-charged;0W' <<<"$pair_output" >/dev/null || 
 grep -Fx $'battery.BAT1\t50%;discharging;8W' <<<"$pair_output" >/dev/null || fail "the second battery keeps a line of its own" "$pair_output"
 ! grep -q $'^battery\\.' <<<"$shell_output" || fail "a single battery has no per-battery lines" "$shell_output"
 pass "battery status adds up a laptop's batteries and lists each one"
+
+# Charging: each battery fills to its own limit. The first sits at its 80% limit
+# and the second has 30Wh to take in at 10W, which is three hours, not the
+# combined capacity cut to the first battery's limit.
+printf '80\n' >"$pair_dir/power/BAT0/charge_control_end_threshold"
+printf '10000000\n' >"$pair_dir/power/BAT1/power_now"
+sed -i -e 's/energy:               20 Wh/energy:               16 Wh/' -e 's/percentage:           100%/percentage:           80%/' \
+  -e 's/state:                discharging/state:                charging/' -e 's/energy-rate:          8 W/energy-rate:          10 W/' "$pair_dir/bin/upower"
+pair_charging=$(OMARCHY_POWER_SUPPLY_PATH="$pair_dir/power" PATH="$pair_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tcharging' <<<"$pair_charging" >/dev/null || fail "two batteries are charging when one is and none discharges" "$pair_charging"
+grep -Fx $'time\t3h' <<<"$pair_charging" >/dev/null || fail "two batteries count the time to full to each battery's own limit" "$pair_charging"
+
+# Batteries that report a percentage but no energy have an unknown charge, not
+# an empty one: the percentage is weighed by capacity and UPower's estimate
+# gives the time.
+sed -i -e '/^  energy:  /d' -e 's/state:                charging/state:                discharging/' \
+  -e 's/percentage:           50%/percentage:           50%\n  time to empty:        4.0 hours/' "$pair_dir/bin/upower"
+rm "$pair_dir/power/BAT0/charge_control_end_threshold"
+pair_unknown=$(OMARCHY_POWER_SUPPLY_PATH="$pair_dir/power" PATH="$pair_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'percentage\t57%' <<<"$pair_unknown" >/dev/null || fail "two batteries without an energy reading keep their combined percentage" "$pair_unknown"
+grep -q $'^time\t' <<<"$pair_unknown" || fail "two batteries without an energy reading keep an estimate of the time left" "$pair_unknown"
+pass "battery status counts each battery's own limit and keeps an unknown charge unknown"
