@@ -95,7 +95,7 @@ tracker.gesture = {"last_eval": "left"}
 batches = iter((
     [
         event(codes.EV_SYN, codes.SYN_DROPPED),
-        event(codes.EV_ABS, codes.ABS_MT_SLOT, 1),
+        event(codes.EV_ABS, codes.ABS_MT_SLOT, 0),
         event(codes.EV_ABS, codes.ABS_MT_POSITION_X, 999),
         event(codes.EV_KEY, codes.BTN_TOUCH),
     ],
