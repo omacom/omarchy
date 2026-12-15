@@ -132,21 +132,41 @@ render_logo() {
   fi
 }
 
+resize_fd=''
+resize_fifo=''
+resize_pid=''
+reader_pid=''
+sleep_pid=''
+
 on_winch() {
   unset COLUMNS LINES
   RESIZE_PENDING=1
+  # Wake the watcher even when the signal lands before wait starts: the byte
+  # stays in the pipe until the resize reader consumes it, so a resize that
+  # arrives during render_logo is never lost between the flag check and wait.
+  if [[ -n $resize_fd ]]; then
+    printf 'r' >&"$resize_fd" 2>/dev/null || true
+  fi
 }
-
-reader_pid=''
-sleep_pid=''
 
 cleanup() {
   if [[ -n $reader_pid ]]; then
     kill "$reader_pid" 2>/dev/null || true
   fi
+  if [[ -n $resize_pid ]]; then
+    kill "$resize_pid" 2>/dev/null || true
+  fi
   if [[ -n $sleep_pid ]]; then
     kill "$sleep_pid" 2>/dev/null || true
   fi
+  if [[ -n $resize_fifo ]]; then
+    rm -f "$resize_fifo"
+  fi
+}
+
+start_resize_reader() {
+  read -rsn 1 -u "$resize_fd" _ &
+  resize_pid=$!
 }
 
 trap on_winch WINCH
@@ -165,12 +185,24 @@ if (( WATCH )); then
     tty_fd=''
   fi
 
+  # Self-pipe for resizes: the WINCH trap writes a byte here, and a reader
+  # on it ending is what wakes the loop. A byte written before wait starts
+  # is buffered in the pipe, so the last resize of a drag cannot be missed.
+  resize_fifo=$(mktemp -u "${XDG_RUNTIME_DIR:-/tmp}/omarchy-show-logo.XXXXXX")
+  mkfifo "$resize_fifo"
+  exec {resize_fd}<> "$resize_fifo"
+  start_resize_reader
+
   if [[ -n $tty_fd ]]; then
-    # One background reader on the terminal. A key press ends the watcher; the
-    # shell's wait on the reader is what SIGWINCH interrupts for a redraw, so
+    # One background reader on the terminal. A key press ends the watcher;
     # nothing polls on a timer.
     read -rsn 1 -u "$tty_fd" _ &
     reader_pid=$!
+  else
+    # No controlling terminal: nothing to read, so block on a sleep the
+    # resize reader can end the wait for.
+    sleep 86400 &
+    sleep_pid=$!
   fi
 
   while true; do
@@ -178,19 +210,31 @@ if (( WATCH )); then
       RESIZE_PENDING=0
       render_logo
     fi
+    # A resize reader that already finished (its byte landed before this
+    # wait) must not leave us blocked on the key reader: restart it and
+    # let the flag check above redraw first.
+    if ! kill -0 "$resize_pid" 2>/dev/null; then
+      start_resize_reader
+      continue
+    fi
+    rc=0
     if [[ -n $tty_fd ]]; then
-      rc=0
-      wait "$reader_pid" || rc=$?
-      if (( rc <= 128 )); then
+      wait -n "$reader_pid" "$resize_pid" || rc=$?
+    else
+      wait -n "$sleep_pid" "$resize_pid" || rc=$?
+    fi
+    if ! kill -0 "$resize_pid" 2>/dev/null; then
+      start_resize_reader
+      continue
+    fi
+    if [[ -n $tty_fd ]]; then
+      if ! kill -0 "$reader_pid" 2>/dev/null; then
         break
       fi
-    else
-      # No controlling terminal: nothing to read, so block on a sleep whose
-      # wait a trapped signal interrupts instead of waking on a timer.
+    elif ! kill -0 "$sleep_pid" 2>/dev/null; then
+      kill "$sleep_pid" 2>/dev/null || true
       sleep 86400 &
       sleep_pid=$!
-      wait "$sleep_pid" || true
-      kill "$sleep_pid" 2>/dev/null || true
     fi
   done
 elif (( RESIZE_PENDING )); then
