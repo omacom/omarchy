@@ -64,6 +64,7 @@ def _parser(verb: str) -> Parser:
   elif verb == "controls":
     p.add_argument("--window", help=window_help)
     p.add_argument("--find", help="only controls whose name or value contains this")
+    p.add_argument("--scroll", action="store_true", help="scroll a unique --find match into view if it is off screen")
     p.add_argument("--role", help="only controls with this role, such as button")
     p.add_argument("--limit", type=_bounded(1, 6000), default=150)
     p.add_argument("--boxes", action="store_true", help="add each control's center in desktop coordinates")
@@ -180,7 +181,7 @@ def _act(verb: str, a):
   if verb in ("controls", "press", "read"):
     from . import a11y
     if verb == "controls":
-      result = a11y.controls(a.window, a.limit, a.find, a.role)
+      result = a11y.controls(a.window, a.limit, a.find, a.role, a.scroll)
       result["boxes"] = a.boxes
       return result
     if verb == "read":
