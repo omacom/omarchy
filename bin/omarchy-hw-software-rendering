@@ -22,6 +22,16 @@ import sys
 SOFTWARE_RENDERERS = ("llvmpipe", "softpipe", "software rasterizer")
 BUILTIN_CONNECTORS = ("eDP", "LVDS", "DSI")
 CACHE_VERSION = 1
+VIRTUAL_DRM_DRIVERS = (
+    "bochs-drm",
+    "hyperv_drm",
+    "qxl",
+    "simpledrm",
+    "vboxvideo",
+    "virtio-pci",
+    "virtio_gpu",
+    "vmwgfx",
+)
 
 EGL_PLATFORM_GBM_KHR = 0x31D7
 EGL_OPENGL_ES_API = 0x30A0
@@ -261,17 +271,24 @@ def read_cached_renderer(path, key):
     return None
 
 
+def is_virtual_drivers(drivers):
+    return any(os.path.basename(drv) in VIRTUAL_DRM_DRIVERS for _, drv in drivers)
+
+
 def write_cached_renderer(path, key, renderer):
     if not path or not renderer:
         return
+    tmp = f"{path}.{os.getpid()}"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = f"{path}.{os.getpid()}"
         with open(tmp, "w") as f:
             json.dump({"key": key, "renderer": renderer}, f)
         os.replace(tmp, path)
-    except OSError:
-        pass
+    except (OSError, TypeError, ValueError):
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
 
 
 def main(argv):
@@ -288,6 +305,12 @@ def main(argv):
 
     cpath = _cache_path()
     ckey = cache_fingerprint(node) if cpath else None
+    # Virtual GPUs (virgl, vmwgfx, etc.) can have host-side 3D acceleration
+    # toggled without changing guest kernel, driver binding, or pacman mtime;
+    # always probe them live.
+    if ckey and is_virtual_drivers(ckey["drivers"]):
+        cpath = None
+        ckey = None
     renderer = read_cached_renderer(cpath, ckey) if cpath else None
 
     if not renderer:

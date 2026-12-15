@@ -350,6 +350,9 @@ assert k_egl != k_pkg
 assert mod._cache_path({"OMARCHY_HW_RENDERER_NO_CACHE": "1", "HOME": base}) is None
 assert mod.is_software("llvmpipe (LLVM 19.1.0, 256 bits)")
 assert not mod.is_software("Apple M2 (G14G B0)")
+assert mod.is_virtual_drivers([["renderD128", "/sys/bus/pci/drivers/virtio-pci"]])
+assert mod.is_virtual_drivers([["renderD128", "/sys/bus/pci/drivers/vmwgfx"]])
+assert not mod.is_virtual_drivers([["renderD128", "/sys/bus/platform/drivers/aurora"]])
 PY
 pass "renderer cache hits on matching fingerprint and invalidates on env, driver, or package change"
 
