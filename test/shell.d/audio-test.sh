@@ -81,7 +81,9 @@ const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 const analog = { name: 'alsa_output.analog-stereo', description: 'Analog Stereo' }
 const analogPorts = [
   { name: 'analog-output-speaker', type: 'Speaker', description: 'Speakers' },
-  { name: '[Out] Headphones', type: 'Headphones', description: 'Headphones' }
+  { name: '[Out] Headphones', type: 'Headphones', description: 'Headphones' },
+  { name: '[Out] Line', type: 'Line', description: 'Line Out' },
+  { name: 'other-output', type: 'Unknown', description: 'Other output' }
 ]
 const portsFor = (active_port) => nodes.parseSinkPorts(JSON.stringify([
   { name: analog.name, active_port, ports: analogPorts },
@@ -93,6 +95,9 @@ assertEqual(audio.sinkGlyph(analog, speakerPorts[analog.name]), '󰓃', 'the sel
 assertEqual(audio.sinkGlyph(analog, headphonePorts[analog.name]), '󰋋', 'switching the same sink to headphones changes its glyph')
 assertEqual(audio.sinkLabel(analog, headphonePorts[analog.name]), 'Analog Stereo · Headphones', 'the output row names the selected port')
 assertEqual(audio.sinkLabel(analog, speakerPorts[analog.name]), 'Analog Stereo · Speakers', 'switching back updates the output label')
+assertEqual(audio.sinkLabel(analog, portsFor(analogPorts[2].name)[analog.name]), 'Analog Stereo · Line Out', 'the active line-out port gets its own label')
+assertEqual(audio.sinkGlyph(analog, portsFor(analogPorts[2].name)[analog.name]), '󰓃', 'the line-out port keeps the speaker glyph')
+assert(audio.isHeadphones(headphones, portsFor(analogPorts[3].name)[analog.name]), 'an unclassified port keeps node-based detection')
 assertEqual(audio.sinkLabel(analog, portsFor(null)[analog.name]), 'Analog Stereo', 'a sink without an active port keeps its device label')
 assertEqual(headphonePorts.dsp, undefined, 'a portless DSP sink has no port of its own')
 assert(audio.isHeadphones(headphones), 'a separately named Bluetooth headset needs no port information')
