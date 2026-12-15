@@ -7,6 +7,14 @@ G=/config/usb_gadget/loa
 XRUSB=/sys/devices/platform/soc/cc500000.xr_usb
 FLAG=/etc/loa/usb-gadget.enabled
 
+link_gadget_function() {
+  local function_path="$G/functions/$1" link_path="$G/configs/c.1/$1"
+  if [[ -L $link_path && $link_path -ef $function_path ]]; then
+    return 0
+  fi
+  ln -sT "$function_path" "$link_path"
+}
+
 start_gadget() {
   [[ -d /config/usb_gadget ]] || mount -t configfs configfs /config 2>/dev/null || true
   if [[ -e $G/UDC ]] && [[ -n $(cat "$G/UDC" 2>/dev/null) ]]; then
@@ -31,22 +39,23 @@ start_gadget() {
     return 1
   fi
 
-  mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" "$G/functions/acm.usb0" "$G/functions/ecm.usb0"
-  echo 0x1d6b > "$G/idVendor"
-  echo 0x0104 > "$G/idProduct"
-  echo 0x0200 > "$G/bcdUSB"
-  echo 0xef > "$G/bDeviceClass"
-  echo 0x02 > "$G/bDeviceSubClass"
-  echo 0x01 > "$G/bDeviceProtocol"
-  echo OMARCHY-YINGTIAN > "$G/strings/0x409/serialnumber"
-  echo Omarchy > "$G/strings/0x409/manufacturer"
-  echo "Omarchy yingtian" > "$G/strings/0x409/product"
-  echo "Omarchy USB" > "$G/configs/c.1/strings/0x409/configuration"
-  echo 250 > "$G/configs/c.1/MaxPower"
-  echo 02:00:00:79:00:01 > "$G/functions/ecm.usb0/host_addr"
-  echo 02:00:00:79:00:02 > "$G/functions/ecm.usb0/dev_addr"
-  ln -s "$G/functions/acm.usb0" "$G/configs/c.1/" 2>/dev/null || true
-  ln -s "$G/functions/ecm.usb0" "$G/configs/c.1/" 2>/dev/null || true
+  mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409" \
+    "$G/functions/acm.usb0" "$G/functions/ecm.usb0" || return 1
+  echo 0x1d6b >"$G/idVendor" || return 1
+  echo 0x0104 >"$G/idProduct" || return 1
+  echo 0x0200 >"$G/bcdUSB" || return 1
+  echo 0xef >"$G/bDeviceClass" || return 1
+  echo 0x02 >"$G/bDeviceSubClass" || return 1
+  echo 0x01 >"$G/bDeviceProtocol" || return 1
+  echo OMARCHY-YINGTIAN >"$G/strings/0x409/serialnumber" || return 1
+  echo Omarchy >"$G/strings/0x409/manufacturer" || return 1
+  echo "Omarchy yingtian" >"$G/strings/0x409/product" || return 1
+  echo "Omarchy USB" >"$G/configs/c.1/strings/0x409/configuration" || return 1
+  echo 250 >"$G/configs/c.1/MaxPower" || return 1
+  echo 02:00:00:79:00:01 >"$G/functions/ecm.usb0/host_addr" || return 1
+  echo 02:00:00:79:00:02 >"$G/functions/ecm.usb0/dev_addr" || return 1
+  link_gadget_function acm.usb0 || return 1
+  link_gadget_function ecm.usb0 || return 1
 
   echo 0 > "$XRUSB/dynamic_mode" 2>/dev/null || true
   echo 1 > "$XRUSB/dynamic_mode" 2>/dev/null || true

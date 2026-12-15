@@ -297,6 +297,15 @@ fi
 pass "XRING USB gadget start fails without a UDC"
 
 touch "$usb/sys/udc/fake-udc"
+mkdir -p "$usb/config/loa/configs/c.1/ecm.usb0"
+if run_gadget start; then
+  fail "XRING USB gadget start must reject a configuration without its ECM link"
+fi
+[[ -z $(<"$usb/config/loa/UDC") ]] ||
+  fail "XRING USB gadget must stay unbound after an ECM link failure"
+rmdir "$usb/config/loa/configs/c.1/ecm.usb0"
+pass "XRING USB gadget start keeps the controller unbound if ECM setup fails"
+
 rm "$usb/config/loa/UDC"
 mkdir "$usb/config/loa/UDC"
 if run_gadget start; then
