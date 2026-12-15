@@ -79,6 +79,8 @@ Three kinds of notification get through Do Not Disturb and fullscreen silencing:
 
 Silenced notifications are recorded in history, so `showHistory` can put them back on screen. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
 
+The server advertises persistence, so a card that leaves the screen on its own timer is not closed at its sender: the sender's object — and with it its default action, which for a web app is the only holder of the deep link — stays reachable, so clicking the card from history opens what it is about rather than falling back to its window or origin. The same holds for rows held back by Do Not Disturb or a fullscreen window. Kept senders are capped (50); acting on the row, the sender withdrawing the notification, or the cap evicting the oldest lets a sender go. Rows restored after a shell restart have no sender to keep and still use the fallback.
+
 ## Appearance
 
 Notifications have no settings of their own. A new deck lands on the focused display and stays there until it empties. Everything else follows the desktop: text size, the theme's outer gap, the locale's time format. Colours come from the theme's `[notifications]` in `shell.toml`, and corners from Hyprland's `decoration:rounding`.
