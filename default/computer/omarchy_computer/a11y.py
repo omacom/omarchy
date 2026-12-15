@@ -325,7 +325,7 @@ def _chosen(node) -> str:
   for _ in range(3):  # the box, its popup or list, the options
     below = []
     for parent in level:
-      for i in range(min(_safe(parent.get_child_count, 0) or 0, 500 - seen)):
+      for i in range(min(_safe(parent.get_child_count, 0) or 0, 500, 1500 - seen)):
         child, seen = _safe(lambda: parent.get_child_at_index(i)), seen + 1
         if child is None:
           continue

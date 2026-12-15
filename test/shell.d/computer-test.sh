@@ -277,6 +277,10 @@ assert text.render("controls", {"window": {"class": "fake", "title": "Orders"}, 
 city = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", Tree("menu item", "Oslo"), Tree("menu item", "Bergen", states=(St.SELECTED,)))))
 listed = [e for _, _, e in a11y._list(fake_target(city), 150)]
 assert listed[0]["role"] == "combo box" and listed[0]["value"] == "Bergen", listed
+# The choice is found at the end of a long list too: the popup above the options takes no option's place.
+many = [Tree("menu item", f"City {i}") for i in range(499)] + [Tree("menu item", "Last", states=(St.SELECTED,))]
+long_list = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", *many)))
+assert a11y._chosen(long_list.children[0]) == "Last"
 # Chromium's own text is only a placeholder for its popup, and a selected thing that is no option is not the choice.
 city = Tree("frame", "Fake", Tree("combo box", "City", Tree("panel", "", Tree("push button", "Clear", states=(St.SELECTED,))),
             Tree("menu", "", Tree("menu item", "Bergen", states=(St.SELECTED,))), text="\ufffc"))
