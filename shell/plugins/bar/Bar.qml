@@ -168,9 +168,9 @@ Item {
   }
 
   // Reported by the open panel. Only a screen name and four numbers are kept,
-  // whoever reports them; the section comes from the bar's own layout.
+  // whoever reports them; the owner and section are the bar's own.
   function notePopoutCard(card) {
-    popoutCard = card ? { screen: String(card.screen || ""), section: popoutSectionOf(activePopout),
+    popoutCard = card ? { owner: activePopout, screen: String(card.screen || ""), section: popoutSectionOf(activePopout),
                           x: Number(card.x) || 0, y: Number(card.y) || 0,
                           width: Number(card.width) || 0, height: Number(card.height) || 0 } : null
   }
@@ -186,9 +186,10 @@ Item {
   // tray's drawer opens to show where.
   readonly property bool traySectionDragActive: !!barDragSource && !barDragSource.hostsTraySection
   // An open panel from a widget in the tray section keeps the tray's drawer
-  // open, so the panel's widget stays on screen under it.
+  // open, so the panel's widget stays on screen under it, until its card has
+  // faded out.
   readonly property bool traySectionPopoutOpen: {
-    var owner = activePopout
+    var owner = activePopout || (popoutCard ? popoutCard.owner : null)
     if (!owner) return false
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
@@ -756,6 +757,7 @@ Item {
       else if ("close" in activePopout) activePopout.close()
     }
     activePopout = owner
+    popoutCard = null
   }
 
   function releasePopout(owner) {

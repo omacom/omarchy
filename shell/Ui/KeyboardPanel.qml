@@ -159,6 +159,7 @@ PanelWindow {
     : WlrKeyboardFocus.None
 
   onBackingWindowVisibleChanged: beginFocusPrime()
+  onVisibleChanged: forgetCard()
 
   // Full-screen layer-shell. The visible card is positioned inside via
   // `cardOrigin`. The `mask` below makes the bar area click-through (so
@@ -175,12 +176,13 @@ PanelWindow {
   // Clickable region is the whole screen. Clicks in the bar strip are
   // forwarded to registered bar buttons so switching between panel icons
   // works in one click even when the overlay surface is above the bar.
-  // Yielding, only the card is: the rest reaches the windows beneath.
+  // Yielding, only the card is: the rest reaches the windows beneath. Closing,
+  // nothing is, so the bar has the pointer back before the card has faded out.
   readonly property real _barStripSize: bar ? barThickness + gap : 0
   mask: Region {
-    item: root.yielding ? card : null
-    width: root.screenW
-    height: root.screenH
+    item: root.open && root.yielding ? card : null
+    width: root.open ? root.screenW : 0
+    height: root.open ? root.screenH : 0
   }
 
   // Track every layout change between the bar's contentItem and the
@@ -325,6 +327,7 @@ PanelWindow {
       popoutSwitchClosing = !!(owner && owner.popoutSwitchClosing)
       popoutSwitching = false
       if (bar.activePopout === coordinatorKey) bar.releasePopout(coordinatorKey)
+      forgetCard()
       if (popoutSwitchClosing) closeSwitchTimer.restart()
     }
   }
@@ -361,6 +364,12 @@ PanelWindow {
     if (!open || !bar || !screen || typeof bar.notePopoutCard !== "function") return
     bar.notePopoutCard({ screen: screen.name, x: cardTarget.x, y: cardTarget.y,
                          width: cardTarget.width, height: cardTarget.height })
+  }
+
+  // Once the card has faded out, unless another panel has taken over.
+  function forgetCard() {
+    if (visible || !bar || bar.activePopout || typeof bar.notePopoutCard !== "function") return
+    bar.notePopoutCard(null)
   }
 
   // Already true as `open` flips, before onOpenChanged marks the switch, so
