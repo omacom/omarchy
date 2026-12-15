@@ -367,6 +367,8 @@ with patch.object(a11y.atspi().Selection, "select_child", side_effect=select_cit
       raise AssertionError(f"{name} must be refused as an option")
     except ComputerError as error:
       assert expected in str(error), error
+      if name == "Os":
+        assert [item["name"] for item in error.details["candidates"]] == ["Oslo", "Oslo Old Town"]
   select.assert_not_called()
 
 with patch.object(a11y.atspi().Selection, "select_child", return_value=True) as select:
