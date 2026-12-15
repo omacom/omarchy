@@ -599,7 +599,7 @@
   "voice.confirmOverwrite": "ghi đè %1",
   "voice.confirmPackage": "gỡ gói %1",
   "voice.confirmPackages": "gỡ %1 gói",
-  "voice.confirmQuestion": "Bạn có chắc muốn %1 không? Hãy nói có để tiếp tục.",
+  "voice.confirmQuestion": "Bạn có chắc muốn %1 không? Hãy nói “có” để tiếp tục, hoặc “không” để hủy.",
   "voice.confirmReboot": "khởi động lại",
   "voice.confirmShutdown": "tắt máy",
   "voice.confirmSuspend": "tạm dừng máy tính",

@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "kuandika upya %1",
   "voice.confirmPackage": "ondoa kifurushi %1",
   "voice.confirmPackages": "ondoa vifurushi %1",
-  "voice.confirmQuestion": "Una uhakika unataka %1? Sema ndiyo ili kuendelea.",
+  "voice.confirmQuestion": "Una uhakika unataka %1? Sema “ndiyo” kuendelea au “hapana” kughairi.",
   "voice.confirmReboot": "anzisha upya",
   "voice.confirmShutdown": "zima kompyuta",
   "voice.confirmSuspend": "lalisha kompyuta",

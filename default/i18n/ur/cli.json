@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 کو اوور رائٹ کرنا",
   "voice.confirmPackage": "پیکیج %1 ہٹائیں",
   "voice.confirmPackages": "%1 پیکیجز ہٹائیں",
-  "voice.confirmQuestion": "کیا آپ واقعی %1 چاہتے ہیں؟ آگے بڑھنے کے لیے ہاں کہیں۔",
+  "voice.confirmQuestion": "کیا آپ واقعی %1 چاہتے ہیں؟ آگے بڑھنے کے لیے ہاں کہیں، یا منسوخ کرنے کے لیے نہیں کہیں۔",
   "voice.confirmReboot": "دوبارہ شروع کریں",
   "voice.confirmShutdown": "بند کریں",
   "voice.confirmSuspend": "کمپیوٹر معطل کریں",

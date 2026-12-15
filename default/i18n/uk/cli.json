@@ -626,7 +626,7 @@
   "voice.confirmOverwrite": "перезаписати %1",
   "voice.confirmPackage": "видалити пакунок %1",
   "voice.confirmPackages": "видалити %1 пакунків",
-  "voice.confirmQuestion": "Ви впевнені, що хочете %1? Скажіть «так», щоб продовжити.",
+  "voice.confirmQuestion": "Ви впевнені, що хочете %1? Скажіть «так», щоб продовжити, або «ні», щоб скасувати.",
   "voice.confirmReboot": "перезавантажити комп’ютер",
   "voice.confirmShutdown": "вимкнути комп’ютер",
   "voice.confirmSuspend": "перевести комп’ютер у режим сну",

@@ -599,7 +599,7 @@
   "voice.confirmOverwrite": "menimpa %1",
   "voice.confirmPackage": "hapus paket %1",
   "voice.confirmPackages": "hapus %1 paket",
-  "voice.confirmQuestion": "Apakah Anda yakin ingin %1? Ucapkan ya untuk melanjutkan.",
+  "voice.confirmQuestion": "Anda yakin ingin %1? Ucapkan ya untuk melanjutkan, atau tidak untuk membatalkan.",
   "voice.confirmReboot": "mulai ulang",
   "voice.confirmShutdown": "matikan",
   "voice.confirmSuspend": "tangguhkan komputer",

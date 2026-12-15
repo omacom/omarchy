@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "презапишете %1",
   "voice.confirmPackage": "премахване на пакета %1",
   "voice.confirmPackages": "премахване на %1 пакета",
-  "voice.confirmQuestion": "Сигурни ли сте, че искате да %1? Кажете да, за да продължите.",
+  "voice.confirmQuestion": "Наистина ли искате да %1? Кажете да, за да продължите, или не, за да откажете.",
   "voice.confirmReboot": "рестартиране",
   "voice.confirmShutdown": "изключване",
   "voice.confirmSuspend": "приспиване на компютъра",

@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "üle kirjutada %1",
   "voice.confirmPackage": "eemalda pakett %1",
   "voice.confirmPackages": "eemalda %1 paketti",
-  "voice.confirmQuestion": "Kas oled kindel, et soovid %1? Jätkamiseks ütle jah.",
+  "voice.confirmQuestion": "Kas oled kindel, et soovid %1? Jätkamiseks ütle jah, tühistamiseks ütle ei.",
   "voice.confirmReboot": "taaskäivita",
   "voice.confirmShutdown": "lülita välja",
   "voice.confirmSuspend": "pane arvuti unerežiimi",

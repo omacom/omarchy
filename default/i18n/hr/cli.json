@@ -617,7 +617,7 @@
   "voice.confirmOverwrite": "prebrisati %1",
   "voice.confirmPackage": "ukloniti paket %1",
   "voice.confirmPackages": "ukloniti %1 paketa",
-  "voice.confirmQuestion": "Jeste li sigurni da želite %1? Recite da za nastavak.",
+  "voice.confirmQuestion": "Jeste li sigurni da želite %1? Recite da za nastavak ili ne za odustajanje.",
   "voice.confirmReboot": "ponovno pokrenuti računalo",
   "voice.confirmShutdown": "isključiti računalo",
   "voice.confirmSuspend": "suspendirati računalo",

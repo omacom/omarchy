@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "felülírni ezt: %1",
   "voice.confirmPackage": "a %1 csomag eltávolítása",
   "voice.confirmPackages": "%1 csomag eltávolítása",
-  "voice.confirmQuestion": "Biztosan szeretné %1? A folytatáshoz mondja azt, hogy igen.",
+  "voice.confirmQuestion": "Biztos benne, hogy %1? A folytatáshoz mondja, hogy igen, a megszakításhoz pedig azt, hogy nem.",
   "voice.confirmReboot": "újraindítás",
   "voice.confirmShutdown": "leállítás",
   "voice.confirmSuspend": "a számítógép felfüggesztése",

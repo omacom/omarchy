@@ -626,7 +626,7 @@
   "voice.confirmOverwrite": "перезаписать %1",
   "voice.confirmPackage": "удалить пакет %1",
   "voice.confirmPackages": "удалить пакеты: %1",
-  "voice.confirmQuestion": "Вы уверены, что хотите %1? Скажите «да», чтобы продолжить.",
+  "voice.confirmQuestion": "Вы уверены, что хотите %1? Скажите да, чтобы продолжить, или нет, чтобы отменить.",
   "voice.confirmReboot": "перезагрузить компьютер",
   "voice.confirmShutdown": "выключить компьютер",
   "voice.confirmSuspend": "перевести компьютер в спящий режим",

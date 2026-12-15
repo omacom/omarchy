@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "να αντικαταστήσετε %1",
   "voice.confirmPackage": "αφαίρεση του πακέτου %1",
   "voice.confirmPackages": "αφαίρεση %1 πακέτων",
-  "voice.confirmQuestion": "Είστε βέβαιοι ότι θέλετε %1; Πείτε ναι για να συνεχίσετε.",
+  "voice.confirmQuestion": "Θέλετε σίγουρα να %1; Πείτε ναι για να συνεχίσετε ή όχι για ακύρωση.",
   "voice.confirmReboot": "επανεκκίνηση",
   "voice.confirmShutdown": "τερματισμός λειτουργίας",
   "voice.confirmSuspend": "αναστολή λειτουργίας του υπολογιστή",

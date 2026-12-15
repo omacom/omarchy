@@ -626,7 +626,7 @@
   "voice.confirmOverwrite": "prepisati %1",
   "voice.confirmPackage": "odstrani paket %1",
   "voice.confirmPackages": "odstrani %1 paketov",
-  "voice.confirmQuestion": "Ste prepričani, da želite %1? Recite da za nadaljevanje.",
+  "voice.confirmQuestion": "Ali res želite %1? Recite »da« za nadaljevanje ali »ne« za preklic.",
   "voice.confirmReboot": "znova zaženi računalnik",
   "voice.confirmShutdown": "izklopi računalnik",
   "voice.confirmSuspend": "uspavaj računalnik",

@@ -1838,6 +1838,26 @@ _LOCALIZED_DICTATE = {
   "fr": r"(?:^|\bet\s+)\s*(?:tape|saisis|dicte)\s+\S|\btape\s+(?:juste|seulement)\b",
   "pt": r"(?:^|\be\s+)\s*(?:digita|digite|dita|escreve(?=\s+[«“\"]))\s+\S",
   "it": r"(?:^|\be\s+)\s*(?:digita|detta|scrivi(?=\s+[«“\"]))\s+\S",
+  "ar": r"(?:^|\sو)(?:اكتب|أملِ)\s+\S|\bاكتب\s+(?:الرقم|العدد)\s+فقط",
+  "bg": r"(?:^|\bи\s+|\bпросто\s+)(?:напиши|въведи|набери)\s+\S",
+  "bn": r"(?:টাইপ করো|টাইপ করুন|(?:খোলো আর\s+.+|[”\"])\s*(?:লেখো|লিখুন))[।.!\s]*$",
+  "ca": r"(?:^|\bi\s+|\bnomés\s+)(?:escriu|tecleja|dicta)\s+\S",
+  "cs": r"(?:^|\ba\s+|\bprostě\s+|\bjen\s+)(?:napiš|zadej|nadiktuj)\s+\S",
+  "el": r"(?:^|\bκαι\s+|\bαπλώς\s+)(?:γράψε|πληκτρολόγησε)\s+\S",
+  "et": r"(?:^|\bja\s+)(?:kirjuta|trüki)\s+\S|\b(?:kirjuta|trüki)\s+(?:lihtsalt|ainult)\b",
+  "fa": (
+    r"(?:^|\bو\s+|\bفقط\s+.+?\s+)تایپ\s+(?:کن|کنید)(?:\s|$)"
+    r"|\b(?:را|رو)\s+تایپ\s+کن(?:ید)?[.!؟\s]*$"
+  ),
+  "fi": r"(?:^|\bja\s+)(?:kirjoita|näppäile|sanele)\s+\S|\bkirjoita\s+(?:vain|pelkkä)\b",
+  "fil": r"(?:^|\bat\s+)i-type\s+\S|\bi-type\s+(?:mo\s+)?na\s+lang\b",
+  "ga": r"(?:^|\bagus\s+)clóscríobh\s+\S|\bclóscríobh\s+an\s+uimhir\b",
+  "he": r"(?:^|\sו|\bפשוט\s+)(?:הקלד|תקליד|תקלידי)\s+\S",
+  "hi": r"(?:टाइप करो|टाइप करें|[”\"]\s*लिख दो)[।.!\s]*$",
+  "hr": r"(?:^|\bi\s+|\bsamo\s+)(?:upiši|otipkaj|diktiraj)\s+\S",
+  "hu": r"(?:^|\bés\s+|\bcsak\s+)(?:írd be|gépeld be|diktáld le)\b",
+  "id": r"(?:^|\bdan\s+)ketik\s+\S|\bketik\s+angkanya\s+saja\b",
+  "is": r"(?:^|\bog\s+)skrifaðu\s+\S|\bskrifaðu\s+bara\b",
   "nl": r"(?:^|\ben\s+)\s*(?:typ|dicteer)\s+\S|\btyp\s+alleen\b",
   "sv": r"(?:^|\boch\s+)\s*(?:diktera|skriv(?: in|(?=\s+[”\"])))\s+\S",
   "no": r"(?:^|\bog\s+|\bbare\s+)\s*(?:dikter|skriv(?: inn|(?=\s+[«“\"])))\s+\S",
@@ -1845,6 +1865,23 @@ _LOCALIZED_DICTATE = {
   "ja": r"(?:入力|タイプ|書き込んで)(?:して)?(?:ください)?[。！!.\s]*$",
   "zh": r"(?:^|然后|然後|只要|只)[，,\s]*(?:输入|輸入|打字|打數字)\S",
   "ko": r"(?:입력|타이핑)해\s*(?:줘|주세요)[.!。\s]*$",
+  "lt": r"(?:^|\bir\s+|\btiesiog\s+)(?:įrašyk|įvesk|padiktuok)\s+\S",
+  "lv": r"(?:^|\bun\s+|\bvienkārši\s+)(?:ieraksti|ievadi|uzraksti)\s+\S",
+  "ms": r"(?:^|\bdan\s+)taip\s+\S|\btaip\s+nombornya\s+sahaja\b",
+  "ro": r"(?:^|\bși\s+)(?:scrie|tastează|dictează)\s+\S|\b(?:scrie|tastează)\s+doar\b",
+  "ru": r"(?:^|\bи\s+|\bпросто\s+)(?:напечатай|введи|набери)\s+\S",
+  "si": r"(?:ටයිප් කරන්න|[”\"]\s*ලියන්න)[.!\s]*$",
+  "sk": r"(?:^|\ba\s+|\blen\s+)(?:napíš|zadaj|nadiktuj)\s+\S",
+  "sl": r"(?:^|\bin\s+|\bkar\s+|\bsamo\s+)(?:natipkaj|vtipkaj|vnesi)\s+\S",
+  "sr": r"(?:^|\b(?:и|i|само|samo)\s+)(?:откуцај|упиши|otkucaj|upiši)\s+\S",
+  "sw": r"(?:^|\bna\s+)(?:andika|uandike|chapa)\s+\S|\bandika\s+tu\s+namba\b",
+  "ta": r"(?:டைப் செய்|டைப் செய்யுங்கள்|தட்டச்சு செய்|தட்டச்சு செய்யுங்கள்)[.!\s]*$",
+  "th": r"(?:^|แล้ว)พิมพ์\s*\S|พิมพ์แค่ตัวเลข",
+  "tr": r"(?:\btuşla|(?:\baç ve\s+.+|[”\"]|\bsadece\s+(?:sayıyı|rakamı|\d+))\s+\byaz(?:ın)?)[.!\s]*$",
+  "uk": r"(?:^|\bі\s+|\bй\s+|\bпросто\s+)(?:надрукуй|введи|набери)\s+\S",
+  "ur": r"(?:ٹائپ کرو|ٹائپ کر دو|ٹائپ کریں)[۔.!\s]*$",
+  "uz": r"\b(?:kiriting|(?:deb|faqat sonni)\s+yoz(?:ib qo[ʻ'‘]y)?)[.!\s]*$",
+  "vi": r"(?:^|\bvà\s+|\bchỉ cần\s+)(?:gõ|nhập|đánh máy)\s+\S",
 }
 
 
@@ -2983,7 +3020,7 @@ class PreferredVoiceBrain:
 
 def resolve_brain(
   allow_desktop_actions: bool = True, preference: BrainPreference | None = None, *,
-  confirm_destructive_actions: bool = True,
+  confirm_destructive_actions: bool = True, language: str = "en",
 ):
   preference = preference or BrainPreference()
   status = voice_model_status()
@@ -2991,7 +3028,7 @@ def resolve_brain(
   local = next(active_local_models(status), None)
   router = discover_router_model() if preference.route == "local" else None
 
-  if router is not None and not _voice_recipes(status):
+  if router is not None and language.split("-")[0] == "en" and not _voice_recipes(status):
     vision_brain = LocalModelBrain(*local, allow_desktop_actions=allow_desktop_actions) if local is not None else None
     if agent_id:
       agent_brain = DefaultAgentBrain(

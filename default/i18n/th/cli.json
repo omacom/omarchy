@@ -599,7 +599,7 @@
   "voice.confirmOverwrite": "เขียนทับ %1",
   "voice.confirmPackage": "ลบแพ็กเกจ %1",
   "voice.confirmPackages": "ลบ %1 แพ็กเกจ",
-  "voice.confirmQuestion": "คุณแน่ใจหรือไม่ว่าต้องการ %1? พูดว่าใช่เพื่อดำเนินการต่อ",
+  "voice.confirmQuestion": "คุณแน่ใจหรือไม่ว่าต้องการ%1 พูดว่า “ใช่” เพื่อดำเนินการต่อ หรือ “ไม่” เพื่อยกเลิก",
   "voice.confirmReboot": "รีสตาร์ท",
   "voice.confirmShutdown": "ปิดเครื่อง",
   "voice.confirmSuspend": "พักเครื่อง",

@@ -11,6 +11,7 @@ import unicodedata
 I18N = Path(__file__).resolve().parents[2] / "i18n"
 _CODE = re.compile(r"([a-z]{2,3})(?:[-_]([a-z]{2}))?", re.IGNORECASE | re.ASCII)
 _VOICE_ONLY_NAMES = {"es": "Spanish (Spain)"}
+_LOCALE_ALIASES = {"tl": "fil", "iw": "he", "in": "id"}
 
 
 def language_code(value: object) -> str:
@@ -18,7 +19,8 @@ def language_code(value: object) -> str:
   if not match:
     return ""
   base, region = match.groups()
-  return f"{base.lower()}-{region.upper()}" if region else base.lower()
+  base = _LOCALE_ALIASES.get(base.lower(), base.lower())
+  return f"{base}-{region.upper()}" if region else base
 
 
 def language_matches(languages: tuple[str, ...], language: str) -> bool:
@@ -63,6 +65,12 @@ def known_language(code: str) -> bool:
   return code in registry or base in registry or base in _VOICE_ONLY_NAMES
 
 
+def locale_settings(language: str) -> dict:
+  registry = _catalog(I18N / "locales.json")
+  code = language_code(language)
+  return registry.get(code, registry.get(code.split("-")[0], {}))
+
+
 def voice_phrase(language: str, key: str, *values: str) -> str:
   code = language_code(language) or "en"
   base = code.split("-")[0]
@@ -86,7 +94,7 @@ def reply_language_instruction(language: str, text_reply: bool = False) -> str:
   code = language_code(language)
   if not code:
     return ""
-  locale = _catalog(I18N / "locales.json").get(code) or _catalog(I18N / "locales.json").get(code.split("-")[0], {})
+  locale = locale_settings(code)
   name = locale.get("englishName", _VOICE_ONLY_NAMES.get(code.split("-")[0], code))
   if text_reply:
     return f" The speaker's language is {name}. Reply in {name}. Keep tool arguments and verbatim dictation intact."

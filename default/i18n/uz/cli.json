@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 ustiga yozish",
   "voice.confirmPackage": "%1 paketini olib tashlash",
   "voice.confirmPackages": "%1 ta paketni olib tashlash",
-  "voice.confirmQuestion": "Haqiqatan ham %1ni istaysizmi? Davom etish uchun ha deb ayting.",
+  "voice.confirmQuestion": "Rostdan ham %1ni xohlaysizmi? Davom etish uchun «ha» deng, bekor qilish uchun «yoʻq» deng.",
   "voice.confirmReboot": "qayta ishga tushirish",
   "voice.confirmShutdown": "oʻchirish",
   "voice.confirmSuspend": "kompyuterni uyqu rejimiga oʻtkazish",

@@ -617,7 +617,7 @@
   "voice.confirmOverwrite": "prepísať %1",
   "voice.confirmPackage": "odstrániť balík %1",
   "voice.confirmPackages": "odstrániť %1 balíkov",
-  "voice.confirmQuestion": "Naozaj chcete %1? Povedzte áno na pokračovanie.",
+  "voice.confirmQuestion": "Naozaj chcete %1? Povedzte áno, ak chcete pokračovať, alebo nie, ak chcete zrušiť.",
   "voice.confirmReboot": "reštartovať počítač",
   "voice.confirmShutdown": "vypnúť počítač",
   "voice.confirmSuspend": "uspať počítač",

@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 ප්‍රතිලේඛනය කිරීමට",
   "voice.confirmPackage": "%1 පැකේජය ඉවත් කරන්න",
   "voice.confirmPackages": "%1 පැකේජ ඉවත් කරන්න",
-  "voice.confirmQuestion": "ඔබට ඇත්තටම %1 අවශ්‍යද? ඉදිරියට යන්න ඔව් කියන්න.",
+  "voice.confirmQuestion": "ඔබට ඇත්තටම %1 ඕනෙද? ඉදිරියට යන්න ඔව් කියන්න, අවලංගු කරන්න නැහැ කියන්න.",
   "voice.confirmReboot": "නැවත පණගන්වන්න",
   "voice.confirmShutdown": "වසා දමන්න",
   "voice.confirmSuspend": "පරිගණකය අත්හිටුවන්න",
