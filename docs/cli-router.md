@@ -9,6 +9,8 @@ how it presents and routes; the keys are documented in
 This document covers what that guide does not: how resolution and dispatch
 actually work.
 
+When `bin/omarchy` runs outside `/usr/bin` (for example, in a dev-linked checkout), it also searches `OMARCHY_SYSTEM_BIN_DIR` (defaulting to `/usr/bin`, or empty to disable the fallback) for separately packaged `omarchy-*` binaries. `OMARCHY_BIN_DIR` always wins on duplicate filenames. The fallback skips executables linked from the installed Omarchy runtime at `/usr/share/omarchy/bin`, so removed commands stay removed and aliases for renamed commands reach the checkout.
+
 ## How a binary becomes routes
 
 The stem after `omarchy-` splits at the first hyphen: `omarchy-theme-set` gets
@@ -76,9 +78,7 @@ none were given, the router shows help instead of executing — `omarchy theme
 set` prints usage rather than running an interactive setter. A bare group name
 with child commands shows the group help.
 
-Dispatch is `exec`: the router process is replaced, the binary sees only the
-leftover arguments, and the exit code is the binary's own. The router itself
-exits 127 for unknown routes or missing binaries.
+Dispatch is `exec`: the router process is replaced, the binary sees only the leftover arguments, and the exit code is the binary's own. The router itself exits 127 for unknown routes or missing binaries, and 1 for a bare command missing its required arguments, after showing its help. A bare group showing its help, and an explicit `--help`, exit 0.
 
 When nothing resolves, the router tries a prefix listing — `omarchy hw asus`
 prints every command whose usage starts with that prefix — and otherwise
@@ -112,8 +112,7 @@ examples, aliases, `filename_route`, and `routes` (the union of everything
 that resolves to the binary). Per-command JSON comes from `omarchy <route>
 --help --json`.
 
-`omarchy commands --check` is the metadata lint, run by `test/cli`. It fails
-on:
+`omarchy commands --check` is the metadata lint, run by `test/cli`. It stays scoped to `OMARCHY_BIN_DIR` rather than the fallback system directory, so compiled binaries packaged into `/usr/bin` do not fail checkout checks and conflicts against packaged-only binaries are outside its scope. It fails on:
 
 - route collisions between binaries
 - a missing explicit `# omarchy:summary=` — a plain-comment fallback renders
