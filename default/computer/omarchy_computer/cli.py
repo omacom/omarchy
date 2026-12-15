@@ -239,8 +239,9 @@ def _act(verb: str, a):
       return keyboard.send_to(window, combos, text)
     return keyboard.send(combos, text, window)
 
-  def no_secret():
-    if acted_on is not None and (secret := a11y.focused_secret(acted_on)):
+  def no_secret(target=None):
+    target = target or acted_on
+    if target is not None and (secret := a11y.focused_secret(target)):
       raise ComputerError(f'"{secret}" holds focus and takes a password or other secret: ask the person to type it themselves')
 
   if text:
@@ -250,17 +251,22 @@ def _act(verb: str, a):
             for mods, key in parsed]
   if not any(typing):
     return {**send(combos, None), "_acted_on": acted_on}
-  if window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
+  if hypr.DESKTOP:
+    if window is not None:
+      hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
+      window = None
+  elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
     # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
     no_secret()
     return {**send(combos, None), "_acted_on": acted_on}
-  # Addressed to the agent's window, one at a time, looking before each that types: a Tab before it can move
-  # focus into a secret field.
+  # In the agent's own desktop or window, one at a time, looking before each that types: a Tab before it can
+  # move focus into a secret field.
   for i, (combo, types) in enumerate(zip(combos, typing)):
     if types:
       if i:
         time.sleep(0.15)  # for the app to report where the keys before moved focus
-      no_secret()
+      # In the desktop the keys before may have moved focus to another window, such as a dialog Return opened.
+      no_secret(next((w for w in hypr.windows() if w["focused"]), None) if hypr.DESKTOP else None)
     send([combo], None)
   return {"keys": combos, "_acted_on": acted_on}
 

@@ -227,9 +227,11 @@ def _relay_notifications(bus) -> bool:
     try:
       if method == "Notify":
         app, replaces, icon, summary, body, _actions, hints, timeout = args.unpack()
-        urgency = {"urgency": GLib.Variant("y", hints["urgency"])} if "urgency" in hints else {}
+        kept = {"urgency": GLib.Variant("y", hints["urgency"])} if "urgency" in hints else {}
+        if "transient" in hints:  # kept out of the person's notification history
+          kept["transient"] = GLib.Variant("b", bool(hints["transient"]))
         forward("Notify", GLib.Variant("(susssasa{sv}i)", (f"{app or 'App'} (agent)", replaces if replaces in sent else 0,
-                                                           icon, summary, body, [], urgency, timeout)), "(u)")
+                                                           icon, summary, body, [], kept, timeout)), "(u)")
       elif method == "CloseNotification" and args.unpack()[0] in sent:
         sent.discard(args.unpack()[0])
         forward("CloseNotification", args, None)

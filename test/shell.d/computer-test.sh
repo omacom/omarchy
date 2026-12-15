@@ -744,6 +744,36 @@ assert sent[-1] == ("focused", ["ctrl+s"], None), sent
 # On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
 cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent
+# In the agent's desktop keys go one at a time, looking before each that types, as on its hidden workspace: a Tab
+# can move focus into a secret field. A --window is focused once, so a key moving focus is not undone.
+from omarchy_computer import desktop as _desktop
+real_enter_k, _desktop.enter = _desktop.enter, lambda: True
+real_secret_k, real_sleep_d = a11y.focused_secret, cli.time.sleep
+a11y.focused_secret = lambda w: "PIN" if ("focused", ["Tab"], None) in sent else None
+cli.time.sleep = lambda s: None
+sent.clear()
+try:
+  cli.run("key", ["Tab", "a", "--no-changes"])
+  raise AssertionError("typing after a Tab into a secret field in the agent's desktop should be refused")
+except ComputerError as e:
+  assert "secret" in str(e) and sent == [("focused", ["Tab"], None)], (str(e), sent)
+focused_k, a11y.focused_secret = [], lambda w: None
+hypr.focus = lambda w: focused_k.append(w["address"])
+sent.clear()
+cli.run("key", ["alt+Tab", "a", "--window", "firefox", "--no-changes"])
+assert focused_k == ["0xthem"] and sent == [("focused", ["alt+Tab"], None), ("focused", ["a"], None)], (focused_k, sent)
+# The look before each key is at the window focused then, not the one the keys started in.
+dialog = win("0xdialog", focused=True, **{"class": "dialog"})
+hypr.windows = lambda: [dialog] if sent else [dict(theirs), mine]
+a11y.focused_secret = lambda w: "Password" if w["address"] == "0xdialog" else None
+sent.clear()
+try:
+  cli.run("key", ["Return", "a", "--window", "firefox", "--no-changes"])
+  raise AssertionError("a key into a secret field of the window a Return opened should be refused")
+except ComputerError as e:
+  assert "Password" in str(e) and sent == [("focused", ["Return"], None)], (str(e), sent)
+hypr.windows = lambda: [theirs, mine]
+_desktop.enter, a11y.focused_secret, cli.time.sleep, hypr.focus = real_enter_k, real_secret_k, real_sleep_d, real_focus_
 try:
   cli.run("click", ["10", "10"])
   raise AssertionError("the pointer should need --foreground")
@@ -1308,7 +1338,7 @@ def call(method, args, reply=None):
       if "ServiceUnknown" not in e.message: raise
       time.sleep(0.1)
 notify = lambda replaces, summary: call("Notify", GLib.Variant("(susssasa{sv}i)", ("Writer", replaces, "", summary, "body",
-  ["open", "Open"], {"urgency": GLib.Variant("y", 2)}, -1)), "(u)").unpack()[0]
+  ["open", "Open"], {"urgency": GLib.Variant("y", 2), "transient": GLib.Variant("b", True), "x-app-thing": GLib.Variant("s", "dropped")}, -1)), "(u)").unpack()[0]
 own = notify(0, "one")
 notify(own, "two")
 call("CloseNotification", GLib.Variant("(u)", (own,)))
@@ -1325,7 +1355,7 @@ assert own == 42, own
 notifies = [c for c in calls if c[0] == "Notify"]
 assert [(c[1], c[2], c[4], c[6]) for c in notifies] == [("Writer (agent)", 0, "one", []), ("Writer (agent)", 42, "two", []),
                                                       ("Writer (agent)", 0, "three", []), ("Writer (agent)", 0, "four", [])], notifies
-assert all(c[7] == {"urgency": 2} for c in notifies), notifies
+assert all(c[7] == {"urgency": 2, "transient": True} for c in notifies), notifies
 assert [c for c in calls if c[0] == "CloseNotification"] == [["CloseNotification", 42]], calls
 PY
   ); then
