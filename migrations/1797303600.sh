@@ -12,6 +12,12 @@ gpu_pref() {
 }
 pref_before=$(gpu_pref)
 
+if [[ ! -f $gpuprefs || $pref_before == "01" ]] &&
+  cmp -s "$OMARCHY_PATH/default/systemd/system/omarchy-dgpu-off.service" /etc/systemd/system/omarchy-dgpu-off.service &&
+  [[ $(systemctl is-enabled omarchy-dgpu-off.service 2>/dev/null) == "enabled" ]]; then
+  exit 0
+fi
+
 sudo env PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail -c '
   source "$OMARCHY_PATH/install/hardware/apple/fix-mbp14-3-dgpu-power.sh"
 '
