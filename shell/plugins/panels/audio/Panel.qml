@@ -465,9 +465,8 @@ Panel {
   function outputIcon(volume) {
     // Match the old Waybar pulseaudio glyph set. The Material Design speaker
     // icons render visually smaller in JetBrainsMono Nerd Font.
-    if (!sink || !sink.audio) return ""
+    if (!volumeSink || !volumeSink.audio || outputMuted) return ""
     if (Model.isHeadphones(volumeSink, PulseAudio.portFor(volumeSink))) return "󰋋"
-    if (outputMuted) return ""
     var v = volume === undefined ? outputVolume : volume
     if (v >= 0.67) return ""
     if (v >= 0.34) return ""

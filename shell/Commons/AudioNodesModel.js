@@ -105,7 +105,7 @@ function parseSinkPorts(text) {
     var headphones = /headphone|headset/.test(type + " " + name)
     var speaker = /speaker|line[- ]?out/.test(type + " " + name) || type === "line"
     ports[sink.name] = {
-      headphones: headphones || speaker ? headphones : undefined,
+      headphones: (headphones || speaker) ? headphones : undefined,
       label: sink.ports.length > 1 ? String(port.description || "") : ""
     }
   }

@@ -91,6 +91,11 @@ const portsFor = (active_port) => nodes.parseSinkPorts(JSON.stringify([
 ]))
 const speakerPorts = portsFor(analogPorts[0].name)
 const headphonePorts = portsFor(analogPorts[1].name)
+const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
+const volumeOsd = (icon, message, port) => osd.stateForShow(icon, message, '50', '100', '', '', null, port).icon
+assertEqual(volumeOsd('volume-medium', '', headphonePorts[analog.name]), '󰋋', 'the volume OSD identifies the active headphones')
+assertEqual(volumeOsd('volume-muted', '', headphonePorts[analog.name]), '', 'the volume OSD preserves the mute glyph')
+assertEqual(volumeOsd('volume-high', 'Switched', headphonePorts[analog.name]), '', 'port information leaves named notifications alone')
 assertEqual(audio.sinkGlyph(analog, speakerPorts[analog.name]), '󰓃', 'the selected speaker port uses the speaker glyph')
 assertEqual(audio.sinkGlyph(analog, headphonePorts[analog.name]), '󰋋', 'switching the same sink to headphones changes its glyph')
 assertEqual(audio.sinkLabel(analog, headphonePorts[analog.name]), 'Analog Stereo · Headphones', 'the output row names the selected port')
