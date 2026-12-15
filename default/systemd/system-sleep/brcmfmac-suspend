@@ -1,0 +1,141 @@
+#!/bin/bash
+
+# The Broadcom BCM4350 combo (14e4:43a3) in Intel Macs does not survive S3.
+#
+# Wi-Fi (brcmfmac): the firmware dies during the D3 handshake. A resume can
+# come back reporting "brcmf_msgbuf_query_dcmd: Timeout on response for query
+# command", and the next suspend/resume comes back with the PCI function off
+# the bus ("MMIO read failed: 0xffffffff", -ENODEV), so the interface never
+# reappears and NetworkManager has nothing to reconnect. Detaching the driver
+# before suspend skips the handshake; rebinding after resume re-probes the chip
+# from scratch, the same path a reboot takes.
+#
+# Bluetooth (hci_uart on the internal UART): the controller stops answering
+# after S3 and a warm reboot does not power-cycle it either, so reloading the
+# driver is what brings it back. A soft-blocked adapter is left alone on
+# purpose: that block is how Omarchy remembers Bluetooth being switched off.
+
+set -uo pipefail
+shopt -s nullglob
+
+case "${SYSTEMD_SLEEP_ACTION:-${2:-}}" in
+  suspend|hybrid-sleep|suspend-then-hibernate) ;;
+  *) exit 0 ;;
+esac
+
+if (( EUID == 0 )); then
+  sysfs=/sys
+  run_dir=/run
+else
+  sysfs=${OMARCHY_BRCMFMAC_SUSPEND_SYSFS:-/sys}
+  run_dir=${OMARCHY_BRCMFMAC_SUSPEND_RUN:-/run}
+fi
+
+pci_devices="$sysfs/bus/pci/devices"
+pci_driver="$sysfs/bus/pci/drivers/brcmfmac"
+marker="$run_dir/omarchy-brcmfmac-suspend.unbound"
+
+find_pci_id() {
+  local candidate vendor device
+  # Look at the device nodes, not the driver directory: after pre has unbound
+  # the driver there is no entry under the driver to discover the ID from.
+  for candidate in "$pci_devices"/0000:*; do
+    [[ -r $candidate/vendor && -r $candidate/device ]] || continue
+    vendor=$(<"$candidate/vendor")
+    device=$(<"$candidate/device")
+    if [[ ${vendor,,} == "0x14e4" && ${device,,} == "0x43a3" ]]; then
+      basename "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+wifi_interface_ready() {
+  local pci_id=$1 path
+  for path in "$pci_devices/$pci_id"/net/*/phy80211; do
+    [[ -e $path ]] && return 0
+  done
+  return 1
+}
+
+wait_for() {
+  local attempts=$1
+  shift
+  local i=0
+  until "$@"; do
+    (( ++i <= attempts )) || return 1
+    sleep 1
+  done
+}
+
+bt_soft_blocked() {
+  local radio type soft
+  for radio in "$sysfs"/class/rfkill/rfkill*; do
+    [[ -r $radio/type && -r $radio/soft ]] || continue
+    type=$(<"$radio/type")
+    soft=$(<"$radio/soft")
+    if [[ $type == "bluetooth" && $soft == "1" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+case "${1:-}" in
+  pre)
+    pci_id=$(find_pci_id) || exit 0
+    if [[ -e $pci_driver/$pci_id ]]; then
+      rm -f "$marker"
+      if echo "$pci_id" >"$pci_driver/unbind" 2>/dev/null; then
+        mkdir -p "$run_dir"
+        printf '%s\n' "$pci_id" >"$marker"
+      fi
+    fi
+    ;;
+
+  post)
+    pci_id=""
+    if [[ -r $marker ]]; then
+      read -r pci_id <"$marker" || pci_id=""
+      rm -f "$marker"
+      if [[ ! $pci_id =~ ^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F]$ ]]; then
+        pci_id=""
+      fi
+    fi
+
+    if [[ -n $pci_id ]]; then
+      if [[ ! -e $pci_devices/$pci_id ]]; then
+        if ! wait_for 10 test -e "$pci_devices/$pci_id"; then
+          echo 1 >"$sysfs/bus/pci/rescan" 2>/dev/null || true
+          wait_for 10 test -e "$pci_devices/$pci_id" || true
+        fi
+      fi
+
+      if [[ -e $pci_devices/$pci_id && ! -e $pci_driver/$pci_id ]]; then
+        echo "$pci_id" >"$pci_driver/bind" 2>/dev/null || true
+      fi
+
+      if ! wait_for 15 wifi_interface_ready "$pci_id"; then
+        # The port can come back without power; re-enumerate it once.
+        if [[ -e $pci_devices/$pci_id/remove ]]; then
+          echo 1 >"$pci_devices/$pci_id/remove" 2>/dev/null || true
+          sleep 1
+        fi
+        echo 1 >"$sysfs/bus/pci/rescan" 2>/dev/null || true
+        if wait_for 10 test -e "$pci_devices/$pci_id" && [[ ! -e $pci_driver/$pci_id ]]; then
+          echo "$pci_id" >"$pci_driver/bind" 2>/dev/null || true
+        fi
+      fi
+    fi
+
+    if [[ -n $pci_id ]] || find_pci_id >/dev/null; then
+      if [[ -d $sysfs/module/hci_uart ]] && ! bt_soft_blocked; then
+        modprobe -r hci_uart 2>/dev/null || true
+        sleep 2
+        modprobe hci_uart 2>/dev/null || true
+        systemctl try-restart --no-block bluetooth.service 2>/dev/null || true
+      fi
+    fi
+    ;;
+esac
