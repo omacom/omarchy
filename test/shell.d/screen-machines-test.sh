@@ -40,8 +40,15 @@ Host=incbox
   HostName incbox.example.net
 CONFIG
 
+mkdir -p "$HOME/.ssh/quoted dir"
+cat >"$HOME/.ssh/quoted dir/more.conf" <<'CONFIG'
+Host quotedinc
+  HostName quotedinc.example.net
+CONFIG
+
 cat >"$HOME/.ssh/config" <<'CONFIG'
 Include conf.d/*.conf
+Include "~/.ssh/quoted dir/*.conf"
 
 Host *
   ServerAliveInterval 30
@@ -66,6 +73,21 @@ Host github.com
 
 Host me
   HostName here
+
+Host "quotedhost"
+  HostName quotedhost.example.org
+
+Host gw-a
+  HostName gateway.example.org
+  Port 2222
+
+Host gw-b
+  HostName gateway.example.org
+  Port 2223
+
+Host gw-a-again
+  HostName gateway.example.org
+  Port 2222
 
 Host *.lab !bad
   User someone
@@ -99,13 +121,17 @@ list() {
 }
 
 tailnet true
-expect "tailnet machines come first under their ssh name, then the other ssh hosts" "$(list)" \
+expect "tailnet machines come first under their ssh name, then the other ssh hosts, quoted ones and one per port of a gateway included" "$(list)" \
   "laptop${TAB}tailnet
 desk${TAB}tailnet
 desk.other9999.ts.net${TAB}tailnet
 incbox${TAB}ssh
+quotedinc${TAB}ssh
 work-desk${TAB}ssh
-server${TAB}ssh"
+server${TAB}ssh
+quotedhost${TAB}ssh
+gw-a${TAB}ssh
+gw-b${TAB}ssh"
 
 tailnet false
 [[ $(list) == *"100.64.0.2${TAB}tailnet"* ]] || fail "without MagicDNS a tailnet machine goes by its address"
@@ -114,10 +140,14 @@ pass "without MagicDNS a tailnet machine goes by its address"
 touch "$WORKDIR/no-tailscale"
 expect "without Tailscale the ssh hosts are listed alone" "$(list)" \
   "incbox${TAB}ssh
+quotedinc${TAB}ssh
 laptop${TAB}ssh
 attic-box${TAB}ssh
 work-desk${TAB}ssh
-server${TAB}ssh"
+server${TAB}ssh
+quotedhost${TAB}ssh
+gw-a${TAB}ssh
+gw-b${TAB}ssh"
 rm "$WORKDIR/no-tailscale"
 
 tailnet true

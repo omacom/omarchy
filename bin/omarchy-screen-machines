@@ -92,10 +92,35 @@ read_tailnet() {
     | join("\u001f")' <<<"$status" 2>/dev/null)
 }
 
+# Splits an ssh_config argument list into words, as ssh does: double quotes
+# group words with spaces and are removed. Leaves them in "words".
+split_words() {
+  local line="$1" word="" quoted=0 have=0 ch i
+  words=()
+  for (( i = 0; i < ${#line}; i++ )); do
+    ch="${line:i:1}"
+    if [[ $ch == '"' ]]; then
+      quoted=$((1 - quoted))
+      have=1
+    elif (( ! quoted )) && [[ $ch == [[:space:]] ]]; then
+      if (( have )); then
+        words+=("$word")
+      fi
+      word="" have=0
+    else
+      word+="$ch"
+      have=1
+    fi
+  done
+  if (( have )); then
+    words+=("$word")
+  fi
+}
+
 # Read plain Host names from an ssh config file and any files it Includes.
 read_ssh_config_file() {
-  local file="$1" base_dir line key rest pattern expanded
-  local -a patterns=() matches=()
+  local file="$1" base_dir line key pattern expanded
+  local -a words=() matches=()
 
   [[ -r $file && -f $file ]] || return 0
   [[ -z ${seen_cfg[$file]:-} ]] || return 0
@@ -108,21 +133,19 @@ read_ssh_config_file() {
     [[ -n $line ]] || continue
 
     if [[ $line =~ ^([Ii][Nn][Cc][Ll][Uu][Dd][Ee])([[:space:]]+|=)(.*)$ ]]; then
-      rest="${BASH_REMATCH[3]}"
-      read -ra patterns <<<"$rest"
-      for pattern in "${patterns[@]}"; do
+      split_words "${BASH_REMATCH[3]}"
+      for pattern in "${words[@]}"; do
         pattern="${pattern/#\~/$HOME}"
         [[ $pattern == /* ]] || pattern="$base_dir/$pattern"
-        # shellcheck disable=SC2206 # intentional glob expansion for ssh Include
-        matches=($pattern)
+        # Globbed, never split: a quoted path may hold spaces.
+        mapfile -t matches < <(compgen -G "$pattern")
         for expanded in "${matches[@]}"; do
           [[ -r $expanded && -f $expanded ]] && read_ssh_config_file "$expanded"
         done
       done
     elif [[ $line =~ ^([Hh][Oo][Ss][Tt])([[:space:]]+|=)(.*)$ ]]; then
-      rest="${BASH_REMATCH[3]}"
-      read -ra patterns <<<"$rest"
-      for key in "${patterns[@]}"; do
+      split_words "${BASH_REMATCH[3]}"
+      for key in "${words[@]}"; do
         if [[ $key != *[*?!]* ]] && valid_machine "$key"; then
           printf '%s\n' "$key"
         fi
@@ -136,12 +159,17 @@ ssh_aliases() {
   read_ssh_config_file "$SSH_CONFIG"
 }
 
-ssh_target() {
-  ssh -G -F "$SSH_CONFIG" -- "$1" 2>/dev/null | awk '$1 == "hostname" { print tolower($2); exit }'
+# Where ssh goes for an alias: "<hostname> <port> <proxyjump>".
+ssh_route() {
+  ssh -G -F "$SSH_CONFIG" -- "$1" 2>/dev/null | awk '
+    $1 == "hostname" { host = tolower($2) }
+    $1 == "port" { port = $2 }
+    $1 == "proxyjump" { jump = tolower($2) }
+    END { print host, port, jump }'
 }
 
 all_machines() {
-  local alias target target_clean peer key addr ssh_rows=()
+  local alias target target_clean port jump route peer key addr ssh_rows=()
 
   is_self[localhost]=1
   is_self[127.0.0.1]=1
@@ -152,9 +180,12 @@ all_machines() {
 
   while IFS= read -r alias; do
     valid_machine "$alias" || continue
-    target=$(ssh_target "$alias")
+    read -r target port jump <<<"$(ssh_route "$alias")"
     [[ -n $target ]] || target="${alias,,}"
     target_clean="${target%.}"
+    # Two aliases are one machine only when ssh takes the same way to it:
+    # machines behind one gateway differ by port or jump host.
+    route="$target_clean ${port:-22} ${jump:-none}"
 
     if [[ -n ${is_self[$target_clean]:-} ]]; then
       continue
@@ -162,10 +193,10 @@ all_machines() {
     if [[ $FORGES == *" $target_clean "* || $FORGES == *" ${alias,,} "* ]]; then
       continue
     fi
-    if [[ -n ${seen_target[$target_clean]:-} ]]; then
+    if [[ -n ${seen_target[$route]:-} ]]; then
       continue
     fi
-    seen_target[$target_clean]=1
+    seen_target[$route]=1
 
     # Match a tailnet machine only by its exact IP, exact full DNSName, or exact short name.
     peer="${peer_of[$target_clean]:-}"
