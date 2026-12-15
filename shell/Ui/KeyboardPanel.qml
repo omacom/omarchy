@@ -323,6 +323,10 @@ PanelWindow {
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
   readonly property real barH: anchorWindow ? anchorWindow.height : 0
   // Place the card in the panel surface's coordinates.
+  readonly property string sectionAlign: {
+    const _ = [open, bar ? bar.layoutConfig : null, anchorWatcher.transform]
+    return bar && typeof bar.popoutAlignOf === "function" ? bar.popoutAlignOf(coordinatorKey) : ""
+  }
   readonly property point cardOrigin: {
     if (!anchorItem || !bar) return Qt.point(margin, margin)
     var x = 0, y = 0
@@ -332,18 +336,16 @@ PanelWindow {
     } else if (centerOnBar) {
       x = barPos === "left" ? barInset + gap : surfaceW - barInset - contentWidth - gap
       y = surfaceH / 2 - drawnHeight / 2
-    } else if (barPos === "bottom") {
-      x = anchorSurfacePos.x + anchorW / 2 - contentWidth / 2
-      y = surfaceH - barInset - drawnHeight - gap
-    } else if (barPos === "left") {
-      x = barInset + gap
-      y = anchorSurfacePos.y + anchorH / 2 - drawnHeight / 2
-    } else if (barPos === "right") {
-      x = surfaceW - barInset - contentWidth - gap
-      y = anchorSurfacePos.y + anchorH / 2 - drawnHeight / 2
-    } else { // "top" (default)
-      x = anchorSurfacePos.x + anchorW / 2 - contentWidth / 2
-      y = barInset + gap
+    } else if (barPos === "left" || barPos === "right") {
+      x = barPos === "left" ? barInset + gap : surfaceW - barInset - contentWidth - gap
+      y = sectionAlign === "start" ? margin
+        : (sectionAlign === "end" ? surfaceH - drawnHeight - margin
+          : anchorSurfacePos.y + anchorH / 2 - drawnHeight / 2)
+    } else { // "top" (default) or "bottom"
+      x = sectionAlign === "start" ? margin
+        : (sectionAlign === "end" ? surfaceW - contentWidth - margin
+          : anchorSurfacePos.x + anchorW / 2 - contentWidth / 2)
+      y = barPos === "bottom" ? surfaceH - barInset - drawnHeight - gap : barInset + gap
     }
     x = Math.max(margin, Math.min(x, surfaceW - contentWidth - margin))
     y = Math.max(margin, Math.min(y, surfaceH - drawnHeight - margin))

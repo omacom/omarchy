@@ -288,6 +288,12 @@ Item {
   }
   function pointerLeft() { collapseGrace.restart() }
 
+  // The deck stays open briefly after pointer exit. Keep the front buttons
+  // in place through that grace period so the bottom edge cannot retreat.
+  function showActions(front, deckOpen, hovered) {
+    return deckOpen && (pointerIn || keyboardMode) ? hovered : front
+  }
+
   // ------------------------------------------------------------- keyboard
   //
   // Notifications never take the keyboard on their own: a card grabbing focus
@@ -648,6 +654,24 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
+    deliver(key, row)
+  }
+
+  // A notification from the shell itself. It has no sender, so nothing crosses
+  // D-Bus and no process starts; from here on it is a card like any other.
+  function notify(summary, body, urgency) {
+    var row = Store.normalise({ app: "omarchy-action", summary: summary, body: body, plainBody: true,
+                                urgency: urgency, ts: Date.now() / 1000 })
+    // A repeat within moments takes over the card it repeats, as a sender's would.
+    var key = keyForDuplicate(row, null) || nextKey()
+    if (!reserveLive(key)) return
+    row.key = key
+    row.groupKey = Markup.regroup(row)
+    row.duration = durationFor(urgency, 0)
+    deliver(key, row)
+  }
+
+  function deliver(key, row) {
     // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
     // still records it (unless ephemeral), straight to history.
     var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
@@ -909,6 +933,34 @@ Item {
     var key = newestLive()
     if (!key) return false
     closeToast(key, "dismissed", instant)
+    return true
+  }
+
+  function dismissBySummary(summary) {
+    var needle = String(summary || "")
+    if (!needle) return false
+    var seen = Object.create(null)
+    var keys = []
+    for (var i = 0; i < toasts.count; i++) {
+      var row = toasts.get(i)
+      if (String(row.summary || "").indexOf(needle) !== -1) {
+        var key = String(row.key)
+        seen[key] = true
+        keys.push(key)
+      }
+    }
+    for (var liveKey in liveKeys) {
+      if (seen[liveKey]) continue
+      var pending = liveKeys[liveKey]
+      if (pending && pending.row && String(pending.row.summary || "").indexOf(needle) !== -1) {
+        seen[liveKey] = true
+        keys.push(liveKey)
+      }
+    }
+    if (!keys.length) return false
+    for (var m = 0; m < keys.length; m++)
+      if (liveKeys[keys[m]]) liveKeys[keys[m]].row = null
+    closeToasts(keys, "dismissed")
     return true
   }
 
@@ -1495,6 +1547,13 @@ Item {
 
     function isDnd(): string { return service.doNotDisturb ? "on" : "off" }
 
+    // What Util.notify calls: a card from the shell's own code.
+    function notify(summary: string, body: string, urgency: string): void {
+      var level = urgency === "critical" ? NotificationUrgency.Critical
+                : urgency === "low" ? NotificationUrgency.Low : NotificationUrgency.Normal
+      service.notify(summary, body, level)
+    }
+
     function toggleDnd(): string {
       service.setDoNotDisturb(!service.doNotDisturb)
       return isDnd()
@@ -1544,14 +1603,7 @@ Item {
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {
-      var needle = String(summary || "")
-      if (!needle) return "none"
-      var keys = []
-      for (var i = 0; i < toasts.count; i++)
-        if (String(toasts.get(i).summary || "").indexOf(needle) !== -1)
-          keys.push(String(toasts.get(i).key))
-      for (var k = 0; k < keys.length; k++) service.closeToast(keys[k], "dismissed")
-      return keys.length ? "ok" : "none"
+      return service.dismissBySummary(summary) ? "ok" : "none"
     }
 
     function count(): string { return String(toasts.count) }
@@ -1654,8 +1706,8 @@ Item {
           MouseArea {
             id: hoverArea
             z: 5000
+            // Match the input mask exactly. Hit testing uses deck coordinates.
             anchors.fill: parent
-            anchors.margins: -Style.space(4)
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
@@ -1738,6 +1790,7 @@ Item {
               place: service.placements[model.key]
                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
               hovered: service.keyboardMode ? service.keyboardKey === model.key : service.hoverKey === model.key
+              showActions: service.showActions(place.front, expanded, hovered)
               selected: service.keyboardMode && service.keyboardKey === model.key
               actions: service.actionsOf(model.key, service.refsRevision)
               hoverX: service.hoverX

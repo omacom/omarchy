@@ -35,6 +35,7 @@ function panel(props) {
     screenW: 1920, screenH: 1080, width: 1920, height: 1080, insetOverlay: false,
     contentWidth: 300, contentHeight: 200, drawnHeight: 200, barThickness: 34, gap: 12, margin: 4,
     anchorMonitor: null, anchorScreenPos: {x: 800, y: 400}, anchorW: 34, anchorH: 34,
+    sectionAlign: '',
   }, props)
   root.root = root
   for (const name of Object.keys(bindings)) root[name] = bindings[name](root)

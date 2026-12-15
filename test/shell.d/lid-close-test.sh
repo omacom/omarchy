@@ -27,7 +27,7 @@ SH
 #!/bin/bash
 exit $docked
 SH
-  cat >"$mock_bin/omarchy-setup-security-passwordless-login" <<SH
+  cat >"$mock_bin/omarchy-security-passwordless-login" <<SH
 #!/bin/bash
 exit $passwordless
 SH

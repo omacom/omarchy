@@ -114,7 +114,11 @@ playwright-cli reload                     # after editing the file
 playwright-cli close
 ```
 
-Delete `.playwright-cli/` when you're done. Either way, check it yourself; the user sees the game once, when it's done (step 5).
+Before handoff, play through a round headless. Exercise the main mechanic, confirm the score or game state changes as expected, reach the ending, then restart and check that a new round begins.
+
+For games that save progress, use `scratch.html` beside `index.html` with a fresh scratch save key. Studio ignores changes to that filename. Open the copy without `#seed=1` in an isolated headless browser session, make a move or reach a checkpoint, then reload and confirm that progress resumes.
+
+Delete `.playwright-cli/` when you're done. The user sees the game once, when it's done (step 5).
 
 ## 5. Give it an icon and open it in Game Vibes
 

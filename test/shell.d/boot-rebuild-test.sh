@@ -31,7 +31,7 @@ SH
 cat >"$test_tmp/bin/omarchy-boot-sync" <<'SH'
 #!/bin/bash
 if [[ $1 == "import" ]]; then
-  echo "import $2 $3 $(<"$5")" >>"$CALLS"
+  echo "import $2 $3 $(<"$5")${6:+ signed=$6}" >>"$CALLS"
 else
   echo "$1" >>"$CALLS"
 fi
@@ -219,3 +219,18 @@ run_confirm 1 "$test_tmp/no-key"
 grep -q -- '/usr/bin/omarchy-boot-rebuild --prebuilt' "$test_tmp/scheduled" ||
   fail "active live boot schedules background --prebuilt rebuild" "$(cat "$test_tmp/scheduled" 2>/dev/null || true)"
 pass "omarchy-boot-switch confirm schedules background rebuild for pre-built initramfs"
+
+# aarch64 signed kernel (linux-omarchy-efi-signed): vmlinuz.efi.signed beside
+# raw vmlinuz is passed as the optional 5th import argument and triggers
+# --pacman-install for that kernel alone.
+printf 'signed-systemd-stub-pe\n' >"$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
+rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz.efi.signed" ||
+  fail "pacman rebuild runs on vmlinuz.efi.signed trigger" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == $(printf '%s\n' "mkinitcpio 7.2.1" "import linux-omarchy 7.2.1 built for 7.2.1 signed=$test_tmp/modules/7.2.1/vmlinuz.efi.signed" sync) ]] ||
+  fail "vmlinuz.efi.signed trigger rebuilds only that kernel and passes signed kernel to import" "$(cat "$test_tmp/calls")"
+rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" linux-omarchy ||
+  fail "prebuilt import passes signed kernel when present" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == $(printf '%s\n' "import linux-omarchy 7.2.1 from the image signed=$test_tmp/modules/7.2.1/vmlinuz.efi.signed" sync) ]] ||
+  fail "prebuilt import forwards vmlinuz.efi.signed as 5th argument" "$(cat "$test_tmp/calls")"
+rm -f "$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
+pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its pacman trigger"
