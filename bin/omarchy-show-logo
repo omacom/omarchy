@@ -217,6 +217,12 @@ if (( WATCH )); then
       start_resize_reader
       continue
     fi
+    # Same for the key reader: a press that landed during render_logo has
+    # already ended it, and wait -n would ignore the finished child and
+    # block on the resize reader forever.
+    if [[ -n $tty_fd ]] && ! kill -0 "$reader_pid" 2>/dev/null; then
+      break
+    fi
     rc=0
     if [[ -n $tty_fd ]]; then
       wait -n "$reader_pid" "$resize_pid" || rc=$?
