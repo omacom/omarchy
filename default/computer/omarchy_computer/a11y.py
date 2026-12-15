@@ -747,12 +747,12 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
-      _pointer_click(target, before, "takes no text directly")
+      _pointer_click(target, before, "takes no text directly", ready)
       _await_focus(node, before["name"])
       if text:
-        keyboard.send(["ctrl+a"], text, target.window)
+        keyboard.send(["ctrl+a"], text, target.window, ready=ready)
       else:
-        keyboard.send(["ctrl+a", "BackSpace"], None, target.window)
+        keyboard.send(["ctrl+a", "BackSpace"], None, target.window, ready=ready)
       time.sleep(0.15)  # let the app take the keys before reading the field back
     filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
@@ -768,8 +768,12 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
       # holds focus there, read afresh: the person may have clicked elsewhere in it since the fill.
       if not target.window.get("visible") and "focused" not in filled.get("states", []):
+        if ready is not None:
+          ready()
         _focus_node(node, interfaces)
       def still_focused():
+        if ready is not None:
+          ready()
         states = _safe(_fresh(node).get_state_set)
         if states is None or not states.contains(Atspi.StateType.FOCUSED):
           raise _FocusMoved()
@@ -780,15 +784,23 @@ def press(control: str, window: str | None = None, role: str | None = None, text
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}
       except ComputerError as e:  # refused before it went out, as for an XWayland window while one has focus
+        if ready is not None:
+          ready()
         return {"filled": filled, "via": via, "_acted_on": target.window, "note": f"Enter was not sent: {e}"}
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:
       # Return goes to whatever has keyboard focus, so the field must hold it first.
+      if ready is not None:
+        ready()
       hypr.focus(target.window)
       if "focused" not in filled.get("states", []):
         _safe(lambda: Atspi.Component.grab_focus(node))
       # Checked again once the keyboard is ready, so an autocomplete that took focus meanwhile stops it.
-      keyboard.send(["Return"], None, target.window, ready=lambda: _await_focus(node, before["name"]))
+      def still_focused():
+        _await_focus(node, before["name"])
+        if ready is not None:
+          ready()
+      keyboard.send(["Return"], None, target.window, ready=still_focused)
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}
 
@@ -813,7 +825,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     return {"pressed": _after(target, node, node_role, before), "via": "focus",
             "_acted_on": target.window}
 
-  _pointer_click(target, before, "is selected by a click" if item else "has no press action")
+  _pointer_click(target, before, "is selected by a click" if item else "has no press action", ready)
   time.sleep(0.05)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
@@ -921,7 +933,7 @@ def _on_screen(target: Target, element: dict) -> bool:
     w["x"] <= center["x"] < w["x"] + w["width"] and w["y"] <= center["y"] < w["y"] + w["height"])
 
 
-def _pointer_click(target: Target, element: dict, why: str) -> None:
+def _pointer_click(target: Target, element: dict, why: str, ready=None) -> None:
   """Click the element's center as a person would, only once its window has focus and nothing covers it."""
   if target.window.get("workspace") == hypr.AGENT_WORKSPACE:
     # The person may be looking at it, or put it away mid-click: nothing on the agent's workspace is clicked.
@@ -945,6 +957,8 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
   last = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
   if last is None or not last["visible"] or not last["focused"]:
     raise ComputerError(f'{target.window["class"]} left the screen or lost focus before the click: nothing was clicked')
+  if ready is not None:
+    ready()
   pointer.click(x, y)
 
 

@@ -40,6 +40,8 @@ def _stdin_or(text: str) -> str:
   # Drop the newline `echo` ends with, which would otherwise be typed as an Enter.
   if text != "-":
     return text
+  text = sys.stdin.read()
+  return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
 def _typed_text(text: str) -> None:
@@ -58,8 +60,6 @@ def _key_combos(combos: list) -> list:
     if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
       raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
   return parsed
-  text = sys.stdin.read()
-  return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
