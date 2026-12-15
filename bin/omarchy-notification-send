@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Send an Omarchy desktop notification
-# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
+# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] [--description <text>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
 # omarchy:examples=omarchy notification send "Reminder" "5 minutes are up" -g 󰢌
 
 set -euo pipefail
@@ -27,7 +27,7 @@ with_args=()
 parsed_option_args=0
 
 usage() {
-  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
+  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] [--description <text>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
 }
 
 # Recognize a known option, in both `--flag value` and `--flag=value` forms.
@@ -66,7 +66,7 @@ parse_omarchy_option() {
   esac
 
   case $opt in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | --body-text | -r | --replace-id | -t | --expire-time) ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | --image | --body-text | -r | --replace-id | -t | --expire-time | --description) ;;
   *) return 1 ;;
   esac
 
@@ -81,6 +81,9 @@ parse_omarchy_option() {
   --app-name) app_name=$val ;;
   -i | --icon) app_icon=$val ;;
   --image) image=$val ;;
+  # Text after --description is always shown as the description, never used
+  # as a setting, even when it is exactly one of the settings, such as --exec.
+  --description) description=$val ;;
   --body-text)
     description=$val
     plain_body=1
@@ -131,8 +134,8 @@ shift
 # Only a recognized option flag or --exec in that slot is not the description.
 known_flag() {
   case $1 in
-  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --body-text | --exec | --action) return 0 ;;
-  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --body-text=* | --replace-id=*) return 0 ;;
+  -g | --glyph | -u | --urgency | --app-name | -i | --icon | -t | --expire-time | --image | -r | --replace-id | -p | --print-id | --transient | --sticky | --body-text | --description | --exec | --action) return 0 ;;
+  --glyph=* | --urgency=* | --app-name=* | --icon=* | --expire-time=* | --image=* | --body-text=* | --replace-id=* | --description=*) return 0 ;;
   esac
   return 1
 }
