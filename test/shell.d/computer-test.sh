@@ -121,8 +121,8 @@ assert a11y._secret(Node("Anything"), "password text")
 
 # Fake accessibility trees for the checks that keep a press from landing on the wrong thing.
 class Tree:
-  def __init__(self, role, name="", *children, text=None):
-    self.role, self.name, self.children, self.text = role, name, list(children), text
+  def __init__(self, role, name="", *children, text=None, states=()):
+    self.role, self.name, self.children, self.text, self.states = role, name, list(children), text, states
   def get_role_name(self): return self.role
   def get_name(self): return self.name
   def get_description(self): return ""
@@ -130,7 +130,7 @@ class Tree:
   def get_child_at_index(self, i): return self.children[i]
   def get_interfaces(self): return ["Text", "EditableText"] if self.text is not None else []
   def get_state_set(self):
-    return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE)})()
+    return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE, *self.states)})()
 
 real_target, real_find = a11y.Target, hypr.find
 
@@ -153,6 +153,19 @@ try:
 except NotFound as e:
   assert "too large" in str(e)
 a11y.MAX_NODES = 6000
+
+# A repeated name should ask for the listing that can supply a usable number.
+twins = Tree("frame", "Fake", Tree("push button", "Approve"), Tree("push button", "Approve"))
+a11y.Target = lambda w: fake_target(twins)
+workspace_mode, hypr.FOREGROUND = hypr.FOREGROUND, True
+try:
+  a11y._from_name("Approve", "fake", "push button")
+  raise AssertionError("two controls with the same exact name should be refused")
+except NotFound as e:
+  assert "controls --window 0xf --foreground --find=Approve '--role=push button'" in str(e)
+  assert len(e.details["candidates"]) == 2
+finally:
+  hypr.FOREGROUND = workspace_mode
 
 # A number with --window follows the listing only if it was of that window and has that number:
 # otherwise it is a control so named, as on a keypad.
@@ -179,6 +192,9 @@ try:
   raise AssertionError("a number that is one control listed and another named should be refused")
 except NotFound as e:
   assert "both" in str(e)
+  assert "controls --window 0xf --foreground" in str(e)
+  assert "press --window 0xf --foreground 1 --role 'push button'" in str(e)
+  assert "press --foreground NUMBER" in str(e)
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
                             "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
 a11y.MAX_NODES = 1
@@ -250,6 +266,24 @@ assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "n
 rows = Tree("frame", "Fake", Tree("table", "", Tree("table row", "Invoice 7", Tree("table cell", "Delete", Tree("push button", "Delete")))))
 listed = [e for _, _, e in a11y._list(fake_target(rows), 10)]
 assert listed[0].get("row") == "Invoice 7", listed
+
+# --find also matches the row a line shows, so one order's Approve among many is found by that order.
+orders = Tree("frame", "Fake", *(Tree("table row", who, Tree("table cell", "", Tree("push button", "Approve"))) for who in ("Copper 44", "Copper 48")))
+listed = [e for _, _, e in a11y._list(fake_target(orders), 150, find="copper 48")]
+assert [(e["name"], e.get("row")) for e in listed] == [("Approve", "Copper 48")], listed
+assert text.render("controls", {"window": {"class": "fake", "title": "Orders"}, "controls": listed, "find": "copper 48"}).endswith('push button "Approve" in "Copper 48"')
+
+# A closed combo box shows the option it holds, which is how a choice is checked without opening it again.
+city = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", Tree("menu item", "Oslo"), Tree("menu item", "Bergen", states=(St.SELECTED,)))))
+listed = [e for _, _, e in a11y._list(fake_target(city), 150)]
+assert listed[0]["role"] == "combo box" and listed[0]["value"] == "Bergen", listed
+# Chromium's own text is only a placeholder for its popup, and a selected thing that is no option is not the choice.
+city = Tree("frame", "Fake", Tree("combo box", "City", Tree("panel", "", Tree("push button", "Clear", states=(St.SELECTED,))),
+            Tree("menu", "", Tree("menu item", "Bergen", states=(St.SELECTED,))), text="\ufffc"))
+assert [e for _, _, e in a11y._list(fake_target(city), 150)][0]["value"] == "Bergen"
+# A dialog's title is not a row: --find "Delete" in a dialog titled so does not list its Cancel.
+dialog = Tree("frame", "Fake", Tree("dialog", "Delete file?", Tree("push button", "Cancel"), Tree("push button", "Delete")))
+assert [e["name"] for _, _, e in a11y._list(fake_target(dialog), 150, find="delete")] == ["Delete"]
 lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
                       "gone": [{"role": "button", "name": "Remove"}], "same": 1})
 assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines

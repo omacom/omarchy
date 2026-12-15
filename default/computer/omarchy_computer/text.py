@@ -73,12 +73,12 @@ def render(verb: str, result: dict) -> str:
     return "\n".join(lines)
   if verb == "controls":
     w = result["window"]
-    # A row only tells apart controls that share a name, such as a Delete on every line.
+    # A row only tells apart controls that share a name, such as a Delete on every line, or says why --find matched.
     names = {}
     for e in result["controls"]:
       names[(e["role"], e["name"])] = names.get((e["role"], e["name"]), 0) + 1
     lines = [f"{w['class']} {_q(w['title'])}"] + [
-      control(e, result.get("boxes"), names[(e["role"], e["name"])] > 1) for e in result["controls"]]
+      control(e, result.get("boxes"), names[(e["role"], e["name"])] > 1 or "find" in result) for e in result["controls"]]
     return "\n".join(lines + _notes(result))
   if verb == "read":
     return "\n".join([result["text"]] + _notes(result))

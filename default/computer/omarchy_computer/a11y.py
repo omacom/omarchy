@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import time
 
 from . import capture, hypr, keyboard, pointer
@@ -28,6 +29,8 @@ MAX_SECONDS = 6.0
 POSITIONAL = {"slider", "scroll bar", "spin button", "dial"}
 # Rows and tabs a control sits in, named in its reference so a list that shifted cannot redirect a press.
 ROW_ROLES = {"list item", "table row", "tree item", "table cell", "page tab", "dialog", "alert"}
+LINES = {"list item", "table row", "tree item", "table cell"}
+OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "option"}
 SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
                     r"card number|security code|\bcvc\b|\bcvv\b", re.I)
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
@@ -294,6 +297,8 @@ def _describe(target: Target, node, role: str, n: int | None = None):
     element["value"] = ""
   elif "Text" in interfaces and (role in TEXT_ROLES or has(Atspi.StateType.EDITABLE)):
     element["value"] = _text(node)
+  elif role == "combo box" and (chosen := _chosen(node)):
+    element["value"] = chosen
   elif "Value" in interfaces:
     element["value"] = _safe(lambda: Atspi.Value.get_current_value(node))
   flags = [label for label, state in (
@@ -309,6 +314,28 @@ def _describe(target: Target, node, role: str, n: int | None = None):
   if box:
     element.update(box)
   return element
+
+
+def _chosen(node) -> str:
+  """What a closed combo box shows: its own text, or else the name of the option marked selected. GTK names
+  the box after its choice already, and Chromium's text is only a placeholder for the popup inside it."""
+  if "Text" in _interfaces(node) and (shown := _text(node).replace("\ufffc", "").strip()):
+    return shown
+  selected, level, seen = atspi().StateType.SELECTED, [node], 0
+  for _ in range(3):  # the box, its popup or list, the options
+    below = []
+    for parent in level:
+      for i in range(min(_safe(parent.get_child_count, 0) or 0, 500 - seen)):
+        child, seen = _safe(lambda: parent.get_child_at_index(i)), seen + 1
+        if child is None:
+          continue
+        states = _safe(child.get_state_set)
+        if ((_safe(child.get_role_name) or "") in OPTIONS and states is not None and states.contains(selected)
+            and (name := _label(child))):
+          return name
+        below.append(child)
+    level = below
+  return ""
 
 
 def _is_control(node, role: str) -> bool:
@@ -348,17 +375,20 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
       continue
     if role and node_role != role:
       continue
-    if wanted and wanted not in element["name"].casefold() and wanted not in str(element.get("value", "")).casefold():
+    # The nearest enclosing label that says something the name does not: a cell repeating its button's
+    # name is skipped for the row around it.
+    labels = ((t.split(":", 1)[0], t.split(":", 1)[1].replace("\ufffc", "").strip()) for t in reversed(trail))
+    row_role, row = next(((r, label) for r, label in labels if label and label != element["name"]), ("", ""))
+    if row:
+      element["row"] = row
+    # And the row as printed, so one order's Approve among many is found by its order; a dialog's or a tab's
+    # title would match everything inside it.
+    shown_row = next((part for part in row.split("|") if any(ch.isalnum() for ch in part)), "") if row_role in LINES else ""
+    if wanted and not any(wanted in str(text).casefold() for text in (element["name"], element.get("value", ""), shown_row)):
       continue
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
     found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
-    # The nearest enclosing label that says something the name does not: a cell repeating its button's
-    # name is skipped for the row around it.
-    labels = (t.split(":", 1)[1].replace("\ufffc", "").strip() for t in reversed(trail))
-    row = next((label for label in labels if label and label != element["name"]), "")
-    if row:
-      element["row"] = row
     found.append((path, trail, element))
     if len(found) > limit:  # one spare, in case the next control folds the last one away
       break
@@ -468,6 +498,8 @@ def controls(window: str | None = None, limit: int = 150, find: str | None = Non
     found = _renumber(found, saved, whole)
     _save(target, found, whole, saved)
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "controls": [e for _, _, e in found]}
+  if find:
+    result["find"] = find
   if len(found) >= limit:
     result["truncated"] = f"Stopped at {limit}; pass --limit for more"
   elif not target.complete:
@@ -488,8 +520,12 @@ def _from_digits(control: str, window: str):
       raise  # only a whole search that found no such name lets the listing decide
     named = None
   if ref and named and _describe(ref[0], ref[1], ref[2]) != _describe(named[0], named[1], named[2]):
+    address = ref[0].window["address"]
+    named_press = shlex.join([*_window_command("press", address), control, "--role", named[2]])
+    listed_press = shlex.join([*_window_command("press"), "NUMBER"])
     raise NotFound(f'"{control}" is both control {control} of the last listing and a control named "{control}": '
-                   "press the listed one without --window, or the named one with --role",
+                   f'use `{named_press}` for the name, or run `{_controls_command(address)}` '
+                   f'then use `{listed_press}` with a number from that list, adding back any --text or --enter.',
                    candidates=[_describe(*ref), _describe(*named)])
   return ref or named
 
@@ -596,22 +632,44 @@ def focus_for_keys(window: dict, typing: bool = False) -> None:
     )
 
 
+def _window_command(verb: str, address: str | None = None) -> list:
+  command = ["omarchy", "agent", "computer", verb]
+  if address is not None:
+    command.extend(["--window", address])
+  if hypr.FOREGROUND:
+    command.append("--foreground")
+  return command
+
+
+def _controls_command(address: str | None = None, find: str | None = None, role: str | None = None) -> str:
+  command = _window_command("controls", address)
+  if find is not None:
+    command.append(f"--find={find}")
+  if role is not None:
+    command.append(f"--role={role}")
+  return shlex.join(command)
+
+
 def _from_ref(n: int, only: str | None = None):
   """Control n of the last listing shown. With only (a window address), control n of that window's own
   listing, or None when it has none, read from the same copy of the file the press then follows."""
   try:
     saved = json.loads(_refs_file(only).read_text())
+    address = saved["address"]
+    if not isinstance(address, str):
+      raise ValueError("Invalid window address in the saved listing")
     entry = next((e for e in saved["elements"] if e["n"] == n), None)
   except (OSError, ValueError, KeyError, TypeError):
     if only:
       return None
-    raise NotFound("No controls are numbered yet: run `omarchy agent computer controls` first")
-  if only and (saved.get("address") != only or entry is None):
+    raise NotFound(f"No controls are numbered yet. Run `{_controls_command()}` first.")
+  if only and (address != only or entry is None):
     return None
   if entry is None:
-    raise NotFound(f"The last `controls` listing has no control {n}")
+    raise NotFound(f"Control {n} is absent from the last list. Run `{_controls_command(address)}`, "
+                   "then use a number from that list.")
   wins = hypr.windows()
-  window = next((w for w in wins if w["address"] == saved["address"]), None)
+  window = next((w for w in wins if w["address"] == address), None)
   if window is None:
     raise NotFound("The window those controls belonged to has closed")
   target = Target(window)
@@ -622,7 +680,7 @@ def _from_ref(n: int, only: str | None = None):
       or states is None or not states.contains(atspi().StateType.SHOWING)
       or _twin_value(entry.get("value"), _describe(target, node, entry["role"]).get("value"),
                      _identity(entry["role"], entry["name"], trail), saved["elements"], lambda e: _holds(target, e))):
-    raise NotFound(f"Control {n} has changed since it was listed: run `omarchy agent computer controls` again")
+    raise NotFound(f"Control {n} has changed since it was listed. Run `{_controls_command(address)}` again.")
   return target, node, entry["role"]
 
 
@@ -651,17 +709,19 @@ def _from_name(name: str, window: str | None, role: str | None):
   found = matches["exact"] or matches["prefix"] + matches["partial"]
   if found and not target.complete:
     raise NotFound(f'{target.window["class"]} is too large to be sure "{name}" is the only match: '
-                   "press it by number from `omarchy agent computer controls` instead",
+                   f'run `{_controls_command(target.window["address"], name, role)}` and press its number.',
                    candidates=[_describe(target, node, r) for node, r in found[:20]])
   if found:
     raise NotFound(
-      f'"{name}" could mean {len(found)} controls; press one by number from `omarchy agent computer controls`, or by its whole name',
+      f'"{name}" is ambiguous ({len(found)} matches). Run `{_controls_command(target.window["address"], name, role)}`, '
+      "choose the intended row, then press its number.",
       candidates=[_describe(target, node, r) for node, r in found[:20]],
     )
   if not target.complete:
     raise NotFound(f'No control named "{name}" in the part of {target.window["class"]} that could be searched; '
                    "it is too large to search whole, so work from a screenshot")
-  raise NotFound(f'No control in {target.window["class"]} is named "{name}"', absent=True)
+  raise NotFound(f'No control in {target.window["class"]} is named "{name}". '
+                 f'Run `{_controls_command(target.window["address"], role=role)}` to find its current label.', absent=True)
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,

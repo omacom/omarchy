@@ -14,7 +14,7 @@ description: >
 
 `omarchy agent computer` is how an agent sees and works the apps on this desktop. Every verb prints a few short lines on stdout (JSON with `--json`, for programs), a reason on stderr when it fails, and exits 0 done, 1 failed, 2 bad arguments, or 3 nothing matched (or several things did, listed as candidates).
 
-This is the person's own desktop, in front of them. Act on it only when they asked for something done in an app, and do the smallest thing that does it.
+This is the person's own desktop, in front of them. Act on it only when they asked for something done in an app, and do the smallest thing that does it. Run one command at a time and read its result before sending the next.
 
 ## Your workspace, or the person's screen
 
@@ -30,7 +30,7 @@ omarchy agent computer ask "Please sign in to the site" --wait
 
 Without `--window`, a command works on the window on your workspace, or the one you last listed when there are several. You can list, read and screenshot the person's windows too, but `press`, `key` and `type` act only on yours, and the pointer is never moved. Nothing there is clicked, even while the person has your workspace up, so prefer apps that publish their controls.
 
-When the person asks you to work on what they see, in an app they have open, pass `--foreground` to every command: it drives the windows on their screen with their keyboard and pointer, as described below, and `launch --foreground` opens an app there. Never take over to get around a refusal on your own workspace.
+When the person asks you to work on what they see, in an app they have open, pass `--foreground` to every command that names a window or moves the pointer, follow-ups included (`windows` lists both either way): it drives the windows on their screen with their keyboard and pointer, as described below, and `launch --foreground` opens an app there. When your own workspace cannot do something, `ask` the person rather than taking over with `--foreground`.
 
 The person can bring your workspace up with Super + U to watch or help, and put it away the same way. When you need them, for a sign-in, a decision or anything you must not do yourself, `ask` notifies them with a button that shows your workspace; `--wait` returns once they have looked and left it. `show` and `hide` do the same from your side: show it only when the person asked to see your work.
 
@@ -39,7 +39,7 @@ A Chromium launched on your workspace gets a profile of its own and publishes it
 ## Work from names, not pixels
 
 1. **Find the window.** `omarchy agent computer windows` prints a line per monitor and window: address, class, title, size, place, workspace, and flags such as `[focused]`. Every `--window` takes an address or part of a class or title; when that matches more than one window it exits 3 with the candidates, and their addresses tell them apart.
-2. **List its controls.** `omarchy agent computer controls --window <query>` prints a line per button, field, link, tab and menu item on screen: `12 button "Delete" in "Invoice 7" [focused]`, that is number, role, name, `= value` for a field, the row it sits in when several controls share a name, and its states. `--find <text>` lists only controls whose name or value contains the text and `--role <role>` only one role, which is the cheap way to look for one thing. `--boxes` adds each center as `@x,y`.
+2. **List its controls.** `omarchy agent computer controls --window <query>` prints numbered roles and names, such as `12 push button "Approve" in "Invoice 7"`. It adds a field's value (for a combo box, the option it holds), the row that distinguishes repeated names, and states such as `[checked]` or `[disabled]`. `--find <text>` lists only controls whose name, value or row contains the text, so `--find "Invoice 7"` finds that row's buttons, and `--role <role>` narrows by role. If it says it stopped at 150, try `--limit 300`. If it says the window is too large to list whole, narrow with a filter or use a screenshot. `--boxes` adds each center as `@x,y`.
 3. **Press one.** `omarchy agent computer press 12` presses control 12; `omarchy agent computer press Send --window HEY` presses by name. Pressing goes through the control's own accessibility action when it has one, so it works without moving the pointer and even when the window is covered; otherwise it clicks the control's center.
 4. **Fill a field.** `omarchy agent computer press Search --text "night light"` sets an editable field's whole text, reads it back, and fails if the field then says something else; a field that publishes no text gets a note instead, so check it with a screenshot. `--text ""` clears a field, and `-` reads the text from stdin. `--enter` then presses Enter in the field, for a search box, an address bar or a chat input, in the same call.
 5. **Read.** `omarchy agent computer read --window <query>` prints the window's text, which answers "what does it say" without a screenshot.
@@ -48,7 +48,7 @@ A Chromium launched on your workspace gets a profile of its own and publishes it
 
 With `--foreground`, pressing and filling work on a window that is covered or on another workspace too, without taking the person's focus or pointer: name the window with `--window`. Only the pointer fallback and typing need the window on screen: they focus it first, and `press` refuses rather than click a control that is off screen or under a floating, fullscreen or scratchpad window. It cannot see notifications or the launcher, so close those first. A disabled control is refused too, and so is a slider, which a press would set to its midpoint: focus it and use arrow keys.
 
-A control keeps its number for as long as it is on screen, and a new one gets a number after the old ones, so a number seen earlier never comes to mean a different control. If the control changed since, or the row it sits in, `press` refuses with status 3: list the controls again rather than guessing.
+A control keeps its number for as long as it is on screen, and a new one gets a number after the old ones, so a number seen earlier never comes to mean a different control. If the control changed since, `press` refuses with status 3 and names the command that lists that window again: run it and use the new number. A bare number is always the first column of the latest listing; to press a control whose name is a number, such as a calculator's `12 push button "7"`, name it with its role: `press 7 --role "push button" --window <query>`.
 
 The first `controls`, `read` or `press` turns on the session's accessibility switch, as a screen reader does, and leaves it on: Qt apps and Firefox publish their controls only while it is on.
 
