@@ -938,8 +938,7 @@
     "title": "Taaskäivita"
   },
   "update.hardware": {
-    "label": "Riistvara",
-    "title": "Taaskäivita"
+    "label": "Riistvara"
   },
   "update.firmware": {
     "label": "Püsivara"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice.install": {
     "label": "Paigalda hääl"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-i häälestus",
+    "description": "Häälesta zram, mälu tagasivõtt ja GPU mälu paigaldatud RAM-ile vastavaks"
   }
 }

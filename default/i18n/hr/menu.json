@@ -938,8 +938,7 @@
     "title": "Ponovno pokreni"
   },
   "update.hardware": {
-    "label": "Hardver",
-    "title": "Ponovno pokreni"
+    "label": "Hardver"
   },
   "update.firmware": {
     "label": "Firmver"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice.install": {
     "label": "Instaliraj glas"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Podešavanje RAM-a",
+    "description": "Ponovno podesite zram, reclaim i GPU memoriju za ugrađeni RAM"
   }
 }

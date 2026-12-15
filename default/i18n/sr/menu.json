@@ -938,8 +938,7 @@
     "title": "Поново покрени"
   },
   "update.hardware": {
-    "label": "Хардвер",
-    "title": "Поново покрени"
+    "label": "Хардвер"
   },
   "update.firmware": {
     "label": "Фирмвер"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice.install": {
     "label": "Инсталирај глас"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Подешавање RAM-а",
+    "description": "Поново подеси zram, повраћај и GPU меморију за уграђени RAM"
   }
 }

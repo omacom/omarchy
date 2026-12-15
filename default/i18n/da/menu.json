@@ -938,8 +938,7 @@
     "title": "Genstart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Genstart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice-brain": {
     "label": "Stemmehjerne"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-tuning",
+    "description": "Tilpas zram, reclaim og GPU-hukommelse til installeret RAM"
   }
 }

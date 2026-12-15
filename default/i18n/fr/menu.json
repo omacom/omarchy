@@ -938,8 +938,7 @@
     "title": "Redémarrer"
   },
   "update.hardware": {
-    "label": "Matériel",
-    "title": "Redémarrer"
+    "label": "Matériel"
   },
   "update.firmware": {
     "label": "Micrologiciel"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice-brain": {
     "label": "Cerveau vocal"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Réglage RAM",
+    "description": "Réajuster zram, la récupération et la mémoire GPU selon la RAM installée"
   }
 }

@@ -938,8 +938,7 @@
     "title": "再起動"
   },
   "update.hardware": {
-    "label": "ハードウェア",
-    "title": "再起動"
+    "label": "ハードウェア"
   },
   "update.firmware": {
     "label": "ファームウェア"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice-brain": {
     "label": "Voice Brain"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAMチューニング",
+    "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
   }
 }

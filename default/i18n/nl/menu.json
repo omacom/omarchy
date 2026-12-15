@@ -938,8 +938,7 @@
     "title": "Herstarten"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Herstarten"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice-brain": {
     "label": "Voice Brain"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-afstemming",
+    "description": "Stem zram, terugwinning en GPU-geheugen opnieuw af op geïnstalleerd RAM"
   }
 }

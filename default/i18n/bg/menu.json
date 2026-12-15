@@ -938,8 +938,7 @@
     "title": "Рестартиране"
   },
   "update.hardware": {
-    "label": "Хардуер",
-    "title": "Рестартиране"
+    "label": "Хардуер"
   },
   "update.firmware": {
     "label": "Фърмуер"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice.install": {
     "label": "Инсталирай глас"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Настройка на RAM",
+    "description": "Пренастройка на zram, reclaim и GPU паметта за инсталираната RAM"
   }
 }

@@ -938,8 +938,7 @@
     "title": "重新啟動"
   },
   "update.hardware": {
-    "label": "硬體",
-    "title": "重新啟動"
+    "label": "硬體"
   },
   "update.firmware": {
     "label": "韌體"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice-brain": {
     "label": "語音大腦"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM 調校",
+    "description": "依已安裝的 RAM 重新調校 zram、記憶體回收與 GPU 記憶體"
   }
 }
