@@ -123,8 +123,11 @@ def _frame_for(app, window: dict, siblings: int):
 
 def _hint(window: dict) -> str:
   if window.get("workspace") == hypr.AGENT_WORKSPACE and not window.get("visible"):
-    return ("Without one, this window needs the screen: ask for it with omarchy agent computer borrow, then work "
-            "from a screenshot and the pointer.")
+    return _toolkit_hint(window) + " Clicking it needs the screen: ask for it with omarchy agent computer borrow."
+  return _toolkit_hint(window)
+
+
+def _toolkit_hint(window: dict) -> str:
   name = window["class"].lower()
   if any(c in name for c in CHROMIUMS):
     return ("Chromium and Electron apps publish their page only when started with "

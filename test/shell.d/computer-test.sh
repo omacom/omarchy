@@ -867,6 +867,7 @@ assert checked_held == [True], checked_held
 workspace._one_launch_at_a_time, workspace._running, workspace.shutil.which = real_lock_, real_running_, real_which
 workspace.time.sleep = lambda s: None
 
+real_shown_on_b, real_run_b = workspace.shown_on, workspace.subprocess.run
 # ask passes --body-text so messages with flags or markup stay plain text, and targets omarchy-agent-computer.
 asked_cmds = []
 workspace.subprocess.run = lambda argv, **k: asked_cmds.append(argv)
@@ -894,10 +895,13 @@ pointer.click = lambda x, y, *rest: clicked.append((x, y)) or {"clicked": {"x": 
 pointer.drag = lambda *a: clicked.append(a) or {"dragged": {}}
 canvas = {"address": "0xc", "class": "gimp", "title": "Chart", "workspace": hypr.AGENT_WORKSPACE, "visible": True,
           "x": 100, "y": 100, "width": 400, "height": 300, "focused": False, "xwayland": False}
-hypr.windows = lambda: [canvas]
+pip = {"address": "0xp", "class": "mpv", "title": "PiP", "workspace": "1", "visible": True, "pinned": True,
+       "x": 450, "y": 100, "width": 100, "height": 60, "focused": False, "xwayland": False}  # the person's, over it
+hypr.windows = lambda: [canvas, pip]
 for lent, argv, refused in ((False, ["click", "150", "150"], "borrow"), (True, ["click", "50", "50"], "not on one of your windows"),
                             (True, ["drag", "150", "150", "700", "150"], "not on one of your windows"),
-                            (True, ["scroll", "3"], "x and y")):
+                            (True, ["scroll", "3"], "x and y"), (True, ["scroll", "3", "150"], "both x and y"),
+                            (True, ["click", "470", "120"], "not on one of your windows")):
   workspace.shown_on = lambda: "eDP-1" if lent else None
   try:
     cli.run(argv[0], argv[1:])
@@ -912,17 +916,23 @@ pointer.click, pointer.drag = real_click, real_drag
 # A hidden window with no accessibility tree needs the screen, and says so.
 canvas["visible"] = False
 assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})
+assert "--force-renderer-accessibility" in a11y._hint({**canvas, "class": "chromium"})  # the root cause stays first
 # Keys that changed nothing in a hidden window point at press --text and borrow; in a shown one they do not.
 real_act, real_changes = cli._act, a11y.changes
 cli._act = lambda verb, a: {"keys": a.combos, "_acted_on": canvas}
 a11y.changes = lambda *rest: {"window": canvas, "new": [], "gone": [], "same": 4}
-assert "borrow" in cli.run("key", ["a"])[0]["changes"]["note"]
+cli._act = lambda verb, a: {"typed": 5, "_acted_on": canvas}
+assert "borrow" in cli.run("type", ["hello"])[0]["changes"]["note"]
+cli._act = lambda verb, a: {"keys": a.combos, "_acted_on": canvas}
+assert "note" not in cli.run("key", ["ctrl+s"])[0]["changes"]  # a shortcut may rightly change nothing
+cli._act = lambda verb, a: {"typed": 5, "_acted_on": canvas}
 canvas["visible"] = True
-assert "note" not in cli.run("key", ["a"])[0]["changes"]
+assert "note" not in cli.run("type", ["hello"])[0]["changes"]
 a11y.changes = lambda *rest: {"window": canvas, "new": [{"n": 1}], "gone": [], "same": 4}
 canvas["visible"] = False
-assert "note" not in cli.run("key", ["a"])[0]["changes"]
+assert "note" not in cli.run("type", ["hello"])[0]["changes"]
 cli._act, a11y.changes, hypr.windows = real_act, real_changes, real_windows_b
+workspace.shown_on, workspace.subprocess.run = real_shown_on_b, real_run_b
 workspace.time.sleep = real_sleep
 workspace.time.monotonic = real_monotonic
 hypr.dispatch = real_dispatch

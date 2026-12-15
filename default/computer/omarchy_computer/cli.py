@@ -152,7 +152,7 @@ def _run(verb: str, a):
     except ComputerError as e:
       result["changes"] = {"unknown": str(e).split(". ")[0]}
     acted_on, changed = result.get("_acted_on") or {}, result["changes"]
-    if (verb != "press" and acted_on.get("workspace") == hypr.AGENT_WORKSPACE and not acted_on.get("visible")
+    if (verb == "type" and acted_on.get("workspace") == hypr.AGENT_WORKSPACE and not acted_on.get("visible")
         and changed.get("new") == [] and not changed.get("gone")):
       changed["note"] = (changed.get("note", "") + " If read shows nothing typed either, this app ignores keys while your workspace is hidden: "
                          "fill a field with press <n> --text, or ask for the screen with omarchy agent computer borrow").strip()
@@ -183,6 +183,8 @@ def _act(verb: str, a):
       raise Usage("--enter goes with --text")
     return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
   if verb in ("click", "move", "scroll", "drag"):
+    if verb == "scroll" and (a.x is None) != (a.y is None):
+      raise Usage("Give both x and y, or neither")
     if not hypr.FOREGROUND:
       _lent([(a.x1, a.y1), (a.x2, a.y2)] if verb == "drag" else [(a.x, a.y)])
     from . import pointer
@@ -191,8 +193,6 @@ def _act(verb: str, a):
     if verb == "move":
       return pointer.move(a.x, a.y)
     if verb == "scroll":
-      if (a.x is None) != (a.y is None):
-        raise Usage("Give both x and y, or neither")
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
   if verb in ("launch", "show", "hide", "ask", "borrow"):
@@ -263,11 +263,14 @@ def _lent(points: list) -> None:
     raise ComputerError("The pointer is the person's, and nothing on your hidden workspace is clicked: press controls "
                         "instead, or when only the pointer will do, ask for the screen with omarchy agent computer borrow. Pass "
                         "--foreground only if the person asked you to work on their screen")
-  ours = [w for w in hypr.windows() if w["workspace"] == hypr.AGENT_WORKSPACE and w["visible"]]
+  wins = [w for w in hypr.windows() if w["visible"]]
+  ours = [w for w in wins if w["workspace"] == hypr.AGENT_WORKSPACE]
+  pinned = [w for w in wins if w["workspace"] != hypr.AGENT_WORKSPACE and w.get("pinned")]  # drawn over your workspace
+  inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
   for x, y in points:
     if x is None:
       raise Usage("Give the x and y to scroll at, on one of your windows")
-    if not any(w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"] for w in ours):
+    if not any(inside(w, x, y) for w in ours) or any(inside(w, x, y) for w in pinned):
       raise ComputerError(f"{x:g},{y:g} is not on one of your windows, and the pointer goes only there: the rest of "
                           "the screen is the person's")
 
