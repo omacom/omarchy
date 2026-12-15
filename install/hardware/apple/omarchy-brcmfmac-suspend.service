@@ -1,17 +1,17 @@
 [Unit]
-Description=Reset Broadcom Wi-Fi around sleep on affected Apple hardware
-Before=sleep.target
+Description=Reset Broadcom Wi-Fi around suspend on affected Apple hardware
+Before=systemd-suspend.service
 StopWhenUnneeded=yes
 ConditionPathExists=/sys/bus/pci/drivers/brcmfmac
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/omarchy-hw-brcmfmac-suspend pre
+ExecStart=/usr/bin/omarchy-system-suspend-brcmfmac pre
 # ExecStop is skipped when pre fails or times out; ExecStopPost still rebinds.
-ExecStopPost=/usr/bin/omarchy-hw-brcmfmac-suspend post
+ExecStopPost=/usr/bin/omarchy-system-suspend-brcmfmac post
 TimeoutStartSec=10s
 TimeoutStopSec=10s
 
 [Install]
-WantedBy=sleep.target
+WantedBy=systemd-suspend.service

@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 leaf="$ROOT/install/hardware/apple/fix-brcmfmac-suspend.sh"
-helper="$ROOT/bin/omarchy-hw-brcmfmac-suspend"
+helper="$ROOT/bin/omarchy-system-suspend-brcmfmac"
 service="$ROOT/install/hardware/apple/omarchy-brcmfmac-suspend.service"
 
 test_tmp=$(mktemp -d)
@@ -165,6 +165,29 @@ run_helper pre
 [[ $(<"$driver_path/unbind") == "$pci_address" ]] ||
   fail "the pre-sleep helper also detaches BCM4350"
 pass "the pre-sleep helper also detaches BCM4350"
+
+device="$device_root/$pci_address"
+pci_rescan="${device_root%/*}/rescan"
+mv "$device" "$test_tmp/removed-pci"
+: >"$pci_rescan"
+: >"$test_tmp/removed-pci/remove"
+cat >"$stub_bin/sleep" <<'SH'
+#!/bin/bash
+
+# Model the two sysfs transitions after the helper requests each rescan.
+if [[ ! -d $TEST_DEVICE && $(<"$TEST_RESCAN") == "1" ]]; then
+  mv "$TEST_REMOVED_PCI" "$TEST_DEVICE"
+  : >"$TEST_RESCAN"
+elif [[ $(<"$TEST_DEVICE/remove") == "1" && $(<"$TEST_RESCAN") == "1" ]]; then
+  mkdir -p "$TEST_DEVICE/net/wlan0/phy80211"
+fi
+SH
+chmod +x "$stub_bin/sleep"
+PATH="$stub_bin:$PATH" TEST_DEVICE="$device" TEST_RESCAN="$pci_rescan" TEST_REMOVED_PCI="$test_tmp/removed-pci" run_helper post
+[[ -d $device/net/wlan0/phy80211 ]] ||
+  fail "the post-wake helper rescans for a missing BCM4350 and retries when its interface is still missing"
+[[ ! -e $state_file ]] || fail "successful PCI recovery clears the retry state"
+pass "BCM4350 recovery restores an absent PCI function and retries a bound radio without Wi-Fi"
 
 run_leaf() {
   local vendor="$1" wifi_id="${2:-}"

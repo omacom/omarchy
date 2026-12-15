@@ -15,6 +15,7 @@ set -euo pipefail
 affected_ids="${OMARCHY_BRCMFMAC_SUSPEND_IDS:-0x43a3 0x43ba 0x43bb 0x43bc}"
 driver_path="${OMARCHY_BRCMFMAC_DRIVER_PATH:-/sys/bus/pci/drivers/brcmfmac}"
 device_root="${OMARCHY_BRCMFMAC_DEVICE_ROOT:-/sys/bus/pci/devices}"
+pci_rescan="${device_root%/*}/rescan"
 state_file="${OMARCHY_BRCMFMAC_SUSPEND_STATE:-/run/omarchy-brcmfmac-suspend.devices}"
 kernel_release="${OMARCHY_BRCMFMAC_KERNEL_RELEASE:-$(uname -r)}"
 
@@ -34,12 +35,64 @@ is_affected_id() {
   return 1
 }
 
+is_affected_device() {
+  local device="$1"
+  [[ -r $device/vendor && -r $device/device ]] &&
+    [[ $(<"$device/vendor") == "0x14e4" ]] &&
+    is_affected_id "$(<"$device/device")"
+}
+
 driver_name() {
   local pci_address="$1"
   local link="$device_root/$pci_address/driver"
 
   [[ -L $link ]] || return 0
   basename "$(readlink -f "$link")"
+}
+
+rescan_device() {
+  local device="$1" attempt
+  [[ -w $pci_rescan ]] && printf 1 >"$pci_rescan" || return 1
+  for ((attempt = 0; attempt < 10; attempt++)); do
+    [[ -e $device ]] && return 0
+    sleep 0.2
+  done
+  [[ -e $device ]]
+}
+
+bind_device() {
+  local address="$1" driver
+  driver=$(driver_name "$address")
+  if [[ $driver == "brcmfmac" ]]; then
+    return 0
+  fi
+  [[ -z $driver ]] && printf '%s' "$address" >"$driver_path/bind"
+}
+
+wait_for_wifi() {
+  local device="$1" attempt
+  for ((attempt = 0; attempt < 10; attempt++)); do
+    compgen -G "$device/net/*/phy80211" >/dev/null && return 0
+    sleep 0.2
+  done
+  compgen -G "$device/net/*/phy80211" >/dev/null
+}
+
+restore_device() {
+  local address="$1" device="$device_root/$1"
+  [[ $address =~ ^[[:xdigit:]]{4}:[[:xdigit:]]{2}:[[:xdigit:]]{2}\.[0-7]$ ]] || return 1
+  [[ -e $device ]] || rescan_device "$device" || return 1
+  is_affected_device "$device" && bind_device "$address" || return 1
+  [[ $(<"$device/device") == "0x43a3" ]] || return 0
+
+  # BCM4350 can bind without a wireless interface. Reprobe the PCI function once.
+  if ! wait_for_wifi "$device"; then
+    [[ $(driver_name "$address") == "brcmfmac" && -w $device/remove && -w $pci_rescan ]] &&
+      printf 1 >"$device/remove" &&
+      rescan_device "$device" &&
+      is_affected_device "$device" && [[ $(<"$device/device") == "0x43a3" ]] &&
+      bind_device "$address" && wait_for_wifi "$device"
+  fi
 }
 
 case "${1:-}" in
@@ -50,17 +103,17 @@ case "${1:-}" in
     fi
 
     install -d -m755 "$(dirname "$state_file")"
-    : >"$state_file"
+    touch "$state_file"
 
     for device in "$device_root"/????:??:??.?; do
-      [[ -e $device/vendor && -e $device/device ]] || continue
-      [[ $(<"$device/vendor") == "0x14e4" ]] || continue
-      is_affected_id "$(<"$device/device")" || continue
+      is_affected_device "$device" || continue
 
       pci_address="${device##*/}"
+      driver=$(driver_name "$pci_address")
+      [[ -z $driver || $driver == "brcmfmac" ]] || continue
       # Record before unbinding, so post rebinds it even if pre dies part-way.
-      printf '%s\n' "$pci_address" >>"$state_file"
-      if [[ $(driver_name "$pci_address") == "brcmfmac" ]]; then
+      grep -Fxq -- "$pci_address" "$state_file" || printf '%s\n' "$pci_address" >>"$state_file"
+      if [[ $driver == "brcmfmac" ]]; then
         if ! printf '%s' "$pci_address" >"$driver_path/unbind"; then
           exit 1
         fi
@@ -79,14 +132,8 @@ case "${1:-}" in
 
     while IFS= read -r pci_address; do
       [[ -n $pci_address ]] || continue
-      if [[ ! -e $device_root/$pci_address ]]; then
-        echo "Broadcom Wi-Fi device $pci_address disappeared" >&2
-        bind_failed=true
-        continue
-      fi
-      if [[ $(driver_name "$pci_address") != "brcmfmac" ]] &&
-        ! printf '%s' "$pci_address" >"$driver_path/bind"; then
-        echo "Failed to rebind Broadcom Wi-Fi device $pci_address" >&2
+      if ! restore_device "$pci_address"; then
+        echo "Failed to restore Broadcom Wi-Fi device $pci_address" >&2
         bind_failed=true
       fi
     done <"$state_file"
@@ -98,7 +145,7 @@ case "${1:-}" in
     rm -f "$state_file"
     ;;
   *)
-    echo "Usage: omarchy-hw-brcmfmac-suspend <pre|post>" >&2
+    echo "Usage: omarchy-system-suspend-brcmfmac <pre|post>" >&2
     exit 2
     ;;
 esac
