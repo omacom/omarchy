@@ -5,78 +5,26 @@
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
-# Restarting dev-zram0.swap alone fails about one time in four: udev's probe of the old swap holds the device busy
-# when zram-generator resets it, leaving it configured with no swap until a reboot, and the swap's other names trip
-# its start limit. So the reset is retried until the device is empty, and the start once more after a failure.
+# A plain restart of dev-zram0.swap fails about one time in four: udev's probe of the old swap holds the device busy
+# when zram-generator resets it, and the swap's other names trip its start limit, leaving no swap until a reboot.
 
-set -uo pipefail
-
-device=${OMARCHY_ZRAM_SYSFS:-/sys/block/zram0}
+zram=${OMARCHY_ZRAM_SYSFS:-/sys/block/zram0}
 swaps=${OMARCHY_PROC_SWAPS:-/proc/swaps}
 
 systemctl daemon-reload || exit 1
 
-# Swapping a device off faults every page it holds back into memory, so a zram in use, or one whose use cannot be
-# read, is left for the next boot. Its priority is kept in case the old swap has to go back on.
-if ! entry=$(awk '$1 == "/dev/zram0" { print $4, $5 }' "$swaps" 2>/dev/null); then
-  echo "Could not read $swaps; zram's new size applies at the next boot" >&2
-  exit 1
-fi
-read -r used priority <<<"$entry"
-if [[ ${used:-0} != 0 ]]; then
-  echo "zram is in use; its new size applies at the next boot" >&2
-  exit 1
-fi
+# Turning the swap off faults every page it holds back into memory, so a zram in use keeps its size until the reboot.
+used=$(awk '$1 == "/dev/zram0" { print $4 }' "$swaps")
+[[ ${used:-0} == 0 ]] || exit 1
 
-clear_failures() {
-  systemctl reset-failed dev-zram0.swap systemd-zram-setup@zram0.service 2>/dev/null
-}
-
-# A device configured by a setup that then failed rejects the next one, so every start begins from an empty device.
-empty_device() {
-  [[ -d $device ]] || return 0
-  systemctl stop systemd-zram-setup@zram0.service 2>/dev/null
-  # Waiting on the whole udev queue could hold up a first boot behind an unrelated device, so the wait is short.
+for attempt in 1 2 3; do
+  systemctl stop dev-zram0.swap systemd-zram-setup@zram0.service
   udevadm settle --timeout=10
-  for _ in $(seq 40); do
-    [[ $(<"$device/disksize") == 0 ]] && return 0
-    echo 1 >"$device/reset" 2>/dev/null
-    sleep 0.25
-  done
-  [[ $(<"$device/disksize") == 0 ]]
-}
+  # The stop's own reset may have lost to udev, and a setup that then failed will not reset it again.
+  [[ ! -e $zram/reset ]] || echo 1 >"$zram/reset" 2>/dev/null
+  systemctl reset-failed dev-zram0.swap systemd-zram-setup@zram0.service 2>/dev/null
+  systemctl start dev-zram0.swap && grep -q '^/dev/zram0 ' "$swaps" && exit 0
+  sleep 1
+done
 
-# A device that never let go still holds the old swap, so it goes back on at its old priority rather than leaving none.
-restore_old_swap() {
-  local args=(--discard=pages /dev/zram0)
-  if [[ -z $entry ]]; then
-    echo "zram0 stayed busy, and it was not swapping before; it stays off until the next boot" >&2
-    exit 1
-  fi
-  # A negative priority is one the kernel assigned, and asking for it again would move it behind the disk swap.
-  [[ ${priority:-} =~ ^[0-9]+$ ]] && args=(-p "$priority" "${args[@]}")
-  if swapon "${args[@]}" || { udevadm settle --timeout=10; swapon "${args[@]}"; }; then
-    echo "zram0 stayed busy; keeping its old size until the next boot" >&2
-  else
-    echo "zram0 stayed busy and its old swap would not come back; there is no zram swap until the next boot" >&2
-  fi
-  exit 1
-}
-
-if [[ -d $device ]]; then
-  systemctl stop dev-zram0.swap || exit 1
-  # Interrupted from here on, as an update cancelled with Ctrl+C is, zram is started again rather than left off.
-  trap 'systemctl start dev-zram0.swap; exit 1' INT TERM
-fi
-empty_device || restore_old_swap
-
-# A start systemd skipped on a condition still succeeds, so it counts only once zram is swapping.
-start_swap() {
-  clear_failures
-  systemctl start dev-zram0.swap && awk '$1 == "/dev/zram0" { found = 1 } END { exit !found }' "$swaps"
-}
-
-start_swap && exit 0
-sleep 1
-empty_device || { echo "zram0 stayed busy after a failed start; there is no zram swap until the next boot" >&2; exit 1; }
-start_swap || { echo "zram swap did not start; it applies at the next boot" >&2; exit 1; }
+exit 1
