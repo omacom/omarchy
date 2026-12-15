@@ -228,7 +228,12 @@ def _act(verb: str, a):
             for mods, key in parsed]
   if not any(typing):
     return {**send(combos, None), "_acted_on": acted_on}
-  # One at a time, looking before each that types: a Tab before it can move focus into a secret field.
+  if window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
+    # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
+    no_secret()
+    return {**send(combos, None), "_acted_on": acted_on}
+  # Addressed to the agent's window, one at a time, looking before each that types: a Tab before it can move
+  # focus into a secret field.
   for i, (combo, types) in enumerate(zip(combos, typing)):
     if types:
       if i:

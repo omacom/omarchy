@@ -732,6 +732,9 @@ except ComputerError as e:
 real_focus_ = hypr.focus
 cli.run("key", ["ctrl+s", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["ctrl+s"], None), sent
+# On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
+cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
+assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent
 try:
   cli.run("click", ["10", "10"])
   raise AssertionError("the pointer should need --foreground")
