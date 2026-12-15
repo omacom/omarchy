@@ -9,9 +9,9 @@ set -euo pipefail
 
 PLUGIN_ICON=$'\U000f0431'
 
-# The menu runs `omarchy-menu-plugin delete <row>` for a plugin deleted from
-# one of the lists below, with the row's name and id. The remove command's
-# notification covers success; nothing else would show a failure.
+# The menu runs `omarchy-menu-plugin delete <row>` once a removal from the
+# Remove list below is confirmed, with the row's name and id. The remove
+# command's notification covers success; nothing else would show a failure.
 if [[ ${1:-} == "delete" ]]; then
   id=$(cut -f2 <<<"${2:-}")
   if [[ -n $id ]] && omarchy-plugin-remove "$id" --yes >/dev/null; then
@@ -51,22 +51,11 @@ rows=$(jq -r --arg icon "$PLUGIN_ICON" \
    | \$icon + \"\\t\" + .name + \"\\t\" + .id" <<<"$plugins")
 [[ -n $rows ]] || { omarchy-notification-send "$none"; exit 0; }
 
-# A plugin you added can be deleted from any of these lists with Delete, after
-# the menu asks, the way the launcher uninstalls an app. Remove is there for
-# nothing else, so Enter asks the same there.
+# Remove is a list for removing things: picking a plugin asks in the menu, the
+# way the launcher uninstalls an app, and confirming runs the delete verb above.
 select_args=()
-mapfile -t deletable < <(jq -r \
-  ". as \$plugins
-   | .[] | select($filter) | select(.firstParty | not)
-   | .name + \"\\t\" + .id" <<<"$plugins")
-if (( ${#deletable[@]} > 0 )); then
+if [[ $1 == "remove" ]]; then
   select_args=(-- --on-delete '["omarchy-menu-plugin","delete"]')
-  for value in "${deletable[@]}"; do
-    select_args+=(--deletable "$value")
-  done
-  if [[ $1 == "remove" ]]; then
-    select_args+=(--delete-on-pick)
-  fi
 fi
 
 selection=$(omarchy-menu-select "$title" "${select_args[@]}" <<<"$rows") || exit 0

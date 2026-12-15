@@ -503,7 +503,7 @@ chmod +x "$select_tmp/bin/omarchy-shell"
 select_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select.json" FAKE_ANSWER="-dash" \
   "$ROOT/bin/omarchy-menu-select" "Pick (æøå)" "-dash" $'✓\tSecond\tsub' -- \
   --multiple --selected "-dash" --selected $'Second\tsub' \
-  --on-change '["apply","--set"]' --change-key "k1" --on-delete '["drop"]' --deletable $'Second\tsub' --deletable "-dash" --delete-on-pick --width 640 --maxheight 480)
+  --on-change '["apply","--set"]' --change-key "k1" --on-delete '["drop"]' --width 640 --maxheight 480)
 [[ $select_answer == "-dash" ]] || fail "omarchy-menu-select returns the selected value" "$select_answer"
 jq -e '
   .mode == "select"
@@ -514,8 +514,6 @@ jq -e '
   and .onChange == ["apply", "--set"]
   and .changeKey == "k1"
   and .onDelete == ["drop"]
-  and .deletable == ["Second\tsub", "-dash"]
-  and .deleteOnPick == true
   and .width == 640
   and .maxHeight == 480
 ' "$select_tmp/select.json" >/dev/null || fail "omarchy-menu-select builds the expected JSON payload" "$(cat "$select_tmp/select.json")"
@@ -531,8 +529,6 @@ jq -e '
   and (has("width") | not)
   and (has("maxHeight") | not)
   and .onDelete == []
-  and .deletable == []
-  and .deleteOnPick == false
 ' "$select_tmp/select-min.json" >/dev/null || fail "omarchy-menu-select omits unset dimensions and keeps selected empty" "$(cat "$select_tmp/select-min.json")"
 pass "omarchy-menu-select omits unset dimensions and keeps selected empty"
 

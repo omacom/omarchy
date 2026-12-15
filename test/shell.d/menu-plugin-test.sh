@@ -86,17 +86,10 @@ pass "picker offers the id as subtext on every row"
   || fail "picker acts on the row that was picked, not the one that shares its name" "$CALLS"
 pass "picker acts on the row that was picked, not the one that shares its name"
 
-# Only a plugin you added can be deleted from a list, since a built-in has no
-# checkout to remove.
-deletable=$(grep -A1 -x -- '--deletable' <<<"$ARGS" | grep -v -x -e '--deletable' -e '--' || true)
-[[ $deletable == "$(printf 'Clock\ttester.clock')" ]] \
-  || fail "enable picker lets only third-party plugins be deleted" "$ARGS"
-pass "enable picker lets only third-party plugins be deleted"
-
 # Remove deletes in the menu, which asks first, so the pick itself is the
 # delete and nothing opens a terminal.
 pick remove "$(printf 'Clock\ttester.clock')"
-grep -qx -- '--delete-on-pick' <<<"$ARGS" \
+grep -qx -- '--on-delete' <<<"$ARGS" \
   || fail "remove picker deletes on pick" "$ARGS"
 [[ $CALLS != *"omarchy-plugin-remove"* && $CALLS != *"terminal:"* ]] \
   || fail "remove picker leaves the removal to the menu" "$CALLS"

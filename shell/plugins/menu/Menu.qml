@@ -91,13 +91,10 @@ Item {
   property var dmenuSaved: []
   property string dmenuChangeKey: ""
   property var dmenuOnChange: []
-  // Rows a select request lets the user delete, the way the launcher
-  // uninstalls an app: once confirmed, the command runs with the row's value
-  // appended, and the values are the rows it may run for. With deleteOnPick,
-  // Enter on such a row asks too.
+  // Makes a select request a list for removing things, the way the launcher
+  // uninstalls an app: Enter or Delete on a row asks, and once confirmed the
+  // command runs with the row's value appended.
   property var dmenuOnDelete: []
-  property var dmenuDeletable: []
-  property bool dmenuDeleteOnPick: false
   property string selectionFile: ""
   property string doneFile: ""
   property int dmenuWidth: 300
@@ -956,7 +953,7 @@ Item {
           }
         }
       } else {
-        if (root.dmenuDeleteOnPick && root.dmenuRowDeletable(picked.itemId)) root.requestDmenuDelete(picked)
+        if (root.dmenuOnDelete.length > 0) root.requestDmenuDelete(picked)
         else root.applyDmenuSelection(picked.detail ? picked.label + "\t" + picked.detail : picked.label)
       }
       return
@@ -1006,20 +1003,13 @@ Item {
     root.deleteConfirmOpen = true
   }
 
-  function dmenuOptionValue(itemId) {
-    return MenuModel.dmenuValue(root.dmenuOptions[Number(String(itemId).substring(6))])
-  }
-
-  function dmenuRowDeletable(itemId) {
-    if (root.mode !== "select" || root.dmenuOnDelete.length === 0) return false
-    if (String(itemId).indexOf("dmenu.") !== 0 || itemId === "dmenu.apply") return false
-    return root.dmenuDeletable.indexOf(root.dmenuOptionValue(itemId)) !== -1
-  }
-
   function requestDmenuDelete(row) {
-    if (!row || !root.dmenuRowDeletable(row.itemId)) return
-    root.deleteTarget = { deletion: root.dmenuOptionValue(row.itemId), label: row.label }
-    deleteConfirm.selectedIndex = 1
+    if (!row || root.dmenuOnDelete.length === 0) return
+    // The command gets the value a pick would have returned.
+    root.deleteTarget = { deletion: row.detail ? row.label + "\t" + row.detail : row.label, label: row.label }
+    // Cancel goes first here, since Enter is what opens it: pressing Enter
+    // once too often should not delete anything.
+    deleteConfirm.selectedIndex = 0
     root.deleteConfirmOpen = true
   }
 
@@ -1110,8 +1100,6 @@ Item {
     dmenuChangeKey = String(payload.changeKey || JSON.stringify(dmenuOnChange))
     dmenuOnDelete = mode === "select" && !dmenuMultiple && Array.isArray(payload.onDelete)
       && payload.onDelete.every(function(arg) { return typeof arg === "string" }) ? payload.onDelete : []
-    dmenuDeletable = dmenuOnDelete.length > 0 && Array.isArray(payload.deletable) ? payload.deletable.map(String) : []
-    dmenuDeleteOnPick = dmenuOnDelete.length > 0 && payload.deleteOnPick === true
     dmenuSelected = MenuModel.dmenuSelections(dmenuOptions, Array.isArray(payload.selected) ? payload.selected : [], dmenuOnChange.length > 0)
     dmenuSaved = dmenuSelected
     if (dmenuOnChange.length > 0)
@@ -1158,8 +1146,6 @@ Item {
     dmenuOnChange = []
     dmenuChangeKey = ""
     dmenuOnDelete = []
-    dmenuDeletable = []
-    dmenuDeleteOnPick = false
     dmenuSelected = []
     dmenuSaved = []
     selectionFile = ""
@@ -1772,7 +1758,6 @@ Item {
 
               readonly property bool hasCursor: root.cursorActive && row.index === root.selectedIndex
               readonly property bool isApp: row.kind === "app"
-              readonly property bool deletable: row.kind === "dmenu" && root.dmenuRowDeletable(row.itemId)
               readonly property bool hasIcon: row.icon.length > 0 || row.isApp
 
               width: ListView.view.width
@@ -1850,7 +1835,7 @@ Item {
                 id: contentColumn
                 anchors.left: row.hasIcon ? iconText.right : parent.left
                 anchors.leftMargin: row.hasIcon ? Style.space(6) : root.rowReservedBorderLeft + Style.space(18)
-                anchors.right: row.isApp || row.deletable ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
+                anchors.right: row.isApp ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
                 anchors.rightMargin: root.isSnapshotRow(row.itemId) ? root.rowReservedBorderRight + Style.space(8) : Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(3)
@@ -1935,12 +1920,12 @@ Item {
 
               PanelActionButton {
                 id: uninstallButton
-                visible: (row.isApp || row.deletable) && !row.disabled && row.hasCursor && rowHover.hovered && !root.deleteConfirmOpen
+                visible: row.isApp && !row.disabled && row.hasCursor && rowHover.hovered && !root.deleteConfirmOpen
                 anchors.right: parent.right
                 anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
                 anchors.verticalCenter: parent.verticalCenter
                 iconText: "󰆴"
-                tooltipText: row.deletable ? Commons.I18n.t("common.remove") : Commons.I18n.t("common.uninstall")
+                tooltipText: Commons.I18n.t("common.uninstall")
                 foreground: Util.alpha(root.selectedText, 0.55)
                 hoverColor: Commons.Color.urgent
                 fontFamily: root.fontFamily

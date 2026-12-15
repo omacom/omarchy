@@ -19,7 +19,7 @@ That prints every plugin with its id, whether it's enabled, whether it's built-i
 
 ## Turning them on and off
 
-Use _Setup > Plugins_ in the Omarchy menu (`Super + Space`), which has Enable, Disable, Add, Clone, and Remove, each with a picker that only offers the plugins that make sense for that action. In the Enable and Disable lists, `Delete` removes a plugin you added, the way it uninstalls an app in the launcher. Or from the terminal:
+Use _Setup > Plugins_ in the Omarchy menu (`Super + Space`), which has Enable, Disable, Add, Clone, and Remove, each with a picker that only offers the plugins that make sense for that action. Or from the terminal:
 
 ```
 omarchy plugin enable omarchy.tailscale
@@ -59,7 +59,7 @@ Pick the plugin under _Remove > Plugin_ in the Omarchy menu, next to the themes,
 omarchy plugin remove acme.weather
 ```
 
-Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright. From the menu, it asks you to confirm in the menu itself, the way uninstalling an app does, and a notification tells you where a backup went.
+Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright. From the menu, it asks you to confirm in the menu itself, the way uninstalling an app does, with Cancel selected, and a notification tells you where a backup went.
 
 ## Cloning a built-in to modify it
 

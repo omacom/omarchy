@@ -3,7 +3,7 @@
 # omarchy:summary=Pick one or multiple options from a menu
 # omarchy:group=menu
 # omarchy:name=select
-# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --on-delete <command-json> --deletable <value> --delete-on-pick --width <pixels> --maxheight <pixels>]
+# omarchy:args=prompt [option...] [-- --multiple --selected <value> --on-change <command-json> --change-key <key> --on-delete <command-json> --width <pixels> --maxheight <pixels>]
 # omarchy:examples=omarchy menu select Format jpg png|omarchy-menu-select Resolution 4k 1080p 720p -- --width 400
 
 # An option may lead with an icon, as "<glyph><TAB><label>", and may trail a
@@ -18,12 +18,11 @@
 # command may print a JSON array of actual selections to update the checkmarks.
 # --selected takes a returned value (label plus any subtext), and can be repeated.
 
-# --on-delete takes a JSON command array and lets a single-select request
-# delete rows the way the launcher uninstalls an app: Delete on a row named by
-# --deletable (a returned value, and can be repeated) asks in the menu, then
-# runs the command on its own with the row's value appended, and the request
-# ends as a cancel. --delete-on-pick makes Enter on such a row ask the same,
-# for a list that is there to remove things.
+# --on-delete takes a JSON command array and makes a single-select request a
+# list for removing things, the way the launcher uninstalls an app: Enter or
+# Delete on a row asks in the menu, with Cancel selected, and confirming runs
+# the command on its own with the row's value appended. The request then ends
+# as a cancel.
 
 set -euo pipefail
 
@@ -42,9 +41,7 @@ multiple=0
 on_change="[]"
 change_key=""
 on_delete="[]"
-delete_on_pick=0
 selected=()
-deletable=()
 
 while (( $# > 0 )); do
   if [[ $1 == "--" ]]; then
@@ -77,17 +74,6 @@ while (( $# > 0 )); do
             exit 1
           fi
           on_delete="$1"
-          ;;
-        --deletable)
-          shift
-          if (( $# == 0 )); then
-            echo "omarchy-menu-select: --deletable requires a value" >&2
-            exit 1
-          fi
-          deletable+=("$1")
-          ;;
-        --delete-on-pick)
-          delete_on_pick=1
           ;;
         --selected)
           shift
@@ -133,13 +119,6 @@ if (( ${#options[@]} == 0 )); then
   exit 1
 fi
 
-# Deletable values ride in one argument, split on the unit separator, since the
-# options already take the positional list and the selection takes stdin.
-deletable_list=""
-if (( ${#deletable[@]} > 0 )); then
-  deletable_list=$(printf '%s\x1f' "${deletable[@]}")
-fi
-
 work_dir=$(mktemp -d)
 selection_file="$work_dir/selection"
 done_file="$work_dir/done"
@@ -159,8 +138,6 @@ payload=$(
     --argjson onChange "$on_change" \
     --arg changeKey "$change_key" \
     --argjson onDelete "$on_delete" \
-    --arg deletable "$deletable_list" \
-    --argjson deleteOnPick "$( (( delete_on_pick )) && echo true || echo false )" \
     '
       {
         mode: "select",
@@ -171,8 +148,6 @@ payload=$(
         onChange: $onChange,
         changeKey: $changeKey,
         onDelete: $onDelete,
-        deletable: ($deletable | if length == 0 then [] else split("\u001f")[:-1] end),
-        deleteOnPick: $deleteOnPick,
         selectionFile: $selectionFile,
         doneFile: $doneFile
       }
