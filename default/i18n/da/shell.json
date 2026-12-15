@@ -735,6 +735,7 @@
   "tray.title": "Bakkeikoner",
   "tray.unknown": "Ukendt",
   "tray.unpin": "Frigør",
+  "voice.confirmDirectory": "I %1",
   "voice.error": "Stemmefejl",
   "voice.idle": "Inaktiv",
   "voice.listening": "Lytter",

@@ -749,6 +749,7 @@
   "tray.title": "Иконе у фиоци",
   "tray.unknown": "Непознато",
   "tray.unpin": "Откачи",
+  "voice.confirmDirectory": "У %1",
   "voice.error": "Грешка гласа",
   "voice.idle": "Мирује",
   "voice.listening": "Слуша",

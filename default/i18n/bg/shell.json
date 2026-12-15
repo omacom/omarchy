@@ -735,6 +735,7 @@
   "tray.title": "Икони в областта",
   "tray.unknown": "Неизвестно",
   "tray.unpin": "Откачи",
+  "voice.confirmDirectory": "В %1",
   "voice.error": "Гласова грешка",
   "voice.idle": "Неактивен",
   "voice.listening": "Слуша",

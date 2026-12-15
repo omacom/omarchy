@@ -735,6 +735,7 @@
   "tray.title": "ट्रे आइकन",
   "tray.unknown": "अज्ञात",
   "tray.unpin": "पिन हटाएँ",
+  "voice.confirmDirectory": "%1 में",
   "voice.error": "आवाज़ त्रुटि",
   "voice.idle": "निष्क्रिय",
   "voice.listening": "सुन रहा है",

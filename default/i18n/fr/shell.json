@@ -749,6 +749,7 @@
   "tray.title": "Icônes système",
   "tray.unknown": "Inconnu",
   "tray.unpin": "Désépingler",
+  "voice.confirmDirectory": "Dans %1",
   "voice.error": "Erreur vocale",
   "voice.idle": "En attente",
   "voice.listening": "Écoute",

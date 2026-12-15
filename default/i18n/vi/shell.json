@@ -721,6 +721,7 @@
   "tray.title": "Biểu tượng khay",
   "tray.unknown": "Không rõ",
   "tray.unpin": "Bỏ ghim",
+  "voice.confirmDirectory": "Trong %1",
   "voice.error": "Lỗi giọng nói",
   "voice.idle": "Đang chờ",
   "voice.listening": "Đang nghe",

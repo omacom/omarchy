@@ -365,8 +365,8 @@ HYPR_MODS = (("Shift", "SHIFT"), ("Lock", "CAPS"), ("Control", "CTRL"), ("Mod1",
 
 
 def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, keysym, mod_bits: dict) -> list:
-  """(Hyprland mods, keycode) for each combo, then each character, in the first layout. A key sent to a
-  window rather than through a keyboard takes the seat's keymap, so nothing outside it can be typed."""
+  """(Hyprland mods, keycode) for each combo, then each character. Hyprland's send_key_state
+  dispatch sends modifiers with layout group 0, regardless of the active group on the seat."""
   plan = []
   for combo in combos:
     mods, name = parse_combo(combo)

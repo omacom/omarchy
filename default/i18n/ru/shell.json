@@ -763,6 +763,7 @@
   "tray.title": "Значки трея",
   "tray.unknown": "Неизвестно",
   "tray.unpin": "Открепить",
+  "voice.confirmDirectory": "В %1",
   "voice.error": "Ошибка голоса",
   "voice.idle": "Ожидание",
   "voice.listening": "Слушает",

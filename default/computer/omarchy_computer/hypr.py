@@ -166,7 +166,7 @@ def agent_window(found: list | None = None) -> dict:
   last listed when there are several."""
   ours = [w for w in (found if found is not None else windows()) if w["workspace"] == AGENT_WORKSPACE]
   if not ours:
-    raise NotFound("Nothing is on the agent's workspace: start an app there with omarchy computer launch <app>, "
+    raise NotFound("Nothing is on the agent's workspace: start an app there with omarchy agent computer launch <app>, "
                    "or pass --foreground to work on the person's screen")
   if len(ours) == 1:
     return ours[0]
@@ -187,7 +187,7 @@ def may_act(window: dict) -> None:
   if FOREGROUND or window.get("workspace") == AGENT_WORKSPACE:
     return
   raise ComputerError(f"{window['class'] or window['address']} is on the person's screen, and without --foreground "
-                      "you work only on your own workspace: start your own copy with omarchy computer launch, or "
+                      "you work only on your own workspace: start your own copy with omarchy agent computer launch, or "
                       "pass --foreground if the person asked you to work on their screen")
 
 

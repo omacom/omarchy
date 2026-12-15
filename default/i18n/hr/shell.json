@@ -749,6 +749,7 @@
   "tray.title": "Ikone programske trake",
   "tray.unknown": "Nepoznato",
   "tray.unpin": "Otkvači",
+  "voice.confirmDirectory": "U %1",
   "voice.error": "Pogreška glasa",
   "voice.idle": "Mirovanje",
   "voice.listening": "Sluša",

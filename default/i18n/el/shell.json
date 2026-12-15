@@ -735,6 +735,7 @@
   "tray.title": "Εικονίδια περιοχής ειδοποιήσεων",
   "tray.unknown": "Άγνωστο",
   "tray.unpin": "Ξεκαρφίτσωση",
+  "voice.confirmDirectory": "Στο %1",
   "voice.error": "Σφάλμα φωνής",
   "voice.idle": "Αναμονή",
   "voice.listening": "Ακρόαση",

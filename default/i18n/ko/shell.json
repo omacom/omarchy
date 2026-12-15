@@ -721,6 +721,7 @@
   "tray.title": "트레이 아이콘",
   "tray.unknown": "알 수 없음",
   "tray.unpin": "고정 해제",
+  "voice.confirmDirectory": "%1에서",
   "voice.error": "음성 오류",
   "voice.idle": "대기 중",
   "voice.listening": "듣는 중",
