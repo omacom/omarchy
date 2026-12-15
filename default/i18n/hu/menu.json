@@ -938,8 +938,7 @@
     "title": "Újraindítás"
   },
   "update.hardware": {
-    "label": "Hardver",
-    "title": "Újraindítás"
+    "label": "Hardver"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "Hangagy"
+  },
+  "setup.default.voice.install": {
+    "label": "Hang telepítése"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-hangolás",
+    "description": "A zram, a memóriavisszanyerés és a GPU-memória újrahangolása a telepített RAM-hoz"
   }
 }

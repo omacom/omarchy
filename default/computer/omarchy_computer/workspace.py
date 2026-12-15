@@ -182,12 +182,13 @@ def borrow(reason: str, timeout: float = 300.0) -> dict:
   if not shown_on():
     _notify("Agent needs your screen", f"{reason}. Your pointer will move while it works: Super + U takes the screen back.", "Lend")
     deadline = time.monotonic() + timeout
-    while not shown_on():
-      if time.monotonic() >= deadline:
-        return {"borrowed": False, "reason": reason}
+    while not (lent := shown_on() is not None) and time.monotonic() < deadline:
       time.sleep(0.3)
-    # Taken away, so a click on the agent's window does not land on the request still showing over it.
+    # Taken away either way: once lent, a click on the agent's window would land on it; once given up on, its Lend
+    # button would put the workspace up for a request nobody is waiting on.
     subprocess.run(["omarchy-notification-dismiss", "Agent needs your screen"], capture_output=True, timeout=10)
+    if not lent:
+      return {"borrowed": False, "reason": reason}
   return {"borrowed": True, "reason": reason}
 
 

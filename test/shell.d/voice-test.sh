@@ -43,6 +43,12 @@ assert.strictEqual(malformed.opened, false);
 assert.strictEqual(malformed.phase, "idle");
 
 const nullPayload = m.stateFromPayload("null");
+const longReply = "Son las dos.\n".repeat(80) + "Fin.";
+const textReply = m.stateFromPayload(JSON.stringify({
+  active: true, phase: "listening", user_text: "¿Qué hora es?", assistant_text: longReply, text_reply: true
+}));
+assert.strictEqual(textReply.replyText, longReply, "the complete recognition-only reply stays visible between turns");
+assert.strictEqual(textReply.caption, "");
 assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
@@ -122,6 +128,7 @@ from omarchy_voice.engine import (
   load_effect_preference,
   load_voice_preference,
   normalize_voice_name,
+  run_say,
   save_effect_preference,
   save_voice_preference,
   synthesize_speech,
@@ -129,6 +136,7 @@ from omarchy_voice.engine import (
   voice_plugins_dir,
 )
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
+from omarchy_voice.language import voice_phrase
 
 tmp = Path(sys.argv[1])
 
@@ -926,6 +934,52 @@ assert fill_cli.synthesized[0] == "Give me a second."
 assert fill_cli.synthesized[-1] == "The tests are all passing."
 assert len(fill_eng.history) == 2 and fill_eng.history[1]["content"] == "The tests are all passing."
 
+# A text-only turn preserves the original stream and never sends it to synthesis.
+full_reply = "다음 예제를 보세요. https://example.org/voice\n\n```python\nprint('안녕')\n```"
+for reply in (full_reply, "https://example.org/voice"):
+  cli = RecordingClient()
+  cli.tts_languages = ()
+  overlay = ShellOverlayBridge(tmp / "runtime-text-reply", enable_ipc=False)
+  eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), overlay, language="ko")
+  eng._speak_stream("예제를 보여 주세요", iter((reply[:17], reply[17:])), 0, threading.Event())
+  state = json.loads(overlay.state_file.read_text())
+  assert state["text_reply"] and state["assistant_text"] == reply
+  assert eng.history[-1]["content"] == reply and not cli.synthesized
+
+cli = RecordingClient()
+overlay = ShellOverlayBridge(tmp / "runtime-spoken-reply", enable_ipc=False)
+eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), overlay)
+eng._speak_stream("Show an example", iter((full_reply,)), 0, threading.Event())
+assert cli.synthesized and all("https://" not in clause and "print(" not in clause for clause in cli.synthesized)
+assert eng.history[-1]["content"] == full_reply
+
+# The desktop's automatic English fallback must warn and refuse to type dictation.
+cli = RecordingClient()
+cli.transcribe = lambda *_args, **_kwargs: "Type this literal German text"
+overlay = ShellOverlayBridge(tmp / "runtime-english-only", enable_ipc=False)
+with patch("omarchy_voice.engine.try_local_reflex") as reflex:
+  eng = VoiceEngine(cli, SlowBrain(), FastPlayer(), overlay, requested_language="de")
+  eng._run_turn(loud, 0, threading.Event())
+  reflex.assert_not_called()
+state = json.loads(overlay.state_file.read_text())
+assert state["text_reply"] and voice_phrase("de", "voice.englishRecognitionOnly") in state["assistant_text"]
+assert not cli.synthesized
+from omarchy_voice.engine import run_live_session
+with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
+     patch("omarchy_voice.engine.acquire_session_lock", return_value=object()), \
+     patch("omarchy_voice.engine.release_session_lock"), \
+     patch("omarchy_voice.engine.offer_voice_install"), \
+     patch("omarchy_voice.engine.voice_language", return_value="de"), \
+     patch("omarchy_voice.engine._session_voice", return_value=("en", None)), \
+     patch("omarchy_voice.engine.ensure_voice_model_running", return_value=SimpleNamespace(remote=False)), \
+     patch("omarchy_voice.engine.ModelHold"), patch("omarchy_voice.engine.VoiceAPIClient"), \
+     patch("omarchy_voice.engine.resolve_brain", side_effect=RuntimeError("brain test")) as resolve:
+  try:
+    run_live_session()
+  except RuntimeError as exc:
+    assert str(exc) == "brain test"
+  assert resolve.call_args.kwargs["allow_desktop_actions"] is False
+
 # --- Concurrent background LLM task while user keeps issuing local commands ---
 class ConcurrentBrain:
   name = "router:test->local:qwen4+agent:codex"
@@ -1022,6 +1076,79 @@ try:
   assert load_voice_preference() == "woman"
   assert normalize_voice_name("female") == "woman"
   assert normalize_voice_name("male") == "man"
+  from omarchy_voice.engine import (
+    clean_up_voices, desktop_voice_language_changed, offer_voice_install, respond_to_voice_offer,
+    save_voice_language, voice_language,
+  )
+  with patch("omarchy_voice.engine.desktop_language", return_value="ja") as desktop, \
+       patch("omarchy_voice.engine.installed_voice_languages", return_value=[]) as installed, \
+       patch("omarchy_voice.engine.recommended_voice", return_value=(0.6, True)) as best, \
+       patch("omarchy_voice.engine.send_offer", return_value=True) as send, \
+       patch("omarchy_voice.engine.setup_with_notifications", return_value=0) as install, \
+       patch("omarchy_voice.engine.subprocess.run") as remove:
+    desktop_voice_language_changed("de")
+    offer_voice_install()
+    best.assert_not_called()
+    send.assert_not_called()
+    installed.return_value = [("de",)]
+    offer_voice_install("de")
+    best.assert_not_called()
+    desktop_voice_language_changed("de")
+    assert send.call_args.args[:2] == ("ja", (0.6, True))
+    first_token = send.call_args.args[2]
+    remove.assert_not_called()
+    respond_to_voice_offer("ja", first_token, install=False)
+    offer_voice_install()
+    save_voice_language("ja")
+    send.assert_called_once()
+    respond_to_voice_offer("ja", first_token, install=True)
+    install.assert_not_called()
+
+    best.return_value = None
+    save_voice_language("de")
+    best.return_value = (0.6, True)
+    save_voice_language("ja")
+    assert send.call_count == 2
+    next_token = send.call_args.args[2]
+    assert next_token != first_token
+    respond_to_voice_offer("ja", first_token, install=True)
+    install.assert_not_called()
+    install.return_value = 1
+    assert respond_to_voice_offer("ja", next_token, install=True) == 1
+    respond_to_voice_offer("ja", next_token, install=True)
+    install.assert_called_once_with("ja")
+    offer_voice_install()
+    assert send.call_count == 3
+    remove.assert_not_called()
+    desktop.return_value = "de"
+    save_voice_language("auto")
+  with patch("omarchy_voice.engine.desktop_language", return_value="ja") as desktop, \
+       patch("omarchy_voice.engine.installed_voice_languages", return_value=[("de",), ("fr",), ("ja",)]) as installed, \
+       patch("omarchy_voice.engine.recommended_voice", return_value=None), \
+       patch("omarchy_voice.engine.subprocess.run") as remove:
+    desktop_voice_language_changed("de")
+    remove.assert_called_once_with(
+      ["omarchy-models", "remove", "--switch-voice-language", "de", "ja"],
+      stdin=subprocess.DEVNULL, check=True,
+    )
+    desktop.return_value = "de"
+    remove.reset_mock()
+    remove.side_effect = subprocess.CalledProcessError(1, "remove")
+    try:
+      save_voice_language("ja")
+    except subprocess.CalledProcessError:
+      assert voice_language() == "ja"
+    else:
+      raise AssertionError("failed removal was hidden")
+    remove.side_effect = lambda *_args, **_kwargs: setattr(installed, "return_value", [("fr",), ("ja",)])
+    remove.reset_mock()
+    clean_up_voices()
+    remove.assert_called_once()
+    remove.reset_mock()
+    clean_up_voices()
+    desktop_voice_language_changed("fr")
+    remove.assert_not_called()
+    save_voice_language("auto")
   save_voice_preference("man")
   assert load_voice_preference() == "man"
   # Pluggable HUD effect persistence (halo default) + custom user effect discovery + rejection of invalid/unknown names
@@ -1050,6 +1177,31 @@ try:
   assert "custom_clone" in list_voice_plugins()
   pcm_plug, sr_plug = synthesize_speech(None, "Hello from plugin", voice="custom_clone", speed=1.0)
   assert sr_plug == 24000 and pcm_plug == b"\0" * 14400 + b"\0\x01"
+  from omarchy_voice.__main__ import main
+  with patch("omarchy_voice.engine.voice_language", return_value="de"), \
+       patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
+       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as discover, \
+       patch("omarchy_voice.engine.offer_voice_install") as offer, \
+       patch("omarchy_voice.engine.AudioPlayer") as player, patch("sys.stderr", new_callable=io.StringIO) as error:
+    assert main(["say", "--voice", "custom_clone", "Hallo"]) == 1
+    assert voice_phrase("de", "voice.speechUnavailable", "de") in error.getvalue()
+    offer.assert_called_once_with("de")
+    discover.assert_called_once_with("de", allow_remote=False)
+    player.return_value.play_pcm_s16.assert_not_called()
+    assert main(["say", "--voice", "custom_clone", "--language", "en", "Hello"]) == 0
+    player.return_value.play_pcm_s16.assert_called_once()
+  assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (b"", 24000)
+  with patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
+       patch("omarchy_voice.engine.offer_voice_install"), \
+       patch("omarchy_voice.engine.discover_voice_model", return_value=None) as find_model:
+    try:
+      run_say("こんにちは", voice="custom_clone", language="ja")
+    except RuntimeError:
+      find_model.assert_called_once_with("ja", allow_remote=True)
+    else:
+      raise AssertionError("verbatim Japanese speech fell back to an English plugin")
+  plug.with_name("custom_clone.languages").write_text("en ja\n", encoding="utf-8")
+  assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (pcm_plug, sr_plug)
   # Installed plugin matching a built-in alias name stays selectable instead of rewriting to preset
   alias_plug = vdir / "female"
   alias_plug.write_text("#!/bin/bash\ncat >/dev/null\nprintf '\\x02\\x00\\x02\\x00'\n", encoding="utf-8")
@@ -1250,6 +1402,16 @@ assert try_local_reflex("Type error in Python", runner=dict_run, spawn=lambda _:
 assert _extract_dictation_text("TypeScript is great") is None
 assert _has_local_dictate_intent("Open Omawrite and type Hey man") is True
 assert _has_local_dictate_intent("Open Omawrite and write out Hello Sam") is True
+from omarchy_voice.brain import has_dictate_intent
+assert has_dictate_intent("「こんにちは」と入力してください。", "ja") is True
+assert has_dictate_intent("Tippe Hallo Welt", "de")
+assert has_dictate_intent("Schreibe „Hallo Welt“", "de")
+assert not has_dictate_intent("Schreibe ein Gedicht", "de")
+assert not has_dictate_intent("Escribe un poema", "es")
+assert not has_dictate_intent("Escreve um poema", "pt")
+assert not has_dictate_intent("Scrivi una poesia", "it")
+assert not has_dictate_intent("Skriv en dikt", "sv")
+assert not has_dictate_intent("Skriv et dikt", "no")
 assert _has_local_dictate_intent("What type of car is that?") is False
 assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."
@@ -1729,6 +1891,15 @@ for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm i
   assert destructive.accepts_answer(transcript), transcript
 for transcript in ("", "no", "cancel", "stop", "did you say yes", "yes, but wait", "yes yes", "confirm it later"):
   assert not destructive.accepts_answer(transcript), transcript
+for language, yes, no in (("de", "Ja", "Nein"), ("es-MX", "Sí", "No"), ("ja", "はい。", "いいえ。")):
+  assert destructive.accepts_answer(yes, language)
+  assert destructive.accepts_answer("confirm", language)
+  assert not destructive.accepts_answer(no, language)
+from omarchy_voice.language import is_local_stop_phrase
+assert is_local_stop_phrase("ja", "やめて。")
+assert is_local_stop_phrase("ja", "止めて！")
+assert is_local_stop_phrase("zh-CN", "停下。")
+assert not is_local_stop_phrase("zh-CN", "先不要停下。")
 with patch.object(destructive.subprocess, "check_output", return_value="ja|ja tak|bekræft"):
   assert destructive.accepts_answer("Ja tak!")
   assert destructive.accepts_answer("yes")

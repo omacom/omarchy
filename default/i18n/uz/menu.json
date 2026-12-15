@@ -938,8 +938,7 @@
     "title": "Qayta boshlash"
   },
   "update.hardware": {
-    "label": "Qurilmalar",
-    "title": "Qayta boshlash"
+    "label": "Qurilmalar"
   },
   "update.firmware": {
     "label": "Mikrodastur"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "Ovozli miya"
+  },
+  "setup.default.voice.install": {
+    "label": "Ovozni oʻrnatish"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM sozlash",
+    "description": "O'rnatilgan RAM uchun zram, reclaim va GPU xotirasini qayta sozlang"
   }
 }

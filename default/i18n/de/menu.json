@@ -938,8 +938,7 @@
     "title": "Neustart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Neustart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1548,10 +1547,17 @@
   "setup.default.voice.man": {
     "label": "Mann"
   },
+  "setup.default.voice.install": {
+    "label": "Stimme installieren"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
     "label": "Voice Brain"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-Tuning",
+    "description": "zram, Reclaim und GPU-Speicher für verbauten RAM neu abstimmen"
   }
 }
