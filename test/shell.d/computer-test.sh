@@ -1307,6 +1307,12 @@ desktop._option = lambda name: {"input:kb_layout": "dk", "input:kb_options": "ct
 line = desktop._command()
 assert "OMARCHY_AGENT_KB_LAYOUT=dk" in line and "OMARCHY_AGENT_KB_OPTIONS=ctrl:nocaps" in line, line
 assert line[line.index("dbus-run-session") + 1] == "--" and str(desktop.CONFIG) in line, line
+# Its exit cannot speak for the person's compositor unit, whose notify socket it would otherwise inherit.
+import os, subprocess
+prefix = line[:line.index("dbus-run-session")]
+seen = subprocess.run(prefix + ["sh", "-c", 'echo "${NOTIFY_SOCKET-unset}"'], capture_output=True, text=True,
+                      env={**os.environ, "NOTIFY_SOCKET": "/run/user/1000/systemd/notify"}).stdout.strip()
+assert seen == "unset", seen
 desktop._option = real_option
 PY
 
