@@ -91,8 +91,13 @@ Item {
   property var dmenuSaved: []
   property string dmenuChangeKey: ""
   property var dmenuOnChange: []
-  // { message, confirmText } when a pick must be confirmed before it returns.
-  property var dmenuConfirm: null
+  // Rows a select request lets the user delete, the way the launcher
+  // uninstalls an app: once confirmed, the command runs with the row's value
+  // appended, and the values are the rows it may run for. With deleteOnPick,
+  // Enter on such a row asks too.
+  property var dmenuOnDelete: []
+  property var dmenuDeletable: []
+  property bool dmenuDeleteOnPick: false
   property string selectionFile: ""
   property string doneFile: ""
   property int dmenuWidth: 300
@@ -951,9 +956,8 @@ Item {
           }
         }
       } else {
-        var pickedValue = picked.detail ? picked.label + "\t" + picked.detail : picked.label
-        if (root.dmenuConfirm) root.requestDmenuConfirm(pickedValue, picked.label)
-        else root.applyDmenuSelection(pickedValue)
+        if (root.dmenuDeleteOnPick && root.dmenuRowDeletable(picked.itemId)) root.requestDmenuDelete(picked)
+        else root.applyDmenuSelection(picked.detail ? picked.label + "\t" + picked.detail : picked.label)
       }
       return
     }
@@ -992,25 +996,31 @@ Item {
   function requestDeleteSelected() {
     if (!root.cursorActive || root.selectedIndex < 0 || root.selectedIndex >= displayModel.count) return
     var row = displayModel.get(root.selectedIndex)
+    if (row && row.kind === "dmenu") {
+      root.requestDmenuDelete(row)
+      return
+    }
     if (!row || row.kind !== "app") return
     root.deleteTarget = { appId: row.appId, label: row.label }
     deleteConfirm.selectedIndex = 1
     root.deleteConfirmOpen = true
   }
 
-  // A select request with a confirm asks in the uninstall dialog before the
-  // pick returns; confirmDelete hands it back once confirmed.
-  function requestDmenuConfirm(value, label) {
-    root.deleteTarget = { selection: value, label: label }
-    deleteConfirm.selectedIndex = 1
-    root.deleteConfirmOpen = true
+  function dmenuOptionValue(itemId) {
+    return MenuModel.dmenuValue(root.dmenuOptions[Number(String(itemId).substring(6))])
   }
 
-  function confirmMessage(target) {
-    var label = (target && target.label) || ""
-    if (target && target.selection !== undefined && root.dmenuConfirm)
-      return String(root.dmenuConfirm.message).replace("%1", label)
-    return Commons.I18n.t("common.uninstallConfirm").arg(label)
+  function dmenuRowDeletable(itemId) {
+    if (root.mode !== "select" || root.dmenuOnDelete.length === 0) return false
+    if (String(itemId).indexOf("dmenu.") !== 0 || itemId === "dmenu.apply") return false
+    return root.dmenuDeletable.indexOf(root.dmenuOptionValue(itemId)) !== -1
+  }
+
+  function requestDmenuDelete(row) {
+    if (!row || !root.dmenuRowDeletable(row.itemId)) return
+    root.deleteTarget = { deletion: root.dmenuOptionValue(row.itemId), label: row.label }
+    deleteConfirm.selectedIndex = 1
+    root.deleteConfirmOpen = true
   }
 
   function cancelDelete() {
@@ -1026,8 +1036,13 @@ Item {
     root.deleteConfirmOpen = false
     root.deleteTarget = null
     if (!target) return
-    if (target.selection !== undefined) {
-      root.applyDmenuSelection(target.selection)
+    if (target.deletion !== undefined) {
+      // The command runs on its own and the request ends as a cancel. Removing
+      // a plugin reloads the shell's plugins, which closes the menu anyway and
+      // would take a child of it down halfway through.
+      deleteConfirm.selectedIndex = 1
+      Util.execArgv(root.dmenuOnDelete.concat([target.deletion]))
+      root.cancel()
       return
     }
     // The menu stays open: the app drops out of the list once it is gone, and
@@ -1093,9 +1108,10 @@ Item {
     dmenuOnChange = dmenuMultiple && Array.isArray(payload.onChange)
       && payload.onChange.every(function(arg) { return typeof arg === "string" }) ? payload.onChange : []
     dmenuChangeKey = String(payload.changeKey || JSON.stringify(dmenuOnChange))
-    dmenuConfirm = mode === "select" && !dmenuMultiple && payload.confirm && typeof payload.confirm.message === "string" && payload.confirm.message
-      ? { message: payload.confirm.message, confirmText: String(payload.confirm.confirmText || "") }
-      : null
+    dmenuOnDelete = mode === "select" && !dmenuMultiple && Array.isArray(payload.onDelete)
+      && payload.onDelete.every(function(arg) { return typeof arg === "string" }) ? payload.onDelete : []
+    dmenuDeletable = dmenuOnDelete.length > 0 && Array.isArray(payload.deletable) ? payload.deletable.map(String) : []
+    dmenuDeleteOnPick = dmenuOnDelete.length > 0 && payload.deleteOnPick === true
     dmenuSelected = MenuModel.dmenuSelections(dmenuOptions, Array.isArray(payload.selected) ? payload.selected : [], dmenuOnChange.length > 0)
     dmenuSaved = dmenuSelected
     if (dmenuOnChange.length > 0)
@@ -1141,7 +1157,9 @@ Item {
     dmenuMultiple = false
     dmenuOnChange = []
     dmenuChangeKey = ""
-    dmenuConfirm = null
+    dmenuOnDelete = []
+    dmenuDeletable = []
+    dmenuDeleteOnPick = false
     dmenuSelected = []
     dmenuSaved = []
     selectionFile = ""
@@ -1623,10 +1641,9 @@ Item {
           anchors.fill: parent
           opened: root.deleteConfirmOpen
           z: 10
-          message: root.confirmMessage(root.deleteTarget)
-          confirmText: root.deleteTarget && root.deleteTarget.selection !== undefined && root.dmenuConfirm
-            ? (root.dmenuConfirm.confirmText || Commons.I18n.t("common.confirm"))
-            : Commons.I18n.t("common.uninstall")
+          readonly property bool deleting: !!root.deleteTarget && root.deleteTarget.deletion !== undefined
+          message: (deleting ? Commons.I18n.t("common.removeConfirm") : Commons.I18n.t("common.uninstallConfirm")).arg((root.deleteTarget && root.deleteTarget.label) || "")
+          confirmText: deleting ? Commons.I18n.t("common.remove") : Commons.I18n.t("common.uninstall")
           background: root.background
           foreground: root.foreground
           scrim: root.scrim
@@ -1755,6 +1772,7 @@ Item {
 
               readonly property bool hasCursor: root.cursorActive && row.index === root.selectedIndex
               readonly property bool isApp: row.kind === "app"
+              readonly property bool deletable: row.kind === "dmenu" && root.dmenuRowDeletable(row.itemId)
               readonly property bool hasIcon: row.icon.length > 0 || row.isApp
 
               width: ListView.view.width
@@ -1832,7 +1850,7 @@ Item {
                 id: contentColumn
                 anchors.left: row.hasIcon ? iconText.right : parent.left
                 anchors.leftMargin: row.hasIcon ? Style.space(6) : root.rowReservedBorderLeft + Style.space(18)
-                anchors.right: row.isApp ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
+                anchors.right: row.isApp || row.deletable ? uninstallButton.left : (root.isSnapshotRow(row.itemId) ? parent.right : trail.left)
                 anchors.rightMargin: root.isSnapshotRow(row.itemId) ? root.rowReservedBorderRight + Style.space(8) : Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(3)
@@ -1917,12 +1935,12 @@ Item {
 
               PanelActionButton {
                 id: uninstallButton
-                visible: row.isApp && !row.disabled && row.hasCursor && rowHover.hovered && !root.deleteConfirmOpen
+                visible: (row.isApp || row.deletable) && !row.disabled && row.hasCursor && rowHover.hovered && !root.deleteConfirmOpen
                 anchors.right: parent.right
                 anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
                 anchors.verticalCenter: parent.verticalCenter
                 iconText: "󰆴"
-                tooltipText: Commons.I18n.t("common.uninstall")
+                tooltipText: row.deletable ? Commons.I18n.t("common.remove") : Commons.I18n.t("common.uninstall")
                 foreground: Util.alpha(root.selectedText, 0.55)
                 hoverColor: Commons.Color.urgent
                 fontFamily: root.fontFamily

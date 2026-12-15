@@ -19,7 +19,7 @@ That prints every plugin with its id, whether it's enabled, whether it's built-i
 
 ## Turning them on and off
 
-Use _Setup > Plugins_ in the Omarchy menu (`Super + Space`), which has Enable, Disable, Add, Clone, and Remove, each with a picker that only offers the plugins that make sense for that action. Or from the terminal:
+Use _Setup > Plugins_ in the Omarchy menu (`Super + Space`), which has Enable, Disable, Add, Clone, and Remove, each with a picker that only offers the plugins that make sense for that action. In the Enable and Disable lists, `Delete` removes a plugin you added, the way it uninstalls an app in the launcher. Or from the terminal:
 
 ```
 omarchy plugin enable omarchy.tailscale

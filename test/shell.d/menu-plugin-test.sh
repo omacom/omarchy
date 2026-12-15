@@ -31,7 +31,7 @@ done
 # pick under test.
 cat >"$STUB_DIR/omarchy-menu-select" <<'STUB'
 #!/bin/bash
-printf '%s\n' "$*" >"$FAKE_ARGS"
+printf '%s\n' "$@" >"$FAKE_ARGS"
 cat >"$FAKE_ROWS"
 printf '%s\n' "$FAKE_PICK"
 STUB
@@ -86,15 +86,30 @@ pass "picker offers the id as subtext on every row"
   || fail "picker acts on the row that was picked, not the one that shares its name" "$CALLS"
 pass "picker acts on the row that was picked, not the one that shares its name"
 
-# The menu asks before a pick returns, like the launcher before an uninstall,
-# so removal runs on its own instead of asking again in a terminal.
+# Only a plugin you added can be deleted from a list, since a built-in has no
+# checkout to remove.
+deletable=$(grep -A1 -x -- '--deletable' <<<"$ARGS" | grep -v -x -e '--deletable' -e '--' || true)
+[[ $deletable == "$(printf 'Clock\ttester.clock')" ]] \
+  || fail "enable picker lets only third-party plugins be deleted" "$ARGS"
+pass "enable picker lets only third-party plugins be deleted"
+
+# Remove deletes in the menu, which asks first, so the pick itself is the
+# delete and nothing opens a terminal.
 pick remove "$(printf 'Clock\ttester.clock')"
-[[ $ARGS == *"--confirm "* ]] \
-  || fail "remove picker asks for confirmation in the menu" "$ARGS"
-pass "remove picker asks for confirmation in the menu"
-[[ $CALLS == *"omarchy-plugin-remove tester.clock --yes"* && $CALLS != *"terminal:"* ]] \
-  || fail "picker removes the plugin whose row was picked, without a terminal" "$CALLS"
-pass "picker removes the plugin whose row was picked, without a terminal"
+grep -qx -- '--delete-on-pick' <<<"$ARGS" \
+  || fail "remove picker deletes on pick" "$ARGS"
+[[ $CALLS != *"omarchy-plugin-remove"* && $CALLS != *"terminal:"* ]] \
+  || fail "remove picker leaves the removal to the menu" "$CALLS"
+pass "remove picker deletes on pick and leaves the removal to the menu"
+
+# The menu hands a deleted row back as "<name>\t<id>"; the plugin goes by id.
+: >"$TMPDIR/calls"
+HOME="$TMPDIR/home" PATH="$STUB_DIR:$PATH" FAKE_CALLS="$TMPDIR/calls" \
+  "$ROOT/bin/omarchy-menu-plugin" delete "$(printf 'Clock\ttester.clock')" >/dev/null 2>&1 ||
+  fail "delete fails on a plugin it can remove" "$(cat "$TMPDIR/calls")"
+grep -qx 'omarchy-plugin-remove tester.clock --yes' "$TMPDIR/calls" ||
+  fail "delete removes the plugin of the row it was handed" "$(cat "$TMPDIR/calls")"
+pass "delete removes the plugin of the row it was handed"
 
 # Clone offers only first-party plugins that no installed clone points back at,
 # then hands the pick to the clone command, which opens the result in $EDITOR.
