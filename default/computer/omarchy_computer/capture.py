@@ -1,0 +1,136 @@
+"""Screenshots that say where they came from, so a point in the image maps back to the desktop."""
+
+import math
+import os
+import struct
+import subprocess
+import time
+from pathlib import Path
+
+from . import hypr
+from .errors import ComputerError, NotFound, Usage
+
+KEEP = 20
+
+
+def runtime_dir() -> Path:
+  base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/omarchy-{os.getuid()}"
+  path = Path(base) / "omarchy-computer"
+  path.mkdir(mode=0o700, parents=True, exist_ok=True)
+  return path
+
+
+def _default_out(fmt: str) -> Path:
+  folder = runtime_dir()
+  for old in sorted(folder.glob("screenshot-*"))[:-KEEP + 1]:
+    old.unlink(missing_ok=True)
+  return folder / f"screenshot-{time.strftime('%Y%m%d-%H%M%S')}-{time.monotonic_ns() % 1000000:06d}.{fmt}"
+
+
+def image_size(path: Path) -> tuple:
+  with open(path, "rb") as f:
+    head = f.read(64 * 1024)
+  if head[:8] == b"\x89PNG\r\n\x1a\n":
+    return struct.unpack(">II", head[16:24])
+  pos = 2
+  while pos + 9 < len(head):  # JPEG: walk segments to the start-of-frame marker
+    if head[pos] != 0xFF:
+      pos += 1
+      continue
+    marker, length = head[pos + 1], struct.unpack(">H", head[pos + 2 : pos + 4])[0]
+    if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+      height, width = struct.unpack(">HH", head[pos + 5 : pos + 9])
+      return width, height
+    pos += 2 + length
+  raise ComputerError(f"Cannot read the size of {path}")
+
+
+def parse_region(text: str) -> dict:
+  try:
+    x, y, w, h = (float(v) for v in text.replace(" ", ",").replace("x", ",").split(","))
+  except ValueError:
+    raise Usage(f'"{text}" is not a region: write it as X,Y,W,H in desktop coordinates')
+  if not all(math.isfinite(v) for v in (x, y, w, h)) or w <= 0 or h <= 0:
+    raise Usage("A region needs finite numbers and a positive width and height")
+  if round(w) < 1 or round(h) < 1:
+    raise Usage("A region needs to be at least one pixel wide and tall")
+  return {"x": round(x), "y": round(y), "width": round(w), "height": round(h)}
+
+
+def _grim(args: list, out: Path) -> None:
+  try:
+    proc = subprocess.run(["grim", *args, str(out)], capture_output=True, text=True, timeout=10)
+  except subprocess.TimeoutExpired:
+    raise ComputerError("grim did not return: the display is probably asleep")
+  if proc.returncode != 0:
+    raise ComputerError(f"grim failed: {proc.stderr.strip()}")
+
+
+def screenshot(window: str | None = None, monitor: str | None = None, region: str | None = None,
+               scale: float = 1.0, out: str | None = None, jpeg: bool = False) -> dict:
+  if (window is not None) + bool(monitor) + bool(region) > 1:
+    raise Usage("Pass at most one of --window, --monitor and --region")
+  if not math.isfinite(scale) or not 0 < scale <= 4:
+    raise Usage("--scale must be a number above 0 and at most 4")
+  fmt = "jpeg" if jpeg else "png"
+  path = Path(out).expanduser() if out else _default_out("jpg" if jpeg else "png")
+  base = ["-t", fmt, "-s", f"{scale:g}"] + (["-q", "85"] if jpeg else [])
+  result = {}
+
+  if window is not None:
+    target = hypr.find(window or None)
+    box = {k: target[k] for k in ("x", "y", "width", "height")}
+    stable = next((c.get("stableId") for c in hypr.clients() if c["address"] == target["address"]), None)
+    source = "window"
+    try:
+      if not stable:
+        raise ComputerError("no stable id")
+      _grim([*base, "-T", str(stable)], path)
+    except ComputerError:
+      if not target["visible"]:
+        raise ComputerError(f"Cannot capture {target['address']}: it is not on screen and grim cannot capture it alone")
+      _grim([*base, "-g", f"{box['x']},{box['y']} {box['width']}x{box['height']}"], path)
+      source = "screen"
+    if source == "window":
+      # Some apps draw a shadow around their window, which a window capture includes: then the image
+      # is not the window's box, and the screen, when it is showing, is the honest picture.
+      width, height = image_size(path)
+      # grim gives a window at the requested scale, or in buffer pixels on a scaled monitor.
+      fits = lambda s: abs(width - box["width"] * s) <= 1.5 and abs(height - box["height"] * s) <= 1.5
+      if not (fits(scale) or fits(scale * float(target.get("scale") or 1))):
+        if target["visible"]:
+          _grim([*base, "-g", f"{box['x']},{box['y']} {box['width']}x{box['height']}"], path)
+          source = "screen"
+        else:
+          result["note"] = "The image includes the window's shadow, so it maps to desktop coordinates only roughly."
+    if source == "screen":
+      above = hypr.covering(target, box["x"], box["y"], box["width"], box["height"])
+      if above:
+        result["covered_by"] = {k: above[k] for k in ("address", "class", "title")}
+        result["note"] = f"Part of this is {above['class'] or above['address']}, which covers the window on screen."
+    result["window"] = {k: target[k] for k in ("address", "class", "title")}
+    result["source"] = source
+    if not target["visible"]:
+      # A window on a hidden workspace is not redrawn, so grim gets the last frame it drew.
+      result["note"] = " ".join(filter(None, ["The window is not on screen: this is how it last looked, which may be out of date.", result.get("note")]))
+  elif region:
+    box = parse_region(region)
+    _grim([*base, "-g", f"{box['x']},{box['y']} {box['width']}x{box['height']}"], path)
+  else:
+    mons = hypr.monitors()
+    chosen = next((m for m in mons if m["name"] == monitor), None) if monitor else next((m for m in mons if m.get("focused")), mons[0] if mons else None)
+    if chosen is None:
+      raise NotFound(f"No monitor is called {monitor}" if monitor else "There is no monitor to capture",
+                     candidates=[m["name"] for m in mons])
+    box = hypr.monitor_box(chosen)
+    _grim([*base, "-o", chosen["name"]], path)
+    result["monitor"] = chosen["name"]
+
+  width, height = image_size(path)
+  result.update({
+    "path": str(path),
+    "x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"],
+    "image": {"width": width, "height": height},
+    "scale": round(width / box["width"], 4) if box["width"] else scale,
+  })
+  return result

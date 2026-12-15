@@ -349,6 +349,14 @@ function runIn(scope, ...names) {
   return scope
 }
 
+{ // Leaving the bottom edge must not hide actions until the deck collapses.
+  const s = runIn({ pointerIn: false, keyboardMode: false }, 'showActions')
+  assert.equal(s.showActions(true, true, false), true)
+  s.keyboardMode = true
+  assert.equal(s.showActions(true, true, false), false)
+  assert.equal(s.showActions(false, true, true), true)
+}
+
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
@@ -416,7 +424,7 @@ function runIn(scope, ...names) {
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -1357,6 +1365,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.placements.a1.width, 220)
   assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
   assert.equal(open.width, 450)
+}
+
+{ // Dismissing by summary cancels held and queued cards as well as visible ones,
+  // so an alert cleared while the deck is held open cannot appear after release.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1, 'Update needs your password', 2))
+  s.pointerHolding = true
+  const heldAlert = s.fakeNotification(2, 'Update needs your password', 2)
+  heldAlert.body = 'Second copy while deck is open'
+  s.handleNotification(heldAlert)
+  s.pointerHolding = false
+  const queuedAlert = s.fakeNotification(3, 'Update needs your password', 2)
+  queuedAlert.body = 'Queued in Qt.callLater'
+  s.handleNotification(queuedAlert)
+  const unrelated = s.fakeNotification(4, 'Keep me')
+  s.handleNotification(unrelated)
+
+  assert.equal(s.dismissBySummary('Update needs your password'), true)
+  s.finishLeaving()
+  s.releaseHeld()
+  s.drainCallLater()
+  eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
+  assert.equal(s.toasts.get(0).summary, 'Keep me')
+  assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
 
 console.log('notification logic: passed')

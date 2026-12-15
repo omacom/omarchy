@@ -9,12 +9,20 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 zram_dir="$test_tmp/zram-generator.conf.d"
 sysctl_dir="$test_tmp/sysctl.d"
+systemd_dir="$test_tmp/systemd"
+floors=(
+  "$systemd_dir/system/user.slice.d/zz-omarchy-low-memory.conf"
+  "$systemd_dir/system/user-.slice.d/zz-omarchy-low-memory.conf"
+  "$systemd_dir/system/user@.service.d/zz-omarchy-low-memory.conf"
+  "$systemd_dir/user/session.slice.d/zz-omarchy-low-memory.conf"
+)
 meminfo="$test_tmp/meminfo"
 
 run_low_memory() {
   OMARCHY_MEMINFO="$meminfo" \
     OMARCHY_ZRAM_DIR="$zram_dir" \
     OMARCHY_SYSCTL_DIR="$sysctl_dir" \
+    OMARCHY_SYSTEMD_DIR="$systemd_dir" \
     bash "$ROOT/install/hardware/low-memory.sh"
 }
 
@@ -24,10 +32,20 @@ run_low_memory
   fail "8 GiB install writes low-memory zram and sysctl overrides"
 pass "8 GiB installs write low-memory zram and swappiness overrides"
 
+for floor in "${floors[@]}"; do
+  grep -Fqx 'MemoryMin=12.5%' "$floor" || fail "8 GiB install scales the memory floor in ${floor#$systemd_dir/}" "$(cat "$floor" 2>/dev/null || true)"
+done
+grep -Fqx '[Service]' "${floors[2]}" && grep -Fqx '[Slice]' "${floors[3]}" ||
+  fail "memory floors use the section their unit type reads"
+pass "8 GiB installs scale the desktop's memory floors to an eighth of RAM"
+
 printf 'MemTotal:       12000000 kB\n' >"$meminfo"
 run_low_memory
 [[ ! -e $zram_dir/95-omarchy-low-memory.conf && ! -e $sysctl_dir/zz-omarchy-low-memory.conf ]] ||
   fail "12 GiB and larger installs remove stale low-memory overrides"
+for floor in "${floors[@]}"; do
+  [[ ! -e $floor ]] || fail "12 GiB and larger installs keep the 1G memory floors" "$floor"
+done
 pass "12 GiB and larger installs keep the default profile and clean up stale overrides"
 
 printf 'MemTotal:        4000000 kB\n' >"$meminfo"

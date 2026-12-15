@@ -13,6 +13,11 @@ pending="/var/lib/omarchy/migrations/1796247972.rebuild"
 
 if [[ ! -e $pending ]]; then
   omarchy-pkg-present nvidia-open-dkms linux-omarchy || exit 0
+  if ! grep -qE '\[(integrity|confidentiality)\]' /sys/kernel/security/lockdown 2>/dev/null &&
+    ! pacman -Qkk nvidia-open-dkms >/dev/null 2>&1; then
+    echo "Keeping locally modified nvidia-open-dkms (Secure Boot lockdown is off)"
+    exit 0
+  fi
 fi
 
 declare -A target_pkg=() kernel_dir=()
@@ -127,9 +132,26 @@ if omarchy-pkg-present nvidia-open-dkms || ! installed_modules_ready; then
   exit 1
 fi
 
-# A stopped transaction can leave package files in place before its depmod hook.
+# kernel-modules-hook restores removed DKMS modules for the running kernel when
+# another kernel upgrades in the same transaction; DKMS then either leaves them
+# in place or saves them as original_module and restores them on removal,
+# shadowing extramodules/. A stopped transaction can also leave package files
+# in place before depmod.
 for kernel in "${!target_pkg[@]}"; do
   release=${kernel_dir[$kernel]##*/}
+  dkms_out=""
+  if command -v dkms >/dev/null 2>&1; then
+    dkms_out=$(dkms status -m nvidia -k "$release" 2>/dev/null) || dkms_out=active
+  fi
+  if [[ -z $dkms_out ]]; then
+    for file in "${kernel_dir[$kernel]}/updates/dkms/"{nvidia,nvidia-modeset,nvidia-uvm,nvidia-drm,nvidia-peermem}.ko{,.zst,.xz,.gz}; do
+      if [[ -f $file && ! -L $file ]] &&
+        ! owner=$(LC_ALL=C pacman -Qoq -- "$file" 2>&1) &&
+        [[ $owner == "error: No package owns $file" ]]; then
+        sudo rm -f -- "$file"
+      fi
+    done
+  fi
   sudo depmod "$release"
   for module in "${modules[@]}"; do
     file=$(modinfo -k "$release" -n "$module" 2>/dev/null) || file=""
