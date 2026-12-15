@@ -60,7 +60,7 @@ set_via_busctl() {
   local svc path
   for svc in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
     path="/${svc//./\/}"
-    if busctl --timeout=1 set-property "$svc" "$path" "$svc" ActiveProfile s "$1" 2>/dev/null; then
+    if busctl --timeout=1 --allow-interactive-authorization=no set-property "$svc" "$path" "$svc" ActiveProfile s "$1" 2>/dev/null; then
       return 0
     fi
   done
