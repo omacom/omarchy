@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 را بازنویسی کنید",
   "voice.confirmPackage": "حذف بستهٔ %1",
   "voice.confirmPackages": "حذف %1 بسته",
-  "voice.confirmQuestion": "آیا مطمئن هستید که می‌خواهید %1؟ برای ادامه، بگویید بله.",
+  "voice.confirmQuestion": "مطمئنید که می‌خواهید %1؟ برای ادامه بگویید «بله» و برای لغو بگویید «نه».",
   "voice.confirmReboot": "راه‌اندازی مجدد",
   "voice.confirmShutdown": "خاموش کردن",
   "voice.confirmSuspend": "تعلیق رایانه",

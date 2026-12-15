@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 ওভাররাইট করতে",
   "voice.confirmPackage": "%1 প্যাকেজটি সরান",
   "voice.confirmPackages": "%1টি প্যাকেজ সরান",
-  "voice.confirmQuestion": "আপনি কি সত্যিই %1 চান? এগিয়ে যেতে হ্যাঁ বলুন।",
+  "voice.confirmQuestion": "আপনি কি সত্যিই %1 চান? এগোতে হ্যাঁ বলুন, বাতিল করতে না বলুন।",
   "voice.confirmReboot": "পুনরায় চালু করুন",
   "voice.confirmShutdown": "বন্ধ করুন",
   "voice.confirmSuspend": "কম্পিউটার সাসপেন্ড করুন",

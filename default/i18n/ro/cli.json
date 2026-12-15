@@ -617,7 +617,7 @@
   "voice.confirmOverwrite": "suprascrieți %1",
   "voice.confirmPackage": "eliminați pachetul %1",
   "voice.confirmPackages": "eliminați %1 pachete",
-  "voice.confirmQuestion": "Sigur doriți să %1? Spuneți da pentru a continua.",
+  "voice.confirmQuestion": "Sigur doriți să %1? Spuneți da pentru a continua sau nu pentru a anula.",
   "voice.confirmReboot": "reporniți calculatorul",
   "voice.confirmShutdown": "opriți calculatorul",
   "voice.confirmSuspend": "suspendați calculatorul",

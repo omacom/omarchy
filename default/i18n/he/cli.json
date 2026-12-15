@@ -617,7 +617,7 @@
   "voice.confirmOverwrite": "לדרוס את %1",
   "voice.confirmPackage": "להסיר את החבילה %1",
   "voice.confirmPackages": "להסיר %1 חבילות",
-  "voice.confirmQuestion": "האם בטוח שברצונך %1? יש לומר כן כדי להמשיך.",
+  "voice.confirmQuestion": "האם באמת %1? כדי להמשיך יש לומר כן, וכדי לבטל יש לומר לא.",
   "voice.confirmReboot": "להפעיל מחדש",
   "voice.confirmShutdown": "לכבות",
   "voice.confirmSuspend": "להעביר את המחשב למצב שינה",

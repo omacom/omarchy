@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 üzerine yazmak",
   "voice.confirmPackage": "%1 paketini kaldır",
   "voice.confirmPackages": "%1 paket kaldır",
-  "voice.confirmQuestion": "%1 istediğinizden emin misiniz? Devam etmek için evet deyin.",
+  "voice.confirmQuestion": "%1 istediğinizden emin misiniz? Devam etmek için “evet”, iptal etmek için “hayır” deyin.",
   "voice.confirmReboot": "yeniden başlat",
   "voice.confirmShutdown": "bilgisayarı kapat",
   "voice.confirmSuspend": "bilgisayarı askıya al",

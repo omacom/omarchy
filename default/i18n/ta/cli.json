@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 ஐ மேலெழுத",
   "voice.confirmPackage": "%1 தொகுப்பை நீக்க",
   "voice.confirmPackages": "%1 தொகுப்புகளை நீக்க",
-  "voice.confirmQuestion": "நிச்சயமாக %1 விரும்புகிறீர்களா? தொடர ஆம் என்று சொல்லுங்கள்.",
+  "voice.confirmQuestion": "நிச்சயமாக %1 விரும்புகிறீர்களா? தொடர “ஆம்” என்றும், ரத்துசெய்ய “இல்லை” என்றும் சொல்லுங்கள்.",
   "voice.confirmReboot": "மறுதொடக்கம் செய்ய",
   "voice.confirmShutdown": "அணைக்க",
   "voice.confirmSuspend": "கணினியை இடைநிறுத்த",

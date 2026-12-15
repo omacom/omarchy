@@ -599,7 +599,7 @@
   "voice.confirmOverwrite": "tulis ganti %1",
   "voice.confirmPackage": "buang pakej %1",
   "voice.confirmPackages": "buang %1 pakej",
-  "voice.confirmQuestion": "Anda pasti mahu %1? Katakan ya untuk teruskan.",
+  "voice.confirmQuestion": "Adakah anda pasti mahu %1? Sebut ya untuk teruskan, atau tidak untuk membatalkan.",
   "voice.confirmReboot": "but semula",
   "voice.confirmShutdown": "matikan",
   "voice.confirmSuspend": "tangguh komputer",

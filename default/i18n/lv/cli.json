@@ -617,7 +617,7 @@
   "voice.confirmOverwrite": "pārrakstīt %1",
   "voice.confirmPackage": "noņemt pakotni %1",
   "voice.confirmPackages": "noņemt %1 pakotnes",
-  "voice.confirmQuestion": "Vai tiešām vēlaties %1? Sakiet jā, lai turpinātu.",
+  "voice.confirmQuestion": "Vai tiešām vēlaties %1? Sakiet jā, lai turpinātu, vai nē, lai atceltu.",
   "voice.confirmReboot": "restartēt",
   "voice.confirmShutdown": "izslēgt",
   "voice.confirmSuspend": "pārslēgt datoru miega režīmā",

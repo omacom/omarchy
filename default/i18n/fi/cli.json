@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "ylikirjoittaa %1",
   "voice.confirmPackage": "poistaa paketti %1",
   "voice.confirmPackages": "poistaa %1 pakettia",
-  "voice.confirmQuestion": "Haluatko varmasti %1? Sano kyllä jatkaaksesi.",
+  "voice.confirmQuestion": "Haluatko varmasti %1? Sano kyllä jatkaaksesi tai ei peruaksesi.",
   "voice.confirmReboot": "käynnistää uudelleen",
   "voice.confirmShutdown": "sammuttaa",
   "voice.confirmSuspend": "siirtää tietokone valmiustilaan",

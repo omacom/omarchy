@@ -617,7 +617,7 @@
   "voice.confirmOverwrite": "sobreescriure %1",
   "voice.confirmPackage": "eliminar el paquet %1",
   "voice.confirmPackages": "eliminar %1 paquets",
-  "voice.confirmQuestion": "Segur que vols %1? Digues sí per continuar.",
+  "voice.confirmQuestion": "Segur que vols %1? Digues sí per continuar o no per cancel·lar.",
   "voice.confirmReboot": "reiniciar",
   "voice.confirmShutdown": "apagar",
   "voice.confirmSuspend": "suspendre l'ordinador",

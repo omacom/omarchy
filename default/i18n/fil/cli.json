@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "i-overwrite ang %1",
   "voice.confirmPackage": "alisin ang pakete na %1",
   "voice.confirmPackages": "alisin ang %1 pakete",
-  "voice.confirmQuestion": "Sigurado ka bang gusto mong %1? Sabihin ang oo para magpatuloy.",
+  "voice.confirmQuestion": "Sigurado ka bang gusto mong %1? Sabihin ang oo para magpatuloy, o hindi para kanselahin.",
   "voice.confirmReboot": "mag-reboot",
   "voice.confirmShutdown": "i-shut down",
   "voice.confirmSuspend": "i-suspend ang computer",

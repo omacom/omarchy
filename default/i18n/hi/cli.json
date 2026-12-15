@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "%1 अधिलेखित करना",
   "voice.confirmPackage": "पैकेज %1 हटाएँ",
   "voice.confirmPackages": "%1 पैकेज हटाएँ",
-  "voice.confirmQuestion": "क्या आप वाकई %1 चाहते हैं? आगे बढ़ने के लिए हाँ कहें।",
+  "voice.confirmQuestion": "क्या आप वाकई %1 चाहते हैं? आगे बढ़ने के लिए हाँ कहें, या रद्द करने के लिए नहीं कहें।",
   "voice.confirmReboot": "रीबूट करें",
   "voice.confirmShutdown": "शट डाउन करें",
   "voice.confirmSuspend": "कंप्यूटर को सस्पेंड करें",

@@ -608,7 +608,7 @@
   "voice.confirmOverwrite": "skrifa yfir %1",
   "voice.confirmPackage": "fjarlægja pakkann %1",
   "voice.confirmPackages": "fjarlægja %1 pakka",
-  "voice.confirmQuestion": "Ertu viss um að þú viljir %1? Segðu já til að halda áfram.",
+  "voice.confirmQuestion": "Ertu viss um að þú viljir %1? Segðu já til að halda áfram eða nei til að hætta við.",
   "voice.confirmReboot": "endurræsa",
   "voice.confirmShutdown": "slökkva á tölvunni",
   "voice.confirmSuspend": "setja tölvuna í bið",

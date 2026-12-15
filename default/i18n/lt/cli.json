@@ -617,7 +617,7 @@
   "voice.confirmOverwrite": "perrašyti %1",
   "voice.confirmPackage": "pašalinti paketą %1",
   "voice.confirmPackages": "pašalinti %1 paketus",
-  "voice.confirmQuestion": "Ar tikrai norite %1? Pasakykite „taip“, kad tęstumėte.",
+  "voice.confirmQuestion": "Ar tikrai norite %1? Sakykite taip, kad tęstumėte, arba ne, kad atšauktumėte.",
   "voice.confirmReboot": "perkrauti kompiuterį",
   "voice.confirmShutdown": "išjungti kompiuterį",
   "voice.confirmSuspend": "pristabdyti kompiuterį",

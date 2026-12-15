@@ -644,7 +644,7 @@
   "voice.confirmOverwrite": "الكتابة فوق %1",
   "voice.confirmPackage": "إزالة الحزمة %1",
   "voice.confirmPackages": "إزالة %1 حزمة",
-  "voice.confirmQuestion": "هل أنت متأكد أنك تريد %1؟ قل نعم للمتابعة.",
+  "voice.confirmQuestion": "هل أنت متأكد أنك تريد %1؟ قل نعم للمتابعة أو لا للإلغاء.",
   "voice.confirmReboot": "إعادة التشغيل",
   "voice.confirmShutdown": "إيقاف التشغيل",
   "voice.confirmSuspend": "تعليق الكمبيوتر",
