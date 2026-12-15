@@ -882,7 +882,8 @@ assert workspace.ask("Sign in", True, 5)["answered"] is False
 asked_cmds.clear()
 states = iter([False, False, True])
 assert workspace.borrow("draw the chart", 60) == {"borrowed": True, "reason": "draw the chart"}
-assert "Lend" in asked_cmds[-1] and "show" in asked_cmds[-1], asked_cmds
+assert "Lend" in asked_cmds[0] and "show" in asked_cmds[0], asked_cmds
+assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Agent needs your screen"], asked_cmds  # not left over the window
 states = iter([False] * 1000)
 assert workspace.borrow("draw the chart", 5)["borrowed"] is False
 asked_cmds.clear()
@@ -897,9 +898,10 @@ canvas = {"address": "0xc", "class": "gimp", "title": "Chart", "workspace": hypr
           "x": 100, "y": 100, "width": 400, "height": 300, "focused": False, "xwayland": False}
 pip = {"address": "0xp", "class": "mpv", "title": "PiP", "workspace": "1", "visible": True, "pinned": True,
        "x": 450, "y": 100, "width": 100, "height": 60, "focused": False, "xwayland": False}  # the person's, over it
-hypr.windows = lambda: [canvas, pip]
+beside = {**canvas, "address": "0xd", "x": 560, "width": 340}  # another of the agent's, past a gap
+hypr.windows = lambda: [canvas, beside, pip]
 for lent, argv, refused in ((False, ["click", "150", "150"], "borrow"), (True, ["click", "50", "50"], "not on one of your windows"),
-                            (True, ["drag", "150", "150", "700", "150"], "not on one of your windows"),
+                            (True, ["drag", "150", "150", "700", "150"], "not on one of your windows"),  # crosses the gap
                             (True, ["scroll", "3"], "x and y"), (True, ["scroll", "3", "150"], "both x and y"),
                             (True, ["click", "470", "120"], "not on one of your windows")):
   workspace.shown_on = lambda: "eDP-1" if lent else None
@@ -911,8 +913,32 @@ for lent, argv, refused in ((False, ["click", "150", "150"], "borrow"), (True, [
 workspace.shown_on = lambda: "eDP-1"
 cli.run("click", ["150", "150"])
 cli.run("drag", ["150", "150", "450", "350"])
-assert clicked == [(150, 150), (150, 150, 450, 350, "left", 12)], clicked
+assert clicked[0] == (150, 150) and clicked[1][:6] == (150, 150, 450, 350, "left", 12) and callable(clicked[1][6]), clicked
 pointer.click, pointer.drag = real_click, real_drag
+# A lent scroll or drag stops once the person takes the screen back, between notches or steps.
+class FakePointer:
+  def __init__(self): self.sent = []
+  def move_to(self, x, y, layout): self.sent.append(("move", round(x), round(y)))
+  def scroll(self, n, horizontal=False): self.sent.append(("scroll", n))
+  def button(self, code, pressed): self.sent.append(("button", pressed))
+  def close(self): pass
+real_session, real_psleep = pointer._session, pointer.time.sleep
+fake = FakePointer()
+pointer._session, pointer.time.sleep = lambda: (fake, {"x": 0, "y": 0, "width": 1280, "height": 800}), lambda s: None
+answers = iter([True, True, False])
+try:
+  pointer.scroll(5, 150, 150, allowed=lambda: next(answers))
+  raise AssertionError("a scroll should stop when the screen is taken back")
+except ComputerError as e:
+  assert "took the screen back" in str(e) and [s for s in fake.sent if s[0] == "scroll"] == [("scroll", 1)] * 2, fake.sent
+fake.sent.clear()
+answers = iter([True, False])
+try:
+  pointer.drag(150, 150, 450, 150, steps=4, allowed=lambda: next(answers))
+  raise AssertionError("a drag should stop when the screen is taken back")
+except ComputerError:
+  assert fake.sent[-1] == ("button", False) and len([s for s in fake.sent if s[0] == "move"]) == 2, fake.sent  # released
+pointer._session, pointer.time.sleep = real_session, real_psleep
 # A hidden window with no accessibility tree needs the screen, and says so.
 canvas["visible"] = False
 assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})

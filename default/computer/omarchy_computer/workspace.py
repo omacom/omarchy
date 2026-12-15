@@ -186,6 +186,8 @@ def borrow(reason: str, timeout: float = 300.0) -> dict:
       if time.monotonic() >= deadline:
         return {"borrowed": False, "reason": reason}
       time.sleep(0.3)
+    # Taken away, so a click on the agent's window does not land on the request still showing over it.
+    subprocess.run(["omarchy-notification-dismiss", "Agent needs your screen"], capture_output=True, timeout=10)
   return {"borrowed": True, "reason": reason}
 
 

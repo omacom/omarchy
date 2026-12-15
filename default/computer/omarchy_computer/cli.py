@@ -185,16 +185,19 @@ def _act(verb: str, a):
   if verb in ("click", "move", "scroll", "drag"):
     if verb == "scroll" and (a.x is None) != (a.y is None):
       raise Usage("Give both x and y, or neither")
+    from . import pointer, workspace
+    allowed = None
     if not hypr.FOREGROUND:
-      _lent([(a.x1, a.y1), (a.x2, a.y2)] if verb == "drag" else [(a.x, a.y)])
-    from . import pointer
+      # Every point a drag passes, since what it carries is offered to each window under it.
+      _lent([(a.x1, a.y1), *pointer.path(a.x1, a.y1, a.x2, a.y2, a.steps)] if verb == "drag" else [(a.x, a.y)])
+      allowed = lambda: workspace.shown_on() is not None
     if verb == "click":
       return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
     if verb == "move":
       return pointer.move(a.x, a.y)
     if verb == "scroll":
-      return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
-    return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
+      return pointer.scroll(a.notches, a.x, a.y, a.horizontal, allowed)
+    return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps, allowed)
   if verb in ("launch", "show", "hide", "ask", "borrow"):
     from . import workspace
     if verb == "launch":
