@@ -1,7 +1,9 @@
 """Screenshots that say where they came from, so a point in the image maps back to the desktop."""
 
+import json
 import math
 import os
+import re
 import struct
 import subprocess
 import time
@@ -28,8 +30,10 @@ def controls_file(address: str | None = None) -> Path:
 
 def _default_out(fmt: str) -> Path:
   folder = runtime_dir()
-  for old in sorted(folder.glob("screenshot-*"))[:-KEEP + 1]:
+  shots = (p for p in folder.glob("screenshot-*") if p.suffix in (".png", ".jpg"))
+  for old in sorted(shots)[:-KEEP + 1]:
     old.unlink(missing_ok=True)
+    old.with_suffix(".map").unlink(missing_ok=True)
   return folder / f"screenshot-{time.strftime('%Y%m%d-%H%M%S')}-{time.monotonic_ns() % 1000000:06d}.{fmt}"
 
 
@@ -73,9 +77,13 @@ def _grim(args: list, out: Path) -> None:
 
 
 def screenshot(window: str | None = None, monitor: str | None = None, region: str | None = None,
-               scale: float = 1.0, out: str | None = None, jpeg: bool = False) -> dict:
+               scale: float = 1.0, out: str | None = None, jpeg: bool = False, crop: str | None = None) -> dict:
   if (window is not None) + bool(monitor) + bool(region) > 1:
     raise Usage("Pass at most one of --window, --monitor and --region")
+  if crop is not None:
+    if monitor or region:
+      raise Usage("--crop is a region within a window")
+    window = window or ""
   if not math.isfinite(scale) or not 0 < scale <= 4:
     raise Usage("--scale must be a number above 0 and at most 4")
   fmt = "jpeg" if jpeg else "png"
@@ -89,17 +97,28 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
   if window is not None:
     target = hypr.find(window or None)
     box = {k: target[k] for k in ("x", "y", "width", "height")}
-    stable = next((c.get("stableId") for c in hypr.clients() if c["address"] == target["address"]), None)
     source = "window"
-    try:
-      if not stable:
-        raise ComputerError("no stable id")
-      _grim([*base, "-T", str(stable)], path)
-    except ComputerError:
+    if crop is not None:
+      part = parse_region(crop)
+      if (part["x"] < 0 or part["y"] < 0 or part["x"] + part["width"] > box["width"]
+          or part["y"] + part["height"] > box["height"]):
+        raise Usage("--crop must fit inside the window")
       if not target["visible"]:
-        raise ComputerError(f"Cannot capture {target['address']}: it is not on screen and grim cannot capture it alone")
+        raise ComputerError("Show the window before capturing a region of it")
+      box = {**part, "x": box["x"] + part["x"], "y": box["y"] + part["y"]}
       _grim([*base, "-g", f"{box['x']},{box['y']} {box['width']}x{box['height']}"], path)
       source = "screen"
+    else:
+      stable = next((c.get("stableId") for c in hypr.clients() if c["address"] == target["address"]), None)
+      try:
+        if not stable:
+          raise ComputerError("no stable id")
+        _grim([*base, "-T", str(stable)], path)
+      except ComputerError:
+        if not target["visible"]:
+          raise ComputerError(f"Cannot capture {target['address']}: it is not on screen and grim cannot capture it alone")
+        _grim([*base, "-g", f"{box['x']},{box['y']} {box['width']}x{box['height']}"], path)
+        source = "screen"
     if source == "window":
       # Some apps draw a shadow around their window, which a window capture includes: then the image
       # is not the window's box, and the screen, when it is showing, is the honest picture.
@@ -142,4 +161,38 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
     "image": {"width": width, "height": height},
     "scale": round(width / box["width"], 4) if box["width"] else scale,
   })
+  if window is not None and out is None and target["visible"] and "note" not in result:
+    fields = ("address", "pid", "x", "y", "width", "height", "workspace")
+    mapping = {"box": box, "image": result["image"], "target": {k: target[k] for k in fields},
+               "desktop": os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")}
+    index = path.with_suffix(".map")
+    partial = index.with_name(f".{index.name}.{os.getpid()}")
+    partial.write_text(json.dumps(mapping))
+    os.replace(partial, index)
+    result["click_at"] = True
   return result
+
+
+def screenshot_point(shot: str, x: float, y: float) -> tuple:
+  path = Path(shot)
+  if (path.parent != runtime_dir() or not re.fullmatch(r"screenshot-[\d-]+\.(?:png|jpg)", path.name)
+      or not path.is_file() or path.is_symlink()):
+    raise Usage("Use the path of a recent window screenshot returned by omarchy agent computer screenshot")
+  try:
+    saved = json.loads(path.with_suffix(".map").read_text())
+  except (OSError, ValueError):
+    raise NotFound("That screenshot has no reliable window coordinates. Take a new window screenshot") from None
+  if saved["desktop"] != os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+    raise NotFound("That screenshot belongs to another desktop")
+  window = hypr.find(saved["target"]["address"])
+  hypr.may_act(window)
+  if not window["visible"] or any(window[k] != value for k, value in saved["target"].items()):
+    raise ComputerError("The photographed window moved, closed, or changed size. Take a new screenshot")
+  image, box = saved["image"], saved["box"]
+  if not (0 <= x <= image["width"] - 1 and 0 <= y <= image["height"] - 1):
+    raise Usage("Give a point inside the screenshot, measured from its top left")
+  desktop_x = box["x"] + (x + 0.5) * box["width"] / image["width"]
+  desktop_y = box["y"] + (y + 0.5) * box["height"] / image["height"]
+  if hypr.covering(window, desktop_x, desktop_y):
+    raise ComputerError("A different window now covers that point")
+  return desktop_x, desktop_y, window

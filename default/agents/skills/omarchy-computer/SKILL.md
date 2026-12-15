@@ -64,7 +64,7 @@ omarchy agent computer screenshot [--window <query>]  # your whole desktop by de
 
 Your windows keep drawing while your desktop is hidden, so their screenshots are current; a window on another hidden workspace shows the last frame it drew. When the window cannot be captured alone, the image is what the screen shows there, which can include a window over it. Either way a note under the path says so.
 
-It prints the image's path (open it to look), its size, and the desktop box it shows with its scale, image pixels per desktop pixel: `/run/.../shot.png 1280x800 showing 1280x800 at 0,0 (scale 1.0)`. A point at image pixel (px, py) is at desktop `x + px / scale`, `y + py / scale`; hand that to `omarchy agent computer click`, with `--foreground` only if the screenshot was of the person's screen. Pass `--jpeg` for a smaller file, and `--scale 0.5` for a smaller image.
+It prints the image's path, its size and the desktop box it shows. To zoom in on part of a window, use `screenshot --window <query> --crop X,Y,W,H --scale 2`, with the crop measured from the window's top left. When the screenshot supplies a `click-at` command, pass image pixels measured from its top left, for example `click-at 120 80 --shot /run/.../screenshot-123.png`. Use `--foreground` if you also used it for the screenshot. If the window moved or the point is covered, capture it again. Pass `--scale 0.5` for fewer pixels, or `--jpeg` for a photo-heavy window.
 
 ## Pointer and keyboard
 
