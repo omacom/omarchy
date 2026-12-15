@@ -52,8 +52,14 @@ start_gadget() {
   echo "Omarchy yingtian" >"$G/strings/0x409/product" || return 1
   echo "Omarchy USB" >"$G/configs/c.1/strings/0x409/configuration" || return 1
   echo 250 >"$G/configs/c.1/MaxPower" || return 1
-  echo 02:00:00:79:00:01 >"$G/functions/ecm.usb0/host_addr" || return 1
-  echo 02:00:00:79:00:02 >"$G/functions/ecm.usb0/dev_addr" || return 1
+
+  local ecm="$G/functions/ecm.usb0" ecm_link="$G/configs/c.1/ecm.usb0"
+  # Configfs locks the addresses once ECM is linked, even before the UDC binds.
+  if [[ -L $ecm_link && $ecm_link -ef $ecm ]]; then
+    rm "$ecm_link" || return 1
+  fi
+  echo 02:00:00:79:00:01 >"$ecm/host_addr" || return 1
+  echo 02:00:00:79:00:02 >"$ecm/dev_addr" || return 1
   link_gadget_function acm.usb0 || return 1
   link_gadget_function ecm.usb0 || return 1
 

@@ -255,6 +255,13 @@ sed -e "s|/config/usb_gadget|$usb/config|g" \
 
 run_gadget() {
   bash -c '
+    config=$3/config/loa/configs/c.1
+    echo() {
+      if [[ ${1:-} == 02:00:00:79:00:0[12] && -L $config/ecm.usb0 ]]; then
+        return 1
+      fi
+      builtin echo "$@"
+    }
     systemctl() {
       [[ $1 == "stop" ]] || return 1
       return "${STOP_STATUS:-0}"
@@ -263,7 +270,7 @@ run_gadget() {
     sleep() { :; }
     modprobe() { :; }
     source "$@"
-  ' bash "$gadget" "$1"
+  ' bash "$gadget" "$1" "$usb"
 }
 
 printf '%s\n' fake-udc >"$usb/config/loa/UDC"
