@@ -21,6 +21,11 @@ expect() {
   pass "$1"
 }
 
+# A message as the English catalog words it, so a rewording breaks no test.
+msg() {
+  "$ROOT/bin/omarchy-i18n" "$@"
+}
+
 expect_in() {
   [[ $2 == *"$3"* ]] || fail "$1" "expected to find: $3"$'\n'"              in: $2"
   pass "$1"
@@ -165,36 +170,36 @@ expect "--ssh-options prints nothing for another host" "$(PATH="$WORKDIR/bin:$RO
 
 scenario "Host key verification failed." 0 255
 expect "an untrusted host key fails" "$(run omarchy-screen-check lanbox)" "1"
-expect_in "and says how to verify it" "$(log notifications)" "Run 'ssh lanbox true' once in a terminal"
+expect_in "and says how to verify it" "$(log notifications)" "$(msg screen.hostKeyUntrustedHint lanbox)"
 
 scenario "desk: Permission denied (publickey)." 0 255
 run omarchy-screen-check desk >/dev/null
-expect_in "a refused key names the setup that authorizes it" "$(log notifications)" "desk does not accept this machine's SSH key"
+expect_in "a refused key names the setup that authorizes it" "$(log notifications)" "$(msg screen.keyRefused desk)"
 
 scenario "ssh: connect to host desk port 22: No route to host" 0 255
 run omarchy-screen-check desk >/dev/null
-expect_in "an unreachable machine is named with ssh's reason" "$(log notifications)" "Could not reach desk ssh: connect to host desk port 22: No route to host"
+expect_in "an unreachable machine is named with ssh's reason" "$(log notifications)" "$(msg screen.unreachable desk) ssh: connect to host desk port 22: No route to host"
 
 scenario "--urgency=low" 0 255
 run omarchy-screen-check desk >/dev/null
-expect_in "a reason that looks like an option stays text" "$(log notifications)" "Could not reach desk ssh: --urgency=low"
+expect_in "a reason that looks like an option stays text" "$(log notifications)" "$(msg screen.unreachable desk) ssh: --urgency=low"
 
 scenario "" 0 1
 run omarchy-screen-check desk >/dev/null
-expect_in "a machine without Gliff is named" "$(log notifications)" "Gliff is not installed on desk"
+expect_in "a machine without Gliff is named" "$(log notifications)" "$(msg screen.gliffMissing desk)"
 
 scenario "" 30 1
 started=$SECONDS
 expect "a machine that does not answer fails" "$(run omarchy-screen-check desk)" "1"
 (( SECONDS - started <= 4 )) || fail "without a long wait"
-expect_in "and is named" "$(log notifications)" "No answer from desk"
+expect_in "and is named" "$(log notifications)" "$(msg screen.noAnswer desk)"
 
 banner="# Tailscale SSH requires an additional check.
 # To authenticate, visit: https://login.tailscale.com/a/abc123"
 scenario "$banner" 2 0
 expect "a login confirmed in the browser passes" "$(run omarchy-screen-check desk)" "0"
 expect "the page Tailscale names is opened" "$(log opened)" "https://login.tailscale.com/a/abc123"
-expect_in "and the wait is explained" "$(log notifications)" "Tailscale asks you to confirm the login to desk"
+expect_in "and the wait is explained" "$(log notifications)" "$(msg screen.confirmLogin desk)"
 
 scenario "# To authenticate, visit: https://evil.example/phish" 30 1
 CONFIRM=1 run omarchy-screen-check desk >/dev/null
@@ -206,7 +211,7 @@ expect "a host off the tailnet cannot open a page" "$(log opened)" ""
 
 scenario "$banner" 30 1
 CONFIRM=1 run omarchy-screen-check desk >/dev/null
-expect_in "a login never confirmed fails and says so" "$(log notifications)" "The login to desk was not confirmed"
+expect_in "a login never confirmed fails and says so" "$(log notifications)" "$(msg screen.notConfirmed desk)"
 
 for name in "" "-oProxyCommand=x" "a b" "a;b"; do
   expect "the name [$name] never reaches ssh" "$(run omarchy-screen-check "$name")/$(log ssh)" "2/"

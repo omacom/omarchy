@@ -167,5 +167,5 @@ mv "$HOME/.ssh/config" "$HOME/.ssh/config.off"
 status=0
 list --pick Control >/dev/null || status=$?
 expect "--pick with nothing to offer fails" "$status" "1"
-[[ $(<"$WORKDIR/notifications") == *"No machines"* ]] || fail "and says why"
+[[ $(<"$WORKDIR/notifications") == *"$("$ROOT/bin/omarchy-i18n" screen.noMachines)"* ]] || fail "and says why"
 pass "and says why"
