@@ -20,8 +20,12 @@ from .engine import (
   save_brain_preference,
   save_confirm_destructive_actions,
   save_effect_preference,
+  save_voice_language,
   save_voice_preference,
+  session_language,
+  voice_language,
 )
+from .language import voice_phrase
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
   p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
+  p_language = sub.add_parser("language", help="Show or set the speech language")
+  p_language.add_argument("code", nargs="?", help="Language code or auto to follow Omarchy")
+
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
   p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
 
@@ -59,6 +66,14 @@ def main(argv: list[str] | None = None) -> int:
 
   args = parser.parse_args(argv)
 
+  if args.cmd == "language":
+    try:
+      print(save_voice_language(args.code) if args.code else voice_language())
+    except ValueError as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 2
+    return 0
+
   if args.cmd == "doctor":
     report = collect_doctor_report()
     if args.as_json:
@@ -72,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")
       else:
-        print("  Voice model: none (run: omarchy models use best voice)")
+        print("  Voice model: none (run: omarchy voice setup)")
       print(
         f"  Audio:       pw-record={'ok' if a['pw_record'] else 'missing'} "
         f"pw-play={'ok' if a['pw_play'] else 'missing'} "
@@ -96,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Voice set to: {chosen}")
     if args.preview:
       try:
-        run_say(f"Hi, I'm Omarchy using the {chosen} voice.", voice=chosen)
+        run_say(voice_phrase(session_language(), "voice.voiceSample", chosen), voice=chosen)
       except Exception:
         pass
     return 0

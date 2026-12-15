@@ -41,15 +41,15 @@ def changes(c: dict) -> list:
     shown = c["controls"][:60]
     more = len(c["controls"]) - len(shown)
     return ([head + (" (another window)" if c.get("moved") else "") + ":"] + [control(e) for e in shown]
-            + ([f"{more} more: omarchy computer controls"] if more > 0 else []) + ([c["note"]] if c.get("note") else []))
+            + ([f"{more} more: omarchy agent computer controls"] if more > 0 else []) + ([c["note"]] if c.get("note") else []))
   if not c["new"] and not c["gone"]:
-    return [head + ": no controls changed (text is not compared: omarchy computer read)"] + ([c["note"]] if c.get("note") else [])
+    return [head + ": no controls changed (text is not compared: omarchy agent computer read)"] + ([c["note"]] if c.get("note") else [])
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone" if c["gone"] else "",
             f"{c['same']} as before"]
   lines = [head + ": " + ", ".join(filter(None, counts))]
   lines += [control(e) for e in c["new"][:40]]
   if len(c["new"]) > 40:
-    lines.append(f"{len(c['new']) - 40} more: omarchy computer controls")
+    lines.append(f"{len(c['new']) - 40} more: omarchy agent computer controls")
   if c.get("note"):
     lines.append(c["note"])
   if c["gone"]:

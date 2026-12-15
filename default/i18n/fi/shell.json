@@ -735,6 +735,7 @@
   "tray.title": "Ilmaisinalueen kuvakkeet",
   "tray.unknown": "Tuntematon",
   "tray.unpin": "Poista kiinnitys",
+  "voice.confirmDirectory": "Kansiossa %1",
   "voice.error": "Äänivirhe",
   "voice.idle": "Odottaa",
   "voice.listening": "Kuuntelee",

@@ -2,7 +2,7 @@
 
 Hyprland starts it, so the agent workspace's launch rules place it there without taking the person's focus,
 and its pipe runs through two FIFOs in a directory only this user can open. This process holds them, keeps one
-session per tab so a page's numbering lives as long as the page, and relays the protocol to `omarchy browser`
+session per tab so a page's numbering lives as long as the page, and relays the protocol to `omarchy agent browser`
 commands over a socket in the same directory. It exits with the browser."""
 
 import contextlib
@@ -112,6 +112,7 @@ class Relay:
     self.next_id = 0
     self.buffer = b""
     self.browser_pid = None  # watched by pidfd, or polled where that is not to be had
+    self.exit_fd = None
     self.started = time.monotonic()
 
   def send_browser(self, message: dict) -> None:
@@ -207,9 +208,12 @@ class Relay:
         self.browser_pid = pid or -1
         if pid:
           try:
-            self.sel.register(os.pidfd_open(pid), selectors.EVENT_READ, "exit")
+            self.exit_fd = os.pidfd_open(pid)
+            self.sel.register(self.exit_fd, selectors.EVENT_READ, "exit")
           except (OSError, AttributeError):
-            pass
+            self.exit_fd = None
+          if not _alive(pid):
+            self.gone = True
         return
       if method == "Target.attachToTarget":
         if "result" in message:
@@ -283,74 +287,91 @@ class Relay:
     # The clipboard is the person's: no page reads it, or writes it on the strength of a press the agent made.
     for name in ("clipboard-read", "clipboard-write"):
       self.call(None, None, "Browser.setPermission", {"permission": {"name": name}, "setting": "denied"})
-    while not self.gone:
-      ready = self.sel.select(timeout=1)
-      # Not answering at all: a first start on a fresh machine takes over ten seconds, so this allows a minute.
-      if self.browser_pid is None and time.monotonic() - self.started > 60:
-        return
-      if self.browser_pid and self.browser_pid > 0 and not _alive(self.browser_pid):
-        return
-      for key, mask in ready:
-        if key.data == "to-browser":
-          self.flush_browser()
-        elif key.data == "accept":
-          client, _ = self.server.accept()
-          client.setblocking(False)
-          self.clients[client] = [b"", Outbox()]
-          self.sel.register(client, selectors.EVENT_READ, "client")
-        elif key.data == "exit":
-          return  # the browser is gone
-        elif key.data == "hyprland":
-          try:
-            chunk = key.fileobj.recv(1 << 16)
-          except OSError:
-            chunk = b""
-          if not chunk:
-            # Without Hyprland's events there is no telling when the person stops looking: choosers are held.
-            self.sel.unregister(key.fileobj)
-            key.fileobj.close()
-            if self.looking:
-              self.looking.clear()
-              self.intercept(True)
-            continue
-          self.events += chunk
-          while b"\n" in self.events:
-            line, self.events = self.events.split(b"\n", 1)
-            self.from_hyprland(line.decode(errors="replace"))
-        elif key.data == "browser":
-          chunk = os.read(self.from_browser, 1 << 20)
-          if not chunk:
-            return  # the browser is gone
-          *messages, self.buffer = (self.buffer + chunk).split(b"\0")
-          for raw in messages:
-            try:
-              self.from_browser_message(json.loads(raw))
-            except (ValueError, KeyError):
-              continue
+    try:
+      while not self.gone:
+        if self.browser_pid is None:
+          remaining = 60 - (time.monotonic() - self.started)
+          if remaining <= 0:
+            return
+          timeout = remaining
+        elif self.exit_fd is not None or self.browser_pid <= 0:
+          timeout = None  # event-driven: pidfd or pipe EOF wakes select() with no periodic polling
         else:
-          client = key.fileobj
-          if mask & selectors.EVENT_WRITE and client in self.clients:
-            self.flush_client(client)
-          if not mask & selectors.EVENT_READ or client not in self.clients:
-            continue
-          try:
-            chunk = client.recv(1 << 20)
-          except BlockingIOError:
-            continue
-          except OSError:
-            chunk = b""
-          if not chunk:
-            self.drop(client)
-            continue
-          *lines, rest = (self.clients[client][0] + chunk).split(b"\n")
-          self.clients[client][0] = rest
-          for line in lines:
-            if client not in self.clients:
-              break
+          timeout = 1  # fallback only when pidfd_open is unavailable
+        ready = self.sel.select(timeout=timeout)
+        # Not answering at all: a first start on a fresh machine takes over ten seconds, so this allows a minute.
+        if self.browser_pid is None and time.monotonic() - self.started > 60:
+          return
+        if self.exit_fd is None and self.browser_pid and self.browser_pid > 0 and not _alive(self.browser_pid):
+          return
+        for key, mask in ready:
+          if key.data == "to-browser":
+            self.flush_browser()
+          elif key.data == "accept":
+            client, _ = self.server.accept()
+            client.setblocking(False)
+            self.clients[client] = [b"", Outbox()]
+            self.sel.register(client, selectors.EVENT_READ, "client")
+          elif key.data == "exit":
+            return  # the browser is gone
+          elif key.data == "hyprland":
             try:
-              self.from_client(client, json.loads(line))
-            except (ValueError, AttributeError):
+              chunk = key.fileobj.recv(1 << 16)
+            except OSError:
+              chunk = b""
+            if not chunk:
+              # Without Hyprland's events there is no telling when the person stops looking: choosers are held.
+              self.sel.unregister(key.fileobj)
+              key.fileobj.close()
+              if self.looking:
+                self.looking.clear()
+                self.intercept(True)
               continue
+            self.events += chunk
+            while b"\n" in self.events:
+              line, self.events = self.events.split(b"\n", 1)
+              self.from_hyprland(line.decode(errors="replace"))
+          elif key.data == "browser":
+            chunk = os.read(self.from_browser, 1 << 20)
+            if not chunk:
+              return  # the browser is gone
+            *messages, self.buffer = (self.buffer + chunk).split(b"\0")
+            for raw in messages:
+              try:
+                self.from_browser_message(json.loads(raw))
+              except (ValueError, KeyError):
+                continue
+          else:
+            client = key.fileobj
+            if mask & selectors.EVENT_WRITE and client in self.clients:
+              self.flush_client(client)
+            if not mask & selectors.EVENT_READ or client not in self.clients:
+              continue
+            try:
+              chunk = client.recv(1 << 20)
+            except BlockingIOError:
+              continue
+            except OSError:
+              chunk = b""
+            if not chunk:
+              self.drop(client)
+              continue
+            *lines, rest = (self.clients[client][0] + chunk).split(b"\n")
+            self.clients[client][0] = rest
+            for line in lines:
+              if client not in self.clients:
+                break
+              try:
+                self.from_client(client, json.loads(line))
+              except (ValueError, AttributeError):
+                continue
+    finally:
+      if self.exit_fd is not None:
+        with contextlib.suppress(KeyError, ValueError):
+          self.sel.unregister(self.exit_fd)
+        with contextlib.suppress(OSError):
+          os.close(self.exit_fd)
+        self.exit_fd = None
 
 
 def _hyprland_events() -> socket.socket | None:

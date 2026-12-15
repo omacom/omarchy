@@ -77,6 +77,9 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
   base = ["-t", fmt, "-s", f"{scale:g}"] + (["-q", "85"] if jpeg else [])
   result = {}
 
+  if window is None and not monitor and not region and not hypr.FOREGROUND:
+    window = ""
+
   if window is not None:
     target = hypr.find(window or None)
     box = {k: target[k] for k in ("x", "y", "width", "height")}
