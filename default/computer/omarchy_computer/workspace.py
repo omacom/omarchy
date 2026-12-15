@@ -83,7 +83,8 @@ def _running(program: str, *, agent_only: bool = False) -> dict | None:
   """Prefer an existing agent window, then look for the person's copy, including tray apps."""
   other = None
   for w in hypr.windows():
-    if _runs_program(w.get("pid"), program):
+    # omarchy agent browser's Chromium has a profile of its own, so a launch never opens in it.
+    if w["class"] != "omarchy-browser" and _runs_program(w.get("pid"), program):
       if w["workspace"] == hypr.AGENT_WORKSPACE:
         return w
       if other is None:
@@ -134,20 +135,14 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
                           "launch would open in that copy on the person's screen: work in that window, or ask the person")
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
-  # Every process the launch starts inherits the tag, so a window from a program it hands over to (libreoffice
-  # to soffice.bin), which Hyprland's rule misses, is still known for ours; a copy the person runs lacks it.
-  tag = f"{LAUNCH_TAG}={os.getpid()}-{time.monotonic_ns()}"
-  tagged = ["env", tag, *argv] if hidden else argv
+  # Every process the launch starts inherits the tag, so the agent.lua window rule sends a window from a program
+  # it hands over to (libreoffice to soffice.bin) to the agent's workspace too; a copy the person runs lacks it.
+  tagged = ["env", f"{LAUNCH_TAG}=1", *argv] if hidden else argv
   legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(tagged)}" if hidden else command
-  focused = hypr.active_address() if hidden else None
   hypr.dispatch(exec_lua(tagged, hidden), "exec", legacy)
   deadline = time.monotonic() + timeout
   while time.monotonic() < deadline:
     new = [w for w in hypr.windows() if w["address"] not in before]
-    if hidden:
-      for w in new:
-        if w["workspace"] != hypr.AGENT_WORKSPACE and _carries(w.get("pid"), tag):
-          _put_away(w, focused)
     # Hidden, only a window on the agent's workspace is surely ours: one elsewhere may be the person's own.
     ours = [w for w in new if w["workspace"] == hypr.AGENT_WORKSPACE] if hidden else new
     if ours:
@@ -160,25 +155,6 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
           "may have opened it on the person's screen instead; it was left there. Check omarchy agent computer windows"
           if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy agent computer windows")
   return {"launched": command, "window": None, "note": note}
-
-
-def _carries(pid, tag: str) -> bool:
-  try:
-    with open(f"/proc/{int(pid)}/environ", "rb") as f:
-      return tag.encode() in f.read().split(b"\0")
-  except (OSError, TypeError, ValueError):
-    return False
-
-
-def _put_away(window: dict, focused: str | None) -> None:
-  """Move a launched window that opened on the person's screen to the agent's workspace, and give the person
-  back the window they had."""
-  address = window["address"]
-  hypr.dispatch(f'hl.dsp.window.move({{ workspace = "{hypr.AGENT_WORKSPACE}", follow = false, window = "address:{address}" }})',
-                "movetoworkspacesilent", f"{hypr.AGENT_WORKSPACE},address:{address}")
-  window["workspace"] = hypr.AGENT_WORKSPACE
-  if focused and hypr.active_address() != focused and any(w["address"] == focused for w in hypr.windows()):
-    hypr.dispatch(f'hl.dsp.focus({{ window = "address:{focused}" }})', "focuswindow", f"address:{focused}")
 
 
 def _make_current(window: dict) -> None:

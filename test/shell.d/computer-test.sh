@@ -748,25 +748,12 @@ hypr.windows = lambda: next(seen_windows, [win("0xold", workspace="special:agent
 workspace.launch(["unlaunched-app"], True, timeout=5)
 assert hypr.agent_window()["address"] == "0xagent3"
 assert _json.loads((capture.runtime_dir() / "controls.json").read_text())["elements"] == []
-# A window the launch handed over to another program opens on the person's screen: carrying the launch's tag,
-# it is moved to the agent's workspace; an untagged one is left where it opened.
-real_carries = workspace._carries
-workspace._carries = lambda pid, tag: pid == 4242
-seen_windows = iter([[], [], [win("0xsoffice", workspace=1, pid=4242)]])
-hypr.windows = lambda: next(seen_windows, [win("0xsoffice", workspace=1, pid=4242)])
+# Hidden, the command carries the tag the agent.lua rule moves a handed-over window to the agent's workspace by.
 dispatched.clear()
-launched = workspace.launch(["libreoffice", "--writer"], True, timeout=5)
-assert launched["window"]["address"] == "0xsoffice", launched
-assert "env OMARCHY_AGENT_LAUNCH=" in dispatched[0][0] and "libreoffice --writer" in dispatched[0][0], dispatched
-assert any("special:agent" in d[0] and "0xsoffice" in d[0] for d in dispatched[1:]), dispatched
-workspace._carries = real_carries
-tagged = workspace.subprocess.Popen(["sleep", "5"], env={**os.environ, "OMARCHY_AGENT_LAUNCH": "1-2"})
-for _ in range(100):  # until sleep has replaced the forked copy of this process and laid out its environment
-  if os.readlink(f"/proc/{tagged.pid}/exe").endswith("/sleep") and open(f"/proc/{tagged.pid}/environ", "rb").read():
-    break
-  real_sleep(0.02)
-assert workspace._carries(tagged.pid, "OMARCHY_AGENT_LAUNCH=1-2") and not workspace._carries(tagged.pid, "OMARCHY_AGENT_LAUNCH=1-3")
-tagged.kill()
+seen_windows = iter([[], [], [win("0xwriter", workspace="special:agent")]])
+hypr.windows = lambda: next(seen_windows, [win("0xwriter", workspace="special:agent")])
+workspace.launch(["libreoffice", "--writer"], True, timeout=5)
+assert "env OMARCHY_AGENT_LAUNCH=1 libreoffice --writer" in dispatched[0][0], dispatched
 
 # A hidden launch of a program already running is refused; an app already on the agent's workspace says so,
 # and a second hidden Chromium on the agent's workspace is refused rather than timing out.
@@ -786,6 +773,9 @@ try:
   raise AssertionError("a hidden launch of a program already on special:agent should be refused")
 except ComputerError as e:
   assert "agent's workspace" in str(e) and "person's screen" not in str(e), str(e)
+# The agent browser's own Chromium is no running copy a hidden Chromium launch would open in.
+hypr.windows = lambda: [win("0xbrowser", workspace="special:agent", pid=os.getpid(), **{"class": "omarchy-browser"})]
+assert workspace._running(os.path.basename(os.readlink("/proc/self/exe")), agent_only=True) is None
 real_runs_program = workspace._runs_program
 workspace.shutil.which = lambda cmd: f"/usr/bin/{cmd}"
 workspace._runs_program = lambda pid, prog: pid == 42
