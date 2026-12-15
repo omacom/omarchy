@@ -13,7 +13,7 @@ cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
 #!/bin/bash
 
 if [[ $1 == "list" ]]; then
-  printf '  power-saver:\n* balanced:\n  performance:\n'
+  printf '  performance:\n* balanced:\n  power-saver:\n'
 elif [[ $1 == "set" ]]; then
   [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
   printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
@@ -81,10 +81,8 @@ expected_list=$'power-saver\nbalanced\nperformance'
 [[ $("$ROOT/bin/omarchy-powerprofiles-list") == "$expected_list" ]] || fail "powerprofiles-list reads profiles via busctl in order"
 expected_state=$'power-saver\t0\nbalanced\t1\nperformance\t0'
 [[ $("$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_state" ]] || fail "powerprofiles-list --active-state marks active profile via busctl"
-expected_fallback=$'performance\nbalanced\npower-saver'
-expected_fallback_state=$'performance\t0\nbalanced\t1\npower-saver\t0'
-[[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list") == "$expected_fallback" ]] || fail "powerprofiles-list falls back to powerprofilesctl when busctl fails"
-[[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_fallback_state" ]] || fail "powerprofiles-list --active-state falls back to powerprofilesctl when busctl fails"
+[[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list") == "$expected_list" ]] || fail "powerprofiles-list fallback matches busctl output"
+[[ $(BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-list" --active-state) == "$expected_state" ]] || fail "powerprofiles-list --active-state fallback matches busctl output"
 pass "powerprofiles-list uses busctl fast path and falls back cleanly"
 
 BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance
