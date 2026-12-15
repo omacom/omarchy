@@ -877,6 +877,52 @@ assert "--body-text" in asked_cmds[-1] and "omarchy-agent-computer" in asked_cmd
 states = iter([True, True, False] + [False] * 1000)  # already up, then only put away
 real_monotonic, workspace.time.monotonic = workspace.time.monotonic, iter(range(0, 10000)).__next__
 assert workspace.ask("Sign in", True, 5)["answered"] is False
+# borrow asks to lend the screen and returns once the agent's workspace is up, or at the timeout with nothing lent.
+asked_cmds.clear()
+states = iter([False, False, True])
+assert workspace.borrow("draw the chart", 60) == {"borrowed": True, "reason": "draw the chart"}
+assert "Lend" in asked_cmds[-1] and "show" in asked_cmds[-1], asked_cmds
+states = iter([False] * 1000)
+assert workspace.borrow("draw the chart", 5)["borrowed"] is False
+asked_cmds.clear()
+states = iter([True])
+assert workspace.borrow("draw the chart", 5)["borrowed"] is True and asked_cmds == [], asked_cmds  # already up: lent
+# Without --foreground the pointer moves only while the screen is lent, and only over the agent's own windows.
+real_click, real_drag, real_windows_b = pointer.click, pointer.drag, hypr.windows
+clicked = []
+pointer.click = lambda x, y, *rest: clicked.append((x, y)) or {"clicked": {"x": x, "y": y, "button": "left", "count": 1}}
+pointer.drag = lambda *a: clicked.append(a) or {"dragged": {}}
+canvas = {"address": "0xc", "class": "gimp", "title": "Chart", "workspace": hypr.AGENT_WORKSPACE, "visible": True,
+          "x": 100, "y": 100, "width": 400, "height": 300, "focused": False, "xwayland": False}
+hypr.windows = lambda: [canvas]
+for lent, argv, refused in ((False, ["click", "150", "150"], "borrow"), (True, ["click", "50", "50"], "not on one of your windows"),
+                            (True, ["drag", "150", "150", "700", "150"], "not on one of your windows"),
+                            (True, ["scroll", "3"], "x and y")):
+  workspace.shown_on = lambda: "eDP-1" if lent else None
+  try:
+    cli.run(argv[0], argv[1:])
+    raise AssertionError(f"{argv} should be refused")
+  except (ComputerError, Usage) as e:
+    assert refused in str(e) and clicked == [], (argv, str(e), clicked)
+workspace.shown_on = lambda: "eDP-1"
+cli.run("click", ["150", "150"])
+cli.run("drag", ["150", "150", "450", "350"])
+assert clicked == [(150, 150), (150, 150, 450, 350, "left", 12)], clicked
+pointer.click, pointer.drag = real_click, real_drag
+# A hidden window with no accessibility tree needs the screen, and says so.
+canvas["visible"] = False
+assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})
+# Keys that changed nothing in a hidden window point at press --text and borrow; in a shown one they do not.
+real_act, real_changes = cli._act, a11y.changes
+cli._act = lambda verb, a: {"keys": a.combos, "_acted_on": canvas}
+a11y.changes = lambda *rest: {"window": canvas, "new": [], "gone": [], "same": 4}
+assert "borrow" in cli.run("key", ["a"])[0]["changes"]["note"]
+canvas["visible"] = True
+assert "note" not in cli.run("key", ["a"])[0]["changes"]
+a11y.changes = lambda *rest: {"window": canvas, "new": [{"n": 1}], "gone": [], "same": 4}
+canvas["visible"] = False
+assert "note" not in cli.run("key", ["a"])[0]["changes"]
+cli._act, a11y.changes, hypr.windows = real_act, real_changes, real_windows_b
 workspace.time.sleep = real_sleep
 workspace.time.monotonic = real_monotonic
 hypr.dispatch = real_dispatch

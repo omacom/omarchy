@@ -165,17 +165,36 @@ def _make_current(window: dict) -> None:
   os.replace(partial, refs)
 
 
+def _notify(title: str, body: str, button: str) -> None:
+  try:
+    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "--body-text", body,
+                    title, "--action", button, "omarchy-agent-computer", "show"],
+                   check=True, capture_output=True, timeout=10)
+  except (OSError, subprocess.SubprocessError) as e:
+    raise ComputerError(f"Could not notify the person: {e}")
+
+
+def borrow(reason: str, timeout: float = 300.0) -> dict:
+  """Ask the person to lend the screen, and return once they have put the agent's workspace up: the pointer
+  verbs then reach the agent's windows, until they or the agent hide it again."""
+  if not reason.strip():
+    raise Usage("Say what you need the screen for")
+  if not shown_on():
+    _notify("Agent needs your screen", f"{reason}. Your pointer will move while it works: Super + U takes the screen back.", "Lend")
+    deadline = time.monotonic() + timeout
+    while not shown_on():
+      if time.monotonic() >= deadline:
+        return {"borrowed": False, "reason": reason}
+      time.sleep(0.3)
+  return {"borrowed": True, "reason": reason}
+
+
 def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
   """Tell the person the agent needs them, with a button that shows the agent's workspace. With wait, return
   once they have shown it and hidden it again, or at the timeout."""
   if not message.strip():
     raise Usage("Say what you need from the person")
-  try:
-    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "--body-text", message,
-                    "Agent needs you", "--action", "Show", "omarchy-agent-computer", "show"],
-                   check=True, capture_output=True, timeout=10)
-  except (OSError, subprocess.SubprocessError) as e:
-    raise ComputerError(f"Could not notify the person: {e}")
+  _notify("Agent needs you", message, "Show")
   result = {"asked": message}
   if not wait:
     return result

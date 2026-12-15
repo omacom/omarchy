@@ -114,6 +114,11 @@ def render(verb: str, result: dict) -> str:
                      + _notes(result))
   if verb in ("show", "hide"):
     return f"agent workspace {result['agent_workspace']}"
+  if verb == "borrow":
+    if result["borrowed"]:
+      return ("the person lent you the screen: click, drag and scroll now reach your windows, and keys reach every app.\n"
+              "Give it back with omarchy agent computer hide as soon as you are done")
+    return "the person has not lent the screen: carry on without the pointer, or tell them what you could not do"
   if verb == "ask":
     line = f"asked: {result['asked']}"
     if "answered" in result:

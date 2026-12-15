@@ -102,6 +102,9 @@ def _parser(verb: str) -> Parser:
     p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
   elif verb in ("show", "hide"):
     pass
+  elif verb == "borrow":
+    p.add_argument("reason", help="what you need the screen for, in a few words")
+    p.add_argument("--timeout", type=_bounded(1, 86400), default=300, help="seconds to wait (default 300)")
   elif verb == "ask":
     p.add_argument("message", help="what you need from the person")
     p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's workspace and left it")
@@ -148,6 +151,11 @@ def _run(verb: str, a):
       result["changes"] = a11y.changes(result.get("_acted_on"), focused_before, before)
     except ComputerError as e:
       result["changes"] = {"unknown": str(e).split(". ")[0]}
+    acted_on, changed = result.get("_acted_on") or {}, result["changes"]
+    if (verb != "press" and acted_on.get("workspace") == hypr.AGENT_WORKSPACE and not acted_on.get("visible")
+        and changed.get("new") == [] and not changed.get("gone")):
+      changed["note"] = (changed.get("note", "") + " If read shows nothing typed either, this app ignores keys while your workspace is hidden: "
+                         "fill a field with press <n> --text, or ask for the screen with omarchy agent computer borrow").strip()
   result.pop("_acted_on", None)
   return result, a.json
 
@@ -176,9 +184,7 @@ def _act(verb: str, a):
     return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
   if verb in ("click", "move", "scroll", "drag"):
     if not hypr.FOREGROUND:
-      raise ComputerError("The pointer is the person's, so moving it needs --foreground, and nothing on your own "
-                          "workspace is clicked: press controls instead, or pass --foreground if the person asked you "
-                          "to work on their screen")
+      _lent([(a.x1, a.y1), (a.x2, a.y2)] if verb == "drag" else [(a.x, a.y)])
     from . import pointer
     if verb == "click":
       return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
@@ -189,10 +195,12 @@ def _act(verb: str, a):
         raise Usage("Give both x and y, or neither")
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
-  if verb in ("launch", "show", "hide", "ask"):
+  if verb in ("launch", "show", "hide", "ask", "borrow"):
     from . import workspace
     if verb == "launch":
       return workspace.launch(a.command, not a.foreground)
+    if verb == "borrow":
+      return workspace.borrow(a.reason, a.timeout)
     if verb == "ask":
       return workspace.ask(a.message, a.wait, a.timeout)
     return workspace.show() if verb == "show" else workspace.hide()
@@ -246,6 +254,22 @@ def _act(verb: str, a):
       no_secret()
     send([combo], None)
   return {"keys": combos, "_acted_on": acted_on}
+
+
+def _lent(points: list) -> None:
+  """Without --foreground the pointer moves only while the person has lent the screen, and only over your windows."""
+  from . import hypr, workspace
+  if not workspace.shown_on():
+    raise ComputerError("The pointer is the person's, and nothing on your hidden workspace is clicked: press controls "
+                        "instead, or when only the pointer will do, ask for the screen with omarchy agent computer borrow. Pass "
+                        "--foreground only if the person asked you to work on their screen")
+  ours = [w for w in hypr.windows() if w["workspace"] == hypr.AGENT_WORKSPACE and w["visible"]]
+  for x, y in points:
+    if x is None:
+      raise Usage("Give the x and y to scroll at, on one of your windows")
+    if not any(w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"] for w in ours):
+      raise ComputerError(f"{x:g},{y:g} is not on one of your windows, and the pointer goes only there: the rest of "
+                          "the screen is the person's")
 
 
 def main(argv: list) -> int:

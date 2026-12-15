@@ -7,14 +7,15 @@
 # omarchy:subcommand=read [--window query] [--foreground] [--limit chars] — Read a window's text from its accessibility tree
 # omarchy:subcommand=type <text|-> [--window query] [--foreground] [--no-changes] — Type text into your window, or with --foreground the focused one
 # omarchy:subcommand=key <combo>... [--window query] [--foreground] [--no-changes] — Press key combos in your window, or with --foreground the focused one
-# omarchy:subcommand=click <x> <y> --foreground [--button left|right|middle] [--double] — Click at a point in desktop coordinates
-# omarchy:subcommand=move <x> <y> --foreground — Move the pointer to a point in desktop coordinates
-# omarchy:subcommand=scroll <notches> [x y] --foreground [--horizontal] — Scroll by wheel notches, optionally at a point; positive is down
-# omarchy:subcommand=drag <x1> <y1> <x2> <y2> --foreground [--button left|right|middle] [--steps n] — Drag with a mouse button held from one point to another
+# omarchy:subcommand=click <x> <y> [--foreground] [--button left|right|middle] [--double] — Click at a point in desktop coordinates
+# omarchy:subcommand=move <x> <y> [--foreground] — Move the pointer to a point in desktop coordinates
+# omarchy:subcommand=scroll <notches> [x y] [--foreground] [--horizontal] — Scroll by wheel notches, optionally at a point; positive is down
+# omarchy:subcommand=drag <x1> <y1> <x2> <y2> [--foreground] [--button left|right|middle] [--steps n] — Drag with a mouse button held from one point to another
 # omarchy:subcommand=screenshot [--window [query]] [--foreground] [--monitor name] [--region X,Y,W,H] [--scale n] [--jpeg] [--out file] — Capture your window on the agent's workspace, or with --foreground the focused monitor, a window, a monitor or a region, and say how its pixels map to the desktop
 # omarchy:subcommand=launch [--foreground] <command>... — Start an app on the agent's own workspace, or with --foreground on the person's screen, and say which window it opened
 # omarchy:subcommand=show — Bring the agent's workspace onto the person's screen
 # omarchy:subcommand=hide — Take the agent's workspace off the person's screen
+# omarchy:subcommand=borrow <reason> [--timeout seconds] — Ask the person to lend the screen, so the pointer verbs reach your windows until it is hidden again
 # omarchy:subcommand=ask <message> [--wait] [--timeout seconds] — Tell the person the agent needs them, with a button that shows the agent's workspace
 # omarchy:examples=omarchy agent computer launch omawrite | omarchy agent computer controls | omarchy agent computer press 1 --text 'Draft' | omarchy agent computer type 'Hello' | omarchy agent computer ask 'Please sign in to the site' --wait | omarchy agent computer controls --window Settings --foreground | omarchy agent computer press Search --text 'night light' --foreground | omarchy agent computer screenshot --window firefox --jpeg
 
