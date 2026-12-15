@@ -78,6 +78,25 @@ assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset
 
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 
+const analog = { name: 'alsa_output.analog-stereo', description: 'Analog Stereo' }
+const analogPorts = [
+  { name: 'analog-output-speaker', type: 'Speaker', description: 'Speakers' },
+  { name: '[Out] Headphones', type: 'Headphones', description: 'Headphones' }
+]
+const portsFor = (active_port) => nodes.parseSinkPorts(JSON.stringify([
+  { name: analog.name, active_port, ports: analogPorts },
+  { name: 'dsp', active_port: null, ports: [] }
+]))
+const speakerPorts = portsFor(analogPorts[0].name)
+const headphonePorts = portsFor(analogPorts[1].name)
+assertEqual(audio.sinkGlyph(analog, speakerPorts[analog.name]), '󰓃', 'the selected speaker port uses the speaker glyph')
+assertEqual(audio.sinkGlyph(analog, headphonePorts[analog.name]), '󰋋', 'switching the same sink to headphones changes its glyph')
+assertEqual(audio.sinkLabel(analog, headphonePorts[analog.name]), 'Analog Stereo · Headphones', 'the output row names the selected port')
+assertEqual(audio.sinkLabel(analog, speakerPorts[analog.name]), 'Analog Stereo · Speakers', 'switching back updates the output label')
+assertEqual(audio.sinkLabel(analog, portsFor(null)[analog.name]), 'Analog Stereo', 'a sink without an active port keeps its device label')
+assertEqual(headphonePorts.dsp, undefined, 'a portless DSP sink has no port of its own')
+assert(audio.isHeadphones(headphones), 'a separately named Bluetooth headset needs no port information')
+
 for (const name of ['quickshell', 'quickshell-peak-monitor'])
   assert(nodes.isShellLevelMeter(name), 'audio knows the shell meter ' + name)
 for (const name of ['Firefox', 'quickshell-other', '', undefined])
@@ -156,3 +175,31 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'a script read that predates a switch to hardware cannot overwrite it')
 }
 JS
+
+require_quickshell "live audio port test"
+qml_fixture_scratch
+mkfifo "$QML_FIXTURE_TMP/home/events"
+printf '%s\n' speaker >"$QML_FIXTURE_TMP/home/port"
+cat >"$QML_FIXTURE_TMP/bin/pactl" <<'PACTLSCRIPT'
+#!/bin/bash
+case "$*" in
+  subscribe)
+    exec 3<>"$HOME/events"
+    exec cat <&3
+    ;;
+  "--format=json list sinks")
+    jq -cn --arg port "$(<"$HOME/port")" '[
+      {name:"analog", active_port:$port, ports:[
+        {name:"speaker", type:"Speaker", description:"Speakers"},
+        {name:"headphones", type:"Headphones", description:"Headphones"}
+      ]}
+    ]'
+    ;;
+  "test-switch "*)
+    printf '%s\n' "$2" >"$HOME/port"
+    printf "Event 'change' on sink #42\n" >"$HOME/events"
+    ;;
+esac
+PACTLSCRIPT
+chmod +x "$QML_FIXTURE_TMP/bin/pactl"
+run_qml_fixture audio-ports "sink events refresh the active port on the same audio output" Commons
