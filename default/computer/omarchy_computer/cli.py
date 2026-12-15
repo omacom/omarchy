@@ -202,6 +202,11 @@ def _act(verb: str, a):
     hypr.may_act(window)
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
+  if text is not None:
+    if not text:
+      raise Usage("Nothing to type")
+    if any(char in keyboard.CONTROL_CHARS for char in text):
+      raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
   parsed = [keyboard.parse_combo(c) for c in combos]
   for combo, (mods, key) in zip(combos, parsed):
     # The clipboard is the person's: a paste would hand what they last copied, a password perhaps, to the agent.

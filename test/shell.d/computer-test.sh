@@ -626,6 +626,13 @@ real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(
 hypr.find = lambda q, *rest: agent_win
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
+for text, message in (("", "Nothing to type"), ("first\tsecond", "Use key for Tab or Return"),
+                      ("first\nsecond", "Use key for Tab or Return")):
+  try:
+    cli.run("type", [text, "--window", "omawrite", "--no-changes"])
+    raise AssertionError("type should refuse empty input and embedded keys")
+  except Usage as e:
+    assert str(e).startswith(message) and sent == [("0xagent", ["ctrl+s"], None)], (str(e), sent)
 # Nothing is typed into a focused secret field, and nothing pastes the person's clipboard; a shortcut still goes.
 pin = FocusTree("password text", "PIN", text="")
 pin.focused = True

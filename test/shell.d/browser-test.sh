@@ -330,10 +330,22 @@ def run(verb, *args):
 
 page = run("open", url)
 # Text still coming down a pipe holds up no other command.
-stalled = subprocess.Popen(["omarchy-agent-browser", "type", "-"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-time.sleep(0.5)
+import select
+
+read_from_pipe = """
+from omarchy_computer import browser
+original = browser._stdin_or
+def read(text):
+  print("reading", flush=True)
+  return original(text)
+browser._stdin_or = read
+browser.run("type", ["-"])
+"""
+stalled = subprocess.Popen([sys.executable, "-c", read_from_pipe], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, text=True)
 try:
-  subprocess.run(["omarchy-agent-browser", "tabs"], capture_output=True, timeout=5)
+  assert select.select([stalled.stdout], [], [], 5)[0] and stalled.stdout.readline().strip() == "reading"
+  subprocess.run(["omarchy-agent-browser", "tabs"], capture_output=True, timeout=5, check=True)
 except subprocess.TimeoutExpired:
   raise AssertionError("a command waited on text still coming down another's pipe")
 finally:
@@ -591,6 +603,8 @@ for unavailable in ("Overnight", "Pallet"):  # nor one in a disabled group, nor 
     assert "is disabled" in str(e), str(e)
 assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
 # A select a person could not use is not changed: one in a disabled fieldset, or one hidden since it was listed.
+delivery = next(c for c in run("controls", "--find", "Delivery")["controls"] if c["name"] == "Delivery")
+assert "disabled" in delivery.get("states", []), delivery
 try:
   run("press", "Delivery", "--text", "Courier")
   raise AssertionError("a select in a disabled fieldset should not be changed")

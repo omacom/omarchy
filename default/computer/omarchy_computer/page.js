@@ -94,14 +94,15 @@
 
   const states = el => {
     const s = []
+    const disabled = el.matches(":disabled") || el.getAttribute("aria-disabled") === "true"
     if (el === active()) s.push("focused")
-    if (el.disabled || el.getAttribute("aria-disabled") === "true") s.push("disabled")
+    if (disabled) s.push("disabled")
     if (el.checked || el.getAttribute("aria-checked") === "true") s.push("checked")
     const expanded = el.getAttribute("aria-expanded")
     if (expanded === "true") s.push("expanded")
     if (expanded === "false") s.push("collapsed")
     if (el.getAttribute("aria-selected") === "true") s.push("selected")
-    if (typed(el) && !el.readOnly && !el.disabled) s.push("editable")
+    if (typed(el) && !el.readOnly && !disabled) s.push("editable")
     if (secret(el)) s.push("secret")
     return s
   }

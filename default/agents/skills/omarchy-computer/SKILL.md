@@ -75,7 +75,7 @@ omarchy agent computer scroll 5 [640 400] --foreground   # positive down, negati
 omarchy agent computer drag 200 300 700 300 --foreground
 ```
 
-On your workspace, `type` and `key` send keys to your window alone using the first configured keyboard layout. Use `press --text` for characters outside that layout. Window-scoped Qt shortcuts such as `ctrl+s` may also need a button pressed or the workspace shown. With `--foreground`, they go through a virtual keyboard (unicode-safe, any character included) to the focused window, and `--window` focuses that window first. The pointer verbs are the person's own pointer, so they need `--foreground`: a click moves it. Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. `key` with `--foreground` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
+On your workspace, `type` and `key` send keys to your window alone using the first configured keyboard layout. Use `press --text` for characters outside that layout. Window-scoped Qt shortcuts such as `ctrl+s` may also need a button pressed or the workspace shown. With `--foreground`, they go through a Unicode-capable virtual keyboard to the focused window, and `--window` focuses that window first. Use `key` for Tab or Return, and `press --text` to fill a multiline field. The pointer verbs are the person's own pointer, so they need `--foreground`: a click moves it. Coordinates are desktop coordinates, the logical pixels Hyprland lays windows out in, the same ones `windows` and `controls` report. `key` with `--foreground` refuses a combo the desktop keeps for itself, such as super+w, since the window would never get it.
 
 ## Rules
 
