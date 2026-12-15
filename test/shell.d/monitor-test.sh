@@ -42,6 +42,8 @@ assertEqual(afterWrite.available, false, 'the next empty reading stays not contr
 assertEqual(monitor.focusedStateAfterRead(true, 50, 'eDP-1', 'eDP-1', '', true).percent, 50, 'an empty reading for the same display keeps its level')
 assertEqual(monitor.focusedStateAfterRead(true, 50, 'eDP-1', 'eDP-1', '40', false).percent, 50, 'a state read during a write does not replace the level')
 assertEqual(monitor.focusedStateAfterRead(true, 50, 'eDP-1', 'DP-1', '', true).available, false, 'moving focus onto a display with no reading clears control')
+assertDeepEqual(monitor.focusedStateAfterRead(true, 50, 'eDP-1', 'DP-1', '40', false, 57),
+  { available: true, percent: 57 }, 'an old read preserves the new focus output’s confirmed level')
 
 assertEqual(monitor.brightnessProbeCurrent(1, 2, true), false, 'a brightness read canceled before it returns does not apply')
 assertEqual(monitor.brightnessProbeCurrent(2, 2, true), true, 'the brightness read still in flight applies')
@@ -307,12 +309,15 @@ const brightness = {
   queuedBrightness: [],
   brightnessWriteMonitor: "",
   brightnessWritePercent: 0,
+  brightnessWritePending: false,
   brightnessPreviewMonitor: "",
   brightnessPreviewPercent: 0,
   brightnessWritesDone: 0,
   brightnessAvailable: true,
   focusedMonitor: "eDP-1",
+  displays: [{ name: "eDP-1", enabled: true }, { name: "DP-1", enabled: true }],
   brightnessProbeRunning: false,
+  brightnessProbeToken: 0,
   brightnessProbeMonitor: "",
   brightnessProbeDelta: 0,
   brightnessProbeShowOsd: false,
@@ -339,7 +344,7 @@ const brightness = {
   readInternalBrightness: () => 70,
   showBrightnessOsd: () => {},
   startBrightnessProbe: () => {},
-  abandonBrightnessProbe: () => {},
+  Quickshell: { screens: [{ name: "eDP-1" }, { name: "DP-1" }] },
   brightnessOf: (name) => {
     const level = brightness.brightnessLevels[name]
     return level === undefined || level === null ? -1 : level
@@ -354,12 +359,16 @@ vm.createContext(brightness)
 vm.runInContext([
   extractFn('showBrightness'),
   extractFn('rememberBrightness'),
+  extractFn('acceptBrightness'),
+  extractFn('stateIpc'),
+  extractFn('stateReadMayApplyBrightness'),
   extractFn('forgetBrightness'),
   extractFn('restoreBrightness'),
   extractFn('queueBrightness'),
   extractFn('startNextBrightnessWrite'),
   extractFn('setDisplayBrightness'),
   extractFn('stepDisplayBrightness'),
+  extractFn('abandonBrightnessProbe'),
   extractFn('applyBrightnessProbe'),
   extractFn('setBrightness'),
   extractFn('updateDisplays'),
@@ -384,6 +393,25 @@ assertEqual(brightness.brightnessLevels['eDP-1'], 70, 'a failed read falls back 
 brightness.updateDisplays(JSON.stringify([{ name: 'eDP-1', enabled: true, brightness: 40 }]), true)
 assertEqual(brightness.brightnessLevels['eDP-1'], 40, 'a numeric state read replaces the level')
 assertEqual(brightness.brightnessConfirmed['eDP-1'], 40, 'a numeric state read confirms the level')
+
+brightness.displays = [{ name: 'eDP-1', enabled: true }, { name: 'DP-1', enabled: true }]
+brightness.brightnessReadAtWrites = brightness.brightnessWritesDone
+brightness.acceptBrightness('DP-1', 57)
+const notified = JSON.parse(brightness.stateIpc())
+assertEqual(notified.displays[1].brightness, 57, 'a notification updates the affected display in IPC state')
+assertEqual(notified.displays[0].brightness, 40, 'a notification leaves the other display alone')
+assertEqual(brightness.stateReadMayApplyBrightness(), false, 'a poll started before a notification cannot overwrite it')
+brightness.brightnessWriteMonitor = 'eDP-1'
+brightness.acceptBrightness('eDP-1', 42)
+assertEqual(brightness.brightnessLevels['eDP-1'], 40, 'a notification preserves an in-flight write on that display')
+assertEqual(brightness.brightnessConfirmed['eDP-1'], 42, 'a failed in-flight write can restore the notified level')
+
+brightness.brightnessProbeRunning = true
+brightness.brightnessProbeMonitor = 'DP-1'
+brightness.displays = []
+brightness.acceptBrightness('DP-1', 59)
+brightness.applyBrightnessProbe('40')
+assertEqual(brightness.brightnessLevels['DP-1'], 59, 'a level for a live output arrives before the first poll and cancels an older probe')
 
 // A failed write drops its optimistic level, or restores the last one a read
 // or successful write proved.

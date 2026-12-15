@@ -12,9 +12,23 @@ call_log="$test_tmp/calls"
 runtime_dir="$test_tmp/runtime"
 mkdir -p "$mock_bin" "$runtime_dir"
 
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf 'shell %s\n' "$*" >>"$CALL_LOG"
+SH
+
 cat >"$mock_bin/omarchy-hyprland-monitor-focused-apple" <<'SH'
 #!/bin/bash
-exit 1
+[[ $1 == "DP-3" ]]
+SH
+
+cat >"$mock_bin/omarchy-brightness-display-apple" <<'SH'
+#!/bin/bash
+if (( $# == 0 )); then
+  printf '24\n'
+else
+  [[ $* == "--no-osd 25%" ]]
+fi
 SH
 
 cat >"$mock_bin/omarchy-hyprland-monitor-focused" <<'SH'
@@ -30,6 +44,7 @@ SH
 cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
+[[ ${FAIL_BACKLIGHT_WRITE:-0} == 1 && $* == *" set "* ]] && exit 9
 if [[ $* == *" -m"* ]]; then
   printf 'mock_backlight,backlight,40,40%%\n'
 fi
@@ -68,6 +83,15 @@ run_brightness() {
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
+run_brightness --no-osd --monitor DP-3 25%
+grep -Fxq 'shell -q omarchy.monitor updateBrightness DP-3 24' "$call_log" ||
+  fail "a silent Apple write publishes the read-back level"
+: >"$call_log"
+if run_brightness --no-osd --monitor DP-3 30%; then fail "a failed Apple write returned success"; fi
+if FAIL_BACKLIGHT_WRITE=1 run_brightness --no-osd --monitor eDP-1 30%; then fail "a failed backlight write returned success"; fi
+if grep -q '^shell ' "$call_log"; then fail "a failed write published a level"; fi
+pass "confirmed Apple writes publish the read-back level and failed writes publish nothing"
+
 brightness=$(run_brightness --monitor DP-1)
 [[ $brightness == "50" ]] || fail "external brightness is converted to a percentage" "actual: $brightness"
 pass "external brightness is converted to a percentage"
@@ -78,6 +102,8 @@ run_brightness --monitor DP-1 >/dev/null
 pass "DDC bus mapping is cached"
 
 run_brightness --no-osd --monitor DP-1 25%
+grep -Fxq 'shell -q omarchy.monitor updateBrightness DP-1 25' "$call_log" ||
+  fail "a silent DDC write publishes its output and percentage"
 grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 20' "$call_log" >/dev/null || \
   fail "external percentage is converted to the monitor VCP range"
 pass "external percentage is converted to the monitor VCP range"

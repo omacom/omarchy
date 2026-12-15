@@ -37,8 +37,7 @@ Panel {
   // The slider's last preview, waiting for the debounce to send it.
   property string brightnessPreviewMonitor: ""
   property int brightnessPreviewPercent: 0
-  // Writes finished, and how many had finished when the running state read
-  // started. A read from before the latest write must not put the old percent back.
+  // Completed writes and updates from other callers invalidate older reads.
   property int brightnessWritesDone: 0
   property int brightnessReadAtWrites: 0
   // A relative step on a display whose level isn't in sysfs, waiting on a read
@@ -393,7 +392,10 @@ Panel {
       brightnessAvailable: root.brightnessAvailable,
       focusedMonitor: root.focusedMonitor,
       scale: root.monitorScale,
-      displays: root.displays
+      displays: root.displays.map(function(display) {
+        var level = root.brightnessOf(display.name)
+        return Object.assign({}, display, { brightness: level < 0 ? null : level })
+      })
     })
   }
 
@@ -401,6 +403,14 @@ Panel {
     target: "omarchy.monitor"
 
     function brightness(percent: string): string { return root.brightnessIpc(percent) }
+    function updateBrightness(name: string, percent: string) {
+      if (!name || !/^[0-9]+$/.test(percent) || Number(percent) > 100) return
+      var panels = root.bar && typeof root.bar.moduleWidgets === "function"
+        ? root.bar.moduleWidgets(root.moduleName) : []
+      if (!panels.length) panels = [root]
+      for (var i = 0; i < panels.length; i++)
+        panels[i].acceptBrightness(name, Number(percent))
+    }
     function state(): string { return root.stateIpc() }
     function open() { root.open() }
     function close() { root.close() }
@@ -441,6 +451,17 @@ Panel {
     for (var key in brightnessConfirmed) confirmed[key] = brightnessConfirmed[key]
     confirmed[name] = percent
     root.brightnessConfirmed = confirmed
+  }
+
+  function acceptBrightness(name, percent) {
+    if (!Quickshell.screens.some(function(screen) { return screen.name === name })) return
+    root.brightnessWritesDone++
+    root.rememberBrightness(name, percent)
+    if (brightnessPreviewMonitor === name
+        || Model.pendingBrightnessTarget(brightnessWriteMonitor, brightnessWritePercent, queuedBrightness, name) >= 0) return
+    if (brightnessProbeRunning && brightnessProbeMonitor === name) root.abandonBrightnessProbe()
+    if (name === root.focusedMonitor) root.brightnessAvailable = true
+    root.showBrightness(name, percent)
   }
 
   function forgetBrightness(name) {
@@ -983,7 +1004,8 @@ Panel {
           root.focusedMonitor,
           nextFocused,
           lines[0],
-          acceptBrightness
+          acceptBrightness,
+          root.brightnessConfirmed[nextFocused]
         )
         root.brightnessAvailable = focused.available
         root.brightnessPercent = focused.percent

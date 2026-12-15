@@ -16,6 +16,7 @@ Item {
 
   // The shell host, for summoning the OSD.
   property var host: null
+  property string targetMonitor: ""
   // The backlight omarchy-hw-display picks. Devices do not come and go at
   // runtime, so maxBrightness is cached per device and omarchy-hw-display is
   // only re-probed if reading the sysfs files fails.
@@ -74,6 +75,7 @@ Item {
     }
     var current = Math.round(100 * level / max)
 
+    targetMonitor = name
     setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
     setProc.running = true
     return true
@@ -92,13 +94,14 @@ Item {
     return Number(raw)
   }
 
-  // The payload omarchy-osd builds, from the level read back after the write.
-  function showOsd() {
+  function publishBrightness() {
     var max = ensureMax()
-    if (!host || !(max > 0)) return
+    if (!(max > 0)) return
     var level = readNumber(brightnessFile)
     if (!(level >= 0)) return
-    var percent = Math.round(100 * level / max)
+    var percent = Math.max(0, Math.min(100, Math.round(100 * level / max)))
+    IpcRegistry.call("omarchy.monitor", "updateBrightness", [targetMonitor, String(percent)])
+    if (!host) return
     host.summon("omarchy.osd", JSON.stringify({
       icon: "brightness",
       message: "",
@@ -129,7 +132,9 @@ Item {
 
   Process {
     id: setProc
-    onExited: root.showOsd()
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.publishBrightness()
+    }
   }
 
   Process {

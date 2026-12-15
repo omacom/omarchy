@@ -58,10 +58,11 @@ function focusedBrightness(line, sameDisplay) {
 // before the latest write finished cannot change the level. If focus moved
 // during that write, the previous display's level is dropped anyway: the
 // next empty reading would otherwise see the same focused name and keep it.
-function focusedStateAfterRead(previousAvailable, previousPercent, previousFocused, nextFocused, line, accept) {
+function focusedStateAfterRead(previousAvailable, previousPercent, previousFocused, nextFocused, line, accept, confirmed) {
   var focusChanged = String(nextFocused || "") !== String(previousFocused || "")
   if (!accept) {
     if (!focusChanged) return { available: !!previousAvailable, percent: previousPercent }
+    if (typeof confirmed === "number") return { available: true, percent: confirmed }
     return { available: false, percent: 0 }
   }
   var focused = focusedBrightness(line, !focusChanged)
