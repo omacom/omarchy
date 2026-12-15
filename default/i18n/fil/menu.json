@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Utak ng Boses"
+  },
+  "setup.default.voice.install": {
+    "label": "I-install ang Boses"
   }
 }

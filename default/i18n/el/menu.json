@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Εγκατάσταση φωνής"
   }
 }

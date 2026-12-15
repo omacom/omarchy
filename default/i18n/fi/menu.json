@@ -1549,7 +1549,7 @@
     "label": "Mies"
   },
   "setup.default.voice.install": {
-    "label": "Asenna puhemalli"
+    "label": "Asenna ääni"
   },
   "setup.security.tpm": {
     "label": "TPM"

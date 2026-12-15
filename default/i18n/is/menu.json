@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Raddheili"
+  },
+  "setup.default.voice.install": {
+    "label": "Radduppsetning"
   }
 }

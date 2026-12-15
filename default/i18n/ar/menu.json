@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "العقل الصوتي"
+  },
+  "setup.default.voice.install": {
+    "label": "تثبيت الصوت"
   }
 }

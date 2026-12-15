@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Inchinn Ghutha"
+  },
+  "setup.default.voice.install": {
+    "label": "Suiteáil Guth"
   }
 }

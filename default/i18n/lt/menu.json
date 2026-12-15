@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Balso smegenys"
+  },
+  "setup.default.voice.install": {
+    "label": "Įdiegti balsą"
   }
 }

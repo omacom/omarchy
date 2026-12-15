@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Cervell de veu"
+  },
+  "setup.default.voice.install": {
+    "label": "Instal·la la veu"
   }
 }

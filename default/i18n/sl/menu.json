@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Glasovni možgani"
+  },
+  "setup.default.voice.install": {
+    "label": "Namesti glas"
   }
 }
