@@ -1548,6 +1548,9 @@
   "setup.default.voice.man": {
     "label": "Homme"
   },
+  "setup.default.voice.install": {
+    "label": "Installer la voix"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
