@@ -1,0 +1,140 @@
+"""A pointer driven over the Wayland wire with zwlr_virtual_pointer_v1: no uinput, no root, no daemon."""
+
+import struct
+import time
+
+from . import hypr
+from .errors import Usage
+from .wayland import Connection, fixed
+
+BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
+PRECISION = 100  # absolute motion is sent in hundredths of a desktop pixel, for fractional scales
+
+
+def _now() -> int:
+  return int(time.monotonic() * 1000) & 0xFFFFFFFF
+
+
+class VirtualPointer:
+  def __init__(self):
+    self.wl = Connection()
+    manager = self.wl.bind("zwlr_virtual_pointer_manager_v1", 2, "virtual pointer")
+    self.pointer = self.wl.new_id()
+    self.wl.send(manager, 0, struct.pack("<II", 0, self.pointer))  # no seat: the default one
+
+  def _send(self, opcode: int, payload: bytes = b"") -> None:
+    self.wl.send(self.pointer, opcode, payload)
+
+  def frame(self) -> None:
+    self._send(4)
+    self.wl.sync()
+
+  def move_to(self, x: float, y: float, layout: dict) -> None:
+    _check(x, y, layout)
+    left, top = x - layout["x"], y - layout["y"]
+    payload = struct.pack(
+      "<IIIII",
+      _now(),
+      round(left * PRECISION),
+      round(top * PRECISION),
+      layout["width"] * PRECISION,
+      layout["height"] * PRECISION,
+    )
+    self._send(1, payload)
+    self.frame()
+
+  def button(self, code: int, pressed: bool) -> None:
+    self._send(2, struct.pack("<III", _now(), code, int(pressed)))
+    self.frame()
+
+  def scroll(self, notches: int, horizontal: bool = False) -> None:
+    axis = int(horizontal)
+    step = 1 if notches > 0 else -1
+    for _ in range(abs(notches)):
+      self._send(5, struct.pack("<I", 0))  # axis_source: wheel
+      self._send(7, struct.pack("<II", _now(), axis) + fixed(15 * step) + struct.pack("<i", step))
+      self.frame()
+      time.sleep(0.02)
+
+  def close(self) -> None:
+    try:
+      self._send(8)
+      self.wl.sync()
+    finally:
+      self.wl.close()
+
+
+def _button(name: str) -> int:
+  if name not in BUTTONS:
+    raise Usage(f"Unknown button {name}: use left, right or middle")
+  return BUTTONS[name]
+
+
+def _session():
+  return VirtualPointer(), hypr.layout_box(hypr.monitors())
+
+
+def move(x: float, y: float) -> dict:
+  pointer, layout = _session()
+  try:
+    pointer.move_to(x, y, layout)
+  finally:
+    pointer.close()
+  return {"moved": {"x": x, "y": y}}
+
+
+def click(x: float, y: float, button: str = "left", count: int = 1) -> dict:
+  code = _button(button)
+  pointer, layout = _session()
+  try:
+    pointer.move_to(x, y, layout)
+    time.sleep(0.03)  # let the window under the pointer see it arrive before the press
+    for i in range(count):
+      if i:
+        time.sleep(0.06)
+      pointer.button(code, True)
+      try:
+        time.sleep(0.02)
+      finally:
+        pointer.button(code, False)
+  finally:
+    pointer.close()
+  return {"clicked": {"x": x, "y": y, "button": button, "count": count}}
+
+
+def scroll(notches: int, x: float | None = None, y: float | None = None, horizontal: bool = False) -> dict:
+  pointer, layout = _session()
+  try:
+    if x is not None and y is not None:
+      pointer.move_to(x, y, layout)
+      time.sleep(0.03)
+    pointer.scroll(notches, horizontal)
+  finally:
+    pointer.close()
+  return {"scrolled": {"notches": notches, "horizontal": horizontal, "x": x, "y": y}}
+
+
+def _check(x: float, y: float, layout: dict) -> None:
+  if not (0 <= x - layout["x"] <= layout["width"] and 0 <= y - layout["y"] <= layout["height"]):
+    raise Usage(f"{x:g},{y:g} is outside the desktop ({layout['x']},{layout['y']} {layout['width']}x{layout['height']})")
+
+
+def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps: int = 12) -> dict:
+  code = _button(button)
+  steps = max(1, steps)
+  pointer, layout = _session()
+  try:
+    _check(x2, y2, layout)  # before the button goes down, so a refused drag drops nothing anywhere
+    pointer.move_to(x1, y1, layout)
+    time.sleep(0.03)
+    pointer.button(code, True)
+    try:
+      for i in range(1, steps + 1):
+        time.sleep(0.015)
+        pointer.move_to(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, layout)
+      time.sleep(0.03)
+    finally:
+      pointer.button(code, False)
+  finally:
+    pointer.close()
+  return {"dragged": {"from": {"x": x1, "y": y1}, "to": {"x": x2, "y": y2}, "button": button}}
