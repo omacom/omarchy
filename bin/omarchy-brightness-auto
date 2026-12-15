@@ -387,6 +387,8 @@ control_session() {
   local check_brightness=0
   local manual_seen=""
   local manual_now=""
+  local manual_pending=""
+  local manual_baseline=""
   local interval_us=0
   local poll_us=$(( poll_seconds * 1000000 ))
   local since_sensor_us=0
@@ -426,6 +428,8 @@ control_session() {
 
   monitors_changed=0
   [[ -r $manual_stamp ]] && read -r manual_seen <"$manual_stamp" 2>/dev/null || true
+  manual_pending="$manual_seen"
+  manual_baseline="$manual_seen"
   last_tick=${EPOCHREALTIME//[!0-9]/}
   next_tick=0
   interval_us=$poll_us
@@ -481,6 +485,28 @@ control_session() {
           log_state "lost sensor ${sensors[*]}"
           return 1
         }
+      fi
+    fi
+    if (( ! ramping && since_sensor_us == 0 )); then
+      manual_now=""
+      [[ -r $manual_stamp ]] && read -r manual_now <"$manual_stamp" 2>/dev/null || true
+      if [[ $manual_now != "$manual_pending" ]]; then
+        manual_pending="$manual_now"
+      elif [[ $manual_now != "$manual_baseline" ]] && select_monitor "$kind" awake >/dev/null; then
+        current="$(read_brightness "$monitor")" || {
+          log_state "lost brightness control for $monitor"
+          return 1
+        }
+        manual_baseline="$manual_now"
+        if (( current != last_auto )); then
+          manual_seen="$manual_now"
+          anchor_lux="$lux"
+          read -r smoothed_lux base_target < <(smooth_and_curve "$lux") || return 1
+          offset=$(( current - base_target ))
+          last_auto="$current"
+          target="$current"
+          continue
+        fi
       fi
     fi
     if [[ $smoothed_lux == "$lux" ]] && (( ! changed && ! ramping )) &&

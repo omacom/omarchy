@@ -311,7 +311,7 @@ pass "sensor raw reads stay single-read and rate-limited"
   }
 
   control_session apple DP-1 ignored
-  (( $(wc -l <"$apple_reads") == 3 )) ||
+  (( $(wc -l <"$apple_reads") == 4 )) ||
     fail "Apple ramps skip redundant reads and still catch manual changes" "reads: $(wc -l <"$apple_reads")"
   [[ $(cat "$apple_brightness") == "42" ]] ||
     fail "Apple ramps honor a manual change signaled by the stamp" "brightness: $(cat "$apple_brightness")"
@@ -351,6 +351,42 @@ pass "Apple ramps skip redundant reads and still catch manual changes"
   (( brightness == 56 )) || fail "wake applies the latest target without another light change" "got $brightness%"
 )
 pass "automatic brightness waits for both Apple displays to wake"
+
+for landing_delay in 0 1; do
+  (
+    raise_sensor="$test_tmp/raise-sensor-$landing_delay"
+    mkdir -p "$raise_sensor"
+    printf '1200\n' >"$raise_sensor/in_illuminance_input"
+    manual_stamp="$test_tmp/raise-manual-$landing_delay"
+    brightness=62
+    awake=true
+    tick=0
+    hyprctl() {
+      printf '[{"name":"DP-1","make":"Apple Computer Inc","model":"StudioDisplay","disabled":false,"dpmsStatus":%s}]\n' "$awake"
+    }
+    read_brightness() { printf '%s\n' "$brightness"; }
+    write_brightness() { brightness=$2; }
+    log_state() { :; }
+    wait_for_tick() {
+      (( ++tick <= 120 )) || return 1
+      (( tick == 1 )) && { brightness=1; awake=false; printf '1\n' >"$manual_stamp"; }
+      (( tick == 2 )) && printf '900\n' >"$raise_sensor/in_illuminance_input"
+      (( tick == 30 )) && awake=true
+      (( tick == 40 )) && printf '2\n' >"$manual_stamp"
+      (( tick == 40 + landing_delay )) && brightness=50
+      if (( tick == 50 )); then
+        [[ $brightness == "50" ]] || fail "a raised level holds in steady light" "got $brightness%"
+        printf '300\n' >"$raise_sensor/in_illuminance_input"
+      fi
+      return 0
+    }
+
+    control_session apple DP-1 "$raise_sensor" || true
+    (( tick > 120 )) || fail "the session survives a raise after a dim wake" "ended at tick $tick"
+    (( brightness == 38 )) || fail "raising a dimmed display keeps automatic brightness following the light" "got $brightness%"
+  )
+done
+pass "raising a dimmed display keeps automatic brightness following the light"
 
 indexed_sensor="$test_tmp/iio-indexed/iio:device0"
 mkdir -p "$indexed_sensor"
