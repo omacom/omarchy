@@ -525,7 +525,7 @@ def _aim(tab: Tab, n: int, scroll: bool = True) -> dict:
 
 def _ready(tab: Tab, n: int) -> tuple:
   aim = _aim(tab, n, scroll=False)
-  if aim.get("offscreen") or aim.get("covered"):
+  if aim.get("offscreen") or aim.get("covered") or aim.get("unpressable"):
     _aim(tab, n)
     # A scroll can bring in a banner that covers the control. Hidden windows cannot wait for a frame.
     try:
