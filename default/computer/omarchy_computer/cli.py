@@ -40,6 +40,24 @@ def _stdin_or(text: str) -> str:
   # Drop the newline `echo` ends with, which would otherwise be typed as an Enter.
   if text != "-":
     return text
+
+
+def _typed_text(text: str) -> None:
+  from . import keyboard
+  if not text:
+    raise Usage("Nothing to type")
+  if any(char in keyboard.CONTROL_CHARS for char in text):
+    raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
+
+
+def _key_combos(combos: list) -> list:
+  from . import keyboard
+  parsed = [keyboard.parse_combo(combo) for combo in combos]
+  for combo, (mods, key) in zip(combos, parsed):
+    # A paste would hand what the person last copied, a password perhaps, to the agent.
+    if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
+      raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
+  return parsed
   text = sys.stdin.read()
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
@@ -64,11 +82,14 @@ def _sequence(text: str):
     try:
       args = _parser(verb, step=True).parse_args(words)
       if verb == "key":
-        from . import keyboard
-        for combo in args.combos:
-          keyboard.parse_combo(combo)
-    except Usage as error:
-      raise Usage(f"Step {index}: {error}") from None
+        _key_combos(args.combos)
+      if verb == "type":
+        _typed_text(args.text)
+      if verb == "press" and args.enter and args.text is None:
+        raise Usage("--enter goes with --text")
+    except ComputerError as error:
+      error.args = (f"Step {index}: {error}",)
+      raise
     if args.foreground or args.window is not None or args.json or args.no_changes or getattr(args, "text", None) == "-":
       raise Usage(f"Step {index}: pass the window and mode to sequence, and give text directly")
     parsed.append((verb, args))
@@ -205,7 +226,7 @@ def _run(verb: str, a):
   return result, a.json
 
 
-def _act(verb: str, a):
+def _act(verb: str, a, guard=None):
   from . import hypr
 
   if verb == "windows":
@@ -219,18 +240,24 @@ def _act(verb: str, a):
   if verb == "sequence":
     window = hypr.find(a.window)
     hypr.may_act(window)
+    address = window["address"]
+    stable = next((c.get("stableId") for c in hypr.clients() if c["address"] == address), None)
+
+    def same_window():
+      current = next((c for c in hypr.clients() if c["address"] == address), None)
+      if current is None or current.get("pid") != window["pid"] or current.get("stableId") != stable:
+        raise ComputerError("The sequence window was replaced")
+
     actions = []
     for index, (name, step) in enumerate(a.steps, 1):
-      step.window = window["address"]
+      step.window = address
       step.foreground = a.foreground
       try:
-        current = hypr.find(step.window)
-        if (current["address"], current["pid"]) != (window["address"], window["pid"]):
-          raise ComputerError("The sequence window was replaced")
-        action = _act(name, step)
+        action = _act(name, step, guard=same_window)
       except ComputerError as error:
         error.args = (f"Step {index} stopped the sequence after {len(actions)} completed: {error}",)
-        error.details.update(steps=actions, _acted_on=window)
+        if actions:
+          error.details.update(steps=actions, _acted_on=window)
         raise
       action.pop("_acted_on", None)
       actions.append({"verb": name, "result": action})
@@ -245,7 +272,7 @@ def _act(verb: str, a):
       return a11y.read(a.window, a.limit)
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
-    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
+    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter, ready=guard)
   if verb in ("click", "move", "scroll", "drag"):
     if verb == "scroll" and (a.x is None) != (a.y is None):
       raise Usage("Give both x and y, or neither")
@@ -278,24 +305,21 @@ def _act(verb: str, a):
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
   if text is not None:
-    if not text:
-      raise Usage("Nothing to type")
-    if any(char in keyboard.CONTROL_CHARS for char in text):
-      raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
-  parsed = [keyboard.parse_combo(c) for c in combos]
-  for combo, (mods, key) in zip(combos, parsed):
-    # The clipboard is the person's: a paste would hand what they last copied, a password perhaps, to the agent.
-    if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
-      raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
+    _typed_text(text)
+  parsed = _key_combos(combos)
   from . import a11y
   if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
+    if guard is not None:
+      guard()
     a11y.focus_for_keys(window, typing=bool(text))
 
   def send(combos, text):
+    if guard is not None:
+      guard()
     if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
-      return keyboard.send_to(window, combos, text)
-    return keyboard.send(combos, text, window)
+      return keyboard.send_to(window, combos, text, ready=guard)
+    return keyboard.send(combos, text, window, ready=guard)
 
   def no_secret(target=None):
     target = target or acted_on
@@ -311,6 +335,8 @@ def _act(verb: str, a):
     return {**send(combos, None), "_acted_on": acted_on}
   if hypr.DESKTOP:
     if window is not None:
+      if guard is not None:
+        guard()
       hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
       window = None
   elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
@@ -373,8 +399,12 @@ def main(argv: list) -> int:
       if as_json:
         print(json.dumps(shown, ensure_ascii=False), file=sys.stderr)
       else:
-        from .text import candidates
-        print(candidates(shown), file=sys.stderr)
+        from .text import candidates, render
+        if verb == "sequence" and "steps" in shown:
+          partial = {key: shown.pop(key) for key in ("steps", "changes") if key in shown}
+          print(render("sequence", partial), file=sys.stderr)
+        if shown:
+          print(candidates(shown), file=sys.stderr)
     return e.code
   except KeyboardInterrupt:
     return 130

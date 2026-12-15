@@ -722,7 +722,7 @@ def _from_name(name: str, window: str | None, role: str | None):
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
-          enter: bool = False) -> dict:
+          enter: bool = False, ready=None) -> dict:
   digits = control.isascii() and control.isdigit()
   if digits and window is None and role is None:
     target, node, node_role = _from_ref(int(control))
@@ -736,6 +736,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   interfaces = _interfaces(node)
   if "disabled" in before.get("states", []):
     raise ComputerError(f'"{before["name"]}" is disabled')
+  if ready is not None:
+    ready()
 
   if text is not None:
     if _secret(node, node_role):
