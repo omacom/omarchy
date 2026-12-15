@@ -8,7 +8,7 @@
 # that saves later edits. Install, first run, and the enabling migration call
 # this with --auto, which respects `omarchy dots disable` and stands down
 # quietly instead of failing. With --auto, a mise that is too old exits 75, so
-# the migration stays pending until the newer mise lands.
+# the migration can stay pending until the newer mise lands.
 
 set -euo pipefail
 
@@ -107,6 +107,11 @@ other_manager() {
 
 if (( auto )) && [[ -e $disabled ]]; then
   exit 0
+fi
+
+# mise is a package the user may have removed, and then nothing brings it back.
+if ! command -v mise >/dev/null; then
+  stand_down "Omarchy dots needs mise, which is not installed. Install it, then run: omarchy dots enable"
 fi
 
 # track-local keeps monitors.lua out of shared history; --take-remote-all lets
