@@ -63,7 +63,7 @@ Item {
     hasProgress = next.hasProgress
     value = next.value
     message = next.message
-    icon = next.icon
+    icon = next.hasProgress && next.iconKey === "volume-high" && PulseAudio.defaultPort?.headphones ? "󰋋" : next.icon
     duration = next.duration
     opened = true
     if (duration > 0) hideTimer.restart()

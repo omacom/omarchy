@@ -86,11 +86,40 @@ function parseWpctlVolume(text) {
   return { volume: parseFloat(match[1]), muted: !!match[2] }
 }
 
+function parseSinkPorts(text) {
+  var ports = Object.create(null)
+  var sinks
+  try {
+    sinks = JSON.parse(text)
+  } catch (e) {
+    return ports
+  }
+  if (!Array.isArray(sinks)) return ports
+
+  for (var sink of sinks) {
+    if (!sink || typeof sink.name !== "string" || !sink.active_port || !Array.isArray(sink.ports)) continue
+    var port = sink.ports.find(function(candidate) { return candidate && candidate.name === sink.active_port })
+    if (!port) continue
+    var type = String(port.type || "").toLowerCase()
+    var name = String(port.name || "").toLowerCase()
+    var headphones = /headphone|headset/.test(type + " " + name)
+    var speaker = /speaker/.test(type + " " + name)
+    if (headphones || speaker) {
+      ports[sink.name] = {
+        headphones: headphones,
+        label: sink.ports.length > 1 ? String(port.description || "") : ""
+      }
+    }
+  }
+  return ports
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isShellLevelMeter: isShellLevelMeter,
     parsePlatformAudio: parsePlatformAudio,
     platformHidesNode: platformHidesNode,
-    parseWpctlVolume: parseWpctlVolume
+    parseWpctlVolume: parseWpctlVolume,
+    parseSinkPorts: parseSinkPorts
   }
 }
