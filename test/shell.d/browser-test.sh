@@ -329,6 +329,15 @@ def run(verb, *args):
   return browser.run(verb, list(args))[0]
 
 page = run("open", url)
+# Text still coming down a pipe holds up no other command.
+stalled = subprocess.Popen(["omarchy-agent-browser", "type", "-"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(0.5)
+try:
+  subprocess.run(["omarchy-agent-browser", "tabs"], capture_output=True, timeout=5)
+except subprocess.TimeoutExpired:
+  raise AssertionError("a command waited on text still coming down another's pipe")
+finally:
+  stalled.kill(); stalled.wait()
 names = [(c["n"], c["role"], c["name"]) for c in page["controls"]]
 assert (2, "combobox", "Size") in names, names
 assert page["below"] == 2, page
@@ -529,6 +538,8 @@ hard = """<title>Hard</title>
 <label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option selected>02</option></select></label>
 <label>Plan <select onchange="confirm('Switch plans?')"><option>Basic</option><option>Pro</option></select></label>
 <label>Shipping <select><option value="std">Standard</option><option value="std">Express</option><option disabled label="Overnight">Unavailable</option><option>Overnight Plus</option><optgroup label="Freight" disabled><option>Pallet</option></optgroup></select></label>
+<fieldset disabled><label>Delivery <select><option>Pickup</option><option>Courier</option></select></label></fieldset>
+<label id="giftwrap">Gift wrap <select onchange="document.title = 'wrapped'"><option>No</option><option>Yes</option></select></label>
 <div role="textbox" tabindex="0" aria-label="PIN code" style="width: 80px; height: 20px; border: 1px solid"></div>
 <label>Number <input id="cardNumber"></label>
 <label><input type="checkbox"> Subscribe</label>
@@ -579,6 +590,20 @@ for unavailable in ("Overnight", "Pallet"):  # nor one in a disabled group, nor 
   except ComputerError as e:
     assert "is disabled" in str(e), str(e)
 assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
+# A select a person could not use is not changed: one in a disabled fieldset, or one hidden since it was listed.
+try:
+  run("press", "Delivery", "--text", "Courier")
+  raise AssertionError("a select in a disabled fieldset should not be changed")
+except ComputerError as e:
+  assert "disabled" in str(e), str(e)
+wrap = next(c["n"] for c in run("controls", "--find", "Gift wrap")["controls"] if c["name"] == "Gift wrap")
+hard_page = browser.Tab(browser.Connection(start=False))
+hard_page.js("document.getElementById('giftwrap').style.display = 'none'")
+try:
+  run("press", str(wrap), "--text", "Yes")
+  raise AssertionError("a hidden select should not be changed")
+except ComputerError as e:
+  assert hard_page.js("document.title") != "wrapped", e
 # An action that closes its own tab says so, as a sign-in popup does when it is done.
 popup = run("press", "Sign in")["opened"][0]["n"]
 run("tab", str(popup))

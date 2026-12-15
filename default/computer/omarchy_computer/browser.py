@@ -552,7 +552,9 @@ def _click(tab: Tab, n: int) -> dict:
 
 
 def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
-  _, what, label = _ready(tab, n)
+  aim, what, label = _ready(tab, n)
+  if aim.get("hidden"):
+    raise ComputerError(f"{label} is not shown on the page, so it cannot be filled")
   if "secret" in what.get("states", []):
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
   try:
@@ -656,6 +658,8 @@ def run(verb: str, argv: list):
       _key(combo)  # a bad combo is a usage error before the browser is started
   if verb == "open":
     url = _url(a.url)
+  if verb in ("press", "type") and a.text is not None:
+    a.text = _stdin_or(a.text)  # before taking turns, so a slow pipe holds up no other command
   with _one_command():
     return _run(verb, a, url if verb == "open" else None)
 
@@ -764,9 +768,9 @@ def _run(verb: str, a, url: str | None):
     if verb == "press":
       if a.enter and a.text is None:
         raise Usage("--enter goes with --text")
-      n, text = _target(tab, a.control, a.role), None if a.text is None else _stdin_or(a.text)
+      n, text = _target(tab, a.control, a.role), a.text
     elif verb == "type":
-      text = _stdin_or(a.text)
+      text = a.text
       if not text:
         raise Usage("Nothing to type")
     watch = Watch(tab) if report else None

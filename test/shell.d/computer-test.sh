@@ -742,6 +742,31 @@ before_launch = iter([[], []])
 hypr.windows = lambda: next(before_launch, [win("0xmine", workspace=1)])
 launched = workspace.launch(["unlaunched-app"], True, timeout=0.05)
 assert launched["window"] is None and "was left there" in launched["note"], launched
+# A launched window becomes the one a bare command means, with nothing listed for a bare number yet.
+seen_windows = iter([[], [], [win("0xagent3", workspace="special:agent", visible=False)]])
+hypr.windows = lambda: next(seen_windows, [win("0xold", workspace="special:agent"), win("0xagent3", workspace="special:agent")])
+workspace.launch(["unlaunched-app"], True, timeout=5)
+assert hypr.agent_window()["address"] == "0xagent3"
+assert _json.loads((capture.runtime_dir() / "controls.json").read_text())["elements"] == []
+# A window the launch handed over to another program opens on the person's screen: carrying the launch's tag,
+# it is moved to the agent's workspace; an untagged one is left where it opened.
+real_carries = workspace._carries
+workspace._carries = lambda pid, tag: pid == 4242
+seen_windows = iter([[], [], [win("0xsoffice", workspace=1, pid=4242)]])
+hypr.windows = lambda: next(seen_windows, [win("0xsoffice", workspace=1, pid=4242)])
+dispatched.clear()
+launched = workspace.launch(["libreoffice", "--writer"], True, timeout=5)
+assert launched["window"]["address"] == "0xsoffice", launched
+assert "env OMARCHY_AGENT_LAUNCH=" in dispatched[0][0] and "libreoffice --writer" in dispatched[0][0], dispatched
+assert any("special:agent" in d[0] and "0xsoffice" in d[0] for d in dispatched[1:]), dispatched
+workspace._carries = real_carries
+tagged = workspace.subprocess.Popen(["sleep", "5"], env={**os.environ, "OMARCHY_AGENT_LAUNCH": "1-2"})
+for _ in range(100):  # until sleep has replaced the forked copy of this process and laid out its environment
+  if os.readlink(f"/proc/{tagged.pid}/exe").endswith("/sleep") and open(f"/proc/{tagged.pid}/environ", "rb").read():
+    break
+  real_sleep(0.02)
+assert workspace._carries(tagged.pid, "OMARCHY_AGENT_LAUNCH=1-2") and not workspace._carries(tagged.pid, "OMARCHY_AGENT_LAUNCH=1-3")
+tagged.kill()
 
 # A hidden launch of a program already running is refused; an app already on the agent's workspace says so,
 # and a second hidden Chromium on the agent's workspace is refused rather than timing out.
@@ -965,6 +990,17 @@ try:
   raise AssertionError("a character only in the second group must be refused")
 except ComputerError as e:
   assert "no key for" in str(e), str(e)
+# Keys addressed to an XWayland window go to the focused one when that is XWayland too: refused then.
+sent.clear()
+hypr.query = lambda what: {"address": "0xperson", "class": "steam", "xwayland": True} if what == "activewindow" else {"keyboards": []}
+try:
+  keyboard.send_to({"address": "0xa", "class": "wine", "xwayland": True}, ["Return"])
+  raise AssertionError("keys to an XWayland window while an XWayland one has focus should be refused")
+except ComputerError as e:
+  assert "XWayland" in str(e) and sent == [], (str(e), sent)
+hypr.query = lambda what: {"address": "0xperson", "xwayland": False} if what == "activewindow" else {"keyboards": []}
+keyboard.send_to({"address": "0xa", "class": "wine", "xwayland": True}, ["Return"])
+assert len(sent) == 2, sent
 keyboard.hyprland_layout, hypr.query, hypr.dispatch_all = real_layout, real_query, real_dispatch
 
 # Bare screenshot without --foreground captures the agent's window rather than the person's monitor.

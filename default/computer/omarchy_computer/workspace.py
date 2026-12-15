@@ -3,6 +3,7 @@ screen, keyboard or pointer, and which the person can bring up to watch or help 
 
 import contextlib
 import fcntl
+import json
 import os
 import shlex
 import shutil
@@ -16,6 +17,7 @@ from .errors import ComputerError, Usage
 NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
 CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
+LAUNCH_TAG = "OMARCHY_AGENT_LAUNCH"
 # A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
 CHROMIUM_FLAGS = ["--force-renderer-accessibility", "--disable-renderer-backgrounding",
                   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run"]
@@ -132,14 +134,25 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
                           "launch would open in that copy on the person's screen: work in that window, or ask the person")
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
-  legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command
-  hypr.dispatch(exec_lua(argv, hidden), "exec", legacy)
+  # Every process the launch starts inherits the tag, so a window from a program it hands over to (libreoffice
+  # to soffice.bin), which Hyprland's rule misses, is still known for ours; a copy the person runs lacks it.
+  tag = f"{LAUNCH_TAG}={os.getpid()}-{time.monotonic_ns()}"
+  tagged = ["env", tag, *argv] if hidden else argv
+  legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(tagged)}" if hidden else command
+  focused = hypr.active_address() if hidden else None
+  hypr.dispatch(exec_lua(tagged, hidden), "exec", legacy)
   deadline = time.monotonic() + timeout
   while time.monotonic() < deadline:
     new = [w for w in hypr.windows() if w["address"] not in before]
+    if hidden:
+      for w in new:
+        if w["workspace"] != hypr.AGENT_WORKSPACE and _carries(w.get("pid"), tag):
+          _put_away(w, focused)
     # Hidden, only a window on the agent's workspace is surely ours: one elsewhere may be the person's own.
     ours = [w for w in new if w["workspace"] == hypr.AGENT_WORKSPACE] if hidden else new
     if ours:
+      if hidden:
+        _make_current(ours[0])
       return {"launched": command, "window": ours[0]}
     time.sleep(0.2)
   elsewhere = [w for w in hypr.windows() if w["address"] not in before] if hidden else []
@@ -147,6 +160,34 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
           "may have opened it on the person's screen instead; it was left there. Check omarchy agent computer windows"
           if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy agent computer windows")
   return {"launched": command, "window": None, "note": note}
+
+
+def _carries(pid, tag: str) -> bool:
+  try:
+    with open(f"/proc/{int(pid)}/environ", "rb") as f:
+      return tag.encode() in f.read().split(b"\0")
+  except (OSError, TypeError, ValueError):
+    return False
+
+
+def _put_away(window: dict, focused: str | None) -> None:
+  """Move a launched window that opened on the person's screen to the agent's workspace, and give the person
+  back the window they had."""
+  address = window["address"]
+  hypr.dispatch(f'hl.dsp.window.move({{ workspace = "{hypr.AGENT_WORKSPACE}", follow = false, window = "address:{address}" }})',
+                "movetoworkspacesilent", f"{hypr.AGENT_WORKSPACE},address:{address}")
+  window["workspace"] = hypr.AGENT_WORKSPACE
+  if focused and hypr.active_address() != focused and any(w["address"] == focused for w in hypr.windows()):
+    hypr.dispatch(f'hl.dsp.focus({{ window = "address:{focused}" }})', "focuswindow", f"address:{focused}")
+
+
+def _make_current(window: dict) -> None:
+  """Commands without --window, and bare numbers, now mean the launched window, which has nothing listed yet."""
+  from . import capture
+  refs = capture.runtime_dir() / "controls.json"
+  partial = refs.with_name(f".{refs.name}.{os.getpid()}")
+  partial.write_text(json.dumps({"address": window["address"], "pid": window.get("pid"), "elements": []}))
+  os.replace(partial, refs)
 
 
 def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:

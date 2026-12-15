@@ -408,6 +408,12 @@ def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> 
   finally:
     xkb.lib.xkb_keymap_unref(keymap)
   target = f"address:{window['address']}"
+  if window.get("xwayland"):
+    # Hyprland sends a key addressed to an XWayland window to the focused one instead, when that is XWayland too.
+    active = hypr.query("activewindow")
+    if isinstance(active, dict) and active.get("xwayland") and active.get("address") != window["address"]:
+      raise ComputerError(f"{window['class'] or window['address']} is an XWayland app, and while the person works in "
+                          f"{active.get('class') or 'another'}, also XWayland, its keys would reach theirs: press its controls instead")
   if ready:
     ready()
   hypr.dispatch_all([f'hl.dsp.send_key_state({{ mods = "{mods}", key = "code:{code}", state = "{state}", window = "{target}" }})'
