@@ -11,10 +11,15 @@ sys_vendor="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)"
 
 if [[ $sys_vendor == Apple* ]] &&
   lspci -nn | grep -E "14e4:(43a3|43ba|43bb|43bc)" >/dev/null; then
-  echo "Detected Apple BCM4350/BCM43602 Wi-Fi; resetting its driver around sleep"
+  service_source="$OMARCHY_PATH/install/hardware/apple/omarchy-brcmfmac-suspend.service"
+  service_target="/etc/systemd/system/omarchy-brcmfmac-suspend.service"
 
-  sudo install -Dm644 \
-    "$OMARCHY_PATH/install/hardware/apple/omarchy-brcmfmac-suspend.service" \
-    /etc/systemd/system/omarchy-brcmfmac-suspend.service
-  sudo systemctl enable omarchy-brcmfmac-suspend.service
+  if ! cmp -s "$service_source" "$service_target"; then
+    sudo install -Dm644 "$service_source" "$service_target"
+    sudo systemctl daemon-reload
+  fi
+
+  if ! systemctl is-enabled --quiet omarchy-brcmfmac-suspend.service 2>/dev/null; then
+    sudo systemctl enable omarchy-brcmfmac-suspend.service
+  fi
 fi

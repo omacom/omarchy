@@ -11,7 +11,8 @@ ExecStart=/usr/bin/omarchy-system-suspend-brcmfmac pre
 # ExecStop is skipped when pre fails or times out; ExecStopPost still rebinds.
 ExecStopPost=/usr/bin/omarchy-system-suspend-brcmfmac post
 TimeoutStartSec=10s
-TimeoutStopSec=10s
+# A missing BCM4350 can need two PCI scans and two firmware probes.
+TimeoutStopSec=30s
 
 [Install]
 WantedBy=systemd-suspend.service

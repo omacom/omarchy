@@ -45,6 +45,7 @@ cat >"$stub_bin/systemctl" <<'SH'
 printf 'systemctl' >>"$TEST_LOG"
 printf '\t%s' "$@" >>"$TEST_LOG"
 printf '\n' >>"$TEST_LOG"
+[[ $1 != "is-enabled" ]]
 SH
 
 chmod +x "$stub_bin"/*
@@ -183,11 +184,27 @@ elif [[ $(<"$TEST_DEVICE/remove") == "1" && $(<"$TEST_RESCAN") == "1" ]]; then
 fi
 SH
 chmod +x "$stub_bin/sleep"
-PATH="$stub_bin:$PATH" TEST_DEVICE="$device" TEST_RESCAN="$pci_rescan" TEST_REMOVED_PCI="$test_tmp/removed-pci" run_helper post
+
+run_resume_with_rescan() {
+  PATH="$stub_bin:$PATH" TEST_DEVICE="$device" TEST_RESCAN="$pci_rescan" TEST_REMOVED_PCI="$test_tmp/removed-pci" run_helper post
+}
+
+run_resume_with_rescan
 [[ -d $device/net/wlan0/phy80211 ]] ||
   fail "the post-wake helper rescans for a missing BCM4350 and retries when its interface is still missing"
 [[ ! -e $state_file ]] || fail "successful PCI recovery clears the retry state"
 pass "BCM4350 recovery restores an absent PCI function and retries a bound radio without Wi-Fi"
+
+reset_pci
+setup_device "$pci_address" "0x43ba"
+run_helper pre
+mv "$device" "$test_tmp/removed-pci"
+: >"$pci_rescan"
+: >"$test_tmp/removed-pci/remove"
+run_resume_with_rescan
+[[ -d $device && ! -s $device/remove && ! -s $pci_rescan ]] ||
+  fail "BCM43602 gets a rescan when absent and no PCI remove when bound"
+pass "BCM43602 recovery rescans for the device without removing it"
 
 run_leaf() {
   local vendor="$1" wifi_id="${2:-}"
