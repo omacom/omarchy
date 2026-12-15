@@ -353,6 +353,61 @@ assert not mod.is_software("Apple M2 (G14G B0)")
 assert mod.is_virtual_drivers([["renderD128", "/sys/bus/pci/drivers/virtio-pci"]])
 assert mod.is_virtual_drivers([["renderD128", "/sys/bus/pci/drivers/vmwgfx"]])
 assert not mod.is_virtual_drivers([["renderD128", "/sys/bus/platform/drivers/aurora"]])
+
+# Corrupt non-dict JSON (null / []) must fall back cleanly instead of crashing
+for bad in ("null", "[]"):
+    with open(cfile, "w") as f:
+        f.write(bad)
+    assert mod.read_cached_renderer(cfile, k1) is None
+
+# Exercise main() end-to-end with a counted gl_renderer stub to verify all 3 policies:
+# (1) hardware GPU caches after 1st probe, (2) software renderer never caches, (3) virtual DRM bypasses cache.
+orig_comp = mod.compositor_nodes
+orig_pick = mod.pick_node
+orig_gl_renderer = mod.gl_renderer
+orig_fp = mod.cache_fingerprint
+orig_cache_path = mod._cache_path
+
+calls = []
+current_renderer = ["Apple M2 (G14G B0)"]
+current_drivers = [[["renderD128", "/sys/bus/platform/drivers/aurora"]]]
+main_cfile = os.path.join(base, "main-cache.json")
+
+mod.compositor_nodes = lambda: ["/dev/dri/renderD128"]
+mod.pick_node = lambda nodes: "/dev/dri/renderD128"
+mod._cache_path = lambda environ=os.environ: main_cfile
+mod.cache_fingerprint = lambda node: {
+    "v": mod.CACHE_VERSION, "node": node, "release": "test",
+    "drivers": current_drivers[0], "alpm_mtime_ns": 1, "env": {},
+}
+def fake_probe(node):
+    calls.append(node)
+    return current_renderer[0]
+mod.gl_renderer = fake_probe
+
+try:
+    assert mod.main([]) == 1 and len(calls) == 1
+    assert mod.main([]) == 1 and len(calls) == 1
+
+    os.unlink(main_cfile)
+    calls.clear()
+    current_renderer[0] = "llvmpipe (LLVM 19.1.0, 256 bits)"
+    assert mod.main([]) == 0 and len(calls) == 1
+    assert not os.path.exists(main_cfile)
+    assert mod.main([]) == 0 and len(calls) == 2
+
+    calls.clear()
+    current_renderer[0] = "virgl (Mesa)"
+    current_drivers[0] = [["renderD128", "/sys/bus/pci/drivers/virtio-pci"]]
+    assert mod.main([]) == 1 and len(calls) == 1
+    assert not os.path.exists(main_cfile)
+    assert mod.main([]) == 1 and len(calls) == 2
+finally:
+    mod.compositor_nodes = orig_comp
+    mod.pick_node = orig_pick
+    mod.gl_renderer = orig_gl_renderer
+    mod.cache_fingerprint = orig_fp
+    mod._cache_path = orig_cache_path
 PY
 pass "renderer cache hits on matching fingerprint and invalidates on env, driver, or package change"
 

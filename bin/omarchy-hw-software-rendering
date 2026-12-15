@@ -264,7 +264,7 @@ def read_cached_renderer(path, key):
     try:
         with open(path) as f:
             data = json.load(f)
-        if data.get("key") == key and isinstance(data.get("renderer"), str) and data["renderer"]:
+        if isinstance(data, dict) and data.get("key") == key and isinstance(data.get("renderer"), str) and data["renderer"]:
             return data["renderer"]
     except (OSError, ValueError, TypeError):
         return None
