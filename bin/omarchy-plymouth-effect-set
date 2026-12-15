@@ -107,13 +107,26 @@ if $use_splash_conf; then
   fi
 
   if (( EUID != 0 )) && [[ -z ${OMARCHY_SPLASH_TTFX_CONF:-} ]]; then
-    exec sudo "$0" "$selection"
+    sudo bash -c '
+      set -euo pipefail
+      splash_conf=$1 new_mode=$2 new_effect=$3 new_seed=$4
+      install -d -m 0755 "${splash_conf%/*}"
+      tmp_conf=$(mktemp "${splash_conf%/*}/.${splash_conf##*/}.XXXXXXXX")
+      trap '\''rm -f -- "$tmp_conf"'\'' EXIT
+      printf "mode=%s\neffect=%s\nseed=%s\n" "$new_mode" "$new_effect" "$new_seed" >"$tmp_conf"
+      chmod 0644 "$tmp_conf"
+      mv -fT -- "$tmp_conf" "$splash_conf"
+      trap - EXIT
+    ' _ "$splash_conf" "$new_mode" "$new_effect" "$new_seed"
+  else
+    install -d -m 0755 "${splash_conf%/*}"
+    tmp_conf=$(mktemp "${splash_conf%/*}/.${splash_conf##*/}.XXXXXXXX")
+    trap 'rm -f -- "$tmp_conf"' EXIT
+    printf 'mode=%s\neffect=%s\nseed=%s\n' "$new_mode" "$new_effect" "$new_seed" >"$tmp_conf"
+    chmod 0644 "$tmp_conf"
+    mv -fT -- "$tmp_conf" "$splash_conf"
+    trap - EXIT
   fi
-  install -d -m 0755 "${splash_conf%/*}"
-  tmp_conf=$(mktemp "${splash_conf%/*}/.${splash_conf##*/}.XXXXXXXX")
-  printf 'mode=%s\neffect=%s\nseed=%s\n' "$new_mode" "$new_effect" "$new_seed" >"$tmp_conf"
-  chmod 0644 "$tmp_conf"
-  mv -fT -- "$tmp_conf" "$splash_conf"
   printf 'Set omarchy-splash TTFX effect to %s (%s).\n' "$new_effect" "$new_mode"
   exit 0
 fi

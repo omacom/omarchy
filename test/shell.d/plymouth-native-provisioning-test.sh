@@ -29,7 +29,9 @@ printf 'start_install_log() { :; }\nstop_install_log() { :; }\n' >"$omarchy/inst
 : >"$omarchy/install/login/all.sh"
 : >"$omarchy/install/post-install/all.sh"
 
-sed "s|/usr/lib/omarchy/plymouth/|$root/usr/lib/omarchy/plymouth/|g" \
+sed \
+  -e "s|/usr/lib/omarchy/plymouth/|$root/usr/lib/omarchy/plymouth/|g" \
+  -e "s|/usr/lib/plymouth/|$root/usr/lib/plymouth/|g" \
   "$ROOT/bin/omarchy-apply-system" >"$omarchy/bin/omarchy-apply-system"
 grep -Fq "ttfx_payload=$payload" "$omarchy/bin/omarchy-apply-system" ||
   fail "target finalization still names the packaged TTFX payload"

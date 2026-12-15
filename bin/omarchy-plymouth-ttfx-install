@@ -754,6 +754,23 @@ install_module() {
   grep -Fx 'ScriptFile=/usr/share/plymouth/themes/omarchy-static/omarchy.script' "$recovery_stage/omarchy-static.plymouth" >/dev/null
 
 
+  pending_signal=0
+  mask_publish_signals() {
+    pending_signal=0
+    trap 'pending_signal=129' HUP
+    trap 'pending_signal=130' INT
+    trap 'pending_signal=143' TERM
+  }
+  unmask_publish_signals() {
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    if (( pending_signal != 0 )); then
+      exit "$pending_signal"
+    fi
+  }
+
+  mask_publish_signals
   if $recovery_present; then
     mv --exchange -T "$recovery_stage" "$recovery_dir"
   else
@@ -761,6 +778,7 @@ install_module() {
     recovery_stage=
   fi
   recovery_published=true
+  unmask_publish_signals
 
   "$theme_command" omarchy-static
 
@@ -778,6 +796,7 @@ install_module() {
   grep -Fx 'ModuleName=ttfx-plymouth' "$descriptor_stage" >/dev/null
   mv -fT "$module_stage" "$module_path"
   module_stage=
+  mask_publish_signals
   if $descriptor_present; then
     mv --exchange -T "$descriptor_stage" "$theme_dir/omarchy.plymouth"
   else
@@ -785,6 +804,7 @@ install_module() {
     descriptor_stage=
   fi
   descriptor_published=true
+  unmask_publish_signals
 
   "$theme_command" omarchy
   if ! rebuild; then
