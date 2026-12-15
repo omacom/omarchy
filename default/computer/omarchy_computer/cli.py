@@ -244,19 +244,22 @@ def _act(verb: str, a, guard=None):
     stable = next((c.get("stableId") for c in hypr.clients() if c["address"] == address), None)
 
     def same_window():
+      nonlocal attempted_action
       current = next((c for c in hypr.clients() if c["address"] == address), None)
       if current is None or current.get("pid") != window["pid"] or current.get("stableId") != stable:
         raise ComputerError("The sequence window was replaced")
+      attempted_action = True
 
     actions = []
     for index, (name, step) in enumerate(a.steps, 1):
+      attempted_action = False
       step.window = address
       step.foreground = a.foreground
       try:
         action = _act(name, step, guard=same_window)
       except ComputerError as error:
         error.args = (f"Step {index} stopped the sequence after {len(actions)} completed: {error}",)
-        if actions:
+        if actions or attempted_action:
           error.details.update(steps=actions, _acted_on=window)
         raise
       action.pop("_acted_on", None)
@@ -319,7 +322,13 @@ def _act(verb: str, a, guard=None):
       guard()
     if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
       return keyboard.send_to(window, combos, text, ready=guard)
-    return keyboard.send(combos, text, window, ready=guard)
+
+    def ready():
+      guard()
+      if hypr.active_address() != window["address"]:
+        raise ComputerError("Focus left the sequence window")
+
+    return keyboard.send(combos, text, window, ready=ready if guard is not None else None)
 
   def no_secret(target=None):
     target = target or acted_on
@@ -331,12 +340,20 @@ def _act(verb: str, a, guard=None):
     return {**send([], text), "_acted_on": acted_on}
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
+  if guard is not None:
+    for i, (combo, types) in enumerate(zip(combos, typing)):
+      if i and types:
+        time.sleep(0.15)  # an earlier key can move focus into a secret field
+      if i and window["workspace"] != hypr.AGENT_WORKSPACE and hypr.active_address() != window["address"]:
+        raise ComputerError("Focus left the sequence window")
+      if types:
+        no_secret()
+      send([combo], None)
+    return {"keys": combos, "_acted_on": acted_on}
   if not any(typing):
     return {**send(combos, None), "_acted_on": acted_on}
   if hypr.DESKTOP:
     if window is not None:
-      if guard is not None:
-        guard()
       hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
       window = None
   elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
