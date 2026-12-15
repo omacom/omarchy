@@ -142,6 +142,21 @@ def fake_target(frame, title="Fake"):
 
 hypr.find = lambda query, *rest: {"address": "0xf"}
 
+# Chromium's cached snapshot misses a dialog opened since, so its tree is read without the cache; others keep it.
+class CacheApp(App):
+  def __init__(self, toolkit): super().__init__(shown("Main")); self.toolkit, self.masked = toolkit, False
+  def get_toolkit_name(self): return self.toolkit
+  def set_cache_mask(self, mask): self.masked = True
+  def get_extents(self, kind): return None
+real_app_for, real_enabled, real_clients = a11y._app_for, a11y.ensure_enabled, hypr.clients
+a11y.ensure_enabled, hypr.clients = lambda: False, lambda: []
+for toolkit, masked in (("Chromium", False), ("Qt", True), ("gtk", True)):
+  cached = CacheApp(toolkit)
+  a11y._app_for = lambda pid, wait: cached
+  real_target({"pid": 1, "class": "app", "title": "Main", "focused": False, "width": 0, "scale": 1, "address": "0xf"})
+  assert cached.masked is masked, toolkit
+a11y._app_for, a11y.ensure_enabled, hypr.clients = real_app_for, real_enabled, real_clients
+
 # A name is pressed only when the whole window was searched, so an unseen twin cannot exist.
 frame = Tree("frame", "Fake", Tree("push button", "Delete"), Tree("push button", "Keep"))
 a11y.Target = lambda w: fake_target(frame)
