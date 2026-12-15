@@ -800,6 +800,12 @@ while not (downloads / "note.txt").is_file() and time.monotonic() < deadline:
   time.sleep(.05)
 assert (downloads / "note.txt").read_bytes() == b"hello"
 
+clipped = """<title>Clipped</title><div style="width:100px;height:24px;overflow:auto">
+<div style="height:80px"></div><button onclick="document.title='Reached'">Inside the list</button></div>"""
+run("open", "data:text/html;base64," + base64.b64encode(clipped.encode()).decode())
+run("press", "Inside the list")
+assert run("read")["title"] == "Reached"
+
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())
 left = run("press", "Leave")
