@@ -93,13 +93,13 @@ const util = { execArgv(argv) { launches.push(argv) } }
 launch('org.example.App', 'Example App', appLibraryRoot, desktopEntries, util, { Color: { mode: 'light' } })
 assertDeepEqual(
   launches.pop(),
-  ['env', 'XCURSOR_THEME=capitaine-cursors', 'uwsm-app', '--', 'gtk-launch', '--', 'org.example.App.desktop'],
+  ['env', 'XCURSOR_THEME=capitaine-cursors', 'omarchy-launch-app', '--', 'gtk-launch', '--', 'org.example.App.desktop'],
   'Apps launches inherit the cursor variant for light themes'
 )
 launch('org.example.App', 'Example App', appLibraryRoot, desktopEntries, util, { Color: { mode: 'dark' } })
 assertDeepEqual(
   launches.pop(),
-  ['env', 'XCURSOR_THEME=capitaine-cursors-light', 'uwsm-app', '--', 'gtk-launch', '--', 'org.example.App.desktop'],
+  ['env', 'XCURSOR_THEME=capitaine-cursors-light', 'omarchy-launch-app', '--', 'gtk-launch', '--', 'org.example.App.desktop'],
   'Apps launches inherit the cursor variant for dark themes'
 )
 appLibraryRoot.terminalCommand = () => ['nvim', '/tmp/document.txt']
