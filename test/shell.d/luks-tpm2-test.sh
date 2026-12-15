@@ -13,6 +13,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+unset XDG_STATE_HOME
 
 # 1. omarchy-hw-tpm2 detection
 hw_root="$test_tmp/hw"
@@ -637,9 +638,20 @@ out=$(WAYLAND_DISPLAY="wayland-1" TEST_RECOVERY_OVERLAY_REPLY=unknown run_sec)
 
 run_sec >/dev/null || fail "disable before testing a custom state directory"
 : >"$LOG_DIR/shell.log"
+custom_rk="$test_tmp/custom-state/omarchy/disk-recovery-key"
 out=$(WAYLAND_DISPLAY="wayland-1" XDG_STATE_HOME="$test_tmp/custom-state" run_sec)
-[[ $out == *"Recovery key: $(<"$rk_staged")"* && ! -s $LOG_DIR/shell.log ]] ||
-  fail "desktop enable prints the staged key when the overlay would read another state directory" "$out"
+[[ -f $custom_rk && ! -e $rk_staged ]] ||
+  fail "custom XDG_STATE_HOME stages recovery key under XDG_STATE_HOME" "$out"
+grep -qx 'shell summon omarchy.recoverykey' "$LOG_DIR/shell.log" ||
+  fail "custom XDG_STATE_HOME summons omarchy.recoverykey overlay" "$(<"$LOG_DIR/shell.log")"
+[[ $out == *"shown on screen"* && $out != *"Recovery key: "* ]] ||
+  fail "custom XDG_STATE_HOME displays key in overlay when paths match" "$out"
+mkdir -p "${rk_staged%/*}"
+printf '%s\n' "$TEST_RECOVERY_KEY" >"$rk_staged"
+XDG_STATE_HOME="$test_tmp/custom-state" run_sec >/dev/null ||
+  fail "disable with custom XDG_STATE_HOME succeeds"
+[[ ! -e $custom_rk && ! -e $rk_staged ]] ||
+  fail "disable clears staged recovery key from both custom XDG_STATE_HOME and default state dir"
 pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
 # 2h. Concurrent __rotate never wipes an active TPM2 slot without a bare passphrase slot,
