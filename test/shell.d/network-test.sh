@@ -705,7 +705,36 @@ if [[ $1 == "--print-config" ]]; then
 fi
 SH
 
-chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip" "$cli_tmp/bin/NetworkManager"
+cat >"$cli_tmp/bin/busctl" <<'SH'
+#!/bin/bash
+while [[ $1 == --* ]]; do shift; done
+
+case "$*" in
+  'call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s net.connman.iwd')
+    if [[ -z ${TEST_IWD_BACKEND:-} ]]; then echo 'b false'; else echo 'b true'; fi
+    ;;
+  'call net.connman.iwd / org.freedesktop.DBus.ObjectManager GetManagedObjects')
+    case "${TEST_IWD_BACKEND:-}" in
+      connected) connected=wlan0; idle=wlan1 ;;
+      other) connected=wlan1; idle=wlan0 ;;
+      *) exit 1 ;;
+    esac
+    printf '{"type":"a{oa{sa{sv}}}","data":[{
+      "/net/connman/iwd/0/1":{
+        "net.connman.iwd.Device":{"Name":{"type":"s","data":"%s"}},
+        "net.connman.iwd.Station":{"ConnectedNetwork":{"type":"o","data":"/net/connman/iwd/0/1/quattro_psk"}}
+      },
+      "/net/connman/iwd/1/2":{
+        "net.connman.iwd.Device":{"Name":{"type":"s","data":"%s"}},
+        "net.connman.iwd.Station":{"State":{"type":"s","data":"disconnected"}}
+      }
+    }]}\n' "$connected" "$idle"
+    ;;
+  *) exit 2 ;;
+esac
+SH
+
+chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip" "$cli_tmp/bin/NetworkManager" "$cli_tmp/bin/busctl"
 
 band_cli() {
   PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-band" "$@"
@@ -909,50 +938,49 @@ TEST_IW_SSID=Quattro band_cli auto
 [[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "band auto clears pinned band"
 
 iwd_cfg=$'[device]\nwifi.backend=iwd'
-out=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli)
+stale_cfg=$'[device]\nwifi.backend=wpa_supplicant'
+out=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected band_cli)
 [[ $out == *$'band\t6'* && $out == *$'available\t6'* && $out != *'5'* && $out != *'2.4'* ]] ||
   fail "iwd status reports only the active band without fabricating others" "$out"
 
 : >"$NET_STATE_DIR/nmcli.log"
 status=0
-err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli 6 2>&1) || status=$?
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$stale_cfg" band_cli 6 2>&1) || status=$?
 (( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
-  fail "iwd backend refuses pinning even the currently active band" "status=$status err=$err"
+  fail "live iwd refuses pinning even when the config on disk says wpa_supplicant" "status=$status err=$err"
 grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" &&
   fail "iwd backend must not write 802-11-wireless.band when pinning is refused" "$(cat "$NET_STATE_DIR/nmcli.log")"
 
 status=0
-err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli 5 2>&1) || status=$?
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$iwd_cfg" band_cli 5 2>&1) || status=$?
 (( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
   fail "iwd backend reports unsupported backend instead of unavailable band" "status=$status err=$err"
 
 status=0
-err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" wifi_cli band 5 2>&1) || status=$?
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$iwd_cfg" wifi_cli band 5 2>&1) || status=$?
 (( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
   fail "wifi CLI band propagates iwd backend error" "status=$status err=$err"
 
 printf 'a\n' >"$NET_STATE_DIR/band_pin"
 : >"$NET_STATE_DIR/nmcli.log"
-TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_NM_CONFIG="$iwd_cfg" band_cli auto
+TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=denied TEST_NM_CONFIG="$iwd_cfg" band_cli auto
 [[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "iwd backend still allows band auto to clear a stale pin"
 
-# Per-device [device-*] precedence in NetworkManager --print-config
-per_dev_wpa=$'[device]\nwifi.backend=iwd\n\n[device-usb]\nmatch-device=interface-name:wlan0\nwifi.backend=wpa_supplicant'
-TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_wpa" band_cli 5
-[[ $(<"$NET_STATE_DIR/band_pin") == "a" ]] || fail "per-device wpa_supplicant override allows band pinning"
-TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_wpa" band_cli auto
+# A running iwd owns the other adapter; the driver override uses wpa_supplicant here.
+per_dev_wpa=$'[device]\nwifi.backend=iwd\n\n[device-usb]\nmatch-device=driver:mt7921e\nwifi.backend=wpa_supplicant'
+TEST_IW_SSID=Quattro TEST_IWD_BACKEND=other TEST_NM_CONFIG="$per_dev_wpa" band_cli 5 ||
+  fail "wpa_supplicant can pin when iwd connects only on another interface"
+[[ $(<"$NET_STATE_DIR/band_pin") == "a" ]] || fail "wpa_supplicant saves the pin"
+TEST_IW_SSID=Quattro band_cli auto
 
-per_dev_iwd=$'[device]\n# wifi.backend=wpa_supplicant\n\n[device-mac]\nmatch-device=interface-name:wl*\nwifi.backend=IWD'
+: >"$NET_STATE_DIR/nmcli.log"
 status=0
-err=$(TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_iwd" band_cli 5 2>&1) || status=$?
-(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
-  fail "per-device iwd glob match refuses band pinning" "status=$status err=$err"
-
-per_dev_stop=$'[device]\nwifi.backend=iwd\n\n[device-stop]\nmatch-device=interface-name:wlan0\nstop-match=yes'
-TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_stop" band_cli 5
-[[ $(<"$NET_STATE_DIR/band_pin") == "a" ]] || fail "stop-match prevents falling back to global [device] iwd"
-TEST_IW_SSID=Quattro TEST_NM_CONFIG="$per_dev_stop" band_cli auto
-pass "network band pinning preserves wpa_supplicant, refuses iwd pinning, and still clears stale pins"
+err=$(TEST_IW_SSID=Quattro TEST_IWD_BACKEND=denied band_cli 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"could not determine the active Wi-Fi backend"* ]] ||
+  fail "unreadable iwd D-Bus state refuses to guess the backend" "status=$status err=$err"
+grep -q -E "connection (modify|up)" "$NET_STATE_DIR/nmcli.log" &&
+  fail "an unknown backend leaves the profile and connection alone"
+pass "band pinning uses live iwd state and preserves Auto"
 
 out=$(wifi_cli toggle --json)
 python3 - "$out" <<'PY'
