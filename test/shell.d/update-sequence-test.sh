@@ -49,7 +49,7 @@ for step in "${steps[@]}"; do
 #!/bin/bash
 step=${0##*/}
 # The pending check is a step of its own, so the order around the restart shows.
-if [[ $step == "omarchy-migrate" && ${1:-} == "--pending" ]]; then
+if [[ ( $step == "omarchy-migrate" || $step == "omarchy-update-aur-pkgs" ) && ${1:-} == "--pending" ]]; then
   step+=":--pending"
 fi
 printf '%s unattended=%s\n' "$step" "${OMARCHY_UPDATE_UNATTENDED:-}" >>"$STEP_LOG"
@@ -63,7 +63,7 @@ fi
 if [[ ${0##*/} == "omarchy-update-analyze-logs" ]]; then
   printf '%s\n' "$*" >"$STEP_LOG.analyze-args"
 fi
-[[ ${FAILING_STEP:-} != "${0##*/}" ]] || exit 1
+[[ ${FAILING_STEP:-} != "$step" ]] || exit 1
 STUB
   chmod +x "$stub_bin/$step"
 done
@@ -109,6 +109,7 @@ expected_steps() {
     omarchy-update-restart \
     omarchy-hook \
     omarchy-update-mise \
+    omarchy-update-aur-pkgs:--pending \
     omarchy-update-aur-pkgs \
     omarchy-restart-browser \
     omarchy-update-boot \

@@ -662,6 +662,9 @@
   "speedtest.runAgain": "Run Again",
   "speedtest.upload": "UPLOAD",
   "tailscale.account": "Account",
+  "tailscale.addAccount": "Add account",
+  "tailscale.addAccountFailed": "Could not add Tailscale account",
+  "tailscale.addingAccount": "Adding Tailscale account…",
   "tailscale.authorizationFailed": "Tailscale authorization failed",
   "tailscale.authorizeDevice": "Authorize this device",
   "tailscale.authorizeHelp": "Allow this user to operate this Tailscale profile",
@@ -747,6 +750,7 @@
   "voice.idle": "Idle",
   "voice.listening": "Listening",
   "voice.speaking": "Speaking",
+  "voice.confirmDirectory": "In %1",
   "voice.tasks": {
     "one": "%1 task",
     "other": "%1 tasks"
