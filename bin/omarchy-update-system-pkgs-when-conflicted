@@ -81,6 +81,43 @@ if grep -q 'unresolvable package conflicts detected' "$errors"; then
   exit 0
 fi
 
+# A dependency the upgrade breaks because what now provides it is a package
+# nothing has installed yet. Arch splits the old version out when a new major
+# takes over the unversioned name: dotnet-runtime 11 left .NET 10 to
+# dotnet-runtime-10.0, which Pinta depends on. pacman upgrades the installed
+# package away from what it provided instead of pulling in the split package,
+# so the retry names it. Only a dependency that is itself a package in the sync
+# databases qualifies; a library version a held package pins
+# (libaquamarine.so=13) is nothing to add, and stays for a human.
+#
+# pacman puts the lines naming what broke on stdout, which the upgrade leaves
+# on the terminal, so ask the resolver again for them. No -y: the databases the
+# upgrade just synced are current.
+if grep -q 'could not satisfy dependencies' "$errors"; then
+  mapfile -t split_out < <(
+    LC_ALL=C pacman -Sup 2>/dev/null |
+      grep -oP "^:: installing .+ breaks dependency '\K[^']+(?=' required by )" | sort -u |
+      while IFS= read -r dependency; do
+        # -Q would match a package that merely provides the name.
+        if ! pacman -Qq | grep -qxF -- "$dependency" && pacman -Slq | grep -qxF -- "$dependency"; then
+          echo "$dependency"
+        fi
+      done
+  )
+  ((${#split_out[@]})) || exit 1
+
+  echo -e "\e[33m\nAdding packages the upgrade needs that were split out of others:\e[0m"
+  printf '  %s\n' "${split_out[@]}"
+  echo
+
+  OMARCHY_UPDATE_RETRY=1 OMARCHY_UPDATE_ADD="${split_out[*]}" omarchy-update-system-pkgs || exit 1
+
+  # Not --asdeps on the upgrade itself: that marks every package it touches as
+  # a dependency, and the orphan cleanup would then remove explicit installs.
+  sudo pacman -D --asdeps "${split_out[@]}" >/dev/null
+  exit 0
+fi
+
 # Paths one of these packages installs that pacman doesn't own. Moving them out
 # of the way is what lets the upgrade through, and works on a leftover directory
 # as well as a file.

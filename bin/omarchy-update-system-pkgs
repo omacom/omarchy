@@ -15,6 +15,12 @@ fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.systemPackages)\e[0m"
 
+# Packages the conflict handler found the upgrade has to pull in to go through.
+added=()
+if [[ ${OMARCHY_UPDATE_CONFLICT:-} == 1 && -n ${OMARCHY_UPDATE_ADD:-} ]]; then
+  read -r -a added <<<"$OMARCHY_UPDATE_ADD"
+fi
+
 errors=$(mktemp)
 trap 'rm -f "$errors"' EXIT
 
@@ -24,7 +30,7 @@ trap 'rm -f "$errors"' EXIT
 # Progress bars stay on stdout. Errors are on stderr, kept for the conflict
 # handler below; LC_ALL=C is what keeps them parseable in any locale.
 if LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
-  --overwrite '/usr/share/omarchy/*' 2>"$errors"; then
+  --overwrite '/usr/share/omarchy/*' "${added[@]}" 2>"$errors"; then
   cat "$errors" >&2
   exit 0
 fi

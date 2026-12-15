@@ -29,8 +29,24 @@ STUB
 # records its arguments and which of its streams reached a terminal: pacman puts
 # its questions on stderr once it is not running --noconfirm, so a retry meant
 # for a person has to keep that stream.
+#
+# Queries answer from a fixed system: dotnet-runtime 10 and Pinta installed,
+# dotnet-runtime-10.0 only in the sync databases. A dry run repeats what broke
+# the way pacman does, on stdout.
 cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
+case $1 in
+  -Sup)
+    [[ ! -f $BROKEN_DEPENDENCY ]] ||
+      printf ":: installing dotnet-runtime (11.0.1-1) breaks dependency '%s' required by pinta\n" "$(cat "$BROKEN_DEPENDENCY")"
+    echo "error: failed to prepare transaction (could not satisfy dependencies)" >&2
+    exit 1
+    ;;
+  -Qq) printf '%s\n' dotnet-runtime pinta && exit 0 ;;
+  -Slq) printf '%s\n' dotnet-runtime dotnet-runtime-10.0 pinta && exit 0 ;;
+  -D) printf 'mark %s\n' "$*" >>"$PACMAN_CALLS" && exit 0 ;;
+esac
+
 attempt=$(($(cat "$PACMAN_ATTEMPTS") + 1))
 echo "$attempt" >"$PACMAN_ATTEMPTS"
 {
@@ -56,6 +72,7 @@ chmod +x "$stub_bin/sudo" "$stub_bin/systemd-run" "$stub_bin/pacman"
 write_conflict_report() {
   echo 0 >"$test_tmp/attempts"
   : >"$test_tmp/calls"
+  rm -f "$test_tmp/broken-dependency"
   {
     printf '\e[1;31merror: \e[0munresolvable package conflicts detected\n'
     printf '\e[1;31merror: \e[0mfailed to prepare transaction (conflicting dependencies)\n'
@@ -68,6 +85,7 @@ update_env() {
     "PACMAN_ATTEMPTS=$test_tmp/attempts" \
     "PACMAN_CALLS=$test_tmp/calls" \
     "CONFLICT_REPORT=$test_tmp/report" \
+    "BROKEN_DEPENDENCY=$test_tmp/broken-dependency" \
     "OWNED_PATHS=" \
     "OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-}" \
     "OMARCHY_UPDATE_INTERACTIVE=${OMARCHY_UPDATE_INTERACTIVE:-}" \
@@ -161,3 +179,34 @@ fi
 [[ $(call_line 1 args) == *"--noconfirm"* ]] ||
   fail "a caller can ask for an interactive upgrade directly"
 pass "only the conflict handler can hand the upgrade to a person"
+
+# A dependency pacman breaks rather than conflicts on: the verdict on stderr,
+# the dependency it names in $1 on stdout, which only a dry run gets back.
+write_dependency_report() {
+  echo 0 >"$test_tmp/attempts"
+  : >"$test_tmp/calls"
+  echo "$1" >"$test_tmp/broken-dependency"
+  printf '\e[1;31merror: \e[0mfailed to prepare transaction (could not satisfy dependencies)\n' >"$test_tmp/report"
+}
+
+write_dependency_report dotnet-runtime-10.0
+run_headless || fail "a dependency split out into its own package still stops the update"
+(($(cat "$test_tmp/attempts") == 2)) ||
+  fail "a dependency split out into its own package is not retried"
+[[ " $(call_line 2 args) " == *" -Syu "*" dotnet-runtime-10.0 "* ]] ||
+  fail "the retry does not pull in the split-out package"
+[[ $(call_line 2 args) != *"--asdeps"* ]] ||
+  fail "the retry marks every upgraded package as a dependency"
+grep -qx 'mark -D --asdeps dotnet-runtime-10.0' "$test_tmp/calls" ||
+  fail "the split-out package is left as an explicit install"
+pass "an upgrade pulls in a package a dependency was split out into"
+
+# A held package pinning a library version breaks the same way, and adding a
+# package cannot help it.
+write_dependency_report 'libaquamarine.so=13-64'
+if run_headless; then
+  fail "a dependency no package can satisfy passes for a completed update"
+fi
+(($(cat "$test_tmp/attempts") == 1)) ||
+  fail "a dependency no package can satisfy is retried"
+pass "a broken dependency that is not a package is left for a human"
