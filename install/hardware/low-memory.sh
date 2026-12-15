@@ -1,7 +1,8 @@
-# On <=8 GiB machines, the default 16+ GiB local-AI profile (half-RAM lzo-rle
-# zram + vm.swappiness=1) leaves only ~3.9 GiB of swap before systemd-oomd's
-# 90% swap limit trips and evicts hot executable page cache to disk before
-# compressing cold browser tabs.
+# On <=16 GiB machines, the default local-AI profile (half-RAM lzo-rle zram +
+# vm.swappiness=1) runs out of swap well before RAM-backed compression would:
+# at 8 GiB it leaves ~3.9 GiB before systemd-oomd's 90% swap limit trips and
+# evicts hot executable page cache to disk, and at 12-16 GiB a browser-heavy
+# desktop holds a fifth fewer tabs before they are OOM-killed.
 #
 # Size zram to full RAM with zstd (~3:1 on desktop/browser pages) without a
 # zram-resident-limit (hitting mem_limit returns -ENOMEM on an already-assigned
@@ -12,9 +13,11 @@ meminfo=${OMARCHY_MEMINFO:-/proc/meminfo}
 sysctl_dir=${OMARCHY_SYSCTL_DIR:-/etc/sysctl.d}
 zram_dir=${OMARCHY_ZRAM_DIR:-/etc/systemd/zram-generator.conf.d}
 systemd_dir=${OMARCHY_SYSTEMD_DIR:-/etc/systemd}
-# 9 GiB catches 8 GiB machines (whose MemTotal reads ~7.3-7.9 GiB) while
-# leaving 12 GiB and larger machines on the default profile.
+# 9 GiB catches 8 GiB machines (whose MemTotal reads ~7.3-7.9 GiB), whose
+# desktop memory floors are scaled down; 17 GiB catches 16 GiB machines, which
+# get the compressed-swap profile; 32 GiB and up keep the default.
 low_memory_kib=9437184
+zram_profile_kib=17825792
 
 write_atomic() {
   local dest=$1 tmp
@@ -32,23 +35,6 @@ if [[ ! $total_kib =~ ^[0-9]+$ ]] || (( total_kib == 0 )); then
 fi
 
 if (( total_kib <= low_memory_kib )); then
-  mkdir -p "$zram_dir" "$sysctl_dir"
-
-  # Named to sort after 90-omarchy.conf and 99-omarchy-sysctl.conf.
-  write_atomic "$zram_dir/95-omarchy-low-memory.conf" <<'CONF'
-# <=8 GiB machines: full-RAM zstd zram; see install/hardware/low-memory.sh.
-[zram0]
-zram-size = ram
-compression-algorithm = zstd
-CONF
-
-  write_atomic "$sysctl_dir/zz-omarchy-low-memory.conf" <<'CONF'
-# <=8 GiB machines: compress cold app.slice pages to RAM-backed zram instead of
-# evicting executable page cache to disk (session.slice has MemorySwapMax=0);
-# see install/hardware/low-memory.sh.
-vm.swappiness=100
-CONF
-
   # The desktop's MemoryMin=1G floors are sized for 8 GiB. On less, 1G shields most
   # or all of RAM from reclaim and the kernel OOM-kills the session itself, so the
   # floors become an eighth of RAM, which is the same 1G at 8 GiB.
@@ -62,24 +48,28 @@ CONF
     printf '# <=8 GiB machines: see install/hardware/low-memory.sh.\n[%s]\nMemoryMin=12.5%%\n' "$section" |
       write_atomic "$dir/zz-omarchy-low-memory.conf"
   done
-
-  # An image's first boot runs this after systemd-sysctl and zram-generator
-  # have already run, and its migration is already marked done, so apply now.
-  if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
-    sysctl -q -p "$sysctl_dir/zz-omarchy-low-memory.conf" ||
-      echo "Warning: could not apply low-memory sysctl override" >&2
-    if systemctl daemon-reload; then
-      zram_used=$(awk '$1 == "/dev/zram0" { print $4; exit }' /proc/swaps 2>/dev/null)
-      if [[ ${zram_used:-0} == "0" ]]; then
-        systemctl restart dev-zram0.swap ||
-          echo "Warning: could not restart dev-zram0.swap; new zram sizing applies on next boot" >&2
-      fi
-    else
-      echo "Warning: systemctl daemon-reload failed; new zram sizing applies on next boot" >&2
-    fi
-  fi
 else
-  rm -f "$zram_dir/95-omarchy-low-memory.conf" "$sysctl_dir/zz-omarchy-low-memory.conf" \
-    "$systemd_dir"/system/{user.slice,user-.slice,user@.service}.d/zz-omarchy-low-memory.conf \
+  rm -f "$systemd_dir"/system/{user.slice,user-.slice,user@.service}.d/zz-omarchy-low-memory.conf \
     "$systemd_dir/user/session.slice.d/zz-omarchy-low-memory.conf"
+fi
+
+if (( total_kib <= zram_profile_kib )); then
+  mkdir -p "$zram_dir" "$sysctl_dir"
+
+  # Named to sort after 90-omarchy.conf and 99-omarchy-sysctl.conf.
+  write_atomic "$zram_dir/95-omarchy-low-memory.conf" <<'CONF'
+# <=16 GiB machines: full-RAM zstd zram; see install/hardware/low-memory.sh.
+[zram0]
+zram-size = ram
+compression-algorithm = zstd
+CONF
+
+  write_atomic "$sysctl_dir/zz-omarchy-low-memory.conf" <<'CONF'
+# <=16 GiB machines: compress cold app.slice pages to RAM-backed zram instead of
+# evicting executable page cache to disk (session.slice has MemorySwapMax=0);
+# see install/hardware/low-memory.sh.
+vm.swappiness=100
+CONF
+else
+  rm -f "$zram_dir/95-omarchy-low-memory.conf" "$sysctl_dir/zz-omarchy-low-memory.conf"
 fi
