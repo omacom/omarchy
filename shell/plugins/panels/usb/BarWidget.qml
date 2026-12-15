@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Commons as Commons
 import qs.Commons
 import qs.Ui
+import "state" as StateDir
 
 // Removable USB drives in the bar: a popup lists them, each with safe
 // ejection and a disk-image writer.
@@ -25,6 +26,7 @@ BarWidget {
   // replacement drive handed the same name is never written by surprise.
   property string writeTargetSize: ""
   property string writeTargetModel: ""
+  property string writeTargetSerial: ""
   property string statusText: ""
 
   // The widget only takes bar space when it has something to show: a
@@ -64,7 +66,7 @@ BarWidget {
   Process {
     id: listProcess
     running: false
-    command: ["lsblk", "--json", "-o", "NAME,TYPE,RM,SIZE,TRAN,VENDOR,MODEL,MOUNTPOINTS"]
+    command: ["lsblk", "--json", "-o", "NAME,TYPE,RM,SIZE,TRAN,VENDOR,MODEL,SERIAL,MOUNTPOINTS"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyListing(text)
@@ -82,6 +84,8 @@ BarWidget {
         if (!d.rm && d.tran !== "usb") continue
         var mounts = 0
         var parts = d.children || []
+        var ownMounts = d.mountpoints || []
+        for (var jm = 0; jm < ownMounts.length; jm++) if (ownMounts[jm]) mounts++
         for (var j = 0; j < parts.length; j++) {
           var mps = parts[j].mountpoints || []
           for (var k = 0; k < mps.length; k++) if (mps[k]) mounts++
@@ -94,6 +98,7 @@ BarWidget {
           device: "/dev/" + d.name,
           size: d.size || "?",
           model: String(d.model || d.vendor || Commons.I18n.t("usb.unknownDrive")).trim(),
+          serial: String(d.serial || ""),
           mounts: mounts,
           parts: partPaths
         })
@@ -108,7 +113,7 @@ BarWidget {
     // name) disarms the write: never write a drive the user did not pick.
     if (root.writeTarget !== "") {
       var stillThere = found.some(function(d) {
-        return d.device === root.writeTarget && d.size === root.writeTargetSize
+        return d.device === root.writeTarget && d.size === root.writeTargetSize && (root.writeTargetSerial === "" || d.serial === root.writeTargetSerial)
       })
       if (!stillThere) {
         root.writeTarget = ""
@@ -128,10 +133,13 @@ BarWidget {
   }
 
   function ejectDrive(drive) {
-    if (root.writingTo !== "") return
+    // A whole-disk filesystem has no partitions, so unmount the disk itself
+    // first; otherwise power-off refuses the mounted drive.
+    if (StateDir.UsbWriteState.busy) return
+    var targets = [drive.device].concat(drive.parts || [])
     var args = ["sh", "-c",
       "for p in \"$@\"; do udisksctl unmount -b \"$p\" 2>/dev/null; done; " +
-      "udisksctl power-off -b \"$0\"", drive.device].concat(drive.parts || [])
+      "udisksctl power-off -b \"$0\"", drive.device].concat(targets)
     ejectProcess.command = args
     ejectProcess.running = true
   }
@@ -159,32 +167,37 @@ BarWidget {
     root.writeTarget = drive.device
     root.writeTargetSize = drive.size
     root.writeTargetModel = drive.model
+    root.writeTargetSerial = drive.serial || ""
   }
 
   function startWrite(imagePath, device) {
-    if (root.writingTo !== "") return
+    if (StateDir.UsbWriteState.busy) return
     // Re-check the identity the target was armed with: the drive must still
     // be the same one before anything is written to it.
     var picked = null
     for (var i = 0; i < root.drives.length; i++) {
       if (root.drives[i].device === device) { picked = root.drives[i]; break }
     }
-    if (!picked || picked.size !== root.writeTargetSize || picked.model !== root.writeTargetModel) {
+    if (!picked || picked.size !== root.writeTargetSize || picked.model !== root.writeTargetModel || (root.writeTargetSerial !== "" && picked.serial !== root.writeTargetSerial)) {
       root.statusText = Commons.I18n.t("usb.targetGone")
       root.writeTarget = ""
       return
     }
     root.writeTarget = device
     root.writingTo = device
+    StateDir.UsbWriteState.busy = true
+    StateDir.UsbWriteState.device = device
     root.statusText = Commons.I18n.t("usb.writing")
     root.bar.run("omarchy-notification-send '" + Commons.I18n.t("usb.title") + "' '" + Commons.I18n.t("usb.writing") + "'")
-    writeProcess.command = ["pkexec", root.helperPath, imagePath, device]
+    writeProcess.command = root.writeTargetSerial !== "" ? ["pkexec", root.helperPath, imagePath, device, root.writeTargetSerial] : ["pkexec", root.helperPath, imagePath, device]
     writeProcess.running = true
   }
 
   function finishWrite(stdoutText) {
     var ok = String(stdoutText || "").indexOf("OK") === 0
     root.writingTo = ""
+    StateDir.UsbWriteState.busy = false
+    StateDir.UsbWriteState.device = ""
     if (ok) {
       root.statusText = Commons.I18n.t("usb.writeDone")
       root.bar.run("omarchy-notification-send '" + Commons.I18n.t("usb.title") + "' '" + Commons.I18n.t("usb.writeDone") + "'")
@@ -269,17 +282,14 @@ BarWidget {
 
             Button {
               text: Commons.I18n.t("usb.eject")
-              enabled: root.writingTo === ""
+              enabled: !StateDir.UsbWriteState.busy
               onClicked: root.ejectDrive(drive)
             }
 
             Button {
               text: Commons.I18n.t("usb.writeImage")
-              enabled: root.writingTo === ""
-              onClicked: {
-                root.armWrite(drive)
-                writePanel.visible = true
-              }
+              enabled: !StateDir.UsbWriteState.busy
+              onClicked: root.armWrite(drive)
             }
           }
         }
@@ -356,8 +366,8 @@ BarWidget {
           Button {
             text: Commons.I18n.t("usb.no")
             onClicked: {
-              writePanel.visible = false
               root.writeTarget = ""
+              root.writeTargetSerial = ""
               root.statusText = ""
             }
           }

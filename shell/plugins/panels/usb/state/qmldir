@@ -1,0 +1,3 @@
+module qs.plugins.panels.usb.state
+
+singleton UsbWriteState 1.0 UsbWriteState.qml
