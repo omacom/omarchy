@@ -7,6 +7,7 @@ Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one th
 import argparse
 import json
 import sys
+import time
 
 from .errors import ComputerError, Usage
 
@@ -210,14 +211,31 @@ def _act(verb: str, a):
   if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
     a11y.focus_for_keys(window, typing=bool(text))
-  typing = text or any(len(key) == 1 and not set(mods) - {"Shift"} for mods, key in parsed)
-  if typing and acted_on is not None and (secret := a11y.focused_secret(acted_on)):
-    raise ComputerError(f'"{secret}" holds focus and takes a password or other secret: ask the person to type it themselves')
-  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
-    result = keyboard.send_to(window, combos, text)
-  else:
-    result = keyboard.send(combos, text, window)
-  return {**result, "_acted_on": acted_on}
+
+  def send(combos, text):
+    if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+      return keyboard.send_to(window, combos, text)
+    return keyboard.send(combos, text, window)
+
+  def no_secret():
+    if acted_on is not None and (secret := a11y.focused_secret(acted_on)):
+      raise ComputerError(f'"{secret}" holds focus and takes a password or other secret: ask the person to type it themselves')
+
+  if text:
+    no_secret()
+    return {**send([], text), "_acted_on": acted_on}
+  typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
+            for mods, key in parsed]
+  if not any(typing):
+    return {**send(combos, None), "_acted_on": acted_on}
+  # One at a time, looking before each that types: a Tab before it can move focus into a secret field.
+  for i, (combo, types) in enumerate(zip(combos, typing)):
+    if types:
+      if i:
+        time.sleep(0.15)  # for the app to report where the keys before moved focus
+      no_secret()
+    send([combo], None)
+  return {"keys": combos, "_acted_on": acted_on}
 
 
 def main(argv: list) -> int:

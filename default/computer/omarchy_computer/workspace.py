@@ -135,8 +135,8 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
   # Every process the launch starts inherits the tag, so the agent.lua window rule sends a window from a program
-  # it hands over to (libreoffice to soffice.bin) to the agent's workspace too; a copy the person runs lacks it.
-  tagged = ["env", "OMARCHY_AGENT_LAUNCH=1", *argv] if hidden else argv
+  # it hands over to (libreoffice to soffice.bin) to the agent's workspace too, for the minute the tag's time allows.
+  tagged = ["env", f"OMARCHY_AGENT_LAUNCH={int(time.time())}", *argv] if hidden else argv
   legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(tagged)}" if hidden else command
   hypr.dispatch(exec_lua(tagged, hidden), "exec", legacy)
   deadline = time.monotonic() + timeout

@@ -29,6 +29,15 @@ KEYS = {
   "menu": "Menu", "print": "Print",
 }
 
+# Keys that type nothing.
+SILENT = {"Return", "Escape", "Tab", "BackSpace", "Delete", "Insert", "Home", "End", "Prior", "Next", "Up", "Down",
+          "Left", "Right", "Menu", "Print"}
+
+
+def function_key(name: str) -> bool:
+  return name[:1] == "F" and name[1:].isdigit()
+
+
 CONTROL_CHARS = {"\n": 0xFF0D, "\r": 0xFF0D, "\t": 0xFF09}  # Return, Tab
 # Keys no layout gives a symbol (KEY_UNKNOWN and rarities), so pressing one reaches no app as a key.
 BLANK_KEYS = (240, 222, 214, 211)

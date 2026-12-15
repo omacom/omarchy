@@ -368,6 +368,10 @@ field.keeps = 1000
 real_send_to_, _kb.send_to = _kb.send_to, lambda *a, ready=None, **k: (ready and ready(), (_ for _ in ()).throw(AssertionError("Enter must not go to an unfocused field")))
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note"] and "entered" not in done, done
+# A Return refused before it goes out, as for an XWayland window, leaves the fill standing too.
+_kb.send_to = lambda *a, **k: (_ for _ in ()).throw(ComputerError("its keys would reach theirs"))
+done = a11y.press("Note", "fake", text="hello", enter=True)
+assert done["filled"]["value"] == "hello" and "would reach theirs" in done.get("note", ""), done
 # Focus is read again right before Return: a field that was focused when the fill was read back, but lost
 # focus just after, gets no Return.
 class FocusTree(Tree):
@@ -636,6 +640,28 @@ for verb, args in (("type", ["1234"]), ("key", ["1"])):
 sent.clear()
 cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
+sent.clear()
+try:
+  cli.run("key", ["space", "--window", "omawrite", "--no-changes"])
+  raise AssertionError("a space into a focused secret field should be refused")
+except ComputerError as e:
+  assert "secret" in str(e) and sent == [], (str(e), sent)
+# A key that moves focus into a secret field stops the typing after it.
+pin.focused = False
+real_sleep_k, cli.time.sleep = cli.time.sleep, lambda s: None
+real_send_to_k = keyboard.send_to
+def tab_into_pin(w, c, t=None, **k):
+  sent.append((w["address"], c, t))
+  pin.focused = pin.focused or c == ["Tab"]
+  return {"keys": c}
+keyboard.send_to = tab_into_pin
+sent.clear()
+try:
+  cli.run("key", ["Tab", "1", "--window", "omawrite", "--no-changes"])
+  raise AssertionError("typing after a Tab into a secret field should be refused")
+except ComputerError as e:
+  assert "secret" in str(e) and sent == [("0xagent", ["Tab"], None)], (str(e), sent)
+keyboard.send_to, cli.time.sleep = real_send_to_k, real_sleep_k
 pin.focused = False
 assert cli.run("type", ["hi", "--window", "omawrite", "--no-changes"])[0] == {"keys": []}
 for combo in ("ctrl+v", "ctrl+shift+V", "shift+Insert"):
@@ -753,7 +779,8 @@ dispatched.clear()
 seen_windows = iter([[], [], [win("0xwriter", workspace="special:agent")]])
 hypr.windows = lambda: next(seen_windows, [win("0xwriter", workspace="special:agent")])
 workspace.launch(["libreoffice", "--writer"], True, timeout=5)
-assert "env OMARCHY_AGENT_LAUNCH=1 libreoffice --writer" in dispatched[0][0], dispatched
+import re
+assert re.search(r"env OMARCHY_AGENT_LAUNCH=\d+ libreoffice --writer", dispatched[0][0]), dispatched
 
 # A hidden launch of a program already running is refused; an app already on the agent's workspace says so,
 # and a second hidden Chromium on the agent's workspace is refused rather than timing out.

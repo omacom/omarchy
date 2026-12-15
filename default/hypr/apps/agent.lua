@@ -8,6 +8,7 @@ o.window({ workspace = "special:agent" }, { render_unfocused = true })
 
 -- A program an agent's launch hands over to, as libreoffice does to soffice.bin, opens its window past the
 -- launch's workspace rule, but inherits the launch's OMARCHY_AGENT_LAUNCH: it goes to the agent's workspace too.
+-- Only in the launch's first minute, since the person may later open a file in that same running program.
 hl.on("window.open", function(window)
   if window.workspace and window.workspace.name == "special:agent" then
     return
@@ -18,7 +19,8 @@ hl.on("window.open", function(window)
   end
   local env = "\0" .. (file:read("*a") or "")
   file:close()
-  if env:find("%zOMARCHY_AGENT_LAUNCH=") then
+  local launched = tonumber(env:match("%zOMARCHY_AGENT_LAUNCH=(%d+)%z"))
+  if launched and os.time() - launched <= 60 then
     hl.dispatch(hl.dsp.window.move({ workspace = "special:agent", follow = false, window = window }))
   end
 end)

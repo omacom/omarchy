@@ -741,7 +741,7 @@ def _run(verb: str, a, url: str | None):
       raise NotFound("No dialog is open on the page")
     params = {"accept": a.answer == "accept"}
     if a.text is not None:
-      if SECRET.search(dialog.get("message") or ""):
+      if a.answer == "accept" and dialog.get("type") == "prompt" and SECRET.search(dialog.get("message") or ""):
         raise ComputerError(f"The page's prompt asks for a password or other secret, which is never typed in: {_q(dialog['message'])}. "
                             "Dismiss it, or ask the person to answer it")
       params["promptText"] = a.text
