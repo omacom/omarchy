@@ -28,13 +28,19 @@ read -r kind sensor < <(find_sensors "$test_tmp/iio")
 [[ $sensor == $test_tmp/iio/iio:device1 && $kind == "apple" ]] ||
   fail "Apple ambient sensor is preferred when several sensors exist"
 [[ $(read_lux "$sensor") == "21" ]] || fail "raw sensor values use their IIO offset and scale"
-[[ $(curve_brightness 200) == "30" ]] || fail "brightness curve keeps its calibrated midpoint"
-[[ $(curve_brightness 0.1) == "1" ]] || fail "dark readings clamp the curve floor before computing an offset"
-[[ $(target_with_offset "$(curve_brightness 3276800)" -46) == "89" ]] ||
+needs_adjustment 100 99 || fail "a settled display can reach full brightness from 99%"
+needs_adjustment 100 100 && fail "full brightness does not trigger redundant writes"
+needs_adjustment 99 100 && fail "one point of downward jitter leaves full brightness alone"
+needs_adjustment 99 98 && fail "one point below the ceiling still counts as noise"
+[[ $(smooth_and_curve 13) == "13 5" ]] || fail "a dim room leaves room to dim further"
+[[ $(target_with_offset 5 -5) == "1" ]] || fail "a manual zero cannot make automatic dimming black out the screen"
+[[ $(smooth_and_curve 0.1) == "0.1 1" ]] || fail "dark readings clamp the curve floor before computing an offset"
+read -r _ bright_target < <(smooth_and_curve 3276800)
+[[ $(target_with_offset "$bright_target" -46) == "89" ]] ||
   fail "a manual baseline does not cap bright-light headroom"
-[[ $(smooth_lux 100 1600) == "200" ]] || fail "ambient readings are smoothed in log space"
-[[ $(smooth_lux 1600 100) == "800" ]] || fail "dimming smooths at the same rate as brightening"
-[[ $(smooth_lux 200.005 200) == "200" ]] || fail "smoothing settles on a steady reading"
+[[ $(smooth_and_curve 100 1600) == "200 30" ]] || fail "ambient readings are smoothed in log space"
+[[ $(smooth_and_curve 1600 100) == "800 45" ]] || fail "dimming smooths at the same rate as brightening"
+[[ $(smooth_and_curve 200.005 200) == "200 30" ]] || fail "smoothing settles on a steady reading"
 [[ $(step_toward 45 35) == "36" ]] || fail "brightness changes step smoothly by one percent"
 reading_changed 172800 172900 && fail "sensor jitter under 1% is no change"
 reading_changed 172800 175000 || fail "a light change over 1% is a change"

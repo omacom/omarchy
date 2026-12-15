@@ -3,9 +3,10 @@
 # omarchy:summary=Control automatic display brightness from an ambient light sensor.
 # omarchy:args=<on|off|toggle|status>
 
-curve_center_percent=30
+curve_center_percent=15
+curve_center_lux=50
+curve_dim_percent_per_octave=5
 curve_percent_per_octave=7.5
-curve_center_lux=200
 smoothing_new_weight=0.25
 change_threshold=2
 max_step=1
@@ -176,48 +177,17 @@ brightest_lux() {
   max_lux "${values[@]}"
 }
 
-curve_brightness() {
-  awk \
-    -v lux="$1" \
-    -v center_percent="$curve_center_percent" \
-    -v percent_per_octave="$curve_percent_per_octave" \
-    -v center_lux="$curve_center_lux" '
-      BEGIN {
-        if (lux !~ /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?$/) exit 1
-        if (lux < 0.1) lux = 0.1
-        target = int(center_percent + percent_per_octave * log(lux / center_lux) / log(2) + 0.5)
-        if (target < 1) target = 1
-        print target
-      }
-    '
-}
-
-smooth_lux() {
-  awk -v old="$1" -v new="$2" -v new_weight="$smoothing_new_weight" '
-    BEGIN {
-      old_lux = (old + 0 < 0.1) ? 0.1 : old + 0
-      new_lux = (new + 0 < 0.1) ? 0.1 : new + 0
-      smoothed = exp(log(old_lux) * (1 - new_weight) + log(new_lux) * new_weight)
-      tolerance = new_lux * 0.005
-      if (tolerance < 0.01) tolerance = 0.01
-      if (smoothed - new_lux <= tolerance && new_lux - smoothed <= tolerance) {
-        print new
-        exit
-      }
-      printf "%.10g\n", smoothed
-    }
-  '
-}
-
 smooth_and_curve() {
   awk \
     -v old="$1" \
-    -v new="$2" \
+    -v new="${2:-$1}" \
     -v new_weight="$smoothing_new_weight" \
     -v center_percent="$curve_center_percent" \
+    -v dim_percent_per_octave="$curve_dim_percent_per_octave" \
     -v percent_per_octave="$curve_percent_per_octave" \
     -v center_lux="$curve_center_lux" '
       BEGIN {
+        if (new !~ /^[-+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][-+]?[0-9]+)?$/) exit 1
         old_lux = (old + 0 < 0.1) ? 0.1 : old + 0
         new_lux = (new + 0 < 0.1) ? 0.1 : new + 0
         smoothed = exp(log(old_lux) * (1 - new_weight) + log(new_lux) * new_weight)
@@ -230,7 +200,8 @@ smooth_and_curve() {
           out_lux = sprintf("%.10g", smoothed)
           curve_lux = smoothed < 0.1 ? 0.1 : smoothed
         }
-        target = int(center_percent + percent_per_octave * log(curve_lux / center_lux) / log(2) + 0.5)
+        slope = curve_lux < center_lux ? dim_percent_per_octave : percent_per_octave
+        target = int(center_percent + slope * log(curve_lux / center_lux) / log(2) + 0.5)
         if (target < 1) target = 1
         printf "%s %d\n", out_lux, target
       }
@@ -269,7 +240,7 @@ needs_adjustment() {
   local difference=$(( $1 - $2 ))
 
   (( difference < 0 )) && difference=$(( -difference ))
-  (( difference >= change_threshold ))
+  (( difference >= change_threshold || ($1 == 100 && $2 == 99) ))
 }
 
 step_toward() {
@@ -443,8 +414,7 @@ control_session() {
     return 1
   }
   anchor_lux="$lux"
-  smoothed_lux="$lux"
-  base_target="$(curve_brightness "$smoothed_lux")" || return 1
+  read -r smoothed_lux base_target < <(smooth_and_curve "$lux") || return 1
   current="$(read_brightness "$monitor")" || {
     log_state "unable to read brightness for $monitor"
     return 1
@@ -558,8 +528,7 @@ control_session() {
         return 1
       }
       if (( current != last_auto )); then
-        smoothed_lux="$anchor_lux"
-        base_target="$(curve_brightness "$anchor_lux")" || return 1
+        read -r smoothed_lux base_target < <(smooth_and_curve "$anchor_lux") || return 1
         offset=$(( current - base_target ))
         last_auto="$current"
         target="$current"
