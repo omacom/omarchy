@@ -2,7 +2,8 @@
 // lists them, and finds, aims at and fills them for `omarchy agent browser`. Numbers live on the elements, so a
 // control keeps its number for as long as the page keeps it, and a new one gets the next.
 (() => {
-  if (window.__omarchy) return
+  // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
+  if (window.__omarchy) return window.__omarchy.after(window.__omarchyBase || 0)
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
     "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
@@ -163,6 +164,7 @@
     page: () => ({ title: document.title, url: location.href }),
 
     top: () => state.top,
+    after: n => { state.top = Math.max(state.top, n) },
 
     // The controls in view, or with all, find or role, the whole page's that match.
     // shown: false for a listing kept to compare against, which the agent is not shown.

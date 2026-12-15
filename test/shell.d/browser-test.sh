@@ -679,6 +679,34 @@ run("open", "data:text/html;base64," + base64.b64encode(multiline_secret.encode(
 secret_text = run("read")["text"]
 assert "alpha" not in secret_text and "beta" not in secret_text and "••••" in secret_text, secret_text
 
+# History: Back through a page's own history returns at once, and a page Back restores from the cache numbers
+# a new control after every number the tab has given out since.
+import http.server
+class Pages(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    body = {"/a": "<title>A</title><button onclick=\"document.body.append(Object.assign(document.createElement('button'), {textContent: 'Late'}))\">Grow</button>"
+                  "<script>addEventListener('pageshow', e => { if (e.persisted) document.title = 'A restored' })</script>",
+            "/b": "<title>B</title>" + "".join(f"<button>B{i}</button>" for i in range(30))}.get(self.path.split("?")[0], "")
+    self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body.encode())
+  def log_message(self, *args): pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+site = f"http://127.0.0.1:{server.server_port}"
+run("open", site + "/a")
+run("open", site + "/b")
+given = max(c["n"] for c in run("controls", "--all")["controls"])
+run("back")
+history_tab = browser.Tab(browser.Connection(start=False))
+assert history_tab.call("Runtime.evaluate", {"expression": "document.title", "returnByValue": True})["result"]["value"] == "A restored"
+run("press", "Grow", "--no-changes")
+late = next(c for c in run("controls", "--all")["controls"] if c["name"] == "Late")
+assert late["n"] > given, (late, given)
+history_tab.call("Runtime.evaluate", {"expression": "history.pushState({}, '', '?step=2')"})
+started = time.monotonic()
+run("back")
+assert time.monotonic() - started < 5, time.monotonic() - started
+server.shutdown()
+
 # A button renamed before an unrelated press is reported if printed, and never silently approved if unprinted.
 rename_page = """<title>Rename</title>
 <button id="other">Other</button>
