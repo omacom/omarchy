@@ -10,7 +10,7 @@ export PATH="$ROOT/bin:$PATH"
 TMP_ROOT=$(mktemp -d)
 trap 'omarchy-agent-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
 # A Hyprland of its own: the helper must not read the events or monitors of the desktop running the test.
-export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
+export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" XDG_DOWNLOAD_DIR="$TMP_ROOT/downloads" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
 # Bad arguments are refused with status 2, and only open starts a browser.
@@ -777,6 +777,28 @@ for bad_opt in ("Express", "Overnight"):
   except ComputerError as e:
     assert "disabled" in str(e), str(e)
 assert run("read")["title"] == "Shipping"
+
+# A completed download reports Chromium's actual filename, including the suffix it chooses for a collision.
+# An ordinary press after a named download saves to the default directory again.
+attachment = """<title>Download</title><a href="data:text/plain,hello" download="note.txt">Note</a>"""
+run("open", "data:text/html;base64," + base64.b64encode(attachment.encode()).decode())
+downloads = pathlib.Path(os.environ["XDG_DOWNLOAD_DIR"])
+for folder in ("../escape", "/tmp", "."):
+  try:
+    run("download", "Note", "--folder", folder)
+    raise AssertionError(f"download folder {folder} should be refused")
+  except ComputerError as e:
+    assert "one folder name" in str(e), e
+for _ in range(2):
+  download = run("download", "Note", "--folder", "Handouts")["downloaded"]
+  file = pathlib.Path(download["path"])
+  assert file.parent == downloads / "Handouts" and file.read_bytes() == b"hello" and download["bytes"] == 5, download
+assert sorted(f.name for f in (downloads / "Handouts").iterdir()) == ["note (1).txt", "note.txt"]
+run("press", "Note")
+deadline = time.monotonic() + 5
+while not (downloads / "note.txt").is_file() and time.monotonic() < deadline:
+  time.sleep(.05)
+assert (downloads / "note.txt").read_bytes() == b"hello"
 
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())
