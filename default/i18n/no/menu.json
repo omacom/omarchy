@@ -938,8 +938,7 @@
     "title": "Omstart"
   },
   "update.hardware": {
-    "label": "Maskinvare",
-    "title": "Omstart"
+    "label": "Maskinvare"
   },
   "update.firmware": {
     "label": "Fastvare"
@@ -1548,10 +1547,17 @@
   "setup.default.voice.man": {
     "label": "Mann"
   },
+  "setup.default.voice.install": {
+    "label": "Installer stemme"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
     "label": "Stemmehjerne"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-justering",
+    "description": "Juster zram, minnegjenvinning og GPU-minne på nytt for installert RAM"
   }
 }

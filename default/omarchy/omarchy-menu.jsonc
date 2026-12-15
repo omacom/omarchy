@@ -211,6 +211,7 @@
   "setup.default.voice-brain": {"icon":"󰍬","label":"Voice Brain","action":"omarchy-voice brain --menu"},
   "setup.default.voice.woman": {"icon":"󰍬","label":"Woman","checked":"[[ \"$(omarchy-voice voice --current)\" == \"woman\" ]]","action":"omarchy-voice voice woman"},
   "setup.default.voice.man": {"icon":"󰍬","label":"Man","checked":"[[ \"$(omarchy-voice voice --current)\" == \"man\" ]]","action":"omarchy-voice voice man"},
+  "setup.default.voice.install": {"icon":"󰍬","label":"Install Voice","action":"omarchy-voice language --install"},
   "setup.default.terminal": {"icon":"","label":"Terminal","title":"Default Terminal"},
   "setup.default.terminal.alacritty": {"icon":"","label":"Alacritty","checked":"[[ \"$(omarchy-default-terminal)\" == \"alacritty\" ]]","action":"omarchy-default-terminal alacritty"},
   "setup.default.terminal.foot": {"icon":"","label":"Foot","checked":"[[ \"$(omarchy-default-terminal)\" == \"foot\" ]]","action":"omarchy-default-terminal foot"},
@@ -526,7 +527,7 @@
   "update.icons": {"icon":"󰠱","label":"Extra Icons","when":"omarchy-icons-extras","action":"omarchy-launch-floating-terminal-with-presentation omarchy-icons-update"},
   "update.games": {"icon":"󰊴","label":"Game Vibes Games","when":"find -H \"$HOME/Games/vibes\" -mindepth 2 -maxdepth 2 -name .git -type d 2>/dev/null | grep -q .","action":"omarchy-launch-floating-terminal-with-presentation omarchy-games-vibes-update"},
   "update.process": {"icon":"","label":"Process","title":"Restart"},
-  "update.hardware": {"icon":"󰇅","label":"Hardware","title":"Restart"},
+  "update.hardware": {"icon":"󰇅","label":"Hardware"},
   "update.firmware": {"icon":"","label":"Firmware","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware"},
   "update.password": {"icon":"","label":"Password","action":"omarchy-launch-floating-terminal-with-presentation omarchy-security-password"},
   "update.time": {"icon":"","label":"Time","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-time"},
@@ -546,4 +547,5 @@
   "update.hardware.wifi": {"icon":"󱚾","label":"Wi-Fi","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-wifi"},
   "update.hardware.bluetooth": {"icon":"󰂯","label":"Bluetooth","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-bluetooth"},
   "update.hardware.trackpad": {"icon":"󰟸","label":"Trackpad","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-trackpad"},
+  "update.hardware.ram-tuning": {"icon":"󰍛","label":"RAM Tuning","description":"Retune zram, reclaim, and GPU memory for installed RAM","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-memory"},
 }

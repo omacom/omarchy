@@ -938,8 +938,7 @@
     "title": "재시작"
   },
   "update.hardware": {
-    "label": "하드웨어",
-    "title": "재시작"
+    "label": "하드웨어"
   },
   "update.firmware": {
     "label": "펌웨어"
@@ -1548,10 +1547,17 @@
   "setup.default.voice.man": {
     "label": "남성"
   },
+  "setup.default.voice.install": {
+    "label": "음성 설치"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
     "label": "Voice Brain"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM 튜닝",
+    "description": "설치된 RAM에 맞게 zram, 메모리 회수 및 GPU 메모리 재조정"
   }
 }

@@ -7,6 +7,12 @@ if [[ ! -f $zram_dropin ]] || ! grep -q '^compression-algorithm = lzo-rle$' "$zr
   exit 75
 fi
 
+# Superseded by 1797323333.sh once the 16 GiB zram drop-in is installed, so a
+# pending account never downgrades swappiness or restarts zram0 live.
+if grep -Fqx 'zram-size = min(ram / 2, 16384)' "$zram_dropin"; then
+  exit 0
+fi
+
 # Skip privileged work when another user or a reboot already applied the tuning.
 zram_ready=1
 if [[ -r /sys/block/zram0/comp_algorithm && -r /sys/block/zram0/disksize ]]; then
