@@ -284,7 +284,7 @@ sync_glass() {
   local flag="$dir/bar-glassy.lua"
 
   if [[ $(current_background) == "glassy" ]]; then
-    [[ ! -f $flag ]] || return 0
+    ! cmp -s "$OMARCHY_PATH/default/hypr/toggles/bar-glassy.lua" "$flag" 2>/dev/null || return 0
     mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/bar-glassy.lua" "$flag" || return 1
   else
     [[ -f $flag ]] || return 0

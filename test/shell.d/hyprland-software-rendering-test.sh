@@ -275,8 +275,8 @@ if os.getenv("USER_POPUPS") == "true" then
   hl.config({ decoration = { blur = { popups = true } } })
 end
 require("default.hypr.software-rendering")
-if os.getenv("TOGGLE") ~= "" then
-  dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/" .. os.getenv("TOGGLE") .. ".lua")
+for toggle in (os.getenv("TOGGLE") or ""):gmatch("[^,]+") do
+  dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/toggles/" .. toggle .. ".lua")
 end
 print(string.format("animations=%s blur=%s popups=%s shadow=%s", tostring(values.animations.enabled),
   tostring(values.decoration.blur.enabled), tostring(values.decoration.blur.popups), tostring(values.decoration.shadow.enabled)))
@@ -295,6 +295,7 @@ expect_config "animations=true blur=false popups=nil shadow=false" "a GPU sessio
 expect_config "animations=true blur=true popups=true shadow=false" "a GPU session keeps the Glassy bar's blur and popup blur" bar-glassy
 expect_config "animations=true blur=true popups=nil shadow=false" "a GPU session keeps the Glassy dock's blur without enabling global popup blur" dock-glassy
 USER_POPUPS=true expect_config "animations=true blur=true popups=true shadow=false" "Glassy dock preserves an explicit user blur.popups override" dock-glassy
+expect_config "animations=true blur=true popups=true shadow=false" "Glassy bar and dock together keep popup blur enabled" bar-glassy,dock-glassy
 expect_config "animations=true blur=true popups=true shadow=false" "a GPU session keeps Glassy windows' blur and popup blur" window-glassy
 pass "a GPU session is unchanged, Glassy toggles included"
 

@@ -131,7 +131,7 @@ sync_glass() {
   background=$(cmd_background) && visibility=$(cmd_visibility) || return 1
   [[ -n $background && -n $visibility ]] || return 1
   if [[ $background != "none" && $visibility != "off" ]]; then
-    [[ ! -f $flag ]] || return 0
+    ! cmp -s "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" 2>/dev/null || return 0
     mkdir -p "$dir" && cp "$OMARCHY_PATH/default/hypr/toggles/dock-glassy.lua" "$flag" || return 1
   else
     [[ -f $flag ]] || return 0
