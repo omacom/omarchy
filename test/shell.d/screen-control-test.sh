@@ -33,7 +33,11 @@ cat >"$WORKDIR/bin/ssh" <<SH
 #!/bin/bash
 for arg in "\$@"; do
   if [[ \$arg == -G ]]; then
-    if [[ \${!#} == "lanbox" ]]; then echo "hostname 192.168.1.50"; else echo "hostname 100.64.0.2"; fi
+    case \${!#} in
+    lanbox) echo "hostname 192.168.1.50" ;;
+    cgnat) echo "hostname 100.64.0.9" ;;
+    *) echo "hostname 100.64.0.2" ;;
+    esac
     echo "stricthostkeychecking ask"
     exit 0
   fi
@@ -50,9 +54,16 @@ cat >"$WORKDIR/bin/omarchy-runs-tailscale" <<'SH'
 #!/bin/bash
 exit 0
 SH
-cat >"$WORKDIR/bin/tailscale" <<'SH'
+# Connected to a tailnet with one peer, desk, unless the test stops it.
+cat >"$WORKDIR/bin/tailscale" <<SH
 #!/bin/bash
-[[ $1 == "debug" ]] && echo '{"ControlURL":"https://controlplane.tailscale.com"}' || echo '{}'
+if [[ \$1 == "debug" ]]; then
+  echo '{"ControlURL":"https://controlplane.tailscale.com"}'
+  exit 0
+fi
+state=Running
+[[ -e "$WORKDIR/tailscale-stopped" ]] && state=Stopped
+printf '{"BackendState":"%s","Peer":{"k":{"DNSName":"desk.tail1234.ts.net.","TailscaleIPs":["100.64.0.2"]}}}\n' "\$state"
 SH
 cat >"$WORKDIR/bin/omarchy-notification-send" <<SH
 #!/bin/bash
@@ -128,6 +139,22 @@ expect "and no temporary file is left" "$(ls -A "$XDG_RUNTIME_DIR")" ""
 run omarchy-screen-check lanbox >/dev/null
 [[ $(log ssh) != *accept-new* ]] || fail "a LAN host keeps ssh's own host key policy"
 pass "a LAN host keeps ssh's own host key policy"
+
+run omarchy-screen-check cgnat >/dev/null
+[[ $(log ssh) != *accept-new* ]] || fail "an address in Tailscale's range that is no peer keeps ssh's policy"
+pass "an address in Tailscale's range that is no peer keeps ssh's policy"
+
+touch "$WORKDIR/tailscale-stopped"
+run omarchy-screen-check desk >/dev/null
+[[ $(log ssh) != *accept-new* ]] || fail "with Tailscale stopped a peer's address keeps ssh's policy"
+pass "with Tailscale stopped a peer's address keeps ssh's policy"
+rm "$WORKDIR/tailscale-stopped"
+
+expect "--ssh-options prints the host key option for a tailnet peer" "$(run omarchy-screen-check --ssh-options desk)" "-o
+StrictHostKeyChecking=accept-new
+0"
+expect "and connects nowhere" "$(log ssh)" ""
+expect "--ssh-options prints nothing for another host" "$(PATH="$WORKDIR/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-screen-check" --ssh-options lanbox)" ""
 
 scenario "Host key verification failed." 0 255
 expect "an untrusted host key fails" "$(run omarchy-screen-check lanbox)" "1"

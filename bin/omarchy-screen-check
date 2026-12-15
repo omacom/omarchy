@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Check that a machine's screen can be used from here, and say why if not
-# omarchy:args=<machine>
+# omarchy:args=[--ssh-options] <machine>
 # omarchy:hidden=true
 
 # One ssh that asks the machine for gliff. It never waits long: an ordinary
@@ -18,10 +18,18 @@ CONFIRM_SECONDS="${OMARCHY_SCREEN_CONFIRM_SECONDS:-120}"
 [[ $ANSWER_SECONDS =~ ^[0-9]+$ ]] || ANSWER_SECONDS=15
 [[ $CONFIRM_SECONDS =~ ^[0-9]+$ ]] || CONFIRM_SECONDS=120
 
+# --ssh-options prints the options the screen's own ssh to the machine needs,
+# one per line, and connects nowhere.
+print_options=0
+if [[ ${1:-} == "--ssh-options" ]]; then
+  print_options=1
+  shift
+fi
+
 machine="${1:-}"
 
 if (( $# != 1 )) || [[ -z $machine || $machine == -* || ! $machine =~ ^[A-Za-z0-9._:@%+~-]+$ ]]; then
-  echo "Usage: omarchy-screen-check <machine>" >&2
+  echo "Usage: omarchy-screen-check [--ssh-options] <machine>" >&2
   exit 2
 fi
 
@@ -55,22 +63,19 @@ target="${target%.}"
 proxy_jump=$(ssh_opt proxyjump)
 proxy_cmd=$(ssh_opt proxycommand)
 
-# True when this ssh reaches a direct Tailscale peer (WireGuard-authenticated).
+# True when this ssh goes straight to a peer of the tailnet Tailscale is
+# connected to, so WireGuard has already authenticated the machine. An address
+# in Tailscale's range is not enough: with Tailscale stopped it can be anything.
 is_tailnet_host() {
   local status
 
   [[ ( -z $proxy_jump || $proxy_jump == "none" ) && ( -z $proxy_cmd || $proxy_cmd == "none" ) ]] || return 1
-  omarchy-runs-tailscale || return 1
-
-  if [[ $target =~ ^100\.(6[4-9]|[7-9][0-9]|1[0-1][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}$ || $target == fd7a:115c:a1e0:* ]]; then
-    return 0
-  fi
-
   status=$(tailscale status --json 2>/dev/null) || return 1
   jq -e --arg t "$target" '
     (.CurrentTailnet.MagicDNSEnabled // false) as $magic
     | (.MagicDNSSuffix // .CurrentTailnet.MagicDNSSuffix // "" | ascii_downcase | sub("\\.$"; "")) as $suffix
-    | any((.Peer // {} | to_entries[] | .value);
+    | .BackendState == "Running"
+      and any((.Peer // {} | to_entries[] | .value);
         ((.DNSName // "" | ascii_downcase | sub("\\.$"; "")) as $d
         | ($d != "" and $d == $t)
         or ($magic and $d != "" and ($suffix == "" or ($d | endswith("." + $suffix))) and (($d | split(".")[0] // "") == $t))
@@ -108,6 +113,13 @@ fi
 key_args=()
 if (( on_tailnet )) && grep -qx "stricthostkeychecking ask" <<<"$ssh_cfg"; then
   key_args=(-o StrictHostKeyChecking=accept-new)
+fi
+
+if (( print_options )); then
+  if (( ${#key_args[@]} > 0 )); then
+    printf '%s\n' "${key_args[@]}"
+  fi
+  exit 0
 fi
 
 out=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-screen.XXXXXX") || exit 1
