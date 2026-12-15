@@ -356,7 +356,8 @@ Panel {
   }
 
   function brightnessIpc(percent) {
-    root.setBrightness(percent)
+    var value = Number(percent)
+    root.setBrightness(value)
     return "got " + root.pendingBrightnessPercent
   }
 
@@ -1081,10 +1082,10 @@ Panel {
                 anchors.fill: parent
                 anchors.leftMargin: Style.space(6)
                 anchors.rightMargin: Style.space(6)
-                minimum: 0
+                minimum: 1
                 maximum: 100
                 step: 1
-                value: Math.max(0, root.currentBrightness)
+                value: Math.max(1, root.currentBrightness)
                 integer: true
                 onMoved: function(v) { if (root.current) root.previewBrightness(root.current.name, v) }
                 onReleased: function(v) {

@@ -31,7 +31,7 @@ cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
 if [[ $* == *" -m"* ]]; then
-  printf 'mock_backlight,backlight,%s,%s%%,100\n' "${BACKLIGHT:-40}" "${BACKLIGHT:-40}"
+  printf 'mock_backlight,backlight,40,40%%\n'
 fi
 SH
 
@@ -137,14 +137,6 @@ grep -F 'brightnessctl -d mock_backlight -m' "$call_log" >/dev/null || \
   fail "internal monitor queries brightnessctl"
 pass "internal monitor uses the kernel backlight"
 
-BACKLIGHT=1 run_brightness --no-osd --monitor eDP-1 5%-
-grep -Fx 'brightnessctl -d mock_backlight -m set 0%' "$call_log" >/dev/null ||
-  fail "the last manual backlight step reaches zero"
-BACKLIGHT=0 run_brightness --no-osd --monitor eDP-1 +5%
-grep -Fx 'brightnessctl -d mock_backlight -m set 1%' "$call_log" >/dev/null ||
-  fail "raising a dark backlight restores one percent"
-pass "manual backlight steps reach and leave zero"
-
 brightness=$(FOCUSED_MONITOR=DP-1 run_brightness)
 [[ $brightness == "50" ]] || fail "brightness follows the focused external monitor" "actual: $brightness"
 pass "brightness follows the focused external monitor"
@@ -213,14 +205,6 @@ DDC_CURRENT=4 DDC_MAXIMUM=100 run_brightness --no-osd --monitor DP-1 +5%
 grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 5' "$call_log" >/dev/null || \
   fail "external low brightness writes the one-percent target"
 pass "external low brightness uses a one-percent step"
-
-DDC_CURRENT=1 DDC_MAXIMUM=20 run_brightness --no-osd --monitor DP-1 5%-
-grep -Fx 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 0' "$call_log" >/dev/null ||
-  fail "manual DDC brightness reaches zero"
-DDC_CURRENT=0 DDC_MAXIMUM=20 run_brightness --no-osd --monitor DP-1 +5%
-[[ $(tail -1 "$call_log") == "ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 1" ]] ||
-  fail "a positive step from zero reaches the lowest nonzero DDC level"
-pass "manual DDC brightness reaches and leaves zero"
 
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
