@@ -630,7 +630,7 @@ def _window_command(verb: str, address: str | None = None) -> list:
   command = ["omarchy", "agent", "computer", verb]
   if address is not None:
     command.extend(["--window", address])
-  if hypr.FOREGROUND:
+  if hypr.FOREGROUND and not hypr.DESKTOP:  # in the agent's desktop, --foreground would leave it for the person's screen
     command.append("--foreground")
   return command
 

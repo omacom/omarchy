@@ -48,8 +48,8 @@ def hide() -> dict:
   return {"agent_workspace": "hidden"}
 
 
-def command_line(argv: list, hidden: bool) -> list:
-  if hidden and os.path.basename(argv[0]) in CHROMIUM:
+def command_line(argv: list, own_profile: bool) -> list:
+  if own_profile and os.path.basename(argv[0]) in CHROMIUM:
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     profile = state / "omarchy/computer/chromium"
     return [argv[0], *CHROMIUM_FLAGS, f"--user-data-dir={profile}", *argv[1:]]
@@ -101,12 +101,12 @@ def _running(program: str, *, agent_only: bool = False) -> dict | None:
   return None
 
 
-def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
+def launch(argv: list, hidden: bool, timeout: float = 15.0, own_profile: bool | None = None) -> dict:
   if argv[:1] == ["--"]:
     argv = argv[1:]
   if not argv:
     raise Usage("Give the command to launch, such as omawrite or chromium https://example.com")
-  argv = command_line(argv, hidden)
+  argv = command_line(argv, hidden if own_profile is None else own_profile)
   with _one_launch_at_a_time():
     return _launch(argv, hidden, timeout)
 

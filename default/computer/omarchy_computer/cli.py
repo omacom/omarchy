@@ -44,14 +44,14 @@ def _stdin_or(text: str) -> str:
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
-# Verbs that act, or default to a window: without --foreground they keep to the agent's own workspace.
-IN_FOREGROUND = ("screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
+# Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
+IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
 
 
 def _parser(verb: str) -> Parser:
   p = Parser(prog=f"omarchy agent computer {verb}")
-  window_help = ("a window address, or part of its class or title (default: your window on the agent's "
-                 "workspace, or with --foreground the focused one)")
+  window_help = ("a window address, or part of its class or title (default: the focused window on your own "
+                 "desktop, or with --foreground the person's)")
   if verb == "windows":
     pass
   elif verb == "screenshot":
@@ -107,13 +107,13 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--timeout", type=_bounded(1, 86400), default=300, help="seconds to wait (default 300)")
   elif verb == "ask":
     p.add_argument("message", help="what you need from the person")
-    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's workspace and left it")
+    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's desktop and left it")
     p.add_argument("--timeout", type=_bounded(1, 86400), default=600, help="seconds to wait (default 600)")
   else:
     raise Usage(f"Unknown verb {verb}")
   if verb in IN_FOREGROUND:
     p.add_argument("--foreground", action="store_true",
-                   help="drive the person's screen, their windows, keyboard and pointer, instead of your own workspace")
+                   help="drive the person's screen, their windows, keyboard and pointer, instead of your own desktop")
   if verb in ("press", "key", "type"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
@@ -126,11 +126,17 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
-  foreground, hypr.FOREGROUND = hypr.FOREGROUND, getattr(a, "foreground", False)
+  wanted, inside = getattr(a, "foreground", False), False
+  # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
+  if verb in IN_FOREGROUND and not wanted:
+    from . import desktop
+    inside = desktop.enter()
+  saved = hypr.FOREGROUND, hypr.DESKTOP
+  hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
   try:
     return _run(verb, a)
   finally:
-    hypr.FOREGROUND = foreground
+    hypr.FOREGROUND, hypr.DESKTOP = saved
 
 
 def _run(verb: str, a):
@@ -201,7 +207,7 @@ def _act(verb: str, a):
   if verb in ("launch", "show", "hide", "ask", "borrow"):
     from . import workspace
     if verb == "launch":
-      return workspace.launch(a.command, not a.foreground)
+      return workspace.launch(a.command, not hypr.FOREGROUND, own_profile=not a.foreground)
     if verb == "borrow":
       return workspace.borrow(a.reason, a.timeout)
     if verb == "ask":

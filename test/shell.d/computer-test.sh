@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 export OMARCHY_PATH="$ROOT"
 export PATH="$ROOT/bin:$PATH"
+# The agent's desktop is a Hyprland of its own: these tests drive fakes, never a real one.
+export OMARCHY_AGENT_DESKTOP=0
 
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf -- "$TMP_ROOT"' EXIT
@@ -752,9 +754,9 @@ real_click_, _pointer.click = _pointer.click, lambda *a: {"clicked": a[:2]}
 assert cli.run("click", ["10", "10", "--foreground"])[0] == {"clicked": (10.0, 10.0)}
 _pointer.click = real_click_
 launches = []
-real_launch_ws, workspace.launch = workspace.launch, lambda argv, hidden: launches.append((argv, hidden)) or {"launched": argv}
+real_launch_ws, workspace.launch = workspace.launch, lambda argv, hidden, own_profile: launches.append((argv, hidden, own_profile)) or {"launched": argv}
 cli.run("launch", ["omawrite"]); cli.run("launch", ["--foreground", "omawrite", "--foreground"])
-assert launches == [(["omawrite"], True), (["omawrite", "--foreground"], False)], launches
+assert launches == [(["omawrite"], True, True), (["omawrite", "--foreground"], False, False)], launches
 workspace.launch = real_launch_ws
 keyboard.send_to, keyboard.send, hypr.windows = real_send_to, real_send, real_windows
 
@@ -1151,6 +1153,183 @@ assert batches == [200, 200, 50], batches
 assert text.render("show", {"agent_workspace": "shown"}) == "agent workspace shown"
 assert text.render("launch", {"launched": "omawrite", "window": agent_win}).startswith("launched omawrite\n0xagent omawrite")
 assert text.render("ask", {"asked": "Sign in", "answered": True}) == "asked: Sign in\nthe person looked at the agent workspace and left it"
+
+# The agent's desktop: the verbs that act on apps enter it unless given --foreground, and there it is an ordinary
+# screen to them; the person's Hyprland keeps show, hide, ask and borrow. Where it cannot run, nothing changes.
+from omarchy_computer import desktop
+entered, seen_foreground = [], []
+real_enter, real_run_ = desktop.enter, cli._run
+desktop.enter = lambda: entered.append(True) or True
+from omarchy_computer import a11y as _a11y
+hints = []
+cli._run = lambda verb, a: seen_foreground.append((verb, hypr.FOREGROUND)) or hints.append(_a11y._window_command("controls")) or ({}, False)
+for args in (["windows"], ["controls"], ["click", "1", "2"], ["launch", "foot"], ["windows", "--foreground"],
+             ["click", "1", "2", "--foreground"], ["show"], ["hide"], ["ask", "hi"], ["borrow", "x"]):
+  cli.run(args[0], args[1:])
+assert len(entered) == 4, entered
+assert [f for _, f in seen_foreground[:6]] == [True] * 6, seen_foreground
+# What a hint tells the agent to run next stays in its desktop, and on the person's screen only when it was there.
+assert "--foreground" not in hints[0] and "--foreground" in hints[4], hints
+assert hypr.FOREGROUND and not hypr.DESKTOP, "a library caller drives the person's screen, as before"
+desktop.enter = lambda: False
+seen_foreground.clear()
+cli.run("click", ["1", "2"])
+assert seen_foreground == [("click", False)], seen_foreground
+desktop.enter, cli._run = real_enter, real_run_
+# In the desktop a launch has no hidden-workspace rules, and a Chromium still gets its own profile.
+dispatched.clear()
+seen_windows = iter([[], [], [win("0xnested", workspace=1)]])
+hypr.windows, hypr.dispatch = lambda: next(seen_windows, [win("0xnested", workspace=1)]), lambda *a: dispatched.append(a)
+real_which = workspace.shutil.which
+workspace.shutil.which = lambda cmd: f"/usr/bin/{cmd}"
+assert workspace.launch(["chromium"], False, timeout=5, own_profile=True)["window"]["address"] == "0xnested"
+assert "special:agent" not in dispatched[0][0] and "--user-data-dir=" in dispatched[0][0], dispatched
+workspace.shutil.which = real_which
+
+# Off by the environment, the desktop is never started.
+assert os.environ["OMARCHY_AGENT_DESKTOP"] == "0" and desktop.enter() is False
+# Only a Hyprland started with desktop.lua for this login counts as the agent's desktop, never the person's own.
+import subprocess as _sp
+mine = _sp.Popen(["sh", "-c", "sleep 30", str(desktop.CONFIG)], env={**os.environ, "OMARCHY_AGENT_HOST": "person"})
+theirs = _sp.Popen(["sh", "-c", "sleep 30", str(desktop.CONFIG)], env={**os.environ, "OMARCHY_AGENT_HOST": "another"})
+listed = [{"instance": "person", "pid": mine.pid}, {"instance": "nested", "pid": mine.pid, "wl_socket": "wayland-2"},
+          {"instance": "other-login", "pid": theirs.pid}, {"instance": "plain", "pid": os.getpid()}, {"instance": "odd"}]
+real_drun = desktop.subprocess.run
+desktop.subprocess.run = lambda *a, **k: type("P", (), {"stdout": _json.dumps(listed)})()
+os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "person"
+assert [i["instance"] for i in desktop._ours()] == ["nested"], desktop._ours()
+desktop.subprocess.run = real_drun
+mine.kill(); theirs.kill(); mine.wait(); theirs.wait()
+# It is up only while that instance serves the saved socket with an output, and the saved state never names
+# the person's own Hyprland, socket or bus.
+state = desktop._state(); state.mkdir(exist_ok=True)
+env = {"HYPRLAND_INSTANCE_SIGNATURE": "nested", "WAYLAND_DISPLAY": "wayland-2", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}
+os.environ.update(WAYLAND_DISPLAY="wayland-1", DBUS_SESSION_BUS_ADDRESS="unix:path=/person")
+real_width, real_ours, widths = desktop._monitor_width, desktop._ours, {"nested": 1280}
+desktop._monitor_width = lambda instance: widths.get(instance, 0)
+desktop._ours = lambda: [{"instance": "nested", "wl_socket": "wayland-2"}]
+saved = lambda value: (state / "env.json").write_text(value if isinstance(value, str) else _json.dumps(value))
+saved(env)
+assert desktop._running() == env
+for forged in ({"HYPRLAND_INSTANCE_SIGNATURE": "person"}, {"WAYLAND_DISPLAY": "wayland-1"},
+               {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/person"}, {"WAYLAND_DISPLAY": "wayland-3"}):
+  saved({**env, **forged})
+  assert desktop._running() is None, forged
+for broken in ("[]", "{}", "not json", _json.dumps({"HYPRLAND_INSTANCE_SIGNATURE": "nested"})):
+  saved(broken)
+  assert desktop._running() is None, broken
+saved(env)
+widths["nested"] = 0
+assert desktop._running() is None, "a desktop with no output is not up"
+widths["nested"] = 1280
+desktop._ours = lambda: []
+assert desktop._running() is None, "a desktop another login started, or none at all, is not this one's"
+# One that does not come up is asked to exit, and only one that had no output to draw on is not tried again
+# that login, since each try costs seconds.
+(state / "env.json").unlink()
+exits = []
+real_hyprctl, real_command = desktop._hyprctl, desktop._command
+started = iter([])
+desktop._ours = lambda: next(started, [{"instance": "stuck"}])
+desktop._hyprctl = lambda instance, *args: exits.append((instance, args))
+desktop._command = lambda: ["Hyprland"]
+real_dsleep, desktop.time.sleep = desktop.time.sleep, lambda s: None
+widths = {"stuck": 1280}
+dispatched.clear()
+started = iter([[]])
+assert desktop.start(timeout=0.01) is None
+started = iter([[]])
+assert desktop.start(timeout=0.01) is None
+assert len(dispatched) == 2, "a desktop that drew but did not get ready is tried again"
+widths = {}
+dispatched.clear(); exits.clear()
+started = iter([[]])
+assert desktop.start(timeout=0.01) is None
+assert len(dispatched) == 1 and "special:agent silent" in dispatched[0][0], dispatched
+assert exits == [("stuck", ("dispatch", "hl.dsp.exit()"))], exits
+assert desktop.start(timeout=0.01) is None and len(dispatched) == 1, "tried again in the same login"
+os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "next-login"
+exits.clear()
+desktop.start(timeout=0.01)
+assert len(dispatched) == 2, "a new login tries again"
+assert exits == [], "a desktop already running before the start is not the failed one, and is left alone"
+desktop._hyprctl, desktop._command, desktop.time.sleep, desktop._ours = real_hyprctl, real_command, real_dsleep, real_ours
+desktop._monitor_width = real_width
+# Its command line carries the person's keyboard layout, and runs on a bus of its own.
+real_option = desktop._option
+desktop._option = lambda name: {"input:kb_layout": "dk", "input:kb_options": "ctrl:nocaps"}.get(name, "")
+line = desktop._command()
+assert "OMARCHY_AGENT_KB_LAYOUT=dk" in line and "OMARCHY_AGENT_KB_OPTIONS=ctrl:nocaps" in line, line
+assert line[line.index("dbus-run-session") + 1] == "--" and str(desktop.CONFIG) in line, line
+desktop._option = real_option
 PY
 
 pass "omarchy agent computer parses, maps and speaks the pointer protocol"
+
+# The agent's desktop relays its notifications to the person's server: labelled as the agent's, without buttons,
+# and replacing or closing only its own, never the person's.
+if ! command -v dbus-run-session >/dev/null; then
+  skip "the agent's desktop relays notifications on a private bus"
+else
+  if ! output=$(timeout 30 dbus-run-session -- /usr/bin/python3 - "$ROOT/default/computer" 2>&1 <<'PY'
+import json, os, subprocess, sys, threading
+from gi.repository import Gio, GLib
+
+XML = """<node><interface name="org.freedesktop.Notifications">
+<method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/>
+<arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/>
+<arg type="i" direction="in"/><arg type="u" direction="out"/></method>
+<method name="CloseNotification"><arg type="u" direction="in"/></method></interface></node>"""
+calls, ids = [], iter(range(42, 100))  # 41 is the person's own
+
+def serve(_c, _s, _p, _i, method, args, invocation):
+  calls.append([method, *args.unpack()])
+  invocation.return_value(GLib.Variant("(u)", (next(ids),)) if method == "Notify" else None)
+
+person = Gio.bus_get_sync(Gio.BusType.SESSION)
+person.register_object("/org/freedesktop/Notifications", Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], serve, None, None)
+Gio.bus_own_name_on_connection(person, "org.freedesktop.Notifications", Gio.BusNameOwnerFlags.NONE, None, None)
+threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+
+agent = r"""
+import json, threading, time
+from gi.repository import Gio, GLib
+from omarchy_computer import desktop
+desktop._relay_notifications(Gio.bus_get_sync(Gio.BusType.SESSION))
+threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+app = Gio.DBusConnection.new_for_address_sync(Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None),
+  Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+def call(method, args, reply=None):
+  for _ in range(50):
+    try:
+      return app.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+                           method, args, GLib.VariantType(reply) if reply else None, 0, 5000, None)
+    except GLib.Error as e:
+      if "ServiceUnknown" not in e.message: raise
+      time.sleep(0.1)
+notify = lambda replaces, summary: call("Notify", GLib.Variant("(susssasa{sv}i)", ("Writer", replaces, "", summary, "body",
+  ["open", "Open"], {"urgency": GLib.Variant("y", 2)}, -1)), "(u)").unpack()[0]
+own = notify(0, "one")
+notify(own, "two")
+call("CloseNotification", GLib.Variant("(u)", (own,)))
+call("CloseNotification", GLib.Variant("(u)", (own,)))  # closed already: the person's server may give the id to theirs
+call("CloseNotification", GLib.Variant("(u)", (41,)))
+notify(41, "three")
+notify(own, "four")
+print(json.dumps(own))
+"""
+env = {**os.environ, "PYTHONPATH": sys.argv[1], "OMARCHY_AGENT_HOST_BUS": Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)}
+own = json.loads(subprocess.run(["dbus-run-session", "--", "/usr/bin/python3", "-c", agent], env=env, capture_output=True,
+                                text=True, timeout=20, check=True).stdout)
+assert own == 42, own
+notifies = [c for c in calls if c[0] == "Notify"]
+assert [(c[1], c[2], c[4], c[6]) for c in notifies] == [("Writer (agent)", 0, "one", []), ("Writer (agent)", 42, "two", []),
+                                                      ("Writer (agent)", 0, "three", []), ("Writer (agent)", 0, "four", [])], notifies
+assert all(c[7] == {"urgency": 2} for c in notifies), notifies
+assert [c for c in calls if c[0] == "CloseNotification"] == [["CloseNotification", 42]], calls
+PY
+  ); then
+    fail "the agent's desktop relays notifications on a private bus" "$output"
+  fi
+  pass "the agent's desktop relays notifications on a private bus"
+fi
