@@ -70,6 +70,38 @@ wait "$fand_pid" || fail "daemon exits cleanly on SIGTERM"
   fail "daemon restores stock minimums when it stops" "$(cat "$smc/fan1_min") $(cat "$smc/fan2_min")"
 pass "daemon restores stock minimums when it stops"
 
+# A configured STOCK_MIN_1 must be honoured (the parser accepts keys with digits).
+printf '2160\n' >"$smc/fan1_min"
+printf '40000\n' >"$core/temp1_input"
+cat >"$test_tmp/stock.conf" <<'CONF'
+PROFILE=balanced
+LOW=50
+HIGH=60
+INTERVAL=0.05
+STOCK_MIN_1=1800
+STOCK_MIN_2=2000
+CONF
+FAND_TEST_CONF="$test_tmp/stock.conf" FAND_TEST_SMC="$smc" FAND_TEST_CORE="$core" \
+  "$ROOT/bin/omarchy-macbook-fand" >"$test_tmp/fand-stock.log" 2>&1 &
+fand_pid=$!
+wait_for_file "$smc/fan1_min" 1800 ||
+  fail "STOCK_MIN_1 from the config lowers the idle fan minimum" "$(cat "$smc/fan1_min" 2>/dev/null)"
+kill -TERM "$fand_pid"; wait "$fand_pid" || true
+[[ $(<"$smc/fan1_min") == 1800 ]] ||
+  fail "restore honours the configured STOCK_MIN_1" "$(cat "$smc/fan1_min")"
+pass "configured STOCK_MIN values are parsed and honoured"
+
+# A raised floor left behind by a killed daemon must come down after restart.
+printf '4000\n' >"$smc/fan1_min"
+printf '4000\n' >"$smc/fan2_min"
+FAND_TEST_CONF="$test_tmp/macbook-fand.conf" FAND_TEST_SMC="$smc" FAND_TEST_CORE="$core" \
+  "$ROOT/bin/omarchy-macbook-fand" >"$test_tmp/fand-restart.log" 2>&1 &
+fand_pid=$!
+wait_for_file "$smc/fan1_min" 2160 && wait_for_file "$smc/fan2_min" 2000 ||
+  fail "restart brings a stale raised fan floor down to stock" "$(cat "$smc/fan1_min" 2>/dev/null) $(cat "$smc/fan2_min" 2>/dev/null)"
+kill -TERM "$fand_pid"; wait "$fand_pid" || true
+pass "restart brings a stale raised fan floor down to stock"
+
 mock_bin="$test_tmp/bin"
 mkdir -p "$mock_bin"
 cat >"$mock_bin/omarchy-hw-match" <<'SH'
