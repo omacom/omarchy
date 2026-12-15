@@ -537,13 +537,15 @@ Panel {
     if (mode === displayMode) return
     pendingDisplayMode = mode
     mirrorSettle.restart()
+    // Always queue the idempotent transitions needed for the target mode so
+    // rapid switches before stateProc refreshes cannot skip an un-reflected step.
     if (mode === "mirror") {
       runAction(["omarchy-hyprland-monitor-internal-mirror", "on"])
     } else if (mode === "extend") {
-      if (mirrorManaged || mirroredNow) runAction(["omarchy-hyprland-monitor-internal-mirror", "off"])
-      if (!internalEnabled || internalDisabledManaged) runAction(["omarchy-hyprland-monitor-internal", "on"])
+      runAction(["omarchy-hyprland-monitor-internal-mirror", "off"])
+      runAction(["omarchy-hyprland-monitor-internal", "on"])
     } else if (mode === "external") {
-      if (mirrorManaged || mirroredNow) runAction(["omarchy-hyprland-monitor-internal-mirror", "off"])
+      runAction(["omarchy-hyprland-monitor-internal-mirror", "off"])
       runAction(["omarchy-hyprland-monitor-internal", "off"])
     }
   }

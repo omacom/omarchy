@@ -245,15 +245,12 @@ scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
 
-// Display mode transitions support Mirror, Extend, and External only.
+// Display mode transitions support Mirror, Extend, and External only, including
+// rapid switches before stateProc refreshes.
 const modeActions = []
 const modeScope = {
   displayMode: 'extend',
   pendingDisplayMode: '',
-  mirrorManaged: false,
-  mirroredNow: false,
-  internalEnabled: true,
-  internalDisabledManaged: false,
   mirrorSettle: { restart: () => {} },
   runAction: (cmd) => { modeActions.push(cmd) },
 }
@@ -262,26 +259,20 @@ vm.runInContext([extractFn('setDisplayMode')].join('\n'), modeScope)
 
 modeScope.setDisplayMode('external')
 assertEqual(modeScope.pendingDisplayMode, 'external', 'external mode marks pendingDisplayMode')
-assertDeepEqual(modeActions, [['omarchy-hyprland-monitor-internal', 'off']], 'extend -> external disables the internal panel')
-
-modeActions.length = 0
-modeScope.displayMode = 'mirror'
-modeScope.mirrorManaged = true
-modeScope.mirroredNow = true
-modeScope.setDisplayMode('external')
 assertDeepEqual(modeActions, [
   ['omarchy-hyprland-monitor-internal-mirror', 'off'],
   ['omarchy-hyprland-monitor-internal', 'off'],
-], 'mirror -> external clears mirror before disabling the internal panel')
+], 'extend -> external clears mirror and disables the internal panel')
 
+// Switching back to Extend immediately before stateProc updates must still
+// queue internal-on even while live flags remain stale.
 modeActions.length = 0
 modeScope.displayMode = 'external'
-modeScope.mirrorManaged = false
-modeScope.mirroredNow = false
-modeScope.internalEnabled = false
-modeScope.internalDisabledManaged = true
 modeScope.setDisplayMode('extend')
-assertDeepEqual(modeActions, [['omarchy-hyprland-monitor-internal', 'on']], 'external -> extend re-enables the internal panel')
+assertDeepEqual(modeActions, [
+  ['omarchy-hyprland-monitor-internal-mirror', 'off'],
+  ['omarchy-hyprland-monitor-internal', 'on'],
+], 'rapid external -> extend before refresh queues mirror off and internal on')
 
 modeActions.length = 0
 modeScope.setDisplayMode('mirror')
