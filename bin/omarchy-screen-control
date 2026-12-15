@@ -63,24 +63,30 @@ if [[ -z $machine || $machine == -* || ! $machine =~ ^[A-Za-z0-9._:@%+~-]+$ ]]; 
   exit 2
 fi
 
-# The window that shows the machine, by its title or, when another tab is in
-# front, by the ssh session Gliff holds to it.
+# The Gliff window holding a session with the machine, found through the ssh
+# each session runs, so a tab in the background counts too. Only a window
+# started for the same kind of screen counts: a private one runs
+# `gliff --headless`, a mirrored one does not.
 window_showing() {
-  local address pid pattern uid
+  local machine="$1" private="$2" uid pattern pid parent headless address=""
   uid=$(id -u)
+  pattern="^ssh .* -- $(printf '%s' "$machine" | sed 's/[][\.*^$+?(){}|]/\\&/g') gliff-server --stdio"
 
-  address=$(hyprctl clients -j | jq -r --arg title "$1 — Gliff" \
-    'first(.[] | select(.class == "gliff" and .title == $title) | .address) // empty')
-
-  if [[ -z $address ]]; then
-    pattern="^ssh .* -- $(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g') gliff-server --stdio"
-    pid=$(pgrep -u "$uid" -f -- "$pattern" | head -n 1)
-    if [[ -n $pid ]]; then
-      pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
-      address=$(hyprctl clients -j | jq -r --argjson pid "${pid:-0}" \
-        'first(.[] | select(.class == "gliff" and .pid == $pid) | .address) // empty')
+  while read -r pid; do
+    [[ -n $pid ]] || continue
+    parent=$(ps -o ppid= -p "$pid" | tr -d ' ')
+    [[ -n $parent ]] || continue
+    if [[ " $(ps -o args= -p "$parent") " == *" --headless "* ]]; then
+      headless=1
+    else
+      headless=0
     fi
-  fi
+    (( headless == private )) || continue
+
+    address=$(hyprctl clients -j | jq -r --argjson pid "$parent" \
+      'first(.[] | select(.class == "gliff" and .pid == $pid) | .address) // empty')
+    [[ -n $address ]] && break
+  done < <(pgrep -u "$uid" -f -- "$pattern")
 
   printf '%s' "$address"
 }
@@ -92,7 +98,7 @@ make_fullscreen() {
   hyprctl dispatch "hl.dsp.window.tag({ tag = \"+noidle\", window = \"address:$address\" })" >/dev/null
 }
 
-address=$(window_showing "$machine")
+address=$(window_showing "$machine" "$private")
 
 if [[ -n $address ]]; then
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null
@@ -111,7 +117,7 @@ else
 
   if (( fullscreen )); then
     for _ in {1..50}; do
-      address=$(window_showing "$machine")
+      address=$(window_showing "$machine" "$private")
       [[ -n $address ]] && break
       sleep 0.2
     done

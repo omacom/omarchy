@@ -80,20 +80,27 @@ clients) cat "$WORKDIR/windows" 2>/dev/null || echo "[]" ;;
 dispatch) printf '%s\n' "\$2" >>"$LOG/dispatch" ;;
 esac
 SH
+# A process table: "<pid> <ppid> <command line>" per line.
 cat >"$WORKDIR/bin/pgrep" <<SH
 #!/bin/bash
-[[ -e "$WORKDIR/session" ]] && echo 4242
+while read -r pid ppid args; do
+  [[ \$args =~ \${!#} ]] && echo "\$pid"
+done <"$WORKDIR/procs" 2>/dev/null
 exit 0
 SH
-cat >"$WORKDIR/bin/ps" <<'SH'
+cat >"$WORKDIR/bin/ps" <<SH
 #!/bin/bash
-echo "  777"
+while read -r pid ppid args; do
+  [[ \$pid == "\$4" ]] || continue
+  [[ \$2 == "ppid=" ]] && echo "  \$ppid" || echo "\$args"
+done <"$WORKDIR/procs" 2>/dev/null
 SH
 # Opening Gliff makes its window appear in the client list.
 cat >"$WORKDIR/bin/omarchy-launch-app" <<SH
 #!/bin/bash
 printf '%s\n' "\$*" >"$LOG/launched"
 cp "$WORKDIR/opens" "$WORKDIR/windows" 2>/dev/null
+cp "$WORKDIR/opens-procs" "$WORKDIR/procs" 2>/dev/null
 [[ -e "$WORKDIR/stays" ]] && exec sleep 10
 exit 0
 SH
@@ -223,7 +230,13 @@ rm "$WORKDIR/stays"
 run omarchy-screen-control desk --private >/dev/null
 expect "--private asks for a screen of its own" "$(launched)" "-- gliff --headless -- desk"
 
-window "desk — Gliff" >"$WORKDIR/windows"
+# A Gliff window, pid 777, holding a session with desk in the mode given.
+session() {
+  window "desk — Gliff" >"$WORKDIR/windows"
+  printf '777 1 /usr/bin/gliff %s-- desk\n4242 777 ssh -T -o Compression=no -- desk gliff-server --stdio --output auto\n' "$1" >"$WORKDIR/procs"
+}
+
+session ""
 run omarchy-screen-control desk >/dev/null
 expect "a machine already shown is focused, with no second session" "$(log dispatch)/$(launched)" 'hl.dsp.focus({ window = "address:0xabc" })/'
 
@@ -231,20 +244,31 @@ run omarchy-screen-control desk --fullscreen >/dev/null
 expect_in "--fullscreen fills the display" "$(log dispatch)" 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = "address:0xabc" })'
 expect_in "and keeps this machine awake" "$(log dispatch)" 'hl.dsp.window.tag({ tag = "+noidle", window = "address:0xabc" })'
 
+run omarchy-screen-control desk --private >/dev/null
+expect "--private does not reuse a mirrored session" "$(log dispatch)/$(launched)" "/-- gliff --headless -- desk"
+
+session "--headless "
+run omarchy-screen-control desk --private >/dev/null
+expect "--private reuses a private session" "$(log dispatch)/$(launched)" 'hl.dsp.focus({ window = "address:0xabc" })/'
+
+run omarchy-screen-control desk >/dev/null
+expect "and a mirrored request does not" "$(log dispatch)/$(launched)" "/-- gliff -- desk"
+
+session ""
 window "lap — Gliff" >"$WORKDIR/windows"
-touch "$WORKDIR/session"
 run omarchy-screen-control desk >/dev/null
 expect "a machine on a background tab is found by its session" "$(log dispatch)" 'hl.dsp.focus({ window = "address:0xabc" })'
-rm "$WORKDIR/session"
 
+sed -i 's/-- desk gliff-server/-- lap gliff-server/' "$WORKDIR/procs"
 run omarchy-screen-control desk >/dev/null
-expect "another machine's window does not count" "$(launched)" "-- gliff -- desk"
-rm "$WORKDIR/windows"
+expect "another machine's session does not count" "$(launched)" "-- gliff -- desk"
+rm "$WORKDIR/windows" "$WORKDIR/procs"
 
 window "desk — Gliff" >"$WORKDIR/opens"
+printf '777 1 /usr/bin/gliff --headless -- desk\n4242 777 ssh -T -- desk gliff-server --stdio\n' >"$WORKDIR/opens-procs"
 run omarchy-screen-control desk --private --fullscreen >/dev/null
 expect_in "a new window is made fullscreen once it appears" "$(log dispatch)" 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = "address:0xabc" })'
-rm "$WORKDIR/windows" "$WORKDIR/opens"
+rm "$WORKDIR/windows" "$WORKDIR/opens" "$WORKDIR/procs" "$WORKDIR/opens-procs"
 
 scenario "ssh: connect to host desk port 22: Connection timed out" 0 255
 expect "a machine that cannot be reached opens no window" "$(run omarchy-screen-control desk)/$(launched)" "1/"
