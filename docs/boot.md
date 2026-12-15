@@ -89,7 +89,7 @@ Setup > Security > Secure Boot (`omarchy-security-secure-boot`) starts it as its
   - `EFI/BOOT/BOOTX64.EFI` becomes systemd-boot if it was Limine's.
 
   Each step records itself in `final_step`, so an interrupted finish resumes.
-- **`trial-failed`.** The trial or promotion didn't hold. Limine keeps booting. Running the switch again retries if preflight passes. If an earlier trial started on an MBR disk, use `omarchy-boot-switch revert` to clean it up.
+- **`trial-failed`.** The trial or promotion didn't hold. Limine keeps booting. Running the switch again retries if preflight passes. If firmware ignored the new boot order (`firmwareKeptLimine`), Omarchy keeps its new entry at the end of the boot order when firmware accepts it. Moving "Omarchy Boot" above Limine in UEFI setup lets the next systemd-boot boot return to `promoted` (without rewriting `BootOrder`) and finish on the following unattended boot. If the entry is missing, revert and retry the switch, then change the UEFI order while the trial is still running systemd-boot. If an earlier trial started on an MBR disk, use `omarchy-boot-switch revert` to clean it up.
 
 `omarchy-boot-switch revert` undoes everything before `active`. Snapshots taken before the switch have no systemd-boot entry and can't be restored, since their roots expect Limine, so the finish deletes them. Factory reset is unaffected: it clones `@factory`, a top-level subvolume that is not a snapper snapshot.
 
