@@ -7,15 +7,32 @@ set -euo pipefail
 updates=()
 
 if [[ $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
-  upstream=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
-  if [[ -n $upstream ]]; then
-    GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet 2>/dev/null || true
-
-    behind=$(git -C "$OMARCHY_PATH" rev-list --count "HEAD..$upstream" 2>/dev/null || echo 0)
+  compare_ref=""
+  if git -C "$OMARCHY_PATH" remote get-url upstream >/dev/null 2>&1; then
+    # A fork checkout merges the upstream remote during updates
+    # (omarchy-update-dev), so watch that remote's default branch instead of
+    # the configured tracking branch.
+    GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet upstream 2>/dev/null || true
+    compare_ref=$(git -C "$OMARCHY_PATH" symbolic-ref --quiet --short refs/remotes/upstream/HEAD || true)
+    if [[ -z $compare_ref ]]; then
+      # A remote that was added but never fetched has no cached HEAD yet.
+      # Bound the discovery like the fetch, so an unreachable server cannot
+      # stall the widget's check.
+      GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" remote set-head --auto upstream >/dev/null 2>&1 || true
+      compare_ref=$(git -C "$OMARCHY_PATH" symbolic-ref --quiet --short refs/remotes/upstream/HEAD || true)
+    fi
+  else
+    compare_ref=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+    if [[ -n $compare_ref ]]; then
+      GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet 2>/dev/null || true
+    fi
+  fi
+  if [[ -n $compare_ref ]]; then
+    behind=$(git -C "$OMARCHY_PATH" rev-list --count "HEAD..$compare_ref" 2>/dev/null || echo 0)
     if (( behind > 0 )); then
       commit_label=commits
       (( behind == 1 )) && commit_label=commit
-      updates+=("omarchy-dev-checkout $behind new $commit_label on $upstream")
+      updates+=("omarchy-dev-checkout $behind new $commit_label on $compare_ref")
     fi
   fi
 fi
