@@ -11,15 +11,27 @@ if ! git -C "$OMARCHY_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1; the
   exit 1
 fi
 
-upstream=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
-if [[ -z $upstream ]]; then
-  echo -e "\e[33m\n$(omarchy-i18n update.devCheckoutSkipped)\e[0m"
-  exit 0
-fi
-
-echo -e "\e[32m\n$(omarchy-i18n update.devCheckout)\e[0m"
 if git -C "$OMARCHY_PATH" remote get-url upstream >/dev/null 2>&1; then
+  # A fork checkout has an upstream remote: merge the upstream mainline into
+  # the user's branch, which needs no configured tracking branch, so local
+  # feature branches update too. On conflicting hunks, keep the local branch
+  # while taking non-conflicting upstream changes.
+  echo -e "\e[32m\n$(omarchy-i18n update.devCheckout)\e[0m"
+
+  # Fetch before looking for the default branch, so a remote that was added
+  # but never fetched gets its refs first.
+  if ! git -C "$OMARCHY_PATH" config remote.upstream.promisor >/dev/null; then
+    git -C "$OMARCHY_PATH" fetch --filter=blob:none upstream
+  else
+    git -C "$OMARCHY_PATH" fetch upstream
+  fi
+
   upstream_ref=$(git -C "$OMARCHY_PATH" symbolic-ref --quiet --short refs/remotes/upstream/HEAD || true)
+  if [[ -z $upstream_ref ]]; then
+    # A remote that was added but never fetched has no cached HEAD yet.
+    git -C "$OMARCHY_PATH" remote set-head --auto upstream >/dev/null 2>&1 || true
+    upstream_ref=$(git -C "$OMARCHY_PATH" symbolic-ref --quiet --short refs/remotes/upstream/HEAD || true)
+  fi
   if [[ -z $upstream_ref ]]; then
     tracking_ref=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
     if [[ ${tracking_ref%%/*} == "upstream" ]]; then
@@ -31,20 +43,20 @@ if git -C "$OMARCHY_PATH" remote get-url upstream >/dev/null 2>&1; then
     exit 1
   fi
 
-  # Fetch the upstream mainline and merge it into the user's branch. On
-  # conflicting hunks, keep the local branch while taking non-conflicting
-  # upstream changes.
-  if ! git -C "$OMARCHY_PATH" config remote.upstream.promisor >/dev/null; then
-    git -C "$OMARCHY_PATH" fetch --filter=blob:none upstream
-  else
-    git -C "$OMARCHY_PATH" fetch upstream
-  fi
   echo "Merging $upstream_ref into the local Omarchy branch (local changes win conflicts)."
   git -C "$OMARCHY_PATH" merge --no-edit -X ours "$upstream_ref"
 else
   # Installed upstream checkouts have no fork remote: keep their fast-forward
-  # update path. A filtered fetch makes a full clone blobless once; git saves
-  # the filter, so pulls then only fetch the file contents the new checkout needs.
+  # update path, which requires a configured tracking branch. A filtered fetch
+  # makes a full clone blobless once; git saves the filter, so pulls then only
+  # fetch the file contents the new checkout needs.
+  upstream=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+  if [[ -z $upstream ]]; then
+    echo -e "\e[33m\n$(omarchy-i18n update.devCheckoutSkipped)\e[0m"
+    exit 0
+  fi
+
+  echo -e "\e[32m\n$(omarchy-i18n update.devCheckout)\e[0m"
   remote=$(git -C "$OMARCHY_PATH" for-each-ref --format='%(upstream:remotename)' "$(git -C "$OMARCHY_PATH" symbolic-ref -q HEAD)")
   if git -C "$OMARCHY_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$OMARCHY_PATH" config "remote.$remote.promisor" >/dev/null; then
     git -C "$OMARCHY_PATH" fetch --filter=blob:none "$remote"
