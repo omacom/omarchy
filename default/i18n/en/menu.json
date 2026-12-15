@@ -1178,6 +1178,9 @@
   "remove.icons": {
     "label": "Icons"
   },
+  "remove.plugin": {
+    "label": "Plugin"
+  },
   "remove.gaming": {
     "label": "Gaming",
     "title": "Remove"

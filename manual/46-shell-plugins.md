@@ -53,6 +53,8 @@ With no id it updates every plugin you added from git. It shows you the diff bef
 
 ### Removing
 
+Pick the plugin under _Remove > Plugin_ in the Omarchy menu, next to the themes, web apps, and TUIs you remove there, or from the terminal:
+
 ```
 omarchy plugin remove acme.weather
 ```
