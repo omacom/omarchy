@@ -17,7 +17,6 @@ from .errors import ComputerError, Usage
 NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
 CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
-LAUNCH_TAG = "OMARCHY_AGENT_LAUNCH"
 # A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
 CHROMIUM_FLAGS = ["--force-renderer-accessibility", "--disable-renderer-backgrounding",
                   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run"]
@@ -137,7 +136,7 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
   command = shlex.join(argv)
   # Every process the launch starts inherits the tag, so the agent.lua window rule sends a window from a program
   # it hands over to (libreoffice to soffice.bin) to the agent's workspace too; a copy the person runs lacks it.
-  tagged = ["env", f"{LAUNCH_TAG}=1", *argv] if hidden else argv
+  tagged = ["env", "OMARCHY_AGENT_LAUNCH=1", *argv] if hidden else argv
   legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(tagged)}" if hidden else command
   hypr.dispatch(exec_lua(tagged, hidden), "exec", legacy)
   deadline = time.monotonic() + timeout
