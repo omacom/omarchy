@@ -123,6 +123,7 @@ SH
 # No user manager runs unless TEST_SYSTEMD says one does.
 cat >"$stub_bin/systemctl" <<'SH'
 #!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$TEST_MISE_CALLS"
 [[ -n ${TEST_SYSTEMD:-} ]]
 SH
 # gh is signed in as tester when TEST_GH is set; TEST_GH_REPO says the
@@ -250,7 +251,8 @@ pass "enable links the dots list and saves the first snapshot"
 
 run omarchy-dots-disable >/dev/null
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "disable removes the link"
-grep -q '^bootstrap services remove mise-history$' "$calls" || fail "disable stops the watcher"
+[[ $(grep '^systemctl --user stop\|^bootstrap services remove' "$calls") == $'systemctl --user stop dev.mise.mise-history.service\nbootstrap services remove mise-history' ]] ||
+  fail "disable stops the watcher, then removes it" "$(cat "$calls")"
 run omarchy-dots-enable --auto >/dev/null
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "automatic enabling respects disable"
 run omarchy-dots-enable >/dev/null
