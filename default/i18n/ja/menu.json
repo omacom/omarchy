@@ -1548,6 +1548,9 @@
   "setup.default.voice.man": {
     "label": "男性"
   },
+  "setup.default.voice.install": {
+    "label": "音声をインストール"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },

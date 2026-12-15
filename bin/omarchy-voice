@@ -118,12 +118,7 @@ start_session() {
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
-  if ! run_py doctor --json >/dev/null 2>&1; then
-    if [[ -t 0 && -t 1 ]]; then
-      omarchy-i18n voice.modelMissingBody >&2
-    else
-      omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.modelMissingBody)" >/dev/null 2>&1 || true
-    fi
+  if ! run_py doctor --for-start >&2; then
     return 1
   fi
 

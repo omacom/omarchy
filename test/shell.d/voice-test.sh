@@ -136,6 +136,7 @@ from omarchy_voice.engine import (
   voice_plugins_dir,
 )
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
+from omarchy_voice.language import voice_phrase
 
 tmp = Path(sys.argv[1])
 
@@ -961,12 +962,13 @@ with patch("omarchy_voice.engine.try_local_reflex") as reflex:
   eng._run_turn(loud, 0, threading.Event())
   reflex.assert_not_called()
 state = json.loads(overlay.state_file.read_text())
-assert state["text_reply"] and "only recognize English" in state["assistant_text"]
-assert "omarchy voice setup" in state["assistant_text"] and not cli.synthesized
+assert state["text_reply"] and voice_phrase("de", "voice.englishRecognitionOnly") in state["assistant_text"]
+assert not cli.synthesized
 from omarchy_voice.engine import run_live_session
 with patch("omarchy_voice.engine.is_session_locked", return_value=False), \
      patch("omarchy_voice.engine.acquire_session_lock", return_value=object()), \
      patch("omarchy_voice.engine.release_session_lock"), \
+     patch("omarchy_voice.engine.offer_voice_install"), \
      patch("omarchy_voice.engine.voice_language", return_value="de"), \
      patch("omarchy_voice.engine._session_voice", return_value=("en", None)), \
      patch("omarchy_voice.engine.ensure_voice_model_running", return_value=SimpleNamespace(remote=False)), \
@@ -1074,9 +1076,55 @@ try:
   assert load_voice_preference() == "woman"
   assert normalize_voice_name("female") == "woman"
   assert normalize_voice_name("male") == "man"
-  from omarchy_voice.engine import clean_up_voices, desktop_voice_language_changed, save_voice_language, voice_language
+  from omarchy_voice.engine import (
+    clean_up_voices, desktop_voice_language_changed, offer_voice_install, respond_to_voice_offer,
+    save_voice_language, voice_language,
+  )
   with patch("omarchy_voice.engine.desktop_language", return_value="ja") as desktop, \
-       patch("omarchy_voice.engine.installed_voice_languages", return_value=[("de",), ("fr",)]) as installed, \
+       patch("omarchy_voice.engine.installed_voice_languages", return_value=[]) as installed, \
+       patch("omarchy_voice.engine.recommended_voice", return_value=(0.6, True)) as best, \
+       patch("omarchy_voice.engine.send_offer", return_value=True) as send, \
+       patch("omarchy_voice.engine.setup_with_notifications", return_value=0) as install, \
+       patch("omarchy_voice.engine.subprocess.run") as remove:
+    desktop_voice_language_changed("de")
+    offer_voice_install()
+    best.assert_not_called()
+    send.assert_not_called()
+    installed.return_value = [("de",)]
+    offer_voice_install("de")
+    best.assert_not_called()
+    desktop_voice_language_changed("de")
+    assert send.call_args.args[:2] == ("ja", (0.6, True))
+    first_token = send.call_args.args[2]
+    remove.assert_not_called()
+    respond_to_voice_offer("ja", first_token, install=False)
+    offer_voice_install()
+    save_voice_language("ja")
+    send.assert_called_once()
+    respond_to_voice_offer("ja", first_token, install=True)
+    install.assert_not_called()
+
+    best.return_value = None
+    save_voice_language("de")
+    best.return_value = (0.6, True)
+    save_voice_language("ja")
+    assert send.call_count == 2
+    next_token = send.call_args.args[2]
+    assert next_token != first_token
+    respond_to_voice_offer("ja", first_token, install=True)
+    install.assert_not_called()
+    install.return_value = 1
+    assert respond_to_voice_offer("ja", next_token, install=True) == 1
+    respond_to_voice_offer("ja", next_token, install=True)
+    install.assert_called_once_with("ja")
+    offer_voice_install()
+    assert send.call_count == 3
+    remove.assert_not_called()
+    desktop.return_value = "de"
+    save_voice_language("auto")
+  with patch("omarchy_voice.engine.desktop_language", return_value="ja") as desktop, \
+       patch("omarchy_voice.engine.installed_voice_languages", return_value=[("de",), ("fr",), ("ja",)]) as installed, \
+       patch("omarchy_voice.engine.recommended_voice", return_value=None), \
        patch("omarchy_voice.engine.subprocess.run") as remove:
     desktop_voice_language_changed("de")
     remove.assert_called_once_with(
@@ -1092,7 +1140,7 @@ try:
       assert voice_language() == "ja"
     else:
       raise AssertionError("failed removal was hidden")
-    remove.side_effect = lambda *_args, **_kwargs: setattr(installed, "return_value", [("fr",)])
+    remove.side_effect = lambda *_args, **_kwargs: setattr(installed, "return_value", [("fr",), ("ja",)])
     remove.reset_mock()
     clean_up_voices()
     remove.assert_called_once()
@@ -1133,15 +1181,18 @@ try:
   with patch("omarchy_voice.engine.voice_language", return_value="de"), \
        patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
        patch("omarchy_voice.engine.discover_voice_model", return_value=None) as discover, \
+       patch("omarchy_voice.engine.offer_voice_install") as offer, \
        patch("omarchy_voice.engine.AudioPlayer") as player, patch("sys.stderr", new_callable=io.StringIO) as error:
     assert main(["say", "--voice", "custom_clone", "Hallo"]) == 1
-    assert "omarchy voice setup" in error.getvalue()
+    assert voice_phrase("de", "voice.speechUnavailable", "de") in error.getvalue()
+    offer.assert_called_once_with("de")
     discover.assert_called_once_with("de", allow_remote=False)
     player.return_value.play_pcm_s16.assert_not_called()
     assert main(["say", "--voice", "custom_clone", "--language", "en", "Hello"]) == 0
     player.return_value.play_pcm_s16.assert_called_once()
   assert synthesize_speech(None, "こんにちは", voice="custom_clone", language="ja") == (b"", 24000)
   with patch("omarchy_voice.engine._session_voice", return_value=("en", object())), \
+       patch("omarchy_voice.engine.offer_voice_install"), \
        patch("omarchy_voice.engine.discover_voice_model", return_value=None) as find_model:
     try:
       run_say("こんにちは", voice="custom_clone", language="ja")

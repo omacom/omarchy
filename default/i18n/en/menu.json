@@ -603,6 +603,9 @@
   "setup.default.voice.man": {
     "label": "Man"
   },
+  "setup.default.voice.install": {
+    "label": "Install Voice"
+  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Default Terminal"

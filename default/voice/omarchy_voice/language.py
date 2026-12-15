@@ -65,12 +65,21 @@ def known_language(code: str) -> bool:
 
 def voice_phrase(language: str, key: str, *values: str) -> str:
   code = language_code(language) or "en"
-  for locale in dict.fromkeys((code, code.split("-")[0], "en")):
+  base = code.split("-")[0]
+  for locale in dict.fromkeys((code, base, "es-MX" if base == "es" else "en", "en")):
     value = _catalog(I18N / locale / "cli.json").get(key)
     if isinstance(value, str):
       return re.sub(r"%([1-9])", lambda match: str(values[int(match[1]) - 1])
                     if int(match[1]) <= len(values) else match[0], value)
   return key
+
+
+def voice_locale(language: str) -> dict:
+  registry = _catalog(I18N / "locales.json")
+  base = language.split("-")[0]
+  if base == "es" and language not in registry:
+    return {"name": "Español (España)", "decimal": ","}
+  return registry.get(language) or registry.get(base, {})
 
 
 def reply_language_instruction(language: str, text_reply: bool = False) -> str:

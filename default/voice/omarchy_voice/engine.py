@@ -64,6 +64,7 @@ from .language import (
   voice_phrase,
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
+from .voice_setup import recommended_voice, send_offer, setup_with_notifications
 
 SAMPLE_RATE = 16000
 FRAME_MS = 32
@@ -365,6 +366,61 @@ def session_language() -> str:
   return _session_voice()[0]
 
 
+def offer_voice_install(language: str = "", *, check_best: bool = False) -> None:
+  try:
+    current = voice_language()
+    language = language or current
+    installed = list(installed_voice_languages())
+    if not installed or (not check_best and any(language_matches(codes, language) for codes in installed)):
+      return
+    if language in _load_voice_config().get("voice_offers", {}):
+      return
+    recommendation = recommended_voice(language)
+    if recommendation is None:
+      return
+
+    with _voice_preferences() as data:
+      offers = data.get("voice_offers", {})
+      if voice_language() != current or language in offers:
+        return
+      token = secrets.token_hex(16)
+      if send_offer(language, recommendation, token):
+        data["voice_offers"] = {**offers, language: token}
+  except Exception as exc:
+    # Catalog and notification failures must not interrupt Voice.
+    _vlog("install_offer_failed", error=type(exc).__name__)
+
+
+def respond_to_voice_offer(language: str, token: str, *, install: bool) -> int:
+  installing = f"installing:{token}"
+  with _voice_preferences() as data:
+    offers = data.get("voice_offers", {})
+    if not token or offers.get(language) != token:
+      return 0
+    data["voice_offers"] = {**offers, language: installing if install else ""}
+  if not install:
+    return 0
+  try:
+    return setup_with_notifications(language)
+  finally:
+    with _voice_preferences() as data:
+      offers = data.get("voice_offers", {})
+      if offers.get(language) == installing:
+        data["voice_offers"] = {code: offer for code, offer in offers.items() if code != language}
+
+
+def finish_voice_setup() -> None:
+  with _voice_preferences() as data:
+    offers = data.get("voice_offers", {})
+    if offers:
+      installed = list(installed_voice_languages())
+      data["voice_offers"] = {
+        code: offer for code, offer in offers.items()
+        if not any(language_matches(codes, code) for codes in installed)
+      }
+  clean_up_voices()
+
+
 def save_voice_language(value: str) -> str:
   language = "auto" if value == "auto" else language_code(value)
   if language != "auto" and not known_language(language):
@@ -372,8 +428,11 @@ def save_voice_language(value: str) -> str:
   with _voice_preferences() as data:
     desktop = desktop_language(voice_config_path().parent)
     previous = language_code(data.get("language")) or desktop
+    spoken_language = desktop if language == "auto" else language
     data["language"] = language
-    _remember_voice_switch(data, previous, desktop if language == "auto" else language)
+    _remember_voice_switch(data, previous, spoken_language)
+  if previous != spoken_language:
+    offer_voice_install(check_best=True)
   clean_up_voices()
   return language
 
@@ -386,6 +445,8 @@ def _has_departing_voices(previous: str, language: str) -> bool:
 
 
 def _remember_voice_switch(data: dict, previous: str, language: str) -> None:
+  if previous != language:
+    data.pop("voice_offers", None)
   if _has_departing_voices(previous, language):
     data["voice_cleanup"] = list(dict.fromkeys([*data.get("voice_cleanup", []), previous]))
 
@@ -395,6 +456,7 @@ def desktop_voice_language_changed(previous: str) -> None:
     if language_code(data.get("language")):
       return
     _remember_voice_switch(data, previous, desktop_language(voice_config_path().parent))
+  offer_voice_install(check_best=True)
   clean_up_voices()
 
 
@@ -404,6 +466,8 @@ def clean_up_voices() -> None:
     if not pending:
       return
     language = language_code(data.get("language")) or desktop_language(voice_config_path().parent)
+    if not any(language_matches(codes, language) for codes in installed_voice_languages()):
+      return
     for previous in pending:
       if _has_departing_voices(previous, language):
         subprocess.run(
@@ -863,7 +927,7 @@ class VoiceEngine:
     self.language = language
     self.requested_language = requested_language or language
     self.recognition_notice = (
-      voice_phrase(self.requested_language, "voice.englishRecognitionOnly", self.requested_language)
+      voice_phrase(self.requested_language, "voice.englishRecognitionOnly")
       if language_matches(("en",), language) and not language_matches(("en",), self.requested_language)
       else ""
     )
@@ -1898,6 +1962,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
     return 0
 
   try:
+    offer_voice_install()
     requested_language = voice_language()
     language, selected = _session_voice()
     endpoint = ensure_voice_model_running(language, selected)
@@ -2004,12 +2069,15 @@ def run_say(text: str, voice: str = "", language: str = "") -> int:
   if session_locale != language:
     # An automatic language mismatch must not redirect local speech to a paired machine.
     selected = discover_voice_model(language, allow_remote=explicit_language)
+  if selected is None:
+    offer_voice_install(language)
   endpoint = ensure_voice_model_running(language, selected)
   with ModelHold(endpoint):
     client = VoiceAPIClient(endpoint)
     try:
       client.connect()
       if not language_matches(client.tts_languages, language):
+        offer_voice_install(language, check_best=True)
         raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
       for clause in clauses:
         pcm, sr = synthesize_speech(client, clause, voice=chosen_voice, speed=DEFAULT_SPEED, language=language)

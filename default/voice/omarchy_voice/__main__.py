@@ -9,15 +9,17 @@ import sys
 
 from .brain_settings import BrainPreference, brain_choices, choose_brain, store_api_key
 from .engine import (
-  clean_up_voices,
   collect_doctor_report,
   desktop_voice_language_changed,
+  finish_voice_setup,
   list_available_effects,
   list_available_voices,
   load_brain_preference,
   load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
+  offer_voice_install,
+  respond_to_voice_offer,
   run_live_session,
   run_say,
   save_brain_preference,
@@ -29,6 +31,7 @@ from .engine import (
   voice_language,
 )
 from .language import language_code, known_language, voice_phrase
+from .voice_setup import setup_with_notifications
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -50,8 +53,12 @@ def main(argv: list[str] | None = None) -> int:
 
   p_language = sub.add_parser("language", help="Show or set the speech language")
   p_language.add_argument("code", nargs="?", help="Language code or auto to follow Omarchy")
-  p_language.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
-  p_language.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
+  p_language.add_argument("token", nargs="?", help=argparse.SUPPRESS)
+  language_mode = p_language.add_mutually_exclusive_group()
+  language_mode.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
 
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
   p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
@@ -69,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
 
   p_doc = sub.add_parser("doctor", help="Check audio, omarchy-models voice server, and brain readiness")
   p_doc.add_argument("--json", action="store_true", dest="as_json")
+  p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
 
   args = parser.parse_args(argv)
 
@@ -79,7 +87,16 @@ def main(argv: list[str] | None = None) -> int:
           p_language.error("--desktop-change requires an Omarchy language code")
         desktop_voice_language_changed(args.code)
       elif args.clean_up:
-        clean_up_voices()
+        finish_voice_setup()
+      elif args.install and not args.token:
+        language = language_code(args.code) if args.code else voice_language()
+        if not known_language(language):
+          p_language.error("--install needs an Omarchy language code")
+        return setup_with_notifications(language)
+      elif args.install or args.decline:
+        if not args.code or not known_language(args.code) or not args.token:
+          p_language.error("Voice offer actions require a language code and token")
+        return respond_to_voice_offer(args.code, args.token, install=args.install)
       else:
         print(save_voice_language(args.code) if args.code else voice_language())
     except (OSError, ValueError) as exc:
@@ -94,6 +111,10 @@ def main(argv: list[str] | None = None) -> int:
 
   if args.cmd == "doctor":
     report = collect_doctor_report()
+    if args.for_start:
+      if report["ready"]:
+        return 0
+      offer_voice_install()
     if args.as_json:
       print(json.dumps(report, indent=2))
     else:
@@ -105,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")
       else:
-        print("  Voice model: none (run: omarchy voice setup)")
+        print("  Voice model: none")
       print(
         f"  Audio:       pw-record={'ok' if a['pw_record'] else 'missing'} "
         f"pw-play={'ok' if a['pw_play'] else 'missing'} "

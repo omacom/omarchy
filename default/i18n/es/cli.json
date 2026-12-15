@@ -1,6 +1,5 @@
 {
   "voice.modelMissing": "Omarchy Voice",
-  "voice.modelMissingBody": "Todavía no hay ningún modelo de voz configurado. Ejecuta 'omarchy voice setup' en un terminal.",
   "voice.fillerWait": "Dame un segundo.",
   "voice.fillerWorking": "Voy.",
   "voice.fillerCheck": "Déjame comprobarlo.",
@@ -13,7 +12,7 @@
   "voice.agentUnavailable": "Lo siento, %1 no ha podido responder ahora mismo.",
   "voice.agentUnsupported": "Tu agente predeterminado %1 todavía no admite respuestas por voz.",
   "voice.agentNotReady": "Tu agente predeterminado %1 todavía no está disponible para respuestas por voz.",
-  "voice.speechUnavailable": "No hay modelo de habla para %1. Ejecuta 'omarchy voice setup' o elige otro idioma de voz.",
+  "voice.speechUnavailable": "No hay modelo de habla para %1.",
   "voice.stopPhrases": "para|detente|basta",
   "voice.confirmHome": "tu carpeta personal",
   "voice.confirmQuestion": "¿Seguro que quieres %1? Di «sí» para continuar o «no» para cancelar.",
