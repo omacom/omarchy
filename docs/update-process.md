@@ -122,7 +122,8 @@ omarchy-update
   ├─ omarchy-update-time --if-behind
   │    └─ a clock older than the installed keyrings (an Apple Silicon RTC reads
   │       1970 until NTP syncs) restarts timesyncd and waits up to 30 seconds,
-  │       then stops the update before gpg or TLS fail on it
+  │       then stops the update before gpg or TLS fail on it; sudo is re-checked
+  │       right afterward in case a clock jump invalidated its timestamp
   ├─ omarchy-update-pkg-prune
   │    └─ trim the pacman cache to two versions per package, deliberately
   │       before the snapshot since the cache lives on the snapshotted subvolume

@@ -47,10 +47,14 @@ import sys
 s=open(sys.argv[1]).read().splitlines()
 # The update authorizes exactly once before any step that could need sudo.
 # Authorization runs a command (sudo -v prompts even with passwordless sudo).
+# After omarchy-update-time, a non-interactive check verifies the clock step
+# did not invalidate sudo's timestamp without prompting on a healthy clock.
+time_step=s.index('step:omarchy-update-time --if-behind')
 prune=s.index('step:omarchy-update-pkg-prune ')
 auth=s.index('sudo true')
-assert auth < prune, s
-assert [l for l in s[:prune] if l.startswith('sudo ')]==['sudo true'], s
+assert auth < time_step < prune, s
+assert [l for l in s[:time_step] if l.startswith('sudo ')]==['sudo true'], s
+assert [l for l in s[time_step:prune] if l.startswith('sudo ')]==['sudo -n true'], s
 assert 'sudo -v' not in s, s
 positions=[next(i for i,line in enumerate(s) if line.startswith(prefix)) for prefix in ['step:omarchy-update-system-pkgs','step:omarchy-migrate','step:omarchy-update-restart --services-only','step:omarchy-hook post-update','step:omarchy-update-mise','step:yay','step:omarchy-update-stay-awake stop','step:omarchy-update-restart --reboot-only']]
 assert positions==sorted(positions), s
@@ -230,6 +234,55 @@ assert 'sudo true' in between, between
 assert sys.argv[2] in between, between
 PY
 pass "sudo expiration between keepalive ticks is caught, re-authenticated before apple-graphics, and dismissed"
+
+# 3b. When omarchy-update-time steps the clock forward (e.g. 1970 -> current
+# time on Apple Silicon), sudo invalidates its timestamp (st_mtim < btime).
+# Re-checking right after omarchy-update-time catches it before pkg-prune,
+# snapshot, and stay-awake run sudo.
+rm "$SUDO_TEST_ROOT/bin/omarchy-update-time"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-time" <<STUB
+#!/bin/bash
+set -euo pipefail
+printf 'step:omarchy-update-time %s\n' "\$*" >>"\$SUDO_TEST_LOG"
+if [[ \${SUDO_TEST_DROP_CACHE_TIME:-0} == "1" ]]; then
+  /usr/bin/rm -f "\$SUDO_TEST_CACHE"
+  if [[ \${SUDO_TEST_FAIL_REAUTH:-0} == "1" ]]; then
+    : >"$boundary_tmp/fail-next-auth"
+  fi
+fi
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-time"
+
+reset_boundary
+: >"$notify_log"
+rm -f "$boundary_tmp/fail-next-auth"
+SUDO_TEST_DROP_CACHE_TIME=1 run_update -y || fail "update with sudo loss after clock sync failed" "$(<"$boundary_tmp/output")"
+grep -q "Sudo authorization expired" "$boundary_tmp/output" || fail "post-clock-sync loss did not warn on stderr" "$(<"$boundary_tmp/output")"
+grep -q "Update needs your password" "$notify_log" || fail "post-clock-sync loss did not send a desktop notification" "$(<"$notify_log")"
+python3 - "$SUDO_TEST_LOG" <<'PY'
+import sys
+s = open(sys.argv[1]).read().splitlines()
+time_step = s.index('step:omarchy-update-time --if-behind')
+prune = s.index('step:omarchy-update-pkg-prune ')
+between = s[time_step + 1:prune]
+assert 'sudo -n true' in between, between
+assert 'sudo true' in between, between
+assert 'step:omarchy-notification-dismiss Update needs your password' in between, between
+PY
+pass "sudo invalidation during clock sync is caught, re-authenticated before pkg-prune, and dismissed"
+
+reset_boundary
+: >"$notify_log"
+rm -f "$boundary_tmp/fail-next-auth"
+if SUDO_TEST_DROP_CACHE_TIME=1 SUDO_TEST_FAIL_REAUTH=1 run_update -y; then
+  fail "update must fail when re-authentication fails after clock sync"
+fi
+if grep -qE '^step:(omarchy-update-pkg-prune|omarchy-snapshot|omarchy-update-stay-awake start)' "$SUDO_TEST_LOG"; then
+  fail "failed post-clock-sync re-auth still entered privileged steps" "$(<"$SUDO_TEST_LOG")"
+fi
+grep -Fxq 'step:omarchy-notification-dismiss Update needs your password' "$SUDO_TEST_LOG" || fail "failed post-clock-sync re-auth left the sticky notification" "$(<"$SUDO_TEST_LOG")"
+pass "failed re-authentication after clock sync stops cleanly before pkg-prune"
+rm -f "$boundary_tmp/fail-next-auth"
 
 # 4. When a platform registers a boot verifier (for example Apple Silicon),
 # between-tick expiration during AUR still notifies and re-authenticates before
