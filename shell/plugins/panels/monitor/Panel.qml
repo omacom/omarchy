@@ -21,6 +21,7 @@ Panel {
   property int brightnessPercent: 0
   property bool brightnessAvailable: false
   property var brightnessLevels: ({})
+  property var brightnessDuringRead: ({})
   property string pendingBrightnessMonitor: ""
   property int pendingBrightnessPercent: 0
   property bool brightnessSetQueued: false
@@ -360,7 +361,10 @@ Panel {
       brightnessAvailable: root.brightnessAvailable,
       focusedMonitor: root.focusedMonitor,
       scale: root.monitorScale,
-      displays: root.displays
+      displays: root.displays.map(function(display) {
+        var level = root.brightnessOf(display.name)
+        return Object.assign({}, display, { brightness: level < 0 ? null : level })
+      })
     })
   }
 
@@ -368,6 +372,12 @@ Panel {
     target: "omarchy.monitor"
 
     function brightness(percent: string): string { return root.brightnessIpc(percent) }
+    function updateBrightness(name: string, percent: string) {
+      if (!name || !/^[0-9]+$/.test(percent) || Number(percent) > 100) return
+      var panels = root.bar && typeof root.bar.moduleWidgets === "function"
+        ? root.bar.moduleWidgets(root.moduleName) : [root]
+      for (var i = 0; i < panels.length; i++) panels[i].acceptBrightness(name, Number(percent))
+    }
     function state(): string { return root.stateIpc() }
     function open() { root.open() }
     function close() { root.close() }
@@ -387,11 +397,18 @@ Panel {
 
   // Show a level right away, before the set behind it lands.
   function showBrightness(name, percent) {
+    if (stateProc.running) brightnessDuringRead[name] = percent
     var levels = {}
     for (var key in brightnessLevels) levels[key] = brightnessLevels[key]
     levels[name] = percent
     root.brightnessLevels = levels
     if (name === root.focusedMonitor) root.brightnessPercent = percent
+  }
+
+  function acceptBrightness(name, percent) {
+    if (name === pendingBrightnessMonitor && (brightnessDebounce.running || brightnessSetQueued)) return
+    if (name === focusedMonitor) brightnessAvailable = true
+    showBrightness(name, percent)
   }
 
   function setDisplayBrightness(name, value) {
@@ -449,8 +466,10 @@ Panel {
     var levels = {}
     for (var i = 0; i < parsed.displays.length; i++) {
       var display = parsed.displays[i]
-      if (display && display.enabled && typeof display.brightness === "number")
-        levels[display.name] = display.brightness
+      if (!display || !display.enabled) continue
+      var level = root.brightnessDuringRead[display.name]
+      if (level === undefined) level = display.brightness
+      if (typeof level === "number") levels[display.name] = level
     }
     root.brightnessLevels = levels
 
@@ -697,6 +716,7 @@ Panel {
     command: ["omarchy-monitor-state"]
     onRunningChanged: {
       if (running) {
+        root.brightnessDuringRead = {}
         root.readAfterActions = root.actionsDone
       } else if (root.rereadState) {
         root.rereadState = false
@@ -707,13 +727,14 @@ Panel {
       waitForEnd: true
       onStreamFinished: {
         var lines = String(text || "").split("\n")
-        var brightness = String(lines[0] || "").trim()
+        root.focusedMonitor = String(lines[5] || "").trim()
+        var latest = root.brightnessDuringRead[root.focusedMonitor]
+        var brightness = latest === undefined ? String(lines[0] || "").trim() : String(latest)
         root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
         root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
         root.internalMonitor = String(lines[1] || "").trim()
         root.externalMonitor = String(lines[2] || "").trim()
         root.internalEnabled = String(lines[3] || "").trim() !== ""
-        root.focusedMonitor = String(lines[5] || "").trim()
         root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
         root.updateDisplays(String(lines[7] || "[]").trim())
         // A queued move waits for a read that started after the last command;

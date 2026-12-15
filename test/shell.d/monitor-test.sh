@@ -162,9 +162,6 @@ assertDeepEqual(
 
 assertDeepEqual(monitor.parseDisplays('{'), { displays: [], enabledDisplayCount: 0 }, 'monitor handles invalid display JSON')
 
-// Rapid text-size steps must queue the latest value while textScaleProc is
-// running instead of dropping it and leaving textSizePreviewIndex stuck, and
-// mouse slider release must keep the preview stop until Style catches up.
 const fs = require('fs')
 const vm = require('vm')
 const panelSource = fs.readFileSync(path.join(root, 'shell/plugins/panels/monitor/Panel.qml'), 'utf8')
@@ -176,6 +173,31 @@ const extractFn = (name, required = true) => {
   }
   return m[0]
 }
+const display = {
+  focusedMonitor: 'DP-1', brightnessPercent: 4, brightnessAvailable: true,
+  displays: [{ name: 'DP-1', enabled: true, brightness: 4 }, { name: 'DP-2', enabled: true, brightness: 50 }],
+  brightnessLevels: { 'DP-1': 4, 'DP-2': 50 }, stateProc: { running: true }, brightnessDuringRead: {},
+  pendingBrightnessMonitor: '', brightnessDebounce: { running: false }, Model: monitor,
+  setBrightness(value) { this.target = value }, showBrightnessOsd() {},
+  Util: { wheelSteps: () => ({ steps: 1, remainder: 0 }) },
+}
+display.root = display
+vm.createContext(display)
+const wheel = panelSource.match(/onWheelMoved:\s*(function\(delta\)\s*\{[\s\S]*?\n    \})/)[1]
+vm.runInContext([
+  ...['brightnessOf', 'stateIpc', 'showBrightness', 'acceptBrightness', 'updateDisplays'].map(name => extractFn(name)),
+  'var scroll = ' + wheel,
+].join('\n'), display)
+display.acceptBrightness('DP-1', 25)
+display.acceptBrightness('DP-2', 70)
+display.scroll(120)
+assertEqual(display.target, 30, 'wheel steps from the latest focused level while closed')
+display.updateDisplays(JSON.stringify(display.displays))
+assertEqual(JSON.parse(display.stateIpc()).displays[1].brightness, 70, 'an older poll cannot undo a second display update')
+
+// Rapid text-size steps must queue the latest value while textScaleProc is
+// running instead of dropping it and leaving textSizePreviewIndex stuck, and
+// mouse slider release must keep the preview stop until Style catches up.
 const sliderBlock = panelSource.match(/PanelSlider\s*\{\s*id:\s*textSizeSlider[\s\S]*?\n\s*\}/)[0]
 const sliderReleaseMatch = sliderBlock.match(/onReleased:\s*(function\([^)]*\)\s*\{[\s\S]*?\})/)
 assert(sliderReleaseMatch, 'textSizeSlider defines an onReleased handler')
