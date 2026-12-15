@@ -369,7 +369,7 @@ PanelWindow {
   // Once the card has faded out, unless another panel has taken over.
   function forgetCard() {
     if (visible || !bar || bar.activePopout || typeof bar.notePopoutCard !== "function") return
-    bar.notePopoutCard(null)
+    bar.notePopoutCard(null, coordinatorKey)
   }
 
   // Already true as `open` flips, before onOpenChanged marks the switch, so
