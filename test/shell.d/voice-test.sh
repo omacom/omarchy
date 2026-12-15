@@ -74,6 +74,7 @@ import threading
 import time
 
 from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+import omarchy_voice.brain as brain_mod
 from omarchy_voice.brain import (
   DefaultAgentBrain,
   LocalModelBrain,
@@ -84,6 +85,7 @@ from omarchy_voice.brain import (
   _has_local_dictate_intent,
   _wait_for_app_focus,
   _open_app_tool,
+  _confirmation_is_pending,
   confirm_desktop_action,
   _phonetic_similarity,
   discover_local_model,
@@ -1195,6 +1197,7 @@ assert dict_brain._execute_local("dictate_text", {"text": "a short birthday mess
 # waits for focus after open_app, and skips typing if open_app fails or never focuses.
 lm_events = []
 lm_payloads = []
+lm_messages = []
 class FakeSSEResp:
   def __init__(self, lines):
     self._lines = lines
@@ -1229,6 +1232,7 @@ lm_brain = LocalModelBrain(
 )
 def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False):
   lm_payloads.append((use_tools, allow_dictate))
+  lm_messages.append(messages)
   return FakeSSEResp(lm_rounds.pop(0))
 lm_brain._open_stream = _fake_open_stream
 reply_lm = "".join(lm_brain.stream_reply("Open Omawrite and type Hey man", []))
@@ -1484,48 +1488,111 @@ finally:
   os.environ["PATH"] = old_path
 
 # --- Regression: a local voice turn is confirmed on the desktop before the agent gets full access ---
+# (reuses the codex stand-in, agent_bin and proj_dir set up by the read-only regression above)
 os.environ["PATH"] = f"{agent_bin}:{old_path}"
 try:
+  os.chdir(proj_dir)
   # Declined or timed out: the agent runs read-only although desktop actions are allowed for this session
-  declined = DefaultAgentBrain("codex", allow_desktop_actions=True, confirm_desktop_actions=lambda text: False)
-  reply = "".join(declined.stream_reply("delete the build folder", []))
+  def declined(question, cancel_check=None):
+    return False
+  reply = "".join(DefaultAgentBrain("codex", confirm_desktop_actions=declined).stream_reply("delete the build folder", []))
   rec_declined = json.loads(codex_args_file.read_text(encoding="utf-8"))
   assert "--dangerously-bypass-approvals-and-sandbox" not in rec_declined["argv"], rec_declined
   assert "--sandbox" in rec_declined["argv"] and "read-only" in rec_declined["argv"], rec_declined
   assert "read-only" in reply, reply
   assert "has not confirmed full access" in rec_declined["argv"][-1], rec_declined["argv"][-1][:80]
-  # A confirmation prompt that cannot be shown is a refusal too
-  def failing_prompt(_text: str) -> bool:
-    raise RuntimeError("no terminal available")
+  # A local screenshot (see_screen) is input, not permission: the read-only agent still gets it
   "".join(
-    DefaultAgentBrain("codex", allow_desktop_actions=True, confirm_desktop_actions=failing_prompt).stream_reply("x", [])
+    DefaultAgentBrain("codex", confirm_desktop_actions=declined).stream_reply(
+      "what error is on screen", [], image_jpeg=b"\xff\xd8\xffJPG"
+    )
   )
+  rec_declined_img = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "-i" in rec_declined_img["argv"], rec_declined_img
+  # A confirmation prompt that cannot be shown is a refusal too
+  def failing_prompt(question, cancel_check=None):
+    raise RuntimeError("no terminal available")
+  "".join(DefaultAgentBrain("codex", confirm_desktop_actions=failing_prompt).stream_reply("x", []))
   rec_error = json.loads(codex_args_file.read_text(encoding="utf-8"))
   assert "--dangerously-bypass-approvals-and-sandbox" not in rec_error["argv"], rec_error
-  # Confirmed: full access, exactly as before. The prompt names the agent and what was heard.
+  # Confirmed: full access, exactly as before. The prompt shows the whole request, wrapped, never clipped.
   asked: list[str] = []
-  confirmed = DefaultAgentBrain(
-    "codex", allow_desktop_actions=True, confirm_desktop_actions=lambda text: asked.append(text) or True
+  def approved(question, cancel_check=None):
+    asked.append(question)
+    return True
+  long_request = (
+    "Run the tests, then " + "please also rebuild the docs and clean the cache " * 4 + "and delete the build folder"
   )
-  "".join(confirmed.stream_reply("fix the failing test", []))
+  "".join(DefaultAgentBrain("codex", confirm_desktop_actions=approved).stream_reply(long_request, []))
   rec_ok = json.loads(codex_args_file.read_text(encoding="utf-8"))
   assert "--dangerously-bypass-approvals-and-sandbox" in rec_ok["argv"], rec_ok
-  assert asked[0] == 'Omarchy Voice heard:\n"fix the failing test"\nRun codex with full access to this machine?', asked
+  question = asked[0]
+  assert question.startswith('Omarchy Voice heard:\n"Run the tests, then please also rebuild'), repr(question)
+  assert (
+    'and delete the build folder"\nRun codex with full access to this machine?\nAnswer on the keyboard; voice cannot.'
+    in question
+  ), repr(question)
+  assert max(len(line) for line in question.splitlines()) <= 80, question
+  # Withdrawn while the prompt was up: nothing runs at all, not even read-only
+  codex_args_file.unlink()
+  withdrawn = [False]
+  def prompt_then_cancel(question, cancel_check=None):
+    withdrawn[0] = True
+    return True  # someone pressed Allow a moment too late
+  out = list(
+    DefaultAgentBrain("codex", confirm_desktop_actions=prompt_then_cancel).stream_reply(
+      "x", [], cancel_check=lambda: withdrawn[0]
+    )
+  )
+  assert out == [] and not codex_args_file.exists(), (out, codex_args_file)
+  # One prompt at a time: while another confirmation is pending, the request runs read-only without asking
+  brain_mod._pending_confirmation.set()
+  try:
+    asked.clear()
+    "".join(DefaultAgentBrain("codex", confirm_desktop_actions=approved).stream_reply("x", []))
+    rec_busy = json.loads(codex_args_file.read_text(encoding="utf-8"))
+    assert asked == [] and "--sandbox" in rec_busy["argv"] and "read-only" in rec_busy["argv"], (asked, rec_busy)
+    # ...and Voice cannot operate the prompt itself: no typing, no focus changes, no screen reads
+    assert _confirmation_is_pending() is True
+    blocked = execute_desktop_tool("dictate_text", {"text": "yes"}, runner=dict_run, user_text="Type: yes")
+    assert blocked.startswith("blocked: waiting for the user"), ("dictate_text ran", blocked)
+    blocked = try_local_reflex("Type: yes", runner=dict_run, spawn=lambda _: None)
+    assert blocked.startswith("blocked: waiting for the user"), ("reflex typing ran", blocked)
+    lm_events.clear()
+    lm_messages.clear()
+    lm_rounds[:] = [_sse_tools([("open_app", {"name": "Omawrite"}), ("dictate_text", {"text": "yes"})]), _sse_text("Blocked.")]
+    "".join(lm_brain.stream_reply("Open Omawrite and type yes", []))
+    assert lm_events == [], lm_events
+    tool_results = [m["content"] for m in lm_messages[1] if m.get("role") == "tool"]
+    assert any("blocked: waiting for the user to answer the full-access confirmation" in r for r in tool_results), tool_results
+  finally:
+    brain_mod._pending_confirmation.clear()
+  assert execute_desktop_tool("dictate_text", {"text": "yes"}, runner=dict_run, user_text="Type: yes") == "Typed."
   # No prompt hook (tests, non-interactive callers): behavior is unchanged
-  "".join(DefaultAgentBrain("codex", allow_desktop_actions=True).stream_reply("x", []))
+  "".join(DefaultAgentBrain("codex").stream_reply("x", []))
   rec_default = json.loads(codex_args_file.read_text(encoding="utf-8"))
   assert "--dangerously-bypass-approvals-and-sandbox" in rec_default["argv"], rec_default
 finally:
+  os.chdir(old_cwd)
   os.environ["PATH"] = old_path
 
 # --- Regression: the desktop confirmation prompt itself (floating terminal + gum confirm) ---
 confirm_bin = tmp / "confirm-bin"
 confirm_bin.mkdir()
 confirm_script_file = tmp / "confirm-script.txt"
+confirm_answer = tmp / "stub-answer.txt"
+stub_declined = tmp / "stub-declined.txt"
+os.environ["OMARCHY_TEST_STUB_DECLINED"] = str(stub_declined)
 (confirm_bin / "omarchy-launch-floating-terminal-with-presentation").write_text(
-  f"""#!/usr/bin/env bash
+  f"""#!/bin/bash
 # Stand-in for the floating terminal: record the script it was asked to run, then answer like gum would
-printf '%s\\n' "$1" >> {confirm_script_file!s}
+printf '%s\\036' "$1" >> {confirm_script_file!s}
+cancel_file="${{1#*do [ -e }}"
+cancel_file="${{cancel_file%% ]*}}"
+if [[ -e "$cancel_file" ]]; then  # like the real script: an existing marker means the request was withdrawn
+  printf no > "$OMARCHY_TEST_STUB_DECLINED"
+fi
+sleep "$(cat {confirm_answer!s} 2>/dev/null)"
 if [[ "$1" == *"printf yes > "* ]]; then
   answer_file="${{1#*printf yes > }}"
   answer_file="${{answer_file%%;*}}"
@@ -1538,29 +1605,75 @@ fi
 os.environ["PATH"] = f"{confirm_bin}:{old_path}"
 try:
   transcript = "Delete the build folder; it's 'fine' \"really\" $(rm -rf /tmp/x)"
+  confirm_answer.write_text("0", encoding="utf-8")
   os.environ["OMARCHY_TEST_CONFIRM_ANSWER"] = "yes"
-  assert confirm_desktop_action(f"Omarchy Voice wants to run codex with full access: {transcript}") is True
+  assert confirm_desktop_action(f"Omarchy Voice heard:\n\"{transcript}\"") is True
   os.environ["OMARCHY_TEST_CONFIRM_ANSWER"] = "no"
   assert confirm_desktop_action("Allow full access?") is False
-  shown = confirm_script_file.read_text(encoding="utf-8").splitlines()
+  # one record per launch, separated by ASCII 0x1e (the script itself contains newlines)
+  shown = [rec for rec in confirm_script_file.read_text(encoding="utf-8").split("\x1e") if rec]
   assert len(shown) == 2, shown
   # gum's --timeout needs a unit (a bare "30" makes gum exit at once: a silent refusal), and without
   # --default=false a timed-out prompt exits 0, i.e. as if the person had chosen Allow.
   assert all(
-    "gum confirm --timeout 30s --default=false --affirmative \"Allow\" --negative \"Read-only\" " in line
+    "exec 3<&0; gum confirm --timeout 30s --default=false --affirmative \"Allow\" --negative \"Read-only\" "
+    in line
     for line in shown
   ), shown
+  # The window closes once the answer is written (130 = no Done prompt), and a withdrawn request closes it too
+  assert all(line.rstrip().endswith("exit 130") for line in shown), shown
   assert all("then printf yes > " in line and "else printf no > " in line for line in shown), shown
+  assert all("-voice-confirm-cancel-" in line and "kill $gum_pid" in line for line in shown), shown
   # The transcript is one shell-quoted argument, never shell syntax of its own
-  question = f"Omarchy Voice wants to run codex with full access: {transcript}"
+  question = f"Omarchy Voice heard:\n\"{transcript}\""
   assert shown[0].count("rm -rf /tmp/x") == 1, shown
-  assert f"Read-only\" {shlex.quote(question)}; then printf yes > " in shown[0], shown
-  assert f"Read-only\" {shlex.quote('Allow full access?')}; then printf yes > " in shown[1], shown
-  # Without the floating terminal the answer is a refusal
-  os.environ["PATH"] = old_path
+  assert f"Read-only\" {shlex.quote(question)} <&3 & gum_pid=$!; exec 3<&-; " in shown[0], shown[0]
+  # While the prompt is up Voice's desktop tools are locked out; the flag clears with the prompt
+  # The cancel marker must not exist while the request is still open (the real script would kill gum at once)
+  assert not stub_declined.exists(), "cancel marker existed before the request was withdrawn"
+  seen_pending = []
+  real_launch = brain_mod._launch_detached
+  def recording_launch(cmd):
+    seen_pending.append(_confirmation_is_pending())
+    real_launch(cmd)
+  brain_mod._launch_detached = recording_launch
+  try:
+    os.environ["OMARCHY_TEST_CONFIRM_ANSWER"] = "yes"
+    assert confirm_desktop_action("Allow full access?") is True
+  finally:
+    brain_mod._launch_detached = real_launch
+  assert seen_pending == [True] and _confirmation_is_pending() is False, seen_pending
+  # The real prompt wired as the hook, exactly as DefaultAgentBrain calls it (question, cancel_check):
+  # Allow gives full access, a withdrawn request gives nothing
+  os.environ["OMARCHY_TEST_CONFIRM_ANSWER"] = "yes"
+  os.environ["PATH"] = f"{agent_bin}:{confirm_bin}:{old_path}"
+  os.chdir(proj_dir)
+  "".join(DefaultAgentBrain("codex", confirm_desktop_actions=confirm_desktop_action).stream_reply("fix the failing test", []))
+  rec_prompt = json.loads(codex_args_file.read_text(encoding="utf-8"))
+  assert "--dangerously-bypass-approvals-and-sandbox" in rec_prompt["argv"], rec_prompt
+  codex_args_file.unlink()
+  out = list(
+    DefaultAgentBrain("codex", confirm_desktop_actions=confirm_desktop_action).stream_reply(
+      "x", [], cancel_check=lambda: True
+    )
+  )
+  assert out == [] and not codex_args_file.exists(), (out, codex_args_file)
+  os.chdir(old_cwd)
+  # A withdrawn request (cancel_check) stops waiting at once and counts as a refusal
+  confirm_answer.write_text("3", encoding="utf-8")
+  os.environ["OMARCHY_TEST_CONFIRM_ANSWER"] = "yes"
+  started = time.monotonic()
+  assert confirm_desktop_action("Allow full access?", cancel_check=lambda: True) is False
+  assert time.monotonic() - started < 2.8, "cancel did not cut the wait short"
+  # Without the floating terminal the answer is a refusal (PATH without the launcher: a controlled OSError)
+  os.environ["PATH"] = str(tmp / "no-such-dir")
+  started = time.monotonic()
   assert confirm_desktop_action("Allow full access?") is False
+  assert time.monotonic() - started < 1.0, "missing launcher should not wait for the timeout"
+  assert _confirmation_is_pending() is False
 finally:
   os.environ.pop("OMARCHY_TEST_CONFIRM_ANSWER", None)
+  os.environ.pop("OMARCHY_TEST_STUB_DECLINED", None)
   os.environ["PATH"] = old_path
 
 # --- Regression: DefaultAgentBrain never runs agents it has no voice wiring for (e.g. pi) ---

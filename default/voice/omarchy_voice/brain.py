@@ -15,6 +15,7 @@ import shlex
 import signal
 import subprocess
 import tempfile
+import textwrap
 import threading
 import time
 from typing import Callable, Iterator
@@ -823,50 +824,95 @@ def _launch_detached(cmd: list[str]) -> None:
   )
 
 
+_pending_confirmation = threading.Event()
+
+
+def _confirmation_is_pending() -> bool:
+  """True while the desktop is being asked to approve a full-access agent run for a voice turn."""
+  return _pending_confirmation.is_set()
+
+
 def _agent_confirmation_question(agent_id: str, transcript: str) -> str:
-  # One short line per fact: gum confirm does not wrap, so the prompt has to stay narrow.
-  heard = " ".join(transcript.split())[:200]
-  return f"Omarchy Voice heard:\n\"{heard}\"\nRun {agent_id} with full access to this machine?"
+  # Everything the agent will get is shown, wrapped (gum confirm does not wrap), so nothing hides past
+  # the edge of the window.
+  heard = "\n".join(textwrap.wrap(" ".join(transcript.split()), width=72) or [""])
+  return (
+    "Omarchy Voice heard:\n"
+    f"\"{heard}\"\n"
+    f"Run {agent_id} with full access to this machine?\n"
+    "Answer on the keyboard; voice cannot."
+  )
 
 
-def confirm_desktop_action(question: str, timeout: float = 30.0) -> bool:
+def confirm_desktop_action(
+  question: str, cancel_check: Callable[[], bool] | None = None, timeout: float = 30.0
+) -> bool:
   """Ask the person at the desktop before a voice turn gets full-access agent execution.
 
-  A floating Omarchy terminal runs `gum confirm` with the transcript on screen; anything but an
-  explicit "Allow" within `timeout` seconds (dismissed, timed out, terminal could not open) is a
-  refusal, so the caller keeps the read-only agent mode. Returns True only on confirmation.
+  A floating Omarchy terminal runs `gum confirm` with the whole request on screen. Anything but an
+  explicit "Allow" (dismissed, timed out, request canceled, terminal could not open) is a refusal, so
+  the caller keeps the read-only agent mode. While the prompt is up `_confirmation_is_pending()` is
+  True, which keeps Voice's own desktop tools, typing above all, out of it. Returns True only on
+  confirmation.
   """
   fd, answer_path = tempfile.mkstemp(prefix="omarchy-voice-confirm-", suffix=".txt")
   os.close(fd)
+  answer = Path(answer_path)
+  # Deliberately not created up front: the script reads its existence as "request withdrawn".
+  cancel = answer.with_name(f"omarchy-voice-confirm-cancel-{answer.name.removeprefix('omarchy-voice-confirm-')}")
   try:
-    question = "\n".join(" ".join(line.split()) for line in question.splitlines() if line.strip())[:400]
+    question = "\n".join(" ".join(line.split()) for line in question.splitlines() if line.strip())
     # --default=false matters: gum treats a timeout as "the selected option", and without it a timed-out
-    # prompt exits 0, i.e. as if the person had chosen Allow.
+    # prompt exits 0, i.e. as if the person had chosen Allow. gum runs in the background only so the
+    # cancel marker can close it when the request is withdrawn (fd 3 keeps the terminal on its stdin: a
+    # background job in a non-interactive shell would otherwise get /dev/null), and 130 is the
+    # launcher's "no Done prompt" code, so the window goes away as soon as the answer is in.
     script = (
-      f"if gum confirm --timeout {timeout:g}s --default=false --affirmative \"Allow\" --negative \"Read-only\" "
-      f"{shlex.quote(question)}; then printf yes > {shlex.quote(answer_path)}; "
-      f"else printf no > {shlex.quote(answer_path)}; fi"
+      f"exec 3<&0; gum confirm --timeout {timeout:g}s --default=false --affirmative \"Allow\" "
+      f"--negative \"Read-only\" {shlex.quote(question)} <&3 & gum_pid=$!; exec 3<&-; "
+      f"while kill -0 $gum_pid 2>/dev/null; do "
+      f"[ -e {shlex.quote(str(cancel))} ] && kill $gum_pid 2>/dev/null && break; sleep 0.2; done; "
+      f"wait $gum_pid; rc=$?; "
+      f"if [ $rc -eq 0 ] && [ ! -e {shlex.quote(str(cancel))} ]; then printf yes > {shlex.quote(str(answer))}; "
+      f"else printf no > {shlex.quote(str(answer))}; fi; exit 130"
     )
+    _pending_confirmation.set()
     try:
-      _launch_detached(["omarchy-launch-floating-terminal-with-presentation", script])
-    except OSError:
-      return False
-    # The floating terminal is a separate session with no completion signal, so the answer file is
-    # the only channel back; poll it briefly rather than blocking the engine's capture loop.
-    deadline = time.monotonic() + timeout + 10.0
-    while time.monotonic() < deadline:
       try:
-        if os.path.getsize(answer_path) > 0:
-          return Path(answer_path).read_text(encoding="utf-8").strip() == "yes"
+        _launch_detached(["omarchy-launch-floating-terminal-with-presentation", script])
+      except OSError:
+        return False
+      # The floating terminal is a separate session with no completion signal, so the answer file is
+      # the only channel back; poll it briefly rather than blocking the engine's capture loop.
+      deadline = time.monotonic() + timeout + 10.0
+      while time.monotonic() < deadline:
+        try:
+          if answer.stat().st_size > 0:
+            return answer.read_text(encoding="utf-8").strip() == "yes"
+        except OSError:
+          pass
+        if cancel_check is not None and cancel_check():
+          cancel.touch()
+          # Give the closing prompt a moment to write its answer so no temp file is left behind.
+          close_by = time.monotonic() + 2.0
+          while time.monotonic() < close_by:
+            try:
+              if answer.stat().st_size > 0:
+                break
+            except OSError:
+              pass
+            time.sleep(0.1)
+          return False
+        time.sleep(0.2)
+      return False
+    finally:
+      _pending_confirmation.clear()
+  finally:
+    for path in (answer, cancel):
+      try:
+        path.unlink(missing_ok=True)
       except OSError:
         pass
-      time.sleep(0.2)
-    return False
-  finally:
-    try:
-      os.unlink(answer_path)
-    except OSError:
-      pass
 
 
 _BUILTIN_APP_LAUNCHERS: dict[str, tuple[list[str], str]] = {
@@ -1311,6 +1357,9 @@ class LocalModelBrain:
         if cancel_check and cancel_check():
           return
         fn_name = call["function"]["name"]
+        if fn_name in ("open_app", "dictate_text", "see_screen") and _confirmation_is_pending():
+          # Voice cannot operate its own full-access confirmation: no typing, no focus changes, no screen.
+          fn_name = "confirmation_pending"
         raw_args = call["function"]["arguments"]
         try:
           parsed_args = json.loads(raw_args) if raw_args else {}
@@ -1385,6 +1434,8 @@ class LocalModelBrain:
             k = str(parsed_args.get("kind") or "general").lower()
             result = self.web_lookup(q, k)
           all_silent_ok = False
+        elif fn_name == "confirmation_pending":
+          result = "blocked: waiting for the user to answer the full-access confirmation on the desktop."
         else:
           result = f"error: unsupported tool {fn_name}"
         if result.strip() != "exit=0":
@@ -1446,7 +1497,7 @@ class DefaultAgentBrain:
     agent_id: str,
     allow_desktop_actions: bool = True,
     cwd: Path | None = None,
-    confirm_desktop_actions: Callable[[str], bool] | None = None,
+    confirm_desktop_actions: Callable[[str, Callable[[], bool] | None], bool] | None = None,
   ) -> None:
     self.agent_id = agent_id
     self.allow_desktop_actions = allow_desktop_actions
@@ -1498,11 +1549,18 @@ class DefaultAgentBrain:
     # local session asks the person at the desktop first (a remote session is already read-only).
     allow_desktop = self.allow_desktop_actions
     if allow_desktop and self.confirm_desktop_actions is not None:
-      try:
-        question = _agent_confirmation_question(self.agent_id, user_text)
-        allow_desktop = bool(self.confirm_desktop_actions(question))
-      except Exception:
+      if _confirmation_is_pending():
+        # One prompt at a time: a request that arrives while another is being confirmed runs read-only.
         allow_desktop = False
+      else:
+        try:
+          question = _agent_confirmation_question(self.agent_id, user_text)
+          allow_desktop = bool(self.confirm_desktop_actions(question, cancel_check))
+        except Exception:
+          allow_desktop = False
+      if cancel_check is not None and cancel_check():
+        # Withdrawn while the prompt was up: nothing runs, not even read-only.
+        return
     if allow_desktop:
       sys_prompt = AGENT_SYSTEM_PROMPT
     elif self.allow_desktop_actions:
@@ -1515,7 +1573,7 @@ class DefaultAgentBrain:
       role = "User" if turn.get("role") == "user" else "Assistant"
       lines.append(f"{role}: {turn.get('content', '')}")
     temp_img: Path | None = None
-    if image_jpeg and allow_desktop:
+    if image_jpeg and self.allow_desktop_actions:
       fd, tmp_name = tempfile.mkstemp(prefix="omarchy-voice-screen-", suffix=".jpg")
       try:
         os.fchmod(fd, 0o600)
@@ -1970,6 +2028,9 @@ def execute_desktop_tool(
   user_text: str = "",
 ) -> str | None:
   """Single typed dispatcher shared by Tier-0 local reflexes and the V4 router."""
+  if _confirmation_is_pending():
+    # Voice cannot operate its own full-access confirmation: no typing, no focus changes, no screen.
+    return "blocked: waiting for the user to answer the full-access confirmation on the desktop."
   run = runner or _run_quiet
   launch = spawn or _launch_detached
   open_app = app_opener or (lambda name: _open_app_tool(name, spawn=launch))
@@ -2400,12 +2461,12 @@ def _resolve_default_agent_id() -> str:
 
 def resolve_brain(
   allow_desktop_actions: bool = True,
-  confirm_desktop_actions: Callable[[str], bool] | None = None,
+  confirm_desktop_actions: Callable[[str, Callable[[], bool] | None], bool] | None = None,
 ):
   """Pick fast local router -> default agent when available; else local text model or default agent.
 
-  `confirm_desktop_actions` is asked before the agent runs with full access (voice sessions pass the
-  desktop confirmation prompt; tests and non-interactive callers leave it None).
+  `confirm_desktop_actions(question, cancel_check)` is asked before the agent runs with full access
+  (voice sessions pass the desktop confirmation prompt; tests and non-interactive callers leave it None).
   """
   local = discover_local_model()
   router = discover_router_model()
