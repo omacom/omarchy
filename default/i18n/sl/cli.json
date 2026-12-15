@@ -309,7 +309,7 @@
   "ownerSetup.tip.windows": "Celoten Windows VM zaženite prek Namesti > Windows v meniju",
   "ownerSetup.tip.workspaces": "Super + 1 do 0 zamenja delovni prostor, s Shift prenesete še okno",
   "ownerSetup.tipLine": "Nasvet: %1",
-  "perplexity.deleteData": "Izbriši tudi vaše podatke Perplexity (%1: prijave, nastavitve, trezor skrivnosti in identiteto naprave)?",
+  "perplexity.deleteData": "Izbriši tudi tvoje Perplexity podatke (%1: prijave, nastavitve, trezor skrivnosti in identiteto naprave)?",
   "plugin.barSection": "V kateri odsek vrstice postaviti %1?",
   "plugin.cloneTitle": "Kloniraj vtičnik",
   "plugin.confirmAdd": "Kloniraj in dodaj ta vtičnik?",
