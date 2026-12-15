@@ -345,6 +345,27 @@ OMARCHY_DRM_PATH="$drm_dir" \
 hl.monitor({ output = "", mode = "2560x1600@60", position = "auto", scale = "auto" })
 LUA
 
+OMARCHY_DRM_PATH="$drm_dir" \
+  expect_sync "clamshell undock preserves multi-line monitors.lua mode when DRM is still disabled" 1.5 - \
+  'reload' \
+  'hl.monitor({ output = "eDP-1", disabled = false, mode = "2560x1600@60", position = "0x0", scale = 1.5 })' \
+  '!mode = "preferred"' \
+  'dispatch hl.dsp.dpms({ action = "enable", monitor = "eDP-1" })' <<'LUA'
+hl.monitor({
+  output = "eDP-1",
+  mode = "2560x1600@60",
+  position = "0x0",
+  scale = 1.5,
+})
+LUA
+
+expect_sync "scale sync does not inherit catch-all mode when internal panel has its own rule" 1.25 - \
+  'mode = "preferred", position = "auto", scale = 2' \
+  '!1920x1080' <<'LUA'
+hl.monitor({ output = "eDP-1", scale = 2 })
+hl.monitor({ output = "", mode = "1920x1080@60", position = "auto", scale = 1 })
+LUA
+
 # While an external display is still connected/active (or lid is closed),
 # do not keep reloading on DRM disabled or wake a closed panel.
 OMARCHY_DRM_PATH="$drm_dir" OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \

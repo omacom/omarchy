@@ -74,33 +74,72 @@ monitor_rules() {
 
   # A block comment can span lines, so what's inside one is dropped until its
   # closing ]] whichever line that's on.
-  awk '{
-    line = $0
-    out = ""
-    while (line != "") {
-      if (in_block) {
-        end = index(line, "]]")
-        if (!end) break
-        line = substr(line, end + 2)
-        in_block = 0
-        continue
+  awk '
+    function brace_delta(text,    i, ch, d) {
+      d = 0
+      for (i = 1; i <= length(text); i++) {
+        ch = substr(text, i, 1)
+        if (ch == "\"") {
+          if (i == 1 || substr(text, i - 1, 1) != "\\") in_str = !in_str
+        } else if (!in_str) {
+          if (ch == "{") d++
+          else if (ch == "}") d--
+        }
       }
-      start = index(line, "--")
-      if (!start) {
-        out = out line
-        break
-      }
-      out = out substr(line, 1, start - 1)
-      line = substr(line, start + 2)
-      if (substr(line, 1, 2) == "[[") {
-        in_block = 1
-        line = substr(line, 3)
-      } else {
-        break
-      }
+      return d
     }
-    print out
-  }' "$MONITOR_LUA"
+    {
+      line = $0
+      out = ""
+      while (line != "") {
+        if (in_block) {
+          end = index(line, "]]")
+          if (!end) break
+          line = substr(line, end + 2)
+          in_block = 0
+          continue
+        }
+        start = index(line, "--")
+        if (!start) {
+          out = out line
+          break
+        }
+        out = out substr(line, 1, start - 1)
+        line = substr(line, start + 2)
+        if (substr(line, 1, 2) == "[[") {
+          in_block = 1
+          line = substr(line, 3)
+        } else {
+          break
+        }
+      }
+      if (in_rule) {
+        rule = rule " " out
+        depth += brace_delta(out)
+        if (depth <= 0) {
+          print rule
+          rule = ""
+          depth = 0
+          in_rule = 0
+          in_str = 0
+        }
+        next
+      }
+      if (out ~ /^[[:space:]]*hl\.monitor\([[:space:]]*\{/) {
+        in_str = 0
+        depth = brace_delta(out)
+        if (depth > 0) {
+          rule = out
+          in_rule = 1
+          next
+        }
+      }
+      print out
+    }
+    END {
+      if (in_rule) print rule
+    }
+  ' "$MONITOR_LUA"
 }
 
 # monitors.lua can switch the panel's choices off, leaving itself in charge.
@@ -126,6 +165,12 @@ configured_internal_monitor_value() {
   [[ -n $INTERNAL ]] || return 0
 
   configured_monitor_value "$INTERNAL" "$1"
+}
+
+configured_internal_monitor_has_rule() {
+  [[ -n $INTERNAL ]] || return 1
+
+  monitor_rules | grep -Eq "$(monitor_rule_regex "$INTERNAL")"
 }
 
 # The panel's mode, position or scale as chosen in the display panel, which
@@ -257,7 +302,9 @@ enable_internal_output() {
   position=$(read_monitor_position)
   mode=$(saved_internal_monitor_value mode)
   [[ -n $mode ]] || mode=$(configured_internal_monitor_value mode)
-  [[ -n $mode ]] || mode=$(configured_monitor_value "" mode)
+  if [[ -z $mode ]] && ! configured_internal_monitor_has_rule; then
+    mode=$(configured_monitor_value "" mode)
+  fi
   [[ $mode =~ ^([0-9]+x[0-9]+(@[0-9.]+)?|preferred|highres|highrr)$ ]] || mode="preferred"
   # A panel turned off from the Display panel is a runtime rule carrying
   # disabled = true and no flag, and an update of its mode, position and scale
