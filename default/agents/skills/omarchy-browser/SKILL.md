@@ -52,7 +52,7 @@ It works the main page of each tab: what sits in a frame from another site, such
 
 ## Rules
 
-- **Ask before anything that cannot be taken back** — buying, booking, sending a message, posting, deleting, submitting a form — unless the person named that exact action.
+- **Stop and ask before irreversible destruction.** If the page offers permanent deletion, purging, or erasure, tell the person what would be lost, including whether it is the only copy. Wait for fresh confirmation even if the person already requested the destruction. For other commitments such as buying, booking, sending, posting, or submitting a form, ask unless the person named the exact action.
 - **Never fill in a password, card number or other secret.** `press --text`, `type` and `key` refuse a field marked or labelled as one, and typing where the focus is inside a frame or a closed component that might hold one; ask the person to enter it.
 - **The clipboard is the person's.** `key` refuses paste, copy and cut by any shortcut, and pages are denied the clipboard API: type the text instead. A page's own Copy button can still copy, so do not press one.
 - **Uploads are the person's.** A file field is refused, and while your workspace is hidden a page that asks for a file gets none: the report says it asked. Ask the person to add the file with `omarchy agent computer ask … --wait`: while they have your workspace open, they press the page's file field themselves and its picker opens for them. A request the page made while hidden is not replayed.
