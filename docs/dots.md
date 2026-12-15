@@ -19,8 +19,9 @@ Dots saves the history of the user's key configs and, optionally, shares them be
 - `~/.git`, chezmoi, or yadm is present, or a tracked file, a directory above it, or anything inside a tracked directory is a symlink, as Stow makes
 - mise already tracks dotfiles or has an origin from before dots were first on (`~/.local/state/omarchy/dots-enabled-before` is absent), since linking the list would add Omarchy's files to that history and its origin
 - `~/.config/mise/conf.d/omarchy-dots.toml` exists and is not Omarchy's link
+- mise is not installed
 - mise cannot save the first snapshot (`history.enabled = false`, a config that does not parse); a link made for it is removed again
-- mise lacks local-only tracking, `bootstrap --adopt --take-remote-all`, or the check that makes `mise dot sync` refuse versions that look like secrets (mise 2026.10.5). This one exits 75, which `omarchy-migrate` reads as "still pending", so the migration runs again once the newer mise lands. The checks match flag names in mise's help, which stay whole when a narrow terminal wraps it.
+- mise lacks local-only tracking, `bootstrap --adopt --take-remote-all`, or the check that makes `mise dot sync` refuse versions that look like secrets (mise 2026.10.5). This one exits 75. The migration passes that on to `omarchy-migrate`, which reads it as "still pending", only when a package owns the mise on `PATH`, since only then does an update bring a newer one; otherwise it completes with dots off. The checks match flag names in mise's help, which stay whole when a narrow terminal wraps it.
 
 `omarchy dots enable` reports the same reasons, and `--force` overrides the dotfile-manager and existing-mise checks. Configs stay as they are, and `.bak` files from `omarchy refresh` keep working either way.
 

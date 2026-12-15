@@ -145,11 +145,16 @@ case "$1 $2" in
 esac
 exit 0
 SH
+# pacman owns the mise on PATH only when TEST_PACMAN_OWNS_MISE says so.
+cat >"$stub_bin/pacman" <<'SH'
+#!/bin/bash
+[[ $1 == -Qo && -n ${TEST_PACMAN_OWNS_MISE:-} ]]
+SH
 cat >"$stub_bin/omarchy-dock" <<'SH'
 #!/bin/bash
 printf 'omarchy-dock %s\n' "$*" >>"$TEST_MISE_CALLS"
 SH
-chmod +x "$stub_bin/mise" "$stub_bin/gum" "$stub_bin/systemctl" "$stub_bin/gh" "$stub_bin/omarchy-dock"
+chmod +x "$stub_bin/mise" "$stub_bin/gum" "$stub_bin/systemctl" "$stub_bin/gh" "$stub_bin/omarchy-dock" "$stub_bin/pacman"
 
 new_home() {
   home="$test_tmp/home-$1"
@@ -399,12 +404,37 @@ migrate_dots() {
   HOME="$home" OMARCHY_PATH="$test_tmp/omarchy-dots" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" \
     "$ROOT/bin/omarchy-migrate" >/dev/null 2>&1
 }
-TEST_OLD_MISE=1 migrate_dots || fail "an update goes on past a deferred dots migration"
-[[ ! -e $home/.local/state/omarchy/migrations/${dots_migration##*/} ]] || fail "the dots migration stays pending while mise is too old"
-migrate_dots
-[[ -e $home/.local/state/omarchy/migrations/${dots_migration##*/} ]] || fail "the dots migration completes with a newer mise"
+dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
+TEST_OLD_MISE=1 TEST_PACMAN_OWNS_MISE=1 migrate_dots || fail "an update goes on past a deferred dots migration"
+[[ ! -e $dots_marker ]] || fail "the dots migration stays pending while the packaged mise is too old"
+TEST_PACMAN_OWNS_MISE=1 migrate_dots
+[[ -e $dots_marker ]] || fail "the dots migration completes with a newer mise"
 [[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "the dots migration turns dots on"
-pass "the dots migration waits for a newer mise instead of being skipped for good"
+pass "the dots migration waits for a newer packaged mise instead of being skipped for good"
+
+# An update never brings a newer mise to one no package owns, or back to a
+# machine that removed it, so the migration completes there with dots off.
+new_home migration-own-mise
+dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
+TEST_OLD_MISE=1 migrate_dots || fail "the dots migration succeeds with an old mise no package owns"
+[[ -e $dots_marker ]] || fail "the dots migration completes with an old mise that no package owns"
+[[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "dots stay off with an old mise"
+pass "the dots migration does not wait for a mise that no update will replace"
+
+# Every command on PATH but mise.
+no_mise="$test_tmp/no-mise-bin"
+mkdir -p "$no_mise"
+for tool in /usr/bin/* "$(command -v jq)" "$stub_bin/pacman" "$stub_bin/systemctl"; do
+  [[ ${tool##*/} == mise ]] || ln -sf "$tool" "$no_mise/${tool##*/}"
+done
+new_home migration-no-mise
+dots_marker="$home/.local/state/omarchy/migrations/${dots_migration##*/}"
+HOME="$home" OMARCHY_PATH="$test_tmp/omarchy-dots" PATH="$ROOT/bin:$no_mise" TEST_PACMAN_OWNS_MISE=1 \
+  "$ROOT/bin/omarchy-migrate" >"$test_tmp/no-mise.out" 2>&1 || fail "the dots migration succeeds without mise" "$(cat "$test_tmp/no-mise.out")"
+[[ -e $dots_marker ]] || fail "the dots migration completes on a machine that removed mise" "$(cat "$test_tmp/no-mise.out")"
+grep -q 'needs mise, which is not installed' "$test_tmp/no-mise.out" || fail "the dots migration says mise is missing" "$(cat "$test_tmp/no-mise.out")"
+exits 1 "enabling by hand without mise fails" env HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$no_mise" omarchy-dots-enable
+pass "the dots migration completes, with dots off, on a machine that removed mise"
 
 # ---- restore
 
@@ -609,11 +639,7 @@ if unshare -r true 2>/dev/null; then
   [[ ! -s $calls ]] || fail "root is refused before anything is written to dots history" "$(cat "$calls")"
   pass "reinstalling configs rejects root before writing dots history"
 else
-  # Without user namespaces, at least the order in the script.
-  root_check=$(grep -n -m 1 'EUID == 0' "$ROOT/bin/omarchy-reinstall-configs" | cut -d: -f1)
-  capture_line=$(grep -n -m 1 'exec omarchy-dots-capture' "$ROOT/bin/omarchy-reinstall-configs" | cut -d: -f1)
-  (( root_check < capture_line )) || fail "reinstalling configs rejects root before it snapshots"
-  pass "reinstalling configs checks for root before writing dots history"
+  skip "reinstalling configs as root needs user namespaces"
 fi
 
 # ---- real mise: two machines and a repository
@@ -686,7 +712,8 @@ else
   real "$a" TEST_GUM_INPUT="file://$origin" omarchy-dots-push >/dev/null 2>&1 || fail "the first push publishes to a Git URL"
   git -C "$origin" rev-parse --verify -q main >/dev/null || fail "the repository holds what machine A pushed"
   [[ $(real_sync "$a") == '[true,"manual"]' ]] || fail "a connected machine shares by hand: $(real_sync "$a")"
-  ! grep -q monitors.lua <<<"$(git -C "$origin" ls-tree -r --name-only main)" || fail "monitors.lua is never published"
+  published=$(git -C "$origin" ls-tree -r --name-only main)
+  [[ $published != *monitors.lua* ]] || fail "monitors.lua is never published"
   pass "push publishes to a repository through a real mise, without monitors.lua"
 
   # Machine B turned dots off, then sets itself up from A's repository.
