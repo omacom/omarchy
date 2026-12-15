@@ -825,6 +825,29 @@ for _ in range(2):
   file = pathlib.Path(download["path"])
   assert file.parent == downloads / "Handouts" and file.read_bytes() == b"hello" and download["bytes"] == 5, download
 assert sorted(f.name for f in (downloads / "Handouts").iterdir()) == ["note (1).txt", "note.txt"]
+
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+copying, finish_copy = threading.Event(), threading.Event()
+real_name_download = browserd.name_download
+def slow_name_download(*args):
+  copying.set()
+  assert finish_copy.wait(5), "the download copy test did not release the worker"
+  return real_name_download(*args)
+
+with patch.object(browserd, "name_download", side_effect=slow_name_download), ThreadPoolExecutor() as executor:
+  pending = executor.submit(run, "download", "Note", "--folder", "Slow")
+  try:
+    assert copying.wait(5), "the browser never reached the download copy"
+    connection = browser.Connection(start=False)
+    try:
+      assert "targetInfos" in connection.call("Target.getTargets", timeout=1)
+    finally:
+      connection.sock.close()
+  finally:
+    finish_copy.set()
+  assert pathlib.Path(pending.result()["downloaded"]["path"]).read_bytes() == b"hello"
+
 run("press", "Note")
 deadline = time.monotonic() + 5
 while not (downloads / "note.txt").is_file() and time.monotonic() < deadline:
