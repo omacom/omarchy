@@ -126,17 +126,34 @@ for args in "--bogus-xyz extra1 extra2" "-- --help" "--wait --bogus" "--wait --w
 done
 pass "direct and routed close-all reject unknown, extra, and duplicate arguments"
 
-sleep 0.2 &
+# Coordinate process lifetimes with signals rather than wall-clock sleeps so
+# slow CI VMs cannot race pidwait before or during the command.
+tail -f /dev/null &
 ws_pid=$!
-sleep 10 &
+tail -f /dev/null &
 other_pid=$!
-trap 'kill "$other_pid" 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
+ws_wait_log="$test_tmp/ws-wait-hyprctl.log"
+trap 'kill -TERM "$ws_pid" "$other_pid" 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
 TEST_MONITORS='[]' \
 TEST_ACTIVE_WORKSPACE='{"id":2}' \
 TEST_CLIENTS="[{\"address\":\"0x111\",\"pid\":$other_pid,\"workspace\":{\"id\":1}},{\"address\":\"0x222\",\"pid\":$ws_pid,\"workspace\":{\"id\":2}}]" \
-  timeout 3s "$ROOT/bin/omarchy-hyprland-window-close-all" --workspace --wait || fail "--workspace --wait ignores processes on other workspaces"
-! kill -0 "$ws_pid" 2>/dev/null || fail "--workspace --wait waits for active workspace process"
+HYPRCTL_LOG="$ws_wait_log" \
+  timeout 10s "$ROOT/bin/omarchy-hyprland-window-close-all" --workspace --wait &
+cmd_pid=$!
+
+deadline=$((SECONDS + 5))
+while (( SECONDS < deadline )); do
+  [[ -s $ws_wait_log ]] && break
+  kill -0 "$cmd_pid" 2>/dev/null || break
+  sleep 0.05
+done
+[[ -s $ws_wait_log ]] || fail "--workspace --wait dispatches close batch"
+kill -0 "$cmd_pid" 2>/dev/null || fail "--workspace --wait stays blocked until active workspace process exits"
+
+kill -TERM "$ws_pid" 2>/dev/null || true
+wait "$cmd_pid" || fail "--workspace --wait ignores processes on other workspaces"
+! kill -0 "$ws_pid" 2>/dev/null || fail "--workspace --wait completes after active workspace process exits"
 kill -0 "$other_pid" 2>/dev/null || fail "--workspace --wait leaves other workspace process running"
-kill "$other_pid" 2>/dev/null || true
+kill -TERM "$other_pid" 2>/dev/null || true
 wait "$other_pid" 2>/dev/null || true
 pass "--workspace --wait waits only for processes on the active workspace"
