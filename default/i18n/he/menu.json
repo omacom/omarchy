@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "מוח קולי"
+  },
+  "setup.default.voice.install": {
+    "label": "התקנת קול"
   }
 }

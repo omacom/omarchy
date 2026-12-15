@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Голосовий мозок"
+  },
+  "setup.default.voice.install": {
+    "label": "Встановити голос"
   }
 }

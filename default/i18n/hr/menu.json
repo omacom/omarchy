@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Glasovni mozak"
+  },
+  "setup.default.voice.install": {
+    "label": "Instaliraj glas"
   }
 }

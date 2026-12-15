@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Creier vocal"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalează vocea"
   }
 }

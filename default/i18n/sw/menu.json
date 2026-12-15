@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Ubongo wa Sauti"
+  },
+  "setup.default.voice.install": {
+    "label": "Sakinisha Sauti"
   }
 }

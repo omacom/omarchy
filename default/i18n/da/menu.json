@@ -1549,7 +1549,7 @@
     "label": "Mand"
   },
   "setup.default.voice.install": {
-    "label": "Installér stemme"
+    "label": "Installer stemme"
   },
   "setup.security.tpm": {
     "label": "TPM"

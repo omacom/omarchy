@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Гласов мозък"
+  },
+  "setup.default.voice.install": {
+    "label": "Инсталирай глас"
   }
 }

@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "Ovozli miya"
+  },
+  "setup.default.voice.install": {
+    "label": "Ovozni oʻrnatish"
   }
 }

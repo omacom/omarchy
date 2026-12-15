@@ -1553,5 +1553,8 @@
   },
   "setup.default.voice-brain": {
     "label": "குரல் மூளை"
+  },
+  "setup.default.voice.install": {
+    "label": "குரலை நிறுவு"
   }
 }
