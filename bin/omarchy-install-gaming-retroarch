@@ -69,8 +69,31 @@ set_cfg cursor_directory "/usr/share/libretro/database/cursors"
 # Vulkan is required for slang shaders and unlocks hardware renderers in beetle-psx-hw, parallel-n64, dolphin
 set_cfg video_driver "vulkan"
 
-# XMB is the classic PS3-style menu (vs. ozone/rgui/glui)
-set_cfg menu_driver "xmb"
+# RGUI is the 240-line pixel menu (vs. xmb/ozone/glui), drawn as Sunset Grid in
+# the colors of the current theme by omarchy-theme-set-retroarch.
+set_cfg menu_driver "rgui"
+set_cfg rgui_menu_color_theme "0"
+set_cfg rgui_menu_theme_preset "$HOME/.config/retroarch/omarchy/rgui-theme.cfg"
+# The menu's shape follows the focused monitor as it is turned: 4:3, 16:9, 16:10 or 21:9.
+menu_aspect=$(hyprctl monitors -j 2>/dev/null | jq -r 'first(.[] | select(.focused)) | if ((.transform // 0) % 2) == 1 then .height * 100 / .width else .width * 100 / .height end | floor' 2>/dev/null || true)
+if [[ ! $menu_aspect =~ ^[0-9]+$ ]] || (( menu_aspect < 150 )); then
+  set_cfg rgui_aspect_ratio "0"
+elif (( menu_aspect < 170 )); then
+  set_cfg rgui_aspect_ratio "3"
+elif (( menu_aspect < 200 )); then
+  set_cfg rgui_aspect_ratio "1"
+else
+  set_cfg rgui_aspect_ratio "5"
+fi
+set_cfg rgui_particle_effect "5"
+set_cfg menu_rgui_shadows "true"
+
+# Box art beside each game in a playlist, fetched as the list is browsed and
+# scaled down smoothly rather than by dropping pixels.
+set_cfg rgui_inline_thumbnails "true"
+set_cfg rgui_thumbnail_downscaler "2"
+set_cfg network_on_demand_thumbnails "true"
+omarchy-theme-set-retroarch
 
 # Default to crt-royale shader for that classic CRT look. The global preset is
 # auto-loaded by RetroArch when auto_shaders_enable is true and no per-core/per-game
