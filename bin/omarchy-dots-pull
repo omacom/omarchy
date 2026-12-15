@@ -11,7 +11,8 @@
 # repository's version or keep this machine's; a kept version goes to your
 # other machines on the next push. A file that takes the repository's version
 # is saved first, so `omarchy dots restore` brings it back. Files kept per
-# machine, like monitors.lua, are never touched.
+# machine, like monitors.lua, are never touched. Cancelling or declining exits
+# 130, which closes the menu's terminal without a failure screen.
 
 set -euo pipefail
 
@@ -20,7 +21,7 @@ origin=$(mise dot status --json 2>/dev/null | jq -r '.history.sync.origin // emp
 
 nothing_applied() {
   echo "Nothing applied."
-  exit 1
+  exit 130
 }
 
 # Reads the files that changed on both sides, one per line, and prints the
@@ -56,6 +57,10 @@ if [[ -n $origin ]]; then
     echo "This machine already uses $origin for dots." >&2
     exit 1
   fi
+  if ! omarchy-dots-enabled; then
+    echo "Turn on Omarchy dots first: omarchy dots enable" >&2
+    exit 1
+  fi
   mise dot sync --fetch-only
   status=$(mise dot status --json)
   conflicts=$(jq -r '.history.sync.conflicts // [] | .[][0]' <<<"$status")
@@ -80,13 +85,10 @@ if [[ -n $origin ]]; then
   mise dot pull "${args[@]}"
 else
   if [[ -z $url ]]; then
-    url=$(gum input --header "Git URL of your dots repository")
+    url=$(gum input --header "Git URL of your dots repository") || nothing_applied
   fi
   if [[ -z $url ]]; then
-    exit 1
-  fi
-  if ! omarchy-dots-enabled; then
-    omarchy-dots-enable
+    nothing_applied
   fi
 
   # This machine's own history is replaced by the repository's, which then
@@ -94,13 +96,14 @@ else
   adopt=(mise bootstrap --adopt "$url" --replace-history --only dotfiles)
 
   # Without --take-remote-all, a dry run lists each file that differs from the
-  # repository as an unresolved conflict, and the others it would write.
+  # repository as an unresolved conflict, and the others it would write. Its
+  # columns are two or more spaces apart, so a path keeps its single spaces.
   plan=$("${adopt[@]}" --dry-run 2>&1) || {
     echo "$plan" >&2
     exit 1
   }
-  files=$(awk '$1 ~ /^[~\/]/ { print $1 }' <<<"$plan")
-  conflicts=$(awk '$1 ~ /^[~\/]/ && /unresolved conflict/ { print $1 }' <<<"$plan")
+  files=$(awk -F '  +' '$1 ~ /^[~\/]/ { print $1 }' <<<"$plan")
+  conflicts=$(awk -F '  +' '$1 ~ /^[~\/]/ && $2 ~ /unresolved conflict/ { print $1 }' <<<"$plan")
 
   echo "Setting up dots from $url replaces this machine's dots history with the repository's."
   if [[ -n $files ]]; then
@@ -112,10 +115,17 @@ else
   fi
   gum confirm "Set up dots from this repository?" || nothing_applied
 
+  # Only now, so declining leaves dots as they were, off included. The dots
+  # list also makes the adopted repository sync manually.
+  if ! omarchy-dots-enabled; then
+    omarchy-dots-enable
+  fi
+
   # Every file that differs takes the repository's version after this
   # machine's version is saved, so a kept file rolls back to that saved
   # version, which is the most recent one that differs from the file on disk.
-  "${adopt[@]}" --take-remote-all
+  # The question was asked above, so mise does not ask again.
+  "${adopt[@]}" --take-remote-all --yes
   if [[ -n $kept ]]; then
     keep=()
     while IFS= read -r file; do

@@ -8,8 +8,34 @@
 # before snapshot to its after snapshot. With one, that version against the
 # version before it; `omarchy dots log` lists them.
 
+set -euo pipefail
+
 if (($#)); then
   exec mise dot history diff "$1" --patch
-else
-  exec mise dot history diff --operation --patch
+fi
+
+history=$(mise dot history --json --limit 0)
+operation=$(jq -c 'first(.[] | select(.operation != null)) // empty' <<<"$history")
+if [[ -z $operation ]]; then
+  echo "No Omarchy update or reset has changed your configs since dots were turned on."
+  exit 0
+fi
+
+mise dot history diff --operation --patch
+
+# Files kept per machine, like monitors.lua, have their own history, which
+# records no operations. A reset saves them before and after under the
+# operation's label, so the newest two such versions are its before and after
+# when the newer one was saved after the operation began.
+label=$(jq -r '.labels[0] // empty' <<<"$operation")
+began=$(jq -r --argjson operation "$operation" 'first(.[] | select(.commit == $operation.operation.before)) | .created_at // empty' <<<"$history")
+if [[ -n $label && -n $began ]]; then
+  read -r after before saved < <(mise dot --local history --json --limit 0 2>/dev/null |
+    jq -r --arg label "$label" '[.[] | select((.labels // []) | index($label))] | select(length > 1) | "\(.[0].id) \(.[1].id) \(.[0].created_at)"') || true
+  if [[ -n ${saved:-} ]] && (( $(date -d "$saved" +%s) >= $(date -d "$began" +%s) )); then
+    if ! mise dot --local history diff "$before" "$after" --exit-code >/dev/null 2>&1; then
+      echo "Kept on this machine only:"
+      mise dot --local history diff "$before" "$after" --patch
+    fi
+  fi
 fi

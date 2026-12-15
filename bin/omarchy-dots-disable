@@ -12,8 +12,17 @@ config_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
 link="$config_dir/conf.d/omarchy-dots.toml"
 disabled="$HOME/.local/state/omarchy/dots-disabled"
 
-if [[ -L $link ]]; then
+if omarchy-dots-enabled; then
+  # The dots list is what makes sharing manual. Without it mise would go back
+  # to syncing a connected repository automatically, so keep it manual in the
+  # user's own configuration.
+  sync=$(mise dot status --json 2>/dev/null | jq -r '.history.sync | select(.origin != null) | .mode // empty') || sync=""
+  if [[ $sync == "manual" ]] && ! mise settings set history.sync manual; then
+    echo "Could not keep sharing manual. Set history.sync = \"manual\" in your mise settings before the next save."
+  fi
   rm "$link"
+elif [[ -e $link || -L $link ]]; then
+  echo "Left ${link/#$HOME/\~} alone: it is not Omarchy's link."
 fi
 
 # Install, first run, and migrations never turn dots back on after this.

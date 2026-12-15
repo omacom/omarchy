@@ -6,7 +6,8 @@
 # signed in, or any Git URL. Pushing is always deliberate; nothing publishes in
 # the background. Every saved version is published, so keep secrets out of the
 # files dots saves. mise refuses to publish a version that looks like it holds
-# a secret, and says which file and line.
+# a secret, and says which file and line. Cancelling the setup exits 130 and
+# changes nothing.
 
 set -euo pipefail
 
@@ -15,29 +16,39 @@ if ! omarchy-dots-enabled; then
   exit 1
 fi
 
-# The URL of a private repository for dots, on stdout.
+# The URL of a private repository for dots, on stdout. Runs in a command
+# substitution, where bash turns `set -e` off, so each step that can fail or
+# be cancelled returns its own status.
 choose_repository() {
-  local user name url
+  local user name url private
 
   if gh auth status &>/dev/null; then
-    user=$(gh api user --jq .login)
-    name=$(gum input --value omarchy-dots --header "Private GitHub repository for your dots")
+    user=$(gh api user --jq .login) || return 1
+    name=$(gum input --value omarchy-dots --header "Private GitHub repository for your dots") || return 130
+    if [[ -z $name ]]; then
+      return 130
+    fi
+    if [[ ! $name =~ ^[A-Za-z0-9._-]+$ ]]; then
+      echo "Not a repository name: $name" >&2
+      return 1
+    fi
     if gh repo view "$user/$name" &>/dev/null; then
-      if [[ $(gh repo view "$user/$name" --json isPrivate --jq .isPrivate) != "true" ]]; then
+      private=$(gh repo view "$user/$name" --json isPrivate --jq .isPrivate) || return 1
+      if [[ $private != "true" ]]; then
         echo "$user/$name is public. Dots must go to a private repository." >&2
-        exit 1
+        return 1
       fi
     else
-      gh repo create "$user/$name" --private --description "Omarchy dots" >&2
+      gh repo create "$user/$name" --private --description "Omarchy dots" >&2 || return 1
     fi
     # lets git, and the watcher, reach the repository with gh's sign-in
     echo "Running gh auth setup-git: gh becomes your global git credential helper for github.com." >&2
-    gh auth setup-git >&2
+    gh auth setup-git >&2 || return 1
     echo "https://github.com/$user/$name.git"
   else
-    url=$(gum input --header "Git URL of a private repository for your dots (or sign in with gh auth login first)")
+    url=$(gum input --header "Git URL of a private repository for your dots (or sign in with gh auth login first)") || return 130
     if [[ -z $url ]]; then
-      exit 1
+      return 130
     fi
     echo "Make sure this repository is private: every saved version will be published to it." >&2
     echo "$url"

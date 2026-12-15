@@ -7,7 +7,8 @@
 # mise configuration, saves the first snapshot, and starts the mise watcher
 # that saves later edits. Install, first run, and the enabling migration call
 # this with --auto, which respects `omarchy dots disable` and stands down
-# quietly instead of failing.
+# quietly instead of failing. With --auto, a mise that is too old exits 75, so
+# the migration stays pending until the newer mise lands.
 
 set -euo pipefail
 
@@ -32,12 +33,17 @@ done
 
 config_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
 link="$config_dir/conf.d/omarchy-dots.toml"
-disabled="$HOME/.local/state/omarchy/dots-disabled"
+state_dir="$HOME/.local/state/omarchy"
+disabled="$state_dir/dots-disabled"
+# Dots have been on for this user before: what mise tracks and where it syncs
+# were chosen with dots on, and `omarchy dots disable` leaves them in place.
+enabled_before="$state_dir/dots-enabled-before"
 
+# stand_down <message> [exit status with --auto]
 stand_down() {
   echo "$1"
   if (( auto )); then
-    exit 0
+    exit "${2:-0}"
   else
     exit 1
   fi
@@ -46,7 +52,7 @@ stand_down() {
 # Another dotfile manager already keeps these files. Saving them a second time
 # is not harmful, but it is not what the user chose either.
 other_manager() {
-  local path
+  local entry path found origin
 
   if [[ -e $HOME/.git ]]; then
     echo "your home directory is a Git repository"
@@ -60,9 +66,9 @@ other_manager() {
     echo "yadm manages your dotfiles"
     return 0
   fi
-  # Stow may link any tracked file, a directory above it, or a file inside a
-  # tracked directory, so check each entry of the dots list all three ways.
-  local entry
+  # Stow may link any tracked file, a directory above it, or a file anywhere
+  # inside a tracked directory, so check each entry of the dots list all three
+  # ways.
   while read -r entry; do
     entry="${entry/#\~/$HOME}"
     path=$entry
@@ -73,13 +79,29 @@ other_manager() {
       fi
       path=$(dirname "$path")
     done
-    for path in "$entry"/*; do
-      if [[ -L $path ]]; then
-        echo "${path/#$HOME/\~} is a link, as a dotfile manager like Stow makes"
+    if [[ -d $entry ]]; then
+      found=$(find "$entry" -type l -print -quit 2>/dev/null)
+      if [[ -n $found ]]; then
+        echo "${found/#$HOME/\~} is a link, as a dotfile manager like Stow makes"
         return 0
       fi
-    done
+    fi
   done < <(grep -oE '^"~[^"]+"' "$OMARCHY_PATH/default/mise/dots.toml" | tr -d '"')
+
+  # mise's own dotfiles, set up before Omarchy dots were ever on. Linking the
+  # dots list would add Omarchy's files to that history, and to its origin.
+  if [[ ! -e $enabled_before ]] && ! omarchy-dots-enabled; then
+    origin=$(mise dot status --json 2>/dev/null | jq -r '.history.sync.origin // empty') || origin=""
+    if [[ -n $origin ]]; then
+      echo "mise already syncs your dotfiles with $origin"
+      return 0
+    fi
+    if { mise dot paths --json && mise dot --local paths --json; } 2>/dev/null |
+      jq -es 'map(.entries | length) | add > 0' >/dev/null; then
+      echo "mise already tracks dotfiles of yours"
+      return 0
+    fi
+  fi
   return 1
 }
 
@@ -89,30 +111,46 @@ fi
 
 # track-local keeps monitors.lua out of shared history; --take-remote-all lets
 # `omarchy dots pull <url>` set up a machine that already has history; and
-# `mise dot sync` must refuse to publish saved versions that look like secrets
-if ! mise dot --help 2>/dev/null | grep -q -- 'track-local' ||
-  ! mise bootstrap --help 2>/dev/null | grep -q -- '--take-remote-all' ||
-  ! mise dot sync --help 2>/dev/null | grep -q -- 'look like they contain secrets'; then
-  stand_down "Omarchy dots needs a newer mise. Run omarchy update, then omarchy dots enable."
+# --allow-plaintext-history exists only in a mise whose `mise dot sync` refuses
+# to publish saved versions that look like secrets. Each is one word, so help
+# that wraps in a narrow terminal still matches.
+if ! grep -q -- 'track-local' <<<"$(mise dot --help 2>/dev/null)" ||
+  ! grep -q -- '--take-remote-all' <<<"$(mise bootstrap --help 2>/dev/null)" ||
+  ! grep -q -- '--allow-plaintext-history' <<<"$(mise dot sync --help 2>/dev/null)"; then
+  stand_down "Omarchy dots needs a newer mise. Run omarchy update, then omarchy dots enable." 75
+fi
+
+# A file of the user's own with the link's name is never replaced.
+if [[ -e $link || -L $link ]] && ! omarchy-dots-enabled; then
+  stand_down "Omarchy dots stayed off: ${link/#$HOME/\~} is not Omarchy's link. Move it away, then run: omarchy dots enable"
 fi
 
 if (( ! force )) && reason=$(other_manager); then
   stand_down "Omarchy dots stayed off: $reason. To save Omarchy's history of these files too, run: omarchy dots enable --force"
 fi
 
-rm -f "$disabled"
+created=1
+if omarchy-dots-enabled; then
+  created=0
+fi
 mkdir -p "$config_dir/conf.d"
 ln -sfn "$OMARCHY_PATH/default/mise/dots.toml" "$link"
 
-# The first snapshot: every later version is compared with it.
-mise dot save --label "omarchy dots enabled" --best-effort
+# The first snapshot: every later version is compared with it. Without it
+# nothing is saved, so dots stay off.
+if ! mise dot save --label "omarchy dots enabled" --best-effort; then
+  if (( created )); then
+    rm -f "$link"
+  fi
+  stand_down "Omarchy dots stayed off: mise could not save the first snapshot. Fix the error above, then run: omarchy dots enable"
+fi
+
+mkdir -p "$state_dir"
+rm -f "$disabled"
+touch "$enabled_before"
 
 # Save edits as they happen. The user manager is not running in the install
 # chroot, so first run starts the watcher there.
-if systemctl --user show-environment &>/dev/null; then
-  if ! mise bootstrap services apply --yes; then
-    echo "Could not start the dots watcher; changes are still saved around Omarchy updates. Retry with: omarchy dots enable"
-  fi
-fi
+omarchy-dots-watcher
 
 echo "Omarchy dots are on. See what they save with: omarchy dots status"
