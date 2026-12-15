@@ -57,7 +57,15 @@ vendor_bios_guidance() {
       *gigabyte*) echo "Gigabyte: Boot > Secure Boot > Secure Boot Mode: Custom > Key Management > Reset to Setup Mode"; return 0 ;;
       *asrock*) echo "ASRock: Security > Secure Boot > Secure Boot Mode: Custom > Key Management > Clear Secure Boot Keys"; return 0 ;;
       *hewlett*|hp|"hp "*) echo "HP: Security > Secure Boot Configuration > Clear Secure Boot Keys"; return 0 ;;
-      *framework*) printf '%s\n%s\n' "Framework: Security > Secure Boot > Erase all Secure Boot Settings" "Keep Enforce Secure Boot enabled."; return 0 ;;
+      # Bulk erase on affected Framework firmware hides EFI variables (SoftwareFirmwareIssueTracker#30).
+      *framework*)
+        printf '%s\n' \
+          "Framework: Security > Secure Boot > PK Options > delete only the Platform Key (PK)." \
+          "Leave Enforce Secure Boot as it is when deleting the PK." \
+          "Avoid Erase all Secure Boot Settings. It can hide Secure Boot state from Linux." \
+          "If you already erased the keys, turn Enforce Secure Boot off, choose Restore Secure Boot to Factory Settings, then save and boot Omarchy once. Return to firmware to delete the PK and leave Enforce Secure Boot off until Omarchy enrolls its keys."
+        return 0
+        ;;
     esac
   done
   echo "UEFI: Secure Boot > Key Management > Clear all Secure Boot keys (Setup Mode)"
@@ -564,10 +572,10 @@ handle_setup() {
   fi
 
   if [[ -z $ready_reason ]]; then
-    printf '\033[1mEnter UEFI Setup Mode\033[0m\nClear Secure Boot keys in firmware so Omarchy can enroll its Root CA.\n\n'
+    printf '\033[1mEnter UEFI Setup Mode\033[0m\nFollow the firmware steps below so Omarchy can enroll its Root CA.\n\n'
     require_bitlocker_ready "$win"
     gum style --border normal --padding "0 2" --width 80 "$(vendor_bios_guidance)"
-    printf '\nKeep TPM 2.0 and IOMMU enabled. Do not choose Restore Factory Keys.\n'
+    printf '\nKeep TPM 2.0 and IOMMU enabled. Restore factory keys only if the steps above call for it.\n'
     printf 'After saving and rebooting, this setup reopens to continue.\n\n'
     if confirm "Reboot into UEFI settings now?"; then
       restart_and_resume firmware
