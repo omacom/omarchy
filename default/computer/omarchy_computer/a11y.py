@@ -900,8 +900,9 @@ def read(window: str | None = None, limit: int = 20000) -> dict:
   for path, node, role in target.walk():
     if any(path[: len(h)] == h for h in hidden):
       continue
-    if role not in TITLED_ROLES and _secret(node, role):
-      hidden.append(path)  # nor anything inside it
+    if _secret(node, role):
+      if role not in TITLED_ROLES:
+        hidden.append(path)  # nor anything inside it
       continue
     count = 0
     if "Text" in _interfaces(node):
