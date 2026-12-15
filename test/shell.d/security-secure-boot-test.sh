@@ -571,6 +571,8 @@ grep -q "Audit Mode" <<<"$out" ||
   fail "Audit Mode is recognised without a SetupMode variable"
 grep -qx "omarchy-boot-secure enable --yes" "$test_dir/enable-audit.calls" ||
   fail "Audit Mode enrolls keys without entering UEFI Setup Mode"
+grep -qx "omarchy-system reboot" "$test_dir/enable-audit.calls" ||
+  fail "Audit Mode enrollment uses a normal reboot to activate Secure Boot"
 pass "Audit Mode enrolls keys without a SetupMode variable"
 
 # 6c. Audit enrollment requires Secure Boot to be off and no Platform Key
