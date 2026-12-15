@@ -938,8 +938,7 @@
     "title": "重启"
   },
   "update.hardware": {
-    "label": "硬件",
-    "title": "重启"
+    "label": "硬件"
   },
   "update.firmware": {
     "label": "固件"
@@ -1556,5 +1555,9 @@
   },
   "setup.default.voice-brain": {
     "label": "语音大脑"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM 调优",
+    "description": "根据已安装 RAM 重新调优 zram、内存回收和 GPU 内存"
   }
 }
