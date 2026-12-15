@@ -111,7 +111,7 @@ read_sleep_mode() {
   fi
   if [[ -r $mem_sleep_path ]]; then
     local line
-    IFS= read -r line <"$mem_sleep_path" 2>/dev/null || line=""
+    line=""; { IFS= read -r line <"$mem_sleep_path"; } 2>/dev/null || [[ -n $line ]] || line=""
     if [[ $line =~ \[([^]]+)\] ]]; then
       printf '%s\n' "${BASH_REMATCH[1]}"
       return 0
