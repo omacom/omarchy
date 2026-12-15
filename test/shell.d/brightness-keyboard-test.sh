@@ -124,3 +124,13 @@ env -u XDG_RUNTIME_DIR HOME="$fallback_home" XDG_STATE_HOME="$test_tmp/fallback-
 saved="$test_tmp/fallback-state/omarchy/omarchy-brightness-keyboard-asus::kbd_backlight"
 [[ -s $saved && ! -L $saved ]] || fail "keyboard brightness is saved in the private state dir"
 pass "keyboard brightness stays out of /tmp"
+
+# Brightness keys do not need the saved level used by blank and restore.
+echo 1 >"$level_file"
+: >"$test_tmp/unavailable-state"
+if ! env -u XDG_RUNTIME_DIR XDG_STATE_HOME="$test_tmp/unavailable-state" \
+  PATH="$mock_bin:$PATH" "$keyboard" --no-osd up; then
+  fail "keyboard brightness can be raised without saved-state storage"
+fi
+[[ $(level) == "2" ]] || fail "raising brightness without saved-state storage changes the level"
+pass "brightness keys work without saved-state storage"
