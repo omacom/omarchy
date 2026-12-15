@@ -938,8 +938,7 @@
     "title": "Ponovni zagon"
   },
   "update.hardware": {
-    "label": "Strojna oprema",
-    "title": "Ponovni zagon"
+    "label": "Strojna oprema"
   },
   "update.firmware": {
     "label": "Vdelana programska oprema"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "Glasovni možgani"
+  },
+  "setup.default.voice.install": {
+    "label": "Namesti glas"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Nastavitev RAM-a",
+    "description": "Ponastavi zram, sproščanje pomnilnika in pomnilnik GPU glede na nameščeni RAM"
   }
 }

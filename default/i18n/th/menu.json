@@ -938,8 +938,7 @@
     "title": "รีสตาร์ต"
   },
   "update.hardware": {
-    "label": "ฮาร์ดแวร์",
-    "title": "รีสตาร์ต"
+    "label": "ฮาร์ดแวร์"
   },
   "update.firmware": {
     "label": "เฟิร์มแวร์"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "ติดตั้งเสียง"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "ปรับจูน RAM",
+    "description": "ปรับจูน zram, การคืนหน่วยความจำ และหน่วยความจำ GPU ใหม่ตาม RAM ที่ติดตั้ง"
   }
 }

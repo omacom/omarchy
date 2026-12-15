@@ -30,7 +30,7 @@ class VoiceEndpoint:
 
 def _voice_languages(value: object) -> tuple[str, ...]:
   if isinstance(value, list):
-    return tuple(code for item in value if (code := language_code(item))) or ("en",)
+    return tuple(code for item in value if (code := language_code(item)))
   return ("en",)
 
 
@@ -57,6 +57,14 @@ def _load_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
   except Exception:
     return None
+
+
+def installed_voice_languages():
+  for path in (local_ai_state_dir() / "models").glob("*.json"):
+    manifest = _load_json(path) or {}
+    recipe = manifest.get("recipe")
+    if isinstance(recipe, dict) and recipe.get("kind") == "voice":
+      yield _voice_languages(recipe.get("voice_languages"))
 
 
 def _is_safe_local_endpoint(url: str) -> bool:

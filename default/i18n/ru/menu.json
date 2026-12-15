@@ -938,8 +938,7 @@
     "title": "Перезапуск"
   },
   "update.hardware": {
-    "label": "Оборудование",
-    "title": "Перезапуск"
+    "label": "Оборудование"
   },
   "update.firmware": {
     "label": "Прошивка"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "Голосовой мозг"
+  },
+  "setup.default.voice.install": {
+    "label": "Установить голос"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Настройка RAM",
+    "description": "Перенастроить zram, reclaim и память GPU под установленную RAM"
   }
 }

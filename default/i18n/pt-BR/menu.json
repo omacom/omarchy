@@ -938,8 +938,7 @@
     "title": "Reiniciar"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Reiniciar"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1548,10 +1547,17 @@
   "setup.default.voice.man": {
     "label": "Homem"
   },
+  "setup.default.voice.install": {
+    "label": "Instalar Voz"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
     "label": "Cérebro de Voz"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ajuste de RAM",
+    "description": "Reajustar zram, reclaim e memória da GPU para a RAM instalada"
   }
 }
