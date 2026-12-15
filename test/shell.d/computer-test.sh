@@ -1236,8 +1236,8 @@ workspace.shutil.which = real_which
 assert os.environ["OMARCHY_AGENT_DESKTOP"] == "0" and desktop.enter() is False
 # Only a Hyprland started with desktop.lua for this login counts as the agent's desktop, never the person's own.
 import subprocess as _sp
-mine = _sp.Popen(["sh", "-c", "sleep 30; :", str(desktop.CONFIG)], env={**os.environ, "OMARCHY_AGENT_HOST": "person"})
-theirs = _sp.Popen(["sh", "-c", "sleep 30; :", str(desktop.CONFIG)], env={**os.environ, "OMARCHY_AGENT_HOST": "another"})
+mine = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "person"})
+theirs = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "another"})
 listed = [{"instance": "person", "pid": mine.pid}, {"instance": "nested", "pid": mine.pid, "wl_socket": "wayland-2"},
           {"instance": "other-login", "pid": theirs.pid}, {"instance": "plain", "pid": os.getpid()}, {"instance": "odd"}]
 real_drun = desktop.subprocess.run
