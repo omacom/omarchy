@@ -58,22 +58,25 @@ def _sequence(text: str):
   parsed = []
   for index, step in enumerate(steps, 1):
     if (not isinstance(step, list) or not step or any(not isinstance(word, str) for word in step)
-        or step[0] not in ("press", "type", "key") or "--help" in step or "-h" in step):
+        or step[0] not in ("press", "type", "key")):
       raise Usage(f"Step {index} needs a press, type or key command with its arguments")
     verb, *words = step
-    args = _parser(verb).parse_args(words)
+    try:
+      args = _parser(verb, step=True).parse_args(words)
+      if verb == "key":
+        from . import keyboard
+        for combo in args.combos:
+          keyboard.parse_combo(combo)
+    except Usage as error:
+      raise Usage(f"Step {index}: {error}") from None
     if args.foreground or args.window is not None or args.json or args.no_changes or getattr(args, "text", None) == "-":
       raise Usage(f"Step {index}: pass the window and mode to sequence, and give text directly")
-    if verb == "key":
-      from . import keyboard
-      for combo in args.combos:
-        keyboard.parse_combo(combo)
-    parsed.append((verb, words, args))
+    parsed.append((verb, args))
   return parsed
 
 
-def _parser(verb: str) -> Parser:
-  p = Parser(prog=f"omarchy agent computer {verb}")
+def _parser(verb: str, step: bool = False) -> Parser:
+  p = Parser(prog=f"omarchy agent computer {verb}", add_help=not step, allow_abbrev=not step)
   window_help = ("a window address, or part of its class or title (default: the focused window on your own "
                  "desktop, or with --foreground the person's)")
   if verb == "windows":
@@ -181,7 +184,14 @@ def _run(verb: str, a):
   shown = hypr.windows() if report else []
   focused_before = next((w for w in shown if w["focused"]), None)
   before = {w["address"] for w in shown}
-  result = _act(verb, a)
+  failure = None
+  try:
+    result = _act(verb, a)
+  except ComputerError as error:
+    if verb != "sequence" or "_acted_on" not in error.details:
+      raise
+    failure = error
+    result = error.details
   if report:
     from . import a11y
     try:
@@ -194,6 +204,8 @@ def _run(verb: str, a):
       changed["note"] = (changed.get("note", "") + " If read shows nothing typed either, this app ignores keys while your workspace is hidden: "
                          "fill a field with press <n> --text, or ask for the screen with omarchy agent computer borrow").strip()
   result.pop("_acted_on", None)
+  if failure:
+    raise failure
   return result, a.json
 
 
@@ -212,14 +224,18 @@ def _act(verb: str, a):
     window = hypr.find(a.window)
     hypr.may_act(window)
     actions = []
-    for index, (name, _, step) in enumerate(a.steps, 1):
+    for index, (name, step) in enumerate(a.steps, 1):
       step.window = window["address"]
+      step.foreground = a.foreground
       try:
-        if hypr.find(step.window)["pid"] != window["pid"]:
+        current = hypr.find(step.window)
+        if (current["address"], current["pid"]) != (window["address"], window["pid"]):
           raise ComputerError("The sequence window was replaced")
         action = _act(name, step)
       except ComputerError as error:
-        raise type(error)(f"Step {index} stopped the sequence after {len(actions)} completed: {error}", **error.details) from None
+        error.args = (f"Step {index} stopped the sequence after {len(actions)} completed: {error}",)
+        error.details.update(steps=actions, _acted_on=window)
+        raise
       action.pop("_acted_on", None)
       actions.append({"verb": name, "result": action})
     return {"steps": actions, "_acted_on": window}
