@@ -172,7 +172,7 @@ def agent_window(found: list | None = None) -> dict:
     return ours[0]
   from . import capture
   try:
-    listed = json.loads((capture.runtime_dir() / "controls.json").read_text()).get("address")
+    listed = json.loads(capture.controls_file().read_text()).get("address")
   except (OSError, ValueError):
     listed = None
   for w in ours:

@@ -3,6 +3,7 @@ screen, keyboard or pointer, and which the person can bring up to watch or help 
 
 import contextlib
 import fcntl
+import json
 import os
 import shlex
 import shutil
@@ -81,7 +82,8 @@ def _running(program: str, *, agent_only: bool = False) -> dict | None:
   """Prefer an existing agent window, then look for the person's copy, including tray apps."""
   other = None
   for w in hypr.windows():
-    if _runs_program(w.get("pid"), program):
+    # omarchy agent browser's Chromium has a profile of its own, so a launch never opens in it.
+    if w["class"] != "omarchy-browser" and _runs_program(w.get("pid"), program):
       if w["workspace"] == hypr.AGENT_WORKSPACE:
         return w
       if other is None:
@@ -132,14 +134,19 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
                           "launch would open in that copy on the person's screen: work in that window, or ask the person")
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
-  legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command
-  hypr.dispatch(exec_lua(argv, hidden), "exec", legacy)
+  # Every process the launch starts inherits the tag, so the agent.lua window rule sends a window from a program
+  # it hands over to (libreoffice to soffice.bin) to the agent's workspace too, for the minute the tag's time allows.
+  tagged = ["env", f"OMARCHY_AGENT_LAUNCH={int(time.time())}", *argv] if hidden else argv
+  legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(tagged)}" if hidden else command
+  hypr.dispatch(exec_lua(tagged, hidden), "exec", legacy)
   deadline = time.monotonic() + timeout
   while time.monotonic() < deadline:
     new = [w for w in hypr.windows() if w["address"] not in before]
     # Hidden, only a window on the agent's workspace is surely ours: one elsewhere may be the person's own.
     ours = [w for w in new if w["workspace"] == hypr.AGENT_WORKSPACE] if hidden else new
     if ours:
+      if hidden:
+        _make_current(ours[0])
       return {"launched": command, "window": ours[0]}
     time.sleep(0.2)
   elsewhere = [w for w in hypr.windows() if w["address"] not in before] if hidden else []
@@ -147,6 +154,15 @@ def _launch(argv: list, hidden: bool, timeout: float) -> dict:
           "may have opened it on the person's screen instead; it was left there. Check omarchy agent computer windows"
           if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy agent computer windows")
   return {"launched": command, "window": None, "note": note}
+
+
+def _make_current(window: dict) -> None:
+  """Commands without --window, and bare numbers, now mean the launched window, which has nothing listed yet."""
+  from . import capture
+  refs = capture.controls_file()
+  partial = refs.with_name(f".{refs.name}.{os.getpid()}")
+  partial.write_text(json.dumps({"address": window["address"], "pid": window.get("pid"), "elements": []}))
+  os.replace(partial, refs)
 
 
 def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:

@@ -2,7 +2,8 @@
 // lists them, and finds, aims at and fills them for `omarchy agent browser`. Numbers live on the elements, so a
 // control keeps its number for as long as the page keeps it, and a new one gets the next.
 (() => {
-  if (window.__omarchy) return
+  // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
+  if (window.__omarchy) return window.__omarchy.after(window.__omarchyBase || 0)
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
     "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
@@ -81,7 +82,8 @@
     if (t === "input" && ["checkbox", "radio", "submit", "button", "reset", "image"].includes(el.type)) return undefined
     if (t === "input" || t === "textarea") return secret(el) ? (el.value ? "••••" : "") : cut(el.value, 200)
     if (el.isContentEditable) return secret(el) ? (clean(el.innerText) ? "••••" : "") : cut(clean(el.innerText), 200)
-    return el.getAttribute("aria-valuenow") ?? undefined
+    const now = el.getAttribute("aria-valuenow")
+    return now === null ? undefined : secret(el) ? "••••" : now
   }
 
   const active = () => {
@@ -92,14 +94,15 @@
 
   const states = el => {
     const s = []
+    const disabled = el.matches(":disabled") || el.getAttribute("aria-disabled") === "true"
     if (el === active()) s.push("focused")
-    if (el.disabled || el.getAttribute("aria-disabled") === "true") s.push("disabled")
+    if (disabled) s.push("disabled")
     if (el.checked || el.getAttribute("aria-checked") === "true") s.push("checked")
     const expanded = el.getAttribute("aria-expanded")
     if (expanded === "true") s.push("expanded")
     if (expanded === "false") s.push("collapsed")
     if (el.getAttribute("aria-selected") === "true") s.push("selected")
-    if (typed(el) && !el.readOnly && !el.disabled) s.push("editable")
+    if (typed(el) && !el.readOnly && !disabled) s.push("editable")
     if (secret(el)) s.push("secret")
     return s
   }
@@ -162,6 +165,7 @@
     page: () => ({ title: document.title, url: location.href }),
 
     top: () => state.top,
+    after: n => { state.top = Math.max(state.top, n) },
 
     // The controls in view, or with all, find or role, the whole page's that match.
     // shown: false for a listing kept to compare against, which the agent is not shown.

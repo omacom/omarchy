@@ -1,6 +1,16 @@
 """The default output: a few short lines a model reads at a glance, instead of JSON it pays for in tokens."""
 
 import json
+import re
+
+
+SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
+                    r"card number|security code|\bcvc\b|\bcvv\b", re.I)
+
+
+def begins(label: str, words: str) -> bool:
+  """Whether label starts with words and a word ends there: "Save" begins "Save as…", "new" does not begin "News"."""
+  return label.startswith(words) and not label[len(words):len(words) + 1].isalnum()
 
 
 def _q(text) -> str:

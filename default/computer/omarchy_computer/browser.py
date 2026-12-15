@@ -19,7 +19,7 @@ from . import browserd
 from .capture import image_size
 from .cli import Parser, _bounded, _stdin_or
 from .errors import ComputerError, NotFound, Usage
-from .text import _q, control
+from .text import SECRET, _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
 WORLD = "omarchy"
@@ -478,17 +478,19 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
     return int(control)
   found = tab.js(f"window.__omarchy.list({json.dumps({'find': control, 'role': role or '', 'limit': 100000, 'shown': False})})")["controls"]
   wanted = control.casefold()
-  # By name only: --find also matches values, and a field holding the words is not the control named so.
-  for kind in (lambda e: e["name"].casefold() == wanted, lambda e: e["name"].casefold().startswith(wanted),
-               lambda e: wanted in e["name"].casefold()):
+  # By name only: --find also matches values, and a field holding the words is not the control named so. A name
+  # that only contains the words is a guess: "new" is not "Hacker News", so it is listed but never pressed.
+  for acts, kind in ((True, lambda e: e["name"].casefold() == wanted), (True, lambda e: begins(e["name"].casefold(), wanted)),
+                     (False, lambda e: wanted in e["name"].casefold())):
     matches = [e for e in found if kind(e)]
-    if len(matches) == 1:
+    if len(matches) == 1 and acts:
       tab.js(f"window.__omarchy.mark({matches[0]['n']}, {json.dumps(matches[0]['role'])}, {json.dumps(matches[0]['name'])})")
       return matches[0]["n"]
     if matches:
       # The candidates are printed with their numbers, so they count as shown.
       tab.js(f"window.__omarchy.markAll({json.dumps([[e['n'], e['role'], e['name']] for e in matches[:20]])})")
-      raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number',
+      raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number' if acts else
+                     f'No control is named "{control}", but {len(matches)} contain it: press one by its number',
                      candidates=matches[:20])
   raise NotFound(f'No control on the page is named "{control}"' + (f" with role {role}" if role else ""))
 
@@ -550,7 +552,9 @@ def _click(tab: Tab, n: int) -> dict:
 
 
 def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
-  _, what, label = _ready(tab, n)
+  aim, what, label = _ready(tab, n)
+  if aim.get("hidden"):
+    raise ComputerError(f"{label} is not shown on the page, so it cannot be filled")
   if "secret" in what.get("states", []):
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
   try:
@@ -654,6 +658,8 @@ def run(verb: str, argv: list):
       _key(combo)  # a bad combo is a usage error before the browser is started
   if verb == "open":
     url = _url(a.url)
+  if verb in ("press", "type") and a.text is not None:
+    a.text = _stdin_or(a.text)  # before taking turns, so a slow pipe holds up no other command
   with _one_command():
     return _run(verb, a, url if verb == "open" else None)
 
@@ -735,6 +741,9 @@ def _run(verb: str, a, url: str | None):
       raise NotFound("No dialog is open on the page")
     params = {"accept": a.answer == "accept"}
     if a.text is not None:
+      if a.answer == "accept" and dialog.get("type") == "prompt" and SECRET.search(dialog.get("message") or ""):
+        raise ComputerError(f"The page's prompt asks for a password or other secret, which is never typed in: {_q(dialog['message'])}. "
+                            "Dismiss it, or ask the person to answer it")
       params["promptText"] = a.text
     mark = len(conn.events)
     tab.call("Page.handleJavaScriptDialog", params)
@@ -759,17 +768,17 @@ def _run(verb: str, a, url: str | None):
     if verb == "press":
       if a.enter and a.text is None:
         raise Usage("--enter goes with --text")
-      n, text = _target(tab, a.control, a.role), None if a.text is None else _stdin_or(a.text)
+      n, text = _target(tab, a.control, a.role), a.text
     elif verb == "type":
-      text = _stdin_or(a.text)
+      text = a.text
       if not text:
         raise Usage("Nothing to type")
-      if _secret_focused(tab):
-        raise ComputerError(SECRET_FOCUS)
     watch = Watch(tab) if report else None
     if verb == "press":
       result = {"pressed": _click(tab, n)} if text is None else fill(tab, n, text, a.enter)
     elif verb == "type":
+      if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
+        raise ComputerError(SECRET_FOCUS)
       try:
         tab.input("Input.insertText", {"text": text})
       except Interrupted:

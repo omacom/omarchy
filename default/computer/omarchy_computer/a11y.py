@@ -4,12 +4,12 @@ import contextlib
 import fcntl
 import json
 import os
-import re
 import shlex
 import time
 
 from . import capture, hypr, keyboard, pointer
 from .errors import ComputerError, NotFound, Usage
+from .text import SECRET, begins
 
 INTERACTIVE = {
   "push button", "button", "toggle button", "check box", "radio button", "switch",
@@ -31,10 +31,7 @@ POSITIONAL = {"slider", "scroll bar", "spin button", "dial"}
 ROW_ROLES = {"list item", "table row", "tree item", "table cell", "page tab", "dialog", "alert"}
 LINES = {"list item", "table row", "tree item", "table cell"}
 OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "option"}
-SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
-                    r"card number|security code|\bcvc\b|\bcvv\b", re.I)
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
-CHROMIUM_NAMES = {"code", "code-oss", "code-insiders", "codium", "vscodium", "signal", "signal-desktop"}
 
 _atspi = None
 
@@ -357,12 +354,6 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _refs_file(address: str | None = None):
-  """The listing a bare number refers to (the last one shown), or one window's own listing."""
-  name = f"controls.{address}.json" if address else "controls.json"
-  return capture.runtime_dir() / name
-
-
 def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
@@ -399,7 +390,7 @@ def _saved(target_or_address) -> dict:
   """This window's own saved listing, if it is still the same app and frame."""
   address = target_or_address if isinstance(target_or_address, str) else target_or_address.window["address"]
   try:
-    saved = json.loads(_refs_file(address).read_text())
+    saved = json.loads(capture.controls_file(address).read_text())
   except (OSError, ValueError):
     return {}
   if not isinstance(target_or_address, str):
@@ -483,7 +474,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
     "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
   })
-  for refs in (_refs_file(target.window["address"]), _refs_file()):
+  for refs in (capture.controls_file(target.window["address"]), capture.controls_file()):
     partial = refs.with_name(f".{refs.name}.{os.getpid()}")
     partial.write_text(data)
     os.replace(partial, refs)  # a press reading the listing never sees half of one
@@ -537,25 +528,6 @@ def _holds(target: Target, entry: dict) -> bool:
           and _label(node) == entry["name"] and _describe(target, node, entry["role"]).get("value") == entry.get("value"))
 
 
-def chromium(window: dict) -> bool:
-  """Whether the window is Chromium's or an Electron app's: by the toolkit its app names over accessibility,
-  or else by its program. A window that cannot be told counts as one."""
-  try:
-    app = _app_for(window.get("pid"), 0)
-  except ComputerError:
-    app = None
-  name = (_safe(app.get_toolkit_name, "") or "") if app is not None else ""
-  if name:
-    return name == "Chromium"
-  try:
-    program = os.path.basename(os.readlink(f"/proc/{window.get('pid')}/exe")).lower()
-  except (OSError, TypeError):
-    return True
-  cls = (window.get("class") or "").lower()
-  tokens = {part for text in (program, cls) for part in re.split(r"[^a-z0-9-]+", text) if part}
-  return any(word in program or word in cls for word in CHROMIUMS) or bool(tokens & CHROMIUM_NAMES)
-
-
 def _action_names(node) -> list:
   Atspi = atspi()
   return [(_safe(lambda: Atspi.Action.get_action_name(node, i)) or "").lower()
@@ -574,6 +546,22 @@ def _focus_node(node, interfaces: set | None = None, names: list | None = None) 
   if "Component" in ifaces and _safe(lambda: Atspi.Component.grab_focus(node), False):
     return True
   return False
+
+
+def focused_secret(window: dict) -> str | None:
+  """The name of the password or other secret field holding focus in window, if one does."""
+  if not window.get("pid"):
+    return None
+  try:
+    target = Target(window)
+  except ComputerError:
+    return None
+  Atspi = atspi()
+  for path, node, role in target.walk():
+    states = _safe(node.get_state_set)
+    if path and states is not None and states.contains(Atspi.StateType.FOCUSED):
+      return (_label(node) or role) if _secret(node, role) else None
+  return None
 
 
 def focus_for_keys(window: dict, typing: bool = False) -> None:
@@ -654,7 +642,7 @@ def _from_ref(n: int, only: str | None = None):
   """Control n of the last listing shown. With only (a window address), control n of that window's own
   listing, or None when it has none, read from the same copy of the file the press then follows."""
   try:
-    saved = json.loads(_refs_file(only).read_text())
+    saved = json.loads(capture.controls_file(only).read_text())
     address = saved["address"]
     if not isinstance(address, str):
       raise ValueError("Invalid window address in the saved listing")
@@ -694,13 +682,13 @@ def _from_name(name: str, window: str | None, role: str | None):
     label = _label(node).casefold()
     if not label:
       continue
-    kind = "exact" if label == wanted else "prefix" if label.startswith(wanted) else "partial" if wanted in label else None
+    kind = "exact" if label == wanted else "prefix" if begins(label, wanted) else "partial" if wanted in label else None
     if kind:
       for tier in matches.values():  # a cell repeating its control's name is that control, as in a listing
         tier[:] = [m for m in tier if not (m[2] == path[: len(m[2])] and m[3] == label)]
       matches[kind].append((node, node_role, path, label))
-  # Act only on what the name clearly means: an exact name, or the one control a name of three or
-  # more letters begins. Anything looser is a guess, so it lists the candidates instead.
+  # Act only on what the name clearly means: an exact name, or the one control whose name begins with the
+  # words given, three letters or more. Anything looser is a guess, so it lists the candidates instead.
   matches = {kind: [m[:2] for m in tier] for kind, tier in matches.items()}
   if target.complete and len(matches["exact"]) == 1:
     return target, *matches["exact"][0]
@@ -768,10 +756,6 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
       # holds focus there, read afresh: the person may have clicked elsewhere in it since the fill.
-      if not target.window.get("visible") and chromium(target.window):
-        return {"filled": filled, "via": via, "_acted_on": target.window,
-                "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
-                        "when the person looks. Press the form's submit button instead"}
       if not target.window.get("visible") and "focused" not in filled.get("states", []):
         _focus_node(node, interfaces)
       def still_focused():
@@ -784,6 +768,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}
+      except ComputerError as e:  # refused before it went out, as for an XWayland window while one has focus
+        return {"filled": filled, "via": via, "_acted_on": target.window, "note": f"Enter was not sent: {e}"}
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:
       # Return goes to whatever has keyboard focus, so the field must hold it first.

@@ -7,6 +7,7 @@ Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one th
 import argparse
 import json
 import sys
+import time
 
 from .errors import ComputerError, Usage
 
@@ -201,20 +202,50 @@ def _act(verb: str, a):
     hypr.may_act(window)
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
-  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+  if text is not None:
+    if not text:
+      raise Usage("Nothing to type")
+    if any(char in keyboard.CONTROL_CHARS for char in text):
+      raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
+  parsed = [keyboard.parse_combo(c) for c in combos]
+  for combo, (mods, key) in zip(combos, parsed):
+    # The clipboard is the person's: a paste would hand what they last copied, a password perhaps, to the agent.
+    if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
+      raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
+  from . import a11y
+  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
-    if not window["visible"]:
-      from . import a11y
-      if a11y.chromium(window):
-        raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
-                            "Chromium does not take keys: press its controls, or ask the person to show the workspace")
-    if not window["focused"]:
-      from . import a11y
-      a11y.focus_for_keys(window, typing=bool(text))
-    result = keyboard.send_to(window, combos, text)
-  else:
-    result = keyboard.send(combos, text, window)
-  return {**result, "_acted_on": acted_on}
+    a11y.focus_for_keys(window, typing=bool(text))
+
+  def send(combos, text):
+    if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+      return keyboard.send_to(window, combos, text)
+    return keyboard.send(combos, text, window)
+
+  def no_secret():
+    if acted_on is not None and (secret := a11y.focused_secret(acted_on)):
+      raise ComputerError(f'"{secret}" holds focus and takes a password or other secret: ask the person to type it themselves')
+
+  if text:
+    no_secret()
+    return {**send([], text), "_acted_on": acted_on}
+  typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
+            for mods, key in parsed]
+  if not any(typing):
+    return {**send(combos, None), "_acted_on": acted_on}
+  if window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
+    # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
+    no_secret()
+    return {**send(combos, None), "_acted_on": acted_on}
+  # Addressed to the agent's window, one at a time, looking before each that types: a Tab before it can move
+  # focus into a secret field.
+  for i, (combo, types) in enumerate(zip(combos, typing)):
+    if types:
+      if i:
+        time.sleep(0.15)  # for the app to report where the keys before moved focus
+      no_secret()
+    send([combo], None)
+  return {"keys": combos, "_acted_on": acted_on}
 
 
 def main(argv: list) -> int:

@@ -1,7 +1,7 @@
 -- App-specific tweaks (listed directly so Hyprland reloads avoid shelling out).
 local modules = {
   "1password",
-  "agent-browser",
+  "agent",
   "battlenet",
   "bitwarden",
   "browser",
