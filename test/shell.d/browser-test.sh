@@ -712,6 +712,9 @@ given = max(c["n"] for c in run("controls", "--all")["controls"])
 run("back")
 history_tab = browser.Tab(browser.Connection(start=False))
 assert history_tab.call("Runtime.evaluate", {"expression": "document.title", "returnByValue": True})["result"]["value"] == "A restored"
+assert history_tab.js("document.title") == "A restored"
+history_tab.call("Runtime.evaluate", {"expression": "delete window.__omarchy", "contextId": history_tab.context})
+assert history_tab.js("document.title") == "A restored"
 run("press", "Grow", "--no-changes")
 late = next(c for c in run("controls", "--all")["controls"] if c["name"] == "Late")
 assert late["n"] > given, (late, given)

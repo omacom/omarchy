@@ -25,7 +25,7 @@ omarchy agent browser read                                # the page's text
 
 1. **Open a page.** `open <url>` loads it in the current tab and lists the controls in view: `page "Title" url`, then a line per link, button and field: `12 button "Delete" [focused]`, that is number, role, name, `= value` for a field, and states. `--new-tab` opens it in a tab of its own.
 2. **List.** `controls` lists what is in view again. `--find <text>` searches the whole page's controls by name or value, `--role <role>` lists one role, such as link or button, and `--all` lists the whole page. The listing says how many more are above or below.
-3. **Press.** `press 12` or `press "Add to cart"` clicks a control at its center, after scrolling it into view. A control under a cookie banner or a dialog is refused with what covers it: deal with that first.
+3. **Press.** `press 12` or `press "Add to cart"` clicks a control in view and scrolls to controls that need it. If a cookie banner or a dialog still covers the control, deal with it first.
 4. **Fill.** `press Search --text "night light"` fills a field and reads it back; for a select it chooses the option with that text. `--enter` then presses Enter in the field, which submits most search boxes and forms in the same call.
 5. **Read.** `read` prints the page's text, which answers "what does it say" in one call.
 
