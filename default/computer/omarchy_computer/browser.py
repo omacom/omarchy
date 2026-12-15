@@ -19,7 +19,7 @@ from . import browserd
 from .capture import image_size
 from .cli import Parser, _bounded, _stdin_or
 from .errors import ComputerError, NotFound, Usage
-from .text import _q, begins, control
+from .text import SECRET, _q, begins, control
 
 PAGE_JS = Path(__file__).with_name("page.js").read_text()
 WORLD = "omarchy"
@@ -737,6 +737,9 @@ def _run(verb: str, a, url: str | None):
       raise NotFound("No dialog is open on the page")
     params = {"accept": a.answer == "accept"}
     if a.text is not None:
+      if SECRET.search(dialog.get("message") or ""):
+        raise ComputerError(f"The page's prompt asks for a password or other secret, which is never typed in: {_q(dialog['message'])}. "
+                            "Dismiss it, or ask the person to answer it")
       params["promptText"] = a.text
     mark = len(conn.events)
     tab.call("Page.handleJavaScriptDialog", params)
@@ -766,12 +769,12 @@ def _run(verb: str, a, url: str | None):
       text = _stdin_or(a.text)
       if not text:
         raise Usage("Nothing to type")
-      if _secret_focused(tab):
-        raise ComputerError(SECRET_FOCUS)
     watch = Watch(tab) if report else None
     if verb == "press":
       result = {"pressed": _click(tab, n)} if text is None else fill(tab, n, text, a.enter)
     elif verb == "type":
+      if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
+        raise ComputerError(SECRET_FOCUS)
       try:
         tab.input("Input.insertText", {"text": text})
       except Interrupted:

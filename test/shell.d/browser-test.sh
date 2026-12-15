@@ -305,7 +305,8 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <label>Size <select><option>Small</option><option>Large</option></select></label>
 <label>Password <input type=password></label></form>
 <button onclick="this.textContent='Clicked'">Count</button><button onclick="this.textContent='Subscribed'">Newsletter</button>
-<button onclick="confirm('Sure?')">Delete</button>
+<button onclick="confirm('Sure?')">Delete</button><button onclick="prompt('Your password?')">Unlock</button>
+<div role=spinbutton aria-label="PIN" aria-valuenow="4821" tabindex=0>4821</div>
 <label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
 <button onclick="document.getElementById('t').textContent='Confirm purchase'">Rename</button><button id=t>Cancel</button>
@@ -371,6 +372,16 @@ try:
 except ComputerError as e:
   assert "dialog" in str(e)
 run("dialog", "dismiss")
+# A prompt asking for a secret is never answered with text, and a secret's value is never printed.
+run("press", "Unlock")
+try:
+  run("dialog", "accept", "--text", "hunter2")
+  raise AssertionError("a prompt for a password should not be answered")
+except ComputerError as e:
+  assert "secret" in str(e), str(e)
+run("dialog", "dismiss")
+pin = [c for c in run("controls", "--find", "PIN")["controls"] if c["name"] == "PIN"]
+assert pin and pin[0].get("value") == "••••", pin
 
 # Numbers carry on across pages of a tab, so an old number never means a new control.
 top = max(c["n"] for c in run("controls", "--all")["controls"])

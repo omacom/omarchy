@@ -81,7 +81,8 @@
     if (t === "input" && ["checkbox", "radio", "submit", "button", "reset", "image"].includes(el.type)) return undefined
     if (t === "input" || t === "textarea") return secret(el) ? (el.value ? "••••" : "") : cut(el.value, 200)
     if (el.isContentEditable) return secret(el) ? (clean(el.innerText) ? "••••" : "") : cut(clean(el.innerText), 200)
-    return el.getAttribute("aria-valuenow") ?? undefined
+    const now = el.getAttribute("aria-valuenow")
+    return now === null ? undefined : secret(el) ? "••••" : now
   }
 
   const active = () => {

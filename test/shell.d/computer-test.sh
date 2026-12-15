@@ -622,6 +622,30 @@ real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(
 hypr.find = lambda q, *rest: agent_win
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
+# Nothing is typed into a focused secret field, and nothing pastes the person's clipboard; a shortcut still goes.
+pin = FocusTree("password text", "PIN", text="")
+pin.focused = True
+real_target_k, a11y.Target = a11y.Target, lambda w: fake_target(Tree("frame", "Login", pin))
+agent_win["pid"] = 1
+for verb, args in (("type", ["1234"]), ("key", ["1"])):
+  try:
+    cli.run(verb, [*args, "--window", "omawrite", "--no-changes"])
+    raise AssertionError(f"{verb} into a focused secret field should be refused")
+  except ComputerError as e:
+    assert "secret" in str(e), str(e)
+sent.clear()
+cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])
+assert sent == [("0xagent", ["ctrl+s"], None)], sent
+pin.focused = False
+assert cli.run("type", ["hi", "--window", "omawrite", "--no-changes"])[0] == {"keys": []}
+for combo in ("ctrl+v", "ctrl+shift+V", "shift+Insert"):
+  try:
+    cli.run("key", [combo, "--window", "omawrite", "--no-changes"])
+    raise AssertionError(f"{combo} should be refused")
+  except ComputerError as e:
+    assert "clipboard" in str(e), str(e)
+a11y.Target = real_target_k
+del agent_win["pid"]
 keyboard.send_to, keyboard.send = real_send_to, real_send
 hypr.dispatch, hypr.active_address, hypr.find = real_dispatch, real_active, real_find
 

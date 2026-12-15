@@ -1,6 +1,11 @@
 """The default output: a few short lines a model reads at a glance, instead of JSON it pays for in tokens."""
 
 import json
+import re
+
+
+SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
+                    r"card number|security code|\bcvc\b|\bcvv\b", re.I)
 
 
 def begins(label: str, words: str) -> bool:

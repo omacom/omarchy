@@ -201,11 +201,19 @@ def _act(verb: str, a):
     hypr.may_act(window)
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
-  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+  parsed = [keyboard.parse_combo(c) for c in combos]
+  for combo, (mods, key) in zip(combos, parsed):
+    # The clipboard is the person's: a paste would hand what they last copied, a password perhaps, to the agent.
+    if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
+      raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
+  from . import a11y
+  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
-    if not window["focused"]:
-      from . import a11y
-      a11y.focus_for_keys(window, typing=bool(text))
+    a11y.focus_for_keys(window, typing=bool(text))
+  typing = text or any(len(key) == 1 and not set(mods) - {"Shift"} for mods, key in parsed)
+  if typing and acted_on is not None and (secret := a11y.focused_secret(acted_on)):
+    raise ComputerError(f'"{secret}" holds focus and takes a password or other secret: ask the person to type it themselves')
+  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
     result = keyboard.send_to(window, combos, text)
   else:
     result = keyboard.send(combos, text, window)

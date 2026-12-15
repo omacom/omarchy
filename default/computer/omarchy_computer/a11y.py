@@ -10,7 +10,7 @@ import time
 
 from . import capture, hypr, keyboard, pointer
 from .errors import ComputerError, NotFound, Usage
-from .text import begins
+from .text import SECRET, begins
 
 INTERACTIVE = {
   "push button", "button", "toggle button", "check box", "radio button", "switch",
@@ -32,8 +32,6 @@ POSITIONAL = {"slider", "scroll bar", "spin button", "dial"}
 ROW_ROLES = {"list item", "table row", "tree item", "table cell", "page tab", "dialog", "alert"}
 LINES = {"list item", "table row", "tree item", "table cell"}
 OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "option"}
-SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
-                    r"card number|security code|\bcvc\b|\bcvv\b", re.I)
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
 
 _atspi = None
@@ -555,6 +553,22 @@ def _focus_node(node, interfaces: set | None = None, names: list | None = None) 
   if "Component" in ifaces and _safe(lambda: Atspi.Component.grab_focus(node), False):
     return True
   return False
+
+
+def focused_secret(window: dict) -> str | None:
+  """The name of the password or other secret field holding focus in window, if one does."""
+  if not window.get("pid"):
+    return None
+  try:
+    target = Target(window)
+  except ComputerError:
+    return None
+  Atspi = atspi()
+  for path, node, role in target.walk():
+    states = _safe(node.get_state_set)
+    if path and states is not None and states.contains(Atspi.StateType.FOCUSED):
+      return (_label(node) or role) if _secret(node, role) else None
+  return None
 
 
 def focus_for_keys(window: dict, typing: bool = False) -> None:
