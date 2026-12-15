@@ -54,8 +54,9 @@ Item {
     return OsdModel.iconFor(name, percent)
   }
 
-  function show(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration) {
-    var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, Commons.I18n.formatNumber)
+  function show(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, audioSink) {
+    var port = audioSink ? PulseAudio.ports[audioSink] : PulseAudio.defaultPort
+    var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, Commons.I18n.formatNumber, port)
     // Update before opening so a fresh OSD starts at its new value; only
     // subsequent updates while it remains open animate the progress bar.
     iconKey = next.iconKey
@@ -63,7 +64,7 @@ Item {
     hasProgress = next.hasProgress
     value = next.value
     message = next.message
-    icon = next.hasProgress && next.iconKey === "volume-high" && PulseAudio.defaultPort?.headphones ? "󰋋" : next.icon
+    icon = next.icon
     duration = next.duration
     opened = true
     if (duration > 0) hideTimer.restart()
@@ -73,7 +74,7 @@ Item {
   function open(payloadJson) {
     try {
       var p = JSON.parse(payloadJson || "{}")
-      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration))
+      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
     } catch (e) {}
   }
 

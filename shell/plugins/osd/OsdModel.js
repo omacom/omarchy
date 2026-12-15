@@ -6,9 +6,10 @@ function clamp(value, min, max) {
 // column to it so the bar keeps its place as the icon changes.
 var widestIcon = ""
 
-function iconFor(name, percent) {
+function iconFor(name, percent, port) {
   var n = String(name || "").toLowerCase()
   if (n === "volume-muted" || n === "volume-mute" || n === "muted" || n === "mute") return ""
+  if (port?.headphones && /^(volume|volume-(low|medium|high))$/.test(n)) return "󰋋"
   if (n === "volume-low") return ""
   if (n === "volume-medium") return ""
   if (n === "volume-high" || n === "volume") return ""
@@ -36,7 +37,7 @@ function iconFor(name, percent) {
 
 // fmt(value) writes the percentage in the display language; QML passes
 // I18n.formatNumber, and without it the digits stay as they are.
-function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, fmt) {
+function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, fmt, port) {
   var number = typeof fmt === "function" ? fmt : function(v) { return String(v) }
   var maxValue = Math.max(1, parseInt(rawMax || "100", 10))
   var parsedValue = parseInt(rawValue || "0", 10)
@@ -51,7 +52,7 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, r
     hasProgress: hasProgress,
     value: value,
     message: String(rawMessage || (hasProgress ? (rawProgressText || number(percent) + "%") : "")),
-    icon: iconFor(iconName, percent),
+    icon: iconFor(iconName, percent, hasProgress ? port : undefined),
     duration: isNaN(parsedDuration) ? 1200 : Math.max(0, parsedDuration)
   }
 }
