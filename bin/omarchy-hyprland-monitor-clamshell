@@ -148,7 +148,7 @@ panel_settings_off() {
 }
 
 monitor_rule_regex() {
-  printf '^[[:space:]]*hl\\.monitor\\(\\{.*output[[:space:]]*=[[:space:]]*"%s"' "$1"
+  printf '^[[:space:]]*hl\\.monitor\\([[:space:]]*\\{.*output[[:space:]]*=[[:space:]]*"%s"' "$1"
 }
 
 # A key is preceded by a table separator, so a longer key cannot stand in for it,

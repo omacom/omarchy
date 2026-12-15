@@ -362,7 +362,7 @@ LUA
 expect_sync "scale sync does not inherit catch-all mode when internal panel has its own rule" 1.25 - \
   'mode = "preferred", position = "auto", scale = 2' \
   '!1920x1080' <<'LUA'
-hl.monitor({ output = "eDP-1", scale = 2 })
+hl.monitor( { output = "eDP-1", scale = 2 })
 hl.monitor({ output = "", mode = "1920x1080@60", position = "auto", scale = 1 })
 LUA
 
