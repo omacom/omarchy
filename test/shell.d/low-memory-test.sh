@@ -39,14 +39,35 @@ grep -Fqx '[Service]' "${floors[2]}" && grep -Fqx '[Slice]' "${floors[3]}" ||
   fail "memory floors use the section their unit type reads"
 pass "8 GiB installs scale the desktop's memory floors to an eighth of RAM"
 
-printf 'MemTotal:       12000000 kB\n' >"$meminfo"
+printf 'MemTotal:       16000000 kB\n' >"$meminfo"
+rm -f "$zram_dir/95-omarchy-low-memory.conf" "$sysctl_dir/zz-omarchy-low-memory.conf"
 run_low_memory
-[[ ! -e $zram_dir/95-omarchy-low-memory.conf && ! -e $sysctl_dir/zz-omarchy-low-memory.conf ]] ||
-  fail "12 GiB and larger installs remove stale low-memory overrides"
+[[ -f $zram_dir/95-omarchy-low-memory.conf && -f $sysctl_dir/zz-omarchy-low-memory.conf ]] ||
+  fail "16 GiB installs write the compressed-swap profile"
 for floor in "${floors[@]}"; do
   [[ ! -e $floor ]] || fail "12 GiB and larger installs keep the 1G memory floors" "$floor"
 done
-pass "12 GiB and larger installs keep the default profile and clean up stale overrides"
+pass "12-16 GiB installs get the compressed-swap profile and keep the 1G memory floors"
+
+printf 'MemTotal:       17825792 kB\n' >"$meminfo"
+run_low_memory
+[[ -f $zram_dir/95-omarchy-low-memory.conf && ! -e ${floors[0]} ]] || fail "17 GiB exactly still gets the compressed-swap profile"
+printf 'MemTotal:       17825793 kB\n' >"$meminfo"
+run_low_memory
+[[ ! -e $zram_dir/95-omarchy-low-memory.conf ]] || fail "just over 17 GiB keeps the default profile"
+printf 'MemTotal:        9437184 kB\n' >"$meminfo"
+run_low_memory
+grep -Fqx 'MemoryMin=12.5%' "${floors[0]}" || fail "9 GiB exactly still scales the memory floors"
+printf 'MemTotal:        9437185 kB\n' >"$meminfo"
+run_low_memory
+[[ ! -e ${floors[0]} && -f $zram_dir/95-omarchy-low-memory.conf ]] || fail "just over 9 GiB drops the floors and keeps compressed swap"
+pass "the 9 and 17 GiB boundaries fall where the profile says"
+
+printf 'MemTotal:       32000000 kB\n' >"$meminfo"
+run_low_memory
+[[ ! -e $zram_dir/95-omarchy-low-memory.conf && ! -e $sysctl_dir/zz-omarchy-low-memory.conf ]] ||
+  fail "32 GiB and larger installs remove stale low-memory overrides"
+pass "32 GiB and larger installs keep the default profile and clean up stale overrides"
 
 printf 'MemTotal:        4000000 kB\n' >"$meminfo"
 run_low_memory
