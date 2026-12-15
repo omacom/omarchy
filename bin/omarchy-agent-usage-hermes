@@ -133,10 +133,12 @@ def stamp_day(value):
 
 
 def scan(path, owner):
-  """One state.db's rows that `owner` bills: a row per session, dated by its
-  start, with the tokens of each model it used and the prompts typed on each
-  day. A session counts where its route says, else where its first request
-  went, else nowhere when Hermes keeps routes and it made none."""
+  """One state.db's rows, keyed across profile copies.
+
+  A session counts where its route says, else where its first request went,
+  else nowhere when Hermes keeps routes and it made none. Keep the keys of
+  sessions and prompts billed elsewhere so a later copy can't reassign them.
+  """
   conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
   try:
     tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -144,11 +146,18 @@ def scan(path, owner):
     # A Hermes that keeps no usage table yet still has its sessions and
     # prompts to count.
     if "session_model_usage" in tables:
+      routes = route_columns(conn, "session_model_usage", "smu")
+      usage_columns = columns(conn, "session_model_usage")
+      # Newer Hermes stores keep separate rows for a billing mode or task.
+      # An older store's row is the same as today's empty mode and task.
+      dimensions = ", ".join(f"COALESCE(smu.{name}, '')" if name in usage_columns else "''"
+                             for name in ("billing_mode", "task"))
+      totals = ", ".join(trusted_sum("smu." + name) for name in (
+        "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"))
       usage = conn.execute(
-        """SELECT smu.session_id, smu.model, {}, {}, {}, {}, {}
-           FROM session_model_usage smu
-           GROUP BY 1, 2, 3, 4""".format(route_columns(conn, "session_model_usage", "smu"),
-                                         *(trusted_sum("smu." + column) for column in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")))
+        f"""SELECT smu.session_id, smu.model, {routes}, {dimensions}, {totals}
+            FROM session_model_usage smu
+            GROUP BY 1, 2, 3, 4, 5, 6"""
       ).fetchall()
     first_owner = {}
     for session_id, model, provider, url, *_ in usage:
@@ -162,33 +171,36 @@ def scan(path, owner):
       recorded = str(provider or "").strip() or str(url or "").strip()
       sessions[session_id] = (stamp_day(started), route_owner(provider, url, model) if recorded else first_owner.get(session_id, unrouted))
 
-    rows = []
-    database = path.resolve()
-    key = lambda session_id: f"{database}:{session_id}"
+    rows = {}
+    key = lambda session_id: f"hermes:{session_id}"
     for session_id, (day, billed) in sessions.items():
-      if billed == owner:
-        rows.append(UsageRow(day, key(session_id), "", "", 0, 0, 0, 0, prompts=0))
+      rows["session", session_id] = (
+        UsageRow(day, key(session_id), "", "", 0, 0, 0, 0, prompts=0) if billed == owner else None)
 
     # Usage is kept per session and model, so a session's tokens land on the
     # day it started.
-    for session_id, model, provider, url, *counts in usage:
+    for session_id, model, provider, url, mode, task, *counts in usage:
       if session_id not in sessions or route_owner(provider, url, model) != owner:
         continue
       # Counts from disk are untrusted: a negative, non-finite, absurdly
       # large or non-numeric value counts as nothing.
       counts = [number(count) for count in counts]
       if sum(counts):
-        rows.append(UsageRow(sessions[session_id][0], key(session_id), str(provider or ""), str(model or "hermes"), *counts, prompts=0))
+        rows["usage", session_id, model, provider, url, mode, task] = UsageRow(
+          sessions[session_id][0], key(session_id), str(provider or ""), str(model or "hermes"), *counts, prompts=0)
 
     # A prompt from the future is no day's yet.
     today = date_string(datetime.now())
     for session_id, stamp, count in conn.execute(
       "SELECT session_id, CASE WHEN typeof(timestamp) IN ('integer', 'real') THEN timestamp END, COUNT(*) FROM messages WHERE role = 'user' GROUP BY 1, 2"
     ):
+      identity = ("prompt", session_id, stamp)
       if sessions.get(session_id, (None, AGENT_ID))[1] != owner:
+        rows[identity] = None
         continue
       day = stamp_day(stamp)
-      rows.append(UsageRow(day if day is not None and day <= today else None, key(session_id), "", "", 0, 0, 0, 0, prompts=count))
+      rows[identity] = UsageRow(
+        day if day is not None and day <= today else None, key(session_id), "", "", 0, 0, 0, 0, prompts=count)
     return rows
   finally:
     conn.close()
@@ -205,15 +217,17 @@ def harness_match():
 
 
 def scan_all(paths, owner):
-  """Every state.db's rows that `owner` bills, and the paths that couldn't
-  be read."""
-  rows, unreadable = [], []
+  """Unique rows that `owner` bills, and the paths that couldn't be read."""
+  rows, unreadable = {}, []
   for path in paths:
     try:
-      rows.extend(scan(path, owner))
+      for key, row in scan(path, owner).items():
+        # The first copy wins, including a prompt or session already billed
+        # elsewhere. Token rows on a different billing route have their own key.
+        rows.setdefault(key, row)
     except sqlite3.Error as error:
       unreadable.append(f"{path}: {error}")
-  return rows, unreadable
+  return [row for row in rows.values() if row is not None], unreadable
 
 
 def harness_rows(owner):
