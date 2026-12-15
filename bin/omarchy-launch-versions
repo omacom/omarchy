@@ -41,7 +41,7 @@ done
 (( ${#dirs[@]} )) || exit 0
 
 stamp_of() {
-  stat -c "%d:%i:%.9Y:%.9Z" -- "$@" 2>/dev/null
+  stat -Lc "%d:%i:%.9Y:%.9Z" -- "$@" 2>/dev/null
 }
 
 desktop_stream() {

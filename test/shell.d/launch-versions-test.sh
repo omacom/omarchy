@@ -183,6 +183,17 @@ printf 'DBPath = %s/db2\n' "$dir" >"$dir/pacman.conf"
 out=$(run_versions "$dir" OMARCHY_PACMAN_DB_PATH= FIXTURE_DB="$dir/db2")
 [[ $out == $'foot\t2.0.0' ]] || fail "editing pacman.conf invalidates cached DBPath" "$out"
 conf_queried "$dir" || fail "editing pacman.conf re-asks pacman-conf DBPath"
+
+# Symlinked pacman.conf (preserved by helpers that replace the target) must
+# invalidate when the target changes even though the symlink itself does not.
+mkdir -p "$dir/db3/local/foot-1:3.0.0-1"
+printf 'DBPath = %s/db2\n' "$dir" >"$dir/pacman.conf.target"
+ln -sf "$dir/pacman.conf.target" "$dir/pacman.conf.link"
+run_versions "$dir" OMARCHY_PACMAN_CONF="$dir/pacman.conf.link" OMARCHY_PACMAN_DB_PATH= FIXTURE_DB="$dir/db2" >/dev/null
+printf 'DBPath = %s/db3\n' "$dir" >"$dir/pacman.conf.target"
+out=$(run_versions "$dir" OMARCHY_PACMAN_CONF="$dir/pacman.conf.link" OMARCHY_PACMAN_DB_PATH= FIXTURE_DB="$dir/db3")
+[[ $out == $'foot\t3.0.0' ]] || fail "editing symlinked pacman.conf target invalidates cached DBPath" "$out"
+conf_queried "$dir" || fail "editing symlinked pacman.conf target re-asks pacman-conf DBPath"
 pass "the stamp follows pacman.conf and skips pacman-conf until pacman.conf changes"
 
 # Crafted unowned filenames, dangling symlinks, owned *.desktop directories, and
