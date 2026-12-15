@@ -9,6 +9,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import selectors
 import shlex
 import shutil
@@ -56,6 +57,34 @@ def command(program: str, d: Path) -> list:
   args = [program, "--remote-debugging-pipe", f"--user-data-dir={profile()}", f"--class={CLASS}",
           "--disable-blink-features=FileSystemAccessLocal", *workspace.CHROMIUM_FLAGS, "about:blank"]
   return ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), *args]
+
+
+def name_download(source: Path, folder: Path, guid: str, suggested: str) -> tuple[Path, int]:
+  """Chromium writes the GUID; link it to the suggested name without replacing a pre-existing file."""
+  name = Path(suggested).name
+  if name in ("", ".", "..") or any(ord(c) < 32 for c in name):
+    name = "download"
+  stem, suffix = os.path.splitext(name)
+  if len(os.fsencode(suffix)) > 50:
+    suffix = ""
+  stem = os.fsencode(stem)[:240 - len(os.fsencode(suffix))].decode("utf-8", errors="ignore") or "download"
+  with contextlib.ExitStack() as stack:
+    source_fd = os.open(source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    stack.callback(os.close, source_fd)
+    directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    stack.callback(os.close, directory)
+    file = os.stat(guid, dir_fd=source_fd, follow_symlinks=False)
+    if not stat.S_ISREG(file.st_mode):
+      raise ValueError("The browser's completed download is not a file")
+    for i in range(1000):
+      candidate = f"{stem} ({i}){suffix}" if i else f"{stem}{suffix}"
+      try:
+        os.link(guid, candidate, src_dir_fd=source_fd, dst_dir_fd=directory, follow_symlinks=False)
+      except FileExistsError:
+        continue
+      os.unlink(guid, dir_fd=source_fd)
+      return folder / candidate, file.st_size
+    raise ValueError(f"Too many files named {name!r} in {folder}")
 
 
 BEHIND = 256 << 20  # bytes a reader may fall behind before it is taken to have stopped reading
@@ -107,6 +136,11 @@ class Relay:
     self.dialogs = {}       # sessionId -> the dialog the page has open
     self.ready = set()      # sessions whose page reports to us and holds its file choosers
     self.asked = set()      # sessions whose page asked for a file since a command last looked
+    self.downloads = Path(os.environ.get("XDG_DOWNLOAD_DIR") or Path.home() / "Downloads").absolute()
+    self.download_client = None
+    self.download_scope = None
+    self.download_guid = None
+    self.downloading = {}
     self.looking = set()    # monitors showing the agent's workspace: file choosers are the person's then
     self.events = b""
     self.next_id = 0
@@ -166,13 +200,58 @@ class Relay:
 
   def drop(self, client) -> None:
     self.clients.pop(client, None)
+    if client is self.download_client:
+      self.download_client = self.download_scope = None
+      self.download_directory(None, None, self.downloads)
     try:
       self.sel.unregister(client)
     except (KeyError, ValueError):
       pass
     client.close()
 
+  def download_directory(self, client, their_id, path: Path, unique: bool = False) -> None:
+    # Terminal events still name in-flight GUIDs after restoring the default download directory.
+    self.call(client, their_id, "Browser.setDownloadBehavior", {
+      "behavior": "allowAndName" if unique else "allow", "downloadPath": str(path), "eventsEnabled": True,
+    })
+
+  def download_event(self, method: str, data: dict) -> None:
+    guid = data.get("guid", "")
+    if method == "Browser.downloadWillBegin" and self.download_scope is not None:
+      if re.fullmatch(r"[0-9a-f-]{36}", guid):
+        source, folder, frame = self.download_scope
+        selected = data.get("frameId") == frame and self.download_guid is None
+        if selected:
+          self.download_guid = guid
+          data["omarchySelected"] = True
+        self.downloading[guid] = source, folder if selected else source, data.get("suggestedFilename") or "download", selected
+    elif method == "Browser.downloadProgress" and data.get("state") in ("completed", "canceled"):
+      pending = self.downloading.pop(guid, None)
+      if pending:
+        source, folder, suggested, selected = pending
+        if data.get("filePath") and Path(data["filePath"]) != source / guid:
+          return  # a download the browser started before this command set its directory
+        data["omarchySelected"] = selected
+        if data.get("state") == "canceled":
+          return
+        try:
+          path, size = name_download(source, folder, guid, suggested)
+        except (OSError, ValueError) as error:
+          data["omarchyDownloadError"] = str(error)
+        else:
+          data.update(filePath=str(path), receivedBytes=size)
+
   def from_client(self, client, message: dict) -> None:
+    owner = self.download_client
+    if owner is not None and owner is not client:
+      try:
+        disconnected = not owner.recv(1, socket.MSG_PEEK)
+      except BlockingIOError:
+        disconnected = False
+      except OSError:
+        disconnected = True
+      if disconnected:
+        self.drop(owner)
     their_id, method, params = message.get("id"), message.get("method", ""), message.get("params") or {}
     if method == "omarchy.session":
       # One session per tab, shared by every command, so what the agent's script keeps on the page outlives
@@ -193,6 +272,35 @@ class Relay:
       return
     if method == "omarchy.dialog":
       self.answer(client, {"id": their_id, "result": {"dialog": self.dialogs.get(params.get("sessionId"))}})
+      return
+    if method == "omarchy.downloadDirectory":
+      folder, frame = params.get("folder"), params.get("frame")
+      try:
+        if self.download_client is not None and self.download_client is not client:
+          raise ValueError("Another command is downloading a file")
+        if not isinstance(frame, str) or not frame or len(frame) > 128:
+          raise ValueError("The download command needs its tab's frame")
+        if folder is not None and (not isinstance(folder, str) or not folder or folder in (".", "..")
+                                   or "/" in folder or "\\" in folder or any(ord(c) < 32 for c in folder)):
+          raise ValueError("Give one folder name inside Downloads")
+        base = self.downloads.resolve()
+        dest = base / folder if folder is not None else base
+        if dest.is_symlink():
+          raise ValueError("Choose a Downloads folder that is a directory")
+        dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+      except (OSError, RuntimeError, ValueError) as e:
+        self.answer(client, {"id": their_id, "error": {"message": str(e)}})
+        return
+      self.download_client, self.download_scope = client, (base, dest, frame)
+      self.download_guid = None
+      self.download_directory(client, their_id, base, unique=True)
+      return
+    if method == "omarchy.releaseDownloadDirectory":
+      if client is self.download_client:
+        self.download_client = self.download_scope = None
+        self.download_directory(client, their_id, self.downloads)
+      else:
+        self.answer(client, {"id": their_id, "result": {}})
       return
     if len(self.unsent) > BEHIND:
       self.answer(client, {"id": their_id, "error": {"message": "The agent's browser has stopped taking commands"}})
@@ -227,6 +335,8 @@ class Relay:
         self.answer(client, message)
       return
     method, params = message.get("method"), message.get("params") or {}
+    if method in ("Browser.downloadWillBegin", "Browser.downloadProgress"):
+      self.download_event(method, params)
     if method == "Target.attachedToTarget" and params.get("targetInfo", {}).get("type") == "page":
       self.attached(params["targetInfo"]["targetId"], params["sessionId"], params.get("waitingForDebugger"))
     elif method == "Target.attachedToTarget" and params.get("waitingForDebugger"):
@@ -282,8 +392,7 @@ class Relay:
     self.call(None, None, "Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True,
                                                    "filter": [{"type": "page"}]})
     # Downloads go straight to the Downloads folder, so no save dialog opens on the person's screen.
-    downloads = Path(os.environ.get("XDG_DOWNLOAD_DIR") or Path.home() / "Downloads")
-    self.call(None, None, "Browser.setDownloadBehavior", {"behavior": "allow", "downloadPath": str(downloads)})
+    self.download_directory(None, None, self.downloads)
     # The clipboard is the person's: no page reads it, or writes it on the strength of a press the agent made.
     for name in ("clipboard-read", "clipboard-write"):
       self.call(None, None, "Browser.setPermission", {"permission": {"name": name}, "setting": "denied"})

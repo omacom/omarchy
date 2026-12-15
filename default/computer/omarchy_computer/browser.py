@@ -535,6 +535,10 @@ def _ready(tab: Tab, n: int) -> tuple:
 
 def _click(tab: Tab, n: int) -> dict:
   aim, what, label = _ready(tab, n)
+  return _click_ready(tab, aim, what, label)
+
+
+def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
   if aim.get("hidden") or aim.get("offscreen"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
   if aim.get("unpressable"):
@@ -549,6 +553,44 @@ def _click(tab: Tab, n: int) -> dict:
     if not _gone(tab):
       raise  # else the press closed the tab before its release, as a popup closing on mousedown does
   return what
+
+
+def _download(tab: Tab, n: int, folder: str | None, timeout: int) -> dict:
+  conn = tab.conn
+  frame = tab.frame()
+  _, what, label = _ready(tab, n)
+  conn.call("omarchy.downloadDirectory", {"folder": folder, "frame": frame})
+  mark = len(conn.events)
+  _click_ready(tab, _aim(tab, n, scroll=False), what, label)
+  guid = None
+  deadline = time.monotonic() + timeout
+  while True:
+    if mark < len(conn.events):
+      event = conn.events[mark]
+      mark += 1
+    else:
+      event = conn._message(deadline)
+      if event is None:
+        break
+    data = event.get("params", {})
+    if tab._dialog(event):
+      raise ComputerError("The page opened a dialog before the download finished", dialog=tab.dialog())
+    if event.get("method") == "Browser.downloadWillBegin" and data.get("omarchySelected"):
+      guid = data["guid"]
+    if (event.get("method") != "Browser.downloadProgress" or data.get("guid") != guid
+        or not data.get("omarchySelected")):
+      continue
+    if data.get("state") == "canceled":
+      raise ComputerError(f"The browser canceled the download from {_q(what['name'])}")
+    if data.get("state") == "completed":
+      if error := data.get("omarchyDownloadError"):
+        raise ComputerError(f"The browser completed the download but could not name it: {error}")
+      if not data.get("filePath"):
+        raise ComputerError("The browser completed the download without reporting its saved path")
+      return {"downloaded": {"path": data["filePath"], "bytes": int(data["receivedBytes"])}}
+  if guid:
+    raise ComputerError(f"The download started and was still running after {timeout}s")
+  raise ComputerError(f"No download started from {_q(what['name'])} within {timeout}s")
 
 
 def fill(tab: Tab, n: int, text: str, enter: bool) -> dict:
@@ -624,6 +666,10 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--role", help="only controls with this role")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
+  elif verb == "download":
+    p.add_argument("control", help="the download link or button's number or name")
+    p.add_argument("--folder", help="one folder name inside Downloads")
+    p.add_argument("--timeout", type=_bounded(1, 600), default=20, help="seconds to wait for completion (default 20)")
   elif verb == "type":
     p.add_argument("text", help="the text to type where the page's focus is (- reads stdin)")
   elif verb == "key":
@@ -762,6 +808,13 @@ def _run(verb: str, a, url: str | None):
                         "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
   if verb == "controls":
     return fresh(tab, all=a.all, find=a.find, role=a.role, limit=a.limit), a.json
+  if verb == "download":
+    try:
+      return _download(tab, _target(tab, a.control, None), a.folder, a.timeout), a.json
+    finally:
+      with contextlib.suppress(ComputerError, OSError):
+        conn.call("omarchy.releaseDownloadDirectory", timeout=2)
+      conn.sock.close()
   if verb == "read":
     return tab.js(f"window.__omarchy.text({a.limit})"), a.json
   if verb in ("press", "type", "key"):
@@ -874,6 +927,9 @@ def render(verb: str, r: dict) -> str:
   if verb == "read":
     more = f"\n… {r['total'] - len(r['text'])} more characters: pass --limit" if r["total"] > len(r["text"]) else ""
     return f"{_page_line(r)}\n{r['text']}{more}"
+  if verb == "download":
+    saved = r["downloaded"]
+    return f'downloaded {_q(saved["path"])} ({saved["bytes"]} bytes)'
   if verb == "tabs":
     return "\n".join(f"{t['n']} {_q(t['title'])} {t['url']}" + (" [current]" if t["current"] else "") for t in r["tabs"]) or "no tabs"
   if verb == "close":
