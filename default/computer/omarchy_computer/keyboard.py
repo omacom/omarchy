@@ -395,6 +395,17 @@ def window_plan(combos: list, text: str | None, by_sym: dict, by_char: dict, key
   return [(" ".join(hy for name, hy in HYPR_MODS if mask & mod_bits.get(name, 0)), code + 8) for code, mask in plan]
 
 
+def resolve_window_keys(combos: list, text: str | None) -> list:
+  xkb = Xkb()
+  keymap = xkb.compile_names(hyprland_layout())
+  try:
+    by_sym, by_char = xkb.table(keymap)
+    bits = {name: xkb.mod_mask(keymap, name) for name, _ in HYPR_MODS}
+    return window_plan(combos, text, by_sym, by_char, xkb.keysym, bits)
+  finally:
+    xkb.lib.xkb_keymap_unref(keymap)
+
+
 def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> dict:
   """Press the combos, then type the text, into window without focusing it or touching the pointer, as
   Hyprland's key events addressed to that window. ready, if given, is called just before the keys go out
@@ -408,14 +419,7 @@ def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> 
     bad = sorted({c for c in text if (ord(c) < 32 or 0x7F <= ord(c) < 0xA0) and c not in CONTROL_CHARS})
     if bad:
       raise Usage(f"Cannot type control characters {', '.join(repr(c) for c in bad)}: use key for keys")
-  xkb = Xkb()
-  keymap = xkb.compile_names(hyprland_layout())
-  try:
-    by_sym, by_char = xkb.table(keymap)
-    bits = {name: xkb.mod_mask(keymap, name) for name, _ in HYPR_MODS}
-    plan = window_plan(combos, text, by_sym, by_char, xkb.keysym, bits)
-  finally:
-    xkb.lib.xkb_keymap_unref(keymap)
+  plan = resolve_window_keys(combos, text)
   target = f"address:{window['address']}"
   if window.get("xwayland"):
     # Hyprland sends a key addressed to an XWayland window to the focused one instead, when that is XWayland too.

@@ -308,7 +308,8 @@
     // A select is set by the text of one of its options; everything else is typed into.
     choose: (n, text, inspect = false, expected = null) => {
       const el = element(n)
-      if (!el || tag(el) !== "select") return null
+      if (!el || tag(el) !== "select") return expected ? { changed: true } : null
+      if (expected && (!box(el) || el.matches(":disabled, [aria-disabled=true]") || secret(el))) return { changed: true }
       const all = [...el.options], options = all.filter(o => !o.matches(":disabled"))  // a disabled group's too
       const wanted = text.toLowerCase(), said = o => clean(o.label).toLowerCase()
       const listed = options.map(o => clean(o.label)).slice(0, 30)

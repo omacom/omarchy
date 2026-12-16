@@ -677,7 +677,47 @@ def focused_secret(window: dict) -> str | None:
   return None
 
 
-def activation_target(window: dict, enter: bool):
+APPROVAL_SCOPES = ("form", "dialog", "alert")
+
+
+def _approval_fields(target, control):
+  nodes = list(target.walk())
+  anchor = next((path for path, node, _ in nodes if node == control), None)
+  if anchor is None or not target.complete:
+    raise ComputerError("Could not verify the fields around the approved control")
+  scope = ()
+  for path, _, role in nodes:
+    if role in APPROVAL_SCOPES and anchor[:len(path)] == path:
+      scope = path
+
+  Atspi = atspi()
+  fields, private = [], []
+  for path, node, role in nodes:
+    if path[:len(scope)] != scope or any(path[:len(parent)] == parent for parent in private):
+      continue
+    if _secret(node, role):
+      private.append(path)
+      continue
+    interfaces = _interfaces(node)
+    if role == "combo box":
+      value = _chosen(node)
+    elif role in ("check box", "radio button", "toggle button"):
+      states = _safe(node.get_state_set)
+      value = None if states is None else states.contains(Atspi.StateType.CHECKED)
+    elif "Text" in interfaces and (role == "entry" or "EditableText" in interfaces):
+      count = _safe(lambda: Atspi.Text.get_character_count(node))
+      value = None if count is None else _safe(lambda: Atspi.Text.get_text(node, 0, count))
+    elif "Value" in interfaces:
+      value = _safe(lambda: Atspi.Value.get_current_value(node))
+    else:
+      continue
+    if value is None:
+      raise ComputerError("Could not read a field around the approved control")
+    fields.append((path, role, _label(node), value))
+  return scope, fields
+
+
+def activation_target(window: dict, enter: bool, check_fields: bool = False):
   """The focused control or a consequential button in its form or dialog."""
   if not window.get("pid"):
     return None
@@ -694,29 +734,28 @@ def activation_target(window: dict, enter: bool):
     if not path or state is None or not state.contains(Atspi.StateType.FOCUSED):
       continue
     name = _label(node) if not _secret(node, role) else role
-    focused = (window["address"], window["pid"], path, role, name)
-    if not enter or not state.contains(Atspi.StateType.EDITABLE):
-      return focused
-    ancestor = next((path[:depth] for depth in range(len(path) - 1, -1, -1)
-                     if parents.get(path[:depth]) in ("form", "dialog", "alert")), None)
-    if ancestor is None:
-      return focused
-    for action_path, action, action_role in target.walk():
-      if action_path[:len(ancestor)] == ancestor and action_role in ("button", "push button"):
-        label = _label(action)
-        if consequence(label):
-          return (*focused[:-1], action_path, action_role, label)
-    return focused
+    focused = path
+    if enter and state.contains(Atspi.StateType.EDITABLE):
+      ancestor = next((path[:depth] for depth in range(len(path) - 1, -1, -1)
+                       if parents.get(path[:depth]) in APPROVAL_SCOPES), None)
+      if ancestor is not None:
+        for action_path, action, action_role in target.walk():
+          if action_path[:len(ancestor)] == ancestor and action_role in ("button", "push button"):
+            label = _label(action)
+            if consequence(label):
+              path, node, role, name = action_path, action, action_role, label
+              break
+    return name, focused, path, role, _approval_fields(target, node) if check_fields else None
   return None
 
 
 def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmation, current, shortcut=None):
-  target = activation_target(window, enter) if window is not None else None
-  label = f"Press {shortcut}" if shortcut else target[-1] if target else ("Press Enter" if enter else "Press Space")
+  target = activation_target(window, enter, confirmation.requested) if window is not None else None
+  label = f"Press {shortcut}" if shortcut else target[0] if target else ("Press Enter" if enter else "Press Space")
   if confirmation.check(label):
     latest = current()
     if (window is None or latest is None or (latest["address"], latest["pid"]) != (window["address"], window["pid"])
-        or activation_target(latest, enter) != target):
+        or activation_target(latest, enter, True) != target):
       raise ComputerError("The focused control changed during confirmation")
 
 
@@ -888,11 +927,13 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     raise ComputerError(f'"{before["name"]}" is disabled')
 
   confirmation = confirmation or Confirmation()
-  if (text is None or confirmation.requested and not enter and node_role != "combo box") and confirmation.check(before["name"]):
+  check_approval = text is None or confirmation.requested and not enter and node_role != "combo box"
+  fields = _approval_fields(target, node) if check_approval and confirmation.requested else None
+  if check_approval and confirmation.check(before["name"]):
     current, fresh, fresh_role = _press_target(control, window, role)
     hypr.may_act(current.window)
     if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
-        or _label(fresh) != before["name"]):
+        or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields):
       raise ComputerError("The target changed during confirmation. List the controls again")
     target, node = current, _fresh(fresh)
     before = _describe(target, node, node_role)

@@ -765,6 +765,15 @@ try:
   raise AssertionError("typing after a Tab into a secret field should be refused")
 except ComputerError as e:
   assert "secret" in str(e) and sent == [("0xagent", ["Tab"], None)], (str(e), sent)
+pin.focused = False
+sent.clear()
+with patch.object(cli.time, "sleep", side_effect=lambda _: setattr(pin, "focused", True)), \
+     patch.object(keyboard, "send_to", side_effect=lambda w, c, t=None: sent.append((w["address"], c, t))):
+  try:
+    cli.run("key", ["Tab", "1", "Return", "--window", "omawrite", "--no-changes"])
+    raise AssertionError("typing in a command ending with Return must still wait for focus to settle")
+  except ComputerError as error:
+    assert "secret" in str(error) and sent == [("0xagent", ["Tab"], None)], (error, sent)
 keyboard.send_to, cli.time.sleep = real_send_to_k, real_sleep_k
 pin.focused = False
 assert cli.run("type", ["hi", "--window", "omawrite", "--no-changes"])[0] == {"keys": []}
@@ -836,6 +845,12 @@ except ComputerError as e:
 real_focus_ = hypr.focus
 cli.run("key", ["ctrl+s", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["ctrl+s"], None), sent
+with patch.object(hypr, "query", return_value=[{"key": "W", "modmask": 64, "description": "Close window"}]):
+  try:
+    cli.run("key", ["Return", "super+w", "--foreground", "--no-changes"])
+    raise AssertionError("a later desktop shortcut must be refused before sending Return")
+  except Usage as error:
+    assert "Close window" in str(error) and sent == [("0xme", ["ctrl+s"], None), ("focused", ["ctrl+s"], None)], (error, sent)
 # On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
 cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent

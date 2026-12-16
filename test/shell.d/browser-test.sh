@@ -459,6 +459,18 @@ for verb, args in (("key", ["Return"]), ("press", ["Send"])):
     except ComputerError as error:
       assert "changed" in str(error) and "during confirmation" in str(error), error
 question_tab.js('document.getElementById("draft").remove()')
+def hide_size(*_):
+  question_tab.js('document.querySelector("select").hidden = true')
+  return True
+
+with patch.object(commitment, "_confirm", side_effect=hide_size):
+  try:
+    run("press", "Size", "--text", "Small", "--confirm")
+    raise AssertionError("a select that was hidden during approval must not be changed")
+  except ComputerError as error:
+    assert "changed during confirmation" in str(error), error
+assert question_tab.js('document.querySelector("select").value') == "Large"
+question_tab.js('document.querySelector("select").hidden = false')
 question_tab.js("document.getElementById('question').textContent = 'Open question'")
 assert run("press", "Open question")["changes"]["dialog"]["message"] == "Sure?"
 try:
