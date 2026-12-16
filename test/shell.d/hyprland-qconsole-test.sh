@@ -11,7 +11,7 @@ require_command lua
 # base-test.sh does not set -e, so the assertions have to fail the file
 # themselves rather than leaving the pass below to run regardless.
 OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
-local rules, handlers, spawned = {}, {}, {}
+local rules, handlers, spawned, dispatched = {}, {}, {}, {}
 local monitor = nil
 local workspace = nil
 
@@ -32,6 +32,8 @@ hl = {
   end,
   exec_scheduled_prop_refresh_immediately = function() end,
   exec_cmd = function(cmd, rules) table.insert(spawned, { cmd = cmd, rules = rules }) end,
+  dispatch = function(action) table.insert(dispatched, action) end,
+  dsp = { workspace = { toggle_special = function(name) return "toggle_special " .. name end } },
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
@@ -60,6 +62,17 @@ handlers["workspace.created"]({ name = "special:qconsole", is_empty = true })
 assert(#spawned == 1 and spawned[1].cmd == "omarchy-agent --pick", "console is seeded with the default agent")
 assert(spawned[1].rules.workspace == "special:qconsole silent",
   "the seed is pinned to the console rather than trusting the spawn to inherit it")
+
+-- Dismissing the picker over an empty console hides it, so the desktop is not
+-- left dimmed; a console holding a window, or another layer closing, stays.
+workspace = { name = "special:qconsole", visible = true, windows = 1 }
+handlers["layer.closed"]({ namespace = "omarchy-keyboard-panel" })
+workspace.windows = 0
+handlers["layer.closed"]({ namespace = "selection" })
+assert(#dispatched == 0, "only the picker closing over an empty console hides it")
+handlers["layer.closed"]({ namespace = "omarchy-keyboard-panel" })
+assert(#dispatched == 1 and dispatched[1] == "toggle_special qconsole", "a dismissed picker hides the empty console")
+workspace = nil
 
 local function rescale(height, scale, bar)
   monitor = { width = 1920, height = height, scale = scale, transform = 0, reserved = { top = bar, bottom = 0, left = 0, right = 0 } }

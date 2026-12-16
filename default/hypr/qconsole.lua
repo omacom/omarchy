@@ -29,6 +29,16 @@ hl.on("workspace.created", function(ws)
   end
 end)
 
+-- The picker is a shell panel, not a window, so dismissing it would leave the
+-- console dimmed and empty, and the next Super + grave would only hide it.
+-- Hide it instead: the next press recreates the console and seeds the picker.
+hl.on("layer.closed", function(layer)
+  local ws = hl.get_workspace(CONSOLE)
+  if layer.namespace == "omarchy-keyboard-panel" and ws and ws.visible and #hl.get_workspace_windows(CONSOLE) == 0 then
+    hl.dispatch(hl.dsp.workspace.toggle_special("qconsole"))
+  end
+end)
+
 -- Dimming only applies while a special workspace is open, so the console gets
 -- its separation from the workspace underneath without costing anything the
 -- rest of the time.
