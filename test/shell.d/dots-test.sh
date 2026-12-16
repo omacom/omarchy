@@ -44,19 +44,14 @@ case "$1 $2" in
     esac
     ;;
   "bootstrap services")
-    if [[ $3 == status ]]; then
-      if [[ -n ${TEST_MISE_SERVICES:-} ]]; then
-        printf '%s\n' "$TEST_MISE_SERVICES"
-      else
-        echo '[{"id":{"name":"mise-history"},"action":"create"}]'
-      fi
+    if [[ "$3 $4" == "apply --help" ]]; then
+      [[ -n ${TEST_OLD_MISE:-} ]] || echo "Usage: mise bootstrap services apply [FLAGS] [NAME]…"
+    elif [[ $3 == apply ]]; then
+      [[ -z ${TEST_MISE_APPLY_FAILS:-} ]] || exit 1
     fi
     ;;
-  "dot --help")
-    [[ -n ${TEST_OLD_MISE:-} ]] || echo "track-local"
-    ;;
   "bootstrap --help")
-    [[ -n ${TEST_OLD_MISE:-} ]] || echo "--take-remote-all"
+    [[ -n ${TEST_OLD_MISE:-} ]] || echo "--keep-local <PATH>"
     ;;
   "dot history"|"dot --local")
     case "$*" in
@@ -83,15 +78,19 @@ case "$1 $2" in
       }}}'
     ;;
   "bootstrap --adopt")
+    # The plan as JSON on stdout, with full paths, and the rest on stderr: a
+    # file that differs is held for a conflict, the others wait for those, and
+    # a skipped path is never written.
     if [[ " $* " == *" --dry-run "* && " $* " != *" --take-remote-all "* ]]; then
-      for file in ${TEST_MISE_CONFLICTS:-}; do
-        printf '%s  held: unresolved conflict  home/%s\n' "$file" "${file#\~/}"
-      done
-      # columns are two or more spaces apart; a path may hold single spaces
-      if [[ -n ${TEST_MISE_SPACED:-} ]]; then
-        printf '%s\n' "~/.config/omarchy/extensions/my file.lua  held: unresolved conflict  home/.config/omarchy/extensions/my file.lua"
-      fi
-      printf '%s\n' "~/.bashrc                                 held: sharing paused for the entire setup  home/.bashrc" "Dry run: nothing was changed."
+      {
+        for file in ${TEST_MISE_CONFLICTS:-}; do
+          printf '%s\n' "$HOME/${file#\~/}"
+        done
+        [[ -z ${TEST_MISE_SPACED:-} ]] || printf '%s\n' "$HOME/.config/omarchy/extensions/my  file.lua"
+      } | jq -Rn --arg home "$HOME" '{paths: ([inputs | {path: ., action: "held", reason: "unresolved conflict", conflict: "unsaved-edits"}] + [
+        {path: ($home + "/.bashrc"), action: "held", reason: "sharing paused for the entire setup", conflict: null},
+        {path: ($home + "/.config/skipped.conf"), action: "skipped", reason: "not for this machine", conflict: null}])}'
+      echo "Dry run: nothing was changed." >&2
     fi
     ;;
 esac
@@ -251,8 +250,7 @@ pass "enable links the dots list and saves the first snapshot"
 
 run omarchy-dots-disable >/dev/null
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "disable removes the link"
-[[ $(grep '^systemctl --user stop\|^bootstrap services remove' "$calls") == $'systemctl --user stop dev.mise.mise-history.service\nbootstrap services remove mise-history' ]] ||
-  fail "disable stops the watcher, then removes it" "$(cat "$calls")"
+grep -qx 'bootstrap services remove mise-history' "$calls" || fail "disable removes the watcher" "$(cat "$calls")"
 run omarchy-dots-enable --auto >/dev/null
 [[ ! -e $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "automatic enabling respects disable"
 run omarchy-dots-enable >/dev/null
@@ -347,19 +345,15 @@ pass "enable leaves dots off when the first snapshot fails"
 
 new_home watcher
 TEST_SYSTEMD=1 run omarchy-dots-enable >/dev/null
-grep -qx 'bootstrap services apply --yes' "$calls" || fail "enable starts the watcher"
+[[ $(grep '^bootstrap services apply' "$calls" | grep -v -- '--help') == 'bootstrap services apply mise-history --yes' ]] ||
+  fail "enable starts the dots watcher and no other service" "$(cat "$calls")"
 : >"$calls"
-TEST_SYSTEMD=1 TEST_MISE_SERVICES='[{"id":{"name":"mise-history"},"action":"create"},{"id":{"name":"docker"},"action":"update"},{"id":{"name":"sshd"},"action":"noop"}]' \
-  run omarchy-dots-watcher >"$test_tmp/watcher.out"
-! grep -q '^bootstrap services apply' "$calls" || fail "the watcher start never applies the user's other services"
-grep -q 'docker' "$test_tmp/watcher.out" || fail "the watcher start names the services it left alone"
-: >"$calls"
-TEST_SYSTEMD=1 TEST_MISE_SERVICES='[{"id":{"name":"mise-history"},"action":"create"},{"id":{"name":"sshd"},"action":"noop"}]' \
-  run omarchy-dots-watcher >/dev/null
-grep -qx 'bootstrap services apply --yes' "$calls" || fail "the watcher starts when no other service would change"
-: >"$calls"
-TEST_SYSTEMD=1 TEST_MISE_SERVICES='not json' run bash "$ROOT/install/user/first-run/dots-watcher.sh" >/dev/null ||
+TEST_SYSTEMD=1 TEST_MISE_APPLY_FAILS=1 run bash "$ROOT/install/user/first-run/dots-watcher.sh" >"$test_tmp/watcher.out" ||
   fail "first run goes on when the watcher cannot start"
+grep -q 'Could not start the dots watcher' "$test_tmp/watcher.out" || fail "a watcher that cannot start says how to retry"
+: >"$calls"
+run omarchy-dots-watcher >/dev/null
+! grep -q '^bootstrap services apply' "$calls" || fail "the watcher is not started without a user service manager"
 pass "the watcher start changes only the dots watcher, and never fails first run"
 
 new_home customdir
@@ -519,19 +513,19 @@ pass "cancelling or declining pull applies nothing"
 
 url=https://example.com/dots.git
 adopt="bootstrap --adopt $url --replace-history --only dotfiles"
-spaced=\~/.config/omarchy/extensions/my\ file.lua
+spaced=\~/.config/omarchy/extensions/my\ \ file.lua
 
 new_home adopt
 run omarchy-dots-disable >/dev/null
 : >"$calls"
 printf '%s\n' "Choose for each file" "Keep" "repository's" "Keep" >"$answers"
 TEST_MISE_CONFLICTS="$bindings $input" TEST_MISE_SPACED=1 TEST_GUM_ANSWERS="$answers" run omarchy-dots-pull "$url" >"$test_tmp/adopt.out" 2>&1
-grep -qx "$adopt --dry-run" "$calls" || fail "a new machine previews the repository first"
+grep -qx "$adopt --dry-run --json" "$calls" || fail "a new machine previews the repository first"
 grep -q '~/.bashrc' "$test_tmp/adopt.out" || fail "the preview lists the repository's files"
-grep -qx "  $spaced" "$test_tmp/adopt.out" || fail "the preview keeps a path with a space whole" "$(cat "$test_tmp/adopt.out")"
-grep -qx "$adopt --take-remote-all --yes" "$calls" || fail "a new machine adopts the repository without a second question" "$(cat "$calls")"
-grep -qx "dot rollback $home/.config/hypr/bindings.lua $home/.config/omarchy/extensions/my file.lua --yes" "$calls" ||
-  fail "a new machine rolls kept files back to its own version, spaces included" "$(cat "$calls")"
+grep -qx "  $spaced" "$test_tmp/adopt.out" || fail "the preview keeps a path with spaces whole" "$(cat "$test_tmp/adopt.out")"
+! grep -q 'skipped.conf' "$test_tmp/adopt.out" || fail "the preview leaves out a path the adoption skips"
+grep -qx "$adopt --take-remote-all --keep-local $home/.config/hypr/bindings.lua --keep-local $home/.config/omarchy/extensions/my  file.lua --yes" "$calls" ||
+  fail "a new machine adopts the repository once, keeping the chosen files, spaces included" "$(cat "$calls")"
 [[ $(grep -n -m 1 '^dot save' "$calls" | cut -d: -f1) -gt $(grep -n -m 1 -- '--dry-run' "$calls" | cut -d: -f1) ]] ||
   fail "dots turn on only after the preview is accepted"
 [[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "adopting a repository turns dots on"
@@ -540,7 +534,7 @@ pass "a new machine previews the repository, then turns dots on and keeps the fi
 new_home_on adopt-take
 TEST_MISE_CONFLICTS="$bindings" run omarchy-dots-pull "$url" >/dev/null 2>&1
 grep -qx "$adopt --take-remote-all --yes" "$calls" || fail "a new machine adopts the repository"
-! grep -q '^dot rollback' "$calls" || fail "taking the repository's versions rolls nothing back"
+! grep -q -- '--keep-local' "$calls" || fail "taking the repository's versions keeps no file"
 pass "a new machine can take the repository's version of every file"
 
 new_home adopt-decline
@@ -681,10 +675,10 @@ real_sync() {
 }
 
 if [[ -z $real_mise ]] || ! command -v git >/dev/null ||
-  ! grep -q -- 'track-local' <<<"$("$real_mise" dot --help 2>/dev/null)" ||
-  ! grep -q -- '--take-remote-all' <<<"$("$real_mise" bootstrap --help 2>/dev/null)" ||
+  ! grep -qF -- '[NAME]' <<<"$("$real_mise" bootstrap services apply --help 2>/dev/null)" ||
+  ! grep -q -- '--keep-local' <<<"$("$real_mise" bootstrap --help 2>/dev/null)" ||
   ! grep -q -- '--allow-plaintext-history' <<<"$("$real_mise" dot sync --help 2>/dev/null)"; then
-  skip "dots with a real mise need a mise with local-only tracking and the secret check"
+  skip "dots with a real mise need mise 2026.12.10 or newer"
 else
   origin="$test_tmp/origin.git"
   git init -q --bare "$origin"

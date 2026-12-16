@@ -23,27 +23,17 @@ fi
 
 mise dot history diff --operation --patch
 
-# Files kept per machine, like monitors.lua, have their own history. A reset
-# saves them there under the operation's label: as an operation of its own on a
-# mise that records those in local-only history, and as two plain versions,
-# before and after, on one that does not. Either way the newest version with
-# the label belongs to this operation only when it was saved after it began.
+# Files kept per machine, like monitors.lua, have their own history, where a
+# reset is an operation of its own under the same label. The newest one is this
+# operation's only when it was saved after this one began.
 label=$(jq -r '.labels[0] // empty' <<<"$operation")
 began=$(jq -r --argjson operation "$operation" 'first(.[] | select(.commit == $operation.operation.before)) | .created_at // empty' <<<"$history")
 if [[ -n $label && -n $began ]]; then
-  labeled=$(mise dot --local history --json --limit 0 2>/dev/null |
-    jq -c --arg label "$label" '[.[] | select((.labels // []) | index($label))]') || labeled='[]'
-  saved=$(jq -r '.[0].created_at // empty' <<<"$labeled")
-  range=()
-  if [[ -n $saved ]] && (( $(date -d "$saved" +%s) >= $(date -d "$began" +%s) )); then
-    if [[ $(jq '.[0].operation != null' <<<"$labeled") == "true" ]]; then
-      range=("$(jq -r '.[0].id' <<<"$labeled")" --operation)
-    elif (( $(jq 'length' <<<"$labeled") > 1 )); then
-      range=("$(jq -r '.[1].id' <<<"$labeled")" "$(jq -r '.[0].id' <<<"$labeled")")
-    fi
-  fi
-  if (( ${#range[@]} )) && ! mise dot --local history diff "${range[@]}" --exit-code >/dev/null 2>&1; then
+  read -r version saved < <(mise dot --local history --json --limit 0 2>/dev/null |
+    jq -r --arg label "$label" 'first(.[] | select(.operation != null and ((.labels // []) | index($label)))) | "\(.id) \(.created_at)"') || true
+  if [[ -n ${saved:-} ]] && (( $(date -d "$saved" +%s) >= $(date -d "$began" +%s) )) &&
+    ! mise dot --local history diff "$version" --operation --exit-code >/dev/null 2>&1; then
     echo "Kept on this machine only:"
-    mise dot --local history diff "${range[@]}" --patch
+    mise dot --local history diff "$version" --operation --patch
   fi
 fi

@@ -13,9 +13,9 @@ link="$config_dir/conf.d/omarchy-dots.toml"
 disabled="$HOME/.local/state/omarchy/dots-disabled"
 
 if omarchy-dots-enabled; then
-  # The dots list is what makes sharing manual. Without it mise would go back
-  # to syncing a connected repository automatically, so keep it manual in the
-  # user's own configuration.
+  # The dots list is what makes sharing manual for a repository this machine
+  # adopted or connected by hand. Without it mise would go back to syncing
+  # automatically, so keep it manual in the user's own configuration.
   sync=$(mise dot status --json 2>/dev/null | jq -r '.history.sync | select(.origin != null) | .mode // empty') || sync=""
   if [[ $sync == "manual" ]] && ! mise settings set history.sync manual; then
     echo "Could not keep sharing manual. Set history.sync = \"manual\" in your mise settings before the next save."
@@ -30,11 +30,7 @@ mkdir -p "$(dirname "$disabled")"
 touch "$disabled"
 
 # The watcher belongs to the user's own mise configuration when it declares one.
-# Stopped first: Omarchy gives a user unit two seconds to stop, and a watcher
-# still running when its unit is removed can take longer, which systemd then
-# lists as a failed unit.
 if ! grep -qs 'mise-history' "$config_dir"/config*.toml "$config_dir"/conf.d/*.toml; then
-  systemctl --user stop dev.mise.mise-history.service >/dev/null 2>&1 || true
   mise bootstrap services remove mise-history >/dev/null 2>&1 || true
 fi
 
