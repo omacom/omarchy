@@ -938,8 +938,7 @@
     "title": "නැවත අරඹන්න"
   },
   "update.hardware": {
-    "label": "දෘඪාංග",
-    "title": "නැවත අරඹන්න"
+    "label": "දෘඪාංග"
   },
   "update.firmware": {
     "label": "ස්ථිරාංග"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "පිරිමියා"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "හඬ ස්ථාපනය"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM සුසර කිරීම",
+    "description": "ස්ථාපිත RAM සඳහා zram, reclaim සහ GPU මතකය නැවත සුසර කරන්න"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

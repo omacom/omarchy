@@ -1,0 +1,317 @@
+// Runs in an isolated world of its own on each page, out of the page's reach: numbers the page's controls,
+// lists them, and finds, aims at and fills them for `omarchy agent browser`. Numbers live on the elements, so a
+// control keeps its number for as long as the page keeps it, and a new one gets the next.
+(() => {
+  // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
+  if (window.__omarchy) return window.__omarchy.after(window.__omarchyBase || 0)
+  const state = { top: window.__omarchyBase || 0, elements: new Map() }
+  const CONTROLS = [
+    "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
+    "[contenteditable=true]", "[tabindex]:not([tabindex='-1'])",
+    ...["button", "link", "checkbox", "radio", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option",
+        "switch", "combobox", "textbox", "searchbox", "slider", "spinbutton", "treeitem"].map(r => `[role=${r}]`),
+  ].join(",")
+  const INPUT_ROLES = { checkbox: "checkbox", radio: "radio", button: "button", submit: "button", reset: "button",
+                        image: "button", range: "slider", number: "spinbutton", search: "searchbox", file: "file",
+                        color: "color" }
+  const SECRET_FILL = /(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp\S*)(\s|$)/
+  // As omarchy computer tells a secret field by its label: the page's markup alone often does not say.
+  const SECRET_WORDS = /pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|card number|security code|\bcvc\b|\bcvv\b/i
+
+  const clean = text => (text || "").replace(/\s+/g, " ").trim()
+  const cut = (text, n = 80) => text.length > n ? text.slice(0, n - 1) + "…" : text
+  const tag = el => el.tagName.toLowerCase()
+
+  const role = el => {
+    const r = el.getAttribute("role")
+    if (r) return r.split(" ")[0]
+    const t = tag(el)
+    if (t === "a") return "link"
+    if (t === "button" || t === "summary") return "button"
+    if (t === "select") return el.multiple ? "listbox" : "combobox"
+    if (t === "textarea") return "textbox"
+    if (t === "input") return INPUT_ROLES[(el.type || "text").toLowerCase()] || "textbox"
+    if (el.isContentEditable) return "textbox"
+    return "control"
+  }
+
+  // Takes typed text: not a checkbox, a slider, a file or a button, however it is styled.
+  const NOT_TYPED = ["checkbox", "radio", "range", "color", "file", "submit", "button", "reset", "image", "hidden"]
+  const typed = el => (tag(el) === "input" && !NOT_TYPED.includes((el.type || "text").toLowerCase())) ||
+    tag(el) === "textarea" || el.isContentEditable || ["textbox", "searchbox", "spinbutton"].includes(el.getAttribute("role"))
+
+  // Every word the page uses for a field, not only the one shown as its name, and ids split at their capitals.
+  const secret = el => {
+    if (!typed(el) && tag(el) !== "select") return false
+    if (el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
+    const said = [el.getAttribute("aria-label"), labelledBy(el), el.labels && [...el.labels].map(labelText).join(" "),
+                  el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("title")]
+      .join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
+    return SECRET_WORDS.test(said)
+  }
+
+  // Ids are looked up where the field lives, so a label inside a shadow root is found.
+  const labelledBy = el => (el.getAttribute("aria-labelledby") || "").split(/\s+/).filter(Boolean)
+    .map(id => (el.getRootNode().getElementById?.(id) || document.getElementById(id)))
+    .map(e => e ? e.innerText || e.textContent : "").join(" ")  // a hidden label still names the field
+
+  // A label's words without those of the fields inside it, such as a select's options.
+  const labelText = label => [...label.childNodes].map(n => n.nodeType !== 1 ? n.textContent
+    : n.matches("input, select, textarea, button") ? "" : n.innerText).join(" ")
+
+  const name = el => {
+    const tried = [
+      () => el.getAttribute("aria-label"),
+      () => labelledBy(el),
+      () => el.labels && [...el.labels].map(labelText).join(" "),
+      () => tag(el) === "input" && ["submit", "button", "reset"].includes(el.type) ? el.value : "",
+      () => ["input", "textarea", "select"].includes(tag(el)) || el.isContentEditable ? "" : el.innerText,
+      () => el.querySelector?.("img[alt]")?.alt,
+      () => el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("alt") || el.getAttribute("name"),
+    ]
+    for (const get of tried) {
+      const text = clean(get())
+      if (text) return cut(text)
+    }
+    return ""
+  }
+
+  const value = el => {
+    const t = tag(el)
+    if (t === "select") return secret(el) ? (el.value ? "••••" : "") : cut(clean([...el.selectedOptions].map(o => o.label).join(", ")), 200)
+    if (t === "input" && ["checkbox", "radio", "submit", "button", "reset", "image"].includes(el.type)) return undefined
+    if (t === "input" || t === "textarea") return secret(el) ? (el.value ? "••••" : "") : cut(el.value, 200)
+    if (el.isContentEditable) return secret(el) ? (clean(el.innerText) ? "••••" : "") : cut(clean(el.innerText), 200)
+    const now = el.getAttribute("aria-valuenow")
+    return now === null ? undefined : secret(el) ? "••••" : now
+  }
+
+  const active = () => {
+    let a = document.activeElement
+    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement
+    return a
+  }
+
+  const states = el => {
+    const s = []
+    const disabled = el.matches(":disabled") || el.getAttribute("aria-disabled") === "true"
+    if (el === active()) s.push("focused")
+    if (disabled) s.push("disabled")
+    if (el.checked || el.getAttribute("aria-checked") === "true") s.push("checked")
+    const expanded = el.getAttribute("aria-expanded")
+    if (expanded === "true") s.push("expanded")
+    if (expanded === "false") s.push("collapsed")
+    if (el.getAttribute("aria-selected") === "true") s.push("selected")
+    if (typed(el) && !el.readOnly && !disabled) s.push("editable")
+    if (secret(el)) s.push("secret")
+    return s
+  }
+
+  const box = el => {
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) return null
+    const style = getComputedStyle(el)
+    if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return null
+    return r
+  }
+
+  function* controls(root) {
+    for (const el of root.querySelectorAll("*")) {
+      if (el.matches(CONTROLS)) yield el
+      if (el.shadowRoot) yield* controls(el.shadowRoot)
+    }
+  }
+
+  const number = el => {
+    if (!el.__omarchyN) el.__omarchyN = ++state.top
+    if (!state.elements.has(el.__omarchyN)) {
+      state.elements.set(el.__omarchyN, new WeakRef(el))
+    }
+    return el.__omarchyN
+  }
+
+  // listed: the agent has now seen it so, and a press later refuses it if it no longer reads the same.
+  const describe = (el, listed = false) => {
+    const e = { n: number(el), role: role(el), name: name(el) }
+    if (listed) el.__omarchySaid = `${e.role}\n${e.name}`
+    const v = value(el)
+    if (v !== undefined) e.value = v
+    const s = states(el)
+    if (s.length) e.states = s
+    return e
+  }
+
+  const element = n => {
+    const el = state.elements.get(n)?.deref()
+    return el && el.isConnected ? el : null
+  }
+
+  const at = (x, y) => {
+    let hit = document.elementFromPoint(x, y)
+    while (hit && hit.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint(x, y)
+      if (!inner || inner === hit) break
+      hit = inner
+    }
+    return hit
+  }
+
+  const within = (node, el) => {
+    for (let n = node; n; n = n.parentElement || n.getRootNode()?.host) if (n === el) return true
+    return false
+  }
+
+  window.__omarchy = {
+    page: () => ({ title: document.title, url: location.href }),
+
+    top: () => state.top,
+    after: n => { state.top = Math.max(state.top, n) },
+
+    // The controls in view, or with all, find or role, the whole page's that match.
+    // shown: false for a listing kept to compare against, which the agent is not shown.
+    // check: true marks controls whose label changed since they were last shown to the agent.
+    list: ({ all = false, find = "", role: only = "", limit = 150, shown = true, check = false } = {}) => {
+      const out = [], wanted = find.toLowerCase(), whole = all || !!find || !!only
+      let above = 0, below = 0, truncated = false
+      const seen = new Set()
+      for (const el of controls(document)) {
+        const r = box(el)
+        if (!r) continue
+        const e = { role: role(el), name: name(el) }
+        if (!e.name && e.role === "control") continue
+        // A control inside one with the same name, such as a button inside a link, is listed once.
+        const outer = el.parentElement?.closest(CONTROLS)
+        if (outer && seen.has(outer) && name(outer) === e.name) continue
+        seen.add(el)
+        const inView = r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth
+        if (!inView && !whole) {
+          if (r.top >= innerHeight) below++
+          else above++
+          continue
+        }
+        if (only && e.role !== only) continue
+        if (wanted && !(e.name.toLowerCase().includes(wanted) || String(value(el) ?? "").toLowerCase().includes(wanted))) continue
+        if (out.length >= limit) { truncated = true; break }
+        const d = describe(el, shown)
+        if (check && !shown && el.__omarchySaid && el.__omarchySaid !== `${d.role}\n${d.name}`) d.stale = true
+        if (!inView) d.offscreen = true
+        out.push(d)
+      }
+      return { ...window.__omarchy.page(), controls: out, above, below, truncated }
+    },
+
+    describe: n => {
+      const el = element(n)
+      return el ? { ...describe(el), seen: !!el.__omarchySaid } : null
+    },
+
+    // Bring the control into view and say where to press it, or what covers it, or that it no longer
+    // reads as it did when the agent saw it.
+    aim: (n, scroll = true) => {
+      const el = element(n)
+      if (!el) return { gone: true }
+      const now = describe(el)
+      if (el.__omarchySaid && el.__omarchySaid !== `${now.role}\n${now.name}`) {
+        const [role, name] = el.__omarchySaid.split("\n")
+        return { changed: { was: { role, name }, now } }
+      }
+      if (scroll) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
+      const whole = box(el)
+      if (!whole) return { hidden: true, control: describe(el) }
+      // A link wrapped over two lines has a box whose middle is between them: aim at its first line.
+      const lines = [...el.getClientRects()].filter(q => q.width >= 1 && q.height >= 1)
+      const r = lines.length > 1 ? lines[0] : whole
+      const x = r.left + r.width / 2, y = r.top + r.height / 2
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return { offscreen: true, control: describe(el) }
+      const hit = at(x, y)
+      if (!hit) return { offscreen: true, control: describe(el) }
+      const inner = hit.closest(CONTROLS)
+      // A control of its own inside it, unless it is the one listed in its place: a button inside a link of its name.
+      if (within(hit, el) && inner && inner !== el && within(inner, el) && name(inner) !== name(el))
+        return { covered: describe(inner), control: describe(el) }
+      if (!within(hit, el)) {
+        // Something around it takes the press, as when it ignores the pointer or is clipped: never pressed.
+        if (within(el, hit)) return { unpressable: true, control: describe(el) }
+        const over = hit.closest(CONTROLS)
+        return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, control: describe(el) }
+      }
+      return { x, y, control: describe(el) }
+    },
+
+    // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
+    mark: (n, role, name) => {
+      const el = element(n)
+      if (el) el.__omarchySaid = `${role}\n${name}`  // what was matched, so a swap since then is caught
+    },
+
+    // Record the controls actually printed in a change report, leaving unprinted ones at their last shown label.
+    markAll: items => {
+      for (const [n, role, name] of items) {
+        const el = element(n)
+        if (el) el.__omarchySaid = `${role}\n${name}`
+      }
+    },
+
+    focus: n => {
+      const el = element(n)
+      if (!el) return false
+      el.focus({ preventScroll: true })
+      return el === active()
+    },
+
+    // A select is set by the text of one of its options; everything else is typed into.
+    choose: (n, text) => {
+      const el = element(n)
+      if (!el || tag(el) !== "select") return null
+      const all = [...el.options], options = all.filter(o => !o.matches(":disabled"))  // a disabled group's too
+      const wanted = text.toLowerCase(), said = o => clean(o.label).toLowerCase()
+      const listed = options.map(o => clean(o.label)).slice(0, 30)
+      // An exact name is that option or nothing: a disabled one is not swapped for a longer name that contains it.
+      const exact = all.filter(o => said(o) === wanted)
+      const near = exact.length ? exact.filter(o => options.includes(o)) : options.filter(o => said(o).includes(wanted))
+      if (exact.length && !near.length) return { disabled: clean(exact[0].label), options: listed }
+      if (near.length !== 1) return { options: listed }
+      el.selectedIndex = near[0].index  // by index: two options can share a value
+      el.dispatchEvent(new Event("input", { bubbles: true }))
+      el.dispatchEvent(new Event("change", { bubbles: true }))
+      return true
+    },
+
+    value: n => {
+      const el = element(n)
+      return el ? (secret(el) ? null : (["input", "textarea", "select"].includes(tag(el)) ? el.value : el.innerText)) : null
+    },
+
+    // A secret field, or a frame this cannot see into, which may hold one.
+    secretFocused: () => {
+      const el = active()
+      return !!el && (secret(el) || ["iframe", "frame", "embed", "object"].includes(tag(el)))
+    },
+
+    focused: n => {
+      const el = element(n)
+      return !!el && el === active()
+    },
+
+    text: limit => {
+      const squash = s => s.replace(/\n{3,}/g, "\n\n").trim()
+      let text = squash(document.body?.innerText || "")
+      // innerText leaves out shadow roots, so only the document's own editable text needs masking.
+      for (const el of document.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
+        const said = squash(el.innerText || "")
+        if (said && secret(el)) text = text.split(said).join("••••")
+      }
+      return { ...window.__omarchy.page(), text: text.slice(0, limit), total: text.length }
+    },
+
+    // Resolve once the page has gone a while without changing, or at the longest wait.
+    settle: (quiet = 150, longest = 2000) => new Promise(done => {
+      let timer
+      const finish = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); done(true) }
+      const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(finish, quiet) })
+      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+      timer = setTimeout(finish, quiet)
+      const cap = setTimeout(finish, longest)
+    }),
+  }
+})()

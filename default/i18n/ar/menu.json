@@ -938,8 +938,7 @@
     "title": "إعادة التشغيل"
   },
   "update.hardware": {
-    "label": "العتاد",
-    "title": "إعادة التشغيل"
+    "label": "العتاد"
   },
   "update.firmware": {
     "label": "البرنامج الثابت"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "رجل"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "العقل الصوتي"
+  },
+  "setup.default.voice.install": {
+    "label": "تثبيت الصوت"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "ضبط RAM",
+    "description": "إعادة ضبط zram واسترداد الذاكرة وذاكرة GPU وفق RAM المثبّتة"
+  },
+  "install.phone": {
+    "label": "الهاتف"
+  },
+  "remove.phone": {
+    "label": "الهاتف"
   }
 }

@@ -6,7 +6,9 @@
   gh, and the AI desktop apps. omarchy-pkg-add-curated runs itself through pkexec
   with one package, and pkexec picks the action whose exec.path and exec.argv1
   match. The active local session installs without a password; anywhere else,
-  such as over SSH, the prompt names the app. These actions are also the list
+  the dialog names the app, or sudo asks when there is a terminal, as over SSH.
+  omarchy-pkg-add-curated also asks polkit about an action by its id, which is
+  the package name with underscores for dashes. These actions are also the list
   of what the helper installs as root: one not named here, it refuses.
 -->
 <policyconfig>
