@@ -117,9 +117,29 @@ expect("404 leaves the full Claude/GPT allowance scoped and skips the disabled w
        [record["tierLabel"], [(w["title"], w["percent"]) for w in record["limits"]], record["usageStatusText"]],
        ["Ultra", [("Claude/GPT Weekly", 0.0)], ""], record)
 
+# Before first use, both Claude/GPT windows are full. Keep them scoped,
+# drop the placeholder reset and ignore unreadable or unrelated windows.
+full_payload = json.dumps({
+  "status": "SUCCESS",
+  "command": {"name": "usage", "data": {"groups": [
+    {"name": "Gemini Models", "buckets": [{"window": "weekly", "remaining_fraction": 0.43}]},
+    {"name": "Claude and GPT models", "buckets": [
+      {"window": "5h", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"},
+      {"window": "weekly", "remaining_fraction": 1},
+      {"window": "5h", "remaining_fraction": "unknown"},
+    ]},
+    {"name": "Other models", "buckets": [{"window": "weekly", "remaining_fraction": 1}]},
+  ]}},
+})
+machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{full_payload}'\n")
+record, http = agy({})
+expect("agy CLI keeps both unused Claude/GPT windows alongside Gemini",
+       ([(w["title"], w["percent"], w["resetsAt"]) for w in record["limits"]], http.requests),
+       ([("Weekly", 0.57, ""), ("Claude/GPT Session", 0.0, ""), ("Claude/GPT Weekly", 0.0, "")], []), record)
+
 # When the official agy CLI is installed, limits come from `agy -p /usage`
 # without making direct HTTP calls to Google's private API, even if the cached
-# access token has lapsed; epoch-0 reset times are dropped.
+# access token has lapsed.
 reset_week = iso_in(3 * 86400)
 reset_3p = iso_in(23 * 3600)
 agy_payload = json.dumps({
@@ -131,16 +151,15 @@ agy_payload = json.dumps({
     ]},
     {"name": "Claude and GPT models", "buckets": [
       {"id": "3p-weekly", "name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 0.185, "reset_time": reset_3p},
-      {"id": "3p-5h", "name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"},
     ]},
   ]}},
 })
 machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
 record, http = agy({})
-expect("agy CLI keeps both used and full Claude/GPT windows without direct HTTP calls",
-       ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
-       ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p), ("Claude/GPT Session", 0.0, "")], []), record)
 cli_limits = record["limits"]
+expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
+       ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in cli_limits], http.requests),
+       ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
 
 # An auth failure from agy CLI keeps cached limits stale and never falls back
 # to calling Google's private API directly with agy's OAuth token.
