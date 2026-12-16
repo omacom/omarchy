@@ -64,9 +64,13 @@ function osIcon(os) {
 function accountLabel(account, tr) {
   var t = translator(tr)
   if (!account) return t("tailscale.unknownAccount", "Unknown account")
-  if (account.nickname) return String(account.nickname)
+  var nickname = String(account.nickname || "")
+  var accountName = String(account.account || "")
+  // A nickname that just mirrors the login name adds nothing — prefer the
+  // tailnet name so multiple profiles on one account stay distinguishable.
+  if (nickname !== "" && nickname !== accountName) return nickname
   if (account.tailnet) return String(account.tailnet)
-  if (account.account) return String(account.account)
+  if (accountName !== "") return accountName
   return String(account.id || t("tailscale.unknownAccount", "Unknown account"))
 }
 
@@ -76,6 +80,46 @@ function loginPlan(needsLogin, authUrl) {
     return { authUrl: url, command: [] }
   }
   return { authUrl: "", command: ["tailscale", "up"] }
+}
+
+// `tailscale login` switches tailscaled to a new empty profile whose
+// OperatorUser is blank, so running it unprivileged strands the daemon with
+// access denied before login starts. Running via pkexec with --operator
+// creates the profile already authorized for this user, and --timeout keeps
+// an abandoned browser tab from leaving a root process waiting forever.
+function addAccountPlan(userName) {
+  var user = String(userName || "")
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) return null
+  return {
+    command: ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
+  }
+}
+
+function shellQuote(value) {
+  var text = String(value || "")
+  if (/^[A-Za-z0-9_@.,:+-]+$/.test(text)) return text
+  return "'" + text.replace(/'/g, "'\\''") + "'"
+}
+
+// `tailscale set --nickname` only reaches the profile that is currently
+// selected, so renaming any other connection has to switch to it, rename,
+// and switch back to the profile that was active before. The switch back
+// always runs, and the first failure — switch, rename, or the switch back
+// itself — is what the command reports, so a successful restoration never
+// masks a failed rename.
+function renamePlan(accountId, selectedId, nickname) {
+  var id = String(accountId || "").trim()
+  var name = String(nickname || "").trim()
+  if (id === "" || name === "") return null
+  var target = String(selectedId || "").trim()
+  if (id === target) {
+    return { command: ["bash", "-c", "tailscale set --nickname=" + shellQuote(name)] }
+  }
+  if (target === "") return null
+  var script = "r=0; s=0; tailscale switch " + shellQuote(id) + " || r=$?; "
+    + "if (( r == 0 )); then tailscale set --nickname=" + shellQuote(name) + " || r=$?; fi; "
+    + "tailscale switch " + shellQuote(target) + " || s=$?; (( r == 0 )) && r=$s; exit $r"
+  return { command: ["bash", "-c", script] }
 }
 
 // Taildrop is a tailnet feature the admin can turn off, so the button for it
@@ -318,6 +362,8 @@ if (typeof module !== "undefined") {
     osIcon: osIcon,
     accountLabel: accountLabel,
     loginPlan: loginPlan,
+    addAccountPlan: addAccountPlan,
+    renamePlan: renamePlan,
     hasFileSharing: hasFileSharing,
     isTaildropTarget: isTaildropTarget,
     isMullvadPeer: isMullvadPeer,
