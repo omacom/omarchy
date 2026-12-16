@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -19,6 +20,10 @@ Item {
   property int duration: 1200
 
   readonly property bool mediaOsd: iconKey.indexOf("media") === 0 || iconKey.indexOf("player") === 0
+  // A volume OSD for a Bluetooth output badges its speaker, so the keys show
+  // where the sound is going.
+  readonly property bool bluetoothOutput: OsdModel.isOutputVolume(root.iconKey)
+    && AudioNodes.isBluetoothOutput(Pipewire.defaultAudioSink ? Pipewire.defaultAudioSink.name : "")
 
   // The card is built out of measured columns instead of fixed widths, so it
   // keeps exactly `pad` between border and content on every side whatever
@@ -155,6 +160,7 @@ Item {
           width: root.iconWidth
           height: parent.height
           Text {
+            id: iconText
             textFormat: Text.PlainText
             // Sit the glyph's ink flush in the column, centered when the
             // column is wider than this particular glyph.
@@ -163,6 +169,12 @@ Item {
             text: root.icon
             font: iconMetrics.font
             color: Commons.Color.popups.text
+
+            BluetoothBadge {
+              glyph: iconText
+              visible: root.bluetoothOutput
+              color: Commons.Color.popups.text
+            }
           }
         }
         Rectangle {
