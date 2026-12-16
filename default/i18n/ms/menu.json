@@ -938,8 +938,7 @@
     "title": "Mula Semula"
   },
   "update.hardware": {
-    "label": "Perkakasan",
-    "title": "Mula Semula"
+    "label": "Perkakasan"
   },
   "update.firmware": {
     "label": "Perisian Tegar"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Lelaki"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Pasang Suara"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Penalaan RAM",
+    "description": "Tala semula zram, tebus guna, dan memori GPU untuk RAM terpasang"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

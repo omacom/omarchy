@@ -938,8 +938,7 @@
     "title": "Restartēt"
   },
   "update.hardware": {
-    "label": "Aparatūra",
-    "title": "Restartēt"
+    "label": "Aparatūra"
   },
   "update.firmware": {
     "label": "Programmaparatūra"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Vīrietis"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalēt balsi"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM pielāgošana",
+    "description": "Pielāgo zram, atmiņas atgūšanu un GPU atmiņu instalētās RAM apjomam"
+  },
+  "install.phone": {
+    "label": "Tālrunis"
+  },
+  "remove.phone": {
+    "label": "Tālrunis"
   }
 }
