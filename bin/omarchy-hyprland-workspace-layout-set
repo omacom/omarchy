@@ -69,15 +69,14 @@ else
   notify_layout "$UNSAVED_MESSAGE"
 fi
 
-# The bar shows the focused workspace's layout, and the dock shows on floating ones.
+# The bar shows the focused workspace's layout, and the dock follows it.
 if (( APPLIED )); then
   omarchy-shell -q omarchy.workspaces refresh
   omarchy-shell -q omarchy.dock refresh
 fi
 
-# A workspace starting to float sets up its titlebars as the mode applies. The
-# titlebar plugin itself is only loaded while the config loads, so the first
-# floating workspace of a session still needs a reload to bring it in.
+# The titlebar plugin is loaded while the config loads, so a session whose config
+# predates that, or that could not load it then, needs a reload to bring it in.
 if (( APPLIED )) && [[ $NEW_MODE == "floating" ]] && ! hyprctl plugin list -j 2>/dev/null | jq -e 'any(.[]?; .name == "hyprbars")' >/dev/null 2>&1; then
   omarchy-restart-hyprctl
 fi

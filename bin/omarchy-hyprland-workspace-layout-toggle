@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# omarchy:summary=Cycle the current active workspace through the dwindle, scrolling, and floating layouts
-# omarchy:args=[back]
+# omarchy:summary=Cycle the current active workspace through the dwindle, floating, and scrolling layouts, or set one
+# omarchy:args=[back|dwindle|floating|scrolling]
 
-DIRECTION=${1:-next}
-if [[ $DIRECTION != "next" && $DIRECTION != "back" ]]; then
-  echo "Usage: omarchy-hyprland-workspace-layout-toggle [back]" >&2
+TARGET=${1:-next}
+if [[ ! $TARGET =~ ^(next|back|dwindle|floating|scrolling)$ ]]; then
+  echo "Usage: omarchy-hyprland-workspace-layout-toggle [back|dwindle|floating|scrolling]" >&2
   exit 1
 fi
 
@@ -17,18 +17,25 @@ ACTIVE_WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
 
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
-if [[ $DIRECTION == "back" ]]; then
+if [[ $TARGET == "back" ]]; then
+  case "$CURRENT_MODE" in
+    dwindle) NEW_MODE=scrolling ;;
+    scrolling) NEW_MODE=floating ;;
+    *) NEW_MODE=dwindle ;;
+  esac
+elif [[ $TARGET == "next" ]]; then
   case "$CURRENT_MODE" in
     dwindle) NEW_MODE=floating ;;
     floating) NEW_MODE=scrolling ;;
     *) NEW_MODE=dwindle ;;
   esac
 else
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=scrolling ;;
-    scrolling) NEW_MODE=floating ;;
-    *) NEW_MODE=dwindle ;;
-  esac
+  NEW_MODE=$TARGET
+fi
+
+# A workspace asked for the layout it has is left alone.
+if [[ $NEW_MODE == "$CURRENT_MODE" ]]; then
+  exit 0
 fi
 
 exec omarchy-hyprland-workspace-layout-set "$ACTIVE_WORKSPACE" "$NEW_MODE"

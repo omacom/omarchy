@@ -77,9 +77,9 @@ applied() {
 : >"$notification_log"
 toggle
 [[ -f $layout_file ]] || fail "workspace layout toggle saves the selected mode"
-[[ $(saved_mode) == "scrolling" ]] || fail "dwindle cycles to scrolling" "saved: $(cat "$layout_file")"
-applied scrolling || fail "scrolling is applied immediately" "$(cat "$log_file")"
-grep -q "set to scrolling" "$notification_log" ||
+[[ $(saved_mode) == "floating" ]] || fail "dwindle cycles to floating" "saved: $(cat "$layout_file")"
+applied floating || fail "floating is applied immediately" "$(cat "$log_file")"
+grep -q "set to floating" "$notification_log" ||
   fail "the new mode is announced" "$(cat "$notification_log")"
 grep -qx -- "-q omarchy.workspaces refresh" "$notification_log" ||
   fail "the bar is asked to show the new layout" "$(cat "$notification_log")"
@@ -88,47 +88,60 @@ grep -qx -- "-q omarchy.dock refresh" "$notification_log" ||
 if grep -q "could not be saved" "$notification_log"; then
   fail "a saved mode is announced as saved" "$(cat "$notification_log")"
 fi
-pass "dwindle cycles to scrolling"
+pass "dwindle cycles to floating"
 
 # The saved file is what carries the mode from here: floating is not a tiled
-# layout, so Hyprland could never report it back.
+# layout, so Hyprland could never report it back. It still reports a tiled
+# layout underneath a floating workspace, so a toggle that trusted the
+# compositor here would cycle to floating again and never reach scrolling.
 toggle
-[[ $(saved_mode) == "floating" ]] || fail "scrolling cycles to floating" "saved: $(cat "$layout_file")"
-applied floating || fail "floating is applied immediately" "$(cat "$log_file")"
-pass "scrolling cycles to floating"
+[[ $(saved_mode) == "scrolling" ]] || fail "floating cycles to scrolling" "saved: $(cat "$layout_file")"
+applied scrolling || fail "scrolling is applied immediately" "$(cat "$log_file")"
+pass "floating cycles to scrolling"
 
-# Hyprland still reports a tiled layout underneath a floating workspace, so a
-# toggle that trusted the compositor here would cycle back to scrolling and skip
-# dwindle entirely. The apply matters as much as the file: without it the saved
-# mode says dwindle while the screen stays floating.
+# The apply matters as much as the file: without it the saved mode says dwindle
+# while the screen stays scrolling.
 toggle
-[[ ! -e $layout_file ]] || fail "floating cycles back to dwindle, the default, which the workspace follows again" "saved: $(cat "$layout_file")"
+[[ ! -e $layout_file ]] || fail "scrolling cycles back to dwindle, the default, which the workspace follows again" "saved: $(cat "$layout_file")"
 applied dwindle || fail "dwindle is applied immediately" "$(cat "$log_file")"
-pass "floating cycles back to dwindle"
+pass "scrolling cycles back to dwindle"
 
 # Super + Alt + L walks the same cycle the other way.
 toggle_back back
-[[ $(saved_mode) == "floating" ]] || fail "back from dwindle is floating" "saved: $(cat "$layout_file")"
+[[ $(saved_mode) == "scrolling" ]] || fail "back from dwindle is scrolling" "saved: $(cat "$layout_file")"
 toggle_back back
-[[ $(saved_mode) == "scrolling" ]] || fail "back from floating is scrolling" "saved: $(cat "$layout_file")"
+[[ $(saved_mode) == "floating" ]] || fail "back from scrolling is floating" "saved: $(cat "$layout_file")"
 toggle_back back
-[[ ! -e $layout_file ]] || fail "back from scrolling is dwindle, the default" "saved: $(cat "$layout_file")"
+[[ ! -e $layout_file ]] || fail "back from floating is dwindle, the default" "saved: $(cat "$layout_file")"
 if toggle_back sideways 2>/dev/null; then
   fail "an unknown direction is refused"
 fi
 [[ ! -e $layout_file ]] || fail "a refused direction changes nothing" "saved: $(cat "$layout_file")"
 pass "the layout cycles backwards too"
 
+# A named layout is gone to directly, as the dock's Layout menu asks, and one
+# the workspace already has applies nothing.
+toggle_back floating
+[[ $(saved_mode) == "floating" ]] || fail "a named layout is set directly" "saved: $(cat "$layout_file")"
+: >"$log_file"
+toggle_back floating
+if grep -q "eval o.workspace_mode" "$log_file"; then
+  fail "the layout a workspace already has is not applied again" "$(cat "$log_file")"
+fi
+toggle_back dwindle
+[[ ! -e $layout_file ]] || fail "a named layout that is the default is followed, not saved" "saved: $(cat "$layout_file")"
+pass "a named layout is set directly"
+
 # Cycling onto the default forgets the workspace's own layout, so it follows a
 # later change of the default too; any other layout is saved as its own.
 printf 'o.workspace_mode({ default = "floating" })\n' >"${layout_file%/*}/default.lua"
-printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$layout_file"
+printf 'o.workspace_mode({ workspace = "3", mode = "dwindle" })\n' >"$layout_file"
 : >"$log_file"
 toggle
 [[ ! -e $layout_file ]] || fail "cycling onto the default forgets the workspace's own layout" "saved: $(cat "$layout_file")"
 applied floating || fail "the default layout is still applied at once" "$(cat "$log_file")"
 toggle
-[[ $(saved_mode) == "dwindle" ]] || fail "cycling on from the default saves the next layout" "saved: $(cat "$layout_file" 2>&1)"
+[[ $(saved_mode) == "scrolling" ]] || fail "cycling on from the default saves the next layout" "saved: $(cat "$layout_file" 2>&1)"
 rm -f "${layout_file%/*}/default.lua"
 pass "a workspace cycled onto the default follows it again"
 
@@ -136,10 +149,10 @@ pass "a workspace cycled onto the default follows it again"
 : >"$log_file"
 printf 'hl.workspace_rule({ workspace = "3", layout = "scrolling" })\n' >"$layout_file"
 toggle HYPRCTL_TILED_LAYOUT=scrolling
-[[ $(saved_mode) == "floating" ]] ||
-  fail "a saved layout from before floating cycles on into floating" "saved: $(cat "$layout_file")"
-applied floating || fail "the mode after a legacy layout is applied" "$(cat "$log_file")"
-pass "a saved layout from before floating cycles on into floating"
+[[ ! -e $layout_file ]] ||
+  fail "a saved layout from before floating cycles on from the layout it named" "saved: $(cat "$layout_file")"
+applied dwindle || fail "the mode after a legacy layout is applied" "$(cat "$log_file")"
+pass "a saved layout from before floating cycles on from the layout it named"
 
 # A mode that did not apply must not be restored at the next login, and must not
 # be announced as though it had been.
@@ -164,7 +177,7 @@ printf 'not a directory\n' >"$blocked"
 : >"$log_file"
 : >"$notification_log"
 toggle XDG_STATE_HOME="$blocked" 2>/dev/null
-applied scrolling || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
+applied floating || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
 grep -q "could not be saved" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
 pass "a mode that applied but could not be saved says so"
@@ -194,8 +207,10 @@ pass "workspace layout toggle ignores broken hyprctl output"
 
 # A state home somewhere else has to work end to end: the shell writes there and
 # Hyprland loads from there. Saving to one place and restoring from another is a
-# mode that silently never comes back.
+# mode that silently never comes back. Two presses, past floating and on to
+# scrolling: a tiled layout the probe below reads back as a workspace rule.
 state_home="$tmpdir/state"
+toggle XDG_STATE_HOME="$state_home"
 toggle XDG_STATE_HOME="$state_home"
 [[ -f $state_home/omarchy/workspace-layouts/3.lua ]] ||
   fail "workspace layout toggle honours XDG_STATE_HOME"
@@ -225,6 +240,7 @@ hl = {
   get_active_workspace = function() return { id = 3 } end,
   get_config = function() end,
   config = function() end,
+  plugin = { load = function() end },
 }
 
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
@@ -251,7 +267,7 @@ local subscriptions = {}
 local queried = {}
 local all = {}
 local placed = {}
-local config = { ["input.follow_mouse"] = 1, ["general.resize_on_border"] = false, ["decoration.shadow.enabled"] = true }
+local config = { ["general.resize_on_border"] = false, ["decoration.shadow.enabled"] = true }
 
 local function window(address, options)
   options = options or {}
@@ -262,6 +278,8 @@ local function window(address, options)
     pinned = options.pinned or false,
     group = options.group,
     tags = {},
+    at = { x = 0, y = 0 },
+    size = { x = 1280, y = 720 },
     workspace = { id = options.workspace or 3 },
   }
 
@@ -494,7 +512,7 @@ toggle
 pass "layout changes replace a single notification"
 
 # The notification calls dwindle tiling, as the menu and the bar do.
-printf 'o.workspace_mode({ workspace = "3", mode = "floating" })\n' >"$layout_file"
+printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$layout_file"
 : >"$notification_log"
 toggle
 grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
