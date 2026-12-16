@@ -190,5 +190,5 @@ else
   # even after a theme switch (the inherited environment is captured at login).
   source omarchy-restart-gum
 
-  exec setsid uwsm-app -- xdg-terminal-exec --app-id="$APP_ID" --title=Omarchy -e bash -c "omarchy-launch-floating-terminal-with-presentation --render $(printf '%q' "$*")"
+  exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --app-id="$APP_ID" --title=Omarchy -e bash -c "omarchy-launch-floating-terminal-with-presentation --render $(printf '%q' "$*")"
 fi
