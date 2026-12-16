@@ -160,7 +160,8 @@ with patch.object(computer.Session, "_run", side_effect=[
   desktop.execute({"action": "windows"})
   assert not desktop.execute(press)[1] and runner.call_count == 1
   desktop.execute({"action": "controls", "window": "0x1"})
-  assert desktop.execute(press)[1] and runner.call_count == 3
+  message, acted = desktop.execute(press)
+  assert acted and runner.call_count == 3 and message.startswith("The press was sent. Control states below were read after the press.")
   assert not desktop.execute(press)[1] and runner.call_count == 3
   desktop.listings.cleanup()
   other_turn.listings.cleanup()
@@ -176,6 +177,18 @@ with patch.object(desktop_brain, "_open_stream", side_effect=[planning, stream({
      patch.object(computer.Session, "execute", return_value=("Pressed Ready", True)):
   assert "".join(desktop_brain.stream_reply("Use my screen to press Ready", [], on_filler=progress.append)) == "Ready."
   assert len(progress) == 1 and "working" in progress[0]
+
+for acted, cancelled, expected in ((True, False, "I sent the press to the app."), (False, False, ""), (True, True, "")):
+  pending = threading.Event()
+
+  def execute(*_):
+    if cancelled:
+      pending.set()
+    return "Ready is disabled.", acted
+
+  press_turn = stream({"tool_calls": [{"index": 0, "function": {"name": "use_computer", "arguments": '{"action":"press"}'}}]})
+  with patch.object(desktop_brain, "_open_stream", side_effect=[press_turn, stream()]), patch.object(computer.Session, "execute", execute):
+    assert "".join(desktop_brain.stream_reply("Use my screen to press Ready", [], cancel_check=pending.is_set)) == expected
 
 from omarchy_voice.language import voice_phrase
 

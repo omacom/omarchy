@@ -150,4 +150,6 @@ class Session:
       return "Choose an available computer action.", False
     self.controls.pop(window, None)
     ok, result = self._run(*words)
+    if ok and action == "press":
+      result = "The press was sent. Control states below were read after the press.\n" + result
     return result[:6000], ok
