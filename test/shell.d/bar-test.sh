@@ -311,6 +311,15 @@ for (const region of ['centerBegin', 'center', 'centerEnd'])
 assertDeepEqual(bar.navigationRegions('left'), ['left'], 'panel navigation in the left section stays in it')
 assertDeepEqual(bar.navigationRegions('right'), ['right'], 'panel navigation in the right section stays in it')
 
+assertEqual(bar.popoutAlign('left'), 'start', 'left-section panels align to the start edge')
+assertEqual(bar.popoutAlign('right'), 'end', 'right-section panels align to the end edge')
+assertEqual(bar.popoutAlign('tray', 'right'), 'end', 'tray-section panels follow a right-side tray to the end edge')
+assertEqual(bar.popoutAlign('tray', 'left'), 'start', 'tray-section panels follow a left-side tray to the start edge')
+for (const region of ['centerBegin', 'center', 'centerEnd']) {
+  assertEqual(bar.popoutAlign('tray', region), '', `tray-section panels in a ${region} tray keep icon anchoring`)
+  assertEqual(bar.popoutAlign(region), '', `${region} panels keep icon anchoring`)
+}
+
 // The first and last of several widgets in the centered box grow away from
 // its middle, as centerBegin's and centerEnd's do; one alone grows both ways.
 assertDeepEqual([0, 1, 2].map(index => bar.slotEdge(3, index, 'center', 'end', 'start')), ['end', 'center', 'start'], 'the outer widgets of several grow away from the middle')
@@ -738,3 +747,24 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
 fi
+
+require_quickshell "fallback bar widgets"
+(
+  setup_scratch_shell
+  mkdir -p "$SCRATCH_HOME/.config/omarchy"
+  printf '%s\n' '{"version":1,"dock":{"pinned":["omarchy-terminal"]}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
+  start_scratch_shell
+  wait_scratch_shell
+
+  geometry=""
+  for _ in {1..80}; do
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null ||
+    fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
+  pass "the fallback bar draws its clock when shell.json has no bar section"
+)

@@ -15,7 +15,10 @@ mkdir -p "$test_tmp/bin"
 cat >"$test_tmp/bin/ukify" <<'SH'
 #!/bin/bash
 for arg; do
-  case $arg in --output=*) out=${arg#--output=} ;; esac
+  case $arg in
+  --output=*) out=${arg#--output=} ;;
+  --cmdline=@*) { cat "${arg#--cmdline=@}"; echo; } >>"$UKIFY_LOG.cmdlines" ;;
+  esac
 done
 [[ " $* " != *" --linux="* ]] || echo "$*" >>"$UKIFY_LOG"
 printf 'uki\n' >"$out"
@@ -53,7 +56,7 @@ add_snapshot() {
 }
 
 new_machine() {
-  rm -rf "$test_tmp/store" "$test_tmp/top" "$test_tmp/esp" "$test_tmp/next" "$test_tmp/ukify.log"
+  rm -rf "$test_tmp/store" "$test_tmp/top" "$test_tmp/esp" "$test_tmp/next" "$test_tmp/ukify.log" "$test_tmp/ukify.log.cmdlines"
   mkdir -p "$test_tmp/store/current" "$test_tmp/esp"
   echo "${ns}89abcdef0123456789abcdef" >"$test_tmp/machine-id"
   : >"$test_tmp/store/state"
@@ -86,6 +89,20 @@ sync_boot
   fail "loader.conf points at a published image of an installed kernel" "$(cat "$test_tmp/esp/loader/loader.conf"; ls "$test_tmp/esp/EFI/Linux")"
 [[ ! -d $test_tmp/store/images/lts ]] || fail "the removed kernel's unpinned image goes"
 pass "a kernel that is no longer installed leaves the default and the store"
+
+# The live system comes with Tiny Omarchy: the same image and command line
+# with omarchy.tiny, never resuming a hibernated desktop, after the system and
+# before its snapshots.
+new_machine
+sed -i 's/^CMDLINE=.*/& resume=UUID=2 resume_offset=9/' "$test_tmp/store/images/live/manifest"
+add_snapshot "$test_tmp/top/@" 12 live
+sync_boot
+order=$(cut -f3 "$test_tmp/store/entries" | cut -c1-12 | tr '\n' '|')
+[[ $order == "Omarchy|Tiny Omarchy|Snapshot 12 |" ]] ||
+  fail "Tiny Omarchy follows the live system and comes before its snapshots" "$(cat "$test_tmp/store/entries")"
+grep -qx "root=UUID=1 rootflags=subvol=@ rw resume_offset=9 noresume omarchy.tiny" "$test_tmp/ukify.log.cmdlines" ||
+  fail "Tiny Omarchy boots the live command line with omarchy.tiny" "$(cat "$test_tmp/ukify.log.cmdlines")"
+pass "the live system comes with a Tiny Omarchy entry"
 
 new_machine
 sync_boot
@@ -287,6 +304,8 @@ mark_signed() { printf 'SIGNED-BY-OMARCHY-CA %s\n' "$1" >"$test_tmp/store/images
 
 new_sb_machine() {
   new_machine
+  printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-hw-aarch64"
+  chmod +x "$test_tmp/bin/omarchy-hw-aarch64"
   mkdir -p "$test_tmp/esp/EFI/systemd" "$test_tmp/esp/EFI/BOOT" "$test_tmp/esp/loader/entries" \
     "$test_tmp/top/@/etc" "$test_tmp/efivars"
   printf 'NAME="Omarchy"\n' >"$test_tmp/top/@/etc/os-release"
@@ -745,3 +764,223 @@ options root=UUID=1 rw foo--bar lockdown=integrity iommu.passthrough=0 intel_iom
 CONF
 run_sb_sync verify >/dev/null || fail "verify ignores -- embedded in a token and trailing --"
 pass "Secure Boot sync places switches before -- and verify enforces kernel-side switches"
+
+# aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on, and checks
+# systemd-bootaa64.efi.signed on snapshot restore-stage.
+new_sb_machine
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/omarchy-hw-aarch64"
+chmod +x "$test_tmp/bin/omarchy-hw-aarch64"
+rm -f "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi"
+printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI"
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+run_sb_sync sync >/dev/null
+sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
+for sw in "lockdown=integrity" "iommu.passthrough=0" "sysctl.kernel.kexec_load_disabled=1"; do
+  grep -q "$sw" "$sb_conf" || fail "aarch64 entry options include $sw" "$(cat "$sb_conf")"
+done
+! grep -q "intel_iommu=on" "$sb_conf" || fail "aarch64 entry omits intel_iommu=on" "$(cat "$sb_conf")"
+grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi" || fail "aarch64 signed loader installed"
+grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI" || fail "aarch64 signed fallback loader installed"
+[[ ! -e $test_tmp/esp/EFI/systemd/systemd-bootx64.efi ]] || fail "aarch64 sync does not write systemd-bootx64.efi"
+run_sb_sync verify >/dev/null || fail "aarch64 Secure Boot verify passes"
+add_image snap_aa64 linux-omarchy 7.1
+mark_signed snap_aa64
+add_snapshot "$test_tmp/top/@" 16 snap_aa64
+mkdir -p "$test_tmp/top/@/.snapshots/16/snapshot/usr/lib/modules/7.1" \
+  "$test_tmp/top/@/.snapshots/16/snapshot/usr/bin" \
+  "$test_tmp/top/@/.snapshots/16/snapshot/usr/lib/systemd/boot/efi"
+printf '#!/bin/bash\neffective_secure_boot() { :; }\n' >"$test_tmp/top/@/.snapshots/16/snapshot/usr/bin/omarchy-boot-sync"
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/top/@/.snapshots/16/snapshot/usr/bin/sbverify"
+chmod +x "$test_tmp/top/@/.snapshots/16/snapshot/usr/bin/sbverify"
+printf 'SIGNED-BY-OMARCHY-CA x64 only\n' >"$test_tmp/top/@/.snapshots/16/snapshot/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
+out=$(run_sb_sync restore-stage 16 2>&1 || true)
+[[ $out == *"lacks a trusted signed systemd-boot loader"* ]] ||
+  fail "aarch64 restore-stage requires systemd-bootaa64.efi.signed, not x64" "$out"
+rm -f "$test_tmp/bin/omarchy-hw-aarch64"
+pass "aarch64 Secure Boot publishes aa64 loaders, omits intel_iommu=on, and validates aa64 restore loader"
+
+# aarch64 vmlinuz.efi.signed beside raw vmlinuz: UKI mode keeps raw vmlinuz,
+# Secure Boot Type 1 verifies and publishes vmlinuz.efi.signed, and x86_64
+# ignores any stray vmlinuz.efi.signed.
+new_sb_machine
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/bin/omarchy-hw-aarch64"
+chmod +x "$test_tmp/bin/omarchy-hw-aarch64"
+rm -f "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/systemd/systemd-bootaa64.efi"
+printf 'systemd-boot stock\n' >"$test_tmp/esp/EFI/BOOT/BOOTAA64.EFI"
+mkdir -p "$test_tmp/top/@/etc/kernel"
+printf 'root=UUID=1 rw\n' >"$test_tmp/top/@/etc/kernel/cmdline"
+printf 'RAW-ARM64-IMAGE\n' >"$test_tmp/raw-vmlinuz"
+printf 'SIGNED-BY-OMARCHY-CA SYSTEMD-STUB-AA64\n' >"$test_tmp/signed-vmlinuz"
+printf 'initramfs-aa64\n' >"$test_tmp/initramfs-aa64.img"
+run_sb_sync import linux-omarchy 7.2 "$test_tmp/raw-vmlinuz" "$test_tmp/initramfs-aa64.img" "$test_tmp/signed-vmlinuz" >/dev/null
+aa_img=$(basename "$(readlink "$test_tmp/store/current/linux-omarchy")")
+cmp -s "$test_tmp/raw-vmlinuz" "$test_tmp/store/images/$aa_img/vmlinuz" || fail "import preserves raw vmlinuz for UKI mode"
+cmp -s "$test_tmp/signed-vmlinuz" "$test_tmp/store/images/$aa_img/vmlinuz.efi.signed" || fail "import stores vmlinuz.efi.signed beside vmlinuz"
+: >"$test_tmp/ukify.log"
+run_sb_sync sync >/dev/null
+grep -q -- "--linux=$test_tmp/store/images/$aa_img/vmlinuz " "$test_tmp/ukify.log" ||
+  fail "UKI mode builds from raw vmlinuz, not vmlinuz.efi.signed" "$(cat "$test_tmp/ukify.log")"
+run_sb_sync secure-check >/dev/null || fail "aarch64 secure-check validates vmlinuz.efi.signed"
+run_sb_sync secure-enable >/dev/null || fail "aarch64 secure-enable switches to Type 1 using vmlinuz.efi.signed"
+cmp -s "$test_tmp/signed-vmlinuz" "$test_tmp/esp/omarchy-$ns/$aa_img/vmlinuz" ||
+  fail "aarch64 Type 1 publishes vmlinuz.efi.signed to ESP as vmlinuz"
+run_sb_sync verify >/dev/null || fail "aarch64 verify compares ESP vmlinuz against stored vmlinuz.efi.signed"
+run_sb_sync prefer linux-omarchy >/dev/null || fail "aarch64 prefer validates vmlinuz.efi.signed under Secure Boot"
+add_image unsigned_aa64 linux-lts 6.12
+ln -s ../images/unsigned_aa64 "$test_tmp/store/current/linux-lts"
+install_kernel "$test_tmp/top/@" linux-lts 6.12
+! run_sb_sync prefer linux-lts >/dev/null 2>&1 ||
+  fail "aarch64 prefer still refuses an unsigned kernel without vmlinuz.efi.signed"
+rm -f "$test_tmp/store/current/linux-lts"
+rm -rf "$test_tmp/top/@/usr/lib/modules/6.12"
+run_sb_sync secure-disable >/dev/null || fail "aarch64 secure-disable cleanly returns to UKI mode"
+# x86_64 ignores vmlinuz.efi.signed and refuses unsigned vmlinuz.
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-hw-aarch64"
+chmod +x "$test_tmp/bin/omarchy-hw-aarch64"
+! run_sb_sync secure-check >/dev/null 2>&1 ||
+  fail "x86_64 ignores stray vmlinuz.efi.signed and fails closed on unsigned vmlinuz"
+rm -f "$test_tmp/bin/omarchy-hw-aarch64"
+pass "aarch64 stores vmlinuz.efi.signed beside raw vmlinuz for Type 1 while UKI keeps raw vmlinuz"
+
+# Tight ESP multi-kernel rebuilds: publish the preferred live image first,
+# move loader.conf to it, and reclaim superseded non-default UKIs so peak extra
+# space stays at one staging UKI instead of every kernel at once.
+cat >"$test_tmp/bin/ukify" <<'SH'
+#!/bin/bash
+for arg; do
+  case $arg in --output=*) out=${arg#--output=} ;; esac
+done
+[[ " $* " != *" --linux="* ]] || echo "$*" >>"$UKIFY_LOG"
+if [[ -n ${UKI_SIZE_BYTES:-} ]]; then
+  truncate -s "$UKI_SIZE_BYTES" "$out"
+else
+  printf 'uki\n' >"$out"
+fi
+SH
+cat >"$test_tmp/bin/df" <<'SH'
+#!/bin/bash
+target=${@: -1}
+if [[ -n ${ESP_CAP_BYTES:-} && $target == "$TEST_ESP" ]]; then
+  used=$(find "$TEST_ESP" -type f -exec stat -c %s {} + 2>/dev/null | awk '{ s += $1 } END { print s + 0 }')
+  avail=$((ESP_CAP_BYTES - used))
+  ((avail < 0)) && avail=0
+  printf 'Avail\n%s\n' "$avail"
+  exit 0
+fi
+exec /usr/bin/df "$@"
+SH
+chmod +x "$test_tmp/bin/ukify" "$test_tmp/bin/df"
+
+sync_tight_esp() {
+  env PATH="$test_tmp/bin:$PATH" UKIFY_LOG="$test_tmp/ukify.log" OMARCHY_BOOT_TEST=1 \
+    OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
+    OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
+    OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" OMARCHY_BOOT_EFIVARS="$test_tmp/efivars" \
+    TEST_ESP="$test_tmp/esp" UKI_SIZE_BYTES="$uki_bytes" ESP_CAP_BYTES="$esp_cap" \
+    "$@" bash "$ROOT/bin/omarchy-boot-sync" sync
+}
+
+uki_bytes=$((10 * 1024 * 1024))
+
+# Three 10 MB kernels on a 50 MB ESP (30 MB used, 20 MB free — room for one
+# 10 MB staging UKI + 8 MB headroom, not three new UKIs at once).
+new_machine
+mkdir -p "$test_tmp/efivars"
+add_image old_b linux-lts 6.12
+add_image old_c linux-zen 7.2-zen
+ln -s ../images/old_b "$test_tmp/store/current/linux-lts"
+ln -s ../images/old_c "$test_tmp/store/current/linux-zen"
+install_kernel "$test_tmp/top/@" linux-lts 6.12
+install_kernel "$test_tmp/top/@" linux-zen 7.2-zen
+esp_cap=$((100 * 1024 * 1024))
+sync_tight_esp >/dev/null || fail "initial three-kernel sync runs"
+
+add_image new_a linux-omarchy 7.3
+add_image new_b linux-lts 6.13
+add_image new_c linux-zen 7.3-zen
+ln -sfn ../images/new_a "$test_tmp/store/current/linux-omarchy"
+ln -sfn ../images/new_b "$test_tmp/store/current/linux-lts"
+ln -sfn ../images/new_c "$test_tmp/store/current/linux-zen"
+esp_cap=$((50 * 1024 * 1024))
+out=$(sync_tight_esp 2>&1) || fail "three-kernel rebuild fits when ESP has room for one staging UKI" "$out"
+[[ -s $test_tmp/esp/EFI/Linux/$(file_of new_a) && -s $test_tmp/esp/EFI/Linux/$(file_of new_b) && -s $test_tmp/esp/EFI/Linux/$(file_of new_c) ]] ||
+  fail "all three rebuilt UKIs are published" "$(ls -la "$test_tmp/esp/EFI/Linux")"
+[[ ! -e $test_tmp/esp/EFI/Linux/$(file_of live) && ! -e $test_tmp/esp/EFI/Linux/$(file_of old_b) && ! -e $test_tmp/esp/EFI/Linux/$(file_of old_c) ]] ||
+  fail "superseded UKIs are removed" "$(ls -la "$test_tmp/esp/EFI/Linux")"
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of new_a)" ]] ||
+  fail "loader.conf points to the new preferred live UKI" "$(cat "$test_tmp/esp/loader/loader.conf")"
+pass "multi-kernel rebuild succeeds on an ESP with room for one staging UKI"
+
+# Self-healing when orphaned UKIs from an interrupted sync already pushed free
+# space below one UKI + headroom: obsolete non-default UKIs are reclaimed first.
+truncate -s "$uki_bytes" "$test_tmp/esp/EFI/Linux/$(file_of orphan1)"
+truncate -s "$uki_bytes" "$test_tmp/esp/EFI/Linux/$(file_of orphan2)"
+add_image v2_a linux-omarchy 7.4
+add_image v2_b linux-lts 6.14
+add_image v2_c linux-zen 7.4
+ln -sfn ../images/v2_a "$test_tmp/store/current/linux-omarchy"
+ln -sfn ../images/v2_b "$test_tmp/store/current/linux-lts"
+ln -sfn ../images/v2_c "$test_tmp/store/current/linux-zen"
+esp_cap=$((60 * 1024 * 1024))
+out=$(sync_tight_esp 2>&1) || fail "sync recovers when orphaned UKIs leave less than one UKI free" "$out"
+[[ -s $test_tmp/esp/EFI/Linux/$(file_of v2_a) && -s $test_tmp/esp/EFI/Linux/$(file_of v2_b) && -s $test_tmp/esp/EFI/Linux/$(file_of v2_c) &&
+  ! -e $test_tmp/esp/EFI/Linux/$(file_of orphan1) && ! -e $test_tmp/esp/EFI/Linux/$(file_of orphan2) ]] ||
+  fail "orphaned UKIs are reclaimed and all new UKIs are published" "$(ls -la "$test_tmp/esp/EFI/Linux")"
+pass "sync reclaims orphaned UKIs when free space starts below one UKI"
+
+# Genuine ENOSPC: when reclaiming cannot free enough space, active default,
+# armed one-shot, and even obsolete UKIs are left untouched.
+new_machine
+mkdir -p "$test_tmp/efivars"
+esp_cap=$((100 * 1024 * 1024))
+sync_tight_esp >/dev/null || fail "initial single-kernel sync runs"
+truncate -s "$uki_bytes" "$test_tmp/esp/EFI/Linux/$(file_of shot)"
+truncate -s $((4 * 1024 * 1024)) "$test_tmp/esp/EFI/Linux/$(file_of small_stale)"
+python3 - "$test_tmp/efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" "$(file_of shot)" <<'PY'
+import sys
+open(sys.argv[1], "wb").write(b"\x07\x00\x00\x00" + (sys.argv[2] + "\x00").encode("utf-16-le"))
+PY
+add_image too_big linux-omarchy 7.3
+ln -sfn ../images/too_big "$test_tmp/store/current/linux-omarchy"
+esp_cap=$((35 * 1024 * 1024))
+out=$(sync_tight_esp 2>&1 || true)
+[[ $out == *"keeping the published images"* ]] || fail "genuine ENOSPC refuses and reports keeping published images" "$out"
+[[ -s $test_tmp/esp/EFI/Linux/$(file_of live) && -s $test_tmp/esp/EFI/Linux/$(file_of shot) && -s $test_tmp/esp/EFI/Linux/$(file_of small_stale) ]] ||
+  fail "genuine ENOSPC keeps active default, one-shot, and unreclaimable stale UKIs intact" "$(ls -la "$test_tmp/esp/EFI/Linux")"
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of live)" ]] ||
+  fail "genuine ENOSPC keeps loader.conf default unchanged" "$(cat "$test_tmp/esp/loader/loader.conf")"
+rm -f "$test_tmp/efivars/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+pass "genuine ENOSPC preserves active default, one-shot, and existing published UKIs"
+
+# Deferred default (factory reset / mode staging) keeps the active loader.conf
+# default UKI on disk instead of removing it before loader.conf moves.
+new_machine
+esp_cap=$((100 * 1024 * 1024))
+sync_tight_esp >/dev/null || fail "initial sync before deferred sync runs"
+add_image deferred_next linux-omarchy 7.3
+ln -sfn ../images/deferred_next "$test_tmp/store/current/linux-omarchy"
+sync_tight_esp env OMARCHY_BOOT_DEFER_DEFAULT=1 >/dev/null || fail "deferred sync runs"
+[[ -s $test_tmp/esp/EFI/Linux/$(file_of live) && -s $test_tmp/esp/EFI/Linux/$(file_of deferred_next) ]] ||
+  fail "deferred sync keeps the active loader.conf default UKI alongside the staged one" "$(ls -la "$test_tmp/esp/EFI/Linux")"
+[[ $(<"$test_tmp/esp/loader/loader.conf") == "default $(file_of live)" && $(<"$test_tmp/store/pending-default") == "$(file_of deferred_next)" ]] ||
+  fail "deferred sync leaves loader.conf alone and records pending-default" "$(cat "$test_tmp/esp/loader/loader.conf"; cat "$test_tmp/store/pending-default")"
+pass "deferred sync keeps the active loader.conf default UKI on disk"
+
+# An unfinished switch keeps its recorded recovery_snapshot published even when
+# MAX_SNAPSHOTS newer pinned snapshots exist; once active, MAX_SNAPSHOTS applies.
+new_machine
+printf 'phase=promoted\nrecovery_snapshot=1\n' >"$test_tmp/store/state"
+for n in 1 2 3 4 5 6 7; do
+  add_snapshot "$test_tmp/top/@" "$n" live
+done
+esp_cap=$((100 * 1024 * 1024))
+sync_tight_esp >/dev/null || fail "sync runs with recovery_snapshot older than MAX_SNAPSHOTS"
+grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
+  fail "recovery_snapshot stays published while phase is not active" "$(cat "$test_tmp/store/entries")"
+printf 'phase=active\nrecovery_snapshot=1\n' >"$test_tmp/store/state"
+sync_tight_esp >/dev/null || fail "sync runs once switch is active"
+! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
+  fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
+pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"

@@ -16,9 +16,11 @@ trap 'rm -rf "$test_tmp"' EXIT
 # (which sudoers reads as "any arguments"), widens a grant and fails here. A new
 # drop-in needs a row: the grant it carries is reviewed here or nowhere.
 declare -A expected=(
+  [omarchy-bluetooth]='%wheel ALL=(root) NOPASSWD: /usr/bin/systemctl start bluetooth.service, /usr/bin/systemctl stop bluetooth.service'
   [omarchy-chromium-claude]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-install-chromium-claude ""'
   [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns AliDNS, /usr/bin/omarchy-dns DHCP'
   [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -rs 'add | keys | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry" "$ROOT/default/i18n/regions.json")"
+  [omarchy-network-speedtest]='%wheel ALL=(root) NOPASSWD: /usr/bin/iw ^dev [A-Za-z0-9_][A-Za-z0-9_.-]* scan abort$'
   [omarchy-passwd-tries]='Defaults passwd_tries=10'
   [omarchy-sudo-no-lecture]='Defaults lecture=never'
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'
@@ -110,9 +112,29 @@ omarchy-tzupdate|refuse|/usr/bin/tzupdate|
 omarchy-chromium-claude|permit|/usr/bin/omarchy-install-chromium-claude|
 omarchy-chromium-claude|refuse|/usr/bin/omarchy-install-chromium-claude|--anything
 omarchy-chromium-claude|refuse|/usr/bin/omarchy-install-chromium-claude|/etc/shadow
+omarchy-bluetooth|permit|/usr/bin/systemctl|start bluetooth.service
+omarchy-bluetooth|permit|/usr/bin/systemctl|stop bluetooth.service
+omarchy-bluetooth|refuse|/usr/bin/systemctl|restart bluetooth.service
+omarchy-bluetooth|refuse|/usr/bin/systemctl|enable bluetooth.service
+omarchy-bluetooth|refuse|/usr/bin/systemctl|start sshd.service
+omarchy-bluetooth|refuse|/usr/bin/systemctl|stop bluetooth.service sshd.service
+omarchy-network-speedtest|permit|/usr/bin/iw|dev wlan0 scan abort
+omarchy-network-speedtest|permit|/usr/bin/iw|dev wlP4p1s0 scan abort
+omarchy-network-speedtest|permit|/usr/bin/iw|dev wlp0s20f3 scan abort
+omarchy-network-speedtest|permit|/usr/bin/iw|dev wifi_0.1-a scan abort
+omarchy-network-speedtest|refuse|/usr/bin/iw|dev wlan0 scan
+omarchy-network-speedtest|refuse|/usr/bin/iw|dev wlan0 scan trigger
+omarchy-network-speedtest|refuse|/usr/bin/iw|dev wlan0 scan abort extra
+omarchy-network-speedtest|refuse|/usr/bin/iw|dev -wlan0 scan abort
+omarchy-network-speedtest|refuse|/usr/bin/iw|dev .wlan0 scan abort
+omarchy-network-speedtest|refuse|/usr/bin/iw|dev ../wlan0 scan abort
+omarchy-network-speedtest|refuse|/usr/bin/iw|dev wlan0 set power_save off
+omarchy-network-speedtest|refuse|/usr/bin/iw|reg set US
+omarchy-network-speedtest|refuse|/usr/bin/iw|
 ROWS
 pass "the timezone rule admits zone names and refuses everything else"
 pass "the Claude extension rule admits the helper with no arguments and nothing else"
+pass "the speed test rule admits only scan abort on valid interface names"
 
 # --- Root halves resolve helpers from a trusted PATH ---
 
