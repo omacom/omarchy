@@ -123,8 +123,8 @@
   }
 
   const number = el => {
-    if (!el.__omarchyN) {
-      el.__omarchyN = ++state.top
+    if (!el.__omarchyN) el.__omarchyN = ++state.top
+    if (!state.elements.has(el.__omarchyN)) {
       state.elements.set(el.__omarchyN, new WeakRef(el))
     }
     return el.__omarchyN
