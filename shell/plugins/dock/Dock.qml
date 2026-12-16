@@ -455,6 +455,16 @@ Item {
     function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
     // Opens the grid with a search already typed in.
     function searchApps(query: string): void { root.openApps(query) }
+    function settings(): void {
+      var monitor = Hyprland.focusedMonitor
+      var windows = docks.instances
+      for (var i = 0; i < windows.length; i++) {
+        if (!monitor || (windows[i].monitor && windows[i].monitor.name === monitor.name)) {
+          windows[i].toggleSettingsMenu()
+          return
+        }
+      }
+    }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and

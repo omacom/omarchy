@@ -335,6 +335,15 @@ PanelWindow {
     window.menuSlot = slot
   }
 
+  function toggleSettingsMenu() {
+    if (window.settingsMenu) {
+      window.closeMenu()
+    } else {
+      window.revealed = true
+      window.openSettingsMenu(appsButton)
+    }
+  }
+
   // The layout picked here goes to the workspace the dock is on and becomes
   // the default every workspace uses, as under Appearance > Workspace Layout.
   // Other workspaces with windows on them keep the layout they have. The
@@ -689,7 +698,7 @@ PanelWindow {
       anchors.centerIn: parent
       columns: window.vertical ? 1 : appRepeater.count + 1
 
-      AppsSlot {}
+      AppsSlot { id: appsButton }
 
       Repeater {
         id: appRepeater
