@@ -338,6 +338,12 @@ local function claim_opened(window)
   end
 end
 
+local function tag_transition_windows(windows, prefix)
+  for _, target in ipairs(windows) do
+    hl.dispatch(hl.dsp.window.tag({ tag = prefix .. "omarchy-transition-no-anim", window = target }))
+  end
+end
+
 -- A maximized window has a floating workspace to itself until another one
 -- opens there, which brings it back to its own size so the two can share it.
 local function unmaximize_others(window)
@@ -346,10 +352,23 @@ local function unmaximize_others(window)
     return
   end
 
-  for _, other in ipairs(hl.get_workspace_windows(tostring(id))) do
+  local windows = hl.get_workspace_windows(tostring(id))
+  local unmaximized = false
+
+  for _, other in ipairs(windows) do
     if other.address ~= window.address and (other.fullscreen or 0) == 1 then
+      if not unmaximized then
+        tag_transition_windows(windows, "+")
+        unmaximized = true
+      end
       hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", window = other }))
     end
+  end
+
+  if unmaximized then
+    hl.timer(function()
+      tag_transition_windows(windows, "-")
+    end, { type = "oneshot", timeout = 50 })
   end
 end
 
@@ -528,7 +547,7 @@ local function titlebars()
         bar_button_padding = 8,
         button_rounding = 0,
         icon_on_hover = false,
-        on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'",
+        on_double_click = "omarchy-hyprland-window-maximize %WINDOW%",
       },
     },
   })
@@ -554,7 +573,7 @@ local function titlebars()
     { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
-    { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    { icon = "□", shape = "maximize", action = "omarchy-hyprland-window-maximize %WINDOW%" },
     -- Minimized windows wait in the dock, which brings them back.
     { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },
   }) do

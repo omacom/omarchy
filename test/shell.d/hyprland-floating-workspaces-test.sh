@@ -295,8 +295,14 @@ hl = {
       if action.relative == false then
         target[action.geometry] = { x = action.x, y = action.y }
       end
+    elseif action.kind == "prop" then
+      target.props = target.props or {}
+      target.props[action.prop] = action.value
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
+        if action.action == "unset" then
+          target.unmaximized_with_transition_tag = has_tag(target, "omarchy-transition-no-anim")
+        end
         target.fullscreen = action.action == "unset" and 0 or 1
       end
     elseif action.tag then
@@ -325,6 +331,7 @@ hl = {
       center = function(spec) spec.kind = "place" return spec end,
       move = function(spec) spec.kind = "place" spec.geometry = "at" return spec end,
       fullscreen = function(spec) spec.kind = "fullscreen" return spec end,
+      set_prop = function(spec) spec.kind = "prop" return spec end,
     },
   },
   on = function(event, callback)
@@ -554,8 +561,13 @@ require("default.hypr.workspace-layouts")
 local maximized = window("0x1", 1, { floating = true, fullscreen = 1 })
 local tiled_max = window("0x2", 2, { fullscreen = 1 })
 local opening = window("0x3", 1, { floating = true })
+maximized.props = { no_anim = "0" }
+opening.props = { no_anim = "1" }
 state().subscriptions["window.open"][1](opening)
 assert(maximized.fullscreen == 0, "a maximized window stayed maximized when another opened on its floating workspace")
+assert(maximized.unmaximized_with_transition_tag, "unmaximizing for a new window did not apply the animation tag")
+assert(not has_tag(maximized, "omarchy-transition-no-anim") and not has_tag(opening, "omarchy-transition-no-anim"), "the transition tag stayed set after unmaximizing")
+assert(maximized.props.no_anim == "0" and opening.props.no_anim == "1", "unmaximizing changed a runtime animation preference")
 local next_door = window("0x4", 2)
 state().subscriptions["window.open"][1](next_door)
 assert(tiled_max.fullscreen == 1, "a maximized window on a tiled workspace was unmaximized")
@@ -770,6 +782,53 @@ run omarchy-hyprland-window-tile 0xabc
 [[ $(grep -c "omarchy-notification-send" "$fake/commands.log") == 2 ]] ||
   fail "the tile button's hint shows once, after one that was dropped" "$(cat "$fake/commands.log")"
 pass "the tile button tiles its window and explains the way back once"
+
+# Toggling maximize suppresses animations across the target workspace only, then
+# removes the transition tag so later animations follow the windows' rules.
+reset_logs
+cat >"$fake/clients.json" <<'EOF'
+[
+  { "address": "0xabc", "workspace": { "id": 2 } },
+  { "address": "0xdef", "workspace": { "id": 2 } },
+  { "address": "0x999", "workspace": { "id": 4 } }
+]
+EOF
+printf '{ "address": "0xdef", "workspace": { "id": 2 } }\n' >"$fake/activewindow.json"
+run omarchy-hyprland-window-maximize 0xabc
+[[ $(wc -l <"$fake/hyprctl.log") == 2 ]] ||
+  fail "maximize runs one batch for the toggle and one to remove the transition tag" "$(cat "$fake/hyprctl.log")"
+first_batch=$(sed -n '1p' "$fake/hyprctl.log")
+second_batch=$(sed -n '2p' "$fake/hyprctl.log")
+maximize_dispatch='hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0xabc" })'
+before_maximize=${first_batch%%"$maximize_dispatch"*}
+[[ $before_maximize != "$first_batch" &&
+  $before_maximize == *'tag = "+omarchy-transition-no-anim", window = "address:0xabc"'* &&
+  $before_maximize == *'tag = "+omarchy-transition-no-anim", window = "address:0xdef"'* &&
+  $first_batch != *'address:0x999'* ]] ||
+  fail "maximize suppresses animation on the target workspace before toggling" "$first_batch"
+[[ $second_batch == *'tag = "-omarchy-transition-no-anim", window = "address:0xabc"'* &&
+  $second_batch == *'tag = "-omarchy-transition-no-anim", window = "address:0xdef"'* &&
+  $second_batch != *'address:0x999'* ]] ||
+  fail "maximize removes the transition tag after toggling" "$second_batch"
+reset_logs
+run omarchy-hyprland-window-maximize
+grep -qF 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:0xdef" })' "$fake/hyprctl.log" ||
+  fail "maximize targets the active window when given no address" "$(cat "$fake/hyprctl.log")"
+reset_logs
+cat >"$fake/clients.json" <<'EOF'
+[
+  { "address": "0xabc", "workspace": { "address": "special:scratchpad" } },
+  { "address": "0xdef", "workspace": { "address": "special:scratchpad" } },
+  { "address": "0x999", "workspace": { "address": "special:qconsole" } }
+]
+EOF
+run omarchy-hyprland-window-maximize 0xabc
+first_batch=$(sed -n '1p' "$fake/hyprctl.log")
+[[ $first_batch == *'tag = "+omarchy-transition-no-anim", window = "address:0xdef"'*"$maximize_dispatch"* &&
+  $first_batch != *'address:0x999'* ]] ||
+  fail "maximize works in a named special workspace" "$first_batch"
+printf '[]\n' >"$fake/clients.json"
+pass "maximize suppresses workspace fade flashes and restores animation overrides"
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 
 # A theme whose raised surface is its background would hide the titlebar again,
