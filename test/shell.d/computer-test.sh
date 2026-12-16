@@ -32,7 +32,17 @@ omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer
+from omarchy_computer.commitment import Confirmation, consequence
 from omarchy_computer.errors import ComputerError, NotFound, Usage
+
+for label in ("Delete", "Delete this item permanently", "Send this message", "Purge archive", "Place order"):
+  try:
+    Confirmation().check(label)
+    raise AssertionError(f"{label!r} needs a fresh desktop confirmation")
+  except ComputerError as error:
+    assert error.details.get("confirmation_required"), error.details
+for label in ("Purchase history", "Send a receipt", "Search", "Learn how to permanently delete your account"):
+  assert consequence(label) is None, label
 
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")

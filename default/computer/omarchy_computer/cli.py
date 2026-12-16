@@ -6,6 +6,7 @@ Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one th
 
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -75,6 +76,7 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--role", help="only controls with this role, such as \"push button\"")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
   elif verb == "read":
     p.add_argument("--window", help=window_help)
     p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
@@ -102,6 +104,7 @@ def _parser(verb: str) -> Parser:
   elif verb == "key":
     p.add_argument("combos", nargs="+", help="combos such as ctrl+l, shift+Tab, Return, F5")
     p.add_argument("--window", help=window_help)
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm a focused button or form submission")
   elif verb == "launch":
     p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
   elif verb in ("show", "hide"):
@@ -130,6 +133,7 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
+  a.host_bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
   wanted, inside = getattr(a, "foreground", False), False
   # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
   if verb in IN_FOREGROUND and not wanted:
@@ -191,7 +195,9 @@ def _act(verb: str, a):
       return a11y.read(a.window, a.limit)
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
-    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
+    from .commitment import Confirmation
+    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter,
+                      Confirmation(a.confirm, a.host_bus))
   if verb in ("click", "click-at", "move", "scroll", "drag"):
     if verb == "scroll" and (a.x is None) != (a.y is None):
       raise Usage("Give both x and y, or neither")
@@ -264,6 +270,24 @@ def _act(verb: str, a):
     return {**send([], text), "_acted_on": acted_on}
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
+  activations = {"Return", "KP_Enter", "space", "KP_Space"}
+  if any(key in activations for _, key in parsed):
+    from .commitment import Confirmation
+    confirmation = Confirmation(a.confirm, a.host_bus)
+    hidden = window is not None and window["workspace"] == hypr.AGENT_WORKSPACE
+    if window is not None and not hidden:
+      hypr.focus(window)
+      window = None
+    def current():
+      return hypr.find(window["address"]) if hidden else next((w for w in hypr.windows() if w["focused"]), None)
+
+    for combo, (_, key), types in zip(combos, parsed, typing):
+      if types:
+        no_secret(current())
+      if key in activations:
+        a11y.confirm_activation(current(), key in ("Return", "KP_Enter"), confirmation, current)
+      send([combo], None)
+    return {"keys": combos, "_acted_on": acted_on}
   if not any(typing):
     return {**send(combos, None), "_acted_on": acted_on}
   if hypr.DESKTOP:

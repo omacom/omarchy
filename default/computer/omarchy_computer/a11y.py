@@ -8,6 +8,7 @@ import shlex
 import time
 
 from . import capture, hypr, keyboard, pointer
+from .commitment import Confirmation, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
 
@@ -355,7 +356,7 @@ def _combo_options(node, strict: bool = False):
     level = below
 
 
-def _choose(target: Target, node, element: dict, text: str) -> dict:
+def _choose(target: Target, node, element: dict, text: str, confirmation: Confirmation | None = None) -> dict:
   if not (wanted := text.strip().casefold()):
     raise Usage("Give the name of an option to choose")
   at = atspi()
@@ -384,6 +385,16 @@ def _choose(target: Target, node, element: dict, text: str) -> dict:
   result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
   if states.contains(at.StateType.SELECTED):
     return result
+  if (confirmation or Confirmation()).check(name):
+    current = next((w for w in hypr.windows() if w["address"] == target.window["address"] and
+                    w["pid"] == target.window["pid"]), None)
+    if current is None:
+      raise ComputerError("The window closed during confirmation")
+    hypr.may_act(current)
+    available = _safe(_fresh(option).get_state_set)
+    if (available is None or not (available.contains(at.StateType.ENABLED) or available.contains(at.StateType.SENSITIVE))
+        or _label(option) != name or _safe(lambda: parent.get_child_at_index(index)) != option):
+      raise ComputerError("The option changed during confirmation. List its options again")
   actions = []
   if "Selection" in _interfaces(parent):
     actions.append(lambda: at.Selection.select_child(parent, index))
@@ -666,6 +677,47 @@ def focused_secret(window: dict) -> str | None:
   return None
 
 
+def activation_target(window: dict, enter: bool):
+  """The focused control or a consequential button in its form or dialog."""
+  if not window.get("pid"):
+    return None
+  try:
+    target = Target(window)
+  except ComputerError:
+    return None
+  Atspi = atspi()
+  nodes = target.walk()
+  parents = {}
+  for path, node, role in nodes:
+    parents[path] = role
+    state = _safe(node.get_state_set)
+    if not path or state is None or not state.contains(Atspi.StateType.FOCUSED):
+      continue
+    name = _label(node) if not _secret(node, role) else role
+    focused = (window["address"], window["pid"], path, role, name)
+    if not enter or not state.contains(Atspi.StateType.EDITABLE):
+      return focused
+    ancestor = next((path[:depth] for depth in range(len(path) - 1, -1, -1)
+                     if parents.get(path[:depth]) in ("form", "dialog", "alert")), None)
+    if ancestor is None:
+      return focused
+    for action_path, action, action_role in target.walk():
+      if action_path[:len(ancestor)] == ancestor and action_role in ("button", "push button"):
+        label = _label(action)
+        if consequence(label):
+          return (*focused[:-1], action_path, action_role, label)
+    return focused
+  return None
+
+
+def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmation, current):
+  target = activation_target(window, enter) if window is not None else None
+  if confirmation.check(target[-1] if target else ("Press Enter" if enter else "Press Space")):
+    latest = current()
+    if latest is None or activation_target(latest, enter) != target:
+      raise ComputerError("The focused control changed during confirmation")
+
+
 def focus_for_keys(window: dict, typing: bool = False) -> None:
   """Ensure a hidden Qt window on the agent's workspace has an active-focus control before keys go to it.
   Qt Quick leaves activeFocusItem empty while the window has not been activated, so keys sent via Hyprland
@@ -814,21 +866,37 @@ def _from_name(name: str, window: str | None, role: str | None):
                  f'Run `{_controls_command(target.window["address"], role=role)}` to find its current label.', absent=True)
 
 
-def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
-          enter: bool = False) -> dict:
+def _press_target(control: str, window: str | None, role: str | None):
   digits = control.isascii() and control.isdigit()
   if digits and window is None and role is None:
-    target, node, node_role = _from_ref(int(control))
-  elif digits and role is None:
-    target, node, node_role = _from_digits(control, window)
-  else:
-    target, node, node_role = _from_name(control, window, role)
+    return _from_ref(int(control))
+  if digits and role is None:
+    return _from_digits(control, window)
+  return _from_name(control, window, role)
+
+
+def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
+          enter: bool = False, confirmation: Confirmation | None = None) -> dict:
+  target, node, node_role = _press_target(control, window, role)
   hypr.may_act(target.window)
   Atspi = atspi()
   before = _describe(target, node, node_role)
   interfaces = _interfaces(node)
   if "disabled" in before.get("states", []):
     raise ComputerError(f'"{before["name"]}" is disabled')
+
+  confirmation = confirmation or Confirmation()
+  if (text is None or confirmation.requested and not enter and node_role != "combo box") and confirmation.check(before["name"]):
+    current, fresh, fresh_role = _press_target(control, window, role)
+    hypr.may_act(current.window)
+    if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
+        or _label(fresh) != before["name"]):
+      raise ComputerError("The target changed during confirmation. List the controls again")
+    target, node = current, _fresh(fresh)
+    before = _describe(target, node, node_role)
+    if "disabled" in before.get("states", []):
+      raise ComputerError(f'"{before["name"]}" is disabled')
+    interfaces = _interfaces(node)
 
   if text is not None:
     if _secret(node, node_role):
@@ -837,7 +905,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       if node_role == "combo box":
         if enter:
           raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
-        return _choose(target, node, before, text)
+        return _choose(target, node, before, text, confirmation)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
@@ -869,6 +937,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         if states is None or not states.contains(Atspi.StateType.FOCUSED):
           raise _FocusMoved()
       try:
+        confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
         keyboard.send_to(target.window, ["Return"], ready=still_focused)
       except _FocusMoved:
         return {"filled": filled, "via": via, "_acted_on": target.window,
@@ -882,7 +951,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       hypr.focus(target.window)
       if "focused" not in filled.get("states", []):
         _safe(lambda: Atspi.Component.grab_focus(node))
-      # Checked again once the keyboard is ready, so an autocomplete that took focus meanwhile stops it.
+      _await_focus(node, before["name"])
+      confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
       keyboard.send(["Return"], None, target.window, ready=lambda: _await_focus(node, before["name"]))
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}

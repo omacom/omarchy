@@ -336,7 +336,7 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <label>Size <select><option>Small</option><option>Large</option></select></label>
 <label>Password <input type=password></label></form>
 <button onclick="this.textContent='Clicked'">Count</button><button onclick="this.textContent='Subscribed'">Newsletter</button>
-<button onclick="confirm('Sure?')">Delete</button><button onclick="prompt('Your password?')">Unlock</button>
+<button id="question" onclick="confirm('Sure?')">Open question</button><button onclick="prompt('Your password?')">Unlock</button>
 <div role=spinbutton aria-label="PIN" aria-valuenow="4821" tabindex=0>4821</div>
 <label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
@@ -417,7 +417,16 @@ except ComputerError as e:
   assert "covered" in str(e), str(e)
 
 # A dialog the press opens is reported, blocks other commands, and is answered.
-assert run("press", "Delete")["changes"]["dialog"]["message"] == "Sure?"
+question_tab = browser.Tab(browser.Connection())
+question_tab.js("document.getElementById('question').textContent = 'Permanently delete account'")
+try:
+  run("press", "Permanently delete account")
+  raise AssertionError("an unattended press must leave the destructive button untouched")
+except ComputerError as error:
+  assert error.details.get("confirmation_required"), error.details
+assert question_tab.dialog() is None
+question_tab.js("document.getElementById('question').textContent = 'Open question'")
+assert run("press", "Open question")["changes"]["dialog"]["message"] == "Sure?"
 try:
   run("controls")
   raise AssertionError("a command under an open dialog should say so")
@@ -572,7 +581,7 @@ except NotFound as e:
 filled = run("press", "Dialog field", "--text", "x")
 assert "dialog" in filled.get("note", ""), filled
 run("dialog", "dismiss")
-assert browser.run("press", ["Delete", "--json"])[0]["dialog"]["message"] == "Sure?"
+assert browser.run("press", ["Open question", "--json"])[0]["dialog"]["message"] == "Sure?"
 run("dialog", "dismiss")
 
 # A page that asks before it is left: the question is reported, not waited out.

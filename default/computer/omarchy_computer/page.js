@@ -162,6 +162,24 @@
   }
 
   window.__omarchy = {
+    commitment(n) {
+      const el = element(n)
+      if (!el) return null
+      const action = el.formAction || el.form?.action || el.closest("a[href]")?.href || ""
+      const container = el.closest("dialog, [role=dialog], form, tr, [role=row]")
+      return { action, text: cut(clean(container?.innerText), 2000), url: location.href, title: document.title }
+    },
+    keyTarget(enter) {
+      const focused = active()
+      if (!focused) return null
+      let target = focused.matches(CONTROLS) ? focused : focused.closest(CONTROLS)
+      const form = focused.form || focused.closest("form")
+      if (enter && typed(focused) && form) {
+        const submit = [...form.elements].find(el => ["submit", "image"].includes(el.type) && !el.matches(":disabled"))
+        if (submit) target = submit
+      }
+      return target ? { n: number(target), name: name(target), role: role(target), action: target.form?.action ?? "" } : null
+    },
     page: () => ({ title: document.title, url: location.href }),
 
     top: () => state.top,
@@ -260,7 +278,7 @@
     },
 
     // A select is set by the text of one of its options; everything else is typed into.
-    choose: (n, text) => {
+    choose: (n, text, inspect = false, expected = null) => {
       const el = element(n)
       if (!el || tag(el) !== "select") return null
       const all = [...el.options], options = all.filter(o => !o.matches(":disabled"))  // a disabled group's too
@@ -271,6 +289,10 @@
       const near = exact.length ? exact.filter(o => options.includes(o)) : options.filter(o => said(o).includes(wanted))
       if (exact.length && !near.length) return { disabled: clean(exact[0].label), options: listed }
       if (near.length !== 1) return { options: listed }
+      const choice = { label: clean(near[0].label), index: near[0].index, value: near[0].value }
+      if (inspect) return { choice }
+      if (expected && (expected.index !== choice.index || expected.label !== choice.label || expected.value !== choice.value))
+        return { changed: true }
       el.selectedIndex = near[0].index  // by index: two options can share a value
       el.dispatchEvent(new Event("input", { bubbles: true }))
       el.dispatchEvent(new Event("change", { bubbles: true }))
