@@ -327,21 +327,91 @@ def _chosen(node) -> str:
   the box after its choice already, and Chromium's text is only a placeholder for the popup inside it."""
   if "Text" in _interfaces(node) and (shown := _text(node).replace("\ufffc", "").strip()):
     return shown
-  selected, level, seen = atspi().StateType.SELECTED, [node], 0
+  selected = atspi().StateType.SELECTED
+  for _, _, option in _combo_options(node):
+    states = _safe(option.get_state_set)
+    if states is not None and states.contains(selected) and (name := _label(option)):
+      return name
+  return ""
+
+
+def _combo_options(node, strict: bool = False):
+  level, seen = [node], 0
   for _ in range(3):  # the box, its popup or list, the options
     below = []
     for parent in level:
-      for i in range(min(_safe(parent.get_child_count, 0) or 0, 500, 1500 - seen)):
+      count = _safe(parent.get_child_count, 0) or 0
+      limit = min(count, 500, 1500 - seen)
+      if strict and count > limit:
+        raise NotFound("The combo box has too many options to identify one by name")
+      for i in range(limit):
         child, seen = _safe(lambda: parent.get_child_at_index(i)), seen + 1
         if child is None:
           continue
-        states = _safe(child.get_state_set)
-        if ((_safe(child.get_role_name) or "") in OPTIONS and states is not None and states.contains(selected)
-            and (name := _label(child))):
-          return name
-        below.append(child)
+        if _safe(child.get_role_name) in OPTIONS:
+          yield parent, i, child
+        else:
+          below.append(child)
     level = below
-  return ""
+
+
+def _choose(target: Target, node, element: dict, text: str) -> dict:
+  if not (wanted := text.strip().casefold()):
+    raise Usage("Give the name of an option to choose")
+  at = atspi()
+  options = [(parent, index, child, _label(child)) for parent, index, child in _combo_options(node, strict=True)]
+  if not options:
+    raise NotFound(f'Open "{element["name"]}" first to see the options this app provides')
+  exact = [entry for entry in options if entry[3].casefold() == wanted]
+  similar = exact or [entry for entry in options if wanted in entry[3].casefold()]
+  matches = []
+  unavailable = False
+  for entry in similar:
+    states = _safe(entry[2].get_state_set)
+    if states is None:
+      unavailable = True
+    elif states.contains(at.StateType.ENABLED) or states.contains(at.StateType.SENSITIVE):
+      matches.append((entry, states))
+  if unavailable:
+    raise ComputerError(f'Could not read the option state in "{element["name"]}": open the combo box and list its controls')
+  if exact and not matches:
+    raise ComputerError(f'Option "{exact[0][3]}" in "{element["name"]}" is disabled')
+  if len(matches) != 1:
+    raise NotFound(f'"{element["name"]}" has no one enabled option "{text}": use its full name or open the combo box',
+                   candidates=[{"name": entry[3], "role": "option"}
+                               for entry in ([match[0] for match in matches] or options)[:20] if entry[3]])
+  (parent, index, option, name), states = matches[0]
+  result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
+  if states.contains(at.StateType.SELECTED):
+    return result
+  actions = []
+  if "Selection" in _interfaces(parent):
+    actions.append(lambda: at.Selection.select_child(parent, index))
+  names = _action_names(option) if "Action" in _interfaces(option) else []
+  if "select" in names:
+    actions.append(lambda: at.Action.do_action(option, names.index("select")))
+  if not actions:
+    raise ComputerError(f'"{element["name"]}" does not let accessibility select "{name}": open the combo box and press its option')
+  for action in actions:
+    accepted = _safe(action, False)
+    if _wait_selected(node, option, name, 0.5 if accepted else 0.15):
+      return result
+    if accepted:
+      break  # the app accepted the choice, so don't send it again
+  raise ComputerError(f'"{element["name"]}" did not report "{name}" selected')
+
+
+def _wait_selected(node, option, name: str, seconds: float) -> bool:
+  selected = atspi().StateType.SELECTED
+  deadline = time.monotonic() + seconds
+  while True:
+    states = _safe(_fresh(option).get_state_set)
+    chosen = _chosen(_fresh(node))
+    if chosen == name or (states is not None and states.contains(selected)):
+      return True
+    if time.monotonic() >= deadline:
+      return False
+    time.sleep(0.02)
 
 
 def _is_control(node, role: str) -> bool:
@@ -741,6 +811,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if _secret(node, node_role):
       raise ComputerError("Refusing to fill a password or other secret: ask the person to type it themselves")
     if "EditableText" not in interfaces and "editable" not in before.get("states", []):
+      if node_role == "combo box":
+        if enter:
+          raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
+        return _choose(target, node, before, text)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
