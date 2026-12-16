@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -55,8 +54,9 @@ Item {
     return OsdModel.iconFor(name, percent)
   }
 
-  function show(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration) {
-    var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration)
+  function show(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, audioSink) {
+    var port = audioSink ? PulseAudio.ports[audioSink] : PulseAudio.defaultPort
+    var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, Commons.I18n.formatNumber, port)
     // Update before opening so a fresh OSD starts at its new value; only
     // subsequent updates while it remains open animate the progress bar.
     iconKey = next.iconKey
@@ -74,7 +74,7 @@ Item {
   function open(payloadJson) {
     try {
       var p = JSON.parse(payloadJson || "{}")
-      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration))
+      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
     } catch (e) {}
   }
 
@@ -97,7 +97,7 @@ Item {
   TextMetrics {
     id: valueMetrics
     font: messageMetrics.font
-    text: "100%"
+    text: Commons.I18n.formatNumber(100) + "%"
   }
 
   TextMetrics {
@@ -173,6 +173,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           color: Util.alpha(Commons.Color.popups.text, 0.45)
           Rectangle {
+            // Anchored so a right-to-left layout fills from the right.
+            anchors.left: parent.left
             height: parent.height
             width: parent.width * (root.hasProgress ? root.value / root.maxValue : 0)
             color: Commons.Color.accent

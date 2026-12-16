@@ -1,0 +1,100 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Show Tiny's background in the current theme's colors
+# omarchy:hidden=true
+
+# Tiny's background (omarchy-tiny-background) fills every output with its
+# image's top-left color and centers the image on it. This draws tiny.pam's
+# logo and TINY onto the theme's background, the logo in the shutdown icon's
+# five accent bands and TINY in the foreground, and starts a background on that
+# in place of the one showing. Tiny runs it at login and omarchy-theme-set on
+# every switch; outside Tiny it does nothing.
+
+import fcntl
+import os
+import signal
+import subprocess
+import sys
+import time
+
+
+# tiny.pam's gray is coverage over the background. Its logo is the Omarchy
+# logo's 15-row grid, so the first run of lit rows is split into 15 and each row
+# takes that grid row's color; the rows below (TINY) take the foreground.
+def render(mask_path: str, accent: str, background: str, foreground: str) -> bytes:
+  with open(mask_path, "rb") as fh:
+    header, _, mask = fh.read().partition(b"ENDHDR\n")
+  fields = dict(line.split(None, 1) for line in header.decode().splitlines()[1:] if " " in line)
+  width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
+  if fields.get("DEPTH") != "1" or fields.get("MAXVAL") != "255" or len(mask) < width * height:
+    raise ValueError(f"{mask_path} is not an 8-bit grayscale PAM")
+
+  lit = [any(mask[y * width:(y + 1) * width]) for y in range(height)]
+  top = lit.index(True)
+  bottom = lit.index(False, top) if False in lit[top:] else height
+  row_colors = subprocess.run(
+      ["omarchy-theme-logo-colors", accent], capture_output=True, text=True, check=True
+  ).stdout.split()
+  base = bytes.fromhex(background.lstrip("#"))
+
+  rows = []
+  for y in range(height):
+    if top <= y < bottom:
+      color = bytes.fromhex(row_colors[(y - top) * len(row_colors) // (bottom - top)].lstrip("#"))
+    else:
+      color = bytes.fromhex(foreground.lstrip("#"))
+    blend = [bytes(round(b + (c - b) * a / 255) for b, c in zip(base, color)) for a in range(256)]
+    rows.append(b"".join(blend[a] for a in mask[y * width:(y + 1) * width]))
+
+  header = f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n"
+  return header.encode() + b"".join(rows)
+
+
+def theme_color(key: str) -> str:
+  return subprocess.run(["omarchy-theme-color", key], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def main() -> int:
+  if os.environ.get("OMARCHY_TINY") != "1":
+    return 0
+
+  # Quick theme switches run this side by side; one at a time, each sees the
+  # background the last one started.
+  lock = open(os.environ["XDG_RUNTIME_DIR"] + "/omarchy-theme-set-tiny.lock", "w")
+  fcntl.flock(lock, fcntl.LOCK_EX)
+
+  mask = os.environ["OMARCHY_PATH"] + "/default/hypr/tiny.pam"
+  image = os.path.expanduser("~/.cache/omarchy/tiny-background.pam")
+
+  # Stock black and white rather than nothing when the theme can't be drawn.
+  try:
+    os.makedirs(os.path.dirname(image), exist_ok=True)
+    with open(image + ".tmp", "wb") as fh:
+      fh.write(render(mask, theme_color("accent"), theme_color("background"), theme_color("foreground")))
+    os.replace(image + ".tmp", image)
+  except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+    print(f"omarchy-theme-set-tiny: {error}", file=sys.stderr)
+    image = mask
+
+  # The new background goes up before the old one goes, so the screen never
+  # shows bare between them.
+  old = subprocess.run(["pgrep", "-f", r"^(\S*/)?omarchy-tiny-background "], capture_output=True, text=True).stdout.split()
+  subprocess.Popen(
+      [
+          "systemd-run", "--user", "--scope", "--slice=app-graphical.slice",
+          "--collect", "--quiet", "--same-dir", "--", "omarchy-tiny-background", image,
+      ],
+      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+  )
+  if old:
+    time.sleep(0.2)
+    for pid in old:
+      try:
+        os.kill(int(pid), signal.SIGTERM)
+      except ProcessLookupError:
+        pass
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
