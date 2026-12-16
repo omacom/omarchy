@@ -1,4 +1,5 @@
 import QtQuick
+import QtTest
 import Quickshell
 import qs.Commons
 
@@ -32,11 +33,17 @@ ShellRoot {
     }
   }
 
-  Item { id: host; width: 800; height: 600 }
+  Window {
+    id: window
+    width: 800
+    height: 600
+    visible: true
+    TestCase { id: keys; name: "lock-keys"; when: false }
+  }
 
   Timer {
     interval: 1
-    running: true
+    running: window.active
     repeat: false
     onTriggered: {
       try {
@@ -46,7 +53,7 @@ ShellRoot {
           return
         }
 
-        var view = component.createObject(host, { width: 800, height: 600, loadBackground: false })
+        var view = component.createObject(window.contentItem, { width: 800, height: 600, loadBackground: false })
         if (!view) {
           root.fail("LockView failed to instantiate: " + component.errorString())
           return
@@ -62,6 +69,20 @@ ShellRoot {
           root.assertTrue(!view.dropsAutoRepeat(kept[j]), "auto-repeat of key " + kept[j] + " still edits the field")
         }
 
+        var submissions = []
+        view.submitPassword.connect(function(password) { submissions.push(password) })
+        view.forcePasswordFocus()
+        for (const key of [Qt.Key_Return, Qt.Key_Enter]) {
+          const modifiers = key === Qt.Key_Enter ? Qt.KeypadModifier : Qt.NoModifier
+          view.passwordless = false
+          keys.keyClick(key, modifiers)
+          root.assertTrue(submissions.length === 0, "empty password field ignores key " + key)
+
+          view.passwordless = true
+          keys.keyClick(key, modifiers)
+          root.assertTrue(submissions.length === 1 && submissions[0] === "", "passwordless key " + key + " submits once with an empty password")
+          submissions.length = 0
+        }
         view.destroy()
       } catch (error) {
         root.fail("lock autorepeat fixture threw: " + error)
