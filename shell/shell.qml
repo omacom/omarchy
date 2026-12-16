@@ -346,6 +346,7 @@ ShellRoot {
   property var _pluginAppLibraryApis: ({})
   property var _pluginBarStateApis: ({})
   property var _pluginFirstPartyServiceApis: ({})
+  property var _pluginNotificationsApis: ({})
 
   Component {
     id: pluginShellApiComponent
@@ -375,6 +376,11 @@ ShellRoot {
   Component {
     id: pluginFirstPartyServiceApiComponent
     PluginFirstPartyServiceApi { }
+  }
+
+  Component {
+    id: pluginNotificationsApiComponent
+    PluginNotificationsApi { }
   }
 
   function publicPluginManifest(manifest) {
@@ -414,6 +420,12 @@ ShellRoot {
   function manifestHasKind(manifest, kind) {
     return !!manifest && Array.isArray(manifest.kinds)
       && manifest.kinds.indexOf(kind) !== -1
+  }
+
+  // A host feature a plugin asks for in its manifest: "uses": ["notifications"].
+  function manifestUses(manifest, name) {
+    return !!manifest && Array.isArray(manifest.uses)
+      && manifest.uses.indexOf(name) !== -1
   }
 
   function pluginHasBarCapabilities(manifest) {
@@ -528,6 +540,20 @@ ShellRoot {
     return api
   }
 
+  function pluginNotificationsFor(cacheKey, pluginId) {
+    if (_pluginNotificationsApis[cacheKey]) return _pluginNotificationsApis[cacheKey]
+    var api = pluginNotificationsApiComponent.createObject(null, {
+      ownerPluginId: pluginId,
+      _live: function() { return shell.detachedNotifications() }
+    })
+    if (!api) return null
+    var next = ({})
+    for (var id in _pluginNotificationsApis) next[id] = _pluginNotificationsApis[id]
+    next[cacheKey] = api
+    _pluginNotificationsApis = next
+    return api
+  }
+
   function pluginFirstPartyServiceFor(cacheKey, pluginId, requestedId) {
     var id = String(requestedId || "")
     var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
@@ -614,7 +640,8 @@ ShellRoot {
     return [
       allowOwnService ? "own-service" : "no-own-service",
       barCapabilities ? "bar" : "no-bar",
-      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu"
+      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu",
+      shell.manifestUses(manifest, "notifications") ? "notifications" : "no-notifications"
     ].join("|")
   }
 
@@ -648,6 +675,7 @@ ShellRoot {
     var key = String(cacheKey || "")
     if (!key) return
     _pluginAppLibraryApis = shell.cacheWithoutKey(_pluginAppLibraryApis, key, true)
+    _pluginNotificationsApis = shell.cacheWithoutKey(_pluginNotificationsApis, key, true)
     _pluginFirstPartyServiceApis = shell.cacheWithoutPrefix(_pluginFirstPartyServiceApis, key + "::")
     _pluginBarEntryShellApis = shell.cacheWithoutPrefix(_pluginBarEntryShellApis, key + ":")
     _pluginShellApis = shell.cacheWithoutKey(_pluginShellApis, key, true)
@@ -690,6 +718,8 @@ ShellRoot {
       appLibrary: shell.manifestHasKind(manifest, "menu")
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
+      notifications: shell.manifestUses(manifest, "notifications")
+        ? shell.pluginNotificationsFor(cacheKey, key) : null,
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
       _serviceLookup: function(requestedId) {
@@ -923,6 +953,14 @@ ShellRoot {
     }
     _pluginBarStateApis = barStateNext
 
+    var notificationsNext = ({})
+    for (var notificationsKey in _pluginNotificationsApis) {
+      var notificationsApi = _pluginNotificationsApis[notificationsKey]
+      if (shell.pluginApiActive(notificationsApi, plugins)) notificationsNext[notificationsKey] = notificationsApi
+      else if (notificationsApi && typeof notificationsApi.destroy === "function") notificationsApi.destroy()
+    }
+    _pluginNotificationsApis = notificationsNext
+
     var serviceNext = ({})
     for (var serviceKey in _pluginFirstPartyServiceApis) {
       var serviceApi = _pluginFirstPartyServiceApis[serviceKey]
@@ -975,6 +1013,38 @@ ShellRoot {
 
   function firstPartyServiceFor(pluginId) {
     return serviceFor(shell.pluginRegistry.resolveEnabledId(pluginId))
+  }
+
+  // The notification service plugins may watch, once it has registered.
+  readonly property var notificationSource: shell.services && shell.pluginRegistry
+    ? shell.firstPartyServiceFor("omarchy.notifications") : null
+
+  // What that service holds as posted and not yet closed, as copies. A plugin
+  // standing in for it may answer anything, so nothing it returns is trusted.
+  function detachedNotifications() {
+    var source = shell.notificationSource
+    if (!source || typeof source.observed !== "function") return []
+    try {
+      var rows = source.observed()
+      return Array.isArray(rows) ? JSON.parse(JSON.stringify(rows)) : []
+    } catch (e) {
+      console.warn("detachedNotifications:", e)
+      return []
+    }
+  }
+
+  // One watcher's failure is logged and skipped, so the next still hears.
+  function tellNotificationWatchers(tell) {
+    var keys = Object.keys(_pluginNotificationsApis)
+    for (var i = 0; i < keys.length; i++) {
+      var api = _pluginNotificationsApis[keys[i]]
+      if (!api) continue
+      try {
+        tell(api)
+      } catch (e) {
+        console.warn("notification watcher", api.ownerPluginId, "failed:", e)
+      }
+    }
   }
 
   function isAuthenticationService(manifest, pluginId) {
@@ -1241,6 +1311,19 @@ ShellRoot {
     function onRemovalNeedsTerminal() {
       for (var id in shell._pluginAppLibraryApis)
         shell._pluginAppLibraryApis[id].removalNeedsTerminal()
+    }
+  }
+
+  // Each watching plugin gets its own copy of a row, so one cannot change what
+  // another, or the service, sees.
+  Connections {
+    target: shell.notificationSource
+    ignoreUnknownSignals: true
+    function onPosted(row) {
+      shell.tellNotificationWatchers(function(api) { api.posted(JSON.parse(JSON.stringify(row))) })
+    }
+    function onClosed(key, reason) {
+      shell.tellNotificationWatchers(function(api) { api.closed(String(key), String(reason)) })
     }
   }
 

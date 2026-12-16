@@ -14,6 +14,7 @@ QtObject {
 
   property var appLibrary: null
   property var bar: null
+  property var notifications: null
   property var barConfig: ({})
   property var idleConfig: ({})
   property bool sessionLocked: false

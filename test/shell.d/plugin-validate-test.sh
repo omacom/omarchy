@@ -91,6 +91,17 @@ grep -qF "'barWidget.defaultSection' must be left, centerBegin, center, centerEn
   || fail "validate explains the default bar widget section contract" "$output"
 pass "validate refuses an invalid default bar widget section"
 
+# The shell hands nothing over for a uses name it does not know, so a misspelt
+# one is refused rather than installed to wait for events that never come.
+dir=$(write_plugin "watcher" '["service"]' '{"service": "Service.qml"}')
+jq '.uses = ["notifications"]' "$dir/manifest.json" >"$dir/manifest.tmp" && mv "$dir/manifest.tmp" "$dir/manifest.json"
+validate "$dir" >/dev/null || fail "validate accepts a plugin that uses notifications"
+jq '.uses = ["notification"]' "$dir/manifest.json" >"$dir/manifest.tmp" && mv "$dir/manifest.tmp" "$dir/manifest.json"
+output=$(validate "$dir") && fail "validate refuses a uses name the shell does not know" "$output"
+grep -qF "'uses' must be an array of known names" <<<"$output" \
+  || fail "validate names the uses list as the problem" "$output"
+pass "validate accepts a known uses name and refuses a misspelt one"
+
 # A kind the table does not cover is left alone rather than guessed at, so an
 # unknown kind is not turned into a demand for an entry point nobody reads.
 dir=$(write_plugin "unknown" '["future-thing"]' '{"service": "Entry.qml"}')

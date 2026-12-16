@@ -96,6 +96,77 @@ cat >"$plain_service_dir/manifest.json" <<JSON
 JSON
 sed 's/"acme-keep"/"acme-plain"/' "$keep_service_dir/Service.qml" >"$plain_service_dir/Service.qml"
 
+# Only a plugin that declares "uses": ["notifications"] is handed the feed. The
+# first watcher throws on every arrival; the quiet one after it must still hear,
+# and the blind one, declaring nothing, is given nothing.
+watcher_id="acme.notification-watcher"
+quiet_watcher_id="acme.notification-quiet"
+blind_watcher_id="acme.notification-blind"
+watcher_dir="$SCRATCH_HOME/.config/omarchy/plugins/$watcher_id"
+mkdir -p "$watcher_dir"
+cat >"$watcher_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$watcher_id",
+  "name": "Notification Watcher",
+  "version": "1.0.0",
+  "kinds": ["service"],
+  "entryPoints": {"service": "Service.qml"},
+  "uses": ["notifications"]
+}
+JSON
+cat >"$watcher_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+
+  property var shell: null
+  property var events: []
+  property bool faulty: true
+
+  Connections {
+    target: root.shell ? root.shell.notifications : null
+
+    function onPosted(notification) {
+      root.events = root.events.concat([{ event: "posted", key: notification.key, summary: notification.summary }])
+      if (root.faulty) throw new Error("watcher fault")
+    }
+
+    function onClosed(key, reason) {
+      root.events = root.events.concat([{ event: "closed", key: key, reason: reason }])
+    }
+  }
+
+  IpcHandler {
+    target: "acme-watch"
+
+    function has(): string {
+      return root.shell && root.shell.notifications ? "yes" : "no"
+    }
+
+    function seen(): string {
+      return JSON.stringify(root.events)
+    }
+
+    function live(): string {
+      return JSON.stringify(root.shell && root.shell.notifications ? root.shell.notifications.live() : [])
+    }
+  }
+}
+QML
+for watcher_copy in "$quiet_watcher_id:acme-quiet:Notification Quiet" "$blind_watcher_id:acme-blind:Notification Blind"; do
+  IFS=: read -r copy_id copy_target copy_name <<<"$watcher_copy"
+  mkdir -p "$SCRATCH_HOME/.config/omarchy/plugins/$copy_id"
+  sed "s/$watcher_id/$copy_id/; s/Notification Watcher/$copy_name/" "$watcher_dir/manifest.json" \
+    >"$SCRATCH_HOME/.config/omarchy/plugins/$copy_id/manifest.json"
+  sed "s/\"acme-watch\"/\"$copy_target\"/; s/property bool faulty: true/property bool faulty: false/" "$watcher_dir/Service.qml" \
+    >"$SCRATCH_HOME/.config/omarchy/plugins/$copy_id/Service.qml"
+done
+jq 'del(.uses)' "$SCRATCH_HOME/.config/omarchy/plugins/$blind_watcher_id/manifest.json" >"$SCRATCH_DIR/blind-manifest.json"
+mv "$SCRATCH_DIR/blind-manifest.json" "$SCRATCH_HOME/.config/omarchy/plugins/$blind_watcher_id/manifest.json"
+
 # A replacement bar must not receive a generic factory for another plugin's
 # live service, and its barConfig must be a detached snapshot on both initial
 # injection and later host-config updates.
@@ -489,6 +560,53 @@ for _ in {1..80}; do
   sleep 0.1
 done
 [[ $plain_marker_set == "ok" ]] || fail_with_log "plain fixture service IPC responds"
+
+# One at a time, the throwing watcher first: watchers are told in the order
+# they were handed the feed, so the quiet one hearing proves the throw cost it
+# nothing.
+for watcher in "$watcher_id:acme-watch:yes" "$quiet_watcher_id:acme-quiet:yes" "$blind_watcher_id:acme-blind:no"; do
+  IFS=: read -r watcher_plugin watcher_target watcher_expects <<<"$watcher"
+  [[ $(scratch_ipc shell setPluginEnabled "$watcher_plugin" true) == "ok" ]] ||
+    fail_with_log "$watcher_plugin could not be enabled"
+  watcher_has=""
+  for _ in {1..80}; do
+    watcher_has=$(scratch_ipc "$watcher_target" has 2>/dev/null || true)
+    [[ -n $watcher_has ]] && break
+    sleep 0.1
+  done
+  [[ $watcher_has == "$watcher_expects" ]] ||
+    fail_with_log "$watcher_plugin is handed the notification feed: expected $watcher_expects, got '$watcher_has'"
+done
+scratch_ipc_quiet notifications notify "Watched arrival" "Seen by a plugin" normal >/dev/null
+watched_key=""
+for _ in {1..80}; do
+  watched_key=$(scratch_ipc acme-watch seen 2>/dev/null |
+    jq -r 'map(select(.event == "posted" and .summary == "Watched arrival")) | .[0].key // empty' 2>/dev/null || true)
+  [[ -n $watched_key ]] && (( $(scratch_ipc notifications count 2>/dev/null || echo 0) >= 1 )) && break
+  sleep 0.1
+done
+[[ -n $watched_key ]] || fail_with_log "a declaring plugin is told a notification arrived"
+(( $(scratch_ipc notifications count) >= 1 )) || fail_with_log "a throwing watcher does not keep the card off screen"
+jq -e --arg key "$watched_key" 'any(.[]; .event == "posted" and .key == $key)' <<<"$(scratch_ipc acme-quiet seen)" >/dev/null ||
+  fail_with_log "a throwing watcher does not cost the next watcher the arrival"
+jq -e --arg key "$watched_key" 'any(.[]; .key == $key)' <<<"$(scratch_ipc acme-watch live)" >/dev/null ||
+  fail_with_log "a declaring plugin can read the notifications still open"
+scratch_ipc_quiet notifications dismissAll >/dev/null
+watched_closed=""
+for _ in {1..80}; do
+  watched_closed=$(scratch_ipc acme-watch seen 2>/dev/null |
+    jq -r --arg key "$watched_key" 'map(select(.event == "closed" and .key == $key)) | .[0].reason // empty' 2>/dev/null || true)
+  [[ -n $watched_closed ]] && break
+  sleep 0.1
+done
+[[ $watched_closed == "dismissed" ]] || fail_with_log "a declaring plugin is told why a notification closed: '$watched_closed'"
+jq -e --arg key "$watched_key" 'all(.[]; .key != $key)' <<<"$(scratch_ipc acme-watch live)" >/dev/null ||
+  fail_with_log "a closed notification leaves the open list"
+for watcher_plugin in "$watcher_id" "$quiet_watcher_id" "$blind_watcher_id"; do
+  scratch_ipc_quiet shell setPluginEnabled "$watcher_plugin" false >/dev/null
+done
+pass "a declaring plugin watches notifications; others are given nothing"
+
 [[ $(scratch_ipc image-selector ping) == "ok" ]] || fail_with_log "image selector IPC responds"
 [[ $(scratch_ipc osd ping) == "ok" ]] || fail_with_log "OSD IPC responds"
 [[ $(scratch_ipc osd show '{"message":"Runtime smoke","duration":0}') == "ok" ]] || fail_with_log "OSD IPC opens"

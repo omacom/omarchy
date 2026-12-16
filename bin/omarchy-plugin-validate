@@ -22,7 +22,8 @@ Usage: omarchy plugin validate <plugin-folder>
 
 Checks a plugin folder's manifest.json against the schema the shell enforces:
 schemaVersion, required fields, safe relative entry points that exist, an entry
-point for each kind that needs one, no symlinks, and an id that is not reserved.
+point for each kind that needs one, a uses list of known names, no symlinks, and
+an id that is not reserved.
 Exits 0 if valid — handy for plugin authors before publishing.
 USAGE
   exit 0
@@ -72,6 +73,18 @@ jq -e '
   end
 ' "$MANIFEST" >/dev/null 2>&1 \
   || fail "'barWidget.defaultSection' must be left, centerBegin, center, centerEnd, tray, or right"
+
+# What a plugin asks the shell for beyond its kinds. The shell hands nothing
+# over for a name it does not know, so a misspelt one would install a plugin
+# that is silently given nothing.
+jq -e '
+  if has("uses") then
+    (.uses | type) == "array" and all(.uses[]; . == "notifications")
+  else
+    true
+  end
+' "$MANIFEST" >/dev/null 2>&1 \
+  || fail "'uses' must be an array of known names: notifications"
 
 # Read each entry point as a JSON-encoded string (one per line), then decode it,
 # so a value that itself contains a newline stays one literal path instead of

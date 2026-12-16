@@ -220,6 +220,38 @@ Everything goes through the same sender contract, so the pieces are small:
   critical toast whose click opens a terminal running `omarchy-migrate`,
   falling back to printing in the terminal if the hand-off fails.
 
+## Watching from a plugin
+
+Only one process can own `org.freedesktop.Notifications`, and that is the shell, so a plugin that wants to show notifications somewhere else (a sidebar, a log) watches the service instead of replacing it. A third-party plugin whose manifest declares `"uses": ["notifications"]` finds `shell.notifications` on the `shell` facade its entry points are given; for every other plugin it is `null`, as it is on the facade a full-bar plugin hands a bar entry.
+
+- `posted(notification)`: a notification was admitted, or one already posted changed. The same `key` again replaces the earlier row.
+- `closed(key, reason)`: it ended. `reason` is what history records: `expired`, `dismissed`, `activated`, `closed` (its sender withdrew it), `silenced`, `fullscreen`, or empty.
+- `live()`: the rows posted and not yet closed, oldest first, for a plugin that loads after they arrived.
+
+A row is a plain object, a copy of the watcher's own:
+
+| Field | Meaning |
+|-------|---------|
+| `key` | Omarchy's key for the card, the same across updates |
+| `app` | The sender's app name |
+| `source` | The site or account a browser notification names |
+| `appIcon` | An icon theme name, never a path |
+| `glyph` | The `omarchy-glyph` hint |
+| `summary` | The title |
+| `bodyRich` | The body in the markup the card draws: `b`, `i`, `u`, `s`, `br` and vetted links |
+| `bodyLine` | The body as one plain line |
+| `urgency` | 0 low, 1 normal, 2 critical |
+| `transient` | The sender asked that it not be stored |
+| `ts` | When it arrived, in seconds since the epoch |
+
+The feed is what the service records, plus the transient cards it does not. A notification that Do Not Disturb or a fullscreen window keeps off screen arrives as `posted` and then at once `closed` with that reason, the way it lands in history; that includes an update to a card still on screen, whose later close is then not told again. A toast quiet drops unrecorded, a history replay and the "nothing recent" card are not posted. A key can be posted again after it closed.
+
+It follows the state files' privacy rule and carries less: no image, link, click command or buttons, and a notification with a verification code only as its redacted placeholder, with no app or source. A watcher must not write a `transient` row to disk. The feed is read-only: a plugin cannot dismiss or activate a card through it.
+
+Handlers run inside the shell as the notification is admitted, so keep them short. One that throws is logged and costs neither Omarchy's card nor the next watcher the event. When the notification service is unloaded or replaced no `closed` is sent for its rows; the rows a new one restores arrive as `posted` again. An enabled clone of the notification plugin is the source in its place, and these rules are then the clone's to keep.
+
+The declaration says which plugins read notifications; it is not a sandbox. Plugins run inside the shell process, as [omarchy-shell.md](omarchy-shell.md) says of every facade.
+
 ## Reminders
 
 Reminders ride on notifications rather than being their own daemon.
