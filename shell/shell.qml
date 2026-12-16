@@ -1354,16 +1354,19 @@ ShellRoot {
       if (!summoned) console.warn("summon: no live bar widget for:", id)
       return summoned === true ? "ok" : "unknown"
     }
+    // Menu plugins validate their route inside open(), so mount the menu
+    // synchronously before replying with its verdict. Flip asynchronous off
+    // before openPanelIds activates a cold loader, and force synchronous
+    // completion if an async load is already in flight (such as right after
+    // plugin reload).
+    var isMenuPlugin = Boolean(plugins[id].kinds && plugins[id].kinds.indexOf("menu") !== -1)
+    if (isMenuPlugin) ensurePanelLoaded(id)
+
     var wasOpen = openPanelIds[id] === true
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]
     next[id] = true
     openPanelIds = next
-
-    // Menu plugins validate their route inside open(), so mount the menu now
-    // to answer with its verdict. While plugins reload there is no Loader yet;
-    // the payload is queued and delivered once it registers.
-    if (plugins[id].kinds && plugins[id].kinds.indexOf("menu") !== -1) ensurePanelLoaded(id)
 
     // Stash payload so the Loader.onLoaded handler can hand it to open().
     var pending = ({})
@@ -1443,9 +1446,17 @@ ShellRoot {
   function ensurePanelLoaded(pluginId) {
     if (panelLoaders[pluginId] && panelLoaders[pluginId].item) return
     var loader = findPanelLoader(pluginId)
+    if (!loader) return
     // Finish loading synchronously so summon() can deliver the payload and
-    // inspect open()'s return value before replying to the caller.
-    if (loader) loader.asynchronous = false
+    // inspect open()'s return value before replying to the caller. If an
+    // async load is already in flight (e.g. right after reloadPlugins()),
+    // restart the loader synchronously so loader.item is ready immediately.
+    loader.asynchronous = false
+    if (!loader.item && loader.active) {
+      var url = loader.source
+      loader.setSource("")
+      loader.setSource(url)
+    }
   }
 
   function registerPanelLoader(pluginId, loader) {
