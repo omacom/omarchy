@@ -25,6 +25,8 @@ PanelWindow {
 
   readonly property string position: dock ? dock.position : "bottom"
   readonly property bool vertical: dock ? dock.vertical : false
+  readonly property bool extend: !!dock && dock.extend
+  readonly property string align: dock ? dock.align : "center"
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
@@ -43,6 +45,43 @@ PanelWindow {
     }
     return mode
   }
+
+  function currentOverlapped() {
+    if (!dock || dock.visibility !== "dodge" || !monitor) return false
+    var monIpc = monitor.lastIpcObject
+    var mx = monIpc && typeof monIpc.x === "number" ? monIpc.x : 0
+    var my = monIpc && typeof monIpc.y === "number" ? monIpc.y : 0
+    var at = origin()
+    var thickness = window.slotSize + window.gap
+    var dockRect
+    if (window.vertical) {
+      dockRect = {
+        x: mx + at.x + (window.position === "right" ? window.width - thickness : 0),
+        y: my + at.y + (window.extend ? 0 : body.restY),
+        w: thickness,
+        h: window.extend ? window.height : body.height
+      }
+    } else {
+      dockRect = {
+        x: mx + at.x + (window.extend ? 0 : body.restX),
+        y: my + at.y + (window.position === "bottom" ? window.height - thickness : 0),
+        w: window.extend ? window.width : body.width,
+        h: thickness
+      }
+    }
+
+    var toplevels = Hyprland.toplevels.values
+    for (var i = 0; i < toplevels.length; i++) {
+      var tl = toplevels[i]
+      if (!tl.workspace || tl.workspace.id !== workspaceId) continue
+      var ipc = tl.lastIpcObject
+      if (!ipc || ipc.mapped === false || ipc.hidden || !ipc.at || !ipc.size) continue
+      var winRect = { x: ipc.at[0], y: ipc.at[1], w: ipc.size[0], h: ipc.size[1] }
+      if (DockModel.rectsOverlap(dockRect, winRect)) return true
+    }
+    return false
+  }
+  readonly property bool overlapped: currentOverlapped()
 
   // Whether a fullscreen window is over the dock, worked out afresh: asked in
   // the middle of a switch of workspace, the properties above may not have
@@ -71,14 +110,14 @@ PanelWindow {
   // something, and hides once the workspace has a window. It can also be set to
   // stay out always or to hide always. A maximized window hides it either way,
   // so it can still be called up.
-  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
+  readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied) || (dock.visibility === "dodge" && overlapped))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
   readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  readonly property int iconSize: Math.round(DockModel.iconPixels(dock ? dock.iconSize : "medium") * Style.fontScale)
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
@@ -88,8 +127,8 @@ PanelWindow {
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
   // Room inward of the dock for its menus: the tallest, the apps button's,
-  // has five rows.
-  readonly property int popupRoom: Style.spacing.popupRowHeight * 5 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  // has seven rows.
+  readonly property int popupRoom: Style.spacing.popupRowHeight * 7 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
   // A submenu opens beside the menu, which a vertical dock needs the width for.
   // It is as wide as the widest choice any of the submenus holds, so none is
   // clipped by the window, and the window does not resize as one opens.
@@ -223,6 +262,7 @@ PanelWindow {
   }
   property var menuItem: null
   property Item menuSlot: null
+  property point menuPoint: Qt.point(0, 0)
   // The apps button's menu: where the dock sits, the layout, and when the dock
   // is out. Each opens its choices in a submenu beside it, on hover as a menu
   // bar's do, or on a click.
@@ -290,10 +330,9 @@ PanelWindow {
     if (window.autohide) hideTimer.restart()
   }
 
-  // Places the menu inward of the dock, centered on a slot.
+  // Places the menu inward of the dock, centered on a slot or click point.
   function popupX(slot, popup) {
-    if (!slot) return 0
-    var center = slot.mapToItem(window.contentItem, slot.width / 2, 0).x
+    var center = slot ? slot.mapToItem(window.contentItem, slot.width / 2, 0).x : window.menuPoint.x
     if (window.position === "left") return body.x + body.width + window.gap
     if (window.position === "right") return body.x - window.gap - popup.width
     return Math.max(window.gap, Math.min(window.width - popup.width - window.gap, center - popup.width / 2))
@@ -321,8 +360,7 @@ PanelWindow {
   }
 
   function popupY(slot, popup) {
-    if (!slot) return 0
-    var center = slot.mapToItem(window.contentItem, 0, slot.height / 2).y
+    var center = slot ? slot.mapToItem(window.contentItem, 0, slot.height / 2).y : window.menuPoint.y
     if (window.position === "top") return body.y + body.height + window.gap
     if (window.position === "bottom") return body.y - window.gap - popup.height
     return Math.max(window.gap, Math.min(window.height - popup.height - window.gap, center - popup.height / 2))
@@ -332,10 +370,12 @@ PanelWindow {
   WlrLayershell.namespace: "omarchy-dock"
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-  // Kept clear of the bar's reserved edge, without reserving one of its own:
-  // floating windows go where they are put.
+  // Reserve space for the dock itself when always visible, while keeping
+  // popupRoom unreserved and yielding all space when autohiding.
   exclusionMode: ExclusionMode.Normal
-  exclusiveZone: 0
+  exclusiveZone: !!window.dock && window.dock.visibility === "always" && window.fullscreenMode !== 1
+    ? window.gap + window.slotSize
+    : 0
 
   anchors {
     top: window.position !== "bottom"
@@ -348,8 +388,9 @@ PanelWindow {
   implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
 
   mask: Region {
-    item: window.contentShown ? body : null
+    item: window.contentShown ? (window.extend ? extendHitArea : body) : null
 
+    Region { item: window.contentShown && window.extend ? body : null }
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
     Region { item: menu.visible ? menu : null }
     Region { item: submenu.visible ? submenu : null }
@@ -362,7 +403,7 @@ PanelWindow {
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
     onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+      if (!bodyHover.hovered && !edgeHover.hovered && !extendMouse.containsMouse && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
     }
   }
 
@@ -376,10 +417,12 @@ PanelWindow {
 
     readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
     readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotSize + margin
-    readonly property int length: (window.vertical ? body.height : body.width) + margin * 2
+    readonly property int length: window.extend
+      ? (window.vertical ? window.height : window.width)
+      : (window.vertical ? body.height : body.width) + margin * 2
 
-    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
-    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : body.y - margin
+    x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : (window.extend ? 0 : body.x - margin)
+    y: window.position === "top" ? 0 : window.position === "bottom" ? window.height - depth : (window.extend ? 0 : body.y - margin)
     width: window.vertical ? depth : length
     height: window.vertical ? length : depth
 
@@ -439,11 +482,46 @@ PanelWindow {
     visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
-    radius: Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x + window.leftInset : body.x - past
-    y: window.vertical ? body.y - past : body.y + window.topInset + inset
-    width: window.vertical ? window.slotSize : body.width + past * 2
-    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2
+    radius: window.extend ? 0 : Math.round(window.slotSize * 0.2)
+    x: window.extend
+      ? (window.position === "left" ? -body.tuck : window.position === "right" ? window.width - window.slotSize - window.gap + body.tuck : 0)
+      : (window.vertical ? body.x + window.leftInset : body.x - past)
+    y: window.extend
+      ? (window.position === "top" ? -body.tuck : window.position === "bottom" ? window.height - window.slotSize - window.gap + body.tuck : 0)
+      : (window.vertical ? body.y - past : body.y + window.topInset + inset)
+    width: window.extend
+      ? (window.vertical ? window.slotSize + window.gap : window.width)
+      : (window.vertical ? window.slotSize : body.width + past * 2)
+    height: window.extend
+      ? (window.vertical ? window.height : window.slotSize + window.gap)
+      : (window.vertical ? body.height + past * 2 : window.slotSize - inset * 2)
+  }
+
+  // Interactive hit area across the full extended strip so right-click and
+  // hover work outside the icon slots, regardless of shelf background mode.
+  Item {
+    id: extendHitArea
+    visible: window.extend && window.contentShown
+    x: window.position === "left" ? -body.tuck : window.position === "right" ? window.width - window.slotSize - window.gap + body.tuck : 0
+    y: window.position === "top" ? -body.tuck : window.position === "bottom" ? window.height - window.slotSize - window.gap + body.tuck : 0
+    width: window.vertical ? window.slotSize + window.gap : window.width
+    height: window.vertical ? window.height : window.slotSize + window.gap
+
+    MouseArea {
+      id: extendMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onContainsMouseChanged: if (!containsMouse && window.autohide) hideTimer.restart()
+      onClicked: function(event) {
+        if (event.button === Qt.RightButton) {
+          window.menuPoint = extendHitArea.mapToItem(window.contentItem, event.x, event.y)
+          window.openSettingsMenu(null)
+          return
+        }
+        window.closeMenu()
+      }
+    }
   }
 
   Item {
@@ -521,12 +599,23 @@ PanelWindow {
       easing.type: Easing.OutCubic
     }
 
-    x: window.position === "left" ? -tuck
-      : window.position === "right" ? window.width - width + tuck
+    readonly property real restX: window.position === "left" ? 0
+      : window.position === "right" ? window.width - width
+      : window.align === "start" ? window.gap
+      : window.align === "end" ? window.width - width - window.gap
       : Math.round((window.width - width) / 2)
-    y: window.position === "top" ? -tuck
-      : window.position === "bottom" ? window.height - height + tuck
+    readonly property real restY: window.position === "top" ? 0
+      : window.position === "bottom" ? window.height - height
+      : window.align === "start" ? window.gap
+      : window.align === "end" ? window.height - height - window.gap
       : Math.round((window.height - height) / 2)
+
+    x: window.position === "left" ? restX - tuck
+      : window.position === "right" ? restX + tuck
+      : restX
+    y: window.position === "top" ? restY - tuck
+      : window.position === "bottom" ? restY + tuck
+      : restY
 
     HoverHandler {
       id: bodyHover
@@ -934,6 +1023,40 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        id: extendRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.extend")
+        checked: window.extend
+        onHoveredChanged: if (hovered) window.openSubmenu = ""
+        onTriggered: {
+          Util.execDetached("omarchy-dock extend toggle")
+          window.closeMenu()
+        }
+      }
+
+      PopupMenuRow {
+        id: alignRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.align")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "align"
+        onHoveredChanged: if (hovered) window.openSubmenu = "align"
+        onTriggered: window.openSubmenu = "align"
+      }
+
+      PopupMenuRow {
+        id: iconSizeRow
+        visible: window.settingsMenu
+        text: Commons.I18n.t("dock.iconSize")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "iconSize"
+        onHoveredChanged: if (hovered) window.openSubmenu = "iconSize"
+        onTriggered: window.openSubmenu = "iconSize"
+      }
+
+      PopupMenuRow {
         visible: menu.hasEntry && menu.running
         text: Commons.I18n.t("dock.newWindow")
         onTriggered: {
@@ -980,6 +1103,8 @@ PanelWindow {
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
       : window.openSubmenu === "background" ? backgroundRow
+      : window.openSubmenu === "align" ? alignRow
+      : window.openSubmenu === "iconSize" ? iconSizeRow
       : null
 
     visible: menu.visible && window.settingsMenu && !!row
@@ -1035,7 +1160,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
+        model: [["always", Commons.I18n.t("dock.visibilityAlways")], ["first-app", Commons.I18n.t("dock.visibilityFirstApp")], ["dodge", Commons.I18n.t("dock.visibilityDodge")], ["hidden", Commons.I18n.t("dock.visibilityHidden")]]
 
         delegate: PopupMenuRow {
           required property var modelData
@@ -1061,6 +1186,38 @@ PanelWindow {
           checked: !!window.dock && window.dock.background === modelData[0]
           onTriggered: {
             Util.execDetached("omarchy-dock background " + modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["center", Commons.I18n.t("dock.alignCenter")], ["start", Commons.I18n.t("dock.alignStart")], ["end", Commons.I18n.t("dock.alignEnd")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "align"
+          text: modelData[1]
+          checked: window.align === modelData[0]
+          onTriggered: {
+            Util.execDetached("omarchy-dock align " + modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["small", Commons.I18n.t("dock.iconSizeSmall")], ["medium", Commons.I18n.t("dock.iconSizeMedium")], ["large", Commons.I18n.t("dock.iconSizeLarge")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "iconSize"
+          text: modelData[1]
+          checked: !!window.dock && window.dock.iconSize === modelData[0]
+          onTriggered: {
+            Util.execDetached("omarchy-dock icon-size " + modelData[0])
             window.closeMenu()
           }
         }

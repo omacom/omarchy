@@ -138,6 +138,15 @@ assert(dock.orderKeepsPins(['slack', 'foot', 'chromium'], ['slack', 'chromium', 
 assert(dock.orderKeepsPins([], ['slack', 'chromium']), 'dock without an order of its own follows the saved pins')
 assert(!dock.orderKeepsPins(['slack', 'chromium'], ['chromium', 'slack']), 'dock order gives way to pins saved in another order')
 assert(!dock.orderKeepsPins(['slack', 'chromium'], ['signal', 'slack', 'chromium']), 'dock order gives way to a pin saved ahead of it')
+
+assertEqual(dock.normalizeVisibility('dodge', false), 'dodge', 'dock accepts dodge visibility')
+assertEqual(dock.normalizeAlign('START'), 'start', 'dock normalizes icon alignment')
+assertEqual(dock.normalizeAlign('middle'), 'center', 'dock falls back to center alignment')
+assertEqual(dock.normalizeIconSize('large'), 'large', 'dock normalizes icon size preset')
+assertEqual(dock.iconPixels('small'), 28, 'small dock icon preset maps to 28px')
+assertEqual(dock.iconPixels('unknown'), 36, 'unknown dock icon preset maps to 36px')
+assert(dock.rectsOverlap({ x: 100, y: 900, w: 400, h: 60 }, { x: 200, y: 500, w: 300, h: 450 }), 'dock detects overlapping window rects')
+assert(!dock.rectsOverlap({ x: 100, y: 900, w: 400, h: 60 }, { x: 200, y: 100, w: 300, h: 800 }), 'dock ignores touching non-overlapping window rects')
 const foot = [
   { workspaceId: 2, minimized: false, activated: false },
   { workspaceId: -99, minimized: true, activated: false },
@@ -329,9 +338,35 @@ jq -e '.dock.visibility == "always"' "$home/.config/omarchy/shell.json" >/dev/nu
   fail "dock visibility is saved" "$(cat "$home/.config/omarchy/shell.json")"
 [[ $(omarchy_dock visibility) == "always" ]] || fail "dock visibility reads back"
 if omarchy_dock visibility sometimes 2>/dev/null; then
-  fail "dock visibility rejects anything but always, first-app, hidden, and off"
+  fail "dock visibility rejects anything but always, first-app, dodge, hidden, and off"
 fi
+omarchy_dock visibility dodge >/dev/null
+[[ $(omarchy_dock visibility) == "dodge" ]] || fail "dock dodge visibility reads back"
 omarchy_dock visibility first-app >/dev/null
+
+[[ $(omarchy_dock extend) == "off" ]] || fail "dock extend defaults to off"
+omarchy_dock extend on >/dev/null
+[[ $(omarchy_dock extend) == "on" ]] || fail "dock extend turns on"
+omarchy_dock extend toggle >/dev/null
+[[ $(omarchy_dock extend) == "off" ]] || fail "dock extend toggles back off"
+if omarchy_dock extend sideways 2>/dev/null; then
+  fail "dock extend rejects anything but on, off, and toggle"
+fi
+
+[[ $(omarchy_dock align) == "center" ]] || fail "dock align defaults to center"
+omarchy_dock align start >/dev/null
+[[ $(omarchy_dock align) == "start" ]] || fail "dock align reads back"
+if omarchy_dock align middle 2>/dev/null; then
+  fail "dock align rejects anything but center, start, and end"
+fi
+
+[[ $(omarchy_dock icon-size) == "medium" ]] || fail "dock icon-size defaults to medium"
+omarchy_dock icon-size large >/dev/null
+[[ $(omarchy_dock icon-size) == "large" ]] || fail "dock icon-size reads back"
+if omarchy_dock icon-size huge 2>/dev/null; then
+  fail "dock icon-size rejects anything but small, medium, and large"
+fi
+pass "dock extend, align, and icon-size are set and read through omarchy-dock"
 
 jq 'del(.dock.background) | .dock.backdrop = false' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
 [[ $(omarchy_dock background) == "none" ]] || fail "a dock whose backdrop was turned off stays clear"
