@@ -130,6 +130,14 @@ require_quickshell() {
   require_command jq
 }
 
+# A compositor test run directly from a desktop session starts over inside
+# test/headless's hidden nested Hyprland, as ./test/shell runs it, so it never
+# opens windows on the desktop someone is using.
+if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" && $0 == *-test.sh ]] &&
+   grep -qE '^(require_compositor|require_quickshell)([[:space:]]|$)' "$0" && compositor_reachable; then
+  exec "$ROOT/test/headless" bash "$0" "$@"
+fi
+
 QML_FIXTURE_TMP=""
 QML_FIXTURE_PID=""
 QML_FIXTURE_LOG=""
