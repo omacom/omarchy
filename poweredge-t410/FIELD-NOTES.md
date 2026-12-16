@@ -15,11 +15,13 @@ The T410 runs the console and integrates with Home Assistant. The TouchPad displ
 
 ## 2026-12-16 | Idle rendering on the wireless console
 
-The private TouchPad deployment pauses the decorative ship after 15 seconds without input. Telemetry and touch handling stay active. This changes neither the server screensaver nor the tablet's sleep policy.
+The private TouchPad deployment pauses the decorative ship after 15 seconds without input. The pause gates only the ship animation timer; telemetry and controls are intended to remain live. The paused windows did not establish end-to-end delivery of a fresh tablet sample to Home Assistant or a changed light state back to the console. This changes neither the server screensaver nor the tablet's sleep policy.
 
 **Why stop the animation at its source?** [Qt Quick](https://doc.qt.io/qt-6/qml-qtquick-animation.html#running-prop) supports starting and stopping animations explicitly. [Wayland frame callbacks](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_surface-request-frame) pace drawing; an unattended but visible surface is not an invisible surface. Likewise, for a future browser client, the [Page Visibility API](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API) can detect a hidden page, not a person walking away from a visible kiosk. Keep shared Home Assistant state delivery independent of decorative drawing.
 
-**Test:** One T410, one connected wireless TouchPad, same stream settings; four 12.5-second idle windows, in animated / paused / paused / animated order. Ranges are observations, not confidence intervals. CPU is percent of **one logical CPU**, not percent of the server.
+**Test:** One T410, one connected wireless TouchPad, same stream settings; four idle windows of 12.50–12.55 seconds. First we sampled the original, continuously animated configuration. We installed the idle-pause version and waited 18 seconds without input (longer than the 15-second timeout) before taking two consecutive samples. We then restored the original configuration and waited 3 seconds before the final animated sample. Neither wait was included in a measurement window.
+
+For each window, we divided the change in Linux process CPU ticks (`/proc/<pid>/stat`, including waited-for children) by ticks per second and elapsed monotonic time. Stream kb/s uses the change in TCP `bytes_acked` (`ss -tin`) on the same tablet connection, not total Wi-Fi traffic. Ranges are observations, not confidence intervals. CPU is percent of **one logical CPU**, not percent of the server.
 
 | T410 metric | Animated | Paused |
 | --- | ---: | ---: |
