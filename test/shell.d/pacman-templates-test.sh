@@ -153,6 +153,17 @@ cat >"$SUDO_TEST_ROOT/bin/omarchy-channel-current" <<'STUB'
 echo "${SUDO_TEST_CHANNEL:-unknown}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
+# Pinta is installed only when the case says so.
+rm "$SUDO_TEST_ROOT/bin/pacman"
+cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
+#!/bin/bash
+if [[ $1 == -Q ]]; then
+  [[ -n ${PINTA:-} ]]
+  exit $?
+fi
+printf 'step:pacman %s\n' "$*" >>"$SUDO_TEST_LOG"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/pacman"
 
 refresh() {
   "$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" "$@" >"$boundary_tmp/output" 2>&1
@@ -202,6 +213,13 @@ PY
   done
 done
 pass "a refresh renders and copies the named channel, or the platform default when the current channel is unknown, then runs the hook and the upgrade"
+
+# Arch's dotnet-runtime 11 dropped the .NET 10 Pinta needs into its own package, which the upgrade has to name.
+reset_boundary
+PINTA=1 refresh edge || fail "a refresh with Pinta installed" "$(cat "$boundary_tmp/output")"
+grep -Fxq 'step:pacman -Syyuu --noconfirm --needed dotnet-runtime-10.0' "$SUDO_TEST_LOG" ||
+  fail "a refresh with Pinta installed leaves out the .NET 10 runtime it depends on" "$(events)"
+pass "a refresh with Pinta installed brings its .NET 10 runtime along"
 
 for channel in stable rc edge dev; do
   reset_boundary
