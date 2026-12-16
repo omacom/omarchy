@@ -1,18 +1,12 @@
-# The splash's own files are among the inputs 91-omarchy-initcpio-rebuild.hook
-# hashes. These are the programs the image copies from other packages: sway,
-# seatd and Quickshell, which the real root's stop also asks over IPC, and the
-# wlroots sway draws with, whose Omarchy build carries the multi-GPU copy. The
-# libraries they load trigger nothing, as Plymouth's didn't: Omarchy rebuilds
-# Quickshell for each Qt update. Upgrades only: the migration that brings the
-# splash in builds the first image.
+# The splash's own scripts are among the inputs 91-omarchy-initcpio-rebuild.hook
+# hashes. This triggers a boot image rebuild whenever the native splash daemon
+# (/usr/lib/omarchy-splash/omarchy-splashd) is installed or upgraded. The
+# libraries it loads trigger nothing, as Plymouth's didn't.
 [Trigger]
+Operation = Install
 Operation = Upgrade
 Type = Path
-Target = usr/bin/sway
-Target = usr/bin/seatd
-Target = usr/bin/seatd-launch
-Target = usr/bin/quickshell
-Target = usr/lib/libwlroots-0.20.so*
+Target = usr/lib/omarchy-splash/omarchy-splashd
 
 [Action]
 Description = Rebuilding the boot images for the updated boot splash...
