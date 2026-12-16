@@ -938,8 +938,7 @@
     "title": "Starta om"
   },
   "update.hardware": {
-    "label": "Maskinvara",
-    "title": "Starta om"
+    "label": "Maskinvara"
   },
   "update.firmware": {
     "label": "Fast programvara"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Man"
+  },
+  "setup.default.voice.install": {
+    "label": "Installera röst"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-justering",
+    "description": "Justera zram, minnesåtervinning och GPU-minne för installerat RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

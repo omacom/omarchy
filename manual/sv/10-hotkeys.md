@@ -1,145 +1,146 @@
-# Kortkommandon
+# Snabbtangenter
 
-Detta är referensen för varje kortkommando som Omarchy sätter upp. Du behöver inte lära dig den utantill: `Super + K` visar alla de viktigaste kortkommandona på skärmen (`Super + Alt + K` för Tmux-kortkommandona och `Super + Ctrl + K` för Herdr-kortkommandona). Om du precis har börjat, läs [fönster och arbetsytor](08-navigation.md) först.
+Det här är referensen för varje snabbtangent som Omarchy konfigurerar. Du behöver inte lära dig den utantill: `Super + K` visar alla de viktigaste snabbtangenterna på skärmen (`Super + Alt + K` för Tmux-tangenterna och `Super + Ctrl + K` för Herdr-tangenterna). Om du precis har börjat, läs [fönster och arbetsytor](08-navigation.md) först.
 
 Super är Windows-tangenten på ett PC-tangentbord och Command på ett Mac-tangentbord.
 
-## Hur kortkommandon är upplagda
+## Hur snabbtangenterna är upplagda
 
-Varje kortkommando ligger på ett plan, som bestäms av dess modifierare, och varje plan har en uppgift. Det är det som håller isär kortkommandona, och det betyder att du oftast kan gissa var något finns.
+Varje snabbtangent ligger på ett plan, som bestäms av dess modifierare, och varje plan har en uppgift. Det är det som hindrar snabbtangenterna från att flyta ihop, och det betyder att du oftast kan gissa var något finns.
 
 | Plan | Vad som finns där | Exempel |
 | --- | --- | --- |
 | `Super + key` | Systemet: fönster, arbetsytor, layouter och kärnmenyer | `Super + Space` Omarchy-menyn, `Super + W` stäng fönster, `Super + F` helskärm |
 | `Super + Shift + key` | Appar | `Super + Shift + B` webbläsare, `Super + Shift + E` e-post, `Super + Shift + N` redigerare |
-| `Super + Ctrl + key` | Paneler och systemmenyer | `Super + Ctrl + A` ljud, `Super + Ctrl + N` nätverk, `Super + Ctrl + C` infångningsmeny |
-| `Super + Ctrl + Alt + key` | Snabbåtgärder och notiser | `Super + Ctrl + Alt + T` visa tid, `Super + Ctrl + Alt + B` batteri, `Super + Ctrl + Alt + C` skärmbild |
+| `Super + Ctrl + key` | Paneler och systemmenyer | `Super + Ctrl + A` ljud, `Super + Ctrl + N` nätverk, `Super + Ctrl + C` inspelningsmeny |
+| `Super + Ctrl + Alt + key` | Snabbåtgärder och aviseringar | `Super + Ctrl + Alt + T` visa tiden, `Super + Ctrl + Alt + B` batteri, `Super + Ctrl + Alt + C` skärmbild |
 
-Att lägga till `Alt` till ett kortkommando ger dig en variant av samma sak, aldrig något orelaterat:
+Att lägga till `Alt` till en snabbtangent ger dig en variant av samma sak, aldrig något orelaterat:
 
 - `Super + Shift + B` öppnar webbläsaren; `Super + Shift + Alt + B` öppnar ett privat fönster
-- `Super + Shift + E` öppnar e-post; `Super + Shift + Alt + E` börjar en ny
+- `Super + Shift + E` öppnar e-posten; `Super + Shift + Alt + E` startar ett nytt
 - `Super + F` går till helskärm; `Super + Alt + F` går till full bredd
-- `Super + Ctrl + C` öppnar infångningsmenyn; `Super + Ctrl + Alt + C` hoppar över menyn och tar en skärmbild
+- `Super + Ctrl + C` öppnar inspelningsmenyn; `Super + Ctrl + Alt + C` hoppar över menyn och tar en skärmbild
 
-När du lägger till ett kortkommando:
+När du lägger till en snabbtangent:
 
-1. Välj planet utifrån vad det gör, välj sedan tangenten.
-2. Flytta inte ett befintligt kortkommando för att göra plats. Hitta en ledig tangent på rätt plan.
-3. Använd bara `Alt` för en variant av kortkommandot utan det.
+1. Välj planet utifrån vad den gör, och välj sedan tangenten.
+2. Flytta inte en befintlig snabbtangent för att göra plats. Hitta en ledig tangent på rätt plan.
+3. Använd bara `Alt` för en variant av snabbtangenten utan den.
 
-Några kortkommandon bryter mot dessa regler eftersom de är praktiska. `Shift` med en pil eller `Tab` flyttar eller vänder i stället för att öppna en app, och `Print`, mediatangenterna, `Alt + Tab` och `Ctrl + Alt + Del` fungerar som de gör överallt annars. De är undantag, inte mönster att kopiera.
+Några snabbtangenter bryter mot de här reglerna eftersom de är praktiska. `Shift` med en pil eller `Tab` flyttar eller vänder i stället för att öppna en app, och `Print`, medietangenterna, `Alt + Tab` och `Ctrl + Alt + Del` fungerar som de gör överallt annars. De är undantag, inte mönster att kopiera.
 
-Om ett standardvärde inte passar dig (säg att du vill ha `Super + Shift + S` för skärmbilder som på Windows), bind om det under _Setup > Keyboard > Keybindings_ i Omarchy-menyn.
+Om en standardinställning inte passar dig (säg att du vill ha `Super + Shift + S` för skärmbilder som på Windows), bind om den under _Setup > Keyboard > Keybindings_ i Omarchy-menyn.
 
-## Navigera
+## Navigering
 
-Se [fönster och arbetsytor](08-navigation.md) för en genomgång av dessa.
+Se [fönster och arbetsytor](08-navigation.md) för en genomgång av de här.
 
 ### Menyer och hjälp
 
-| Kortkommando | Funktion |
+| Snabbtangent | Funktion |
 | --- | --- |
 | `Super + Space` | Omarchy-menyn (appar och allt annat) |
 | `Super + Alt + Space` | Apprutnät |
 | `Super + D` | Starta eller stoppa agentdialog (säg "stop" för att avsluta) |
-| `Super + Escape` | Systemmeny (vila, starta om, etc) |
+| `Super + Escape` | Systemmeny (viloläge, omstart osv.) |
 | `Super + Ctrl + L` | Lås datorn |
-| `Super + K` | Visa alla kortkommandon |
-| `Super + Alt + K` | Visa tmux-kortkommandon |
-| `Super + Ctrl + K` | Visa herdr-kortkommandon |
+| `Super + K` | Visa alla snabbtangenter |
+| `Super + Alt + K` | Visa tmux-snabbtangenter |
+| `Super + Ctrl + K` | Visa herdr-snabbtangenter |
 | `Super + I` | Byt inmatningsspråk (med mer än en layout eller inmatningsmetod) |
-| `Super + Shift + I` | Byt inmatningsspråk tillbaka |
+| `Super + Shift + I` | Byt tillbaka inmatningsspråk |
 
 ### Fönster och fokus
 
-| Kortkommando | Funktion |
+| Snabbtangent | Funktion |
 | --- | --- |
-| `Super + W` eller `Super + Q` | Stäng fönster |
+| `Super + W` or `Super + Q` | Stäng fönster |
 | `Ctrl + Alt + Del` | Stäng alla fönster |
-| `Super + M` | Minimera fönster till dockan |
-| `Super + T` | Växla fönster mellan tiling/floating |
-| `Super + J` | Växla fönsterposition (horisontell/vertikal) |
-| `Super + O` | Växla om fönster ska poppa in i sticky'n'floating |
+| `Super + M` | Minimera fönstret till dockan |
+| `Super + T` | Växla fönster mellan kaklat och flytande |
+| `Super + J` | Växla fönstrets position (vågrät/lodrät) |
+| `Super + O` | Växla om fönstret ska poppa in i sticky'n'floating |
 | `Super + F` | Gå till helskärm |
 | `Super + Alt + F` | Gå till full bredd |
-| `Super + Ctrl + F` | Gå till helskärm inuti fönster |
-| `Super + Arrow` | Flytta fokus till fönster i pilens riktning, och över till bildskärmen på den sidan vid skärmens kant |
+| `Super + Ctrl + F` | Gå till helskärm inuti fönstret |
+| `Super + Arrow` | Flytta fokus till fönstret i pilens riktning, och gå över till bildskärmen på den sidan vid skärmens kant |
 | `Super + Shift + Arrow` | Byt fönster med ett annat i pilens riktning, inklusive ett på bildskärmen på den sidan |
-| `Super + Left Mouse` | Dra runt fönster |
-| `Super + Right Mouse` | Ändra storlek på fönster |
-| `Alt + Tab` | Bläddra framåt genom fönster på den aktiva arbetsytan |
-| `Alt + Shift + Tab` | Bläddra bakåt genom fönster på den aktiva arbetsytan |
+| `Super + Left Mouse` | Dra runt fönstret |
+| `Super + Right Mouse` | Ändra storlek på fönstret |
+| `Alt + Tab` | Bläddra framåt genom fönstren på den aktiva arbetsytan |
+| `Alt + Shift + Tab` | Bläddra bakåt genom fönstren på den aktiva arbetsytan |
 
 ### Layouter
 
-| Kortkommando | Funktion |
+| Snabbtangent | Funktion |
 | --- | --- |
 | `Super + L` | Bläddra genom layouterna dwindle, floating och scrolling |
 | `Super + Alt + L` | Bläddra genom layouterna i omvänd ordning |
 
 ### Arbetsytor
 
-| Kortkommando | Funktion |
+| Snabbtangent | Funktion |
 | --- | --- |
-| `Super + 1…9/0` | Hoppa till specifik arbetsyta (0 är 10) på den fokuserade bildskärmen |
+| `Super + 1…9/0` | Hoppa till en viss arbetsyta (0 är 10) på den fokuserade bildskärmen |
 | `Super + Tab` | Hoppa till nästa arbetsyta på den fokuserade bildskärmen |
 | `Super + Shift + Tab` | Hoppa till föregående arbetsyta på den fokuserade bildskärmen |
-| `Super + Ctrl + Tab` | Hoppa till tidigare arbetsyta på den fokuserade bildskärmen |
-| `Super + Shift + 1…9/0` | Flytta fönster till arbetsyta på den fokuserade bildskärmen |
-| `Super + Shift + Alt + 1…9/0` | Flytta fönster till arbetsyta på den fokuserade bildskärmen utan att följa efter |
+| `Super + Ctrl + Tab` | Hoppa till den tidigare arbetsytan på den fokuserade bildskärmen |
+| `Super + Shift + 1…9/0` | Flytta fönstret till en arbetsyta på den fokuserade bildskärmen |
+| `Super + Shift + Alt + 1…9/0` | Flytta fönstret till en arbetsyta på den fokuserade bildskärmen utan att följa efter |
 | `Super + Scroll Wheel` | Rulla genom arbetsytor på den fokuserade bildskärmen |
 | `Super + S` | Växla full scratchpad |
-| `Super + Alt + S` | Flytta fönster till full scratchpad |
-| `Super + the key above Tab` (grave på amerikanska layouter) | Växla Quake-konsolen |
-| `Super + Shift + the key above Tab` (grave på amerikanska layouter) | Flytta fönster till Quake-konsolen |
+| `Super + Alt + S` | Flytta fönstret till full scratchpad |
+| `Super + U` | Visa eller dölj agentarbetsytan, där agenter arbetar utan att vara i vägen |
+| `Super + the key above Tab` (grav accent på amerikanska layouter) | Växla Quake-konsolen |
+| `Super + Shift + the key above Tab` (grav accent på amerikanska layouter) | Flytta fönstret till Quake-konsolen |
 
-På en styrplatta byter svep med tre och fyra fingrar arbetsytor, flyttar fönster och öppnar menyn och Quake-konsolen; se [tangentbord, mus och styrplatta](35-keyboard-mouse-trackpad.md) för gesterna.
+På en styrplatta växlar svep med tre och fyra fingrar arbetsytor, flyttar fönster och öppnar menyn och Quake-konsolen; se [tangentbord, mus och styrplatta](35-keyboard-mouse-trackpad.md) för gesterna.
 
 ### Bildskärmar och zoom
 
-| Kortkommando | Funktion |
+| Snabbtangent | Funktion |
 | --- | --- |
-| `Super + Shift + Ctrl + Arrows` | Flytta fönster till bildskärmen i den riktningen |
-| `Super + Shift + Alt + Arrows` | Flytta arbetsyta till bildskärmen i den riktningen |
+| `Super + Shift + Ctrl + Arrows` | Flytta fönstret till bildskärmen i den riktningen |
+| `Super + Shift + Alt + Arrows` | Flytta arbetsytan till bildskärmen i den riktningen |
 | `Ctrl + Alt + Tab`| Bläddra fokus framåt genom bildskärmar |
 | `Ctrl + Alt + Shift + Tab`| Bläddra fokus bakåt genom bildskärmar |
-| `Super + /` | Stega framåt genom alternativ för bildskärmsskalning |
-| `Super + Alt + /` | Stega bakåt genom alternativ för bildskärmsskalning |
+| `Super + /` | Stega framåt genom alternativen för bildskärmsskalning |
+| `Super + Alt + /` | Stega bakåt genom alternativen för bildskärmsskalning |
 | `Super + Ctrl + Z` | Zooma in på skärmen (upprepa för mer zoom) |
-| `Super + Ctrl + Alt + Z` | Zooma helt ut från skärmen |
+| `Super + Ctrl + Alt + Z` | Zooma ut helt från skärmen |
 
 ### Ändra storlek på fönster
 
-| Kortkommando | Funktion |
+| Snabbtangent | Funktion |
 | --- | --- |
-| `Super + Minus` | Expandera fönster åt vänster |
-| `Super + Equal` | Krymp fönster åt vänster |
-| `Super + Shift + Minus` | Krymp fönster uppåt |
-| `Super + Shift + Equal` | Expandera fönster nedåt |
+| `Super + Minus` | Expandera fönstret åt vänster |
+| `Super + Equal` | Krymp fönstret åt vänster |
+| `Super + Shift + Minus` | Krymp fönstret uppåt |
+| `Super + Shift + Equal` | Expandera fönstret nedåt |
 | `Super + Alt + Minus/Equal` | Samma storleksändring i mindre steg |
 | `Super + Ctrl + Minus/Equal` | Samma storleksändring i större steg |
-| `Super + Alt + Home` | Spara fönsterbredd |
-| `Super + Home` | Återställ sparad fönsterbredd |
+| `Super + Alt + Home` | Spara fönstrets bredd |
+| `Super + Home` | Återställ den sparade fönsterbredden |
 
-Storleksändring använder de två tangenterna till höger om 0, oavsett vad ditt tangentbord har tryckt på dem: `-` och `=` på amerikanska tangentbord, `+` och `´` på danska och svenska, `+` och `\` på norska, `ß` och `´` på tyska, `'` och `¡` på spanska och `-` och `^` på japanska (JIS). `Super + K` listar dem som ditt tangentbord trycker dem. På JIS är `Super + ^` `Super + Equal`, medan `Super + Shift + -` (som skriver `=`) är `Super + Shift + Minus`. Bildskärmsskalning och lösenordshanteraren använder `/`; på layouter som bara skriver `/` med Shift, som de flesta europeiska gör, använder de tangenten till vänster om höger Shift i stället (`-` på danska och tyska).
+Storleksändring använder de två tangenterna till höger om 0, oavsett vad ditt tangentbord har tryckt på dem: `-` och `=` på amerikanska tangentbord, `+` och `´` på danska och svenska, `+` och `\` på norska, `ß` och `´` på tyska, `'` och `¡` på spanska och `-` och `^` på japanska (JIS). `Super + K` listar dem som ditt tangentbord har tryckt dem. På JIS är `Super + ^` `Super + Equal`, medan `Super + Shift + -` (som skriver `=`) är `Super + Shift + Minus`. Bildskärmsskalning och lösenordshanteraren använder `/`; på layouter som bara skriver `/` med Shift, som de flesta europeiska gör, använder de i stället tangenten till vänster om höger Shift (`-` på danska och tyska).
 
 ### Fönstergrupper
 
-| Kortkommando | Funktion |
+| Snabbtangent | Funktion |
 | --- | --- |
 | `Super + G` | Växla fönstergruppering |
-| `Super + Alt + G` | Flytta fönster ut ur gruppering |
-| `Super + Alt + Tab` | Bläddra mellan fönster i gruppering |
-| `Super + Alt + Shift + Tab` | Bläddra bakåt mellan fönster i gruppering |
-| `Super + Alt + Scroll Wheel` | Bläddra mellan fönster i gruppering |
-| `Super + Alt + 1/2/3/4/5` | Hoppa till specifikt fönster i gruppering |
-| `Super + Alt + Arrow` | Flytta fönster in i gruppering i pilens riktning, inklusive ett på bildskärmen på den sidan |
+| `Super + Alt + G` | Flytta ut fönstret ur grupperingen |
+| `Super + Alt + Tab` | Bläddra mellan fönster i grupperingen |
+| `Super + Alt + Shift + Tab` | Bläddra bakåt mellan fönster i grupperingen |
+| `Super + Alt + Scroll Wheel` | Bläddra mellan fönster i grupperingen |
+| `Super + Alt + 1/2/3/4/5` | Hoppa till ett visst fönster i grupperingen |
+| `Super + Alt + Arrow` | Flytta in fönstret i en gruppering i pilens riktning, inklusive en på bildskärmen på den sidan |
 | `Super + Ctrl + Left/Right` | Flytta mellan fönster inuti en tiling-grupp |
 
 ## Systemkontroller
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Ljudpanel    |
 | `Super + Ctrl + B`           | Bluetooth-panel    |
@@ -148,51 +149,51 @@ Storleksändring använder de två tangenterna till höger om 0, oavsett vad dit
 | `Super + Ctrl + P`           | Strömpanel    |
 | `Super + Ctrl + X`           | Agentpanel    |
 | `Super + Ctrl + Alt + D`           | Kalenderpanel    |
-| `Super + Ctrl + Alt + E`           | Världsklockpanel    |
-| `Super + Ctrl + 1-9`           | Växla fältpanel efter position    |
-| `Super + Ctrl + S` | Dela-meny (via LocalSend) |
-| `Super + Ctrl + C` | Infångningsmeny (skärmbild, inspelning, färgväljare) |
+| `Super + Ctrl + Alt + E`           | Världsklockspanel    |
+| `Super + Ctrl + 1-9`           | Växla panel i listen efter position    |
+| `Super + Ctrl + S` | Delningsmeny (via LocalSend) |
+| `Super + Ctrl + C` | Inspelningsmeny (skärmbild, inspelning, färgväljare) |
 | `Super + Ctrl + O` | Växlingsmeny |
 | `Super + Ctrl + H` | Hårdvarumeny |
-| `Super + Ctrl + E` | Emoji-väljare |
+| `Super + Ctrl + E` | Emojiväljare |
 | `Super + Ctrl + .` | Transkoda media |
 | `Super + Shift + Ctrl + A` | Starta din standardagent |
-| `Power` key | Systemmeny |
-| `Super + Shift + Copilot` key | Omarchy-menyn |
+| `Power` tangent | Systemmeny |
+| `Super + Shift + Copilot` tangent | Omarchy-menyn |
 
 ## Justeringar
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Shift + Brightness Up` | Maximal skärmljusstyrka |
 | `Shift + Brightness Down` | Minimal skärmljusstyrka |
 | `Alt + Brightness Up/Down` | Exakta ändringar av ljusstyrkan med 1 % |
 | `Alt + Volume Up/Down` | Exakta ändringar av volymen med 1 % |
-| `Keyboard Brightness Up/Down` | Tangentbordsbelysning ljusare/mörkare |
+| `Keyboard Brightness Up/Down` | Tangentbordsbelysningen ljusare/mörkare |
 | `Keyboard Backlight` | Bläddra genom nivåerna för tangentbordsbelysningen |
-| `Ctrl + Brightness Up/Down` | Tangentbordsbelysning ljusare/mörkare, på tangentbord utan egna tangenter |
-| `Mic Mute` | Stäng av ljudet för mikrofonen |
+| `Ctrl + Brightness Up/Down` | Tangentbordsbelysningen ljusare/mörkare, på tangentbord utan egna tangenter |
+| `Mic Mute` | Tysta mikrofonen |
 | `Shift + Mute` | Byt ljudutgång |
 | `Touchpad Toggle` | Slå på eller av styrplattan |
-| `Display` key | Bläddra genom arbetsytelayouten |
+| `Display` tangent | Bläddra genom arbetsytans layout |
 | `Alt + Play` | Nästa spår |
 | `Alt + Shift + Play` | Föregående spår |
 
 ## Starta appar
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Super + Return`           | Terminal    |
 | `Super + Alt + Return` | Tmux-terminal |
 | `Super + Ctrl + Return` | Herdr (agenthanterare) |
-| `Super + Shift + Return` eller `Super + Shift + B`  | Webbläsare    |
+| `Super + Shift + Return` or `Super + Shift + B`  | Webbläsare    |
 | `Super + Shift + Alt + B`           | Webbläsare (privat/inkognito)    |
 | `Super + Shift + F`           | Filhanterare    |
 | `Super + Shift + Alt + F`           | Filhanterare i terminalens cwd    |
 | `Super + Shift + M`           | Musik (Spotify)    |
 | `Super + Shift + Alt + M`           | Musik (cliamp)    |
 | `Super + Shift + /`           | Lösenordshanterare (1password)    |
-| `Super + Shift + Q` eller `Calculator` key  | Miniräknare (Omacalc)    |
+| `Super + Shift + Q` or `Calculator` tangent  | Kalkylator (Omacalc)    |
 | `Super + Shift + D`           | Docker (lazydocker, när den är installerad)    |
 | `Super + Shift + T`           | Aktivitet (btop)    |
 | `Super + Shift + N`           | Redigerare (Plain, eller den du har valt som standard)  |
@@ -212,13 +213,13 @@ Storleksändring använder de två tangenterna till höger om 0, oavsett vad dit
 | `Super + Shift + Alt + X`           | X (nytt inlägg) |
 | `Super + Shift + Y`           | YouTube |
 
-Ändra eller lägg till kortkommandon under _Setup > Keyboard > Keybindings_.
+Ändra eller lägg till snabbtangenter under _Setup > Keyboard > Keybindings_.
 
-På China-utgåvan går kortkommandona för tjänster som inte fungerar i Fastlandskina till deras lokala motsvarigheter: `Super + Shift + A` öppnar DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap och `Super + Shift + X` Weibo. Kortkommandona för Spotify, Signal, HEY, WhatsApp, Google Messages och Google Photos lämnas obundna där.
+I China-utgåvan går snabbtangenterna för tjänster som inte fungerar i Fastlandskina till deras lokala motsvarigheter: `Super + Shift + A` öppnar DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap och `Super + Shift + X` Weibo. Snabbtangenterna för Spotify, Signal, HEY, WhatsApp, Google Messages och Google Photos lämnas obundna där.
 
 ## Universellt urklipp
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Super + A`           | Markera allt i appar som stöder `Ctrl + A`    |
 | `Super + C`           | Kopiera    |
@@ -226,17 +227,17 @@ På China-utgåvan går kortkommandona för tjänster som inte fungerar i Fastla
 | `Super + V`           | Klistra in    |
 | `Super + Ctrl + V`           | Urklippshanterare    |
 
-Dessa fungerar överallt, inklusive i terminalen. Se [urklipp](11-unified-clipboard-history.md).
+De här fungerar överallt, inklusive i terminalen. Se [urklipp](11-unified-clipboard-history.md).
 
-## Infångning
+## Fångst
 
-| Kortkommando              | Funktion                       |
+| Snabbtangent              | Funktion                       |
 | ------------------- | ------------------------------ |
 | `Print Screen`            | Skärmbild                      |
 | `Super + Ctrl + Alt + C`            | Skärmbild (samma bild, för tangentbord utan Print Screen-tangent) |
-| `Super + Ctrl + C` | Infångningsmeny |
+| `Super + Ctrl + C` | Inspelningsmeny |
 | `Alt + Print Screen`            | Skärminspelning                     |
-| `Super + Shift + Ctrl + Alt + C` | Skärminspelning utan ljud, hoppa över menyn (tryck igen för att stoppa) |
+| `Super + Shift + Ctrl + Alt + C` | Skärminspelning utan ljud, och hoppa över menyn (tryck igen för att stoppa) |
 | `Super + Print Screen` | Färgväljare |
 | `Super + Ctrl + Print Screen` | Textextrahering till urklipp |
 | `Super + Alt + [` | Gör webbkameraöverlägget mindre under inspelning |
@@ -246,24 +247,24 @@ Dessa fungerar överallt, inklusive i terminalen. Se [urklipp](11-unified-clipbo
 | `Alt + Space` | Starta/stoppa diktering (kräver _Setup > Defaults > Dictation_) |
 | `Right Alt` | Håll för att diktera (kräver _Setup > Defaults > Dictation_) |
 
-Med skärminspelningar frågar kortkommandot först vilket ljud du vill ha, sedan börjar inspelningen. Tryck på det igen för att stoppa. Se [skärmbilder och inspelning](14-screenshots-recording.md) för detaljerna.
+Vid skärminspelningar frågar snabbtangenten först vilket ljud du vill ha, och startar sedan inspelningen. Tryck på den igen för att stoppa. Se [skärmbilder och inspelning](14-screenshots-recording.md) för detaljerna.
 
-Alla infångningsalternativ finns också under _Trigger > Capture_ i Omarchy-menyn (`Super + Space`).
+Alla fångstalternativ finns också under _Trigger > Capture_ i Omarchy-menyn (`Super + Space`).
 
 ## Aviseringar
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Agera på den senaste aviseringen: öppna den eller tryck på dess enda knapp, välj bland dess val eller avfärda den när den inte har några  |
+| `Super + ,` | Agera på den senaste aviseringen: öppna den eller tryck på dess enda knapp, välj bland dess val, eller avfärda den när den inte har några  |
 | `Super + Shift + ,` | Avfärda alla aviseringar |
 | `Super + Ctrl + ,` | Styr aviseringar med tangentbordet  |
 | `Super + Alt + ,` | Avfärda den senaste aviseringen  |
-| `Super + Shift + Alt + ,` | Öppna aviseringshistorik  |
+| `Super + Shift + Alt + ,` | Öppna aviseringshistoriken  |
 | `Super + Ctrl + Alt + ,` | Växla tystande av aviseringar  |
 
 ## Stil
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + T` | Välj ett nytt tema (även `Super + Ctrl + Shift + Space`) |
 | `Super + Ctrl + W` | Välj temabakgrund (även `Super + Ctrl + Space`) |
@@ -276,19 +277,19 @@ Alla stilalternativ finns också under _Appearance_ i Omarchy-menyn (`Super + Sp
 
 ## Växlingar
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + I` | Växla låsning vid inaktivitet |
-| `Super + Ctrl + Delete` | Slå på/av den bärbara datorns bildskärm |
-| `Super + Ctrl + Alt + Delete` | Växla spegling av den bärbara datorns bildskärm |
-| `Super + Shift + Space` | Växla det övre fältet  |
-| `Shift + Play` | Byt till nästa mediakälla |
+| `Super + Ctrl + Delete` | Växla den bärbara datorns skärm på/av |
+| `Super + Ctrl + Alt + Delete` | Växla spegling av den bärbara datorns skärm |
+| `Super + Shift + Space` | Växla den övre listen  |
+| `Shift + Play` | Byt till nästa mediekälla |
 | `Super + Shift + Backspace` | Växla fönstermellanrum |
-| `Super + Ctrl + Alt + F` | Växla helskärmskrivbord (övre fältet + fönstermellanrum) |
+| `Super + Ctrl + Alt + F` | Växla helskärmsskrivbord (övre listen + fönstermellanrum) |
 
 ## Påminnelser
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Super + Ctrl + R` | Ställ in en påminnelse  |
 | `Super + Ctrl + Alt + R` | Se alla påminnelser  |
@@ -296,141 +297,141 @@ Alla stilalternativ finns också under _Appearance_ i Omarchy-menyn (`Super + Sp
 
 ## Notiser
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + Alt + T` | Visa tiden som en notis  |
-| `Super + Ctrl + Alt + B` | Visa batteriet som en notis  |
-| `Super + Ctrl + Alt + W` | Växla vädret som en notis  |
+| `Super + Ctrl + Alt + T` | Visa tiden som en avisering  |
+| `Super + Ctrl + Alt + B` | Visa batteriet som en avisering  |
+| `Super + Ctrl + Alt + W` | Växla vädret som en avisering  |
 
 ## Tmux
 
-De flesta Tmux-kortkommandon börjar med prefixtangenten: tryck på den, släpp den och tryck sedan på nästa tangent. Prefixet är `Ctrl + Space` (`Ctrl + B` fungerar också). Du kan ändra dessa kortkommandon i `~/.config/tmux/tmux.conf`. Se [terminal](25-terminal.md#tmux) för vad Tmux är.
+De flesta Tmux-snabbtangenter börjar med prefixtangenten: tryck på den, släpp den och tryck sedan på nästa tangent. Prefixet är `Ctrl + Space` (`Ctrl + B` fungerar också). Du kan ändra de här snabbtangenterna i `~/.config/tmux/tmux.conf`. Se [terminal](25-terminal.md#tmux) för vad Tmux är.
 
-### Paneler
+### Rutor
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Dela panel vid sidan (vertikalt) |
-| `Prefix + h` | Dela panel nedanför (horisontellt) |
-| `Prefix + x` | Döda panel |
-| `Prefix + z` | Växla panelzoom (helskärm) |
-| `Alt + Return` | Dela panel nedanför (inget prefix) |
-| `Alt + Shift + Return` | Dela panel vid sidan (inget prefix) |
-| `Alt + Escape` | Döda panel (inget prefix) |
-| `Ctrl + Alt + Arrows` | Flytta mellan paneler |
-| `Ctrl + Alt + Shift + Arrows` | Ändra storlek på paneler |
+| `Prefix + v` | Dela rutan bredvid (lodrät) |
+| `Prefix + h` | Dela rutan nedanför (vågrät) |
+| `Prefix + x` | Döda rutan |
+| `Prefix + z` | Växla rutans zoom (helskärm) |
+| `Alt + Return` | Dela rutan nedanför (utan prefix) |
+| `Alt + Shift + Return` | Dela rutan bredvid (utan prefix) |
+| `Alt + Escape` | Döda rutan (utan prefix) |
+| `Ctrl + Alt + Arrows` | Flytta mellan rutor |
+| `Ctrl + Alt + Shift + Arrows` | Ändra storlek på rutor |
 
 ### Fönster
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Nytt fönster |
-| `Prefix + k` | Döda fönster |
-| `Prefix + r` | Byt namn på fönster |
-| `Alt + 1-9` | Gå till specifikt fönster |
+| `Prefix + k` | Döda fönstret |
+| `Prefix + r` | Byt namn på fönstret |
+| `Alt + 1-9` | Gå till ett visst fönster |
 | `Alt + Arrow Left/Right` | Flytta mellan fönster |
-| `Alt + Shift + Arrow Left/Right` | Flytta fönster åt vänster/höger |
+| `Alt + Shift + Arrow Left/Right` | Flytta fönstret åt vänster/höger |
 
 ### Sessioner
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Ny session |
-| `Prefix + K` | Döda session |
-| `Prefix + R` | Byt namn på session |
+| `Prefix + K` | Döda sessionen |
+| `Prefix + R` | Byt namn på sessionen |
 | `Prefix + N` | Nästa session |
 | `Prefix + P` | Föregående session |
 | `Alt + Arrow Up/Down` | Flytta mellan sessioner |
 | `Prefix + s` | Lista sessioner |
-| `Prefix + d` | Koppla från session |
+| `Prefix + d` | Koppla bort från sessionen |
 
 ### Kopieringsläge (vi-stil)
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Prefix + [` | Gå in i kopieringsläge |
 | `v` | Börja markera (i kopieringsläge) |
-| `y` | Kopiera markering (i kopieringsläge) |
+| `y` | Kopiera markeringen (i kopieringsläge) |
 
 ### Allmänt
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Prefix + q` | Ladda om konfigurationen |
-| `Prefix + ?` | Visa Tmux-kortkommandon |
+| `Prefix + ?` | Visa Tmux-snabbtangenter |
 | `Prefix + :` | Kommandoprompt |
 
 ### Tmux-layoutfunktioner
 
-Dessa funktioner måste köras inuti en Tmux-session. Se [Tmux-layoutfunktioner](25-terminal.md#tmux-layout-functions) för hur var och en av dem ser ut.
+De här funktionerna måste köras inuti en Tmux-session. Se [Tmux-layoutfunktioner](25-terminal.md#tmux-layout-functions) för hur var och en ser ut.
 
 | Kommando | Funktion |
 | ------- | -------- |
-| `tdl <ai> [<second_ai>]` | Skapa utvecklarlayout med redigerare, AI och terminal |
-| `tdlm <ai> [<second_ai>]` | Skapa utvecklarlayout per underkatalog |
-| `tds` | Skapa utvecklarruta med redigerare, diff-bevakare, terminal och opencode |
-| `tsl <count> <command>` | Skapa svärmlayout med flera paneler |
+| `tdl <ai> [<second_ai>]` | Skapa en dev-layout med redigerare, AI och terminal |
+| `tdlm <ai> [<second_ai>]` | Skapa en dev-layout per underkatalog |
+| `tds` | Skapa en dev-kvadrat med redigerare, diff-bevakare, terminal och opencode |
+| `tsl <count> <command>` | Skapa en swarm-layout med flera rutor |
 
 ## Ghostty-terminalen
 
-Ghostty är en av de [terminaler](25-terminal.md) som du kan installera med _Install > Terminal_ i Omarchy-menyn.
+Ghostty är en av [terminalerna](25-terminal.md) som du kan installera med _Install > Terminal_ i Omarchy-menyn.
 
-| Kortkommando                  | Funktion              |
+| Snabbtangent                  | Funktion              |
 | ----------------------- | --------------------- |
 | `Ctrl + Shift + E` | Ny delning nedanför |
-| `Ctrl + Shift + O` | Ny delning vid sidan |
+| `Ctrl + Shift + O` | Ny delning bredvid |
 | `Ctrl + Alt + Arrows` | Flytta mellan delningar |
-| `Super + Ctrl + Shift + Arrows` | Ändra storlek på delning med 10 rader |
-| `Super + Ctrl + Shift + Alt + Arrows` | Ändra storlek på delning med 100 rader |
+| `Super + Ctrl + Shift + Arrows` | Ändra storlek på delningen med 10 rader |
+| `Super + Ctrl + Shift + Alt + Arrows` | Ändra storlek på delningen med 100 rader |
 | `Ctrl + Shift + T` | Ny flik  |
 | `Ctrl + Shift + Arrows` | Flytta mellan flikar |
-| `Alt + Numbers` | Gå till specifik flik |
+| `Alt + Numbers` | Gå till en viss flik |
 | `Shift + Pg Up/Down` | Rulla i historiken |
-| `Ctrl + Left mouse` | Öppna länk i webbläsare |
+| `Ctrl + Left mouse` | Öppna länken i webbläsaren |
 
-## Filhanteraren
+## Filhanterare
 
-| Kortkommando              | Funktion                       |
+| Snabbtangent              | Funktion                       |
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Gå till sökväg                     |
-| `Space`               | Förhandsvisa fil (pilarna navigerar) |
+| `Space`               | Förhandsgranska filen (pilarna navigerar) |
 | `Alt + Up`       | Gå upp till överordnad mapp        |
 
-## Neovim (w/ lazyvim)
+## Neovim (med lazyvim)
 
 ### Navigering
 
-| Kortkommando                   | Funktion                        |
+| Snabbtangent                   | Funktion                        |
 | ------------------------ | ------------------------------- |
 | `Space`                    | Visa kommandoalternativ            |
-| `Space Space`              | Öppna fil via fuzzy-sökning      |
-| `Space E`                  | Växla sidofält                  |
+| `Space Space`              | Öppna filen via fuzzy-sökning      |
+| `Space E`                  | Växla sidofältet                  |
 | `Space G G`                | Visa git-kontroller               |
-| `Space S G`                | Sök i filinnehåll             |
-| `Ctrl + W W`               | Hoppa mellan sidofält och redigerare |
+| `Space S G`                | Sök i filens innehåll             |
+| `Ctrl + W W`               | Hoppa mellan sidofältet och redigeraren |
 | `Ctrl + Left/right arrow`  | Ändra storlek på sidofältet          |
-| `Shift + H`                      | Gå till vänster filflik             |
-| `Shift + L`                      | Gå till höger filflik            |
-| `Space B D`                | Stäng filflik                  |
+| `Shift + H`                      | Gå till filfliken till vänster             |
+| `Shift + L`                      | Gå till filfliken till höger            |
+| `Space B D`                | Stäng filfliken                  |
 
 ### I sidofältet
 
-| Kortkommando                   | Funktion                        |
+| Snabbtangent                   | Funktion                        |
 | ------------------------ | ------------------------------- |
-| `A`                        | Lägg till ny fil i överordnad katalog      |
-| `Shift + A`                | Lägg till ny underkatalog i överordnad katalog    |
-| `D`                        | Ta bort markerad fil/katalog     |
-| `M`                        | Flytta markerad fil/katalog       |
-| `R`                        | Byt namn på markerad fil/katalog     |
+| `A`                        | Lägg till en ny fil i den överordnade katalogen      |
+| `Shift + A`                | Lägg till en ny underkatalog i den överordnade katalogen    |
+| `D`                        | Ta bort den markerade filen/katalogen     |
+| `M`                        | Flytta den markerade filen/katalogen       |
+| `R`                        | Byt namn på den markerade filen/katalogen     |
 | `?`                        | Visa hjälp för alla kommandon      |
 
-[Se alla Neovim-kortkommandon som konfigureras av LazyVim](https://www.lazyvim.org/keymaps).
+[Se alla Neovim-snabbtangenter som LazyVim konfigurerar](https://www.lazyvim.org/keymaps).
 
-## Snabba emojier
+## Snabbemojier
 
-Du kan använda `Super + Ctrl + E` för att visa en komplett emoji-väljare som skriver in ditt val direkt i appen du är i, eller så kan du använda dessa snabbalternativ. Tryck på `Shift + CapsLock`, släpp och skriv sedan de två tangenterna som följer.
+Du kan använda `Super + Ctrl + E` för att visa en komplett emojiväljare som skriver ditt val direkt i appen du är i, eller så kan du använda de här snabbåtkomstalternativen. Tryck på `Shift + CapsLock`, släpp den och skriv sedan de två tangenter som följer.
 
-| Kortkommando       | EM | Ledtråd       |
+| Snabbtangent       | EM | Ledtråd       |
 | ------------ | -- | ---------- |
 | `Shift + CapsLock M S` | 😄 | leende      |
 | `Shift + CapsLock M C` | 😂 | gråt        |
@@ -443,7 +444,7 @@ Du kan använda `Super + Ctrl + E` för att visa en komplett emoji-väljare som 
 | `Shift + CapsLock M W` | 🤞 | önskan       |
 | `Shift + CapsLock M R` | 🤘 | rock       |
 | `Shift + CapsLock M K` | 😘 | puss       |
-| `Shift + CapsLock M E` | 🙄 | himla med ögonen    |
+| `Shift + CapsLock M E` | 🙄 | ögonrullning    |
 | `Shift + CapsLock M I` | 😉 | blinkning       |
 | `Shift + CapsLock M P` | 🙏 | be |
 | `Shift + CapsLock M D` | 🤤 | dregla      |
@@ -454,14 +455,14 @@ Du kan använda `Super + Ctrl + E` för att visa en komplett emoji-väljare som 
 | `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | hälsning |
 | `Shift + CapsLock M A` |💪 | arm |
-| `Shift + CapsLock M B` |🤯 | sprängd |
+| `Shift + CapsLock M B` |🤯 | sprängs |
 
-## Snabba kompletteringar
+## Snabbkompletteringar
 
-| Kortkommando       | Komplettering       |
+| Snabbtangent       | Komplettering       |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (långt tankstreck)   |
+| `Shift + CapsLock Space Space` | — (mdash)   |
 | `Shift + CapsLock Space N` | Ditt namn (som du angav vid installationen)  |
 | `Shift + CapsLock Space E` | Din e-post (som du angav vid installationen)  |
 
-Du kan lägga till fler egna genom att redigera `~/.XCompose` och sedan köra `omarchy restart xcompose` i terminalen för att ändringarna ska plockas upp.
+Du kan lägga till fler egna genom att redigera `~/.XCompose` och sedan köra `omarchy restart xcompose` i terminalen för att ändringarna ska börja gälla.
