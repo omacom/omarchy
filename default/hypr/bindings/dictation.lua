@@ -1,8 +1,10 @@
--- Dictation keys are bound only once the chosen backend's own program is
--- installed (Omarchy ships every adapter), so a selected backend that was
--- removed doesn't hold Right Alt (AltGr) or Alt + Space for nothing.
--- Personal bindings.lua dictation keys use the same check. Tiny starts no
--- dictation daemon, so there it is never installed.
+-- Dictation keys are bound only once the chosen backend is installed, so a
+-- selected backend that was removed doesn't hold Right Alt (AltGr) or
+-- Alt + Space for nothing. A built-in backend ships its adapter with Omarchy,
+-- so its own program is checked; a custom backend may be only an
+-- omarchy-dictation-<backend> adapter. Personal bindings.lua dictation keys
+-- use the same check. Tiny starts no dictation daemon, so there it is never
+-- installed.
 local paths = require("default.hypr.paths")
 
 local function default_dictation()
@@ -27,7 +29,15 @@ function o.dictation_installed()
   end
 
   local backend = default_dictation()
-  return backend ~= nil and not o.cmd_missing(backend)
+  if not backend then
+    return false
+  end
+
+  if o.cmd_present(paths.omarchy_path .. "/bin/omarchy-dictation-" .. backend) then
+    return o.cmd_present(backend)
+  end
+
+  return o.cmd_present("omarchy-dictation-" .. backend)
 end
 
 if o.dictation_installed() then
