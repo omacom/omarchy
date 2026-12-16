@@ -99,6 +99,14 @@ hds() {
   [[ -n $1 ]] && { echo "Usage: hds"; return 1; }
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hds."; return 1; }
 
+  local -a missing
+  omarchy-cmd-missing hunk && missing+=(hunk)
+  omarchy-cmd-missing opencode && missing+=(opencode)
+  if (( ${#missing[@]} )); then
+    echo "hds needs ${missing[*]}. Install Hunk from Install > CLI > Hunk and OpenCode from Install > AI > CLI > OpenCode."
+    return 1
+  fi
+
   local current_dir="${PWD}"
   local editor_pane diff_pane terminal_pane opencode_pane
 
