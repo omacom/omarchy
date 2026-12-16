@@ -13,12 +13,16 @@ WidgetButton {
   readonly property real canvasSize: Math.max(visualIconSize, opticalSize)
   property string labelText: ""
   property bool debugOpticalBounds: Quickshell.env("OMARCHY_DEBUG_BAR_ICONS") === "1"
-  // Whole pixels, so the slot's neighbours stay on the pixel grid.
-  readonly property real labelExtent: label.visible ? Math.round(label.implicitWidth + Style.space(6)) : 0
-  // The empty canvas either side of a narrow icon (the battery).
+  // The empty canvas either side of a full-size icon, and of a narrow one
+  // (the battery).
+  readonly property real labelInset: (canvasSize - visualIconSize) / 2
   readonly property real iconInset: (canvasSize - (glyph.visible ? glyph.paintedWidth : customIcon.paintedWidth)) / 2
+  // The label starts where a full-size icon's ink would, so the gap to the
+  // neighbour is an icon's, and sits a fixed gap from this icon's ink however
+  // narrow it is. Whole pixels, so the slot's neighbours stay on the pixel grid.
+  readonly property real labelExtent: label.visible ? Math.round(label.implicitWidth + Style.space(6) + labelInset - iconInset) : 0
   // From the label's left edge to the icon's right, for marks that span both.
-  readonly property real paintedContentWidth: content.width - iconInset * 2
+  readonly property real paintedContentWidth: content.width - labelInset - iconInset
   // A label shifts the icon within the centered group.
   readonly property real opticalCenterErrorX:
     content.x + opticalCanvas.x + (glyph.visible ? glyph.paintedCenterX : customIcon.width / 2 + customIcon.centerErrorX) - root.width / 2
@@ -59,9 +63,7 @@ WidgetButton {
       font.family: root.fontFamily
       font.pixelSize: root.fontSize
       color: root.active && root.useActiveColor ? root.activeColor : root.foreground
-      // Up against the icon's ink rather than its canvas, which also leaves
-      // the pair centered.
-      x: root.iconInset
+      x: root.labelInset
       // The figures center on the icon, measured as OpticalGlyph measures.
       y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)
       renderType: Text.NativeRendering
