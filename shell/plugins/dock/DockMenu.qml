@@ -47,7 +47,7 @@ PopupWindow {
     var win = popup.dockWindow
     if (!win || !win.contentShown || (!win.menuItem && !win.settingsMenu)) return
     popup.latchedSettings = win.settingsMenu
-    popup.latchedSubmenuBefore = popup.submenuBefore
+    popup.latchedSubmenuBefore = popup.submenuBefore()
   }
 
   onOpenChanged: {
@@ -79,7 +79,12 @@ PopupWindow {
   // level with the row that opened it, as far as the room inward of the dock
   // allows. It overlaps the menu by a border, as macOS's do, so the two share
   // one edge rather than standing a sliver apart.
-  readonly property bool submenuBefore: {
+  //
+  // A function, not a binding: the latch reads it from onSlotChanged, which
+  // can run before a binding on the slot has caught up. Going straight from an
+  // app's menu to the settings menu then latched the side worked out for the
+  // app's slot.
+  function submenuBefore() {
     if (position === "right") return true
     if (position === "left") return false
     if (!dockWindow || !dockWindow.screen || !slot) return rtl
