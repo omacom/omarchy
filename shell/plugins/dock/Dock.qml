@@ -448,6 +448,16 @@ Item {
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
     function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
+    function settings(): void {
+      var monitor = Hyprland.focusedMonitor
+      var windows = docks.instances
+      for (var i = 0; i < windows.length; i++) {
+        if (!monitor || (windows[i].monitor && windows[i].monitor.name === monitor.name)) {
+          windows[i].toggleSettingsMenu()
+          return
+        }
+      }
+    }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
