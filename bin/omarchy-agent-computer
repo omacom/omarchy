@@ -2,6 +2,7 @@
 
 # omarchy:summary=See and operate the apps on this desktop: windows, controls, text, keys, pointer and screenshots. Works on the agent's own desktop unless given --foreground, which drives the person's screen; --json on any verb prints JSON for programs
 # omarchy:subcommand=windows [--foreground] — List the monitors and windows of your own desktop, or with --foreground the person's, with their places in desktop coordinates
+# omarchy:subcommand=watch [--window query] [--foreground] [--json] — Stream window, focus, dialog and accessibility changes until stopped
 # omarchy:subcommand=controls [--window query] [--foreground] [--find text] [--scroll] [--role role] [--limit n] [--boxes] — List a window's controls by number, and with --scroll bring a unique match into view
 # omarchy:subcommand=press <number|name> [--window query] [--foreground] [--role role] [--text text|-] [--enter] [--no-changes] — Press a control by number or name, fill a field or choose a combo box option with --text
 # omarchy:subcommand=read [--window query] [--foreground] [--limit chars] — Read a window's text from its accessibility tree
