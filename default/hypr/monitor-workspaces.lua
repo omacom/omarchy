@@ -285,11 +285,11 @@ local function renumber(workspace, id)
   end
 end
 
--- Whether a number belongs to a workspace still going: one with windows on it,
--- or one whose windows are all waiting in the dock. Hyprland keeps a minimized
--- window out of its own workspace, and remembers the number it left in a tag;
--- one brought back from the dock keeps that tag, so only a window still waiting
--- counts.
+-- Whether a number belongs to something still going: a workspace with windows
+-- on it, windows waiting in the dock, or a layout already saved for it. Hyprland
+-- keeps a minimized window out of its own workspace and remembers the number it
+-- left in a tag, but one brought back from the dock keeps that tag, so only a
+-- window still waiting counts.
 local function minimized_from(id)
   local tag = "omarchy-minimized-from-" .. tostring(id)
 
@@ -308,7 +308,13 @@ local function taken(id)
     return true
   end
 
-  return minimized_from(id)
+  if minimized_from(id) then
+    return true
+  end
+
+  -- A layout already saved under the number belongs to whatever left it
+  -- there; a workspace with windows cannot send its own layout into it.
+  return workspace_modes.saved(id)
 end
 
 -- A workspace that joined another block while its monitor was unplugged took
@@ -670,9 +676,13 @@ function M.reconcile(added, gone)
             hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = monitor.name }))
           end
 
-          if block_of_id(origin.id) == by_connector[monitor.name] and not hl.get_workspace(origin.id) then
-            -- A layout saved under its old number while it was away was given
-            -- to another workspace there, and gives way to its own.
+          if block_of_id(origin.id) == by_connector[monitor.name]
+              and not hl.get_workspace(origin.id)
+              and not minimized_from(origin.id) then
+            -- A layout saved under its old number while it was away belonged
+            -- to a workspace that closed there, and gives way to this one.
+            -- Windows only minimized from that number still own their layout,
+            -- so the visitor joins another number in the same block instead.
             workspace_modes.forget(origin.id)
             renumber(workspace, origin.id)
           elseif block_of_id(id) ~= by_connector[monitor.name] then

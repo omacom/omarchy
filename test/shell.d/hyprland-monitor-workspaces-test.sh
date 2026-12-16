@@ -1047,3 +1047,61 @@ world.handlers["hyprland.start"]()
 check(table.concat(renumbered, " ") == "12>2 2>12", "the layout stayed under the number it was given: " .. table.concat(renumbered, " "))
 ' || fail "a new session sends the layouts workspaces brought from elsewhere back"
 pass "a new session sends the layouts workspaces brought from elsewhere back"
+
+# A live visitor cannot take its home number back while windows are only
+# minimized from it: their saved layout stays, and it joins another number.
+run_lua home-minimized '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local renumbered = {}
+local forgotten = {}
+package.loaded["default.hypr.workspace-modes"] = {
+  renumber = function(from, to) renumbered[#renumbered + 1] = from .. ">" .. to end,
+  saved = function(id) return id == 12 end,
+  forget = function(id) forgotten[#forgotten + 1] = tostring(id) end,
+}
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 12)
+world.focused = "eDP-1"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(table.concat(renumbered, " ") == "12>2", "the workspace joined the laptop as " .. table.concat(renumbered, " "))
+
+minimized("0xc", 12)
+plug("DP-3", 3, "LG", 3)
+world.handlers["monitor.added"]({ name = "DP-3" })
+local at = world.windows["0xb"].workspace
+check(at ~= 12, "the visitor took the number held by minimized windows: " .. tostring(at))
+check(at > 10 and at <= 20, "it did not join the returning monitor block: " .. tostring(at))
+check(not table.concat(forgotten, " "):find("12", 1, true), "the minimized windows layout was forgotten: " .. table.concat(forgotten, " "))
+' || fail "a visitor leaves the number whose windows are only minimized alone"
+pass "a visitor leaves the number whose windows are only minimized alone"
+
+# A merged record from an older session must not move a saved layout onto the
+# number that already has one when the next session starts.
+run_lua startup-preserves-pins '
+local dir = os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors"
+os.execute("mkdir -p " .. dir)
+local merged = io.open(dir .. "/workspaces-merged", "w")
+merged:write("2\t12\tLG\n")
+merged:close()
+local renumbered = {}
+local forgotten = {}
+package.loaded["default.hypr.workspace-modes"] = {
+  renumber = function(from, to) renumbered[#renumbered + 1] = from .. ">" .. to end,
+  saved = function(id) return id == 2 or id == 12 end,
+  forget = function(id) forgotten[#forgotten + 1] = tostring(id) end,
+}
+plug("eDP-1", 0, "Panel", 1)
+load_module()
+world.handlers["hyprland.start"]()
+check(#renumbered == 0, "a startup record overwrote a saved layout: " .. table.concat(renumbered, " "))
+check(table.concat(forgotten, " ") == "2", "the borrowed number was not cleared: " .. table.concat(forgotten, " "))
+' || fail "a startup record does not overwrite a saved layout at the home number"
+pass "a startup record does not overwrite a saved layout at the home number"
