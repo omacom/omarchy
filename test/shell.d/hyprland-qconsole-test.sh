@@ -4,13 +4,20 @@ source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
 
 require_command lua
 
+scratch=$(mktemp -d) || fail "create a console test directory"
+trap 'rm -rf -- "$scratch"' EXIT
+ln -s "$ROOT/bin/omarchy-default-agent" "$scratch/" &&
+  printf '%s\n' '#!/bin/bash' 'printf "%s\n" agent "$@"' >"$scratch/omarchy-agent" &&
+  printf '%s\n' '#!/bin/bash' 'printf "%s\n" terminal "$@"' >"$scratch/omarchy-launch-terminal" &&
+  chmod +x "$scratch/omarchy-agent" "$scratch/omarchy-launch-terminal" || fail "set up console launchers"
+
 # The console is sized by the gaps around it, recomputed from the monitor,
 # because a window rule's size would freeze at whatever the screen measured when
 # the console first opened. The arithmetic is what keeps it a half-height panel
 # on a scaled display, so it is worth pinning down.
 # base-test.sh does not set -e, so the assertions have to fail the file
 # themselves rather than leaving the pass below to run regardless.
-OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
+seed=$(env -i HOME="$scratch" OMARCHY_PATH="$ROOT" "$(command -v lua)" - <<'LUA'
 local rules, handlers, spawned = {}, {}, {}
 local monitor = nil
 local workspace = nil
@@ -57,7 +64,7 @@ handlers["workspace.created"]({ name = "special:qconsole", is_empty = false })
 handlers["workspace.created"]({ name = "special:scratchpad", is_empty = true })
 assert(#spawned == 0, "only an empty console is seeded")
 handlers["workspace.created"]({ name = "special:qconsole", is_empty = true })
-assert(#spawned == 1 and spawned[1].cmd == "omarchy-agent --pick", "console is seeded with the default agent")
+assert(#spawned == 1, "an empty console is seeded once")
 assert(spawned[1].rules.workspace == "special:qconsole silent",
   "the seed is pinned to the console rather than trusting the spawn to inherit it")
 
@@ -217,8 +224,7 @@ handlers["window.destroy"]()
 top, right, bottom, left = gaps()
 assert(left == 435 and right == 435, "closing back down to one window recenters the panel")
 
--- An empty console is about to be seeded with a single agent, so it is sized
--- as a console rather than as a workspace.
+-- An empty console is sized for one window rather than as a workspace.
 workspace.windows = 0
 handlers["window.destroy"]()
 top, right, bottom, left = gaps()
@@ -233,8 +239,7 @@ written = #rules
 handlers["window.open"]()
 assert(#rules == written, "a window opening elsewhere does not rewrite a hidden console")
 
--- A console nothing has opened yet has no workspace to read at all, and is
--- sized as the console the seed is about to put a single agent into.
+-- A console nothing has opened yet has no workspace to read at all.
 workspace = nil
 monitor = { width = 1920, height = 1080, scale = 1, transform = 0, reserved = { top = 0, bottom = 0, left = 0, right = 0 } }
 handlers["monitor.layout_changed"]()
@@ -282,5 +287,16 @@ assert(left == 435 and right == 435, "moving it back off recenters the panel")
 -- window.close still counts the window on its way out, and window.destroy
 -- follows it with the settled count, so only destroy is hooked.
 assert(handlers["window.close"] == nil, "window.close counts the window on its way out")
+io.write(spawned[1].cmd)
 LUA
+) || fail "the console is a centered panel until a second app joins it"
 pass "the console is a centered panel until a second app joins it"
+
+run_seed() {
+  env -i HOME="$scratch" PATH="$scratch" /bin/sh -c "$seed"
+}
+
+output=$(run_seed) && [[ $output == "terminal" ]] || fail "the console opens a terminal without a default agent" "$output"
+mkdir -p "$scratch/.config/omarchy/defaults" && printf 'codex\n' >"$scratch/.config/omarchy/defaults/agent" || fail "set a test default agent"
+output=$(run_seed) && [[ $output == $'agent\n--agent\ncodex' ]] || fail "the console starts the configured agent" "$output"
+pass "the console opens a terminal or the configured agent"
