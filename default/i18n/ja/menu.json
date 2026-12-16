@@ -938,8 +938,7 @@
     "title": "再起動"
   },
   "update.hardware": {
-    "label": "ハードウェア",
-    "title": "再起動"
+    "label": "ハードウェア"
   },
   "update.firmware": {
     "label": "ファームウェア"
@@ -1548,10 +1547,17 @@
   "setup.default.voice.man": {
     "label": "男性"
   },
+  "setup.default.voice.install": {
+    "label": "音声をインストール"
+  },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
     "label": "Voice Brain"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAMチューニング",
+    "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
   }
 }

@@ -1,4 +1,4 @@
-"""The `omarchy computer <verb>` commands: short lines on stdout (JSON with --json), a reason on stderr,
+"""The `omarchy agent computer <verb>` commands: short lines on stdout (JSON with --json), a reason on stderr,
 and an exit status.
 
 Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one thing) matched.
@@ -7,6 +7,7 @@ Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one th
 import argparse
 import json
 import sys
+import time
 
 from .errors import ComputerError, Usage
 
@@ -43,14 +44,14 @@ def _stdin_or(text: str) -> str:
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
 
-# Verbs that act, or default to a window: without --foreground they keep to the agent's own workspace.
-IN_FOREGROUND = ("screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
+# Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
+IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
 
 
 def _parser(verb: str) -> Parser:
-  p = Parser(prog=f"omarchy computer {verb}")
-  window_help = ("a window address, or part of its class or title (default: your window on the agent's "
-                 "workspace, or with --foreground the focused one)")
+  p = Parser(prog=f"omarchy agent computer {verb}")
+  window_help = ("a window address, or part of its class or title (default: the focused window on your own "
+                 "desktop, or with --foreground the person's)")
   if verb == "windows":
     pass
   elif verb == "screenshot":
@@ -101,15 +102,18 @@ def _parser(verb: str) -> Parser:
     p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
   elif verb in ("show", "hide"):
     pass
+  elif verb == "borrow":
+    p.add_argument("reason", help="what you need the screen for, in a few words")
+    p.add_argument("--timeout", type=_bounded(1, 86400), default=300, help="seconds to wait (default 300)")
   elif verb == "ask":
     p.add_argument("message", help="what you need from the person")
-    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's workspace and left it")
+    p.add_argument("--wait", action="store_true", help="return once they have looked at the agent's desktop and left it")
     p.add_argument("--timeout", type=_bounded(1, 86400), default=600, help="seconds to wait (default 600)")
   else:
     raise Usage(f"Unknown verb {verb}")
   if verb in IN_FOREGROUND:
     p.add_argument("--foreground", action="store_true",
-                   help="drive the person's screen, their windows, keyboard and pointer, instead of your own workspace")
+                   help="drive the person's screen, their windows, keyboard and pointer, instead of your own desktop")
   if verb in ("press", "key", "type"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
@@ -122,11 +126,17 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
-  foreground, hypr.FOREGROUND = hypr.FOREGROUND, getattr(a, "foreground", False)
+  wanted, inside = getattr(a, "foreground", False), False
+  # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
+  if verb in IN_FOREGROUND and not wanted:
+    from . import desktop
+    inside = desktop.enter()
+  saved = hypr.FOREGROUND, hypr.DESKTOP
+  hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
   try:
     return _run(verb, a)
   finally:
-    hypr.FOREGROUND = foreground
+    hypr.FOREGROUND, hypr.DESKTOP = saved
 
 
 def _run(verb: str, a):
@@ -147,6 +157,11 @@ def _run(verb: str, a):
       result["changes"] = a11y.changes(result.get("_acted_on"), focused_before, before)
     except ComputerError as e:
       result["changes"] = {"unknown": str(e).split(". ")[0]}
+    acted_on, changed = result.get("_acted_on") or {}, result["changes"]
+    if (verb == "type" and acted_on.get("workspace") == hypr.AGENT_WORKSPACE and not acted_on.get("visible")
+        and changed.get("new") == [] and not changed.get("gone")):
+      changed["note"] = (changed.get("note", "") + " If read shows nothing typed either, this app ignores keys while your workspace is hidden: "
+                         "fill a field with press <n> --text, or ask for the screen with omarchy agent computer borrow").strip()
   result.pop("_acted_on", None)
   return result, a.json
 
@@ -174,24 +189,27 @@ def _act(verb: str, a):
       raise Usage("--enter goes with --text")
     return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
   if verb in ("click", "move", "scroll", "drag"):
+    if verb == "scroll" and (a.x is None) != (a.y is None):
+      raise Usage("Give both x and y, or neither")
+    from . import pointer, workspace
+    allowed = None
     if not hypr.FOREGROUND:
-      raise ComputerError("The pointer is the person's, so moving it needs --foreground, and nothing on your own "
-                          "workspace is clicked: press controls instead, or pass --foreground if the person asked you "
-                          "to work on their screen")
-    from . import pointer
+      # Every point a drag passes, since what it carries is offered to each window under it.
+      _lent([(a.x1, a.y1), *pointer.path(a.x1, a.y1, a.x2, a.y2, a.steps)] if verb == "drag" else [(a.x, a.y)])
+      allowed = lambda: workspace.shown_on() is not None
     if verb == "click":
       return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
     if verb == "move":
       return pointer.move(a.x, a.y)
     if verb == "scroll":
-      if (a.x is None) != (a.y is None):
-        raise Usage("Give both x and y, or neither")
-      return pointer.scroll(a.notches, a.x, a.y, a.horizontal)
-    return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps)
-  if verb in ("launch", "show", "hide", "ask"):
+      return pointer.scroll(a.notches, a.x, a.y, a.horizontal, allowed)
+    return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps, allowed)
+  if verb in ("launch", "show", "hide", "ask", "borrow"):
     from . import workspace
     if verb == "launch":
-      return workspace.launch(a.command, not a.foreground)
+      return workspace.launch(a.command, not hypr.FOREGROUND, own_profile=not a.foreground)
+    if verb == "borrow":
+      return workspace.borrow(a.reason, a.timeout)
     if verb == "ask":
       return workspace.ask(a.message, a.wait, a.timeout)
     return workspace.show() if verb == "show" else workspace.hide()
@@ -201,22 +219,80 @@ def _act(verb: str, a):
     hypr.may_act(window)
   acted_on = window or next((w for w in hypr.windows() if w["focused"]), None)
   combos, text = (a.combos, None) if verb == "key" else ([], _stdin_or(a.text))
-  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+  if text is not None:
+    if not text:
+      raise Usage("Nothing to type")
+    if any(char in keyboard.CONTROL_CHARS for char in text):
+      raise Usage("Use key for Tab or Return, and press --text to fill a multiline field")
+  parsed = [keyboard.parse_combo(c) for c in combos]
+  for combo, (mods, key) in zip(combos, parsed):
+    # The clipboard is the person's: a paste would hand what they last copied, a password perhaps, to the agent.
+    if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
+      raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
+  from . import a11y
+  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
-    if not window["visible"]:
-      from . import a11y
-      if a11y.chromium(window):
-        raise ComputerError(f"{window['class']} is a Chromium window on the agent's hidden workspace, and a hidden "
-                            "Chromium does not take keys: press its controls, or ask the person to show the workspace")
-    result = keyboard.send_to(window, combos, text)
-  else:
-    result = keyboard.send(combos, text, window)
-  return {**result, "_acted_on": acted_on}
+    a11y.focus_for_keys(window, typing=bool(text))
+
+  def send(combos, text):
+    if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+      return keyboard.send_to(window, combos, text)
+    return keyboard.send(combos, text, window)
+
+  def no_secret(target=None):
+    target = target or acted_on
+    if target is not None and (secret := a11y.focused_secret(target)):
+      raise ComputerError(f'"{secret}" holds focus and takes a password or other secret: ask the person to type it themselves')
+
+  if text:
+    no_secret()
+    return {**send([], text), "_acted_on": acted_on}
+  typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
+            for mods, key in parsed]
+  if not any(typing):
+    return {**send(combos, None), "_acted_on": acted_on}
+  if hypr.DESKTOP:
+    if window is not None:
+      hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
+      window = None
+  elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
+    # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
+    no_secret()
+    return {**send(combos, None), "_acted_on": acted_on}
+  # In the agent's own desktop or window, one at a time, looking before each that types: a Tab before it can
+  # move focus into a secret field.
+  for i, (combo, types) in enumerate(zip(combos, typing)):
+    if types:
+      if i:
+        time.sleep(0.15)  # for the app to report where the keys before moved focus
+      # In the desktop the keys before may have moved focus to another window, such as a dialog Return opened.
+      no_secret(next((w for w in hypr.windows() if w["focused"]), None) if hypr.DESKTOP else None)
+    send([combo], None)
+  return {"keys": combos, "_acted_on": acted_on}
+
+
+def _lent(points: list) -> None:
+  """Without --foreground the pointer moves only while the person has lent the screen, and only over your windows."""
+  from . import hypr, workspace
+  if not workspace.shown_on():
+    raise ComputerError("The pointer is the person's, and nothing on your hidden workspace is clicked: press controls "
+                        "instead, or when only the pointer will do, ask for the screen with omarchy agent computer borrow. Pass "
+                        "--foreground only if the person asked you to work on their screen")
+  wins = [w for w in hypr.windows() if w["visible"]]
+  ours = [w for w in wins if w["workspace"] == hypr.AGENT_WORKSPACE]
+  pinned = [w for w in wins if w["workspace"] != hypr.AGENT_WORKSPACE and w.get("pinned")]  # drawn over your workspace
+  inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]
+  for x, y in points:
+    if x is None:
+      raise Usage("Give the x and y to scroll at, on one of your windows")
+    if not any(inside(w, x, y) for w in ours) or any(inside(w, x, y) for w in pinned):
+      raise ComputerError(f"{x:g},{y:g} is not on one of your windows, and the pointer goes only there: the rest of "
+                          "the screen is the person's")
 
 
 def main(argv: list) -> int:
   if not argv:
-    print("Usage: omarchy computer <verb> [args]", file=sys.stderr)
+    print("Usage: omarchy agent computer <verb> [args]", file=sys.stderr)
     return 2
   verb, rest = argv[0], argv[1:]
   # A region at negative coordinates starts with "-", which argparse would take for a flag.
@@ -245,6 +321,6 @@ def main(argv: list) -> int:
   except KeyboardInterrupt:
     return 130
   except Exception as e:  # still a reason on stderr and status 1, never a traceback
-    print(f"omarchy computer {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
+    print(f"omarchy agent computer {verb} failed: {type(e).__name__}: {e}", file=sys.stderr)
     return 1
   return 0

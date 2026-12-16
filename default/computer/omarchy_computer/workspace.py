@@ -3,6 +3,7 @@ screen, keyboard or pointer, and which the person can bring up to watch or help 
 
 import contextlib
 import fcntl
+import json
 import os
 import shlex
 import shutil
@@ -47,8 +48,8 @@ def hide() -> dict:
   return {"agent_workspace": "hidden"}
 
 
-def command_line(argv: list, hidden: bool) -> list:
-  if hidden and os.path.basename(argv[0]) in CHROMIUM:
+def command_line(argv: list, own_profile: bool) -> list:
+  if own_profile and os.path.basename(argv[0]) in CHROMIUM:
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     profile = state / "omarchy/computer/chromium"
     return [argv[0], *CHROMIUM_FLAGS, f"--user-data-dir={profile}", *argv[1:]]
@@ -67,36 +68,45 @@ def exec_lua(argv: list, hidden: bool) -> str:
   return f"hl.dsp.exec_cmd({quoted}{rules})"
 
 
-def _running(program: str) -> dict | None:
-  """A window, or else a process of the person's without one (an app resident in the tray), running this
-  program. A launcher that hands over to a differently named program cannot be told."""
+def _runs_program(pid, program: str) -> bool:
   path = shutil.which(program)
   wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
-  runs = lambda pid: (lambda exe: exe in wanted or os.path.basename(exe) in wanted)(
-    os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)"))  # a program upgraded under a running copy
+  try:
+    exe = os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")  # a program upgraded under a running copy
+  except (OSError, TypeError):
+    return False
+  return exe in wanted or os.path.basename(exe) in wanted
+
+
+def _running(program: str, *, agent_only: bool = False) -> dict | None:
+  """Prefer an existing agent window, then look for the person's copy, including tray apps."""
+  other = None
   for w in hypr.windows():
-    try:
-      if runs(w.get("pid")):
+    # omarchy agent browser's Chromium has a profile of its own, so a launch never opens in it.
+    if w["class"] != "omarchy-browser" and _runs_program(w.get("pid"), program):
+      if w["workspace"] == hypr.AGENT_WORKSPACE:
         return w
-    except (OSError, TypeError):
-      continue
-  if os.path.basename(program) in INTERPRETERS:
-    return None  # many unrelated scripts run on one interpreter, none of them a copy of this one
+      if other is None:
+        other = w
+  if agent_only:
+    return None
+  if other is not None or os.path.basename(program) in INTERPRETERS:
+    return other  # many unrelated scripts run on one interpreter
   for entry in os.scandir("/proc"):
     try:
-      if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and runs(entry.name):
+      if entry.name.isdigit() and entry.stat().st_uid == os.getuid() and _runs_program(entry.name, program):
         return {"class": os.path.basename(program), "title": "running without a window"}
     except OSError:
       continue
   return None
 
 
-def launch(argv: list, hidden: bool, timeout: float = 15.0) -> dict:
+def launch(argv: list, hidden: bool, timeout: float = 15.0, own_profile: bool | None = None) -> dict:
   if argv[:1] == ["--"]:
     argv = argv[1:]
   if not argv:
     raise Usage("Give the command to launch, such as omawrite or chromium https://example.com")
-  argv = command_line(argv, hidden)
+  argv = command_line(argv, hidden if own_profile is None else own_profile)
   with _one_launch_at_a_time():
     return _launch(argv, hidden, timeout)
 
@@ -111,30 +121,75 @@ def _one_launch_at_a_time():
 
 
 def _launch(argv: list, hidden: bool, timeout: float) -> dict:
-  if hidden and os.path.basename(argv[0]) not in CHROMIUM:
-    # Checked under the lock, so the launch just before counts: a running copy takes the launch over and opens
-    # it on the person's screen.
-    running = _running(argv[0])
+  if not shutil.which(argv[0]):
+    raise ComputerError(f"Cannot launch {argv[0]}: command not found")
+  if hidden:
+    # Chromium launches use a separate profile on the agent's workspace.
+    running = _running(argv[0], agent_only=os.path.basename(argv[0]) in CHROMIUM)
     if running:
+      if running.get("workspace") == hypr.AGENT_WORKSPACE:
+        raise ComputerError(f"{argv[0]} is already running on the agent's workspace, in {running['class']} "
+                            f"{running['title']!r}: work in that window")
       raise ComputerError(f"{argv[0]} is already running, in {running['class']} {running['title']!r}, and a hidden "
                           "launch would open in that copy on the person's screen: work in that window, or ask the person")
   before = {w["address"] for w in hypr.windows()}
   command = shlex.join(argv)
-  legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {command}" if hidden else command
-  hypr.dispatch(exec_lua(argv, hidden), "exec", legacy)
+  # Every process the launch starts inherits the tag, so the agent.lua window rule sends a window from a program
+  # it hands over to (libreoffice to soffice.bin) to the agent's workspace too, for the minute the tag's time allows.
+  tagged = ["env", f"OMARCHY_AGENT_LAUNCH={int(time.time())}", *argv] if hidden else argv
+  legacy = f"[workspace {hypr.AGENT_WORKSPACE} silent] {shlex.join(tagged)}" if hidden else command
+  hypr.dispatch(exec_lua(tagged, hidden), "exec", legacy)
   deadline = time.monotonic() + timeout
   while time.monotonic() < deadline:
     new = [w for w in hypr.windows() if w["address"] not in before]
     # Hidden, only a window on the agent's workspace is surely ours: one elsewhere may be the person's own.
     ours = [w for w in new if w["workspace"] == hypr.AGENT_WORKSPACE] if hidden else new
     if ours:
+      if hidden:
+        _make_current(ours[0])
       return {"launched": command, "window": ours[0]}
     time.sleep(0.2)
   elsewhere = [w for w in hypr.windows() if w["address"] not in before] if hidden else []
   note = (f"No new window appeared on the agent's workspace within {timeout:g}s. An app that was already running "
-          "may have opened it on the person's screen instead; it was left there. Check omarchy computer windows"
-          if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy computer windows")
+          "may have opened it on the person's screen instead; it was left there. Check omarchy agent computer windows"
+          if elsewhere else f"No new window appeared within {timeout:g}s: it may still be starting. Check omarchy agent computer windows")
   return {"launched": command, "window": None, "note": note}
+
+
+def _make_current(window: dict) -> None:
+  """Commands without --window, and bare numbers, now mean the launched window, which has nothing listed yet."""
+  from . import capture
+  refs = capture.controls_file()
+  partial = refs.with_name(f".{refs.name}.{os.getpid()}")
+  partial.write_text(json.dumps({"address": window["address"], "pid": window.get("pid"), "elements": []}))
+  os.replace(partial, refs)
+
+
+def _notify(title: str, body: str, button: str) -> None:
+  try:
+    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "--body-text", body,
+                    title, "--action", button, "omarchy-agent-computer", "show"],
+                   check=True, capture_output=True, timeout=10)
+  except (OSError, subprocess.SubprocessError) as e:
+    raise ComputerError(f"Could not notify the person: {e}")
+
+
+def borrow(reason: str, timeout: float = 300.0) -> dict:
+  """Ask the person to lend the screen, and return once they have put the agent's workspace up: the pointer
+  verbs then reach the agent's windows, until they or the agent hide it again."""
+  if not reason.strip():
+    raise Usage("Say what you need the screen for")
+  if not shown_on():
+    _notify("Agent needs your screen", f"{reason}. Your pointer will move while it works: Super + U takes the screen back.", "Lend")
+    deadline = time.monotonic() + timeout
+    while not (lent := shown_on() is not None) and time.monotonic() < deadline:
+      time.sleep(0.3)
+    # Taken away either way: once lent, a click on the agent's window would land on it; once given up on, its Lend
+    # button would put the workspace up for a request nobody is waiting on.
+    subprocess.run(["omarchy-notification-dismiss", "Agent needs your screen"], capture_output=True, timeout=10)
+    if not lent:
+      return {"borrowed": False, "reason": reason}
+  return {"borrowed": True, "reason": reason}
 
 
 def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
@@ -142,11 +197,7 @@ def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
   once they have shown it and hidden it again, or at the timeout."""
   if not message.strip():
     raise Usage("Say what you need from the person")
-  try:
-    subprocess.run(["omarchy-notification-send", "-u", "critical", "-g", "󰚩", "Agent needs you", message,
-                    "--action", "Show", "omarchy-computer", "show"], check=True, capture_output=True, timeout=10)
-  except (OSError, subprocess.SubprocessError) as e:
-    raise ComputerError(f"Could not notify the person: {e}")
+  _notify("Agent needs you", message, "Show")
   result = {"asked": message}
   if not wait:
     return result

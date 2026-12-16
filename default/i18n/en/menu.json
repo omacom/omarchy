@@ -615,6 +615,9 @@
   "setup.default.voice.man": {
     "label": "Man"
   },
+  "setup.default.voice.install": {
+    "label": "Install Voice"
+  },
   "setup.default.terminal": {
     "label": "Terminal",
     "title": "Default Terminal"
@@ -1506,8 +1509,7 @@
     "title": "Restart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Restart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1565,5 +1567,9 @@
   },
   "update.hardware.trackpad": {
     "label": "Trackpad"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM Tuning",
+    "description": "Retune zram, reclaim, and GPU memory for installed RAM"
   }
 }

@@ -20,6 +20,12 @@ def runtime_dir() -> Path:
   return path
 
 
+def controls_file(address: str | None = None) -> Path:
+  """The last listing shown, or one window's own listing."""
+  name = f"controls.{address}.json" if address else "controls.json"
+  return runtime_dir() / name
+
+
 def _default_out(fmt: str) -> Path:
   folder = runtime_dir()
   for old in sorted(folder.glob("screenshot-*"))[:-KEEP + 1]:
@@ -77,6 +83,9 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
   base = ["-t", fmt, "-s", f"{scale:g}"] + (["-q", "85"] if jpeg else [])
   result = {}
 
+  if window is None and not monitor and not region and not hypr.FOREGROUND:
+    window = ""
+
   if window is not None:
     target = hypr.find(window or None)
     box = {k: target[k] for k in ("x", "y", "width", "height")}
@@ -110,8 +119,8 @@ def screenshot(window: str | None = None, monitor: str | None = None, region: st
         result["note"] = f"Part of this is {above['class'] or above['address']}, which covers the window on screen."
     result["window"] = {k: target[k] for k in ("address", "class", "title")}
     result["source"] = source
-    if not target["visible"]:
-      # A window on a hidden workspace is not redrawn, so grim gets the last frame it drew.
+    if not target["visible"] and target["workspace"] != hypr.AGENT_WORKSPACE:
+      # A window on a hidden workspace is not redrawn, so grim gets the last frame it drew; the agent's own are.
       result["note"] = " ".join(filter(None, ["The window is not on screen: this is how it last looked, which may be out of date.", result.get("note")]))
   elif region:
     box = parse_region(region)

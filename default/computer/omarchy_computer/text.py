@@ -1,6 +1,16 @@
 """The default output: a few short lines a model reads at a glance, instead of JSON it pays for in tokens."""
 
 import json
+import re
+
+
+SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
+                    r"card number|security code|\bcvc\b|\bcvv\b", re.I)
+
+
+def begins(label: str, words: str) -> bool:
+  """Whether label starts with words and a word ends there: "Save" begins "Save as…", "new" does not begin "News"."""
+  return label.startswith(words) and not label[len(words):len(words) + 1].isalnum()
 
 
 def _q(text) -> str:
@@ -41,15 +51,15 @@ def changes(c: dict) -> list:
     shown = c["controls"][:60]
     more = len(c["controls"]) - len(shown)
     return ([head + (" (another window)" if c.get("moved") else "") + ":"] + [control(e) for e in shown]
-            + ([f"{more} more: omarchy computer controls"] if more > 0 else []) + ([c["note"]] if c.get("note") else []))
+            + ([f"{more} more: omarchy agent computer controls"] if more > 0 else []) + ([c["note"]] if c.get("note") else []))
   if not c["new"] and not c["gone"]:
-    return [head + ": no controls changed (text is not compared: omarchy computer read)"] + ([c["note"]] if c.get("note") else [])
+    return [head + ": no controls changed (text is not compared: omarchy agent computer read)"] + ([c["note"]] if c.get("note") else [])
   counts = [f"{len(c['new'])} new or changed" if c["new"] else "", f"{len(c['gone'])} gone" if c["gone"] else "",
             f"{c['same']} as before"]
   lines = [head + ": " + ", ".join(filter(None, counts))]
   lines += [control(e) for e in c["new"][:40]]
   if len(c["new"]) > 40:
-    lines.append(f"{len(c['new']) - 40} more: omarchy computer controls")
+    lines.append(f"{len(c['new']) - 40} more: omarchy agent computer controls")
   if c.get("note"):
     lines.append(c["note"])
   if c["gone"]:
@@ -73,12 +83,12 @@ def render(verb: str, result: dict) -> str:
     return "\n".join(lines)
   if verb == "controls":
     w = result["window"]
-    # A row only tells apart controls that share a name, such as a Delete on every line.
+    # A row only tells apart controls that share a name, such as a Delete on every line, or says why --find matched.
     names = {}
     for e in result["controls"]:
       names[(e["role"], e["name"])] = names.get((e["role"], e["name"]), 0) + 1
     lines = [f"{w['class']} {_q(w['title'])}"] + [
-      control(e, result.get("boxes"), names[(e["role"], e["name"])] > 1) for e in result["controls"]]
+      control(e, result.get("boxes"), names[(e["role"], e["name"])] > 1 or "find" in result) for e in result["controls"]]
     return "\n".join(lines + _notes(result))
   if verb == "read":
     return "\n".join([result["text"]] + _notes(result))
@@ -104,6 +114,11 @@ def render(verb: str, result: dict) -> str:
                      + _notes(result))
   if verb in ("show", "hide"):
     return f"agent workspace {result['agent_workspace']}"
+  if verb == "borrow":
+    if result["borrowed"]:
+      return ("your workspace is on the person's screen: click, drag, scroll and move now reach your windows.\n"
+              "Give it back with omarchy agent computer hide as soon as you are done")
+    return "the person has not lent the screen: carry on without the pointer, or tell them what you could not do"
   if verb == "ask":
     line = f"asked: {result['asked']}"
     if "answered" in result:

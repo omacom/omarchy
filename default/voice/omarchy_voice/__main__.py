@@ -4,17 +4,22 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 
 from .brain_settings import BrainPreference, brain_choices, choose_brain, store_api_key
 from .engine import (
   collect_doctor_report,
+  desktop_voice_language_changed,
+  finish_voice_setup,
   list_available_effects,
   list_available_voices,
   load_brain_preference,
   load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
+  offer_voice_install,
+  respond_to_voice_offer,
   run_live_session,
   run_say,
   save_brain_preference,
@@ -25,7 +30,8 @@ from .engine import (
   session_language,
   voice_language,
 )
-from .language import voice_phrase
+from .language import language_code, known_language, voice_phrase
+from .voice_setup import setup_with_notifications
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -37,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
   p_run.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
 
   p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man, server voice, or custom plugin)")
-  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>")
+  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>. To use a plugin outside English, list its language codes in <name>.languages beside it.")
   p_voice.add_argument("--list", action="store_true", dest="list_all", help="List available built-in, custom plugin, and active server voices")
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
 
@@ -47,6 +53,12 @@ def main(argv: list[str] | None = None) -> int:
 
   p_language = sub.add_parser("language", help="Show or set the speech language")
   p_language.add_argument("code", nargs="?", help="Language code or auto to follow Omarchy")
+  p_language.add_argument("token", nargs="?", help=argparse.SUPPRESS)
+  language_mode = p_language.add_mutually_exclusive_group()
+  language_mode.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
 
   p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
   p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
@@ -59,23 +71,50 @@ def main(argv: list[str] | None = None) -> int:
 
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
+  p_say.add_argument("--language", default="", help="Speak in this language instead of the current Voice language")
   p_say.add_argument("text", nargs="+", help="Text to speak")
 
   p_doc = sub.add_parser("doctor", help="Check audio, omarchy-models voice server, and brain readiness")
   p_doc.add_argument("--json", action="store_true", dest="as_json")
+  p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
 
   args = parser.parse_args(argv)
 
   if args.cmd == "language":
     try:
-      print(save_voice_language(args.code) if args.code else voice_language())
-    except ValueError as exc:
+      if args.desktop_change:
+        if not args.code or not known_language(args.code):
+          p_language.error("--desktop-change requires an Omarchy language code")
+        desktop_voice_language_changed(args.code)
+      elif args.clean_up:
+        finish_voice_setup()
+      elif args.install and not args.token:
+        language = language_code(args.code) if args.code else voice_language()
+        if not known_language(language):
+          p_language.error("--install needs an Omarchy language code")
+        return setup_with_notifications(language)
+      elif args.install or args.decline:
+        if not args.code or not known_language(args.code) or not args.token:
+          p_language.error("Voice offer actions require a language code and token")
+        return respond_to_voice_offer(args.code, args.token, install=args.install)
+      else:
+        print(save_voice_language(args.code) if args.code else voice_language())
+    except (OSError, ValueError) as exc:
       print(f"omarchy-voice: {exc}", file=sys.stderr)
       return 2
+    except subprocess.CalledProcessError as exc:
+      if args.code and not args.desktop_change:
+        print(voice_language())
+        print(voice_phrase(voice_language(), "voice.cleanupDeferred"), file=sys.stderr)
+      return exc.returncode
     return 0
 
   if args.cmd == "doctor":
     report = collect_doctor_report()
+    if args.for_start:
+      if report["ready"]:
+        return 0
+      offer_voice_install()
     if args.as_json:
       print(json.dumps(report, indent=2))
     else:
@@ -87,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")
       else:
-        print("  Voice model: none (run: omarchy voice setup)")
+        print("  Voice model: none")
       print(
         f"  Audio:       pw-record={'ok' if a['pw_record'] else 'missing'} "
         f"pw-play={'ok' if a['pw_play'] else 'missing'} "
@@ -111,7 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Voice set to: {chosen}")
     if args.preview:
       try:
-        run_say(voice_phrase(session_language(), "voice.voiceSample", chosen), voice=chosen)
+        locale = session_language()
+        run_say(voice_phrase(locale, "voice.voiceSample", chosen), voice=chosen, language=locale)
       except Exception:
         pass
     return 0
@@ -134,7 +174,14 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
   if args.cmd == "say":
-    return run_say(" ".join(args.text), voice=args.voice)
+    language = language_code(args.language)
+    if args.language and not known_language(language):
+      p_say.error("--language needs an Omarchy language code, such as da or en")
+    try:
+      return run_say(" ".join(args.text), voice=args.voice, language=language)
+    except RuntimeError as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 1
 
   if args.cmd == "confirm-destructive-actions":
     if args.mode:

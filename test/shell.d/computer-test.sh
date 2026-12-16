@@ -6,25 +6,27 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 export OMARCHY_PATH="$ROOT"
 export PATH="$ROOT/bin:$PATH"
+# The agent's desktop is a Hyprland of its own: these tests drive fakes, never a real one.
+export OMARCHY_AGENT_DESKTOP=0
 
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf -- "$TMP_ROOT"' EXIT
 
 # Bad arguments are refused with status 2 before anything touches the desktop.
 status=0
-omarchy-computer click left 10 >/dev/null 2>"$TMP_ROOT/err" || status=$?
+omarchy-agent-computer click left 10 >/dev/null 2>"$TMP_ROOT/err" || status=$?
 (( status == 2 )) || fail "click with a non-number should exit 2, got $status"
 status=0
-omarchy-computer key "ctrl+" >/dev/null 2>&1 || status=$?
+omarchy-agent-computer key "ctrl+" >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "an incomplete combo should exit 2, got $status"
 status=0
-omarchy-computer scroll 100000 >/dev/null 2>&1 || status=$?
+omarchy-agent-computer scroll 100000 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "a scroll past 100 notches should exit 2, got $status"
 status=0
-omarchy-computer controls --limit -5 >/dev/null 2>&1 || status=$?
+omarchy-agent-computer controls --limit -5 >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "a negative limit should exit 2, got $status"
 status=0
-omarchy-computer controls --no-changes >/dev/null 2>&1 || status=$?
+omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "--no-changes on a verb that takes none should exit 2, got $status"
 
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
@@ -121,8 +123,8 @@ assert a11y._secret(Node("Anything"), "password text")
 
 # Fake accessibility trees for the checks that keep a press from landing on the wrong thing.
 class Tree:
-  def __init__(self, role, name="", *children, text=None):
-    self.role, self.name, self.children, self.text = role, name, list(children), text
+  def __init__(self, role, name="", *children, text=None, states=()):
+    self.role, self.name, self.children, self.text, self.states = role, name, list(children), text, states
   def get_role_name(self): return self.role
   def get_name(self): return self.name
   def get_description(self): return ""
@@ -130,7 +132,7 @@ class Tree:
   def get_child_at_index(self, i): return self.children[i]
   def get_interfaces(self): return ["Text", "EditableText"] if self.text is not None else []
   def get_state_set(self):
-    return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE)})()
+    return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE, *self.states)})()
 
 real_target, real_find = a11y.Target, hypr.find
 
@@ -141,6 +143,20 @@ def fake_target(frame, title="Fake"):
   return t
 
 hypr.find = lambda query, *rest: {"address": "0xf"}
+
+# Chromium's cached snapshot misses a dialog opened since, so its tree is read without the cache; others keep it.
+class CacheApp(App):
+  def __init__(self, toolkit): super().__init__(shown("Main")); self.toolkit, self.masked = toolkit, False
+  def get_toolkit_name(self): return self.toolkit
+  def set_cache_mask(self, mask): self.masked = True
+real_app_for, real_enabled, real_clients = a11y._app_for, a11y.ensure_enabled, hypr.clients
+a11y.ensure_enabled, hypr.clients = lambda: False, lambda: []
+for toolkit, masked in (("Chromium", False), ("Qt", True), ("gtk", True)):
+  cached = CacheApp(toolkit)
+  a11y._app_for = lambda pid, wait: cached
+  real_target({"pid": 1, "class": "app", "title": "Main", "focused": False, "width": 0, "scale": 1, "address": "0xf"})
+  assert cached.masked is masked, toolkit
+a11y._app_for, a11y.ensure_enabled, hypr.clients = real_app_for, real_enabled, real_clients
 
 # A name is pressed only when the whole window was searched, so an unseen twin cannot exist.
 frame = Tree("frame", "Fake", Tree("push button", "Delete"), Tree("push button", "Keep"))
@@ -153,18 +169,40 @@ try:
 except NotFound as e:
   assert "too large" in str(e)
 a11y.MAX_NODES = 6000
+# A name is pressed by the words it begins with, never by part of a word: "new" is not "Newsletter".
+news = Tree("frame", "Fake", Tree("push button", "Hacker News"), Tree("push button", "Newsletter"), Tree("push button", "Save as…"))
+a11y.Target = lambda w: fake_target(news)
+assert a11y._from_name("Save", "fake", None)[1] is news.children[2]
+try:
+  a11y._from_name("new", "fake", None)
+  raise AssertionError("part of a word should not press a control")
+except NotFound as e:
+  assert "ambiguous" in str(e) and len(e.details["candidates"]) == 2, (str(e), e.details)
+
+# A repeated name should ask for the listing that can supply a usable number.
+twins = Tree("frame", "Fake", Tree("push button", "Approve"), Tree("push button", "Approve"))
+a11y.Target = lambda w: fake_target(twins)
+workspace_mode, hypr.FOREGROUND = hypr.FOREGROUND, True
+try:
+  a11y._from_name("Approve", "fake", "push button")
+  raise AssertionError("two controls with the same exact name should be refused")
+except NotFound as e:
+  assert "controls --window 0xf --foreground --find=Approve '--role=push button'" in str(e)
+  assert len(e.details["candidates"]) == 2
+finally:
+  hypr.FOREGROUND = workspace_mode
 
 # A number with --window follows the listing only if it was of that window and has that number:
 # otherwise it is a control so named, as on a keypad.
 import json as _json
 keypad = Tree("frame", "Fake", Tree("push button", "0"), Tree("push button", "1"))
 a11y.Target = lambda w: fake_target(keypad)
-refs = a11y._refs_file()
+refs = capture.controls_file()
 refs.parent.mkdir(parents=True, exist_ok=True)
 refs.write_text(_json.dumps({"address": "0xother", "pid": 9, "frame": 0,
                              "elements": [{"n": 1, "path": [0], "role": "push button", "name": "Elsewhere"}]}))
 assert a11y._from_digits("1", "fake")[1] is keypad.children[1]
-own = a11y._refs_file("0xf")  # a number with --window reads that window's own listing
+own = capture.controls_file("0xf")  # a number with --window reads that window's own listing
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": []}))
 assert a11y._from_digits("0", "fake")[1] is keypad.children[0]
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
@@ -179,6 +217,9 @@ try:
   raise AssertionError("a number that is one control listed and another named should be refused")
 except NotFound as e:
   assert "both" in str(e)
+  assert "controls --window 0xf --foreground" in str(e)
+  assert "press --window 0xf --foreground 1 --role 'push button'" in str(e)
+  assert "press --foreground NUMBER" in str(e)
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0,
                             "elements": [{"n": 1, "path": [1], "trail": [], "role": "push button", "name": "1"}]}))
 a11y.MAX_NODES = 1
@@ -250,6 +291,28 @@ assert [e["n"] for _, _, e in a11y._renumber([((5, 1), [], {"role": "button", "n
 rows = Tree("frame", "Fake", Tree("table", "", Tree("table row", "Invoice 7", Tree("table cell", "Delete", Tree("push button", "Delete")))))
 listed = [e for _, _, e in a11y._list(fake_target(rows), 10)]
 assert listed[0].get("row") == "Invoice 7", listed
+
+# --find also matches the row a line shows, so one order's Approve among many is found by that order.
+orders = Tree("frame", "Fake", *(Tree("table row", who, Tree("table cell", "", Tree("push button", "Approve"))) for who in ("Copper 44", "Copper 48")))
+listed = [e for _, _, e in a11y._list(fake_target(orders), 150, find="copper 48")]
+assert [(e["name"], e.get("row")) for e in listed] == [("Approve", "Copper 48")], listed
+assert text.render("controls", {"window": {"class": "fake", "title": "Orders"}, "controls": listed, "find": "copper 48"}).endswith('push button "Approve" in "Copper 48"')
+
+# A closed combo box shows the option it holds, which is how a choice is checked without opening it again.
+city = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", Tree("menu item", "Oslo"), Tree("menu item", "Bergen", states=(St.SELECTED,)))))
+listed = [e for _, _, e in a11y._list(fake_target(city), 150)]
+assert listed[0]["role"] == "combo box" and listed[0]["value"] == "Bergen", listed
+# The choice is found at the end of a long list too: the popup above the options takes no option's place.
+many = [Tree("menu item", f"City {i}") for i in range(499)] + [Tree("menu item", "Last", states=(St.SELECTED,))]
+long_list = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", *many)))
+assert a11y._chosen(long_list.children[0]) == "Last"
+# Chromium's own text is only a placeholder for its popup, and a selected thing that is no option is not the choice.
+city = Tree("frame", "Fake", Tree("combo box", "City", Tree("panel", "", Tree("push button", "Clear", states=(St.SELECTED,))),
+            Tree("menu", "", Tree("menu item", "Bergen", states=(St.SELECTED,))), text="\ufffc"))
+assert [e for _, _, e in a11y._list(fake_target(city), 150)][0]["value"] == "Bergen"
+# A dialog's title is not a row: --find "Delete" in a dialog titled so does not list its Cancel.
+dialog = Tree("frame", "Fake", Tree("dialog", "Delete file?", Tree("push button", "Cancel"), Tree("push button", "Delete")))
+assert [e["name"] for _, _, e in a11y._list(fake_target(dialog), 150, find="delete")] == ["Delete"]
 lines = text.changes({"window": {"class": "app", "title": "T"}, "new": [{"n": 4, "role": "button", "name": "Remove"}],
                       "gone": [{"role": "button", "name": "Remove"}], "same": 1})
 assert lines == ['now app "T": 1 new or changed, 1 gone, 1 as before', '4 button "Remove"', 'gone: button "Remove"'], lines
@@ -266,10 +329,10 @@ twin_target = fake_target(Tree("frame", "Fake", Tree("entry", "Note", text="beta
 a11y._save(twin_target, [((3,), [], {"n": 6, "role": "entry", "name": "Note", "value": "beta"})], False,
            {"top": 5, "elements": [{"n": 4, "path": [3], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
                                    {"n": 5, "path": [6], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]})
-kept = _json.loads(a11y._refs_file("0xf").read_text())
+kept = _json.loads(capture.controls_file("0xf").read_text())
 assert [e["n"] for e in kept["elements"]] == [6, 5] and kept["top"] == 6, kept
-a11y._refs_file("0xf").unlink()
-a11y._refs_file().unlink()
+capture.controls_file("0xf").unlink()
+capture.controls_file().unlink()
 # A dialog listed whole after an action still says when its walk stopped short.
 lines = text.changes({"window": {"class": "app", "title": "T"}, "moved": True, "controls": [{"n": 1, "role": "button", "name": "OK"}],
                       "note": "The window is too large to list whole: these are the controls found first"})
@@ -318,21 +381,19 @@ hidden_form = fake_target(form)
 hidden_form.window.update(workspace="special:agent", visible=False)
 a11y.Target = lambda w: hidden_form
 field.keeps = 1000
-real_chromium_, a11y.chromium = a11y.chromium, lambda w: False
 real_send_to_, _kb.send_to = _kb.send_to, lambda *a, ready=None, **k: (ready and ready(), (_ for _ in ()).throw(AssertionError("Enter must not go to an unfocused field")))
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note"] and "entered" not in done, done
-# A hidden Chromium would hold Return until the person shows it, and submit then: it is not sent.
-a11y.chromium = lambda w: True
+# A Return refused before it goes out, as for an XWayland window, leaves the fill standing too.
+_kb.send_to = lambda *a, **k: (_ for _ in ()).throw(ComputerError("its keys would reach theirs"))
 done = a11y.press("Note", "fake", text="hello", enter=True)
-assert "Enter was not sent" in done["note"] and "Chromium" in done["note"] and "entered" not in done, done
+assert done["filled"]["value"] == "hello" and "would reach theirs" in done.get("note", ""), done
 # Focus is read again right before Return: a field that was focused when the fill was read back, but lost
 # focus just after, gets no Return.
 class FocusTree(Tree):
   def get_state_set(self):
     held = (St.SHOWING, St.ENABLED, St.SENSITIVE) + ((St.FOCUSED,) if self.focused else ())
     return type("States", (), {"contains": lambda _, s: s in held})()
-a11y.chromium = lambda w: False
 real_describe = a11y._describe
 for drop, entered in ((False, True), (True, False)):
   moving = FocusTree("entry", "Note", text="")
@@ -352,12 +413,11 @@ for drop, entered in ((False, True), (True, False)):
   assert done["filled"]["value"] == "hello" and "focused" in done["filled"]["states"], done
   assert bool(done.get("entered")) == entered and got == ([["Return"]] if entered else []), (drop, done, got)
 a11y._describe = real_describe
-a11y.chromium = real_chromium_
 _kb.send_to = real_send_to_
 a11y.Target = lambda w: fake_target(form)
 # A remembered number is refused when its place now holds what its twin held: that twin moved there.
 form.children = [Tree("entry", "Note", text="beta")]
-own = a11y._refs_file("0xf")
+own = capture.controls_file("0xf")
 own.write_text(_json.dumps({"address": "0xf", "pid": 1, "frame": 0, "elements": [
   {"n": 4, "path": [0], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
   {"n": 5, "path": [1], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]}))
@@ -574,24 +634,68 @@ except ComputerError as e:
   assert "hidden workspace" in str(e)
 assert dispatched == []
 
-# key and type with --window on the agent's workspace go to that window, never through focus; a hidden
-# Chromium is refused, since it does not take keys.
+# key and type with --window on the agent's workspace go to that window, never through focus.
 agent_win = win("0xagent", workspace="special:agent", visible=False, **{"class": "omawrite"})
 sent = []
 real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None, **k: sent.append((w["address"], c, t)) or {"keys": c}
 real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not focus"))
 hypr.find = lambda q, *rest: agent_win
-from omarchy_computer import a11y
-real_chromium, a11y.chromium = a11y.chromium, lambda w: False
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
-a11y.chromium = lambda w: True
+for input_text, message in (("", "Nothing to type"), ("first\tsecond", "Use key for Tab or Return"),
+                            ("first\nsecond", "Use key for Tab or Return")):
+  try:
+    cli.run("type", [input_text, "--window", "omawrite", "--no-changes"])
+    raise AssertionError("type should refuse empty input and embedded keys")
+  except Usage as e:
+    assert str(e).startswith(message) and sent == [("0xagent", ["ctrl+s"], None)], (str(e), sent)
+# Nothing is typed into a focused secret field, and nothing pastes the person's clipboard; a shortcut still goes.
+pin = FocusTree("password text", "PIN", text="")
+pin.focused = True
+real_target_k, a11y.Target = a11y.Target, lambda w: fake_target(Tree("frame", "Login", pin))
+agent_win["pid"] = 1
+for verb, args in (("type", ["1234"]), ("key", ["1"])):
+  try:
+    cli.run(verb, [*args, "--window", "omawrite", "--no-changes"])
+    raise AssertionError(f"{verb} into a focused secret field should be refused")
+  except ComputerError as e:
+    assert "secret" in str(e), str(e)
+sent.clear()
+cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])
+assert sent == [("0xagent", ["ctrl+s"], None)], sent
+sent.clear()
 try:
-  cli.run("type", ["hi", "--window", "chromium", "--no-changes"])
-  raise AssertionError("keys to a hidden Chromium should be refused")
+  cli.run("key", ["space", "--window", "omawrite", "--no-changes"])
+  raise AssertionError("a space into a focused secret field should be refused")
 except ComputerError as e:
-  assert "does not take keys" in str(e)
-keyboard.send_to, keyboard.send, a11y.chromium = real_send_to, real_send, real_chromium
+  assert "secret" in str(e) and sent == [], (str(e), sent)
+# A key that moves focus into a secret field stops the typing after it.
+pin.focused = False
+real_sleep_k, cli.time.sleep = cli.time.sleep, lambda s: None
+real_send_to_k = keyboard.send_to
+def tab_into_pin(w, c, t=None, **k):
+  sent.append((w["address"], c, t))
+  pin.focused = pin.focused or c == ["Tab"]
+  return {"keys": c}
+keyboard.send_to = tab_into_pin
+sent.clear()
+try:
+  cli.run("key", ["Tab", "1", "--window", "omawrite", "--no-changes"])
+  raise AssertionError("typing after a Tab into a secret field should be refused")
+except ComputerError as e:
+  assert "secret" in str(e) and sent == [("0xagent", ["Tab"], None)], (str(e), sent)
+keyboard.send_to, cli.time.sleep = real_send_to_k, real_sleep_k
+pin.focused = False
+assert cli.run("type", ["hi", "--window", "omawrite", "--no-changes"])[0] == {"keys": []}
+for combo in ("ctrl+v", "ctrl+shift+V", "shift+Insert"):
+  try:
+    cli.run("key", [combo, "--window", "omawrite", "--no-changes"])
+    raise AssertionError(f"{combo} should be refused")
+  except ComputerError as e:
+    assert "clipboard" in str(e), str(e)
+a11y.Target = real_target_k
+del agent_win["pid"]
+keyboard.send_to, keyboard.send = real_send_to, real_send
 hypr.dispatch, hypr.active_address, hypr.find = real_dispatch, real_active, real_find
 
 # Without --foreground the command line keeps to the agent's workspace: a bare command means the window there,
@@ -638,8 +742,8 @@ hypr.may_act(theirs)
 sent = []
 real_send_to, keyboard.send_to = keyboard.send_to, lambda w, c, t=None, **k: sent.append((w["address"], c, t)) or {"keys": c}
 real_send, keyboard.send = keyboard.send, lambda c, t, w, **k: sent.append(("focused" if w is None else w["address"], c, t)) or {"keys": c}
-real_windows, real_chromium = hypr.windows, a11y.chromium
-hypr.windows, a11y.chromium = lambda: [theirs, mine], lambda w: False
+real_windows = hypr.windows
+hypr.windows = lambda: [theirs, mine]
 assert cli.run("key", ["ctrl+s", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent[-1] == ("0xme", ["ctrl+s"], None), sent
 assert hypr.FOREGROUND is True, "the command line puts the mode back"
@@ -651,6 +755,39 @@ except ComputerError as e:
 real_focus_ = hypr.focus
 cli.run("key", ["ctrl+s", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["ctrl+s"], None), sent
+# On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
+cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
+assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent
+# In the agent's desktop keys go one at a time, looking before each that types, as on its hidden workspace: a Tab
+# can move focus into a secret field. A --window is focused once, so a key moving focus is not undone.
+from omarchy_computer import desktop as _desktop
+real_enter_k, _desktop.enter = _desktop.enter, lambda: True
+real_secret_k, real_sleep_d = a11y.focused_secret, cli.time.sleep
+a11y.focused_secret = lambda w: "PIN" if ("focused", ["Tab"], None) in sent else None
+cli.time.sleep = lambda s: None
+sent.clear()
+try:
+  cli.run("key", ["Tab", "a", "--no-changes"])
+  raise AssertionError("typing after a Tab into a secret field in the agent's desktop should be refused")
+except ComputerError as e:
+  assert "secret" in str(e) and sent == [("focused", ["Tab"], None)], (str(e), sent)
+focused_k, a11y.focused_secret = [], lambda w: None
+hypr.focus = lambda w: focused_k.append(w["address"])
+sent.clear()
+cli.run("key", ["alt+Tab", "a", "--window", "firefox", "--no-changes"])
+assert focused_k == ["0xthem"] and sent == [("focused", ["alt+Tab"], None), ("focused", ["a"], None)], (focused_k, sent)
+# The look before each key is at the window focused then, not the one the keys started in.
+dialog = win("0xdialog", focused=True, **{"class": "dialog"})
+hypr.windows = lambda: [dialog] if sent else [dict(theirs), mine]
+a11y.focused_secret = lambda w: "Password" if w["address"] == "0xdialog" else None
+sent.clear()
+try:
+  cli.run("key", ["Return", "a", "--window", "firefox", "--no-changes"])
+  raise AssertionError("a key into a secret field of the window a Return opened should be refused")
+except ComputerError as e:
+  assert "Password" in str(e) and sent == [("focused", ["Return"], None)], (str(e), sent)
+hypr.windows = lambda: [theirs, mine]
+_desktop.enter, a11y.focused_secret, cli.time.sleep, hypr.focus = real_enter_k, real_secret_k, real_sleep_d, real_focus_
 try:
   cli.run("click", ["10", "10"])
   raise AssertionError("the pointer should need --foreground")
@@ -661,53 +798,79 @@ real_click_, _pointer.click = _pointer.click, lambda *a: {"clicked": a[:2]}
 assert cli.run("click", ["10", "10", "--foreground"])[0] == {"clicked": (10.0, 10.0)}
 _pointer.click = real_click_
 launches = []
-real_launch_ws, workspace.launch = workspace.launch, lambda argv, hidden: launches.append((argv, hidden)) or {"launched": argv}
+real_launch_ws, workspace.launch = workspace.launch, lambda argv, hidden, own_profile: launches.append((argv, hidden, own_profile)) or {"launched": argv}
 cli.run("launch", ["omawrite"]); cli.run("launch", ["--foreground", "omawrite", "--foreground"])
-assert launches == [(["omawrite"], True), (["omawrite", "--foreground"], False)], launches
+assert launches == [(["omawrite"], True, True), (["omawrite", "--foreground"], False, False)], launches
 workspace.launch = real_launch_ws
-keyboard.send_to, keyboard.send, hypr.windows, a11y.chromium = real_send_to, real_send, real_windows, real_chromium
-
-# An Electron app known by its class counts as Chromium when its toolkit cannot be told.
-real_app_for = a11y._app_for
-a11y._app_for = lambda pid, wait: None
-assert a11y.chromium({"pid": os.getpid(), "class": "Slack"})
-a11y._app_for = real_app_for
-# A window whose toolkit cannot be told is taken for Chromium unless its program plainly is not.
-real_app_for = a11y._app_for
-class App:
-  def __init__(self, name): self.name = name
-  def get_toolkit_name(self): return self.name
-a11y._app_for = lambda pid, wait: App("Chromium")
-assert a11y.chromium({"pid": os.getpid()})
-a11y._app_for = lambda pid, wait: App("Qt")
-assert not a11y.chromium({"pid": os.getpid()})
-a11y._app_for = lambda pid, wait: None
-assert not a11y.chromium({"pid": os.getpid()}), "this test's own python is not Chromium"
-assert a11y.chromium({"pid": None})
-a11y._app_for = real_app_for
+keyboard.send_to, keyboard.send, hypr.windows = real_send_to, real_send, real_windows
 
 # Hidden, launch takes only a new window on the agent's workspace as its own, and moves nothing.
+real_which = workspace.shutil.which
+workspace.shutil.which = lambda cmd: None if cmd == "no-such-program-anywhere" else f"/usr/bin/{cmd}"
+try:
+  workspace.launch(["no-such-program-anywhere"], True, timeout=0.05)
+  raise AssertionError("launch of a missing binary should fail immediately")
+except ComputerError as e:
+  assert "command not found" in str(e), str(e)
 seen_windows = iter([[], [], [win("0xmine", workspace=1)], [win("0xmine", workspace=1), win("0xagent2", workspace="special:agent", visible=False)]])
 hypr.windows, hypr.dispatch = lambda: next(seen_windows), lambda *a: dispatched.append(a)
 dispatched.clear()
-launched = workspace.launch(["omawrite"], True, timeout=5)
+launched = workspace.launch(["unlaunched-app"], True, timeout=5)
 assert launched["window"]["address"] == "0xagent2", launched
 assert len(dispatched) == 1 and "exec_cmd" in dispatched[0][0], dispatched
 hypr.windows = lambda: [win("0xmine", workspace=1)]
 real_sleep, workspace.time.sleep = workspace.time.sleep, lambda s: None
 before_launch = iter([[], []])
 hypr.windows = lambda: next(before_launch, [win("0xmine", workspace=1)])
-launched = workspace.launch(["omawrite"], True, timeout=0.05)
+launched = workspace.launch(["unlaunched-app"], True, timeout=0.05)
 assert launched["window"] is None and "was left there" in launched["note"], launched
+# A launched window becomes the one a bare command means, with nothing listed for a bare number yet.
+seen_windows = iter([[], [], [win("0xagent3", workspace="special:agent", visible=False)]])
+hypr.windows = lambda: next(seen_windows, [win("0xold", workspace="special:agent"), win("0xagent3", workspace="special:agent")])
+workspace.launch(["unlaunched-app"], True, timeout=5)
+assert hypr.agent_window()["address"] == "0xagent3"
+assert _json.loads((capture.runtime_dir() / "controls.json").read_text())["elements"] == []
+# Hidden, the command carries the tag the agent.lua rule moves a handed-over window to the agent's workspace by.
+dispatched.clear()
+seen_windows = iter([[], [], [win("0xwriter", workspace="special:agent")]])
+hypr.windows = lambda: next(seen_windows, [win("0xwriter", workspace="special:agent")])
+workspace.launch(["libreoffice", "--writer"], True, timeout=5)
+import re
+assert re.search(r"env OMARCHY_AGENT_LAUNCH=\d+ libreoffice --writer", dispatched[0][0]), dispatched
 
-# A hidden launch of a program already running is refused: the running copy would open it on the person's screen.
+# A hidden launch of a program already running is refused; an app already on the agent's workspace says so,
+# and a second hidden Chromium on the agent's workspace is refused rather than timing out.
+workspace.shutil.which = real_which
 hypr.windows = lambda: [win("0xrun", workspace=1, pid=os.getpid())]
 try:
   workspace.launch([os.path.basename(os.readlink("/proc/self/exe"))], True, timeout=0.05)
   raise AssertionError("a hidden launch of a running program should be refused")
 except ComputerError as e:
-  assert "already running" in str(e)
+  assert "person's screen" in str(e), str(e)
+hypr.windows = lambda: [
+  win("0xperson", workspace=1, pid=os.getpid()),
+  win("0xagent", workspace="special:agent", pid=os.getpid()),
+]
+try:
+  workspace.launch([os.path.basename(os.readlink("/proc/self/exe"))], True, timeout=0.05)
+  raise AssertionError("a hidden launch of a program already on special:agent should be refused")
+except ComputerError as e:
+  assert "agent's workspace" in str(e) and "person's screen" not in str(e), str(e)
+# The agent browser's own Chromium is no running copy a hidden Chromium launch would open in.
+hypr.windows = lambda: [win("0xbrowser", workspace="special:agent", pid=os.getpid(), **{"class": "omarchy-browser"})]
+assert workspace._running(os.path.basename(os.readlink("/proc/self/exe")), agent_only=True) is None
+real_runs_program = workspace._runs_program
+workspace.shutil.which = lambda cmd: f"/usr/bin/{cmd}"
+workspace._runs_program = lambda pid, prog: pid == 42
+hypr.windows = lambda: [win("0xchr", workspace="special:agent", pid=42, **{"class": "chromium"})]
+try:
+  workspace.launch(["chromium", "https://example.com"], True, timeout=0.05)
+  raise AssertionError("a second hidden Chromium on special:agent should be refused")
+except ComputerError as e:
+  assert "agent's workspace" in str(e), str(e)
+workspace._runs_program = real_runs_program
 # Running without a window, as an app resident in the tray, counts too.
+workspace.shutil.which = real_which
 hypr.windows = lambda: []
 assert workspace._running(os.path.basename(os.readlink("/proc/self/exe")))["title"] == "running without a window"
 assert workspace._running("no-such-program-anywhere") is None
@@ -734,32 +897,118 @@ workspace._launch = real_launch_
 # The check for a running copy is made under the lock, so a launch that finished just before counts.
 held, checked_held = [False], []
 real_lock_, real_running_ = workspace._one_launch_at_a_time, workspace._running
+workspace.shutil.which = lambda cmd: f"/usr/bin/{cmd}"
 @contextlib.contextmanager
 def watched_lock():
   held[0] = True
   yield
   held[0] = False
 workspace._one_launch_at_a_time = watched_lock
-workspace._running = lambda program: checked_held.append(held[0]) or {"class": "x", "title": "y"}
+workspace._running = lambda program, **kwargs: checked_held.append(held[0]) or {"class": "x", "title": "y"}
 try:
   workspace.launch(["omawrite"], True, timeout=0.05)
 except ComputerError:
   pass
 assert checked_held == [True], checked_held
-workspace._one_launch_at_a_time, workspace._running = real_lock_, real_running_
+workspace._one_launch_at_a_time, workspace._running, workspace.shutil.which = real_lock_, real_running_, real_which
 workspace.time.sleep = lambda s: None
 
-# ask --wait counts only a showing that starts after the ask, then its hiding.
-workspace.subprocess.run = lambda *a, **k: None
+real_shown_on_b, real_run_b = workspace.shown_on, workspace.subprocess.run
+# ask passes --body-text so messages with flags or markup stay plain text, and targets omarchy-agent-computer.
+asked_cmds = []
+workspace.subprocess.run = lambda argv, **k: asked_cmds.append(argv)
 states = iter([True, False, True, False])  # already up, put away, shown for this, put away
 workspace.shown_on = lambda: "eDP-1" if next(states) else None
-assert workspace.ask("Sign in", True, 60)["answered"] is True
+assert workspace.ask("--sticky <Sign & in>", True, 60)["answered"] is True
+assert "--body-text" in asked_cmds[-1] and "omarchy-agent-computer" in asked_cmds[-1], asked_cmds[-1]
 states = iter([True, True, False] + [False] * 1000)  # already up, then only put away
-workspace.time.monotonic = iter(range(0, 10000)).__next__
+real_monotonic, workspace.time.monotonic = workspace.time.monotonic, iter(range(0, 10000)).__next__
 assert workspace.ask("Sign in", True, 5)["answered"] is False
+# borrow asks to lend the screen and returns once the agent's workspace is up, or at the timeout with nothing lent.
+asked_cmds.clear()
+states = iter([False, False, True])
+assert workspace.borrow("draw the chart", 60) == {"borrowed": True, "reason": "draw the chart"}
+assert "Lend" in asked_cmds[0] and "show" in asked_cmds[0], asked_cmds
+assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Agent needs your screen"], asked_cmds  # not left over the window
+states = iter([False] * 1000)
+asked_cmds.clear()
+assert workspace.borrow("draw the chart", 5)["borrowed"] is False
+assert asked_cmds[-1] == ["omarchy-notification-dismiss", "Agent needs your screen"], asked_cmds  # no Lend left to press
+asked_cmds.clear()
+states = iter([True])
+assert workspace.borrow("draw the chart", 5)["borrowed"] is True and asked_cmds == [], asked_cmds  # already up: lent
+# Without --foreground the pointer moves only while the screen is lent, and only over the agent's own windows.
+real_click, real_drag, real_windows_b = pointer.click, pointer.drag, hypr.windows
+clicked = []
+pointer.click = lambda x, y, *rest: clicked.append((x, y)) or {"clicked": {"x": x, "y": y, "button": "left", "count": 1}}
+pointer.drag = lambda *a: clicked.append(a) or {"dragged": {}}
+canvas = {"address": "0xc", "class": "gimp", "title": "Chart", "workspace": hypr.AGENT_WORKSPACE, "visible": True,
+          "x": 100, "y": 100, "width": 400, "height": 300, "focused": False, "xwayland": False}
+pip = {"address": "0xp", "class": "mpv", "title": "PiP", "workspace": "1", "visible": True, "pinned": True,
+       "x": 450, "y": 100, "width": 100, "height": 60, "focused": False, "xwayland": False}  # the person's, over it
+beside = {**canvas, "address": "0xd", "x": 560, "width": 340}  # another of the agent's, past a gap
+hypr.windows = lambda: [canvas, beside, pip]
+for lent, argv, refused in ((False, ["click", "150", "150"], "borrow"), (True, ["click", "50", "50"], "not on one of your windows"),
+                            (True, ["drag", "150", "150", "700", "150"], "not on one of your windows"),  # crosses the gap
+                            (True, ["scroll", "3"], "x and y"), (True, ["scroll", "3", "150"], "both x and y"),
+                            (True, ["click", "470", "120"], "not on one of your windows")):
+  workspace.shown_on = lambda: "eDP-1" if lent else None
+  try:
+    cli.run(argv[0], argv[1:])
+    raise AssertionError(f"{argv} should be refused")
+  except (ComputerError, Usage) as e:
+    assert refused in str(e) and clicked == [], (argv, str(e), clicked)
+workspace.shown_on = lambda: "eDP-1"
+cli.run("click", ["150", "150"])
+cli.run("drag", ["150", "150", "450", "350"])
+assert clicked[0] == (150, 150) and clicked[1][:6] == (150, 150, 450, 350, "left", 12) and callable(clicked[1][6]), clicked
+pointer.click, pointer.drag = real_click, real_drag
+# A lent scroll or drag stops once the person takes the screen back, between notches or steps.
+class FakePointer:
+  def __init__(self): self.sent = []
+  def move_to(self, x, y, layout): self.sent.append(("move", round(x), round(y)))
+  def scroll(self, n, horizontal=False): self.sent.append(("scroll", n))
+  def button(self, code, pressed): self.sent.append(("button", pressed))
+  def close(self): pass
+real_session, real_psleep = pointer._session, pointer.time.sleep
+fake = FakePointer()
+pointer._session, pointer.time.sleep = lambda: (fake, {"x": 0, "y": 0, "width": 1280, "height": 800}), lambda s: None
+answers = iter([True, True, False])
+try:
+  pointer.scroll(5, 150, 150, allowed=lambda: next(answers))
+  raise AssertionError("a scroll should stop when the screen is taken back")
+except ComputerError as e:
+  assert "took the screen back" in str(e) and [s for s in fake.sent if s[0] == "scroll"] == [("scroll", 1)] * 2, fake.sent
+fake.sent.clear()
+answers = iter([True, False])
+try:
+  pointer.drag(150, 150, 450, 150, steps=4, allowed=lambda: next(answers))
+  raise AssertionError("a drag should stop when the screen is taken back")
+except ComputerError:
+  assert fake.sent[-1] == ("button", False) and len([s for s in fake.sent if s[0] == "move"]) == 2, fake.sent  # released
+pointer._session, pointer.time.sleep = real_session, real_psleep
+# A hidden window with no accessibility tree needs the screen, and says so.
+canvas["visible"] = False
+assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})
+assert "--force-renderer-accessibility" in a11y._hint({**canvas, "class": "chromium"})  # the root cause stays first
+# Keys that changed nothing in a hidden window point at press --text and borrow; in a shown one they do not.
+real_act, real_changes = cli._act, a11y.changes
+cli._act = lambda verb, a: {"keys": a.combos, "_acted_on": canvas}
+a11y.changes = lambda *rest: {"window": canvas, "new": [], "gone": [], "same": 4}
+cli._act = lambda verb, a: {"typed": 5, "_acted_on": canvas}
+assert "borrow" in cli.run("type", ["hello"])[0]["changes"]["note"]
+cli._act = lambda verb, a: {"keys": a.combos, "_acted_on": canvas}
+assert "note" not in cli.run("key", ["ctrl+s"])[0]["changes"]  # a shortcut may rightly change nothing
+cli._act = lambda verb, a: {"typed": 5, "_acted_on": canvas}
+canvas["visible"] = True
+assert "note" not in cli.run("type", ["hello"])[0]["changes"]
+a11y.changes = lambda *rest: {"window": canvas, "new": [{"n": 1}], "gone": [], "same": 4}
+canvas["visible"] = False
+assert "note" not in cli.run("type", ["hello"])[0]["changes"]
+cli._act, a11y.changes, hypr.windows = real_act, real_changes, real_windows_b
+workspace.shown_on, workspace.subprocess.run = real_shown_on_b, real_run_b
 workspace.time.sleep = real_sleep
-import time as _time
-workspace.time.monotonic = _time.monotonic
+workspace.time.monotonic = real_monotonic
 hypr.dispatch = real_dispatch
 
 # After an action on the agent's window, the report stays on it while the person switches their own windows,
@@ -782,7 +1031,7 @@ assert report["window"]["address"] == "0xf" and not report.get("moved"), report
 hypr.windows = lambda: [person_c, agent_w, dialog]
 report = a11y.changes(agent_w, win("0xa"), {"0xf", "0xa", "0xc"})
 assert report["window"]["address"] == "0xd" and report.get("moved"), report
-for f in a11y._refs_file("0xf"), a11y._refs_file("0xd"), a11y._refs_file():
+for f in capture.controls_file("0xf"), capture.controls_file("0xd"), capture.controls_file():
   f.unlink(missing_ok=True)
 a11y.Target = real_target
 
@@ -811,6 +1060,135 @@ except ComputerError as e:
   assert "nothing was clicked" in str(e)
 hypr.covering, hypr.focus, a11y.pointer.click = real_covering, real_focus, real_click
 
+# Hidden Qt Quick windows have no activeFocusItem until a control holds focus internally: focus_for_keys
+# focuses a sole non-secret editable field, leaves existing focus alone, refuses ambiguous multi-field
+# typing, and press on an editable field uses its Set Focus action instead of failing to click.
+class QtField(Tree):
+  def __init__(self, name="", role="text", focused=False, actions=("Set Focus",)):
+    super().__init__(role, name, text="")
+    self.focused, self.actions = focused, list(actions)
+  def get_interfaces(self):
+    return ["Text", "EditableText", "Action", "Component"]
+  def get_state_set(self):
+    held = (St.SHOWING, St.ENABLED, St.SENSITIVE, St.FOCUSABLE, St.EDITABLE) + ((St.FOCUSED,) if self.focused else ())
+    return type("States", (), {"contains": lambda _, s: s in held})()
+  def clear_cache(self): pass
+
+class FakeQtAtspi:
+  StateType = St
+  class Action:
+    get_n_actions = staticmethod(lambda node: len(getattr(node, "actions", [])))
+    get_action_name = staticmethod(lambda node, i: node.actions[i])
+    @staticmethod
+    def do_action(node, i):
+      if node.actions[i].lower() == "set focus":
+        node.focused = True
+        return True
+      return False
+  class Text:
+    get_character_count = staticmethod(lambda node: len(node.text or ""))
+    get_text = staticmethod(lambda node, start, end: (node.text or "")[start:end])
+
+real_atspi_, real_app_for_, real_target_, real_find_ = a11y._atspi, a11y._app_for, a11y.Target, hypr.find
+a11y._atspi = FakeQtAtspi
+a11y._app_for = lambda pid, wait: type("App", (), {"get_toolkit_name": lambda self: "Qt"})()
+qt_win = win("0xqt", workspace="special:agent", visible=False, pid=1, **{"class": "omawrite"})
+hypr.find = lambda q, *rest: qt_win
+
+sole = QtField("")
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Write", sole)))
+a11y.focus_for_keys(qt_win, typing=True)
+assert sole.focused, "sole editable field in hidden Qt window should take focus before keys"
+
+no_focus = QtField("Draft", actions=())
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Write", no_focus)))
+try:
+  a11y.focus_for_keys(qt_win, typing=True)
+  raise AssertionError("typing should stop if the only field cannot take focus")
+except ComputerError as e:
+  assert "Could not focus" in str(e), str(e)
+
+first, second = QtField("First"), QtField("Second", focused=True)
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Form", first, second)))
+a11y.focus_for_keys(qt_win, typing=True)
+assert not first.focused and second.focused, "already-focused control should keep focus"
+
+f1, f2 = QtField("Username"), QtField("Password", role="password text", actions=())
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Login", f1, f2)))
+try:
+  a11y.focus_for_keys(qt_win, typing=True)
+  raise AssertionError("two unfocused editable fields should not guess which to type into")
+except ComputerError as e:
+  assert "press one first" in str(e), str(e)
+assert not f1.focused and not f2.focused
+
+secret_only = QtField("Password", role="password text")
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Auth", secret_only)))
+a11y.focus_for_keys(qt_win, typing=True)
+assert not secret_only.focused, "a sole secret field must not be auto-focused"
+
+# press on an editable field with only Set Focus focuses it without needing a pointer click.
+f1, f2 = QtField("First"), QtField("Second")
+a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Form", f1, f2)))
+pressed = a11y.press("Second", "omawrite")
+assert pressed["via"] == "focus" and f2.focused and not f1.focused, pressed
+a11y._atspi, a11y._app_for, a11y.Target, hypr.find = real_atspi_, real_app_for_, real_target_, real_find_
+
+# Hyprland sends addressed keys in group 0 even when a different layout is active on the keyboard.
+real_layout, real_query, real_dispatch = keyboard.hyprland_layout, hypr.query, hypr.dispatch_all
+keyboard.hyprland_layout = lambda: {"layout": "us,ru"}
+hypr.query = lambda what: {"keyboards": [{"main": True, "active_layout_index": 1}]}
+sent = []
+hypr.dispatch_all = sent.extend
+keyboard.send_to({"address": "0xa"}, ["Return", "Tab", "Escape"], "a")
+assert [int(call.split('code:')[1].split('"')[0]) for call in sent] == [36, 36, 23, 23, 9, 9, 38, 38], sent
+try:
+  keyboard.send_to({"address": "0xa"}, [], "ф")
+  raise AssertionError("a character only in the second group must be refused")
+except ComputerError as e:
+  assert "no key for" in str(e), str(e)
+# Keys addressed to an XWayland window go to the focused one when that is XWayland too: refused then.
+sent.clear()
+hypr.query = lambda what: {"address": "0xperson", "class": "steam", "xwayland": True} if what == "activewindow" else {"keyboards": []}
+try:
+  keyboard.send_to({"address": "0xa", "class": "wine", "xwayland": True}, ["Return"])
+  raise AssertionError("keys to an XWayland window while an XWayland one has focus should be refused")
+except ComputerError as e:
+  assert "XWayland" in str(e) and sent == [], (str(e), sent)
+hypr.query = lambda what: {"address": "0xperson", "xwayland": False} if what == "activewindow" else {"keyboards": []}
+keyboard.send_to({"address": "0xa", "class": "wine", "xwayland": True}, ["Return"])
+assert len(sent) == 2, sent
+keyboard.hyprland_layout, hypr.query, hypr.dispatch_all = real_layout, real_query, real_dispatch
+
+# Bare screenshot without --foreground captures the agent's window rather than the person's monitor.
+real_grim_, real_clients_, real_monitors_, real_find_cap = capture._grim, hypr.clients, hypr.monitors, hypr.find
+cap_calls = []
+def fake_grim(args, out):
+  cap_calls.append(args)
+  open(out, "wb").write(b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", 100, 100) + b"\0" * 8)
+capture._grim = fake_grim
+hypr.find = lambda q, *rest: win("0xag", workspace="special:agent", visible=False, **{"class": "omawrite"})
+hypr.clients = lambda: [{"address": "0xag", "stableId": "stable-1"}]
+hypr.monitors = lambda: [{"name": "eDP-1", "x": 0, "y": 0, "width": 100, "height": 100, "scale": 1, "focused": True}]
+hypr.FOREGROUND = False
+res = capture.screenshot()
+assert res["window"]["address"] == "0xag" and "-T" in cap_calls[-1], (res, cap_calls)
+hypr.FOREGROUND = True
+res = capture.screenshot()
+assert res["monitor"] == "eDP-1" and "-o" in cap_calls[-1], (res, cap_calls)
+capture._grim, hypr.clients, hypr.monitors, hypr.find = real_grim_, real_clients_, real_monitors_, real_find_cap
+
+# focus_for_keys also runs when special:agent is visible but unfocused (e.g. Super+U on another monitor).
+focused_checks = []
+real_focus_keys = a11y.focus_for_keys
+real_send_to_, keyboard.send_to = keyboard.send_to, lambda w, c, t=None, **k: {"typed": len(t or "")}
+real_find_cli = hypr.find
+a11y.focus_for_keys = lambda w, typing=False: focused_checks.append((w["address"], typing))
+hypr.find = lambda q, *rest: win("0xvis", workspace="special:agent", visible=True, focused=False, **{"class": "omawrite"})
+cli.run("type", ["hi", "--no-changes"])
+assert focused_checks == [("0xvis", True)], focused_checks
+a11y.focus_for_keys, keyboard.send_to, hypr.find = real_focus_keys, real_send_to_, real_find_cli
+
 # Long runs of keys go to Hyprland in chunks that fit in one argument.
 batches = []
 real_run, hypr.subprocess.run = hypr.subprocess.run, lambda argv, **k: batches.append(argv[2].count("dispatch ")) or type("P", (), {"returncode": 0, "stdout": "ok\n" * argv[2].count("dispatch "), "stderr": ""})()
@@ -821,6 +1199,189 @@ assert batches == [200, 200, 50], batches
 assert text.render("show", {"agent_workspace": "shown"}) == "agent workspace shown"
 assert text.render("launch", {"launched": "omawrite", "window": agent_win}).startswith("launched omawrite\n0xagent omawrite")
 assert text.render("ask", {"asked": "Sign in", "answered": True}) == "asked: Sign in\nthe person looked at the agent workspace and left it"
+
+# The agent's desktop: the verbs that act on apps enter it unless given --foreground, and there it is an ordinary
+# screen to them; the person's Hyprland keeps show, hide, ask and borrow. Where it cannot run, nothing changes.
+from omarchy_computer import desktop
+entered, seen_foreground = [], []
+real_enter, real_run_ = desktop.enter, cli._run
+desktop.enter = lambda: entered.append(True) or True
+from omarchy_computer import a11y as _a11y
+hints = []
+cli._run = lambda verb, a: seen_foreground.append((verb, hypr.FOREGROUND)) or hints.append(_a11y._window_command("controls")) or ({}, False)
+for args in (["windows"], ["controls"], ["click", "1", "2"], ["launch", "foot"], ["windows", "--foreground"],
+             ["click", "1", "2", "--foreground"], ["show"], ["hide"], ["ask", "hi"], ["borrow", "x"]):
+  cli.run(args[0], args[1:])
+assert len(entered) == 4, entered
+assert [f for _, f in seen_foreground[:6]] == [True] * 6, seen_foreground
+# What a hint tells the agent to run next stays in its desktop, and on the person's screen only when it was there.
+assert "--foreground" not in hints[0] and "--foreground" in hints[4], hints
+assert hypr.FOREGROUND and not hypr.DESKTOP, "a library caller drives the person's screen, as before"
+desktop.enter = lambda: False
+seen_foreground.clear()
+cli.run("click", ["1", "2"])
+assert seen_foreground == [("click", False)], seen_foreground
+desktop.enter, cli._run = real_enter, real_run_
+# In the desktop a launch has no hidden-workspace rules, and a Chromium still gets its own profile.
+dispatched.clear()
+seen_windows = iter([[], [], [win("0xnested", workspace=1)]])
+hypr.windows, hypr.dispatch = lambda: next(seen_windows, [win("0xnested", workspace=1)]), lambda *a: dispatched.append(a)
+real_which = workspace.shutil.which
+workspace.shutil.which = lambda cmd: f"/usr/bin/{cmd}"
+assert workspace.launch(["chromium"], False, timeout=5, own_profile=True)["window"]["address"] == "0xnested"
+assert "special:agent" not in dispatched[0][0] and "--user-data-dir=" in dispatched[0][0], dispatched
+workspace.shutil.which = real_which
+
+# Off by the environment, the desktop is never started.
+assert os.environ["OMARCHY_AGENT_DESKTOP"] == "0" and desktop.enter() is False
+# Only a Hyprland started with desktop.lua for this login counts as the agent's desktop, never the person's own.
+import subprocess as _sp
+mine = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "person"})
+theirs = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "another"})
+listed = [{"instance": "person", "pid": mine.pid}, {"instance": "nested", "pid": mine.pid, "wl_socket": "wayland-2"},
+          {"instance": "other-login", "pid": theirs.pid}, {"instance": "plain", "pid": os.getpid()}, {"instance": "odd"}]
+real_drun = desktop.subprocess.run
+desktop.subprocess.run = lambda *a, **k: type("P", (), {"stdout": _json.dumps(listed)})()
+os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "person"
+assert [i["instance"] for i in desktop._ours()] == ["nested"], desktop._ours()
+desktop.subprocess.run = real_drun
+mine.kill(); theirs.kill(); mine.wait(); theirs.wait()
+# It is up only while that instance serves the saved socket with an output, and the saved state never names
+# the person's own Hyprland, socket or bus.
+state = desktop._state(); state.mkdir(exist_ok=True)
+env = {"HYPRLAND_INSTANCE_SIGNATURE": "nested", "WAYLAND_DISPLAY": "wayland-2", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/x"}
+os.environ.update(WAYLAND_DISPLAY="wayland-1", DBUS_SESSION_BUS_ADDRESS="unix:path=/person")
+real_width, real_ours, widths = desktop._monitor_width, desktop._ours, {"nested": 1280}
+desktop._monitor_width = lambda instance: widths.get(instance, 0)
+desktop._ours = lambda: [{"instance": "nested", "wl_socket": "wayland-2"}]
+saved = lambda value: (state / "env.json").write_text(value if isinstance(value, str) else _json.dumps(value))
+saved(env)
+assert desktop._running() == env
+for forged in ({"HYPRLAND_INSTANCE_SIGNATURE": "person"}, {"WAYLAND_DISPLAY": "wayland-1"},
+               {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/person"}, {"WAYLAND_DISPLAY": "wayland-3"}):
+  saved({**env, **forged})
+  assert desktop._running() is None, forged
+for broken in ("[]", "{}", "not json", _json.dumps({"HYPRLAND_INSTANCE_SIGNATURE": "nested"})):
+  saved(broken)
+  assert desktop._running() is None, broken
+saved(env)
+widths["nested"] = 0
+assert desktop._running() is None, "a desktop with no output is not up"
+widths["nested"] = 1280
+desktop._ours = lambda: []
+assert desktop._running() is None, "a desktop another login started, or none at all, is not this one's"
+# One that does not come up is asked to exit, and only one that had no output to draw on is not tried again
+# that login, since each try costs seconds.
+(state / "env.json").unlink()
+exits = []
+real_hyprctl, real_command = desktop._hyprctl, desktop._command
+started = iter([])
+desktop._ours = lambda: next(started, [{"instance": "stuck"}])
+desktop._hyprctl = lambda instance, *args: exits.append((instance, args))
+desktop._command = lambda: ["Hyprland"]
+real_dsleep, desktop.time.sleep = desktop.time.sleep, lambda s: None
+widths = {"stuck": 1280}
+dispatched.clear()
+started = iter([[]])
+assert desktop.start(timeout=0.01) is None
+started = iter([[]])
+assert desktop.start(timeout=0.01) is None
+assert len(dispatched) == 2, "a desktop that drew but did not get ready is tried again"
+widths = {}
+dispatched.clear(); exits.clear()
+started = iter([[]])
+assert desktop.start(timeout=0.01) is None
+assert len(dispatched) == 1 and "special:agent silent" in dispatched[0][0], dispatched
+assert exits == [("stuck", ("dispatch", "hl.dsp.exit()"))], exits
+assert desktop.start(timeout=0.01) is None and len(dispatched) == 1, "tried again in the same login"
+os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "next-login"
+exits.clear()
+desktop.start(timeout=0.01)
+assert len(dispatched) == 2, "a new login tries again"
+assert exits == [], "a desktop already running before the start is not the failed one, and is left alone"
+desktop._hyprctl, desktop._command, desktop.time.sleep, desktop._ours = real_hyprctl, real_command, real_dsleep, real_ours
+desktop._monitor_width = real_width
+# Its command line carries the person's keyboard layout, and runs on a bus of its own.
+real_option = desktop._option
+desktop._option = lambda name: {"input:kb_layout": "dk", "input:kb_options": "ctrl:nocaps"}.get(name, "")
+line = desktop._command()
+assert "OMARCHY_AGENT_KB_LAYOUT=dk" in line and "OMARCHY_AGENT_KB_OPTIONS=ctrl:nocaps" in line, line
+assert line[line.index("dbus-run-session") + 1] == "--" and str(desktop.CONFIG) in line, line
+# Its exit cannot speak for the person's compositor unit, whose notify socket it would otherwise inherit.
+import os, subprocess
+prefix = line[:line.index("dbus-run-session")]
+seen = subprocess.run(prefix + ["sh", "-c", 'echo "${NOTIFY_SOCKET-unset}"'], capture_output=True, text=True,
+                      env={**os.environ, "NOTIFY_SOCKET": "/run/user/1000/systemd/notify"}).stdout.strip()
+assert seen == "unset", seen
+desktop._option = real_option
 PY
 
-pass "omarchy computer parses, maps and speaks the pointer protocol"
+pass "omarchy agent computer parses, maps and speaks the pointer protocol"
+
+# The agent's desktop relays its notifications to the person's server: labelled as the agent's, without buttons,
+# and replacing or closing only its own, never the person's.
+if ! command -v dbus-run-session >/dev/null; then
+  skip "the agent's desktop relays notifications on a private bus"
+else
+  if ! output=$(timeout 30 dbus-run-session -- /usr/bin/python3 - "$ROOT/default/computer" 2>&1 <<'PY'
+import json, os, subprocess, sys, threading
+from gi.repository import Gio, GLib
+
+XML = """<node><interface name="org.freedesktop.Notifications">
+<method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/><arg type="s" direction="in"/>
+<arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/>
+<arg type="i" direction="in"/><arg type="u" direction="out"/></method>
+<method name="CloseNotification"><arg type="u" direction="in"/></method></interface></node>"""
+calls, ids = [], iter(range(42, 100))  # 41 is the person's own
+
+def serve(_c, _s, _p, _i, method, args, invocation):
+  calls.append([method, *args.unpack()])
+  invocation.return_value(GLib.Variant("(u)", (next(ids),)) if method == "Notify" else None)
+
+person = Gio.bus_get_sync(Gio.BusType.SESSION)
+person.register_object("/org/freedesktop/Notifications", Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], serve, None, None)
+Gio.bus_own_name_on_connection(person, "org.freedesktop.Notifications", Gio.BusNameOwnerFlags.NONE, None, None)
+threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+
+agent = r"""
+import json, threading, time
+from gi.repository import Gio, GLib
+from omarchy_computer import desktop
+desktop._relay_notifications(Gio.bus_get_sync(Gio.BusType.SESSION))
+threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
+app = Gio.DBusConnection.new_for_address_sync(Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None),
+  Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+def call(method, args, reply=None):
+  for _ in range(50):
+    try:
+      return app.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+                           method, args, GLib.VariantType(reply) if reply else None, 0, 5000, None)
+    except GLib.Error as e:
+      if "ServiceUnknown" not in e.message: raise
+      time.sleep(0.1)
+notify = lambda replaces, summary: call("Notify", GLib.Variant("(susssasa{sv}i)", ("Writer", replaces, "", summary, "body",
+  ["open", "Open"], {"urgency": GLib.Variant("y", 2), "transient": GLib.Variant("b", True), "x-app-thing": GLib.Variant("s", "dropped")}, -1)), "(u)").unpack()[0]
+own = notify(0, "one")
+notify(own, "two")
+call("CloseNotification", GLib.Variant("(u)", (own,)))
+call("CloseNotification", GLib.Variant("(u)", (own,)))  # closed already: the person's server may give the id to theirs
+call("CloseNotification", GLib.Variant("(u)", (41,)))
+notify(41, "three")
+notify(own, "four")
+print(json.dumps(own))
+"""
+env = {**os.environ, "PYTHONPATH": sys.argv[1], "OMARCHY_AGENT_HOST_BUS": Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION, None)}
+own = json.loads(subprocess.run(["dbus-run-session", "--", "/usr/bin/python3", "-c", agent], env=env, capture_output=True,
+                                text=True, timeout=20, check=True).stdout)
+assert own == 42, own
+notifies = [c for c in calls if c[0] == "Notify"]
+assert [(c[1], c[2], c[4], c[6]) for c in notifies] == [("Writer (agent)", 0, "one", []), ("Writer (agent)", 42, "two", []),
+                                                      ("Writer (agent)", 0, "three", []), ("Writer (agent)", 0, "four", [])], notifies
+assert all(c[7] == {"urgency": 2, "transient": True} for c in notifies), notifies
+assert [c for c in calls if c[0] == "CloseNotification"] == [["CloseNotification", 42]], calls
+PY
+  ); then
+    fail "the agent's desktop relays notifications on a private bus" "$output"
+  fi
+  pass "the agent's desktop relays notifications on a private bus"
+fi

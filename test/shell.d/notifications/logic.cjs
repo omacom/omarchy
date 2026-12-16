@@ -423,7 +423,7 @@ function runIn(scope, ...names) {
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
@@ -1249,6 +1249,23 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(s.historyEntries.map(e => e.summary + ':' + e.closed_reason), ['Silenced:silenced', 'Shown:expired'])
   assert.equal(s.liveEntries.length, 0)
   assert.ok(s.unsaved.live && s.unsaved.history)
+}
+
+{ // The shell's own notification has no sender: it is shown and closed like
+  // any other card and, as an Omarchy notice, gets through Do Not Disturb.
+  const s = newCapacityScope()
+  s.notify('Could not update charge limit', '', 1)
+  s.drainCallLater()
+  // A repeat within moments refreshes the card instead of stacking a copy.
+  s.notify('Could not update charge limit', '', 1)
+  s.drainCallLater()
+  eq(summaries(s.toasts.rows), ['Could not update charge limit'])
+  s.finishClose(s.toasts.get(0).key, 'dismissed')
+  eq([s.toasts.count, s.liveCount()], [0, 0])
+  s.doNotDisturb = true
+  s.notify('Still shown', '', 1)
+  s.drainCallLater()
+  eq(summaries(s.toasts.rows), ['Still shown'])
 }
 
 { // A transient card is shown but never stored, so the next login does not

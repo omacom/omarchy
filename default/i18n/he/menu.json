@@ -938,8 +938,7 @@
     "title": "הפעלה מחדש"
   },
   "update.hardware": {
-    "label": "חומרה",
-    "title": "הפעלה מחדש"
+    "label": "חומרה"
   },
   "update.firmware": {
     "label": "קושחה"
@@ -1553,5 +1552,12 @@
   },
   "setup.default.voice-brain": {
     "label": "מוח קולי"
+  },
+  "setup.default.voice.install": {
+    "label": "התקנת קול"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "כוונון RAM",
+    "description": "כוונון מחדש של zram, שחזור זיכרון וזיכרון GPU בהתאם ל-RAM המותקן"
   }
 }

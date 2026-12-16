@@ -11,7 +11,7 @@
 # omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Voice HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=confirm-destructive-actions [on|off] — Show or change voice command confirmation
-# omarchy:subcommand=say [--voice <name>] <text...> — Speak text aloud using the active local voice model
+# omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=status [--json] — Show current voice session state
 # omarchy:subcommand=setup [recipe] — Set up the best voice model via omarchy models
 # omarchy:subcommand=doctor [--json] — Check audio, omarchy-models voice server, and brain readiness
@@ -118,12 +118,7 @@ start_session() {
   mkdir -p -- "$VOICE_RUNTIME_DIR"
   chmod 0700 "$VOICE_RUNTIME_DIR"
 
-  if ! run_py doctor --json >/dev/null 2>&1; then
-    if [[ -t 0 && -t 1 ]]; then
-      omarchy-i18n voice.modelMissingBody >&2
-    else
-      omarchy-notification-send "$(omarchy-i18n voice.modelMissing)" "$(omarchy-i18n voice.modelMissingBody)" >/dev/null 2>&1 || true
-    fi
+  if ! run_py doctor --for-start >&2; then
     return 1
   fi
 
@@ -238,7 +233,7 @@ stop)
   ;;
 say)
   (( $# > 0 )) || {
-    echo "Usage: omarchy voice say [--voice <name>] <text...>" >&2
+    echo "Usage: omarchy voice say [--voice <name>] [--language <code>] <text...>" >&2
     exit 2
   }
   run_py say "$@"
@@ -248,14 +243,17 @@ status)
   ;;
 setup)
   if (( $# > 0 )); then
-    exec omarchy-models use "$@"
+    omarchy-models use "$@"
   else
     language=$(run_py language)
     if [[ $language == "en" ]]; then
-      exec omarchy-models use best voice
+      omarchy-models use best voice
     else
-      exec omarchy-models use best voice --language "$language"
+      omarchy-models use best voice --language "$language"
     fi
+  fi
+  if ! run_py language --clean-up; then
+    omarchy-i18n voice.cleanupDeferred >&2
   fi
   ;;
 doctor)

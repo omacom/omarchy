@@ -4,7 +4,7 @@ import struct
 import time
 
 from . import hypr
-from .errors import Usage
+from .errors import ComputerError, Usage
 from .wayland import Connection, fixed
 
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
@@ -102,13 +102,20 @@ def click(x: float, y: float, button: str = "left", count: int = 1) -> dict:
   return {"clicked": {"x": x, "y": y, "button": button, "count": count}}
 
 
-def scroll(notches: int, x: float | None = None, y: float | None = None, horizontal: bool = False) -> dict:
+def _still(allowed) -> None:
+  if allowed is not None and not allowed():
+    raise ComputerError("The person took the screen back, so the pointer stopped")
+
+
+def scroll(notches: int, x: float | None = None, y: float | None = None, horizontal: bool = False, allowed=None) -> dict:
   pointer, layout = _session()
   try:
     if x is not None and y is not None:
       pointer.move_to(x, y, layout)
       time.sleep(0.03)
-    pointer.scroll(notches, horizontal)
+    for _ in range(abs(notches)):
+      _still(allowed)  # a long scroll stops once the person takes a lent screen back
+      pointer.scroll(1 if notches > 0 else -1, horizontal)
   finally:
     pointer.close()
   return {"scrolled": {"notches": notches, "horizontal": horizontal, "x": x, "y": y}}
@@ -119,9 +126,14 @@ def _check(x: float, y: float, layout: dict) -> None:
     raise Usage(f"{x:g},{y:g} is outside the desktop ({layout['x']},{layout['y']} {layout['width']}x{layout['height']})")
 
 
-def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps: int = 12) -> dict:
-  code = _button(button)
+def path(x1: float, y1: float, x2: float, y2: float, steps: int = 12) -> list:
+  """The points a drag passes through after its first, in order."""
   steps = max(1, steps)
+  return [(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps) for i in range(1, steps + 1)]
+
+
+def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps: int = 12, allowed=None) -> dict:
+  code = _button(button)
   pointer, layout = _session()
   try:
     _check(x2, y2, layout)  # before the button goes down, so a refused drag drops nothing anywhere
@@ -129,9 +141,10 @@ def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps
     time.sleep(0.03)
     pointer.button(code, True)
     try:
-      for i in range(1, steps + 1):
+      for x, y in path(x1, y1, x2, y2, steps):
         time.sleep(0.015)
-        pointer.move_to(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, layout)
+        _still(allowed)
+        pointer.move_to(x, y, layout)
       time.sleep(0.03)
     finally:
       pointer.button(code, False)
