@@ -19,8 +19,9 @@ share() {
 }
 
 missing="$tmp/does-not-exist"
+message=$(jq -er '."share.pathMissing"' "$ROOT/default/i18n/en/cli.json")
 ! share "$missing" 2>/dev/null || fail "a missing path exits non-zero"
-grep -Fq "Path does not exist: $missing" "$tmp/log" || fail "a missing path is named in a notification" "$(cat "$tmp/log")"
+grep -Fq "${message//%1/"$missing"}" "$tmp/log" || fail "a missing path is named in a notification" "$(cat "$tmp/log")"
 ! grep -Fq localsend "$tmp/log" || fail "a missing path does not launch LocalSend" "$(cat "$tmp/log")"
 pass "a missing path is refused before LocalSend launches"
 
