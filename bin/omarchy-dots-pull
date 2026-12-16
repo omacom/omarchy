@@ -95,15 +95,18 @@ else
   # holds the versions of every machine.
   adopt=(mise bootstrap --adopt "$url" --replace-history --only dotfiles)
 
-  # Without --take-remote-all, a dry run lists each file that differs from the
-  # repository as an unresolved conflict, and the others it would write. Its
-  # columns are two or more spaces apart, so a path keeps its single spaces.
-  plan=$("${adopt[@]}" --dry-run 2>&1) || {
-    echo "$plan" >&2
+  # Without --take-remote-all, a dry run holds each file that differs from the
+  # repository as a conflict, and lists the others it would write.
+  plan_errors=$(mktemp)
+  trap 'rm -f "$plan_errors"' EXIT
+  plan=$("${adopt[@]}" --dry-run --json 2>"$plan_errors") || {
+    cat "$plan_errors" >&2
     exit 1
   }
-  files=$(awk -F '  +' '$1 ~ /^[~\/]/ { print $1 }' <<<"$plan")
-  conflicts=$(awk -F '  +' '$1 ~ /^[~\/]/ && $2 ~ /unresolved conflict/ { print $1 }' <<<"$plan")
+  # shellcheck disable=SC2016 # a jq program
+  tilde='def tilde: if startswith($home + "/") then "~" + .[($home | length):] else . end;'
+  files=$(jq -r --arg home "$HOME" "$tilde"' .paths[] | select(.action != "skipped") | .path | tilde' <<<"$plan")
+  conflicts=$(jq -r --arg home "$HOME" "$tilde"' .paths[] | select(.conflict != null) | .path | tilde' <<<"$plan")
 
   echo "Setting up dots from $url replaces this machine's dots history with the repository's."
   if [[ -n $files ]]; then
@@ -121,17 +124,16 @@ else
     omarchy-dots-enable
   fi
 
-  # Every file that differs takes the repository's version after this
-  # machine's version is saved, so a kept file rolls back to that saved
-  # version, which is the most recent one that differs from the file on disk.
-  # The question was asked above, so mise does not ask again.
-  "${adopt[@]}" --take-remote-all --yes
-  if [[ -n $kept ]]; then
-    keep=()
-    while IFS= read -r file; do
-      keep+=("${file/#\~/$HOME}")
-    done <<<"$kept"
-    mise dot rollback "${keep[@]}" --yes
-    echo "Kept this machine's version of ${#keep[@]} file(s). omarchy dots push shares them with your other machines."
+  # Every file that differs takes the repository's version, after this
+  # machine's version is saved, except the kept ones, which mise saves on top
+  # of the adopted history. The question was asked above, so mise does not ask
+  # again.
+  keep=()
+  while IFS= read -r file; do
+    [[ -z $file ]] || keep+=(--keep-local "${file/#\~/$HOME}")
+  done <<<"$kept"
+  "${adopt[@]}" --take-remote-all "${keep[@]}" --yes
+  if (( ${#keep[@]} )); then
+    echo "Kept this machine's version of $(( ${#keep[@]} / 2 )) file(s). omarchy dots push shares them with your other machines."
   fi
 fi

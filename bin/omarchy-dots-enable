@@ -114,13 +114,15 @@ if ! command -v mise >/dev/null; then
   stand_down "Omarchy dots needs mise, which is not installed. Install it, then run: omarchy dots enable"
 fi
 
-# track-local keeps monitors.lua out of shared history; --take-remote-all lets
-# `omarchy dots pull <url>` set up a machine that already has history; and
+# What dots asks of mise, newest first: `services apply <name>` starts only the
+# dots watcher (mise 2026.12.10, which also records a reset of monitors.lua as
+# an operation for `omarchy dots diff`); --keep-local lets `omarchy dots pull
+# <url>` keep chosen files while adopting a repository; and
 # --allow-plaintext-history exists only in a mise whose `mise dot sync` refuses
 # to publish saved versions that look like secrets. Each is one word, so help
 # that wraps in a narrow terminal still matches.
-if ! grep -q -- 'track-local' <<<"$(mise dot --help 2>/dev/null)" ||
-  ! grep -q -- '--take-remote-all' <<<"$(mise bootstrap --help 2>/dev/null)" ||
+if ! grep -qF -- '[NAME]' <<<"$(mise bootstrap services apply --help 2>/dev/null)" ||
+  ! grep -q -- '--keep-local' <<<"$(mise bootstrap --help 2>/dev/null)" ||
   ! grep -q -- '--allow-plaintext-history' <<<"$(mise dot sync --help 2>/dev/null)"; then
   stand_down "Omarchy dots needs a newer mise. Run omarchy update, then omarchy dots enable." 75
 fi
