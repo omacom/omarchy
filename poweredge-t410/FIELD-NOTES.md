@@ -12,3 +12,20 @@ The T410 runs the console and integrates with Home Assistant. The TouchPad displ
 | Tricorder prototype | The Dell identified digits in synthetic images and colors in synthetic speech, including swapped pairings. A fixture passed through the USB media path. | Camera capture, human speech, audible response and return to the console in one cable-free trial. |
 
 **Next hardware test:** Disconnect USB. Show the front camera a digit and speak a color chosen without telling the recognizer. The tablet must say both correctly and return to LCARS. Repeat with a different pair. A prerecorded fixture or USB transfer does not count as a pass.
+
+## 2026-12-16 | Idle rendering on the wireless console
+
+The private TouchPad deployment pauses the decorative ship after 15 seconds without input. Telemetry and touch handling stay active. This changes neither the server screensaver nor the tablet's sleep policy.
+
+**Why stop the animation at its source?** [Qt Quick](https://doc.qt.io/qt-6/qml-qtquick-animation.html#running-prop) supports starting and stopping animations explicitly. [Wayland frame callbacks](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_surface-request-frame) pace drawing; an unattended but visible surface is not an invisible surface. Likewise, for a future browser client, the [Page Visibility API](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API) can detect a hidden page, not a person walking away from a visible kiosk. Keep shared Home Assistant state delivery independent of decorative drawing.
+
+**Test:** One T410, one connected wireless TouchPad, same stream settings; four 12.5-second idle windows, in animated / paused / paused / animated order. Ranges are observations, not confidence intervals. CPU is percent of **one logical CPU**, not percent of the server.
+
+| T410 metric | Animated | Paused |
+| --- | ---: | ---: |
+| Compositor CPU | 49–50% | 6–7% |
+| Panel CPU | 22–23% | 4–6% |
+| Encoder CPU | 9–10% | 1–2% |
+| Stream payload acknowledged by the tablet | 9.9–13.5 kb/s | 2.1–4.0 kb/s |
+
+Restoring animation restored the higher load. In an offscreen input test the first tap after inactivity both resumed animation and changed the console theme. All 11 simulated lighting controls passed; no physical light was operated. Physical first-tap response, host watt-hours, tablet battery runtime and multi-stream scaling were not measured. A useful next comparison is static idle with one viewer versus no viewers, measuring host and client energy separately and timing the first usable frame on reconnect.
