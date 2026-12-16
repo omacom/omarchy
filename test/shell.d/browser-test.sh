@@ -712,6 +712,9 @@ given = max(c["n"] for c in run("controls", "--all")["controls"])
 run("back")
 history_tab = browser.Tab(browser.Connection(start=False))
 assert history_tab.call("Runtime.evaluate", {"expression": "document.title", "returnByValue": True})["result"]["value"] == "A restored"
+assert history_tab.js("document.title") == "A restored"
+history_tab.call("Runtime.evaluate", {"expression": "delete window.__omarchy", "contextId": history_tab.context})
+assert history_tab.js("document.title") == "A restored"
 run("press", "Grow", "--no-changes")
 late = next(c for c in run("controls", "--all")["controls"] if c["name"] == "Late")
 assert late["n"] > given, (late, given)
@@ -774,6 +777,12 @@ for bad_opt in ("Express", "Overnight"):
   except ComputerError as e:
     assert "disabled" in str(e), str(e)
 assert run("read")["title"] == "Shipping"
+
+clipped = """<title>Clipped</title><div style="width:100px;height:24px;overflow:auto">
+<div style="height:80px"></div><button onclick="document.title='Reached'">Inside the list</button></div>"""
+run("open", "data:text/html;base64," + base64.b64encode(clipped.encode()).decode())
+run("press", "Inside the list")
+assert run("read")["title"] == "Reached"
 
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())
