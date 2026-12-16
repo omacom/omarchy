@@ -11,7 +11,7 @@ from . import a11y, hypr
 from .errors import ComputerError
 
 WINDOW_EVENTS = {
-  "activewindowv2", "activespecial", "activespecialv2", "closewindow", "focusedmon",
+  "activewindowv2", "activespecial", "activespecialv2", "changeworkspaceid", "closewindow", "focusedmon",
   "monitoradded", "monitorremoved", "movewindow", "movewindowv2", "openwindow", "windowtitlev2", "workspacev2",
 }
 ACCESSIBILITY_EVENTS = {
@@ -144,8 +144,6 @@ class Watch:
     frame = _public_frame(source, app) if app is not None else None
     if frame is None:
       return None
-    if len(candidates) == 1:
-      return allowed[0]["address"]
     for window in allowed:
       try:
         _, matched = a11y._frame_for(app, window, len(candidates))
