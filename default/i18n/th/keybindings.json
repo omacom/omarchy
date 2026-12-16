@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "ปุ่มลัด Tmux",
   "Toggle Quake console": "สลับคอนโซล Quake",
+  "Toggle agent workspace": "สลับพื้นที่ทำงานเอเจนต์",
   "Toggle dictation": "เปิด/ปิดการพูดเพื่อพิมพ์",
   "Toggle full screen desktop": "เปิด/ปิดเดสก์ท็อปเต็มจอ",
   "Toggle laptop display": "เปิด/ปิดจอแล็ปท็อป",
