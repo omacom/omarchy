@@ -197,9 +197,10 @@ const deleteFns = [
   imagePickerQml.match(/function cancelDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0],
   imagePickerQml.match(/function confirmDeleteTheme\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
-function deleteContext(path, extras, inThemeMode) {
+function deleteContext(path, extras, inThemeMode, inThemeDeleteMode = false) {
   const ctx = {
     themeMode: inThemeMode,
+    themeDeleteMode: inThemeDeleteMode,
     extraThemeNames: extras,
     stockThemeNames: [],
     stockThemesKnown: true,
@@ -240,6 +241,24 @@ deletion.requestDeleteSelectedTheme()
 deletion.deleteThemeProc.running = true
 deletion.confirmDeleteTheme()
 assertEqual(deletion.deleteThemeProc.command.length, 0, 'a second removal cannot start while one is running')
+
+// omarchy-theme-switcher opens the generic picker with --theme-delete, which
+// arrives as themeDelete and turns on deletion; no other generic open does.
+const openFn = imagePickerQml.match(/function open\(payload\) \{[\s\S]*?\n  \}/)[0]
+const openCtx = {
+  themeDeleteMode: false, imageDirs: '', selectedImage: '', refreshed: 0,
+  openSelector() { openCtx.themeDeleteMode = false },
+  refreshExtraThemes() { openCtx.refreshed += 1 },
+  refreshStockThemes() {}
+}
+require('vm').runInNewContext(openFn, openCtx)
+openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'true' }))
+assert(openCtx.themeDeleteMode && openCtx.refreshed === 1, 'a generic open with themeDelete allows deletion and lists the deletable themes')
+openCtx.open(JSON.stringify({ imageRows: '/c/p/fjord.jpg', themeDelete: 'false' }))
+assert(!openCtx.themeDeleteMode, 'a generic open without themeDelete never allows deletion')
+deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false, true)
+deletion.requestDeleteSelectedTheme()
+assert(deletion.deleteConfirmOpen && deletion.pendingDeleteTheme === 'fjord', 'Delete asks to confirm an extra theme in the theme switcher\'s generic picker')
 
 assertEqual(typeof picker.replacementSelectionPath, 'function', 'image picker model finds where to land after a deletion')
 const siblings = ['/p/alpha.png', '/p/bravo.png', '/p/charlie.png'].map(filePath => ({ filePath }))
@@ -408,7 +427,7 @@ const coldCtx = {
   requestSerial: 0, requestActive: true, selectionFile: '/tmp/sel', doneFile: '/tmp/done',
   filterText: '', releasedDoneFiles: [],
   themeRows: '', backgroundRows: '', themeOpenPending: false, backgroundOpenPending: false,
-  themeMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
+  themeMode: false, themeDeleteMode: false, opened: true, deleteSelectionPath: '', selectedImage: '', imageRows: '',
   awaitingDeleteRefresh: false, openedThemes: 0,
   finishDoneFile(path) { coldCtx.releasedDoneFiles.push(path) },
   openThemeRows() { coldCtx.openedThemes += 1 },
