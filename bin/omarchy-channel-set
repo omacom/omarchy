@@ -38,23 +38,33 @@ validate_dev_checkout() {
 }
 
 # The dev channel refreshes pacman with the checkout's own tools. A checkout
-# without this machine's region profile would silently drop its repositories.
+# without this machine's region profile would silently drop its mirrors.
 validate_dev_region() {
   local checkout="$1" region_file="${OMARCHY_REGION_FILE:-/etc/omarchy/region}" region=global
 
   [[ -f $region_file ]] && region=$(<"$region_file")
-  [[ $region == "global" ]] && return 0
+  case "$region" in
+    global) return 0 ;;
+    cn) ;;
+    *) fail "Unsupported region in $region_file: '$region' (expected global or cn)." ;;
+  esac
+
+  # An ARM platform neither profile has a directory for keeps its templates either way.
+  local suffix=${templates#"$OMARCHY_PATH/default/pacman"}
+  if [[ -n $suffix && ! -d $OMARCHY_PATH/default/regions/$region/pacman$suffix && ! -d $checkout/default/regions/$region/pacman$suffix ]]; then
+    return 0
+  fi
 
   # The refresh after linking needs a runnable helper and every fragment, not
   # just a directory with the region's name: dev refreshes edge, and leaving
   # dev later refreshes stable or rc with this checkout's tools.
-  local profile="$checkout/default/regions/$region/pacman" fragment supported=true
+  local profile="$checkout/default/regions/$region/pacman$suffix" fragment supported=true
   [[ -x $checkout/bin/omarchy-apply-pacman ]] || supported=false
   for fragment in omarchy-{stable,rc,edge}.prepend mirrorlist-{stable,rc,edge}.prepend; do
     [[ -r $profile/$fragment ]] || supported=false
   done
   if ! $supported; then
-    fail "$checkout does not support the '$region' region, so switching would drop its package repositories. Check out a branch with default/regions/$region, or remove $region_file to use global defaults."
+    fail "$checkout does not support the '$region' region, so switching would drop its package mirrors. Check out a branch with default/regions/$region/pacman$suffix, or remove $region_file to use global defaults."
   fi
 }
 
@@ -130,6 +140,19 @@ platform=$(omarchy-hw-platform) || fail "Cannot tell this machine's platform; no
 templates=$(omarchy_pacman_templates "$platform") || exit 1
 [[ -f $templates/pacman-$pacman_channel.conf && -f $templates/mirrorlist-$pacman_channel ]] ||
   fail "Omarchy has no $pacman_channel channel for $platform; nothing changed."
+
+# sudo remembers a password per terminal and script(1) opens a new one, so start
+# the update's log here: the update this hands off to then asks no second time.
+if [[ -z ${OMARCHY_UPDATE_LOGGED:-} ]]; then
+  # Run under script as omarchy-update runs itself, restoring the caller's SHELL.
+  if [[ ${SHELL@a} == *x* ]]; then
+    printf -v script_command 'export SHELL=%q; ' "$SHELL"
+  else
+    script_command='unset SHELL; '
+  fi
+  script_command+="$(printf '%q ' "$0" "$@"); exit \$?"
+  exec env OMARCHY_UPDATE_LOGGED=1 SHELL=/usr/bin/bash script -qefc "$script_command" "/tmp/omarchy-update.log"
+fi
 
 if [[ $channel == "dev" ]]; then
   confirm_dev || { echo "Cancelled."; exit 0; }
