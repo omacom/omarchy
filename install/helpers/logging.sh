@@ -78,6 +78,7 @@ omarchy_leaf_platform() {
       return 0
       ;;
     hardware/n1x.sh | \
+      hardware/lenovo/fix-yoga-pro9-n1x-power.sh | \
       hardware/fix-n1x-gpu-memory.sh | \
       hardware/asus/fix-asus-proart-p14-speakers.sh | \
       hardware/asus/fix-asus-proart-p16-speakers.sh)
