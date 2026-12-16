@@ -2,7 +2,7 @@
 
 # Each monitor's mode, position and scale, saved by the physical monitor, are
 # applied whatever connector it turns up on. Runs default/hypr/monitor-settings.lua
-# against a fake hl that records what the module asks of it.
+# and the blank hold against a fake hl that records monitor rules.
 
 set -euo pipefail
 
@@ -15,17 +15,22 @@ trap 'rm -rf "$tmpdir"' EXIT
 
 mkdir -p "$tmpdir/state/omarchy/monitors"
 settings="$tmpdir/state/omarchy/monitors/settings"
+mkdir -p "$tmpdir/hypr/test-instance"
+marker="$tmpdir/hypr/test-instance/omarchy-blank-hold"
 
 cat >"$tmpdir/fake.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
 applied, env, handlers, monitors, identities = {}, {}, {}, {}, {}
+timers, commands = {}, {}
 
 hl = {
   get_monitors = function() return monitors end,
   monitor = function(spec) applied[#applied + 1] = spec end,
   env = function(name, value) env[name] = value end,
   on = function(name, handler) handlers[name] = handler end,
+  timer = function(callback) timers[#timers + 1] = callback end,
+  exec_cmd = function(command) commands[#commands + 1] = command end,
 }
 
 o = { workspaces = { identities = function() return identities end } }
@@ -42,13 +47,36 @@ function load_module()
   return require("default.hypr.monitor-settings")
 end
 
+function unplug(name)
+  for i, monitor in ipairs(monitors) do
+    if monitor.name == name then
+      table.remove(monitors, i)
+      break
+    end
+  end
+  handlers["monitor.removed"]({ name = name })
+end
+
+function load_blank_hold()
+  applied, timers = {}, {}
+  package.loaded["default.hypr.monitor-blank-hold"] = nil
+  require("default.hypr.monitor-blank-hold")
+end
+
+function tick()
+  local pending = timers
+  timers = {}
+  for _, callback in ipairs(pending) do callback() end
+end
+
 function check(condition, message)
   if not condition then error(message, 2) end
 end
 LUA
 
 run_lua() {
-  ROOT="$ROOT" XDG_STATE_HOME="$tmpdir/state" lua -e "dofile('$tmpdir/fake.lua')" - <<<"$1"
+  ROOT="$ROOT" XDG_STATE_HOME="$tmpdir/state" XDG_RUNTIME_DIR="$tmpdir" HYPRLAND_INSTANCE_SIGNATURE="test-instance" MARKER="$marker" \
+    lua -e "dofile('$tmpdir/fake.lua')" - <<<"$1"
 }
 
 # The Pro Display was set on DP-1 and comes back on DP-2 through a dock. It
@@ -184,3 +212,54 @@ run_lua "apple = false $wide_gamut_rules"'
 check(applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
 ' || fail "monitors keep sRGB off Apple Silicon"
 pass "monitors get EDID color only on Apple Silicon"
+
+# Two external outputs drop HPD while a third display stays blanked.
+run_lua '
+plug("eDP-1", "", { dpms_status = false })
+plug("DP-1", "", { dpms_status = false })
+plug("HDMI-A-1", "", { dpms_status = false })
+load_blank_hold()
+unplug("DP-1")
+unplug("HDMI-A-1")
+check(#applied == 2 and applied[1].output == "DP-1" and applied[1].disabled
+  and applied[2].output == "HDMI-A-1" and applied[2].disabled, "holds both outputs")
+check(#timers == 1, "both outputs share the wake timer")
+plug("DP-1", "", { dpms_status = true })
+tick()
+check(#commands == 0, "a held output is not a wake")
+load_blank_hold()
+check(#applied == 2 and applied[1].disabled and applied[2].disabled
+  and applied[1].output ~= applied[2].output, "restores both holds after a reload")
+monitors[1].dpms_status = true
+tick()
+check(#commands == 1, "waking the other display requests a reload")
+check(io.open(os.getenv("MARKER")) == nil, "clears the hold on wake")
+' || fail "both outputs stay held until another display wakes"
+pass "both outputs stay held until another display wakes"
+
+run_lua '
+plug("eDP-1", "", { dpms_status = true })
+plug("DP-1", "", { dpms_status = false })
+load_blank_hold()
+unplug("DP-1")
+check(#applied == 0, "an unplug at a lit desk does not create a hold")
+monitors[1].dpms_status = false
+plug("HDMI-A-1", "", { dpms_status = false })
+unplug("eDP-1")
+check(#applied == 0, "the internal panel is not held")
+unplug("HDMI-A-1")
+check(#applied == 0, "the only remaining output is not held")
+' || fail "a hold needs another blanked display and an external output leaving"
+pass "a hold needs another blanked display and an external output leaving"
+
+printf '%s\n' DP-1 >"$marker"
+run_lua '
+load_blank_hold()
+local file = io.open(os.getenv("MARKER"))
+check(file and file:read("*l") == "DP-1", "the keybinding scan leaves the hold alone")
+file:close()
+plug("eDP-1", "", { dpms_status = true })
+load_blank_hold()
+check(#applied == 0 and io.open(os.getenv("MARKER")) == nil, "reload after wake clears the hold")
+' || fail "a monitorless keybinding scan leaves the hold alone"
+pass "a monitorless keybinding scan leaves the hold alone"
