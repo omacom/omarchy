@@ -423,12 +423,12 @@ local function reclaim(monitor, id)
   end
 end
 
--- A number is free when no workspace has it and no layout is saved for it. A
--- layout saved for a number whose workspace Hyprland dropped once it was empty
--- is the user's choice for the next workspace opened under it, so a workspace
--- from elsewhere doesn't take the number.
+-- A number is free when no workspace has it, no layout is saved for it, and no
+-- window is waiting in the dock from it. A saved layout is the user's choice for
+-- the next workspace opened under that number, and a minimized window still
+-- belongs to it, so a workspace from elsewhere doesn't take the number.
 local function free(id)
-  return not hl.get_workspace(id) and not workspace_modes.saved(id)
+  return not hl.get_workspace(id) and not workspace_modes.saved(id) and not minimized_from(id)
 end
 
 -- Renumber a workspace into a block, keeping its slot when that one is free and

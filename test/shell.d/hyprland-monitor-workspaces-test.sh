@@ -1105,3 +1105,39 @@ check(#renumbered == 0, "a startup record overwrote a saved layout: " .. table.c
 check(table.concat(forgotten, " ") == "2", "the borrowed number was not cleared: " .. table.concat(forgotten, " "))
 ' || fail "a startup record does not overwrite a saved layout at the home number"
 pass "a startup record does not overwrite a saved layout at the home number"
+
+# A number with only minimized windows still waiting from it is not free for a
+# visitor to take, even when nothing is saved under it.
+run_lua home-minimized-free '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local renumbered = {}
+package.loaded["default.hypr.workspace-modes"] = {
+  renumber = function(from, to) renumbered[#renumbered + 1] = from .. ">" .. to end,
+  saved = function() return false end,
+  forget = function() end,
+}
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 12)
+world.focused = "eDP-1"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xb"].workspace == 2, "the workspace joined the laptop as " .. table.concat(renumbered, " "))
+
+-- Its old number has no workspace and no saved layout, but a window that
+-- opened there is only minimized from it.
+minimized("0xc", 12)
+plug("DP-3", 3, "LG", 3)
+world.handlers["monitor.added"]({ name = "DP-3" })
+local at = world.windows["0xb"].workspace
+check(at ~= 12, "adopt gave the visitor the number of a minimized window: " .. tostring(at))
+check(at > 10 and at <= 20, "it did not join the returning monitor block: " .. tostring(at))
+check(renumbered[#renumbered] == "2>" .. at, "its layout did not go with it: " .. table.concat(renumbered, " "))
+' || fail "adopt does not give a visitor the number of a minimized window"
+pass "adopt does not give a visitor the number of a minimized window"
