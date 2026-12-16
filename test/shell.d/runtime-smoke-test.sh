@@ -461,6 +461,15 @@ scratch_ipc_quiet shell hide omarchy.menu >/dev/null
   fail_with_log "shell IPC toggle rejects unknown plugin"
 pass "shell IPC summon and hide contract works"
 
+[[ $(scratch_ipc shell summon omarchy.emojis "{}") == "ok" ]] || fail_with_log "shell IPC opens emojis"
+[[ $(scratch_ipc shell setPluginEnabled omarchy.emojis false) == "ok" ]] || fail_with_log "shell IPC disables open emojis"
+if toggle_error=$(scratch_ipc shell toggle omarchy.emojis "{}" 2>&1 >/dev/null); then
+  fail_with_log "shell IPC toggle fails for a panel disabled while open"
+fi
+[[ $toggle_error == "unknown plugin: omarchy.emojis" ]] || fail_with_log "shell IPC toggle reports the disabled panel"
+[[ $(scratch_ipc shell setPluginEnabled omarchy.emojis true) == "ok" ]] || fail_with_log "shell IPC re-enables emojis"
+pass "shell IPC toggle reports a panel disabled while open"
+
 [[ $(scratch_ipc notifications ping) == "ok" ]] || fail_with_log "notifications IPC responds"
 [[ $(scratch_ipc notifications setDnd false) == "off" ]] || fail_with_log "notifications IPC toggles DND"
 [[ $(scratch_ipc media ping) == "ok" ]] || fail_with_log "media IPC responds"
