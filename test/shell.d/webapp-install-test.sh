@@ -138,3 +138,13 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
   fail "interactive webapp install refuses before fetching the URL" "$(cat "$tmpdir/curl-log")"
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
+
+for cmd in webapp-install webapp-remove webapp-remove-all tui-install tui-remove tui-remove-all; do
+  route="omarchy ${cmd/-/ }"
+  route="${route//-/ }"
+  OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" HOME="$home" "$ROOT/bin/omarchy-$cmd" --help </dev/null >"$tmpdir/out" 2>&1 ||
+    fail "omarchy-$cmd --help exits 0" "$(cat "$tmpdir/out")"
+  grep -q "^  $route" "$tmpdir/out" && ! grep -q "Let's create" "$tmpdir/out" ||
+    fail "omarchy-$cmd --help prints usage instead of starting the wizard" "$(cat "$tmpdir/out")"
+done
+pass "webapp and tui install/remove commands print usage for --help"
