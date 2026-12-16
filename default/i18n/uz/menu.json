@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM sozlash",
     "description": "O'rnatilgan RAM uchun zram, reclaim va GPU xotirasini qayta sozlang"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

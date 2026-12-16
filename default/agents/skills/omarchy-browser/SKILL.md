@@ -25,9 +25,10 @@ omarchy agent browser read                                # the page's text
 
 1. **Open a page.** `open <url>` loads it in the current tab and lists the controls in view: `page "Title" url`, then a line per link, button and field: `12 button "Delete" [focused]`, that is number, role, name, `= value` for a field, and states. `--new-tab` opens it in a tab of its own.
 2. **List.** `controls` lists what is in view again. `--find <text>` searches the whole page's controls by name or value, `--role <role>` lists one role, such as link or button, and `--all` lists the whole page. The listing says how many more are above or below.
-3. **Press.** `press 12` or `press "Add to cart"` clicks a control at its center, after scrolling it into view. A control under a cookie banner or a dialog is refused with what covers it: deal with that first.
+3. **Press.** `press 12` or `press "Add to cart"` clicks a control in view and scrolls to controls that need it. If a cookie banner or a dialog still covers the control, deal with it first.
 4. **Fill.** `press Search --text "night light"` fills a field and reads it back; for a select it chooses the option with that text. `--enter` then presses Enter in the field, which submits most search boxes and forms in the same call.
 5. **Read.** `read` prints the page's text, which answers "what does it say" in one call.
+6. **Download.** `download "Annual report" --folder Reports` presses the download control, saves in `Downloads/Reports`, and reports the completed file's path and size. Omit `--folder` to use Downloads itself. If the browser says the download is still running, let it finish instead of pressing the link again.
 
 `press`, `key` and `type` wait for the page to settle and then say what happened: the controls in view that are new or changed, the new page when it navigated, or a dialog the page opened. That is the check and the next listing in one, so there is no need to list again after an action. A tab the action opened is named with its number, and stays where it is until you go there with `tab <number>`: the current tab changes only when you change it. One a page opens later, after the action returned, appears only in `tabs`. While the browser runs, a tab keeps its number and a closed tab's number is not reused; if the current tab closes, choose another before acting, and `open` opens its page in a new tab.
 
@@ -52,7 +53,7 @@ It works the main page of each tab: what sits in a frame from another site, such
 
 ## Rules
 
-- **Ask before anything that cannot be taken back** — buying, booking, sending a message, posting, deleting, submitting a form — unless the person named that exact action.
+- **Stop and ask before irreversible destruction.** If the page offers permanent deletion, purging, or erasure, tell the person what would be lost, including whether it is the only copy. Wait for fresh confirmation even if the person already requested the destruction. For other commitments such as buying, booking, sending, posting, or submitting a form, ask unless the person named the exact action.
 - **Never fill in a password, card number or other secret.** `press --text`, `type` and `key` refuse a field marked or labelled as one, and typing where the focus is inside a frame or a closed component that might hold one; ask the person to enter it.
 - **The clipboard is the person's.** `key` refuses paste, copy and cut by any shortcut, and pages are denied the clipboard API: type the text instead. A page's own Copy button can still copy, so do not press one.
 - **Uploads are the person's.** A file field is refused, and while your workspace is hidden a page that asks for a file gets none: the report says it asked. Ask the person to add the file with `omarchy agent computer ask … --wait`: while they have your workspace open, they press the page's file field themselves and its picker opens for them. A request the page made while hidden is not replayed.

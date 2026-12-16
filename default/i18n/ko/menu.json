@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM 튜닝",
     "description": "설치된 RAM에 맞게 zram, 메모리 회수 및 GPU 메모리 재조정"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

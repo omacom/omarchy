@@ -296,12 +296,75 @@ assert listed[0].get("row") == "Invoice 7", listed
 orders = Tree("frame", "Fake", *(Tree("table row", who, Tree("table cell", "", Tree("push button", "Approve"))) for who in ("Copper 44", "Copper 48")))
 listed = [e for _, _, e in a11y._list(fake_target(orders), 150, find="copper 48")]
 assert [(e["name"], e.get("row")) for e in listed] == [("Approve", "Copper 48")], listed
+
+# A row can have coordinates inside its window while clipped by a smaller scroll container.
+from unittest.mock import patch
+
+class ClippedRow(Tree):
+  showing = False
+  def get_state_set(self):
+    return type("States", (), {"contains": lambda _, state: self.showing and state == St.SHOWING})()
+  def get_interfaces(self): return ["Component"]
+
+row = ClippedRow("push button", "Copper 79")
+clipped_table = Tree("frame", "Fake", row)
+def reveal(node, _where):
+  assert node is row
+  node.showing = True
+  return True
+
+with patch.object(a11y, "Target", side_effect=lambda _window: fake_target(clipped_table)), \
+     patch.object(hypr, "may_act"), patch.object(a11y, "_on_screen", return_value=True), \
+     patch.object(a11y.atspi().Component, "scroll_to", side_effect=reveal) as scroll:
+  assert a11y.controls("fake", find="Copper 79", scroll=True)["controls"][0]["name"] == "Copper 79"
+  scroll.assert_called_once()
 assert text.render("controls", {"window": {"class": "fake", "title": "Orders"}, "controls": listed, "find": "copper 48"}).endswith('push button "Approve" in "Copper 48"')
 
 # A closed combo box shows the option it holds, which is how a choice is checked without opening it again.
 city = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", Tree("menu item", "Oslo"), Tree("menu item", "Bergen", states=(St.SELECTED,)))))
 listed = [e for _, _, e in a11y._list(fake_target(city), 150)]
 assert listed[0]["role"] == "combo box" and listed[0]["value"] == "Bergen", listed
+from unittest.mock import patch
+
+class ChoiceMenu(Tree):
+  def get_interfaces(self): return ["Selection"]
+
+class DisabledOption(Tree):
+  def get_state_set(self):
+    return type("States", (), {"contains": lambda _, state: False})()
+
+oslo, old = Tree("menu item", "Oslo"), Tree("menu item", "Oslo Old Town")
+disabled = DisabledOption("menu item", "Trondheim")
+menu = ChoiceMenu("menu", "", oslo, old, disabled)
+combo = Tree("combo box", "City", menu)
+target = fake_target(Tree("frame", "Fake", combo))
+element = {"name": "City", "role": "combo box"}
+
+def select_city(parent, index):
+  parent.children[index].states = (St.SELECTED,)
+  return True
+
+with patch.object(a11y.atspi().Selection, "select_child", side_effect=select_city) as select:
+  assert a11y._choose(target, combo, element, "Oslo")["filled"]["value"] == "Oslo"
+  select.assert_called_once_with(menu, 0)
+  select.reset_mock()
+  for name, expected in (("Os", "no one enabled option"), ("Trondheim", "disabled")):
+    try:
+      a11y._choose(target, combo, element, name)
+      raise AssertionError(f"{name} must be refused as an option")
+    except ComputerError as error:
+      assert expected in str(error), error
+      if name == "Os":
+        assert [item["name"] for item in error.details["candidates"]] == ["Oslo", "Oslo Old Town"]
+  select.assert_not_called()
+
+with patch.object(a11y.atspi().Selection, "select_child", return_value=True) as select:
+  try:
+    a11y._choose(target, combo, element, "Oslo Old Town")
+    raise AssertionError("an acknowledged but unreported selection is not success")
+  except ComputerError as error:
+    assert "did not report" in str(error), error
+  select.assert_called_once_with(menu, 1)
 # The choice is found at the end of a long list too: the popup above the options takes no option's place.
 many = [Tree("menu item", f"City {i}") for i in range(499)] + [Tree("menu item", "Last", states=(St.SELECTED,))]
 long_list = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", *many)))
