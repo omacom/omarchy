@@ -23,6 +23,10 @@ export OMARCHY_PATH=$ROOT
 # this at a file of their own.
 export OMARCHY_LANGUAGE_FILE=$ROOT/test/.no-language
 
+# An SSH or agent shell can come without a UTF-8 locale, where bash counts and
+# quotes the symbols in titles and logos byte by byte.
+[[ $(locale charmap 2>/dev/null) == "UTF-8" ]] || export LC_ALL=C.UTF-8
+
 # Tests point HOME at a scratch directory, but a desktop session also exports
 # the XDG base directories, which would keep pointing at the real home: a
 # migration under test would then edit or delete the user's own files. Unset,
