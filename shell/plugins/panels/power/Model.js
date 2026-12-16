@@ -49,14 +49,6 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
-function isDischarging(device, onBattery, states, rateFresh) {
-  var d = device || {}
-  var s = states || {}
-  if (!d.isPresent) return false
-  if (onBattery) return true
-  return rateFresh !== false && d.state === s.Discharging
-}
-
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
@@ -87,7 +79,6 @@ function batteryIcon(device, onBattery, states, rateFresh, limitState) {
 
   if (threshold) return defaultIcons[index]
   if (d.state === states.FullyCharged) return "󰂅"
-  if (isDischarging(d, onBattery, states, rateFresh)) return defaultIcons[index]
   if (!onBattery) return chargingIcons[index]
   return defaultIcons[index]
 }
@@ -99,9 +90,7 @@ function modeLabel(device, onBattery, states, tr, rateFresh, limitState) {
 
   var percentage = d.isPresent ? d.percentage : 0
   if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState)) return t("power.threshold", "Threshold")
-  if (isDischarging(d, onBattery, states, rateFresh)) {
-    return onBattery ? t("power.onBattery", "On battery") : t("power.discharging", "Discharging")
-  }
+  if (onBattery) return t("power.onBattery", "On battery")
   if (!onBattery && percentage >= 1) return t("power.fullyCharged", "Fully charged")
   return t("power.charging", "Charging")
 }
@@ -259,7 +248,6 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
-    isDischarging: isDischarging,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
