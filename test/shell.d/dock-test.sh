@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 export OMARCHY_PATH="$ROOT"
 
+require_command lua
+
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -174,6 +176,28 @@ assertEqual(fallbackActivated, 1, 'dock bringForward falls back to toplevel.acti
 
 dockCtx.bringForward({ address: 'deadbeef', minimized: false, toplevel: { activate() {} } })
 assert(dispatches.length === 2 && dispatches.every(d => d.includes('address:0xdeadbeef')), 'dock bringForward dispatches valid hex addresses in-process')
+const { spawnSync } = require('child_process')
+const raiseTest = spawnSync('lua', ['-'], { encoding: 'utf8', input: `
+local window = { floating = false }
+local raises = 0
+local hl = {
+  get_window = function(address)
+    assert(address == "address:0xdeadbeef")
+    return window
+  end,
+  dispatch = function(action) action() end,
+  dsp = { window = { alter_zorder = function(args)
+    assert(args.mode == "top" and (args.window == window or args.window == "address:0xdeadbeef"))
+    return function() raises = raises + 1 end
+  end } }
+}
+hl.dispatch(${dispatches[1]})
+assert(raises == 0, "a tiled window keeps its cycle position")
+window.floating = true
+hl.dispatch(${dispatches[1]})
+assert(raises == 1, "the same window is raised after it becomes floating")
+` })
+assert(raiseTest.status === 0, 'dock raises only floating windows', raiseTest.stderr)
 
 dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
