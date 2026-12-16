@@ -79,6 +79,8 @@ for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
     fail "apple: the $browser hook runs once its flags file is written" "$(cat "$tmp/flags-at-hook")"
   [[ $(grep -n . "$tmp/calls" | grep -m1 'post-install' | cut -d: -f1) -gt 1 ]] ||
     fail "apple: the $browser hook runs after its package step" "$(cat "$tmp/calls")"
+  grep -q '^omarchy-pkg-add ' "$tmp/calls" && ! grep -q '^omarchy-pkg-aur-add ' "$tmp/calls" ||
+    fail "apple: $browser installs from repositories, not AUR" "$(cat "$tmp/calls")"
 done
 pass "apple: every browser install runs post-install <browser> after its package and flags"
 
