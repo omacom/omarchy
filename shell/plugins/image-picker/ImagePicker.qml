@@ -555,7 +555,9 @@ Item {
   }
 
   function updateThemeRows(rows) {
-    var changed = rows !== themeRows
+    // Measured against the rows on screen: the theme switcher's generic open
+    // shows rows that never pass through themeRows.
+    var changed = rows !== imageRows
     themeRows = rows
 
     if (themeOpenPending) {

@@ -371,6 +371,18 @@ updateCtx.themeRows = 'new-rows'
 updateCtx.updateThemeRows('after-delete-rows')
 assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the post-delete refresh loading rows releases the apply guard')
 
+// The theme switcher's generic picker shows its own rows; a themeRows cached by
+// an earlier menu open can already equal the post-delete list.
+updateCtx.themeMode = false
+updateCtx.themeDeleteMode = true
+updateCtx.awaitingDeleteRefresh = true
+updateCtx.themeRows = '/p/alpha.png'
+updateCtx.imageRows = '/p/alpha.png\n/p/extra.png'
+updateCtx.loaded = null
+updateCtx.updateThemeRows('/p/alpha.png')
+assertDeepEqual(updateCtx.loaded, ['/p/alpha.png', false], 'a deletion in the generic picker reloads the rows it shows though they match the cached theme rows')
+assertEqual(updateCtx.awaitingDeleteRefresh, false, 'the generic picker\'s post-delete refresh releases the apply guard')
+
 const iconAnchor = picker.createScrubAnchor(3, 1, 720, 1440)
 assertEqual(iconAnchor.leftPitch, 96, 'small collection clamps left scrub pitch to maxPitch')
 assertEqual(iconAnchor.rightPitch, 96, 'small collection clamps right scrub pitch to maxPitch')
