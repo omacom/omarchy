@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Nastavitev RAM-a",
     "description": "Ponastavi zram, sproščanje pomnilnika in pomnilnik GPU glede na nameščeni RAM"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }
