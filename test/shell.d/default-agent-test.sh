@@ -759,9 +759,13 @@ omarchy agent prompt --agent codex "Review this project"
 assert_launched codex "routes a flagged prompt to the requested agent instead of the default" \
   env -u CODEX_HOME OMARCHY_AGENT_CODEX_HOME= codex --approve-for-me -- "Review this project"
 
-omarchy agent --session abc Review this project >"$test_tmp/session-positional-output" 2>&1 || true
+: >"$launch_log"
+if omarchy agent --session abc Review this project >"$test_tmp/session-positional-output" 2>&1; then
+  fail "omarchy agent rejects a positional prompt after --session"
+fi
 grep -Fq 'To pass a prompt: omarchy agent prompt --session "abc" "Review this project"' "$test_tmp/session-positional-output" ||
   fail "omarchy agent keeps --session in its prompt suggestion" "$(<"$test_tmp/session-positional-output")"
+[[ ! -s $launch_log ]] || fail "omarchy agent starts nothing for a --session positional prompt"
 omarchy agent prompt --session abc "Review this project"
 assert_launched opencode "resumes the session with the prompt" opencode --auto --session abc --prompt "Review this project"
 omarchy agent prompt --continue "Review this project"
