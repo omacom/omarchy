@@ -162,23 +162,13 @@ boot_state() {
 # The NVRAM entry starting a loader at a path on the ESP being reset. awk reads
 # to the end, so efibootmgr is never cut off under pipefail.
 efi_entry_for() {
-  local path=$1 partuuid part_match part_match_padded=""
+  local path=$1 partuuid
   partuuid=$(lsblk -no PARTUUID "$esp_device" 2>/dev/null)
   [[ -n $partuuid ]] || return 0
-  if [[ $partuuid =~ ^([0-9a-fA-F]{8})-([0-9a-fA-F]{2})$ ]]; then
-    printf -v part_match 'hd(%d,mbr,0x%x,' "0x${BASH_REMATCH[2]}" "0x${BASH_REMATCH[1]}"
-    printf -v part_match_padded 'hd(%d,mbr,0x%08x,' "0x${BASH_REMATCH[2]}" "0x${BASH_REMATCH[1]}"
-  else
-    part_match=$partuuid
-  fi
-  efibootmgr -v | LC_ALL=C OMARCHY_PART=$part_match OMARCHY_PART_PADDED=$part_match_padded OMARCHY_LOADER=$path awk '
-    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ {
-      line = tolower($0)
-      if ((index(line, tolower(ENVIRON["OMARCHY_PART"])) ||
-          (ENVIRON["OMARCHY_PART_PADDED"] != "" && index(line, ENVIRON["OMARCHY_PART_PADDED"]))) &&
-          index(line, tolower(ENVIRON["OMARCHY_LOADER"]))) {
-        sub(/^Boot/, "", $1); sub(/\*$/, "", $1); print $1; found = 1
-      }
+  efibootmgr -v | OMARCHY_UUID=${partuuid,,} OMARCHY_LOADER=${path,,} awk '
+    !found && $1 ~ /^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*?$/ &&
+      index(tolower($0), ENVIRON["OMARCHY_UUID"]) && index(tolower($0), ENVIRON["OMARCHY_LOADER"]) {
+      sub(/^Boot/, "", $1); sub(/\*$/, "", $1); print $1; found = 1
     }'
 }
 
@@ -501,6 +491,10 @@ stage_luks_rekey() {
   echo
   gum style "$(omarchy-i18n reset.confirmPassphrase)"
   local current tpm2_active=0
+  "$OMARCHY_PATH/bin/omarchy-luks-tpm2" __reconcile 2>/dev/null || true
+  if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --disabling; then
+    fail "Run omarchy security tpm to finish disabling TPM2 disk unlock before factory reset."
+  fi
   if "$OMARCHY_PATH/bin/omarchy-luks-tpm2" --active 2>/dev/null; then
     tpm2_active=1
   fi
@@ -783,8 +777,8 @@ rebuild_next_boot() {
     fi
     [[ -f $next/swap/swapfile ]] ||
       fail "hibernation setup did not recreate $next/swap/swapfile (see $LOG_FILE)"
-    # Setup switched the new swapfile on; the factory root does that itself
-    # when it boots, and an active swapfile keeps its subvolume busy.
+    # Setup switched the new swapfile on, and an active swapfile keeps its
+    # subvolume busy. The factory root turns it on only to hibernate.
     swapoff "$next/swap/swapfile" 2>/dev/null || true
   fi
 
