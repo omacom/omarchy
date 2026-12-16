@@ -316,17 +316,22 @@ SECRET_FOCUS = ("The page's focus is on a password or other secret field, or ins
 
 
 def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -> None:
+  from .commitment import consequence
   events = [_key(c) for c in combos]  # every combo is checked before the first is sent
   try:
-    for event in events:
+    for combo, event in zip(combos, events):
       # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
       if guard and "text" in event and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
-      if confirmation is not None and event["key"] in ("Enter", " "):
+      activates = event["key"] in ("Enter", " ")
+      if confirmation is not None and (activates or confirmation.requested):
         enter = event["key"] == "Enter"
         expression = f"window.__omarchy.keyTarget({json.dumps(enter)})"
         target = tab.js(expression)
-        if confirmation.check((target or {}).get("name") or f"Press {event['code']}") and tab.js(expression) != target:
+        label = f"Press {combo}"
+        if activates and target:
+          label = next((name for _, name in target["buttons"] if consequence(name)), target["name"] or label)
+        if confirmation.check(label) and tab.js(expression) != target:
           raise ComputerError("The focused control changed during confirmation")
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})
@@ -561,8 +566,10 @@ def _click(tab: Tab, n: int, confirmation=None) -> dict:
   if confirmation is not None:
     expression = f"window.__omarchy.commitment({n})"
     before = tab.js(expression)
-    if confirmation.check(what["name"]):
-      approved = what["name"]
+    if not before or before["name"] != what["name"]:
+      raise ComputerError("The page changed the action. List its controls again")
+    if confirmation.check(before["name"]):
+      approved = before["name"]
       aim, what, label = _ready(tab, n)  # the page may change while the person is deciding
       if tab.js(expression) != before:
         raise ComputerError("The page changed the action during confirmation. List its controls again")
