@@ -207,6 +207,14 @@ assertDeepEqual(
 )
 
 assertDeepEqual(
+  tailscale.addAccountPlan('alice_1'),
+  { command: ['pkexec', 'tailscale', 'login', '--operator=alice_1', '--accept-routes', '--timeout=5m'] },
+  'tailscale builds a privileged add-account login command with operator authorization'
+)
+assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account plan rejects malformed usernames')
+assertEqual(tailscale.addAccountPlan(''), null, 'tailscale add-account plan rejects empty usernames')
+
+assertDeepEqual(
   tailscale.renamePlan('dd11', 'dd11', 'Home'),
   { command: ['bash', '-c', 'tailscale set --nickname=Home'] },
   'tailscale renames the selected connection in place'
@@ -269,7 +277,7 @@ const vm = require('vm')
 
 // Verify Mullvad region search accepts typing "j" and "k" while Down/Up still move selection.
 const panelQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Panel.qml'), 'utf8')
-const mullvadKeyBody = panelQml.match(/id: mullvadSearch[\s\S]*?Keys\.onPressed: function\(event\) \{([\s\S]*?)\n                  \}/)[1]
+const mullvadKeyBody = panelQml.match(/id: mullvadSearch[\s\S]*?Keys\.onPressed: function\(event\) \{([\s\S]*?)\n                \}/)[1]
 const keyCtx = {
   moves: [],
   activated: 0,
@@ -354,4 +362,103 @@ assert(!badUserCtx.operatorProcess.running, 'tailscale operator auth rejects mal
 const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
 goodUserCtx.authorizeTailscaleOperator()
 assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
+
+// Verify addAccount launches pkexec login, handles dismissed polkit prompts
+// silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
+const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
+const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallback\) \{[\s\S]*?\n  \}/)[0]
+const loginExitedBody = serviceQml.match(/id: loginProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+function makeLoginCtx(overrides) {
+  const openedUrls = []
+  const ctx = Object.assign({
+    installed: true,
+    accountActionBusy: false,
+    accounts: [],
+    accountsAccessDenied: false,
+    running: false,
+    needsLogin: false,
+    authUrl: '',
+    userName: 'dhh',
+    _desired: -1,
+    _loginOutput: '',
+    _loginError: '',
+    _addingAccount: false,
+    _addAccountPrivate: false,
+    _loginInProgress: false,
+    _loginUrlOpened: false,
+    _preLoginAuthUrl: '',
+    _lastAccountsRefreshMs: 999999,
+    actionStatus: '',
+    lastError: '',
+    openedUrls,
+    refreshed: 0,
+    Model: tailscale,
+    I18n: { t: k => k },
+    Util: { execArgv: argv => openedUrls.push(argv) },
+    elideStatus: s => String(s || '').trim(),
+    loginProcess: { running: false, command: [] },
+    loginTimeoutTimer: { stop() {} },
+    actionStatusTimer: { restart() {} },
+    delayedRefresh: { restart() { ctx.refreshed += 1 } }
+  }, overrides)
+  ctx.root = ctx
+  vm.runInNewContext(`${addFn}\n${openUrlFn}\nfunction onLoginExited(exitCode) {${loginExitedBody}}`, ctx)
+  return ctx
+}
+
+const addCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
+addCtx.addAccount()
+assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
+assert(addCtx._addAccountPrivate, 'adding another account uses a private browser window so existing Tailscale cookies are not reused')
+assertDeepEqual(
+  addCtx.loginProcess.command,
+  ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
+  'addAccount runs pkexec tailscale login with operator flag'
+)
+addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
+assertDeepEqual(
+  addCtx.openedUrls,
+  [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
+  'adding another account opens the login URL in a private browser window'
+)
+
+const firstAddCtx = makeLoginCtx()
+firstAddCtx.addAccount()
+assert(!firstAddCtx._addAccountPrivate, 'adding the first account uses the normal browser window')
+firstAddCtx.openAuthUrlFrom('https://login.tailscale.com/a/first-acct', false)
+assertDeepEqual(
+  firstAddCtx.openedUrls,
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/first-acct']],
+  'adding the first account opens the login URL in the normal browser window'
+)
+
+const cancelCtx = makeLoginCtx({ _addingAccount: true, _loginInProgress: true, actionStatus: 'tailscale.addingAccount' })
+cancelCtx.onLoginExited(126)
+assertEqual(cancelCtx.lastError, '', 'dismissed polkit dialog on addAccount does not set an error')
+assertEqual(cancelCtx.actionStatus, '', 'dismissed polkit dialog clears actionStatus')
+assertEqual(cancelCtx.openedUrls.length, 0, 'dismissed polkit dialog does not open a browser')
+
+const failCtx = makeLoginCtx({ _addingAccount: true, _loginInProgress: true, authUrl: 'https://login.tailscale.com/a/stale' })
+failCtx.onLoginExited(127)
+assertEqual(failCtx.openedUrls.length, 0, 'failed addAccount does not fall back to a stale authUrl')
+assertEqual(failCtx.lastError, 'tailscale.addAccountFailed', 'failed addAccount reports an error')
+
+const okCtx = makeLoginCtx({
+  _addingAccount: true,
+  _loginUrlOpened: false,
+  _loginError: 'To authenticate, visit:\n\thttps://login.tailscale.com/a/already-done\n'
+})
+okCtx.onLoginExited(0)
+assertEqual(okCtx.openedUrls.length, 0, 'completed addAccount does not reopen the login URL on exit 0')
+assertEqual(okCtx._lastAccountsRefreshMs, 0, 'completed addAccount invalidates the accounts cache')
+assertEqual(okCtx.refreshed, 1, 'completed addAccount schedules a refresh')
+
+const reopenCtx = makeLoginCtx({
+  loginProcess: { running: true, command: [] },
+  _loginUrlOpened: true,
+  needsLogin: true,
+  authUrl: 'https://login.tailscale.com/a/pending'
+})
+reopenCtx.addAccount()
+assertDeepEqual(reopenCtx.openedUrls, [['omarchy-launch-browser', 'https://login.tailscale.com/a/pending']], 'clicking addAccount while a login URL is pending reopens the browser')
 JS

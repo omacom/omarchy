@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# omarchy:summary=Keep legacy Plymouth theme hooks working without changing the splash
+# omarchy:args=[background foreground logo.png]
+# omarchy:hidden=true
+
+printf '%s\n' \
+  'omarchy plymouth set is deprecated and does nothing. Remove it from your theme-set hook.' \
+  'Theme switches now apply splash colors from colors.toml (splash_background and splash_foreground override the defaults). The old logo PNG is ignored.' >&2
+exit 0

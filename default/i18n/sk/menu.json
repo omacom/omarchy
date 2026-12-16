@@ -938,8 +938,7 @@
     "title": "Reštartovať"
   },
   "update.hardware": {
-    "label": "Hardvér",
-    "title": "Reštartovať"
+    "label": "Hardvér"
   },
   "update.firmware": {
     "label": "Firmvér"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Muž"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Hlasový mozog"
+  },
+  "setup.default.voice.install": {
+    "label": "Inštalovať hlas"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ladenie RAM",
+    "description": "Znova nalaď zram, uvoľňovanie pamäte a pamäť GPU pre nainštalovanú RAM"
+  },
+  "install.phone": {
+    "label": "Telefón"
+  },
+  "remove.phone": {
+    "label": "Telefón"
   }
 }

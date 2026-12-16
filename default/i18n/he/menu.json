@@ -938,8 +938,7 @@
     "title": "הפעלה מחדש"
   },
   "update.hardware": {
-    "label": "חומרה",
-    "title": "הפעלה מחדש"
+    "label": "חומרה"
   },
   "update.firmware": {
     "label": "קושחה"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "גבר"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "מוח קולי"
+  },
+  "setup.default.voice.install": {
+    "label": "התקנת קול"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "כוונון RAM",
+    "description": "כוונון מחדש של zram, שחזור זיכרון וזיכרון GPU בהתאם ל-RAM המותקן"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

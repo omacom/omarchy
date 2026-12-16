@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux tuş atamaları",
   "Toggle Quake console": "Quake konsolunu aç/kapat",
+  "Toggle agent workspace": "Ajan çalışma alanını aç/kapat",
   "Toggle dictation": "Dikteyi aç/kapat",
   "Toggle full screen desktop": "Tam ekran masaüstünü aç/kapat",
   "Toggle laptop display": "Dizüstü ekranını aç/kapat",
