@@ -928,11 +928,7 @@ def _fill_with_keys(target: Target, node, element: dict, text: str) -> None:
     focused = False
     if target.window["visible"] and target.window["workspace"] != hypr.AGENT_WORKSPACE:
       hypr.focus(target.window)
-      focused = check()
-      if not focused and _focus_node(node):
-        if not focus.until(check, 1.0):
-          raise ComputerError(f'"{name}" did not take keyboard focus, so nothing was typed')
-        focused = True
+      focused = check() or (_focus_node(node) and focus.until(check, 1.0))
     if not focused:
       fresh = _describe(target, _fresh(node), _safe(node.get_role_name) or "")
       if (fresh["name"] != name or fresh["role"] != role or "disabled" in fresh.get("states", [])
