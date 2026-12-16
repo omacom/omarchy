@@ -52,7 +52,7 @@ Panel {
   //   "resolution" - the resolutions it advertises, when it has more than one
   //                  to offer.
   //   "refresh"    - the refresh rates its resolution offers, when one is
-  //                  faster than 60Hz.
+  //                  faster than 60Hz or the active rate is below 60Hz.
   //   "mirror"     - Mirror or Extend, when there's a built-in display and an
   //                  external one to mirror it on.
   //   "layout"     - the arrangement of the displays; ctrl+h/j/k/l places
@@ -86,7 +86,7 @@ Panel {
         scales: scales,
         scaleIndex: Model.matchingScaleIndex(scales, display.scale, display.width, display.height),
         resolutions: resolutions.length > 1 ? resolutions : [],
-        refreshes: Model.refreshOptions(display.availableModes, display.width, display.height),
+        refreshes: Model.refreshOptions(display.availableModes, display.width, display.height, display.refreshRate),
         refreshRate: Number(display.refreshRate) || 0,
         specs: Model.displaySpecs(display, Commons.I18n.formatNumber)
       })

@@ -133,26 +133,35 @@ function resolutionLabel(resolution) {
 
 // The refresh rates a display offers at its current resolution, slowest first:
 // one per whole rate, since a 59.94 and a 60 are the same choice, keeping the
-// exact rate the mode advertises, from 60Hz up. Offered only when one of them
-// is faster than 60Hz; otherwise there's nothing worth choosing between.
+// exact rate the mode advertises, from 60Hz up. Offered when one of them is
+// faster than 60Hz, or when the display is running below 60Hz and a 60Hz+ mode
+// is available (keeping the active rate so the panel can mark it).
 var REFRESH_MIN = 59.5
 
-function refreshOptions(availableModes, width, height) {
+function refreshOptions(availableModes, width, height, currentRefresh) {
   if (!Array.isArray(availableModes)) return []
 
   var prefix = Number(width) + "x" + Number(height) + "@"
   var rates = {}
+  var subRates = {}
   for (var i = 0; i < availableModes.length; i++) {
     var mode = String(availableModes[i])
     if (mode.indexOf(prefix) !== 0) continue
     var rate = parseFloat(mode.slice(prefix.length))
-    if (!(rate >= REFRESH_MIN)) continue
+    if (!isFinite(rate) || !(rate > 0)) continue
     var whole = Math.round(rate)
-    if (!rates[whole] || rate > rates[whole]) rates[whole] = rate
+    var bucket = rate >= REFRESH_MIN ? rates : subRates
+    if (!bucket[whole] || rate > bucket[whole]) bucket[whole] = rate
+  }
+
+  var current = Number(currentRefresh)
+  var currentWhole = current > 0 && current < REFRESH_MIN ? Math.round(current) : 0
+  if (currentWhole > 0 && subRates[currentWhole] && Object.keys(rates).length > 0) {
+    rates[currentWhole] = subRates[currentWhole]
   }
 
   var wholes = Object.keys(rates).map(Number).sort(function(a, b) { return a - b })
-  if (wholes.length < 2 || wholes[wholes.length - 1] <= 60) return []
+  if (wholes.length < 2 && !(currentWhole > 0 && wholes.length > 0)) return []
   return wholes.map(function(whole) {
     return { label: String(whole), rate: String(Number(rates[whole].toFixed(2))) }
   })
