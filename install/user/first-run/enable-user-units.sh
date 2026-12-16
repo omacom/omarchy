@@ -25,6 +25,7 @@ units=(
   omarchy-fcitx5.service
   omarchy-crash-watch.service
   omarchy-clock-resync.timer
+  omarchy-audio-inhibit.service
 )
 
 failed=0

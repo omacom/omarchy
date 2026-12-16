@@ -1,0 +1,473 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Prevent system idle while audio is playing
+# omarchy:args=[--once|--reconcile|--status]
+# omarchy:hidden=true
+
+"""Event-driven PipeWire/PulseAudio idle inhibitor for Omarchy.
+
+Watches `pactl subscribe` on a GLib main loop and holds a standard
+org.freedesktop.ScreenSaver D-Bus inhibit (consumed natively by Omarchy's idle
+service without touching the user's stay-awake toggle) while non-event audio
+streams are actively playing in an unlocked session.
+"""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+
+IGNORED_ROLES = frozenset({"event", "notification"})
+IGNORED_CLIENT_RE = re.compile(r"voxtype|speech-dispatcher", re.IGNORECASE)
+RELEVANT_EVENT_RE = re.compile(r"^Event '[^']+' on (sink-input|client)\b")
+
+SCREENSAVER_NAME = "org.freedesktop.ScreenSaver"
+SCREENSAVER_PATH = "/org/freedesktop/ScreenSaver"
+SCREENSAVER_IFACE = "org.freedesktop.ScreenSaver"
+APP_NAME = "omarchy-audio-inhibit"
+INHIBIT_REASON = "Audio playback active"
+
+
+def runtime_dir():
+  base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/omarchy-{os.getuid()}"
+  return os.path.join(base, "omarchy-audio-inhibit")
+
+
+def is_relevant_event(line):
+  return bool(RELEVANT_EVENT_RE.match(line.strip()))
+
+
+def has_active_playback(streams):
+  """Return True if any stream represents active, non-notification playback."""
+  if not isinstance(streams, list):
+    return False
+  for stream in streams:
+    if not isinstance(stream, dict):
+      continue
+    if stream.get("corked") is not False:
+      continue
+    if stream.get("mute") is not False:
+      continue
+    props = stream.get("properties")
+    if not isinstance(props, dict):
+      props = {}
+    role = str(props.get("media.role") or "").strip().lower()
+    if role in IGNORED_ROLES:
+      continue
+    app_name = str(props.get("application.name") or "")
+    node_name = str(props.get("node.name") or "")
+    if IGNORED_CLIENT_RE.search(app_name) or IGNORED_CLIENT_RE.search(node_name):
+      continue
+    return True
+  return False
+
+
+def query_audio_state():
+  """Return 'playing', 'idle', or 'unknown' (when PipeWire/Pulse cannot be queried)."""
+  try:
+    proc = subprocess.run(
+      ["pactl", "--format=json", "list", "sink-inputs"],
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      text=True,
+      timeout=5,
+      check=False,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return "unknown"
+  if proc.returncode != 0:
+    return "unknown"
+  try:
+    streams = json.loads(proc.stdout or "[]")
+  except json.JSONDecodeError:
+    return "unknown"
+  return "playing" if has_active_playback(streams) else "idle"
+
+
+def session_is_locked():
+  try:
+    proc = subprocess.run(
+      ["omarchy-hyprland-session-locked"],
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      timeout=3,
+      check=False,
+    )
+    return proc.returncode == 0
+  except (OSError, subprocess.SubprocessError):
+    return False
+
+
+class ScreenSaverInhibitor:
+  """Manages an org.freedesktop.ScreenSaver D-Bus inhibit cookie."""
+
+  def __init__(self, bus):
+    self.bus = bus
+    self.cookie = None
+
+  @property
+  def active(self):
+    return self.cookie is not None
+
+  def acquire(self):
+    if self.cookie is not None or self.bus is None:
+      return self.cookie is not None
+    from gi.repository import Gio, GLib
+
+    try:
+      result = self.bus.call_sync(
+        SCREENSAVER_NAME,
+        SCREENSAVER_PATH,
+        SCREENSAVER_IFACE,
+        "Inhibit",
+        GLib.Variant("(ss)", (APP_NAME, INHIBIT_REASON)),
+        GLib.VariantType("(u)"),
+        Gio.DBusCallFlags.NONE,
+        2000,
+        None,
+      )
+      (self.cookie,) = result.unpack()
+      return True
+    except GLib.Error:
+      self.cookie = None
+      return False
+
+  def release(self):
+    if self.cookie is None:
+      return
+    cookie = self.cookie
+    self.cookie = None
+    if self.bus is None:
+      return
+    from gi.repository import Gio, GLib
+
+    try:
+      self.bus.call_sync(
+        SCREENSAVER_NAME,
+        SCREENSAVER_PATH,
+        SCREENSAVER_IFACE,
+        "UnInhibit",
+        GLib.Variant("(u)", (cookie,)),
+        None,
+        Gio.DBusCallFlags.NONE,
+        2000,
+        None,
+      )
+    except GLib.Error:
+      pass
+
+  def reset_local(self):
+    self.cookie = None
+
+
+class AudioInhibitController:
+  """Pure state machine for audio playback idle inhibition."""
+
+  def __init__(
+    self,
+    inhibitor,
+    audio_fn=query_audio_state,
+    locked_fn=session_is_locked,
+    max_query_failures=3,
+  ):
+    self.inhibitor = inhibitor
+    self.audio_fn = audio_fn
+    self.locked_fn = locked_fn
+    self.max_query_failures = max(1, int(max_query_failures))
+    self.fail_count = 0
+    self.hands_off = None
+    self.last_audio = "idle"
+
+  def reconcile(self):
+    state = self.audio_fn()
+    self.last_audio = state
+
+    if state == "playing":
+      self.fail_count = 0
+      if self.hands_off == "lock":
+        self.inhibitor.release()
+        return self.snapshot()
+      if self.locked_fn():
+        self.inhibitor.release()
+        self.hands_off = "lock"
+        return self.snapshot()
+      self.inhibitor.acquire()
+      return self.snapshot()
+
+    if state == "idle":
+      self.fail_count = 0
+      self.hands_off = None
+      self.inhibitor.release()
+      return self.snapshot()
+
+    # Transient query failure: hold current state until consecutive failures hit limit.
+    self.fail_count += 1
+    if self.fail_count >= self.max_query_failures:
+      self.fail_count = 0
+      self.hands_off = None
+      self.inhibitor.release()
+    return self.snapshot()
+
+  def on_screensaver_owner_changed(self, new_owner):
+    self.inhibitor.reset_local()
+    if new_owner:
+      self.reconcile()
+
+  def snapshot(self):
+    return {
+      "audio": self.last_audio,
+      "inhibiting": self.inhibitor.active,
+      "hands_off": self.hands_off,
+    }
+
+
+def read_state_file():
+  path = os.path.join(runtime_dir(), "state.json")
+  try:
+    with open(path, encoding="utf-8") as fh:
+      data = json.load(fh)
+      return data if isinstance(data, dict) else {}
+  except (OSError, json.JSONDecodeError):
+    return {}
+
+
+def write_state_file(state):
+  rdir = runtime_dir()
+  os.makedirs(rdir, exist_ok=True)
+  path = os.path.join(rdir, "state.json")
+  tmp = f"{path}.{os.getpid()}"
+  try:
+    with open(tmp, "w", encoding="utf-8") as fh:
+      json.dump(state, fh)
+    os.replace(tmp, path)
+  except OSError:
+    try:
+      os.unlink(tmp)
+    except OSError:
+      pass
+
+
+def signal_running_daemon():
+  pid_path = os.path.join(runtime_dir(), "pid")
+  try:
+    with open(pid_path, encoding="utf-8") as fh:
+      pid = int(fh.read().strip())
+    os.kill(pid, signal.SIGUSR1)
+    return True
+  except (OSError, ValueError):
+    return False
+
+
+def cmd_status():
+  audio = query_audio_state()
+  if audio == "unknown":
+    print("audio state unknown")
+    return 0
+  if audio == "idle":
+    print("idle")
+    return 0
+  state = read_state_file()
+  if state.get("hands_off") == "lock":
+    print("playing (unprotected: session was locked)")
+  elif state.get("inhibiting"):
+    print("playing (inhibiting idle)")
+  else:
+    print("playing")
+  return 0
+
+
+def run_daemon():
+  import gi
+
+  gi.require_version("Gio", "2.0")
+  gi.require_version("GLibUnix", "2.0")
+  from gi.repository import Gio, GLib, GLibUnix
+
+  max_failures = int(os.environ.get("OMARCHY_AUDIO_INHIBIT_MAX_QUERY_FAILURES", "3"))
+  reconnect_base = max(1, int(os.environ.get("OMARCHY_AUDIO_INHIBIT_RECONNECT_SECONDS", "5")))
+  debounce_ms = max(10, int(os.environ.get("OMARCHY_AUDIO_INHIBIT_DEBOUNCE_MS", "150")))
+  max_reconnect = 60
+
+  bus = None
+  try:
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+  except GLib.Error:
+    bus = None
+
+  inhibitor = ScreenSaverInhibitor(bus)
+  controller = AudioInhibitController(inhibitor, max_query_failures=max_failures)
+
+  rdir = runtime_dir()
+  os.makedirs(rdir, exist_ok=True)
+  pid_path = os.path.join(rdir, "pid")
+  with open(pid_path, "w", encoding="utf-8") as fh:
+    fh.write(f"{os.getpid()}\n")
+
+  loop = GLib.MainLoop()
+  state = {
+    "sub_proc": None,
+    "sub_watch": None,
+    "debounce_id": None,
+    "reconnect_id": None,
+    "reconnect_delay": reconnect_base,
+    "buf": b"",
+  }
+
+  def do_reconcile():
+    state["debounce_id"] = None
+    snap = controller.reconcile()
+    if snap["audio"] in ("playing", "idle"):
+      state["reconnect_delay"] = reconnect_base
+    write_state_file(snap)
+    return GLib.SOURCE_REMOVE
+
+  def schedule_reconcile():
+    if state["debounce_id"] is not None:
+      return
+    state["debounce_id"] = GLib.timeout_add(debounce_ms, do_reconcile)
+
+  def stop_subscriber():
+    if state["sub_watch"] is not None:
+      GLib.source_remove(state["sub_watch"])
+      state["sub_watch"] = None
+    proc = state["sub_proc"]
+    state["sub_proc"] = None
+    if proc is not None:
+      try:
+        proc.terminate()
+        proc.wait(timeout=2)
+      except (OSError, subprocess.SubprocessError):
+        try:
+          proc.kill()
+        except OSError:
+          pass
+
+  def schedule_reconnect():
+    if state["reconnect_id"] is not None:
+      return
+    delay = state["reconnect_delay"]
+    state["reconnect_delay"] = min(max_reconnect, delay * 2)
+
+    def _retry():
+      state["reconnect_id"] = None
+      start_subscriber()
+      do_reconcile()
+      return GLib.SOURCE_REMOVE
+
+    state["reconnect_id"] = GLib.timeout_add_seconds(delay, _retry)
+
+  def on_sub_io(fd, condition):
+    if condition & GLib.IOCondition.IN:
+      try:
+        chunk = os.read(fd, 4096)
+      except OSError:
+        chunk = b""
+      if chunk:
+        state["buf"] += chunk
+        while b"\n" in state["buf"]:
+          raw_line, state["buf"] = state["buf"].split(b"\n", 1)
+          if is_relevant_event(raw_line.decode("utf-8", "replace")):
+            schedule_reconcile()
+        return GLib.SOURCE_CONTINUE
+
+    # EOF / HUP / ERR: PipeWire or pactl exited.
+    state["sub_watch"] = None
+    proc = state["sub_proc"]
+    state["sub_proc"] = None
+    if proc is not None:
+      try:
+        proc.wait(timeout=1)
+      except (OSError, subprocess.SubprocessError):
+        pass
+    state["buf"] = b""
+    do_reconcile()
+    schedule_reconnect()
+    return GLib.SOURCE_REMOVE
+
+  def start_subscriber():
+    stop_subscriber()
+    try:
+      proc = subprocess.Popen(
+        ["pactl", "subscribe"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+      )
+    except OSError:
+      schedule_reconnect()
+      return
+    state["sub_proc"] = proc
+    state["buf"] = b""
+    os.set_blocking(proc.stdout.fileno(), False)
+    state["sub_watch"] = GLibUnix.fd_add_full(
+      GLib.PRIORITY_DEFAULT,
+      proc.stdout.fileno(),
+      GLib.IOCondition.IN | GLib.IOCondition.HUP | GLib.IOCondition.ERR,
+      on_sub_io,
+    )
+
+  if bus is not None:
+    def on_name_owner_changed(_conn, _sender, _path, _iface, _signal, params):
+      name, _old_owner, new_owner = params.unpack()
+      if name == SCREENSAVER_NAME:
+        controller.on_screensaver_owner_changed(new_owner)
+        write_state_file(controller.snapshot())
+
+    bus.signal_subscribe(
+      "org.freedesktop.DBus",
+      "org.freedesktop.DBus",
+      "NameOwnerChanged",
+      "/org/freedesktop/DBus",
+      SCREENSAVER_NAME,
+      Gio.DBusSignalFlags.NONE,
+      on_name_owner_changed,
+    )
+
+  def on_sigusr1():
+    do_reconcile()
+    return GLib.SOURCE_CONTINUE
+
+  def on_quit():
+    loop.quit()
+    return GLib.SOURCE_REMOVE
+
+  GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, on_sigusr1)
+  GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, on_quit)
+  GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, on_quit)
+
+  do_reconcile()
+  start_subscriber()
+
+  try:
+    loop.run()
+  finally:
+    stop_subscriber()
+    inhibitor.release()
+    for p in (pid_path, os.path.join(rdir, "state.json")):
+      try:
+        os.unlink(p)
+      except OSError:
+        pass
+    try:
+      os.rmdir(rdir)
+    except OSError:
+      pass
+  return 0
+
+
+def main():
+  arg = sys.argv[1] if len(sys.argv) > 1 else ""
+  if arg == "--status":
+    return cmd_status()
+  if arg in ("--once", "--reconcile"):
+    signal_running_daemon()
+    return 0
+  if arg in ("-h", "--help"):
+    print("Usage: omarchy-audio-inhibit [--once|--reconcile|--status]")
+    return 0
+  return run_daemon()
+
+
+if __name__ == "__main__":
+  sys.exit(main())
