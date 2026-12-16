@@ -60,8 +60,7 @@ resolve_theme_ref() {
 
 resolve_gradient_color() {
   trim "$1"
-  [[ -n $REPLY ]] || return
-  if [[ -n ${THEME_COLORS[$REPLY]:-} ]]; then
+  if [[ -n $REPLY && -n ${THEME_COLORS[$REPLY]:-} ]]; then
     REPLY="${THEME_COLORS[$REPLY]}"
   fi
 }
