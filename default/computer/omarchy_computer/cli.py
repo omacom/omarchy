@@ -121,6 +121,8 @@ def _parser(verb: str) -> Parser:
   if verb in IN_FOREGROUND:
     p.add_argument("--foreground", action="store_true",
                    help="drive the person's screen, their windows, keyboard and pointer, instead of your own desktop")
+  if verb in ("windows", "controls", "read"):
+    p.add_argument("--own", action="store_true", help="only observe windows on the agent desktop or agent workspace")
   if verb in ("press", "key", "type"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed in the window")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
@@ -134,6 +136,8 @@ def run(verb: str, argv: list):
 
   a = _parser(verb).parse_args(argv)
   a.host_bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+  if getattr(a, "own", False) and a.foreground:
+    raise Usage("Use either --own or --foreground")
   wanted, inside = getattr(a, "foreground", False), False
   # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
   if verb in IN_FOREGROUND and not wanted:
@@ -178,21 +182,24 @@ def _act(verb: str, a):
   from . import hypr
 
   if verb == "windows":
+    windows = hypr.windows()
+    if a.own and not hypr.DESKTOP:
+      windows = [w for w in windows if w["workspace"] == hypr.AGENT_WORKSPACE]
     return {"monitors": [{"name": m["name"], **hypr.monitor_box(m), "scale": m.get("scale", 1),
                           "focused": m.get("focused", False),
                           "workspace": (m.get("activeWorkspace") or {}).get("name")} for m in hypr.monitors()],
-            "windows": hypr.windows(), "cursor": hypr.cursor()}
+            "windows": windows, "cursor": hypr.cursor()}
   if verb == "screenshot":
     from . import capture
     return capture.screenshot(a.window, a.monitor, a.region, a.scale, a.out, a.jpeg, a.crop)
   if verb in ("controls", "press", "read"):
     from . import a11y
     if verb == "controls":
-      result = a11y.controls(a.window, a.limit, a.find, a.role, a.scroll)
+      result = a11y.controls(a.window, a.limit, a.find, a.role, a.scroll, own=a.own)
       result["boxes"] = a.boxes
       return result
     if verb == "read":
-      return a11y.read(a.window, a.limit)
+      return a11y.read(a.window, a.limit, own=a.own)
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
     from .commitment import Confirmation

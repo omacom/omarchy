@@ -143,8 +143,27 @@ from omarchy_voice.engine import (
 )
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 from omarchy_voice.language import voice_phrase
+from omarchy_voice import computer
 
 tmp = Path(sys.argv[1])
+
+with patch.object(computer.Session, "_run", side_effect=[
+  (True, '{"windows":[{"address":"0x1","title":"Fixture","class":"fixture","visible":true,"focused":true}]}'),
+  (True, '{"controls":[{"n":4,"name":"Ready"}]}'),
+  (True, 'Pressed Ready'),
+]) as runner:
+  desktop = computer.Session(computer.request("Use my screen to press Ready"), None, None)
+  other_turn = computer.Session(computer.request("Use my screen to press Ready"), None, None)
+  assert desktop.listings.name != other_turn.listings.name
+  press = {"action": "press", "control": 4, "window": "0x1"}
+  assert not desktop.execute(press)[1] and runner.call_count == 0
+  desktop.execute({"action": "windows"})
+  assert not desktop.execute(press)[1] and runner.call_count == 1
+  desktop.execute({"action": "controls", "window": "0x1"})
+  assert desktop.execute(press)[1] and runner.call_count == 3
+  assert not desktop.execute(press)[1] and runner.call_count == 3
+  desktop.listings.cleanup()
+  other_turn.listings.cleanup()
 
 from omarchy_voice.language import voice_phrase
 
@@ -1516,7 +1535,7 @@ lm_brain = LocalModelBrain(
   active_window_fn=lambda: (True, "0x111", "terminal", "shell"),
   focus_waiter=lambda app, prev: lm_events.append(("wait_focus", app, prev)) or focus_ok[0],
 )
-def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False, allow_screen=False):
+def _fake_open_stream(url, messages, use_tools, allow_web=True, allow_dictate=False, allow_screen=False, allow_computer=False):
   lm_payloads.append((use_tools, allow_dictate))
   return FakeSSEResp(lm_rounds.pop(0))
 lm_brain._open_stream = _fake_open_stream

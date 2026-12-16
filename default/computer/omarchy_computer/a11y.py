@@ -572,10 +572,13 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
 
 
 def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None,
-             scroll: bool = False) -> dict:
+             scroll: bool = False, *, own: bool = False) -> dict:
   if scroll and (not find or limit < 2):
     raise Usage("--scroll needs --find and a limit of at least 2 to check the match is unique")
-  target = Target(hypr.find(window))
+  found_window = hypr.find(window)
+  if own:
+    hypr.may_act(found_window)
+  target = Target(found_window)
   if scroll:
     hypr.may_act(target.window)
     matches = _list(target, 2, find, role, offscreen=True)
@@ -1113,8 +1116,11 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
   pointer.click(x, y)
 
 
-def read(window: str | None = None, limit: int = 20000) -> dict:
-  target = Target(hypr.find(window))
+def read(window: str | None = None, limit: int = 20000, *, own: bool = False) -> dict:
+  found_window = hypr.find(window)
+  if own:
+    hypr.may_act(found_window)
+  target = Target(found_window)
   Atspi = atspi()
   lines, total, hidden = [], 0, []
   for path, node, role in target.walk():

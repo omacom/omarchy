@@ -6,8 +6,10 @@ import http.client
 import queue
 import socket
 import threading
+import time
 import urllib.parse
 
+from . import computer
 from .brain import SpokenProseChunker, iter_sse_chunks
 from .client import VoiceAPIClient
 
@@ -34,6 +36,8 @@ class VoiceTurnPreview:
     self._audio = None
     self._audio_done = threading.Event()
     self._tts_thread = None
+    self._window_worker = None
+    self._window_snapshot = None
     self._worker = threading.Thread(
       target=self._prepare, args=(brain, prepare_pcm, rate, history, accept_text), daemon=True
     )
@@ -41,7 +45,21 @@ class VoiceTurnPreview:
 
   @property
   def busy(self) -> bool:
-    return self._worker.is_alive() or (self._tts_thread is not None and self._tts_thread.is_alive())
+    return any(thread is not None and thread.is_alive() for thread in (self._worker, self._tts_thread, self._window_worker))
+
+  def window_snapshot(self, foreground):
+    snapshot = self._window_snapshot
+    if not self._cancelled.is_set() and snapshot and snapshot[0] == foreground:
+      return snapshot[1:]
+
+  def _read_windows(self, intent):
+    desktop = computer.Session(intent, None, self._cancelled.is_set)
+    try:
+      ok, result = desktop.read_windows()
+      if ok and not self._cancelled.is_set():
+        self._window_snapshot = (desktop.foreground, time.monotonic(), result)
+    finally:
+      desktop.listings.cleanup()
 
   def cancel(self) -> None:
     self._cancelled.set()
@@ -103,6 +121,10 @@ class VoiceTurnPreview:
       if not text or self._cancelled.is_set() or not accept_text(text):
         return
       self._request = brain._reply_request(text, history, language=self._language)
+      intent = computer.request(text)
+      if self._request[-1] and intent and intent.group(1).lower() == "screen":
+        self._window_worker = threading.Thread(target=self._read_windows, args=(intent,), daemon=True)
+        self._window_worker.start()
       req = brain._stream_request(*self._request)
       url = urllib.parse.urlsplit(req.full_url)
       conn = http.client.HTTPConnection(url.hostname, url.port, timeout=1)
