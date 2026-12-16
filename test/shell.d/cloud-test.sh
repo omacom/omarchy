@@ -117,6 +117,16 @@ omarchy-done mark finalize-user
 SH
 chmod +x "$headless_bin"/*
 
+if env -u AQ_DRM_DEVICES HEADLESS_OUT="$headless_out" PROVISION_LOG="$test_tmp/provision.log" \
+  HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" \
+  OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_SYS_ROOT="$headless_sys" \
+  OMARCHY_VKMS_CONF="$vkms_conf" OMARCHY_CLOUD_DRM_WAIT_SECONDS=0 \
+  PATH="$headless_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-cloud-headless" 2>"$test_tmp/vkms-missing.log"; then
+  fail "omarchy-cloud-headless must exit for a service retry when only simpledrm is available"
+fi
+[[ ! -e $headless_out ]] || fail "omarchy-cloud-headless must not start Hyprland on simpledrm"
+grep -Fq "vkms did not become ready" "$test_tmp/vkms-missing.log" || fail "omarchy-cloud-headless must explain why it is retrying"
+
 (
   sleep 0.2
   mkdir -p "$headless_sys/module/vkms" "$headless_sys/devices/faux/vkms" \

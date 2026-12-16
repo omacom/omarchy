@@ -103,6 +103,10 @@ while ! drm_ready && (( waited < wait_limit * 10 )); do
 done
 
 vkms_card=$(find_vkms_card || true)
+if [[ -z ${AQ_DRM_DEVICES:-} && -z $vkms_card ]] && expect_vkms; then
+  echo "omarchy-cloud-headless: vkms did not become ready under $dri_dir" >&2
+  exit 1
+fi
 if [[ -z ${AQ_DRM_DEVICES:-} && -n $vkms_card ]]; then
   export AQ_DRM_DEVICES="$vkms_card"
 fi
