@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM-justering",
     "description": "Justera zram, minnesåtervinning och GPU-minne för installerat RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

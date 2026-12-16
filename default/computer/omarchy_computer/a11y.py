@@ -206,7 +206,7 @@ class Target:
     return {"x": x, "y": y, "width": width, "height": height,
             "center": {"x": x + width // 2, "y": y + height // 2}}
 
-  def walk(self, trails: bool = False):
+  def walk(self, trails: bool = False, offscreen: bool = False):
     """Yield (path, node, role) for every showing node, depth first, within the node and time budget;
     with trails, (path, node, role, trail) where trail names the rows and tabs the node sits in."""
     Atspi = atspi()
@@ -220,7 +220,8 @@ class Target:
       path, node, trail = stack.pop()
       seen += 1
       states = _safe(node.get_state_set)
-      if path and (states is None or not states.contains(Atspi.StateType.SHOWING)):
+      if path and (states is None or states.contains(Atspi.StateType.DEFUNCT)
+                   or (not offscreen and not states.contains(Atspi.StateType.SHOWING))):
         continue
       role = _safe(node.get_role_name) or ""
       yield (path, node, role, trail) if trails else (path, node, role)
@@ -291,7 +292,7 @@ def _text(node, limit: int = 200) -> str:
   return (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
 
 
-def _describe(target: Target, node, role: str, n: int | None = None):
+def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool = True):
   Atspi = atspi()
   states = _safe(node.get_state_set)
   has = (lambda s: states is not None and states.contains(s))
@@ -316,8 +317,7 @@ def _describe(target: Target, node, role: str, n: int | None = None):
     flags.append("disabled")
   if flags:
     element["states"] = flags
-  box = target.box(node)
-  if box:
+  if boxes and (box := target.box(node)):
     element.update(box)
   return element
 
@@ -327,21 +327,91 @@ def _chosen(node) -> str:
   the box after its choice already, and Chromium's text is only a placeholder for the popup inside it."""
   if "Text" in _interfaces(node) and (shown := _text(node).replace("\ufffc", "").strip()):
     return shown
-  selected, level, seen = atspi().StateType.SELECTED, [node], 0
+  selected = atspi().StateType.SELECTED
+  for _, _, option in _combo_options(node):
+    states = _safe(option.get_state_set)
+    if states is not None and states.contains(selected) and (name := _label(option)):
+      return name
+  return ""
+
+
+def _combo_options(node, strict: bool = False):
+  level, seen = [node], 0
   for _ in range(3):  # the box, its popup or list, the options
     below = []
     for parent in level:
-      for i in range(min(_safe(parent.get_child_count, 0) or 0, 500, 1500 - seen)):
+      count = _safe(parent.get_child_count, 0) or 0
+      limit = min(count, 500, 1500 - seen)
+      if strict and count > limit:
+        raise NotFound("The combo box has too many options to identify one by name")
+      for i in range(limit):
         child, seen = _safe(lambda: parent.get_child_at_index(i)), seen + 1
         if child is None:
           continue
-        states = _safe(child.get_state_set)
-        if ((_safe(child.get_role_name) or "") in OPTIONS and states is not None and states.contains(selected)
-            and (name := _label(child))):
-          return name
-        below.append(child)
+        if _safe(child.get_role_name) in OPTIONS:
+          yield parent, i, child
+        else:
+          below.append(child)
     level = below
-  return ""
+
+
+def _choose(target: Target, node, element: dict, text: str) -> dict:
+  if not (wanted := text.strip().casefold()):
+    raise Usage("Give the name of an option to choose")
+  at = atspi()
+  options = [(parent, index, child, _label(child)) for parent, index, child in _combo_options(node, strict=True)]
+  if not options:
+    raise NotFound(f'Open "{element["name"]}" first to see the options this app provides')
+  exact = [entry for entry in options if entry[3].casefold() == wanted]
+  similar = exact or [entry for entry in options if wanted in entry[3].casefold()]
+  matches = []
+  unavailable = False
+  for entry in similar:
+    states = _safe(entry[2].get_state_set)
+    if states is None:
+      unavailable = True
+    elif states.contains(at.StateType.ENABLED) or states.contains(at.StateType.SENSITIVE):
+      matches.append((entry, states))
+  if unavailable:
+    raise ComputerError(f'Could not read the option state in "{element["name"]}": open the combo box and list its controls')
+  if exact and not matches:
+    raise ComputerError(f'Option "{exact[0][3]}" in "{element["name"]}" is disabled')
+  if len(matches) != 1:
+    raise NotFound(f'"{element["name"]}" has no one enabled option "{text}": use its full name or open the combo box',
+                   candidates=[{"name": entry[3], "role": "option"}
+                               for entry in ([match[0] for match in matches] or options)[:20] if entry[3]])
+  (parent, index, option, name), states = matches[0]
+  result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
+  if states.contains(at.StateType.SELECTED):
+    return result
+  actions = []
+  if "Selection" in _interfaces(parent):
+    actions.append(lambda: at.Selection.select_child(parent, index))
+  names = _action_names(option) if "Action" in _interfaces(option) else []
+  if "select" in names:
+    actions.append(lambda: at.Action.do_action(option, names.index("select")))
+  if not actions:
+    raise ComputerError(f'"{element["name"]}" does not let accessibility select "{name}": open the combo box and press its option')
+  for action in actions:
+    accepted = _safe(action, False)
+    if _wait_selected(node, option, name, 0.5 if accepted else 0.15):
+      return result
+    if accepted:
+      break  # the app accepted the choice, so don't send it again
+  raise ComputerError(f'"{element["name"]}" did not report "{name}" selected')
+
+
+def _wait_selected(node, option, name: str, seconds: float) -> bool:
+  selected = atspi().StateType.SELECTED
+  deadline = time.monotonic() + seconds
+  while True:
+    states = _safe(_fresh(option).get_state_set)
+    chosen = _chosen(_fresh(node))
+    if chosen == name or (states is not None and states.contains(selected)):
+      return True
+    if time.monotonic() >= deadline:
+      return False
+    time.sleep(0.02)
 
 
 def _is_control(node, role: str) -> bool:
@@ -363,17 +433,16 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
+def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
   wanted = find.casefold() if find else None
-  for path, node, node_role, trail in target.walk(trails=True):
-    if not path or not _is_control(node, node_role):
+  walk = target.walk(trails=True, offscreen=True) if offscreen else target.walk(trails=True)
+  for path, node, node_role, trail in walk:
+    if not path or (role and node_role != role) or not _is_control(node, node_role):
       continue
-    element = _describe(target, node, node_role)
+    element = _describe(target, node, node_role, boxes=False)
     if not element["name"] and "value" not in element:
-      continue
-    if role and node_role != role:
       continue
     # The nearest enclosing label that says something the name does not: a cell repeating its button's
     # name is skipped for the row around it.
@@ -386,6 +455,8 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     shown_row = next((part for part in row.split("|") if any(ch.isalnum() for ch in part)), "") if row_role in LINES else ""
     if wanted and not any(wanted in str(text).casefold() for text in (element["name"], element.get("value", ""), shown_row)):
       continue
+    if box := target.box(node):
+      element.update(box)
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
     found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
@@ -489,8 +560,30 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     os.replace(partial, refs)  # a press reading the listing never sees half of one
 
 
-def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
+def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None,
+             scroll: bool = False) -> dict:
+  if scroll and (not find or limit < 2):
+    raise Usage("--scroll needs --find and a limit of at least 2 to check the match is unique")
   target = Target(hypr.find(window))
+  if scroll:
+    hypr.may_act(target.window)
+    matches = _list(target, 2, find, role, offscreen=True)
+    if not target.complete or len(matches) > 1:
+      raise NotFound("The search did not identify one control to scroll to: narrow --find or add --role")
+    if matches:
+      path, trail, element = matches[0]
+      node, current_trail = target.resolve(path)
+      if (node is None or tuple(current_trail) != trail or _label(node) != element["name"]
+          or _safe(node.get_role_name) != element["role"]):
+        raise NotFound("The matching control changed before it could be scrolled to: find it again")
+      Atspi = atspi()
+      states = _safe(node.get_state_set)
+      if states is None:
+        raise ComputerError("The app no longer reports whether the matching control is showing")
+      if not states.contains(Atspi.StateType.SHOWING) or not _on_screen(target, element):
+        if "Component" not in _interfaces(node) or not _safe(lambda: Atspi.Component.scroll_to(node, Atspi.ScrollType.ANYWHERE), False):
+          raise ComputerError("This app does not let accessibility scroll to that control")
+        target = Target(hypr.find(target.window["address"]))
   found = _list(target, limit, find, role)
   whole = not find and not role and len(found) < limit and target.complete
   with _listing(target.window["address"]):
@@ -741,6 +834,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if _secret(node, node_role):
       raise ComputerError("Refusing to fill a password or other secret: ask the person to type it themselves")
     if "EditableText" not in interfaces and "editable" not in before.get("states", []):
+      if node_role == "combo box":
+        if enter:
+          raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
+        return _choose(target, node, before, text)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):

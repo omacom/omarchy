@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM-viritys",
     "description": "Säädä zram, muistin palautus ja GPU-muisti asennetun RAM-muistin mukaan"
+  },
+  "install.phone": {
+    "label": "Puhelin"
+  },
+  "remove.phone": {
+    "label": "Puhelin"
   }
 }

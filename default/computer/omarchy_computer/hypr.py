@@ -1,6 +1,9 @@
 import json
+import os
+import socket
 import subprocess
 import time
+from pathlib import Path
 
 from .errors import ComputerError, NotFound
 
@@ -13,17 +16,47 @@ FOREGROUND = True
 DESKTOP = False
 
 
+def _socket_query(path: Path, what: str, deadline: float):
+  response = bytearray()
+  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+    conn.settimeout(max(0, deadline - time.monotonic()))
+    conn.connect(str(path))
+    conn.settimeout(max(0, deadline - time.monotonic()))
+    conn.sendall(f"j/{what}".encode())
+    while (remaining := deadline - time.monotonic()) > 0:
+      conn.settimeout(remaining)
+      block = conn.recv(65536)
+      if not block:
+        if not response:
+          raise OSError("the compositor closed the socket without replying")
+        return json.loads(response)
+      response.extend(block)
+  raise TimeoutError("the compositor did not finish its reply within five seconds")
+
+
 def query(what: str):
+  runtime, instance = os.environ.get("XDG_RUNTIME_DIR"), os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+  deadline, socket_error = time.monotonic() + 5, None
+  if runtime and instance:
+    try:
+      return _socket_query(Path(runtime) / "hypr" / instance / ".socket.sock", what, deadline)
+    except (OSError, ValueError) as error:
+      socket_error = error
+  remaining = deadline - time.monotonic()
+  if remaining <= 0:
+    raise ComputerError(f"Hyprland is not reachable: {socket_error}")
   try:
-    proc = subprocess.run(["hyprctl", "-j", what], capture_output=True, text=True, timeout=5)
+    proc = subprocess.run(["hyprctl", "-j", what], capture_output=True, timeout=remaining)
+    if proc.returncode != 0:
+      raise OSError((proc.stderr or proc.stdout).decode(errors="replace").strip())
   except (OSError, subprocess.TimeoutExpired) as e:
-    raise ComputerError(f"Hyprland is not reachable: {e}")
-  if proc.returncode != 0:
-    raise ComputerError(f"Hyprland is not reachable: {proc.stderr.strip() or proc.stdout.strip()}")
+    details = f"{socket_error}; hyprctl: {e}" if socket_error else str(e)
+    raise ComputerError(f"Hyprland is not reachable: {details}")
   try:
     return json.loads(proc.stdout)
-  except json.JSONDecodeError:
-    raise ComputerError(f"hyprctl {what} did not answer with JSON: {proc.stdout.strip()[:200]}")
+  except ValueError:
+    text = proc.stdout.decode(errors="replace").strip()[:200]
+    raise ComputerError(f"hyprctl {what} did not answer with JSON: {text}")
 
 
 def dispatch(lua: str, *legacy: str) -> None:

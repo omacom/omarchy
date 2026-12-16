@@ -37,7 +37,7 @@ pass "omarchy-osd refuses an invalid --duration without showing an OSD"
 
 for duration in 0 2500 0000000000002500 2147483647; do
   run_osd -m Hello -d "$duration" || fail "omarchy-osd accepts --duration $duration" "$(<"$err_file")"
-  [[ $(<"$calls") == '-q osd show {"icon":"","message":"Hello","value":"","progressText":"","max":"100","duration":"'"$duration"'"}' ]] ||
+  [[ $(<"$calls") == '-q osd show {"icon":"","message":"Hello","value":"","progressText":"","max":"100","duration":"'"$duration"'","audioSink":""}' ]] ||
     fail "omarchy-osd forwards --duration $duration" "$(<"$calls")"
 done
 pass "omarchy-osd forwards a valid --duration"

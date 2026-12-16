@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Ρύθμιση RAM",
     "description": "Επαναρύθμιση zram, reclaim και μνήμης GPU για την εγκατεστημένη RAM"
+  },
+  "install.phone": {
+    "label": "Τηλέφωνο"
+  },
+  "remove.phone": {
+    "label": "Τηλέφωνο"
   }
 }
