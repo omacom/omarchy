@@ -36,6 +36,7 @@ hl.env("PATH", table.concat(kept, ":"))
 
 -- Hardware-specific environment.
 require("default.hypr.nvidia")
+require("default.hypr.apple")
 
 hl.config({
   xwayland = {

@@ -52,6 +52,17 @@ function o.shell_succeeds(command)
   return output:find("OK", 1, true) ~= nil
 end
 
+local is_aarch64_apple = nil
+
+-- Memoised per reload so wide-gamut.lua and apple.lua share one detector spawn.
+function o.aarch64_apple()
+  if is_aarch64_apple == nil then
+    is_aarch64_apple = o.shell_succeeds(shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple"))
+  end
+
+  return is_aarch64_apple
+end
+
 function o.cmd_present(command)
   if command:find("/", 1, true) then
     return file_exists(command)

@@ -367,3 +367,47 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# On Apple Silicon, envs.lua sets GSK_RENDERER=gl unconditionally (matching
+# nvidia.lua, so removing a hyprland.lua override takes effect for apps
+# Hyprland launches after reload; D-Bus-activated apps and existing shells keep
+# the old value until the next login), leaves other platforms untouched, and
+# shares one memoised o.aarch64_apple() probe with wide-gamut.lua.
+for case in "true:__UNSET__:gl" "true::gl" "true:vulkan:gl" "false:__UNSET__:"; do
+  IFS=: read -r is_apple preset expected <<<"$case"
+  env_cmd=(env)
+  if [[ $preset == "__UNSET__" ]]; then
+    env_cmd+=(-u GSK_RENDERER)
+  else
+    env_cmd+=(GSK_RENDERER="$preset")
+  fi
+  env_cmd+=(OMARCHY_PATH="$ROOT" IS_APPLE="$is_apple" EXPECTED="$expected")
+  "${env_cmd[@]}" lua - <<'LUA' || fail "apple.lua GSK_RENDERER default ($case)"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local is_apple = os.getenv("IS_APPLE") == "true"
+local envs, apple_probes = {}, 0
+hl = {
+  env = function(k, v) envs[k] = v end,
+  config = function() end,
+  monitor = function() end,
+  on = function() end,
+  get_monitors = function() return {} end,
+}
+require("default.hypr.helpers")
+o.shell_succeeds = function(cmd)
+  if cmd:find("omarchy-hw-aarch64-apple", 1, true) ~= nil then
+    apple_probes = apple_probes + 1
+    return is_apple
+  end
+  return false
+end
+require("default.hypr.wide-gamut")
+require("default.hypr.envs")
+local expected = os.getenv("EXPECTED")
+assert(envs.GSK_RENDERER == (expected ~= "" and expected or nil),
+  "expected GSK_RENDERER=" .. expected .. ", got " .. tostring(envs.GSK_RENDERER))
+assert(apple_probes == 1,
+  "expected omarchy-hw-aarch64-apple to run once per reload, ran " .. tostring(apple_probes))
+LUA
+done
+pass "apple.lua sets GSK_RENDERER=gl unconditionally on Apple Silicon and shares one detector probe with wide-gamut.lua"

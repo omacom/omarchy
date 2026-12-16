@@ -155,8 +155,7 @@ pass "monitor settings leave monitors.lua alone until something is saved"
 # description wins, else the latest rule for every monitor. Like Hyprland, it
 # trims the description a rule matches.
 wide_gamut='
-o.shell_quote = function(value) return value end
-o.shell_succeeds = function() return apple end
+o.aarch64_apple = function() return apple end
 package.loaded["default.hypr.wide-gamut"] = nil
 require("default.hypr.wide-gamut")
 function rule_for(name, description)

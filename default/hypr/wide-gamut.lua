@@ -26,8 +26,6 @@
 -- the panel's rules name the port and carry no cm, so they take the choice
 -- made for that port, for the monitor's description, or for every monitor.
 
-local paths = require("default.hypr.paths")
-
 -- libdisplay-info names Apple's EDID vendor "Apple Computer Inc"; "Apple Inc"
 -- covers a display that reports the newer name.
 local apple_displays = {
@@ -201,7 +199,7 @@ local function decided(output)
   return edid_default and "default" or cm
 end
 
-if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple")) then
+if o.aarch64_apple() then
   local monitor = hl.monitor
 
   local function apply(rule)

@@ -58,6 +58,7 @@ Shut down, then hold the power button until the startup options appear and choos
 - On M1 and M2 MacBooks, wake from sleep by opening the lid or pressing the power button.
 - New installs start on the edge [channel](47-updates.md#four-channels). There's a stable channel like on every other Omarchy machine: switch under _Update > Channel_ in the Omarchy menu.
 - Hibernation and Secure Boot aren't available on Apple Silicon Macs.
+- GTK4 apps use the OpenGL renderer (`GSK_RENDERER=gl`) by default on Apple Silicon to avoid a Vulkan swapchain crash under memory pressure; opt back in to Vulkan with `hl.env("GSK_RENDERER", "vulkan")` in `~/.config/hypr/hyprland.lua` (not `~/.config/uwsm/env`), effective from the next login.
 - Questions or problems: ask in the [Discord](https://discord.gg/tXFUdasqhY).
 
 The [installer's README](https://github.com/omacom/omarchy-mac-installer#readme) covers release channels, updating the installer and removing Omarchy.
