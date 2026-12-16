@@ -18,6 +18,9 @@ case "${TEST_CHECKUPDATES:-updates}" in
     printf 'linux 6.1-1 -> 6.1-2\nomarchy 4.0.0-1 -> 4.0.1-1\nomarchy-settings 4.0.0-1 -> 4.0.1-1\nomarchy-dev 4.1.0-1 -> 4.1.1-1\nomarchy-settings-dev 4.1.0-1 -> 4.1.1-1\n'
     exit 0
     ;;
+  unrelated)
+    printf 'linux 6.1-1 -> 6.1-2\n'
+    ;;
   none)
     exit 2
     ;;
@@ -90,7 +93,11 @@ esac
 SH
 chmod +x "$stub_bin/git"
 
-# Most cases describe a system that has been through omarchy update once.
+# Test the real checker against isolated machine state and account homes.
+checker="$test_tmp/omarchy-update-available"
+sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-available" >"$checker"
+
+# Most cases describe an account with the old per-user marker.
 mkdir -p "$test_tmp/home/.local/state/omarchy/done"
 touch "$test_tmp/home/.local/state/omarchy/done/first-update"
 
@@ -99,7 +106,7 @@ run_checker() {
     HOME="${TEST_HOME:-$test_tmp/home}" \
     TEST_GIT_LOG="$git_log" \
     PATH="$stub_bin:$ROOT/bin:$PATH" \
-    "$ROOT/bin/omarchy-update-available"
+    /bin/bash "$checker"
 }
 
 capture_checker() {
@@ -242,6 +249,23 @@ fi
 [[ $status -eq 0 ]] || fail "update checker reports package updates before the first omarchy update"
 grep -q '^linux ' "$stdout" || fail "update checker counts any package before the first omarchy update" "$(cat "$stdout")"
 pass "update checker counts any package update before the first omarchy update"
+
+touch "$test_tmp/first-update"
+for account in "$test_tmp/home" "$test_tmp/fresh-home"; do
+  if capture_checker "$stdout" "$stderr" TEST_CHECKUPDATES=unrelated TEST_HOME="$account"; then
+    status=0
+  else
+    status=$?
+  fi
+  (( status == 1 )) || fail "after a machine update, unrelated packages do not trigger either account's reminder"
+
+  capture_checker "$stdout" "$stderr" TEST_CHECKUPDATES=updates TEST_HOME="$account" ||
+    fail "both accounts still get Omarchy package updates"
+  grep -qx 'omarchy 4.0.0-1 -> 4.0.1-1' "$stdout" ||
+    fail "the shared marker preserves the Omarchy package update notice"
+done
+rm "$test_tmp/first-update"
+pass "update checker shares first-update completion across accounts"
 
 if capture_checker "$stdout" "$stderr" TEST_CHECKUPDATES=fail TEST_INSTALLED_PACKAGE=omarchy; then
   status=0

@@ -29,6 +29,15 @@ KEYS = {
   "menu": "Menu", "print": "Print",
 }
 
+# Keys that type nothing.
+SILENT = {"Return", "Escape", "Tab", "BackSpace", "Delete", "Insert", "Home", "End", "Prior", "Next", "Up", "Down",
+          "Left", "Right", "Menu", "Print"}
+
+
+def function_key(name: str) -> bool:
+  return name[:1] == "F" and name[1:].isdigit()
+
+
 CONTROL_CHARS = {"\n": 0xFF0D, "\r": 0xFF0D, "\t": 0xFF09}  # Return, Tab
 # Keys no layout gives a symbol (KEY_UNKNOWN and rarities), so pressing one reaches no app as a key.
 BLANK_KEYS = (240, 222, 214, 211)
@@ -408,6 +417,12 @@ def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> 
   finally:
     xkb.lib.xkb_keymap_unref(keymap)
   target = f"address:{window['address']}"
+  if window.get("xwayland"):
+    # Hyprland sends a key addressed to an XWayland window to the focused one instead, when that is XWayland too.
+    active = hypr.query("activewindow")
+    if isinstance(active, dict) and active.get("xwayland") and active.get("address") != window["address"]:
+      raise ComputerError(f"{window['class'] or window['address']} is an XWayland app, and while the person works in "
+                          f"{active.get('class') or 'another'}, also XWayland, its keys would reach theirs: press its controls instead")
   if ready:
     ready()
   hypr.dispatch_all([f'hl.dsp.send_key_state({{ mods = "{mods}", key = "code:{code}", state = "{state}", window = "{target}" }})'

@@ -4,11 +4,12 @@ import contextlib
 import fcntl
 import json
 import os
-import re
+import shlex
 import time
 
 from . import capture, hypr, keyboard, pointer
 from .errors import ComputerError, NotFound, Usage
+from .text import SECRET, begins
 
 INTERACTIVE = {
   "push button", "button", "toggle button", "check box", "radio button", "switch",
@@ -28,10 +29,9 @@ MAX_SECONDS = 6.0
 POSITIONAL = {"slider", "scroll bar", "spin button", "dial"}
 # Rows and tabs a control sits in, named in its reference so a list that shifted cannot redirect a press.
 ROW_ROLES = {"list item", "table row", "tree item", "table cell", "page tab", "dialog", "alert"}
-SECRET = re.compile(r"pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|"
-                    r"card number|security code|\bcvc\b|\bcvv\b", re.I)
+LINES = {"list item", "table row", "tree item", "table cell"}
+OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "option"}
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
-CHROMIUM_NAMES = {"code", "code-oss", "code-insiders", "codium", "vscodium", "signal", "signal-desktop"}
 
 _atspi = None
 
@@ -122,6 +122,12 @@ def _frame_for(app, window: dict, siblings: int):
 
 
 def _hint(window: dict) -> str:
+  if window.get("workspace") == hypr.AGENT_WORKSPACE and not window.get("visible"):
+    return _toolkit_hint(window) + " Clicking it needs the screen: ask for it with omarchy agent computer borrow."
+  return _toolkit_hint(window)
+
+
+def _toolkit_hint(window: dict) -> str:
   name = window["class"].lower()
   if any(c in name for c in CHROMIUMS):
     return ("Chromium and Electron apps publish their page only when started with "
@@ -144,7 +150,10 @@ class Target:
     # Keep what each node reports for the life of this command: a walk asks the same node for its
     # role, name and states several times, and over D-Bus that repeat is most of a listing's time.
     Atspi = atspi()
-    _safe(lambda: app.set_cache_mask(Atspi.Cache.ALL))
+    # Chromium's snapshot of its tree, which the cache starts from, misses what changed since, such as a dialog
+    # that opened: there each node is asked afresh.
+    if _safe(app.get_toolkit_name) != "Chromium":
+      _safe(lambda: app.set_cache_mask(Atspi.Cache.ALL))
     siblings = sum(1 for c in hypr.clients() if c.get("pid") == window["pid"])
     self.frame_index, self.frame = _frame_for(app, window, siblings)
     if self.frame is None:
@@ -197,7 +206,7 @@ class Target:
     return {"x": x, "y": y, "width": width, "height": height,
             "center": {"x": x + width // 2, "y": y + height // 2}}
 
-  def walk(self, trails: bool = False):
+  def walk(self, trails: bool = False, offscreen: bool = False):
     """Yield (path, node, role) for every showing node, depth first, within the node and time budget;
     with trails, (path, node, role, trail) where trail names the rows and tabs the node sits in."""
     Atspi = atspi()
@@ -211,7 +220,8 @@ class Target:
       path, node, trail = stack.pop()
       seen += 1
       states = _safe(node.get_state_set)
-      if path and (states is None or not states.contains(Atspi.StateType.SHOWING)):
+      if path and (states is None or states.contains(Atspi.StateType.DEFUNCT)
+                   or (not offscreen and not states.contains(Atspi.StateType.SHOWING))):
         continue
       role = _safe(node.get_role_name) or ""
       yield (path, node, role, trail) if trails else (path, node, role)
@@ -282,7 +292,7 @@ def _text(node, limit: int = 200) -> str:
   return (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
 
 
-def _describe(target: Target, node, role: str, n: int | None = None):
+def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool = True):
   Atspi = atspi()
   states = _safe(node.get_state_set)
   has = (lambda s: states is not None and states.contains(s))
@@ -294,6 +304,8 @@ def _describe(target: Target, node, role: str, n: int | None = None):
     element["value"] = ""
   elif "Text" in interfaces and (role in TEXT_ROLES or has(Atspi.StateType.EDITABLE)):
     element["value"] = _text(node)
+  elif role == "combo box" and (chosen := _chosen(node)):
+    element["value"] = chosen
   elif "Value" in interfaces:
     element["value"] = _safe(lambda: Atspi.Value.get_current_value(node))
   flags = [label for label, state in (
@@ -305,10 +317,101 @@ def _describe(target: Target, node, role: str, n: int | None = None):
     flags.append("disabled")
   if flags:
     element["states"] = flags
-  box = target.box(node)
-  if box:
+  if boxes and (box := target.box(node)):
     element.update(box)
   return element
+
+
+def _chosen(node) -> str:
+  """What a closed combo box shows: its own text, or else the name of the option marked selected. GTK names
+  the box after its choice already, and Chromium's text is only a placeholder for the popup inside it."""
+  if "Text" in _interfaces(node) and (shown := _text(node).replace("\ufffc", "").strip()):
+    return shown
+  selected = atspi().StateType.SELECTED
+  for _, _, option in _combo_options(node):
+    states = _safe(option.get_state_set)
+    if states is not None and states.contains(selected) and (name := _label(option)):
+      return name
+  return ""
+
+
+def _combo_options(node, strict: bool = False):
+  level, seen = [node], 0
+  for _ in range(3):  # the box, its popup or list, the options
+    below = []
+    for parent in level:
+      count = _safe(parent.get_child_count, 0) or 0
+      limit = min(count, 500, 1500 - seen)
+      if strict and count > limit:
+        raise NotFound("The combo box has too many options to identify one by name")
+      for i in range(limit):
+        child, seen = _safe(lambda: parent.get_child_at_index(i)), seen + 1
+        if child is None:
+          continue
+        if _safe(child.get_role_name) in OPTIONS:
+          yield parent, i, child
+        else:
+          below.append(child)
+    level = below
+
+
+def _choose(target: Target, node, element: dict, text: str) -> dict:
+  if not (wanted := text.strip().casefold()):
+    raise Usage("Give the name of an option to choose")
+  at = atspi()
+  options = [(parent, index, child, _label(child)) for parent, index, child in _combo_options(node, strict=True)]
+  if not options:
+    raise NotFound(f'Open "{element["name"]}" first to see the options this app provides')
+  exact = [entry for entry in options if entry[3].casefold() == wanted]
+  similar = exact or [entry for entry in options if wanted in entry[3].casefold()]
+  matches = []
+  unavailable = False
+  for entry in similar:
+    states = _safe(entry[2].get_state_set)
+    if states is None:
+      unavailable = True
+    elif states.contains(at.StateType.ENABLED) or states.contains(at.StateType.SENSITIVE):
+      matches.append((entry, states))
+  if unavailable:
+    raise ComputerError(f'Could not read the option state in "{element["name"]}": open the combo box and list its controls')
+  if exact and not matches:
+    raise ComputerError(f'Option "{exact[0][3]}" in "{element["name"]}" is disabled')
+  if len(matches) != 1:
+    raise NotFound(f'"{element["name"]}" has no one enabled option "{text}": use its full name or open the combo box',
+                   candidates=[{"name": entry[3], "role": "option"}
+                               for entry in ([match[0] for match in matches] or options)[:20] if entry[3]])
+  (parent, index, option, name), states = matches[0]
+  result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
+  if states.contains(at.StateType.SELECTED):
+    return result
+  actions = []
+  if "Selection" in _interfaces(parent):
+    actions.append(lambda: at.Selection.select_child(parent, index))
+  names = _action_names(option) if "Action" in _interfaces(option) else []
+  if "select" in names:
+    actions.append(lambda: at.Action.do_action(option, names.index("select")))
+  if not actions:
+    raise ComputerError(f'"{element["name"]}" does not let accessibility select "{name}": open the combo box and press its option')
+  for action in actions:
+    accepted = _safe(action, False)
+    if _wait_selected(node, option, name, 0.5 if accepted else 0.15):
+      return result
+    if accepted:
+      break  # the app accepted the choice, so don't send it again
+  raise ComputerError(f'"{element["name"]}" did not report "{name}" selected')
+
+
+def _wait_selected(node, option, name: str, seconds: float) -> bool:
+  selected = atspi().StateType.SELECTED
+  deadline = time.monotonic() + seconds
+  while True:
+    states = _safe(_fresh(option).get_state_set)
+    chosen = _chosen(_fresh(node))
+    if chosen == name or (states is not None and states.contains(selected)):
+      return True
+    if time.monotonic() >= deadline:
+      return False
+    time.sleep(0.02)
 
 
 def _is_control(node, role: str) -> bool:
@@ -330,35 +433,33 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _refs_file(address: str | None = None):
-  """The listing a bare number refers to (the last one shown), or one window's own listing."""
-  name = f"controls.{address}.json" if address else "controls.json"
-  return capture.runtime_dir() / name
-
-
-def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
+def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
   wanted = find.casefold() if find else None
-  for path, node, node_role, trail in target.walk(trails=True):
-    if not path or not _is_control(node, node_role):
+  walk = target.walk(trails=True, offscreen=True) if offscreen else target.walk(trails=True)
+  for path, node, node_role, trail in walk:
+    if not path or (role and node_role != role) or not _is_control(node, node_role):
       continue
-    element = _describe(target, node, node_role)
+    element = _describe(target, node, node_role, boxes=False)
     if not element["name"] and "value" not in element:
       continue
-    if role and node_role != role:
+    # The nearest enclosing label that says something the name does not: a cell repeating its button's
+    # name is skipped for the row around it.
+    labels = ((t.split(":", 1)[0], t.split(":", 1)[1].replace("\ufffc", "").strip()) for t in reversed(trail))
+    row_role, row = next(((r, label) for r, label in labels if label and label != element["name"]), ("", ""))
+    if row:
+      element["row"] = row
+    # And the row as printed, so one order's Approve among many is found by its order; a dialog's or a tab's
+    # title would match everything inside it.
+    shown_row = next((part for part in row.split("|") if any(ch.isalnum() for ch in part)), "") if row_role in LINES else ""
+    if wanted and not any(wanted in str(text).casefold() for text in (element["name"], element.get("value", ""), shown_row)):
       continue
-    if wanted and wanted not in element["name"].casefold() and wanted not in str(element.get("value", "")).casefold():
-      continue
+    if box := target.box(node):
+      element.update(box)
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
     found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
-    # The nearest enclosing label that says something the name does not: a cell repeating its button's
-    # name is skipped for the row around it.
-    labels = (t.split(":", 1)[1].replace("\ufffc", "").strip() for t in reversed(trail))
-    row = next((label for label in labels if label and label != element["name"]), "")
-    if row:
-      element["row"] = row
     found.append((path, trail, element))
     if len(found) > limit:  # one spare, in case the next control folds the last one away
       break
@@ -369,7 +470,7 @@ def _saved(target_or_address) -> dict:
   """This window's own saved listing, if it is still the same app and frame."""
   address = target_or_address if isinstance(target_or_address, str) else target_or_address.window["address"]
   try:
-    saved = json.loads(_refs_file(address).read_text())
+    saved = json.loads(capture.controls_file(address).read_text())
   except (OSError, ValueError):
     return {}
   if not isinstance(target_or_address, str):
@@ -453,14 +554,36 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
     "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
   })
-  for refs in (_refs_file(target.window["address"]), _refs_file()):
+  for refs in (capture.controls_file(target.window["address"]), capture.controls_file()):
     partial = refs.with_name(f".{refs.name}.{os.getpid()}")
     partial.write_text(data)
     os.replace(partial, refs)  # a press reading the listing never sees half of one
 
 
-def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
+def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None,
+             scroll: bool = False) -> dict:
+  if scroll and (not find or limit < 2):
+    raise Usage("--scroll needs --find and a limit of at least 2 to check the match is unique")
   target = Target(hypr.find(window))
+  if scroll:
+    hypr.may_act(target.window)
+    matches = _list(target, 2, find, role, offscreen=True)
+    if not target.complete or len(matches) > 1:
+      raise NotFound("The search did not identify one control to scroll to: narrow --find or add --role")
+    if matches:
+      path, trail, element = matches[0]
+      node, current_trail = target.resolve(path)
+      if (node is None or tuple(current_trail) != trail or _label(node) != element["name"]
+          or _safe(node.get_role_name) != element["role"]):
+        raise NotFound("The matching control changed before it could be scrolled to: find it again")
+      Atspi = atspi()
+      states = _safe(node.get_state_set)
+      if states is None:
+        raise ComputerError("The app no longer reports whether the matching control is showing")
+      if not states.contains(Atspi.StateType.SHOWING) or not _on_screen(target, element):
+        if "Component" not in _interfaces(node) or not _safe(lambda: Atspi.Component.scroll_to(node, Atspi.ScrollType.ANYWHERE), False):
+          raise ComputerError("This app does not let accessibility scroll to that control")
+        target = Target(hypr.find(target.window["address"]))
   found = _list(target, limit, find, role)
   whole = not find and not role and len(found) < limit and target.complete
   with _listing(target.window["address"]):
@@ -468,6 +591,8 @@ def controls(window: str | None = None, limit: int = 150, find: str | None = Non
     found = _renumber(found, saved, whole)
     _save(target, found, whole, saved)
   result = {"window": {k: target.window[k] for k in ("address", "class", "title")}, "controls": [e for _, _, e in found]}
+  if find:
+    result["find"] = find
   if len(found) >= limit:
     result["truncated"] = f"Stopped at {limit}; pass --limit for more"
   elif not target.complete:
@@ -488,8 +613,12 @@ def _from_digits(control: str, window: str):
       raise  # only a whole search that found no such name lets the listing decide
     named = None
   if ref and named and _describe(ref[0], ref[1], ref[2]) != _describe(named[0], named[1], named[2]):
+    address = ref[0].window["address"]
+    named_press = shlex.join([*_window_command("press", address), control, "--role", named[2]])
+    listed_press = shlex.join([*_window_command("press"), "NUMBER"])
     raise NotFound(f'"{control}" is both control {control} of the last listing and a control named "{control}": '
-                   "press the listed one without --window, or the named one with --role",
+                   f'use `{named_press}` for the name, or run `{_controls_command(address)}` '
+                   f'then use `{listed_press}` with a number from that list, adding back any --text or --enter.',
                    candidates=[_describe(*ref), _describe(*named)])
   return ref or named
 
@@ -499,25 +628,6 @@ def _holds(target: Target, entry: dict) -> bool:
   node, trail = target.resolve(entry["path"])
   return (node is not None and trail == entry.get("trail") and (_safe(node.get_role_name) or "") == entry["role"]
           and _label(node) == entry["name"] and _describe(target, node, entry["role"]).get("value") == entry.get("value"))
-
-
-def chromium(window: dict) -> bool:
-  """Whether the window is Chromium's or an Electron app's: by the toolkit its app names over accessibility,
-  or else by its program. A window that cannot be told counts as one."""
-  try:
-    app = _app_for(window.get("pid"), 0)
-  except ComputerError:
-    app = None
-  name = (_safe(app.get_toolkit_name, "") or "") if app is not None else ""
-  if name:
-    return name == "Chromium"
-  try:
-    program = os.path.basename(os.readlink(f"/proc/{window.get('pid')}/exe")).lower()
-  except (OSError, TypeError):
-    return True
-  cls = (window.get("class") or "").lower()
-  tokens = {part for text in (program, cls) for part in re.split(r"[^a-z0-9-]+", text) if part}
-  return any(word in program or word in cls for word in CHROMIUMS) or bool(tokens & CHROMIUM_NAMES)
 
 
 def _action_names(node) -> list:
@@ -538,6 +648,22 @@ def _focus_node(node, interfaces: set | None = None, names: list | None = None) 
   if "Component" in ifaces and _safe(lambda: Atspi.Component.grab_focus(node), False):
     return True
   return False
+
+
+def focused_secret(window: dict) -> str | None:
+  """The name of the password or other secret field holding focus in window, if one does."""
+  if not window.get("pid"):
+    return None
+  try:
+    target = Target(window)
+  except ComputerError:
+    return None
+  Atspi = atspi()
+  for path, node, role in target.walk():
+    states = _safe(node.get_state_set)
+    if path and states is not None and states.contains(Atspi.StateType.FOCUSED):
+      return (_label(node) or role) if _secret(node, role) else None
+  return None
 
 
 def focus_for_keys(window: dict, typing: bool = False) -> None:
@@ -596,22 +722,44 @@ def focus_for_keys(window: dict, typing: bool = False) -> None:
     )
 
 
+def _window_command(verb: str, address: str | None = None) -> list:
+  command = ["omarchy", "agent", "computer", verb]
+  if address is not None:
+    command.extend(["--window", address])
+  if hypr.FOREGROUND and not hypr.DESKTOP:  # in the agent's desktop, --foreground would leave it for the person's screen
+    command.append("--foreground")
+  return command
+
+
+def _controls_command(address: str | None = None, find: str | None = None, role: str | None = None) -> str:
+  command = _window_command("controls", address)
+  if find is not None:
+    command.append(f"--find={find}")
+  if role is not None:
+    command.append(f"--role={role}")
+  return shlex.join(command)
+
+
 def _from_ref(n: int, only: str | None = None):
   """Control n of the last listing shown. With only (a window address), control n of that window's own
   listing, or None when it has none, read from the same copy of the file the press then follows."""
   try:
-    saved = json.loads(_refs_file(only).read_text())
+    saved = json.loads(capture.controls_file(only).read_text())
+    address = saved["address"]
+    if not isinstance(address, str):
+      raise ValueError("Invalid window address in the saved listing")
     entry = next((e for e in saved["elements"] if e["n"] == n), None)
   except (OSError, ValueError, KeyError, TypeError):
     if only:
       return None
-    raise NotFound("No controls are numbered yet: run `omarchy agent computer controls` first")
-  if only and (saved.get("address") != only or entry is None):
+    raise NotFound(f"No controls are numbered yet. Run `{_controls_command()}` first.")
+  if only and (address != only or entry is None):
     return None
   if entry is None:
-    raise NotFound(f"The last `controls` listing has no control {n}")
+    raise NotFound(f"Control {n} is absent from the last list. Run `{_controls_command(address)}`, "
+                   "then use a number from that list.")
   wins = hypr.windows()
-  window = next((w for w in wins if w["address"] == saved["address"]), None)
+  window = next((w for w in wins if w["address"] == address), None)
   if window is None:
     raise NotFound("The window those controls belonged to has closed")
   target = Target(window)
@@ -622,7 +770,7 @@ def _from_ref(n: int, only: str | None = None):
       or states is None or not states.contains(atspi().StateType.SHOWING)
       or _twin_value(entry.get("value"), _describe(target, node, entry["role"]).get("value"),
                      _identity(entry["role"], entry["name"], trail), saved["elements"], lambda e: _holds(target, e))):
-    raise NotFound(f"Control {n} has changed since it was listed: run `omarchy agent computer controls` again")
+    raise NotFound(f"Control {n} has changed since it was listed. Run `{_controls_command(address)}` again.")
   return target, node, entry["role"]
 
 
@@ -636,13 +784,13 @@ def _from_name(name: str, window: str | None, role: str | None):
     label = _label(node).casefold()
     if not label:
       continue
-    kind = "exact" if label == wanted else "prefix" if label.startswith(wanted) else "partial" if wanted in label else None
+    kind = "exact" if label == wanted else "prefix" if begins(label, wanted) else "partial" if wanted in label else None
     if kind:
       for tier in matches.values():  # a cell repeating its control's name is that control, as in a listing
         tier[:] = [m for m in tier if not (m[2] == path[: len(m[2])] and m[3] == label)]
       matches[kind].append((node, node_role, path, label))
-  # Act only on what the name clearly means: an exact name, or the one control a name of three or
-  # more letters begins. Anything looser is a guess, so it lists the candidates instead.
+  # Act only on what the name clearly means: an exact name, or the one control whose name begins with the
+  # words given, three letters or more. Anything looser is a guess, so it lists the candidates instead.
   matches = {kind: [m[:2] for m in tier] for kind, tier in matches.items()}
   if target.complete and len(matches["exact"]) == 1:
     return target, *matches["exact"][0]
@@ -651,17 +799,19 @@ def _from_name(name: str, window: str | None, role: str | None):
   found = matches["exact"] or matches["prefix"] + matches["partial"]
   if found and not target.complete:
     raise NotFound(f'{target.window["class"]} is too large to be sure "{name}" is the only match: '
-                   "press it by number from `omarchy agent computer controls` instead",
+                   f'run `{_controls_command(target.window["address"], name, role)}` and press its number.',
                    candidates=[_describe(target, node, r) for node, r in found[:20]])
   if found:
     raise NotFound(
-      f'"{name}" could mean {len(found)} controls; press one by number from `omarchy agent computer controls`, or by its whole name',
+      f'"{name}" is ambiguous ({len(found)} matches). Run `{_controls_command(target.window["address"], name, role)}`, '
+      "choose the intended row, then press its number.",
       candidates=[_describe(target, node, r) for node, r in found[:20]],
     )
   if not target.complete:
     raise NotFound(f'No control named "{name}" in the part of {target.window["class"]} that could be searched; '
                    "it is too large to search whole, so work from a screenshot")
-  raise NotFound(f'No control in {target.window["class"]} is named "{name}"', absent=True)
+  raise NotFound(f'No control in {target.window["class"]} is named "{name}". '
+                 f'Run `{_controls_command(target.window["address"], role=role)}` to find its current label.', absent=True)
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
@@ -684,6 +834,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if _secret(node, node_role):
       raise ComputerError("Refusing to fill a password or other secret: ask the person to type it themselves")
     if "EditableText" not in interfaces and "editable" not in before.get("states", []):
+      if node_role == "combo box":
+        if enter:
+          raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
+        return _choose(target, node, before, text)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
@@ -708,10 +862,6 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if enter and target.window.get("workspace") == hypr.AGENT_WORKSPACE:
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
       # holds focus there, read afresh: the person may have clicked elsewhere in it since the fill.
-      if not target.window.get("visible") and chromium(target.window):
-        return {"filled": filled, "via": via, "_acted_on": target.window,
-                "note": "Enter was not sent: a hidden Chromium holds keys until it is next shown, so it would submit "
-                        "when the person looks. Press the form's submit button instead"}
       if not target.window.get("visible") and "focused" not in filled.get("states", []):
         _focus_node(node, interfaces)
       def still_focused():
@@ -724,6 +874,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}
+      except ComputerError as e:  # refused before it went out, as for an XWayland window while one has focus
+        return {"filled": filled, "via": via, "_acted_on": target.window, "note": f"Enter was not sent: {e}"}
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:
       # Return goes to whatever has keyboard focus, so the field must hold it first.

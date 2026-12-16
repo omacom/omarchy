@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM-Tuning",
     "description": "zram, Reclaim und GPU-Speicher für verbauten RAM neu abstimmen"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

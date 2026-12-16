@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Reglare RAM",
     "description": "Reglează din nou zram, recuperarea și memoria GPU în funcție de RAM-ul instalat"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

@@ -247,6 +247,16 @@ grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
 
+# Exercise the service phase an older updater executes after replacing its package.
+restart_with_marker="$test_tmp/restart-with-marker"
+sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-restart" >"$restart_with_marker"
+sudo true
+STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=0 bash "$restart_with_marker" --services-only >/dev/null
+[[ ! -e $test_tmp/first-update ]] || fail "a standalone service restart marks the system updated"
+STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=1 bash "$restart_with_marker" --services-only >/dev/null
+[[ -f $test_tmp/first-update ]] || fail "the post-upgrade service phase leaves no shared completion marker"
+pass "only the update's service restart phase records first-update completion"
+
 # Pause archlinux-keyring-wkd-sync.timer around package operations, wait for an
 # in-flight Type=oneshot run (ActiveState=activating SubState=start) or queued
 # start Job, cancel a pending auto-restart, and restore the timer only when it
