@@ -3,7 +3,7 @@
 import struct
 import time
 
-from . import hypr
+from . import activity, hypr
 from .errors import ComputerError, Usage
 from .wayland import Connection, fixed
 
@@ -74,26 +74,56 @@ def _session():
   return VirtualPointer(), hypr.layout_box(hypr.monitors())
 
 
-def move(x: float, y: float) -> dict:
+def move(x: float, y: float, allowed=None) -> dict:
   pointer, layout = _session()
   try:
+    _mark("Moving pointer", x, y)
+    _still(allowed)
     pointer.move_to(x, y, layout)
   finally:
     pointer.close()
   return {"moved": {"x": x, "y": y}}
 
 
-def click(x: float, y: float, button: str = "left", count: int = 1, guard=None) -> dict:
+def _position(x: float | None = None, y: float | None = None) -> dict | None:
+  if hypr.DESKTOP:
+    return None
+  current = hypr.cursor()
+  if current["x"] is None or current["y"] is None:
+    raise ComputerError("Could not check the pointer before acting")
+  if x is not None and y is not None and (abs(current["x"] - x) > 1 or abs(current["y"] - y) > 1):
+    raise ComputerError("The pointer left the target. The action stopped")
+  return current
+
+
+def _unchanged(position: dict | None):
+  if position is not None and hypr.cursor() != position:
+    raise ComputerError("The pointer moved. The action stopped")
+
+
+def _mark(label: str, x: float, y: float):
+  if hypr.SHOW_ACTIONS and not hypr.DESKTOP:
+    position = _position()
+    activity.show(label, x - 8, y - 8)
+    _unchanged(position)
+
+
+def click(x: float, y: float, button: str = "left", count: int = 1, guard=None, allowed=None) -> dict:
   code = _button(button)
   pointer, layout = _session()
   try:
+    _mark("Clicking", x, y)
+    _still(allowed)
     pointer.move_to(x, y, layout)
+    position = _position(x, y)
     time.sleep(0.03)  # let the window under the pointer see it arrive before the press
     for i in range(count):
       if i:
         time.sleep(0.06)
       if guard is not None:
         guard()
+      _still(allowed)
+      _unchanged(position)
       pointer.button(code, True)
       try:
         time.sleep(0.02)
@@ -113,10 +143,16 @@ def scroll(notches: int, x: float | None = None, y: float | None = None, horizon
   pointer, layout = _session()
   try:
     if x is not None and y is not None:
+      _mark("Scrolling", x, y)
+      _still(allowed)
       pointer.move_to(x, y, layout)
       time.sleep(0.03)
+    position = _position(x, y)
+    if x is None and position is not None:
+      activity.show("Scrolling", position["x"] - 8, position["y"] - 8)
     for _ in range(abs(notches)):
       _still(allowed)  # a long scroll stops once the person takes a lent screen back
+      _unchanged(position)
       pointer.scroll(1 if notches > 0 else -1, horizontal)
   finally:
     pointer.close()
@@ -139,14 +175,21 @@ def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps
   pointer, layout = _session()
   try:
     _check(x2, y2, layout)  # before the button goes down, so a refused drag drops nothing anywhere
+    _mark("Dragging", x1, y1)
+    _still(allowed)
     pointer.move_to(x1, y1, layout)
+    position = _position(x1, y1)
     time.sleep(0.03)
+    _still(allowed)
+    _unchanged(position)
     pointer.button(code, True)
     try:
       for x, y in path(x1, y1, x2, y2, steps):
         time.sleep(0.015)
         _still(allowed)
+        _unchanged(position)
         pointer.move_to(x, y, layout)
+        position = _position()  # the compositor may clamp points between outputs
       time.sleep(0.03)
     finally:
       pointer.button(code, False)

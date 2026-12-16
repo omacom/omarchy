@@ -7,7 +7,7 @@ import os
 import shlex
 import time
 
-from . import capture, hypr, keyboard, pointer
+from . import activity, capture, hypr, keyboard, pointer
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
 
@@ -830,6 +830,11 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   if "disabled" in before.get("states", []):
     raise ComputerError(f'"{before["name"]}" is disabled')
 
+  def mark(action):
+    if target.window["visible"] and "center" in before:
+      activity.show(action, before["x"], before["y"], before["width"], before["height"])
+      hypr.may_act(target.window)
+
   if text is not None:
     if _secret(node, node_role):
       raise ComputerError("Refusing to fill a password or other secret: ask the person to type it themselves")
@@ -837,8 +842,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       if node_role == "combo box":
         if enter:
           raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
+        mark("Choosing")
         return _choose(target, node, before, text)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
+    mark("Filling")
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
@@ -897,12 +904,15 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   usable = [a for a in PREFERRED_ACTIONS if a in names and not (item and a in ("activate", "open"))]
   if usable and not (item and "select" not in usable and _on_screen(target, before)):
     index = names.index(usable[0])
+    mark("Pressing")
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
       time.sleep(0.05)
       return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
               "_acted_on": target.window}
 
   editable = "EditableText" in interfaces or "editable" in before.get("states", [])
+  if editable:
+    mark("Focusing")
   if editable and _focus_node(node, interfaces, names):
     time.sleep(0.05)
     return {"pressed": _after(target, node, node_role, before), "via": "focus",

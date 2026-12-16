@@ -135,12 +135,13 @@ def run(verb: str, argv: list):
   if verb in IN_FOREGROUND and not wanted:
     from . import desktop
     inside = desktop.enter()
-  saved = hypr.FOREGROUND, hypr.DESKTOP
+  saved = hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS
   hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
+  hypr.SHOW_ACTIONS = wanted or (not inside and verb in ("press", "click", "click-at", "scroll", "drag", "move"))
   try:
     return _run(verb, a)
   finally:
-    hypr.FOREGROUND, hypr.DESKTOP = saved
+    hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS = saved
 
 
 def _run(verb: str, a):
@@ -211,11 +212,11 @@ def _act(verb: str, a):
         capture.guard_screenshot_point(photographed, a.x, a.y)
 
       guard()
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard)
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard, allowed)
     if verb == "click":
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, None, allowed)
     if verb == "move":
-      return pointer.move(a.x, a.y)
+      return pointer.move(a.x, a.y, allowed)
     if verb == "scroll":
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal, allowed)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps, allowed)
