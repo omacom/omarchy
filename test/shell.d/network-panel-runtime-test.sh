@@ -68,10 +68,6 @@ JS
   chmod +x "$stage/bin/omarchy-network-wifi"
   printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "$NETWORK_TEST_BROWSER_LOG"\n' >"$stage/bin/omarchy-network-captive-portal"
   chmod +x "$stage/bin/omarchy-network-captive-portal"
-
-  # A login shell can put installed commands ahead of the fixture's stubs.
-  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$stage/bin/bash"
-  chmod +x "$stage/bin/bash"
 }
 
 # run_panel <description>: run the staged fixture to completion.
