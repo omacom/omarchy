@@ -455,6 +455,40 @@ check(world.calls > 0 and world.windows["0xb"].workspace == 2 and on(2) == "eDP-
 ' || fail "a removed monitor is reconciled after its teardown, not during it"
 pass "a removed monitor is reconciled after its teardown, not during it"
 
+run_lua orphaned '
+plug("eDP-1", 0, "Panel", 1)
+plug("HDMI-A-1", 1, "Samsung", 11)
+world.focused = "HDMI-A-1"
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 11)
+window("0xb", 2)
+unplug("eDP-1")
+
+-- The surviving display has no active workspace and Hyprland lost the
+-- monitor of both its own workspace and one from the disabled panel.
+local function orphan()
+  monitor_named("HDMI-A-1").active = nil
+  for _, workspace in ipairs(world.workspaces) do
+    workspace.monitor = nil
+  end
+end
+
+orphan()
+world.handlers["monitor.removed"]({ name = "eDP-1" })
+fire_timers()
+local removed = on(11) == "HDMI-A-1" and shows("HDMI-A-1") == 11
+local guest = world.windows["0xb"].workspace
+
+orphan()
+load_module()
+world.handlers["config.reloaded"]()
+local reloaded = on(11) == "HDMI-A-1" and shows("HDMI-A-1") == 11
+check(removed and reloaded, "the external workspace comes home after removal (" .. tostring(removed) .. ") and reload (" .. tostring(reloaded) .. ")")
+check(guest == 2 and on(guest) == "HDMI-A-1", "the disabled panel workspace is reachable on the surviving display")
+' || fail "reconciliation recovers occupied workspaces left without a monitor"
+pass "reconciliation recovers occupied workspaces left without a monitor"
+
 run_lua return-visible '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)

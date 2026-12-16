@@ -654,6 +654,31 @@ function M.reconcile(added, gone)
     end
   end
 
+  -- Hyprland can leave occupied workspaces without a monitor after teardown.
+  local function rehome()
+    local fallback
+    for _, monitor in ipairs(monitors) do
+      if monitor.name ~= "FALLBACK" then
+        fallback = monitor
+        break
+      end
+    end
+    if not fallback then
+      return
+    end
+
+    for _, workspace in ipairs(hl.get_workspaces()) do
+      if regular(workspace) and not workspace.monitor and (workspace.windows or 0) > 0 then
+        local target = owner(workspace.id, monitors, by_connector)
+        if not target or target.name == "FALLBACK" then
+          target = fallback
+        end
+        hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(workspace.id), monitor = target.name }))
+        changed = true
+      end
+    end
+  end
+
   restore()
 
   -- Views first for a new monitor, so the number Hyprland gave it is left empty
@@ -663,6 +688,8 @@ function M.reconcile(added, gone)
   end
   place()
   merge()
+  -- Recover orphaned workspaces without renumbering them on this pass.
+  rehome()
 
   -- Moving a visible workspace home leaves a gap Hyprland fills with anything.
   own_views()
