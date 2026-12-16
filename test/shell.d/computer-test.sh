@@ -296,6 +296,28 @@ assert listed[0].get("row") == "Invoice 7", listed
 orders = Tree("frame", "Fake", *(Tree("table row", who, Tree("table cell", "", Tree("push button", "Approve"))) for who in ("Copper 44", "Copper 48")))
 listed = [e for _, _, e in a11y._list(fake_target(orders), 150, find="copper 48")]
 assert [(e["name"], e.get("row")) for e in listed] == [("Approve", "Copper 48")], listed
+
+# A row can have coordinates inside its window while clipped by a smaller scroll container.
+from unittest.mock import patch
+
+class ClippedRow(Tree):
+  showing = False
+  def get_state_set(self):
+    return type("States", (), {"contains": lambda _, state: self.showing and state == St.SHOWING})()
+  def get_interfaces(self): return ["Component"]
+
+row = ClippedRow("push button", "Copper 79")
+clipped_table = Tree("frame", "Fake", row)
+def reveal(node, _where):
+  assert node is row
+  node.showing = True
+  return True
+
+with patch.object(a11y, "Target", side_effect=lambda _window: fake_target(clipped_table)), \
+     patch.object(hypr, "may_act"), patch.object(a11y, "_on_screen", return_value=True), \
+     patch.object(a11y.atspi().Component, "scroll_to", side_effect=reveal) as scroll:
+  assert a11y.controls("fake", find="Copper 79", scroll=True)["controls"][0]["name"] == "Copper 79"
+  scroll.assert_called_once()
 assert text.render("controls", {"window": {"class": "fake", "title": "Orders"}, "controls": listed, "find": "copper 48"}).endswith('push button "Approve" in "Copper 48"')
 
 # A closed combo box shows the option it holds, which is how a choice is checked without opening it again.
