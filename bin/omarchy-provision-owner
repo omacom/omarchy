@@ -560,15 +560,16 @@ greeter_screen() {
   # never happened.
   while true; do
     if ((interrupted)); then
+      trap : INT
       interrupted=0
       _greeter_kill_anim
       stty sane </dev/tty 2>/dev/null || true
       printf '%s%s%s' "$RESET" "$CLEAR" "$SHOW_CURSOR"
       fit_console_font
-      trap : INT
       confirm_reboot && exec systemctl reboot
       trap 'interrupted=1' INT
       brand_console_font
+      resized=0
       _greeter_draw
       drawn_sig=$(console_signature 2>/dev/null) || drawn_sig=""
       continue

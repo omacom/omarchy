@@ -957,7 +957,7 @@ pass "the console font draws a logo's dots in glyphs the screen has no other use
 # offer a reboot, and continue setup when declined instead of dying on SIGINT.
 greeter=$tmp/greeter
 mkdir -p "$greeter/bin"
-mkfifo "$greeter/tty"
+mkfifo "$greeter/tty" "$greeter/redrawn"
 sed -n '/^greeter_screen() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" |
   sed "s|/dev/tty|$greeter/tty|g" >"$greeter/greeter.sh"
 grep -q '^greeter_screen() {' "$greeter/greeter.sh" ||
@@ -965,7 +965,12 @@ grep -q '^greeter_screen() {' "$greeter/greeter.sh" ||
 
 cat >"$greeter/bin/ttfx" <<'SH'
 #!/bin/bash
+redrawing=0
+[[ ! -s $GREETER_DIR/ttfx-pids ]] || redrawing=1
 printf '%s\n' "$$" >>"$GREETER_DIR/ttfx-pids"
+if (( redrawing )); then
+  printf '\n' >"$GREETER_DIR/redrawn"
+fi
 exec sleep 30
 SH
 cat >"$greeter/bin/stty" <<'SH'
@@ -1002,7 +1007,13 @@ set +e
     fi
     echo "40 120||"
   }
-  fit_console_font() { echo "fit_console_font" >>"$greeter/events"; }
+  fit_console_font() {
+    echo "fit_console_font" >>"$greeter/events"
+    if [[ -e $greeter/interrupted && ! -e $greeter/repeated ]]; then
+      : >"$greeter/repeated"
+      kill -INT "$target"
+    fi
+  }
   brand_console_font() { echo "brand_console_font" >>"$greeter/events"; }
   confirm_reboot() {
     local first_pid
@@ -1012,36 +1023,51 @@ set +e
     return 1
   }
   source "$greeter/greeter.sh"
-  exec 8<>"$greeter/tty"
+  exec 8<>"$greeter/tty" 9<>"$greeter/redrawn"
   target=$BASHPID
   (
-    for _ in {1..100}; do
-      [[ -f $greeter/ttfx-pids ]] && (( $(wc -l <"$greeter/ttfx-pids") >= 2 )) && break
-      sleep 0.02
-    done
-    printf '\n' >&8
+    if IFS= read -r -t 30 -u 9; then
+      printf '\n' >&8
+    else
+      printf 'greeter redraw timed out\n' >>"$greeter/events"
+      kill -TERM "$target"
+    fi
   ) >/dev/null 2>&1 &
   driver=$!
+  trap 'kill "$driver" 2>/dev/null || true; wait "$driver" 2>/dev/null || true' EXIT
   greeter_screen >"$greeter/out"
   printf 'after_trap=%s\n' "$(trap -p INT)" >>"$greeter/events"
-  wait "$driver" 2>/dev/null || true
-  exec 8>&-
+  wait "$driver"
+  trap - EXIT
+  if IFS= read -r -t 0 -u 8; then
+    printf 'greeter did not read Return\n' >>"$greeter/events"
+    exit 1
+  fi
 )
 greeter_status=$?
 set -e
 
+greeter_pids=()
 if [[ -f $greeter/ttfx-pids ]]; then
-  while IFS= read -r pid; do
-    [[ -n $pid ]] && kill "$pid" 2>/dev/null || true
-  done <"$greeter/ttfx-pids"
+  mapfile -t greeter_pids <"$greeter/ttfx-pids"
+  for pid in "${greeter_pids[@]}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      printf 'anim-left-running\n' >>"$greeter/events"
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
 fi
 
 (( greeter_status == 0 )) ||
-  fail "Ctrl+C on the greeter does not abort setup when reboot is declined" "status $greeter_status"
+  fail "Ctrl+C on the greeter does not abort setup when reboot is declined" "status $greeter_status: $(cat "$greeter/events" 2>/dev/null)"
+(( ${#greeter_pids[@]} == 2 )) ||
+  fail "declining a reboot redraws the greeter once after repeated Ctrl+C"
+! grep -qx "anim-left-running" "$greeter/events" ||
+  fail "Return stops the redrawn greeter animation"
 ! grep -qx "anim-still-running" "$greeter/events" ||
   fail "Ctrl+C stops the greeter animation before offering a reboot"
-grep -qx "confirm_reboot trap=trap -- ':' SIGINT" "$greeter/events" ||
-  fail "Ctrl+C on the greeter offers a reboot with SIGINT ignored during the prompt" "$(cat "$greeter/events")"
+(( $(grep -cx "confirm_reboot trap=trap -- ':' SIGINT" "$greeter/events") == 1 )) ||
+  fail "repeated Ctrl+C on the greeter offers a reboot once with SIGINT ignored during the prompt" "$(cat "$greeter/events")"
 ! grep -q "^systemctl " "$greeter/events" ||
   fail "declining the reboot offer does not reboot the machine" "$(cat "$greeter/events")"
 (( $(grep -cx "stty sane" "$greeter/events") >= 2 )) ||
