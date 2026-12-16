@@ -78,6 +78,7 @@ Scope {
           id: caption
           anchors.centerIn: parent
           text: root.action
+          textFormat: Text.PlainText
           color: Commons.Color.foreground
           font.pixelSize: 13
         }
