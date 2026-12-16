@@ -537,6 +537,19 @@ ShellRoot {
     }
     registry.setEnabled("omarchy.first-widget", true)
     var switchedBack = root.config.bar.layout.center
+
+    root.config = {
+      version: 1,
+      bar: { layout: { left: [], center: [{ id: "local.first-widget", size: 2 }], right: [{ id: "shared.first-widget", size: 3 }] } },
+      plugins: []
+    }
+    registry.setEnabled("local.first-widget", false)
+    root.assertDeepEqual(
+      [root.config.bar.layout.center, root.config.bar.layout.right],
+      [[], [{ id: "shared.first-widget", size: 3 }]],
+      "disabling one of two active widget clones leaves only the surviving clone on the bar"
+    )
+
     root.config = { version: 1, bar: { layout: { left: [], center: [{ id: "local.first-widget", size: 2 }, { id: "local.first-widget", size: 3 }], right: [] } }, plugins: [] }
     registry.setEnabled("shared.first-widget", true)
     var tookEverySlot = root.config.bar.layout.center

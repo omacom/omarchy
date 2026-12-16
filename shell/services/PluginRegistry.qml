@@ -495,19 +495,20 @@ QtObject {
     }
   }
 
-  function restoreCloneSource(config, cloneIds, sourceId) {
-    if (cloneIds.some(function(cloneId) { return findBarLocation(config, cloneId, "").found }))
+  function retireClones(config, cloneIds, sourceId) {
+    if (sourceId && cloneIds.some(function(cloneId) { return findBarLocation(config, cloneId, "").found }))
       removeBarEntries(config, sourceId)
     cloneIds.forEach(function(cloneId) {
       var cloneManifest = installedPlugins[cloneId]
       var isBarOption = cloneManifest && Array.isArray(cloneManifest.kinds)
         && cloneManifest.kinds.indexOf("bar") !== -1
       if (isBarOption) {
-        if (sourceId === "omarchy.bar") delete config.bar.id
+        if (!sourceId || sourceId === "omarchy.bar") delete config.bar.id
         else config.bar.id = sourceId
         return
       }
-      replaceBarEntries(config, cloneId, sourceId)
+      if (sourceId) replaceBarEntries(config, cloneId, sourceId)
+      else removeBarEntries(config, cloneId)
       // A multi-kind clone can sit in the bar and in plugins[] at once, and
       // either record alone would keep it active.
       config.plugins = config.plugins.filter(function(entry) {
@@ -549,13 +550,13 @@ QtObject {
       // built-in retires its clones, and enabling a clone retires the others,
       // handing their place on the bar to the clone enabled last.
       if (value && manifest && manifest.__isFirstParty) {
-        restoreCloneSource(config, activeClonesFor(config, key), key)
+        retireClones(config, activeClonesFor(config, key), key)
       }
       if (value && clonedFrom) {
         var retired = activeClonesFor(config, clonedFrom).filter(function(clone) { return clone !== key })
         if (isBarWidget && retired.some(function(clone) { return findBarLocation(config, clone, "").found }))
           removeBarEntries(config, key)
-        restoreCloneSource(config, retired, clonedFrom)
+        retireClones(config, retired, clonedFrom)
       }
 
       if (isBarOption) {
@@ -600,8 +601,12 @@ QtObject {
         return
       }
 
-      if (clonedFrom) restoreCloneSource(config, [key], clonedFrom)
-      else if (location.kind === "bar") config.bar.layout[location.section].splice(location.index, 1)
+      if (clonedFrom) {
+        var siblingActive = activeClonesFor(config, clonedFrom).some(function(clone) {
+          return clone !== key && !isDisabled(config, clone)
+        })
+        retireClones(config, [key], siblingActive ? "" : clonedFrom)
+      } else if (location.kind === "bar") config.bar.layout[location.section].splice(location.index, 1)
       else if (location.kind === "plugin") config.plugins.splice(location.index, 1)
 
       // Dropping the layout entry is the whole story for a widget. Anything
