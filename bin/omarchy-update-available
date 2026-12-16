@@ -5,11 +5,14 @@
 set -euo pipefail
 
 updates=()
+check_failed=0
 
 if [[ $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
   upstream=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
   if [[ -n $upstream ]]; then
-    GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet 2>/dev/null || true
+    if ! GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet 2>/dev/null; then
+      check_failed=1
+    fi
 
     behind=$(git -C "$OMARCHY_PATH" rev-list --count "HEAD..$upstream" 2>/dev/null || echo 0)
     if (( behind > 0 )); then
@@ -29,17 +32,36 @@ fi
 
 # Until the first omarchy update, any package counts: a machine installed from
 # older media needs one even when Omarchy's own package is current.
-if ! omarchy-done check first-update; then
-  mapfile -t pending < <(checkupdates --nocolor 2>/dev/null || true)
-  updates+=("${pending[@]}")
-elif [[ -n $package ]]; then
-  update=$(checkupdates --nocolor 2>/dev/null | awk -v package="$package" '$1 == package { print; exit }' || true)
-  [[ -z $update ]] || updates+=("$update")
+first_update_done=1
+if [[ ! -f /var/lib/omarchy/first-update ]] && ! omarchy-done check first-update; then
+  first_update_done=0
+fi
+
+if (( ! first_update_done )) || [[ -n $package ]]; then
+  check_status=0
+  check_output=$(checkupdates --nocolor 2>/dev/null) || check_status=$?
+
+  if (( check_status == 0 )); then
+    if (( ! first_update_done )); then
+      if [[ -n $check_output ]]; then
+        mapfile -t pending <<<"$check_output"
+        updates+=("${pending[@]}")
+      fi
+    else
+      update=$(awk -v package="$package" '$1 == package { print; exit }' <<<"$check_output")
+      [[ -z $update ]] || updates+=("$update")
+    fi
+  elif (( check_status != 2 )); then
+    check_failed=1
+  fi
 fi
 
 if (( ${#updates[@]} > 0 )); then
   printf '%s\n' "${updates[@]}"
   exit 0
+elif (( check_failed )); then
+  echo "Could not check for Omarchy updates" >&2
+  exit 2
 else
   echo "Omarchy is up to date"
   exit 1
