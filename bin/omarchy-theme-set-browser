@@ -80,11 +80,30 @@ done
 wait "$policy_pid" || failed=1
 
 # Refresh each running browser in parallel, so one slow launch doesn't
-# serialize the rest.
+# serialize the rest. When a browser also has a running isolated web app
+# instance under ~/.local/share/omarchy/webapps/<key>, refresh it too.
+webapps_root="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
 refresh_pids=()
 for command in "${browsers_to_refresh[@]}"; do
   "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
   refresh_pids+=("$!")
+
+  case $command in
+  chromium) webapp_key=chromium ;;
+  google-chrome-stable | google-chrome) webapp_key=chrome ;;
+  brave) webapp_key=brave ;;
+  brave-origin) webapp_key=brave-origin ;;
+  microsoft-edge-stable | microsoft-edge) webapp_key=edge ;;
+  *) webapp_key="" ;;
+  esac
+
+  if [[ -n $webapp_key ]]; then
+    webapp_dir="$webapps_root/$webapp_key"
+    if [[ -S $webapp_dir/SingletonSocket && -O $webapp_dir/SingletonSocket ]]; then
+      "$command" --user-data-dir="$webapp_dir" --refresh-platform-policy --no-startup-window &>/dev/null &
+      refresh_pids+=("$!")
+    fi
+  fi
 done
 
 for pid in "${refresh_pids[@]}"; do
