@@ -298,14 +298,15 @@ is_on_external_power() {
     [[ -r $supply/type && -r $supply/online ]] || continue
     s_type=$(<"$supply/type")
     s_online=$(<"$supply/online")
-    [[ $s_online == "1" ]] || continue
-    if [[ $s_type == "Mains" ]]; then
-      return 0
-    elif [[ ( $s_type == "USB" || $s_type == "Wireless" ) && $battery_discharging == "false" ]]; then
-      if [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
+    # USB-PD PPS can report online=2 while the charger powers the laptop.
+    case "$s_type:$s_online" in
+      Mains:1) return 0 ;;
+      USB:[12] | USB_*:[12] | Wireless:1)
+        [[ $battery_discharging == "true" ]] && continue
+        [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]] && continue
         return 0
-      fi
-    fi
+        ;;
+    esac
   done
 
   return 1

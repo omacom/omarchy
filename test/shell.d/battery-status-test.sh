@@ -496,6 +496,19 @@ env "${usbc_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" po
 grep -Fx $'ac_plugged\t1' "$usbc_dir/sleep-run/last-sleep" >/dev/null || fail "USB-PD PPS (online=2) marks sleep as ac_plugged=1" "$(cat "$usbc_dir/sleep-run/last-sleep")"
 pps_hold_out=$(OMARCHY_POWER_SUPPLY_PATH="$usbc_dir/power" OMARCHY_SLEEP_RUN_DIR="$usbc_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$usbc_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$usbc_dir/bat-state" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'state\tholding' <<<"$pps_hold_out" >/dev/null || fail "USB-PD PPS (online=2) counts as AC online for charge holding" "$pps_hold_out"
+
+# Simulate unplugging at the first wait, with the battery held at its limit.
+cat >"$usbc_dir/bin/sleep" <<'STUB'
+#!/bin/bash
+echo 0 >"$OMARCHY_POWER_SUPPLY_PATH/qcom-battmgr-usb/online"
+STUB
+chmod +x "$usbc_dir/bin/sleep"
+for supply in USB:2 USB_PD:1; do
+  echo "${supply%:*}" >"$usbc_dir/power/qcom-battmgr-usb/type"
+  echo "${supply#*:}" >"$usbc_dir/power/qcom-battmgr-usb/online"
+  usage_out=$(env "${usbc_env[@]}" PATH="$usbc_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --skip-sleep)
+  grep -q 'Unplug external power' <<<"$usage_out" || fail "battery-usage waits for $supply to disconnect" "$usage_out"
+done
 rm -rf "$usbc_dir"
 pass "omarchy-sleep-stats tracks battery drain, detects USB-C AC, clamps wrapped S0ix, and falls back across AC/short sleeps"
 
