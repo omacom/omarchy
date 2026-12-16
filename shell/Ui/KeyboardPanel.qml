@@ -137,7 +137,7 @@ PanelWindow {
   // --- screen + lifetime ---------------------------------------------------
 
   screen: anchorWindow ? anchorWindow.screen : null
-  visible: open || card.opacity > 0 || popoutSwitching
+  visible: open || card.opacity > 0 || popoutSwitching || returningPointer
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
 
@@ -304,6 +304,7 @@ PanelWindow {
   onOpenChanged: {
     heightLive = false
     if (open) {
+      returningPointer = true
       heightSettle.restart()
       if (content) contentRequested = true
       focusPrimed = false
@@ -330,6 +331,15 @@ PanelWindow {
       forgetCard()
       if (popoutSwitchClosing) closeSwitchTimer.restart()
     }
+  }
+
+  // With animations off there's no fade to wait out, so the window stays for
+  // the frame that empties its mask: once the next one starts, the bar has the
+  // pointer back.
+  property bool returningPointer: false
+  FrameAnimation {
+    running: root.returningPointer && !root.open
+    onTriggered: if (currentFrame > 0) root.returningPointer = false
   }
 
   Timer {
