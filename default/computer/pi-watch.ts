@@ -102,7 +102,7 @@ export default function (pi: ExtensionAPI) {
         if (watcher !== child) return;
         watcher = undefined;
         closeLines = undefined;
-        if (!ready || (child.exitCode !== 0 && child.exitCode !== null)) {
+        if (!ready || child.exitCode !== 0) {
           ctx.ui.notify(error.trim() || "The desktop watcher stopped unexpectedly.", "warning");
         }
       });
