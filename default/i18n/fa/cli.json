@@ -473,6 +473,7 @@
     "one": "%1 فایل",
     "other": "%1 فایل"
   },
+  "tailscale.notInstalled": "Tailscale CLI نصب نیست یا در PATH نیست",
   "tailscale.received": "%1 دریافت شد",
   "tailscale.savedTo": "در %1 ذخیره شد",
   "tailscale.sendFailed": "ارسال به %1 نشد",

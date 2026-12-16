@@ -473,6 +473,7 @@
     "one": "%1 ta fayl",
     "other": "%1 ta fayl"
   },
+  "tailscale.notInstalled": "Tailscale CLI oʻrnatilmagan yoki PATH da yoʻq",
   "tailscale.received": "%1 qabul qilindi",
   "tailscale.savedTo": "%1 ga saqlandi",
   "tailscale.sendFailed": "%1 ga yuborib boʻlmadi",

@@ -473,6 +473,7 @@
     "one": "%1 கோப்பு",
     "other": "%1 கோப்புகள்"
   },
+  "tailscale.notInstalled": "Tailscale CLI நிறுவப்படவில்லை அல்லது PATH இல் இல்லை",
   "tailscale.received": "%1 பெறப்பட்டது",
   "tailscale.savedTo": "%1 இல் சேமிக்கப்பட்டது",
   "tailscale.sendFailed": "%1 க்கு அனுப்ப முடியவில்லை",

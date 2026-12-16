@@ -473,6 +473,7 @@
     "one": "%1 bestand",
     "other": "%1 bestanden"
   },
+  "tailscale.notInstalled": "Tailscale CLI is niet geïnstalleerd of staat niet in PATH.",
   "tailscale.received": "%1 ontvangen",
   "tailscale.savedTo": "Opgeslagen in %1",
   "tailscale.sendFailed": "Kon niet verzenden naar %1",

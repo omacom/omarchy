@@ -473,6 +473,7 @@
     "one": "%1 tiedosto",
     "other": "%1 tiedostoa"
   },
+  "tailscale.notInstalled": "Tailscale CLI ei ole asennettu tai ei ole PATHissa.",
   "tailscale.received": "Vastaanotettu %1",
   "tailscale.savedTo": "Tallennettu kohteeseen %1",
   "tailscale.sendFailed": "Lähettäminen kohteeseen %1 ei onnistunut",

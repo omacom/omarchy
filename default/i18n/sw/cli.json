@@ -473,6 +473,7 @@
     "one": "%1 faili",
     "other": "%1 faili"
   },
+  "tailscale.notInstalled": "Tailscale CLI haijasakinishwa au haipo kwenye PATH.",
   "tailscale.received": "Imepokelewa %1",
   "tailscale.savedTo": "Imehifadhiwa kwenye %1",
   "tailscale.sendFailed": "Imeshindwa kutuma kwa %1",

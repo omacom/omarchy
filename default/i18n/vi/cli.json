@@ -466,6 +466,7 @@
   "tailscale.fileCount": {
     "other": "%1 tệp"
   },
+  "tailscale.notInstalled": "Tailscale CLI chưa được cài đặt hoặc không có trong PATH.",
   "tailscale.received": "Đã nhận %1",
   "tailscale.savedTo": "Đã lưu vào %1",
   "tailscale.sendFailed": "Không thể gửi tới %1",
