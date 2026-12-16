@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux-pikanäppäimet",
   "Toggle Quake console": "Quake-konsoli päälle/pois",
+  "Toggle agent workspace": "Vaihda agenttityötila",
   "Toggle dictation": "Sanelu päälle/pois",
   "Toggle full screen desktop": "Koko näytön työpöytä päälle/pois",
   "Toggle laptop display": "Kannettavan näyttö päälle/pois",
