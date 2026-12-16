@@ -24,10 +24,12 @@ Panel {
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
-  // With the percentage shown the button paints a text block wider than an
+  readonly property bool hasProfileModifier: root.discharging && (root.activeProfile === "power-saver" || root.activeProfile === "performance")
+  readonly property bool hasModifier: root.hasProfileModifier || root.chargeThresholdActive
+  // With the percentage or modifier shown the button paints a text block wider than an
   // icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
-  readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
+  readonly property real openPanelIndicatorWidth: (showPercentage || root.hasModifier) && !button.vertical ? button.paintedContentWidth : 0
   readonly property bool batteryPresent: {
     var device = UPower.displayDevice
     return !!(device && device.isPresent)
@@ -48,7 +50,10 @@ Panel {
       Charging: UPowerDeviceState.Charging,
       Discharging: UPowerDeviceState.Discharging,
       FullyCharged: UPowerDeviceState.FullyCharged,
-      PendingCharge: UPowerDeviceState.PendingCharge
+      PendingCharge: UPowerDeviceState.PendingCharge,
+      // Some firmware reports a charge limit as PendingDischarge rather than
+      // PendingCharge while the laptop is connected to AC.
+      PendingDischarge: UPowerDeviceState.PendingDischarge
     }
   }
 
@@ -81,12 +86,12 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.activeProfile, root.batteryInfo.threshold)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit, root.batteryInfo.threshold)
   }
 
   function profileIcon(name) {
@@ -109,6 +114,7 @@ Panel {
     chargeRateFresh = discharging
     if (discharging) chargeRateSettle.stop()
     else chargeRateSettle.restart()
+    refreshBatteryInfo()
   }
   Timer {
     id: chargeRateSettle
@@ -117,7 +123,7 @@ Panel {
   }
   readonly property bool chargeThresholdActive: {
     var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.batteryInfo.threshold)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
@@ -460,12 +466,21 @@ Panel {
     }
   }
 
+  Component.onCompleted: {
+    if (batteryService && batteryService.activePowerProfile)
+      syncActiveProfile(batteryService.activePowerProfile)
+    else
+      syncActiveProfile(profileName(PowerProfiles.profile))
+    refreshBatteryInfo()
+  }
+
   BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
     text: root.batteryIcon()
     labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    slotSize: Style.bar.iconSlot * (!vertical && root.hasModifier ? 1.5 : 1)
     tooltipText: ""
     onPressed: function(b) {
       if (!root.batteryPresent) return
