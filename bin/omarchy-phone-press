@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Press a control on the phone by its number from controls or by its name, or fill a field with --text
+# omarchy:args=<number|name> [--role role] [--text text|-] [--enter] [--long] [--no-changes] [--device serial] [--json]
+# omarchy:examples=omarchy phone press 4 | omarchy phone press 'Where to?' --text 'Airport' --enter
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone press "$@"
