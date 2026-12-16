@@ -111,6 +111,17 @@ def find_command(name: str) -> str | None:
   return shutil.which(name, path=runtime_env().get("PATH"))
 
 
+def renew_login(argv: list[str], extra_env: dict[str, str] | None = None) -> None:
+  """Runs a command that has the agent's CLI renew its own lapsed token as it
+  starts. Callers re-read their credentials after; a failure leaves the token
+  lapsed, as it was."""
+  env = {**runtime_env(), **(extra_env or {})}
+  try:
+    subprocess.run(argv, env=env, cwd="/", stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+  except (OSError, subprocess.SubprocessError) as error:
+    warn(f"{argv[0]} token renewal failed: {error}")
+
+
 # --------------------------------------------------------- untrusted values
 
 
