@@ -342,25 +342,14 @@ grep -qx 'systemctl start archlinux-keyring-wkd-sync.timer' "$wkd_log" ||
   fail "update restores a paused wkd-sync timer even when the update fails" "$(cat "$wkd_log")"
 pass "update restores a paused wkd-sync timer on failure"
 
-# Extra arguments to omarchy-update-pkg-prune are a usage error and must not prune.
-prune_bin="$test_tmp/prune-bin"
-mkdir -p "$prune_bin"
-cat >"$prune_bin/sudo" <<'SH'
-#!/bin/bash
-printf '%s\n' "$*" >>"$PRUNE_SUDO_LOG"
-exit 0
-SH
-chmod +x "$prune_bin/sudo"
-
-: >"$test_tmp/prune-sudo.log"
+reset_boundary
 prune_status=0
-PRUNE_SUDO_LOG="$test_tmp/prune-sudo.log" \
-  PATH="$prune_bin:$PATH" \
-  "$ROOT/bin/omarchy-update-pkg-prune" --bogus >"$test_tmp/prune.out" 2>"$test_tmp/prune.err" || prune_status=$?
+SUDO_TEST_SUDO_FAIL=1 \
+  "$ROOT/bin/omarchy-update-pkg-prune" --bogus >/dev/null 2>"$test_tmp/prune.err" || prune_status=$?
 (( prune_status == 2 )) ||
   fail "omarchy-update-pkg-prune rejects extra arguments with exit 2" "status $prune_status: $(<"$test_tmp/prune.err")"
 [[ $(<"$test_tmp/prune.err") == "Usage: omarchy-update-pkg-prune" ]] ||
   fail "omarchy-update-pkg-prune prints usage to stderr on extra arguments" "$(<"$test_tmp/prune.err")"
-[[ ! -s $test_tmp/prune-sudo.log ]] ||
-  fail "omarchy-update-pkg-prune does not invoke sudo on extra arguments" "$(<"$test_tmp/prune-sudo.log")"
+[[ ! -s $SUDO_TEST_LOG ]] ||
+  fail "omarchy-update-pkg-prune does not invoke sudo on extra arguments" "$(<"$SUDO_TEST_LOG")"
 pass "omarchy-update-pkg-prune rejects extra arguments without invoking sudo"
