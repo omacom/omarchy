@@ -33,3 +33,9 @@ A theme can give a still background two kinds of companion video. Neither shows 
 | When it plays | At boot, when switching to a theme with that background selected, and when choosing that background. Not when refreshing a theme. | All the time, after the intro if there is one. On battery, the still shows instead, and the loop comes back once you plug in. |
 
 Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omarchy does this by default in a virtual machine. To turn off just the intros, run `omarchy theme bg intro toggle`.
+
+## Using your own wallpaper program
+
+Omarchy draws its own background, and each time the shell restarts, which it does after every update, that background lands on top of a wallpaper another program is showing, like one from `mpvpaper`. To let your own program keep the wallpaper, turn the Omarchy background off with `omarchy plugin disable omarchy.background`, or under _Setup > Plugins > Disable Plugin_ in the Omarchy menu (`Super + Space`).
+
+The lock screen still shows the theme's background. Double-clicking the desktop no longer opens the background and theme pickers, so use their hotkeys, and a theme's intros still play over your wallpaper until you turn them off with `omarchy theme bg intro toggle`. `omarchy plugin enable omarchy.background` brings the Omarchy background back.
