@@ -1,0 +1,36 @@
+#!/bin/bash -p
+
+# omarchy:hidden=true
+# omarchy:summary=Blank or restore the M1 Touch Bar backlight.
+# omarchy:args=<off|restore>
+
+# This is a PolicyKit entry point. Privileged Bash ignores BASH_ENV and
+# exported shell functions before the fixed sysfs write below.
+[[ $- == *p* && $# == 1 ]] || exit 1
+case "$1" in
+off | restore) ;;
+*) exit 1 ;;
+esac
+
+power=/sys/class/backlight/228600000.dsi.0/bl_power
+[[ -w $power ]] || exit 0
+/usr/bin/grep -Fzxq apple,j293 /sys/firmware/devicetree/base/compatible 2>/dev/null || exit 0
+(( EUID == 0 )) || exit 1
+
+# Also serialize direct PolicyKit calls to this helper.
+exec {lock_fd}>/run/omarchy-touchbar-lock-power.lock || exit 1
+/usr/bin/flock "$lock_fd" || exit 1
+
+# Save ownership of the blank so restore leaves a separately blanked bar alone.
+blanked=/run/omarchy-touchbar-lock-blanked
+if [[ $1 == "off" ]]; then
+  if [[ $(<"$power") == "0" ]]; then
+    : >"$blanked" || exit 1
+    if ! printf '4\n' >"$power"; then
+      /usr/bin/rm -f -- "$blanked"
+      exit 1
+    fi
+  fi
+elif [[ -e $blanked ]]; then
+  printf '0\n' >"$power" && /usr/bin/rm -f -- "$blanked"
+fi
