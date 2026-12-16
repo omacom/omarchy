@@ -166,6 +166,24 @@ with patch.object(computer.Session, "_run", side_effect=[
   desktop.listings.cleanup()
   other_turn.listings.cleanup()
 
+with patch.object(computer.Session, "_run", side_effect=[
+  (True, '{"window":{"address":"0x2"}}'),
+  (True, '{"controls":[{"n":2,"name":"First"}],"truncated":true}'),
+  (True, '{"controls":[{"n":61,"name":"Send"}]}'),
+  (True, 'Pressed Send'),
+]) as runner:
+  desktop = computer.Session(computer.request("Use my computer to open Browser"), lambda app: (app, "omarchy-browser.desktop"), None)
+  assert desktop.execute({"action":"open", "app":"Browser"})[1]
+  runner.assert_called_with("launch", "--json", "--app-id", "omarchy-browser.desktop")
+  controls = {"action":"controls", "window":"0x2"}
+  assert "cut short" in desktop.execute(controls)[0]
+  assert '"n": 61' in desktop.execute({**controls, "find":"Send"})[0]
+  runner.assert_called_with("controls", "--window", "0x2", "--limit", "45", "--own", "--json", "--find=Send")
+  assert not desktop.execute({"action":"press", "window":"0x2", "control":2})[1]
+  assert desktop.execute({"action":"press", "window":"0x2", "control":61, "confirm":True})[1]
+  runner.assert_called_with("press", "61", "--window", "0x2", "--confirm")
+  desktop.listings.cleanup()
+
 def stream(*deltas):
   return io.BytesIO("".join("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n" for delta in deltas).encode())
 

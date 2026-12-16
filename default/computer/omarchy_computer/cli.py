@@ -106,6 +106,7 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--window", help=window_help)
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm a focused button or form submission")
   elif verb == "launch":
+    p.add_argument("--app-id", help="launch an installed desktop entry by ID")
     p.add_argument("command", nargs=argparse.REMAINDER, help="the program and its arguments")
   elif verb in ("show", "hide"):
     pass
@@ -235,7 +236,10 @@ def _act(verb: str, a):
   if verb in ("launch", "show", "hide", "ask", "borrow"):
     from . import workspace
     if verb == "launch":
-      return workspace.launch(a.command, not hypr.FOREGROUND, own_profile=not a.foreground)
+      if a.app_id and a.command:
+        raise Usage("Give either a desktop entry ID or a command")
+      command = workspace.desktop_command(a.app_id, not a.foreground) if a.app_id else a.command
+      return workspace.launch(command, not hypr.FOREGROUND, own_profile=not a.foreground)
     if verb == "borrow":
       return workspace.borrow(a.reason, a.timeout)
     if verb == "ask":

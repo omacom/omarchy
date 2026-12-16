@@ -56,6 +56,33 @@ def command_line(argv: list, own_profile: bool) -> list:
   return list(argv)
 
 
+def desktop_command(desktop_id: str, own_profile: bool) -> list:
+  if not own_profile:
+    return ["gtk-launch", "--", desktop_id]
+  from gi.repository import Gio, GLib
+  app = Gio.DesktopAppInfo.new(desktop_id)
+  if app is None or not app.get_commandline():
+    raise ComputerError("This app has no executable desktop entry")
+  try:
+    _, argv = GLib.shell_parse_argv(app.get_commandline())
+  except GLib.Error as error:
+    raise ComputerError("Could not read the app's desktop command") from error
+  program = os.path.basename(argv[0])
+  if program in ("omarchy-launch-browser", "omarchy-launch-webapp"):
+    from .browserd import binary
+    if program == "omarchy-launch-browser":
+      return [binary()]
+    if len(argv) >= 2 and argv[1].startswith(("https://", "http://")):
+      return [binary(), f"--app={argv[1]}"]
+    raise ComputerError("This web app has no HTTP or HTTPS address")
+  if program in CHROMIUM:
+    return [argv[0]]
+  if ("WebBrowser" in (app.get_categories() or "").split(";")
+      or "x-scheme-handler/https" in (app.get_supported_types() or ())):
+    raise ComputerError("This browser cannot open in a separate agent profile. Ask to use the person's screen")
+  return [arg for arg in argv if arg not in ("%f", "%F", "%u", "%U", "%i", "%c", "%k")]
+
+
 def exec_lua(argv: list, hidden: bool) -> str:
   """Hyprland's exec_cmd for the command, as a Lua long string so no quoting in it needs escaping. Hidden,
   its windows open on the agent's workspace and may not take focus when they ask for it."""
