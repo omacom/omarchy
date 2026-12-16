@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM derinimas",
     "description": "Pertvarkyti zram, atminties atlaisvinimą ir GPU atmintį pagal įdiegtą RAM"
+  },
+  "install.phone": {
+    "label": "Telefonas"
+  },
+  "remove.phone": {
+    "label": "Telefonas"
   }
 }

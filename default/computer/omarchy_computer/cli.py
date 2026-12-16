@@ -45,7 +45,7 @@ def _stdin_or(text: str) -> str:
 
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
-IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "move", "scroll", "drag", "type", "key", "launch")
+IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll", "drag", "type", "key", "launch")
 
 
 def _parser(verb: str) -> Parser:
@@ -58,12 +58,14 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--window", nargs="?", const="", help=window_help)
     p.add_argument("--monitor")
     p.add_argument("--region", help="X,Y,W,H in desktop coordinates")
+    p.add_argument("--crop", help="X,Y,W,H relative to the chosen window")
     p.add_argument("--scale", type=_number, default=1.0, help="image pixels per desktop pixel (default 1)")
     p.add_argument("--jpeg", action="store_true")
     p.add_argument("--out")
   elif verb == "controls":
     p.add_argument("--window", help=window_help)
     p.add_argument("--find", help="only controls whose name or value contains this")
+    p.add_argument("--scroll", action="store_true", help="scroll a unique --find match into view if it is off screen")
     p.add_argument("--role", help="only controls with this role, such as button")
     p.add_argument("--limit", type=_bounded(1, 6000), default=150)
     p.add_argument("--boxes", action="store_true", help="add each control's center in desktop coordinates")
@@ -76,12 +78,14 @@ def _parser(verb: str) -> Parser:
   elif verb == "read":
     p.add_argument("--window", help=window_help)
     p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
-  elif verb in ("click", "move"):
+  elif verb in ("click", "click-at", "move"):
     p.add_argument("x", type=_number)
     p.add_argument("y", type=_number)
-    if verb == "click":
+    if verb in ("click", "click-at"):
       p.add_argument("--button", default="left", choices=["left", "right", "middle"])
       p.add_argument("--double", action="store_true")
+    if verb == "click-at":
+      p.add_argument("--shot", required=True, help="the recent window screenshot to measure this point from")
   elif verb == "scroll":
     p.add_argument("notches", type=_bounded(1, 100, signed=True), help="positive scrolls down (or right), negative up (or left)")
     p.add_argument("x", type=_number, nargs="?")
@@ -176,11 +180,11 @@ def _act(verb: str, a):
             "windows": hypr.windows(), "cursor": hypr.cursor()}
   if verb == "screenshot":
     from . import capture
-    return capture.screenshot(a.window, a.monitor, a.region, a.scale, a.out, a.jpeg)
+    return capture.screenshot(a.window, a.monitor, a.region, a.scale, a.out, a.jpeg, a.crop)
   if verb in ("controls", "press", "read"):
     from . import a11y
     if verb == "controls":
-      result = a11y.controls(a.window, a.limit, a.find, a.role)
+      result = a11y.controls(a.window, a.limit, a.find, a.role, a.scroll)
       result["boxes"] = a.boxes
       return result
     if verb == "read":
@@ -188,15 +192,26 @@ def _act(verb: str, a):
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
     return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter)
-  if verb in ("click", "move", "scroll", "drag"):
+  if verb in ("click", "click-at", "move", "scroll", "drag"):
     if verb == "scroll" and (a.x is None) != (a.y is None):
       raise Usage("Give both x and y, or neither")
     from . import pointer, workspace
+    if verb == "click-at":
+      from . import capture
+      a.x, a.y, photographed = capture.screenshot_point(a.shot, a.x, a.y)
     allowed = None
     if not hypr.FOREGROUND:
       # Every point a drag passes, since what it carries is offered to each window under it.
       _lent([(a.x1, a.y1), *pointer.path(a.x1, a.y1, a.x2, a.y2, a.steps)] if verb == "drag" else [(a.x, a.y)])
       allowed = lambda: workspace.shown_on() is not None
+    if verb == "click-at":
+      def guard():
+        if allowed is not None and not allowed():
+          raise ComputerError("The screen is no longer lent")
+        capture.guard_screenshot_point(photographed, a.x, a.y)
+
+      guard()
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard)
     if verb == "click":
       return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
     if verb == "move":

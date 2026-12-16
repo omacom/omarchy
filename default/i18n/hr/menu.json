@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Podešavanje RAM-a",
     "description": "Ponovno podesite zram, reclaim i GPU memoriju za ugrađeni RAM"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }
