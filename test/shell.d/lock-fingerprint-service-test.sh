@@ -49,7 +49,7 @@ state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
-for (const name of ['armBlankTimer', 'armFingerprintRetry', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'takeWakeKey', 'runBlank']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
   const signature = qml.slice(start, qml.indexOf('{', start))
@@ -95,6 +95,19 @@ state.wakeProcess.running = false
 input(false)
 assert(state.wakeProcess.running, 'input during the post-resume window wakes the reader')
 assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'input near the end of the post-resume window does not restart the longer window')
+
+// The key that lights the displays is not part of the password, whichever of
+// the idle monitor and the lock view hears of it first.
+state.runBlank()
+assert(state.takeWakeKey(), 'the key that wakes the displays is absorbed')
+assert(!state.takeWakeKey(), 'the next key reaches the password')
+state.runBlank()
+state.runWake()
+assert(state.takeWakeKey(), 'the wake key is absorbed when the idle monitor reports it first')
+state.runBlank()
+state.runWake()
+state.wokenAtMs -= 1000
+assert(!state.takeWakeKey(), 'a key typed after the mouse woke the displays reaches the password')
 
 state.idleBlankTimer.stop()
 input(true)
