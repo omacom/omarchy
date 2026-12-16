@@ -23,8 +23,12 @@ Item {
   property bool sole: false                  // the only card on screen
   property bool paused: false
   property bool hovered: false
+  property bool showActions: place.front
+  property bool selected: false              // the keyboard's card
   property double now: Date.now()
-  property real cardWidth: Style.space(380)
+  property real baseWidth: Style.space(380)
+  property real minWidth: Style.space(160)
+  property real maxWidth: Style.space(560)
   property var actions: []                   // what the sender put on the wire
 
   // The pointer in the deck's coordinates: the deck owns hover, so cards and
@@ -67,6 +71,7 @@ Item {
   signal codeCopied(string code)
   signal actionInvoked(string identifier)
   signal execInvoked(int index)
+  signal linkOpened()
 
   readonly property bool critical: row.urgency === 2
   readonly property color dimColor: Qt.darker(Commons.Color.notifications.text, 1.4)
@@ -74,6 +79,7 @@ Item {
   readonly property color accentColor: critical ? Commons.Color.urgent
                                                : (row.urgency === 0 ? dimColor : Commons.Color.notifications.countdown)
   readonly property bool hasBody: String(row.body || "").length > 0
+  readonly property string ageText: ago()
   readonly property bool redacted: Store.redacted(row)
   // Omarchy's own toasts and bare notify-send calls name no source worth a
   // letter, and a summary that opens with its own glyph already has its mark.
@@ -113,26 +119,21 @@ Item {
   // Buttons an Omarchy sender asked for (--action), as commands the shell runs.
   readonly property var execActions: Security.parseExecActions(row.execActions) || []
 
-  // What the card found in its own text first, then the sender's actions.
+  // Every button, in Delivery.deeds' order, with the code labels translated.
   readonly property var allDeeds: {
-    var out = []
-    for (var c = 0; c < foundCodes.length; c++)
-      out.push({ kind: "code", value: foundCodes[c],
-                 label: foundCodes.length > 1 ? I18n.t("notifications.copyThisCode").arg(foundCodes[c])
-                                              : I18n.t("notifications.copyCode") })
-    for (var e = 0; e < execActions.length; e++)
-      out.push({ kind: "exec", label: execActions[e].label, value: e })
-    for (var i = 0; i < actions.length; i++)
-      out.push({ kind: "action", label: String(actions[i].text || ""), value: String(actions[i].id) })
+    var out = Delivery.deeds(row, actions)
+    for (var i = 0; i < out.length; i++)
+      if (out[i].kind === "code")
+        out[i].label = foundCodes.length > 1 ? I18n.t("notifications.copyThisCode").arg(out[i].value)
+                                             : I18n.t("notifications.copyCode")
     return out
   }
 
-  // Marks on the headline rather than buttons: buttons cost height, and a
-  // collapsed deck draws every card at the tallest one's height.
+  // Marks on the headline. Buttons say for themselves that a card can be
+  // acted on; a verification code is marked even where they are hidden.
   readonly property var marks: {
     var out = []
     if (String(row.code || "")) out.push("\u{f0306}")
-    if (actions.length > 0 || execActions.length > 0) out.push("\u{f0cfd}")
     return out
   }
 
@@ -175,7 +176,26 @@ Item {
     }
   }
 
-  width: cardWidth
+  // Single-line toasts without action buttons hug their text (within
+  // [minWidth, maxWidth]); body and button cards keep the standard column.
+  // At rest, single-line toasts omit the right-side stamp/close slot so left
+  // and right padding stay even, expanding smoothly on hover for the close mark.
+  readonly property bool dynamicWidth: !hasBody && allDeeds.length === 0
+  readonly property bool rightSideReserved: !dynamicWidth || hovered || ageText.length > 0
+  readonly property real naturalWidth: Math.ceil(
+    plate.contentLeftInset + plate.contentRightInset
+    + Style.space(12) * 2
+    + (thumb.visible ? thumb.width + layout.spacing : 0)
+    + titleProbe.implicitWidth + 1
+    + (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
+    + (rightSideReserved ? rightSide.width + Style.space(8) : 0)
+  )
+  readonly property real targetWidth: dynamicWidth
+      ? Math.min(maxWidth, Math.max(minWidth, naturalWidth))
+      : baseWidth
+  property real drawnWidth: targetWidth
+
+  width: drawnWidth > 0 ? drawnWidth : targetWidth
   height: body.height
 
   LayoutMirroring.enabled: Commons.I18n.rightToLeft
@@ -232,18 +252,31 @@ Item {
                                    Math.max(1, Style.space(2)))
   }
 
+  // The keyboard's card is tinted with the theme's hover fill, buttons and all.
+  Rectangle {
+    anchors.fill: plate
+    anchors { leftMargin: plate.borderLeft; rightMargin: plate.borderRight
+              topMargin: plate.borderTop; bottomMargin: plate.borderBottom }
+    visible: card.selected
+    color: Style.hoverFillFor(Commons.Color.notifications.text, Commons.Color.accent)
+  }
+
   Item {
     id: body
     width: parent.width
     height: card.drawnHeight
+    clip: true
 
     Row {
       id: layout
       // Top-anchored: centred content would slide up as the card grows.
-      anchors { left: parent.left; right: parent.right; top: parent.top
+      // Always measure at targetWidth so cards collapsed behind a wider or
+      // narrower front card keep a stable wrapped height across deck motion.
+      anchors { left: parent.left; top: parent.top
                 leftMargin: plate.contentLeftInset + Style.space(12)
-                rightMargin: plate.contentRightInset + Style.space(12)
                 topMargin: plate.contentTopInset + card.contentPaddingY }
+      width: Math.max(1, card.targetWidth
+             - plate.contentLeftInset - plate.contentRightInset - Style.space(12) * 2)
       spacing: thumb.compact ? Style.space(8) : Style.space(12)
 
       // The sender's image, else the icon resolved for its source, else the
@@ -264,7 +297,20 @@ Item {
 
         function entryIcon(icon) {
           var value = String(icon || "")
-          return value.charAt(0) === "/" ? Util.fileUrl(value) : value ? Quickshell.iconPath(value, true) : ""
+          if (value.charAt(0) === "/") return Util.fileUrl(value)
+          if (!value) return ""
+          var library = card.scene && card.scene.shell ? card.scene.shell.appLibrary : null
+          var indexed = library && library.iconIndex && Object.prototype.hasOwnProperty.call(library.iconIndex, value)
+            ? library.iconIndex[value] : ""
+          // User icon sets (Papercraft/Arcade) override Qt's cached themed lookup
+          // and carry ?theme= so they redraw live on theme switches.
+          if (indexed && library.userIconsPath && indexed.indexOf(library.userIconsPath) === 0)
+            return library.iconSource(value)
+          var themed = Quickshell.iconPath(value, true)
+          if (themed) return themed
+          // Qt can keep missing an installed icon; the app library's index
+          // refreshes on app changes and keeps these icons available live.
+          return indexed ? library.iconSource(value) : ""
         }
 
         // Only what the sender handed over and what is installed for its source:
@@ -286,7 +332,7 @@ Item {
           var appsRevision = DesktopEntries.applications.values.length
           var want = Icons.candidates(card.row)
           var found = [sent,
-            firstOf(want.themed, function(name) { return Quickshell.iconPath(name, true) }),
+            firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
               var entry = DesktopEntries.heuristicLookup(name)
               return entry ? thumb.entryIcon(entry.icon) : ""
@@ -385,9 +431,9 @@ Item {
             id: title
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(1, parent.width - rightSide.width
-                   - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0)
-                   - Style.space(8))
+            width: Math.max(1, parent.width
+                   - (card.rightSideReserved ? rightSide.width + Style.space(8) : 0)
+                   - (titleMarks.visible ? titleMarks.width + Style.space(7) : 0))
             text: card.redacted ? I18n.t("notifications.redactedSummary") : String(card.row.summary || "")
             color: Commons.Color.notifications.text
             font.family: "Liberation Sans"
@@ -396,6 +442,18 @@ Item {
             wrapMode: Text.Wrap
             maximumLineCount: card.bodyOpen ? 8 : 3
             elide: Text.ElideRight
+          }
+
+          // Unwrapped measure of the headline so a single-line card can size
+          // itself to its words without feeding back into title.width. Text
+          // (not TextMetrics) shapes fallback glyphs like Nerd Font arrows at
+          // their real advance.
+          Text {
+            id: titleProbe
+            visible: false
+            textFormat: Text.PlainText
+            text: title.text
+            font: title.font
           }
 
           Row {
@@ -440,7 +498,7 @@ Item {
                 textFormat: Text.PlainText
                 id: stamp
                 anchors.centerIn: parent
-                text: card.ago()
+                text: card.ageText
                 color: card.dimColor
                 opacity: card.hovered ? 0 : 1
                 visible: opacity > 0.01
@@ -507,27 +565,29 @@ Item {
           maximumLineCount: card.bodyLines
           elide: Text.ElideRight
           // Second gate: Markup already drops anchors it will not vouch for.
-          onLinkActivated: function(url) { Security.openExternalUrl(url) }
+          onLinkActivated: function(url) { card.linkOpened(); Security.openExternalUrl(url) }
         }
       }
     }
 
     // The buttons, as a bar along the card's bottom edge: a hairline above,
-    // equal segments split by hairlines, three to a line. Drawn in the card
-    // because the surface is clipped, and only under the pointer in an open
-    // deck.
+    // equal segments split by hairlines, three to a line, and a short last line
+    // stretched across. Drawn in the card because the surface is clipped. In
+    // an open deck only the card under the pointer, or the keyboard, has them;
+    // otherwise the front card of each deck does.
     Item {
       id: deedArea
       anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                 leftMargin: plate.borderLeft; rightMargin: plate.borderRight
                 bottomMargin: plate.borderBottom }
 
-      readonly property bool shown: card.hovered && card.expanded && card.allDeeds.length > 0
+      readonly property bool shown: card.allDeeds.length > 0 && card.showActions
       readonly property int columns: Math.max(1, Math.min(3, card.allDeeds.length))
       readonly property int rows: Math.ceil(card.allDeeds.length / columns)
       readonly property real rule: 1
+      readonly property color ruleColor: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.35)
       readonly property real segmentHeight: Style.spacing.controlHeight + Style.space(6)
-      readonly property real barHeight: rule + rows * segmentHeight + (rows - 1) * rule
+      readonly property real barHeight: rows * (rule + segmentHeight)
       // What the state asks for; the drawn height is whatever slack the
       // scene has given the card so far.
       readonly property real wanted: shown ? barHeight : 0
@@ -535,46 +595,37 @@ Item {
       visible: height > 0
       clip: true
 
-      // The hairlines are this colour showing through the gaps between
-      // segments.
-      Rectangle {
-        id: deedBar
+      Item {
+        id: deedRow
         anchors.bottom: parent.bottom
         width: parent.width
         height: deedArea.barHeight
-        color: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.35)
         opacity: deedArea.shown ? 1 : 0
         visible: opacity > 0.01
         Behavior on opacity { NumberAnimation { duration: card.fade; easing.type: Easing.InOutQuad } }
 
-        // Placed by hand rather than a Grid: a short last line stretches its
-        // segments across the bar instead of leaving an empty cell.
-        Item {
-          id: deedRow
-          y: deedArea.rule
-          width: parent.width
-          height: parent.height - deedArea.rule
-
-          Repeater {
-            model: card.allDeeds
-            DeedButton {
-              required property var modelData
-              required property int index
-              readonly property int line: Math.floor(index / deedArea.columns)
-              readonly property int slot: index % deedArea.columns
-              readonly property int perLine: line < deedArea.rows - 1 ? deedArea.columns
-                                             : card.allDeeds.length - line * deedArea.columns
-              readonly property real step: (deedRow.width + deedArea.rule) / perLine
-              // Where the segment starts in reading order; the first action
-              // sits on the right in a right-to-left language.
-              readonly property real start: Math.round(slot * step)
-              deed: modelData
-              toast: card
-              width: Math.round((slot + 1) * step) - start - deedArea.rule
-              x: card.LayoutMirroring.enabled ? deedRow.width - start - width : start
-              y: line * (deedArea.segmentHeight + deedArea.rule)
-              height: deedArea.segmentHeight
-            }
+        Repeater {
+          model: card.allDeeds
+          DeedButton {
+            required property var modelData
+            required property int index
+            readonly property int line: Math.floor(index / deedArea.columns)
+            readonly property int slot: index % deedArea.columns
+            readonly property int perLine: line < deedArea.rows - 1 ? deedArea.columns
+                                           : card.allDeeds.length - line * deedArea.columns
+            // Where the segment starts in reading order; the first action
+            // sits on the right in a right-to-left language.
+            readonly property real start: Math.round(slot * deedRow.width / perLine)
+            deed: modelData
+            toast: card
+            hint: card.selected && index < 9 ? String(index + 1) : ""
+            rule: deedArea.rule
+            ruleColor: deedArea.ruleColor
+            leftRule: slot > 0
+            width: Math.round((slot + 1) * deedRow.width / perLine) - start
+            x: card.LayoutMirroring.enabled ? deedRow.width - start - width : start
+            y: line * (deedArea.rule + deedArea.segmentHeight)
+            height: deedArea.rule + deedArea.segmentHeight
           }
         }
       }

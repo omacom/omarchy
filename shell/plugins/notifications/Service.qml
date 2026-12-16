@@ -11,14 +11,12 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import qs.Commons
-import qs.Commons as Commons
 
 import "Store.js" as Store
 import "Security.js" as Security
 import "Layout.js" as Layout
 import "Markup.js" as Markup
 import "Delivery.js" as Delivery
-import "Icons.js" as Icons
 
 Item {
   id: service
@@ -75,12 +73,15 @@ Item {
     return Delivery.deckMargins(barPosition, Delivery.barThickness(barRef, screenName, defaultBarSize), Style.gapsOut)
   }
   readonly property int notificationWidth: Style.space(380)
+  readonly property int maxNotificationWidth: Style.space(560)
 
   // ---------------------------------------------------- fullscreen windows
   //
   // Hyprland refuses direct scanout while any overlay-layer surface exists on
   // a monitor, so an idle canvas makes fullscreen games composite each frame.
-  // It steps aside under a fullscreen window until a card arrives.
+  // It steps aside under a fullscreen window. Ordinary notifications are
+  // silenced there (`quietReason`), so it maps only for cards that get
+  // through quiet.
   // Bumped after Hyprland's window snapshot refreshes, so fullscreenOn() re-evaluates.
   property int hyprRevision: 0
 
@@ -103,7 +104,22 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === name) screen = Quickshell.screens[s]
     var monitor = screen ? Hyprland.monitorFor(screen) : null
-    var workspace = monitor ? monitor.activeWorkspace : null
+    if (!monitor) return false
+    // A special workspace covers the active workspace beneath it, so check
+    // only the visible workspace's windows (mirroring BarModel.fullscreenOn).
+    var special = monitor.lastIpcObject ? monitor.lastIpcObject.specialWorkspace : null
+    var specialName = special && special.name ? String(special.name) : ""
+    if (specialName) {
+      var all = Hyprland.toplevels ? Hyprland.toplevels.values : []
+      for (var t = 0; t < all.length; t++) {
+        var toplevel = all[t]
+        if (!toplevel || !toplevel.workspace || toplevel.workspace.name !== specialName) continue
+        var topIpc = toplevel.lastIpcObject || {}
+        if ((Number(topIpc.fullscreen) & 2) !== 0) return true
+      }
+      return false
+    }
+    var workspace = monitor.activeWorkspace
     if (!workspace || !workspace.hasFullscreen) return false
     var windows = workspace.toplevels ? workspace.toplevels.values : []
     for (var i = 0; i < windows.length; i++) {
@@ -119,8 +135,12 @@ Item {
     target: Hyprland
     function onRawEvent(event) {
       switch (event.name) {
+      case "urgent":
+        service.raiseUrgent(String(event.data || ""))
+        break
       case "fullscreen": case "openwindow": case "closewindow": case "movewindowv2":
       case "activewindowv2": case "workspacev2": case "focusedmonv2": case "changefloatingmode":
+      case "activespecial": case "activespecialv2":
         hyprRefresh.restart()
       }
     }
@@ -129,7 +149,7 @@ Item {
   Timer {
     id: hyprRefresh
     interval: 100
-    onTriggered: { Hyprland.refreshToplevels(); hyprSettle.restart() }
+    onTriggered: { Hyprland.refreshMonitors(); Hyprland.refreshWorkspaces(); Hyprland.refreshToplevels(); hyprSettle.restart() }
   }
   Timer {
     id: hyprSettle
@@ -160,7 +180,10 @@ Item {
 
   ListModel {
     id: toasts
-    onCountChanged: { if (count === 0) service.deckDisplayName = "" }
+    onCountChanged: {
+      if (count === 0) service.deckDisplayName = ""
+      if (service.keyboardMode) Qt.callLater(function() { service.keepSelection(0) })
+    }
   }
 
   // ------------------------------------------------------ live capacity
@@ -209,6 +232,7 @@ Item {
   property real hoverY: -1
 
   property var heights: ({})       // key -> measured card height
+  property var widths: ({})        // key -> measured card width
   property int layoutRevision: 0
   // Cards that arrived since the deck last opened or closed. Once still, they
   // settle into their measured height at once (a late icon, a re-wrap) instead
@@ -221,6 +245,8 @@ Item {
     id: collapseGrace
     interval: 120
     onTriggered: {
+      // The keyboard holds the deck open while the pointer passes through.
+      if (service.keyboardMode) return
       service.commit(function() { service.expanded = false; service.openDeck = "" })
       service.releaseHeld()
     }
@@ -229,7 +255,7 @@ Item {
   // New cards wait while the deck is held open, so nothing moves mid-read.
   property var held: []
 
-  function holding() { return pointerIn && expanded }
+  function holding() { return (pointerIn || keyboardMode) && expanded }
 
   function releaseHeld() {
     if (!held.length) return
@@ -262,30 +288,191 @@ Item {
   }
   function pointerLeft() { collapseGrace.restart() }
 
-  // Fed target heights, never mid-animation ones, so layout moves on events.
-  function noteHeight(key, h) {
-    if (Math.abs((heights[key] || 0) - h) < 0.5) return
+  // The deck stays open briefly after pointer exit. Keep the front buttons
+  // in place through that grace period so the bottom edge cannot retreat.
+  function showActions(front, deckOpen, hovered) {
+    return deckOpen && (pointerIn || keyboardMode) ? hovered : front
+  }
+
+  // ------------------------------------------------------------- keyboard
+  //
+  // Notifications never take the keyboard on their own: a card grabbing focus
+  // as it arrived would swallow whatever you were typing. A keybinding starts
+  // this instead. The newest card is selected and its deck opened; arrows move
+  // between cards, number keys press a button, Enter clicks the card, Delete
+  // dismisses it, and Escape, any choice, or a few idle seconds give the
+  // keyboard back.
+  property bool keyboardMode: false
+  property string keyboardKey: ""
+  // Cards that fit only until selection showed their buttons, skipped for the
+  // rest of this session so Down does not keep landing on them.
+  property var keyboardRejected: ({})
+
+  Timer { id: keyboardIdle; interval: 10000; onTriggered: service.stopKeyboard() }
+
+  // Cards in the order they stand: deck by deck, front to back.
+  function keyboardOrder() {
+    var out = [], decks = layout.decks
+    for (var i = 0; i < decks.length; i++)
+      for (var j = 0; j < decks[i].rows.length; j++) out.push(String(decks[i].rows[j].key))
+    return out
+  }
+
+  function selectCard(key) {
+    var at = rowIndexFor(key)
+    if (at < 0) return false
+    keyboardKey = key
+    hoverKey = key
+    pointerEntered(Layout.groupKeyFor(toasts.get(at)))
+    return true
+  }
+
+  function startKeyboard(key) {
+    var order = keyboardOrder()
+    if (!order.length) return false
+    keyboardMode = true
+    keyboardRejected = ({})
+    selectCard(order.indexOf(key) >= 0 ? key : order[0])
+    keyboardIdle.restart()
+    return true
+  }
+
+  function stopKeyboard() {
+    if (!keyboardMode) return
+    keyboardIdle.stop()
+    keyboardMode = false
+    keyboardKey = ""
+    // With the pointer over the deck, hover stays where the pointer put it.
+    if (!pointerIn) {
+      hoverKey = ""
+      collapseGrace.restart()
+    }
+  }
+
+  // The selected card went away: select the one that took its place, or the
+  // nearest one above it on screen, or stop.
+  function keepSelection(fromIndex) {
+    if (!keyboardMode || rowIndexFor(keyboardKey) >= 0 && !leaving[keyboardKey]) return
+    var order = keyboardOrder()
+    for (var i = Math.min(Math.max(0, fromIndex), order.length - 1); i >= 0; i--) {
+      if (!keyboardRejected[order[i]] && reachable(order[i])) { selectCard(order[i]); return }
+    }
+    stopKeyboard()
+  }
+
+  // The deck does not scroll, so a card that would open below the bottom of
+  // the screen is out of reach, for the keyboard as for the pointer.
+  function reachable(key) {
+    var at = rowIndexFor(key)
+    if (at < 0) return false
+    var place = layoutWith(true, Layout.groupKeyFor(toasts.get(at))).placements[key]
+    if (!place || place.hidden) return false
+    var screen = null
+    for (var s = 0; s < Quickshell.screens.length; s++)
+      if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
+    if (!screen) return true
+    var room = screen.height - marginsFor(targetDisplayName).top - gap
+    return place.y + (place.height || Style.space(58)) <= room
+  }
+
+  // Past cards that do not fit: the rest of a long deck can be out of reach
+  // while the next deck, opened in its place, is not.
+  function moveSelection(step) {
+    var order = keyboardOrder()
+    for (var next = order.indexOf(keyboardKey) + step; next >= 0 && next < order.length; next += step) {
+      if (!keyboardRejected[order[next]] && reachable(order[next])) { selectCard(order[next]); return }
+    }
+  }
+
+  // Selecting a card shows its buttons and opening its deck can open its body,
+  // so it grows after reachable() said yes. Once it has, step back if it no
+  // longer fits.
+  function keepSelectionInReach() {
+    if (!keyboardMode || reachable(keyboardKey)) return
+    keyboardRejected[keyboardKey] = true
+    var order = keyboardOrder()
+    for (var i = order.indexOf(keyboardKey) - 1; i >= 0; i--) {
+      if (!keyboardRejected[order[i]] && reachable(order[i])) { selectCard(order[i]); return }
+    }
+  }
+
+  // The card's buttons in Delivery.deeds' order, which the card draws and
+  // numbers in the same order.
+  function deedsFor(key) {
+    var at = rowIndexFor(key)
+    return at < 0 ? [] : Delivery.deeds(toasts.get(at), actionsOf(key, refsRevision))
+  }
+
+  function runDeed(key, index) {
+    var deed = deedsFor(key)[index]
+    if (!deed) return false
+    if (deed.kind === "code") copyCode(deed.value, key)
+    else if (deed.kind === "exec") runExecAction(key, Number(deed.value))
+    else invokeAction(key, String(deed.value))
+    return true
+  }
+
+  // True when the key was ours.
+  function keyboardPressed(key, text) {
+    if (!keyboardMode) return false
+    keyboardIdle.restart()
+    var selected = keyboardKey
+    if (key === Qt.Key_Escape) {
+      stopKeyboard()
+    } else if (key === Qt.Key_Down || key === Qt.Key_J || key === Qt.Key_Tab) {
+      moveSelection(1)
+    } else if (key === Qt.Key_Up || key === Qt.Key_K || key === Qt.Key_Backtab) {
+      moveSelection(-1)
+    } else if (key === Qt.Key_Return || key === Qt.Key_Enter) {
+      stopKeyboard()
+      activate(selected)
+    } else if (key === Qt.Key_Delete || key === Qt.Key_Backspace) {
+      var at = keyboardOrder().indexOf(selected)
+      closeToast(selected, "dismissed")
+      keepSelection(at)
+    } else if (/^[1-9]$/.test(text)) {
+      if (Number(text) <= deedsFor(selected).length) {
+        stopKeyboard()
+        runDeed(selected, Number(text) - 1)
+      }
+    } else {
+      return false
+    }
+    return true
+  }
+
+  // Fed target sizes, never mid-animation ones, so layout moves on events.
+  function noteSize(key, w, h) {
+    var dw = Math.abs((widths[key] || 0) - w) >= 0.5
+    var dh = Math.abs((heights[key] || 0) - h) >= 0.5
+    if (!dw && !dh) return
     // Measured while it is being inserted: the arrival's own move follows.
     if (key === arriving) {
-      heights[key] = h
+      if (dw) widths[key] = w
+      if (dh) heights[key] = h
       return
     }
     if (fresh[key] && !expanded && !sceneRun.running) {
-      heights[key] = h
+      if (dw) widths[key] = w
+      if (dh) heights[key] = h
       land()
     } else {
-      commit(function() { service.heights[key] = h })
+      commit(function() {
+        if (dw) service.widths[key] = w
+        if (dh) service.heights[key] = h
+      })
     }
+    if (dh && key === keyboardKey) keepSelectionInReach()
   }
 
   // ------------------------------------------------------- the scene clock
   //
   // One clock for the whole deck: each card interpolates from `was` to its
   // placement by t. A Behavior per card would restart on every retarget.
-  // A strong ease-out with no overshoot: the cards answer at once and settle
+  // Style's strong ease-out, with no overshoot: the cards answer at once and settle
   // without a bounce. Whatever leaves (a card, an open deck) goes quicker than
   // it came, since nobody is waiting on it.
-  readonly property var sceneCurve: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
+  readonly property var sceneCurve: Style.easeOut
   readonly property int arriveDuration: 250
   readonly property int leaveDuration: 200
   property int sceneDuration: arriveDuration
@@ -329,7 +516,8 @@ Item {
     var snap = {}
     for (var key in placements)
       snap[key] = { y: at(key, "y"), scale: at(key, "scale"),
-                    opacity: at(key, "opacity"), height: at(key, "height") }
+                    opacity: at(key, "opacity"), height: at(key, "height"),
+                    width: at(key, "width") }
     return snap
   }
 
@@ -365,19 +553,23 @@ Item {
   // A move started after the jump settles on its own finish instead.
   function landed() { if (t >= 1) settled() }
 
-  readonly property var layout: {
-    layoutRevision
+  readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck) }
+
+  // The deck as it would stand with this deck open; the keyboard asks before
+  // it moves.
+  function layoutWith(isExpanded, deckKey) {
     var rows = []
     for (var i = 0; i < toasts.count; i++) {
       var row = toasts.get(i)
       if (!leaving[row.key]) rows.push(row)   // a card on its way out takes no space
     }
     return Layout.compute(rows, {
-      expanded: expanded,
-      openDeck: openDeck,
+      expanded: isExpanded,
+      openDeck: deckKey,
       gap: gap,
       deckGap: Style.space(11),
-      heightOf: function(key) { return service.heights[key] || Style.space(58) }
+      heightOf: function(key) { return service.heights[key] || Style.space(58) },
+      widthOf: function(key) { return (service.widths && service.widths[key]) || service.notificationWidth }
     })
   }
 
@@ -418,10 +610,31 @@ Item {
     return ""
   }
 
+  // The card a new notification repeats word for word (Store.isDuplicate),
+  // shown or still waiting to be, offering the same buttons: Reply and Join
+  // under the same words are two cards. One on its way out is left to go.
+  function keyForDuplicate(row, notification) {
+    var buttons = JSON.stringify(senderActions(notification))
+    for (var key in liveKeys) {
+      if (leaving[key]) continue
+      var at = rowIndexFor(key)
+      var shown = liveKeys[key].row || (at >= 0 ? toasts.get(at) : null)
+      if (Store.isDuplicate(row, shown) && JSON.stringify(actionsOf(key)) === buttons) return key
+    }
+    return ""
+  }
+
   // ------------------------------------------------------------- arrival
   function handleNotification(notification) {
     // Replacements reuse the same slot, including before its first insertion.
-    var key = keyForOriginal(notification.id) || nextKey()
+    var known = keyForOriginal(notification.id)
+    var row = Store.snapshot(notification, known, NotificationUrgency)
+    // So does an identical copy under a new id: it takes over the card it
+    // repeats, and the copy it supersedes is closed at its sender.
+    var key = known || keyForDuplicate(row, notification) || nextKey()
+    row.key = key
+    // An unnamed sender's toast is grouped by its own key, known only now.
+    row.groupKey = Markup.regroup(row)
 
     if (!reserveLive(key)) {
       notification.tracked = false
@@ -431,8 +644,7 @@ Item {
     // Otherwise the object is destroyed when this handler returns.
     notification.tracked = true
 
-    var row = Store.snapshot(notification, key, NotificationUrgency)
-    row.duration = durationFor(notification.urgency, row.expireTimeout)
+    row.duration = row.sticky ? 0 : durationFor(notification.urgency, row.expireTimeout)
 
     var previous = refs[key]
     refs[key] = notification
@@ -442,10 +654,34 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
-    // Quiet still records it (unless ephemeral), straight to history.
-    var muted = Delivery.quietReason(row, doNotDisturb)
+    deliver(key, row)
+  }
+
+  // A notification from the shell itself. It has no sender, so nothing crosses
+  // D-Bus and no process starts; from here on it is a card like any other.
+  function notify(summary, body, urgency) {
+    var row = Store.normalise({ app: "omarchy-action", summary: summary, body: body, plainBody: true,
+                                urgency: urgency, ts: Date.now() / 1000 })
+    // A repeat within moments takes over the card it repeats, as a sender's would.
+    var key = keyForDuplicate(row, null) || nextKey()
+    if (!reserveLive(key)) return
+    row.key = key
+    row.groupKey = Markup.regroup(row)
+    row.duration = durationFor(urgency, 0)
+    deliver(key, row)
+  }
+
+  function deliver(key, row) {
+    // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
+    // still records it (unless ephemeral), straight to history.
+    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
     if (muted) {
-      if (!Delivery.isEphemeral(row)) storeRecord(row, muted)
+      if (!Delivery.isEphemeral(row)) {
+        storeRecord(row, muted)
+        // Drop any earlier live snapshot so closing a superseded visible card
+        // cannot overwrite this newer update in history.
+        storeDrop(key)
+      }
       release(key)
       // A replacement for a card already on screen leaves that card as it was;
       // one still waiting to be shown is gone, and so is its saved row.
@@ -552,7 +788,8 @@ Item {
         var landing = service.layout.placements[key]
         snap[key] = { y: (landing ? landing.y : 0) - service.travel,
                       scale: landing ? landing.scale : 1, opacity: 0,
-                      height: landing ? landing.height : 0 }
+                      height: landing ? landing.height : 0,
+                      width: landing ? landing.width : service.notificationWidth }
         service.retarget(snap, deckNow, service.arriveDuration)
       }
     })
@@ -618,7 +855,8 @@ Item {
       // Under the cards closing in, so the one taking its place covers it on
       // the way up. Its text goes first, or it would read through them; the
       // last card keeps its words, with nothing to cover it.
-      gone[keys[j]] = { y: from.y - travel, scale: from.scale, opacity: 0, height: from.height,
+      gone[keys[j]] = { y: from.y - travel, scale: from.scale, opacity: 0,
+                        height: from.height, width: from.width,
                         z: 0, front: staying === 0, hidden: place ? place.hidden === true : true,
                         leaving: true, until: Date.now() + Style.duration(leaveDuration) }
     }
@@ -667,6 +905,7 @@ Item {
     release(key, reason)
     if (at >= 0) toasts.remove(at)
     delete heights[key]
+    delete widths[key]
     delete fresh[key]
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
@@ -697,11 +936,70 @@ Item {
     return true
   }
 
+  function dismissBySummary(summary) {
+    var needle = String(summary || "")
+    if (!needle) return false
+    var seen = Object.create(null)
+    var keys = []
+    for (var i = 0; i < toasts.count; i++) {
+      var row = toasts.get(i)
+      if (String(row.summary || "").indexOf(needle) !== -1) {
+        var key = String(row.key)
+        seen[key] = true
+        keys.push(key)
+      }
+    }
+    for (var liveKey in liveKeys) {
+      if (seen[liveKey]) continue
+      var pending = liveKeys[liveKey]
+      if (pending && pending.row && String(pending.row.summary || "").indexOf(needle) !== -1) {
+        seen[liveKey] = true
+        keys.push(liveKey)
+      }
+    }
+    if (!keys.length) return false
+    for (var m = 0; m < keys.length; m++)
+      if (liveKeys[keys[m]]) liveKeys[keys[m]].row = null
+    closeToasts(keys, "dismissed")
+    return true
+  }
+
+  // The newest card, by what it offers, its click counting as one: with
+  // nothing it is dismissed, with one thing that is done, and with more it
+  // takes the keyboard so you can pick.
+  function actOnNewest() {
+    var key = newestLive()
+    if (!key) return false
+    var deeds = deedsFor(key).length
+    var click = clickable(key)
+    if (deeds + (click ? 1 : 0) > 1) startKeyboard(key)
+    else if (click) activate(key, true)
+    else if (deeds) runDeed(key, 0)
+    else closeToast(key, "dismissed", true)
+    return true
+  }
+
+  // Whether a click does something of the card's own: Omarchy's --exec
+  // command, the sender's default action, the sender's own window, or a site
+  // to go to. Focusing an app by its name alone does not count.
+  function clickable(key) {
+    var at = rowIndexFor(key)
+    if (at < 0) return false
+    var row = toasts.get(at)
+    if (Security.parseExecArgv(row.execArgv)) return true
+    var ref = refs[key]
+    var actions = (ref && ref.actions) || []
+    for (var i = 0; i < Math.min(actions.length, Security.MAX_ACTIONS); i++)
+      if (String(actions[i].identifier) === "default") return true
+    return !!(windowForPid(row.senderPid) || Markup.hostname(row.source) || String(row.link || ""))
+  }
+
   // What the sender said can be done with this notification. A restored row
   // has no live sender, so it has none of these.
-  function actionsOf(key, revision) {
+  function actionsOf(key, revision) { return senderActions(refs[key]) }
+
+  function senderActions(ref) {
     var out = []
-    var ref = refs[key]
     if (!ref || !ref.actions) return out
     for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
       var a = ref.actions[i]
@@ -730,6 +1028,7 @@ Item {
     var at = rowIndexFor(key)
     var actions = Security.parseExecActions(at >= 0 ? toasts.get(at).execActions : "")
     if (!actions || index < 0 || index >= actions.length) return
+    raiseUntil = 0
     Util.execArgv(actions[index].argv)
     closeToast(key, "activated")
   }
@@ -739,10 +1038,38 @@ Item {
     if (!ref || !ref.actions) return false
     for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
       if (String(ref.actions[i].identifier) === identifier) {
-        try { ref.actions[i].invoke(); return true } catch (e) { return false }
+        try { ref.actions[i].invoke() } catch (e) { return false }
+        // Copied: the row goes with its card, before the sender answers.
+        var at = rowIndexFor(key)
+        var row = at >= 0 ? toasts.get(at) : {}
+        raiseFor = { pid: Number(row.senderPid || 0), source: String(row.source || ""), app: String(row.app || "") }
+        raiseUntil = Date.now() + 3000
+        return true
       }
     }
     return false
+  }
+
+  // The sender answers an action by raising its window, which Hyprland only
+  // marks urgent: the click that asked for it landed here, so the sender has
+  // no input of its own to show. That click is the consent, so a window of
+  // the sender's going urgent right after an action is focused. Anyone else's
+  // is left alone, and leaves the sender's still to come.
+  property double raiseUntil: 0
+  property var raiseFor: null
+
+  function raiseUrgent(address) {
+    if (Date.now() > raiseUntil || !raiseFor) return
+    var want = "0x" + address
+    var pid = raiseFor.pid
+    var own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
+    if (pid) own = own.concat(openWindows().filter(function(w) { return w.pid === pid }))
+    for (var i = 0; i < own.length; i++) {
+      if (own[i].address !== want) continue
+      raiseUntil = 0
+      focusWindow(own[i])
+      return
+    }
   }
 
   // ------------------------------------------------------- source routing
@@ -825,9 +1152,12 @@ Item {
     return best
   }
 
-  function windowForSource(source) {
+  function windowForSource(source) { return mostRecent(windowsForSource(source)) }
+
+  // Every window showing the source, by the most telling match there is.
+  function windowsForSource(source) {
     var name = String(source || "").toLowerCase()
-    if (!name) return null
+    if (!name) return []
     var windows = openWindows()
     var i
 
@@ -835,7 +1165,7 @@ Item {
     if (name.indexOf(".") > 0) {
       for (i = 0; i < windows.length; i++)
         if (windows[i].wmClass.toLowerCase().indexOf(name) >= 0) found.push(windows[i])
-      if (found.length) return mostRecent(found)
+      if (found.length) return found
 
       // A browser tab, then. Browsers only: "slack" in an editor's title is a filename.
       var brands = brandsOf(name)
@@ -846,25 +1176,31 @@ Item {
           var title = windows[i].title.toLowerCase().replace(browserSuffix, "")
           if (wordIn(title, brands[b])) found.push(windows[i])
         }
-        if (found.length) return mostRecent(found)
+        if (found.length) return found
       }
-      return null
+      return []
     }
 
     // Not a host (an app name, say "Signal"): match whole web-app host
     // labels and native classes, never shorter than four characters.
     var slug = name.replace(/[^a-z0-9]+/g, "")
-    if (slug.length < 4) return null
+    if (slug.length < 4) return []
+    // Several words also match a class ending in them: "Telegram Desktop" is
+    // org.telegram.desktop, "Brave Browser" brave-browser.
+    var words = name.split(/[^a-z0-9]+/).filter(function(w) { return w })
+    var tail = words.length > 1 ? "." + words.join(".") : ""
     found = []
     for (i = 0; i < windows.length; i++) {
       var lower = windows[i].wmClass.toLowerCase()
       if (lower === slug) { found.push(windows[i]); continue }
+      var dotted = "." + lower.replace(/[^a-z0-9]+/g, ".")
+      if (tail && dotted.slice(-tail.length) === tail) { found.push(windows[i]); continue }
       if (lower.indexOf("chrome-") !== 0) continue
       var labels = lower.substring(7).split("__")[0].split(".")
       for (var l = 0; l < labels.length; l++)
         if (labels[l] === slug) { found.push(windows[i]); break }
     }
-    return mostRecent(found)
+    return found
   }
 
   // By address, because a class is not an identity.
@@ -877,6 +1213,8 @@ Item {
   // A click: Omarchy's own --exec command first, then the sender's default
   // action, then its window, then its site.
   function activate(key, instant) {
+    // A newer choice outranks the answer still owed to an older one.
+    raiseUntil = 0
     var at = rowIndexFor(key)
     var row = at >= 0 ? toasts.get(at) : null
     var argv = Security.parseExecArgv(row ? row.execArgv : "")
@@ -983,8 +1321,17 @@ Item {
   property var liveEntries: []
   property var historyEntries: []
   property var unsaved: ({})
+  property var storeReloads: ({})
 
   function storePut(row) {
+    // The transient hint asks to by-pass persistence: such a card is not
+    // restored after a restart or kept in history, and its sender sends it
+    // again when it still applies. An update that turns a card transient takes
+    // its stored row out.
+    if (row.transient) {
+      storeDrop(row.key)
+      return
+    }
     liveEntries = Store.putLive(liveEntries, Store.persistable(row))
     saveSoon("live")
   }
@@ -1034,19 +1381,44 @@ Item {
 
   // A file is written only once it has been read, so startup never
   // overwrites what the last session left; its loader saves again.
-  function flushStore() {
-    if (unsaved.live && liveLoaded) {
-      delete unsaved.live
-      liveFile.setText(Store.serialise(liveEntries))
+  function flushStore(closing) {
+    if (unsaved.live && liveLoaded) flushFile("live", liveFile, Store.serialise(liveEntries), closing)
+    if (unsaved.history && historyLoaded) flushFile("history", historyFile, Store.serialise(historyEntries), closing)
+    if (unsaved.quiet && quietLoaded) flushFile("quiet", quietFile, Store.serialiseQuiet({ dnd: doNotDisturb }), closing)
+  }
+
+  function flushFile(file, view, contents, closing) {
+    if (storeReloads[file] === "reading") return
+    if (storeReloads[file] === "failed") {
+      if (closing) return
+      // FileView caches even failed writes and skips identical text until reloaded.
+      storeReloads[file] = "reading"
+      view.reload()
+      return
     }
-    if (unsaved.history && historyLoaded) {
-      delete unsaved.history
-      historyFile.setText(Store.serialise(historyEntries))
+    delete unsaved[file]
+    view.setText(contents)
+  }
+
+  function storeSaveFailed(file, error) {
+    unsaved[file] = true
+    storeReloads[file] = "failed"
+    console.warn("Could not save notification " + file + " state (FileView error " + error + ")")
+  }
+
+  function storeRead(file, load, text) {
+    if (storeReloads[file] === "reading") {
+      storeResumed(file)
+    } else {
+      load(text)
     }
-    if (unsaved.quiet && quietLoaded) {
-      delete unsaved.quiet
-      quietFile.setText(Store.serialiseQuiet({ dnd: doNotDisturb }))
-    }
+  }
+
+  function storeResumed(file) {
+    if (!storeReloads[file]) return
+    // A newer write can finish in place of a reload. Defer the next write in either case.
+    delete storeReloads[file]
+    saveSoon(file)
   }
 
   function loadLive(text) {
@@ -1088,8 +1460,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/live.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadLive(text())
-    onLoadFailed: service.loadLive("")
+    onLoaded: service.storeRead("live", service.loadLive, text())
+    onLoadFailed: service.storeRead("live", service.loadLive, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("live", error) }
+    onSaved: service.storeResumed("live")
   }
 
   FileView {
@@ -1097,8 +1471,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/history.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadHistory(text())
-    onLoadFailed: service.loadHistory("")
+    onLoaded: service.storeRead("history", service.loadHistory, text())
+    onLoadFailed: service.storeRead("history", service.loadHistory, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("history", error) }
+    onSaved: service.storeResumed("history")
   }
 
   FileView {
@@ -1106,8 +1482,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/quiet.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadQuiet(text())
-    onLoadFailed: service.loadQuiet("")
+    onLoaded: service.storeRead("quiet", service.loadQuiet, text())
+    onLoadFailed: service.storeRead("quiet", service.loadQuiet, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("quiet", error) }
+    onSaved: service.storeResumed("quiet")
   }
 
   // Once at startup: the private directory and its files. Older layouts'
@@ -1129,7 +1507,7 @@ Item {
 
   Component.onCompleted: storePrepare.running = true
   // A reload or a clean exit inside the save delay still writes.
-  Component.onDestruction: flushStore()
+  Component.onDestruction: flushStore(true)
 
   function restoreRows(rows, replay) {
     // Restore is oldest first; history is newest first. Both insert at zero.
@@ -1142,6 +1520,7 @@ Item {
         // entry deliberately creates a separate card.
         if (!replay) continue
         row.key = nextKey()
+        row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
       showRow(row)
@@ -1200,6 +1579,13 @@ Item {
 
     function isDnd(): string { return service.doNotDisturb ? "on" : "off" }
 
+    // What Util.notify calls: a card from the shell's own code.
+    function notify(summary: string, body: string, urgency: string): void {
+      var level = urgency === "critical" ? NotificationUrgency.Critical
+                : urgency === "low" ? NotificationUrgency.Low : NotificationUrgency.Normal
+      service.notify(summary, body, level)
+    }
+
     function toggleDnd(): string {
       service.setDoNotDisturb(!service.doNotDisturb)
       return isDnd()
@@ -1211,8 +1597,12 @@ Item {
       return isDnd()
     }
 
-    // Dismiss the newest card on screen. These three are what the keybindings
-    // run, and a keypress is answered at once, without motion.
+    // Dismiss, press the one button on, or focus the newest card on screen.
+    // These are what the keybindings run, and a keypress is answered at once,
+    // without motion.
+    function act(): string { return service.actOnNewest() ? "ok" : "none" }
+
+    // Dismiss the newest card on screen.
     function dismissOne(): string { return service.dismissNewest(true) ? "ok" : "none" }
 
     // Every card, every stack.
@@ -1226,20 +1616,26 @@ Item {
       return "ok"
     }
 
+    // Press button n (from 1) on the newest card.
+    function invokeAction(n: int): string {
+      var key = service.newestLive()
+      if (!key) return "none"
+      return service.runDeed(key, n - 1) ? "ok" : "none"
+    }
+
+    // Hand the keyboard to the notifications until Escape or a choice.
+    function keyboard(): string {
+      if (service.keyboardMode) { service.stopKeyboard(); return "off" }
+      return service.startKeyboard() ? "on" : "none"
+    }
+
     // Put the last few back on screen.
     function showHistory(): string { service.replayHistory(); return "ok" }
 
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {
-      var needle = String(summary || "")
-      if (!needle) return "none"
-      var keys = []
-      for (var i = 0; i < toasts.count; i++)
-        if (String(toasts.get(i).summary || "").indexOf(needle) !== -1)
-          keys.push(String(toasts.get(i).key))
-      for (var k = 0; k < keys.length; k++) service.closeToast(keys[k], "dismissed")
-      return keys.length ? "ok" : "none"
+      return service.dismissBySummary(summary) ? "ok" : "none"
     }
 
     function count(): string { return String(toasts.count) }
@@ -1266,6 +1662,7 @@ Item {
     function probe(): string {
       return JSON.stringify({ toasts: toasts.count,
         doNotDisturb: service.doNotDisturb, expanded: service.expanded,
+        keyboardMode: service.keyboardMode, keyboardKey: service.keyboardKey,
         displays: service.displayNames, focusedDisplay: service.focusedDisplayName,
         targetDisplay: service.targetDisplayName,
         notificationDisplays: service.displayNames.filter(function(name) { return service.showsOn(name) }),
@@ -1289,13 +1686,19 @@ Item {
       screen: modelData
       readonly property bool showingNotifications: service.showsOn(String(modelData.name))
       readonly property var margins: service.marginsFor(String(modelData.name))
+      readonly property int maxCardWidth: Math.min(service.maxNotificationWidth,
+          Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
       readonly property bool hasSomethingToShow: showingNotifications && toasts.count > 0
       visible: !stepAside || hasSomethingToShow
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"
-      WlrLayershell.layer: WlrLayer.Overlay
+      // Below the boot cover, which is also an overlay, until it has gone.
+      WlrLayershell.layer: service.shell && service.shell.bootIntro && service.shell.bootIntro.startupPending
+        ? WlrLayer.Top : WlrLayer.Overlay
+      readonly property bool takesKeyboard: service.keyboardMode && service.targetDisplayName === String(modelData.name)
+      WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
       // Constant width and full height, so the buffer is allocated once.
@@ -1305,6 +1708,13 @@ Item {
       mask: Region { item: surface.showingNotifications ? deck : null }
 
       Item {
+        focus: surface.takesKeyboard
+        Keys.onPressed: function(event) {
+          event.accepted = service.keyboardPressed(event.key, event.text)
+        }
+      }
+
+      Item {
         id: clipper
         visible: surface.showingNotifications
         anchors.right: parent.right
@@ -1312,14 +1722,15 @@ Item {
         anchors.topMargin: surface.margins.top
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
-        width: service.notificationWidth + motionInset + surface.margins.right
+        width: surface.maxCardWidth + motionInset + surface.margins.right
         height: deck.y + deck.height + motionInset
         clip: true
 
         Item {
           id: deck
-          x: clipper.motionInset
-          width: service.notificationWidth
+          anchors.right: parent.right
+          anchors.rightMargin: surface.margins.right
+          width: service.layout.width
           height: service.deckHeight
 
           // One hover region over the whole deck, so crossing between cards does
@@ -1327,11 +1738,12 @@ Item {
           MouseArea {
             id: hoverArea
             z: 5000
+            // Match the input mask exactly. Hit testing uses deck coordinates.
             anchors.fill: parent
-            anchors.margins: -Style.space(4)
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
+            cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
 
             // The cards cannot see hover under this region, so they are told.
             function hoverAt(x, y) {
@@ -1343,7 +1755,9 @@ Item {
                 var pl = places[key]
                 if (pl.hidden || pl.leaving) continue
                 var h = pl.height || Style.space(58)
-                if (y >= pl.y && y <= pl.y + h) { found = key; break }
+                var w = pl.width || service.notificationWidth
+                var left = deck.width - w
+                if (x >= left && x <= deck.width && y >= pl.y && y <= pl.y + h) { found = key; break }
               }
               service.hoverKey = found
             }
@@ -1381,7 +1795,10 @@ Item {
                 if (!place) continue
                 var top = place.y
                 var bottom = top + (service.heights[first.key] || Style.space(58))
-                if (mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
+                var left = deck.width - (place.width || service.notificationWidth)
+                if (mouse.x >= left - Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
+                  // Opening another deck would hide the keyboard's card.
+                  if (service.keyboardMode && decks[i].key !== service.openDeck) service.stopKeyboard()
                   service.pointerEntered(decks[i].key)
                   return
                 }
@@ -1393,19 +1810,29 @@ Item {
             model: toasts
 
             Toast {
+              id: toastCard
               required property var model
               row: model
               scene: service
-              cardWidth: deck.width
+              // Positioned explicitly rather than anchored right: Toast mirrors
+              // its own subtree in RTL locales, which would flip anchors.right.
+              x: deck.width - width
+              baseWidth: service.notificationWidth
+              maxWidth: surface.maxCardWidth
               place: service.placements[model.key]
                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
-              hovered: service.hoverKey === model.key
+              hovered: service.keyboardMode ? service.keyboardKey === model.key : service.hoverKey === model.key
+              showActions: service.showActions(place.front, expanded, hovered)
+              selected: service.keyboardMode && service.keyboardKey === model.key
               actions: service.actionsOf(model.key, service.refsRevision)
               hoverX: service.hoverX
               hoverY: service.hoverY
-              onActionInvoked: function(identifier) { service.invokeAction(model.key, identifier) }
-              onExecInvoked: function(index) { service.runExecAction(model.key, index) }
-              onCodeCopied: function(code) { service.copyCode(code, model.key) }
+              // A click is the mouse taking over: it ends keyboard mode, which
+              // would otherwise keep the keyboard from the app it opened.
+              onActionInvoked: function(identifier) { service.stopKeyboard(); service.invokeAction(model.key, identifier) }
+              onExecInvoked: function(index) { service.stopKeyboard(); service.runExecAction(model.key, index) }
+              onCodeCopied: function(code) { service.stopKeyboard(); service.copyCode(code, model.key) }
+              onLinkOpened: service.stopKeyboard()
               now: service.nowTick
               expanded: service.expanded
                         && service.openDeck === Layout.groupKeyFor(model)
@@ -1413,15 +1840,27 @@ Item {
               sole: toasts.count === 1
               paused: service.expanded
 
+              drawnWidth: service.at(model.key, "width") || targetWidth
               drawnHeight: service.at(model.key, "height")
               // A hidden output collapses child visibility; its measurements
-              // must not overwrite the visible deck's heights.
-              onTargetHeightChanged: if (surface.showingNotifications) service.noteHeight(model.key, targetHeight)
-              Component.onCompleted: if (surface.showingNotifications) service.noteHeight(model.key, targetHeight)
+              // must not overwrite the visible deck's sizes.
+              onTargetWidthChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+              onTargetHeightChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+              Component.onCompleted: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+
+              // Re-report this display's clamped size when the deck moves here
+              // (e.g. after unplugging a wider display).
+              Connections {
+                target: surface
+                function onShowingNotificationsChanged() {
+                  if (surface.showingNotifications)
+                    service.noteSize(toastCard.model.key, toastCard.targetWidth, toastCard.targetHeight)
+                }
+              }
 
               onExpired: service.closeToast(model.key, "expired")
-              onActivated: service.activate(model.key)
-              onDismissed: service.closeToast(model.key, "dismissed")
+              onActivated: { service.stopKeyboard(); service.activate(model.key) }
+              onDismissed: { service.stopKeyboard(); service.closeToast(model.key, "dismissed") }
             }
           }
         }

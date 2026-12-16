@@ -29,9 +29,8 @@ PopupWindow {
   readonly property real screenW: popupScreen ? popupScreen.width : 0
   readonly property real screenH: popupScreen ? popupScreen.height : 0
   // Thickness of the painted bar strip on this screen, notch floor
-  // included. The bar window spans its whole screen (only the strip inside
-  // it is painted and takes input), so the window's dimensions say nothing
-  // about the bar.
+  // included. The bar window's size trails the strip while it settles into
+  // a new edge or thickness, so the window can lag the bar.
   readonly property real barThickness: !bar ? 0
     : (typeof bar.barSizeFor === "function" && popupScreen ? bar.barSizeFor(popupScreen.name) : bar.barSize)
   readonly property real availableCardWidth: screenW > 0
@@ -71,6 +70,9 @@ PopupWindow {
 
   visible: open || card.opacity > 0
   color: "transparent"
+  // A closing card stays mapped until its fade ends; it must not take clicks
+  // meant for the bar underneath while it does.
+  mask: Region { item: root.open ? card : null }
   implicitWidth: contentWidth
   implicitHeight: contentHeight
 
@@ -91,7 +93,6 @@ PopupWindow {
   }
 
   anchor {
-    id: popupAnchor
     window: anchorItem ? anchorItem.QsWindow.window : null
     adjustment: PopupAdjustment.Slide
     edges: Edges.Top | Edges.Left
@@ -138,8 +139,10 @@ PopupWindow {
           cy = Math.max(root.margin, Math.min(cy, window.height - popupHeight - root.margin))
         }
 
-        popupAnchor.rect.x = Math.round(cx)
-        popupAnchor.rect.y = Math.round(cy)
+        // qmllint disable unresolved-type
+        root.anchor.rect.x = Math.round(cx)
+        root.anchor.rect.y = Math.round(cy)
+        // qmllint enable unresolved-type
         return
       }
 
@@ -151,8 +154,10 @@ PopupWindow {
         point.y = Math.max(root.margin, Math.min(point.y, window.height - popupHeight - root.margin))
       }
 
-      popupAnchor.rect.x = Math.round(point.x)
-      popupAnchor.rect.y = Math.round(point.y)
+      // qmllint disable unresolved-type
+      root.anchor.rect.x = Math.round(point.x)
+      root.anchor.rect.y = Math.round(point.y)
+      // qmllint enable unresolved-type
     }
   }
 
@@ -163,11 +168,23 @@ PopupWindow {
     borderSpec: root.borderSpec
     padding: root.padding
     radius: Style.cornerRadius
-    opacity: root.open ? 1.0 : 0
 
-    Behavior on opacity {
-      NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic }
+    // Grows out of the bar from just under full size as it fades in, as the
+    // keyboard panels do, and goes in two thirds of the time.
+    property real shown: root.open ? 1 : 0
+    Behavior on shown {
+      id: showing
+      NumberAnimation {
+        duration: Style.duration(showing.targetValue > 0 ? 180 : 120)
+        easing.type: Easing.Bezier
+        easing.bezierCurve: Style.easeOut
+      }
     }
+    opacity: shown
+    scale: 0.97 + 0.03 * shown
+    transformOrigin: !root.bar || root.bar.position === "top" ? Item.Top
+      : root.bar.position === "bottom" ? Item.Bottom
+      : root.bar.position === "left" ? Item.Left : Item.Right
 
     Item {
       id: contentHolder
