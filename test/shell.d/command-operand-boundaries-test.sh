@@ -109,12 +109,12 @@ cat >"$dropbox_bin/omarchy-plugin-enable" <<'STUB'
 printf 'plugin <%s>\n' "$*" >&3
 exit 1
 STUB
-cat >"$dropbox_bin/uwsm-app" <<'STUB'
+cat >"$dropbox_bin/omarchy-launch-app" <<'STUB'
 #!/bin/bash
 
 printf 'launch <%s>\n' "$*" >&3
 STUB
-chmod +x "$dropbox_bin/omarchy-plugin-enable" "$dropbox_bin/uwsm-app"
+chmod +x "$dropbox_bin/omarchy-plugin-enable" "$dropbox_bin/omarchy-launch-app"
 
 # The background launch keeps the capture pipe open on fd 3.
 dropbox_calls=$(
