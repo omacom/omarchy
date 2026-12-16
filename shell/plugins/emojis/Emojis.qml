@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
@@ -15,6 +16,7 @@ Item {
   property var manifest: null
 
   property bool opened: false
+  property string targetWindowAddress: ""
   property string filterText: ""
   property int selectedIndex: 0
   property bool cursorActive: false
@@ -44,7 +46,22 @@ Item {
   property int cellHeight: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
   property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellWidth))
 
+  function currentTargetWindowAddress() {
+    var active = Hyprland.activeToplevel
+    if (!active || !active.workspace) return ""
+    var monitor = Hyprland.focusedMonitor
+    var special = monitor && monitor.lastIpcObject ? monitor.lastIpcObject.specialWorkspace : null
+    var specialName = special && special.name ? String(special.name) : ""
+    var onFocusedWorkspace = active.workspace === Hyprland.focusedWorkspace
+      || (!!specialName && active.workspace.name === specialName)
+    if (!onFocusedWorkspace) return ""
+    var address = String(active.address || "").trim()
+    if (address && address.indexOf("0x") !== 0) address = "0x" + address
+    return /^0x[0-9a-f]+$/i.test(address) ? address : ""
+  }
+
   function open(payloadJson) {
+    root.targetWindowAddress = root.currentTargetWindowAddress()
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -151,8 +168,11 @@ Item {
 
   function applySelected(emoji) {
     if (!emoji) return
+    var targetWindow = root.targetWindowAddress
     root.dismiss()
-    Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji])
+    var cmd = [root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji]
+    if (targetWindow) cmd.push(targetWindow)
+    Quickshell.execDetached(cmd)
   }
 
   PointerMoveGate {
