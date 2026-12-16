@@ -327,6 +327,27 @@ runScreensChanged(win)
 assert(!win.remapping && pending.length === 0,
   'connecting another screen does not move an overlay that already revealed')
 
+// An update about the focused output moves a showing overlay there (the OSD
+// after a brightness key on another monitor); one already there stays put.
+const awayBody = /function awayFromFocus\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const awayFromFocusFn = new Function('shown', 'remapping', 'hasRevealed', 'targetMonitor', 'Hyprland', awayBody)
+const awayFromFocus = (shown, remapping, targetMonitor, hyprland, hasRevealed = true) =>
+  awayFromFocusFn(shown, remapping, hasRevealed, targetMonitor, hyprland)
+const internal = { name: 'eDP-1' }
+const external = { name: 'DP-2' }
+assert(awayFromFocus(true, false, external, { focusedMonitor: internal }),
+  'a showing overlay on another output than the focused one is away from focus')
+assert(!awayFromFocus(true, false, { name: 'DP-2' }, { focusedMonitor: external }),
+  'an overlay on the focused output stays, compared by output name')
+assert(!awayFromFocus(false, false, external, { focusedMonitor: internal }) &&
+  !awayFromFocus(true, true, external, { focusedMonitor: internal }),
+  'a hidden or remapping overlay is never moved again')
+assert(!awayFromFocus(true, false, external, { focusedMonitor: internal }, false),
+  'an overlay that has not revealed yet keeps the placement the compositor just gave it')
+assert(!awayFromFocus(true, false, null, { focusedMonitor: internal }) &&
+  !awayFromFocus(true, false, external, { focusedMonitor: null }),
+  'an overlay without a placed output or without a focused monitor stays')
+
 // Moving an open menu to another output drops the old output's layout.
 const menuQml = read('shell/plugins/menu/Menu.qml')
 const screenHandler = /onTargetScreenChanged: \{([^\n]*)\}/.exec(menuQml)[1]
