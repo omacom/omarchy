@@ -938,8 +938,7 @@
     "title": "Anzisha upya"
   },
   "update.hardware": {
-    "label": "Vifaa",
-    "title": "Anzisha upya"
+    "label": "Vifaa"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Mwanaume"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Ubongo wa Sauti"
+  },
+  "setup.default.voice.install": {
+    "label": "Sakinisha Sauti"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Upangaji wa RAM",
+    "description": "Rekebisha upya zram, urejeshaji na kumbukumbu ya GPU kwa RAM iliyosakinishwa"
+  },
+  "install.phone": {
+    "label": "Simu"
+  },
+  "remove.phone": {
+    "label": "Simu"
   }
 }

@@ -938,8 +938,7 @@
     "title": "Repornește"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Repornește"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Bărbat"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Creier vocal"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalează vocea"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Reglare RAM",
+    "description": "Reglează din nou zram, recuperarea și memoria GPU în funcție de RAM-ul instalat"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

@@ -938,8 +938,7 @@
     "title": "Újraindítás"
   },
   "update.hardware": {
-    "label": "Hardver",
-    "title": "Újraindítás"
+    "label": "Hardver"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Férfi"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Hangagy"
+  },
+  "setup.default.voice.install": {
+    "label": "Hang telepítése"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-hangolás",
+    "description": "A zram, a memóriavisszanyerés és a GPU-memória újrahangolása a telepített RAM-hoz"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

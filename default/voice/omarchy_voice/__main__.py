@@ -4,20 +4,34 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 
+from .brain_settings import BrainPreference, brain_choices, choose_brain, store_api_key
 from .engine import (
-  VOICE_PRESETS,
   collect_doctor_report,
+  desktop_voice_language_changed,
+  finish_voice_setup,
   list_available_effects,
   list_available_voices,
+  load_brain_preference,
+  load_confirm_destructive_actions,
   load_effect_preference,
   load_voice_preference,
+  offer_voice_install,
+  respond_to_voice_offer,
   run_live_session,
   run_say,
+  save_brain_preference,
+  save_confirm_destructive_actions,
   save_effect_preference,
+  save_voice_language,
   save_voice_preference,
+  session_language,
+  voice_language,
 )
+from .language import language_code, known_language, voice_phrase
+from .voice_setup import setup_with_notifications
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
   p_run.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
 
   p_voice = sub.add_parser("voice", help="Show or set the preferred voice (woman, man, server voice, or custom plugin)")
-  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>")
+  p_voice.add_argument("name", nargs="?", default="", help="Voice preset (woman, man), server voice ID, or ~/.config/omarchy/voice/voices/<name>. To use a plugin outside English, list its language codes in <name>.languages beside it.")
   p_voice.add_argument("--list", action="store_true", dest="list_all", help="List available built-in, custom plugin, and active server voices")
   p_voice.add_argument("--preview", action="store_true", help="Speak a short sample in the chosen voice")
 
@@ -37,17 +51,70 @@ def main(argv: list[str] | None = None) -> int:
   p_effect.add_argument("name", nargs="?", default="", help="Effect name (halo, ribbons, or custom ~/.config/omarchy/voice/effects/<name>.qml)")
   p_effect.add_argument("--list", action="store_true", dest="list_all", help="List available built-in and user effects")
 
+  p_language = sub.add_parser("language", help="Show or set the speech language")
+  p_language.add_argument("code", nargs="?", help="Language code or auto to follow Omarchy")
+  p_language.add_argument("token", nargs="?", help=argparse.SUPPRESS)
+  language_mode = p_language.add_mutually_exclusive_group()
+  language_mode.add_argument("--desktop-change", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--clean-up", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--install", action="store_true", help=argparse.SUPPRESS)
+  language_mode.add_argument("--decline", action="store_true", help=argparse.SUPPRESS)
+
+  p_confirm = sub.add_parser("confirm-destructive-actions", help="Show or change voice command confirmation")
+  p_confirm.add_argument("mode", nargs="?", choices=["on", "off"])
+
+  p_brain = sub.add_parser("brain", help="Show or set the preferred brain for replies")
+  p_brain.add_argument("choice", nargs="*", help="local, agent <cli> [model], api <provider> <model>, or key <provider>")
+  brain_mode = p_brain.add_mutually_exclusive_group()
+  brain_mode.add_argument("--list", action="store_true", help="List the subscription and API routes set up on this machine")
+  brain_mode.add_argument("--menu", action="store_true", help=argparse.SUPPRESS)
+
   p_say = sub.add_parser("say", help="Speak text aloud via the active local voice model")
   p_say.add_argument("--voice", default="", help="Speaker voice preset (woman, man) or Kokoro ID")
+  p_say.add_argument("--language", default="", help="Speak in this language instead of the current Voice language")
   p_say.add_argument("text", nargs="+", help="Text to speak")
 
   p_doc = sub.add_parser("doctor", help="Check audio, omarchy-models voice server, and brain readiness")
   p_doc.add_argument("--json", action="store_true", dest="as_json")
+  p_doc.add_argument("--for-start", action="store_true", help=argparse.SUPPRESS)
 
   args = parser.parse_args(argv)
 
+  if args.cmd == "language":
+    try:
+      if args.desktop_change:
+        if not args.code or not known_language(args.code):
+          p_language.error("--desktop-change requires an Omarchy language code")
+        desktop_voice_language_changed(args.code)
+      elif args.clean_up:
+        finish_voice_setup()
+      elif args.install and not args.token:
+        language = language_code(args.code) if args.code else voice_language()
+        if not known_language(language):
+          p_language.error("--install needs an Omarchy language code")
+        return setup_with_notifications(language)
+      elif args.install or args.decline:
+        if not args.code or not known_language(args.code) or not args.token:
+          p_language.error("Voice offer actions require a language code and token")
+        return respond_to_voice_offer(args.code, args.token, install=args.install)
+      else:
+        print(save_voice_language(args.code) if args.code else voice_language())
+    except (OSError, ValueError) as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 2
+    except subprocess.CalledProcessError as exc:
+      if args.code and not args.desktop_change:
+        print(voice_language())
+        print(voice_phrase(voice_language(), "voice.cleanupDeferred"), file=sys.stderr)
+      return exc.returncode
+    return 0
+
   if args.cmd == "doctor":
     report = collect_doctor_report()
+    if args.for_start:
+      if report["ready"]:
+        return 0
+      offer_voice_install()
     if args.as_json:
       print(json.dumps(report, indent=2))
     else:
@@ -59,13 +126,15 @@ def main(argv: list[str] | None = None) -> int:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")
       else:
-        print("  Voice model: none (run: omarchy models use best voice)")
+        print("  Voice model: none")
       print(
         f"  Audio:       pw-record={'ok' if a['pw_record'] else 'missing'} "
         f"pw-play={'ok' if a['pw_play'] else 'missing'} "
         f"webrtc-aec={'ok' if a['webrtc_aec'] else 'missing'}"
       )
-      print(f"  Brain:       local={b['local_model_active'] or 'none'} agent={b['default_agent'] or 'none'}")
+      print(f"  Brain:       preferred={b['preferred']} local={b['local_model_active'] or 'none'} agent={b['default_agent'] or 'none'}")
+      if b["local_picks"]:
+        print(f"  Local picks: {', '.join(b['local_picks'])}")
     return 0 if report["ready"] else 1
 
   if args.cmd == "voice":
@@ -81,7 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Voice set to: {chosen}")
     if args.preview:
       try:
-        run_say(f"Hi, I'm Omarchy using the {chosen} voice.", voice=chosen)
+        locale = session_language()
+        run_say(voice_phrase(locale, "voice.voiceSample", chosen), voice=chosen, language=locale)
       except Exception:
         pass
     return 0
@@ -104,10 +174,49 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
   if args.cmd == "say":
-    return run_say(" ".join(args.text), voice=args.voice)
+    language = language_code(args.language)
+    if args.language and not known_language(language):
+      p_say.error("--language needs an Omarchy language code, such as da or en")
+    try:
+      return run_say(" ".join(args.text), voice=args.voice, language=language)
+    except RuntimeError as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 1
+
+  if args.cmd == "confirm-destructive-actions":
+    if args.mode:
+      save_confirm_destructive_actions(args.mode == "on")
+    print("on" if load_confirm_destructive_actions() else "off")
+    return 0
 
   if args.cmd == "run":
     return run_live_session(once=args.once, voice=args.voice)
+
+  if args.cmd == "brain":
+    current = load_brain_preference()
+    try:
+      if args.list:
+        for label, choice in brain_choices().items():
+          print(f"{choice}\t{label}")
+        return 0
+      if args.menu:
+        chosen = choose_brain(current)
+        if chosen is None:
+          return 0
+      elif len(args.choice) == 2 and args.choice[0] == "key":
+        store_api_key(args.choice[1])
+        return 0
+      elif args.choice:
+        chosen = BrainPreference.parse(args.choice)
+      else:
+        print(current)
+        return 0
+      save_brain_preference(chosen)
+      print(f"Voice brain set to {chosen}.")
+    except (OSError, ValueError) as exc:
+      print(f"omarchy-voice: {exc}", file=sys.stderr)
+      return 2
+    return 0
 
   return 2
 

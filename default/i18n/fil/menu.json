@@ -938,8 +938,7 @@
     "title": "I-restart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "I-restart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Lalaki"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Utak ng Boses"
+  },
+  "setup.default.voice.install": {
+    "label": "I-install ang Boses"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Pag-tune ng RAM",
+    "description": "I-tune ulit ang zram, reclaim, at memory ng GPU para sa naka-install na RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }
