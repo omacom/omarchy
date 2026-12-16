@@ -1,0 +1,172 @@
+#!/bin/bash
+
+# omarchy:summary=Install Android app support with the Google Play Store, running Android in a Waydroid container
+# omarchy:requires-sudo=true
+
+set -e
+
+UFW_COMMENT="omarchy-android"
+
+# Uber and most other mainstream Android apps ship only ARM code. On x86 they
+# run through Google's own ARM translator, taken from the system partition of
+# Google's Android 13 emulator image, which is pinned by that partition's hash.
+NDK_IMAGE_URL="https://dl.google.com/android/repository/sys-img/google_apis_playstore/x86_64-33_r01.zip"
+NDK_SYSTEM_OFFSET=3145728
+NDK_SYSTEM_SIZE=892768256
+NDK_SYSTEM_SHA256="8925294cf184df22248ddc123353eb2e74a296f622782aa73276caf8ecab48f9"
+
+# Android gets its address and DNS from Waydroid's dnsmasq on waydroid0 and
+# reaches the internet through the host, all of which the default-deny
+# firewall refuses, so without these Android boots with no network at all.
+# Only traffic Android starts is forwarded: replies come back through ufw's
+# established-connection rule, and nothing else may open a connection to it.
+open_firewall() {
+  if omarchy-cmd-missing ufw; then
+    return
+  fi
+
+  sudo ufw allow in on waydroid0 to any port 67 proto udp comment "$UFW_COMMENT" >/dev/null
+  sudo ufw allow in on waydroid0 to any port 53 comment "$UFW_COMMENT" >/dev/null
+  sudo ufw route allow in on waydroid0 comment "$UFW_COMMENT" >/dev/null
+  sudo ufw reload >/dev/null
+}
+
+# An image is reused only when it finished downloading and carries Google Play;
+# Waydroid writes its config before it downloads, so the config alone proves
+# neither.
+gapps_image_present() {
+  [[ -f /var/lib/waydroid/images/system.img && -f /var/lib/waydroid/images/vendor.img ]] &&
+    grep -q "GAPPS" /var/lib/waydroid/waydroid.cfg 2>/dev/null
+}
+
+# A new image or new properties only take effect in a container started after
+# them, and init rewrites files a running container still has mounted.
+stop_android() {
+  waydroid session stop >/dev/null 2>&1 || true
+  sudo systemctl stop waydroid-container.service 2>/dev/null || true
+}
+
+# waydroid_base.prop is what Android reads, and only waydroid upgrade writes it,
+# so a run that stopped before the upgrade is not mistaken for a finished one.
+arm_translation_present() {
+  [[ -f /var/lib/waydroid/overlay/system/lib64/libndk_translation.so ]] &&
+    grep -q "^ro.dalvik.vm.native.bridge=libndk_translation.so" /var/lib/waydroid/waydroid_base.prop 2>/dev/null
+}
+
+cleanup() {
+  if [[ -n $ndk_work && -d $ndk_work ]]; then
+    sudo umount -q "$ndk_work/system" 2>/dev/null || true
+    if ! mountpoint -q "$ndk_work/system"; then
+      rm -rf "$ndk_work"
+    fi
+  fi
+}
+trap cleanup EXIT
+
+# Only the translator for apps is copied. Its binfmt_misc rules are left out:
+# Android would register them in the host's kernel, where they point at a path
+# that exists only inside Android and take over arm64 binaries from qemu-user.
+install_arm_translation() {
+  local system overlay=/var/lib/waydroid/overlay/system
+
+  ndk_work=$(mktemp -d /var/tmp/omarchy-android.XXXXXX)
+
+  curl -fsSL "$NDK_IMAGE_URL" | bsdtar -xOf - x86_64/system.img 2>/dev/null |
+    dd of="$ndk_work/system.ext4" bs=1M iflag=fullblock,skip_bytes,count_bytes \
+      skip="$NDK_SYSTEM_OFFSET" count="$NDK_SYSTEM_SIZE" status=none 2>/dev/null || true
+
+  if [[ $(sha256sum "$ndk_work/system.ext4" | cut -d" " -f1) != "$NDK_SYSTEM_SHA256" ]]; then
+    echo "Google's ARM translator did not download intact. Run omarchy-install-android again to retry." >&2
+    return 1
+  fi
+
+  mkdir "$ndk_work/system"
+  sudo mount -o ro,loop "$ndk_work/system.ext4" "$ndk_work/system"
+  system="$ndk_work/system/system"
+
+  sudo mkdir -p "$overlay/bin" "$overlay/etc" "$overlay/lib64"
+  sudo cp -a "$system/bin/arm64" "$overlay/bin/"
+  sudo cp -a "$system/etc/ld.config.arm64.txt" "$overlay/etc/"
+  sudo cp -a "$system/lib64/arm64" "$system"/lib64/libndk_translation*.so "$overlay/lib64/"
+
+  sudo python3 -I - <<'EOF'
+import configparser
+
+path = "/var/lib/waydroid/waydroid.cfg"
+cfg = configparser.ConfigParser()
+cfg.optionxform = str
+cfg.read(path)
+if not cfg.has_section("properties"):
+    cfg.add_section("properties")
+cfg["properties"].update({
+    "ro.product.cpu.abilist": "x86_64,x86,arm64-v8a",
+    "ro.product.cpu.abilist32": "x86",
+    "ro.product.cpu.abilist64": "x86_64,arm64-v8a",
+    "ro.dalvik.vm.native.bridge": "libndk_translation.so",
+    "ro.dalvik.vm.isa.arm64": "x86_64",
+    "ro.ndk_translation.version": "0.2.3",
+    "ro.ndk_translation.flags": "accurate-sigsegv",
+})
+with open(path, "w") as f:
+    cfg.write(f)
+EOF
+
+  sudo umount "$ndk_work/system"
+  cleanup
+
+  sudo waydroid upgrade --offline >/dev/null
+}
+
+wait_for_android() {
+  local i
+
+  for ((i = 0; i < 90; i++)); do
+    if [[ $(sudo waydroid shell getprop sys.boot_completed 2>/dev/null) == "1" ]]; then
+      return 0
+    fi
+    sleep 2
+  done
+
+  echo "Android did not finish starting. Run 'waydroid log' to see why." >&2
+  return 1
+}
+
+echo "Installing Waydroid..."
+# python-pyclip is what Waydroid shares the clipboard through; without it the
+# clipboard is silently left out.
+omarchy-pkg-add waydroid python-pyclip
+
+# The Google Play image is downloaded from Waydroid's own servers on this
+# machine and never redistributed: Google licenses it to individuals, not
+# to distributions.
+if ! gapps_image_present; then
+  echo -e "\nDownloading Android with Google Play (about 1.4 GB)..."
+  stop_android
+  sudo waydroid init -f -s GAPPS
+fi
+
+if omarchy-hw-x86 && ! arm_translation_present; then
+  echo -e "\nAdding Google's ARM translator for apps built only for phones (about 1.4 GB download)..."
+  stop_android
+  install_arm_translation
+fi
+
+echo -e "\nOpening the firewall for Android..."
+open_firewall
+
+echo -e "\nStarting Android..."
+sudo systemctl enable --now waydroid-container.service
+
+if ! waydroid status | grep -q "Session:.*RUNNING"; then
+  setsid waydroid session start >/dev/null 2>&1 &
+fi
+wait_for_android
+
+# Each Android app gets a window of its own instead of one Android tablet
+# window; takes effect from the next session.
+waydroid prop set persist.waydroid.multi_windows true
+
+omarchy-setup-android-play
+
+echo ""
+echo "Android apps now show up in the app launcher. Open Google Play Store there to sign in and install apps."
