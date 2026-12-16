@@ -938,8 +938,7 @@
     "title": "إعادة التشغيل"
   },
   "update.hardware": {
-    "label": "العتاد",
-    "title": "إعادة التشغيل"
+    "label": "العتاد"
   },
   "update.firmware": {
     "label": "البرنامج الثابت"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "إيقاف وكيل SSH في gcr",
     "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
+  },
+  "appearance.voice-effect": {
+    "label": "المؤثر الصوتي"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "شرائط متناغمة"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "هالة الكسوف"
+  },
+  "setup.default.voice": {
+    "label": "الصوت",
+    "title": "الصوت الافتراضي"
+  },
+  "setup.default.voice.woman": {
+    "label": "امرأة"
+  },
+  "setup.default.voice.man": {
+    "label": "رجل"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "العقل الصوتي"
+  },
+  "setup.default.voice.install": {
+    "label": "تثبيت الصوت"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "ضبط RAM",
+    "description": "إعادة ضبط zram واسترداد الذاكرة وذاكرة GPU وفق RAM المثبّتة"
+  },
+  "install.phone": {
+    "label": "الهاتف"
+  },
+  "remove.phone": {
+    "label": "الهاتف"
   }
 }

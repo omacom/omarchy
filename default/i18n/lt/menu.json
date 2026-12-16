@@ -938,8 +938,7 @@
     "title": "Paleisti iš naujo"
   },
   "update.hardware": {
-    "label": "Aparatinė įranga",
-    "title": "Paleisti iš naujo"
+    "label": "Aparatinė įranga"
   },
   "update.firmware": {
     "label": "Programinė įranga"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "Išjungti gcr SSH agentą",
     "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą"
+  },
+  "appearance.voice-effect": {
+    "label": "Balso efektas"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoninės juostos"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Užtemimo aureolė"
+  },
+  "setup.default.voice": {
+    "label": "Balsas",
+    "title": "Numatytasis balsas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Moteris"
+  },
+  "setup.default.voice.man": {
+    "label": "Vyras"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Balso smegenys"
+  },
+  "setup.default.voice.install": {
+    "label": "Įdiegti balsą"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM derinimas",
+    "description": "Pertvarkyti zram, atminties atlaisvinimą ir GPU atmintį pagal įdiegtą RAM"
+  },
+  "install.phone": {
+    "label": "Telefonas"
+  },
+  "remove.phone": {
+    "label": "Telefonas"
   }
 }

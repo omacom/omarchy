@@ -938,8 +938,7 @@
     "title": "再起動"
   },
   "update.hardware": {
-    "label": "ハードウェア",
-    "title": "再起動"
+    "label": "ハードウェア"
   },
   "update.firmware": {
     "label": "ファームウェア"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSHエージェントをオフ",
     "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
+  },
+  "appearance.voice-effect": {
+    "label": "音声エフェクト"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ハーモニックリボン"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "エクリプスヘイロー"
+  },
+  "setup.default.voice": {
+    "label": "音声",
+    "title": "デフォルトの音声"
+  },
+  "setup.default.voice.woman": {
+    "label": "女性"
+  },
+  "setup.default.voice.man": {
+    "label": "男性"
+  },
+  "setup.default.voice.install": {
+    "label": "音声をインストール"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAMチューニング",
+    "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

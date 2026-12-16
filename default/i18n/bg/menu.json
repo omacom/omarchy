@@ -938,8 +938,7 @@
     "title": "Рестартиране"
   },
   "update.hardware": {
-    "label": "Хардуер",
-    "title": "Рестартиране"
+    "label": "Хардуер"
   },
   "update.firmware": {
     "label": "Фърмуер"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "Изключи SSH агента на gcr",
     "description": "Спри SSH агента на gcr, за да използва SSH агент, настроен от теб"
+  },
+  "appearance.voice-effect": {
+    "label": "Гласов ефект"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Хармонични ленти"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Ореол на затъмнение"
+  },
+  "setup.default.voice": {
+    "label": "Глас",
+    "title": "Глас по подразбиране"
+  },
+  "setup.default.voice.woman": {
+    "label": "Жена"
+  },
+  "setup.default.voice.man": {
+    "label": "Мъж"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Гласов мозък"
+  },
+  "setup.default.voice.install": {
+    "label": "Инсталирай глас"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Настройка на RAM",
+    "description": "Пренастройка на zram, reclaim и GPU паметта за инсталираната RAM"
+  },
+  "install.phone": {
+    "label": "Телефон"
+  },
+  "remove.phone": {
+    "label": "Телефон"
   }
 }

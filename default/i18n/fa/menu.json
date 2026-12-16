@@ -938,8 +938,7 @@
     "title": "راه‌اندازی مجدد"
   },
   "update.hardware": {
-    "label": "سخت‌افزار",
-    "title": "راه‌اندازی مجدد"
+    "label": "سخت‌افزار"
   },
   "update.firmware": {
     "label": "میان‌افزار"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "خاموش کردن عامل SSH ‏gcr",
     "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند"
+  },
+  "appearance.voice-effect": {
+    "label": "جلوهٔ صوتی"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "روبان‌های هارمونیک"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "هالهٔ کسوف"
+  },
+  "setup.default.voice": {
+    "label": "صدا",
+    "title": "صدای پیش‌فرض"
+  },
+  "setup.default.voice.woman": {
+    "label": "زن"
+  },
+  "setup.default.voice.man": {
+    "label": "مرد"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "مغز صوتی"
+  },
+  "setup.default.voice.install": {
+    "label": "نصب صدا"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "تنظیم RAM",
+    "description": "بازتنظیم zram، بازیابی حافظه و حافظه GPU بر اساس RAM نصب‌شده"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

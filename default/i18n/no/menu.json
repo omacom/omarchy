@@ -938,8 +938,7 @@
     "title": "Omstart"
   },
   "update.hardware": {
-    "label": "Maskinvare",
-    "title": "Omstart"
+    "label": "Maskinvare"
   },
   "update.firmware": {
     "label": "Fastvare"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "Slå av gcr SSH-agent",
     "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
+  },
+  "appearance.voice-effect": {
+    "label": "Stemmeeffekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniske bånd"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Formørkelseshalo"
+  },
+  "setup.default.voice": {
+    "label": "Stemme",
+    "title": "Standardstemme"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kvinne"
+  },
+  "setup.default.voice.man": {
+    "label": "Mann"
+  },
+  "setup.default.voice.install": {
+    "label": "Installer stemme"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Stemmehjerne"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-justering",
+    "description": "Juster zram, minnegjenvinning og GPU-minne på nytt for installert RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

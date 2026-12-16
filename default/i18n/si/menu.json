@@ -938,8 +938,7 @@
     "title": "නැවත අරඹන්න"
   },
   "update.hardware": {
-    "label": "දෘඪාංග",
-    "title": "නැවත අරඹන්න"
+    "label": "දෘඪාංග"
   },
   "update.firmware": {
     "label": "ස්ථිරාංග"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH Agent අක්‍රිය කරන්න",
     "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
+  },
+  "appearance.voice-effect": {
+    "label": "හඬ ආචරණය"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "හාර්මොනික් රිබන්"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
+  },
+  "setup.default.voice": {
+    "label": "හඬ",
+    "title": "පෙරනිමි හඬ"
+  },
+  "setup.default.voice.woman": {
+    "label": "කාන්තාව"
+  },
+  "setup.default.voice.man": {
+    "label": "පිරිමියා"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "හඬ ස්ථාපනය"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM සුසර කිරීම",
+    "description": "ස්ථාපිත RAM සඳහා zram, reclaim සහ GPU මතකය නැවත සුසර කරන්න"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

@@ -938,8 +938,7 @@
     "title": "I-restart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "I-restart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "I-off ang gcr SSH Agent",
     "description": "Itigil ang SSH agent ng gcr para sarili mong na-set up na SSH ang magamit"
+  },
+  "appearance.voice-effect": {
+    "label": "Epekto ng boses"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Mga lasong harmoniko"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo ng eklipse"
+  },
+  "setup.default.voice": {
+    "label": "Boses",
+    "title": "Default na boses"
+  },
+  "setup.default.voice.woman": {
+    "label": "Babae"
+  },
+  "setup.default.voice.man": {
+    "label": "Lalaki"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Utak ng Boses"
+  },
+  "setup.default.voice.install": {
+    "label": "I-install ang Boses"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Pag-tune ng RAM",
+    "description": "I-tune ulit ang zram, reclaim, at memory ng GPU para sa naka-install na RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

@@ -938,8 +938,7 @@
     "title": "Újraindítás"
   },
   "update.hardware": {
-    "label": "Hardver",
-    "title": "Újraindítás"
+    "label": "Hardver"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1528,5 +1527,43 @@
   "setup.security.ssh.gcr-off": {
     "label": "gcr SSH-ügynök kikapcsolása",
     "description": "A gcr SSH-ügynökének leállítása, hogy az SSH egy saját beállításút használjon"
+  },
+  "appearance.voice-effect": {
+    "label": "Hangeffektus"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonikus szalagok"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Fogyatkozási fénykör"
+  },
+  "setup.default.voice": {
+    "label": "Hang",
+    "title": "Alapértelmezett hang"
+  },
+  "setup.default.voice.woman": {
+    "label": "Nő"
+  },
+  "setup.default.voice.man": {
+    "label": "Férfi"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Hangagy"
+  },
+  "setup.default.voice.install": {
+    "label": "Hang telepítése"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-hangolás",
+    "description": "A zram, a memóriavisszanyerés és a GPU-memória újrahangolása a telepített RAM-hoz"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }
