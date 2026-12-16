@@ -833,7 +833,6 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   def mark(action):
     if target.window["visible"] and "center" in before:
       activity.show(action, before["x"], before["y"], before["width"], before["height"])
-      hypr.may_act(target.window)
 
   if text is not None:
     if _secret(node, node_role):
