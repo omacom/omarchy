@@ -261,3 +261,16 @@ run_real omarchy-theme-remove || fail "omarchy-theme-remove removes the overlay 
 cmp -s "$ROOT/themes/gruvbox/colors.toml" "$state/theme/colors.toml" || fail "removing an overlay in use stages the bundled theme without it"
 
 pass "removing the theme in use switches to the default, or to the bundled theme it overlaid"
+
+mkdir -p "$themes/blocked-theme"
+printf 'blocked-theme\n' >"$state/theme.name"
+printf '#!/bin/bash\nexit 1\n' >"$mock_bin/rm"
+chmod +x "$mock_bin/rm"
+
+if remove_theme "Blocked Theme"; then
+  fail "omarchy-theme-remove fails when it could not delete the active theme" "$(cat "$test_tmp/out")"
+fi
+[[ ! -s $theme_calls ]] ||
+  fail "failed removal leaves the active theme in place and sends no success notification" "$(cat "$theme_calls")"
+
+pass "a failed removal does not switch away from the active theme"
