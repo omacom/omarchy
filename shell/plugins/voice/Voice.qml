@@ -4,6 +4,7 @@
 // palette, and the shared motion clock; loads the active visual effect from
 // effects/ (built-in: "ribbons", "halo") or ~/.config/omarchy/voice/effects/.
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
@@ -23,6 +24,11 @@ Item {
   readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
   property int bgTasks: 0
   property string caption: ""
+  property string replyText: ""
+  property bool rightToLeft: false
+  property string confirmation: ""
+  property string command: ""
+  property string directory: ""
   property string configEffect: "halo"
   property string overrideEffect: ""
   readonly property string effect: overrideEffect !== "" ? overrideEffect : configEffect
@@ -207,8 +213,13 @@ Item {
       phase = next.phase
       bgTasks = next.bgTasks
       caption = next.caption
+      replyText = next.replyText
+      rightToLeft = next.rightToLeft
       overrideEffect = next.effect
+      command = next.command
+      directory = next.directory
     }
+    confirmation = next.confirmation
     opened = next.opened
   }
 
@@ -266,6 +277,12 @@ Item {
     onLoadFailed: root.configEffect = "halo"
   }
 
+  FileView {
+    id: cancelConfirmation
+    path: root.runtimeDir + "/omarchy-voice/cancel-confirmation"
+    printErrors: false
+  }
+
   ShellIpc {
     target: "voice"
     function refresh(): string {
@@ -290,12 +307,87 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened || root.presence > 0
-    shownKeyboardFocus: WlrKeyboardFocus.None
+    shownKeyboardFocus: root.confirmation ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
-    // Only the active effect's stop mark takes pointer input; the light, the
-    // words, and the rest of the monitor pass clicks straight through.
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
+      Region { item: commandPreview.visible ? commandPreview : null }
+      Region { item: replyPreview.visible ? replyPreview : null }
+    }
+
+    Rectangle {
+      id: commandPreview
+      visible: root.confirmation !== ""
+      anchors { top: parent.top; topMargin: 48; horizontalCenter: parent.horizontalCenter }
+      width: Math.min(parent.width - 32, 780)
+      height: Math.min(parent.height / 3, commandText.implicitHeight + 24)
+      color: Commons.Color.background
+      border.color: Commons.Color.accent
+      radius: 8
+      focus: visible
+      onVisibleChanged: if (visible) forceActiveFocus()
+      Keys.onEscapePressed: event => {
+        cancelConfirmation.setText(root.confirmation)
+        event.accepted = true
+      }
+
+      Flickable {
+        anchors { fill: parent; margins: 12 }
+        contentHeight: commandText.implicitHeight
+        clip: true
+        Text {
+          id: commandText
+          width: parent.width
+          text: (root.replyText !== "" ? root.replyText + "\n\n" : "")
+            + Commons.I18n.t("voice.confirmDirectory").arg("\u2066" + root.directory + "\u2069")
+            + "\n\u2066" + root.command + "\u2069"
+          textFormat: Text.PlainText
+          LayoutMirroring.enabled: false
+          horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
+          wrapMode: Text.WrapAnywhere
+          color: root.ink
+          font.family: Commons.Style.fontFamily
+        }
+      }
+    }
+
+    Rectangle {
+      id: replyPreview
+      visible: root.replyText !== "" && root.confirmation === ""
+      opacity: root.presence
+      z: 1
+      anchors { bottom: parent.bottom; bottomMargin: Style.space(116); horizontalCenter: parent.horizontalCenter }
+      width: Math.min(parent.width - Style.space(32), Style.space(620))
+      height: Math.min(parent.height / 2, replyBody.implicitHeight + Style.space(24))
+      color: Commons.Color.background
+      border.color: Commons.Color.accent
+      radius: Style.space(8)
+
+      Flickable {
+        anchors { fill: parent; margins: Style.space(12) }
+        contentHeight: replyBody.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        onVisibleChanged: if (visible) contentY = 0
+
+        ScrollBar.vertical: ScrollBar {
+          id: replyScrollbar
+          policy: ScrollBar.AsNeeded
+        }
+
+        Text {
+          id: replyBody
+          width: parent.width - replyScrollbar.width - Style.space(4)
+          text: root.replyText
+          textFormat: Text.PlainText
+          LayoutMirroring.enabled: false
+          horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
+          wrapMode: Text.Wrap
+          color: root.ink
+          font.family: Commons.Style.fontFamily
+          font.pixelSize: Style.font.body
+        }
+      }
     }
 
     Loader {

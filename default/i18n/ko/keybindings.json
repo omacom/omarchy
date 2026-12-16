@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux 단축키",
   "Toggle Quake console": "Quake 콘솔 토글",
+  "Toggle agent workspace": "에이전트 작업 공간 토글",
   "Toggle dictation": "받아쓰기 토글",
   "Toggle full screen desktop": "전체 화면 데스크톱 토글",
   "Toggle laptop display": "노트북 디스플레이 토글",

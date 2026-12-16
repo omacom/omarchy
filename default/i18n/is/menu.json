@@ -938,8 +938,7 @@
     "title": "Endurræsa"
   },
   "update.hardware": {
-    "label": "Vélbúnaður",
-    "title": "Endurræsa"
+    "label": "Vélbúnaður"
   },
   "update.firmware": {
     "label": "Fastbúnaður"
@@ -1550,5 +1549,21 @@
   },
   "setup.security.tpm": {
     "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Raddheili"
+  },
+  "setup.default.voice.install": {
+    "label": "Radduppsetning"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-fínstilling",
+    "description": "Fínstillir zram, endurheimt og GPU-minni fyrir uppsett RAM"
+  },
+  "install.phone": {
+    "label": "Sími"
+  },
+  "remove.phone": {
+    "label": "Sími"
   }
 }

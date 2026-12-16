@@ -46,6 +46,16 @@ function navigationRegions(region) {
   return centerSections.indexOf(name) !== -1 ? centerSections.slice() : [name]
 }
 
+// Which end of the bar a panel's section aligns to: "start" for left (and a
+// tray sitting there), "end" for right (and a tray sitting there), or "" for
+// center sections whose cards anchor under their own icon.
+function popoutAlign(region, trayHostRegion) {
+  var name = String(region === "tray" ? (trayHostRegion || "") : (region || ""))
+  if (name === "left") return "start"
+  if (name === "right") return "end"
+  return ""
+}
+
 // The edge the widget at `index` of the `count` in a section grows from: the
 // section's own, or for the first and last of several, `firstEdge` and
 // `lastEdge` where given. By the layout's order, so a widget hiding itself
@@ -700,6 +710,7 @@ if (typeof module !== "undefined") {
     removeEntry: removeEntry,
     dragDistanceOutside: dragDistanceOutside,
     navigationRegions: navigationRegions,
+    popoutAlign: popoutAlign,
     slotEdge: slotEdge,
     sections: sections,
     normalizePosition: normalizePosition,

@@ -167,6 +167,7 @@
   "Tmux": "Tmux",
   "Tmux keybindings": "Tmux キーバインド",
   "Toggle Quake console": "Quake コンソールを切り替え",
+  "Toggle agent workspace": "エージェントワークスペースを切り替え",
   "Toggle dictation": "音声入力を切り替え",
   "Toggle full screen desktop": "フルスクリーンデスクトップを切り替え",
   "Toggle laptop display": "ノートPCディスプレイを切り替え",
