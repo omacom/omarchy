@@ -173,11 +173,21 @@ assertEqual(dispatches.length, 0, 'dock bringForward rejects non-hex window addr
 assertEqual(fallbackActivated, 1, 'dock bringForward falls back to toplevel.activate on invalid address')
 
 dockCtx.bringForward({ address: 'deadbeef', minimized: false, toplevel: { activate() {} } })
-assert(dispatches.length === 2 && dispatches.every(d => d.includes('address:0xdeadbeef')), 'dock bringForward dispatches valid hex addresses in-process')
+assert(dispatches.length === 1 && dispatches[0].includes('address:0xdeadbeef'), 'dock bringForward dispatches valid hex addresses in-process')
+const fallback = require('child_process').spawnSync('lua', ['-'], {
+  input: `hl = {
+    dsp = { focus = function() return "focus" end, window = { alter_zorder = function() return "raise" end } },
+    dispatch = print
+  }
+  (${dispatches[0]})()`,
+  encoding: 'utf8'
+})
+assertEqual(fallback.status, 0, 'dock activation works before Hyprland reloads its helpers: ' + fallback.stderr)
+assertEqual(fallback.stdout, 'focus\nraise\n', 'dock keeps the old activation path until its helper is loaded')
 
 dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
-assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
+assertEqual(dispatches.length, 1, 'dock bringForward restores and focuses minimized windows in one dispatch')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
 
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
@@ -435,3 +445,52 @@ qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
+(
+  cd "$ROOT"
+  lua - <<'LUA'
+require("default.hypr.helpers")
+
+local workspace = { id = 3 }
+local window = { workspace = workspace }
+local pointer, focused, no_warps, fail_focus
+
+hl = {
+  dsp = {
+    focus = function() return "focus" end,
+    window = { alter_zorder = function() return "raise" end },
+  },
+  get_window = function() return window end,
+  get_active_workspace = function() return workspace end,
+  get_config = function() return no_warps end,
+  config = function(spec) no_warps = spec.cursor.no_warps end,
+  dispatch = function(action)
+    if action == "raise" then
+      focused = pointer
+      return
+    end
+    assert(not fail_focus, "window closed before focus")
+    focused = "selected"
+    if not no_warps then
+      pointer = focused
+    end
+  end,
+}
+
+for _, setting in ipairs({ false, true }) do
+  pointer, no_warps = "other", setting
+  o.focus_dock_window("address:0xabc")
+  assert(pointer == "other" and focused == "selected", "dock moved the pointer or lost focus")
+  assert(no_warps == setting, "dock changed the cursor setting")
+end
+
+no_warps, fail_focus = false, true
+assert(not pcall(o.focus_dock_window, "address:0xabc"), "dispatch error was hidden")
+assert(not no_warps, "failed focus left cursor warps disabled")
+
+window.workspace = { id = 4 }
+pointer, fail_focus = "other", false
+o.focus_dock_window("address:0xabc")
+assert(pointer == "selected" and focused == "selected", "dock changed cross-workspace focus behavior")
+LUA
+) || fail "dock keeps the pointer and focuses the selected window on the active workspace"
+pass "dock keeps the pointer and focuses the selected window on the active workspace"
