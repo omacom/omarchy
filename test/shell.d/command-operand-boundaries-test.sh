@@ -129,7 +129,7 @@ cat >"$service_mock_bin/omarchy-plugin-enable" <<'STUB'
 echo "omarchy-plugin-enable $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"
 exit "${OMARCHY_TEST_PLUGIN_ENABLE_STATUS:-0}"
 STUB
-for helper in omarchy-system omarchy-webapp-install systemctl ufw usermod uwsm-app; do
+for helper in omarchy-launch-app omarchy-system omarchy-webapp-install systemctl ufw usermod; do
   printf '#!/bin/bash\n\necho "%s $*" >>"$OMARCHY_TEST_PACKAGE_CALLS"\n' "$helper" >"$service_mock_bin/$helper"
 done
 cat >"$service_mock_bin/tailscale" <<'STUB'
@@ -228,6 +228,12 @@ grep -Fx 'omarchy-plugin-enable omarchy.dropbox' "$dropbox_calls" >/dev/null ||
   fail "the Dropbox install still attempts to enable its bar plugin" "$(<"$dropbox_calls")"
 [[ $dropbox_output == *"Starting Dropbox..."* ]] ||
   fail "a headless omarchy-plugin-enable failure must not prevent starting Dropbox" "$dropbox_output"
+for _ in {1..20}; do
+  grep -Fxq 'omarchy-launch-app -- dropbox-cli start' "$dropbox_calls" && break
+  sleep 0.1
+done
+grep -Fx 'omarchy-launch-app -- dropbox-cli start' "$dropbox_calls" >/dev/null ||
+  fail "the Dropbox install starts Dropbox through omarchy-launch-app" "$(<"$dropbox_calls")"
 pass "a headless omarchy-plugin-enable failure does not abort the Dropbox install"
 
 : >"$package_calls"
