@@ -16,7 +16,8 @@ readonly SESSION_VARS=(
   HYPRCURSOR_THEME HYPRCURSOR_SIZE XCURSOR_THEME XCURSOR_SIZE DISPLAY
   XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_BACKEND
   XDG_SEAT XDG_VTNR XDG_SESSION_ID XDG_SESSION_CLASS
-  AQ_SPLASH_ADOPT OMARCHY_TINY OMARCHY_TINY_BATTERY
+  AQ_SPLASH_ADOPT AQ_DRM_DEVICES LIBGL_ALWAYS_SOFTWARE HYPRLAND_NO_RT
+  OMARCHY_TINY OMARCHY_TINY_BATTERY OMARCHY_CLOUD OMARCHY_CLOUD_OUTPUT
 )
 
 usage() {
@@ -148,6 +149,10 @@ cmd_wait_ready() {
 }
 
 cmd_stop() {
+  if [[ -f $RUNTIME_DIR/omarchy-cloud-headless ]]; then
+    systemctl --user restart omarchy-cloud-headless.service
+    return
+  fi
   # An update can replace the logout command before the current session ends.
   systemctl --user stop omarchy-session.target omarchy-hyprland.service \
     'wayland-session@*.target' 'wayland-wm@*.service'
