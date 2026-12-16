@@ -11,6 +11,14 @@ if ! git -C "$OMARCHY_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1; the
   exit 1
 fi
 
+# A merge already in progress may be the user's manual work. The failure
+# handler below can abort only the merge this update is about to start, so
+# refuse before fetching or running any merge command.
+if git -C "$OMARCHY_PATH" rev-parse --verify -q MERGE_HEAD >/dev/null; then
+  echo "Error: a merge is already in progress in $OMARCHY_PATH; finish or abort it before updating." >&2
+  exit 1
+fi
+
 if git -C "$OMARCHY_PATH" remote get-url upstream >/dev/null 2>&1; then
   # A fork checkout has an upstream remote: merge the upstream mainline into
   # the user's branch, which needs no configured tracking branch, so local
