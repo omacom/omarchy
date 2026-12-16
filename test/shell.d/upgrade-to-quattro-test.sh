@@ -241,3 +241,97 @@ pass "the upgrade snapshots first and pins root= around the kernel install"
 [[ $(run_upgrade_steps 1 1) != *"as_root systemctl reboot"* ]] ||
   fail "the upgrade never reboots into boot entries missing root="
 pass "the upgrade reboots on --reboot only when root= is confirmed in the boot entries"
+
+# The base list carries rtkit, which can make a running app with a zero
+# realtime budget realtime and get it killed. The repair that raises those
+# budgets and installs rtkit runs once the new omarchy package is in and before
+# any other package install, and a failed repair stops the upgrade.
+packages_body=$(function_body install_omarchy_quattro_packages)
+package_calls=$(mktemp)
+repair_bin=$(mktemp -d)
+printf '#!/bin/bash\n' >"$repair_bin/omarchy-realtime-repair"
+chmod +x "$repair_bin/omarchy-realtime-repair"
+package_root_path=$repair_bin
+exercise_package_install() {
+  local repair_status=$1
+
+  : >"$package_calls"
+  (
+    log() { :; }
+    warn() { :; }
+    fail() { echo fail >>"$package_calls"; exit 1; }
+    mark_packages_explicit() { :; }
+    as_root() {
+      echo "$*" >>"$package_calls"
+      [[ $* != *omarchy-realtime-repair* ]] || return "$repair_status"
+    }
+    use_dev_packages=0
+    root_path=$package_root_path
+    eval "install_omarchy_quattro_packages() { $packages_body
+}"
+    install_omarchy_quattro_packages
+  )
+}
+
+exercise_package_install 0 || fail "Omarchy 4 upgrade installs its packages when the realtime repair succeeds"
+awk '/pacman -Syu/ { syu = NR } /omarchy-realtime-repair/ { repair = NR } /(^| )pacman -S / && !first { first = NR }
+  END { exit !(syu && repair && syu < repair && repair < first) }' "$package_calls" ||
+  fail "Omarchy 4 upgrade repairs realtime budgets after installing omarchy and before the base list" "$(cat "$package_calls")"
+pass "Omarchy 4 upgrade repairs realtime budgets after installing omarchy and before the base list"
+
+if exercise_package_install 1; then
+  fail "Omarchy 4 upgrade stops when the realtime repair fails"
+fi
+grep -qx fail "$package_calls" && ! grep -qE '(^| )pacman -S ' "$package_calls" ||
+  fail "Omarchy 4 upgrade installs nothing more once the realtime repair fails" "$(cat "$package_calls")"
+pass "Omarchy 4 upgrade stops before the base list when the realtime repair fails"
+
+# A released omarchy package can predate the repair; its base list has no
+# rtkit either, so the upgrade goes on without it.
+package_root_path=$(mktemp -d)
+exercise_package_install 0 || fail "Omarchy 4 upgrade goes on when the omarchy package has no realtime repair"
+! grep -q omarchy-realtime-repair "$package_calls" && grep -q 'pacman -Syu' "$package_calls" ||
+  fail "Omarchy 4 upgrade goes on when the omarchy package has no realtime repair" "$(cat "$package_calls")"
+pass "Omarchy 4 upgrade goes on when the omarchy package has no realtime repair"
+rm -rf "$package_calls" "$repair_bin" "$package_root_path"
+
+# greetd takes over only once its configuration is written; otherwise SDDM
+# keeps signing in as before. SDDM's autologin user here no longer exists.
+# Every privileged call is recorded on fd 3, past the script's redirections.
+eval "$(sed -n '/^normalize_sddm_login() {$/,/^}$/p;/^normalize_login() {$/,/^}$/p' "$upgrade_to_quattro")"
+exercise_login() {
+  local greetd=$1 login_status=$2
+
+  (
+    log() { :; }
+    warn() { :; }
+    enable_system_service() { echo "enable $1" >&3; }
+    should_enable_autologin() { :; }
+    package_installed_exact() { [[ $1 == greetd && $greetd == yes ]]; }
+    getent() { [[ $2 == alice ]]; }
+    as_root() {
+      echo "$*" >&3
+      case $1 in
+        awk) echo gone ;;
+        tee) cat >/dev/null ;;
+        env) [[ $3 != omarchy-system-login ]] || return "$login_status" ;;
+      esac
+    }
+    target_user=alice root_path=/usr/bin
+    normalize_login
+  ) 3>&1 >/dev/null
+}
+keeps_sddm() {
+  [[ $1 != *greetd.service* && $1 != *"disable sddm"* && $1 == *"enable sddm.service"* &&
+    $1 == *"tee /etc/sddm.conf.d/autologin.conf"* ]]
+}
+
+login_calls=$(exercise_login yes 0)
+[[ $login_calls == *"omarchy-system-login alice --autologin"* && $login_calls == *"systemctl disable sddm.service"* &&
+  $login_calls == *"rm -f /etc/sddm.conf.d/autologin.conf"* ]] ||
+  fail "Omarchy 4 upgrade hands the upgrading user's autologin to greetd" "$login_calls"
+login_calls=$(exercise_login yes 1)
+keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's configuration fails" "$login_calls"
+login_calls=$(exercise_login no 0)
+keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
+pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"

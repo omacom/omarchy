@@ -36,15 +36,20 @@ source = source.replace(/\bNetworking\./g, 'NetworkMock.')
 source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
       property alias testButton: portalAction
       property alias testTitle: heroSsid
+      property alias testBandRow: bandRow
+      property alias testNetworkList: networkList
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
   readonly property Item testContent: panel.loadedContent
   readonly property Item testButton: panel.loadedContent ? panel.loadedContent.testButton : null
+  readonly property Item testBandRow: panel.loadedContent ? panel.loadedContent.testBandRow : null
+  readonly property Item testNetworkList: panel.loadedContent ? panel.loadedContent.testNetworkList : null
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
   readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
   property alias testPoll: connectivityPoll
+  property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
   property alias testBarButton: button`)
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
@@ -56,8 +61,10 @@ JS
   done
   # Preview uses only synthetic details, never the host's SSID or addresses.
   # Normal assertions keep the details empty to exercise missing-route handling.
-  printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
+  printf '#!/bin/bash\nif [[ -n ${NETWORK_TEST_PORTAL_IFACE:-} ]]; then\n  printf "portal_iface\\t%%s\\n" "$NETWORK_TEST_PORTAL_IFACE"\nfi\nif [[ -n ${NETWORK_TEST_PREVIEW:-} ]]; then\n  printf "type\\twifi\\niface\\ttest-wifi\\nssid\\tGuest Wi-Fi\\nip\\t192.0.2.10\\ngateway\\t192.0.2.1\\n"\nfi\n' >"$stage/bin/omarchy-network-status"
   chmod +x "$stage/bin/omarchy-network-status"
+  printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$NETWORK_TEST_WIFI_LOG"\n' >"$stage/bin/omarchy-network-wifi"
+  chmod +x "$stage/bin/omarchy-network-wifi"
   printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "$NETWORK_TEST_BROWSER_LOG"\n' >"$stage/bin/omarchy-network-captive-portal"
   chmod +x "$stage/bin/omarchy-network-captive-portal"
 }
@@ -67,6 +74,7 @@ run_panel() {
   local output
   output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" \
     NETWORK_TEST_BROWSER_LOG="$stage/browser.log" NETWORK_TEST_NMCLI_LOG="$stage/nmcli.log" \
+    NETWORK_TEST_WIFI_LOG="$stage/wifi.log" \
     timeout 30 quickshell -p "$stage" --no-color 2>&1) || fail "$1 fixture exits cleanly" "$output"
   [[ $output == *"RESULT pass"* ]] || fail "$1 runtime assertions pass" "$output"
   if rg -q 'RESULT fail|ReferenceError|TypeError|Error:|Unable to assign|Binding loop' <<<"$output"; then
@@ -79,6 +87,12 @@ run_panel "network portal"
 [[ -f $stage/browser.log ]] || fail "portal action launches the browser"
 [[ $(<"$stage/browser.log") == "http://ping.omacom.io/nm-check.txt" ]] || fail "portal opens exactly one fixed HTTP URL"
 pass "network portal, recovery, disabled checks, outage, disconnect, keyboard navigation, and browser argv work in QML"
+
+stage_panel multi-nic-portal
+NETWORK_TEST_PORTAL_IFACE=eth1 run_panel "network multi-NIC portal"
+[[ -f $stage/browser.log && $(<"$stage/browser.log") == "http://ping.omacom.io/nm-check.txt" ]] ||
+  fail "multi-NIC portal action launches the captive portal URL" "$(cat "$stage/browser.log" 2>/dev/null || true)"
+pass "network panel surfaces sign-in when a second link reports portal under global Limited state"
 
 stage_panel owe-transition
 # Answers in call order: 57, then a slow stale 11, then 33. Never touches the
@@ -99,3 +113,15 @@ while IFS= read -r args; do
   [[ $args == "-t -f IN-USE,SIGNAL device wifi list ifname test-wifi --rescan no" ]] || fail "in-use access point read never rescans" "$args"
 done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
+
+stage_panel live-rows
+run_panel "network live rows"
+grep -qx "connect --interface test-wifi -- Guest" "$stage/wifi.log" ||
+  fail "network panel routes direct connect through omarchy-network-wifi" "$(cat "$stage/wifi.log")"
+grep -qx "disconnect -- test-wifi" "$stage/wifi.log" ||
+  fail "network panel routes disconnect through omarchy-network-wifi" "$(cat "$stage/wifi.log")"
+grep -qx "connect --interface test-wifi -- Cafe" "$stage/wifi.log" ||
+  fail "network panel routes second connect through omarchy-network-wifi" "$(cat "$stage/wifi.log")"
+grep -q "Home" "$stage/wifi.log" &&
+  fail "network panel does not spawn omarchy-network-wifi for an already-connected SSID" "$(cat "$stage/wifi.log")"
+pass "network rows follow connects, drops, saves and forgets made outside the panel, with the cursor on its network"
