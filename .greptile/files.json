@@ -266,6 +266,17 @@
       ]
     },
     {
+      "path": "docs/agent-seat.md",
+      "description": "How the agent seat is built and why: the Wayland broker that gives agents their own pointer and keyboard, the bubblewrap sandbox, the seat workspace and its window rules, reading windows by name, and what it does not protect",
+      "scope": [
+        "bin/omarchy-agent-seat-*",
+        "default/hypr/agent-seat.lua",
+        "default/hypr/agent-workspaces.lua",
+        "default/agents/skills/omarchy/agent-seat.md",
+        "test/shell.d/agent-seat*"
+      ]
+    },
+    {
       "path": "agents/skills/motion.md",
       "description": "Qt Quick motion and animation timing, easing, and behavior rules for shell/",
       "scope": [
