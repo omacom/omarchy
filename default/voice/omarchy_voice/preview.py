@@ -121,8 +121,9 @@ class VoiceTurnPreview:
       if not text or self._cancelled.is_set() or not accept_text(text):
         return
       self._request = brain._reply_request(text, history, language=self._language)
+      computer_turn = self._request[-1]
       intent = computer.request(text)
-      if self._request[-1] and intent and intent.group(1).lower() == "screen":
+      if computer_turn and intent and intent.group(1).lower() == "screen":
         self._window_worker = threading.Thread(target=self._read_windows, args=(intent,), daemon=True)
         self._window_worker.start()
       req = brain._stream_request(*self._request)
@@ -141,18 +142,18 @@ class VoiceTurnPreview:
         for line in response:
           if self._cancelled.is_set():
             return
-          if not self._response_ok or self._clause is None:
+          if not self._response_ok or (not computer_turn and self._clause is None):
             for delta in iter_sse_chunks(iter((line,))):
               content = delta.get("content")
               if not self._response_ok and (content or delta.get("tool_calls") or delta.get("reasoning")
                                             or delta.get("reasoning_content")):
                 self._response_ok = True
                 self._response_ready.set()
-              if self._clause is None and isinstance(content, str):
+              if not computer_turn and self._clause is None and isinstance(content, str):
                 for clause in chunker.feed(content):
                   self._render(clause)
           self._put(line)
-      if self._clause is None:
+      if not computer_turn and self._clause is None:
         for clause in chunker.flush():
           self._render(clause)
     except Exception as error:

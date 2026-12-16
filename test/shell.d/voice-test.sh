@@ -165,6 +165,18 @@ with patch.object(computer.Session, "_run", side_effect=[
   desktop.listings.cleanup()
   other_turn.listings.cleanup()
 
+def stream(*deltas):
+  return io.BytesIO("".join("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n" for delta in deltas).encode())
+
+desktop_brain = LocalModelBrain("http://127.0.0.1:12345/v1", "fixture", "")
+progress = []
+planning = stream({"content": "I will work out which control to use."}, {"tool_calls": [{"index": 0, "id": "press",
+                  "function": {"name": "use_computer", "arguments": '{"action":"press"}'}}]})
+with patch.object(desktop_brain, "_open_stream", side_effect=[planning, stream({"content": "Ready."})]), \
+     patch.object(computer.Session, "execute", return_value=("Pressed Ready", True)):
+  assert "".join(desktop_brain.stream_reply("Use my screen to press Ready", [], on_filler=progress.append)) == "Ready."
+  assert len(progress) == 1 and "working" in progress[0]
+
 from omarchy_voice.language import voice_phrase
 
 for locale in ("ga", "ar"):
