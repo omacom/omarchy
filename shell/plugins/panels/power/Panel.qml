@@ -84,9 +84,14 @@ Panel {
     setProfile(profiles[profileIndex])
   }
 
-  function batteryIcon() {
+  function batteryIconParts() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.activeProfile, root.batteryInfo.threshold)
+    return Model.batteryIconParts(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.activeProfile, root.batteryInfo.threshold)
+  }
+
+  function batteryIcon() {
+    var parts = batteryIconParts()
+    return parts.base + parts.modifier
   }
 
   function modeLabel() {
@@ -474,14 +479,87 @@ Panel {
     refreshBatteryInfo()
   }
 
-  BarIconButton {
+  WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.batteryIcon()
-    labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
-    slotSize: Style.bar.iconSlot * (!vertical && root.hasModifier ? 1.5 : 1)
+    labelVisible: false
+    fontSize: Style.bar.iconFont
     tooltipText: ""
+
+    readonly property var iconParts: root.batteryIconParts()
+    readonly property string baseIcon: iconParts.base
+    readonly property string modifierIcon: iconParts.modifier
+    readonly property string labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    readonly property real visualIconSize: Style.bar.iconSize
+    readonly property real canvasSize: Math.max(visualIconSize, Style.bar.iconCanvas)
+    readonly property bool isSuperscriptModifier: modifierIcon === "⁺"
+    readonly property real modifierSize: isSuperscriptModifier ? Math.round(visualIconSize * 0.45) : Math.round(visualIconSize * 0.72)
+    readonly property real modifierGap: isSuperscriptModifier ? Style.space(1) : Style.space(2)
+    readonly property bool showModifier: modifierIcon !== "" && !vertical
+    readonly property real labelWidthPart: label.visible ? label.implicitWidth + Style.space(6) : 0
+    readonly property real paintedContentWidth: labelWidthPart + baseGlyph.paintedWidth + (showModifier ? modifierGap + modifierGlyph.paintedWidth : 0)
+
+    hasVisualContent: baseIcon !== "" || labelText !== ""
+    fixedWidth: vertical ? -1 : Math.max(Style.bar.iconSlot, Math.round(paintedContentWidth + (Style.bar.iconSlot - visualIconSize)))
+    fixedHeight: vertical ? Style.bar.iconSlot : -1
+
+    Item {
+      id: content
+      x: (button.width - width) / 2
+      y: (button.height - height) / 2
+      width: button.paintedContentWidth
+      height: button.canvasSize
+      scale: button.pressScale
+
+      Text {
+        id: label
+        visible: button.labelText !== ""
+        textFormat: Text.PlainText
+        text: button.labelText
+        font.family: button.fontFamily
+        font.pixelSize: button.fontSize
+        color: button.active && button.useActiveColor ? button.activeColor : button.foreground
+        x: 0
+        y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)
+        renderType: Text.NativeRendering
+      }
+
+      TextMetrics {
+        id: figureMetrics
+        font.family: label.font.family
+        font.pixelSize: label.font.pixelSize * 100
+        text: "0"
+      }
+
+      OpticalGlyph {
+        id: baseGlyph
+        width: button.canvasSize
+        height: button.canvasSize
+        x: button.labelWidthPart - (width - paintedWidth) / 2
+        y: 0
+        text: button.baseIcon
+        fontFamily: button.fontFamily
+        fontSize: button.fontSize
+        paintedSize: button.visualIconSize
+        color: button.active && button.useActiveColor ? button.activeColor : button.foreground
+      }
+
+      OpticalGlyph {
+        id: modifierGlyph
+        visible: button.showModifier
+        width: Math.max(button.modifierSize, 1)
+        height: button.canvasSize
+        x: button.labelWidthPart + baseGlyph.paintedWidth + button.modifierGap - (width - paintedWidth) / 2
+        y: button.isSuperscriptModifier ? -(baseGlyph.paintedHeight - paintedHeight) / 2 : 0
+        text: button.modifierIcon
+        fontFamily: button.fontFamily
+        fontSize: button.fontSize
+        paintedSize: button.modifierSize
+        color: button.active && button.useActiveColor ? button.activeColor : button.foreground
+      }
+    }
+
     onPressed: function(b) {
       if (!root.batteryPresent) return
       if (b === Qt.RightButton) root.togglePercentage()

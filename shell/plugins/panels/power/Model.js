@@ -121,9 +121,9 @@ function chargeThresholdActive(device, onBattery, states, rateFresh, limitState,
     (isFinite(timeToFull) && timeToFull >= 8 * 60 * 60)
 }
 
-function batteryIcon(device, onBattery, states, rateFresh, limitState, profile, threshold) {
+function batteryIconParts(device, onBattery, states, rateFresh, limitState, profile, threshold) {
   var d = device || {}
-  if (!d.isPresent) return ""
+  if (!d.isPresent) return { base: "", modifier: "" }
 
   // battery_charging_10..100 — the MDI charging series; its codepoints are
   // scattered across the font, so the literals below are the ordered set.
@@ -133,17 +133,22 @@ function batteryIcon(device, onBattery, states, rateFresh, limitState, profile, 
   var holding = chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)
 
   // Stepped battery level with superscript plus (U+207A) for charge-limit hold.
-  if (holding) return defaultIcons[index] + "⁺"
+  if (holding) return { base: defaultIcons[index], modifier: "⁺" }
   // battery-check (U+F17E2): charged and holding, not actively charging.
-  if (d.state === states.FullyCharged) return "󱟢"
-  if (!onBattery) return chargingIcons[index]
+  if (d.state === states.FullyCharged) return { base: "󱟢", modifier: "" }
+  if (!onBattery) return { base: chargingIcons[index], modifier: "" }
 
   var p = String(profile || "").toLowerCase()
   // leaf (U+F032A): power-saver profile modifier on battery.
-  if (p === "power-saver") return defaultIcons[index] + "󰌪"
+  if (p === "power-saver") return { base: defaultIcons[index], modifier: "󰌪" }
   // speedometer (U+F04C5): performance profile modifier on battery.
-  if (p === "performance") return defaultIcons[index] + "󰓅"
-  return defaultIcons[index]
+  if (p === "performance") return { base: defaultIcons[index], modifier: "󰓅" }
+  return { base: defaultIcons[index], modifier: "" }
+}
+
+function batteryIcon(device, onBattery, states, rateFresh, limitState, profile, threshold) {
+  var parts = batteryIconParts(device, onBattery, states, rateFresh, limitState, profile, threshold)
+  return parts.base + parts.modifier
 }
 
 function modeLabel(device, onBattery, states, tr, rateFresh, limitState, threshold) {
@@ -315,6 +320,7 @@ if (typeof module !== "undefined") {
     chargeHoldBand: chargeHoldBand,
     chargeHoldFloor: chargeHoldFloor,
     chargeThresholdActive: chargeThresholdActive,
+    batteryIconParts: batteryIconParts,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
     profileLabel: profileLabel,
