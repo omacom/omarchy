@@ -147,6 +147,56 @@ check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing without saved set
 ' || fail "monitor settings leave monitors.lua alone until something is saved"
 pass "monitor settings leave monitors.lua alone until something is saved"
 
+# The panel's rules name the port, and a port's first rule would start from
+# Hyprland's defaults. What monitors.lua sets beyond the panel's reach for the
+# monitor's description or for every monitor, such as 10-bit color, carries
+# over to them. A rule monitors.lua writes for a port itself stays as written.
+printf '%s\t%s\t%s\t%s\n' \
+  "" "" "2" "Apple Computer Inc iMac 0x1D724" \
+  "" "" "1.5" "Dell Inc. DELL U2723QE" >"$settings"
+run_lua '
+plug("eDP-1", "Apple Computer Inc iMac 0x1D724", { description = "Apple Computer Inc iMac 0x1D724", scale = 1 })
+plug("DP-3", "Dell Inc. DELL U2723QE", { description = "Dell Inc. DELL U2723QE", scale = 1 })
+plug("DP-4", "TV", { description = "TV", scale = 1 })
+require("default.hypr.monitor-rules")
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto", bitdepth = 10 })
+hl.monitor({ output = "desc:Dell Inc. DELL U2723QE", mode = "3840x2160@60", vrr = 1 })
+hl.monitor({ output = "DP-4", scale = 1 })
+check(applied[3].bitdepth == nil, "leaves a port rule in monitors.lua as written")
+load_module()
+check(applied[1].output == "eDP-1" and applied[1].scale == 2 and applied[1].bitdepth == 10,
+  "keeps what monitors.lua sets for every monitor, got bitdepth " .. tostring(applied[1].bitdepth))
+check(applied[2].output == "DP-3" and applied[2].scale == 1.5 and applied[2].vrr == 1 and applied[2].mode == "3840x2160@60" and applied[2].bitdepth == nil,
+  "keeps the rule for the monitor'"'"'s description, not the one for every monitor")
+' || fail "the panel's rules keep what monitors.lua sets beyond them"
+pass "the panel's rules keep what monitors.lua sets beyond them"
+
+# A later description rule adds fields to the same selector. A saved scale
+# keeps those fields alongside 10-bit color and the explicit gamut preset.
+printf '%s\t%s\t%s\t%s\n' \
+  "" "" "1.6" "External Display" \
+  "" "" "1.6" "Replacement Display" >"$settings"
+run_lua '
+plug("DP-2", "External Display", { description = "External Display", scale = 1 })
+o.shell_quote = function(value) return value end
+o.shell_succeeds = function() return true end
+require("default.hypr.monitor-rules")
+require("default.hypr.wide-gamut")
+hl.monitor({ output = "desc:External Display", bitdepth = 10, cm = "dp3" })
+hl.monitor({ output = "desc:External Display", position = "auto-center-up" })
+load_module()
+local rule = applied[1]
+check(rule.output == "DP-2" and rule.scale == 1.6 and rule.position == "auto-center-up" and rule.bitdepth == 10 and rule.cm == "dp3",
+  "keeps both description rules when applying a saved scale on Apple Silicon")
+
+monitors = {}
+plug("DP-2", "Replacement Display", { description = "Replacement Display", scale = 1 })
+handlers["monitor.added"]({ name = "DP-2" })
+check(applied[2].output == "DP-2" and applied[2].cm == "edid",
+  "uses the replacement display color preset on the same port")
+' || fail "saved scale keeps description fields and follows the display color preset"
+pass "saved scale keeps all fields of a repeated description rule"
+
 # On Apple Silicon every monitor rule maps sRGB into the display's own gamut,
 # the panel's port-named rules included, since a rule without cm puts the
 # display back on sRGB. A color choice of a rule's own wins, and nothing changes
