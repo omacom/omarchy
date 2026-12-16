@@ -24,6 +24,9 @@ Item {
   readonly property string position: DockModel.normalizePosition(inBar && shell && shell.bar ? shell.bar.position : dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  readonly property bool extend: dockConfig.extend === true
+  readonly property string align: DockModel.normalizeAlign(dockConfig.align)
+  readonly property string iconSize: DockModel.normalizeIconSize(dockConfig.iconSize)
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
