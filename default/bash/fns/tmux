@@ -1,7 +1,10 @@
 # Create a Tmux Dev Layout with editor, ai, and terminal
 # Usage: tdl <c|cx|codex|other_ai> [<second_ai>]
 tdl() {
-  [[ -z $1 ]] && { echo "Usage: tdl <c|cx|codex|other_ai> [<second_ai>]"; return 1; }
+  if [[ -z ${1:-} ]] || (( $# > 2 )); then
+    echo "Usage: tdl <c|cx|codex|other_ai> [<second_ai>]"
+    return 1
+  fi
   [[ -z $TMUX ]] && { echo "You must start tmux to use tdl."; return 1; }
 
   local current_dir="${PWD}"
@@ -67,7 +70,10 @@ tds() {
 # Create multiple tdl windows with one per subdirectory in the current directory
 # Usage: tdlm <c|cx|codex|other_ai> [<second_ai>]
 tdlm() {
-  [[ -z $1 ]] && { echo "Usage: tdlm <c|cx|codex|other_ai> [<second_ai>]"; return 1; }
+  if [[ -z ${1:-} ]] || (( $# > 2 )); then
+    echo "Usage: tdlm <c|cx|codex|other_ai> [<second_ai>]"
+    return 1
+  fi
   [[ -z $TMUX ]] && { echo "You must start tmux to use tdlm."; return 1; }
 
   local ai="$1"
