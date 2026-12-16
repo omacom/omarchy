@@ -53,7 +53,7 @@ def check(description, condition, detail=""):
 # "today" is held to the day this run began, so one that straddles local
 # midnight still dates its rows, stats and scans by one day.
 sys.path.insert(0, os.path.join(os.environ["ROOT"], "test", "shell.d"))
-from agent_usage_fixtures import fixture_now, freeze_today  # noqa: E402
+from agent_usage_fixtures import fixture_now, freeze_today, load_collector, pi_auth  # noqa: E402
 
 freeze_today()
 today = collectors.today()
@@ -832,10 +832,16 @@ with contextlib.closing(sqlite3.connect(db.parent / "opencode-v2.db")) as conn:
     ("old", "fireworks-ai", json.dumps({"type": "key", "key": "fw_old"}), 0, 1),
     ("new", "fireworks-ai", json.dumps({"type": "key", "key": "fw_new"}), 1, 2),
     ("or", "openrouter", json.dumps({"type": "oauth", "key": "not-a-key"}), 1, 3),
+    ("ds", "deepseek", json.dumps({"type": "key", "key": "ds_new_opencode"}), 1, 4),
   ])
   conn.commit()
 check("opencode's active credential is the key", collectors.opencode_credential_key("fireworks-ai") == "fw_new")
 check("a credential that isn't a key isn't one", collectors.opencode_credential_key("openrouter") == "")
+
+os.environ.pop("DEEPSEEK_API_KEY", None)
+pi_auth(None, "deepseek", "ds_old_pi")
+check("DeepSeek uses the panel's saved OpenCode key before pi's key",
+      load_collector("deepseek").api_key() == "ds_new_opencode")
 
 (db.parent / "opencode-v2.db").write_bytes(b"not a database at all, just bytes" * 200)
 check("an unreadable database has no key", collectors.opencode_credential_key("fireworks-ai") == "")
@@ -1366,23 +1372,4 @@ check(
   "an account whose check failed with nothing kept has no limits to call stale",
   collectors.account_entry(accounts[1], dict(limits, limits=[]), "")["stale"] is False,
 )
-
-# The DeepSeek collector reads the key the agents panel saved in opencode
-# before one pi kept from an earlier sign-in.
-import importlib.machinery
-import importlib.util
-
-loader = importlib.machinery.SourceFileLoader("usage_deepseek", os.path.join(os.environ["OMARCHY_PATH"], "bin", "omarchy-agent-usage-deepseek"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-deepseek = importlib.util.module_from_spec(spec)
-loader.exec_module(deepseek)
-os.environ.pop("DEEPSEEK_API_KEY", None)
-os.environ["OPENCODE_DB"] = str(work / "deepseek-opencode.db")
-(home / ".pi" / "agent").mkdir(parents=True, exist_ok=True)
-(home / ".pi" / "agent" / "auth.json").write_text(json.dumps({"deepseek": {"type": "api_key", "key": "ds_old_pi"}}))
-with contextlib.closing(sqlite3.connect(work / "deepseek-opencode.db")) as conn:
-  conn.execute("CREATE TABLE credential (id text PRIMARY KEY, integration_id text, label text NOT NULL, value text NOT NULL, connector_id text, method_id text, active integer, time_created integer NOT NULL, time_updated integer NOT NULL)")
-  conn.execute("INSERT INTO credential VALUES ('ds', 'deepseek', 'k', ?, NULL, NULL, 1, 1, 1)", (json.dumps({"type": "key", "key": "ds_new_opencode"}),))
-  conn.commit()
-check("the DeepSeek key opencode holds wins over an older one in pi", deepseek.api_key() == "ds_new_opencode", deepseek.api_key())
 PY
