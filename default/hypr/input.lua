@@ -117,3 +117,6 @@ terminal_scroll("(Alacritty|kitty)", "(Alacritty|kitty)", 1.5)
 -- foot only applies its scrollback multiplier to wheel clicks, not precise touchpad scrolling.
 terminal_scroll("foot", "foot", 1.5)
 terminal_scroll("com.mitchellh.ghostty", "Ghostty", 0.2)
+
+-- Files and its open/save dialogs use pixel deltas directly for two-finger scrolling.
+o.window("(folio|folio-chooser)", { scroll_touchpad = 1.2 })
