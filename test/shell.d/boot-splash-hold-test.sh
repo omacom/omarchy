@@ -16,6 +16,7 @@ hold=$ROOT/default/splash/hold
 source "$hold"
 proc=$test_tmp/proc
 dri=$test_tmp/dev/dri
+drm=$test_tmp/sys/class/drm
 
 mkdir -p "$dri"
 touch "$dri/card0" "$dri/card1" "$dri/card2" "$dri/renderD128" "$test_tmp/other"
@@ -32,21 +33,55 @@ process() {
   done
 }
 
+pidof_target="omarchy-splashd"
 pidof() {
-  [[ $1 == "sway" ]] && echo "100 200"
+  local arg
+  for arg in "$@"; do
+    if [[ $arg == "$pidof_target" ]]; then
+      echo "100 200"
+      return 0
+    fi
+  done
+  return 1
 }
 
-# The splash's sway, started by the initramfs in the root cgroup, which systemd
-# moves into init.scope as it starts, has both GPUs open (one twice) and a
-# render node; a sway some unit started has the third card.
+# The splash's omarchy-splashd (or legacy sway fallback), started by the
+# initramfs in the root cgroup, which systemd moves into init.scope as it
+# starts, has both GPUs open (one twice) and a render node; a process some unit
+# started has the third card.
 process 200 "0::/system.slice/kiosk.service" 3 "$dri/card2"
-for cgroup in "0::/" "0::/init.scope"; do
-  process 100 "$cgroup" 3 "$dri/card1" 4 "$dri/card0" 5 "$dri/card1" 6 "$dri/renderD128" 7 "$test_tmp/other"
-  found=$(splash_devices | tr '\n' ' ')
-  [[ $found == "$dri/card0 $dri/card1 " ]] ||
-    fail "every card the splash's sway draws on is held, and only those" "splash in $cgroup, found: $found"
+for pidof_target in omarchy-splashd sway; do
+  for cgroup in "0::/" "0::/init.scope" $'1:net_cls:/\n0::/init.scope'; do
+    process 100 "$cgroup" 3 "$dri/card1" 4 "$dri/card0" 5 "$dri/card1" 6 "$dri/renderD128" 7 "$test_tmp/other"
+    found=$(splash_devices | tr '\n' ' ')
+    [[ $found == "$dri/card0 $dri/card1 " ]] ||
+      fail "every card the splash draws on is held, and only those" "$pidof_target in $cgroup, found: $found"
+  done
 done
-pass "every card the splash's sway draws on is held, and only those"
+pidof_target="omarchy-splashd"
+pass "every card the splash draws on is held for omarchy-splashd and legacy sway, and only those"
+
+# NVIDIA DRM cards are skipped so sway's exit triggers drm_lastclose before
+# Hyprland modesets, while non-NVIDIA cards on hybrid systems stay held.
+drivers=$test_tmp/sys/bus/pci/drivers
+mkdir -p "$drm/card0/device" "$drm/card1/device" "$drm/card2/device" \
+  "$drivers/i915" "$drivers/nvidia" "$drivers/nvidia-drm"
+ln -sfn "$drivers/i915" "$drm/card0/device/driver"
+ln -sfn "$drivers/nvidia" "$drm/card1/device/driver"
+ln -sfn "$drivers/nvidia-drm" "$drm/card2/device/driver"
+rm -rf "$proc/100"
+process 100 "0::/init.scope" 3 "$dri/card0" 4 "$dri/card1" 5 "$dri/card2"
+found=$(splash_devices | tr '\n' ' ')
+[[ $found == "$dri/card0 " ]] ||
+  fail "hold skips nvidia and nvidia-drm cards on hybrid systems" "found: $found"
+
+rm -rf "$proc/100"
+process 100 "0::/init.scope" 3 "$dri/card1"
+found=$(splash_devices | tr '\n' ' ')
+[[ -z $found ]] ||
+  fail "hold skips nvidia-only systems so drm_lastclose runs" "found: $found"
+rm -rf "$drm"
+pass "hold skips nvidia and nvidia-drm cards"
 
 # The one DROP_MASTER error the holder goes on from is EINVAL, a file that isn't
 # the master. On any other, as a plain file's ENOTTY, it gives up rather than
@@ -90,3 +125,47 @@ mkfifo "$test_tmp/events"
 out=$(holder_waits "$test_tmp/events" 1) || fail "the holder lets go at its time limit when no session comes" "still holding after 5 s"
 [[ $out == *"no session took"* ]] || fail "the holder lets go at its time limit when no session comes" "$out"
 pass "the holder lets go at its time limit when no session comes"
+
+# When the splash already exited before hold starts (e.g. Escape or simpledrm
+# unbind in the real root), hold notifies systemd and exits 0 without creating
+# the adoption marker.
+fake_bin=$test_tmp/bin
+hold_fixture=$test_tmp/hold
+mkdir -p "$fake_bin"
+sed -e "s|/run/omarchy-splash-hold/adopt|$adopt|g" \
+    -e "s|/run/omarchy-splash/session.pid|$test_tmp/session.pid|g" \
+    "$hold" >"$hold_fixture"
+grep -qF "$adopt" "$hold_fixture" || fail "hold fixture writes its adoption marker in the test dir"
+cat >"$fake_bin/pidof" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$fake_bin/systemd-notify" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >"$test_tmp/notified"
+SH
+chmod +x "$fake_bin/pidof" "$fake_bin/systemd-notify"
+rm -f "$adopt" "$test_tmp/notified" "$test_tmp/session.pid"
+out=$(PATH="$fake_bin:$PATH" bash "$hold_fixture" 2>&1) ||
+  fail "hold exits 0 when the splash is no longer running" "$out"
+[[ $out == *"the splash is no longer running; nothing to hold"* ]] ||
+  fail "hold logs when the splash is no longer running" "$out"
+[[ $(cat "$test_tmp/notified" 2>/dev/null) == "--ready" ]] ||
+  fail "hold notifies systemd --ready before exiting when nothing is held" "$(cat "$test_tmp/notified" 2>/dev/null)"
+[[ ! -e $adopt ]] ||
+  fail "hold does not create the adoption marker when nothing is held"
+sleep 10 &
+live_session=$!
+echo "$live_session" >"$test_tmp/session.pid"
+rm -f "$adopt" "$test_tmp/notified"
+out=$(PATH="$fake_bin:$PATH" bash "$hold_fixture" 2>&1) ||
+  fail "hold exits 0 when the splash is running without a display" "$out"
+kill "$live_session" 2>/dev/null || true
+wait "$live_session" 2>/dev/null || true
+[[ $out == *"the splash is running but has no holdable display; nothing to hold"* ]] ||
+  fail "hold distinguishes a running splash with no holdable display" "$out"
+[[ $(cat "$test_tmp/notified" 2>/dev/null) == "--ready" ]] ||
+  fail "hold notifies systemd --ready for a running splash with no open display" "$(cat "$test_tmp/notified" 2>/dev/null)"
+[[ ! -e $adopt ]] ||
+  fail "hold does not create the adoption marker for a running splash with no open display"
+pass "hold notifies systemd and exits 0 when the splash has no display open"

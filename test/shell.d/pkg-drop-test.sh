@@ -105,6 +105,81 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
 
+policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
+# The command derives an action's id from the package it installs.
+while IFS=$'\t' read -r id package; do
+  [[ $id == "org.omarchy.pkg-add-curated.${package//-/_}" ]] ||
+    fail "curated action ids are the package name with underscores" "$id for $package"
+done < <(sed -n -e 's|.*<action id="\(.*\)">.*|\1|p' -e 's|.*exec.argv1">\(.*\)</annotate>.*|\1|p' "$policy" | paste - -)
+pass "curated action ids are the package name with underscores"
+
+test_curated_package_routes() (
+  if (( EUID == 0 )); then
+    skip "curated package authorization requires an unprivileged caller"
+    return
+  fi
+
+  test_tmp="$test_tmp/curated"
+  mkdir -p "$test_tmp/bin"
+
+  # Keep the copied helper away from the system policy and package manager.
+  command="$test_tmp/omarchy-pkg-add-curated"
+  sed -e 's|^policy=.*|policy=$CURATED_POLICY|' \
+    -e 's|-x /usr/bin/omarchy-pkg-add-curated|-x $CURATED_HELPER|' \
+    -e 's|/usr/bin/pacman|"$TEST_TMP/bin/pacman"|g' \
+    "$ROOT/bin/omarchy-pkg-add-curated" >"$command"
+  printf '#!/bin/bash\nexit 99\n' >"$test_tmp/bin/pacman"
+  chmod +x "$command"
+
+  for tool in sudo pkexec; do
+    printf '#!/bin/bash\necho "%s $*" >>"$TEST_TMP/log"\n[[ ! -e $TEST_TMP/refused ]] || exit 1\ntouch "$TEST_TMP/installed"\n' "$tool" >"$test_tmp/bin/$tool"
+  done
+  printf '#!/bin/bash\n[[ -e $TEST_TMP/installed ]]\n' >"$test_tmp/bin/omarchy-pkg-present"
+  # pkcheck answers 2 when the session would have to authenticate.
+  printf '#!/bin/bash\necho "$2" >"$TEST_TMP/action"\n[[ -e $TEST_TMP/local ]] || exit 2\n' >"$test_tmp/bin/pkcheck"
+  chmod +x "$test_tmp/bin"/*
+
+  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
+  export CURATED_POLICY="$policy" CURATED_HELPER="$command"
+
+  in_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    script -qec 'exec "$CURATED_HELPER" claude-code' /dev/null </dev/null >/dev/null
+  }
+
+  without_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    "$command" claude-code </dev/null
+  }
+
+  in_terminal || fail "a curated app installs in a terminal that has to authenticate"
+  [[ $(<"$test_tmp/log") == "sudo /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "a terminal that has to authenticate, as over SSH, gets sudo" "$(<"$test_tmp/log")"
+  [[ $(<"$test_tmp/action") == "org.omarchy.pkg-add-curated.claude_code" ]] ||
+    fail "polkit is asked about the package's own action" "$(<"$test_tmp/action")"
+  pass "a terminal that has to authenticate, as over SSH, gets sudo"
+
+  touch "$test_tmp/refused"
+  if in_terminal; then
+    fail "a refused sudo fails the install"
+  fi
+  rm "$test_tmp/refused"
+  pass "a refused sudo fails the install"
+
+  without_terminal || fail "a curated app installs without a terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "without a terminal pkexec asks in its dialog" "$(<"$test_tmp/log")"
+  pass "without a terminal pkexec asks in its dialog"
+
+  touch "$test_tmp/local"
+  in_terminal || fail "a curated app installs in the machine's own terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "the machine's own terminal installs through pkexec, without a password" "$(<"$test_tmp/log")"
+  pass "the machine's own terminal installs through pkexec, without a password"
+)
+
+test_curated_package_routes
+
 # Failed pacman transactions must leave the queue intact instead of truncating it.
 cat >"$add_bin/pacman" <<'EOF'
 #!/bin/bash
@@ -212,27 +287,74 @@ hw_qcom=$(list_hw_executed "$hw_qcom_bin")
 hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_x86" || fail "x86 execution must skip the Surface Pro 12in leaf"
 ! grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm hibernation leaf"
 ! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_x86" || fail "x86 execution must skip GB10 leaves"
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_x86" || fail "x86 execution must skip N1x leaf"
 grep -qx 'hardware/nvidia.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed nvidia.sh leaf"
+grep -qx 'hardware/amd/rocm.sh' <<<"$hw_x86" || fail "x86 execution must keep AMD ROCm leaf"
 grep -qx 'hardware/fix-fkeys.sh' <<<"$hw_x86" || fail "x86 execution must keep fix-fkeys.sh"
 grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep Intel Apple Broadcom leaf"
 grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_enum" || fail "image enumeration on x86 must include ARM leaves"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_enum" || fail "image enumeration must include the Surface Pro 12in leaf"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep the Surface Pro 12in leaf"
 
 grep -qx 'hardware/n1x.sh' <<<"$hw_n1x" || fail "N1x execution must keep N1x leaf"
 grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_n1x" || fail "N1x execution must keep Dell XPS haptic touchpad leaf"
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_n1x" || fail "N1x execution must skip AMD leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel leaves"
 ! grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel Apple leaves"
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_n1x" || fail "N1x execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_n1x" || fail "N1x execution must skip the Surface Pro 12in leaf"
 ! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_n1x" || fail "N1x execution must skip GB10 leaves"
 ! grep -qx 'hardware/raspberrypi/raspberry-pi-4.sh' <<<"$hw_n1x" || fail "N1x execution must skip Raspberry Pi leaves"
 
 grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep Qualcomm leaves"
 grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep Qualcomm hibernation leaf"
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip N1x leaves"
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip AMD leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
 pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
+
+# install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
+rocm_pci_amd="$test_tmp/pci-amd"
+rocm_pci_nvidia="$test_tmp/pci-nvidia"
+mkdir -p "$rocm_pci_amd/0000:c4:00.0" "$rocm_pci_nvidia/0000:01:00.0"
+printf '0x1002\n' >"$rocm_pci_amd/0000:c4:00.0/vendor"
+printf '0x1586\n' >"$rocm_pci_amd/0000:c4:00.0/device"
+printf '0x038000\n' >"$rocm_pci_amd/0000:c4:00.0/class"
+printf '0x10de\n' >"$rocm_pci_nvidia/0000:01:00.0/vendor"
+printf '0x2684\n' >"$rocm_pci_nvidia/0000:01:00.0/device"
+printf '0x030000\n' >"$rocm_pci_nvidia/0000:01:00.0/class"
+
+rocm_queue="$test_tmp/rocm.queue"
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ $(tr '\n' ' ' <"$rocm_queue") == "rocminfo amdsmi rocm-smi-lib " ]] ||
+  fail "amd/rocm.sh queues ROCm GPU tools on x86_64 AMD GPU" "$(cat "$rocm_queue")"
+
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_nvidia" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips non-AMD GPUs" "$(cat "$rocm_queue")"
+
+# The Navi 31 HDMI audio function carries the AMD vendor ID but is not a GPU.
+rocm_pci_amd_audio="$test_tmp/pci-amd-audio"
+mkdir -p "$rocm_pci_amd_audio/0000:03:00.1"
+printf '0x1002\n' >"$rocm_pci_amd_audio/0000:03:00.1/vendor"
+printf '0xab30\n' >"$rocm_pci_amd_audio/0000:03:00.1/device"
+printf '0x040300\n' >"$rocm_pci_amd_audio/0000:03:00.1/class"
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd_audio" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips an AMD function that is not a GPU" "$(cat "$rocm_queue")"
+
+: >"$rocm_queue"
+OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
+  PATH="$hw_n1x_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
+[[ ! -s $rocm_queue ]] || fail "amd/rocm.sh skips aarch64 machines" "$(cat "$rocm_queue")"
+pass "install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 AMD GPUs"
 
 # install/hardware/network.sh batches systemctl disable and falls back per-unit on error.
 # Copy the script with /etc/systemd/network pointed at test_tmp so host files are never touched.

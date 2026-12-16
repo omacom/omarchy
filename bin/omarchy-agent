@@ -137,6 +137,11 @@ if [[ -z $agent ]]; then
   exit 1
 fi
 
+agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
+if [[ -z $agent_location || $agent_location == "/usr/bin/$agent" || $agent_location == "/bin/$agent" ]]; then
+  omarchy-agent-cpu-supported "$agent" || exit 1
+fi
+
 # OpenClaw's launcher sets OpenClaw up when the package became the seed before
 # this user's OpenClaw moved, so with the package a missing command is its to fix.
 if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
@@ -452,10 +457,18 @@ if [[ -n $home_env ]]; then
   fi
 fi
 
+# Agents that never set a window title of their own get a proper name instead
+# of their binary's ("agy").
+case "$agent" in
+agy) title="◆ Antigravity" ;;
+*) title="" ;;
+esac
+
 if [[ $inline == "true" ]]; then
+  [[ -n $title ]] && printf '\e]2;%s\a' "$title"
   exec "${command[@]}"
 else
   # A fixed app-id rather than the default org.omarchy.<binary>, so every agent
   # window shares one class for window rules and themes to single out.
-  exec omarchy-launch-tui --app-id="$app_id" "${command[@]}"
+  exec omarchy-launch-tui --app-id="$app_id" ${title:+"--title=$title"} "${command[@]}"
 fi

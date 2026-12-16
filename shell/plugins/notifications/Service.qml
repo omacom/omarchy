@@ -11,14 +11,12 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import qs.Commons
-import qs.Commons as Commons
 
 import "Store.js" as Store
 import "Security.js" as Security
 import "Layout.js" as Layout
 import "Markup.js" as Markup
 import "Delivery.js" as Delivery
-import "Icons.js" as Icons
 
 Item {
   id: service
@@ -81,7 +79,9 @@ Item {
   //
   // Hyprland refuses direct scanout while any overlay-layer surface exists on
   // a monitor, so an idle canvas makes fullscreen games composite each frame.
-  // It steps aside under a fullscreen window until a card arrives.
+  // It steps aside under a fullscreen window. Ordinary notifications are
+  // silenced there (`quietReason`), so it maps only for cards that get
+  // through quiet.
   // Bumped after Hyprland's window snapshot refreshes, so fullscreenOn() re-evaluates.
   property int hyprRevision: 0
 
@@ -104,7 +104,22 @@ Item {
     for (var s = 0; s < Quickshell.screens.length; s++)
       if (String(Quickshell.screens[s].name) === name) screen = Quickshell.screens[s]
     var monitor = screen ? Hyprland.monitorFor(screen) : null
-    var workspace = monitor ? monitor.activeWorkspace : null
+    if (!monitor) return false
+    // A special workspace covers the active workspace beneath it, so check
+    // only the visible workspace's windows (mirroring BarModel.fullscreenOn).
+    var special = monitor.lastIpcObject ? monitor.lastIpcObject.specialWorkspace : null
+    var specialName = special && special.name ? String(special.name) : ""
+    if (specialName) {
+      var all = Hyprland.toplevels ? Hyprland.toplevels.values : []
+      for (var t = 0; t < all.length; t++) {
+        var toplevel = all[t]
+        if (!toplevel || !toplevel.workspace || toplevel.workspace.name !== specialName) continue
+        var topIpc = toplevel.lastIpcObject || {}
+        if ((Number(topIpc.fullscreen) & 2) !== 0) return true
+      }
+      return false
+    }
+    var workspace = monitor.activeWorkspace
     if (!workspace || !workspace.hasFullscreen) return false
     var windows = workspace.toplevels ? workspace.toplevels.values : []
     for (var i = 0; i < windows.length; i++) {
@@ -120,8 +135,12 @@ Item {
     target: Hyprland
     function onRawEvent(event) {
       switch (event.name) {
+      case "urgent":
+        service.raiseUrgent(String(event.data || ""))
+        break
       case "fullscreen": case "openwindow": case "closewindow": case "movewindowv2":
       case "activewindowv2": case "workspacev2": case "focusedmonv2": case "changefloatingmode":
+      case "activespecial": case "activespecialv2":
         hyprRefresh.restart()
       }
     }
@@ -130,7 +149,7 @@ Item {
   Timer {
     id: hyprRefresh
     interval: 100
-    onTriggered: { Hyprland.refreshToplevels(); hyprSettle.restart() }
+    onTriggered: { Hyprland.refreshMonitors(); Hyprland.refreshWorkspaces(); Hyprland.refreshToplevels(); hyprSettle.restart() }
   }
   Timer {
     id: hyprSettle
@@ -268,6 +287,12 @@ Item {
     })
   }
   function pointerLeft() { collapseGrace.restart() }
+
+  // The deck stays open briefly after pointer exit. Keep the front buttons
+  // in place through that grace period so the bottom edge cannot retreat.
+  function showActions(front, deckOpen, hovered) {
+    return deckOpen && (pointerIn || keyboardMode) ? hovered : front
+  }
 
   // ------------------------------------------------------------- keyboard
   //
@@ -528,7 +553,7 @@ Item {
   // A move started after the jump settles on its own finish instead.
   function landed() { if (t >= 1) settled() }
 
-  readonly property var layout: { layoutRevision; return layoutWith(expanded, openDeck) }
+  readonly property var layout: { const _ = layoutRevision; return layoutWith(expanded, openDeck) }
 
   // The deck as it would stand with this deck open; the keyboard asks before
   // it moves.
@@ -629,10 +654,34 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
-    // Quiet still records it (unless ephemeral), straight to history.
-    var muted = Delivery.quietReason(row, doNotDisturb)
+    deliver(key, row)
+  }
+
+  // A notification from the shell itself. It has no sender, so nothing crosses
+  // D-Bus and no process starts; from here on it is a card like any other.
+  function notify(summary, body, urgency) {
+    var row = Store.normalise({ app: "omarchy-action", summary: summary, body: body, plainBody: true,
+                                urgency: urgency, ts: Date.now() / 1000 })
+    // A repeat within moments takes over the card it repeats, as a sender's would.
+    var key = keyForDuplicate(row, null) || nextKey()
+    if (!reserveLive(key)) return
+    row.key = key
+    row.groupKey = Markup.regroup(row)
+    row.duration = durationFor(urgency, 0)
+    deliver(key, row)
+  }
+
+  function deliver(key, row) {
+    // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
+    // still records it (unless ephemeral), straight to history.
+    var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
     if (muted) {
-      if (!Delivery.isEphemeral(row)) storeRecord(row, muted)
+      if (!Delivery.isEphemeral(row)) {
+        storeRecord(row, muted)
+        // Drop any earlier live snapshot so closing a superseded visible card
+        // cannot overwrite this newer update in history.
+        storeDrop(key)
+      }
       release(key)
       // A replacement for a card already on screen leaves that card as it was;
       // one still waiting to be shown is gone, and so is its saved row.
@@ -887,6 +936,34 @@ Item {
     return true
   }
 
+  function dismissBySummary(summary) {
+    var needle = String(summary || "")
+    if (!needle) return false
+    var seen = Object.create(null)
+    var keys = []
+    for (var i = 0; i < toasts.count; i++) {
+      var row = toasts.get(i)
+      if (String(row.summary || "").indexOf(needle) !== -1) {
+        var key = String(row.key)
+        seen[key] = true
+        keys.push(key)
+      }
+    }
+    for (var liveKey in liveKeys) {
+      if (seen[liveKey]) continue
+      var pending = liveKeys[liveKey]
+      if (pending && pending.row && String(pending.row.summary || "").indexOf(needle) !== -1) {
+        seen[liveKey] = true
+        keys.push(liveKey)
+      }
+    }
+    if (!keys.length) return false
+    for (var m = 0; m < keys.length; m++)
+      if (liveKeys[keys[m]]) liveKeys[keys[m]].row = null
+    closeToasts(keys, "dismissed")
+    return true
+  }
+
   // The newest card, by what it offers, its click counting as one: with
   // nothing it is dismissed, with one thing that is done, and with more it
   // takes the keyboard so you can pick.
@@ -951,6 +1028,7 @@ Item {
     var at = rowIndexFor(key)
     var actions = Security.parseExecActions(at >= 0 ? toasts.get(at).execActions : "")
     if (!actions || index < 0 || index >= actions.length) return
+    raiseUntil = 0
     Util.execArgv(actions[index].argv)
     closeToast(key, "activated")
   }
@@ -960,10 +1038,38 @@ Item {
     if (!ref || !ref.actions) return false
     for (var i = 0; i < Math.min(ref.actions.length, Security.MAX_ACTIONS); i++) {
       if (String(ref.actions[i].identifier) === identifier) {
-        try { ref.actions[i].invoke(); return true } catch (e) { return false }
+        try { ref.actions[i].invoke() } catch (e) { return false }
+        // Copied: the row goes with its card, before the sender answers.
+        var at = rowIndexFor(key)
+        var row = at >= 0 ? toasts.get(at) : {}
+        raiseFor = { pid: Number(row.senderPid || 0), source: String(row.source || ""), app: String(row.app || "") }
+        raiseUntil = Date.now() + 3000
+        return true
       }
     }
     return false
+  }
+
+  // The sender answers an action by raising its window, which Hyprland only
+  // marks urgent: the click that asked for it landed here, so the sender has
+  // no input of its own to show. That click is the consent, so a window of
+  // the sender's going urgent right after an action is focused. Anyone else's
+  // is left alone, and leaves the sender's still to come.
+  property double raiseUntil: 0
+  property var raiseFor: null
+
+  function raiseUrgent(address) {
+    if (Date.now() > raiseUntil || !raiseFor) return
+    var want = "0x" + address
+    var pid = raiseFor.pid
+    var own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
+    if (pid) own = own.concat(openWindows().filter(function(w) { return w.pid === pid }))
+    for (var i = 0; i < own.length; i++) {
+      if (own[i].address !== want) continue
+      raiseUntil = 0
+      focusWindow(own[i])
+      return
+    }
   }
 
   // ------------------------------------------------------- source routing
@@ -1046,9 +1152,12 @@ Item {
     return best
   }
 
-  function windowForSource(source) {
+  function windowForSource(source) { return mostRecent(windowsForSource(source)) }
+
+  // Every window showing the source, by the most telling match there is.
+  function windowsForSource(source) {
     var name = String(source || "").toLowerCase()
-    if (!name) return null
+    if (!name) return []
     var windows = openWindows()
     var i
 
@@ -1056,7 +1165,7 @@ Item {
     if (name.indexOf(".") > 0) {
       for (i = 0; i < windows.length; i++)
         if (windows[i].wmClass.toLowerCase().indexOf(name) >= 0) found.push(windows[i])
-      if (found.length) return mostRecent(found)
+      if (found.length) return found
 
       // A browser tab, then. Browsers only: "slack" in an editor's title is a filename.
       var brands = brandsOf(name)
@@ -1067,15 +1176,15 @@ Item {
           var title = windows[i].title.toLowerCase().replace(browserSuffix, "")
           if (wordIn(title, brands[b])) found.push(windows[i])
         }
-        if (found.length) return mostRecent(found)
+        if (found.length) return found
       }
-      return null
+      return []
     }
 
     // Not a host (an app name, say "Signal"): match whole web-app host
     // labels and native classes, never shorter than four characters.
     var slug = name.replace(/[^a-z0-9]+/g, "")
-    if (slug.length < 4) return null
+    if (slug.length < 4) return []
     // Several words also match a class ending in them: "Telegram Desktop" is
     // org.telegram.desktop, "Brave Browser" brave-browser.
     var words = name.split(/[^a-z0-9]+/).filter(function(w) { return w })
@@ -1091,7 +1200,7 @@ Item {
       for (var l = 0; l < labels.length; l++)
         if (labels[l] === slug) { found.push(windows[i]); break }
     }
-    return mostRecent(found)
+    return found
   }
 
   // By address, because a class is not an identity.
@@ -1104,6 +1213,8 @@ Item {
   // A click: Omarchy's own --exec command first, then the sender's default
   // action, then its window, then its site.
   function activate(key, instant) {
+    // A newer choice outranks the answer still owed to an older one.
+    raiseUntil = 0
     var at = rowIndexFor(key)
     var row = at >= 0 ? toasts.get(at) : null
     var argv = Security.parseExecArgv(row ? row.execArgv : "")
@@ -1210,6 +1321,7 @@ Item {
   property var liveEntries: []
   property var historyEntries: []
   property var unsaved: ({})
+  property var storeReloads: ({})
 
   function storePut(row) {
     // The transient hint asks to by-pass persistence: such a card is not
@@ -1269,19 +1381,44 @@ Item {
 
   // A file is written only once it has been read, so startup never
   // overwrites what the last session left; its loader saves again.
-  function flushStore() {
-    if (unsaved.live && liveLoaded) {
-      delete unsaved.live
-      liveFile.setText(Store.serialise(liveEntries))
+  function flushStore(closing) {
+    if (unsaved.live && liveLoaded) flushFile("live", liveFile, Store.serialise(liveEntries), closing)
+    if (unsaved.history && historyLoaded) flushFile("history", historyFile, Store.serialise(historyEntries), closing)
+    if (unsaved.quiet && quietLoaded) flushFile("quiet", quietFile, Store.serialiseQuiet({ dnd: doNotDisturb }), closing)
+  }
+
+  function flushFile(file, view, contents, closing) {
+    if (storeReloads[file] === "reading") return
+    if (storeReloads[file] === "failed") {
+      if (closing) return
+      // FileView caches even failed writes and skips identical text until reloaded.
+      storeReloads[file] = "reading"
+      view.reload()
+      return
     }
-    if (unsaved.history && historyLoaded) {
-      delete unsaved.history
-      historyFile.setText(Store.serialise(historyEntries))
+    delete unsaved[file]
+    view.setText(contents)
+  }
+
+  function storeSaveFailed(file, error) {
+    unsaved[file] = true
+    storeReloads[file] = "failed"
+    console.warn("Could not save notification " + file + " state (FileView error " + error + ")")
+  }
+
+  function storeRead(file, load, text) {
+    if (storeReloads[file] === "reading") {
+      storeResumed(file)
+    } else {
+      load(text)
     }
-    if (unsaved.quiet && quietLoaded) {
-      delete unsaved.quiet
-      quietFile.setText(Store.serialiseQuiet({ dnd: doNotDisturb }))
-    }
+  }
+
+  function storeResumed(file) {
+    if (!storeReloads[file]) return
+    // A newer write can finish in place of a reload. Defer the next write in either case.
+    delete storeReloads[file]
+    saveSoon(file)
   }
 
   function loadLive(text) {
@@ -1323,8 +1460,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/live.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadLive(text())
-    onLoadFailed: service.loadLive("")
+    onLoaded: service.storeRead("live", service.loadLive, text())
+    onLoadFailed: service.storeRead("live", service.loadLive, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("live", error) }
+    onSaved: service.storeResumed("live")
   }
 
   FileView {
@@ -1332,8 +1471,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/history.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadHistory(text())
-    onLoadFailed: service.loadHistory("")
+    onLoaded: service.storeRead("history", service.loadHistory, text())
+    onLoadFailed: service.storeRead("history", service.loadHistory, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("history", error) }
+    onSaved: service.storeResumed("history")
   }
 
   FileView {
@@ -1341,8 +1482,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/quiet.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadQuiet(text())
-    onLoadFailed: service.loadQuiet("")
+    onLoaded: service.storeRead("quiet", service.loadQuiet, text())
+    onLoadFailed: service.storeRead("quiet", service.loadQuiet, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("quiet", error) }
+    onSaved: service.storeResumed("quiet")
   }
 
   // Once at startup: the private directory and its files. Older layouts'
@@ -1364,7 +1507,7 @@ Item {
 
   Component.onCompleted: storePrepare.running = true
   // A reload or a clean exit inside the save delay still writes.
-  Component.onDestruction: flushStore()
+  Component.onDestruction: flushStore(true)
 
   function restoreRows(rows, replay) {
     // Restore is oldest first; history is newest first. Both insert at zero.
@@ -1436,6 +1579,13 @@ Item {
 
     function isDnd(): string { return service.doNotDisturb ? "on" : "off" }
 
+    // What Util.notify calls: a card from the shell's own code.
+    function notify(summary: string, body: string, urgency: string): void {
+      var level = urgency === "critical" ? NotificationUrgency.Critical
+                : urgency === "low" ? NotificationUrgency.Low : NotificationUrgency.Normal
+      service.notify(summary, body, level)
+    }
+
     function toggleDnd(): string {
       service.setDoNotDisturb(!service.doNotDisturb)
       return isDnd()
@@ -1485,14 +1635,7 @@ Item {
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {
-      var needle = String(summary || "")
-      if (!needle) return "none"
-      var keys = []
-      for (var i = 0; i < toasts.count; i++)
-        if (String(toasts.get(i).summary || "").indexOf(needle) !== -1)
-          keys.push(String(toasts.get(i).key))
-      for (var k = 0; k < keys.length; k++) service.closeToast(keys[k], "dismissed")
-      return keys.length ? "ok" : "none"
+      return service.dismissBySummary(summary) ? "ok" : "none"
     }
 
     function count(): string { return String(toasts.count) }
@@ -1551,7 +1694,9 @@ Item {
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"
-      WlrLayershell.layer: WlrLayer.Overlay
+      // Below the boot cover, which is also an overlay, until it has gone.
+      WlrLayershell.layer: service.shell && service.shell.bootIntro && service.shell.bootIntro.startupPending
+        ? WlrLayer.Top : WlrLayer.Overlay
       readonly property bool takesKeyboard: service.keyboardMode && service.targetDisplayName === String(modelData.name)
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
@@ -1593,11 +1738,12 @@ Item {
           MouseArea {
             id: hoverArea
             z: 5000
+            // Match the input mask exactly. Hit testing uses deck coordinates.
             anchors.fill: parent
-            anchors.margins: -Style.space(4)
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
+            cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
 
             // The cards cannot see hover under this region, so they are told.
             function hoverAt(x, y) {
@@ -1676,6 +1822,7 @@ Item {
               place: service.placements[model.key]
                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
               hovered: service.keyboardMode ? service.keyboardKey === model.key : service.hoverKey === model.key
+              showActions: service.showActions(place.front, expanded, hovered)
               selected: service.keyboardMode && service.keyboardKey === model.key
               actions: service.actionsOf(model.key, service.refsRevision)
               hoverX: service.hoverX
