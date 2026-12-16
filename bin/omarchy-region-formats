@@ -16,7 +16,7 @@ source omarchy-locale-session
 # with the language, so the interface keeps speaking it.
 categories=(LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER)
 
-# uwsm sources this at login after 50-omarchy-language, so these win over the
+# The session helper sources this after 50-omarchy-language, so these win over the
 # LANG it sets for the categories they name.
 session_env=${XDG_CONFIG_HOME:-$HOME/.config}/uwsm/env.d/51-omarchy-region
 
