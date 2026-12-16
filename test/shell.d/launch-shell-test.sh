@@ -88,7 +88,11 @@ if [[ -n ${OMARCHY_TEST_QS_RUNTIME:-} ]]; then
   mkdir -p "$runtime/by-id" "$runtime/by-shell/config"
   ls "$runtime/by-id" | xargs >>"$OMARCHY_TEST_QS_SEEN"
   mkdir "$runtime/by-id/$id"
-  printf '%s %s\n' "${*: -1}" "$$" >"$runtime/by-id/$id/instance.lock"
+  # Quickshell registers an instance under the config given by -p, wherever
+  # that falls among the launch arguments.
+  launch_args=" $* "
+  config=${launch_args#* -p }
+  printf '%s %s\n' "${config%% *}" "$$" >"$runtime/by-id/$id/instance.lock"
   ln -s "$runtime/by-id/$id" "$runtime/by-shell/config/$id"
 fi
 
