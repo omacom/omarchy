@@ -858,13 +858,13 @@ with patch.object(hypr, "find", return_value=original_window), \
      patch.object(hypr, "active_address", side_effect=lambda: focused_address[0]), \
      patch.object(keyboard, "send", side_effect=switch_window):
   invalid = cli._sequence('[["press","Ready"],["key","NotARealKey"]]')
-  with patch.object(hypr, "may_act") as may_act:
+  with patch.object(a11y, "press") as press:
     try:
       cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=invalid))
       raise AssertionError("unknown keys must be rejected before acting")
     except Usage as error:
       assert str(error).startswith("Step 2:") and "NotARealKey" in str(error), error
-    may_act.assert_not_called()
+    press.assert_not_called()
   steps = cli._sequence('[["key","ctrl+n","a"]]')
   try:
     cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
@@ -872,6 +872,26 @@ with patch.object(hypr, "find", return_value=original_window), \
   except ComputerError as error:
     assert "Focus left" in str(error) and batch_keys == ["ctrl+n"], (error, batch_keys)
     assert error.details["steps"] == [] and error.details["_acted_on"] == original_window
+
+agent_window = {**original_window, "workspace": hypr.AGENT_WORKSPACE, "focused": True}
+with patch.object(hypr, "find", return_value=agent_window), \
+     patch.object(hypr, "clients", return_value=[{"address": "0xthem", "pid": 77}]), \
+     patch.object(keyboard, "hyprland_layout", return_value={"layout": "ru,us"}), \
+     patch.object(a11y, "press", return_value={}) as press, \
+     patch.object(keyboard, "send_to", return_value={"keys": ["Return"]}) as send_to:
+  for kind in ("key", "type"):
+    steps = cli._sequence(f'[["press","Ready"],["{kind}","a"]]')
+    try:
+      cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
+      raise AssertionError("an addressed step cannot send a group-one key")
+    except ComputerError as error:
+      assert str(error).startswith("Step 2:") and "no key" in str(error), error
+  press.assert_not_called()
+  send_to.assert_not_called()
+  steps = cli._sequence('[["press","Ready"],["key","Return"]]')
+  assert len(cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))["steps"]) == 2
+  press.assert_called_once()
+  send_to.assert_called_once()
 # The look before each key is at the window focused then, not the one the keys started in.
 dialog = win("0xdialog", focused=True, **{"class": "dialog"})
 hypr.windows = lambda: [dialog] if sent else [dict(theirs), mine]
