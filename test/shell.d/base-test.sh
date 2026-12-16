@@ -240,6 +240,15 @@ run_qml_fixture() {
   pass "$description"
 }
 
+# The shell runs some commands under `bash -lc`, and a login shell resets PATH
+# and OMARCHY_PATH from /etc/omarchy.conf, which would put the session's
+# checkout and its real commands ahead of the stubs in <dir>. Stub bash there
+# too, without the login.
+stub_login_shell() {
+  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$1/bash"
+  chmod +x "$1/bash"
+}
+
 # A second Omarchy shell on a scratch copy of this checkout's shell/, with a
 # scratch HOME, for tests that drive or time the real shell. setup_scratch_shell
 # builds it and sets SCRATCH_ROOT (its OMARCHY_PATH), SCRATCH_HOME, SCRATCH_BIN
@@ -282,11 +291,7 @@ setup_scratch_shell() {
     printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
     chmod +x "$SCRATCH_BIN/$name"
   done
-  # The shell runs some commands under `bash -lc`, and a login shell resets
-  # PATH and OMARCHY_PATH from /etc/omarchy.conf, which would put the
-  # session's checkout and its real commands back ahead of these stubs.
-  printf '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n' >"$SCRATCH_BIN/bash"
-  chmod +x "$SCRATCH_BIN/bash"
+  stub_login_shell "$SCRATCH_BIN"
 }
 
 # An empty scratch HOME, for a cold start: a launch writes session state (the
