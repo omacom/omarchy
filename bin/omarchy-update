@@ -259,7 +259,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # share the update's one authorization like every step before them. One
   # failure to authorize or update them must not skip boot verification.
   aur_updated=1
-  if pacman -Qem >/dev/null; then
+  if omarchy-update-aur-pkgs --pending >/dev/null; then
     if ensure_update_authorization; then
       omarchy-update-aur-pkgs || aur_updated=0
     else

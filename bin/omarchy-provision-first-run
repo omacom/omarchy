@@ -79,6 +79,8 @@ run_first_run_step "enable user systemd units" \
 # needs one here.
 run_first_run_step "run the platform's user setup" \
   omarchy-lifecycle-dispatch setup-user
+run_first_run_step "set up the TPM SSH agent" \
+  bash "$OMARCHY_PATH/install/user/first-run/ssh-agent.sh"
 run_first_run_step "set GNOME theme" \
   bash "$OMARCHY_PATH/install/user/first-run/gnome-theme.sh"
 run_first_run_step "set GTK primary paste" \

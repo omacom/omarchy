@@ -190,7 +190,11 @@ pass "SSH setup rejects conflicting actions before touching the service"
 
 cat >"$stub_bin/curl" <<STUB
 #!/bin/bash
-printf '%s\r\nnot-a-valid-key\n' "$public_key"
+if [[ \$* == *api.github.com/users/* ]]; then
+  echo '{"id":1}'
+else
+  printf '%s\r\nnot-a-valid-key\n' "$public_key"
+fi
 STUB
 chmod +x "$stub_bin/curl"
 
@@ -199,7 +203,7 @@ mkdir -p "$test_dir/mixed-gh/home" "$test_dir/mixed-gh/root"
 HOME="$test_dir/mixed-gh/home" TEST_ROOT="$test_dir/mixed-gh/root" CALL_LOG="$test_dir/mixed-gh.calls" \
   PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --gh-keys octocat \
   >"$test_dir/mixed-gh.output" 2>&1 || fail "SSH setup completes when GitHub returns a valid key alongside an invalid entry"
-grep -qxF -- "$public_key" "$test_dir/mixed-gh/home/.ssh/authorized_keys" ||
+grep -qxF -- "$(cut -d' ' -f1,2 <<<"$public_key") github:octocat:1" "$test_dir/mixed-gh/home/.ssh/authorized_keys" ||
   fail "SSH setup saves the valid key from a mixed GitHub key list"
 [[ $(stat -c %a "$test_dir/mixed-gh/home/.ssh/authorized_keys") == "600" ]] ||
   fail "SSH setup keeps authorized_keys mode 600"
