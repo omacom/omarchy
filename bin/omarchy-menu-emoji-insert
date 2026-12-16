@@ -7,18 +7,18 @@
 
 emoji="${1:-}"
 window="${2:-}"
-copy_pid=""
-should_paste=true
 
 [[ -n $emoji ]] || exit
 
-printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
-copy_pid=$!
-
-sleep 0.15
+origin_is_focused() {
+  local active
+  active=$(hyprctl -j activewindow 2>/dev/null | jq -r '.address // empty' 2>/dev/null)
+  [[ ${active,,} == "$window" ]]
+}
 
 if [[ $window =~ ^0x[0-9a-fA-F]+$ ]]; then
   window="${window,,}"
+  sleep 0.15
   # Closing the overlay lets follow_mouse refocus whichever window sits under
   # the pointer; restore the originating window without warping the cursor.
   hyprctl eval "
@@ -31,13 +31,16 @@ if [[ $window =~ ^0x[0-9a-fA-F]+$ ]]; then
     end
   " >/dev/null 2>&1 || true
 
-  active=$(hyprctl -j activewindow 2>/dev/null | jq -r '.address // empty' 2>/dev/null || true)
-  if [[ ${active,,} != "$window" ]]; then
-    should_paste=false
-  fi
+  origin_is_focused || exit 0
+else
+  window=""
 fi
 
-if [[ $should_paste == "true" ]]; then
+printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
+copy_pid=$!
+
+sleep 0.15
+if [[ -z $window ]] || origin_is_focused; then
   wtype -M shift -k Insert -m shift 2>/dev/null || true
   sleep 0.2
 fi
