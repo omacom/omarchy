@@ -16,16 +16,6 @@ fail() {
   exit 1
 }
 
-print_reply() {
-  # qs can put diagnostics before the handler's reply on stdout.
-  if [[ $1 == "osd" && $2 == "show" && ${3##*$'\n'} == "invalid OSD payload" ]]; then
-    fail "invalid OSD payload"
-  fi
-  if (( !QUIET )) && [[ -n $3 ]]; then
-    echo "$3"
-  fi
-}
-
 if (( $# == 0 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
   cat <<USAGE
 Usage: omarchy-shell [-q] <target> <method> [args...]
@@ -102,7 +92,9 @@ if [[ -S $socket && $request != *$'\x1e'* && $request != *$'\x1f'* ]]; then
     output=${output%$'\x1e'*}
     # Match qs ipc's path, whose $(...) drops trailing newlines.
     while [[ $output == *$'\n' ]]; do output=${output%$'\n'}; done
-    print_reply "$1" "$2" "$output"
+    if (( !QUIET )) && [[ -n $output ]]; then
+      echo "$output"
+    fi
     exit 0
   elif [[ $reply == "SKIP"$'\x1e'* ]]; then
     : # The shell ran nothing; qs ipc gives its exact answer below.
@@ -169,5 +161,7 @@ case $output in
     ;;
 esac
 
-print_reply "$1" "$2" "$output"
+if (( !QUIET )) && [[ -n $output ]]; then
+  echo "$output"
+fi
 exit 0

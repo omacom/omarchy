@@ -118,7 +118,7 @@ Item {
   ShellIpc {
     target: "osd"
     function show(payloadJson: string): string {
-      return root.open(payloadJson) ? "ok" : "invalid OSD payload"
+      return root.open(payloadJson) ? "ok" : "invalid payload: " + payloadJson
     }
     function close(): string { root.close(); return "ok" }
     function state(): string { return root.opened ? "open" : "closed" }

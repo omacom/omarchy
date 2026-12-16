@@ -355,29 +355,6 @@ jq -e '
 }
 pass "shell IPC lists plugin metadata"
 
-# The keep-loaded OSD registers after the shell's deferred startup.
-for _ in {1..80}; do
-  [[ $(scratch_ipc osd ping 2>/dev/null || true) == "ok" ]] && break
-  sleep 0.1
-done
-[[ $(scratch_ipc osd ping) == "ok" ]] || fail_with_log "OSD IPC responds"
-[[ $(scratch_ipc osd show '{"message":"Runtime smoke","duration":0}') == "ok" ]] || fail_with_log "OSD IPC opens"
-[[ $(scratch_ipc osd close) == "ok" ]] || fail_with_log "OSD IPC closes"
-
-[[ -S $(shell_ipc_socket "$SCRATCH_ROOT") ]] || fail "OSD IPC socket is available"
-# An IPC field separator forces the same invalid call through qs ipc.
-for payload in --help $'--help\x1f'; do
-  osd_status=0
-  osd_output=$(LC_ALL=C scratch_ipc osd show "$payload" 2>"$SCRATCH_DIR/osd.stderr") || osd_status=$?
-  [[ $osd_status == 1 && -z $osd_output && $(<"$SCRATCH_DIR/osd.stderr") == "invalid OSD payload" ]] ||
-    fail "OSD IPC rejects malformed JSON on stderr with exit 1" \
-      "status=$osd_status stdout=$osd_output stderr=$(<"$SCRATCH_DIR/osd.stderr")"
-  osd_output=$(LC_ALL=C scratch_ipc -q osd show "$payload" 2>&1) && [[ -z $osd_output ]] ||
-    fail "quiet OSD IPC ignores rejected payloads" "$osd_output"
-done
-[[ $(scratch_ipc osd state) == "closed" ]] || fail "malformed JSON leaves the OSD closed"
-pass "both OSD IPC transports reject malformed JSON"
-
 # Plugins save their own state beside current/. That must not make the
 # transparent bar sample the wallpaper again; repointing the background must.
 text_color_count() {
@@ -507,6 +484,9 @@ for _ in {1..80}; do
 done
 [[ $plain_marker_set == "ok" ]] || fail_with_log "plain fixture service IPC responds"
 [[ $(scratch_ipc image-selector ping) == "ok" ]] || fail_with_log "image selector IPC responds"
+[[ $(scratch_ipc osd ping) == "ok" ]] || fail_with_log "OSD IPC responds"
+[[ $(scratch_ipc osd show '{"message":"Runtime smoke","duration":0}') == "ok" ]] || fail_with_log "OSD IPC opens"
+[[ $(scratch_ipc osd close) == "ok" ]] || fail_with_log "OSD IPC closes"
 pass "plugin IPC contracts respond"
 
 late_plugin_id="acme.late-plugin"
