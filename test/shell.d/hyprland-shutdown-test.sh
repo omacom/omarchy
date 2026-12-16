@@ -68,3 +68,20 @@ if systemctl --user is-active --quiet "$unit"; then
   fail "compositor shutdown leaves no running service"
 fi
 pass "compositor shutdown leaves no running service"
+
+# A child of the main process reports ready, as Hyprland does under start-hyprland. A program
+# left in its cgroup, as dbus-run-session's bus, must not stop the session with a STOPPING=1 of its own.
+mkfifo "$test_tmp/session-up" "$test_tmp/stopping-sent"
+exec {session_up}<>"$test_tmp/session-up"
+notify_properties=()
+while IFS= read -r property; do
+  notify_properties+=(--property="$property")
+done < <(grep -E '^(Type|NotifyAccess|KillMode)=|^ExecStartPost=.*systemd-notify' "$unit_file")
+systemd-run --user --collect --quiet --unit="$unit" "${notify_properties[@]}" --property=TimeoutStopSec=2s \
+  bash -c '(systemd-notify --ready; read -r <"$1/session-up"; systemd-notify STOPPING=1; echo >"$1/stopping-sent"; exec sleep 60) & wait' \
+  _ "$test_tmp" || fail "a child of the main process reports the session ready"
+echo >&"$session_up"
+read -r -t 10 <>"$test_tmp/stopping-sent" || fail "a session program sends STOPPING=1"
+state=$(systemctl --user show "$unit" --property=ActiveState --value)
+[[ $state == "active" ]] || fail "a session program's STOPPING=1 leaves the session running" "$state"
+pass "a session program's STOPPING=1 leaves the session running"
