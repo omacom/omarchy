@@ -274,17 +274,23 @@ Item {
       return
     }
     var target = "window = \"address:" + address + "\""
+    var actions = [
+      "hl.dsp.focus({ " + target + " })",
+      "hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })"
+    ]
     if (window.minimized) {
-      var monitor = Hyprland.focusedMonitor
-      var workspace = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
-      if (!(workspace >= 1)) return
       // A restored window is simply there again, without animating in.
-      Hyprland.dispatch("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + target + " })")
-      Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + workspace + "\", " + target + " })")
+      actions.unshift(
+        "hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"1\", " + target + " })",
+        "hl.dsp.window.move({ workspace = workspace, " + target + " })"
+      )
+      Hyprland.dispatch("function() local workspace = hl.get_active_workspace(); " +
+        "if not workspace or workspace.special then return end; " +
+        actions.map(function(action) { return "hl.dispatch(" + action + ")" }).join("; ") + " end")
       scheduleNoAnimUnset(address)
+    } else {
+      actions.forEach(function(action) { Hyprland.dispatch(action) })
     }
-    Hyprland.dispatch("hl.dsp.focus({ " + target + " })")
-    Hyprland.dispatch("hl.dsp.window.alter_zorder({ mode = \"top\", " + target + " })")
   }
 
   function quit(item) {
