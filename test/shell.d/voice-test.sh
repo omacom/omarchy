@@ -181,7 +181,7 @@ with patch.object(computer.Session, "_run", side_effect=[
   runner.assert_called_with("controls", "--window", "0x2", "--limit", "45", "--own", "--json", "--find=Send")
   assert not desktop.execute({"action":"press", "window":"0x2", "control":2})[1]
   assert desktop.execute({"action":"press", "window":"0x2", "control":61, "confirm":True})[1]
-  runner.assert_called_with("press", "61", "--window", "0x2", "--confirm")
+  runner.assert_called_with("press", "61", "--window", "0x2", "--listed", "--confirm")
   desktop.listings.cleanup()
 
 def stream(*deltas):

@@ -147,7 +147,7 @@ class Session:
       number = args.get("control")
       if type(number) is not int or number not in self.controls.get(window, set()):
         return "Choose a numbered control from the last controls result.", False
-      words = ["press", str(number), "--window", window]
+      words = ["press", str(number), "--window", window, "--listed"]
       if args.get("confirm") is True:
         words.append("--confirm")
       if action == "fill":

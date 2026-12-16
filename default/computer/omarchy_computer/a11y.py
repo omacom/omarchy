@@ -871,8 +871,16 @@ def _from_name(name: str, window: str | None, role: str | None):
                  f'Run `{_controls_command(target.window["address"], role=role)}` to find its current label.', absent=True)
 
 
-def _press_target(control: str, window: str | None, role: str | None):
+def _press_target(control: str, window: str | None, role: str | None, listed: bool = False):
   digits = control.isascii() and control.isdigit()
+  if listed:
+    if not digits or window is None or role is not None:
+      raise Usage("--listed needs a control number and --window")
+    address = hypr.find(window)["address"]
+    ref = _from_ref(int(control), only=address)
+    if ref is None:
+      raise NotFound(f"Control {control} is absent from the last list. Run `{_controls_command(address)}` again.")
+    return ref
   if digits and window is None and role is None:
     return _from_ref(int(control))
   if digits and role is None:
@@ -881,8 +889,8 @@ def _press_target(control: str, window: str | None, role: str | None):
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
-          enter: bool = False, confirmation: Confirmation | None = None) -> dict:
-  target, node, node_role = _press_target(control, window, role)
+          enter: bool = False, confirmation: Confirmation | None = None, listed: bool = False) -> dict:
+  target, node, node_role = _press_target(control, window, role, listed)
   hypr.may_act(target.window)
   Atspi = atspi()
   before = _describe(target, node, node_role)
@@ -892,7 +900,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
 
   confirmation = confirmation or Confirmation()
   if (text is None or confirmation.requested and not enter and node_role != "combo box") and confirmation.check(before["name"]):
-    current, fresh, fresh_role = _press_target(control, window, role)
+    current, fresh, fresh_role = _press_target(control, window, role, listed)
     hypr.may_act(current.window)
     if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
         or _label(fresh) != before["name"]):

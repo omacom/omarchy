@@ -73,6 +73,7 @@ def _parser(verb: str) -> Parser:
   elif verb == "press":
     p.add_argument("control", help="a control's number from `controls`, or its name")
     p.add_argument("--window", help=window_help)
+    p.add_argument("--listed", action="store_true", help="use only the numbered control from this window's last listing")
     p.add_argument("--role", help="only controls with this role, such as \"push button\"")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
@@ -205,7 +206,7 @@ def _act(verb: str, a):
       raise Usage("--enter goes with --text")
     from .commitment import Confirmation
     return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter,
-                      Confirmation(a.confirm, a.host_bus))
+                      Confirmation(a.confirm, a.host_bus), listed=a.listed)
   if verb in ("click", "click-at", "move", "scroll", "drag"):
     if verb == "scroll" and (a.x is None) != (a.y is None):
       raise Usage("Give both x and y, or neither")
