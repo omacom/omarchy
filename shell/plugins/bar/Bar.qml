@@ -758,7 +758,6 @@ Item {
       else if ("close" in activePopout) activePopout.close()
     }
     activePopout = owner
-    popoutCard = null
   }
 
   function releasePopout(owner) {

@@ -328,7 +328,6 @@ PanelWindow {
       popoutSwitchClosing = !!(owner && owner.popoutSwitchClosing)
       popoutSwitching = false
       if (bar.activePopout === coordinatorKey) bar.releasePopout(coordinatorKey)
-      forgetCard()
       if (popoutSwitchClosing) closeSwitchTimer.restart()
     }
   }
@@ -376,9 +375,9 @@ PanelWindow {
                          width: cardTarget.width, height: cardTarget.height })
   }
 
-  // Once the card has faded out, unless another panel has taken over.
+  // Once the card is gone. The bar ignores it if another panel has taken over.
   function forgetCard() {
-    if (visible || !bar || bar.activePopout || typeof bar.notePopoutCard !== "function") return
+    if (visible || !bar || typeof bar.notePopoutCard !== "function") return
     bar.notePopoutCard(null, coordinatorKey)
   }
 
