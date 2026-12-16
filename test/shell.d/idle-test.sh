@@ -28,11 +28,15 @@ mkdir -p "$test_home"
 
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" stay-awake >/dev/null
 [[ -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists enabled state"
+[[ $(HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" --status) == '{"enabled":false,"class":"disabled","tooltip":"Allow Idle Lock & Screensaver"}' ]] ||
+  fail "status reports idle disabled while Stay Awake is on"
 
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" allow-idle >/dev/null
 [[ ! -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists disabled state"
+[[ $(HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" --status) == '{"enabled":true,"class":"enabled","tooltip":"Stay Awake"}' ]] ||
+  fail "status reports idle enabled while Stay Awake is off"
 
-pass "Stay Awake toggle persists state"
+pass "Stay Awake toggle persists state and status reports idle"
 
 if ! command -v dbus-run-session >/dev/null; then
   skip "screensaver helper honors inhibits on a private bus"
