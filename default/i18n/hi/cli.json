@@ -473,6 +473,7 @@
     "one": "%1 फ़ाइल",
     "other": "%1 फ़ाइलें"
   },
+  "tailscale.notInstalled": "Tailscale CLI स्थापित नहीं है या PATH पर नहीं है।",
   "tailscale.received": "%1 प्राप्त हुआ",
   "tailscale.savedTo": "%1 में सहेजा गया",
   "tailscale.sendFailed": "%1 को भेजा नहीं जा सका",

@@ -466,6 +466,7 @@
   "tailscale.fileCount": {
     "other": "%1 berkas"
   },
+  "tailscale.notInstalled": "CLI Tailscale tidak terpasang atau tidak ada di PATH.",
   "tailscale.received": "Diterima %1",
   "tailscale.savedTo": "Disimpan ke %1",
   "tailscale.sendFailed": "Tidak dapat mengirim ke %1",

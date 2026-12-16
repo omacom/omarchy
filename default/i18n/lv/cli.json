@@ -480,6 +480,7 @@
     "other": "%1 faili",
     "zero": "%1 failu"
   },
+  "tailscale.notInstalled": "Tailscale CLI nav instalēts vai nav PATH.",
   "tailscale.received": "Saņemts %1",
   "tailscale.savedTo": "Saglabāts: %1",
   "tailscale.sendFailed": "Neizdevās nosūtīt uz %1",

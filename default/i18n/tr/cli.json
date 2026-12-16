@@ -473,6 +473,7 @@
     "one": "%1 dosya",
     "other": "%1 dosya"
   },
+  "tailscale.notInstalled": "Tailscale CLI kurulu değil veya PATH'te değil.",
   "tailscale.received": "%1 alındı",
   "tailscale.savedTo": "%1 konumuna kaydedildi",
   "tailscale.sendFailed": "%1 adresine gönderilemedi",

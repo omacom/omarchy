@@ -480,6 +480,7 @@
     "one": "%1 archivo",
     "other": "%1 archivos"
   },
+  "tailscale.notInstalled": "Tailscale CLI no está instalado o no está en PATH.",
   "tailscale.received": "Recibido %1",
   "tailscale.savedTo": "Guardado en %1",
   "tailscale.sendFailed": "No se pudo enviar a %1",

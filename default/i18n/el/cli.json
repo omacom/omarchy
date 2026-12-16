@@ -473,6 +473,7 @@
     "one": "%1 αρχείο",
     "other": "%1 αρχεία"
   },
+  "tailscale.notInstalled": "Το Tailscale CLI δεν είναι εγκατεστημένο ή δεν βρίσκεται στο PATH.",
   "tailscale.received": "Λήφθηκε %1",
   "tailscale.savedTo": "Αποθηκεύτηκε σε %1",
   "tailscale.sendFailed": "Δεν ήταν δυνατή η αποστολή σε %1",

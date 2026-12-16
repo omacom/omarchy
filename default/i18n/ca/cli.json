@@ -480,6 +480,7 @@
     "one": "%1 fitxer",
     "other": "%1 fitxers"
   },
+  "tailscale.notInstalled": "El CLI de Tailscale no està instal·lat o no es troba al PATH.",
   "tailscale.received": "Rebut %1",
   "tailscale.savedTo": "Desat a %1",
   "tailscale.sendFailed": "No s'ha pogut enviar a %1",

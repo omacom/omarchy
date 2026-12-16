@@ -473,6 +473,7 @@
     "one": "%1 file",
     "other": "%1 file"
   },
+  "tailscale.notInstalled": "Hindi naka-install ang Tailscale CLI o wala ito sa PATH.",
   "tailscale.received": "Natanggap ang %1",
   "tailscale.savedTo": "Na-save sa %1",
   "tailscale.sendFailed": "Hindi maipadala kay %1",

@@ -480,6 +480,7 @@
     "other": "%1 קבצים",
     "two": "שני קבצים"
   },
+  "tailscale.notInstalled": "Tailscale CLI לא מותקן או לא נמצא ב-PATH.",
   "tailscale.received": "התקבל %1",
   "tailscale.savedTo": "נשמר ב-%1",
   "tailscale.sendFailed": "לא ניתן לשלוח אל %1",

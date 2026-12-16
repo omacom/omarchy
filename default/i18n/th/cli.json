@@ -466,6 +466,7 @@
   "tailscale.fileCount": {
     "other": "%1 ไฟล์"
   },
+  "tailscale.notInstalled": "ไม่ได้ติดตั้ง Tailscale CLI หรือไม่ได้อยู่ใน PATH",
   "tailscale.received": "ได้รับ %1 แล้ว",
   "tailscale.savedTo": "บันทึกไปยัง %1 แล้ว",
   "tailscale.sendFailed": "ส่งไป %1 ไม่ได้",

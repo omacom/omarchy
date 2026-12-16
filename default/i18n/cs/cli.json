@@ -480,6 +480,7 @@
     "one": "%1 soubor",
     "other": "%1 souborů"
   },
+  "tailscale.notInstalled": "Tailscale CLI není nainstalováno ani není v PATH.",
   "tailscale.received": "Přijato %1",
   "tailscale.savedTo": "Uloženo do %1",
   "tailscale.sendFailed": "Nepodařilo se odeslat do %1",
