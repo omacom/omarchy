@@ -42,51 +42,62 @@ while (( $# > 0 )); do
     while (( $# > 0 )); do
       case "$1" in
         --on-change)
-          shift
-          if (( $# == 0 )); then
+          if (( $# < 2 )); then
             echo "omarchy-menu-select: --on-change requires a JSON command array" >&2
             exit 1
           fi
-          on_change="$1"
+          on_change="$2"
+          shift 2
           ;;
         --change-key)
-          shift
-          if (( $# == 0 )); then
+          if (( $# < 2 )); then
             echo "omarchy-menu-select: --change-key requires a value" >&2
             exit 1
           fi
-          change_key="$1"
+          change_key="$2"
+          shift 2
           ;;
         --multiple)
           multiple=1
+          shift
           ;;
         --selected)
-          shift
-          if (( $# == 0 )); then
+          if (( $# < 2 )); then
             echo "omarchy-menu-select: --selected requires a value" >&2
             exit 1
           fi
-          selected+=("$1")
+          selected+=("$2")
+          shift 2
           ;;
         --width)
-          shift
-          if (( $# == 0 )); then
+          if (( $# < 2 )); then
             echo "omarchy-menu-select: --width requires a value" >&2
             exit 1
           fi
-          menu_width="$1"
-          ;;
-        --height|--maxheight)
-          arg="$1"
-          shift
-          if (( $# == 0 )); then
-            echo "omarchy-menu-select: $arg requires a value" >&2
+          if [[ ! $2 =~ ^[1-9][0-9]*$ ]]; then
+            echo "omarchy-menu-select: --width requires a positive integer" >&2
             exit 1
           fi
-          menu_maxheight="$1"
+          menu_width="$2"
+          shift 2
+          ;;
+        --height|--maxheight)
+          if (( $# < 2 )); then
+            echo "omarchy-menu-select: $1 requires a value" >&2
+            exit 1
+          fi
+          if [[ ! $2 =~ ^[1-9][0-9]*$ ]]; then
+            echo "omarchy-menu-select: $1 requires a positive integer" >&2
+            exit 1
+          fi
+          menu_maxheight="$2"
+          shift 2
+          ;;
+        *)
+          echo "omarchy-menu-select: unknown option: $1" >&2
+          exit 1
           ;;
       esac
-      shift
     done
     break
   fi
