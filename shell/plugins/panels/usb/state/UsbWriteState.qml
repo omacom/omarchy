@@ -1,12 +1,13 @@
 pragma Singleton
-import QtQuick
-import Quickshell.Io
+import Quickshell
+import Quickshell.Io as Io
 import qs.Commons as Commons
 
 // One writer and one long-lived process for the whole shell. The bar creates
 // one widget per monitor, so unloading the widget that started a write must
 // not destroy its process or leave the global busy flag stuck.
-QtObject {
+Singleton {
+  id: root
   property bool busy: false
   property string device: ""
   signal writeFinished(bool ok, string output)
@@ -35,19 +36,19 @@ QtObject {
     notificationProcess.running = true
   }
 
-  Process {
+  Io.Process {
     id: notificationProcess
     running: false
   }
 
-  Process {
+  Io.Process {
     id: writeProcess
     running: false
-    stdout: StdioCollector {
+    stdout: Io.StdioCollector {
       waitForEnd: true
       onStreamFinished: UsbWriteState.finish(text)
     }
-    stderr: StdioCollector { waitForEnd: true }
+    stderr: Io.StdioCollector { waitForEnd: true }
   }
 
 }

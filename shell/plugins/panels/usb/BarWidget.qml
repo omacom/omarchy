@@ -1,6 +1,5 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
+import Quickshell.Io as Io
 import qs.Commons as Commons
 import qs.Commons
 import qs.Ui
@@ -54,20 +53,20 @@ BarWidget {
   }
 
   // Event source: udev announces block add/remove/change; no polling timer.
-  Process {
+  Io.Process {
     id: udevMonitor
     command: ["udevadm", "monitor", "--udev", "--subsystem-match=block"]
     running: true
-    stdout: SplitParser {
+    stdout: Io.SplitParser {
       onRead: root.refresh()
     }
   }
 
-  Process {
+  Io.Process {
     id: listProcess
     running: false
     command: ["lsblk", "--json", "-o", "NAME,PATH,TYPE,RM,SIZE,TRAN,VENDOR,MODEL,SERIAL,MOUNTPOINTS"]
-    stdout: StdioCollector {
+    stdout: Io.StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyListing(text)
     }
@@ -123,11 +122,11 @@ BarWidget {
   // Eject: unmount every mounted partition, then power the drive off.
   // All arguments travel as argv elements; nothing is interpolated into a
   // shell string.
-  Process {
+  Io.Process {
     id: ejectProcess
     running: false
-    stdout: StdioCollector { waitForEnd: true }
-    stderr: StdioCollector { waitForEnd: true }
+    stdout: Io.StdioCollector { waitForEnd: true }
+    stderr: Io.StdioCollector { waitForEnd: true }
     onExited: function(exitCode) { root.finishEject(exitCode) }
   }
 
