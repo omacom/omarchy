@@ -4,6 +4,11 @@ A single long-running [Quickshell](https://quickshell.org/) instance
 that hosts the Omarchy desktop. The bar, panels, overlays, menus, and
 services all run inside as plugins. Hyprland autostart launches the
 shell via `omarchy-launch-shell`; restart it with `omarchy-restart-shell`.
+On a new login the launcher also starts the startup cover, a short-lived
+instance of its own (`shell/startup-cover.qml`).
+
+A restart has a cover too (`shell/restart-cover.qml`): a still of each screen that `omarchy-restart-shell` holds over the desktop while the shell is swapped underneath, and fades out once the fresh shell reports `desktopReady`, so the bar and wallpaper never visibly leave and windows do not resize around a missing bar. The cover takes no input and lets go after four seconds whatever the restart is doing.
+
 IPC is the canonical way for CLIs to talk to a running shell —
 `omarchy-shell` forwards a call and fails when the shell is not running
 (`-q` makes it quiet best-effort; `OMARCHY_SHELL_IPC_TIMEOUT` bounds the
@@ -87,7 +92,7 @@ switched off under `disabledPlugins[]`. A full bar has no off state: enabling
 one replaces the active bar, and it is therefore never offered under Disable.
 Bar widgets may set `barWidget.defaultSection` to `left`, `centerBegin`, `centerEnd`, `tray`, or `right`; widgets that omit it default to `centerEnd`, beside the center box rather than in it. A manifest's `center` means beside the clock and lands in `centerEnd` too, so a new widget never pushes the clock off center.
 
-Plugins run as **unsandboxed code** inside `omarchy-shell`. Adding warns you before cloning, plugins land disabled so you can review the code before `omarchy plugin enable`, and updates show a diff before touching anything. Commands confirm in a terminal even when given arguments; without one they refuse rather than guess. Add `--yes` to skip every prompt (the path for scripts and agents). The scoped interfaces remove direct access to authentication services and avoid handing generic cross-plugin service factories to replacement bars, but visual plugins can still traverse ordinary objects in their shared QML scene. Plugin code also has the same user-level file and process access as the shell.
+Plugins run as **unsandboxed code** inside `omarchy-shell`. Adding warns you before cloning, plugins land disabled so you can review the code before `omarchy plugin enable`, and updates show a diff before touching anything. Commands confirm in a terminal even when given arguments; without one they refuse rather than guess. Add `--yes` to skip every prompt (the path for scripts and agents). `omarchy plugin add` also takes `omarchy plugin enable`'s placement flags (`--section`, `--index`, `--before`, `--after`): one implies `--enable` and is checked before cloning, so a script installs a widget straight into, say, the tray in one call. The scoped interfaces remove direct access to authentication services and avoid handing generic cross-plugin service factories to replacement bars, but visual plugins can still traverse ordinary objects in their shared QML scene. Plugin code also has the same user-level file and process access as the shell.
 
 You can still install by hand: drop a plugin into
 `~/.config/omarchy/plugins/<id>/`, run `omarchy-shell shell rescanPlugins`, then
@@ -120,6 +125,7 @@ or `omarchy.power`. There is no `bar` target.
 | Method                                | Effect                          |
 |---------------------------------------|---------------------------------|
 | `ping`                                | health check                    |
+| `desktopReady`                       | whether the bar and wallpaper are up |
 | `summon <id> <payloadJson>`           | load + open a plugin            |
 | `hide <id>`                           | close a previously-summoned     |
 | `toggle <id> <payloadJson>`           | summon if closed, hide if open  |
@@ -138,6 +144,7 @@ or `omarchy.power`. There is no `bar` target.
 | `listPlugins`                         | JSON of every discovered plugin |
 | `listShellConfig`                     | effective shell.json as JSON    |
 | `debugBarGeometry`                    | bar geometry dump for debugging |
+| `debugBarWidgetSpans`                 | stretches of the bar that hold widgets |
 
 `setPluginEnabled` takes a string; only literal `"true"` enables. Methods
 answer on stdout with exit 0 — `ok` on success, `unknown` or an error
@@ -155,7 +162,7 @@ string on a miss.
   "bar": {
     "id": "omarchy.bar",
     "position": "top",
-    "background": "opaque",
+    "background": "none",
     "layout": {
       "left":        [ { "id": "omarchy.menu" } ],
       "centerBegin": [ { "id": "omarchy.indicators" } ],

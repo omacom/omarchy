@@ -26,6 +26,11 @@ const files = [
   [system, 'icons/theme/apps/pngonly.png'],
   [system, 'icons/theme/apps/name with spaces.png'],
   [system, 'icons/theme/actions/excluded.svg'],
+  [system, 'icons/HighContrast/256x256/mimetypes/application-x-executable.png'],
+  [system, 'icons/Adwaita/16x16/mimetypes/application-x-executable.png'],
+  [system, 'icons/Adwaita/scalable/mimetypes/application-x-executable.svg'],
+  [system, 'icons/AdwaitaLegacy/48x48/mimetypes/application-x-executable.png'],
+  [system, 'icons/Adwaita/scalable/mimetypes/text-x-generic.svg'],
   [pixmaps, 'fallback.png']
 ]
 for (const [base, relative] of files) {
@@ -57,12 +62,17 @@ const result = spawnSync('bash', ['-c', command], {
 })
 assertEqual(result.status, 0, 'icon scan completes')
 const lines = result.stdout.trim().split('\n')
-const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'pngonly', 'name with spaces', 'fallback']
-assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and excludes action icons')
+const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'pngonly', 'name with spaces', 'application-x-executable', 'fallback']
+assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and application-x-executable while excluding action and other mimetype icons')
 const firstPng = lines.findIndex(value => value.endsWith('.png'))
 assert(lines.slice(0, firstPng).every(value => value.endsWith('.svg')), 'SVG icons are emitted before PNG icons')
 assert(lines.slice(firstPng).every(value => value.endsWith('.png')), 'no SVG icons follow PNG icons')
 assertDeepEqual(lines.filter(value => path.basename(value).startsWith('shared.')), [path.join(local, 'icons/theme/apps/shared.svg')], 'scan prefers SVG over PNG and earlier XDG directories')
+assertDeepEqual(
+  lines.filter(value => path.basename(value).startsWith('application-x-executable.')),
+  [path.join(system, 'icons/AdwaitaLegacy/48x48/mimetypes/application-x-executable.png')],
+  'scan picks the largest Adwaita/AdwaitaLegacy PNG for application-x-executable over 16x16, HighContrast, and QtSvg-broken Adwaita SVG'
+)
 assertDeepEqual(lines.filter(value => path.basename(value) === 'pngonly.png'), [path.join(local, 'icons/theme/apps/pngonly.png')], 'scan preserves directory precedence for PNG-only icons')
 assertDeepEqual(lines.filter(value => path.basename(value) === 'steam_icon_1.png').map(value => value.split('/').at(-3)), ['256x256'], 'PNG-only icons pick their largest size')
 assert(lines.includes(path.join(system, 'icons/theme/apps/name with spaces.png')), 'scan preserves spaces in filenames')

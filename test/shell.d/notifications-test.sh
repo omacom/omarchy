@@ -57,3 +57,15 @@ used=$(
 missing=$(comm -13 <(echo "$declared") <(echo "$used"))
 [[ -z $missing ]] || fail "every notifications IPC method callers use is declared" "missing: $missing"
 pass "every notifications IPC method callers use is declared"
+
+# While startup-cover.qml holds WlrLayer.Overlay on boot, the notification
+# surface must sit below it on WlrLayer.Top and promote to WlrLayer.Overlay
+# once bootIntro.startupPending clears.
+layers=$(node -e '
+  const source = require("node:fs").readFileSync(process.argv[1], "utf8")
+  const expr = source.match(/id: surface\n[^]*?WlrLayershell\.layer: (.+(?:\n\s+\?.+)?)/)[1]
+  const layer = shell => require("node:vm").runInNewContext(expr, { service: { shell }, WlrLayer: { Top: "Top", Overlay: "Overlay" } })
+  console.log([{ bootIntro: { startupPending: true } }, { bootIntro: { startupPending: false } }, {}, null].map(layer).join(" "))
+' "$service")
+[[ $layers == "Top Overlay Overlay Overlay" ]] || fail "notifications sit below the boot startup cover until reveal finishes" "$layers"
+pass "notifications sit below the boot startup cover until reveal finishes"

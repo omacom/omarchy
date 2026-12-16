@@ -14,6 +14,7 @@ matching guide before starting:
 - [`agents/skills/visual-verification.md`](agents/skills/visual-verification.md) - verifying any change with a visual effect in the running UI
 - [`agents/skills/migrations.md`](agents/skills/migrations.md) - creating or changing migrations under `migrations/`
 - [`agents/skills/audio-tuning.md`](agents/skills/audio-tuning.md) - authoring, measuring, and verifying laptop speaker tunings under `default/audio/tunings/`
+- [`agents/skills/snapdragon-power-tuning.md`](agents/skills/snapdragon-power-tuning.md) - tuning active/idle power and deep sleep (`s2idle` / `deep`) on Qualcomm Snapdragon laptops
 
 # Documentation Layout
 
@@ -64,7 +65,7 @@ guidance does not drift from the router.
 
 # Runtime Environment
 
-- `$OMARCHY_PATH` is set at the top level by the uwsm session environment and is always available to Omarchy runtime code.
+- `$OMARCHY_PATH` is set by the environment bootstrap loaded by `omarchy-system-session` and is always available to Omarchy runtime code.
 - Commands in `bin/` and Quickshell QML should rely on `$OMARCHY_PATH` / `Quickshell.env("OMARCHY_PATH")`; do not derive fallback paths from `HOME`, `Quickshell.shellDir`, or re-export/default `OMARCHY_PATH` manually.
 
 # Platforms
@@ -134,13 +135,21 @@ Exceptions are allowed for migration and package-helper scripts where the helper
 
 # Keybindings
 
-- Default hotkeys follow the planes in [`manual/07-hotkeys.md`](manual/07-hotkeys.md#how-hotkeys-are-laid-out). Pick the plane from what the binding does, never move an existing binding to make room for a new one, and use `Alt` only for a variant of the same binding without it. Hold new and changed bindings in review to the same rules.
+- Default hotkeys follow the planes in [`manual/10-hotkeys.md`](manual/10-hotkeys.md#how-hotkeys-are-laid-out). Pick the plane from what the binding does, never move an existing binding to make room for a new one, and use `Alt` only for a variant of the same binding without it. Hold new and changed bindings in review to the same rules.
 
 # Config Structure
 
 - `config/` - default configs copied to `~/.config/`
 - `default/themed/*.tpl` - templates with `{{ variable }}` placeholders for theme colors
 - `themes/*/colors.toml` - theme color definitions (accent, background, foreground, red/green/yellow/blue/magenta/cyan and bright_* variants)
+
+# Packaging & System Paths
+
+Files added under `default/` are only copied recursively to `/usr/share/omarchy/default/` as passive templates. Package-owned live system files that apply to every machine — such as systemd units, timers, drop-ins, and unconditional `system-sleep` hooks (`default/systemd/{user,system,system-sleep}/`), initcpio hooks (`default/initcpio/`), and libalpm hooks (`default/libalpm/hooks/`) — are installed explicitly by filename in `omacom/omarchy-pkgs`. Updating [`docs/file-layout.md`](docs/file-layout.md) alone does not install them.
+
+- Whenever a change adds, renames, or removes a package-owned file under `default/` that must land under `/usr/lib/`, `/usr/share/`, or `/etc/` on every installed system, open a companion PR in `omacom/omarchy-pkgs` updating the matching stable and `-dev` PKGBUILDs (`omarchy-settings` + `omarchy-settings-dev` for settings-owned units, sleep/initcpio hooks, and settings libalpm hooks; `omarchy` + `omarchy-dev` for runtime libalpm hooks), bumping `pkgrel` on each (plus `tests/fixtures/settings-source-files` and `tests/settings-runtime-profile.sh` when updating `omarchy-settings`), and link it from the `omarchy` PR.
+- Leave hardware-conditional and feature-gated hooks (such as `force-igpu`, `fprintd-resume`, or `keyboard-backlight`, installed on demand by their setup commands) out of `omarchy-settings` so they are not installed globally.
+- Directory/glob trees (`bin/omarchy-*`, `config/**`, `default/polkit/*.policy`, and package-owned drop-ins under `etc/**`) are picked up automatically. Upstream-owned paths under `etc/` (such as `etc/security/faillock.conf` or `etc/nsswitch.conf`) are an exception: `omarchy-settings` stages them separately under `/usr/share/omarchy/etc-overrides/` and copies them in its `.install` scriptlet, so new overrides require explicit updates there too. Do not assume a feature is wired up until any required `omarchy-pkgs` PR is also open and tested; see [`docs/file-layout.md`](docs/file-layout.md) for the full repo-to-package map.
 
 # Tests
 
@@ -168,6 +177,7 @@ When to add a test. A test earns its place only by catching a regression nothing
 - A test must fail without your change. Revert the fix, or reason it through, and check that the test goes red for the reason the change exists. One that stays green guards nothing.
 - Don't test your own stub. If a fake binary or fixture the test writes provides the behaviour under test, nothing real is tested.
 - No change-detectors: snapshots of large output, file lists, or exact counts that break whenever someone adds an unrelated entry.
+- Never hardcode translated strings from `default/i18n/` in tests; read expected localized text from the catalog so automated translation syncs never break CI.
 - Extend the area's existing test file (`git grep` the command or function under `test/`) rather than adding a new `*-test.sh`, and follow its style.
 - Keep tests in proportion to the change. A few lines of change rarely justify more than a few lines of test, and usually none.
 - No test for a migration. It runs once and is frozen once it ships; test logic it needs by moving that logic into a `bin/` command.

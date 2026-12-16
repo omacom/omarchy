@@ -1,6 +1,4 @@
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import qs.Commons
 import qs.Ui
 
@@ -510,6 +508,7 @@ BarWidget {
       id: indicatorSource
 
       anchors.fill: parent
+      asynchronous: !!(root.bar && root.bar.shell && root.bar.shell.startupDeferring)
       source: /^[A-Za-z0-9_-]+$/.test(indicatorSlot.indicatorId)
         ? Qt.resolvedUrl("../indicators/" + indicatorSlot.indicatorId + ".qml")
         : ""
