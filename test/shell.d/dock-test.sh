@@ -232,6 +232,34 @@ assertEqual(
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
 
+// The root menu and the app grid never stack: opening one closes the other.
+const appGrid = { opened: false, open() { this.opened = true }, close() { this.opened = false } }
+const hidden = []
+const appsCtx = { appGrid, root: { shell: { hide(id) { hidden.push(id) } } } }
+vm.runInNewContext(['openApps', 'closeApps'].map(name =>
+  dockQml.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}`))[0]).join('\n'), appsCtx)
+appsCtx.openApps()
+assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hides the root menu')
+
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const summonCtx = {
+  startupDeferring: false,
+  deferredStartupTimer: { running: false },
+  openPanelIds: {},
+  pendingPayloads: {},
+  deliverIfLoaded() {},
+  firstPartyServiceFor: id => id === 'omarchy.dock' ? appsCtx : null,
+  isBarWidgetPanelPlugin: () => false,
+  pluginRegistry: {
+    installedPlugins: { 'omarchy.menu': {} },
+    resolveEnabledId: id => id,
+    isEnabled: () => true
+  }
+}
+summonCtx.shell = summonCtx
+vm.runInNewContext(shellQml.match(/  function summon\(pluginId, payloadJson\) \{[\s\S]*?\n  \}/)[0], summonCtx)
+assert(summonCtx.summon('omarchy.menu', '{}') && !appGrid.opened, 'summoning the root menu closes the open app grid')
+
 JS
 
 home="$TMPDIR/home"

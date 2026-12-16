@@ -1341,6 +1341,10 @@ ShellRoot {
       console.warn("summon: plugin not enabled, not summoning:", id)
       return false
     }
+    if (id === shell.pluginRegistry.resolveEnabledId("omarchy.menu")) {
+      var dock = shell.firstPartyServiceFor("omarchy.dock")
+      if (dock && typeof dock.closeApps === "function") dock.closeApps()
+    }
     // Bar widgets take no payload; payloadJson is dropped on this path.
     if (shell.isBarWidgetPanelPlugin(id)) {
       var summoned = shell.bar && typeof shell.bar.summonBarWidget === "function"
