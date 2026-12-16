@@ -4,11 +4,11 @@
 # omarchy:args=[theme-dir]
 # omarchy:hidden=true
 
-# Glassy fades every window, terminals included, with a Hyprland opacity rule.
-# Some apps still have to ask for the blur behind them: foot turns compositor
-# blur down unless its config asks for it, and GTK asks only under a CSS
-# backdrop-filter. Those lines go in each theme file between markers, so
-# leaving glassy takes them out again.
+# Glassy windows are Tier 1 content (opaque) over deep compositor blur.
+# Terminals carry their own background-only opacity (0.82, text stays solid),
+# foot and GTK apps still have to ask for the blur behind them, and the shell's
+# chrome surfaces get glassy alphas in the theme's shell.toml. Those lines go
+# in each theme file between markers, so leaving glassy takes them out again.
 
 THEME_DIR="${1:-$HOME/.local/state/omarchy/current/theme}"
 TOGGLES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
@@ -89,21 +89,106 @@ glass() {
   append_block "$file" "#" "" "${section:+$section$'\n'}$lines"
 }
 
+# The shell's chrome surfaces read their alphas from shell.toml, where the same
+# key names repeat in every section, so the generic block helper above cannot
+# tell sections apart. These passes swap one key inside one section for a
+# marker block carrying the original line commented out, and put it back when
+# glassy goes away.
+shell_restore() {
+  local file="$1" tmp result
+  [[ -f $file ]] || return 0
+  grep -qF "# omarchy-glass begin" "$file" || return 0
+  tmp=$(mktemp) || return 1
+  awk '
+    /^# omarchy-glass begin/ { inblock = 1; restored = ""; next }
+    inblock && /^# omarchy-glass end/ { if (restored != "") print restored; inblock = 0; next }
+    inblock && /^# [A-Za-z0-9_-]+[[:space:]]*=/ { restored = substr($0, 3); next }
+    inblock { next }
+    { print }
+  ' "$file" >"$tmp" && cat "$tmp" >"$file"
+  result=$?
+  rm -f "$tmp"
+  return $result
+}
+
+shell_glass_key() {
+  local file="$1" section="$2" key="$3" value="$4" tmp result
+  tmp=$(mktemp) || return 1
+  awk -v section="$section" -v key="$key" -v value="$value" '
+    function block(with_original, original) {
+      print "# omarchy-glass begin"
+      print key " = " value
+      if (with_original) print "# " original
+      print "# omarchy-glass end"
+    }
+    {
+      line = $0
+      trimmed = line
+      sub(/^[[:space:]]*/, "", trimmed)
+      if (trimmed ~ /^\[[A-Za-z0-9_-]+\]/) {
+        if (!done && cur == section) { block(0, ""); done = 1 }
+        header = trimmed
+        sub(/^\[/, "", header); sub(/\].*$/, "", header)
+        cur = header
+        if (cur == section) seen = 1
+        print line
+        next
+      }
+      if (!done && cur == section && trimmed ~ "^" key "[[:space:]]*=") {
+        block(1, line); done = 1; next
+      }
+      print line
+    }
+    END {
+      if (!done && cur == section) block(0, "")
+      else if (!done && !seen) { print "[" section "]"; block(0, "") }
+    }
+  ' "$file" >"$tmp" && cat "$tmp" >"$file"
+  result=$?
+  rm -f "$tmp"
+  return $result
+}
+
+# Tier 3 chrome alphas: translucent cards over the deep blur (Tier 4 bar/dock
+# tints live in the shell itself).
+shell_glass() {
+  local file="$THEME_DIR/shell.toml"
+  [[ -f $file ]] || return 0
+  shell_restore "$file" || return 1
+  shell_glass_key "$file" popups background-alpha 0.78 || return 1
+  shell_glass_key "$file" tooltip background-alpha 0.82 || return 1
+  shell_glass_key "$file" notifications background-alpha 0.78 || return 1
+  shell_glass_key "$file" launcher background-alpha 0.76 || return 1
+  shell_glass_key "$file" launcher scrim-alpha 0.35 || return 1
+  shell_glass_key "$file" menu background-alpha 0.76 || return 1
+  shell_glass_key "$file" menu scrim-alpha 0.35 || return 1
+  shell_glass_key "$file" polkit background-alpha 0.78 || return 1
+  shell_glass_key "$file" polkit scrim-alpha 0.40 || return 1
+}
+
 if [[ $GLASSY == "true" ]]; then
+  # Tier 2 terminals: background-only opacity, so text stays solid. foot reads
+  # alpha only at launch (omarchy-theme-set-foot pushes it to running foots),
+  # kitty reloads it live thanks to dynamic_background_opacity in its template.
   glass foot.ini '[colors-dark]' \
-    '^[[:space:]]*blur[[:space:]]*=' 'blur=yes' || status=1
+    '^[[:space:]]*blur[[:space:]]*=' 'blur=yes' \
+    '^[[:space:]]*alpha[[:space:]]*=' 'alpha=0.82' || status=1
   # GTK only asks Hyprland for blur under a CSS backdrop-filter, which Ghostty
   # takes as custom CSS and reloads live; its background-blur speaks only KDE's
   # blur protocol.
   glass ghostty.conf '' \
-    '' "gtk-custom-css = $OMARCHY_PATH/default/gtk/glass.css" || status=1
+    '' "gtk-custom-css = $OMARCHY_PATH/default/gtk/glass.css" \
+    '^[[:space:]]*background-opacity[[:space:]]*=' 'background-opacity = 0.82' || status=1
+  glass kitty.conf '' \
+    '^[[:space:]]*background_opacity[[:space:]]' 'background_opacity 0.82' || status=1
+  glass alacritty.toml '[window]' \
+    '^[[:space:]]*opacity[[:space:]]*=' 'opacity = 0.82' || status=1
 
-  # Glassy used to give these a see-through background of their own as well,
-  # which doubled up with the window fade. Glassing them with no settings takes
-  # out a block an earlier glassy left in the current theme.
-  for file in alacritty.toml kitty.conf btop.theme; do
-    glass "$file" '' || status=1
-  done
+  # btop inherits the terminal's background; glassing it with no settings only
+  # takes out a block an earlier glassy left in the current theme.
+  glass btop.theme '' || status=1
+
+  shell_glass || status=1
 else
   # When glassy is off, scan all theme files in a single grep rather than
   # forking once per file on every theme switch.
@@ -116,6 +201,7 @@ else
       remove_block "$matched" "#" "" || status=1
     done < <(grep -lF "# omarchy-glass begin" "${candidates[@]}" 2>/dev/null || true)
   fi
+  shell_restore "$THEME_DIR/shell.toml" || status=1
 fi
 
 # Other GTK apps, such as Nautilus, read the user's gtk.css at launch, so the

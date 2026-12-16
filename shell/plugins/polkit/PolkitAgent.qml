@@ -455,9 +455,17 @@ Item {
       radius: root.cornerRadius
       anchors.centerIn: parent
       anchors.horizontalCenterOffset: root.shakeOffset
-      color: root.background
+      color: "transparent"
       borderSpec: root.borderSpec
       padding: root.contentMargin
+
+      GlassSurface {
+        anchors.fill: parent
+        z: -1
+        tintColor: root.background
+        cornerRadius: card.radius
+        glassEnabled: root.background.a < 0.99
+      }
 
       MouseArea { anchors.fill: parent; onClicked: root.refocus() }
 

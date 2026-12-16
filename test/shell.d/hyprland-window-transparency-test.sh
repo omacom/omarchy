@@ -24,7 +24,7 @@ state_home="$tmpdir/state"
 toggles_dir="$state_home/omarchy/toggles/hypr"
 mkdir -p "$stub_dir" "$home_dir"
 
-for command in hyprctl omarchy-notification-send omarchy-restart-terminal omarchy-theme-set-foot omarchy-restart-btop; do
+for command in hyprctl omarchy-notification-send omarchy-restart-terminal omarchy-theme-set-foot omarchy-restart-shell omarchy-restart-btop; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"%s/commands.log"\n' "$command" "$tmpdir" >"$stub_dir/$command"
 done
 chmod +x "$stub_dir"/*
@@ -41,6 +41,7 @@ run omarchy-hyprland-window-transparency glassy
 cmp -s "$ROOT/default/hypr/toggles/window-glassy.lua" "$toggles_dir/window-glassy.lua" || fail "glassy windows are loaded after the theme"
 grep -qx 'hyprctl reload' "$tmpdir/commands.log" || fail "new transparency reloads Hyprland"
 grep -q '^omarchy-restart-btop ' "$tmpdir/commands.log" || fail "new transparency reloads running btop windows"
+grep -q '^omarchy-restart-shell ' "$tmpdir/commands.log" || fail "new transparency restarts the shell so its glassy alphas go live"
 ! grep -q '^omarchy-notification-send' "$tmpdir/commands.log" || fail "new transparency is shown, not announced"
 pass "glassy windows override the theme"
 
@@ -101,8 +102,9 @@ chmod u+w "$gtk_css"
 run omarchy-hyprland-window-transparency transparent
 pass "glassy GTK apps get a backdrop blur, and leaving glassy takes it out"
 
-# Glassy fades terminals with the window, so their theme files only ask for
-# the blur behind them, and keep their own background solid.
+# Glassy terminals carry their own background-only opacity (0.82) so their text
+# stays solid, foot and GTK still ask for the blur behind them, and the shell's
+# chrome surfaces get glassy alphas in shell.toml.
 theme_dir="$tmpdir/theme"
 mkdir -p "$theme_dir"
 printf '[colors.primary]\nbackground = "#000000"\n' >"$theme_dir/alacritty.toml"
@@ -110,32 +112,39 @@ printf '[colors-dark] # mine\nbackground=000000\n' >"$theme_dir/foot.ini"
 printf 'background #000000\n' >"$theme_dir/kitty.conf"
 printf 'background = #000000' >"$theme_dir/ghostty.conf"
 printf 'theme[main_bg]="#102030"\n' >"$theme_dir/btop.theme"
+printf '[popups]\nbackground-alpha = 1.0\n[tooltip]\nbackground-alpha = 0.97\n[notifications]\nbackground-alpha = 1.0\n[launcher]\nbackground-alpha = 0.95\nscrim-alpha = 0.5\n[menu]\nbackground-alpha = 1.0\nscrim-alpha = 0.5\n[polkit]\nbackground-alpha = 1.0\nscrim-alpha = 0.5\n' >"$theme_dir/shell.toml"
 cp -r "$theme_dir" "$tmpdir/theme-before"
 
 run omarchy-hyprland-window-transparency glassy
 run omarchy-theme-set-glass "$theme_dir"
 run omarchy-theme-set-glass "$theme_dir"
 grep -qx 'blur=yes' "$theme_dir/foot.ini" || fail "glassy foot asks for blur"
+grep -qx 'alpha=0.82' "$theme_dir/foot.ini" || fail "glassy foot gets a see-through background of its own"
 (( $(grep -c '^\[colors-dark\]' "$theme_dir/foot.ini") == 1 )) || fail "glassy foot joins the section the theme already has"
 (( $(grep -c 'omarchy-glass begin' "$theme_dir/foot.ini") == 1 )) || fail "glassy terminals get the glass once"
-! grep -q '^alpha' "$theme_dir/foot.ini" || fail "glassy foot keeps a solid background, as the window fades it"
 grep -qx "gtk-custom-css = $ROOT/default/gtk/glass.css" "$theme_dir/ghostty.conf" || fail "glassy ghostty loads the GTK backdrop blur"
 grep -qx 'background = #000000' "$theme_dir/ghostty.conf" || fail "glassy ends the line before its block"
-! grep -q 'background-opacity' "$theme_dir/ghostty.conf" || fail "glassy ghostty keeps a solid background, as the window fades it"
-for file in alacritty.toml kitty.conf btop.theme; do
-  cmp -s "$tmpdir/theme-before/$file" "$theme_dir/$file" || fail "glassy leaves $file alone"
-done
+grep -qx 'background-opacity = 0.82' "$theme_dir/ghostty.conf" || fail "glassy ghostty gets a see-through background of its own"
+grep -qx 'background_opacity 0.82' "$theme_dir/kitty.conf" || fail "glassy kitty gets a see-through background of its own"
+grep -qx '\[window\]' "$theme_dir/alacritty.toml" || fail "glassy alacritty gets a window section"
+grep -qx 'opacity = 0.82' "$theme_dir/alacritty.toml" || fail "glassy alacritty gets a see-through background of its own"
+cmp -s "$tmpdir/theme-before/btop.theme" "$theme_dir/btop.theme" || fail "glassy leaves btop to the terminal's background"
+grep -A2 '^\[popups\]' "$theme_dir/shell.toml" | grep -qx 'background-alpha = 0.78' || fail "glassy popups go translucent in shell.toml"
+grep -A2 '^\[menu\]' "$theme_dir/shell.toml" | grep -qx 'background-alpha = 0.76' || fail "glassy menus go translucent in shell.toml"
+awk '/^\[launcher\]/{s=1} s && /^scrim-alpha/{print; exit}' "$theme_dir/shell.toml" | grep -qx 'scrim-alpha = 0.35' || fail "glassy launcher scrim softens in shell.toml"
 if command -v foot >/dev/null; then
   foot --check-config -c "$theme_dir/foot.ini" || fail "glassy foot config is valid"
 fi
-pass "glassy terminals ask for blur and leave their background to the window"
+pass "glassy terminals fade only their background, and shell chrome goes translucent"
 
-# A see-through background an earlier glassy gave a terminal would double up
-# with the window fade, so it comes out.
+# A see-through background an earlier glassy gave a terminal is replaced by the
+# current one, not doubled up.
 printf '# omarchy-glass begin\n[window]\nopacity = 0.65\n# omarchy-glass end\n' >>"$theme_dir/alacritty.toml"
 run omarchy-theme-set-glass "$theme_dir"
-cmp -s "$tmpdir/theme-before/alacritty.toml" "$theme_dir/alacritty.toml" || fail "an earlier glassy background comes out"
-pass "an earlier glassy background comes out"
+grep -qx 'opacity = 0.82' "$theme_dir/alacritty.toml" || fail "an earlier glassy background is replaced"
+! grep -q '0.65' "$theme_dir/alacritty.toml" || fail "an earlier glassy background does not survive"
+(( $(grep -c 'omarchy-glass begin' "$theme_dir/alacritty.toml") == 1 )) || fail "an earlier glassy background is replaced, not doubled"
+pass "an earlier glassy background is replaced"
 
 # A file without a final newline gets one with the glass, and loses it again
 # when the glass comes out, so leaving glassy restores every file byte for byte.

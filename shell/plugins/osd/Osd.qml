@@ -139,10 +139,18 @@ Item {
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.bottom: parent.bottom
       anchors.bottomMargin: Style.space(67)
-      color: Util.alpha(Commons.Color.background, 0.97)
+      color: "transparent"
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
       radius: Style.cornerRadius
       opacity: root.opened ? 1 : 0
+
+      GlassSurface {
+        anchors.fill: parent
+        z: -1
+        tintColor: Commons.Color.popups.background
+        cornerRadius: card.radius
+        glassEnabled: Commons.Color.popups.background.a < 0.99
+      }
 
       Row {
         anchors.fill: parent
