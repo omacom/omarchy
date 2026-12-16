@@ -894,9 +894,6 @@ BarWidget {
     }
   }
 
-  // Renders a tray icon, recoloring symbolic icons to the bar foreground so
-  // they stay visible on any theme (a raw symbolic icon keeps its baked-in
-  // fill and disappears against a matching background).
   component TrayIcon: Item {
     id: trayIconRoot
     required property var icon
@@ -904,31 +901,36 @@ BarWidget {
 
     Image {
       id: trayIconImage
+      readonly property int physicalSize: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
+
       anchors.fill: parent
-      fillMode: Image.PreserveAspectFit
-      // Decode at physical pixels: IconImage uses the logical size,
-      // which leaves PNG icons upscaled and blurry on HiDPI displays.
-      sourceSize.width: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
-      sourceSize.height: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
-      source: root.trayIconSource(trayIconRoot.icon)
-      // Kept as a hidden layer so the effect can sample it as a texture.
       visible: !trayIconRoot.symbolic
-      layer.enabled: trayIconRoot.symbolic
+      source: root.trayIconSource(trayIconRoot.icon)
+      sourceSize: Qt.size(physicalSize, physicalSize)
+      // Stretch lets MultiEffect sample the texture directly.
+      fillMode: trayIconRoot.symbolic ? Image.Stretch : Image.PreserveAspectFit
     }
 
-    // Paint the foreground through the icon's alpha. MultiEffect's colorization
-    // keeps the source's lightness, so a dark fill stayed dark on a dark bar.
-    Rectangle {
-      anchors.fill: trayIconImage
-      color: root.foreground
+    MultiEffect {
+      readonly property color tint: root.foreground
+      readonly property real fitScale: Math.min(parent.width / Math.max(1, trayIconImage.implicitWidth),
+                                                parent.height / Math.max(1, trayIconImage.implicitHeight))
+
       visible: trayIconRoot.symbolic
-      layer.enabled: trayIconRoot.symbolic
-      layer.effect: MultiEffect {
-        maskEnabled: true
-        maskSource: trayIconImage
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1.0
-      }
+      source: trayIconRoot.symbolic ? trayIconImage : null
+      autoPaddingEnabled: false
+
+      width: trayIconImage.implicitWidth * fitScale
+      height: trayIconImage.implicitHeight * fitScale
+      x: Math.trunc((parent.width - width) / 2)
+      y: Math.trunc((parent.height - height) / 2)
+
+      // Make the icon white first so dark pixels take the full tint.
+      contrast: -1
+      brightness: 0.5
+      colorization: 1
+      colorizationColor: Qt.rgba(tint.r, tint.g, tint.b, 1)
+      opacity: tint.a
     }
   }
 
