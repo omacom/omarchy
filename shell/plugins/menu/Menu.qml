@@ -429,7 +429,7 @@ Item {
         icon: "",
         appIcon: String(entry.icon || ""),
         appId: appId,
-        label: root.appLibrary.entryName(entry),
+        label: rows[j].label,
         title: "",
         target: "",
         description: subtext,
