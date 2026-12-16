@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Ottimizzazione RAM",
     "description": "Riadatta zram, reclaim e memoria GPU alla RAM installata"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

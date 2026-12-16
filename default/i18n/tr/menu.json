@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM Ayarı",
     "description": "Takılı RAM için zram, bellek geri kazanımı ve GPU belleğini yeniden ayarla"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

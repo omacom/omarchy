@@ -16,7 +16,7 @@ _herdr_split() {
 # Usage: _herdr_tab_rename <name>
 _herdr_tab_rename() {
   mkdir -p "${_herdr_tab_state%/*}"
-  echo "$1" >"$_herdr_tab_state"
+  echo "$1" >|"$_herdr_tab_state"
   herdr tab rename "$HERDR_TAB_ID" "$1" >/dev/null
 }
 

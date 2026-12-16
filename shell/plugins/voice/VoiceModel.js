@@ -110,6 +110,7 @@ function stateFromPayload(payloadJson, tr) {
     bgTasks: Math.max(0, Number(parsed.bg_tasks || 0) || 0),
     caption: replyText === "" ? captionForState(phase, userText, assistantText) : "",
     replyText: replyText,
+    rightToLeft: parsed.right_to_left === true,
     effect: effect,
     confirmation: active && typeof parsed.confirmation === "string" ? parsed.confirmation : "",
     command: String(parsed.command || ""),

@@ -10,7 +10,7 @@ export PATH="$ROOT/bin:$PATH"
 TMP_ROOT=$(mktemp -d)
 trap 'omarchy-agent-browser quit >/dev/null 2>&1 || true; rm -rf -- "$TMP_ROOT"' EXIT
 # A Hyprland of its own: the helper must not read the events or monitors of the desktop running the test.
-export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
+export XDG_RUNTIME_DIR="$TMP_ROOT/run" XDG_STATE_HOME="$TMP_ROOT/state" XDG_DOWNLOAD_DIR="$TMP_ROOT/downloads" HYPRLAND_INSTANCE_SIGNATURE=omarchy-browser-test
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
 # Bad arguments are refused with status 2, and only open starts a browser.
@@ -268,6 +268,37 @@ if hasattr(os, "pidfd_open"):
   assert timeouts[-1] is None, f"expected event-only wait once pidfd is registered, got {timeouts}"
   assert len(alive_calls) == 1, f"expected only the single post-pidfd check, got {alive_calls}"
 
+import errno
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+# Mounted download folders still get an atomically published name with no overwrite.
+with TemporaryDirectory() as work:
+  source, folder = Path(work) / "downloads", Path(work) / "folder"
+  source.mkdir()
+  folder.mkdir()
+  (source / "guid").write_bytes(b"new file")
+  (folder / "notes.txt").write_bytes(b"existing")
+  real_link = os.link
+  def mounted_link(*args, **kwargs):
+    if kwargs["src_dir_fd"] != kwargs["dst_dir_fd"]:
+      raise OSError(errno.EXDEV, "cross-device link")
+    return real_link(*args, **kwargs)
+  with patch.object(os, "link", side_effect=mounted_link):
+    saved, size = browserd.name_download(source, folder, "guid", "notes.txt")
+  assert saved.name == "notes (1).txt" and size == 8 and saved.read_bytes() == b"new file"
+  assert (folder / "notes.txt").read_bytes() == b"existing"
+  assert not list(source.iterdir()) and len(list(folder.iterdir())) == 2
+
+# A banner appearing after the download directory is armed still blocks the click.
+covered = {"control": {"role": "link", "name": "Notes"}, "covered": {"role": "dialog", "name": "Cookies"}}
+try:
+  browser._checked_aim(covered)
+  raise AssertionError("a fresh cover must block clicking")
+except ComputerError as error:
+  assert error.details.get("covering") == covered["covered"], error
+
 # Output stays a few short lines.
 listing = {"title": "Shop", "url": "https://shop.test/", "controls": [{"n": 1, "role": "textbox", "name": "Search", "value": "", "states": ["editable"]}], "above": 0, "below": 3, "truncated": False}
 assert browser.render("controls", listing) == 'page "Shop" https://shop.test/\n1 textbox "Search" = "" [editable]\n3 more below: scroll, or controls --find or --all'
@@ -304,8 +335,9 @@ while not (browserd.home() / "socket").exists() and time.time() < deadline:
 html = """<title>Shop</title><form action="about:blank"><label>Search <input id=q></label>
 <label>Size <select><option>Small</option><option>Large</option></select></label>
 <label>Password <input type=password></label></form>
-<button onclick="this.textContent='Clicked'">Count</button>
-<button onclick="confirm('Sure?')">Delete</button>
+<button onclick="this.textContent='Clicked'">Count</button><button onclick="this.textContent='Subscribed'">Newsletter</button>
+<button onclick="confirm('Sure?')">Delete</button><button onclick="prompt('Your password?')">Unlock</button>
+<div role=spinbutton aria-label="PIN" aria-valuenow="4821" tabindex=0>4821</div>
 <label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
 <button onclick="document.getElementById('t').textContent='Confirm purchase'">Rename</button><button id=t>Cancel</button>
@@ -328,6 +360,27 @@ def run(verb, *args):
   return browser.run(verb, list(args))[0]
 
 page = run("open", url)
+# Text still coming down a pipe holds up no other command.
+import select
+
+read_from_pipe = """
+from omarchy_computer import browser
+original = browser._stdin_or
+def read(text):
+  print("reading", flush=True)
+  return original(text)
+browser._stdin_or = read
+browser.run("type", ["-"])
+"""
+stalled = subprocess.Popen([sys.executable, "-c", read_from_pipe], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, text=True)
+try:
+  assert select.select([stalled.stdout], [], [], 5)[0] and stalled.stdout.readline().strip() == "reading"
+  subprocess.run(["omarchy-agent-browser", "tabs"], capture_output=True, timeout=5, check=True)
+except subprocess.TimeoutExpired:
+  raise AssertionError("a command waited on text still coming down another's pipe")
+finally:
+  stalled.kill(); stalled.wait()
 names = [(c["n"], c["role"], c["name"]) for c in page["controls"]]
 assert (2, "combobox", "Size") in names, names
 assert page["below"] == 2, page
@@ -341,6 +394,12 @@ try:
 except ComputerError as e:
   assert "never filled" in str(e)
 
+# Part of a word presses nothing: "News" only lists Newsletter.
+try:
+  run("press", "News")
+  raise AssertionError("part of a word should not press a control")
+except ComputerError as e:
+  assert "contain it" in str(e), str(e)
 pressed = run("press", "Count")
 assert any(c["name"] == "Clicked" for c in pressed["changes"]["new"]), pressed
 
@@ -365,6 +424,16 @@ try:
 except ComputerError as e:
   assert "dialog" in str(e)
 run("dialog", "dismiss")
+# A prompt asking for a secret is never answered with text, and a secret's value is never printed.
+run("press", "Unlock")
+try:
+  run("dialog", "accept", "--text", "hunter2")
+  raise AssertionError("a prompt for a password should not be answered")
+except ComputerError as e:
+  assert "secret" in str(e), str(e)
+run("dialog", "dismiss")
+pin = [c for c in run("controls", "--find", "PIN")["controls"] if c["name"] == "PIN"]
+assert pin and pin[0].get("value") == "••••", pin
 
 # Numbers carry on across pages of a tab, so an old number never means a new control.
 top = max(c["n"] for c in run("controls", "--all")["controls"])
@@ -512,6 +581,8 @@ hard = """<title>Hard</title>
 <label>Expiry month <select autocomplete="cc-exp-month"><option>01</option><option selected>02</option></select></label>
 <label>Plan <select onchange="confirm('Switch plans?')"><option>Basic</option><option>Pro</option></select></label>
 <label>Shipping <select><option value="std">Standard</option><option value="std">Express</option><option disabled label="Overnight">Unavailable</option><option>Overnight Plus</option><optgroup label="Freight" disabled><option>Pallet</option></optgroup></select></label>
+<fieldset disabled><label>Delivery <select><option>Pickup</option><option>Courier</option></select></label></fieldset>
+<label id="giftwrap">Gift wrap <select onchange="document.title = 'wrapped'"><option>No</option><option>Yes</option></select></label>
 <div role="textbox" tabindex="0" aria-label="PIN code" style="width: 80px; height: 20px; border: 1px solid"></div>
 <label>Number <input id="cardNumber"></label>
 <label><input type="checkbox"> Subscribe</label>
@@ -562,6 +633,22 @@ for unavailable in ("Overnight", "Pallet"):  # nor one in a disabled group, nor 
   except ComputerError as e:
     assert "is disabled" in str(e), str(e)
 assert next(c for c in run("controls")["controls"] if c["name"] == "Shipping")["value"] == "Express"
+# A select a person could not use is not changed: one in a disabled fieldset, or one hidden since it was listed.
+delivery = next(c for c in run("controls", "--find", "Delivery")["controls"] if c["name"] == "Delivery")
+assert "disabled" in delivery.get("states", []), delivery
+try:
+  run("press", "Delivery", "--text", "Courier")
+  raise AssertionError("a select in a disabled fieldset should not be changed")
+except ComputerError as e:
+  assert "disabled" in str(e), str(e)
+wrap = next(c["n"] for c in run("controls", "--find", "Gift wrap")["controls"] if c["name"] == "Gift wrap")
+hard_page = browser.Tab(browser.Connection(start=False))
+hard_page.js("document.getElementById('giftwrap').style.display = 'none'")
+try:
+  run("press", str(wrap), "--text", "Yes")
+  raise AssertionError("a hidden select should not be changed")
+except ComputerError as e:
+  assert hard_page.js("document.title") != "wrapped", e
 # An action that closes its own tab says so, as a sign-in popup does when it is done.
 popup = run("press", "Sign in")["opened"][0]["n"]
 run("tab", str(popup))
@@ -637,6 +724,37 @@ run("open", "data:text/html;base64," + base64.b64encode(multiline_secret.encode(
 secret_text = run("read")["text"]
 assert "alpha" not in secret_text and "beta" not in secret_text and "••••" in secret_text, secret_text
 
+# History: Back through a page's own history returns at once, and a page Back restores from the cache numbers
+# a new control after every number the tab has given out since.
+import http.server
+class Pages(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    body = {"/a": "<title>A</title><button onclick=\"document.body.append(Object.assign(document.createElement('button'), {textContent: 'Late'}))\">Grow</button>"
+                  "<script>addEventListener('pageshow', e => { if (e.persisted) document.title = 'A restored' })</script>",
+            "/b": "<title>B</title>" + "".join(f"<button>B{i}</button>" for i in range(30))}.get(self.path.split("?")[0], "")
+    self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(body.encode())
+  def log_message(self, *args): pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+site = f"http://127.0.0.1:{server.server_port}"
+run("open", site + "/a")
+run("open", site + "/b")
+given = max(c["n"] for c in run("controls", "--all")["controls"])
+run("back")
+history_tab = browser.Tab(browser.Connection(start=False))
+assert history_tab.call("Runtime.evaluate", {"expression": "document.title", "returnByValue": True})["result"]["value"] == "A restored"
+assert history_tab.js("document.title") == "A restored"
+history_tab.call("Runtime.evaluate", {"expression": "delete window.__omarchy", "contextId": history_tab.context})
+assert history_tab.js("document.title") == "A restored"
+run("press", "Grow", "--no-changes")
+late = next(c for c in run("controls", "--all")["controls"] if c["name"] == "Late")
+assert late["n"] > given, (late, given)
+history_tab.call("Runtime.evaluate", {"expression": "history.pushState({}, '', '?step=2')"})
+started = time.monotonic()
+run("back")
+assert time.monotonic() - started < 5, time.monotonic() - started
+server.shutdown()
+
 # A button renamed before an unrelated press is reported if printed, and never silently approved if unprinted.
 rename_page = """<title>Rename</title>
 <button id="other">Other</button>
@@ -690,6 +808,57 @@ for bad_opt in ("Express", "Overnight"):
   except ComputerError as e:
     assert "disabled" in str(e), str(e)
 assert run("read")["title"] == "Shipping"
+
+clipped = """<title>Clipped</title><div style="width:100px;height:24px;overflow:auto">
+<div style="height:80px"></div><button onclick="document.title='Reached'">Inside the list</button></div>"""
+run("open", "data:text/html;base64," + base64.b64encode(clipped.encode()).decode())
+run("press", "Inside the list")
+assert run("read")["title"] == "Reached"
+
+# A completed download reports Chromium's actual filename, including the suffix it chooses for a collision.
+# An ordinary press after a named download saves to the default directory again.
+attachment = """<title>Download</title><a href="data:text/plain,hello" download="note.txt">Note</a>"""
+run("open", "data:text/html;base64," + base64.b64encode(attachment.encode()).decode())
+downloads = pathlib.Path(os.environ["XDG_DOWNLOAD_DIR"])
+for folder in ("../escape", "/tmp", "."):
+  try:
+    run("download", "Note", "--folder", folder)
+    raise AssertionError(f"download folder {folder} should be refused")
+  except ComputerError as e:
+    assert "one folder name" in str(e), e
+for _ in range(2):
+  download = run("download", "Note", "--folder", "Handouts")["downloaded"]
+  file = pathlib.Path(download["path"])
+  assert file.parent == downloads / "Handouts" and file.read_bytes() == b"hello" and download["bytes"] == 5, download
+assert sorted(f.name for f in (downloads / "Handouts").iterdir()) == ["note (1).txt", "note.txt"]
+
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+copying, finish_copy = threading.Event(), threading.Event()
+real_name_download = browserd.name_download
+def slow_name_download(*args):
+  copying.set()
+  assert finish_copy.wait(5), "the download copy test did not release the worker"
+  return real_name_download(*args)
+
+with patch.object(browserd, "name_download", side_effect=slow_name_download), ThreadPoolExecutor() as executor:
+  pending = executor.submit(run, "download", "Note", "--folder", "Slow")
+  try:
+    assert copying.wait(5), "the browser never reached the download copy"
+    connection = browser.Connection(start=False)
+    try:
+      assert "targetInfos" in connection.call("Target.getTargets", timeout=1)
+    finally:
+      connection.sock.close()
+  finally:
+    finish_copy.set()
+  assert pathlib.Path(pending.result()["downloaded"]["path"]).read_bytes() == b"hello"
+
+run("press", "Note")
+deadline = time.monotonic() + 5
+while not (downloads / "note.txt").is_file() and time.monotonic() < deadline:
+  time.sleep(.05)
+assert (downloads / "note.txt").read_bytes() == b"hello"
 
 leaving = "<title>Leaving</title><a href='about:blank'>Leave</a><script>onbeforeunload = e => { e.preventDefault(); e.returnValue = '' }</script>"
 run("open", "data:text/html;base64," + base64.b64encode(leaving.encode()).decode())

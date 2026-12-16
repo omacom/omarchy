@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Подешавање RAM-а",
     "description": "Поново подеси zram, повраћај и GPU меморију за уграђени RAM"
+  },
+  "install.phone": {
+    "label": "Телефон"
+  },
+  "remove.phone": {
+    "label": "Телефон"
   }
 }
