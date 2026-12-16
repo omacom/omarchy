@@ -21,6 +21,10 @@ assertDeepEqual(
 assert(power.profileIcon('performance').length > 0, 'power maps profile icons')
 assertEqual(power.batteryFraction({ isPresent: true, percentage: 1.5 }), 1, 'power clamps battery fraction')
 
+assert(power.isDischarging({ isPresent: true, state: states.Discharging }, true, states, false), 'power treats an unplugged battery as discharging')
+assert(!power.isDischarging({ isPresent: true, state: states.Discharging }, false, states, false), 'power ignores stale discharge state after external power arrives')
+assert(power.isDischarging({ isPresent: true, state: states.Discharging }, false, states, true), 'power detects battery discharge while external power is present')
+
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.PendingCharge }, false, states), 'power detects threshold by pending charge state')
 assert(power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 0.1, timeToFull: 120 }, false, states), 'power detects threshold by stalled charging')
 assert(!power.chargeThresholdActive({ isPresent: true, percentage: 0.8, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states), 'power does not flag active charging as threshold')
@@ -40,12 +44,18 @@ assertEqual(power.localizeReading('75-80%', function(v, d) { return '<' + v + '>
 assertEqual(power.localizeReading('13.10W', function(v, d) { return v.toFixed(d).replace('.', ',') }), '13,10W', 'power keeps a reading\'s decimals when localizing')
 assertEqual(power.localizeReading(undefined), '', 'power reads a missing battery field as empty')
 assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, true, states), 'On battery', 'power labels battery mode')
-assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states), 'Charging', 'power treats external power as newer than stale discharging state')
+assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states, undefined, false), 'Charging', 'power treats external power as newer than stale discharging state')
+assertEqual(power.modeLabel({ isPresent: true, percentage: 0.5, state: states.Discharging }, false, states, undefined, true), 'Discharging', 'power labels battery discharge while external power is present')
 assert(power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, false, states).length > 0, 'power maps battery icons')
 assertEqual(
-  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, false, states),
+  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, false, states, false),
   power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging, changeRate: 1.0, timeToFull: 120 }, false, states),
   'power shows charging icon when external power is present before battery state refreshes'
+)
+assertEqual(
+  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, false, states, true),
+  power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Discharging }, true, states),
+  'power shows a discharging icon when the battery drains while external power is present'
 )
 assertEqual(
   power.batteryIcon({ isPresent: true, percentage: 0.4, state: states.Charging }, true, states),
