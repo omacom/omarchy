@@ -36,7 +36,8 @@ const state = {
   fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
   fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0,
-  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(), idleBlankTimer: timer(),
+  wakeCommitTick: 0,
+  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(), wakeCommitTimer: timer(), idleBlankTimer: timer(),
   wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
   isIdle: true
 }
@@ -104,6 +105,25 @@ state.wakeProcess.running = false
 input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
+// Lid-open IPC wake arms the resume window and triggers a frame commit.
+assert(
+  /function wake\(\): string \{[\s\S]*?root\.runWake\(idleBlankTimer\.resumeMs\)/.test(qml),
+  'IPC wake arms the post-resume blank window'
+)
+state.lockRequested = true
+state.wakeCommitTick = 0
+state.wakeCommitTimer.restarts = 0
+state.runWake(state.resumeMs)
+assertEqual(state.idleBlankTimer.interval, state.resumeMs, 'IPC wake sets the full resumeMs blank window')
+assertEqual(state.wakeCommitTick, 1, 'wake bumps wakeCommitTick to force a fresh DRM frame commit')
+assert(state.wakeCommitTimer.running && state.wakeCommitTimer.restarts === 1, 'wake arms the follow-up wakeCommitTimer')
+
+// Fingerprint PAM mismatch/error messages keep the lockscreen lit.
+assert(
+  /onPamMessage:\s*\{[\s\S]*?else if \(root\.lockRequested\) root\.armBlankTimer\(\)/.test(qml),
+  'fingerprint PAM error/mismatch re-arms the blank timer'
+)
 JS
 
 require_quickshell "lock fingerprint service test"
