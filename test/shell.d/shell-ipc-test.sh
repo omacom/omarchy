@@ -38,6 +38,7 @@ case $QS_MODE in
   hang) sleep 5 ;;
   starting) printf 'Not ready to accept queries yet.\n' ;;
   unknown) printf 'unknown\n' ;;
+  unknown-with-diagnostic) printf 'startup diagnostic\nunknown\n' ;;
   killed)
     printf 'No running instances for: handler result\n'
     exit 143
@@ -76,8 +77,11 @@ pass "shell IPC calls fail while Quickshell is still starting"
 qs_mode=starting shell_call -q shell ping >/dev/null 2>&1 || fail "quiet best-effort IPC calls tolerate a starting shell"
 pass "quiet best-effort IPC calls tolerate a starting shell"
 
-output=$(qs_mode=unknown shell_call shell toggle some.plugin 2>&1) && fail "qs ipc toggle fails on an unknown plugin"
-[[ $output == "unknown plugin: some.plugin" ]] || fail "qs ipc toggle reports an unknown plugin" "$output"
+status=0
+qs_mode=unknown-with-diagnostic shell_call shell toggle some.plugin >"$test_tmp/toggle-stdout" 2>"$test_tmp/toggle-stderr" || status=$?
+(( status == 1 )) || fail "qs ipc toggle fails on an unknown plugin even after a startup diagnostic"
+[[ ! -s $test_tmp/toggle-stdout && $(<"$test_tmp/toggle-stderr") == "unknown plugin: some.plugin" ]] ||
+  fail "qs ipc toggle reports an unknown plugin only on stderr"
 output=$(qs_mode=unknown shell_call -q shell toggle some.plugin 2>&1) || fail "quiet qs ipc toggle tolerates an unknown plugin"
 [[ -z $output ]] || fail "quiet qs ipc toggle prints nothing" "$output"
 [[ $(qs_mode=unknown shell_call shell summon some.plugin) == "unknown" ]] || fail "qs ipc summon still answers unknown with exit 0"
@@ -166,8 +170,11 @@ output=$(shell_call -q media next)
 pass "quiet calls over the socket print nothing"
 
 printf 'unknown' >"$mode"
-output=$(shell_call shell toggle some.plugin 2>&1) && fail "socket toggle fails on an unknown plugin"
-[[ $output == "unknown plugin: some.plugin" ]] || fail "socket toggle reports an unknown plugin" "$output"
+status=0
+shell_call shell toggle some.plugin >"$test_tmp/toggle-stdout" 2>"$test_tmp/toggle-stderr" || status=$?
+(( status == 1 )) || fail "socket toggle fails on an unknown plugin"
+[[ ! -s $test_tmp/toggle-stdout && $(<"$test_tmp/toggle-stderr") == "unknown plugin: some.plugin" ]] ||
+  fail "socket toggle reports an unknown plugin only on stderr"
 output=$(shell_call -q shell toggle some.plugin 2>&1) || fail "quiet socket toggle tolerates an unknown plugin"
 [[ -z $output ]] || fail "quiet socket toggle prints nothing" "$output"
 pass "socket toggle fails on an unknown plugin unless quiet"
