@@ -503,7 +503,7 @@ chmod +x "$select_tmp/bin/omarchy-shell"
 select_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select.json" FAKE_ANSWER="-dash" \
   "$ROOT/bin/omarchy-menu-select" "Pick (æøå)" "-dash" $'✓\tSecond\tsub' -- \
   --multiple --selected "-dash" --selected $'Second\tsub' \
-  --on-change '["apply","--set"]' --change-key "k1" --width 640 --maxheight 480)
+  --on-change '["apply","--set"]' --change-key "k1" --width 0640 --maxheight +0480)
 [[ $select_answer == "-dash" ]] || fail "omarchy-menu-select returns the selected value" "$select_answer"
 jq -e '
   .mode == "select"
@@ -531,7 +531,7 @@ jq -e '
 pass "omarchy-menu-select omits unset dimensions and keeps selected empty"
 
 input_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/input.json" FAKE_ANSWER="15" \
-  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 400)
+  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 0400)
 [[ $input_answer == "15" ]] || fail "omarchy-menu-input returns the entered value" "$input_answer"
 jq -e '
   .mode == "input"
