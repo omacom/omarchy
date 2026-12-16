@@ -297,8 +297,8 @@ def listed(data, key):
 
 
 # The Gemini group's 5-hour and weekly buckets are the plan's own limits; the
-# other groups (Claude and GPT models) are scoped allowances, shown once
-# they have been touched. An answer that lists its buckets without groups
+# Claude/GPT windows stay scoped even when the whole allowance is left.
+# An answer that lists its buckets without groups
 # lists the Gemini ones. One without a Gemini group never lets those other
 # groups stand in for Gemini — collect_limits falls back to retrieveUserQuota
 # for Gemini's own 5-hour bucket. An answer of
@@ -341,9 +341,11 @@ def extract_limits(data):
     short = "Claude/GPT" if "claude" in group_name.lower() else (group_name or "3P")
     buckets = group.get("buckets")
     for bucket in buckets if isinstance(buckets, list) else []:
-      if isinstance(bucket, dict) and (used(bucket) or 0) > 0:
-        title = f"{short} {'Weekly' if 'week' in str(bucket.get('window') or '').lower() else 'Session'}"
-        limits.append({"label": title, "title": title, "percent": used(bucket), "resetsAt": reset_of(bucket)})
+      percent = used(bucket) if isinstance(bucket, dict) else None
+      if percent is None or (percent == 0 and short != "Claude/GPT"):
+        continue
+      title = f"{short} {'Weekly' if 'week' in str(bucket.get('window') or '').lower() else 'Session'}"
+      limits.append({"label": title, "title": title, "percent": percent, "resetsAt": reset_of(bucket)})
   return limits
 
 
