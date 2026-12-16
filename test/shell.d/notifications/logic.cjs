@@ -349,6 +349,56 @@ function runIn(scope, ...names) {
   return scope
 }
 
+for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending through a reload or an overlapping write.
+  const historyEntries = [{ key: 'pending' }]
+  const saved = [], warnings = []
+  let cached = '[]\n'
+  let canWrite = false
+  let reloadPending = false
+  const fileView = source.match(/^    id: historyFile\n[^]*?^  }/m)[0]
+  const failed = fileView.match(/^    onSaveFailed: (.*)$/m)
+  const methods = ['flushFile', 'storeSaveFailed', 'storeRead', 'storeResumed'].filter(name => source.includes('function ' + name + '('))
+  const s = runIn({
+    Store, historyEntries, historyLoaded: true, unsaved: { history: true }, storeReloads: {},
+    console: { warn: message => warnings.push(message) },
+    text: () => cached,
+    saveTimer: { running: false, start() { this.running = true } },
+    historyFile: {
+      setText(text) {
+        if (cached === text) return
+        cached = text
+        if (canWrite) saved.push(JSON.parse(text))
+      },
+      reload() { reloadPending = true }
+    }
+  }, 'flushStore', 'saveSoon', 'loadHistory', ...methods)
+  s.service = s
+  s.flushStore()
+  if (failed) vm.runInContext('(' + failed[1] + ')(1)', s)
+
+  s.flushStore(true)
+  assert.equal(reloadPending, false, 'shutdown starts no recovery read')
+  canWrite = true
+  s.flushStore()
+  if (reloadPending) {
+    cached = '[]\n' // The file was read, or an older payload finished writing.
+    vm.runInContext(fileView.match(new RegExp('^    ' + completion + ': (.*)$', 'm'))[1], s)
+    assert.equal(s.saveTimer.running, true, 'FileView completion schedules the retry')
+  }
+  s.flushStore()
+  s.flushStore()
+  assert.deepEqual(saved, [historyEntries], 'the next flush retries the lost write once')
+  assert.equal(warnings.length, 1)
+}
+
+{ // Leaving the bottom edge must not hide actions until the deck collapses.
+  const s = runIn({ pointerIn: false, keyboardMode: false }, 'showActions')
+  assert.equal(s.showActions(true, true, false), true)
+  s.keyboardMode = true
+  assert.equal(s.showActions(true, true, false), false)
+  assert.equal(s.showActions(false, true, true), true)
+}
+
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
@@ -415,8 +465,8 @@ function runIn(scope, ...names) {
 // signals, the deferred event loop and external effects are faked.
 const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
-  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
-  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
+  'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
+  'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
@@ -1243,6 +1293,23 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.unsaved.live && s.unsaved.history)
 }
 
+{ // The shell's own notification has no sender: it is shown and closed like
+  // any other card and, as an Omarchy notice, gets through Do Not Disturb.
+  const s = newCapacityScope()
+  s.notify('Could not update charge limit', '', 1)
+  s.drainCallLater()
+  // A repeat within moments refreshes the card instead of stacking a copy.
+  s.notify('Could not update charge limit', '', 1)
+  s.drainCallLater()
+  eq(summaries(s.toasts.rows), ['Could not update charge limit'])
+  s.finishClose(s.toasts.get(0).key, 'dismissed')
+  eq([s.toasts.count, s.liveCount()], [0, 0])
+  s.doNotDisturb = true
+  s.notify('Still shown', '', 1)
+  s.drainCallLater()
+  eq(summaries(s.toasts.rows), ['Still shown'])
+}
+
 { // A transient card is shown but never stored, so the next login does not
   // restore it next to the sender's fresh copy; it leaves no history either.
   const s = newCapacityScope()
@@ -1357,6 +1424,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.placements.a1.width, 220)
   assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
   assert.equal(open.width, 450)
+}
+
+{ // Dismissing by summary cancels held and queued cards as well as visible ones,
+  // so an alert cleared while the deck is held open cannot appear after release.
+  const s = newCapacityScope()
+  s.admit(s.fakeNotification(1, 'Update needs your password', 2))
+  s.pointerHolding = true
+  const heldAlert = s.fakeNotification(2, 'Update needs your password', 2)
+  heldAlert.body = 'Second copy while deck is open'
+  s.handleNotification(heldAlert)
+  s.pointerHolding = false
+  const queuedAlert = s.fakeNotification(3, 'Update needs your password', 2)
+  queuedAlert.body = 'Queued in Qt.callLater'
+  s.handleNotification(queuedAlert)
+  const unrelated = s.fakeNotification(4, 'Keep me')
+  s.handleNotification(unrelated)
+
+  assert.equal(s.dismissBySummary('Update needs your password'), true)
+  s.finishLeaving()
+  s.releaseHeld()
+  s.drainCallLater()
+  eq([s.toasts.count, s.liveCount(), s.held.length], [1, 1, 0])
+  assert.equal(s.toasts.get(0).summary, 'Keep me')
+  assert.equal(s.dismissBySummary('Update needs your password'), false)
 }
 
 console.log('notification logic: passed')

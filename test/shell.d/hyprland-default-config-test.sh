@@ -7,7 +7,12 @@ require_command lua
 for newer_options in false true; do
   OMARCHY_NEWER_OPTIONS="$newer_options" lua - <<'LUA' || fail "look and feel loads before and after a Hyprland upgrade"
 local supported = os.getenv("OMARCHY_NEWER_OPTIONS") == "true"
-local newer = { ["misc.bell_sound"] = "default", ["misc.startup_hold_layer"] = "", ["cursor.hide_at_startup"] = false }
+local newer = {
+  ["misc.bell_sound"] = "default",
+  ["misc.startup_hold_layer"] = "",
+  ["misc.disable_watchdog_warning"] = false,
+  ["cursor.hide_at_startup"] = false,
+}
 local set = {}
 hl = {
   get_config = function(key)
@@ -30,10 +35,11 @@ hl = {
 dofile(os.getenv("ROOT") .. "/default/hypr/looknfeel.lua")
 assert(set["misc.bell_sound"] == (supported and "none" or nil))
 assert(set["misc.startup_hold_layer"] == (supported and "overlay:omarchy-background" or nil))
+assert(set["misc.disable_watchdog_warning"] == (supported or nil))
 assert(set["cursor.hide_at_startup"] == (supported or nil))
 LUA
 done
-pass "look and feel mutes bells, holds the splash's frame and hides the startup cursor only when the running compositor supports them"
+pass "look and feel applies optional startup settings only when the running compositor supports them"
 
 run_application_bindings() {
   local home="$1"

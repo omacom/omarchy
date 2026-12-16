@@ -159,6 +159,13 @@ output=$("$CLI" hw asus)
 assert_output_contains "partial hardware prefix renders matching commands" "$output" "omarchy hw asus rog"
 assert_output_contains "partial hardware prefix includes nested match" "$output" "omarchy hw asus zenbook ux5406aa"
 
+output=$("$CLI" theme bg --help)
+assert_output_contains "prefix --help renders matching commands" "$output" "omarchy theme bg next"
+assert_output_contains "prefix --help includes bg set" "$output" "omarchy theme bg set"
+
+output=$("$CLI" theme bg -h)
+assert_output_contains "prefix -h renders matching commands" "$output" "omarchy theme bg next"
+
 # omarchy-agent takes only flags, so a word after it names the account
 # commands rather than reaching the agent launcher.
 output=$("$CLI" agent account)
@@ -236,6 +243,15 @@ if [[ $output == *"omarchy update perform"* ]]; then
   fail "hidden update perform compatibility wrapper is not shown"
 fi
 pass "hidden update perform compatibility wrapper is not shown"
+
+make_tmpdir LEGACY_SPLASH_HOME
+legacy_hook_dir="$LEGACY_SPLASH_HOME/.config/omarchy/hooks/theme-set.d"
+mkdir -p "$legacy_hook_dir"
+printf '%s\n' 'set -e' 'omarchy plymouth set "#1e1411" "#bdb09d" "missing logo.png"' \
+  'echo "Legacy hook continued"' >"$legacy_hook_dir/legacy-splash"
+output=$(HOME="$LEGACY_SPLASH_HOME" omarchy-hook theme-set test 2>&1)
+assert_output_contains "legacy splash command lets the hook continue" "$output" "Legacy hook continued"
+assert_output_contains "legacy splash command gives migration guidance" "$output" "colors.toml"
 
 # These three are install-time plumbing the ISO and install leaves call, so
 # they stay out of the listing a user browses -- while still routing, because
@@ -791,15 +807,11 @@ pass "vscode generated theme clears obsolete extension marker"
 jq -e '.[] | select(.identifier.id == "local.omarchy-theme" and .relativeLocation == "omarchy-theme")' "$PI_TMPDIR/.vscode/extensions/extensions.json" >/dev/null || fail "vscode generated theme registers local extension"
 pass "vscode generated theme registers local extension"
 
-for binary in \
-  omarchy-update \
-  omarchy-theme-set \
-  omarchy-capture-screenshot \
-  omarchy-system \
-  omarchy-pkg-add; do
-  [[ -x $ROOT/bin/$binary ]] || fail "binary is executable: $binary"
-  pass "binary is executable: $binary"
+# The router skips a command that isn't executable, so a missing bit makes it unknown
+for binary in "$ROOT"/bin/omarchy*; do
+  [[ -x $binary ]] || fail "binary is executable: ${binary##*/}"
 done
+pass "every binary is executable"
 
 ROOT="$ROOT" python3 - <<'PY' || exit 1
 import os, re, sys
