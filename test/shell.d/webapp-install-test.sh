@@ -138,3 +138,26 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
   fail "interactive webapp install refuses before fetching the URL" "$(cat "$tmpdir/curl-log")"
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
+
+# A reinstall keeps only the icon it installs, and removal takes every
+# extension, so an earlier .svg never shadows a later icon.
+icons_dir="$home/.local/share/icons/hicolor/256x256/apps"
+printf '<svg xmlns="http://www.w3.org/2000/svg"/>\n' >"$tmpdir/icon.svg"
+printf 'png\n' >"$tmpdir/icon.png"
+install_webapp "Icon App" "https://example.com" "$tmpdir/icon.svg" >/dev/null 2>&1 ||
+  fail "webapp install copies a local SVG icon"
+install_webapp "Icon App" "https://example.com" "$tmpdir/icon.png" >/dev/null 2>&1 ||
+  fail "webapp reinstall copies a local PNG icon"
+[[ -f $icons_dir/icon-app.png && ! -e $icons_dir/icon-app.svg ]] ||
+  fail "webapp reinstall keeps the new icon and drops the stale one" "$(ls "$icons_dir")"
+install_webapp "Icon App" "https://example.com" "basecamp" >/dev/null 2>&1 ||
+  fail "webapp reinstall accepts a bundled icon"
+! compgen -G "$icons_dir/icon-app.*" >/dev/null ||
+  fail "webapp reinstall with a bundled icon drops the user icon" "$(ls "$icons_dir")"
+install_webapp "Icon App" "https://example.com" "$tmpdir/icon.svg" >/dev/null 2>&1 ||
+  fail "webapp reinstall copies a local SVG icon again"
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false "$ROOT/bin/omarchy-webapp-remove" "Icon App" >/dev/null 2>&1 ||
+  fail "webapp remove succeeds"
+! compgen -G "$icons_dir/icon-app.*" >/dev/null ||
+  fail "webapp remove deletes the icon whatever its extension" "$(ls "$icons_dir")"
+pass "webapp reinstall and remove leave no stale user icon"
