@@ -3,8 +3,9 @@ pointer, keyboard focus and clipboard that are not the person's, so every app ta
 person works on, and the person sees it all with SUPER+U and can work in it too.
 
 It runs on a D-Bus session of its own, so its dialogs open in it and not on the person's screen. It keeps the
-agent's input apart from the person's, not its programs: they run as the person, as before. Where it cannot
-start, such as a machine without GPU buffers to share, the agent works on the hidden workspace itself."""
+agent's input apart from the person's, not its programs: they run as the person, as before, and read the person's
+settings, but save their own in a database of the desktop's. Where it cannot start, such as a machine without GPU
+buffers to share, the agent works on the hidden workspace itself."""
 
 import contextlib
 import fcntl
@@ -20,6 +21,7 @@ from . import hypr
 from .errors import ComputerError
 
 CONFIG = Path(__file__).with_name("desktop.lua")
+SETTINGS = Path(__file__).with_name("desktop.dconf")
 ENV = ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")
 
 
@@ -135,12 +137,13 @@ def _option(name: str) -> str:
 
 
 def _command() -> list:
-  """The desktop's command line, with the person's keyboard layout and where to find this package and the
-  person's session bus."""
+  """The desktop's command line, with the person's keyboard layout, the profile for its apps' settings, and where
+  to find this package and the person's session bus."""
   settings = {
     "OMARCHY_AGENT_HOST": os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", ""),
     "OMARCHY_AGENT_HOST_BUS": os.environ.get("DBUS_SESSION_BUS_ADDRESS", ""),
     "OMARCHY_AGENT_COMPUTER": str(Path(__file__).resolve().parent.parent),
+    "DCONF_PROFILE": str(SETTINGS),
   }
   for name in ("kb_layout", "kb_variant", "kb_model", "kb_options"):
     settings[f"OMARCHY_AGENT_{name.upper()}"] = _option(f"input:{name}")
