@@ -161,3 +161,22 @@ HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false "$ROOT/bin/omarc
 ! compgen -G "$icons_dir/icon-app.*" >/dev/null ||
   fail "webapp remove deletes the icon whatever its extension" "$(ls "$icons_dir")"
 pass "webapp reinstall and remove leave no stale user icon"
+
+# A reinstall that picks the app's own icon by name keeps that icon, and only
+# one extension after the name counts as the app's, so icon-app.bar.png stays.
+install_webapp "Icon App" "https://example.com" "$tmpdir/icon.svg" >/dev/null 2>&1 ||
+  fail "webapp install copies a local SVG icon for the name test"
+printf 'png\n' >"$icons_dir/icon-app.bar.png"
+install_webapp "Icon App" "https://example.com" "icon-app" >/dev/null 2>&1 ||
+  fail "webapp reinstall accepts the existing icon by name"
+[[ -f $icons_dir/icon-app.svg ]] ||
+  fail "webapp reinstall by icon name keeps the existing user icon" "$(ls "$icons_dir")"
+install_webapp "Icon App" "https://example.com" "$tmpdir/icon.png" >/dev/null 2>&1 ||
+  fail "webapp reinstall copies a local PNG icon over the SVG"
+[[ -f $icons_dir/icon-app.png && ! -e $icons_dir/icon-app.svg && -f $icons_dir/icon-app.bar.png ]] ||
+  fail "webapp reinstall drops only single-extension icons of the app" "$(ls "$icons_dir")"
+HOME="$home" PATH="$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false "$ROOT/bin/omarchy-webapp-remove" "Icon App" >/dev/null 2>&1 ||
+  fail "webapp remove succeeds for the name test"
+[[ ! -e $icons_dir/icon-app.png && -f $icons_dir/icon-app.bar.png ]] ||
+  fail "webapp remove leaves a dotted icon name alone" "$(ls "$icons_dir")"
+pass "webapp reinstall by icon name keeps it, and dotted icon names are never cleaned up"

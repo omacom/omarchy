@@ -140,10 +140,15 @@ StartupNotify=true
 EOF
 
 # A reinstall can change the icon's extension or switch to a bundled icon, so
-# drop every icon an earlier install left under this app's name.
-for icon in "$ICON_DIR/$(safe_icon_name "$APP_NAME")".*; do
-  [[ $icon == "$ICON_FILE" ]] || rm -f -- "$icon"
-done
+# drop every icon an earlier install left under this app's name, unless the
+# icon was picked by that name and is one of them. Only one extension follows
+# the name, so another app's foo.bar.png is never taken for foo's.
+icon_name=$(safe_icon_name "$APP_NAME")
+if [[ -n $ICON_FILE || $ICON_VALUE != "$icon_name" ]]; then
+  for icon in "$ICON_DIR/$icon_name".*; do
+    [[ $icon == "$ICON_FILE" || ${icon#"$ICON_DIR/$icon_name."} == *.* ]] || rm -f -- "$icon"
+  done
+fi
 
 chmod +x "$DESKTOP_FILE"
 

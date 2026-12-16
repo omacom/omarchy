@@ -27,7 +27,11 @@ for file in "${tui_desktop_files[@]}"; do
   icon_name=$(printf '%s\n' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
   echo "Removing TUI: $app_name"
   rm -f "$file"
-  [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name".*
+  if [[ -n $icon_name ]]; then
+    for icon in "$ICON_DIR/$icon_name".*; do
+      [[ ${icon#"$ICON_DIR/$icon_name."} == *.* ]] || rm -f -- "$icon"
+    done
+  fi
   rm -f "$ICON_DIR/$app_name.png" "$OLD_ICON_DIR/$app_name.png"
 done
 
