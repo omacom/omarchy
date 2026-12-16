@@ -424,15 +424,19 @@ elif [[ -z $rows ]]; then
   exit 3
 fi
 
-if ! open_result=$(omarchy-shell image-selector open \
+open_method=open
+if [[ $theme_delete == true ]]; then
+  open_method=openForThemeDeletion
+fi
+
+if ! open_result=$(omarchy-shell image-selector "$open_method" \
      "" \
      "$rows_b64" \
      "$selected_list_image" \
      "$selection_file" \
      "$done_file" \
      "$show_labels" \
-     "$filterable" \
-     "$theme_delete"); then
+     "$filterable"); then
   echo "Image selector failed to accept request" >&2
   exit 1
 fi
