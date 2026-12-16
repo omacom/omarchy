@@ -242,6 +242,14 @@ def _act(verb: str, a, guard=None):
     from . import capture
     return capture.screenshot(a.window, a.monitor, a.region, a.scale, a.out, a.jpeg, a.crop)
   if verb == "sequence":
+    from . import keyboard
+    for index, (name, step) in enumerate(a.steps, 1):
+      if name == "key":
+        try:
+          keyboard.resolve_keys(step.combos)
+        except ComputerError as error:
+          error.args = (f"Step {index}: {error}",)
+          raise
     window = hypr.find(a.window)
     hypr.may_act(window)
     address = window["address"]

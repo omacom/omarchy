@@ -857,6 +857,14 @@ with patch.object(hypr, "find", return_value=original_window), \
      patch.object(hypr, "clients", return_value=[{"address": "0xthem", "pid": 77, "stableId": 12}]), \
      patch.object(hypr, "active_address", side_effect=lambda: focused_address[0]), \
      patch.object(keyboard, "send", side_effect=switch_window):
+  invalid = cli._sequence('[["press","Ready"],["key","NotARealKey"]]')
+  with patch.object(hypr, "may_act") as may_act:
+    try:
+      cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=invalid))
+      raise AssertionError("unknown keys must be rejected before acting")
+    except Usage as error:
+      assert str(error).startswith("Step 2:") and "NotARealKey" in str(error), error
+    may_act.assert_not_called()
   steps = cli._sequence('[["key","ctrl+n","a"]]')
   try:
     cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
