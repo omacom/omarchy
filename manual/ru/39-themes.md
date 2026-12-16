@@ -1,0 +1,106 @@
+# Темы
+
+Тема задаёт цвета и фон всей системы сразу. В Omarchy есть двадцать три красивые темы. Выбирать между ними можно через _Appearance > Theme_ в меню Omarchy (`Super + Space`) или сразу перейти к выбору темы с помощью `Super + Ctrl + T`.
+
+Каждая тема оформляет рабочий стол, терминал, Neovim, Activity Monitor (btop), ваш браузер (Chrome, Chromium, Edge или Brave) и всю оболочку Omarchy: верхнюю панель, меню, уведомления, всплывающие окна громкости и яркости и экран блокировки. Для Obsidian тему Omarchy нужно вручную выбрать через _Appearance > Themes_ внутри приложения.
+
+У тем есть набор фоновых изображений, между которыми можно переключаться с помощью `Super + Ctrl + W`. См. [фоны](40-backgrounds.md) о том, как добавить свои.
+
+Ещё больше тем можно найти на [странице дополнительных тем](https://omarchy.org/themes/) или даже [создать свою тему](43-making-your-own-theme.md).
+
+### Значки приложений
+
+Значки в средстве запуска приложений и в доке нарисованы в цветах вашей темы, поэтому меняются вместе с ней. Они берутся из набора значков, который выбирается отдельно от темы в разделе _Appearance > Icons_ по предпросмотрам каждого набора, так же, как выбирается тема:
+
+- _Papercraft_ — по умолчанию: всё, что установлено, нарисовано в одном стиле. Приложения, узнаваемые по своему логотипу, такие как Chrome, HEY или YouTube, сохраняют его форму и приобретают цвета темы.
+- _Arcade_ рисует те же приложения как 8-битный пиксель-арт, как на старой игровой консоли.
+- _Original_ показывает каждое приложение со значком, который дал ему его создатель.
+
+#### Установка и создание наборов значков
+
+Набор значков, созданный кем-то другим, можно установить через _Install > Style > Icons_ (или `omarchy icons install <git url>`), а удалить его — через _Remove > Icons_. _Update > Extra Icons_ загружает последнюю версию установленных у вас наборов.
+
+Чтобы создать свой набор, поместите свои значки в `~/.config/omarchy/icons/<name>/`, по одному файлу на приложение, названному в соответствии со строкой `Icon=` в файле `.desktop` этого приложения (его записи в средстве запуска):
+
+- Файл с расширением `.svg` показывается как есть.
+- Файл с расширением `.svg.tpl` рисуется в цветах темы: напишите `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` или `{{ icon_orange }}` там, где должен быть цвет.
+- Добавьте `preview.png`, чтобы показать ваш набор в окне выбора. Без него Omarchy нарисует предпросмотр из ваших значков.
+
+Набор по умолчанию в `/usr/share/omarchy/icons/papercraft/` — хорошее место, с которого можно начать. Чтобы изменить один значок набора по умолчанию, поместите свою версию в `~/.config/omarchy/icons/papercraft/`.
+
+### Загрузка и вход
+
+Экран, который запрашивает пароль от диска при запуске компьютера, и экран входа тоже следуют теме. При каждой смене темы они перенимают её фон, цвета текста, акцентный и красный, поэтому отдельного оформления для разблокировки выбирать не нужно. На компьютерах Mac с Apple Silicon экран пароля от диска сохраняет внешний вид Omarchy по умолчанию при любой теме.
+
+![Экран пароля от диска в трёх темах, в каждой логотип Omarchy и поле пароля в цветах этой темы](images/themes-login.webp)
+
+### Темы
+
+ ![tokyo-night](../themes/tokyo-night/preview.png)
+_Tokyo Night_
+
+ ![catppuccin](../themes/catppuccin/preview.png)
+_Catppuccin_
+
+ ![lumon](../themes/lumon/preview.png)
+_Lumon_
+
+ ![ethereal](../themes/ethereal/preview.png)
+_Ethereal_
+
+ ![everforest](../themes/everforest/preview.png)
+_Everforest_
+
+ ![gruvbox](../themes/gruvbox/preview.png)
+_Gruvbox_
+
+ ![miasma](../themes/miasma/preview.png)
+_Miasma_
+
+ ![hackerman](../themes/hackerman/preview.png)
+_Hackerman_
+
+ ![jade-horse](../themes/jade-horse/preview.png)
+_Jade Horse_
+
+ ![kanagawa](../themes/kanagawa/preview.png)
+_Kanagawa_
+
+ ![nord](../themes/nord/preview.png)
+_Nord_
+
+ ![matte-black](../themes/matte-black/preview.png)
+_Matte Black_
+
+ ![vantablack](../themes/vantablack/preview.png)
+_Vantablack_
+
+ ![ristretto](../themes/ristretto/preview.png)
+_Ristretto_
+
+ ![retro-82](../themes/retro-82/preview.png)
+_Retro 82_
+
+ ![flexoki-light](../themes/flexoki-light/preview.png)
+_Flexoki Light_
+
+ ![rose-pine](../themes/rose-pine/preview.png)
+_Rose Pine_
+
+ ![catppuccin-latte](../themes/catppuccin-latte/preview.png)
+_Catppuccin Latte_
+
+ ![white](../themes/white/preview.png)
+_White_
+
+ ![last-horizon](../themes/last-horizon/preview.png)
+_Last Horizon_
+
+ ![lupine](../themes/lupine/preview.png)
+_Lupine_
+
+ ![solitude](../themes/solitude/preview.png)
+_Solitude_
+
+ ![starship](../themes/starship/preview.png)
+_Starship_
