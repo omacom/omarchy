@@ -66,11 +66,18 @@ BarWidget {
   Process {
     id: listProcess
     running: false
-    command: ["lsblk", "--json", "-o", "NAME,TYPE,RM,SIZE,TRAN,VENDOR,MODEL,SERIAL,MOUNTPOINTS"]
+    command: ["lsblk", "--json", "-o", "NAME,PATH,TYPE,RM,SIZE,TRAN,VENDOR,MODEL,SERIAL,MOUNTPOINTS"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyListing(text)
     }
+  }
+
+  function appendDriveTree(node, devices) {
+    var path = String(node.path || (node.name ? "/dev/" + node.name : ""))
+    if (path !== "") devices.push({ path: path, mounted: (node.mountpoints || []).some(function(point) { return Boolean(point) }) })
+    var children = node.children || []
+    for (var i = 0; i < children.length; i++) appendDriveTree(children[i], devices)
   }
 
   function applyListing(output) {
@@ -82,25 +89,16 @@ BarWidget {
         var d = disks[i]
         if (d.type !== "disk") continue
         if (!d.rm && d.tran !== "usb") continue
-        var mounts = 0
-        var parts = d.children || []
-        var ownMounts = d.mountpoints || []
-        for (var jm = 0; jm < ownMounts.length; jm++) if (ownMounts[jm]) mounts++
-        for (var j = 0; j < parts.length; j++) {
-          var mps = parts[j].mountpoints || []
-          for (var k = 0; k < mps.length; k++) if (mps[k]) mounts++
-        }
-        var partPaths = []
-        for (var j = 0; j < parts.length; j++) {
-          if (parts[j].name) partPaths.push("/dev/" + parts[j].name)
-        }
+        var devices = []
+        appendDriveTree(d, devices)
+        var mounts = devices.filter(function(entry) { return entry.mounted }).length
         found.push({
-          device: "/dev/" + d.name,
+          device: d.path || ("/dev/" + d.name),
+          devices: devices,
           size: d.size || "?",
           model: String(d.model || d.vendor || Commons.I18n.t("usb.unknownDrive")).trim(),
           serial: String(d.serial || ""),
-          mounts: mounts,
-          parts: partPaths
+          mounts: mounts
         })
       }
     } catch (e) {
@@ -129,23 +127,25 @@ BarWidget {
     id: ejectProcess
     running: false
     stdout: StdioCollector { waitForEnd: true }
-    stderr: StdioCollector { waitForEnd: true; onStreamFinished: root.finishEject(text) }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: function(exitCode) { root.finishEject(exitCode) }
   }
 
   function ejectDrive(drive) {
     // A whole-disk filesystem has no partitions, so unmount the disk itself
     // first; otherwise power-off refuses the mounted drive.
     if (StateDir.UsbWriteState.busy) return
-    var targets = [drive.device].concat(drive.parts || [])
+    var targets = (drive.devices || []).map(function(entry) { return entry.path }).reverse()
     var args = ["sh", "-c",
-      "for p in \"$@\"; do udisksctl unmount -b \"$p\" 2>/dev/null; done; " +
+      "for p in \"$@\"; do udisksctl unmount -b \"$p\" 2>/dev/null || true; done; " +
+      "for p in \"$@\"; do udisksctl lock -b \"$p\" 2>/dev/null || true; done; " +
       "udisksctl power-off -b \"$0\"", drive.device].concat(targets)
     ejectProcess.command = args
     ejectProcess.running = true
   }
 
-  function finishEject(stderrText) {
-    var ok = ejectProcess.exitCode === 0
+  function finishEject(exitCode) {
+    var ok = exitCode === 0
     root.statusText = ok ? Commons.I18n.t("usb.ejected") : Commons.I18n.t("usb.ejectFailed")
     if (ok) root.bar.run("omarchy-notification-send '" + Commons.I18n.t("usb.title") + "' '" + Commons.I18n.t("usb.ejected") + "'")
     refresh()
@@ -153,14 +153,9 @@ BarWidget {
 
   // Image write: pkexec runs the helper as root; the shell's polkit agent
   // asks for authorization.
-  Process {
-    id: writeProcess
-    running: false
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.finishWrite(text)
-    }
-    stderr: StdioCollector { waitForEnd: true }
+  Connections {
+    target: StateDir.UsbWriteState
+    function onWriteFinished(ok, output) { root.finishWrite(ok, output) }
   }
 
   function armWrite(drive) {
@@ -185,26 +180,18 @@ BarWidget {
     }
     root.writeTarget = device
     root.writingTo = device
-    StateDir.UsbWriteState.busy = true
-    StateDir.UsbWriteState.device = device
     root.statusText = Commons.I18n.t("usb.writing")
     root.bar.run("omarchy-notification-send '" + Commons.I18n.t("usb.title") + "' '" + Commons.I18n.t("usb.writing") + "'")
-    writeProcess.command = root.writeTargetSerial !== "" ? ["pkexec", root.helperPath, imagePath, device, root.writeTargetSerial] : ["pkexec", root.helperPath, imagePath, device]
-    writeProcess.running = true
+    if (!StateDir.UsbWriteState.start(root.helperPath, imagePath, device, root.writeTargetSerial)) {
+      root.writingTo = ""
+      root.statusText = Commons.I18n.t("usb.writeFailed")
+    }
   }
 
-  function finishWrite(stdoutText) {
-    var ok = String(stdoutText || "").indexOf("OK") === 0
+  function finishWrite(ok, output) {
     root.writingTo = ""
-    StateDir.UsbWriteState.busy = false
-    StateDir.UsbWriteState.device = ""
-    if (ok) {
-      root.statusText = Commons.I18n.t("usb.writeDone")
-      root.bar.run("omarchy-notification-send '" + Commons.I18n.t("usb.title") + "' '" + Commons.I18n.t("usb.writeDone") + "'")
-    } else {
-      root.statusText = Commons.I18n.t("usb.writeFailed")
-      root.bar.run("omarchy-notification-send '" + Commons.I18n.t("usb.title") + "' '" + Commons.I18n.t("usb.writeFailed") + "'")
-    }
+    if (ok) root.statusText = Commons.I18n.t("usb.writeDone")
+    else root.statusText = Commons.I18n.t("usb.writeFailed")
     refresh()
   }
 
@@ -235,10 +222,17 @@ BarWidget {
     contentWidth: popup.fittedContentWidth(Style.space(340))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
-    Column {
-      id: column
-      width: parent.width
-      spacing: Style.space(8)
+    Flickable {
+      anchors.fill: parent
+      contentWidth: width
+      contentHeight: column.implicitHeight
+      clip: true
+      boundsBehavior: Flickable.StopAtBounds
+
+      Column {
+        id: column
+        width: parent.width
+        spacing: Style.space(8)
 
       Text {
         textFormat: Text.PlainText
@@ -373,6 +367,7 @@ BarWidget {
           }
         }
       }
+    }
     }
   }
 }

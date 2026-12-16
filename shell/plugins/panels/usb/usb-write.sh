@@ -119,33 +119,21 @@ sync
 # just filled: drop the caches first, then read exactly the image's length.
 size=$image_size
 echo 3 > /proc/sys/vm/drop_caches
-# Read the media back, not the page cache the write just filled: drop_caches
-# above evicts it, and the read below asks the kernel for direct I/O where
-# the device supports it so faulty media cannot hide behind cached bytes.
+# A normal buffered read is intentional here. O_DIRECT rejects Python's
+# unaligned byte buffers with EINVAL; drop_caches above ensures this read
+# reaches the device without relying on alignment-specific APIs.
 readback=$(python3 - "$device" "$size" <<'PYEOF'
-import os, sys
+import hashlib, sys
 dev, size = sys.argv[1], int(sys.argv[2])
-flags = os.O_RDONLY
-try:
-    flags |= os.O_DIRECT
-except AttributeError:
-    pass
-try:
-    fd = os.open(dev, flags)
-except OSError:
-    fd = os.open(dev, os.O_RDONLY)
-import hashlib
 h = hashlib.sha256()
 remaining = size
-try:
+with open(dev, "rb", buffering=0) as media:
     while remaining > 0:
-        chunk = os.read(fd, min(4 * 1024 * 1024, remaining))
+        chunk = media.read(min(4 * 1024 * 1024, remaining))
         if not chunk:
             break
         h.update(chunk)
         remaining -= len(chunk)
-finally:
-    os.close(fd)
 print(h.hexdigest())
 PYEOF
 )
