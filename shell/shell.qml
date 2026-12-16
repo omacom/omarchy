@@ -213,6 +213,9 @@ ShellRoot {
       "defaultsPath=" + shell.defaultsPath,
       "userConfigPath=" + shell.userConfigPath)
     shell.loadDefaults(defaultsFile.text())
+    // Start the record of real outputs now, so an overlay first opened during a
+    // monitor unplug still knows this session had one.
+    Commons.Screens.update()
     pluginRegistry.firstPartyDir = shell.firstPartyPluginsDir
     pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
     pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
