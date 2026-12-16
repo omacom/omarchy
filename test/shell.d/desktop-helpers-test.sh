@@ -147,6 +147,18 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+# omarchy-transcode overwrites an existing video output instead of prompting.
+printf '#!/bin/bash\necho video/mp4\n' >"$tmp/bin/file"
+printf '#!/bin/bash\n[[ $1 == -y ]] || exit 1\nprintf out >"${@: -1}"\n' >"$tmp/bin/ffmpeg"
+chmod +x "$tmp/bin/ffmpeg"
+printf 'in' >"$tmp/pics/clip.mov"
+for args in "mp4 4k" "mp4 1080p" "gif 720p"; do
+  # shellcheck disable=SC2086
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-transcode" "$tmp/pics/clip.mov" $args >/dev/null ||
+    fail "omarchy-transcode tells ffmpeg to overwrite the $args output"
+done
+pass "omarchy-transcode overwrites existing video output"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
