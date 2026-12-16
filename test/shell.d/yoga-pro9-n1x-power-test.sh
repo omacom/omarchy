@@ -31,7 +31,15 @@ run_apply
 [[ ! -s $ucsi/USBC000:00/command ]] || fail "on battery nothing must be written"
 pass "does nothing on battery"
 
-rm -rf "$ucsi/USBC000:00"
+mkdir -p "$ucsi/USBC000:01" "$psy/ucsi-source-psy-USBC000:012"
+: >"$ucsi/USBC000:01/command"
+echo 1 >"$psy/ucsi-source-psy-USBC000:012/online"
+run_apply
+[[ ! -s $ucsi/USBC000:00/command && $(<"$ucsi/USBC000:01/command") == "0x820003" ]] ||
+  fail "charger on the second controller must reset its connector 2"
+pass "resets the connector on the controller that owns the charger"
+
+rm -rf "$ucsi/USBC000:00" "$ucsi/USBC000:01"
 OMARCHY_YOGA_PRO9_N1X_UCSI_DIR="$ucsi" OMARCHY_YOGA_PRO9_N1X_POWER_SUPPLY_DIR="$psy" \
   OMARCHY_YOGA_PRO9_N1X_WAIT_SECONDS=0 "$ROOT/bin/omarchy-apply-yoga-pro9-n1x-power" 2>/dev/null ||
   fail "a missing UCSI interface must not fail the boot service"

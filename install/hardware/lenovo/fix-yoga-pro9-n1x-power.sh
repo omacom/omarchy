@@ -18,6 +18,12 @@ systemd_dir=${OMARCHY_YOGA_PRO9_N1X_SYSTEMD_DIR:-/etc/systemd/system}
 
 if omarchy-hw-aarch64-n1x && omarchy-hw-match "Yoga Pro 9 15N1X11"; then
   install -Dm644 "$OMARCHY_PATH/default/systemd/system/omarchy-yoga-pro9-n1x-power.service" \
-    "$systemd_dir/omarchy-yoga-pro9-n1x-power.service"
-  systemctl enable omarchy-yoga-pro9-n1x-power.service
+    "$systemd_dir/omarchy-yoga-pro9-n1x-power.service" || return
+  systemctl enable omarchy-yoga-pro9-n1x-power.service || return
+
+  # Deferred setup runs after the first boot's start jobs were queued.
+  # If starting fails, the enabled unit still runs on the next boot.
+  if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
+    systemctl start --no-block omarchy-yoga-pro9-n1x-power.service || true
+  fi
 fi

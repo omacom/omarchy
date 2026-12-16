@@ -22,31 +22,34 @@ ucsi_root=${OMARCHY_YOGA_PRO9_N1X_UCSI_DIR:-/sys/kernel/debug/usb/ucsi}
 power_supply_dir=${OMARCHY_YOGA_PRO9_N1X_POWER_SUPPLY_DIR:-/sys/class/power_supply}
 wait_seconds=${OMARCHY_YOGA_PRO9_N1X_WAIT_SECONDS:-30}
 
-# The UCSI debugfs directory appears once ucsi_acpi has probed.
-ucsi=""
+shopt -s nullglob
+
+# Power supplies can register after the controller's debugfs command file.
 for (( i = 0; i <= wait_seconds; i++ )); do
-  for dir in "$ucsi_root"/*/; do
-    if [[ -e $dir/command ]]; then
-      ucsi=$dir
-      break 2
-    fi
+  found=0
+  failed=0
+  for command in "$ucsi_root"/*/command; do
+    controller=${command%/command}
+    prefix=ucsi-source-psy-${controller##*/}
+
+    # The kernel appends the connector number to the controller's device name.
+    for psy in "$power_supply_dir"/"$prefix"*; do
+      connector=${psy##*/"$prefix"}
+      [[ $connector =~ ^[1-9][0-9]*$ && -r $psy/online ]] || continue
+      found=1
+      [[ $(<"$psy/online") == "1" ]] || continue
+
+      # CONNECTOR_RESET (0x03), connector number in bits 16-22, reset type in bit 23.
+      if printf '0x%x\n' $((0x03 | connector << 16 | 1 << 23)) >"$command"; then
+        echo "Requested a USB-C reset on ${controller##*/} connector $connector"
+      else
+        failed=1
+      fi
+    done
   done
+
+  (( found )) && exit "$failed"
   (( i < wait_seconds )) && sleep 1
 done
 
-if [[ -z $ucsi ]]; then
-  echo "No UCSI debugfs interface; leaving the power budget as it is" >&2
-  exit 0
-fi
-
-shopt -s nullglob
-for psy in "$power_supply_dir"/ucsi-source-psy-*; do
-  [[ $(<"$psy/online") == "1" ]] || continue
-
-  # ucsi-source-psy-USBC000:001 is connector 1
-  connector=$((10#${psy##*:}))
-
-  # CONNECTOR_RESET (0x03), connector number in bits 16-22, hard reset (bit 23)
-  printf '0x%x\n' $((0x03 | connector << 16 | 1 << 23)) >"$ucsi/command"
-  echo "Renegotiated the USB-C contract on connector $connector"
-done
+echo "No UCSI controller with registered power supplies; leaving the power budget as it is" >&2
