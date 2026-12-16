@@ -85,14 +85,24 @@ def move(x: float, y: float, allowed=None) -> dict:
   return {"moved": {"x": x, "y": y}}
 
 
-def _position(x: float | None = None, y: float | None = None) -> dict | None:
+def _clamped(x: float, y: float) -> tuple:
+  boxes = [hypr.monitor_box(monitor) for monitor in hypr.monitors()]
+  points = [(min(max(x, b["x"]), b["x"] + b["width"] - 1),
+             min(max(y, b["y"]), b["y"] + b["height"] - 1)) for b in boxes]
+  return min(points, key=lambda point: (point[0] - x)**2 + (point[1] - y)**2, default=(x, y))
+
+
+def _position(x: float | None = None, y: float | None = None, clamp: bool = False) -> dict | None:
   if hypr.DESKTOP:
     return None
   current = hypr.cursor()
   if current["x"] is None or current["y"] is None:
     raise ComputerError("Could not check the pointer before acting")
-  if x is not None and y is not None and (abs(current["x"] - x) > 1 or abs(current["y"] - y) > 1):
-    raise ComputerError("The pointer left the target. The action stopped")
+  if x is not None and y is not None:
+    if clamp and (abs(current["x"] - x) > 1 or abs(current["y"] - y) > 1):
+      x, y = _clamped(x, y)
+    if abs(current["x"] - x) > 1 or abs(current["y"] - y) > 1:
+      raise ComputerError("The pointer left the target. The action stopped")
   return current
 
 
@@ -189,7 +199,7 @@ def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps
         _still(allowed)
         _unchanged(position)
         pointer.move_to(x, y, layout)
-        position = _position()  # the compositor may clamp points between outputs
+        position = _position(x, y, clamp=True)
       time.sleep(0.03)
     finally:
       pointer.button(code, False)

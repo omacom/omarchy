@@ -11,6 +11,19 @@ Scope {
   property string action: ""
   property rect target: Qt.rect(0, 0, 0, 0)
   property real shownAt: 0
+  readonly property string actionCaption: {
+    switch (action) {
+    case "Choosing": return I18n.t("agentAction.choosing") // i18n: ignore
+    case "Clicking": return I18n.t("agentAction.clicking") // i18n: ignore
+    case "Dragging": return I18n.t("agentAction.dragging") // i18n: ignore
+    case "Filling": return I18n.t("agentAction.filling") // i18n: ignore
+    case "Focusing": return I18n.t("agentAction.focusing") // i18n: ignore
+    case "Moving pointer": return I18n.t("agentAction.moving") // i18n: ignore
+    case "Pressing": return I18n.t("agentAction.pressing") // i18n: ignore
+    case "Scrolling": return I18n.t("agentAction.scrolling") // i18n: ignore
+    default: return ""
+    }
+  }
 
   ShellIpc {
     target: "agent-action"
@@ -77,7 +90,7 @@ Scope {
         Text {
           id: caption
           anchors.centerIn: parent
-          text: root.action
+          text: root.actionCaption
           textFormat: Text.PlainText
           color: Commons.Color.foreground
           font.pixelSize: 13

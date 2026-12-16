@@ -1061,6 +1061,17 @@ try:
   raise AssertionError("a drag must yield if someone moves the shared pointer")
 except ComputerError as e:
   assert "The pointer moved" in str(e) and fake.sent == [("move", 150, 150), ("button", True), ("button", False)], fake.sent
+fake.sent.clear()
+positions = iter([{"x": 150, "y": 150}] * 3 + [{"x": 200, "y": 175}] * 3)
+hypr.cursor = lambda: next(positions)
+with patch.object(hypr, "monitors", return_value=[{"x": 0, "y": 0, "width": 1280, "height": 800}]):
+  try:
+    pointer.drag(150, 150, 450, 150, steps=4)
+    raise AssertionError("a takeover just after a drag step must stop the drag")
+  except ComputerError as error:
+    assert "left the target" in str(error) and fake.sent == [
+      ("move", 150, 150), ("button", True), ("move", 225, 150), ("button", False)
+    ], fake.sent
 pointer._session, pointer.time.sleep, hypr.cursor = real_session, real_psleep, real_cursor
 # A hidden window with no accessibility tree needs the screen, and says so.
 canvas["visible"] = False
