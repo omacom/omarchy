@@ -115,7 +115,7 @@ Installing it also adds a web app for the Tailscale admin console.
 
 ## Other VPNs
 
-Tailscale and NordVPN have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.
+Tailscale, NordVPN, and Private Internet Access have installers under _Install > Service_ (see [commercial apps and services](22-commercial-apps-services.md)). For a VPN your employer or provider hands you as a config file, you use NetworkManager directly from the terminal. The network panel doesn't list VPN connections, so turning them on and off happens there too.
 
 **WireGuard** needs nothing installed. With the `.conf` file you were given:
 
