@@ -938,8 +938,7 @@
     "title": "راه‌اندازی مجدد"
   },
   "update.hardware": {
-    "label": "سخت‌افزار",
-    "title": "راه‌اندازی مجدد"
+    "label": "سخت‌افزار"
   },
   "update.firmware": {
     "label": "میان‌افزار"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "مرد"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "مغز صوتی"
+  },
+  "setup.default.voice.install": {
+    "label": "نصب صدا"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "تنظیم RAM",
+    "description": "بازتنظیم zram، بازیابی حافظه و حافظه GPU بر اساس RAM نصب‌شده"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

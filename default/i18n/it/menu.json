@@ -938,8 +938,7 @@
     "title": "Riavvia"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Riavvia"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Uomo"
+  },
+  "setup.default.voice.install": {
+    "label": "Installa voce"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Cervello vocale"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ottimizzazione RAM",
+    "description": "Riadatta zram, reclaim e memoria GPU alla RAM installata"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

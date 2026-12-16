@@ -594,11 +594,17 @@
     "label": "Voice",
     "title": "Default Voice"
   },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
   "setup.default.voice.woman": {
     "label": "Woman"
   },
   "setup.default.voice.man": {
     "label": "Man"
+  },
+  "setup.default.voice.install": {
+    "label": "Install Voice"
   },
   "setup.default.terminal": {
     "label": "Terminal",
@@ -721,6 +727,9 @@
   "setup.security.secure-boot": {
     "label": "Secure Boot"
   },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
   "setup.git": {
     "label": "Git"
   },
@@ -813,6 +822,9 @@
   },
   "install.windows": {
     "label": "Windows"
+  },
+  "install.phone": {
+    "label": "Phone"
   },
   "install.aur": {
     "label": "AUR"
@@ -1186,6 +1198,9 @@
   "remove.windows": {
     "label": "Windows"
   },
+  "remove.phone": {
+    "label": "Phone"
+  },
   "remove.preinstalls": {
     "label": "Preinstalls"
   },
@@ -1488,8 +1503,7 @@
     "title": "Restart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Restart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1561,9 @@
   },
   "update.hardware.trackpad": {
     "label": "Trackpad"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM Tuning",
+    "description": "Retune zram, reclaim, and GPU memory for installed RAM"
   }
 }

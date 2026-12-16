@@ -938,8 +938,7 @@
     "title": "Paleisti iš naujo"
   },
   "update.hardware": {
-    "label": "Aparatinė įranga",
-    "title": "Paleisti iš naujo"
+    "label": "Aparatinė įranga"
   },
   "update.firmware": {
     "label": "Programinė įranga"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Vyras"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Balso smegenys"
+  },
+  "setup.default.voice.install": {
+    "label": "Įdiegti balsą"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM derinimas",
+    "description": "Pertvarkyti zram, atminties atlaisvinimą ir GPU atmintį pagal įdiegtą RAM"
+  },
+  "install.phone": {
+    "label": "Telefonas"
+  },
+  "remove.phone": {
+    "label": "Telefonas"
   }
 }
