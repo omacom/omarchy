@@ -161,24 +161,52 @@
     return false
   }
 
+  const DIALOG = "dialog, [role=dialog], [role=alertdialog]"
+  const commitment = el => {
+    const form = el.form || el.closest("form")
+    const container = el.closest(`${DIALOG}, form, tr, [role=row]`)
+    const fields = new Set([...(form?.elements || []), ...(container ? controls(container) : [el])])
+    const values = []
+    for (const field of fields) {
+      if (secret(field) || field.matches("input[type=hidden], input[type=file]")) continue
+      if (field.matches("input[type=checkbox], input[type=radio]")) {
+        values.push([number(field), field.value, field.checked])
+      } else if (tag(field) === "select") {
+        values.push([number(field), [...field.selectedOptions].map(o => o.value)])
+      } else if (typed(field)) {
+        values.push([number(field), field.value ?? field.getAttribute("aria-valuenow") ?? field.textContent])
+      }
+    }
+    const action = (el.hasAttribute("formaction") ? el.formAction : form?.action) || el.closest("a[href]")?.href || ""
+    return { name: name(el), role: role(el), scope: container ? number(container) : null, action, values,
+             text: cut(clean(container?.innerText), 2000), url: location.href, title: document.title }
+  }
+
   window.__omarchy = {
     commitment(n) {
       const el = element(n)
       if (!el) return null
-      const action = el.formAction || el.form?.action || el.closest("a[href]")?.href || ""
-      const container = el.closest("dialog, [role=dialog], form, tr, [role=row]")
-      return { action, text: cut(clean(container?.innerText), 2000), url: location.href, title: document.title }
+      return commitment(el)
     },
     keyTarget(enter) {
       const focused = active()
-      if (!focused) return null
-      let target = focused.matches(CONTROLS) ? focused : focused.closest(CONTROLS)
+      if (!focused) return { name: "", buttons: [], url: location.href, title: document.title }
+      let target = focused.closest(CONTROLS) || focused
       const form = focused.form || focused.closest("form")
-      if (enter && typed(focused) && form) {
-        const submit = [...form.elements].find(el => ["submit", "image"].includes(el.type) && !el.matches(":disabled"))
+      const dialog = focused.closest(DIALOG)
+      const buttons = []
+      if (enter && typed(focused)) {
+        const submit = [...(form?.elements || [])].find(el => ["submit", "image"].includes(el.type) && !el.matches(":disabled"))
         if (submit) target = submit
+        if (dialog) {
+          for (const el of controls(dialog)) {
+            if (role(el) === "button" && box(el) && !el.matches(":disabled, [aria-disabled=true]")) {
+              buttons.push([number(el), name(el)])
+            }
+          }
+        }
       }
-      return target ? { n: number(target), name: name(target), role: role(target), action: target.form?.action ?? "" } : null
+      return { n: number(target), focused: number(focused), buttons, ...commitment(target) }
     },
     page: () => ({ title: document.title, url: location.href }),
 

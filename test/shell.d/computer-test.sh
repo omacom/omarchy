@@ -715,6 +715,14 @@ real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(
 hypr.find = lambda q, *rest: agent_win
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
+from omarchy_computer import commitment
+with patch.object(commitment, "_confirm", return_value=False) as approve:
+  try:
+    cli.run("key", ["ctrl+s", "--window", "omawrite", "--confirm", "--no-changes"])
+    raise AssertionError("the shortcut must wait for approval")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and sent == [("0xagent", ["ctrl+s"], None)], (error, sent)
+    assert approve.call_args.args[0] == "Press ctrl+s"
 for input_text, message in (("", "Nothing to type"), ("first\tsecond", "Use key for Tab or Return"),
                             ("first\nsecond", "Use key for Tab or Return")):
   try:

@@ -425,6 +425,40 @@ try:
 except ComputerError as error:
   assert error.details.get("confirmation_required"), error.details
 assert question_tab.dialog() is None
+from unittest.mock import patch
+from omarchy_computer import commitment
+
+with patch.object(commitment, "_confirm", return_value=False) as approve:
+  try:
+    run("key", "ctrl+a", "--confirm")
+    raise AssertionError("an explicit shortcut confirmation must be honoured")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and approve.call_args.args[0] == "Press ctrl+a", error
+
+question_tab.js("""(() => { document.body.insertAdjacentHTML("afterbegin",
+  '<div id="draft" role="dialog" style="position:fixed;top:0;left:0;background:white;z-index:9999">' +
+  '<input id="recipient" aria-label="Recipient" value="First"><button>Cancel</button><button>Send</button></div>');
+  document.getElementById("recipient").focus() })()""")
+for verb, args in (("key", ["Return"]), ("press", ["Recipient", "--text", "First", "--enter"])):
+  try:
+    run(verb, *args)
+    raise AssertionError("Enter in a draft dialog must require confirmation")
+  except ComputerError as error:
+    assert error.details.get("confirmation_required") and '"Send"' in str(error), error
+
+def changed_recipient(*_):
+  question_tab.js('document.getElementById("recipient").value = "Second"')
+  return True
+
+for verb, args in (("key", ["Return"]), ("press", ["Send"])):
+  question_tab.js('document.getElementById("recipient").value = "First"')
+  with patch.object(commitment, "_confirm", side_effect=changed_recipient):
+    try:
+      run(verb, *args, "--confirm")
+      raise AssertionError("approval for the first recipient must not carry over")
+    except ComputerError as error:
+      assert "changed" in str(error) and "during confirmation" in str(error), error
+question_tab.js('document.getElementById("draft").remove()')
 question_tab.js("document.getElementById('question').textContent = 'Open question'")
 assert run("press", "Open question")["changes"]["dialog"]["message"] == "Sure?"
 try:

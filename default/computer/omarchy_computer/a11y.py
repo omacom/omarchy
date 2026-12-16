@@ -710,11 +710,13 @@ def activation_target(window: dict, enter: bool):
   return None
 
 
-def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmation, current):
+def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmation, current, shortcut=None):
   target = activation_target(window, enter) if window is not None else None
-  if confirmation.check(target[-1] if target else ("Press Enter" if enter else "Press Space")):
+  label = f"Press {shortcut}" if shortcut else target[-1] if target else ("Press Enter" if enter else "Press Space")
+  if confirmation.check(label):
     latest = current()
-    if latest is None or activation_target(latest, enter) != target:
+    if (window is None or latest is None or (latest["address"], latest["pid"]) != (window["address"], window["pid"])
+        or activation_target(latest, enter) != target):
       raise ComputerError("The focused control changed during confirmation")
 
 

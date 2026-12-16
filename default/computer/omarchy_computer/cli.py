@@ -271,7 +271,7 @@ def _act(verb: str, a):
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
   activations = {"Return", "KP_Enter", "space", "KP_Space"}
-  if any(key in activations for _, key in parsed):
+  if combos and (a.confirm or any(key in activations for _, key in parsed)):
     from .commitment import Confirmation
     confirmation = Confirmation(a.confirm, a.host_bus)
     hidden = window is not None and window["workspace"] == hypr.AGENT_WORKSPACE
@@ -286,6 +286,8 @@ def _act(verb: str, a):
         no_secret(current())
       if key in activations:
         a11y.confirm_activation(current(), key in ("Return", "KP_Enter"), confirmation, current)
+      elif confirmation.requested:
+        a11y.confirm_activation(current(), False, confirmation, current, shortcut=combo)
       send([combo], None)
     return {"keys": combos, "_acted_on": acted_on}
   if not any(typing):
