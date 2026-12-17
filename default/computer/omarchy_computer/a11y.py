@@ -7,7 +7,7 @@ import os
 import shlex
 import time
 
-from . import capture, hypr, keyboard, pointer
+from . import activity, capture, hypr, keyboard, pointer
 from .accessibility_events import Changes
 from .commitment import Confirmation, consequence
 from .errors import ComputerError, NotFound, Usage
@@ -357,7 +357,7 @@ def _combo_options(node, strict: bool = False):
     level = below
 
 
-def _choose(target: Target, node, element: dict, text: str, confirmation: Confirmation | None = None) -> dict:
+def _choose(target: Target, node, element: dict, text: str, confirmation: Confirmation | None = None, ready=None) -> dict:
   if not (wanted := text.strip().casefold()):
     raise Usage("Give the name of an option to choose")
   at = atspi()
@@ -405,6 +405,8 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
   if not actions:
     raise ComputerError(f'"{element["name"]}" does not let accessibility select "{name}": open the combo box and press its option')
   for action in actions:
+    if ready is not None:
+      ready()
     accepted = _safe(action, False)
     if _wait_selected(node, option, name, 0.5 if accepted else 0.15):
       return result
@@ -931,7 +933,7 @@ def _press_target(control: str, window: str | None, role: str | None, listed: bo
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
-          enter: bool = False, confirmation: Confirmation | None = None, listed: bool = False) -> dict:
+          enter: bool = False, confirmation: Confirmation | None = None, listed: bool = False, ready=None) -> dict:
   target, node, node_role = _press_target(control, window, role, listed)
   hypr.may_act(target.window)
   Atspi = atspi()
@@ -939,6 +941,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   interfaces = _interfaces(node)
   if "disabled" in before.get("states", []):
     raise ComputerError(f'"{before["name"]}" is disabled')
+  if ready is not None:
+    ready()
 
   confirmation = confirmation or Confirmation()
   choosing = node_role == "combo box" and "EditableText" not in interfaces and "editable" not in before.get("states", [])
@@ -955,6 +959,12 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if "disabled" in before.get("states", []):
       raise ComputerError(f'"{before["name"]}" is disabled')
     interfaces = _interfaces(node)
+    if ready is not None:
+      ready()
+
+  def mark(action):
+    if target.window["visible"] and "center" in before:
+      activity.show(action, before["x"], before["y"], before["width"], before["height"])
 
   if text is not None:
     if _secret(node, node_role):
@@ -963,12 +973,14 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       if node_role == "combo box":
         if enter:
           raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
-        return _choose(target, node, before, text, confirmation)
+        mark("Choosing")
+        return _choose(target, node, before, text, confirmation, ready)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
+    mark("Filling")
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
-      _fill_with_keys(target, node, before, text)
+      _fill_with_keys(target, node, before, text, ready)
     filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
       return {"filled": filled, "via": via, "_acted_on": target.window,
@@ -982,8 +994,12 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
       # holds focus there, read afresh: the person may have clicked elsewhere in it since the fill.
       if not target.window.get("visible") and "focused" not in filled.get("states", []):
+        if ready is not None:
+          ready()
         _focus_node(node, interfaces)
       def still_focused():
+        if ready is not None:
+          ready()
         states = _safe(_fresh(node).get_state_set)
         if states is None or not states.contains(Atspi.StateType.FOCUSED):
           raise _FocusMoved()
@@ -995,16 +1011,25 @@ def press(control: str, window: str | None = None, role: str | None = None, text
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}
       except ComputerError as e:  # refused before it went out, as for an XWayland window while one has focus
+        if ready is not None:
+          ready()
         return {"filled": filled, "via": via, "_acted_on": target.window, "note": f"Enter was not sent: {e}"}
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:
       # Return goes to whatever has keyboard focus, so the field must hold it first.
+      if ready is not None:
+        ready()
       hypr.focus(target.window)
       if "focused" not in filled.get("states", []):
         _safe(lambda: Atspi.Component.grab_focus(node))
       _await_focus(node, before["name"])
       confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
-      keyboard.send(["Return"], None, target.window, ready=lambda: _await_focus(node, before["name"]))
+
+      def still_focused():
+        _await_focus(node, before["name"])
+        if ready is not None:
+          ready()
+      keyboard.send(["Return"], None, target.window, ready=still_focused)
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}
 
@@ -1018,18 +1043,21 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   usable = [a for a in PREFERRED_ACTIONS if a in names and not (item and a in ("activate", "open"))]
   if usable and not (item and "select" not in usable and _on_screen(target, before)):
     index = names.index(usable[0])
+    mark("Pressing")
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
       time.sleep(0.05)
       return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
               "_acted_on": target.window}
 
   editable = "EditableText" in interfaces or "editable" in before.get("states", [])
+  if editable:
+    mark("Focusing")
   if editable and _focus_node(node, interfaces, names):
     time.sleep(0.05)
     return {"pressed": _after(target, node, node_role, before), "via": "focus",
             "_acted_on": target.window}
 
-  _pointer_click(target, before, "is selected by a click" if item else "has no press action")
+  _pointer_click(target, before, "is selected by a click" if item else "has no press action", ready)
   time.sleep(0.05)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
@@ -1046,7 +1074,7 @@ def _value(node) -> str:
   return _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
 
 
-def _fill_with_keys(target: Target, node, element: dict, text: str) -> None:
+def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) -> None:
   name, role = element["name"], element["role"]
   check = lambda: _focused(node)
   with Changes(atspi(), node, "object:state-changed:focused") as focus:
@@ -1054,6 +1082,8 @@ def _fill_with_keys(target: Target, node, element: dict, text: str) -> None:
     # without guessing where Chromium drew the input or asking the pointer to move.
     focused = False
     if target.window["visible"] and target.window["workspace"] != hypr.AGENT_WORKSPACE:
+      if guard is not None:
+        guard()
       hypr.focus(target.window)
       focused = check() or (_focus_node(node) and focus.until(check, 1.0))
     if not focused:
@@ -1061,11 +1091,13 @@ def _fill_with_keys(target: Target, node, element: dict, text: str) -> None:
       if (fresh["name"] != name or fresh["role"] != role or "disabled" in fresh.get("states", [])
           or fresh.get("center") != element.get("center")):
         raise ComputerError(f'"{name}" changed before it could be focused. List the controls again')
-      _pointer_click(target, fresh, "takes no text directly")
+      _pointer_click(target, fresh, "takes no text directly", guard)
       if not focus.until(check, 1.0):
         raise ComputerError(f'Clicked "{name}" but it did not take keyboard focus, so nothing was typed')
 
   def ready():
+    if guard is not None:
+      guard()
     Atspi = atspi()
     state = _safe(_fresh(node).get_state_set)
     if (state is None or not all(state.contains(flag) for flag in
@@ -1183,7 +1215,7 @@ def _on_screen(target: Target, element: dict) -> bool:
     w["x"] <= center["x"] < w["x"] + w["width"] and w["y"] <= center["y"] < w["y"] + w["height"])
 
 
-def _pointer_click(target: Target, element: dict, why: str) -> None:
+def _pointer_click(target: Target, element: dict, why: str, ready=None) -> None:
   """Click the element's center as a person would, only once its window has focus and nothing covers it."""
   if target.window.get("workspace") == hypr.AGENT_WORKSPACE:
     # The person may be looking at it, or put it away mid-click: nothing on the agent's workspace is clicked.
@@ -1207,6 +1239,8 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
   last = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
   if last is None or not last["visible"] or not last["focused"]:
     raise ComputerError(f'{target.window["class"]} left the screen or lost focus before the click: nothing was clicked')
+  if ready is not None:
+    ready()
   pointer.click(x, y)
 
 
