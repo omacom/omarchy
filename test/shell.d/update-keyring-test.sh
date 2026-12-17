@@ -18,6 +18,8 @@ mkdir -p "$stub_bin"
 # KEYRING_TEST_REINSTALL_STATUS exit status of the archlinux-keyring refresh (default 0)
 # KEYRING_TEST_WARN=1          pacman prints --needed's notice and another warning
 # KEYRING_TEST_ARCH_TRUST     starting validity of the second Arch master key (default f)
+# KEYRING_TEST_ARCH_OWNERTRUST starting ownertrust of the second Arch master key (default 4)
+# KEYRING_TEST_ARCH_STALE=1   populating the old Arch keyring fails until the refresh
 # KEYRING_TEST_ALARM_TRUST     starting validity of the Arch Linux ARM key: f (trusted),
 #                              - (imported by pacman's prompt, untrusted) or empty (absent)
 # KEYRING_TEST_ALARM_FIX       validity populate/lsign leave behind (default f)
@@ -45,6 +47,7 @@ alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
 trust_file="$KEYRING_TEST_DIR/alarm-trust"
 omarchy_trust_file="$KEYRING_TEST_DIR/omarchy-trust"
 arch_trust_file="$KEYRING_TEST_DIR/arch-trust"
+arch_ownertrust_file="$KEYRING_TEST_DIR/arch-ownertrust"
 gnupg_dir="$KEYRING_TEST_DIR/gnupg"
 
 if [[ $1 == "gpg" && " $* " == *" --export"* && " $* " != *" --export-ownertrust"* ]]; then
@@ -70,11 +73,15 @@ if [[ $1 == "gpg" && " $* " == *" --import "* ]]; then
 fi
 
 if [[ $1 == "gpg" && " $* " == *" --export-ownertrust"* ]]; then
-  printf 'CB2B5565F797D4ECAC1D22A6F2E4E7414F16F8EE:6:\n'
+  printf '%s\n' 'CB2B5565F797D4ECAC1D22A6F2E4E7414F16F8EE:6:' '1111111111111111111111111111111111111111:4:'
+  printf '2222222222222222222222222222222222222222:%s:\n' "$(<"$arch_ownertrust_file")"
   exit 0
 fi
 
 if [[ $1 == "gpg" && " $* " == *" --import-ownertrust"* ]]; then
+  if [[ ${*: -1} == */archlinux-trusted ]]; then
+    printf '4\n' >"$arch_ownertrust_file"
+  fi
   trustdb_arg=""
   args=("$@")
   for ((i = 0; i < ${#args[@]}; i++)); do
@@ -137,7 +144,7 @@ if [[ $1 == "gpg" && ${*: -1} == "2222222222222222222222222222222222222222" ]]; 
   exit 0
 fi
 
-if [[ $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" || $1 == "test" || $1 == "touch" ]]; then
+if [[ $1 == "cat" || $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" || $1 == "test" || $1 == "touch" ]]; then
   "$@"
   rc=$?
   if [[ $1 == "mv" && ${*: -1} == "$gnupg_dir/trustdb.gpg" ]] && (( rc == 0 )); then
@@ -151,7 +158,13 @@ if [[ $1 == "pacman-key" && $2 == "--populate" && $# == 2 ]]; then
 fi
 
 if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "archlinux" ]]; then
-  echo f >"$arch_trust_file"
+  if [[ ${KEYRING_TEST_ARCH_STALE:-0} == 1 && ! -f $KEYRING_TEST_DIR/synced ]]; then
+    exit 1
+  fi
+  if [[ $(<"$arch_trust_file") != "f" ]]; then
+    printf 'f\n' >"$arch_trust_file"
+    printf '4\n' >"$arch_ownertrust_file"
+  fi
   exit 0
 fi
 
@@ -290,6 +303,7 @@ run_keyring() {
   printf '%s\n' "${KEYRING_TEST_ALARM_TRUST-f}" >"$test_tmp/alarm-trust"
   printf '%s\n' "${KEYRING_TEST_OMARCHY_TRUST-f}" >"$test_tmp/omarchy-trust"
   printf '%s\n' "${KEYRING_TEST_ARCH_TRUST-f}" >"$test_tmp/arch-trust"
+  printf '%s\n' "${KEYRING_TEST_ARCH_OWNERTRUST-4}" >"$test_tmp/arch-ownertrust"
   rm -f "$test_tmp/synced"
   KEYRING_TEST_LOG="$log_file" \
     KEYRING_TEST_DIR="$test_tmp" \
@@ -297,6 +311,9 @@ run_keyring() {
     PATH="$stub_bin:$PATH" \
     "$test_tmp/omarchy-update-keyring" "$@"
 }
+
+printf '%s\n' '# Arch master keys' '' '1111111111111111111111111111111111111111:4:' >"$keyrings_dir/archlinux-trusted"
+printf '%s' '2222222222222222222222222222222222222222:4:' >>"$keyrings_dir/archlinux-trusted"
 
 # Everything healthy: the key and package are present, the reinstall works.
 : >"$log_file"
@@ -320,8 +337,6 @@ if grep -F "is up to date" "$test_tmp/ok.err" >/dev/null || ! grep -Fx "warning:
 fi
 pass "update-keyring hides only the up-to-date notice of a current keyring"
 
-printf '%s\n' '# Arch master keys' '' '1111111111111111111111111111111111111111:4:' >"$keyrings_dir/archlinux-trusted"
-printf '%s' '2222222222222222222222222222222222222222:4:' >>"$keyrings_dir/archlinux-trusted"
 : >"$log_file"
 KEYRING_TEST_INSTALLED=archlinux-keyring run_keyring >"$test_tmp/arch-ok.out"
 ! grep -Fq $'pacman-key\t--populate\tarchlinux' "$log_file" ||
@@ -337,8 +352,22 @@ refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-k
 keys_correct=$(jq -r '."update.keysCorrect"' "$ROOT/default/i18n/en/cli.json")
 grep -Fq "$keys_correct" "$test_tmp/arch-populate.out" ||
   fail "update-keyring reports success after repopulating the Arch keyring" "$(cat "$test_tmp/arch-populate.out")"
-rm -f "$keyrings_dir/archlinux-trusted"
 pass "update-keyring repopulates an installed Arch keyring with an untrusted key before the refresh"
+
+: >"$log_file"
+KEYRING_TEST_INSTALLED=archlinux-keyring KEYRING_TEST_ARCH_OWNERTRUST=2 run_keyring >"$test_tmp/arch-ownertrust.out"
+grep -Fq "$keys_correct" "$test_tmp/arch-ownertrust.out" &&
+  grep -Fq $'\t--import-ownertrust\t'"$keyrings_dir/archlinux-trusted" "$log_file" ||
+  fail "update-keyring restores ownertrust for an already locally signed Arch master key" "$(cat "$log_file")"
+pass "update-keyring restores ownertrust for an already locally signed Arch master key"
+
+: >"$log_file"
+KEYRING_TEST_INSTALLED=archlinux-keyring KEYRING_TEST_ARCH_TRUST=- KEYRING_TEST_ARCH_STALE=1 run_keyring >"$test_tmp/arch-stale.out"
+populate_after_refresh=$(grep -nE $'^sudo\tpacman-key\t--populate\tarchlinux$' "$log_file" | cut -d: -f1 | tail -1)
+refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring$' "$log_file" | cut -d: -f1)
+(( populate_after_refresh > refresh_line )) && grep -Fq "$keys_correct" "$test_tmp/arch-stale.out" ||
+  fail "update-keyring refreshes and retries when the old Arch keyring fails to populate" "$(cat "$log_file")"
+pass "update-keyring refreshes and retries when the old Arch keyring fails to populate"
 
 # An aarch64 machine keeps Arch Linux ARM's keyring current alongside Arch's.
 : >"$log_file"

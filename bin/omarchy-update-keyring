@@ -10,21 +10,33 @@ set -euo pipefail
 
 gnupg_dir=/etc/pacman.d/gnupg
 keyrings_dir=/usr/share/pacman/keyrings
+arch_trusted_file="$keyrings_dir/archlinux-trusted"
+keyring_gpg=(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch)
 omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
 alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
 
 key_trusted() {
-  [[ $(sudo gpg --homedir "$gnupg_dir" --no-permission-warning --batch --with-colons --list-keys "$1" 2>/dev/null) =~ (^|$'\n')pub:[fu]: ]]
+  [[ $("${keyring_gpg[@]}" --with-colons --list-keys "$1" 2>/dev/null) =~ (^|$'\n')pub:[fu]: ]]
 }
 
 arch_keys_trusted() {
-  local trusted_file="$keyrings_dir/archlinux-trusted" fingerprint
-  [[ -f $trusted_file ]] || return 0
+  local trusted ownertrust fingerprint trust found=0
+  trusted=$(sudo cat "$arch_trusted_file") || return 1
+  ownertrust=$("${keyring_gpg[@]}" --export-ownertrust) || return 1
 
-  while IFS=: read -r fingerprint _ || [[ -n $fingerprint ]]; do
+  while IFS=: read -r fingerprint trust _; do
     [[ -n $fingerprint && $fingerprint != \#* ]] || continue
+    found=1
+    [[ $'\n'$ownertrust$'\n' == *$'\n'"$fingerprint:$trust:"$'\n'* ]] || return 1
     key_trusted "$fingerprint" || return 1
-  done <"$trusted_file"
+  done <<<"$trusted"
+  (( found ))
+}
+
+repopulate_arch_keys() {
+  # pacman-key skips importing ownertrust when every master key is already locally signed.
+  sudo pacman-key --populate archlinux &&
+    "${keyring_gpg[@]}" --import-ownertrust "$arch_trusted_file"
 }
 
 # A concurrent gpg startup during a pubring.gpg rename (for example while
@@ -102,7 +114,8 @@ repair_stray_keybox() (
 repair_stray_keybox
 
 if omarchy-pkg-present archlinux-keyring && ! arch_keys_trusted; then
-  sudo pacman-key --populate archlinux
+  # The signed refresh can replace a stale keyring that fails to populate.
+  repopulate_arch_keys || true
 fi
 
 # Omarchy's packaging key comes from Omarchy's own Web Key Directory for
@@ -200,8 +213,8 @@ fi
 echo -e "\e[32m\n$(omarchy-i18n update.signingKeys)\e[0m"
 sudo pacman "$sync_flag" --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
 
-if ! arch_keys_trusted; then
-  echo "Arch Linux's signing keys are still not trusted" >&2
+if ! arch_keys_trusted && { ! repopulate_arch_keys || ! arch_keys_trusted; }; then
+  printf '%s\n' "$(omarchy-i18n update.archKeysUntrusted)" >&2
   exit 1
 fi
 
