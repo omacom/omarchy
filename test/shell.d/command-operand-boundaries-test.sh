@@ -221,8 +221,25 @@ HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMA
 
 setsid_argv=$(<"$setsid_calls")
 [[ $setsid_argv == $'<-w>\n<omarchy-launch-app>\n<-->\n<code>\n<--wait>\n<-->\n<-cquit>' ]] ||
-  fail "launch-editor --inline passes wait flag and blocks on graphical editor" "$setsid_argv"
-pass "launch-editor --inline passes wait flag and blocks on graphical editor"
+  fail "launch-editor --inline passes the wait flags for VS Code" "$setsid_argv"
+pass "launch-editor --inline passes the wait flags for VS Code"
+
+# Start as a process-group leader so the launcher's real setsid has to fork.
+scope_bin="$test_tmp/scope-bin"
+mkdir "$scope_bin"
+ln -s "$mock_bin/code" "$scope_bin/code"
+cat >"$scope_bin/omarchy-launch-app" <<'STUB'
+#!/bin/bash
+exit 42
+STUB
+chmod +x "$scope_bin/omarchy-launch-app"
+
+editor_status=0
+HOME="$fake_home" PATH="$scope_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 \
+  setsid -w "$ROOT/bin/omarchy-launch-editor" --inline message.txt || editor_status=$?
+(( editor_status == 42 )) ||
+  fail "launch-editor --inline returns the graphical editor's exit status" "$editor_status"
+pass "launch-editor --inline returns the graphical editor's exit status"
 
 printf 'gnome-text-editor\n' >"$fake_home/.local/state/omarchy/defaults/editor"
 cp "$mock_bin/code" "$mock_bin/gnome-text-editor"
