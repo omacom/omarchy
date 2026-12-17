@@ -133,14 +133,6 @@ state.runWake()
 assertEqual(state.wakeCommitTick, 3, 'waking a blanked lock with input requests a frame')
 assert(!state.fingerprintPaused, 'the blanked input wake still resumes the reader')
 
-// A mismatch shortly before blanking starts a new countdown.
-const fingerprintPam = qml.slice(qml.indexOf('id: fingerprintPam'))
-state.messageIsError = true
-state.idleBlankTimer.interval = state.idleBlankTimer.idleMs
-state.idleBlankTimer.armedAt = Date.now() - 4000
-const oldBlankDeadline = state.idleBlankTimer.armedAt + state.idleBlankTimer.interval
-vm.runInContext(bodyAfter(fingerprintPam, 'onPamMessage:'), context)
-assert(state.idleBlankTimer.armedAt + state.idleBlankTimer.interval > oldBlankDeadline, 'a fingerprint mismatch extends the time before blanking')
 JS
 
 require_quickshell "lock fingerprint service test"

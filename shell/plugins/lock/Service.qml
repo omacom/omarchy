@@ -646,7 +646,6 @@ Item {
 
     onPamMessage: {
       if (!messageIsError) root.noteFingerprintReachedDevice()
-      else if (root.lockRequested) root.armBlankTimer()
     }
 
     onCompleted: function(result) {
