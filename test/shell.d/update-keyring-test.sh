@@ -334,7 +334,8 @@ populate_line=$(grep -nE $'^sudo\tpacman-key\t--populate\tarchlinux$' "$log_file
 refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring$' "$log_file" | cut -d: -f1 || true)
 [[ -n $populate_line && -n $refresh_line ]] && (( populate_line < refresh_line )) ||
   fail "update-keyring repopulates an installed Arch keyring with an untrusted key before the refresh" "$(cat "$log_file")"
-grep -Fq "Keys are correct" "$test_tmp/arch-populate.out" ||
+keys_correct=$(jq -r '."update.keysCorrect"' "$ROOT/default/i18n/en/cli.json")
+grep -Fq "$keys_correct" "$test_tmp/arch-populate.out" ||
   fail "update-keyring reports success after repopulating the Arch keyring" "$(cat "$test_tmp/arch-populate.out")"
 rm -f "$keyrings_dir/archlinux-trusted"
 pass "update-keyring repopulates an installed Arch keyring with an untrusted key before the refresh"
