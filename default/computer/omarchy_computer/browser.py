@@ -655,7 +655,9 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   choose = f"window.__omarchy.choose({n}, {json.dumps(text)}"
   chosen = tab.js(f"{choose}, true)")
   if isinstance(chosen, dict) and (expected := chosen.get("choice")) is not None:
-    confirmation.check(expected["label"])
+    if expected["control"] != what["name"]:
+      raise ComputerError(f"{label} changed before confirmation. List its options again")
+    confirmation.check(expected["label"], action=f'Choose {_q(expected["label"])} in {label}')
     try:
       chosen = tab.js(f"{choose}, false, {json.dumps(expected)})", acts=True)
     except Interrupted:

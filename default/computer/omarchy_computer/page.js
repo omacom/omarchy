@@ -318,9 +318,10 @@
       const near = exact.length ? exact.filter(o => options.includes(o)) : options.filter(o => said(o).includes(wanted))
       if (exact.length && !near.length) return { disabled: clean(exact[0].label), options: listed }
       if (near.length !== 1) return { options: listed }
-      const choice = { label: clean(near[0].label), index: near[0].index, value: near[0].value }
+      const choice = { control: name(el), label: clean(near[0].label), index: near[0].index, value: near[0].value }
       if (inspect) return { choice }
-      if (expected && (expected.index !== choice.index || expected.label !== choice.label || expected.value !== choice.value))
+      if (expected && (expected.control !== choice.control || expected.index !== choice.index
+          || expected.label !== choice.label || expected.value !== choice.value))
         return { changed: true }
       el.selectedIndex = near[0].index  // by index: two options can share a value
       el.dispatchEvent(new Event("input", { bubbles: true }))

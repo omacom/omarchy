@@ -855,6 +855,13 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.drainCallLater()
   assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
   assert.equal(s.senderActions(notice)[0].id, 'cancel')
+  notice.replace({ summary: 'Agent continues in 2s' })
+  s.closeToast(key, 'dismissed')
+  assert.equal(notice.dismissals, 1, 'dismissal must tell the sender before the animation finishes')
+  s.drainCallLater()
+  assert.ok(s.leaving[key], 'a queued replacement must not revive the dismissed confirmation')
+  s.finishClose(key, 'dismissed')
+  assert.equal(notice.closeAttempts, 1)
 }
 
 { // A code must not outlive its toast, even in source metadata.

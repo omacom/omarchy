@@ -459,18 +459,19 @@ for verb, args in (("key", ["Return"]), ("press", ["Send"])):
     except ComputerError as error:
       assert "changed" in str(error) and "during confirmation" in str(error), error
 question_tab.js('document.getElementById("draft").remove()')
-def hide_size(*_):
-  question_tab.js('document.querySelector("select").hidden = true')
-  return True
+for update in ('select.hidden = true', 'select.setAttribute("aria-label", "Other size")'):
+  def change_select(*_):
+    question_tab.js(f'(() => {{ const select = document.querySelector("select"); {update} }})()')
+    return True
 
-with patch.object(commitment, "_confirm", side_effect=hide_size):
-  try:
-    run("press", "Size", "--text", "Small", "--confirm")
-    raise AssertionError("a select that was hidden during approval must not be changed")
-  except ComputerError as error:
-    assert "changed during confirmation" in str(error), error
-assert question_tab.js('document.querySelector("select").value') == "Large"
-question_tab.js('document.querySelector("select").hidden = false')
+  with patch.object(commitment, "_confirm", side_effect=change_select):
+    try:
+      run("press", "Size", "--text", "Small", "--confirm")
+      raise AssertionError("a select that changed during approval must be left alone")
+    except ComputerError as error:
+      assert "changed during confirmation" in str(error), error
+  assert question_tab.js('document.querySelector("select").value') == "Large"
+  question_tab.js('(() => { const select = document.querySelector("select"); select.hidden = false; select.removeAttribute("aria-label") })()')
 question_tab.js("document.getElementById('question').textContent = 'Open question'")
 assert run("press", "Open question")["changes"]["dialog"]["message"] == "Sure?"
 try:
