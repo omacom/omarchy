@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Press keys on the phone, such as back, home, recents, enter or notifications
+# omarchy:args=<key>... [--no-changes] [--device serial] [--json]
+# omarchy:examples=omarchy phone key back | omarchy phone key home | omarchy phone key notifications
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone key "$@"

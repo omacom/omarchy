@@ -40,7 +40,7 @@ trap 'rm -f "$CALL_LOG.inhibited"' EXIT
 "$@"
 SH
 
-for command in uwsm omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl; do
+for command in omarchy-system-session omarchy-state omarchy-hyprland-window-close-all omarchy-osd omarchy-shell omarchy-notification-send sleep timeout systemctl; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 
@@ -80,10 +80,12 @@ case $command in
     touch "$CALL_LOG.grace"
     exit "$status"
     ;;
-  uwsm | systemctl)
-    [[ -f $CALL_LOG.grace ]] || exit 2
-    if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
-      [[ -f $CALL_LOG.fade ]] || exit 2
+  omarchy-system-session | systemctl)
+    if [[ $1 != "suspend" && $1 != "hibernate" ]]; then
+      [[ -f $CALL_LOG.grace ]] || exit 2
+      if [[ ${SHUTDOWN_COVER_MS:-0} =~ ^[1-9][0-9]*$ ]]; then
+        [[ -f $CALL_LOG.fade ]] || exit 2
+      fi
     fi
     if [[ $1 == "poweroff" ]]; then
       [[ -f $CALL_LOG.inhibited ]] || exit 2
@@ -107,7 +109,7 @@ run_power_command() {
 # The OSD waits so a quick exit doesn't flash it, and the exit never waits for the OSD.
 assert_delayed_osd() {
   local label="$1" exit_line osd_line
-  exit_line=$(grep -n -m1 -E '^(systemctl|uwsm) ' "$CALL_LOG" | cut -d: -f1)
+  exit_line=$(grep -n -m1 -E '^(systemctl|omarchy-system-session) ' "$CALL_LOG" | cut -d: -f1)
   osd_line=$(grep -n -m1 '^omarchy-osd ' "$CALL_LOG" | cut -d: -f1)
   grep -q '^sleep 2$' "$CALL_LOG" && (( exit_line < osd_line )) || fail "$label shows its OSD only after the exit request"
 }
@@ -237,6 +239,24 @@ for action in logout reboot shutdown; do
 done
 "$ROOT/bin/omarchy" system lock --help | grep -q 'omarchy-system-lock' || fail "system lock remains routed to its own command"
 pass "existing system subcommands keep their routes"
+
+for action in suspend hibernate; do
+  for route in "$action" "system $action"; do
+    : >"$call_log"
+    read -ra args <<<"$route"
+    "$ROOT/bin/omarchy" "${args[@]}" || fail "$route dispatches"
+    [[ $(<"$call_log") == "systemctl $action" ]] || fail "$route runs systemctl $action directly without closing windows" "$(<"$call_log")"
+    : >"$call_log"
+    "$ROOT/bin/omarchy" "${args[@]}" --help >/dev/null || fail "$route help succeeds"
+    [[ ! -s $call_log ]] || fail "$route help never suspends or hibernates"
+  done
+  : >"$call_log"
+  if "$ROOT/bin/omarchy-system" "$action" unexpected >/dev/null 2>&1; then
+    fail "direct $action rejects extra arguments"
+  fi
+  [[ ! -s $call_log ]] || fail "invalid $action arguments never call systemctl"
+  pass "$action runs systemctl directly and handles help and extra args safely"
+done
 
 cat >"$mock_bin/busctl" <<'SH'
 #!/bin/bash

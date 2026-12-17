@@ -892,8 +892,8 @@ entry=$(<"$applications/omarchy-models-qwen-fast.desktop")
 [[ $entry == *$'\nName=Qwen3.8 Flash Next\n'* ]] || fail "the launcher carries the model's name" "$entry"
 [[ $entry == *$'\nExec=omarchy-agent --local-model qwen-fast --app-id=org.omarchy.local.qwen-fast\n'* ]] ||
   fail "the launcher opens an agent on its model" "$entry"
-[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
-  fail "the launcher has its vendor's icon and a window class of its own" "$entry"
+[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nX-Omarchy-Titlebar-Icon=omarchy-models-qwen-logo\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
+  fail "the launcher has its vendor's icon, titlebar logo, and a window class of its own" "$entry"
 pass "each local model that is set up gets a launcher of its own"
 
 # An image model gets no launcher, and loses the one an earlier Omarchy gave
@@ -943,6 +943,25 @@ echo '{"models":{}}' >"$status_file"
 omarchy-models-launchers
 [[ $(launchers) == "omarchy-models-*.desktop" ]] || fail "the last model removed leaves no launcher" "$(launchers)"
 pass "removing a local model removes its launcher"
+
+# A themed icon set takes precedence over the generated fallback tile, and
+# syncing or removing local models never clobbers or deletes icon-set links.
+mkdir -p "$HOME/.local/state/omarchy/current/icons"
+printf '<svg>themed-qwen</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg"
+printf '<svg>themed-zai</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" "$icons/omarchy-models-qwen.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" "$icons/omarchy-models-zai.svg"
+write_status "$(model qwen-fast "Qwen3.8 Flash Next" qwen inactive)"
+omarchy-models-launchers
+[[ -L $icons/omarchy-models-qwen.svg && $(readlink "$icons/omarchy-models-qwen.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" ]] ||
+  fail "syncing local models keeps the active icon set's link" "$(readlink "$icons/omarchy-models-qwen.svg" 2>&1)"
+[[ -L $icons/omarchy-models-zai.svg && $(readlink "$icons/omarchy-models-zai.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" ]] ||
+  fail "pruning local models leaves other vendors' icon-set links alone" "$(ls -la "$icons")"
+[[ -f $HOME/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg ]] ||
+  fail "syncing local models still seeds the fallback tile for Original"
+rm -f "$icons/omarchy-models-qwen.svg" "$icons/omarchy-models-zai.svg"
+rm -rf "$HOME/.local/state/omarchy/current/icons"
+pass "local model launchers preserve icon-set symlinks while seeding fallbacks"
 
 # A reading that fails says nothing about which models are gone, so it leaves
 # every launcher where it was and says so.
@@ -1051,3 +1070,152 @@ OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent </dev/null >/dev/null 2>&1
   fail "launching a claude that isn't installed installs it first" "$(tr '\0' ' ' <"$terminal_log")"
 [[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
+
+# Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
+# or directly, setting altScreenMode="always" without overwriting user choices
+# and writing through a symlinked dotfiles settings file.
+agy_bin="$test_tmp/agy-bin"
+mkdir -p "$agy_bin" "$test_tmp/agy-fresh" "$test_tmp/agy-theirs/.gemini/antigravity-cli" \
+  "$test_tmp/agy-linked/.gemini/antigravity-cli" "$test_tmp/agy-linked/dotfiles"
+printf '#!/bin/bash\nexit 0\n' >"$agy_bin/agy"
+printf '#!/bin/bash\nexit 0\n' >"$agy_bin/omarchy-pkg-present"
+chmod +x "$agy_bin/agy" "$agy_bin/omarchy-pkg-present"
+printf '{"trustedWorkspaces": ["/work"], "altScreenMode": "default"}\n' >"$test_tmp/agy-theirs/.gemini/antigravity-cli/settings.json"
+printf '{"trustedWorkspaces": ["/work"]}\n' >"$test_tmp/agy-linked/dotfiles/agy-settings.json"
+ln -s "$test_tmp/agy-linked/dotfiles/agy-settings.json" "$test_tmp/agy-linked/.gemini/antigravity-cli/settings.json"
+HOME="$test_tmp/agy-fresh" OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-install-ai-cli" agy || fail "omarchy-install-ai-cli delegates to omarchy-install-ai-cli-agy"
+for home in agy-theirs agy-linked; do
+  HOME="$test_tmp/$home" OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" \
+    "$ROOT/bin/omarchy-install-ai-cli-agy" || fail "omarchy-install-ai-cli-agy configures agy in $home"
+done
+[[ $(jq -c '.altScreenMode' "$test_tmp/agy-fresh/.gemini/antigravity-cli/settings.json") == '"always"' ]] ||
+  fail "omarchy-install-ai-cli-agy enables altScreenMode by default"
+[[ $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-theirs/.gemini/antigravity-cli/settings.json") == '[["/work"],"default"]' ]] ||
+  fail "omarchy-install-ai-cli-agy keeps a user's own altScreenMode choice"
+[[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
+  fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
+pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
+
+# Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
+# fail cleanly before installing or launching, while Nehalem/Ivy Bridge,
+# non-x86 hosts, non-Bun agents, and user-installed binaries outside /usr/bin
+# continue working unchanged.
+cpu_tmp="$test_tmp/cpu-check"
+penryn="$cpu_tmp/cpuinfo-penryn"
+ivybridge="$cpu_tmp/cpuinfo-ivybridge"
+haswell="$cpu_tmp/cpuinfo-haswell"
+x86_bin="$cpu_tmp/x86-bin"
+arm_bin="$cpu_tmp/arm-bin"
+cpu_mock="$cpu_tmp/mock-bin"
+cpu_home="$cpu_tmp/home"
+cpu_pkg_log="$cpu_tmp/pkg.log"
+cpu_term_log="$cpu_tmp/term.log"
+mkdir -p "$x86_bin" "$arm_bin" "$cpu_mock" "$cpu_home"
+
+printf '#!/bin/bash\nexit 0\n' >"$x86_bin/omarchy-hw-x86"
+printf '#!/bin/bash\nexit 1\n' >"$arm_bin/omarchy-hw-x86"
+chmod +x "$x86_bin/omarchy-hw-x86" "$arm_bin/omarchy-hw-x86"
+
+cat >"$penryn" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM)2 Duo CPU     L9400  @ 1.86GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx lm constant_tsc arch_perfmon pebs bts rep_good nopl cpuid aperfmperf pni dtes64 monitor ds_cpl vmx smx est tm2 ssse3 cx16 xtpr pdcm sse4_1 xsave lahf_lm pti tpr_shadow vnmi flexpriority vpid dtherm ida
+CPU
+
+cat >"$ivybridge" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm
+CPU
+
+cat >"$haswell" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM) i7-4770 CPU @ 3.40GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc avx f16c rdrand sse4_1 sse4_2 popcnt avx2 bmi1 bmi2
+CPU
+
+bun_agents=(pi local claude opencode omp kilo freebuff amp ori)
+
+for agent in "${bun_agents[@]}"; do
+  err=$(PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" 2>&1) &&
+    fail "Penryn must reject $agent"
+  [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "Penryn error for $agent should mention SSE4.2 and POPCNT" "$err"
+done
+for agent in codex copilot openclaw; do
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Penryn must allow non-Bun agent $agent"
+done
+pass "Penryn (SSE4.1 only) rejects packaged Bun agents and allows non-Bun agents"
+
+for agent in "${bun_agents[@]}"; do
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$ivybridge" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Ivy Bridge (SSE4.2 + POPCNT) must allow $agent"
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$haswell" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Haswell+ must allow $agent"
+  PATH="$arm_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "non-x86 host must allow $agent"
+done
+pass "Ivy Bridge, Haswell+, and non-x86 hosts allow all packaged Bun agents"
+
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_pkg_log" >"$cpu_mock/omarchy-pkg-add-curated"
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_term_log" >"$cpu_mock/omarchy-launch-floating-terminal-with-presentation"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-launcher"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-account-dispatch"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-instructions"
+printf '#!/bin/bash\nexit 1\n' >"$cpu_mock/omarchy-pkg-present"
+chmod +x "$cpu_mock"/*
+
+run_penryn() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+    PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+
+err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" claude 2>&1) &&
+  fail "omarchy-install-ai-cli claude must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-install-ai-cli claude error mismatch" "$err"
+[[ ! -s $cpu_pkg_log ]] || fail "omarchy-install-ai-cli must not call omarchy-pkg-add-curated on unsupported CPU"
+
+err=$(run_penryn "$ROOT/bin/omarchy-default-agent" --select claude 2>&1) &&
+  fail "omarchy-default-agent --select claude must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-default-agent --select claude error mismatch" "$err"
+[[ ! -s $cpu_term_log ]] || fail "omarchy-default-agent must not open floating terminal on unsupported CPU"
+
+err=$(run_penryn "$ROOT/bin/omarchy-agent" --agent opencode 2>&1) &&
+  fail "omarchy-agent --agent opencode must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-agent --agent opencode error mismatch" "$err"
+[[ ! -s $cpu_term_log ]] || fail "omarchy-agent must not open floating terminal on unsupported CPU"
+pass "install-ai-cli, default-agent, and agent fail cleanly on Penryn without installing"
+
+cpu_user_bin="$cpu_home/.local/bin"
+mkdir -p "$cpu_user_bin"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_user_bin/claude"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_user_bin/pi"
+chmod +x "$cpu_user_bin/claude" "$cpu_user_bin/pi"
+
+run_penryn_user() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+    PATH="$cpu_user_bin:$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+
+run_penryn_user "$ROOT/bin/omarchy-install-ai-cli" --check claude ||
+  fail "user-installed claude in ~/.local/bin must pass --check on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --installed pi ||
+  fail "user-installed pi in ~/.local/bin must pass --installed on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --select claude ||
+  fail "user-installed claude in ~/.local/bin must pass --select on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --select pi ||
+  fail "user-installed pi in ~/.local/bin must pass --select on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-agent" --check --agent claude ||
+  fail "user-installed claude in ~/.local/bin must pass omarchy-agent --check on Penryn"
+pass "user-installed binaries outside /usr/bin are allowed on pre-SSE4.2 CPUs"
+
+# Pi is a base package, so selection cannot install it when it is missing.
+ln -s "$(command -v awk)" "$cpu_mock/awk"
+ln -s "$(command -v grep)" "$cpu_mock/grep"
+err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+  PATH="$x86_bin:$cpu_mock:$ROOT/bin" "$ROOT/bin/omarchy-default-agent" pi 2>&1) &&
+  fail "selecting missing Pi should fail without installing"
+[[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
+  fail "selecting missing Pi should explain why without opening a terminal" "$err"
+pass "missing Pi never opens an installation terminal"

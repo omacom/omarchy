@@ -1,6 +1,9 @@
 # Optional and hardware-specific packages that only exist for aarch64.
 # Read by omarchy-iso on aarch64 builds so x86_64 builds never see them.
 
+# GPU drivers
+vulkan-panfrost
+
 # Surface Pro 11 (Snapdragon) support packages
 iptsd
 microsoft-surface-pro-11-sensors
@@ -14,6 +17,9 @@ microsoft-surface-laptop-7-support
 # Surface Laptop 8 (Snapdragon) support packages
 microsoft-surface-laptop-8-support
 
+# Surface Pro 12th Edition (Snapdragon) support packages; also uses iptsd above
+microsoft-surface-pro-12th-edition-support
+
 # Samsung Galaxy Book4 Edge 14 (Snapdragon) support packages
 samsung-galaxy-book4-edge-14-support
 
@@ -25,14 +31,19 @@ acer-aspire-16-ai-audio
 
 # HP laptop support packages
 hp-omnibook-3-audio
+hp-omnibook-3-16-ct0-audio
+hp-omnibook-ultra-14-audio
+hp-omnibook-ultra-14-support
 
 # Anduril laptop support packages
 anduril-bluechip-support
 
 # ASUS laptop support packages
 asus-proart-p14-audio
+asus-proart-p16-audio
 asus-proart-pz13-audio
 asus-zenbook-a16-audio
 asus-zenbook-14-ux3480qa-audio
+asus-zenbook-a14-ux3407na-support
 asus-zenbook-a16-firmware
 asus-zenbook-a16-support
