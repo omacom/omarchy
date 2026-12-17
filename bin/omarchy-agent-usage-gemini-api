@@ -1,0 +1,205 @@
+#!/usr/bin/python3
+# omarchy:summary=Print the Gemini API usage record as JSON
+# omarchy:args=[--force] [--limits-only] [--check-key]
+# omarchy:hidden=true
+"""Collect Gemini API key usage into one display-ready JSON record.
+
+A Gemini API key bills Google's API by the token, apart from any Gemini
+subscription, whose usage is the agy collector's. Local stats come from the
+replies pi, omp, OpenClaw, and opencode recorded on their `google` provider,
+opencode's Antigravity plugin models left to agy. Google can't be asked what
+a key spent, so the record's spend is what those harnesses priced each reply
+at, an estimate. --check-key only asks Google whether it takes
+GEMINI_API_KEY, as the agents panel does before saving a key. The agents
+panel only ever reads the JSON this prints.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+# The shared collector plumbing ships with the agents panel.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  HttpError,
+  Stats,
+  base_record as shared_base_record,
+  cached_scan,
+  canonical_roots,
+  data_home,
+  emit,
+  number,
+  open_json,
+  opencode_credential_key,
+  opencode_db,
+  pi_session_roots,
+  read_json,
+  scan_max_age,
+  scan_opencode,
+  scan_pi_sessions,
+  trusted_endpoint,
+  warn,
+)
+
+AGENT_ID = "gemini-api"
+# The line reads Gemini, like the subscription's, and API where a
+# subscription shows its plan.
+AGENT_NAME = "Gemini"
+TIER_LABEL = "API"
+# The Gemini API, which GOOGLE_GEMINI_BASE_URL moves, as it does for agy.
+DEFAULT_API_URL = "https://generativelanguage.googleapis.com"
+
+
+def model_name(raw: Any) -> str:
+  value = str(raw or "").rstrip("/").split("/")[-1]
+  return value or AGENT_ID
+
+
+# ---------------------------------------------------- pi, omp, and opencode
+
+# pi, omp, OpenClaw, and opencode all name a Gemini API key `google`.
+# opencode's Antigravity plugin runs under it too, on models it prefixes
+# with antigravity-, which the subscription bills and agy counts.
+def billed_here(provider: str, model: str, entry: dict) -> bool:
+  return provider == "google" and not model.startswith("antigravity-")
+
+
+# OpenClaw keeps pi's transcript format, one directory per agent, beside
+# pi's and omp's own trees.
+def session_roots() -> list[Path]:
+  roots = pi_session_roots()
+  openclaw = Path(os.environ.get("OPENCLAW_STATE_DIR") or (Path.home() / ".openclaw"))
+  try:
+    # Sorted so the scan order doesn't depend on directory order.
+    roots.extend(sorted(child / "sessions" for child in (openclaw / "agents").iterdir() if child.is_dir()))
+  except OSError:
+    pass
+  return canonical_roots(roots)
+
+
+def run_local_scans() -> tuple[dict[str, Any], bool]:
+  stats = Stats()
+  pi_rows, pi_complete = scan_pi_sessions(r'"provider"\s*:\s*"google"', billed_here, session_roots())
+  # The closing quote makes the database's prefilter match the whole id.
+  db_rows, db_complete = scan_opencode(['google"'], billed_here)
+  for row in [*pi_rows, *db_rows]:
+    stats.add_row(row, model_name(row.model))
+  return stats.snapshot_with_spend(), pi_complete and db_complete
+
+
+def cached_local_stats(max_age: float) -> dict[str, Any]:
+  return cached_scan(AGENT_ID, [opencode_db(), *session_roots()], max_age, run_local_scans)
+
+
+# -------------------------------------------------------------- credentials
+
+def pi_agent_dir() -> Path:
+  configured = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
+  return Path(os.path.expanduser(configured)) if configured else Path.home() / ".pi" / "agent"
+
+
+# Only a literal key counts: a pi `$VAR` or `!command` entry is resolved by
+# pi alone. opencode's Antigravity plugin keeps its sign-in under `google`
+# too, with no key.
+def saved_key(path: Path) -> str:
+  entry = read_json(path).get("google")
+  if isinstance(entry, dict):
+    entry = entry.get("key") or entry.get("apiKey")
+  key = entry.strip() if isinstance(entry, str) else ""
+  return "" if key.startswith(("!", "$")) else key
+
+
+# The environment Gemini's clients read first, then the agents that keep a
+# key, read only: opencode, pi, and omp.
+def api_key() -> str:
+  for name in ("GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"):
+    key = os.environ.get(name, "").strip()
+    if key:
+      return key
+  for read in (
+    lambda: opencode_credential_key("google"),
+    lambda: saved_key(data_home() / "opencode" / "auth.json"),
+    lambda: saved_key(pi_agent_dir() / "auth.json"),
+    lambda: saved_key(Path.home() / ".omp" / "agent" / "auth.json"),
+  ):
+    key = read()
+    if key:
+      return key
+  return ""
+
+
+# Whether Google takes a key, from listing a single model: the key travels
+# in its header, never the URL, and the answer says nothing more than that.
+# Google answers a key it doesn't know with 400 (API_KEY_INVALID), and one it
+# won't serve with 401 or 403.
+def check_key(key: str) -> dict[str, Any]:
+  record = base_record()
+  record["ready"] = True
+  base = os.environ.get("GOOGLE_GEMINI_BASE_URL", "").strip().rstrip("/") or DEFAULT_API_URL
+  if not trusted_endpoint(base):
+    record.update(usageStatusText="Gemini API unavailable", authHelpText="GOOGLE_GEMINI_BASE_URL must use HTTPS.")
+    return record
+  request = urllib.request.Request(f"{base}/v1beta/models?pageSize=1", headers={"x-goog-api-key": key, "Accept": "application/json"})
+  try:
+    open_json(request)
+  except HttpError as error:
+    if error.status in (400, 401, 403):
+      record.update(usageStatusText="Sign-in expired", authHelpText="Google refused the Gemini API key.")
+    else:
+      record.update(usageStatusText="Gemini API unavailable", authHelpText="Couldn't ask Google about the key.", retryAdvised=error.transport)
+  return record
+
+
+# ------------------------------------------------------------------ record
+
+def base_record(stats: dict[str, Any] | None = None) -> dict[str, Any]:
+  record = shared_base_record(AGENT_ID, AGENT_NAME)
+  if stats is not None:
+    record.update(stats, hasLocalStats=number(stats.get("totalSessions")) > 0 or bool(stats.get("modelUsage")))
+  return record
+
+
+def collect(max_age: float) -> dict[str, Any]:
+  record = base_record(cached_local_stats(max_age))
+  # A key puts Gemini API in use before it has spent anything; without one,
+  # the record carries the usage a key left, as DeepSeek's does. Either way
+  # the line reads API, which is all that tells it from the subscription's.
+  record["ready"] = record["hasLocalStats"] or bool(api_key())
+  if record["ready"]:
+    record["tierLabel"] = TIER_LABEL
+  return record
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(description="Print the Gemini API usage record as JSON")
+  # --force rescans everything; --limits-only may reuse a scan for 15
+  # minutes. A key has no limits to ask Google for.
+  parser.add_argument("--force", action="store_true")
+  parser.add_argument("--limits-only", action="store_true")
+  parser.add_argument("--check-key", action="store_true", help="only check that Google takes GEMINI_API_KEY")
+  args = parser.parse_args()
+
+  if args.check_key:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    emit(check_key(key) if key else base_record())
+    return 0
+
+  try:
+    record = collect(scan_max_age(args.force, args.limits_only))
+  except Exception as error:
+    # A bug, not a state the panel should explain: an empty record keeps
+    # the panel steady, and stderr says what broke.
+    record = base_record()
+    warn(f"{type(error).__name__}: {error}")
+  emit(record)
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
