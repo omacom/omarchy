@@ -415,6 +415,17 @@ Item {
     livePreviewProc.running = true
   }
 
+  // The cached preview can disappear between selections (or while the picker
+  // is closed). Drop the stale ready flag so prepareLivePreview runs the
+  // helper again and the new file is picked up when it has been regenerated.
+  function invalidateLivePreview(preview) {
+    if (!preview || root.livePreviewReady[preview] !== true) return
+    var ready = {}
+    for (var r in root.livePreviewReady) if (r !== preview) ready[r] = true
+    root.livePreviewReady = ready
+    livePreviewTimer.restart()
+  }
+
   Timer {
     id: livePreviewTimer
     interval: 75
@@ -1067,6 +1078,9 @@ Item {
                   cache: false
                   smooth: true
                   opacity: status === Image.Ready ? 1 : 0
+                  onStatusChanged: if (status === Image.Error && item.liveReady) {
+                    Qt.callLater(function() { root.invalidateLivePreview(item.livePreviewPath) })
+                  }
                 }
 
                 Rectangle {

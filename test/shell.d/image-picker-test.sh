@@ -44,6 +44,38 @@ assertDeepEqual(
   'image picker parses optional live background columns'
 )
 
+const livePickerQml = fs.readFileSync(path.join(root, 'shell/plugins/image-picker/ImagePicker.qml'), 'utf8')
+const invalidateLiveFns = [
+  livePickerQml.match(/function prepareLivePreview\(\) \{[\s\S]*?\n  \}/)[0],
+  livePickerQml.match(/function invalidateLivePreview\(preview\) \{[\s\S]*?\n  \}/)[0]
+].join('\n')
+function livePreviewContext() {
+  const ctx = {
+    opened: true,
+    backgroundMode: true,
+    selectedIndex: 0,
+    imageArray: [{ livePath: '/video.mp4', livePreviewPath: '/cache/road.webp' }],
+    livePreviewReady: { '/cache/road.webp': true },
+    livePreviewFailed: {},
+    livePreviewProc: { running: false, preview: '', command: [], runningSet: false },
+    livePreviewTimer: { restarted: 0, restart() { this.restarted += 1 } },
+    scriptPath(name) { return '/plugin/' + name }
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(invalidateLiveFns, ctx)
+  return ctx
+}
+let liveContext = livePreviewContext()
+liveContext.invalidateLivePreview('/cache/road.webp')
+assert(!liveContext.livePreviewReady['/cache/road.webp'], 'a missing cached preview drops its ready flag')
+assertEqual(liveContext.livePreviewTimer.restarted, 1, 'a missing cached preview schedules regeneration')
+liveContext.prepareLivePreview()
+assert(liveContext.livePreviewProc.runningSet || liveContext.livePreviewProc.command.length > 0, 'a missing cached preview calls the helper again')
+liveContext = livePreviewContext()
+liveContext.invalidateLivePreview('/cache/other.webp')
+assert(liveContext.livePreviewReady['/cache/road.webp'], 'invalidating another preview keeps ready previews')
+assertEqual(liveContext.livePreviewTimer.restarted, 0, 'invalidating an unknown preview does nothing')
+
 assert(picker.itemMatches(images, 0, 'river'), 'image picker matches file names')
 assert(picker.itemMatches(images, 1, 'Gruvbox Dark'), 'image picker matches labels case-insensitively')
 assert(!picker.itemMatches(images, 2, 'river'), 'image picker rejects non-matching filters')
