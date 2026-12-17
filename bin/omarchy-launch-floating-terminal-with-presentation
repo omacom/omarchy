@@ -48,31 +48,36 @@ logo_width() {
 # instead of skipping the fit -- so identify it by walking up our own process
 # ancestry instead, matching whichever ancestor Hyprland knows as this class.
 own_client() {
-  local pid=$$ ppid match
+  local pid=$$ ppid match title
 
   while [[ -n $pid && $pid != 1 ]]; do
-    match=$(hyprctl clients -j | jq -r --arg id "$APP_ID" --arg p "$pid" \
-      '.[] | select(.class == $id and (.pid | tostring) == $p) | "\(.address) \(.size[0]) \(.size[1])"')
-    # A single-instance terminal owns every window of this class from one pid, so
-    # more than one match could be the menu's package installer rather than us.
-    [[ $match == *$'\n'* ]] && return 1
+    match=$(hyprctl clients -j | jq -r --arg id "$APP_ID" --arg p "$pid" '
+      [.[] | select((.pid | tostring) == $p)] |
+      if length > 1 then "shared"
+      elif length == 1 and .[0].floating and .[0].class == $id then
+        .[0] | "\(.address) \(.size[0]) \(.size[1])"
+      else empty end')
+    [[ $match == "shared" ]] && break
     [[ -n $match ]] && { printf '%s\n' "$match"; return 0; }
     ppid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
     [[ $ppid == $pid ]] && break
     pid=$ppid
   done
 
-  # The ancestry walk only finds a window whose owning process is a descendant
-  # of this script -- which misses a terminal that runs as a persistent server
-  # (e.g. `foot --server`), since the process that maps the window there is
-  # never our ancestor. This window carries $APP_ID, so when exactly one client
-  # does, that one is ours even without a pid match; more than one is ambiguous
-  # and left to the caller to skip.
-  match=$(hyprctl clients -j | jq -r --arg id "$APP_ID" \
-    '[.[] | select(.class == $id)] | if length == 1 then .[0] | "\(.address) \(.size[0]) \(.size[1])" else empty end')
-  [[ -n $match ]] && { printf '%s\n' "$match"; return 0; }
-
-  return 1
+  # A terminal server can map several windows from a single PID.
+  # Match the title this terminal actually sets before touching its geometry.
+  [[ -t 0 ]] || return 1
+  title="omarchy-presentation-$$"
+  { printf '\e[22;2t\e]2;%s\a' "$title" >/dev/tty; } 2>/dev/null || return 1
+  for _ in {1..20}; do
+    match=$(hyprctl clients -j | jq -r --arg id "$APP_ID" --arg title "$title" \
+      '.[] | select(.floating and .class == $id and .title == $title) | "\(.address) \(.size[0]) \(.size[1])"')
+    [[ -n $match ]] && break
+    sleep 0.05
+  done
+  printf '\e[23;2t' >/dev/tty
+  [[ -n $match && $match != *$'\n'* ]] || return 1
+  printf '%s\n' "$match"
 }
 
 # The window's current size, read directly by address rather than repeating
@@ -166,7 +171,7 @@ fit_window() {
     (( target_w == width && target_h == height )) && return 1
 
     hypr_dispatch "hl.dsp.window.resize({ window = \"address:$address\", x = $target_w, y = $target_h })" resizewindowpixel "exact $target_w $target_h,address:$address"
-    hypr_dispatch "hl.dsp.window.center({ window = \"address:$address\" })" centerwindow
+    hyprctl dispatch "hl.dsp.window.center({ window = \"address:$address\" })" >/dev/null
     settle_grid
   done
 }

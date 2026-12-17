@@ -43,11 +43,10 @@ hyprctl() {
 stty() { printf '%s\n' "50 80"; }
 
 # own_client's ancestry walk matches this process's own pid directly, and does
-# so even when another window shares the class -- the fallback below is only
-# for when no pid in the ancestry matches at all.
+# so even when another window shares the class.
 clients_json=$(jq -n --arg pid "$$" \
-  '[{class:"org.omarchy.terminal", pid: ($pid | tonumber), address:"0xmine", size:[321,222]},
-    {class:"org.omarchy.terminal", pid: 999999999, address:"0xother", size:[1,1]}]')
+  '[{class:"org.omarchy.terminal", floating:true, pid: ($pid | tonumber), address:"0xmine", size:[321,222]},
+    {class:"org.omarchy.terminal", floating:true, pid: 999999999, address:"0xother", size:[1,1]}]')
 result=$(own_client)
 [[ $result == "0xmine 321 222" ]] || fail "own_client matches its own pid over an unrelated window of the same class" "$result"
 pass "own_client matches its own pid over an unrelated window of the same class"
@@ -55,31 +54,30 @@ pass "own_client matches its own pid over an unrelated window of the same class"
 # A single-instance terminal maps every window of the class from one process, so
 # a shared pid is as ambiguous as no pid at all.
 clients_json=$(jq -n --arg pid "$$" \
-  '[{class:"org.omarchy.terminal", pid: ($pid | tonumber), address:"0xinstaller", size:[875,600]},
-    {class:"org.omarchy.terminal", pid: ($pid | tonumber), address:"0xmine", size:[875,600]}]')
-if result=$(own_client); then
+  '[{class:"org.omarchy.terminal", floating:true, pid: ($pid | tonumber), address:"0xinstaller", size:[875,600]},
+    {class:"org.omarchy.terminal", floating:true, pid: ($pid | tonumber), address:"0xmine", size:[875,600]}]')
+if result=$(own_client </dev/null); then
   fail "own_client refuses to guess between two clients sharing its pid" "$result"
 else
   pass "own_client refuses to guess between two clients sharing its pid"
 fi
 
-# A terminal running as a persistent server (e.g. `foot --server`) maps the
-# window from a process that isn't this script's ancestor, so the ancestry
-# walk never matches. $APP_ID is exclusive to this launcher, so when exactly
-# one client carries it, that one is unambiguously ours.
+# A popup with an app ID the launcher did not request must not resize an
+# existing floating terminal just because it has the expected app ID.
 clients_json=$(jq -n \
-  '[{class:"org.omarchy.terminal", pid: 999999999, address:"0xsolo", size:[444,333]}]')
-result=$(own_client)
-[[ $result == "0xsolo 444 333" ]] || fail "own_client falls back to the sole client of its class" "$result"
-pass "own_client falls back to the sole client of its class"
+  '[{class:"org.omarchy.terminal", floating:true, pid: 999999999, address:"0xsolo", size:[444,333]}]')
+if result=$(own_client </dev/null); then
+  fail "own_client leaves an unrelated sole client untouched" "$result"
+fi
+pass "own_client leaves an unrelated sole client untouched"
 
 # Ambiguous is not a guess: two clients of the class and no pid match leaves
 # nothing safe to fall back to, so own_client reports nothing rather than
 # picking one of them.
 clients_json=$(jq -n \
-  '[{class:"org.omarchy.terminal", pid: 999999999, address:"0xa", size:[1,1]},
-    {class:"org.omarchy.terminal", pid: 999999998, address:"0xb", size:[2,2]}]')
-if result=$(own_client); then
+  '[{class:"org.omarchy.terminal", floating:true, pid: 999999999, address:"0xa", size:[1,1]},
+    {class:"org.omarchy.terminal", floating:true, pid: 999999998, address:"0xb", size:[2,2]}]')
+if result=$(own_client </dev/null); then
   fail "own_client refuses to guess between two unmatched clients of its class" "$result"
 else
   pass "own_client refuses to guess between two unmatched clients of its class"
@@ -101,7 +99,7 @@ stty() { printf '%s\n' "50 12"; }
 : >"$dispatch_log"
 fit_height_err="$tmp_dir/fit-height-err"
 clients_json=$(jq -n --arg pid "$$" \
-  '[{class:"org.omarchy.terminal", pid: ($pid | tonumber), address:"0xzero", size:[500,0], monitor:0}]')
+  '[{class:"org.omarchy.terminal", floating:true, pid: ($pid | tonumber), address:"0xzero", size:[500,0], monitor:0}]')
 if fit_window 2>"$fit_height_err"; then
   fail "fit_window refuses a client whose height reads as 0"
 fi
@@ -125,7 +123,7 @@ own_client() {
 }
 
 clients_json=$(jq -n --arg pid "$$" \
-  '[{class:"org.omarchy.terminal", pid: ($pid | tonumber), address:"0xstuck", size:[100,50], monitor:0}]')
+  '[{class:"org.omarchy.terminal", floating:true, pid: ($pid | tonumber), address:"0xstuck", size:[100,50], monitor:0}]')
 fit_window && fail "fit_window should exhaust its nudge budget against a window stuck off-target" ||
   pass "fit_window exhausts its nudge budget rather than nudging forever"
 
