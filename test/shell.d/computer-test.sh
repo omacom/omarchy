@@ -1046,7 +1046,7 @@ with patch.object(hypr, "find", return_value=agent_window), \
     raise AssertionError("approval must not allow a sequence to use a replacement window")
   except ComputerError as error:
     assert "sequence window was replaced" in str(error), error
-  approve.assert_called_once_with("Press ctrl+s")
+  approve.assert_called_once_with("Press ctrl+s", action=None)
   send_to.assert_not_called()
 
 on_agent = {"address": "0xthem", "pid": 77, "workspace": {"name": hypr.AGENT_WORKSPACE}}
