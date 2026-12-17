@@ -11,6 +11,7 @@ Native Omarchy bar widget for Tailscale.
 - Browse machines from `tailscale status --json`
 - Copy a machine's Tailscale IP, host name, or DNS name
 - Send files to a machine with Taildrop, when the tailnet allows file sharing
+- Bridge another connection's tailnet, to reach its machines over ssh as `<machine>.<tailnet>.local` without switching
 
 ## Keyboard shortcuts
 
@@ -23,6 +24,7 @@ Inside the panel:
 - `d`: copy selected peer DNS name
 - `s`: send files to selected peer
 - `a`: add a Tailscale account
+- `b`: bridge or stop bridging the selected connection
 - `t`: toggle Tailscale
 - `r`: refresh status
 - `esc`: close
@@ -36,6 +38,10 @@ Inside the panel:
 ## Receiving files
 
 Incoming Taildrop files are saved to `~/Downloads` by the `omarchy-tailscale-receive` service, which announces each one with a notification: an image preview when the file is an image, the send glyph otherwise. Click the notification to open the file. The Tailscale service install enables it; `omarchy tailscale receive` runs the same loop by hand.
+
+## Bridges
+
+Tailscale puts a computer on one tailnet at a time. A bridge keeps a second one reachable: `omarchy-tailscale-bridge` runs another `tailscaled` as the user (`omarchy-tailscale-bridge@<tailnet>.service`), in userspace-networking mode so it leaves the system's routes and DNS alone, and its only way in is a SOCKS5 port on localhost. `~/.ssh/config` includes `~/.config/omarchy/ssh/tailscale-bridges.conf`, which sends `*.<tailnet>.local` through `omarchy-tailscale-bridge connect`. The panel reads `omarchy-tailscale-bridge list --json` while it's open, and the command pushes a refresh whenever it changes a bridge.
 
 ## Icon
 

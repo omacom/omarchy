@@ -337,6 +337,7 @@ function makeServiceCtx(overrides) {
     statusProcess: { running: false, command: [] },
     mullvadExitNodesProcess: { running: false, command: [] },
     accountsProcess: { running: false, command: [] },
+    bridgesProcess: { running: false },
     operatorProcess: { running: false, command: [] },
     pollWatchdog: { running: false, start() { this.running = true } }
   }, overrides)
@@ -349,12 +350,14 @@ idleCtx.refreshStatusAndAccounts(false, false)
 assert(idleCtx.statusProcess.running && idleCtx.statusProcess.command.includes('--peers=false'), 'idle tailscale poll runs light status')
 assert(!idleCtx.mullvadExitNodesProcess.running, 'idle tailscale poll skips exit-node list while panel is closed')
 assert(!idleCtx.accountsProcess.running, 'idle tailscale poll skips account list while panel is closed')
+assert(!idleCtx.bridgesProcess.running, 'idle tailscale poll skips bridge list while panel is closed')
 
 const openCtx = makeServiceCtx({ peersWanted: true })
 openCtx.refreshStatusAndAccounts(false, false)
 assert(openCtx.statusProcess.running && !openCtx.statusProcess.command.includes('--peers=false'), 'open tailscale panel polls full peers')
 assert(openCtx.mullvadExitNodesProcess.running, 'open tailscale panel fetches Mullvad exit nodes')
 assert(openCtx.accountsProcess.running, 'open tailscale panel fetches account list')
+assert(openCtx.bridgesProcess.running, 'open tailscale panel fetches bridge list')
 
 const badUserCtx = makeServiceCtx({ userName: '--evil=1' })
 badUserCtx.authorizeTailscaleOperator()
@@ -484,3 +487,21 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 (( send_status == 1 )) || fail "tailscale send exits 1 when tailscale CLI is missing" "exit=$send_status"
 [[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
+
+# A bridge's ssh ProxyCommand dials the machine name, without the bridge
+# suffix, on the port of the bridge with the longest suffix the host ends in.
+bridge_state="$send_dir/state/omarchy/tailscale-bridges"
+mkdir -p "$bridge_state/example.com" "$bridge_state/work.example.com"
+printf 'TAILNET=example.com\nPORT=1055\n' >"$bridge_state/example.com/env"
+printf 'TAILNET=work.example.com\nPORT=1056\n' >"$bridge_state/work.example.com/env"
+printf '#!/bin/bash\necho "$2"\n' >"$send_dir/bin/socat"
+chmod +x "$send_dir/bin/socat"
+
+bridge_connect() {
+  XDG_STATE_HOME="$send_dir/state" PATH="$send_dir/bin:$PATH" "$ROOT/bin/omarchy-tailscale-bridge" connect "$@"
+}
+
+[[ $(bridge_connect ops.example.com.local 22) == "SOCKS5-CONNECT:127.0.0.1:1055:ops:22" ]] || fail "bridge connect dials the machine on its bridge"
+[[ $(bridge_connect ops.work.example.com.local 22) == "SOCKS5-CONNECT:127.0.0.1:1056:ops:22" ]] || fail "bridge connect picks the longest matching bridge"
+! bridge_connect ops.other.local 22 2>/dev/null || fail "bridge connect refuses a host no bridge serves"
+pass "tailscale bridge connect routes each host to its own bridge"

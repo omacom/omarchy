@@ -36,6 +36,10 @@ Item {
   property var accounts: []
   property string selectedAccountId: ""
   property string selectedAccountLabel: ""
+  // Tailnets bridged by omarchy-tailscale-bridge: [{ tailnet, suffix, state }].
+  // Read while the panel is open, and pushed by the command when it changes one.
+  property var bridges: []
+  property string bridgePendingTailnet: ""
   property string switchingAccountId: ""
   property string renamingAccountId: ""
   property string settingExitNodeId: ""
@@ -79,6 +83,7 @@ Item {
   // actually changed.
   property string _peersSig: "[]"
   property string _accountsSig: "[]"
+  property string _bridgesSig: "[]"
   property string _tailnetExitNodesSig: "[]"
   property string _exitNodesSig: "[]"
   property string _mullvadRegionsSig: "[]"
@@ -243,6 +248,7 @@ Item {
       accountsProcess.running = true
       launched = true
     }
+    if (wantPanelDetails && !bridgesProcess.running) bridgesProcess.running = true
     // Arm on the launch that needs watching and leave it alone after that.
     // Restarting it every refresh pushes the deadline out ahead of a hung
     // process forever once the refresh interval is shorter than the timeout,
@@ -430,6 +436,34 @@ Item {
     _preLoginAuthUrl = authUrl
     loginProcess.command = plan.command
     loginProcess.running = true
+  }
+
+  function bridgeFor(account) {
+    var tailnet = account ? String(account.tailnet || "") : ""
+    for (var i = 0; i < bridges.length; i++) {
+      if (bridges[i].tailnet === tailnet) return bridges[i]
+    }
+    return null
+  }
+
+  function parseBridges(raw) {
+    var next = []
+    try { next = JSON.parse(String(raw || "").trim() || "[]") } catch (error) {}
+    if (!Array.isArray(next)) next = []
+    var sig = JSON.stringify(next)
+    bridgePendingTailnet = ""
+    if (sig === _bridgesSig) return
+    _bridgesSig = sig
+    bridges = next
+  }
+
+  // The command runs on its own: adding waits on a browser sign-in, and
+  // pushes a refresh at each step, so the panel can close meanwhile.
+  function toggleBridge(account) {
+    var tailnet = account ? String(account.tailnet || "") : ""
+    if (!installed || tailnet === "" || bridgePendingTailnet !== "") return
+    bridgePendingTailnet = tailnet
+    Quickshell.execDetached(["omarchy-tailscale-bridge", bridgeFor(account) ? "remove" : "add", tailnet])
   }
 
   function switchAccount(id) {
@@ -651,6 +685,14 @@ Item {
         }
       }
     }
+  }
+
+  Process {
+    id: bridgesProcess
+    running: false
+    command: ["omarchy-tailscale-bridge", "list", "--json"]
+    // Parse when the output is complete: onExited can arrive before it is.
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.parseBridges(text) }
   }
 
   Process {

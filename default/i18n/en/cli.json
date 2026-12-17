@@ -447,6 +447,11 @@
   "tailscale.exitNodeRestored": "Tailscale exit node restored",
   "tailscale.dnsRestoreFailed": "Couldn't restore Tailscale DNS",
   "tailscale.dnsRestoreHint": "Re-enable MagicDNS in Tailscale",
+  "tailscale.bridgeSignIn": "Sign in to bridge %1",
+  "tailscale.bridgeSignInAs": "Pick %1 in the browser",
+  "tailscale.bridgeWrongTailnet": "That signed in to %1 instead",
+  "tailscale.bridged": "Bridged %1",
+  "tailscale.bridgedHint": "Reach its machines over ssh as <machine>.%1",
   "tailscale.fileCount": {
     "one": "%1 file",
     "other": "%1 files"

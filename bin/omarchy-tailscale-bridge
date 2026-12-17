@@ -1,0 +1,228 @@
+#!/bin/bash
+
+# omarchy:summary=Reach the machines on another tailnet over ssh while Tailscale stays on this one
+# omarchy:subcommand=add <tailnet> — Bridge a tailnet, signing in to it in the browser
+# omarchy:subcommand=remove <tailnet> — Stop bridging a tailnet and sign the bridge out
+# omarchy:subcommand=list [--json] — List bridged tailnets and whether they're connected
+# omarchy:examples=omarchy tailscale bridge add example.com | ssh server.example.com.local
+
+# Tailscale puts a computer on one tailnet at a time. A bridge is a second
+# tailscaled for another tailnet, run as the user in userspace-networking mode:
+# it changes no routes or DNS and only listens on a localhost SOCKS5 port.
+# ssh reaches its machines as <machine>.<tailnet>.local through `connect`,
+# which ssh runs as the ProxyCommand from the config this command writes.
+
+set -euo pipefail
+
+STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/tailscale-bridges"
+SSH_CONF="$HOME/.config/omarchy/ssh/tailscale-bridges.conf"
+SSH_INCLUDE="Include ~/.config/omarchy/ssh/tailscale-bridges.conf"
+FIRST_PORT=1055
+
+usage() {
+  echo "Usage: omarchy-tailscale-bridge add <tailnet> | remove <tailnet> | list [--json]"
+}
+
+# Tailnet names are domains ("example.com"), GitHub orgs ("someone.github") or
+# email addresses ("someone@gmail.com"); keep what's valid in a host name.
+slug() {
+  local name="${1,,}"
+  name="${name//[^a-z0-9.-]/-}"
+  echo "${name##[.-]}"
+}
+
+unit() { echo "omarchy-tailscale-bridge@$1.service"; }
+socket() { echo "${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tailscale-bridge-$1.sock"; }
+bridge_tailscale() { tailscale --socket="$(socket "$1")" "${@:2}"; }
+
+bridges() {
+  local dir
+  for dir in "$STATE_ROOT"/*/; do
+    [[ -f $dir/env ]] && basename "$dir"
+  done
+}
+
+bridge_port() { sed -n 's/^PORT=//p' "$STATE_ROOT/$1/env"; }
+bridge_tailnet() { sed -n 's/^TAILNET=//p' "$STATE_ROOT/$1/env"; }
+
+free_port() {
+  local port=$FIRST_PORT used
+  used=" $(for b in $(bridges); do bridge_port "$b"; done | tr '\n' ' ') "
+  while [[ $used == *" $port "* ]] || ss -Hltn "sport = :$port" | grep -q .; do
+    port=$((port + 1))
+  done
+  echo "$port"
+}
+
+# Running, NeedsLogin, Stopped (no daemon), or whatever tailscaled reports.
+# Without a socket, tailscale spends five seconds retrying before it gives up.
+bridge_state() {
+  local status
+  if [[ -S $(socket "$1") ]] && status=$(bridge_tailscale "$1" status --json 2>/dev/null); then
+    jq -r '.BackendState // "Unknown"' <<<"$status"
+  else
+    echo "Stopped"
+  fi
+}
+
+bridge_current_tailnet() {
+  bridge_tailscale "$1" status --json 2>/dev/null | jq -r '.CurrentTailnet.Name // empty'
+}
+
+write_ssh_config() {
+  mkdir -p "$(dirname "$SSH_CONF")"
+  {
+    echo "# Written by omarchy-tailscale-bridge. Changes are overwritten."
+    local b
+    for b in $(bridges); do
+      echo
+      echo "Host *.$b.local"
+      echo "  ProxyCommand omarchy-tailscale-bridge connect %h %p"
+    done
+  } >"$SSH_CONF"
+
+  # Match all puts the Include back at the top level even when something
+  # later prepends Host blocks above it, which would otherwise scope it.
+  local config="$HOME/.ssh/config"
+  if [[ ! -f $config ]] || ! grep -qxF "$SSH_INCLUDE" "$config"; then
+    mkdir -p -m 700 "$HOME/.ssh"
+    {
+      printf 'Match all\n%s\n\n' "$SSH_INCLUDE"
+      [[ -f $config ]] && cat "$config"
+    } >"$config.omarchy-tmp"
+    chmod 600 "$config.omarchy-tmp"
+    mv "$config.omarchy-tmp" "$config"
+  fi
+}
+
+refresh_shell() {
+  omarchy-shell -q omarchy.tailscale refresh >/dev/null 2>&1 || true
+}
+
+notify() {
+  omarchy-notification-send -g "󰌘" "$@" || true
+}
+
+add() {
+  local tailnet="$1" name account sock state url
+  name=$(slug "$tailnet")
+  [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
+
+  account=$(tailscale switch --list --json 2>/dev/null | jq -r --arg t "$tailnet" 'first(.[] | select(.tailnet == $t) | .account) // empty' || true)
+
+  if [[ ! -f $STATE_ROOT/$name/env ]]; then
+    mkdir -p "$STATE_ROOT/$name"
+    printf 'TAILNET=%s\nPORT=%s\n' "$tailnet" "$(free_port)" >"$STATE_ROOT/$name/env"
+  fi
+  write_ssh_config
+  systemctl --user enable --now "$(unit "$name")"
+
+  sock=$(socket "$name")
+  for _ in {1..50}; do
+    [[ -S $sock ]] && break
+    sleep 0.1
+  done
+
+  state=$(bridge_state "$name")
+  if [[ $state == "Running" && $(bridge_current_tailnet "$name") == "$tailnet" ]]; then
+    echo "$tailnet is already bridged. Reach its machines as <machine>.$name.local."
+    refresh_shell
+    return
+  fi
+
+  # up blocks until someone signs in, so watch for the sign-in page alongside it.
+  bridge_tailscale "$name" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
+  local up=$!
+  refresh_shell
+
+  for _ in {1..100}; do
+    url=$(bridge_tailscale "$name" status --json 2>/dev/null | jq -r '.AuthURL // empty')
+    [[ -n $url ]] && break
+    kill -0 "$up" 2>/dev/null || break
+    sleep 0.2
+  done
+
+  if [[ -n $url ]]; then
+    echo "Sign in to ${account:-$tailnet} at $url"
+    notify "$(omarchy-i18n tailscale.bridgeSignIn "$tailnet")" "$(omarchy-i18n tailscale.bridgeSignInAs "${account:-$tailnet}")"
+    omarchy-launch-browser "$url" >/dev/null 2>&1 &
+  fi
+
+  if ! wait "$up"; then
+    echo "Signing in to $tailnet didn't finish. Run this again to retry." >&2
+    refresh_shell
+    exit 1
+  fi
+
+  # The browser signs in with whichever account it's on, which can be a
+  # different tailnet. Don't leave the bridge there.
+  local joined
+  joined=$(bridge_current_tailnet "$name")
+  if [[ $joined != "$tailnet" ]]; then
+    bridge_tailscale "$name" logout >/dev/null 2>&1 || true
+    echo "That signed in to $joined instead of $tailnet. Run this again and pick ${account:-$tailnet}." >&2
+    notify -u critical "$(omarchy-i18n tailscale.bridgeWrongTailnet "$joined")" "$(omarchy-i18n tailscale.bridgeSignInAs "${account:-$tailnet}")"
+    refresh_shell
+    exit 1
+  fi
+
+  echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
+  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
+  refresh_shell
+}
+
+remove() {
+  local name
+  name=$(slug "$1")
+  if [[ -z $name || ! -d $STATE_ROOT/$name ]]; then
+    echo "$1 isn't bridged." >&2
+    exit 1
+  fi
+
+  bridge_tailscale "$name" logout >/dev/null 2>&1 || true
+  systemctl --user disable --now "$(unit "$name")" >/dev/null 2>&1 || true
+  rm -rf "${STATE_ROOT:?}/$name"
+  write_ssh_config
+  echo "Stopped bridging $1."
+  refresh_shell
+}
+
+list() {
+  local b json=false
+  [[ ${1:-} == "--json" ]] && json=true
+
+  for b in $(bridges); do
+    if $json; then
+      jq -nc --arg tailnet "$(bridge_tailnet "$b")" --arg suffix "$b.local" --arg state "$(bridge_state "$b")" \
+        '{tailnet: $tailnet, suffix: $suffix, state: $state}'
+    else
+      printf '%s\t*.%s.local\t%s\n' "$(bridge_tailnet "$b")" "$b" "$(bridge_state "$b")"
+    fi
+  done | if $json; then jq -sc .; else cat; fi
+}
+
+# ssh's ProxyCommand: dial <machine> on the bridge whose suffix the host ends
+# in, the longest one when bridges nest (example.com and dev.example.com).
+connect() {
+  local host="$1" port="$2" b match=""
+  for b in $(bridges); do
+    if [[ $host == *".$b.local" ]] && ((${#b} > ${#match})); then
+      match=$b
+    fi
+  done
+
+  if [[ -z $match ]]; then
+    echo "No Tailscale bridge for $host. Bridge its tailnet from the Tailscale panel." >&2
+    exit 1
+  fi
+
+  exec socat - "SOCKS5-CONNECT:127.0.0.1:$(bridge_port "$match"):${host%".$match.local"}:$port"
+}
+
+case "${1:-}" in
+  add | remove) (($# == 2)) || { usage >&2; exit 1; }; "$1" "$2" ;;
+  list) list "${2:-}" ;;
+  connect) (($# == 3)) || { usage >&2; exit 1; }; connect "$2" "$3" ;;
+  -h | --help) usage ;;
+  *) usage >&2; exit 1 ;;
+esac

@@ -591,6 +591,7 @@ Panel {
         else if (t === "s" || t === "S") root.sendPeerFile(root.selectedPeer())
         else if (t === "/" && peerSearch.visible) peerSearch.forceActiveFocus()
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
+        else if ((t === "b" || t === "B") && root.focusSection === "accounts") tailscale.toggleBridge(root.selectedAccount())
       }
 
       ColumnLayout {
@@ -1194,6 +1195,14 @@ Panel {
     readonly property bool renaming: account && root.editingAccountId === String(account.id || "")
     readonly property bool renameInFlight: account && tailscale.renamingAccountId === String(account.id || "")
     readonly property string accountText: account ? tailscale.accountLabel(account) : Commons.I18n.t("tailscale.account")
+    readonly property var bridge: tailscale.bridgeFor(account)
+    readonly property bool bridgePending: account && tailscale.bridgePendingTailnet === String(account.tailnet || "")
+    readonly property string bridgeText: {
+      if (bridge && bridge.state === "Running") return Commons.I18n.t("tailscale.bridgeReach").arg(bridge.suffix)
+      if (bridge && bridge.state === "NeedsLogin") return Commons.I18n.t("tailscale.bridgeNeedsSignIn")
+      if (bridge || bridgePending) return Commons.I18n.t("tailscale.bridgeConnecting")
+      return ""
+    }
 
     hasCursor: root.cursorActive && root.focusSection === "accounts" && root.accountIndex === rowIndex
     current: selectedAccount
@@ -1296,18 +1305,52 @@ Panel {
         }
       }
 
-      Text {
-        id: nameLabel
+      ColumnLayout {
         visible: !accountRow.renaming
-        textFormat: Text.PlainText
-        text: accountRow.accountText
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.body
-        font.bold: accountRow.selectedAccount
-        elide: Text.ElideRight
+        spacing: 0
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
+
+        Text {
+          id: nameLabel
+          textFormat: Text.PlainText
+          text: accountRow.accountText
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          font.bold: accountRow.selectedAccount
+          elide: Text.ElideRight
+          Layout.fillWidth: true
+        }
+
+        Text {
+          visible: accountRow.bridgeText !== ""
+          textFormat: Text.PlainText
+          text: accountRow.bridgeText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          elide: Text.ElideRight
+          Layout.fillWidth: true
+        }
+      }
+
+      // Keeps this tailnet reachable over ssh while Tailscale is on another.
+      PanelActionButton {
+        id: bridgeButton
+        // Bridging the tailnet Tailscale is already on would do nothing.
+        visible: !accountRow.renaming && accountRow.account && String(accountRow.account.tailnet || "") !== "" && (!accountRow.selectedAccount || accountRow.bridge !== null)
+        readonly property bool hot: accountMouse.containsMouse || accountRow.hasCursor
+        opacity: hot || accountRow.bridge ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
+        iconText: "󰌘"
+        tooltipText: accountRow.bridge ? Commons.I18n.t("tailscale.stopBridging") : Commons.I18n.t("tailscale.bridge")
+        foreground: root.foreground
+        fontFamily: root.fontFamily
+        outlined: accountRow.bridge !== null
+        enabled: (hot || accountRow.bridge !== null) && !accountRow.bridgePending
+        Layout.alignment: Qt.AlignVCenter
+        onClicked: tailscale.toggleBridge(accountRow.account)
       }
 
       PanelActionButton {
