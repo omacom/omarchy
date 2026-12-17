@@ -35,7 +35,22 @@ chmod +x "$pkg_bin"/*
 cat >"$mock_bin/claude" <<'SH'
 #!/bin/bash
 if [[ ${1:-} == "auth" && ${2:-} == "login" ]]; then
-  "${BROWSER:-omarchy-test-default-browser}" "https://claude.com/oauth/authorize"
+  if [[ -n ${OMARCHY_TEST_LOGIN_NEEDS_TERMINAL:-} ]]; then
+    if [[ -t 1 ]]; then
+      "${BROWSER:-omarchy-test-default-browser}" "https://claude.com/oauth/authorize"
+      printf '\033[1mSign in at\033[0m https://claude.com/oauth/authorize\n'
+      printf 'Paste code here if prompted > '
+      read -r pasted
+      [[ -z ${OMARCHY_TEST_LOGIN_PASTED:-} ]] || printf '%s' "$pasted" >"$OMARCHY_TEST_LOGIN_PASTED"
+    else
+      # As the real CLI does off a terminal: no browser, a code to paste instead.
+      echo "Sign into Claude in the browser window that opens."
+      read -r code
+      [[ -n $code ]] || exit 1
+    fi
+  else
+    "${BROWSER:-omarchy-test-default-browser}" "https://claude.com/oauth/authorize"
+  fi
   if [[ -n ${OMARCHY_TEST_LOGIN_HANGS:-} ]]; then
     echo $$ >"$OMARCHY_TEST_LOGIN_HANGS"
     exec sleep 30
@@ -734,6 +749,25 @@ fi
 grep -q "^@@omarchy error That's Events" "$test_tmp/events-dup" || fail "--events reports a failure as a tagged line" "$(cat "$test_tmp/events-dup")"
 pass "--events reports progress and results for the panel"
 
+# Claude Code opens its browser only while its output goes to a terminal, and
+# off one waits for the code its page shows instead. The panel follows the
+# login through a pipe, so the add gives it a terminal and relays what it
+# writes there as plain lines; a code pasted into the panel still reaches it.
+: >"$OMARCHY_TEST_BROWSER_LOG"
+rm -f "$test_tmp/pasted"
+OMARCHY_TEST_LOGIN_NEEDS_TERMINAL=1 OMARCHY_TEST_LOGIN_PASTED="$test_tmp/pasted" \
+  OMARCHY_TEST_LOGIN_UUID=u-terminal OMARCHY_TEST_LOGIN_EMAIL=terminal@example.com \
+  omarchy-agent-account-add --events claude Terminal <<<"ABCD-EFGH" >"$test_tmp/terminal-output"
+grep -qx -- "--private https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
+  fail "a Claude login the panel follows opens its browser" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
+grep -qx "@@omarchy done Added Terminal (terminal@example.com)." "$test_tmp/terminal-output" ||
+  fail "a Claude login the panel follows finishes" "$(cat "$test_tmp/terminal-output")"
+grep -qx "Sign in at https://claude.com/oauth/authorize" "$test_tmp/terminal-output" ||
+  fail "what the login writes to its terminal reaches the panel as plain lines" "$(cat -A "$test_tmp/terminal-output")"
+! grep -q $'\r\|\x1b' "$test_tmp/terminal-output" || fail "no terminal escapes or line ends reach the panel" "$(cat -A "$test_tmp/terminal-output")"
+[[ $(cat "$test_tmp/pasted") == "ABCD-EFGH" ]] || fail "a code pasted into the panel reaches Claude's login"
+pass "Claude's login opens its browser from the panel, and takes a pasted code"
+
 # An account that's added but can't be made active says so, rather than
 # claiming tokens now flow from it.
 : >"$notifications"
@@ -1022,6 +1056,17 @@ pass "refresh saves who each home is signed in as now"
     omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-first-output"
   grep -qx "@@omarchy done Signed in to Codex." "$test_tmp/events-first-output" ||
     fail "a panel first sign-in reports done" "$(cat "$test_tmp/events-first-output")"
+
+  # Claude's first sign-in from the panel is the one reported without a
+  # browser: it takes the terminal the added account's does.
+  mkdir -p "$HOME/.claude"
+  : >"$OMARCHY_TEST_BROWSER_LOG"
+  OMARCHY_TEST_LOGIN_NEEDS_TERMINAL=1 OMARCHY_TEST_LOGIN_UUID=acct-claude OMARCHY_TEST_LOGIN_EMAIL=claude@example.com \
+    omarchy-agent-account-add --events claude </dev/null >"$test_tmp/events-claude-first-output"
+  grep -qx "default https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" ||
+    fail "Claude's first sign-in from the panel opens its browser" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
+  grep -qx "@@omarchy done Signed in to Claude." "$test_tmp/events-claude-first-output" ||
+    fail "Claude's first sign-in from the panel reports done" "$(cat "$test_tmp/events-claude-first-output")"
 )
 [[ ! -s $OMARCHY_TEST_PKG_LOG ]] ||
   fail "signing in does not install desktop apps" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"

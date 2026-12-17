@@ -223,6 +223,87 @@ interruptible() {
   wait $!
 }
 
+# Claude Code opens the browser for its login only while its output goes to a
+# terminal: anywhere else it takes itself for headless, skips the browser, and
+# waits for the code its page shows instead. The panel follows a login through
+# a pipe, so Claude's gets a terminal of its own, wide enough that nothing it
+# prints is wrapped, and what it writes there is relayed on without the escape
+# sequences and line ends a terminal adds. Stdin stays the panel's, where a
+# pasted code comes from. The other CLIs open their browser either way.
+login_cli() {
+  if [[ $events != "true" || $provider != "claude" ]]; then
+    interruptible "$@" 2>&1
+    return
+  fi
+  python3 - "$@" 3<&0 <<'PY' &
+import codecs, errno, fcntl, os, pty, re, select, signal, struct, subprocess, sys, termios
+
+ANSI = re.compile(r"\x1b\[[0-9:;<=>?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+master_fd, slave_fd = pty.openpty()
+fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 1000, 0, 0))
+proc = subprocess.Popen(sys.argv[1:], stdin=3, stdout=slave_fd, stderr=slave_fd)
+os.close(slave_fd)
+
+def stop(_sig, _frame):
+  for fn in (proc.terminate, lambda: os.close(master_fd)):
+    try: fn()
+    except OSError: pass
+  os._exit(130)
+
+signal.signal(signal.SIGTERM, stop)
+signal.signal(signal.SIGINT, stop)
+
+decode = codecs.getincrementaldecoder("utf-8")("replace")
+buf = ""
+
+def relay(text):
+  # Only whole lines go on, so an escape sequence split across two reads is
+  # never relayed half.
+  end = text.rfind("\n")
+  if end == -1:
+    return text
+  out = text[:end + 1]
+  out = ANSI.sub("", out).replace("\r\n", "\n").replace("\r", "")
+  if out:
+    sys.stdout.write(out)
+    sys.stdout.flush()
+  return text[end + 1:]
+
+def read_more():
+  global buf
+  try:
+    chunk = os.read(master_fd, 65536)
+  except OSError as exc:
+    if exc.errno == errno.EIO:
+      return False
+    raise
+  if not chunk:
+    return False
+  buf = relay(buf + decode.decode(chunk))
+  return True
+
+while True:
+  if select.select([master_fd], [], [], 0.2)[0]:
+    if not read_more():
+      break
+  if proc.poll() is not None:
+    # Everything the login wrote is in the terminal by now. Take it and stop,
+    # so a process that kept the terminal open cannot hold the panel.
+    while select.select([master_fd], [], [], 0)[0]:
+      if not read_more():
+        break
+    break
+buf += decode.decode(b"", final=True)
+if buf:
+  tail = ANSI.sub("", buf).replace("\r\n", "\n").replace("\r", "")
+  if tail:
+    sys.stdout.write(tail if tail.endswith("\n") else tail + "\n")
+os.close(master_fd)
+sys.exit(proc.wait())
+PY
+  wait $!
+}
+
 # Each agent's CLI is a package installed the first time it's needed. Signing
 # in is often that time, so the install happens here, where the panel can show
 # it, rather than looking like the login hanging. pacman only draws progress
@@ -433,7 +514,7 @@ esac
 
 # The CLI's own home, whatever this shell has pointed it at.
 login() {
-  interruptible env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${login_command[@]}" 2>&1
+  login_cli env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=" "${login_command[@]}"
 }
 
 # Signing an account that's already here in again: the primary through the
@@ -457,11 +538,11 @@ if [[ -n $reauth ]]; then
 
   if [[ $(cut -f4 <<<"$found") == "1" ]]; then
     say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
-    interruptible "${where[@]}" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
+    login_cli "${where[@]}" "${login_command[@]}" || fail "$(omarchy-i18n agents.signInFailed "$name")"
   else
     say "$(omarchy-i18n agents.signInAgainPrivate)"
     private_browser
-    interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
+    login_cli "${where[@]}" BROWSER="$browser" "${login_command[@]}" || fail "$(omarchy-i18n agents.signInFailed "$name")"
   fi
   if [[ $provider == "claude" ]]; then
     installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
@@ -515,7 +596,7 @@ EOF
   home=$(omarchy-agent-account-state begin "$provider" "$label" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
 
   private_browser
-  interruptible env BROWSER="$browser" "$home_env=$home" "${login_command[@]}" 2>&1
+  login_cli env BROWSER="$browser" "$home_env=$home" "${login_command[@]}"
 
   if account=$(omarchy-agent-account-state register "$provider" "$label" "$home" 2>&1); then
     home=""
