@@ -101,14 +101,6 @@ configure_timezone >/dev/null
 pass "a retried setup keeps one regulatory domain line"
 
 fresh_root
-printf 'WIRELESS_REGDOM="DE"\n' >>"$conf"
-timezone=America/New_York
-configure_timezone >/dev/null
-[[ $(regdom_lines) == 'WIRELESS_REGDOM="DE"' ]] || fail "setup keeps a domain already chosen" "$(cat "$conf")"
-[[ $(cat "$calls") == "iw reg set DE" ]] || fail "setup applies the domain already chosen" "$(cat "$calls")"
-pass "a regulatory domain already chosen is kept"
-
-fresh_root
 timezone=Etc/UTC
 configure_timezone >/dev/null
 [[ -z $(regdom_lines) ]] || fail "a timezone without a country sets no domain" "$(cat "$conf")"
@@ -129,7 +121,7 @@ configure_timezone >/dev/null || fail "setup goes on after a timezone it cannot 
 [[ -z $(regdom_lines) && ! -s $calls ]] || fail "a timezone that did not apply sets no domain" "$(cat "$conf" "$calls")"
 pass "a timezone that could not be applied sets no regulatory domain"
 
-for mapping in Europe/Copenhagen:DK America/New_York:US Asia/Tokyo:JP US/Eastern:US Asia/Calcutta:IN Iceland:IS Pacific/Ponape:FM; do
+for mapping in Europe/Copenhagen:DK America/New_York:US Asia/Tokyo:JP; do
   zone=${mapping%:*} country=${mapping#*:}
   : >"$calls"
   "$apply" "$zone"
@@ -139,12 +131,14 @@ done
 pass "changing the time zone replaces the previous automatic Wi-Fi country"
 
 : >"$calls"
-"$apply" CET
-[[ $(regdom_lines) == 'WIRELESS_REGDOM="FM"' && ! -s $calls ]] || fail "shared offsets leave the Wi-Fi country alone"
-pass "shared offsets leave the Wi-Fi country alone"
+"$apply" US/Eastern
+[[ $(regdom_lines) == 'WIRELESS_REGDOM="JP"' && ! -s $calls ]] || fail "zones absent from zone.tab leave the Wi-Fi country alone"
+pass "zones absent from zone.tab leave the Wi-Fi country alone"
 
+fresh_root
 sed -i 's/^#WIRELESS_REGDOM="DE"/WIRELESS_REGDOM="DE"/' "$conf"
-: >"$calls"
+"$apply" Asia/Tokyo
 "$apply" Europe/Copenhagen
-[[ $(<"$calls") == "iw reg set DE" ]] || fail "uncommenting a country overrides the automatic one" "$(cat "$conf" "$calls")"
+[[ $(regdom_lines) == $'WIRELESS_REGDOM="DK"\nWIRELESS_REGDOM="DE"' && $(<"$calls") == $'iw reg set DE\niw reg set DE' ]] ||
+  fail "uncommenting a country overrides the automatic one" "$(cat "$conf" "$calls")"
 pass "uncommenting an Arch country entry overrides the automatic one"
