@@ -60,7 +60,7 @@ another string.
 
 ## Menu (`menu.json`) — 413 keys
 
-240 strings translated, 254 intentionally left in
+258 strings translated, 252 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -133,6 +133,9 @@ English (brand names and technical tokens).
 | `appearance.windows.transparency.glassy` | label: Glassy Windows | label: Vitraj fenestroj |
 | `appearance.windows.one-window-ratio-on` | label: 1-Window Ratio On | label: Unu-fenestra rativo aktivaj |
 | `appearance.windows.one-window-ratio-off` | label: 1-Window Ratio Off | label: Unu-fenestra rativo neaktivaj |
+| `appearance.voice-effect` | label: Voice Effect | label: Voĉefekto |
+| `appearance.voice-effect.ribbons` | label: Harmonic Ribbons | label: Harmoniaj rubandoj |
+| `appearance.voice-effect.halo` | label: Eclipse Halo | label: Eklipsa haloo |
 | `appearance.branding` | label: Branding | label: Markilo |
 | `appearance.branding.screensaver` | label: Screensaver | label: Ecranŝildilo |
 | `appearance.branding.about` | label: About | label: Pri |
@@ -234,6 +237,11 @@ English (brand names and technical tokens).
 | `setup.default` | label: Defaults | label: Defaŭltoj |
 | `setup.default.browser` | label: Browser / title: Default Browser | label: Retumilo / title: Defaŭlta retumilo |
 | `setup.default.dictation` | label: Dictation / title: Default Dictation | label: Dikcio / title: Defaŭlta dikcio |
+| `setup.default.voice` | label: Voice / title: Default Voice | label: Voĉo / title: Defaŭlta voĉo |
+| `setup.default.voice-brain` | label: Voice Brain | label: Voĉcerbo |
+| `setup.default.voice.woman` | label: Woman | label: Virino |
+| `setup.default.voice.man` | label: Man | label: Viro |
+| `setup.default.voice.install` | label: Install Voice | label: Instali voĉon |
 | `setup.default.terminal` | label: Terminal / title: Default Terminal | label: Terminalo / title: Defaŭlta terminalo |
 | `setup.default.editor` | label: Editor / title: Default Editor | label: Redaktilo / title: Defaŭlta redaktilo |
 | `setup.plugin` | label: Plugins | label: Kromprogramoj |
@@ -245,7 +253,14 @@ English (brand names and technical tokens).
 | `setup.security` | label: Security | label: Sekureco |
 | `setup.config` | label: Config | label: Agordo |
 | `setup.security.fingerprint` | label: Fingerprint | label: Fingrospuro |
-| `setup.security.ssh-agent` | label: SSH Agent | label: SSH-agento |
+| `setup.security.fido2` | label: Security Key / description: Use a YubiKey or other FIDO2 key for sudo and admin prompts | label: Sekurecŝlosilo / description: Uzi YubiKey aŭ alian FIDO2-ŝlosilon por sudo kaj administraj petoj |
+| `setup.security.ssh.publish` | label: Publish SSH Key to GitHub / description: Create this computer's SSH key and add it to GitHub | label: Publikigi SSH-ŝlosilon al GitHub / description: Krei la SSH-ŝlosilon de ĉi tiu komputilo kaj aldoni ĝin al GitHub |
+| `setup.security.ssh.revoke` | label: Revoke SSH Key on GitHub / description: Delete this or a lost computer's SSH key from GitHub | label: Revoki SSH-ŝlosilon en GitHub / description: Forigi la SSH-ŝlosilon de ĉi tiu aŭ perdita komputilo el GitHub |
+| `setup.security.ssh.sync` | label: Sync SSH Keys from GitHub / description: Let the SSH keys on GitHub log in here, and drop the ones removed there | label: Sinkronigi SSH-ŝlosilojn el GitHub / description: Permesi al la SSH-ŝlosiloj en GitHub ensaluti ĉi tie, kaj forigi tiujn forigitajn tie |
+| `setup.security.ssh.sshd` | label: Allow SSH Logins / description: Let other computers log in to this one over SSH with an authorized key | label: Permesi SSH-ensalutojn / description: Permesi al aliaj komputiloj ensaluti en ĉi tiun per SSH kun rajtigita ŝlosilo |
+| `setup.security.ssh.stop-logins` | label: Stop SSH Logins / description: Turn off the SSH server and close its port | label: Haltigi SSH-ensalutojn / description: Malŝalti la SSH-servilon kaj fermi ĝian pordon |
+| `setup.security.ssh.switch` | label: Switch SSH to TPM / description: Replace gcr's SSH agent with the TPM agent that holds this computer's key | label: Ŝalti SSH al TPM / description: Anstataŭigi la SSH-agenton de gcr per la TPM-agento, kiu tenas la ŝlosilon de ĉi tiu komputilo |
+| `setup.security.ssh.gcr-off` | label: Turn Off gcr SSH Agent / description: Stop gcr's SSH agent, so SSH uses one you set up yourself | label: Malŝalti gcr SSH-agenton / description: Haltigi la SSH-agenton de gcr, por ke SSH uzu unu agorditan de vi |
 | `setup.security.sudoless-docker` | label: Sudoless Docker | label: Docker sen sudo |
 | `setup.security.passwordless-sudo` | label: Passwordless Sudo | label: Sudo sen pasvorto |
 | `setup.security.passwordless-login` | label: Passwordless Login | label: Senpasvorta ensaluto |
@@ -264,6 +279,7 @@ English (brand names and technical tokens).
 | `install.browser` | label: Browser | label: Retumilo |
 | `install.webapp` | label: Web App | label: Reta aplikaĵo |
 | `install.terminal` | label: Terminal | label: Terminalo |
+| `install.phone` | label: Phone | label: Telefono |
 | `install.preinstalls` | label: Preinstalls | label: Preinstalaĵoj |
 | `install.gaming.xbox-controllers` | label: Xbox Controllers | label: Xbox-regililoj |
 | `install.gaming.tools` | label: Gaming Tools / description: MangoHud, Gamescope, GameMode | label: Ludaj iloj / description: MangoHud, Gamescope, GameMode |
@@ -280,11 +296,12 @@ English (brand names and technical tokens).
 | `remove.gaming` | label: Gaming / title: Remove | label: Ludoj / title: Forigi |
 | `remove.browser` | label: Browser / title: Remove | label: Retumilo / title: Forigi |
 | `remove.webapp` | label: Web App | label: Reta aplikaĵo |
+| `remove.phone` | label: Phone | label: Telefono |
 | `remove.preinstalls` | label: Preinstalls | label: Preinstalaĵoj |
 | `remove.security` | label: Security / title: Remove | label: Sekureco / title: Forigi |
 | `remove.security.fingerprint` | label: Fingerprint | label: Fingrospuro |
+| `remove.security.fido2` | label: Security Key | label: Sekurecŝlosilo |
 | `remove.security.sudoless-docker` | label: Sudoless Docker | label: Docker sen sudo |
-| `remove.service.ssh-agent` | label: SSH Agent | label: SSH-agento |
 | `remove.gaming.xbox-controllers` | label: Xbox Controllers (󰂯) | label: Xbox-regililoj (󰂯) |
 | `remove.gaming.vibes` | label: Game Vibes Game | label: Ludo de Game Vibes |
 | `remove.gaming.tools` | label: Gaming Tools / description: MangoHud, Gamescope, GameMode | label: Ludaj iloj / description: MangoHud, Gamescope, GameMode |
@@ -298,7 +315,7 @@ English (brand names and technical tokens).
 | `update.icons` | label: Extra Icons | label: Aldonaj piktogramoj |
 | `update.games` | label: Game Vibes Games | label: Ludoj de Game Vibes |
 | `update.process` | label: Process / title: Restart | label: Procezo / title: Rekomenci |
-| `update.hardware` | label: Hardware / title: Restart | label: Aparataro / title: Rekomenci |
+| `update.hardware` | label: Hardware | label: Aparataro |
 | `update.firmware` | label: Firmware | label: Firmvero |
 | `update.password` | label: Password | label: Pasvorto |
 | `update.time` | label: Time | label: Tempo |
@@ -308,11 +325,12 @@ English (brand names and technical tokens).
 | `update.config.shell` | label: Shell | label: Ŝelo |
 | `update.config.dock` | label: Dock | label: Doko |
 | `update.hardware.trackpad` | label: Trackpad | label: Tuŝplado |
+| `update.hardware.ram-tuning` | label: RAM Tuning / description: Retune zram, reclaim, and GPU memory for installed RAM | label: RAM-agordado / description: Reagordi zram, reakiron kaj GPU-memoron por instalita RAM |
 
 </details>
 
 <details>
-<summary>Left in English (254, for reference)</summary>
+<summary>Left in English (252, for reference)</summary>
 
 - `learn.omarchy`: label: Omarchy
 - `learn.hyprland`: label: Hyprland
@@ -352,9 +370,9 @@ English (brand names and technical tokens).
 - `setup.default.editor.helix`: label: Helix
 - `setup.default.editor.vim`: label: Vim
 - `setup.default.editor.emacs`: label: Emacs
-- `setup.security.fido2`: label: Fido2
-- `setup.security.sshd`: label: SSHD
+- `setup.security.ssh`: label: SSH
 - `setup.security.secure-boot`: label: Secure Boot
+- `setup.security.tpm`: label: TPM
 - `setup.git`: label: Git
 - `setup.config.hyprland`: label: Hyprland
 - `setup.config.hyprsunset`: label: Hyprsunset
@@ -476,8 +494,6 @@ English (brand names and technical tokens).
 - `install.development.elixir.phoenix`: label: Phoenix
 - `remove.tui`: label: TUI
 - `remove.windows`: label: Windows
-- `remove.security.fido2`: label: Fido2
-- `remove.security.sshd`: label: SSHD
 - `remove.ai.desktop.hermes`: label: Hermes Desktop
 - `remove.browser.chromium`: label: Chromium
 - `remove.browser.chrome`: label: Chrome
@@ -573,7 +589,7 @@ English (brand names and technical tokens).
 
 ## Shell (`shell.json`) — 558 keys
 
-649 strings translated, 41 intentionally left in
+674 strings translated, 41 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -585,6 +601,7 @@ English (brand names and technical tokens).
 | `agents.addTitle` | Add an agent | Aldoni agenton |
 | `agents.blockNetworkModel` | USE A NETWORK MODEL | UZI RETAN MODELON |
 | `agents.blockOwnModel` | USE A LOCAL MODEL | UZI LOKAN MODELON |
+| `agents.noFittingLocalModel` | No local text model fits this machine. Run omarchy models list for details. | Neniu loka teksta modelo taŭgas por ĉi tiu maŝino. Rulu omarchy models list por detaloj. |
 | `agents.blockProviders` | USE PAY AS YOU GO | UZI LAŬ UZO |
 | `agents.blockSubscriptions` | USE A SUBSCRIPTION | UZI ABONON |
 | `agents.firstBecomesDefault` | The first one is your default | La unua fariĝas via defaŭlto |
@@ -614,7 +631,7 @@ English (brand names and technical tokens).
 | `agents.lastUpdatedJustNow` | Last updated less than a minute ago | Laste aktualigita antaŭ malpli ol minuto |
 | `agents.lastUpdatedUnknown` | Last updated time unavailable | Tempo de lasta aktualigo neatingebla |
 | `agents.limitsPaused` | Limits paused | Limoj paŭzitaj |
-| `agents.makeSomethingCool` | MAKE SOMETHING COOL | FARU ION SEKRETAN |
+| `agents.makeSomethingCool` | MAKE SOMETHING COOL | FARU ION BONEGAN |
 | `agents.merged` | one: Merged from %1 device / other: Merged from %1 devices | one: Kombinitaj el %1 aparato / other: Kombinitaj el %1 aparatoj |
 | `agents.modelMonthly` | %1 Monthly | %1 monata |
 | `agents.modelSession` | %1 Session | %1 seanca |
@@ -934,17 +951,18 @@ English (brand names and technical tokens).
 | `emojis.noMatches` | No matches for “%1” | Neniu kongruo por “%1” |
 | `emojis.search` | Search emojis… | Serĉi emoji… |
 | `imagePicker.deleteTheme` | Do you want to delete %1? | Ĉu vi volas forigi %1? |
+| `theme.noBackground` | No background was found for theme | Neniu fono trovita por etoso |
 | `lock.authenticationFailed` | Authentication failed (%1) | Aŭtentigo malsukcesis (%1) |
 | `lock.checking` | Checking… | Kontrolado… |
 | `lock.enterPassword` | Enter Password | Enigu pasvorton |
 | `lock.fingerprintUnavailable` | Fingerprint reader unavailable | Fingrospura legilo neatingebla |
-| `media.mediaSource` | Media source | Mediaponto |
+| `media.mediaSource` | Media source | Media fonto |
 | `media.next` | Next | Sekva |
 | `media.nothingPlaying` | Nothing playing | Nenio ludas |
 | `media.pause` | Pause | Paŭzi |
 | `media.play` | Play | Ludi |
 | `media.previous` | Previous | Antaŭa |
-| `media.source` | Source | Ponto |
+| `media.source` | Source | Fonto |
 | `menu.inputPrompt` | Input | Enigo |
 | `menu.nothingHere` | Nothing here yet | Ankoraŭ nenio ĉi tie |
 | `menu.powerProfileBalanced` | balanced | balancita |
@@ -1113,6 +1131,7 @@ English (brand names and technical tokens).
 | `power.chargingPhrase7` | Topping reserves | Topi rezervojn |
 | `power.chargingPhrase8` | Soaking amps | Sorbi amperojn |
 | `power.chargingPhrase9` | Inhaling kilowatts | Inhali kilovatojn |
+| `power.deepSleep` | Deep sleep | Profunda dormo |
 | `power.discharging` | Discharging | Malŝargado |
 | `power.dischargingPhrase1` | Slurping power | Gladi energion |
 | `power.dischargingPhrase2` | Spending joules | Elspezi ĵulojn |
@@ -1123,10 +1142,11 @@ English (brand names and technical tokens).
 | `power.dischargingPhrase7` | Bleeding amps | Gurgli amperojn |
 | `power.dischargingPhrase8` | Guzzling volts | Trinki voltojn |
 | `power.dischargingPhrase9` | Munching reserves | Mastumi rezervojn |
+| `power.durationDays` | %1d | %1t |
+| `power.durationDaysHours` | %1d %2h | %1t %2h |
 | `power.fullyCharged` | Fully charged | Plene ŝargita |
 | `power.holding` | Holding | Tenado |
 | `power.holdingAt` | Holding at %1 | Tenante ĉe %1 |
-| `power.lastSleep` | Last sleep | Lasta dormo |
 | `power.onBattery` | On battery | Per baterio |
 | `power.powerProfile` | POWER PROFILE | ENERGIREĜIMO |
 | `power.profileBalanced` | Balanced | Balancita |
@@ -1134,12 +1154,21 @@ English (brand names and technical tokens).
 | `power.profilePowerSaver` | Power-saver | Ŝpara reĝimo |
 | `power.screenOn` | Screen on (24h) | Ekrano ŝaltita (24h) |
 | `power.shallowSleep` | Last sleep stayed shallow (S0ix %1) | Lasta dormo restis malprofunda (S0ix %1) |
+| `power.standby` | Stand-by | Atendostato |
 | `power.threshold` | Threshold | Sojlo |
 | `power.timeLeft` | Time left | Restanta tempo |
 | `power.timeToFull` | Time to full | Tempo ĝis plena |
 | `power.topUpOnce` | Top up to 100% once | Plenŝargi ĝis 100% unufoje |
 | `power.usageHourGained` | %1 – %2 gained %3 | %1 – %2 gajnis %3 |
 | `power.usageHourUsed` | %1 – %2 used %3 | %1 – %2 uzis %3 |
+| `recoverykey.copied` | Copied to clipboard | Kopiita al tondejo |
+| `recoverykey.copyButton` | Copy to clipboard | Kopii al tondejo |
+| `recoverykey.copyHint` | Keep it safe in your password manager | Konservu ĝin sekure en via pasvortadministrilo |
+| `recoverykey.doneButton` | Done | Finita |
+| `recoverykey.missing` | No recovery key is waiting to be saved | Neniu reakira ŝlosilo atendas konservadon |
+| `recoverykey.subtitle` | Your disk encryption is locked to this computer | Via diskĉifrado estas ligita al ĉi tiu komputilo |
+| `recoverykey.title` | DISK RECOVERY KEY | DISKA REAKIRA ŜLOSILO |
+| `recoverykey.toastTitle` | Save your disk recovery key | Konservu vian diskan reakiran ŝlosilon |
 | `reminders.invalidBody` | Enter the number of minutes | Enigu la nombron da minutoj |
 | `reminders.invalidTitle` | Invalid reminder | Nevalida memorigo |
 | `reminders.messagePrompt` | Reminder message... | Mesaĝo de memorigo... |
@@ -1149,6 +1178,9 @@ English (brand names and technical tokens).
 | `speedtest.measureAgainVia` | Measure again via %1 | Mesi denove per %1 |
 | `speedtest.runAgain` | Run Again | Ruli Denove |
 | `tailscale.account` | Account | Konto |
+| `tailscale.addAccount` | Add account | Aldoni konton |
+| `tailscale.addAccountFailed` | Could not add Tailscale account | Ne eblis aldoni konton de Tailscale |
+| `tailscale.addingAccount` | Adding Tailscale account… | Aldonante konton de Tailscale… |
 | `tailscale.authorizationFailed` | Tailscale authorization failed | Rajtigo de Tailscale malsukcesis |
 | `tailscale.authorizeDevice` | Authorize this device | Rajtigi ĉi tiun aparaton |
 | `tailscale.authorizeHelp` | Allow this user to operate this Tailscale profile | Permesi al ĉi tiu uzanto uzi ĉi tiun Tailscale-profilon |
@@ -1211,6 +1243,8 @@ English (brand names and technical tokens).
 | `weather.searchCity` | Search city | Serĉi urbon |
 | `weather.useAutoLocation` | Use automatic location | Uzi aŭtomatan lokon |
 | `weather.wind` | WIND | VENTO |
+| `weather.status` | %1  ·  Temp %2  ·  Wind %3 | %1  ·  Temp %2  ·  Vento %3 |
+| `weather.unavailable` | Weather unavailable | Vetero nedisponebla |
 | `wifiqr.generateFailed` | Could not generate the Wi-Fi QR code | Ne eblis generi la Wi-Fi-QR-kodon |
 | `wifiqr.generating` | Generating QR code… | Generado de QR-kodo… |
 | `wifiqr.passwordFailed` | Could not read the Wi-Fi password | Ne eblis legi la pasvorton de Wi-Fi |
@@ -1230,6 +1264,13 @@ English (brand names and technical tokens).
 | `dock.backgroundAuto` | Auto | Aŭtomata |
 | `dock.backgroundClear` | Clear | Travidebla |
 | `dock.backgroundGlassy` | Glassy | Vitra |
+| `voice.error` | Voice Error | Voĉa eraro |
+| `voice.idle` | Idle | Senaktiva |
+| `voice.listening` | Listening | Aŭskultante |
+| `voice.speaking` | Speaking | Parolante |
+| `voice.confirmDirectory` | In %1 | En %1 |
+| `voice.tasks` | one: %1 task / other: %1 tasks | one: %1 tasko / other: %1 taskoj |
+| `voice.thinking` | Thinking | Pensante |
 
 </details>
 
@@ -1282,7 +1323,7 @@ English (brand names and technical tokens).
 
 ## CLI and notifications (`cli.json`) — 306 keys
 
-546 strings translated, 12 intentionally left in
+627 strings translated, 13 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -1372,6 +1413,8 @@ English (brand names and technical tokens).
 | `browser.restartCloseWindows` | Close the browser's windows to restart it | Fermu la fenestrojn de la retumilo por rekomenci ĝin |
 | `browser.webappNeedsChromium` | Web apps need a Chromium-based browser | Retaplikaĵoj bezonas retumilon bazitan sur Chromium |
 | `browser.webappNeedsChromiumHint` | Install Chromium with: omarchy install browser chromium | Instalu Chromium per: omarchy install browser chromium |
+| `camera.disabled` | Camera disabled | Kamerao malŝaltita |
+| `camera.enabled` | Camera enabled | Kamerao ŝaltita |
 | `capture.audioNotAdded` | The %1 audio could not be added to this recording. | La audio %1 ne povis esti aldonita al ĉi tiu registrado. |
 | `capture.noRecordingDir` | Screen recording directory does not exist: %1 | La dosierujo por ekranregistrado ne ekzistas: %1 |
 | `capture.noWebcam` | No webcam devices found | Neniu retokamera aparato trovita |
@@ -1449,6 +1492,8 @@ English (brand names and technical tokens).
 | `firstRun.fingerprintTitle` | Setup Fingerprint Reader | Agordi fingrospuran legilon |
 | `firstRun.keybindingsBody` | Super + K for cheatsheet.<br>Super + Space for Omarchy Menu. | Super + K por rapida gvidilo.<br>Super + Space por la Omarchy-menuo. |
 | `firstRun.keybindingsTitle` | Learn Keybindings | Lerni klavkombinojn |
+| `firstRun.recoveryKeyBody` | Your disk is locked to this computer. Save this key in case of a repair or reset. | Via disko estas ligita al ĉi tiu komputilo. Konservu ĉi tiun ŝlosilon kaze de riparo aŭ restarigo. |
+| `firstRun.recoveryKeyTitle` | Save your disk recovery key | Konservu vian diskan reakiran ŝlosilon |
 | `firstRun.themeBody` | Change it any time with Super + Ctrl + T | Ŝanĝu ĝin iam ajn per Super + Ctrl + T |
 | `firstRun.themeTitle` | Try a different theme | Provu alian etoson |
 | `firstRun.wifiBody` | Click to configure the wireless network. | Alklaku por agordi la sendratan reton. |
@@ -1508,6 +1553,8 @@ English (brand names and technical tokens).
 | `layout.workspaceScrollingUnsaved` | Workspace layout set to scrolling but could not be saved | Laborspaca aranĝo agordita al ruliĝo, sed ne eblis konservi |
 | `layout.workspaceTiling` | Workspace layout set to tiling | Laborspaca aranĝo agordita al mosaikado |
 | `layout.workspaceTilingUnsaved` | Workspace layout set to tiling but could not be saved | Laborspaca aranĝo agordita al mosaikado, sed ne eblis konservi |
+| `hibernate.wifiCancelledTitle` | Hibernation cancelled | Vintrodormo nuligita |
+| `hibernate.wifiCancelledBody` | The Wi-Fi driver could not be unloaded, and waking with it loaded can hang this Mac. Try again in a moment. | La pelilo de Wi-Fi ne povis esti malŝargita, kaj vekiĝi kun ĝi ŝargita povas frostigi ĉi tiun Mac. Reprovu post momento. |
 | `lock.didNotLock` | Screen did not lock before suspend | La ekrano ne ŝlosiĝis antaŭ dormo |
 | `lock.unlockedNoLockScreen` | The session was left unlocked (no lock screen is configured). | La seanco restis neŝlosita (neniu ekranŝildilo estas agordita). |
 | `lock.unlockedTimeout` | The session was left unlocked (the shell did not secure the session within %1ms). | La seanco restis neŝlosita (la ŝelo ne sekurigis la seanton ene de %1ms). |
@@ -1569,6 +1616,11 @@ English (brand names and technical tokens).
 | `ownerSetup.tip.workspaces` | Super + 1 through 0 switches workspaces, add Shift to bring the window | Super + 1 ĝis 0 ŝanĝas laborspacojn, aldonu Shift por kunporti la fenestron |
 | `ownerSetup.tipLine` | Tip: %1 | Konsilo: %1 |
 | `perplexity.deleteData` | Also delete your Perplexity data (%1: logins, settings, secret vault and device identity)? | Ĉu forigi ankaŭ viajn Perplexity-datojn (%1: enlokoj, agordoj, sekura trezoro kaj identeco de la aparato)? |
+| `phone.allowDebugging` | Allow USB debugging on your phone | Permesu USB-sencimigon en via telefono |
+| `phone.allowDebuggingBody` | Unlock the phone, accept the prompt, then open Phone again. | Malŝlosu la telefonon, akceptu la peton, poste malfermu Telefonon denove. |
+| `phone.noApp` | Your phone has no %1 | Via telefono ne havas %1 |
+| `phone.noAppBody` | Check the package name, or pick the app from Phone Apps. | Kontrolu la pakaĵnomon, aŭ elektu la aplikaĵon el Telefonaj aplikaĵoj. |
+| `phone.openFailed` | Phone could not open | Telefono ne povis malfermiĝi |
 | `plugin.barSection` | Place %1 in which bar section? | En kiun sekcion de la stripo meti %1? |
 | `plugin.cloneTitle` | Clone plugin | Kloni kromprogramon |
 | `plugin.confirmAdd` | Clone and add this plugin? | Kloni kaj aldoni ĉi tiun kromprogramon? |
@@ -1587,6 +1639,9 @@ English (brand names and technical tokens).
 | `plugin.removeTitle` | Remove plugin | Forigi kromprogramon |
 | `plugin.removeWhich` | Remove which plugin? | Kiun kromprogramon forigi? |
 | `plugin.replacedByClone` | Original plugin has been replace by clone. | La originala kromprogramo estis anstataŭigita per la klono. |
+| `powerprofiles.balanced` | Balanced | Ekvilibra |
+| `powerprofiles.performance` | Performance | Rendimento |
+| `powerprofiles.powerSaver` | Power-saver | Energiŝparo |
 | `preinstalls.confirmRemove` | Are you sure you want to remove all preinstalled web apps, TUI wrappers, and desktop applications? | Ĉu vi certas, ke vi volas forigi ĉiujn preinstalajn retan aplikaĵojn, TUI-om wrapperojn kaj labortablajn aplikaĵojn? |
 | `preinstalls.confirmRestore` | Are you sure you want to restore all preinstalled web apps, TUI wrappers, and desktop applications? | Ĉu vi certas, ke vi volas restarigi ĉiujn preinstalajn retan aplikaĵojn, TUI-om wrapperojn kaj labortablajn aplikaĵojn? |
 | `region.changed` | Dates and numbers are now written as in %1 | Datoj kaj nombroj nun skribiĝas kiel en %1 |
@@ -1692,7 +1747,10 @@ English (brand names and technical tokens).
 | `tailscale.exitNodeRestoreFailed` | Couldn't restore the Tailscale exit node | Ne eblis restarigi la Tailscale-elirejan nodon |
 | `tailscale.exitNodeRestoreHint` | Turn it back on with Tailscale | Reŝaltu ĝin per Tailscale |
 | `tailscale.exitNodeRestored` | Tailscale exit node restored | Tailscale-elireja nodo restarigita |
+| `tailscale.dnsRestoreFailed` | Couldn't restore Tailscale DNS | Ne eblis restarigi Tailscale DNS |
+| `tailscale.dnsRestoreHint` | Re-enable MagicDNS in Tailscale | Reŝaltu MagicDNS en Tailscale |
 | `tailscale.fileCount` | one: %1 file / other: %1 files | one: %1 dosiero / other: %1 dosieroj |
+| `tailscale.notInstalled` | Tailscale CLI is not installed or not on PATH. | Tailscale CLI ne estas instalita aŭ ne estas en PATH. |
 | `tailscale.received` | Received %1 | Ricevis %1 |
 | `tailscale.savedTo` | Saved to %1 | Konservis al %1 |
 | `tailscale.sendFailed` | Could not send to %1 | Ne eblis sendi al %1 |
@@ -1710,7 +1768,12 @@ English (brand names and technical tokens).
 | `themeSync.enabled` | Herdr theme sync enabled | Etosa sinkronigo de Herdr aktiva |
 | `time.now` | %1  ·  %2  ·  Week %3 | %1  ·  %2  ·  Semajno %3 |
 | `timezone.changed` | Timezone is now set to %1 | La zona horo estas nun agordita al %1 |
+| `timezone.failed` | Couldn't switch to %1 | Ne eblis ŝalti al %1 |
+| `timezone.keep` | Keep current | Konservi nunan |
+| `timezone.preview` | Your clock would change from %1 to %2. | Via horloĝo ŝanĝiĝus de %1 al %2. |
 | `timezone.setTitle` | Set timezone | Agordi zonan horon |
+| `timezone.suggest` | Switch to %1 time? | Ĉu ŝalti al tempo de %1? |
+| `timezone.switch` | Switch timezone | Ŝanĝi horzonon |
 | `transcode.done` | Transcoded to %1 %2 | Konvertis al %1 %2 |
 | `transcode.pickInput` | Transcode picture or video | Konverti bildon aŭ videon |
 | `transcode.qualityHigh` | high | alta |
@@ -1760,6 +1823,9 @@ English (brand names and technical tokens).
 | `update.legacyMacUsage` | [omarchy] is restricted to Usage = %1; package sync, installs, or upgrades from [omarchy] may not apply. | [omarchy] estas limigita al Usage = %1; pakaĵa sinkronigo, instaloj aŭ ĝisdatigoj el [omarchy] eble ne aplikiĝos. |
 | `update.legacyMacGuide` | To move cleanly onto the official Apple Silicon install, follow: | Por pure transiri al la oficiala instalo por Apple Silicon, sekvu: |
 | `update.signingKeys` | Update signing keys | Ĝisdatigi subskribajn ŝlosilojn |
+| `update.waitingKeyringSync` | Waiting for %1 to finish before updating... | Atendante finon de %1 antaŭ ol ĝisdatigi... |
+| `update.keyringSyncTimeout` | %1 is still running; retry once it finishes. | %1 ankoraŭ rulas; reprovu kiam ĝi finiĝos. |
+| `update.repairingKeyring` | Repairing pacman keyring... | Riparante ŝlosilringon de pacman... |
 | `update.keyringUnavailable` | Warning: skipping %1 in %2: no configured repository carries it | Averto: preterlasas %1 en %2: neniu agordita deponejo portas ĝin |
 | `update.keysCorrect` | Keys are correct | Ŝlosiloj estas ĝustaj |
 | `update.systemPackages` | Update system packages | Ĝisdatigi sistemajn pakaĵojn |
@@ -1783,6 +1849,7 @@ English (brand names and technical tokens).
 | `update.mise` | Update mise tools | Ĝisdatigi mise-ilojn |
 | `update.aur` | Update AUR packages | Ĝisdatigi AUR-pakaĵojn |
 | `update.aurUnavailable` | AUR is unavailable (so skipping updates) | AUR ne disponeblas (do preterlasas ĝisdatigojn) |
+| `update.aurSkippedRepo` | Skipping non-AUR foreign packages: %1 | Preterlasas ne-AUR fremdajn pakaĵojn: %1 |
 | `update.bootNotVerified` | The boot files were not verified. This machine predates its platform's boot package; updates verify them once it is installed. | La startigaj dosieroj ne estis kontrolitaj. Ĉi tiu maŝino estas pli malnova ol la startiga pakaĵo de sia platformo; ĝisdatigoj kontrolos ilin post ĝia instalado. |
 | `update.authExpired` | Sudo authorization expired during the update; re-authentication is required to continue. | Rajtigo de sudo eksvalidiĝis dum la ĝisdatigo; reaŭtentigo necesas por daŭrigi. |
 | `update.authExpiredTitle` | Update needs your password | Ĝisdatigo bezonas vian pasvorton |
@@ -1809,6 +1876,61 @@ English (brand names and technical tokens).
 | `boot.notice.restoreFailed.body` | Nothing changed: %1 | Nenio ŝanĝiĝis: %1 |
 | `boot.runningSnapshot.title` | Running snapshot %1 | Rulanta momentfoto %1 |
 | `boot.runningSnapshot.body` | Changes made now are discarded at the next reboot. Click to make this snapshot the system. | Ŝanĝoj faritaj nun estos forigitaj ĉe la sekva rekomenco. Alklaku por fari ĉi tiun momentfoton la sistemo. |
+| `voice.installOffer` | Install the %1 voice? | Ĉu instali la voĉon %1? |
+| `voice.installOfferSpeech` | Voice can hear and speak %1 after a %2 GB download. | Voĉo povas aŭdi kaj paroli %1 post elŝuto de %2 GB. |
+| `voice.installOfferText` | Voice can hear %1 after a %2 GB download. Replies appear as text. | Voĉo povas aŭdi %1 post elŝuto de %2 GB. Respondoj aperas kiel teksto. |
+| `voice.installAction` | Install | Instali |
+| `voice.notNowAction` | Not now | Ne nun |
+| `voice.installing` | Installing the %1 voice… | Instalante la voĉon %1… |
+| `voice.installed` | The %1 voice is installed | La voĉo %1 estas instalita |
+| `voice.installFailed` | Couldn't install the %1 voice | Ne eblis instali la voĉon %1 |
+| `voice.fillerWait` | Give me a second. | Donu al mi sekundon. |
+| `voice.fillerWorking` | On it. | Farante. |
+| `voice.fillerCheck` | Let me check. | Lasu min kontroli. |
+| `voice.cleanupDeferred` | The previous voice is still installed. Cleanup can be retried after it stops or is no longer in use. | La antaŭa voĉo ankoraŭ estas instalita. Purigado povas esti reprovita post kiam ĝi haltos aŭ ne plu estos uzata. |
+| `voice.englishRecognitionOnly` | Voice can only recognize English right now. | Voĉo povas rekoni nur la anglan nuntempe. |
+| `voice.error` | Error: %1 | Eraro: %1 |
+| `voice.voiceChanged` | Switched to the %1 voice. | Ŝaltis al la voĉo %1. |
+| `voice.voiceSample` | Hi, I'm Omarchy using the %1 voice. | Saluton, mi estas Omarchy uzanta la voĉon %1. |
+| `voice.replyInterrupted` | I couldn't finish that reply. | Mi ne povis fini tiun respondon. |
+| `voice.brainWarming` | The local voice brain is still getting ready. | La loka voĉcerbo ankoraŭ prepariĝas. |
+| `voice.brainUnavailable` | No voice brain is available right now. | Neniu voĉcerbo disponeblas nun. |
+| `voice.agentUnavailable` | Sorry, %1 couldn't answer that right now. | Pardonu, %1 ne povis respondi tion nun. |
+| `voice.agentUnsupported` | Your default agent %1 doesn't support voice replies yet. | Via defaŭlta agento %1 ankoraŭ ne subtenas voĉajn respondojn. |
+| `voice.agentNotReady` | Your default agent %1 isn't available for voice replies yet. | Via defaŭlta agento %1 ankoraŭ ne disponeblas por voĉaj respondoj. |
+| `voice.speechUnavailable` | There is no speech model for %1. | Ne ekzistas parolmodelo por %1. |
+| `voice.stopPhrases` | stop | haltu\|ĉesu |
+| `voice.confirmHome` | your home folder | vian hejman dosierujon |
+| `voice.confirmQuestion` | Are you sure you want to %1? Say yes to proceed. | Ĉu vi certas, ke vi volas %1? Diru jes por daŭrigi. |
+| `voice.confirmAnswers` | yes\|yes please\|yes confirm\|confirm\|confirm it | jes\|jes bonvolu\|jes konfirmu\|konfirmu\|konfirmu ĝin |
+| `voice.confirmCancelled` | I cancelled the command. | Mi nuligis la komandon. |
+| `voice.confirmDeleteFolder` | delete the folder %1 | forigi la dosierujon %1 |
+| `voice.confirmDeletePath` | delete %1 | forigi %1 |
+| `voice.confirmDeleteMany` | delete %1 paths in %2 | forigi %1 vojojn en %2 |
+| `voice.confirmDeleteFiles` | delete %1 files in %2 | forigi %1 dosierojn en %2 |
+| `voice.confirmDeleteParents` | delete %1 and its empty parent folders | forigi %1 kaj ĝiajn malplenajn gepatrajn dosierujojn |
+| `voice.confirmDeleteManyParents` | delete the listed paths and their empty parent folders | forigi la listigitajn vojojn kaj iliajn malplenajn gepatrajn dosierujojn |
+| `voice.confirmAndMore` | %1 and more | %1 kaj pli |
+| `voice.confirmFindDelete` | delete matching files in %1 | forigi kongruajn dosierojn en %1 |
+| `voice.confirmFindRoots` | delete matching files across %1 locations | forigi kongruajn dosierojn tra %1 lokoj |
+| `voice.confirmDisk` | overwrite the disk %1 | superskribi la diskon %1 |
+| `voice.confirmManyDisks` | overwrite %1 disk targets | superskribi %1 diskajn celojn |
+| `voice.confirmFormat` | format the disk %1 | formati la diskon %1 |
+| `voice.confirmOverwrite` | overwrite %1 | superskribi %1 |
+| `voice.confirmManyOverwrites` | overwrite %1 targets | superskribi %1 celojn |
+| `voice.confirmGitClean` | delete untracked files with Git clean in %1 | forigi nesekvatajn dosierojn per Git clean en %1 |
+| `voice.confirmGitReset` | discard changes with Git reset in %1 | forĵeti ŝanĝojn per Git reset en %1 |
+| `voice.confirmPackages` | remove %1 packages | forigi %1 pakaĵojn |
+| `voice.confirmPackage` | remove the package %1 | forigi la pakaĵon %1 |
+| `voice.confirmTrash` | empty the trash | malplenigi la rubujon |
+| `voice.confirmShutdown` | shut down | malŝalti |
+| `voice.confirmLogout` | log out | elsaluti |
+| `voice.confirmEndSession` | end the session for %1 | fini la seancon por %1 |
+| `voice.confirmReboot` | reboot | rekomenci |
+| `voice.confirmFirmware` | reboot into firmware setup | rekomenci en firmvarajn agordojn |
+| `voice.confirmSuspend` | suspend the computer | dormigi la komputilon |
+| `voice.confirmHibernate` | hibernate the computer | vintrodormigi la komputilon |
+| `voice.confirmUnknown` | run this command | ruli ĉi tiun komandon |
 | `weather.status` | %1  ·  Temp %2  ·  Wind %3 | %1  ·  Temp %2  ·  Vento %3 |
 | `weather.unavailable` | Weather unavailable | Vetero nedisponebla |
 | `webapp.iconPlaceholder` | Could not fetch favicon automatically. Enter PNG icon URL or icon name | Ne eblis aŭtomate akiri la favikon. Enigu URL de PNG-piktogramo aŭ nomon de piktogramo |
@@ -1840,7 +1962,7 @@ English (brand names and technical tokens).
 </details>
 
 <details>
-<summary>Left in English (12, for reference)</summary>
+<summary>Left in English (13, for reference)</summary>
 
 - `battery.durationHours`: %1h
 - `battery.durationHoursMinutes`: %1h %2m
@@ -1854,12 +1976,13 @@ English (brand names and technical tokens).
 - `capture.recordingSizeMB`: %1 MB
 - `reminder.durationMinutesSeconds`: %1m %2s
 - `reminder.durationSeconds`: %1s
+- `voice.modelMissing`: Omarchy Voice
 
 </details>
 
 ## Keybinding descriptions (`keybindings.json`) — 189 keys
 
-164 strings translated, 34 intentionally left in
+168 strings translated, 34 intentionally left in
 English (brand names and technical tokens).
 
 <details>
@@ -1868,6 +1991,7 @@ English (brand names and technical tokens).
 | Key | English | Esperanto |
 | --- | --- | --- |
 | `Activity` | Activity | Aktivaĵo |
+| `Agent dialogue` | Agent dialogue | Agenta dialogo |
 | `Agents` | Agents | Agentoj |
 | `Background switcher` | Background switcher | Ŝaltilo de fono |
 | `Bar panel %1` | Bar panel %1 | Panelo de stripo %1 |
@@ -1887,6 +2011,7 @@ English (brand names and technical tokens).
 | `Close window` | Close window | Fermi fenestron |
 | `Color picker` | Color picker | Elektilo de koloro |
 | `Control notifications with the keyboard` | Control notifications with the keyboard | Regi sciigojn per la klavaro |
+| `Cycle power profile` | Cycle power profile | Ŝanĝi energiprofilon |
 | `Cycle workspace layout` | Cycle workspace layout | Cikli aranĝon de laborspaco |
 | `Cycle workspace layout back` | Cycle workspace layout back | Cikli aranĝon de laborspaco inverse |
 | `Direct input for the terminal prefix` | Direct input for the terminal prefix | Direta enigo por la prefikso de la terminalo |
@@ -1981,12 +2106,12 @@ English (brand names and technical tokens).
 | `Show battery remaining` | Show battery remaining | Montri restantan baterion |
 | `Show reminders` | Show reminders | Montri memorigojn |
 | `Show time` | Show time | Montri tempon |
-| `Shrink window left` | Shrink window left | Kontraŭi fenestron maldekstren |
-| `Shrink window left a little` | Shrink window left a little | Kontraŭi fenestron maldekstren iomete |
-| `Shrink window left a lot` | Shrink window left a lot | Kontraŭi fenestron maldekstren multe |
-| `Shrink window up` | Shrink window up | Kontraŭi fenestron supre |
-| `Shrink window up a little` | Shrink window up a little | Kontraŭi fenestron supre iomete |
-| `Shrink window up a lot` | Shrink window up a lot | Kontraŭi fenestron supre multe |
+| `Shrink window left` | Shrink window left | Malgrandigi fenestron maldekstren |
+| `Shrink window left a little` | Shrink window left a little | Malgrandigi fenestron maldekstren iomete |
+| `Shrink window left a lot` | Shrink window left a lot | Malgrandigi fenestron maldekstren multe |
+| `Shrink window up` | Shrink window up | Malgrandigi fenestron supren |
+| `Shrink window up a little` | Shrink window up a little | Malgrandigi fenestron supren iomete |
+| `Shrink window up a lot` | Shrink window up a lot | Malgrandigi fenestron supren multe |
 | `Start dictation (push-to-talk)` | Start dictation (push-to-talk) | Komenci dikcion (prem-al-parolo) |
 | `Stop dictation (push-to-talk)` | Stop dictation (push-to-talk) | Halti dikcion (prem-al-parolo) |
 | `Swap window down` | Swap window down | Interŝanĝi fenestron malsupren |
@@ -1999,11 +2124,13 @@ English (brand names and technical tokens).
 | `Switch media source` | Switch media source | Ŝalti fonton de amaskonteno |
 | `Switch to group window %1` | Switch to group window %1 | Ŝalti al grupita fenestro %1 |
 | `Switch to workspace %1` | Switch to workspace %1 | Ŝalti al laborspaco %1 |
+| `Sync camera privacy` | Sync camera privacy | Sinkronigi kameraprivatigon |
 | `System menu` | System menu | Menuo de sistemo |
 | `Terminal` | Terminal | Terminumo |
 | `Theme menu` | Theme menu | Menuo de etoso |
 | `Tiled full screen` | Tiled full screen | Mosaika tutplekse |
 | `Toggle Quake console` | Toggle Quake console | Ŝalteti Quake-konzolon |
+| `Toggle agent workspace` | Toggle agent workspace | Ŝalteti agentan laborspacon |
 | `Toggle dictation` | Toggle dictation | Ŝalteti dikcion |
 | `Toggle full screen desktop` | Toggle full screen desktop | Ŝalteti tutpleksan labortablon |
 | `Toggle laptop display` | Toggle laptop display | Ŝalteti ekranon de tekomejo |
@@ -2076,7 +2203,7 @@ English (brand names and technical tokens).
 
 ## Totals
 
-- Translated and needing review: **1599** strings
+- Translated and needing review: **1727** strings
 - Untranslated on purpose: brand names, technical tokens, Qt date patterns,
   and clock-format previews (where only weekday and month words translate,
   so most of those preview strings are effectively unchanged).

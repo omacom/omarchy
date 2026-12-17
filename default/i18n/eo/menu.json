@@ -223,6 +223,15 @@
   "appearance.windows.one-window-ratio-off": {
     "label": "Unu-fenestra rativo neaktivaj"
   },
+  "appearance.voice-effect": {
+    "label": "Voĉefekto"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniaj rubandoj"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Eklipsa haloo"
+  },
   "appearance.branding": {
     "label": "Markilo"
   },
@@ -581,6 +590,22 @@
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
   },
+  "setup.default.voice": {
+    "label": "Voĉo",
+    "title": "Defaŭlta voĉo"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voĉcerbo"
+  },
+  "setup.default.voice.woman": {
+    "label": "Virino"
+  },
+  "setup.default.voice.man": {
+    "label": "Viro"
+  },
+  "setup.default.voice.install": {
+    "label": "Instali voĉon"
+  },
   "setup.default.terminal": {
     "label": "Terminalo",
     "title": "Defaŭlta terminalo"
@@ -656,13 +681,39 @@
     "label": "Fingrospuro"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
+    "label": "Sekurecŝlosilo",
+    "description": "Uzi YubiKey aŭ alian FIDO2-ŝlosilon por sudo kaj administraj petoj"
   },
-  "setup.security.sshd": {
-    "label": "SSHD"
+  "setup.security.ssh": {
+    "label": "SSH"
   },
-  "setup.security.ssh-agent": {
-    "label": "SSH-agento"
+  "setup.security.ssh.publish": {
+    "label": "Publikigi SSH-ŝlosilon al GitHub",
+    "description": "Krei la SSH-ŝlosilon de ĉi tiu komputilo kaj aldoni ĝin al GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Revoki SSH-ŝlosilon en GitHub",
+    "description": "Forigi la SSH-ŝlosilon de ĉi tiu aŭ perdita komputilo el GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Sinkronigi SSH-ŝlosilojn el GitHub",
+    "description": "Permesi al la SSH-ŝlosiloj en GitHub ensaluti ĉi tie, kaj forigi tiujn forigitajn tie"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Permesi SSH-ensalutojn",
+    "description": "Permesi al aliaj komputiloj ensaluti en ĉi tiun per SSH kun rajtigita ŝlosilo"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Haltigi SSH-ensalutojn",
+    "description": "Malŝalti la SSH-servilon kaj fermi ĝian pordon"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Ŝalti SSH al TPM",
+    "description": "Anstataŭigi la SSH-agenton de gcr per la TPM-agento, kiu tenas la ŝlosilon de ĉi tiu komputilo"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Malŝalti gcr SSH-agenton",
+    "description": "Haltigi la SSH-agenton de gcr, por ke SSH uzu unu agorditan de vi"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker sen sudo"
@@ -675,6 +726,9 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
   },
   "setup.git": {
     "label": "Git"
@@ -768,6 +822,9 @@
   },
   "install.windows": {
     "label": "Windows"
+  },
+  "install.phone": {
+    "label": "Telefono"
   },
   "install.aur": {
     "label": "AUR"
@@ -1141,6 +1198,9 @@
   "remove.windows": {
     "label": "Windows"
   },
+  "remove.phone": {
+    "label": "Telefono"
+  },
   "remove.preinstalls": {
     "label": "Preinstalaĵoj"
   },
@@ -1152,10 +1212,7 @@
     "label": "Fingrospuro"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sekurecŝlosilo"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker sen sudo"
@@ -1198,9 +1255,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH-agento"
   },
   "remove.ai.desktop.amp": {
     "label": "Amp Desktop"
@@ -1449,8 +1503,7 @@
     "title": "Rekomenci"
   },
   "update.hardware": {
-    "label": "Aparataro",
-    "title": "Rekomenci"
+    "label": "Aparataro"
   },
   "update.firmware": {
     "label": "Firmvero"
@@ -1508,5 +1561,9 @@
   },
   "update.hardware.trackpad": {
     "label": "Tuŝplado"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-agordado",
+    "description": "Reagordi zram, reakiron kaj GPU-memoron por instalita RAM"
   }
 }
