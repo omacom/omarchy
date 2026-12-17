@@ -220,12 +220,10 @@ assertDeepEqual(
   'tailscale ignores stale authorization URLs outside the login state'
 )
 
-const addPlan = tailscale.addAccountPlan('alice_1')
-assert(
-  addPlan && addPlan.command[0] === 'bash' && addPlan.command[1] === '-c' &&
-  addPlan.command[2].includes('omarchy-tailscale-add') && addPlan.command[2].includes('pkexec') &&
-  addPlan.command[4] === 'alice_1',
-  'tailscale builds a privileged add-account login command using omarchy-tailscale-add'
+assertDeepEqual(
+  tailscale.addAccountPlan('alice_1'),
+  { command: ['pkexec', 'tailscale', 'login', '--operator=alice_1', '--accept-routes', '--timeout=5m'] },
+  'tailscale builds a privileged add-account login command with operator authorization'
 )
 assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account plan rejects malformed usernames')
 assertEqual(tailscale.addAccountPlan(''), null, 'tailscale add-account plan rejects empty usernames')
@@ -453,22 +451,16 @@ const addCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
 addCtx.addAccount()
 assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
 assert(addCtx._addAccountPrivate, 'adding another account uses a private browser window so existing Tailscale cookies are not reused')
-assert(
-  addCtx.loginProcess.command[0] === 'bash' && addCtx.loginProcess.command[2].includes('omarchy-tailscale-add') && addCtx.loginProcess.command[4] === 'dhh',
-  'addAccount runs pkexec omarchy-tailscale-add with operator flag'
+assertDeepEqual(
+  addCtx.loginProcess.command,
+  ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
+  'addAccount runs pkexec tailscale login with operator flag'
 )
 addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
 assertDeepEqual(
   addCtx.openedUrls,
   [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
   'adding another account opens the login URL in a private browser window'
-)
-assertEqual(addCtx._pendingAddAuthUrl, 'https://login.tailscale.com/a/new-acct', 'adding another account remembers the staged login URL')
-addCtx.addAccount()
-assertDeepEqual(
-  addCtx.openedUrls[1],
-  ['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct'],
-  'clicking addAccount again during staged login reopens the browser even while primary tailnet stays running'
 )
 
 const bridgeAddCtx = makeLoginCtx()
@@ -873,202 +865,3 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
 [[ -f $direct_home/bridge-logged-out ]] || fail "direct bridge add logs out the staging bridge when signing into the active tailnet"
 [[ ! -d $direct_home/state/omarchy/tailscale-bridges/dhh.github ]] || fail "direct bridge add leaves no bridge directory for the active tailnet"
 pass "direct bridge add rejects bridging the currently active tailnet"
-
-# Staged `omarchy-tailscale-add` keeps the existing tailscaled online during
-# sign-in, merges the new profile into tailscaled.state only after sign-in
-# completes, and leaves the active connection untouched on cancel/failure.
-add_dir="$send_dir/staged-add"
-add_bin="$send_dir/staged-add-bin"
-mkdir -p "$add_dir" "$add_bin"
-
-make_sys_state() {
-  python3 - "$1" <<'PY'
-import base64, json, sys
-b64 = lambda s: base64.b64encode(s.encode()).decode()
-profiles = {
-  "aaaa": {
-    "ID": "aaaa",
-    "Name": "Home",
-    "Key": "profile-aaaa",
-    "NodeID": "n111",
-    "UserProfile": {"ID": 1001, "LoginName": "dhh@github"},
-    "NetworkProfile": {"DomainName": "dhh.github"}
-  }
-}
-state = {
-  "_machinekey": b64("privkey:existingmachinekey"),
-  "_profiles": b64(json.dumps(profiles)),
-  "_current-profile": b64("profile-aaaa"),
-  "profile-aaaa": b64('{"RouteAll":true,"OperatorUser":"dhh"}')
-}
-with open(sys.argv[1], "w") as f:
-  json.dump(state, f)
-PY
-}
-
-cat >"$add_bin/tailscaled" <<'SH'
-#!/bin/bash
-sock=""
-state=""
-for arg in "$@"; do
-  case "$arg" in
-    --socket=*) sock="${arg#--socket=}" ;;
-    --state=*) state="${arg#--state=}" ;;
-  esac
-done
-python3 - "$sock" "$state" "${STUB_ADD_ID:-aaaa}" "${STUB_ADD_DOMAIN:-37signals.com}" "${STUB_ADD_UID:-2002}" "${STUB_ADD_NODE:-n222}" <<'PY' &
-import base64, json, os, signal, socket, sys, time
-sock_path, state_path, pid, domain, uid, node_id = sys.argv[1:7]
-with open(state_path) as f:
-    seeded = json.load(f)
-assert seeded.get("_machinekey") == base64.b64encode(b"privkey:existingmachinekey").decode(), "missing machinekey"
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.bind(sock_path)
-s.listen(1)
-b64 = lambda v: base64.b64encode(v.encode()).decode()
-profiles = {
-    pid: {
-        "ID": pid,
-        "Name": f"user@{domain}",
-        "Key": f"profile-{pid}",
-        "NodeID": node_id,
-        "UserProfile": {"ID": int(uid), "LoginName": f"user@{domain}"},
-        "NetworkProfile": {"DomainName": domain}
-    }
-}
-seeded["_profiles"] = b64(json.dumps(profiles))
-seeded["_current-profile"] = b64(f"profile-{pid}")
-seeded[f"profile-{pid}"] = b64('{"RouteAll":true,"OperatorUser":"dhh","NewProfile":true}')
-with open(state_path, "w") as f:
-    json.dump(seeded, f)
-stop = False
-def handler(*_):
-    global stop
-    stop = True
-signal.signal(signal.SIGTERM, handler)
-while not stop:
-    time.sleep(0.05)
-s.close()
-PY
-child=$!
-trap 'kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; exit 0' TERM INT
-wait "$child"
-SH
-cat >"$add_bin/tailscale" <<'SH'
-#!/bin/bash
-if [[ $1 == --socket=* ]]; then
-  shift
-  if [[ $1 == up ]]; then
-    sleep 0.3
-    exit "${STUB_ADD_UP_EXIT:-0}"
-  elif [[ $1 == status ]]; then
-    echo '{"BackendState":"Running","AuthURL":"https://login.tailscale.com/a/staged-new"}'
-    exit 0
-  fi
-elif [[ $1 == login ]]; then
-  echo "fallback-login:$*" >"$STUB_FALLBACK_LOG"
-  exit 0
-elif [[ $1 == status ]]; then
-  printf '{"BackendState":"%s"}\n' "${STUB_FINAL_STATE:-Running}"
-  exit 0
-fi
-exit 0
-SH
-cat >"$add_bin/systemctl" <<'SH'
-#!/bin/bash
-echo "$*" >>"$STUB_SYSTEMCTL_LOG"
-exit 0
-SH
-chmod +x "$add_bin"/*
-
-# 1. Cancelled sign-in never stops or mutates tailscaled.
-make_sys_state "$add_dir/cancel.state"
-before_cancel=$(<"$add_dir/cancel.state")
-cancel_status=0
-TAILSCALE_STATE_FILE="$add_dir/cancel.state" TAILSCALE_STAGE_DIR="$add_dir" \
-  TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
-  TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_SYSTEMCTL_LOG="$add_dir/cancel.sys" \
-  STUB_ADD_UP_EXIT=1 "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes >/dev/null 2>&1 || cancel_status=$?
-(( cancel_status == 1 )) || fail "abandoned staged add exits 1" "exit=$cancel_status"
-[[ ! -f $add_dir/cancel.sys ]] || fail "abandoned staged add never stops tailscaled.service"
-[[ $(<"$add_dir/cancel.state") == "$before_cancel" ]] || fail "abandoned staged add leaves tailscaled.state untouched"
-pass "abandoned staged add leaves active tailnet untouched"
-
-# 2. Successful sign-in resolves colliding profile IDs and switches to the new profile.
-make_sys_state "$add_dir/ok.state"
-add_out=$(TAILSCALE_STATE_FILE="$add_dir/ok.state" TAILSCALE_STAGE_DIR="$add_dir" \
-  TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
-  TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_SYSTEMCTL_LOG="$add_dir/ok.sys" \
-  STUB_ADD_ID="aaaa" STUB_ADD_DOMAIN="37signals.com" STUB_ADD_UID="2002" STUB_ADD_NODE="n222" \
-  "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes)
-[[ $add_out == *"https://login.tailscale.com/a/staged-new"* ]] || fail "staged add prints AuthURL for the browser" "$add_out"
-[[ $(tr '\n' ' ' <"$add_dir/ok.sys") == "stop tailscaled.service start tailscaled.service " ]] || fail "staged add stops and restarts tailscaled only at handoff"
-python3 - "$add_dir/ok.state" <<'PY'
-import base64, json, sys
-st = json.load(open(sys.argv[1]))
-profiles = json.loads(base64.b64decode(st["_profiles"]).decode())
-cur_key = base64.b64decode(st["_current-profile"]).decode()
-assert len(profiles) == 2, f"expected 2 profiles, got {profiles}"
-assert "aaaa" in profiles and profiles["aaaa"]["Name"] == "Home", "existing profile preserved"
-assert cur_key != "profile-aaaa" and cur_key in st, f"current profile switched cleanly: {cur_key}"
-new_id = cur_key.removeprefix("profile-")
-assert profiles[new_id]["NetworkProfile"]["DomainName"] == "37signals.com"
-PY
-pass "staged add merges new profile with collision-safe ID and preserves existing profiles"
-
-# 3. Signing into an already-present tailnet updates it in place and preserves nickname.
-make_sys_state "$add_dir/dup.state"
-TAILSCALE_STATE_FILE="$add_dir/dup.state" TAILSCALE_STAGE_DIR="$add_dir" \
-  TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
-  TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_SYSTEMCTL_LOG="$add_dir/dup.sys" \
-  STUB_ADD_ID="bbbb" STUB_ADD_DOMAIN="dhh.github" STUB_ADD_UID="1001" STUB_ADD_NODE="n999" \
-  "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes >/dev/null
-python3 - "$add_dir/dup.state" <<'PY'
-import base64, json, sys
-st = json.load(open(sys.argv[1]))
-profiles = json.loads(base64.b64decode(st["_profiles"]).decode())
-cur_key = base64.b64decode(st["_current-profile"]).decode()
-assert list(profiles.keys()) == ["aaaa"], f"duplicate profile updated in place: {profiles}"
-assert profiles["aaaa"]["Name"] == "Home", "custom nickname preserved on duplicate login"
-assert profiles["aaaa"]["NodeID"] == "n999", "node ID refreshed"
-assert cur_key == "profile-aaaa"
-PY
-pass "staged add deduplicates same-tailnet login and preserves custom nickname"
-
-# 4. Concurrent staged handoffs serialize on the state lock and keep both new profiles.
-make_sys_state "$add_dir/race.state"
-(
-  TAILSCALE_STATE_FILE="$add_dir/race.state" TAILSCALE_STAGE_DIR="$add_dir" \
-    TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
-    TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_SYSTEMCTL_LOG="$add_dir/race.sys" \
-    STUB_ADD_ID="aaaa" STUB_ADD_DOMAIN="one.example.com" STUB_ADD_UID="2002" STUB_ADD_NODE="n202" \
-    "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes >/dev/null
-) &
-r1=$!
-(
-  TAILSCALE_STATE_FILE="$add_dir/race.state" TAILSCALE_STAGE_DIR="$add_dir" \
-    TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
-    TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_SYSTEMCTL_LOG="$add_dir/race.sys" \
-    STUB_ADD_ID="aaaa" STUB_ADD_DOMAIN="two.example.com" STUB_ADD_UID="3003" STUB_ADD_NODE="n303" \
-    "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes >/dev/null
-) &
-r2=$!
-wait "$r1" && wait "$r2"
-python3 - "$add_dir/race.state" <<'PY'
-import base64, json, sys
-st = json.load(open(sys.argv[1]))
-profiles = json.loads(base64.b64decode(st["_profiles"]).decode())
-domains = sorted(p["NetworkProfile"]["DomainName"] for p in profiles.values())
-assert domains == ["dhh.github", "one.example.com", "two.example.com"], f"lost a profile during concurrent handoff: {domains}"
-PY
-pass "concurrent staged adds serialize handoff and retain every profile"
-
-# 5. Non-JSON / first-time state falls back cleanly to `tailscale login`.
-printf 'not-json-encrypted-state' >"$add_dir/enc.state"
-TAILSCALE_STATE_FILE="$add_dir/enc.state" TAILSCALE_STAGE_DIR="$add_dir" \
-  TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
-  TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_FALLBACK_LOG="$add_dir/fallback.log" \
-  "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes --timeout=5m
-grep -qxF 'fallback-login:login --operator=dhh --accept-routes --timeout=5m' "$add_dir/fallback.log" ||
-  fail "non-JSON state falls back to standard tailscale login"
-pass "non-JSON or first-time state falls back cleanly to tailscale login"

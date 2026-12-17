@@ -121,23 +121,16 @@ function loginPlan(needsLogin, authUrl) {
   return { authUrl: "", command: ["tailscale", "up"] }
 }
 
-// `tailscale login` switches tailscaled to a new empty profile immediately,
-// dropping the active tailnet before sign-in finishes. `omarchy-tailscale-add`
-// stages sign-in in a temporary userspace tailscaled sharing the system
-// machine key, then imports the authenticated profile and switches once
-// online (falling back to `tailscale login` on a first-time setup or non-JSON
-// state). Resolving the helper from PATH lets dev checkouts work alongside
-// packaged installs under pkexec's restricted PATH.
+// `tailscale login` switches tailscaled to a new empty profile whose
+// OperatorUser is blank, so running it unprivileged strands the daemon with
+// access denied before login starts. Running via pkexec with --operator
+// creates the profile already authorized for this user, and --timeout keeps
+// an abandoned browser tab from leaving a root process waiting forever.
 function addAccountPlan(userName) {
   var user = String(userName || "")
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) return null
   return {
-    command: [
-      "bash", "-c",
-      'helper=$(command -v omarchy-tailscale-add) || exit 127; exec pkexec "$helper" --operator="$1" --accept-routes --timeout=5m',
-      "bash",
-      user
-    ]
+    command: ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
   }
 }
 
