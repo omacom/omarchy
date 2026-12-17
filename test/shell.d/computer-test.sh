@@ -939,10 +939,13 @@ batch_keys = []
 def batch(steps):
   return cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps, host_bus="fixture-bus"))
 
-def switch_window(combos, text, window, ready):
+def switch_window(combos, text, window, ready, recheck):
   ready()
   batch_keys.extend(combos)
   focused_address[0] = "0xnew"
+  if text:
+    assert 0 < recheck < len(text), "typing must recheck before the end of its input"
+    ready()
   return {"keys": combos}
 
 with patch.object(hypr, "find", return_value=original_window), \
@@ -964,6 +967,12 @@ with patch.object(hypr, "find", return_value=original_window), \
   except ComputerError as error:
     assert "Focus left" in str(error) and batch_keys == ["ctrl+n"], (error, batch_keys)
     assert error.details["steps"] == [] and error.details["_acted_on"] == original_window
+  focused_address[0] = "0xthem"
+  try:
+    batch(cli._sequence(json.dumps([["type", "long text " * 10]])))
+    raise AssertionError("typing followed focus after the first batch")
+  except ComputerError as error:
+    assert "Focus left" in str(error), error
 
 agent_window = {**original_window, "workspace": hypr.AGENT_WORKSPACE, "focused": True}
 with patch.object(hypr, "find", return_value=agent_window), \
@@ -1000,6 +1009,19 @@ with patch.object(hypr, "find", return_value=agent_window), \
   except ComputerError as error:
     assert "sequence window was replaced" in str(error), error
   approve.assert_called_once_with("Press ctrl+s")
+  send_to.assert_not_called()
+
+on_agent = {"address": "0xthem", "pid": 77, "workspace": {"name": hypr.AGENT_WORKSPACE}}
+on_person = {**on_agent, "workspace": {"name": "1"}}
+with patch.object(hypr, "FOREGROUND", False), patch.object(hypr, "find", return_value=agent_window), \
+     patch.object(hypr, "clients", side_effect=[[on_agent], [on_person]]), \
+     patch.object(a11y, "activation_target", return_value=None), \
+     patch.object(Confirmation, "check", return_value=True), patch.object(keyboard, "send_to") as send_to:
+  try:
+    batch(cli._sequence('[["key","Return","--confirm"]]'))
+    raise AssertionError("the sequence must stop when its window leaves the agent workspace")
+  except ComputerError as error:
+    assert "left the agent's workspace" in str(error), error
   send_to.assert_not_called()
 # The look before each key is at the window focused then, not the one the keys started in.
 dialog = win("0xdialog", focused=True, **{"class": "dialog"})

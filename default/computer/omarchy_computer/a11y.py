@@ -1044,6 +1044,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   if usable and not (item and "select" not in usable and _on_screen(target, before)):
     index = names.index(usable[0])
     mark("Pressing")
+    if ready is not None:
+      ready()
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
       time.sleep(0.05)
       return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
