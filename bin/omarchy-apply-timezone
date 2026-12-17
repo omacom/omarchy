@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# omarchy:summary=Apply the system time zone and its Wi-Fi regulatory country
+# omarchy:args=[timezone]
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# The passwordless sudo rule must use system tools even on a dev-linked machine.
+export PATH=/usr/bin
+
+(( $# <= 1 )) || exit 1
+exec 9>/run/omarchy-timezone.lock
+flock 9
+
+if [[ -n ${1:-} && $1 != "--persist-only" ]]; then
+  timedatectl set-timezone -- "$1"
+fi
+
+timezone=$(readlink /etc/localtime) || exit 0
+timezone=${timezone#*/usr/share/zoneinfo/}
+[[ -n $timezone && $timezone != "UTC" && $timezone != Etc/* ]] || exit 0
+
+# zone.tab retains country-specific names even when several countries share a zone.
+country=""
+for table in /usr/share/zoneinfo/{zone,zone1970}.tab; do
+  [[ -r $table ]] || continue
+  country=$(awk -v zone="$timezone" '$3 == zone { split($1, countries, ","); print countries[1]; exit }' "$table")
+  [[ -z $country ]] || break
+done
+# Keep the country-coded names offered by tzdata and supported by the installer.
+if [[ -z $country && -f /usr/share/zoneinfo/$timezone ]]; then
+  country=${timezone%%/*}
+fi
+[[ $country =~ ^[A-Z]{2}$ ]] || exit 0
+
+conf=/etc/conf.d/wireless-regdom
+assignment='^[[:blank:]]*(export[[:blank:]]+)?WIRELESS_REGDOM='
+marker='# Omarchy time zone'
+setting="WIRELESS_REGDOM=\"$country\" $marker"
+current=""
+if [[ -f $conf ]]; then
+  current=$(grep -E "$assignment" "$conf" | tail -n 1 || true)
+fi
+
+if [[ -z $current ]]; then
+  # Put the default first so uncommenting a country in Arch's list overrides it.
+  if [[ -s $conf ]]; then
+    sed -i "1i$setting" "$conf"
+  else
+    printf '%s\n' "$setting" >"$conf"
+  fi
+elif [[ $current == *" $marker" && $current != "$setting" ]]; then
+  sed -Ei "s/$assignment.* $marker\$/$setting/" "$conf"
+fi
+
+if [[ ${1:-} != "--persist-only" && -n $(iw phy 2>/dev/null) ]]; then
+  set-wireless-regdom || true
+fi

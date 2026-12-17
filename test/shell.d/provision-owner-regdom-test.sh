@@ -18,18 +18,22 @@ omarchy=$tmp/omarchy
 stub_bin=$tmp/bin
 conf=$root/etc/conf.d/wireless-regdom
 calls=$tmp/calls
-mkdir -p "$stub_bin" "$omarchy/bin" "$omarchy/install/hardware"
+mkdir -p "$stub_bin" "$omarchy/bin"
 
-ln -s "$ROOT/bin/omarchy-cmd-present" "$omarchy/bin/omarchy-cmd-present"
-sed -e "s|/etc/|$root/etc/|g" -e "s|/usr/share/zoneinfo|$root/usr/share/zoneinfo|g" \
-  "$ROOT/install/hardware/set-wireless-regdom.sh" >"$omarchy/install/hardware/set-wireless-regdom.sh"
+apply="$omarchy/bin/omarchy-apply-timezone"
+sed -e "s|/etc/|$root/etc/|g" -e "s|/run/omarchy-timezone.lock|$tmp/lock|" \
+  -e "s|^export PATH=/usr/bin$|export PATH=$stub_bin:/usr/bin|" \
+  "$ROOT/bin/omarchy-apply-timezone" >"$apply"
+chmod +x "$apply"
 
 cat >"$stub_bin/timedatectl" <<SH
 #!/bin/bash
-[[ \$1 == set-timezone && -f "$root/usr/share/zoneinfo/\$2" ]] || exit 1
-ln -sfn "../usr/share/zoneinfo/\$2" "$root/etc/localtime"
+[[ \$1 == set-timezone ]] || exit 1
+shift
+[[ \$1 != -- ]] || shift
+[[ -f "/usr/share/zoneinfo/\$1" ]] || exit 1
+ln -sfn "../usr/share/zoneinfo/\$1" "$root/etc/localtime"
 SH
-printf '#!/bin/bash\nexec "$@"\n' >"$stub_bin/sudo"
 cat >"$stub_bin/set-wireless-regdom" <<SH
 #!/bin/bash
 
@@ -39,21 +43,19 @@ unset WIRELESS_REGDOM
 SH
 cat >"$stub_bin/iw" <<SH
 #!/bin/bash
-echo "iw \$*" >>"$calls"
-[[ ! -e "$tmp/no-wifi" ]] || { echo "nl80211 not found." >&2; exit 1; }
+if [[ \$1 == phy ]]; then
+  [[ -e "$tmp/no-wifi" ]] || echo 'Wiphy phy0'
+else
+  echo "iw \$*" >>"$calls"
+fi
 SH
 chmod +x "$stub_bin"/*
 
 # A fresh deferred install: wireless-regdb's commented list, the UTC placeholder.
 fresh_root() {
   rm -rf "$root" "$calls" "$tmp/no-wifi"
-  mkdir -p "$root/etc/conf.d" "$root/usr/share/zoneinfo/Australia" "$root/usr/share/zoneinfo/America"
-  printf '#\n# Wireless regulatory domain configuration\n#\n#WIRELESS_REGDOM="AU"\n#WIRELESS_REGDOM="US"\n' >"$conf"
-  : >"$root/usr/share/zoneinfo/UTC"
-  : >"$root/usr/share/zoneinfo/Australia/Brisbane"
-  : >"$root/usr/share/zoneinfo/America/New_York"
-  printf 'AU\t-2728+15302\tAustralia/Brisbane\tQueensland (most areas)\nUS\t+404251-0740023\tAmerica/New_York\tEastern (most areas)\n' \
-    >"$root/usr/share/zoneinfo/zone.tab"
+  mkdir -p "$root/etc/conf.d"
+  printf '#\n# Wireless regulatory domain configuration\n#\n#WIRELESS_REGDOM="AU"\n#WIRELESS_REGDOM="US"\n#WIRELESS_REGDOM="DE"\n' >"$conf"
   ln -s ../usr/share/zoneinfo/UTC "$root/etc/localtime"
   : >"$calls"
 }
@@ -63,27 +65,26 @@ export OMARCHY_PATH=$omarchy
 
 # The setup functions as omarchy-provision-owner defines them, with its fixed
 # paths moved into the fixture root.
-sed -n '/^configure_timezone() {/,/^}/p; /^configure_wireless_regdom() {/,/^}/p; /^configure_region() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" |
+sed -n '/^configure_timezone() {/,/^}/p; /^configure_region() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" |
   sed -e "s|/usr/share/zoneinfo|$root/usr/share/zoneinfo|g" -e "s|/etc/|$root/etc/|g" >"$tmp/setup.sh"
-grep -q '^configure_wireless_regdom() {' "$tmp/setup.sh" || fail "omarchy-provision-owner sets the regulatory domain in setup"
 # shellcheck disable=SC1091
 source "$tmp/setup.sh"
 
 regdom_lines() {
-  grep '^WIRELESS_REGDOM=' "$conf" || true
+  grep '^WIRELESS_REGDOM=' "$conf" | cut -d ' ' -f 1 || true
 }
 
 # The install step itself stays as an up-front install runs it: persisted only,
 # the radios untouched until the reboot that follows an install.
 fresh_root
 ln -sfn ../usr/share/zoneinfo/America/New_York "$root/etc/localtime"
-bash "$omarchy/install/hardware/set-wireless-regdom.sh"
+bash "$ROOT/install/hardware/set-wireless-regdom.sh"
 [[ $(regdom_lines) == 'WIRELESS_REGDOM="US"' ]] || fail "an up-front install persists its timezone's country" "$(cat "$conf")"
 [[ ! -s $calls ]] || fail "an up-front install leaves the radios alone" "$(cat "$calls")"
 pass "an up-front install persists its timezone's country and leaves the radios to the reboot"
 
 fresh_root
-bash "$omarchy/install/hardware/set-wireless-regdom.sh"
+bash "$ROOT/install/hardware/set-wireless-regdom.sh"
 [[ -z $(regdom_lines) ]] || fail "the UTC placeholder names no country" "$(cat "$conf")"
 pass "a deferred install's hardware step sets nothing from the UTC placeholder"
 
@@ -108,7 +109,7 @@ configure_timezone >/dev/null
 pass "a regulatory domain already chosen is kept"
 
 fresh_root
-timezone=UTC
+timezone=Etc/UTC
 configure_timezone >/dev/null
 [[ -z $(regdom_lines) ]] || fail "a timezone without a country sets no domain" "$(cat "$conf")"
 [[ ! -s $calls ]] || fail "a timezone without a country leaves the radios alone" "$(cat "$calls")"
@@ -119,6 +120,7 @@ fresh_root
 timezone=America/New_York
 configure_timezone >/dev/null || fail "setup goes on on a machine without Wi-Fi"
 [[ $(regdom_lines) == 'WIRELESS_REGDOM="US"' ]] || fail "a machine without Wi-Fi still gets the domain for later" "$(cat "$conf")"
+[[ ! -s $calls ]] || fail "a machine without Wi-Fi skips iw reg set" "$(cat "$calls")"
 pass "a machine without Wi-Fi finishes setup with the domain persisted for its next boot"
 
 fresh_root
@@ -126,3 +128,18 @@ timezone=Omarchy/Nowhere
 configure_timezone >/dev/null || fail "setup goes on after a timezone it cannot apply"
 [[ -z $(regdom_lines) && ! -s $calls ]] || fail "a timezone that did not apply sets no domain" "$(cat "$conf" "$calls")"
 pass "a timezone that could not be applied sets no regulatory domain"
+
+for mapping in Europe/Copenhagen:DK America/New_York:US Asia/Tokyo:JP US/Eastern:US; do
+  zone=${mapping%:*} country=${mapping#*:}
+  : >"$calls"
+  "$apply" "$zone"
+  [[ $(regdom_lines) == "WIRELESS_REGDOM=\"$country\"" && $(<"$calls") == "iw reg set $country" ]] ||
+    fail "$zone sets and applies $country" "$(cat "$conf" "$calls")"
+done
+pass "changing the time zone replaces the previous automatic Wi-Fi country"
+
+sed -i 's/^#WIRELESS_REGDOM="DE"/WIRELESS_REGDOM="DE"/' "$conf"
+: >"$calls"
+"$apply" Europe/Copenhagen
+[[ $(<"$calls") == "iw reg set DE" ]] || fail "uncommenting a country overrides the automatic one" "$(cat "$conf" "$calls")"
+pass "uncommenting an Arch country entry overrides the automatic one"
