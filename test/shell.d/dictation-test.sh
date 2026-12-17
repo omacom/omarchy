@@ -387,16 +387,20 @@ scan=$(awk '/lua (-E - )?<<.LUA.$/ { capture = 1; next } /^LUA$/ { capture = 0 }
 mkdir -p "$HOME/.config/hypr"
 cp "$ROOT/config/hypr/hyprland.lua" "$HOME/.config/hypr/hyprland.lua"
 menu_scan_dictation() {
+  local out
   printf 'XKBLAYOUT=%s\n' "$1" > "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
-  HOME="$HOME" timeout 60 lua -E - <<<"$scan" | grep dictation || true
+  out=$(HOME="$HOME" timeout 60 lua -E - <<<"$scan") || return $?
+  grep dictation <<<"$out"
 }
-us_ru_scan=$(menu_scan_dictation us,ru)
+us_ru_scan=$(menu_scan_dictation us,ru) || fail "keybindings menu Lua scan failed for us,ru"
 for row in $'0\tStart dictation (push-to-talk)\tISO_Level3_Shift\texec\tomarchy-dictation start' \
   $'0\tStop dictation (push-to-talk)\tISO_Level3_Shift\texec\tomarchy-dictation stop'; do
   grep -qF "$row" <<<"$us_ru_scan" ||
     fail "the keybindings menu scan finds what the US + Russian ISO_Level3_Shift dictation binds run" "$us_ru_scan"
 done
-us_scan=$(menu_scan_dictation us)
+us_scan=$(menu_scan_dictation us) || fail "keybindings menu Lua scan failed for us"
+grep -qF $'8\tStart dictation (push-to-talk)\tAlt_R\texec\tomarchy-dictation start' <<<"$us_scan" ||
+  fail "plain US keeps the Alt_R dictation bind in the keybindings menu scan" "$us_scan"
 [[ $us_scan != *ISO_Level3_Shift* ]] || fail "plain US adds no ISO_Level3_Shift dictation bind" "$us_scan"
 rm -f "$XDG_CONFIG_HOME/omarchy/keyboard-layouts"
 pass "the keybindings menu scan knows the US + Russian ISO_Level3_Shift dictation binds"
