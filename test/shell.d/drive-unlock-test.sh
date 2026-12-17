@@ -454,4 +454,9 @@ echo "/run/media/$(id -un)/My USB" >"$mount_state/usb_mounted"
 if TEST_POWER_FAIL=1 run_mount_cli "$eject_cmd" /dev/sda >/dev/null 2>&1; then
   fail "eject must report a power-off failure"
 fi
+[[ ! -e $mount_state/usb_mounted ]] || fail "the first attempt must have unmounted the volume"
+: >"$test_tmp/mount-calls.log"
+run_mount_cli "$eject_cmd" /dev/sda
+[[ $(<"$test_tmp/mount-calls.log") == "udisksctl power-off -b /dev/sda --no-user-interaction" ]] ||
+  fail "eject retries power-off without another unmount"
 pass "eject unmounts USB media and keeps built-in readers connected"

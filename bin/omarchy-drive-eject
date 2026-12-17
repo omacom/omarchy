@@ -37,7 +37,6 @@ inspect_disk() {
 
 initial=$(inspect_disk) || fail "expected a USB disk with only user media mounts"
 seq=$(jq -r .seq <<<"$initial")
-[[ $(jq '.mounted | length' <<<"$initial") != "0" ]] || fail "no mounted media on $disk"
 
 # A disk name can be reused after unplugging. Check the kernel sequence
 # number before each operation and refuse to power off a remounted disk.
