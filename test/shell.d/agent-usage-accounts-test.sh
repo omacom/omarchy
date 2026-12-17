@@ -16,6 +16,7 @@ agent_sandbox
 # ------------------------------------------------------------------- claude
 
 python3 - <<'PY'
+from hashlib import sha256
 from agent_usage_fixtures import *
 
 sandbox()
@@ -32,7 +33,8 @@ credentials(accounts / "claude" / "old", "token-old", 1000, "default_claude_max_
 (home() / ".claude" / "projects").mkdir()
 
 # A parked account whose sign-in lapsed still has its last numbers on disk.
-write_json(cache_root() / "claude-limits-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Weekly (7-day)", "percent": 0.4, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-profiles" / f"{sha256(b'token-old').hexdigest()}.json", {"accountId": "u-old", "email": "old@example.com"})
+write_json(cache_root() / "claude-limits-oauth-u-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Weekly (7-day)", "percent": 0.4, "resetsAt": iso_in(3 * 3600)}]})
 
 registry("claude", [
   {"id": "main", "label": "Main", "home": "", "primary": True, "email": "me@example.com"},
@@ -43,6 +45,12 @@ registry("claude", [
 # Anthropic answers per token, so each account's probe is told apart by the
 # credential it carried.
 USAGE = {"token-main": 97.0, "token-work": 12.0}
+PROFILES = {
+  "token-main": ("u-main", "me@example.com", "default_claude_max_20x"),
+  "token-work": ("u-work", "work@example.com", "default_claude_max_5x"),
+  "token-new": ("u-new", "me@example.com", "default_claude_max_20x"),
+  "token-pro": ("u-pro", "main@example.com", "default_claude_pro"),
+}
 
 
 def per_token(request):
@@ -52,8 +60,14 @@ def per_token(request):
   return {"five_hour": {"utilization": USAGE[token]}, "seven_day": {"utilization": 5.0}}
 
 
+def oauth_profile(request):
+  token = request.get_header("Authorization").removeprefix("Bearer ")
+  account_id, email, tier = PROFILES[token]
+  return {"account": {"uuid": account_id, "email": email}, "organization": {"rate_limit_tier": tier}}
+
+
 def claude(routes=None):
-  with FakeHttp(routes or {"api.anthropic.com": per_token}):
+  with FakeHttp({"/api/oauth/profile": oauth_profile, **(routes or {"/api/oauth/usage": per_token})}):
     return collect("claude", "--force")
 
 
@@ -67,7 +81,7 @@ expect("Claude record probes each account with its own sign-in", [account["limit
 expect("a lapsed account keeps its last-known limits and says why", record["accounts"][2]["usageStatusText"], "Sign-in expired", record)
 expect("the record's own limits describe the active account", [record["tierLabel"], record.get("accountName"), record["limits"][0]["percent"]], ["Max 5x", "work@example.com", 0.12], record)
 expect("each account keeps its own limits cache, keyed by subscription",
-       [(cache_root() / name).is_file() for name in ("claude-limits.json", "claude-limits-u-work.json")], [True, True])
+       [(cache_root() / name).is_file() for name in ("claude-limits-oauth-u-main.json", "claude-limits-oauth-u-work.json")], [True, True])
 
 # A switch moves logins holding the registry lock, so a collection waits for
 # it rather than reading where a login was and then what is there now.
@@ -87,7 +101,7 @@ check("a collection waits for a switch in progress", mid_switch and "record" in 
 # Once every window a lapsed account last saw has reset, it has its whole
 # allowance back: that reads as 0%, not as nothing known.
 ANY = {"api.anthropic.com": {"five_hour": {"utilization": 30.0}}}
-old_cache = write_json(cache_root() / "claude-limits-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Session (5-hour)", "percent": 0.99, "resetsAt": iso_in(-300)}]})
+old_cache = write_json(cache_root() / "claude-limits-oauth-u-old.json", {"fetchedAtMs": 1, "limits": [{"label": "Session (5-hour)", "percent": 0.99, "resetsAt": iso_in(-300)}]})
 
 
 def rested(record):
@@ -108,8 +122,8 @@ expect("a future-dated cache of reset windows still reads as untouched", rested(
 # Signing the primary home in to another subscription must not inherit the
 # last one's numbers when the first probe for the new one fails.
 write_json(home() / ".claude.json", {"oauthAccount": {"accountUuid": "u-new"}})
-write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.55, "resetsAt": iso_in(3 * 3600)}]})
-USAGE.pop("token-main")
+credentials(home() / ".claude", "token-new", ms_in(3600), "default_claude_max_20x")
+write_json(cache_root() / "claude-limits-oauth-u-main.json", {"fetchedAtMs": ms_in(0), "limits": [{"label": "Session (5-hour)", "percent": 0.55, "resetsAt": iso_in(3 * 3600)}]})
 record = claude()
 check("a primary home signed in to another subscription doesn't inherit its limits",
       0.55 not in [entry["percent"] for entry in record["accounts"][0]["limits"]], record)
@@ -123,11 +137,30 @@ expect("a single account record is unchanged, and limits checked just now aren't
 
 # A failed probe falls back on hour-old numbers, and the record says so.
 hour_ago = ms_in(-3600)
-write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})
+write_json(cache_root() / "claude-limits-oauth-u-new.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})
 with FakeHttp(mode="down"):
   record = collect("claude", "--force")
 expect("the record says when its limits are kept from an earlier check",
        [record["limitsStale"], record["limitsFetchedAt"], record["limits"][0]["percent"]], [True, hour_ago, 0.42], record)
+
+# Claude Desktop can overwrite Main's profile without changing its CLI login.
+shared_profile = {"oauthAccount": {"accountUuid": "u-work", "emailAddress": "work@example.com", "organizationRateLimitTier": "default_claude_max_5x"}}
+write_json(home() / ".claude.json", shared_profile)
+write_json(accounts / "claude" / "work" / ".claude.json", shared_profile)
+write_json(home() / ".claude" / ".credentials.json", {"claudeAiOauth": {
+  "accessToken": "token-pro", "expiresAt": ms_in(3600), "subscriptionType": "pro", "rateLimitTier": "default_claude_pro",
+}})
+registry("claude", [
+  {"id": "main", "label": "Main", "home": "", "primary": True, "accountId": "u-work"},
+  {"id": "work", "label": "Work", "home": str(accounts / "claude" / "work"), "accountId": "u-work"},
+], active="main")
+USAGE["token-pro"] = 42.0
+claude()
+with FakeHttp(mode="down"):
+  offline = collect("claude", "--force")
+expect("a Desktop profile overwrite doesn't mix plans, identity or cached limits",
+       [[row["email"], row["plan"], row["limits"][0]["percent"]] for row in offline["accounts"]],
+       [["main@example.com", "Pro", 0.42], ["work@example.com", "Max 5x", 0.12]], offline)
 PY
 
 # -------------------------------------------------------------------- codex

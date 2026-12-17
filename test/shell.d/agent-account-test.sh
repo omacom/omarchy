@@ -14,6 +14,23 @@ mock_bin="$test_tmp/bin"
 notifications="$test_tmp/notifications"
 mkdir -p "$mock_bin" "$test_tmp/home/.claude" "$test_tmp/home/.codex"
 
+export PYTHONPATH="$test_tmp/oauth-mock"
+mkdir -p "$PYTHONPATH"
+cat >"$PYTHONPATH/sitecustomize.py" <<'PY'
+import io
+import json
+import urllib.error
+import urllib.request
+
+def profile(request, **kwargs):
+  login = request.get_header("Authorization", "").removeprefix("Bearer ").split("|")
+  if request.full_url != "https://api.anthropic.com/api/oauth/profile" or len(login) < 2:
+    raise urllib.error.URLError("unexpected OAuth request")
+  return io.BytesIO(json.dumps({"account": {"uuid": login[0], "email": login[1]}}).encode())
+
+urllib.request.urlopen = profile
+PY
+
 cat >"$mock_bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"
@@ -46,7 +63,8 @@ if [[ ${1:-} == "auth" && ${2:-} == "login" ]]; then
   [[ -z ${CLAUDE_CONFIG_DIR:-} ]] && account_file="$HOME/.claude.json"
   printf '{"oauthAccount":{"accountUuid":"%s","emailAddress":"%s","organizationName":"Work"}}\n' \
     "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" >"$account_file"
-  printf '{"claudeAiOauth":{"refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
+  printf '{"claudeAiOauth":{"accessToken":"%s|%s|%s","refreshToken":"%s","rateLimitTier":"default_claude_max_5x","subscriptionType":"max"}}\n' \
+    "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_EMAIL" "$$-$RANDOM" "$OMARCHY_TEST_LOGIN_UUID-$$-$RANDOM" >"$home/.credentials.json"
   exit 0
 fi
 if [[ -n ${OMARCHY_TEST_SHOW_PATH:-} ]]; then
@@ -181,6 +199,7 @@ chmod +x "$mock_bin"/*
 
 export HOME="$test_tmp/home"
 export XDG_STATE_HOME="$test_tmp/state"
+export XDG_CACHE_HOME="$test_tmp/cache"
 # No test reaches the running shell, whatever PATH it runs with.
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 mkdir -p "$XDG_RUNTIME_DIR"
@@ -198,7 +217,7 @@ unset OMARCHY_AGENT_CLAUDE_HOME OMARCHY_AGENT_CODEX_HOME OMARCHY_AGENT_GROK_HOME
 accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
 
 echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"me@example.com","organizationName":"Me"},"mcpServers":{"docs":{"command":"docs-mcp"}}}' >"$HOME/.claude.json"
-echo '{"claudeAiOauth":{"rateLimitTier":"default_claude_max_20x","subscriptionType":"max"}}' >"$HOME/.claude/.credentials.json"
+echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","rateLimitTier":"default_claude_max_20x","subscriptionType":"max"}}' >"$HOME/.claude/.credentials.json"
 echo '{"theme":"custom:omarchy"}' >"$HOME/.claude/settings.json"
 
 # ---------------------------------------------------------------- single account
@@ -285,12 +304,15 @@ pass "adding an account that's already there is refused"
 jq '.oauthAccount.accountUuid = "u-relogged"' "$HOME/.claude.json" >"$test_tmp/relogged.json"
 cp "$HOME/.claude.json" "$test_tmp/original.json"
 mv "$test_tmp/relogged.json" "$HOME/.claude.json"
+cp "$HOME/.claude/.credentials.json" "$test_tmp/original-credentials.json"
+jq '.claudeAiOauth.accessToken = "u-relogged|me@example.com"' "$test_tmp/original-credentials.json" >"$HOME/.claude/.credentials.json"
 if OMARCHY_TEST_LOGIN_UUID=u-relogged OMARCHY_TEST_LOGIN_EMAIL=me@example.com \
   omarchy-agent-account-add claude Twin </dev/null >"$test_tmp/twin-output" 2>&1; then
   fail "a login matching ~/.claude's current sign-in is refused"
 fi
 grep -q "That's Work" "$test_tmp/twin-output" || fail "a login matching ~/.claude's current sign-in names the account seated there" "$(cat "$test_tmp/twin-output")"
 mv "$test_tmp/original.json" "$HOME/.claude.json"
+mv "$test_tmp/original-credentials.json" "$HOME/.claude/.credentials.json"
 pass "duplicates are judged by who each home is signed in as now"
 
 if OMARCHY_TEST_LOGIN_UUID="" omarchy-agent-account-add claude Nope </dev/null >/dev/null 2>&1; then
@@ -595,7 +617,7 @@ loader.exec_module(state)
 
 pending = state.begin("claude")
 (pending / ".claude.json").write_text(json.dumps({"oauthAccount": {"accountUuid": "u-stranded", "emailAddress": "stranded@example.com"}}))
-(pending / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "test-token"}}))
+(pending / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": "u-stranded|stranded@example.com"}}))
 
 def broken_save(provider, registry):
   raise OSError("disk full")
@@ -1050,10 +1072,31 @@ pass "a signed-out account no longer counts as signed in"
 omarchy-agent-account-use claude main >/dev/null
 jq '.oauthAccount.emailAddress = "switched@example.com"' "$accounts/claude/events/.claude.json" >"$test_tmp/switched.json"
 mv "$test_tmp/switched.json" "$accounts/claude/events/.claude.json"
+jq '.claudeAiOauth.accessToken = "u-events|switched@example.com"' "$accounts/claude/events/.credentials.json" >"$test_tmp/switched-credentials.json"
+mv "$test_tmp/switched-credentials.json" "$accounts/claude/events/.credentials.json"
 omarchy-agent-account-state refresh claude
 [[ $(jq -r '.accounts[] | select(.id == "events") | .email' "$accounts/claude.json") == "switched@example.com" ]] ||
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
+
+(
+  export HOME="$test_tmp/desktop-home" XDG_STATE_HOME="$test_tmp/desktop-state" XDG_CACHE_HOME="$test_tmp/desktop-cache"
+  extra="$HOME/work"
+  registry="$XDG_STATE_HOME/omarchy/agents/accounts/claude.json"
+  mkdir -p "$HOME/.claude" "$extra" "${registry%/*}"
+  echo '{"oauthAccount":{"accountUuid":"work","emailAddress":"work@example.com"}}' >"$HOME/.claude.json"
+  cp "$HOME/.claude.json" "$extra/.claude.json"
+  echo '{"claudeAiOauth":{"accessToken":"main|main@example.com","subscriptionType":"pro"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"work|work@example.com","subscriptionType":"team"}}' >"$extra/.credentials.json"
+  jq -n --arg extra "$extra" '{seated:"main", active:"main", accounts:[
+    {id:"main", primary:true, accountId:"work"},
+    {id:"work", home:$extra, accountId:"work"}
+  ]}' >"$registry"
+  omarchy-agent-account-state refresh claude
+  [[ $(jq -c '[.accounts[] | [.accountId,.email,.plan]]' "$registry") == '[["main","main@example.com","Pro"],["work","work@example.com","Team"]]' ]] ||
+    fail "refresh identifies each Claude login even if Desktop overwrote Main's profile" "$(jq -c .accounts "$registry")"
+)
+pass "refresh identifies each Claude login even if Desktop overwrote Main's profile"
 
 # Signing in never installs desktop apps on its own, whether from a terminal
 # or from the panel (--events).
@@ -1078,7 +1121,7 @@ pass "signing in does not install desktop apps"
   : >"$OMARCHY_TEST_BAR_LOG"
   mkdir -p "$HOME/.claude" "$HOME/.codex"
   echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"me@example.com"},"theme":"dark"}' >"$HOME/.claude.json"
-  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
   echo '{}' >"$HOME/.claude/settings.json"
   OMARCHY_TEST_LOGIN_UUID=u-side OMARCHY_TEST_LOGIN_EMAIL=side@example.com omarchy-agent-account-add claude Side </dev/null >/dev/null
   # Signing in from a terminal shows an agent a removal hid, as the panel does.

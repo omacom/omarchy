@@ -17,6 +17,7 @@ chmod +x "$test_tmp/bin"/*
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_TEST_ROOT="$test_tmp"
 export OMARCHY_TEST_REFRESH="$test_tmp/refresh"
+export XDG_CACHE_HOME="$test_tmp/cache"
 export PATH="$test_tmp/bin:$ROOT/bin:$PATH"
 unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME
 
@@ -42,7 +43,10 @@ def claude(home, uuid, token):
   existing = state.read_json(account_file) or {}
   existing["oauthAccount"] = {"accountUuid": uuid, "emailAddress": uuid + "@example.com"}
   transfer.write_json(account_file, existing)
-  transfer.write_json(home / ".credentials.json", {"claudeAiOauth": {"accessToken": token, "refreshToken": "fake-refresh", "subscriptionType": "max"}})
+  login = {"accessToken": token, "refreshToken": "fake-refresh", "subscriptionType": "max"}
+  transfer.write_json(home / ".credentials.json", {"claudeAiOauth": login})
+  profile_cache = Path(os.environ["XDG_CACHE_HOME"]) / "omarchy" / "agent-usage" / "claude-profiles"
+  transfer.write_json(profile_cache / f"{state.claude_token_key(login)}.json", {"accountId": uuid, "email": uuid + "@example.com"})
 
 # Invalid and oversized bundles fail before executing code or writing logins.
 for raw, message in [(b'{"token":"fake-do-not-echo"', "invalid receiver bundle"), (b"x" * (transfer.MAX_BUNDLE + 1), "receiver bundle is too large")]:

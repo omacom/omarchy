@@ -32,6 +32,8 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import fcntl
+import hashlib
+import http.client
 import json
 import os
 import re
@@ -40,6 +42,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -174,13 +177,62 @@ def read_json(path: Path) -> Any:
     return None
 
 
-def plan_label(tier: str, subscription: str) -> str:
+def claude_plan(login: dict[str, Any], profile: dict[str, str]) -> str:
+  subscription = str(login.get("subscriptionType") or "")
+  plan = subscription[:1].upper() + subscription[1:]
+  tier = profile.get("tier", "")
   match = re.search(r"max_(\d+x)", tier or "", re.IGNORECASE)
+  if not match:
+    match = re.search(r"max_(\d+x)", str(login.get("rateLimitTier") or ""), re.IGNORECASE)
   if match:
-    return "Max " + match.group(1)
-  if subscription:
-    return subscription[0].upper() + subscription[1:]
-  return ""
+    return (plan or "Max") + " " + match.group(1)
+  return plan
+
+
+def claude_token_key(login: dict[str, Any]) -> str:
+  token = login.get("accessToken")
+  return hashlib.sha256(token.encode()).hexdigest() if isinstance(token, str) and token else ""
+
+
+def claude_oauth_profile(login: dict[str, Any]) -> dict[str, str]:
+  key = claude_token_key(login)
+  if not key:
+    return {}
+  cache = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "omarchy" / "agent-usage" / "claude-profiles" / f"{key}.json"
+  saved = read_json(cache)
+  if isinstance(saved, dict) and saved.get("accountId"):
+    return saved
+  try:
+    if 0 < float(login.get("expiresAt") or 0) <= time.time() * 1000:
+      return {}
+    request = urllib.request.Request("https://api.anthropic.com/api/oauth/profile", headers={
+      "anthropic-beta": "oauth-2025-04-20",
+      "Accept": "application/json",
+    })
+    request.add_unredirected_header("Authorization", f"Bearer {login['accessToken']}")
+    with urllib.request.urlopen(request, timeout=3) as response:
+      payload = json.loads(response.read(64 * 1024))
+  except (OSError, ValueError, TypeError, http.client.HTTPException, RecursionError):
+    return {}
+  account = payload.get("account") if isinstance(payload, dict) else None
+  if not isinstance(account, dict) or not isinstance(account.get("uuid"), str) or not account["uuid"]:
+    return {}
+  organization = payload.get("organization")
+  organization = organization if isinstance(organization, dict) else {}
+  profile = {
+    "accountId": account["uuid"],
+    "email": str(account.get("email") or ""),
+    "org": str(organization.get("name") or ""),
+    "tier": str(account.get("rate_limit_tier") or organization.get("rate_limit_tier") or ""),
+  }
+  # Cache only display metadata, bound to this token rather than a mutable
+  # home. It follows a seat move and still works when that token expires.
+  try:
+    cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    write_private(cache, json.dumps(profile))
+  except OSError:
+    pass
+  return profile
 
 
 def jwt_claims(token: str) -> dict[str, Any]:
@@ -197,13 +249,13 @@ def jwt_claims(token: str) -> dict[str, Any]:
 # display-safe fields come out; an empty accountId means nobody is signed in.
 def identity(provider: str, home: Path) -> dict[str, str]:
   if provider == "claude":
-    account = (read_json(claude_account_file(home)) or {}).get("oauthAccount") or {}
-    login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
+    login = oauth(home)
+    profile = claude_oauth_profile(login)
     return {
-      "accountId": str(account.get("accountUuid") or ""),
-      "email": str(account.get("emailAddress") or ""),
-      "org": str(account.get("organizationName") or ""),
-      "plan": plan_label(str(login.get("rateLimitTier") or ""), str(login.get("subscriptionType") or "")),
+      "accountId": profile.get("accountId", ""),
+      "email": profile.get("email", ""),
+      "org": profile.get("org", ""),
+      "plan": claude_plan(login, profile),
     }
 
   if provider == "grok":
@@ -472,9 +524,7 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
     # Each home is asked who it is now, not trusted from when it was added: a
     # `claude auth login` run by hand in ~/.claude changes the primary.
     for account in registry["accounts"]:
-      account.update(identity(provider, login_home(provider, registry, account)))
-    for account in registry["accounts"]:
-      if account.get("accountId") == found["accountId"]:
+      if refresh_identity(provider, registry, account)["accountId"] == found["accountId"]:
         shutil.rmtree(pending, ignore_errors=True)
         if found["email"]:
           raise AccountError(tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", account["label"], found["email"]))
@@ -624,7 +674,15 @@ def refresh(provider: str) -> None:
   with Locked(provider) as registry:
     settle(provider, registry)
     for account in registry["accounts"]:
-      account.update(identity(provider, login_home(provider, registry, account)))
+      refresh_identity(provider, registry, account)
+
+
+def refresh_identity(provider: str, registry: dict[str, Any], account: dict[str, Any]) -> dict[str, str]:
+  home = login_home(provider, registry, account)
+  found = identity(provider, home)
+  if provider != "claude" or found["accountId"] or not has_login(home):
+    account.update(found)
+  return found
 
 
 # Makes an account active and, for Claude, moves its login into ~/.claude so
@@ -1491,7 +1549,7 @@ def summary(provider: str, registry: dict[str, Any]) -> dict[str, Any]:
       | {
         "home": str(login_home(provider, registry, account)),
         "active": account["id"] == registry["active"],
-        "signedIn": bool(account.get("accountId")),
+        "signedIn": has_login(login_home(provider, registry, account)) if provider == "claude" else bool(account.get("accountId")),
       }
       for account in registry["accounts"]
     ],

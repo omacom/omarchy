@@ -20,6 +20,7 @@ import fcntl
 import json
 import os
 import re
+import runpy
 import sys
 import time
 import urllib.request
@@ -66,6 +67,11 @@ AGENT_ID = "claude"
 AGENT_NAME = "Claude"
 AUTH_HELP = "Run `claude auth login` to restore authoritative usage."
 USAGE_ENDPOINT = "https://api.anthropic.com/api/oauth/usage"
+_account_state = runpy.run_path(os.path.join(os.environ["OMARCHY_PATH"], "bin", "omarchy-agent-account-state"))
+claude_oauth_profile = _account_state["claude_oauth_profile"]
+claude_plan = _account_state["claude_plan"]
+claude_token_key = _account_state["claude_token_key"]
+oauth_login = _account_state["oauth"]
 # Anthropic rate-limits its usage endpoint readily. A refused re-check of
 # numbers this recent still describes the account; only older ones are
 # reported as stale.
@@ -363,46 +369,6 @@ def merge_stats(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------- limits
 
 
-# The access token, its expiry, and the display-safe plan label from the
-# CLI's login. Nothing else leaves the credential store: the token goes
-# nowhere but the Authorization header of the limits probe, and only the
-# plan label may travel into the printed record.
-def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
-  login = read_json(claude_dir / ".credentials.json").get("claudeAiOauth")
-  if not isinstance(login, dict):
-    return "", 0, 0, ""
-  # The profile's tier is asked first, but only one that names a multiplier
-  # outranks the credentials'. The subscription still leads the label, so a
-  # Team seat keeps reading Team.
-  tier = profile_tier(claude_dir)
-  if not re.search(r"max_(\d+x)", tier, re.IGNORECASE):
-    tier = str(login.get("rateLimitTier") or "")
-  plan = plan_label(tier, str(login.get("subscriptionType") or ""))
-  return (
-    str(login.get("accessToken") or ""),
-    number(login.get("expiresAt")),
-    number(login.get("refreshTokenExpiresAt")),
-    plan,
-  )
-
-
-# The credentials carry the tier their token was minted with, and an upgrade
-# does not restamp it: a refresh rewrites the file and keeps the old value, so
-# an account moved to Max 20x keeps reading Max 5x. The CLI's own profile is
-# refreshed against the account, so the tier it states there is asked first.
-def profile_tier(claude_dir: Path) -> str:
-  account = read_json(profile_path(claude_dir)).get("oauthAccount")
-  if not isinstance(account, dict):
-    return ""
-  # A seat with no tier of its own is limited by its organization, which is
-  # the shape a personal Max subscription takes.
-  for key in ("userRateLimitTier", "organizationRateLimitTier"):
-    tier = str(account.get(key) or "")
-    if tier:
-      return tier
-  return ""
-
-
 # The CLI's profile for a config home: a legacy .config.json inside it, else
 # ~/.claude.json for the default home and <home>/.claude.json for one it was
 # pointed at with CLAUDE_CONFIG_DIR. A copy anywhere else is never refreshed,
@@ -415,18 +381,6 @@ def profile_path(home: Path) -> Path:
   if home == expand_path("~/.claude") and not (configured and expand_path(configured) == home):
     return Path.home() / ".claude.json"
   return home / ".claude.json"
-
-
-# The rate-limit tier names the ceiling, not the plan: a Team premium seat
-# runs on `default_claude_max_5x` while paying for Team. Lead with the
-# subscription and keep the multiplier as its qualifier, so Max still reads
-# "Max 5x" and a Team seat reads "Team 5x" rather than passing as Max.
-def plan_label(tier: str, subscription: str) -> str:
-  plan = subscription[0].upper() + subscription[1:] if subscription else ""
-  match = re.search(r"max_(\d+x)", tier, re.IGNORECASE) if tier else None
-  if not match:
-    return plan
-  return (plan or "Max") + " " + match.group(1)
 
 
 def parse_utilization(value: Any) -> float:
@@ -594,7 +548,7 @@ def probe_limits(access_token: str) -> dict[str, Any]:
   return {"ok": True, "limits": limits}
 
 
-def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms: int, force: bool, cache_name: str = "claude-limits.json") -> dict[str, Any]:
+def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms: int, force: bool, cache_name: str) -> dict[str, Any]:
   # `live` says the numbers came from Anthropic just now (or within the reuse
   # window) rather than from a cache kept past a failed or impossible probe.
   # `fetchedAtMs` says when they were measured, so a stale account can say
@@ -605,9 +559,7 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
   # per flick, so recent probe results are reused for a short window — and
   # kept as the answer of record when a later probe fails. Every account
   # keeps its own, so one account's allowance never stands in for another's.
-  # Elapsed windows come back at zero. A home that says who it's signed in as
-  # keeps claude-limits-<subscription>.json, and one that doesn't the
-  # single-account claude-limits.json.
+  # Elapsed windows come back at zero.
   cache = LimitsCache.at(cache_root() / cache_name)
   fallback, result["fetchedAtMs"] = cache.kept()
 
@@ -682,16 +634,6 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
 # ---------------------------------------------------------------- accounts
 
 
-def current_account_id(home: Path) -> str:
-  account = read_json(profile_path(home)).get("oauthAccount")
-  return str(account.get("accountUuid") or "") if isinstance(account, dict) else ""
-
-
-def current_account_email(home: Path) -> str:
-  account = read_json(profile_path(home)).get("oauthAccount")
-  return str(account.get("emailAddress") or "") if isinstance(account, dict) else ""
-
-
 # Switching moves logins between homes holding this lock, so where each login
 # is and the login itself are read under it together, never either side of a move.
 @contextmanager
@@ -713,32 +655,30 @@ def account_login(account: dict[str, Any]) -> dict[str, Any]:
   # sessions use, its own home while another is.
   where = account.get("login") or account.get("home")
   home = expand_path(where) if where else expand_path("~/.claude")
-  access_token, expires_at_ms, refresh_expires_at_ms, plan = oauth_login(home)
-  # Who the home is signed in as now, not when it was added: a `claude auth
-  # login` run in it by hand makes it a different subscription.
-  return {
-    "token": (access_token, expires_at_ms, refresh_expires_at_ms),
-    "plan": plan,
-    "identity": current_account_id(home),
-    "email": current_account_email(home),
-  }
+  return oauth_login(home)
+
+
+def login_limits(login: dict[str, Any], profile: dict[str, str], force: bool) -> dict[str, Any]:
+  # The old keys were derived from an editable profile, so their contents
+  # may belong to someone else. Until verified, isolate by token instead.
+  identity = re.sub(r"[^A-Za-z0-9_-]", "", profile.get("accountId", ""))
+  token_key = claude_token_key(login)
+  if identity:
+    cache_name = f"claude-limits-oauth-{identity}.json"
+  elif token_key:
+    cache_name = f"claude-limits-token-{token_key}.json"
+  else:
+    cache_name = "claude-limits-signed-out.json"
+  return collect_limits(
+    str(login.get("accessToken") or ""), number(login.get("expiresAt")),
+    number(login.get("refreshTokenExpiresAt")), force, cache_name,
+  )
 
 
 def account_limits(account: dict[str, Any], login: dict[str, Any], force: bool) -> dict[str, Any]:
-  identity = login["identity"]
-  # Keyed by the subscription, not the label: forget "Work" and add a different
-  # "Work", and the new one must never fall back on the old one's allowance.
-  key = re.sub(r"[^A-Za-z0-9_-]", "", identity or str(account.get("accountId") or "")) or account["id"]
-  # The primary home is keyed the same way once it says who it's signed in
-  # as, so signing it in to another subscription never inherits the last
-  # one's numbers; until then it keeps the single-account cache.
-  if account.get("primary") and not identity:
-    cache_name = "claude-limits.json"
-  else:
-    cache_name = f"claude-limits-{key}.json"
-  limits = collect_limits(*login["token"], force, cache_name)
-  extra = {"email": login["email"]} if login["email"] else {}
-  return account_entry(account, limits, login["plan"], **extra)
+  profile = claude_oauth_profile(login)
+  limits = login_limits(login, profile, force)
+  return account_entry(account, limits, claude_plan(login, profile), email=profile.get("email", ""))
 
 
 # -------------------------------------------------------------------- record
@@ -769,13 +709,10 @@ def main() -> int:
     limits = {key: current[key] for key in ("limits", "usageStatusText", "authHelpText", "retryAdvised")}
     stale, fetched_at = current["stale"], current["fetchedAt"]
   else:
-    access_token, expires_at_ms, refresh_expires_at_ms, plan = oauth_login(claude_dir)
-    # Keyed by who the home is signed in as, as a registered primary is, so
-    # signing in to another subscription never shows the last one's numbers
-    # and registering the home later keeps its cache.
-    identity = re.sub(r"[^A-Za-z0-9_-]", "", current_account_id(claude_dir))
-    cache_name = f"claude-limits-{identity}.json" if identity else "claude-limits.json"
-    limits = collect_limits(access_token, expires_at_ms, refresh_expires_at_ms, args.force, cache_name)
+    login = oauth_login(claude_dir)
+    profile = claude_oauth_profile(login)
+    plan = claude_plan(login, profile)
+    limits = login_limits(login, profile, args.force)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
     # Asking for a sign-in only makes sense where Claude Code is in use: its
     # config home or profile exists, or there is local usage. A machine that
@@ -788,7 +725,7 @@ def main() -> int:
       or number(stats.get("todayPrompts")) > 0
       or len(limits["limits"]) > 0
     )
-    account_name = current_account_email(claude_dir) if in_use else ""
+    account_name = profile.get("email", "")
     if not in_use:
       limits = {"limits": [], "usageStatusText": "", "authHelpText": ""}
       stale, fetched_at = False, 0
