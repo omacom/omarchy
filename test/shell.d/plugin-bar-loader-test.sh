@@ -18,14 +18,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # Every case runs the real shell rather than a stand-in, because the loader is
 # part of shell.qml and a reimplementation in a fixture would only test itself.
 
-require_compositor "plugin bar loader test"
-
-if ! command -v quickshell >/dev/null 2>&1; then
-  pass "quickshell not installed; skipping plugin bar loader test"
-  exit 0
-fi
-
-require_command jq
+require_quickshell "plugin bar loader test"
 
 # The shared scratch shell, so this one's startup cannot reach the session's:
 # its pkill and power-profile commands are stubbed.
