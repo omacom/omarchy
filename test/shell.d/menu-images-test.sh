@@ -253,32 +253,20 @@ output=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
 [[ -z $output ]] || fail "cancelled image menu prints nothing" "got: $output"
 pass "cancelled image menu exits 1 with no output"
 
-# Filenames may contain glob characters; the fallback check must compare them as strings.
-glob_cache_home="$tmp/glob-cache"
-mkdir -p "$glob_cache_home"
-
+# A literal asterisk in the image name must not match its cached thumbnail's path.
 glob_images="$tmp/glob-images"
-mkdir -p "$glob_images"
-printf 'image-bracket' >"$glob_images/photo[1].png"
-
+glob_cache_home="$glob_images/cache"
+mkdir -p "$glob_cache_home"
+printf 'image-asterisk' >"$glob_images/*.jpg"
 glob_cache_key=$(printf '%s' "$glob_images" | md5sum | cut -d ' ' -f 1)
-
-# Its detached pool must finish before the gated stub below replaces this one.
-setsid env PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$glob_cache_home" \
-  "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$glob_images" >/dev/null &
-glob_group=$!
-lazy_groups+=("$glob_group")
-wait "$glob_group" || fail "lazy image menu prints rows for a globbing filename"
-for attempt in {1..500}; do
-  kill -0 -- "-$glob_group" 2>/dev/null || break
-  sleep 0.02
-done
-! kill -0 -- "-$glob_group" 2>/dev/null || fail "lazy image menu finishes the globbing filename's thumbnail"
-
-glob_cache_dir="$glob_cache_home/omarchy/image-selector"
-[[ ! -e $glob_cache_dir/$glob_cache_key.rows ]] ||
-  fail "image menu does not cache placeholder rows for a globbing filename"
-pass "image menu leaves lazy placeholder rows uncached for globbing filenames"
+glob_rows="$glob_cache_home/omarchy/image-selector/$glob_cache_key.rows"
+PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$glob_cache_home" \
+  "$ROOT/bin/omarchy-menu-images" --cache-only "$glob_images"
+rm "$glob_rows"
+PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$glob_cache_home" \
+  "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$glob_images" >/dev/null
+[[ -s $glob_rows ]] || fail "image menu caches generated thumbnail rows for a globbing filename"
+pass "image menu caches generated thumbnail rows for a globbing filename"
 
 # Block converters behind a gate: printing lazy rows must neither await them
 # nor start one process per image. Repeated refreshes share one worker pool.
