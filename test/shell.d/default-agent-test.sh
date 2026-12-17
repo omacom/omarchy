@@ -132,6 +132,45 @@ export OMARCHY_TEST_MUSE_LOGIN_LOG="$muse_login_log"
 export OMARCHY_TEST_CLIPBOARD="$clipboard_log"
 export OMARCHY_PATH="$ROOT"
 
+instructions_home="$test_tmp/instructions"
+mkdir -p "$instructions_home"/{.claude,.codex,.grok,.config,dotfiles}
+printf 'Claude rules\n' >"$instructions_home/dotfiles/claude.md"
+printf 'Codex rules\n' >"$instructions_home/dotfiles/codex.md"
+printf 'Grok rules\n' >"$instructions_home/.grok/AGENTS.md"
+ln -s ../dotfiles/claude.md "$instructions_home/.claude/CLAUDE.md"
+ln -s ../dotfiles/codex.md "$instructions_home/.codex/AGENTS.md"
+cat >"$mock_bin/omarchy-launch-editor" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$HOME/editor-args"
+SH
+chmod +x "$mock_bin/omarchy-launch-editor"
+
+HOME="$instructions_home" XDG_CONFIG_HOME="$instructions_home/.config" omarchy-agent-instructions claude >"$test_tmp/instructions-output" 2>&1
+HOME="$instructions_home" XDG_CONFIG_HOME="$instructions_home/.config" omarchy-agent-instructions --edit >>"$test_tmp/instructions-output" 2>&1
+[[ $(<"$instructions_home/editor-args") == "$instructions_home/.agents/AGENTS.md" &&
+  ! -L $instructions_home/.config/AGENTS.md &&
+  $(readlink "$instructions_home/.claude/CLAUDE.md") == "../dotfiles/claude.md" &&
+  $(readlink "$instructions_home/.codex/AGENTS.md") == "../dotfiles/codex.md" ]] ||
+  fail "selecting and editing instructions leaves custom links intact"
+pass "selecting and editing instructions leaves custom links intact"
+
+printf 'Shared rules\n' >"$instructions_home/.agents/AGENTS.md"
+HOME="$instructions_home" XDG_CONFIG_HOME="$instructions_home/.config" omarchy-agent-instructions >>"$test_tmp/instructions-output" 2>&1
+[[ $instructions_home/.config/AGENTS.md -ef $instructions_home/.agents/AGENTS.md &&
+  $(readlink "$instructions_home/.codex/AGENTS.md") == "../dotfiles/codex.md" &&
+  ! -L $instructions_home/.grok/AGENTS.md &&
+  $(<"$instructions_home/.grok/AGENTS.md") == "Grok rules" ]] ||
+  fail "linking fills missing files and preserves existing custom instructions"
+pass "linking fills missing files and preserves existing custom instructions"
+
+ln -sfn ../dotfiles/shared.md "$instructions_home/.agents/AGENTS.md"
+HOME="$instructions_home" XDG_CONFIG_HOME="$instructions_home/.config" omarchy-agent-instructions --edit >>"$test_tmp/instructions-output" 2>&1
+[[ -s $instructions_home/dotfiles/shared.md &&
+  $(readlink "$instructions_home/.agents/AGENTS.md") == "../dotfiles/shared.md" ]] ||
+  fail "editing initializes a missing shared file through its symlink"
+pass "editing initializes a missing shared file through its symlink"
+rm "$mock_bin/omarchy-launch-editor"
+
 # An agent in ~/.local/bin is the user's own, from its own installer, and
 # Remove Preinstalls has no business with it.
 mkdir -p "$test_home/.local/bin"
