@@ -696,19 +696,23 @@ done
 pass "without a well-formed panel line nothing changes"
 
 # With wide-gamut.lua in front on Apple Silicon, the panel takes the platform's
-# preset over wide-gamut's EDID one, external monitors keep wide-gamut's, and
-# a preset chosen for the panel still wins.
+# preset over wide-gamut's EDID one, Apple external displays keep wide-gamut's
+# EDID preset while non-Apple external monitors keep sRGB, and a preset chosen
+# for the panel still wins.
 if [[ -f $ROOT/default/hypr/wide-gamut.lua ]]; then
   printf 'panel eDP 3024x1964 bitdepth=10 cm=dp3\r\n' >"$displays_conf"
   run_panel_lua "$panel"'
+plug("DP-2", { width = 5120, height = 2880, description = "Apple Computer Inc StudioDisplay" })
 o = { shell_quote = function(value) return value end, shell_succeeds = function() return true end }
 require("default.hypr.wide-gamut")
 load_module()
 hl.monitor({ output = "", scale = "auto" })
 hl.monitor({ output = "eDP-1", scale = 2 })
 hl.monitor({ output = "DP-1", scale = 1.5 })
+hl.monitor({ output = "DP-2", scale = 2 })
 check(last_for("eDP-1").bitdepth == 10 and last_for("eDP-1").cm == "dp3", "the panel gets 10 bits and Display P3, got " .. tostring(last_for("eDP-1").cm))
-check(last_for("DP-1").cm == "edid" and last_for("DP-1").bitdepth == nil, "an external monitor keeps EDID color")
+check(last_for("DP-1").cm == "srgb" and last_for("DP-1").bitdepth == nil, "a non-Apple external monitor keeps sRGB, got " .. tostring(last_for("DP-1").cm))
+check(last_for("DP-2").cm == "edid" and last_for("DP-2").bitdepth == nil, "an Apple external display keeps EDID color, got " .. tostring(last_for("DP-2").cm))
 hl.monitor({ output = "eDP-1", cm = "srgb" })
 hl.monitor({ output = "eDP-1", scale = 2 })
 check(last_for("eDP-1").cm == "srgb", "a preset chosen for the panel wins")
