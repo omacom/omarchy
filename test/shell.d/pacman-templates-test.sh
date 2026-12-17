@@ -55,7 +55,7 @@ for platform in $platforms; do
     case $platform in
       x86) expected="omarchy core extra multilib " ;;
       aarch64) expected="omarchy core extra alarm " ;;
-      aarch64-apple) expected="omarchy asahi-alarm core extra alarm " ;;
+      aarch64-apple) expected="omarchy core extra alarm " ;;
     esac
     [[ $list == "$expected" ]] || fail "$platform $channel: repositories in order" "$list"
     # $arch stays literal: pacman fills it in on the machine.
@@ -90,6 +90,12 @@ for platform in $platforms; do
 done
 pass "omarchy-version-channel names the channel of every platform's templates"
 
+printf '# Server = https://stable-mirror.omarchy.org/$repo/os/$arch\nServer = https://mirror.omarchy.org/$repo/os/$arch\n' >"$work/mirrorlist"
+printf '[omarchy]\n# Server = https://pkgs.omarchy.org/stable/$arch\nServer = https://pkgs.omarchy.org/edge/$arch\n' >"$work/pacman.conf"
+said=$(bash "$work/version-channel")
+[[ $said == "edge" ]] || fail "omarchy-version-channel ignores commented-out mirror and repo lines" "$said"
+pass "omarchy-version-channel ignores commented-out mirror and repo lines"
+
 # ── install finalization ─────────────────────────────────────────────────────
 
 finalize_bin=$work/finalize-bin
@@ -110,8 +116,6 @@ target_etc='etc="${2:-/}/etc"'
 grep -Fqx "  $target_etc" "$ROOT/bin/omarchy-apply-pacman" || fail "omarchy-apply-pacman still names its target etc"
 sed "s|^  $target_etc\$|  etc=\"\${2:-$work}/etc\"|" "$ROOT/bin/omarchy-apply-pacman" >"$finalize_root/bin/omarchy-apply-pacman"
 chmod +x "$finalize_root/bin/omarchy-apply-pacman"
-mkdir -p "$work/install/hardware"
-: >"$work/install/hardware/pacman.sh"
 
 # Finalization asks the image helper whether this is an image build, which root
 # answers from the real /var/lib/omarchy; everyone else from the test's root.
@@ -239,6 +243,16 @@ reset_boundary
 if refresh invalid; then fail "invalid explicit channel is refused"; fi
 [[ -z $(events) ]] || fail "invalid explicit channel changes nothing" "$(events)"
 pass "an invalid explicit channel changes nothing"
+
+reset_boundary
+status=0
+"$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" stable extra >"$boundary_tmp/stdout" 2>"$boundary_tmp/stderr" || status=$?
+(( status == 2 )) || fail "extra arguments exit with status 2" "status $status: $(cat "$boundary_tmp/stderr")"
+[[ ! -s $boundary_tmp/stdout ]] || fail "extra arguments write nothing to stdout" "$(cat "$boundary_tmp/stdout")"
+grep -Fqx "Usage: omarchy refresh pacman [stable|rc|edge]" "$boundary_tmp/stderr" ||
+  fail "extra arguments print usage on stderr" "$(cat "$boundary_tmp/stderr")"
+[[ ! -s $SUDO_TEST_LOG ]] || fail "extra arguments run no copy, hook, package, or sudo command" "$(cat "$SUDO_TEST_LOG")"
+pass "extra arguments exit with usage and change nothing"
 
 # A channel the platform has no template for, or a machine whose platform can't
 # be told, stops before anything changes.
