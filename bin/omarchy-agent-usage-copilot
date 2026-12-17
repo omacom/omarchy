@@ -622,8 +622,14 @@ def gh_user() -> str:
   return ""
 
 
-def copilot_cli_credential(home_dir: Path) -> tuple[str, str]:
-  user = read_json(home_dir / "config.json").get("lastLoggedInUser")
+def copilot_cli_account(home_dir: Path) -> tuple[str, str]:
+  try:
+    lines = (home_dir / "config.json").read_text(encoding="utf-8").splitlines()
+    # Copilot CLI writes a comment header above the JSON object.
+    config = json.loads("\n".join(line for line in lines if not line.lstrip().startswith("//")))
+  except (OSError, ValueError, RecursionError):
+    return "", ""
+  user = config.get("lastLoggedInUser") if isinstance(config, dict) else None
   if not isinstance(user, dict):
     return "", ""
   host, login = user.get("host"), user.get("login")
@@ -632,32 +638,28 @@ def copilot_cli_credential(home_dir: Path) -> tuple[str, str]:
     return "", ""
   if not isinstance(login, str) or not login.strip() or "\0" in login:
     return "", ""
+  return host, login
+
+
+def copilot_cli_token(host: str, login: str) -> str | None:
+  """A token, None for a missing entry, or an empty string on failure."""
   try:
-    token = subprocess.check_output(
+    result = subprocess.run(
       ["secret-tool", "lookup", "service", "copilot-cli", "username", f"{host}:{login}"],
+      capture_output=True,
       text=True,
-      stderr=subprocess.DEVNULL,
       timeout=REMOTE_TIMEOUT,
-    ).strip()
+    )
   except (OSError, subprocess.SubprocessError, UnicodeError):
-    return "", ""
-  return (login, token) if token else ("", "")
+    return ""
+  # libsecret exits 1 silently for a missing item and writes to stderr on errors.
+  if result.returncode != 0:
+    return None if result.returncode == 1 and not result.stderr else ""
+  return result.stdout.strip() or None
 
 
-def github_credential(home_dir: Path) -> tuple[str, str, str]:
-  """The cache key, token (if in hand), and account name for the quota.
-
-  Environment first, then the Copilot CLI's active login, then gh's. An
-  exported token keys by itself (the limits cache hashes the key). gh keys
-  by the user in hosts.yml and only fetches its token when GitHub is asked;
-  a hosts.yml without a user falls back to fetching it now.
-  """
-  token = env_token()
-  if token:
-    return token, token, ""
-  user, token = copilot_cli_credential(home_dir)
-  if token:
-    return f"copilot-cli:github.com:{user}", token, user
+def gh_credential() -> tuple[str, str, str]:
+  """The account cache key, token if already in hand, and display name."""
   user = gh_user() if find_command("gh") else ""
   if user:
     return f"gh:github.com:{user}", "", user
@@ -764,30 +766,43 @@ def fetch_remote_quota(home_dir: Path, force: bool = False) -> dict[str, Any]:
   account never shows the last one's allowance. The cache is read whatever
   its file time, so a clock that went back doesn't lose it.
   """
-  identity, token, account_name = github_credential(home_dir)
+  token = env_token()
+  if token:
+    cache = LimitsCache(AGENT_ID, token)
+    return recent_quota(cache, "", force) or probe_quota(cache, token, "")
+
+  host, login = copilot_cli_account(home_dir)
+  if login:
+    cache = LimitsCache(AGENT_ID, f"copilot-cli:github.com:{login}")
+    if cached := recent_quota(cache, login, force):
+      return cached
+    token = copilot_cli_token(host, login)
+    if token is not None:
+      return probe_quota(cache, token, login, missing_token_reason="keyring-unavailable")
+
+  identity, token, account_name = gh_credential()
   if not identity:
     return {"available": False, "reason": "no-token"}
 
-  # The cache keeps GitHub's answer itself rather than meter rows: the meter
-  # is drawn from it at print time, budget and reset date included.
   cache = LimitsCache(AGENT_ID, identity)
-  cached = cache.data
-  # A panel opened and shut repeatedly must not turn into a request (and a
-  # gh process) per flick, so an answer this recent is the answer.
-  if cached.get("available") and cache.fresh(force, allow_empty=True):
-    return open_quota(dict(cached, stale=False, accountName=account_name))
+  return recent_quota(cache, account_name, force) or probe_quota(cache, token or gh_token(), account_name)
 
-  # hosts.yml still naming the account while `gh auth token` fails is gh or
-  # its credential store having a bad moment, not a sign-out (signing out
-  # drops the account from hosts.yml), so that account's last allowance
-  # stands, stale, like any other failed check.
-  token = token or gh_token()
-  if not token:
-    quota = {"available": False, "reason": "no-token"}
-  else:
+
+def recent_quota(cache: LimitsCache, account_name: str, force: bool) -> dict[str, Any]:
+  if cache.data.get("available") and cache.fresh(force, allow_empty=True):
+    return open_quota(dict(cache.data, stale=False, accountName=account_name))
+  return {}
+
+
+def probe_quota(cache: LimitsCache, token: str, account_name: str, missing_token_reason: str = "no-token") -> dict[str, Any]:
+  """Ask GitHub or reuse this account's last answer on failure."""
+  cached = cache.data
+  if token:
     if not cached:
       cached = adopt_legacy_cache(cache.path, token)
     quota = ask_quota(token)
+  else:
+    quota = {"available": False, "reason": missing_token_reason}
   if quota.get("available"):
     quota["stale"] = False
     quota["fetchedAtMs"] = cache.save([], **quota)
@@ -816,6 +831,8 @@ def open_quota(cached: dict[str, Any]) -> dict[str, Any]:
 def quota_trouble(reason: str) -> str:
   if reason == "unreachable":
     return "Couldn't reach GitHub's Copilot quota endpoint. Retrying shortly."
+  if reason == "keyring-unavailable":
+    return "Couldn't read the Copilot CLI sign-in from the system keyring."
   if reason == "no-token":
     return "The gh CLI didn't hand over its GitHub token; check `gh auth status`."
   if reason in ("http-401", "http-403"):

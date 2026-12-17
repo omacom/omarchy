@@ -184,7 +184,15 @@ from agent_usage_fixtures import *
 
 sandbox()
 config = home() / ".copilot" / "config.json"
-write_json(config, {"lastLoggedInUser": {"host": "https://github.com", "login": "copilot-work"}})
+config.parent.mkdir()
+
+
+def copilot_login(login):
+  user = {"lastLoggedInUser": {"host": "https://github.com", "login": login}}
+  config.write_text("// This file is managed automatically.\n" + json.dumps(user))
+
+
+copilot_login("copilot-work")
 hosts = config_home() / "gh" / "hosts.yml"
 hosts.parent.mkdir()
 hosts.write_text("github.com:\n  user: gh-personal\n")
@@ -223,9 +231,21 @@ with FakeHttp({"https://api.github.com/copilot_internal/user": per_token}):
   expect("an explicit token overrides Copilot's CLI credential", quota("--force"), (None, "Pro+", 0.5))
   del os.environ["COPILOT_QUOTA_TOKEN"]
 
-  write_json(config, {"lastLoggedInUser": {"host": "https://github.com", "login": "missing-keyring-entry"}})
+  copilot_login("missing-keyring-entry")
   expect("Copilot falls back to gh if the active CLI account has no keyring entry",
          quota(), ("gh-personal", "Pro", 0.25))
+
+  copilot_login("copilot-work")
+  lookup_attempt = home() / "lookup-attempt"
+  (bin_dir / "secret-tool").write_text(
+    '#!/bin/bash\n: > "$HOME/lookup-attempt"\nprintf "%s\n" "service unavailable" >&2\nexit 1\n'
+  )
+  expect("a fresh Copilot allowance does not read the keyring", quota(), ("copilot-work", "Business", 0.75))
+  expect("no keyring lookup was attempted", lookup_attempt.exists(), False)
+  record = collect("copilot", "--force")
+  expect("a keyring error keeps the active Copilot account's last allowance",
+         (record["accountName"], record["limits"][0]["percent"], record["limitsStale"]),
+         ("copilot-work", 0.75, True))
 PY
 
 # ------------------------------------------------------------------ harness
