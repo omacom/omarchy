@@ -94,6 +94,41 @@ assert set(payload["providers"]) == {"claude", "codex", "grok"}
 
 work = next(a for a in payload["providers"]["claude"]["accounts"] if a["id"] == "work")
 old_cache = os.environ["XDG_CACHE_HOME"]
+work_profile = state.claude_profile_cache(work_login)
+work_profile.unlink()
+try:
+  transfer.export_accounts(["claude"])
+except state.AccountError as error:
+  assert "Work" in str(error) and "source machine" in str(error)
+else:
+  raise AssertionError("export must report an unverified Claude login instead of skipping it")
+state.save_claude_profile(work_login, work["claudeProfile"])
+
+machine("older-source-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "older-source-cache")
+legacy_work = {key: value for key, value in work.items() if key != "claudeProfile"}
+try:
+  transfer.import_provider("claude", {"accounts": [legacy_work], "active": "work", "threshold": 90}, False)
+except state.AccountError as error:
+  assert "Work" in str(error) and "source machine" in str(error)
+else:
+  raise AssertionError("an expired legacy transfer must ask for a source login refresh")
+assert not state.registry_path("claude").exists()
+
+machine("unverified-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "unverified-cache")
+primary = state.primary_home("claude")
+local_login = dict(work_login, accessToken="fake-expired-destination", expiresAt=1)
+transfer.write_json(primary / ".credentials.json", {"claudeAiOauth": local_login})
+try:
+  transfer.import_provider("claude", {"accounts": [work], "active": "work", "threshold": 90}, False)
+except state.AccountError as error:
+  assert "Main" in str(error) and "destination machine" in str(error)
+else:
+  raise AssertionError("an unverified destination login must not get a duplicate account")
+assert not state.registry_path("claude").exists()
+assert state.oauth(primary) == local_login
+
 machine("cold-destination")
 os.environ["XDG_CACHE_HOME"] = str(root / "cold-cache")
 incoming = {"accounts": [work], "active": "work", "threshold": 90}
@@ -393,6 +428,7 @@ else:
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
 pass "an expired Claude login keeps its verified identity on a destination with an empty cache"
+pass "Claude account copy reports unverified source and destination logins"
 
 cat >"$test_tmp/bin/ssh" <<'SH'
 #!/bin/bash

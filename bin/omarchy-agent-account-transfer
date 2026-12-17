@@ -121,6 +121,8 @@ def export_accounts(providers: list[str]) -> dict[str, Any]:
         continue
       if provider == "claude" and hasattr(accounts, "claude_oauth_profile"):
         profile = accounts.claude_oauth_profile(files[".credentials.json"]["claudeAiOauth"])
+        if not profile.get("accountId"):
+          raise accounts.AccountError(f"Couldn't verify the Claude login for {account['label']}. Refresh it on the source machine before copying.")
         extra = {"claudeProfile": profile}
         found = profile
       else:
@@ -291,7 +293,9 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
     for account in registry["accounts"]:
       accounts.claude_oauth_profile(accounts.oauth(login_home(provider, registry, account)))
     for entry in incoming["accounts"]:
-      accounts.claude_oauth_profile(entry["files"][".credentials.json"]["claudeAiOauth"])
+      profile = accounts.claude_oauth_profile(entry["files"][".credentials.json"]["claudeAiOauth"])
+      if not profile and not entry.get("claudeProfile"):
+        raise accounts.AccountError(f"Couldn't verify the Claude login for {entry['label']}. Refresh it on the source machine before copying.")
 
   def identity(home: Path) -> dict[str, str]:
     return accounts.identity(provider, home, fetch=False) if token_profiles else accounts.identity(provider, home)
@@ -311,6 +315,9 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
           cleanup_transfers(file_path(provider, login_home(provider, registry, a), name).parent)
       homes = [login_home(provider, registry, a) for a in registry["accounts"]]
       if token_profiles:
+        for account, home in zip(registry["accounts"], homes):
+          if accounts.has_login(home) and not identity(home)["accountId"]:
+            raise accounts.AccountError(f"Couldn't verify the Claude login for {account['label']}. Refresh it on the destination machine before copying.")
         was_empty = not any(saved_credentials(provider, home) for home in homes)
       else:
         was_empty = not any(identity(home)["accountId"] and login_files(provider, home) for home in homes)
