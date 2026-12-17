@@ -938,8 +938,7 @@
     "title": "Mulai Ulang"
   },
   "update.hardware": {
-    "label": "Perangkat Keras",
-    "title": "Mulai Ulang"
+    "label": "Perangkat Keras"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Laki-laki"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Instal Suara"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Penyetelan RAM",
+    "description": "Setel ulang zram, reclaim, dan memori GPU sesuai RAM terpasang"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

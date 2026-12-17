@@ -938,8 +938,7 @@
     "title": "دوبارہ شروع کریں"
   },
   "update.hardware": {
-    "label": "ہارڈویئر",
-    "title": "دوبارہ شروع کریں"
+    "label": "ہارڈویئر"
   },
   "update.firmware": {
     "label": "فرم ویئر"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "مرد"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "وائس برین"
+  },
+  "setup.default.voice.install": {
+    "label": "آواز انسٹال کریں"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM ٹیوننگ",
+    "description": "انسٹال شدہ RAM کے لیے zram، reclaim اور GPU میموری دوبارہ ٹیون کریں"
+  },
+  "install.phone": {
+    "label": "فون"
+  },
+  "remove.phone": {
+    "label": "فون"
   }
 }

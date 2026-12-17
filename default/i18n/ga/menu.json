@@ -938,8 +938,7 @@
     "title": "Atosaigh"
   },
   "update.hardware": {
-    "label": "Crua-earraí",
-    "title": "Atosaigh"
+    "label": "Crua-earraí"
   },
   "update.firmware": {
     "label": "Dochtearraí"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Fear"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Inchinn Ghutha"
+  },
+  "setup.default.voice.install": {
+    "label": "Suiteáil Guth"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Tiúnadh RAM",
+    "description": "Aththiúin zram, aisghabháil agus cuimhne GPU don RAM suiteáilte"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

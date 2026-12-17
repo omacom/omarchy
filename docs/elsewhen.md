@@ -20,7 +20,7 @@ Three things make it feel solid:
 
 **The drop is animated.** On release the row glides the remaining distance into its slot and the reorder commits when it arrives, rather than the row vanishing from under the pointer. Rows making room ease aside too - but the dragged row itself is excluded from that easing, or it lags the cursor.
 
-The list itself is **not** touched while the pointer moves - rows are displaced with a `Translate` transform, which is purely visual and leaves the Column's layout alone. Reordering the model mid-drag would replace the array the Repeater is built from, rebuild every delegate, and drop the gesture half-way through.
+The list stays in the same order while the pointer moves. A `Translate` transform previews the order without moving the Column's layout. When the drop lands, a keyed `ListModel` moves the existing row delegates so they keep their hover state and daylight markers. The preview offsets clear without easing as the layout takes over.
 
 Rows are not all one height - a city with people in it carries an extra line - so the gesture measures each row it passes by that row's own height, taken from the rows themselves when the grab starts. The rows stepping aside still move by the dragged row's height, which is the space it leaves.
 

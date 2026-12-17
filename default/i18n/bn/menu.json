@@ -938,8 +938,7 @@
     "title": "পুনরায় চালু"
   },
   "update.hardware": {
-    "label": "হার্ডওয়্যার",
-    "title": "পুনরায় চালু"
+    "label": "হার্ডওয়্যার"
   },
   "update.firmware": {
     "label": "ফার্মওয়্যার"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "পুরুষ"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "ভয়েস ইনস্টল"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM টিউনিং",
+    "description": "ইনস্টল করা RAM অনুযায়ী zram, reclaim ও GPU মেমরি পুনরায় টিউন করুন"
+  },
+  "install.phone": {
+    "label": "ফোন"
+  },
+  "remove.phone": {
+    "label": "ফোন"
   }
 }

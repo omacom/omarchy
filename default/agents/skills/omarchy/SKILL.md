@@ -36,6 +36,8 @@ Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make
 
 ## Critical Safety Rules
 
+Before any action that interrupts the session, including sleep, locking in Tiny (which signs out and closes apps), restarting the shell, or audio recovery, tell the user what will happen and wait for their go-ahead.
+
 For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` with a reason for its dialog when it is not. Do not wrap commands that already manage privilege elevation themselves.
 
 **For end-user customization tasks, NEVER modify anything in `/usr/share/omarchy/`** - but READING is safe and encouraged.
@@ -199,22 +201,37 @@ The Omarchy shell (bar, notifications, plugins, idle) is configured in
 
 ### Edit User Config Directly
 
-For simple changes, edit files in `~/.config/`:
+For simple changes, edit the live path in `~/.config/`. If the config is a symlink to a regular file, write through the link and keep it in place. Before editing an existing config, record its device and inode and make a copy in a private, timestamped directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. If the backup fails, stop before editing.
 
 ```bash
-# 1. Read current config
-cat ~/.config/hypr/bindings.lua
+# 1. Read and back up the current config
+config="$HOME/.config/hypr/bindings.lua"
+backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
+[[ -f $config ]] &&
+  original_id=$(stat -Lc '%d:%i' -- "$config") &&
+  mkdir -p -- "$backup_root" &&
+  backup_dir=$(mktemp -d -- "$backup_root/$(date +%Y%m%d-%H%M%S).XXXXXX") &&
+  backup="$backup_dir/bindings.lua" &&
+  cp -- "$config" "$backup" &&
+  cat -- "$backup"
 
-# 2. Backup before changes
-cp ~/.config/hypr/bindings.lua ~/.config/hypr/bindings.lua.bak.$(date +%s)
+# 2. Edit the live config path only if its identity and contents still match
+[[ -f $config && $(stat -Lc '%d:%i' -- "$config") == "$original_id" ]] &&
+  cmp -s -- "$config" "$backup"
 
-# 3. Make changes with Edit tool
-
-# 4. Apply changes
+# 3. Apply changes
 # - Hyprland: auto-reloads on save, but MUST validate with `hyprctl reload` and `hyprctl configerrors`
 # - Omarchy shell: shell.json and user plugin code under ~/.config/omarchy/plugins/ hot-reload on save
 # - Menus/launcher: ~/.config/omarchy/extensions/omarchy-menu.jsonc hot-reloads on save
 # - Terminals: apply with `omarchy restart terminal` (reloads running terminals; foot picks changes up in new windows)
+```
+
+After applying the edit, record the output of `stat -Lc '%d:%i' -- "$config"` as `edited_id` and the full output of `sha256sum < "$config"`, including the trailing `  -`, as `edited_checksum`. When giving the user the command below, include assignments for both recorded values and the two absolute paths, quoting each value so the command works in a new shell. Restore only when requested. If the guard fails, show what the restore would replace and ask before proceeding.
+
+```bash
+[[ -f $config && $(stat -Lc '%d:%i' -- "$config") == "$edited_id" &&
+  $(sha256sum < "$config") == "$edited_checksum" ]] &&
+  cp -- "$backup" "$config"
 ```
 
 ### Reset to Defaults -- ALWAYS SEEK USER CONFIRMATION BEFORE RUNNING
@@ -231,6 +248,12 @@ omarchy refresh hyprland
 # 2. Copies default from $OMARCHY_PATH/config/
 # 3. Restarts the component where the refresh needs it (e.g. `refresh shell`)
 ```
+
+## Verify Desktop Changes
+
+- Read the running value or observe the requested behavior in the desktop.
+- Read the saved setting and check that it matches the running state and the user's request.
+- Report any mismatch or check you could not make.
 
 ## System Commands
 
