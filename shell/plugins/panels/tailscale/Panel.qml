@@ -1457,42 +1457,23 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: tailscale.osIcon(peer ? peer.OS : "")
+        // A machine reached through a bridge shows the bridge, like its connection.
+        text: peer && peer.Bridge ? "󰌘" : tailscale.osIcon(peer ? peer.OS : "")
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.icon
         Layout.alignment: Qt.AlignVCenter
       }
 
-      ColumnLayout {
+      Text {
         id: peerContent
+        textFormat: Text.PlainText
         Layout.fillWidth: true
-        spacing: Style.space(1)
-
-        Text {
-          textFormat: Text.PlainText
-          Layout.fillWidth: true
-          text: peerRow.peerName
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.body
-          elide: Text.ElideRight
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          Layout.fillWidth: true
-          text: {
-            var parts = []
-            if (peerRow.peerIp !== "") parts.push(peerRow.peerIp)
-            if (peerRow.peerDns !== "") parts.push(peerRow.peerDns)
-            return parts.join(" · ")
-          }
-          color: root.dim
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.caption
-          elide: Text.ElideRight
-        }
+        text: peerRow.peerName
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        elide: Text.ElideRight
       }
 
       PanelActionButton {
