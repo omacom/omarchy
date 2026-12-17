@@ -510,7 +510,14 @@ printf 'TAILNET=example.com\nPORT=1055\n' >"$bridge_state/example.com/env"
 printf 'TAILNET=work.example.com\nPORT=1056\n' >"$bridge_state/work.example.com/env"
 bridge_bin="$send_dir/bridge-bin"
 mkdir -p "$bridge_bin"
-printf '#!/bin/bash\necho "$*"\n' >"$bridge_bin/tailscale"
+cat >"$bridge_bin/tailscale" <<'SH'
+#!/bin/bash
+if [[ $* == "switch --list --json" ]]; then
+  echo '[]'
+else
+  echo "$*"
+fi
+SH
 chmod +x "$bridge_bin/tailscale"
 
 bridge_connect() {
@@ -557,3 +564,22 @@ flags=$(<"$send_dir/config/chrome-flags.conf")
 [[ $flags == *'base64,bWluZQ=='* ]] || fail "bridge browser rules keep a proxy set by hand" "$flags"
 (($(grep -c 'omarchy-tailscale-bridge' <<<"$flags") == 1)) || fail "bridge browser rules are written once" "$flags"
 pass "tailscale bridge browser rules leave other proxy flags alone"
+
+fresh_home="$send_dir/fresh-home"
+mkdir -p "$fresh_home"
+cat >"$bridge_bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ $1 == --user && $2 == enable ]]; then
+  : >"$HOME/bridge-start-attempted"
+fi
+exit 1
+SH
+printf '#!/bin/bash\n' >"$bridge_bin/omarchy-shell"
+chmod +x "$bridge_bin/systemctl" "$bridge_bin/omarchy-shell"
+
+HOME="$fresh_home" XDG_STATE_HOME="$fresh_home/state" XDG_CONFIG_HOME="$fresh_home/config" \
+  XDG_RUNTIME_DIR="$fresh_home/run" PATH="$bridge_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add work.example.com || true
+[[ -f $fresh_home/bridge-start-attempted && -f $fresh_home/.ssh/config ]] ||
+  fail "bridge add writes SSH config and reaches service startup on a fresh home"
+pass "bridge add writes SSH config and reaches service startup on a fresh home"
