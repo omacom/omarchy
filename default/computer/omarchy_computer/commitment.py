@@ -84,10 +84,15 @@ def _confirm(label: str, loss: str, address: str | None) -> bool:
 
   def notify(head, actions, replacement=0):
     body = f"{html.escape(label)}\n{html.escape(loss)}"
-    hints = {"urgency": GLib.Variant("y", 1)}
+    hints = {"urgency": GLib.Variant("y", 1), "resident": GLib.Variant("b", True)}
     timeout = 22000 if approving else 5000
-    args = GLib.Variant("(susssasa{sv}i)", ("Omarchy Agent", replacement, "", head, body, actions, hints, timeout))
-    return call("Notify", args, GLib.VariantType.new("(u)")).unpack()[0]
+    args = GLib.Variant("(susssasa{sv}i)", ("omarchy-action", replacement, "", head, body, actions, hints, timeout))
+    ident = call("Notify", args, GLib.VariantType.new("(u)")).unpack()[0]
+    if replacement and ident != replacement:
+      with suppress(GLib.Error):
+        call("CloseNotification", GLib.Variant("(u)", (ident,)))
+      raise RuntimeError("The approval notification closed before the countdown could finish")
+    return ident
 
   def signal(_bus, _sender, _path, _interface, name, params):
     nonlocal decision
@@ -110,7 +115,7 @@ def _confirm(label: str, loss: str, address: str | None) -> bool:
     try:
       notification = notify(f"Agent continues in {seconds_left}s", [cancel, "Cancel"], notification)
       return True
-    except GLib.Error as error:
+    except (GLib.Error, RuntimeError) as error:
       failure = error
       loop.quit()
       return False
@@ -132,9 +137,7 @@ def _confirm(label: str, loss: str, address: str | None) -> bool:
     if decision is not True:
       return False
     approving = False
-    with suppress(GLib.Error):
-      call("CloseNotification", GLib.Variant("(u)", (notification,)))
-    notification = notify(f"Agent continues in {seconds_left}s", [cancel, "Cancel"])
+    notification = notify(f"Agent continues in {seconds_left}s", [cancel, "Cancel"], notification)
     decision = None
     timer = GLib.timeout_add(1000, tick)
     loop.run()

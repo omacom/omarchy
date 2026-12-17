@@ -909,6 +909,32 @@ with patch.object(hypr, "query", return_value=[{"key": "W", "modmask": 64, "desc
     raise AssertionError("a later desktop shortcut must be refused before sending Return")
   except Usage as error:
     assert "Close window" in str(error) and sent == [("0xme", ["ctrl+s"], None), ("focused", ["ctrl+s"], None)], (error, sent)
+
+focus = [{**theirs, "focused": True}]
+with patch.object(hypr, "windows", side_effect=lambda: focus), \
+     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send",)), \
+     patch.object(keyboard, "send") as deliver:
+  try:
+    cli.run("key", ["kp_enter", "--foreground", "--no-changes"])
+    raise AssertionError("a case-variant keypad Enter must still require consent")
+  except ComputerError as error:
+    assert error.details["confirmation_required"], error
+  deliver.assert_not_called()
+
+def switch_during_setup(combos, text, window, ready, recheck):
+  focus[0] = {**mine, "focused": True}
+  ready()
+  raise AssertionError("the approved key was about to reach another window")
+
+with patch.object(hypr, "windows", side_effect=lambda: focus), \
+     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send",)), \
+     patch.object(Confirmation, "check", return_value=True), patch.object(keyboard, "send", side_effect=switch_during_setup):
+  try:
+    cli.run("key", ["Return", "--foreground", "--confirm", "--no-changes"])
+    raise AssertionError("the approval must be checked after keyboard setup")
+  except ComputerError as error:
+    assert "focused control changed" in str(error), error
+
 # On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
 cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent
