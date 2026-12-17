@@ -422,6 +422,7 @@
   "share.couldNot": "බෙදාගත නොහැකි විය",
   "share.filesTitle": "ගොනු බෙදාගන්න",
   "share.folderTitle": "ෆෝල්ඩරය බෙදාගන්න",
+  "share.pathMissing": "මාර්ගය නොපවතී: %1",
   "snapshot.bootEntryFailed": "ස්නැප්ෂොටය ගනු ලැබුවත් එහි ඇරඹුම් ප්‍රවේශය සෑදිය නොහැකි විය.",
   "snapshot.bootFromLimine": "ඒ වෙනුවට Limine ඇරඹුම් මෙනුවෙන් ස්නැප්ෂොටයක් තෝරන්න.",
   "snapshot.bootImageMissing": "%1 ස්නැප්ෂොටයේ ඇරඹුම් රූපය නැත.",

@@ -422,6 +422,7 @@
   "share.couldNot": "Kunde inte dela",
   "share.filesTitle": "Dela filer",
   "share.folderTitle": "Dela mapp",
+  "share.pathMissing": "Sökvägen finns inte: %1",
   "snapshot.bootEntryFailed": "Ögonblicksbilden togs men dess startpost kunde inte byggas.",
   "snapshot.bootFromLimine": "Välj en ögonblicksbild från Limines startmeny i stället.",
   "snapshot.bootImageMissing": "Startavbilden för ögonblicksbild %1 saknas.",

@@ -428,6 +428,7 @@
   "share.couldNot": "Nu s-a putut partaja",
   "share.filesTitle": "Partajează fișiere",
   "share.folderTitle": "Partajează dosarul",
+  "share.pathMissing": "Calea nu există: %1",
   "snapshot.bootEntryFailed": "Instantaneul a fost creat, dar intrarea sa de pornire nu a putut fi construită.",
   "snapshot.bootFromLimine": "Alege în schimb un instantaneu din meniul de pornire Limine.",
   "snapshot.bootImageMissing": "Imaginea de pornire a instantaneului %1 lipsește.",

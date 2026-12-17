@@ -434,6 +434,7 @@
   "share.couldNot": "Не удалось поделиться",
   "share.filesTitle": "Поделиться файлами",
   "share.folderTitle": "Поделиться папкой",
+  "share.pathMissing": "Путь не существует: %1",
   "snapshot.bootEntryFailed": "Снимок создан, но его загрузочную запись построить не удалось.",
   "snapshot.bootFromLimine": "Вместо этого выберите снимок в загрузочном меню Limine.",
   "snapshot.bootImageMissing": "Отсутствует загрузочный образ снимка %1.",

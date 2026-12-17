@@ -428,6 +428,7 @@
   "share.couldNot": "Não foi possível compartilhar",
   "share.filesTitle": "Compartilhar arquivos",
   "share.folderTitle": "Compartilhar pasta",
+  "share.pathMissing": "O caminho não existe: %1",
   "snapshot.bootEntryFailed": "O snapshot foi criado, mas sua entrada de inicialização não pôde ser criada.",
   "snapshot.bootFromLimine": "Em vez disso, escolha um snapshot no menu de inicialização do Limine.",
   "snapshot.bootImageMissing": "A imagem de inicialização do snapshot %1 está faltando.",

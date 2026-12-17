@@ -422,6 +422,7 @@
   "share.couldNot": "Imeshindwa kushiriki",
   "share.filesTitle": "Shiriki faili",
   "share.folderTitle": "Shiriki folda",
+  "share.pathMissing": "Njia haipo: %1",
   "snapshot.bootEntryFailed": "Snapshot ilichukuliwa lakini kiingilio chake cha kuwasha hakikuweza kuundwa.",
   "snapshot.bootFromLimine": "Badala yake chagua snapshot kutoka kwenye menyu ya kuwasha ya Limine.",
   "snapshot.bootImageMissing": "Picha ya kuwasha ya snapshot %1 inakosekana.",

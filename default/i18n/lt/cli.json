@@ -428,6 +428,7 @@
   "share.couldNot": "Nepavyko pasidalyti",
   "share.filesTitle": "Dalytis failais",
   "share.folderTitle": "Dalytis aplanku",
+  "share.pathMissing": "Kelias neegzistuoja: %1",
   "snapshot.bootEntryFailed": "Momentinė kopija padaryta, bet jos įkrovos įrašo sukurti nepavyko.",
   "snapshot.bootFromLimine": "Vietoj to pasirinkite momentinę kopiją iš Limine įkrovos meniu.",
   "snapshot.bootImageMissing": "Trūksta momentinės kopijos %1 įkrovos atvaizdo.",

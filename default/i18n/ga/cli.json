@@ -440,6 +440,7 @@
   "share.couldNot": "Níorbh fhéidir a roinnt",
   "share.filesTitle": "Roinn comhaid",
   "share.folderTitle": "Roinn fillteán",
+  "share.pathMissing": "Níl an cosán ann: %1",
   "snapshot.bootEntryFailed": "Tógadh an seat ach níorbh fhéidir a iontráil tosaithe a thógáil.",
   "snapshot.bootFromLimine": "Roghnaigh seat ón roghchlár tosaithe Limine ina áit.",
   "snapshot.bootImageMissing": "Tá íomhá tosaithe sheat %1 ar iarraidh.",

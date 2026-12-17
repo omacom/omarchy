@@ -428,6 +428,7 @@
   "share.couldNot": "Partage impossible",
   "share.filesTitle": "Partager des fichiers",
   "share.folderTitle": "Partager un dossier",
+  "share.pathMissing": "Le chemin n'existe pas : %1",
   "snapshot.bootEntryFailed": "L’instantané a été pris, mais son entrée de démarrage n’a pas pu être créée.",
   "snapshot.bootFromLimine": "Choisissez plutôt un instantané depuis le menu de démarrage Limine.",
   "snapshot.bootImageMissing": "L’image de démarrage de l’instantané %1 est manquante.",

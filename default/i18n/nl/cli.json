@@ -422,6 +422,7 @@
   "share.couldNot": "Kon niet delen",
   "share.filesTitle": "Bestanden delen",
   "share.folderTitle": "Map delen",
+  "share.pathMissing": "Pad bestaat niet: %1",
   "snapshot.bootEntryFailed": "De snapshot is gemaakt, maar de opstartvermelding kon niet worden gebouwd.",
   "snapshot.bootFromLimine": "Kies in plaats daarvan een snapshot uit het Limine-opstartmenu.",
   "snapshot.bootImageMissing": "Het opstartimage van snapshot %1 ontbreekt.",

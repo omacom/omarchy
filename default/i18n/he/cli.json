@@ -428,6 +428,7 @@
   "share.couldNot": "לא ניתן לשתף",
   "share.filesTitle": "שיתוף קבצים",
   "share.folderTitle": "שיתוף תיקייה",
+  "share.pathMissing": "הנתיב לא קיים: %1",
   "snapshot.bootEntryFailed": "תמונת המצב נוצרה, אך לא ניתן היה לבנות את רשומת האתחול שלה.",
   "snapshot.bootFromLimine": "בחרו במקום זאת תמונת מצב מתפריט האתחול של Limine.",
   "snapshot.bootImageMissing": "תמונת האתחול של תמונת מצב %1 חסרה.",

@@ -428,6 +428,7 @@
   "share.couldNot": "Nije moguće dijeliti",
   "share.filesTitle": "Podijelite datoteke",
   "share.folderTitle": "Podijelite mapu",
+  "share.pathMissing": "Putanja ne postoji: %1",
   "snapshot.bootEntryFailed": "Snimka je stvorena, ali njezina stavka za pokretanje nije se mogla izraditi.",
   "snapshot.bootFromLimine": "Umjesto toga odaberite snimku iz izbornika za pokretanje Limine.",
   "snapshot.bootImageMissing": "Slika za pokretanje snimke %1 nedostaje.",

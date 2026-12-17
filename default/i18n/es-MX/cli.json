@@ -428,6 +428,7 @@
   "share.couldNot": "No se pudo compartir",
   "share.filesTitle": "Compartir archivos",
   "share.folderTitle": "Compartir carpeta",
+  "share.pathMissing": "La ruta no existe: %1",
   "snapshot.bootEntryFailed": "La instantánea se creó, pero no se pudo crear su entrada de arranque.",
   "snapshot.bootFromLimine": "Mejor elige una instantánea desde el menú de arranque de Limine.",
   "snapshot.bootImageMissing": "Falta la imagen de arranque de la instantánea %1.",

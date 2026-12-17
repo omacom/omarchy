@@ -416,6 +416,7 @@
   "share.couldNot": "공유할 수 없습니다",
   "share.filesTitle": "파일 공유",
   "share.folderTitle": "폴더 공유",
+  "share.pathMissing": "경로가 존재하지 않습니다: %1",
   "snapshot.bootEntryFailed": "스냅샷은 만들었지만 부팅 항목을 만들지 못했습니다.",
   "snapshot.bootFromLimine": "대신 Limine 부팅 메뉴에서 스냅샷을 선택하세요.",
   "snapshot.bootImageMissing": "스냅샷 %1의 부팅 이미지가 없습니다.",

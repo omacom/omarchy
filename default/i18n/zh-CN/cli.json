@@ -416,6 +416,7 @@
   "share.couldNot": "无法分享",
   "share.filesTitle": "分享文件",
   "share.folderTitle": "分享文件夹",
+  "share.pathMissing": "路径不存在：%1",
   "snapshot.bootEntryFailed": "快照已创建，但无法构建其启动项。",
   "snapshot.bootFromLimine": "请改为从 Limine 启动菜单中选择快照。",
   "snapshot.bootImageMissing": "快照 %1 的启动镜像缺失。",

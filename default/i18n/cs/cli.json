@@ -428,6 +428,7 @@
   "share.couldNot": "Sdílení se nezdařilo",
   "share.filesTitle": "Sdílet soubory",
   "share.folderTitle": "Sdílet složku",
+  "share.pathMissing": "Cesta neexistuje: %1",
   "snapshot.bootEntryFailed": "Snímek byl vytvořen, ale jeho zaváděcí položku se nepodařilo vytvořit.",
   "snapshot.bootFromLimine": "Místo toho vyberte snímek ze zaváděcí nabídky Limine.",
   "snapshot.bootImageMissing": "Chybí zaváděcí obraz snímku %1.",

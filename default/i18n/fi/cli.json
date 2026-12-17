@@ -422,6 +422,7 @@
   "share.couldNot": "Jakaminen ei onnistunut",
   "share.filesTitle": "Jaa tiedostoja",
   "share.folderTitle": "Jaa kansio",
+  "share.pathMissing": "Polku ei ole olemassa: %1",
   "snapshot.bootEntryFailed": "Tilannekuva otettiin, mutta sen käynnistysmerkintää ei voitu luoda.",
   "snapshot.bootFromLimine": "Valitse tilannekuva sen sijaan Limine-käynnistysvalikosta.",
   "snapshot.bootImageMissing": "Tilannekuvan %1 käynnistyskuva puuttuu.",

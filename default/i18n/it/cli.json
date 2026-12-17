@@ -428,6 +428,7 @@
   "share.couldNot": "Condivisione non riuscita",
   "share.filesTitle": "Condividi file",
   "share.folderTitle": "Condividi cartella",
+  "share.pathMissing": "Il percorso non esiste: %1",
   "snapshot.bootEntryFailed": "L'istantanea è stata creata, ma non è stato possibile crearne la voce di avvio.",
   "snapshot.bootFromLimine": "Scegli invece un'istantanea dal menu di avvio di Limine.",
   "snapshot.bootImageMissing": "Manca l'immagine di avvio dell'istantanea %1.",

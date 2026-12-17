@@ -434,6 +434,7 @@
   "share.couldNot": "Не вдалося поділитися",
   "share.filesTitle": "Поділитися файлами",
   "share.folderTitle": "Поділитися текою",
+  "share.pathMissing": "Шлях не існує: %1",
   "snapshot.bootEntryFailed": "Знімок створено, але його запис завантаження не вдалося створити.",
   "snapshot.bootFromLimine": "Натомість виберіть знімок у меню завантаження Limine.",
   "snapshot.bootImageMissing": "Відсутній образ завантаження знімка %1.",

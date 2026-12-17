@@ -422,6 +422,7 @@
   "share.couldNot": "Kunne ikke dele",
   "share.filesTitle": "Del filer",
   "share.folderTitle": "Del mappe",
+  "share.pathMissing": "Stien findes ikke: %1",
   "snapshot.bootEntryFailed": "Snapshottet blev taget, men dets opstartsindgang kunne ikke oprettes.",
   "snapshot.bootFromLimine": "Vælg i stedet et snapshot fra Limines opstartsmenu.",
   "snapshot.bootImageMissing": "Opstartsbilledet for snapshot %1 mangler.",

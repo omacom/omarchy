@@ -428,6 +428,7 @@
   "share.couldNot": "Neizdevās koplietot",
   "share.filesTitle": "Koplietot failus",
   "share.folderTitle": "Koplietot mapi",
+  "share.pathMissing": "Ceļš neeksistē: %1",
   "snapshot.bootEntryFailed": "Momentuzņēmums tika izveidots, bet tā sāknēšanas ierakstu neizdevās izveidot.",
   "snapshot.bootFromLimine": "Tā vietā izvēlieties momentuzņēmumu Limine sāknēšanas izvēlnē.",
   "snapshot.bootImageMissing": "Trūkst momentuzņēmuma %1 sāknēšanas attēla.",

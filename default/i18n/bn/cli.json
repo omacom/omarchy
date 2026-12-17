@@ -422,6 +422,7 @@
   "share.couldNot": "শেয়ার করা যায়নি",
   "share.filesTitle": "ফাইল শেয়ার করুন",
   "share.folderTitle": "ফোল্ডার শেয়ার করুন",
+  "share.pathMissing": "পথটির অস্তিত্ব নেই: %1",
   "snapshot.bootEntryFailed": "স্ন্যাপশট নেওয়া হয়েছে, কিন্তু এর বুট এন্ট্রি তৈরি করা যায়নি।",
   "snapshot.bootFromLimine": "বরং Limine বুট মেনু থেকে একটি স্ন্যাপশট বেছে নিন।",
   "snapshot.bootImageMissing": "%1 স্ন্যাপশটের বুট ইমেজ পাওয়া যাচ্ছে না।",
