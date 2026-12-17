@@ -18,13 +18,22 @@ esac
 # A missing timeout inherits the shell default again when enabled.
 exec 9>"${XDG_RUNTIME_DIR:?}/omarchy-auto-lock.lock"
 flock 9
-read_lock='
-  def seconds: type == "number" and . >= 0 and . == floor;
-  if type != "object" or (has("idle") and (.idle | type) != "object")
-    or ((.idle // {}) | has("lock") and (.lock | seconds | not))
-  then error("invalid idle configuration") elif .idle.lock == 0 then "off" else "on" end
+
+# IdleModel floors nonnegative seconds and falls back to the default for
+# invalid values. Convert only for the state check, keeping the raw setting.
+lock_filter='
+  def disabled:
+    (if type == "string" then trim else . end)
+    | if . == null or . == false or . == "" then true
+      else (tonumber? // -1) | . >= 0 and . < 1 end;
 '
-state=$(jq -rs "if length == 1 then .[0] | $read_lock else error end" "$(source_file)")
+state=$(jq -rs "$lock_filter"'
+  if length != 1 then error("expected one shell configuration") else .[0] end
+  | if type != "object" or (has("idle") and (.idle | type) != "object")
+    then error("invalid idle configuration")
+    elif (.idle | has("lock") and (.lock | disabled)) then "off"
+    else "on" end
+' "$(source_file)")
 
 if [[ $action == "status" || $action == "$state" ]]; then
   echo "$state"
@@ -32,11 +41,9 @@ elif [[ $state == "on" ]]; then
   commit '.idle.lockBeforeToggle = .idle.lock | .idle.lock = 0'
   echo "off"
 else
-  commit '
-    if (.idle.lockBeforeToggle | type) == "number" and .idle.lockBeforeToggle >= 1
-      and (.idle.lockBeforeToggle | floor) == .idle.lockBeforeToggle
-    then .idle.lock = .idle.lockBeforeToggle
-    else del(.idle.lock) end
+  commit "$lock_filter"'
+    if (.idle.lockBeforeToggle | disabled) then del(.idle.lock)
+    else .idle.lock = .idle.lockBeforeToggle end
     | del(.idle.lockBeforeToggle)
   '
   echo "on"

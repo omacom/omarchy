@@ -42,14 +42,20 @@ pass "Stay Awake toggle persists state"
   ln -s /usr/bin/true "$HOME/omarchy-shell"
   mkdir -p "$HOME/.config/omarchy"
   config="$HOME/.config/omarchy/shell.json"
-  for idle in '{"screensaver":12,"lock":713}' '{"screensaver":12}'; do
+  for idle in '{"screensaver":12,"lock":713}' '{"screensaver":12}' \
+    '{"screensaver":12,"lock":"713"}' '{"screensaver":12,"lock":713.5}'; do
     echo "{\"idle\":$idle}" >"$config"
+    [[ $(omarchy-toggle-auto-lock status) == "on" ]] || fail "auto-lock recognizes $idle"
     omarchy-toggle-auto-lock off
     omarchy-toggle-auto-lock off
     jq -e '.idle.lock == 0 and .idle.screensaver == 12' "$config" >/dev/null
     omarchy-toggle-auto-lock
     jq -e --argjson original "$idle" '.idle == $original' "$config" >/dev/null
   done
+  echo '{"idle":{"lock":"0.5"}}' >"$config"
+  [[ $(omarchy-toggle-auto-lock status) == "off" ]] || fail "subsecond timeouts round down to zero"
+  omarchy-toggle-auto-lock on
+  jq -e '.idle | has("lock") | not' "$config" >/dev/null
 )
 pass "auto-lock restores custom and inherited timeouts independently of the screensaver"
 
