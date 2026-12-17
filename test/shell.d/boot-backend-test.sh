@@ -58,19 +58,36 @@ ln -s "$ROOT/bin/omarchy-boot-backend" "$tmp/bin/omarchy-boot-backend"
 cat >"$tmp/bin/sudo" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >>"$SUDO_LOG"
+case "$1" in
+  limine-update|limine-snapper-sync) exit 0 ;;
+esac
+args=()
+for arg in "$@"; do
+  args+=("${arg/#\/boot/$TEST_BOOT}")
+done
+PATH=/usr/bin "${args[@]}"
 STUB
 chmod +x "$tmp/bin/sudo"
 
 refresh_limine() {
   PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" \
-    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" \
+    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" TEST_BOOT="$tmp/boot" \
     "$ROOT/bin/omarchy-refresh-limine" >/dev/null
 }
 
 refresh_limine "$tmp/inactive"
 [[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(cat "$tmp/sudo.log")"
+for tool in mktemp rm stat; do
+  ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
+done
+mkdir -p "$tmp/boot"
+printf 'interface_rotation: 90\ntimeout: 99\n' >"$tmp/boot/limine.conf"
 refresh_limine "$tmp/limine.enabled"
 grep -Fxq 'limine-update' "$tmp/sudo.log" || fail "Limine refresh updates the active loader"
+[[ $(head -n 1 "$tmp/boot/limine.conf") == "interface_rotation: 90" ]] ||
+  fail "Limine refresh keeps the existing menu rotation"
+grep -Fxq 'timeout: 99' "$tmp/boot/limine.conf.bak" && ! grep -Fxq 'timeout: 99' "$tmp/boot/limine.conf" ||
+  fail "Limine refresh replaces other settings and backs up the old configuration"
 pass "Limine refresh only updates the active loader"
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"

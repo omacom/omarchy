@@ -3,6 +3,8 @@
 # omarchy:summary=Overwrite the user config for the Limine bootloader and rebuild it.
 # omarchy:requires-sudo=true
 
+set -euo pipefail
+
 # A Mac that has yet to activate Limine can still have its tools installed.
 if [[ $(omarchy-boot-backend) != "limine" ]]; then
   echo "There is no active Limine config to reset"
@@ -15,9 +17,36 @@ else
   fi
   echo "Resetting limine config"
 
-  sudo mv /boot/limine.conf /boot/limine.conf.bak
+  conf=/boot/limine.conf
+  candidate=$(mktemp)
+  staged=""
+  trap '[[ -z $staged ]] || sudo rm -f "$staged"; rm -f "$candidate"' EXIT
 
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
+  if sudo test -f "$conf"; then
+    sudo sed -n '/^interface_rotation:/{p;q;}' "$conf" >"$candidate"
+  fi
+  cat "$OMARCHY_PATH/default/limine/limine.conf" >>"$candidate"
+
+  free=$(sudo df --output=avail -B1 /boot | tail -n 1)
+  needed=$(stat -c %s "$candidate")
+  if sudo test -f "$conf"; then
+    needed=$((needed + $(sudo stat -c %s "$conf")))
+  fi
+  if ((free < needed + 4096)); then
+    echo "Not enough space to stage the new Limine configuration" >&2
+    exit 1
+  fi
+
+  staged=$(sudo mktemp /boot/.limine-refresh.XXXXXX)
+  sudo cp "$candidate" "$staged"
+  sudo sync "$staged"
+  sudo cmp -s "$candidate" "$staged"
+  if sudo test -f "$conf"; then
+    sudo cp "$conf" "$conf.bak"
+  fi
+  sudo mv -f "$staged" "$conf"
+  staged=""
+  sudo sync "$conf"
 
   sudo limine-update
   sudo limine-snapper-sync
