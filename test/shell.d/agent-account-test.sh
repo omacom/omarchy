@@ -1193,7 +1193,12 @@ pass "any account can be removed, the primary handing its role on"
   # A running agy holds the seated sign-in, so nothing moves under it.
   (exec -a agy sleep 30) &
   running=$!
-  sleep 0.2
+  # Ready once the child runs as agy, not after a guess at how long that takes.
+  for _ in {1..100}; do
+    [[ $(tr '\0' ' ' </proc/$running/cmdline 2>/dev/null) == agy* ]] && break
+    sleep 0.05
+  done
+  [[ $(tr '\0' ' ' </proc/$running/cmdline) == agy* ]] || fail "the stand-in agy never started"
   if omarchy-agent-account-use agy main >/dev/null 2>&1; then
     fail "a running agy holds the Gemini switch back"
   fi

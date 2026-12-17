@@ -148,7 +148,7 @@ machine(agy_script="")
 fake = home() / "bin" / "agy"
 fake.write_text(f"""#!/bin/bash
 printf '%s %s %s\\n' "$HOME" "${{DBUS_SESSION_BUS_ADDRESS:-}}" "$*" >>"{home()}/agy-calls"
-if [[ $HOME == "{home()}" ]]; then printf '%s\\n' '{payload(0.9)}'
+if /usr/bin/grep -q refresh-main "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" 2>/dev/null; then printf '%s\\n' '{payload(0.9)}'
 elif /usr/bin/grep -q refresh-work "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"; then printf '%s\\n' '{payload(0.3)}'
 else exit 1; fi
 """)
@@ -172,10 +172,8 @@ expect("the record's own limits are the active account's",
        ([0.1], "me@example.com", {"threshold": 90}), record)
 calls = (home() / "agy-calls").read_text().splitlines()
 isolated = [c for c in calls if not c.startswith(str(home()) + " ")]
-check("the other account's probe runs in a scratch HOME with the keyring off and its own server",
-      len(isolated) == 1 and " disabled: " in isolated[0] and "--no-server" in isolated[0] and str(work) not in isolated[0].split()[0])
-check("the seated account's probe runs as the person",
-      any(c.startswith(str(home()) + " ") and "--no-server" not in c for c in calls))
+check("every account is probed as itself, from a scratch HOME with the keyring off and its own server",
+      len(isolated) == 2 and all(" disabled: " in c and "--no-server" in c and str(work) not in c.split()[0] for c in isolated))
 check("probing never changes the account's own sign-in",
       json.loads((work / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").read_text())["token"]["access_token"] == "token-work")
 check("no HTTP request of the collector's own", http.requests == [])

@@ -25,7 +25,6 @@ import json
 import math
 import os
 import re
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -132,12 +131,16 @@ def login(home=None):
   if not isinstance(data, dict):
     return None
   token = data.get("token") if isinstance(data.get("token"), dict) else {}
+  # Kept only in memory, for a probe that runs once the switching lock is
+  # released: whatever is seated by then, this account is the one asked.
+  sign_in = json.dumps(data)
   raw_tier = str(data.get("user_tier") or "").strip()
   return {
     "refresh": str(token.get("refresh_token") or data.get("refresh_token") or ""),
     "authMethod": str(data.get("auth_method") or "consumer"),
     "email": str(data.get("id_token_email") or "") or email_of(data.get("id_token")),
     "tier": normalize_tier_label(raw_tier) if raw_tier else "",
+    "signIn": sign_in,
   }
 
 
@@ -248,11 +251,11 @@ def extract_limits(data):
 
 
 # Ask agy's own headless /usage command, so the official CLI handles auth,
-# token refresh, and Google's API itself. With `home`, agy runs as that
-# account: HOME set to a scratch copy of the sign-in, the keyring out of
+# token refresh, and Google's API itself. With `sign_in`, agy runs as that
+# account: HOME set to a scratch home holding only it, the keyring out of
 # reach so agy reads the file, and its own server, never the person's shared
-# one, which runs as the seated account.
-def agy_usage(agy_bin, home=None):
+# one, which runs as whichever account is seated.
+def agy_usage(agy_bin, sign_in=None):
   auth_prompt = "authentication required."
   try:
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as scratch:
@@ -262,11 +265,12 @@ def agy_usage(agy_bin, home=None):
       (no_browser / "xdg-open").symlink_to("/usr/bin/true")
       env = {**os.environ, "PATH": str(no_browser) + os.pathsep + os.environ.get("PATH", os.defpath)}
       command = [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"]
-      if home is not None:
+      if sign_in is not None:
         probe_home = Path(scratch) / "home"
         (probe_home / TOKEN_FILE).parent.mkdir(parents=True, mode=0o700)
-        shutil.copyfile(home / TOKEN_FILE, probe_home / TOKEN_FILE)
-        os.chmod(probe_home / TOKEN_FILE, 0o600)
+        fd = os.open(probe_home / TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+          handle.write(sign_in)
         env.update(HOME=str(probe_home), DBUS_SESSION_BUS_ADDRESS="disabled:")
         command.append("--no-server")
       proc = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
@@ -302,7 +306,7 @@ def agy_usage(agy_bin, home=None):
 
 # One account's plan and limits, asked of agy. Its last good answer stands
 # in, marked stale, when the check fails, and spares a check made too soon.
-def collect_limits(entry, agy_bin, force, home=None):
+def collect_limits(entry, agy_bin, force, isolated=False):
   result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   if not entry:
     result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
@@ -322,7 +326,7 @@ def collect_limits(entry, agy_bin, force, home=None):
     if not result["limits"]:
       result["usageStatusText"] = "Gemini limits unavailable"
     return result
-  limits, err_kind = agy_usage(agy_bin, home)
+  limits, err_kind = agy_usage(agy_bin, entry["signIn"] if isolated else None)
   if limits is not None:
     fetched = cache.save(limits, tierLabel=tier) if cache else now_ms()
     result.update(limits=limits, live=True, fetchedAtMs=fetched)
@@ -580,13 +584,14 @@ def main():
   # so no sign-in is caught mid-move; the probes run after it's released.
   with accounts_locked():
     registered = registered_accounts(AGENT_ID)
-    homes = [account_home(account) for account in registered]
-    entries = [login(home) for home in homes]
+    entries = [login(account_home(account)) for account in registered]
     seated = login()
+  # With several accounts each is asked as itself, from the sign-in read under
+  # the lock, so a switch made while they run can't put one's limits on another.
   accounts = [
     account_entry(account, limits, limits["tierLabel"], email=limits["accountName"] or str(account.get("email") or ""))
-    for account, home, entry in zip(registered, homes, entries)
-    for limits in [collect_limits(entry, agy_bin, args.force, home)]
+    for account, entry in zip(registered, entries)
+    for limits in [collect_limits(entry, agy_bin, args.force, isolated=True)]
   ]
 
   # The top-level fields describe the account agy runs as, so the bar icon

@@ -142,7 +142,8 @@ def validate(payload: Any) -> None:
     for entry in registry["accounts"]:
       if not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and entry[k] for k in ("id", "label", "accountId")):
         raise accounts.AccountError("Invalid account transfer identity")
-      if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", entry["id"]) or entry["id"] in accounts.RESERVED_IDS:
+      # An account named before agy or gemini were reserved still copies.
+      if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", entry["id"]) or entry["id"] in {"next", "add", "primary", provider}:
         raise accounts.AccountError("Invalid account transfer ID")
       if type(entry.get("primary")) is not bool or entry["id"] in ids:
         raise accounts.AccountError("Invalid account transfer account")
