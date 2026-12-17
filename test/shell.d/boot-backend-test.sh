@@ -59,6 +59,11 @@ cat >"$tmp/bin/sudo" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >>"$SUDO_LOG"
 # Passwordless sudo still rejects -v with verifypw=all.
+# cp-defaults fails only copying the shipped template, so the backup copy
+# ahead of it still runs and the template failure path stays covered.
+if [[ ${FAIL_SUDO:-} == "cp-defaults" && $1 == "cp" && "$*" == *"default/limine/limine.conf"* ]]; then
+  exit 1
+fi
 [[ $1 != "-v" && ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
 if [[ $1 == "sed" ]]; then
   exec /usr/bin/sed "${@:2}"
@@ -102,6 +107,10 @@ printf 'ESP_PATH="/boot/efi"\n' >"$tmp/limine-defaults"
 OMARCHY_LIMINE_DEFAULTS="$tmp/limine-defaults" refresh_limine "$tmp/limine.enabled"
 grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/efi/limine.conf" "$tmp/sudo.log" ||
   fail "Limine refresh targets the ESP configured in /etc/default/limine" "$(<"$tmp/sudo.log")"
+printf '  ESP_PATH="/boot/efi"\n' >"$tmp/limine-defaults"
+OMARCHY_LIMINE_DEFAULTS="$tmp/limine-defaults" refresh_limine "$tmp/limine.enabled"
+grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/efi/limine.conf" "$tmp/sudo.log" ||
+  fail "Limine refresh targets the ESP from an indented ESP_PATH line" "$(<"$tmp/sudo.log")"
 pass "Limine refresh targets the configured ESP"
 unset OMARCHY_LIMINE_DEFAULTS
 
@@ -122,12 +131,23 @@ fi
 pass "Limine refresh keeps the updated config when the snapper sync fails"
 unset FAIL_SUDO
 
-if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
+if FAIL_SUDO=cp-defaults refresh_limine "$tmp/limine.enabled"; then
   fail "Limine refresh returns a failure when the config copy fails"
 fi
-! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
+grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" &&
+  grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" &&
+  ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
   fail "Limine refresh stops after a failed copy" "$(<"$tmp/sudo.log")"
 pass "Limine refresh stops after a failed copy"
+
+if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the backup copy fails"
+fi
+grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" &&
+  ! grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" &&
+  ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
+  fail "Limine refresh stops after a failed backup copy" "$(<"$tmp/sudo.log")"
+pass "Limine refresh stops after a failed backup copy"
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
 pass "an Apple Silicon Mac boots Limine only once it activated it"
