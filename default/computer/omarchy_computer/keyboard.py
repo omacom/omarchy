@@ -317,12 +317,7 @@ def resolve_keys(combos: list) -> list:
     xkb.lib.xkb_keymap_unref(keymap)
 
 
-def send(combos: list, text: str | None = None, window: dict | None = None, ready=None, recheck: int = 0) -> dict:
-  """Press the combos, then type the text, into window (focused first) or the focused one. Everything
-  is resolved and the keyboards made before focusing, so nothing slow sits between focus and keys;
-  ready, if given, is the last check before the first key. With recheck it also runs between batches."""
-  from . import hypr
-
+def checked_text(text: str | None) -> str | None:
   if text is not None and not text:
     raise Usage("Nothing to type")
   if text:
@@ -330,6 +325,16 @@ def send(combos: list, text: str | None = None, window: dict | None = None, read
     bad = sorted({c for c in text if (ord(c) < 32 or 0x7F <= ord(c) < 0xA0) and c not in CONTROL_CHARS})
     if bad:
       raise Usage(f"Cannot type control characters {', '.join(repr(c) for c in bad)}: use key for keys")
+  return text
+
+
+def send(combos: list, text: str | None = None, window: dict | None = None, ready=None, recheck: int = 0) -> dict:
+  """Press the combos, then type the text, into window (focused first) or the focused one. Everything
+  is resolved and the keyboards made before focusing, so nothing slow sits between focus and keys;
+  ready, if given, is the last check before the first key. With recheck it also runs between batches."""
+  from . import hypr
+
+  text = checked_text(text)
   keys = resolve_keys(combos) if combos else []
   kb = VirtualKeyboard()
   try:
@@ -414,13 +419,7 @@ def send_to(window: dict, combos: list, text: str | None = None, ready=None) -> 
   and stops them by raising."""
   from . import hypr
 
-  if text is not None and not text:
-    raise Usage("Nothing to type")
-  if text:
-    text = text.replace("\r\n", "\n")
-    bad = sorted({c for c in text if (ord(c) < 32 or 0x7F <= ord(c) < 0xA0) and c not in CONTROL_CHARS})
-    if bad:
-      raise Usage(f"Cannot type control characters {', '.join(repr(c) for c in bad)}: use key for keys")
+  text = checked_text(text)
   plan = resolve_window_keys(combos, text)
   target = f"address:{window['address']}"
   if window.get("xwayland"):
