@@ -296,11 +296,13 @@ assert state.read_json(state.registry_path("claude"))["futureSetting"] == "keep"
 
 # An older destination's installed receiver can't take source names, so the
 # sent receiver runs beside that destination's own backend, which has no
-# seating.
+# seating and names a Claude login by its bare accountUuid.
 machine("older-backend")
 backend_root = root / "older-omarchy"
 (backend_root / "bin").mkdir(parents=True)
-older_source = (Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-agent-account-state").read_text().replace("\nif __name__ ==", "\nSEATED = set()\ndel settle, login_home, prepare_store\nif __name__ ==")
+older_source = (Path(os.environ["OMARCHY_PATH"]) / "bin/omarchy-agent-account-state").read_text().replace("\nif __name__ ==", "\nSEATED = set()\ndel settle, login_home, prepare_store, claude_account_id, same_account\nif __name__ ==")
+assert older_source.count('"accountId": claude_account_id(account)') == 1
+older_source = older_source.replace('"accountId": claude_account_id(account)', '"accountId": str(account.get("accountUuid") or "")')
 (backend_root / "bin/omarchy-agent-account-state").write_text(older_source)
 child_env = dict(os.environ, OMARCHY_PATH=str(backend_root), PATH=str(old_receiver) + ":" + str(root / "bin"))
 result = subprocess.run(["/usr/bin/python3", "-I", "-c", transfer.RECEIVER_BOOTSTRAP], input=json.dumps(bundle), text=True, capture_output=True, env=child_env)
@@ -343,6 +345,26 @@ except state.AccountError:
   pass
 else:
   raise AssertionError("must reject imported local settings")
+
+# One person's Team seat and personal plan share an accountUuid. Both copy, and
+# the stream keeps the bare accountUuid an Omarchy from before organizations
+# compares a copied login with.
+def org_login(home, org, token):
+  claude(home, "same-person", token)
+  config = state.read_json(state.claude_account_file(home))
+  config["oauthAccount"]["organizationUuid"] = org
+  transfer.write_json(state.claude_account_file(home), config)
+machine("orgs-source")
+org_login(state.primary_home("claude"), "team", "fake-team")
+pending = state.begin("claude")
+org_login(pending, "personal", "fake-org-personal")
+state.register("claude", "Personal", pending)
+orgs = transfer.export_accounts(["claude"])
+transfer.validate(orgs)
+assert [a["accountId"] for a in orgs["providers"]["claude"]["accounts"]] == ["same-person", "same-person"]
+machine("orgs-destination")
+transfer.import_provider("claude", orgs["providers"]["claude"], False)
+assert sorted(a["accountId"] for a in state.load("claude")["accounts"]) == ["same-person:personal", "same-person:team"]
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
 

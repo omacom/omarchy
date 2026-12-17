@@ -684,7 +684,13 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
 
 def current_account_id(home: Path) -> str:
   account = read_json(profile_path(home)).get("oauthAccount")
-  return str(account.get("accountUuid") or "") if isinstance(account, dict) else ""
+  if not isinstance(account, dict):
+    return ""
+  # The same person's Team seat and personal plan share an accountUuid, so the
+  # organization tells their allowances apart.
+  user = str(account.get("accountUuid") or "")
+  org = str(account.get("organizationUuid") or "")
+  return f"{user}-{org}" if user and org else user
 
 
 def current_account_email(home: Path) -> str:
@@ -728,7 +734,8 @@ def account_limits(account: dict[str, Any], login: dict[str, Any], force: bool) 
   identity = login["identity"]
   # Keyed by the subscription, not the label: forget "Work" and add a different
   # "Work", and the new one must never fall back on the old one's allowance.
-  key = re.sub(r"[^A-Za-z0-9_-]", "", identity or str(account.get("accountId") or "")) or account["id"]
+  # A registry id joins user and organization with ":", the profile's key with "-".
+  key = re.sub(r"[^A-Za-z0-9_-]", "", identity or str(account.get("accountId") or "").replace(":", "-")) or account["id"]
   # The primary home is keyed the same way once it says who it's signed in
   # as, so signing it in to another subscription never inherits the last
   # one's numbers; until then it keeps the single-account cache.

@@ -167,6 +167,21 @@ def jwt_claims(token: str) -> dict[str, Any]:
     return {}
 
 
+# One person can hold a Team seat and a personal plan under the same email:
+# one accountUuid in two organizations, each a subscription of its own. A
+# profile without an organization keeps the bare accountUuid.
+def claude_account_id(profile: dict[str, Any]) -> str:
+  user = str(profile.get("accountUuid") or "")
+  org = str(profile.get("organizationUuid") or "")
+  return f"{user}:{org}" if user and org else user
+
+
+# A registry written before organizations were part of a Claude id holds the
+# bare accountUuid, which still names the same login.
+def same_account(stored: str, found: str) -> bool:
+  return stored == found or (":" not in stored and found.split(":", 1)[0] == stored)
+
+
 # Who a home is signed in as, from files the CLI wrote at login. Only
 # display-safe fields come out; an empty accountId means nobody is signed in.
 def identity(provider: str, home: Path) -> dict[str, str]:
@@ -174,7 +189,7 @@ def identity(provider: str, home: Path) -> dict[str, str]:
     account = (read_json(claude_account_file(home)) or {}).get("oauthAccount") or {}
     login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
     return {
-      "accountId": str(account.get("accountUuid") or ""),
+      "accountId": claude_account_id(account),
       "email": str(account.get("emailAddress") or ""),
       "org": str(account.get("organizationName") or ""),
       "plan": plan_label(str(login.get("rateLimitTier") or ""), str(login.get("subscriptionType") or "")),
@@ -811,7 +826,7 @@ def settle(provider: str, registry: dict[str, Any]) -> None:
   profile = account_config(claude_account_file(store)).get("oauthAccount")
   path = claude_account_file(primary)
   config = account_config(path)
-  if isinstance(profile, dict) and (config.get("oauthAccount") or {}).get("accountUuid") != profile.get("accountUuid"):
+  if isinstance(profile, dict) and claude_account_id(config.get("oauthAccount") or {}) != claude_account_id(profile):
     with LockDirs(claude_locks([])):
       config = account_config(path)
       config["oauthAccount"] = profile
@@ -840,9 +855,15 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       account = find(registry, target)
       if not account:
         raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
-      if account.get("accountId") and account["accountId"] != found["accountId"]:
-        raise AccountError(tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", found["email"] or found["accountId"], label_of(account)))
       home = login_home(provider, registry, account)
+      # A registry entry from before organizations holds the bare accountUuid;
+      # the profile in the account's own home tells which organization it is.
+      expected = account.get("accountId") or ""
+      profile_id = identity(provider, home)["accountId"]
+      if profile_id and (not expected or same_account(expected, profile_id)):
+        expected = profile_id
+      if expected and not same_account(expected, found["accountId"]):
+        raise AccountError(tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", found["email"] or found["accountId"], label_of(account)))
       if home != primary_home(provider):
         prepare_store(provider, account)
       with LockDirs(claude_locks([home])):
