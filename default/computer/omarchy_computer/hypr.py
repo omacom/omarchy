@@ -103,11 +103,13 @@ def active_address() -> str:
   return active.get("address", "") if isinstance(active, dict) else ""
 
 
-def dispatch_all(luas: list, chunk: int = 200) -> None:
+def dispatch_all(luas: list, chunk: int = 200, ready=None) -> None:
   """Run many Lua dispatchers a batch of hyprctl calls at a time, so a run of keys is not a process per key
   and a long one still fits in one argument."""
   for start in range(0, len(luas), chunk):
     part = luas[start : start + chunk]
+    if ready is not None:
+      ready()
     proc = subprocess.run(["hyprctl", "--batch", " ; ".join(f"dispatch {lua}" for lua in part)],
                           capture_output=True, text=True, timeout=30)
     answers = [line for line in proc.stdout.split() if line]
