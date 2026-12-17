@@ -42,7 +42,7 @@ Incoming Taildrop files are saved to `~/Downloads` by the `omarchy-tailscale-rec
 
 ## Bridges
 
-Tailscale puts a computer on one tailnet at a time. A bridge keeps a second one reachable: `omarchy-tailscale-bridge` runs another `tailscaled` as the user (`omarchy-tailscale-bridge@<tailnet>.service`), in userspace-networking mode so it leaves the system's routes and DNS alone, and its only way in is a SOCKS5 port on localhost. `~/.ssh/config` includes `~/.config/omarchy/ssh/tailscale-bridges.conf`, which sends `*.<tailnet>.local` through `omarchy-tailscale-bridge connect`. The panel reads `omarchy-tailscale-bridge list --json` while it's open, and the command pushes a refresh whenever it changes a bridge.
+Tailscale puts a computer on one tailnet at a time. A bridge keeps a second one reachable: `omarchy-tailscale-bridge` runs another `tailscaled` as the user (`omarchy-tailscale-bridge@<tailnet>.service`), in userspace-networking mode so it leaves the system's routes and DNS alone, and its only way in is a SOCKS5 port on localhost. `~/.ssh/config` includes `~/.config/omarchy/ssh/tailscale-bridges.conf`, which sends `*.<tailnet>.local` through `omarchy-tailscale-bridge connect`. For websites, it adds proxy rules (`omarchy-tailscale-bridge proxy-rules`, inline as a data URL, since Chromium ignores a `file://` one) to the Chromium, Chrome, and Brave flags files, sending the tailnet's MagicDNS suffix, and its name when that's a domain, through the bridge. The panel reads `omarchy-tailscale-bridge list --json` while it's open, and the command pushes a refresh whenever it changes a bridge.
 
 ## Icon
 

@@ -451,7 +451,7 @@
   "tailscale.bridgeSignInAs": "Pick %1 in the browser",
   "tailscale.bridgeWrongTailnet": "That signed in to %1 instead",
   "tailscale.bridged": "Bridged %1",
-  "tailscale.bridgedHint": "Reach its machines over ssh as <machine>.%1",
+  "tailscale.bridgedHint": "Reach its machines over ssh as <machine>.%1, and its websites after restarting your browser",
   "tailscale.fileCount": {
     "one": "%1 file",
     "other": "%1 files"

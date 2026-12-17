@@ -519,3 +519,17 @@ bridge_connect() {
 route=$(XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" "$ROOT/bin/omarchy-tailscale-bridge" route ops.work.example.com.local)
 [[ $route == "$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock"$'\t'"ops" ]] || fail "bridge route names the bridge socket and machine" "$route"
 pass "tailscale bridge connect routes each host to its own bridge"
+
+# Browsers get each bridge's MagicDNS suffix and, when it's a domain, its
+# tailnet's name, but never the mail domain or GitHub name an account is
+# named after.
+mkdir -p "$bridge_state/someone-gmail.com" "$bridge_state/someone.github"
+echo "MAGICDNS=tail1234.ts.net" >>"$bridge_state/example.com/env"
+printf 'TAILNET=someone@gmail.com\nPORT=1057\nMAGICDNS=tail5678.ts.net\n' >"$bridge_state/someone-gmail.com/env"
+printf 'TAILNET=someone.github\nPORT=1058\n' >"$bridge_state/someone.github/env"
+rules=$(XDG_STATE_HOME="$send_dir/state" "$ROOT/bin/omarchy-tailscale-bridge" proxy-rules)
+[[ $rules == *'dnsDomainIs(host, ".example.com")) return "SOCKS5 127.0.0.1:1055"'* ]] || fail "bridge proxy rules route the tailnet's domain" "$rules"
+[[ $rules == *'dnsDomainIs(host, ".tail1234.ts.net")) return "SOCKS5 127.0.0.1:1055"'* ]] || fail "bridge proxy rules route the MagicDNS suffix" "$rules"
+[[ $rules == *'".tail5678.ts.net")) return "SOCKS5 127.0.0.1:1057"'* ]] || fail "bridge proxy rules route an email tailnet's MagicDNS suffix" "$rules"
+[[ $rules != *gmail.com* && $rules != *someone.github* ]] || fail "bridge proxy rules leave account names alone" "$rules"
+pass "tailscale bridge proxy rules route only each tailnet's own domains"
