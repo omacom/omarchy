@@ -8,7 +8,8 @@ The id is agy, the name omarchy-default-agent and omarchy-agent know the CLI
 by, so the record and the default agent agree on which agent this is.
 
 Local stats come from Antigravity's history log, conversation summaries, and
-conversation transcripts under ~/.gemini/antigravity-cli/, and from the
+conversation transcripts under ~/.gemini/antigravity-cli/, the Antigravity
+transcripts T3 Code keeps under its provider profiles, and the
 Antigravity answers pi, omp, OpenClaw, and opencode's Antigravity plugin
 recorded; no other collector counts those. When the `agy` CLI is installed and
 signed in, limits come from `agy -p /usage --output-format json` so the
@@ -775,14 +776,38 @@ def harness_rows(problems):
   return pi_rows + db_rows
 
 
+# T3 may continue a copy of an agy conversation. Only keep step ids for
+# conversations with copies, and release them before reading the next one.
+def transcripts(roots):
+  copies = {}
+  for root in roots:
+    for path in (root / "brain").glob("*/.system_generated/logs/transcript.jsonl"):
+      copies.setdefault(path.parents[2].name, []).append(path)
+  for paths in copies.values():
+    seen = {} if len(paths) > 1 else None
+    for path in paths:
+      yield path, seen
+
+
+# A copied step can be renumbered. Without a stable id, distinguish steps
+# that reused an index after the two copies diverged.
+def step_key(step, tokens):
+  step_id = step.get("step_id")
+  if type(step_id) in (str, int) and str(step_id).strip():
+    return str(step_id).strip()
+  index = step.get("step_index")
+  if type(index) in (str, int) and str(index).strip():
+    return str(index), str(step.get("created_at") or step.get("timestamp")), tokens
+
+
 # Every prompt from history.jsonl, every conversation from it and from the
 # conversation summaries, and the tokens each model step in a transcript
 # reports. Steps that report no usage add no tokens; steps without a usable
 # date still count toward the lifetime totals. Antigravity driven from
 # another harness adds each answer it recorded as a prompt, the way the
 # Codex collector counts them, with every token it reports.
-def local_stats(root, problems=None):
-  problems = [] if problems is None else problems
+def local_stats(roots, problems):
+  root = roots[0]
   stats = Stats()
 
   # A subagent's conversation is part of the one that spawned it, so it
@@ -810,7 +835,7 @@ def local_stats(root, problems=None):
     if conversation:
       stats.add_prompts(stats.today if local_day(modified) == stats.today else None, session_of(conversation), 0)
 
-  for transcript in (root / "brain").glob("*/.system_generated/logs/transcript.jsonl"):
+  for transcript, seen in transcripts(roots):
     try:
       lines = transcript.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
@@ -830,6 +855,10 @@ def local_stats(root, problems=None):
       tokens = step_tokens(step)
       if not tokens or not any(tokens):
         continue
+      if seen is not None:
+        key = step_key(step, tokens)
+        if key is not None and seen.setdefault(key, transcript) != transcript:
+          continue
       # Tokens with no prompt, and maybe no date.
       stats.add(local_day(step.get("created_at") or step.get("timestamp")) or None, None, current or "unknown", *tokens, prompts=0)
 
@@ -844,12 +873,18 @@ def local_stats(root, problems=None):
 # from before midnight would count yesterday's prompts as today's. One that
 # couldn't read every source isn't kept.
 def cached_local_stats(root, max_age):
+  t3 = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3")
+  providers = t3 / "userdata/providers/antigravity"
+  # An explicit AGY_DIR can itself be one of the T3 profiles.
+  profiles = sorted(p for p in providers.glob("*/antigravity-acp") if p.is_dir())
+  roots = list(dict.fromkeys(Path(os.path.realpath(p)) for p in [root, *profiles]))
+
   def scan():
     problems = []
-    stats = local_stats(root, problems)
+    stats = local_stats(roots, problems)
     return stats, not problems
 
-  return cached_scan(AGENT_ID, [root, opencode_db(), *session_roots()], max_age, scan)
+  return cached_scan(AGENT_ID, [*roots, opencode_db(), *session_roots()], max_age, scan)
 
 
 def main():

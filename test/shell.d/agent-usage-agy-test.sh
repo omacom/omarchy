@@ -214,4 +214,34 @@ record, http = agy({})
 expect("local agy failure falls back to omp usage when a lapsed omp sign-in is available",
        ([(w["title"], round(w["percent"], 2), w["resetsAt"]) for w in record["limits"]], record["limitsStale"]),
        ([("Weekly", 0.4, reset_week)], False), record)
+
+# A conversation can be continued in T3 after its first steps were copied
+# from agy. Only the continuation adds usage, even with multiple profiles.
+sandbox()
+os.environ["T3CODE_HOME"] = str(home() / "t3")
+providers = home() / "t3/userdata/providers/antigravity"
+stamp = iso_in(0)
+
+
+def transcript(root, conversation, steps):
+  path = root / "brain" / conversation / ".system_generated/logs/transcript.jsonl"
+  path.parent.mkdir(parents=True)
+  path.write_text("".join(json.dumps(dict(created_at=stamp, model="gemini", **step)) + "\n" for step in steps))
+
+
+first = {"step_id": "first", "step_index": 0, "input_tokens": 10}
+next_step = {"step_index": 1, "input_tokens": 20}
+cli = home() / ".gemini/antigravity-cli"
+write_json(cli / "history.jsonl", {"conversationId": "shared", "timestamp": stamp})
+transcript(cli, "shared", [first])
+expect("agy alone", collect("agy")["todayTotalTokens"], 10)
+transcript(providers / "one/antigravity-acp", "shared", [dict(first, step_index=5), next_step])
+transcript(providers / "two/antigravity-acp", "shared", [next_step])
+transcript(providers / "two/antigravity-acp", "other", [first])
+after = collect("agy")
+expect("T3 adds new steps once, scoped to the conversation, even with a warm cache",
+       after["todayTotalTokens"], 40)
+expect("T3 usage preserves the CLI history", (after["totalPrompts"], after["totalSessions"]), (1, 1))
+transcript(providers / "three/antigravity-acp", "shared", [dict(next_step, input_tokens=7)])
+expect("different steps can reuse an index after a copy diverges", collect("agy")["todayTotalTokens"], 47)
 PY
