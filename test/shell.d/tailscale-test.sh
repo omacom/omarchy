@@ -229,6 +229,21 @@ assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account p
 assertEqual(tailscale.addAccountPlan(''), null, 'tailscale add-account plan rejects empty usernames')
 
 assertDeepEqual(
+  tailscale.connectionRows(
+    [{ id: 'db1b', tailnet: 'dhh.github', selected: true }],
+    [
+      { tailnet: 'dhh.github', state: 'Running' },
+      { tailnet: '37signals.com', state: 'Running' }
+    ]
+  ),
+  [
+    { id: 'db1b', tailnet: 'dhh.github', selected: true },
+    { id: 'bridge:37signals.com', nickname: '', tailnet: '37signals.com', account: '', selected: false, bridgeOnly: true }
+  ],
+  'tailscale appends standalone bridges to the connections list without duplicating existing accounts'
+)
+
+assertDeepEqual(
   tailscale.renamePlan('dd11', 'dd11', 'Home'),
   { command: ['bash', '-c', 'tailscale set --nickname=Home'] },
   'tailscale renames the selected connection in place'
@@ -383,12 +398,15 @@ assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'se
 // Verify addAccount launches pkexec login, handles dismissed polkit prompts
 // silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
 const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
+const addBridgeFn = serviceQml.match(/function addBridge\(\) \{[\s\S]*?\n  \}/)[0]
 const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallback\) \{[\s\S]*?\n  \}/)[0]
 const handleLoginFn = serviceQml.match(/function handleLoginOutput\(data, isError\) \{[\s\S]*?\n  \}/)[0]
 const loginTimeoutBody = serviceQml.match(/id: loginTimeoutTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
 const loginExitedBody = serviceQml.match(/id: loginProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const addBridgeExitedBody = serviceQml.match(/id: addBridgeProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
 function makeLoginCtx(overrides) {
   const openedUrls = []
+  const detached = []
   const ctx = Object.assign({
     installed: true,
     accountActionBusy: false,
@@ -398,6 +416,7 @@ function makeLoginCtx(overrides) {
     needsLogin: false,
     authUrl: '',
     userName: 'dhh',
+    bridgePendingTailnet: '',
     _desired: -1,
     _loginOutput: '',
     _loginError: '',
@@ -406,22 +425,29 @@ function makeLoginCtx(overrides) {
     _loginInProgress: false,
     _loginUrlOpened: false,
     _preLoginAuthUrl: '',
+    _addBridgeOutput: '',
+    _addBridgeError: '',
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
     openedUrls,
+    detached,
     refreshed: 0,
     Model: tailscale,
     I18n: { t: k => k },
     Util: { execArgv: argv => openedUrls.push(argv) },
+    Quickshell: { execDetached: argv => detached.push(argv) },
     elideStatus: s => String(s || '').trim(),
     loginProcess: { running: false, command: [] },
+    addBridgeProcess: { running: false, starts: 0 },
+    addBridgeStdout: { text: '' },
+    addBridgeStderr: { text: '' },
     loginTimeoutTimer: { stop() {} },
     actionStatusTimer: { restart() {} },
     delayedRefresh: { restart() { ctx.refreshed += 1 } }
   }, overrides)
   ctx.root = ctx
-  vm.runInNewContext(`${addFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}`, ctx)
+  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeExited(exitCode) {${addBridgeExitedBody}}`, ctx)
   return ctx
 }
 
@@ -440,6 +466,16 @@ assertDeepEqual(
   [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
   'adding another account opens the login URL in a private browser window'
 )
+
+const bridgeAddCtx = makeLoginCtx()
+bridgeAddCtx.addBridge()
+assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
+bridgeAddCtx.actionStatus = ''
+bridgeAddCtx.addBridge()
+assertEqual(bridgeAddCtx.actionStatus, '', 'addBridge ignores duplicate clicks while a bridge sign-in is already running')
+bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
+bridgeAddCtx.onAddBridgeExited(1)
+assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
 
 const firstAddCtx = makeLoginCtx()
 firstAddCtx.addAccount()
@@ -728,3 +764,122 @@ HOME="$fresh_home" XDG_STATE_HOME="$fresh_home/state" XDG_CONFIG_HOME="$fresh_ho
 [[ -f $fresh_home/bridge-start-attempted && -f $fresh_home/.ssh/config ]] ||
   fail "bridge add writes SSH config and reaches service startup on a fresh home"
 pass "bridge add writes SSH config and reaches service startup on a fresh home"
+
+# Direct `omarchy-tailscale-bridge add` (no tailnet argument) signs in via a
+# staging userspace daemon, promotes the authenticated state without a second
+# sign-in, and never touches the primary tailnet.
+direct_home="$send_dir/direct-bridge"
+direct_bin="$send_dir/direct-bridge-bin"
+mkdir -p "$direct_home/config" "$direct_home/run" "$direct_bin"
+cat >"$direct_bin/tailscaled" <<'SH'
+#!/bin/bash
+sock=""
+statedir=""
+for arg in "$@"; do
+  case "$arg" in
+    --socket=*) sock="${arg#--socket=}" ;;
+    --statedir=*) statedir="${arg#--statedir=}" ;;
+  esac
+done
+python3 - "$sock" "$statedir" <<'PY' &
+import os, signal, socket, sys, time
+sock_path, statedir = sys.argv[1], sys.argv[2]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sock_path)
+s.listen(1)
+with open(os.path.join(statedir, "tailscaled.state"), "w") as f:
+    f.write('{"_machinekey":"c3RhZ2Vk"}')
+stop = False
+def handler(*_):
+    global stop
+    stop = True
+signal.signal(signal.SIGTERM, handler)
+while not stop:
+    time.sleep(0.05)
+s.close()
+PY
+child=$!
+trap 'kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; exit 0' TERM INT
+wait "$child"
+SH
+cat >"$direct_bin/tailscale" <<'SH'
+#!/bin/bash
+if [[ $1 == --socket=* ]]; then
+  shift
+  if [[ $1 == up ]]; then
+    sleep 0.3
+    exit "${STUB_BRIDGE_UP_EXIT:-0}"
+  elif [[ $1 == status ]]; then
+    printf '{"BackendState":"Running","AuthURL":"https://login.tailscale.com/a/bridge-new","CurrentTailnet":{"Name":"%s","MagicDNSSuffix":"tail9999.ts.net"}}\n' "${STUB_BRIDGE_JOINED:-37signals.com}"
+    exit 0
+  elif [[ $1 == logout ]]; then
+    : >"$HOME/bridge-logged-out"
+    exit 0
+  fi
+elif [[ $1 == status ]]; then
+  echo '{"BackendState":"Running","CurrentTailnet":{"Name":"dhh.github"}}'
+  exit 0
+fi
+exit 0
+SH
+cat >"$direct_bin/systemctl" <<'SH'
+#!/bin/bash
+echo "$*" >>"$HOME/systemctl.log"
+if [[ $1 == --user && $2 == enable ]]; then
+  unit="${4#omarchy-tailscale-bridge@}"
+  unit="${unit%.service}"
+  python3 - "$XDG_RUNTIME_DIR/omarchy-tailscale-bridge-$unit.sock" <<'PY'
+import os, socket, sys
+try: os.unlink(sys.argv[1])
+except FileNotFoundError: pass
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sys.argv[1])
+s.close()
+PY
+fi
+exit 0
+SH
+cat >"$direct_bin/omarchy-launch-browser" <<'SH'
+#!/bin/bash
+echo "$*" >>"$HOME/browser.log"
+SH
+printf '#!/bin/bash\n' >"$direct_bin/omarchy-shell"
+printf '#!/bin/bash\n' >"$direct_bin/omarchy-notification-send"
+printf '#!/bin/bash\nexit 1\n' >"$direct_bin/omarchy-runs-browser"
+printf '#!/bin/bash\n' >"$direct_bin/omarchy-restart-browser"
+printf '#!/bin/bash\necho "$*"\n' >"$direct_bin/omarchy-i18n"
+chmod +x "$direct_bin"/*
+
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+
+[[ -f $direct_home/state/omarchy/tailscale-bridges/37signals.com/tailscaled.state ]] ||
+  fail "direct bridge add promotes staged tailscaled.state into the bridge directory"
+grep -qxF 'TAILNET=37signals.com' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env" ||
+  fail "direct bridge add records the discovered tailnet name in env"
+grep -qxF 'MAGICDNS=tail9999.ts.net' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env" ||
+  fail "direct bridge add records the discovered MagicDNS suffix in env"
+grep -qF -- '--private https://login.tailscale.com/a/bridge-new' "$direct_home/browser.log" ||
+  fail "direct bridge add opens a private browser window when already signed into a primary tailnet"
+grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
+  fail "direct bridge add enables the real bridge service"
+pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
+
+prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+next_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+[[ -n $next_added_by && $next_added_by != "$prev_added_by" ]] ||
+  fail "direct bridge add updates ADDED_BY when replacing an existing bridge" "$prev_added_by -> $next_added_by"
+pass "direct bridge add updates ADDED_BY when replacing an existing bridge"
+
+same_status=0
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="dhh.github" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null 2>&1 || same_status=$?
+(( same_status == 1 )) || fail "direct bridge add refuses bridging the tailnet already active" "exit=$same_status"
+[[ -f $direct_home/bridge-logged-out ]] || fail "direct bridge add logs out the staging bridge when signing into the active tailnet"
+[[ ! -d $direct_home/state/omarchy/tailscale-bridges/dhh.github ]] || fail "direct bridge add leaves no bridge directory for the active tailnet"
+pass "direct bridge add rejects bridging the currently active tailnet"

@@ -69,7 +69,7 @@ Panel {
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool showConnections: tailscale.installed
-  readonly property bool showAccounts: tailscale.accounts.length > 0
+  readonly property bool showAccounts: tailscale.connections.length > 0
   readonly property bool showPeers: tailscale.machinesShown && !mullvadPickerOpen && filteredPeers.length > 0
   readonly property var recentMullvadRegions: settings.recentMullvadRegions instanceof Array ? settings.recentMullvadRegions : (settings.recentMullvadCountries instanceof Array ? settings.recentMullvadCountries : [])
   readonly property var recentMullvadExitNodes: recentMullvadNodes()
@@ -307,8 +307,8 @@ Panel {
   }
 
   function selectedAccount() {
-    if (tailscale.accounts.length === 0) return null
-    return tailscale.accounts[Math.max(0, Math.min(accountIndex, tailscale.accounts.length - 1))]
+    if (tailscale.connections.length === 0) return null
+    return tailscale.connections[Math.max(0, Math.min(accountIndex, tailscale.connections.length - 1))]
   }
 
   function navSections() {
@@ -331,11 +331,15 @@ Panel {
   }
 
   // A line's stops, left to right. A connection is the row itself (switch to
-  // it), then its buttons; a machine is just its buttons.
+  // it), then its buttons; a bridge-only row has only its stop-bridging button;
+  // a machine is just its buttons.
   function lineStops(section, index) {
+    if (section === "addAccount") return ["addBridge", "addAccount"]
     if (section === "accounts") {
+      var account = tailscale.connections[index]
+      if (account && account.bridgeOnly === true) return ["bridge"]
       var stops = ["row"]
-      if (bridgeButtonShown(tailscale.accounts[index])) stops.push("bridge")
+      if (bridgeButtonShown(account)) stops.push("bridge")
       stops.push("rename")
       return stops
     }
@@ -346,6 +350,7 @@ Panel {
   // Arriving on a line lands on what Enter did before there were stops:
   // switching to a connection, the copy menu for a machine.
   function landingStop(section) {
+    if (section === "addAccount") return "addAccount"
     return section === "peers" ? "copy" : "row"
   }
 
@@ -365,7 +370,7 @@ Panel {
   function ensureCursor() {
     if (headerIndex < 0) headerIndex = 0
     if (headerIndex > 0) headerIndex = 0
-    if (accountIndex >= tailscale.accounts.length) accountIndex = Math.max(0, tailscale.accounts.length - 1)
+    if (accountIndex >= tailscale.connections.length) accountIndex = Math.max(0, tailscale.connections.length - 1)
     if (peerIndex >= filteredPeers.length) peerIndex = Math.max(0, filteredPeers.length - 1)
     if (exitNodeIndex >= exitNodes.length) exitNodeIndex = Math.max(0, exitNodes.length - 1)
     if (mullvadRegionIndex >= filteredMullvadRegions.length) mullvadRegionIndex = Math.max(0, filteredMullvadRegions.length - 1)
@@ -390,12 +395,12 @@ Panel {
         else if (focusSection === "peers" && peerIndex > 0) peerIndex--
         else if (si > 0) {
           focusSection = sections[si - 1]
-          if (focusSection === "accounts") accountIndex = Math.max(0, tailscale.accounts.length - 1)
+          if (focusSection === "accounts") accountIndex = Math.max(0, tailscale.connections.length - 1)
           else if (focusSection === "exitNodes") exitNodeIndex = Math.max(0, exitNodes.length - 1)
           else if (focusSection === "peers") peerIndex = Math.max(0, filteredPeers.length - 1)
         }
       } else {
-        if (focusSection === "accounts" && accountIndex < tailscale.accounts.length - 1) accountIndex++
+        if (focusSection === "accounts" && accountIndex < tailscale.connections.length - 1) accountIndex++
         else if (focusSection === "exitNodes" && exitNodeIndex < exitNodes.length - 1) exitNodeIndex++
         else if (focusSection === "peers" && peerIndex < filteredPeers.length - 1) peerIndex++
         else if (si !== -1 && si < sections.length - 1) {
@@ -416,14 +421,15 @@ Panel {
     if (focusSection === "header") {
       tailscale.toggleTailscale()
     } else if (focusSection === "addAccount") {
-      tailscale.addAccount()
+      if (keyStop === "addBridge") tailscale.addBridge()
+      else tailscale.addAccount()
     } else if (focusSection === "auth") {
       tailscale.authorizeTailscaleOperator()
     } else if (focusSection === "accounts") {
       var account = selectedAccount()
       if (keyStop === "bridge") tailscale.toggleBridge(account)
       else if (keyStop === "rename") beginAccountRenameAt(accountIndex)
-      else if (account) tailscale.switchAccount(account.id)
+      else if (account && !account.bridgeOnly) tailscale.switchAccount(account.id)
     } else if (focusSection === "search") {
       toggleSearch()
     } else if (focusSection === "peers") {
@@ -515,9 +521,10 @@ Panel {
     if (row) row.beginRename()
   }
 
-  function setAddAccountCursor() {
+  function setAddAccountCursor(stop) {
     cursorActive = true
     focusSection = "addAccount"
+    keyStopName = stop || "addAccount"
   }
 
   function setAuthCursor() {
@@ -577,6 +584,7 @@ Panel {
     target: tailscale
     property string lastAccountId: ""
     function onPeersChanged() { root.ensureCursor() }
+    function onBridgesChanged() { root.ensureCursor() }
     function onAccountsChanged() {
       root.ensureCursor()
       // A refresh that removed the connection being renamed closes the
@@ -681,7 +689,10 @@ Panel {
         else if (t === "s" || t === "S") root.sendPeerFile(root.selectedPeer())
         else if (t === "/" && tailscale.machines.length > 0) root.openSearch()
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
-        else if ((t === "b" || t === "B") && root.focusSection === "accounts" && root.bridgeButtonShown(root.selectedAccount())) tailscale.toggleBridge(root.selectedAccount())
+        else if (t === "b" || t === "B") {
+          if (root.focusSection === "accounts" && root.bridgeButtonShown(root.selectedAccount())) tailscale.toggleBridge(root.selectedAccount())
+          else tailscale.addBridge()
+        }
       }
 
       ColumnLayout {
@@ -797,26 +808,43 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
             }
 
-            PanelActionButton {
-              id: addAccountButton
+            Row {
               anchors.right: parent.right
               anchors.rightMargin: Style.space(6)
               anchors.verticalCenter: parent.verticalCenter
-              iconText: "󰐕"
-              tooltipText: Commons.I18n.t("tailscale.addAccount")
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              outlined: true
-              hasCursor: root.cursorActive && root.focusSection === "addAccount"
-              enabled: !tailscale.accountActionBusy
-              onHovered: function(on) { if (on) root.setAddAccountCursor() }
-              onClicked: tailscale.addAccount()
+              spacing: Style.space(6)
+
+              PanelActionButton {
+                id: addBridgeButton
+                iconText: "󰌘"
+                tooltipText: Commons.I18n.t("tailscale.addBridge")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                outlined: true
+                hasCursor: root.hasStop("addAccount", 0, "addBridge")
+                enabled: !tailscale.addingBridge && tailscale.bridgePendingTailnet === ""
+                onHovered: function(on) { if (on) root.setAddAccountCursor("addBridge") }
+                onClicked: tailscale.addBridge()
+              }
+
+              PanelActionButton {
+                id: addAccountButton
+                iconText: "󰐕"
+                tooltipText: Commons.I18n.t("tailscale.addAccount")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                outlined: true
+                hasCursor: root.hasStop("addAccount", 0, "addAccount")
+                enabled: !tailscale.accountActionBusy
+                onHovered: function(on) { if (on) root.setAddAccountCursor("addAccount") }
+                onClicked: tailscale.addAccount()
+              }
             }
           }
 
           Flickable {
             id: accountFlick
-            visible: tailscale.accountsAccessDenied || tailscale.accounts.length > 0
+            visible: tailscale.accountsAccessDenied || tailscale.connections.length > 0
             width: parent.width
             height: Math.min(contentHeight, Style.space(160))
             contentWidth: width
@@ -839,7 +867,7 @@ Panel {
 
               Repeater {
                 id: accountRepeater
-                model: tailscale.accounts
+                model: tailscale.connections
                 AccountRow {
                   required property var modelData
                   required property int index
@@ -1305,9 +1333,10 @@ Panel {
     property var account: null
     property int rowIndex: 0
     readonly property bool selectedAccount: account && account.selected === true
-    readonly property bool switchingAccount: account && tailscale.switchingAccountId === String(account.id || "")
-    readonly property bool renaming: account && root.editingAccountId === String(account.id || "")
-    readonly property bool renameInFlight: account && tailscale.renamingAccountId === String(account.id || "")
+    readonly property bool bridgeOnly: account && account.bridgeOnly === true
+    readonly property bool switchingAccount: account && !bridgeOnly && tailscale.switchingAccountId === String(account.id || "")
+    readonly property bool renaming: account && !bridgeOnly && root.editingAccountId === String(account.id || "")
+    readonly property bool renameInFlight: account && !bridgeOnly && tailscale.renamingAccountId === String(account.id || "")
     readonly property string accountText: account ? tailscale.accountLabel(account) : Commons.I18n.t("tailscale.account")
     readonly property var bridge: tailscale.bridgeFor(account)
     readonly property bool bridgePending: account && tailscale.bridgePendingTailnet === String(account.tailnet || "")
@@ -1332,7 +1361,7 @@ Panel {
     // Enter renames, Escape or clicking away leaves the name as it was —
     // the same contract as the agent panel's account rename.
     function beginRename() {
-      if (!account || switchingAccount || renameInFlight) return
+      if (!account || bridgeOnly || switchingAccount || renameInFlight) return
       root.editingAccountId = String(account.id || "")
       // Seed the draft with the current label: if the field already shows
       // that text, no textChanged fires and a rebuilt row would otherwise
@@ -1371,9 +1400,9 @@ Panel {
       id: accountMouse
       anchors.fill: parent
       hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onEntered: root.setAccountCursor(accountRow.rowIndex)
-      onClicked: if (accountRow.account && !accountRow.renaming && tailscale.switchingAccountId === "" && tailscale.renamingAccountId === "") tailscale.switchAccount(accountRow.account.id)
+      cursorShape: accountRow.bridgeOnly ? Qt.ArrowCursor : Qt.PointingHandCursor
+      onEntered: root.setAccountCursor(accountRow.rowIndex, accountRow.bridgeOnly ? "bridge" : "row")
+      onClicked: if (accountRow.account && !accountRow.bridgeOnly && !accountRow.renaming && tailscale.switchingAccountId === "" && tailscale.renamingAccountId === "") tailscale.switchAccount(accountRow.account.id)
     }
 
     RowLayout {
@@ -1475,7 +1504,7 @@ Panel {
 
       PanelActionButton {
         id: renameButton
-        visible: !accountRow.renaming
+        visible: !accountRow.renaming && !accountRow.bridgeOnly
         // Space is reserved even when hidden — revealing the pen on hover
         // must not squeeze the connection name sideways, and hiding it while
         // switching must not shrink the row and shift the panel.
