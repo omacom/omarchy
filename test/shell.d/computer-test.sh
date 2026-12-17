@@ -1399,6 +1399,22 @@ PY
 
 pass "omarchy agent computer parses, maps and speaks the pointer protocol"
 
+mkdir -p "$TMP_ROOT/data/applications"
+cat >"$TMP_ROOT/data/applications/Encoded.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Encoded
+Exec=omarchy-launch-webapp "https://example.com/s?q=a%%20b%%2520"
+DESKTOP
+XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
+from unittest.mock import patch
+from omarchy_computer import workspace
+
+with patch("omarchy_computer.browserd.binary", return_value="chromium"):
+  assert workspace.desktop_command("Encoded.desktop", True) == ["chromium", "--app=https://example.com/s?q=a%20b%2520"]
+PY
+pass "private web-app launch preserves URL escapes from its desktop entry"
+
 # The agent's desktop relays its notifications to the person's server: labelled as the agent's, without buttons,
 # and replacing or closing only its own, never the person's.
 if ! command -v dbus-run-session >/dev/null; then

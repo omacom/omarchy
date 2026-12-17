@@ -73,7 +73,8 @@ def desktop_command(desktop_id: str, own_profile: bool) -> list:
     if program == "omarchy-launch-browser":
       return [binary()]
     if len(argv) >= 2 and argv[1].startswith(("https://", "http://")):
-      return [binary(), f"--app={argv[1]}"]
+      url = argv[1].replace("%%", "%")
+      return [binary(), f"--app={url}"]
     raise ComputerError("This web app has no HTTP or HTTPS address")
   if program in CHROMIUM:
     return [argv[0]]
