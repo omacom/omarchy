@@ -2653,7 +2653,8 @@ class RoutedVoiceBrain:
     if is_current is not None and not is_current():
       return ("local", "", None)
 
-    agent_history = [] if self.private_history and self.agent_brain is not self.vision_brain else history
+    private_history = self.private_history or (self.vision_brain is not None and self.vision_brain._screen_in_history)
+    agent_history = [] if private_history and self.agent_brain is not self.vision_brain else history
 
     def _local_escalation(allow_agent: bool = True) -> tuple[str, str, Callable[[Callable[[], bool]], Iterator[str]]]:
       if self.vision_brain is not None:

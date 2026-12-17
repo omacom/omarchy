@@ -1480,14 +1480,22 @@ Type=Application
 Name=Encoded
 Exec=omarchy-launch-webapp "https://example.com/s?q=a%%20b%%2520"
 DESKTOP
+cat >"$TMP_ROOT/data/applications/Editor.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Editor
+Exec=nvim %F
+Terminal=true
+DESKTOP
 XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
 from unittest.mock import patch
 from omarchy_computer import workspace
 
 with patch("omarchy_computer.browserd.binary", return_value="chromium"):
   assert workspace.desktop_command("Encoded.desktop", True) == ["chromium", "--app=https://example.com/s?q=a%20b%2520"]
+assert workspace.desktop_command("Editor.desktop", True) == ["omarchy-launch-tui", "--app-id=Editor", "nvim"]
 PY
-pass "private web-app launch preserves URL escapes from its desktop entry"
+pass "private desktop launches preserve web-app URL escapes and wrap terminal applications"
 
 # The agent's desktop relays its notifications to the person's server: labelled as the agent's, without buttons,
 # and replacing or closing only its own, never the person's.

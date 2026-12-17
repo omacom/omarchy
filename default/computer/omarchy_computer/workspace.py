@@ -81,7 +81,10 @@ def desktop_command(desktop_id: str, own_profile: bool) -> list:
   if ("WebBrowser" in (app.get_categories() or "").split(";")
       or "x-scheme-handler/https" in (app.get_supported_types() or ())):
     raise ComputerError("This browser cannot open in a separate agent profile. Ask to use the person's screen")
-  return [arg for arg in argv if arg not in ("%f", "%F", "%u", "%U", "%i", "%c", "%k")]
+  argv = [arg for arg in argv if arg not in ("%f", "%F", "%u", "%U", "%i", "%c", "%k")]
+  if app.get_boolean("Terminal"):
+    return ["omarchy-launch-tui", f"--app-id={desktop_id.removesuffix('.desktop')}", *argv]
+  return argv
 
 
 def exec_lua(argv: list, hidden: bool) -> str:
