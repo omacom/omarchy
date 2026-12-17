@@ -1,0 +1,63 @@
+#!/bin/bash
+
+# omarchy:summary=Unmount media on one USB disk and power it off
+# omarchy:args=<disk>
+# omarchy:examples=omarchy drive eject /dev/sdb
+
+set -euo pipefail
+
+fail() {
+  echo "omarchy-drive-eject: $*" >&2
+  exit 1
+}
+
+[[ $# == 1 && $1 =~ ^/dev/sd[a-z]+$ ]] || fail "specify a whole USB disk, e.g. /dev/sdb"
+disk=$1
+
+# Inspect the whole tree before unmounting anything. Leave mapped devices
+# to omarchy drive unmount, which knows how to lock encrypted volumes.
+inspect_disk() {
+  lsblk -J -o NAME,PATH,TYPE,TRAN,VENDOR,MODEL,MOUNTPOINTS,DISK-SEQ "$disk" |
+    jq -ce --arg disk "$disk" --arg media "/run/media/$(id -un)/" '
+      .blockdevices | select(length == 1) | .[0]
+      | select(.path == $disk and .type == "disk" and .tran == "usb")
+      | select((.["disk-seq"] | type) == "number")
+      | [recurse(.children[]?)] as $nodes
+      | select(all($nodes[1:][]; .type == "part"))
+      | select(all($nodes[]; (.mountpoints | type) == "array"))
+      | [$nodes[] | . as $node | [.mountpoints[] | select(. != null)] as $mounts
+          | select($mounts | length > 0)
+          | if ($mounts | length) == 1 and ($mounts[0] | startswith($media))
+            then $node.path else error("mount outside user media or multiple mounts") end] as $mounted
+      | {seq: .["disk-seq"], mounted: $mounted,
+         reader: (.vendor // "" | test("^ *apple"; "i"))
+                 and (.model // "" | test("^ *sd card reader *$"; "i"))}
+    '
+}
+
+initial=$(inspect_disk) || fail "expected a USB disk with only user media mounts"
+seq=$(jq -r .seq <<<"$initial")
+[[ $(jq '.mounted | length' <<<"$initial") != "0" ]] || fail "no mounted media on $disk"
+
+# A disk name can be reused after unplugging. Check the kernel sequence
+# number before each operation and refuse to power off a remounted disk.
+check_disk() {
+  current=$(inspect_disk) || fail "cannot verify $disk"
+  [[ $(jq -r .seq <<<"$current") == "$seq" ]] || fail "$disk changed"
+}
+
+while read -r volume; do
+  check_disk
+  jq -e --arg volume "$volume" '.mounted | index($volume) != null' <<<"$current" >/dev/null || fail "$volume changed"
+  udisksctl unmount -b "$volume" --no-user-interaction
+done < <(jq -r '.mounted[]' <<<"$initial")
+
+check_disk
+jq -e '.mounted == []' <<<"$current" >/dev/null || fail "$disk still has mounted volumes"
+
+# Powering off an internal USB reader disconnects the slot until reboot.
+if jq -e .reader <<<"$initial" >/dev/null; then
+  echo "Card unmounted. The built-in reader remains connected."
+else
+  udisksctl power-off -b "$disk" --no-user-interaction
+fi

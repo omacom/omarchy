@@ -177,6 +177,9 @@ if ((json)); then
     luks_children="[{\"name\":\"dm-1\",\"path\":\"/dev/dm-1\",\"type\":\"crypt\",\"size\":\"1.8T\",\"fstype\":\"ext4\",\"label\":\"Secret Backup\",\"mountpoints\":$luks_mps,\"model\":null,\"rm\":false,\"hotplug\":false,\"tran\":null}]"
   fi
   usb_disk="{\"name\":\"sda\",\"path\":\"/dev/sda\",\"type\":\"disk\",\"size\":\"128G\",\"fstype\":null,\"label\":null,\"mountpoints\":[],\"model\":\"SanDisk Ultra\",\"rm\":true,\"hotplug\":true,\"tran\":\"usb\",\"children\":[{\"name\":\"sda1\",\"path\":\"/dev/sda1\",\"type\":\"part\",\"size\":\"128G\",\"fstype\":\"exfat\",\"label\":\"My USB\",\"mountpoints\":$usb_mps,\"model\":null,\"rm\":true,\"hotplug\":true,\"tran\":\"usb\"}]}"
+  if [[ $cols == *DISK-SEQ* ]]; then
+    usb_disk=$(jq --argjson extra "${TEST_DISK:-null}" '. + {"disk-seq":42} + $extra' <<<"$usb_disk")
+  fi
   luks_part="{\"name\":\"sdb1\",\"path\":\"/dev/sdb1\",\"type\":\"part\",\"size\":\"1.8T\",\"fstype\":\"crypto_LUKS\",\"label\":\"Backup\",\"mountpoints\":[],\"model\":null,\"rm\":false,\"hotplug\":true,\"tran\":\"usb\",\"children\":$luks_children}"
   luks_disk="{\"name\":\"sdb\",\"path\":\"/dev/sdb\",\"type\":\"disk\",\"size\":\"1.8T\",\"fstype\":null,\"label\":null,\"mountpoints\":[],\"model\":\"WD My Passport\",\"rm\":false,\"hotplug\":true,\"tran\":\"usb\",\"children\":[$luks_part]}"
 
@@ -285,7 +288,11 @@ case $action in
       echo "Mounted /dev/dm-1 at /run/media/user/Secret Backup"
     fi
     ;;
+  power-off)
+    [[ -z ${TEST_POWER_FAIL:-} ]] || exit 1
+    ;;
   unmount)
+    [[ -z ${TEST_BUSY:-} ]] || exit 1
     if [[ $dev == "/dev/sda1" ]]; then
       rm -f "$TEST_STATE/usb_mounted"
       echo "Unmounted /dev/sda1."
@@ -424,3 +431,27 @@ run_mount_cli "$unmount_cmd" /dev/sdb1 >/dev/null
 ! grep -q '^udisksctl unmount' "$test_tmp/mount-calls.log" || fail "unmounted LUKS skips udisksctl unmount" "$(cat "$test_tmp/mount-calls.log")"
 grep -qx "udisksctl lock -b /dev/sdb1" "$test_tmp/mount-calls.log" || fail "unmounted LUKS still locks backing partition" "$(cat "$test_tmp/mount-calls.log")"
 pass "unmount locks an unlocked-but-unmounted LUKS partition without failing on unmount"
+
+eject_cmd="$ROOT/bin/omarchy-drive-eject"
+reset_mount_state
+echo "/run/media/$(id -un)/My USB" >"$mount_state/usb_mounted"
+for extra in '{"tran":"sata"}' '{"mountpoints":["[SWAP]"]}' '{"mountpoints":["/"]}'; do
+  if TEST_DISK="$extra" run_mount_cli "$eject_cmd" /dev/sda >/dev/null 2>&1; then
+    fail "eject must refuse internal disks and system mounts"
+  fi
+done
+[[ ! -s $test_tmp/mount-calls.log ]] || fail "refused disks never reach udisksctl"
+if TEST_BUSY=1 run_mount_cli "$eject_cmd" /dev/sda >/dev/null 2>&1; then
+  fail "eject must report an unmount failure"
+fi
+TEST_DISK='{"vendor":"Apple   ","model":"SD Card Reader  "}' run_mount_cli "$eject_cmd" /dev/sda
+! grep -q 'power-off' "$test_tmp/mount-calls.log" || fail "busy disks and built-in card readers stay connected"
+[[ ! -e $mount_state/usb_mounted ]] || fail "the card was not unmounted"
+echo "/run/media/$(id -un)/My USB" >"$mount_state/usb_mounted"
+run_mount_cli "$eject_cmd" /dev/sda
+grep -qx 'udisksctl power-off -b /dev/sda --no-user-interaction' "$test_tmp/mount-calls.log" || fail "eject powers off the USB disk"
+echo "/run/media/$(id -un)/My USB" >"$mount_state/usb_mounted"
+if TEST_POWER_FAIL=1 run_mount_cli "$eject_cmd" /dev/sda >/dev/null 2>&1; then
+  fail "eject must report a power-off failure"
+fi
+pass "eject unmounts USB media and keeps built-in readers connected"
