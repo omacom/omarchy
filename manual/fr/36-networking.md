@@ -1,43 +1,43 @@
 # Réseau
 
-Pour vous connecter en Wi-Fi, cliquez sur l'icône réseau dans la [barre supérieure](09-the-top-bar.md) ou appuyez sur `Super + Ctrl + N`. Ce panneau recherche les réseaux Wi-Fi, affiche la puissance du signal et vous connecte. Ethernet n'a besoin de rien du tout : branchez-le et ça marche.
+Pour vous connecter au Wi-Fi, cliquez sur l'icône réseau dans la [barre supérieure](09-the-top-bar.md) ou appuyez sur `Super + Ctrl + N`. Ce panneau recherche les réseaux Wi-Fi, affiche la puissance du signal et vous connecte. Ethernet n'a besoin de rien du tout : branchez-le et ça fonctionne.
 
 Si vous préférez rester dans le terminal, `nmtui` vous donne les mêmes contrôles, et il existe aussi un groupe de commandes `omarchy network`, présenté [ci-dessous](#networking-from-the-terminal). Derrière tout ça se trouve NetworkManager, le service réseau standard de Linux.
 
-## Se connecter aux Wi-Fi d'hôtel et d'aéroport
+## Se connecter au Wi-Fi des hôtels et des aéroports
 
-Les hôtels, les aéroports et les cafés vous laissent souvent rejoindre leur Wi-Fi, mais bloquent internet jusqu'à ce que vous vous soyez connecté ou que vous ayez accepté leurs conditions sur une page web. Omarchy remarque quand un réseau fait ça.
+Les hôtels, les aéroports et les cafés vous laissent souvent rejoindre leur Wi-Fi mais bloquent internet jusqu'à ce que vous vous soyez connecté ou que vous ayez accepté leurs conditions sur une page web. Omarchy remarque quand un réseau fait ça.
 
 1. Connectez-vous au réseau comme d'habitude depuis le panneau réseau (`Super + Ctrl + N`).
 2. Le réseau est marqué _Connexion requise_, et le panneau affiche un bouton _Se connecter au réseau_. Cliquez dessus.
 3. La page de connexion du réseau s'ouvre dans une petite fenêtre flottante. Connectez-vous ou acceptez les conditions.
 4. La fenêtre se ferme toute seule une fois que vous êtes en ligne.
 
-Si vous utilisez un nœud de sortie [Tailscale](#tailscale), Omarchy le met en pause pendant que vous vous connectez, puisque la page de connexion ne peut pas être atteinte à travers le tunnel, et réactive le même nœud de sortie une fois que vous êtes en ligne. Une notification vous prévient quand il fait les deux.
+Si vous utilisez un nœud de sortie [Tailscale](#tailscale), Omarchy le met en pause pendant que vous vous connectez, parce que la page de connexion est inaccessible via le tunnel, et il réactive le même nœud de sortie une fois que vous êtes en ligne. Une notification vous prévient dans les deux cas.
 
 Si le panneau indique plutôt _Accès internet limité_, le réseau n'a aucune page de connexion à proposer. Il est connecté, mais l'internet derrière ne répond pas.
 
 ## Partager votre Wi-Fi
 
-Plutôt que de lire un long mot de passe à voix haute, lancez _Configuration > Réseau > Code QR_ dans le menu Omarchy (`Super + Space`) pendant que vous êtes en Wi-Fi. Cela affiche un code QR à l'écran que n'importe quel appareil photo de téléphone peut scanner pour se connecter. C'est l'une de ces choses que vous utiliserez plus que vous ne l'imaginez une fois que vous saurez qu'elle est là.
+Plutôt que de lire un long mot de passe à voix haute, lancez _Configuration > Réseau > Code QR_ dans le menu Omarchy (`Super + Space`) pendant que vous êtes en Wi-Fi. Ça affiche un QR code à l'écran que n'importe quel appareil photo de téléphone peut scanner pour rejoindre le réseau. C'est l'un de ces trucs que vous utiliserez plus que vous ne l'imaginez une fois que vous saurez qu'il est là.
 
 Si vous avez vraiment besoin du mot de passe lui-même, `omarchy network password <interface>` l'affiche.
 
-## Wi-Fi professionnel et universitaire
+## Wi-Fi du travail et de l'université
 
-Pour eduroam ou un Wi-Fi professionnel, suivez les instructions de configuration Linux de votre établissement. Utilisez le profil de connexion qu'il fournit, ou configurez la méthode d'authentification, le certificat de confiance et le nom de serveur qu'il spécifie dans NetworkManager.
+Pour eduroam ou le Wi-Fi du travail, suivez les instructions d'installation Linux de votre institution. Utilisez le profil de connexion qu'elle fournit, ou configurez la méthode d'authentification, le certificat de confiance et le nom de serveur qu'elle indique dans NetworkManager.
 
-Le panneau réseau d'Omarchy et sa commande Wi-Fi peuvent créer un profil PEAP/MSCHAPv2 à partir d'un nom d'utilisateur et d'une phrase secrète. Les deux laissent les paramètres du certificat du serveur vides, donc votre ordinateur ne peut pas vérifier que le réseau appartient à votre établissement.
+Le panneau réseau d'Omarchy et sa commande Wi-Fi peuvent créer un profil PEAP/MSCHAPv2 à partir d'un nom d'utilisateur et d'une phrase secrète. Tous deux laissent les paramètres du certificat du serveur vides, donc votre ordinateur ne peut pas vérifier que le réseau appartient bien à votre institution.
 
 ## Réseaux masqués
 
-Un réseau qui ne diffuse pas son nom ne figurera pas dans la liste, donc vous le rejoignez par son nom depuis le terminal :
+Un réseau qui ne diffuse pas son nom n'apparaîtra pas dans la liste, vous le rejoignez donc par son nom depuis le terminal :
 
 ```
 nmcli --ask device wifi connect "Basement" hidden yes
 ```
 
-Si vous y êtes invité, saisissez le mot de passe Wi-Fi. NetworkManager enregistre la connexion pour la prochaine fois.
+Si on vous le demande, saisissez le mot de passe Wi-Fi. NetworkManager enregistre la connexion pour la prochaine fois.
 
 ## Une IP statique sur Ethernet
 
@@ -47,7 +47,7 @@ Ethernet obtient son adresse automatiquement. Si vous en avez besoin d'une fixe,
 omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.1.1
 ```
 
-`omarchy network ethernet dhcp` rétablit l'adressage automatique, et `omarchy network ethernet status` affiche la vitesse de liaison et l'adresse actuelle. Si vous définissez le DNS avec `--dns`, le profil filaire conserve ce paramètre. Pour rétablir le DNS automatique sur tout le système, choisissez _Configuration > Réseau > DNS > DHCP_.
+`omarchy network ethernet dhcp` rétablit l'adressage automatique, et `omarchy network ethernet status` affiche la vitesse de liaison et l'adresse actuelle. Si vous définissez le DNS avec `--dns`, le profil filaire conserve ce réglage. Pour rétablir le DNS automatique sur tout le système, choisissez _Configuration > Réseau > DNS > DHCP_.
 
 ## Le réseau depuis le terminal
 
@@ -68,39 +68,39 @@ Ajoutez `--json` à la plupart d'entre elles pour obtenir une sortie qu'un scrip
 
 ## DNS
 
-Omarchy utilise le DNS que votre réseau lui transmet via DHCP. Vous pouvez le remplacer pour l'ensemble de la machine sous _Configuration > Réseau > DNS_, où Cloudflare et Google sont à un clic. Choisissez _Personnalisé_ pour saisir vos propres serveurs.
+Omarchy utilise le DNS que votre réseau lui transmet via DHCP. Vous pouvez le remplacer pour toute la machine sous _Configuration > Réseau > DNS_, où Cloudflare et Google sont à un clic. Choisissez _Personnalisé_ pour saisir vos propres serveurs.
 
 Depuis le terminal, `omarchy dns` affiche le fournisseur actuel et `omarchy dns Cloudflare` en définit un.
 
-## Épingler la bande Wi-Fi
+## Fixer la bande Wi-Fi
 
-Si votre routeur met 2.4GHz, 5GHz et 6GHz sous le même nom de réseau, votre ordinateur portable s'accrochera parfois à la plus lente. `omarchy network band` affiche la bande sur laquelle vous êtes, et `omarchy network band 5` l'épingle. Utilisez `auto` pour le laisser choisir à nouveau.
+Si votre routeur met le 2.4GHz, le 5GHz et le 6GHz sous le même nom de réseau, votre portable s'accrochera parfois au plus lent. `omarchy network band` affiche la bande sur laquelle vous êtes, et `omarchy network band 5` la fixe. Utilisez `auto` pour le laisser choisir à nouveau.
 
-Cela épingle la bande plutôt qu'un point d'accès spécifique, donc vous continuez à passer d'un AP à l'autre normalement.
+Cela fixe la bande plutôt qu'un point d'accès précis, vous continuez donc à passer d'un AP à l'autre normalement.
 
 ## À quelle vitesse ça va ?
 
-_Déclencheur > Test de vitesse > Test de vitesse réseau_ mesure votre vitesse réelle en montant et en descendant avec une paire de cadrans. Depuis le terminal, c'est `omarchy network speedtest down` ou `up`. Il mesure par rapport au propre service d'Omarchy et ne compte que ses propres transferts de test, donc d'autres téléchargements en cours en même temps peuvent ralentir le résultat, mais ne s'y ajoutent pas. (Il y a un test de vitesse de disque juste à côté dans ce menu, si vous évaluez l'autre goulot d'étranglement.)
+_Déclencheur > Test de vitesse > Test de vitesse réseau_ mesure votre vitesse réelle en envoi et en réception avec une paire de cadrans. Depuis le terminal, c'est `omarchy network speedtest down` ou `up`. Il mesure par rapport au propre service d'Omarchy et ne compte que ses propres transferts de test, donc d'autres téléchargements en cours en même temps peuvent ralentir le résultat mais ne s'y ajoutent pas. (Il y a un test de vitesse de disque juste à côté dans ce menu, si vous voulez mesurer l'autre goulot d'étranglement.)
 
 ## Renommer votre ordinateur
 
 Le nom de votre ordinateur est ce que les autres machines voient sur le réseau et dans Tailscale. Vous l'avez choisi pendant l'installation, et vous le changez avec _Configuration > Réseau > Nom d'hôte_ dans le menu Omarchy, ou `omarchy setup hostname workshop` dans un terminal.
 
-Un nom peut utiliser des lettres, des chiffres et des traits d'union, jusqu'à 63 caractères, et ne peut pas commencer ni se terminer par un trait d'union.
+Un nom peut utiliser des lettres, des chiffres et des tirets, jusqu'à 63 caractères, et ne peut pas commencer ni se terminer par un tiret.
 
 ## Le pare-feu
 
-Le pare-feu est activé par défaut et bloque tout le trafic entrant, avec une exception : le port 53317, afin que le partage de fichiers LocalSend (voir [interfaces graphiques](20-guis.md)) fonctionne dès le départ.
+Le pare-feu est actif par défaut et bloque tout le trafic entrant, avec une exception : le port 53317, pour que le partage de fichiers LocalSend (voir [interfaces graphiques](20-guis.md)) fonctionne immédiatement.
 
-SSH, pour se connecter à distance à cette machine, est désactivé jusqu'à ce que vous l'activiez avec _Configuration > Sécurité > SSH > Autoriser les connexions SSH_, ce qui démarre le service, ouvre le port 22 avec une limitation de débit contre la force brute et autorise une clé. Docker est lui aussi verrouillé, afin que les conteneurs ne puissent pas s'exposer accidentellement au monde entier. Voir [sécurité](49-security.md#the-firewall) pour toute l'histoire.
+SSH, pour se connecter à distance à cette machine, est désactivé jusqu'à ce que vous l'activiez avec _Configuration > Sécurité > SSH > Autoriser les connexions SSH_, ce qui démarre le service, ouvre le port 22 avec une limitation de débit contre la force brute, et autorise une clé. Docker est verrouillé aussi, pour que les conteneurs ne puissent pas s'exposer accidentellement au monde entier. Voir [sécurité](49-security.md#the-firewall) pour toute l'histoire.
 
 ## Tailscale
 
-[Tailscale](https://tailscale.com/) est un VPN maillé qui rend l'accès à tous vos ordinateurs et serveurs sur internet simple et sécurisé. Installez-le avec _Installation > Service > Tailscale_.
+[Tailscale](https://tailscale.com/) est un VPN maillé qui rend l'accès à tous vos ordinateurs et serveurs via internet simple et sûr. Installez-le avec _Installation > Service > Tailscale_.
 
-Cela vous donne un panneau Tailscale dans la barre supérieure, qui connecte et déconnecte votre tailnet (le nom que Tailscale donne à votre réseau privé de machines), change de compte et choisit un nœud de sortie. Vos propres machines et les régions Mullvad apparaissent toutes les deux dans cette liste.
+Cela vous donne un panneau Tailscale dans la barre supérieure, qui connecte et déconnecte votre tailnet (le nom que Tailscale donne à votre réseau privé de machines), change de compte et choisit un nœud de sortie. Vos propres machines et les régions Mullvad apparaissent toutes deux dans cette liste.
 
-Le panneau permet aussi de parcourir vos machines, et c'est là que se trouve Taildrop, l'envoi de fichiers de Tailscale :
+Le panneau parcourt aussi vos machines, et c'est là que vit Taildrop, l'envoi de fichiers de Tailscale :
 
 | Touche | Sur la machine sélectionnée |
 | --- | --- |
@@ -109,15 +109,25 @@ Le panneau permet aussi de parcourir vos machines, et c'est là que se trouve Ta
 | `n` | Copier son nom |
 | `d` | Copier son nom DNS complet |
 
-L'équivalent depuis le terminal est `omarchy tailscale send <machine> [file...]`. Les fichiers qui vous sont envoyés arrivent automatiquement dans `~/Downloads`, et la notification annonçant une arrivée attend que vous cliquiez dessus pour l'ouvrir ou que vous l'ignoriez, donc un fichier qui arrive pendant votre absence est toujours là quand vous revenez.
+L'équivalent dans le terminal est `omarchy tailscale send <machine> [file...]`. Les fichiers qu'on vous envoie arrivent automatiquement dans `~/Downloads`, et la notification qui annonce une arrivée attend que vous cliquiez dessus pour l'ouvrir ou que vous la fermiez, donc un fichier qui arrive pendant votre absence est toujours là à votre retour.
 
-L'installer ajoute aussi une application web pour la console d'administration Tailscale.
+Son installation ajoute aussi une application web pour la console d'administration Tailscale.
+
+### Rejoindre un autre tailnet
+
+Tailscale est sur un seul tailnet à la fois, donc rejoindre des machines de travail depuis votre tailnet personnel implique d'aller et venir. Un pont vous épargne ça. Choisissez l'autre connexion dans le panneau Tailscale et appuyez sur `b` (ou son bouton de pont), connectez-vous-y dans le navigateur, et ses machines répondent via ssh à `<machine>.<tailnet>.local` pendant que Tailscale reste où il est :
+
+```
+ssh server.example.com.local
+```
+
+Cela couvre tout ce qui passe par ssh, comme git, rsync, scp et les terminaux distants. Ses sites web s'ouvrent dans Chromium, Chrome et Brave sous leurs propres noms, comme `https://server.example.com` ou le nom `ts.net` de la machine, une fois que le navigateur a redémarré après la création du pont, ce qu'Omarchy propose de faire pour vous. Pendant que le pont est arrêté, ces sites se connectent directement, ils s'ouvrent donc toujours quand Tailscale lui-même est sur ce tailnet. Le pont apparaît dans l'autre tailnet comme une machine à part entière, nommée d'après celle-ci avec `-bridge` à la fin, et il redémarre à chaque connexion jusqu'à ce que vous appuyiez à nouveau sur `b`. Cela le déconnecte, ce qui le laisse dans la liste des machines de l'autre tailnet comme hors ligne jusqu'à ce que quelqu'un le supprime dans la console d'administration. Ses machines apparaissent aussi sous Machines dans le panneau, sous le nom auquel ssh les joint, et Taildrop fonctionne avec vos propres appareils là-bas dans les deux sens : envoyez-leur des fichiers depuis le panneau, et ce qu'ils envoient au pont arrive dans `~/Downloads` comme n'importe quoi d'autre. L'équivalent dans le terminal est `omarchy tailscale bridge add|remove|list`.
 
 ## Autres VPN
 
-Tailscale et NordVPN ont des programmes d'installation sous _Installation > Service_ (voir [applications et services commerciaux](22-commercial-apps-services.md)). Pour un VPN que votre employeur ou votre fournisseur vous remet sous forme de fichier de configuration, vous utilisez NetworkManager directement depuis le terminal. Le panneau réseau ne liste pas les connexions VPN, donc les activer et les désactiver se fait là aussi.
+Tailscale et NordVPN ont des installateurs sous _Installation > Service_ (voir [applications et services commerciaux](22-commercial-apps-services.md)). Pour un VPN que votre employeur ou votre fournisseur vous remet sous forme de fichier de configuration, vous utilisez NetworkManager directement depuis le terminal. Le panneau réseau ne liste pas les connexions VPN, donc les activer et les désactiver se fait là aussi.
 
-**WireGuard** n'a besoin de rien installer. Avec le fichier `.conf` qui vous a été donné :
+**WireGuard** n'a besoin de rien installer. Avec le fichier `.conf` qu'on vous a donné :
 
 ```
 nmcli connection import type wireguard file ~/Downloads/work.conf
@@ -125,9 +135,9 @@ nmcli connection up work
 nmcli connection down work
 ```
 
-La connexion porte le nom du fichier. NetworkManager active la connexion automatique pour le tunnel importé. Pour une connexion que vous voulez démarrer à la main, lancez `nmcli connection modify work connection.autoconnect no`. Gardez le fichier de configuration d'origine privé, car il contient votre clé privée.
+La connexion porte le nom du fichier. NetworkManager active la connexion automatique pour le tunnel importé. Pour une connexion que vous voulez démarrer à la main, lancez `nmcli connection modify work connection.autoconnect no`. Gardez le fichier de configuration d'origine privé parce qu'il contient votre clé privée.
 
-**OpenVPN** a d'abord besoin du plug-in de NetworkManager, qui n'est pas préinstallé :
+**OpenVPN** a d'abord besoin du greffon de NetworkManager, qui n'est pas préinstallé :
 
 ```
 omarchy pkg add networkmanager-openvpn
@@ -135,10 +145,10 @@ nmcli connection import type openvpn file ~/Downloads/work.ovpn
 nmcli --ask connection up work
 ```
 
-`--ask` vous demande le nom d'utilisateur et le mot de passe si le VPN les veut. `nmtui` peut aussi activer ou désactiver l'un ou l'autre type, sous _Activer une connexion_.
+`--ask` demande le nom d'utilisateur et le mot de passe si le VPN les veut. `nmtui` peut aussi activer ou désactiver l'un ou l'autre type, sous _Activer une connexion_.
 
 ## Quand ça cesse de fonctionner
 
-Avant de redémarrer, essayez de redémarrer l'élément fautif tout seul : _Mise à jour > Matériel > Wi-Fi_ dans le menu Omarchy. Voir [dépannage](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working).
+Avant de redémarrer, essayez de redémarrer la pièce fautive toute seule : _Mise à jour > Matériel > Wi-Fi_ dans le menu Omarchy. Voir [dépannage](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working).
 
 Pour vérifier si le matériel Wi-Fi et Bluetooth fonctionne tout court, lancez `omarchy rollcall`. Voir [tout mon matériel fonctionne-t-il ?](50-troubleshooting.md#is-all-my-hardware-working).
