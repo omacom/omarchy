@@ -125,11 +125,10 @@ ShellRoot {
   }
 
   function applyShellConfig() {
-    // Defaults can finish loading before the user file. Until its read has
-    // completed, a widget must not turn that temporary fallback into a save.
-    if (!userConfigReady) return
     // Decide which source is canonical: a valid user shell.json overrides
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
+    // Reading the blocking FileView here must not wait for its loaded callback:
+    // plugin discovery needs the user's enabled plugins before it starts them.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
     var user = null
     var userText = userConfigLoadError === FileViewError.Success ? userConfigFile.text() || "" : ""
@@ -167,16 +166,16 @@ ShellRoot {
   }
 
   function persistShellConfig(nextConfig) {
-    if (!userConfigReady || !shellConfigWritable) {
-      console.warn("shell.json save skipped: user configuration is not ready or valid")
+    if (!userConfigReady) {
+      console.warn("shell.json save skipped: user configuration is not ready")
       return false
     }
     var payload = JSON.parse(JSON.stringify(nextConfig))
     payload.version = 1
     shellConfig = payload
-    if (userConfigUnreadable) {
-      console.warn("shell.json is unreadable, not overwriting it; fix it to save bar changes")
-      return
+    if (!shellConfigWritable) {
+      console.warn("shell.json is unreadable or invalid, not overwriting it; fix it to save bar changes")
+      return false
     }
     userConfigFile.setText(JSON.stringify(payload, null, 2) + "\n")
     return true

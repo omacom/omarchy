@@ -572,6 +572,7 @@ for (const invalid of ['{broken', '{"version":2}', '']) {
   const count = writes.length
   host.mutateShellConfig(c => { c.notifications = { font: 'default' } })
   assertEqual(writes.length, count, 'fallback display does not overwrite invalid user JSON: ' + JSON.stringify(invalid))
+  assertEqual(host.shellConfig.notifications && host.shellConfig.notifications.font, 'default', 'invalid user JSON still applies in-memory edits: ' + JSON.stringify(invalid))
 }
 for (const error of [errors.PermissionDenied, errors.NotAFile]) {
   host.userConfigReady = false
@@ -581,6 +582,9 @@ for (const error of [errors.PermissionDenied, errors.NotAFile]) {
   const count = writes.length
   host.persistShellConfig(defaults)
   assertEqual(writes.length, count, 'a failed read cannot be replaced by defaults: ' + error)
+  host.mutateShellConfig(c => { c.notifications = { font: 'Inter' } })
+  assertEqual(writes.length, count, 'a failed read cannot be written by a settings edit: ' + error)
+  assertEqual(host.shellConfig.notifications && host.shellConfig.notifications.font, 'Inter', 'failed-read config still applies in-memory edits: ' + error)
 }
 host.loadFailed(errors.FileNotFound)
 const count = writes.length
@@ -595,4 +599,15 @@ const repairedCount = writes.length
 assertEqual(host.mutateShellConfig(c => { c.notifications.font = 'Inter' }), true, 'saving resumes after a successful read following a failure')
 assertEqual(writes.length, repairedCount + 1, 'recovery actually writes the settings change')
 assertDeepEqual(writes[repairedCount].plugins, user.plugins, 'the recovery save preserves custom services')
+
+// A blocking read must apply the pending user file before its loaded callback
+// runs, so plugin discovery does not start from defaults.
+host.userConfigReady = false
+host.userConfigLoadError = errors.Success
+host.shellConfig = defaults
+host.shellConfigWritable = false
+text = JSON.stringify(user)
+host.loadDefaults(JSON.stringify(defaults))
+assertDeepEqual(host.shellConfig.plugins, user.plugins, 'loadDefaults reads the pending user config before its callback runs')
+assertEqual(host.shellConfigWritable, true, 'a valid pending read becomes writable')
 JS
