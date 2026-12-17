@@ -5,9 +5,12 @@ ConditionPathExists=/usr/bin/tailscaled
 ConditionPathExists=%S/omarchy/tailscale-bridges/%i/env
 
 # A second tailscaled, run as the user, for another tailnet than the system one.
-# Userspace networking keeps it off the system's routes and DNS: its machines
-# are reached only through its localhost SOCKS5 port, which ssh uses for
-# <machine>.<tailnet>.local. omarchy-tailscale-bridge sets each bridge up.
+# Userspace networking keeps it off the system's routes and DNS: ssh reaches its
+# machines over its socket, browsers through its localhost SOCKS5 port.
+# omarchy-tailscale-bridge sets each bridge up. Its receiver comes back up with
+# it after a restart.
+Wants=omarchy-tailscale-bridge-receive@%i.service
+
 [Service]
 Type=simple
 EnvironmentFile=%S/omarchy/tailscale-bridges/%i/env

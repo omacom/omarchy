@@ -502,20 +502,23 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
 
 # A bridge's ssh ProxyCommand dials the machine name, without the bridge
-# suffix, on the port of the bridge with the longest suffix the host ends in.
+# suffix, through the socket of the bridge with the longest suffix the host
+# ends in.
 bridge_state="$send_dir/state/omarchy/tailscale-bridges"
 mkdir -p "$bridge_state/example.com" "$bridge_state/work.example.com"
 printf 'TAILNET=example.com\nPORT=1055\n' >"$bridge_state/example.com/env"
 printf 'TAILNET=work.example.com\nPORT=1056\n' >"$bridge_state/work.example.com/env"
-printf '#!/bin/bash\necho "$2"\n' >"$send_dir/bin/socat"
-chmod +x "$send_dir/bin/socat"
+bridge_bin="$send_dir/bridge-bin"
+mkdir -p "$bridge_bin"
+printf '#!/bin/bash\necho "$*"\n' >"$bridge_bin/tailscale"
+chmod +x "$bridge_bin/tailscale"
 
 bridge_connect() {
-  XDG_STATE_HOME="$send_dir/state" PATH="$send_dir/bin:$PATH" "$ROOT/bin/omarchy-tailscale-bridge" connect "$@"
+  XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" PATH="$bridge_bin:$PATH" "$ROOT/bin/omarchy-tailscale-bridge" connect "$@"
 }
 
-[[ $(bridge_connect ops.example.com.local 22) == "SOCKS5-CONNECT:127.0.0.1:1055:ops:22" ]] || fail "bridge connect dials the machine on its bridge"
-[[ $(bridge_connect ops.work.example.com.local 22) == "SOCKS5-CONNECT:127.0.0.1:1056:ops:22" ]] || fail "bridge connect picks the longest matching bridge"
+[[ $(bridge_connect ops.example.com.local 22) == "--socket=$send_dir/rt/omarchy-tailscale-bridge-example.com.sock nc ops 22" ]] || fail "bridge connect dials the machine on its bridge"
+[[ $(bridge_connect ops.work.example.com.local 22) == "--socket=$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock nc ops 22" ]] || fail "bridge connect picks the longest matching bridge"
 ! bridge_connect ops.other.local 22 2>/dev/null || fail "bridge connect refuses a host no bridge serves"
 route=$(XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" "$ROOT/bin/omarchy-tailscale-bridge" route ops.work.example.com.local)
 [[ $route == "$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock"$'\t'"ops" ]] || fail "bridge route names the bridge socket and machine" "$route"
@@ -529,8 +532,28 @@ echo "MAGICDNS=tail1234.ts.net" >>"$bridge_state/example.com/env"
 printf 'TAILNET=someone@gmail.com\nPORT=1057\nMAGICDNS=tail5678.ts.net\n' >"$bridge_state/someone-gmail.com/env"
 printf 'TAILNET=someone.github\nPORT=1058\n' >"$bridge_state/someone.github/env"
 rules=$(XDG_STATE_HOME="$send_dir/state" "$ROOT/bin/omarchy-tailscale-bridge" proxy-rules)
-[[ $rules == *'dnsDomainIs(host, ".example.com")) return "SOCKS5 127.0.0.1:1055; DIRECT"'* ]] || fail "bridge proxy rules route the tailnet's domain" "$rules"
-[[ $rules == *'dnsDomainIs(host, ".tail1234.ts.net")) return "SOCKS5 127.0.0.1:1055; DIRECT"'* ]] || fail "bridge proxy rules route the MagicDNS suffix" "$rules"
-[[ $rules == *'".tail5678.ts.net")) return "SOCKS5 127.0.0.1:1057; DIRECT"'* ]] || fail "bridge proxy rules route an email tailnet's MagicDNS suffix" "$rules"
-[[ $rules != *gmail.com* && $rules != *someone.github* ]] || fail "bridge proxy rules leave account names alone" "$rules"
+proxy_for() {
+  RULES="$rules" node -e '
+    const dnsDomainIs = (host, domain) => host.endsWith(domain)
+    eval(process.env.RULES)
+    console.log(FindProxyForURL("https://" + process.argv[1] + "/", process.argv[1]))
+  ' "$1"
+}
+[[ $(proxy_for server.example.com) == "SOCKS5 127.0.0.1:1055; DIRECT" ]] || fail "bridge proxy rules route the tailnet's domain" "$rules"
+[[ $(proxy_for server.work.example.com) == "SOCKS5 127.0.0.1:1056; DIRECT" ]] || fail "bridge proxy rules pick the longest matching domain" "$rules"
+[[ $(proxy_for server.tail1234.ts.net) == "SOCKS5 127.0.0.1:1055; DIRECT" ]] || fail "bridge proxy rules route the MagicDNS suffix" "$rules"
+[[ $(proxy_for server.tail5678.ts.net) == "SOCKS5 127.0.0.1:1057; DIRECT" ]] || fail "bridge proxy rules route an email tailnet's MagicDNS suffix" "$rules"
+[[ $(proxy_for mail.gmail.com) == "DIRECT" && $(proxy_for someone.github) == "DIRECT" ]] || fail "bridge proxy rules leave account names alone" "$rules"
 pass "tailscale bridge proxy rules route only each tailnet's own domains"
+
+# The rules replace only their own line in a browser's flags, never a proxy
+# someone set by hand.
+mkdir -p "$send_dir/config"
+printf -- '--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,bWluZQ==\n' >"$send_dir/config/chrome-flags.conf"
+for _ in 1 2; do
+  XDG_STATE_HOME="$send_dir/state" XDG_CONFIG_HOME="$send_dir/config" "$ROOT/bin/omarchy-tailscale-bridge" browsers
+done
+flags=$(<"$send_dir/config/chrome-flags.conf")
+[[ $flags == *'base64,bWluZQ=='* ]] || fail "bridge browser rules keep a proxy set by hand" "$flags"
+(($(grep -c 'omarchy-tailscale-bridge' <<<"$flags") == 1)) || fail "bridge browser rules are written once" "$flags"
+pass "tailscale bridge browser rules leave other proxy flags alone"
