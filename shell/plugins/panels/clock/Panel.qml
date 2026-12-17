@@ -302,7 +302,10 @@ Panel {
           //      it is also the way home — clicking the date you are
           //      looking for beats hunting for a reset button.
           Item {
-            width: parent.width
+            // Pinned to the view, so the date stays put while a grid wider
+            // than the popup pans beneath it.
+            x: calendarScroll.contentX
+            width: calendarScroll.width
             height: Math.round(heroRow.height * heroRow.scale)
 
             Row {
@@ -382,10 +385,12 @@ Panel {
 
               Row {
                 visible: root.editingLife
-                anchors.horizontalCenter: parent.horizontalCenter
+                // Centred in the view rather than on the rail, which pans
+                // with the grid when the popup is narrower than it.
+                x: calendarScroll.contentX - yearBlock.x + (calendarScroll.width - width) / 2
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Style.space(10)
-                scale: Math.min(1, parent.width / Math.max(1, width))
+                scale: Math.min(1, Math.min(parent.width, calendarScroll.width) / Math.max(1, width))
 
                 Text {
                   anchors.verticalCenter: parent.verticalCenter
