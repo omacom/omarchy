@@ -98,16 +98,30 @@ assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'input n
 
 // The key that lights the displays is not part of the password, whichever of
 // the idle monitor and the lock view hears of it first.
+input(true)
 state.runBlank()
 assert(state.takeWakeKey(), 'the key that wakes the displays is absorbed')
 assert(!state.takeWakeKey(), 'the next key reaches the password')
 state.runBlank()
-state.runWake()
+input(false)
 assert(state.takeWakeKey(), 'the wake key is absorbed when the idle monitor reports it first')
+input(true)
+state.runBlank()
+input(false)
+state.wokenAtMs -= 1000
+assert(!state.takeWakeKey(), 'a key typed well after a bound key woke the displays reaches the password')
+
+// The lid and the pointer wake through runWake, before or after the monitor.
+input(true)
 state.runBlank()
 state.runWake()
-state.wokenAtMs -= 1000
-assert(!state.takeWakeKey(), 'a key typed after the mouse woke the displays reaches the password')
+input(false)
+assert(!state.takeWakeKey(), 'a key typed right after the lid opens reaches the password')
+input(true)
+state.runBlank()
+input(false)
+state.runWake()
+assert(!state.takeWakeKey(), 'it does when the idle monitor reports activity first, too')
 
 state.idleBlankTimer.stop()
 input(true)
