@@ -12,9 +12,10 @@ else
 fi
 
 # A tiled window has no titlebar, so no button to float it again with. The
-# first time says which key does, and never again.
+# first time says which key does, and never again. Only a notification that
+# got an id was shown: Tiny drops them, and the hint waits for the desktop.
 HINTED="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/window-tile-hinted"
 
-if [[ ! -e $HINTED ]] && omarchy-notification-send -g 󱂬 "$(omarchy-i18n window.tiled)" "$(omarchy-i18n window.tiledHint)" >/dev/null; then
+if [[ ! -e $HINTED ]] && id=$(omarchy-notification-send -p -g 󱂬 "$(omarchy-i18n window.tiled)" "$(omarchy-i18n window.tiledHint)") && [[ $id =~ ^[0-9]+$ ]]; then
   mkdir -p "$(dirname "$HINTED")" && touch "$HINTED"
 fi
