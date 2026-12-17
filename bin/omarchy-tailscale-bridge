@@ -109,7 +109,7 @@ write_ssh_config() {
   # later prepends Host blocks above it, which would otherwise scope it.
   # Written through a symlink, so dotfiles managing it keep the file.
   local config
-  config=$(readlink -f "$HOME/.ssh/config")
+  config=$(readlink -m "$HOME/.ssh/config")
   if [[ ! -f $config ]] || ! grep -qxF "$SSH_INCLUDE" "$config"; then
     mkdir -p -m 700 "$(dirname "$config")"
     {
@@ -146,8 +146,8 @@ write_browser_config() {
   [[ -n $(bridges) ]] && rules="$PAC_FLAG$(proxy_rules | base64 -w0)"
 
   for file in "${BROWSER_FLAGS[@]}"; do
+    [[ -f $CONFIG_HOME/$file ]] || continue
     file=$(readlink -f "$CONFIG_HOME/$file")
-    [[ -f $file ]] || continue
     # Only the line under the comment is ours, never a proxy set by hand.
     {
       awk -v comment="$PAC_COMMENT" '$0 == comment { skip = 1; next } skip { skip = 0; next } { print }' "$file"
