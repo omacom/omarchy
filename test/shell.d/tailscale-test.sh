@@ -439,6 +439,7 @@ function makeLoginCtx(overrides) {
     Quickshell: { execDetached: argv => detached.push(argv) },
     elideStatus: s => String(s || '').trim(),
     loginProcess: { running: false, command: [] },
+    addBridgeProcess: { running: false, starts: 0 },
     loginTimeoutTimer: { stop() {} },
     actionStatusTimer: { restart() {} },
     delayedRefresh: { restart() { ctx.refreshed += 1 } }
@@ -472,8 +473,10 @@ assertDeepEqual(
 
 const bridgeAddCtx = makeLoginCtx()
 bridgeAddCtx.addBridge()
-assertDeepEqual(bridgeAddCtx.detached, [['omarchy-tailscale-bridge', 'add']], 'addBridge launches omarchy-tailscale-bridge add directly')
-assertEqual(bridgeAddCtx.bridgePendingTailnet, '__new__', 'addBridge marks a new bridge start as pending')
+assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
+bridgeAddCtx.actionStatus = ''
+bridgeAddCtx.addBridge()
+assertEqual(bridgeAddCtx.actionStatus, '', 'addBridge ignores duplicate clicks while a bridge sign-in is already running')
 
 const firstAddCtx = makeLoginCtx()
 firstAddCtx.addAccount()
@@ -966,7 +969,7 @@ elif [[ $1 == login ]]; then
   echo "fallback-login:$*" >"$STUB_FALLBACK_LOG"
   exit 0
 elif [[ $1 == status ]]; then
-  echo '{"BackendState":"Running"}'
+  printf '{"BackendState":"%s"}\n' "${STUB_FINAL_STATE:-Running}"
   exit 0
 fi
 exit 0
@@ -1032,7 +1035,35 @@ assert cur_key == "profile-aaaa"
 PY
 pass "staged add deduplicates same-tailnet login and preserves custom nickname"
 
-# 4. Non-JSON / first-time state falls back cleanly to `tailscale login`.
+# 4. Concurrent staged handoffs serialize on the state lock and keep both new profiles.
+make_sys_state "$add_dir/race.state"
+(
+  TAILSCALE_STATE_FILE="$add_dir/race.state" TAILSCALE_STAGE_DIR="$add_dir" \
+    TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
+    TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_SYSTEMCTL_LOG="$add_dir/race.sys" \
+    STUB_ADD_ID="aaaa" STUB_ADD_DOMAIN="one.example.com" STUB_ADD_UID="2002" STUB_ADD_NODE="n202" \
+    "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes >/dev/null
+) &
+r1=$!
+(
+  TAILSCALE_STATE_FILE="$add_dir/race.state" TAILSCALE_STAGE_DIR="$add_dir" \
+    TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \
+    TAILSCALE_SYSTEMCTL="$add_bin/systemctl" STUB_SYSTEMCTL_LOG="$add_dir/race.sys" \
+    STUB_ADD_ID="aaaa" STUB_ADD_DOMAIN="two.example.com" STUB_ADD_UID="3003" STUB_ADD_NODE="n303" \
+    "$ROOT/bin/omarchy-tailscale-add" --operator=dhh --accept-routes >/dev/null
+) &
+r2=$!
+wait "$r1" && wait "$r2"
+python3 - "$add_dir/race.state" <<'PY'
+import base64, json, sys
+st = json.load(open(sys.argv[1]))
+profiles = json.loads(base64.b64decode(st["_profiles"]).decode())
+domains = sorted(p["NetworkProfile"]["DomainName"] for p in profiles.values())
+assert domains == ["dhh.github", "one.example.com", "two.example.com"], f"lost a profile during concurrent handoff: {domains}"
+PY
+pass "concurrent staged adds serialize handoff and retain every profile"
+
+# 5. Non-JSON / first-time state falls back cleanly to `tailscale login`.
 printf 'not-json-encrypted-state' >"$add_dir/enc.state"
 TAILSCALE_STATE_FILE="$add_dir/enc.state" TAILSCALE_STAGE_DIR="$add_dir" \
   TAILSCALE_DAEMON_BIN="$add_bin/tailscaled" TAILSCALE_CLI_BIN="$add_bin/tailscale" \

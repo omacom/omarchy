@@ -54,6 +54,7 @@ Item {
   property string lastError: ""
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 30, 5, 3600)
+  readonly property bool addingBridge: addBridgeProcess.running
   readonly property bool loginStarting: loginProcess.running && !_loginUrlOpened
   readonly property bool accountActionBusy: loginStarting || switchProcess.running || renameProcess.running || exitNodeProcess.running || operatorProcess.running
   readonly property bool busy: whichProcess.running || statusProcess.running || mullvadExitNodesProcess.running || accountsProcess.running || actionProcess.running || accountActionBusy
@@ -453,11 +454,10 @@ Item {
   }
 
   function addBridge() {
-    if (!installed || bridgePendingTailnet !== "") return
-    bridgePendingTailnet = "__new__"
+    if (!installed || addBridgeProcess.running || bridgePendingTailnet !== "") return
     actionStatus = I18n.t("tailscale.addingBridge")
     actionStatusTimer.restart()
-    Quickshell.execDetached(["omarchy-tailscale-bridge", "add"])
+    addBridgeProcess.running = true
   }
 
   function bridgeFor(account) {
@@ -718,6 +718,13 @@ Item {
     command: ["omarchy-tailscale-bridge", "list", "--json"]
     // Parse when the output is complete: onExited can arrive before it is.
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.parseBridges(text) }
+  }
+
+  Process {
+    id: addBridgeProcess
+    running: false
+    command: ["omarchy-tailscale-bridge", "add"]
+    onExited: delayedRefresh.restart()
   }
 
   Process {

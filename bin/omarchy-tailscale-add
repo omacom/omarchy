@@ -74,6 +74,7 @@ cleanup() {
   if ((stopped_system)); then
     "$SYSTEMCTL" start tailscaled.service >/dev/null 2>&1 || true
   fi
+  exec 9>&- 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -182,6 +183,11 @@ if not any(isinstance(v, dict) and v.get("Key") == cur_key for v in profiles.val
     raise SystemExit("staged state missing current profile metadata")
 PY
 
+# Serialize handoff against concurrent `omarchy-tailscale-add` runs from stop
+# through restart (cleanup restarts the service before releasing fd 9).
+exec 9>"${STATE_FILE}.omarchy-lock"
+flock 9
+
 stopped_system=1
 "$SYSTEMCTL" stop tailscaled.service
 
@@ -249,7 +255,7 @@ sys_state[target_key] = stage_prefs_b64
 sys_state["_profiles"] = base64.b64encode(json.dumps(sys_profiles, separators=(",", ":")).encode("utf-8")).decode("ascii")
 sys_state["_current-profile"] = base64.b64encode(target_key.encode("utf-8")).decode("ascii")
 
-tmp_path = f"{sys_path}.omarchy-tmp"
+tmp_path = f"{sys_path}.omarchy-tmp.{os.getpid()}"
 fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w", encoding="utf-8") as out:
     json.dump(sys_state, out, indent="\t")
@@ -260,9 +266,13 @@ PY
 
 "$SYSTEMCTL" start tailscaled.service
 stopped_system=0
+exec 9>&-
 
 for _ in {1..50}; do
   state=$(timeout 5 "$TAILSCALE_BIN" status --json --peers=false 2>/dev/null | jq -r '.BackendState // empty' || true)
   [[ $state == "Running" ]] && exit 0
   sleep 0.2
 done
+
+echo "Tailscale did not reach Running state after switching to the new connection." >&2
+exit 1
