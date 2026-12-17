@@ -1019,8 +1019,10 @@ Item {
 
   function invokeAction(key, identifier) {
     if (typeof identifier !== "string" || identifier.length > Security.MAX_ACTION_ID) return
+    var ref = refs[key]
+    var resident = ref && ref.hints && ref.hints.resident === true
     invokeSenderAction(key, identifier)
-    closeToast(key, "activated")
+    if (!resident) closeToast(key, "activated")
   }
 
   // An --action button: its argv runs like the click command does.

@@ -760,13 +760,19 @@ def activation_target(window: dict, enter: bool, check_fields: bool = False):
 def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmation, current, shortcut=None):
   target = activation_target(window, enter, confirmation.requested) if window is not None else None
   label = f"Press {shortcut}" if shortcut else target[0] if target else ("Press Enter" if enter else "Press Space")
-  if confirmation.check(label):
+  if not confirmation.check(label):
+    return None
+
+  def recheck():
     latest = current()
     if latest is not None:
       hypr.may_act(latest)
     if (window is None or latest is None or (latest["address"], latest["pid"]) != (window["address"], window["pid"])
         or activation_target(latest, enter, True) != target):
       raise ComputerError("The focused control changed during confirmation")
+
+  recheck()
+  return recheck
 
 
 def focus_for_keys(window: dict, typing: bool = False) -> None:
@@ -1008,8 +1014,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         states = _safe(_fresh(node).get_state_set)
         if states is None or not states.contains(Atspi.StateType.FOCUSED):
           raise _FocusMoved()
+        if recheck_approval is not None:
+          recheck_approval()
       try:
-        confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
+        recheck_approval = confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
         keyboard.send_to(target.window, ["Return"], ready=still_focused)
       except _FocusMoved:
         return {"filled": filled, "via": via, "_acted_on": target.window,
@@ -1028,10 +1036,12 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       if "focused" not in filled.get("states", []):
         _safe(lambda: Atspi.Component.grab_focus(node))
       _await_focus(node, before["name"])
-      confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
+      recheck_approval = confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
 
       def still_focused():
         _await_focus(node, before["name"])
+        if recheck_approval is not None:
+          recheck_approval()
         if ready is not None:
           ready()
       keyboard.send(["Return"], None, target.window, ready=still_focused)

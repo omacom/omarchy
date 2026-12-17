@@ -838,6 +838,25 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.equal(sender.expiries, 0, 'the fresh notification must not be reported expired')
 }
 
+{ // An approval updates the resident card even with quiet mode and the deck held open.
+  const s = newCapacityScope()
+  const notice = s.fakeNotification(1, 'Confirm agent action')
+  notice.appName = 'omarchy-action'
+  notice.hints = { resident: true }
+  let continued = false
+  notice.actions = [{ identifier: 'continue', text: 'Continue', invoke: () => { continued = true } }]
+  s.doNotDisturb = true
+  s.admit(notice)
+  const key = s.keyForOriginal(1)
+  s.holding = () => true
+  s.invokeAction(key, 'continue')
+  assert.ok(continued && !s.leaving[key], 'Continue must keep the card visible for the countdown')
+  notice.replace({ summary: 'Agent continues in 3s', actions: [{ identifier: 'cancel', text: 'Cancel' }] })
+  s.drainCallLater()
+  assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
+  assert.equal(s.senderActions(key)[0].id, 'cancel')
+}
+
 { // A code must not outlive its toast, even in source metadata.
   const s = newCapacityScope()
   const code = s.fakeNotification(1, 'Your verification code is 938271')
