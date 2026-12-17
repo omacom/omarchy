@@ -36,6 +36,15 @@ Item {
   property var accounts: []
   property string selectedAccountId: ""
   property string selectedAccountLabel: ""
+  // Tailnets bridged by omarchy-tailscale-bridge: [{ tailnet, suffix, state }].
+  // Read while the panel is open, and pushed by the command when it changes one.
+  property var bridges: []
+  // The panel's machine list: this tailnet's machines, then each bridge's.
+  // Bridges stay connected while Tailscale itself is off, so their machines
+  // are listed either way.
+  readonly property var machines: (active ? peers : []).concat(Model.bridgePeers(bridges))
+  readonly property bool machinesShown: active || bridges.some(function(bridge) { return bridge.state === "Running" })
+  property string bridgePendingTailnet: ""
   property string switchingAccountId: ""
   property string renamingAccountId: ""
   property string settingExitNodeId: ""
@@ -79,6 +88,7 @@ Item {
   // actually changed.
   property string _peersSig: "[]"
   property string _accountsSig: "[]"
+  property string _bridgesSig: "[]"
   property string _tailnetExitNodesSig: "[]"
   property string _exitNodesSig: "[]"
   property string _mullvadRegionsSig: "[]"
@@ -183,7 +193,9 @@ Item {
   }
 
   function canSendFiles(peer) {
-    if (!fileSharing || !running || !peer) return false
+    if (!peer) return false
+    // A bridged machine is sent to through its bridge, whatever this one does.
+    if (!peer.Bridge && (!fileSharing || !running)) return false
     return Model.isTaildropTarget(peer, selfUserId)
   }
 
@@ -241,6 +253,10 @@ Item {
       _lastAccountsRefreshMs = now
       accountsProcess.command = ["tailscale", "switch", "--list", "--json"]
       accountsProcess.running = true
+      launched = true
+    }
+    if (wantPanelDetails && !bridgesProcess.running) {
+      bridgesProcess.running = true
       launched = true
     }
     // Arm on the launch that needs watching and leave it alone after that.
@@ -432,6 +448,35 @@ Item {
     loginProcess.running = true
   }
 
+  function bridgeFor(account) {
+    var tailnet = account ? String(account.tailnet || "") : ""
+    for (var i = 0; i < bridges.length; i++) {
+      if (bridges[i].tailnet === tailnet) return bridges[i]
+    }
+    return null
+  }
+
+  function parseBridges(raw) {
+    // A list cut short, by the watchdog say, keeps the bridges already shown.
+    var next
+    try { next = JSON.parse(String(raw || "").trim() || "[]") } catch (error) { return }
+    if (!Array.isArray(next)) return
+    var sig = JSON.stringify(next)
+    bridgePendingTailnet = ""
+    if (sig === _bridgesSig) return
+    _bridgesSig = sig
+    bridges = next
+  }
+
+  // The command runs on its own: adding waits on a browser sign-in, and
+  // pushes a refresh at each step, so the panel can close meanwhile.
+  function toggleBridge(account) {
+    var tailnet = account ? String(account.tailnet || "") : ""
+    if (!installed || tailnet === "" || bridgePendingTailnet !== "") return
+    bridgePendingTailnet = tailnet
+    Quickshell.execDetached(["omarchy-tailscale-bridge", bridgeFor(account) ? "remove" : "add", tailnet])
+  }
+
   function switchAccount(id) {
     var accountId = String(id || "")
     // A switch racing an in-flight rename would move the daemon between the
@@ -572,6 +617,7 @@ Item {
       if (statusProcess.running) statusProcess.running = false
       if (mullvadExitNodesProcess.running) mullvadExitNodesProcess.running = false
       if (accountsProcess.running) accountsProcess.running = false
+      if (bridgesProcess.running) bridgesProcess.running = false
     }
   }
 
@@ -651,6 +697,14 @@ Item {
         }
       }
     }
+  }
+
+  Process {
+    id: bridgesProcess
+    running: false
+    command: ["omarchy-tailscale-bridge", "list", "--json"]
+    // Parse when the output is complete: onExited can arrive before it is.
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.parseBridges(text) }
   }
 
   Process {

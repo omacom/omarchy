@@ -53,7 +53,7 @@ function isMullvadPeer(peer) {
 
 function osIcon(os) {
   var value = String(os || "").toLowerCase()
-  if (value === "linux") return "󰌽"
+  if (value === "linux") return "󰍹"
   if (value === "macos" || value === "ios") return "󰀵"
   if (value === "windows") return "󰍲"
   if (value === "android") return "󰀲"
@@ -201,6 +201,35 @@ function peerFromStatus(id, peer, tr) {
     ExitNode: peer.ExitNode === true,
     Mullvad: isMullvadPeer(peer)
   }
+}
+
+// The machines bridges reach, as machine rows named the way ssh reaches them:
+// their MagicDNS name with the bridge's suffix in place of the tailnet's.
+// Their Tailscale IPs only answer through the bridge, so rows carry none.
+// TaildropTarget is the bridge's own answer to whether it can send them files.
+function bridgePeers(bridges) {
+  var peers = []
+  for (var i = 0; i < (bridges || []).length; i++) {
+    var bridge = bridges[i] || {}
+    var machines = bridge.machines || []
+    for (var j = 0; j < machines.length; j++) {
+      var name = shortDnsName(machines[j].DNSName)
+      if (name === "") continue
+      var peer = peerFromStatus("bridge:" + bridge.suffix + ":" + String(machines[j].id || name), machines[j])
+      peer.HostName = name
+      peer.DisplayName = name
+      peer.DNSName = name + "." + bridge.suffix
+      peer.TailnetName = cleanDnsName(machines[j].DNSName)
+      peer.WebName = String(machines[j].WebName || "")
+      peer.Online = true
+      peer.Bridge = String(bridge.tailnet || "")
+      peers.push(peer)
+    }
+  }
+  peers.sort(function(a, b) {
+    return a.Bridge === b.Bridge ? a.HostName.localeCompare(b.HostName) : a.Bridge.localeCompare(b.Bridge)
+  })
+  return peers
 }
 
 function sliceTableColumn(line, start, end) {
@@ -411,6 +440,7 @@ if (typeof module !== "undefined") {
     mullvadRegionOptions: mullvadRegionOptions,
     mullvadCountryOptions: mullvadCountryOptions,
     parseStatus: parseStatus,
-    parseAccounts: parseAccounts
+    parseAccounts: parseAccounts,
+    bridgePeers: bridgePeers
   }
 }

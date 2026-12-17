@@ -21,6 +21,19 @@ assertDeepEqual(
 assertEqual(tailscale.cleanDnsName('work.tailnet.ts.net.'), 'work.tailnet.ts.net', 'tailscale strips trailing DNS dot')
 assertEqual(tailscale.displayHostName('localhost', 'work.tailnet.ts.net.'), 'work', 'tailscale falls back from localhost to short DNS name')
 
+// Bridged machines are named the way ssh reaches them, from their MagicDNS
+// name rather than their host name, and never offer an unreachable IP.
+const bridged = tailscale.bridgePeers([{ tailnet: 'example.com', suffix: 'example.com.local', machines: [
+  { id: 'n1', DNSName: 'dhh-nyc-a2.tail1234.ts.net.', OS: 'linux', TaildropTarget: 1 },
+  { id: 'n2', DNSName: '', OS: 'linux' }
+] }])
+assertEqual(bridged.length, 1, 'bridged machines without a MagicDNS name are skipped')
+assertEqual(bridged[0].DisplayName, 'dhh-nyc-a2', 'bridged machine is named by its MagicDNS label')
+assertEqual(bridged[0].TailnetName, 'dhh-nyc-a2.tail1234.ts.net', 'bridged machine keeps its ts.net name for the browser')
+assertEqual(bridged[0].DNSName, 'dhh-nyc-a2.example.com.local', 'bridged machine DNS name is its ssh name through the bridge')
+assertDeepEqual(bridged[0].TailscaleIPs, [], 'bridged machine offers no Tailscale IP')
+assert(tailscale.isTaildropTarget(bridged[0], ''), 'bridged machine the bridge can send to takes files')
+
 const status = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Running',
   AuthURL: '',
@@ -338,6 +351,7 @@ function makeServiceCtx(overrides) {
     statusProcess: { running: false, command: [] },
     mullvadExitNodesProcess: { running: false, command: [] },
     accountsProcess: { running: false, command: [] },
+    bridgesProcess: { running: false },
     operatorProcess: { running: false, command: [] },
     pollWatchdog: { running: false, start() { this.running = true } }
   }, overrides)
@@ -350,12 +364,14 @@ idleCtx.refreshStatusAndAccounts(false, false)
 assert(idleCtx.statusProcess.running && idleCtx.statusProcess.command.includes('--peers=false'), 'idle tailscale poll runs light status')
 assert(!idleCtx.mullvadExitNodesProcess.running, 'idle tailscale poll skips exit-node list while panel is closed')
 assert(!idleCtx.accountsProcess.running, 'idle tailscale poll skips account list while panel is closed')
+assert(!idleCtx.bridgesProcess.running, 'idle tailscale poll skips bridge list while panel is closed')
 
 const openCtx = makeServiceCtx({ peersWanted: true })
 openCtx.refreshStatusAndAccounts(false, false)
 assert(openCtx.statusProcess.running && !openCtx.statusProcess.command.includes('--peers=false'), 'open tailscale panel polls full peers')
 assert(openCtx.mullvadExitNodesProcess.running, 'open tailscale panel fetches Mullvad exit nodes')
 assert(openCtx.accountsProcess.running, 'open tailscale panel fetches account list')
+assert(openCtx.bridgesProcess.running, 'open tailscale panel fetches bridge list')
 
 const badUserCtx = makeServiceCtx({ userName: '--evil=1' })
 badUserCtx.authorizeTailscaleOperator()
@@ -629,3 +645,86 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 (( send_status == 1 )) || fail "tailscale send exits 1 when tailscale CLI is missing" "exit=$send_status"
 [[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
+
+# A bridge's ssh ProxyCommand dials the machine name, without the bridge
+# suffix, through the socket of the bridge with the longest suffix the host
+# ends in.
+bridge_state="$send_dir/state/omarchy/tailscale-bridges"
+mkdir -p "$bridge_state/example.com" "$bridge_state/work.example.com"
+printf 'TAILNET=example.com\nPORT=1055\n' >"$bridge_state/example.com/env"
+printf 'TAILNET=work.example.com\nPORT=1056\n' >"$bridge_state/work.example.com/env"
+bridge_bin="$send_dir/bridge-bin"
+mkdir -p "$bridge_bin"
+cat >"$bridge_bin/tailscale" <<'SH'
+#!/bin/bash
+if [[ $* == "switch --list --json" ]]; then
+  echo '[]'
+else
+  echo "$*"
+fi
+SH
+chmod +x "$bridge_bin/tailscale"
+
+bridge_connect() {
+  XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" PATH="$bridge_bin:$PATH" "$ROOT/bin/omarchy-tailscale-bridge" connect "$@"
+}
+
+[[ $(bridge_connect ops.example.com.local 22) == "--socket=$send_dir/rt/omarchy-tailscale-bridge-example.com.sock nc ops 22" ]] || fail "bridge connect dials the machine on its bridge"
+[[ $(bridge_connect ops.work.example.com.local 22) == "--socket=$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock nc ops 22" ]] || fail "bridge connect picks the longest matching bridge"
+! bridge_connect ops.other.local 22 2>/dev/null || fail "bridge connect refuses a host no bridge serves"
+route=$(XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" "$ROOT/bin/omarchy-tailscale-bridge" route ops.work.example.com.local)
+[[ $route == "$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock"$'\t'"ops" ]] || fail "bridge route names the bridge socket and machine" "$route"
+pass "tailscale bridge connect routes each host to its own bridge"
+
+# Browsers get each bridge's MagicDNS suffix and, when it's a domain, its
+# tailnet's name, but never the mail domain or GitHub name an account is
+# named after.
+mkdir -p "$bridge_state/someone-gmail.com" "$bridge_state/someone.github"
+echo "MAGICDNS=tail1234.ts.net" >>"$bridge_state/example.com/env"
+printf 'TAILNET=someone@gmail.com\nPORT=1057\nMAGICDNS=tail5678.ts.net\n' >"$bridge_state/someone-gmail.com/env"
+printf 'TAILNET=someone.github\nPORT=1058\n' >"$bridge_state/someone.github/env"
+rules=$(XDG_STATE_HOME="$send_dir/state" "$ROOT/bin/omarchy-tailscale-bridge" proxy-rules)
+proxy_for() {
+  RULES="$rules" node -e '
+    const dnsDomainIs = (host, domain) => host.endsWith(domain)
+    eval(process.env.RULES)
+    console.log(FindProxyForURL("https://" + process.argv[1] + "/", process.argv[1]))
+  ' "$1"
+}
+[[ $(proxy_for server.example.com) == "SOCKS5 127.0.0.1:1055; DIRECT" ]] || fail "bridge proxy rules route the tailnet's domain" "$rules"
+[[ $(proxy_for server.work.example.com) == "SOCKS5 127.0.0.1:1056; DIRECT" ]] || fail "bridge proxy rules pick the longest matching domain" "$rules"
+[[ $(proxy_for server.tail1234.ts.net) == "SOCKS5 127.0.0.1:1055; DIRECT" ]] || fail "bridge proxy rules route the MagicDNS suffix" "$rules"
+[[ $(proxy_for server.tail5678.ts.net) == "SOCKS5 127.0.0.1:1057; DIRECT" ]] || fail "bridge proxy rules route an email tailnet's MagicDNS suffix" "$rules"
+[[ $(proxy_for mail.gmail.com) == "DIRECT" && $(proxy_for someone.github) == "DIRECT" ]] || fail "bridge proxy rules leave account names alone" "$rules"
+pass "tailscale bridge proxy rules route only each tailnet's own domains"
+
+# The rules replace only their own line in a browser's flags, never a proxy
+# someone set by hand.
+mkdir -p "$send_dir/config"
+printf -- '--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,bWluZQ==\n' >"$send_dir/config/chrome-flags.conf"
+for _ in 1 2; do
+  XDG_STATE_HOME="$send_dir/state" XDG_CONFIG_HOME="$send_dir/config" "$ROOT/bin/omarchy-tailscale-bridge" browsers
+done
+flags=$(<"$send_dir/config/chrome-flags.conf")
+[[ $flags == *'base64,bWluZQ=='* ]] || fail "bridge browser rules keep a proxy set by hand" "$flags"
+(($(grep -c 'omarchy-tailscale-bridge' <<<"$flags") == 1)) || fail "bridge browser rules are written once" "$flags"
+pass "tailscale bridge browser rules leave other proxy flags alone"
+
+fresh_home="$send_dir/fresh-home"
+mkdir -p "$fresh_home"
+cat >"$bridge_bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ $1 == --user && $2 == enable ]]; then
+  : >"$HOME/bridge-start-attempted"
+fi
+exit 1
+SH
+printf '#!/bin/bash\n' >"$bridge_bin/omarchy-shell"
+chmod +x "$bridge_bin/systemctl" "$bridge_bin/omarchy-shell"
+
+HOME="$fresh_home" XDG_STATE_HOME="$fresh_home/state" XDG_CONFIG_HOME="$fresh_home/config" \
+  XDG_RUNTIME_DIR="$fresh_home/run" PATH="$bridge_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" add work.example.com || true
+[[ -f $fresh_home/bridge-start-attempted && -f $fresh_home/.ssh/config ]] ||
+  fail "bridge add writes SSH config and reaches service startup on a fresh home"
+pass "bridge add writes SSH config and reaches service startup on a fresh home"
