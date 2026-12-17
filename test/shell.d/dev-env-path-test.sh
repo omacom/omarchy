@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
 
-unset "${!MISE_@}" XDG_DATA_HOME
+unset "${!MISE_@}" XDG_DATA_HOME ROCM_PATH
 
 run_bootstrap() {
   local shell_bin="$1"
@@ -45,9 +45,10 @@ trap 'rm -rf "$tmpdir"' EXIT
 home="$tmpdir/home"
 mkdir -p "$tmpdir/active/bin" "$tmpdir/unrelated/bin"
 
-# Test against a copy so the test controls /etc/omarchy.conf without mutating the host.
+# Test against a copy so the test controls /etc/omarchy.conf and /opt/rocm without mutating
+# or reading the host's, since every AMD install has /opt/rocm/bin.
 bootstrap="$tmpdir/env-bootstrap"
-sed "s#/etc/omarchy.conf#$tmpdir/omarchy.conf#g" "$ROOT/default/bash/env-bootstrap" >"$bootstrap"
+sed "s#/etc/omarchy.conf#$tmpdir/omarchy.conf#g; s#/opt/rocm#$tmpdir/rocm#g" "$ROOT/default/bash/env-bootstrap" >"$bootstrap"
 
 printf 'export OMARCHY_PATH="/usr/share/omarchy"\n' >"$tmpdir/omarchy.conf"
 mapfile -t default_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/unrelated/bin:/usr/bin")
@@ -56,10 +57,9 @@ default_path=${default_result[1]}
 [[ ${default_result[0]} == /usr/share/omarchy ]] || fail "env-bootstrap resolves default OMARCHY_PATH" "actual: ${default_result[0]}"
 pass "env-bootstrap resolves default OMARCHY_PATH"
 assert_path_present "$default_path" "$tmpdir/unrelated/bin" "env-bootstrap preserves PATH entries in default mode"
-[[ :$default_path: == *":$tmpdir/unrelated/bin:$home/.local/share/mise/shims:/usr/bin:"* ]] ||
-  fail "env-bootstrap puts mise shims just ahead of system binaries" "actual PATH: $default_path"
-pass "env-bootstrap puts mise shims just ahead of system binaries, behind what the parent put first"
-assert_path_present "$default_path" "$home/.local/bin" "env-bootstrap appends ~/.local/bin"
+[[ :$default_path: == *":$tmpdir/unrelated/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:"* ]] ||
+  fail "env-bootstrap puts mise shims and ~/.local/bin just ahead of system binaries" "actual PATH: $default_path"
+pass "env-bootstrap puts mise shims and ~/.local/bin just ahead of system binaries, behind what the parent put first"
 assert_path_first "$default_path" "$home/.local/state/omarchy/agent-accounts/bin" "env-bootstrap puts the account dispatchers ahead of inherited tool binaries"
 
 printf 'export OMARCHY_PATH="%s"\n' "$tmpdir/active" >"$tmpdir/omarchy.conf"
@@ -74,7 +74,7 @@ assert_path_present "$linked_path" "$tmpdir/unrelated/bin" "env-bootstrap preser
 
 mapfile -t linked_duplicate_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin:$home/.local/share/mise/shims:$home/.local/bin")
 linked_duplicate_path=${linked_duplicate_result[1]}
-[[ $linked_duplicate_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:/usr/bin:$home/.local/bin" ]] || fail "env-bootstrap does not duplicate PATH entries" "actual PATH: $linked_duplicate_path"
+[[ $linked_duplicate_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin" ]] || fail "env-bootstrap does not duplicate PATH entries" "actual PATH: $linked_duplicate_path"
 pass "env-bootstrap does not duplicate PATH entries"
 
 # An empty PATH must not produce empty entries (a bare ":" means the cwd)
@@ -88,7 +88,7 @@ if command -v zsh >/dev/null 2>&1; then
   zsh_path=${zsh_result[1]}
   assert_path_first "$zsh_path" "$home/.local/state/omarchy/agent-accounts/bin" "env-bootstrap works when sourced by zsh"
   assert_path_present "$zsh_path" "$tmpdir/unrelated/bin" "env-bootstrap zsh mode preserves unrelated PATH entries"
-  [[ :$zsh_path: == *":$home/.local/share/mise/shims:/usr/bin:"* ]] || fail "env-bootstrap puts mise shims ahead of system binaries under zsh" "actual PATH: $zsh_path"
+  [[ :$zsh_path: == *":$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:"* ]] || fail "env-bootstrap puts mise shims and ~/.local/bin ahead of system binaries under zsh" "actual PATH: $zsh_path"
 fi
 
 mapfile -t repeated_result < <(run_bootstrap bash "$bootstrap" "$home" "$linked_duplicate_path")
@@ -106,9 +106,24 @@ pass "env-bootstrap drops mise's old command wrappers"
 # dispatcher directory when it was already present. Move the existing entry rather than skip it.
 inherited_path="$tmpdir/managed/bin:$home/.local/state/omarchy/agent-accounts/bin:/usr/bin"
 mapfile -t reordered_result < <(run_bootstrap bash "$bootstrap" "$home" "$inherited_path")
-[[ ${reordered_result[1]} == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$tmpdir/managed/bin:$home/.local/share/mise/shims:/usr/bin:$home/.local/bin" ]] ||
+[[ ${reordered_result[1]} == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$tmpdir/managed/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin" ]] ||
   fail "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication" "${reordered_result[1]}"
 pass "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication"
+
+# Once ROCm is installed, its commands' directory is appended, once,
+# with ROCM_PATH set as rocm-core's login-shell profile script sets it.
+mkdir -p "$tmpdir/rocm/bin"
+rocm_expected="$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:$tmpdir/rocm/bin"
+mapfile -t rocm_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin")
+[[ ${rocm_result[1]} == "$rocm_expected" ]] || fail "env-bootstrap appends /opt/rocm/bin when ROCm is installed" "actual PATH: ${rocm_result[1]}"
+pass "env-bootstrap appends /opt/rocm/bin when ROCm is installed"
+mapfile -t rocm_duplicate_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin:$tmpdir/rocm/bin")
+[[ ${rocm_duplicate_result[1]} == "$rocm_expected" ]] || fail "env-bootstrap does not duplicate /opt/rocm/bin" "actual PATH: ${rocm_duplicate_result[1]}"
+pass "env-bootstrap does not duplicate /opt/rocm/bin"
+rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"' sh "$bootstrap")
+[[ $rocm_path == "$tmpdir/rocm" ]] || fail "env-bootstrap sets ROCM_PATH when ROCm is installed" "actual: $rocm_path"
+pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
+rm -rf "$tmpdir/rocm"
 
 # Interactive shell startup caches static starship/zoxide init output keyed by
 # binary fingerprint (invalidating on both newer and older-timestamp replacements)
@@ -385,3 +400,15 @@ sleep 0.35
 [[ $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-beta" ]] ||
   fail "backgrounded _herdr_tab_name records the latest automatic tab name" "$(cat "$herdr_state_home/omarchy/herdr/tabs/w1:t1" 2>/dev/null)"
 pass "_herdr_tab_name runs asynchronously and serializes overlapping directory changes"
+
+HOME="$home" XDG_STATE_HOME="$herdr_state_home" HERDR_TAB_ID="w1:t1" \
+  OMARCHY_TEST_HERDR_LABEL_FILE="$herdr_label_file" PATH="$herdr_async_bin:/usr/bin" \
+  bash --norc -c '
+    set -o noclobber
+    source "$1/default/bash/fns/herdr"
+    _herdr_tab_rename project-alpha
+    [[ -o noclobber ]]
+  ' bash "$ROOT" || fail "_herdr_tab_rename preserves noclobber"
+[[ $(<"$herdr_label_file") == "project-alpha" && $(<"$herdr_state_home/omarchy/herdr/tabs/w1:t1") == "project-alpha" ]] ||
+  fail "_herdr_tab_rename updates the label and existing state with noclobber enabled"
+pass "_herdr_tab_rename updates the label and existing state with noclobber enabled"

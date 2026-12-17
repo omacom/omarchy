@@ -55,6 +55,10 @@ Item {
     }
     return true
   }
+  // An unreadable wallpaper must not hold the boot cover after recovery fails.
+  readonly property bool startupReady: ready || (unreadableBackgroundVersion === backgroundVersion
+    && backgrounds.instances.length > 0
+    && backgrounds.instances.every(panel => panel.backgroundReady || panel.backgroundFailed))
 
   function isVideo(path) {
     return Util.isVideoPath(path)
@@ -125,6 +129,7 @@ Item {
   // in turn once the running lookup is done.
   property string failedBackground: ""
   property int recoverVersion: -1
+  property int unreadableBackgroundVersion: -1
 
   function recoverBackground(failedPath) {
     if (!failedPath || failedPath !== displayedBackground) return
@@ -142,8 +147,11 @@ Item {
       recoverBackground(failedPath)
       return
     }
-    if (!path || path === failedPath) return
-    setBackground(path, true)
+    if (!path || path === failedPath) {
+      unreadableBackgroundVersion = recoverVersion
+    } else {
+      setBackground(path, true)
+    }
   }
 
   function setBackground(path, instant) {
@@ -496,9 +504,12 @@ Item {
       // the window's size and the wallpaper's native size so nothing is ever
       // decoded at native size first, and a wallpaper smaller than the screen
       // is decoded at its own size rather than scaled up to cover the screen.
-      readonly property bool sized: width > 0 && height > 0
-      readonly property int decodeWidth: sized ? Math.ceil(width * screen.devicePixelRatio) : 0
-      readonly property int decodeHeight: sized ? Math.ceil(height * screen.devicePixelRatio) : 0
+      readonly property real effectiveWidth: width > 0 ? width : (modelData && modelData.width > 0 ? modelData.width : 0)
+      readonly property real effectiveHeight: height > 0 ? height : (modelData && modelData.height > 0 ? modelData.height : 0)
+      readonly property real effectiveDpr: (screen && screen.devicePixelRatio > 0) ? screen.devicePixelRatio : (modelData && modelData.devicePixelRatio > 0 ? modelData.devicePixelRatio : 1)
+      readonly property bool sized: effectiveWidth > 0 && effectiveHeight > 0
+      readonly property int decodeWidth: sized ? Math.ceil(effectiveWidth * effectiveDpr) : 0
+      readonly property int decodeHeight: sized ? Math.ceil(effectiveHeight * effectiveDpr) : 0
 
       function decodeSize(path) {
         if (!sized || !path) return Qt.size(0, 0)

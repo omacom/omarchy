@@ -159,6 +159,13 @@ output=$("$CLI" hw asus)
 assert_output_contains "partial hardware prefix renders matching commands" "$output" "omarchy hw asus rog"
 assert_output_contains "partial hardware prefix includes nested match" "$output" "omarchy hw asus zenbook ux5406aa"
 
+output=$("$CLI" theme bg --help)
+assert_output_contains "prefix --help renders matching commands" "$output" "omarchy theme bg next"
+assert_output_contains "prefix --help includes bg set" "$output" "omarchy theme bg set"
+
+output=$("$CLI" theme bg -h)
+assert_output_contains "prefix -h renders matching commands" "$output" "omarchy theme bg next"
+
 # omarchy-agent takes only flags, so a word after it names the account
 # commands rather than reaching the agent launcher.
 output=$("$CLI" agent account)
@@ -167,6 +174,11 @@ output=$("$CLI" agent account --help)
 assert_output_contains "a family under a flags-only command renders its help" "$output" "omarchy agent account add"
 output=$("$CLI" agent --help)
 assert_output_contains "the flags-only command keeps its own help" "$output" "omarchy agent [--inline] [--pick]"
+
+status=0
+output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || status=$?
+(( status == 2 )) || fail "theme preview with a missing output filename exits 2"
+assert_output_contains "theme preview with a missing output filename prints usage" "$output" "Usage: omarchy agent look theme"
 
 output=$("$CLI" menu --help)
 assert_output_contains "menu group includes share fallback route" "$output" "omarchy menu share"
@@ -237,6 +249,15 @@ if [[ $output == *"omarchy update perform"* ]]; then
 fi
 pass "hidden update perform compatibility wrapper is not shown"
 
+make_tmpdir LEGACY_SPLASH_HOME
+legacy_hook_dir="$LEGACY_SPLASH_HOME/.config/omarchy/hooks/theme-set.d"
+mkdir -p "$legacy_hook_dir"
+printf '%s\n' 'set -e' 'omarchy plymouth set "#1e1411" "#bdb09d" "missing logo.png"' \
+  'echo "Legacy hook continued"' >"$legacy_hook_dir/legacy-splash"
+output=$(HOME="$LEGACY_SPLASH_HOME" omarchy-hook theme-set test 2>&1)
+assert_output_contains "legacy splash command lets the hook continue" "$output" "Legacy hook continued"
+assert_output_contains "legacy splash command gives migration guidance" "$output" "colors.toml"
+
 # These three are install-time plumbing the ISO and install leaves call, so
 # they stay out of the listing a user browses -- while still routing, because
 # those callers use the CLI. A GROUP_DESCRIPTIONS entry would put the group
@@ -247,6 +268,13 @@ if [[ $output == *"apply"* ]]; then
   fail "a group whose commands are all hidden stays out of the top-level listing"
 fi
 pass "a group whose commands are all hidden stays out of the top-level listing"
+
+jq -e --arg help "$output" '
+  [ .commands[] | .group, (.binary | sub("^omarchy-"; "") | split("-")[0]) ] | unique as $active |
+  [ ($help | split("\nGroups:\n")[1] | split("\n\n")[0] | split("\n")[]) | capture("^  (?<g>[a-z0-9-]+)").g ] |
+  (length > 0) and all(. as $g | $active | index($g) != null)
+' "$commands_json_file" >/dev/null || fail "every group advertised in main help has a visible command"
+pass "every group advertised in main help has a visible command"
 
 for internal in omarchy-apply-system omarchy-apply-hardware omarchy-apply-lock; do
   if jq -e --arg binary "$internal" '.commands[] | select(.binary == $binary)' "$commands_json_file" >/dev/null; then
@@ -288,6 +316,34 @@ pass "safe dispatch works for font list"
 
 "$CLI" font current >/dev/null
 pass "safe dispatch works for font current"
+
+# A Chromium-based browser refuses a profile whose SingletonLock names another
+# host, so a rename carries the locks naming the old host, and only those.
+make_tmpdir HOSTNAME_TMPDIR
+hostname_config="$HOSTNAME_TMPDIR/.config"
+mkdir -p "$HOSTNAME_TMPDIR/bin" "$hostname_config"/{chromium,google-chrome,microsoft-edge,vivaldi,BraveSoftware/Brave-Browser}
+echo "my-box" >"$HOSTNAME_TMPDIR/hostname"
+printf '#!/bin/bash\ncat "%s"\n' "$HOSTNAME_TMPDIR/hostname" >"$HOSTNAME_TMPDIR/bin/uname"
+printf '#!/bin/bash\necho "$3" >"%s"\n' "$HOSTNAME_TMPDIR/hostname" >"$HOSTNAME_TMPDIR/bin/sudo"
+chmod +x "$HOSTNAME_TMPDIR/bin/uname" "$HOSTNAME_TMPDIR/bin/sudo"
+ln -s "my-box-4242" "$hostname_config/chromium/SingletonLock"
+ln -s "my-box-77" "$hostname_config/BraveSoftware/Brave-Browser/SingletonLock"
+ln -s "my-box-2-9" "$hostname_config/google-chrome/SingletonLock"
+ln -s "other-host-4242" "$hostname_config/microsoft-edge/SingletonLock"
+echo "my-box-4242" >"$hostname_config/vivaldi/SingletonLock"
+
+hostname_locks() {
+  local lock
+  for lock in chromium BraveSoftware/Brave-Browser google-chrome microsoft-edge; do
+    readlink "$hostname_config/$lock/SingletonLock"
+  done
+  [[ ! -L $hostname_config/vivaldi/SingletonLock ]] && cat "$hostname_config/vivaldi/SingletonLock"
+}
+
+PATH="$HOSTNAME_TMPDIR/bin:$PATH" HOME="$HOSTNAME_TMPDIR" "$ROOT/bin/omarchy-setup-hostname" my-box-2
+[[ $(hostname_locks) == $'my-box-2-4242\nmy-box-2-77\nmy-box-2-9\nother-host-4242\nmy-box-4242' ]] ||
+  fail "a hostname change re-points only the browser locks naming the old host"
+pass "a hostname change re-points only the browser locks naming the old host"
 
 make_tmpdir FONT_TMPDIR
 mkdir -p "$FONT_TMPDIR/.config/foot" "$FONT_TMPDIR/.config/kitty" \
@@ -756,15 +812,11 @@ pass "vscode generated theme clears obsolete extension marker"
 jq -e '.[] | select(.identifier.id == "local.omarchy-theme" and .relativeLocation == "omarchy-theme")' "$PI_TMPDIR/.vscode/extensions/extensions.json" >/dev/null || fail "vscode generated theme registers local extension"
 pass "vscode generated theme registers local extension"
 
-for binary in \
-  omarchy-update \
-  omarchy-theme-set \
-  omarchy-capture-screenshot \
-  omarchy-system \
-  omarchy-pkg-add; do
-  [[ -x $ROOT/bin/$binary ]] || fail "binary is executable: $binary"
-  pass "binary is executable: $binary"
+# The router skips a command that isn't executable, so a missing bit makes it unknown
+for binary in "$ROOT"/bin/omarchy*; do
+  [[ -x $binary ]] || fail "binary is executable: ${binary##*/}"
 done
+pass "every binary is executable"
 
 ROOT="$ROOT" python3 - <<'PY' || exit 1
 import os, re, sys
@@ -876,6 +928,53 @@ assert_output_contains "a bare subcommand gets its own row and summary" "$output
 output=$("$TMPDIR/omarchy" subcmd 2>&1) || true
 [[ $output != *"subcmd-ran"* ]] || fail "subcommands make a bare invocation show help"
 pass "subcommands make a bare invocation show help"
+
+# A top-level | separates alternatives; bare dispatch runs when any alternative
+# consists solely of optional [...] (or [...]...) groups, while pipes inside
+# () or <> stay part of their enclosing alternative.
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Optional first alternative test\n'
+  printf '# omarchy:args=[--check] [--yes] | status | revert\n'
+  printf 'echo optalt-ran\n'
+} >"$TMPDIR/omarchy-optalt"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Repeated optional alternative test\n'
+  printf '# omarchy:args=[--item VAL]... [NAME...] | --other\n'
+  printf 'echo optrepeat-ran\n'
+} >"$TMPDIR/omarchy-optrepeat"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Required alternatives test\n'
+  printf '# omarchy:args=status | set <name>\n'
+  printf 'echo reqalt-ran\n'
+} >"$TMPDIR/omarchy-reqalt"
+{
+  printf '#!/bin/bash\n\n'
+  printf '# omarchy:summary=Required grouped alternatives test\n'
+  printf '# omarchy:args=[--file <path>] (--all | <key> [fallback])\n'
+  printf 'echo reqgroup-ran\n'
+} >"$TMPDIR/omarchy-reqgroup"
+chmod +x "$TMPDIR/omarchy-optalt" "$TMPDIR/omarchy-optrepeat" "$TMPDIR/omarchy-reqalt" "$TMPDIR/omarchy-reqgroup"
+
+output=$("$TMPDIR/omarchy" optalt)
+assert_output_contains "bare dispatch runs when an alternative is all optional" "$output" "optalt-ran"
+
+output=$("$TMPDIR/omarchy" optrepeat)
+assert_output_contains "bare dispatch runs when an alternative uses repeated optional groups" "$output" "optrepeat-ran"
+
+status=0
+output=$("$TMPDIR/omarchy" reqalt 2>&1) || status=$?
+(( status == 1 )) || fail "bare command where every alternative requires args exits 1"
+[[ $output != *"reqalt-ran"* ]] || fail "bare command where every alternative requires args does not run"
+assert_output_contains "bare command where every alternative requires args renders help" "$output" "Usage:"
+
+status=0
+output=$("$TMPDIR/omarchy" reqgroup 2>&1) || status=$?
+(( status == 1 )) || fail "bare command with required parenthesized alternatives exits 1"
+[[ $output != *"reqgroup-ran"* ]] || fail "bare command with required parenthesized alternatives does not run"
+assert_output_contains "bare command with required parenthesized alternatives renders help" "$output" "Usage:"
 
 # A trailing --help must render help even when the route only partially
 # resolves, leaving unresolved words ahead of the flag (e.g. `update aur --help`
