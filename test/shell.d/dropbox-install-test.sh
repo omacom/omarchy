@@ -14,10 +14,10 @@ printf '%s\n' "$TEST_PAGE_SIZE"
 exit "$TEST_GETCONF_STATUS"
 SH
 
-for helper in omarchy-pkg-add omarchy-plugin-enable uwsm-app; do
+for helper in omarchy-pkg-add omarchy-plugin-enable omarchy-launch-app; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "${0##*/}" "$*" >&3\n' >"$test_tmp/$helper"
 done
-chmod +x "$test_tmp"/{getconf,omarchy-pkg-add,omarchy-plugin-enable,uwsm-app}
+chmod +x "$test_tmp"/{getconf,omarchy-pkg-add,omarchy-plugin-enable,omarchy-launch-app}
 
 install_dropbox() {
   PATH="$test_tmp:/usr/bin:/bin" HOME="$test_tmp" TEST_PAGE_SIZE="$1" TEST_GETCONF_STATUS="${2:-0}" \
@@ -41,6 +41,6 @@ fi
 pass "a failed page-size check is not mistaken for success"
 
 calls=$(install_dropbox 4096) || fail "Dropbox installer accepts 4 KiB pages" "$(cat "$test_tmp/err")"
-expected=$'omarchy-pkg-add dropbox dropbox-cli libappindicator python-gpgme\nomarchy-plugin-enable omarchy.dropbox\nuwsm-app -- dropbox-cli start'
+expected=$'omarchy-pkg-add dropbox dropbox-cli libappindicator python-gpgme\nomarchy-plugin-enable omarchy.dropbox\nomarchy-launch-app -- dropbox-cli start'
 [[ $calls == "$expected" ]] || fail "4 KiB path installs, enables and starts Dropbox" "$calls"
 pass "4 KiB pages still go through the existing Dropbox setup"
