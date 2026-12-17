@@ -18,6 +18,7 @@ from pathlib import Path
 from . import browserd
 from .capture import image_size
 from .cli import Parser, _bounded, _stdin_or
+from .commitment import Confirmation, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, _q, begins, control
 
@@ -316,7 +317,6 @@ SECRET_FOCUS = ("The page's focus is on a password or other secret field, or ins
 
 
 def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -> None:
-  from .commitment import consequence
   events = [_key(c) for c in combos]  # every combo is checked before the first is sent
   try:
     for combo, event in zip(combos, events):
@@ -562,24 +562,22 @@ def _checked_aim(aim: dict) -> tuple:
 
 def _click(tab: Tab, n: int, confirmation=None) -> dict:
   aim, what, label = _ready(tab, n)
-  approved = None
-  if confirmation is not None:
+  confirmation = confirmation or Confirmation()
+  if confirmation.requested:
     expression = f"window.__omarchy.commitment({n})"
     before = tab.js(expression)
     if not before or before["name"] != what["name"]:
       raise ComputerError("The page changed the action. List its controls again")
-    if confirmation.check(before["name"]):
-      approved = before["name"]
-      aim, what, label = _ready(tab, n)  # the page may change while the person is deciding
-      if tab.js(expression) != before:
-        raise ComputerError("The page changed the action during confirmation. List its controls again")
-  return _click_ready(tab, aim, what, label, approved)
+    confirmation.check(before["name"])
+    aim, what, label = _ready(tab, n)
+    if what["name"] != before["name"] or tab.js(expression) != before:
+      raise ComputerError("The page changed the action during confirmation. List its controls again")
+  else:
+    confirmation.check(what["name"])
+  return _click_ready(tab, aim, what, label)
 
 
-def _click_ready(tab: Tab, aim: dict, what: dict, label: str, approved: str | None = None) -> dict:
-  from .commitment import Confirmation
-  if what["name"] != approved:
-    Confirmation().check(what["name"])
+def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
   if aim.get("hidden") or aim.get("offscreen"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
   if aim.get("unpressable"):
@@ -603,6 +601,7 @@ def _download(tab: Tab, n: int, folder: str | None, timeout: int) -> dict:
   conn.call("omarchy.downloadDirectory", {"folder": folder, "frame": frame})
   mark = len(conn.events)
   aim, what, label = _checked_aim(_aim(tab, n, scroll=False))
+  Confirmation().check(what["name"])
   _click_ready(tab, aim, what, label)
   guid = None
   deadline = time.monotonic() + timeout
@@ -636,28 +635,25 @@ def _download(tab: Tab, n: int, folder: str | None, timeout: int) -> dict:
 
 
 def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
-  from .commitment import Confirmation
   confirmation = confirmation or Confirmation()
   aim, what, label = _ready(tab, n)
   if aim.get("hidden"):
     raise ComputerError(f"{label} is not shown on the page, so it cannot be filled")
   if "secret" in what.get("states", []):
     raise ComputerError(f"{label} takes a password or other secret, which is never filled in: ask the person to enter it")
-  option = tab.js(f"window.__omarchy.choose({n}, {json.dumps(text)}, true)")
-  expected = option.get("choice") if isinstance(option, dict) else None
-  if expected:
+  choose = f"window.__omarchy.choose({n}, {json.dumps(text)}"
+  chosen = tab.js(f"{choose}, true)")
+  if isinstance(chosen, dict) and (expected := chosen.get("choice")) is not None:
     confirmation.check(expected["label"])
-  elif option is None and confirmation.requested and not enter:
-    if confirmation.check(what["name"]):
-      aim, what, label = _ready(tab, n)
-      if "secret" in what.get("states", []):
-        raise ComputerError(f"{label} now takes a secret")
-  chosen = option
-  if expected is not None:
     try:
-      chosen = tab.js(f"window.__omarchy.choose({n}, {json.dumps(text)}, false, {json.dumps(expected)})", acts=True)
+      chosen = tab.js(f"{choose}, false, {json.dumps(expected)})", acts=True)
     except Interrupted:
       return {"filled": what, "note": "The page opened a dialog when the option was chosen"}
+  elif chosen is None and confirmation.requested and not enter:
+    confirmation.check(what["name"])
+    aim, what, label = _ready(tab, n)
+    if "secret" in what.get("states", []):
+      raise ComputerError(f"{label} now takes a secret")
   if chosen is not None:
     if isinstance(chosen, dict) and chosen.get("changed"):
       raise ComputerError(f"{label} changed during confirmation. List its options again")
@@ -847,7 +843,6 @@ def _run(verb: str, a, url: str | None):
       raise NotFound("No dialog is open on the page")
     params = {"accept": a.answer == "accept"}
     if params["accept"]:
-      from .commitment import Confirmation
       if Confirmation(a.confirm).check(dialog.get("message") or "Accept browser dialog"):
         current = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
         if current != dialog:
@@ -894,10 +889,9 @@ def _run(verb: str, a, url: str | None):
         raise Usage("Nothing to type")
     watch = Watch(tab) if report else None
     if verb == "press":
-      from .commitment import Confirmation
       confirmation = Confirmation(a.confirm)
       if text is None:
-        result = {"pressed": _click(tab, n, confirmation)} if a.confirm else {"pressed": _click(tab, n)}
+        result = {"pressed": _click(tab, n, confirmation)}
       else:
         result = fill(tab, n, text, a.enter, confirmation)
     elif verb == "type":
@@ -909,7 +903,6 @@ def _run(verb: str, a, url: str | None):
         pass
       result = {"typed": len(text)}
     else:
-      from .commitment import Confirmation
       _send_keys(tab, a.combos, guard=True, confirmation=Confirmation(a.confirm))
       result = {"keys": a.combos}
     if watch:

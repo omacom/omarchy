@@ -398,57 +398,45 @@ def _act(verb: str, a, guard=None):
     return {**send([], text), "_acted_on": acted_on}
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
-  if confirm_keys or guard is not None:
-    if confirm_keys:
-      from .commitment import Confirmation
-      confirmation = Confirmation(a.confirm, a.host_bus)
-      if window is not None and not hidden:
-        if guard is not None:
-          guard()
-        hypr.focus(window)
-
-    def current():
-      if hidden:
-        return hypr.find(window["address"])
-      focused = next((w for w in hypr.windows() if w["focused"]), None)
-      if guard is not None and (focused is None or focused["address"] != window["address"]):
-        raise ComputerError("Focus left the sequence window")
-      return focused
-
-    for index, (combo, (_, key), types) in enumerate(zip(combos, parsed, typing)):
-      if index and (types or key in activations or a.confirm):
-        time.sleep(0.15)  # let the app report the focus set by the previous key
-      if index and guard is not None and not hidden and not confirm_keys and hypr.active_address() != window["address"]:
-        raise ComputerError("Focus left the sequence window")
-      if types:
-        no_secret(current() if confirm_keys else None)
-      recheck_approval = None
-      if confirm_keys:
-        if key in activations:
-          recheck_approval = a11y.confirm_activation(current(), key in ("Return", "KP_Enter"), confirmation, current)
-        elif confirmation.requested:
-          recheck_approval = a11y.confirm_activation(current(), False, confirmation, current, shortcut=combo)
-      send([combo], None, recheck_approval)
-    return {"keys": combos, "_acted_on": acted_on}
-  if not any(typing):
+  any_typing = any(typing)
+  if not confirm_keys and guard is None and (not any_typing or not (hypr.DESKTOP or hidden)):
+    # A single send preserves focus changes within ordinary foreground key runs.
+    if any_typing:
+      no_secret()
     return {**send(combos, None), "_acted_on": acted_on}
-  if hypr.DESKTOP:
-    if window is not None:
-      hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
-      window = None
-  elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
-    # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
-    no_secret()
-    return {**send(combos, None), "_acted_on": acted_on}
-  # In the agent's own desktop or window, one at a time, looking before each that types: a Tab before it can
-  # move focus into a secret field.
-  for i, (combo, types) in enumerate(zip(combos, typing)):
+
+  if confirm_keys:
+    from .commitment import Confirmation
+    confirmation = Confirmation(a.confirm, a.host_bus)
+    if window is not None and not hidden:
+      if guard is not None:
+        guard()
+      hypr.focus(window)
+  elif guard is None and hypr.DESKTOP and window is not None:
+    hypr.focus(window)
+    window = None
+
+  def current():
+    if confirm_keys and hidden:
+      return hypr.find(window["address"])
+    focused = next((w for w in hypr.windows() if w["focused"]), None)
+    if guard is not None and (focused is None or focused["address"] != window["address"]):
+      raise ComputerError("Focus left the sequence window")
+    return focused
+
+  for index, (combo, (_, key), types) in enumerate(zip(combos, parsed, typing)):
+    if index and (types or key in activations or a.confirm):
+      time.sleep(0.15)  # let the app report the focus set by the previous key
+    if index and guard is not None and not hidden and not confirm_keys and hypr.active_address() != window["address"]:
+      raise ComputerError("Focus left the sequence window")
     if types:
-      if i:
-        time.sleep(0.15)  # for the app to report where the keys before moved focus
-      # In the desktop the keys before may have moved focus to another window, such as a dialog Return opened.
-      no_secret(next((w for w in hypr.windows() if w["focused"]), None) if hypr.DESKTOP else None)
-    send([combo], None)
+      no_secret(current() if confirm_keys or (guard is None and hypr.DESKTOP) else None)
+    recheck_approval = None
+    if key in activations or a.confirm:
+      recheck_approval = a11y.confirm_activation(
+        current(), key in ("Return", "KP_Enter"), confirmation, current, shortcut=None if key in activations else combo,
+      )
+    send([combo], None, recheck_approval)
   return {"keys": combos, "_acted_on": acted_on}
 
 
