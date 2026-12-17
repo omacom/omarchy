@@ -1255,9 +1255,10 @@ class FakePointer:
   def scroll(self, n, horizontal=False): self.sent.append(("scroll", n))
   def button(self, code, pressed): self.sent.append(("button", pressed))
   def close(self): pass
-real_session, real_psleep, real_cursor = pointer._session, pointer.time.sleep, hypr.cursor
+real_session, real_psleep, real_cursor, real_monitors_p = pointer._session, pointer.time.sleep, hypr.cursor, hypr.monitors
 fake = FakePointer()
 pointer._session, pointer.time.sleep = lambda: (fake, {"x": 0, "y": 0, "width": 1280, "height": 800}), lambda s: None
+hypr.monitors = lambda: [{"x": 0, "y": 0, "width": 1280, "height": 800}]
 def cursor_at_last_move():
   _, x, y = next(event for event in reversed(fake.sent) if event[0] == "move")
   return {"x": x, "y": y}
@@ -1310,7 +1311,7 @@ with patch.object(hypr, "monitors", return_value=[{"x": 0, "y": 0, "width": 1280
     assert "left the target" in str(error) and fake.sent == [
       ("move", 150, 150), ("button", True), ("move", 225, 150), ("button", False)
     ], fake.sent
-pointer._session, pointer.time.sleep, hypr.cursor = real_session, real_psleep, real_cursor
+pointer._session, pointer.time.sleep, hypr.cursor, hypr.monitors = real_session, real_psleep, real_cursor, real_monitors_p
 # A hidden window with no accessibility tree needs the screen, and says so.
 canvas["visible"] = False
 assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})
@@ -1368,13 +1369,13 @@ try:
   raise AssertionError("a click on the agent's workspace should be refused")
 except ComputerError as e:
   assert "where nothing is clicked" in str(e)
-# A pointer fallback looks once more just before clicking: a window gone from the screen is not clicked.
+# A pointer fallback rechecks the window inside the pointer driver, after it starts preparing the click.
 shown_w = win("0xf", workspace=1, visible=True, focused=True)
 looks = iter([[shown_w], [win("0xf", workspace=1, visible=False)]])
 hypr.windows = lambda: next(looks)
 real_covering, real_focus, real_click = hypr.covering, hypr.focus, a11y.pointer.click
 hypr.covering, hypr.focus = lambda *a, **k: None, lambda w: None
-a11y.pointer.click = lambda *a: (_ for _ in ()).throw(AssertionError("must not click a window that left the screen"))
+a11y.pointer.click = lambda x, y, *, guard: guard()
 clicked_target = fake_target(Tree("frame", "Fake"))
 clicked_target.window = dict(shown_w)
 try:

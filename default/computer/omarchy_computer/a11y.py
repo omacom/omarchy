@@ -1226,25 +1226,30 @@ def _pointer_click(target: Target, element: dict, why: str, ready=None) -> None:
   if not _on_screen(target, element):
     raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
   x, y = element["center"]["x"], element["center"]["y"]
-  for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
-    above = hypr.covering(target.window, x, y, raised=True)
+
+  def uncovered(window):
+    above = hypr.covering(window, x, y, raised=True)
     if above:
       raise ComputerError(f'"{element["name"]}" {why}, and {above["class"] or above["address"]} covers it',
                           covering={k: above[k] for k in ("address", "class", "title")})
-    if focused:
-      break
-    hypr.focus(target.window)
-    now = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
-    if now is None or any(now[k] != target.window[k] for k in ("x", "y", "width", "height")):
-      raise ComputerError(f'{target.window["class"]} moved when it took focus: list its controls again')
-    target.window = now
-  # Last look before the click: the person may have put the window's workspace away or focused elsewhere.
-  last = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
-  if last is None or not last["visible"] or not last["focused"]:
-    raise ComputerError(f'{target.window["class"]} left the screen or lost focus before the click: nothing was clicked')
-  if ready is not None:
-    ready()
-  pointer.click(x, y)
+
+  window = target.window
+  identity = ("pid", "stable_id", "workspace", "x", "y", "width", "height")
+
+  def check_window():
+    current = next((w for w in hypr.windows() if w["address"] == window["address"]), None)
+    if (current is None or not current["visible"] or not current["focused"]
+        or any(current.get(k) != window.get(k) for k in identity)):
+      raise ComputerError(f'{window["class"]} moved, left the screen or lost focus: nothing was clicked')
+    uncovered(current)
+    if ready is not None:
+      ready()
+    return current
+
+  uncovered(window)
+  hypr.focus(window)
+  target.window = check_window()
+  pointer.click(x, y, guard=check_window)
 
 
 def read(window: str | None = None, limit: int = 20000) -> dict:
