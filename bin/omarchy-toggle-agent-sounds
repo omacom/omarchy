@@ -1,0 +1,66 @@
+#!/usr/bin/python3
+# omarchy:summary=Toggle short chimes for background coding agents
+# omarchy:args=[toggle|on|off]
+# omarchy:examples=omarchy toggle agent-sounds on | omarchy toggle agent-sounds off
+
+import math
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+
+# Render once when enabled. The notification path only has to play a WAV.
+rate = 24000
+# Base pitch, attack, then partials as (frequency ratio, amplitude, decay).
+voices = {
+  "default": (587.33, .01, [(1, 1, 8)]),
+  "claude": (523.25, .003, [(1, 1, 9), (3.99, .42, 31), (7.2, .14, 48)]),
+  "codex": (659.25, .008, [(1, 1, 6), (2, .30, 12), (3, .10, 20)]),
+  "agy": (880, .016, [(1, 1, 5), (1.009, .52, 6), (2.71, .30, 12), (4.17, .16, 18)]),
+}
+# Semitone offsets, spacing and duration in seconds.
+cues = {
+  "done": ([7, 0], .155, .32),
+  "input": ([2], 0, .36),
+  "question": ([0, 9], .17, .36),
+  "plan": ([0, 4, 7], .13, .36),
+  "permission": ([4, 4], .17, .12),
+}
+
+
+def render(voice, cue):
+  base, rise, partials = voices[voice]
+  notes, gap, duration = cues[cue]
+  length = round(duration * rate)
+  samples = [0.] * (length + round((len(notes) - 1) * gap * rate))
+  for index, semitones in enumerate(notes):
+    start = round(index * gap * rate)
+    omega = math.tau * base * 2 ** (semitones / 12)
+    for i in range(length):
+      t = i / rate
+      envelope = min(1, t / rise, (length - 1 - i) / (.05 * rate))
+      samples[start + i] += envelope * sum(a * math.exp(-k*t) * math.sin(omega*h*t) for h, a, k in partials)
+  rms = math.sqrt(sum(x*x for x in samples) / len(samples))
+  gain = min(.095 / rms, .6 / max(map(abs, samples)))
+  return struct.pack(f"<{len(samples)}h", *(round(x * gain * 32767) for x in samples))
+
+
+action = sys.argv[1] if len(sys.argv) > 1 else "toggle"
+if len(sys.argv) > 2 or action not in ("toggle", "on", "off"):
+  sys.exit("Usage: omarchy toggle agent-sounds [toggle|on|off]")
+if action == "toggle":
+  action = "off" if subprocess.call(["omarchy-toggle-enabled", "agent-sounds"]) == 0 else "on"
+if action == "on":
+  folder = Path.home() / ".local/state/omarchy/agent-sounds"
+  folder.mkdir(parents=True, exist_ok=True)
+  with tempfile.TemporaryDirectory(dir=folder) as tmp:
+    for voice in voices:
+      for cue in cues:
+        path = Path(tmp) / f"{voice}-{cue}.wav"
+        with wave.open(str(path), "wb") as out:
+          out.setparams((1, 2, rate, 0, "NONE", ""))
+          out.writeframes(render(voice, cue))
+        path.replace(folder / path.name)
+sys.exit(subprocess.call(["omarchy-toggle", "agent-sounds", action]))

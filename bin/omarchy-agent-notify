@@ -49,7 +49,7 @@ def antigravity_reply(conversation):
   return ""
 
 
-def focus_action():
+def terminal_target():
   # The hook or Herdr client is a descendant of the terminal window.
   try:
     clients = json.loads(subprocess.check_output(
@@ -58,16 +58,33 @@ def focus_action():
     while pid > 1:
       windows = [window for window in clients if window.get("pid") == pid]
       if len(windows) > 1:
-        return []
+        return [], False
       if windows:
         address = windows[0].get("address", "")
         if re.fullmatch(r"0x[0-9a-fA-F]+", address):
-          return ["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']
+          focus = ["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']
+          order = windows[0].get("focusHistoryID")
+          return focus, isinstance(order, int) and order != 0
       stat = Path(f"/proc/{pid}/stat").read_bytes()
       pid = int(stat.rsplit(b") ", 1)[1].split()[1])
   except (OSError, ValueError, IndexError, subprocess.SubprocessError):
     pass
-  return []
+  return [], False
+
+
+def herdr_sounds_off():
+  # Herdr plays its own chime by default, independently of desktop delivery.
+  import tomllib
+
+  config = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+  path = Path(os.getenv("HERDR_CONFIG_PATH") or config / "herdr/config.toml")
+  try:
+    if not path.is_file():
+      return False
+    with path.open("rb") as stream:
+      return tomllib.load(stream)["ui"]["sound"]["enabled"] is False
+  except (OSError, ValueError, TypeError, KeyError):
+    return False
 
 
 def notify(agent, event, data):
@@ -79,22 +96,35 @@ def notify(agent, event, data):
   if event == "notification" and notification not in ("permission_prompt", "elicitation_dialog", "question"):
     return
 
-  if event == "done":
+  done = event == "done"
+  cue = "done" if done else "input"
+  if done:
     detail = data.get("last_assistant_message") or data.get("lastAssistantMessage")
     if agent == "agy" and not detail:
       detail = antigravity_reply(data.get("conversationId"))
   else:
     tool = data.get("tool_input") or data.get("toolInput") or {}
     name = data.get("tool_name") or data.get("toolName")
-    if name == "AskUserQuestion" and data.get("hook_event_name") == "PermissionRequest" and agent == "claude":
+    hook = data.get("hook_event_name") or data.get("hookEventName")
+    if name == "AskUserQuestion" and hook == "PermissionRequest" and agent == "claude":
       return  # PreToolUse already announced this question.
     questions = tool.get("questions") or data.get("questions") or []
     question = questions[0].get("question") if questions else None
+    # Codex asks this hook before its automatic reviewer decides. Only a
+    # confirmed interruption (e.g. Herdr's needs_attention) warrants a sound.
+    if agent == "codex" and hook == "PermissionRequest":
+      cue = None
+    elif name == "ExitPlanMode":
+      cue = "plan"
+    elif (question or name in ("AskUserQuestion", "request_user_input", "request_user_input_async")
+          or notification in ("question", "elicitation_dialog")):
+      cue = "question"
+    elif hook == "PermissionRequest" or notification == "permission_prompt":
+      cue = "permission"
     detail = question or data.get("message") or tool.get("description")
     if not detail and name:
       detail = f"Approve {name}?"
 
-  done = event == "done"
   if os.getenv("HERDR_ENV") == "1":
     pane = os.getenv("HERDR_PANE_ID")
     body = preview_text(detail, 80)
@@ -106,10 +136,10 @@ def notify(agent, event, data):
     return
 
   folder = Path(data.get("cwd") or os.getcwd()).name
-  show(agent, done, folder, detail, provider=data.get("provider"))
+  show(agent, done, folder, detail, provider=data.get("provider"), cue=cue)
 
 
-def show(agent, done, folder, detail, provider=None, herdr=False, machine=None):
+def show(agent, done, folder, detail, provider=None, herdr=False, machine=None, cue=None):
   lifetime = ["--transient", "-t", "15000"] if done else ["--sticky"]
   name = names.get(agent, agent.capitalize())
   request = "needs you" if herdr else "needs your input"
@@ -132,7 +162,15 @@ def show(agent, done, folder, detail, provider=None, herdr=False, machine=None):
     icon = ["--image", image]
   command = ["omarchy-notification-send", "--app-name", "Omarchy Agents", "-g", "󰚩",
              *icon, *lifetime, "--body-text", body, title]
-  focus = focus_action()
+  focus, background = terminal_target()
+  # Herdr already filters out the active pane, even in a focused terminal.
+  if herdr:
+    cue = ("done" if done else "input") if herdr_sounds_off() else None
+  elif not background:
+    cue = None
+  if cue:
+    voice = agent if agent in ("claude", "codex", "agy") else "default"
+    command[1:1] = ["--agent-sound", f"{voice}-{cue}"]
   if herdr:
     # Only the client that sent the event knows which pane to select.
     terminal = ["omarchy-hyprland-focus-app", "^org[.]omarchy[.]herdr$"]

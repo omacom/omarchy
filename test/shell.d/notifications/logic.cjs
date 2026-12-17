@@ -439,7 +439,7 @@ function runIn(scope, ...names) {
 
 // Admission, close and replay run for real; only the ListModel, QObject
 // signals, the deferred event loop and external effects are faked.
-const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
+const capacityFunctions = ['queueAgentSound', 'playAgentSound', 'pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
@@ -523,6 +523,36 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // Play agent sounds once, in order, only if the card is still live.
+  const s = newCapacityScope()
+  s.Quickshell.env = () => '/home/test'
+  s.agentSounds = { loaded: false }
+  s.agentSoundQueue = []
+  s.agentPlayer = { running: false }
+  const agent = (id, cue) => Object.assign(s.fakeNotification(id), {
+    appName: 'Omarchy Agents', hints: { 'omarchy-agent-sound': cue }
+  })
+  s.admit(agent(1, 'claude-done'))
+  assert.equal(s.agentPlayer.running, false, 'opt in first')
+  s.agentSounds.loaded = true
+  s.admit(agent(2, '../other'))
+  assert.equal(s.agentPlayer.running, false, 'cannot supply a file name')
+  s.doNotDisturb = true
+  s.admit(agent(3, 'codex-permission'))
+  assert.equal(s.agentPlayer.running, false, 'quiet also mutes chimes')
+  s.doNotDisturb = false
+  const first = agent(4, 'claude-plan')
+  s.admit(first, agent(5, 'agy-done'), agent(6, 'codex-question'))
+  first.replace({ body: 'Updated' })
+  s.drainCallLater()
+  assert.match(s.agentPlayer.command.at(-1), /\/claude-plan\.wav$/)
+  s.closeToast(s.keyForOriginal(5), 'dismissed', true)
+  s.agentPlayer.running = false
+  s.playAgentSound()
+  assert.match(s.agentPlayer.command.at(-1), /\/codex-question\.wav$/)
+  assert.equal(s.agentSoundQueue.length, 0, 'dismissals and replacements stay silent')
+}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()

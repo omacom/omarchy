@@ -59,6 +59,45 @@ Item {
   // Persisted: nothing on screen says the desktop is quiet, so a reload must not lift it.
   function saveQuiet() { saveSoon("quiet") }
 
+  // Only new, visible agent cards can chime. Keep the cue out of history.
+  FileView {
+    id: agentSounds
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/toggles/agent-sounds"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+  }
+
+  property var agentSoundQueue: []
+  Process {
+    id: agentPlayer
+    onExited: Qt.callLater(service.playAgentSound)
+  }
+
+  function queueAgentSound(key) {
+    var sender = refs[key]
+    var cue = sender && sender.hints && sender.hints["omarchy-agent-sound"]
+    if (!agentSounds.loaded || doNotDisturb || !cue || typeof cue !== "string") return
+    // A bus sender can pick a built-in cue, never a path or command.
+    if (!/^(claude|codex|agy|default)-(done|input|question|permission|plan)$/.test(cue)) return
+    agentSoundQueue.push({ key: key, sender: sender, cue: cue })
+    if (agentSoundQueue.length > 8) agentSoundQueue.shift()
+    playAgentSound()
+  }
+
+  function playAgentSound() {
+    if (agentPlayer.running) return
+    while (agentSoundQueue.length) {
+      var next = agentSoundQueue.shift()
+      if (!agentSounds.loaded || doNotDisturb || fullscreenOn(targetDisplayName)) continue
+      if (refs[next.key] !== next.sender || leaving[next.key]) continue
+      agentPlayer.command = ["timeout", "3", "pw-play", "--volume", "0.6",
+        Quickshell.env("HOME") + "/.local/state/omarchy/agent-sounds/" + next.cue + ".wav"]
+      agentPlayer.running = true
+      break
+    }
+  }
+
   readonly property int gap: Style.space(6)
 
   // ------------------------------------------------------------- the bar
@@ -765,6 +804,7 @@ Item {
         service.arriving = key
         toasts.insert(0, row)
         service.arriving = ""
+        if (row.app === "Omarchy Agents") service.queueAgentSound(key)
         // It drops in from just above where it lands, from under the bar for
         // the top card, and fades in on the way.
         var landing = service.layout.placements[key]

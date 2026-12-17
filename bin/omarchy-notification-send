@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Send an Omarchy desktop notification
-# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--wait] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
+# omarchy:args=[--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--wait] [--agent-sound <cue>] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]
 # omarchy:examples=omarchy notification send "Reminder" "5 minutes are up" -g 󰢌
 
 set -euo pipefail
@@ -18,6 +18,7 @@ expire_timeout=-1
 replaces_id=0
 print_id=0
 wait_for_click=0
+agent_sound=
 transient=0
 sticky=0
 exec_args=()
@@ -28,7 +29,7 @@ with_args=()
 parsed_option_args=0
 
 usage() {
-  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--wait] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
+  echo "Usage: omarchy-notification-send [--app-name <app-name>] [-g <glyph>] [-u <low|normal|critical>] [-i <icon>] [-t <ms>] [-r <id>] [-p] [--wait] [--agent-sound <cue>] [--transient] [--sticky] [--body-text <text>] [--image <path-or-uri>] <headline> [description] [--exec <program> [args...] | --action <label> <program> [words...]... [--with <args...>]]" >&2
 }
 
 # Recognize a known option, in both `--flag value` and `--flag=value` forms.
@@ -117,6 +118,10 @@ while (($# > 0)); do
   elif [[ $1 == "--wait" ]]; then
     wait_for_click=1
     shift
+  elif [[ $1 == "--agent-sound" ]]; then
+    (( $# >= 2 )) || { usage; exit 1; }
+    agent_sound=$2
+    shift 2
   elif parse_omarchy_option "$@"; then
     shift "$parsed_option_args"
   else
@@ -212,6 +217,10 @@ esac
 # the rest are strings. The click command rides here as omarchy-exec-argv, built
 # only from --exec below.
 hints=(urgency y "$urgency_byte")
+
+if [[ -n $agent_sound ]]; then
+  hints+=(omarchy-agent-sound s "$agent_sound")
+fi
 
 if ((plain_body)); then
   hints+=(omarchy-plain-body b true)
