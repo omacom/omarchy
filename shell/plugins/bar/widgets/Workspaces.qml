@@ -54,6 +54,14 @@ BarWidget {
     return (id - 1) % root.slots + 1
   }
 
+  // Slots repeat on each monitor. Keep labels short enough for a fixed button.
+  function labelForSlot(slot) {
+    var labels = setting("labels", null)
+    var label = Array.isArray(labels) ? labels[slot - 1] : null
+    if (typeof label !== "string" || !label.trim()) return ""
+    return /^(?:[^\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])$/.test(label) ? label : ""
+  }
+
   function activeWorkspaceId() {
     return root.monitor && root.monitor.activeWorkspace ? root.monitor.activeWorkspace.id : -1
   }
@@ -271,8 +279,9 @@ BarWidget {
         Layout.topMargin: firstGuest && root.vertical ? Style.space(6) : 0
 
         bar: root.bar
+        readonly property string customLabel: root.labelForSlot(slot)
         // A theme's own picture for each workspace takes the number's place.
-        readonly property string picture: String((shown ? root.setting("imageActive", "") : occupied ? "" : root.setting("imageEmpty", "")) || root.setting("image", ""))
+        readonly property string picture: customLabel ? "" : String((shown ? root.setting("imageActive", "") : occupied ? "" : root.setting("imageEmpty", "")) || root.setting("image", ""))
         labelVisible: picture === ""
 
         Image {
@@ -286,7 +295,8 @@ BarWidget {
           scale: parent.pressScale
         }
 
-        text: shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot))
+        text: customLabel || (shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot)))
+        active: shown && customLabel.length > 0
         opacity: occupied || shown || root.setting("imageEmpty", "") !== "" ? 1 : 0.5
         horizontalMargin: 6
         verticalPadding: 6
