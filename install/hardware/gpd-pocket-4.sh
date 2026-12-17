@@ -65,4 +65,10 @@ ACTION=="add|change", KERNEL=="event[0-9]*", ATTRS{name}=="NVTK0603:00 0603:F001
 EOF
   sudo udevadm control --reload || true
   sudo udevadm trigger --action=change --subsystem-match=input || true
+
+  # The installer and deferred first boot take care of rebuilding boot images.
+  # An upgrade records the same marker only after its own rebuild.
+  if [[ ${OMARCHY_FIRST_INSTALL:-0} == "1" || ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-0} == "1" ]]; then
+    sudo install -Dm644 /dev/null /var/lib/omarchy/migrations/1788852858
+  fi
 fi
