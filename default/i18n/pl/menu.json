@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Strojenie RAM",
     "description": "Dostrój zram, odzyskiwanie i pamięć GPU do zainstalowanej pamięci RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

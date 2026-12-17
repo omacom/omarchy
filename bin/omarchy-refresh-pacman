@@ -5,6 +5,11 @@
 
 set -e
 
+if (( $# > 1 )); then
+  echo "Usage: omarchy refresh pacman [stable|rc|edge]" >&2
+  exit 2
+fi
+
 channel="${1:-}"
 if [[ -n $channel && $channel != "stable" && $channel != "rc" && $channel != "edge" ]]; then
   echo "Invalid channel: $channel" >&2

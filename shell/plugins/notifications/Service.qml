@@ -1321,6 +1321,7 @@ Item {
   property var liveEntries: []
   property var historyEntries: []
   property var unsaved: ({})
+  property var storeReloads: ({})
 
   function storePut(row) {
     // The transient hint asks to by-pass persistence: such a card is not
@@ -1380,19 +1381,44 @@ Item {
 
   // A file is written only once it has been read, so startup never
   // overwrites what the last session left; its loader saves again.
-  function flushStore() {
-    if (unsaved.live && liveLoaded) {
-      delete unsaved.live
-      liveFile.setText(Store.serialise(liveEntries))
+  function flushStore(closing) {
+    if (unsaved.live && liveLoaded) flushFile("live", liveFile, Store.serialise(liveEntries), closing)
+    if (unsaved.history && historyLoaded) flushFile("history", historyFile, Store.serialise(historyEntries), closing)
+    if (unsaved.quiet && quietLoaded) flushFile("quiet", quietFile, Store.serialiseQuiet({ dnd: doNotDisturb }), closing)
+  }
+
+  function flushFile(file, view, contents, closing) {
+    if (storeReloads[file] === "reading") return
+    if (storeReloads[file] === "failed") {
+      if (closing) return
+      // FileView caches even failed writes and skips identical text until reloaded.
+      storeReloads[file] = "reading"
+      view.reload()
+      return
     }
-    if (unsaved.history && historyLoaded) {
-      delete unsaved.history
-      historyFile.setText(Store.serialise(historyEntries))
+    delete unsaved[file]
+    view.setText(contents)
+  }
+
+  function storeSaveFailed(file, error) {
+    unsaved[file] = true
+    storeReloads[file] = "failed"
+    console.warn("Could not save notification " + file + " state (FileView error " + error + ")")
+  }
+
+  function storeRead(file, load, text) {
+    if (storeReloads[file] === "reading") {
+      storeResumed(file)
+    } else {
+      load(text)
     }
-    if (unsaved.quiet && quietLoaded) {
-      delete unsaved.quiet
-      quietFile.setText(Store.serialiseQuiet({ dnd: doNotDisturb }))
-    }
+  }
+
+  function storeResumed(file) {
+    if (!storeReloads[file]) return
+    // A newer write can finish in place of a reload. Defer the next write in either case.
+    delete storeReloads[file]
+    saveSoon(file)
   }
 
   function loadLive(text) {
@@ -1434,8 +1460,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/live.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadLive(text())
-    onLoadFailed: service.loadLive("")
+    onLoaded: service.storeRead("live", service.loadLive, text())
+    onLoadFailed: service.storeRead("live", service.loadLive, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("live", error) }
+    onSaved: service.storeResumed("live")
   }
 
   FileView {
@@ -1443,8 +1471,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/history.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadHistory(text())
-    onLoadFailed: service.loadHistory("")
+    onLoaded: service.storeRead("history", service.loadHistory, text())
+    onLoadFailed: service.storeRead("history", service.loadHistory, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("history", error) }
+    onSaved: service.storeResumed("history")
   }
 
   FileView {
@@ -1452,8 +1482,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/quiet.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadQuiet(text())
-    onLoadFailed: service.loadQuiet("")
+    onLoaded: service.storeRead("quiet", service.loadQuiet, text())
+    onLoadFailed: service.storeRead("quiet", service.loadQuiet, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("quiet", error) }
+    onSaved: service.storeResumed("quiet")
   }
 
   // Once at startup: the private directory and its files. Older layouts'
@@ -1475,7 +1507,7 @@ Item {
 
   Component.onCompleted: storePrepare.running = true
   // A reload or a clean exit inside the save delay still writes.
-  Component.onDestruction: flushStore()
+  Component.onDestruction: flushStore(true)
 
   function restoreRows(rows, replay) {
     // Restore is oldest first; history is newest first. Both insert at zero.

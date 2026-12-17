@@ -144,6 +144,19 @@ class Tree:
   def get_state_set(self):
     return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE, *self.states)})()
 
+from omarchy_computer.watch import Watch
+
+main_frame, hidden_dialog = shown("Main"), Tree("dialog", "Hidden")
+application = App(main_frame, hidden_dialog)
+for frame in (main_frame, hidden_dialog):
+  frame.get_application = frame.get_parent = lambda: application
+  frame.get_role_name = lambda: "frame"
+watcher = Watch(None, None, None)
+watcher.by_pid = {1: [{"address": "0x1", "title": "Main", "focused": True}]}
+watcher.windows = {"0x1": {}}
+assert watcher._address(1, main_frame) == "0x1"
+assert watcher._address(1, hidden_dialog) is None
+
 real_target, real_find = a11y.Target, hypr.find
 
 def fake_target(frame, title="Fake"):
@@ -447,6 +460,17 @@ try:
   raise AssertionError("a fill the field cut short should fail")
 except ComputerError as e:
   assert "not the text given" in str(e)
+# Declining confirmation leaves an editable combo box's text intact.
+city_field = Tree("combo box", "City", text="Bergen")
+city_field.keeps = 1000
+city_form = fake_target(Tree("frame", "Fake", city_field))
+with patch.object(a11y, "Target", return_value=city_form), \
+     patch("omarchy_computer.commitment._confirm", return_value=False):
+  try:
+    a11y.press("City", "fake", text="Oslo", confirmation=Confirmation(True))
+    raise AssertionError("the fill must wait for approval")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and city_field.text == "Bergen", error
 # On the agent's hidden workspace, Enter goes only to a field that holds focus there; otherwise the fill
 # stands and the reply says Enter was not sent.
 from omarchy_computer import keyboard as _kb
@@ -765,6 +789,15 @@ try:
   raise AssertionError("typing after a Tab into a secret field should be refused")
 except ComputerError as e:
   assert "secret" in str(e) and sent == [("0xagent", ["Tab"], None)], (str(e), sent)
+pin.focused = False
+sent.clear()
+with patch.object(cli.time, "sleep", side_effect=lambda _: setattr(pin, "focused", True)), \
+     patch.object(keyboard, "send_to", side_effect=lambda w, c, t=None: sent.append((w["address"], c, t))):
+  try:
+    cli.run("key", ["Tab", "1", "Return", "--window", "omawrite", "--no-changes"])
+    raise AssertionError("typing in a command ending with Return must still wait for focus to settle")
+  except ComputerError as error:
+    assert "secret" in str(error) and sent == [("0xagent", ["Tab"], None)], (error, sent)
 keyboard.send_to, cli.time.sleep = real_send_to_k, real_sleep_k
 pin.focused = False
 assert cli.run("type", ["hi", "--window", "omawrite", "--no-changes"])[0] == {"keys": []}
@@ -808,6 +841,16 @@ try:
 except ComputerError as e:
   assert "--foreground" in str(e), str(e)
 hypr.may_act(mine)
+# Approval does not grant permission to a window on the person's workspace.
+approved = {**mine, "pid": 1}
+refreshed = {**approved, "workspace": 1}
+with patch.object(a11y, "activation_target", return_value=None), \
+     patch.object(Confirmation, "check", return_value=True):
+  try:
+    a11y.confirm_activation(approved, True, Confirmation(True), lambda: refreshed)
+    raise AssertionError("approval must respect the refreshed window's workspace")
+  except ComputerError as error:
+    assert "--foreground" in str(error), error
 # press refuses the person's window before touching it, whether named or numbered from a listing.
 real_target_, a11y.Target = a11y.Target, lambda w: fake_target(Tree("frame", "Fake", Tree("push button", "Go")))
 real_find_, hypr.find = hypr.find, lambda q, *rest: theirs
@@ -836,6 +879,12 @@ except ComputerError as e:
 real_focus_ = hypr.focus
 cli.run("key", ["ctrl+s", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["ctrl+s"], None), sent
+with patch.object(hypr, "query", return_value=[{"key": "W", "modmask": 64, "description": "Close window"}]):
+  try:
+    cli.run("key", ["Return", "super+w", "--foreground", "--no-changes"])
+    raise AssertionError("a later desktop shortcut must be refused before sending Return")
+  except Usage as error:
+    assert "Close window" in str(error) and sent == [("0xme", ["ctrl+s"], None), ("focused", ["ctrl+s"], None)], (error, sent)
 # On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
 cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent
@@ -1213,6 +1262,31 @@ f1, f2 = QtField("First"), QtField("Second")
 a11y.Target = lambda w: (lambda t: (t.window.update(qt_win), t)[1])(fake_target(Tree("frame", "Form", f1, f2)))
 pressed = a11y.press("Second", "omawrite")
 assert pressed["via"] == "focus" and f2.focused and not f1.focused, pressed
+
+# A toolkit can accept a focus request without leaving the field focused.
+field = QtField("Search")
+field.get_interfaces = lambda: ["Text", "Action", "Component"]
+visible_form = fake_target(Tree("frame", "Form", field))
+visible_form.window.update(qt_win, visible=True, workspace=1)
+a11y.Target = lambda w: visible_form
+
+def click_field(*args):
+  field.focused = True
+
+def send_fill(combos, value, window, *, ready, recheck):
+  ready()
+  field.text = value
+
+with (patch.object(a11y, "Changes") as changes,
+      patch.object(FakeQtAtspi.Action, "do_action", return_value=True) as request_focus,
+      patch.object(hypr, "focus"), patch.object(hypr, "active_address", return_value=qt_win["address"]),
+      patch.object(a11y, "_pointer_click", side_effect=click_field) as click,
+      patch.object(keyboard, "send", side_effect=send_fill)):
+  changes.return_value.__enter__.return_value.until.side_effect = lambda ready, seconds: ready()
+  filled = a11y.press("Search", "omawrite", text="night light")
+  request_focus.assert_called_once_with(field, 0)
+  click.assert_called_once()
+  assert filled["via"] == "keyboard" and filled["filled"]["value"] == "night light", filled
 a11y._atspi, a11y._app_for, a11y.Target, hypr.find = real_atspi_, real_app_for_, real_target_, real_find_
 
 # Hyprland sends addressed keys in group 0 even when a different layout is active on the keyboard.

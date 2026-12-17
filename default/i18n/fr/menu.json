@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Réglage RAM",
     "description": "Réajuster zram, la récupération et la mémoire GPU selon la RAM installée"
+  },
+  "install.phone": {
+    "label": "Téléphone"
+  },
+  "remove.phone": {
+    "label": "Téléphone"
   }
 }

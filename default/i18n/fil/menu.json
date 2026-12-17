@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Pag-tune ng RAM",
     "description": "I-tune ulit ang zram, reclaim, at memory ng GPU para sa naka-install na RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

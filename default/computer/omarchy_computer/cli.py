@@ -46,7 +46,7 @@ def _stdin_or(text: str) -> str:
 
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
-IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll", "drag", "type", "key", "launch")
+IN_FOREGROUND = ("windows", "watch", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll", "drag", "type", "key", "launch")
 
 
 def _parser(verb: str) -> Parser:
@@ -55,6 +55,8 @@ def _parser(verb: str) -> Parser:
                  "desktop, or with --foreground the person's)")
   if verb == "windows":
     pass
+  elif verb == "watch":
+    p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
   elif verb == "screenshot":
     p.add_argument("--window", nargs="?", const="", help=window_help)
     p.add_argument("--monitor")
@@ -148,6 +150,10 @@ def run(verb: str, argv: list):
   saved = hypr.FOREGROUND, hypr.DESKTOP
   hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
   try:
+    if verb == "watch":
+      from . import watch
+      watch.run(a.window, a.json)
+      return {}, a.json
     return _run(verb, a)
   finally:
     hypr.FOREGROUND, hypr.DESKTOP = saved
@@ -263,7 +269,15 @@ def _act(verb: str, a):
     if ("Control" in mods and key == "v") or (key == "Insert" and "Shift" in mods):
       raise ComputerError(f"{combo} pastes the person's clipboard: type the text instead")
   from . import a11y
-  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
+  hidden = window is not None and window["workspace"] == hypr.AGENT_WORKSPACE
+  activations = {"Return", "KP_Enter", "space", "KP_Space"}
+  confirm_keys = combos and (a.confirm or any(key in activations for _, key in parsed))
+  if confirm_keys:
+    if hidden:
+      keyboard.resolve_window_keys(combos, None)
+    else:
+      keyboard.resolve_keys(combos)
+  if hidden and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
     a11y.focus_for_keys(window, typing=bool(text))
 
@@ -282,18 +296,18 @@ def _act(verb: str, a):
     return {**send([], text), "_acted_on": acted_on}
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
-  activations = {"Return", "KP_Enter", "space", "KP_Space"}
-  if combos and (a.confirm or any(key in activations for _, key in parsed)):
+  if confirm_keys:
     from .commitment import Confirmation
     confirmation = Confirmation(a.confirm, a.host_bus)
-    hidden = window is not None and window["workspace"] == hypr.AGENT_WORKSPACE
     if window is not None and not hidden:
       hypr.focus(window)
       window = None
     def current():
       return hypr.find(window["address"]) if hidden else next((w for w in hypr.windows() if w["focused"]), None)
 
-    for combo, (_, key), types in zip(combos, parsed, typing):
+    for index, (combo, (_, key), types) in enumerate(zip(combos, parsed, typing)):
+      if index and (types or key in activations):
+        time.sleep(0.15)  # let the app report the focus set by the previous key
       if types:
         no_secret(current())
       if key in activations:
@@ -354,6 +368,8 @@ def main(argv: list) -> int:
   as_json = "--json" in rest  # for an error raised before the arguments are parsed
   try:
     result, as_json = run(verb, rest)
+    if verb == "watch":
+      return 0
     if as_json:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None
