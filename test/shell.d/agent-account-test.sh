@@ -671,6 +671,17 @@ grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
 pass "a Fireworks key is saved in OpenCode"
 
+if tr_locale=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1) && [[ -n $tr_locale ]]; then
+  : >"$test_tmp/fireworks-opencode"
+  LC_ALL=$tr_locale PATH="$fireworks_bin:$PATH" omarchy-agent-account-add --events fireworks <<<"fw_good" >"$test_tmp/fireworks-tr-output" ||
+    fail "a Fireworks key is checked under Turkish locale" "$(cat "$test_tmp/fireworks-tr-output")"
+  grep -q "^auth import fw_good$" "$test_tmp/fireworks-opencode" ||
+    fail "a Fireworks key is saved under Turkish locale" "$(cat "$test_tmp/fireworks-opencode")"
+  pass "a Fireworks key is checked and saved under Turkish locale"
+else
+  skip "a Fireworks key is checked and saved under Turkish locale (no Turkish locale installed)"
+fi
+
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
 remove_bin="$test_tmp/remove-bin"
