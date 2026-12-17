@@ -589,7 +589,7 @@ Item {
     onTriggered: {
       if (!root._loginInProgress || root._loginUrlOpened) return
       if (!root.openAuthUrlFrom(root.authUrl, true)) {
-        root._loginInProgress = false
+        if (!loginProcess.running) root._loginInProgress = false
         root.actionStatus = I18n.t("tailscale.loginLinkUnavailable")
       }
     }
@@ -698,6 +698,7 @@ Item {
       var wasAdding = root._addingAccount
       var combined = String(root._loginOutput || "") + "\n" + String(root._loginError || "")
       if (exitCode === 0) {
+        if (!wasAdding && root._loginInProgress && !root._loginUrlOpened) root.openAuthUrlFrom(combined, false)
         root._addingAccount = false
         root._addAccountPrivate = false
         root._loginInProgress = false
@@ -716,6 +717,7 @@ Item {
         root.actionStatus = ""
         return
       } else {
+        var wasLogin = root._loginInProgress
         var opened = root.openAuthUrlFrom(combined, !wasAdding)
         root._addingAccount = false
         root._addAccountPrivate = false
@@ -723,7 +725,7 @@ Item {
         root._loginUrlOpened = false
         if (!opened) {
           root._desired = -1
-          root.lastError = elideStatus(combined) || (wasAdding ? I18n.t("tailscale.addAccountFailed") : I18n.t("tailscale.upFailed"))
+          root.lastError = elideStatus(combined) || (wasAdding ? I18n.t("tailscale.addAccountFailed") : (wasLogin ? I18n.t("tailscale.loginLinkUnavailable") : I18n.t("tailscale.upFailed")))
           root.actionStatus = root.lastError
           actionStatusTimer.restart()
         }
