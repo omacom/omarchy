@@ -574,14 +574,16 @@ def _click(tab: Tab, n: int, confirmation=None, ready=None) -> dict:
       raise ComputerError("The page changed the action. List its controls again")
     confirmation.check(before["name"])
     aim, what, label = _ready(tab, n)
+  else:
+    confirmation.check(what["name"])
   if ready is not None:
     ready()
     aim, what, label = _checked_aim(_aim(tab, n, scroll=False))
+    if not confirmation.requested:
+      confirmation.check(what["name"])
   if confirmation.requested:
     if what["name"] != before["name"] or tab.js(expression) != before:
       raise ComputerError("The page changed the action during confirmation. List its controls again")
-  else:
-    confirmation.check(what["name"])
   return _click_ready(tab, aim, what, label)
 
 
@@ -679,7 +681,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the field was focused, so nothing was typed"}
   if not took:
-    _click(tab, n, confirmation)
+    _click(tab, n, confirmation if consequence(what["name"]) else None)
     if not tab.js(f"window.__omarchy.focused({n})"):
       raise ComputerError(f"{label} did not take focus, so nothing was typed")
   # Looked at again where the keys will go: a page can make a field secret, or move focus, when it is focused.
