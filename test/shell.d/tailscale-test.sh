@@ -24,13 +24,14 @@ assertEqual(tailscale.displayHostName('localhost', 'work.tailnet.ts.net.'), 'wor
 // Bridged machines are named the way ssh reaches them, from their MagicDNS
 // name rather than their host name, and never offer an unreachable IP.
 const bridged = tailscale.bridgePeers([{ tailnet: 'example.com', suffix: 'example.com.local', machines: [
-  { id: 'n1', DNSName: 'dhh-nyc-a2.tail1234.ts.net.', OS: 'linux' },
+  { id: 'n1', DNSName: 'dhh-nyc-a2.tail1234.ts.net.', OS: 'linux', TaildropTarget: 1 },
   { id: 'n2', DNSName: '', OS: 'linux' }
 ] }])
 assertEqual(bridged.length, 1, 'bridged machines without a MagicDNS name are skipped')
 assertEqual(bridged[0].DisplayName, 'dhh-nyc-a2', 'bridged machine is named by its MagicDNS label')
 assertEqual(bridged[0].DNSName, 'dhh-nyc-a2.example.com.local', 'bridged machine DNS name is its ssh name through the bridge')
 assertDeepEqual(bridged[0].TailscaleIPs, [], 'bridged machine offers no Tailscale IP')
+assert(tailscale.isTaildropTarget(bridged[0], ''), 'bridged machine the bridge can send to takes files')
 
 const status = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Running',
@@ -515,4 +516,6 @@ bridge_connect() {
 [[ $(bridge_connect ops.example.com.local 22) == "SOCKS5-CONNECT:127.0.0.1:1055:ops:22" ]] || fail "bridge connect dials the machine on its bridge"
 [[ $(bridge_connect ops.work.example.com.local 22) == "SOCKS5-CONNECT:127.0.0.1:1056:ops:22" ]] || fail "bridge connect picks the longest matching bridge"
 ! bridge_connect ops.other.local 22 2>/dev/null || fail "bridge connect refuses a host no bridge serves"
+route=$(XDG_STATE_HOME="$send_dir/state" XDG_RUNTIME_DIR="$send_dir/rt" "$ROOT/bin/omarchy-tailscale-bridge" route ops.work.example.com.local)
+[[ $route == "$send_dir/rt/omarchy-tailscale-bridge-work.example.com.sock"$'\t'"ops" ]] || fail "bridge route names the bridge socket and machine" "$route"
 pass "tailscale bridge connect routes each host to its own bridge"

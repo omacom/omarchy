@@ -31,7 +31,8 @@ slug() {
   echo "${name##[.-]}"
 }
 
-unit() { echo "omarchy-tailscale-bridge@$1.service"; }
+# The bridge itself, and the receiver that saves Taildrop files sent to it.
+units() { echo "omarchy-tailscale-bridge@$1.service" "omarchy-tailscale-bridge-receive@$1.service"; }
 socket() { echo "${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tailscale-bridge-$1.sock"; }
 bridge_tailscale() { tailscale --socket="$(socket "$1")" "${@:2}"; }
 # Bounded, so a daemon stuck on a network change can't hang the panel's list.
@@ -122,7 +123,8 @@ add() {
     fi
     write_ssh_config
   ) 9>"$STATE_ROOT/.lock"
-  systemctl --user enable --now "$(unit "$name")"
+  # shellcheck disable=SC2046
+  systemctl --user enable --now $(units "$name")
 
   sock=$(socket "$name")
   for _ in {1..50}; do
@@ -187,7 +189,8 @@ remove() {
   fi
 
   bridge_tailscale "$name" logout >/dev/null 2>&1 || true
-  systemctl --user disable --now "$(unit "$name")" >/dev/null 2>&1 || true
+  # shellcheck disable=SC2046
+  systemctl --user disable --now $(units "$name") >/dev/null 2>&1 || true
   (
     flock 9
     rm -rf "${STATE_ROOT:?}/$name"
@@ -205,7 +208,7 @@ bridge_json() {
   fi
   jq -c --arg tailnet "$(bridge_tailnet "$1")" --arg suffix "$1.local" '{
     tailnet: $tailnet, suffix: $suffix, state: (.BackendState // "Unknown"),
-    machines: [(.Peer // {}) | to_entries[] | select(.value.Online) | {id: .key, DNSName: .value.DNSName, OS: .value.OS}]
+    machines: [(.Peer // {}) | to_entries[] | select(.value.Online) | {id: .key, DNSName: .value.DNSName, OS: .value.OS, TaildropTarget: .value.TaildropTarget}]
   }' <<<"$status"
 }
 
@@ -222,10 +225,10 @@ list() {
   done | if $json; then jq -sc .; else cat; fi
 }
 
-# ssh's ProxyCommand: dial <machine> on the bridge whose suffix the host ends
-# in, the longest one when bridges nest (example.com and dev.example.com).
-connect() {
-  local host="$1" port="$2" b match=""
+# The bridge whose suffix a host ends in, the longest one when bridges nest
+# (example.com and dev.example.com).
+bridge_for() {
+  local host="$1" b match=""
   for b in $(bridges); do
     if [[ $host == *".$b.local" ]] && ((${#b} > ${#match})); then
       match=$b
@@ -234,16 +237,31 @@ connect() {
 
   if [[ -z $match ]]; then
     echo "No Tailscale bridge for $host. Bridge its tailnet from the Tailscale panel." >&2
-    exit 1
+    return 1
   fi
+  echo "$match"
+}
 
-  exec socat - "SOCKS5-CONNECT:127.0.0.1:$(bridge_port "$match"):${host%".$match.local"}:$port"
+# ssh's ProxyCommand: dial the machine through its bridge's SOCKS5 port.
+connect() {
+  local b
+  b=$(bridge_for "$1") || exit 1
+  exec socat - "SOCKS5-CONNECT:127.0.0.1:$(bridge_port "$b"):${1%".$b.local"}:$2"
+}
+
+# For omarchy-tailscale-send: the bridge's tailscaled socket and the machine's
+# name on its own tailnet, tab-separated.
+route() {
+  local b
+  b=$(bridge_for "$1") || exit 1
+  printf '%s\t%s\n' "$(socket "$b")" "${1%".$b.local"}"
 }
 
 case "${1:-}" in
   add | remove) (($# == 2)) || { usage >&2; exit 1; }; "$1" "$2" ;;
   list) list "${2:-}" ;;
   connect) (($# == 3)) || { usage >&2; exit 1; }; connect "$2" "$3" ;;
+  route) (($# == 2)) || { usage >&2; exit 1; }; route "$2" ;;
   -h | --help) usage ;;
   *) usage >&2; exit 1 ;;
 esac

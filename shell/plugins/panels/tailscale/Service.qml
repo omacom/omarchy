@@ -190,7 +190,10 @@ Item {
   }
 
   function canSendFiles(peer) {
-    if (!fileSharing || !running || !peer) return false
+    if (!peer) return false
+    // Sent through the bridge, which reports for itself what it may send to.
+    if (peer.Bridge) return peer.TaildropTarget === 1
+    if (!fileSharing || !running) return false
     return Model.isTaildropTarget(peer, selfUserId)
   }
 

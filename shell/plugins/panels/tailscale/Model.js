@@ -167,6 +167,7 @@ function peerFromStatus(id, peer, tr) {
 // The machines bridges reach, as machine rows named the way ssh reaches them:
 // their MagicDNS name with the bridge's suffix in place of the tailnet's.
 // Their Tailscale IPs only answer through the bridge, so rows carry none.
+// TaildropTarget is the bridge's own answer to whether it can send them files.
 function bridgePeers(bridges) {
   var peers = []
   for (var i = 0; i < (bridges || []).length; i++) {
@@ -181,7 +182,7 @@ function bridgePeers(bridges) {
         DisplayName: name,
         DNSName: name + "." + bridge.suffix,
         UserID: "",
-        TaildropTarget: 0,
+        TaildropTarget: typeof machines[j].TaildropTarget === "number" ? machines[j].TaildropTarget : 0,
         TailscaleIPs: [],
         TailscaleIPv6: [],
         Online: true,

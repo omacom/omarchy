@@ -121,7 +121,7 @@ Tailscale is on one tailnet at a time, so reaching work machines from your home 
 ssh server.example.com.local
 ```
 
-That covers everything that goes through ssh, like git, rsync, scp, and remote terminals. The bridge shows up in the other tailnet as a machine of its own, named after this one with `-bridge` on the end, and it starts again at every login until you press `b` once more. That signs it out, which leaves it in the other tailnet's machine list as offline until someone removes it in the admin console. Its machines also show up under Machines in the panel, by the name ssh reaches them at. The terminal equivalent is `omarchy tailscale bridge add|remove|list`.
+That covers everything that goes through ssh, like git, rsync, scp, and remote terminals. The bridge shows up in the other tailnet as a machine of its own, named after this one with `-bridge` on the end, and it starts again at every login until you press `b` once more. That signs it out, which leaves it in the other tailnet's machine list as offline until someone removes it in the admin console. Its machines also show up under Machines in the panel, by the name ssh reaches them at, and Taildrop works with your own devices there both ways: send them files from the panel, and what they send the bridge lands in `~/Downloads` like any other. The terminal equivalent is `omarchy tailscale bridge add|remove|list`.
 
 ## Other VPNs
 
