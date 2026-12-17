@@ -1365,6 +1365,7 @@ Panel {
 
               LayoutMap {
                 id: layoutMap
+                keyHandler: keyCatcher
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.leftMargin: Style.space(6)
@@ -1563,6 +1564,7 @@ Panel {
   // start, center or end when dropped near one. Clicking one shows it above.
   component LayoutMap: Item {
     id: map
+    required property PanelKeyCatcher keyHandler
     // The keyboard is on the map: ctrl+h/j/k/l moves the shown display.
     property bool hasCursor: false
 
@@ -1573,12 +1575,11 @@ Panel {
     property Item held: null
     property point press
     property point delta
-    property bool fineTune: false
     readonly property bool moved: Math.abs(delta.x) + Math.abs(delta.y) > 3
     readonly property real dropX: held ? held.modelData.x + (moved ? delta.x / originalRatio : 0) : 0
     readonly property real dropY: held ? held.modelData.y + (moved ? delta.y / originalRatio : 0) : 0
     // On similarly sized displays the snap zones can cover the whole edge.
-    readonly property real snap: moved && !fineTune ? Style.space(8) / originalRatio : 0
+    readonly property real snap: moved && !keyHandler.shiftHeld ? Style.space(8) / originalRatio : 0
     readonly property var preview: held && root.layoutMovable && !root.pendingRects
       ? Model.previewDrop(root.layoutRects, held.modelData.name, dropX, dropY, snap) : null
     readonly property var bounds: preview ? Model.layoutBounds(root.shownRects, preview.rect) : original
@@ -1716,7 +1717,8 @@ Panel {
           onPositionChanged: function(mouse) {
             if (!canDrag || map.held !== screenRect || !(pressedButtons & Qt.LeftButton)) return
             var point = mapToItem(map, mouse.x, mouse.y)
-            map.fineTune = (mouse.modifiers & Qt.ShiftModifier) !== 0
+            // Shift may already have been down when the panel got focus.
+            map.keyHandler.shiftHeld = (mouse.modifiers & Qt.ShiftModifier) !== 0
             map.delta = Qt.point(point.x - map.press.x, point.y - map.press.y)
           }
           onReleased: function(mouse) {
@@ -1726,6 +1728,7 @@ Panel {
             var name = screenRect.modelData.name
             var x = map.dropX
             var y = map.dropY
+            map.keyHandler.shiftHeld = (mouse.modifiers & Qt.ShiftModifier) !== 0
             var snap = map.snap
             map.held = null
             if (map.moved) root.applyLayout(function() { return Model.dropDisplay(root.layoutRects, name, x, y, snap) })
