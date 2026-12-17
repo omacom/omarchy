@@ -60,8 +60,12 @@ cat >"$tmp/bin/sudo" <<'STUB'
 printf '%s\n' "$*" >>"$SUDO_LOG"
 # Passwordless sudo still rejects -v with verifypw=all.
 [[ $1 != "-v" && ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
+if [[ $1 == "sed" ]]; then
+  exec /usr/bin/sed "${@:2}"
+fi
 if [[ $1 == "test" ]]; then
-  [[ $3 == "/boot/limine.conf" && ${LIMINE_CONF:-present} == "present" ]]
+  [[ $3 == "/boot/limine.conf" && ${LIMINE_CONF:-present} == "present" ]] ||
+    [[ -n ${OMARCHY_LIMINE_DEFAULTS:-} && $3 == "$OMARCHY_LIMINE_DEFAULTS" ]]
 fi
 STUB
 chmod +x "$tmp/bin/sudo"
@@ -69,14 +73,14 @@ chmod +x "$tmp/bin/sudo"
 refresh_limine() {
   : >"$tmp/sudo.log"
   PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" \
-    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" \
+    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" OMARCHY_LIMINE_DEFAULTS="${OMARCHY_LIMINE_DEFAULTS:-}" \
     "$ROOT/bin/omarchy-refresh-limine" >"$tmp/refresh.out" 2>&1
 }
 
 refresh_limine "$tmp/inactive"
 [[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(<"$tmp/sudo.log")"
 refresh_limine "$tmp/limine.enabled"
-grep -Fxq 'mv /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" || fail "Limine refresh backs up the existing config"
+grep -Fxq 'cp -T /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" || fail "Limine refresh backs up the existing config"
 grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" || fail "Limine refresh copies the default config"
 grep -Fxq 'limine-update' "$tmp/sudo.log" && grep -Fxq 'limine-snapper-sync' "$tmp/sudo.log" || fail "Limine refresh updates the active loader"
 pass "Limine refresh only updates the active loader"
@@ -89,15 +93,39 @@ fi
 pass "Limine refresh stops immediately when sudo is denied"
 
 LIMINE_CONF=missing refresh_limine "$tmp/limine.enabled"
-! grep -q '^mv ' "$tmp/sudo.log" && grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" ||
+! grep -q 'limine.conf.bak' "$tmp/sudo.log" && grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" ||
   fail "Limine refresh restores a missing config without trying to back it up" "$(<"$tmp/sudo.log")"
 pass "Limine refresh restores a missing config"
+
+LIMINE_CONF=present
+printf 'ESP_PATH="/boot/efi"\n' >"$tmp/limine-defaults"
+OMARCHY_LIMINE_DEFAULTS="$tmp/limine-defaults" refresh_limine "$tmp/limine.enabled"
+grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/efi/limine.conf" "$tmp/sudo.log" ||
+  fail "Limine refresh targets the ESP configured in /etc/default/limine" "$(<"$tmp/sudo.log")"
+pass "Limine refresh targets the configured ESP"
+unset OMARCHY_LIMINE_DEFAULTS
+
+if FAIL_SUDO=limine-update refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when limine-update fails"
+fi
+[[ $(grep -c '^limine-update$' "$tmp/sudo.log") == 2 ]] &&
+  grep -Fxq 'cp -T /boot/limine.conf.bak /boot/limine.conf' "$tmp/sudo.log" ||
+  fail "Limine refresh restores the backup and regenerates entries after a failed update" "$(<"$tmp/sudo.log")"
+pass "Limine refresh regenerates the config after a failed limine-update"
+
+if FAIL_SUDO=limine-snapper-sync refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when limine-snapper-sync fails"
+fi
+[[ $(grep -c '^limine-update$' "$tmp/sudo.log") == 1 ]] &&
+  ! grep -Fxq 'cp -T /boot/limine.conf.bak /boot/limine.conf' "$tmp/sudo.log" ||
+  fail "Limine refresh keeps the regenerated config after a failed snapper sync" "$(<"$tmp/sudo.log")"
+pass "Limine refresh keeps the updated config when the snapper sync fails"
+unset FAIL_SUDO
 
 if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
   fail "Limine refresh returns a failure when the config copy fails"
 fi
-grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" &&
-  ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
+! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
   fail "Limine refresh stops after a failed copy" "$(<"$tmp/sudo.log")"
 pass "Limine refresh stops after a failed copy"
 
