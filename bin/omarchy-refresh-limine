@@ -19,9 +19,9 @@ else
   esp="/boot"
   if sudo test -f "$defaults_file"; then
     esp_configured=$(sudo sed -n \
-      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
-      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
-      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      -e 's/^[[:space:]]*ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^[[:space:]]*ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^[[:space:]]*ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
       "$defaults_file" | tail -n 1) || esp_configured=""
     if [[ -n $esp_configured ]]; then
       esp=$esp_configured
