@@ -94,11 +94,11 @@ Item {
     screensaverTimer.stop()
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
+    // screensaverStartedThisCycle is kept: when this only blanks, the wake must still stop the saver.
     root.idledThisCycle = false
-    root.screensaverStartedThisCycle = false
     // With passwordless login the disk opens without a password anyway, so
     // only blank the displays and let the next input wake straight up.
-    runProcess(lockProcess, "lock", "if omarchy-security-passwordless-login --active; then omarchy-brightness-keyboard off; omarchy-brightness-display off; exit " + root.blankedExitCode + "; fi; omarchy-system-lock")
+    runProcess(lockProcess, "lock", "if omarchy-security-passwordless-login --active; then omarchy-brightness-keyboard off; omarchy-brightness-display off; exit " + root.blankedExitCode + "; else omarchy-system-lock; fi")
   }
 
   // Nothing locked, so reopen the cycle: the next input runs the wake.
