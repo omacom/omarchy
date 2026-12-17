@@ -1202,7 +1202,8 @@ pass "any account can be removed, the primary handing its role on"
   grep -q at-g-work "$keyring" || fail "a refused duplicate leaves the seated sign-in alone"
   pass "the same Google account isn't added twice"
 
-  # A running agy holds the seated sign-in, so nothing moves under it.
+  # A running agy read its sign-in when it started and keeps it, so the switch
+  # goes ahead, but the account it may still be on can't be removed under it.
   (exec -a agy sleep 30) &
   running=$!
   # Ready once the child runs as agy, not after a guess at how long that takes.
@@ -1211,15 +1212,17 @@ pass "any account can be removed, the primary handing its role on"
     sleep 0.05
   done
   [[ $(tr '\0' ' ' </proc/$running/cmdline) == agy* ]] || fail "the stand-in agy never started"
-  if omarchy-agent-account-use agy main >/dev/null 2>&1; then
-    fail "a running agy holds the Gemini switch back"
-  fi
+  said=$(omarchy-agent-account-use agy main 2>&1) || fail "a running agy doesn't hold a Gemini switch back: $said"
+  [[ $said == *"$(jq -r '."agents.runningKeepTheirs"' "$OMARCHY_PATH/default/i18n/en/cli.json")"* ]] || fail "a switch past a running agy says running sessions keep their account"
+  for gone in main work; do
+    if omarchy-agent-account-remove agy "$gone" </dev/null >/dev/null 2>&1; then
+      fail "no Gemini account is removed while an agy may still use it ($gone)"
+    fi
+  done
   kill "$running" 2>/dev/null; wait "$running" 2>/dev/null || true
-  grep -q at-g-work "$keyring" && [[ $(omarchy-agent-account-state registry agy | jq -r .active) == "work" ]] ||
-    fail "a switch held back by a running agy changes nothing"
-  pass "a running agy holds a Gemini switch back, changing nothing"
+  [[ $(omarchy-agent-account-state registry agy | jq '.accounts | length') == 2 ]] || fail "a refused removal keeps the account"
+  pass "a running agy lets a Gemini switch through, but no removal of an account it may be on"
 
-  omarchy-agent-account-use agy main >/dev/null
   grep -q at-g-main "$keyring" && grep -q at-g-main "$live_file" && grep -q at-g-work "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
     fail "switching seats Main in the keyring and agy's file, and parks Work in its own home"
   omarchy-agent-account-use agy work >/dev/null
