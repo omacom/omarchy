@@ -16,6 +16,7 @@ Item {
   readonly property string stayAwakeStatePath: stayAwakeStateDir + "/stay-awake"
   readonly property int defaultScreensaverSeconds: 150
   readonly property int defaultLockSeconds: 300
+  readonly property int blankedExitCode: 75
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
     ? shell.shellConfig.idle : (shell && shell.idleConfig ? shell.idleConfig : ({}))
   readonly property int screensaverTimeoutSeconds: secondsFromConfig(idleConfig.screensaver, defaultScreensaverSeconds)
@@ -95,7 +96,15 @@ Item {
     screensaverLaunchGraceTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
-    runProcess(lockProcess, "lock", "omarchy-system-lock")
+    // With passwordless login the disk opens without a password anyway, so
+    // only blank the displays and let the next input wake straight up.
+    runProcess(lockProcess, "lock", "if omarchy-security-passwordless-login --active; then omarchy-brightness-keyboard off; omarchy-brightness-display off; exit " + root.blankedExitCode + "; fi; omarchy-system-lock")
+  }
+
+  // Nothing locked, so reopen the cycle: the next input runs the wake.
+  function handleBlanked() {
+    root.idledThisCycle = true
+    if (!idleMonitor.isIdle) cancelIdleCycle("activity")
   }
 
   function startIdleCycle() {
@@ -325,7 +334,10 @@ Item {
   }
   Process {
     id: lockProcess
-    onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "lock exitCode=" + exitCode + " status=" + exitStatus) }
+    onExited: function(exitCode, exitStatus) {
+      root.logEvent("process-exit", "lock exitCode=" + exitCode + " status=" + exitStatus)
+      if (exitCode === root.blankedExitCode) root.handleBlanked()
+    }
   }
   Process {
     id: wakeProcess
