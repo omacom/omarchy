@@ -1269,6 +1269,15 @@ with patch.object(hypr, "cursor", return_value={"x": 145, "y": 150}):
   except ComputerError as error:
     assert "left the target" in str(error), error
 fake.sent.clear()
+with patch.object(hypr, "monitors", return_value=[
+  {"x": 0, "y": 0, "width": 300, "height": 800},
+  {"x": 400, "y": 0, "width": 880, "height": 800},
+]):
+  try:
+    pointer.drag(150, 150, 350, 150)
+    raise AssertionError("a drag must refuse a drop in the monitor gap")
+  except Usage as error:
+    assert "end on a monitor" in str(error) and not fake.sent, (error, fake.sent)
 answers = iter([True, True, True, False])
 try:
   pointer.scroll(5, 150, 150, allowed=lambda: next(answers))
