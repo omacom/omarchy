@@ -5,6 +5,11 @@
 
 set -e
 
+if (( $# > 1 )); then
+  echo "Usage: omarchy refresh pacman [stable|rc|edge]" >&2
+  exit 2
+fi
+
 channel="${1:-}"
 if [[ -n $channel && $channel != "stable" && $channel != "rc" && $channel != "edge" ]]; then
   echo "Invalid channel: $channel" >&2
@@ -42,9 +47,9 @@ rendered=$(mktemp -d)
 trap 'rm -rf "$rendered"' EXIT
 "$OMARCHY_PATH/bin/omarchy-apply-pacman" --render "$channel" "$rendered"
 
+echo "Setting channel to $channel..."
 sudo cp -f /etc/pacman.conf /etc/pacman.conf.bak
 sudo cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
-echo "Setting channel to $channel"
 sudo cp -f "$rendered/pacman.conf" /etc/pacman.conf
 sudo cp -f "$rendered/mirrorlist" /etc/pacman.d/mirrorlist
 rm -rf "$rendered"
