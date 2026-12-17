@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Saraka iliyohifadhiwa haipo: %1",
   "agents.runningCaughtUp": "Vipindi vinavyoendelea vya %1 vimehamia pia.",
   "agents.runningFollow": "Vipindi vinavyoendelea vinaitumia pia.",
+  "agents.runningKeepTheirs": "Vipindi vinavyoendelea hubaki na akaunti vilivyoanzia hadi vianzishwe upya.",
   "agents.runningStayOn": "Vipindi vinavyoendelea hubaki kwenye %1.",
   "agents.sameAccount": "Hiyo ni %1 (tayari imeongezwa). Jaribu tena, na uingie kama akaunti nyingine kwenye dirisha la faragha.",
   "agents.sameAccountEmail": "Hiyo ni %1 (%2). Jaribu tena, na uingie kama akaunti nyingine kwenye dirisha la faragha.",

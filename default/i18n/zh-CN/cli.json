@@ -43,6 +43,7 @@
   "agents.resumeDirMissingBody": "保存的目录不存在：%1",
   "agents.runningCaughtUp": "在 %1 上正在运行的会话也已切换过来。",
   "agents.runningFollow": "正在运行的会话也使用该账户。",
+  "agents.runningKeepTheirs": "正在运行的会话在重启前将继续使用其启动时使用的账户。",
   "agents.runningStayOn": "正在运行的会话将继续使用 %1。",
   "agents.sameAccount": "这是 %1（已添加）。请重试，并在隐私窗口中登录另一个账户。",
   "agents.sameAccountEmail": "这是 %1（%2）。请重试，并在隐私窗口中登录另一个账户。",

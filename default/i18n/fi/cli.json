@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Tallennettua hakemistoa ei ole: %1",
   "agents.runningCaughtUp": "Myös tilillä %1 käynnissä olevat istunnot siirtyivät mukana.",
   "agents.runningFollow": "Käynnissä olevat istunnot käyttävät myös sitä.",
+  "agents.runningKeepTheirs": "Käynnissä olevat istunnot pysyvät aloittamallaan tilillä uudelleenkäynnistykseen asti.",
   "agents.runningStayOn": "Käynnissä olevat istunnot pysyvät tilillä %1.",
   "agents.sameAccount": "Se on %1 (jo lisätty). Yritä uudelleen ja kirjaudu toisella tilillä yksityisessä ikkunassa.",
   "agents.sameAccountEmail": "Se on %1 (%2). Yritä uudelleen ja kirjaudu toisella tilillä yksityisessä ikkunassa.",

@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "El directori desat no existeix: %1",
   "agents.runningCaughtUp": "Les sessions en curs a %1 també s'hi han passat.",
   "agents.runningFollow": "Les sessions en curs també s'hi passen.",
+  "agents.runningKeepTheirs": "Les sessions en curs conserven el compte amb què van començar fins que es reiniciïn.",
   "agents.runningStayOn": "Les sessions en curs continuen amb %1.",
   "agents.sameAccount": "És %1 (ja afegit). Torna-ho a provar i inicia la sessió amb l'altre compte a la finestra privada.",
   "agents.sameAccountEmail": "És %1 (%2). Torna-ho a provar i inicia la sessió amb l'altre compte a la finestra privada.",

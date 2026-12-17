@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "Directorul salvat nu există: %1",
   "agents.runningCaughtUp": "Sesiunile în curs pe %1 au fost mutate și ele.",
   "agents.runningFollow": "Și sesiunile în curs îl folosesc.",
+  "agents.runningKeepTheirs": "Sesiunile în curs păstrează contul cu care au pornit până sunt repornite.",
   "agents.runningStayOn": "Sesiunile în curs rămân pe %1.",
   "agents.sameAccount": "Acesta este %1 (adăugat deja). Încearcă din nou și conectează-te cu celălalt cont în fereastra privată.",
   "agents.sameAccountEmail": "Acesta este %1 (%2). Încearcă din nou și conectează-te cu celălalt cont în fereastra privată.",

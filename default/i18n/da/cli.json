@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Den gemte mappe findes ikke: %1",
   "agents.runningCaughtUp": "Kørende sessioner på %1 er også flyttet med.",
   "agents.runningFollow": "Kørende sessioner bruger den også.",
+  "agents.runningKeepTheirs": "Kørende sessioner beholder den konto, de startede med, indtil de genstartes.",
   "agents.runningStayOn": "Kørende sessioner forbliver på %1.",
   "agents.sameAccount": "Det er %1 (allerede tilføjet). Prøv igen, og log ind med den anden konto i det private vindue.",
   "agents.sameAccountEmail": "Det er %1 (%2). Prøv igen, og log ind med den anden konto i det private vindue.",

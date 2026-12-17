@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "Spremljeni direktorij ne postoji: %1",
   "agents.runningCaughtUp": "Sesije u tijeku na %1 također su prebačene.",
   "agents.runningFollow": "Sesije u tijeku također ga koriste.",
+  "agents.runningKeepTheirs": "Sesije u tijeku zadržavaju račun s kojim su pokrenute do ponovnog pokretanja.",
   "agents.runningStayOn": "Sesije u tijeku ostaju na %1.",
   "agents.sameAccount": "To je %1 (već dodano). Pokušaj ponovno i prijavi se kao drugi račun u privatnom prozoru.",
   "agents.sameAccountEmail": "To je %1 (%2). Pokušaj ponovno i prijavi se kao drugi račun u privatnom prozoru.",

@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Opgeslagen map bestaat niet: %1",
   "agents.runningCaughtUp": "Actieve sessies op %1 zijn ook overgezet.",
   "agents.runningFollow": "Actieve sessies gebruiken het ook.",
+  "agents.runningKeepTheirs": "Actieve sessies behouden het account waarmee ze zijn gestart, totdat ze opnieuw worden opgestart.",
   "agents.runningStayOn": "Actieve sessies blijven op %1.",
   "agents.sameAccount": "Dat is %1 (al toegevoegd). Probeer opnieuw en meld je in het privévenster aan als het andere account.",
   "agents.sameAccountEmail": "Dat is %1 (%2). Probeer opnieuw en meld je in het privévenster aan als het andere account.",

@@ -46,6 +46,7 @@
   "agents.resumeDirMissingBody": "Shranjen imenik ne obstaja: %1",
   "agents.runningCaughtUp": "Tudi aktivne seje na %1 so prešle nanj.",
   "agents.runningFollow": "Tudi aktivne seje ga uporabljajo.",
+  "agents.runningKeepTheirs": "Aktivne seje obdržijo račun, s katerim so se začele, do ponovnega zagona.",
   "agents.runningStayOn": "Aktivne seje ostanejo na %1.",
   "agents.sameAccount": "To je %1 (že dodan). Poskusite znova in se v zasebnem oknu prijavite z drugim računom.",
   "agents.sameAccountEmail": "To je %1 (%2). Poskusite znova in se v zasebnem oknu prijavite z drugim računom.",

@@ -43,6 +43,7 @@
   "agents.resumeDirMissingBody": "저장된 디렉터리가 없습니다: %1",
   "agents.runningCaughtUp": "%1의 실행 중인 세션도 함께 이동했습니다.",
   "agents.runningFollow": "실행 중인 세션도 이를 사용합니다.",
+  "agents.runningKeepTheirs": "실행 중인 세션은 재시작할 때까지 시작할 때의 계정을 계속 사용합니다",
   "agents.runningStayOn": "실행 중인 세션은 %1을(를) 계속 사용합니다.",
   "agents.sameAccount": "%1 계정입니다 (이미 추가됨). 다시 시도하고, 비공개 창에서 다른 계정으로 로그인하세요.",
   "agents.sameAccountEmail": "%1 계정입니다 (%2). 다시 시도하고, 비공개 창에서 다른 계정으로 로그인하세요.",

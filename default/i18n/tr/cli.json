@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Kaydedilen dizin mevcut değil: %1",
   "agents.runningCaughtUp": "%1 hesabındaki çalışan oturumlar da taşındı.",
   "agents.runningFollow": "Çalışan oturumlar da bunu kullanıyor.",
+  "agents.runningKeepTheirs": "Çalışan oturumlar yeniden başlatılana kadar başladıkları hesapta kalır.",
   "agents.runningStayOn": "Çalışan oturumlar %1 üzerinde kalır.",
   "agents.sameAccount": "Bu, %1 (zaten ekli). Tekrar deneyin ve gizli pencerede diğer hesapla oturum açın.",
   "agents.sameAccountEmail": "Bu, %1 (%2). Tekrar deneyin ve gizli pencerede diğer hesapla oturum açın.",
