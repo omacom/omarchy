@@ -53,7 +53,7 @@ function isMullvadPeer(peer) {
 
 function osIcon(os) {
   var value = String(os || "").toLowerCase()
-  if (value === "linux") return ""
+  if (value === "linux") return "󰍹"
   if (value === "macos" || value === "ios") return "󰀵"
   if (value === "windows") return "󰍲"
   if (value === "android") return "󰀲"
