@@ -283,22 +283,26 @@ add() {
 # the next add starts over instead of finding it half set up. One removed and
 # added again meanwhile belongs to that later add, and stays.
 add_failed() {
-  grep -qxF "ADDED_BY=$2" "$STATE_ROOT/$1/env" 2>/dev/null && teardown "$1"
+  teardown "$1" "$2"
   refresh_shell
   exit 1
 }
 
-teardown() {
-  bridge_tailscale "$1" logout >/dev/null 2>&1 || true
+teardown() (
+  flock 9
+  if [[ -n ${2:-} ]] && ! grep -qxF "ADDED_BY=$2" "$STATE_ROOT/$1/env" 2>/dev/null; then
+    return 0
+  fi
+
+  if [[ -S $(socket "$1") ]]; then
+    timeout 5 tailscale --socket="$(socket "$1")" logout >/dev/null 2>&1 || true
+  fi
   # shellcheck disable=SC2046
   systemctl --user disable --now $(units "$1") >/dev/null 2>&1 || true
-  (
-    flock 9
-    rm -rf "${STATE_ROOT:?}/$1"
-    write_ssh_config
-    write_browser_config
-  ) 9>"$STATE_ROOT/.lock"
-}
+  rm -rf "${STATE_ROOT:?}/$1"
+  write_ssh_config
+  write_browser_config
+) 9>"$STATE_ROOT/.lock"
 
 remove() {
   local name rules_before
@@ -323,13 +327,17 @@ bridge_json() {
   fi
   # The tailnet's domain names some machines in public DNS (server.example.com),
   # which the browsers reach through the bridge like their ts.net names.
-  # Looked up eight at a time, and briefly, so slow DNS can't hold up the list.
+  # Bound concurrency and total lookup time so slow DNS can't hold up the list.
   local domain web=()
   domain=$(tailnet_domain "$1")
   if [[ -n $domain ]]; then
     mapfile -t web < <(
-      jq -r '(.Peer // {})[] | select(.Online) | .DNSName | split(".")[0]' <<<"$status" |
-        xargs -r -P 8 -I{} sh -c 'timeout 2 getent hosts "$1.$2" >/dev/null && echo "$1"' _ {} "$domain"
+      jq -r '(.Peer // {})[] | select(.Online) | .DNSName | split(".")[0] | select(length > 0)' <<<"$status" |
+        timeout -s KILL 2 xargs -r -d '\n' -P 8 -n 1 bash -c '
+          if getent hosts "$2.$1" >/dev/null; then
+            printf "%s\n" "$2"
+          fi
+        ' _ "$domain"
     )
   fi
 
