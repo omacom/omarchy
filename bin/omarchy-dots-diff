@@ -11,17 +11,17 @@
 set -euo pipefail
 
 if (($#)); then
-  exec mise dot history diff "$1" --patch
+  exec mise --cd "$HOME" dot history diff "$1" --patch
 fi
 
-history=$(mise dot history --json --limit 0)
+history=$(mise --cd "$HOME" dot history --json --limit 0)
 operation=$(jq -c 'first(.[] | select(.operation != null)) // empty' <<<"$history")
 if [[ -z $operation ]]; then
   echo "No Omarchy update or reset has changed your configs since dots were turned on."
   exit 0
 fi
 
-mise dot history diff --operation --patch
+mise --cd "$HOME" dot history diff --operation --patch
 
 # Files kept per machine, like monitors.lua, have their own history, where a
 # reset is an operation of its own under the same label. The newest one is this
@@ -29,11 +29,11 @@ mise dot history diff --operation --patch
 label=$(jq -r '.labels[0] // empty' <<<"$operation")
 began=$(jq -r --argjson operation "$operation" 'first(.[] | select(.commit == $operation.operation.before)) | .created_at // empty' <<<"$history")
 if [[ -n $label && -n $began ]]; then
-  read -r version saved < <(mise dot --local history --json --limit 0 2>/dev/null |
+  read -r version saved < <(mise --cd "$HOME" dot --local history --json --limit 0 2>/dev/null |
     jq -r --arg label "$label" 'first(.[] | select(.operation != null and ((.labels // []) | index($label)))) | "\(.id) \(.created_at)"') || true
   if [[ -n ${saved:-} ]] && (( $(date -d "$saved" +%s) >= $(date -d "$began" +%s) )) &&
-    ! mise dot --local history diff "$version" --operation --exit-code >/dev/null 2>&1; then
+    ! mise --cd "$HOME" dot --local history diff "$version" --operation --exit-code >/dev/null 2>&1; then
     echo "Kept on this machine only:"
-    mise dot --local history diff "$version" --operation --patch
+    mise --cd "$HOME" dot --local history diff "$version" --operation --patch
   fi
 fi

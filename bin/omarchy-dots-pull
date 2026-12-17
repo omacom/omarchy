@@ -17,7 +17,7 @@
 set -euo pipefail
 
 url="${1:-}"
-origin=$(mise dot status --json 2>/dev/null | jq -r '.history.sync.origin // empty')
+origin=$(mise --cd "$HOME" dot status --json | jq -r '.history.sync.origin // empty')
 
 nothing_applied() {
   echo "Nothing applied."
@@ -61,8 +61,8 @@ if [[ -n $origin ]]; then
     echo "Turn on Omarchy dots first: omarchy dots enable" >&2
     exit 1
   fi
-  mise dot sync --fetch-only
-  status=$(mise dot status --json)
+  mise --cd "$HOME" dot sync --fetch-only
+  status=$(mise --cd "$HOME" dot status --json)
   conflicts=$(jq -r '.history.sync.conflicts // [] | .[][0]' <<<"$status")
   pending=$(jq '.history.sync.pending_applications // [] | length' <<<"$status")
   if [[ -z $conflicts ]] && ((pending == 0)); then
@@ -72,7 +72,7 @@ if [[ -n $origin ]]; then
 
   args=()
   if [[ -n $conflicts ]]; then
-    mise dot conflicts
+    mise --cd "$HOME" dot conflicts
     kept=$(choose_kept <<<"$conflicts") || nothing_applied
     args+=(--take-remote-all)
     while IFS= read -r file; do
@@ -80,9 +80,9 @@ if [[ -n $origin ]]; then
     done <<<"$kept"
   fi
 
-  mise dot pull --dry-run "${args[@]}"
+  mise --cd "$HOME" dot pull --dry-run "${args[@]}"
   gum confirm "Apply these changes?" || nothing_applied
-  mise dot pull "${args[@]}"
+  mise --cd "$HOME" dot pull "${args[@]}"
 else
   if [[ -z $url ]]; then
     url=$(gum input --header "Git URL of your dots repository") || nothing_applied
@@ -93,7 +93,7 @@ else
 
   # This machine's own history is replaced by the repository's, which then
   # holds the versions of every machine.
-  adopt=(mise bootstrap --adopt "$url" --replace-history --only dotfiles)
+  adopt=(mise --cd "$HOME" bootstrap --adopt "$url" --replace-history --only dotfiles)
 
   # Without --take-remote-all, a dry run holds each file that differs from the
   # repository as a conflict, and lists the others it would write.

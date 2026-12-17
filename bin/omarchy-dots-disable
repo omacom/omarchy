@@ -16,9 +16,14 @@ if omarchy-dots-enabled; then
   # The dots list is what makes sharing manual for a repository this machine
   # adopted or connected by hand. Without it mise would go back to syncing
   # automatically, so keep it manual in the user's own configuration.
-  sync=$(mise dot status --json 2>/dev/null | jq -r '.history.sync | select(.origin != null) | .mode // empty') || sync=""
-  if [[ $sync == "manual" ]] && ! mise settings set history.sync manual; then
-    echo "Could not keep sharing manual. Set history.sync = \"manual\" in your mise settings before the next save."
+  if ! status_json=$(mise --cd "$HOME" dot status --json); then
+    echo "Could not read dots status; leaving dots on." >&2
+    exit 1
+  fi
+  sync=$(jq -r '.history.sync | select(.origin != null) | .mode // empty' <<<"$status_json")
+  if [[ $sync == "manual" ]] && ! mise --cd "$HOME" settings set history.sync manual; then
+    echo "Could not keep sharing manual. Set history.sync = \"manual\" in your mise settings before the next save." >&2
+    exit 1
   fi
   rm "$link"
 elif [[ -e $link || -L $link ]]; then
@@ -31,7 +36,7 @@ touch "$disabled"
 
 # The watcher belongs to the user's own mise configuration when it declares one.
 if ! grep -qs 'mise-history' "$config_dir"/config*.toml "$config_dir"/conf.d/*.toml; then
-  mise bootstrap services remove mise-history >/dev/null 2>&1 || true
+  mise --cd "$HOME" bootstrap services remove mise-history >/dev/null 2>&1 || true
 fi
 
 echo "Omarchy dots are off. Your saved history is kept; turn them back on with: omarchy dots enable"

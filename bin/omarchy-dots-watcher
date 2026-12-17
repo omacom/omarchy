@@ -11,7 +11,7 @@ if ! omarchy-dots-enabled || ! systemctl --user show-environment &>/dev/null; th
   exit 0
 fi
 
-if ! mise bootstrap services apply mise-history --yes; then
+if ! mise --cd "$HOME" bootstrap services apply mise-history --yes; then
   echo "Could not start the dots watcher; changes are still saved around Omarchy updates. Retry with: omarchy dots enable"
 fi
 

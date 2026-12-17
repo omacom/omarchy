@@ -55,11 +55,11 @@ choose_repository() {
   fi
 }
 
-origin=$(mise dot status --json | jq -r '.history.sync.origin // empty')
+origin=$(mise --cd "$HOME" dot status --json | jq -r '.history.sync.origin // empty')
 if [[ -z $origin ]]; then
   origin=$(choose_repository)
-  mise dot origin set "$origin" --sync manual
+  mise --cd "$HOME" dot origin set "$origin" --sync manual
 fi
 
-mise dot save --best-effort
-mise dot sync
+mise --cd "$HOME" dot save --best-effort
+mise --cd "$HOME" dot sync

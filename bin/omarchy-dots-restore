@@ -33,16 +33,20 @@ done
 
 if [[ -z $file ]]; then
   file=$({
-    mise dot history --json --limit 0
-    mise dot --local history --json --limit 0
+    mise --cd "$HOME" dot history --json --limit 0
+    mise --cd "$HOME" dot --local history --json --limit 0
   } |
     jq -rs '[.[] | .[].changes | (.modified // []) + (.added // []) + (.deleted // [])] | add // [] | unique[]' |
     gum filter --placeholder "Restore which file?")
 fi
 file="${file/#\~/$HOME}"
+# A relative path is the caller's, not $HOME's, which mise --cd would use.
+if [[ -n $file && $file != /* ]]; then
+  file="$PWD/$file"
+fi
 
 if [[ -z $at ]]; then
-  versions=$(mise dot history --json --limit 0 --path "$file" |
+  versions=$(mise --cd "$HOME" dot history --json --limit 0 --path "$file" |
     jq -r '.[] | "\(.id)\t\(.created_at[0:16] | sub("T"; " "))\t\(.description)"')
   if [[ -z $versions ]]; then
     echo "No saved versions of ${file/#$HOME/\~}" >&2
@@ -52,4 +56,4 @@ if [[ -z $at ]]; then
   at="${choice%%$'\t'*}"
 fi
 
-mise dot rollback "$file" --to "$at"
+mise --cd "$HOME" dot rollback "$file" --to "$at"
