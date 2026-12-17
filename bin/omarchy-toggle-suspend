@@ -2,6 +2,16 @@
 
 # omarchy:summary=Toggle suspend availability in the system menu
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-suspend"
+  exit 0
+fi
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-toggle-suspend" >&2
+  exit 1
+fi
+
 if omarchy-sleep-disabled; then
   omarchy-notification-send -g 󰒲 "$(omarchy-i18n suspend.turnedOffOnMachine)"
   exit 0

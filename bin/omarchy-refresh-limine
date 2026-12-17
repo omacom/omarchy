@@ -26,27 +26,42 @@ else
 
   echo "Resetting limine config"
   config="$esp_path/limine.conf"
+  backup=
   # Stage both copies on the ESP so a failed write leaves the old files in place.
   staging_dir=$(sudo mktemp -d "$esp_path/.limine-refresh.XXXXXX")
-  trap 'sudo rm -f -- "$staging_dir/limine.conf" "$staging_dir/limine.conf.bak"; sudo rmdir -- "$staging_dir" || true' EXIT
+  trap 'sudo rm -f -- "$staging_dir/limine.conf" "$staging_dir/limine.conf.bak" || true; sudo rmdir -- "$staging_dir" || true' EXIT
   sudo cp -- "$template" "$staging_dir/limine.conf"
   if sudo test -f "$config"; then
+    backup="$config.bak"
     sudo cp -- "$config" "$staging_dir/limine.conf.bak"
-    sudo mv -fT -- "$staging_dir/limine.conf.bak" "$config.bak"
+    sudo mv -fT -- "$staging_dir/limine.conf.bak" "$backup"
   fi
   sudo mv -fT -- "$staging_dir/limine.conf" "$config"
-  trap - EXIT
-  sudo rmdir -- "$staging_dir" || true
 
-  machine_id_file="${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}"
-  if [[ -r $machine_id_file ]]; then
-    legacy_uki="$esp_path/EFI/Linux/$(<"$machine_id_file")_linux.efi"
+  if [[ -r /etc/machine-id ]]; then
+    legacy_uki="$esp_path/EFI/Linux/$(</etc/machine-id)_linux.efi"
     if sudo test -f "$esp_path/EFI/Linux/omarchy_linux.efi" && sudo test -f "$legacy_uki"; then
       echo "Cleanup extra UKI"
       sudo rm -f -- "$legacy_uki" || echo "Could not remove extra UKI at $legacy_uki" >&2
     fi
   fi
 
-  sudo limine-update
-  sudo limine-snapper-sync
+  if sudo limine-update; then
+    sudo limine-snapper-sync
+  else
+    update_status=$?
+    if [[ -n $backup ]]; then
+      if ! sudo cp -- "$backup" "$staging_dir/limine.conf" ||
+        ! sudo mv -fT -- "$staging_dir/limine.conf" "$config"; then
+        echo "Limine update failed and the previous boot menu could not be restored" >&2
+        exit "$update_status"
+      fi
+    fi
+    # A failed rebuild may have replaced UKIs named by the previous menu.
+    echo "Limine update failed, retrying to regenerate boot entries" >&2
+    if ! sudo limine-update; then
+      echo "Limine boot entries could not be regenerated. Check the boot menu before rebooting." >&2
+    fi
+    exit "$update_status"
+  fi
 fi

@@ -57,21 +57,138 @@ touch "$tmp/limine.enabled"
 ln -s "$ROOT/bin/omarchy-boot-backend" "$tmp/bin/omarchy-boot-backend"
 cat >"$tmp/bin/sudo" <<'STUB'
 #!/bin/bash
-printf '%s\n' "$*" >>"$SUDO_LOG"
+set -euo pipefail
+printf '%s\n' "$1" >>"$SUDO_LOG"
+[[ ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
+case $1 in
+  /usr/bin/bash)
+    printf '%s\n' "$REFRESH_ESP"
+    ;;
+  limine-update)
+    if [[ -n ${FAIL_UPDATE:-} ]]; then
+      if [[ ! -f $REFRESH_ESP/update-attempted ]]; then
+        : >"$REFRESH_ESP/update-attempted"
+        if [[ $FAIL_UPDATE != "missing-menu" ]]; then
+          printf 'partial menu\n' >"$REFRESH_ESP/limine.conf"
+        fi
+        exit 42
+      fi
+      [[ $FAIL_UPDATE != "repeated" ]] || exit 43
+      if [[ $FAIL_UPDATE == "missing-menu" ]]; then
+        /usr/bin/cmp -s "$OMARCHY_PATH/default/limine/limine.conf" "$REFRESH_ESP/limine.conf"
+      else
+        /usr/bin/grep -qx 'previous menu' "$REFRESH_ESP/limine.conf"
+      fi
+      printf 'regenerated entry\n' >>"$REFRESH_ESP/limine.conf"
+    fi
+    ;;
+  limine-snapper-sync) ;;
+  test|mktemp|cp|mv|rm|rmdir)
+    for arg in "${@:2}"; do
+      [[ $arg == -* || $arg == "$REFRESH_ESP/"* || $arg == "$OMARCHY_PATH/default/limine/limine.conf" ]] || exit 1
+    done
+    target=${@: -1}
+    if [[ $1 == "cp" && ( ${target##*/} == "${FAIL_COPY:-}" ||
+      ( ${FAIL_UPDATE:-} == "restore" && ${*: -2:1} == "$REFRESH_ESP/limine.conf.bak" ) ) ]]; then
+      printf 'partial copy\n' >"$target"
+      exit 1
+    fi
+    exec "/usr/bin/$1" "${@:2}"
+    ;;
+  *) exit 1 ;;
+esac
 STUB
 chmod +x "$tmp/bin/sudo"
 
 refresh_limine() {
+  : >"$tmp/sudo.log"
   PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" \
-    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" \
-    "$ROOT/bin/omarchy-refresh-limine" >/dev/null
+    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" REFRESH_ESP="$esp" \
+    "$ROOT/bin/omarchy-refresh-limine" >"$tmp/refresh.out" 2>&1
 }
 
+esp="$tmp/boot efi"
+mkdir -p "$esp/EFI/Linux"
+template="$ROOT/default/limine/limine.conf"
+legacy_uki="$esp/EFI/Linux/$(</etc/machine-id)_linux.efi"
+touch "$legacy_uki" "$esp/EFI/Linux/omarchy_linux.efi"
+
 refresh_limine "$tmp/inactive"
-[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(cat "$tmp/sudo.log")"
+[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(<"$tmp/sudo.log")"
+
+if FAIL_SUDO=all refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when sudo is denied"
+fi
+[[ $(<"$tmp/sudo.log") == "/usr/bin/bash" && ! -e $esp/limine.conf ]] ||
+  fail "Limine refresh stops at the first failed authorization" "$(<"$tmp/sudo.log")"
+pass "Limine refresh stops immediately when sudo is denied"
+
 refresh_limine "$tmp/limine.enabled"
-grep -Fxq 'limine-update' "$tmp/sudo.log" || fail "Limine refresh updates the active loader"
+cmp -s "$template" "$esp/limine.conf" && [[ ! -e $esp/limine.conf.bak && ! -e $legacy_uki && -f $esp/EFI/Linux/omarchy_linux.efi ]] ||
+  fail "Limine refresh installs a missing menu and removes only the superseded UKI on the resolved ESP"
+pass "Limine refresh restores a missing config on the resolved ESP"
+
+printf 'previous menu\n' >"$esp/limine.conf"
+refresh_limine "$tmp/limine.enabled"
+cmp -s "$template" "$esp/limine.conf" && grep -qx 'previous menu' "$esp/limine.conf.bak" &&
+  grep -qx 'limine-update' "$tmp/sudo.log" && grep -qx 'limine-snapper-sync' "$tmp/sudo.log" ||
+  fail "Limine refresh backs up the existing menu and rebuilds entries"
 pass "Limine refresh only updates the active loader"
+
+for copy in limine.conf limine.conf.bak; do
+  if FAIL_COPY=$copy refresh_limine "$tmp/limine.enabled"; then
+    fail "Limine refresh returns a failure when the $copy copy fails"
+  fi
+  cmp -s "$template" "$esp/limine.conf" && grep -qx 'previous menu' "$esp/limine.conf.bak" &&
+    ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" &&
+    ! compgen -G "$esp/.limine-refresh.*" >/dev/null ||
+    fail "Limine refresh preserves the live menu and backup when the $copy copy fails" "$(<"$tmp/sudo.log")"
+done
+pass "Limine refresh preserves both menus after a failed copy"
+
+touch "$legacy_uki"
+FAIL_SUDO=rm refresh_limine "$tmp/limine.enabled"
+[[ -f $legacy_uki ]] && grep -qx 'limine-update' "$tmp/sudo.log" && grep -qx 'limine-snapper-sync' "$tmp/sudo.log" ||
+  fail "Limine refresh rebuilds entries after legacy UKI cleanup fails"
+pass "Limine refresh rebuilds entries after legacy UKI cleanup fails"
+
+failed_update() {
+  local status=0
+  rm -f "$esp/update-attempted"
+  FAIL_UPDATE="$1" refresh_limine "$tmp/limine.enabled" || status=$?
+  (( status == 42 )) && ! grep -qx 'limine-snapper-sync' "$tmp/sudo.log" ||
+    fail "Limine refresh reports the first update failure and skips snapshot sync" "$(<"$tmp/refresh.out")"
+}
+
+printf 'previous menu\n' >"$esp/limine.conf"
+failed_update once
+[[ $(<"$esp/limine.conf") == $'previous menu\nregenerated entry' ]] && grep -qx 'previous menu' "$esp/limine.conf.bak" ||
+  fail "Limine refresh restores the previous menu before regenerating entries"
+pass "Limine refresh restores the previous menu before regenerating entries"
+
+failed_update repeated
+grep -qx 'Limine boot entries could not be regenerated. Check the boot menu before rebooting.' "$tmp/refresh.out" ||
+  fail "Limine refresh warns when the retry fails"
+pass "Limine refresh warns when the retry fails"
+
+failed_update restore
+[[ $(grep -cx 'limine-update' "$tmp/sudo.log") == 1 ]] && grep -qx 'partial menu' "$esp/limine.conf" &&
+  ! compgen -G "$esp/.limine-refresh.*" >/dev/null ||
+  fail "Limine refresh skips the retry and discards the incomplete staged restore when restoring fails"
+pass "Limine refresh skips the retry when restoring fails"
+
+rm "$esp/limine.conf"
+failed_update missing-menu
+grep -qx 'regenerated entry' "$esp/limine.conf" ||
+  fail "Limine refresh retries with the new menu when no prior menu exists"
+pass "Limine refresh retries with the new menu when no prior menu exists"
+
+if FAIL_SUDO=limine-snapper-sync refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when snapshot sync fails"
+fi
+cmp -s "$template" "$esp/limine.conf" && [[ $(grep -cx 'limine-update' "$tmp/sudo.log") == 1 ]] ||
+  fail "Limine refresh keeps the rebuilt menu when snapshot sync fails"
+pass "Limine refresh keeps the rebuilt menu when snapshot sync fails"
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
 pass "an Apple Silicon Mac boots Limine only once it activated it"
@@ -80,6 +197,9 @@ rm "$tmp/bin/limine-entry-tool"
 touch "$tmp/marker"
 [[ $(backend) == systemd-boot ]] || fail "a machine installed with systemd-boot boots it, store or not" "$(backend)"
 pass "omarchy-boot-systemd marks a machine installed with systemd-boot"
+refresh_limine "$tmp/limine.enabled"
+[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves systemd-boot alone" "$(<"$tmp/sudo.log")"
+pass "Limine refresh leaves systemd-boot alone"
 
 # omarchy-boot-partitions names the ESP systemd-boot starts from and where the
 # boot images go: an XBOOTLDR partition at /boot on the ESP's disk beside an ESP

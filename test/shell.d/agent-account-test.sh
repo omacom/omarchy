@@ -119,21 +119,61 @@ printf '#!/bin/bash\necho "$(basename "$0") $*" >>"$OMARCHY_TEST_LOGOUTS"\n' >"$
 cp "$mock_bin/cursor-agent" "$mock_bin/muse"
 # The keyring holds an entry while its file exists, and can be made to refuse
 # or to be unreachable, which it says on stderr as the real one does.
+# The keyring holds an entry per username while its file exists, and can be
+# made unreachable or to keep what it's told to clear, saying so as the real
+# one does. Like the real one, it's out of reach with the session bus disabled.
 cat >"$mock_bin/secret-tool" <<'SH'
 #!/bin/bash
-if [[ -e $OMARCHY_TEST_KEYRING.broken ]]; then
+if [[ -e $OMARCHY_TEST_KEYRING.broken || ${DBUS_SESSION_BUS_ADDRESS:-} == "disabled:" ]]; then
   echo "secret-tool: Cannot autolaunch D-Bus without X11 \$DISPLAY" >&2
   exit 1
 fi
-case $1 in
-lookup) [[ -e $OMARCHY_TEST_KEYRING ]] ;;
-clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
+cmd=$1
+shift
+user=""
+while (( $# > 1 )); do
+  [[ $1 == "username" ]] && user=$2
+  shift
+done
+slot="$OMARCHY_TEST_KEYRING.${user:-default}"
+# "<pass> <fail>" in .flaky lets that many lookups through, then fails that
+# many more, then the keyring recovers.
+if [[ $cmd == "lookup" && -s $OMARCHY_TEST_KEYRING.flaky ]]; then
+  read -r pass left <"$OMARCHY_TEST_KEYRING.flaky"
+  if (( pass > 0 )); then
+    echo "$((pass - 1)) $left" >"$OMARCHY_TEST_KEYRING.flaky"
+  elif (( left > 0 )); then
+    echo "0 $((left - 1))" >"$OMARCHY_TEST_KEYRING.flaky"
+    echo "secret-tool: Timeout was reached" >&2
+    exit 1
+  fi
+fi
+case $cmd in
+lookup) [[ -e $slot ]] && cat "$slot" ;;
+store) cat >"$slot" ;;
+clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$slot" ;;
 esac
+SH
+
+# agy signs in to the keyring when it can reach one, else to a file in its
+# HOME, opening its page through $BROWSER as the real one does.
+cat >"$mock_bin/agy" <<'SH'
+#!/bin/bash
+[[ $1 == "login" ]] || exit 0
+[[ -n ${BROWSER:-} ]] && "$BROWSER" "https://accounts.google.com/o/oauth2/auth"
+[[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
+claims=$(printf '{"sub":"%s","email":"%s"}' "$OMARCHY_TEST_LOGIN_UUID" "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" | base64 -w0 | tr '+/' '-_' | tr -d '=')
+payload=$(printf '{"auth_method":"consumer","id_token":"h.%s.s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "$claims" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
+if ! printf '%s' "$payload" | secret-tool store --label="Antigravity CLI OAuth" service gemini username antigravity 2>/dev/null; then
+  mkdir -p "$HOME/.gemini/antigravity-cli"
+  printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+fi
 SH
 
 cat >"$mock_bin/omarchy-launch-browser" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
+printf '%s\n' "$HOME" >>"$OMARCHY_TEST_BROWSER_LOG.home"
 SH
 
 chmod +x "$mock_bin"/*
@@ -700,7 +740,8 @@ grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
 # keyring that won't let it go fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
-touch "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.stuck"
+echo '{}' >"$OMARCHY_TEST_KEYRING.antigravity"
+touch "$OMARCHY_TEST_KEYRING.stuck"
 : >"$OMARCHY_TEST_BAR_LOG"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
   fail "a keyring that keeps Gemini's sign-in fails the removal and hides nothing"
@@ -714,7 +755,7 @@ if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " f
 fi
 rm "$OMARCHY_TEST_KEYRING.broken"
 omarchy-agent-account-remove gemini </dev/null >/dev/null
-[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
+[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING.antigravity ]] ||
   fail "removing Gemini clears agy's keyring entry and token file"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
@@ -1118,3 +1159,120 @@ PY
   [[ $(omarchy-agent-account-exec codex) == "codex home=default args=" ]] || fail "Codex sessions start in ~/.codex as the new primary"
 )
 pass "any account can be removed, the primary handing its role on"
+
+# ------------------------------------------------------------- Gemini (agy)
+
+# Gemini keeps one sign-in per machine, in the keyring. An added account signs
+# in with HOME set to its own home and the keyring out of reach, through a
+# private window opened as the person; switching moves sign-ins in and out of
+# the keyring and agy's file, and only while no agy runs.
+(
+  export HOME="$test_tmp/agy-home" XDG_STATE_HOME="$test_tmp/agy-state" OMARCHY_TEST_KEYRING="$test_tmp/agy-keyring"
+  mkdir -p "$HOME"
+  accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
+  live_file="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  keyring="$OMARCHY_TEST_KEYRING.antigravity"
+  : >"$OMARCHY_TEST_BROWSER_LOG"
+  : >"$OMARCHY_TEST_BROWSER_LOG.home"
+
+  [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy first" ]] || fail "a machine without Gemini adds its first account"
+  OMARCHY_TEST_LOGIN_UUID=g-main OMARCHY_TEST_LOGIN_EMAIL=main@example.com omarchy-agent-account-add agy </dev/null >/dev/null
+  grep -q at-g-main "$keyring" && [[ ! -s $OMARCHY_TEST_BROWSER_LOG ]] || fail "the first Gemini account signs in to the keyring, in the normal browser"
+  [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy additional" ]] || fail "a signed-in Gemini adds another account next"
+  pass "the first Gemini account signs in where agy always looks"
+
+  OMARCHY_TEST_LOGIN_UUID=g-work OMARCHY_TEST_LOGIN_EMAIL=work@example.com omarchy-agent-account-add agy Work </dev/null >"$test_tmp/agy-add" 2>&1 ||
+    fail "adding a second Gemini account" "$(cat "$test_tmp/agy-add")"
+  grep -qx -- "--private https://accounts.google.com/o/oauth2/auth" "$OMARCHY_TEST_BROWSER_LOG" && grep -qx "$HOME" "$OMARCHY_TEST_BROWSER_LOG.home" ||
+    fail "an added Gemini account signs in through a private window opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
+  # Like any added account, it's the one agy uses next.
+  grep -q at-g-work "$keyring" && grep -q at-g-work "$live_file" || fail "the added Gemini account is seated in the keyring and agy's file"
+  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && [[ ! -e $accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token ]] ||
+    fail "Main waits in its own home while Work is seated, and Work's sign-in is kept in one place"
+  grep -qx "Gemini now uses Work." "$test_tmp/agy-add" || fail "adding says agy now uses the new account" "$(cat "$test_tmp/agy-add")"
+  [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts | map(.label + "=" + .email) | join(",")') == "Main=main@example.com,Work=work@example.com" ]] ||
+    fail "both Gemini accounts are listed" "$(omarchy-agent-account-list agy --json)"
+  [[ -z $(omarchy-agent-account-state home agy) && ! -e $OMARCHY_TEST_KEYRING.antigravity-unified ]] ||
+    fail "agy still starts in the person's own HOME, and no keyring entry agy doesn't use appears"
+  pass "an added Gemini account signs in privately and becomes the one agy uses"
+
+  if OMARCHY_TEST_LOGIN_UUID=g-work OMARCHY_TEST_LOGIN_EMAIL=work@example.com omarchy-agent-account-add agy Again </dev/null >/dev/null 2>&1; then
+    fail "the same Google account isn't added twice"
+  fi
+  grep -q at-g-work "$keyring" || fail "a refused duplicate leaves the seated sign-in alone"
+  pass "the same Google account isn't added twice"
+
+  # A running agy read its sign-in when it started and keeps it, so the switch
+  # goes ahead, but the account it may still be on can't be removed under it.
+  (exec -a agy sleep 30) &
+  running=$!
+  # Ready once the child runs as agy, not after a guess at how long that takes.
+  for _ in {1..100}; do
+    [[ $(tr '\0' ' ' </proc/$running/cmdline 2>/dev/null) == agy* ]] && break
+    sleep 0.05
+  done
+  [[ $(tr '\0' ' ' </proc/$running/cmdline) == agy* ]] || fail "the stand-in agy never started"
+  said=$(omarchy-agent-account-use agy main 2>&1) || fail "a running agy doesn't hold a Gemini switch back: $said"
+  [[ $said == *"$(jq -r '."agents.runningKeepTheirs"' "$OMARCHY_PATH/default/i18n/en/cli.json")"* ]] || fail "a switch past a running agy says running sessions keep their account"
+  for gone in main work; do
+    if omarchy-agent-account-remove agy "$gone" </dev/null >/dev/null 2>&1; then
+      fail "no Gemini account is removed while an agy may still use it ($gone)"
+    fi
+  done
+  kill "$running" 2>/dev/null; wait "$running" 2>/dev/null || true
+  [[ $(omarchy-agent-account-state registry agy | jq '.accounts | length') == 2 ]] || fail "a refused removal keeps the account"
+  pass "a running agy lets a Gemini switch through, but no removal of an account it may be on"
+
+  grep -q at-g-main "$keyring" && grep -q at-g-main "$live_file" && grep -q at-g-work "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
+    fail "switching seats Main in the keyring and agy's file, and parks Work in its own home"
+  omarchy-agent-account-use agy work >/dev/null
+  grep -q at-g-work "$keyring" || fail "switching back seats Work"
+  pass "switching Gemini accounts moves sign-ins in and out of agy's one place"
+
+  # A keyring that can't be asked, or that holds two different sign-ins, says
+  # nothing sure about the seated one, so no switch overwrites it.
+  # With no file beside it, a keyring that times out and then recovers must
+  # not read as no sign-in.
+  mv "$live_file" "$test_tmp/agy-live-file"
+  for flaky in "0 1" "1 1"; do
+    echo "$flaky" >"$OMARCHY_TEST_KEYRING.flaky"
+    if omarchy-agent-account-use agy main >/dev/null 2>&1; then
+      fail "a keyring that can't be asked stops a Gemini switch ($flaky)"
+    fi
+  done
+  rm -f "$OMARCHY_TEST_KEYRING.flaky"
+  mv "$test_tmp/agy-live-file" "$live_file"
+  echo '{"token":{"refresh_token":"rt-other"}}' >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  if omarchy-agent-account-use agy main >/dev/null 2>&1; then
+    fail "two different Gemini sign-ins in the keyring stop a switch"
+  fi
+  rm "$OMARCHY_TEST_KEYRING.antigravity-unified"
+  grep -q at-g-work "$keyring" && grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" ||
+    fail "a stopped Gemini switch keeps both sign-ins"
+  pass "a keyring that can't be read surely stops a Gemini switch, losing nothing"
+
+  # Both entries for the same account, one with a fresher access token, are
+  # one sign-in: the switch goes ahead and keeps the fresher one.
+  jq -c '.token.access_token = "at-g-work-fresh" | .token.expiry = 4102444800' "$keyring" >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  omarchy-agent-account-use agy main >/dev/null || fail "two entries for the same Gemini account don't stop a switch"
+  grep -q at-g-work-fresh "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
+    fail "the fresher of two entries for the same account is the one kept"
+  omarchy-agent-account-use agy work >/dev/null
+  pass "two entries for the same Gemini account switch as one, keeping the fresher"
+
+  # A Claude account named agy before Gemini had accounts is still the one
+  # `remove agy` means while Claude is the default.
+  mkdir -p "$accounts/claude/agy"
+  jq -n --arg home "$accounts/claude/agy" '{active: "main", accounts: [{id: "main", label: "Main", home: "", primary: true}, {id: "agy", label: "Agy", home: $home, primary: false}]}' >"$accounts/claude.json"
+  OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-remove agy </dev/null >/dev/null
+  [[ ! -e $accounts/claude/agy ]] && [[ $(omarchy-agent-account-state registry agy | jq '.accounts | length') == 2 ]] ||
+    fail "remove agy forgets the default agent's account of that name, not Gemini's"
+  pass "an account named agy is still removed by its name"
+
+  # Removing the seated account seats the other first.
+  omarchy-agent-account-remove agy work </dev/null >/dev/null
+  [[ ! -e $accounts/agy/work ]] && grep -q at-g-main "$keyring" || fail "removing the seated Gemini account seats the other first"
+  omarchy-agent-account-remove agy </dev/null >/dev/null
+  [[ ! -e $keyring && ! -e $live_file ]] || fail "removing the last Gemini account signs agy out here"
+  pass "Gemini accounts are removed like any other"
+)

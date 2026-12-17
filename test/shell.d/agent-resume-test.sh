@@ -97,7 +97,7 @@ pass "reports disarmed state before arming"
 run_resume set --agent agy --session conv-123 --dir "$work_dir" --prompt "Check boot logs" >/dev/null
 run_resume --active || fail "active after arming"
 [[ -f $state_file && $(stat -c '%a' "$state_file") == "600" ]] || fail "state file exists with 0600 permissions"
-grep -qxF "KillMode=process" "$unit_file" || fail "unit sets KillMode=process so uwsm-app child survives oneshot exit"
+grep -qxF "KillMode=process" "$unit_file" || fail "unit sets KillMode=process so launched app child survives oneshot exit"
 grep -qxF "ConditionEnvironment=OMARCHY_PATH" "$unit_file" || fail "unit guards OMARCHY_PATH"
 grep -qxF "ConditionEnvironment=WAYLAND_DISPLAY" "$unit_file" || fail "unit guards WAYLAND_DISPLAY"
 grep -qxF -- "--user enable omarchy-agent-resume.service" "$systemctl_log" || fail "unit is enabled on set"
@@ -115,7 +115,6 @@ ln -sf "$unit_file" "$wants_link"
 rm -f "$nm_online_log"
 runtime_dir="$test_tmp/runtime"
 mkdir -p "$runtime_dir"
-mkfifo "$runtime_dir/uwsm-app-daemon-in" "$runtime_dir/uwsm-app-daemon-out"
 env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
   -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
   INVOCATION_ID="test-systemd-invocation" \
