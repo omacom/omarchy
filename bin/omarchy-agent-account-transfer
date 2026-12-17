@@ -335,7 +335,13 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
         was_empty = not any(identity(home)["accountId"] and login_files(provider, home) for home in homes)
       for entry in incoming["accounts"]:
         existing = next((a for a in registry["accounts"] if destination_id(login_home(provider, registry, a)) == entry["accountId"]), None)
-        if existing and login_files(provider, login_home(provider, registry, existing)) and not replace:
+        existing_home = login_home(provider, registry, existing) if existing else None
+        if not replace and existing_home and login_files(provider, existing_home):
+          if token_profiles:
+            login = accounts.oauth(existing_home)
+            profile = incoming_profiles.get(accounts.claude_token_key(login))
+            if profile and profile["accountId"] == entry["accountId"] and not accounts.claude_oauth_profile(login, fetch=False):
+              accounts.save_claude_profile(login, profile)
           copied.append((entry, existing))
           results.append(("kept", existing))
           continue

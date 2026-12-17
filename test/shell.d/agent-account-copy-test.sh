@@ -136,6 +136,8 @@ for name, data in work["files"].items():
   transfer.write_json(transfer.file_path("claude", primary, name), data)
 incoming = {"accounts": [work], "active": "work", "threshold": 90}
 assert "kept" in transfer.import_provider("claude", incoming, False)[0]
+assert state.identity("claude", primary, fetch=False)["accountId"] == "work", "the matching login keeps the carried profile"
+state.claude_profile_cache(state.oauth(primary)).unlink()
 assert "copied" in transfer.import_provider("claude", incoming, True)[0]
 assert len(state.load("claude")["accounts"]) == 1
 
