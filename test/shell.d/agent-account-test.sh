@@ -1063,17 +1063,20 @@ pass "re-auth recovers to the parked home after an interrupted seat move"
 
 # Cancelling from the panel stops a login that's waiting on the browser, right
 # away, and leaves no half-made account behind.
-OMARCHY_TEST_LOGIN_HANGS="$test_tmp/login.pid" omarchy-agent-account-add --events claude Slow </dev/null >/dev/null 2>&1 &
+mkfifo "$test_tmp/login.pid"
+exec {login_ready}<>"$test_tmp/login.pid"
+OMARCHY_TEST_LOGIN_HANGS="$test_tmp/login.pid" omarchy-agent-account-add --events claude Slow </dev/null >"$test_tmp/cancel-output" 2>&1 &
 adding=$!
-for _ in {1..40}; do
-  [[ -s $test_tmp/login.pid ]] && break
-  sleep 0.05
-done
+if ! IFS= read -r -t 15 -u "$login_ready" login_pid; then
+  kill -TERM "$adding" 2>/dev/null || true
+  wait "$adding" || true
+  fail "the sign-in starts before testing cancellation" "$(cat "$test_tmp/cancel-output")"
+fi
+exec {login_ready}>&-
 started=$(date +%s)
 kill -TERM "$adding"
 wait "$adding" || true
 (( $(date +%s) - started < 3 )) || fail "cancelling stops a waiting login at once"
-login_pid=$(cat "$test_tmp/login.pid")
 for _ in {1..20}; do
   kill -0 "$login_pid" 2>/dev/null || break
   sleep 0.1
