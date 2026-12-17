@@ -28,7 +28,7 @@ const bridged = tailscale.bridgePeers([{ tailnet: 'example.com', suffix: 'exampl
   { id: 'n2', DNSName: '', OS: 'linux' }
 ] }])
 assertEqual(bridged.length, 1, 'bridged machines without a MagicDNS name are skipped')
-assertEqual(bridged[0].DisplayName, 'dhh-nyc-a2.example.com.local', 'bridged machine is shown by the name ssh reaches it at')
+assertEqual(bridged[0].DisplayName, 'dhh-nyc-a2', 'bridged machine is named by its MagicDNS label')
 assertEqual(bridged[0].TailnetName, 'dhh-nyc-a2.tail1234.ts.net', 'bridged machine keeps its ts.net name for the browser')
 assertEqual(bridged[0].DNSName, 'dhh-nyc-a2.example.com.local', 'bridged machine DNS name is its ssh name through the bridge')
 assertDeepEqual(bridged[0].TailscaleIPs, [], 'bridged machine offers no Tailscale IP')

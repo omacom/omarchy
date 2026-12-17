@@ -1549,15 +1549,38 @@ Panel {
         Layout.alignment: Qt.AlignVCenter
       }
 
-      Text {
-        id: peerContent
-        textFormat: Text.PlainText
+      // A bridged machine's tailnet reads after its name, like a plan after
+      // an agent's: alpha · 37s.dev.
+      Item {
         Layout.fillWidth: true
-        text: peerRow.peerName
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.body
-        elide: Text.ElideRight
+        implicitHeight: peerContent.implicitHeight
+
+        Text {
+          id: peerContent
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, parent.width)
+          textFormat: Text.PlainText
+          text: peerRow.peerName
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          elide: Text.ElideRight
+        }
+
+        Text {
+          anchors.left: peerContent.right
+          anchors.leftMargin: Style.space(8)
+          anchors.baseline: peerContent.baseline
+          width: Math.max(0, Math.min(implicitWidth, parent.width - x))
+          visible: text !== "" && width > 0
+          textFormat: Text.PlainText
+          text: peerRow.peer && peerRow.peer.Bridge ? String(peerRow.peer.Bridge) : ""
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+        }
       }
 
       PanelActionButton {
