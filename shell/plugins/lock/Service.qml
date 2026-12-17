@@ -67,6 +67,19 @@ Item {
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
     if (typeof publishSessionLocked === "function") publishSessionLocked(currentlyLocked() || strandedLock)
+    publishCompositorLock(currentlyLocked() || strandedLock)
+  }
+
+  // Hyprland's workspace reconcile keeps focus off a monitor that comes back
+  // while the session is locked (default/hypr/monitor-workspaces.lua), and its
+  // Lua cannot ask, so each change is sent. A config load starts unlocked, so
+  // only a change from that is sent and an idle shell starts nothing.
+  property bool compositorLockPublished: false
+  function publishCompositorLock(value) {
+    if (value === compositorLockPublished) return
+    compositorLockPublished = value
+    Quickshell.execDetached(["hyprctl", "eval",
+      "if o.workspaces and o.workspaces.set_session_locked then o.workspaces.set_session_locked(" + (value ? "true" : "false") + ") end"])
   }
   onSessionLockedChanged: syncSessionLocked()
   onLockRequestedChanged: syncSessionLocked()

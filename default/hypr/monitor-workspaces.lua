@@ -529,6 +529,29 @@ function M.move_window_to_monitor(direction)
   end, "o.workspaces.move_window_to_monitor(" .. literal(direction) .. ")")
 end
 
+-- While the session is locked, keys go to the lock surface on the focused
+-- monitor. One that has only just come back has no lock surface yet, so moving
+-- focus onto it loses the password typed meanwhile, which a monitor that drops
+-- its link as it wakes from the lock's blank does twice in a few seconds.
+-- Hyprland's Lua has no way to ask whether the session is locked, so the lock
+-- says so, and the focus a reconcile would have given a window waits for the
+-- unlock.
+local session_locked = false
+local deferred_focus = nil
+
+function M.set_session_locked(locked)
+  session_locked = locked == true
+  if session_locked then
+    return
+  end
+
+  local address = deferred_focus
+  deferred_focus = nil
+  if address and hl.get_window("address:" .. address) then
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. address }))
+  end
+end
+
 -- Put every workspace whose monitor is plugged in back on it, and every monitor
 -- on a workspace of its own. `added` names a monitor that just arrived, which
 -- leaves whatever Hyprland put it on; `gone` one being removed.
@@ -667,7 +690,14 @@ function M.reconcile(added, gone)
   -- Moving a visible workspace home leaves a gap Hyprland fills with anything.
   own_views()
 
-  if changed then
+  if changed and session_locked then
+    if focused_window then
+      deferred_focus = focused_window.address
+    end
+    if focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
+      hl.dispatch(hl.dsp.focus({ monitor = focused_name }))
+    end
+  elseif changed then
     if focused_window and hl.get_window("address:" .. focused_window.address) then
       hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
     elseif focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
