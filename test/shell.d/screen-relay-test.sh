@@ -111,7 +111,7 @@ STUB
 # ended by itself. Closing it sooner ends the gliff from the stream's side.
 remote() {
   local mode="$1" tmpdir="${2:-$WORK/tmp}"
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   {
     printf 'from-server\n'
     for _ in {1..400}; do
@@ -161,7 +161,7 @@ rm -rf "$WORK/dir with space" "$WORK/dir"
 
 # SIGHUP to remote script kills gliff and cleans temp dir.
 touch "$WORK/linger"
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 {
   printf 'from-server\n'
   sleep 10
@@ -200,7 +200,7 @@ if command -v python3 >/dev/null 2>&1; then
   mkdir -p "$WORK/found/hypr/xyz"
   python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$WORK/found/hypr/xyz/.socket.sock"
   printf '1234\nwayland-3\n' >"$WORK/found/hypr/xyz/hyprland.lock"
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   {
     printf 'from-server\n'
     for _ in {1..400}; do
@@ -269,7 +269,7 @@ echo here
 STUB
 
 relay() {
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   PATH="$STUBS:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$WORK/run" XDG_STATE_HOME="$WORK/state" "$RELAY" "$@" 2>"$LOG/stderr"
 }
 
@@ -385,8 +385,8 @@ rc=$?
 (( rc != 127 )) && ! grep -q "unbound variable" "$LOG/stderr"
 assert_equal "immediate gliff-server exit ends cleanly" "$?" "0"
 notes=$(cat "$LOG/notifications")
-[[ $notes == *"$(msg screen.stopped desk)"* || $notes == *"$(msg screen.ended desk)"* ]]
-assert_equal "and notifies the user" "$?" "0"
+[[ $notes == *"$(msg screen.stopped desk)"* || $notes == *"$(msg screen.ended desk)"* ]] || fail "expected a stop or close notification" "$notes"
+pass "and notifies the user"
 assert_equal "and leaves no temp file" "$(ls -A "$WORK/run")" ""
 
 # Restore gliff-server stub.
@@ -446,7 +446,7 @@ cat >/dev/null
 echo "stream ended" >"$LOG/ssh-ended"
 exit 143
 STUB
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 PATH="$STUBS:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$WORK/run" XDG_STATE_HOME="$WORK/state" "$RELAY" run extend desk 2>/dev/null &
 relay_pid=$!
 for _ in {1..400}; do
@@ -479,7 +479,7 @@ read -r line
 echo "\$line" >"$LOG/far-received"
 exec sleep 60
 STUB
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 PATH="$STUBS:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$WORK/run" XDG_STATE_HOME="$WORK/state" "$RELAY" run extend desk 2>"$LOG/stderr" &
 relay_pid=$!
 for _ in {1..400}; do
@@ -492,4 +492,3 @@ assert_equal "a stop with a stuck server still ends" "$?" "0"
 assert_contains "the stuck server is killed" "$(cat "$LOG/stderr")" "did not end by itself"
 assert_equal "its screen is removed, and only its own" "$(cat "$LOG/output" 2>/dev/null)" "output remove gliff-2"
 rm -f "$WORK/screen-made"
-
