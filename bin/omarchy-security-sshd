@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set up the OpenSSH server with an authorized SSH key, or disable it
-# omarchy:args=[--key=<public-key>] [--gh-keys <github-username>] [--active|--disable]
+# omarchy:args=[--key=<public-key>] [--gh-keys <github-username>] [--existing-keys] [--active|--disable]
 # omarchy:examples=omarchy-security-sshd | omarchy-security-sshd --gh-keys dhh | omarchy-security-sshd --key="ssh-ed25519 AAAA... user@host" | omarchy-security-sshd --disable
 # omarchy:requires-sudo=true
 
@@ -10,6 +10,7 @@ set -e
 AUTHORIZED_KEYS="$HOME/.ssh/authorized_keys"
 KEY=""
 GITHUB_USER=""
+EXISTING_KEYS=0
 ACTION="setup"
 
 # Checked while parsing, before anything is installed or opened: an empty or
@@ -44,6 +45,9 @@ while (( $# > 0 )); do
     GITHUB_USER="${1:-}"
     require_github_user "$GITHUB_USER"
     ;;
+  --existing-keys)
+    EXISTING_KEYS=1
+    ;;
   --active | --disable)
     if [[ $ACTION != "setup" ]]; then
       echo "omarchy-security-sshd: pass only one of --active or --disable." >&2
@@ -52,7 +56,7 @@ while (( $# > 0 )); do
     ACTION=${1#--}
     ;;
   -h | --help)
-    echo "Usage: omarchy-security-sshd [--key=<public-key>] [--gh-keys <github-username>] [--active|--disable]"
+    echo "Usage: omarchy-security-sshd [--key=<public-key>] [--gh-keys <github-username>] [--existing-keys] [--active|--disable]"
     echo
     echo "Sets up the OpenSSH server, opens the SSH port in the UFW firewall,"
     echo "and authorizes an SSH key (from GitHub, pasted, or passed via --key)."
@@ -75,12 +79,12 @@ while (( $# > 0 )); do
   shift
 done
 
-if [[ -n $KEY && -n $GITHUB_USER ]]; then
-  echo "omarchy-security-sshd: pass either --key or --gh-keys, not both." >&2
+if (( ( ${#KEY} > 0 ) + ( ${#GITHUB_USER} > 0 ) + EXISTING_KEYS > 1 )); then
+  echo "omarchy-security-sshd: pass only one of --key, --gh-keys, or --existing-keys." >&2
   exit 2
 fi
 
-if [[ $ACTION != "setup" && ( -n $KEY || -n $GITHUB_USER ) ]]; then
+if [[ $ACTION != "setup" ]] && (( ${#KEY} > 0 || ${#GITHUB_USER} > 0 || EXISTING_KEYS )); then
   echo "omarchy-security-sshd: key options are only available during setup." >&2
   exit 2
 fi
@@ -118,21 +122,17 @@ valid_key() {
 }
 
 authorize_key() {
-  local key="${1%$'\r'}"
+  local key="${1%$'\r'}" status
 
   if [[ $key == *$'\n'* ]] || ! valid_key "$key"; then
     echo -e "\e[31mNot a valid SSH public key: $key\e[0m" >&2
     return 1
   fi
 
-  install -d -m 700 "$HOME/.ssh"
-  (umask 077 && touch "$AUTHORIZED_KEYS")
-  chmod 600 "$AUTHORIZED_KEYS"
-
-  if grep -qxF -- "$key" "$AUTHORIZED_KEYS"; then
+  status=$("$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" add-key "$key") || return 1
+  if [[ $status == "exists" ]]; then
     echo "Key already authorized: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   else
-    printf '%s\n' "$key" >>"$AUTHORIZED_KEYS"
     echo "Authorized key: $(ssh-keygen -lf /dev/stdin <<<"$key")"
   fi
 }
@@ -202,6 +202,15 @@ CONF
 }
 
 setup_sshd() {
+  if (( EXISTING_KEYS )); then
+    if ! ssh-keygen -lf - >/dev/null 2>&1 <"$AUTHORIZED_KEYS"; then
+      echo -e "\e[31mNo valid authorized SSH keys found in $AUTHORIZED_KEYS.\e[0m" >&2
+      exit 1
+    fi
+    chmod 700 "$HOME/.ssh"
+    chmod 600 "$AUTHORIZED_KEYS"
+  fi
+
   echo -e "\e[32mSetting up SSH server access with key-based authentication.\n\e[0m"
 
   # Nothing listens and no port opens until a key is authorized and passwords are
@@ -209,7 +218,9 @@ setup_sshd() {
   install_openssh
 
   echo
-  if [[ -n $KEY ]]; then
+  if (( EXISTING_KEYS )); then
+    echo "Using existing authorized keys in $AUTHORIZED_KEYS."
+  elif [[ -n $KEY ]]; then
     authorize_key "$KEY" || exit 1
   elif [[ -n $GITHUB_USER ]]; then
     omarchy-security-ssh-sync "$GITHUB_USER"
@@ -226,6 +237,19 @@ setup_sshd() {
   disable_password_auth
   start_sshd
   open_firewall
+  if [[ -d /etc/avahi/services ]]; then
+    sudo install -Dm644 /dev/stdin /etc/avahi/services/omarchy-ssh.service <<'AVAHI'
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service>
+    <type>_ssh._tcp</type>
+    <port>22</port>
+  </service>
+</service-group>
+AVAHI
+  fi
 
   echo -e "\e[32m\nPerfect! The SSH server is running and your key is authorized.\e[0m"
   echo "Password logins are off; this machine now accepts authorized keys only."
@@ -237,6 +261,9 @@ disable_sshd() {
 
   echo "Stopping and disabling the OpenSSH server..."
   sudo systemctl disable --now sshd.service 2>/dev/null || true
+  if [[ -e /etc/avahi/services/omarchy-ssh.service ]]; then
+    sudo rm -f /etc/avahi/services/omarchy-ssh.service
+  fi
 
   if omarchy-cmd-present ufw; then
     echo "Removing standard SSH firewall rules..."
