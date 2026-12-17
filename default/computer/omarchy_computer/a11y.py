@@ -7,7 +7,7 @@ import os
 import shlex
 import time
 
-from . import capture, hypr, keyboard, pointer
+from . import activity, capture, hypr, keyboard, pointer
 from .accessibility_events import Changes
 from .commitment import Confirmation, consequence
 from .errors import ComputerError, NotFound, Usage
@@ -958,6 +958,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     if ready is not None:
       ready()
 
+  def mark(action):
+    if target.window["visible"] and "center" in before:
+      activity.show(action, before["x"], before["y"], before["width"], before["height"])
+
   if text is not None:
     if _secret(node, node_role):
       raise ComputerError("Refusing to fill a password or other secret: ask the person to type it themselves")
@@ -965,8 +969,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       if node_role == "combo box":
         if enter:
           raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
+        mark("Choosing")
         return _choose(target, node, before, text, confirmation, ready)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
+    mark("Filling")
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
@@ -1039,6 +1045,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   usable = [a for a in PREFERRED_ACTIONS if a in names and not (item and a in ("activate", "open"))]
   if usable and not (item and "select" not in usable and _on_screen(target, before)):
     index = names.index(usable[0])
+    mark("Pressing")
     if ready is not None:
       ready()
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
@@ -1047,6 +1054,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
               "_acted_on": target.window}
 
   editable = "EditableText" in interfaces or "editable" in before.get("states", [])
+  if editable:
+    mark("Focusing")
   if editable and _focus_node(node, interfaces, names):
     time.sleep(0.05)
     return {"pressed": _after(target, node, node_role, before), "via": "focus",
@@ -1218,25 +1227,30 @@ def _pointer_click(target: Target, element: dict, why: str, ready=None) -> None:
   if not _on_screen(target, element):
     raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
   x, y = element["center"]["x"], element["center"]["y"]
-  for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
-    above = hypr.covering(target.window, x, y, raised=True)
+
+  def uncovered(window):
+    above = hypr.covering(window, x, y, raised=True)
     if above:
       raise ComputerError(f'"{element["name"]}" {why}, and {above["class"] or above["address"]} covers it',
                           covering={k: above[k] for k in ("address", "class", "title")})
-    if focused:
-      break
-    hypr.focus(target.window)
-    now = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
-    if now is None or any(now[k] != target.window[k] for k in ("x", "y", "width", "height")):
-      raise ComputerError(f'{target.window["class"]} moved when it took focus: list its controls again')
-    target.window = now
-  # Last look before the click: the person may have put the window's workspace away or focused elsewhere.
-  last = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
-  if last is None or not last["visible"] or not last["focused"]:
-    raise ComputerError(f'{target.window["class"]} left the screen or lost focus before the click: nothing was clicked')
-  if ready is not None:
-    ready()
-  pointer.click(x, y)
+
+  window = target.window
+  identity = ("pid", "stable_id", "workspace", "x", "y", "width", "height")
+
+  def check_window():
+    current = next((w for w in hypr.windows() if w["address"] == window["address"]), None)
+    if (current is None or not current["visible"] or not current["focused"]
+        or any(current.get(k) != window.get(k) for k in identity)):
+      raise ComputerError(f'{window["class"]} moved, left the screen or lost focus: nothing was clicked')
+    uncovered(current)
+    if ready is not None:
+      ready()
+    return current
+
+  uncovered(window)
+  hypr.focus(window)
+  target.window = check_window()
+  pointer.click(x, y, guard=check_window)
 
 
 def read(window: str | None = None, limit: int = 20000) -> dict:

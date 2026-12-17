@@ -14,6 +14,8 @@ AGENT_WORKSPACE = "special:agent"
 FOREGROUND = True
 # Whether the command line is in the agent's own desktop (desktop.py), where FOREGROUND drives that desktop.
 DESKTOP = False
+# Visible CLI actions can show a target over the person's apps.
+SHOW_ACTIONS = False
 
 
 def _socket_query(path: Path, what: str, deadline: float):

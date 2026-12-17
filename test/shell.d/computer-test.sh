@@ -1257,23 +1257,63 @@ class FakePointer:
   def scroll(self, n, horizontal=False): self.sent.append(("scroll", n))
   def button(self, code, pressed): self.sent.append(("button", pressed))
   def close(self): pass
-real_session, real_psleep = pointer._session, pointer.time.sleep
+real_session, real_psleep, real_cursor, real_monitors_p = pointer._session, pointer.time.sleep, hypr.cursor, hypr.monitors
 fake = FakePointer()
 pointer._session, pointer.time.sleep = lambda: (fake, {"x": 0, "y": 0, "width": 1280, "height": 800}), lambda s: None
-answers = iter([True, True, False])
+hypr.monitors = lambda: [{"x": 0, "y": 0, "width": 1280, "height": 800}]
+def cursor_at_last_move():
+  _, x, y = next(event for event in reversed(fake.sent) if event[0] == "move")
+  return {"x": x, "y": y}
+hypr.cursor = cursor_at_last_move
+with patch.object(hypr, "cursor", return_value={"x": 145, "y": 150}):
+  try:
+    pointer.move(150, 150)
+    raise AssertionError("a move must report when the pointer did not reach the target")
+  except ComputerError as error:
+    assert "left the target" in str(error), error
+fake.sent.clear()
+with patch.object(hypr, "monitors", return_value=[
+  {"x": 0, "y": 0, "width": 300, "height": 800},
+  {"x": 400, "y": 0, "width": 880, "height": 800},
+]):
+  try:
+    pointer.drag(150, 150, 350, 150)
+    raise AssertionError("a drag must refuse a drop in the monitor gap")
+  except Usage as error:
+    assert "end on a monitor" in str(error) and not fake.sent, (error, fake.sent)
+answers = iter([True, True, True, False])
 try:
   pointer.scroll(5, 150, 150, allowed=lambda: next(answers))
   raise AssertionError("a scroll should stop when the screen is taken back")
 except ComputerError as e:
   assert "took the screen back" in str(e) and [s for s in fake.sent if s[0] == "scroll"] == [("scroll", 1)] * 2, fake.sent
 fake.sent.clear()
-answers = iter([True, False])
+answers = iter([True, True, True, False])
 try:
   pointer.drag(150, 150, 450, 150, steps=4, allowed=lambda: next(answers))
   raise AssertionError("a drag should stop when the screen is taken back")
 except ComputerError:
   assert fake.sent[-1] == ("button", False) and len([s for s in fake.sent if s[0] == "move"]) == 2, fake.sent  # released
-pointer._session, pointer.time.sleep = real_session, real_psleep
+fake.sent.clear()
+positions = iter([{"x": 150, "y": 150}, {"x": 150, "y": 150}, {"x": 151, "y": 151}])
+hypr.cursor = lambda: next(positions)
+try:
+  pointer.drag(150, 150, 450, 150, steps=4)
+  raise AssertionError("a drag must yield if someone moves the shared pointer")
+except ComputerError as e:
+  assert "The pointer moved" in str(e) and fake.sent == [("move", 150, 150), ("button", True), ("button", False)], fake.sent
+fake.sent.clear()
+positions = iter([{"x": 150, "y": 150}] * 3 + [{"x": 200, "y": 175}] * 3)
+hypr.cursor = lambda: next(positions)
+with patch.object(hypr, "monitors", return_value=[{"x": 0, "y": 0, "width": 1280, "height": 800}]):
+  try:
+    pointer.drag(150, 150, 450, 150, steps=4)
+    raise AssertionError("a takeover just after a drag step must stop the drag")
+  except ComputerError as error:
+    assert "left the target" in str(error) and fake.sent == [
+      ("move", 150, 150), ("button", True), ("move", 225, 150), ("button", False)
+    ], fake.sent
+pointer._session, pointer.time.sleep, hypr.cursor, hypr.monitors = real_session, real_psleep, real_cursor, real_monitors_p
 # A hidden window with no accessibility tree needs the screen, and says so.
 canvas["visible"] = False
 assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})
@@ -1331,13 +1371,13 @@ try:
   raise AssertionError("a click on the agent's workspace should be refused")
 except ComputerError as e:
   assert "where nothing is clicked" in str(e)
-# A pointer fallback looks once more just before clicking: a window gone from the screen is not clicked.
+# A pointer fallback rechecks the window inside the pointer driver, after it starts preparing the click.
 shown_w = win("0xf", workspace=1, visible=True, focused=True)
 looks = iter([[shown_w], [win("0xf", workspace=1, visible=False)]])
 hypr.windows = lambda: next(looks)
 real_covering, real_focus, real_click = hypr.covering, hypr.focus, a11y.pointer.click
 hypr.covering, hypr.focus = lambda *a, **k: None, lambda w: None
-a11y.pointer.click = lambda *a: (_ for _ in ()).throw(AssertionError("must not click a window that left the screen"))
+a11y.pointer.click = lambda x, y, *, guard: guard()
 clicked_target = fake_target(Tree("frame", "Fake"))
 clicked_target.window = dict(shown_w)
 try:

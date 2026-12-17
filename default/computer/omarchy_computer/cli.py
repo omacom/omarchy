@@ -193,8 +193,9 @@ def run(verb: str, argv: list):
   if verb in IN_FOREGROUND and not wanted:
     from . import desktop
     inside = desktop.enter()
-  saved = hypr.FOREGROUND, hypr.DESKTOP
+  saved = hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS
   hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
+  hypr.SHOW_ACTIONS = wanted or (not inside and verb in ("press", "click", "click-at", "scroll", "drag", "move"))
   try:
     if verb == "watch":
       from . import watch
@@ -202,7 +203,7 @@ def run(verb: str, argv: list):
       return {}, a.json
     return _run(verb, a)
   finally:
-    hypr.FOREGROUND, hypr.DESKTOP = saved
+    hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS = saved
 
 
 def _run(verb: str, a):
@@ -322,18 +323,14 @@ def _act(verb: str, a, guard=None):
       # Every point a drag passes, since what it carries is offered to each window under it.
       _lent([(a.x1, a.y1), *pointer.path(a.x1, a.y1, a.x2, a.y2, a.steps)] if verb == "drag" else [(a.x, a.y)])
       allowed = lambda: workspace.shown_on() is not None
+    guard_point = None
     if verb == "click-at":
-      def ready():
-        if allowed is not None and not allowed():
-          raise ComputerError("The screen is no longer lent")
+      def guard_point():
         capture.guard_screenshot_point(photographed, a.x, a.y)
-
-      ready()
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, ready)
-    if verb == "click":
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1)
+    if verb in ("click", "click-at"):
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard_point, allowed)
     if verb == "move":
-      return pointer.move(a.x, a.y)
+      return pointer.move(a.x, a.y, allowed)
     if verb == "scroll":
       return pointer.scroll(a.notches, a.x, a.y, a.horizontal, allowed)
     return pointer.drag(a.x1, a.y1, a.x2, a.y2, a.button, a.steps, allowed)
