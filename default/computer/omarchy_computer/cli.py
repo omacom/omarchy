@@ -6,6 +6,7 @@ Exit statuses: 0 done, 1 failed, 2 bad arguments, 3 nothing (or more than one th
 
 import argparse
 import json
+import os
 import sys
 import time
 
@@ -126,6 +127,7 @@ def _parser(verb: str, step: bool = False) -> Parser:
     p.add_argument("--role", help="only controls with this role, such as \"push button\"")
     p.add_argument("--text", help="fill the field with this text instead (- reads stdin)")
     p.add_argument("--enter", action="store_true", help="press Enter in the field once the fill is checked")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
   elif verb == "read":
     p.add_argument("--window", help=window_help)
     p.add_argument("--limit", type=_bounded(1, 1000000), default=20000)
@@ -153,6 +155,7 @@ def _parser(verb: str, step: bool = False) -> Parser:
   elif verb == "key":
     p.add_argument("combos", nargs="+", help="combos such as ctrl+l, shift+Tab, Return, F5")
     p.add_argument("--window", help=window_help)
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm a focused button or form submission")
   elif verb == "sequence":
     p.add_argument("steps", type=_sequence, help='JSON steps, for example [["type","hello"],["key","Return"]]')
     p.add_argument("--window", help=window_help)
@@ -184,6 +187,7 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
+  a.host_bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
   wanted, inside = getattr(a, "foreground", False), False
   # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
   if verb in IN_FOREGROUND and not wanted:
@@ -273,6 +277,8 @@ def _act(verb: str, a, guard=None):
       current = next((c for c in hypr.clients() if c["address"] == address), None)
       if current is None or current.get("pid") != window["pid"] or current.get("stableId") != stable:
         raise ComputerError("The sequence window was replaced")
+      if not hypr.FOREGROUND and (current.get("workspace") or {}).get("name") != hypr.AGENT_WORKSPACE:
+        raise ComputerError("The sequence window left the agent's workspace")
       attempted_action = True
 
     actions = []
@@ -280,6 +286,7 @@ def _act(verb: str, a, guard=None):
       attempted_action = False
       step.window = address
       step.foreground = a.foreground
+      step.host_bus = a.host_bus
       try:
         action = _act(name, step, guard=same_window)
       except ComputerError as error:
@@ -300,7 +307,9 @@ def _act(verb: str, a, guard=None):
       return a11y.read(a.window, a.limit)
     if a.enter and a.text is None:
       raise Usage("--enter goes with --text")
-    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter, ready=guard)
+    from .commitment import Confirmation
+    return a11y.press(a.control, a.window, a.role, None if a.text is None else _stdin_or(a.text), a.enter,
+                      Confirmation(a.confirm, a.host_bus), ready=guard)
   if verb in ("click", "click-at", "move", "scroll", "drag"):
     if verb == "scroll" and (a.x is None) != (a.y is None):
       raise Usage("Give both x and y, or neither")
@@ -347,24 +356,37 @@ def _act(verb: str, a, guard=None):
     _typed_text(text)
   parsed = _key_combos(combos)
   from . import a11y
-  if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE and not window["focused"]:
+  hidden = window is not None and window["workspace"] == hypr.AGENT_WORKSPACE
+  activations = {"Return", "KP_Enter", "space", "KP_Space"}
+  confirm_keys = combos and (a.confirm or any(key in activations for _, key in parsed))
+  if confirm_keys:
+    if hidden:
+      keyboard.resolve_window_keys(combos, None)
+    else:
+      keyboard.resolve_keys(combos)
+  if hidden and not window["focused"]:
     # The agent's own windows get keys addressed to them, so the person keeps their focus.
     if guard is not None:
       guard()
     a11y.focus_for_keys(window, typing=bool(text))
 
-  def send(combos, text):
+  def send(combos, text, recheck_approval=None):
     if guard is not None:
       guard()
-    if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
-      return keyboard.send_to(window, combos, text, ready=guard)
 
     def ready():
-      guard()
-      if hypr.active_address() != window["address"]:
-        raise ComputerError("Focus left the sequence window")
+      if recheck_approval is not None:
+        recheck_approval()
+      if guard is not None:
+        guard()
+        if not hidden and hypr.active_address() != window["address"]:
+          raise ComputerError("Focus left the sequence window")
 
-    return keyboard.send(combos, text, window, ready=ready if guard is not None else None)
+    check = ready if guard is not None or recheck_approval is not None else None
+    if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+      return keyboard.send_to(window, combos, text, ready=check)
+    return keyboard.send(combos, text, None if confirm_keys else window, ready=check,
+                         recheck=32 if guard is not None else 0)
 
   def no_secret(target=None):
     target = target or acted_on
@@ -376,35 +398,47 @@ def _act(verb: str, a, guard=None):
     return {**send([], text), "_acted_on": acted_on}
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
-  if guard is not None:
-    for i, (combo, types) in enumerate(zip(combos, typing)):
-      if i and types:
-        time.sleep(0.15)  # an earlier key can move focus into a secret field
-      if i and window["workspace"] != hypr.AGENT_WORKSPACE and hypr.active_address() != window["address"]:
-        raise ComputerError("Focus left the sequence window")
-      if types:
-        no_secret()
-      send([combo], None)
-    return {"keys": combos, "_acted_on": acted_on}
-  if not any(typing):
+  any_typing = any(typing)
+  if not confirm_keys and guard is None and (not any_typing or (len(combos) == 1 and window is None and not hypr.DESKTOP)):
+    if any_typing:
+      no_secret()
     return {**send(combos, None), "_acted_on": acted_on}
-  if hypr.DESKTOP:
+
+  if confirm_keys:
+    from .commitment import Confirmation
+    confirmation = Confirmation(a.confirm, a.host_bus)
+    if window is not None and not hidden:
+      if guard is not None:
+        guard()
+      hypr.focus(window)
+  elif guard is None and (hypr.DESKTOP or not hidden):
+    if not hypr.DESKTOP:
+      keyboard.resolve_keys(combos)
     if window is not None:
-      hypr.focus(window)  # once, so a key that moves focus to another window is not undone before the next
+      hypr.focus(window)
       window = None
-  elif window is None or window["workspace"] != hypr.AGENT_WORKSPACE:
-    # On the person's screen each send focuses the window again, which would undo an alt+Tab: one look, one send.
-    no_secret()
-    return {**send(combos, None), "_acted_on": acted_on}
-  # In the agent's own desktop or window, one at a time, looking before each that types: a Tab before it can
-  # move focus into a secret field.
-  for i, (combo, types) in enumerate(zip(combos, typing)):
+
+  def current():
+    if confirm_keys and hidden:
+      return hypr.find(window["address"])
+    focused = next((w for w in hypr.windows() if w["focused"]), None)
+    if guard is not None and (focused is None or focused["address"] != window["address"]):
+      raise ComputerError("Focus left the sequence window")
+    return focused
+
+  for index, (combo, (_, key), types) in enumerate(zip(combos, parsed, typing)):
+    if index and (types or key in activations or a.confirm):
+      time.sleep(0.15)  # let the app report the focus set by the previous key
+    if index and guard is not None and not hidden and not confirm_keys and hypr.active_address() != window["address"]:
+      raise ComputerError("Focus left the sequence window")
     if types:
-      if i:
-        time.sleep(0.15)  # for the app to report where the keys before moved focus
-      # In the desktop the keys before may have moved focus to another window, such as a dialog Return opened.
-      no_secret(next((w for w in hypr.windows() if w["focused"]), None) if hypr.DESKTOP else None)
-    send([combo], None)
+      no_secret(current() if confirm_keys or (guard is None and (hypr.DESKTOP or not hidden)) else None)
+    recheck_approval = None
+    if key in activations or a.confirm:
+      recheck_approval = a11y.confirm_activation(
+        current(), key in ("Return", "KP_Enter"), confirmation, current, shortcut=None if key in activations else combo,
+      )
+    send([combo], None, recheck_approval)
   return {"keys": combos, "_acted_on": acted_on}
 
 

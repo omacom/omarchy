@@ -336,7 +336,7 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <label>Size <select><option>Small</option><option>Large</option></select></label>
 <label>Password <input type=password></label></form>
 <button onclick="this.textContent='Clicked'">Count</button><button onclick="this.textContent='Subscribed'">Newsletter</button>
-<button onclick="confirm('Sure?')">Delete</button><button onclick="prompt('Your password?')">Unlock</button>
+<button id="question" onclick="confirm('Sure?')">Open question</button><button onclick="prompt('Your password?')">Unlock</button>
 <div role=spinbutton aria-label="PIN" aria-valuenow="4821" tabindex=0>4821</div>
 <label>Card number <input id=cc></label><label>Coupon <input id=coupon value="Pay now later"></label>
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
@@ -417,7 +417,63 @@ except ComputerError as e:
   assert "covered" in str(e), str(e)
 
 # A dialog the press opens is reported, blocks other commands, and is answered.
-assert run("press", "Delete")["changes"]["dialog"]["message"] == "Sure?"
+question_tab = browser.Tab(browser.Connection())
+question_tab.js("document.getElementById('question').textContent = 'Permanently delete account'")
+try:
+  run("press", "Permanently delete account")
+  raise AssertionError("an unattended press must leave the destructive button untouched")
+except ComputerError as error:
+  assert error.details.get("confirmation_required"), error.details
+assert question_tab.dialog() is None
+from unittest.mock import patch
+from omarchy_computer import commitment
+
+with patch.object(commitment, "_confirm", return_value=False) as approve:
+  try:
+    run("key", "ctrl+a", "--confirm")
+    raise AssertionError("an explicit shortcut confirmation must be honoured")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and approve.call_args.args[0] == "Press ctrl+a", error
+
+question_tab.js("""(() => { document.body.insertAdjacentHTML("afterbegin",
+  '<div id="draft" role="dialog" style="position:fixed;top:0;left:0;background:white;z-index:9999">' +
+  '<input id="recipient" aria-label="Recipient" value="First"><button>Cancel</button><button>Send</button></div>');
+  document.getElementById("recipient").focus() })()""")
+for verb, args in (("key", ["Return"]), ("press", ["Recipient", "--text", "First", "--enter"])):
+  try:
+    run(verb, *args)
+    raise AssertionError("Enter in a draft dialog must require confirmation")
+  except ComputerError as error:
+    assert error.details.get("confirmation_required") and '"Send"' in str(error), error
+
+def changed_recipient(*_):
+  question_tab.js('document.getElementById("recipient").value = "Second"')
+  return True
+
+for verb, args in (("key", ["Return"]), ("press", ["Send"])):
+  question_tab.js('document.getElementById("recipient").value = "First"')
+  with patch.object(commitment, "_confirm", side_effect=changed_recipient):
+    try:
+      run(verb, *args, "--confirm")
+      raise AssertionError("approval for the first recipient must not carry over")
+    except ComputerError as error:
+      assert "changed" in str(error) and "during confirmation" in str(error), error
+question_tab.js('document.getElementById("draft").remove()')
+for update in ('select.hidden = true', 'select.setAttribute("aria-label", "Other size")'):
+  def change_select(*_):
+    question_tab.js(f'(() => {{ const select = document.querySelector("select"); {update} }})()')
+    return True
+
+  with patch.object(commitment, "_confirm", side_effect=change_select):
+    try:
+      run("press", "Size", "--text", "Small", "--confirm")
+      raise AssertionError("a select that changed during approval must be left alone")
+    except ComputerError as error:
+      assert "changed during confirmation" in str(error), error
+  assert question_tab.js('document.querySelector("select").value') == "Large"
+  question_tab.js('(() => { const select = document.querySelector("select"); select.hidden = false; select.removeAttribute("aria-label") })()')
+question_tab.js("document.getElementById('question').textContent = 'Open question'")
+assert run("press", "Open question")["changes"]["dialog"]["message"] == "Sure?"
 try:
   run("controls")
   raise AssertionError("a command under an open dialog should say so")
@@ -572,7 +628,7 @@ except NotFound as e:
 filled = run("press", "Dialog field", "--text", "x")
 assert "dialog" in filled.get("note", ""), filled
 run("dialog", "dismiss")
-assert browser.run("press", ["Delete", "--json"])[0]["dialog"]["message"] == "Sure?"
+assert browser.run("press", ["Open question", "--json"])[0]["dialog"]["message"] == "Sure?"
 run("dialog", "dismiss")
 
 # A page that asks before it is left: the question is reported, not waited out.
@@ -827,7 +883,9 @@ for folder in ("../escape", "/tmp", "."):
   except ComputerError as e:
     assert "one folder name" in str(e), e
 for _ in range(2):
-  download = run("download", "Note", "--folder", "Handouts")["downloaded"]
+  with patch.object(commitment, "_confirm", return_value=True) as approve:
+    download = run("download", "Note", "--folder", "Handouts", "--confirm")["downloaded"]
+  approve.assert_called_once()
   file = pathlib.Path(download["path"])
   assert file.parent == downloads / "Handouts" and file.read_bytes() == b"hello" and download["bytes"] == 5, download
 assert sorted(f.name for f in (downloads / "Handouts").iterdir()) == ["note (1).txt", "note.txt"]
