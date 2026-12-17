@@ -460,6 +460,17 @@ try:
   raise AssertionError("a fill the field cut short should fail")
 except ComputerError as e:
   assert "not the text given" in str(e)
+# Declining confirmation leaves an editable combo box's text intact.
+city_field = Tree("combo box", "City", text="Bergen")
+city_field.keeps = 1000
+city_form = fake_target(Tree("frame", "Fake", city_field))
+with patch.object(a11y, "Target", return_value=city_form), \
+     patch("omarchy_computer.commitment._confirm", return_value=False):
+  try:
+    a11y.press("City", "fake", text="Oslo", confirmation=Confirmation(True))
+    raise AssertionError("the fill must wait for approval")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and city_field.text == "Bergen", error
 # On the agent's hidden workspace, Enter goes only to a field that holds focus there; otherwise the fill
 # stands and the reply says Enter was not sent.
 from omarchy_computer import keyboard as _kb
@@ -830,6 +841,16 @@ try:
 except ComputerError as e:
   assert "--foreground" in str(e), str(e)
 hypr.may_act(mine)
+# Approval does not grant permission to a window on the person's workspace.
+approved = {**mine, "pid": 1}
+refreshed = {**approved, "workspace": 1}
+with patch.object(a11y, "activation_target", return_value=None), \
+     patch.object(Confirmation, "check", return_value=True):
+  try:
+    a11y.confirm_activation(approved, True, Confirmation(True), lambda: refreshed)
+    raise AssertionError("approval must respect the refreshed window's workspace")
+  except ComputerError as error:
+    assert "--foreground" in str(error), error
 # press refuses the person's window before touching it, whether named or numbered from a listing.
 real_target_, a11y.Target = a11y.Target, lambda w: fake_target(Tree("frame", "Fake", Tree("push button", "Go")))
 real_find_, hypr.find = hypr.find, lambda q, *rest: theirs

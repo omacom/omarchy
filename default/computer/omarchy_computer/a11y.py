@@ -755,6 +755,8 @@ def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmat
   label = f"Press {shortcut}" if shortcut else target[0] if target else ("Press Enter" if enter else "Press Space")
   if confirmation.check(label):
     latest = current()
+    if latest is not None:
+      hypr.may_act(latest)
     if (window is None or latest is None or (latest["address"], latest["pid"]) != (window["address"], window["pid"])
         or activation_target(latest, enter, True) != target):
       raise ComputerError("The focused control changed during confirmation")
@@ -928,7 +930,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     raise ComputerError(f'"{before["name"]}" is disabled')
 
   confirmation = confirmation or Confirmation()
-  check_approval = text is None or confirmation.requested and not enter and node_role != "combo box"
+  choosing = node_role == "combo box" and "EditableText" not in interfaces and "editable" not in before.get("states", [])
+  check_approval = text is None or confirmation.requested and not enter and not choosing
   fields = _approval_fields(target, node) if check_approval and confirmation.requested else None
   if check_approval and confirmation.check(before["name"]):
     current, fresh, fresh_role = _press_target(control, window, role)
