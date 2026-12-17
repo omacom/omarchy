@@ -1213,7 +1213,7 @@ pass "any account can be removed, the primary handing its role on"
   done
   [[ $(tr '\0' ' ' </proc/$running/cmdline) == agy* ]] || fail "the stand-in agy never started"
   said=$(omarchy-agent-account-use agy main 2>&1) || fail "a running agy doesn't hold a Gemini switch back: $said"
-  [[ $said == *"keep the account they started on"* ]] || fail "a switch past a running agy says running sessions keep their account"
+  [[ $said == *"$(jq -r '."agents.runningKeepTheirs"' "$OMARCHY_PATH/default/i18n/en/cli.json")"* ]] || fail "a switch past a running agy says running sessions keep their account"
   for gone in main work; do
     if omarchy-agent-account-remove agy "$gone" </dev/null >/dev/null 2>&1; then
       fail "no Gemini account is removed while an agy may still use it ($gone)"

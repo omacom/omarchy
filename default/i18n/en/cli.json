@@ -36,6 +36,7 @@
   "agents.runningStayOn": "Running sessions stay on %1.",
   "agents.runningFollow": "Running sessions use it too.",
   "agents.runningCaughtUp": "Running sessions on %1 moved over too.",
+  "agents.runningKeepTheirs": "Running sessions keep the account they started on until restarted.",
   "agents.sameAccount": "That's %1 (already added). Try again, and sign in as the other account in the private window.",
   "agents.sameAccountEmail": "That's %1 (%2). Try again, and sign in as the other account in the private window.",
   "agents.keyRefused": "%1 didn't accept that key.",

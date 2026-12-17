@@ -44,8 +44,8 @@ elif [[ $1 == "agy" ]]; then
   # A running agy read its sign-in when it started and stays on that account,
   # which may be one switched away from earlier, so none is named.
   if [[ $(jq -r '.staying // false' <<<"$result") == "true" ]]; then
-    echo "New $name sessions now use $active. Running sessions keep the account they started on until restarted."
-    omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")"
+    echo "New $name sessions now use $active. $(omarchy-i18n agents.runningKeepTheirs)"
+    omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")" "$(omarchy-i18n agents.runningKeepTheirs)"
   else
     echo "$name now uses $active."
     omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$(omarchy-i18n agents.newSessionsUse "$name" "$label")"
