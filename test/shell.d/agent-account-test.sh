@@ -137,6 +137,8 @@ if [[ ${1:-} == "acp" && ${2:-} == "--login" ]]; then
     touch "$OMARCHY_TEST_KEYRING.fail-store"
     exit 1
   fi
+  # Real agy opens its sign-in page through $BROWSER.
+  [[ -n ${BROWSER:-} ]] && "$BROWSER" "https://accounts.google.com/o/oauth2/auth"
   [[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
   claims=$(printf '{"sub":"%s","email":"%s"}' "$OMARCHY_TEST_LOGIN_UUID" "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" | base64 -w0 | tr '+/' '-_' | tr -d '=')
   payload=$(printf '{"auth_method":"consumer","user_tier":"Google AI Pro","id_token":"h.%s.s","token":{"access_token":"at-%s","refresh_token":"rt-%s","expiry":%s}}\n' \
@@ -1260,7 +1262,13 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
   : >"$OMARCHY_TEST_BAR_LOG"
   : >"$notifications"
 
-  agy_live_has() { grep -q "$1" "$k_old" && grep -q "$1" "$k_new" && grep -q "$1" "$live_file"; }
+  # The live slot holds a login when the token file and every keyring entry
+  # agy keeps (at least one) carry it.
+  agy_live_has() {
+    [[ -e $k_old || -e $k_new ]] && grep -q "$1" "$live_file" || return 1
+    [[ ! -e $k_old ]] || grep -q "$1" "$k_old" || return 1
+    [[ ! -e $k_new ]] || grep -q "$1" "$k_new"
+  }
 
   [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy first" ]] ||
     fail "unsigned agy reports first" "$(omarchy-agent-account-add --check)"
@@ -1272,11 +1280,15 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
     fail "signed-in agy reports additional" "$(omarchy-agent-account-add --check)"
   pass "first agy sign-in behaves as before and reports additional"
 
+  : >"$OMARCHY_TEST_BROWSER_LOG"
   OMARCHY_TEST_AGY_KEYRING_USER=antigravity-unified OMARCHY_TEST_LOGIN_UUID=agy-2 OMARCHY_TEST_LOGIN_EMAIL=work@example.com \
     omarchy-agent-account-add --events agy Work </dev/null >"$test_tmp/agy-add-events"
+  grep -q '^--private https://accounts.google.com/' "$OMARCHY_TEST_BROWSER_LOG" ||
+    fail "an added agy account signs in through a private window" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
+  pass "an added agy account signs in through a private window"
   grep -q "^@@omarchy paste " "$test_tmp/agy-add-events" && grep -qx "@@omarchy done Added Work (work@example.com)." "$test_tmp/agy-add-events" ||
     fail "adding agy with --events emits paste hint and done" "$(cat "$test_tmp/agy-add-events")"
-  agy_live_has "at-agy-2" || fail "seating Work writes both keyring usernames and the token file"
+  agy_live_has "at-agy-2" || fail "seating Work writes the keyring and the token file"
   grep -q "at-agy-1" "$accounts/agy/.primary/antigravity-oauth-token" && [[ ! -e $accounts/agy/work/antigravity-oauth-token ]] ||
     fail "Main waits in .primary and seated Work leaves no duplicate in its store home"
   [[ $(stat -c %a "$live_file") == 600 && $(stat -c %a "$accounts/agy/.primary/antigravity-oauth-token") == 600 && -z $(ls -A "$accounts/agy/.pending") ]] ||
@@ -1294,7 +1306,7 @@ pass "corrupt .claude.json in a parked Claude home does not break refresh, alert
     fail "failed agy login exits non-zero"
   fi
   agy_live_has "at-agy-2" && [[ -z $(ls -A "$accounts/agy/.pending") ]] ||
-    fail "failed agy login restores seated Work in both keyring usernames and token file"
+    fail "failed agy login restores seated Work in the keyring and token file"
 
   OMARCHY_TEST_LOGIN_HANGS="$test_tmp/agy-hang.pid" omarchy-agent-account-add --events agy Slow </dev/null >/dev/null 2>&1 &
   adding=$!
@@ -1832,4 +1844,47 @@ PY
   [[ ! -e $live_file && ! -e $k_old && ! -e $k_new ]] && grep -qx 'omarchy.agents showAgent agy false' "$OMARCHY_TEST_BAR_LOG" ||
     fail "removing last agy account clears both keyring entries, token file, and hides agy"
   pass "remove handles non-seated, seated, and last agy accounts"
+)
+
+# An agy that keeps its sign-in under one keyring username only ever sees that
+# one: switching accounts updates it and never adds the other, and a keyring
+# write that fails during a switch leaves the previous account everywhere.
+(
+  export HOME="$test_tmp/agy1-home" XDG_STATE_HOME="$test_tmp/agy1-state" OMARCHY_TEST_KEYRING="$test_tmp/agy1-keyring"
+  export OMARCHY_TEST_AGY_KEYRING_USER=antigravity
+  k_old="$OMARCHY_TEST_KEYRING.antigravity"
+  k_new="$OMARCHY_TEST_KEYRING.antigravity-unified"
+  live_file="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  mkdir -p "$HOME"
+
+  OMARCHY_TEST_LOGIN_UUID=one-1 OMARCHY_TEST_LOGIN_EMAIL=main@example.com omarchy-agent-account-add agy </dev/null >/dev/null
+  OMARCHY_TEST_LOGIN_UUID=one-2 OMARCHY_TEST_LOGIN_EMAIL=work@example.com omarchy-agent-account-add agy Work </dev/null >/dev/null
+  omarchy-agent-account-use agy main >/dev/null
+  grep -q "at-one-1" "$k_old" && grep -q "at-one-1" "$live_file" && [[ ! -e $k_new ]] ||
+    fail "switching agy accounts keeps to the keyring username agy uses" "$(ls "$test_tmp" | grep agy1-keyring)"
+  omarchy-agent-account-use agy work >/dev/null
+  grep -q "at-one-2" "$k_old" && [[ ! -e $k_new ]] ||
+    fail "switching back keeps to the keyring username agy uses"
+  pass "switching agy accounts never adds a keyring entry agy doesn't use"
+
+  # Both names in use, and the second store fails: the first is put back.
+  cp "$k_old" "$k_new"
+  mkdir -p "$test_tmp/agy1-bin"
+  cat >"$test_tmp/agy1-bin/secret-tool" <<'SH'
+#!/bin/bash
+if [[ $1 == "store" && " $* " == *" antigravity "* ]]; then
+  cat >/dev/null
+  echo "secret-tool: keyring store failed" >&2
+  exit 1
+fi
+exec "$OMARCHY_TEST_REAL_SECRET_TOOL" "$@"
+SH
+  chmod +x "$test_tmp/agy1-bin/secret-tool"
+  if OMARCHY_TEST_REAL_SECRET_TOOL="$(command -v secret-tool)" PATH="$test_tmp/agy1-bin:$PATH" \
+    omarchy-agent-account-use agy main >"$test_tmp/agy1-partial" 2>&1; then
+    fail "a failed keyring write refuses the switch"
+  fi
+  grep -q "at-one-2" "$k_new" && grep -q "at-one-2" "$k_old" ||
+    fail "a keyring write that fails during a switch leaves the previous account in both entries" "$(cat "$test_tmp/agy1-partial")"
+  pass "a keyring write that fails during a switch leaves the previous account in both entries"
 )

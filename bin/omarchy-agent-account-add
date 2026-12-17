@@ -490,8 +490,15 @@ park_live() {
   parked=true
 }
 
+# An added account signs in through a private window (pass "private"), so
+# Google can't hand back the account the main browser is already signed in to.
 run_parked_login() {
-  interruptible "${login_command[@]}" 2>&1
+  if [[ ${1:-} == "private" ]]; then
+    private_browser
+    interruptible env BROWSER="$browser" "${login_command[@]}" 2>&1
+  else
+    interruptible "${login_command[@]}" 2>&1
+  fi
   local login_status=$?
   local err restore_err
   if (( login_status == 0 )); then
@@ -526,8 +533,13 @@ if [[ -n $reauth ]]; then
     home=$(omarchy-agent-account-state begin "$provider" "" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
     park_live reauth
     emit_paste_hint
-    say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
-    run_parked_login || fail "$(omarchy-i18n agents.signInFailed "$name")"
+    if [[ $(cut -f4 <<<"$found") == "1" ]]; then
+      say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
+      run_parked_login || fail "$(omarchy-i18n agents.signInFailed "$name")"
+    else
+      say "$(omarchy-i18n agents.signInAgainPrivate)"
+      run_parked_login private || fail "$(omarchy-i18n agents.signInFailed "$name")"
+    fi
     installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
     home=""
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
@@ -607,9 +619,7 @@ else
 
   emit_paste_hint
   if [[ $events == "true" ]]; then
-    say "$([[ -n $home_env ]] && omarchy-i18n agents.signInPrivate || omarchy-i18n agents.signInBrowser "$name")"
-  elif [[ -z $home_env ]]; then
-    printf '\nSign in as the account you'\''re adding in the browser window that opens.\n\n'
+    say "$(omarchy-i18n agents.signInPrivate)"
   else
     cat <<EOF
 
@@ -622,7 +632,7 @@ EOF
   fi
 
   if [[ -z $home_env ]]; then
-    run_parked_login || fail "$(omarchy-i18n agents.signInFailed "$name")"
+    run_parked_login private || fail "$(omarchy-i18n agents.signInFailed "$name")"
   else
     private_browser
     interruptible env BROWSER="$browser" "$home_env=$home" "${login_command[@]}" 2>&1

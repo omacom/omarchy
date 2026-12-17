@@ -431,7 +431,7 @@ Panel {
     { providerId: "claude", providerName: "Claude", group: "subscription", privateAdditional: true },
     { providerId: "codex", providerName: "Codex", group: "subscription", privateAdditional: true },
     { providerId: "grok", providerName: "Grok", group: "subscription", privateAdditional: true },
-    { providerId: "agy", providerName: "Gemini", group: "subscription" },
+    { providerId: "agy", providerName: "Gemini", group: "subscription", privateAdditional: true },
     { providerId: "muse", providerName: "Muse", group: "subscription", printsPage: true },
     { providerId: "cursor", providerName: "Cursor", group: "subscription" },
     { providerId: "copilot", providerName: "Copilot", group: "subscription", limitsElsewhere: true },

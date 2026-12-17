@@ -1097,25 +1097,50 @@ def agy_write(home: Path, blob: dict[str, Any]) -> None:
     os.chmod(home, 0o700)
     write_private(home / AGY_TOKEN_FILE, raw)
     return
-  statuses = [(u, agy_keyring_lookup(u)[0]) for u in AGY_KEYRING_USERS]
-  if any(s == "error" for _, s in statuses):
+  lookups = {u: agy_keyring_lookup(u) for u in AGY_KEYRING_USERS}
+  if any(status == "error" for status, _ in lookups.values()):
     raise AccountError("Couldn't check the keyring for Gemini's sign-in.")
-  keyring_available = not any(s == "unavailable" for _, s in statuses)
+  keyring_available = not any(status == "unavailable" for status, _ in lookups.values())
   expected = raw.strip()
   if keyring_available:
-    for username in AGY_KEYRING_USERS:
+    # Update only the entries agy itself keeps, so a switch never adds one
+    # this agy version doesn't use. With none there yet (a parked slot), write
+    # both names, since agy reads whichever its version uses.
+    targets = [u for u in AGY_KEYRING_USERS if lookups[u][0] == "found"] or list(AGY_KEYRING_USERS)
+
+    def store(username: str, value: str) -> bool:
       try:
         res = subprocess.run(
           ["secret-tool", "store", "--label=Antigravity CLI OAuth", "service", "gemini", "username", username],
-          input=raw, capture_output=True, text=True, timeout=5, check=False,
+          input=value, capture_output=True, text=True, timeout=5, check=False,
         )
       except (OSError, subprocess.SubprocessError):
+        return False
+      return res.returncode == 0
+
+    def roll_back(written: list[str]) -> None:
+      # Put back what each touched entry held, so a half-finished write never
+      # leaves the keyring holding two different accounts.
+      for username in written:
+        status, previous = lookups[username]
+        if status == "found":
+          store(username, previous)
+        else:
+          try:
+            subprocess.run(["secret-tool", "clear", "service", "gemini", "username", username], capture_output=True, text=True, timeout=3, check=False)
+          except (OSError, subprocess.SubprocessError):
+            pass
+
+    written: list[str] = []
+    for username in targets:
+      written.append(username)
+      if not store(username, raw):
+        roll_back(written)
         raise AccountError("Couldn't update Gemini's sign-in in the keyring.")
-      if res.returncode != 0:
-        raise AccountError("Couldn't update Gemini's sign-in in the keyring.")
-    for username in AGY_KEYRING_USERS:
+    for username in targets:
       status, stored = agy_keyring_lookup(username)
       if status != "found" or stored.strip() != expected:
+        roll_back(written)
         raise AccountError("Couldn't verify Gemini's sign-in in the keyring.")
   primary = primary_home("agy")
   primary.mkdir(parents=True, exist_ok=True, mode=0o700)

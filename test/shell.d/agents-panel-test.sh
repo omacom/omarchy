@@ -657,7 +657,7 @@ const globalPicker = evalPicker(false)
 assertEqual(globalPicker.usesPrivateBrowser('claude'), true, 'claude uses private browser for additional accounts')
 assertEqual(globalPicker.usesPrivateBrowser('codex'), true, 'codex uses private browser for additional accounts')
 assertEqual(globalPicker.usesPrivateBrowser('grok'), true, 'grok uses private browser for additional accounts')
-assertEqual(globalPicker.usesPrivateBrowser('agy'), false, 'agy signs in through the normal browser')
+assertEqual(globalPicker.usesPrivateBrowser('agy'), true, 'agy uses private browser for additional accounts')
 assertDeepEqual(
   globalPicker.addGroup('subscription').map(p => p.providerId),
   ['claude', 'codex', 'grok', 'agy', 'muse', 'cursor', 'copilot', 'more-subscriptions'],
