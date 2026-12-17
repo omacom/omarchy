@@ -129,7 +129,7 @@ for cmd in pairs(ran) do
   assert(not cmd:find("omarchy-drive-automount", 1, true), "Tiny does not run drive automount: " .. cmd)
   assert(not cmd:find("uwsm-app", 1, true), "Tiny does not launch via uwsm-app: " .. cmd)
 end
-assert(o.launch("foot"):find("^systemd%-run "), "Tiny launches via systemd-run instead of uwsm-app")
+assert(o.launch("foot"):find("^omarchy%-launch%-app "), "Tiny launches via omarchy-launch-app instead of uwsm-app")
 
 local anim, xwayland, hold, sync_gsettings
 for _, cfg in ipairs(configs) do

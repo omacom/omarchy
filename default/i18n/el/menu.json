@@ -938,8 +938,7 @@
     "title": "Επανεκκίνηση"
   },
   "update.hardware": {
-    "label": "Υλικό",
-    "title": "Επανεκκίνηση"
+    "label": "Υλικό"
   },
   "update.firmware": {
     "label": "Υλικολογισμικό"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Άνδρας"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Voice Brain"
+  },
+  "setup.default.voice.install": {
+    "label": "Εγκατάσταση φωνής"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ρύθμιση RAM",
+    "description": "Επαναρύθμιση zram, reclaim και μνήμης GPU για την εγκατεστημένη RAM"
+  },
+  "install.phone": {
+    "label": "Τηλέφωνο"
+  },
+  "remove.phone": {
+    "label": "Τηλέφωνο"
   }
 }

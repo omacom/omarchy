@@ -1,40 +1,40 @@
 # Gyorsbillentyűk
 
-Ez a referencia az Omarchy által beállított összes gyorsbillentyűhöz. Nem kell kívülről megtanulnod: a `Super + K` a képernyőn megmutatja az összes fő gyorsbillentyűt (a `Super + Alt + K` a Tmux, a `Super + Ctrl + K` pedig a Herdr gyorsbillentyűit). Ha még csak most kezded, először olvasd el ezt: [ablakok és munkaterületek](08-navigation.md).
+Ez a referencia az Omarchy által beállított összes gyorsbillentyűhöz. Nem kell fejből megtanulnod: a `Super + K` megjeleníti az összes fő gyorsbillentyűt a képernyőn (a `Super + Alt + K` a Tmuxhoz tartozókat, a `Super + Ctrl + K` pedig a Herdrhöz tartozókat). Ha még csak most kezded, először olvasd el ezt: [ablakok és munkaterületek](08-navigation.md).
 
 A Super PC-billentyűzeten a Windows billentyű, Mac-billentyűzeten pedig a Command.
 
 ## Hogyan épülnek fel a gyorsbillentyűk
 
-Minden gyorsbillentyű egy síkon helyezkedik el, amelyet a módosítói határoznak meg, és minden síknak egy feladata van. Ettől nem mosódnak össze a gyorsbillentyűk, és ettől tudod általában kitalálni, hol keresd az adott dolgot.
+Minden gyorsbillentyű egy síkon helyezkedik el, amelyet a módosítóbillentyűi határoznak meg, és minden síknak egy feladata van. Ez akadályozza meg, hogy a gyorsbillentyűk összemosódjanak, és ez azt is jelenti, hogy általában ki tudod találni, mi hol található.
 
 | Sík | Mi tartozik ide | Példák |
 | --- | --- | --- |
 | `Super + key` | A rendszer: ablakok, munkaterületek, elrendezések és alapmenük | `Super + Space` Omarchy menü, `Super + W` ablak bezárása, `Super + F` teljes képernyő |
 | `Super + Shift + key` | Alkalmazások | `Super + Shift + B` böngésző, `Super + Shift + E` e-mail, `Super + Shift + N` szerkesztő |
 | `Super + Ctrl + key` | Panelek és rendszermenük | `Super + Ctrl + A` hang, `Super + Ctrl + N` hálózat, `Super + Ctrl + C` rögzítés menü |
-| `Super + Ctrl + Alt + key` | Gyorsműveletek és jelzések | `Super + Ctrl + Alt + T` idő megjelenítése, `Super + Ctrl + Alt + B` akkumulátor, `Super + Ctrl + Alt + C` képernyőfotó |
+| `Super + Ctrl + Alt + key` | Gyors műveletek és jelzések | `Super + Ctrl + Alt + T` idő megjelenítése, `Super + Ctrl + Alt + B` akkumulátor, `Super + Ctrl + Alt + C` képernyőkép |
 
 Ha egy gyorsbillentyűhöz hozzáadod az `Alt` billentyűt, ugyanannak a dolognak egy változatát kapod, soha nem valami teljesen mást:
 
-- `Super + Shift + B` megnyitja a böngészőt; a `Super + Shift + Alt + B` privát ablakot nyit
-- `Super + Shift + E` megnyitja az e-mailt; a `Super + Shift + Alt + E` újat kezd
-- `Super + F` teljes képernyőre vált; a `Super + Alt + F` teljes szélességre vált
-- `Super + Ctrl + C` megnyitja a rögzítés menüt; a `Super + Ctrl + Alt + C` kihagyja a menüt és képernyőfotót készít
+- A `Super + Shift + B` megnyitja a böngészőt; a `Super + Shift + Alt + B` privát ablakot nyit meg
+- A `Super + Shift + E` megnyitja az e-mailt; a `Super + Shift + Alt + E` új e-mailt kezd
+- A `Super + F` teljes képernyőre vált; a `Super + Alt + F` teljes szélességre vált
+- A `Super + Ctrl + C` megnyitja a rögzítés menüt; a `Super + Ctrl + Alt + C` kihagyja a menüt, és képernyőképet készít
 
-Amikor új gyorsbillentyűt adsz hozzá:
+Gyorsbillentyű hozzáadásakor:
 
-1. Válaszd ki a síkot abból, mit csinál, majd válaszd ki a billentyűt.
-2. Ne mozgass el egy meglévő gyorsbillentyűt, hogy helyet csinálj neki. Keress szabad billentyűt a megfelelő síkon.
-3. Az `Alt` billentyűt csak a nélküle használt gyorsbillentyű változatához használd.
+1. A működése alapján válaszd ki a síkot, majd válaszd ki a billentyűt.
+2. Ne mozdíts el egy meglévő gyorsbillentyűt, hogy helyet csinálj. Keress egy szabad billentyűt a megfelelő síkon.
+3. Az `Alt` billentyűt csak a nélküle működő gyorsbillentyű változatához használd.
 
-Néhány gyorsbillentyű megszegi ezeket a szabályokat, mert úgy kényelmes. A `Shift` nyíllal vagy `Tab` billentyűvel mozgat vagy visszafelé lép ahelyett, hogy alkalmazást nyitna, és a `Print`, a médiabillentyűk, az `Alt + Tab` és a `Ctrl + Alt + Del` ugyanúgy működnek, mint mindenhol máshol. Ezek kivételek, nem követendő minták.
+Néhány gyorsbillentyű megszegi ezeket a szabályokat, mert úgy kényelmes. A `Shift` egy nyíllal vagy a `Tab` billentyűvel együtt mozgat vagy visszafelé lép, ahelyett hogy alkalmazást nyitna meg, a `Print`, a médiabillentyűk, az `Alt + Tab` és a `Ctrl + Alt + Del` pedig úgy működnek, ahogy mindenhol máshol is. Ezek kivételek, nem másolandó minták.
 
-Ha egy alapértelmezés nem felel meg neked (mondjuk a `Super + Shift + S` billentyűt szeretnéd képernyőfotókhoz, mint Windows alatt), kösd újra az Omarchy menüben a _Setup > Keyboard > Keybindings_ alatt.
+Ha egy alapértelmezett beállítás nem felel meg neked (mondjuk a `Super + Shift + S` billentyűkombinációt szeretnéd képernyőképekhez, mint Windows alatt), kösd át az Omarchy menü _Setup > Keyboard > Keybindings_ pontja alatt.
 
 ## Navigálás
 
-Ezek végigvezetéséhez lásd: [ablakok és munkaterületek](08-navigation.md).
+Ezek bemutatását lásd itt: [ablakok és munkaterületek](08-navigation.md).
 
 ### Menük és súgó
 
@@ -42,12 +42,12 @@ Ezek végigvezetéséhez lásd: [ablakok és munkaterületek](08-navigation.md).
 | --- | --- |
 | `Super + Space` | Omarchy menü (alkalmazások és minden más) |
 | `Super + Alt + Space` | Alkalmazások rácsnézete |
-| `Super + D` | Ügynökpárbeszéd indítása vagy leállítása (a befejezéshez mondd azt, hogy „stop”) |
+| `Super + D` | Ügynökkel folytatott párbeszéd indítása vagy leállítása (a befejezéshez mondd azt, hogy „stop”) |
 | `Super + Escape` | Rendszermenü (felfüggesztés, újraindítás stb.) |
 | `Super + Ctrl + L` | Számítógép zárolása |
 | `Super + K` | Az összes gyorsbillentyű megjelenítése |
-| `Super + Alt + K` | A tmux gyorsbillentyűinek megjelenítése |
-| `Super + Ctrl + K` | A herdr gyorsbillentyűinek megjelenítése |
+| `Super + Alt + K` | Tmux gyorsbillentyűk megjelenítése |
+| `Super + Ctrl + K` | Herdr gyorsbillentyűk megjelenítése |
 | `Super + I` | Beviteli nyelv váltása (több kiosztás vagy beviteli mód esetén) |
 | `Super + Shift + I` | Visszaváltás az előző beviteli nyelvre |
 
@@ -59,24 +59,24 @@ Ezek végigvezetéséhez lásd: [ablakok és munkaterületek](08-navigation.md).
 | `Ctrl + Alt + Del` | Az összes ablak bezárása |
 | `Super + M` | Ablak lekicsinyítése a dokkra |
 | `Super + T` | Ablak váltása csempézett és lebegő mód között |
-| `Super + J` | Ablak helyzetének váltása (vízszintes/függőleges) |
-| `Super + O` | Ablak átkapcsolása sticky'n'floating módba |
-| `Super + F` | Teljes képernyő |
-| `Super + Alt + F` | Teljes szélesség |
+| `Super + J` | Ablak helyzetének váltása (vízszintes és függőleges) |
+| `Super + O` | Felugró ablak átváltása sticky'n'floating módba |
+| `Super + F` | Váltás teljes képernyőre |
+| `Super + Alt + F` | Váltás teljes szélességre |
 | `Super + Ctrl + F` | Teljes képernyő az ablakon belül |
 | `Super + Arrow` | Fókusz mozgatása a nyíl irányában lévő ablakra, a képernyő szélén átlépve az azon az oldalon lévő monitorra |
 | `Super + Shift + Arrow` | Ablak cseréje a nyíl irányában lévő másik ablakkal, beleértve az azon az oldalon lévő monitoron lévőt is |
 | `Super + Left Mouse` | Ablak húzása |
 | `Super + Right Mouse` | Ablak átméretezése |
-| `Alt + Tab` | Léptetés előre az aktív munkaterület ablakai között |
-| `Alt + Shift + Tab` | Léptetés visszafelé az aktív munkaterület ablakai között |
+| `Alt + Tab` | Lépegetés előre az aktív munkaterület ablakai között |
+| `Alt + Shift + Tab` | Lépegetés hátra az aktív munkaterület ablakai között |
 
 ### Elrendezések
 
 | Gyorsbillentyű | Funkció |
 | --- | --- |
-| `Super + L` | Léptetés a dwindle, floating és scrolling elrendezések között |
-| `Super + Alt + L` | Léptetés az elrendezések között visszafelé |
+| `Super + L` | Lépegetés a dwindle, a floating és a scrolling elrendezések között |
+| `Super + Alt + L` | Lépegetés az elrendezések között fordított irányban |
 
 ### Munkaterületek
 
@@ -89,53 +89,54 @@ Ezek végigvezetéséhez lásd: [ablakok és munkaterületek](08-navigation.md).
 | `Super + Shift + 1…9/0` | Ablak áthelyezése munkaterületre a fókuszban lévő monitoron |
 | `Super + Shift + Alt + 1…9/0` | Ablak áthelyezése munkaterületre a fókuszban lévő monitoron, követés nélkül |
 | `Super + Scroll Wheel` | Görgetés a munkaterületek között a fókuszban lévő monitoron |
-| `Super + S` | A teljes scratchpad ki- és bekapcsolása |
-| `Super + Alt + S` | Ablak áthelyezése a teljes scratchpadra |
-| `Super + the key above Tab` (amerikai kiosztásokon a grave billentyű) | A Quake konzol ki- és bekapcsolása |
-| `Super + Shift + the key above Tab` (amerikai kiosztásokon a grave billentyű) | Ablak áthelyezése a Quake konzolba |
+| `Super + S` | Teljes scratchpad be- és kikapcsolása |
+| `Super + Alt + S` | Ablak áthelyezése a teljes scratchpadre |
+| `Super + U` | Az ügynök-munkaterület megjelenítése vagy elrejtése, ahol az ügynökök az utadon kívül dolgoznak |
+| `Super + the key above Tab` (az amerikai kiosztásokon a grave billentyű) | Quake konzol be- és kikapcsolása |
+| `Super + Shift + the key above Tab` (az amerikai kiosztásokon a grave billentyű) | Ablak áthelyezése a Quake konzolra |
 
-Érintőpadon a három- és négyujjas lapozás munkaterületeket vált, ablakokat mozgat, valamint megnyitja a menüt és a Quake konzolt; a gesztusokat lásd itt: [billentyűzet, egér és érintőpad](35-keyboard-mouse-trackpad.md).
+Érintőpadon a három- és négyujjas pöccintések munkaterületeket váltanak, ablakokat mozgatnak, valamint megnyitják a menüt és a Quake konzolt; a kézmozdulatokat lásd itt: [billentyűzet, egér és érintőpad](35-keyboard-mouse-trackpad.md).
 
 ### Monitorok és nagyítás
 
 | Gyorsbillentyű | Funkció |
 | --- | --- |
-| `Super + Shift + Ctrl + Arrows` | Ablak áthelyezése az abban az irányban lévő monitorra |
-| `Super + Shift + Alt + Arrows` | Munkaterület áthelyezése az abban az irányban lévő monitorra |
+| `Super + Shift + Ctrl + Arrows` | Ablak áthelyezése az adott irányban lévő monitorra |
+| `Super + Shift + Alt + Arrows` | Munkaterület áthelyezése az adott irányban lévő monitorra |
 | `Ctrl + Alt + Tab`| Fókusz léptetése előre a monitorok között |
-| `Ctrl + Alt + Shift + Tab`| Fókusz léptetése visszafelé a monitorok között |
-| `Super + /` | Léptetés előre a monitor méretezési lehetőségei között |
-| `Super + Alt + /` | Léptetés visszafelé a monitor méretezési lehetőségei között |
-| `Super + Ctrl + Z` | Nagyítás a képernyőn (ismételd a nagyobb nagyításhoz) |
+| `Ctrl + Alt + Shift + Tab`| Fókusz léptetése hátra a monitorok között |
+| `Super + /` | Lépegetés előre a monitor méretezési lehetőségei között |
+| `Super + Alt + /` | Lépegetés hátra a monitor méretezési lehetőségei között |
+| `Super + Ctrl + Z` | Nagyítás a képernyőn (ismételd meg a nagyobb nagyításhoz) |
 | `Super + Ctrl + Alt + Z` | Teljes kicsinyítés a képernyőről |
 
 ### Ablakok átméretezése
 
 | Gyorsbillentyű | Funkció |
 | --- | --- |
-| `Super + Minus` | Ablak bővítése balra |
+| `Super + Minus` | Ablak kiszélesítése balra |
 | `Super + Equal` | Ablak szűkítése balra |
 | `Super + Shift + Minus` | Ablak szűkítése felfelé |
-| `Super + Shift + Equal` | Ablak bővítése lefelé |
+| `Super + Shift + Equal` | Ablak kiszélesítése lefelé |
 | `Super + Alt + Minus/Equal` | Ugyanaz az átméretezés kisebb lépésekben |
 | `Super + Ctrl + Minus/Equal` | Ugyanaz az átméretezés nagyobb lépésekben |
 | `Super + Alt + Home` | Ablak szélességének mentése |
-| `Super + Home` | A mentett ablakszélesség visszaállítása |
+| `Super + Home` | A mentett ablakszerűség visszaállítása |
 
-Az átméretezés a 0 billentyűtől jobbra lévő két billentyűt használja, akármit is nyomtattak rájuk a billentyűzeteden: `-` és `=` az amerikai billentyűzeteken, `+` és `´` a dán és svéd billentyűzeteken, `+` és `\` a norvég billentyűzeteken, `ß` és `´` a német billentyűzeteken, `'` és `¡` a spanyol billentyűzeteken, valamint `-` és `^` a japán (JIS) billentyűzeteken. A `Super + K` úgy sorolja fel őket, ahogyan a billentyűzetedre nyomtatták őket. JIS kiosztáson a `Super + ^` a `Super + Equal`, míg a `Super + Shift + -` (amely `=` jelet ír) a `Super + Shift + Minus`. A monitor méretezése és a jelszókezelő a `/` billentyűt használja; azokon a kiosztásokon, amelyek a `/` jelet csak a Shift billentyűvel írják, ahogyan a legtöbb európai kiosztás is, helyette a jobb oldali Shift billentyűtől balra lévő billentyűt használják (dán és német kiosztáson a `-` billentyűt).
+Az átméretezés a 0 billentyűtől jobbra lévő két billentyűt használja, bármit is nyomtattak rájuk a billentyűzeteden: amerikai billentyűzeteken `-` és `=`, dán és svéd billentyűzeteken `+` és `´`, norvég billentyűzeteken `+` és `\\`, német billentyűzeteken `ß` és `´`, spanyol billentyűzeteken `'` és `¡`, japán (JIS) billentyűzeteken pedig `-` és `^`. A `Super + K` úgy sorolja fel őket, ahogyan a billentyűzetedre nyomtatták őket. JIS esetén a `Super + ^` a `Super + Equal`, míg a `Super + Shift + -` (amely `=` jelet ír) a `Super + Shift + Minus`. A monitor méretezése és a jelszókezelő a `/` jelet használja; azokon a kiosztásokon, amelyek a `/` jelet csak a Shift billentyűvel írják, ahogyan a legtöbb európai kiosztás is, ehelyett a jobb oldali Shift billentyűtől balra lévő billentyűt használják (dán és német kiosztáson a `-` jelet).
 
 ### Ablakcsoportok
 
 | Gyorsbillentyű | Funkció |
 | --- | --- |
-| `Super + G` | Ablakcsoportosítás ki- és bekapcsolása |
-| `Super + Alt + G` | Ablak kivétele a csoportból |
-| `Super + Alt + Tab` | Léptetés a csoport ablakai között |
-| `Super + Alt + Shift + Tab` | Léptetés visszafelé a csoport ablakai között |
-| `Super + Alt + Scroll Wheel` | Léptetés a csoport ablakai között |
-| `Super + Alt + 1/2/3/4/5` | Ugrás a csoport megadott ablakára |
-| `Super + Alt + Arrow` | Ablak áthelyezése csoportba a nyíl irányában, beleértve az azon az oldalon lévő monitoron lévőt is |
-| `Super + Ctrl + Left/Right` | Mozgás az ablakok között egy csempézett csoporton belül |
+| `Super + G` | Ablakok csoportosításának be- és kikapcsolása |
+| `Super + Alt + G` | Ablak kivétele a csoportosításból |
+| `Super + Alt + Tab` | Lépegetés a csoportosításban lévő ablakok között |
+| `Super + Alt + Shift + Tab` | Lépegetés hátra a csoportosításban lévő ablakok között |
+| `Super + Alt + Scroll Wheel` | Lépegetés a csoportosításban lévő ablakok között |
+| `Super + Alt + 1/2/3/4/5` | Ugrás a csoportosítás adott ablakára |
+| `Super + Alt + Arrow` | Ablak áthelyezése csoportosításba a nyíl irányában, beleértve az azon az oldalon lévő monitoron lévőt is |
+| `Super + Ctrl + Left/Right` | Mozgás a csempézett csoporton belüli ablakok között |
 
 ## Rendszervezérlés
 
@@ -143,15 +144,15 @@ Az átméretezés a 0 billentyűtől jobbra lévő két billentyűt használja, 
 | ----------------------- | --------------------- |
 | `Super + Ctrl + A`           | Hangpanel    |
 | `Super + Ctrl + B`           | Bluetooth panel    |
-| `Super + Ctrl + N`           | Wifi/hálózati panel    |
+| `Super + Ctrl + N`           | Wi-Fi és hálózati panel    |
 | `Super + Ctrl + D`           | Kijelzőpanel    |
 | `Super + Ctrl + P`           | Energiapanel    |
 | `Super + Ctrl + X`           | Ügynökök panel    |
 | `Super + Ctrl + Alt + D`           | Naptárpanel    |
 | `Super + Ctrl + Alt + E`           | Világóra panel    |
-| `Super + Ctrl + 1-9`           | Sávpanel ki- és bekapcsolása pozíció szerint    |
-| `Super + Ctrl + S` | Megosztás menü (a LocalSend segítségével) |
-| `Super + Ctrl + C` | Rögzítés menü (képernyőfotó, felvétel, színválasztó) |
+| `Super + Ctrl + 1-9`           | Sávpanel be- és kikapcsolása pozíció szerint    |
+| `Super + Ctrl + S` | Megosztás menü (LocalSend segítségével) |
+| `Super + Ctrl + C` | Rögzítés menü (képernyőkép, felvétel, színválasztó) |
 | `Super + Ctrl + O` | Kapcsolómenü |
 | `Super + Ctrl + H` | Hardvermenü |
 | `Super + Ctrl + E` | Emoji-választó |
@@ -160,7 +161,7 @@ Az átméretezés a 0 billentyűtől jobbra lévő két billentyűt használja, 
 | `Power` key | Rendszermenü |
 | `Super + Shift + Copilot` key | Omarchy menü |
 
-## Finomhangolás
+## Beállítások
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
@@ -168,13 +169,13 @@ Az átméretezés a 0 billentyűtől jobbra lévő két billentyűt használja, 
 | `Shift + Brightness Down` | A képernyő minimális fényereje |
 | `Alt + Brightness Up/Down` | Pontos, 1%-os fényerő-változtatások |
 | `Alt + Volume Up/Down` | Pontos, 1%-os hangerő-változtatások |
-| `Keyboard Brightness Up/Down` | Billentyűzet-háttérvilágítás erősebben/gyengébben |
-| `Keyboard Backlight` | Léptetés a billentyűzet-háttérvilágítás szintjei között |
-| `Ctrl + Brightness Up/Down` | Billentyűzet-háttérvilágítás erősebben/gyengébben azokon a billentyűzeteken, amelyeken nincsenek saját billentyűk ehhez |
+| `Keyboard Brightness Up/Down` | Billentyűzet-háttérvilágítás erősebben és gyengébben |
+| `Keyboard Backlight` | Lépegetés a billentyűzet-háttérvilágítás szintjei között |
+| `Ctrl + Brightness Up/Down` | Billentyűzet-háttérvilágítás erősebben és gyengébben, olyan billentyűzeteken, amelyeken nincsenek saját billentyűk ehhez |
 | `Mic Mute` | A mikrofon némítása |
 | `Shift + Mute` | Hangkimenet váltása |
 | `Touchpad Toggle` | Az érintőpad be- vagy kikapcsolása |
-| `Display` key | A munkaterület elrendezésének léptetése |
+| `Display` key | Lépegetés a munkaterület-elrendezések között |
 | `Alt + Play` | Következő szám |
 | `Alt + Shift + Play` | Előző szám |
 
@@ -186,16 +187,16 @@ Az átméretezés a 0 billentyűtől jobbra lévő két billentyűt használja, 
 | `Super + Alt + Return` | Tmux terminál |
 | `Super + Ctrl + Return` | Herdr (ügynökkezelő) |
 | `Super + Shift + Return` or `Super + Shift + B`  | Böngésző    |
-| `Super + Shift + Alt + B`           | Böngésző (privát/inkognitó)    |
+| `Super + Shift + Alt + B`           | Böngésző (privát és inkognitó)    |
 | `Super + Shift + F`           | Fájlkezelő    |
-| `Super + Shift + Alt + F`           | Fájlkezelő a terminál cwd mappájában    |
+| `Super + Shift + Alt + F`           | Fájlkezelő a terminál cwd könyvtárában    |
 | `Super + Shift + M`           | Zene (Spotify)    |
 | `Super + Shift + Alt + M`           | Zene (cliamp)    |
 | `Super + Shift + /`           | Jelszókezelő (1password)    |
 | `Super + Shift + Q` or `Calculator` key  | Számológép (Omacalc)    |
-| `Super + Shift + D`           | Docker (lazydocker, a telepítése után)    |
+| `Super + Shift + D`           | Docker (lazydocker, telepítés után)    |
 | `Super + Shift + T`           | Aktivitás (btop)    |
-| `Super + Shift + N`           | Szerkesztő (Plain, vagy az általad választott alapértelmezett)  |
+| `Super + Shift + N`           | Szerkesztő (Plain, vagy a választott alapértelmezett)  |
 | `Super + Shift + C`           | Naptár ([HEY](https://hey.com/))  |
 | `Super + Shift + E`           | E-mail ([HEY](https://hey.com/))  |
 | `Super + Shift + Alt + E`           | Új e-mail ([HEY](https://hey.com/))  |
@@ -214,13 +215,13 @@ Az átméretezés a 0 billentyűtől jobbra lévő két billentyűt használja, 
 
 A gyorsbillentyűket a _Setup > Keyboard > Keybindings_ alatt módosíthatod vagy adhatsz hozzá újakat.
 
-A kínai kiadásban azoknak a szolgáltatásoknak a gyorsbillentyűi, amelyek Kína szárazföldi részén nem működnek, a helyi megfelelőikre mutatnak: a `Super + Shift + A` a DeepSeek szolgáltatást nyitja meg, a `Super + Shift + Alt + A` a Qwen szolgáltatást, a `Super + Shift + Y` a Bilibili szolgáltatást, a `Super + Shift + S` az Amap szolgáltatást, a `Super + Shift + X` pedig a Weibo szolgáltatást. A Spotify, a Signal, a HEY, a WhatsApp, a Google Messages és a Google Photos gyorsbillentyűi ott nincsenek hozzárendelve.
+A kínai kiadásban azoknak a szolgáltatásoknak a gyorsbillentyűi, amelyek Kína szárazföldi részén nem működnek, a helyi megfelelőikre mutatnak: a `Super + Shift + A` a DeepSeeket nyitja meg, a `Super + Shift + Alt + A` a Qwent, a `Super + Shift + Y` a Bilibili szolgáltatást, a `Super + Shift + S` az Amapot, a `Super + Shift + X` pedig a Weibo szolgáltatást. A Spotify, a Signal, a HEY, a WhatsApp, a Google Messages és a Google Photos gyorsbillentyűi ott nincsenek semmihez sem hozzárendelve.
 
 ## Univerzális vágólap
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
-| `Super + A`           | Az összes kijelölése azokban az alkalmazásokban, amelyek támogatják a `Ctrl + A` billentyűt    |
+| `Super + A`           | Az összes kijelölése azokban az alkalmazásokban, amelyek támogatják a `Ctrl + A` billentyűkombinációt    |
 | `Super + C`           | Másolás    |
 | `Super + X`           | Kivágás (terminálban nem)    |
 | `Super + V`           | Beillesztés    |
@@ -232,8 +233,8 @@ Ezek mindenhol működnek, a terminálban is. Lásd: [vágólap](11-unified-clip
 
 | Gyorsbillentyű              | Funkció                       |
 | ------------------- | ------------------------------ |
-| `Print Screen`            | Képernyőfotó                      |
-| `Super + Ctrl + Alt + C`            | Képernyőfotó (ugyanaz a felvétel, a Print Screen billentyű nélküli billentyűzetekhez) |
+| `Print Screen`            | Képernyőkép                      |
+| `Super + Ctrl + Alt + C`            | Képernyőkép (ugyanaz a felvétel, olyan billentyűzetekhez, amelyeken nincs Print Screen billentyű) |
 | `Super + Ctrl + C` | Rögzítés menü |
 | `Alt + Print Screen`            | Képernyőfelvétel                     |
 | `Super + Shift + Ctrl + Alt + C` | Képernyőfelvétel hang nélkül, a menü kihagyásával (a leállításhoz nyomd meg újra) |
@@ -243,48 +244,48 @@ Ezek mindenhol működnek, a terminálban is. Lásd: [vágólap](11-unified-clip
 | `Super + Alt + ]` | A webkamera-réteg nagyítása felvétel közben |
 | `Alt + Shift + L` | Az aktuális URL másolása webalkalmazásból vagy böngészőből |
 | `Alt + Shift + D` | Az aktuális oldalon lévő videó letöltése a `~/Videos` mappába |
-| `Alt + Space` | Diktálás indítása/leállítása (ehhez a _Setup > Defaults > Dictation_ szükséges) |
-| `Right Alt` | Tartsd lenyomva a diktáláshoz (ehhez a _Setup > Defaults > Dictation_ szükséges) |
+| `Alt + Space` | Diktálás indítása és leállítása (szükséges hozzá: _Setup > Defaults > Dictation_) |
+| `Right Alt` | Tartsd lenyomva a diktáláshoz (szükséges hozzá: _Setup > Defaults > Dictation_) |
 
-Képernyőfelvételeknél a gyorsbillentyű először megkérdezi, milyen hangot szeretnél, majd elindítja a felvételt. A leállításhoz nyomd meg újra. A részleteket lásd itt: [képernyőfotók és felvétel](14-screenshots-recording.md).
+Képernyőfelvételeknél a gyorsbillentyű először megkérdezi, milyen hangot szeretnél, majd elindítja a felvételt. A leállításhoz nyomd meg újra. A részleteket lásd itt: [képernyőképek és felvétel](14-screenshots-recording.md).
 
-Az összes rögzítési lehetőség elérhető az Omarchy menüben (`Super + Space`) a _Trigger > Capture_ alatt is.
+Az összes rögzítési lehetőség elérhető az Omarchy menü (`Super + Space`) _Trigger > Capture_ pontja alatt is.
 
 ## Értesítések
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
-| `Super + ,` | Művelet a legutóbbi értesítésen: nyisd meg, vagy nyomd meg az egyetlen gombját, válassz a lehetőségei közül, vagy zárd be, ha egy sincs neki  |
-| `Super + Shift + ,` | Az összes értesítés bezárása |
-| `Super + Ctrl + ,` | Értesítések vezérlése a billentyűzettel  |
-| `Super + Alt + ,` | A legutóbbi értesítés bezárása  |
+| `Super + ,` | Művelet a legutóbbi értesítésen: megnyitása vagy az egyetlen gombjának megnyomása, választás a lehetőségei közül, vagy elvetése, ha nincs ilyen  |
+| `Super + Shift + ,` | Az összes értesítés elvetése |
+| `Super + Ctrl + ,` | Értesítések kezelése a billentyűzettel  |
+| `Super + Alt + ,` | A legutóbbi értesítés elvetése  |
 | `Super + Shift + Alt + ,` | Az értesítési előzmények megnyitása  |
-| `Super + Ctrl + Alt + ,` | Az értesítések némításának ki- és bekapcsolása  |
+| `Super + Ctrl + Alt + ,` | Az értesítések némításának be- és kikapcsolása  |
 
 ## Stílus
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + T` | Új téma választása (akkor is: `Super + Ctrl + Shift + Space`) |
-| `Super + Ctrl + W` | Témaháttér választása (akkor is: `Super + Ctrl + Space`) |
-| `Super + Backspace` | Átlátszóság ki- és bekapcsolása egy ablakon |
-| `Super + Ctrl + Backspace` | Egyetlen ablak négyzetes képarányának ki- és bekapcsolása |
+| `Super + Ctrl + T` | Új téma választása (másképp: `Super + Ctrl + Shift + Space`) |
+| `Super + Ctrl + W` | Témaháttér választása (másképp: `Super + Ctrl + Space`) |
+| `Super + Backspace` | Ablak átlátszóságának be- és kikapcsolása |
+| `Super + Ctrl + Backspace` | Egyetlen ablak négyzetes képarányának be- és kikapcsolása |
 
-Saját háttérképeket az Omarchy menüben az _Install > Style > Background_ lehetőséggel adhatsz hozzá.
+Saját háttérképeket az Omarchy menü _Install > Style > Background_ pontjában adhatsz hozzá.
 
-Az összes stílusbeállítás elérhető az Omarchy menüben (`Super + Space`) az _Appearance_ alatt is.
+Az összes stílusbeállítás elérhető az Omarchy menü (`Super + Space`) _Appearance_ pontja alatt is.
 
 ## Kapcsolók
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
-| `Super + Ctrl + I` | A zárolás ki- és bekapcsolása tétlenség esetén |
-| `Super + Ctrl + Delete` | A laptop kijelzőjének be-/kikapcsolása |
-| `Super + Ctrl + Alt + Delete` | A laptop kijelzőtükrözésének ki- és bekapcsolása |
-| `Super + Shift + Space` | A felső sáv ki- és bekapcsolása  |
+| `Super + Ctrl + I` | A zárolás be- és kikapcsolása tétlenség esetén |
+| `Super + Ctrl + Delete` | A laptop kijelzőjének be- és kikapcsolása |
+| `Super + Ctrl + Alt + Delete` | A laptop kijelzője tükrözésének be- és kikapcsolása |
+| `Super + Shift + Space` | A felső sáv be- és kikapcsolása  |
 | `Shift + Play` | Váltás a következő médiaforrásra |
-| `Super + Shift + Backspace` | Az ablakok közötti térköz ki- és bekapcsolása |
-| `Super + Ctrl + Alt + F` | A teljes képernyős asztal ki- és bekapcsolása (felső sáv + ablakok közötti térköz) |
+| `Super + Shift + Backspace` | Az ablakok közötti térköz be- és kikapcsolása |
+| `Super + Ctrl + Alt + F` | A teljes képernyős asztal be- és kikapcsolása (felső sáv és ablakok közötti térköz) |
 
 ## Emlékeztetők
 
@@ -300,43 +301,43 @@ Az összes stílusbeállítás elérhető az Omarchy menüben (`Super + Space`) 
 | ----------------------- | --------------------- |
 | `Super + Ctrl + Alt + T` | Az idő megjelenítése értesítésként  |
 | `Super + Ctrl + Alt + B` | Az akkumulátor megjelenítése értesítésként  |
-| `Super + Ctrl + Alt + W` | Az időjárás értesítésként való megjelenítésének ki- és bekapcsolása  |
+| `Super + Ctrl + Alt + W` | Az időjárás értesítésként való megjelenítésének be- és kikapcsolása  |
 
 ## Tmux
 
-A legtöbb Tmux gyorsbillentyű az előtag billentyűvel kezdődik: nyomd meg, engedd el, majd nyomd meg a következő billentyűt. Az előtag a `Ctrl + Space` (a `Ctrl + B` is működik). Ezeket a gyorsbillentyűket a `~/.config/tmux/tmux.conf` fájlban módosíthatod. Hogy mi a Tmux, lásd itt: [terminál](25-terminal.md#tmux).
+A legtöbb Tmux gyorsbillentyű az előtagbillentyűvel kezdődik: nyomd meg, engedd el, majd nyomd meg a következő billentyűt. Az előtag a `Ctrl + Space` (a `Ctrl + B` is működik). Ezeket a gyorsbillentyűket a `~/.config/tmux/tmux.conf` fájlban módosíthatod. A Tmux mibenlétéről lásd: [terminál](25-terminal.md#tmux).
 
 ### Panelek
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
-| `Prefix + v` | Panel felosztása mellé (függőleges) |
-| `Prefix + h` | Panel felosztása alá (vízszintes) |
-| `Prefix + x` | Panel megszüntetése |
-| `Prefix + z` | A panel nagyításának ki- és bekapcsolása (teljes képernyő) |
-| `Alt + Return` | Panel felosztása alá (előtag nélkül) |
-| `Alt + Shift + Return` | Panel felosztása mellé (előtag nélkül) |
-| `Alt + Escape` | Panel megszüntetése (előtag nélkül) |
-| `Ctrl + Alt + Arrows` | Mozgás a panelek között |
-| `Ctrl + Alt + Shift + Arrows` | Panelek átméretezése |
+| `Prefix + v` | Ablaktábla felosztása mellé (függőlegesen) |
+| `Prefix + h` | Ablaktábla felosztása alá (vízszintesen) |
+| `Prefix + x` | Ablaktábla bezárása |
+| `Prefix + z` | Ablaktábla nagyításának be- és kikapcsolása (teljes képernyő) |
+| `Alt + Return` | Ablaktábla felosztása alá (előtag nélkül) |
+| `Alt + Shift + Return` | Ablaktábla felosztása mellé (előtag nélkül) |
+| `Alt + Escape` | Ablaktábla bezárása (előtag nélkül) |
+| `Ctrl + Alt + Arrows` | Mozgás az ablaktáblák között |
+| `Ctrl + Alt + Shift + Arrows` | Ablaktáblák átméretezése |
 
 ### Ablakok
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
 | `Prefix + c` | Új ablak |
-| `Prefix + k` | Ablak megszüntetése |
+| `Prefix + k` | Ablak bezárása |
 | `Prefix + r` | Ablak átnevezése |
 | `Alt + 1-9` | Ugrás a megadott ablakra |
 | `Alt + Arrow Left/Right` | Mozgás az ablakok között |
-| `Alt + Shift + Arrow Left/Right` | Ablak mozgatása balra/jobbra |
+| `Alt + Shift + Arrow Left/Right` | Ablak mozgatása balra és jobbra |
 
 ### Munkamenetek
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
 | `Prefix + C` | Új munkamenet |
-| `Prefix + K` | Munkamenet megszüntetése |
+| `Prefix + K` | Munkamenet bezárása |
 | `Prefix + R` | Munkamenet átnevezése |
 | `Prefix + N` | Következő munkamenet |
 | `Prefix + P` | Előző munkamenet |
@@ -357,28 +358,28 @@ A legtöbb Tmux gyorsbillentyű az előtag billentyűvel kezdődik: nyomd meg, e
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
 | `Prefix + q` | A konfiguráció újratöltése |
-| `Prefix + ?` | A Tmux gyorsbillentyűinek megjelenítése |
+| `Prefix + ?` | Tmux gyorsbillentyűk megjelenítése |
 | `Prefix + :` | Parancssor |
 
 ### Tmux elrendezési függvények
 
-Ezeket a függvényeket egy Tmux munkameneten belül kell futtatni. Hogy melyik hogyan néz ki, lásd itt: [Tmux elrendezési függvények](25-terminal.md#tmux-layout-functions).
+Ezeket a függvényeket egy Tmux munkameneten belül kell futtatni. Az egyes függvények kinézetéről lásd: [Tmux elrendezési függvények](25-terminal.md#tmux-layout-functions).
 
 | Parancs | Funkció |
 | ------- | -------- |
 | `tdl <ai> [<second_ai>]` | Fejlesztői elrendezés létrehozása szerkesztővel, AI-val és terminállal |
-| `tdlm <ai> [<second_ai>]` | Fejlesztői elrendezés létrehozása alkönyvtáranként |
-| `tds` | Fejlesztői négyzet létrehozása szerkesztővel, diff-figyelővel, terminállal és opencode programmal |
-| `tsl <count> <command>` | Többpaneles raj elrendezés létrehozása |
+| `tdlm <ai> [<second_ai>]` | Fejlesztői elrendezés létrehozása alkönyvtáronként |
+| `tds` | Fejlesztői négyzet létrehozása szerkesztővel, diff-figyelővel, terminállal és opencode-dal |
+| `tsl <count> <command>` | Több ablaktáblás swarm elrendezés létrehozása |
 
-## Ghostty terminál
+## Ghostty Terminal
 
-A Ghostty az egyik [terminál](25-terminal.md), amelyet az Omarchy menüben az _Install > Terminal_ lehetőséggel telepíthetsz.
+A Ghostty egyike azoknak a [termináloknak](25-terminal.md), amelyeket az Omarchy menü _Install > Terminal_ pontjában telepíthetsz.
 
 | Gyorsbillentyű                  | Funkció              |
 | ----------------------- | --------------------- |
-| `Ctrl + Shift + E` | Új felosztás lent |
-| `Ctrl + Shift + O` | Új felosztás oldalt |
+| `Ctrl + Shift + E` | Új felosztás alul |
+| `Ctrl + Shift + O` | Új felosztás mellett |
 | `Ctrl + Alt + Arrows` | Mozgás a felosztások között |
 | `Super + Ctrl + Shift + Arrows` | Felosztás átméretezése 10 sorral |
 | `Super + Ctrl + Shift + Alt + Arrows` | Felosztás átméretezése 100 sorral |
@@ -394,7 +395,7 @@ A Ghostty az egyik [terminál](25-terminal.md), amelyet az Omarchy menüben az _
 | ------------------- | ------------------------------ |
 | `Ctrl + L`            | Ugrás egy elérési útra                     |
 | `Space`               | Fájl előnézete (a nyilakkal lehet navigálni) |
-| `Alt + Up`       | Fel a szülőmappába        |
+| `Alt + Up`       | Feljebb lépés a szülőmappába        |
 
 ## Neovim (w/ lazyvim)
 
@@ -404,8 +405,8 @@ A Ghostty az egyik [terminál](25-terminal.md), amelyet az Omarchy menüben az _
 | ------------------------ | ------------------------------- |
 | `Space`                    | Parancslehetőségek megjelenítése            |
 | `Space Space`              | Fájl megnyitása fuzzy kereséssel      |
-| `Space E`                  | Az oldalsáv ki- és bekapcsolása                  |
-| `Space G G`                | A git vezérlőinek megjelenítése               |
+| `Space E`                  | Az oldalsáv be- és kikapcsolása                  |
+| `Space G G`                | Git-vezérlők megjelenítése               |
 | `Space S G`                | Keresés a fájl tartalmában             |
 | `Ctrl + W W`               | Ugrás az oldalsáv és a szerkesztő között |
 | `Ctrl + Left/right arrow`  | Az oldalsáv méretének módosítása          |
@@ -419,16 +420,16 @@ A Ghostty az egyik [terminál](25-terminal.md), amelyet az Omarchy menüben az _
 | ------------------------ | ------------------------------- |
 | `A`                        | Új fájl hozzáadása a szülőkönyvtárban      |
 | `Shift + A`                | Új alkönyvtár hozzáadása a szülőkönyvtárban    |
-| `D`                        | A kijelölt fájl/könyvtár törlése     |
-| `M`                        | A kijelölt fájl/könyvtár áthelyezése       |
-| `R`                        | A kijelölt fájl/könyvtár átnevezése     |
-| `?`                        | Az összes parancs súgójának megjelenítése      |
+| `D`                        | A kijelölt fájl és könyvtár törlése     |
+| `M`                        | A kijelölt fájl és könyvtár áthelyezése       |
+| `R`                        | A kijelölt fájl és könyvtár átnevezése     |
+| `?`                        | Súgó megjelenítése az összes parancshoz      |
 
 [Lásd a LazyVim által beállított összes Neovim gyorsbillentyűt](https://www.lazyvim.org/keymaps).
 
 ## Gyors emojik
 
-A `Super + Ctrl + E` billentyűvel megjeleníthetsz egy teljes emoji-választót, amely a választásodat egyenesen abba az alkalmazásba írja, amelyben éppen vagy, vagy használhatod ezeket a gyorselérési lehetőségeket. Nyomd meg a `Shift + CapsLock` billentyűt, engedd el, majd írd be az utána következő két billentyűt.
+A `Super + Ctrl + E` billentyűkombinációval megjeleníthetsz egy teljes emoji-választót, amely a választásodat közvetlenül az éppen használt alkalmazásba írja be, vagy használhatod ezeket a gyors elérési lehetőségeket. Nyomd meg a `Shift + CapsLock` billentyűkombinációt, engedd el, majd írd be az utána következő két billentyűt.
 
 | Gyorsbillentyű       | EM | Jelentés       |
 | ------------ | -- | ---------- |
@@ -439,7 +440,7 @@ A `Super + Ctrl + E` billentyűvel megjeleníthetsz egy teljes emoji-választót
 | `Shift + CapsLock M H` | ❤️ | szív      |
 | `Shift + CapsLock M Y` | 👍 | igen        |
 | `Shift + CapsLock M N` | 👎 | nem         |
-| `Shift + CapsLock M F` | 🖕 | baszd meg       |
+| `Shift + CapsLock M F` | 🖕 | fuck       |
 | `Shift + CapsLock M W` | 🤞 | kívánság       |
 | `Shift + CapsLock M R` | 🤘 | rock       |
 | `Shift + CapsLock M K` | 😘 | csók       |
@@ -451,7 +452,7 @@ A `Super + Ctrl + E` billentyűvel megjeleníthetsz egy teljes emoji-választót
 | `Shift + CapsLock M X` | 🎉 | ünneplés |
 | `Shift + CapsLock M 1` | 💯 | 100%       |
 | `Shift + CapsLock M T` | 🥂 | koccintás      |
-| `Shift + CapsLock M O` |👌 | oké |
+| `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | üdvözlés |
 | `Shift + CapsLock M A` |💪 | kar |
 | `Shift + CapsLock M B` |🤯 | fejrobbanás |
@@ -461,7 +462,7 @@ A `Super + Ctrl + E` billentyűvel megjeleníthetsz egy teljes emoji-választót
 | Gyorsbillentyű       | Kiegészítés       |
 | ------------ |  ---------- |
 | `Shift + CapsLock Space Space` | — (gondolatjel)   |
-| `Shift + CapsLock Space N` | A neved (ahogyan a beállításkor megadtad)  |
-| `Shift + CapsLock Space E` | Az e-mail-címed (ahogyan a beállításkor megadtad)  |
+| `Shift + CapsLock Space N` | A neved (ahogy a beállításkor megadtad)  |
+| `Shift + CapsLock Space E` | Az e-mail-címed (ahogy a beállításkor megadtad)  |
 
-További sajátokat a `~/.XCompose` szerkesztésével adhatsz hozzá, majd a terminálban futtasd az `omarchy restart xcompose` parancsot, hogy a változások érvénybe lépjenek.
+Továbbiakat is hozzáadhatsz a `~/.XCompose` szerkesztésével, majd futtasd a terminálban az `omarchy restart xcompose` parancsot, hogy a módosítások érvénybe lépjenek.

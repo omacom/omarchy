@@ -1036,28 +1036,31 @@ Item {
         root.armBlankTimer(resumeMs)
         return
       }
-      // Only a password check or a face scan in flight should hold the
-      // display up. The fingerprint PAM stays armed for the whole lock, so
-      // gating on `authenticating` here would keep the panel lit until unlock.
+      // Blank only once input is idle, so the next input, even a locked
+      // binding that never reaches the lock view, is an idle-to-active
+      // transition that can resume the reader and queue a face scan.
+      if (!lockIdleMonitor.isIdle) return
+      // The fingerprint PAM stays armed for the whole lock. Only a password
+      // check or a face scan in flight should hold the display up.
       if (root.lockRequested && !root.authenticatingPassword && !root.faceAuthenticating) root.runBlank()
     }
   }
 
-  // Hyprland lights the panel for any key, but a bound key like volume never
-  // reaches the lock surface, so nothing re-arms the blank and the lock stays
-  // lit. Blank once input has been quiet for the run-up and no countdown is
-  // pending, so the resume run-up is left alone.
+  // Hyprland lights the panel for any key, but a bound key like volume or
+  // power can bypass the lock surface. The idle monitor handles that wake
+  // and blanks the display after the quiet window if no countdown is pending.
   IdleMonitor {
     id: lockIdleMonitor
     enabled: root.lockRequested
     timeout: idleBlankTimer.idleMs / 1000
     respectInhibitors: false
     onIsIdleChanged: {
-      if (!isIdle) {
-        // Global bindings such as volume can wake the display without reaching LockView.
+      if (!root.lockRequested) return
+      if (isIdle) {
+        if (!root.authenticatingPassword && !root.faceAuthenticating && !idleBlankTimer.running) root.runBlank()
+      } else {
+        if (root.fingerprintPaused) root.runWake()
         root.queueFaceWake(false)
-      } else if (root.lockRequested && !root.authenticatingPassword && !root.faceAuthenticating && !idleBlankTimer.running) {
-        root.runBlank()
       }
     }
   }

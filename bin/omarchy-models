@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Run open models on this machine for your agents
-# omarchy:subcommand=use <best|recipe> [text|image|video|music|voice] — Set up and run a model, best for this machine or a named recipe
+# omarchy:subcommand=use <best|recipe> [text|image|video|music|voice|voice-brain] — Set up and run a model, best for this machine or a named recipe
 # omarchy:subcommand=list [--json] — List recipes and which fit this machine
 # omarchy:subcommand=status [--json] — Show the models that are set up, and whether a better one is recommended
 # omarchy:subcommand=start [recipe] — Start a model that's set up, the last one started by default
