@@ -131,6 +131,21 @@ clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
 esac
 SH
 
+cat >"$mock_bin/busctl" <<'SH'
+#!/bin/bash
+(( $# == 13 )) && [[ ${*:1:10} == "--user --json=short call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems a{ss} 2 service" ]] || exit 2
+case "${11} ${12} ${13}" in
+"gemini username antigravity") entry=$OMARCHY_TEST_KEYRING ;;
+"cursor-credentials account cursor-user") entry=$OMARCHY_TEST_CURSOR_KEYRING ;;
+*) exit 2 ;;
+esac
+if [[ -e $entry ]]; then
+  printf '%s\n' '{"type":"aoao","data":[[],["/org/freedesktop/secrets/test"]]}'
+else
+  printf '%s\n' '{"type":"aoao","data":[[],[]]}'
+fi
+SH
+
 cat >"$mock_bin/omarchy-launch-browser" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
@@ -717,6 +732,279 @@ omarchy-agent-account-remove gemini </dev/null >/dev/null
 [[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
   fail "removing Gemini clears agy's keyring entry and token file"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
+
+no_cli_bin="$test_tmp/no-cli-bin"
+cursor_keyring_bin="$test_tmp/cursor-keyring-bin"
+mkdir -p "$no_cli_bin" "$cursor_keyring_bin" "$test_tmp/config/cursor" "$test_tmp/config/muse"
+ln -s "$(type -P rm)" "$no_cli_bin/rm"
+ln -s "$(type -P jq)" "$no_cli_bin/jq"
+for helper in busctl omarchy-default-agent omarchy-shell omarchy-agent-usage-update; do
+  ln -s "$mock_bin/$helper" "$no_cli_bin/$helper"
+done
+cat >"$no_cli_bin/gum" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_GUM_LOG"
+(( ${OMARCHY_TEST_GUM_CONFIRM:-0} == 0 ))
+SH
+cat >"$cursor_keyring_bin/secret-tool" <<'SH'
+#!/bin/bash
+if [[ -e $OMARCHY_TEST_CURSOR_KEYRING.broken ]]; then
+  echo "secret-tool: Cannot autolaunch D-Bus without X11 \$DISPLAY" >&2
+  exit 1
+fi
+[[ ${2:-} == "service" && ${3:-} == "cursor-credentials" && ${4:-} == "account" && ${5:-} == "cursor-user" ]] && (( $# == 5 )) || {
+  echo "unexpected secret-tool args: $*" >&2
+  exit 2
+}
+case $1 in
+lookup)
+  [[ -e $OMARCHY_TEST_CURSOR_KEYRING && ! -e $OMARCHY_TEST_CURSOR_KEYRING.locked ]] || exit 1
+  printf '{"accessToken":"secret-cursor-token"}\n'
+  ;;
+clear)
+  [[ -e $OMARCHY_TEST_CURSOR_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_CURSOR_KEYRING"
+  ;;
+*)
+  echo "unexpected secret-tool command: $1" >&2
+  exit 2
+  ;;
+esac
+SH
+chmod +x "$no_cli_bin/gum" "$cursor_keyring_bin/secret-tool"
+export OMARCHY_TEST_CURSOR_KEYRING="$test_tmp/cursor-keyring"
+export OMARCHY_TEST_GUM_LOG="$test_tmp/gum-log"
+
+run_in_tty() {
+  local out_file=$1
+  shift
+  /usr/bin/python3 - "$out_file" "$@" <<'PY'
+import os, pty, select, subprocess, sys
+out_file, cmd = sys.argv[1], sys.argv[2:]
+master, slave = pty.openpty()
+proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+os.close(slave)
+chunks = []
+while True:
+  ready, _, _ = select.select([master], [], [], 0.1)
+  if ready:
+    try:
+      data = os.read(master, 4096)
+    except OSError:
+      break
+    if not data:
+      break
+    chunks.append(data)
+  elif proc.poll() is not None:
+    if select.select([master], [], [], 0)[0]:
+      continue
+    break
+os.close(master)
+with open(out_file, "wb") as handle:
+  handle.write(b"".join(chunks).replace(b"\r\n", b"\n"))
+sys.exit(proc.wait())
+PY
+}
+
+echo '{"accessToken":"tok"}' >"$test_tmp/config/cursor/auth.json"
+: >"$OMARCHY_TEST_BAR_LOG"
+XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-removed" 2>&1 ||
+  fail "removing Cursor works without cursor-agent installed" "$(cat "$test_tmp/cursor-removed")"
+[[ ! -e $test_tmp/config/cursor/auth.json ]] &&
+  grep -Fxq 'Forgot Cursor.' "$test_tmp/cursor-removed" &&
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Cursor without cursor-agent deletes auth.json and hides it" "$(cat "$test_tmp/cursor-removed" "$OMARCHY_TEST_BAR_LOG")"
+
+echo '{"accessToken":"tok"}' >"$HOME/cursor\$literal.json"
+touch "$OMARCHY_TEST_CURSOR_KEYRING"
+: >"$OMARCHY_TEST_BAR_LOG"
+literal="wrong" CURSOR_AUTH_PATH='~/cursor$literal.json' PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-custom" 2>&1 ||
+  fail "removing Cursor expands ~ in CURSOR_AUTH_PATH without expanding env vars" "$(cat "$test_tmp/cursor-custom")"
+[[ ! -e $HOME/cursor\$literal.json && -e $OMARCHY_TEST_CURSOR_KEYRING ]] &&
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "a file-based CURSOR_AUTH_PATH override deletes only that file and leaves the keyring alone" "$(cat "$test_tmp/cursor-custom")"
+rm -f "$OMARCHY_TEST_CURSOR_KEYRING"
+
+echo '{"storedIn":"os-secret-store"}' >"$test_tmp/config/cursor/auth.json"
+: >"$OMARCHY_TEST_BAR_LOG"
+if XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-no-secret-tool" 2>&1 ||
+  ! grep -q "Couldn't check the keyring for Cursor's sign-in." "$test_tmp/cursor-no-secret-tool" ||
+  [[ ! -e $test_tmp/config/cursor/auth.json ]] ||
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG"; then
+  fail "Cursor keyring removal fails without secret-tool and leaves auth.json and visibility untouched" "$(cat "$test_tmp/cursor-no-secret-tool")"
+fi
+
+touch "$OMARCHY_TEST_CURSOR_KEYRING" "$OMARCHY_TEST_CURSOR_KEYRING.stuck"
+: >"$OMARCHY_TEST_BAR_LOG"
+if XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-keyring-stuck" 2>&1 ||
+  ! grep -q "Couldn't clear Cursor's sign-in from the keyring." "$test_tmp/cursor-keyring-stuck" ||
+  [[ ! -e $test_tmp/config/cursor/auth.json ]] ||
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG"; then
+  fail "a stuck keyring fails Cursor removal without deleting auth.json or hiding Cursor" "$(cat "$test_tmp/cursor-keyring-stuck")"
+fi
+rm -f "$OMARCHY_TEST_CURSOR_KEYRING.stuck"
+
+touch "$OMARCHY_TEST_CURSOR_KEYRING.locked"
+: >"$OMARCHY_TEST_BAR_LOG"
+if XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-keyring-locked" 2>&1 ||
+  ! grep -Fxq "Couldn't access Cursor's sign-in in the keyring." "$test_tmp/cursor-keyring-locked" ||
+  [[ ! -e $test_tmp/config/cursor/auth.json || ! -e $OMARCHY_TEST_CURSOR_KEYRING || -s $OMARCHY_TEST_BAR_LOG ]]; then
+  fail "a canceled keyring unlock leaves Cursor's marker, sign-in and visibility intact" "$(cat "$test_tmp/cursor-keyring-locked")"
+fi
+rm -f "$OMARCHY_TEST_CURSOR_KEYRING.locked"
+
+touch "$OMARCHY_TEST_CURSOR_KEYRING.broken"
+: >"$OMARCHY_TEST_BAR_LOG"
+if XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-keyring-broken" 2>&1 ||
+  ! grep -q "Couldn't check the keyring for Cursor's sign-in." "$test_tmp/cursor-keyring-broken" ||
+  [[ ! -e $test_tmp/config/cursor/auth.json ]] ||
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG"; then
+  fail "an unreachable keyring fails Cursor removal when auth.json points to os-secret-store" "$(cat "$test_tmp/cursor-keyring-broken")"
+fi
+rm -f "$OMARCHY_TEST_CURSOR_KEYRING.broken"
+
+: >"$OMARCHY_TEST_BAR_LOG"
+XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-keyring-ok" 2>&1 ||
+  fail "removing Cursor clears its Secret Service entry and auth.json" "$(cat "$test_tmp/cursor-keyring-ok")"
+[[ ! -e $OMARCHY_TEST_CURSOR_KEYRING && ! -e $test_tmp/config/cursor/auth.json ]] &&
+  ! grep -q "secret-cursor-token" "$test_tmp/cursor-keyring-ok" &&
+  grep -Fxq 'Forgot Cursor.' "$test_tmp/cursor-keyring-ok" &&
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Cursor clears the keyring entry and auth.json without printing the secret" "$(cat "$test_tmp/cursor-keyring-ok" "$OMARCHY_TEST_BAR_LOG")"
+
+touch "$OMARCHY_TEST_CURSOR_KEYRING" "$OMARCHY_TEST_CURSOR_KEYRING.stuck"
+: >"$OMARCHY_TEST_BAR_LOG"
+if XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-leftover-stuck" 2>&1 ||
+  ! grep -q "Couldn't clear Cursor's sign-in from the keyring." "$test_tmp/cursor-leftover-stuck" ||
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG"; then
+  fail "a stuck leftover Cursor keyring entry fails removal even when auth.json is already gone" "$(cat "$test_tmp/cursor-leftover-stuck")"
+fi
+rm -f "$OMARCHY_TEST_CURSOR_KEYRING.stuck"
+
+: >"$OMARCHY_TEST_BAR_LOG"
+XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="   " PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor-agent </dev/null >"$test_tmp/cursor-leftover-keyring" 2>&1 ||
+  fail "removing Cursor clears a leftover keyring entry even when auth.json is already gone" "$(cat "$test_tmp/cursor-leftover-keyring")"
+[[ ! -e $OMARCHY_TEST_CURSOR_KEYRING ]] &&
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "cursor-agent alias clears a leftover keyring entry and hides cursor" "$(cat "$test_tmp/cursor-leftover-keyring" "$OMARCHY_TEST_BAR_LOG")"
+
+echo '{"storedIn":"os-secret-store"}' >"$HOME/cursor-custom-keyring.json"
+touch "$OMARCHY_TEST_CURSOR_KEYRING"
+: >"$OMARCHY_TEST_BAR_LOG"
+CURSOR_AUTH_PATH='~/cursor-custom-keyring.json' PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-custom-keyring" 2>&1 ||
+  fail "custom CURSOR_AUTH_PATH pointing to os-secret-store clears the keyring and auth file" "$(cat "$test_tmp/cursor-custom-keyring")"
+[[ ! -e $OMARCHY_TEST_CURSOR_KEYRING && ! -e $HOME/cursor-custom-keyring.json ]] &&
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "custom CURSOR_AUTH_PATH with os-secret-store clears keyring, deletes auth file, and hides Cursor" "$(cat "$test_tmp/cursor-custom-keyring" "$OMARCHY_TEST_BAR_LOG")"
+
+echo '{"accessToken":"tok"}' >"$test_tmp/config/cursor/auth.json"
+touch "$OMARCHY_TEST_CURSOR_KEYRING.broken"
+: >"$OMARCHY_TEST_BAR_LOG"
+XDG_CONFIG_HOME="$test_tmp/config" CURSOR_AUTH_PATH="" PATH="$cursor_keyring_bin:$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >"$test_tmp/cursor-headless" 2>&1 ||
+  fail "an unreachable keyring does not block file-based Cursor removal" "$(cat "$test_tmp/cursor-headless")"
+[[ ! -e $test_tmp/config/cursor/auth.json ]] &&
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "file-based Cursor removal succeeds even when the keyring cannot be reached" "$(cat "$test_tmp/cursor-headless")"
+rm -f "$OMARCHY_TEST_CURSOR_KEYRING.broken"
+
+mkdir -p "$test_tmp/cursor-dir"
+: >"$OMARCHY_TEST_BAR_LOG"
+if CURSOR_AUTH_PATH="$test_tmp/cursor-dir" PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent cursor </dev/null >/dev/null 2>&1 ||
+  [[ ! -d $test_tmp/cursor-dir ]] ||
+  grep -qx 'omarchy.agents showAgent cursor false' "$OMARCHY_TEST_BAR_LOG"; then
+  fail "a failing auth file deletion stops removal without hiding Cursor"
+fi
+
+echo '{"providers":{"meta":{"access_token":"tok"}}}' >"$HOME/muse-auth.json"
+: >"$OMARCHY_TEST_BAR_LOG"
+MUSE_AUTH_FILE="muse-auth.json" MUSE_AUTH_PATH='~/$MUSE_AUTH_FILE' PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent muse </dev/null >"$test_tmp/muse-removed" 2>&1 ||
+  fail "removing Muse works without muse installed" "$(cat "$test_tmp/muse-removed")"
+[[ ! -e $HOME/muse-auth.json ]] &&
+  grep -Fxq 'Forgot Muse.' "$test_tmp/muse-removed" &&
+  grep -qx 'omarchy.agents showAgent muse false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Muse without muse deletes its auth file and hides it" "$(cat "$test_tmp/muse-removed" "$OMARCHY_TEST_BAR_LOG")"
+
+echo '{"providers":{"meta":{"access_token":"tok"}}}' >"$test_tmp/config/muse/auth.json"
+: >"$OMARCHY_TEST_BAR_LOG"
+XDG_CONFIG_HOME="$test_tmp/config" MUSE_AUTH_PATH="   " PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent muse </dev/null >"$test_tmp/muse-default" 2>&1 ||
+  fail "whitespace-only MUSE_AUTH_PATH falls back to default auth.json" "$(cat "$test_tmp/muse-default")"
+[[ ! -e $test_tmp/config/muse/auth.json ]] &&
+  grep -qx 'omarchy.agents showAgent muse false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Muse with blank MUSE_AUTH_PATH deletes default auth.json and hides it" "$(cat "$test_tmp/muse-default" "$OMARCHY_TEST_BAR_LOG")"
+
+: >"$OMARCHY_TEST_BAR_LOG"
+XDG_CONFIG_HOME="$test_tmp/config" MUSE_AUTH_PATH="" PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent muse </dev/null >"$test_tmp/muse-absent" 2>&1 ||
+  fail "removing Muse succeeds when auth.json is already absent" "$(cat "$test_tmp/muse-absent")"
+grep -qx 'omarchy.agents showAgent muse false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Muse with no auth.json still hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+
+: >"$OMARCHY_TEST_BAR_LOG"
+PATH="$no_cli_bin:$ROOT/bin" \
+  omarchy-agent-account-remove --yes --agent copilot </dev/null >"$test_tmp/copilot-removed" 2>&1 ||
+  fail "removing Copilot works without copilot installed" "$(cat "$test_tmp/copilot-removed")"
+grep -Fxq 'Hid Copilot.' "$test_tmp/copilot-removed" ||
+  fail "removing Copilot without its CLI reports that it was hidden" "$(cat "$test_tmp/copilot-removed")"
+grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Copilot without copilot hides it" "$(cat "$OMARCHY_TEST_BAR_LOG")"
+
+: >"$OMARCHY_TEST_BAR_LOG"
+: >"$OMARCHY_TEST_GUM_LOG"
+set +e
+OMARCHY_TEST_GUM_CONFIRM=1 PATH="$no_cli_bin:$ROOT/bin" \
+  run_in_tty "$test_tmp/copilot-tty-decline" omarchy-agent-account-remove --agent copilot
+decline_status=$?
+set -e
+(( decline_status == 130 )) &&
+  grep -Fxq 'confirm Hide Copilot from the Agents panel?' "$OMARCHY_TEST_GUM_LOG" &&
+  ! grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "declining interactive Copilot hide exits 130 and hides nothing" "status=$decline_status gum=$(cat "$OMARCHY_TEST_GUM_LOG") bar=$(cat "$OMARCHY_TEST_BAR_LOG")"
+
+: >"$OMARCHY_TEST_BAR_LOG"
+: >"$OMARCHY_TEST_GUM_LOG"
+OMARCHY_TEST_GUM_CONFIRM=0 PATH="$no_cli_bin:$ROOT/bin" \
+  run_in_tty "$test_tmp/copilot-tty-hide" omarchy-agent-account-remove --agent copilot ||
+  fail "confirming interactive Copilot hide succeeds" "$(cat "$test_tmp/copilot-tty-hide")"
+grep -Fxq 'confirm Hide Copilot from the Agents panel?' "$OMARCHY_TEST_GUM_LOG" &&
+  grep -Fxq 'Hid Copilot.' "$test_tmp/copilot-tty-hide" &&
+  grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "interactive Copilot hide prompts to hide, prints Hid Copilot., and hides it" "$(cat "$OMARCHY_TEST_GUM_LOG" "$test_tmp/copilot-tty-hide" "$OMARCHY_TEST_BAR_LOG")"
+
+: >"$OMARCHY_TEST_BAR_LOG"
+: >"$test_tmp/copilot-logouts"
+printf '#!/bin/bash\necho "copilot $*" >>"%s"\n' "$test_tmp/copilot-logouts" >"$no_cli_bin/copilot"
+chmod +x "$no_cli_bin/copilot"
+if PATH="$no_cli_bin:$ROOT/bin" omarchy-agent-account-remove --yes --agent copilot </dev/null >/dev/null 2>"$test_tmp/copilot-tty" ||
+  ! grep -q "in a terminal" "$test_tmp/copilot-tty" ||
+  grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG"; then
+  fail "removing Copilot with copilot installed still requires a terminal" "$(cat "$test_tmp/copilot-tty")"
+fi
+
+: >"$OMARCHY_TEST_BAR_LOG"
+: >"$OMARCHY_TEST_GUM_LOG"
+: >"$test_tmp/copilot-logouts"
+OMARCHY_TEST_GUM_CONFIRM=0 PATH="$no_cli_bin:$ROOT/bin" \
+  run_in_tty "$test_tmp/copilot-tty-logout" omarchy-agent-account-remove --agent copilot ||
+  fail "removing Copilot in a terminal with copilot installed succeeds" "$(cat "$test_tmp/copilot-tty-logout")"
+grep -Fxq "confirm Forget Copilot? You'd have to sign in again to add it back." "$OMARCHY_TEST_GUM_LOG" &&
+  grep -Fxq 'copilot -i /logout' "$test_tmp/copilot-logouts" &&
+  grep -Fxq 'Forgot Copilot.' "$test_tmp/copilot-tty-logout" &&
+  grep -qx 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "interactive Copilot logout prompts to forget, runs copilot -i /logout, prints Forgot Copilot., and hides it" "$(cat "$OMARCHY_TEST_GUM_LOG" "$test_tmp/copilot-logouts" "$test_tmp/copilot-tty-logout" "$OMARCHY_TEST_BAR_LOG")"
+pass "removing Cursor, Muse, or Copilot without its CLI still forgets and hides it"
 
 : >"$notifications"
 OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
