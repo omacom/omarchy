@@ -248,7 +248,10 @@ Item {
       accountsProcess.running = true
       launched = true
     }
-    if (wantPanelDetails && !bridgesProcess.running) bridgesProcess.running = true
+    if (wantPanelDetails && !bridgesProcess.running) {
+      bridgesProcess.running = true
+      launched = true
+    }
     // Arm on the launch that needs watching and leave it alone after that.
     // Restarting it every refresh pushes the deadline out ahead of a hung
     // process forever once the refresh interval is shorter than the timeout,
@@ -606,6 +609,7 @@ Item {
       if (statusProcess.running) statusProcess.running = false
       if (mullvadExitNodesProcess.running) mullvadExitNodesProcess.running = false
       if (accountsProcess.running) accountsProcess.running = false
+      if (bridgesProcess.running) bridgesProcess.running = false
     }
   }
 

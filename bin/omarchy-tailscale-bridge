@@ -34,6 +34,8 @@ slug() {
 unit() { echo "omarchy-tailscale-bridge@$1.service"; }
 socket() { echo "${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-tailscale-bridge-$1.sock"; }
 bridge_tailscale() { tailscale --socket="$(socket "$1")" "${@:2}"; }
+# Bounded, so a daemon stuck on a network change can't hang the panel's list.
+bridge_status() { timeout 5 tailscale --socket="$(socket "$1")" status --json --peers=false 2>/dev/null; }
 
 bridges() {
   local dir
@@ -58,7 +60,7 @@ free_port() {
 # Without a socket, tailscale spends five seconds retrying before it gives up.
 bridge_state() {
   local status
-  if [[ -S $(socket "$1") ]] && status=$(bridge_tailscale "$1" status --json 2>/dev/null); then
+  if [[ -S $(socket "$1") ]] && status=$(bridge_status "$1"); then
     jq -r '.BackendState // "Unknown"' <<<"$status"
   else
     echo "Stopped"
@@ -66,7 +68,7 @@ bridge_state() {
 }
 
 bridge_current_tailnet() {
-  bridge_tailscale "$1" status --json 2>/dev/null | jq -r '.CurrentTailnet.Name // empty'
+  bridge_status "$1" | jq -r '.CurrentTailnet.Name // empty'
 }
 
 write_ssh_config() {
@@ -110,11 +112,16 @@ add() {
 
   account=$(tailscale switch --list --json 2>/dev/null | jq -r --arg t "$tailnet" 'first(.[] | select(.tailnet == $t) | .account) // empty' || true)
 
-  if [[ ! -f $STATE_ROOT/$name/env ]]; then
-    mkdir -p "$STATE_ROOT/$name"
-    printf 'TAILNET=%s\nPORT=%s\n' "$tailnet" "$(free_port)" >"$STATE_ROOT/$name/env"
-  fi
-  write_ssh_config
+  # Locked so bridges added at the same time can't pick the same port.
+  mkdir -p "$STATE_ROOT"
+  (
+    flock 9
+    if [[ ! -f $STATE_ROOT/$name/env ]]; then
+      mkdir -p "$STATE_ROOT/$name"
+      printf 'TAILNET=%s\nPORT=%s\n' "$tailnet" "$(free_port)" >"$STATE_ROOT/$name/env"
+    fi
+    write_ssh_config
+  ) 9>"$STATE_ROOT/.lock"
   systemctl --user enable --now "$(unit "$name")"
 
   sock=$(socket "$name")
@@ -136,7 +143,7 @@ add() {
   refresh_shell
 
   for _ in {1..100}; do
-    url=$(bridge_tailscale "$name" status --json 2>/dev/null | jq -r '.AuthURL // empty')
+    url=$(bridge_status "$name" | jq -r '.AuthURL // empty' || true)
     [[ -n $url ]] && break
     kill -0 "$up" 2>/dev/null || break
     sleep 0.2
@@ -157,7 +164,7 @@ add() {
   # The browser signs in with whichever account it's on, which can be a
   # different tailnet. Don't leave the bridge there.
   local joined
-  joined=$(bridge_current_tailnet "$name")
+  joined=$(bridge_current_tailnet "$name" || true)
   if [[ $joined != "$tailnet" ]]; then
     bridge_tailscale "$name" logout >/dev/null 2>&1 || true
     echo "That signed in to $joined instead of $tailnet. Run this again and pick ${account:-$tailnet}." >&2
@@ -181,8 +188,11 @@ remove() {
 
   bridge_tailscale "$name" logout >/dev/null 2>&1 || true
   systemctl --user disable --now "$(unit "$name")" >/dev/null 2>&1 || true
-  rm -rf "${STATE_ROOT:?}/$name"
-  write_ssh_config
+  (
+    flock 9
+    rm -rf "${STATE_ROOT:?}/$name"
+    write_ssh_config
+  ) 9>"$STATE_ROOT/.lock"
   echo "Stopped bridging $1."
   refresh_shell
 }
