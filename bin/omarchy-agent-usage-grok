@@ -173,12 +173,43 @@ def cached_local_stats(home, max_age):
   return cached_scan(AGENT_ID, [home], max_age, lambda: (local_stats(home), True))
 
 
-# One login per issuer in auth.json; the first is the CLI's own.
-def login(home):
+# One login per issuer in auth.json, keyed by scope. The CLI serves its xAI
+# OIDC session for xAI itself and skips the reserved scopes (a plain API
+# key, the legacy web login), so the entry asked of xAI is the xAI OIDC one
+# -- the freshest when an older one is still in the store -- not whichever
+# scope the file lists first. A sign-in through another issuer (Cursor OIDC
+# on the unified CLI, an external provider's token) is a real sign-in, but
+# xAI's billing endpoint refuses its token, so those limits stay unavailable
+# rather than reading as an expired xAI sign-in.
+XAI_ISSUER = "https://auth.x.ai"
+RESERVED_SCOPES = {"xai::api_key", "https://accounts.x.ai/sign-in"}
+
+
+def _xai_entry(item):
+  scope, entry = item
+  return entry.get("oidc_issuer") == XAI_ISSUER or scope.startswith(XAI_ISSUER + "::")
+
+
+def login_entry(home):
   auth = read_json(Path(home) / "auth.json")
   if not isinstance(auth, dict):
-    return {}
-  return next((v for v in auth.values() if isinstance(v, dict)), {})
+    return "", {}
+  entries = [(scope, entry) for scope, entry in auth.items() if isinstance(entry, dict)]
+  candidates = [(scope, entry) for scope, entry in entries
+                if scope not in RESERVED_SCOPES and entry.get("auth_mode") not in ("web_login", "api_key")]
+  xai = [item for item in candidates if _xai_entry(item)]
+  if xai:
+    def freshest(item):
+      entry = item[1]
+      return parse_time(entry.get("expires_at")) or parse_time(entry.get("create_time")) or datetime.min.replace(tzinfo=timezone.utc)
+    return max(xai, key=freshest)
+  if candidates:
+    return candidates[0]
+  return entries[0] if entries else ("", {})
+
+
+def login(home):
+  return login_entry(home)[1]
 
 
 def plan(home):
@@ -246,7 +277,7 @@ def monthly_limit(data):
 
 def collect_limits(home, key, force):
   result = {"limits": [], "usageStatusText": "", "authHelpText": AUTH_HELP, "live": False, "fetchedAtMs": 0}
-  entry = login(home)
+  scope, entry = login_entry(home)
   token = str(entry.get("key") or "")
   if not token:
     result["usageStatusText"] = "Waiting for auth"
@@ -256,6 +287,12 @@ def collect_limits(home, key, force):
   # xAI's to say, so it stays unknown until a probe answers.
   cache = LimitsCache(AGENT_ID, key)
   fallback, result["fetchedAtMs"] = cache.kept()
+
+  if not _xai_entry((scope, entry)):
+    result["limits"] = fallback
+    result["usageStatusText"] = "Grok limits unavailable"
+    result["authHelpText"] = "Grok is signed in through another provider, so xAI limits can't be asked with this sign-in. Local Grok stats are still shown."
+    return result
 
   expires = parse_time(entry.get("expires_at"))
   if expires and expires.timestamp() <= time.time():

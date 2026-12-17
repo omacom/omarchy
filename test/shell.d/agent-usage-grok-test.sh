@@ -239,6 +239,46 @@ expect("every Grok account reports its own plan and credits", {
   "switch": {"threshold": 90},
 }, record)
 
+# ---------------------------------------------------------- other sign-ins
+
+# auth.json holds one login per issuer, keyed by scope, and the file order
+# carries no meaning: the xAI OIDC entry is the one xAI billing answers for,
+# even when another issuer's session is listed first.
+sandbox()
+write_json(grok_home() / "auth.json", {
+  "cursor::session": {"auth_mode": "oidc", "oidc_issuer": "https://cursor.com", "key": "token-cursor", "user_id": "u-cursor", "email": "cursor@example.com", "expires_at": iso_in(6 * 3600)},
+  "https://auth.x.ai::client": {"key": "token-main", "user_id": "u-main", "email": "u-main@example.com", "expires_at": iso_in(6 * 3600)},
+})
+write_json(grok_home() / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
+record = grok()
+expect("the xAI sign-in is asked, not whichever scope is listed first",
+       [record["limits"][0]["percent"], record["accountName"]], [0.42, "u-main@example.com"], record)
+
+# The legacy web login scope the CLI itself skips never shadows the OIDC one.
+sandbox()
+write_json(grok_home() / "auth.json", {
+  "https://accounts.x.ai/sign-in": {"auth_mode": "web_login", "key": "token-legacy", "expires_at": iso_in(-3600)},
+  "https://auth.x.ai::client": {"key": "token-main", "user_id": "u-main", "email": "u-main@example.com", "expires_at": iso_in(6 * 3600)},
+})
+write_json(grok_home() / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
+record = grok()
+expect("a legacy web-login entry does not shadow the xAI sign-in",
+       [record["limits"][0]["percent"], record["usageStatusText"]], [0.42, ""], record)
+
+# A sign-in through another issuer is a real sign-in xAI billing refuses: its
+# limits stay unavailable, never an expired xAI sign-in to redo.
+for scope, login in (
+  ("cursor::session", {"auth_mode": "oidc", "oidc_issuer": "https://cursor.com", "key": "token-cursor", "user_id": "u-cursor", "expires_at": iso_in(6 * 3600)}),
+  ("external::provider", {"auth_mode": "external", "key": "token-ext"}),
+):
+  sandbox()
+  write_json(grok_home() / "auth.json", {scope: login})
+  write_json(grok_home() / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
+  record = grok()
+  expect(f"a {scope} sign-in reads as limits unavailable, not sign-in expired",
+         [record["ready"], record["tierLabel"], record["usageStatusText"], record["limits"]],
+         [True, "SuperGrok", "Grok limits unavailable", []], record)
+
 # ------------------------------------------------------------ odd shapes
 
 # A ledger or settings cache of the wrong shape costs that field, never the

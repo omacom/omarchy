@@ -200,7 +200,28 @@ def identity(provider: str, home: Path) -> dict[str, str]:
 # settings it caches from xAI, as a JSON string inside that file.
 def grok_identity(home: Path) -> dict[str, str]:
   auth = read_json(home / "auth.json") or {}
-  login = next((v for v in auth.values() if isinstance(v, dict)), {}) if isinstance(auth, dict) else {}
+  login = {}
+  if isinstance(auth, dict):
+    entries = [(scope, entry) for scope, entry in auth.items() if isinstance(entry, dict)]
+    candidates = [(scope, entry) for scope, entry in entries
+                  if scope not in ("xai::api_key", "https://accounts.x.ai/sign-in")
+                  and entry.get("auth_mode") not in ("web_login", "api_key")]
+    xai = [entry for scope, entry in candidates
+           if entry.get("oidc_issuer") == "https://auth.x.ai" or scope.startswith("https://auth.x.ai::")]
+    if xai:
+      def freshest(entry):
+        for field in ("expires_at", "create_time"):
+          try:
+            parsed = dt.datetime.fromisoformat(str(entry.get(field) or "").replace("Z", "+00:00"))
+          except ValueError:
+            continue
+          return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.timezone.utc)
+        return dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+      login = max(xai, key=freshest)
+    elif candidates:
+      login = candidates[0][1]
+    elif entries:
+      login = entries[0][1]
   try:
     settings = json.loads((read_json(home / "settings_cache.json") or {}).get("payload") or "{}").get("settings") or {}
   except Exception:
