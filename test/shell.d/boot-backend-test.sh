@@ -60,38 +60,25 @@ cat >"$tmp/bin/sudo" <<'STUB'
 printf '%s\n' "$*" >>"$SUDO_LOG"
 # Passwordless sudo still rejects -v with verifypw=all.
 [[ $1 != "-v" && ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
-case "$1" in
-  limine-update|limine-snapper-sync) exit 0 ;;
-esac
-args=()
-for arg in "$@"; do
-  args+=("${arg/#\/boot/$TEST_BOOT}")
-done
-PATH=/usr/bin "${args[@]}"
+if [[ $1 == "test" ]]; then
+  [[ $3 == "/boot/limine.conf" && ${LIMINE_CONF:-present} == "present" ]]
+fi
 STUB
 chmod +x "$tmp/bin/sudo"
 
 refresh_limine() {
   : >"$tmp/sudo.log"
   PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" \
-    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" TEST_BOOT="$tmp/boot" \
+    OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" \
     "$ROOT/bin/omarchy-refresh-limine" >"$tmp/refresh.out" 2>&1
 }
 
 refresh_limine "$tmp/inactive"
 [[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(<"$tmp/sudo.log")"
-for tool in mktemp rm stat; do
-  ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
-done
-mkdir -p "$tmp/boot"
-printf 'interface_rotation: 90\ntimeout: 99\n' >"$tmp/boot/limine.conf"
 refresh_limine "$tmp/limine.enabled"
-grep -Fxq 'limine-update' "$tmp/sudo.log" && grep -Fxq 'limine-snapper-sync' "$tmp/sudo.log" ||
-  fail "Limine refresh updates the active loader"
-[[ $(head -n 1 "$tmp/boot/limine.conf") == "interface_rotation: 90" ]] ||
-  fail "Limine refresh keeps the existing menu rotation"
-grep -Fxq 'timeout: 99' "$tmp/boot/limine.conf.bak" && ! grep -Fxq 'timeout: 99' "$tmp/boot/limine.conf" ||
-  fail "Limine refresh replaces other settings and backs up the old configuration"
+grep -Fxq 'mv /boot/limine.conf /boot/limine.conf.bak' "$tmp/sudo.log" || fail "Limine refresh backs up the existing config"
+grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" || fail "Limine refresh copies the default config"
+grep -Fxq 'limine-update' "$tmp/sudo.log" && grep -Fxq 'limine-snapper-sync' "$tmp/sudo.log" || fail "Limine refresh updates the active loader"
 pass "Limine refresh only updates the active loader"
 
 if FAIL_SUDO=all refresh_limine "$tmp/limine.enabled"; then
@@ -101,36 +88,18 @@ fi
   fail "Limine refresh stops at the first failed authorization" "$(<"$tmp/sudo.log")"
 pass "Limine refresh stops immediately when sudo is denied"
 
-rm "$tmp/boot/limine.conf" "$tmp/boot/limine.conf.bak"
-refresh_limine "$tmp/limine.enabled"
-cmp -s "$ROOT/default/limine/limine.conf" "$tmp/boot/limine.conf" && [[ ! -e $tmp/boot/limine.conf.bak ]] ||
+LIMINE_CONF=missing refresh_limine "$tmp/limine.enabled"
+! grep -q '^mv ' "$tmp/sudo.log" && grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" ||
   fail "Limine refresh restores a missing config without trying to back it up" "$(<"$tmp/sudo.log")"
 pass "Limine refresh restores a missing config"
 
-printf 'interface_rotation: 90\ntimeout: 99\n' >"$tmp/boot/limine.conf"
-before=$(<"$tmp/boot/limine.conf")
 if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
   fail "Limine refresh returns a failure when the config copy fails"
 fi
-[[ $(<"$tmp/boot/limine.conf") == "$before" ]] &&
+grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" &&
   ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
   fail "Limine refresh stops after a failed copy" "$(<"$tmp/sudo.log")"
 pass "Limine refresh stops after a failed copy"
-
-if FAIL_SUDO=limine-update refresh_limine "$tmp/limine.enabled"; then
-  fail "Limine refresh returns a failure when entries cannot be rebuilt"
-fi
-[[ $(<"$tmp/boot/limine.conf") == "$before" ]] ||
-  fail "Limine refresh restores the old menu if rebuilding entries fails"
-pass "Limine refresh restores the old menu after a failed rebuild"
-
-rm "$tmp/boot/limine.conf"
-if FAIL_SUDO=limine-update refresh_limine "$tmp/limine.enabled"; then
-  fail "Limine refresh returns a failure when restoring a missing menu fails"
-fi
-[[ ! -e $tmp/boot/limine.conf ]] ||
-  fail "Limine refresh leaves a missing menu absent after a failed rebuild"
-pass "Limine refresh removes the new menu after a failed rebuild when there was no old one"
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
 pass "an Apple Silicon Mac boots Limine only once it activated it"
