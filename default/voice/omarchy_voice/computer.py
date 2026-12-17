@@ -49,7 +49,6 @@ class Session:
     self.cancelled = cancelled or (lambda: False)
     self.windows = set()
     self.controls = {}
-    self.window_snapshot = None
     self.listings = tempfile.TemporaryDirectory(prefix="omarchy-voice-controls-", dir=os.environ.get("XDG_RUNTIME_DIR"))
 
   def _run(self, *args):
@@ -79,18 +78,11 @@ class Session:
     except OSError:
       return False, "The computer tool is unavailable."
 
-  def read_windows(self):
-    flags = [] if self.foreground else ["--own"]
-    return self._run("windows", "--json", *flags)
-
   def execute(self, args: dict) -> tuple[str, bool]:
     action = args.get("action")
     if action == "windows":
-      snapshot, self.window_snapshot = self.window_snapshot, None
-      if snapshot and time.monotonic() - snapshot[0] <= 2:
-        ok, result = True, snapshot[1]
-      else:
-        ok, result = self.read_windows()
+      flags = [] if self.foreground else ["--own"]
+      ok, result = self._run("windows", "--json", *flags)
       if not ok:
         return result, False
       windows = json.loads(result)["windows"]

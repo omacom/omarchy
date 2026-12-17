@@ -1677,6 +1677,12 @@ Type=Application
 Name=Encoded
 Exec=omarchy-launch-webapp "https://example.com/s?q=a%%20b%%2520"
 DESKTOP
+cat >"$TMP_ROOT/data/applications/CustomWeb.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Web app with custom flags
+Exec=omarchy-launch-webapp https://example.com --incognito
+DESKTOP
 cat >"$TMP_ROOT/data/applications/Editor.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -1687,9 +1693,15 @@ DESKTOP
 XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
 from unittest.mock import patch
 from omarchy_computer import workspace
+from omarchy_computer.errors import ComputerError
 
 with patch("omarchy_computer.browserd.binary", return_value="chromium"):
   assert workspace.desktop_command("Encoded.desktop", True) == ["chromium", "--app=https://example.com/s?q=a%20b%2520"]
+  try:
+    workspace.desktop_command("CustomWeb.desktop", True)
+    raise AssertionError("an unsupported desktop command must not silently drop its flags")
+  except ComputerError as error:
+    assert "Ask to use the person's screen" in str(error), error
 assert workspace.desktop_command("Editor.desktop", True) == ["omarchy-launch-tui", "--app-id=Editor", "nvim"]
 PY
 pass "private desktop launches preserve web-app URL escapes and wrap terminal applications"

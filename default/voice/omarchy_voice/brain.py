@@ -1290,8 +1290,6 @@ class LocalModelBrain:
       return
     desktop = computer.Session(intent, lambda name: _match_desktop_app(name, _list_desktop_apps()),
                                cancel_check) if allow_computer else None
-    if desktop is not None and prepared is not None:
-      desktop.window_snapshot = prepared.window_snapshot(desktop.foreground)
     steps = 14 if desktop is not None else self.MAX_TOOL_ROUNDS
     progress = False
     desktop_action = None
