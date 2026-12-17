@@ -1175,6 +1175,19 @@ pass "signing in does not install desktop apps"
   fi
   kill "$session"; wait "$session" 2>/dev/null || true
 
+  # Another HOME can have its own login or link back to the primary's.
+  other="$test_tmp/other-home"
+  mkdir -p "$other/.codex"
+  ln -s "$HOME/.codex/auth.json" "$other/.codex/auth.json"
+  HOME="$other" codex --hold >/dev/null 2>&1 &
+  session=$!
+  trap 'kill "$session" 2>/dev/null || true; wait "$session" 2>/dev/null || true' EXIT
+  if omarchy-agent-account-remove codex main </dev/null >/dev/null 2>&1; then
+    fail "a session sharing the primary login through a symlink blocks replacing it"
+  fi
+  unlink "$other/.codex/auth.json"
+  echo '{}' >"$other/.codex/auth.json"
+
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.
   STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
