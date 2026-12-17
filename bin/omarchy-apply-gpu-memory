@@ -57,10 +57,11 @@ cmdline() {
   OMARCHY_BOOT_LIMINE_DROPINS=$(dirname "$drop_in") omarchy-boot-cmdline "$1" "$(basename "$drop_in" .conf)" "${@:2}"
 }
 
-rebuild=false
-if [[ ${1:-} == "--rebuild" ]]; then
-  rebuild=true
-  [[ $(omarchy-boot-backend) != "none" ]] || exit 0
+mode=${1:-}
+backends=("")
+if [[ $mode == "--rebuild" ]]; then
+  mapfile -t backends < <(omarchy-boot-backend --managed)
+  [[ ${backends[0]:-none} != "none" ]] || exit 0
   mkdir -p "$(dirname "$pending")"
   exec 9>"$pending.lock"
   flock 9
@@ -77,14 +78,18 @@ if unified_gpu; then
   fi
 fi
 
-if [[ $rebuild == "false" && -z $wanted ]]; then
+if [[ $mode != "--rebuild" && -z $wanted ]]; then
   exit 0
 fi
 
-installed=$(cmdline get)
-if [[ $installed != "$wanted" || ($rebuild == "true" && -e $pending) ]]; then
+for backend in "${backends[@]}"; do
+  installed=$(cmdline get "$backend")
+  [[ $installed == "$wanted" ]] || break
+done
+
+if [[ $installed != "$wanted" ]]; then
   # Keep the rebuild pending across an interruption after the setting is written.
-  if [[ $rebuild == "true" ]]; then
+  if [[ $mode == "--rebuild" ]]; then
     touch "$pending"
   fi
   if [[ -n $wanted ]]; then
@@ -94,15 +99,14 @@ if [[ $installed != "$wanted" || ($rebuild == "true" && -e $pending) ]]; then
   fi
 fi
 
-if [[ $rebuild == "true" && -e $pending ]]; then
+if [[ $mode == "--rebuild" ]]; then
+  [[ -e $pending ]] || exit 0
   omarchy-boot-rebuild >&2
   touch "$reboot_required"
   rm -f "$pending"
   echo "Updated GPU memory cap. Restart to apply it."
-elif [[ $rebuild == "false" ]]; then
-  if [[ $installed == "$wanted" ]]; then
-    echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
-  else
-    echo "Letting the GPU map $(( pages * page_kib / 1024 / 1024 )) GiB from the next boot"
-  fi
+elif [[ $installed == "$wanted" ]]; then
+  echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
+else
+  echo "Letting the GPU map $(( pages * page_kib / 1024 / 1024 )) GiB from the next boot"
 fi

@@ -21,9 +21,7 @@ if (( $# > 2 )); then
 fi
 
 action=${1:-}
-if [[ $action == "firmware" ]]; then
-  action=bios
-fi
+[[ $action == "bios" ]] && action=firmware
 
 bios_reboot_supported() {
   [[ $(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanRebootToFirmwareSetup 2>/dev/null) == 's "yes"' ]]
@@ -39,7 +37,7 @@ case $action in
     ;;
   logout) command=(omarchy-system-session stop) ;;
   reboot) command=(systemctl reboot --no-wall) ;;
-  bios) command=(systemctl reboot --firmware-setup --no-wall) ;;
+  firmware) command=(systemctl reboot --firmware-setup --no-wall) ;;
   shutdown) command=(systemctl poweroff --no-wall) ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
@@ -52,7 +50,7 @@ exit_message() {
   case $action in
     logout) omarchy-i18n system.loggingOut ;;
     reboot) omarchy-i18n system.rebooting ;;
-    bios) omarchy-i18n system.rebootingToFirmware ;;
+    firmware) omarchy-i18n system.rebootingToFirmware ;;
     shutdown) omarchy-i18n system.shuttingDown ;;
   esac
 }
@@ -68,7 +66,7 @@ notify_failure() {
       title=$(omarchy-i18n system.rebootFailed)
       body=$(omarchy-i18n system.rebootRetry)
       ;;
-    bios)
+    firmware)
       title=$(omarchy-i18n system.firmwareFailed)
       body=$(omarchy-i18n system.firmwareRetry)
       ;;
@@ -82,7 +80,7 @@ notify_failure() {
 
 exit_session() {
   # systemctl only finds out the firmware can't do it after the apps are gone.
-  if [[ $action == "bios" ]] && ! bios_reboot_supported; then
+  if [[ $action == "firmware" ]] && ! bios_reboot_supported; then
     return 1
   fi
 
@@ -104,7 +102,7 @@ exit_session() {
   # Only show the OSD when no shutdown cover is up (otherwise it stacks over the
   # logo), and only once the exit has taken 2 seconds so a quick one doesn't flash it.
   if (( !cover_shown )); then
-    { sleep 2; omarchy-osd -i "${action/bios/reboot}" -m "$(exit_message)" -d 0; } &
+    { sleep 2; omarchy-osd -i "${action/firmware/reboot}" -m "$(exit_message)" -d 0; } &
     osd_pid=$!
   fi
 
@@ -134,7 +132,7 @@ exit_session() {
   fi
 }
 
-if [[ $action == "bios" && ${2:-} == "--supported" ]]; then
+if [[ $action == "firmware" && ${2:-} == "--supported" ]]; then
   bios_reboot_supported
 elif [[ ${2:-} == "--inhibited" ]]; then
   exit_session

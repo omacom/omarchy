@@ -3,10 +3,23 @@
 # omarchy:summary=Warn when the BIOS reserves a large graphics buffer on an AMD APU
 # omarchy:hidden=true
 
-beelink() {
+instructions() {
   local dmi_path=${OMARCHY_DMI_PATH:-/sys/class/dmi/id}
-  grep -Eiq '^(AZW|Beelink)([[:space:]]|$)|^GTR Pro$' "$dmi_path"/{sys_vendor,board_vendor,product_name} 2>/dev/null
+  if grep -Eiq '^(AZW|Beelink)([[:space:]]|$)|^GTR Pro$' "$dmi_path"/{sys_vendor,board_vendor,product_name} 2>/dev/null; then
+    omarchy-i18n gpu.memoryBeelink
+  else
+    omarchy-i18n gpu.memoryAuto
+  fi
 }
+
+if [[ ${1:-} == "--login" ]]; then
+  # The boot rebuild may finish after the desktop starts.
+  systemd-run --user --quiet --collect --unit=omarchy-gpu-memory-notify --remain-after-exit \
+    --path-property=PathExists=/run/omarchy-gpu-memory-reboot-required --path-property=PartOf=graphical-session.target \
+    --path-property=CollectMode=inactive-or-failed \
+    --property=PartOf=graphical-session.target --property=StartLimitIntervalSec=5min --property=StartLimitBurst=3 \
+    --setenv=OMARCHY_PATH --setenv=PATH "$0" --retuned
+fi
 
 if [[ ${1:-} == "--retuned" ]]; then
   omarchy-notification-wait 60 || exit 1
@@ -14,12 +27,7 @@ if [[ ${1:-} == "--retuned" ]]; then
 fi
 
 if [[ ${1:-} == "--confirm" ]]; then
-  if beelink; then
-    prompt=$(omarchy-i18n gpu.memoryConfirmBeelink)
-  else
-    prompt=$(omarchy-i18n gpu.memoryConfirm)
-  fi
-  prompt=$(fold -sw 70 <<<"$prompt")
+  prompt=$(omarchy-i18n gpu.memoryConfirm "$(instructions)" | fold -sw 70)
   if gum confirm --default=false --affirmative "$(omarchy-i18n gpu.memoryRestart)" --negative "$(omarchy-i18n common.no)" "$prompt"; then
     exec omarchy system bios
   fi
@@ -45,14 +53,7 @@ for vram_file in "$drm_path"/card*/device/mem_info_vram_total; do
 
   omarchy-notification-wait 60 || exit 1
   vram_gb=$(( (vram + gib / 2) / gib ))
-  total_gb=$(( (total + gib / 2) / gib ))
-  ram_gb=$(( (ram + gib / 2) / gib ))
-  title=$(omarchy-i18n gpu.memoryTitle "$vram_gb")
-  if beelink; then
-    body=$(omarchy-i18n gpu.memoryBodyBeelink "$vram_gb" "$total_gb" "$ram_gb")
-  else
-    body=$(omarchy-i18n gpu.memoryBody "$vram_gb" "$total_gb" "$ram_gb")
-  fi
+  body=$(omarchy-i18n gpu.memoryBody "$vram_gb" "$(( (total + gib / 2) / gib ))" "$(( (ram + gib / 2) / gib ))" "$(instructions)")
 
   actions=()
   if omarchy-system bios --supported; then
@@ -61,7 +62,7 @@ for vram_file in "$drm_path"/card*/device/mem_info_vram_total; do
     body+=" $(omarchy-i18n gpu.memoryBiosKey)"
   fi
 
-  exec omarchy-notification-send --sticky --transient -u normal --body-text "$body" "$title" \
+  exec omarchy-notification-send --sticky --transient --body-text "$body" "$(omarchy-i18n gpu.memoryTitle "$vram_gb")" \
     "${actions[@]}" \
     --action "$(omarchy-i18n gpu.memoryNotNow)" true \
     --action "$(omarchy-i18n gpu.memoryDismiss)" omarchy-state set "$dismissal"

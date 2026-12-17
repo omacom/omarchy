@@ -9,7 +9,13 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
-printf '#!/bin/bash\necho limine\n' >"$tmp/bin/omarchy-boot-backend"
+cat >"$tmp/bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo limine
+if [[ ${1:-} == "--managed" && ${DUAL_BACKEND:-0} == 1 ]]; then
+  echo systemd-boot
+fi
+SH
 chmod +x "$tmp/bin/omarchy-boot-backend"
 
 add_gpu() {
@@ -122,6 +128,12 @@ check_cap strix-halo 16 "" --rebuild || fail "a smaller RAM size restores the ke
 [[ ! -e $OMARCHY_GPU_REBUILD_MARKER && -e $OMARCHY_GPU_REBOOT_MARKER ]] || fail "the successful retry clears the pending rebuild"
 pass "a failed rebuild is retried even after the boot setting has changed"
 
+apu trial-boot 0000:c3:00.0
+check_cap trial-boot 64 "$(cap_for 64)" || fail "Limine already has the correct cap"
+DUAL_BACKEND=1 check_cap trial-boot 64 "$(cap_for 64)" --rebuild || fail "boot repairs a missing cap while both loaders are managed"
+[[ $(<"$tmp/trial-boot/cmdline/amd-gpu-memory.conf") == "$(cap_for 64)" ]] || fail "systemd-boot gets the cap too"
+pass "a correct Limine setting does not hide a missing systemd-boot setting"
+
 check_cap strix-halo 64 "$(cap_for 64)" || fail "the APU has a raised cap before a discrete GPU is added"
 discrete strix-halo 0000:03:00.0
 check_cap strix-halo 64 "" --rebuild || fail "adding a discrete AMD GPU restores the kernel default"
@@ -148,12 +160,13 @@ notice() {
 
 shown=$(notice strix-halo 0000:c3:00.0 32 98304)
 grep -Fxq "$(omarchy-i18n gpu.memoryTitle 96)" <<<"$shown" || fail "a 96 GiB APU carve-out shows a notice"
-grep -Fxq "$(omarchy-i18n gpu.memoryBody 96 128 32)" <<<"$shown" || fail "the notice explains how much RAM the BIOS reserved"
+generic=$(omarchy-i18n gpu.memoryAuto)
+grep -Fxq "$(omarchy-i18n gpu.memoryBody 96 128 32 "$generic")" <<<"$shown" || fail "the notice explains how much RAM the BIOS reserved"
 grep -Fxq "$(omarchy-i18n gpu.memoryRestart)" <<<"$shown" || fail "supported firmware offers a restart"
 pass "a 96 GiB APU carve-out shows the memory breakdown and offers to restart"
 
 shown=$(FIRMWARE_SUPPORT=na notice strix-halo 0000:c3:00.0 32 98304)
-grep -Fxq "$(omarchy-i18n gpu.memoryBody 96 128 32) $(omarchy-i18n gpu.memoryBiosKey)" <<<"$shown" || fail "unsupported firmware shows the boot-key instructions"
+grep -Fxq "$(omarchy-i18n gpu.memoryBody 96 128 32 "$generic") $(omarchy-i18n gpu.memoryBiosKey)" <<<"$shown" || fail "unsupported firmware shows the boot-key instructions"
 ! grep -Fxq "$(omarchy-i18n gpu.memoryRestart)" <<<"$shown" || fail "unsupported firmware has no restart button"
 pass "the notice gives manual instructions when firmware cannot be restarted into setup"
 
@@ -161,7 +174,8 @@ printf 'AZW\n' >"$OMARCHY_DMI_PATH/sys_vendor"
 printf 'AZW\n' >"$OMARCHY_DMI_PATH/board_vendor"
 printf 'GTR Pro\n' >"$OMARCHY_DMI_PATH/product_name"
 shown=$(notice strix-halo 0000:c3:00.0 32 98304)
-grep -Fxq "$(omarchy-i18n gpu.memoryBodyBeelink 96 128 32)" <<<"$shown" || fail "a Beelink notice names the BIOS setting and its location"
+beelink=$(omarchy-i18n gpu.memoryBeelink)
+grep -Fxq "$(omarchy-i18n gpu.memoryBody 96 128 32 "$beelink")" <<<"$shown" || fail "a Beelink notice names the BIOS setting and its location"
 pass "Beelink firmware gets its specific BIOS instructions"
 
 [[ -z $(notice strix-halo 0000:c3:00.0 32 512) ]] || fail "a 512 MiB APU carve-out shows no notice"
@@ -186,10 +200,10 @@ export PROMPT_LOG="$tmp/prompt"
 if CONFIRM_STATUS=1 omarchy-notification-gpu-memory --confirm >"$tmp/reboot"; then
   fail "cancelling the BIOS prompt exits without a reboot"
 fi
-[[ $(<"$PROMPT_LOG") == "$(omarchy-i18n gpu.memoryConfirmBeelink | fold -sw 70)" ]] || fail "the Beelink confirmation names the BIOS path"
+[[ $(<"$PROMPT_LOG") == "$(omarchy-i18n gpu.memoryConfirm "$beelink" | fold -sw 70)" ]] || fail "the Beelink confirmation names the BIOS path"
 [[ ! -s $tmp/reboot ]] || fail "cancelling the BIOS prompt calls no reboot command"
 mkdir "$tmp/generic-dmi"
 export OMARCHY_DMI_PATH="$tmp/generic-dmi"
 [[ $(CONFIRM_STATUS=0 omarchy-notification-gpu-memory --confirm) == "system bios" ]] || fail "confirming the prompt runs the BIOS command"
-[[ $(<"$PROMPT_LOG") == "$(omarchy-i18n gpu.memoryConfirm | fold -sw 70)" ]] || fail "other firmware gets generic BIOS instructions"
+[[ $(<"$PROMPT_LOG") == "$(omarchy-i18n gpu.memoryConfirm "$generic" | fold -sw 70)" ]] || fail "other firmware gets generic BIOS instructions"
 pass "the restart action requires confirmation before running the BIOS command"

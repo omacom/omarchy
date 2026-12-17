@@ -7,9 +7,4 @@
 [[ $# == 1 ]] || exit 2
 
 # amdgpu exposes vddnb from its APU flag. MI300A hides it.
-for label in "$1"/hwmon/hwmon*/in1_label; do
-  if [[ -r $label && $(< "$label") == "vddnb" ]]; then
-    exit 0
-  fi
-done
-exit 1
+grep -qsx -- vddnb "$1"/hwmon/hwmon*/in1_label

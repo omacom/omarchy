@@ -1,6 +1,0 @@
-[Unit]
-Description=Watch for an updated GPU memory cap
-PartOf=graphical-session.target
-
-[Path]
-PathExists=/run/omarchy-gpu-memory-reboot-required

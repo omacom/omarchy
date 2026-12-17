@@ -268,7 +268,7 @@ chmod +x "$mock_bin/busctl"
 for action in bios firmware; do
   : >"$call_log"
   "$ROOT/bin/omarchy" system "$action" || fail "$action schedules a BIOS reboot"
-  grep -q 'omarchy-system bios --execute$' "$call_log" || fail "$action uses the BIOS reboot worker"
+  grep -q 'omarchy-system firmware --execute$' "$call_log" || fail "$action uses the BIOS reboot worker"
 done
 pass "bios and firmware route to the same BIOS reboot worker"
 
