@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Đang chọn",
+  "agentAction.clicking": "Đang nhấp",
+  "agentAction.dragging": "Đang kéo",
+  "agentAction.filling": "Đang điền",
+  "agentAction.focusing": "Đang tập trung",
+  "agentAction.moving": "Đang di chuyển con trỏ",
+  "agentAction.pressing": "Đang nhấn",
+  "agentAction.scrolling": "Đang cuộn",
   "agents.addKinds": "Gói đăng ký, trả theo mức dùng, hoặc cục bộ",
   "agents.addTitle": "Thêm agent",
   "agents.app": "Ứng dụng",

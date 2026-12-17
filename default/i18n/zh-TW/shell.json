@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "選擇中",
+  "agentAction.clicking": "點擊中",
+  "agentAction.dragging": "拖曳中",
+  "agentAction.filling": "填寫中",
+  "agentAction.focusing": "聚焦中",
+  "agentAction.moving": "移動指標中",
+  "agentAction.pressing": "按下中",
+  "agentAction.scrolling": "捲動中",
   "agents.addKinds": "訂閱、按用量計費或本機",
   "agents.addTitle": "新增代理",
   "agents.app": "應用程式",

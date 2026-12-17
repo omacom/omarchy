@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Izvēlas",
+  "agentAction.clicking": "Klikšķina",
+  "agentAction.dragging": "Velk",
+  "agentAction.filling": "Aizpilda",
+  "agentAction.focusing": "Fokusē",
+  "agentAction.moving": "Pārvieto rādītāju",
+  "agentAction.pressing": "Spiež",
+  "agentAction.scrolling": "Ritina",
   "agents.addKinds": "Abonements, maksa pēc patēriņa vai lokāls",
   "agents.addTitle": "Pievienot aģentu",
   "agents.app": "Lietotne",

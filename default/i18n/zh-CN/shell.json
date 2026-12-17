@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "正在选择",
+  "agentAction.clicking": "正在点击",
+  "agentAction.dragging": "正在拖动",
+  "agentAction.filling": "正在填写",
+  "agentAction.focusing": "正在聚焦",
+  "agentAction.moving": "正在移动指针",
+  "agentAction.pressing": "正在按下",
+  "agentAction.scrolling": "正在滚动",
   "agents.addKinds": "订阅、按量付费或本地",
   "agents.addTitle": "添加智能体",
   "agents.app": "应用",

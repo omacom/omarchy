@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Väljer",
+  "agentAction.clicking": "Klickar",
+  "agentAction.dragging": "Drar",
+  "agentAction.filling": "Fyller i",
+  "agentAction.focusing": "Fokuserar",
+  "agentAction.moving": "Flyttar pekaren",
+  "agentAction.pressing": "Trycker",
+  "agentAction.scrolling": "Rullar",
   "agents.addKinds": "Prenumeration, per användning eller lokalt",
   "agents.addTitle": "Lägg till agent",
   "agents.app": "App",

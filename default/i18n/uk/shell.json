@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Обираю",
+  "agentAction.clicking": "Клацаю",
+  "agentAction.dragging": "Перетягую",
+  "agentAction.filling": "Заповнюю",
+  "agentAction.focusing": "Фокусую",
+  "agentAction.moving": "Рухаю вказівник",
+  "agentAction.pressing": "Натискаю",
+  "agentAction.scrolling": "Прокручую",
   "agents.addKinds": "Підписка, оплата за використання або локально",
   "agents.addTitle": "Додати агента",
   "agents.app": "Застосунок",

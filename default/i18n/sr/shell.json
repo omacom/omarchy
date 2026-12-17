@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Бирање",
+  "agentAction.clicking": "Кликтање",
+  "agentAction.dragging": "Превлачење",
+  "agentAction.filling": "Попуњавање",
+  "agentAction.focusing": "Фокусирање",
+  "agentAction.moving": "Померање показивача",
+  "agentAction.pressing": "Притискање",
+  "agentAction.scrolling": "Скроловање",
   "agents.addKinds": "Претплата, по употреби или локално",
   "agents.addTitle": "Додај агента",
   "agents.app": "Апликација",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Kiezen",
+  "agentAction.clicking": "Klikken",
+  "agentAction.dragging": "Slepen",
+  "agentAction.filling": "Invullen",
+  "agentAction.focusing": "Focussen",
+  "agentAction.moving": "Aanwijzer verplaatsen",
+  "agentAction.pressing": "Indrukken",
+  "agentAction.scrolling": "Scrollen",
   "agents.addKinds": "Abonnement, per gebruik of lokaal",
   "agents.addTitle": "Agent toevoegen",
   "agents.app": "App",

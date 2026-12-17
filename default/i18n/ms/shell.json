@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Memilih",
+  "agentAction.clicking": "Mengklik",
+  "agentAction.dragging": "Menyeret",
+  "agentAction.filling": "Mengisi",
+  "agentAction.focusing": "Memfokuskan",
+  "agentAction.moving": "Menggerakkan penunjuk",
+  "agentAction.pressing": "Menekan",
+  "agentAction.scrolling": "Menatal",
   "agents.addKinds": "Langganan, bayar ikut guna, atau tempatan",
   "agents.addTitle": "Tambah ejen",
   "agents.app": "Apl",

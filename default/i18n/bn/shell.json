@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "বেছে নিচ্ছে",
+  "agentAction.clicking": "ক্লিক করছে",
+  "agentAction.dragging": "টেনে নিচ্ছে",
+  "agentAction.filling": "পূরণ করছে",
+  "agentAction.focusing": "ফোকাস করছে",
+  "agentAction.moving": "পয়েন্টার সরাচ্ছে",
+  "agentAction.pressing": "চাপছে",
+  "agentAction.scrolling": "স্ক্রল করছে",
   "agents.addKinds": "সাবস্ক্রিপশন, ব্যবহার অনুযায়ী, বা লোকাল",
   "agents.addTitle": "এজেন্ট যোগ করুন",
   "agents.app": "অ্যাপ",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "منتخب کر رہا ہے",
+  "agentAction.clicking": "کلک کر رہا ہے",
+  "agentAction.dragging": "گھسیٹ رہا ہے",
+  "agentAction.filling": "بھر رہا ہے",
+  "agentAction.focusing": "فوکس کر رہا ہے",
+  "agentAction.moving": "پوائنٹر ہلا رہا ہے",
+  "agentAction.pressing": "دبا رہا ہے",
+  "agentAction.scrolling": "اسکرول کر رہا ہے",
   "agents.addKinds": "سبسکرپشن، فی استعمال، یا لوکل",
   "agents.addTitle": "ایجنٹ شامل کریں",
   "agents.app": "ایپ",

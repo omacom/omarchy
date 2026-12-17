@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Tanlanmoqda",
+  "agentAction.clicking": "Bosilmoqda",
+  "agentAction.dragging": "Sudralmoqda",
+  "agentAction.filling": "To‘ldirilmoqda",
+  "agentAction.focusing": "Fokuslanmoqda",
+  "agentAction.moving": "Kursor harakatlanmoqda",
+  "agentAction.pressing": "Bosib turilmoqda",
+  "agentAction.scrolling": "Aylantirilmoqda",
   "agents.addKinds": "Obuna, har foydalanish uchun toʻlov yoki mahalliy",
   "agents.addTitle": "Agent qoʻshish",
   "agents.app": "Ilova",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Ag roghnú",
+  "agentAction.clicking": "Ag cliceáil",
+  "agentAction.dragging": "Ag tarraingt",
+  "agentAction.filling": "Ag líonadh",
+  "agentAction.focusing": "Ag díriú",
+  "agentAction.moving": "Ag bogadh an pointeora",
+  "agentAction.pressing": "Ag brú",
+  "agentAction.scrolling": "Ag scrollú",
   "agents.addKinds": "Síntiús, íocaíocht de réir úsáide, nó áitiúil",
   "agents.addTitle": "Cuir gníomhaire leis",
   "agents.app": "Aip",

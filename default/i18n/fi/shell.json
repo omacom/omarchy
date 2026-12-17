@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Valitsee",
+  "agentAction.clicking": "Klikkaa",
+  "agentAction.dragging": "Raahaa",
+  "agentAction.filling": "Täyttää",
+  "agentAction.focusing": "Kohdistaa",
+  "agentAction.moving": "Siirtää osoitinta",
+  "agentAction.pressing": "Painaa",
+  "agentAction.scrolling": "Vierittää",
   "agents.addKinds": "Tilaus, käytön mukaan tai paikallinen",
   "agents.addTitle": "Lisää agentti",
   "agents.app": "Sovellus",

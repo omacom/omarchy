@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Выбор",
+  "agentAction.clicking": "Щелчок",
+  "agentAction.dragging": "Перетаскивание",
+  "agentAction.filling": "Заполнение",
+  "agentAction.focusing": "Фокусировка",
+  "agentAction.moving": "Перемещение указателя",
+  "agentAction.pressing": "Нажатие",
+  "agentAction.scrolling": "Прокрутка",
   "agents.addKinds": "По подписке, по использованию или локально",
   "agents.addTitle": "Добавить агента",
   "agents.app": "Приложение",
