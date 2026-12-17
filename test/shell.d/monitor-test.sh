@@ -122,6 +122,23 @@ assertDeepEqual(
 )
 assert(monitor.sameLayout(monitor.normalizeLayout(desk), desk), 'monitor sees an unmoved layout as the same')
 
+// The guides mark one shared coordinate, not each display's own midpoint.
+const external = monitor.logicalRect({ name: 'DP-1', width: 2560, height: 1440, scale: 1.25 })
+const panel = monitor.logicalRect({ name: 'eDP-1', width: 2880, height: 1800, scale: 2, x: 2048 })
+const side = monitor.previewDrop([external, panel], panel.name, 2050, 240, 40)
+assert(!side.vertical, 'a side-by-side layout draws horizontal guides')
+assertDeepEqual([side.edge, side.start, side.end], [2048, 252, 1152], 'the highlighted edge follows the bottom snap')
+assertDeepEqual([side.center - side.other.y, side.center - side.rect.y], [702, 450],
+  'the crossing sits lower on the taller output even with mixed scales')
+
+const turned = monitor.logicalRect({ name: 'DP-2', width: 2880, height: 1800, scale: 2, transform: 1 })
+const above = monitor.previewDrop([external, panel, turned], turned.name, -300, -1430, 40)
+assert(above.vertical && above.other.name === external.name, 'a stacked guide targets only the neighbour under the rotated output')
+assertDeepEqual([above.edge, above.start, above.end], [0, 0, 600], 'the highlighted edge excludes the overhang')
+assertDeepEqual([above.center - above.rect.x, above.center - above.other.x], [600, 300],
+  'a partially overlapping stack crosses at the middle of the shared width')
+assertEqual(monitor.previewDrop([external], external.name, 0, 0, 40), null, 'a lone output has no guide')
+
 assertEqual(
   monitor.displaySpecs({ width: 1920, height: 1200, physicalWidth: 300, physicalHeight: 190, refreshRate: 119.94 }),
   '1920×1200 · 120 Hz · 161 ppi',
