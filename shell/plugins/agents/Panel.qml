@@ -1712,7 +1712,7 @@ Panel {
     if (whole >= 1) return Commons.I18n.formatNumber(whole)
     if (value >= 0.1) return Commons.I18n.formatNumber(value, 1)
     var hundredths = Math.max(0.01, Math.round(value * 100) / 100)
-    return Commons.I18n.formatNumber(hundredths, hundredths >= 0.1 ? 1 : 2)
+    return Commons.I18n.formatNumber(hundredths)
   }
 
   function scopedAllowanceText(scoped, windowTitle) {
