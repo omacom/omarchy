@@ -20,15 +20,19 @@ if [[ -z ${1:-} ]]; then
 fi
 
 
-# A property of fprintd's default reader, such as its name or scan-type ("press"
-# for a sensor that takes separate touches, "swipe" for one that reads a moving
-# finger). Empty when fprintd can't be asked.
-fingerprint_reader() {
+fingerprint_device() {
   local device
-  device=$(busctl --system call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
+  device=$(busctl --system "$@" call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
     net.reactivated.Fprint.Manager GetDefaultDevice 2>/dev/null) || return 0
   device=${device#o \"}
-  device=${device%\"}
+  echo "${device%\"}"
+}
+
+# A property of fprintd's default reader, empty when fprintd can't be asked.
+fingerprint_reader() {
+  local device
+  device=$(fingerprint_device)
+  [[ -n $device ]] || return 0
   busctl --system get-property net.reactivated.Fprint "$device" net.reactivated.Fprint.Device "$1" 2>/dev/null |
     sed -n 's/^s "\(.*\)"$/\1/p'
 }
@@ -103,7 +107,7 @@ verify_progress() {
 }
 
 setup_fingerprint() {
-  local packages libfprint_owner
+  local packages libfprint_owner validity=0 device attempt
 
   echo -e "\e[32mSetting up fingerprint scanner for authentication.\n\e[0m"
 
@@ -117,6 +121,7 @@ setup_fingerprint() {
   # driven by libfprint at all; it needs python-validity's reverse-engineered
   # driver plus open-fprintd from the AUR.
   if omarchy-hw-fingerprint-validity; then
+    validity=1
     if omarchy-pkg-missing python-validity; then
       echo "Installing the python-validity driver from the AUR..."
       local install_validity=(omarchy-pkg-aur-add python-validity)
@@ -189,6 +194,19 @@ setup_fingerprint() {
     fi
     # The owner may have read past sudo's timeout before answering.
     authenticate "Confirm it's you again."
+  fi
+
+  if (( validity )); then
+    # python-validity starts before it registers the reader with open-fprintd.
+    for attempt in {1..10}; do
+      device=$(fingerprint_device --timeout=1s)
+      [[ -n $device ]] && break
+      sleep 0.5
+    done
+    if [[ -z $device ]]; then
+      echo "No fingerprint reader registered with open-fprintd. Check the driver and try again." >&2
+      exit 1
+    fi
   fi
 
   echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"

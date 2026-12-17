@@ -14,6 +14,7 @@ export CALL_LOG="$scratch/calls"
 export PATH="$scratch/bin:$ROOT/bin:$PATH"
 export OMARCHY_USB_DEVICES_PATH="$scratch/usb"
 export VALIDITY_INSTALLED="$scratch/validity-installed"
+export READER_REGISTERED="$scratch/reader-registered"
 mkdir -p "$OMARCHY_USB_DEVICES_PATH"
 
 cat > "$scratch/bin/omarchy-hw-fingerprint" <<'STUB'
@@ -74,6 +75,10 @@ STUB
 cat > "$scratch/bin/fprintd-enroll" <<'STUB'
 #!/bin/bash
 echo enroll >> "$CALL_LOG"
+if [[ ${READER_REGISTRATION:-} == "delayed" && ! -f $READER_REGISTERED ]]; then
+  echo "No devices available" >&2
+  exit 1
+fi
 [[ -z ${ENROLL_OUTPUT:-} ]] || printf '%s\n' "$ENROLL_OUTPUT"
 exit "${ENROLL_STATUS:-1}"
 STUB
@@ -87,12 +92,21 @@ STUB
 cat > "$scratch/bin/busctl" <<'STUB'
 #!/bin/bash
 [[ -n ${SCAN_TYPE:-} ]] || exit 1
+if [[ ${READER_REGISTRATION:-} == "delayed" && ! -f $READER_REGISTERED ]]; then
+  exit 1
+fi
 case "$*" in
   *GetDefaultDevice*) echo 'o "/net/reactivated/Fprint/Device/0"' ;;
   *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device scan-type"*) echo "s \"$SCAN_TYPE\"" ;;
   *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device name"*) echo "s \"${READER_NAME:-Some USB reader}\"" ;;
   *) exit 1 ;;
 esac
+STUB
+cat > "$scratch/bin/sleep" <<'STUB'
+#!/bin/bash
+if [[ ${READER_REGISTRATION:-} == "delayed" ]]; then
+  touch "$READER_REGISTERED"
+fi
 STUB
 # The dispatcher as the user: ENABLE_HOOK is what enable-fingerprint resolves
 # to (empty on a platform without one) and RESOLVE_STATUS its exit status.
@@ -424,7 +438,13 @@ mkdir -p "$OMARCHY_USB_DEVICES_PATH/reader"
 printf '06cb\n' > "$OMARCHY_USB_DEVICES_PATH/reader/idVendor"
 printf '009a\n' > "$OMARCHY_USB_DEVICES_PATH/reader/idProduct"
 
-INSTALLED=usbutils run_setup
+INSTALLED=usbutils SCAN_TYPE=press READER_REGISTRATION=delayed ENROLL_STATUS=0 run_setup
+grep -Fxq verify "$CALL_LOG" ||
+  fail "initial Validity setup waits for reader registration before enrolling" "$(cat "$scratch/output")"
+pass "initial Validity setup waits for the reader before enrolling"
+
+rm -f "$VALIDITY_INSTALLED"
+INSTALLED=usbutils SCAN_TYPE=press run_setup
 grep -Fxq 'yay -S --noconfirm --needed -- python-validity' "$CALL_LOG" &&
   grep -Fxq 'systemctl enable open-fprintd.service python3-validity.service python3-validity-suspend-hotfix.service' "$CALL_LOG" &&
   grep -Fxq 'systemctl start open-fprintd.service python3-validity.service' "$CALL_LOG" &&
@@ -432,7 +452,7 @@ grep -Fxq 'yay -S --noconfirm --needed -- python-validity' "$CALL_LOG" &&
   fail "a fresh Validity setup installs its backend and starts only its two daemons" "$(cat "$CALL_LOG")"
 pass "a fresh Validity setup enables suspend recovery and starts only the enrollment daemons"
 
-INSTALLED=usbutils run_setup
+INSTALLED=usbutils SCAN_TYPE=press run_setup
 ! grep -q '^yay ' "$CALL_LOG" && grep -Fxq enroll "$CALL_LOG" ||
   fail "an installed Validity backend goes straight to enrollment without reinstalling" "$(cat "$CALL_LOG")"
 pass "an installed Validity backend goes straight to enrollment"
@@ -444,8 +464,14 @@ grep -Fxq 'yay -S --needed --useask=false -- python-validity' "$CALL_LOG" &&
   fail "declining the fprintd replacement stops before starting services or enrolling" "$(cat "$CALL_LOG")"
 pass "declining the fprintd replacement stops before enrollment"
 
-INSTALLED=$'fprintd\nusbutils' run_setup
+INSTALLED=$'fprintd\nusbutils' SCAN_TYPE=press run_setup
 grep -Fxq 'yay -S --needed --useask=false -- python-validity' "$CALL_LOG" &&
   grep -Fxq enroll "$CALL_LOG" ||
   fail "a previous stock installation prompts for the replacement and then enrolls" "$(cat "$CALL_LOG")"
 pass "a previous stock installation prompts for the replacement and then enrolls"
+
+INSTALLED=usbutils run_setup
+if grep -Fxq enroll "$CALL_LOG"; then
+  fail "Validity setup stops before enrollment if no reader registers" "$(cat "$scratch/output")"
+fi
+pass "Validity setup stops before enrollment if no reader registers"
