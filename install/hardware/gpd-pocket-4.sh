@@ -12,12 +12,20 @@ if omarchy-hw-gpd-pocket-4; then
   sudo omarchy-boot-cmdline set gpd-pocket4-orientation \
     fbcon=rotate:1 video=eDP-1:panel_orientation=right_side_up
 
-  # Limine's graphical menu is rotated with a global option that
-  # limine-entry-tool does not manage; it preserves unmanaged options across
-  # regenerations, so a one-time prepend is enough.
-  # A root-only /boot mount needs elevated checks as well as an elevated edit.
-  if sudo test -e /boot/limine.conf && ! sudo grep -q "^interface_rotation:" /boot/limine.conf; then
-    sudo sed -i "1i interface_rotation: 90" /boot/limine.conf
+  # Limine preserves unmanaged options across entry regeneration.
+  if omarchy-boot-backend --managed | grep -qx limine; then
+    gpd_esp=""
+    if sudo test -f /etc/default/limine; then
+      gpd_esp=$(sudo sed -n \
+        -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+        -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+        -e 's/^ESP_PATH=\([^"'"'"'#[:space:]]*\).*/\1/p' \
+        /etc/default/limine | tail -n 1)
+    fi
+    gpd_limine_conf="${gpd_esp:-/boot}/limine.conf"
+    if sudo test -f "$gpd_limine_conf" && ! sudo grep -q "^interface_rotation:" "$gpd_limine_conf"; then
+      sudo sed -i "1i interface_rotation: 90" "$gpd_limine_conf"
+    fi
   fi
 
   # Rotate the raw digitizer frame into display orientation (270 degrees
@@ -31,6 +39,6 @@ if omarchy-hw-gpd-pocket-4; then
 # Matrix reference (libinput docs): "0 1 0 -1 0 1" == 270 degrees clockwise.
 ACTION=="add|change", KERNEL=="event[0-9]*", ATTRS{name}=="NVTK0603:00 0603:F001", ENV{LIBINPUT_CALIBRATION_MATRIX}="0 1 0 -1 0 1"
 EOF
-  sudo udevadm control --reload
+  sudo udevadm control --reload || true
   sudo udevadm trigger --action=change --subsystem-match=input || true
 fi

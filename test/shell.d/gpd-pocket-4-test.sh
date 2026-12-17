@@ -56,9 +56,11 @@ pass "real detector accepts GPD DMI and rejects unrelated machines"
 # modelling /boot mounted with fmask=0077,dmask=0077 without requiring root.
 boot_file=$test_tmp/root-boot/limine.conf
 hidden_boot_file=$test_tmp/unprivileged-boot/limine.conf
+limine_defaults=$test_tmp/limine-defaults
 mkdir -p "$test_tmp/root-boot"
-export boot_file hidden_boot_file
 omarchy-hw-gpd-pocket-4() { return 0; }
+omarchy-boot-backend() { echo limine; }
+printf 'ESP_PATH="%s"\n' "${hidden_boot_file%/*}" >"$limine_defaults"
 sudo() {
   local command=$1
   shift
@@ -68,6 +70,8 @@ sudo() {
       for arg in "$@"; do
         if [[ $arg == "$hidden_boot_file" ]]; then
           args+=("$boot_file")
+        elif [[ $arg == "/etc/default/limine" ]]; then
+          args+=("$limine_defaults")
         else
           args+=("$arg")
         fi
@@ -75,14 +79,13 @@ sudo() {
       command "$command" "${args[@]}"
       ;;
     tee) cat >/dev/null ;;
-    mkdir|omarchy-boot-cmdline|udevadm) return 0 ;;
+    mkdir|omarchy-boot-cmdline) return 0 ;;
+    udevadm) return 1 ;;
     *) fail "unexpected privileged command: $command" ;;
   esac
 }
 run_hardware_leaf() {
-  local script
-  script=$(<"$ROOT/install/hardware/gpd-pocket-4.sh")
-  source /dev/stdin <<< "${script//\/boot\/limine.conf/$hidden_boot_file}"
+  source "$ROOT/install/hardware/gpd-pocket-4.sh"
 }
 printf 'timeout: 5\n' > "$boot_file"
 run_hardware_leaf
