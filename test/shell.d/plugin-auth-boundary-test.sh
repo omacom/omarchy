@@ -56,6 +56,11 @@ qml_matches "$shell_qml" 'item\.shell *= *shell\.pluginShellFor\( *panelEntry\.m
   fail "panel plugins receive a scoped shell facade"
 qml_matches "$shell_qml" 'target\.shell *= *shell\.pluginShellFor\( *manifest *\)' ||
   fail "full-bar plugins receive a scoped shell facade"
+# A full bar is also handed its properties at creation, before configureBar().
+qml_matches "$shell_qml" 'setSource\( *url *, *shell\.barInjectionFor\( *shell\.activeBarManifest *\) *\)' ||
+  fail "full-bar plugins are created through barInjectionFor"
+qml_matches "$shell_qml" 'function barInjectionFor\( *manifest *\) *\{[^}]*shell: *shell\.pluginShellFor\( *manifest *\)[^}]*manifest: *shell\.publicPluginManifest\( *manifest *\)[^}]*barWidgetRegistry: *shell\.pluginBarWidgetRegistryFor\( *manifest *\)[^}]*pluginRegistry: *shell\.pluginRegistryFor\( *manifest *\)[^}]*barConfig: *shell\.barConfigFor\( *manifest *\)' ||
+  fail "full-bar plugins receive the scoped facades at creation"
 pass "third-party entry points receive scoped shell facades"
 
 if qml_matches "$plugin_shell_api" 'function +pluginShellForId\('; then
