@@ -19,6 +19,9 @@ mkdir -p "$PYTHONPATH"
 cat >"$PYTHONPATH/sitecustomize.py" <<'PY'
 import io
 import json
+import fcntl
+import os
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -26,6 +29,12 @@ def profile(request, **kwargs):
   login = request.get_header("Authorization", "").removeprefix("Bearer ").split("|")
   if request.full_url != "https://api.anthropic.com/api/oauth/profile" or len(login) < 2:
     raise urllib.error.URLError("unexpected OAuth request")
+  if login[0] == os.environ.get("OMARCHY_TEST_PROFILE_DOWN"):
+    raise urllib.error.URLError("profile unavailable")
+  if os.environ.get("OMARCHY_TEST_PROFILE_LOCK_CHECK"):
+    lock = Path(os.environ["XDG_STATE_HOME"]) / "omarchy" / "agents" / "accounts" / ".claude.lock"
+    with lock.open("a") as handle:
+      fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
   return io.BytesIO(json.dumps({"account": {"uuid": login[0], "email": login[1]}}).encode())
 
 urllib.request.urlopen = profile
@@ -560,8 +569,8 @@ pass "an interrupted move is put right"
 # move leaves Main's profile beside Work's token. Only the token says who it
 # is, so Main's parked login is kept and ~/.claude takes Work's profile.
 omarchy-agent-account-use claude main >/dev/null
-echo '{"claudeAiOauth":{"refreshToken":"main-token"}}' >"$HOME/.claude/.credentials.json"
-echo '{"claudeAiOauth":{"refreshToken":"work-token"}}' >"$work/.credentials.json"
+echo '{"claudeAiOauth":{"accessToken":"u-main|me@example.com","refreshToken":"main-token"}}' >"$HOME/.claude/.credentials.json"
+echo '{"claudeAiOauth":{"accessToken":"u-work|work@example.com","refreshToken":"work-token"}}' >"$work/.credentials.json"
 cp "$HOME/.claude/.credentials.json" "$parked/.credentials.json"
 cp "$work/.credentials.json" "$HOME/.claude/.credentials.json"
 omarchy-agent-account-state refresh claude
@@ -1089,14 +1098,35 @@ pass "refresh saves who each home is signed in as now"
   echo '{"claudeAiOauth":{"accessToken":"main|main@example.com","subscriptionType":"pro"}}' >"$HOME/.claude/.credentials.json"
   echo '{"claudeAiOauth":{"accessToken":"work|work@example.com","subscriptionType":"team"}}' >"$extra/.credentials.json"
   jq -n --arg extra "$extra" '{seated:"main", active:"main", accounts:[
-    {id:"main", primary:true, accountId:"work"},
-    {id:"work", home:$extra, accountId:"work"}
+    {id:"main", label:"Main", primary:true, accountId:"work"},
+    {id:"work", label:"Work", home:$extra, accountId:"work"}
   ]}' >"$registry"
-  omarchy-agent-account-state refresh claude
+  OMARCHY_TEST_PROFILE_LOCK_CHECK=1 omarchy-agent-account-state refresh claude
   [[ $(jq -c '[.accounts[] | [.accountId,.email,.plan]]' "$registry") == '[["main","main@example.com","Pro"],["work","work@example.com","Team"]]' ]] ||
     fail "refresh identifies each Claude login even if Desktop overwrote Main's profile" "$(jq -c .accounts "$registry")"
+
+  pending=$(omarchy-agent-account-state begin claude "Pending")
+  echo '{"claudeAiOauth":{"accessToken":"pending|pending@example.com","subscriptionType":"pro"}}' >"$pending/.credentials.json"
+  if OMARCHY_TEST_PROFILE_DOWN=pending omarchy-agent-account-state register claude Pending "$pending" >"$test_tmp/deferred" 2>&1; then
+    fail "registration waits when the new login's profile is unavailable"
+  fi
+  [[ -s $pending/.credentials.json && -s $pending/.omarchy-login.json ]] ||
+    fail "registration keeps a completed sign-in after the profile request fails"
+  recovered=$(omarchy-agent-account-state recover claude)
+  [[ $(jq -r '.[0].accountId' <<<"$recovered") == pending ]] ||
+    fail "registration retries a saved sign-in without another browser login" "$recovered"
+
+  pending=$(omarchy-agent-account-state begin claude "Duplicate")
+  echo '{"claudeAiOauth":{"accessToken":"work|work@example.com|fresh"}}' >"$pending/.credentials.json"
+  echo '{"claudeAiOauth":{"accessToken":"work|work@example.com|expired","expiresAt":1}}' >"$extra/.credentials.json"
+  if omarchy-agent-account-state register claude Duplicate "$pending" >"$test_tmp/deferred" 2>&1; then
+    fail "an expired existing login without a verified profile is not treated as distinct"
+  fi
+  [[ -s $pending/.credentials.json && $(jq -r '.accounts[] | select(.id == "work") | .accountId' "$registry") == work ]] ||
+    fail "an unresolved duplicate keeps the pending sign-in and the saved account identity"
 )
 pass "refresh identifies each Claude login even if Desktop overwrote Main's profile"
+pass "Claude registration preserves completed sign-ins and waits on unresolved duplicates"
 
 # Signing in never installs desktop apps on its own, whether from a terminal
 # or from the panel (--events).

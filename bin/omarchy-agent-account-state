@@ -109,6 +109,10 @@ class AccountError(Exception):
   pass
 
 
+class PendingIdentity(AccountError):
+  pass
+
+
 # ------------------------------------------------------------------- paths
 
 
@@ -194,17 +198,42 @@ def claude_token_key(login: dict[str, Any]) -> str:
   return hashlib.sha256(token.encode()).hexdigest() if isinstance(token, str) and token else ""
 
 
-def claude_oauth_profile(login: dict[str, Any]) -> dict[str, str]:
+def claude_profile_cache(login: dict[str, Any]) -> Path | None:
   key = claude_token_key(login)
-  if not key:
+  if key:
+    return Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "omarchy" / "agent-usage" / "claude-profiles" / f"{key}.json"
+  return None
+
+
+def save_claude_profile(login: dict[str, Any], profile: dict[str, str]) -> None:
+  cache = claude_profile_cache(login)
+  if cache is None:
+    return
+  try:
+    cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    write_private(cache, json.dumps(profile))
+  except OSError:
+    pass
+
+
+def claude_oauth_profile(login: dict[str, Any], *, force: bool = False, fetch: bool = True) -> dict[str, str]:
+  cache = claude_profile_cache(login)
+  if cache is None:
     return {}
-  cache = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "omarchy" / "agent-usage" / "claude-profiles" / f"{key}.json"
-  saved = read_json(cache)
-  if isinstance(saved, dict) and saved.get("accountId"):
+  saved = read_json(cache) or {}
+  if not isinstance(saved, dict) or not saved.get("accountId"):
+    saved = {}
+  if not fetch:
     return saved
+  if saved and not force:
+    try:
+      if time.time() - cache.stat().st_mtime < 900:
+        return saved
+    except OSError:
+      pass
   try:
     if 0 < float(login.get("expiresAt") or 0) <= time.time() * 1000:
-      return {}
+      return saved
     request = urllib.request.Request("https://api.anthropic.com/api/oauth/profile", headers={
       "anthropic-beta": "oauth-2025-04-20",
       "Accept": "application/json",
@@ -213,10 +242,10 @@ def claude_oauth_profile(login: dict[str, Any]) -> dict[str, str]:
     with urllib.request.urlopen(request, timeout=3) as response:
       payload = json.loads(response.read(64 * 1024))
   except (OSError, ValueError, TypeError, http.client.HTTPException, RecursionError):
-    return {}
+    return saved
   account = payload.get("account") if isinstance(payload, dict) else None
   if not isinstance(account, dict) or not isinstance(account.get("uuid"), str) or not account["uuid"]:
-    return {}
+    return saved
   organization = payload.get("organization")
   organization = organization if isinstance(organization, dict) else {}
   profile = {
@@ -227,11 +256,7 @@ def claude_oauth_profile(login: dict[str, Any]) -> dict[str, str]:
   }
   # Cache only display metadata, bound to this token rather than a mutable
   # home. It follows a seat move and still works when that token expires.
-  try:
-    cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    write_private(cache, json.dumps(profile))
-  except OSError:
-    pass
+  save_claude_profile(login, profile)
   return profile
 
 
@@ -246,11 +271,11 @@ def jwt_claims(token: str) -> dict[str, Any]:
 
 
 # Who a home is signed in as, from files the CLI wrote at login. Only
-# display-safe fields come out; an empty accountId means nobody is signed in.
-def identity(provider: str, home: Path) -> dict[str, str]:
+# display-safe fields come out; an empty accountId means no identity was found.
+def identity(provider: str, home: Path, *, fetch: bool = True) -> dict[str, str]:
   if provider == "claude":
     login = oauth(home)
-    profile = claude_oauth_profile(login)
+    profile = claude_oauth_profile(login, fetch=fetch)
     return {
       "accountId": profile.get("accountId", ""),
       "email": profile.get("email", ""),
@@ -338,7 +363,7 @@ def empty_registry(provider: str) -> dict[str, Any]:
 
 def primary_entry(provider: str) -> dict[str, Any]:
   entry = {"id": "main", "label": "Main", "home": "", "primary": True}
-  entry.update(identity(provider, primary_home(provider)))
+  entry.update(identity(provider, primary_home(provider), fetch=False))
   return entry
 
 
@@ -364,6 +389,13 @@ def normalized(provider: str, data: Any) -> dict[str, Any]:
 
 def load(provider: str) -> dict[str, Any]:
   return normalized(provider, read_json(registry_path(provider)))
+
+
+def prefetch_claude_profiles(provider: str) -> None:
+  if provider == "claude":
+    registry = load(provider)
+    for account in registry["accounts"]:
+      claude_oauth_profile(oauth(login_home(provider, registry, account)))
 
 
 def save(provider: str, registry: dict[str, Any]) -> None:
@@ -515,20 +547,23 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
     raise AccountError(f"{pending} is not a pending {PROVIDERS[provider]['name']} login")
 
   found = identity(provider, pending)
+  if provider == "claude" and has_login(provider, pending) and not found["accountId"]:
+    raise PendingIdentity("Couldn't verify the Claude login. The sign-in was kept; try adding it again later.")
   if not found["accountId"] or (provider in SEATED and not has_login(provider, pending)):
     shutil.rmtree(pending, ignore_errors=True)
     raise AccountError(tr("omarchy-i18n agents.loginUnfinished", "The login didn't finish, so no account was added."))
 
+  prefetch_claude_profiles(provider)
   with Locked(provider, save_on_exit=False) as registry:
     settle(provider, registry)
     # Each home is asked who it is now, not trusted from when it was added: a
     # `claude auth login` run by hand in ~/.claude changes the primary.
-    for account in registry["accounts"]:
-      if refresh_identity(provider, registry, account)["accountId"] == found["accountId"]:
-        shutil.rmtree(pending, ignore_errors=True)
-        if found["email"]:
-          raise AccountError(tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", account["label"], found["email"]))
-        raise AccountError(tr("omarchy-i18n agents.sameAccount", "That's %1 (already added). Try again, and sign in as the other account in the private window.", account["label"]))
+    account = duplicate_login(provider, registry, found["accountId"])
+    if account:
+      shutil.rmtree(pending, ignore_errors=True)
+      if found["email"]:
+        raise AccountError(tr("omarchy-i18n agents.sameAccountEmail", "That's %1 (%2). Try again, and sign in as the other account in the private window.", account["label"], found["email"]))
+      raise AccountError(tr("omarchy-i18n agents.sameAccount", "That's %1 (already added). Try again, and sign in as the other account in the private window.", account["label"]))
 
     label = label.strip() or found["email"].split("@")[0] or "Account"
     account_id = unique_id(provider, registry, label)
@@ -565,13 +600,17 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
   # A surviving CLI may still be writing credentials after its parent died.
   if home_in_use(provider, home):
     return None
-  if not identity(provider, home)["accountId"]:
-    return None
-  # Claude writes its identity and credentials separately. An identity
-  # alone does not mean the OAuth exchange finished.
   if provider in SEATED and not has_login(provider, home):
     return None
   if home.parent == root / ".pending":
+    if provider == "claude":
+      if not has_login(provider, home):
+        return None
+      if target := receipt.get("reauth"):
+        relogin(provider, target, home)
+        return None
+    elif not identity(provider, home)["accountId"]:
+      return None
     try:
       return register(provider, str(receipt.get("label") or ""), home)
     except AccountError:
@@ -582,10 +621,12 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
 
   # A crash between moving the home and saving the registry is also
   # recoverable: the receipt holds the exact entry prepared before moving.
+  identity(provider, home)
+  prefetch_claude_profiles(provider)
   with Locked(provider, save_on_exit=False) as registry:
     # Another recovery or removal may have changed the home while we waited.
     receipt = read_json(home / LOGIN_RECEIPT)
-    found = identity(provider, home)
+    found = identity(provider, home, fetch=False)
     if not home.is_dir() or not isinstance(receipt, dict) or not found["accountId"]:
       return None
     if home_in_use(provider, home):
@@ -597,7 +638,7 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
     entry = receipt.get("entry")
     if not isinstance(entry, dict) or entry.get("home") != str(home) or entry.get("id") != home.name:
       return None
-    if any(identity(provider, login_home(provider, registry, a))["accountId"] == found["accountId"] for a in registry["accounts"]):
+    if duplicate_login(provider, registry, found["accountId"]):
       # A retry may already have registered this login under another home.
       shutil.rmtree(home)
       return None
@@ -611,7 +652,7 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
     return entry
 
 
-def recover(provider: str) -> list[dict[str, Any]]:
+def recover(provider: str, *, strict: bool = False) -> list[dict[str, Any]]:
   recovered = []
   root = accounts_root() / provider
   candidates = sorted((root / ".pending").glob("login-*")) + sorted(root.glob("*/"))
@@ -621,6 +662,8 @@ def recover(provider: str) -> list[dict[str, Any]]:
       if entry is not None:
         recovered.append(entry)
     except (AccountError, OSError) as error:
+      if strict:
+        raise
       # Keep the receipt for another attempt; one failed candidate must not
       # prevent other accounts and providers from refreshing.
       print(f"Could not recover {provider} account {home.name}: {error}", file=sys.stderr)
@@ -669,20 +712,35 @@ def rename(provider: str, target: str, label: str) -> dict[str, Any]:
 # Save who each home is signed in as now. A login run in a home, through the
 # panel or the CLI, changes it, and the usage records take their names and
 # emails from here.
-def refresh(provider: str) -> None:
-  recover(provider)
+def refresh(provider: str, *, fetch: bool = True) -> None:
+  if provider != "claude" or fetch:
+    recover(provider)
+    prefetch_claude_profiles(provider)
   with Locked(provider) as registry:
     settle(provider, registry)
     for account in registry["accounts"]:
       refresh_identity(provider, registry, account)
 
 
-def refresh_identity(provider: str, registry: dict[str, Any], account: dict[str, Any]) -> dict[str, str]:
+def refresh_identity(provider: str, registry: dict[str, Any], account: dict[str, Any], *, fetch: bool = False) -> dict[str, str]:
   home = login_home(provider, registry, account)
-  found = identity(provider, home)
-  if provider != "claude" or found["accountId"] or not has_login(home):
+  found = identity(provider, home, fetch=fetch)
+  if provider != "claude" or found["accountId"] or not has_login(provider, home):
     account.update(found)
   return found
+
+
+def duplicate_login(provider: str, registry: dict[str, Any], account_id: str) -> dict[str, Any] | None:
+  unknown = None
+  for account in registry["accounts"]:
+    found = refresh_identity(provider, registry, account)
+    if found["accountId"] == account_id:
+      return account
+    if provider == "claude" and not found["accountId"] and has_login(provider, login_home(provider, registry, account)):
+      unknown = label_of(account)
+  if unknown:
+    raise PendingIdentity(f"Couldn't verify the existing Claude login for {unknown}. Refresh that login before adding another account; the new sign-in was kept.")
+  return None
 
 
 # Makes an account active and, for Claude, moves its login into ~/.claude so
@@ -1110,8 +1168,14 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
   pending = pending.resolve()
   if provider not in SEATED or pending.parent != (accounts_root() / provider / ".pending").resolve():
     raise AccountError(f"{pending} is not a pending {PROVIDERS[provider]['name']} login")
+  keep_pending = False
   try:
     found = identity(provider, pending)
+    if provider == "claude" and not found["accountId"] and has_login(provider, pending):
+      receipt = read_json(pending / LOGIN_RECEIPT) or {}
+      write_receipt(pending, receipt | {"reauth": target})
+      keep_pending = True
+      raise PendingIdentity("Couldn't verify the Claude login. The sign-in was kept for recovery.")
     if not found["accountId"] or not has_login(provider, pending):
       raise AccountError(tr("omarchy-i18n agents.signInFailed", "The %1 sign-in didn't finish.", PROVIDERS[provider]["name"]))
     with Locked(provider) as registry:
@@ -1126,10 +1190,11 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
         prepare_store(provider, account)
       with seat_locks(provider, [home]):
         put_seated(provider, home, take_login(provider, pending))
-      account.update(identity(provider, home))
+      account.update(found if provider == "claude" else identity(provider, home))
       return dict(account)
   finally:
-    shutil.rmtree(pending, ignore_errors=True)
+    if not keep_pending:
+      shutil.rmtree(pending, ignore_errors=True)
 
 
 def follow(provider: str, registry: dict[str, Any], account: dict[str, Any]) -> dict[str, Any]:
@@ -1232,7 +1297,7 @@ def remove(provider: str, target: str) -> dict[str, Any]:
       # The only account is the primary, its login in the primary home.
       home = primary_home(provider)
       forget_login(provider, home)
-      account.update(identity(provider, home))
+      account.update(identity(provider, home, fetch=False))
       registry.update({"alert": "", "held": ""})
       save(provider, registry)
       return dict(account, last=True)
@@ -1538,7 +1603,7 @@ def summary(provider: str, registry: dict[str, Any]) -> dict[str, Any]:
   # Identity is re-read from each home rather than trusted from the registry:
   # a `claude auth login` run by hand in a home changes who it is.
   for account in registry["accounts"]:
-    account.update(identity(provider, login_home(provider, registry, account)))
+    refresh_identity(provider, registry, account, fetch=True)
   return {
     "provider": provider,
     "name": PROVIDERS[provider]["name"],
@@ -1549,7 +1614,7 @@ def summary(provider: str, registry: dict[str, Any]) -> dict[str, Any]:
       | {
         "home": str(login_home(provider, registry, account)),
         "active": account["id"] == registry["active"],
-        "signedIn": has_login(login_home(provider, registry, account)) if provider == "claude" else bool(account.get("accountId")),
+        "signedIn": has_login(provider, login_home(provider, registry, account)) if provider == "claude" else bool(account.get("accountId")),
       }
       for account in registry["accounts"]
     ],
@@ -1592,13 +1657,15 @@ def main(argv: list[str]) -> int:
       for account in registry["accounts"]:
         print("\t".join([account["id"], str(login_home(provider, registry, account)), "1" if account["id"] == registry["active"] else "0", "1" if account.get("primary") else "0"]))
     elif command == "refresh":
-      for provider in ([provider_arg(args)] if args else list(PROVIDERS)):
+      fetch = "--cached" not in args
+      providers = [arg for arg in args if arg != "--cached"]
+      for provider in ([provider_arg(providers)] if providers else list(PROVIDERS)):
         if registry_path(provider).exists() or (accounts_root() / provider).is_dir():
-          refresh(provider)
+          refresh(provider, fetch=fetch)
     elif command == "begin":
       print(begin(provider_arg(args), args[1] if len(args) > 1 else "", int(args[2]) if len(args) > 2 else 0))
     elif command == "recover":
-      print(json.dumps(recover(provider_arg(args))))
+      print(json.dumps(recover(provider_arg(args), strict=True)))
     elif command == "register":
       provider = provider_arg(args)
       if len(args) < 3:

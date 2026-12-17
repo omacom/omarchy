@@ -474,7 +474,14 @@ if [[ -n $reauth ]]; then
     private_browser
     interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   fi
-  if [[ $provider == "claude" || $provider == "agy" ]]; then
+  if [[ $provider == "claude" ]]; then
+    if installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1); then
+      home=""
+    else
+      (( $? == 130 )) || home=""
+      fail "$installed"
+    fi
+  elif [[ $provider == "agy" ]]; then
     installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
   fi
 
@@ -497,7 +504,7 @@ if ! primary_signed_in "$provider"; then
 else
   # Retry the final registration of a completed, interrupted sign-in before
   # asking for another browser login. Live sign-ins are never recovered.
-  if recovered=$(omarchy-agent-account-state recover "$provider"); then
+  if recovered=$(omarchy-agent-account-state recover "$provider" 2>&1); then
     if [[ $(jq 'length' <<<"$recovered") != "0" ]]; then
       announce_added "$recovered"
       exit 0

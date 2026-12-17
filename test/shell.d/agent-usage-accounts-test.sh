@@ -161,6 +161,19 @@ with FakeHttp(mode="down"):
 expect("a Desktop profile overwrite doesn't mix plans, identity or cached limits",
        [[row["email"], row["plan"], row["limits"][0]["percent"]] for row in offline["accounts"]],
        [["main@example.com", "Pro", 0.42], ["work@example.com", "Max 5x", 0.12]], offline)
+
+credentials(home() / ".claude", "token-premium", ms_in(3600), "default_claude_max_5x")
+registry("claude", [{"id": "main", "label": "Main", "primary": True}], active="main")
+USAGE["token-premium"] = 25.0
+with FakeHttp({"/api/oauth/profile": 503, "/api/oauth/usage": per_token}):
+  collect("claude", "--force")
+PROFILES["token-premium"] = ("u-premium", "premium@example.com", "default_claude_max_5x")
+record = claude({"/api/oauth/usage": 429})
+expect("resolving the OAuth profile retains limits fetched with the same token",
+       [record.get("accountName"), [limit["percent"] for limit in record["limits"]]], ["premium@example.com", [0.25, 0.05]], record)
+PROFILES["token-premium"] = ("u-premium", "premium@example.com", "default_claude_max_20x")
+record = claude({"/api/oauth/usage": 429})
+expect("forcing refresh updates the tier without a new access token", record["tierLabel"], "Max 20x", record)
 PY
 
 # -------------------------------------------------------------------- codex

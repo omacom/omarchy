@@ -81,6 +81,9 @@ transfer.write_json(codex / "auth.json", {"tokens": {"account_id": "codex-main",
 grok = state.primary_home("grok")
 transfer.write_json(grok / "auth.json", {"issuer": {"user_id": "grok-main", "email": "grok@example.com", "access_token": "fake-grok"}})
 transfer.write_json(grok / "settings_cache.json", {"payload": json.dumps({"settings": {"subscription_tier_display": "SuperGrok"}})})
+work_home = state.login_home("claude", registry, state.find(registry, "work"))
+work_login = state.oauth(work_home)
+transfer.write_json(work_home / ".credentials.json", {"claudeAiOauth": dict(work_login, expiresAt=1)})
 payload = transfer.export_accounts(["claude", "codex", "grok"])
 transfer.validate(payload)
 encoded = json.dumps(payload)
@@ -88,6 +91,16 @@ assert str(Path.home()) not in encoded, "source paths must not be exported"
 assert "SOURCE_SETTINGS_SENTINEL" not in encoded, "only account metadata is exported"
 assert set(payload["providers"]) == {"claude", "codex", "grok"}
 (root / "payload.json").write_text(encoded)
+
+work = next(a for a in payload["providers"]["claude"]["accounts"] if a["id"] == "work")
+old_cache = os.environ["XDG_CACHE_HOME"]
+machine("cold-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "cold-cache")
+incoming = {"accounts": [work], "active": "work", "threshold": 90}
+transfer.import_provider("claude", incoming, False)
+registry = state.load("claude")
+assert state.identity("claude", state.login_home("claude", registry, state.find(registry, "work")))["accountId"] == "work"
+os.environ["XDG_CACHE_HOME"] = old_cache
 
 machine("destination")
 transfer.write_json(Path.home() / ".claude.json", {"mcpServers": {"local": "destination-settings"}, "projects": {"local": {"trusted": True}}})
@@ -379,6 +392,7 @@ else:
   raise AssertionError("must reject imported local settings")
 PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
+pass "an expired Claude login keeps its verified identity on a destination with an empty cache"
 
 cat >"$test_tmp/bin/ssh" <<'SH'
 #!/bin/bash

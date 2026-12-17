@@ -548,7 +548,7 @@ def probe_limits(access_token: str) -> dict[str, Any]:
   return {"ok": True, "limits": limits}
 
 
-def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms: int, force: bool, cache_name: str) -> dict[str, Any]:
+def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms: int, force: bool, cache: LimitsCache, previous: LimitsCache | None) -> dict[str, Any]:
   # `live` says the numbers came from Anthropic just now (or within the reuse
   # window) rather than from a cache kept past a failed or impossible probe.
   # `fetchedAtMs` says when they were measured, so a stale account can say
@@ -560,8 +560,10 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
   # kept as the answer of record when a later probe fails. Every account
   # keeps its own, so one account's allowance never stands in for another's.
   # Elapsed windows come back at zero.
-  cache = LimitsCache.at(cache_root() / cache_name)
-  fallback, result["fetchedAtMs"] = cache.kept()
+  kept = cache
+  if previous and previous.limits and (not cache.limits or previous.fetched_at > cache.fetched_at):
+    kept = previous
+  fallback, result["fetchedAtMs"] = kept.kept()
 
   # Probing needs a live token and only the Claude Code CLI can mint one: it
   # refreshes the credential file when it runs, so a machine left alone long
@@ -598,7 +600,7 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
   # --force is a person asking for fresh numbers, so it skips the reuse window
   # entirely; the interval is there to absorb repeated panel opens, not to
   # overrule someone who pressed refresh.
-  if cache.fresh(force):
+  if kept.fresh(force):
     result["limits"] = fallback
     result["live"] = True
     result["authHelpText"] = ""
@@ -622,7 +624,7 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
     # Anthropic rate-limits this endpoint readily, and a 429 only says "ask
     # later": numbers measured minutes ago still describe the account. Any
     # other failure leaves them stale, as the collector contract has it.
-    result["live"] = bool(probe.get("rateLimited")) and cache.younger_than(CURRENT_ENOUGH_SECONDS)
+    result["live"] = bool(probe.get("rateLimited")) and kept.younger_than(CURRENT_ENOUGH_SECONDS)
   else:
     result["usageStatusText"] = "Claude limits unavailable"
     result["authHelpText"] = probe["helpText"]
@@ -663,20 +665,22 @@ def login_limits(login: dict[str, Any], profile: dict[str, str], force: bool) ->
   # may belong to someone else. Until verified, isolate by token instead.
   identity = re.sub(r"[^A-Za-z0-9_-]", "", profile.get("accountId", ""))
   token_key = claude_token_key(login)
+  root = cache_root()
+  token_cache = LimitsCache.at(root / f"claude-limits-token-{token_key}.json") if token_key else None
   if identity:
-    cache_name = f"claude-limits-oauth-{identity}.json"
-  elif token_key:
-    cache_name = f"claude-limits-token-{token_key}.json"
+    cache = LimitsCache.at(root / f"claude-limits-oauth-{identity}.json")
+    previous = token_cache
   else:
-    cache_name = "claude-limits-signed-out.json"
+    cache = token_cache or LimitsCache.at(root / "claude-limits-signed-out.json")
+    previous = None
   return collect_limits(
     str(login.get("accessToken") or ""), number(login.get("expiresAt")),
-    number(login.get("refreshTokenExpiresAt")), force, cache_name,
+    number(login.get("refreshTokenExpiresAt")), force, cache, previous,
   )
 
 
 def account_limits(account: dict[str, Any], login: dict[str, Any], force: bool) -> dict[str, Any]:
-  profile = claude_oauth_profile(login)
+  profile = claude_oauth_profile(login, force=force)
   limits = login_limits(login, profile, force)
   return account_entry(account, limits, claude_plan(login, profile), email=profile.get("email", ""))
 
@@ -710,7 +714,7 @@ def main() -> int:
     stale, fetched_at = current["stale"], current["fetchedAt"]
   else:
     login = oauth_login(claude_dir)
-    profile = claude_oauth_profile(login)
+    profile = claude_oauth_profile(login, force=args.force)
     plan = claude_plan(login, profile)
     limits = login_limits(login, profile, args.force)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]

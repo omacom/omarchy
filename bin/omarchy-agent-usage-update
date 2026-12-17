@@ -64,7 +64,7 @@ collect() {
 # records name them from the registry, so bring it up to date first.
 accounts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts"
 if [[ -d $accounts_dir ]]; then
-  "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh
+  "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh --cached
 fi
 
 # Collectors forced together read the Codex rollouts they share once between
@@ -94,6 +94,11 @@ status=0
 for pid in "${pids[@]}"; do
   wait "$pid" || status=1
 done
+
+# Let the collectors start without waiting on Claude's OAuth profile service.
+if wanted claude && [[ -d $accounts_dir ]]; then
+  "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh claude
+fi
 
 # Fresh limits are when an account near a limit gets announced.
 for agent in claude codex grok agy; do
