@@ -1,6 +1,8 @@
 #!/bin/bash
 
-source "$(dirname "$0")/base-test.sh"
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -64,8 +66,8 @@ pass "hybrid GPU toggle recovers a machine left in Vfio mode"
 
 # The installed hook is the copy that stranded the machine in Vfio, so the
 # recovery replaces it before the saved mode arms it again.
-hook_line=$(grep -n -m1 'mv -Tf -- .* /usr/lib/systemd/system-sleep/force-igpu$' "$test_tmp/sudo-calls" | cut -d: -f1)
-mode_line=$(grep -n -m1 '"mode": "Integrated"' "$test_tmp/sudo-calls" | cut -d: -f1)
+hook_line=$(awk '/mv -Tf -- .* \/usr\/lib\/systemd\/system-sleep\/force-igpu$/ { print NR; exit }' "$test_tmp/sudo-calls")
+mode_line=$(awk '/"mode": "Integrated"/ { print NR; exit }' "$test_tmp/sudo-calls")
 [[ -n $hook_line ]] || fail "hybrid GPU toggle replaces the force-igpu hook when leaving Vfio" "$(<"$test_tmp/sudo-calls")"
 (( hook_line < mode_line )) || fail "hybrid GPU toggle replaces the hook before restoring Integrated"
 pass "hybrid GPU toggle replaces the sleep hook that left the machine in Vfio"
