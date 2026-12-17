@@ -189,13 +189,15 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-function layoutBounds(rects) {
+function layoutBounds(rects, placement) {
   var bounds = { x: Infinity, y: Infinity, right: -Infinity, bottom: -Infinity }
   for (var i = 0; i < rects.length; i++) {
-    bounds.x = Math.min(bounds.x, rects[i].x)
-    bounds.y = Math.min(bounds.y, rects[i].y)
-    bounds.right = Math.max(bounds.right, rects[i].x + rects[i].w)
-    bounds.bottom = Math.max(bounds.bottom, rects[i].y + rects[i].h)
+    var rect = rects[i]
+    if (placement && rect.name === placement.name) rect = placement
+    bounds.x = Math.min(bounds.x, rect.x)
+    bounds.y = Math.min(bounds.y, rect.y)
+    bounds.right = Math.max(bounds.right, rect.x + rect.w)
+    bounds.bottom = Math.max(bounds.bottom, rect.y + rect.h)
   }
   bounds.w = bounds.right - bounds.x
   bounds.h = bounds.bottom - bounds.y
@@ -229,18 +231,18 @@ function alignAlong(pos, size, start, length, snap) {
 
 // Where a display dropped with its corner at (x, y) lands: against a side of
 // one of the others, at the spot nearest the drop that overlaps nothing.
-// Returns the whole layout, normalized, or null when nothing fits.
-function dropDisplay(rects, name, x, y, snap) {
-  var all = copyRects(rects)
+// Keep the neighbour that won the snap: a third display can touch it too.
+function previewDrop(rects, name, x, y, snap) {
   var moving = null
   var others = []
-  for (var i = 0; i < all.length; i++) {
-    if (all[i].name === name) moving = all[i]
-    else others.push(all[i])
+  for (var i = 0; i < rects.length; i++) {
+    if (rects[i].name === name) moving = rects[i]
+    else others.push(rects[i])
   }
   if (!moving || others.length === 0) return null
 
   var best = null
+  var neighbor = null
   var bestDistance = Infinity
   for (var j = 0; j < others.length; j++) {
     var other = others[j]
@@ -258,13 +260,33 @@ function dropDisplay(rects, name, x, y, snap) {
       var distance = Math.hypot(placed.x - x, placed.y - y)
       if (distance < bestDistance) {
         best = placed
+        neighbor = other
         bestDistance = distance
       }
     }
   }
   if (!best) return null
 
-  return normalizeLayout(all.map(function(rect) { return rect.name === name ? best : rect }))
+  // Only the overlapping part of the edge is crossable. A stacked pair
+  // shares a horizontal edge, so the guide through its middle is vertical.
+  var vertical = best.y + best.h === neighbor.y || neighbor.y + neighbor.h === best.y
+  var start = vertical ? Math.max(best.x, neighbor.x) : Math.max(best.y, neighbor.y)
+  var end = vertical ? Math.min(best.x + best.w, neighbor.x + neighbor.w) : Math.min(best.y + best.h, neighbor.y + neighbor.h)
+  return {
+    rect: best, other: neighbor, vertical: vertical,
+    edge: vertical ? Math.max(best.y, neighbor.y) : Math.max(best.x, neighbor.x),
+    start: start, end: end, center: (start + end) / 2
+  }
+}
+
+// Only a drop needs the whole layout shifted back to 0x0.
+function dropDisplay(rects, name, x, y, snap) {
+  var preview = previewDrop(rects, name, x, y, snap)
+  if (!preview) return null
+  var layout = []
+  for (var i = 0; i < rects.length; i++)
+    layout.push(rects[i].name === name ? preview.rect : rects[i])
+  return normalizeLayout(layout)
 }
 
 // Move a display to one side of all the others, centered along it.
@@ -378,6 +400,7 @@ if (typeof module !== "undefined") {
     logicalRect: logicalRect,
     copyRects: copyRects,
     normalizeLayout: normalizeLayout,
+    previewDrop: previewDrop,
     dropDisplay: dropDisplay,
     placeDisplay: placeDisplay,
     sameLayout: sameLayout,
