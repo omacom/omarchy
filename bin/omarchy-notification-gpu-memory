@@ -4,7 +4,8 @@
 # omarchy:hidden=true
 
 if [[ ${1:-} == "--confirm" ]]; then
-  if gum confirm --default=false --affirmative "$(omarchy-i18n gpu.memoryRestart)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gpu.memoryConfirm)"; then
+  prompt=$(omarchy-i18n gpu.memoryConfirm | fold -sw 70)
+  if gum confirm --default=false --affirmative "$(omarchy-i18n gpu.memoryRestart)" --negative "$(omarchy-i18n common.no)" "$prompt"; then
     exec omarchy system bios
   fi
   exit 130
