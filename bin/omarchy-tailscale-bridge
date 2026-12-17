@@ -241,6 +241,26 @@ cleanup_stage() {
   _stage="" _stage_pid="" _stage_up=""
 }
 
+# A sign-in that failed or was abandoned in the browser leaves its add waiting
+# on `tailscale up` for up to ten minutes. Starting again supersedes it, and
+# clears any staging directory a killed add left behind.
+supersede_stages() {
+  local dir owner
+  for dir in "$STATE_ROOT"/.staging-*; do
+    [[ -d $dir ]] || continue
+    owner=$(cat "$dir/owner" 2>/dev/null || true)
+    if [[ -n $owner ]] && grep -qa omarchy-tailscale-bridge "/proc/$owner/cmdline" 2>/dev/null; then
+      kill "$owner" 2>/dev/null || true
+      for _ in {1..30}; do
+        kill -0 "$owner" 2>/dev/null || break
+        sleep 0.1
+      done
+    fi
+    pkill -f -- "--statedir=$dir " 2>/dev/null || true
+    rm -rf "$dir"
+  done
+}
+
 # Bridge a tailnet without knowing its name up front: sign in using a staging
 # userspace tailscaled so the primary Tailscale connection is never touched,
 # then promote the authenticated state into the real bridge directory.
@@ -250,9 +270,14 @@ add_new() {
   rules_before=$(browser_rules)
 
   mkdir -p "$STATE_ROOT"
+  supersede_stages
   _stage=$(mktemp -d "$STATE_ROOT/.staging-XXXXXX")
   chmod 700 "$_stage"
+  echo "$$" >"$_stage/owner"
+  # Being superseded or cancelled from the panel arrives as a signal: exit
+  # through the EXIT trap so the staging daemon goes down with this add.
   trap cleanup_stage EXIT
+  trap 'exit 1' INT TERM HUP
 
   tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support >/dev/null 2>&1 &
   _stage_pid=$!

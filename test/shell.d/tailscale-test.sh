@@ -427,6 +427,7 @@ function makeLoginCtx(overrides) {
     _preLoginAuthUrl: '',
     _addBridgeOutput: '',
     _addBridgeError: '',
+    _restartAddBridge: false,
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
@@ -470,9 +471,13 @@ assertDeepEqual(
 const bridgeAddCtx = makeLoginCtx()
 bridgeAddCtx.addBridge()
 assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
-bridgeAddCtx.actionStatus = ''
+bridgeAddCtx.lastError = ''
 bridgeAddCtx.addBridge()
-assertEqual(bridgeAddCtx.actionStatus, '', 'addBridge ignores duplicate clicks while a bridge sign-in is already running')
+assert(!bridgeAddCtx.addBridgeProcess.running, 'clicking again while a bridge sign-in waits stops the stale attempt')
+bridgeAddCtx.addBridgeStderr.text = 'killed'
+bridgeAddCtx.onAddBridgeExited(1)
+assert(bridgeAddCtx.addBridgeProcess.running, 'a superseded bridge sign-in starts over once the stale attempt exits')
+assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no error')
 bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
 bridgeAddCtx.onAddBridgeExited(1)
 assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
