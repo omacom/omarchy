@@ -16,7 +16,7 @@ _herdr_split() {
 # Usage: _herdr_tab_rename <name>
 _herdr_tab_rename() {
   mkdir -p "${_herdr_tab_state%/*}"
-  echo "$1" >"$_herdr_tab_state"
+  echo "$1" >|"$_herdr_tab_state"
   herdr tab rename "$HERDR_TAB_ID" "$1" >/dev/null
 }
 
@@ -27,16 +27,31 @@ if [[ -n $HERDR_TAB_ID ]]; then
   _herdr_tab_state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/herdr/tabs/$HERDR_TAB_ID"
 
   _herdr_tab_name() {
+    local rc=$?
     if [[ $PWD != "${_herdr_tab_dir:-}" ]]; then
       _herdr_tab_dir=$PWD
+      _herdr_tab_seq=$(( ${_herdr_tab_seq:-0} + 1 ))
 
       local name=${PWD##*/}
-      local label=$(herdr tab get "$HERDR_TAB_ID" | jq -r '.result.tab.label')
+      local seq="$$:$_herdr_tab_seq"
+      [[ -d ${_herdr_tab_state%/*} ]] || mkdir -p "${_herdr_tab_state%/*}"
+      printf '%s\n' "$seq" >|"${_herdr_tab_state}.seq"
 
-      if [[ $label =~ ^[0-9]+$ || $label == "$(cat "$_herdr_tab_state" 2>/dev/null)" ]]; then
-        _herdr_tab_rename "${name:-/}"
-      fi
+      (
+        {
+          flock -x 9
+          [[ $(<"${_herdr_tab_state}.seq") == "$seq" ]] || exit 0
+
+          local label
+          label=$(herdr tab get "$HERDR_TAB_ID" | jq -r '.result.tab.label')
+
+          if [[ $label =~ ^[0-9]+$ || $label == "$(cat "$_herdr_tab_state" 2>/dev/null)" ]]; then
+            _herdr_tab_rename "${name:-/}"
+          fi
+        } 9>>"${_herdr_tab_state}.lock" </dev/null >/dev/null 2>&1 &
+      )
     fi
+    return "$rc"
   }
 
   PROMPT_COMMAND="_herdr_tab_name${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
@@ -45,7 +60,10 @@ fi
 # Create a Herdr Dev Layout with editor, ai, and terminal
 # Usage: hdl <c|cx|codex|other_ai> [<second_ai>]
 hdl() {
-  [[ -z $1 ]] && { echo "Usage: hdl <c|cx|codex|other_ai> [<second_ai>]"; return 1; }
+  if [[ -z ${1:-} ]] || (( $# > 2 )); then
+    echo "Usage: hdl <c|cx|codex|other_ai> [<second_ai>]"
+    return 1
+  fi
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hdl."; return 1; }
 
   local current_dir="${PWD}"
@@ -103,7 +121,10 @@ hds() {
 # Create multiple hdl tabs with one per subdirectory in the current directory
 # Usage: hdlm <c|cx|codex|other_ai> [<second_ai>]
 hdlm() {
-  [[ -z $1 ]] && { echo "Usage: hdlm <c|cx|codex|other_ai> [<second_ai>]"; return 1; }
+  if [[ -z ${1:-} ]] || (( $# > 2 )); then
+    echo "Usage: hdlm <c|cx|codex|other_ai> [<second_ai>]"
+    return 1
+  fi
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hdlm."; return 1; }
 
   local ai="$1"

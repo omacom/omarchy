@@ -65,6 +65,12 @@ installer=${0##*/}
 if [[ $installer == "omarchy-install-browser" && ${OMARCHY_TEST_REAL_BROWSER_INSTALL:-false} == "true" ]]; then
   exec "$ROOT/bin/omarchy-install-browser" "$@"
 fi
+if [[ $installer == "omarchy-install-terminal" && ${OMARCHY_TEST_REAL_TERMINAL_INSTALL:-false} == "true" ]]; then
+  exec "$ROOT/bin/omarchy-install-terminal" "$@"
+fi
+if [[ $installer == omarchy-install-editor-* && ${OMARCHY_TEST_REAL_EDITOR_INSTALL:-false} == "true" ]]; then
+  exec "$ROOT/bin/$installer" "$@"
+fi
 
 case $installer in
 omarchy-pkg-add|omarchy-pkg-aur-add)
@@ -321,6 +327,15 @@ for entry in "${terminal_cases[@]}"; do
 done
 pass "terminal defaults install every missing terminal before selection"
 
+rm -f "$installed_dir/ghostty"
+if OMARCHY_TEST_REAL_TERMINAL_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
+  omarchy-default-terminal --install ghostty >"$test_tmp/terminal-install-failure" 2>&1; then
+  fail "failed terminal installation returns an error"
+fi
+[[ $(tail -n 1 "$test_home/.config/xdg-terminals.list") == "kitty.desktop" ]] ||
+  fail "failed terminal installation preserves the default terminal"
+pass "failed terminal installation preserves the current default"
+
 for entry in "${editor_cases[@]}"; do
   read -r selection command installer <<<"$entry"
   rm -f "$installed_dir/$command"
@@ -330,6 +345,15 @@ for entry in "${editor_cases[@]}"; do
   [[ $(omarchy-default-editor) == "$command" ]] || fail "$selection becomes the default editor after installation"
 done
 pass "editor defaults install every missing editor before selection"
+
+previous_editor=$(omarchy-default-editor)
+rm -f "$installed_dir/helix"
+if OMARCHY_TEST_REAL_EDITOR_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
+  omarchy-default-editor --install helix >"$test_tmp/editor-install-failure" 2>&1; then
+  fail "failed editor installation returns an error"
+fi
+[[ $(omarchy-default-editor) == "$previous_editor" ]] || fail "failed editor installation preserves the default editor"
+pass "failed editor installation preserves the current default"
 
 : >"$install_log"
 : >"$terminal_log"
@@ -511,3 +535,44 @@ printf 'custom.desktop\n' >"$test_home/.config/hyprland-xdg-terminals.list"
   fail "default terminal invokes xdg-terminal-exec when a desktop-specific list exists"
 rm -f "$test_home/.config/hyprland-xdg-terminals.list"
 pass "default terminal fast path answers standard configs and falls back cleanly"
+
+# Snapdragon video-decode setup configures ANGLE GLES-EGL plus AcceleratedVideoDecoder
+# and PreferV4L2VideoAcceleration, preserves user --use-angle choices, is idempotent,
+# and is a no-op on non-Qualcomm hosts.
+vdec_bin="$test_tmp/vdec-bin"
+vdec_home="$test_tmp/vdec-home"
+mkdir -p "$vdec_bin" "$vdec_home/.config"
+cat >"$vdec_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
+#!/bin/bash
+[[ ${MOCK_QUALCOMM:-0} == 1 ]]
+SH
+chmod +x "$vdec_bin/omarchy-hw-aarch64-qualcomm"
+
+vdec_chromium_conf="$vdec_home/.config/chromium-flags.conf"
+vdec_chrome_conf="$vdec_home/.config/chrome-flags.conf"
+printf '# comment\n--enable-features=TouchpadOverscrollHistoryNavigation\n' >"$vdec_chromium_conf"
+printf -- '--use-angle=vulkan\n' >"$vdec_chrome_conf"
+
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=0 "$ROOT/bin/omarchy-install-video-decode"
+! grep -Fq 'PreferV4L2VideoAcceleration' "$vdec_chromium_conf" ||
+  fail "non-Qualcomm host must not add V4L2 feature flags"
+! grep -Fq -- '--use-angle=gles-egl' "$vdec_chromium_conf" ||
+  fail "non-Qualcomm host must not add ANGLE flag"
+
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
+grep -Fqx -- '--use-angle=gles-egl' "$vdec_chromium_conf" ||
+  fail "Qualcomm host adds --use-angle=gles-egl when unset" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chromium_conf" ||
+  fail "Qualcomm host appends AcceleratedVideoDecoder and PreferV4L2VideoAcceleration" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--use-angle=vulkan' "$vdec_chrome_conf" ||
+  fail "existing --use-angle choice is preserved" "$(cat "$vdec_chrome_conf")"
+! grep -Fq -- '--use-angle=gles-egl' "$vdec_chrome_conf" ||
+  fail "existing --use-angle choice must not get a second --use-angle flag" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets both video-decode features" "$(cat "$vdec_chrome_conf")"
+
+vdec_before=$(cat "$vdec_chromium_conf")
+HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
+[[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
+  fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
+pass "Snapdragon video-decode setup configures V4L2 features idempotently"
