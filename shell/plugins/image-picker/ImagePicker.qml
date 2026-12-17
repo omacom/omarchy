@@ -49,6 +49,8 @@ Item {
   // preview path -> true/false once live-preview.sh has tried it.
   property var livePreviewReady: ({})
   property var livePreviewFailed: ({})
+  // preview path -> true while a rejected load is being retried once.
+  property var livePreviewRetried: ({})
   property string initialBackgroundSelection: ""
   property var extraThemeNames: []
   property var stockThemeNames: []
@@ -85,6 +87,7 @@ Item {
       layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false
     } else {
       livePreviewFailed = ({})
+      livePreviewRetried = ({})
       livePreviewTimer.restart()
     }
   }
@@ -425,12 +428,32 @@ Item {
   // The cached preview can disappear between selections (or while the picker
   // is closed). Drop the stale ready flag so prepareLivePreview runs the
   // helper again and the new file is picked up when it has been regenerated.
+  // Retry only once: a nonempty file that cannot be decoded is returned by
+  // the helper unchanged, so a second error must stop instead of looping.
   function invalidateLivePreview(preview) {
     if (!preview || root.livePreviewReady[preview] !== true) return
     var ready = {}
     for (var r in root.livePreviewReady) if (r !== preview) ready[r] = true
     root.livePreviewReady = ready
+    if (root.livePreviewRetried[preview]) {
+      var failed = {}
+      for (var f in root.livePreviewFailed) failed[f] = true
+      failed[preview] = true
+      root.livePreviewFailed = failed
+      return
+    }
+    var retried = {}
+    for (var t in root.livePreviewRetried) retried[t] = true
+    retried[preview] = true
+    root.livePreviewRetried = retried
     livePreviewTimer.restart()
+  }
+
+  function clearLivePreviewRetry(preview) {
+    if (!preview || !root.livePreviewRetried[preview]) return
+    var retried = {}
+    for (var r in root.livePreviewRetried) if (r !== preview) retried[r] = true
+    root.livePreviewRetried = retried
   }
 
   Timer {
@@ -1085,8 +1108,11 @@ Item {
                   cache: false
                   smooth: true
                   opacity: status === Image.Ready ? 1 : 0
-                  onStatusChanged: if (status === Image.Error && item.liveReady) {
-                    Qt.callLater(function() { root.invalidateLivePreview(item.livePreviewPath) })
+                  onStatusChanged: {
+                    if (status === Image.Ready && item.liveReady)
+                      root.clearLivePreviewRetry(item.livePreviewPath)
+                    else if (status === Image.Error && item.liveReady)
+                      Qt.callLater(function() { root.invalidateLivePreview(item.livePreviewPath) })
                   }
                 }
 
