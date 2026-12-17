@@ -1188,7 +1188,7 @@ pass "any account can be removed, the primary handing its role on"
     fail "an added Gemini account signs in through a private window opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
   # Like any added account, it's the one agy uses next.
   grep -q at-g-work "$keyring" && grep -q at-g-work "$live_file" || fail "the added Gemini account is seated in the keyring and agy's file"
-  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && [[ ! -e $accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token ]] ||
+  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && ! compgen -G "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token*" >/dev/null ||
     fail "Main waits in its own home while Work is seated, and Work's sign-in is kept in one place"
   grep -qx "Gemini now uses Work." "$test_tmp/agy-add" || fail "adding says agy now uses the new account" "$(cat "$test_tmp/agy-add")"
   [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts | map(.label + "=" + .email) | join(",")') == "Main=main@example.com,Work=work@example.com" ]] ||

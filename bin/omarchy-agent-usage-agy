@@ -127,15 +127,11 @@ def login(home=None):
         entry = None
       if isinstance(entry, dict):
         found.append(entry)
-    # agy's versions each keep an entry; the one account switching treats as
-    # the sign-in is the one with a refresh token that lasts longest.
-    if found:
-      data = max(found, key=sign_in_rank)
+    data = pick_sign_in(found)
   if not isinstance(data, dict):
     # agy 1.6 saves to a file of its own name, and still reads the older one.
     files = [read_json((home or Path.home()) / name) for name in (TOKEN_FILE, TOKEN_FILE.with_name("antigravity-oauth-token-unified"))]
-    files = [entry for entry in files if isinstance(entry, dict)]
-    data = max(files, key=sign_in_rank) if files else None
+    data = pick_sign_in([entry for entry in files if isinstance(entry, dict) and entry])
   if not isinstance(data, dict):
     return None
   token = data.get("token") if isinstance(data.get("token"), dict) else {}
@@ -150,6 +146,15 @@ def login(home=None):
     "tier": normalize_tier_label(raw_tier) if raw_tier else "",
     "signIn": sign_in,
   }
+
+
+# agy's versions each keep an entry (and a file): the one account switching
+# treats as the sign-in, with a refresh token that lasts longest. Entries for
+# different accounts leave no telling whose limits agy would report.
+def pick_sign_in(found):
+  if len({str(entry.get("id_token_email") or "").lower() or email_of(entry.get("id_token")).lower() or json.dumps(entry.get("token"), sort_keys=True) for entry in found}) > 1:
+    return None
+  return max(found, key=sign_in_rank) if found else None
 
 
 def sign_in_rank(data):

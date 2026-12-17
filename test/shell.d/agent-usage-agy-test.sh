@@ -76,6 +76,13 @@ expect("of agy's two keyring entries, the one that lasts longer names the plan",
        (record["accountName"], record["tierLabel"]), ("me@example.com", "Ultra"), record)
 (home() / "keyring-antigravity-unified.json").unlink()
 
+# With no sign-in in the keyring or either of agy's files, Gemini is signed
+# out, not a sign-in made of nothing.
+(home() / "keyring.json").rename(home() / "keyring.away")
+record, http = agy({})
+expect("no sign-in anywhere leaves Gemini signed out", record["ready"], False, record)
+(home() / "keyring.away").rename(home() / "keyring.json")
+
 # An auth failure from agy CLI keeps cached limits stale, with nothing to fall
 # back on: no token is ever sent to Google but by agy itself.
 agy_bin = home() / "bin" / "agy"
