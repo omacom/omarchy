@@ -78,6 +78,10 @@ if not kb_options:find("grp:", 1, true) then
   end
 end
 
+-- Dictation reads this instead of hl.get_config("input.kb_options"), which the
+-- keybindings menu's Lua bind scan cannot answer.
+keyboard.alt_altgr_toggle = kb_options:find("grp:alt_altgr_toggle", 1, true) ~= nil
+
 hl.config({
   input = {
     kb_layout = kb_layout,
