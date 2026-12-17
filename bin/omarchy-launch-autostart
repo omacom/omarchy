@@ -5,11 +5,11 @@
 
 # Autostart apps fire on hyprland.start, the same event that launches the shell,
 # and the shell needs a few seconds before its plugins claim their bus names.
-# Apps that probe for a name once at process start keep a missing answer for
-# their whole lifetime: Chromium (and every web app) and Electron check for
-# org.freedesktop.Notifications and then draw their own bare popup windows for
-# the rest of the session, and Electron's tray icon checks for
-# org.kde.StatusNotifierWatcher once and never registers if it is not there.
+# Apps that probe for a name once at process start can keep a missing answer for
+# their whole lifetime: Chromium before 160 (and every web app) checks for
+# org.freedesktop.Notifications and then draws its own bare popup windows for
+# the rest of the session, and the tray icon in Electron apps built on those
+# versions checks for org.kde.StatusNotifierWatcher once and never registers.
 # Wait for both names, bounded by one shared budget, before the launch.
 #
 # With the shell's notifications plugin turned off, --activate starts a
