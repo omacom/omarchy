@@ -46,7 +46,6 @@ Scope {
 
   Timer {
     id: expiry
-    interval: 650
     onTriggered: root.action = ""
   }
 

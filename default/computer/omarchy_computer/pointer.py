@@ -112,7 +112,7 @@ def _unchanged(position: dict | None):
 
 
 def _mark(label: str, x: float, y: float):
-  if hypr.SHOW_ACTIONS and not hypr.DESKTOP:
+  if hypr.SHOW_ACTIONS:
     position = _position()
     activity.show(label, x - 8, y - 8)
     _unchanged(position)
