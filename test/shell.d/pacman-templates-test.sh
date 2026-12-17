@@ -153,15 +153,18 @@ cat >"$SUDO_TEST_ROOT/bin/omarchy-channel-current" <<'STUB'
 echo "${SUDO_TEST_CHANNEL:-unknown}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
-# Pinta is installed only when the case says so.
 rm "$SUDO_TEST_ROOT/bin/pacman"
 cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
 #!/bin/bash
-if [[ $1 == -Q ]]; then
-  [[ -n ${PINTA:-} ]]
+if [[ $1 == "-Q" ]]; then
+  [[ $2 == "pinta" && ${PINTA_DEPENDENCY_BREAKS:-0} == "1" ]]
   exit $?
 fi
 printf 'step:pacman %s\n' "$*" >>"$SUDO_TEST_LOG"
+if [[ ${PINTA_DEPENDENCY_BREAKS:-0} == "1" && $1 == "-Syyuu" ]]; then
+  echo ":: installing dotnet-runtime (11.0.1.sdk101-1) breaks dependency 'dotnet-runtime-10.0' required by pinta"
+  exit 1
+fi
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/pacman"
 
@@ -214,12 +217,12 @@ PY
 done
 pass "a refresh renders and copies the named channel, or the platform default when the current channel is unknown, then runs the hook and the upgrade"
 
-# Arch's dotnet-runtime 11 dropped the .NET 10 Pinta needs into its own package, which the upgrade has to name.
 reset_boundary
-PINTA=1 refresh edge || fail "a refresh with Pinta installed" "$(cat "$boundary_tmp/output")"
-grep -Fxq 'step:pacman -Syyuu --noconfirm --needed dotnet-runtime-10.0' "$SUDO_TEST_LOG" ||
-  fail "a refresh with Pinta installed leaves out the .NET 10 runtime it depends on" "$(events)"
-pass "a refresh with Pinta installed brings its .NET 10 runtime along"
+PINTA_DEPENDENCY_BREAKS=1 refresh stable || fail "a refresh with Pinta's .NET 10 dependency missing" "$(cat "$boundary_tmp/output")"
+expected_pacman=$'step:pacman -Syyuu --noconfirm --ignore omarchy-dev,omarchy-settings-dev\nstep:pacman -Suu --noconfirm --ignore omarchy-dev,omarchy-settings-dev --needed dotnet-runtime-10.0'
+[[ $(grep '^step:pacman ' "$SUDO_TEST_LOG") == "$expected_pacman" ]] ||
+  fail "the refresh retries Pinta's dependency break using the same channel options" "$(events)"
+pass "the refresh retries with .NET 10 only when pacman reports Pinta's dependency break"
 
 for channel in stable rc edge dev; do
   reset_boundary

@@ -3,7 +3,7 @@
 # omarchy:summary=Overwrite the package configuration for /etc/pacman with the Omarchy default of using its dedicated mirrors and repositories, then update all packages.
 # omarchy:requires-sudo=true
 
-set -e
+set -eo pipefail
 
 channel="${1:-}"
 if [[ -n $channel && $channel != "stable" && $channel != "rc" && $channel != "edge" ]]; then
@@ -47,7 +47,6 @@ sudo cp -f /etc/pacman.conf /etc/pacman.conf.bak
 sudo cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 sudo cp -f "$rendered/pacman.conf" /etc/pacman.conf
 sudo cp -f "$rendered/mirrorlist" /etc/pacman.d/mirrorlist
-rm -rf "$rendered"
 
 # Allow user customization of /etc/pacman.conf before the upgrade runs, so
 # custom repositories and IgnorePkg entries shape the downgrade-capable
@@ -64,9 +63,19 @@ if [[ $channel == "stable" || $channel == "rc" ]]; then
   ignore=(--ignore omarchy-dev,omarchy-settings-dev)
 fi
 
-# Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
-also=()
-pacman -Q pinta &>/dev/null && also=(--needed dotnet-runtime-10.0)
+# Older channels ship both .NET 10 package names, which conflict. Retry only
+# when the new runtime would leave Pinta without .NET 10.
+if ! pacman -Q pinta &>/dev/null; then
+  omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}"
+  exit 0
+fi
 
-# Reset all package DBs and then update
-omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" "${also[@]}"
+output="$rendered/pacman-output"
+status=0
+LC_ALL=C omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" | tee "$output" || status=${PIPESTATUS[0]}
+
+if (( status != 0 )) && grep -Eq "^:: installing dotnet-runtime \([^)]*\) breaks dependency 'dotnet-runtime-10[.]0' required by pinta$" "$output"; then
+  omarchy-update-pacman -Suu --noconfirm "${ignore[@]}" --needed dotnet-runtime-10.0
+else
+  exit "$status"
+fi
