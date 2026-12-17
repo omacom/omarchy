@@ -19,6 +19,21 @@ real_mise=$(command -v mise || true)
 # unless told to fail first, as a mise that cannot read its configuration would.
 cat >"$stub_bin/mise" <<'SH'
 #!/bin/bash
+printf '%s\n' "$*" >>"${TEST_MISE_RAW:-/dev/null}"
+while (($#)); do
+  case "$1" in
+    --cd|-C)
+      shift
+      (($#)) && shift
+      ;;
+    --cd=*|-C=*)
+      shift
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
 printf '%s\n' "$*" >>"$TEST_MISE_CALLS"
 case "$1 $2" in
   "dot capture")
@@ -45,7 +60,13 @@ case "$1 $2" in
     ;;
   "bootstrap services")
     if [[ "$3 $4" == "apply --help" ]]; then
-      [[ -n ${TEST_OLD_MISE:-} ]] || echo "Usage: mise bootstrap services apply [FLAGS] [NAME]…"
+      if [[ -z ${TEST_OLD_MISE:-} ]]; then
+        if [[ -n ${CLICOLOR_FORCE:-} && -z ${NO_COLOR:-} ]]; then
+          printf 'Usage: mise bootstrap services apply [FLAGS] [\033[1;35mNAME\033[0m]…\n'
+        else
+          echo "Usage: mise bootstrap services apply [FLAGS] [NAME]…"
+        fi
+      fi
     elif [[ $3 == apply ]]; then
       [[ -z ${TEST_MISE_APPLY_FAILS:-} ]] || exit 1
     fi
@@ -67,6 +88,7 @@ case "$1 $2" in
     [[ -n ${TEST_OLD_MISE:-} || -n ${TEST_NO_SECRET_SCAN:-} ]] || echo "--allow-plaintext-history  publish versions that look like they"
     ;;
   "dot status")
+    [[ -z ${TEST_MISE_STATUS_FAILS:-} ]] || exit 1
     # TEST_MISE_ORIGIN connects the machine; TEST_MISE_CONFLICTS lists the
     # files that changed on both sides, separated by spaces.
     jq -n --arg origin "${TEST_MISE_ORIGIN:-}" --arg conflicts "${TEST_MISE_CONFLICTS:-}" --arg pending "${TEST_MISE_PENDING:-}" \
@@ -76,6 +98,9 @@ case "$1 $2" in
         conflicts: [$conflicts | splits(" ") | select(. != "") | [., "both sides changed the same lines"]],
         pending_applications: [$pending | splits(" ") | select(. != "")]
       }}}'
+    ;;
+  "settings set")
+    [[ -z ${TEST_MISE_SETTINGS_FAILS:-} ]] || exit 1
     ;;
   "bootstrap --adopt")
     # The plan as JSON on stdout, with full paths, and the rest on stderr: a
@@ -160,7 +185,9 @@ new_home() {
   home="$test_tmp/home-$1"
   mkdir -p "$home/.config"
   : >"$test_tmp/mise-$1"
+  : >"$test_tmp/mise-raw-$1"
   calls="$test_tmp/mise-$1"
+  raw="$test_tmp/mise-raw-$1"
 }
 
 run() {
@@ -168,6 +195,7 @@ run() {
   OMARCHY_PATH="$ROOT" \
   PATH="$stub_bin:$ROOT/bin:$PATH" \
   TEST_MISE_CALLS="$calls" \
+  TEST_MISE_RAW="$raw" \
     "$@"
 }
 
@@ -207,6 +235,13 @@ run omarchy-dots-capture "omarchy refresh hyprland" -- bash -c 'echo ran >>"$0"'
 [[ $(cat "$test_tmp/ran-on") == "ran" ]] || fail "capture runs the command once"
 grep -q '^dot capture --label omarchy refresh hyprland -- ' "$calls" || fail "capture labels the snapshots"
 pass "capture runs the command once between labeled snapshots"
+
+caller="$test_tmp/caller"
+mkdir -p "$caller"
+: >"$calls"
+run bash -c 'cd "$1" && omarchy-dots-capture "label" -- bash -c '\''pwd > "$0"'\'' "$2"' _ "$caller" "$test_tmp/capture-pwd" >/dev/null
+[[ $(cat "$test_tmp/capture-pwd") == "$caller" ]] || fail "capture runs the command in the caller's directory" "$(cat "$test_tmp/capture-pwd")"
+pass "capture keeps the caller's directory for the wrapped command"
 
 : >"$calls"
 TEST_MISE_CAPTURE_FAILS=1 run omarchy-dots-capture "label" -- bash -c 'echo ran >>"$0"' "$test_tmp/ran-fallback" 2>/dev/null
@@ -256,6 +291,28 @@ run omarchy-dots-enable --auto >/dev/null
 run omarchy-dots-enable >/dev/null
 [[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enabling by hand turns dots back on"
 pass "disable stays off until enabled by hand"
+
+new_home_on disable-status
+exits 1 "disable fails when mise cannot read status" env TEST_MISE_STATUS_FAILS=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" TEST_MISE_RAW="$raw" omarchy-dots-disable
+[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a failed status read leaves dots on"
+[[ ! -e $home/.local/state/omarchy/dots-disabled ]] || fail "a failed status read does not mark dots off"
+pass "disable keeps the link when mise cannot read status"
+
+new_home_on disable-settings
+exits 1 "disable fails when sharing cannot stay manual" env TEST_MISE_ORIGIN=https://example.com/dots.git TEST_MISE_SETTINGS_FAILS=1 \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" TEST_MISE_RAW="$raw" omarchy-dots-disable
+[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a failed settings write leaves dots on"
+pass "disable keeps the link when sharing cannot stay manual"
+
+new_home color
+NO_COLOR= CLICOLOR_FORCE=1 run omarchy-dots-enable >/dev/null
+[[ -L $home/.config/mise/conf.d/omarchy-dots.toml ]] || fail "enable accepts a mise whose help is colored"
+pass "enable accepts a mise whose help colors [NAME]"
+
+new_home cwd
+run omarchy-dots-enable >/dev/null
+grep -q -- "--cd $home " "$raw" || fail "enable asks mise from the home directory" "$(cat "$raw")"
+pass "dots commands ask mise from the home directory"
 
 new_home git
 mkdir -p "$home/.git"
@@ -454,6 +511,17 @@ grep -qx "dot rollback $home/.config/hypr/input.lua --to 41" "$calls" || fail "r
 pass "restore with a file and version skips the pickers"
 
 : >"$calls"
+outside="$test_tmp/outside"
+mkdir -p "$outside"
+echo x >"$outside/bindings.lua"
+run bash -c 'cd "$1" && omarchy-dots-restore bindings.lua --at 41' _ "$outside" >/dev/null
+grep -qx "dot rollback $outside/bindings.lua --to 41" "$calls" || fail "restore resolves a relative path against the caller's directory" "$(cat "$calls")"
+: >"$calls"
+run bash -c 'cd "$1" && omarchy-dots-log bindings.lua' _ "$outside" >/dev/null
+grep -qx "dot history --path $outside/bindings.lua" "$calls" || fail "log resolves a relative path against the caller's directory" "$(cat "$calls")"
+pass "log and restore resolve a relative path before asking mise from home"
+
+: >"$calls"
 if TEST_GUM_CANCEL=1 run omarchy-dots-restore >/dev/null 2>&1; then
   fail "cancelling the picker stops restore"
 fi
@@ -467,9 +535,14 @@ bindings=\~/.config/hypr/bindings.lua
 input=\~/.config/hypr/input.lua
 
 new_home pull-off
-exits 1 "pull refuses a connected machine with dots off" env TEST_MISE_ORIGIN=https://example.com/dots.git HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" omarchy-dots-pull
+exits 1 "pull refuses a connected machine with dots off" env TEST_MISE_ORIGIN=https://example.com/dots.git HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" TEST_MISE_RAW="$raw" omarchy-dots-pull
 ! grep -q '^dot sync\|^dot pull' "$calls" || fail "pull does nothing on a connected machine with dots off"
 pass "pull asks for dots to be on before applying from a connected repository"
+
+new_home_on pull-status
+exits 1 "pull fails when mise cannot read status" env TEST_MISE_STATUS_FAILS=1 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" TEST_MISE_CALLS="$calls" TEST_MISE_RAW="$raw" omarchy-dots-pull
+! grep -q '^bootstrap --adopt\|^dot pull' "$calls" || fail "a failed status read does not start an adoption"
+pass "pull fails when mise cannot read whether the machine is connected"
 
 new_home_on pull-current
 TEST_MISE_ORIGIN=https://example.com/dots.git run omarchy-dots-pull >"$test_tmp/pull.out"
@@ -675,9 +748,9 @@ real_sync() {
 }
 
 if [[ -z $real_mise ]] || ! command -v git >/dev/null ||
-  ! grep -qF -- '[NAME]' <<<"$("$real_mise" bootstrap services apply --help 2>/dev/null)" ||
-  ! grep -q -- '--keep-local' <<<"$("$real_mise" bootstrap --help 2>/dev/null)" ||
-  ! grep -q -- '--allow-plaintext-history' <<<"$("$real_mise" dot sync --help 2>/dev/null)"; then
+  ! grep -qF -- '[NAME]' <<<"$(NO_COLOR=1 "$real_mise" bootstrap services apply --help 2>/dev/null)" ||
+  ! grep -q -- '--keep-local' <<<"$(NO_COLOR=1 "$real_mise" bootstrap --help 2>/dev/null)" ||
+  ! grep -q -- '--allow-plaintext-history' <<<"$(NO_COLOR=1 "$real_mise" dot sync --help 2>/dev/null)"; then
   skip "dots with a real mise need mise 2026.12.10 or newer"
 else
   origin="$test_tmp/origin.git"
@@ -814,4 +887,40 @@ else
   (( status == 1 )) || fail "enable fails when mise cannot save (got $status)"
   [[ ! -e $nohistory/.config/mise/conf.d/omarchy-dots.toml ]] || fail "a failed first snapshot leaves no link behind"
   pass "dots stay off when a real mise cannot save the first snapshot"
+
+  # An untrusted project config in the caller's directory must not stop dots.
+  untrusted="$test_tmp/untrusted-project"
+  mkdir -p "$untrusted"
+  printf '%s\n' '[env]' 'DOTS_UNTRUSTED = "1"' >"$untrusted/mise.toml"
+  real_from() {
+    local h=$1 dir=$2
+    shift 2
+    (cd "$dir" && env -i PATH="$real_bin:$ROOT/bin:$PATH" HOME="$h" XDG_CONFIG_HOME="$h/.config" \
+      OMARCHY_PATH="$ROOT" GIT_CONFIG_GLOBAL=/dev/null TEST_MISE_CALLS=/dev/null TMPDIR="${TMPDIR:-/tmp}" \
+      MISE_STATE_DIR="$h/.local/state/mise" MISE_DATA_DIR="$h/.local/share/mise" \
+      MISE_CACHE_DIR="$h/.cache/mise" "$@" </dev/null)
+  }
+  if real_from "$a" "$untrusted" mise dot status --json >/dev/null 2>&1; then
+    fail "an untrusted project config should stop mise in that directory"
+  fi
+  colored=$(real_home colored)
+  real_from "$colored" "$untrusted" CLICOLOR_FORCE=1 omarchy-dots-enable >/dev/null 2>&1 ||
+    fail "enable works from an untrusted project when help is colored"
+  real_from "$colored" "$untrusted" omarchy-dots-enabled || fail "enable from an untrusted project turns dots on"
+  real_from "$a" "$untrusted" omarchy-dots-status >/dev/null 2>&1 || fail "status works from an untrusted project"
+  real_from "$a" "$untrusted" omarchy-dots-diff >/dev/null 2>&1 || fail "diff works from an untrusted project"
+  real_from "$a" "$untrusted" omarchy-dots-capture "omarchy refresh hyprland" -- bash -c 'pwd > "$0"' "$test_tmp/real-capture-pwd" >/dev/null 2>&1 ||
+    fail "capture works from an untrusted project"
+  [[ $(cat "$test_tmp/real-capture-pwd") == "$untrusted" ]] || fail "capture from an untrusted project keeps that directory"
+  echo "-- from untrusted" >>"$a/.config/hypr/bindings.lua"
+  real_from "$a" "$untrusted" omarchy-refresh-config hypr/bindings.lua >/dev/null 2>&1 ||
+    fail "refreshing a tracked config works from an untrusted project"
+  saved=$(real "$a" mise dot history --json --limit 0 --path "$a/.config/hypr/bindings.lua" | jq -r '.[0].id')
+  real_from "$a" "$untrusted" omarchy-dots-restore "$a/.config/hypr/bindings.lua" --at "$saved" >/dev/null 2>&1 ||
+    fail "restore works from an untrusted project"
+  real_from "$a" "$untrusted" omarchy-dots-disable >/dev/null 2>&1 || fail "disable works from an untrusted project"
+  real "$a" omarchy-dots-enabled && fail "disable from an untrusted project turns dots off"
+  [[ $(real_sync "$a") == '[true,"manual"]' ]] || fail "disable from an untrusted project keeps sharing manual: $(real_sync "$a")"
+  real "$a" omarchy-dots-enable >/dev/null 2>&1 || fail "dots come back on after the untrusted-project checks"
+  pass "dots commands work from an untrusted project, and capture keeps that directory"
 fi

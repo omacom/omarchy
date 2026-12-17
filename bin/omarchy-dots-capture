@@ -34,9 +34,12 @@ fi
 started_dir=$(mktemp -d)
 trap 'rm -rf "$started_dir"' EXIT
 
-# The marker says the command started, so a failed mise never runs it twice.
+# mise --cd starts the command in $HOME. Go back to the caller's directory
+# first, then mark that the command started so a failed mise never runs it twice.
+caller_pwd=$PWD
 # shellcheck disable=SC2016 # expanded by the inner bash
-mise dot capture --label "$label" -- bash -c 'touch "$0" && exec "$@"' "$started_dir/started" "$@"
+mise --cd "$HOME" dot capture --label "$label" -- bash -c 'cd -- "$1" && touch "$0" && exec "${@:2}"' \
+  "$started_dir/started" "$caller_pwd" "$@"
 status=$?
 
 if [[ ! -e $started_dir/started ]]; then
