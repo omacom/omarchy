@@ -298,8 +298,13 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
   if name == "omarchy-system-session" or (name == "omarchy" and args[:2] == ["system", "session"]):
     return Action("logout") if args[-1:] == ["stop"] else None
   if name in {"omarchy", "omarchy-system"}:
-    if name == "omarchy" and args[:1] == ["system"]:
+    system_route = name == "omarchy-system" or args[:1] == ["system"]
+    if name == "omarchy" and system_route:
       args = args[1:]
+    if system_route and args[:1] in (["bios"], ["firmware"]):
+      if args[1:] == ["--supported"]:
+        return None
+      args = ["firmware", *args[1:]]
     if args and args[0] in _OMARCHY_SYSTEM_ACTIONS and not {"-h", "--help"}.intersection(args):
       return Action(args[0])
   if name.startswith("omarchy-system-") and name.removeprefix("omarchy-system-") in _OMARCHY_SYSTEM_ACTIONS:

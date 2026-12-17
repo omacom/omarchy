@@ -27,18 +27,6 @@ pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
 meminfo="${OMARCHY_MEMINFO:-/proc/meminfo}"
 reserve_kib=$(( 8 * 1024 * 1024 ))
 
-# amdgpu gives only an APU a northbridge voltage sensor, labelled vddnb, from
-# the driver's own APU flag rather than what the firmware carved out as VRAM.
-# MI300A, which hides it, counts as discrete.
-amd_apu() {
-  local label
-
-  for label in "$1"/hwmon/hwmon*/in1_label; do
-    [[ $(< "$label") == "vddnb" ]] && return 0
-  done
-  return 1
-}
-
 # An AMD APU, or Intel's integrated graphics, which is always the device at
 # 00:02.0, on xe. The older i915 driver's GPUs are left alone: omarchy-local-ai
 # runs no model on them. The cap is one setting for every GPU, and a discrete
@@ -53,7 +41,7 @@ unified_gpu() {
     [[ $(< "$device/class") == 0x03* ]] || continue
     vendor=$(< "$device/vendor")
     if [[ $vendor == "0x1002" ]]; then
-      amd_apu "$device" || return 1
+      omarchy-hw-amd-apu "$device" || return 1
       unified=true
     elif [[ $vendor == "0x8086" && ${device##*/} == "0000:00:02.0" && $(basename "$(readlink -f "$device/driver")") == "xe" ]]; then
       unified=true

@@ -94,3 +94,53 @@ pass "an AMD GPU amdgpu hasn't reported on blocks the raise"
 apu small-apu 0000:c3:00.0
 check_cap small-apu 16 ""
 pass "on 16 GB the kernel's default is already as high"
+
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-notification-wait"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@"\n' >"$tmp/bin/omarchy-notification-send"
+printf '#!/bin/bash\nprintf "s \\"%%s\\"\\n" "${FIRMWARE_SUPPORT:-yes}"\n' >"$tmp/bin/busctl"
+chmod +x "$tmp/bin/omarchy-notification-wait" "$tmp/bin/omarchy-notification-send" "$tmp/bin/busctl"
+mkdir -p "$tmp/home"
+export PATH="$tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" HOME="$tmp/home"
+unset OMARCHY_LANGUAGE_FILE
+
+notice() {
+  local machine=$1 bdf=$2 ram_gib=$3 vram_mib=$4
+  mkdir -p "$tmp/$machine/drm/card0"
+  ln -sfn "$tmp/$machine/pci/$bdf" "$tmp/$machine/drm/card0/device"
+  printf '%d\n' $((vram_mib * 1024 * 1024)) >"$tmp/$machine/pci/$bdf/mem_info_vram_total"
+  printf 'MemTotal:       %d kB\n' $((ram_gib * 1024 * 1024)) >"$tmp/$machine/meminfo"
+  OMARCHY_DRM_PATH="$tmp/$machine/drm" OMARCHY_MEMINFO="$tmp/$machine/meminfo" omarchy-notification-gpu-memory
+}
+
+shown=$(notice strix-halo 0000:c3:00.0 32 98304)
+grep -Fxq "$(omarchy-i18n gpu.memoryTitle 96)" <<<"$shown" || fail "a 96 GiB APU carve-out shows a notice"
+grep -Fxq "$(omarchy-i18n gpu.memoryBody 96 128 32)" <<<"$shown" || fail "the notice explains how much RAM the BIOS reserved"
+grep -Fxq "$(omarchy-i18n gpu.memoryRestart)" <<<"$shown" || fail "supported firmware offers a restart"
+pass "a 96 GiB APU carve-out shows the memory breakdown and offers to restart"
+
+shown=$(FIRMWARE_SUPPORT=na notice strix-halo 0000:c3:00.0 32 98304)
+grep -Fxq "$(omarchy-i18n gpu.memoryBody 96 128 32) $(omarchy-i18n gpu.memoryBiosKey)" <<<"$shown" || fail "unsupported firmware shows the boot-key instructions"
+! grep -Fxq "$(omarchy-i18n gpu.memoryRestart)" <<<"$shown" || fail "unsupported firmware has no restart button"
+pass "the notice gives manual instructions when firmware cannot be restarted into setup"
+
+[[ -z $(notice strix-halo 0000:c3:00.0 32 512) ]] || fail "a 512 MiB APU carve-out shows no notice"
+[[ -z $(notice strix-halo 0000:c3:00.0 48 16384) ]] || fail "an APU reservation at both thresholds shows no notice"
+add_hwmon r9700s 0000:03:00.0 vddgfx
+[[ -z $(notice r9700s 0000:03:00.0 32 98304) ]] || fail "discrete AMD VRAM shows no notice"
+[[ -n $(notice small-apu 0000:c3:00.0 12 8192) ]] || fail "an APU reservation over a quarter of RAM shows a notice below 16 GiB"
+[[ -n $(notice strix-halo 0000:c3:00.0 104 24576) ]] || fail "an APU reservation over 16 GiB shows a notice below a quarter of RAM"
+pass "the notice reports large APU reservations by size or share while small carve-outs and discrete VRAM stay quiet"
+
+omarchy-state set gpu-memory-notice-dismissed
+[[ -z $(notice strix-halo 0000:c3:00.0 32 98304) ]] || fail "the user's dismissal is honored at login"
+pass "the persisted dismissal suppresses the notice"
+
+printf '#!/bin/bash\nexit "$CONFIRM_STATUS"\n' >"$tmp/bin/gum"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*"\n' >"$tmp/bin/omarchy"
+chmod +x "$tmp/bin/gum" "$tmp/bin/omarchy"
+if CONFIRM_STATUS=1 omarchy-notification-gpu-memory --confirm >"$tmp/reboot"; then
+  fail "cancelling the BIOS prompt exits without a reboot"
+fi
+[[ ! -s $tmp/reboot ]] || fail "cancelling the BIOS prompt calls no reboot command"
+[[ $(CONFIRM_STATUS=0 omarchy-notification-gpu-memory --confirm) == "system bios" ]] || fail "confirming the prompt runs the BIOS command"
+pass "the restart action requires confirmation before running the BIOS command"
