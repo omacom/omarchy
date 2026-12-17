@@ -938,8 +938,7 @@
     "title": "Рестартиране"
   },
   "update.hardware": {
-    "label": "Хардуер",
-    "title": "Рестартиране"
+    "label": "Хардуер"
   },
   "update.firmware": {
     "label": "Фърмуер"
@@ -1547,5 +1546,24 @@
   },
   "setup.default.voice.man": {
     "label": "Мъж"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Гласов мозък"
+  },
+  "setup.default.voice.install": {
+    "label": "Инсталирай глас"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Настройка на RAM",
+    "description": "Пренастройка на zram, reclaim и GPU паметта за инсталираната RAM"
+  },
+  "install.phone": {
+    "label": "Телефон"
+  },
+  "remove.phone": {
+    "label": "Телефон"
   }
 }

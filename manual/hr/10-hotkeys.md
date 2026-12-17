@@ -1,117 +1,118 @@
-# Tipkovnički prečaci
+# Tipkovničke prečace
 
-Ovo je referenca za svaki tipkovnički prečac koji Omarchy postavlja. Ne moraš je naučiti napamet: `Super + K` prikazuje sve glavne tipkovničke prečace na zaslonu (`Super + Alt + K` za one za Tmux i `Super + Ctrl + K` za one za Herdr). Ako tek počinješ, najprije pročitaj [prozori i radni prostori](08-navigation.md).
+Ovo je referenca za svaku tipkovničku prečicu koju Omarchy postavlja. Ne morate je učiti napamet: `Super + K` prikazuje sve glavne prečice na zaslonu (`Super + Alt + K` za Tmux prečice i `Super + Ctrl + K` za Herdr prečice). Ako tek počinjete, prvo pročitajte [prozori i radni prostori](08-navigation.md).
 
-Super je tipka Windows na tipkovnici PC-ja i Command na tipkovnici Maca.
+Super je tipka Windows na PC tipkovnici i Command na Mac tipkovnici.
 
-## Kako su tipkovnički prečaci raspoređeni
+## Kako su tipkovničke prečice raspoređene
 
-Svaki tipkovnički prečac nalazi se na jednoj razini, koju određuju njegove modifikatorske tipke, i svaka razina ima jedan zadatak. To sprječava da se tipkovnički prečaci međusobno pomiješaju i znači da obično možeš pogoditi gdje se nešto nalazi.
+Svaka tipkovnička prečica sjedi na jednoj ravnini, određenoj svojim modifikatorima, a svaka ravnina ima jedan posao. To sprječava da se prečice međusobno zamute i znači da obično možete pogoditi gdje nešto živi.
 
-| Razina | Što se tamo nalazi | Primjeri |
+| Ravnina | Što tamo živi | Primjeri |
 | --- | --- | --- |
 | `Super + key` | Sustav: prozori, radni prostori, rasporedi i osnovni izbornici | `Super + Space` izbornik Omarchy, `Super + W` zatvori prozor, `Super + F` cijeli zaslon |
 | `Super + Shift + key` | Aplikacije | `Super + Shift + B` preglednik, `Super + Shift + E` e-pošta, `Super + Shift + N` uređivač |
-| `Super + Ctrl + key` | Ploče i izbornici sustava | `Super + Ctrl + A` zvuk, `Super + Ctrl + N` mreža, `Super + Ctrl + C` izbornik za snimanje |
+| `Super + Ctrl + key` | Ploče i izbornici sustava | `Super + Ctrl + A` zvuk, `Super + Ctrl + N` mreža, `Super + Ctrl + C` izbornik snimanja |
 | `Super + Ctrl + Alt + key` | Brze radnje i obavijesti | `Super + Ctrl + Alt + T` prikaži vrijeme, `Super + Ctrl + Alt + B` baterija, `Super + Ctrl + Alt + C` snimka zaslona |
 
-Dodavanje tipke `Alt` tipkovničkom prečacu daje ti varijantu iste stvari, nikad nešto nepovezano:
+Dodavanje `Alt` tipkovničkoj prečici daje vam varijantu iste stvari, nikad nešto nepovezano:
 
 - `Super + Shift + B` otvara preglednik; `Super + Shift + Alt + B` otvara privatni prozor
 - `Super + Shift + E` otvara e-poštu; `Super + Shift + Alt + E` započinje novu
 - `Super + F` prelazi na cijeli zaslon; `Super + Alt + F` prelazi na punu širinu
-- `Super + Ctrl + C` otvara izbornik za snimanje; `Super + Ctrl + Alt + C` preskače izbornik i snima snimku zaslona
+- `Super + Ctrl + C` otvara izbornik snimanja; `Super + Ctrl + Alt + C` preskače izbornik i snima snimku zaslona
 
-Pri dodavanju tipkovničkog prečaca:
+Kada dodajete tipkovničku prečicu:
 
-1. Odaberi razinu prema tome što radi, a zatim odaberi tipku.
-2. Nemoj premještati postojeći tipkovnički prečac da bi napravio mjesta. Pronađi slobodnu tipku na pravoj razini.
-3. Tipku `Alt` koristi samo za varijantu tipkovničkog prečaca bez nje.
+1. Odaberite ravninu prema tome što radi, zatim odaberite tipku.
+2. Nemojte pomicati postojeću tipkovničku prečicu da biste napravili mjesta. Pronađite slobodnu tipku na pravoj ravnini.
+3. Koristite `Alt` samo za varijantu tipkovničke prečice bez njega.
 
-Nekoliko tipkovničkih prečaca krši ova pravila jer su praktični. `Shift` s tipkom sa strelicom ili `Tab` pomiče ili ide unatrag umjesto da otvori aplikaciju, a `Print`, medijske tipke, `Alt + Tab` i `Ctrl + Alt + Del` rade kao i svugdje drugdje. To su iznimke, a ne obrasci koje treba kopirati.
+Nekoliko tipkovničkih prečica krši ova pravila jer su praktične. `Shift` sa strelicom ili `Tab` pomiče ili obrće umjesto da otvara aplikaciju, a `Print`, medijske tipke, `Alt + Tab` i `Ctrl + Alt + Del` rade onako kako rade posvuda drugdje. To su iznimke, a ne obrasci za kopiranje.
 
-Ako ti zadana postavka ne odgovara (na primjer, želiš `Super + Shift + S` za snimke zaslona kao u sustavu Windows), ponovno je dodijeli pod _Postavke > Tipkovnica > Tipkovničke prečice_ u izborniku Omarchy.
+Ako vam zadana postavka ne odgovara (recimo da želite `Super + Shift + S` za snimke zaslona kao na Windowsima), ponovno je povežite pod _Setup > Keyboard > Keybindings_ u izborniku Omarchy.
 
 ## Navigacija
 
-Pogledaj [prozori i radni prostori](08-navigation.md) za objašnjenje ovih prečaca.
+Pogledajte [prozori i radni prostori](08-navigation.md) za obilazak ovih mogućnosti.
 
 ### Izbornici i pomoć
 
-| Tipkovnički prečac | Funkcija |
+| Tipkovnička prečica | Funkcija |
 | --- | --- |
 | `Super + Space` | Izbornik Omarchy (aplikacije i sve ostalo) |
 | `Super + Alt + Space` | Mreža aplikacija |
-| `Super + D` | Pokreni ili zaustavi dijalog s agentom (reci "stop" za završetak) |
-| `Super + Escape` | Izbornik sustava (mirovanje, ponovno pokretanje itd.) |
+| `Super + D` | Započni ili zaustavi dijalog s agentom (recite "stop" za kraj) |
+| `Super + Escape` | Izbornik sustava (obustava, ponovno pokretanje itd.) |
 | `Super + Ctrl + L` | Zaključaj računalo |
-| `Super + K` | Prikaži sve tipkovničke prečace |
-| `Super + Alt + K` | Prikaži tipkovničke prečace za tmux |
-| `Super + Ctrl + K` | Prikaži tipkovničke prečace za herdr |
-| `Super + I` | Promijeni jezik unosa (s više od jednog rasporeda ili načina unosa) |
-| `Super + Shift + I` | Promijeni jezik unosa unatrag |
+| `Super + K` | Prikaži sve tipkovničke prečice |
+| `Super + Alt + K` | Prikaži tmux tipkovničke prečice |
+| `Super + Ctrl + K` | Prikaži herdr tipkovničke prečice |
+| `Super + I` | Promijeni jezik unosa (s više od jednog rasporeda ili metode unosa) |
+| `Super + Shift + I` | Vrati jezik unosa natrag |
 
 ### Prozori i fokus
 
-| Tipkovnički prečac | Funkcija |
+| Tipkovnička prečica | Funkcija |
 | --- | --- |
 | `Super + W` or `Super + Q` | Zatvori prozor |
 | `Ctrl + Alt + Del` | Zatvori sve prozore |
 | `Super + M` | Minimiziraj prozor na dock |
-| `Super + T` | Prebaci prozor između načina s pločicama i plutajućeg načina |
+| `Super + T` | Prebaci prozor između popločavanja i plutajućeg načina |
 | `Super + J` | Prebaci položaj prozora (vodoravno/okomito) |
-| `Super + O` | Uključi ili isključi pretvaranje prozora u ljepljivi plutajući prozor |
+| `Super + O` | Prebaci iskakanje prozora u sticky'n'floating |
 | `Super + F` | Prijeđi na cijeli zaslon |
 | `Super + Alt + F` | Prijeđi na punu širinu |
 | `Super + Ctrl + F` | Prijeđi na cijeli zaslon unutar prozora |
-| `Super + Arrow` | Premjesti fokus na prozor u smjeru strelice, uz prelazak na monitor na toj strani na rubu zaslona |
-| `Super + Shift + Arrow` | Zamijeni prozor s drugim u smjeru strelice, uključujući onaj na monitoru na toj strani |
-| `Super + Left Mouse` | Povuci prozor |
+| `Super + Arrow` | Pomakni fokus na prozor u smjeru strelice, prelazeći na monitor s te strane na rubu zaslona |
+| `Super + Shift + Arrow` | Zamijeni prozor s drugim u smjeru strelice, uključujući onaj na monitoru s te strane |
+| `Super + Left Mouse` | Povuci prozor okolo |
 | `Super + Right Mouse` | Promijeni veličinu prozora |
-| `Alt + Tab` | Kreći se naprijed kroz prozore na aktivnom radnom prostoru |
-| `Alt + Shift + Tab` | Kreći se unatrag kroz prozore na aktivnom radnom prostoru |
+| `Alt + Tab` | Kreći se prema naprijed kroz prozore na aktivnom radnom prostoru |
+| `Alt + Shift + Tab` | Kreći se prema natrag kroz prozore na aktivnom radnom prostoru |
 
 ### Rasporedi
 
-| Tipkovnički prečac | Funkcija |
+| Tipkovnička prečica | Funkcija |
 | --- | --- |
-| `Super + L` | Kreći se kroz rasporede dwindle, floating i scrolling |
+| `Super + L` | Kreći se kroz dwindle, plutajući i pomični raspored |
 | `Super + Alt + L` | Kreći se kroz rasporede obrnutim redoslijedom |
 
 ### Radni prostori
 
-| Tipkovnički prečac | Funkcija |
+| Tipkovnička prečica | Funkcija |
 | --- | --- |
-| `Super + 1…9/0` | Skoči na određeni radni prostor (0 je 10) na monitoru u fokusu |
-| `Super + Tab` | Skoči na sljedeći radni prostor na monitoru u fokusu |
-| `Super + Shift + Tab` | Skoči na prethodni radni prostor na monitoru u fokusu |
-| `Super + Ctrl + Tab` | Skoči na prijašnji radni prostor na monitoru u fokusu |
-| `Super + Shift + 1…9/0` | Premjesti prozor na radni prostor na monitoru u fokusu |
-| `Super + Shift + Alt + 1…9/0` | Premjesti prozor na radni prostor na monitoru u fokusu bez praćenja |
-| `Super + Scroll Wheel` | Pomiči se kroz radne prostore na monitoru u fokusu |
-| `Super + S` | Uključi ili isključi puni scratchpad |
+| `Super + 1…9/0` | Skoči na određeni radni prostor (0 je 10) na fokusiranom monitoru |
+| `Super + Tab` | Skoči na sljedeći radni prostor na fokusiranom monitoru |
+| `Super + Shift + Tab` | Skoči na prethodni radni prostor na fokusiranom monitoru |
+| `Super + Ctrl + Tab` | Skoči na prijašnji radni prostor na fokusiranom monitoru |
+| `Super + Shift + 1…9/0` | Premjesti prozor na radni prostor na fokusiranom monitoru |
+| `Super + Shift + Alt + 1…9/0` | Premjesti prozor na radni prostor na fokusiranom monitoru bez praćenja |
+| `Super + Scroll Wheel` | Pomiči se kroz radne prostore na fokusiranom monitoru |
+| `Super + S` | Prebaci puni scratchpad |
 | `Super + Alt + S` | Premjesti prozor na puni scratchpad |
-| `Super + the key above Tab` (naglasak grave na američkim rasporedima) | Uključi ili isključi konzolu Quake |
-| `Super + Shift + the key above Tab` (naglasak grave na američkim rasporedima) | Premjesti prozor na konzolu Quake |
+| `Super + U` | Prikaži ili sakrij radni prostor agenta, gdje agenti rade izvan vašeg puta |
+| `Super + the key above Tab` (grave on US layouts) | Prebaci Quake konzolu |
+| `Super + Shift + the key above Tab` (grave on US layouts) | Premjesti prozor na Quake konzolu |
 
-Na dodirnoj podlozi potezi s tri i četiri prsta mijenjaju radne prostore, premještaju prozore i otvaraju izbornik i konzolu Quake; geste pogledaj u [tipkovnica, miš i dodirna podloga](35-keyboard-mouse-trackpad.md).
+Na dodirnoj ploči, povlačenja s tri i četiri prsta mijenjaju radne prostore, pomiču prozore i otvaraju izbornik i Quake konzolu; pogledajte [tipkovnica, miš i trackpad](35-keyboard-mouse-trackpad.md) za geste.
 
 ### Monitori i zumiranje
 
-| Tipkovnički prečac | Funkcija |
+| Tipkovnička prečica | Funkcija |
 | --- | --- |
 | `Super + Shift + Ctrl + Arrows` | Premjesti prozor na monitor u tom smjeru |
 | `Super + Shift + Alt + Arrows` | Premjesti radni prostor na monitor u tom smjeru |
-| `Ctrl + Alt + Tab`| Kreći fokus naprijed kroz monitore |
-| `Ctrl + Alt + Shift + Tab`| Kreći fokus unatrag kroz monitore |
-| `Super + /` | Korak naprijed kroz mogućnosti skaliranja monitora |
-| `Super + Alt + /` | Korak unatrag kroz mogućnosti skaliranja monitora |
-| `Super + Ctrl + Z` | Povećaj prikaz na zaslonu (ponovi za veće povećanje) |
-| `Super + Ctrl + Alt + Z` | Potpuno smanji prikaz zaslona |
+| `Ctrl + Alt + Tab`| Kreći fokus prema naprijed kroz monitore |
+| `Ctrl + Alt + Shift + Tab`| Kreći fokus prema natrag kroz monitore |
+| `Super + /` | Korak naprijed kroz opcije skaliranja monitora |
+| `Super + Alt + /` | Korak natrag kroz opcije skaliranja monitora |
+| `Super + Ctrl + Z` | Zumiraj zaslon (ponovite za veće zumiranje) |
+| `Super + Ctrl + Alt + Z` | Potpuno odzumiraj sa zaslona |
 
 ### Promjena veličine prozora
 
-| Tipkovnički prečac | Funkcija |
+| Tipkovnička prečica | Funkcija |
 | --- | --- |
 | `Super + Minus` | Proširi prozor ulijevo |
 | `Super + Equal` | Smanji prozor ulijevo |
@@ -122,267 +123,267 @@ Na dodirnoj podlozi potezi s tri i četiri prsta mijenjaju radne prostore, premj
 | `Super + Alt + Home` | Spremi širinu prozora |
 | `Super + Home` | Vrati spremljenu širinu prozora |
 
-Promjena veličine koristi dvije tipke desno od tipke 0, bez obzira na to što je na njima otisnuto na tvojoj tipkovnici: `-` i `=` na američkim tipkovnicama, `+` i `´` na danskim i švedskim, `+` i `\\` na norveškim, `ß` i `´` na njemačkim, `'` i `¡` na španjolskim i `-` i `^` na japanskim (JIS). `Super + K` navodi ih onako kako su otisnute na tvojoj tipkovnici. Na rasporedu JIS, `Super + ^` je `Super + Equal`, dok je `Super + Shift + -` (čime se upisuje `=`) `Super + Shift + Minus`. Skaliranje monitora i upravitelj lozinki koriste `/`; na rasporedima na kojima se `/` upisuje samo uz Shift, kao na većini europskih, umjesto toga koriste tipku lijevo od desne tipke Shift (`-` na danskim i njemačkim).
+Promjena veličine koristi dvije tipke desno od 0, što god vaša tipkovnica na njima ispisuje: `-` i `=` na američkim tipkovnicama, `+` i `´` na danskim i švedskim, `+` i `\` na norveškim, `ß` i `´` na njemačkim, `'` i `¡` na španjolskim i `-` i `^` na japanskim (JIS). `Super + K` ih navodi onako kako ih vaša tipkovnica ispisuje. Na JIS-u, `Super + ^` je `Super + Equal`, dok je `Super + Shift + -` (koje upisuje `=`) `Super + Shift + Minus`. Skaliranje monitora i upravitelj lozinki koriste `/`; na rasporedima koji upisuju `/` samo sa Shiftom, kao što to čini većina europskih, umjesto toga koriste tipku lijevo od desnog Shifta (`-` na danskim i njemačkim).
 
 ### Grupe prozora
 
-| Tipkovnički prečac | Funkcija |
+| Tipkovnička prečica | Funkcija |
 | --- | --- |
-| `Super + G` | Uključi ili isključi grupiranje prozora |
-| `Super + Alt + G` | Premjesti prozor izvan grupiranja |
-| `Super + Alt + Tab` | Kreći se između prozora u grupi |
-| `Super + Alt + Shift + Tab` | Kreći se unatrag između prozora u grupi |
-| `Super + Alt + Scroll Wheel` | Kreći se između prozora u grupi |
-| `Super + Alt + 1/2/3/4/5` | Skoči na određeni prozor u grupi |
-| `Super + Alt + Arrow` | Premjesti prozor u grupu u smjeru strelice, uključujući onaj na monitoru na toj strani |
-| `Super + Ctrl + Left/Right` | Kreći se između prozora unutar grupe s pločicama |
+| `Super + G` | Prebaci grupiranje prozora |
+| `Super + Alt + G` | Izvuci prozor iz grupiranja |
+| `Super + Alt + Tab` | Kreći se između prozora u grupiranju |
+| `Super + Alt + Shift + Tab` | Kreći se unatrag između prozora u grupiranju |
+| `Super + Alt + Scroll Wheel` | Kreći se između prozora u grupiranju |
+| `Super + Alt + 1/2/3/4/5` | Skoči na određeni prozor u grupiranju |
+| `Super + Alt + Arrow` | Premjesti prozor u grupiranje u smjeru strelice, uključujući onaj na monitoru s te strane |
+| `Super + Ctrl + Left/Right` | Kreći se između prozora unutar popločane grupe |
 
 ## Kontrole sustava
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Super + Ctrl + A` | Ploča za zvuk |
-| `Super + Ctrl + B` | Ploča za Bluetooth |
-| `Super + Ctrl + N` | Ploča za Wi-Fi i mrežu |
-| `Super + Ctrl + D` | Ploča za zaslon |
-| `Super + Ctrl + P` | Ploča za napajanje |
-| `Super + Ctrl + X` | Ploča za agente |
-| `Super + Ctrl + Alt + D` | Ploča za kalendar |
-| `Super + Ctrl + Alt + E` | Ploča za svjetski sat |
-| `Super + Ctrl + 1-9` | Uključi ili isključi ploču trake prema položaju |
-| `Super + Ctrl + S` | Izbornik za dijeljenje (putem LocalSend) |
-| `Super + Ctrl + C` | Izbornik za snimanje (snimka zaslona, snimanje zaslona, odabir boje) |
-| `Super + Ctrl + O` | Izbornik za uključivanje i isključivanje |
-| `Super + Ctrl + H` | Izbornik za hardver |
-| `Super + Ctrl + E` | Odabir emojija |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Super + Ctrl + A`           | Ploča zvuka    |
+| `Super + Ctrl + B`           | Ploča Bluetootha    |
+| `Super + Ctrl + N`           | Ploča Wi-Fi/mreže    |
+| `Super + Ctrl + D`           | Ploča zaslona    |
+| `Super + Ctrl + P`           | Ploča napajanja    |
+| `Super + Ctrl + X`           | Ploča agenata    |
+| `Super + Ctrl + Alt + D`           | Ploča kalendara    |
+| `Super + Ctrl + Alt + E`           | Ploča svjetskog sata    |
+| `Super + Ctrl + 1-9`           | Prebaci ploču trake prema položaju    |
+| `Super + Ctrl + S` | Izbornik dijeljenja (putem LocalSend) |
+| `Super + Ctrl + C` | Izbornik snimanja (snimka zaslona, snimanje, birač boja) |
+| `Super + Ctrl + O` | Izbornik prebacivanja |
+| `Super + Ctrl + H` | Izbornik hardvera |
+| `Super + Ctrl + E` | Birač emojija |
 | `Super + Ctrl + .` | Transkodiraj medije |
-| `Super + Shift + Ctrl + A` | Pokreni zadanog agenta |
+| `Super + Shift + Ctrl + A` | Pokreni svog zadanog agenta |
 | `Power` key | Izbornik sustava |
 | `Super + Shift + Copilot` key | Izbornik Omarchy |
 
 ## Prilagodbe
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Shift + Brightness Up` | Najveća svjetlina zaslona |
-| `Shift + Brightness Down` | Najmanja svjetlina zaslona |
-| `Alt + Brightness Up/Down` | Precizne promjene svjetline od 1 % |
-| `Alt + Volume Up/Down` | Precizne promjene glasnoće od 1 % |
-| `Keyboard Brightness Up/Down` | Svjetlija/tamnija pozadinska rasvjeta tipkovnice |
-| `Keyboard Backlight` | Kreći se kroz razine pozadinske rasvjete tipkovnice |
-| `Ctrl + Brightness Up/Down` | Svjetlija/tamnija pozadinska rasvjeta tipkovnice, na tipkovnicama bez vlastitih tipki |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Shift + Brightness Up` | Maksimalna svjetlina zaslona |
+| `Shift + Brightness Down` | Minimalna svjetlina zaslona |
+| `Alt + Brightness Up/Down` | Precizne promjene svjetline od 1% |
+| `Alt + Volume Up/Down` | Precizne promjene glasnoće od 1% |
+| `Keyboard Brightness Up/Down` | Svjetlije/tamnije pozadinsko osvjetljenje tipkovnice |
+| `Keyboard Backlight` | Kreći se kroz razine pozadinskog osvjetljenja tipkovnice |
+| `Ctrl + Brightness Up/Down` | Svjetlije/tamnije pozadinsko osvjetljenje tipkovnice, na tipkovnicama bez vlastitih tipki |
 | `Mic Mute` | Utišaj mikrofon |
 | `Shift + Mute` | Promijeni izlaz zvuka |
-| `Touchpad Toggle` | Uključi ili isključi dodirnu podlogu |
-| `Display` key | Kreći se kroz rasporede radnog prostora |
-| `Alt + Play` | Sljedeća skladba |
-| `Alt + Shift + Play` | Prethodna skladba |
+| `Touchpad Toggle` | Uključi ili isključi dodirnu ploču |
+| `Display` key | Kreći se kroz raspored radnog prostora |
+| `Alt + Play` | Sljedeća pjesma |
+| `Alt + Shift + Play` | Prethodna pjesma |
 
 ## Pokretanje aplikacija
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Super + Return` | Terminal |
-| `Super + Alt + Return` | Terminal Tmux |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Super + Return`           | Terminal    |
+| `Super + Alt + Return` | Tmux terminal |
 | `Super + Ctrl + Return` | Herdr (upravitelj agenata) |
-| `Super + Shift + Return` or `Super + Shift + B` | Preglednik |
-| `Super + Shift + Alt + B` | Preglednik (privatni/anonimni način) |
-| `Super + Shift + F` | Upravitelj datoteka |
-| `Super + Shift + Alt + F` | Upravitelj datoteka u cwd-u terminala |
-| `Super + Shift + M` | Glazba (Spotify) |
-| `Super + Shift + Alt + M` | Glazba (cliamp) |
-| `Super + Shift + /` | Upravitelj lozinki (1password) |
-| `Super + Shift + Q` or `Calculator` key | Kalkulator (Omacalc) |
-| `Super + Shift + D` | Docker (lazydocker, nakon instalacije) |
-| `Super + Shift + T` | Aktivnost (btop) |
-| `Super + Shift + N` | Uređivač (Plain ili tvoj odabrani zadani) |
-| `Super + Shift + C` | Kalendar ([HEY](https://hey.com/)) |
-| `Super + Shift + E` | E-pošta ([HEY](https://hey.com/)) |
-| `Super + Shift + Alt + E` | Nova e-pošta ([HEY](https://hey.com/)) |
-| `Super + Shift + A` | AI (ChatGPT) |
-| `Super + Shift + Alt + A` | AI (Grok) |
-| `Super + Shift + G` | Aplikacija za poruke (Signal) |
-| `Super + Shift + P` | Google Photos |
-| `Super + Shift + S` | Google Maps |
-| `Super + Shift + Alt + G` | Aplikacija za poruke (WhatsApp) |
-| `Super + Shift + Ctrl + G` | Aplikacija za poruke (Google) |
-| `Super + Shift + O` | Obsidian |
-| `Super + Shift + W` | Pisanje (Omawrite) |
-| `Super + Shift + X` | X |
-| `Super + Shift + Alt + X` | X (nova objava) |
-| `Super + Shift + Y` | YouTube |
+| `Super + Shift + Return` or `Super + Shift + B`  | Preglednik    |
+| `Super + Shift + Alt + B`           | Preglednik (privatni/incognito)    |
+| `Super + Shift + F`           | Upravitelj datoteka    |
+| `Super + Shift + Alt + F`           | Upravitelj datoteka u cwd terminala    |
+| `Super + Shift + M`           | Glazba (Spotify)    |
+| `Super + Shift + Alt + M`           | Glazba (cliamp)    |
+| `Super + Shift + /`           | Upravitelj lozinki (1password)    |
+| `Super + Shift + Q` or `Calculator` key  | Kalkulator (Omacalc)    |
+| `Super + Shift + D`           | Docker (lazydocker, nakon instalacije)    |
+| `Super + Shift + T`           | Aktivnost (btop)    |
+| `Super + Shift + N`           | Uređivač (Plain, ili vaš odabrani zadani)  |
+| `Super + Shift + C`           | Kalendar ([HEY](https://hey.com/))  |
+| `Super + Shift + E`           | E-pošta ([HEY](https://hey.com/))  |
+| `Super + Shift + Alt + E`           | Nova e-pošta ([HEY](https://hey.com/))  |
+| `Super + Shift + A`           | AI (ChatGPT)  |
+| `Super + Shift + Alt + A`           | AI (Grok)  |
+| `Super + Shift + G`           | Glasnik (Signal)  |
+| `Super + Shift + P`           | Google Photos  |
+| `Super + Shift + S`           | Google Maps  |
+| `Super + Shift + Alt + G`           | Glasnik (WhatsApp)  |
+| `Super + Shift + Ctrl + G`           | Glasnik (Google)  |
+| `Super + Shift + O`           | Obsidian  |
+| `Super + Shift + W`           | Pisanje (Omawrite)  |
+| `Super + Shift + X`           | X |
+| `Super + Shift + Alt + X`           | X (nova objava) |
+| `Super + Shift + Y`           | YouTube |
 
-Promijeni ili dodaj tipkovničke prečace pod _Postavke > Tipkovnica > Tipkovničke prečice_.
+Promijenite ili dodajte tipkovničke prečice pod _Setup > Keyboard > Keybindings_.
 
-Na izdanju za Kinu tipkovnički prečaci za usluge koje ne rade u kontinentalnoj Kini vode na njihove lokalne zamjene: `Super + Shift + A` otvara DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap i `Super + Shift + X` Weibo. Tipkovnički prečaci za Spotify, Signal, HEY, WhatsApp, Google Messages i Google Photos tamo su ostavljeni nevezani.
+Na izdanju za Kinu, tipkovničke prečice za usluge koje ne rade u kontinentalnoj Kini vode na njihove lokalne zamjene: `Super + Shift + A` otvara DeepSeek, `Super + Shift + Alt + A` Qwen, `Super + Shift + Y` Bilibili, `Super + Shift + S` Amap i `Super + Shift + X` Weibo. Tipkovničke prečice za Spotify, Signal, HEY, WhatsApp, Google Messages i Google Photos tamo su ostavljene nevezane.
 
 ## Univerzalni međuspremnik
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Super + A` | Odaberi sve u aplikacijama koje podržavaju `Ctrl + A` |
-| `Super + C` | Kopiraj |
-| `Super + X` | Izreži (ne u terminalu) |
-| `Super + V` | Zalijepi |
-| `Super + Ctrl + V` | Upravitelj međuspremnika |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Super + A`           | Odaberi sve u aplikacijama koje podržavaju `Ctrl + A`    |
+| `Super + C`           | Kopiraj    |
+| `Super + X`           | Izreži (ne u terminalu)    |
+| `Super + V`           | Zalijepi    |
+| `Super + Ctrl + V`           | Upravitelj međuspremnika    |
 
-Oni rade svugdje, uključujući terminal. Pogledaj [međuspremnik](11-unified-clipboard-history.md).
+One rade posvuda, uključujući terminal. Pogledajte [međuspremnik](11-unified-clipboard-history.md).
 
 ## Snimanje
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Print Screen` | Snimka zaslona |
-| `Super + Ctrl + Alt + C` | Snimka zaslona (ista snimka, za tipkovnice bez tipke Print Screen) |
-| `Super + Ctrl + C` | Izbornik za snimanje |
-| `Alt + Print Screen` | Snimanje zaslona |
-| `Super + Shift + Ctrl + Alt + C` | Snimanje zaslona bez zvuka, uz preskakanje izbornika (pritisni ponovno za zaustavljanje) |
-| `Super + Print Screen` | Odabir boje |
+| Tipkovnička prečica              | Funkcija                       |
+| ------------------- | ------------------------------ |
+| `Print Screen`            | Snimka zaslona                      |
+| `Super + Ctrl + Alt + C`            | Snimka zaslona (isti snimak, za tipkovnice bez tipke Print Screen) |
+| `Super + Ctrl + C` | Izbornik snimanja |
+| `Alt + Print Screen`            | Snimanje zaslona                     |
+| `Super + Shift + Ctrl + Alt + C` | Snimanje zaslona bez zvuka, uz preskakanje izbornika (pritisnite ponovno za zaustavljanje) |
+| `Super + Print Screen` | Birač boja |
 | `Super + Ctrl + Print Screen` | Izdvajanje teksta u međuspremnik |
 | `Super + Alt + [` | Smanji preklapanje web-kamere tijekom snimanja |
 | `Super + Alt + ]` | Povećaj preklapanje web-kamere tijekom snimanja |
-| `Alt + Shift + L` | Kopiraj trenutačni URL iz web-aplikacije ili preglednika |
-| `Alt + Shift + D` | Preuzmi videozapis s trenutačne stranice u `~/Videos` |
-| `Alt + Space` | Pokreni/zaustavi diktiranje (zahtijeva _Postavke > Zadane postavke > Diktiranje_) |
-| `Right Alt` | Drži za diktiranje (zahtijeva _Postavke > Zadane postavke > Diktiranje_) |
+| `Alt + Shift + L` | Kopiraj trenutni URL iz web-aplikacije ili preglednika |
+| `Alt + Shift + D` | Preuzmi video na trenutnoj stranici u `~/Videos` |
+| `Alt + Space` | Pokreni/zaustavi diktiranje (zahtijeva _Setup > Defaults > Dictation_) |
+| `Right Alt` | Drži za diktiranje (zahtijeva _Setup > Defaults > Dictation_) |
 
-Kod snimanja zaslona tipkovnički prečac prvo pita koji zvuk želiš, a zatim počinje snimati. Pritisni ga ponovno za zaustavljanje. Pojedinosti pogledaj u [snimke zaslona i snimanje](14-screenshots-recording.md).
+Kod snimanja zaslona, tipkovnička prečica prvo pita koji zvuk želite, zatim započinje snimanje. Pritisnite je ponovno za zaustavljanje. Pogledajte [snimke zaslona i snimanje](14-screenshots-recording.md) za detalje.
 
-Svim mogućnostima snimanja može se pristupiti i pod _Okidač > Snimanje_ u izborniku Omarchy (`Super + Space`).
+Sve opcije snimanja također su dostupne pod _Trigger > Capture_ u izborniku Omarchy (`Super + Space`).
 
 ## Obavijesti
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Super + ,` | Djeluj na najnoviju obavijest: otvori je ili pritisni njezinu jedinu tipku, odaberi među njezinim mogućnostima ili je odbaci kad ih nema |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Super + ,` | Djeluj na najnoviju obavijest: otvori je ili pritisni njezin jedini gumb, odaberi iz njezinih izbora ili je odbaci kada ih nema  |
 | `Super + Shift + ,` | Odbaci sve obavijesti |
-| `Super + Ctrl + ,` | Upravljaj obavijestima tipkovnicom |
-| `Super + Alt + ,` | Odbaci najnoviju obavijest |
-| `Super + Shift + Alt + ,` | Otvori povijest obavijesti |
-| `Super + Ctrl + Alt + ,` | Uključi ili isključi utišavanje obavijesti |
+| `Super + Ctrl + ,` | Upravljaj obavijestima tipkovnicom  |
+| `Super + Alt + ,` | Odbaci najnoviju obavijest  |
+| `Super + Shift + Alt + ,` | Otvori povijest obavijesti  |
+| `Super + Ctrl + Alt + ,` | Prebaci utišavanje obavijesti  |
 
 ## Stil
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
 | `Super + Ctrl + T` | Odaberi novu temu (također `Super + Ctrl + Shift + Space`) |
 | `Super + Ctrl + W` | Odaberi pozadinu teme (također `Super + Ctrl + Space`) |
-| `Super + Backspace` | Uključi ili isključi prozirnost prozora |
-| `Super + Ctrl + Backspace` | Uključi ili isključi kvadratni omjer za jedan prozor |
+| `Super + Backspace` | Prebaci prozirnost na prozoru |
+| `Super + Ctrl + Backspace` | Prebaci kvadratni omjer za jedan prozor |
 
-Dodaj svoje pozadinske slike putem _Instalacija > Stil > Pozadina_ u izborniku Omarchy.
+Dodajte vlastite pozadinske slike putem _Install > Style > Background_ u izborniku Omarchy.
 
-Svim mogućnostima stila može se pristupiti i pod _Izgled_ u izborniku Omarchy (`Super + Space`).
+Sve opcije stila također su dostupne pod _Appearance_ u izborniku Omarchy (`Super + Space`).
 
-## Prekidači
+## Prebacivanja
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Super + Ctrl + I` | Uključi ili isključi zaključavanje u mirovanju |
-| `Super + Ctrl + Delete` | Uključi ili isključi zaslon prijenosnog računala |
-| `Super + Ctrl + Alt + Delete` | Uključi ili isključi zrcaljenje zaslona prijenosnog računala |
-| `Super + Shift + Space` | Uključi ili isključi gornju traku |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Super + Ctrl + I` | Prebaci zaključavanje pri mirovanju |
+| `Super + Ctrl + Delete` | Prebaci zaslon prijenosnog računala uključen/isključen |
+| `Super + Ctrl + Alt + Delete` | Prebaci zrcaljenje zaslona prijenosnog računala |
+| `Super + Shift + Space` | Prebaci gornju traku  |
 | `Shift + Play` | Prebaci na sljedeći izvor medija |
-| `Super + Shift + Backspace` | Uključi ili isključi razmake među prozorima |
-| `Super + Ctrl + Alt + F` | Uključi ili isključi radnu površinu na cijelom zaslonu (gornja traka + razmaci među prozorima) |
+| `Super + Shift + Backspace` | Prebaci razmake među prozorima |
+| `Super + Ctrl + Alt + F` | Prebaci radnu površinu na cijeli zaslon (gornja traka + razmaci među prozorima) |
 
 ## Podsjetnici
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Super + Ctrl + R` | Postavi podsjetnik |
-| `Super + Ctrl + Alt + R` | Pogledaj sve podsjetnike |
-| `Super + Ctrl + Shift + R` | Obriši sve podsjetnike |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Super + Ctrl + R` | Postavi podsjetnik  |
+| `Super + Ctrl + Alt + R` | Pogledaj sve podsjetnike  |
+| `Super + Ctrl + Shift + R` | Obriši sve podsjetnike  |
 
-## Info obavijesti
+## Obavijesti
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Super + Ctrl + Alt + T` | Prikaži vrijeme kao obavijest |
-| `Super + Ctrl + Alt + B` | Prikaži bateriju kao obavijest |
-| `Super + Ctrl + Alt + W` | Uključi ili isključi prikaz vremenskih prilika kao obavijesti |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Super + Ctrl + Alt + T` | Prikaži vrijeme kao obavijest  |
+| `Super + Ctrl + Alt + B` | Prikaži bateriju kao obavijest  |
+| `Super + Ctrl + Alt + W` | Prebaci vrijeme kao obavijest  |
 
 ## Tmux
 
-Većina tipkovničkih prečaca za Tmux počinje tipkom prefiksa: pritisni je, pusti je, a zatim pritisni sljedeću tipku. Prefiks je `Ctrl + Space` (`Ctrl + B` također radi). Te tipkovničke prečace možeš promijeniti u `~/.config/tmux/tmux.conf`. Što je Tmux, pogledaj u [terminal](25-terminal.md#tmux).
+Većina Tmux tipkovničkih prečica započinje tipkom prefiksa: pritisnite je, pustite, zatim pritisnite sljedeću tipku. Prefiks je `Ctrl + Space` (`Ctrl + B` također radi). Ove tipkovničke prečice možete promijeniti u `~/.config/tmux/tmux.conf`. Pogledajte [terminal](25-terminal.md#tmux) za objašnjenje što je Tmux.
 
 ### Okna
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Prefix + v` | Podijeli okno bočno (okomito) |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
+| `Prefix + v` | Podijeli okno pored (okomito) |
 | `Prefix + h` | Podijeli okno ispod (vodoravno) |
-| `Prefix + x` | Uništi okno |
-| `Prefix + z` | Uključi ili isključi zumiranje okna (cijeli zaslon) |
+| `Prefix + x` | Ukloni okno |
+| `Prefix + z` | Prebaci zumiranje okna (cijeli zaslon) |
 | `Alt + Return` | Podijeli okno ispod (bez prefiksa) |
-| `Alt + Shift + Return` | Podijeli okno bočno (bez prefiksa) |
-| `Alt + Escape` | Uništi okno (bez prefiksa) |
+| `Alt + Shift + Return` | Podijeli okno pored (bez prefiksa) |
+| `Alt + Escape` | Ukloni okno (bez prefiksa) |
 | `Ctrl + Alt + Arrows` | Kreći se između okana |
 | `Ctrl + Alt + Shift + Arrows` | Promijeni veličinu okana |
 
 ### Prozori
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
 | `Prefix + c` | Novi prozor |
-| `Prefix + k` | Uništi prozor |
+| `Prefix + k` | Ukloni prozor |
 | `Prefix + r` | Preimenuj prozor |
 | `Alt + 1-9` | Idi na određeni prozor |
 | `Alt + Arrow Left/Right` | Kreći se između prozora |
-| `Alt + Shift + Arrow Left/Right` | Premjesti prozor ulijevo/udesno |
+| `Alt + Shift + Arrow Left/Right` | Premjesti prozor lijevo/desno |
 
 ### Sesije
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
 | `Prefix + C` | Nova sesija |
-| `Prefix + K` | Uništi sesiju |
+| `Prefix + K` | Ukloni sesiju |
 | `Prefix + R` | Preimenuj sesiju |
 | `Prefix + N` | Sljedeća sesija |
 | `Prefix + P` | Prethodna sesija |
 | `Alt + Arrow Up/Down` | Kreći se između sesija |
-| `Prefix + s` | Prikaži popis sesija |
+| `Prefix + s` | Popiši sesije |
 | `Prefix + d` | Odvoji se od sesije |
 
-### Način kopiranja (u stilu vi)
+### Način kopiranja (vi-stil)
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
 | `Prefix + [` | Uđi u način kopiranja |
 | `v` | Započni odabir (u načinu kopiranja) |
 | `y` | Kopiraj odabir (u načinu kopiranja) |
 
 ### Općenito
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
 | `Prefix + q` | Ponovno učitaj konfiguraciju |
-| `Prefix + ?` | Prikaži tipkovničke prečace za Tmux |
-| `Prefix + :` | Naredbeni upit |
+| `Prefix + ?` | Prikaži Tmux tipkovničke prečice |
+| `Prefix + :` | Naredbeni redak |
 
-### Funkcije rasporeda za Tmux
+### Funkcije rasporeda Tmuxa
 
-Te se funkcije moraju pokrenuti unutar sesije Tmuxa. Kako svaka od njih izgleda, pogledaj u [funkcije rasporeda za Tmux](25-terminal.md#tmux-layout-functions).
+Ove funkcije moraju se pokrenuti unutar Tmux sesije. Pogledajte [Funkcije rasporeda Tmuxa](25-terminal.md#tmux-layout-functions) kako svaka izgleda.
 
 | Naredba | Funkcija |
 | ------- | -------- |
 | `tdl <ai> [<second_ai>]` | Stvori razvojni raspored s uređivačem, AI-jem i terminalom |
-| `tdlm <ai> [<second_ai>]` | Stvori razvojni raspored za svaki poddirektorij |
-| `tds` | Stvori razvojni kvadrat s uređivačem, alatom za praćenje razlika, terminalom i opencodeom |
+| `tdlm <ai> [<second_ai>]` | Stvori razvojni raspored po poddirektoriju |
+| `tds` | Stvori razvojni kvadrat s uređivačem, promatračem razlika, terminalom i opencode |
 | `tsl <count> <command>` | Stvori raspored roja s više okana |
 
-## Terminal Ghostty
+## Ghostty Terminal
 
-Ghostty je jedan od [terminala](25-terminal.md) koje možeš instalirati putem _Instalacija > Terminal_ u izborniku Omarchy.
+Ghostty je jedan od [terminala](25-terminal.md) koje možete instalirati putem _Install > Terminal_ u izborniku Omarchy.
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
+| Tipkovnička prečica                  | Funkcija              |
+| ----------------------- | --------------------- |
 | `Ctrl + Shift + E` | Nova podjela ispod |
-| `Ctrl + Shift + O` | Nova podjela bočno |
+| `Ctrl + Shift + O` | Nova podjela pored |
 | `Ctrl + Alt + Arrows` | Kreći se između podjela |
 | `Super + Ctrl + Shift + Arrows` | Promijeni veličinu podjele za 10 redaka |
 | `Super + Ctrl + Shift + Alt + Arrows` | Promijeni veličinu podjele za 100 redaka |
-| `Ctrl + Shift + T` | Nova kartica |
+| `Ctrl + Shift + T` | Nova kartica  |
 | `Ctrl + Shift + Arrows` | Kreći se između kartica |
 | `Alt + Numbers` | Idi na određenu karticu |
 | `Shift + Pg Up/Down` | Pomiči se kroz povijest |
@@ -390,78 +391,78 @@ Ghostty je jedan od [terminala](25-terminal.md) koje možeš instalirati putem _
 
 ## Upravitelj datoteka
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Ctrl + L` | Idi na putanju |
-| `Space` | Pregledaj datoteku (strelice služe za navigaciju) |
-| `Alt + Up` | Idi gore u nadređenu mapu |
+| Tipkovnička prečica              | Funkcija                       |
+| ------------------- | ------------------------------ |
+| `Ctrl + L`            | Idi na putanju                     |
+| `Space`               | Pretpregled datoteke (strelice navigiraju) |
+| `Alt + Up`       | Idi gore u nadređenu mapu        |
 
-## Neovim (s lazyvim)
+## Neovim (w/ lazyvim)
 
 ### Navigacija
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `Space` | Prikaži mogućnosti naredbi |
-| `Space Space` | Otvori datoteku neizrazitim pretraživanjem |
-| `Space E` | Uključi ili isključi bočnu traku |
-| `Space G G` | Prikaži kontrole za git |
-| `Space S G` | Pretraži sadržaj datoteke |
-| `Ctrl + W W` | Skači između bočne trake i uređivača |
-| `Ctrl + Left/right arrow` | Promijeni veličinu bočne trake |
-| `Shift + H` | Idi na lijevu karticu datoteke |
-| `Shift + L` | Idi na desnu karticu datoteke |
-| `Space B D` | Zatvori karticu datoteke |
+| Tipkovnička prečica                   | Funkcija                        |
+| ------------------------ | ------------------------------- |
+| `Space`                    | Prikaži opcije naredbi            |
+| `Space Space`              | Otvori datoteku putem nejasnog pretraživanja      |
+| `Space E`                  | Prebaci bočnu traku                  |
+| `Space G G`                | Prikaži git kontrole               |
+| `Space S G`                | Pretraži sadržaj datoteke             |
+| `Ctrl + W W`               | Skači između bočne trake i uređivača |
+| `Ctrl + Left/right arrow`  | Promijeni veličinu bočne trake          |
+| `Shift + H`                      | Idi na lijevu karticu datoteke             |
+| `Shift + L`                      | Idi na desnu karticu datoteke            |
+| `Space B D`                | Zatvori karticu datoteke                  |
 
-### Dok si u bočnoj traci
+### Dok ste u bočnoj traci
 
-| Tipkovnički prečac | Funkcija |
-| --- | --- |
-| `A` | Dodaj novu datoteku u nadređeni direktorij |
-| `Shift + A` | Dodaj novi poddirektorij u nadređeni direktorij |
-| `D` | Izbriši označenu datoteku/direktorij |
-| `M` | Premjesti označenu datoteku/direktorij |
-| `R` | Preimenuj označenu datoteku/direktorij |
-| `?` | Prikaži pomoć za sve naredbe |
+| Tipkovnička prečica                   | Funkcija                        |
+| ------------------------ | ------------------------------- |
+| `A`                        | Dodaj novu datoteku u nadređeni direktorij      |
+| `Shift + A`                | Dodaj novi poddirektorij u nadređeni direktorij    |
+| `D`                        | Izbriši istaknutu datoteku/direktorij     |
+| `M`                        | Premjesti istaknutu datoteku/direktorij       |
+| `R`                        | Preimenuj istaknutu datoteku/direktorij     |
+| `?`                        | Prikaži pomoć za sve naredbe      |
 
-[Pogledaj sve tipkovničke prečace za Neovim koje je konfigurirao LazyVim](https://www.lazyvim.org/keymaps).
+[Pogledajte sve Neovim tipkovničke prečice koje konfigurira LazyVim](https://www.lazyvim.org/keymaps).
 
 ## Brzi emojiji
 
-Možeš upotrijebiti `Super + Ctrl + E` za prikaz potpunog birača emojija koji tvoj odabir upisuje izravno u aplikaciju u kojoj se nalaziš ili možeš upotrijebiti ove mogućnosti za brzi pristup. Pritisni `Shift + CapsLock`, pusti, a zatim upiši dvije tipke koje slijede.
+Možete koristiti `Super + Ctrl + E` za prikaz potpunog birača emojija koji vaš odabir upisuje izravno u aplikaciju u kojoj se nalazite ili možete koristiti ove opcije brzog pristupa. Pritisnite `Shift + CapsLock`, pustite, zatim upišite dvije tipke koje slijede.
 
-| Tipkovnički prečac | EM | Trag |
+| Tipkovnička prečica       | EM | Trag       |
 | ------------ | -- | ---------- |
-| `Shift + CapsLock M S` | 😄 | osmijeh |
-| `Shift + CapsLock M C` | 😂 | plač |
-| `Shift + CapsLock M L` | 😍 | ljubav |
-| `Shift + CapsLock M V` | ✌️ | pobjeda |
-| `Shift + CapsLock M H` | ❤️ | srce |
-| `Shift + CapsLock M Y` | 👍 | da |
-| `Shift + CapsLock M N` | 👎 | ne |
-| `Shift + CapsLock M F` | 🖕 | jebi se |
-| `Shift + CapsLock M W` | 🤞 | želja |
-| `Shift + CapsLock M R` | 🤘 | rock |
-| `Shift + CapsLock M K` | 😘 | poljubac |
-| `Shift + CapsLock M E` | 🙄 | kolutanje očima |
-| `Shift + CapsLock M I` | 😉 | namigivanje |
-| `Shift + CapsLock M P` | 🙏 | moli |
-| `Shift + CapsLock M D` | 🤤 | slinjenje |
-| `Shift + CapsLock M M` | 💰 | novac |
-| `Shift + CapsLock M X` | 🎉 | proslava |
-| `Shift + CapsLock M 1` | 💯 | 100% |
-| `Shift + CapsLock M T` | 🥂 | zdravica |
-| `Shift + CapsLock M O` |👌 | u redu |
+| `Shift + CapsLock M S` | 😄 | osmijeh      |
+| `Shift + CapsLock M C` | 😂 | plač        |
+| `Shift + CapsLock M L` | 😍 | ljubav       |
+| `Shift + CapsLock M V` | ✌️ | pobjeda    |
+| `Shift + CapsLock M H` | ❤️ | srce      |
+| `Shift + CapsLock M Y` | 👍 | da        |
+| `Shift + CapsLock M N` | 👎 | ne         |
+| `Shift + CapsLock M F` | 🖕 | fuck       |
+| `Shift + CapsLock M W` | 🤞 | želja       |
+| `Shift + CapsLock M R` | 🤘 | rock       |
+| `Shift + CapsLock M K` | 😘 | poljubac       |
+| `Shift + CapsLock M E` | 🙄 | kolutanje očima    |
+| `Shift + CapsLock M I` | 😉 | namigivanje       |
+| `Shift + CapsLock M P` | 🙏 | molitva |
+| `Shift + CapsLock M D` | 🤤 | slinjenje      |
+| `Shift + CapsLock M M` | 💰 | novac      |
+| `Shift + CapsLock M X` | 🎉 | xellebrate |
+| `Shift + CapsLock M 1` | 💯 | 100%       |
+| `Shift + CapsLock M T` | 🥂 | nazdravljanje      |
+| `Shift + CapsLock M O` |👌 | ok |
 | `Shift + CapsLock M G` |👋 | pozdrav |
 | `Shift + CapsLock M A` |💪 | ruka |
-| `Shift + CapsLock M B` |🤯 | eksplozija uma |
+| `Shift + CapsLock M B` |🤯 | oduševljenje |
 
 ## Brza dovršavanja
 
-| Tipkovnički prečac | Dovršavanje |
+| Tipkovnička prečica       | Dovršavanje       |
 | ------------ |  ---------- |
-| `Shift + CapsLock Space Space` | — (duga crtica) |
-| `Shift + CapsLock Space N` | Tvoje ime (kako je uneseno pri postavljanju) |
-| `Shift + CapsLock Space E` | Tvoja e-pošta (kako je unesena pri postavljanju) |
+| `Shift + CapsLock Space Space` | — (mdash)   |
+| `Shift + CapsLock Space N` | Vaše ime (kako je uneseno pri postavljanju)  |
+| `Shift + CapsLock Space E` | Vaša e-pošta (kako je unesena pri postavljanju)  |
 
-Možeš dodati još svojih uređivanjem `~/.XCompose`, a zatim pokretanjem `omarchy restart xcompose` u terminalu kako bi promjene bile preuzete.
+Možete dodati još svojih uređivanjem `~/.XCompose`, zatim pokretanjem `omarchy restart xcompose` u terminalu kako bi se promjene preuzele.

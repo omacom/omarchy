@@ -141,6 +141,15 @@ const split = accountLines([{
   accounts: [{id: 'main', email: 'main@example.com', plan: 'Max 20x'}, {id: 'side', email: '', plan: 'Pro'}]
 }])
 assertDeepEqual(split.map(p => p.accountName), ['main@example.com', ''], 'each split account line carries only its own email')
+const agySplit = accountLines([{
+  providerId: 'agy', providerName: 'Gemini', accountName: 'main@example.com',
+  accounts: [{id: 'main', label: 'Main', email: 'main@example.com', plan: 'Ultra', active: true}, {id: 'work', label: 'Work', email: 'work@example.com', plan: 'Pro', active: false}]
+}])
+assertDeepEqual(agySplit.map(p => [p.lineId, p.tierLabel]), [['agy/main@example.com', 'Ultra'], ['agy/work@example.com', 'Pro']], 'accountLines splits multi-account agy into one line per account')
+const panelSignOut = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const signOutArgs = new Function('signOutProviders', panelSignOut.match(/function signOutArgs\([^]*?\n  \}/)[0] + '\nreturn signOutArgs')(['agy', 'claude', 'codex', 'grok'])
+assertDeepEqual(signOutArgs({providerId: 'agy'}), ['agy', 'primary'], 'single-account agy signs out primary')
+assertDeepEqual(signOutArgs({providerId: 'agy', account: {id: 'work'}}), ['agy', 'work'], 'multi-account agy signs out the selected account')
 panelProviders = orderedProviders(panelProviders)
 assertDeepEqual(panelProviders.map(p => p.providerId), ['codex', 'kimi', 'claude', 'grok'], 'saved order keeps its agents in place and puts new ones last')
 moveProvider('grok', 0)
@@ -346,6 +355,16 @@ const discreteOffers = evalOffers([
 assertEqual(discreteOffers[0].shortfall, null, 'a discrete-GPU recipe checks host ram_gib against free RAM')
 assertEqual(discreteOffers[0].facts.memory_gib, 23.3, 'a discrete-GPU offer keeps VRAM memory_gib for display')
 assertDeepEqual(discreteOffers[1].shortfall, { needs: 41, free: 12 }, 'a recipe without ram_gib falls back to memory_gib')
+const unavailable = new Function(fn('showLocalModelUnavailable') + '\nreturn showLocalModelUnavailable')()
+const tooBig = { kind: 'text', available: false }
+assertEqual(unavailable(0, [tooBig, { kind: 'image', available: true }], {}), true, 'an image recipe does not satisfy the local agent picker')
+assertEqual(unavailable(0, [{ kind: 'image', available: true }], {}), true, 'an image-only catalog has no local text models')
+assertEqual(unavailable(0, [], {}), true, 'an empty loaded catalog has no local text models')
+assertEqual(unavailable(0, null, {}), false, 'a catalog still loading does not imply incompatibility')
+assertEqual(unavailable(0, [tooBig, { kind: 'text', available: true }], {}), false, 'an available recipe already added does not imply incompatibility')
+assertEqual(unavailable(1, [tooBig], {}), false, 'an existing local setup takes the place of the incompatibility message')
+assertEqual(unavailable(0, [tooBig], { old: { kind: 'text', fits: true, unit: 'inactive' } }), false,
+  'an installed local model that can still start takes precedence over the latest catalog')
 const builtDiscrete = build(
   { d: { recipe: 'd', kind: 'text', unit: 'inactive' } },
   [],
@@ -634,15 +653,21 @@ assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdat
 const signInProvidersSrc = source.match(/readonly property var signInProviders: (\[[\s\S]*?\n  \])/)[1]
 const cnGroupIdsSrc = source.match(/readonly property var cnGroupIds: \((\{[\s\S]*?\n  \})\)/)[1]
 const addGroupSrc = fn('addGroup')
+const usesPrivateSrc = fn('usesPrivateBrowser')
 const evalPicker = isChinaRegion => new Function(
   'Commons', 'isChinaRegion',
   'const signInProviders = ' + signInProvidersSrc + '\n' +
   'const cnGroupIds = ' + cnGroupIdsSrc + '\n' +
   addGroupSrc + '\n' +
-  'return { signInProviders, addGroup }'
+  usesPrivateSrc + '\n' +
+  'return { signInProviders, addGroup, usesPrivateBrowser }'
 )({ I18n: { t: key => key } }, isChinaRegion)
 
 const globalPicker = evalPicker(false)
+assertEqual(globalPicker.usesPrivateBrowser('claude'), true, 'claude uses private browser for additional accounts')
+assertEqual(globalPicker.usesPrivateBrowser('codex'), true, 'codex uses private browser for additional accounts')
+assertEqual(globalPicker.usesPrivateBrowser('grok'), true, 'grok uses private browser for additional accounts')
+assertEqual(globalPicker.usesPrivateBrowser('agy'), true, 'agy uses private browser for additional accounts')
 assertDeepEqual(
   globalPicker.addGroup('subscription').map(p => p.providerId),
   ['claude', 'codex', 'grok', 'agy', 'muse', 'cursor', 'copilot', 'more-subscriptions'],
