@@ -8,10 +8,9 @@ echo "Keep fcitx5's virtual keyboard persistent across input-method activations"
 # user-written waylandim.conf is left alone.
 omarchy-input-method configure --defaults
 
-# Fcitx reads PersistentVirtualKeyboard only at startup, so a running
-# instance keeps recreating the device until it restarts. Outside a
-# graphical session the unit starts at the next login and reads it then.
-if systemctl --user is-active --quiet graphical-session.target; then
+# Fcitx reads PersistentVirtualKeyboard at startup. Leave a stopped unit alone.
+if systemctl --user is-active --quiet graphical-session.target &&
+  systemctl --user is-active --quiet omarchy-fcitx5.service; then
   if ! omarchy-restart-xcompose; then
     echo "Fcitx did not restart; the persistent virtual keyboard applies at the next login."
   fi
