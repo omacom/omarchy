@@ -10,16 +10,20 @@ by, so the record and the default agent agree on which agent this is.
 Local stats come from Antigravity's history log, conversation summaries, and
 conversation transcripts under ~/.gemini/antigravity-cli/, and from the
 Antigravity answers pi, omp, OpenClaw, and opencode's Antigravity plugin
-recorded; no other collector counts those. The plan and
-limits come from the Google Cloud Code API (v1internal:loadCodeAssist and
-v1internal:retrieveUserQuotaSummary), asked with the sign-in agy keeps in the
-Secret Service keyring (or its antigravity-oauth-token file), or with the
-Antigravity sign-in omp, pi, or opencode's Antigravity plugin keeps; a lapsed
-omp sign-in is asked through `omp usage`, which renews it. Those stores are
-only ever read. The agents panel only ever reads the JSON this prints.
+recorded; no other collector counts those. When the `agy` CLI is installed and
+signed in, limits come from `agy -p /usage --output-format json` so the
+official CLI handles auth, token refresh, and Google's API itself; parked
+accounts probe in an isolated temporary `HOME` and persist any refreshed token
+back to their store. For omp, pi, or opencode sign-ins (or when `agy` is
+absent), the plan and limits come from the Google Cloud Code API
+(v1internal:loadCodeAssist, v1internal:retrieveUserQuotaSummary, and
+v1internal:retrieveUserQuota when the summary omits Gemini), with a lapsed omp
+sign-in asked through `omp usage`, reading those credential stores only. The
+agents panel only ever reads the JSON this prints.
 """
 
 import argparse
+import fcntl
 import json
 import math
 import os
@@ -28,8 +32,10 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -40,10 +46,12 @@ from collectors import (  # noqa: E402
   HttpError,
   LimitsCache,
   Stats,
+  account_entry,
   base_record,
   cached_scan,
   canonical_roots,
   emit,
+  find_command,
   jwt_claims,
   now_ms,
   number,
@@ -51,13 +59,16 @@ from collectors import (  # noqa: E402
   opencode_db,
   pi_session_roots,
   read_json,
+  registered_accounts,
   scan_max_age,
   scan_opencode,
   scan_pi_sessions,
 )
 
 AGENT_ID = "agy"
-AGENT_NAME = "Antigravity"
+# The panel names the subscription, as it does Claude and Grok; Antigravity is
+# the harness that codes on it.
+AGENT_NAME = "Gemini"
 AUTH_HELP = "Run `agy` to sign in, or sign in to Antigravity in omp, pi, or opencode."
 # How each source of a sign-in is named when it needs attention.
 SOURCE_NAMES = {"agy": "`agy`", "omp": "omp", "pi": "pi", "opencode": "opencode"}
@@ -86,8 +97,8 @@ def parse_time(value):
         parsed = parsed.replace(tzinfo=timezone.utc)
   except (ValueError, OverflowError, OSError):
     return None
-  # Go's zero time marks an uninitialized summary, not dated activity.
-  return None if parsed == datetime.min.replace(tzinfo=timezone.utc) else parsed
+  # Go's zero time and Unix epoch 0 mark an unset timestamp, not dated activity.
+  return None if parsed <= datetime(1970, 1, 1, tzinfo=timezone.utc) else parsed
 
 
 def local_day(value):
@@ -104,33 +115,47 @@ def local_day(value):
   return day.isoformat() if 2000 <= day.year <= 2100 else ""
 
 
-# The sign-in agy keeps in the keyring: its access token, when that lapses,
-# whether a refresh token stands behind it, and which kind of account it is.
-# Without a Secret Service, agy keeps the same sign-in in a file of its own.
-def login():
-  try:
-    raw = subprocess.check_output(
-      ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
-      text=True, stderr=subprocess.DEVNULL, timeout=3,
-    )
-    data = json.loads(raw) if raw.strip() else None
-  except Exception:
-    data = None
-  if not isinstance(data, dict):
-    data = read_json(app_root() / "antigravity-oauth-token") or None
+# The sign-in agy keeps in the keyring (username `antigravity-unified` on agy
+# >=1.5.30, `antigravity` on earlier builds) and in its token file; whichever
+# carries the newest token expiry wins.
+def parse_agy_login(data):
   if not isinstance(data, dict):
     return None
-
   token = data.get("token") if isinstance(data.get("token"), dict) else {}
+  access = str(token.get("access_token") or data.get("access_token") or "")
+  refresh = str(token.get("refresh_token") or data.get("refresh_token") or "")
+  if not access and not refresh:
+    return None
   expires = parse_time(token.get("expiry") or data.get("expiry"))
+  raw_tier = str(data.get("user_tier") or "").strip()
   return {
     "source": "agy",
-    "accessToken": str(token.get("access_token") or data.get("access_token") or ""),
+    "accessToken": access,
     "expiresAt": expires.timestamp() if expires else 0,
-    "refresh": str(token.get("refresh_token") or data.get("refresh_token") or ""),
+    "refresh": refresh,
     "authMethod": str(data.get("auth_method") or "consumer"),
-    "email": email_of(data.get("id_token")),
+    "email": str(data.get("id_token_email") or token.get("id_token_email") or "") or email_of(data.get("id_token") or token.get("id_token")),
+    "tier": normalize_tier_label(raw_tier) if raw_tier else "",
   }
+
+
+def login(token_dir=None):
+  candidates = []
+  for priority, username in ((2, "antigravity-unified"), (1, "antigravity")):
+    try:
+      raw = subprocess.check_output(
+        ["secret-tool", "lookup", "service", "gemini", "username", username],
+        text=True, stderr=subprocess.DEVNULL, timeout=3,
+      )
+      entry = parse_agy_login(json.loads(raw) if raw.strip() else None)
+    except Exception:
+      entry = None
+    if entry:
+      candidates.append((entry["expiresAt"], priority, entry))
+  file_entry = parse_agy_login(read_json((token_dir or app_root()) / "antigravity-oauth-token"))
+  if file_entry:
+    candidates.append((file_entry["expiresAt"], 0, file_entry))
+  return max(candidates, key=lambda item: (item[0], item[1]))[2] if candidates else None
 
 
 # omp, pi, and opencode's Antigravity plugin sign in with the same Google
@@ -291,10 +316,12 @@ def listed(data, key):
 # The Gemini group's 5-hour and weekly buckets are the plan's own limits; the
 # other groups (Claude and GPT models) are scoped allowances, shown once
 # they have been touched. An answer that lists its buckets without groups
-# lists the Gemini ones. An answer of another shape (not an object, an error,
-# groups or the Gemini buckets that aren't a list) is None, a failed check
-# rather than a plan without quotas; another group's buckets of the wrong
-# shape skip that group.
+# lists the Gemini ones. One without a Gemini group never lets those other
+# groups stand in for Gemini — collect_limits falls back to retrieveUserQuota
+# for Gemini's own 5-hour bucket. An answer of
+# another shape (not an object, an error, groups or the Gemini buckets that
+# aren't a list) is None, a failed check rather than a plan without quotas;
+# another group's buckets of the wrong shape skip that group.
 def extract_limits(data):
   if not isinstance(data, dict) or "error" in data or not listed(data, "groups") or not listed(data, "buckets"):
     return None
@@ -303,18 +330,18 @@ def extract_limits(data):
     groups = [{"displayName": "Gemini", "buckets": data["buckets"]}]
   if not groups:
     return []
-  gemini = next((g for g in groups if "gemini" in str(g.get("displayName") or "").lower()), groups[0])
-  if not listed(gemini, "buckets"):
+  gemini = next((g for g in groups if "gemini" in str(g.get("displayName") or g.get("name") or "").lower()), None)
+  if gemini and not listed(gemini, "buckets"):
     return None
 
   limits = []
   session = weekly = None
-  for bucket in gemini.get("buckets") or []:
+  for bucket in (gemini or {}).get("buckets") or []:
     if not isinstance(bucket, dict) or used(bucket) is None:
       continue
     window = str(bucket.get("window") or "").lower()
-    bucket_id = str(bucket.get("bucketId") or "").lower()
-    name = str(bucket.get("displayName") or "").lower()
+    bucket_id = str(bucket.get("bucketId") or bucket.get("id") or "").lower()
+    name = str(bucket.get("displayName") or bucket.get("name") or "").lower()
     if window == "5h" or "5h" in bucket_id or "five" in name:
       session = bucket
     elif window == "weekly" or "weekly" in bucket_id or "week" in name:
@@ -327,7 +354,7 @@ def extract_limits(data):
   for group in groups:
     if group is gemini:
       continue
-    group_name = str(group.get("displayName") or "").strip()
+    group_name = str(group.get("displayName") or group.get("name") or "").strip()
     short = "Claude/GPT" if "claude" in group_name.lower() else (group_name or "3P")
     buckets = group.get("buckets")
     for bucket in buckets if isinstance(buckets, list) else []:
@@ -335,6 +362,36 @@ def extract_limits(data):
         title = f"{short} {'Weekly' if 'week' in str(bucket.get('window') or '').lower() else 'Session'}"
         limits.append({"label": title, "title": title, "percent": used(bucket), "resetsAt": reset_of(bucket)})
   return limits
+
+
+# When retrieveUserQuotaSummary omits Gemini, retrieveUserQuota still reports
+# every model's 5-hour bucket. Pick the fullest Gemini bucket — the most
+# constrained one when models don't share a pool — and drop the rolling now+5h
+# reset Google sends on untouched (0% used) buckets.
+def extract_model_limits(data):
+  if not isinstance(data, dict) or "error" in data or not listed(data, "buckets"):
+    return None
+  best_pct = None
+  best_reset = None
+  for bucket in data.get("buckets") or []:
+    if not isinstance(bucket, dict):
+      continue
+    model = str(bucket.get("modelId") or bucket.get("model_id") or "").strip().lower()
+    if model.startswith("models/"):
+      model = model[7:]
+    if not model.startswith("gemini"):
+      continue
+    pct = used(bucket)
+    if pct is None:
+      continue
+    reset = parse_time(bucket.get("resetTime") or bucket.get("reset_time")) if pct > 0 else None
+    if best_pct is None or pct > best_pct or (
+      pct == best_pct and reset is not None and (best_reset is None or reset < best_reset)
+    ):
+      best_pct, best_reset = pct, reset
+  if best_pct is None:
+    return []
+  return [{"label": "Session (5-hour)", "title": "Session", "percent": best_pct, "resetsAt": best_reset.isoformat() if best_reset else ""}]
 
 
 # The bearer token goes wherever CLOUD_CODE_URL points, so a destination
@@ -348,6 +405,102 @@ def post(endpoint, token, body=None):
     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "antigravity"},
   )
   return open_json(request, timeout=8)
+
+
+def write_private_bytes(path, data):
+  fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+  try:
+    with os.fdopen(fd, "wb") as handle:
+      handle.write(data)
+    os.chmod(tmp_name, 0o600)
+    os.replace(tmp_name, path)
+  except BaseException:
+    Path(tmp_name).unlink(missing_ok=True)
+    raise
+
+
+def persist_refreshed_token(probe_token, token_path, original):
+  try:
+    updated = probe_token.read_bytes()
+  except OSError:
+    return
+  if updated == original:
+    return
+  try:
+    parsed = json.loads(updated.decode("utf-8"))
+  except (UnicodeDecodeError, ValueError):
+    return
+  if not parse_agy_login(parsed):
+    return
+  try:
+    write_private_bytes(token_path, updated)
+  except OSError:
+    pass
+
+
+# Ask agy's own headless /usage command so the official CLI handles auth,
+# token refresh, and Google's API itself without calling private endpoints
+# directly with agy's OAuth token.
+def agy_usage(agy_bin, token_path=None):
+  auth_prompt = "authentication required."
+  source_token = Path(token_path) if token_path is not None else None
+  # Even with stdin closed, agy calls xdg-open if it needs to sign in. Keep
+  # its desktop keyring available for seated probes, and isolate parked probes
+  # in a temporary HOME with file-only token storage.
+  try:
+    with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as tmpdir:
+      tmp = Path(tmpdir)
+      bin_dir = tmp / "bin"
+      bin_dir.mkdir()
+      (bin_dir / "xdg-open").symlink_to("/usr/bin/true")
+      env = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", os.defpath)}
+      probe_token = None
+      original = None
+      if source_token is not None:
+        original = source_token.read_bytes()
+        probe_home = tmp / "home"
+        probe_token = probe_home / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+        probe_token.parent.mkdir(parents=True, mode=0o700)
+        write_private_bytes(probe_token, original)
+        env["HOME"] = str(probe_home)
+        env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
+        env["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
+        env.pop("AGY_DIR", None)
+      try:
+        proc = subprocess.run(
+          [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
+          env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+        )
+      finally:
+        if probe_token is not None:
+          persist_refreshed_token(probe_token, source_token, original)
+  except subprocess.TimeoutExpired as err:
+    output = (err.stdout or b"") + (err.stderr or b"")
+    return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
+  except (OSError, ValueError, subprocess.SubprocessError):
+    return None, "error"
+  if auth_prompt in (proc.stdout + proc.stderr).lower():
+    return None, "auth"
+  try:
+    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
+  except ValueError:
+    return None, "error"
+  if not isinstance(payload, dict):
+    return None, "error"
+  status = str(payload.get("status") or "").upper()
+  if proc.returncode != 0 or (status and status != "SUCCESS"):
+    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {proc.stderr or ''}".lower()
+    if any(word in err for word in ("auth", "login", "sign in", "sign-in", "unauthenticated", "unauthorized", "401", "403")):
+      return None, "auth"
+    if any(word in err for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof")):
+      return None, "transport"
+    return None, "error"
+  command = payload.get("command")
+  data = command.get("data") if isinstance(command, dict) else None
+  if not isinstance(data, dict):
+    return None, "error"
+  limits = extract_limits(data)
+  return (limits, "") if limits is not None else (None, "error")
 
 
 def kept_tier(entry):
@@ -371,8 +524,8 @@ def refused_help(entry):
 # The plan and limits, asked of Google with one sign-in after another until
 # one answers. Each account keeps its own last good answer, which stands in,
 # marked stale, when its check fails.
-def collect_limits(entries, force):
-  result = {"limits": [], "tierLabel": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
+def collect_limits(entries, force, token_path=None, token_dir=None):
+  result = {"limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False}
   now = time.time()
   # Each harness refreshes its own token while it runs, so the one lapsing
   # last was refreshed most recently. A token of unknown expiry comes after
@@ -380,7 +533,9 @@ def collect_limits(entries, force):
   # one last.
   ordered = sorted(entries, key=lambda e: (not token_fresh(e, now), -e["expiresAt"]))
   fresh = [e for e in ordered if token_fresh(e, now)]
-  lead = next(iter(fresh or [e for e in ordered if e["accessToken"]] or ordered), None)
+  agy_bin = find_command("agy") if any(e["source"] == "agy" for e in entries) else None
+  agy_entries = [e for e in ordered if e["source"] == "agy"] if agy_bin else []
+  lead = next(iter(fresh or agy_entries or [e for e in ordered if e["accessToken"]] or ordered), None)
   omp = shutil.which("omp") if any(e["source"] == "omp" for e in entries) else None
   omp_entries = [e for e in ordered if e["source"] == "omp"] if omp else []
 
@@ -389,27 +544,28 @@ def collect_limits(entries, force):
     # untouched, not unknown, so it reads zero until Google names the next
     # reset.
     cache = limits_cache(entry) if entry else None
+    account_name = str((entry or {}).get("email") or "")
     if cache:
-      result.update(limits=cache.limits, tierLabel=str(cache.data.get("tierLabel") or ""), fetchedAtMs=cache.fetched_at)
+      result.update(limits=cache.limits, tierLabel=str(cache.data.get("tierLabel") or ""), accountName=account_name, fetchedAtMs=cache.fetched_at)
     else:
-      result.update(limits=[], tierLabel="", fetchedAtMs=0)
+      result.update(limits=[], tierLabel="", accountName=account_name, fetchedAtMs=0)
 
   def answered(entry, tier, limits):
     # A plan with no quota windows to report is healthy, with no meters.
     cache = limits_cache(entry)
     fetched = cache.save(limits, tierLabel=tier) if cache else now_ms()
-    result.update(limits=limits, tierLabel=tier, live=True, fetchedAtMs=fetched)
+    result.update(limits=limits, tierLabel=tier, accountName=str((entry or {}).get("email") or ""), live=True, fetchedAtMs=fetched)
     return result
 
   keep(lead)
-  if not lead or not lead["accessToken"]:
+  if not lead or (not lead["accessToken"] and not agy_entries):
     result.update(usageStatusText="Waiting for auth", authHelpText=AUTH_HELP)
     return result
 
   # A panel that is opened and shut repeatedly must not turn into a request
   # per flick; --force is a person asking for fresh numbers.
   if not force:
-    for entry in fresh + [e for e in omp_entries if e not in fresh]:
+    for entry in fresh + [e for e in agy_entries + omp_entries if e not in fresh]:
       # An answer with no windows is an answer too: a plan without quotas.
       cache = limits_cache(entry)
       if cache and cache.fresh(force, allow_empty=True):
@@ -417,14 +573,41 @@ def collect_limits(entries, force):
         result["live"] = True
         return result
 
-  refused, failure = [], None
+  refused, failure, agy_failure = [], None, None
+  if agy_entries:
+    entry = agy_entries[0]
+    limits, err_kind = agy_usage(agy_bin, token_path=token_path)
+    if limits is not None:
+      refreshed = (parse_agy_login(read_json(Path(token_path))) if token_path is not None else login(token_dir)) or entry
+      return answered(refreshed, refreshed.get("tier") or kept_tier(refreshed) or kept_tier(entry), limits)
+    if err_kind == "auth":
+      refused.append(entry)
+    elif err_kind == "transport":
+      agy_failure = entry, "Couldn't reach Google's quota service. Retrying shortly.", True
+    else:
+      agy_failure = entry, "Couldn't read usage from `agy`.", False
+    # Never call Google's private API directly with agy's OAuth token when
+    # the official agy binary is installed.
+    fresh = [e for e in fresh if e["source"] != "agy"]
   for entry in fresh:
     try:
       assist = post("loadCodeAssist", entry["accessToken"])
       tier = extract_tier(assist)
-      limits = extract_limits(post("retrieveUserQuotaSummary", entry["accessToken"], project_body(assist)))
+      body = project_body(assist)
+      limits = extract_limits(post("retrieveUserQuotaSummary", entry["accessToken"], body))
       if limits is None:
         raise HttpError()
+      if not any(limit.get("title") in ("Session", "Weekly") for limit in limits):
+        try:
+          fallback = extract_model_limits(post("retrieveUserQuota", entry["accessToken"], body))
+        except HttpError as error:
+          if error.status in (400, 404):
+            fallback = []
+          else:
+            raise
+        if fallback is None:
+          raise HttpError()
+        limits = fallback + limits
     except HttpError as error:
       # A refused sign-in gives way to the next one; any other status is
       # Google answering for every sign-in alike.
@@ -440,13 +623,16 @@ def collect_limits(entries, force):
       break
     return answered(entry, tier, limits)
 
-  if failure:
-    entry, help_text, transport = failure
+  def failed(info):
+    entry, help_text, transport = info
     keep(entry)
     result.update(authHelpText=help_text, retryAdvised=transport)
     if not result["limits"]:
-      result["usageStatusText"] = "Antigravity limits unavailable"
+      result["usageStatusText"] = "Gemini limits unavailable"
     return result
+
+  if failure:
+    return failed(failure)
 
   # No token in hand answered, but omp renews its own sign-in when asked
   # for usage.
@@ -454,6 +640,9 @@ def collect_limits(entries, force):
   if answer:
     entry, tier, limits = answer
     return answered(entry, tier or kept_tier(entry), limits)
+
+  if agy_failure:
+    return failed(agy_failure)
 
   if refused:
     keep(refused[0])
@@ -732,6 +921,123 @@ def cached_local_stats(root, max_age):
   return cached_scan(AGENT_ID, [root, opencode_db(), *session_roots()], max_age, scan)
 
 
+def accounts_root():
+  return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "omarchy" / "agents" / "accounts"
+
+
+@contextmanager
+def accounts_locked():
+  root = accounts_root()
+  if not root.is_dir():
+    yield
+    return
+  with open(root / f".{AGENT_ID}.lock", "a") as handle:
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    try:
+      yield
+    finally:
+      fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def process_start(pid):
+  try:
+    return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+  except (OSError, IndexError):
+    return ""
+
+
+def receipt_owner_alive(home):
+  receipt = read_json(home / ".omarchy-login.json")
+  if not isinstance(receipt, dict):
+    return False
+  owner = receipt.get("owner")
+  return bool(owner and receipt.get("started") and process_start(owner) == receipt["started"])
+
+
+def parked_blob_entry():
+  pending = accounts_root() / AGENT_ID / ".pending"
+  if not pending.is_dir():
+    return None, ""
+  stale_entry = None
+  for path in sorted(pending.glob("login-*/.omarchy-parked-login")):
+    data = read_json(path)
+    blob = data.get("blob") if isinstance(data, dict) else None
+    entry = parse_agy_login(blob.get("data")) if isinstance(blob, dict) else None
+    if receipt_owner_alive(path.parent):
+      return entry, "active"
+    if stale_entry is None and entry is not None:
+      stale_entry = entry
+  return (stale_entry, "stale") if stale_entry is not None else (None, "")
+
+
+def primary_agy_dir():
+  return (Path.home() / ".gemini" / "antigravity-cli").resolve()
+
+
+def account_login(account):
+  where = account.get("login") or account.get("home")
+  home = Path(where).expanduser().resolve() if where else primary_agy_dir()
+  if home == primary_agy_dir():
+    return login(primary_agy_dir()), True, None
+  token_path = home / "antigravity-oauth-token"
+  return parse_agy_login(read_json(token_path)), False, token_path
+
+
+def tier_for(tier, entry):
+  if tier:
+    return tier
+  if entry and entry["authMethod"] == "enterprise":
+    return "Enterprise"
+  if entry and entry["authMethod"] in ("cloud", "vertex"):
+    return "Cloud"
+  return ""
+
+
+def parked_limits(entry, reason, fallback_email=""):
+  cache = limits_cache(entry) if entry else (LimitsCache(AGENT_ID, fallback_email) if fallback_email else None)
+  cached_limits = cache.limits if cache else []
+  fetched = cache.fetched_at if (cache and cached_limits) else 0
+  tier = (str(cache.data.get("tierLabel") or "") if cache else "") or str((entry or {}).get("tier") or "")
+  email = str((entry or {}).get("email") or fallback_email)
+  if reason == "active":
+    help_text = "Showing the last known limits while another sign-in is in progress." if cached_limits else "Another Gemini sign-in is in progress."
+  else:
+    help_text = (
+      "Showing the last known limits. Quit running Gemini sessions and refresh to restore your previous sign-in."
+      if cached_limits else
+      "Your previous Gemini sign-in is saved. Quit running Gemini sessions and refresh to restore it."
+    )
+  return {
+    "limits": cached_limits,
+    "tierLabel": tier,
+    "accountName": email,
+    "usageStatusText": "Limits paused",
+    "authHelpText": help_text,
+    "live": False,
+    "fetchedAtMs": fetched,
+    "retryAdvised": False,
+  }
+
+
+def account_limits(account, entry, is_seated, force, token_path=None, parked_entry=None, parked_state=""):
+  if is_seated and parked_state == "active":
+    effective = parked_entry or entry
+    limits = parked_limits(effective, "active", fallback_email=str(account.get("email") or ""))
+  elif is_seated and entry is None and parked_state == "stale" and parked_entry is not None:
+    effective = parked_entry
+    limits = parked_limits(effective, "restore", fallback_email=str(account.get("email") or ""))
+  elif is_seated:
+    effective = entry
+    limits = collect_limits([entry] if entry else [], force, token_dir=primary_agy_dir())
+  else:
+    effective = entry
+    limits = collect_limits([entry], force, token_path=token_path) if entry and token_path and token_path.is_file() else collect_limits([], force)
+  tier = tier_for(limits["tierLabel"] or (effective or {}).get("tier") or "", effective)
+  email = str(limits.get("accountName") or (effective or {}).get("email") or "")
+  extra = {"email": email} if email else {}
+  return account_entry(account, limits, tier, **extra)
+
+
 def main():
   parser = argparse.ArgumentParser()
   parser.add_argument("--force", action="store_true")
@@ -740,13 +1046,57 @@ def main():
 
   stats = cached_local_stats(app_root(), scan_max_age(args.force, args.limits_only))
 
+  with accounts_locked():
+    registered = registered_accounts(AGENT_ID)
+    parked_entry, parked_state = parked_blob_entry()
+    if registered:
+      accounts = []
+      for account in registered:
+        entry, is_seated, token_path = account_login(account)
+        accounts.append(account_limits(account, entry, is_seated, args.force, token_path, parked_entry, parked_state))
+    else:
+      accounts = []
+      if parked_state == "active":
+        entries = ([parked_entry] if parked_entry else []) + omp_logins() + pi_logins() + opencode_logins()
+        ready = bool(entries) or bool(stats.get("hasLocalStats"))
+        limits = parked_limits(parked_entry, "active") if parked_entry else {
+          "limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False,
+        }
+      else:
+        entries = logins()
+        if not entries and parked_state == "stale" and parked_entry is not None:
+          entries = [parked_entry]
+          ready = True
+          limits = parked_limits(parked_entry, "restore")
+        else:
+          ready = bool(entries) or bool(stats.get("hasLocalStats"))
+          limits = collect_limits(entries, args.force) if ready else {
+            "limits": [], "tierLabel": "", "accountName": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False,
+          }
+
+  current = next((a for a in accounts if a["active"]), None)
+  if current:
+    record = base_record(
+      AGENT_ID, AGENT_NAME,
+      ready=True,
+      tierLabel=current["plan"],
+      usageStatusText=current["usageStatusText"],
+      authHelpText=current["authHelpText"],
+      limits=current["limits"],
+      limitsStale=current["stale"],
+      limitsFetchedAt=current["fetchedAt"],
+      retryAdvised=current["retryAdvised"],
+    )
+    if current.get("email"):
+      record["accountName"] = str(current["email"])
+    record["accountSwitch"] = registered[0]["switch"]
+    record["accounts"] = accounts
+    record.update(stats)
+    emit(record)
+    return
+
   # Nobody signed in to Antigravity here and no local history: no limits and
   # no plan, and the panel skips the record.
-  entries = logins()
-  ready = bool(entries) or bool(stats.get("hasLocalStats"))
-  limits = collect_limits(entries, args.force) if ready else {
-    "limits": [], "tierLabel": "", "usageStatusText": "", "authHelpText": "", "live": False, "fetchedAtMs": 0, "retryAdvised": False,
-  }
   tier = limits["tierLabel"]
   agy = next((e for e in entries if e["source"] == "agy"), None)
   if not tier and agy and agy["authMethod"] == "enterprise":
@@ -767,6 +1117,8 @@ def main():
     limitsFetchedAt=limits["fetchedAtMs"],
     retryAdvised=limits["retryAdvised"],
   )
+  if limits["accountName"]:
+    record["accountName"] = limits["accountName"]
   record.update(stats)
   emit(record)
 

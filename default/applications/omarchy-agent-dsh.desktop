@@ -4,6 +4,7 @@ Name=DeepSeek Harness
 Comment=Start DeepSeek Harness in a terminal
 Exec=omarchy-agent --agent dsh --app-id=org.omarchy.dsh
 Icon=omarchy-agent-dsh
+X-Omarchy-Titlebar-Icon=omarchy-agent-dsh-logo
 StartupWMClass=org.omarchy.dsh
 Terminal=false
 Type=Application

@@ -207,6 +207,14 @@ assertDeepEqual(
 )
 
 assertDeepEqual(
+  tailscale.addAccountPlan('alice_1'),
+  { command: ['pkexec', 'tailscale', 'login', '--operator=alice_1', '--accept-routes', '--timeout=5m'] },
+  'tailscale builds a privileged add-account login command with operator authorization'
+)
+assertEqual(tailscale.addAccountPlan('--evil=1'), null, 'tailscale add-account plan rejects malformed usernames')
+assertEqual(tailscale.addAccountPlan(''), null, 'tailscale add-account plan rejects empty usernames')
+
+assertDeepEqual(
   tailscale.renamePlan('dd11', 'dd11', 'Home'),
   { command: ['bash', '-c', 'tailscale set --nickname=Home'] },
   'tailscale renames the selected connection in place'
@@ -263,4 +271,216 @@ assertEqual(runPlan(tailscale.renamePlan('dd11', 'dd11', 'Fail')).status, 23, 'i
 
 assertDeepEqual(tailscale.parseStatus('{'), { ok: false, unavailable: true, message: 'Status error', error: 'Failed to parse tailscale status' }, 'tailscale reports invalid status JSON')
 assertDeepEqual(tailscale.parseAccounts('{'), { accounts: [], selectedAccountId: '', selectedAccountLabel: '' }, 'tailscale handles invalid account JSON')
+
+const fs = require('fs')
+const vm = require('vm')
+
+// Verify Mullvad region search accepts typing "j" and "k" while Down/Up still move selection.
+const panelQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Panel.qml'), 'utf8')
+const mullvadKeyBody = panelQml.match(/id: mullvadSearch[\s\S]*?Keys\.onPressed: function\(event\) \{([\s\S]*?)\n                \}/)[1]
+const keyCtx = {
+  moves: [],
+  activated: 0,
+  mullvadPickerOpen: true,
+  Qt: { Key_Down: 1, Key_Up: 2, Key_Return: 3, Key_Enter: 4, Key_Escape: 5 },
+  keyCatcher: { forceActiveFocus() {} },
+  moveMullvadRegionCursor(d) { this.moves.push(d) },
+  activateMullvadRegionCursor() { this.activated += 1 }
+}
+keyCtx.root = keyCtx
+vm.runInNewContext(`function press(event) {${mullvadKeyBody}}`, keyCtx)
+
+for (const ch of ['j', 'k']) {
+  const ev = { key: 0, text: ch, accepted: false }
+  keyCtx.press(ev)
+  assert(!ev.accepted, `mullvad search lets "${ch}" reach the text field`)
+}
+assertDeepEqual(keyCtx.moves, [], 'typing j/k in mullvad search does not move region cursor')
+const downEv = { key: 1, text: '', accepted: false }
+keyCtx.press(downEv)
+assert(downEv.accepted && keyCtx.moves[0] === 1, 'mullvad search still navigates regions with Down arrow')
+
+// Verify clicking a peer row moves the cursor and opens the copy menu, and
+// the shared copy popup is modal so outside clicks dismiss without reopening it.
+const peerClickBody = panelQml.match(/component PeerRow:[\s\S]*?MouseArea \{[\s\S]*?onClicked: \{([\s\S]*?)\n      \}/)[1]
+const peerCtx = {
+  cursor: null,
+  opened: 0,
+  root: { setPeerCursor(i) { peerCtx.cursor = i } },
+  peerRow: { rowIndex: 2, openCopyMenu() { peerCtx.opened += 1 } }
+}
+vm.runInNewContext(`function click() {${peerClickBody}}`, peerCtx)
+peerCtx.click()
+assertEqual(peerCtx.cursor, 2, 'clicking a peer row moves the peer cursor to that row')
+assertEqual(peerCtx.opened, 1, 'clicking a peer row opens the copy menu')
+const copyPopupBlock = panelQml.match(/id: sharedCopyPopup[\s\S]*?closePolicy:/)[0]
+assert(/\bmodal:\s*true\b/.test(copyPopupBlock), 'sharedCopyPopup is modal so outside clicks do not pass through to peer rows')
+
+// Verify closed background polls skip Mullvad exit-node and account list subprocesses,
+// and authorizeTailscaleOperator rejects malformed usernames.
+const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
+const refreshFn = serviceQml.match(/function refreshStatusAndAccounts\(forceAccounts, fullPeers\) \{[\s\S]*?\n  \}/)[0]
+const authFn = serviceQml.match(/function authorizeTailscaleOperator\(\) \{[\s\S]*?\n  \}/)[0]
+
+function makeServiceCtx(overrides) {
+  const ctx = Object.assign({
+    installed: true,
+    peersWanted: false,
+    accounts: [],
+    _statusOutput: '', _statusError: '', refreshing: false,
+    _statusFullPeers: false, _pendingFullPeers: false,
+    _mullvadExitNodesOutput: '', _mullvadExitNodesError: '',
+    _accountsOutput: '', _accountsError: '', _lastAccountsRefreshMs: 0,
+    _operatorOutput: '', _operatorError: '', actionStatus: '',
+    userName: 'dhh',
+    I18n: { t: k => k },
+    statusProcess: { running: false, command: [] },
+    mullvadExitNodesProcess: { running: false, command: [] },
+    accountsProcess: { running: false, command: [] },
+    operatorProcess: { running: false, command: [] },
+    pollWatchdog: { running: false, start() { this.running = true } }
+  }, overrides)
+  vm.runInNewContext(`${refreshFn}\n${authFn}`, ctx)
+  return ctx
+}
+
+const idleCtx = makeServiceCtx({ peersWanted: false })
+idleCtx.refreshStatusAndAccounts(false, false)
+assert(idleCtx.statusProcess.running && idleCtx.statusProcess.command.includes('--peers=false'), 'idle tailscale poll runs light status')
+assert(!idleCtx.mullvadExitNodesProcess.running, 'idle tailscale poll skips exit-node list while panel is closed')
+assert(!idleCtx.accountsProcess.running, 'idle tailscale poll skips account list while panel is closed')
+
+const openCtx = makeServiceCtx({ peersWanted: true })
+openCtx.refreshStatusAndAccounts(false, false)
+assert(openCtx.statusProcess.running && !openCtx.statusProcess.command.includes('--peers=false'), 'open tailscale panel polls full peers')
+assert(openCtx.mullvadExitNodesProcess.running, 'open tailscale panel fetches Mullvad exit nodes')
+assert(openCtx.accountsProcess.running, 'open tailscale panel fetches account list')
+
+const badUserCtx = makeServiceCtx({ userName: '--evil=1' })
+badUserCtx.authorizeTailscaleOperator()
+assert(!badUserCtx.operatorProcess.running, 'tailscale operator auth rejects malformed username')
+const goodUserCtx = makeServiceCtx({ userName: 'alice_1' })
+goodUserCtx.authorizeTailscaleOperator()
+assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'set', '--operator=alice_1'], 'tailscale operator auth accepts valid username')
+
+// Verify addAccount launches pkexec login, handles dismissed polkit prompts
+// silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
+const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
+const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallback\) \{[\s\S]*?\n  \}/)[0]
+const loginExitedBody = serviceQml.match(/id: loginProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+function makeLoginCtx(overrides) {
+  const openedUrls = []
+  const ctx = Object.assign({
+    installed: true,
+    accountActionBusy: false,
+    accounts: [],
+    accountsAccessDenied: false,
+    running: false,
+    needsLogin: false,
+    authUrl: '',
+    userName: 'dhh',
+    _desired: -1,
+    _loginOutput: '',
+    _loginError: '',
+    _addingAccount: false,
+    _addAccountPrivate: false,
+    _loginInProgress: false,
+    _loginUrlOpened: false,
+    _preLoginAuthUrl: '',
+    _lastAccountsRefreshMs: 999999,
+    actionStatus: '',
+    lastError: '',
+    openedUrls,
+    refreshed: 0,
+    Model: tailscale,
+    I18n: { t: k => k },
+    Util: { execArgv: argv => openedUrls.push(argv) },
+    elideStatus: s => String(s || '').trim(),
+    loginProcess: { running: false, command: [] },
+    loginTimeoutTimer: { stop() {} },
+    actionStatusTimer: { restart() {} },
+    delayedRefresh: { restart() { ctx.refreshed += 1 } }
+  }, overrides)
+  ctx.root = ctx
+  vm.runInNewContext(`${addFn}\n${openUrlFn}\nfunction onLoginExited(exitCode) {${loginExitedBody}}`, ctx)
+  return ctx
+}
+
+const addCtx = makeLoginCtx({ accounts: [{ id: 'eb10', selected: true }] })
+addCtx.addAccount()
+assert(addCtx.loginProcess.running && addCtx._addingAccount && addCtx._loginInProgress, 'addAccount starts privileged login process')
+assert(addCtx._addAccountPrivate, 'adding another account uses a private browser window so existing Tailscale cookies are not reused')
+assertDeepEqual(
+  addCtx.loginProcess.command,
+  ['pkexec', 'tailscale', 'login', '--operator=dhh', '--accept-routes', '--timeout=5m'],
+  'addAccount runs pkexec tailscale login with operator flag'
+)
+addCtx.openAuthUrlFrom('https://login.tailscale.com/a/new-acct', false)
+assertDeepEqual(
+  addCtx.openedUrls,
+  [['omarchy-launch-browser', '--private', 'https://login.tailscale.com/a/new-acct']],
+  'adding another account opens the login URL in a private browser window'
+)
+
+const firstAddCtx = makeLoginCtx()
+firstAddCtx.addAccount()
+assert(!firstAddCtx._addAccountPrivate, 'adding the first account uses the normal browser window')
+firstAddCtx.openAuthUrlFrom('https://login.tailscale.com/a/first-acct', false)
+assertDeepEqual(
+  firstAddCtx.openedUrls,
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/first-acct']],
+  'adding the first account opens the login URL in the normal browser window'
+)
+
+const cancelCtx = makeLoginCtx({ _addingAccount: true, _loginInProgress: true, actionStatus: 'tailscale.addingAccount' })
+cancelCtx.onLoginExited(126)
+assertEqual(cancelCtx.lastError, '', 'dismissed polkit dialog on addAccount does not set an error')
+assertEqual(cancelCtx.actionStatus, '', 'dismissed polkit dialog clears actionStatus')
+assertEqual(cancelCtx.openedUrls.length, 0, 'dismissed polkit dialog does not open a browser')
+
+const failCtx = makeLoginCtx({ _addingAccount: true, _loginInProgress: true, authUrl: 'https://login.tailscale.com/a/stale' })
+failCtx.onLoginExited(127)
+assertEqual(failCtx.openedUrls.length, 0, 'failed addAccount does not fall back to a stale authUrl')
+assertEqual(failCtx.lastError, 'tailscale.addAccountFailed', 'failed addAccount reports an error')
+
+const okCtx = makeLoginCtx({
+  _addingAccount: true,
+  _loginUrlOpened: false,
+  _loginError: 'To authenticate, visit:\n\thttps://login.tailscale.com/a/already-done\n'
+})
+okCtx.onLoginExited(0)
+assertEqual(okCtx.openedUrls.length, 0, 'completed addAccount does not reopen the login URL on exit 0')
+assertEqual(okCtx._lastAccountsRefreshMs, 0, 'completed addAccount invalidates the accounts cache')
+assertEqual(okCtx.refreshed, 1, 'completed addAccount schedules a refresh')
+
+const reopenCtx = makeLoginCtx({
+  loginProcess: { running: true, command: [] },
+  _loginUrlOpened: true,
+  needsLogin: true,
+  authUrl: 'https://login.tailscale.com/a/pending'
+})
+reopenCtx.addAccount()
+assertDeepEqual(reopenCtx.openedUrls, [['omarchy-launch-browser', 'https://login.tailscale.com/a/pending']], 'clicking addAccount while a login URL is pending reopens the browser')
 JS
+
+send_dir=$(mktemp -d)
+cleanup_send_dir() { rm -rf "$send_dir"; }
+trap cleanup_send_dir EXIT
+
+mkdir -p "$send_dir/bin"
+echo "#!/bin/bash" >"$send_dir/bin/omarchy-notification-send"
+
+cat >"$send_dir/bin/omarchy-file-select" <<SH
+#!/bin/bash
+: >"$send_dir/chooser.called"
+SH
+
+chmod +x "$send_dir/bin/omarchy-notification-send" "$send_dir/bin/omarchy-file-select"
+
+send_status=0
+OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
+  "$ROOT/bin/omarchy-tailscale-send" dhh-fd.tailnet.ts.net || send_status=$?
+
+(( send_status == 1 )) || fail "tailscale send exits 1 when tailscale CLI is missing" "exit=$send_status"
+[[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
+pass "tailscale send refuses cleanly when the tailscale CLI is missing"
