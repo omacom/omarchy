@@ -448,6 +448,10 @@ def begin(provider: str, label: str = "", owner: int = 0) -> Path:
   home = Path(tempfile.mkdtemp(prefix="login-", dir=str(pending)))
   try:
     link_shared(provider, home)
+    if provider == "agy":
+      # agy saves a sign-in it can't put in the keyring only into a folder
+      # that's already there; it never makes one.
+      (home / AGY_TOKEN).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_receipt(home, {"label": label, "owner": owner, "started": process_start(owner) if owner else ""})
   except Exception:
     shutil.rmtree(home, ignore_errors=True)
