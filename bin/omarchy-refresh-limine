@@ -3,7 +3,7 @@
 # omarchy:summary=Overwrite the user config for the Limine bootloader and rebuild it.
 # omarchy:requires-sudo=true
 
-set -e
+set -euo pipefail
 
 # A Mac that has yet to activate Limine can still have its tools installed.
 if [[ $(omarchy-boot-backend) != "limine" ]]; then
@@ -12,20 +12,57 @@ else
   # Authorize before conditional sudo tests because sudo -v can still prompt with passwordless sudo.
   sudo true
 
-  legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
+  # The menu lives on the ESP limine-snapper-sync is configured for, which is
+  # /boot/efi on an activated Limine Mac rather than /boot. Resolve it from
+  # /etc/default/limine the way the boot setup writes it, defaulting to /boot.
+  defaults_file=${OMARCHY_LIMINE_DEFAULTS:-/etc/default/limine}
+  esp="/boot"
+  if sudo test -f "$defaults_file"; then
+    esp_configured=$(sudo sed -n \
+      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      "$defaults_file" | tail -n 1) || esp_configured=""
+    if [[ -n $esp_configured ]]; then
+      esp=$esp_configured
+    fi
+  fi
+  conf="$esp/limine.conf"
+  uki_dir="$esp/EFI/Linux"
 
-  if sudo test -f /boot/EFI/Linux/omarchy_linux.efi && sudo test -f "$legacy_uki"; then
+  legacy_uki="$uki_dir/$(cat /etc/machine-id)_linux.efi"
+
+  if sudo test -f "$uki_dir/omarchy_linux.efi" && sudo test -f "$legacy_uki"; then
     echo "Cleanup extra UKI"
     sudo rm -f "$legacy_uki"
   fi
   echo "Resetting limine config"
 
-  if sudo test -f /boot/limine.conf; then
-    sudo mv /boot/limine.conf /boot/limine.conf.bak
+  backup=""
+  if sudo test -f "$conf"; then
+    backup="$conf.bak"
+    sudo cp -T "$conf" "$backup"
+    sudo sync -f "$backup"
   fi
 
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
+  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" "$conf"
 
-  sudo limine-update
+  # limine-update rebuilds the UKIs, so a failure part-way through can leave
+  # the entries it wrote naming hashes of UKIs that no longer exist.
+  # Restoring the backup alone keeps that mismatch, so regenerate the
+  # entries from the boot images on disk instead. A limine-snapper-sync
+  # failure after a successful update needs no restore: the new config
+  # already matches the rebuilt UKIs.
+  if ! sudo limine-update; then
+    echo "Limine update failed; restoring the previous config and regenerating its entries" >&2
+    if [[ -n $backup ]]; then
+      sudo cp -T "$backup" "$conf"
+    else
+      sudo rm -f "$conf"
+    fi
+    sudo limine-update
+    exit 1
+  fi
+
   sudo limine-snapper-sync
 fi
