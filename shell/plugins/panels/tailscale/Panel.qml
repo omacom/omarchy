@@ -1270,7 +1270,8 @@ Panel {
 
       Text {
         id: accountGlyph
-        text: "\ueb01"
+        // A bridged connection shows the bridge in place of the globe.
+        text: accountRow.bridge ? "󰌘" : "\ueb01"
         color: accountRow.selectedAccount || accountRow.switchingAccount ? root.foreground : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -1341,14 +1342,13 @@ Panel {
         // Bridging the tailnet Tailscale is already on would do nothing.
         visible: !accountRow.renaming && accountRow.account && String(accountRow.account.tailnet || "") !== "" && (!accountRow.selectedAccount || accountRow.bridge !== null)
         readonly property bool hot: accountMouse.containsMouse || accountRow.hasCursor
-        opacity: hot || accountRow.bridge ? 1.0 : 0.0
+        opacity: hot ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
         iconText: "󰌘"
         tooltipText: accountRow.bridge ? Commons.I18n.t("tailscale.stopBridging") : Commons.I18n.t("tailscale.bridge")
         foreground: root.foreground
         fontFamily: root.fontFamily
-        outlined: accountRow.bridge !== null
-        enabled: (hot || accountRow.bridge !== null) && !accountRow.bridgePending
+        enabled: hot && !accountRow.bridgePending
         Layout.alignment: Qt.AlignVCenter
         onClicked: tailscale.toggleBridge(accountRow.account)
       }
