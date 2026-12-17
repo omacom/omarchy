@@ -10,6 +10,7 @@ set -e
 # so optional commands never fall through to a user-writable directory.
 if (( EUID == 0 )); then
   export PATH=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin:/bin
+  OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 fi
 
 target_user=${OMARCHY_INSTALL_USER:-${SUDO_USER:-}}
