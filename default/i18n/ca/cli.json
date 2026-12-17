@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Les sessions noves de %1 ara fan servir %2",
   "agents.noAccountNamed": "No hi ha cap compte de %1 anomenat %2.",
   "agents.offerSwitch": "%1 és al %2%. Fes clic per passar-hi les sessions noves.",
-  "agents.pasteSignInCode": "Un cop hagis iniciat la sessió, enganxa aquí el codi que mostra la pàgina.",
   "agents.promptOnClipboard": "%1 no admet cap prompt inicial",
   "agents.promptOnClipboardBody": "El teu prompt és al porta-retalls. Enganxa'l a la sessió.",
   "agents.readyAgain": "%1 torna a estar a punt",

@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Vipindi vipya vya %1 sasa vinatumia %2",
   "agents.noAccountNamed": "Hakuna akaunti ya %1 yenye jina %2.",
   "agents.offerSwitch": "%1 iko %2%. Bofya kubadili vipindi vipya vitumie hiyo.",
-  "agents.pasteSignInCode": "Ukishaingia, bandika hapa msimbo unaoonyeshwa kwenye ukurasa.",
   "agents.promptOnClipboard": "%1 haichukui kidokezo cha kuanzia",
   "agents.promptOnClipboardBody": "Kidokezo chako kiko kwenye ubao wa kunakili. Kibandike kwenye kipindi.",
   "agents.readyAgain": "%1 iko tayari tena",

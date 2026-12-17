@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Las nuevas sesiones de %1 ahora usan %2",
   "agents.noAccountNamed": "No hay una cuenta de %1 llamada %2.",
   "agents.offerSwitch": "%1 está al %2%. Haz clic para cambiar las sesiones nuevas a esta cuenta.",
-  "agents.pasteSignInCode": "Cuando hayas iniciado sesión, pega aquí el código que muestra la página.",
   "agents.promptOnClipboard": "%1 no acepta prompt inicial",
   "agents.promptOnClipboardBody": "Tu prompt está en el portapapeles. Pégalo en la sesión.",
   "agents.readyAgain": "%1 está listo de nuevo",

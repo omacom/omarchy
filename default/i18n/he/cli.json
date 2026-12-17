@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "הפעלות %1 חדשות משתמשות כעת ב-%2",
   "agents.noAccountNamed": "אין חשבון %1 בשם %2.",
   "agents.offerSwitch": "%1 ב-%2%. לחצו כדי להעביר אליו הפעלות חדשות.",
-  "agents.pasteSignInCode": "לאחר ההתחברות, הדביקו כאן את הקוד שמוצג בדף.",
   "agents.promptOnClipboard": "%1 לא מקבל הנחיית פתיחה",
   "agents.promptOnClipboardBody": "ההנחיה שלכם נמצאת בלוח. הדביקו אותה בהפעלה.",
   "agents.readyAgain": "%1 מוכן שוב",

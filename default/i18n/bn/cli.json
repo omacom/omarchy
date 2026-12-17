@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "নতুন %1 সেশনে এখন %2 ব্যবহার হবে",
   "agents.noAccountNamed": "%2 নামে কোনো %1 অ্যাকাউন্ট নেই।",
   "agents.offerSwitch": "%1 %2%-এ রয়েছে। নতুন সেশন এতে বদলাতে ক্লিক করুন।",
-  "agents.pasteSignInCode": "সাইন ইন করার পর, পৃষ্ঠায় দেখানো কোডটি এখানে পেস্ট করুন।",
   "agents.promptOnClipboard": "%1 কোনো শুরুর প্রম্পট নেয় না",
   "agents.promptOnClipboardBody": "আপনার প্রম্পট ক্লিপবোর্ডে আছে। সেশনে পেস্ট করুন।",
   "agents.readyAgain": "%1 আবার প্রস্তুত",

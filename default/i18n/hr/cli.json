@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Nove %1 sesije sada koriste %2",
   "agents.noAccountNamed": "Nema %1 računa pod nazivom %2.",
   "agents.offerSwitch": "%1 je na %2%. Kliknite za prebacivanje novih sesija na njega.",
-  "agents.pasteSignInCode": "Kad se prijaviš, ovdje zalijepi kod koji prikaže stranica.",
   "agents.promptOnClipboard": "%1 ne prima početni upit",
   "agents.promptOnClipboardBody": "Tvoj je upit u međuspremniku. Zalijepi ga u sesiju.",
   "agents.readyAgain": "%1 je ponovno spreman",

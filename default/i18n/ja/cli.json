@@ -31,7 +31,6 @@
   "agents.newSessionsUse": "新しい %1 セッションでは %2 が使用されます",
   "agents.noAccountNamed": "%2 という名前の %1 アカウントはありません。",
   "agents.offerSwitch": "%1 は %2% です。クリックすると新しいセッションがこれに切り替わります。",
-  "agents.pasteSignInCode": "サインインしたら、ページに表示されるコードをここに貼り付けてください。",
   "agents.promptOnClipboard": "%1 は開始プロンプトを受け付けません",
   "agents.promptOnClipboardBody": "プロンプトはクリップボードにあります。セッションに貼り付けてください。",
   "agents.readyAgain": "%1 の準備が再び整いました",

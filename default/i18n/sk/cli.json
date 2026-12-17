@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Nové relácie %1 teraz používajú %2",
   "agents.noAccountNamed": "Účet %1 s názvom %2 neexistuje.",
   "agents.offerSwitch": "%1 je na %2%. Kliknutím prepnete nové relácie naň.",
-  "agents.pasteSignInCode": "Po prihlásení sem vložte kód, ktorý stránka zobrazí.",
   "agents.promptOnClipboard": "%1 nepodporuje úvodný prompt",
   "agents.promptOnClipboardBody": "Váš prompt je v schránke. Vložte ho do relácie.",
   "agents.readyAgain": "%1 je znova pripravený",

@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Nýjar %1-lotur nota nú %2",
   "agents.noAccountNamed": "Enginn %1-reikningur að nafni %2.",
   "agents.offerSwitch": "%1 er á %2%. Smelltu til að færa nýjar lotur yfir á hann.",
-  "agents.pasteSignInCode": "Þegar þú hefur skráð þig inn skaltu líma kóðann sem síðan sýnir hér.",
   "agents.promptOnClipboard": "%1 tekur ekki við upphafsfyrirmælum",
   "agents.promptOnClipboardBody": "Fyrirmælin þín eru á klippiborðinu. Límdu þau inn í lotuna.",
   "agents.readyAgain": "%1 er tilbúið aftur",

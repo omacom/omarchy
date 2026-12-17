@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Uudet %1-istunnot käyttävät nyt valintaa %2",
   "agents.noAccountNamed": "Ei %1-tiliä nimeltä %2.",
   "agents.offerSwitch": "%1 on %2 %:ssa. Napsauta vaihtaaksesi uudet istunnot siihen.",
-  "agents.pasteSignInCode": "Kun olet kirjautunut, liitä sivulla näkyvä koodi tähän.",
   "agents.promptOnClipboard": "%1 ei ota vastaan aloituskehotetta",
   "agents.promptOnClipboardBody": "Kehotteesi on leikepöydällä. Liitä se istuntoon.",
   "agents.readyAgain": "%1 on taas valmis",

@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Jaunas %1 sesijas tagad izmanto %2",
   "agents.noAccountNamed": "Nav %1 konta ar nosaukumu %2.",
   "agents.offerSwitch": "%1 ir %2%. Noklikšķiniet, lai jaunas sesijas pārslēgtu uz to.",
-  "agents.pasteSignInCode": "Pēc pierakstīšanās ielīmējiet šeit lapā parādīto kodu.",
   "agents.promptOnClipboard": "%1 nepieņem sākuma uzvedni",
   "agents.promptOnClipboardBody": "Jūsu uzvedne ir starpliktuvē. Ielīmējiet to sesijā.",
   "agents.readyAgain": "%1 atkal ir gatavs",

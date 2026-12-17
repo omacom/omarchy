@@ -31,7 +31,6 @@
   "agents.newSessionsUse": "เซสชัน %1 ใหม่ใช้ %2 แล้ว",
   "agents.noAccountNamed": "ไม่มีบัญชี %1 ชื่อ %2",
   "agents.offerSwitch": "%1 อยู่ที่ %2% คลิกเพื่อสลับเซสชันใหม่มาใช้บัญชีนี้",
-  "agents.pasteSignInCode": "เมื่อเข้าสู่ระบบแล้ว วางรหัสที่หน้าเว็บแสดงไว้ที่นี่",
   "agents.promptOnClipboard": "%1 ไม่รับพรอมต์เริ่มต้น",
   "agents.promptOnClipboardBody": "พรอมต์ของคุณอยู่บนคลิปบอร์ดแล้ว วางลงในเซสชันได้เลย",
   "agents.readyAgain": "%1 พร้อมอีกครั้งแล้ว",

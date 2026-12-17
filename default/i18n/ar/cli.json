@@ -36,7 +36,6 @@
   "agents.newSessionsUse": "جلسات %1 الجديدة تستخدم الآن %2",
   "agents.noAccountNamed": "لا يوجد حساب %1 باسم %2.",
   "agents.offerSwitch": "%1 عند %2%. انقر لتبديل الجلسات الجديدة إليه.",
-  "agents.pasteSignInCode": "بعد تسجيل الدخول، الصق الرمز الذي تعرضه الصفحة هنا.",
   "agents.promptOnClipboard": "لا يقبل %1 موجّه بدء",
   "agents.promptOnClipboardBody": "موجّهك في الحافظة. الصقه في الجلسة.",
   "agents.readyAgain": "%1 جاهز مجددًا",

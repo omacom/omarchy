@@ -31,7 +31,6 @@
   "agents.newSessionsUse": "新的 %1 会话现在使用 %2",
   "agents.noAccountNamed": "没有名为 %2 的 %1 账户。",
   "agents.offerSwitch": "%1 当前为 %2%。点击将新会话切换到该账户。",
-  "agents.pasteSignInCode": "登录后，将页面显示的代码粘贴到此处。",
   "agents.promptOnClipboard": "%1 不接受启动提示词",
   "agents.promptOnClipboardBody": "提示词已复制到剪贴板。将其粘贴到会话中。",
   "agents.readyAgain": "%1 已再次就绪",

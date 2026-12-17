@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Нове %1 сесије сада користе %2",
   "agents.noAccountNamed": "Не постоји %1 налог под именом %2.",
   "agents.offerSwitch": "%1 је на %2%. Кликните да пребаците нове сесије на њега.",
-  "agents.pasteSignInCode": "Након пријаве налепите овде код приказан на страници.",
   "agents.promptOnClipboard": "%1 не прима почетни упит",
   "agents.promptOnClipboardBody": "Ваш упит је у клипборду. Налепите га у сесију.",
   "agents.readyAgain": "%1 је поново спреман",

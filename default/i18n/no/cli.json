@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Nye %1-økter bruker nå %2",
   "agents.noAccountNamed": "Ingen %1-konto med navnet %2.",
   "agents.offerSwitch": "%1 er på %2%. Klikk for å bytte nye økter til den.",
-  "agents.pasteSignInCode": "Når du har logget inn, lim inn koden siden viser her.",
   "agents.promptOnClipboard": "%1 tar ingen startprompt",
   "agents.promptOnClipboardBody": "Prompten din er på utklippstavlen. Lim den inn i økten.",
   "agents.readyAgain": "%1 er klar igjen",

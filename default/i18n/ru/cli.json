@@ -34,7 +34,6 @@
   "agents.newSessionsUse": "Новые сессии %1 теперь используют %2",
   "agents.noAccountNamed": "Нет аккаунта %1 с именем %2.",
   "agents.offerSwitch": "У %1 %2%. Нажмите, чтобы новые сессии использовали его.",
-  "agents.pasteSignInCode": "После входа вставьте сюда код, показанный на странице.",
   "agents.promptOnClipboard": "%1 не принимает стартовый запрос",
   "agents.promptOnClipboardBody": "Ваш запрос в буфере обмена. Вставьте его в сессию.",
   "agents.readyAgain": "%1 снова готов",

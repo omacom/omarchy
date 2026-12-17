@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Новите %1 сесии вече използват %2",
   "agents.noAccountNamed": "Няма профил в %1 с име %2.",
   "agents.offerSwitch": "%1 е на %2%. Щракни, за да превключиш новите сесии към него.",
-  "agents.pasteSignInCode": "След като влезете, поставете тук кода, показан на страницата.",
   "agents.promptOnClipboard": "%1 не приема начална подкана",
   "agents.promptOnClipboardBody": "Подканата ви е в клипборда. Поставете я в сесията.",
   "agents.readyAgain": "%1 отново е готов",

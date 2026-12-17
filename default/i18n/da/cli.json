@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Nye %1-sessioner bruger nu %2",
   "agents.noAccountNamed": "Ingen %1-konto med navnet %2.",
   "agents.offerSwitch": "%1 er på %2%. Klik for at skifte nye sessioner til den.",
-  "agents.pasteSignInCode": "Når du har logget ind, indsæt koden, som siden viser, her.",
   "agents.promptOnClipboard": "%1 tager ingen startprompt",
   "agents.promptOnClipboardBody": "Din prompt er i udklipsholderen. Indsæt den i sessionen.",
   "agents.readyAgain": "%1 er klar igen",
