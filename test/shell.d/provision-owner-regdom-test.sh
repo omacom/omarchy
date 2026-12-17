@@ -4,12 +4,6 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-# A deferred install (an Apple Silicon image, an OEM ISO install) runs its
-# hardware steps on the UTC placeholder, so the wireless regulatory domain can
-# only come from the timezone the owner picks in first-boot setup. The setup
-# step runs against a fixture root: the real install step with its paths moved
-# there, and wireless-regdb's boot helper as it ships, with iw recording calls.
-
 tmp=$(cd -- "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -21,10 +15,13 @@ calls=$tmp/calls
 mkdir -p "$stub_bin" "$omarchy/bin"
 
 apply="$omarchy/bin/omarchy-apply-timezone"
+apply_country="$omarchy/bin/omarchy-apply-wifi-country"
 sed -e "s|/etc/|$root/etc/|g" -e "s|/run/omarchy-timezone.lock|$tmp/lock|" \
   -e "s|^export PATH=/usr/bin$|export PATH=$stub_bin:/usr/bin|" \
+  "$ROOT/bin/omarchy-apply-wifi-country" >"$apply_country"
+sed -e "s|/usr/bin/timedatectl|$stub_bin/timedatectl|" -e "s|/usr/bin/omarchy-apply-wifi-country|$apply_country|" \
   "$ROOT/bin/omarchy-apply-timezone" >"$apply"
-chmod +x "$apply"
+chmod +x "$apply" "$apply_country"
 
 cat >"$stub_bin/timedatectl" <<SH
 #!/bin/bash
@@ -51,7 +48,6 @@ fi
 SH
 chmod +x "$stub_bin"/*
 
-# A fresh deferred install: wireless-regdb's commented list, the UTC placeholder.
 fresh_root() {
   rm -rf "$root" "$calls" "$tmp/no-wifi"
   mkdir -p "$root/etc/conf.d"
@@ -63,8 +59,7 @@ fresh_root() {
 export PATH="$stub_bin:$omarchy/bin:$PATH"
 export OMARCHY_PATH=$omarchy
 
-# The setup functions as omarchy-provision-owner defines them, with its fixed
-# paths moved into the fixture root.
+# Run the owner setup functions against the fixture root.
 sed -n '/^configure_timezone() {/,/^}/p; /^configure_region() {/,/^}/p' "$ROOT/bin/omarchy-provision-owner" |
   sed -e "s|/usr/share/zoneinfo|$root/usr/share/zoneinfo|g" -e "s|/etc/|$root/etc/|g" >"$tmp/setup.sh"
 # shellcheck disable=SC1091
@@ -74,8 +69,7 @@ regdom_lines() {
   grep '^WIRELESS_REGDOM=' "$conf" || true
 }
 
-# The install step itself stays as an up-front install runs it: persisted only,
-# the radios untouched until the reboot that follows an install.
+# An install chroot persists the country for boot without touching the host radios.
 fresh_root
 ln -sfn ../usr/share/zoneinfo/America/New_York "$root/etc/localtime"
 bash "$ROOT/install/hardware/set-wireless-regdom.sh"

@@ -974,7 +974,7 @@ configure_timezone() {
   # Fall back to the zone file when timedated is unavailable.
   if timedatectl set-timezone "$timezone" 2>&1 ||
     { [[ -e /usr/share/zoneinfo/$timezone ]] && ln -sf "/usr/share/zoneinfo/$timezone" /etc/localtime 2>&1; }; then
-    "$OMARCHY_PATH/bin/omarchy-apply-timezone" 2>&1 || true
+    "$OMARCHY_PATH/bin/omarchy-apply-wifi-country" 2>&1 || true
   fi
   configure_region
 }
