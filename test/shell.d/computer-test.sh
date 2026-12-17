@@ -1434,7 +1434,11 @@ real_layout, real_query, real_dispatch = keyboard.hyprland_layout, hypr.query, h
 keyboard.hyprland_layout = lambda: {"layout": "us,ru"}
 hypr.query = lambda what: {"keyboards": [{"main": True, "active_layout_index": 1}]}
 sent = []
-hypr.dispatch_all = sent.extend
+def collect_keys(keys, *, chunk, ready):
+  ready()
+  sent.extend(keys)
+
+hypr.dispatch_all = collect_keys
 keyboard.send_to({"address": "0xa"}, ["Return", "Tab", "Escape"], "a")
 assert [int(call.split('code:')[1].split('"')[0]) for call in sent] == [36, 36, 23, 23, 9, 9, 38, 38], sent
 try:
@@ -1488,8 +1492,18 @@ a11y.focus_for_keys, keyboard.send_to, hypr.find = real_focus_keys, real_send_to
 batches = []
 real_run, hypr.subprocess.run = hypr.subprocess.run, lambda argv, **k: batches.append(argv[2].count("dispatch ")) or type("P", (), {"returncode": 0, "stdout": "ok\n" * argv[2].count("dispatch "), "stderr": ""})()
 hypr.dispatch_all(["hl.dsp.no_op()"] * 450)
-hypr.subprocess.run = real_run
 assert batches == [200, 200, 50], batches
+batches.clear()
+with patch.object(keyboard, "resolve_window_keys", return_value=[("", 36)] * 40):
+  def still_allowed():
+    if batches:
+      raise ComputerError("The sequence window left the agent's workspace")
+  try:
+    keyboard.send_to({"address": "0xa"}, [], "long input", ready=still_allowed)
+    raise AssertionError("addressed input continued after the sequence lost its window")
+  except ComputerError as error:
+    assert "left the agent's workspace" in str(error) and batches == [64], (error, batches)
+hypr.subprocess.run = real_run
 
 assert text.render("show", {"agent_workspace": "shown"}) == "agent workspace shown"
 assert text.render("launch", {"launched": "omawrite", "window": agent_win}).startswith("launched omawrite\n0xagent omawrite")
