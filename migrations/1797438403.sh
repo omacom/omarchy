@@ -43,11 +43,13 @@ migrate_driver() {
   local dkms_pkg=$1 prebuilt=$2 dkms_module=$3
   shift 3
   local keep_dkms=$multi_kernel override="/etc/dkms/$dkms_module.conf"
-  local file module status version owner path
+  local file module status version owner path installed_dkms
   local -a targets=("$prebuilt")
 
+  # Pacman also matches providers such as openrazer-driver.
+  installed_dkms=$(pacman -Qq -- "$dkms_pkg" 2>/dev/null || true)
   if (( keep_dkms )); then
-    omarchy-pkg-present "$dkms_pkg" || return 0
+    [[ $installed_dkms == "$dkms_pkg" ]] || return 0
     if [[ -e $override || -L $override ]]; then
       if [[ ! -f $override || -L $override || $(<"$override") != "$dkms_override" ]]; then
         echo "Keeping the existing DKMS configuration in $override; skipping $prebuilt"
@@ -61,7 +63,7 @@ migrate_driver() {
         return 0
       fi
     done
-  elif omarchy-pkg-present "$dkms_pkg" || omarchy-pkg-present "$prebuilt"; then
+  elif [[ $installed_dkms == "$dkms_pkg" ]] || omarchy-pkg-present "$prebuilt"; then
     # The companion supplies the OpenRazer userspace files and conflicts with DKMS.
     targets+=(openrazer-driver)
   else
