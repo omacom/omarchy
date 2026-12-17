@@ -75,6 +75,7 @@ pass "notifications sit below the boot startup cover until reveal finishes"
 suppressed=$(node -e '
   const source = require("node:fs").readFileSync(process.argv[1], "utf8")
   const fnMatch = source.match(/function setToastsSuppressed\(ownerId, suppressed\) \{[^]*?\n  \}/)
+  const kbdStartMatch = source.match(/function startKeyboard\(key\) \{[^]*?\n  \}/)
   const visExpr = source.match(/id: surface\n[^]*?visible: (.+)/)[1]
   const showExpr = source.match(/id: surface\n[^]*?readonly property bool showingNotifications: (.+)/)[1]
   const kbdExpr = source.match(/id: surface\n[^]*?readonly property bool takesKeyboard: (.+)/)[1]
@@ -83,12 +84,15 @@ suppressed=$(node -e '
     toastSuppressors: {},
     get toastsSuppressed() { return Object.keys(this.toastSuppressors).length > 0 },
     stopKeyboard() { stopped++ },
+    keyboardOrder: () => ["n1"],
+    selectCard: () => true,
+    keyboardIdle: { restart() {} },
     showsOn: () => true,
     keyboardMode: true,
     targetDisplayName: "DP-1",
   }
   const vm = require("node:vm")
-  vm.runInNewContext(fnMatch[0] + "; globalThis.set = setToastsSuppressed;", ctx)
+  vm.runInNewContext(fnMatch[0] + "\n" + kbdStartMatch[0] + "; globalThis.set = setToastsSuppressed; globalThis.startKbd = startKeyboard;", ctx)
   const evalSurface = () => ({
     vis: vm.runInNewContext(visExpr, { service: ctx, stepAside: false, hasSomethingToShow: true }),
     show: vm.runInNewContext(showExpr, { service: ctx, modelData: { name: "DP-1" } }),
@@ -96,13 +100,15 @@ suppressed=$(node -e '
   })
   const before = evalSurface()
   ctx.set("acme.bar", true)
+  const kbdWhileSuppressed = ctx.startKbd("n1")
   const during = evalSurface()
   ctx.set("other.bar", false)
   const stillHeld = ctx.toastsSuppressed
   ctx.set("acme.bar", false)
+  const kbdAfterRelease = ctx.startKbd("n1")
   const after = evalSurface()
-  console.log(JSON.stringify({ before, during, stillHeld, after, stopped }))
+  console.log(JSON.stringify({ before, during, kbdWhileSuppressed, stillHeld, kbdAfterRelease, after, stopped }))
 ' "$service")
-expected='{"before":{"vis":true,"show":true,"kbd":true},"during":{"vis":false,"show":false,"kbd":false},"stillHeld":true,"after":{"vis":true,"show":true,"kbd":true},"stopped":1}'
+expected='{"before":{"vis":true,"show":true,"kbd":true},"during":{"vis":false,"show":false,"kbd":false},"kbdWhileSuppressed":false,"stillHeld":true,"kbdAfterRelease":true,"after":{"vis":true,"show":true,"kbd":true},"stopped":1}'
 [[ $suppressed == "$expected" ]] || fail "toast suppression hides surface, tracks owners, and releases keyboard mode" "$suppressed"
 pass "toast suppression hides surface, tracks owners, and releases keyboard mode"

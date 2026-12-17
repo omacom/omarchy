@@ -347,6 +347,7 @@ Item {
   }
 
   function startKeyboard(key) {
+    if (toastsSuppressed) return false
     var order = keyboardOrder()
     if (!order.length) return false
     keyboardMode = true
