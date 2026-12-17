@@ -2257,6 +2257,11 @@ Item {
       y: root.position === "bottom" ? parent.height - barWindow.thickness : (root.vertical ? barWindow.inset : 0)
       width: root.vertical ? barWindow.thickness : parent.width - barWindow.inset * 2
       height: root.vertical ? parent.height - barWindow.inset * 2 : barWindow.thickness
+      // Sections wider than a capped strip (a long tray drawer, say) would
+      // draw past its ends, where only the strip takes input, so they would
+      // show but not click. Clipped there, as an uncapped bar's are at the
+      // screen's ends by its window.
+      clip: barWindow.inset > 0
 
       Rectangle {
         anchors.fill: parent
