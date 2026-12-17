@@ -4,10 +4,11 @@
 # omarchy:subcommand=windows [--foreground] — List the monitors and windows of your own desktop, or with --foreground the person's, with their places in desktop coordinates
 # omarchy:subcommand=watch [--window query] [--foreground] [--json] — Stream window, focus, dialog and accessibility changes until stopped
 # omarchy:subcommand=controls [--window query] [--foreground] [--find text] [--scroll] [--role role] [--limit n] [--boxes] — List a window's controls by number, and with --scroll bring a unique match into view
-# omarchy:subcommand=press <number|name> [--window query] [--foreground] [--role role] [--text text|-] [--enter] [--no-changes] — Press a control by number or name, fill a field or choose a combo box option with --text
+# omarchy:subcommand=press <number|name> [--window query] [--foreground] [--role role] [--text text|-] [--enter] [--confirm] [--no-changes] — Press a control by number or name, fill a field or choose a combo box option with --text
 # omarchy:subcommand=read [--window query] [--foreground] [--limit chars] — Read a window's text from its accessibility tree
 # omarchy:subcommand=type <text|-> [--window query] [--foreground] [--no-changes] — Type text into your window, or with --foreground the focused one
-# omarchy:subcommand=key <combo>... [--window query] [--foreground] [--no-changes] — Press key combos in your window, or with --foreground the focused one
+# omarchy:subcommand=key <combo>... [--window query] [--foreground] [--confirm] [--no-changes] — Press key combos in your window, or with --foreground the focused one
+# omarchy:subcommand=sequence <steps-json> [--window query] [--foreground] [--no-changes] — Run press, type and key steps in one window, then report what changed
 # omarchy:subcommand=click <x> <y> [--foreground] [--button left|right|middle] [--double] — Click at a point in desktop coordinates
 # omarchy:subcommand=click-at <x> <y> --shot path [--foreground] [--button left|right|middle] [--double] — Click at an image point in a recent window screenshot
 # omarchy:subcommand=move <x> <y> [--foreground] — Move the pointer to a point in desktop coordinates
