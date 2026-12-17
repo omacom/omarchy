@@ -45,10 +45,12 @@ assertDeepEqual(
 )
 
 const livePickerQml = fs.readFileSync(path.join(root, 'shell/plugins/image-picker/ImagePicker.qml'), 'utf8')
+const reduceMotionHandler = livePickerQml.match(/function onReduceMotionChanged\(\) \{[\s\S]*?\n    \}/)[0]
 const invalidateLiveFns = [
   livePickerQml.match(/function prepareLivePreview\(\) \{[\s\S]*?\n  \}/)[0],
   livePickerQml.match(/function invalidateLivePreview\(preview\) \{[\s\S]*?\n  \}/)[0],
-  livePickerQml.match(/function clearLivePreviewRetry\(preview\) \{[\s\S]*?\n  \}/)[0]
+  livePickerQml.match(/function clearLivePreviewRetry\(preview\) \{[\s\S]*?\n  \}/)[0],
+  reduceMotionHandler
 ].join('\n')
 function livePreviewContext() {
   const ctx = {
@@ -96,11 +98,13 @@ liveContext.livePreviewReady = {}
 liveContext.Style.reduceMotion = true
 liveContext.prepareLivePreview()
 assert(!liveContext.livePreviewProc.running, 'reduced motion does not start preview generation')
+liveContext.onReduceMotionChanged()
+assertEqual(liveContext.livePreviewTimer.restarted, 0, 'disabling motion does not schedule preview generation')
 liveContext.Style.reduceMotion = false
-liveContext.livePreviewTimer.restart()
+liveContext.onReduceMotionChanged()
+assertEqual(liveContext.livePreviewTimer.restarted, 1, 'enabling motion schedules live preview preparation')
 liveContext.prepareLivePreview()
 assert(liveContext.livePreviewProc.running, 'enabling motion allows preview generation again')
-assert(/Connections \{\s*target: Style\s+function onReduceMotionChanged/.test(livePickerQml), 'motion re-enabled restarts live preview preparation')
 
 assert(picker.itemMatches(images, 0, 'river'), 'image picker matches file names')
 assert(picker.itemMatches(images, 1, 'Gruvbox Dark'), 'image picker matches labels case-insensitively')
