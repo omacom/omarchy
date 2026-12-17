@@ -120,7 +120,7 @@ scenario() {
 }
 
 run() {
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   local status=0
   PATH="$WORKDIR/bin:$ROOT/bin:$PATH" OMARCHY_SCREEN_ANSWER_SECONDS=1 OMARCHY_SCREEN_CONFIRM_SECONDS="${CONFIRM:-3}" \
     "$ROOT/bin/$1" "${@:2}" 2>"$LOG/stderr" || status=$?

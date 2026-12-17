@@ -165,7 +165,44 @@ ssh_route() {
     $1 == "hostname" { host = tolower($2) }
     $1 == "port" { port = $2 }
     $1 == "proxyjump" { jump = tolower($2) }
-    END { print host, port, jump }'
+    END { if (host == "") exit 1; print host, port, jump }'
+}
+
+# Only cache routes determined by this file alone. Includes, Match conditions,
+# DNS canonicalization and environment expansion can change between picks.
+route_cache_key() {
+  [[ -n ${XDG_RUNTIME_DIR:-} && -O $XDG_RUNTIME_DIR && -f $SSH_CONFIG && -r $SSH_CONFIG ]] || return 1
+  LC_ALL=C grep -Eiq '^[[:space:]]*(include|match|canonicalizehostname)[[:space:]=]|\$\{' "$SSH_CONFIG"
+  (( $? == 1 )) || return 1
+  sha256sum <"$SSH_CONFIG"
+}
+
+ssh_routes() {
+  local alias route key saved tmp cache="${XDG_RUNTIME_DIR:-}/omarchy-screen-routes"
+  local -a rows=()
+
+  if key=$(route_cache_key) && [[ -f $cache && -O $cache && ! -L $cache ]]; then
+    # Read the key and rows from one open file even if another picker replaces it.
+    if { IFS= read -r saved && [[ $saved == "$key" ]] && cat; } <"$cache"; then
+      return
+    fi
+  fi
+
+  while IFS= read -r alias; do
+    valid_machine "$alias" || continue
+    route=$(ssh_route "$alias") || key=""
+    rows+=("$alias $route")
+  done < <(ssh_aliases)
+
+  (( ${#rows[@]} )) || return 0
+  printf '%s\n' "${rows[@]}"
+
+  # Publish only complete results for a config that stayed the same.
+  if [[ -n $key && $(route_cache_key) == "$key" ]] && tmp=$(mktemp "$cache.XXXXXX"); then
+    if ! printf '%s\n' "$key" "${rows[@]}" >"$tmp" || ! mv -fT "$tmp" "$cache"; then
+      rm -f "$tmp"
+    fi
+  fi
 }
 
 all_machines() {
@@ -178,9 +215,8 @@ all_machines() {
 
   read_tailnet
 
-  while IFS= read -r alias; do
+  while read -r alias target port jump; do
     valid_machine "$alias" || continue
-    read -r target port jump <<<"$(ssh_route "$alias")"
     [[ -n $target ]] || target="${alias,,}"
     target_clean="${target%.}"
     # Two aliases are one machine only when ssh takes the same way to it:
@@ -211,7 +247,7 @@ all_machines() {
     else
       ssh_rows+=("$alias")
     fi
-  done < <(ssh_aliases)
+  done < <(ssh_routes)
 
   for key in "${peers[@]}"; do
     addr="${peer_address[$key]:-}"
