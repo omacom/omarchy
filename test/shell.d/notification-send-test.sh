@@ -72,7 +72,7 @@ pass "notification wrapper never invokes notify-send"
 # must keep both the user's existing hook and a single Omarchy notification.
 (
   export HOME="$tmpdir" PATH="$tmpdir:$ROOT/bin:$PATH" OMARCHY_TEST_BUSCTL_ARGS="$args_file"
-  unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME HERDR_ENV
+  unset CLAUDE_CONFIG_DIR CODEX_HOME GROK_HOME HERDR_ENV HERDR_CONFIG_PATH
   mkdir "$HOME/.claude"
   printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"command":"custom"}]}]}}' >"$HOME/.claude/settings.json"
   omarchy-agent-integrate-notifications claude
@@ -83,7 +83,7 @@ pass "notification wrapper never invokes notify-send"
   # The most recently used terminal belongs to a different process.
   cat >"$tmpdir/hyprctl" <<'SH'
 #!/bin/bash
-echo '[{"address":"0x123","pid":0},{"address":"0x456","pid":'"$terminal_pid"'}]'
+echo '[{"address":"0x123","pid":0},{"address":"0x456","pid":'"$terminal_pid"',"focusHistoryID":'"${focus_order:-1}"'}]'
 SH
   chmod +x "$tmpdir/hyprctl"
   export terminal_pid=$BASHPID
@@ -92,6 +92,26 @@ SH
   [[ ${args[11]} == "Claude finished in site" && ${args[12]} == "Built <site>" && $(hint_value omarchy-plain-body) == "true" ]] || fail "completion preview stays plain"
   [[ $(hint_value omarchy-exec-argv) == *"address:0x456"* ]] || fail "click returns to the originating terminal"
   [[ ${args[-1]} == "15000" ]] && ! has_hint omarchy-sticky || fail "finished turns expire after 15 seconds"
+  omarchy-toggle-agent-sounds on
+  omarchy-toggle-enabled agent-sounds || fail "the sound toggle enables playback"
+  [[ -s $HOME/.local/state/omarchy/agent-sounds/$(hint_value omarchy-agent-sound).wav ]] || fail "the selected completion chime exists"
+  [[ $(hint_value omarchy-agent-sound) == "claude-done" ]] || fail "a background completion carries its chime"
+  focus_order=0 "${hook[@]}" <<<'{}'
+  load
+  ! has_hint omarchy-agent-sound || fail "a focused terminal stays quiet"
+  omarchy-agent-notify claude input <<<'{"tool_name":"ExitPlanMode"}'
+  load
+  [[ $(hint_value omarchy-agent-sound) == "claude-plan" ]] || fail "plan review has its own chime"
+  omarchy-agent-notify codex input <<<'{"hook_event_name":"PermissionRequest"}'
+  load
+  ! has_hint omarchy-agent-sound || fail "Codex automatic approval checks stay quiet"
+  omarchy-agent-notify claude input <<<'{"hook_event_name":"PermissionRequest","tool_name":"Bash"}'
+  load
+  [[ $(hint_value omarchy-agent-sound) == "claude-permission" ]] || fail "permission uses the right agent and chime"
+  omarchy-agent-notify codex done <<<'{}'
+  load
+  [[ $(hint_value omarchy-agent-sound) == "codex-done" ]] || fail "Codex still chimes at completion"
+
   CLAUDE_CONFIG_DIR="$HOME/claude-work" CODEX_HOME="$HOME/codex-work" GROK_HOME="$HOME/grok-work" \
     omarchy-agent-integrate-notifications claude codex grok
   jq -e '.hooks.Stop[].hooks[].command == "omarchy-agent-notify claude done"' "$HOME/claude-work/settings.json" >/dev/null ||
@@ -101,6 +121,7 @@ SH
   omarchy-agent-notify claude input <<<'{"cwd":"/work/site","tool_input":{"questions":[{"question":"Which port?"}]}}'
   load
   [[ ${args[11]} == "Claude needs your input in site" && ${args[12]} == "Which port?" ]] || fail "input preview shows the question"
+  [[ $(hint_value omarchy-agent-sound) == "claude-question" ]] || fail "a question has its own chime"
   [[ $(hint_value omarchy-sticky) == "true" ]] && ! has_hint transient || fail "questions stay until dismissed"
   cat >"$tmpdir/hyprctl" <<'SH'
 #!/bin/bash
@@ -109,6 +130,7 @@ SH
   "${hook[@]}" <<<'{"last_assistant_message":"All tests passed."}'
   load
   ! has_hint omarchy-exec-argv || fail "a shared terminal PID cannot choose a window"
+  ! has_hint omarchy-agent-sound || fail "an ambiguous terminal stays quiet"
   : >"$args_file"
   printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" >"$HOME/metadata"' >"$tmpdir/herdr"
   chmod +x "$tmpdir/herdr"
@@ -140,6 +162,7 @@ SH
   status=0
   clicked=default omarchy-agent-notify <<<"$event" || status=$?
   (( status == 10 )) || fail "click returns activation to the owning Herdr client"
+  ! grep -Fxq -- "--agent-sound" "$args_file" || fail "Herdr already plays sounds by default"
   grep -Fxq "Claude needs you in site on nyc-a2" "$args_file" || fail "remote machine in title"
   grep -Fxq "Which port?" "$args_file" || fail "question comes directly from the event"
   grep -Fxq -- "--sticky" "$args_file" || fail "Herdr questions wait for input"
@@ -147,7 +170,11 @@ SH
   load
   [[ ${args[-3]} == "--exec" && ${args[-2]} == "omarchy-hyprland-focus-app" &&
     ${args[-1]} == "^org[.]omarchy[.]herdr$" ]] || fail "Restored notices can open the Herdr terminal"
-  omarchy-agent-notify <<<'{"version":1,"kind":"finished","agent":"agy","workspace":"h2","machine":null,"preview":null}'
+  printf '%s\n' '[ui.sound]' 'enabled = false' >"$HOME/herdr.toml"
+  HERDR_CONFIG_PATH="$HOME/herdr.toml" omarchy-agent-notify <<<"$event"
+  grep -Fxq "claude-input" "$args_file" || fail "a remote pane can use the desktop chime"
+  HERDR_CONFIG_PATH="$HOME/herdr.toml" omarchy-agent-notify <<<'{"version":1,"kind":"finished","agent":"agy","workspace":"h2","machine":null,"preview":null}'
+  grep -Fxq "agy-done" "$args_file" || fail "a local pane can use the desktop chime"
   grep -Fxq "Antigravity finished in h2" "$args_file" || fail "local completion title"
   grep -Fxq "15000" "$args_file" || fail "Herdr completions expire"
   grep -Fxq "Open the terminal to see the result." "$args_file" || fail "missing preview has a fallback"

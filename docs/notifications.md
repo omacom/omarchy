@@ -95,6 +95,7 @@ flags map onto that call:
 | Flag | Becomes | Meaning |
 |---|---|---|
 | `-g` / `--glyph` | hint `omarchy-glyph` | Nerd Font glyph for the icon slot when no image icon resolves |
+| `--agent-sound <cue>` | hint `omarchy-agent-sound` | before the headline, requests a built-in chime for an `Omarchy Agents` card. Only new cards can play, with `omarchy toggle agent-sounds on`. The service accepts fixed names such as `claude-question` and ignores paths. |
 | `--wait` | default action | waits for closure and prints `default` only on activation. Herdr uses this to focus the originating pane. With `--wait`, an optional `--exec` runs only from a restored card. Incompatible with `--action` |
 | `--exec <program> [args…]` | hint `omarchy-exec-argv` | the click command; consumes the rest of the line, so it comes last. Each word is a discrete argument the shell runs without re-parsing (see below) |
 | `--action <label> <program> [words…]` | hint `omarchy-actions` | a button, up to three; the first is also the click. Its words end at the next `--action`, `--with` or `--exec`. Cannot be combined with `--exec` |
