@@ -854,7 +854,7 @@ const summaries = rows => Array.from(rows, row => row.summary)
   notice.replace({ summary: 'Agent continues in 3s', actions: [{ identifier: 'cancel', text: 'Cancel' }] })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).summary, 'Agent continues in 3s')
-  assert.equal(s.senderActions(key)[0].id, 'cancel')
+  assert.equal(s.senderActions(notice)[0].id, 'cancel')
 }
 
 { // A code must not outlive its toast, even in source metadata.
