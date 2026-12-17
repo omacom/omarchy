@@ -44,13 +44,25 @@ else
   sudo cp "$candidate" "$staged"
   sudo sync "$staged"
   sudo cmp -s "$candidate" "$staged"
+  backup=""
   if sudo test -f "$conf"; then
-    sudo cp -T --remove-destination "$conf" "$conf.bak"
+    backup=$conf.bak
+    sudo cp -T --remove-destination "$conf" "$backup"
+    sudo sync -f "$backup"
   fi
   sudo mv -fT "$staged" "$conf"
   staged=""
-  sudo sync -f "$conf"
 
-  sudo limine-update
-  sudo limine-snapper-sync
+  if sudo sync -f "$conf" && sudo limine-update && sudo limine-snapper-sync; then
+    exit 0
+  else
+    status=$?
+    if [[ -n $backup ]]; then
+      sudo mv -fT "$backup" "$conf"
+    else
+      sudo rm -f "$conf"
+    fi
+    sudo sync -f /boot
+    exit "$status"
+  fi
 fi

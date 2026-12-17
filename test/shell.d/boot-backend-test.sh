@@ -117,6 +117,21 @@ fi
   fail "Limine refresh stops after a failed copy" "$(<"$tmp/sudo.log")"
 pass "Limine refresh stops after a failed copy"
 
+if FAIL_SUDO=limine-update refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when entries cannot be rebuilt"
+fi
+[[ $(<"$tmp/boot/limine.conf") == "$before" ]] ||
+  fail "Limine refresh restores the old menu if rebuilding entries fails"
+pass "Limine refresh restores the old menu after a failed rebuild"
+
+rm "$tmp/boot/limine.conf"
+if FAIL_SUDO=limine-update refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when restoring a missing menu fails"
+fi
+[[ ! -e $tmp/boot/limine.conf ]] ||
+  fail "Limine refresh leaves a missing menu absent after a failed rebuild"
+pass "Limine refresh removes the new menu after a failed rebuild when there was no old one"
+
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
 pass "an Apple Silicon Mac boots Limine only once it activated it"
 
