@@ -40,12 +40,12 @@ class Confirmation:
     self.requested = requested
     self.host_bus = host_bus or os.environ.get("OMARCHY_AGENT_HOST_BUS")
 
-  def check(self, label: str) -> bool:
+  def check(self, label: str, *, action: str | None = None) -> bool:
     """Return whether we paused, so callers can revalidate the target before acting."""
     loss = consequence(label)
     if loss is None and not self.requested:
       return False
-    label = " ".join(label.split())[:180] or "this control"
+    label = " ".join((action or label).split())[:180] or "this control"
     loss = loss or "This may commit a change you cannot undo."
     if not self.requested:
       raise ComputerError(f'"{label}" needs your confirmation. {loss} Ask the person first, then use --confirm '

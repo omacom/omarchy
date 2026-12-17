@@ -77,9 +77,9 @@ def _session():
 def move(x: float, y: float, allowed=None) -> dict:
   pointer, layout = _session()
   try:
-    _mark("Moving pointer", x, y)
-    _still(allowed)
+    _mark("Moving pointer", x, y, allowed)
     pointer.move_to(x, y, layout)
+    _position(x, y)
   finally:
     pointer.close()
   return {"moved": {"x": x, "y": y}}
@@ -113,19 +113,22 @@ def _still(allowed=None, position: dict | None = None) -> None:
     raise ComputerError("The pointer moved. The action stopped")
 
 
-def _mark(label: str, x: float, y: float):
+def _mark(label: str, x: float, y: float, allowed=None):
+  _still(allowed)
   if hypr.SHOW_ACTIONS:
     position = _position()
     activity.show(label, x - 8, y - 8)
-    _still(position=position)
+    _still(allowed, position)
 
 
 def click(x: float, y: float, button: str = "left", count: int = 1, guard=None, allowed=None) -> dict:
   code = _button(button)
   pointer, layout = _session()
   try:
-    _mark("Clicking", x, y)
-    _still(allowed)
+    _mark("Clicking", x, y, allowed)
+    if guard is not None:
+      guard()
+      _still(allowed)
     pointer.move_to(x, y, layout)
     position = _position(x, y)
     time.sleep(0.03)  # let the window under the pointer see it arrive before the press
@@ -149,8 +152,7 @@ def scroll(notches: int, x: float | None = None, y: float | None = None, horizon
   pointer, layout = _session()
   try:
     if x is not None and y is not None:
-      _mark("Scrolling", x, y)
-      _still(allowed)
+      _mark("Scrolling", x, y, allowed)
       pointer.move_to(x, y, layout)
       time.sleep(0.03)
     position = _position(x, y)
@@ -180,20 +182,25 @@ def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps
   pointer, layout = _session()
   try:
     _check(x2, y2, layout)  # before the button goes down, so a refused drag drops nothing anywhere
-    _mark("Dragging", x1, y1)
-    _still(allowed)
+    if not hypr.DESKTOP:
+      end_x, end_y = _clamped(x2, y2)
+      if abs(end_x - x2) > 1 or abs(end_y - y2) > 1:
+        raise Usage("The drag must end on a monitor")
+    _mark("Dragging", x1, y1, allowed)
     pointer.move_to(x1, y1, layout)
     position = _position(x1, y1)
     time.sleep(0.03)
     _still(allowed, position)
     pointer.button(code, True)
     try:
-      for x, y in path(x1, y1, x2, y2, steps):
+      points = path(x1, y1, x2, y2, steps)
+      for index, (x, y) in enumerate(points, 1):
         time.sleep(0.015)
         _still(allowed, position)
         pointer.move_to(x, y, layout)
-        position = _position(x, y, clamp=True)
+        position = _position(x, y, clamp=index < len(points))
       time.sleep(0.03)
+      _still(allowed, position)
     finally:
       pointer.button(code, False)
   finally:

@@ -882,7 +882,9 @@ for folder in ("../escape", "/tmp", "."):
   except ComputerError as e:
     assert "one folder name" in str(e), e
 for _ in range(2):
-  download = run("download", "Note", "--folder", "Handouts")["downloaded"]
+  with patch.object(commitment, "_confirm", return_value=True) as approve:
+    download = run("download", "Note", "--folder", "Handouts", "--confirm")["downloaded"]
+  approve.assert_called_once()
   file = pathlib.Path(download["path"])
   assert file.parent == downloads / "Handouts" and file.read_bytes() == b"hello" and download["bytes"] == 5, download
 assert sorted(f.name for f in (downloads / "Handouts").iterdir()) == ["note (1).txt", "note.txt"]
