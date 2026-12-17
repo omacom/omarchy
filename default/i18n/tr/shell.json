@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Seçiyor",
+  "agentAction.clicking": "Tıklıyor",
+  "agentAction.dragging": "Sürükliyor",
+  "agentAction.filling": "Dolduruyor",
+  "agentAction.focusing": "Odaklanıyor",
+  "agentAction.moving": "İşaretçiyi hareket ettiriyor",
+  "agentAction.pressing": "Basıyor",
+  "agentAction.scrolling": "Kaydırıyor",
   "agents.addKinds": "Abonelik, kullandıkça öde veya yerel",
   "agents.addTitle": "Ajan ekle",
   "agents.app": "Uygulama",

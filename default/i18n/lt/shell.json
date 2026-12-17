@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Renkasi",
+  "agentAction.clicking": "Spustelėja",
+  "agentAction.dragging": "Tempia",
+  "agentAction.filling": "Pildo",
+  "agentAction.focusing": "Fokusuojama",
+  "agentAction.moving": "Judina žymeklį",
+  "agentAction.pressing": "Spaudžia",
+  "agentAction.scrolling": "Slenka",
   "agents.addKinds": "Prenumerata, pagal naudojimą arba vietinis",
   "agents.addTitle": "Pridėti agentą",
   "agents.app": "Programa",

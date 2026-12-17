@@ -9,6 +9,9 @@ set -euo pipefail
 if [[ $(omarchy-boot-backend) != "limine" ]]; then
   echo "There is no active Limine config to reset"
 else
+  # Authorize before conditional sudo tests because sudo -v can still prompt with passwordless sudo.
+  sudo true
+
   legacy_uki="/boot/EFI/Linux/$(cat /etc/machine-id)_linux.efi"
 
   if sudo test -f /boot/EFI/Linux/omarchy_linux.efi && sudo test -f "$legacy_uki"; then
@@ -42,11 +45,11 @@ else
   sudo sync "$staged"
   sudo cmp -s "$candidate" "$staged"
   if sudo test -f "$conf"; then
-    sudo cp "$conf" "$conf.bak"
+    sudo cp -T --remove-destination "$conf" "$conf.bak"
   fi
-  sudo mv -f "$staged" "$conf"
+  sudo mv -fT "$staged" "$conf"
   staged=""
-  sudo sync "$conf"
+  sudo sync -f "$conf"
 
   sudo limine-update
   sudo limine-snapper-sync

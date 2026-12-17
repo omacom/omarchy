@@ -473,6 +473,7 @@
     "one": "%1 skrá",
     "other": "%1 skrár"
   },
+  "tailscale.notInstalled": "Tailscale CLI er ekki uppsett eða ekki á PATH.",
   "tailscale.received": "Móttekið %1",
   "tailscale.savedTo": "Vistað í %1",
   "tailscale.sendFailed": "Ekki tókst að senda til %1",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Choosing",
+  "agentAction.clicking": "Clicking",
+  "agentAction.dragging": "Dragging",
+  "agentAction.filling": "Filling",
+  "agentAction.focusing": "Focusing",
+  "agentAction.moving": "Moving pointer",
+  "agentAction.pressing": "Pressing",
+  "agentAction.scrolling": "Scrolling",
   "agents.addKinds": "Subscription, per use, or local",
   "agents.addTitle": "Add an agent",
   "agents.blockNetworkModel": "USE A NETWORK MODEL",

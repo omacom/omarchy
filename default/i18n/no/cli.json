@@ -473,6 +473,7 @@
     "one": "%1 fil",
     "other": "%1 filer"
   },
+  "tailscale.notInstalled": "Tailscale CLI er ikke installert eller ikke i PATH.",
   "tailscale.received": "Mottatt %1",
   "tailscale.savedTo": "Lagret til %1",
   "tailscale.sendFailed": "Kunne ikke sende til %1",

@@ -58,6 +58,8 @@ ln -s "$ROOT/bin/omarchy-boot-backend" "$tmp/bin/omarchy-boot-backend"
 cat >"$tmp/bin/sudo" <<'STUB'
 #!/bin/bash
 printf '%s\n' "$*" >>"$SUDO_LOG"
+# Passwordless sudo still rejects -v with verifypw=all.
+[[ $1 != "-v" && ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
 case "$1" in
   limine-update|limine-snapper-sync) exit 0 ;;
 esac
@@ -70,25 +72,50 @@ STUB
 chmod +x "$tmp/bin/sudo"
 
 refresh_limine() {
+  : >"$tmp/sudo.log"
   PATH="$tmp/bin:$tmp/sys" OMARCHY_BOOT_STORE="$tmp/store" OMARCHY_BOOT_SYSTEMD_MARKER="$tmp/marker" \
     OMARCHY_LIMINE_GATE="$1" OMARCHY_PATH="$ROOT" SUDO_LOG="$tmp/sudo.log" TEST_BOOT="$tmp/boot" \
-    "$ROOT/bin/omarchy-refresh-limine" >/dev/null
+    "$ROOT/bin/omarchy-refresh-limine" >"$tmp/refresh.out" 2>&1
 }
 
 refresh_limine "$tmp/inactive"
-[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(cat "$tmp/sudo.log")"
+[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves boot files alone before activation" "$(<"$tmp/sudo.log")"
 for tool in mktemp rm stat; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 mkdir -p "$tmp/boot"
 printf 'interface_rotation: 90\ntimeout: 99\n' >"$tmp/boot/limine.conf"
 refresh_limine "$tmp/limine.enabled"
-grep -Fxq 'limine-update' "$tmp/sudo.log" || fail "Limine refresh updates the active loader"
+grep -Fxq 'limine-update' "$tmp/sudo.log" && grep -Fxq 'limine-snapper-sync' "$tmp/sudo.log" ||
+  fail "Limine refresh updates the active loader"
 [[ $(head -n 1 "$tmp/boot/limine.conf") == "interface_rotation: 90" ]] ||
   fail "Limine refresh keeps the existing menu rotation"
 grep -Fxq 'timeout: 99' "$tmp/boot/limine.conf.bak" && ! grep -Fxq 'timeout: 99' "$tmp/boot/limine.conf" ||
   fail "Limine refresh replaces other settings and backs up the old configuration"
 pass "Limine refresh only updates the active loader"
+
+if FAIL_SUDO=all refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when sudo is denied"
+fi
+[[ $(<"$tmp/sudo.log") == "true" ]] && ! grep -Fq 'Resetting limine config' "$tmp/refresh.out" ||
+  fail "Limine refresh stops at the first failed authorization" "$(<"$tmp/sudo.log")"
+pass "Limine refresh stops immediately when sudo is denied"
+
+rm "$tmp/boot/limine.conf" "$tmp/boot/limine.conf.bak"
+refresh_limine "$tmp/limine.enabled"
+cmp -s "$ROOT/default/limine/limine.conf" "$tmp/boot/limine.conf" && [[ ! -e $tmp/boot/limine.conf.bak ]] ||
+  fail "Limine refresh restores a missing config without trying to back it up" "$(<"$tmp/sudo.log")"
+pass "Limine refresh restores a missing config"
+
+printf 'interface_rotation: 90\ntimeout: 99\n' >"$tmp/boot/limine.conf"
+before=$(<"$tmp/boot/limine.conf")
+if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the config copy fails"
+fi
+[[ $(<"$tmp/boot/limine.conf") == "$before" ]] &&
+  ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
+  fail "Limine refresh stops after a failed copy" "$(<"$tmp/sudo.log")"
+pass "Limine refresh stops after a failed copy"
 
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-hw-aarch64-apple"
 pass "an Apple Silicon Mac boots Limine only once it activated it"
@@ -97,6 +124,9 @@ rm "$tmp/bin/limine-entry-tool"
 touch "$tmp/marker"
 [[ $(backend) == systemd-boot ]] || fail "a machine installed with systemd-boot boots it, store or not" "$(backend)"
 pass "omarchy-boot-systemd marks a machine installed with systemd-boot"
+refresh_limine "$tmp/limine.enabled"
+[[ ! -s $tmp/sudo.log ]] || fail "Limine refresh leaves systemd-boot alone" "$(<"$tmp/sudo.log")"
+pass "Limine refresh leaves systemd-boot alone"
 
 # omarchy-boot-partitions names the ESP systemd-boot starts from and where the
 # boot images go: an XBOOTLDR partition at /boot on the ESP's disk beside an ESP

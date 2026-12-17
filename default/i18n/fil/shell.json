@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Pumipili",
+  "agentAction.clicking": "Nagki-click",
+  "agentAction.dragging": "Hinihila",
+  "agentAction.filling": "Pinupunan",
+  "agentAction.focusing": "Nakatuon",
+  "agentAction.moving": "Ginagalaw ang pointer",
+  "agentAction.pressing": "Pinipindot",
+  "agentAction.scrolling": "Nag-i-scroll",
   "agents.addKinds": "Subscription, kada gamit, o lokal",
   "agents.addTitle": "Magdagdag ng agent",
   "agents.app": "App",

@@ -501,6 +501,7 @@
     "two": "ملفان",
     "zero": "لا ملفات"
   },
+  "tailscale.notInstalled": "Tailscale CLI غير مثبّت أو ليس على PATH.",
   "tailscale.received": "استُلِم %1",
   "tailscale.savedTo": "حُفظ في %1",
   "tailscale.sendFailed": "تعذّر الإرسال إلى %1",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Vybírání",
+  "agentAction.clicking": "Klikání",
+  "agentAction.dragging": "Přetahování",
+  "agentAction.filling": "Vyplňování",
+  "agentAction.focusing": "Zaměřování",
+  "agentAction.moving": "Přesouvání ukazatele",
+  "agentAction.pressing": "Mačkání",
+  "agentAction.scrolling": "Rolování",
   "agents.addKinds": "Předplatné, platba za použití nebo místní",
   "agents.addTitle": "Přidat agenta",
   "agents.app": "Aplikace",

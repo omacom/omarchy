@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Se alege",
+  "agentAction.clicking": "Se face clic",
+  "agentAction.dragging": "Se trage",
+  "agentAction.filling": "Se completează",
+  "agentAction.focusing": "Se focalizează",
+  "agentAction.moving": "Se mișcă pointerul",
+  "agentAction.pressing": "Se apasă",
+  "agentAction.scrolling": "Se derulează",
   "agents.addKinds": "Abonament, plată pe utilizare sau local",
   "agents.addTitle": "Adaugă un agent",
   "agents.app": "Aplicație",

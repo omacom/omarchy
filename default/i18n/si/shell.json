@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "තෝරමින්",
+  "agentAction.clicking": "ක්ලික් කරමින්",
+  "agentAction.dragging": "ඇදගෙන යමින්",
+  "agentAction.filling": "පුරවමින්",
+  "agentAction.focusing": "අවධානය යොමු කරමින්",
+  "agentAction.moving": "දර්ශකය ගෙන යමින්",
+  "agentAction.pressing": "ඔබමින්",
+  "agentAction.scrolling": "අනුචලනය කරමින්",
   "agents.addKinds": "දායකත්වය, භාවිතය අනුව ගෙවීම, හෝ දේශීය",
   "agents.addTitle": "ඒජන්තයෙක් එක් කරන්න",
   "agents.app": "යෙදුම",

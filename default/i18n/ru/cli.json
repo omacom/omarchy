@@ -487,6 +487,7 @@
     "one": "%1 файл",
     "other": "%1 файла"
   },
+  "tailscale.notInstalled": "Tailscale CLI не установлен или отсутствует в PATH.",
   "tailscale.received": "Получено: %1",
   "tailscale.savedTo": "Сохранено в %1",
   "tailscale.sendFailed": "Не удалось отправить в %1",

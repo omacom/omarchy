@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "A escolher",
+  "agentAction.clicking": "A clicar",
+  "agentAction.dragging": "A arrastar",
+  "agentAction.filling": "A preencher",
+  "agentAction.focusing": "A focar",
+  "agentAction.moving": "A mover o ponteiro",
+  "agentAction.pressing": "A premir",
+  "agentAction.scrolling": "A deslocar",
   "agents.addKinds": "Subscrição, por utilização ou local",
   "agents.addTitle": "Adicionar um agente",
   "agents.app": "Aplicação",

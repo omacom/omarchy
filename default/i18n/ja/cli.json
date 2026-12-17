@@ -466,6 +466,7 @@
   "tailscale.fileCount": {
     "other": "%1 ファイル"
   },
+  "tailscale.notInstalled": "Tailscale CLIがインストールされていないか、PATHにありません。",
   "tailscale.received": "%1 を受信しました",
   "tailscale.savedTo": "%1 に保存しました",
   "tailscale.sendFailed": "%1 に送信できませんでした",

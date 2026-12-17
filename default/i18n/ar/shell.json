@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "اختيار",
+  "agentAction.clicking": "نقر",
+  "agentAction.dragging": "سحب",
+  "agentAction.filling": "ملء",
+  "agentAction.focusing": "تركيز",
+  "agentAction.moving": "تحريك المؤشر",
+  "agentAction.pressing": "ضغط",
+  "agentAction.scrolling": "تمرير",
   "agents.addKinds": "اشتراك، أو حسب الاستخدام، أو محلي",
   "agents.addTitle": "إضافة وكيل",
   "agents.app": "التطبيق",

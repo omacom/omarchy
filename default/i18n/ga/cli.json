@@ -494,6 +494,7 @@
     "other": "%1 comhad",
     "two": "Dhá chomhad"
   },
+  "tailscale.notInstalled": "Níl Tailscale CLI suiteáilte nó níl sé ar PATH.",
   "tailscale.received": "Fuarthas %1",
   "tailscale.savedTo": "Sábháilte go %1",
   "tailscale.sendFailed": "Níorbh fhéidir a sheoladh chuig %1",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "در حال انتخاب",
+  "agentAction.clicking": "در حال کلیک",
+  "agentAction.dragging": "در حال کشیدن",
+  "agentAction.filling": "در حال پر کردن",
+  "agentAction.focusing": "در حال تمرکز",
+  "agentAction.moving": "در حال جابه‌جایی اشاره‌گر",
+  "agentAction.pressing": "در حال فشردن",
+  "agentAction.scrolling": "در حال پیمایش",
   "agents.addKinds": "اشتراکی، به‌ازای مصرف، یا محلی",
   "agents.addTitle": "افزودن عامل",
   "agents.app": "برنامه",

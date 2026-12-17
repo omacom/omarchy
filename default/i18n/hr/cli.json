@@ -480,6 +480,7 @@
     "one": "%1 datoteka",
     "other": "%1 datoteka"
   },
+  "tailscale.notInstalled": "Tailscale CLI nije instaliran ili nije na PATH-u.",
   "tailscale.received": "Primljeno %1",
   "tailscale.savedTo": "Spremljeno u %1",
   "tailscale.sendFailed": "Nije moguće poslati na %1",

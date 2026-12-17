@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "กำลังเลือก",
+  "agentAction.clicking": "กำลังคลิก",
+  "agentAction.dragging": "กำลังลาก",
+  "agentAction.filling": "กำลังกรอก",
+  "agentAction.focusing": "กำลังโฟกัส",
+  "agentAction.moving": "กำลังย้ายตัวชี้",
+  "agentAction.pressing": "กำลังกด",
+  "agentAction.scrolling": "กำลังเลื่อน",
   "agents.addKinds": "สมัครสมาชิก, จ่ายตามใช้ หรือในเครื่อง",
   "agents.addTitle": "เพิ่มเอเจนต์",
   "agents.app": "แอป",

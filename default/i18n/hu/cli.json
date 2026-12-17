@@ -473,6 +473,7 @@
     "one": "%1 fájl",
     "other": "%1 fájl"
   },
+  "tailscale.notInstalled": "A Tailscale CLI nincs telepítve, vagy nincs a PATH-ban.",
   "tailscale.received": "Beérkezett: %1",
   "tailscale.savedTo": "Mentve ide: %1",
   "tailscale.sendFailed": "Küldés sikertelen ide: %1",

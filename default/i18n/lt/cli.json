@@ -480,6 +480,7 @@
     "one": "%1 failas",
     "other": "%1 failų"
   },
+  "tailscale.notInstalled": "Tailscale CLI neįdiegtas arba nėra PATH.",
   "tailscale.received": "Gauta %1",
   "tailscale.savedTo": "Įrašyta į %1",
   "tailscale.sendFailed": "Nepavyko išsiųsti į %1",

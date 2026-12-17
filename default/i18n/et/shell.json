@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Valimine",
+  "agentAction.clicking": "Klõpsamine",
+  "agentAction.dragging": "Lohistamine",
+  "agentAction.filling": "Täitmine",
+  "agentAction.focusing": "Fokuseerimine",
+  "agentAction.moving": "Kursori liigutamine",
+  "agentAction.pressing": "Vajutamine",
+  "agentAction.scrolling": "Kerimine",
   "agents.addKinds": "Tellimus, kasutuspõhine või kohalik",
   "agents.addTitle": "Lisa agent",
   "agents.app": "Rakendus",
