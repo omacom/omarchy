@@ -71,7 +71,7 @@ sed -n '/^configure_timezone() {/,/^}/p; /^configure_region() {/,/^}/p' "$ROOT/b
 source "$tmp/setup.sh"
 
 regdom_lines() {
-  grep '^WIRELESS_REGDOM=' "$conf" | cut -d ' ' -f 1 || true
+  grep '^WIRELESS_REGDOM=' "$conf" || true
 }
 
 # The install step itself stays as an up-front install runs it: persisted only,
@@ -129,7 +129,7 @@ configure_timezone >/dev/null || fail "setup goes on after a timezone it cannot 
 [[ -z $(regdom_lines) && ! -s $calls ]] || fail "a timezone that did not apply sets no domain" "$(cat "$conf" "$calls")"
 pass "a timezone that could not be applied sets no regulatory domain"
 
-for mapping in Europe/Copenhagen:DK America/New_York:US Asia/Tokyo:JP US/Eastern:US; do
+for mapping in Europe/Copenhagen:DK America/New_York:US Asia/Tokyo:JP US/Eastern:US Asia/Calcutta:IN Iceland:IS Pacific/Ponape:FM; do
   zone=${mapping%:*} country=${mapping#*:}
   : >"$calls"
   "$apply" "$zone"
@@ -137,6 +137,11 @@ for mapping in Europe/Copenhagen:DK America/New_York:US Asia/Tokyo:JP US/Eastern
     fail "$zone sets and applies $country" "$(cat "$conf" "$calls")"
 done
 pass "changing the time zone replaces the previous automatic Wi-Fi country"
+
+: >"$calls"
+"$apply" CET
+[[ $(regdom_lines) == 'WIRELESS_REGDOM="FM"' && ! -s $calls ]] || fail "shared offsets leave the Wi-Fi country alone"
+pass "shared offsets leave the Wi-Fi country alone"
 
 sed -i 's/^#WIRELESS_REGDOM="DE"/WIRELESS_REGDOM="DE"/' "$conf"
 : >"$calls"

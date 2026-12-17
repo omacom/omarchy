@@ -20,39 +20,60 @@ fi
 
 timezone=$(readlink /etc/localtime) || exit 0
 timezone=${timezone#*/usr/share/zoneinfo/}
-[[ -n $timezone && $timezone != "UTC" && $timezone != Etc/* ]] || exit 0
 
-# zone.tab retains country-specific names even when several countries share a zone.
-country=""
-for table in /usr/share/zoneinfo/{zone,zone1970}.tab; do
-  [[ -r $table ]] || continue
-  country=$(awk -v zone="$timezone" '$3 == zone { split($1, countries, ","); print countries[1]; exit }' "$table")
-  [[ -z $country ]] || break
+# Some tzdata links share clock rules with a place in another country.
+case $timezone in
+  UTC | Etc/* | CET | EET | EST | HST | MET | MST | WET | W-SU) exit 0 ;;
+  Africa/Asmera) timezone=Africa/Asmara ;;
+  Africa/Timbuktu) timezone=Africa/Bamako ;;
+  America/Coral_Harbour) timezone=America/Atikokan ;;
+  America/Virgin) timezone=America/St_Thomas ;;
+  Antarctica/South_Pole) timezone=Antarctica/McMurdo ;;
+  Atlantic/Jan_Mayen) timezone=Arctic/Longyearbyen ;;
+  Iceland) timezone=Atlantic/Reykjavik ;;
+  Pacific/Johnston) timezone=Pacific/Midway ;;
+  Pacific/Ponape) timezone=Pacific/Pohnpei ;;
+  Pacific/Truk | Pacific/Yap) timezone=Pacific/Chuuk ;;
+esac
+
+# Keep each zone's own country before looking at its link target.
+tables=()
+for table in /usr/share/zoneinfo/{zone.tab,zone1970.tab,tzdata.zi}; do
+  [[ ! -r $table ]] || tables+=("$table")
 done
-# Keep the country-coded names offered by tzdata and supported by the installer.
-if [[ -z $country && -f /usr/share/zoneinfo/$timezone ]]; then
-  country=${timezone%%/*}
-fi
+(( ${#tables[@]} )) || exit 0
+country=$(awk -v zone="$timezone" '
+  $1 ~ /^[A-Z][A-Z](,|$)/ && !($3 in country) {
+    split($1, codes, ",")
+    country[$3] = codes[1]
+  }
+  $1 == "L" && $3 == zone { target = $2 }
+  END { print (zone in country ? country[zone] : country[target]) }
+' "${tables[@]}")
 [[ $country =~ ^[A-Z]{2}$ ]] || exit 0
 
 conf=/etc/conf.d/wireless-regdom
 assignment='^[[:blank:]]*(export[[:blank:]]+)?WIRELESS_REGDOM='
 marker='# Omarchy time zone'
-setting="WIRELESS_REGDOM=\"$country\" $marker"
+setting="WIRELESS_REGDOM=\"$country\""
 current=""
 if [[ -f $conf ]]; then
-  current=$(grep -E "$assignment" "$conf" | tail -n 1 || true)
+  current=$(awk -v assignment="$assignment" -v marker="$marker" '
+    $0 ~ assignment { current = (previous == marker ? $0 : "manual") }
+    { previous = $0 }
+    END { print current }
+  ' "$conf")
 fi
 
 if [[ -z $current ]]; then
   # Put the default first so uncommenting a country in Arch's list overrides it.
   if [[ -s $conf ]]; then
-    sed -i "1i$setting" "$conf"
+    sed -i "1i$marker\n$setting" "$conf"
   else
-    printf '%s\n' "$setting" >"$conf"
+    printf '%s\n' "$marker" "$setting" >"$conf"
   fi
-elif [[ $current == *" $marker" && $current != "$setting" ]]; then
-  sed -Ei "s/$assignment.* $marker\$/$setting/" "$conf"
+elif [[ $current != "manual" && $current != "$setting" ]]; then
+  sed -Ei "/^$marker\$/{n;s/$assignment.*/$setting/;}" "$conf"
 fi
 
 if [[ ${1:-} != "--persist-only" && -n $(iw phy 2>/dev/null) ]]; then
