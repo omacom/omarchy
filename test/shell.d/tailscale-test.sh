@@ -195,10 +195,11 @@ assertDeepEqual(
   { authUrl: 'https://login.tailscale.com/a/existing', command: [] },
   'tailscale reuses the daemon authorization URL without replacing node identity'
 )
-assertDeepEqual(
-  tailscale.loginPlan(true, ''),
-  { authUrl: '', command: ['tailscale', 'up'] },
-  'tailscale requests a login URL when the daemon has not supplied one'
+const reauthPlan = tailscale.loginPlan(true, '')
+assertEqual(reauthPlan.authUrl, '', 'tailscale requests a login URL when the daemon has not supplied one')
+assert(
+  reauthPlan.command[0] === 'bash' && reauthPlan.command[1] === '-c' && reauthPlan.command[2].includes('/localapi/v0/login-interactive'),
+  'tailscale uses the LocalAPI to re-authenticate without clobbering saved flags'
 )
 assertDeepEqual(
   tailscale.loginPlan(false, 'https://login.tailscale.com/a/stale'),
@@ -461,6 +462,133 @@ const reopenCtx = makeLoginCtx({
 })
 reopenCtx.addAccount()
 assertDeepEqual(reopenCtx.openedUrls, [['omarchy-launch-browser', 'https://login.tailscale.com/a/pending']], 'clicking addAccount while a login URL is pending reopens the browser')
+
+const reauthExitCtx = makeLoginCtx({
+  _loginInProgress: true,
+  _loginUrlOpened: false,
+  _loginOutput: 'https://login.tailscale.com/a/reauth-exit\n'
+})
+reauthExitCtx.onLoginExited(0)
+assertDeepEqual(
+  reauthExitCtx.openedUrls,
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/reauth-exit']],
+  're-authenticating opens the login URL if it arrived right as the process exited'
+)
+
+const reauthAlreadyOpenedCtx = makeLoginCtx({
+  _loginInProgress: false,
+  _loginUrlOpened: true,
+  _loginOutput: 'https://login.tailscale.com/a/already-opened\n'
+})
+reauthAlreadyOpenedCtx.onLoginExited(0)
+assertEqual(reauthAlreadyOpenedCtx.openedUrls.length, 0, 're-authenticating does not reopen a URL already opened from stdout')
+
+const reauthTimeoutCtx = makeLoginCtx({
+  _loginInProgress: true,
+  _loginUrlOpened: false
+})
+reauthTimeoutCtx.onLoginExited(1)
+assertEqual(reauthTimeoutCtx.lastError, 'tailscale.loginLinkUnavailable', 're-authenticating without a URL reports login link unavailable')
+
+// Run the interactive login LocalAPI script end to end against a mock Unix-socket tailscaled.
+const http = require('http')
+const { spawn } = require('child_process')
+
+function runLocalApiPlan(handler) {
+  return new Promise((resolve, reject) => {
+    const sockDir = stubFs.mkdtempSync(stubPath.join(stubOs.tmpdir(), 'ts-sock-'))
+    const sockPath = stubPath.join(sockDir, 'tailscaled.sock')
+    const requests = []
+    const server = http.createServer((req, res) => {
+      let body = ''
+      req.setEncoding('utf8')
+      req.on('data', chunk => { body += chunk })
+      req.on('end', () => {
+        requests.push({ method: req.method, url: req.url, body })
+        handler(req, res, body, requests)
+      })
+    })
+    const cleanup = () => {
+      server.close()
+      stubFs.rmSync(sockDir, { recursive: true, force: true })
+    }
+    server.on('error', err => { cleanup(); reject(err) })
+    server.listen(sockPath, () => {
+      const plan = tailscale.loginPlan(true, '')
+      const child = spawn(plan.command[0], plan.command.slice(1), {
+        env: Object.assign({}, process.env, { TAILSCALE_SOCKET: sockPath })
+      })
+      let stdout = ''
+      let stderr = ''
+      child.stdout.setEncoding('utf8')
+      child.stderr.setEncoding('utf8')
+      child.stdout.on('data', d => { stdout += d })
+      child.stderr.on('data', d => { stderr += d })
+      child.on('error', err => { cleanup(); reject(err) })
+      child.on('close', status => {
+        cleanup()
+        resolve({ status, stdout, stderr, requests })
+      })
+    })
+  })
+}
+
+;(async () => {
+  let statusCalls = 0
+  const okRun = await runLocalApiPlan((req, res) => {
+    if (req.method === 'PATCH' && req.url === '/localapi/v0/prefs') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ControlURL: 'https://controlplane.tailscale.com', RouteAll: true }))
+    } else if (req.method === 'POST' && req.url === '/localapi/v0/login-interactive') {
+      res.writeHead(204)
+      res.end()
+    } else if (req.method === 'GET' && req.url === '/localapi/v0/status') {
+      statusCalls += 1
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({
+        BackendState: 'NeedsLogin',
+        AuthURL: statusCalls < 2 ? '' : 'https://login.tailscale.com/a/fresh123'
+      }))
+    } else {
+      res.writeHead(404)
+      res.end('not found')
+    }
+  })
+  assertEqual(okRun.status, 0, 'LocalAPI interactive login succeeds end to end')
+  assertEqual(okRun.stdout.trim(), 'https://login.tailscale.com/a/fresh123', 'LocalAPI interactive login prints only the AuthURL without leaking ControlURL')
+  assertDeepEqual(
+    JSON.parse(okRun.requests[0].body),
+    { WantRunning: true, WantRunningSet: true, LoggedOut: false, LoggedOutSet: true },
+    'LocalAPI interactive login enables WantRunning and clears LoggedOut without touching other prefs'
+  )
+  assertEqual(okRun.requests[1].method + ' ' + okRun.requests[1].url, 'POST /localapi/v0/login-interactive', 'LocalAPI interactive login calls /localapi/v0/login-interactive')
+
+  const runningRun = await runLocalApiPlan((req, res) => {
+    if (req.method === 'PATCH' && req.url === '/localapi/v0/prefs') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end('{}')
+    } else if (req.method === 'POST' && req.url === '/localapi/v0/login-interactive') {
+      res.writeHead(204)
+      res.end()
+    } else if (req.method === 'GET' && req.url === '/localapi/v0/status') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ BackendState: 'Running', AuthURL: '' }))
+    }
+  })
+  assertEqual(runningRun.status, 0, 'LocalAPI interactive login exits cleanly if daemon is already Running')
+  assertEqual(runningRun.stdout.trim(), '', 'LocalAPI interactive login prints no URL when already Running')
+
+  const deniedRun = await runLocalApiPlan((req, res) => {
+    res.writeHead(403, { 'Content-Type': 'text/plain' })
+    res.end('Access denied: prefs write access denied')
+  })
+  assertEqual(deniedRun.status, 1, 'LocalAPI interactive login fails when prefs write is denied')
+  assert(deniedRun.stderr.includes('Access denied: prefs write access denied'), 'LocalAPI interactive login surfaces daemon access denied errors')
+  assertEqual(deniedRun.requests.length, 1, 'LocalAPI interactive login stops before login-interactive when prefs PATCH is denied')
+})().catch(err => {
+  console.error(err)
+  process.exit(1)
+})
 JS
 
 send_dir=$(mktemp -d)

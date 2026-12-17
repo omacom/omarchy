@@ -74,10 +74,48 @@ function accountLabel(account, tr) {
   return String(account.id || t("tailscale.unknownAccount", "Unknown account"))
 }
 
+// In NeedsLogin without an AuthURL (e.g. a node removed from the tailnet or
+// logged out), bare `tailscale up` refuses to run whenever any non-default
+// setting like Omarchy's `--accept-routes` is saved on the profile. Ask
+// tailscaled over its LocalAPI to start interactive login instead, which
+// preserves all existing profile preferences.
+function interactiveLoginCommand() {
+  var script = [
+    'sock="${TAILSCALE_SOCKET:-/run/tailscale/tailscaled.sock}"',
+    '[[ -S $sock ]] || sock=/var/run/tailscale/tailscaled.sock',
+    'api() {',
+    '  local body code',
+    '  body=$(curl -sS --max-time 5 --unix-socket "$sock" -w $\'\\n%{http_code}\' "$@") || return 1',
+    '  code=${body##*$\'\\n\'}',
+    '  body=${body%$\'\\n\'*}',
+    '  if [[ $code == 2?? ]]; then',
+    '    printf \'%s\' "$body"',
+    '    return 0',
+    '  fi',
+    '  [[ -n $body ]] && printf \'%s\\n\' "$body" >&2 || printf \'tailscaled returned HTTP %s\\n\' "$code" >&2',
+    '  return 1',
+    '}',
+    'api -X PATCH -H \'Content-Type: application/json\' -d \'{"WantRunning":true,"WantRunningSet":true,"LoggedOut":false,"LoggedOutSet":true}\' http://local-tailscaled.sock/localapi/v0/prefs >/dev/null || exit 1',
+    'api -X POST http://local-tailscaled.sock/localapi/v0/login-interactive >/dev/null || exit 1',
+    'for ((i = 0; i < 45; i++)); do',
+    '  st=$(api http://local-tailscaled.sock/localapi/v0/status) || exit 1',
+    '  { IFS= read -r state; IFS= read -r url; } < <(printf \'%s\' "$st" | jq -r \'.BackendState // "", .AuthURL // ""\')',
+    '  if [[ $state == Running ]]; then exit 0; fi',
+    '  if [[ $url == http://* || $url == https://* ]]; then printf \'%s\\n\' "$url"; exit 0; fi',
+    '  sleep 0.2',
+    'done',
+    'exit 1'
+  ].join("\n")
+  return ["bash", "-c", script]
+}
+
 function loginPlan(needsLogin, authUrl) {
   var url = String(authUrl || "").trim()
   if (needsLogin === true && /^https?:\/\//.test(url)) {
     return { authUrl: url, command: [] }
+  }
+  if (needsLogin === true) {
+    return { authUrl: "", command: interactiveLoginCommand() }
   }
   return { authUrl: "", command: ["tailscale", "up"] }
 }
