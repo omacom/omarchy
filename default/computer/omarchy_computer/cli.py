@@ -399,8 +399,8 @@ def _act(verb: str, a, guard=None):
   typing = [not {"Control", "Mod1", "Mod4"} & set(mods) and key not in keyboard.SILENT and not keyboard.function_key(key)
             for mods, key in parsed]
   any_typing = any(typing)
-  if not confirm_keys and guard is None and (not any_typing or not (hypr.DESKTOP or hidden)):
-    # A single send preserves focus changes within ordinary foreground key runs.
+  if not confirm_keys and guard is None and (not any_typing or (window is None and not hypr.DESKTOP)):
+    # An unaddressed foreground run keeps the user's focus changes within one send.
     if any_typing:
       no_secret()
     return {**send(combos, None), "_acted_on": acted_on}
@@ -412,7 +412,9 @@ def _act(verb: str, a, guard=None):
       if guard is not None:
         guard()
       hypr.focus(window)
-  elif guard is None and hypr.DESKTOP and window is not None:
+  elif guard is None and window is not None and (hypr.DESKTOP or not hidden):
+    if not hypr.DESKTOP:
+      keyboard.resolve_keys(combos)
     hypr.focus(window)
     window = None
 
@@ -430,7 +432,7 @@ def _act(verb: str, a, guard=None):
     if index and guard is not None and not hidden and not confirm_keys and hypr.active_address() != window["address"]:
       raise ComputerError("Focus left the sequence window")
     if types:
-      no_secret(current() if confirm_keys or (guard is None and hypr.DESKTOP) else None)
+      no_secret(current() if confirm_keys or (guard is None and (hypr.DESKTOP or not hidden)) else None)
     recheck_approval = None
     if key in activations or a.confirm:
       recheck_approval = a11y.confirm_activation(

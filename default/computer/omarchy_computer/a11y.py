@@ -755,7 +755,8 @@ def activation_target(window: dict, enter: bool, check_fields: bool = False):
 def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmation, current, shortcut=None):
   target = activation_target(window, enter, confirmation.requested) if window is not None else None
   label = f"Press {shortcut}" if shortcut else target[0] if target else ("Press Enter" if enter else "Press Space")
-  if not confirmation.check(label):
+  action = f'Press Enter near "{label}"' if enter and target and target[1] != target[2] else None
+  if not confirmation.check(label, action=action):
     return None
 
   def recheck():
@@ -986,6 +987,8 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         if ready is not None:
           ready()
         _focus_node(node, interfaces)
+      recheck_approval = confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
+
       def still_focused():
         if ready is not None:
           ready()
@@ -995,15 +998,14 @@ def press(control: str, window: str | None = None, role: str | None = None, text
         if recheck_approval is not None:
           recheck_approval()
       try:
-        recheck_approval = confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
         keyboard.send_to(target.window, ["Return"], ready=still_focused)
       except _FocusMoved:
         return {"filled": filled, "via": via, "_acted_on": target.window,
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}
       except ComputerError as e:  # refused before it went out, as for an XWayland window while one has focus
-        if ready is not None:
-          ready()
+        if recheck_approval is not None or ready is not None:
+          raise
         return {"filled": filled, "via": via, "_acted_on": target.window, "note": f"Enter was not sent: {e}"}
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:

@@ -509,6 +509,14 @@ assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note
 _kb.send_to = lambda *a, **k: (_ for _ in ()).throw(ComputerError("its keys would reach theirs"))
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert done["filled"]["value"] == "hello" and "would reach theirs" in done.get("note", ""), done
+with patch.object(a11y, "activation_target", return_value=None), \
+     patch("omarchy_computer.commitment._confirm", return_value=False), patch.object(_kb, "send_to") as deliver:
+  try:
+    a11y.press("Note", "fake", text="hello", enter=True, confirmation=Confirmation(True))
+    raise AssertionError("an approval refusal must stop a hidden-window submission")
+  except ComputerError as error:
+    assert "did not confirm" in str(error), error
+  deliver.assert_not_called()
 # Focus is read again right before Return: a field that was focused when the fill was read back, but lost
 # focus just after, gets no Return.
 class FocusTree(Tree):
@@ -912,7 +920,7 @@ with patch.object(hypr, "query", return_value=[{"key": "W", "modmask": 64, "desc
 
 focus = [{**theirs, "focused": True, "pid": 77}]
 with patch.object(hypr, "windows", side_effect=lambda: focus), \
-     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send",)), \
+     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send", (1,), (1,))), \
      patch.object(a11y, "focused_secret", return_value=None), \
      patch.object(keyboard, "send") as deliver:
   try:
@@ -928,7 +936,7 @@ def switch_during_setup(combos, text, window, ready, recheck):
   raise AssertionError("the approved key was about to reach another window")
 
 with patch.object(hypr, "windows", side_effect=lambda: focus), \
-     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send",)), \
+     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send", (1,), (1,))), \
      patch.object(Confirmation, "check", return_value=True), patch.object(keyboard, "send", side_effect=switch_during_setup):
   try:
     cli.run("key", ["Return", "--foreground", "--confirm", "--no-changes"])
@@ -947,11 +955,14 @@ real_secret_k, real_sleep_d = a11y.focused_secret, cli.time.sleep
 a11y.focused_secret = lambda w: "PIN" if ("focused", ["Tab"], None) in sent else None
 cli.time.sleep = lambda s: None
 sent.clear()
-try:
-  cli.run("key", ["Tab", "a", "--no-changes"])
-  raise AssertionError("typing after a Tab into a secret field in the agent's desktop should be refused")
-except ComputerError as e:
-  assert "secret" in str(e) and sent == [("focused", ["Tab"], None)], (str(e), sent)
+with patch.object(hypr, "focus"), patch.object(keyboard, "resolve_keys"):
+  for flags in ([], ["--window", "firefox", "--foreground"]):
+    sent.clear()
+    try:
+      cli.run("key", ["Tab", "a", "--no-changes", *flags])
+      raise AssertionError("typing after focus moves into a secret field should be refused")
+    except ComputerError as e:
+      assert "secret" in str(e) and sent == [("focused", ["Tab"], None)], (str(e), sent)
 focused_k, a11y.focused_secret = [], lambda w: None
 hypr.focus = lambda w: focused_k.append(w["address"])
 sent.clear()
