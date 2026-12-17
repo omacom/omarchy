@@ -258,6 +258,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   same(Icons.candidates(Store.restored({ key: 'a', app: 'Spotify', appIcon: 'spotify-client' })), {
     themed: ['spotify-client', 'Spotify', 'spotify'],
     entries: ['spotify-client', 'Spotify'] })
+  // Foot relays the launcher's app id as both the sender and the icon.
+  const codex = snap({ appName: 'org.omarchy.codex', image: 'image://icon/org.omarchy.codex' })
+  assert.equal(Icons.agentLogo(codex, false), 'codex.svg')
+  assert.equal(Icons.agentLogo(codex, true), 'codex-light.svg')
+  assert.equal(Icons.agentLogo(snap({ appName: 'Claude Code', appIcon: 'utilities-terminal' }), true), 'claude.svg')
+  assert.equal(Icons.agentLogo(snap({ appName: 'Antigravity' }), true), 'agy-light.svg')
+  assert.equal(Icons.agentLogo(snap({ appName: 'org.omarchy.agy', appIcon: 'dialog-warning' }), false), '')
+  assert.equal(Icons.agentLogo(snap({ appName: 'foot', summary: 'Codex finished' }), false), '')
   // A hostname-looking app is not a site unless a browser lifted it.
   same(Icons.candidates({ app: 'example.com', source: 'example.com', groupKey: 'app:example-com' }).themed, ['example.com'])
   same(Icons.candidates({}), { themed: [], entries: [] })
