@@ -17,6 +17,7 @@ mkdir -p "$stub_bin"
 # KEYRING_TEST_WKD_STATUS      exit status of the WKD lookup of Omarchy's key (default 0)
 # KEYRING_TEST_REINSTALL_STATUS exit status of the archlinux-keyring refresh (default 0)
 # KEYRING_TEST_WARN=1          pacman prints --needed's notice and another warning
+# KEYRING_TEST_ARCH_TRUST     starting validity of the second Arch master key (default f)
 # KEYRING_TEST_ALARM_TRUST     starting validity of the Arch Linux ARM key: f (trusted),
 #                              - (imported by pacman's prompt, untrusted) or empty (absent)
 # KEYRING_TEST_ALARM_FIX       validity populate/lsign leave behind (default f)
@@ -43,6 +44,7 @@ omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571
 alarm_key=68B3537F39A313B3E574D06777193F152BDBE6A6
 trust_file="$KEYRING_TEST_DIR/alarm-trust"
 omarchy_trust_file="$KEYRING_TEST_DIR/omarchy-trust"
+arch_trust_file="$KEYRING_TEST_DIR/arch-trust"
 gnupg_dir="$KEYRING_TEST_DIR/gnupg"
 
 if [[ $1 == "gpg" && " $* " == *" --export"* && " $* " != *" --export-ownertrust"* ]]; then
@@ -123,6 +125,18 @@ if [[ $1 == "gpg" && ${*: -1} == "$alarm_key" ]]; then
   exit 0
 fi
 
+if [[ $1 == "gpg" && ${*: -1} == "1111111111111111111111111111111111111111" ]]; then
+  printf 'pub:u:\n'
+  exit 0
+fi
+
+if [[ $1 == "gpg" && ${*: -1} == "2222222222222222222222222222222222222222" ]]; then
+  trust=$(cat "$arch_trust_file")
+  [[ -n $trust ]] || exit 2
+  printf 'pub:%s:\n' "$trust"
+  exit 0
+fi
+
 if [[ $1 == "mktemp" || $1 == "mv" || $1 == "rm" || $1 == "chmod" || $1 == "test" || $1 == "touch" ]]; then
   "$@"
   rc=$?
@@ -134,6 +148,11 @@ fi
 
 if [[ $1 == "pacman-key" && $2 == "--populate" && $# == 2 ]]; then
   exit "${KEYRING_TEST_POPULATE_STATUS:-0}"
+fi
+
+if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "archlinux" ]]; then
+  echo f >"$arch_trust_file"
+  exit 0
 fi
 
 if [[ $1 == "pacman-key" && $2 == "--populate" && $3 == "archlinuxarm" ]]; then
@@ -270,6 +289,7 @@ chmod +x "$test_tmp/omarchy-update-keyring"
 run_keyring() {
   printf '%s\n' "${KEYRING_TEST_ALARM_TRUST-f}" >"$test_tmp/alarm-trust"
   printf '%s\n' "${KEYRING_TEST_OMARCHY_TRUST-f}" >"$test_tmp/omarchy-trust"
+  printf '%s\n' "${KEYRING_TEST_ARCH_TRUST-f}" >"$test_tmp/arch-trust"
   rm -f "$test_tmp/synced"
   KEYRING_TEST_LOG="$log_file" \
     KEYRING_TEST_DIR="$test_tmp" \
@@ -299,6 +319,25 @@ if grep -F "is up to date" "$test_tmp/ok.err" >/dev/null || ! grep -Fx "warning:
   fail "update-keyring hides only the up-to-date notice of a current keyring" "$(cat "$test_tmp/ok.err")"
 fi
 pass "update-keyring hides only the up-to-date notice of a current keyring"
+
+printf '%s\n' '# Arch master keys' '' '1111111111111111111111111111111111111111:4:' >"$keyrings_dir/archlinux-trusted"
+printf '%s' '2222222222222222222222222222222222222222:4:' >>"$keyrings_dir/archlinux-trusted"
+: >"$log_file"
+KEYRING_TEST_INSTALLED=archlinux-keyring run_keyring >"$test_tmp/arch-ok.out"
+! grep -Fq $'pacman-key\t--populate\tarchlinux' "$log_file" ||
+  fail "update-keyring does not repopulate a trusted Arch keyring" "$(cat "$log_file")"
+pass "update-keyring does not repopulate a trusted Arch keyring"
+
+: >"$log_file"
+KEYRING_TEST_INSTALLED=archlinux-keyring KEYRING_TEST_ARCH_TRUST=- run_keyring >"$test_tmp/arch-populate.out"
+populate_line=$(grep -nE $'^sudo\tpacman-key\t--populate\tarchlinux$' "$log_file" | cut -d: -f1 || true)
+refresh_line=$(grep -nE $'^sudo\tpacman\t-Sy\t--needed\t--noconfirm\tarchlinux-keyring\tomarchy-keyring$' "$log_file" | cut -d: -f1 || true)
+[[ -n $populate_line && -n $refresh_line ]] && (( populate_line < refresh_line )) ||
+  fail "update-keyring repopulates an installed Arch keyring with an untrusted key before the refresh" "$(cat "$log_file")"
+grep -Fq "Keys are correct" "$test_tmp/arch-populate.out" ||
+  fail "update-keyring reports success after repopulating the Arch keyring" "$(cat "$test_tmp/arch-populate.out")"
+rm -f "$keyrings_dir/archlinux-trusted"
+pass "update-keyring repopulates an installed Arch keyring with an untrusted key before the refresh"
 
 # An aarch64 machine keeps Arch Linux ARM's keyring current alongside Arch's.
 : >"$log_file"
