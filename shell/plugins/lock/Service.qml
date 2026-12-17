@@ -271,7 +271,7 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function runWake(delayMs) {
+  function runWake(delayMs, forceFrameCommit) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
@@ -281,8 +281,10 @@ Item {
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) {
       armBlankTimer(delayMs)
-      wakeCommitTick += 1
-      wakeCommitTimer.restart()
+      if (forceFrameCommit || fingerprintPaused) {
+        wakeCommitTick += 1
+        wakeCommitTimer.restart()
+      }
     }
     resumeFingerprint()
     nudgeFingerprint()
@@ -1023,7 +1025,7 @@ Item {
 
     function wake(): string {
       if (!root.currentlyLocked()) return "unlocked"
-      root.runWake(idleBlankTimer.resumeMs)
+      root.runWake(idleBlankTimer.resumeMs, true)
       return "ok"
     }
 

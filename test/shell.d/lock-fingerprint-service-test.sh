@@ -106,24 +106,41 @@ input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
 
-// Lid-open IPC wake arms the resume window and triggers a frame commit.
-assert(
-  /function wake\(\): string \{[\s\S]*?root\.runWake\(idleBlankTimer\.resumeMs\)/.test(qml),
-  'IPC wake arms the post-resume blank window'
-)
+// Ordinary activity on a lit screen must not keep requesting new frames.
 state.lockRequested = true
+state.fingerprintPaused = false
 state.wakeCommitTick = 0
 state.wakeCommitTimer.restarts = 0
-state.runWake(state.resumeMs)
-assertEqual(state.idleBlankTimer.interval, state.resumeMs, 'IPC wake sets the full resumeMs blank window')
-assertEqual(state.wakeCommitTick, 1, 'wake bumps wakeCommitTick to force a fresh DRM frame commit')
-assert(state.wakeCommitTimer.running && state.wakeCommitTimer.restarts === 1, 'wake arms the follow-up wakeCommitTimer')
+state.wakeCommitTimer.stop()
+state.runWake()
+state.runWake()
+assertEqual(state.wakeCommitTick, 0, 'ordinary activity on a lit lock requests no extra frames')
+assert(!state.wakeCommitTimer.running, 'ordinary activity does not schedule a follow-up frame')
 
-// Fingerprint PAM mismatch/error messages keep the lockscreen lit.
-assert(
-  /onPamMessage:\s*\{[\s\S]*?else if \(root\.lockRequested\) root\.armBlankTimer\(\)/.test(qml),
-  'fingerprint PAM error/mismatch re-arms the blank timer'
-)
+// The lid-open IPC entry point still arms the resume window and requests frames.
+state.currentlyLocked = () => state.lockRequested
+const ipcWake = bodyAfter(qml, 'function wake(): string')
+assertEqual(vm.runInContext('(function() {' + ipcWake + '})()', context), 'ok', 'locked IPC wake succeeds')
+assertEqual(state.idleBlankTimer.interval, state.resumeMs, 'IPC wake sets the full resumeMs blank window')
+assertEqual(state.wakeCommitTick, 1, 'IPC wake requests an immediate frame')
+assert(state.wakeCommitTimer.running && state.wakeCommitTimer.restarts === 1, 'IPC wake schedules the follow-up frame')
+const repaintTimer = qml.slice(qml.indexOf('id: wakeCommitTimer'))
+vm.runInContext(bodyAfter(repaintTimer, 'onTriggered:'), context)
+assertEqual(state.wakeCommitTick, 2, 'the follow-up timer requests a second frame')
+
+state.pauseFingerprint()
+state.runWake()
+assertEqual(state.wakeCommitTick, 3, 'waking a blanked lock with input requests a frame')
+assert(!state.fingerprintPaused, 'the blanked input wake still resumes the reader')
+
+// A mismatch shortly before blanking starts a new countdown.
+const fingerprintPam = qml.slice(qml.indexOf('id: fingerprintPam'))
+state.messageIsError = true
+state.idleBlankTimer.interval = state.idleBlankTimer.idleMs
+state.idleBlankTimer.armedAt = Date.now() - 4000
+const oldBlankDeadline = state.idleBlankTimer.armedAt + state.idleBlankTimer.interval
+vm.runInContext(bodyAfter(fingerprintPam, 'onPamMessage:'), context)
+assert(state.idleBlankTimer.armedAt + state.idleBlankTimer.interval > oldBlankDeadline, 'a fingerprint mismatch extends the time before blanking')
 JS
 
 require_quickshell "lock fingerprint service test"
