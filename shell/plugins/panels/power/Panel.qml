@@ -493,9 +493,8 @@ Panel {
     readonly property string labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
     readonly property real visualIconSize: Style.bar.iconSize
     readonly property real canvasSize: Math.max(visualIconSize, Style.bar.iconCanvas)
-    readonly property bool isSuperscriptModifier: modifierIcon === "⁺"
-    readonly property real modifierSize: isSuperscriptModifier ? Math.round(visualIconSize * 0.45) : Math.round(visualIconSize * 0.72)
-    readonly property real modifierGap: isSuperscriptModifier ? Style.space(1) : Style.space(2)
+    readonly property real modifierSize: Math.round(visualIconSize * 0.72)
+    readonly property real modifierGap: Style.space(2)
     readonly property bool showModifier: modifierIcon !== "" && !vertical
     readonly property real labelWidthPart: label.visible ? label.implicitWidth + Style.space(6) : 0
     readonly property real paintedContentWidth: labelWidthPart + baseGlyph.paintedWidth + (showModifier ? modifierGap + modifierGlyph.paintedWidth : 0)
@@ -551,7 +550,7 @@ Panel {
         width: Math.max(button.modifierSize, 1)
         height: button.canvasSize
         x: button.labelWidthPart + baseGlyph.paintedWidth + button.modifierGap - (width - paintedWidth) / 2
-        y: button.isSuperscriptModifier ? -(baseGlyph.paintedHeight - paintedHeight) / 2 : 0
+        y: 0
         text: button.modifierIcon
         fontFamily: button.fontFamily
         fontSize: button.fontSize
