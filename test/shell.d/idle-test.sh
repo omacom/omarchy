@@ -34,6 +34,25 @@ HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" allow-idle >/dev/null
 
 pass "Stay Awake toggle persists state"
 
+# A custom timeout survives repeated off requests. An inherited timeout
+# goes back to following the shell default.
+(
+  export HOME="$test_home"
+  export XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$HOME:$ROOT/bin:$PATH"
+  ln -s /usr/bin/true "$HOME/omarchy-shell"
+  mkdir -p "$HOME/.config/omarchy"
+  config="$HOME/.config/omarchy/shell.json"
+  for idle in '{"screensaver":12,"lock":713}' '{"screensaver":12}'; do
+    echo "{\"idle\":$idle}" >"$config"
+    omarchy-toggle-auto-lock off
+    omarchy-toggle-auto-lock off
+    jq -e '.idle.lock == 0 and .idle.screensaver == 12' "$config" >/dev/null
+    omarchy-toggle-auto-lock
+    jq -e --argjson original "$idle" '.idle == $original' "$config" >/dev/null
+  done
+)
+pass "auto-lock restores custom and inherited timeouts independently of the screensaver"
+
 if ! command -v dbus-run-session >/dev/null; then
   skip "screensaver helper honors inhibits on a private bus"
 else
