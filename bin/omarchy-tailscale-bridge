@@ -198,6 +198,35 @@ notify() {
   omarchy-notification-send -g "󰌘" "$@" || true
 }
 
+wait_for_socket() {
+  local sock="$1" pid="${2:-}"
+  for _ in {1..50}; do
+    [[ -S $sock ]] && return 0
+    [[ -n $pid ]] && ! kill -0 "$pid" 2>/dev/null && return 1
+    sleep 0.1
+  done
+  [[ -S $sock ]]
+}
+
+wait_for_auth_url() {
+  local sock="$1" up_pid="$2" url=""
+  for _ in {1..100}; do
+    url=$(timeout 5 tailscale --socket="$sock" status --json --peers=false 2>/dev/null | jq -r '.AuthURL // empty' || true)
+    [[ -n $url ]] && { echo "$url"; return 0; }
+    kill -0 "$up_pid" 2>/dev/null || return 1
+    sleep 0.2
+  done
+  return 1
+}
+
+finish_bridge() {
+  local tailnet="$1" name="$2" rules_before="$3"
+  echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
+  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
+  offer_browser_restart "$rules_before" "$tailnet"
+  refresh_shell
+}
+
 _stage=""
 _stage_pid=""
 _stage_up=""
@@ -209,9 +238,7 @@ cleanup_stage() {
     wait "$_stage_pid" 2>/dev/null || true
   fi
   [[ -n $_stage ]] && rm -rf "$_stage"
-  _stage=""
-  _stage_pid=""
-  _stage_up=""
+  _stage="" _stage_pid="" _stage_up=""
 }
 
 # Bridge a tailnet without knowing its name up front: sign in using a staging
@@ -229,28 +256,12 @@ add_new() {
 
   tailscaled --tun=userspace-networking --statedir="$_stage" --socket="$_stage/tailscaled.sock" --port=0 --no-logs-no-support >/dev/null 2>&1 &
   _stage_pid=$!
-
-  for _ in {1..50}; do
-    [[ -S $_stage/tailscaled.sock ]] && break
-    kill -0 "$_stage_pid" 2>/dev/null || break
-    sleep 0.1
-  done
-  if [[ ! -S $_stage/tailscaled.sock ]]; then
-    echo "Could not start staging Tailscale bridge daemon." >&2
-    exit 1
-  fi
+  wait_for_socket "$_stage/tailscaled.sock" "$_stage_pid" || { echo "Could not start staging Tailscale bridge daemon." >&2; exit 1; }
 
   tailscale --socket="$_stage/tailscaled.sock" up --hostname="$(uname -n)-bridge" --accept-dns=false --timeout=10m >/dev/null 2>&1 &
   _stage_up=$!
 
-  for _ in {1..100}; do
-    url=$(timeout 5 tailscale --socket="$_stage/tailscaled.sock" status --json --peers=false 2>/dev/null | jq -r '.AuthURL // empty' || true)
-    [[ -n $url ]] && break
-    kill -0 "$_stage_up" 2>/dev/null || break
-    sleep 0.2
-  done
-
-  if [[ -n $url ]]; then
+  if url=$(wait_for_auth_url "$_stage/tailscaled.sock" "$_stage_up"); then
     echo "Sign in to bridge a tailnet at $url"
     notify "$(omarchy-i18n tailscale.bridgeSignInNew)" "$(omarchy-i18n tailscale.bridgeSignInNewHint)"
     if [[ -n $current_tailnet ]]; then
@@ -272,11 +283,7 @@ add_new() {
   tailnet=$(jq -r '.CurrentTailnet.Name // empty' <<<"$status")
   magicdns=$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")
   name=$(slug "$tailnet")
-  if [[ -z $name ]]; then
-    echo "Could not determine which tailnet the bridge signed in to." >&2
-    refresh_shell
-    exit 1
-  fi
+  [[ -n $name ]] || { echo "Could not determine which tailnet the bridge signed in to." >&2; refresh_shell; exit 1; }
 
   if [[ -n $current_tailnet && $tailnet == "$current_tailnet" ]]; then
     echo "Already on $tailnet. Run this again and pick another tailnet to bridge." >&2
@@ -289,49 +296,32 @@ add_new() {
   kill "$_stage_pid" 2>/dev/null || true
   wait "$_stage_pid" 2>/dev/null || true
   _stage_pid=""
-
-  if [[ ! -f $_stage/tailscaled.state ]]; then
-    echo "Staging bridge did not persist its state." >&2
-    refresh_shell
-    exit 1
-  fi
+  [[ -f $_stage/tailscaled.state ]] || { echo "Staging bridge did not persist its state." >&2; refresh_shell; exit 1; }
 
   (
     flock 9
     if [[ -f $STATE_ROOT/$name/env ]]; then
       # shellcheck disable=SC2046
       systemctl --user stop $(units "$name") >/dev/null 2>&1 || true
-      mv "$_stage/tailscaled.state" "$STATE_ROOT/$name/tailscaled.state"
       sed -i '/^MAGICDNS=/d' "$STATE_ROOT/$name/env"
-      [[ -n $magicdns ]] && printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
     else
       mkdir -p "$STATE_ROOT/$name"
-      mv "$_stage/tailscaled.state" "$STATE_ROOT/$name/tailscaled.state"
       printf 'TAILNET=%s\nPORT=%s\nADDED_BY=%s\n' "$tailnet" "$(free_port)" "$attempt" >"$STATE_ROOT/$name/env"
-      [[ -n $magicdns ]] && printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
     fi
+    mv "$_stage/tailscaled.state" "$STATE_ROOT/$name/tailscaled.state"
+    [[ -n $magicdns ]] && printf 'MAGICDNS=%s\n' "$magicdns" >>"$STATE_ROOT/$name/env"
     write_ssh_config
     write_browser_config
   ) 9>"$STATE_ROOT/.lock"
 
   # shellcheck disable=SC2046
   systemctl --user enable --now $(units "$name") || add_failed "$name" "$attempt"
-
-  local sock
-  sock=$(socket "$name")
-  for _ in {1..50}; do
-    [[ -S $sock ]] && break
-    sleep 0.1
-  done
-
-  echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
-  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
-  offer_browser_restart "$rules_before" "$tailnet"
-  refresh_shell
+  wait_for_socket "$(socket "$name")" || true
+  finish_bridge "$tailnet" "$name" "$rules_before"
 }
 
 add() {
-  local tailnet="$1" name account sock status url attempt="$$.$SRANDOM"
+  local tailnet="$1" name account status url attempt="$$.$SRANDOM"
   name=$(slug "$tailnet")
   [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
 
@@ -353,12 +343,7 @@ add() {
   ) 9>"$STATE_ROOT/.lock"
   # shellcheck disable=SC2046
   systemctl --user enable --now $(units "$name") || add_failed "$name" "$attempt"
-
-  sock=$(socket "$name")
-  for _ in {1..50}; do
-    [[ -S $sock ]] && break
-    sleep 0.1
-  done
+  wait_for_socket "$(socket "$name")" || true
 
   status=$(bridge_status "$name" || true)
   if [[ $(jq -r '"\(.BackendState) \(.CurrentTailnet.Name)"' <<<"$status") == "Running $tailnet" ]]; then
@@ -374,14 +359,7 @@ add() {
   local up=$!
   refresh_shell
 
-  for _ in {1..100}; do
-    url=$(bridge_status "$name" | jq -r '.AuthURL // empty' || true)
-    [[ -n $url ]] && break
-    kill -0 "$up" 2>/dev/null || break
-    sleep 0.2
-  done
-
-  if [[ -n $url ]]; then
+  if url=$(wait_for_auth_url "$(socket "$name")" "$up"); then
     echo "Sign in to ${account:-$tailnet} at $url"
     notify "$(omarchy-i18n tailscale.bridgeSignIn "$tailnet")" "$(omarchy-i18n tailscale.bridgeSignInAs "${account:-$tailnet}")"
     omarchy-launch-browser "$url" >/dev/null 2>&1 &
@@ -405,10 +383,7 @@ add() {
   fi
 
   record_magicdns "$name" "$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")"
-  echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
-  notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
-  offer_browser_restart "$rules_before" "$tailnet"
-  refresh_shell
+  finish_bridge "$tailnet" "$name" "$rules_before"
 }
 
 # A bridge that never got going is taken back down if this add made it, so

@@ -4,11 +4,10 @@
 # omarchy:requires-sudo=true
 
 # `tailscale login` switches tailscaled to a new empty profile immediately,
-# dropping the active tailnet before the user finishes signing in (or if they
-# abandon the browser tab). When the system tailscaled already has a profile in
-# plain JSON state, stage sign-in in a temporary userspace tailscaled sharing
-# the system _machinekey, then merge the authenticated profile into
-# tailscaled.state and restart tailscaled once the new connection is online.
+# dropping the active tailnet before sign-in finishes. When the system daemon
+# already has a profile in plain JSON state, stage sign-in in a temporary
+# userspace tailscaled sharing `_machinekey`, then merge the authenticated
+# profile into tailscaled.state and restart tailscaled once online.
 
 set -euo pipefail
 
@@ -30,31 +29,24 @@ for arg in "$@"; do
       echo "Usage: omarchy-tailscale-add [--operator=<user>] [--accept-routes] [--timeout=<duration>]"
       exit 0
       ;;
-    *)
-      echo "Unknown option: $arg" >&2
-      exit 1
-      ;;
+    *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done
 
-if [[ -n $operator && ! $operator =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
-  echo "Invalid operator username: $operator" >&2
-  exit 1
-fi
-
-if [[ ! $timeout_val =~ ^[0-9]+[smh]$ ]]; then
-  echo "Invalid timeout: $timeout_val" >&2
-  exit 1
-fi
+[[ -z $operator || $operator =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "Invalid operator username: $operator" >&2; exit 1; }
+[[ $timeout_val =~ ^[0-9]+[smh]$ ]] || { echo "Invalid timeout: $timeout_val" >&2; exit 1; }
 
 cli_args=()
 [[ -n $operator ]] && cli_args+=(--operator="$operator")
 $accept_routes && cli_args+=(--accept-routes)
 cli_args+=(--timeout="$timeout_val")
 
-# Fall back to standard `tailscale login` when there is no existing profile to
-# preserve (first login) or when the state file is not plain JSON (e.g. TPM-
-# encrypted state).
+# Fall back to standard `tailscale login` on first login or non-JSON/encrypted state.
+machine_key=$(
+  [[ -f $STATE_FILE ]] &&
+    jq -er 'select((._machinekey | type == "string" and length > 0) and (._profiles | type == "string" and (@base64d | fromjson | type == "object" and length > 0))) | ._machinekey' "$STATE_FILE" 2>/dev/null
+) || exec "$TAILSCALE_BIN" login "${cli_args[@]}"
+
 stage_parent="${TAILSCALE_STAGE_DIR:-/run}"
 [[ -w $stage_parent ]] || stage_parent="${TMPDIR:-/tmp}"
 stage=$(mktemp -d "$stage_parent/omarchy-tailscale-add.XXXXXX")
@@ -78,43 +70,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mode=$(python3 - "$STATE_FILE" "$stage/tailscaled.state" <<'PY'
-import base64, json, os, sys
-
-sys_path, stage_path = sys.argv[1], sys.argv[2]
-if not os.path.isfile(sys_path):
-    print("direct")
-    sys.exit(0)
-
-try:
-    with open(sys_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    if not isinstance(data, dict):
-        print("direct")
-        sys.exit(0)
-    machine_key = data.get("_machinekey")
-    profiles_b64 = data.get("_profiles")
-    if not isinstance(machine_key, str) or not machine_key or not isinstance(profiles_b64, str) or not profiles_b64:
-        print("direct")
-        sys.exit(0)
-    profiles = json.loads(base64.b64decode(profiles_b64).decode("utf-8"))
-    if not isinstance(profiles, dict) or len(profiles) == 0:
-        print("direct")
-        sys.exit(0)
-    fd = os.open(stage_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as out:
-        json.dump({"_machinekey": machine_key}, out)
-    print("stage")
-except Exception:
-    print("direct")
-PY
-)
-
-if [[ $mode != "stage" ]]; then
-  rm -rf "$stage"
-  trap - EXIT
-  exec "$TAILSCALE_BIN" login "${cli_args[@]}"
-fi
+(umask 077; jq -nc --arg k "$machine_key" '{_machinekey: $k}' >"$stage/tailscaled.state")
 
 "$TAILSCALED_BIN" \
   --tun=userspace-networking \
@@ -130,11 +86,7 @@ for _ in {1..50}; do
   kill -0 "$stage_pid" 2>/dev/null || break
   sleep 0.1
 done
-
-if [[ ! -S $stage/tailscaled.sock ]]; then
-  echo "Could not start staging Tailscale daemon." >&2
-  exit 1
-fi
+[[ -S $stage/tailscaled.sock ]] || { echo "Could not start staging Tailscale daemon." >&2; exit 1; }
 
 "$TAILSCALE_BIN" --socket="$stage/tailscaled.sock" up "${cli_args[@]}" >/dev/null 2>&1 &
 up_pid=$!
@@ -146,10 +98,7 @@ for _ in {1..100}; do
   kill -0 "$up_pid" 2>/dev/null || break
   sleep 0.2
 done
-
-if [[ -n $url ]]; then
-  printf 'To authenticate, visit:\n\t%s\n' "$url"
-fi
+[[ -n $url ]] && printf 'To authenticate, visit:\n\t%s\n' "$url"
 
 if ! wait "$up_pid"; then
   up_pid=""
@@ -159,32 +108,19 @@ fi
 up_pid=""
 
 stage_backend=$(timeout 5 "$TAILSCALE_BIN" --socket="$stage/tailscaled.sock" status --json --peers=false 2>/dev/null | jq -r '.BackendState // empty' || true)
-if [[ $stage_backend != "Running" ]]; then
-  echo "Tailscale sign-in did not reach Running state." >&2
-  exit 1
-fi
+[[ $stage_backend == "Running" ]] || { echo "Tailscale sign-in did not reach Running state." >&2; exit 1; }
 
 kill "$stage_pid" 2>/dev/null || true
 wait "$stage_pid" 2>/dev/null || true
 stage_pid=""
 
-# Validate the staged state contains a complete persisted profile before
-# touching the live system tailscaled.
-python3 - "$stage/tailscaled.state" <<'PY'
-import base64, json, sys
+# Confirm the staged state holds a persisted profile before touching the live daemon.
+jq -e '(.["_current-profile"] | @base64d) as $k | has($k) and (._profiles | @base64d | fromjson | any(.[]; .Key == $k))' "$stage/tailscaled.state" >/dev/null || {
+  echo "Staged Tailscale state is missing the new profile." >&2
+  exit 1
+}
 
-with open(sys.argv[1], "r", encoding="utf-8") as f:
-    st = json.load(f)
-profiles = json.loads(base64.b64decode(st["_profiles"]).decode("utf-8"))
-cur_key = base64.b64decode(st["_current-profile"]).decode("utf-8")
-if cur_key not in st:
-    raise SystemExit("staged state missing current profile prefs")
-if not any(isinstance(v, dict) and v.get("Key") == cur_key for v in profiles.values()):
-    raise SystemExit("staged state missing current profile metadata")
-PY
-
-# Serialize handoff against concurrent `omarchy-tailscale-add` runs from stop
-# through restart (cleanup restarts the service before releasing fd 9).
+# Serialize handoff against concurrent runs from stop through restart.
 exec 9>"${STATE_FILE}.omarchy-lock"
 flock 9
 
@@ -195,52 +131,34 @@ python3 - "$STATE_FILE" "$stage/tailscaled.state" <<'PY'
 import base64, json, os, secrets, sys
 
 sys_path, stage_path = sys.argv[1], sys.argv[2]
+sys_state = json.load(open(sys_path, encoding="utf-8"))
+stage_state = json.load(open(stage_path, encoding="utf-8"))
 
-with open(sys_path, "r", encoding="utf-8") as f:
-    sys_state = json.load(f)
-with open(stage_path, "r", encoding="utf-8") as f:
-    stage_state = json.load(f)
+b64dec = lambda s: base64.b64decode(s).decode("utf-8")
+b64enc = lambda s: base64.b64encode(s.encode("utf-8")).decode("ascii")
 
-stage_profiles = json.loads(base64.b64decode(stage_state["_profiles"]).decode("utf-8"))
-stage_cur_key = base64.b64decode(stage_state["_current-profile"]).decode("utf-8")
-stage_prefs_b64 = stage_state[stage_cur_key]
+stage_cur_key = b64dec(stage_state["_current-profile"])
+stage_profiles = json.loads(b64dec(stage_state["_profiles"]))
+stage_lp = dict(next(v for v in stage_profiles.values() if isinstance(v, dict) and v.get("Key") == stage_cur_key))
+sys_profiles = json.loads(b64dec(sys_state["_profiles"])) if sys_state.get("_profiles") else {}
 
-stage_lp = None
-for lp in stage_profiles.values():
-    if isinstance(lp, dict) and lp.get("Key") == stage_cur_key:
-        stage_lp = dict(lp)
-        break
-if stage_lp is None:
-    raise SystemExit("staged profile entry not found")
+def identity(lp):
+    return (lp.get("UserProfile") or {}).get("ID"), (lp.get("NetworkProfile") or {}).get("DomainName") or "", lp.get("NodeID") or ""
 
-sys_profiles = {}
-if "_profiles" in sys_state and sys_state["_profiles"]:
-    sys_profiles = json.loads(base64.b64decode(sys_state["_profiles"]).decode("utf-8"))
-
-def profile_identity(lp):
-    uid = (lp.get("UserProfile") or {}).get("ID")
-    domain = (lp.get("NetworkProfile") or {}).get("DomainName") or ""
-    node_id = lp.get("NodeID") or ""
-    return uid, domain, node_id
-
-s_uid, s_domain, s_node = profile_identity(stage_lp)
-dup_id = None
-for eid, elp in sys_profiles.items():
-    if not isinstance(elp, dict):
-        continue
-    e_uid, e_domain, e_node = profile_identity(elp)
-    if (s_node and e_node and s_node == e_node) or (s_uid and s_domain and e_uid == s_uid and e_domain == s_domain):
-        dup_id = eid
-        break
+s_uid, s_domain, s_node = identity(stage_lp)
+dup_id = next((
+    eid for eid, elp in sys_profiles.items()
+    if isinstance(elp, dict) and (
+        (s_node and identity(elp)[2] == s_node) or
+        (s_uid and s_domain and identity(elp)[:2] == (s_uid, s_domain))
+    )
+), None)
 
 if dup_id is not None:
     existing = sys_profiles[dup_id]
-    target_id = dup_id
-    target_key = existing.get("Key") or f"profile-{target_id}"
-    # Preserve a custom nickname the user gave this connection.
+    target_id, target_key = dup_id, existing.get("Key") or f"profile-{dup_id}"
     existing_name = existing.get("Name") or ""
-    existing_login = (existing.get("UserProfile") or {}).get("LoginName") or ""
-    if existing_name and existing_name != existing_login:
+    if existing_name and existing_name != ((existing.get("UserProfile") or {}).get("LoginName") or ""):
         stage_lp["Name"] = existing_name
 else:
     target_id = str(stage_lp.get("ID") or "")
@@ -248,16 +166,14 @@ else:
         target_id = secrets.token_hex(2)
     target_key = f"profile-{target_id}"
 
-stage_lp["ID"] = target_id
-stage_lp["Key"] = target_key
+stage_lp["ID"], stage_lp["Key"] = target_id, target_key
 sys_profiles[target_id] = stage_lp
-sys_state[target_key] = stage_prefs_b64
-sys_state["_profiles"] = base64.b64encode(json.dumps(sys_profiles, separators=(",", ":")).encode("utf-8")).decode("ascii")
-sys_state["_current-profile"] = base64.b64encode(target_key.encode("utf-8")).decode("ascii")
+sys_state[target_key] = stage_state[stage_cur_key]
+sys_state["_profiles"] = b64enc(json.dumps(sys_profiles, separators=(",", ":")))
+sys_state["_current-profile"] = b64enc(target_key)
 
 tmp_path = f"{sys_path}.omarchy-tmp.{os.getpid()}"
-fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, "w", encoding="utf-8") as out:
+with os.fdopen(os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
     json.dump(sys_state, out, indent="\t")
     out.flush()
     os.fsync(out.fileno())
