@@ -1092,6 +1092,8 @@ def _value(node) -> str:
 
 
 def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) -> None:
+  if any(char in keyboard.CONTROL_CHARS for char in text):
+    raise Usage("This field needs accessibility editing for line breaks or tabs")
   name, role = element["name"], element["role"]
   check = lambda: _focused(node)
   with Changes(atspi(), node, "object:state-changed:focused") as focus:

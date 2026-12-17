@@ -1453,10 +1453,19 @@ def send_fill(combos, value, window, *, ready, recheck):
 
 with (patch.object(a11y, "Changes") as changes,
       patch.object(FakeQtAtspi.Action, "do_action", return_value=True) as request_focus,
-      patch.object(hypr, "focus"), patch.object(hypr, "active_address", return_value=qt_win["address"]),
+      patch.object(hypr, "focus") as focus_window, patch.object(hypr, "active_address", return_value=qt_win["address"]),
       patch.object(a11y, "_pointer_click", side_effect=click_field) as click,
-      patch.object(keyboard, "send", side_effect=send_fill)):
+      patch.object(keyboard, "send", side_effect=send_fill) as send_keys):
   changes.return_value.__enter__.return_value.until.side_effect = lambda ready, seconds: ready()
+  for text_with_keys in ("first\nsecond", "first\rsecond", "first\tsecond"):
+    try:
+      a11y.press("Search", "omawrite", text=text_with_keys)
+      raise AssertionError("a keyboard fill must not send submission or focus keys")
+    except Usage as error:
+      assert "line breaks or tabs" in str(error), error
+  focus_window.assert_not_called()
+  click.assert_not_called()
+  send_keys.assert_not_called()
   filled = a11y.press("Search", "omawrite", text="night light")
   request_focus.assert_called_once_with(field, 0)
   click.assert_called_once()
