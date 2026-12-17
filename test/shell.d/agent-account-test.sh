@@ -1116,6 +1116,16 @@ pass "refresh saves who each home is signed in as now"
   [[ $(jq -r '.[0].accountId' <<<"$recovered") == pending ]] ||
     fail "registration retries a saved sign-in without another browser login" "$recovered"
 
+  expired=$(omarchy-agent-account-state begin claude "Expired")
+  echo '{"claudeAiOauth":{"accessToken":"expired|expired@example.com","expiresAt":1}}' >"$expired/.credentials.json"
+  OMARCHY_TEST_LOGIN_UUID=fresh OMARCHY_TEST_LOGIN_EMAIL=fresh@example.com \
+    omarchy-agent-account-add claude Fresh </dev/null >"$test_tmp/fresh-output" 2>&1 ||
+    fail "a pending Claude login that expired without a verified profile does not block a new sign-in" "$(cat "$test_tmp/fresh-output")"
+  [[ -s $expired/.credentials.json && -s $expired/.omarchy-login.json &&
+    $(jq -r '.accounts[] | select(.id == "fresh") | .accountId' "$registry") == fresh ]] ||
+    fail "new sign-in is registered without discarding the expired pending Claude login"
+  pass "an expired unverified pending Claude login is kept without blocking new sign-ins"
+
   pending=$(omarchy-agent-account-state begin claude "Duplicate")
   echo '{"claudeAiOauth":{"accessToken":"work|work@example.com|fresh"}}' >"$pending/.credentials.json"
   echo '{"claudeAiOauth":{"accessToken":"work|work@example.com|expired","expiresAt":1}}' >"$extra/.credentials.json"
