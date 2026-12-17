@@ -33,6 +33,19 @@ XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer
 from omarchy_computer.errors import ComputerError, NotFound, Usage
+from io import StringIO
+from unittest.mock import patch
+from omarchy_computer import cli as computer_cli
+
+with patch("sys.stdin", StringIO("pipe text\r\n")):
+  assert computer_cli._stdin_or("-") == "pipe text"
+for commands in ('[["type","ok"],["press","Save","--enter"]]',
+                 '[["type","ok"],["key","--hel"]]', '[["type","ok"],["key","ctrl+v"]]'):
+  try:
+    computer_cli._sequence(commands)
+    raise AssertionError("the full sequence must be validated before acting")
+  except ComputerError as error:
+    assert str(error).startswith("Step 2:"), error
 
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
@@ -369,6 +382,17 @@ with patch.object(a11y.atspi().Selection, "select_child", side_effect=select_cit
       assert expected in str(error), error
       if name == "Os":
         assert [item["name"] for item in error.details["candidates"]] == ["Oslo", "Oslo Old Town"]
+  select.assert_not_called()
+
+def replaced_window():
+  raise ComputerError("The sequence window was replaced")
+
+with patch.object(a11y.atspi().Selection, "select_child") as select:
+  try:
+    a11y._choose(target, combo, element, "Oslo Old Town", ready=replaced_window)
+    raise AssertionError("a selection must stop when the pinned window is replaced")
+  except ComputerError as error:
+    assert "window was replaced" in str(error), error
   select.assert_not_called()
 
 with patch.object(a11y.atspi().Selection, "select_child", return_value=True) as select:
@@ -852,6 +876,57 @@ hypr.focus = lambda w: focused_k.append(w["address"])
 sent.clear()
 cli.run("key", ["alt+Tab", "a", "--window", "firefox", "--no-changes"])
 assert focused_k == ["0xthem"] and sent == [("focused", ["alt+Tab"], None), ("focused", ["a"], None)], (focused_k, sent)
+
+# A batch pins a window even within a multi-key step, and reports a partially run first step.
+from argparse import Namespace
+original_window = {**theirs, "pid": 77}
+focused_address = ["0xthem"]
+batch_keys = []
+def switch_window(combos, text, window, ready):
+  ready()
+  batch_keys.extend(combos)
+  focused_address[0] = "0xnew"
+  return {"keys": combos}
+
+with patch.object(hypr, "find", return_value=original_window), \
+     patch.object(hypr, "clients", return_value=[{"address": "0xthem", "pid": 77, "stableId": 12}]), \
+     patch.object(hypr, "active_address", side_effect=lambda: focused_address[0]), \
+     patch.object(keyboard, "send", side_effect=switch_window):
+  invalid = cli._sequence('[["press","Ready"],["key","NotARealKey"]]')
+  with patch.object(a11y, "press") as press:
+    try:
+      cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=invalid))
+      raise AssertionError("unknown keys must be rejected before acting")
+    except Usage as error:
+      assert str(error).startswith("Step 2:") and "NotARealKey" in str(error), error
+    press.assert_not_called()
+  steps = cli._sequence('[["key","ctrl+n","a"]]')
+  try:
+    cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
+    raise AssertionError("a later key must not follow focus into a new window")
+  except ComputerError as error:
+    assert "Focus left" in str(error) and batch_keys == ["ctrl+n"], (error, batch_keys)
+    assert error.details["steps"] == [] and error.details["_acted_on"] == original_window
+
+agent_window = {**original_window, "workspace": hypr.AGENT_WORKSPACE, "focused": True}
+with patch.object(hypr, "find", return_value=agent_window), \
+     patch.object(hypr, "clients", return_value=[{"address": "0xthem", "pid": 77}]), \
+     patch.object(keyboard, "hyprland_layout", return_value={"layout": "ru,us"}), \
+     patch.object(a11y, "press", return_value={}) as press, \
+     patch.object(keyboard, "send_to", return_value={"keys": ["Return"]}) as send_to:
+  for kind in ("key", "type"):
+    steps = cli._sequence(f'[["press","Ready"],["{kind}","a"]]')
+    try:
+      cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
+      raise AssertionError("an addressed step cannot send a group-one key")
+    except ComputerError as error:
+      assert str(error).startswith("Step 2:") and "no key" in str(error), error
+  press.assert_not_called()
+  send_to.assert_not_called()
+  steps = cli._sequence('[["press","Ready"],["key","Return"]]')
+  assert len(cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))["steps"]) == 2
+  press.assert_called_once()
+  send_to.assert_called_once()
 # The look before each key is at the window focused then, not the one the keys started in.
 dialog = win("0xdialog", focused=True, **{"class": "dialog"})
 hypr.windows = lambda: [dialog] if sent else [dict(theirs), mine]
