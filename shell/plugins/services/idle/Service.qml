@@ -104,7 +104,7 @@ Item {
   // Nothing locked, so reopen the cycle: the next input runs the wake.
   function handleBlanked() {
     root.idledThisCycle = true
-    if (!idleMonitor.isIdle) cancelIdleCycle("activity")
+    if (!idleMonitor.isIdle) userReturned()
   }
 
   function startIdleCycle() {
