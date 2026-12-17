@@ -17,9 +17,10 @@ produced numbers, never both.
 
 The monthly meter is an allowance of AI credits: GitHub's own account-wide
 figure from the internal quota endpoint (the same one the editor plugins
-use), asked with a token from COPILOT_QUOTA_TOKEN, GH_TOKEN, GITHUB_TOKEN, or
-`gh auth token`. It names the plan, the allowance, and when it resets, and a
-failed check keeps the last answer, marked stale. An answer under 15 seconds
+use), asked with a token from COPILOT_QUOTA_TOKEN, GH_TOKEN, GITHUB_TOKEN,
+Copilot CLI's active GitHub.com login in the keyring, or `gh auth token`.
+It names the plan, the allowance, and when it resets, and a failed check
+keeps the last answer, marked stale. An answer under 15 seconds
 old is reused rather than asked again (--force always asks), and `gh` is only
 run when GitHub is actually asked. Only when it can't be asked at all does a
 monthlyCredits budget from ~/.config/omarchy/agents/copilot.json give a local
@@ -81,7 +82,7 @@ from collectors import (  # noqa: E402
 AGENT_ID = "copilot"
 AGENT_NAME = "GitHub Copilot"
 AUTH_HELP = (
-  "Run `gh auth login`, or set COPILOT_QUOTA_TOKEN, to show Copilot's monthly allowance."
+  "Run `copilot login` or `gh auth login`, or set COPILOT_QUOTA_TOKEN, to show Copilot's monthly allowance."
 )
 
 ULTRA_SECONDS = 1_000_000_000
@@ -621,25 +622,47 @@ def gh_user() -> str:
   return ""
 
 
-def github_credential() -> tuple[str, str]:
-  """Who the quota is asked as, and the token when it is already in hand.
+def copilot_cli_credential(home_dir: Path) -> tuple[str, str]:
+  user = read_json(home_dir / "config.json").get("lastLoggedInUser")
+  if not isinstance(user, dict):
+    return "", ""
+  host, login = user.get("host"), user.get("login")
+  # The quota endpoint is GitHub.com, never send a different host's token.
+  if host not in ("https://github.com", "github.com"):
+    return "", ""
+  if not isinstance(login, str) or not login.strip() or "\0" in login:
+    return "", ""
+  try:
+    token = subprocess.check_output(
+      ["secret-tool", "lookup", "service", "copilot-cli", "username", f"{host}:{login}"],
+      text=True,
+      stderr=subprocess.DEVNULL,
+      timeout=REMOTE_TIMEOUT,
+    ).strip()
+  except (OSError, subprocess.SubprocessError, UnicodeError):
+    return "", ""
+  return (login, token) if token else ("", "")
 
-  Environment first, so a user can scope exactly what this sees, then the
-  `gh` CLI's own credential store, which is where a machine that has signed
-  in already keeps it. An exported token keys by itself (the limits cache
-  hashes whatever it is keyed by). gh keys by the account its hosts.yml
-  names, and its token is only fetched when GitHub is asked; a hosts.yml
-  without a user falls back to fetching it now. Nothing here is ever stored
-  or logged.
+
+def github_credential(home_dir: Path) -> tuple[str, str, str]:
+  """The cache key, token (if in hand), and account name for the quota.
+
+  Environment first, then the Copilot CLI's active login, then gh's. An
+  exported token keys by itself (the limits cache hashes the key). gh keys
+  by the user in hosts.yml and only fetches its token when GitHub is asked;
+  a hosts.yml without a user falls back to fetching it now.
   """
   token = env_token()
   if token:
-    return token, token
+    return token, token, ""
+  user, token = copilot_cli_credential(home_dir)
+  if token:
+    return f"copilot-cli:github.com:{user}", token, user
   user = gh_user() if find_command("gh") else ""
   if user:
-    return f"gh:github.com:{user}", ""
+    return f"gh:github.com:{user}", "", user
   token = gh_token()
-  return (token, token) if token else ("", "")
+  return token, token, ""
 
 
 # A quota amount as GitHub sends it, or None when it isn't a readable one.
@@ -731,7 +754,7 @@ def adopt_legacy_cache(cache: Path, token: str) -> dict[str, Any]:
   return cached
 
 
-def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
+def fetch_remote_quota(home_dir: Path, force: bool = False) -> dict[str, Any]:
   """The live quota, or the last good one marked stale.
 
   Every failure is soft: a missing token, an offline machine, or a changed
@@ -741,10 +764,9 @@ def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
   account never shows the last one's allowance. The cache is read whatever
   its file time, so a clock that went back doesn't lose it.
   """
-  identity, token = github_credential()
+  identity, token, account_name = github_credential(home_dir)
   if not identity:
     return {"available": False, "reason": "no-token"}
-  account_name = identity.removeprefix("gh:github.com:") if identity.startswith("gh:github.com:") else ""
 
   # The cache keeps GitHub's answer itself rather than meter rows: the meter
   # is drawn from it at print time, budget and reset date included.
@@ -907,7 +929,7 @@ def main() -> int:
   # machine with gh signed in but no Copilot stays an empty record.
   remote = {"available": False, "reason": "disabled"}
   if config.get("remote") is True or (config.get("remote", True) is not False and home_dir.is_dir()):
-    remote = fetch_remote_quota(args.force)
+    remote = fetch_remote_quota(home_dir, args.force)
 
   has_stats = number(stats.get("totalPrompts")) > 0 or float(stats.get("monthCredits") or 0.0) > 0
   allowance = allowance_limits(float(stats.get("monthCredits") or 0.0), config, remote, now, has_stats)
