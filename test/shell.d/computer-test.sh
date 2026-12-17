@@ -930,11 +930,12 @@ with patch.object(hypr, "windows", side_effect=lambda: focus), \
      patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send", (1,), (1,))), \
      patch.object(a11y, "focused_secret", return_value=None), \
      patch.object(keyboard, "send") as deliver:
-  try:
-    cli.run("key", ["kp_enter", "--foreground", "--no-changes"])
-    raise AssertionError("a case-variant keypad Enter must still require consent")
-  except ComputerError as error:
-    assert error.details["confirmation_required"], error
+  for combo in ("kp_enter", " ", "U0020"):
+    try:
+      cli.run("key", [combo, "--foreground", "--no-changes"])
+      raise AssertionError(f"{combo!r} must require consent for activation")
+    except ComputerError as error:
+      assert error.details["confirmation_required"], error
   deliver.assert_not_called()
 
 def switch_during_setup(combos, text, window, ready, recheck):
@@ -951,9 +952,10 @@ with patch.object(hypr, "windows", side_effect=lambda: focus), \
   except ComputerError as error:
     assert "focused control changed" in str(error), error
 
-# On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
-cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
-assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent
+# A foreground key run can follow focus while checking it between keys.
+with patch.object(keyboard, "resolve_keys"):
+  cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
+assert sent[-2:] == [("focused", ["alt+Tab"], None), ("focused", ["a"], None)], sent
 # In the agent's desktop keys go one at a time, looking before each that types, as on its hidden workspace: a Tab
 # can move focus into a secret field. A --window is focused once, so a key moving focus is not undone.
 from omarchy_computer import desktop as _desktop
@@ -963,7 +965,7 @@ a11y.focused_secret = lambda w: "PIN" if ("focused", ["Tab"], None) in sent else
 cli.time.sleep = lambda s: None
 sent.clear()
 with patch.object(hypr, "focus"), patch.object(keyboard, "resolve_keys"):
-  for flags in ([], ["--window", "firefox", "--foreground"]):
+  for flags in ([], ["--foreground"], ["--window", "firefox", "--foreground"]):
     sent.clear()
     try:
       cli.run("key", ["Tab", "a", "--no-changes", *flags])

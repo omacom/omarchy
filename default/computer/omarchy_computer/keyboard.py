@@ -22,7 +22,7 @@ KEYS = {
   "enter": "Return", "return": "Return",
   "kp_enter": "KP_Enter", "kp_space": "KP_Space",
   "esc": "Escape", "escape": "Escape",
-  "tab": "Tab", "space": "space",
+  "tab": "Tab", "space": "space", " ": "space", "u0020": "space",
   "backspace": "BackSpace", "delete": "Delete", "del": "Delete", "insert": "Insert",
   "home": "Home", "end": "End",
   "pageup": "Prior", "pgup": "Prior", "pagedown": "Next", "pgdn": "Next",
