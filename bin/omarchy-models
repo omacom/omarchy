@@ -25,7 +25,16 @@
 # toolkit writes on install and again at every boot.
 run=(omarchy-local-ai "$@")
 
-if [[ ${1:-} == "use" ]]; then
+asking_for_help() {
+  local arg
+  for arg in "$@"; do
+    [[ $arg == "--" ]] && break
+    [[ $arg == "-h" || $arg == "--help" ]] && return 0
+  done
+  return 1
+}
+
+if [[ ${1:-} == "use" ]] && ! asking_for_help "${@:2}"; then
   packages=(podman crun)
   if omarchy-hw-nvidia; then
     packages+=(nvidia-container-toolkit)
@@ -57,7 +66,15 @@ fi
 # same way, so sharing first needs this machine's SSH server set up. The panel
 # has no terminal for its key prompts and sudo, so it gets one that sets the
 # server up and then shares; a share typed in a terminal sets it up in place.
-if [[ ${1:-} == "share" && -n ${2:-} && ${2:-} != -* && " $* " != *" --off "* ]] && ! systemctl is-active --quiet sshd.service; then
+# The engine also accepts a trailing -- after the recipe.
+share_arg_count=$#
+if [[ ${3:-} == "--" ]]; then
+  (( share_arg_count -= 1 ))
+fi
+# Only a model already set up on this machine can be shared; anything else
+# falls through to the engine so no SSH server is set up for a refused share.
+if (( share_arg_count == 2 )) && [[ $1 == "share" && -n $2 && $2 != -* ]] && ! systemctl is-active --quiet sshd.service &&
+  omarchy-local-ai status --json 2>/dev/null | jq -e --arg recipe "$2" '.models[$recipe] | . and .unit != "installing" and .unit != "removing"' >/dev/null 2>&1; then
   if [[ -t 0 ]]; then
     omarchy-setup-security-sshd || exit 1
   else
@@ -68,7 +85,7 @@ fi
 # A model set up here gets a launcher of its own, and loses it when removed.
 # A setup handed to the background isn't done yet: the shell adds its launcher
 # once it is.
-if [[ ${1:-} == "use" || ${1:-} == "remove" ]]; then
+if [[ ${1:-} == "use" || ${1:-} == "remove" ]] && ! asking_for_help "${@:2}"; then
   "${run[@]}"
   status=$?
   omarchy-models-launchers
