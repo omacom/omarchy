@@ -179,10 +179,12 @@ function bridgePeers(bridges) {
       peers.push({
         id: "bridge:" + bridge.suffix + ":" + String(machines[j].id || name),
         HostName: name,
-        DisplayName: name,
+        DisplayName: name + "." + bridge.suffix,
         DNSName: name + "." + bridge.suffix,
         UserID: "",
         TaildropTarget: typeof machines[j].TaildropTarget === "number" ? machines[j].TaildropTarget : 0,
+        TailnetName: String(machines[j].DNSName || "").replace(/\.$/, ""),
+        WebName: String(machines[j].WebName || ""),
         TailscaleIPs: [],
         TailscaleIPv6: [],
         Online: true,

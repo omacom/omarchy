@@ -126,6 +126,14 @@ Panel {
   function copyOptionsFor(peer) {
     var options = []
     if (!peer) return options
+    // A bridged machine is reached by its ssh name, and in the browser by its
+    // name in the tailnet's own domain, when it has one, or its ts.net name.
+    if (peer.Bridge) {
+      var names = [peer.HostName, peer.DNSName, peer.WebName, peer.TailnetName]
+      for (var i = 0; i < names.length; i++)
+        if (names[i]) options.push({ kind: "text", label: String(names[i]) })
+      return options
+    }
     var name = String(peer.DisplayName || peer.HostName || "")
     var dns = String(peer.DNSName || "")
     var ipv6 = peer.TailscaleIPv6 && peer.TailscaleIPv6.length > 0 ? String(peer.TailscaleIPv6[0] || "") : ""
@@ -146,10 +154,12 @@ Panel {
     copyIndex = Math.max(0, Math.min(copyOptions.length - 1, copyIndex + delta))
   }
 
-  function copyOption(kind) {
+  function copyOption(option) {
     var peer = copyPeer
+    var kind = option ? String(option.kind || "") : ""
     if (peer) {
-      if (kind === "name") tailscale.copyPeerName(peer)
+      if (kind === "text") tailscale.copyToClipboard(option.label, option.label)
+      else if (kind === "name") tailscale.copyPeerName(peer)
       else if (kind === "dns") tailscale.copyPeerDnsName(peer)
       else if (kind === "ipv6") {
         var ipv6 = peer.TailscaleIPv6 && peer.TailscaleIPv6.length > 0 ? String(peer.TailscaleIPv6[0] || "") : ""
@@ -162,7 +172,7 @@ Panel {
   function copyCurrentOption() {
     clampCopyIndex()
     if (copyOptions.length === 0) return
-    copyOption(copyOptions[copyIndex].kind)
+    copyOption(copyOptions[copyIndex])
   }
 
   function openCopyMenuFor(peer, row) {
@@ -1199,7 +1209,7 @@ Panel {
               label: String(modelData.label || "")
               selected: root.copyIndex === index
               onHovered: root.copyIndex = index
-              onChosen: root.copyOption(String(modelData.kind || ""))
+              onChosen: root.copyOption(modelData)
             }
           }
         }
@@ -1304,7 +1314,7 @@ Panel {
     readonly property var bridge: tailscale.bridgeFor(account)
     readonly property bool bridgePending: account && tailscale.bridgePendingTailnet === String(account.tailnet || "")
     readonly property string bridgeText: {
-      if (bridge && bridge.state === "Running") return Commons.I18n.t("tailscale.bridgeReach").arg(bridge.suffix)
+      if (bridge && bridge.state === "Running") return ""
       if (bridge && bridge.state === "NeedsLogin") return Commons.I18n.t("tailscale.bridgeNeedsSignIn")
       if (bridge || bridgePending) return Commons.I18n.t("tailscale.bridgeConnecting")
       return ""

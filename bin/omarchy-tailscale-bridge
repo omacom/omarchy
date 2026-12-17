@@ -60,8 +60,12 @@ bridge_tailnet() { sed -n 's/^TAILNET=//p' "$STATE_ROOT/$1/env"; }
 # (example.com), never one an account is named after (someone@gmail.com,
 # someone.github).
 bridge_domains() {
-  local tailnet
   sed -n 's/^MAGICDNS=//p' "$STATE_ROOT/$1/env"
+  tailnet_domain "$1"
+}
+
+tailnet_domain() {
+  local tailnet
   tailnet=$(bridge_tailnet "$1")
   if [[ $tailnet =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ && $tailnet != *.github ]]; then
     echo "$tailnet"
@@ -304,9 +308,23 @@ bridge_json() {
   if [[ -S $(socket "$1") ]]; then
     status=$(timeout 5 tailscale --socket="$(socket "$1")" status --json 2>/dev/null) || status='{"BackendState": "Unknown"}'
   fi
-  jq -c --arg tailnet "$(bridge_tailnet "$1")" --arg suffix "$1.local" '{
+  # The tailnet's domain names some machines in public DNS (server.example.com),
+  # which the browsers reach through the bridge like their ts.net names.
+  local domain machine web=()
+  domain=$(tailnet_domain "$1")
+  if [[ -n $domain ]]; then
+    for machine in $(jq -r '(.Peer // {})[] | select(.Online) | .DNSName | split(".")[0]' <<<"$status"); do
+      getent hosts "$machine.$domain" >/dev/null && web+=("$machine")
+    done
+  fi
+
+  jq -c --arg tailnet "$(bridge_tailnet "$1")" --arg suffix "$1.local" --arg domain "$domain" \
+    --argjson web "$(printf '%s\n' "${web[@]}" | jq -R 'select(. != "")' | jq -sc .)" '{
     tailnet: $tailnet, suffix: $suffix, state: (.BackendState // "Unknown"),
-    machines: [(.Peer // {}) | to_entries[] | select(.value.Online) | {id: .key, DNSName: .value.DNSName, OS: .value.OS, TaildropTarget: .value.TaildropTarget}]
+    machines: [(.Peer // {}) | to_entries[] | select(.value.Online) | (.value.DNSName | split(".")[0]) as $name | {
+      id: .key, DNSName: .value.DNSName, OS: .value.OS, TaildropTarget: .value.TaildropTarget,
+      WebName: (if ($web | index($name)) then "\($name).\($domain)" else "" end)
+    }]
   }' <<<"$status"
 }
 
