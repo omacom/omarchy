@@ -8,6 +8,7 @@ source "$ROOT/default/bash/fns/drives"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export SUDO_LOG="$work/sudo.log"
+export LSBLK_LOG="$work/lsblk.log"
 mkdir "$work/bin"
 
 # format-drive runs every destructive step through sudo; the stub records the
@@ -23,6 +24,14 @@ else
 fi
 SH
 chmod +x "$work/bin/sudo"
+
+cat >"$work/bin/lsblk" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$LSBLK_LOG"
+printf 'sda\n'
+SH
+chmod +x "$work/bin/lsblk"
+ln -s "$(command -v awk)" "$work/bin/awk"
 
 # PATH holds only the stub, so a step that ever drops sudo finds no real command
 # by name to run against the device below.
@@ -68,3 +77,67 @@ if [[ -b $device ]]; then
 else
   skip "format-drive: no block device for the failure paths"
 fi
+
+# iso2sd prints usage for -h and --help without touching drives, rejects
+# invalid arg counts or trailing args after a help flag with exit 1, and still
+# writes a positional file named "help".
+for flag in -h --help; do
+  : >"$SUDO_LOG"
+  : >"$LSBLK_LOG"
+  rc=0
+  PATH="$work/bin" iso2sd "$flag" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+  (( rc == 0 )) && grep -Fq "Usage: iso2sd" "$work/out" && [[ ! -s $work/err && ! -s $SUDO_LOG && ! -s $LSBLK_LOG ]] ||
+    fail "iso2sd $flag prints usage and runs nothing" "$(cat "$work/out" "$work/err" "$SUDO_LOG" "$LSBLK_LOG")"
+done
+
+for bad_case in "" "--help bogus" "-h /dev/sda" "a.iso /dev/sda extra"; do
+  : >"$SUDO_LOG"
+  : >"$LSBLK_LOG"
+  rc=0
+  # shellcheck disable=SC2086
+  PATH="$work/bin" iso2sd $bad_case </dev/null >"$work/out" 2>"$work/err" || rc=$?
+  (( rc == 1 )) && grep -Fq "Usage: iso2sd" "$work/out" && [[ ! -s $work/err && ! -s $SUDO_LOG && ! -s $LSBLK_LOG ]] ||
+    fail "iso2sd ${bad_case:-<no args>} prints usage and exits 1" "$(cat "$work/out" "$work/err" "$SUDO_LOG" "$LSBLK_LOG")"
+done
+
+touch "$work/help"
+: >"$SUDO_LOG"
+: >"$LSBLK_LOG"
+rc=0
+(cd "$work" && PATH="$work/bin" iso2sd help /dev/sda) </dev/null >"$work/out" 2>"$work/err" || rc=$?
+(( rc == 0 )) && ! grep -Fq "Usage: iso2sd" "$work/out" && grep -Eq '^dd .*if=help of=/dev/sda' "$SUDO_LOG" && [[ ! -s $work/err && ! -s $LSBLK_LOG ]] ||
+  fail "iso2sd treats a positional file named help as an input file" "$(cat "$work/out" "$work/err" "$SUDO_LOG" "$LSBLK_LOG")"
+pass "iso2sd handles -h/--help, rejects bad arg counts, and keeps positional help files"
+
+# format-drive prints usage for -h and --help without running lsblk or sudo,
+# rejects trailing args after a help flag without calling them non-block
+# devices, and exits 1 with available drives on wrong arg counts.
+for flag in -h --help; do
+  : >"$SUDO_LOG"
+  : >"$LSBLK_LOG"
+  rc=0
+  PATH="$work/bin" format-drive "$flag" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+  (( rc == 0 )) && grep -Fq "Usage: format-drive" "$work/out" && ! grep -Fq "Available drives:" "$work/out" &&
+    [[ ! -s $work/err && ! -s $SUDO_LOG && ! -s $LSBLK_LOG ]] ||
+    fail "format-drive $flag prints usage and runs nothing" "$(cat "$work/out" "$work/err" "$SUDO_LOG" "$LSBLK_LOG")"
+
+  : >"$SUDO_LOG"
+  : >"$LSBLK_LOG"
+  rc=0
+  PATH="$work/bin" format-drive "$flag" foo </dev/null >"$work/out" 2>"$work/err" || rc=$?
+  (( rc == 1 )) && grep -Fq "Usage: format-drive" "$work/out" && ! grep -Fq "is not a block device" "$work/out" &&
+    [[ ! -s $work/err && ! -s $SUDO_LOG && ! -s $LSBLK_LOG ]] ||
+    fail "format-drive $flag foo prints usage and exits 1" "$(cat "$work/out" "$work/err" "$SUDO_LOG" "$LSBLK_LOG")"
+done
+
+for bad_case in "" "/dev/sda" "/dev/sda POC extra"; do
+  : >"$SUDO_LOG"
+  : >"$LSBLK_LOG"
+  rc=0
+  # shellcheck disable=SC2086
+  PATH="$work/bin" format-drive $bad_case </dev/null >"$work/out" 2>"$work/err" || rc=$?
+  (( rc == 1 )) && grep -Fq "Usage: format-drive" "$work/out" && grep -Fq "Available drives:" "$work/out" &&
+    grep -Fxq "/dev/sda" "$work/out" && [[ ! -s $work/err && ! -s $SUDO_LOG && -s $LSBLK_LOG ]] ||
+    fail "format-drive ${bad_case:-<no args>} lists drives and exits 1" "$(cat "$work/out" "$work/err" "$SUDO_LOG" "$LSBLK_LOG")"
+done
+pass "format-drive handles -h/--help cleanly and exits 1 on wrong arg counts"
