@@ -26,7 +26,7 @@ declare -A expected=(
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'
   [omarchy-theme-browser]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-browser-policy [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
   [omarchy-theme-splash]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-splash-colors [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f] [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
-  [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-apply-timezone ^[A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
+  [omarchy-tzupdate]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-apply-timezone "", /usr/bin/omarchy-apply-timezone ^[A-Za-z0-9_+][A-Za-z0-9_+.-]*(/[A-Za-z0-9_+][A-Za-z0-9_+.-]*)*$'
 )
 
 rules_in() {
@@ -102,7 +102,7 @@ omarchy-tzupdate|refuse|/usr/bin/tzupdate|
 omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|UTC
 omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|America/Argentina/Buenos_Aires
 omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|Etc/GMT+5
-omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|
+omarchy-tzupdate|permit|/usr/bin/omarchy-apply-timezone|
 omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|--persist-only
 omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|UTC --host somewhere
 omarchy-tzupdate|refuse|/usr/bin/omarchy-apply-timezone|../../etc/shadow
@@ -131,7 +131,7 @@ omarchy-network-speedtest|refuse|/usr/bin/iw|dev wlan0 set power_save off
 omarchy-network-speedtest|refuse|/usr/bin/iw|reg set US
 omarchy-network-speedtest|refuse|/usr/bin/iw|
 ROWS
-pass "the timezone rule admits zone names and refuses everything else"
+pass "the timezone rule admits a zone name or a sync of the current zone"
 pass "the Claude extension rule admits the helper with no arguments and nothing else"
 pass "the speed test rule admits only scan abort on valid interface names"
 
