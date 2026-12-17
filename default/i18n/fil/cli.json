@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Gumagamit na ngayon ng %1 ang mga bagong session na %2",
   "agents.noAccountNamed": "Walang %1 account na pinangalanang %2.",
   "agents.offerSwitch": "Nasa %2% ang %1. I-click upang ilipat dito ang mga bagong session.",
-  "agents.pasteSignInCode": "Kapag naka-sign in ka na, i-paste dito ang code na ipinapakita ng page.",
   "agents.promptOnClipboard": "Hindi tumatanggap ang %1 ng panimulang prompt",
   "agents.promptOnClipboardBody": "Nasa clipboard ang prompt mo. I-paste ito sa session.",
   "agents.readyAgain": "Handa na ulit ang %1",

@@ -31,7 +31,6 @@
   "agents.newSessionsUse": "Sesi %1 baharu kini menggunakan %2",
   "agents.noAccountNamed": "Tiada akaun %1 bernama %2.",
   "agents.offerSwitch": "%1 berada pada %2%. Klik untuk menukar sesi baharu kepadanya.",
-  "agents.pasteSignInCode": "Setelah anda log masuk, tampalkan kod yang ditunjukkan oleh halaman itu di sini.",
   "agents.promptOnClipboard": "%1 tidak menerima prompt permulaan",
   "agents.promptOnClipboardBody": "Prompt anda berada pada papan keratan. Tampalkannya ke dalam sesi.",
   "agents.readyAgain": "%1 sedia semula",

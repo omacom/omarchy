@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "අලුත් %1 සැසි දැන් %2 භාවිතා කරයි",
   "agents.noAccountNamed": "%2 නමින් %1 ගිණුමක් නැත.",
   "agents.offerSwitch": "%1 දැනට %2% කිනි. අලුත් සැසි එයට මාරු කිරීමට ක්ලික් කරන්න.",
-  "agents.pasteSignInCode": "ඔබ පිවිසුණු පසු, පිටුව පෙන්වන කේතය මෙහි අලවන්න.",
   "agents.promptOnClipboard": "%1 ආරම්භක prompt එකක් නොගනී",
   "agents.promptOnClipboardBody": "ඔබේ prompt එක ක්ලිප්බෝඩයේ ඇත. එය සැසියට අලවන්න.",
   "agents.readyAgain": "%1 නැවත සූදානම්",

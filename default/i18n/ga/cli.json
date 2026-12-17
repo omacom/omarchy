@@ -35,7 +35,6 @@
   "agents.newSessionsUse": "Úsáideann seisiúin nua %1 %2 anois",
   "agents.noAccountNamed": "Níl cuntas %1 darb ainm %2 ann.",
   "agents.offerSwitch": "Tá %1 ag %2%. Cliceáil chun seisiúin nua a athrú chuige.",
-  "agents.pasteSignInCode": "Tar éis duit síniú isteach, greamaigh anseo an cód a thaispeánann an leathanach.",
   "agents.promptOnClipboard": "Ní ghlacann %1 le pras tosaigh",
   "agents.promptOnClipboardBody": "Tá do phras ar an ngearrthaisce. Greamaigh é isteach sa seisiún.",
   "agents.readyAgain": "Tá %1 réidh arís",

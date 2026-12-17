@@ -31,7 +31,6 @@
   "agents.newSessionsUse": "Phiên %1 mới giờ dùng %2",
   "agents.noAccountNamed": "Không có tài khoản %1 nào tên %2.",
   "agents.offerSwitch": "%1 đang ở mức %2%. Nhấp để dùng tài khoản này cho phiên mới.",
-  "agents.pasteSignInCode": "Sau khi đăng nhập, hãy dán mã mà trang hiển thị vào đây.",
   "agents.promptOnClipboard": "%1 không nhận prompt khởi đầu",
   "agents.promptOnClipboardBody": "Prompt của bạn đang ở trong bảng nhớ tạm. Hãy dán vào phiên.",
   "agents.readyAgain": "%1 đã sẵn sàng trở lại",

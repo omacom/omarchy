@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Neue %1-Sitzungen nutzen jetzt %2",
   "agents.noAccountNamed": "Kein %1-Konto mit dem Namen %2.",
   "agents.offerSwitch": "%1 liegt bei %2%. Klicke, um neue Sitzungen dorthin zu wechseln.",
-  "agents.pasteSignInCode": "Füge nach der Anmeldung den Code ein, der auf der Seite angezeigt wird.",
   "agents.promptOnClipboard": "%1 unterstützt keinen Start-Prompt",
   "agents.promptOnClipboardBody": "Dein Prompt liegt in der Zwischenablage. Füge ihn in die Sitzung ein.",
   "agents.readyAgain": "%1 ist wieder bereit",

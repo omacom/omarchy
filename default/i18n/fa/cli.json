@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "نشست‌های جدید %1 اکنون از %2 استفاده می‌کنند",
   "agents.noAccountNamed": "هیچ حساب %1 به نام %2 نیست.",
   "agents.offerSwitch": "%1 در %2% است. کلیک کنید تا نشست‌های جدید به آن منتقل شوند.",
-  "agents.pasteSignInCode": "پس از ورود، کدی را که صفحه نشان می‌دهد اینجا جای‌گذاری کنید.",
   "agents.promptOnClipboard": "%1 پرامپت شروع نمی‌گیرد",
   "agents.promptOnClipboardBody": "پرامپت شما روی کلیپ‌بورد است. آن را در نشست جای‌گذاری کنید.",
   "agents.readyAgain": "%1 دوباره آماده است",

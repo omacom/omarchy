@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Nauji %1 seansai dabar naudoja %2",
   "agents.noAccountNamed": "Nėra %1 paskyros pavadinimu %2.",
   "agents.offerSwitch": "%1 yra ties %2%. Spustelėkite, kad nauji seansai būtų perjungti į ją.",
-  "agents.pasteSignInCode": "Kai prisijungsite, įklijuokite čia puslapio rodomą kodą.",
   "agents.promptOnClipboard": "%1 nepriima pradinės užklausos",
   "agents.promptOnClipboardBody": "Jūsų užklausa yra iškarpinėje. Įklijuokite ją į seansą.",
   "agents.readyAgain": "%1 vėl paruošta",

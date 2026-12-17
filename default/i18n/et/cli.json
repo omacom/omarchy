@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Uued %1-seansid kasutavad nüüd %2",
   "agents.noAccountNamed": "%2 nimega %1-kontot ei ole.",
   "agents.offerSwitch": "%1 on %2% juures. Klõpsa, et uued seansid sellele lülitada.",
-  "agents.pasteSignInCode": "Kui oled sisse logitud, kleebi siia lehel näidatud kood.",
   "agents.promptOnClipboard": "%1 ei võta algusviipa vastu",
   "agents.promptOnClipboardBody": "Viip on lõikelaual. Kleebi see seanssi.",
   "agents.readyAgain": "%1 on jälle valmis",

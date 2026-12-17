@@ -32,7 +32,6 @@
   "agents.newSessionsUse": "Nieuwe %1-sessies gebruiken nu %2",
   "agents.noAccountNamed": "Geen %1-account met naam %2.",
   "agents.offerSwitch": "%1 staat op %2%. Klik om nieuwe sessies hiernaar over te zetten.",
-  "agents.pasteSignInCode": "Zodra je je hebt aangemeld, plak je hier de code die de pagina toont.",
   "agents.promptOnClipboard": "%1 accepteert geen startprompt",
   "agents.promptOnClipboardBody": "Je prompt staat op het klembord. Plak deze in de sessie.",
   "agents.readyAgain": "%1 is weer klaar",

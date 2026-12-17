@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Novas sessões %1 agora usam %2",
   "agents.noAccountNamed": "Nenhuma conta %1 chamada %2.",
   "agents.offerSwitch": "%1 está em %2%. Clique para mudar as novas sessões para ela.",
-  "agents.pasteSignInCode": "Depois de entrar, cole aqui o código exibido na página.",
   "agents.promptOnClipboard": "%1 não aceita prompt inicial",
   "agents.promptOnClipboardBody": "Seu prompt está na área de transferência. Cole-o na sessão.",
   "agents.readyAgain": "%1 está pronto de novo",

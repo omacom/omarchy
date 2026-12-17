@@ -34,7 +34,6 @@
   "agents.newSessionsUse": "Nove seje %1 zdaj uporabljajo %2",
   "agents.noAccountNamed": "Ni računa %1 z imenom %2.",
   "agents.offerSwitch": "%1 je pri %2 %. Kliknite, da nanj preklopite nove seje.",
-  "agents.pasteSignInCode": "Ko se prijavite, tukaj prilepite kodo, ki jo prikaže stran.",
   "agents.promptOnClipboard": "%1 ne sprejme začetnega poziva",
   "agents.promptOnClipboardBody": "Poziv je v odložišču. Prilepite ga v sejo.",
   "agents.readyAgain": "%1 je spet pripravljen",

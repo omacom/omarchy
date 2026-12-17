@@ -33,7 +33,6 @@
   "agents.newSessionsUse": "Sesiunile noi %1 folosesc acum %2",
   "agents.noAccountNamed": "Nu există niciun cont %1 numit %2.",
   "agents.offerSwitch": "%1 este la %2%. Fă clic pentru a trece sesiunile noi pe acesta.",
-  "agents.pasteSignInCode": "După ce te-ai conectat, lipește aici codul afișat pe pagină.",
   "agents.promptOnClipboard": "%1 nu acceptă un prompt de pornire",
   "agents.promptOnClipboardBody": "Promptul tău este în clipboard. Lipește-l în sesiune.",
   "agents.readyAgain": "%1 este gata din nou",
