@@ -121,17 +121,55 @@ function loginPlan(needsLogin, authUrl) {
   return { authUrl: "", command: ["tailscale", "up"] }
 }
 
-// `tailscale login` switches tailscaled to a new empty profile whose
-// OperatorUser is blank, so running it unprivileged strands the daemon with
-// access denied before login starts. Running via pkexec with --operator
-// creates the profile already authorized for this user, and --timeout keeps
-// an abandoned browser tab from leaving a root process waiting forever.
+// `tailscale login` switches tailscaled to a new empty profile immediately,
+// dropping the active tailnet before sign-in finishes. `omarchy-tailscale-add`
+// stages sign-in in a temporary userspace tailscaled sharing the system
+// machine key, then imports the authenticated profile and switches once
+// online (falling back to `tailscale login` on a first-time setup or non-JSON
+// state). Resolving the helper from PATH lets dev checkouts work alongside
+// packaged installs under pkexec's restricted PATH.
 function addAccountPlan(userName) {
   var user = String(userName || "")
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) return null
   return {
-    command: ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
+    command: [
+      "bash", "-c",
+      'helper=$(command -v omarchy-tailscale-add) || exit 127; exec pkexec "$helper" --operator="$1" --accept-routes --timeout=5m',
+      "bash",
+      user
+    ]
   }
+}
+
+// Connections shown in the panel: every profile in `tailscale switch --list`,
+// followed by any standalone bridges whose tailnet is not already a profile.
+function connectionRows(accounts, bridges) {
+  var rows = []
+  var seen = {}
+  var list = Array.isArray(accounts) ? accounts : []
+  for (var i = 0; i < list.length; i++) {
+    var account = list[i]
+    if (!account) continue
+    rows.push(account)
+    var tailnet = String(account.tailnet || "")
+    if (tailnet !== "") seen[tailnet] = true
+  }
+  var bridgeList = Array.isArray(bridges) ? bridges : []
+  for (var j = 0; j < bridgeList.length; j++) {
+    var bridge = bridgeList[j]
+    var bridgeTailnet = bridge ? String(bridge.tailnet || "") : ""
+    if (bridgeTailnet === "" || seen[bridgeTailnet]) continue
+    seen[bridgeTailnet] = true
+    rows.push({
+      id: "bridge:" + bridgeTailnet,
+      nickname: "",
+      tailnet: bridgeTailnet,
+      account: "",
+      selected: false,
+      bridgeOnly: true
+    })
+  }
+  return rows
 }
 
 function shellQuote(value) {
@@ -431,6 +469,7 @@ if (typeof module !== "undefined") {
     accountLabel: accountLabel,
     loginPlan: loginPlan,
     addAccountPlan: addAccountPlan,
+    connectionRows: connectionRows,
     renamePlan: renamePlan,
     hasFileSharing: hasFileSharing,
     isTaildropTarget: isTaildropTarget,

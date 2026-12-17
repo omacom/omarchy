@@ -39,6 +39,7 @@ Item {
   // Tailnets bridged by omarchy-tailscale-bridge: [{ tailnet, suffix, state }].
   // Read while the panel is open, and pushed by the command when it changes one.
   property var bridges: []
+  readonly property var connections: Model.connectionRows(accounts, bridges)
   // The panel's machine list: this tailnet's machines, then each bridge's.
   // Bridges stay connected while Tailscale itself is off, so their machines
   // are listed either way.
@@ -73,6 +74,7 @@ Item {
   property bool _addingAccount: false
   property bool _addAccountPrivate: false
   property string _preLoginAuthUrl: ""
+  property string _pendingAddAuthUrl: ""
   property double _lastAccountsRefreshMs: 0
   property string _switchOutput: ""
   property string _switchError: ""
@@ -427,9 +429,10 @@ Item {
   function addAccount() {
     if (!installed || accountActionBusy) return
     if (loginProcess.running) {
-      if (needsLogin && authUrl !== "") {
+      var pendingUrl = _pendingAddAuthUrl !== "" ? _pendingAddAuthUrl : (needsLogin ? authUrl : "")
+      if (pendingUrl !== "") {
         _loginUrlOpened = false
-        openAuthUrlFrom(authUrl, true)
+        openAuthUrlFrom(pendingUrl, true)
       }
       return
     }
@@ -444,8 +447,17 @@ Item {
     _loginInProgress = true
     _loginUrlOpened = false
     _preLoginAuthUrl = authUrl
+    _pendingAddAuthUrl = ""
     loginProcess.command = plan.command
     loginProcess.running = true
+  }
+
+  function addBridge() {
+    if (!installed || bridgePendingTailnet !== "") return
+    bridgePendingTailnet = "__new__"
+    actionStatus = I18n.t("tailscale.addingBridge")
+    actionStatusTimer.restart()
+    Quickshell.execDetached(["omarchy-tailscale-bridge", "add"])
   }
 
   function bridgeFor(account) {
@@ -555,6 +567,7 @@ Item {
       _loginInProgress = false
       actionStatus = ""
       loginTimeoutTimer.stop()
+      if (_addingAccount) _pendingAddAuthUrl = url
       Util.execArgv(_addAccountPrivate ? ["omarchy-launch-browser", "--private", url] : ["omarchy-launch-browser", url])
       if (_addingAccount) {
         _lastAccountsRefreshMs = 0
@@ -758,6 +771,7 @@ Item {
         root._loginInProgress = false
         root._loginUrlOpened = false
         root._preLoginAuthUrl = ""
+        root._pendingAddAuthUrl = ""
         loginTimeoutTimer.stop()
         root.lastError = ""
         root.actionStatus = ""
@@ -768,6 +782,7 @@ Item {
         root._desired = -1
         root._loginInProgress = false
         root._loginUrlOpened = false
+        root._pendingAddAuthUrl = ""
         root.actionStatus = ""
         return
       } else {
@@ -777,6 +792,7 @@ Item {
         root._addAccountPrivate = false
         root._loginInProgress = false
         root._loginUrlOpened = false
+        root._pendingAddAuthUrl = ""
         if (!opened) {
           root._desired = -1
           root.lastError = elideStatus(combined) || (wasAdding ? I18n.t("tailscale.addAccountFailed") : (wasLogin ? I18n.t("tailscale.loginLinkUnavailable") : I18n.t("tailscale.upFailed")))
