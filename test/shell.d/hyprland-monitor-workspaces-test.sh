@@ -299,8 +299,9 @@ LUA
 
 run_lua() {
   local state="$tmpdir/state-$1"
-  mkdir -p "$state/omarchy"
-  ROOT="$ROOT" XDG_STATE_HOME="$state" lua -e "dofile('$tmpdir/fake.lua')" -e "$2"
+  mkdir -p "$state/omarchy" "$state/runtime/hypr/test"
+  ROOT="$ROOT" XDG_STATE_HOME="$state" XDG_RUNTIME_DIR="$state/runtime" HYPRLAND_INSTANCE_SIGNATURE=test \
+    lua -e "dofile('$tmpdir/fake.lua')" -e "$2"
 }
 
 # --- Which monitor owns which block -------------------------------------------
@@ -453,6 +454,16 @@ world.handlers["monitor.added"]({ name = "DP-3" })
 check(on(11) == "DP-3", "the workspace still goes home while locked")
 check(world.focused == "HDMI-A-1", "focus followed the window onto the monitor with no lock surface yet, to " .. world.focused)
 
+m = load_module()
+world.handlers["config.reloaded"]()
+unplug("DP-3")
+world.handlers["monitor.removed"]({ name = "DP-3" })
+fire_timers()
+plug("DP-3", 1, "ASUS", 2)
+world.handlers["monitor.added"]({ name = "DP-3" })
+check(world.focused == "HDMI-A-1", "reloading while locked lost the lock focus guard")
+
+m = load_module()
 m.set_session_locked(false)
 check(world.focused == "DP-3" and world.active_window == "0xa", "the window gets its focus back on unlock")
 ' || fail "a monitor coming back while locked leaves focus on the lock it was on"

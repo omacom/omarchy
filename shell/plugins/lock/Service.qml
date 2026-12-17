@@ -67,19 +67,28 @@ Item {
   readonly property bool sessionLocked: locked || strandedLock
   function syncSessionLocked() {
     if (typeof publishSessionLocked === "function") publishSessionLocked(currentlyLocked() || strandedLock)
-    publishCompositorLock(currentlyLocked() || strandedLock)
+    publishCompositorLock()
   }
 
-  // Hyprland's workspace reconcile keeps focus off a monitor that comes back
-  // while the session is locked (default/hypr/monitor-workspaces.lua), and its
-  // Lua cannot ask, so each change is sent. A config load starts unlocked, so
-  // only a change from that is sent and an idle shell starts nothing.
-  property bool compositorLockPublished: false
-  function publishCompositorLock(value) {
-    if (value === compositorLockPublished) return
-    compositorLockPublished = value
-    Quickshell.execDetached(["hyprctl", "eval",
-      "if o.workspaces and o.workspaces.set_session_locked then o.workspaces.set_session_locked(" + (value ? "true" : "false") + ") end"])
+  // Send focus hints in order so a delayed lock update cannot undo an unlock.
+  property var compositorLockPublished: false
+  function publishCompositorLock() {
+    var value = currentlyLocked() || strandedLock
+    if (compositorLockProcess.running || value === compositorLockPublished) return
+    compositorLockProcess.targetLocked = value
+    compositorLockProcess.command = ["hyprctl", "eval",
+      "if o.workspaces and o.workspaces.set_session_locked then o.workspaces.set_session_locked(" + (value ? "true" : "false") + ") end"]
+    compositorLockProcess.running = true
+  }
+
+  Process {
+    id: compositorLockProcess
+    property bool targetLocked: false
+    onExited: function(exitCode) {
+      root.compositorLockPublished = exitCode === 0 ? targetLocked : null
+      if (exitCode === 0 || targetLocked !== (root.currentlyLocked() || root.strandedLock))
+        Qt.callLater(root.publishCompositorLock)
+    }
   }
   onSessionLockedChanged: syncSessionLocked()
   onLockRequestedChanged: syncSessionLocked()
@@ -155,9 +164,9 @@ Item {
   function recoverStrandedLock() {
     if (!strandedLock || currentlyLocked() || !passwordPamConfigured) return
 
-    strandedLock = false
     logEvent("lock-stranded: recovering")
     beginLock()
+    strandedLock = false
   }
 
   function refreshBackground() {
@@ -851,6 +860,11 @@ Item {
       // A lock taken while this was in flight is this shell's own.
       root.strandedLock = exitCode === 0 && !root.currentlyLocked()
       root.recoverStrandedLock()
+      // Only an unlocked compositor can discard a previous shell's hint.
+      if (exitCode === 1 && !root.currentlyLocked()) {
+        root.compositorLockPublished = null
+        root.publishCompositorLock()
+      }
     }
   }
 
