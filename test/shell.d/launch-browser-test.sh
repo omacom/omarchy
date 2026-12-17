@@ -70,7 +70,7 @@ cat >"$mock_bin/systemd-run" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$OMARCHY_TEST_BROWSER_LAUNCH"
 SH
-cp "$mock_bin/systemd-run" "$mock_bin/uwsm-app"
+cp "$mock_bin/systemd-run" "$mock_bin/omarchy-launch-app"
 cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
 #!/bin/bash
 printf '%s\n' "$1" >"$OMARCHY_TEST_BROWSER_FOCUS"

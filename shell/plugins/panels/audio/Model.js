@@ -97,7 +97,14 @@ function nodeLabel(node, tr) {
   return friendlyDeviceLabel(node.description || p["node.description"] || node.name || t("audio.unknownDevice", "Unknown"))
 }
 
-function isHeadphones(node) {
+function sinkLabel(node, port, tr) {
+  var label = nodeLabel(node, tr)
+  if (port && port.label && label.toLowerCase().indexOf(port.label.toLowerCase()) === -1) return label + " · " + port.label
+  return label
+}
+
+function isHeadphones(node, port) {
+  if (port && port.headphones !== undefined) return port.headphones
   if (!node) return false
   var p = nodeProps(node)
   var blob = String([
@@ -114,9 +121,9 @@ function isHeadphones(node) {
     || blob.indexOf("airpod") !== -1
 }
 
-function sinkGlyph(node) {
+function sinkGlyph(node, port) {
   if (!node) return "󰓃"
-  if (isHeadphones(node)) return "󰋋"
+  if (isHeadphones(node, port)) return "󰋋"
   var p = nodeProps(node)
   var blob = String([
     node.name, node.description, node.nickname,
@@ -296,6 +303,7 @@ if (typeof module !== "undefined") {
     friendlyDeviceLabel: friendlyDeviceLabel,
     nodeProps: nodeProps,
     nodeLabel: nodeLabel,
+    sinkLabel: sinkLabel,
     isHeadphones: isHeadphones,
     sinkGlyph: sinkGlyph,
     sourceGlyph: sourceGlyph,
