@@ -38,7 +38,7 @@ UnsetEnvironment=DISPLAY
 # --replace takes the bus name from a fcitx5 started outside the unit (a user
 # autostart, say), which would otherwise make every restart exit on arrival.
 ExecStart=/usr/bin/fcitx5 --replace --disable notificationitem
-ExecStartPost=-/bin/sh -c 'pgrep -u "$(id -u)" -x Xwayland >/dev/null && d=$(systemctl --user show-environment | sed -n "s/^DISPLAY=//p") && busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s "${d:-:0}"'
+ExecStartPost=-/bin/sh -c 'pgrep -u "$(id -u)" -x Xwayland >/dev/null && d=$(systemctl --user show-environment | sed -n "s/^DISPLAY=//p") && busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 OpenX11Connection s "$${d:-:0}"'
 # always, not on-failure: fcitx5 exits 0 when it detects another instance owning
 # its bus name, and a clean exit still leaves the user with no input method.
 Restart=always
