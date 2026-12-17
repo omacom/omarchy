@@ -9,8 +9,8 @@ beelink() {
 }
 
 if [[ ${1:-} == "--retuned" ]]; then
-  omarchy-notification-wait 60 || exit 0
-  exec omarchy-notification-send --transient "$(omarchy-i18n gpu.memoryRetunedTitle)" "$(omarchy-i18n gpu.memoryRetunedBody)"
+  omarchy-notification-wait 60 || exit 1
+  exec omarchy-notification-send "$(omarchy-i18n gpu.memoryRetunedTitle)" "$(omarchy-i18n gpu.memoryRetunedBody)"
 fi
 
 if [[ ${1:-} == "--confirm" ]]; then

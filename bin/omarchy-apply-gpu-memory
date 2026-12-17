@@ -61,24 +61,24 @@ rebuild=false
 if [[ ${1:-} == "--rebuild" ]]; then
   rebuild=true
   [[ $(omarchy-boot-backend) != "none" ]] || exit 0
-fi
-unified_gpu || exit 0
-
-total_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' "$meminfo")
-[[ $total_kib =~ ^[1-9][0-9]*$ ]] || exit 1
-page_kib=$(( $(getconf PAGESIZE) / 1024 ))
-pages=$(( (total_kib - reserve_kib) / page_kib ))
-wanted=""
-if (( pages > total_kib / 2 / page_kib )); then
-  wanted="ttm.pages_limit=$pages"
-elif [[ $rebuild == "false" ]]; then
-  exit 0
-fi
-
-if [[ $rebuild == "true" ]]; then
   mkdir -p "$(dirname "$pending")"
   exec 9>"$pending.lock"
   flock 9
+fi
+
+wanted=""
+if unified_gpu; then
+  total_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' "$meminfo")
+  [[ $total_kib =~ ^[1-9][0-9]*$ ]] || exit 1
+  page_kib=$(( $(getconf PAGESIZE) / 1024 ))
+  pages=$(( (total_kib - reserve_kib) / page_kib ))
+  if (( pages > total_kib / 2 / page_kib )); then
+    wanted="ttm.pages_limit=$pages"
+  fi
+fi
+
+if [[ $rebuild == "false" && -z $wanted ]]; then
+  exit 0
 fi
 
 installed=$(cmdline get)
@@ -99,7 +99,7 @@ if [[ $rebuild == "true" && -e $pending ]]; then
   touch "$reboot_required"
   rm -f "$pending"
   echo "Updated GPU memory cap. Restart to apply it."
-elif [[ $rebuild == "false" && -n $wanted ]]; then
+elif [[ $rebuild == "false" ]]; then
   if [[ $installed == "$wanted" ]]; then
     echo "The GPU can already map $(( pages * page_kib / 1024 / 1024 )) GiB"
   else

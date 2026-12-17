@@ -4,5 +4,4 @@ RequiresMountsFor=/boot /efi /var/lib/omarchy
 
 [Service]
 Type=oneshot
-RemainAfterExit=yes
 ExecStart=/usr/bin/omarchy-apply-gpu-memory --rebuild

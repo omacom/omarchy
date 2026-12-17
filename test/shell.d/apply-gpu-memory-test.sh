@@ -122,6 +122,11 @@ check_cap strix-halo 16 "" --rebuild || fail "a smaller RAM size restores the ke
 [[ ! -e $OMARCHY_GPU_REBUILD_MARKER && -e $OMARCHY_GPU_REBOOT_MARKER ]] || fail "the successful retry clears the pending rebuild"
 pass "a failed rebuild is retried even after the boot setting has changed"
 
+check_cap strix-halo 64 "$(cap_for 64)" || fail "the APU has a raised cap before a discrete GPU is added"
+discrete strix-halo 0000:03:00.0
+check_cap strix-halo 64 "" --rebuild || fail "adding a discrete AMD GPU restores the kernel default"
+pass "boot removes a stale cap when a discrete AMD GPU appears"
+
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/omarchy-notification-wait"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@"\n' >"$tmp/bin/omarchy-notification-send"
 printf '#!/bin/bash\nprintf "s \\"%%s\\"\\n" "${FIRMWARE_SUPPORT:-yes}"\n' >"$tmp/bin/busctl"
