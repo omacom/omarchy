@@ -134,6 +134,19 @@ class Tree:
   def get_state_set(self):
     return type("States", (), {"contains": lambda _, s: s in (St.SHOWING, St.ENABLED, St.SENSITIVE, *self.states)})()
 
+from omarchy_computer.watch import Watch
+
+main_frame, hidden_dialog = shown("Main"), Tree("dialog", "Hidden")
+application = App(main_frame, hidden_dialog)
+for frame in (main_frame, hidden_dialog):
+  frame.get_application = frame.get_parent = lambda: application
+  frame.get_role_name = lambda: "frame"
+watcher = Watch(None, None, None)
+watcher.by_pid = {1: [{"address": "0x1", "title": "Main", "focused": True}]}
+watcher.windows = {"0x1": {}}
+assert watcher._address(1, main_frame) == "0x1"
+assert watcher._address(1, hidden_dialog) is None
+
 real_target, real_find = a11y.Target, hypr.find
 
 def fake_target(frame, title="Fake"):
