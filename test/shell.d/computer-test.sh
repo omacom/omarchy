@@ -1562,16 +1562,18 @@ workspace.shutil.which = real_which
 assert os.environ["OMARCHY_AGENT_DESKTOP"] == "0" and desktop.enter() is False
 # Only a Hyprland started with desktop.lua for this login counts as the agent's desktop, never the person's own.
 import subprocess as _sp
-mine = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "person"})
-theirs = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "another"})
-listed = [{"instance": "person", "pid": mine.pid}, {"instance": "nested", "pid": mine.pid, "wl_socket": "wayland-2"},
-          {"instance": "other-login", "pid": theirs.pid}, {"instance": "plain", "pid": os.getpid()}, {"instance": "odd"}]
-real_drun = desktop.subprocess.run
-desktop.subprocess.run = lambda *a, **k: type("P", (), {"stdout": _json.dumps(listed)})()
-os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "person"
-assert [i["instance"] for i in desktop._ours()] == ["nested"], desktop._ours()
-desktop.subprocess.run = real_drun
-mine.kill(); theirs.kill(); mine.wait(); theirs.wait()
+def desktop_process(host):
+  return _sp.Popen(["sh", "-c", "echo ready; read _", str(desktop.CONFIG)], stdin=_sp.PIPE, stdout=_sp.PIPE,
+                   env={**os.environ, "OMARCHY_AGENT_HOST": host})
+
+with desktop_process("person") as mine, desktop_process("another") as theirs:
+  assert mine.stdout.readline() == theirs.stdout.readline() == b"ready\n"
+  listed = [{"instance": "person", "pid": mine.pid}, {"instance": "nested", "pid": mine.pid, "wl_socket": "wayland-2"},
+            {"instance": "other-login", "pid": theirs.pid}, {"instance": "plain", "pid": os.getpid()}, {"instance": "odd"}]
+  os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "person"
+  with patch.object(desktop.subprocess, "run", return_value=_sp.CompletedProcess([], 0, _json.dumps(listed))):
+    ours = desktop._ours()
+    assert [i["instance"] for i in ours] == ["nested"], ours
 # It is up only while that instance serves the saved socket with an output, and the saved state never names
 # the person's own Hyprland, socket or bus.
 state = desktop._state(); state.mkdir(exist_ok=True)
