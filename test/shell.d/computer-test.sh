@@ -969,7 +969,7 @@ with patch.object(hypr, "find", return_value=original_window), \
     assert error.details["steps"] == [] and error.details["_acted_on"] == original_window
   focused_address[0] = "0xthem"
   try:
-    batch(cli._sequence(json.dumps([["type", "long text " * 10]])))
+    batch(cli._sequence(_json.dumps([["type", "long text " * 10]])))
     raise AssertionError("typing followed focus after the first batch")
   except ComputerError as error:
     assert "Focus left" in str(error), error
