@@ -199,10 +199,9 @@ notify() {
 }
 
 add() {
-  local tailnet="$1" name account sock status url created=false
+  local tailnet="$1" name account sock status url attempt="$$.$SRANDOM"
   name=$(slug "$tailnet")
   [[ -n $name ]] || { echo "No tailnet given." >&2; exit 1; }
-  [[ -f $STATE_ROOT/$name/env ]] || created=true
 
   account=$(tailscale switch --list --json 2>/dev/null | jq -r --arg t "$tailnet" 'first(.[] | select(.tailnet == $t) | .account) // empty' || true)
 
@@ -215,13 +214,13 @@ add() {
     flock 9
     if [[ ! -f $STATE_ROOT/$name/env ]]; then
       mkdir -p "$STATE_ROOT/$name"
-      printf 'TAILNET=%s\nPORT=%s\n' "$tailnet" "$(free_port)" >"$STATE_ROOT/$name/env"
+      printf 'TAILNET=%s\nPORT=%s\nADDED_BY=%s\n' "$tailnet" "$(free_port)" "$attempt" >"$STATE_ROOT/$name/env"
     fi
     write_ssh_config
     write_browser_config
   ) 9>"$STATE_ROOT/.lock"
   # shellcheck disable=SC2046
-  systemctl --user enable --now $(units "$name") || add_failed "$name" "$created"
+  systemctl --user enable --now $(units "$name") || add_failed "$name" "$attempt"
 
   sock=$(socket "$name")
   for _ in {1..50}; do
@@ -258,7 +257,7 @@ add() {
 
   if ! wait "$up"; then
     echo "Signing in to $tailnet didn't finish. Run this again to retry." >&2
-    add_failed "$name" "$created"
+    add_failed "$name" "$attempt"
   fi
 
   # The browser signs in with whichever account it's on, which can be a
@@ -270,7 +269,7 @@ add() {
     echo "That signed in to $joined instead of $tailnet. Run this again and pick ${account:-$tailnet}." >&2
     notify -u critical "$(omarchy-i18n tailscale.bridgeWrongTailnet "$joined")" "$(omarchy-i18n tailscale.bridgeSignInAs "${account:-$tailnet}")"
     bridge_tailscale "$name" logout >/dev/null 2>&1 || true
-    add_failed "$name" "$created"
+    add_failed "$name" "$attempt"
   fi
 
   record_magicdns "$name" "$(jq -r '.CurrentTailnet.MagicDNSSuffix // empty' <<<"$status")"
@@ -281,9 +280,10 @@ add() {
 }
 
 # A bridge that never got going is taken back down if this add made it, so
-# the next add starts over instead of finding it half set up.
+# the next add starts over instead of finding it half set up. One removed and
+# added again meanwhile belongs to that later add, and stays.
 add_failed() {
-  [[ $2 == true ]] && teardown "$1"
+  grep -qxF "ADDED_BY=$2" "$STATE_ROOT/$1/env" 2>/dev/null && teardown "$1"
   refresh_shell
   exit 1
 }
@@ -323,15 +323,13 @@ bridge_json() {
   fi
   # The tailnet's domain names some machines in public DNS (server.example.com),
   # which the browsers reach through the bridge like their ts.net names.
-  # Looked up all at once, and briefly, so slow DNS can't hold up the list.
-  local domain machine web=()
+  # Looked up eight at a time, and briefly, so slow DNS can't hold up the list.
+  local domain web=()
   domain=$(tailnet_domain "$1")
   if [[ -n $domain ]]; then
     mapfile -t web < <(
-      for machine in $(jq -r '(.Peer // {})[] | select(.Online) | .DNSName | split(".")[0]' <<<"$status"); do
-        { timeout 2 getent hosts "$machine.$domain" >/dev/null && echo "$machine"; } &
-      done
-      wait
+      jq -r '(.Peer // {})[] | select(.Online) | .DNSName | split(".")[0]' <<<"$status" |
+        xargs -r -P 8 -I{} sh -c 'timeout 2 getent hosts "$1.$2" >/dev/null && echo "$1"' _ {} "$domain"
     )
   fi
 
