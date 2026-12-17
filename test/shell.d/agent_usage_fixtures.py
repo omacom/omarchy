@@ -104,6 +104,9 @@ def sandbox(root: str | Path | None = None) -> Path:
     XDG_STATE_HOME=str(home / ".local" / "state"),
     XDG_CACHE_HOME=str(home / ".cache"),
     XDG_RUNTIME_DIR=str(home / ".run"),
+    # Without an address, gh and agy find the developer's own session bus, and
+    # its keyring, at /run/user/$UID/bus; point them at a socket nobody serves.
+    DBUS_SESSION_BUS_ADDRESS=f"unix:path={home / '.run' / 'bus'}",
     http_proxy=DEAD_PROXY, https_proxy=DEAD_PROXY, HTTP_PROXY=DEAD_PROXY, HTTPS_PROXY=DEAD_PROXY,
     no_proxy="127.0.0.1,localhost", NO_PROXY="127.0.0.1,localhost",
   )

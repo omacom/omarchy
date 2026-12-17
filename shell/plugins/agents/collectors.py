@@ -111,6 +111,66 @@ def find_command(name: str) -> str | None:
   return shutil.which(name, path=runtime_env().get("PATH"))
 
 
+# Asking a locked Secret Service for a secret puts the keyring daemon's unlock
+# prompt on screen. A collector runs in the background, often in the seconds
+# after an autologin and before the lock screen whose password unlocks the
+# keyring, so it first asks in ways that never prompt and leaves a locked
+# keyring alone. Only a keyring nothing could reach (no session bus, no Secret
+# Service running or startable) or no busctl to ask with reads as unlocked;
+# a Secret Service that is there but gives no clear answer, such as one still
+# starting at login, reads as locked rather than risk the prompt.
+SECRET_SERVICE_ABSENT = (
+  "Failed to set bus address", "Failed to connect to", "not activatable", "not provided by any .service files",
+)
+
+
+def secret_bus(*args: str) -> str | None:
+  """busctl's answer from the session bus; "" when no Secret Service could
+  answer, and None when one is there but didn't."""
+  busctl = find_command("busctl")
+  if not busctl:
+    return ""
+  try:
+    result = subprocess.run([busctl, "--user", "--timeout=2", *args], capture_output=True, text=True, timeout=3)
+  except subprocess.TimeoutExpired:
+    return None
+  except OSError:
+    return ""
+  if result.returncode == 0:
+    return result.stdout.strip()
+  return "" if any(text in result.stderr for text in SECRET_SERVICE_ABSENT) else None
+
+
+def secret_service_locked() -> bool:
+  """Whether the default collection is locked, or can't say."""
+  answer = secret_bus(
+    "get-property", "org.freedesktop.secrets", "/org/freedesktop/secrets/aliases/default",
+    "org.freedesktop.Secret.Collection", "Locked",
+  )
+  return answer not in ("", "b false")
+
+
+def secret_locked(**attributes: str) -> bool:
+  """Whether the secrets matching these attributes all sit in a locked
+  collection, the case where a lookup would prompt since one in an unlocked
+  collection is simply read, or whether the Secret Service can't say.
+  SearchItems lists them without unlocking."""
+  pairs = [part for item in attributes.items() for part in item]
+  answer = secret_bus(
+    "--json=short", "--", "call", "org.freedesktop.secrets", "/org/freedesktop/secrets",
+    "org.freedesktop.Secret.Service", "SearchItems", "a{ss}", str(len(attributes)), *pairs,
+  )
+  if answer is None:
+    return True
+  if not answer:
+    return False
+  try:
+    unlocked, locked = json.loads(answer)["data"]
+  except (ValueError, KeyError, TypeError):
+    return True
+  return bool(locked) and not unlocked
+
+
 # --------------------------------------------------------- untrusted values
 
 
