@@ -697,7 +697,7 @@ names = {"a": 0x61, "Return": 0xFF0D}
 bits = {"Shift": 1, "Lock": 2, "Control": 4, "Mod1": 8, "Mod2": 16, "Mod3": 32, "Mod4": 64, "Mod5": 128}
 # send_to calls ready once the keys are planned and right before they go out, and a raise stops them.
 order = []
-real_dispatch_all, hypr.dispatch_all = hypr.dispatch_all, lambda luas: order.append("sent")
+real_dispatch_all, hypr.dispatch_all = hypr.dispatch_all, lambda luas, *, chunk, ready: (ready(), order.append("sent"))
 keyboard.send_to({"address": "0xa"}, ["Return"], ready=lambda: order.append("ready"))
 assert order == ["ready", "sent"], order
 order.clear()
