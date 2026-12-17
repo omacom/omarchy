@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "A pasta guardada não existe: %1",
   "agents.runningCaughtUp": "As sessões em curso em %1 também foram transferidas.",
   "agents.runningFollow": "As sessões em curso também a usam.",
+  "agents.runningKeepTheirs": "As sessões em curso mantêm a conta com que começaram até serem reiniciadas.",
   "agents.runningStayOn": "As sessões em curso continuam em %1.",
   "agents.sameAccount": "Essa é a conta %1 (já adicionada). Tente novamente e inicie sessão como a outra conta na janela privada.",
   "agents.sameAccountEmail": "Essa é a conta %1 (%2). Tente novamente e inicie sessão como a outra conta na janela privada.",

@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "La directory salvata non esiste: %1",
   "agents.runningCaughtUp": "Anche le sessioni in corso su %1 sono passate.",
   "agents.runningFollow": "Anche le sessioni in corso lo usano.",
+  "agents.runningKeepTheirs": "Le sessioni in corso mantengono l'account con cui sono state avviate fino al riavvio.",
   "agents.runningStayOn": "Le sessioni in corso restano su %1.",
   "agents.sameAccount": "È %1 (già aggiunto). Riprova e accedi con l'altro account nella finestra privata.",
   "agents.sameAccountEmail": "È %1 (%2). Riprova e accedi con l'altro account nella finestra privata.",

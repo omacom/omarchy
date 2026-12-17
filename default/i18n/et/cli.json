@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Salvestatud kataloogi ei ole olemas: %1",
   "agents.runningCaughtUp": "%1-l töötavad seansid liikusid samuti üle.",
   "agents.runningFollow": "Käimasolevad seansid kasutavad seda ka.",
+  "agents.runningKeepTheirs": "Käimasolevad seansid jäävad taaskäivitamiseni kasutama kontot, millega need käivitati.",
   "agents.runningStayOn": "Käimasolevad seansid jäävad kasutama %1.",
   "agents.sameAccount": "See on %1 (juba lisatud). Proovi uuesti ja logi privaatses aknas teise kontona sisse.",
   "agents.sameAccountEmail": "See on %1 (%2). Proovi uuesti ja logi privaatses aknas teise kontona sisse.",

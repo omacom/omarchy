@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "Saglabātais direktorijs neeksistē: %1",
   "agents.runningCaughtUp": "Arī aktīvās %1 sesijas pārceltas.",
   "agents.runningFollow": "Aktīvās sesijas to arī izmanto.",
+  "agents.runningKeepTheirs": "Aktīvās sesijas līdz restartēšanai turpina izmantot sākuma kontu.",
   "agents.runningStayOn": "Aktīvās sesijas turpina izmantot %1.",
   "agents.sameAccount": "Tas ir %1 (jau pievienots). Mēģiniet vēlreiz un privātajā logā pierakstieties ar otru kontu.",
   "agents.sameAccountEmail": "Tas ir %1 (%2). Mēģiniet vēlreiz un privātajā logā pierakstieties ar otru kontu.",

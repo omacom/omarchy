@@ -43,6 +43,7 @@
   "agents.resumeDirMissingBody": "儲存的目錄不存在：%1",
   "agents.runningCaughtUp": "執行中的 %1 工作階段也已一併切換。",
   "agents.runningFollow": "執行中的工作階段也會使用它。",
+  "agents.runningKeepTheirs": "執行中的工作階段在重啟前仍維持啟動時所用的帳號。",
   "agents.runningStayOn": "執行中的工作階段仍使用 %1。",
   "agents.sameAccount": "這是 %1（已新增）。請重試，並在私密視窗中以另一個帳號登入。",
   "agents.sameAccountEmail": "這是 %1（%2）。請重試，並在私密視窗中以另一個帳號登入。",

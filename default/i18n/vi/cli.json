@@ -43,6 +43,7 @@
   "agents.resumeDirMissingBody": "Thư mục đã lưu không tồn tại: %1",
   "agents.runningCaughtUp": "Phiên đang chạy trên %1 cũng đã chuyển theo.",
   "agents.runningFollow": "Phiên đang chạy cũng dùng tài khoản này.",
+  "agents.runningKeepTheirs": "Phiên đang chạy vẫn giữ tài khoản lúc bắt đầu đến khi khởi động lại.",
   "agents.runningStayOn": "Phiên đang chạy vẫn dùng %1.",
   "agents.sameAccount": "Đó là %1 (đã thêm rồi). Thử lại và đăng nhập bằng tài khoản còn lại trong cửa sổ riêng tư.",
   "agents.sameAccountEmail": "Đó là %1 (%2). Thử lại và đăng nhập bằng tài khoản còn lại trong cửa sổ riêng tư.",

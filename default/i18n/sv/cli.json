@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Den sparade katalogen finns inte: %1",
   "agents.runningCaughtUp": "Pågående sessioner på %1 flyttades också över.",
   "agents.runningFollow": "Pågående sessioner använder det också.",
+  "agents.runningKeepTheirs": "Pågående sessioner behåller kontot de startade på tills de startas om.",
   "agents.runningStayOn": "Pågående sessioner stannar på %1.",
   "agents.sameAccount": "Det är %1 (redan tillagt). Försök igen och logga in som det andra kontot i det privata fönstret.",
   "agents.sameAccountEmail": "Det är %1 (%2). Försök igen och logga in som det andra kontot i det privata fönstret.",

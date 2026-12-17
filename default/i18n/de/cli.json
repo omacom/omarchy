@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Gespeichertes Verzeichnis existiert nicht: %1",
   "agents.runningCaughtUp": "Laufende Sitzungen auf %1 wurden auch umgestellt.",
   "agents.runningFollow": "Laufende Sitzungen nutzen es auch.",
+  "agents.runningKeepTheirs": "Laufende Sitzungen behalten das Konto, mit dem sie gestartet sind, bis zum Neustart.",
   "agents.runningStayOn": "Laufende Sitzungen bleiben auf %1.",
   "agents.sameAccount": "Das ist %1 (bereits hinzugefügt). Erneut versuchen und im privaten Fenster mit dem anderen Konto anmelden.",
   "agents.sameAccountEmail": "Das ist %1 (%2). Erneut versuchen und im privaten Fenster mit dem anderen Konto anmelden.",

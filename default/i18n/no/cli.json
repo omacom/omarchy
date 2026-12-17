@@ -44,6 +44,7 @@
   "agents.resumeDirMissingBody": "Lagret katalog finnes ikke: %1",
   "agents.runningCaughtUp": "Kjørende økter på %1 ble også flyttet over.",
   "agents.runningFollow": "Kjørende økter bruker den også.",
+  "agents.runningKeepTheirs": "Kjørende økter beholder kontoen de startet på til de startes på nytt.",
   "agents.runningStayOn": "Kjørende økter blir værende på %1.",
   "agents.sameAccount": "Det er %1 (allerede lagt til). Prøv igjen, og logg inn som den andre kontoen i det private vinduet.",
   "agents.sameAccountEmail": "Det er %1 (%2). Prøv igjen, og logg inn som den andre kontoen i det private vinduet.",

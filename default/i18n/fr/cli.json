@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "Le répertoire enregistré n'existe pas : %1",
   "agents.runningCaughtUp": "Les sessions en cours sur %1 ont aussi basculé.",
   "agents.runningFollow": "Les sessions en cours l'utilisent aussi.",
+  "agents.runningKeepTheirs": "Les sessions en cours conservent leur compte de départ jusqu'au redémarrage.",
   "agents.runningStayOn": "Les sessions en cours restent sur %1.",
   "agents.sameAccount": "C'est %1 (déjà ajouté). Réessayez et connectez-vous avec l'autre compte dans la fenêtre privée.",
   "agents.sameAccountEmail": "C'est %1 (%2). Réessayez et connectez-vous avec l'autre compte dans la fenêtre privée.",

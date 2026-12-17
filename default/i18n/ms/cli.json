@@ -43,6 +43,7 @@
   "agents.resumeDirMissingBody": "Direktori tersimpan tidak wujud: %1",
   "agents.runningCaughtUp": "Sesi yang sedang berjalan pada %1 turut beralih.",
   "agents.runningFollow": "Sesi yang sedang berjalan turut menggunakannya.",
+  "agents.runningKeepTheirs": "Sesi yang sedang berjalan kekal pada akaun asalnya sehingga dimulakan semula.",
   "agents.runningStayOn": "Sesi yang sedang berjalan kekal pada %1.",
   "agents.sameAccount": "Itu ialah %1 (sudah ditambah). Cuba lagi, dan log masuk sebagai akaun lain dalam tetingkap peribadi.",
   "agents.sameAccountEmail": "Itu ialah %1 (%2). Cuba lagi, dan log masuk sebagai akaun lain dalam tetingkap peribadi.",

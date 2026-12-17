@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "התיקייה השמורה לא קיימת: %1",
   "agents.runningCaughtUp": "גם הפעלות פעילות ב-%1 עברו.",
   "agents.runningFollow": "גם הפעלות פעילות משתמשות בו.",
+  "agents.runningKeepTheirs": "הפעלות פעילות שומרות על החשבון שבו התחילו עד להפעלה מחדש.",
   "agents.runningStayOn": "הפעלות פעילות יישארו ב-%1.",
   "agents.sameAccount": "זה %1 (כבר נוסף). נסו שוב והתחברו כחשבון האחר בחלון הפרטי.",
   "agents.sameAccountEmail": "זה %1 (%2). נסו שוב והתחברו כחשבון האחר בחלון הפרטי.",

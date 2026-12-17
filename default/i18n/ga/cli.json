@@ -47,6 +47,7 @@
   "agents.resumeDirMissingBody": "Níl an eolaire sábháilte ann: %1",
   "agents.runningCaughtUp": "Bhog seisiúin atá ag rith ar %1 anonn freisin.",
   "agents.runningFollow": "Úsáideann seisiúin atá ag rith é freisin.",
+  "agents.runningKeepTheirs": "Coinníonn seisiúin atá ag rith a gcuntas tosaigh go dtí go n-aththosaítear iad.",
   "agents.runningStayOn": "Fanann seisiúin atá ar siúl ar %1.",
   "agents.sameAccount": "Sin %1 (curtha leis cheana). Bain triail eile as, agus sínigh isteach mar an cuntas eile san fhuinneog phríobháideach.",
   "agents.sameAccountEmail": "Sin %1 (%2). Bain triail eile as, agus sínigh isteach mar an cuntas eile san fhuinneog phríobháideach.",

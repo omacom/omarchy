@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "Išsaugotas katalogas neegzistuoja: %1",
   "agents.runningCaughtUp": "Veikiantys seansai su %1 taip pat perkelti.",
   "agents.runningFollow": "Veikiantys seansai taip pat ją naudoja.",
+  "agents.runningKeepTheirs": "Veikiantys seansai išlaiko paskyrą, su kuria pradėti, iki paleidimo iš naujo.",
   "agents.runningStayOn": "Veikiantys seansai lieka su %1.",
   "agents.sameAccount": "Tai %1 (jau pridėta). Bandykite dar kartą ir prisijunkite kaip kita paskyra privačiame lange.",
   "agents.sameAccountEmail": "Tai %1 (%2). Bandykite dar kartą ir prisijunkite kaip kita paskyra privačiame lange.",

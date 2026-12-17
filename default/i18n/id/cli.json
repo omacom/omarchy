@@ -43,6 +43,7 @@
   "agents.resumeDirMissingBody": "Direktori tersimpan tidak ada: %1",
   "agents.runningCaughtUp": "Sesi yang berjalan di %1 juga ikut berpindah.",
   "agents.runningFollow": "Sesi yang berjalan juga menggunakannya.",
+  "agents.runningKeepTheirs": "Sesi yang berjalan tetap menggunakan akun awalnya hingga dimulai ulang.",
   "agents.runningStayOn": "Sesi yang berjalan tetap di %1.",
   "agents.sameAccount": "Itu %1 (sudah ditambahkan). Coba lagi, dan masuk sebagai akun lain di jendela pribadi.",
   "agents.sameAccountEmail": "Itu %1 (%2). Coba lagi, dan masuk sebagai akun lain di jendela pribadi.",

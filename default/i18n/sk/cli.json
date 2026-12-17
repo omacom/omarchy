@@ -45,6 +45,7 @@
   "agents.resumeDirMissingBody": "Uložený adresár neexistuje: %1",
   "agents.runningCaughtUp": "Bežiace relácie na %1 sa tiež presunuli.",
   "agents.runningFollow": "Bežiace relácie ho používajú tiež.",
+  "agents.runningKeepTheirs": "Bežiace relácie si ponechajú účet, na ktorom začali, až do reštartu.",
   "agents.runningStayOn": "Bežiace relácie zostanú na %1.",
   "agents.sameAccount": "To je %1 (už pridaný). Skúste to znova a v súkromnom okne sa prihláste ako druhý účet.",
   "agents.sameAccountEmail": "To je %1 (%2). Skúste to znova a v súkromnom okne sa prihláste ako druhý účet.",
