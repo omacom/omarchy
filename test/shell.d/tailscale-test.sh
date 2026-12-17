@@ -154,6 +154,59 @@ const stopped = tailscale.parseStatus(JSON.stringify({
 
 assert(stopped.ok && !stopped.running, 'tailscale parses stopped status')
 
+assert(!status.exitNodeOffline, 'tailscale reports no offline exit node without ExitNodeStatus')
+
+function exitNodeStatus(exitStatus, peers, backendState) {
+  return tailscale.parseStatus(JSON.stringify({
+    BackendState: backendState || 'Running',
+    Self: { HostName: 'laptop', DNSName: 'laptop.tail32f559.ts.net.', TailscaleIPs: ['100.74.97.73'] },
+    ExitNodeStatus: exitStatus,
+    Peer: peers || {}
+  }))
+}
+
+const homePeer = online => ({
+  ID: 'nHome',
+  HostName: 'home',
+  DNSName: 'home.tail32f559.ts.net.',
+  TailscaleIPs: ['100.100.137.86'],
+  Online: online,
+  OS: 'linux',
+  ExitNodeOption: true
+})
+const otherOfflineExit = {
+  ID: 'nOther',
+  HostName: 'other',
+  DNSName: 'other.tail32f559.ts.net.',
+  TailscaleIPs: ['100.1.1.9'],
+  Online: false,
+  OS: 'linux',
+  ExitNodeOption: true
+}
+
+const offlineExit = exitNodeStatus(
+  { ID: 'nHome', Online: false, TailscaleIPs: ['100.100.137.86/32'] },
+  { home: homePeer(false), other: otherOfflineExit }
+)
+assert(offlineExit.exitNodeOffline, 'tailscale flags the selected exit node while it is offline')
+assertEqual(offlineExit.exitNodeName, 'home', 'tailscale names the offline exit node from its peer row')
+assertDeepEqual(offlineExit.exitNodes.map(peer => peer.HostName), ['home'], 'tailscale keeps only the selected offline exit node listed')
+assert(offlineExit.exitNodes[0].ExitNode && !offlineExit.exitNodes[0].Online, 'tailscale marks the listed offline exit node as selected and offline')
+assertDeepEqual(offlineExit.peers, [], 'tailscale still hides offline machines from the machine list')
+
+const missingExit = exitNodeStatus({ ID: 'nGone', Online: false, TailscaleIPs: ['100.100.137.86/32', 'fd7a:115c:a1e0::1/128'] })
+assert(missingExit.exitNodeOffline, 'tailscale flags an offline exit node with no peer row')
+assertEqual(missingExit.exitNodeName, '100.100.137.86', 'tailscale names a missing exit node by its address')
+assertEqual(missingExit.exitNodeId, 'nGone', 'tailscale reports which exit node is selected')
+assertDeepEqual(missingExit.exitNodes, [], 'tailscale lists nothing for a missing exit node')
+
+const onlineExit = exitNodeStatus({ ID: 'nHome', Online: true, TailscaleIPs: ['100.100.137.86/32'] }, { home: homePeer(true) })
+assert(!onlineExit.exitNodeOffline, 'tailscale does not warn while the exit node is online')
+assert(onlineExit.exitNodes[0].ExitNode, 'tailscale marks the online exit node as selected')
+
+const stoppedExit = exitNodeStatus({ ID: 'nHome', Online: false }, { home: homePeer(false) }, 'Stopped')
+assert(!stoppedExit.exitNodeOffline, 'tailscale does not warn about the exit node while stopped')
+
 const accounts = tailscale.parseAccounts(JSON.stringify([
   {
     id: 'db1b',
@@ -269,6 +322,81 @@ assertEqual(backfailRun.status, 9, 'switch-back failure is reported when nothing
 assert(backfailRun.calls.includes('switch backfail'), 'restoration attempt is the failed switch-back itself')
 assertEqual(runPlan(tailscale.renamePlan('dd11', 'dd11', 'Fail')).status, 23, 'in-place rename failure is reported')
 
+// A status poll that was already running when an account switch ended makes
+// the refresh after the switch a no-op, and its own result is dropped as
+// stale. Drive the service's real functions to prove another poll follows.
+{
+  const service = require('fs').readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
+  const scoped = (args, body) => new Function('root', ...args, 'with (root) {' + body + '}')
+  const refreshBody = scoped(['forceAccounts', 'fullPeers'], service.match(/function refreshStatusAndAccounts\(forceAccounts, fullPeers\) \{([\s\S]*?)\n  \}/)[1])
+  const clearBody = scoped([], service.match(/function clearExitNodeStatus\(\) \{([\s\S]*?)\n  \}/)[1])
+  const exitedBody = scoped(['exitCode'], service.match(/id: statusProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1])
+
+  function switchDuringPoll(peersWanted, switchStillRunning) {
+    const idle = () => ({ running: true, command: [] })
+    const state = {
+      installed: true, refreshing: false, peersWanted, accounts: [{}], lastError: '', parsed: 0,
+      _statusOutput: '', _statusError: '', _statusFullPeers: false, _pendingFullPeers: false,
+      _accountEpoch: 0, _statusEpoch: 0, _lastAccountsRefreshMs: Date.now(),
+      _mullvadExitNodesOutput: '', _mullvadExitNodesError: '', _accountsOutput: '', _accountsError: '',
+      exitNodeOffline: true, exitNodeName: 'home', exitNodeId: 'nHome',
+      statusProcess: { running: false, command: [] }, switchProcess: { running: false },
+      mullvadExitNodesProcess: idle(), accountsProcess: idle(),
+      statusStdout: { text: '{}' }, statusStderr: { text: '' },
+      pollWatchdog: { running: true, start() {} },
+      parseStatus() { state.parsed++ }, resetUnavailable() {},
+      refreshStatusAndAccounts: (forceAccounts, fullPeers) => refreshBody(state, forceAccounts, fullPeers)
+    }
+    state.root = state
+
+    state.refreshStatusAndAccounts(false, false)   // the periodic poll, account A
+    const before = state.statusProcess.command
+    state.switchProcess.running = true
+    clearBody(state)                               // switch starts
+    if (!switchStillRunning) {
+      state.switchProcess.running = false
+      clearBody(state)                             // switch ends
+      state.refreshStatusAndAccounts()             // delayed refresh, skipped: poll still running
+    }
+    state.statusProcess.command = []
+    state.statusProcess.running = false
+    exitedBody(state, 0)                           // account A's answer arrives
+    return { state, before }
+  }
+
+  const light = switchDuringPoll(false, false)
+  assertEqual(light.state.parsed, 0, 'tailscale drops a light status read before an account switch')
+  assert(light.state.statusProcess.running, 'tailscale polls again after dropping a light status from before a switch')
+  assertDeepEqual(light.state.statusProcess.command, light.before, 'tailscale keeps the replacement poll light')
+  assert(light.before.includes('--peers=false'), 'tailscale polls light while the panel is closed')
+
+  const full = switchDuringPoll(true, false)
+  assertEqual(full.state.parsed, 0, 'tailscale drops a full status read before an account switch')
+  assert(full.state.statusProcess.running, 'tailscale polls again after dropping a full status from before a switch')
+  assertDeepEqual(full.state.statusProcess.command, ['tailscale', 'status', '--json'], 'tailscale keeps the replacement poll full')
+
+  const midSwitch = switchDuringPoll(false, true)
+  assert(!midSwitch.state.statusProcess.running && midSwitch.state.parsed === 0, 'tailscale waits for the switch to end before polling again')
+
+  // Renaming another account sits on that account while it runs, so the
+  // notice must not clear an exit node then.
+  const clearExitBody = scoped([], service.match(/function clearExitNode\(\) \{([\s\S]*?)\n  \}/)[1])
+  function clearWhile(busy) {
+    const state = {
+      installed: true, running: true, exitNodeOffline: true, _exitNodeOutput: '', _exitNodeError: '',
+      loginStarting: busy === 'login',
+      switchProcess: { running: busy === 'switch' }, renameProcess: { running: busy === 'rename' }, exitNodeProcess: { running: false, command: [] }
+    }
+    clearExitBody(state)
+    return state.exitNodeProcess
+  }
+  assertDeepEqual(clearWhile('').command, ['tailscale', 'set', '--exit-node='], 'tailscale stops using the offline exit node from its notice')
+  assert(!clearWhile('rename').running, 'tailscale leaves the exit node alone while another account is being renamed')
+  assert(!clearWhile('switch').running, 'tailscale leaves the exit node alone while switching accounts')
+  assert(!clearWhile('login').running, 'tailscale leaves the exit node alone while a login is starting')
+
+}
+
 assertDeepEqual(tailscale.parseStatus('{'), { ok: false, unavailable: true, message: 'Status error', error: 'Failed to parse tailscale status' }, 'tailscale reports invalid status JSON')
 assertDeepEqual(tailscale.parseAccounts('{'), { accounts: [], selectedAccountId: '', selectedAccountLabel: '' }, 'tailscale handles invalid account JSON')
 
@@ -316,6 +444,32 @@ assertEqual(peerCtx.opened, 1, 'clicking a peer row opens the copy menu')
 const copyPopupBlock = panelQml.match(/id: sharedCopyPopup[\s\S]*?closePolicy:/)[0]
 assert(/\bmodal:\s*true\b/.test(copyPopupBlock), 'sharedCopyPopup is modal so outside clicks do not pass through to peer rows')
 
+// Verify the offline exit node notice sits right under the header in keyboard
+// order and that Enter on it stops using the node.
+{
+  const navFn = panelQml.match(/function navSections\(\) \{[\s\S]*?\n  \}/)[0]
+  const activateFn = panelQml.match(/function activateCursor\(\) \{[\s\S]*?\n  \}/)[0]
+  function makeNavCtx(offline) {
+    const ctx = {
+      cleared: 0,
+      showExitNodeNotice: offline, showConnections: true, showAccounts: true, showExitNodes: true, showPeers: false,
+      focusSection: 'exitNodeNotice',
+      tailscale: { installed: true, accountsAccessDenied: false, clearExitNode() { ctx.cleared += 1 }, toggleTailscale() {} },
+      ensureCursor() { if (ctx.navSections().indexOf(ctx.focusSection) === -1) ctx.focusSection = 'header' }
+    }
+    vm.runInNewContext(`${navFn}\n${activateFn}`, ctx)
+    return ctx
+  }
+  const offlineNav = makeNavCtx(true)
+  assertDeepEqual(offlineNav.navSections().slice(0, 3), ['header', 'exitNodeNotice', 'addAccount'], 'tailscale puts the offline exit node notice right under the header')
+  offlineNav.activateCursor()
+  assertEqual(offlineNav.cleared, 1, 'tailscale Enter on the offline exit node notice stops using the node')
+  const onlineNav = makeNavCtx(false)
+  assert(onlineNav.navSections().indexOf('exitNodeNotice') === -1, 'tailscale skips the exit node notice while the node is online')
+  onlineNav.activateCursor()
+  assertEqual(onlineNav.cleared, 0, 'tailscale does not clear the exit node from a hidden notice')
+}
+
 // Verify closed background polls skip Mullvad exit-node and account list subprocesses,
 // and authorizeTailscaleOperator rejects malformed usernames.
 const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
@@ -328,7 +482,7 @@ function makeServiceCtx(overrides) {
     peersWanted: false,
     accounts: [],
     _statusOutput: '', _statusError: '', refreshing: false,
-    _statusFullPeers: false, _pendingFullPeers: false,
+    _statusFullPeers: false, _pendingFullPeers: false, _accountEpoch: 0, _statusEpoch: 0,
     _mullvadExitNodesOutput: '', _mullvadExitNodesError: '',
     _accountsOutput: '', _accountsError: '', _lastAccountsRefreshMs: 0,
     _operatorOutput: '', _operatorError: '', actionStatus: '',
@@ -392,6 +546,8 @@ function makeLoginCtx(overrides) {
     lastError: '',
     openedUrls,
     refreshed: 0,
+    exitNoticeCleared: 0,
+    clearExitNodeStatus() { ctx.exitNoticeCleared += 1 },
     Model: tailscale,
     I18n: { t: k => k },
     Util: { execArgv: argv => openedUrls.push(argv) },
@@ -452,6 +608,10 @@ okCtx.onLoginExited(0)
 assertEqual(okCtx.openedUrls.length, 0, 'completed addAccount does not reopen the login URL on exit 0')
 assertEqual(okCtx._lastAccountsRefreshMs, 0, 'completed addAccount invalidates the accounts cache')
 assertEqual(okCtx.refreshed, 1, 'completed addAccount schedules a refresh')
+assertEqual(okCtx.exitNoticeCleared, 1, 'completed addAccount drops the previous account\'s offline exit node notice')
+const plainLoginCtx = makeLoginCtx({ _loginInProgress: true })
+plainLoginCtx.onLoginExited(0)
+assertEqual(plainLoginCtx.exitNoticeCleared, 0, 'a plain login keeps the offline exit node notice')
 
 const reopenCtx = makeLoginCtx({
   loginProcess: { running: true, command: [] },
