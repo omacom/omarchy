@@ -63,8 +63,8 @@ def _key_combos(combos: list) -> list:
 
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
-IN_FOREGROUND = ("windows", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll", "drag",
-                 "type", "key", "sequence", "launch")
+IN_FOREGROUND = ("windows", "watch", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll",
+                 "drag", "type", "key", "sequence", "launch")
 
 
 def _sequence(text: str):
@@ -103,6 +103,8 @@ def _parser(verb: str, step: bool = False) -> Parser:
                  "desktop, or with --foreground the person's)")
   if verb == "windows":
     pass
+  elif verb == "watch":
+    p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
   elif verb == "screenshot":
     p.add_argument("--window", nargs="?", const="", help=window_help)
     p.add_argument("--monitor")
@@ -114,6 +116,7 @@ def _parser(verb: str, step: bool = False) -> Parser:
   elif verb == "controls":
     p.add_argument("--window", help=window_help)
     p.add_argument("--find", help="only controls whose name or value contains this")
+    p.add_argument("--scroll", action="store_true", help="scroll a unique --find match into view if it is off screen")
     p.add_argument("--role", help="only controls with this role, such as button")
     p.add_argument("--limit", type=_bounded(1, 6000), default=150)
     p.add_argument("--boxes", action="store_true", help="add each control's center in desktop coordinates")
@@ -189,6 +192,10 @@ def run(verb: str, argv: list):
   saved = hypr.FOREGROUND, hypr.DESKTOP
   hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
   try:
+    if verb == "watch":
+      from . import watch
+      watch.run(a.window, a.json)
+      return {}, a.json
     return _run(verb, a)
   finally:
     hypr.FOREGROUND, hypr.DESKTOP = saved
@@ -286,7 +293,7 @@ def _act(verb: str, a, guard=None):
   if verb in ("controls", "press", "read"):
     from . import a11y
     if verb == "controls":
-      result = a11y.controls(a.window, a.limit, a.find, a.role)
+      result = a11y.controls(a.window, a.limit, a.find, a.role, a.scroll)
       result["boxes"] = a.boxes
       return result
     if verb == "read":
@@ -431,6 +438,8 @@ def main(argv: list) -> int:
   as_json = "--json" in rest  # for an error raised before the arguments are parsed
   try:
     result, as_json = run(verb, rest)
+    if verb == "watch":
+      return 0
     if as_json:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None

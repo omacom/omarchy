@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Настройка RAM",
     "description": "Перенастроить zram, reclaim и память GPU под установленную RAM"
+  },
+  "install.phone": {
+    "label": "Телефон"
+  },
+  "remove.phone": {
+    "label": "Телефон"
   }
 }

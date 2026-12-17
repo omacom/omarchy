@@ -328,10 +328,10 @@ def checked_text(text: str | None) -> str | None:
   return text
 
 
-def send(combos: list, text: str | None = None, window: dict | None = None, ready=None) -> dict:
+def send(combos: list, text: str | None = None, window: dict | None = None, ready=None, recheck: int = 0) -> dict:
   """Press the combos, then type the text, into window (focused first) or the focused one. Everything
   is resolved and the keyboards made before focusing, so nothing slow sits between focus and keys;
-  ready, if given, is the last check before the first key, and raises to send none."""
+  ready, if given, is the last check before the first key. With recheck it also runs between batches."""
   from . import hypr
 
   text = checked_text(text)
@@ -360,7 +360,9 @@ def send(combos: list, text: str | None = None, window: dict | None = None, read
       hypr.focus(window)
     if ready is not None:
       ready()
-    for keymap, key in plan:
+    for index, (keymap, key) in enumerate(plan):
+      if index and ready is not None and recheck and index % recheck == 0:
+        ready()
       kb.use(keymap)
       kb.tap(*key)
   finally:

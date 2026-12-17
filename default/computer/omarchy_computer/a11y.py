@@ -8,6 +8,7 @@ import shlex
 import time
 
 from . import capture, hypr, keyboard, pointer
+from .accessibility_events import Changes
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
 
@@ -206,7 +207,7 @@ class Target:
     return {"x": x, "y": y, "width": width, "height": height,
             "center": {"x": x + width // 2, "y": y + height // 2}}
 
-  def walk(self, trails: bool = False):
+  def walk(self, trails: bool = False, offscreen: bool = False):
     """Yield (path, node, role) for every showing node, depth first, within the node and time budget;
     with trails, (path, node, role, trail) where trail names the rows and tabs the node sits in."""
     Atspi = atspi()
@@ -220,7 +221,8 @@ class Target:
       path, node, trail = stack.pop()
       seen += 1
       states = _safe(node.get_state_set)
-      if path and (states is None or not states.contains(Atspi.StateType.SHOWING)):
+      if path and (states is None or states.contains(Atspi.StateType.DEFUNCT)
+                   or (not offscreen and not states.contains(Atspi.StateType.SHOWING))):
         continue
       role = _safe(node.get_role_name) or ""
       yield (path, node, role, trail) if trails else (path, node, role)
@@ -291,7 +293,7 @@ def _text(node, limit: int = 200) -> str:
   return (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
 
 
-def _describe(target: Target, node, role: str, n: int | None = None):
+def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool = True):
   Atspi = atspi()
   states = _safe(node.get_state_set)
   has = (lambda s: states is not None and states.contains(s))
@@ -316,8 +318,7 @@ def _describe(target: Target, node, role: str, n: int | None = None):
     flags.append("disabled")
   if flags:
     element["states"] = flags
-  box = target.box(node)
-  if box:
+  if boxes and (box := target.box(node)):
     element.update(box)
   return element
 
@@ -435,17 +436,16 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
+def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
   wanted = find.casefold() if find else None
-  for path, node, node_role, trail in target.walk(trails=True):
-    if not path or not _is_control(node, node_role):
+  walk = target.walk(trails=True, offscreen=True) if offscreen else target.walk(trails=True)
+  for path, node, node_role, trail in walk:
+    if not path or (role and node_role != role) or not _is_control(node, node_role):
       continue
-    element = _describe(target, node, node_role)
+    element = _describe(target, node, node_role, boxes=False)
     if not element["name"] and "value" not in element:
-      continue
-    if role and node_role != role:
       continue
     # The nearest enclosing label that says something the name does not: a cell repeating its button's
     # name is skipped for the row around it.
@@ -458,6 +458,8 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     shown_row = next((part for part in row.split("|") if any(ch.isalnum() for ch in part)), "") if row_role in LINES else ""
     if wanted and not any(wanted in str(text).casefold() for text in (element["name"], element.get("value", ""), shown_row)):
       continue
+    if box := target.box(node):
+      element.update(box)
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
     found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
@@ -561,8 +563,30 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     os.replace(partial, refs)  # a press reading the listing never sees half of one
 
 
-def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
+def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None,
+             scroll: bool = False) -> dict:
+  if scroll and (not find or limit < 2):
+    raise Usage("--scroll needs --find and a limit of at least 2 to check the match is unique")
   target = Target(hypr.find(window))
+  if scroll:
+    hypr.may_act(target.window)
+    matches = _list(target, 2, find, role, offscreen=True)
+    if not target.complete or len(matches) > 1:
+      raise NotFound("The search did not identify one control to scroll to: narrow --find or add --role")
+    if matches:
+      path, trail, element = matches[0]
+      node, current_trail = target.resolve(path)
+      if (node is None or tuple(current_trail) != trail or _label(node) != element["name"]
+          or _safe(node.get_role_name) != element["role"]):
+        raise NotFound("The matching control changed before it could be scrolled to: find it again")
+      Atspi = atspi()
+      states = _safe(node.get_state_set)
+      if states is None:
+        raise ComputerError("The app no longer reports whether the matching control is showing")
+      if not states.contains(Atspi.StateType.SHOWING) or not _on_screen(target, element):
+        if "Component" not in _interfaces(node) or not _safe(lambda: Atspi.Component.scroll_to(node, Atspi.ScrollType.ANYWHERE), False):
+          raise ComputerError("This app does not let accessibility scroll to that control")
+        target = Target(hypr.find(target.window["address"]))
   found = _list(target, limit, find, role)
   whole = not find and not role and len(found) < limit and target.complete
   with _listing(target.window["address"]):
@@ -823,20 +847,13 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
-      _pointer_click(target, before, "takes no text directly", ready)
-      _await_focus(node, before["name"])
-      if text:
-        keyboard.send(["ctrl+a"], text, target.window, ready=ready)
-      else:
-        keyboard.send(["ctrl+a", "BackSpace"], None, target.window, ready=ready)
-      time.sleep(0.15)  # let the app take the keys before reading the field back
+      _fill_with_keys(target, node, before, text, ready)
     filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
       return {"filled": filled, "via": via, "_acted_on": target.window,
               "note": "The field publishes no text to check the fill by; confirm it with a screenshot"
                       + (", then press Enter yourself." if enter else ".")}
-    count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-    reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+    reads = _value(node)
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
@@ -905,6 +922,56 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   time.sleep(0.05)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
+
+
+def _focused(node) -> bool:
+  state = _safe(_fresh(node).get_state_set)
+  return state is not None and state.contains(atspi().StateType.FOCUSED)
+
+
+def _value(node) -> str:
+  Atspi = atspi()
+  count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
+  return _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+
+
+def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) -> None:
+  name, role = element["name"], element["role"]
+  check = lambda: _focused(node)
+  with Changes(atspi(), node, "object:state-changed:focused") as focus:
+    # A Chromium field often has Text and Component but no EditableText. Its accessible can focus it
+    # without guessing where Chromium drew the input or asking the pointer to move.
+    focused = False
+    if target.window["visible"] and target.window["workspace"] != hypr.AGENT_WORKSPACE:
+      if guard is not None:
+        guard()
+      hypr.focus(target.window)
+      focused = check() or (_focus_node(node) and focus.until(check, 1.0))
+    if not focused:
+      fresh = _describe(target, _fresh(node), _safe(node.get_role_name) or "")
+      if (fresh["name"] != name or fresh["role"] != role or "disabled" in fresh.get("states", [])
+          or fresh.get("center") != element.get("center")):
+        raise ComputerError(f'"{name}" changed before it could be focused. List the controls again')
+      _pointer_click(target, fresh, "takes no text directly", guard)
+      if not focus.until(check, 1.0):
+        raise ComputerError(f'Clicked "{name}" but it did not take keyboard focus, so nothing was typed')
+
+  def ready():
+    if guard is not None:
+      guard()
+    Atspi = atspi()
+    state = _safe(_fresh(node).get_state_set)
+    if (state is None or not all(state.contains(flag) for flag in
+                                 (Atspi.StateType.FOCUSED, Atspi.StateType.EDITABLE, Atspi.StateType.ENABLED))
+        or _safe(node.get_role_name) != role or _label(node) != name or _secret(node, role)
+        or hypr.active_address() != target.window["address"]):
+      raise ComputerError(f'"{name}" no longer accepts typing, so typing stopped')
+
+  combos = ["ctrl+a"] if text else ["ctrl+a", "BackSpace"]
+  with Changes(atspi(), node, "object:text-changed") as edits:
+    keyboard.send(combos, text or None, target.window, ready=ready, recheck=32)
+    if "Text" in _interfaces(node):
+      edits.until(lambda: _value(node).rstrip() == text.rstrip(), 0.3)
 
 
 def _after(target: Target, node, role: str, before: dict) -> dict:

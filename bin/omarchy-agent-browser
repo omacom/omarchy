@@ -4,6 +4,7 @@
 # omarchy:subcommand=open <url> [--new-tab] — Open a page, starting the browser if it is not running, and list its controls in view
 # omarchy:subcommand=controls [--all] [--find text] [--role role] [--limit n] — List the page's links, buttons and fields in view by number, or with --all, --find or --role the whole page's
 # omarchy:subcommand=press <number|name> [--role role] [--text text|-] [--enter] [--no-changes] — Press a control by its number or name, or fill a field or choose an option with --text
+# omarchy:subcommand=download <number|name> [--folder name] [--timeout seconds] — Press a download control and report the saved path and size
 # omarchy:subcommand=type <text|-> [--no-changes] — Type text where the page's focus is
 # omarchy:subcommand=key <combo>... [--no-changes] — Press key combos in the page
 # omarchy:subcommand=scroll <notches> — Scroll the page by wheel notches, positive down, and list the controls then in view

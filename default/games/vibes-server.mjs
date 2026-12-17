@@ -1895,13 +1895,14 @@ function buildGameBridgeScript() {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addPauseHint);
   else addPauseHint();
   window.addEventListener('keydown', function (e) {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); post({ type: 'vibes:toggle-vibe' }); return; }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyF') { e.preventDefault(); post({ type: 'vibes:fullscreen' }); return; }
+    var key = e.key.toLowerCase();
+    if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'v') { e.preventDefault(); post({ type: 'vibes:toggle-vibe' }); return; }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'f') { e.preventDefault(); post({ type: 'vibes:fullscreen' }); return; }
     var onScreen = !!document.querySelector('#title.show, #paused.show, #over.show');
     if (!onScreen || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'KeyV') { e.preventDefault(); post({ type: 'vibes:vibe' }); }
-    else if (e.code === 'KeyR') { e.preventDefault(); post({ type: 'vibes:reload' }); }
-    else if (e.code === 'KeyF') { e.preventDefault(); post({ type: 'vibes:fullscreen' }); }
+    if (key === 'v') { e.preventDefault(); post({ type: 'vibes:vibe' }); }
+    else if (key === 'r') { e.preventDefault(); post({ type: 'vibes:reload' }); }
+    else if (key === 'f') { e.preventDefault(); post({ type: 'vibes:fullscreen' }); }
   }, true);
   window.addEventListener('error', function (e) {
     post({ type: 'vibes:error', message: e.message || String(e.error || 'Runtime error'), line: e.lineno || 0 });

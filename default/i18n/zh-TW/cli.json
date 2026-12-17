@@ -304,6 +304,11 @@
   "ownerSetup.tip.workspaces": "Super + 1 到 0 切換工作區，加上 Shift 可帶入視窗",
   "ownerSetup.tipLine": "提示：%1",
   "perplexity.deleteData": "也要刪除你的 Perplexity 資料（%1：登入資訊、設定、機密保管庫和裝置身分）？",
+  "phone.allowDebugging": "在手機上允許 USB 偵錯",
+  "phone.allowDebuggingBody": "解鎖手機，接受提示，然後再次開啟手機。",
+  "phone.noApp": "你的手機沒有 %1",
+  "phone.noAppBody": "檢查套件名稱，或從手機應用程式中選擇應用程式。",
+  "phone.openFailed": "無法開啟手機",
   "plugin.barSection": "要將 %1 放在狀態列的哪個區段？",
   "plugin.cloneTitle": "複製外掛",
   "plugin.confirmAdd": "複製並新增此外掛？",
@@ -461,6 +466,7 @@
   "tailscale.fileCount": {
     "other": "%1 個檔案"
   },
+  "tailscale.notInstalled": "Tailscale CLI 未安裝或不在 PATH 中",
   "tailscale.received": "已收到 %1",
   "tailscale.savedTo": "已儲存至 %1",
   "tailscale.sendFailed": "無法傳送給 %1",
