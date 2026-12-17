@@ -1029,6 +1029,36 @@ if omarchy-agent-account-add --reauth nobody claude </dev/null >/dev/null 2>&1; 
 fi
 pass "--reauth signs an existing account in again where it lives"
 
+if OMARCHY_TEST_PROFILE_DOWN=u-events OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >"$test_tmp/reauth-outage" 2>&1; then
+  fail "--reauth needs a verified new login"
+fi
+grep -q "sign-in was kept for recovery" "$test_tmp/reauth-outage" ||
+  fail "--reauth preserves the completed login when the provider is unreachable"
+OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >/dev/null
+latest_login=$(jq -r .claudeAiOauth.accessToken "$HOME/.claude/.credentials.json")
+omarchy-agent-account-state recover claude >/dev/null
+[[ $(jq -r .claudeAiOauth.accessToken "$HOME/.claude/.credentials.json") == "$latest_login" ]] ||
+  fail "recovering a prior re-auth doesn't replace a newer successful login"
+pass "recovering a prior re-auth keeps the newest login"
+
+if OMARCHY_TEST_PROFILE_DOWN=u-events OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
+  omarchy-agent-account-add --reauth events claude </dev/null >/dev/null 2>&1; then
+  fail "an unreachable profile service leaves the re-auth pending"
+fi
+pending=$(find "$accounts/claude/.pending" -mindepth 1 -maxdepth 1 -type d)
+pending_login=$(jq -r .claudeAiOauth.accessToken "$pending/.credentials.json")
+omarchy-agent-account-use claude main >/dev/null
+cp "$HOME/.claude/.credentials.json" "$parked/.credentials.json"
+jq '.seated = "events"' "$accounts/claude.json" >"$test_tmp/registry"
+mv "$test_tmp/registry" "$accounts/claude.json"
+omarchy-agent-account-state recover claude >/dev/null
+[[ $(jq -r .claudeAiOauth.accessToken "$accounts/claude/events/.credentials.json") == "$pending_login" && $(claude_account) == u-main ]] ||
+  fail "re-auth recovers to the parked home after an interrupted seat move"
+omarchy-agent-account-use claude events >/dev/null
+pass "re-auth recovers to the parked home after an interrupted seat move"
+
 # ------------------------------------------------------------------- cancel
 
 # Cancelling from the panel stops a login that's waiting on the browser, right

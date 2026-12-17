@@ -618,7 +618,7 @@ def recover_home(provider: str, home: Path) -> dict[str, Any] | None:
       if expired and not claude_oauth_profile(login, fetch=False):
         return None
       if target := receipt.get("reauth"):
-        relogin(provider, target, home)
+        relogin(provider, target, home, recovering=True)
         return None
     elif not identity(provider, home)["accountId"]:
       return None
@@ -1175,19 +1175,32 @@ def settle(provider: str, registry: dict[str, Any]) -> None:
 
 # A seated account signed in again in a scratch home, installed where its login
 # lives under the same locks as a move, and only if it's the same account.
-def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
+def relogin(provider: str, target: str, pending: Path, *, recovering: bool = False) -> dict[str, Any]:
   pending = pending.resolve()
   if provider not in SEATED or pending.parent != (accounts_root() / provider / ".pending").resolve():
     raise AccountError(f"{pending} is not a pending {PROVIDERS[provider]['name']} login")
   keep_pending = False
   try:
-    found = identity(provider, pending)
-    if provider == "claude" and not found["accountId"] and has_login(provider, pending):
+    if provider == "claude":
       receipt = read_json(pending / LOGIN_RECEIPT) or {}
-      write_receipt(pending, receipt | {"reauth": target})
+      with Locked(provider, save_on_exit=False) as registry:
+        settle(provider, registry)
+        account = find(registry, target)
+        if not account:
+          raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
+        original_token = claude_token_key(oauth(login_home(provider, registry, account)))
+        if recovering and receipt.get("reauthLogin") != original_token:
+          return dict(account)
+    found = identity(provider, pending)
+    login_present = has_login(provider, pending)
+    if provider == "claude" and not found["accountId"] and login_present:
+      if not recovering:
+        write_receipt(pending, receipt | {"reauth": target, "reauthLogin": original_token})
       keep_pending = True
       raise PendingIdentity("Couldn't verify the Claude login. The sign-in was kept for recovery.")
-    if not found["accountId"] or not has_login(provider, pending):
+    if not found["accountId"] or not login_present:
+      if recovering and not pending.exists():
+        return dict(account)
       raise AccountError(tr("omarchy-i18n agents.signInFailed", "The %1 sign-in didn't finish.", PROVIDERS[provider]["name"]))
     with Locked(provider) as registry:
       settle(provider, registry)
@@ -1200,6 +1213,10 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       if home != primary_home(provider):
         prepare_store(provider, account)
       with seat_locks(provider, [home]):
+        if provider == "claude" and claude_token_key(oauth(home)) != original_token:
+          if recovering:
+            return dict(account)
+          raise AccountError("The Claude login changed while signing in, so the current login was kept.")
         put_seated(provider, home, take_login(provider, pending))
       account.update(found if provider == "claude" else identity(provider, home))
       return dict(account)
