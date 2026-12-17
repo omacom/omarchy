@@ -8,7 +8,7 @@ Native Omarchy bar widget for Tailscale.
 - Left click opens a keyboard-friendly panel
 - Right click toggles Tailscale on/off
 - Add, rename, and switch between Tailscale connections
-- Browse machines from `tailscale status --json`
+- Browse machines from `tailscale status --json`, plus the machines of bridged tailnets
 - Copy a machine's Tailscale IP, host name, or DNS name
 - Send files to a machine with Taildrop, when the tailnet allows file sharing
 - Bridge another connection's tailnet, to reach its machines over ssh as `<machine>.<tailnet>.local` without switching
@@ -23,6 +23,7 @@ Inside the panel:
 - `n`: copy selected peer name
 - `d`: copy selected peer DNS name
 - `s`: send files to selected peer
+- `/`: search machines (the header's search button toggles the field too)
 - `a`: add a Tailscale account
 - `b`: bridge or stop bridging the selected connection
 - `t`: toggle Tailscale

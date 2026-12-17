@@ -21,6 +21,17 @@ assertDeepEqual(
 assertEqual(tailscale.cleanDnsName('work.tailnet.ts.net.'), 'work.tailnet.ts.net', 'tailscale strips trailing DNS dot')
 assertEqual(tailscale.displayHostName('localhost', 'work.tailnet.ts.net.'), 'work', 'tailscale falls back from localhost to short DNS name')
 
+// Bridged machines are named the way ssh reaches them, from their MagicDNS
+// name rather than their host name, and never offer an unreachable IP.
+const bridged = tailscale.bridgePeers([{ tailnet: 'example.com', suffix: 'example.com.local', machines: [
+  { id: 'n1', DNSName: 'dhh-nyc-a2.tail1234.ts.net.', OS: 'linux' },
+  { id: 'n2', DNSName: '', OS: 'linux' }
+] }])
+assertEqual(bridged.length, 1, 'bridged machines without a MagicDNS name are skipped')
+assertEqual(bridged[0].DisplayName, 'dhh-nyc-a2', 'bridged machine is named by its MagicDNS label')
+assertEqual(bridged[0].DNSName, 'dhh-nyc-a2.example.com.local', 'bridged machine DNS name is its ssh name through the bridge')
+assertDeepEqual(bridged[0].TailscaleIPs, [], 'bridged machine offers no Tailscale IP')
+
 const status = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Running',
   AuthURL: '',

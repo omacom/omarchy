@@ -84,12 +84,28 @@ Panel {
   // Large tailnets: the machine list renders through a virtualized
   // ListView over this filtered view instead of one eager row per peer.
   property string peerQuery: ""
+  // The search field stays out of the way until / or the header's button.
+  property bool searchOpen: false
+
+  function openSearch() {
+    searchOpen = true
+    Qt.callLater(function() { if (peerSearch) peerSearch.forceActiveFocus() })
+  }
+
+  function toggleSearch() {
+    if (!searchOpen) {
+      openSearch()
+      return
+    }
+    searchOpen = false
+    if (panel.loadedContent) panel.loadedContent.forceActiveFocus()
+  }
   readonly property var filteredPeers: {
     var query = peerQuery.trim().toLowerCase()
-    if (query === "") return tailscale.peers
+    if (query === "") return tailscale.machines
     var result = []
-    for (var i = 0; i < tailscale.peers.length; i++) {
-      var p = tailscale.peers[i]
+    for (var i = 0; i < tailscale.machines.length; i++) {
+      var p = tailscale.machines[i]
       var ip = p.TailscaleIPs && p.TailscaleIPs.length > 0 ? String(p.TailscaleIPs[0]) : ""
       var hay = (String(p.DisplayName || "") + " " + String(p.DNSName || "") + " " + ip).toLowerCase()
       if (hay.indexOf(query) !== -1) result.push(p)
@@ -460,6 +476,7 @@ Panel {
     editingAccountId = ""
     mullvadPickerOpen = false
     mullvadQuery = ""
+    searchOpen = false
     if (peerSearch && peerSearch.text !== "") {
       // A query must not survive the panel: reopening to a silently filtered
       // list looks like machines are missing.
@@ -589,7 +606,7 @@ Panel {
         else if (t === "n" || t === "N") tailscale.copyPeerName(root.selectedPeer())
         else if (t === "d" || t === "D") tailscale.copyPeerDnsName(root.selectedPeer())
         else if (t === "s" || t === "S") root.sendPeerFile(root.selectedPeer())
-        else if (t === "/" && peerSearch.visible) peerSearch.forceActiveFocus()
+        else if (t === "/" && tailscale.machines.length > 0) root.openSearch()
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
         else if ((t === "b" || t === "B") && root.focusSection === "accounts") tailscale.toggleBridge(root.selectedAccount())
       }
@@ -900,20 +917,42 @@ Panel {
           Layout.fillHeight: root.showPeers
           spacing: Style.space(10)
 
-          PanelSectionHeader {
-            text: {
-              if (tailscale.peers.length === 0) return Commons.I18n.t("tailscale.machines")
-              var total = Commons.I18n.formatNumber(tailscale.peers.length)
-              if (root.peerQuery.trim() === "") return Commons.I18n.t("tailscale.machinesCount").arg(total)
-              return Commons.I18n.t("tailscale.machinesFiltered").arg(Commons.I18n.formatNumber(root.filteredPeers.length)).arg(total)
+          Item {
+            Layout.fillWidth: true
+            implicitHeight: Math.max(machinesHeader.implicitHeight, searchToggle.implicitHeight)
+
+            PanelSectionHeader {
+              id: machinesHeader
+              anchors.left: parent.left
+              anchors.verticalCenter: parent.verticalCenter
+              text: {
+                if (tailscale.machines.length === 0) return Commons.I18n.t("tailscale.machines")
+                var total = Commons.I18n.formatNumber(tailscale.machines.length)
+                if (root.peerQuery.trim() === "") return Commons.I18n.t("tailscale.machinesCount").arg(total)
+                return Commons.I18n.t("tailscale.machinesFiltered").arg(Commons.I18n.formatNumber(root.filteredPeers.length)).arg(total)
+              }
+              foreground: root.foreground
+              fontFamily: root.fontFamily
             }
-            foreground: root.foreground
-            fontFamily: root.fontFamily
+
+            PanelActionButton {
+              id: searchToggle
+              visible: tailscale.machines.length > 0
+              anchors.right: parent.right
+              anchors.rightMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "󰍉"
+              tooltipText: Commons.I18n.t("tailscale.searchMachines")
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+              outlined: true
+              onClicked: root.toggleSearch()
+            }
           }
 
           TextField {
             id: peerSearch
-            visible: tailscale.peers.length > 8
+            visible: root.searchOpen
             Layout.fillWidth: true
             foreground: root.foreground
             placeholderText: Commons.I18n.t("tailscale.searchMachines")
@@ -947,7 +986,7 @@ Panel {
               }
               if (event.key === Qt.Key_Escape) {
                 if (peerSearch.text !== "") peerSearch.text = ""
-                else keyCatcher.forceActiveFocus()
+                else root.toggleSearch()
                 event.accepted = true
               }
             }
@@ -956,7 +995,7 @@ Panel {
           Text {
             // Only claim an empty tailnet once a full peer fetch has
             // answered; before that the panel is simply still loading.
-            visible: tailscale.installed && tailscale.active && tailscale.peersLoaded && tailscale.peers.length === 0
+            visible: tailscale.installed && tailscale.active && tailscale.peersLoaded && tailscale.machines.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.noMachines")
             textFormat: Text.PlainText
@@ -967,7 +1006,7 @@ Panel {
           }
 
           Text {
-            visible: tailscale.installed && tailscale.active && !tailscale.peersLoaded && tailscale.peers.length === 0
+            visible: tailscale.installed && tailscale.active && !tailscale.peersLoaded && tailscale.machines.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.loadingMachines")
             textFormat: Text.PlainText
@@ -978,7 +1017,7 @@ Panel {
           }
 
           Text {
-            visible: tailscale.peers.length > 0 && root.filteredPeers.length === 0
+            visible: tailscale.machines.length > 0 && root.filteredPeers.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.noMatchingMachines")
             textFormat: Text.PlainText
@@ -1270,6 +1309,7 @@ Panel {
 
       Text {
         id: accountGlyph
+        textFormat: Text.PlainText
         // A bridged connection shows the bridge in place of the globe.
         text: accountRow.bridge ? "󰌘" : "\ueb01"
         color: accountRow.selectedAccount || accountRow.switchingAccount ? root.foreground : root.dim
@@ -1344,7 +1384,8 @@ Panel {
         readonly property bool hot: accountMouse.containsMouse || accountRow.hasCursor
         opacity: hot ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
-        iconText: "󰌘"
+        // The bridge with a cross through it, to undo the one the row shows.
+        iconText: accountRow.bridge ? "󰌙" : "󰌘"
         tooltipText: accountRow.bridge ? Commons.I18n.t("tailscale.stopBridging") : Commons.I18n.t("tailscale.bridge")
         foreground: root.foreground
         fontFamily: root.fontFamily

@@ -197,14 +197,25 @@ remove() {
   refresh_shell
 }
 
+# For the panel: each bridge with the online machines it reaches.
+bridge_json() {
+  local status='{"BackendState": "Stopped"}'
+  if [[ -S $(socket "$1") ]]; then
+    status=$(timeout 5 tailscale --socket="$(socket "$1")" status --json 2>/dev/null) || status='{"BackendState": "Unknown"}'
+  fi
+  jq -c --arg tailnet "$(bridge_tailnet "$1")" --arg suffix "$1.local" '{
+    tailnet: $tailnet, suffix: $suffix, state: (.BackendState // "Unknown"),
+    machines: [(.Peer // {}) | to_entries[] | select(.value.Online) | {id: .key, DNSName: .value.DNSName, OS: .value.OS}]
+  }' <<<"$status"
+}
+
 list() {
   local b json=false
   [[ ${1:-} == "--json" ]] && json=true
 
   for b in $(bridges); do
     if $json; then
-      jq -nc --arg tailnet "$(bridge_tailnet "$b")" --arg suffix "$b.local" --arg state "$(bridge_state "$b")" \
-        '{tailnet: $tailnet, suffix: $suffix, state: $state}'
+      bridge_json "$b"
     else
       printf '%s\t*.%s.local\t%s\n' "$(bridge_tailnet "$b")" "$b" "$(bridge_state "$b")"
     fi

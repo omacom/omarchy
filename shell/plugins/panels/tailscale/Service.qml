@@ -39,6 +39,8 @@ Item {
   // Tailnets bridged by omarchy-tailscale-bridge: [{ tailnet, suffix, state }].
   // Read while the panel is open, and pushed by the command when it changes one.
   property var bridges: []
+  // The panel's machine list: this tailnet's machines, then each bridge's.
+  readonly property var machines: bridges.length > 0 ? peers.concat(Model.bridgePeers(bridges)) : peers
   property string bridgePendingTailnet: ""
   property string switchingAccountId: ""
   property string renamingAccountId: ""
