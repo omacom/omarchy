@@ -589,7 +589,7 @@ Item {
     onTriggered: {
       if (!root._loginInProgress || root._loginUrlOpened) return
       if (!root.openAuthUrlFrom(root.authUrl, true)) {
-        root._loginInProgress = false
+        if (!loginProcess.running) root._loginInProgress = false
         root.actionStatus = I18n.t("tailscale.loginLinkUnavailable")
       }
     }

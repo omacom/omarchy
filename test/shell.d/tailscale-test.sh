@@ -368,6 +368,8 @@ assertDeepEqual(goodUserCtx.operatorProcess.command, ['pkexec', 'tailscale', 'se
 // silently, avoids reopening URLs on exit 0, and never falls back to stale URLs.
 const addFn = serviceQml.match(/function addAccount\(\) \{[\s\S]*?\n  \}/)[0]
 const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallback\) \{[\s\S]*?\n  \}/)[0]
+const handleLoginFn = serviceQml.match(/function handleLoginOutput\(data, isError\) \{[\s\S]*?\n  \}/)[0]
+const loginTimeoutBody = serviceQml.match(/id: loginTimeoutTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
 const loginExitedBody = serviceQml.match(/id: loginProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
 function makeLoginCtx(overrides) {
   const openedUrls = []
@@ -403,7 +405,7 @@ function makeLoginCtx(overrides) {
     delayedRefresh: { restart() { ctx.refreshed += 1 } }
   }, overrides)
   ctx.root = ctx
-  vm.runInNewContext(`${addFn}\n${openUrlFn}\nfunction onLoginExited(exitCode) {${loginExitedBody}}`, ctx)
+  vm.runInNewContext(`${addFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}`, ctx)
   return ctx
 }
 
@@ -489,6 +491,21 @@ const reauthTimeoutCtx = makeLoginCtx({
 })
 reauthTimeoutCtx.onLoginExited(1)
 assertEqual(reauthTimeoutCtx.lastError, 'tailscale.loginLinkUnavailable', 're-authenticating without a URL reports login link unavailable')
+
+const lateUrlCtx = makeLoginCtx({
+  _loginInProgress: true,
+  _loginUrlOpened: false,
+  loginProcess: { running: true, command: [] }
+})
+lateUrlCtx.onLoginTimeout()
+assertEqual(lateUrlCtx.actionStatus, 'tailscale.loginLinkUnavailable', 'login timeout reports that the login link is not available yet')
+assert(lateUrlCtx._loginInProgress, 'login timeout keeps accepting a late URL while loginProcess is still running')
+lateUrlCtx.handleLoginOutput('https://login.tailscale.com/a/late-link', false)
+assertDeepEqual(
+  lateUrlCtx.openedUrls,
+  [['omarchy-launch-browser', 'https://login.tailscale.com/a/late-link']],
+  'a login URL arriving after the timeout still opens the browser'
+)
 
 // Run the interactive login LocalAPI script end to end against a mock Unix-socket tailscaled.
 const http = require('http')
