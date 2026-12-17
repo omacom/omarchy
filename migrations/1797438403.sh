@@ -61,10 +61,10 @@ migrate_driver() {
         return 0
       fi
     done
-  elif omarchy-pkg-present "$dkms_pkg"; then
+  elif omarchy-pkg-present "$dkms_pkg" || omarchy-pkg-present "$prebuilt"; then
     # The companion supplies the OpenRazer userspace files and conflicts with DKMS.
     targets+=(openrazer-driver)
-  elif ! omarchy-pkg-present "$prebuilt"; then
+  else
     return 0
   fi
 
@@ -130,6 +130,8 @@ if (( multi_kernel )); then
   migrate_driver v4l2loopback-dkms linux-omarchy-v4l2loopback v4l2loopback v4l2loopback
 fi
 
-# OpenRazer also drives peripherals on machines that are not Razer laptops.
-migrate_driver openrazer-driver-dkms linux-omarchy-openrazer openrazer-driver \
-  razerkbd razermouse razerkraken razeraccessory
+# OpenRazer's signed packages are x86-only and also serve external peripherals.
+if omarchy-hw-x86; then
+  migrate_driver openrazer-driver-dkms linux-omarchy-openrazer openrazer-driver \
+    razerkbd razermouse razerkraken razeraccessory
+fi
