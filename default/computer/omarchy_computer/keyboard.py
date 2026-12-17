@@ -20,6 +20,7 @@ MODIFIERS = {
 
 KEYS = {
   "enter": "Return", "return": "Return",
+  "kp_enter": "KP_Enter", "kp_space": "KP_Space",
   "esc": "Escape", "escape": "Escape",
   "tab": "Tab", "space": "space",
   "backspace": "BackSpace", "delete": "Delete", "del": "Delete", "insert": "Insert",

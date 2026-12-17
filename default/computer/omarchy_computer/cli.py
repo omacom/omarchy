@@ -371,18 +371,22 @@ def _act(verb: str, a, guard=None):
       guard()
     a11y.focus_for_keys(window, typing=bool(text))
 
-  def send(combos, text):
+  def send(combos, text, recheck_approval=None):
     if guard is not None:
       guard()
-    if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
-      return keyboard.send_to(window, combos, text, ready=guard)
 
     def ready():
-      guard()
-      if hypr.active_address() != window["address"]:
-        raise ComputerError("Focus left the sequence window")
+      if recheck_approval is not None:
+        recheck_approval()
+      if guard is not None:
+        guard()
+        if not hidden and hypr.active_address() != window["address"]:
+          raise ComputerError("Focus left the sequence window")
 
-    return keyboard.send(combos, text, None if confirm_keys else window, ready=ready if guard is not None else None,
+    check = ready if guard is not None or recheck_approval is not None else None
+    if window is not None and window["workspace"] == hypr.AGENT_WORKSPACE:
+      return keyboard.send_to(window, combos, text, ready=check)
+    return keyboard.send(combos, text, None if confirm_keys else window, ready=check,
                          recheck=32 if guard is not None else 0)
 
   def no_secret(target=None):
@@ -419,12 +423,13 @@ def _act(verb: str, a, guard=None):
         raise ComputerError("Focus left the sequence window")
       if types:
         no_secret(current() if confirm_keys else None)
+      recheck_approval = None
       if confirm_keys:
         if key in activations:
-          a11y.confirm_activation(current(), key in ("Return", "KP_Enter"), confirmation, current)
+          recheck_approval = a11y.confirm_activation(current(), key in ("Return", "KP_Enter"), confirmation, current)
         elif confirmation.requested:
-          a11y.confirm_activation(current(), False, confirmation, current, shortcut=combo)
-      send([combo], None)
+          recheck_approval = a11y.confirm_activation(current(), False, confirmation, current, shortcut=combo)
+      send([combo], None, recheck_approval)
     return {"keys": combos, "_acted_on": acted_on}
   if not any(typing):
     return {**send(combos, None), "_acted_on": acted_on}
