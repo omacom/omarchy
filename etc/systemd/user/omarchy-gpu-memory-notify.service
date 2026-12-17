@@ -1,0 +1,9 @@
+[Unit]
+Description=Notify when the updated GPU memory cap needs a restart
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/omarchy-notification-gpu-memory --retuned

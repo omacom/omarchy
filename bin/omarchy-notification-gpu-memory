@@ -3,8 +3,23 @@
 # omarchy:summary=Warn when the BIOS reserves a large graphics buffer on an AMD APU
 # omarchy:hidden=true
 
+beelink() {
+  local dmi_path=${OMARCHY_DMI_PATH:-/sys/class/dmi/id}
+  grep -Eiq '^(AZW|Beelink)([[:space:]]|$)|^GTR Pro$' "$dmi_path"/{sys_vendor,board_vendor,product_name} 2>/dev/null
+}
+
+if [[ ${1:-} == "--retuned" ]]; then
+  omarchy-notification-wait 60 || exit 0
+  exec omarchy-notification-send --transient "$(omarchy-i18n gpu.memoryRetunedTitle)" "$(omarchy-i18n gpu.memoryRetunedBody)"
+fi
+
 if [[ ${1:-} == "--confirm" ]]; then
-  prompt=$(omarchy-i18n gpu.memoryConfirm | fold -sw 70)
+  if beelink; then
+    prompt=$(omarchy-i18n gpu.memoryConfirmBeelink)
+  else
+    prompt=$(omarchy-i18n gpu.memoryConfirm)
+  fi
+  prompt=$(fold -sw 70 <<<"$prompt")
   if gum confirm --default=false --affirmative "$(omarchy-i18n gpu.memoryRestart)" --negative "$(omarchy-i18n common.no)" "$prompt"; then
     exec omarchy system bios
   fi
@@ -33,7 +48,11 @@ for vram_file in "$drm_path"/card*/device/mem_info_vram_total; do
   total_gb=$(( (total + gib / 2) / gib ))
   ram_gb=$(( (ram + gib / 2) / gib ))
   title=$(omarchy-i18n gpu.memoryTitle "$vram_gb")
-  body=$(omarchy-i18n gpu.memoryBody "$vram_gb" "$total_gb" "$ram_gb")
+  if beelink; then
+    body=$(omarchy-i18n gpu.memoryBodyBeelink "$vram_gb" "$total_gb" "$ram_gb")
+  else
+    body=$(omarchy-i18n gpu.memoryBody "$vram_gb" "$total_gb" "$ram_gb")
+  fi
 
   actions=()
   if omarchy-system bios --supported; then
