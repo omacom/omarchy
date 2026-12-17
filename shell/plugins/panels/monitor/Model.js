@@ -142,26 +142,21 @@ function refreshOptions(availableModes, width, height, currentRefresh) {
   if (!Array.isArray(availableModes)) return []
 
   var prefix = Number(width) + "x" + Number(height) + "@"
+  var current = Number(currentRefresh)
+  var activeSlowRate = current > 0 && current < REFRESH_MIN ? Math.round(current) : 0
   var rates = {}
-  var subRates = {}
   for (var i = 0; i < availableModes.length; i++) {
     var mode = String(availableModes[i])
     if (mode.indexOf(prefix) !== 0) continue
     var rate = parseFloat(mode.slice(prefix.length))
     if (!isFinite(rate) || !(rate > 0)) continue
     var whole = Math.round(rate)
-    var bucket = rate >= REFRESH_MIN ? rates : subRates
-    if (!bucket[whole] || rate > bucket[whole]) bucket[whole] = rate
-  }
-
-  var current = Number(currentRefresh)
-  var currentWhole = current > 0 && current < REFRESH_MIN ? Math.round(current) : 0
-  if (currentWhole > 0 && subRates[currentWhole] && Object.keys(rates).length > 0) {
-    rates[currentWhole] = subRates[currentWhole]
+    if (rate < REFRESH_MIN && (!activeSlowRate || whole !== activeSlowRate)) continue
+    if (!rates[whole] || rate > rates[whole]) rates[whole] = rate
   }
 
   var wholes = Object.keys(rates).map(Number).sort(function(a, b) { return a - b })
-  if (wholes.length < 2 && !(currentWhole > 0 && wholes.length > 0)) return []
+  if (wholes.length === 1 && (!activeSlowRate || wholes[0] === activeSlowRate)) return []
   return wholes.map(function(whole) {
     return { label: String(whole), rate: String(Number(rates[whole].toFixed(2))) }
   })
