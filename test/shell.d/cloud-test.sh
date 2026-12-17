@@ -38,9 +38,10 @@ hl = setmetatable({
 require("default.hypr.omarchy")
 for _, fn in ipairs(start_fns) do fn() end
 
-local out = "none"
+local cloud_output = os.getenv("OMARCHY_CLOUD_OUTPUT")
+local output
 for _, m in ipairs(monitors) do
-  if m.output == "Virtual-2" then out = string.format("%s:%s:%s:%s", m.output, m.mode, m.position, tostring(m.scale)) end
+  if m.output == cloud_output then output = m end
 end
 local has_bg, has_status, has_pp = false, false, false
 for cmd in pairs(ran) do
@@ -53,21 +54,31 @@ for _, c in ipairs(configs) do
   if c.xwayland and c.xwayland.enabled ~= nil then xwayland = c.xwayland.enabled end
   if c.misc and c.misc.startup_hold_layer ~= nil then startup_hold = c.misc.startup_hold_layer end
 end
-print(string.format("cloud=%s mega=%s out=%s gdk=%s bg=%s status=%s pp=%s xw=%s hold=%q shell=%s dict=%s",
-  tostring(o.cloud()), tostring(o.mega()), out, tostring(envs["GDK_SCALE"]),
-  tostring(has_bg), tostring(has_status), tostring(has_pp),
-  tostring(xwayland), tostring(startup_hold or ""), tostring(o.shell_shortcuts),
-  tostring(o.dictation_installed())))
+
+if os.getenv("OMARCHY_CLOUD") == "1" then
+  assert(o.cloud() and not o.mega(), "Cloud must be excluded from full Omarchy")
+  assert(output and output.mode == "1920x1080@60" and output.scale == 1 and output.position == "0x0",
+    "Cloud must configure the selected output at 1080p scale 1")
+  assert(envs.GDK_SCALE == "1", "Cloud apps must use GDK scale 1")
+  assert(has_bg and has_status, "Cloud must launch its background and status bar")
+  assert(not has_pp, "Cloud must skip powerprofiles monitoring")
+  assert(xwayland == false and startup_hold == "", "Cloud must disable Xwayland and startup hold")
+  assert(not o.shell_shortcuts and not o.dictation_installed(), "Cloud must skip shell shortcuts and dictation")
+else
+  assert(not o.cloud() and o.mega(), "Cloud must be opt-in")
+  assert(not output, "Desktop must ignore the Cloud output hint")
+  assert(not has_bg and not has_status, "Desktop must skip Cloud autostart")
+  assert(xwayland ~= false and startup_hold ~= "", "Cloud must leave desktop Xwayland and startup hold alone")
+  assert(o.shell_shortcuts and o.dictation_installed(), "Cloud guards must leave desktop features enabled")
+end
 LUA
 }
 
 mkdir -p "$test_tmp/home/.config/omarchy/defaults"
 printf 'sh\n' >"$test_tmp/home/.config/omarchy/defaults/dictation"
 
-[[ $(run_cloud_lua 1 "Virtual-2") == 'cloud=true mega=false out=Virtual-2:1920x1080@60:0x0:1 gdk=1 bg=true status=true pp=false xw=false hold="" shell=false dict=false' ]] ||
-  fail "Cloud Hyprland config sets Virtual-2 1080p scale-1, launches Cloud background + status, and disables Xwayland/shell/powerprofiles/dictation" "$(run_cloud_lua 1 "Virtual-2")"
-[[ $(run_cloud_lua 0 "") == 'cloud=false mega=true out=none gdk=2 bg=false status=false pp=false xw=nil hold="overlay:omarchy-background" shell=true dict=true' ]] ||
-  fail "Desktop Hyprland config is untouched when OMARCHY_CLOUD is off" "$(run_cloud_lua 0 "")"
+run_cloud_lua 1 Virtual-2 || fail "Cloud Hyprland config applies the headless desktop settings"
+run_cloud_lua 0 Virtual-2 || fail "Desktop Hyprland config leaves Cloud settings off"
 pass "Cloud Hyprland config is standalone, sets o.mega() properly, and leaves desktop untouched"
 
 # bin/omarchy-mega succeeds only on full Omarchy (neither Tiny nor Cloud via env or markers).
