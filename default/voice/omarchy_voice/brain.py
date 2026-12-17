@@ -2694,6 +2694,8 @@ class RoutedVoiceBrain:
             "Let me take a look.",
             lambda cancel_check: target_brain.stream_reply(question, history, cancel_check=cancel_check, image_jpeg=jpg),
           )
+        if jpg:
+          self.private_history = True
         return (
           "background",
           "Let me take a look.",

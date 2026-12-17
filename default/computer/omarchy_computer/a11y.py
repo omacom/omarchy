@@ -489,7 +489,8 @@ def _saved(target_or_address) -> dict:
     return {}
   if not isinstance(target_or_address, str):
     target = target_or_address
-    if (saved.get("pid"), saved.get("frame")) != (target.window["pid"], target.frame_index):
+    if ((saved.get("pid"), saved.get("frame"), saved.get("stable_id"))
+        != (target.window["pid"], target.frame_index, target.window.get("stable_id"))):
       # Its controls may not be the same any more, but numbers it handed out stay retired.
       return {"top": max([saved.get("top", 0)] + [e["n"] for e in saved.get("elements") or []])}
   return saved
@@ -566,6 +567,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     entries += [e for e in saved.get("elements") or [] if e["n"] not in shown and tuple(e["path"]) not in places]
   data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
+    "stable_id": target.window.get("stable_id"),
     "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
   })
   for refs in (capture.controls_file(target.window["address"]), capture.controls_file()):
@@ -863,6 +865,8 @@ def _from_ref(n: int, only: str | None = None):
   window = next((w for w in wins if w["address"] == address), None)
   if window is None:
     raise NotFound("The window those controls belonged to has closed")
+  if saved.get("stable_id") is not None and window.get("stable_id") != saved["stable_id"]:
+    raise NotFound(f"The window those controls belonged to was replaced. Run `{_controls_command(address)}` again.")
   target = Target(window)
   node, trail = target.resolve(entry["path"]) if target.frame_index == saved.get("frame") else (None, None)
   states = _safe(node.get_state_set) if node is not None else None
@@ -952,6 +956,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     current, fresh, fresh_role = _press_target(control, window, role, listed)
     hypr.may_act(current.window)
     if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
+        or current.window.get("stable_id") != target.window.get("stable_id")
         or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields):
       raise ComputerError("The target changed during confirmation. List the controls again")
     target, node = current, _fresh(fresh)

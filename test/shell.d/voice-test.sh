@@ -542,7 +542,7 @@ try:
 
   class FakeAgentBrain:
     name = "agent:codex"
-    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None):
+    def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, image_jpeg=None, **kwargs):
       agent_calls.append((user_text, history, image_jpeg is not None))
       yield "Found two race conditions in auth."
 
@@ -607,6 +607,15 @@ try:
   assert answer == "The fixture shows an error."
   list(routed.stream_reply("Ask my agent.", [{"role": "assistant", "content": answer}]))
   assert agent_calls[-1] == ("Ask my agent.", [], False)
+
+  agent_only = RoutedVoiceBrain(rb.router_url, rb.router_model, "", agent_brain=FakeAgentBrain(),
+                               screen_capturer=lambda: b"fixture JPEG")
+  answer = "".join(agent_only.stream_reply("What is on my screen?", []))
+  assert agent_calls[-1] == ("What is on screen?", [], True)
+  screen_history = [{"role": "assistant", "content": answer}]
+  for options in ({}, {"text_reply": True}):
+    list(agent_only.stream_reply("Ask my agent.", screen_history, **options))
+    assert agent_calls[-1] == ("Ask my agent.", [], False)
 finally:
   rsrv.shutdown()
   rsrv.server_close()

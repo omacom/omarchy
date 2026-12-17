@@ -436,11 +436,18 @@ assert text.changes(closed) == ['app "T" closed']
 hypr.windows = real_windows_
 # A partial listing that gives a control at an old number's place a new number retires the old one there.
 twin_target = fake_target(Tree("frame", "Fake", Tree("entry", "Note", text="beta")))
+twin_target.window["stable_id"] = 12
 a11y._save(twin_target, [((3,), [], {"n": 6, "role": "entry", "name": "Note", "value": "beta"})], False,
            {"top": 5, "elements": [{"n": 4, "path": [3], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
                                    {"n": 5, "path": [6], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]})
 kept = _json.loads(capture.controls_file("0xf").read_text())
 assert [e["n"] for e in kept["elements"]] == [6, 5] and kept["top"] == 6, kept
+with patch.object(hypr, "windows", return_value=[{**twin_target.window, "stable_id": 13}]):
+  try:
+    a11y._from_ref(6, only="0xf")
+    raise AssertionError("a listed number must not survive replacement of its window")
+  except NotFound as error:
+    assert "was replaced" in str(error), error
 capture.controls_file("0xf").unlink()
 capture.controls_file().unlink()
 # A dialog listed whole after an action still says when its walk stopped short.
