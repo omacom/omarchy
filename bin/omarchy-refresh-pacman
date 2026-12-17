@@ -3,7 +3,7 @@
 # omarchy:summary=Overwrite the package configuration for /etc/pacman with the Omarchy default of using its dedicated mirrors and repositories, then update all packages.
 # omarchy:requires-sudo=true
 
-set -eo pipefail
+set -e
 
 channel="${1:-}"
 if [[ -n $channel && $channel != "stable" && $channel != "rc" && $channel != "edge" ]]; then
@@ -47,6 +47,7 @@ sudo cp -f /etc/pacman.conf /etc/pacman.conf.bak
 sudo cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 sudo cp -f "$rendered/pacman.conf" /etc/pacman.conf
 sudo cp -f "$rendered/mirrorlist" /etc/pacman.d/mirrorlist
+rm -rf "$rendered"
 
 # Allow user customization of /etc/pacman.conf before the upgrade runs, so
 # custom repositories and IgnorePkg entries shape the downgrade-capable
@@ -63,19 +64,22 @@ if [[ $channel == "stable" || $channel == "rc" ]]; then
   ignore=(--ignore omarchy-dev,omarchy-settings-dev)
 fi
 
-# Older channels ship both .NET 10 package names, which conflict. Retry only
-# when the new runtime would leave Pinta without .NET 10.
-if ! pacman -Q pinta &>/dev/null; then
-  omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}"
-  exit 0
-fi
+if pacman -Q pinta &>/dev/null; then
+  # Preview after syncing the mirror. Only capture output from the preview so
+  # the real transaction cannot lose its output pipe during a session restart.
+  also=()
+  status=0
+  preview=$(LC_ALL=C omarchy-update-pacman -Syyuup --noconfirm "${ignore[@]}" 2>&1) || status=$?
+  if (( status != 0 )); then
+    if grep -Eq "^:: installing dotnet-runtime \([^)]*\) breaks dependency 'dotnet-runtime-10[.]0' required by pinta$" <<<"$preview"; then
+      also=(--needed dotnet-runtime-10.0)
+    else
+      printf '%s\n' "$preview" >&2
+      exit "$status"
+    fi
+  fi
 
-output="$rendered/pacman-output"
-status=0
-LC_ALL=C omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" | tee "$output" || status=${PIPESTATUS[0]}
-
-if (( status != 0 )) && grep -Eq "^:: installing dotnet-runtime \([^)]*\) breaks dependency 'dotnet-runtime-10[.]0' required by pinta$" "$output"; then
-  omarchy-update-pacman -Suu --noconfirm "${ignore[@]}" --needed dotnet-runtime-10.0
+  omarchy-update-pacman -Suu --noconfirm "${ignore[@]}" "${also[@]}"
 else
-  exit "$status"
+  omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}"
 fi
