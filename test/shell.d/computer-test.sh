@@ -1251,6 +1251,13 @@ def cursor_at_last_move():
   _, x, y = next(event for event in reversed(fake.sent) if event[0] == "move")
   return {"x": x, "y": y}
 hypr.cursor = cursor_at_last_move
+with patch.object(hypr, "cursor", return_value={"x": 145, "y": 150}):
+  try:
+    pointer.move(150, 150)
+    raise AssertionError("a move must report when the pointer did not reach the target")
+  except ComputerError as error:
+    assert "left the target" in str(error), error
+fake.sent.clear()
 answers = iter([True, True, True, False])
 try:
   pointer.scroll(5, 150, 150, allowed=lambda: next(answers))

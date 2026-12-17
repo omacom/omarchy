@@ -327,8 +327,6 @@ def _act(verb: str, a, guard=None):
     if verb == "click-at":
       def guard_point():
         capture.guard_screenshot_point(photographed, a.x, a.y)
-
-      guard_point()
     if verb in ("click", "click-at"):
       return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard_point, allowed)
     if verb == "move":

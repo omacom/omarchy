@@ -80,6 +80,7 @@ def move(x: float, y: float, allowed=None) -> dict:
     _mark("Moving pointer", x, y)
     _still(allowed)
     pointer.move_to(x, y, layout)
+    _position(x, y)
   finally:
     pointer.close()
   return {"moved": {"x": x, "y": y}}
@@ -125,6 +126,8 @@ def click(x: float, y: float, button: str = "left", count: int = 1, guard=None, 
   pointer, layout = _session()
   try:
     _mark("Clicking", x, y)
+    if guard is not None:
+      guard()
     _still(allowed)
     pointer.move_to(x, y, layout)
     position = _position(x, y)
