@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Forget an agent sign-in, handing a Claude, Codex, or Grok account's sessions to another
-# omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
+# omarchy:args=[--yes] [--agent] [agy|claude|codex|copilot|cursor|deepseek|elevenlabs|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]
 # omarchy:examples=omarchy agent account remove work | omarchy agent account remove codex side | omarchy agent account remove openrouter
 
 set -uo pipefail
@@ -30,7 +30,7 @@ has_account() {
 # like another agent (`cursor`) is still that account.
 default=$(omarchy-default-agent)
 if [[ $explicit == "false" ]] && {
-  [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
+  [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|elevenlabs|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
     { (( $# == 1 )) && ! accounts_provider "$1" && accounts_provider "$default" && has_account "$default" "$1"; }
 }; then
   accounts_provider "$default" && set -- "$default" "$@"
@@ -42,9 +42,9 @@ gemini) provider="agy" ;;
 cursor-agent) provider="cursor" ;;
 esac
 
-if [[ ! $provider =~ ^(agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
+if [[ ! $provider =~ ^(agy|claude|codex|copilot|cursor|deepseek|elevenlabs|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
   { accounts_provider "$provider" && [[ -z ${2:-} ]]; }; then
-  echo "Usage: omarchy-agent-account-remove [agy|claude|codex|copilot|cursor|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]" >&2
+  echo "Usage: omarchy-agent-account-remove [agy|claude|codex|copilot|cursor|deepseek|elevenlabs|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai] [account]" >&2
   exit 1
 fi
 
@@ -64,6 +64,7 @@ case $provider in
 claude | codex | grok) name=$2 ;;
 agy) name="Gemini" ;;
 deepseek) name="DeepSeek" ;;
+elevenlabs) name="ElevenLabs" ;;
 minimax) name="MiniMax" ;;
 opencode) name="OpenCode" ;;
 openrouter) name="OpenRouter" ;;
@@ -77,17 +78,36 @@ if [[ $confirm == "true" && -t 0 ]] && ! gum confirm "Forget $name? You'd have t
   exit 130
 fi
 
-# 0 when the keyring holds Gemini's sign-in, 1 when it doesn't (a quiet
-# miss), 2 when the keyring couldn't be asked (it says why on stderr).
-gemini_in_keyring() {
+# 0 when the keyring holds the entry, 1 when it doesn't (a quiet miss),
+# 2 when the keyring couldn't be asked (it says why on stderr).
+in_keyring() {
   local error
-  if error=$(secret-tool lookup service gemini username antigravity 2>&1 >/dev/null); then
+  if error=$(secret-tool lookup "$@" 2>&1 >/dev/null); then
     return 0
   elif [[ -z $error ]]; then
     return 1
   else
     return 2
   fi
+}
+
+clear_keyring_entry() {
+  local label=$1
+  shift
+  in_keyring "$@"
+  local keyring=$?
+  if (( keyring == 2 )); then
+    echo "Couldn't check the keyring for $label." >&2
+    return 1
+  elif (( keyring == 0 )); then
+    secret-tool clear "$@" 2>/dev/null
+    in_keyring "$@"
+    if (( $? != 1 )); then
+      echo "Couldn't clear $label from the keyring." >&2
+      return 1
+    fi
+  fi
+  return 0
 }
 
 hides=true
@@ -101,20 +121,12 @@ claude | codex | grok)
 agy)
   # agy keeps its sign-in in the keyring, or in a file where there's none,
   # and has no logout of its own.
-  gemini_in_keyring
-  keyring=$?
-  if (( keyring == 2 )); then
-    echo "Couldn't check the keyring for Gemini's sign-in." >&2
-    exit 1
-  elif (( keyring == 0 )); then
-    secret-tool clear service gemini username antigravity 2>/dev/null
-    gemini_in_keyring
-    if (( $? != 1 )); then
-      echo "Couldn't clear Gemini's sign-in from the keyring." >&2
-      exit 1
-    fi
-  fi
+  clear_keyring_entry "Gemini's sign-in" service gemini username antigravity || exit 1
   rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
+  ;;
+elevenlabs)
+  clear_keyring_entry "ElevenLabs' API key" service elevenlabs account api-key || exit 1
+  clear_keyring_entry "ElevenLabs' API key" service elevenlabs account api || exit 1
   ;;
 muse) muse logout >/dev/null || exit 1 ;;
 cursor) cursor-agent logout >/dev/null || exit 1 ;;

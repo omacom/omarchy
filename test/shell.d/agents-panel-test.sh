@@ -8,12 +8,24 @@ run_node_test <<'JS'
 const fs = require('fs')
 const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 
-const signInFunctions = ['supportsSignIn', 'signedOut', 'needsSignIn', 'usageNote'].map(name => {
+const signInFunctions = ['supportsSignIn', 'signedOut', 'needsSignIn', 'usageNote', 'signInTooltip'].map(name => {
   const match = panelSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))
   return match ? match[0] : ''
 }).join('\n')
-const signIn = new Function('signInProviders', 'helpDisplayText', 'statusDisplayText', signInFunctions + '\nreturn {needsSignIn, signedOut, usageNote}')(
-  [{providerId: 'claude'}, {providerId: 'codex'}, {providerId: 'grok'}], text => text, status => status
+const qtText = s => ({ toString: () => s, arg: v => s.replace('%1', v) })
+const signIn = new Function('signInProviders', 'helpDisplayText', 'statusDisplayText', 'Commons', signInFunctions + '\nreturn {needsSignIn, signedOut, usageNote, signInTooltip}')(
+  [{providerId: 'claude'}, {providerId: 'codex'}, {providerId: 'grok'}], text => text, status => status,
+  { I18n: { t: key => key === 'agents.signInAgainProvider' ? qtText('Sign in to %1 again') : 'Sign in again' } }
+)
+assertEqual(
+  signIn.signInTooltip({ providerName: 'ElevenLabs', authHelpText: 'Needs user_read.' }, null),
+  'Needs user_read.\nSign in to ElevenLabs again',
+  'sign-in link tooltip preserves collector authHelpText alongside the sign-in prompt'
+)
+assertEqual(
+  signIn.signInTooltip({ providerName: 'ElevenLabs', authHelpText: '' }, null),
+  'Sign in to ElevenLabs again',
+  'sign-in link tooltip falls back to the generic prompt without authHelpText'
 )
 for (const id of ['claude', 'codex', 'grok']) {
   assert(signIn.needsSignIn({providerId: id, usageStatusText: 'Sign-in expired'}), id + ' keeps its sign-in link')
@@ -36,11 +48,21 @@ assertEqual(signIn.usageNote({usageStatusText: '', stale: true, authHelpText: 'E
 // Local history alone feeds the summary; a section needs a subscription to show.
 const mainSource = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
 const subscribed = new Function(mainSource.match(/function providerHasSubscription\([^]*?\n  \}/)[0] + '\nreturn providerHasSubscription')()
+const hasData = new Function('numberValue', mainSource.match(/function providerHasData\([^]*?\n  \}/)[0] + '\nreturn providerHasData')(v => {
+  const n = Number(v)
+  return isFinite(n) && n > 0 ? n : 0
+})
 const historyOnly = { limits: [], accounts: [], balance: null, tierLabel: '', totalPrompts: 1 }
 assertEqual(subscribed(historyOnly), false, 'an agent with only local history gets no section')
+assertEqual(subscribed({ ...historyOnly, ready: true, usageStatusText: 'Waiting for auth' }), false, 'a history-only agent waiting for auth still gets no section')
 assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a plan earns a section before its limits arrive')
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
+const quotaError = { ready: true, limits: [], accounts: [], balance: null, spend: null, tierLabel: '', usageStatusText: 'Sign-in expired' }
+assertEqual(hasData(quotaError), true, 'a signed-in provider with an uncached auth error still appears in the panel')
+assertEqual(subscribed(quotaError), true, 'a signed-in provider with an uncached auth error earns a section')
+assertEqual(subscribed({ ...quotaError, usageStatusText: 'ElevenLabs limits unavailable' }), true, 'a signed-in provider whose first probe failed earns a section')
+assertEqual(hasData({ ...quotaError, ready: false }), false, 'an unready provider error stays hidden')
 
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
@@ -87,6 +109,11 @@ assertEqual(limitWindows(measured)[0].percent, 0.78, 'usage remains until the re
 panelRoot.nowMs += 1000
 assertDeepEqual(limitWindows(measured), [{ title: 'Session', percent: 0, resetAt: '' }], 'usage resets at the deadline while the panel stays open')
 assertEqual(measured.limits[0].percent, 0.78, 'display reset leaves the measured record intact')
+
+const credited = { limits: [{ label: 'Monthly', title: 'Monthly', percent: 0.1386, resetsAt: new Date(panelRoot.nowMs + 1000).toISOString(), used: 15243, limit: 110000 }] }
+assertDeepEqual(limitWindows(credited)[0], { title: 'Monthly', percent: 0.1386, resetAt: credited.limits[0].resetsAt, used: 15243, limit: 110000 }, 'credit counts travel on limit windows')
+panelRoot.nowMs += 1000
+assertDeepEqual(limitWindows(credited)[0], { title: 'Monthly', percent: 0, resetAt: '', used: 0, limit: 110000 }, 'an expired credit window zeroes used credits alongside percent')
 
 // A model's weekly allowance rides under the Weekly row; one whose window has
 // no row of its own keeps a row.
