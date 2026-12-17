@@ -304,6 +304,11 @@
   "ownerSetup.tip.workspaces": "Super + 1 到 0 切换工作区，加 Shift 则带上窗口",
   "ownerSetup.tipLine": "提示：%1",
   "perplexity.deleteData": "是否同时删除您的 Perplexity 数据（%1：登录信息、设置、机密保管库和设备标识）？",
+  "phone.allowDebugging": "在手机上允许 USB 调试",
+  "phone.allowDebuggingBody": "解锁手机，接受提示，然后重新打开手机。",
+  "phone.noApp": "你的手机没有 %1",
+  "phone.noAppBody": "检查软件包名称，或从手机应用中选择应用。",
+  "phone.openFailed": "无法打开手机",
   "plugin.barSection": "将 %1 放在栏的哪个区域？",
   "plugin.cloneTitle": "克隆插件",
   "plugin.confirmAdd": "克隆并添加此插件？",
@@ -461,6 +466,7 @@
   "tailscale.fileCount": {
     "other": "%1 个文件"
   },
+  "tailscale.notInstalled": "Tailscale CLI 未安装或不在 PATH 中。",
   "tailscale.received": "已接收 %1",
   "tailscale.savedTo": "已保存到 %1",
   "tailscale.sendFailed": "无法发送到 %1",

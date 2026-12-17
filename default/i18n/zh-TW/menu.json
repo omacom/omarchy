@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM 調校",
     "description": "依已安裝的 RAM 重新調校 zram、記憶體回收與 GPU 記憶體"
+  },
+  "install.phone": {
+    "label": "手機"
+  },
+  "remove.phone": {
+    "label": "手機"
   }
 }
