@@ -9,13 +9,8 @@
 #     and touch transforms (the DRM panel-orientation
 #     property is ignored by Hyprland, so there is no double rotation)
 if omarchy-hw-gpd-pocket-4; then
-  sudo mkdir -p /etc/limine-entry-tool.d
-  sudo tee /etc/limine-entry-tool.d/gpd-pocket4-orientation.conf >/dev/null <<'EOF'
-# GPD Pocket 4: portrait panel mounted landscape. fbcon=rotate:1 (90 degrees
-# clockwise) fixes the text console and LUKS prompt; panel_orientation covers
-# DRM-based renderers.
-KERNEL_CMDLINE[default]+=" fbcon=rotate:1 video=eDP-1:panel_orientation=right_side_up"
-EOF
+  sudo omarchy-boot-cmdline set gpd-pocket4-orientation \
+    fbcon=rotate:1 video=eDP-1:panel_orientation=right_side_up
 
   # Limine's graphical menu is rotated with a global option that
   # limine-entry-tool does not manage; it preserves unmanaged options across

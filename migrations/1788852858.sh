@@ -5,6 +5,6 @@ if omarchy-hw-gpd-pocket-4; then
 
   # Boot entries must contain the new orientation before requesting reboot.
   # Fixed session orientation is supplied by the Hyprland defaults.
-  sudo limine-mkinitcpio
+  sudo omarchy-boot-rebuild
   omarchy-state set reboot-required
 fi

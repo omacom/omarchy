@@ -75,7 +75,7 @@ sudo() {
       command "$command" "${args[@]}"
       ;;
     tee) cat >/dev/null ;;
-    mkdir|udevadm) return 0 ;;
+    mkdir|omarchy-boot-cmdline|udevadm) return 0 ;;
     *) fail "unexpected privileged command: $command" ;;
   esac
 }
