@@ -243,7 +243,7 @@ def grok_identity(home: Path) -> dict[str, str]:
 def agy_identity(home: Path) -> dict[str, str]:
   try:
     data = json.loads(agy_read(home) or "{}")
-  except ValueError:
+  except (ValueError, AccountError):
     data = {}
   claims = jwt_claims(str(data.get("id_token") or "")) if isinstance(data, dict) else {}
   tier = str(data.get("user_tier") or "") if isinstance(data, dict) else ""
@@ -707,15 +707,20 @@ def oauth(home: Path) -> dict[str, Any]:
 
 # agy's sign-in, as the text it wrote. The primary home's is in the keyring
 # when there is one, else in its file; any other home's is only ever a file.
+#
+# A keyring that can't be asked is no answer that it's empty, and two entries
+# holding different sign-ins leave no telling which agy uses: either stops a
+# move, so no sign-in is overwritten before it's been kept.
 def agy_read(home: Path) -> str:
   if home == primary_home("agy"):
+    found = {}
     for username in AGY_KEYRING_USERS:
-      try:
-        found = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False)
-      except (OSError, subprocess.SubprocessError):
-        break
-      if found.returncode == 0 and found.stdout.strip():
-        return found.stdout.strip()
+      if agy_keyring_has(username):
+        found[username] = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False).stdout.strip()
+    if len(set(found.values())) > 1:
+      raise AccountError("The keyring holds two different Gemini sign-ins. Run `agy login` to sign in once, then try again.")
+    if found:
+      return next(iter(found.values()))
   try:
     return (home / AGY_TOKEN).read_text(encoding="utf-8").strip()
   except OSError:
@@ -1012,7 +1017,7 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       home = login_home(provider, registry, account)
       if home != primary_home(provider):
         prepare_store(provider, account)
-      if home == primary_home(provider) and seat_blockers(provider, home):
+      if provider == "agy" and home == primary_home(provider) and seat_blockers(provider, home):
         raise AccountError(f"A running {PROVIDERS[provider]['name']} session uses {label_of(account)}. Quit it first, then sign in again.")
       with seat_locks(provider, [home]):
         put_seated(provider, home, take_login(provider, pending))

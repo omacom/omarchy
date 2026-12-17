@@ -31,7 +31,7 @@ has_account() {
 default=$(omarchy-default-agent)
 if [[ $explicit == "false" ]] && {
   [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]] ||
-    { (( $# == 1 )) && ! accounts_provider "$1" && accounts_provider "$default" && has_account "$default" "$1"; }
+    { (( $# == 1 )) && [[ $1 != "$default" ]] && { ! accounts_provider "$1" || [[ $1 == "agy" ]]; } && accounts_provider "$default" && has_account "$default" "$1"; }
 }; then
   accounts_provider "$default" && set -- "$default" "$@"
 fi

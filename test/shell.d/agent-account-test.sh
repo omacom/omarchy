@@ -136,6 +136,15 @@ while (( $# > 1 )); do
   shift
 done
 slot="$OMARCHY_TEST_KEYRING.${user:-default}"
+# A count in .flaky fails that many more lookups, then the keyring recovers.
+if [[ $cmd == "lookup" && -s $OMARCHY_TEST_KEYRING.flaky ]]; then
+  left=$(<"$OMARCHY_TEST_KEYRING.flaky")
+  if (( left > 0 )); then
+    echo $((left - 1)) >"$OMARCHY_TEST_KEYRING.flaky"
+    echo "secret-tool: Timeout was reached" >&2
+    exit 1
+  fi
+fi
 case $cmd in
 lookup) [[ -e $slot ]] && cat "$slot" ;;
 store) cat >"$slot" ;;
@@ -1213,6 +1222,35 @@ pass "any account can be removed, the primary handing its role on"
   omarchy-agent-account-use agy work >/dev/null
   grep -q at-g-work "$keyring" || fail "switching back seats Work"
   pass "switching Gemini accounts moves sign-ins in and out of agy's one place"
+
+  # A keyring that can't be asked, or that holds two different sign-ins, says
+  # nothing sure about the seated one, so no switch overwrites it.
+  # With no file beside it, a keyring that times out and then recovers must
+  # not read as no sign-in.
+  mv "$live_file" "$test_tmp/agy-live-file"
+  echo 1 >"$OMARCHY_TEST_KEYRING.flaky"
+  if omarchy-agent-account-use agy main >/dev/null 2>&1; then
+    fail "a keyring that can't be asked stops a Gemini switch"
+  fi
+  rm -f "$OMARCHY_TEST_KEYRING.flaky"
+  mv "$test_tmp/agy-live-file" "$live_file"
+  echo '{"token":{"refresh_token":"rt-other"}}' >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  if omarchy-agent-account-use agy main >/dev/null 2>&1; then
+    fail "two different Gemini sign-ins in the keyring stop a switch"
+  fi
+  rm "$OMARCHY_TEST_KEYRING.antigravity-unified"
+  grep -q at-g-work "$keyring" && grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" ||
+    fail "a stopped Gemini switch keeps both sign-ins"
+  pass "a keyring that can't be read surely stops a Gemini switch, losing nothing"
+
+  # A Claude account named agy before Gemini had accounts is still the one
+  # `remove agy` means while Claude is the default.
+  mkdir -p "$accounts/claude/agy"
+  jq -n --arg home "$accounts/claude/agy" '{active: "main", accounts: [{id: "main", label: "Main", home: "", primary: true}, {id: "agy", label: "Agy", home: $home, primary: false}]}' >"$accounts/claude.json"
+  OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-remove agy </dev/null >/dev/null
+  [[ ! -e $accounts/claude/agy ]] && [[ $(omarchy-agent-account-state registry agy | jq '.accounts | length') == 2 ]] ||
+    fail "remove agy forgets the default agent's account of that name, not Gemini's"
+  pass "an account named agy is still removed by its name"
 
   # Removing the seated account seats the other first.
   omarchy-agent-account-remove agy work </dev/null >/dev/null
