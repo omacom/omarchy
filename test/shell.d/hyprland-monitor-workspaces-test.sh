@@ -683,3 +683,56 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+# The bar widget's own block logic: a monitor the state file puts in block 3
+# shows tags 31-35, unless the widget's global setting holds it to block 0,
+# where a workspace visiting this monitor past tag 10 still lists after the
+# shared tags.
+run_node_test <<'JS'
+const source = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/Workspaces.qml'), 'utf8')
+
+function body(pattern) {
+  const match = source.match(pattern)
+  if (!match) fail('Workspaces.qml block logic can be extracted', String(pattern))
+  return match[1]
+}
+const args = ['root', 'Hyprland', 'id']
+const fn = name => new Function(...args, body(new RegExp(`\\n  function ${name}\\([^)]*\\) \\{([\\s\\S]*?)\\n  \\}`)))
+const blockFn = new Function('root', 'Hyprland', body(/readonly property int block: \{([\s\S]*?)\n  \}/))
+
+const hyprland = {
+  workspaces: {
+    values: [
+      { id: 1, monitor: { name: 'DP-1' } },
+      { id: 3, monitor: { name: 'eDP-1' } },
+      { id: 11, monitor: { name: 'DP-1' } },
+    ],
+  },
+}
+
+function makeWidget(globalWorkspaces) {
+  const widget = {
+    slots: 10,
+    blocks: { 'DP-1': 3 },
+    monitorName: 'DP-1',
+    globalWorkspaces,
+    monitor: { activeWorkspace: { id: 1 } },
+  }
+  for (const name of ['blockOf', 'slotOf', 'activeWorkspaceId', 'workspaceIds']) {
+    const call = fn(name)
+    widget[name] = id => call(widget, hyprland, id)
+  }
+  widget.block = blockFn(widget, hyprland)
+  return widget
+}
+
+const perMonitor = makeWidget(false)
+assertEqual(perMonitor.block, 3, 'per-monitor mode keeps the block from the state file')
+assertDeepEqual(perMonitor.workspaceIds(), [31, 32, 33, 34, 35, 1, 11], 'per-monitor mode lists its block, then visiting workspaces')
+
+const global = makeWidget(true)
+assertEqual(global.block, 0, 'global mode ignores the per-monitor blocks')
+assertDeepEqual(global.workspaceIds(), [1, 2, 3, 4, 5, 11], 'global mode lists the shared tags on every monitor')
+
+pass('the workspaces widget follows the global setting over the per-monitor blocks')
+JS
