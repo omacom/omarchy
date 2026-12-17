@@ -94,8 +94,8 @@ migrate_driver() {
     status=$(dkms status -m "$dkms_module" -k "$release")
     while IFS= read -r version; do
       omarchy-state set reboot-required
-      sudo dkms uninstall "$version" -k "$release"
-    done < <(awk -F, '/: installed/ { print $1 }' <<<"$status")
+      sudo dkms unbuild "$version" -k "$release"
+    done < <(awk -F, '/: (built|installed)/ { print $1 }' <<<"$status")
   fi
 
   # Remove only orphaned copies in updates/dkms that could shadow the prebuilt files.
@@ -120,6 +120,9 @@ migrate_driver() {
       exit 1
     fi
   done
+
+  # Pacman's boot image hook can run before the old DKMS modules are removed.
+  sudo omarchy-boot-rebuild linux-omarchy
 }
 
 # The original v4l2loopback migration already covers single-kernel installs.
