@@ -278,6 +278,8 @@ def _act(verb: str, a, guard=None):
       current = next((c for c in hypr.clients() if c["address"] == address), None)
       if current is None or current.get("pid") != window["pid"] or current.get("stableId") != stable:
         raise ComputerError("The sequence window was replaced")
+      if not hypr.FOREGROUND and (current.get("workspace") or {}).get("name") != hypr.AGENT_WORKSPACE:
+        raise ComputerError("The sequence window left the agent's workspace")
       attempted_action = True
 
     actions = []
@@ -321,16 +323,16 @@ def _act(verb: str, a, guard=None):
       # Every point a drag passes, since what it carries is offered to each window under it.
       _lent([(a.x1, a.y1), *pointer.path(a.x1, a.y1, a.x2, a.y2, a.steps)] if verb == "drag" else [(a.x, a.y)])
       allowed = lambda: workspace.shown_on() is not None
+    guard_point = None
     if verb == "click-at":
-      def ready():
+      def guard_point():
         if allowed is not None and not allowed():
           raise ComputerError("The screen is no longer lent")
         capture.guard_screenshot_point(photographed, a.x, a.y)
 
-      ready()
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, ready, allowed)
-    if verb == "click":
-      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, None, allowed)
+      guard_point()
+    if verb in ("click", "click-at"):
+      return pointer.click(a.x, a.y, a.button, 2 if a.double else 1, guard_point, allowed)
     if verb == "move":
       return pointer.move(a.x, a.y, allowed)
     if verb == "scroll":
@@ -380,7 +382,8 @@ def _act(verb: str, a, guard=None):
       if hypr.active_address() != window["address"]:
         raise ComputerError("Focus left the sequence window")
 
-    return keyboard.send(combos, text, None if confirm_keys else window, ready=ready if guard is not None else None)
+    return keyboard.send(combos, text, None if confirm_keys else window, ready=ready if guard is not None else None,
+                         recheck=32 if guard is not None else 0)
 
   def no_secret(target=None):
     target = target or acted_on
