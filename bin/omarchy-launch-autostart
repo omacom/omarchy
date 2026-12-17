@@ -77,4 +77,4 @@ if ! jq -e '.bar.layout | objects | [.. | strings] | any(endswith(".tray")) | no
   fi
 fi
 
-exec uwsm-app -- "$@"
+exec omarchy-launch-app -- "$@"

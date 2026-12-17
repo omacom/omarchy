@@ -8,14 +8,14 @@ require_command lua
 
 command_path="$ROOT/bin/omarchy-launch-autostart"
 
-# Everything below runs headless: fakes on PATH stand in for gdbus, uwsm-app and
+# Everything below runs headless: fakes on PATH stand in for gdbus, omarchy-launch-app and
 # logger, and record what they were called with.
 fakes=$(mktemp -d)
 trap 'rm -rf "$fakes"' EXIT
 
-cat >"$fakes/uwsm-app" <<'EOF'
+cat >"$fakes/omarchy-launch-app" <<'EOF'
 #!/bin/bash
-printf '%s\n' "$@" >"$FAKE_LOG_DIR/uwsm-app"
+printf '%s\n' "$@" >"$FAKE_LOG_DIR/omarchy-launch-app"
 EOF
 
 cat >"$fakes/logger" <<'EOF'
@@ -32,7 +32,7 @@ EOF
 cat >"$fakes/gdbus" <<'EOF'
 #!/bin/bash
 { printf '%s\n' "$@"; echo; } >>"$FAKE_LOG_DIR/gdbus"
-[[ -e "$FAKE_LOG_DIR/uwsm-app" ]] && echo launched-before-wait >>"$FAKE_LOG_DIR/gdbus"
+[[ -e "$FAKE_LOG_DIR/omarchy-launch-app" ]] && echo launched-before-wait >>"$FAKE_LOG_DIR/gdbus"
 name="${@: -1}"
 if [[ $1 == "call" ]]; then
   if [[ " ${FAKE_GDBUS_FAIL:-} " == *" $name "* ]]; then echo "(false,)"; else echo "(true,)"; fi
@@ -42,7 +42,7 @@ fi
 [[ " ${FAKE_GDBUS_FAIL:-} " == *" $name "* ]] && exit 1
 exit 0
 EOF
-chmod +x "$fakes/uwsm-app" "$fakes/logger" "$fakes/gdbus"
+chmod +x "$fakes/omarchy-launch-app" "$fakes/logger" "$fakes/gdbus"
 
 # Each run gets its own HOME, so the shell.json under test is the only one.
 run_command() {
@@ -85,9 +85,9 @@ calls_are "$notifications_wait$tray_wait" ||
 pass "autostart waits for the notification service and the tray watcher before launching"
 
 expected=$'--\nchromium\n--new-window\n--app=https://example.com/\ntwo words'
-[[ $(cat "$FAKE_LOG_DIR/uwsm-app") == "$expected" ]] ||
-  fail "autostart passes the command to uwsm-app unchanged" "$(cat "$FAKE_LOG_DIR/uwsm-app")"
-pass "autostart passes the command to uwsm-app unchanged"
+[[ $(cat "$FAKE_LOG_DIR/omarchy-launch-app") == "$expected" ]] ||
+  fail "autostart passes the command to omarchy-launch-app unchanged" "$(cat "$FAKE_LOG_DIR/omarchy-launch-app")"
+pass "autostart passes the command to omarchy-launch-app unchanged"
 
 [[ ! -e $FAKE_LOG_DIR/logger ]] || fail "autostart logs nothing when the services are up" "$(cat "$FAKE_LOG_DIR/logger")"
 pass "autostart logs nothing when the services are up"
@@ -151,9 +151,9 @@ FAKE_HOME=$(mktemp -d -p "$fakes")
 FAKE_GDBUS_FAIL="org.kde.StatusNotifierWatcher"
 run_command my-service --flag
 
-[[ -e $FAKE_LOG_DIR/uwsm-app ]] || fail "autostart still launches the app after a wait times out"
-[[ $(cat "$FAKE_LOG_DIR/uwsm-app") == $'--\nmy-service\n--flag' ]] ||
-  fail "autostart launches the app after a timeout with arguments intact" "$(cat "$FAKE_LOG_DIR/uwsm-app")"
+[[ -e $FAKE_LOG_DIR/omarchy-launch-app ]] || fail "autostart still launches the app after a wait times out"
+[[ $(cat "$FAKE_LOG_DIR/omarchy-launch-app") == $'--\nmy-service\n--flag' ]] ||
+  fail "autostart launches the app after a timeout with arguments intact" "$(cat "$FAKE_LOG_DIR/omarchy-launch-app")"
 pass "autostart still launches the app after a wait times out"
 
 [[ -e $FAKE_LOG_DIR/logger ]] || fail "autostart reports a timed-out wait to the journal"
@@ -211,7 +211,7 @@ print(o.launch("my-app --flag"))
 LUA
 ) || fail "helpers.lua can be evaluated with a stub hl"
 
-helper_expected=$'omarchy-launch-autostart my-app --flag\n[workspace 4 silent] omarchy-launch-autostart foot\n[float] omarchy-launch-autostart kitty --class notes\nuwsm-app -- my-app --flag'
+helper_expected=$'omarchy-launch-autostart my-app --flag\n[workspace 4 silent] omarchy-launch-autostart foot\n[float] omarchy-launch-autostart kitty --class notes\nomarchy-launch-app -- my-app --flag'
 [[ $helper_output == "$helper_expected" ]] ||
   fail "o.launch_on_start routes through omarchy-launch-autostart with exec rules kept outside it" "$helper_output"
 pass "o.launch_on_start routes through omarchy-launch-autostart"
