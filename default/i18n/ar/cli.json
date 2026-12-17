@@ -446,6 +446,7 @@
   "share.couldNot": "تعذّرت المشاركة",
   "share.filesTitle": "مشاركة الملفات",
   "share.folderTitle": "مشاركة المجلد",
+  "share.pathMissing": "المسار غير موجود: %1",
   "snapshot.bootEntryFailed": "تم أخذ اللقطة لكن لم يمكن إنشاء إدخال إقلاعها.",
   "snapshot.bootFromLimine": "اختر لقطة من قائمة إقلاع Limine بدلًا من ذلك.",
   "snapshot.bootImageMissing": "صورة إقلاع اللقطة %1 مفقودة.",

@@ -416,6 +416,7 @@
   "share.couldNot": "Không thể chia sẻ",
   "share.filesTitle": "Chia sẻ tệp",
   "share.folderTitle": "Chia sẻ thư mục",
+  "share.pathMissing": "Đường dẫn không tồn tại: %1",
   "snapshot.bootEntryFailed": "Đã tạo bản chụp nhưng không thể tạo mục khởi động của nó.",
   "snapshot.bootFromLimine": "Thay vào đó, chọn một bản chụp từ menu khởi động Limine.",
   "snapshot.bootImageMissing": "Thiếu ảnh khởi động của bản chụp %1.",

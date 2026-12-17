@@ -422,6 +422,7 @@
   "share.couldNot": "Hindi maibahagi",
   "share.filesTitle": "Ibahagi ang mga file",
   "share.folderTitle": "Ibahagi ang folder",
+  "share.pathMissing": "Hindi umiiral ang path: %1",
   "snapshot.bootEntryFailed": "Nakuha ang snapshot pero hindi nabuo ang boot entry nito.",
   "snapshot.bootFromLimine": "Pumili na lang ng snapshot mula sa Limine boot menu.",
   "snapshot.bootImageMissing": "Nawawala ang boot image ng snapshot %1.",

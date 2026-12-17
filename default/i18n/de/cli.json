@@ -422,6 +422,7 @@
   "share.couldNot": "Konnte nicht teilen",
   "share.filesTitle": "Dateien teilen",
   "share.folderTitle": "Ordner teilen",
+  "share.pathMissing": "Pfad existiert nicht: %1",
   "snapshot.bootEntryFailed": "Der Snapshot wurde erstellt, aber sein Boot-Eintrag konnte nicht erstellt werden.",
   "snapshot.bootFromLimine": "Wähle stattdessen einen Snapshot aus dem Limine-Boot-Menü.",
   "snapshot.bootImageMissing": "Das Boot-Image von Snapshot %1 fehlt.",

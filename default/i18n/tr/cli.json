@@ -422,6 +422,7 @@
   "share.couldNot": "Paylaşılamadı",
   "share.filesTitle": "Dosyaları paylaş",
   "share.folderTitle": "Klasörü paylaş",
+  "share.pathMissing": "Yol bulunamadı: %1",
   "snapshot.bootEntryFailed": "Anlık görüntü alındı ancak önyükleme girdisi oluşturulamadı.",
   "snapshot.bootFromLimine": "Bunun yerine Limine önyükleme menüsünden bir anlık görüntü seçin.",
   "snapshot.bootImageMissing": "%1 anlık görüntüsünün önyükleme görüntüsü eksik.",

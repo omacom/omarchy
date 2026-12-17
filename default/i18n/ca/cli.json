@@ -428,6 +428,7 @@
   "share.couldNot": "No s'ha pogut compartir",
   "share.filesTitle": "Comparteix fitxers",
   "share.folderTitle": "Comparteix una carpeta",
+  "share.pathMissing": "El camí no existeix: %1",
   "snapshot.bootEntryFailed": "S'ha fet la instantània, però no s'ha pogut crear la seva entrada d'arrencada.",
   "snapshot.bootFromLimine": "Tria una instantània des del menú d'arrencada de Limine, en lloc d'això.",
   "snapshot.bootImageMissing": "Falta la imatge d'arrencada de la instantània %1.",

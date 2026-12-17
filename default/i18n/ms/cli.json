@@ -416,6 +416,7 @@
   "share.couldNot": "Tidak dapat berkongsi",
   "share.filesTitle": "Kongsi fail",
   "share.folderTitle": "Kongsi folder",
+  "share.pathMissing": "Laluan tidak wujud: %1",
   "snapshot.bootEntryFailed": "Syot kilat telah diambil tetapi entri butnya tidak dapat dibina.",
   "snapshot.bootFromLimine": "Pilih syot kilat daripada menu but Limine sebaliknya.",
   "snapshot.bootImageMissing": "Imej but syot kilat %1 tiada.",

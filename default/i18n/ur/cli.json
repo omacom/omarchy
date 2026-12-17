@@ -422,6 +422,7 @@
   "share.couldNot": "شیئر نہیں ہو سکا",
   "share.filesTitle": "فائلیں شیئر کریں",
   "share.folderTitle": "فولڈر شیئر کریں",
+  "share.pathMissing": "راستہ موجود نہیں: %1",
   "snapshot.bootEntryFailed": "سنیپ شاٹ لے لیا گیا لیکن اس کی بوٹ انٹری نہیں بن سکی۔",
   "snapshot.bootFromLimine": "اس کے بجائے Limine بوٹ مینیو سے سنیپ شاٹ منتخب کریں۔",
   "snapshot.bootImageMissing": "سنیپ شاٹ %1 کی بوٹ امیج موجود نہیں ہے۔",

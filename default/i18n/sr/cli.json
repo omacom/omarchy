@@ -428,6 +428,7 @@
   "share.couldNot": "Није могуће поделити",
   "share.filesTitle": "Подели датотеке",
   "share.folderTitle": "Подели фасциклу",
+  "share.pathMissing": "Путања не постоји: %1",
   "snapshot.bootEntryFailed": "Снимак је направљен, али његова ставка за покретање није могла да се направи.",
   "snapshot.bootFromLimine": "Уместо тога изаберите снимак из Limine менија за покретање.",
   "snapshot.bootImageMissing": "Недостаје слика покретања снимка %1.",

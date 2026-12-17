@@ -428,6 +428,7 @@
   "share.couldNot": "Nepodarilo sa zdieľať",
   "share.filesTitle": "Zdieľať súbory",
   "share.folderTitle": "Zdieľať priečinok",
+  "share.pathMissing": "Cesta neexistuje: %1",
   "snapshot.bootEntryFailed": "Snímka bola vytvorená, ale jej zavádzaciu položku sa nepodarilo vytvoriť.",
   "snapshot.bootFromLimine": "Namiesto toho vyberte snímku zo zavádzacieho menu Limine.",
   "snapshot.bootImageMissing": "Chýba zavádzací obraz snímky %1.",

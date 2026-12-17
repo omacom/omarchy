@@ -422,6 +422,7 @@
   "share.couldNot": "Ekki tókst að deila",
   "share.filesTitle": "Deila skrám",
   "share.folderTitle": "Deila möppu",
+  "share.pathMissing": "Slóð er ekki til: %1",
   "snapshot.bootEntryFailed": "Skyndimyndin var tekin en ekki tókst að búa til ræsingarfærslu hennar.",
   "snapshot.bootFromLimine": "Veldu skyndimynd úr ræsivalmynd Limine í staðinn.",
   "snapshot.bootImageMissing": "Ræsimynd skyndimyndar %1 vantar.",

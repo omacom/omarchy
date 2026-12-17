@@ -416,6 +416,7 @@
   "share.couldNot": "共有できませんでした",
   "share.filesTitle": "ファイルを共有",
   "share.folderTitle": "フォルダを共有",
+  "share.pathMissing": "パスが存在しません: %1",
   "snapshot.bootEntryFailed": "スナップショットは作成されましたが、ブートエントリを構築できませんでした。",
   "snapshot.bootFromLimine": "代わりに Limine のブートメニューからスナップショットを選んでください。",
   "snapshot.bootImageMissing": "スナップショット %1 のブートイメージがありません。",

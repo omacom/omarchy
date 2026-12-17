@@ -422,6 +422,7 @@
   "share.couldNot": "Jagamine ebaõnnestus",
   "share.filesTitle": "Jaga faile",
   "share.folderTitle": "Jaga kausta",
+  "share.pathMissing": "Teed ei ole olemas: %1",
   "snapshot.bootEntryFailed": "Hetktõmmis tehti, kuid selle alglaadimiskirjet ei õnnestunud luua.",
   "snapshot.bootFromLimine": "Vali hetktõmmis selle asemel Limine alglaadimismenüüst.",
   "snapshot.bootImageMissing": "Hetktõmmise %1 alglaadimistõmmis puudub.",

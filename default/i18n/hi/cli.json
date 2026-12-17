@@ -422,6 +422,7 @@
   "share.couldNot": "साझा नहीं किया जा सका",
   "share.filesTitle": "फ़ाइलें साझा करें",
   "share.folderTitle": "फ़ोल्डर साझा करें",
+  "share.pathMissing": "पथ मौजूद नहीं है: %1",
   "snapshot.bootEntryFailed": "स्नैपशॉट लिया गया, लेकिन उसकी बूट प्रविष्टि नहीं बन सकी।",
   "snapshot.bootFromLimine": "इसके बजाय Limine बूट मेनू से स्नैपशॉट चुनें।",
   "snapshot.bootImageMissing": "स्नैपशॉट %1 की बूट इमेज गायब है।",

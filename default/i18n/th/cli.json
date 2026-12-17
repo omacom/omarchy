@@ -416,6 +416,7 @@
   "share.couldNot": "แชร์ไม่ได้",
   "share.filesTitle": "แชร์ไฟล์",
   "share.folderTitle": "แชร์โฟลเดอร์",
+  "share.pathMissing": "ไม่มีเส้นทางนี้: %1",
   "snapshot.bootEntryFailed": "สร้างสแนปช็อตแล้ว แต่สร้างรายการบูตของสแนปช็อตไม่ได้",
   "snapshot.bootFromLimine": "เลือกสแนปช็อตจากเมนูบูต Limine แทน",
   "snapshot.bootImageMissing": "อิมเมจบูตของสแนปช็อต %1 หายไป",

@@ -434,6 +434,7 @@
   "share.couldNot": "Nie udało się udostępnić",
   "share.filesTitle": "Udostępnij pliki",
   "share.folderTitle": "Udostępnij folder",
+  "share.pathMissing": "Ścieżka nie istnieje: %1",
   "snapshot.bootEntryFailed": "Utworzono migawkę, ale nie udało się zbudować jej wpisu rozruchowego.",
   "snapshot.bootFromLimine": "Zamiast tego wybierz migawkę z menu rozruchowego Limine.",
   "snapshot.bootImageMissing": "Brak obrazu rozruchowego migawki %1.",

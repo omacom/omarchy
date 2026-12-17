@@ -422,6 +422,7 @@
   "share.couldNot": "Ulashib boʻlmadi",
   "share.filesTitle": "Fayllarni ulashish",
   "share.folderTitle": "Papkanni ulashish",
+  "share.pathMissing": "Yoʻl mavjud emas: %1",
   "snapshot.bootEntryFailed": "Snapshot olindi, lekin uning yuklash yozuvini yaratib boʻlmadi.",
   "snapshot.bootFromLimine": "Buning oʻrniga Limine yuklash menyusidan snapshotni tanlang.",
   "snapshot.bootImageMissing": "%1 snapshotining yuklash tasviri yoʻq.",

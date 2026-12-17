@@ -422,6 +422,7 @@
   "share.couldNot": "பகிர முடியவில்லை",
   "share.filesTitle": "கோப்புகளைப் பகிரவும்",
   "share.folderTitle": "கோப்புறையைப் பகிரவும்",
+  "share.pathMissing": "பாதை இல்லை: %1",
   "snapshot.bootEntryFailed": "ஸ்னாப்ஷாட் எடுக்கப்பட்டது, ஆனால் அதன் துவக்கப் பதிவை உருவாக்க முடியவில்லை.",
   "snapshot.bootFromLimine": "அதற்குப் பதிலாக Limine துவக்கப் பட்டியிலிருந்து ஒரு ஸ்னாப்ஷாட்டைத் தேர்ந்தெடுக்கவும்.",
   "snapshot.bootImageMissing": "ஸ்னாப்ஷாட் %1-இன் துவக்கப் படிமம் காணவில்லை.",

@@ -416,6 +416,7 @@
   "share.couldNot": "Tidak dapat membagikan",
   "share.filesTitle": "Bagikan berkas",
   "share.folderTitle": "Bagikan folder",
+  "share.pathMissing": "Jalur tidak ada: %1",
   "snapshot.bootEntryFailed": "Snapshot telah dibuat, tetapi entri boot-nya tidak dapat dibuat.",
   "snapshot.bootFromLimine": "Pilih snapshot dari menu boot Limine sebagai gantinya.",
   "snapshot.bootImageMissing": "Citra boot snapshot %1 tidak ditemukan.",

@@ -422,6 +422,7 @@
   "share.couldNot": "Δεν ήταν δυνατή η κοινή χρήση",
   "share.filesTitle": "Κοινή χρήση αρχείων",
   "share.folderTitle": "Κοινή χρήση φακέλου",
+  "share.pathMissing": "Η διαδρομή δεν υπάρχει: %1",
   "snapshot.bootEntryFailed": "Το στιγμιότυπο λήφθηκε, αλλά δεν ήταν δυνατή η δημιουργία της εγγραφής εκκίνησής του.",
   "snapshot.bootFromLimine": "Επιλέξτε αντ' αυτού ένα στιγμιότυπο από το μενού εκκίνησης του Limine.",
   "snapshot.bootImageMissing": "Λείπει η εικόνα εκκίνησης του στιγμιότυπου %1.",

@@ -422,6 +422,7 @@
   "share.couldNot": "Megosztás sikertelen",
   "share.filesTitle": "Fájlok megosztása",
   "share.folderTitle": "Mappa megosztása",
+  "share.pathMissing": "Az elérési út nem létezik: %1",
   "snapshot.bootEntryFailed": "A pillanatkép elkészült, de a rendszerindítási bejegyzését nem sikerült létrehozni.",
   "snapshot.bootFromLimine": "Ehelyett válasszon ki egy pillanatképet a Limine indítómenüjéből.",
   "snapshot.bootImageMissing": "%1 pillanatkép indítóképe hiányzik.",

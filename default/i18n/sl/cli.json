@@ -434,6 +434,7 @@
   "share.couldNot": "Ni bilo mogoče deliti",
   "share.filesTitle": "Delite datoteke",
   "share.folderTitle": "Delite mapo",
+  "share.pathMissing": "Pot ne obstaja: %1",
   "snapshot.bootEntryFailed": "Posnetek je bil ustvarjen, vendar njegovega zagonskega vnosa ni bilo mogoče ustvariti.",
   "snapshot.bootFromLimine": "Namesto tega izberite posnetek v zagonskem meniju Limine.",
   "snapshot.bootImageMissing": "Zagonska slika posnetka %1 manjka.",

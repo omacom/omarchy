@@ -422,6 +422,7 @@
   "share.couldNot": "Споделянето се провали",
   "share.filesTitle": "Сподели файлове",
   "share.folderTitle": "Сподели папка",
+  "share.pathMissing": "Пътят не съществува: %1",
   "snapshot.bootEntryFailed": "Моментната снимка беше направена, но записът ѝ за зареждане не можа да се създаде.",
   "snapshot.bootFromLimine": "Вместо това изберете моментна снимка от менюто за зареждане на Limine.",
   "snapshot.bootImageMissing": "Образът за зареждане на моментна снимка %1 липсва.",

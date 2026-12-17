@@ -422,6 +422,7 @@
   "share.couldNot": "اشتراک‌گذاری نشد",
   "share.filesTitle": "اشتراک‌گذاری فایل‌ها",
   "share.folderTitle": "اشتراک‌گذاری پوشه",
+  "share.pathMissing": "مسیر وجود ندارد: %1",
   "snapshot.bootEntryFailed": "اسنپ‌شات گرفته شد اما ورودی بوت آن ساخته نشد.",
   "snapshot.bootFromLimine": "به‌جای آن، یک اسنپ‌شات را از منوی بوت Limine انتخاب کنید.",
   "snapshot.bootImageMissing": "تصویر بوت اسنپ‌شات %1 وجود ندارد.",
