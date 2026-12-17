@@ -436,11 +436,18 @@ assert text.changes(closed) == ['app "T" closed']
 hypr.windows = real_windows_
 # A partial listing that gives a control at an old number's place a new number retires the old one there.
 twin_target = fake_target(Tree("frame", "Fake", Tree("entry", "Note", text="beta")))
+twin_target.window["stable_id"] = 12
 a11y._save(twin_target, [((3,), [], {"n": 6, "role": "entry", "name": "Note", "value": "beta"})], False,
            {"top": 5, "elements": [{"n": 4, "path": [3], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
                                    {"n": 5, "path": [6], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]})
 kept = _json.loads(capture.controls_file("0xf").read_text())
 assert [e["n"] for e in kept["elements"]] == [6, 5] and kept["top"] == 6, kept
+with patch.object(hypr, "windows", return_value=[{**twin_target.window, "stable_id": 13}]):
+  try:
+    a11y._from_ref(6, only="0xf")
+    raise AssertionError("a listed number must not survive replacement of its window")
+  except NotFound as error:
+    assert "was replaced" in str(error), error
 capture.controls_file("0xf").unlink()
 capture.controls_file().unlink()
 # A dialog listed whole after an action still says when its walk stopped short.
@@ -1476,10 +1483,19 @@ def send_fill(combos, value, window, *, ready, recheck):
 
 with (patch.object(a11y, "Changes") as changes,
       patch.object(FakeQtAtspi.Action, "do_action", return_value=True) as request_focus,
-      patch.object(hypr, "focus"), patch.object(hypr, "active_address", return_value=qt_win["address"]),
+      patch.object(hypr, "focus") as focus_window, patch.object(hypr, "active_address", return_value=qt_win["address"]),
       patch.object(a11y, "_pointer_click", side_effect=click_field) as click,
-      patch.object(keyboard, "send", side_effect=send_fill)):
+      patch.object(keyboard, "send", side_effect=send_fill) as send_keys):
   changes.return_value.__enter__.return_value.until.side_effect = lambda ready, seconds: ready()
+  for text_with_keys in ("first\nsecond", "first\rsecond", "first\tsecond"):
+    try:
+      a11y.press("Search", "omawrite", text=text_with_keys)
+      raise AssertionError("a keyboard fill must not send submission or focus keys")
+    except Usage as error:
+      assert "line breaks or tabs" in str(error), error
+  focus_window.assert_not_called()
+  click.assert_not_called()
+  send_keys.assert_not_called()
   filled = a11y.press("Search", "omawrite", text="night light")
   request_focus.assert_called_once_with(field, 0)
   click.assert_called_once()
@@ -1685,6 +1701,42 @@ desktop._option = real_option
 PY
 
 pass "omarchy agent computer parses, maps and speaks the pointer protocol"
+
+mkdir -p "$TMP_ROOT/data/applications"
+cat >"$TMP_ROOT/data/applications/Encoded.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Encoded
+Exec=omarchy-launch-webapp "https://example.com/s?q=a%%20b%%2520"
+DESKTOP
+cat >"$TMP_ROOT/data/applications/CustomWeb.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Web app with custom flags
+Exec=omarchy-launch-webapp https://example.com --incognito
+DESKTOP
+cat >"$TMP_ROOT/data/applications/Editor.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Editor
+Exec=nvim %F
+Terminal=true
+DESKTOP
+XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
+from unittest.mock import patch
+from omarchy_computer import workspace
+from omarchy_computer.errors import ComputerError
+
+with patch("omarchy_computer.browserd.binary", return_value="chromium"):
+  assert workspace.desktop_command("Encoded.desktop", True) == ["chromium", "--app=https://example.com/s?q=a%20b%2520"]
+  try:
+    workspace.desktop_command("CustomWeb.desktop", True)
+    raise AssertionError("an unsupported desktop command must not silently drop its flags")
+  except ComputerError as error:
+    assert "Ask to use the person's screen" in str(error), error
+assert workspace.desktop_command("Editor.desktop", True) == ["omarchy-launch-tui", "--app-id=Editor", "nvim"]
+PY
+pass "private desktop launches preserve web-app URL escapes and wrap terminal applications"
 
 # The agent's desktop relays its notifications to the person's server: labelled as the agent's, without buttons,
 # and replacing or closing only its own, never the person's.

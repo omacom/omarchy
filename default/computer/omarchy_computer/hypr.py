@@ -138,6 +138,7 @@ def describe(c: dict, focused: str, visible: set, scales: dict | None = None) ->
     "fullscreen": bool(c.get("fullscreen")),
     "xwayland": c.get("xwayland", False),
     "pid": c.get("pid"),
+    "stable_id": c.get("stableId"),
     "scale": (scales or {}).get(c.get("monitor"), 1),
   }
 

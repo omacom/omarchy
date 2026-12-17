@@ -489,7 +489,8 @@ def _saved(target_or_address) -> dict:
     return {}
   if not isinstance(target_or_address, str):
     target = target_or_address
-    if (saved.get("pid"), saved.get("frame")) != (target.window["pid"], target.frame_index):
+    if ((saved.get("pid"), saved.get("frame"), saved.get("stable_id"))
+        != (target.window["pid"], target.frame_index, target.window.get("stable_id"))):
       # Its controls may not be the same any more, but numbers it handed out stay retired.
       return {"top": max([saved.get("top", 0)] + [e["n"] for e in saved.get("elements") or []])}
   return saved
@@ -566,6 +567,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     entries += [e for e in saved.get("elements") or [] if e["n"] not in shown and tuple(e["path"]) not in places]
   data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
+    "stable_id": target.window.get("stable_id"),
     "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
   })
   for refs in (capture.controls_file(target.window["address"]), capture.controls_file()):
@@ -575,10 +577,13 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
 
 
 def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None,
-             scroll: bool = False) -> dict:
+             scroll: bool = False, *, own: bool = False) -> dict:
   if scroll and (not find or limit < 2):
     raise Usage("--scroll needs --find and a limit of at least 2 to check the match is unique")
-  target = Target(hypr.find(window))
+  found_window = hypr.find(window)
+  if own:
+    hypr.may_act(found_window)
+  target = Target(found_window)
   if scroll:
     hypr.may_act(target.window)
     matches = _list(target, 2, find, role, offscreen=True)
@@ -867,6 +872,8 @@ def _from_ref(n: int, only: str | None = None):
   window = next((w for w in wins if w["address"] == address), None)
   if window is None:
     raise NotFound("The window those controls belonged to has closed")
+  if saved.get("stable_id") is not None and window.get("stable_id") != saved["stable_id"]:
+    raise NotFound(f"The window those controls belonged to was replaced. Run `{_controls_command(address)}` again.")
   target = Target(window)
   node, trail = target.resolve(entry["path"]) if target.frame_index == saved.get("frame") else (None, None)
   states = _safe(node.get_state_set) if node is not None else None
@@ -919,8 +926,15 @@ def _from_name(name: str, window: str | None, role: str | None):
                  f'Run `{_controls_command(target.window["address"], role=role)}` to find its current label.', absent=True)
 
 
-def _press_target(control: str, window: str | None, role: str | None):
+def _press_target(control: str, window: str | None, role: str | None, listed: bool = False):
   digits = control.isascii() and control.isdigit()
+  if listed:
+    if not digits or window is None or role is not None:
+      raise Usage("--listed needs a control number and --window")
+    address = hypr.find(window)["address"]
+    if ref := _from_ref(int(control), only=address):
+      return ref
+    raise NotFound(f"Control {control} is absent from the last list. Run `{_controls_command(address)}` again.")
   if digits and window is None and role is None:
     return _from_ref(int(control))
   if digits and role is None:
@@ -929,8 +943,8 @@ def _press_target(control: str, window: str | None, role: str | None):
 
 
 def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
-          enter: bool = False, confirmation: Confirmation | None = None, ready=None) -> dict:
-  target, node, node_role = _press_target(control, window, role)
+          enter: bool = False, confirmation: Confirmation | None = None, listed: bool = False, ready=None) -> dict:
+  target, node, node_role = _press_target(control, window, role, listed)
   hypr.may_act(target.window)
   Atspi = atspi()
   before = _describe(target, node, node_role)
@@ -945,9 +959,10 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   check_approval = text is None or confirmation.requested and not enter and not choosing
   fields = _approval_fields(target, node) if check_approval and confirmation.requested else None
   if check_approval and confirmation.check(before["name"]):
-    current, fresh, fresh_role = _press_target(control, window, role)
+    current, fresh, fresh_role = _press_target(control, window, role, listed)
     hypr.may_act(current.window)
     if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
+        or current.window.get("stable_id") != target.window.get("stable_id")
         or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields):
       raise ComputerError("The target changed during confirmation. List the controls again")
     target, node = current, _fresh(fresh)
@@ -1079,6 +1094,8 @@ def _value(node) -> str:
 
 
 def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) -> None:
+  if any(char in keyboard.CONTROL_CHARS for char in text):
+    raise Usage("This field needs accessibility editing for line breaks or tabs")
   name, role = element["name"], element["role"]
   check = lambda: _focused(node)
   with Changes(atspi(), node, "object:state-changed:focused") as focus:
@@ -1253,8 +1270,11 @@ def _pointer_click(target: Target, element: dict, why: str, ready=None) -> None:
   pointer.click(x, y, guard=check_window)
 
 
-def read(window: str | None = None, limit: int = 20000) -> dict:
-  target = Target(hypr.find(window))
+def read(window: str | None = None, limit: int = 20000, *, own: bool = False) -> dict:
+  found_window = hypr.find(window)
+  if own:
+    hypr.may_act(found_window)
+  target = Target(found_window)
   Atspi = atspi()
   lines, total, hidden = [], 0, []
   for path, node, role in target.walk():
