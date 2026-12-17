@@ -1005,6 +1005,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
                         "send key Return with its --window"}
       except ComputerError as e:  # refused before it went out, as for an XWayland window while one has focus
         if recheck_approval is not None or ready is not None:
+          e.details.update(filled=filled, via=via)
           raise
         return {"filled": filled, "via": via, "_acted_on": target.window, "note": f"Enter was not sent: {e}"}
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
