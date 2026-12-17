@@ -12,6 +12,12 @@
 USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
 mkdir -p "$USAGE_DIR"
 
+scheduled=false
+if [[ ${1:-} == "--scheduled" ]]; then
+  scheduled=true
+  shift
+fi
+request=("$@")
 flags=()
 only=()
 declare -A excluded
@@ -51,7 +57,7 @@ collect() {
   # takes only spare CPU and disk time. The alert below holds a lock, so not it.
   chrt --idle -p 0 $BASHPID 2>/dev/null
   ionice -c 3 -p $BASHPID 2>/dev/null
-  if ! record=$("$collector" "${flags[@]}") || [[ -z $record ]] || ! jq -e . >/dev/null 2>&1 <<<"$record"; then
+  if ! record=$("$collector" "${flags[@]}" {lock_fd}>&-) || [[ -z $record ]] || ! jq -e . >/dev/null 2>&1 <<<"$record"; then
     echo "omarchy-agent-usage-update: $agent collector failed" >&2
     return 1
   fi
@@ -60,46 +66,80 @@ collect() {
   mv "$tmp" "$USAGE_DIR/$agent.json"
 }
 
-# Accounts can be signed in to someone else since they were added; the
-# records name them from the registry, so bring it up to date first.
-accounts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts"
-if [[ -d $accounts_dir ]]; then
-  "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh
+refresh() {
+  # Accounts can be signed in to someone else since they were added; the
+  # records name them from the registry, so bring it up to date first.
+  accounts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts"
+  if [[ -d $accounts_dir ]]; then
+    "$OMARCHY_PATH/bin/omarchy-agent-account-state" refresh {lock_fd}>&-
+  fi
+
+  # Collectors forced together read the Codex rollouts they share once between
+  # them, whenever each gets to them, by knowing when this refresh began.
+  # EPOCHREALTIME uses the locale's decimal separator, a comma in many.
+  export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
+
+  # Every collector re-scans local session stores, and all of them at once pin
+  # every core for the whole scan, so they take turns, two at a time.
+  local max_jobs=2
+
+  local pids=() collector agent pid
+  for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
+    [[ -x $collector ]] || continue
+    agent="${collector##*/omarchy-agent-usage-}"
+    [[ $agent == "update" ]] && continue
+    wanted "$agent" || continue
+    # wait -n only frees a slot; each status is read from its own pid below.
+    while (( $(jobs -pr | wc -l) >= max_jobs )); do
+      wait -n
+    done
+    collect "$collector" "$agent" &
+    pids+=($!)
+  done
+
+  local status=0
+  for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+  done
+
+  # Fresh limits are when an account near a limit gets announced.
+  for agent in claude codex grok; do
+    if wanted "$agent" && [[ -f $accounts_dir/$agent.json ]]; then
+      "$OMARCHY_PATH/bin/omarchy-agent-account-state" alert "$agent" {lock_fd}>&-
+    fi
+  done
+
+  return $status
+}
+
+# Monitor timers can share a running refresh. Explicit requests run after
+# it, since an account switch or manual refresh can require newer records.
+request_id=$(printf '%s\0' "${#request[@]}" "${request[@]}" | md5sum)
+lock_file="$USAGE_DIR/.update-${request_id%% *}.lock"
+exec {lock_fd}<>"$lock_file" || exit 1
+lock_options=()
+if [[ $scheduled == true ]]; then
+  lock_options=(-n -E 75)
 fi
 
-# Collectors forced together read the Codex rollouts they share once between
-# them, whenever each gets to them, by knowing when this refresh began.
-# EPOCHREALTIME uses the locale's decimal separator, a comma in many.
-export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
+run_refresh() {
+  local status=0
+  printf 'running\n' >"$lock_file" || return 1
+  refresh || status=$?
+  printf '%s\n' "$status" >"$lock_file" || return 1
+  return "$status"
+}
 
-# Every collector re-scans local session stores, and all of them at once pin
-# every core for the whole scan, so they take turns, two at a time.
-max_jobs=2
-
-pids=()
-for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
-  [[ -x $collector ]] || continue
-  agent="${collector##*/omarchy-agent-usage-}"
-  [[ $agent == "update" ]] && continue
-  wanted "$agent" || continue
-  # wait -n only frees a slot; each status is read from its own pid below.
-  while (( $(jobs -pr | wc -l) >= max_jobs )); do
-    wait -n
-  done
-  collect "$collector" "$agent" &
-  pids+=($!)
-done
-
-status=0
-for pid in "${pids[@]}"; do
-  wait "$pid" || status=1
-done
-
-# Fresh limits are when an account near a limit gets announced.
-for agent in claude codex grok; do
-  if wanted "$agent" && [[ -f $accounts_dir/$agent.json ]]; then
-    "$OMARCHY_PATH/bin/omarchy-agent-account-state" alert "$agent"
-  fi
-done
-
-exit $status
+if flock "${lock_options[@]}" "$lock_fd"; then
+  run_refresh
+elif (( $? == 75 )); then
+  flock "$lock_fd" || exit 1
+  # The lock is available after any surviving collectors finish.
+  case $(<"$lock_file") in
+  0) exit 0 ;;
+  1) exit 1 ;;
+  *) run_refresh ;;
+  esac
+else
+  exit 1
+fi
