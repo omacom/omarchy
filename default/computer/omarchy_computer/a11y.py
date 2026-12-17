@@ -8,6 +8,7 @@ import shlex
 import time
 
 from . import capture, hypr, keyboard, pointer
+from .accessibility_events import Changes
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
 
@@ -842,20 +843,13 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
-      _pointer_click(target, before, "takes no text directly")
-      _await_focus(node, before["name"])
-      if text:
-        keyboard.send(["ctrl+a"], text, target.window)
-      else:
-        keyboard.send(["ctrl+a", "BackSpace"], None, target.window)
-      time.sleep(0.15)  # let the app take the keys before reading the field back
+      _fill_with_keys(target, node, before, text)
     filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
       return {"filled": filled, "via": via, "_acted_on": target.window,
               "note": "The field publishes no text to check the fill by; confirm it with a screenshot"
                       + (", then press Enter yourself." if enter else ".")}
-    count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-    reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+    reads = _value(node)
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
@@ -912,6 +906,52 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   time.sleep(0.05)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
+
+
+def _focused(node) -> bool:
+  state = _safe(_fresh(node).get_state_set)
+  return state is not None and state.contains(atspi().StateType.FOCUSED)
+
+
+def _value(node) -> str:
+  Atspi = atspi()
+  count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
+  return _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+
+
+def _fill_with_keys(target: Target, node, element: dict, text: str) -> None:
+  name, role = element["name"], element["role"]
+  check = lambda: _focused(node)
+  with Changes(atspi(), node, "object:state-changed:focused") as focus:
+    # A Chromium field often has Text and Component but no EditableText. Its accessible can focus it
+    # without guessing where Chromium drew the input or asking the pointer to move.
+    focused = False
+    if target.window["visible"] and target.window["workspace"] != hypr.AGENT_WORKSPACE:
+      hypr.focus(target.window)
+      focused = check() or (_focus_node(node) and focus.until(check, 1.0))
+    if not focused:
+      fresh = _describe(target, _fresh(node), _safe(node.get_role_name) or "")
+      if (fresh["name"] != name or fresh["role"] != role or "disabled" in fresh.get("states", [])
+          or fresh.get("center") != element.get("center")):
+        raise ComputerError(f'"{name}" changed before it could be focused. List the controls again')
+      _pointer_click(target, fresh, "takes no text directly")
+      if not focus.until(check, 1.0):
+        raise ComputerError(f'Clicked "{name}" but it did not take keyboard focus, so nothing was typed')
+
+  def ready():
+    Atspi = atspi()
+    state = _safe(_fresh(node).get_state_set)
+    if (state is None or not all(state.contains(flag) for flag in
+                                 (Atspi.StateType.FOCUSED, Atspi.StateType.EDITABLE, Atspi.StateType.ENABLED))
+        or _safe(node.get_role_name) != role or _label(node) != name or _secret(node, role)
+        or hypr.active_address() != target.window["address"]):
+      raise ComputerError(f'"{name}" no longer accepts typing, so typing stopped')
+
+  combos = ["ctrl+a"] if text else ["ctrl+a", "BackSpace"]
+  with Changes(atspi(), node, "object:text-changed") as edits:
+    keyboard.send(combos, text or None, target.window, ready=ready, recheck=32)
+    if "Text" in _interfaces(node):
+      edits.until(lambda: _value(node).rstrip() == text.rstrip(), 0.3)
 
 
 def _after(target: Target, node, role: str, before: dict) -> dict:
