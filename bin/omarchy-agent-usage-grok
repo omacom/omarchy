@@ -37,6 +37,7 @@ from collectors import (  # noqa: E402
   local_day,
   obj,
   open_json,
+  primary_home,
   read_json,
   registered_accounts,
   scan_max_age,
@@ -335,7 +336,7 @@ def collect_limits(home, key, force):
 
 
 def home_of(account):
-  return Path(account.get("home") or (Path.home() / ".grok"))
+  return Path(account.get("home") or primary_home(AGENT_ID))
 
 
 # Keyed by who the home is signed in as, so a home signed in to someone else
@@ -374,8 +375,8 @@ def main():
     limits = collect_limits(home, cache_key(home, "main"), args.force)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
 
-  # With accounts registered, the primary is ~/.grok by definition.
-  stats_home = Path.home() / ".grok" if accounts else default_home()
+  # With accounts registered, the primary home is the one by definition.
+  stats_home = primary_home(AGENT_ID) if accounts else default_home()
   stats = cached_local_stats(stats_home, scan_max_age(args.force, args.limits_only))
   # In use here once someone signed in or ran a session; otherwise an empty
   # record, which the panel skips.

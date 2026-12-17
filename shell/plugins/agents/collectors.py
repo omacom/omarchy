@@ -3850,6 +3850,17 @@ def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) ->
 # ---------------------------------------------------------------- accounts
 
 
+def primary_home(agent_id: str) -> Path:
+  """The home of the account the registry calls primary, which it stores as an
+  empty `home`: the provider's own variable (CLAUDE_CONFIG_DIR, CODEX_HOME,
+  GROK_HOME) when set and OMARCHY_AGENT_<ID>_HOME is absent, else
+  ~/.<agent_id>. The same rule as primary_home in omarchy-agent-account-state."""
+  value = os.environ.get({"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}[agent_id], "")
+  if value and f"OMARCHY_AGENT_{agent_id.upper()}_HOME" not in os.environ:
+    return Path(os.path.expandvars(os.path.expanduser(value)))
+  return Path.home() / f".{agent_id}"
+
+
 def registered_accounts(agent_id: str) -> list[dict[str, Any]]:
   """The accounts `omarchy agent account` registered for the agent, read
   straight from its registry, each marked `active` and carrying the
