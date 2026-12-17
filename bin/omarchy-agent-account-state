@@ -97,6 +97,8 @@ SEATED = {"claude", "agy"}
 # Where agy keeps its sign-in beneath a HOME, and the keyring entries it keeps
 # it in when there is one: older releases use the first, newer the second.
 AGY_TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
+# agy 1.6 saves to a file of its own name, and still reads the older one.
+AGY_TOKENS = (AGY_TOKEN, AGY_TOKEN.with_name("antigravity-oauth-token-unified"))
 AGY_KEYRING_USERS = ("antigravity", "antigravity-unified")
 
 
@@ -448,10 +450,6 @@ def begin(provider: str, label: str = "", owner: int = 0) -> Path:
   home = Path(tempfile.mkdtemp(prefix="login-", dir=str(pending)))
   try:
     link_shared(provider, home)
-    if provider == "agy":
-      # agy saves a sign-in it can't put in the keyring only into a folder
-      # that's already there; it never makes one.
-      (home / AGY_TOKEN).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_receipt(home, {"label": label, "owner": owner, "started": process_start(owner) if owner else ""})
   except Exception:
     shutil.rmtree(home, ignore_errors=True)
@@ -733,17 +731,24 @@ def oauth(home: Path) -> dict[str, Any]:
 def agy_read(home: Path) -> str:
   if home == primary_home("agy"):
     found = [text for text in (agy_keyring_lookup(u) for u in AGY_KEYRING_USERS) if text]
-    # agy's versions each keep an entry, and each its own sign-in, for the
-    # same account: the one that lasts longer is used. Only entries for
-    # different accounts leave no telling which agy runs as.
-    if len({agy_account(text)["accountId"] or agy_refresh_token(text) for text in found}) > 1:
-      raise AccountError("The keyring holds two different Gemini sign-ins. Run `agy login` to sign in once, then try again.")
     if found:
-      return max(found, key=lambda text: (bool(agy_refresh_token(text)), agy_expiry(text)))
-  try:
-    return (home / AGY_TOKEN).read_text(encoding="utf-8").strip()
-  except OSError:
-    return ""
+      return agy_pick(found)
+  found = []
+  for name in AGY_TOKENS:
+    try:
+      found.append((home / name).read_text(encoding="utf-8").strip())
+    except OSError:
+      pass
+  return agy_pick([text for text in found if text]) if any(found) else ""
+
+
+# agy's versions each keep an entry (and a file), and each its own sign-in,
+# for the same account: the one with a refresh token that lasts longest is
+# used. Only entries for different accounts leave no telling which agy runs as.
+def agy_pick(found: list[str]) -> str:
+  if len({agy_account(text)["accountId"] or agy_refresh_token(text) for text in found}) > 1:
+    raise AccountError("agy holds two different Gemini sign-ins. Run `agy login` to sign in once, then try again.")
+  return max(found, key=lambda text: (bool(agy_refresh_token(text)), agy_expiry(text)))
 
 
 # When a sign-in's access token lapses, as seconds since the epoch (0 when
@@ -783,9 +788,10 @@ def agy_write(home: Path, raw: str) -> None:
       read = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False)
       if stored.returncode != 0 or read.stdout.strip() != raw.strip():
         raise AccountError("Couldn't store the Gemini sign-in in the keyring.")
-  path = home / AGY_TOKEN
-  path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-  write_private(path, raw)
+  # Likewise every file agy keeps, or the one both its versions read.
+  (home / AGY_TOKEN).parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+  for name in [n for n in AGY_TOKENS if (home / n).exists()] or [AGY_TOKEN]:
+    write_private(home / name, raw)
 
 
 # An entry's text, or None when the keyring doesn't hold it. A keyring that
@@ -816,7 +822,8 @@ def agy_clear(home: Path) -> None:
       subprocess.run(["secret-tool", "clear", "service", "gemini", "username", username], capture_output=True, timeout=5, check=False)
       if agy_keyring_has(username):
         raise AccountError("Couldn't clear Gemini's sign-in from the keyring.")
-  (home / AGY_TOKEN).unlink(missing_ok=True)
+  for name in AGY_TOKENS:
+    (home / name).unlink(missing_ok=True)
 
 
 # A seated provider's login, taken whole so it can be put back as it was:
@@ -851,7 +858,8 @@ def has_login(provider: str, home: Path) -> bool:
 # Drops a store's copy of a login that's been seated, never the primary's.
 def drop_copy(provider: str, home: Path) -> None:
   if provider == "agy":
-    (home / AGY_TOKEN).unlink(missing_ok=True)
+    for name in AGY_TOKENS:
+      (home / name).unlink(missing_ok=True)
   else:
     (home / ".credentials.json").unlink(missing_ok=True)
 

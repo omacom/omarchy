@@ -164,9 +164,10 @@ cat >"$mock_bin/agy" <<'SH'
 [[ -n ${BROWSER:-} ]] && "$BROWSER" "https://accounts.google.com/o/oauth2/auth"
 [[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
 payload=$(printf '{"auth_method":"consumer","id_token_email":"%s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
-# Like agy 1.6, it saves to a file only into a folder that's already there.
+# Like agy 1.6, it saves to a file of its own name, beside the older one.
 if ! printf '%s' "$payload" | secret-tool store --label="Antigravity CLI OAuth" service gemini username antigravity 2>/dev/null; then
-  [[ -d $HOME/.gemini/antigravity-cli ]] && printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  mkdir -p "$HOME/.gemini/antigravity-cli"
+  printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
 fi
 SH
 

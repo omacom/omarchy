@@ -132,7 +132,10 @@ def login(home=None):
     if found:
       data = max(found, key=sign_in_rank)
   if not isinstance(data, dict):
-    data = read_json((home or Path.home()) / TOKEN_FILE) or None
+    # agy 1.6 saves to a file of its own name, and still reads the older one.
+    files = [read_json((home or Path.home()) / name) for name in (TOKEN_FILE, TOKEN_FILE.with_name("antigravity-oauth-token-unified"))]
+    files = [entry for entry in files if isinstance(entry, dict)]
+    data = max(files, key=sign_in_rank) if files else None
   if not isinstance(data, dict):
     return None
   token = data.get("token") if isinstance(data.get("token"), dict) else {}
