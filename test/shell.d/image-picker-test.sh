@@ -59,6 +59,7 @@ function livePreviewContext() {
     livePreviewFailed: {},
     livePreviewProc: { running: false, preview: '', command: [], runningSet: false },
     livePreviewTimer: { restarted: 0, restart() { this.restarted += 1 } },
+    Style: { reduceMotion: false },
     scriptPath(name) { return '/plugin/' + name }
   }
   ctx.root = ctx
@@ -75,6 +76,16 @@ liveContext = livePreviewContext()
 liveContext.invalidateLivePreview('/cache/other.webp')
 assert(liveContext.livePreviewReady['/cache/road.webp'], 'invalidating another preview keeps ready previews')
 assertEqual(liveContext.livePreviewTimer.restarted, 0, 'invalidating an unknown preview does nothing')
+liveContext = livePreviewContext()
+liveContext.livePreviewReady = {}
+liveContext.Style.reduceMotion = true
+liveContext.prepareLivePreview()
+assert(!liveContext.livePreviewProc.running, 'reduced motion does not start preview generation')
+liveContext.Style.reduceMotion = false
+liveContext.livePreviewTimer.restart()
+liveContext.prepareLivePreview()
+assert(liveContext.livePreviewProc.running, 'enabling motion allows preview generation again')
+assert(/Connections \{\s*target: Style\s+function onReduceMotionChanged/.test(livePickerQml), 'motion re-enabled restarts live preview preparation')
 
 assert(picker.itemMatches(images, 0, 'river'), 'image picker matches file names')
 assert(picker.itemMatches(images, 1, 'Gruvbox Dark'), 'image picker matches labels case-insensitively')

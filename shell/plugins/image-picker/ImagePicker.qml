@@ -403,8 +403,15 @@ Item {
   onThemeModeChanged: if (themeMode) introPrepareTimer.restart()
   onBackgroundModeChanged: if (backgroundMode) livePreviewTimer.restart()
 
+  Connections {
+    target: Style
+    function onReduceMotionChanged() {
+      if (!Style.reduceMotion) livePreviewTimer.restart()
+    }
+  }
+
   function prepareLivePreview() {
-    if (!root.opened || !root.backgroundMode) return
+    if (!root.opened || !root.backgroundMode || Style.reduceMotion) return
     var data = root.imageArray[root.selectedIndex]
     var preview = data ? String(data.livePreviewPath || "") : ""
     var source = data ? String(data.livePath || "") : ""
