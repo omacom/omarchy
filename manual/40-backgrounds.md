@@ -36,6 +36,8 @@ Choosing _Appearance > Animations Off_ turns off both intros and loops, and Omar
 
 ## Using your own wallpaper program
 
-Omarchy draws its own background, and each time the shell restarts, which it does after every update, that background lands on top of a wallpaper another program is showing, like one from `mpvpaper`. To let your own program keep the wallpaper, turn the Omarchy background off with `omarchy plugin disable omarchy.background`, or under _Setup > Plugins > Disable Plugin_ in the Omarchy menu (`Super + Space`).
+When the shell restarts, such as after a system update, the theme's still background can cover a wallpaper from another program like `mpvpaper`. If Omarchy is playing a video or GIF background, switch to a still first. Choose _Appearance > Animations Off_ to stop theme loops and intros, or run `omarchy theme bg intro disable` to turn off just intros.
 
-The lock screen still shows the theme's background. Double-clicking the desktop no longer opens the background and theme pickers, so use their hotkeys, and a theme's intros still play over your wallpaper until you turn them off with `omarchy theme bg intro toggle`. `omarchy plugin enable omarchy.background` brings the Omarchy background back.
+Turn off the shell's background with `omarchy plugin disable omarchy.background`, or pick _Background_ under _Setup > Plugins > Disable Plugin_ in the Omarchy menu (`Super + Space`). The wallpaper engine can turn the plugin back on when it restarts, including on login. If that happens, disable the plugin again.
+
+The lock screen still shows the theme's background. To open the background and theme pickers, use `Super + Ctrl + W` and `Super + Ctrl + T` in place of the desktop double-click shortcuts. Run `omarchy plugin enable omarchy.background` to restore the shell's background.
