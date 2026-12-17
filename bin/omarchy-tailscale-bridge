@@ -303,7 +303,8 @@ add_new() {
     if [[ -f $STATE_ROOT/$name/env ]]; then
       # shellcheck disable=SC2046
       systemctl --user stop $(units "$name") >/dev/null 2>&1 || true
-      sed -i '/^MAGICDNS=/d' "$STATE_ROOT/$name/env"
+      sed -i '/^MAGICDNS=/d; /^ADDED_BY=/d' "$STATE_ROOT/$name/env"
+      printf 'ADDED_BY=%s\n' "$attempt" >>"$STATE_ROOT/$name/env"
     else
       mkdir -p "$STATE_ROOT/$name"
       printf 'TAILNET=%s\nPORT=%s\nADDED_BY=%s\n' "$tailnet" "$(free_port)" "$attempt" >"$STATE_ROOT/$name/env"

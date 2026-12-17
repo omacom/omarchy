@@ -84,6 +84,8 @@ Item {
   property string _exitNodeError: ""
   property string _operatorOutput: ""
   property string _operatorError: ""
+  property string _addBridgeOutput: ""
+  property string _addBridgeError: ""
   // Change signatures for the big arrays. A 4k-machine tailnet makes every
   // status poll rebuild thousands of delegate rows if the arrays are
   // reassigned unconditionally, so only publish an array whose content
@@ -452,6 +454,8 @@ Item {
 
   function addBridge() {
     if (!installed || addBridgeProcess.running || bridgePendingTailnet !== "") return
+    _addBridgeOutput = ""
+    _addBridgeError = ""
     actionStatus = I18n.t("tailscale.addingBridge")
     actionStatusTimer.restart()
     addBridgeProcess.running = true
@@ -720,7 +724,20 @@ Item {
     id: addBridgeProcess
     running: false
     command: ["omarchy-tailscale-bridge", "add"]
-    onExited: delayedRefresh.restart()
+    stdout: StdioCollector { id: addBridgeStdout; waitForEnd: true; onStreamFinished: root._addBridgeOutput = text }
+    stderr: StdioCollector { id: addBridgeStderr; waitForEnd: true; onStreamFinished: root._addBridgeError = text }
+    onExited: function(exitCode) {
+      var stdout = String(addBridgeStdout.text || root._addBridgeOutput || "")
+      var stderr = String(addBridgeStderr.text || root._addBridgeError || "")
+      if (exitCode !== 0) {
+        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.commandFailed"))
+        root.actionStatus = root.lastError
+        actionStatusTimer.restart()
+      } else {
+        root.lastError = ""
+      }
+      delayedRefresh.restart()
+    }
   }
 
   Process {
