@@ -277,6 +277,8 @@ def _act(verb: str, a, guard=None):
       current = next((c for c in hypr.clients() if c["address"] == address), None)
       if current is None or current.get("pid") != window["pid"] or current.get("stableId") != stable:
         raise ComputerError("The sequence window was replaced")
+      if not hypr.FOREGROUND and (current.get("workspace") or {}).get("name") != hypr.AGENT_WORKSPACE:
+        raise ComputerError("The sequence window left the agent's workspace")
       attempted_action = True
 
     actions = []
@@ -379,7 +381,8 @@ def _act(verb: str, a, guard=None):
       if hypr.active_address() != window["address"]:
         raise ComputerError("Focus left the sequence window")
 
-    return keyboard.send(combos, text, None if confirm_keys else window, ready=ready if guard is not None else None)
+    return keyboard.send(combos, text, None if confirm_keys else window, ready=ready if guard is not None else None,
+                         recheck=32 if guard is not None else 0)
 
   def no_secret(target=None):
     target = target or acted_on
