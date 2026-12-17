@@ -263,6 +263,7 @@ Sourced by every entry point that needs the env set:
 /etc/profile.d/omarchy.sh                      (system login shells)
 /etc/skel/.bashrc                              (interactive shells)
 /usr/share/uwsm/env.d/10-omarchy               (Hyprland session via omarchy-system-session)
+omarchy-system-session start-cloud            (headless Hyprland user service)
 /usr/share/omarchy/default/bash/envs           (SSH / non-login bash)
 ```
 

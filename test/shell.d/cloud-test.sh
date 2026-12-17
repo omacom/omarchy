@@ -110,16 +110,25 @@ headless_home="$test_tmp/headless-home"
 headless_out="$test_tmp/headless-out"
 vkms_conf="$test_tmp/vkms.conf"
 printf 'vkms\n' >"$vkms_conf"
-mkdir -p "$headless_bin" "$headless_dri" "$headless_run" "$headless_home" \
+mkdir -p "$headless_bin" "$headless_dri" "$headless_run" "$headless_home/.config/uwsm/env.d" \
   "$headless_sys/devices/platform/simple-framebuffer.0" \
   "$headless_sys/class/drm/card0"
 ln -s ../../devices/platform/simple-framebuffer.0 "$headless_sys/class/drm/card0/device"
 touch "$headless_dri/card0"
+cat >"$headless_home/.config/uwsm/default" <<'SH'
+export EDITOR=cloud-test-editor
+export TERMINAL=cloud-test-legacy-terminal
+SH
+cat >"$headless_home/.config/uwsm/env.d/50-cloud-test" <<'SH'
+export TERMINAL=cloud-test-terminal
+export LC_TIME=C
+SH
 cat >"$headless_bin/Hyprland" <<'SH'
 #!/bin/bash
 printf 'CLOUD=%s TINY=%s SW=%s DRM=%s OUT=%s\n' \
   "${OMARCHY_CLOUD:-}" "${OMARCHY_TINY:-}" "${LIBGL_ALWAYS_SOFTWARE:-}" \
   "${AQ_DRM_DEVICES:-}" "${OMARCHY_CLOUD_OUTPUT:-}" >"$HEADLESS_OUT"
+printf '%s\n' "${TERMINAL:-}" "${EDITOR:-}" "${LC_TIME:-}" >"$HEADLESS_OUT.env"
 SH
 cat >"$headless_bin/omarchy-provision-user" <<'SH'
 #!/bin/bash
@@ -128,11 +137,15 @@ omarchy-done mark finalize-user
 SH
 chmod +x "$headless_bin"/*
 
-if env -u AQ_DRM_DEVICES HEADLESS_OUT="$headless_out" PROVISION_LOG="$test_tmp/provision.log" \
-  HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" \
-  OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_SYS_ROOT="$headless_sys" \
-  OMARCHY_VKMS_CONF="$vkms_conf" OMARCHY_CLOUD_DRM_WAIT_SECONDS=0 \
-  PATH="$headless_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-cloud-headless" 2>"$test_tmp/vkms-missing.log"; then
+run_headless() (
+  export HEADLESS_OUT="$headless_out" PROVISION_LOG="$test_tmp/provision.log"
+  export HOME="$headless_home" XDG_CONFIG_HOME="$headless_home/.config" XDG_RUNTIME_DIR="$headless_run"
+  export OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_SYS_ROOT="$headless_sys"
+  export OMARCHY_VKMS_CONF="$vkms_conf" PATH="$headless_bin:$ROOT/bin:$PATH"
+  exec env "$@" "$ROOT/bin/omarchy-system-session" start-cloud
+)
+
+if run_headless -u AQ_DRM_DEVICES OMARCHY_CLOUD_DRM_WAIT_SECONDS=0 2>"$test_tmp/vkms-missing.log"; then
   fail "omarchy-cloud-headless must exit for a service retry when only simpledrm is available"
 fi
 [[ ! -e $headless_out ]] || fail "omarchy-cloud-headless must not start Hyprland on simpledrm"
@@ -147,11 +160,7 @@ grep -Fq "vkms did not become ready" "$test_tmp/vkms-missing.log" || fail "omarc
   touch "$headless_dri/card1"
 ) &
 wait_card_pid=$!
-HEADLESS_OUT="$headless_out" PROVISION_LOG="$test_tmp/provision.log" \
-  HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" \
-  OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_SYS_ROOT="$headless_sys" \
-  OMARCHY_VKMS_CONF="$vkms_conf" OMARCHY_CLOUD_DRM_WAIT_SECONDS=2 \
-  PATH="$headless_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-cloud-headless"
+run_headless -u AQ_DRM_DEVICES -u LIBGL_ALWAYS_SOFTWARE -u OMARCHY_TINY LC_TIME=POSIX OMARCHY_CLOUD_DRM_WAIT_SECONDS=2
 wait "$wait_card_pid"
 [[ $(cat "$headless_out") == "CLOUD=1 TINY= SW=1 DRM=$headless_dri/card1 OUT=Virtual-2" ]] ||
   fail "omarchy-cloud-headless waits for vkms over simpledrm and exports OMARCHY_CLOUD + AQ_DRM_DEVICES + OMARCHY_CLOUD_OUTPUT" "$(cat "$headless_out")"
@@ -159,14 +168,13 @@ wait "$wait_card_pid"
   fail "omarchy-cloud-headless marks Cloud runtime files without touching Tiny markers"
 [[ $(cat "$test_tmp/provision.log") == "1:--first-install" ]] ||
   fail "omarchy-cloud-headless runs omarchy-provision-user --first-install once" "$(cat "$test_tmp/provision.log")"
+grep -qxF cloud-test-terminal "$headless_out.env" || fail "Cloud loads the saved terminal override"
+grep -qxF cloud-test-editor "$headless_out.env" || fail "Cloud loads the legacy editor override"
+grep -qxF C "$headless_out.env" || fail "Cloud loads the saved regional setting"
+grep -qxF LC_TIME "$headless_run/omarchy-session-cleanup-vars" || fail "Cloud records the saved regional setting for cleanup"
 
 : >"$test_tmp/provision.log"
-HEADLESS_OUT="$headless_out" PROVISION_LOG="$test_tmp/provision.log" \
-  LIBGL_ALWAYS_SOFTWARE=0 AQ_DRM_DEVICES="$headless_dri/card0" \
-  HOME="$headless_home" XDG_RUNTIME_DIR="$headless_run" \
-  OMARCHY_PATH="$ROOT" OMARCHY_DRI_DIR="$headless_dri" OMARCHY_SYS_ROOT="$headless_sys" \
-  OMARCHY_VKMS_CONF="$vkms_conf" OMARCHY_CLOUD_DRM_WAIT_SECONDS=1 \
-  PATH="$headless_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-cloud-headless"
+run_headless -u OMARCHY_TINY LIBGL_ALWAYS_SOFTWARE=0 AQ_DRM_DEVICES="$headless_dri/card0" OMARCHY_CLOUD_DRM_WAIT_SECONDS=1
 [[ $(cat "$headless_out") == "CLOUD=1 TINY= SW=0 DRM=$headless_dri/card0 OUT=" ]] ||
   fail "omarchy-cloud-headless respects explicit GPU/DRM overrides" "$(cat "$headless_out")"
 [[ ! -s $test_tmp/provision.log ]] || fail "omarchy-cloud-headless skips user finalization once marked done"

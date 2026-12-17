@@ -12,7 +12,7 @@ ConditionUser=!@system
 [Service]
 Type=simple
 Slice=session.slice
-ExecStart=/usr/bin/omarchy-cloud-headless
+ExecStart=/usr/bin/omarchy-system-session start-cloud
 ExecStopPost=-/usr/bin/omarchy-system-session cleanup-env
 ExecStopPost=-/usr/bin/rm -f %t/omarchy-cloud %t/omarchy-cloud-headless
 Restart=on-failure

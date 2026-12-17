@@ -5,29 +5,10 @@
 
 set -euo pipefail
 
-# Preserve an explicit OMARCHY_PATH (dev/test); under systemd --user, bootstrap
-# OMARCHY_PATH and user-level PATH (agent accounts, mise shims, ~/.local/bin).
-if [[ -z ${OMARCHY_PATH:-} && -r /usr/share/omarchy/default/bash/env-bootstrap ]]; then
-  # shellcheck source=/dev/null
-  source /usr/share/omarchy/default/bash/env-bootstrap
-fi
-export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
-
-case ":$PATH:" in
-  *":${OMARCHY_PATH%/}/bin:"*) ;;
-  *) PATH="${OMARCHY_PATH%/}/bin${PATH:+:$PATH}" ;;
-esac
-export PATH
-
 export OMARCHY_CLOUD=1
 export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
 export HYPRLAND_NO_RT="${HYPRLAND_NO_RT:-1}"
-export TERMINAL="${TERMINAL:-xdg-terminal-exec}"
-export EDITOR="${EDITOR:-omarchy-launch-editor --inline}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
-export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}"
-export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
 
 # Wait briefly for the DRM card if user linger starts ahead of
 # systemd-modules-load/udev on boot. When vkms is active and the user did not
