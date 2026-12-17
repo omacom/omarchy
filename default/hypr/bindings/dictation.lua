@@ -39,14 +39,14 @@ if o.dictation_installed() then
 
   -- Where Right Alt types characters as AltGr, it records only once held alone
   -- past the repeat delay, without consuming AltGr chords.
-  local altgr = require("default.hypr.keyboard").altgr()
+  local keyboard = require("default.hypr.keyboard")
+  local altgr = keyboard.altgr()
   if altgr then
     hold.long_press, hold.non_consuming = true, true
   end
 
   -- The layout switch can set the AltGr keysym even on plain US.
-  local kb_options = hl.get_config("input.kb_options") or ""
-  if altgr or kb_options:find("grp:alt_altgr_toggle", 1, true) then
+  if altgr or keyboard.alt_altgr_toggle then
     table.insert(keys, "ISO_Level3_Shift")
   end
 
