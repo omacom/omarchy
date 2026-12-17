@@ -115,17 +115,22 @@ def local_day(value):
 def login(home=None):
   data = None
   if home is None:
+    found = []
     for username in KEYRING_USERS:
       try:
         raw = subprocess.check_output(
           ["secret-tool", "lookup", "service", "gemini", "username", username],
           text=True, stderr=subprocess.DEVNULL, timeout=3,
         )
-        data = json.loads(raw) if raw.strip() else None
+        entry = json.loads(raw) if raw.strip() else None
       except Exception:
-        data = None
-      if isinstance(data, dict):
-        break
+        entry = None
+      if isinstance(entry, dict):
+        found.append(entry)
+    # agy's versions each keep an entry; the one account switching treats as
+    # the sign-in is the one with a refresh token that lasts longest.
+    if found:
+      data = max(found, key=sign_in_rank)
   if not isinstance(data, dict):
     data = read_json((home or Path.home()) / TOKEN_FILE) or None
   if not isinstance(data, dict):
@@ -134,7 +139,7 @@ def login(home=None):
   # Kept only in memory, for a probe that runs once the switching lock is
   # released: whatever is seated by then, this account is the one asked.
   sign_in = json.dumps(data)
-  raw_tier = str(data.get("user_tier") or "").strip()
+  raw_tier = str(data.get("user_tier") or data.get("tier_display_name") or "").strip()
   return {
     "refresh": str(token.get("refresh_token") or data.get("refresh_token") or ""),
     "authMethod": str(data.get("auth_method") or "consumer"),
@@ -142,6 +147,12 @@ def login(home=None):
     "tier": normalize_tier_label(raw_tier) if raw_tier else "",
     "signIn": sign_in,
   }
+
+
+def sign_in_rank(data):
+  token = data.get("token") if isinstance(data.get("token"), dict) else {}
+  expiry = parse_time(token.get("expiry") or data.get("expiry"))
+  return (bool(token.get("refresh_token") or data.get("refresh_token")), expiry.timestamp() if expiry else 0.0)
 
 
 def email_of(id_token):

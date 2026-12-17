@@ -243,14 +243,28 @@ def grok_identity(home: Path) -> dict[str, str]:
 # The id token in agy's sign-in names the Google account; its tier is the plan.
 def agy_identity(home: Path) -> dict[str, str]:
   try:
-    data = json.loads(agy_read(home) or "{}")
-  except (ValueError, AccountError):
+    return agy_account(agy_read(home))
+  except AccountError:
+    return agy_account("")
+
+
+# Who a sign-in is for. agy writes the account's email beside its token, and
+# the plan as tier_display_name; older sign-ins carried an id_token instead.
+def agy_account(raw: str) -> dict[str, str]:
+  try:
+    data = json.loads(raw or "{}")
+  except ValueError:
     data = {}
-  claims = jwt_claims(str(data.get("id_token") or "")) if isinstance(data, dict) else {}
-  tier = str(data.get("user_tier") or "") if isinstance(data, dict) else ""
+  if not isinstance(data, dict):
+    data = {}
+  claims = jwt_claims(str(data.get("id_token") or ""))
+  email = str(data.get("id_token_email") or claims.get("email") or "")
+  tier = str(data.get("user_tier") or data.get("tier_display_name") or "")
   return {
-    "accountId": str(claims.get("sub") or ""),
-    "email": str(claims.get("email") or ""),
+    # The email, which every sign-in carries, so an older one with an
+    # id_token and a newer one for the same account match.
+    "accountId": email.lower() or str(claims.get("sub") or ""),
+    "email": email,
     "org": "",
     "plan": tier[len("Google AI "):] if tier.startswith("Google AI ") else tier,
   }
@@ -715,12 +729,13 @@ def oauth(home: Path) -> dict[str, Any]:
 def agy_read(home: Path) -> str:
   if home == primary_home("agy"):
     found = [text for text in (agy_keyring_lookup(u) for u in AGY_KEYRING_USERS) if text]
-    # Entries agy's versions kept for the same account differ only in how
-    # fresh their access token is: the later one is the sign-in.
-    if len({agy_refresh_token(text) for text in found}) > 1:
+    # agy's versions each keep an entry, and each its own sign-in, for the
+    # same account: the one that lasts longer is used. Only entries for
+    # different accounts leave no telling which agy runs as.
+    if len({agy_account(text)["accountId"] or agy_refresh_token(text) for text in found}) > 1:
       raise AccountError("The keyring holds two different Gemini sign-ins. Run `agy login` to sign in once, then try again.")
     if found:
-      return max(found, key=agy_expiry)
+      return max(found, key=lambda text: (bool(agy_refresh_token(text)), agy_expiry(text)))
   try:
     return (home / AGY_TOKEN).read_text(encoding="utf-8").strip()
   except OSError:

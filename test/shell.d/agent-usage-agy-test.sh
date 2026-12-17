@@ -21,7 +21,8 @@ def machine(agy_script=None, expiry=None):
   sandbox()
   stub = home() / "bin" / "secret-tool"
   stub.parent.mkdir(parents=True, exist_ok=True)
-  stub.write_text('#!/bin/bash\n/usr/bin/cat "$HOME/keyring.json" 2>/dev/null\n')
+  # An entry of its own for a username when the test writes one.
+  stub.write_text('#!/bin/bash\nf="$HOME/keyring-$5.json"\n[[ -e $f ]] || f="$HOME/keyring.json"\n/usr/bin/cat "$f" 2>/dev/null\n')
   stub.chmod(0o755)
   if agy_script is not None:
     agy_bin = home() / "bin" / "agy"
@@ -63,6 +64,17 @@ record, http = agy({})
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
+
+# agy 1.6 keeps a second entry for the same account, with its own tokens and
+# the plan: the one that lasts longer is read, as switching reads it.
+write_json(home() / "keyring-antigravity-unified.json", {
+  "auth_method": "consumer", "id_token_email": "me@example.com", "tier_display_name": "Google AI Ultra", "unified": True,
+  "token": {"access_token": "token-unified", "refresh_token": "refresh-unified", "expiry": iso_in(7200)},
+})
+record, http = agy({})
+expect("of agy's two keyring entries, the one that lasts longer names the plan",
+       (record["accountName"], record["tierLabel"]), ("me@example.com", "Ultra"), record)
+(home() / "keyring-antigravity-unified.json").unlink()
 
 # An auth failure from agy CLI keeps cached limits stale, with nothing to fall
 # back on: no token is ever sent to Google but by agy itself.
