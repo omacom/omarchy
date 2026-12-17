@@ -263,6 +263,12 @@ assert_unit_absent() {
     fail "toggle removes the fallback user unit"
 }
 
+assert_unit_runs_checkout() {
+  grep -Fx "ExecStart=$ROOT/bin/omarchy-hyprland-monitor-power-guard" \
+    "$home/.config/systemd/user/omarchy-hyprland-monitor-power-guard.service" >/dev/null ||
+    fail "fallback user unit runs the checkout guard"
+}
+
 reset_state
 
 # The toggle owns the flag and the service state. A source checkout needs the
@@ -270,6 +276,7 @@ reset_state
 run_toggle on >/dev/null 2>&1 || fail "monitor power guard toggles on"
 assert_flag_present
 assert_unit_present
+assert_unit_runs_checkout
 assert_action_contains "systemctl --user enable --now omarchy-hyprland-monitor-power-guard.service"
 
 run_toggle off >/dev/null 2>&1 || fail "monitor power guard toggles off"

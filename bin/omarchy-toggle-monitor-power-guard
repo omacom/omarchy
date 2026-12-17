@@ -42,6 +42,8 @@ install_unit() {
   [[ -f $source_unit ]] || return 1
   mkdir -p "$(dirname "$user_unit")" || return 1
   install -Dm644 "$source_unit" "$user_unit" || return 1
+  # The shipped unit names the packaged path. A checkout has to run its own copy.
+  sed -i "s|^ExecStart=/usr/bin/omarchy-hyprland-monitor-power-guard$|ExecStart=$omarchy_path/bin/omarchy-hyprland-monitor-power-guard|" "$user_unit" || return 1
   systemctl --user daemon-reload >/dev/null 2>&1
 }
 
