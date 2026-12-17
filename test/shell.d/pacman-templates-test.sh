@@ -203,6 +203,13 @@ PY
 done
 pass "a refresh renders and copies the named channel, or the platform default when the current channel is unknown, then runs the hook and the upgrade"
 
+# Arch's dotnet-runtime 11 dropped the .NET 10 Pinta needs into its own package, which the refresh's upgrade has to name.
+reset_boundary
+SUDO_TEST_PINTA=1 refresh edge || fail "a refresh with Pinta installed fails" "$(cat "$boundary_tmp/output")"
+grep -Fx "step:pacman -Syyuu --noconfirm --needed dotnet-runtime-10.0" "$SUDO_TEST_LOG" >/dev/null ||
+  fail "a refresh with Pinta installed leaves out the .NET 10 runtime it depends on" "$(events)"
+pass "a refresh with Pinta installed brings its .NET 10 runtime along"
+
 for channel in stable rc edge dev; do
   reset_boundary
   SUDO_TEST_CHANNEL=$channel refresh || fail "refresh preserves $channel" "$(cat "$boundary_tmp/output")"
