@@ -601,8 +601,11 @@ reset_limine_config() {
   # Keep every top-level entry as it is, except the previous identity's: its
   # first copy keeps only its header, re-keyed; its kernel and snapshot
   # entries and any further copies are dropped.
-  local entries=""
+  local entries="" rotation=""
   if [[ -f $conf ]]; then
+    # Limine's interface_rotation is a hardware setting, not a menu entry;
+    # keep it when the rest of the menu starts over from the template.
+    rotation=$(sed -n 's/^\(interface_rotation:.*\)$/\1/p' "$conf" | head -n 1)
     entries=$(awk -v old="$old_id" -v new="$machine_id" '
       function flush() {
         if (is_old && !rekeyed) { printf "%s\n", header; rekeyed = 1 }
@@ -625,7 +628,7 @@ reset_limine_config() {
     ' "$conf")
   fi
 
-  { cat "$template"; [[ -z $entries ]] || printf '%s\n' "$entries"; } >"$conf.new"
+  { [[ -z $rotation ]] || printf '%s\n' "$rotation"; cat "$template"; [[ -z $entries ]] || printf '%s\n' "$entries"; } >"$conf.new"
   mv "$conf.new" "$conf"
 }
 
