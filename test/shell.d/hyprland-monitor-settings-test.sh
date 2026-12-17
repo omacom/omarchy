@@ -568,7 +568,7 @@ for _, discovered in ipairs({ false, true }) do
 end
 check(#errors == 0, table.concat(errors, "\n"))
 
-local function rule_after_catch_all(wrap, discovered, rule)
+local function rule_after_catch_all(wrap, discovered, ...)
   applied, monitors = {}, {}
   hl.monitor = function(rule)
     -- Hyprland merges by exact selector, then moves that rule to the end.
@@ -588,7 +588,7 @@ local function rule_after_catch_all(wrap, discovered, rule)
     require("default.hypr.wide-gamut")
   end
   hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto", transform = 1 })
-  hl.monitor(rule)
+  for _, rule in ipairs({ ... }) do hl.monitor(rule) end
   return effective_panel_rule()
 end
 
@@ -609,6 +609,16 @@ for _, discovered in ipairs({ false, true }) do
   actual = rule_after_catch_all(true, discovered, { output = "desc:" .. panel, scale = 2 })
   check(actual.scale == 2 and (actual.transform or 0) == 0 and actual.cm == "edid",
     "keeps implicit description rotation (discovered=" .. tostring(discovered) .. ")")
+
+  for _, first_output in ipairs({ "desc:Apple Computer Inc", "desc:" .. panel }) do
+    local later_output = "desc:" .. panel
+    local expected_transform = first_output == later_output and 1 or 0
+    actual = rule_after_catch_all(true, discovered,
+      { output = first_output, transform = 1 },
+      { output = later_output, scale = 2 })
+    check(actual.scale == 2 and (actual.transform or 0) == expected_transform and actual.cm == "edid",
+      "rotation follows native selector merging for " .. first_output .. " (discovered=" .. tostring(discovered) .. ")")
+  end
 end
 ' || fail "Intel MacBook Pro P3 panels get EDID color"
 pass "Intel MacBook Pro P3 panels get EDID color"

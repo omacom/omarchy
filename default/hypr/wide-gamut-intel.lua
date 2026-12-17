@@ -106,6 +106,7 @@ return function()
   local monitor = hl.monitor
   local named, described, description_choices = {}, {}, {}
   local chosen = {}
+  local description_count = 0
 
   local function matches_panel(port, prefix)
     local short, full = ports[port].short, ports[port].full
@@ -127,8 +128,8 @@ return function()
       return named[port]
     end
 
-    for prefix in pairs(described) do
-      if matches_panel(port, prefix) ~= false then
+    for _, description in pairs(described) do
+      if matches_panel(port, description.prefix) ~= false then
         return true
       end
     end
@@ -165,7 +166,12 @@ return function()
     local output = rule.output
     local prefix = output:match("^desc:%s*(.-)%s*$")
     if prefix then
-      described[prefix] = true
+      if not described[output] then
+        description_count = description_count + 1
+        -- Hyprland trims the spaces when matching, but merges exact strings.
+        -- Reserve one space for the catch-all and reuse a selector for repeated rules.
+        described[output] = { prefix = prefix, selector = "desc:" .. string.rep(" ", description_count + 1) }
+      end
       if rule.cm ~= nil then
         description_choices[#description_choices + 1] = { prefix = prefix, cm = rule.cm }
       end
@@ -202,7 +208,7 @@ return function()
       -- connector-qualified description to apply the default just to the panel.
       for port, description in pairs(ports) do
         if description.full and matches_panel(port, prefix) then
-          apply_rule(rule, "desc:" .. description.full, panel_color(port))
+          apply_rule(rule, described[output].selector .. description.full, panel_color(port))
         end
       end
     end
