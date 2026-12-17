@@ -18,41 +18,6 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 # Every case runs the real shell rather than a stand-in, because the loader is
 # part of shell.qml and a reimplementation in a fixture would only test itself.
 
-TMPDIR=""
-QS_PID=""
-test_root=""
-
-shell_ipc() {
-  OMARCHY_PATH="$test_root" "$ROOT/bin/omarchy-shell" "$@"
-}
-
-# Waits until the shell answers IPC. Not the quiet form: -q exits 0 when no
-# shell answers yet, so a loop on it would stop on its first pass.
-wait_shell_ipc() {
-  local log="$1"
-  for _ in {1..150}; do
-    [[ $(shell_ipc shell ping 2>/dev/null || true) == "ok" ]] && return 0
-    if ! kill -0 "$QS_PID" 2>/dev/null; then
-      sed -n '1,120p' "$log" >&2
-      fail "shell exited before its IPC became available"
-    fi
-    sleep 0.1
-  done
-  sed -n '1,120p' "$log" >&2
-  fail "shell never answered IPC"
-}
-
-cleanup() {
-  if [[ -n $QS_PID ]] && kill -0 "$QS_PID" 2>/dev/null; then
-    kill "$QS_PID" 2>/dev/null || true
-    wait "$QS_PID" 2>/dev/null || true
-  fi
-  if [[ -n $TMPDIR && -d $TMPDIR ]]; then
-    rm -rf "$TMPDIR"
-  fi
-}
-trap cleanup EXIT
-
 require_compositor "plugin bar loader test"
 
 if ! command -v quickshell >/dev/null 2>&1; then
@@ -62,12 +27,9 @@ fi
 
 require_command jq
 
-TMPDIR=$(mktemp -d)
-test_root="$TMPDIR/omarchy"
-mkdir -p "$test_root"
-cp -a "$ROOT/shell" "$test_root/shell"
-ln -s "$ROOT/config" "$test_root/config"
-ln -s "$ROOT/bin" "$test_root/bin"
+# The shared scratch shell, so this one's startup cannot reach the session's:
+# its pkill and power-profile commands are stubbed.
+setup_scratch_shell
 
 # A bar plugin whose injected properties are `required`. QML refuses to
 # instantiate a component with a required property unset, so this loads only if
@@ -209,48 +171,33 @@ write_shell_json() {
 JSON
 }
 
-start_shell() {
-  local home="$1" log="$2" result="${3:-}"
-  OMARCHY_PATH="$test_root" \
-  OMARCHY_QML_TEST_RESULT="$result" \
-  HOME="$home" \
-  XDG_CONFIG_HOME="$home/.config" \
-  XDG_CACHE_HOME="$home/.cache" \
-  XDG_STATE_HOME="$home/.local/state" \
-  QML2_IMPORT_PATH="$test_root/shell${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}" \
-  QML_IMPORT_PATH="$test_root/shell${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
-  PATH="$ROOT/bin:$PATH" \
-    quickshell -p "$test_root/shell" --no-color >"$log" 2>&1 &
-  QS_PID=$!
-}
-
-stop_shell() {
-  if [[ -n $QS_PID ]] && kill -0 "$QS_PID" 2>/dev/null; then
-    kill "$QS_PID" 2>/dev/null || true
-    wait "$QS_PID" 2>/dev/null || true
-  fi
-  QS_PID=""
+# Each case starts from an empty scratch HOME holding only its own plugins and
+# bar choice. The fixtures report through OMARCHY_QML_TEST_RESULT, so a case
+# that expects no report starts without one.
+start_case_shell() {
+  local result="${1:-}"
+  stop_scratch_shell
+  OMARCHY_QML_TEST_RESULT="$result" start_scratch_shell
 }
 
 # ---------------------------------------------------------------- required bar
-home_ok="$TMPDIR/home-ok"
-log_ok="$TMPDIR/required-bar.log"
-result="$TMPDIR/result.json"
-write_required_bar "$home_ok/.config/omarchy/plugins/acme.required-bar"
-write_shell_json "$home_ok" "acme.required-bar"
-start_shell "$home_ok" "$log_ok" "$result"
+result="$SCRATCH_DIR/result.json"
+reset_scratch_home
+write_required_bar "$SCRATCH_HOME/.config/omarchy/plugins/acme.required-bar"
+write_shell_json "$SCRATCH_HOME" "acme.required-bar"
+start_case_shell "$result"
 
 for _ in {1..150}; do
   [[ -s $result ]] && break
-  if ! kill -0 "$QS_PID" 2>/dev/null; then
-    sed -n '1,120p' "$log_ok" >&2
+  if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
+    sed -n '1,120p' "$SCRATCH_LOG" >&2
     fail "shell exited before the plugin bar reported in"
   fi
   sleep 0.1
 done
 
 if [[ ! -s $result ]]; then
-  sed -n '1,120p' "$log_ok" >&2
+  sed -n '1,120p' "$SCRATCH_LOG" >&2
   fail "a bar plugin with required injected properties never loaded"
 fi
 
@@ -269,14 +216,12 @@ if ! jq -e '.hasShell == true and .shellIsHost == false
 fi
 
 pass "a plugin bar is handed the scoped facades at creation, not the host objects"
-stop_shell
 
 # ------------------------------------------------------------------ broken bar
-home_broken="$TMPDIR/home-broken"
-log_broken="$TMPDIR/broken-bar.log"
-write_broken_bar "$home_broken/.config/omarchy/plugins/acme.broken-bar"
-write_shell_json "$home_broken" "acme.broken-bar"
-start_shell "$home_broken" "$log_broken"
+reset_scratch_home
+write_broken_bar "$SCRATCH_HOME/.config/omarchy/plugins/acme.broken-bar"
+write_shell_json "$SCRATCH_HOME" "acme.broken-bar"
+start_case_shell
 
 # The Loader.Error handler prints its warning before assigning failedBarId, so
 # the log says nothing about whether the fallback actually took. Ask the shell
@@ -285,16 +230,16 @@ start_shell "$home_broken" "$log_broken"
 fallback_took='any(.[]; .id == "omarchy.bar" and .active == true)
   and any(.[]; .id == "acme.broken-bar" and .active == false)'
 
-wait_shell_ipc "$log_broken"
+wait_scratch_shell
 
 plugins=""
 for _ in {1..150}; do
-  plugins=$(shell_ipc shell listPlugins 2>/dev/null || true)
+  plugins=$(scratch_ipc shell listPlugins 2>/dev/null || true)
   if jq -e "$fallback_took" <<<"$plugins" >/dev/null 2>&1; then
     break
   fi
-  if ! kill -0 "$QS_PID" 2>/dev/null; then
-    sed -n '1,120p' "$log_broken" >&2
+  if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
+    sed -n '1,120p' "$SCRATCH_LOG" >&2
     fail "shell exited before falling back to the built-in bar"
   fi
   sleep 0.1
@@ -302,12 +247,11 @@ done
 
 if ! jq -e "$fallback_took" <<<"$plugins" >/dev/null 2>&1; then
   jq -e 'map(select(.kinds | index("bar")))' <<<"$plugins" >&2 || printf '%s\n' "$plugins" >&2
-  sed -n '1,120p' "$log_broken" >&2
+  sed -n '1,120p' "$SCRATCH_LOG" >&2
   fail "a bar plugin that cannot load did not fall back to the built-in bar"
 fi
 
 pass "a bar plugin that cannot load falls back to the built-in bar"
-stop_shell
 
 # ----------------------------------------------------------------- bar switch
 #
@@ -315,14 +259,13 @@ stop_shell
 # before and after -- neither onActiveChanged nor Component.onCompleted fires.
 # Only activeBarSourceUrl changes, so the loader reloads solely because the url
 # change drives it. Drop that and this case hangs on bar one.
-home_switch="$TMPDIR/home-switch"
-log_switch="$TMPDIR/switch-bar.log"
-switch_result="$TMPDIR/switch-result.json"
-plugins_dir="$home_switch/.config/omarchy/plugins"
+switch_result="$SCRATCH_DIR/switch-result.json"
+reset_scratch_home
+plugins_dir="$SCRATCH_HOME/.config/omarchy/plugins"
 write_named_bar "$plugins_dir/acme.bar-one" "acme.bar-one" "Bar One"
 write_named_bar "$plugins_dir/acme.bar-two" "acme.bar-two" "Bar Two"
-write_shell_json "$home_switch" "acme.bar-one"
-start_shell "$home_switch" "$log_switch" "$switch_result"
+write_shell_json "$SCRATCH_HOME" "acme.bar-one"
+start_case_shell "$switch_result"
 
 wait_for_bar() {
   local want="$1" what="$2"
@@ -330,14 +273,14 @@ wait_for_bar() {
     if [[ -s $switch_result ]] && jq -e --arg id "$want" '.id == $id' "$switch_result" >/dev/null 2>&1; then
       return 0
     fi
-    if ! kill -0 "$QS_PID" 2>/dev/null; then
-      sed -n '1,120p' "$log_switch" >&2
+    if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
+      sed -n '1,120p' "$SCRATCH_LOG" >&2
       fail "shell exited before $what"
     fi
     sleep 0.1
   done
   [[ -s $switch_result ]] && jq . "$switch_result" >&2
-  sed -n '1,120p' "$log_switch" >&2
+  sed -n '1,120p' "$SCRATCH_LOG" >&2
   fail "$what"
 }
 
@@ -346,7 +289,7 @@ wait_for_bar "acme.bar-one" "the first bar plugin never loaded"
 # Truncated so the poll below cannot pass on bar one's own report.
 : >"$switch_result"
 
-wait_shell_ipc "$log_switch"
+wait_scratch_shell
 
 # Switched by enabling the second bar option, which sets bar.id through the
 # in-process config mutator. Rewriting shell.json and reloading it instead would
@@ -354,9 +297,9 @@ wait_shell_ipc "$log_switch"
 # activeBarSourceUrl passes through "", the loader deactivates and reactivates,
 # and onActiveChanged does the work. Mutating in place keeps both plugins
 # installed and the url non-empty throughout, so `active` never drops.
-switched=$(shell_ipc shell enablePlugin acme.bar-two '{}' 2>&1 || true)
+switched=$(scratch_ipc shell enablePlugin acme.bar-two '{}' 2>&1 || true)
 if [[ $switched != *ok* ]]; then
-  sed -n '1,120p' "$log_switch" >&2
+  sed -n '1,120p' "$SCRATCH_LOG" >&2
   fail "could not select the second bar plugin: $switched"
 fi
 
