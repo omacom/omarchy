@@ -31,6 +31,19 @@ assertDeepEqual(
   'image picker parses rows and dedupes by file name'
 )
 
+const liveImages = picker.loadRows([
+  '/themes/a/road.webp\t/cache/road.jpg\t/themes/a/loops/road.mp4\t/cache/road.webp',
+  '/themes/a/plain.png\t/cache/plain.jpg'
+].join('\n'))
+assertDeepEqual(
+  liveImages,
+  [
+    { filePath: '/themes/a/road.webp', fileName: 'road.webp', thumbnailPath: '/cache/road.jpg', livePath: '/themes/a/loops/road.mp4', livePreviewPath: '/cache/road.webp' },
+    { filePath: '/themes/a/plain.png', fileName: 'plain.png', thumbnailPath: '/cache/plain.jpg' }
+  ],
+  'image picker parses optional live background columns'
+)
+
 assert(picker.itemMatches(images, 0, 'river'), 'image picker matches file names')
 assert(picker.itemMatches(images, 1, 'Gruvbox Dark'), 'image picker matches labels case-insensitively')
 assert(!picker.itemMatches(images, 2, 'river'), 'image picker rejects non-matching filters')
