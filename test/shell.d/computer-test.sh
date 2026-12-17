@@ -917,9 +917,10 @@ with patch.object(hypr, "query", return_value=[{"key": "W", "modmask": 64, "desc
   except Usage as error:
     assert "Close window" in str(error) and sent == [("0xme", ["ctrl+s"], None), ("focused", ["ctrl+s"], None)], (error, sent)
 
-focus = [{**theirs, "focused": True}]
+focus = [{**theirs, "focused": True, "pid": 77}]
 with patch.object(hypr, "windows", side_effect=lambda: focus), \
      patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send",)), \
+     patch.object(a11y, "focused_secret", return_value=None), \
      patch.object(keyboard, "send") as deliver:
   try:
     cli.run("key", ["kp_enter", "--foreground", "--no-changes"])
@@ -929,7 +930,7 @@ with patch.object(hypr, "windows", side_effect=lambda: focus), \
   deliver.assert_not_called()
 
 def switch_during_setup(combos, text, window, ready, recheck):
-  focus[0] = {**mine, "focused": True}
+  focus[0] = {**mine, "focused": True, "pid": 88}
   ready()
   raise AssertionError("the approved key was about to reach another window")
 
