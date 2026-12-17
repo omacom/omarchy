@@ -208,26 +208,29 @@ class Target:
             "center": {"x": x + width // 2, "y": y + height // 2}}
 
   def walk(self, trails: bool = False, offscreen: bool = False):
-    """Yield (path, node, role) for every showing node, depth first, within the node and time budget;
-    with trails, (path, node, role, trail) where trail names the rows and tabs the node sits in."""
+    """Yield (path, node, role) depth first within the node and time budget, including visible
+    descendants of showing web documents. With trails, also yield the names of enclosing rows and tabs."""
     Atspi = atspi()
     deadline = time.monotonic() + MAX_SECONDS
-    stack = [((), self.frame, ())]
+    stack = [((), self.frame, (), False)]
     seen = 0
     while stack:
       if seen >= MAX_NODES or time.monotonic() >= deadline:
         self.complete = False
         return
-      path, node, trail = stack.pop()
+      path, node, trail, in_web_document = stack.pop()
       seen += 1
       states = _safe(node.get_state_set)
-      if path and (states is None or states.contains(Atspi.StateType.DEFUNCT)
-                   or (not offscreen and not states.contains(Atspi.StateType.SHOWING))):
+      if path and (states is None or states.contains(Atspi.StateType.DEFUNCT)):
+        continue
+      showing = states is not None and states.contains(Atspi.StateType.SHOWING)
+      if path and not offscreen and not showing and not (in_web_document and states.contains(Atspi.StateType.VISIBLE)):
         continue
       role = _safe(node.get_role_name) or ""
       yield (path, node, role, trail) if trails else (path, node, role)
       if trails and path and role in ROW_ROLES:
         trail = trail + (f"{role}:{_row_label(node)}",)
+      in_web_document = in_web_document or (showing and role == "document web")
       count = _safe(node.get_child_count, 0) or 0
       if count > 500:
         self.complete, count = False, 500
@@ -235,7 +238,7 @@ class Target:
       for i in range(count):
         child = _safe(lambda: node.get_child_at_index(i))
         if child is not None:
-          children.append((path + (i,), child, trail))
+          children.append((path + (i,), child, trail, in_web_document))
       stack.extend(reversed(children))
 
   def resolve(self, path):

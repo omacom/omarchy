@@ -184,6 +184,29 @@ for toolkit, masked in (("Chromium", False), ("Qt", True), ("gtk", True)):
   assert cached.masked is masked, toolkit
 a11y._app_for, a11y.ensure_enabled, hypr.clients = real_app_for, real_enabled, real_clients
 
+# Firefox/Zen may mark page content VISIBLE but not SHOWING, unlike the enclosing web document.
+class NotShowing(Tree):
+  def get_state_set(self):
+    return Node(self.name, St.ENABLED, St.SENSITIVE, *self.states).get_state_set()
+
+active_page = Tree("document web", "",
+  NotShowing("section", "",
+    NotShowing("heading", "Active page heading", states=(St.VISIBLE,)),
+    NotShowing("link", "Active page link", states=(St.VISIBLE,)),
+    NotShowing("link", "Hidden page link"),
+    NotShowing("link", "Defunct page link", states=(St.VISIBLE, St.DEFUNCT)),
+    states=(St.VISIBLE,)))
+browser_frame = Tree("frame", "Browser",
+  Tree("scroll pane", "", Tree("internal frame", "", active_page)),
+  NotShowing("scroll pane", "", Tree("internal frame", "", Tree("document web", "",
+    Tree("heading", "Background page heading"), Tree("link", "Background page link"))), states=(St.VISIBLE,)),
+  NotShowing("push button", "Hidden browser control", states=(St.VISIBLE,)))
+with patch.object(a11y, "Target", side_effect=lambda _window: fake_target(browser_frame)):
+  page = a11y.read("fake")["text"]
+  assert page == "Active page heading", page
+listed = [e["name"] for _, _, e in a11y._list(fake_target(browser_frame), 10)]
+assert listed == ["Active page link"], listed
+
 # A name is pressed only when the whole window was searched, so an unseen twin cannot exist.
 frame = Tree("frame", "Fake", Tree("push button", "Delete"), Tree("push button", "Keep"))
 a11y.Target = lambda w: fake_target(frame)
