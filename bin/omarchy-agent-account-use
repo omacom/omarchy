@@ -1,24 +1,27 @@
 #!/bin/bash
 
-# omarchy:summary=Choose which Claude, Codex, or Grok account sessions use
-# omarchy:args=[claude|codex|grok] [account|next]
+# omarchy:summary=Choose which Claude, Codex, Grok, or Gemini account sessions use
+# omarchy:args=[agy|claude|codex|grok] [account|next]
 # omarchy:examples=omarchy agent account use work | omarchy agent account use main | omarchy agent account use codex next
 
 set -uo pipefail
 
+[[ ${1:-} == "gemini" ]] && set -- "agy" "${@:2}"
+
 # The provider can be left out when it's your default agent:
 # `omarchy agent account use work`.
-if [[ ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" ]]; then
+if [[ ${1:-} != "agy" && ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" ]]; then
   default=$(omarchy-default-agent)
-  [[ $default == "claude" || $default == "codex" || $default == "grok" ]] && set -- "$default" "$@"
+  [[ $default == "agy" || $default == "claude" || $default == "codex" || $default == "grok" ]] && set -- "$default" "$@"
 fi
 
 case "${1:-}" in
+agy) name="Gemini" ;;
 claude) name="Claude" ;;
 codex) name="Codex" ;;
 grok) name="Grok" ;;
 *)
-  echo "Usage: omarchy-agent-account-use [claude|codex|grok] [account|next]" >&2
+  echo "Usage: omarchy-agent-account-use [agy|claude|codex|grok] [account|next]" >&2
   exit 1
   ;;
 esac
@@ -34,12 +37,12 @@ omarchy-agent-account-dispatch "$1"
 running=$(jq -r '.running // .previous.label' <<<"$result")
 active=$(jq -r '.active.label + (if (.active.plan // "") != "" then " (" + .active.plan + ")" else "" end)' <<<"$result")
 label=$(jq -r .active.label <<<"$result")
-seated=$(jq -r .seated <<<"$result")
+follows=$(jq -r 'if has("followsRunning") then .followsRunning else .seated end' <<<"$result")
 moved=$(jq -r .moved <<<"$result")
 
 if [[ $(jq -r .previous.id <<<"$result") == "$(jq -r .active.id <<<"$result")" && $moved != "true" ]]; then
   echo "New $name sessions already use $active."
-elif [[ $seated == "true" ]]; then
+elif [[ $follows == "true" ]]; then
   # The login moved into the home every session runs in, so running sessions
   # pick it up on their next message.
   echo "$name sessions now use $active, running ones included."

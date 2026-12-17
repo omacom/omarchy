@@ -1,20 +1,22 @@
 #!/bin/bash
 
-# omarchy:summary=Set how full a Claude, Codex, or Grok account gets before Omarchy offers to switch
-# omarchy:args=[claude|codex|grok] [percent]
+# omarchy:summary=Set how full a Claude, Codex, Grok, or Gemini account gets before Omarchy offers to switch
+# omarchy:args=[agy|claude|codex|grok] [percent]
 # omarchy:examples=omarchy agent account threshold | omarchy agent account threshold 90 | omarchy agent account threshold codex 90
 
 set -uo pipefail
 
+[[ ${1:-} == "gemini" ]] && set -- "agy" "${@:2}"
+
 # The provider can be left out when it's your default agent:
 # `omarchy agent account threshold 90`.
-if [[ ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" ]]; then
+if [[ ${1:-} != "agy" && ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" ]]; then
   default=$(omarchy-default-agent)
-  [[ $default == "claude" || $default == "codex" || $default == "grok" ]] && set -- "$default" "$@"
+  [[ $default == "agy" || $default == "claude" || $default == "codex" || $default == "grok" ]] && set -- "$default" "$@"
 fi
 
-if [[ ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" ]]; then
-  echo "Usage: omarchy-agent-account-threshold [claude|codex|grok] [percent]" >&2
+if [[ ${1:-} != "agy" && ${1:-} != "claude" && ${1:-} != "codex" && ${1:-} != "grok" ]]; then
+  echo "Usage: omarchy-agent-account-threshold [agy|claude|codex|grok] [percent]" >&2
   exit 1
 fi
 
