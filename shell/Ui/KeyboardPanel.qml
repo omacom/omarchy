@@ -198,8 +198,14 @@ PanelWindow {
   // returned here has the bar's internal padding baked in (e.g. ~13px
   // from vertical centering of the widget row), which is why `cardOrigin`
   // below uses `barThickness` for the perpendicular axis instead of this y.
+  //
+  // The watcher reports items along the chain moving and resizing, not the
+  // anchor changing parent. A widget a drag sets down goes straight into the
+  // room the drag opened for it, so nothing moves or resizes afterwards, and
+  // the position read last, part-way through the drag, would stand. Reading
+  // `open` has it read again each time the panel opens.
   readonly property point anchorScreenPos: {
-    const _ = anchorWatcher.transform  // reactive dependency
+    const _ = [open, anchorWatcher.transform]  // reactive dependencies
     if (!anchorItem || !anchorWindow) return Qt.point(0, 0)
     return anchorItem.mapToItem(anchorWindow.contentItem, 0, 0)
   }
