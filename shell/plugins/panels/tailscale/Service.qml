@@ -40,7 +40,10 @@ Item {
   // Read while the panel is open, and pushed by the command when it changes one.
   property var bridges: []
   // The panel's machine list: this tailnet's machines, then each bridge's.
-  readonly property var machines: bridges.length > 0 ? peers.concat(Model.bridgePeers(bridges)) : peers
+  // Bridges stay connected while Tailscale itself is off, so their machines
+  // are listed either way.
+  readonly property var machines: (active ? peers : []).concat(Model.bridgePeers(bridges))
+  readonly property bool machinesShown: active || bridges.some(function(bridge) { return bridge.state === "Running" })
   property string bridgePendingTailnet: ""
   property string switchingAccountId: ""
   property string renamingAccountId: ""
@@ -191,9 +194,8 @@ Item {
 
   function canSendFiles(peer) {
     if (!peer) return false
-    // Sent through the bridge, which reports for itself what it may send to.
-    if (peer.Bridge) return peer.TaildropTarget === 1
-    if (!fileSharing || !running) return false
+    // A bridged machine is sent to through its bridge, whatever this one does.
+    if (!peer.Bridge && (!fileSharing || !running)) return false
     return Model.isTaildropTarget(peer, selfUserId)
   }
 
@@ -455,9 +457,10 @@ Item {
   }
 
   function parseBridges(raw) {
-    var next = []
-    try { next = JSON.parse(String(raw || "").trim() || "[]") } catch (error) {}
-    if (!Array.isArray(next)) next = []
+    // A list cut short, by the watchdog say, keeps the bridges already shown.
+    var next
+    try { next = JSON.parse(String(raw || "").trim() || "[]") } catch (error) { return }
+    if (!Array.isArray(next)) return
     var sig = JSON.stringify(next)
     bridgePendingTailnet = ""
     if (sig === _bridgesSig) return

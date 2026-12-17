@@ -176,22 +176,15 @@ function bridgePeers(bridges) {
     for (var j = 0; j < machines.length; j++) {
       var name = shortDnsName(machines[j].DNSName)
       if (name === "") continue
-      peers.push({
-        id: "bridge:" + bridge.suffix + ":" + String(machines[j].id || name),
-        HostName: name,
-        DisplayName: name,
-        DNSName: name + "." + bridge.suffix,
-        UserID: "",
-        TaildropTarget: typeof machines[j].TaildropTarget === "number" ? machines[j].TaildropTarget : 0,
-        TailnetName: String(machines[j].DNSName || "").replace(/\.$/, ""),
-        WebName: String(machines[j].WebName || ""),
-        TailscaleIPs: [],
-        TailscaleIPv6: [],
-        Online: true,
-        OS: String(machines[j].OS || ""),
-        Tags: [],
-        Bridge: String(bridge.tailnet || "")
-      })
+      var peer = peerFromStatus("bridge:" + bridge.suffix + ":" + String(machines[j].id || name), machines[j])
+      peer.HostName = name
+      peer.DisplayName = name
+      peer.DNSName = name + "." + bridge.suffix
+      peer.TailnetName = cleanDnsName(machines[j].DNSName)
+      peer.WebName = String(machines[j].WebName || "")
+      peer.Online = true
+      peer.Bridge = String(bridge.tailnet || "")
+      peers.push(peer)
     }
   }
   peers.sort(function(a, b) {

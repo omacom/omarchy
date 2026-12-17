@@ -33,7 +33,7 @@ Panel {
   // Where along its line the cursor is, as in the agent panel: up and down
   // change lines, left and right step through the line's stops, and only the
   // stop the cursor is on is lit.
-  property int keyColumn: 0
+  property string keyStopName: "row"
   property bool copyMenuOpen: false
   property bool mullvadPickerOpen: false
   property string mullvadQuery: ""
@@ -70,7 +70,7 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool showConnections: tailscale.installed
   readonly property bool showAccounts: tailscale.accounts.length > 0
-  readonly property bool showPeers: tailscale.active && !mullvadPickerOpen && filteredPeers.length > 0
+  readonly property bool showPeers: tailscale.machinesShown && !mullvadPickerOpen && filteredPeers.length > 0
   readonly property var recentMullvadRegions: settings.recentMullvadRegions instanceof Array ? settings.recentMullvadRegions : (settings.recentMullvadCountries instanceof Array ? settings.recentMullvadCountries : [])
   readonly property var recentMullvadExitNodes: recentMullvadNodes()
   readonly property var exitNodes: displayExitNodes()
@@ -323,7 +323,7 @@ Panel {
     return sections
   }
 
-  readonly property bool showSearchToggle: tailscale.installed && tailscale.active && !mullvadPickerOpen && tailscale.machines.length > 0
+  readonly property bool showSearchToggle: tailscale.installed && tailscale.machinesShown && !mullvadPickerOpen && tailscale.machines.length > 0
 
   // Bridging the tailnet Tailscale is already on would do nothing.
   function bridgeButtonShown(account) {
@@ -345,8 +345,8 @@ Panel {
 
   // Arriving on a line lands on what Enter did before there were stops:
   // switching to a connection, the copy menu for a machine.
-  function landingColumn(section, index) {
-    return section === "peers" ? lineStops(section, index).length - 1 : 0
+  function landingStop(section) {
+    return section === "peers" ? "copy" : "row"
   }
 
   function lineIndex(section) {
@@ -355,7 +355,7 @@ Panel {
 
   readonly property string keyStop: {
     var stops = lineStops(focusSection, lineIndex(focusSection))
-    return stops[Math.max(0, Math.min(keyColumn, stops.length - 1))]
+    return stops.indexOf(keyStopName) >= 0 ? keyStopName : stops[0]
   }
 
   function hasStop(section, index, stop) {
@@ -378,7 +378,7 @@ Panel {
     ensureCursor()
     if (dx !== 0 && dy === 0) {
       var stops = lineStops(focusSection, lineIndex(focusSection))
-      keyColumn = Math.max(0, Math.min(Math.min(keyColumn, stops.length - 1) + dx, stops.length - 1))
+      keyStopName = stops[Math.max(0, Math.min(stops.indexOf(keyStop) + dx, stops.length - 1))]
       return
     }
     if (dy !== 0) {
@@ -405,8 +405,7 @@ Panel {
           else if (focusSection === "peers") peerIndex = 0
         }
       }
-      ensureCursor()
-      keyColumn = landingColumn(focusSection, lineIndex(focusSection))
+      keyStopName = landingStop(focusSection)
     }
     ensureCursor()
     scrollCursorIntoView()
@@ -472,8 +471,7 @@ Panel {
     cursorActive = true
     focusSection = "peers"
     peerIndex = index
-    var column = stop ? lineStops("peers", index).indexOf(stop) : -1
-    keyColumn = column >= 0 ? column : landingColumn("peers", index)
+    keyStopName = stop || landingStop("peers")
     scrollCursorIntoView()
   }
 
@@ -503,13 +501,13 @@ Panel {
     cursorActive = true
     focusSection = "accounts"
     accountIndex = index
-    keyColumn = Math.max(0, lineStops("accounts", index).indexOf(stop || "row"))
+    keyStopName = stop || "row"
   }
 
   function setSearchCursor() {
     cursorActive = true
     focusSection = "search"
-    keyColumn = 0
+    keyStopName = "row"
   }
 
   function beginAccountRenameAt(index) {
@@ -683,7 +681,7 @@ Panel {
         else if (t === "s" || t === "S") root.sendPeerFile(root.selectedPeer())
         else if (t === "/" && tailscale.machines.length > 0) root.openSearch()
         else if ((t === "r" || t === "R") && root.focusSection === "accounts") root.beginAccountRenameAt(root.accountIndex)
-        else if ((t === "b" || t === "B") && root.focusSection === "accounts") tailscale.toggleBridge(root.selectedAccount())
+        else if ((t === "b" || t === "B") && root.focusSection === "accounts" && root.bridgeButtonShown(root.selectedAccount())) tailscale.toggleBridge(root.selectedAccount())
       }
 
       ColumnLayout {
@@ -981,13 +979,13 @@ Panel {
         }
 
         PanelSeparator {
-          visible: tailscale.installed && tailscale.active && !root.mullvadPickerOpen
+          visible: tailscale.installed && tailscale.machinesShown && !root.mullvadPickerOpen
           Layout.fillWidth: true
           foreground: root.foreground
         }
 
         ColumnLayout {
-          visible: tailscale.installed && tailscale.active && !root.mullvadPickerOpen
+          visible: tailscale.installed && tailscale.machinesShown && !root.mullvadPickerOpen
           Layout.fillWidth: true
           Layout.fillHeight: root.showPeers
           spacing: Style.space(10)
@@ -1072,7 +1070,7 @@ Panel {
           Text {
             // Only claim an empty tailnet once a full peer fetch has
             // answered; before that the panel is simply still loading.
-            visible: tailscale.installed && tailscale.active && tailscale.peersLoaded && tailscale.machines.length === 0
+            visible: tailscale.installed && tailscale.machinesShown && tailscale.peersLoaded && tailscale.machines.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.noMachines")
             textFormat: Text.PlainText
@@ -1083,7 +1081,7 @@ Panel {
           }
 
           Text {
-            visible: tailscale.installed && tailscale.active && !tailscale.peersLoaded && tailscale.machines.length === 0
+            visible: tailscale.installed && tailscale.machinesShown && !tailscale.peersLoaded && tailscale.machines.length === 0
             Layout.fillWidth: true
             text: Commons.I18n.t("tailscale.loadingMachines")
             textFormat: Text.PlainText
