@@ -12,6 +12,7 @@ background_color=${4:-}
 background_path=""
 screen_size=""
 widget_spans=""
+max_width=""
 
 shift 4 2>/dev/null || true
 while (($# > 0)); do
@@ -26,6 +27,10 @@ while (($# > 0)); do
     ;;
   --spans)
     widget_spans=${2:-}
+    shift 2
+    ;;
+  --max-width)
+    max_width=${2:-}
     shift 2
     ;;
   *)
@@ -70,13 +75,32 @@ screen_width=${BASH_REMATCH[1]}
 screen_height=${BASH_REMATCH[2]}
 ((screen_width > 0 && screen_height > 0 && bar_size > 0)) || fallback
 
+# A bar capped along its edge (bar.maxWidth) paints a centered strip, so the
+# sample is that strip, in from each end of the edge, not the whole edge. The
+# spans are fractions of the strip, so they line up with the crop as they are.
+inset=0
+if [[ $max_width =~ ^[0-9]+$ ]] && ((max_width > 0)); then
+  if [[ $position == "left" || $position == "right" ]]; then
+    edge_length=$screen_height
+  else
+    edge_length=$screen_width
+  fi
+  if ((max_width < edge_length)); then
+    inset=$(((edge_length - max_width) / 2))
+  fi
+fi
+
 # Sample on a canvas no wider than 1920 px; a 6K or 8K screen would otherwise
 # add a full-size intermediate image.
 if ((screen_width > 1920)); then
   screen_height=$(((screen_height * 1920 + screen_width - 1) / screen_width))
   bar_size=$(((bar_size * 1920 + screen_width - 1) / screen_width))
+  inset=$((inset * 1920 / screen_width))
   screen_width=1920
 fi
+
+strip_width=$((screen_width - inset * 2))
+strip_height=$((screen_height - inset * 2))
 
 # Choose prime sample counts coprime to the strip dimensions so periodic fine
 # stripes (such as 1px or 2px alternating columns/rows on 1920x1080) cannot
@@ -107,24 +131,24 @@ coprime_minor() {
 
 case "$position" in
 top)
-  crop="${screen_width}x${bar_size}+0+0"
-  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
+  crop="${strip_width}x${bar_size}+${inset}+0"
+  sample_geometry="$(coprime_major "$strip_width")x$(coprime_minor "$bar_size")!"
   ;;
 bottom)
   crop_y=$((screen_height - bar_size))
   ((crop_y >= 0)) || fallback
-  crop="${screen_width}x${bar_size}+0+${crop_y}"
-  sample_geometry="$(coprime_major "$screen_width")x$(coprime_minor "$bar_size")!"
+  crop="${strip_width}x${bar_size}+${inset}+${crop_y}"
+  sample_geometry="$(coprime_major "$strip_width")x$(coprime_minor "$bar_size")!"
   ;;
 left)
-  crop="${bar_size}x${screen_height}+0+0"
-  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
+  crop="${bar_size}x${strip_height}+0+${inset}"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$strip_height")!"
   ;;
 right)
   crop_x=$((screen_width - bar_size))
   ((crop_x >= 0)) || fallback
-  crop="${bar_size}x${screen_height}+${crop_x}+0"
-  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$screen_height")!"
+  crop="${bar_size}x${strip_height}+${crop_x}+${inset}"
+  sample_geometry="$(coprime_minor "$bar_size")x$(coprime_major "$strip_height")!"
   ;;
 esac
 
