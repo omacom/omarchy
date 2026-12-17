@@ -1312,10 +1312,11 @@ Panel {
 
       PanelActionButton {
         id: renameButton
-        visible: !accountRow.renaming && !accountRow.switchingAccount
+        visible: !accountRow.renaming
         // Space is reserved even when hidden — revealing the pen on hover
-        // must not squeeze the connection name sideways.
-        readonly property bool hot: accountMouse.containsMouse || accountRow.hasCursor
+        // must not squeeze the connection name sideways, and hiding it while
+        // switching must not shrink the row and shift the panel.
+        readonly property bool hot: !accountRow.switchingAccount && (accountMouse.containsMouse || accountRow.hasCursor)
         opacity: hot ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
         iconText: "󰏫"
