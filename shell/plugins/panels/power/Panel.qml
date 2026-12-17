@@ -40,6 +40,7 @@ Panel {
   readonly property bool toppingUpOnce: root.chargeLimitSupported && root.activeChargeLimit === "once"
   readonly property string sleepShort: Model.formatSleepShort(root.batteryInfo, Commons.I18n.formatNumber)
   readonly property string sleepTooltip: Model.formatSleepTooltip(root.batteryInfo, Commons.I18n.formatNumber)
+  readonly property string standbyRemaining: Model.formatStandbyRemaining(root.batteryInfo, Commons.I18n.t, Commons.I18n.formatNumber)
   readonly property bool sleepLowS0ix: Model.isLowS0ix(root.batteryInfo)
 
   function upowerStates() {
@@ -347,9 +348,16 @@ Panel {
   implicitWidth: batteryPresent ? button.implicitWidth : 0
   implicitHeight: batteryPresent ? button.implicitHeight : 0
 
-  Connections {
-    target: PowerProfiles
-    function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
+  // Quickshell's PowerProfiles singleton constructs a synchronous QDBusInterface
+  // that blocks the shell main thread until power-profiles-daemon starts (which
+  // waits for multi-user.target). Defer touching PowerProfiles until startup
+  // finishes so the bar never stalls on slow background services during login.
+  Loader {
+    active: !(bar && bar.shell && bar.shell.startupDeferring)
+    sourceComponent: Connections {
+      target: PowerProfiles
+      function onProfileChanged() { root.syncActiveProfile(root.profileName(PowerProfiles.profile)) }
+    }
   }
 
   Connections {
@@ -616,94 +624,38 @@ Panel {
           }
         }
 
-        // ---------- Stats (+ optional shallow-sleep warning) ----------
+        // ---------- Stats ----------
         // Visibility is intentionally only gated by "we've ever loaded data" so
         // the section never collapses mid-transition. fullyCharged is *not* part
         // of the condition: UPower briefly reports FullyCharged on plug-in when
         // the battery sits above the charge-control start threshold, and we
         // refuse to flicker the whole panel for that ~1s window.
-        Column {
+        Row {
           visible: root.batteryInfo.percentage !== undefined
           width: parent.width
-          spacing: Style.space(8)
+          spacing: Style.space(20)
 
-          Row {
-            width: parent.width
-            spacing: Style.space(20)
-
-            Column {
-              width: (parent.width - parent.spacing) / 2
-              spacing: Style.spacing.labelGap
-              InfoPair { label: Commons.I18n.t("power.batterySize"); value: root.reading(root.batteryInfo.size) }
-              InfoPair {
-                visible: !!root.batteryInfo.health
-                label: Commons.I18n.t("power.batteryHealth")
-                value: root.reading(root.batteryInfo.health)
-              }
-            }
-
-            Column {
-              width: (parent.width - parent.spacing) / 2
-              spacing: Style.spacing.labelGap
-              InfoPair {
-                label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
-                value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfo.time || "—"))
-              }
-              InfoPair {
-                label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
-                value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate))
-              }
-              Item {
-                visible: root.sleepShort !== ""
-                width: parent.width
-                implicitHeight: sleepPair.implicitHeight
-
-                InfoPair {
-                  id: sleepPair
-                  label: Commons.I18n.t("power.lastSleep")
-                  value: root.sleepShort
-                  valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.bar.foreground
-                }
-
-                MouseArea {
-                  id: sleepMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                }
-
-                PanelToolTip {
-                  visible: root.sleepTooltip !== "" && sleepMouse.containsMouse
-                  text: root.sleepTooltip
-                  fontFamily: root.bar.fontFamily
-                }
-              }
+          Column {
+            width: (parent.width - parent.spacing) / 2
+            spacing: Style.spacing.labelGap
+            InfoPair { label: Commons.I18n.t("power.batterySize"); value: root.reading(root.batteryInfo.size) }
+            InfoPair {
+              visible: !!root.batteryInfo.health
+              label: Commons.I18n.t("power.batteryHealth")
+              value: root.reading(root.batteryInfo.health)
             }
           }
 
-          Row {
-            visible: root.sleepLowS0ix
-            width: parent.width
-            spacing: Style.space(6)
-
-            Text {
-              id: s0ixWarnIcon
-              text: "󰀦"
-              textFormat: Text.PlainText
-              color: Commons.Color.warning
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.caption
-              anchors.verticalCenter: parent.verticalCenter
+          Column {
+            width: (parent.width - parent.spacing) / 2
+            spacing: Style.spacing.labelGap
+            InfoPair {
+              label: root.chargeThresholdActive ? Commons.I18n.t("power.chargeLimit") : (root.discharging ? Commons.I18n.t("power.timeLeft") : Commons.I18n.t("power.timeToFull"))
+              value: root.chargeThresholdActive ? (root.reading(root.batteryInfo.threshold) || "-") : (root.batteryFlowIdle ? "-" : (root.batteryInfo.time || "—"))
             }
-
-            Text {
-              text: Commons.I18n.t("power.shallowSleep").arg(root.reading(root.batteryInfo.sleep_s0ix))
-              textFormat: Text.PlainText
-              color: Commons.Color.warning
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideRight
-              width: parent.width - s0ixWarnIcon.implicitWidth - parent.spacing
-              anchors.verticalCenter: parent.verticalCenter
+            InfoPair {
+              label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
+              value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate))
             }
           }
         }
@@ -818,16 +770,80 @@ Panel {
             width: parent.width
             spacing: Style.space(20)
 
-            InfoPair {
+            Column {
               width: (parent.width - parent.spacing) / 2
-              label: Commons.I18n.t("power.screenOn")
-              value: root.usageDuration(root.usage.screen)
+              spacing: Style.spacing.labelGap
+
+              InfoPair {
+                label: Commons.I18n.t("power.screenOn")
+                value: root.usageDuration(root.usage.screen)
+              }
+
+              Item {
+                width: parent.width
+                implicitHeight: sleepPair.implicitHeight
+
+                InfoPair {
+                  id: sleepPair
+                  label: Commons.I18n.t("power.deepSleep")
+                  value: root.sleepShort || "—"
+                  valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.bar.foreground
+                }
+
+                MouseArea {
+                  id: sleepMouse
+                  anchors.fill: parent
+                  hoverEnabled: true
+                }
+
+                PanelToolTip {
+                  visible: root.sleepTooltip !== "" && sleepMouse.containsMouse
+                  text: root.sleepTooltip
+                  fontFamily: root.bar.fontFamily
+                }
+              }
             }
 
-            InfoPair {
+            Column {
               width: (parent.width - parent.spacing) / 2
-              label: Commons.I18n.t("power.batteryUsed")
-              value: Commons.I18n.formatNumber(Math.round(root.usage.used)) + "%"
+              spacing: Style.spacing.labelGap
+
+              InfoPair {
+                label: Commons.I18n.t("power.batteryUsed")
+                value: Commons.I18n.formatNumber(Math.round(root.usage.used)) + "%"
+              }
+
+              InfoPair {
+                label: Commons.I18n.t("power.standby")
+                value: root.standbyRemaining || "—"
+              }
+            }
+          }
+
+          Row {
+            visible: root.sleepLowS0ix
+            width: parent.width
+            spacing: Style.space(6)
+
+            Text {
+              id: s0ixWarnIcon
+              text: "󰀦"
+              textFormat: Text.PlainText
+              color: Commons.Color.warning
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+              anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+              text: Commons.I18n.t("power.shallowSleep").arg(root.reading(root.batteryInfo.sleep_s0ix))
+              textFormat: Text.PlainText
+              color: Commons.Color.warning
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+              width: parent.width - s0ixWarnIcon.implicitWidth - parent.spacing
+              anchors.verticalCenter: parent.verticalCenter
             }
           }
         }
@@ -1021,17 +1037,31 @@ Panel {
     }
   }
 
-  component InfoPair: Row {
+  component InfoPair: Item {
     property string label: ""
     property string value: ""
     property color valueColor: root.bar.foreground
 
     width: parent.width
-    spacing: Style.space(8)
+    implicitHeight: Math.max(pairLabel.implicitHeight, pairValue.implicitHeight)
 
-    InfoLabel { text: label }
-    Item { width: Math.max(0, parent.width - parent.children[0].implicitWidth - parent.children[2].implicitWidth - parent.spacing * 2); height: 1 }
-    InfoValue { text: value; color: valueColor }
+    InfoLabel {
+      id: pairLabel
+      text: parent.label
+      elide: Text.ElideRight
+      anchors.left: parent.left
+      anchors.right: pairValue.left
+      anchors.rightMargin: Style.space(8)
+      anchors.verticalCenter: parent.verticalCenter
+    }
+
+    InfoValue {
+      id: pairValue
+      text: parent.value
+      color: parent.valueColor
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+    }
   }
 
   component InfoLabel: Text {

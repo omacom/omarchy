@@ -40,8 +40,8 @@ Item {
     onLoaded: root.parseLocalModel(text())
   }
 
-  // The catalog's recipe metadata, watched for package and model changes.
-  property var localRecipes: []
+  // The catalog's recipe metadata. Null means no listing has loaded.
+  property var localRecipes: null
   // New offers use the picker probe. A later file update can contain an older VRAM sample.
   property var recipeOffers: []
   property bool recipeOffersReady: false

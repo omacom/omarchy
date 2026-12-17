@@ -653,6 +653,15 @@ Panel {
   readonly property int networkOfferCount: ownModelOffers.filter(function(offer) { return offer.host !== "" }).length
   // Local models offered for this machine, excluding a cabled-Spark link offer.
   readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
+  readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
+    localModelsService && localModelsService.recipeOffersReady ? localModelsService.recipeOffers : null, localModels)
+
+  function showLocalModelUnavailable(offerCount, recipes, models) {
+    if (recipes === null || offerCount > 0 || Object.values(models).some(function(model) {
+      return model.kind === "text" && model.fits === true && model.unit !== "removing"
+    })) return false
+    return recipes.every(function(recipe) { return recipe.kind !== "text" || recipe.available === false })
+  }
 
   function offerRecommended(offer, localCount) {
     return !!offer && offer.host === "" && !offer.link && offer.best === true && localCount > 1
@@ -1334,7 +1343,7 @@ Panel {
         return
       }
     }
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", entry.id + ".desktop"])
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", entry.id + ".desktop"])
   }
 
   // Starts a line's agent, or has it make `kind` when one is given, first
@@ -2595,7 +2604,7 @@ Panel {
       }
 
       Column {
-        visible: root.ownModelOffers.length > root.networkOfferCount
+        visible: root.ownModelOffers.length > root.networkOfferCount || root.localModelUnavailable
         width: parent.width
         spacing: Style.space(10)
 
@@ -2605,6 +2614,17 @@ Panel {
           text: Commons.I18n.t("agents.blockOwnModel")
           foreground: root.foreground
           fontFamily: root.fontFamily
+        }
+
+        Text {
+          visible: root.localModelUnavailable
+          width: parent.width
+          text: Commons.I18n.t("agents.noFittingLocalModel")
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.Wrap
         }
 
         Repeater {

@@ -1,12 +1,12 @@
 # Windows VM
 
-When there's a Windows program you absolutely must have, like Microsoft Office, you can run Windows 11 in a virtual machine (VM) right on your Omarchy desktop. It's meant for regular applications: there's no GPU passthrough, so it's not suitable for gaming or video editing. It's available on x86_64 machines only.
+When there's a Windows program you absolutely must have, like Microsoft Office, you can run Windows 11 in a virtual machine (VM) right on your Omarchy desktop. It's meant for regular applications: there's no GPU passthrough, so it's not suitable for gaming or video editing. It's available on x86_64 and aarch64 machines (installing Windows 11 on Arm on aarch64, including Apple Silicon Macs running Omarchy).
 
 ## Installing
 
 Before you start, check two things:
 
-- **Virtualization.** Your machine needs KVM, the virtualization built into Linux, which most machines support. It's sometimes switched off in the BIOS, and the installer will tell you if that's the case.
+- **Virtualization.** Your machine needs KVM, the virtualization built into Linux, which most machines support. On x86_64 it's sometimes switched off in the BIOS; on aarch64 Linux must boot with access to hypervisor mode (EL2). The installer will tell you if KVM isn't available.
 - **Disk space.** You need whatever you give Windows, plus about 10GB for the image itself.
 
 Then:

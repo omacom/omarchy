@@ -1,6 +1,7 @@
 -- App-specific tweaks (listed directly so Hyprland reloads avoid shelling out).
 local modules = {
   "1password",
+  "agent",
   "battlenet",
   "bitwarden",
   "browser",
@@ -17,6 +18,7 @@ local modules = {
   "omarchy-shell",
   "pip",
   "retroarch",
+  "scrcpy",
   "screenshot-selection",
   "steam",
   "system",
