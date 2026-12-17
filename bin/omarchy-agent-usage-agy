@@ -66,6 +66,7 @@ REFUSED_HELP = "Google refused this Antigravity sign-in. Sign it in again from t
 # Where agy keeps its sign-in beneath a HOME, and the keyring entries it keeps
 # it in when there is one: older releases use the first, newer the second.
 TOKEN_FILE = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
+TOKEN_FILES = (TOKEN_FILE, TOKEN_FILE.with_name("antigravity-oauth-token-unified"))
 KEYRING_USERS = ("antigravity", "antigravity-unified")
 
 
@@ -113,9 +114,8 @@ def local_day(value):
 # there is one, else in the file under `home`. Only who it is and its plan
 # come out of it; no token leaves this process.
 def login(home=None):
-  data = None
+  found = []
   if home is None:
-    found = []
     for username in KEYRING_USERS:
       try:
         raw = subprocess.check_output(
@@ -127,14 +127,13 @@ def login(home=None):
         entry = None
       if isinstance(entry, dict):
         found.append(entry)
-    data = pick_sign_in(found)
-  if not isinstance(data, dict):
-    # agy 1.6 saves to a file of its own name, and still reads the older one.
-    files = [read_json((home or Path.home()) / name) for name in (TOKEN_FILE, TOKEN_FILE.with_name("antigravity-oauth-token-unified"))]
-    data = pick_sign_in([entry for entry in files if isinstance(entry, dict) and entry])
-  if not isinstance(data, dict):
+  if not found:
+    files = [read_json((home or Path.home()) / name) for name in TOKEN_FILES]
+    found = [entry for entry in files if isinstance(entry, dict) and entry]
+  data = pick_sign_in(found)
+  if data is None:
     return None
-  token = data.get("token") if isinstance(data.get("token"), dict) else {}
+  token = sign_in_token(data)
   # Kept only in memory, for a probe that runs once the switching lock is
   # released: whatever is seated by then, this account is the one asked.
   sign_in = json.dumps(data)
@@ -152,15 +151,26 @@ def login(home=None):
 # treats as the sign-in, with a refresh token that lasts longest. Entries for
 # different accounts leave no telling whose limits agy would report.
 def pick_sign_in(found):
-  if len({str(entry.get("id_token_email") or "").lower() or email_of(entry.get("id_token")).lower() or json.dumps(entry.get("token"), sort_keys=True) for entry in found}) > 1:
+  if len({sign_in_identity(entry) for entry in found}) > 1:
     return None
   return max(found, key=sign_in_rank) if found else None
 
 
+def sign_in_token(data):
+  token = data.get("token")
+  return token if isinstance(token, dict) else data
+
+
+def sign_in_identity(data):
+  claims = jwt_claims(data.get("id_token"))
+  email = str(data.get("id_token_email") or claims.get("email") or "")
+  return email.lower() or str(claims.get("sub") or sign_in_token(data).get("refresh_token") or "")
+
+
 def sign_in_rank(data):
-  token = data.get("token") if isinstance(data.get("token"), dict) else {}
-  expiry = parse_time(token.get("expiry") or data.get("expiry"))
-  return (bool(token.get("refresh_token") or data.get("refresh_token")), expiry.timestamp() if expiry else 0.0)
+  token = sign_in_token(data)
+  expiry = parse_time(token.get("expiry"))
+  return (bool(token.get("refresh_token")), expiry.timestamp() if expiry else 0.0)
 
 
 def email_of(id_token):
