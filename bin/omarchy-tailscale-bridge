@@ -118,13 +118,15 @@ write_ssh_config() {
   fi
 }
 
-# A proxy auto-config script sending each bridge's domains to its port.
+# A proxy auto-config script sending each bridge's domains to its port, or
+# straight there while the bridge is down, which works when Tailscale itself is
+# on that tailnet.
 proxy_rules() {
   local b d
   echo "function FindProxyForURL(url, host) {"
   for b in $(bridges); do
     for d in $(bridge_domains "$b"); do
-      echo "  if (dnsDomainIs(host, \".$d\")) return \"SOCKS5 127.0.0.1:$(bridge_port "$b")\";"
+      echo "  if (dnsDomainIs(host, \".$d\")) return \"SOCKS5 127.0.0.1:$(bridge_port "$b"); DIRECT\";"
     done
   done
   echo "  return \"DIRECT\";"
@@ -146,6 +148,27 @@ write_browser_config() {
     } >"$file.omarchy-tmp"
     mv "$file.omarchy-tmp" "$file"
   done
+}
+
+# The proxy rules the browsers start with, to tell when they change.
+browser_rules() {
+  local file
+  for file in "${BROWSER_FLAGS[@]}"; do
+    [[ -f $CONFIG_HOME/$file ]] && grep -F -e "$PAC_FLAG" "$CONFIG_HOME/$file"
+  done | sort -u || true
+}
+
+# A browser only reads its flags when it starts. With no windows open, the
+# hidden prewarmed one simply restarts; with windows open, restarting would
+# take their tabs, so the notification asks first.
+offer_browser_restart() {
+  [[ $1 == "$(browser_rules)" ]] && return
+  if ! omarchy-runs-browser; then
+    omarchy-restart-browser --quiet || true
+  else
+    notify "$(omarchy-i18n tailscale.bridgeRestartBrowser "$2")" "$(omarchy-i18n tailscale.bridgeRestartBrowserHint)" \
+      --action "$(omarchy-i18n tailscale.bridgeRestartBrowserAction)" omarchy-restart-browser --force
+  fi
 }
 
 # Remember the tailnet's MagicDNS suffix once signed in, for the browser rules.
@@ -176,6 +199,9 @@ add() {
 
   account=$(tailscale switch --list --json 2>/dev/null | jq -r --arg t "$tailnet" 'first(.[] | select(.tailnet == $t) | .account) // empty' || true)
 
+  local rules_before
+  rules_before=$(browser_rules)
+
   # Locked so bridges added at the same time can't pick the same port.
   mkdir -p "$STATE_ROOT"
   (
@@ -200,6 +226,7 @@ add() {
   if [[ $state == "Running" && $(bridge_current_tailnet "$name") == "$tailnet" ]]; then
     record_magicdns "$name"
     echo "$tailnet is already bridged. Reach its machines as <machine>.$name.local."
+    offer_browser_restart "$rules_before" "$tailnet"
     refresh_shell
     return
   fi
@@ -242,8 +269,8 @@ add() {
 
   record_magicdns "$name"
   echo "Bridged $tailnet. Reach its machines as <machine>.$name.local, like: ssh server.$name.local"
-  echo "Restart your browser to open its websites by their own names."
   notify "$(omarchy-i18n tailscale.bridged "$tailnet")" "$(omarchy-i18n tailscale.bridgedHint "$name.local")"
+  offer_browser_restart "$rules_before" "$tailnet"
   refresh_shell
 }
 
@@ -255,6 +282,8 @@ remove() {
     exit 1
   fi
 
+  local rules_before
+  rules_before=$(browser_rules)
   bridge_tailscale "$name" logout >/dev/null 2>&1 || true
   # shellcheck disable=SC2046
   systemctl --user disable --now $(units "$name") >/dev/null 2>&1 || true
@@ -265,6 +294,7 @@ remove() {
     write_browser_config
   ) 9>"$STATE_ROOT/.lock"
   echo "Stopped bridging $1."
+  offer_browser_restart "$rules_before" "$1"
   refresh_shell
 }
 
