@@ -1282,12 +1282,13 @@ class LocalModelBrain:
       self._saw_screen = True
     url, messages, use_tools, allow_web, allow_dictate, allow_screen, allow_computer = self._reply_request(
       user_text, history, image_jpeg, language, text_reply)
-    if computer.request(user_text) and not allow_computer and not text_reply:
+    intent = computer.request(user_text)
+    if intent and not allow_computer and not text_reply:
       if on_answer:
         on_answer()
       yield "Computer control needs local speech recognition and a local voice brain."
       return
-    desktop = computer.Session(computer.request(user_text), lambda name: _match_desktop_app(name, _list_desktop_apps()),
+    desktop = computer.Session(intent, lambda name: _match_desktop_app(name, _list_desktop_apps()),
                                cancel_check) if allow_computer else None
     if desktop is not None and prepared is not None:
       desktop.window_snapshot = prepared.window_snapshot(desktop.foreground)
@@ -3016,10 +3017,11 @@ class PreferredVoiceBrain:
                    language="", text_reply=False):
     if any(brain._saw_screen for brain in tuple(self._local_brains.values())):
       self._screen_in_history = True
+    computer_request = computer.request(user_text)
     for candidate in self._candidates():
       if cancel_check and cancel_check():
         return
-      if computer.request(user_text) and (not isinstance(candidate, LocalModelBrain) or candidate.cloud_provider):
+      if computer_request and (not isinstance(candidate, LocalModelBrain) or candidate.cloud_provider):
         continue
       committed = False
 

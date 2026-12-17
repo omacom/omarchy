@@ -931,10 +931,9 @@ def _press_target(control: str, window: str | None, role: str | None, listed: bo
     if not digits or window is None or role is not None:
       raise Usage("--listed needs a control number and --window")
     address = hypr.find(window)["address"]
-    ref = _from_ref(int(control), only=address)
-    if ref is None:
-      raise NotFound(f"Control {control} is absent from the last list. Run `{_controls_command(address)}` again.")
-    return ref
+    if ref := _from_ref(int(control), only=address):
+      return ref
+    raise NotFound(f"Control {control} is absent from the last list. Run `{_controls_command(address)}` again.")
   if digits and window is None and role is None:
     return _from_ref(int(control))
   if digits and role is None:

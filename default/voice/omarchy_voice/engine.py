@@ -1954,13 +1954,9 @@ class VoiceEngine:
             self.client.reset_vad()
             last_activity = time.monotonic()
             if had_enough_speech:
-              preview = prepared or partial_computer
               if prepared is not None and partial_computer is not None:
                 partial_computer.cancel()
-              if preview is None:
-                self._start_turn(utterance)
-              else:
-                self._start_turn(utterance, preview)
+              self._start_turn(utterance, prepared or partial_computer)
               prepared = partial_computer = None
               if self.once:
                 self._wait_once_turn(frames)
