@@ -739,8 +739,10 @@ Item {
       var stderr = String(addBridgeStderr.text || root._addBridgeError || "")
       if (root._restartAddBridge) {
         root._restartAddBridge = false
-        root.addBridge()
-        return
+        if (exitCode !== 0) {
+          root.addBridge()
+          return
+        }
       }
       if (exitCode !== 0) {
         root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.commandFailed"))

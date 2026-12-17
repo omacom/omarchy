@@ -812,6 +812,10 @@ cat >"$direct_bin/tailscale" <<'SH'
 if [[ $1 == --socket=* ]]; then
   shift
   if [[ $1 == up ]]; then
+    if [[ ${STUB_BRIDGE_WAIT_UP:-} == 1 ]]; then
+      touch "$HOME/bridge-waiting"
+      exec sleep 60
+    fi
     sleep 0.3
     exit "${STUB_BRIDGE_UP_EXIT:-0}"
   elif [[ $1 == status ]]; then
@@ -830,6 +834,10 @@ SH
 cat >"$direct_bin/systemctl" <<'SH'
 #!/bin/bash
 echo "$*" >>"$HOME/systemctl.log"
+if [[ $1 == --user && $2 == stop && ${STUB_BRIDGE_PAUSE_STOP:-} == 1 ]]; then
+  touch "$HOME/bridge-stopped"
+  while [[ ! -e $HOME/bridge-retry-sent ]]; do sleep 0.05; done
+fi
 if [[ $1 == --user && $2 == enable ]]; then
   unit="${4#omarchy-tailscale-bridge@}"
   unit="${unit%.service}"
@@ -871,10 +879,48 @@ grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemct
   fail "direct bridge add enables the real bridge service"
 pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
 
-prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
-  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_WAIT_UP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+waiting_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-waiting ]] && break
+  sleep 0.05
+done
+[[ -e $direct_home/bridge-waiting ]] || fail "first bridge sign-in reached its auth wait"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_JOINED="retry.example" \
   "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
+if kill -0 "$waiting_add_pid" 2>/dev/null; then
+  kill -TERM "$waiting_add_pid"
+  fail "a new bridge add stops the abandoned sign-in"
+fi
+if wait "$waiting_add_pid"; then
+  fail "the abandoned sign-in exits unsuccessfully"
+fi
+[[ -f $direct_home/state/omarchy/tailscale-bridges/retry.example/tailscaled.state ]] ||
+  fail "the replacement sign-in promotes its own state"
+if compgen -G "$direct_home/state/omarchy/tailscale-bridges/.staging-*" >/dev/null; then
+  fail "retrying a bridge sign-in cleans up its staging directories"
+fi
+pass "direct bridge add supersedes an abandoned sign-in"
+
+prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
+: >"$direct_home/systemctl.log"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" STUB_BRIDGE_PAUSE_STOP=1 \
+  "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null &
+bridge_add_pid=$!
+for _ in {1..200}; do
+  [[ -e $direct_home/bridge-stopped ]] && break
+  sleep 0.05
+done
+kill -TERM "$bridge_add_pid" 2>/dev/null || true
+touch "$direct_home/bridge-retry-sent"
+[[ -e $direct_home/bridge-stopped ]] || fail "bridge replacement reached service stop before the retry"
+wait "$bridge_add_pid" || fail "a retry during promotion lets bridge replacement finish"
+grep -qF -- '--user enable --now omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
+  fail "a retry during promotion brings the existing bridge back up"
 next_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 [[ -n $next_added_by && $next_added_by != "$prev_added_by" ]] ||
   fail "direct bridge add updates ADDED_BY when replacing an existing bridge" "$prev_added_by -> $next_added_by"
