@@ -253,6 +253,12 @@ PanelWindow {
   // A floating bar hangs its edge margin off the screen edge, so the strip's
   // inner edge is that much further in.
   readonly property real barReach: barThickness + (bar && bar.barMargins ? (bar.barMargins[barPos] || 0) : 0)
+  // A floating bar's ends sit its margins in from the screen sides. A panel
+  // aligned to one of those ends lines up with it, and never comes closer to
+  // the screen edge than `margin`, as for a flush bar.
+  function endInset(edge) {
+    return Math.max(margin, bar && bar.barMargins ? (bar.barMargins[edge] || 0) : 0)
+  }
   // Bar window dimensions, only for mapping overlay coordinates into
   // bar-window content coordinates in barPoint() below.
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
@@ -272,12 +278,12 @@ PanelWindow {
       y = screenH / 2 - drawnHeight / 2
     } else if (barPos === "left" || barPos === "right") {
       x = barPos === "left" ? barReach + gap : screenW - barReach - contentWidth - gap
-      y = sectionAlign === "start" ? margin
-        : (sectionAlign === "end" ? screenH - drawnHeight - margin
+      y = sectionAlign === "start" ? endInset("top")
+        : (sectionAlign === "end" ? screenH - drawnHeight - endInset("bottom")
           : anchorScreenPos.y + anchorH / 2 - drawnHeight / 2)
     } else { // "top" (default) or "bottom"
-      x = sectionAlign === "start" ? margin
-        : (sectionAlign === "end" ? screenW - contentWidth - margin
+      x = sectionAlign === "start" ? endInset("left")
+        : (sectionAlign === "end" ? screenW - contentWidth - endInset("right")
           : anchorScreenPos.x + anchorW / 2 - contentWidth / 2)
       y = barPos === "bottom" ? screenH - barReach - drawnHeight - gap : barReach + gap
     }
