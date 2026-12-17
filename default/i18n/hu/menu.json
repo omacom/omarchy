@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM-hangolás",
     "description": "A zram, a memóriavisszanyerés és a GPU-memória újrahangolása a telepített RAM-hoz"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }

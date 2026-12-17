@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Upangaji wa RAM",
     "description": "Rekebisha upya zram, urejeshaji na kumbukumbu ya GPU kwa RAM iliyosakinishwa"
+  },
+  "install.phone": {
+    "label": "Simu"
+  },
+  "remove.phone": {
+    "label": "Simu"
   }
 }

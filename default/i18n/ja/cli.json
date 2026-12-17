@@ -304,6 +304,11 @@
   "ownerSetup.tip.workspaces": "Super + 1 から 0 でワークスペース切り替え、Shift を加えるとウィンドウも移動",
   "ownerSetup.tipLine": "ヒント: %1",
   "perplexity.deleteData": "Perplexityデータ（%1：ログイン情報、設定、秘密保管庫、デバイス識別情報）も削除しますか？",
+  "phone.allowDebugging": "スマホで USB デバッグを許可してください",
+  "phone.allowDebuggingBody": "スマホのロックを解除してダイアログを承認し、もう一度 Phone を開いてください。",
+  "phone.noApp": "スマホに %1 がありません",
+  "phone.noAppBody": "パッケージ名を確認するか、Phone Apps からアプリを選んでください。",
+  "phone.openFailed": "Phone を開けませんでした",
   "plugin.barSection": "%1をどのバーセクションに配置しますか？",
   "plugin.cloneTitle": "プラグインを複製",
   "plugin.confirmAdd": "このプラグインを複製して追加しますか？",
@@ -461,6 +466,7 @@
   "tailscale.fileCount": {
     "other": "%1 ファイル"
   },
+  "tailscale.notInstalled": "Tailscale CLIがインストールされていないか、PATHにありません。",
   "tailscale.received": "%1 を受信しました",
   "tailscale.savedTo": "%1 に保存しました",
   "tailscale.sendFailed": "%1 に送信できませんでした",

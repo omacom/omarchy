@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "RAM-tuning",
     "description": "Tilpas zram, reclaim og GPU-hukommelse til installeret RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
   }
 }

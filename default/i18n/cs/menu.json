@@ -1559,5 +1559,11 @@
   "update.hardware.ram-tuning": {
     "label": "Ladění RAM",
     "description": "Znovu nastavit zram, reclaim a paměť GPU podle nainstalované RAM"
+  },
+  "install.phone": {
+    "label": "Telefon"
+  },
+  "remove.phone": {
+    "label": "Telefon"
   }
 }
