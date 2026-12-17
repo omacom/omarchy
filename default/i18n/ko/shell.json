@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "선택 중",
+  "agentAction.clicking": "클릭 중",
+  "agentAction.dragging": "드래그 중",
+  "agentAction.filling": "입력 중",
+  "agentAction.focusing": "포커스 중",
+  "agentAction.moving": "포인터 이동 중",
+  "agentAction.pressing": "누르는 중",
+  "agentAction.scrolling": "스크롤 중",
   "agents.addKinds": "구독, 종량제 또는 로컬",
   "agents.addTitle": "에이전트 추가",
   "agents.app": "앱",

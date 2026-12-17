@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "選択中",
+  "agentAction.clicking": "クリック中",
+  "agentAction.dragging": "ドラッグ中",
+  "agentAction.filling": "入力中",
+  "agentAction.focusing": "フォーカス中",
+  "agentAction.moving": "ポインター移動中",
+  "agentAction.pressing": "押下中",
+  "agentAction.scrolling": "スクロール中",
   "agents.addKinds": "サブスクリプション、従量制、またはローカル",
   "agents.addTitle": "エージェントを追加",
   "agents.app": "アプリ",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Sélection",
+  "agentAction.clicking": "Clic",
+  "agentAction.dragging": "Glissement",
+  "agentAction.filling": "Remplissage",
+  "agentAction.focusing": "Focalisation",
+  "agentAction.moving": "Déplacement du pointeur",
+  "agentAction.pressing": "Appui",
+  "agentAction.scrolling": "Défilement",
   "agents.addKinds": "Abonnement, à l'usage ou local",
   "agents.addTitle": "Ajouter un agent",
   "agents.app": "Appli",

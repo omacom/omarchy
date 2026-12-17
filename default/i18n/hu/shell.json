@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Kiválasztás",
+  "agentAction.clicking": "Kattintás",
+  "agentAction.dragging": "Húzás",
+  "agentAction.filling": "Kitöltés",
+  "agentAction.focusing": "Fókuszálás",
+  "agentAction.moving": "Mutató mozgatása",
+  "agentAction.pressing": "Megnyomás",
+  "agentAction.scrolling": "Görgetés",
   "agents.addKinds": "Előfizetéses, használatalapú vagy helyi",
   "agents.addTitle": "Ügynök hozzáadása",
   "agents.app": "Alkalmazás",

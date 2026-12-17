@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Triant",
+  "agentAction.clicking": "Fent clic",
+  "agentAction.dragging": "Arrossegant",
+  "agentAction.filling": "Omplint",
+  "agentAction.focusing": "Enfocant",
+  "agentAction.moving": "Movent el punter",
+  "agentAction.pressing": "Prement",
+  "agentAction.scrolling": "Desplaçant",
   "agents.addKinds": "Subscripció, per ús o local",
   "agents.addTitle": "Afegeix un agent",
   "agents.app": "Aplicació",

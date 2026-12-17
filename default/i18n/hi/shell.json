@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "चुन रहा है",
+  "agentAction.clicking": "क्लिक कर रहा है",
+  "agentAction.dragging": "खींच रहा है",
+  "agentAction.filling": "भर रहा है",
+  "agentAction.focusing": "फ़ोकस कर रहा है",
+  "agentAction.moving": "पॉइंटर ले जा रहा है",
+  "agentAction.pressing": "दबा रहा है",
+  "agentAction.scrolling": "स्क्रॉल कर रहा है",
   "agents.addKinds": "सदस्यता, प्रति-उपयोग, या स्थानीय",
   "agents.addTitle": "एजेंट जोड़ें",
   "agents.app": "ऐप",

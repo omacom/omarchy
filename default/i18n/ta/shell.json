@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "தேர்ந்தெடுக்கிறது",
+  "agentAction.clicking": "கிளிக் செய்கிறது",
+  "agentAction.dragging": "இழுக்கிறது",
+  "agentAction.filling": "நிரப்புகிறது",
+  "agentAction.focusing": "கவனம் செலுத்துகிறது",
+  "agentAction.moving": "சுட்டியை நகர்த்துகிறது",
+  "agentAction.pressing": "அழுத்துகிறது",
+  "agentAction.scrolling": "உருட்டுகிறது",
   "agents.addKinds": "சந்தா, பயன்பாட்டுக்கு ஏற்ப, அல்லது உள்ளூர்",
   "agents.addTitle": "ஏஜென்டைச் சேர்க்கவும்",
   "agents.app": "செயலி",

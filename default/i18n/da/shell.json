@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Vælger",
+  "agentAction.clicking": "Klikker",
+  "agentAction.dragging": "Trækker",
+  "agentAction.filling": "Udfylder",
+  "agentAction.focusing": "Fokuserer",
+  "agentAction.moving": "Flytter markør",
+  "agentAction.pressing": "Trykker",
+  "agentAction.scrolling": "Ruller",
   "agents.addKinds": "Abonnement, pr. brug eller lokal",
   "agents.addTitle": "Tilføj en agent",
   "agents.app": "App",

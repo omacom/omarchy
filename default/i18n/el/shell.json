@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Επιλογή",
+  "agentAction.clicking": "Κλικ",
+  "agentAction.dragging": "Σύρσιμο",
+  "agentAction.filling": "Συμπλήρωση",
+  "agentAction.focusing": "Εστίαση",
+  "agentAction.moving": "Μετακίνηση δείκτη",
+  "agentAction.pressing": "Πάτημα",
+  "agentAction.scrolling": "Κύλιση",
   "agents.addKinds": "Συνδρομή, ανά χρήση ή τοπικό",
   "agents.addTitle": "Πρόσθεσε έναν agent",
   "agents.app": "Εφαρμογή",

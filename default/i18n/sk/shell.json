@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Vyberanie",
+  "agentAction.clicking": "Klikanie",
+  "agentAction.dragging": "Ťahanie",
+  "agentAction.filling": "Vypĺňanie",
+  "agentAction.focusing": "Zaostrovanie",
+  "agentAction.moving": "Presúvanie ukazovateľa",
+  "agentAction.pressing": "Stláčanie",
+  "agentAction.scrolling": "Rolovanie",
   "agents.addKinds": "Predplatné, za použitie alebo lokálne",
   "agents.addTitle": "Pridať agenta",
   "agents.app": "Aplikácia",

@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Velur",
+  "agentAction.clicking": "Smellir",
+  "agentAction.dragging": "Dregur",
+  "agentAction.filling": "Fyllir út",
+  "agentAction.focusing": "Setur fókus",
+  "agentAction.moving": "Færir bendil",
+  "agentAction.pressing": "Ýtir á",
+  "agentAction.scrolling": "Skrunar",
   "agents.addKinds": "Áskrift, greitt eftir notkun eða staðbundið",
   "agents.addTitle": "Bæta við umboðsmanni",
   "agents.app": "Forrit",

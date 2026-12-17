@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Kuchagua",
+  "agentAction.clicking": "Kubofya",
+  "agentAction.dragging": "Kuburuta",
+  "agentAction.filling": "Kujaza",
+  "agentAction.focusing": "Kulenga",
+  "agentAction.moving": "Kusogeza kiashiria",
+  "agentAction.pressing": "Kubonyeza",
+  "agentAction.scrolling": "Kutembeza",
   "agents.addKinds": "Usajili, kwa matumizi, au wa ndani",
   "agents.addTitle": "Ongeza wakala",
   "agents.app": "Programu",

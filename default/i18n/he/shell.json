@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "בוחר",
+  "agentAction.clicking": "לוחץ",
+  "agentAction.dragging": "גורר",
+  "agentAction.filling": "ממלא",
+  "agentAction.focusing": "ממקד",
+  "agentAction.moving": "מזיז את הסמן",
+  "agentAction.pressing": "מקיש",
+  "agentAction.scrolling": "גולל",
   "agents.addKinds": "מנוי, לפי שימוש, או מקומי",
   "agents.addTitle": "הוספת סוכן",
   "agents.app": "אפליקציה",

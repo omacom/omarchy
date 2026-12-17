@@ -1,4 +1,12 @@
 {
+  "agentAction.choosing": "Auswählen",
+  "agentAction.clicking": "Klicken",
+  "agentAction.dragging": "Ziehen",
+  "agentAction.filling": "Ausfüllen",
+  "agentAction.focusing": "Fokussieren",
+  "agentAction.moving": "Zeiger bewegen",
+  "agentAction.pressing": "Drücken",
+  "agentAction.scrolling": "Scrollen",
   "agents.addKinds": "Abo, nutzungsbasiert oder lokal",
   "agents.addTitle": "Agent hinzufügen",
   "agents.app": "App",
