@@ -868,6 +868,25 @@ grep -qxF 'o.workspace_mode({ workspace = "2", mode = "floating" })' "$modes_dir
 pass "a renumbered workspace keeps floating"
 
 rm -f "$modes_dir"/*.lua
+printf 'o.workspace_mode({ workspace = "2", mode = "floating" })\n' >"$modes_dir/2.lua"
+printf 'o.workspace_mode({ workspace = "12", mode = "scrolling" })\n' >"$modes_dir/12.lua"
+if ! run_lua '
+local moved = window("0x1", 2)
+require("default.hypr.workspace-layouts")
+local modes = require("default.hypr.workspace-modes")
+assert(moved.floating, "the window should float under the borrowed layout")
+moved.workspace.id = 12
+modes.renumber(2, 12, true)
+assert(not moved.floating, "the floating window was not tiled under the saved scrolling layout")
+' TITLEBARS_INSTALLED=1; then
+  fail "a legacy visitor keeps both saved layouts and applies its destination layout"
+fi
+grep -qxF 'o.workspace_mode({ workspace = "2", mode = "floating" })' "$modes_dir/2.lua" &&
+  grep -qxF 'o.workspace_mode({ workspace = "12", mode = "scrolling" })' "$modes_dir/12.lua" ||
+  fail "legacy renumbering leaves the saved layouts under both numbers"
+pass "a legacy visitor keeps both saved layouts and applies its destination layout"
+
+rm -f "$modes_dir"/*.lua
 if ! run_lua '
 window("0x1", 3)
 require("default.hypr.workspace-layouts")

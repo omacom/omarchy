@@ -227,6 +227,12 @@ hl = {
       end,
     },
     window = {
+      tag = function(spec)
+        return function()
+          local tag = spec.tag:sub(2)
+          world.windows[spec.window.address].tags[tag] = spec.tag:sub(1, 1) == "+" or nil
+        end
+      end,
       move = function(spec)
         return function()
           if spec.monitor then
@@ -1083,28 +1089,52 @@ check(not table.concat(forgotten, " "):find("12", 1, true), "the minimized windo
 ' || fail "a visitor leaves the number whose windows are only minimized alone"
 pass "a visitor leaves the number whose windows are only minimized alone"
 
-# A merged record from an older session must not move a saved layout onto the
-# number that already has one when the next session starts.
+run_lua minimized-roundtrip '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.focused = "DP-1"
+window("0xb", 12)
+minimized("0xc", 12)
+world.focused = "eDP-1"
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xb"].workspace == 2, "the visitor did not join the panel as 2")
+local tags = world.windows["0xc"].tags
+check(tags["omarchy-minimized-from-2"] and not tags["omarchy-minimized-from-12"], "the dock still restores the window to 12 while away")
+
+plug("DP-3", 3, "LG", 3)
+world.handlers["monitor.added"]({ name = "DP-3" })
+check(world.windows["0xb"].workspace == 12, "the visitor could not return to its own number")
+check(tags["omarchy-minimized-from-12"] and not tags["omarchy-minimized-from-2"], "the dock still restores the window to 2 after returning")
+' || fail "minimized windows follow a live workspace when it is renumbered"
+pass "minimized windows follow a live workspace when it is renumbered"
+
 run_lua startup-preserves-pins '
 local dir = os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors"
 os.execute("mkdir -p " .. dir)
 local merged = io.open(dir .. "/workspaces-merged", "w")
-merged:write("2\t12\tLG\n")
+merged:write("2\t12\tLG\nlayout\t3\t13\tLG\n")
 merged:close()
 local renumbered = {}
 local forgotten = {}
 package.loaded["default.hypr.workspace-modes"] = {
   renumber = function(from, to) renumbered[#renumbered + 1] = from .. ">" .. to end,
-  saved = function(id) return id == 2 or id == 12 end,
+  saved = function(id) return id == 2 or id == 3 or id == 12 or id == 13 end,
   forget = function(id) forgotten[#forgotten + 1] = tostring(id) end,
 }
 plug("eDP-1", 0, "Panel", 1)
 load_module()
 world.handlers["hyprland.start"]()
 check(#renumbered == 0, "a startup record overwrote a saved layout: " .. table.concat(renumbered, " "))
-check(table.concat(forgotten, " ") == "2", "the borrowed number was not cleared: " .. table.concat(forgotten, " "))
-' || fail "a startup record does not overwrite a saved layout at the home number"
-pass "a startup record does not overwrite a saved layout at the home number"
+check(table.concat(forgotten, " ") == "3", "only the layout tracked by a new-format record should be cleared: " .. table.concat(forgotten, " "))
+' || fail "startup preserves independent pins from legacy merge records"
+pass "startup preserves independent pins from legacy merge records"
 
 # A number with only minimized windows still waiting from it is not free for a
 # visitor to take, even when nothing is saved under it.

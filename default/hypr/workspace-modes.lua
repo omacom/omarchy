@@ -491,8 +491,13 @@ end
 -- starts fresh. The number it takes has nothing saved for it, as per-monitor
 -- workspaces leave a number with a saved layout to the next workspace opened
 -- under it, so a workspace with no mode of its own has nothing to change.
-function M.renumber(from, to)
+function M.renumber(from, to, preserve_layouts)
   from, to = tostring(from), tostring(to)
+  if preserve_layouts then
+    arrange(hl.get_workspace_windows(to))
+    return
+  end
+
   local mode = modes[from]
   if not mode then
     return
