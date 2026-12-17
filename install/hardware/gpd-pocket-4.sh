@@ -24,7 +24,31 @@ if omarchy-hw-gpd-pocket-4; then
     fi
     gpd_limine_conf="${gpd_esp:-/boot}/limine.conf"
     if sudo test -f "$gpd_limine_conf" && ! sudo grep -q "^interface_rotation:" "$gpd_limine_conf"; then
-      sudo sed -i "1i interface_rotation: 90" "$gpd_limine_conf"
+      # Stage a verified copy beside the live config and rename it atomically,
+      # so a failed or partial write cannot become the next boot's menu.
+      gpd_staged="${gpd_limine_conf}.omarchy-gpd.new"
+      gpd_candidate=$(mktemp)
+      if { printf 'interface_rotation: 90\n'; sudo cat "$gpd_limine_conf"; } >"$gpd_candidate" &&
+        gpd_mode=$(sudo stat -c %a "$gpd_limine_conf") &&
+        chmod "$gpd_mode" "$gpd_candidate" &&
+        gpd_free=$(sudo df --output=avail -B1 "$gpd_limine_conf" | tail -n 1 | tr -d '[:space:]') &&
+        gpd_size=$(stat -c %s "$gpd_candidate") &&
+        [[ $gpd_free =~ ^[0-9]+$ ]] &&
+        (( gpd_free > gpd_size + 4096 )) &&
+        sudo rm -f "$gpd_staged" &&
+        sudo cp "$gpd_candidate" "$gpd_staged" &&
+        sudo sync "$gpd_staged" &&
+        sudo cmp -s "$gpd_candidate" "$gpd_staged" &&
+        sudo mv -f "$gpd_staged" "$gpd_limine_conf" &&
+        sudo sync "$gpd_limine_conf" &&
+        sudo cmp -s "$gpd_candidate" "$gpd_limine_conf"; then
+        rm -f "$gpd_candidate"
+      else
+        echo "Could not safely add Limine interface_rotation to $gpd_limine_conf; leaving it unchanged." >&2
+        sudo rm -f "$gpd_staged"
+        rm -f "$gpd_candidate"
+        return 1
+      fi
     fi
   fi
 
