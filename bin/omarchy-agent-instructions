@@ -41,6 +41,7 @@ declare -A links=(
   [claude]="$HOME/.claude/CLAUDE.md"
   [codex]="$HOME/.codex/AGENTS.md"
   [pi]="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AGENTS.md"
+  [omo]="${OMO_CODING_AGENT_DIR:-$HOME/.omo/agent}/AGENTS.md"
   [opencode]="${OPENCODE_CONFIG_DIR:-$config/opencode}/AGENTS.md"
   [agy]="$HOME/.gemini/config/AGENTS.md"
   [grok]="$HOME/.grok/AGENTS.md"
