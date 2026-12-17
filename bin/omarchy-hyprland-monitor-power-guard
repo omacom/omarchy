@@ -593,6 +593,12 @@ disable_output() {
   }
 
   if ! hyprctl_safe eval "hl.monitor({ output = \"$output\", disabled = true })" >/dev/null 2>&1; then
+    load_monitors || true
+    monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+    if [[ -z $monitor ]] || jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+      log "could not confirm the disable of $output, but it is disabled; keeping its saved state"
+      return 0
+    fi
     clear_state "$output"
     log "could not disable $output"
     return 1

@@ -60,6 +60,9 @@ eval)
   else
     rm -f "$temporary"
   fi
+  if [[ -n ${FAKE_HYPRCTL_FAIL_AFTER_APPLY:-} ]]; then
+    exit 1
+  fi
   ;;
 reload)
   printf 'reload\n' >>"$FAKE_ACTIONS"
@@ -195,6 +198,7 @@ run_guard() {
     FAKE_ACTIONS="$actions" \
     FAKE_DDC_SEQUENCE="$ddc_sequence" \
     FAKE_DDC_COUNTER="$ddc_counter" \
+    FAKE_HYPRCTL_FAIL_AFTER_APPLY="${FAKE_HYPRCTL_FAIL_AFTER_APPLY:-}" \
     "$ROOT/bin/omarchy-hyprland-monitor-power-guard" "$@"
 }
 
@@ -310,6 +314,20 @@ run_guard --once >"$guard_log" 2>&1 || fail "guard handles a timeout after an of
 assert_disabled HDMI-A-1
 assert_state_exists
 pass "a timeout after an off answer still suspends the monitor"
+
+# A failed client response after Hyprland applied the disable must not discard
+# the saved layout: a disabled output without state can never be restored.
+reset_state
+printf 'VCP D6 SNC x04\nVCP D6 SNC x04\n' >"$ddc_sequence"
+FAKE_HYPRCTL_FAIL_AFTER_APPLY=1
+run_guard --once >"$guard_log" 2>&1 || {
+  unset FAKE_HYPRCTL_FAIL_AFTER_APPLY
+  fail "guard keeps state when a failed disable was still applied"
+}
+unset FAKE_HYPRCTL_FAIL_AFTER_APPLY
+assert_disabled HDMI-A-1
+assert_state_exists
+pass "a disable whose client reports failure keeps its saved state"
 
 reset_state
 printf 'VCP D6 SNC x04\nVCP D6 SNC x01\n' >"$ddc_sequence"
