@@ -288,17 +288,29 @@ def match_source_names(provider: str, registry: dict[str, Any], copied: list[tup
 def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> list[str]:
   accounts.recover(provider)
   token_profiles = provider == "claude" and hasattr(accounts, "claude_oauth_profile")
+  incoming_profiles = {}
   if token_profiles:
     registry = accounts.load(provider)
     for account in registry["accounts"]:
       accounts.claude_oauth_profile(accounts.oauth(login_home(provider, registry, account)))
     for entry in incoming["accounts"]:
-      profile = accounts.claude_oauth_profile(entry["files"][".credentials.json"]["claudeAiOauth"])
-      if not profile and not entry.get("claudeProfile"):
+      login = entry["files"][".credentials.json"]["claudeAiOauth"]
+      key = accounts.claude_token_key(login)
+      profile = accounts.claude_oauth_profile(login) or entry.get("claudeProfile")
+      if not key or not profile:
         raise accounts.AccountError(f"Couldn't verify the Claude login for {entry['label']}. Refresh it on the source machine before copying.")
+      if profile["accountId"] != entry["accountId"] or key in incoming_profiles:
+        raise accounts.AccountError("Transferred credentials do not match their account identity")
+      incoming_profiles[key] = profile
 
   def identity(home: Path) -> dict[str, str]:
     return accounts.identity(provider, home, fetch=False) if token_profiles else accounts.identity(provider, home)
+
+  def destination_id(home: Path) -> str:
+    found = identity(home)["accountId"]
+    if found or not token_profiles:
+      return found
+    return incoming_profiles.get(accounts.claude_token_key(accounts.oauth(home)), {}).get("accountId", "")
 
   backups = {}
   backup_dirs = []
@@ -316,13 +328,13 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
       homes = [login_home(provider, registry, a) for a in registry["accounts"]]
       if token_profiles:
         for account, home in zip(registry["accounts"], homes):
-          if accounts.has_login(home) and not identity(home)["accountId"]:
+          if accounts.has_login(home) and not destination_id(home):
             raise accounts.AccountError(f"Couldn't verify the Claude login for {account['label']}. Refresh it on the destination machine before copying.")
         was_empty = not any(saved_credentials(provider, home) for home in homes)
       else:
         was_empty = not any(identity(home)["accountId"] and login_files(provider, home) for home in homes)
       for entry in incoming["accounts"]:
-        existing = next((a for a in registry["accounts"] if identity(login_home(provider, registry, a))["accountId"] == entry["accountId"]), None)
+        existing = next((a for a in registry["accounts"] if destination_id(login_home(provider, registry, a)) == entry["accountId"]), None)
         if existing and login_files(provider, login_home(provider, registry, existing)) and not replace:
           copied.append((entry, existing))
           results.append(("kept", existing))
@@ -371,9 +383,9 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
             data = current
           write_json(path, data)
         found = identity(home)
-        if token_profiles and not found["accountId"] and (profile := entry.get("claudeProfile")):
+        if token_profiles and not found["accountId"]:
           login = accounts.oauth(home)
-          if login == entry["files"][".credentials.json"]["claudeAiOauth"] and accounts.claude_token_key(login):
+          if login == entry["files"][".credentials.json"]["claudeAiOauth"] and (profile := incoming_profiles.get(accounts.claude_token_key(login))):
             accounts.save_claude_profile(login, profile)
             found = {
               "accountId": profile["accountId"],

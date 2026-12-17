@@ -129,6 +129,16 @@ else:
 assert not state.registry_path("claude").exists()
 assert state.oauth(primary) == local_login
 
+machine("matching-destination")
+os.environ["XDG_CACHE_HOME"] = str(root / "matching-cache")
+primary = state.primary_home("claude")
+for name, data in work["files"].items():
+  transfer.write_json(transfer.file_path("claude", primary, name), data)
+incoming = {"accounts": [work], "active": "work", "threshold": 90}
+assert "kept" in transfer.import_provider("claude", incoming, False)[0]
+assert "copied" in transfer.import_provider("claude", incoming, True)[0]
+assert len(state.load("claude")["accounts"]) == 1
+
 machine("cold-destination")
 os.environ["XDG_CACHE_HOME"] = str(root / "cold-cache")
 incoming = {"accounts": [work], "active": "work", "threshold": 90}
@@ -429,6 +439,7 @@ PY
 pass "account transfer copies all providers, rebuilds homes, preserves settings, and protects existing logins"
 pass "an expired Claude login keeps its verified identity on a destination with an empty cache"
 pass "Claude account copy reports unverified source and destination logins"
+pass "Claude account copy matches an expired destination login by the exact incoming token"
 
 cat >"$test_tmp/bin/ssh" <<'SH'
 #!/bin/bash
