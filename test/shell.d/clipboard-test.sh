@@ -171,6 +171,7 @@ chmod +x "$TMPDIR/bin/timeout"
 
 cat >"$TMPDIR/bin/wl-copy" <<'SH'
 #!/bin/bash
+printf '%s\n' "$@" >"$WL_COPY_OUT.args"
 cat >"$WL_COPY_OUT"
 SH
 
@@ -422,6 +423,9 @@ rm -f "$TMPDIR/bin/hyprctl"
 
 [[ $(<"$TMPDIR/copied") == "$TMPDIR/image.png" && $(<"$TMPDIR/wtype") == "-M shift -k Insert -m shift" ]] || fail "clipboard file paste helper pastes an image's path into terminals"
 pass "clipboard file paste helper pastes an image's path into terminals"
+
+grep -Fxq -- '--sensitive' "$TMPDIR/copied.args" || fail "clipboard file paste helper keeps terminal image paths out of history"
+pass "clipboard file paste helper keeps terminal image paths out of history"
 
 jq -n --arg url 'https://example.com/docs' --arg text "$(printf 'plain text\nsecond line')" --arg image "$TMPDIR/image.png" \
   '[{type:"text", text:$url}, {type:"text", text:$text}, {type:"image", mime:"image/png", path:$image}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"

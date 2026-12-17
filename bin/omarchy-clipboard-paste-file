@@ -28,7 +28,8 @@ fi
 # default/hypr/apps/terminals.lua; dynamic tags carry a trailing "*".
 if [[ $copy_only == "false" && $mime == image/* ]] &&
   hyprctl activewindow -j | jq -e 'any(.tags[]?; . == "terminal*" or . == "terminal")' >/dev/null; then
-  printf '%s' "$path" | wl-copy
+  # Keep the generated path out of clipboard history.
+  printf '%s' "$path" | wl-copy --sensitive
 else
   wl-copy --type "$mime" < "$path"
 fi
