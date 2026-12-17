@@ -713,18 +713,34 @@ def oauth(home: Path) -> dict[str, Any]:
 # move, so no sign-in is overwritten before it's been kept.
 def agy_read(home: Path) -> str:
   if home == primary_home("agy"):
-    found = {}
-    for username in AGY_KEYRING_USERS:
-      if agy_keyring_has(username):
-        found[username] = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False).stdout.strip()
-    if len(set(found.values())) > 1:
+    found = [text for text in (agy_keyring_lookup(u) for u in AGY_KEYRING_USERS) if text]
+    # Entries agy's versions kept for the same account differ only in how
+    # fresh their access token is: the later one is the sign-in.
+    if len({agy_refresh_token(text) for text in found}) > 1:
       raise AccountError("The keyring holds two different Gemini sign-ins. Run `agy login` to sign in once, then try again.")
     if found:
-      return next(iter(found.values()))
+      return max(found, key=agy_expiry)
   try:
     return (home / AGY_TOKEN).read_text(encoding="utf-8").strip()
   except OSError:
     return ""
+
+
+# When a sign-in's access token lapses, as seconds since the epoch (0 when
+# it doesn't say): agy writes a number or an ISO time.
+def agy_expiry(raw: str) -> float:
+  try:
+    data = json.loads(raw)
+  except ValueError:
+    return 0.0
+  token = data.get("token") if isinstance(data, dict) else None
+  value = (token if isinstance(token, dict) else data).get("expiry") if isinstance(data, dict) else None
+  if isinstance(value, (int, float)) and not isinstance(value, bool):
+    return float(value) / 1000 if value > 1e12 else float(value)
+  try:
+    return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+  except (TypeError, ValueError):
+    return 0.0
 
 
 def agy_refresh_token(raw: str) -> str:
@@ -752,18 +768,22 @@ def agy_write(home: Path, raw: str) -> None:
   write_private(path, raw)
 
 
-# 0 when the keyring holds the entry, 1 when it doesn't, and an error when the
-# keyring couldn't be asked, which is no answer that it's empty.
-def agy_keyring_has(username: str) -> bool:
+# An entry's text, or None when the keyring doesn't hold it. A keyring that
+# couldn't be asked is an error, never an empty slot.
+def agy_keyring_lookup(username: str) -> str | None:
   try:
     found = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False)
   except (OSError, subprocess.SubprocessError):
     raise AccountError("Couldn't check the keyring for Gemini's sign-in.")
   if found.returncode == 0:
-    return True
+    return found.stdout.strip()
   if found.stderr.strip():
     raise AccountError("Couldn't check the keyring for Gemini's sign-in.")
-  return False
+  return None
+
+
+def agy_keyring_has(username: str) -> bool:
+  return agy_keyring_lookup(username) is not None
 
 
 # Every entry is checked before anything goes, so a keyring that can't be
