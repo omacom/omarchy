@@ -106,7 +106,9 @@ def _position(x: float | None = None, y: float | None = None, clamp: bool = Fals
   return current
 
 
-def _unchanged(position: dict | None):
+def _still(allowed=None, position: dict | None = None) -> None:
+  if allowed is not None and not allowed():
+    raise ComputerError("The person took the screen back, so the pointer stopped")
   if position is not None and hypr.cursor() != position:
     raise ComputerError("The pointer moved. The action stopped")
 
@@ -115,7 +117,7 @@ def _mark(label: str, x: float, y: float):
   if hypr.SHOW_ACTIONS:
     position = _position()
     activity.show(label, x - 8, y - 8)
-    _unchanged(position)
+    _still(position=position)
 
 
 def click(x: float, y: float, button: str = "left", count: int = 1, guard=None, allowed=None) -> dict:
@@ -132,8 +134,7 @@ def click(x: float, y: float, button: str = "left", count: int = 1, guard=None, 
         time.sleep(0.06)
       if guard is not None:
         guard()
-      _still(allowed)
-      _unchanged(position)
+      _still(allowed, position)
       pointer.button(code, True)
       try:
         time.sleep(0.02)
@@ -142,11 +143,6 @@ def click(x: float, y: float, button: str = "left", count: int = 1, guard=None, 
   finally:
     pointer.close()
   return {"clicked": {"x": x, "y": y, "button": button, "count": count}}
-
-
-def _still(allowed) -> None:
-  if allowed is not None and not allowed():
-    raise ComputerError("The person took the screen back, so the pointer stopped")
 
 
 def scroll(notches: int, x: float | None = None, y: float | None = None, horizontal: bool = False, allowed=None) -> dict:
@@ -161,8 +157,7 @@ def scroll(notches: int, x: float | None = None, y: float | None = None, horizon
     if x is None and position is not None:
       activity.show("Scrolling", position["x"] - 8, position["y"] - 8)
     for _ in range(abs(notches)):
-      _still(allowed)  # a long scroll stops once the person takes a lent screen back
-      _unchanged(position)
+      _still(allowed, position)
       pointer.scroll(1 if notches > 0 else -1, horizontal)
   finally:
     pointer.close()
@@ -190,14 +185,12 @@ def drag(x1: float, y1: float, x2: float, y2: float, button: str = "left", steps
     pointer.move_to(x1, y1, layout)
     position = _position(x1, y1)
     time.sleep(0.03)
-    _still(allowed)
-    _unchanged(position)
+    _still(allowed, position)
     pointer.button(code, True)
     try:
       for x, y in path(x1, y1, x2, y2, steps):
         time.sleep(0.015)
-        _still(allowed)
-        _unchanged(position)
+        _still(allowed, position)
         pointer.move_to(x, y, layout)
         position = _position(x, y, clamp=True)
       time.sleep(0.03)

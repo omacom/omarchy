@@ -326,8 +326,6 @@ def _act(verb: str, a, guard=None):
     guard_point = None
     if verb == "click-at":
       def guard_point():
-        if allowed is not None and not allowed():
-          raise ComputerError("The screen is no longer lent")
         capture.guard_screenshot_point(photographed, a.x, a.y)
 
       guard_point()
