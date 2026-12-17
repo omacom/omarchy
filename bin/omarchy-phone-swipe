@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:summary=Swipe across the phone's screen between two points in screen pixels
+# omarchy:args=<x1> <y1> <x2> <y2> [--ms 300] [--no-changes] [--device serial] [--json]
+# omarchy:examples=omarchy phone swipe 540 1800 540 600
+
+PYTHONPATH="$OMARCHY_PATH/default/phone${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_phone swipe "$@"
