@@ -1,37 +1,37 @@
 # Tīklošana
 
-Lai pieslēgtos Wi-Fi, noklikšķiniet uz tīkla ikonas [augšējā joslā](09-the-top-bar.md) vai nospiediet `Super + Ctrl + N`. Šis panelis meklē Wi-Fi tīklus, rāda signāla stiprumu un izveido savienojumu. Ethernet nevajag neko: pievienojiet to, un tas darbojas.
+Lai pieslēgtos Wi-Fi, noklikšķiniet uz tīkla ikonas [augšējā joslā](09-the-top-bar.md) vai nospiediet `Super + Ctrl + N`. Šis panelis meklē Wi-Fi tīklus, rāda signāla stiprumu un izveido savienojumu. Ethernet gadījumā nekas nav jādara: vienkārši pievienojiet to, un viss darbojas.
 
-Ja labprātāk paliekat terminālī, `nmtui` sniedz tās pašas vadīklas, un ir arī `omarchy network` komandu grupa, kas aprakstīta [tālāk](#networking-from-the-terminal). Aiz visa tā stāv NetworkManager, standarta Linux tīkla pakalpojums.
+Ja labprātāk paliekat terminālī, `nmtui` piedāvā tās pašas vadīklas, un ir arī `omarchy network` komandu grupa, kas aprakstīta [zemāk](#networking-from-the-terminal). Aiz visa tā stāv NetworkManager, standarta Linux tīklošanas pakalpojums.
 
-## Pieteikšanās viesnīcu un lidostu Wi-Fi tīklos
+## Pierakstīšanās viesnīcu un lidostu Wi-Fi
 
-Viesnīcas, lidostas un kafejnīcas bieži ļauj pievienoties savam Wi-Fi, bet bloķē internetu, līdz esat pieteikušies vai tīmekļa lapā piekrituši to noteikumiem. Omarchy pamana, kad tīkls tā dara.
+Viesnīcas, lidostas un kafejnīcas bieži ļauj pievienoties savam Wi-Fi, bet bloķē internetu, līdz tīmekļa lapā esat pierakstījušies vai piekrituši to noteikumiem. Omarchy pamana, kad tīkls tā dara.
 
-1. Pievienojieties tīklam kā parasti no tīkla paneļa (`Super + Ctrl + N`).
-2. Tīkls ir atzīmēts kā _Nepieciešama pieteikšanās_, un panelī ir redzama poga _Pieteikties tīklā_. Noklikšķiniet uz tās.
-3. Tīkla pieteikšanās lapa atveras mazā peldošā logā. Piesakieties vai piekrītiet noteikumiem.
-4. Logs aizveras pats, tiklīdz esat tiešsaistē.
+1. Kā parasti pievienojieties tīklam no tīkla paneļa (`Super + Ctrl + N`).
+2. Tīkls ir atzīmēts kā _Sign-in required_, un panelī ir redzama poga _Sign into network_. Noklikšķiniet uz tās.
+3. Nelielā peldošā logā atveras tīkla pierakstīšanās lapa. Pierakstieties vai piekrītiet noteikumiem.
+4. Tiklīdz esat tiešsaistē, logs aizveras pats.
 
-Ja izmantojat [Tailscale](#tailscale) izejas mezglu, Omarchy to aptur, kamēr piesakāties, jo pieteikšanās lapu caur tuneli nevar sasniegt, un ieslēdz to pašu izejas mezglu atpakaļ, tiklīdz esat tiešsaistē. Paziņojums pavēsta, kad tas izdara abus.
+Ja lietojat [Tailscale](#tailscale) izejas mezglu, Omarchy to uz pierakstīšanās laiku aptur, jo pierakstīšanās lapu caur tuneli nevar sasniegt, un ieslēdz to pašu izejas mezglu atpakaļ, tiklīdz esat tiešsaistē. Paziņojums jums par to paziņo abos gadījumos.
 
-Ja panelī tā vietā ir rakstīts _Ierobežota interneta piekļuve_, tīkls nepiedāvā pieteikšanās lapu. Tas ir savienots, bet internets aiz tā neatbild.
+Ja panelī tā vietā ir rakstīts _Limited internet access_, tīkls nepiedāvā nevienu pierakstīšanās lapu. Savienojums ir izveidots, bet internets aiz tā neatbild.
 
 ## Wi-Fi kopīgošana
 
-Tā vietā, lai skaļi nolasītu garu paroli, Omarchy izvēlnē (`Super + Space`) palaidiet _Iestatīšana > Tīkls > QR Code_, kamēr esat pieslēdzies Wi-Fi. Tas ekrānā parāda QR kodu, ko jebkura tālruņa kamera var noskenēt, lai pievienotos. Tas ir viens no tiem sīkumiem, ko izmantosiet biežāk, nekā gaidāt, tiklīdz zināsiet, ka tas tur ir.
+Tā vietā, lai garu paroli skaļi lasītu priekšā, kamēr esat Wi-Fi tīklā, Omarchy izvēlnē (`Super + Space`) palaidiet _Setup > Network > QR Code_. Tad ekrānā parādās QR kods, ko jebkura tālruņa kamera var noskenēt, lai pievienotos. Tas ir viens no tiem sīkumiem, ko izmantosiet biežāk, nekā gaidāt, tiklīdz zināsiet, ka tas tur ir.
 
-Ja jums patiešām vajadzīga pati parole, `omarchy network password <interface>` to izdrukā.
+Ja jums patiešām vajag pašu paroli, `omarchy network password <interface>` to izdrukā.
 
 ## Darba un universitātes Wi-Fi
 
-Eduroam vai darba Wi-Fi gadījumā ievērojiet savas iestādes Linux iestatīšanas norādījumus. Izmantojiet tās nodrošināto savienojuma profilu vai NetworkManager konfigurējiet tās norādīto autentifikācijas metodi, uzticamo sertifikātu un servera nosaukumu.
+Lai pieslēgtos eduroam vai darba Wi-Fi, ievērojiet savas iestādes Linux iestatīšanas norādījumus. Izmantojiet tās nodrošināto savienojuma profilu vai NetworkManager iestatiet tās norādīto autentifikācijas metodi, uzticamo sertifikātu un servera nosaukumu.
 
-Omarchy tīkla panelis un tā Wi-Fi komanda var izveidot PEAP/MSCHAPv2 profilu no lietotājvārda un paroles frāzes. Abi servera sertifikāta iestatījumus atstāj tukšus, tāpēc jūsu dators nevar pārbaudīt, vai tīkls pieder jūsu iestādei.
+Omarchy tīkla panelis un tā Wi-Fi komanda var izveidot PEAP/MSCHAPv2 profilu no lietotājvārda un paroles frāzes. Abi atstāj servera sertifikāta iestatījumus tukšus, tāpēc jūsu dators nevar pārbaudīt, vai tīkls patiešām pieder jūsu iestādei.
 
 ## Slēptie tīkli
 
-Tīkls, kas neizplata savu nosaukumu, sarakstā nebūs, tāpēc no termināļa pievienojieties tam pēc nosaukuma:
+Tīkls, kas neraida savu nosaukumu, sarakstā nebūs, tāpēc pievienojieties tam pēc nosaukuma no termināļa:
 
 ```
 nmcli --ask device wifi connect "Basement" hidden yes
@@ -41,22 +41,22 @@ Ja tiek prasīts, ievadiet Wi-Fi paroli. NetworkManager saglabā savienojumu nā
 
 ## Statiska IP adrese Ethernet tīklā
 
-Ethernet savu adresi saņem automātiski. Ja jums vajadzīga fiksēta adrese, piemēram, serverim vai tīklam bez DHCP, iestatiet to no termināļa:
+Ethernet adresi saņem automātiski. Ja jums vajag fiksētu adresi, piemēram, serverim vai tīklā bez DHCP, iestatiet to no termināļa:
 
 ```
 omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.1.1
 ```
 
-`omarchy network ethernet dhcp` atjauno automātisko adresēšanu, un `omarchy network ethernet status` parāda savienojuma ātrumu un pašreizējo adresi. Ja DNS iestatāt ar `--dns`, vadu profils šo iestatījumu saglabā. Lai visā sistēmā atjaunotu automātisko DNS, izvēlieties _Iestatīšana > Tīkls > DNS > DHCP_.
+`omarchy network ethernet dhcp` atjauno automātisko adresēšanu, un `omarchy network ethernet status` parāda savienojuma ātrumu un pašreizējo adresi. Ja DNS iestatāt ar `--dns`, vadu profils šo iestatījumu saglabā. Lai visā sistēmā atjaunotu automātisku DNS, izvēlieties _Setup > Network > DNS > DHCP_.
 
 ## Tīklošana no termināļa
 
-Visam, ko dara tīkla panelis, ir komanda, un to izmanto arī jūsu aģents:
+Visam, ko dara tīkla panelis, ir sava komanda, kas ir arī tas, ko izmanto jūsu aģents:
 
 | Komanda | Ko tā dara |
 | --- | --- |
 | `omarchy network wifi status` | Radio, savienojums, signāls, josla un IP |
-| `omarchy network wifi list --rescan` | Tuvumā esošie tīkli (`--known` saglabātajiem) |
+| `omarchy network wifi list --rescan` | Tuvējie tīkli (`--known` saglabātajiem) |
 | `omarchy network wifi connect <ssid>` | Pievienoties tīklam |
 | `omarchy network wifi disconnect` | Atvienoties no pašreizējā tīkla |
 | `omarchy network wifi forget <ssid>` | Dzēst saglabātu tīklu |
@@ -64,58 +64,68 @@ Visam, ko dara tīkla panelis, ir komanda, un to izmanto arī jūsu aģents:
 | `omarchy network ethernet status` | Vadu saskarnes, savienojuma ātrums un IP |
 | `omarchy network ethernet static`, `dhcp` | Fiksēta vai automātiska adrese |
 
-Lielākajai daļai no tām pievienojiet `--json`, lai iegūtu izvadi, ko skripts var nolasīt.
+Pievienojiet `--json` lielākajai daļai no tām, lai iegūtu izvadi, ko var nolasīt skripts.
 
 ## DNS
 
-Omarchy izmanto jebkuru DNS, ko jūsu tīkls izsniedz ar DHCP. To varat ignorēt visam datoram sadaļā _Iestatīšana > Tīkls > DNS_, kur Cloudflare un Google ir viena klikšķa attālumā. Izvēlieties _Pielāgots_, lai ierakstītu savus serverus.
+Omarchy izmanto jebkuru DNS, ko jūsu tīkls izsniedz ar DHCP. To visam datoram varat mainīt sadaļā _Setup > Network > DNS_, kur Cloudflare un Google ir viena klikšķa attālumā. Izvēlieties _Custom_, lai ievadītu savus serverus.
 
-No termināļa `omarchy dns` izdrukā pašreizējo pakalpojumu sniedzēju, un `omarchy dns Cloudflare` iestata kādu no tiem.
+No termināļa `omarchy dns` izdrukā pašreizējo pakalpojumu sniedzēju, un `omarchy dns Cloudflare` tādu iestata.
 
 ## Wi-Fi joslas piesaistīšana
 
-Ja jūsu maršrutētājs 2.4GHz, 5GHz un 6GHz liek zem viena tīkla nosaukuma, jūsu klēpjdators dažreiz pieķersies lēnajai joslai. `omarchy network band` parāda, kurā joslā atrodaties, un `omarchy network band 5` to piesaista. Izmantojiet `auto`, lai ļautu tam atkal izvēlēties pašam.
+Ja jūsu maršrutētājs 2.4GHz, 5GHz un 6GHz tīklus piedāvā ar vienu un to pašu tīkla nosaukumu, jūsu klēpjdators dažkārt pieķersies lēnajam. `omarchy network band` parāda, kurā joslā esat, un `omarchy network band 5` to piesaista. Izmantojiet `auto`, lai tas atkal izvēlētos pats.
 
-Tas piesaista joslu, nevis konkrētu piekļuves punktu, tāpēc jūs joprojām parasti pārceļojat starp APs.
+Tas piesaista joslu, nevis konkrētu piekļuves punktu, tāpēc jūs kā parasti turpināt pārslēgties starp AP.
 
 ## Cik ātrs tas ir?
 
-_Palaišana > Ātruma tests > Tīkla ātruma tests_ mēra jūsu faktisko augšupielādes un lejupielādes ātrumu ar divām skalām. No termināļa tas ir `omarchy network speedtest down` vai `up`. Tas mēra pret Omarchy paša pakalpojumu un skaita tikai savas testa pārraides, tāpēc citas vienlaikus notiekošas lejupielādes var rezultātu palēnināt, bet netiek tam pieskaitītas. (Šajā izvēlnē blakus atrodas diska ātruma tests, ja salīdzināt otru vājo vietu.)
+_Trigger > Speed Test > Network Speed Test_ ar diviem rādītājiem mēra jūsu faktisko augšupielādes un lejupielādes ātrumu. No termināļa tā ir komanda `omarchy network speedtest down` vai `up`. Tas mēra ātrumu pret Omarchy paša pakalpojumu un skaita tikai savas testa pārraides, tāpēc citas vienlaikus notiekošas lejupielādes var rezultātu palēnināt, bet netiek tam pieskaitītas. (Ja salīdzināt otru sašaurinājumu, tajā pašā izvēlnē blakus atrodas diska ātruma tests.)
 
 ## Datora pārdēvēšana
 
-Jūsu datora nosaukums ir tas, ko citi datori redz tīklā un Tailscale. Jūs to izvēlējāties iestatīšanas laikā, un to maināt ar _Iestatīšana > Tīkls > Resursdatora nosaukums_ Omarchy izvēlnē vai ar `omarchy setup hostname workshop` terminālī.
+Jūsu datora nosaukums ir tas, ko pārējie datori redz tīklā un Tailscale. Jūs to izvēlējāties iestatīšanas laikā, un to maināt Omarchy izvēlnē ar _Setup > Network > Hostname_ vai terminālī ar `omarchy setup hostname workshop`.
 
-Nosaukumā var izmantot burtus, ciparus un defises, līdz 63 rakstzīmēm, un tas nevar sākties vai beigties ar defisi.
+Nosaukumā var būt burti, cipari un defises, līdz 63 rakstzīmēm, un tas nedrīkst sākties vai beigties ar defisi.
 
 ## Ugunsmūris
 
-Ugunsmūris pēc noklusējuma ir ieslēgts un bloķē visu ienākošo datplūsmu ar vienu izņēmumu: ports 53317, lai LocalSend failu kopīgošana (skatiet [GUIs](20-guis.md)) darbotos uzreiz.
+Ugunsmūris pēc noklusējuma ir ieslēgts un bloķē visu ienākošo datplūsmu ar vienu izņēmumu: ports 53317, lai LocalSend failu kopīgošana (skatiet [grafiskās saskarnes](20-guis.md)) darbotos uzreiz.
 
-SSH, kas paredzēts attālinātai pieteikšanai šajā datorā, ir izslēgts, līdz to ieslēdzat ar _Iestatīšana > Drošība > SSH > Atļaut SSH pieteikšanos_, kas palaiž pakalpojumu, atver portu 22 ar ātruma ierobežojumu pret brutāla spēka uzbrukumiem un autorizē atslēgu. Docker arī ir stingri ierobežots, tāpēc konteineri nevar nejauši atklāt sevi pasaulei. Visu stāstu skatiet sadaļā [drošība](49-security.md#the-firewall).
+SSH, kas paredzēts, lai attālināti pierakstītos šajā datorā, ir izslēgts, līdz to ieslēdzat ar _Setup > Security > SSH > Allow SSH Logins_, kas palaiž pakalpojumu, atver 22. portu ar ierobežotu mēģinājumu skaitu pret brutāla spēka uzbrukumiem un autorizē atslēgu. Arī Docker ir ierobežots, tāpēc konteineri nevar nejauši atklāt sevi pasaulei. Visu stāstu skatiet sadaļā [drošība](49-security.md#the-firewall).
 
 ## Tailscale
 
-[Tailscale](https://tailscale.com/) ir mesh VPN, kas padara visu jūsu datoru un serveru sasniegšanu internetā vienkāršu un drošu. Instalējiet to ar _Instalēšana > Pakalpojums > Tailscale_.
+[Tailscale](https://tailscale.com/) ir mesh VPN, kas padara visu jūsu datoru un serveru sasniegšanu internetā vienkāršu un drošu. Instalējiet to ar _Install > Service > Tailscale_.
 
-Tas sniedz jums Tailscale paneli augšējā joslā, kas pievieno un atvieno jūsu tailnet (Tailscale nosaukums jūsu privātajam datoru tīklam), pārslēdz kontus un izvēlas izejas mezglu. Šajā sarakstā parādās gan jūsu pašu datori, gan Mullvad reģioni.
+Tas augšējā joslā pievieno Tailscale paneli, kas savieno un atvieno jūsu tailnet (Tailscale nosaukums jūsu privātajam datoru tīklam), pārslēdz kontus un izvēlas izejas mezglu. Šajā sarakstā parādās gan jūsu pašu datori, gan Mullvad reģioni.
 
-Panelis arī ļauj pārlūkot jūsu datorus, un tieši tur atrodas Taildrop, Tailscale failu sūtīšana:
+Panelī varat arī pārlūkot savus datorus, un tieši tur atrodas Taildrop, Tailscale failu sūtīšana:
 
-| Taustiņš | Atlasītajā datorā |
+| Taustiņš | Ar atlasīto datoru |
 | --- | --- |
 | `s` | Nosūtīt tam failus |
 | `c` | Kopēt tā IP |
 | `n` | Kopēt tā nosaukumu |
 | `d` | Kopēt tā pilno DNS nosaukumu |
 
-Termināļa ekvivalents ir `omarchy tailscale send <machine> [file...]`. Jums nosūtītie faili automātiski nonāk `~/Downloads`, un paziņojums par pienākšanu gaida, līdz noklikšķināt, lai to atvērtu, vai to noraidāt, tāpēc fails, kas pienāk, kamēr esat prom, joprojām būs tur, kad atgriezīsieties.
+Termināļa ekvivalents ir `omarchy tailscale send <machine> [file...]`. Jums nosūtītie faili automātiski nonāk `~/Downloads`, un paziņojums par pienākšanu gaida, līdz to noklikšķināt, lai atvērtu, vai noraidāt, tāpēc fails, kas pienāk jūsu prombūtnes laikā, joprojām būs tur, kad atgriezīsieties.
 
-Instalēšana pievieno arī tīmekļa lietotni Tailscale administratora konsolei.
+Instalējot to, tiek pievienota arī tīmekļa lietotne Tailscale administrēšanas konsolei.
+
+### Cita tailnet sasniegšana
+
+Tailscale vienlaikus ir tikai vienā tailnet, tāpēc darba datoru sasniegšana no mājas tailnet nozīmē pārslēgšanos šurpu turpu. Tilts jums to ietaupa. Tailscale panelī izvēlieties otru savienojumu un nospiediet `b` (vai tā tilta pogu), pierakstieties tajā pārlūkprogrammā, un tā datori atbildēs ar ssh adresē `<machine>.<tailnet>.local`, kamēr Tailscale paliek, kur tas ir:
+
+```
+ssh server.example.com.local
+```
+
+Tas attiecas uz visu, kas notiek caur ssh, piemēram, git, rsync, scp un attālinātajiem termināļiem. Tā vietnes Chromium, Chrome un Brave atveras ar saviem nosaukumiem, piemēram, `https://server.example.com` vai datora `ts.net` nosaukumu, tiklīdz pēc tilta izveides pārlūkprogramma restartējas, ko Omarchy piedāvā izdarīt jūsu vietā. Kamēr tilts nedarbojas, šīs vietnes pieslēdzas tieši, tāpēc tās joprojām atveras, kad pats Tailscale ir tajā tailnet. Tilts otrā tailnet parādās kā atsevišķs dators, kas nosaukts šī datora vārdā ar `-bridge` galā, un tas palaižas no jauna pie katras pierakstīšanās, līdz vēlreiz nospiežat `b`. Tas to izraksta, kā rezultātā tas otrā tailnet datoru sarakstā paliek kā bezsaistē esošs, līdz kāds to noņem administrēšanas konsolē. Tā datori panelī parādās arī sadaļā Machines ar nosaukumu, ar kuru tos sasniedz ssh, un Taildrop tur darbojas ar jūsu pašu ierīcēm abos virzienos: sūtiet tām failus no paneļa, un tas, ko tās nosūta tiltam, nonāk `~/Downloads` kā jebkas cits. Termināļa ekvivalents ir `omarchy tailscale bridge add|remove|list`.
 
 ## Citi VPN
 
-Tailscale un NordVPN ir instalētāji sadaļā _Instalēšana > Pakalpojums_ (skatiet [komerciālās lietotnes un pakalpojumi](22-commercial-apps-services.md)). VPN, ko darba devējs vai pakalpojumu sniedzējs jums iedod kā konfigurācijas failu, jūs izmantojat NetworkManager tieši no termināļa. Tīkla panelis VPN savienojumus neuzskaita, tāpēc to ieslēgšana un izslēgšana arī notiek tur.
+Tailscale un NordVPN ir instalētāji sadaļā _Install > Service_ (skatiet [komerciālās lietotnes un pakalpojumi](22-commercial-apps-services.md)). VPN, ko darba devējs vai pakalpojumu sniedzējs jums iedod kā konfigurācijas failu, izmantojiet NetworkManager tieši no termināļa. Tīkla panelī VPN savienojumi nav uzskaitīti, tāpēc arī to ieslēgšana un izslēgšana notiek tur.
 
 **WireGuard** nekas nav jāinstalē. Ar jums iedoto `.conf` failu:
 
@@ -125,9 +135,9 @@ nmcli connection up work
 nmcli connection down work
 ```
 
-Savienojums tiek nosaukts faila vārdā. NetworkManager importētajam tunelim iespējo automātisko savienojumu. Savienojumam, ko vēlaties palaist manuāli, izpildiet `nmcli connection modify work connection.autoconnect no`. Oriģinālo konfigurācijas failu glabājiet privāti, jo tas satur jūsu privāto atslēgu.
+Savienojums tiek nosaukts faila vārdā. NetworkManager importētajam tunelim iespējo automātisku savienojumu. Savienojumam, ko vēlaties palaist manuāli, izpildiet `nmcli connection modify work connection.autoconnect no`. Turiet sākotnējo konfigurācijas failu privātu, jo tajā ir jūsu privātā atslēga.
 
-**OpenVPN** vispirms vajadzīgs NetworkManager spraudnis, kas nav iepriekš instalēts:
+**OpenVPN** vispirms vajag NetworkManager spraudni, kas nav iepriekš instalēts:
 
 ```
 omarchy pkg add networkmanager-openvpn
@@ -135,10 +145,10 @@ nmcli connection import type openvpn file ~/Downloads/work.ovpn
 nmcli --ask connection up work
 ```
 
-`--ask` prasa lietotājvārdu un paroli, ja VPN tos vēlas. `nmtui` arī var ieslēgt un izslēgt abus veidus sadaļā _Aktivizēt savienojumu_.
+`--ask` prasa lietotājvārdu un paroli, ja VPN tos vēlas. Arī `nmtui` var ieslēgt un izslēgt abu veidu savienojumus sadaļā _Activate a connection_.
 
 ## Kad tas pārstāj darboties
 
-Pirms pārstartēšanas mēģiniet atsevišķi restartēt vainīgo daļu: _Atjaunināšana > Aparatūra > Wi-Fi_ Omarchy izvēlnē. Skatiet [problēmu novēršana](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working).
+Pirms restartēšanas mēģiniet atsevišķi restartēt tikai vainīgo daļu: Omarchy izvēlnē _Update > Hardware > Wi-Fi_. Skatiet [problēmu novēršana](50-troubleshooting.md#wi-fi-bluetooth-audio-or-the-trackpad-just-stopped-working).
 
 Lai pārbaudītu, vai Wi-Fi un Bluetooth aparatūra vispār darbojas, izpildiet `omarchy rollcall`. Skatiet [vai visa mana aparatūra darbojas?](50-troubleshooting.md#is-all-my-hardware-working).

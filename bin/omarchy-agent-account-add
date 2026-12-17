@@ -36,14 +36,17 @@ while [[ ${1:-} == --* ]]; do
   shift
 done
 
-# Whether a provider's own home (~/.claude, ~/.codex, ~/.grok) is signed in.
-# For Claude that's whichever account sessions use, not always the primary.
+# Whether a provider's own home (~/.claude, ~/.codex, ~/.grok, or for agy the
+# keyring and ~/.gemini) is signed in. For Claude and agy that's whichever
+# account sessions use, not always the primary.
 primary_signed_in() {
-  omarchy-agent-account-state list "$1" | jq -e --arg home "$HOME/.$1" '.[0].accounts | any(.home == $home and .signedIn)' >/dev/null
+  local home="$HOME/.$1"
+  [[ $1 == "agy" ]] && home="$HOME"
+  omarchy-agent-account-state list "$1" | jq -e --arg home "$home" '.[0].accounts | any(.home == $home and .signedIn)' >/dev/null
 }
 
 if [[ $check == "true" ]]; then
-  for p in claude codex grok; do
+  for p in claude codex grok agy; do
     if primary_signed_in "$p"; then
       echo "$p additional"
     else
@@ -51,7 +54,7 @@ if [[ $check == "true" ]]; then
     fi
   done
   # The rest keep one sign-in each, which signing in again replaces.
-  printf '%s first\n' agy copilot cursor deepseek fireworks minimax muse opencode openrouter synthetic zai
+  printf '%s first\n' copilot cursor deepseek fireworks minimax muse opencode openrouter synthetic zai
   exit 0
 fi
 
@@ -59,10 +62,10 @@ fi
 # `omarchy agent account add Work`.
 if [[ ! ${1:-} =~ ^(agy|gemini|claude|codex|copilot|cursor|cursor-agent|deepseek|fireworks|grok|minimax|muse|opencode|openrouter|synthetic|zai)$ ]]; then
   default=$(omarchy-default-agent)
-  [[ $default == "claude" || $default == "codex" || $default == "grok" ]] && set -- "$default" "$@"
+  [[ $default == "claude" || $default == "codex" || $default == "grok" || $default == "agy" ]] && set -- "$default" "$@"
 fi
 
-# Claude, Codex, and Grok can hold several accounts, each in a home of its
+# Claude, Codex, Grok, and Gemini can hold several accounts, each in a home of its
 # own. The rest keep the one sign-in their CLI does. `harness` is the command
 # that codes on the subscription, when it isn't the provider's own name.
 accounts=false
@@ -72,7 +75,9 @@ claude) provider="claude"; name="Claude"; app="Claude Code"; site="claude.ai"; h
 codex) provider="codex"; name="Codex"; app="Codex"; site="chatgpt.com"; home_env="CODEX_HOME"; accounts=true ;;
 grok) provider="grok"; name="Grok"; app="Grok Build"; site="x.ai"; home_env="GROK_HOME"; accounts=true ;;
 # A Gemini subscription is signed in to through Antigravity, its harness.
-agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; login_command=(agy acp --login) ;;
+# agy has no home setting: an added account signs in with HOME set to its home
+# and the keyring out of reach, so agy keeps that sign-in in a file there.
+agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; site="google.com"; home_env="HOME"; accounts=true ;;
 muse) provider="muse"; name="Muse"; app="Muse Code"; login_command=(muse login) ;;
 # One OpenCode Console sign-in covers Zen and Go.
 opencode) provider="opencode"; name="OpenCode"; app="OpenCode"; login_command=(opencode auth login opencode --method device) ;;
@@ -181,7 +186,9 @@ announce_added() {
     omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
     finish "$(omarchy-i18n agents.added "$added")" more "$(jq -r .label <<<"$newest")"
     if [[ $events != "true" ]]; then
-      if [[ $(jq -r .seated <<<"$used") == "true" ]]; then
+      if [[ $provider == "agy" ]]; then
+        echo "$name now uses $(jq -r .label <<<"$newest")."
+      elif [[ $(jq -r .seated <<<"$used") == "true" ]]; then
         echo "$name sessions now use $(jq -r .label <<<"$newest"), running ones included."
       else
         echo "New $name sessions now use $(jq -r .label <<<"$newest")."
@@ -347,7 +354,9 @@ omarchy-agent-account-dispatch "$harness"
 # through $BROWSER, so this points it at a private window instead.
 private_browser() {
   browser=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
-  printf '#!/bin/bash\nexec omarchy-launch-browser --private "$1"\n' >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
+  # A login run with HOME pointed elsewhere (agy's) still opens the person's
+  # own browser, on their own desktop session.
+  printf '#!/bin/bash\nexport HOME=%q DBUS_SESSION_BUS_ADDRESS=%q\nexec omarchy-launch-browser --private "$1"\n' "$HOME" "${DBUS_SESSION_BUS_ADDRESS:-}" >"$browser" || fail "$(omarchy-i18n agents.homeFailed)"
   chmod +x "$browser" || fail "$(omarchy-i18n agents.homeFailed)"
 }
 
@@ -399,11 +408,7 @@ key_login() {
 # adding it and signing in again are the same login. The CLI's whole output
 # goes to the panel, which shows the code it prints to confirm in the browser.
 if [[ $accounts == "false" ]]; then
-  # Gemini's page ends on a code to paste back, and a key is all there is to
-  # a key's sign-in; the panel shows a field for either, under what it's for.
-  if [[ $events == "true" && $provider == "agy" ]]; then
-    printf '@@omarchy paste %s\n' "$(omarchy-i18n agents.pasteSignInCode)"
-  fi
+  # A key is all there is to a key's sign-in; the panel shows a field for it.
   if [[ -z $key_provider ]]; then
     say "$(omarchy-i18n agents.signInBrowser "$name")"
   elif [[ $events == "true" ]]; then
@@ -429,7 +434,13 @@ case "$provider" in
 claude) login_command=(claude auth login) ;;
 codex) login_command=(codex login) ;;
 grok) login_command=(grok login) ;;
+agy) login_command=(agy login) ;;
 esac
+
+# What else a login in another home needs: agy only keeps a sign-in in its
+# HOME when the keyring is out of reach, or it would replace the seated one.
+isolate=()
+[[ $provider == "agy" ]] && isolate=(DBUS_SESSION_BUS_ADDRESS=disabled:)
 
 # The CLI's own home, whatever this shell has pointed it at.
 login() {
@@ -444,16 +455,16 @@ if [[ -n $reauth ]]; then
   account_home=$(cut -f2 <<<"$found")
   [[ -n $account_home ]] || fail "$(omarchy-i18n agents.noAccountNamed "$name" "$reauth")"
 
-  # A Claude login can move while the browser is open, so it signs in to a
-  # scratch home and is installed wherever the account's login is by then.
-  if [[ $provider == "claude" ]]; then
+  # A Claude or Gemini login can move while the browser is open, so it signs
+  # in to a scratch home and is installed wherever the account's login is by then.
+  if [[ $provider == "claude" || $provider == "agy" ]]; then
     home=$(omarchy-agent-account-state begin "$provider" "" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
     target="$home"
   else
     target="$account_home"
   fi
   where=(env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME "OMARCHY_AGENT_${provider^^}_HOME=")
-  [[ $target != "$HOME/.$provider" ]] && where+=("$home_env=$target")
+  [[ $target != "$HOME/.$provider" ]] && where+=("$home_env=$target" "${isolate[@]}")
 
   if [[ $(cut -f4 <<<"$found") == "1" ]]; then
     say "$(omarchy-i18n agents.signInAgainBrowser "$name")"
@@ -463,7 +474,7 @@ if [[ -n $reauth ]]; then
     private_browser
     interruptible "${where[@]}" BROWSER="$browser" "${login_command[@]}" 2>&1 || fail "$(omarchy-i18n agents.signInFailed "$name")"
   fi
-  if [[ $provider == "claude" ]]; then
+  if [[ $provider == "claude" || $provider == "agy" ]]; then
     installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
   fi
 
@@ -515,7 +526,7 @@ EOF
   home=$(omarchy-agent-account-state begin "$provider" "$label" "$$") || fail "$(omarchy-i18n agents.homeFailed)"
 
   private_browser
-  interruptible env BROWSER="$browser" "$home_env=$home" "${login_command[@]}" 2>&1
+  interruptible env BROWSER="$browser" "$home_env=$home" "${isolate[@]}" "${login_command[@]}" 2>&1
 
   if account=$(omarchy-agent-account-state register "$provider" "$label" "$home" 2>&1); then
     home=""

@@ -32,6 +32,7 @@ omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer
+from omarchy_computer.commitment import Confirmation, consequence
 from omarchy_computer.errors import ComputerError, NotFound, Usage
 from io import StringIO
 from unittest.mock import patch
@@ -46,6 +47,15 @@ for commands in ('[["type","ok"],["press","Save","--enter"]]',
     raise AssertionError("the full sequence must be validated before acting")
   except ComputerError as error:
     assert str(error).startswith("Step 2:"), error
+
+for label in ("Delete", "Delete this item permanently", "Send this message", "Purge archive", "Place order"):
+  try:
+    Confirmation().check(label)
+    raise AssertionError(f"{label!r} needs a fresh desktop confirmation")
+  except ComputerError as error:
+    assert error.details.get("confirmation_required"), error.details
+for label in ("Purchase history", "Send a receipt", "Search", "Learn how to permanently delete your account"):
+  assert consequence(label) is None, label
 
 # Key combos: modifiers by their XKB names; a letter under a modifier stays lowercase.
 assert keyboard.parse_combo("ctrl+shift+T") == (["Control", "Shift"], "t")
@@ -426,11 +436,18 @@ assert text.changes(closed) == ['app "T" closed']
 hypr.windows = real_windows_
 # A partial listing that gives a control at an old number's place a new number retires the old one there.
 twin_target = fake_target(Tree("frame", "Fake", Tree("entry", "Note", text="beta")))
+twin_target.window["stable_id"] = 12
 a11y._save(twin_target, [((3,), [], {"n": 6, "role": "entry", "name": "Note", "value": "beta"})], False,
            {"top": 5, "elements": [{"n": 4, "path": [3], "trail": [], "role": "entry", "name": "Note", "value": "alpha"},
                                    {"n": 5, "path": [6], "trail": [], "role": "entry", "name": "Note", "value": "beta"}]})
 kept = _json.loads(capture.controls_file("0xf").read_text())
 assert [e["n"] for e in kept["elements"]] == [6, 5] and kept["top"] == 6, kept
+with patch.object(hypr, "windows", return_value=[{**twin_target.window, "stable_id": 13}]):
+  try:
+    a11y._from_ref(6, only="0xf")
+    raise AssertionError("a listed number must not survive replacement of its window")
+  except NotFound as error:
+    assert "was replaced" in str(error), error
 capture.controls_file("0xf").unlink()
 capture.controls_file().unlink()
 # A dialog listed whole after an action still says when its walk stopped short.
@@ -474,6 +491,17 @@ try:
   raise AssertionError("a fill the field cut short should fail")
 except ComputerError as e:
   assert "not the text given" in str(e)
+# Declining confirmation leaves an editable combo box's text intact.
+city_field = Tree("combo box", "City", text="Bergen")
+city_field.keeps = 1000
+city_form = fake_target(Tree("frame", "Fake", city_field))
+with patch.object(a11y, "Target", return_value=city_form), \
+     patch("omarchy_computer.commitment._confirm", return_value=False):
+  try:
+    a11y.press("City", "fake", text="Oslo", confirmation=Confirmation(True))
+    raise AssertionError("the fill must wait for approval")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and city_field.text == "Bergen", error
 # On the agent's hidden workspace, Enter goes only to a field that holds focus there; otherwise the fill
 # stands and the reply says Enter was not sent.
 from omarchy_computer import keyboard as _kb
@@ -488,6 +516,14 @@ assert done["filled"]["value"] == "hello" and "Enter was not sent" in done["note
 _kb.send_to = lambda *a, **k: (_ for _ in ()).throw(ComputerError("its keys would reach theirs"))
 done = a11y.press("Note", "fake", text="hello", enter=True)
 assert done["filled"]["value"] == "hello" and "would reach theirs" in done.get("note", ""), done
+with patch.object(a11y, "activation_target", return_value=None), \
+     patch("omarchy_computer.commitment._confirm", return_value=False), patch.object(_kb, "send_to") as deliver:
+  try:
+    a11y.press("Note", "fake", text="hello", enter=True, confirmation=Confirmation(True))
+    raise AssertionError("an approval refusal must stop a hidden-window submission")
+  except ComputerError as error:
+    assert "did not confirm" in str(error), error
+  deliver.assert_not_called()
 # Focus is read again right before Return: a field that was focused when the fill was read back, but lost
 # focus just after, gets no Return.
 class FocusTree(Tree):
@@ -676,7 +712,7 @@ names = {"a": 0x61, "Return": 0xFF0D}
 bits = {"Shift": 1, "Lock": 2, "Control": 4, "Mod1": 8, "Mod2": 16, "Mod3": 32, "Mod4": 64, "Mod5": 128}
 # send_to calls ready once the keys are planned and right before they go out, and a raise stops them.
 order = []
-real_dispatch_all, hypr.dispatch_all = hypr.dispatch_all, lambda luas: order.append("sent")
+real_dispatch_all, hypr.dispatch_all = hypr.dispatch_all, lambda luas, *, chunk, ready: (ready(), order.append("sent"))
 keyboard.send_to({"address": "0xa"}, ["Return"], ready=lambda: order.append("ready"))
 assert order == ["ready", "sent"], order
 order.clear()
@@ -742,6 +778,14 @@ real_send, keyboard.send = keyboard.send, lambda *a, **k: (_ for _ in ()).throw(
 hypr.find = lambda q, *rest: agent_win
 assert cli.run("key", ["ctrl+s", "--window", "omawrite", "--no-changes"])[0] == {"keys": ["ctrl+s"]}
 assert sent == [("0xagent", ["ctrl+s"], None)], sent
+from omarchy_computer import commitment
+with patch.object(commitment, "_confirm", return_value=False) as approve:
+  try:
+    cli.run("key", ["ctrl+s", "--window", "omawrite", "--confirm", "--no-changes"])
+    raise AssertionError("the shortcut must wait for approval")
+  except ComputerError as error:
+    assert "did not confirm" in str(error) and sent == [("0xagent", ["ctrl+s"], None)], (error, sent)
+    assert approve.call_args.args[0] == "Press ctrl+s"
 for input_text, message in (("", "Nothing to type"), ("first\tsecond", "Use key for Tab or Return"),
                             ("first\nsecond", "Use key for Tab or Return")):
   try:
@@ -784,6 +828,15 @@ try:
   raise AssertionError("typing after a Tab into a secret field should be refused")
 except ComputerError as e:
   assert "secret" in str(e) and sent == [("0xagent", ["Tab"], None)], (str(e), sent)
+pin.focused = False
+sent.clear()
+with patch.object(cli.time, "sleep", side_effect=lambda _: setattr(pin, "focused", True)), \
+     patch.object(keyboard, "send_to", side_effect=lambda w, c, t=None, ready=None: sent.append((w["address"], c, t))):
+  try:
+    cli.run("key", ["Tab", "1", "Return", "--window", "omawrite", "--no-changes"])
+    raise AssertionError("typing in a command ending with Return must still wait for focus to settle")
+  except ComputerError as error:
+    assert "secret" in str(error) and sent == [("0xagent", ["Tab"], None)], (error, sent)
 keyboard.send_to, cli.time.sleep = real_send_to_k, real_sleep_k
 pin.focused = False
 assert cli.run("type", ["hi", "--window", "omawrite", "--no-changes"])[0] == {"keys": []}
@@ -827,6 +880,16 @@ try:
 except ComputerError as e:
   assert "--foreground" in str(e), str(e)
 hypr.may_act(mine)
+# Approval does not grant permission to a window on the person's workspace.
+approved = {**mine, "pid": 1}
+refreshed = {**approved, "workspace": 1}
+with patch.object(a11y, "activation_target", return_value=None), \
+     patch.object(Confirmation, "check", return_value=True):
+  try:
+    a11y.confirm_activation(approved, True, Confirmation(True), lambda: refreshed)
+    raise AssertionError("approval must respect the refreshed window's workspace")
+  except ComputerError as error:
+    assert "--foreground" in str(error), error
 # press refuses the person's window before touching it, whether named or numbered from a listing.
 real_target_, a11y.Target = a11y.Target, lambda w: fake_target(Tree("frame", "Fake", Tree("push button", "Go")))
 real_find_, hypr.find = hypr.find, lambda q, *rest: theirs
@@ -855,9 +918,44 @@ except ComputerError as e:
 real_focus_ = hypr.focus
 cli.run("key", ["ctrl+s", "--foreground", "--no-changes"])
 assert sent[-1] == ("focused", ["ctrl+s"], None), sent
-# On the person's screen a sequence that types goes out in one send, so nothing refocuses between its keys.
-cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
-assert sent[-1] == ("focused", ["alt+Tab", "a"], None), sent
+with patch.object(hypr, "query", return_value=[{"key": "W", "modmask": 64, "description": "Close window"}]):
+  try:
+    cli.run("key", ["Return", "super+w", "--foreground", "--no-changes"])
+    raise AssertionError("a later desktop shortcut must be refused before sending Return")
+  except Usage as error:
+    assert "Close window" in str(error) and sent == [("0xme", ["ctrl+s"], None), ("focused", ["ctrl+s"], None)], (error, sent)
+
+focus = [{**theirs, "focused": True, "pid": 77}]
+with patch.object(hypr, "windows", side_effect=lambda: focus), \
+     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send", (1,), (1,))), \
+     patch.object(a11y, "focused_secret", return_value=None), \
+     patch.object(keyboard, "send") as deliver:
+  for combo in ("kp_enter", " ", "U0020"):
+    try:
+      cli.run("key", [combo, "--foreground", "--no-changes"])
+      raise AssertionError(f"{combo!r} must require consent for activation")
+    except ComputerError as error:
+      assert error.details["confirmation_required"], error
+  deliver.assert_not_called()
+
+def switch_during_setup(combos, text, window, ready, recheck):
+  focus[0] = {**mine, "focused": True, "pid": 88}
+  ready()
+  raise AssertionError("the approved key was about to reach another window")
+
+with patch.object(hypr, "windows", side_effect=lambda: focus), \
+     patch.object(keyboard, "resolve_keys"), patch.object(a11y, "activation_target", return_value=("Send", (1,), (1,))), \
+     patch.object(Confirmation, "check", return_value=True), patch.object(keyboard, "send", side_effect=switch_during_setup):
+  try:
+    cli.run("key", ["Return", "--foreground", "--confirm", "--no-changes"])
+    raise AssertionError("the approval must be checked after keyboard setup")
+  except ComputerError as error:
+    assert "focused control changed" in str(error), error
+
+# A foreground key run can follow focus while checking it between keys.
+with patch.object(keyboard, "resolve_keys"):
+  cli.run("key", ["alt+Tab", "a", "--foreground", "--no-changes"])
+assert sent[-2:] == [("focused", ["alt+Tab"], None), ("focused", ["a"], None)], sent
 # In the agent's desktop keys go one at a time, looking before each that types, as on its hidden workspace: a Tab
 # can move focus into a secret field. A --window is focused once, so a key moving focus is not undone.
 from omarchy_computer import desktop as _desktop
@@ -866,11 +964,14 @@ real_secret_k, real_sleep_d = a11y.focused_secret, cli.time.sleep
 a11y.focused_secret = lambda w: "PIN" if ("focused", ["Tab"], None) in sent else None
 cli.time.sleep = lambda s: None
 sent.clear()
-try:
-  cli.run("key", ["Tab", "a", "--no-changes"])
-  raise AssertionError("typing after a Tab into a secret field in the agent's desktop should be refused")
-except ComputerError as e:
-  assert "secret" in str(e) and sent == [("focused", ["Tab"], None)], (str(e), sent)
+with patch.object(hypr, "focus"), patch.object(keyboard, "resolve_keys"):
+  for flags in ([], ["--foreground"], ["--window", "firefox", "--foreground"]):
+    sent.clear()
+    try:
+      cli.run("key", ["Tab", "a", "--no-changes", *flags])
+      raise AssertionError("typing after focus moves into a secret field should be refused")
+    except ComputerError as e:
+      assert "secret" in str(e) and sent == [("focused", ["Tab"], None)], (str(e), sent)
 focused_k, a11y.focused_secret = [], lambda w: None
 hypr.focus = lambda w: focused_k.append(w["address"])
 sent.clear()
@@ -882,10 +983,16 @@ from argparse import Namespace
 original_window = {**theirs, "pid": 77}
 focused_address = ["0xthem"]
 batch_keys = []
-def switch_window(combos, text, window, ready):
+def batch(steps):
+  return cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps, host_bus="fixture-bus"))
+
+def switch_window(combos, text, window, ready, recheck):
   ready()
   batch_keys.extend(combos)
   focused_address[0] = "0xnew"
+  if text:
+    assert 0 < recheck < len(text), "typing must recheck before the end of its input"
+    ready()
   return {"keys": combos}
 
 with patch.object(hypr, "find", return_value=original_window), \
@@ -895,38 +1002,74 @@ with patch.object(hypr, "find", return_value=original_window), \
   invalid = cli._sequence('[["press","Ready"],["key","NotARealKey"]]')
   with patch.object(a11y, "press") as press:
     try:
-      cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=invalid))
+      batch(invalid)
       raise AssertionError("unknown keys must be rejected before acting")
     except Usage as error:
       assert str(error).startswith("Step 2:") and "NotARealKey" in str(error), error
     press.assert_not_called()
   steps = cli._sequence('[["key","ctrl+n","a"]]')
   try:
-    cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
+    batch(steps)
     raise AssertionError("a later key must not follow focus into a new window")
   except ComputerError as error:
     assert "Focus left" in str(error) and batch_keys == ["ctrl+n"], (error, batch_keys)
     assert error.details["steps"] == [] and error.details["_acted_on"] == original_window
+  focused_address[0] = "0xthem"
+  try:
+    batch(cli._sequence(_json.dumps([["type", "long text " * 10]])))
+    raise AssertionError("typing followed focus after the first batch")
+  except ComputerError as error:
+    assert "Focus left" in str(error), error
 
 agent_window = {**original_window, "workspace": hypr.AGENT_WORKSPACE, "focused": True}
 with patch.object(hypr, "find", return_value=agent_window), \
      patch.object(hypr, "clients", return_value=[{"address": "0xthem", "pid": 77}]), \
      patch.object(keyboard, "hyprland_layout", return_value={"layout": "ru,us"}), \
+     patch.object(a11y, "activation_target", return_value=None), \
      patch.object(a11y, "press", return_value={}) as press, \
      patch.object(keyboard, "send_to", return_value={"keys": ["Return"]}) as send_to:
   for kind in ("key", "type"):
     steps = cli._sequence(f'[["press","Ready"],["{kind}","a"]]')
     try:
-      cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))
+      batch(steps)
       raise AssertionError("an addressed step cannot send a group-one key")
     except ComputerError as error:
       assert str(error).startswith("Step 2:") and "no key" in str(error), error
   press.assert_not_called()
   send_to.assert_not_called()
   steps = cli._sequence('[["press","Ready"],["key","Return"]]')
-  assert len(cli._act("sequence", Namespace(window="0xthem", foreground=True, steps=steps))["steps"]) == 2
+  assert len(batch(steps)["steps"]) == 2
   press.assert_called_once()
   send_to.assert_called_once()
+
+with patch.object(hypr, "find", return_value=agent_window), \
+     patch.object(hypr, "clients", side_effect=[
+       [{"address": "0xthem", "pid": 77, "stableId": 12}],
+       [{"address": "0xthem", "pid": 77, "stableId": 13}],
+     ]), \
+     patch.object(a11y, "activation_target", return_value=None), \
+     patch.object(Confirmation, "check", return_value=True) as approve, \
+     patch.object(keyboard, "send_to") as send_to:
+  try:
+    batch(cli._sequence('[["key","ctrl+s","--confirm"]]'))
+    raise AssertionError("approval must not allow a sequence to use a replacement window")
+  except ComputerError as error:
+    assert "sequence window was replaced" in str(error), error
+  approve.assert_called_once_with("Press ctrl+s", action=None)
+  send_to.assert_not_called()
+
+on_agent = {"address": "0xthem", "pid": 77, "workspace": {"name": hypr.AGENT_WORKSPACE}}
+on_person = {**on_agent, "workspace": {"name": "1"}}
+with patch.object(hypr, "FOREGROUND", False), patch.object(hypr, "find", return_value=agent_window), \
+     patch.object(hypr, "clients", side_effect=[[on_agent], [on_person]]), \
+     patch.object(a11y, "activation_target", return_value=None), \
+     patch.object(Confirmation, "check", return_value=True), patch.object(keyboard, "send_to") as send_to:
+  try:
+    batch(cli._sequence('[["key","Return","--confirm"]]'))
+    raise AssertionError("the sequence must stop when its window leaves the agent workspace")
+  except ComputerError as error:
+    assert "left the agent's workspace" in str(error), error
+  send_to.assert_not_called()
 # The look before each key is at the window focused then, not the one the keys started in.
 dialog = win("0xdialog", focused=True, **{"class": "dialog"})
 hypr.windows = lambda: [dialog] if sent else [dict(theirs), mine]
@@ -1121,23 +1264,63 @@ class FakePointer:
   def scroll(self, n, horizontal=False): self.sent.append(("scroll", n))
   def button(self, code, pressed): self.sent.append(("button", pressed))
   def close(self): pass
-real_session, real_psleep = pointer._session, pointer.time.sleep
+real_session, real_psleep, real_cursor, real_monitors_p = pointer._session, pointer.time.sleep, hypr.cursor, hypr.monitors
 fake = FakePointer()
 pointer._session, pointer.time.sleep = lambda: (fake, {"x": 0, "y": 0, "width": 1280, "height": 800}), lambda s: None
-answers = iter([True, True, False])
+hypr.monitors = lambda: [{"x": 0, "y": 0, "width": 1280, "height": 800}]
+def cursor_at_last_move():
+  _, x, y = next(event for event in reversed(fake.sent) if event[0] == "move")
+  return {"x": x, "y": y}
+hypr.cursor = cursor_at_last_move
+with patch.object(hypr, "cursor", return_value={"x": 145, "y": 150}):
+  try:
+    pointer.move(150, 150)
+    raise AssertionError("a move must report when the pointer did not reach the target")
+  except ComputerError as error:
+    assert "left the target" in str(error), error
+fake.sent.clear()
+with patch.object(hypr, "monitors", return_value=[
+  {"x": 0, "y": 0, "width": 300, "height": 800},
+  {"x": 400, "y": 0, "width": 880, "height": 800},
+]):
+  try:
+    pointer.drag(150, 150, 350, 150)
+    raise AssertionError("a drag must refuse a drop in the monitor gap")
+  except Usage as error:
+    assert "end on a monitor" in str(error) and not fake.sent, (error, fake.sent)
+answers = iter([True, True, True, False])
 try:
   pointer.scroll(5, 150, 150, allowed=lambda: next(answers))
   raise AssertionError("a scroll should stop when the screen is taken back")
 except ComputerError as e:
   assert "took the screen back" in str(e) and [s for s in fake.sent if s[0] == "scroll"] == [("scroll", 1)] * 2, fake.sent
 fake.sent.clear()
-answers = iter([True, False])
+answers = iter([True, True, True, False])
 try:
   pointer.drag(150, 150, 450, 150, steps=4, allowed=lambda: next(answers))
   raise AssertionError("a drag should stop when the screen is taken back")
 except ComputerError:
   assert fake.sent[-1] == ("button", False) and len([s for s in fake.sent if s[0] == "move"]) == 2, fake.sent  # released
-pointer._session, pointer.time.sleep = real_session, real_psleep
+fake.sent.clear()
+positions = iter([{"x": 150, "y": 150}, {"x": 150, "y": 150}, {"x": 151, "y": 151}])
+hypr.cursor = lambda: next(positions)
+try:
+  pointer.drag(150, 150, 450, 150, steps=4)
+  raise AssertionError("a drag must yield if someone moves the shared pointer")
+except ComputerError as e:
+  assert "The pointer moved" in str(e) and fake.sent == [("move", 150, 150), ("button", True), ("button", False)], fake.sent
+fake.sent.clear()
+positions = iter([{"x": 150, "y": 150}] * 3 + [{"x": 200, "y": 175}] * 3)
+hypr.cursor = lambda: next(positions)
+with patch.object(hypr, "monitors", return_value=[{"x": 0, "y": 0, "width": 1280, "height": 800}]):
+  try:
+    pointer.drag(150, 150, 450, 150, steps=4)
+    raise AssertionError("a takeover just after a drag step must stop the drag")
+  except ComputerError as error:
+    assert "left the target" in str(error) and fake.sent == [
+      ("move", 150, 150), ("button", True), ("move", 225, 150), ("button", False)
+    ], fake.sent
+pointer._session, pointer.time.sleep, hypr.cursor, hypr.monitors = real_session, real_psleep, real_cursor, real_monitors_p
 # A hidden window with no accessibility tree needs the screen, and says so.
 canvas["visible"] = False
 assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})
@@ -1195,13 +1378,13 @@ try:
   raise AssertionError("a click on the agent's workspace should be refused")
 except ComputerError as e:
   assert "where nothing is clicked" in str(e)
-# A pointer fallback looks once more just before clicking: a window gone from the screen is not clicked.
+# A pointer fallback rechecks the window inside the pointer driver, after it starts preparing the click.
 shown_w = win("0xf", workspace=1, visible=True, focused=True)
 looks = iter([[shown_w], [win("0xf", workspace=1, visible=False)]])
 hypr.windows = lambda: next(looks)
 real_covering, real_focus, real_click = hypr.covering, hypr.focus, a11y.pointer.click
 hypr.covering, hypr.focus = lambda *a, **k: None, lambda w: None
-a11y.pointer.click = lambda *a: (_ for _ in ()).throw(AssertionError("must not click a window that left the screen"))
+a11y.pointer.click = lambda x, y, *, guard: guard()
 clicked_target = fake_target(Tree("frame", "Fake"))
 clicked_target.window = dict(shown_w)
 try:
@@ -1300,10 +1483,19 @@ def send_fill(combos, value, window, *, ready, recheck):
 
 with (patch.object(a11y, "Changes") as changes,
       patch.object(FakeQtAtspi.Action, "do_action", return_value=True) as request_focus,
-      patch.object(hypr, "focus"), patch.object(hypr, "active_address", return_value=qt_win["address"]),
+      patch.object(hypr, "focus") as focus_window, patch.object(hypr, "active_address", return_value=qt_win["address"]),
       patch.object(a11y, "_pointer_click", side_effect=click_field) as click,
-      patch.object(keyboard, "send", side_effect=send_fill)):
+      patch.object(keyboard, "send", side_effect=send_fill) as send_keys):
   changes.return_value.__enter__.return_value.until.side_effect = lambda ready, seconds: ready()
+  for text_with_keys in ("first\nsecond", "first\rsecond", "first\tsecond"):
+    try:
+      a11y.press("Search", "omawrite", text=text_with_keys)
+      raise AssertionError("a keyboard fill must not send submission or focus keys")
+    except Usage as error:
+      assert "line breaks or tabs" in str(error), error
+  focus_window.assert_not_called()
+  click.assert_not_called()
+  send_keys.assert_not_called()
   filled = a11y.press("Search", "omawrite", text="night light")
   request_focus.assert_called_once_with(field, 0)
   click.assert_called_once()
@@ -1315,7 +1507,11 @@ real_layout, real_query, real_dispatch = keyboard.hyprland_layout, hypr.query, h
 keyboard.hyprland_layout = lambda: {"layout": "us,ru"}
 hypr.query = lambda what: {"keyboards": [{"main": True, "active_layout_index": 1}]}
 sent = []
-hypr.dispatch_all = sent.extend
+def collect_keys(keys, *, chunk, ready):
+  ready()
+  sent.extend(keys)
+
+hypr.dispatch_all = collect_keys
 keyboard.send_to({"address": "0xa"}, ["Return", "Tab", "Escape"], "a")
 assert [int(call.split('code:')[1].split('"')[0]) for call in sent] == [36, 36, 23, 23, 9, 9, 38, 38], sent
 try:
@@ -1369,8 +1565,18 @@ a11y.focus_for_keys, keyboard.send_to, hypr.find = real_focus_keys, real_send_to
 batches = []
 real_run, hypr.subprocess.run = hypr.subprocess.run, lambda argv, **k: batches.append(argv[2].count("dispatch ")) or type("P", (), {"returncode": 0, "stdout": "ok\n" * argv[2].count("dispatch "), "stderr": ""})()
 hypr.dispatch_all(["hl.dsp.no_op()"] * 450)
-hypr.subprocess.run = real_run
 assert batches == [200, 200, 50], batches
+batches.clear()
+with patch.object(keyboard, "resolve_window_keys", return_value=[("", 36)] * 40):
+  def still_allowed():
+    if batches:
+      raise ComputerError("The sequence window left the agent's workspace")
+  try:
+    keyboard.send_to({"address": "0xa"}, [], "long input", ready=still_allowed)
+    raise AssertionError("addressed input continued after the sequence lost its window")
+  except ComputerError as error:
+    assert "left the agent's workspace" in str(error) and batches == [64], (error, batches)
+hypr.subprocess.run = real_run
 
 assert text.render("show", {"agent_workspace": "shown"}) == "agent workspace shown"
 assert text.render("launch", {"launched": "omawrite", "window": agent_win}).startswith("launched omawrite\n0xagent omawrite")
@@ -1412,16 +1618,18 @@ workspace.shutil.which = real_which
 assert os.environ["OMARCHY_AGENT_DESKTOP"] == "0" and desktop.enter() is False
 # Only a Hyprland started with desktop.lua for this login counts as the agent's desktop, never the person's own.
 import subprocess as _sp
-mine = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "person"})
-theirs = _sp.Popen(["sh", "-c", "read _", str(desktop.CONFIG)], stdin=_sp.PIPE, env={**os.environ, "OMARCHY_AGENT_HOST": "another"})
-listed = [{"instance": "person", "pid": mine.pid}, {"instance": "nested", "pid": mine.pid, "wl_socket": "wayland-2"},
-          {"instance": "other-login", "pid": theirs.pid}, {"instance": "plain", "pid": os.getpid()}, {"instance": "odd"}]
-real_drun = desktop.subprocess.run
-desktop.subprocess.run = lambda *a, **k: type("P", (), {"stdout": _json.dumps(listed)})()
-os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "person"
-assert [i["instance"] for i in desktop._ours()] == ["nested"], desktop._ours()
-desktop.subprocess.run = real_drun
-mine.kill(); theirs.kill(); mine.wait(); theirs.wait()
+def desktop_process(host):
+  return _sp.Popen(["sh", "-c", "echo ready; read _", str(desktop.CONFIG)], stdin=_sp.PIPE, stdout=_sp.PIPE,
+                   env={**os.environ, "OMARCHY_AGENT_HOST": host})
+
+with desktop_process("person") as mine, desktop_process("another") as theirs:
+  assert mine.stdout.readline() == theirs.stdout.readline() == b"ready\n"
+  listed = [{"instance": "person", "pid": mine.pid}, {"instance": "nested", "pid": mine.pid, "wl_socket": "wayland-2"},
+            {"instance": "other-login", "pid": theirs.pid}, {"instance": "plain", "pid": os.getpid()}, {"instance": "odd"}]
+  os.environ["HYPRLAND_INSTANCE_SIGNATURE"] = "person"
+  with patch.object(desktop.subprocess, "run", return_value=_sp.CompletedProcess([], 0, _json.dumps(listed))):
+    ours = desktop._ours()
+    assert [i["instance"] for i in ours] == ["nested"], ours
 # It is up only while that instance serves the saved socket with an output, and the saved state never names
 # the person's own Hyprland, socket or bus.
 state = desktop._state(); state.mkdir(exist_ok=True)
@@ -1493,6 +1701,42 @@ desktop._option = real_option
 PY
 
 pass "omarchy agent computer parses, maps and speaks the pointer protocol"
+
+mkdir -p "$TMP_ROOT/data/applications"
+cat >"$TMP_ROOT/data/applications/Encoded.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Encoded
+Exec=omarchy-launch-webapp "https://example.com/s?q=a%%20b%%2520"
+DESKTOP
+cat >"$TMP_ROOT/data/applications/CustomWeb.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Web app with custom flags
+Exec=omarchy-launch-webapp https://example.com --incognito
+DESKTOP
+cat >"$TMP_ROOT/data/applications/Editor.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Editor
+Exec=nvim %F
+Terminal=true
+DESKTOP
+XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
+from unittest.mock import patch
+from omarchy_computer import workspace
+from omarchy_computer.errors import ComputerError
+
+with patch("omarchy_computer.browserd.binary", return_value="chromium"):
+  assert workspace.desktop_command("Encoded.desktop", True) == ["chromium", "--app=https://example.com/s?q=a%20b%2520"]
+  try:
+    workspace.desktop_command("CustomWeb.desktop", True)
+    raise AssertionError("an unsupported desktop command must not silently drop its flags")
+  except ComputerError as error:
+    assert "Ask to use the person's screen" in str(error), error
+assert workspace.desktop_command("Editor.desktop", True) == ["omarchy-launch-tui", "--app-id=Editor", "nvim"]
+PY
+pass "private desktop launches preserve web-app URL escapes and wrap terminal applications"
 
 # The agent's desktop relays its notifications to the person's server: labelled as the agent's, without buttons,
 # and replacing or closing only its own, never the person's.

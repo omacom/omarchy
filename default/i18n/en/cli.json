@@ -41,7 +41,6 @@
   "agents.keyRefused": "%1 didn't accept that key.",
   "agents.keyUnchecked": "Couldn't reach %1 to check that key. Try again in a moment.",
   "agents.apiKeyHint": "It's checked with %1, then saved in OpenCode.",
-  "agents.pasteSignInCode": "Once you've signed in, paste the code the page shows here.",
   "agents.signInAgainBrowser": "Sign in to %1 again in the browser window that opens.",
   "agents.signInAgainPrivate": "Sign in again as this account in the private window that opens.",
   "agents.signInBrowser": "Sign in to %1 in the browser window that opens.",
@@ -447,6 +446,14 @@
   "tailscale.exitNodeRestored": "Tailscale exit node restored",
   "tailscale.dnsRestoreFailed": "Couldn't restore Tailscale DNS",
   "tailscale.dnsRestoreHint": "Re-enable MagicDNS in Tailscale",
+  "tailscale.bridgeSignIn": "Sign in to bridge %1",
+  "tailscale.bridgeSignInAs": "Pick %1 in the browser",
+  "tailscale.bridgeWrongTailnet": "That signed in to %1 instead",
+  "tailscale.bridged": "Bridged %1",
+  "tailscale.bridgedHint": "Reach its machines over ssh as <machine>.%1",
+  "tailscale.bridgeRestartBrowser": "Restart the browser for %1",
+  "tailscale.bridgeRestartBrowserHint": "It picks up the bridge's websites when it starts",
+  "tailscale.bridgeRestartBrowserAction": "Restart browser",
   "tailscale.fileCount": {
     "one": "%1 file",
     "other": "%1 files"
