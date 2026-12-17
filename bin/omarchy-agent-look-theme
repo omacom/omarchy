@@ -13,8 +13,9 @@
 import os, re, subprocess, sys, tempfile
 
 args = sys.argv[1:]
-if not args or args[0].startswith("-"):
-    sys.exit("Usage: omarchy agent look theme <theme-dir> [--out file.png]")
+if not args or args[0].startswith("-") or args[-1] == "--out":
+    print("Usage: omarchy agent look theme <theme-dir> [--out file.png]", file=sys.stderr)
+    sys.exit(2)
 theme = args[0]
 out = args[args.index("--out") + 1] if "--out" in args else tempfile.mkstemp(suffix=".png", prefix="look-")[1]
 REQUIRED = ["mode", "accent", "selection", "muted", "background", "dark_background", "darker_background",

@@ -5,7 +5,7 @@ echo "Gate sudo and polkit fingerprint auth behind the lid state (password when 
 # block on the unreachable reader for the full pam_fprintd timeout before
 # offering the password. Insert a pam_exec gate before pam_fprintd that skips
 # fingerprint while the lid is closed. New setups already get this from
-# omarchy-setup-security-fingerprint.
+# omarchy-security-fingerprint.
 #
 # The gate points at the fixed /usr/bin path the omarchy package always
 # provides, so it keeps working across package installs and dev-link (which

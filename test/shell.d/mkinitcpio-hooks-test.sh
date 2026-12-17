@@ -20,9 +20,9 @@ printf '%s\0' apple,j416c qcom,x1e80100 >"$test_tmp/platforms/contradiction/proc
 
 etc="$test_tmp/etc"
 
-omarchy_hooks="base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
+omarchy_hooks="base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
 omarchy_hooks_nvidia=${omarchy_hooks/ kms / omarchy-kms }
-apple_hooks="base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
+apple_hooks="base systemd omarchy-slim-hwdb plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
 nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
 
 # The kernel being built, as modinfo answers for it: KERNEL_MODULES names its
@@ -49,10 +49,9 @@ ln -s /usr/bin/* "$test_tmp/tools/"
 rm -f "$test_tmp/tools/sway" "$test_tmp/tools/seatd-launch" "$test_tmp/tools/quickshell" "$test_tmp"/tools/omarchy-*
 for fixture in "$test_tmp"/platforms/*; do
   cp "$test_tmp/modinfo" "$fixture/bin/"
-  for command in sway seatd-launch quickshell; do
-    printf '#!/bin/bash\n' >"$fixture/bin/$command"
-    chmod +x "$fixture/bin/$command"
-  done
+  mkdir -p "$fixture/lib/omarchy-splash"
+  printf '#!/bin/sh\n' >"$fixture/lib/omarchy-splash/omarchy-splashd"
+  chmod +x "$fixture/lib/omarchy-splash/omarchy-splashd"
 done
 
 # mkinitcpio's stock mkinitcpio.conf, which the baseline replaces, plus every
@@ -92,7 +91,8 @@ compose() {
     cat -- "$etc/mkinitcpio.conf.d/$conf" >>"$config"
   done
   sed -i -e "s|/etc/vconsole.conf|$vconsole|g" \
-    -e "s|/etc/systemd/system.conf.d/20-mount-events.conf|$mount_events|g" "$config"
+    -e "s|/etc/systemd/system.conf.d/20-mount-events.conf|$mount_events|g" \
+    -e "s|/usr/lib/omarchy-splash/omarchy-splashd|$fixture/lib/omarchy-splash/omarchy-splashd|g" "$config"
 
   local path="$fixture/bin:$ROOT/bin:$test_tmp/tools"
   [[ $1 != "no-detector" ]] || path="$fixture/bin:$test_tmp/tools"
@@ -127,9 +127,10 @@ assert_hooks "Apple Silicon starts from the systemd baseline" aarch64-apple "$ap
 assert_hooks "plain aarch64 starts from the Omarchy baseline" aarch64 "$omarchy_hooks"
 assert_hooks "x86 starts from the Omarchy baseline" x86 "$omarchy_hooks"
 assert_hooks "without the detector the Omarchy baseline stays" no-detector "$omarchy_hooks"
-rm "$test_tmp/platforms/x86/bin/seatd-launch"
-assert_hooks "without the splash's runtime yet, Plymouth draws the prompt" x86 "${omarchy_hooks/omarchy-splash/plymouth}"
-cp "$test_tmp/platforms/x86/bin/sway" "$test_tmp/platforms/x86/bin/seatd-launch"
+rm "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
+assert_hooks "without the splash's daemon yet, Plymouth draws the prompt" x86 "${omarchy_hooks/omarchy-splash/plymouth}"
+printf '#!/bin/sh\n' >"$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
+chmod +x "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
 
 if composed=$(compose contradiction 2>"$test_tmp/contradiction.err"); then
   fail "a platform the detector cannot place stops the build" "composed: $composed"
@@ -182,16 +183,16 @@ HOOKS=("${_fragment_hooks[@]}" platform-late)
 unset _fragment_hooks _fragment_hook
 CONF
 assert_hooks "a platform fragment's hooks survive on Apple Silicon" aarch64-apple \
-  "base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block platform-firmware filesystems fsck platform-late"
+  "base systemd omarchy-slim-hwdb plymouth autodetect microcode modconf kms keyboard sd-vconsole block platform-firmware filesystems fsck platform-late"
 assert_hooks "a platform fragment's hooks survive on plain aarch64" aarch64 \
-  "base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 assert_hooks "a platform fragment's hooks survive on x86" x86 \
-  "base udev keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
 # The NVIDIA filter still runs after the fragment and swaps only kms for omarchy-kms.
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 assert_hooks "the NVIDIA filter keeps a platform fragment's hooks" x86 \
-  "base udev keyboard autodetect omarchy-splash microcode modconf omarchy-kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
+  "base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf omarchy-kms keymap consolefont block encrypt platform-firmware filesystems fsck omarchy-snapshot-overlay omarchy-restore platform-late"
 
 # Existing x86 configurations build the image they built before the baseline
 # moved: the same HOOKS, MODULES and FILES.
@@ -298,7 +299,7 @@ mac_files() {
 }
 
 # The HOOKS the M1 Pro builds its encrypted image from today.
-mac_hooks="base systemd plymouth autodetect microcode modconf kms keyboard sd-vconsole block asahi omarchy-vendorfw omarchy-mac-encrypt sd-encrypt filesystems fsck"
+mac_hooks="base systemd omarchy-slim-hwdb plymouth autodetect microcode modconf kms keyboard sd-vconsole block asahi omarchy-vendorfw omarchy-mac-encrypt sd-encrypt filesystems fsck"
 alarm_systemd="base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
 alarm_busybox="base udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck"
 
@@ -331,18 +332,19 @@ KERNEL_MODULES="" assert_hooks "a busybox encrypt Mac without asahi still gains 
 # omarchy-vendorfw once before encryption/filesystems, and late/existing hooks
 # normalize to the same layout. 00-omarchy-hooks.conf preserves an asahi line,
 # so 93-omarchy-mac-plymouth adds plymouth when the plymouth hook is installed.
+mac_asahi_hooks="${mac_hooks/ omarchy-slim-hwdb / }"
 alarm_asahi="base asahi udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck"
 mac_etc "$alarm_asahi"
-KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac with early asahi gets asahi and omarchy-vendorfw before encryption" aarch64-apple "$mac_hooks"
+KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac with early asahi gets asahi and omarchy-vendorfw before encryption" aarch64-apple "$mac_asahi_hooks"
 rm -f "$mac_plymouth_hook"
 mac_etc "$alarm_asahi"
-KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac without plymouth still gets asahi and omarchy-vendorfw before encryption" aarch64-apple "${mac_hooks/ plymouth / }"
+KERNEL_MODULES="" assert_hooks "an Asahi ALARM Mac without plymouth still gets asahi and omarchy-vendorfw before encryption" aarch64-apple "${mac_asahi_hooks/ plymouth / }"
 touch "$mac_plymouth_hook"
 
 late_asahi="base systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems asahi fsck"
 mac_etc "$late_asahi"
-KERNEL_MODULES="" assert_hooks "a Mac with late asahi normalizes asahi and omarchy-vendorfw once before encryption" aarch64-apple "$mac_hooks"
+KERNEL_MODULES="" assert_hooks "a Mac with late asahi normalizes asahi and omarchy-vendorfw once before encryption" aarch64-apple "$mac_asahi_hooks"
 
 existing_sd_encrypt="base systemd asahi autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck"
 mac_etc "$existing_sd_encrypt"
-KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_hooks"
+KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-vendorfw before encryption" aarch64-apple "$mac_asahi_hooks"
