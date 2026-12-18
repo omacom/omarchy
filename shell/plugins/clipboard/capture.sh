@@ -136,7 +136,8 @@ emit_text() {
       $text = undef;
     }
     $text = decode("UTF-8", $raw) unless defined $text;
-    exit 2 if length($text) > $ENV{TEXT_CHAR_LIMIT};
+    my $units = length($text) + (() = $text =~ /[\x{10000}-\x{10FFFF}]/g);
+    exit 2 if $units > $ENV{TEXT_CHAR_LIMIT};
     print "{\"type\":\"text\",\"text\":", encode_json($text), "}\n";
   ' <"$tmp"
 }

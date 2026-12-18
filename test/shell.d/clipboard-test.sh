@@ -178,6 +178,12 @@ assert(
   'clipboard display rows cap what a huge text entry renders'
 )
 
+const splitEmojiRow = clipboard.displayRows([{ type: 'text', text: 'a'.repeat(8191) + '😀tail' }], '', 50)[0]
+assert(
+  !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(splitEmojiRow.fullText),
+  'clipboard display rows do not split a surrogate pair at the text cap'
+)
+
 const hugeFileList = []
 for (let i = 0; i < 5000; i++) hugeFileList.push('file:///home/dhh/clip-' + i + '.mp4')
 const hugeFileRow = clipboard.displayRows([{ type: 'text', text: hugeFileList.join('\n') + '\n' }], '', 50)[0]
@@ -580,6 +586,11 @@ capture_output=$(head -c 262145 /dev/zero | tr '\0' 'a' | XDG_RUNTIME_DIR="$TMPD
 [[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture drops watched text past the entry limit" "actual size ${#capture_output}"
 pass "clipboard capture drops watched text past the entry limit"
 
+python3 -c "import sys; sys.stdout.write('😀' * 131073)" >"$TMPDIR/astral-over-limit"
+capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text <"$TMPDIR/astral-over-limit")
+[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture counts astral text in UTF-16 units" "actual size ${#capture_output}"
+pass "clipboard capture counts astral text in UTF-16 units"
+
 head -c 2200000 /dev/zero | tr '\0' 'a' >"$TMPDIR/large-text"
 capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text <"$TMPDIR/large-text")
 [[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture bounds the raw text it reads" "actual size ${#capture_output}"
@@ -609,6 +620,49 @@ cp "$compact_file" "$compact_dir/before"
 "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
 cmp -s "$compact_file" "$compact_dir/before" || fail "clipboard history compaction leaves malformed history untouched"
 pass "clipboard history compaction leaves malformed history untouched"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
+
+entries = [
+  {"type": "text", "text": "\u0085"},
+  {"type": "text", "text": "\u001c"},
+  {"type": "text", "text": "﻿"},
+  {"type": "text", "text": 12},
+  {"type": ["text"], "text": "array type"},
+  {"type": [], "kind": "text", "text": "empty array type"},
+  {"type": "text", "text": "ok"},
+  {"type": "image", "path": "/tmp/a.png", "mime": "", "inode": "123", "gen": 2.0, "capturedAt": "x"},
+]
+entries.extend({"type": "text", "text": f"pad-{i}-" + "p" * 1200} for i in range(430))
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump(entries, stream)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+node - "$compact_file" <<'NODE'
+const fs = require('fs')
+const value = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+const texts = value.slice(0, 5).map(entry => entry.text)
+const expected = ['\u0085', '\u001c', '12', 'array type', 'ok']
+if (JSON.stringify(texts) !== JSON.stringify(expected)) {
+  console.error('expected', JSON.stringify(expected), 'actual', JSON.stringify(texts))
+  process.exit(1)
+}
+const image = value[5]
+if (!image || image.type !== 'image' || image.path !== '/tmp/a.png' || image.mime !== 'image/png'
+  || image.inode !== '123' || image.gen !== 2 || image.capturedAt !== 'x') {
+  console.error('unexpected compacted image entry', JSON.stringify(image))
+  process.exit(1)
+}
+NODE
+pass "clipboard history compaction matches JavaScript trimming and coercion"
+
+printf '[{"type":"text","text":"ok"}]%s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
+cp "$compact_file" "$compact_dir/before"
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+cmp -s "$compact_file" "$compact_dir/before" || fail "clipboard history compaction rejects JSON with trailing data"
+pass "clipboard history compaction rejects JSON with trailing data"
 
 # The stall scenarios below rely on the timeout stub shortening capture.sh's
 # 2s read bounds; the outer 4s timeout only guards against them not firing.

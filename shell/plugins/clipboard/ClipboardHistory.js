@@ -241,7 +241,10 @@ function cappedEntry(entry) {
 
   // Cut on a line break so a file:// URI never truncates into a bogus path.
   var cut = entry.text.lastIndexOf("\n", displayTextLimit)
-  return { type: "text", text: entry.text.slice(0, cut > 0 ? cut : displayTextLimit) }
+  var end = cut > 0 ? cut : displayTextLimit
+  var boundary = entry.text.charCodeAt(end - 1)
+  if (boundary >= 0xD800 && boundary <= 0xDBFF) end--
+  return { type: "text", text: entry.text.slice(0, end) }
 }
 
 function displayRows(history, query, limit, tr, trn, fmt) {

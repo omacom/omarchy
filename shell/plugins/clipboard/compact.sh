@@ -15,18 +15,25 @@ size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 0
 
 python3 - "$history_path" <<'PY'
 import json
+import math
 import os
+import re
 import sys
 import tempfile
 
 ENTRY_TEXT_LIMIT = 256 * 1024
 HISTORY_TEXT_LIMIT = 1024 * 1024
 ENTRY_LIMIT = 500
+JSON_SPACE = " \t\r\n"
+JS_TRIM = "\t\n\v\f\r                  　﻿"
+
+def reject_constant(value):
+  raise ValueError("invalid JSON constant: " + value)
 
 class ArrayReader:
   def __init__(self, stream):
     self.stream = stream
-    self.decoder = json.JSONDecoder()
+    self.decoder = json.JSONDecoder(parse_constant=reject_constant)
     self.buffer = ""
     self.position = 0
     self.eof = False
@@ -45,7 +52,7 @@ class ArrayReader:
 
   def skip_space(self):
     while True:
-      while self.position < len(self.buffer) and self.buffer[self.position].isspace():
+      while self.position < len(self.buffer) and self.buffer[self.position] in JSON_SPACE:
         self.position += 1
       if self.position < len(self.buffer):
         return True
@@ -61,6 +68,9 @@ class ArrayReader:
       if not self.skip_space():
         raise ValueError("unterminated JSON array")
       if self.buffer[self.position] == "]":
+        self.position += 1
+        if self.skip_space():
+          raise ValueError("trailing data")
         return
       if not first:
         if self.buffer[self.position] != ",":
@@ -70,14 +80,59 @@ class ArrayReader:
           raise ValueError("unterminated JSON array")
       first = False
       while True:
+        start = self.position
         try:
-          value, end = self.decoder.raw_decode(self.buffer, self.position)
-          break
+          value, end = self.decoder.raw_decode(self.buffer, start)
         except json.JSONDecodeError:
           if not self.fill():
             raise
-      self.position = end
-      yield value
+          continue
+        if end == len(self.buffer) and not self.eof and isinstance(value, (int, float)) and not isinstance(value, bool):
+          if self.fill():
+            continue
+        self.position = end
+        yield value
+        break
+
+def js_truthy(value):
+  if value is None or value is False:
+    return False
+  if isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0:
+    return False
+  if isinstance(value, str) and value == "":
+    return False
+  return True
+
+def js_string(value):
+  if value is None:
+    return "null"
+  if value is True:
+    return "true"
+  if value is False:
+    return "false"
+  if isinstance(value, str):
+    return value
+  if isinstance(value, int):
+    return str(value)
+  if isinstance(value, float):
+    if math.isnan(value):
+      return "NaN"
+    if math.isinf(value):
+      return "Infinity" if value > 0 else "-Infinity"
+    if value.is_integer() and abs(value) < 1e21:
+      return str(int(value))
+    return re.sub(r"e([+-])0+([0-9]+)", r"e\1\2", repr(value))
+  if isinstance(value, list):
+    return ",".join("" if item is None else js_string(item) for item in value)
+  if isinstance(value, dict):
+    return "[object Object]"
+  return str(value)
+
+def js_coalesce(*values):
+  for value in values:
+    if js_truthy(value):
+      return js_string(value)
+  return ""
 
 def js_length(text):
   if text.isascii():
@@ -95,37 +150,38 @@ def text_size(text):
 def normalize(value):
   if isinstance(value, str):
     units = text_size(value)
-    if units < 0 or not value.strip():
+    if units < 0 or not value.strip(JS_TRIM):
       return None, 0
     return {"type": "text", "text": value}, units
   if not isinstance(value, dict):
     return None, 0
-  kind = value.get("type") or value.get("kind") or ""
-  kind = kind if isinstance(kind, str) else str(kind)
+  kind = js_coalesce(value.get("type"), value.get("kind"))
   if kind == "text":
-    raw = value.get("text")
-    text = raw if isinstance(raw, str) else ("" if not raw else str(raw))
+    text = js_string(value.get("text")) if js_truthy(value.get("text")) else ""
     units = text_size(text)
-    if units < 0 or not text.strip():
+    if units < 0 or not text.strip(JS_TRIM):
       return None, 0
     return {"type": "text", "text": text}, units
   if kind == "image":
     raw_path = value.get("path")
-    path = raw_path if isinstance(raw_path, str) else ("" if not raw_path else str(raw_path))
+    path = js_string(raw_path) if js_truthy(raw_path) else ""
     if not path:
       return None, 0
     raw_mime = value.get("mime")
-    mime = raw_mime if isinstance(raw_mime, str) and raw_mime else "image/png"
+    mime = js_string(raw_mime) if js_truthy(raw_mime) else "image/png"
     entry = {"type": "image", "path": path, "mime": mime}
     if value.get("capturedAt") is not None:
-      captured = value["capturedAt"]
-      entry["capturedAt"] = captured if isinstance(captured, str) else str(captured)
+      entry["capturedAt"] = js_string(value["capturedAt"])
     inode = value.get("inode")
-    if inode is not None and str(inode).isdigit():
-      entry["inode"] = str(inode)
+    if inode is not None:
+      inode = js_string(inode)
+      if re.fullmatch(r"[0-9]+", inode):
+        entry["inode"] = inode
     gen = value.get("gen")
-    if gen is not None and str(gen).isdigit():
-      entry["gen"] = int(gen)
+    if gen is not None:
+      gen = js_string(gen)
+      if re.fullmatch(r"[0-9]+", gen):
+        entry["gen"] = int(gen)
     return entry, 0
   return None, 0
 
@@ -134,18 +190,22 @@ path = sys.argv[1]
 try:
   kept = []
   used = 0
+  full = False
   with open(path, "r", encoding="utf-8") as stream:
     reader = ArrayReader(stream)
     for value in reader.items():
+      if full:
+        continue
       entry, units = normalize(value)
       if entry is None:
         continue
       if used + units > HISTORY_TEXT_LIMIT:
-        break
+        full = True
+        continue
       used += units
       kept.append(entry)
       if len(kept) >= ENTRY_LIMIT:
-        break
+        full = True
 except Exception:
   sys.exit(0)
 
@@ -153,8 +213,10 @@ directory = os.path.dirname(path) or "."
 fd, temporary = tempfile.mkstemp(prefix=".clipboard-history.", dir=directory)
 try:
   os.fchmod(fd, 0o600)
+  output = json.dumps(kept, ensure_ascii=False, indent=2)
+  output = re.sub(r"[\ud800-\udfff]", lambda match: "\\u%04x" % ord(match.group(0)), output)
   with os.fdopen(fd, "w", encoding="utf-8") as stream:
-    json.dump(kept, stream, ensure_ascii=False, indent=2)
+    stream.write(output)
     stream.write("\n")
   os.replace(temporary, path)
 except Exception:
