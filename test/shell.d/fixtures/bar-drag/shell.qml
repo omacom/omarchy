@@ -26,6 +26,7 @@ ShellRoot {
   property var held: null
   property string counts: ""
   property int thinner: 0
+  property int widgetDoubleClicks: 0
   // Every settle state the bar's surface passes through, in order.
   property var settles: []
   property var steps: []
@@ -100,6 +101,12 @@ ShellRoot {
       color: "steelblue"
       onModuleNameChanged: if (moduleName) root.bump("made", moduleName)
       Component.onDestruction: root.bump("gone", moduleName)
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: parent.moduleName === "test.clock"
+        onDoubleClicked: root.widgetDoubleClicks += 1
+      }
     }
   }
 
@@ -191,6 +198,14 @@ ShellRoot {
         root.bar = component.createObject(root, { barWidgetRegistry: registry, shell: host, barConfig: host.config.bar })
         root.bar.barConfig = Qt.binding(function() { return host.config.bar })
       }, 1200],
+
+      [function() {
+        var clock = root.bar.moduleSlots.find(function(slot) { return slot && slot.visible && slot.moduleName === "test.clock" })
+        root.check(!!clock, "the clock widget is visible")
+        if (!clock) return
+        tc.mouseDoubleClickSequence(clock)
+        root.check(root.widgetDoubleClicks === 1, "a widget's double-click handler receives the gesture through the drag overlay")
+      }, 180],
 
       // Two twins in the right section, each marked from inside.
       [function() {
