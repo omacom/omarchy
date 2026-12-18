@@ -682,6 +682,9 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 [[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
 
+# Bridges write to the global git config, which must be the fixtures' own.
+unset GIT_CONFIG_GLOBAL
+
 # A bridge's ssh ProxyCommand dials the machine name, without the bridge
 # suffix, through the socket of the bridge with the longest suffix the host
 # ends in.
@@ -850,6 +853,8 @@ printf '#!/bin/bash\n' >"$direct_bin/omarchy-restart-browser"
 printf '#!/bin/bash\necho "$*"\n' >"$direct_bin/omarchy-i18n"
 chmod +x "$direct_bin"/*
 
+# A concurrent Git config write must not prevent the bridge from starting.
+: >"$direct_home/.gitconfig.lock"
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
   XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
   "$ROOT/bin/omarchy-tailscale-bridge" add >/dev/null
@@ -865,6 +870,7 @@ grep -qF -- '--private https://login.tailscale.com/a/bridge-new' "$direct_home/b
 grep -qF 'omarchy-tailscale-bridge@37signals.com.service' "$direct_home/systemctl.log" ||
   fail "direct bridge add enables the real bridge service"
 pass "direct bridge add discovers tailnet, promotes state, and starts bridge without touching primary tailnet"
+rm "$direct_home/.gitconfig.lock"
 
 prev_added_by=$(sed -n 's/^ADDED_BY=//p' "$direct_home/state/omarchy/tailscale-bridges/37signals.com/env")
 HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
@@ -883,3 +889,17 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
 [[ -f $direct_home/bridge-logged-out ]] || fail "direct bridge add logs out the staging bridge when signing into the active tailnet"
 [[ ! -d $direct_home/state/omarchy/tailscale-bridges/dhh.github ]] || fail "direct bridge add leaves no bridge directory for the active tailnet"
 pass "direct bridge add rejects bridging the currently active tailnet"
+
+# Git doesn't read the ssh or browser config, so https remotes need the proxy
+# from its own, gone again with the bridge.
+git_proxy() {
+  HOME="$direct_home" XDG_CONFIG_HOME="$direct_home/config" git config --global --includes --get-urlmatch http.proxy "$1" || true
+}
+[[ $(git_proxy https://forge.37signals.com/app.git) == "socks5h://127.0.0.1:"* ]] || fail "bridge add proxies git for the tailnet's domain"
+[[ $(git_proxy https://forge.tail9999.ts.net/app.git) == "socks5h://127.0.0.1:"* ]] || fail "bridge add proxies git for the MagicDNS suffix"
+[[ -z $(git_proxy https://github.com/app.git) ]] || fail "bridge add leaves git's other remotes alone"
+HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct_home/config" \
+  XDG_RUNTIME_DIR="$direct_home/run" PATH="$direct_bin:$PATH" \
+  "$ROOT/bin/omarchy-tailscale-bridge" remove 37signals.com >/dev/null
+[[ -z $(git_proxy https://forge.37signals.com/app.git) ]] || fail "bridge remove stops proxying git"
+pass "tailscale bridge proxies git over https only for its own tailnet"
