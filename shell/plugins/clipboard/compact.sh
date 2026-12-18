@@ -10,7 +10,7 @@ history_path=${1:-}
 [[ -f $history_path && ! -L $history_path ]] || exit 0
 
 compact_threshold=$((256 * 1024))
-size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 1
+size=$(stat -c %s -- "$history_path" 2>/dev/null) || exit 0
 (( size > compact_threshold )) || exit 0
 
 python3 - "$history_path" "$size" <<'PY'
@@ -134,9 +134,15 @@ class ArrayReader:
   def scan_number(self):
     while True:
       match = NUMBER.match(self.buffer, self.position)
-      if match and (match.end() < len(self.buffer) or self.eof):
-        self.position = match.end()
-        return match.group(0)
+      if match:
+        end = match.end()
+        if end < len(self.buffer):
+          if self.buffer[end] in " \t\r\n,]}":
+            self.position = end
+            return match.group(0)
+        elif self.eof:
+          self.position = end
+          return match.group(0)
       if self.eof:
         raise ValueError("invalid number")
       self.fill()
@@ -223,7 +229,7 @@ class ArrayReader:
     if char == "f":
       return self.parse_literal("false")
     if char == "n":
-      return self.parse_literal("null")
+      return self.parse_literal("null", None)
     if char == "-" or "0" <= char <= "9":
       return json.loads(self.scan_number())
     raise ValueError("invalid value")
@@ -323,7 +329,16 @@ def js_string(value):
       return str(int(value))
     return re.sub(r"e([+-])0+([0-9]+)", r"e\1\2", repr(value))
   if isinstance(value, list):
-    return ",".join("" if item is None else js_string(item) for item in value)
+    parts = []
+    for item in value:
+      if item is None:
+        parts.append("")
+      else:
+        part = js_string(item)
+        if part is OVERSIZED:
+          return OVERSIZED
+        parts.append(part)
+    return ",".join(parts)
   if isinstance(value, dict):
     return "[object Object]"
   return str(value)
@@ -359,11 +374,15 @@ def normalize(value):
   if kind_value is OVERSIZED:
     return None, 0
   kind = js_string(kind_value) if kind_value is not None else ""
+  if kind is OVERSIZED:
+    return None, 0
   if kind == "text":
     raw_text = value.get("text")
     if raw_text is OVERSIZED:
       return None, 0
     text = js_string(raw_text) if js_truthy(raw_text) else ""
+    if text is OVERSIZED:
+      return None, 0
     units = text_size(text)
     if units < 0 or not text.strip(JS_TRIM):
       return None, 0
@@ -373,23 +392,30 @@ def normalize(value):
     if raw_path is OVERSIZED:
       return None, 0
     path = js_string(raw_path) if js_truthy(raw_path) else ""
-    if not path:
+    if path is OVERSIZED or not path:
       return None, 0
     raw_mime = value.get("mime")
     if raw_mime is OVERSIZED:
       return None, 0
     mime = js_string(raw_mime) if js_truthy(raw_mime) else "image/png"
+    if mime is OVERSIZED:
+      return None, 0
     entry = {"type": "image", "path": path, "mime": mime}
     captured = value.get("capturedAt")
     if captured is not None:
       if captured is OVERSIZED:
         return None, 0
-      entry["capturedAt"] = js_string(captured)
+      captured = js_string(captured)
+      if captured is OVERSIZED:
+        return None, 0
+      entry["capturedAt"] = captured
     inode = value.get("inode")
     if inode is not None:
       if inode is OVERSIZED:
         return None, 0
       inode = js_string(inode)
+      if inode is OVERSIZED:
+        return None, 0
       if re.fullmatch(r"[0-9]+", inode):
         entry["inode"] = inode
     gen = value.get("gen")
@@ -397,6 +423,8 @@ def normalize(value):
       if gen is OVERSIZED:
         return None, 0
       gen = js_string(gen)
+      if gen is OVERSIZED:
+        return None, 0
       if re.fullmatch(r"[0-9]+", gen):
         entry["gen"] = int(gen)
     return entry, 0
@@ -429,8 +457,16 @@ try:
       if len(kept) >= ENTRY_LIMIT:
         full = True
 except ValueError:
-  # Allow the picker to recover from small malformed files without an unbounded read.
-  sys.exit(size > HISTORY_FILE_LIMIT)
+  # Never let in-memory filtering and on-disk history diverge. Quarantine the
+  # unparseable file, then let the shell start with an empty history.
+  try:
+    os.replace(path, path + ".corrupt")
+  except OSError:
+    try:
+      os.truncate(path, 0)
+    except OSError:
+      pass
+  sys.exit(0)
 
 if not changed and len(kept) == count and size <= HISTORY_FILE_LIMIT:
   sys.exit(0)

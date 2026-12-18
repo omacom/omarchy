@@ -29,7 +29,7 @@ IMAGE_DIR="$STATE_DIR/clipboard-images"
 mkdir -p "$IMAGE_DIR"
 chmod 700 "$IMAGE_DIR"
 
-types=$(timeout 2s wl-paste --list-types 2>/dev/null || true)
+types=$(timeout -k 1s 2s wl-paste --list-types 2>/dev/null || true)
 
 if grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then
   [[ -n $source_kind ]] && printf '{"type":"sensitive"}\n'
@@ -48,9 +48,9 @@ read_copy() {
   local limit="$1"
   shift
   if (( limit > 0 )); then
-    timeout 2s "$@" 2>/dev/null | head -c "$((limit + 1))" >"$tmp"
+    timeout -k 1s 2s "$@" 2>/dev/null | head -c "$((limit + 1))" >"$tmp"
   else
-    timeout 2s "$@" >"$tmp" 2>/dev/null
+    timeout -k 1s 2s "$@" >"$tmp" 2>/dev/null
   fi && [[ -s $tmp ]]
 }
 

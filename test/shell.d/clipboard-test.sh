@@ -562,6 +562,7 @@ SH
 
 cat >"$TMPDIR/bin/wl-paste" <<'SH'
 #!/bin/bash
+[[ -n ${WL_PASTE_IGNORE_TERM:-} ]] && trap '' TERM
 if [[ $1 == "--list-types" ]]; then
   [[ ${WL_PASTE_STALL:-} == "list-types" ]] && sleep 10
   [[ ${WL_PASTE_EMPTY:-} == "1" ]] && exit 1
@@ -621,6 +622,10 @@ capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="
 [[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture bounds the raw text it reads" "actual size ${#capture_output}"
 pass "clipboard capture bounds the raw text it reads"
 
+capture_output=$(WL_PASTE_IGNORE_TERM=1 WL_PASTE_STALL=text /usr/bin/timeout 5s env XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
+[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture kills an owner that ignores TERM" "actual size ${#capture_output}"
+pass "clipboard capture kills an owner that ignores TERM"
+
 compact_dir="$TMPDIR/compact"
 mkdir -p "$compact_dir"
 compact_file="$compact_dir/clipboard-history.json"
@@ -643,8 +648,10 @@ pass "clipboard history compaction bounds oversized legacy history"
 printf 'not a history file but longer than the compaction threshold %s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
 cp "$compact_file" "$compact_dir/before"
 "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
-cmp -s "$compact_file" "$compact_dir/before" || fail "clipboard history compaction leaves malformed history untouched"
-pass "clipboard history compaction leaves malformed history untouched"
+[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines malformed history"
+cmp -s "$compact_file.corrupt" "$compact_dir/before" || fail "clipboard history compaction preserves malformed history for recovery"
+rm -f "$compact_file.corrupt"
+pass "clipboard history compaction quarantines malformed history"
 
 python3 - "$compact_file" <<'COMPACT_PY'
 import json
@@ -702,7 +709,10 @@ entries = [
   {"type": ["text"], "text": "array type"},
   {"type": [], "kind": "text", "text": "empty array type"},
   {"type": "text", "text": "ok"},
+  {"type": "image", "path": None},
+  {"type": ["text", "x" * 1600000], "text": "nested oversized type"},
   {"type": "image", "path": "/tmp/a.png", "mime": "", "inode": "123", "gen": 2.0, "capturedAt": "x"},
+  {"type": "image", "path": "/tmp/null.png", "capturedAt": None},
 ]
 entries.extend({"type": "text", "text": f"pad-{i}-" + "p" * 1200} for i in range(430))
 with open(sys.argv[1], "w", encoding="utf-8") as stream:
@@ -724,14 +734,56 @@ if (!image || image.type !== 'image' || image.path !== '/tmp/a.png' || image.mim
   console.error('unexpected compacted image entry', JSON.stringify(image))
   process.exit(1)
 }
+const nullImage = value[6]
+if (!nullImage || nullImage.type !== 'image' || nullImage.path !== '/tmp/null.png'
+  || Object.prototype.hasOwnProperty.call(nullImage, 'capturedAt')) {
+  console.error('unexpected compacted image with null capturedAt', JSON.stringify(nullImage))
+  process.exit(1)
+}
 NODE
 pass "clipboard history compaction matches JavaScript trimming and coercion"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+prefix = '[{"type":"text","text":"x"},'
+obj = '{"type":"image","path":"/tmp/b.png","gen":1e2}]'
+chunk = 1024 * 1024
+pad = chunk - len(prefix) - obj.index("1e2") - 2
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write(prefix + " " * pad + obj)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(jq -c '.[1]' "$compact_file") == '{"type":"image","path":"/tmp/b.png","mime":"image/png","gen":100}' ]] ||
+  fail "clipboard history compaction parses a number split across its input chunk" "$(jq -c '.[1]' "$compact_file" 2>/dev/null)"
+pass "clipboard history compaction parses a number split across its input chunk"
 
 printf '[{"type":"text","text":"ok"}]%s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
 cp "$compact_file" "$compact_dir/before"
 "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
-cmp -s "$compact_file" "$compact_dir/before" || fail "clipboard history compaction rejects JSON with trailing data"
-pass "clipboard history compaction rejects JSON with trailing data"
+[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines JSON with trailing data"
+cmp -s "$compact_file.corrupt" "$compact_dir/before" || fail "clipboard history compaction preserves trailing-data history for recovery"
+rm -f "$compact_file.corrupt"
+pass "clipboard history compaction quarantines JSON with trailing data"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write('[{"type":"image","path":"/tmp/a.png","gen":' + "9" * 5000 + '}]' + " " * 400000)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines valid JSON its bounded parser cannot read"
+rm -f "$compact_file.corrupt"
+pass "clipboard history compaction quarantines valid JSON its bounded parser cannot read"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write('not json ' + "x" * (13 * 1024 * 1024))
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ ! -e $compact_file && -f $compact_file.corrupt ]] || fail "clipboard history compaction quarantines oversized malformed history without bricking startup"
+rm -f "$compact_file.corrupt"
+pass "clipboard history compaction quarantines oversized malformed history without bricking startup"
 
 # The stall scenarios below rely on the timeout stub shortening capture.sh's
 # 2s read bounds; the outer 4s timeout only guards against them not firing.
