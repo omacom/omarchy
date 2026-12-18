@@ -125,8 +125,8 @@ write_ssh_config() {
 }
 
 # Git only matches a URL's exact scheme, port and number of subdomains, so these
-# cover machines (server.example.com) on the
-# default ports. It has no fallback to a direct connection like the browsers'.
+# cover machines (server.example.com) on the default ports. It has no fallback
+# to a direct connection like the browsers'.
 write_git_config() {
   local message hint
   mkdir -p "$(dirname "$GIT_CONF")"

@@ -682,6 +682,9 @@ OMARCHY_PATH="$ROOT" HOME="$send_dir" PATH="$send_dir/bin:$ROOT/bin" \
 [[ ! -e $send_dir/chooser.called ]] || fail "tailscale send skips the file chooser when tailscale CLI is missing"
 pass "tailscale send refuses cleanly when the tailscale CLI is missing"
 
+# Bridges write to the global git config, which must be the fixtures' own.
+unset GIT_CONFIG_GLOBAL
+
 # A bridge's ssh ProxyCommand dials the machine name, without the bridge
 # suffix, through the socket of the bridge with the longest suffix the host
 # ends in.
