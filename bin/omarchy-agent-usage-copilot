@@ -98,6 +98,12 @@ API_PLAN_LABELS = {
   "max": "Max",
 }
 
+# Free accounts have monthly chat and completion quotas instead of premium requests.
+FREE_ALLOWANCES = (
+  ("chat", "Chat Monthly"),
+  ("completions", "Completions Monthly"),
+)
+
 def expand_path(value: str) -> Path:
   return Path(os.path.expandvars(os.path.expanduser(value))).resolve()
 
@@ -653,6 +659,32 @@ def quota_amount(value: Any) -> float | None:
   return amount if math.isfinite(amount) and amount >= 0 else None
 
 
+def snapshot_usage(
+  snapshot: dict[str, Any],
+  *,
+  remaining_first: bool = False,
+) -> tuple[bool, float, float] | None:
+  """Read a quota snapshot, or None when a limited allowance is incomplete."""
+  unlimited = snapshot.get("unlimited") is True
+  entitlement = quota_amount(snapshot.get("entitlement"))
+  remaining = quota_amount(snapshot.get("remaining"))
+  if remaining is None:
+    remaining = quota_amount(snapshot.get("quota_remaining"))
+  percent_remaining = quota_amount(snapshot.get("percent_remaining"))
+  credits_used = quota_amount(snapshot.get("credits_used"))
+
+  used = credits_used
+  # Free's balance fields match /usage when credits_used differs by one.
+  if remaining_first or used is None:
+    if remaining is not None and entitlement is not None:
+      used = max(0.0, entitlement - remaining)
+    elif percent_remaining is not None and entitlement is not None:
+      used = entitlement * max(0.0, 100.0 - percent_remaining) / 100.0
+  if not unlimited and (entitlement is None or used is None):
+    return None
+  return unlimited, entitlement or 0.0, used or 0.0
+
+
 def ask_quota(token: str) -> dict[str, Any]:
   """Ask GitHub for the account-wide credit balance."""
   request = urllib.request.Request(
@@ -678,40 +710,43 @@ def ask_quota(token: str) -> dict[str, Any]:
   if not isinstance(payload, dict):
     return {"available": False, "reason": "bad-payload"}
 
+  sku = str(payload.get("access_type_sku") or "").strip().lower()
+  free = sku.startswith("free_")
   snapshots = payload.get("quota_snapshots")
-  snapshot = snapshots.get("premium_interactions") if isinstance(snapshots, dict) else None
-  if not isinstance(snapshot, dict):
+  if not isinstance(snapshots, dict):
     return {"available": False, "reason": "no-quota"}
 
-  # Under token-based billing the snapshot counts AI credits directly; only
-  # the local store and transcripts count in nano units. GitHub's snapshot
-  # (the CLI's CopilotUserResponseQuotaSnapshotsPremiumInteractions) says
-  # what is left, as remaining, quota_remaining or percent_remaining, so the
-  # amount used is the entitlement less that; a credits_used amount is still
-  # read first where one is sent. A limited allowance needs both amounts: one
-  # missing or unreadable would pass for no meter or an untouched allowance
-  # and replace the last good answer, so it is a failed check instead.
-  unlimited = snapshot.get("unlimited") is True
-  entitlement = quota_amount(snapshot.get("entitlement"))
-  used = quota_amount(snapshot.get("credits_used"))
-  if used is None and entitlement is not None:
-    remaining = quota_amount(snapshot.get("remaining"))
-    if remaining is None:
-      remaining = quota_amount(snapshot.get("quota_remaining"))
-    percent_remaining = quota_amount(snapshot.get("percent_remaining"))
-    if remaining is not None:
-      used = max(0.0, entitlement - remaining)
-    elif percent_remaining is not None:
-      used = entitlement * max(0.0, 100.0 - percent_remaining) / 100.0
-  if not unlimited and (entitlement is None or used is None):
-    return {"available": False, "reason": "bad-payload"}
+  allowances = []
+  if free:
+    # Free accounts have no premium-interaction allowance. Meter the monthly
+    # chat and completion balances instead; both must be readable so a partial
+    # reply cannot replace the last complete answer in the cache.
+    unlimited, entitlement, used = False, 0.0, 0.0
+    for key, title in FREE_ALLOWANCES:
+      snapshot = snapshots.get(key)
+      usage = snapshot_usage(snapshot, remaining_first=True) if isinstance(snapshot, dict) else None
+      if usage is None:
+        return {"available": False, "reason": "bad-payload"}
+      if not usage[0] and usage[1] > 0:
+        allowances.append({"label": title, "title": title, "entitlement": usage[1], "used": usage[2]})
+  else:
+    snapshot = snapshots.get("premium_interactions")
+    if not isinstance(snapshot, dict):
+      return {"available": False, "reason": "no-quota"}
+    usage = snapshot_usage(snapshot)
+    if usage is None:
+      return {"available": False, "reason": "bad-payload"}
+    unlimited, entitlement, used = usage
+
+  plan = "free" if free else str(payload.get("copilot_plan") or "").strip().lower()
   return {
     "available": True,
     "unlimited": unlimited,
-    "entitlement": entitlement or 0.0,
-    "used": used or 0.0,
+    "entitlement": entitlement,
+    "used": used,
+    "allowances": allowances,
     "resetsAt": str(payload.get("quota_reset_date_utc") or ""),
-    "planLabel": API_PLAN_LABELS.get(str(payload.get("copilot_plan") or "").strip().lower(), ""),
+    "planLabel": API_PLAN_LABELS.get(plan, ""),
   }
 
 
@@ -786,7 +821,8 @@ def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
 def open_quota(cached: dict[str, Any]) -> dict[str, Any]:
   resets_at = parse_event_time(str(cached.get("resetsAt") or ""))
   if resets_at is not None and resets_at <= dt.datetime.now(dt.timezone.utc):
-    cached.update(used=0.0, resetsAt="")
+    allowances = [dict(allowance, used=0.0) for allowance in cached.get("allowances") or [] if isinstance(allowance, dict)]
+    cached.update(used=0.0, allowances=allowances, resetsAt="")
   return cached
 
 
@@ -842,16 +878,23 @@ def allowance_limits(
       # A refused token is a sign-in to redo, kept allowance or not.
       if reason in ("http-401", "http-403"):
         result["usageStatusText"] = "Sign-in expired"
+    allowances = [{"label": "Monthly allowance", "entitlement": remote.get("entitlement"), "used": remote.get("used")}]
     if remote.get("unlimited") or float(remote.get("entitlement") or 0) <= 0:
+      allowances = [allowance for allowance in remote.get("allowances") or [] if isinstance(allowance, dict)]
+    if not allowances:
       return result
     # GitHub's own reset date, or none: a kept window that has reset has no
     # known next one.
     parsed = parse_event_time(str(remote.get("resetsAt") or ""))
-    result["limits"] = [{
-      "label": "Monthly allowance",
-      "percent": min(1.0, float(remote.get("used") or 0.0) / float(remote["entitlement"])),
-      "resetsAt": parsed.isoformat() if parsed is not None and parsed > now else "",
-    }]
+    result["limits"] = [
+      {
+        "label": str(allowance.get("label") or ""),
+        **({"title": str(allowance["title"])} if allowance.get("title") else {}),
+        "percent": min(1.0, float(allowance.get("used") or 0.0) / float(allowance["entitlement"])),
+        "resetsAt": parsed.isoformat() if parsed is not None and parsed > now else "",
+      }
+      for allowance in allowances
+    ]
     result["limitsStale"] = bool(remote.get("stale"))
     result["limitsFetchedAt"] = stamp(remote.get("fetchedAtMs"))
     return result
