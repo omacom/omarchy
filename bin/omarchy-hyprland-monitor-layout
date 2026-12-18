@@ -23,12 +23,15 @@ resized_transform=""
 # A monitor whose mode or scale changed keeps its corner, and every monitor to
 # its right or below it shifts by however much it grew or shrank, so the
 # monitors that touched it still do. Otherwise a smaller monitor leaves a gap
-# beside it, and a larger one overlaps its neighbour. Shifting sideways and
-# down at once can push two neighbours onto each other, so while any overlap
-# remains, a shifted monitor goes back where it was whenever that spot is free,
-# the overlapping ones first and then any whose return frees the way for them;
-# a gap is better than a pile-up. If overlaps still remain, the monitors keep
-# their old places when those are clear.
+# beside it, and a larger one overlaps its neighbour. When a monitor shrinks,
+# a monitor stacked below it (or beside it) that sat within its old span and
+# fits within its new one also tucks inside the new far edge so it doesn't
+# collide with the neighbour closing in from the other axis. Shifting sideways
+# and down at once can still push two neighbours onto each other, so while any
+# overlap remains, a shifted monitor goes back where it was whenever that spot
+# is free, the overlapping ones first and then any whose return frees the way
+# for them; a gap is better than a pile-up. If overlaps still remain, the
+# monitors keep their old places when those are clear.
 #
 # Given the MODE, the resized monitor takes its new mode and scale in the same
 # eval as its neighbours move, ordered so no step overlaps: the ones moving away
@@ -71,8 +74,12 @@ if [[ ${1:-} == "--resized" ]]; then
       | [.[] | select((.mirrorOf // "none") == "none")
         | (if .name == $name then $new else logical(.width; .height; .scale; .transform // 0) end) as $size
         | {name, ox: .x, oy: .y, w: $size[0], h: $size[1],
-           x: (if .name != $name and .x >= $m.x + $old[0] then .x + $new[0] - $old[0] else .x end),
-           y: (if .name != $name and .y >= $m.y + $old[1] then .y + $new[1] - $old[1] else .y end)}]
+           x: (if .name != $name and .x >= $m.x + $old[0] then .x + $new[0] - $old[0]
+               elif .name != $name and .y >= $m.y + $old[1] and .x >= $m.x and .x + $size[0] <= $m.x + $old[0] and .x + $size[0] > $m.x + $new[0] and $size[0] <= $new[0] then $m.x + $new[0] - $size[0]
+               else .x end),
+           y: (if .name != $name and .y >= $m.y + $old[1] then .y + $new[1] - $old[1]
+               elif .name != $name and .x >= $m.x + $old[0] and .y >= $m.y and .y + $size[1] <= $m.y + $old[1] and .y + $size[1] > $m.y + $new[1] and $size[1] <= $new[1] then $m.y + $new[1] - $size[1]
+               else .y end)}]
       | unpile
       | (map(.x = .ox | .y = .oy)) as $old
       | if piled and ($old | piled | not) then $old else . end
