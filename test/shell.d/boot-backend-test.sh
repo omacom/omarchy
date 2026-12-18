@@ -83,6 +83,15 @@ case $1 in
     fi
     ;;
   limine-snapper-sync) ;;
+  sync)
+    target=${@: -1}
+    [[ $target == "$REFRESH_ESP" || $target == "$REFRESH_ESP"/.limine-refresh.* ]] || exit 1
+    case ${FAIL_SYNC:-} in
+      staged) [[ $target == "$REFRESH_ESP" ]] ;;
+      backup) [[ $target != "$REFRESH_ESP" ]] ;;
+      final) ! /usr/bin/grep -qx 'limine-snapper-sync' "$SUDO_LOG" ;;
+    esac
+    ;;
   test|mktemp|cp|mv|rm|rmdir)
     for arg in "${@:2}"; do
       [[ $arg == -* || $arg == "$REFRESH_ESP/"* || $arg == "$OMARCHY_PATH/default/limine/limine.conf" ]] || exit 1
@@ -145,6 +154,24 @@ for copy in limine.conf limine.conf.bak; do
     fail "Limine refresh preserves the live menu and backup when the $copy copy fails" "$(<"$tmp/sudo.log")"
 done
 pass "Limine refresh preserves both menus after a failed copy"
+
+printf 'bootable menu\n' >"$esp/limine.conf"
+for phase in staged backup; do
+  if FAIL_SYNC=$phase refresh_limine "$tmp/limine.enabled"; then
+    fail "Limine refresh returns a failure when flushing the $phase menu fails"
+  fi
+  grep -qx 'bootable menu' "$esp/limine.conf" &&
+    ! grep -Eq '^(limine-update|limine-snapper-sync)$' "$tmp/sudo.log" ||
+    fail "Limine refresh keeps the bootable menu when flushing the $phase menu fails"
+done
+pass "Limine refresh preserves the bootable menu when an ESP flush fails before replacement"
+
+if FAIL_SYNC=final refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when the rebuilt menu cannot be flushed"
+fi
+cmp -s "$template" "$esp/limine.conf" && [[ $(grep -cx 'limine-update' "$tmp/sudo.log") == 1 ]] ||
+  fail "Limine refresh keeps the rebuilt menu after the final ESP flush fails"
+pass "Limine refresh reports a final ESP flush failure after rebuilding"
 
 touch "$legacy_uki"
 FAIL_SUDO=rm refresh_limine "$tmp/limine.enabled"

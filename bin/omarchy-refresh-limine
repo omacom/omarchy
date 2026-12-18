@@ -34,7 +34,12 @@ else
   if sudo test -f "$config"; then
     backup="$config.bak"
     sudo cp -- "$config" "$staging_dir/limine.conf.bak"
+  fi
+  sudo sync -f -- "$staging_dir"
+  if [[ -n $backup ]]; then
     sudo mv -fT -- "$staging_dir/limine.conf.bak" "$backup"
+    # Make the backup durable before replacing the bootable menu with the template.
+    sudo sync -f -- "$esp_path"
   fi
   sudo mv -fT -- "$staging_dir/limine.conf" "$config"
 
@@ -48,6 +53,7 @@ else
 
   if sudo limine-update; then
     sudo limine-snapper-sync
+    sudo sync -f -- "$esp_path"
   else
     update_status=$?
     if [[ -n $backup ]]; then
@@ -59,7 +65,9 @@ else
     fi
     # A failed rebuild may have replaced UKIs named by the previous menu.
     echo "Limine update failed, retrying to regenerate boot entries" >&2
-    if ! sudo limine-update; then
+    if sudo limine-update; then
+      sudo sync -f -- "$esp_path" || echo "Could not flush the rebuilt Limine menu. Check the boot menu before rebooting." >&2
+    else
       echo "Limine boot entries could not be regenerated. Check the boot menu before rebooting." >&2
     fi
     exit "$update_status"
