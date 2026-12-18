@@ -11,9 +11,7 @@ import qs.Commons as Commons
 // The row owns the pointer source: its HoverHandler reports hover for the
 // whole row, including child controls, and emits `hovered(bool)` so the panel
 // can claim and release the cursor in one place. `pointerInside` lets an
-// inline action tell a handoff (pointer still on the row) from a real leave,
-// and `pointerScenePosition` to recognize a leave caused by layout motion
-// under a stationary pointer.
+// inline action tell a handoff (pointer still on the row) from a real leave.
 //
 // Cursor paint is always the shared hover-cursor fill plus optional
 // hover-cursor border. `outline` remains as a compatibility flag for
@@ -23,10 +21,8 @@ BorderSurface {
   id: root
 
   signal hovered(bool isHovered)
-  signal destroying()
   readonly property alias pointerInside: rowHover.hovered
   property bool alive: true
-  readonly property alias pointerScenePosition: rowHover.point.scenePosition
   property bool hoverOwned: false
 
   property bool hasCursor: false
@@ -82,14 +78,12 @@ BorderSurface {
   }
 
   // A delegate removed from its model or a panel closing can take the row
-  // away without a pointer leave. Let panels drop deferred releases tied to
-  // this instance, then release the cursor it still owns.
+  // away without a pointer leave. Release the cursor it still owns.
   Component.onDestruction: {
     root.alive = false
     Cursor.cancelHoverRelease(root)
     var releaseHover = root.hoverOwned || rowHover.hovered
     root.hoverOwned = false
-    root.destroying()
     if (releaseHover) root.hovered(false)
   }
 }
