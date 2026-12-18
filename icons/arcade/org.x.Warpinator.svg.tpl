@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" shape-rendering="crispEdges">
+  <title>Warpinator</title>
+  <desc>Five devices linked through a hub in pixels.</desc>
+  <path fill="{{ icon_main }}" stroke="{{ icon_main }}" d="M116 60h280v28h-280zM88 88h336v28h-336zM60 116h112v56h-112zM228 116h112v56h-112zM396 116h56v56h-56zM60 172h140v28h-140zM228 172h84v28h-84zM340 172h112v28h-112zM60 200h168v28h-168zM144 228h84v28h-84zM60 228h28v56h-28zM256 228h28v56h-28zM60 284h168v28h-168zM312 200h140v112h-140zM60 312h140v28h-140zM228 312h84v28h-84zM340 312h112v28h-112zM60 340h112v56h-112zM228 340h112v56h-112zM396 340h56v56h-56zM88 396h336v28h-336zM116 424h280v28h-280z"/>
+  <path fill="{{ icon_body }}" stroke="{{ icon_body }}" d="M172 116h56v56h-56zM340 116h56v56h-56zM200 172h28v28h-28zM312 172h28v28h-28zM228 200h84v28h-84zM88 228h56v28h-56zM228 228h28v28h-28zM88 256h168v28h-168zM284 228h28v56h-28zM228 284h84v28h-84zM200 312h28v28h-28zM312 312h28v28h-28zM172 340h56v56h-56zM340 340h56v56h-56z"/>
+</svg>

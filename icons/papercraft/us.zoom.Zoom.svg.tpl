@@ -1,0 +1,1 @@
+zoom.svg.tpl
