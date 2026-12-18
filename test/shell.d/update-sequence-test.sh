@@ -37,6 +37,7 @@ steps=(
   omarchy-update-mise
   omarchy-update-orphan-pkgs
   omarchy-update-analyze-logs
+  omarchy-update-pacnew
   omarchy-done
   omarchy-shell
   omarchy-update-available
@@ -104,6 +105,7 @@ expected_steps() {
     omarchy-migrate \
     omarchy-update-orphan-pkgs \
     omarchy-update-analyze-logs \
+    omarchy-update-pacnew \
     omarchy-done \
     omarchy-shell \
     omarchy-update-restart \
