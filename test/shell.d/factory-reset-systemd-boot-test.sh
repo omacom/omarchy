@@ -348,3 +348,93 @@ split_reset 'printf "updated\n" >"$ESP_MNT/EFI/BOOT/BOOTX64.EFI"
   fail "the XBOOTLDR partition gets this system's images back" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == updated ]] || fail "Windows' fallback loader isn't rewritten"
 pass "a reset that fails beside an XBOOTLDR partition restores both partitions and leaves Windows' files alone"
+
+# Factory roots can predate boot-cmdline as well as the top-level layout.
+# Reject a call to a missing helper, rather than allowing a chroot stub to
+# hide that incompatibility. The fallback's two formats must be consumable.
+for helper in old modern; do
+  factory=$test_tmp/factory-$helper
+  mkdir -p "$test_tmp/top/@swap" "$factory/etc" "$factory/usr/bin"
+  : >"$test_tmp/top/@swap/swapfile"
+  if [[ $helper == modern ]]; then
+    touch "$factory/usr/bin/omarchy-boot-cmdline"
+    chmod +x "$factory/usr/bin/omarchy-boot-cmdline"
+  fi
+  printf 'UUID=factory / btrfs subvol=@ 0 0\nUUID=old /swap btrfs subvol=/@/swap,subvolid=257 0 0\n/swap/swapfile none swap defaults 0 0\n' >"$factory/etc/fstab"
+  bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    TOP_MNT=$1/top
+    findmnt() { if [[ $2 == SOURCE ]]; then echo "/dev/mapper/root[/@swap]"; else echo root-uuid; fi; }
+    btrfs() { [[ ${@: -1} == "$TOP_MNT/@swap/swapfile" ]] || return 1; echo 4242; }
+    mount() { printf "%s\n" "$*" >"$TOP_MNT/mount"; }
+    chroot() {
+      [[ -x $1/usr/bin/omarchy-boot-cmdline ]] || return 127
+      printf "%s\n" "$*" >"$TOP_MNT/chroot"
+    }
+    prepare_shared_hibernation_swap "$2"
+    [[ $next_swap_mounted == 1 ]]
+    if [[ ! -x $2/usr/bin/omarchy-boot-cmdline ]]; then
+      declare -A KERNEL_CMDLINE=()
+      source "$2/etc/limine-entry-tool.d/resume.conf"
+      [[ ${KERNEL_CMDLINE[default]} == " resume=/dev/mapper/root resume_offset=4242" ]]
+      [[ $(<"$2/etc/cmdline.d/resume.conf") == "resume=/dev/mapper/root resume_offset=4242" ]]
+    fi
+  ' _ "$test_tmp" "$factory" || fail "$helper factory root reuses top-level hibernation swap"
+  grep -Fxq 'UUID=root-uuid /swap btrfs subvol=@swap 0 0' "$factory/etc/fstab" &&
+    ! grep -q 'subvolid=\|subvol=/@/swap' "$factory/etc/fstab" &&
+    grep -Fxq 'UUID=factory / btrfs subvol=@ 0 0' "$factory/etc/fstab" &&
+    grep -Fxq '/swap/swapfile none swap defaults 0 0' "$factory/etc/fstab" &&
+    [[ -f $factory/etc/mkinitcpio.conf.d/omarchy_resume.conf ]] ||
+    fail "$helper factory root keeps its own activation policy but receives the live mount and offset"
+done
+grep -q 'resume=/dev/mapper/root resume_offset=4242' "$test_tmp/top/chroot" || fail "modern factory root uses boot-cmdline"
+pass "factory reset supports shared swap with and without boot-cmdline in the factory image"
+
+# Run main through the real header guard. Any attempt to confirm, stage a root
+# or mask a service leaves a marker. Saved or malformed headers must stop
+# before all three, including with a clean file in the other layout.
+reset_with_swap() {
+  PAGE_SIZE=$1 bash -c '
+    set -euo pipefail
+    source "$1/functions"
+    TOP_MNT=$1/guard LOG_FILE=$1/guard.log
+    boot_state() { :; }; boot_store() { echo "$TOP_MNT/no-store"; }
+    omarchy-cmd-present() { return 0; }; root_is_btrfs_at() { return 0; }
+    root_device() { echo /dev/test; }; mountpoint() { return 0; }
+    require_factory_snapshot() { :; }; reset_boot_owner() { return 0; }
+    getconf() { echo "$PAGE_SIZE"; }
+    fail() { echo "$*" >&2; exit 1; }
+    confirm_reset() { touch "$TOP_MNT/reached-confirm"; exit 0; }
+    systemctl() { touch "$TOP_MNT/mutated"; }
+    stage_full_reset() { touch "$TOP_MNT/mutated"; }
+    main
+  ' _ "$test_tmp"
+}
+mkdir -p "$test_tmp/guard/@swap" "$test_tmp/guard/@/swap"
+for page_size in 4096 16384 65536; do
+  for layout in @swap @/swap; do
+    for magic in SWAPSPACE2 S1SUSPEND truncated; do
+      rm -f "$test_tmp/guard/reached-confirm"
+      for file in "$test_tmp/guard/@swap/swapfile" "$test_tmp/guard/@/swap/swapfile"; do
+        dd if=/dev/zero of="$file" bs="$page_size" count=1 status=none
+        printf SWAPSPACE2 | dd of="$file" bs=1 seek=$((page_size - 10)) conv=notrunc status=none
+      done
+      file=$test_tmp/guard/$layout/swapfile
+      if [[ $magic == truncated ]]; then
+        : >"$file"
+      else
+        printf '%s' "$magic" | dd of="$file" bs=1 seek=$((page_size - 10)) conv=notrunc status=none
+      fi
+      status=0
+      reset_with_swap "$page_size" 2>"$test_tmp/header.err" || status=$?
+      if [[ $magic == SWAPSPACE2 ]]; then
+        (( status == 0 )) && [[ -f $test_tmp/guard/reached-confirm ]] || fail "clean $layout swap allows reset ($page_size)" "$(cat "$test_tmp/header.err")"
+      else
+        (( status != 0 )) && [[ ! -e $test_tmp/guard/reached-confirm && ! -e $test_tmp/guard/mutated ]] &&
+          grep -q 'hibernation image' "$test_tmp/header.err" || fail "saved or malformed $layout swap blocks reset before staging ($page_size)" "$(cat "$test_tmp/header.err")"
+      fi
+    done
+  done
+done
+pass "factory reset checks both layouts and rejects saved/truncated images before confirmation or mutation for all page sizes"
