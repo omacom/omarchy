@@ -90,13 +90,10 @@ emit_text() {
   tmp=$(mktemp --tmpdir="$STATE_DIR" clipboard.XXXXXX) || return 0
   read_copy "$text_raw_limit" "$@" || return
 
-  local size
-  size=$(stat -c %s -- "$tmp") || return 1
-  (( size <= text_raw_limit )) || return 1
-
-  TEXT_CHAR_LIMIT=$text_char_limit perl -MEncode=decode,FB_CROAK,LEAVE_SRC -MJSON::PP=encode_json -0777 -e '
+  TEXT_RAW_LIMIT=$text_raw_limit TEXT_CHAR_LIMIT=$text_char_limit perl -MEncode=decode,FB_CROAK,LEAVE_SRC -MJSON::PP=encode_json -0777 -e '
     my $raw = <STDIN>;
     exit unless length $raw;
+    exit 2 if length($raw) > $ENV{TEXT_RAW_LIMIT};
 
     my $encoding;
     my $heuristic_encoding = 0;
