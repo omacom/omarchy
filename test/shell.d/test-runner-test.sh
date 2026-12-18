@@ -78,7 +78,8 @@ pass "failures remain fatal while skips and later test results stay visible"
 
 printf '#!/bin/bash\necho "CLI fixture passed"\n' >"$test_dir/test/cli"
 chmod +x "$test_dir/test/cli"
-run_suite all
+# The VM collects the aggregate run's shell logs from /tmp.
+TMPDIR=/tmp run_suite all
 (( status == 1 )) && [[ $output == *"CLI fixture passed"* && $output == *"Skipped checks in 3 of 5 test files:"* && $output == *$'1 of 2 suites failed:\n  test/shell'* ]] ||
   fail "the aggregate runner preserves shell failures and skip reporting" "$output"
 pass "the aggregate runner preserves shell failures and skip reporting"
