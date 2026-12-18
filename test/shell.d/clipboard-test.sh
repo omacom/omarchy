@@ -933,14 +933,16 @@ assert(press("C") == "CTRL C")
 assert(press("V") == "CTRL V")
 assert(press("C", { "terminal" }) == "CTRL SHIFT C")
 assert(press("V", { "terminal*" }) == "CTRL SHIFT V")
-assert(press("C", { "embedded-terminal" }) == "CTRL INSERT")
-assert(press("V", { "embedded-terminal*" }) == "SHIFT INSERT")
+assert(press("C", { "embedded-terminal" }) == "CTRL Insert")
+assert(press("V", { "embedded-terminal*" }) == "SHIFT Insert")
 assert(press("C", { "embedded-terminal", "terminal" }) == "CTRL SHIFT C")
+assert(press("V", { "embedded-terminal", "terminal" }) == "CTRL SHIFT V")
+assert(press("V", {}) == "CTRL V")
 LUA
 pass "universal copy and paste choose chords for each window kind"
 
 embedded_terminal_pattern=$(
-  OMARCHY_PATH="$ROOT" lua - <<'LUA'
+  OMARCHY_PATH="$ROOT" lua - <<'LUA' | paste -sd '|' -
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 o = {
   window = function(pattern, rule)
@@ -954,11 +956,11 @@ LUA
 )
 [[ -n $embedded_terminal_pattern ]] || fail "terminal rules tag apps with an embedded terminal"
 # The pattern is checked with grep below, so keep it in the common ERE/PCRE subset.
-for class in dev.zed.Zed dev.zed.Zed-Dev dev.zed.Zed-Nightly dev.zed.Zed-Preview com.t3tools.T3Code com.t3tools.T3Code.Development; do
+for class in dev.zed.Zed dev.zed.Zed-Dev dev.zed.Zed-Nightly dev.zed.Zed-Preview com.t3tools.T3Code; do
   grep -Eq -- "$embedded_terminal_pattern" <<<"$class" ||
     fail "Zed and T3 Code embedded terminals are tagged" "missing $class in $embedded_terminal_pattern"
 done
-for class in zed Zed dev.zed.zed dev.zed.Zed-Insiders dev.zed.Zed2 xdev.zed.Zed t3code T3Code xcom.t3tools.T3Code com.t3tools.T3Code.Dev com.t3tools.T3Code2 code code-insiders code-oss codium VSCodium cursor cursor-url-handler Windsurf windsurf jetbrains-idea jetbrains-webstorm android-studio chatgpt ChatGPT codex com.visualstudio.code com.visualstudio.code.insiders com.vscodium.codium com.cursor.Cursor firefox foot org.omarchy.agent codeblocks my-cursor; do
+for class in zed Zed dev.zed.zed dev.zed.Zed-Insiders dev.zed.Zed2 xdev.zed.Zed devXzed.Zed dev.zedXZed devXzedXZed t3code T3Code xcom.t3tools.T3Code comXt3tools.T3Code com.t3toolsXT3Code comXt3toolsXT3Code com.t3tools.T3Code.Dev com.t3tools.T3Code.Development com.t3tools.T3Code2 code code-insiders code-oss codium VSCodium cursor cursor-url-handler Windsurf windsurf jetbrains-idea jetbrains-webstorm android-studio chatgpt ChatGPT codex com.visualstudio.code com.visualstudio.code.insiders com.vscodium.codium com.cursor.Cursor firefox foot org.omarchy.agent codeblocks my-cursor; do
   if grep -Eq -- "$embedded_terminal_pattern" <<<"$class"; then
     fail "apps whose editor and terminal use incompatible chords are not tagged" "matched $class with $embedded_terminal_pattern"
   fi

@@ -29,9 +29,9 @@ local function universal_clipboard_shortcut(default_mods, default_key, terminal_
 end
 
 o.bind("SUPER + A", "Select all", send_shortcut_once("CTRL", "A"))
-o.bind("SUPER + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C", "CTRL", "INSERT"))
+o.bind("SUPER + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C", "CTRL", "Insert"))
 -- Scripts paste the same way with `hyprctl dispatch 'o.universal_paste'`.
-o.universal_paste = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V", "SHIFT", "INSERT")
+o.universal_paste = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V", "SHIFT", "Insert")
 o.bind("SUPER + V", "Universal paste", o.universal_paste)
 o.bind("SUPER + X", "Universal cut", send_shortcut_once("CTRL", "X"))
 o.bind("SUPER + CTRL + V", "Clipboard manager", { panel = "omarchy.clipboard" })
