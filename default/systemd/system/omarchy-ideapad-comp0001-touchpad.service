@@ -1,0 +1,12 @@
+[Unit]
+Description=Bridge Lenovo IdeaPad 83BF ELAN touchpad when BIOS falls back to COMP0001
+After=multi-user.target omarchy-ideapad-touchpad-fix.service
+ConditionPathExists=/sys/bus/acpi/devices/COMP0001:00
+ConditionPathExists=/sys/bus/i2c/devices/i2c-COMP0001:00
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/omarchy-apply-ideapad-comp0001-touchpad
+
+[Install]
+WantedBy=multi-user.target
