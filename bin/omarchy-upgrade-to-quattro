@@ -801,7 +801,12 @@ install_omarchy_quattro_packages() {
   # --noconfirm answers "no" to conflict-removal prompts. --ask 4 preselects
   # removing the conflicting package, which is required for legacy packages like
   # ttf-jetbrains-mono-nerd -> ttf-jetbrains-mono-nerd-basic.
-  as_root env OMARCHY_UPDATE_PACMAN=1 pacman -Syu --needed --noconfirm --ask 4 --overwrite='*' "${core_packages[@]}"
+  # Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
+  local also=()
+  if pacman -Q pinta &>/dev/null; then
+    also=(dotnet-runtime-10.0)
+  fi
+  as_root env OMARCHY_UPDATE_PACMAN=1 pacman -Syu --needed --noconfirm --ask 4 --overwrite='*' "${core_packages[@]}" "${also[@]}"
   mark_packages_explicit "${core_packages[@]}"
 
   # The base list carries rtkit, which can make a running app realtime under the
