@@ -56,6 +56,10 @@ esac'
 
 omarchy_repo='printf "%s\n" omarchy-settings limine-snapper-sync limine-mkinitcpio-hook'
 
+catalog=$ROOT/default/i18n/en/cli.json
+heading=$(jq -r '."update.pacnewHeading"' "$catalog")
+look_failed=$(jq -r '."update.pacnewLookFailed"' "$catalog")
+
 run_report() {
   PATH="$stub_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-pacnew" >"$test_tmp/out" 2>"$test_tmp/err"
 }
@@ -87,7 +91,7 @@ diff <(printf '  %s\n' \
 [[ ! -s $test_tmp/err ]] || fail "the report passes on pacman's error for a file no package owns" "$(cat "$test_tmp/err")"
 pass "the report lists the .pacnew files of every package in the omarchy repository, and only those"
 
-grep -q 'Omarchy config updates not applied' "$test_tmp/out" || fail "the report does not say what the list is"
+grep -qF -- "$heading" "$test_tmp/out" || fail "the report does not say what the list is"
 grep -q 'DIFFPROG="nvim -d" pacdiff -s' "$test_tmp/out" || fail "the report does not say how to merge the files"
 pass "the report says what the files are and how to merge them"
 
@@ -122,6 +126,6 @@ write_stub pacdiff 'echo "==> ERROR: unable to read pacman database" >&2; exit 1
 run_report || fail "the report stops the update when pacdiff cannot read the package database"
 [[ ! -s $test_tmp/out ]] || fail "the report prints a list it could not build" "$(cat "$test_tmp/out")"
 grep -q 'unable to read pacman database' "$test_tmp/err" || fail "the report hides why pacdiff failed"
-grep -q 'Could not look for unmerged Omarchy config updates' "$test_tmp/err" ||
+grep -qF -- "$look_failed" "$test_tmp/err" ||
   fail "the report lets a failed look pass for a clean machine"
 pass "the report says so when it could not look, without stopping the update"

@@ -16,7 +16,7 @@ omarchy_pkgs=$(pacman -Slq omarchy 2>/dev/null) || exit 0
 
 # This only reports, so a failure to look is said and never stops an update.
 pending=$(pacdiff -o) ||
-  echo -e "\e[33mCould not look for unmerged Omarchy config updates.\e[0m" >&2
+  echo -e "\e[33m$(omarchy-i18n update.pacnewLookFailed)\e[0m" >&2
 
 unmerged=()
 while IFS= read -r pacnew; do
@@ -30,9 +30,9 @@ done <<<"$pending"
 
 (( ${#unmerged[@]} )) || exit 0
 
-echo -e "\e[33m\nOmarchy config updates not applied\e[0m"
+echo -e "\e[33m\n$(omarchy-i18n update.pacnewHeading)\e[0m"
 printf '  %s\n' "${unmerged[@]}"
 echo
-echo "pacman kept the config files that were changed on this machine and saved Omarchy's newer versions beside them instead of applying them."
-echo 'Review and merge them with: DIFFPROG="nvim -d" pacdiff -s'
+printf '%s\n' "$(omarchy-i18n update.pacnewKept)"
+printf '%s\n' "$(omarchy-i18n update.pacnewMerge 'DIFFPROG="nvim -d" pacdiff -s')"
 echo
