@@ -15,6 +15,12 @@ Omarchy itself is installed as regular pacman packages (pacman is Arch's package
 3. Runs any pending migrations, the small scripts that bring your existing setup in line with the new release.
 4. Updates packages from the [AUR](https://aur.archlinux.org/), if you've installed any.
 
+### Agents and browsers update themselves
+
+Coding agents and browsers ship new versions almost daily, so Omarchy doesn't make you run an update for each one. It downloads them in the background. An agent installs its new version the next time you start it, and a browser when none of its windows are open. Nothing else on the system changes, and nothing asks for your attention.
+
+Both can be turned off under _Update > Automatically_. With one off, those apps update with everything else when you run `omarchy update`.
+
 ### Don't update with pacman or yay directly
 
 If you're already familiar with Arch, you might be tempted to just run `pacman -Syu` or `yay -Syu` yourself. But then you'd miss the snapshot, migrations, and configuration updates that Omarchy runs together with new packages. That's why Omarchy stops a direct system upgrade and points you to `omarchy update` instead. (If you really know what you're doing, the guard will tell you how to bypass it for a single transaction.)

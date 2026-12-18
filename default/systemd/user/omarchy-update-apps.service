@@ -1,0 +1,8 @@
+[Unit]
+Description=Download updates for coding agents and browsers
+# omarchy-runs-browser asks Hyprland which windows are open.
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-update-apps
