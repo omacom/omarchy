@@ -71,7 +71,7 @@ set_cfg cursor_directory "/usr/share/libretro/database/cursors"
 # dolphin, but RetroArch refuses to start when no GPU provides a Vulkan device,
 # and an installed ICD doesn't mean one does. Use it only when a real GPU
 # enumerates; glcore still runs the slang shaders configured below.
-if vulkaninfo --summary 2>/dev/null | grep -qE 'deviceType += PHYSICAL_DEVICE_TYPE_(INTEGRATED|DISCRETE|VIRTUAL)_GPU'; then
+if omarchy-hw-vulkan-gpu; then
   set_cfg video_driver "vulkan"
 else
   set_cfg video_driver "glcore"
