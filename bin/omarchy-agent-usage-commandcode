@@ -1,0 +1,165 @@
+#!/usr/bin/python3
+# omarchy:summary=Print Command Code usage as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Command Code's locally recorded usage into one JSON record."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import math
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  Stats,
+  base_record,
+  cached_scan,
+  emit,
+  number,
+  scan_max_age,
+  warn,
+)
+
+AGENT_ID = "commandcode"
+AGENT_NAME = "Command Code"
+SIDECARS = (".checkpoints.", ".prompts.", ".v2.bak")
+
+
+def projects_dir() -> Path:
+  return Path.home() / ".commandcode" / "projects"
+
+
+def entry_day(value: Any) -> str | None:
+  if not isinstance(value, str) or not value:
+    return None
+  try:
+    timestamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone()
+  except (OSError, OverflowError, ValueError):
+    return None
+  return timestamp.date().isoformat()
+
+
+def cost_value(value: Any) -> float:
+  if isinstance(value, bool):
+    return 0.0
+  try:
+    cost = float(value)
+  except (OverflowError, TypeError, ValueError):
+    return 0.0
+  return cost if math.isfinite(cost) and cost > 0 else 0.0
+
+
+def transcript_files(root: Path) -> tuple[list[Path], bool]:
+  files: list[Path] = []
+  complete = True
+  try:
+    projects = root.iterdir()
+    for project in projects:
+      try:
+        if project.is_symlink() or not project.is_dir():
+          continue
+        for path in project.iterdir():
+          if not path.name.endswith(".jsonl") or any(sidecar in path.name for sidecar in SIDECARS):
+            continue
+          if path.is_symlink() or not path.is_file():
+            continue
+          files.append(path)
+      except OSError:
+        complete = False
+  except FileNotFoundError:
+    return [], True
+  except OSError:
+    return [], False
+  return sorted(files), complete
+
+
+def scan(root: Path) -> tuple[dict[str, Any], bool]:
+  stats = Stats()
+  files, complete = transcript_files(root)
+  seen_entries: set[str] = set()
+
+  for path in files:
+    try:
+      with path.open(encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+          if not line.strip():
+            continue
+          try:
+            entry = json.loads(line)
+          except json.JSONDecodeError:
+            complete = False
+            continue
+          if not isinstance(entry, dict) or entry.get("type") != "message":
+            continue
+          entry_id = entry.get("id")
+          if isinstance(entry_id, str) and entry_id:
+            if entry_id in seen_entries:
+              continue
+            seen_entries.add(entry_id)
+
+          message = entry.get("message")
+          if not isinstance(message, dict):
+            continue
+
+          day = entry_day(entry.get("timestamp"))
+          session = path.stem
+          if message.get("role") == "user":
+            metadata = message.get("meta")
+            if isinstance(metadata, dict) and metadata.get("source") == "user":
+              stats.add_prompts(day, session)
+            continue
+          if message.get("role") != "assistant":
+            continue
+
+          usage = entry.get("usage")
+          if not isinstance(usage, dict):
+            usage = {}
+          model = str(entry.get("model") or "Unknown").strip() or "Unknown"
+          stats.add(
+            day,
+            session,
+            model,
+            number(usage.get("inputTokens")),
+            number(usage.get("outputTokens")),
+            number(usage.get("cacheReadTokens")),
+            number(usage.get("cacheWriteTokens")),
+            prompts=0,
+            cost=cost_value(usage.get("costUsd")),
+          )
+    except OSError:
+      warn("could not read a Command Code session; scan is incomplete")
+      complete = False
+
+  return stats.snapshot_with_spend(), complete
+
+
+def main() -> int:
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument("--force", action="store_true")
+  parser.add_argument("--limits-only", action="store_true")
+  args = parser.parse_args()
+
+  root = projects_dir()
+  stats = cached_scan(
+    AGENT_ID,
+    [root],
+    scan_max_age(args.force, args.limits_only),
+    lambda: scan(root),
+  )
+  record = base_record(AGENT_ID, AGENT_NAME)
+  record.update(stats)
+  record["ready"] = stats["totalSessions"] > 0
+  record["hasLocalStats"] = stats["totalPrompts"] > 0
+  emit(record)
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
