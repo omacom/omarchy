@@ -27,7 +27,6 @@ docker
 docker-buildx
 docker-compose
 dosfstools
-dotnet-runtime
 exfatprogs
 expac
 eza
