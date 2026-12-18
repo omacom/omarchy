@@ -474,8 +474,8 @@ Panel {
   }
 
   function scrollMullvadRegionCursorIntoView() {
-    if (mullvadRegionList && filteredMullvadRegions.length > 0) {
-      mullvadRegionList.positionViewAtIndex(Math.max(0, Math.min(mullvadRegionIndex, filteredMullvadRegions.length - 1)), ListView.Contain)
+    if (mullvadRegionIndex >= 0 && mullvadRegionList && filteredMullvadRegions.length > 0) {
+      mullvadRegionList.positionViewAtIndex(Math.min(mullvadRegionIndex, filteredMullvadRegions.length - 1), ListView.Contain)
     }
   }
 

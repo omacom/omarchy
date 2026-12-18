@@ -152,6 +152,21 @@ assertDeepEqual(
 assertEqual(mullvadRegions[0].DNSName, 'au-adl-wg-301.mullvad.ts.net', 'tailscale uses a concrete city endpoint for grouped regions')
 assertEqual(mullvadRegions[2].DNSName, 'dk-cph-wg-001.mullvad.ts.net', 'tailscale preserves first available city endpoint')
 
+const panelSource = require('fs').readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Panel.qml'), 'utf8')
+const scrollRegion = panelSource.match(/^  function scrollMullvadRegionCursorIntoView\(\) \{[\s\S]*?\n  \}/m)[0]
+const scrolledTo = []
+const picker = {
+  filteredMullvadRegions: mullvadRegions,
+  mullvadRegionIndex: 3,
+  mullvadRegionList: { positionViewAtIndex: index => scrolledTo.push(index) },
+  ListView: { Contain: 0 },
+}
+const scrollRegionIntoView = require('vm').runInNewContext(`(${scrollRegion})`, picker)
+scrollRegionIntoView()
+picker.mullvadRegionIndex = -1
+scrollRegionIntoView()
+assertDeepEqual(scrolledTo, [3], 'tailscale clears Mullvad region hover without moving the list')
+
 const stopped = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Stopped',
   Peer: {
