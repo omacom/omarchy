@@ -7,13 +7,32 @@
 # modes, so Hyprland brings it up at 0x0 and the screen stays black. Mirrors are
 # absent from plain `monitors`, hence `all` plus an explicit disabled filter.
 #
+# Dual-GPU laptops with a display mux (e.g. MacBookPro16,1 with force_igd=1)
+# leave the unmuxed GPU's eDP connector reported as connected at 0x0 with no
+# modes and no EDID identity alongside a real internal panel (enabled or
+# disabled in clamshell). Reloading Hyprland can never bring modes to that
+# ghost connector, so skip it when a real internal panel exists.
+#
 # Exits 0 modeless, 1 not, 2 when the compositor cannot say. Nothing fires an
 # event for this state, so a caller that gave up on an unanswered query would
 # leave the screen black for good.
 monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 2
 
-state=$(jq 'if any(.[]; .disabled != true and (.width == 0 or .height == 0)) then 0 else 1 end' \
-  <<<"$monitors" 2>/dev/null)
+state=$(jq '
+  def internal: test("^(eDP|LVDS|DSI)-");
+  def present: . != null and . != "";
+  def ghost:
+    (.name | internal) and
+    ((.width // 0) == 0) and
+    ((.height // 0) == 0) and
+    ((.availableModes // []) | length == 0) and
+    (.description | present | not) and
+    (.make | present | not) and
+    (.model | present | not);
+  def real_internal: (.name | internal) and (ghost | not);
+  (any(.[]; real_internal)) as $has_real_internal |
+  if any(.[]; .disabled != true and (.width == 0 or .height == 0) and (($has_real_internal and ghost) | not)) then 0 else 1 end
+' <<<"$monitors" 2>/dev/null)
 
 case $state in
   0 | 1) exit "$state" ;;
