@@ -14,11 +14,11 @@ if [[ ! -f $theme_state/theme/omp.json ]]; then
   else
     # A theme removed while it was current leaves theme.name naming it with
     # nothing left to re-stage from, and omarchy-theme-set refuses a name it
-    # cannot find. Seed the default instead, the way migration 1787481315 does,
-    # so this migration records itself rather than failing every run and
-    # blocking the ones behind it.
+    # cannot find. Seed the default instead, as migration 1787481315 does but
+    # with the theme a new user starts on, so this migration records itself
+    # rather than failing every run and blocking the ones behind it.
     echo "Theme '$theme_name' no longer exists; applying the default instead"
-    omarchy-theme-set "Tokyo Night"
+    omarchy-theme-set "$(omarchy-theme-default)"
   fi
 fi
 
