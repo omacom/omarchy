@@ -343,6 +343,11 @@ function fn(name, code = source) {
   }
   return text.replace(/^( *function \w+\([^)]*\))\s*:\s*\w+/, '$1')
 }
+function qmlProperty(name, code = source) {
+  const m = code.match(new RegExp('^  readonly property var ' + name + ':([^]*?)(?=\\n\\n)', 'm'))
+  if (!m) throw new Error('QML has no property ' + name)
+  return vm.runInNewContext('(' + m[1].trim() + ')')
+}
 function runIn(scope, ...names) {
   vm.createContext(scope)
   vm.runInContext(names.map(name => fn(name)).join('\n'), scope)
@@ -444,6 +449,22 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(at('Brave Browser'), 'brave-browser')
   assert.equal(at('Desktop'), 'desktop')
   assert.equal(at('Notes Desktop'), undefined)
+}
+
+{ // Edge PWA windows are msedge-*: a notification for their site finds them.
+  // The editor title is a decoy and was focused last.
+  const windows = ['code', 'msedge-eimadpbcbfnmbkopoojfekhnkhdbieeh-Default']
+    .map((c, i) => ({ lastIpcObject: { class: c, title: i === 0 ? 'Microsoft Teams notes' : 'Microsoft Teams',
+                                          address: '0x' + (i + 1), pid: 0, focusHistoryID: i } }))
+  const s = runIn({
+    Hyprland: { toplevels: { values: windows } },
+    browserClasses: qmlProperty('browserClasses'),
+    browserSuffix: qmlProperty('browserSuffix'),
+    genericLabels: qmlProperty('genericLabels'),
+  }, 'openWindows', 'mostRecent', 'windowsForSource', 'windowForSource', 'brandsOf', 'wordIn')
+  const at = name => (s.windowForSource(name) || {}).wmClass
+  assert.equal(at('teams.cloud.microsoft'), 'msedge-eimadpbcbfnmbkopoojfekhnkhdbieeh-Default')
+  assert.equal(at('outlook.office.com'), undefined)
 }
 
 { // After an action the sender's window going urgent is focused, once; another
