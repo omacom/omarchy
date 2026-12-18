@@ -3,4 +3,47 @@
 # omarchy:summary=Launch the Omarchy screensaver on every display.
 # omarchy:args=[force] [options]
 
-exec /usr/lib/omarchy-screensaver/omarchy-screensaver "$@"
+screensaver="${OMARCHY_SCREENSAVER_BIN:-/usr/lib/omarchy-screensaver/omarchy-screensaver}"
+lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-screensaver.lock"
+
+restore_cursor() {
+  local owner
+  # The native overlay records its PID in this lock. Hold it through recovery so a new overlay cannot start hiding the cursor.
+  read -r owner <&9 && [[ $owner == "$child_pid" ]] && flock -n 9 || return 0
+  timeout --kill-after=1s 2s hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 ||
+    timeout --kill-after=1s 2s hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
+}
+
+child_pid=""
+pending_signal=""
+forward_signal() {
+  if [[ -n $child_pid ]]; then
+    kill -s "$1" "$child_pid" 2>/dev/null || true
+  else
+    pending_signal=$1
+  fi
+}
+
+for sig in HUP INT QUIT TERM; do
+  trap "forward_signal $sig" "$sig"
+done
+
+env --default-signal=INT,QUIT "$screensaver" "$@" <&0 &
+child_pid=$!
+if [[ -n $pending_signal ]]; then
+  forward_signal "$pending_signal"
+fi
+
+while :; do
+  wait -p completed "$child_pid" 2>/dev/null
+  status=$?
+  # A forwarded signal interrupts wait before the child is done.
+  if [[ -v completed ]] || (( status <= 128 )); then
+    break
+  fi
+done
+
+if [[ -r $lock ]]; then
+  restore_cursor 9<"$lock"
+fi
+exit "$status"
