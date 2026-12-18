@@ -130,7 +130,14 @@ setup_fingerprint() {
 
   if omarchy-pkg-missing "${packages[@]}"; then
     echo "Installing required packages..."
-    sudo pacman -S --needed --noconfirm --ask 4 -- "${packages[@]}"
+    pacman_status=0
+    sudo pacman -S --needed --noconfirm --ask 4 -- "${packages[@]}" || pacman_status=$?
+    if (( pacman_status != 0 )); then
+      if (( pacman_status != 130 )); then
+        echo -e "\e[31mInstalling the fingerprint packages failed. Run 'omarchy update' to refresh the package databases, then run this setup again.\e[0m" >&2
+      fi
+      exit "$pacman_status"
+    fi
   fi
 
   # Enroll first fingerprint
