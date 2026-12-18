@@ -50,6 +50,7 @@ t2fanrd
 facetimehd-dkms
 facetimehd-firmware-fetcher
 macbook12-spi-driver-dkms
+macbook12-audio-driver-dkms
 
 # ASUS ROG
 asusctl
