@@ -319,3 +319,17 @@ run_wait_camera 50
 wait "$updater_pid"
 (( sleeps > 0 && sleeps < 49 )) || fail "waits for a CCI camera to get its subdevice and stops once it does" "sleeps=$sleeps"
 pass "waits for a CCI camera to get its subdevice and stops once it does"
+
+mpris_dropin="$ROOT/default/systemd/user/mpris-proxy.service.d/10-omarchy.conf"
+grep -Fx 'ConditionPathIsDirectory=/sys/class/bluetooth' "$mpris_dropin" >/dev/null ||
+  fail "the AVRCP bridge is pulled in on machines with no bluetooth subsystem"
+grep -Fx 'ExecCondition=/usr/bin/systemctl is-active --quiet bluetooth.service' "$mpris_dropin" >/dev/null ||
+  fail "mpris-proxy exits 1 when bluetoothd is unreachable, so without this it leaves a failed unit instead of skipping"
+grep -Fx 'Restart=on-failure' "$mpris_dropin" >/dev/null ||
+  fail "a crashed proxy stays dead and headset transport controls silently stop working"
+pass "the AVRCP bridge stays inert without bluetooth and recovers from its own crash"
+
+first_run_units="$ROOT/install/user/first-run/enable-user-units.sh"
+grep -Fx '  mpris-proxy.service' "$first_run_units" >/dev/null ||
+  fail "first-run does not enable the AVRCP bridge, so bluez has no player registered and headset transport commands are discarded"
+pass "first-run enables the bridge that carries headset play/pause into MPRIS"
