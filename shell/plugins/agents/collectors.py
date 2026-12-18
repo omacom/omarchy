@@ -3760,6 +3760,30 @@ def account_key(token: str) -> str:
   return str(jwt_claims(token).get("sub") or "") or token
 
 
+# The X Subscription is xAI's one plan for Grok, Grok Build (Cursor), and
+# Grok Bot, sold as Plus, Premium, Super, and Ultra. An account that has
+# unified onto it still gets legacy plan names in some of its own answers
+# (Grok's cached settings say SuperGrok, Grok Bot's label says Grok Bot
+# Plan) while the Cursor dashboard names the X tier, so every row of a
+# unified account names that tier, a legacy name read at its own price
+# point where no answer names the tier: SuperGrok and X Premium+, whose
+# benefits Premium bundles, and SuperGrok Plus at Super's price. An account
+# that has not unified keeps the plan it has.
+X_SUBSCRIPTION_TIERS = ("Plus", "Premium", "Super", "Ultra")
+X_SUBSCRIPTION_LEGACY_TIERS = {"SuperGrok": "Premium", "X Premium+": "Premium", "SuperGrok Plus": "Super"}
+
+
+def x_subscription_label(plan_name: str, unified: bool) -> str:
+  """The plan to name for a Grok-family account: its X Subscription tier
+  when the account has unified, else the plan name it already has. A
+  unified plan name nothing here recognizes stands as it is."""
+  name = str(plan_name or "")
+  if not unified or not name:
+    return name
+  tier = name if name in X_SUBSCRIPTION_TIERS else X_SUBSCRIPTION_LEGACY_TIERS.get(name, "")
+  return f"X {tier}" if tier else name
+
+
 # The Cursor and Grok Bot collectors ask as the same Cursor account, found
 # the same way here, so the two never describe different people.
 
