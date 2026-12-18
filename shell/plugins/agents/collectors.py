@@ -3101,28 +3101,41 @@ def dsh_decompress(data: bytes) -> bytes | None:
   """Every complete Zstandard frame of a log, or None past DSH_MAX_LOG_BYTES.
 
   Decompressed a bounded piece at a time, so a corrupt or hostile frame that
-  inflates without end stops at the cap instead of filling memory.
+  inflates without end stops at the cap instead of filling memory. Each frame
+  is sliced out of one memoryview by zstd.get_frame_size, so the input is
+  never copied per frame (a repeated unused_data tail copy made long logs
+  quadratic).
   """
   chunks: list[bytes] = []
   total = 0
-  while data:
-    decompressor = zstd.ZstdDecompressor()
-    pending = data
-    try:
-      while True:
-        chunk = decompressor.decompress(pending, max_length=DSH_MAX_LOG_BYTES - total + 1)
-        pending = b""
-        total += len(chunk)
-        if total > DSH_MAX_LOG_BYTES:
-          return None
-        chunks.append(chunk)
-        if decompressor.eof or decompressor.needs_input:
-          break
-    except zstd.ZstdError:
-      break
-    if not decompressor.eof:
-      break
-    data = decompressor.unused_data
+  with memoryview(data) as view:
+    pos = 0
+    size = len(view)
+    while pos < size:
+      try:
+        frame_size = zstd.get_frame_size(view[pos:])
+      except zstd.ZstdError:
+        frame = view[pos:]
+        pos = size
+      else:
+        frame = view[pos : pos + frame_size]
+        pos += frame_size
+      decompressor = zstd.ZstdDecompressor()
+      pending = frame
+      try:
+        while True:
+          chunk = decompressor.decompress(pending, max_length=DSH_MAX_LOG_BYTES - total + 1)
+          pending = b""
+          total += len(chunk)
+          if total > DSH_MAX_LOG_BYTES:
+            return None
+          chunks.append(chunk)
+          if decompressor.eof or decompressor.needs_input:
+            break
+      except zstd.ZstdError:
+        break
+      if not decompressor.eof:
+        break
   return b"".join(chunks)
 
 
