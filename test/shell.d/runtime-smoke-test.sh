@@ -139,6 +139,10 @@ Item {
     function get(): string {
       return marker
     }
+
+    function resolvedAsset(): string {
+      return String(Qt.resolvedUrl("asset.txt"))
+    }
   }
 }
 QML
@@ -160,6 +164,7 @@ cat >"$plain_service_dir/manifest.json" <<JSON
 }
 JSON
 sed 's/"acme-keep"/"acme-plain"/' "$keep_service_dir/Service.qml" >"$plain_service_dir/Service.qml"
+printf 'ok\n' >"$plain_service_dir/asset.txt"
 
 # A replacement bar must not receive a generic factory for another plugin's
 # live service, and its barConfig must be a detached snapshot on both initial
@@ -691,6 +696,52 @@ done
 (( keep_reloaded )) ||
   fail_with_log "kept service is dropped when its plugin stops declaring a service"
 pass "kept service is dropped when its plugin stops declaring a service"
+
+# An ordinary local service loaded from a reload alias that later becomes
+# keepLoaded via a manifest rescan must move to its real plugin path on the
+# next reload so pruning the old alias directory cannot break Qt.resolvedUrl().
+plain_alias_url=$(scratch_ipc acme-plain resolvedAsset 2>/dev/null || true)
+[[ $plain_alias_url == file://*/omarchy-plugin-reload-* ]] ||
+  fail_with_log "ordinary local service runs from reload alias before becoming keepLoaded (got '$plain_alias_url')"
+plain_alias_path=${plain_alias_url#file://}
+jq '.keepLoaded = true | .name = "Plain Service Kept"' "$plain_service_dir/manifest.json" >"$plain_service_dir/manifest.json.tmp"
+mv "$plain_service_dir/manifest.json.tmp" "$plain_service_dir/manifest.json"
+scratch_ipc_quiet shell rescanPlugins >/dev/null
+plain_became_keep=0
+for _ in {1..80}; do
+  if jq -e --arg id "$plain_service_id" 'any(.[]; .id == $id and .name == "Plain Service Kept")' \
+      <<<"$(scratch_ipc shell listPlugins 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
+    plain_became_keep=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while rescanning promoted keepLoaded service"
+  sleep 0.1
+done
+(( plain_became_keep )) ||
+  fail_with_log "manifest rescan picked up keepLoaded on running plain service"
+scratch_ipc_quiet shell reloadPlugins >/dev/null
+plain_pruned=0
+for _ in {1..80}; do
+  if [[ ! -e $plain_alias_path ]]; then
+    plain_pruned=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while pruning old alias for promoted keepLoaded service"
+  sleep 0.1
+done
+(( plain_pruned )) ||
+  fail_with_log "reload pruned previous alias directory ($plain_alias_path)"
+plain_real_url=""
+for _ in {1..80}; do
+  plain_real_url=$(scratch_ipc acme-plain resolvedAsset 2>/dev/null || true)
+  [[ -n $plain_real_url ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while querying promoted keepLoaded service"
+  sleep 0.1
+done
+plain_real_path=${plain_real_url#file://}
+[[ $plain_real_url != file://*/omarchy-plugin-reload-* && -f $plain_real_path ]] ||
+  fail_with_log "service promoted to keepLoaded moves off pruned reload alias (got '$plain_real_url')"
+pass "service promoted to keepLoaded moves off pruned reload alias"
 
 default_layout=$(jq -c '.bar.layout' "$ROOT/config/omarchy/shell.json")
 
