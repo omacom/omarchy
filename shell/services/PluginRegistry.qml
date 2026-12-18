@@ -49,8 +49,13 @@ QtObject {
 =======
     if (value.charAt(0) === "/" || value.charAt(0) === "\\") return false
     if (value.indexOf("..") !== -1) return false
-    // Hardening: entryPoint must be a plain filename, no subdirs.
-    if (value.indexOf("/") !== -1 || value.indexOf("\\") !== -1) return false
+    // Hardening: allow nested entrypoints like src/widget.qml,
+    // but reject traversal, empty segments and backslashes.
+    var parts = value.split("/")
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i] === "" || parts[i] === "." || parts[i] === "..") return false
+    }
+    if (value.indexOf("\\") !== -1) return false
     if (value.indexOf("\\0") !== -1) return false
 >>>>>>> 418981473 (Fix: entrypoint writes to plain file, not symlink target)
     return true
