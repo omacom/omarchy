@@ -314,14 +314,27 @@ ShellRoot {
   Loader {
     id: pluginBarLoader
 
+    property string loadedBarId: ""
     active: !shell.pluginReloading && shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
-    onLoaded: shell.configureBar(item, shell.activeBarManifest)
-    onActiveChanged: if (!active) shell.bar = null
+    onLoaded: {
+      if (loadedBarId && loadedBarId !== shell.activeBarId)
+        shell.releaseNotificationToastSuppression(loadedBarId)
+      loadedBarId = shell.activeBarId
+      shell.configureBar(item, shell.activeBarManifest)
+    }
+    onActiveChanged: {
+      if (!active) {
+        if (loadedBarId) shell.releaseNotificationToastSuppression(loadedBarId)
+        loadedBarId = ""
+        shell.bar = null
+      }
+    }
     onStatusChanged: {
       if (status === Loader.Error) {
         console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
+        shell.releaseNotificationToastSuppression(shell.activeBarId)
         shell.failedBarId = shell.activeBarId
       }
     }
@@ -529,6 +542,14 @@ ShellRoot {
     return api
   }
 
+  function releaseNotificationToastSuppression(pluginId) {
+    var owner = String(pluginId || "")
+    if (!owner) return
+    var target = shell.serviceFor(shell.pluginRegistry.resolveEnabledId("omarchy.notifications"))
+    if (target && typeof target.setToastsSuppressed === "function")
+      target.setToastsSuppressed(owner, false)
+  }
+
   function pluginFirstPartyServiceFor(cacheKey, pluginId, requestedId) {
     var id = String(requestedId || "")
     var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
@@ -553,6 +574,12 @@ ShellRoot {
       _setDoNotDisturb: function(value) {
         var target = service()
         if (target && typeof target.setDoNotDisturb === "function") target.setDoNotDisturb(value)
+      },
+      _setToastsSuppressed: function(value) {
+        var target = service()
+        var suppressed = !!value && shell.isActiveBarOption(pluginId)
+        if (target && typeof target.setToastsSuppressed === "function")
+          target.setToastsSuppressed(pluginId, suppressed)
       },
       _runAction: function(action, showFeedback, targetKey) {
         var target = service()
@@ -583,6 +610,10 @@ ShellRoot {
     api.doNotDisturb = Qt.binding(function() {
       var target = service()
       return target ? target.doNotDisturb === true : false
+    })
+    api.toastsSuppressed = Qt.binding(function() {
+      var target = service()
+      return target ? target.toastsSuppressed === true : false
     })
     api.activePlayer = Qt.binding(function() {
       var target = service()
@@ -648,6 +679,8 @@ ShellRoot {
   function revokePluginShellApi(cacheKey) {
     var key = String(cacheKey || "")
     if (!key) return
+    var descriptor = _pluginShellApiDescriptors[key]
+    shell.releaseNotificationToastSuppression(descriptor ? descriptor.pluginId : key)
     _pluginAppLibraryApis = shell.cacheWithoutKey(_pluginAppLibraryApis, key, true)
     _pluginFirstPartyServiceApis = shell.cacheWithoutPrefix(_pluginFirstPartyServiceApis, key + "::")
     _pluginBarEntryShellApis = shell.cacheWithoutPrefix(_pluginBarEntryShellApis, key + ":")
