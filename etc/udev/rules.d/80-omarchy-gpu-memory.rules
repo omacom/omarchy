@@ -1,0 +1,2 @@
+# Each AMD card queues a check in case another GPU is still being probed.
+ACTION=="add", SUBSYSTEM=="drm", ENV{DEVTYPE}=="drm_minor", KERNEL=="card[0-9]*", DRIVERS=="amdgpu", TAG+="systemd", ENV{SYSTEMD_WANTS}+="omarchy-gpu-memory@.service"

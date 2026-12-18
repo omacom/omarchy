@@ -265,7 +265,7 @@ omarchy system lock             # Lock screen
 omarchy system shutdown         # Shutdown
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
-omarchy system firmware         # Reboot into the BIOS/UEFI setup
+omarchy system bios             # Reboot into the BIOS/UEFI setup
 omarchy system tiny on          # Reboot into Tiny (until: omarchy system tiny off)
 ```
 
