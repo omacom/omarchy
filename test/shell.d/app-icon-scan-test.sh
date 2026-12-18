@@ -23,7 +23,7 @@ const files = [
   [home, '.local/share/icons/theme/devices/printer.svg'],
   ...['32x32', '256x256', '24x24', '128x128', '48x48'].map(size => [home, `.local/share/icons/hicolor/${size}/apps/steam_icon_1.png`]),
   ...['32x32', '48x48'].map(size => [home, `.local/share/icons/hicolor/${size}/apps/steam_icon_2.png`]),
-  ...['3', '5', '6'].map(app => [home, `.local/share/icons/hicolor/48x48/apps/steam_icon_${app}.png`]),
+  ...['5', '6'].map(app => [home, `.local/share/icons/hicolor/48x48/apps/steam_icon_${app}.png`]),
   [home, '.local/share/icons/hicolor/48x48/apps/steam_icon_4.png'],
   [local, 'icons/theme/apps/shared.svg'],
   [local, 'icons/theme/apps/pngonly.png'],
