@@ -54,6 +54,7 @@ SH
 cat >"$work/bin/pactl" <<'SH'
 #!/bin/bash
 printf '%s pactl %s\n' "${LC_ALL:-unset}" "$*" >>"$CALLS"
+[[ $1 != "${PACTL_FAIL:-}" ]] || exit 1
 case "$*" in
   "list sink-inputs")
     cat <<'OUT'
@@ -91,7 +92,7 @@ OUT
     echo "${SINK_VOLUME:-Volume: front-left: 32768 /  50% / -18.06 dB}"
     ;;
   "get-sink-mute "*)
-    echo "Mute: no"
+    echo "${SINK_MUTE-Mute: no}"
     ;;
   "list sinks short")
     printf '1\talsa_output.speakers\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n'
@@ -143,10 +144,34 @@ pass 'audio-output-switch reads pactl outputs in the C locale'
 LC_ALL=en_US.UTF-8 omarchy-audio-output-volume +5 2>/dev/null || true
 grep -qx 'C pactl get-sink-volume alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink volume in the C locale' "$(calls)"
-XDG_RUNTIME_DIR="$work" LC_ALL=en_US.UTF-8 omarchy-audio-output-volume mute-toggle 2>/dev/null || true
+: >"$CALLS"
+XDG_RUNTIME_DIR="$work" LC_ALL=en_US.UTF-8 omarchy-audio-output-volume mute-toggle
 grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
+grep -qx 'omarchy-osd -i volume-high -p 50 --audio-sink alsa_output.speakers' "$CALLS" ||
+  fail 'mute-toggle shows the confirmed unmuted state' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
+
+for failure in set-sink-mute get-sink-volume get-sink-mute; do
+  : >"$CALLS"
+  mkdir "$work/$failure"
+  if XDG_RUNTIME_DIR="$work/$failure" PACTL_FAIL="$failure" omarchy-audio-output-volume mute-toggle 2>/dev/null; then
+    fail "mute-toggle fails when $failure fails" "$(calls)"
+  fi
+  ! grep -q '^omarchy-osd ' "$CALLS" || fail "no volume display after $failure fails" "$(calls)"
+done
+pass 'mute-toggle requires a successful write and both readbacks'
+
+: >"$CALLS"
+mkdir "$work/unknown" "$work/muted"
+if XDG_RUNTIME_DIR="$work/unknown" SINK_MUTE="unknown" omarchy-audio-output-volume mute-toggle 2>/dev/null; then
+  fail 'mute-toggle rejects an unknown mute state' "$(calls)"
+fi
+! grep -q '^omarchy-osd ' "$CALLS" || fail 'unknown mute state shows no volume display' "$(calls)"
+XDG_RUNTIME_DIR="$work/muted" SINK_MUTE="Mute: yes" omarchy-audio-output-volume mute-toggle
+grep -qx 'omarchy-osd -i volume-muted -p 50 --audio-sink alsa_output.speakers' "$CALLS" ||
+  fail 'mute-toggle shows the confirmed mute state and volume' "$(calls)"
+pass 'mute-toggle only displays a known mute state'
 
 : >"$CALLS"
 SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \
