@@ -1,5 +1,6 @@
 """Local AI recommendation details and desktop notifications for Voice setup."""
 
+from contextlib import suppress
 import os
 from pathlib import Path
 import re
@@ -27,7 +28,9 @@ def best_voice(language):
     if engine["recipe_installed"](recipe_id):
       return None
   except engine["LocalError"] as exc:
-    raise VoiceUnavailable(str(exc)) from exc
+    # A notification shows two lines, so lead with the memory a recipe needs, not its name.
+    reason = re.sub(r"^No recommended recipe fits this machine: [^:]+: ", "", str(exc))
+    raise VoiceUnavailable(reason[:1].upper() + reason[1:]) from exc
   recipe = catalog.recipes[recipe_id]
   speaks = catalog.runtimes[recipe["runtime"]].get("api") != "voice-recognition"
   download_gib = recipe.get("download_gib")
@@ -80,21 +83,37 @@ def send_offer(language, recommendation, token):
   ).returncode == 0
 
 
-def notify_installing(language, body="", *options):
-  name = voice_locale(language).get("name", language)
-  return notify(voice_phrase(language, "voice.installing", name), body, options=("--transient", "-t", "30000", *options))
+def replace_setup_notification(summary, body="", *, options=()):
+  """Every step of a setup updates one notification, however often Super + D is pressed meanwhile."""
+  runtime = os.environ.get("XDG_RUNTIME_DIR")
+  id_file = Path(runtime) / "omarchy-voice-setup-notification" if runtime else None
+  try:
+    last = id_file.read_text() if id_file else ""
+  except OSError:
+    last = ""
+  replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
+  notification_id = notify(summary, body, options=("-p", *options, *replace)).stdout.strip()
+  if id_file and notification_id.isascii() and notification_id.isdecimal():
+    with suppress(OSError):
+      id_file.write_text(notification_id)
 
 
-def setup_with_notifications(language):
-  name = voice_locale(language).get("name", language)
+def notify_installing(language):
   try:
     recommendation = recommended_voice(language)
   except Exception:
     # The size is a nicety; setup reports any real problem itself.
     recommendation = None
-  result = notify_installing(language, describe_download(language, recommendation) if recommendation else "", "-p")
-  notification_id = result.stdout.strip()
-  replace = ("-r", notification_id) if notification_id.isascii() and notification_id.isdecimal() else ()
+  replace_setup_notification(
+    voice_phrase(language, "voice.installing", voice_locale(language).get("name", language)),
+    describe_download(language, recommendation) if recommendation else "",
+    options=("--transient", "-t", "30000"),
+  )
+
+
+def setup_with_notifications(language):
+  name = voice_locale(language).get("name", language)
+  notify_installing(language)
   try:
     result = subprocess.run(
       ["omarchy-voice", "setup", "best", "voice", "--language", language],
@@ -105,10 +124,10 @@ def setup_with_notifications(language):
     result = subprocess.CompletedProcess([], 1, "", str(exc))
   if result.returncode == 0:
     # Setup can succeed while the departing model is still in use.
-    notify(voice_phrase(language, "voice.installed", name), result.stderr.strip(), options=replace)
+    replace_setup_notification(voice_phrase(language, "voice.installed", name), result.stderr.strip())
   else:
     output = "\n".join((result.stdout, result.stderr))
     lines = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output).strip().splitlines()
     reason = next((line for line in reversed(lines) if line.startswith("Error:")), lines[-1] if lines else "")
-    notify(voice_phrase(language, "voice.installFailed", name), reason, options=("-u", "normal", *replace))
+    replace_setup_notification(voice_phrase(language, "voice.installFailed", name), reason, options=("-u", "normal"))
   return result.returncode

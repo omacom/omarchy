@@ -2985,7 +2985,7 @@ def load_catalog():
 def machine_profile(): return {}
 def recipe_installed(_recipe): return False
 def resolve_best(*_args, **_kwargs):
-  if os.environ.get("FIRST_UNSUPPORTED"): raise LocalError("needs 10 GiB RAM")
+  if os.environ.get("FIRST_UNSUPPORTED"): raise LocalError("No recommended recipe fits this machine: stub: needs 10 GiB RAM")
   return ("stub",)
 PY
 chmod +x "$first_bin"/omarchy-*
@@ -3005,7 +3005,7 @@ first_log_has() {
 }
 
 FIRST_UNSUPPORTED=1 first_start && fail "Voice started without a voice model"
-first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.json")" && first_log_has "needs 10 GiB RAM" ||
+first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.json")" && first_log_has "--body-text Needs 10 GiB RAM" ||
   fail "an unsupported machine was not told why" "$(cat "$FIRST_LOG" 2>/dev/null)"
 ! grep -q '^models' "$FIRST_LOG" || fail "an unsupported machine tried to install a voice"
 
