@@ -457,6 +457,11 @@ assertDeepEqual(
       'SUPER + K                           → Keybindings',
       'SUPER + RETURN                      → Terminal',
       'SUPER + Z                           → Zoom in'
+    ],
+    stackedOptions: [
+      '\tSUPER + K\tKeybindings',
+      '\tSUPER + RETURN\tTerminal',
+      '\tSUPER + Z\tZoom in'
     ]
   },
   'keybindings record parser keeps tabs inside command arguments and skips blank lines'
