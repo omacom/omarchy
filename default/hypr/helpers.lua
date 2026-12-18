@@ -13,7 +13,6 @@ o.shell_quote = shell_quote
 -- Chromium-based browsers. Rule classes match the whole name, so their web apps
 -- (chrome-<host>_<path>-<profile>) aren't included.
 o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
-o.opera_browsers = "[oO]pera"
 
 -- Apps that draw their own header with a close button: those browsers.
 -- Floating workspaces give them no titlebar, except a browser set to use the
@@ -26,7 +25,7 @@ o.opera_browsers = "[oO]pera"
 -- suppressed: Hyprland reports every app as maximized and
 -- takes any maximize request as a toggle, so Chrome's request to return to
 -- "maximized" after leaving fullscreen would maximize a normal window.
-o.self_framed_apps = "(" .. o.chromium_browsers .. "|" .. o.opera_browsers .. ")"
+o.self_framed_apps = "(" .. o.chromium_browsers .. "|[oO]pera)"
 
 local function file_exists(path)
   local file = io.open(path, "r")
