@@ -65,6 +65,26 @@ if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
   else
     printf '\nfont_family %s\n' "$font_name" >>~/.config/kitty/kitty.conf
   fi
+  # Kitty joins lines beginning with a backslash to the preceding option.
+  sed --follow-symlinks -i -nE '
+    :line
+    /^[[:space:]]*(bold_font|italic_font|bold_italic_font)$/ {
+      $!N
+      /\n[[:space:]]*\\[[:space:]]/! {
+        P
+        D
+      }
+    }
+    /^[[:space:]]*(bold_font|italic_font|bold_italic_font)[[:space:]]/! {
+      p
+      d
+    }
+    s/^[[:space:]]*([^[:space:]]+).*/\1 auto/p
+    :continuation
+    n
+    /^[[:space:]]*\\/b continuation
+    b line
+  ' ~/.config/kitty/kitty.conf
   if ! $headless; then
     pkill -USR1 kitty
   fi
