@@ -90,7 +90,10 @@ per local coding model added.
   pre-filled in the composer. The terminal button opens the harness made for
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
-  the model last used there, else most used, else first listed). Claude,
+  the model last used there, else most used, else first listed). Moonshot opens
+  the same way when OpenCode has its provider configured, and its hover star
+  makes OpenCode the default harness like the other providers OpenCode can open.
+  Claude,
   ChatGPT, and Antigravity install passwordlessly alongside the CLI on first
   sign-in (outside China), and on demand if ever missing when clicked, in the
   same notification as an install from the menu. A first sign-in also pins

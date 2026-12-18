@@ -52,6 +52,16 @@ const displayProvider = new Function('syncedStatsFor', 'aggregateData', 'numberV
 // exactly the provider objects ProviderSection receives.
 const moonshotProvider = displayProvider({ id: 'moonshot', balance: { remaining: 5 }, spend: { amount: 10 } })
 assert(spendVisible(moonshotProvider), 'Moonshot shows its estimated spend alongside its prepaid balance')
+const keyProviders = new Function('return ' + panelSource.match(/readonly property var keyProviders: (\[[^\]]+\])/)[1])()
+const panelFunction = name => panelSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
+const opensInAgent = new Function('keyProviders', panelFunction('opensInAgent') + '\nreturn opensInAgent')(keyProviders)
+const harnessFor = () => ''
+const launches = new Function('opensInAgent', 'harnessFor', 'localRunning',
+  panelFunction('launches') + '\nreturn launches')(opensInAgent, harnessFor, () => false)
+const defaultIdFor = new Function('opensInAgent', 'harnessFor',
+  panelFunction('defaultIdFor') + '\nreturn defaultIdFor')(opensInAgent, harnessFor)
+assert(launches(moonshotProvider), 'Moonshot exposes the OpenCode launch action')
+assertEqual(defaultIdFor(moonshotProvider), 'opencode', 'Moonshot can be made the default OpenCode provider')
 const deepseekProvider = displayProvider({ id: 'deepseek', balance: { remaining: 5 }, spend: { amount: 10 } })
 assert(!spendVisible(deepseekProvider), 'a balance-only provider does not gain an unrelated spend row')
 assert(spendVisible(displayProvider({ id: 'deepseek', spend: { amount: 10 } })),

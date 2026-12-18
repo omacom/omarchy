@@ -1464,9 +1464,9 @@ Panel {
     return provider && harnesses[provider.providerId] ? harnesses[provider.providerId] : ""
   }
 
-  // The providers whose key or plan the panel saves in OpenCode open there,
-  // on the model they've used most.
-  readonly property var keyProviders: ["fireworks", "openrouter", "deepseek", "minimax", "synthetic", "zai"]
+  // Providers available in OpenCode open there, on the model they've used
+  // most.
+  readonly property var keyProviders: ["fireworks", "openrouter", "deepseek", "minimax", "moonshot", "synthetic", "zai"]
 
   function opensInAgent(provider) {
     return !!provider && keyProviders.indexOf(provider.providerId) >= 0
