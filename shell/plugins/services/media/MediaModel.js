@@ -67,6 +67,16 @@ function canHandleAction(player, action) {
   return false
 }
 
+// Play on a playing player, or Pause on one that is not playing, has nothing to do.
+// Bluetooth headsets resend Pause every couple of seconds until they see playback
+// stop, so each repeat must be a silent no-op rather than another OSD.
+function actionAlreadyDone(player, action) {
+  if (!player) return false
+  if (action === "play") return !!player.isPlaying
+  if (action === "pause") return !player.isPlaying
+  return false
+}
+
 function canCycleSource(player) {
   return !!(player && hasMetadata(player) && (player.isPlaying || player.canPlay))
 }
@@ -179,6 +189,7 @@ if (typeof module !== "undefined") {
     idlePlayer: idlePlayer,
     playerCanControl: playerCanControl,
     canHandleAction: canHandleAction,
+    actionAlreadyDone: actionAlreadyDone,
     canCycleSource: canCycleSource,
     nodeProps: nodeProps,
     isPlaybackStream: isPlaybackStream,
