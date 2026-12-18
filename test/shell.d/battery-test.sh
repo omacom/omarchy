@@ -11,6 +11,9 @@ const charging = 2
 
 assertEqual(battery.batteryPercentage({ isPresent: true, percentage: 0.126 }), 13, 'battery rounds display percentage')
 assertEqual(battery.batteryPercentage({ isPresent: false, percentage: 0.5 }), -1, 'battery reports missing battery')
+for (const percentage of [13.04479, 1.0001, -0.0001, NaN]) {
+  assertEqual(battery.batteryPercentage({ isPresent: true, percentage }), -1, 'battery rejects invalid percentages before rounding')
+}
 assert(battery.isDischarging({ isPresent: true, state: discharging }, discharging), 'battery detects discharging state, plugged in or not')
 assert(!battery.isDischarging({ isPresent: true, state: charging }, discharging), 'battery ignores non-discharging state')
 assert(!battery.isDischarging({ isPresent: false, state: discharging }, discharging), 'battery requires a present battery')
