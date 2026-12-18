@@ -34,11 +34,13 @@ Item {
   // style the clipboard. Selected-row colors composed in the
   // singleton so consumers drop them straight into Rectangle bindings.
   property color background: Commons.Color.menu.background
+  property var backgroundSpec: Commons.Color.menu.backgroundSpec
   property color foreground: Commons.Color.menu.text
   property color border: Commons.Color.menu.border
   property var borderSpec: Border.surfaceSpec("menu", "border", border, Math.max(1, Style.space(2)))
   property color scrim: Commons.Color.menu.scrim
   property color selectedBackground: Commons.Color.menu.selectedBackground
+  property var selectedBackgroundSpec: Commons.Color.menu.selectedBackgroundSpec
   property color selectedText: Commons.Color.menu.selectedText
   readonly property int cornerRadius: Style.cornerRadius
   property string fontFamily: Style.font.menuFamily
@@ -551,7 +553,8 @@ Item {
       height: root.cardHeight
       radius: root.cornerRadius
       anchors.centerIn: parent
-      color: root.background
+      fillColor: root.background
+      fillSpec: root.backgroundSpec
       borderSpec: root.borderSpec
       padding: root.contentMargin
 
@@ -704,7 +707,7 @@ Item {
                   onWheel: function(event) { Util.wheelScroll(resultList, event, root.rowHeight * 3) }
                 }
 
-                delegate: Rectangle {
+                delegate: BorderSurface {
                   id: row
                   required property int index
                   required property string entryType
@@ -717,7 +720,8 @@ Item {
                   width: ListView.view.width
                   height: root.rowHeight
                   radius: root.cornerRadius
-                  color: hasCursor ? root.selectedBackground : "transparent"
+                  fillColor: hasCursor ? root.selectedBackground : "transparent"
+                  fillSpec: hasCursor ? root.selectedBackgroundSpec : null
 
                   HoverHandler { id: rowHover }
 
