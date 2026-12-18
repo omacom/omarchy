@@ -101,10 +101,19 @@ QtObject {
       "-u", "OMARCHY_STARTUP_BACKGROUND",
       "-u", "OMARCHY_STARTUP_COVER_IMAGE"
     ]
+    // env takes every -u before any NAME=VALUE: assignments go last.
+    var assign = []
     var savedTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")
-    if (savedTheme && savedTheme.length > 0) prefix.push("QT_QPA_PLATFORMTHEME=" + savedTheme)
+    if (savedTheme && savedTheme.length > 0) assign.push("QT_QPA_PLATFORMTHEME=" + savedTheme)
     else prefix.push("-u", "QT_QPA_PLATFORMTHEME")
-    return prefix
+    // OMARCHY_SHELL_QT_QUICK_BACKEND chose the shell's backend only: children get the caller's back.
+    if (Quickshell.env("OMARCHY_SHELL_QT_QUICK_BACKEND")) {
+      prefix.push("-u", "OMARCHY_CHILD_QT_QUICK_BACKEND")
+      var savedBackend = Quickshell.env("OMARCHY_CHILD_QT_QUICK_BACKEND")
+      if (savedBackend && savedBackend.length > 0) assign.push("QT_QUICK_BACKEND=" + savedBackend)
+      else prefix.push("-u", "QT_QUICK_BACKEND")
+    }
+    return prefix.concat(assign)
   }
 
   function execDetached(command) {

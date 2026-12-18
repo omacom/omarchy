@@ -53,6 +53,8 @@ printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
   "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
+printf 'backend=%s child-backend=%s\n' "${QT_QUICK_BACKEND-unset}" "${OMARCHY_CHILD_QT_QUICK_BACKEND-unset}" \
+  >>"${OMARCHY_TEST_QS_BACKEND_LOG:-/dev/null}"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -108,9 +110,11 @@ qs_terminated="$test_tmp/quickshell-terminated"
 hyprctl_misses="$test_tmp/hyprctl-misses"
 cover_log="$test_tmp/cover.log"
 cover_env_log="$test_tmp/cover-env.log"
+qs_backend_log="$test_tmp/quickshell-backend.log"
 
 launch_shell() {
   : >"$qs_log"
+  : >"$qs_backend_log"
   : >"$qs_env_log"
   : >"$logger_log"
   : >"$cover_log"
@@ -125,6 +129,7 @@ launch_shell() {
   OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
   OMARCHY_TEST_QS_LOG="$qs_log" \
   OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_BACKEND_LOG="$qs_backend_log" \
   OMARCHY_TEST_QS_STATUSES="$1" \
   OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
   OMARCHY_TEST_LOGGER_LOG="$logger_log" \
@@ -274,3 +279,51 @@ launch_pid=""
 [[ -f $qs_terminated ]] || fail "the running shell is signalled when the supervisor is"
 [[ $(launches) == 1 ]] || fail "the signalled shell is not relaunched" "$(<"$qs_log")"
 pass "stopping the supervisor stops the shell it is watching"
+
+# The Qt Quick backend is the caller's unless OMARCHY_SHELL_QT_QUICK_BACKEND
+# opts the shell alone into another one (a GPU short on contexts renders the
+# shell in software); the caller's value is kept for the apps the shell starts.
+QT_QUICK_BACKEND=rhi launch_shell '0' || fail "a launch with a caller backend succeeds"
+[[ $(<"$qs_backend_log") == "backend=rhi child-backend=unset" ]] ||
+  fail "without the opt-in the shell keeps the caller's backend" "$(<"$qs_backend_log")"
+pass "without the opt-in the shell's Qt Quick backend is untouched"
+
+QT_QUICK_BACKEND=rhi OMARCHY_SHELL_QT_QUICK_BACKEND=software launch_shell '0' || fail "an opted-in launch succeeds"
+[[ $(<"$qs_backend_log") == "backend=software child-backend=rhi" ]] ||
+  fail "the opt-in sets the shell's backend and keeps the caller's for children" "$(<"$qs_backend_log")"
+pass "OMARCHY_SHELL_QT_QUICK_BACKEND sets the shell's backend only"
+
+# Apps the shell starts go through Util.childEnvPrefix: they get the caller's
+# backend back (or none), and env reads every -u before the first NAME=VALUE.
+run_node_test <<'JS'
+const fs = require('fs')
+const util = fs.readFileSync(root + '/shell/Commons/Util.qml', 'utf8')
+const source = util.match(/function childEnvPrefix\(\) \{[\s\S]*?\n  \}/)[0]
+const prefixWith = env => {
+  const ctx = { Quickshell: { env: name => env[name] } }
+  require('vm').runInNewContext(source, ctx)
+  return ctx.childEnvPrefix()
+}
+const unsets = argv => argv.filter((word, i) => argv[i - 1] === '-u')
+const assigns = argv => argv.filter(word => /^[A-Z_]+=/.test(word))
+const orderedForEnv = argv => argv.findIndex(word => /^[A-Z_]+=/.test(word)) === -1 ||
+  argv.lastIndexOf('-u') < argv.findIndex(word => /^[A-Z_]+=/.test(word))
+
+const saved = prefixWith({ OMARCHY_SHELL_QT_QUICK_BACKEND: 'software', OMARCHY_CHILD_QT_QUICK_BACKEND: 'rhi',
+  OMARCHY_CHILD_QT_QPA_PLATFORMTHEME: 'gtk3' })
+assertDeepEqual(assigns(saved), ['QT_QPA_PLATFORMTHEME=gtk3', 'QT_QUICK_BACKEND=rhi'],
+  'children get the saved theme and the caller\'s saved backend back')
+assert(unsets(saved).includes('OMARCHY_CHILD_QT_QUICK_BACKEND') && !unsets(saved).includes('QT_QUICK_BACKEND'),
+  'the saved backend replaces the shell\'s, and its carrier variable does not reach children')
+assert(orderedForEnv(saved), 'every -u comes before the first assignment', JSON.stringify(saved))
+
+const unsetCaller = prefixWith({ OMARCHY_SHELL_QT_QUICK_BACKEND: 'software', OMARCHY_CHILD_QT_QPA_PLATFORMTHEME: 'gtk3' })
+assert(unsets(unsetCaller).includes('QT_QUICK_BACKEND') && !assigns(unsetCaller).some(w => w.startsWith('QT_QUICK_BACKEND=')),
+  'a caller without a backend leaves children without one, not with the shell\'s', JSON.stringify(unsetCaller))
+assert(orderedForEnv(unsetCaller), 'every -u comes before the first assignment without a saved backend', JSON.stringify(unsetCaller))
+
+const optedOut = prefixWith({ OMARCHY_CHILD_QT_QPA_PLATFORMTHEME: 'gtk3' })
+assert(!unsets(optedOut).includes('QT_QUICK_BACKEND') && !assigns(optedOut).some(w => w.startsWith('QT_QUICK_BACKEND=')),
+  'without the opt-in children inherit the caller\'s backend untouched', JSON.stringify(optedOut))
+assert(orderedForEnv(optedOut), 'every -u comes before the first assignment without the opt-in', JSON.stringify(optedOut))
+JS
