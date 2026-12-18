@@ -46,6 +46,41 @@ printf '%s\n' "$*" >>"$NOTIFICATION_LOG"
 EOF
 chmod +x "$stub_dir/omarchy-shell"
 
+cat >"$stub_dir/omarchy-restart-hyprctl" <<'EOF'
+#!/bin/bash
+printf '%s\n' restart >>"$NOTIFICATION_LOG"
+EOF
+chmod +x "$stub_dir/omarchy-restart-hyprctl"
+
+cat >"$stub_dir/omarchy-i18n" <<'EOF'
+#!/bin/bash
+case $1 in
+  layout.tiling) echo Tiling ;;
+  layout.scrolling) echo Scrolling ;;
+  layout.floating) echo Floating ;;
+  layout.cycleTitle) echo "Enabled Layouts" ;;
+  layout.cycleRequired) echo "Choose at least one workspace layout" ;;
+  layout.disabled) echo "That workspace layout is disabled" ;;
+  layout.needsReload) echo "Workspace layout needs a Hyprland reload" ;;
+  layout.workspaceTiling) echo "Workspace layout set to tiling" ;;
+  layout.workspaceScrolling) echo "Workspace layout set to scrolling" ;;
+  layout.workspaceFloating) echo "Workspace layout set to floating" ;;
+  layout.workspaceTilingUnsaved) echo "Workspace layout set to tiling but could not be saved" ;;
+  layout.workspaceScrollingUnsaved) echo "Workspace layout set to scrolling but could not be saved" ;;
+  layout.workspaceFloatingUnsaved) echo "Workspace layout set to floating but could not be saved" ;;
+  *) echo "$1" ;;
+esac
+EOF
+chmod +x "$stub_dir/omarchy-i18n"
+
+cat >"$stub_dir/omarchy-menu-select" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$MENU_LOG"
+"$ROOT/bin/omarchy-hyprland-workspace-layout-cycle" --selection '["Tiling","Floating"]' >"$MENU_RESULT"
+exit 1
+EOF
+chmod +x "$stub_dir/omarchy-menu-select"
+
 layout_file="$home_dir/.local/state/omarchy/workspace-layouts/3.lua"
 notification_log="$tmpdir/notifications.log"
 
@@ -72,6 +107,43 @@ saved_mode() {
 applied() {
   grep -Fx "eval o.workspace_mode({ workspace = \"3\", mode = \"$1\" })" "$log_file" >/dev/null
 }
+
+# A restricted cycle skips disabled modes in both directions and becomes a
+# no-op once the workspace is already on its only enabled layout.
+cycle() {
+  env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+    HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
+    MENU_LOG="$tmpdir/menu.log" MENU_RESULT="$tmpdir/menu-result.json" ROOT="$ROOT" \
+    PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-workspace-layout-cycle" "$@"
+}
+
+cycle dwindle floating
+toggle
+[[ $(saved_mode) == "floating" ]] || fail "the cycle skips disabled scrolling"
+toggle_back back
+[[ ! -e $layout_file ]] || fail "the reverse cycle skips disabled scrolling"
+cycle dwindle
+: >"$log_file"
+toggle
+[[ ! -s $log_file ]] || fail "a single current layout needs no dispatch"
+cycle dwindle scrolling floating
+pass "the shortcut follows the enabled layouts"
+
+# Selecting a checkbox saves immediately, even when closing the picker cancels
+# the old Apply flow. Reopening it receives the saved selection as checkmarks.
+: >"$tmpdir/menu.log"
+if cycle choose; then
+  fail "closing the layout picker does not cancel an already saved choice"
+fi
+[[ $(cat "$home_dir/.local/state/omarchy/workspace-layout-cycle") == $'dwindle\nfloating' ]] ||
+  fail "the picker saves each changed selection" "saved: $(cat "$home_dir/.local/state/omarchy/workspace-layout-cycle")"
+grep -q -- '--on-change' "$tmpdir/menu.log" || fail "the picker persists checkbox changes immediately"
+grep -q -- '--selected Tiling' "$tmpdir/menu.log" || fail "the picker restores the saved tiling checkmark"
+grep -q -- '--selected Floating' "$tmpdir/menu.log" || fail "the picker restores the saved floating checkmark"
+[[ $(cat "$tmpdir/menu-result.json") == '["Tiling","Floating"]' ]] ||
+  fail "the picker returns the applied selection to its checkmarks"
+pass "the layout picker saves and restores its selection"
+cycle dwindle scrolling floating
 
 # Nothing saved yet, so the cycle starts from the layout Hyprland reports.
 : >"$notification_log"
@@ -169,18 +241,21 @@ fi
 pass "a mode that failed to apply is neither saved nor announced as set"
 
 # The mode is on screen but nothing will bring it back, and the next press reads
-# the mode from the file that was not written, so it cannot count as set. A
-# regular file where the state directory belongs fails mkdir for any user,
-# including root.
-blocked="$tmpdir/blocked"
+# the mode from the file that was not written, so it cannot count as set. Make
+# the workspace-mode directory itself a regular file while keeping the enabled
+# layout selection readable.
+blocked="$home_dir/.local/state/omarchy/workspace-layouts"
+rm -rf "$blocked"
 printf 'not a directory\n' >"$blocked"
 : >"$log_file"
 : >"$notification_log"
-toggle XDG_STATE_HOME="$blocked" 2>/dev/null
+toggle 2>/dev/null
 applied floating || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
 grep -q "could not be saved" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
 pass "a mode that applied but could not be saved says so"
+rm -f "$blocked"
+mkdir -p "$blocked"
 
 # A named workspace reports a negative id, and Hyprland reads a leading "-" as a
 # selector relative to the current workspace: acting on one reconfigures
@@ -212,8 +287,10 @@ pass "workspace layout toggle ignores broken hyprctl output"
 state_home="$tmpdir/state"
 toggle XDG_STATE_HOME="$state_home"
 toggle XDG_STATE_HOME="$state_home"
-[[ -f $state_home/omarchy/workspace-layouts/3.lua ]] ||
+state_file="$state_home/omarchy/workspace-layouts/3.lua"
+[[ -f $state_file ]] ||
   fail "workspace layout toggle honours XDG_STATE_HOME"
+printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$state_file"
 
 # A decoy of the same name under the home directory, saying something else. The
 # loader lists the custom state home but loads by module name, so without the
@@ -234,6 +311,7 @@ hl = {
   get_windows = function()
     return {}
   end,
+  window_rule = function() end,
   dispatch = function() end,
   dsp = { window = { float = function(spec) return spec end, tag = function(spec) return spec end } },
   on = function() end,
@@ -247,7 +325,7 @@ dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.helpers")
 require("default.hypr.workspace-layouts")
 
-assert(#applied == 1, "a mode saved under XDG_STATE_HOME was not restored")
+assert(#applied == 1, "a mode saved under XDG_STATE_HOME was not restored; applied " .. #applied .. " workspace rules")
 assert(applied[1].workspace == "3", "the restored mode named the wrong workspace")
 assert(applied[1].layout == "scrolling", "the restored mode was not the one saved")
 LUA

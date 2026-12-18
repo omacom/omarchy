@@ -120,6 +120,8 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
 
+Open _Appearance > Workspace Layout > Enabled Layouts_ to choose any combination of Tiling, Scrolling, and Floating. The shortcuts cycle through the enabled layouts. Workspaces whose layout you disable use the enabled default until you enable their layout again. If you disable the current default, Omarchy uses the first enabled layout in shortcut order: Tiling, Floating, Scrolling. From a terminal, use `omarchy hyprland workspace layout cycle scrolling floating` to enable Scrolling and Floating.
+
 ### Grouping windows
 
 A group is several windows sharing one tile, like tabs. You group windows using `Super + G`. Once you're in a group, every window you start while that's active will belong to the group. You can move between these grouped windows using `Super + Ctrl + Arrow Left/Right` or `Super + Alt + 1/2/3/4` to go directly to grouped windows in order.
