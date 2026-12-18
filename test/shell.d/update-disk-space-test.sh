@@ -72,6 +72,7 @@ for command in \
   pkexec \
   systemd-inhibit \
   omarchy-update-dev \
+  omarchy-update-pacman-preflight \
   omarchy-update-pkg-prune \
   omarchy-update-legacy-mac-check \
   omarchy-update-keyring \
