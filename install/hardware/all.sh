@@ -77,6 +77,7 @@ run_logged "$OMARCHY_INSTALL/hardware/apple/fix-mbp16-1-gpu-order.sh"
 # These write boot settings and build nothing, like n1x.sh: the installer's
 # final limine-update builds the UKIs, and an image's first boot rebuilds once
 # after its last step.
+run_logged "$OMARCHY_INSTALL/hardware/apple/fix-radeon-si.sh"
 run_logged "$OMARCHY_INSTALL/hardware/gpu-memory.sh"
 run_logged "$OMARCHY_INSTALL/hardware/raspberrypi/raspberry-pi-4.sh"
 run_logged "$OMARCHY_INSTALL/hardware/radxa/orion.sh"
