@@ -348,3 +348,27 @@ split_reset 'printf "updated\n" >"$ESP_MNT/EFI/BOOT/BOOTX64.EFI"
   fail "the XBOOTLDR partition gets this system's images back" "$(ls "$test_tmp/xbootldr/EFI/Linux")"
 [[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == updated ]] || fail "Windows' fallback loader isn't rewritten"
 pass "a reset that fails beside an XBOOTLDR partition restores both partitions and leaves Windows' files alone"
+
+# A factory snapshot can predate the top-level layout. It must reuse live swap
+# and refresh resume, not invoke that snapshot's old nested-swap setup.
+mkdir -p "$test_tmp/top/@swap" "$test_tmp/factory/etc"
+: >"$test_tmp/top/@swap/swapfile"
+printf 'UUID=factory / btrfs subvol=@ 0 0\nUUID=old /swap btrfs subvol=/@/swap,subvolid=257 0 0\n/swap/swapfile none swap noauto,pri=0 0 0\n' >"$test_tmp/factory/etc/fstab"
+bash -c '
+  set -euo pipefail
+  source "$1/functions"
+  TOP_MNT=$1/top
+  findmnt() { if [[ $2 == SOURCE ]]; then echo "/dev/mapper/root[/@swap]"; else echo root-uuid; fi; }
+  btrfs() { [[ ${@: -1} == "$TOP_MNT/@swap/swapfile" ]] || return 1; echo 4242; }
+  mount() { printf "%s\n" "$*" >"$TOP_MNT/mount"; }
+  chroot() { printf "%s\n" "$*" >"$TOP_MNT/chroot"; }
+  prepare_shared_hibernation_swap "$1/factory"
+  [[ $next_swap_mounted == 1 ]]
+' _ "$test_tmp" || fail "factory root reuses top-level hibernation swap"
+grep -Fxq 'UUID=root-uuid /swap btrfs subvol=@swap 0 0' "$test_tmp/factory/etc/fstab" &&
+  ! grep -q 'subvolid=\|subvol=/@/swap' "$test_tmp/factory/etc/fstab" &&
+  grep -Fxq 'UUID=factory / btrfs subvol=@ 0 0' "$test_tmp/factory/etc/fstab" &&
+  grep -q 'resume=/dev/mapper/root resume_offset=4242' "$test_tmp/top/chroot" &&
+  [[ -f $test_tmp/factory/etc/mkinitcpio.conf.d/omarchy_resume.conf ]] ||
+  fail "factory root keeps its own fstab but receives the live swap mount and offset"
+pass "factory reset reuses top-level swap instead of recreating nested swap"
