@@ -10,6 +10,9 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
     install -D -o 0 -g 0 -m "$mode" "$file" "/$rel"
   done < <(find "$src" -type f -print0 | sort -z)
 
+  systemd-hwdb update || return
+  udevadm control --reload-rules 2>/dev/null || true
+
   yingtian_units=(
     loa-thp.service
     loa-autorotate.service
@@ -22,12 +25,10 @@ if omarchy-hw-aarch64-android && omarchy-hw-match-device-tree "xiaomi,xring_o3-q
     loa-osk.service \
     loa-touch-gestures.service 2>/dev/null || true
 
-  systemd-hwdb update 2>/dev/null || true
-  udevadm control --reload-rules 2>/dev/null || true
-
   if [[ ${OMARCHY_IMAGE_DEFERRED_HARDWARE:-} == "1" ]]; then
     # XRING may have registered the touchscreen and stylus before the hwdb was installed.
-    udevadm trigger --action=change --subsystem-match=input --sysname-match='event*' --settle || true
+    timeout 30s udevadm trigger --action=change --subsystem-match=input --sysname-match='event*' --settle ||
+      echo "Yingtian input refresh did not complete" >&2
     systemctl start --no-block "${yingtian_units[@]}" || true
   fi
 fi

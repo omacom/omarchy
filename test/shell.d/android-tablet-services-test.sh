@@ -187,7 +187,15 @@ trap 'rm -rf -- "$test_tmp"' EXIT
   mkdir -p "$OMARCHY_PATH/default/android/xiaomi-yingtian"
   omarchy-hw-aarch64-android() { return 0; }
   omarchy-hw-match-device-tree() { return 0; }
-  systemd-hwdb() { touch "$test_tmp/hwdb-updated"; }
+  systemd-hwdb() {
+    [[ ${hwdb_fails:-0} == "0" ]] || return 2
+    touch "$test_tmp/hwdb-updated"
+  }
+  timeout() {
+    shift
+    [[ ${trigger_times_out:-0} == "0" ]] || return 124
+    "$@"
+  }
   udevadm() {
     case $1 in
       control)
@@ -201,15 +209,32 @@ trap 'rm -rf -- "$test_tmp"' EXIT
   }
   systemctl() {
     if [[ $1 == "start" ]]; then
-      [[ -f $test_tmp/input-refreshed ]] || fail "Yingtian services started before existing input devices were refreshed"
+      [[ -f $test_tmp/input-refreshed || ${trigger_times_out:-0} == "1" ]] ||
+        fail "Yingtian services started before existing input devices were refreshed"
       touch "$test_tmp/yingtian-started"
     fi
   }
 
   source "$ROOT/install/hardware/android/xiaomi-yingtian.sh"
   [[ -f $test_tmp/yingtian-started ]] || fail "Yingtian services did not start during deferred hardware setup"
+  pass "Yingtian first boot refreshes existing input devices before starting its services"
+
+  rm "$test_tmp/input-refreshed" "$test_tmp/yingtian-started"
+  trigger_times_out=1
+  source "$ROOT/install/hardware/android/xiaomi-yingtian.sh"
+  [[ -f $test_tmp/yingtian-started && ! -e $test_tmp/input-refreshed ]] ||
+    fail "Yingtian services did not proceed after the input refresh timed out"
+  pass "Yingtian services start even when the input refresh times out"
+
+  rm "$test_tmp/rules-reloaded" "$test_tmp/yingtian-started"
+  hwdb_fails=1
+  if source "$ROOT/install/hardware/android/xiaomi-yingtian.sh"; then
+    fail "Yingtian setup succeeded after hwdb compilation failed"
+  fi
+  [[ ! -e $test_tmp/rules-reloaded && ! -e $test_tmp/yingtian-started ]] ||
+    fail "Yingtian setup continued after hwdb compilation failed"
+  pass "Yingtian hardware setup fails for retry when hwdb compilation fails"
 )
-pass "Yingtian first boot refreshes existing input devices before starting its services"
 
 importer="$test_tmp/import-vendor.sh"
 mkdir -p "$test_tmp/block/other"
