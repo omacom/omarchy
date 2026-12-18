@@ -683,3 +683,123 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua move_window_step '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+local function bind_count()
+  local count = 0
+  for _ in pairs(o.bind_expressions) do count = count + 1 end
+  return count
+end
+
+local step_left = m.move_window_step(-1)
+local step_right = m.move_window_step(1)
+check(o.bind_expressions[step_left] == "o.workspaces.move_window_step(-1)", "the menu can replay a left step")
+check(o.bind_expressions[step_right] == "o.workspaces.move_window_step(1)", "the menu can replay a right step")
+local initial_binds = bind_count()
+
+-- Stepping with no active window is a safe no-op.
+step_right()
+check(shows("eDP-1") == 1, "stepping without a window does not switch workspaces")
+
+window("0xa", 1)
+world.active_window = "0xa"
+
+-- Within block 0 (1..10): left at slot 1 clamps; right steps through to 10 and clamps there.
+step_left()
+check(world.windows["0xa"].workspace == 1 and shows("eDP-1") == 1, "stepping left from slot 1 stays on slot 1")
+step_right()
+check(world.windows["0xa"].workspace == 2 and shows("eDP-1") == 2, "stepping right from slot 1 lands on slot 2")
+step_left()
+check(world.windows["0xa"].workspace == 1 and shows("eDP-1") == 1, "stepping left from slot 2 returns to slot 1")
+
+hl.dispatch(m.move_window(5))
+step_right()
+check(world.windows["0xa"].workspace == 6 and shows("eDP-1") == 6, "stepping right creates a fresh slot inside the block, not " .. world.windows["0xa"].workspace)
+
+hl.dispatch(m.move_window(10))
+step_right()
+check(world.windows["0xa"].workspace == 10 and shows("eDP-1") == 10 and on(11) == "DP-1",
+  "stepping right from slot 10 clamps instead of escaping into 11")
+
+-- Second monitor (block 1: 11..20): left at slot 1 (id 11) never crosses down into 10, right at 20 clamps.
+world.focused = "DP-1"
+window("0xb", 11)
+world.active_window = "0xb"
+step_left()
+check(world.windows["0xb"].workspace == 11 and shows("DP-1") == 11,
+  "stepping left from DP-1 slot 1 stays on 11 instead of crossing into 10")
+step_right()
+check(world.windows["0xb"].workspace == 12 and shows("DP-1") == 12,
+  "stepping right on DP-1 moves into 12")
+hl.dispatch(m.move_window(10))
+check(world.windows["0xb"].workspace == 20 and shows("DP-1") == 20, "moving to slot 10 on DP-1 lands on 20")
+step_right()
+check(world.windows["0xb"].workspace == 20 and shows("DP-1") == 20 and on(21) == nil,
+  "stepping right from DP-1 slot 10 clamps at 20")
+
+-- Visiting guest workspace (listed after slot 10 on the bar): right clamps, left lands on slot 10.
+world.focused = "eDP-1"
+for slot = 1, 9 do window("0xe" .. slot, slot) end
+-- eDP-1 already has 0xa on 10; unplugging DP-1 leaves 20 as a guest on eDP-1.
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xb"].workspace == 20 and on(20) == "eDP-1", "full laptop keeps unplugged workspace as a guest")
+hl.dispatch(hl.dsp.focus({ workspace = "20" }))
+world.active_window = "0xb"
+
+step_right()
+check(world.windows["0xb"].workspace == 20 and shows("eDP-1") == 20 and on(21) == nil,
+  "stepping right from a visiting guest stays clamped")
+step_left()
+check(world.windows["0xb"].workspace == 10 and shows("eDP-1") == 10,
+  "stepping left from a visiting guest lands on slot 10, not " .. world.windows["0xb"].workspace)
+
+-- Special workspace active window is left alone.
+local orig_get_active_window = hl.get_active_window
+hl.get_active_window = function()
+  return { address = "0xb", workspace = { id = -98, special = true } }
+end
+step_left()
+step_right()
+hl.get_active_window = orig_get_active_window
+check(world.windows["0xb"].workspace == 10 and shows("eDP-1") == 10,
+  "stepping with a special-workspace window active does not move it")
+
+-- Repeated swipes do not register new o.bind_expressions entries.
+local before_swipes = bind_count()
+for _ = 1, 10 do
+  step_left()
+  step_right()
+end
+check(bind_count() == before_swipes, "repeated swipes grew o.bind_expressions from " .. before_swipes .. " to " .. bind_count())
+check(initial_binds == 2, "only the two gesture actions were registered initially, got " .. initial_binds)
+
+-- default/hypr/gestures.lua wires the four-finger actions directly without per-swipe registrations.
+local registered = {}
+hl.gesture = function(spec)
+  registered[spec.fingers .. ":" .. spec.direction] = spec.action
+end
+package.loaded["default.hypr.gestures"] = nil
+require("default.hypr.gestures")
+local g_left = registered["4:left"]
+local g_right = registered["4:right"]
+check(type(g_left) == "function" and type(g_right) == "function", "four-finger horizontal gestures are functions")
+check(o.bind_expressions[g_left] == "o.workspaces.move_window_step(-1)", "four-finger left binds move_window_step(-1)")
+check(o.bind_expressions[g_right] == "o.workspaces.move_window_step(1)", "four-finger right binds move_window_step(1)")
+local after_gestures = bind_count()
+g_left()
+check(world.windows["0xb"].workspace == 9 and shows("eDP-1") == 9, "gestures.lua four-finger left moves from 10 to 9")
+g_right()
+check(world.windows["0xb"].workspace == 10 and shows("eDP-1") == 10, "gestures.lua four-finger right moves from 9 to 10")
+g_right()
+check(world.windows["0xb"].workspace == 10 and shows("eDP-1") == 10, "gestures.lua four-finger right clamps at 10")
+check(bind_count() == after_gestures, "invoking gestures.lua actions did not grow o.bind_expressions")
+' || fail "a four-finger swipe moves the active window within the monitor's block"
+pass "a four-finger swipe moves the active window within the monitor's block"

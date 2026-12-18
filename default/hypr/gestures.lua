@@ -16,6 +16,6 @@ hl.gesture({ fingers = 3, direction = "up", action = "special", workspace_name =
 hl.gesture({ fingers = 3, direction = "down", action = function() hl.dispatch(hl.dsp.global("omarchy:menu.root")) end })
 
 -- Four fingers take the active window along to the neighbouring workspace.
-hl.gesture({ fingers = 4, direction = "left", action = function() hl.dispatch(hl.dsp.window.move({ workspace = "r-1" })) end })
-hl.gesture({ fingers = 4, direction = "right", action = function() hl.dispatch(hl.dsp.window.move({ workspace = "r+1" })) end })
+hl.gesture({ fingers = 4, direction = "left", action = o.workspaces.move_window_step(-1) })
+hl.gesture({ fingers = 4, direction = "right", action = o.workspaces.move_window_step(1) })
 hl.gesture({ fingers = 4, direction = "down", action = "fullscreen" })
