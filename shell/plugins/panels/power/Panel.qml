@@ -766,15 +766,22 @@ Panel {
             }
           }
 
-          Row {
+          Grid {
+            id: usageSummary
             width: parent.width
-            spacing: Style.space(20)
+            columnSpacing: Style.space(20)
+            rowSpacing: Style.spacing.labelGap
+            readonly property real halfWidth: Math.max(0, (width - columnSpacing) / 2)
+            readonly property real columnWidth: columns === 2 ? halfWidth : width
+            columns: Math.max(screenOnPair.naturalWidth, sleepPair.naturalWidth,
+                              batteryUsedPair.naturalWidth, standbyPair.naturalWidth) <= halfWidth ? 2 : 1
 
             Column {
-              width: (parent.width - parent.spacing) / 2
+              width: usageSummary.columnWidth
               spacing: Style.spacing.labelGap
 
               InfoPair {
+                id: screenOnPair
                 label: Commons.I18n.t("power.screenOn")
                 value: root.usageDuration(root.usage.screen)
               }
@@ -805,15 +812,17 @@ Panel {
             }
 
             Column {
-              width: (parent.width - parent.spacing) / 2
+              width: usageSummary.columnWidth
               spacing: Style.spacing.labelGap
 
               InfoPair {
+                id: batteryUsedPair
                 label: Commons.I18n.t("power.batteryUsed")
                 value: Commons.I18n.formatNumber(Math.round(root.usage.used)) + "%"
               }
 
               InfoPair {
+                id: standbyPair
                 label: Commons.I18n.t("power.standby")
                 value: root.standbyRemaining || "—"
               }
@@ -1038,9 +1047,12 @@ Panel {
   }
 
   component InfoPair: Item {
+    id: pair
     property string label: ""
     property string value: ""
     property color valueColor: root.bar.foreground
+    readonly property real gap: Style.space(8)
+    readonly property real naturalWidth: pairLabel.implicitWidth + pairValue.implicitWidth + gap
 
     width: parent.width
     implicitHeight: Math.max(pairLabel.implicitHeight, pairValue.implicitHeight)
@@ -1050,9 +1062,8 @@ Panel {
       text: parent.label
       elide: Text.ElideRight
       anchors.left: parent.left
-      anchors.right: pairValue.left
-      anchors.rightMargin: Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
+      width: Math.min(implicitWidth, Math.max(0, pair.width - pairValue.width - pair.gap))
     }
 
     InfoValue {
@@ -1061,6 +1072,9 @@ Panel {
       color: parent.valueColor
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
+      width: Math.min(implicitWidth, pair.width)
+      elide: Text.ElideRight
+      horizontalAlignment: Text.AlignRight
     }
   }
 
