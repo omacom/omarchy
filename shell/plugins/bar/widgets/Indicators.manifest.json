@@ -32,14 +32,19 @@
             "description": "Warning while passwordless root access is enabled"
           },
           {
-            "value": "Dictation",
-            "label": "Dictation",
-            "description": "Voice typing status"
+            "value": "PasswordlessLogin",
+            "label": "Passwordless login",
+            "description": "Warning while passwordless disk unlock is enabled"
           },
           {
             "value": "ScreenRecording",
             "label": "Screen recording",
             "description": "GPU screen recorder status"
+          },
+          {
+            "value": "RemoteSession",
+            "label": "Remote session",
+            "description": "Warning while someone is connected through gliff"
           },
           {
             "value": "Reminder",
