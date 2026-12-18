@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Manage automatic hardware-bound TPM2+PIN LUKS2 unlock on the root drive
-# omarchy:args=[--active|--disabling|enroll [--stage-for <user>]|disable [--clear-staged-for <user>]]
+# omarchy:args=[--active|--disabling|enroll [--force] [--stage-for <user>]|disable [--clear-staged-for <user>]]
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -36,7 +36,7 @@ readonly OMARCHY_TPM2_TOKEN_TYPE="omarchy-tpm2"
 readonly OMARCHY_RECOVERY_TOKEN_TYPE="omarchy-recovery"
 
 usage() {
-  echo "Usage: omarchy-luks-tpm2 [--active|--disabling|enroll [--stage-for <user>]|disable [--clear-staged-for <user>]]" >&2
+  echo "Usage: omarchy-luks-tpm2 [--active|--disabling|enroll [--force] [--stage-for <user>]|disable [--clear-staged-for <user>]]" >&2
   exit 2
 }
 
@@ -55,14 +55,6 @@ with_lock() {
   "$@" || rc=$?
   exec {lock_fd}>&-
   return "$rc"
-}
-
-has_tpm2_device() {
-  local dev
-  for dev in "${TEST_ROOT}"/sys/class/tpmrm/tpmrm* "${TEST_ROOT}"/dev/tpmrm*; do
-    [[ -e $dev ]] && return 0
-  done
-  return 1
 }
 
 passwordless_login_active() {
@@ -405,7 +397,7 @@ enroll_core_locked() (
     return 1
   fi
 
-  has_tpm2_device || return 1
+  OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" OMARCHY_DEV_PATH="${TEST_ROOT}/dev" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" || return 1
   if [[ $unlock_mode == "passphrase" ]] && passwordless_login_active; then
     return 1
   fi
@@ -866,7 +858,7 @@ preflight_locked() (
     return 0
   fi
 
-  if ! has_tpm2_device; then
+  if ! OMARCHY_TPMRM_CLASS_PATH="${TEST_ROOT}/sys/class/tpmrm" OMARCHY_DEV_PATH="${TEST_ROOT}/dev" "$OMARCHY_PATH/bin/omarchy-hw-tpm2"; then
     echo "No TPM 2.0 device found. Check that TPM 2.0 is enabled in UEFI." >&2
     return 1
   fi
@@ -1014,11 +1006,29 @@ case "${1:-}" in
     require_root enroll
     shift
     stage_user=""
-    if [[ ${1:-} == "--stage-for" ]]; then
-      (($# == 2)) || usage
-      stage_user=$2
-    elif (($# > 0)); then
-      usage
+    force_hw=0
+    while (($# > 0)); do
+      case "$1" in
+        --force)
+          force_hw=1
+          shift
+          ;;
+        --stage-for)
+          (($# >= 2)) && [[ -n $2 ]] || usage
+          stage_user=$2
+          shift 2
+          ;;
+        *)
+          usage
+          ;;
+      esac
+    done
+    if (( force_hw == 0 )); then
+      if [[ -n $TEST_ROOT ]]; then
+        OMARCHY_TPM2_GATE_TEST_ROOT="$TEST_ROOT" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto || exit 1
+      else
+        "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto || exit 1
+      fi
     fi
     with_lock enroll_core_locked passphrase "$stage_user"
     exit

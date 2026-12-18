@@ -126,6 +126,8 @@ auto_setup() {
     return 0
   fi
 
+  "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto >/dev/null 2>&1 || return 0
+
   enable_tpm_agent
 }
 

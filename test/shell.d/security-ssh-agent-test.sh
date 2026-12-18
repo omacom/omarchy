@@ -5,11 +5,34 @@ set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
 
 test_dir=$(mktemp -d)
-trap 'rm -rf "$test_dir"' EXIT
+modern_tpm_pid=""
+slb_tpm_pid=""
+cleanup() {
+  [[ -n $modern_tpm_pid ]] && kill "$modern_tpm_pid" 2>/dev/null && wait "$modern_tpm_pid" 2>/dev/null || true
+  [[ -n $slb_tpm_pid ]] && kill "$slb_tpm_pid" 2>/dev/null && wait "$slb_tpm_pid" 2>/dev/null || true
+  rm -rf "$test_dir"
+}
+trap cleanup EXIT
 
 export HOME="$test_dir/home" XDG_RUNTIME_DIR="$test_dir/run" CALL_LOG="$test_dir/calls"
-mkdir -p "$test_dir/bin" "$HOME" "$XDG_RUNTIME_DIR"
+mkdir -p "$test_dir/bin" "$HOME" "$XDG_RUNTIME_DIR" "$test_dir/tpm-modern" "$test_dir/tpm-slb"
 touch "$test_dir/tpm"
+
+start_fake_tpm() {
+  local dir=$1 profile=$2 pid_var=$3
+  OMARCHY_PATH="$ROOT" /usr/bin/python3 "$ROOT/test/shell.d/tpm2-gate-checks.py" --serve "$dir" "$profile" >/dev/null 2>&1 &
+  local pid=$!
+  printf -v "$pid_var" '%s' "$pid"
+  local i
+  for (( i = 0; i < 250; i++ )); do
+    [[ -f $dir/.ready ]] && return 0
+    sleep 0.02
+  done
+  fail "fake TPM server ($profile) failed to start"
+}
+
+start_fake_tpm "$test_dir/tpm-modern" modern modern_tpm_pid
+start_fake_tpm "$test_dir/tpm-slb" slb9665 slb_tpm_pid
 
 # Report each socket's state and log changes.
 cat >"$test_dir/bin/systemctl" <<'STUB'
@@ -40,6 +63,7 @@ chmod +x "$test_dir/bin/systemctl"
 auto() {
   : >"$CALL_LOG"
   PATH="$test_dir/bin:$PATH" GCR_STATE=$1 TPM_STATE=$2 OMARCHY_TPM_DEVICE=$3 SSH_AGENT_STATE=${4:-disabled} \
+    OMARCHY_TPM2_GATE_TEST_ROOT=${5:-$test_dir/tpm-modern} \
     bash "$ROOT/bin/omarchy-security-ssh-agent" --auto >/dev/null
 }
 
@@ -145,3 +169,8 @@ if PATH="$test_dir/bin:$PATH" OMARCHY_TPM_DEVICE="$test_dir/locked-tpm" \
   fail "the queued setup stays queued while the TPM can't be opened"
 fi
 pass "a TPM this session can't open leaves SSH as it is until the next login"
+
+auto disabled disabled "$test_dir/tpm-slb/dev/tpmrm0" disabled "$test_dir/tpm-slb"
+! set_up || fail "--auto skips an ineligible TPM2 chip (SLB 9665 rev 1.16)" "$(<"$CALL_LOG")"
+! grep -q "queue " "$CALL_LOG" || fail "--auto does not queue next-boot setup for an ineligible TPM2 chip" "$(<"$CALL_LOG")"
+pass "--auto skips an ineligible TPM2 chip cleanly"
