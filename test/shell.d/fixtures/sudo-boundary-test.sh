@@ -102,6 +102,11 @@ cat >"$SUDO_TEST_ROOT/bin/test-step" <<'STUB'
 #!/bin/bash
 set -euo pipefail
 step=${0##*/}
+# Pinta is only installed when a test says so.
+if [[ $step == "pacman" && $* == "-Q pinta" ]]; then
+  [[ ${SUDO_TEST_PINTA:-} == "1" ]]
+  exit
+fi
 printf 'step:%s %s\n' "$step" "$*" >>"$SUDO_TEST_LOG"
 if [[ $step == "systemd-run" ]]; then
   # omarchy-update-pacman registers the transaction as a PID 1 scope on booted
