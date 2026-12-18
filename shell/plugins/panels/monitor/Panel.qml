@@ -881,9 +881,9 @@ Panel {
         if (root.rotateMenuName !== "") root.applyRotateMenu()
         else if (root.cursorActive) root.activateCursor()
       }
-      // Esc closes the rotate menu first, then the panel.
       onCloseRequested: {
         if (root.rotateMenuName !== "") root.closeRotateMenu()
+        else if (layoutMap.held) layoutMap.held = null
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
@@ -1365,6 +1365,7 @@ Panel {
 
               LayoutMap {
                 id: layoutMap
+                keyHandler: keyCatcher
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.leftMargin: Style.space(6)
@@ -1563,30 +1564,31 @@ Panel {
   // start, center or end when dropped near one. Clicking one shows it above.
   component LayoutMap: Item {
     id: map
+    required property PanelKeyCatcher keyHandler
     // The keyboard is on the map: ctrl+h/j/k/l moves the shown display.
     property bool hasCursor: false
 
-    readonly property var bounds: {
-      var rects = root.shownRects
-      var b = { x: 0, y: 0, w: 1, h: 1 }
-      if (rects.length === 0) return b
-      var right = -Infinity
-      var bottom = -Infinity
-      b.x = Infinity
-      b.y = Infinity
-      for (var i = 0; i < rects.length; i++) {
-        b.x = Math.min(b.x, rects[i].x)
-        b.y = Math.min(b.y, rects[i].y)
-        right = Math.max(right, rects[i].x + rects[i].w)
-        bottom = Math.max(bottom, rects[i].y + rects[i].h)
-      }
-      b.w = Math.max(1, right - b.x)
-      b.h = Math.max(1, bottom - b.y)
-      return b
-    }
-    // Room either side for a display dragged past the arrangement's edge, and
-    // no taller than a slider row or two.
-    readonly property real ratio: Math.min(width * 0.8 / bounds.w, Style.space(100) / bounds.h)
+    // Keep the pointer in the original map's coordinates even when the
+    // preview has to shrink to fit a newly stacked pair.
+    readonly property var original: root.shownRects.length ? Model.layoutBounds(root.shownRects) : { x: 0, y: 0, w: 1, h: 1 }
+    readonly property real originalRatio: Math.min(width * 0.8 / original.w, Style.space(100) / original.h)
+    property Item held: null
+    property point press
+    property point delta
+    readonly property bool moved: Math.abs(delta.x) + Math.abs(delta.y) > 3
+    readonly property real dropX: held ? held.modelData.x + (moved ? delta.x / originalRatio : 0) : 0
+    readonly property real dropY: held ? held.modelData.y + (moved ? delta.y / originalRatio : 0) : 0
+    // On similarly sized displays the snap zones can cover the whole edge.
+    readonly property real snap: moved && !keyHandler.shiftHeld ? Style.space(8) / originalRatio : 0
+    readonly property var preview: held && root.layoutMovable && !root.pendingRects
+      ? Model.previewDrop(root.layoutRects, held.modelData.name, dropX, dropY, snap) : null
+    readonly property var bounds: preview ? Model.layoutBounds(root.shownRects, preview.rect) : original
+    readonly property real ratio: preview ? Math.min(width * 0.8 / bounds.w, original.h * originalRatio / bounds.h) : originalRatio
+
+    enabled: root.opened
+    onEnabledChanged: if (!enabled) held = null
+    AlignmentGuides { preview: map.preview }
+
     // A display that others mirror is drawn as a stack: one card behind it,
     // up and to the right, per display showing the same picture.
     readonly property real stackStep: Style.space(6)
@@ -1596,29 +1598,51 @@ Panel {
         depth = Math.max(depth, (root.mirroredBy[root.shownRects[i].name] || []).length)
       return depth
     }
-    implicitHeight: bounds.h * ratio + stackDepth * stackStep
+    implicitHeight: original.h * originalRatio + stackDepth * stackStep
     readonly property real offsetX: (width - bounds.w * ratio - stackDepth * stackStep) / 2
     readonly property real offsetY: (height - bounds.h * ratio + stackDepth * stackStep) / 2
 
+    // Highlight the shared edge, with a short crossbar at the guide so it
+    // doesn't strike through the names in the middle of the displays.
+    Rectangle {
+      id: seam
+      readonly property var guide: map.preview
+      readonly property bool vertical: !!guide && guide.vertical
+      readonly property real length: guide ? Math.max(1, (guide.end - guide.start) * map.ratio) : 0
+      visible: !!guide
+      z: 1
+      x: guide ? map.offsetX + ((vertical ? guide.center : guide.edge) - map.bounds.x) * map.ratio - width / 2 - 1 : 0
+      y: guide ? map.offsetY + ((vertical ? guide.edge : guide.center) - map.bounds.y) * map.ratio - height / 2 - 1 : 0
+      width: vertical ? length : Style.space(3)
+      height: vertical ? Style.space(3) : length
+      radius: Style.space(2)
+      color: Commons.Color.accent
+
+      Rectangle {
+        anchors.centerIn: parent
+        width: seam.vertical ? 2 : Style.space(24)
+        height: seam.vertical ? Style.space(24) : 2
+        color: root.bar.foreground
+      }
+    }
+
     Repeater {
+      // Changing the model mid-drag would destroy the item holding the mouse.
       model: root.shownRects
+      onModelChanged: map.held = null
 
       Rectangle {
         id: screenRect
         required property var modelData
 
-        readonly property bool isCurrent: root.layoutMovable && root.current !== null && root.current.name === modelData.name
-        property real dragX: 0
-        property real dragY: 0
-        property real pressX: 0
-        property real pressY: 0
-        readonly property bool dragging: dragX !== 0 || dragY !== 0
+        readonly property bool held: map.held === screenRect
+        readonly property bool isCurrent: map.preview ? held : root.layoutMovable && root.current !== null && root.current.name === modelData.name
+        readonly property var rect: held && map.preview ? map.preview.rect : modelData
 
-        x: map.offsetX + (modelData.x - map.bounds.x) * map.ratio + dragX
-        y: map.offsetY + (modelData.y - map.bounds.y) * map.ratio + dragY
-        width: Math.max(4, modelData.w * map.ratio - 2)
-        height: Math.max(4, modelData.h * map.ratio - 2)
-        z: dragging ? 1 : 0
+        x: map.offsetX + (rect.x - map.bounds.x) * map.ratio
+        y: map.offsetY + (rect.y - map.bounds.y) * map.ratio
+        width: Math.max(4, rect.w * map.ratio - 2)
+        height: Math.max(4, rect.h * map.ratio - 2)
         radius: Style.cornerRadius > 0 ? Style.space(3) : 0
         color: isCurrent
           ? Style.selectedFillFor(root.bar.foreground, Commons.Color.accent)
@@ -1686,34 +1710,31 @@ Panel {
               root.openRotateMenu(screenRect.modelData.name, screenRect, mouse.x, mouse.y)
               return
             }
-            var point = mapToItem(map, mouse.x, mouse.y)
-            screenRect.pressX = point.x
-            screenRect.pressY = point.y
+            map.press = mapToItem(map, mouse.x, mouse.y)
+            map.delta = Qt.point(0, 0)
+            map.held = screenRect
           }
           onPositionChanged: function(mouse) {
-            if (!canDrag || !(pressedButtons & Qt.LeftButton)) return
+            if (!canDrag || map.held !== screenRect || !(pressedButtons & Qt.LeftButton)) return
             var point = mapToItem(map, mouse.x, mouse.y)
-            screenRect.dragX = point.x - screenRect.pressX
-            screenRect.dragY = point.y - screenRect.pressY
+            // Shift may already have been down when the panel got focus.
+            map.keyHandler.shiftHeld = (mouse.modifiers & Qt.ShiftModifier) !== 0
+            map.delta = Qt.point(point.x - map.press.x, point.y - map.press.y)
           }
           onReleased: function(mouse) {
-            if (mouse.button === Qt.RightButton) return
+            if (mouse.button === Qt.RightButton || map.held !== screenRect) return
+            // Keep the original request: a queued drop may have to be placed
+            // again after a scale or rotation change.
             var name = screenRect.modelData.name
-            var moved = Math.abs(screenRect.dragX) + Math.abs(screenRect.dragY) > 3
-            // Back into layout space; snap within about 8 map pixels.
-            var x = map.bounds.x + (screenRect.x - map.offsetX) / map.ratio
-            var y = map.bounds.y + (screenRect.y - map.offsetY) / map.ratio
-            // Reset first: applying the move redraws the map, this box included.
-            screenRect.dragX = 0
-            screenRect.dragY = 0
-            var snap = Style.space(8) / map.ratio
-            if (moved) root.applyLayout(function() { return Model.dropDisplay(root.layoutRects, name, x, y, snap) })
+            var x = map.dropX
+            var y = map.dropY
+            map.keyHandler.shiftHeld = (mouse.modifiers & Qt.ShiftModifier) !== 0
+            var snap = map.snap
+            map.held = null
+            if (map.moved) root.applyLayout(function() { return Model.dropDisplay(root.layoutRects, name, x, y, snap) })
             else root.selectDisplay(name)
           }
-          onCanceled: {
-            screenRect.dragX = 0
-            screenRect.dragY = 0
-          }
+          onCanceled: if (map.held === screenRect) map.held = null
         }
       }
     }
