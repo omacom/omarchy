@@ -30,9 +30,22 @@ SH
 cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
+if [[ $* == *" set "* ]]; then
+  [[ ${BACKLIGHT_WRITE_FAIL:-0} == "1" ]] && exit 1
+  if [[ ${BACKLIGHT_READBACK_FAIL:-0} == "1" ]]; then
+    touch "$XDG_RUNTIME_DIR/backlight-gone"
+    exit 0
+  fi
+fi
+[[ ! -e $XDG_RUNTIME_DIR/backlight-gone ]] || exit 1
 if [[ $* == *" -m"* ]]; then
   printf 'mock_backlight,backlight,40,40%%\n'
 fi
+SH
+
+cat >"$mock_bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf 'osd %s\n' "$*" >>"$CALL_LOG"
 SH
 
 cat >"$mock_bin/ddcutil" <<'SH'
@@ -95,6 +108,20 @@ brightness=$(run_brightness --monitor eDP-1)
 grep -F 'brightnessctl -d mock_backlight -m' "$call_log" >/dev/null || \
   fail "internal monitor queries brightnessctl"
 pass "internal monitor uses the kernel backlight"
+
+if BACKLIGHT_WRITE_FAIL=1 run_brightness --monitor eDP-1 +5%; then
+  fail "a rejected internal brightness write reports failure"
+fi
+! grep -q '^osd ' "$call_log" || fail "a rejected write must not show a brightness level"
+if BACKLIGHT_WRITE_FAIL=1 run_brightness --no-osd --monitor eDP-1 50%; then
+  fail "a rejected internal brightness write also fails without the OSD"
+fi
+if BACKLIGHT_READBACK_FAIL=1 run_brightness --monitor eDP-1 +5%; then
+  fail "an unreadable level after setting brightness reports failure"
+fi
+rm "$runtime_dir/backlight-gone"
+! grep -q '^osd ' "$call_log" || fail "an unreadable brightness level must not reach the OSD"
+pass "internal brightness failures reach the caller without an OSD"
 
 brightness=$(FOCUSED_MONITOR=DP-1 run_brightness)
 [[ $brightness == "50" ]] || fail "brightness follows the focused external monitor" "actual: $brightness"
