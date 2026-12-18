@@ -470,6 +470,12 @@ rename_output=$(omarchy-agent-account-rename claude work Day job)
   fail "renaming leaves the account's login and home where they are"
 OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-rename day-job Work >/dev/null
 [[ $(jq -r .seated "$accounts/claude.json") == work ]] || fail "a renamed account can be renamed back"
+omarchy-agent-account-rename claude work Day job >/dev/null
+omarchy-agent-account-rename claude main Work >/dev/null
+[[ $(omarchy-agent-account-list claude --json | jq -r '.[0].accounts[] | select(.primary) | .id') == "work-2" ]] ||
+  fail "a rename doesn't take the name of a home another account still uses"
+omarchy-agent-account-rename claude work-2 Main >/dev/null
+omarchy-agent-account-rename claude day-job Work >/dev/null
 omarchy-agent-account-rename claude main Personal >/dev/null
 [[ $(omarchy-agent-account-list claude --json | jq -r '.[0].accounts[] | select(.primary) | "\(.id) \(.home)"') == "personal $parked" ]] ||
   fail "the primary account can be renamed and keeps its login where it is"

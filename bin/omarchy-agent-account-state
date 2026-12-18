@@ -585,8 +585,10 @@ def unique_id(provider: str, registry: dict[str, Any], label: str, keep: dict[st
   account_id, n = base, 2
   while True:
     taken = find(registry, account_id)
+    home = accounts_root() / provider / account_id
     if account_id not in RESERVED_IDS and (taken is None or taken is keep):
-      if keep is not None or not (accounts_root() / provider / account_id).exists():
+      # The account being renamed keeps its home, so that one is free to take.
+      if not home.exists() or (keep is not None and account_home(provider, keep) == home):
         return account_id
     account_id, n = f"{base}-{n}", n + 1
 
