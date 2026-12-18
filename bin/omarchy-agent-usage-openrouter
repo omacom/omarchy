@@ -116,9 +116,15 @@ def pi_agent_dir() -> Path:
 
 
 def read_pi_key(path: Path) -> str:
-  # pi/omp keep a key they were given with /login in auth.json. Only a literal
-  # key is taken: a `$VAR` or `!command` entry is resolved by pi alone.
-  key = read_opencode_key(path)
+  # pi/omp keep a key they were given with /login in auth.json: either a
+  # literal `key` (excluding `$VAR` and `!command`, which pi resolves alone)
+  # or an OpenRouter PKCE OAuth entry whose key lives in `access`.
+  entry = read_json(path).get("openrouter")
+  if not isinstance(entry, dict):
+    return ""
+  if entry.get("type") == "oauth":
+    return str(entry.get("access") or "").strip()
+  key = str(entry.get("key") or "").strip()
   return "" if key.startswith(("!", "$")) else key
 
 
