@@ -236,6 +236,24 @@ ShellRoot {
         root.shown = root.slotOf("test.c", "right").activeItem
         root.shown.visible = false
       }, 180],
+      // A locked bar ignores pointer-driven reorder, and unlocking
+      // hot-reloads with the rest of the config.
+      [function() {
+        host.mutateShellConfig(function(config) { config.bar.locked = true })
+      }, 100],
+      [function() {
+        root.check(root.bar.barLocked === true, "the bar reports itself locked: " + root.bar.barLocked)
+        root.lift(root.slotsOf("test.twin")[1])
+      }, 180],
+      [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
+      [function() {
+        root.letGo(root.slotOf("test.c", "right"), 0.8)
+        root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.b", "test.twin", "test.twin", "test.c"]), "a locked bar keeps its layout through a drag: " + JSON.stringify(root.ids("right")))
+        host.mutateShellConfig(function(config) { config.bar.locked = false })
+      }, 250],
+      [function() {
+        root.check(root.bar.barLocked === false, "unlocking hot-reloads: " + root.bar.barLocked)
+      }, 100],
       [function() { root.lift(root.slotOf("test.b", "right")) }, 150],
       [function() { root.shown.visible = true }, 180],
       [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],

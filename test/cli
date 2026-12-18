@@ -159,6 +159,17 @@ output=$("$CLI" hw asus)
 assert_output_contains "partial hardware prefix renders matching commands" "$output" "omarchy hw asus rog"
 assert_output_contains "partial hardware prefix includes nested match" "$output" "omarchy hw asus zenbook ux5406aa"
 
+output=$("$CLI" bar --help)
+assert_output_contains "bar group help includes lock route" "$output" "lock [on|off]"
+
+make_tmpdir lock_home
+HOME=$lock_home "$CLI" bar lock on
+output=$(HOME=$lock_home "$CLI" bar lock)
+assert_output_contains "bar lock prints the locked state" "$output" "on"
+HOME=$lock_home "$CLI" bar lock off
+output=$(HOME=$lock_home "$CLI" bar lock)
+assert_output_contains "bar lock prints the unlocked state" "$output" "off"
+
 # omarchy-agent takes only flags, so a word after it names the account
 # commands rather than reaching the agent launcher.
 output=$("$CLI" agent account)

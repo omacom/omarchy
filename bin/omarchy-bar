@@ -7,6 +7,7 @@
 # omarchy:subcommand=defaults — Restore the default bar and service widgets
 # omarchy:subcommand=position [top|bottom|left|right] — Set the bar position, or print it when given none
 # omarchy:subcommand=background [opaque|glassy|none|cycle] — Set the bar background, or print it when given none
+# omarchy:subcommand=lock [on|off] — Lock the bar against widget dragging, or print the current state when given none
 # omarchy:subcommand=put <id> [placement] — Put a widget on the bar, leaving one already there where it is
 # omarchy:subcommand=move <id> [placement] — Move a widget within or between sections
 # omarchy:subcommand=set <id> <key> <value> [--json] [placement] — Set a per-widget option
@@ -31,6 +32,9 @@ Usage: omarchy bar <command> [args...]
                                        behind the bar blurred, cycle steps
                                        none, glassy, opaque; prints the
                                        current one when given none
+  lock [on|off]                        Lock the bar against widget dragging;
+                                       prints the current state when given
+                                       none
   put <id> [placement]                 Put a widget on the bar, leaving one
                                        that is already there where it is
   move <id> [placement]                Move a widget within or between sections
@@ -229,6 +233,23 @@ cmd_position() {
 # false, and setting a background drops it.
 current_background() {
   jq -r '.bar.background // (if .bar.transparent == false then "opaque" else "none" end)' "$(source_file)"
+}
+
+cmd_lock() {
+  if (( $# == 0 )); then
+    jq -r 'if .bar.locked then "on" else "off" end' "$(source_file)"
+    return
+  fi
+
+  local locked="$1"
+  (( $# == 1 )) || fail "lock takes a single value"
+  [[ $locked =~ ^(on|off)$ ]] || fail "lock must be on or off"
+
+  local value=false
+  if [[ $locked == "on" ]]; then
+    value=true
+  fi
+  commit "$NORMALIZE | .bar.locked = \$locked" --argjson locked "$value"
 }
 
 cmd_background() {
@@ -496,6 +517,9 @@ case "$command" in
     ;;
   background)
     cmd_background "$@"
+    ;;
+  lock)
+    cmd_lock "$@"
     ;;
   # Internal: the shell runs this when it loads a bar background, so one set
   # by editing shell.json gets its blur too.
