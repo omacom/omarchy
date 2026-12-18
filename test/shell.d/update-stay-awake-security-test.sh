@@ -684,6 +684,9 @@ chmod 4755 "$fixture/bin/pkexec"
 launch_helper="$fixture/omarchy/bin/omarchy-update-stay-awake"
 sed -i "s#exec $fixture/bin/pkexec \"\${hold_command\[@\]}\"#exec $fixture/bin/pkexec --reuid=0 --regid=0 --clear-groups -- \"\${hold_command[@]}\"#" \
   "$launch_helper"
+sed -i '/echo "The update sleep inhibitor did not start." >&2/{n;n;s#^    fi$#    fi\n    : >/tmp/launcher-checked#;}' \
+  "$launch_helper"
+grep -q '^    : >/tmp/launcher-checked$' "$launch_helper"
 state=/tmp/omarchy-1000/omarchy-update-stay-awake-$run_id
 launch_helper_pid=""
 cleanup() {
@@ -709,12 +712,13 @@ run_launch() {
     HOME=/tmp/launch-home OMARCHY_PATH="$fixture/omarchy" \
     OMARCHY_TEST_RUN_ID="$run_id" INHIBITOR_LOG=/tmp/launch-home/inhibitors \
     PATH="$fixture/bin:/usr/bin:/bin" SUDO_COLD=1 LAUNCH_BARRIER="$barrier" \
-    "$fixture/omarchy/bin/omarchy-update-stay-awake" "$@"
+    /usr/bin/bash -p "$fixture/omarchy/bin/omarchy-update-stay-awake" "$@"
 }
 
+rm -f /tmp/launcher-checked
 run_launch 1 start >/tmp/launch-home/start.log 2>&1 &
 launch_helper_pid=$!
-for _ in {1..100}; do
+for _ in {1..250}; do
   [[ -e /tmp/omarchy-launch-ready ]] && break
   sleep 0.02
 done
@@ -723,7 +727,16 @@ if [[ ! -e /tmp/omarchy-launch-ready ]]; then
   echo "non-interactive pkexec launch never reached the root barrier" >&2
   exit 1
 fi
-sleep 0.2
+rm -f /tmp/launcher-checked
+for _ in {1..250}; do
+  [[ -e /tmp/launcher-checked && -e /tmp/omarchy-launch-ready ]] && break
+  sleep 0.02
+done
+if [[ ! -e /tmp/launcher-checked ]]; then
+  cat /tmp/launch-home/start.log >&2 || true
+  echo "non-interactive pkexec launch never passed its launcher liveness check" >&2
+  exit 1
+fi
 : >/tmp/omarchy-launch-release
 finished=0
 for _ in {1..150}; do
