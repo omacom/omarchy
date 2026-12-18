@@ -47,7 +47,7 @@ Panel {
   function signOutArgs(line) {
     if (!line || line.localModel || signOutProviders.indexOf(line.providerId) < 0) return []
     if (line.account) return [line.providerId, String(line.account.id)]
-    return ["claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
+    return ["agy", "claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
   }
 
   function forgets(line) {
@@ -118,7 +118,7 @@ Panel {
       return
     }
     if (args.length > 0) {
-      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical "$1" "$out"',
+      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical -g 󰚩 --image "$(omarchy-agent-logo "$2")" "$1" "$out"',
                      "remove-account", Commons.I18n.t("agents.removeFailed").arg(lineName(target))].concat(args))
       return
     }
@@ -173,9 +173,12 @@ Panel {
     } else if (addStage === "") {
       for (var p = 0; p < providers.length; p++) {
         // Every line is a stop, so Ctrl+Up/Down can move it: its terminal
-        // button when it has a harness of its own, else its mark. One that
-        // doesn't hold the star offers it, and a lapsed sign-in follows.
+        // button when it has a harness of its own, else its mark. A removable
+        // line offers its delete button first (when makes aren't open), one
+        // that doesn't hold the star offers it, and a lapsed sign-in follows.
         var line = []
+        if (removable(providers[p]) && makesOpenIndex !== p)
+          line.push({ kind: "providerRemove", index: p })
         if (defaultIdFor(providers[p]) !== "" && !starred(providers[p], providers[p].account || null))
           line.push({ kind: "providerStar", index: p })
         var stop = lineStop(p)
@@ -244,7 +247,7 @@ Panel {
     if (keyRows.length === 0) return
     if (!cursorActive) {
       keyRow = clamp(keyRow, 0, keyRows.length - 1)
-      keyColumn = 0
+      keyColumn = clamp(keyColumn, 0, keyRows[keyRow].length - 1)
       cursorActive = true
       return
     }
@@ -272,7 +275,7 @@ Panel {
   // The agent a cursor stop belongs to, or -1.
   function lineOf(target) {
     if (!target) return -1
-    if (["provider", "providerSignin", "providerLaunch", "providerStar", "makeToggle", "providerDesktop",
+    if (["provider", "providerSignin", "providerLaunch", "providerStar", "providerRemove", "makeToggle", "providerDesktop",
          "localUpdate", "localShare", "localToggle", "localLogs"].indexOf(target.kind) >= 0 || target.kind.indexOf("make:") === 0) return target.index
     return -1
   }
@@ -534,6 +537,7 @@ Panel {
           decode_tok_s: model.decode_tok_s != null ? model.decode_tok_s : recipe.decode_tok_s,
           context: model.ctx != null ? model.ctx : recipe.context,
           memory_gib: recipe.memory_gib,
+          ram_gib: recipe.ram_gib,
           best: recipe.best === true
         }
       })
@@ -583,7 +587,7 @@ Panel {
       targetList.push({ target: line.localModel.target, name: line.providerName, vendor: line.iconId,
                         host: line.localModel.host, facts: line.localModel,
                         best: line.localModel.host === "" && line.localModel.best === true,
-                        shortfall: memoryShort(line.localModel.target, line.localModel.memory_gib, model) })
+                        shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model) })
     }
     lines.filter(function(line) { return line.localModel.host !== "" }).forEach(function(line) { offerLine(offers, line) })
     var network = localModelsService ? localModelsService.networkModels || {} : {}
@@ -602,7 +606,7 @@ Panel {
     for (var r = 0; r < recipes.length; r++)
       localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
                          host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
-                         shortfall: memoryShort(String(recipes[r].id), recipes[r].memory_gib, null) })
+                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null) })
     offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
@@ -639,6 +643,15 @@ Panel {
   readonly property int networkOfferCount: ownModelOffers.filter(function(offer) { return offer.host !== "" }).length
   // Local models offered for this machine, excluding a cabled-Spark link offer.
   readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
+  readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
+    localModelsService ? localModelsService.localRecipes : null, localModels)
+
+  function showLocalModelUnavailable(offerCount, recipes, models) {
+    if (recipes === null || offerCount > 0 || Object.values(models).some(function(model) {
+      return model.kind === "text" && model.fits === true && model.unit !== "removing"
+    })) return false
+    return recipes.every(function(recipe) { return recipe.kind !== "text" || recipe.available === false })
+  }
 
   function offerRecommended(offer, localCount) {
     return !!offer && offer.host === "" && !offer.link && offer.best === true && localCount > 1
@@ -1322,7 +1335,7 @@ Panel {
         return
       }
     }
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", entry.id + ".desktop"])
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", entry.id + ".desktop"])
   }
 
   // Starts a line's agent, or has it make `kind` when one is given, first
@@ -1357,6 +1370,7 @@ Panel {
     else if (target.kind === "reopenSignIn") reopenSignIn()
     else if (target.kind === "providerLaunch") runLine(providers[target.index])
     else if (target.kind === "providerStar") makeDefault(providers[target.index], providers[target.index].account || null)
+    else if (target.kind === "providerRemove") deleteSelected()
     else if (target.kind === "makeToggle") openMakes(target.index)
     else if (target.kind === "providerDesktop") launchDesktop(providers[target.index])
     else if (target.kind.indexOf("make:") === 0) runLine(providers[target.index], target.kind.slice(5))
@@ -2559,7 +2573,7 @@ Panel {
       }
 
       Column {
-        visible: root.ownModelOffers.length > root.networkOfferCount
+        visible: root.ownModelOffers.length > root.networkOfferCount || root.localModelUnavailable
         width: parent.width
         spacing: Style.space(10)
 
@@ -2569,6 +2583,17 @@ Panel {
           text: Commons.I18n.t("agents.blockOwnModel")
           foreground: root.foreground
           fontFamily: root.fontFamily
+        }
+
+        Text {
+          visible: root.localModelUnavailable
+          width: parent.width
+          text: Commons.I18n.t("agents.noFittingLocalModel")
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.Wrap
         }
 
         Repeater {
@@ -3272,7 +3297,7 @@ Panel {
       }
 
       UsageNote {
-        anchors.left: sectionPlan.visible ? sectionPlan.right : sectionName.right
+        anchors.left: sectionPlan.visible ? sectionPlan.right : (sectionAccount.visible ? sectionAccount.right : sectionName.right)
         anchors.leftMargin: Style.space(8)
         anchors.verticalCenter: sectionName.verticalCenter
         visible: !section.editingName && !section.noteInRow && message !== ""
@@ -3456,7 +3481,7 @@ Panel {
           onClicked: root.makeDefault(section.provider, section.account)
         }
 
-        // Mouse-only: opens the same confirmation as Delete / x.
+        // Opens the same confirmation as Delete / x.
         PanelActionButton {
           id: sectionRemove
           outlined: true
@@ -3468,6 +3493,8 @@ Panel {
             : Commons.I18n.t("common.delete")
           foreground: root.foreground
           fontFamily: root.fontFamily
+          hasCursor: root.hasKey("providerRemove", section.providerIndex)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerRemove", section.providerIndex) }
           onClicked: root.deleteTarget = section.provider
         }
       }

@@ -71,13 +71,14 @@ printf '#!/bin/bash\n' >"$spotify_binary"
 chmod +x "$spotify_binary"
 false_spotify='[
   {"address":"0xplugin","class":"org.quickshell","title":"Spotify"},
-  {"address":"0xbrowser","class":"chromium","title":"Spotify"}
+  {"address":"0xbrowser","class":"chromium","title":"Spotify"},
+  {"address":"0xwebapp","class":"chrome-open.spotify.com__-Default","title":"Spotify"}
 ]'
 clients_json=$(jq '. + [{"address":"0xspotify","class":"Spotify","title":"Liked Songs"}]' <<<"$false_spotify")
 run_launcher omarchy-launch-spotify "$clients_json"
-assert_focus 0xspotify "native Spotify skips plugin and browser titles"
+assert_focus 0xspotify "native Spotify skips plugin, browser, and Spotify web app windows"
 run_launcher omarchy-launch-spotify "$false_spotify"
-assert_launch "uwsm-app -- $spotify_binary" "native Spotify launches when only false matches exist"
+assert_launch "omarchy-launch-app -- $spotify_binary" "native Spotify launches when only false matches exist"
 
 rm "$spotify_binary"
 clients_json='[
@@ -104,7 +105,7 @@ run_launcher omarchy-launch-signal '[
   {"address":"0xbrowser","class":"chromium","title":"Signal"}
 ]'
 if [[ -x /usr/bin/signal-desktop ]]; then
-  assert_launch "uwsm-app -- /usr/bin/signal-desktop" "Signal launches when only false matches exist"
+  assert_launch "omarchy-launch-app -- /usr/bin/signal-desktop" "Signal launches when only false matches exist"
 else
   assert_launch "omarchy-install-service-signal" "Signal offers installation when only false matches exist"
 fi
@@ -152,7 +153,7 @@ assert_focus 0xapp "generic launcher preserves case-insensitive class matching"
 run_launcher omarchy-launch-or-focus '[{"address":"0xtui","class":"terminal","title":"org.omarchy.btop"}]' org.omarchy.btop btop
 assert_focus 0xtui "generic launcher preserves TUI title matching"
 run_launcher omarchy-launch-or-focus '[{"address":"0xother","class":"mycalendar","title":"Today"}]' calendar
-assert_launch "uwsm-app -- calendar" "generic launcher preserves word boundaries and default launch command"
+assert_launch "omarchy-launch-app -- calendar" "generic launcher preserves word boundaries and default launch command"
 
 run_launcher omarchy-launch-or-focus '[{"address":"0xbrowser","class":"chromium","title":"Calendar"}]' \
   --class-only Calendar -- calendar-launch-command 'calendar with spaces'

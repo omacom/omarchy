@@ -4,9 +4,10 @@
 # omarchy:args=<accent> <output>
 # omarchy:hidden=true
 
-import colorsys
+import os
 import re
 import struct
+import subprocess
 import sys
 import zlib
 
@@ -27,33 +28,7 @@ MASK = (
     "#......#......#",
     "########.######",
 )
-BAND_FOR_ROW = (0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 4)
 BLOCK_SIZE = 12
-
-
-def shade_bands(accent_hex: str) -> list[bytes]:
-  r = int(accent_hex[0:2], 16) / 255.0
-  g = int(accent_hex[2:4], 16) / 255.0
-  b = int(accent_hex[4:6], 16) / 255.0
-  h, l, s = colorsys.rgb_to_hls(r, g, b)
-
-  # Clamp the midpoint lightness and floor the shadow bands so very dark or very
-  # light accents keep all five steps crisp and legible against black.
-  mid = max(0.45, min(0.72, l))
-  lightnesses = (
-      min(0.92, mid + (1.0 - mid) * 0.62),
-      min(0.84, mid + (1.0 - mid) * 0.30),
-      mid,
-      max(0.28, mid * 0.66),
-      max(0.18, mid * 0.38),
-  )
-  saturations = (s, s, s, s * 0.65, s * 0.50)
-
-  bands = []
-  for li, si in zip(lightnesses, saturations):
-    rr, gg, bb = colorsys.hls_to_rgb(h, li, si)
-    bands.append(bytes((round(rr * 255), round(gg * 255), round(bb * 255))))
-  return bands
 
 
 def png_chunk(tag: bytes, data: bytes) -> bytes:
@@ -66,12 +41,17 @@ def png_chunk(tag: bytes, data: bytes) -> bytes:
 
 
 def render_png(accent_hex: str) -> bytes:
-  bands = shade_bands(accent_hex)
+  # The logo colors command beside this one: when sudo runs this from /usr/bin
+  # with a pinned PATH, that is the packaged copy, and in a test the checkout's.
+  logo_colors = os.path.join(os.path.dirname(os.path.realpath(__file__)), "omarchy-theme-logo-colors")
+  row_colors = subprocess.run(
+      [logo_colors, accent_hex], capture_output=True, text=True, check=True
+  ).stdout.split()
   size = len(MASK) * BLOCK_SIZE
   black = b"\x00\x00\x00"
   rows = []
   for row_index, pattern in enumerate(MASK):
-    color = bands[BAND_FOR_ROW[row_index]]
+    color = bytes.fromhex(row_colors[row_index].lstrip("#"))
     scanline = b"\x00" + b"".join(
         (color if ch == "#" else black) * BLOCK_SIZE for ch in pattern
     )
