@@ -1,0 +1,258 @@
+#!/bin/bash
+
+# omarchy:summary=Safely remove an NVIDIA eGPU so its Thunderbolt cable can be unplugged
+# omarchy:args=[--yes|--cancel]
+# omarchy:requires-sudo=true
+
+# Pulling an NVIDIA eGPU out while anything has it open is a surprise removal:
+# the driver loses the GPU mid-use (Xid 79), the compositor aborts if it was
+# rendering there, and the driver can hang the machine while it cleans up.
+# Removing the PCI device first, with nothing holding it, makes the driver let
+# go in an orderly way, after which the cable can be pulled at any time.
+#
+# Hyprland opens every GPU it may use, so it holds the eGPU whenever the eGPU
+# draws the desktop or drives a monitor. It can't let go of one while running.
+# In that case the eGPU is marked as leaving and the user logs out; the next
+# session starts without the eGPU (default/uwsm/default), and the login offers
+# to finish the removal. The mark goes once the eGPU is removed or gone.
+#
+# --resume (hidden) runs at login while the mark is set. --lost (hidden) runs at
+# login after the session restarted because the eGPU disappeared.
+
+# Without arguments it stops using the eGPU and removes it, logging out first
+# if the desktop uses it; --yes answers its questions with yes. --cancel brings
+# a removed eGPU back without unplugging it.
+
+set -euo pipefail
+
+pci_devices_path=${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}
+pci_rescan=${OMARCHY_PCI_RESCAN:-/sys/bus/pci/rescan}
+drm_class_path=${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}
+proc_path=${OMARCHY_PROC_PATH:-/proc}
+nvidia_proc_path=${OMARCHY_NVIDIA_PROC_PATH:-/proc/driver/nvidia/gpus}
+leaving=egpu-leaving
+compositors=(Hyprland Xwayland)
+
+usage() {
+  echo "Usage: omarchy-device-egpu-eject [--yes|--cancel]" >&2
+  exit 2
+}
+
+say() {
+  echo "$1"
+  omarchy-notification-send -g "󰢮" "$1" 2>/dev/null || true
+}
+
+as_root() {
+  if ((EUID == 0)); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# PCI addresses of attached NVIDIA eGPUs: display controllers behind a
+# removable (Thunderbolt/USB4) port.
+egpus() {
+  local device
+  shopt -s nullglob
+  for device in "$pci_devices_path"/*; do
+    [[ -r $device/vendor && -r $device/class && -r $device/removable ]] || continue
+    [[ $(<"$device/vendor") == 0x10de && $(<"$device/class") == 0x03* && $(<"$device/removable") == removable ]] || continue
+    echo "${device##*/}"
+  done
+  shopt -u nullglob
+}
+
+# Every function in the eGPU's slot (its audio and USB-C controllers too),
+# display controller last.
+slot_functions() {
+  local address=$1 function
+  shopt -s nullglob
+  for function in "$pci_devices_path/${address%.*}".*; do
+    [[ ${function##*/} == "$address" ]] || echo "${function##*/}"
+  done
+  shopt -u nullglob
+  echo "$address"
+}
+
+# The device nodes that reach an eGPU: its DRM card and render node, and the
+# NVIDIA character device with its minor number.
+device_nodes() {
+  local address=$1 node minor
+  shopt -s nullglob
+  for node in "$drm_class_path"/card* "$drm_class_path"/renderD*; do
+    [[ ${node##*/} =~ ^(card|renderD)[0-9]+$ ]] || continue
+    [[ $(readlink -f "$node/device") == */"$address" ]] && echo "/dev/dri/${node##*/}"
+  done
+  shopt -u nullglob
+  minor=$(sed -n 's/^Device Minor:[[:space:]]*//p' "$nvidia_proc_path/$address/information" 2>/dev/null || true)
+  [[ -n $minor ]] && echo "/dev/nvidia$minor"
+  return 0
+}
+
+# "pid name" for every process with one of the given device nodes open. Only
+# processes whose file descriptors are readable are seen, so run as root to
+# see everyone's.
+holders() {
+  local fd target pid
+  local -A nodes=() seen=()
+  for target in "$@"; do nodes[$target]=1; done
+  shopt -s nullglob
+  for fd in "$proc_path"/[0-9]*/fd/*; do
+    target=$(readlink "$fd" 2>/dev/null) || continue
+    [[ -n ${nodes[$target]:-} ]] || continue
+    pid=${fd#"$proc_path"/}
+    pid=${pid%%/*}
+    [[ -z ${seen[$pid]:-} ]] || continue
+    seen[$pid]=1
+    echo "$pid $(cat "$proc_path/$pid/comm" 2>/dev/null || echo '?')"
+  done
+  shopt -u nullglob
+}
+
+is_compositor() {
+  local name=$1 compositor
+  for compositor in "${compositors[@]}"; do
+    [[ $name == "$compositor" ]] && return 0
+  done
+  return 1
+}
+
+confirm() {
+  if [[ -n ${assume_yes:-} ]]; then
+    return 0
+  fi
+  [[ -t 0 ]] || return 1
+  gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$1"
+}
+
+# Run as root: check again with everyone's processes in view, then remove.
+remove_now() {
+  local address=$1 function
+  local -a nodes held
+  mapfile -t nodes < <(device_nodes "$address")
+  mapfile -t held < <(holders "${nodes[@]}")
+  if ((${#held[@]})); then
+    echo "These still have the eGPU open, so it was left in place:" >&2
+    printf '  %s\n' "${held[@]}" >&2
+    return 1
+  fi
+  while read -r function; do
+    [[ -e $pci_devices_path/$function/remove ]] || continue
+    echo 1 >"$pci_devices_path/$function/remove"
+  done < <(slot_functions "$address")
+}
+
+eject() {
+  local address
+  local -a addresses nodes held apps=()
+  local compositor_holds=0 line
+
+  mapfile -t addresses < <(egpus)
+  if ((${#addresses[@]} == 0)); then
+    omarchy-toggle "$leaving" off
+    say "$(omarchy-i18n egpu.ejectNone)"
+    return 0
+  fi
+
+  for address in "${addresses[@]}"; do
+    mapfile -t nodes < <(device_nodes "$address")
+    mapfile -t held < <(holders "${nodes[@]}")
+    for line in "${held[@]}"; do
+      if is_compositor "${line#* }"; then
+        compositor_holds=1
+      else
+        apps+=("$line")
+      fi
+    done
+  done
+
+  if ((compositor_holds)); then
+    # The next session can only leave the eGPU out with a GPU that works
+    # without NVIDIA's drivers; otherwise a logout would just bring it back.
+    if ! omarchy-hw-nvidia-egpu-drm-devices --without-egpu >/dev/null; then
+      say "$(omarchy-i18n egpu.ejectNoOtherGpu)"
+      return 1
+    fi
+    omarchy-toggle "$leaving" on
+    echo "$(omarchy-i18n egpu.ejectLogOut)"
+    if confirm "$(omarchy-i18n egpu.ejectLogOutNow)"; then
+      omarchy-system logout
+    fi
+    return 0
+  fi
+
+  if ((${#apps[@]})); then
+    echo "$(omarchy-i18n egpu.ejectAppsHold)"
+    printf '  %s\n' "${apps[@]}"
+    confirm "$(omarchy-i18n egpu.ejectCloseApps)" || return 1
+    local pid
+    for line in "${apps[@]}"; do
+      kill -TERM "${line%% *}" 2>/dev/null || true
+    done
+    for _ in {1..20}; do
+      local alive=0
+      for line in "${apps[@]}"; do
+        pid=${line%% *}
+        kill -0 "$pid" 2>/dev/null && alive=1
+      done
+      ((alive)) || break
+      sleep 0.5
+    done
+  fi
+
+  for address in "${addresses[@]}"; do
+    as_root "$0" --remove-now "$address"
+  done
+  omarchy-toggle "$leaving" off
+  say "$(omarchy-i18n egpu.ejectSafe)"
+}
+
+cancel() {
+  omarchy-toggle "$leaving" off
+  echo 1 | as_root tee "$pci_rescan" >/dev/null
+  echo "$(omarchy-i18n egpu.ejectCancelled)"
+}
+
+# At login while the eGPU is marked as leaving: the session started without
+# it, so offer to finish. If it was unplugged meanwhile, just forget the mark.
+resume() {
+  omarchy-toggle-enabled "$leaving" || return 0
+  if [[ -z $(egpus) ]]; then
+    omarchy-toggle "$leaving" off
+    return 0
+  fi
+  omarchy-notification-wait || true
+  omarchy-notification-send -u critical -g "󰢮" \
+    "$(omarchy-i18n egpu.ejectResumeTitle)" "$(omarchy-i18n egpu.ejectResumeBody)" \
+    --action "$(omarchy-i18n egpu.ejectResumeRemove)" omarchy-launch-floating-terminal-with-presentation omarchy-device-egpu-eject \
+    --action "$(omarchy-i18n egpu.ejectResumeKeep)" omarchy-toggle "$leaving" off
+}
+
+# The session restarted on the remaining GPU after the eGPU it rendered on
+# disappeared (omarchy-system-session start). Say what happened, once.
+lost() {
+  local marker=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-egpu-lost
+  [[ -e $marker ]] || return 0
+  rm -f "$marker"
+  omarchy-notification-wait || true
+  omarchy-notification-send -u critical -g "󰢮" \
+    "$(omarchy-i18n egpu.lostTitle)" "$(omarchy-i18n egpu.lostBody)"
+}
+
+case ${1:-} in
+"") eject ;;
+--lost) lost ;;
+--yes)
+  assume_yes=1
+  eject
+  ;;
+--cancel) cancel ;;
+--resume) resume ;;
+--remove-now)
+  (($# == 2)) || usage
+  remove_now "$2"
+  ;;
+*) usage ;;
+esac
