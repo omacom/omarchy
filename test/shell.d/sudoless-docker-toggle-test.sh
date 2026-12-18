@@ -17,7 +17,21 @@ mkdir -p "$home" "$stub_bin"
 
 cat >"$stub_bin/id" <<'STUB'
 #!/bin/bash
-printf '%s\n' "${STUB_GROUPS:-wheel input}"
+case "$1" in
+-un)
+  printf '%s\n' "${TEST_REAL_USER:?}"
+  ;;
+-nG)
+  if [[ ${2:-} == "$TEST_REAL_USER" ]]; then
+    printf '%s\n' "${STUB_GROUPS:-wheel input}"
+  else
+    printf '%s\n' "${SPOOF_GROUPS:-}"
+  fi
+  ;;
+*)
+  exit 2
+  ;;
+esac
 STUB
 cat >"$stub_bin/sudo" <<'STUB'
 #!/bin/bash
@@ -44,6 +58,7 @@ STUB
 chmod +x "$stub_bin"/*
 
 reboot_flag="$home/.local/state/omarchy/reboot-required"
+real_user=$(/usr/bin/id -un)
 gum_called="$test_dir/gum-called"
 reboot_called="$test_dir/reboot-called"
 gpasswd_calls="$test_dir/gpasswd-calls"
@@ -52,9 +67,12 @@ usermod_calls="$test_dir/usermod-calls"
 run() { # setup|remove STUB_GROUPS GUM_ANSWER DEFER(0|1)
   rm -f "$reboot_flag" "$gum_called" "$reboot_called" "$gpasswd_calls" "$usermod_calls"
   local defer_env=() args=()
+  local spoof_groups="wheel input docker"
+  [[ " $2 " == *" docker "* ]] && spoof_groups="wheel input"
   [[ $1 == "remove" ]] && args=(--disable)
   [[ ${4:-0} == 1 ]] && defer_env=(OMARCHY_DEFER_REBOOT=1)
-  env HOME="$home" USER="tester" STUB_GROUPS="$2" GUM_ANSWER="$3" \
+  env HOME="$home" USER="spoofed-account" TEST_REAL_USER="$real_user" \
+    STUB_GROUPS="$2" SPOOF_GROUPS="$spoof_groups" GUM_ANSWER="$3" \
     GUM_CALLED="$gum_called" REBOOT_CALLED="$reboot_called" \
     GPASSWD_CALLS="$gpasswd_calls" USERMOD_CALLS="$usermod_calls" \
     PATH="$stub_bin:$ROOT/bin:$PATH" "${defer_env[@]}" \
@@ -63,7 +81,7 @@ run() { # setup|remove STUB_GROUPS GUM_ANSWER DEFER(0|1)
 
 # Remove, interactive, reboot confirmed -> group removed, flag set, reboot fired.
 run remove "wheel input docker" 0 0
-grep -q -- "-d tester docker" "$gpasswd_calls" || fail "remove drops the user from the docker group"
+grep -q -- "-d $real_user docker" "$gpasswd_calls" || fail "remove drops the real caller from the docker group despite a spoofed USER"
 [[ -f $reboot_flag ]] || fail "remove flags a reboot"
 [[ -f $reboot_called ]] || fail "remove reboots when the prompt is confirmed"
 pass "remove drops the group, flags a reboot, and reboots on confirm"
@@ -89,7 +107,7 @@ pass "remove is a no-op when sudoless Docker is already off"
 
 # Setup, enable confirmed then reboot confirmed -> group added, flag set, reboot.
 run setup "wheel input" 0 0
-grep -q -- "-aG docker tester" "$usermod_calls" || fail "setup adds the user to the docker group"
+grep -q -- "-aG docker $real_user" "$usermod_calls" || fail "setup adds the real caller to the docker group despite a spoofed USER"
 [[ -f $reboot_flag ]] || fail "setup flags a reboot"
 [[ -f $reboot_called ]] || fail "setup reboots when the prompt is confirmed"
 pass "setup adds the group, flags a reboot, and reboots on confirm"
