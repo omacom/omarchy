@@ -1,0 +1,8 @@
+{
+  "query": "",
+  "patterns": [
+    "vpn", "dropbox", "nextcloud", "onedrive", "gdrive", "bitwarden",
+    "passbolt", "1password", "notion", "slack", "signal", "telegram",
+    "tailscale", "nordvpn", "proton"
+  ]
+}

@@ -1,7 +1,28 @@
 #!/bin/bash
 
 # omarchy:summary=Show a fuzzy-finder TUI for picking new Arch and OPR packages to install.
+# omarchy:args=[category]
 # omarchy:requires-sudo=true
+
+# Without arguments this lists every repository package. With a category
+# argument (omarchy-pkg-install ai) it opens the same finder pre-filtered to
+# that category. The filter lives in data, not code: when
+# $OMARCHY_PATH/default/omarchy/pkg-filters/<category>.json exists, its
+# "patterns" (regular expressions over package names) and its "groups"
+# (pacman package groups) build the candidate list at runtime, so every
+# package the expressions match — including ones the repos add later — shows
+# up without the file enumerating packages. A "query" member pre-fills the
+# fzf query on top of the filtered list. An "installers" member maps a
+# package name to a dedicated installer command that replaces the bare
+# pacman install for it, because some packages — Steam needs the matching
+# lib32 Vulkan drivers before its own — cannot be set up by pacman alone.
+# Without a filter file the finder
+# falls back to the full list with the category name as the initial query.
+# OMARCHY_PKG_INSTALL_LIST_ONLY=1 prints the candidate list instead of
+# launching the finder, and OMARCHY_PKG_FILTER_DIR repoints the filter
+# directory; tests use both to exercise the filter logic.
+
+category=${1:-}
 
 fzf_args=(
   --multi
@@ -15,12 +36,89 @@ fzf_args=(
   --color 'pointer:green,marker:green'
 )
 
-pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
+full_list() {
+  pacman -Slq
+}
+
+# Build the category's candidate list from its filter spec. Only package
+# names come out: a function run inside $() cannot hand a variable back, so
+# the caller reads the spec's "query" itself.
+filter_list() {
+  local spec=$1
+  local patterns groups group
+  patterns=$(jq -r '.patterns // [] | .[]' "$spec")
+  groups=$(jq -r '.groups // [] | .[]' "$spec")
+  if [[ -z $patterns && -z $groups ]]; then
+    full_list
+    return
+  fi
+  {
+    if [[ -n $patterns ]]; then
+      grep -E -f <(printf '%s\n' "$patterns") <(full_list) || true
+    fi
+    if [[ -n $groups ]]; then
+      while IFS= read -r group; do
+        [[ -n $group ]] && pacman -Sgq "$group"
+      done <<<"$groups"
+    fi
+  } | sort -u
+}
+
+declare -A installers=()
+list=$(full_list)
+if [[ -n $category ]]; then
+  spec=${OMARCHY_PKG_FILTER_DIR:-$OMARCHY_PATH/default/omarchy/pkg-filters}/$category.json
+  if [[ -r $spec ]]; then
+    filtered=$(filter_list "$spec")
+    query=$(jq -r '.query // ""' "$spec")
+    if [[ -n $filtered ]]; then
+      list=$filtered
+    fi
+    if [[ -n $query ]]; then
+      fzf_args+=(--query "$query")
+    elif [[ -z $filtered ]]; then
+      # The spec's sources matched nothing: keep the full list and fall back
+      # to the category name as the query rather than a dead-end finder.
+      fzf_args+=(--query "$category")
+    fi
+    while IFS=$'\t' read -r pkg installer; do
+      [[ -n $pkg ]] && installers[$pkg]=$installer
+    done < <(jq -r '(.installers // {}) | to_entries[] | "\(.key)\t\(.value)"' "$spec")
+  else
+    fzf_args+=(--query "$category")
+  fi
+fi
+
+if [[ -n ${OMARCHY_PKG_INSTALL_LIST_ONLY:-} ]]; then
+  printf '%s\n' "$list"
+  exit 0
+fi
+
+pkg_names=$(printf '%s\n' "$list" | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
   source omarchy-sudo-keepalive
 
-  # Convert newline-separated selections to space-separated for pacman
-  echo "$pkg_names" | tr '\n' ' ' | xargs sudo pacman -S --noconfirm
-  omarchy-show-done $?
+  # Packages with a dedicated installer route through it: installing the
+  # steam package alone skips the lib32 graphics drivers and platform setup
+  # its installer performs, and pacman would otherwise resolve Steam's
+  # unsatisfied lib32-vulkan-driver to the wrong provider.
+  plain_packages=()
+  installer_commands=()
+  while IFS= read -r pkg; do
+    if [[ -n ${installers[$pkg]:-} ]]; then
+      installer_commands+=("${installers[$pkg]}")
+    else
+      plain_packages+=("$pkg")
+    fi
+  done <<<"$pkg_names"
+
+  install_status=0
+  if (( ${#plain_packages[@]} > 0 )); then
+    printf '%s\n' "${plain_packages[@]}" | xargs sudo pacman -S --noconfirm || install_status=$?
+  fi
+  for installer_command in "${installer_commands[@]}"; do
+    "$installer_command" || install_status=$?
+  done
+  omarchy-show-done "$install_status"
 fi

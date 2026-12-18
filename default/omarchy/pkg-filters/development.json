@@ -1,0 +1,10 @@
+{
+  "query": "",
+  "patterns": [
+    "gcc", "clang", "rust", "cargo", "golang", "(^|[-_])go([-_]|$)",
+    "python", "nodejs", "npm", "deno", "bun", "php", "ruby", "java",
+    "jdk", "kotlin", "scala", "elixir", "erlang", "haskell", "ocaml",
+    "zig", "docker", "podman", "terraform", "ansible", "gradle",
+    "maven", "cmake", "meson", "gdb", "valgrind"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "query": "",
+  "patterns": [
+    "steam", "lutris", "wine", "proton", "mangohud", "gamemode",
+    "retroarch", "game", "dolphin-emu", "pcsx", "mame", "melonds",
+    "citra", "yuzu", "ryujinx", "heroic", "bottles", "playonlinux",
+    "minecraft"
+  ],
+  "installers": {
+    "steam": "omarchy-install-gaming-steam"
+  }
+}
