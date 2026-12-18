@@ -1,0 +1,66 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Stop the native screensaver
+# omarchy:args=[--wait]
+# omarchy:hidden=true
+
+import os
+import select
+import signal
+import sys
+import time
+from pathlib import Path
+
+
+def terminate_screensavers(executable):
+    fds = []
+    for process in Path("/proc").iterdir():
+        if not process.name.isdecimal():
+            continue
+        try:
+            if process.stat().st_uid != os.getuid():
+                continue
+            fd = os.pidfd_open(int(process.name))
+            try:
+                # The exe link does not read the process's userspace memory.
+                if os.readlink(process / "exe").removesuffix(" (deleted)") == executable:
+                    signal.pidfd_send_signal(fd, signal.SIGTERM)
+                    fds.append(fd)
+                    fd = None
+            finally:
+                if fd is not None:
+                    os.close(fd)
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    return fds
+
+
+def wait_for_exit(fds):
+    pending = set(fds)
+    poller = select.poll()
+    for fd in pending:
+        poller.register(fd, select.POLLIN)
+    deadline = time.monotonic() + 1
+    while pending:
+        remaining_ms = round((deadline - time.monotonic()) * 1000)
+        if remaining_ms <= 0:
+            break
+        for fd, _ in poller.poll(remaining_ms):
+            poller.unregister(fd)
+            pending.remove(fd)
+    for fd in pending:
+        try:
+            signal.pidfd_send_signal(fd, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+if __name__ == "__main__":
+    fds = terminate_screensavers("/usr/lib/omarchy-screensaver/omarchy-screensaver")
+    try:
+        if sys.argv[1:] == ["--wait"]:
+            wait_for_exit(fds)
+    finally:
+        for fd in fds:
+            os.close(fd)
+    sys.exit(0 if fds else 1)
