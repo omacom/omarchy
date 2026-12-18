@@ -32,12 +32,17 @@ if name.name == 'omarchy-apply-pacman':
  render_etc='etc="${4:-/}/etc"'
  assert s.count(render_etc)==1, 'render target lookup moved'
  s=s.replace(render_etc, 'etc="${4:-$SUDO_TEST_TARGET}/etc"')
+if name.name == 'omarchy-update-requires-paired-mirror':
+ for path in ['/etc/pacman.conf', '/etc/pacman.d/mirrorlist']:
+  assert s.count(path) > 0, 'paired-mirror lookup moved: '+path
+  s=s.replace(path, '"$SUDO_TEST_TARGET"'+path)
 p.write_text(s)
 p.chmod((source/name).stat().st_mode & 0o777)
 PY
 }
 
 copy_boundary_file bin/omarchy-security-functions
+copy_boundary_file bin/omarchy-update-requires-paired-mirror
 copy_boundary_file bin/omarchy-update-pacman
 copy_boundary_file install/helpers/pacman.sh
 # Channel changes copy the platform's templates; the copy itself is a stand-in.

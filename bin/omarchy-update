@@ -190,6 +190,7 @@ trap 'exit 143' TERM
 update_log_start=$(stat -c %s /tmp/omarchy-update.log 2>/dev/null || echo 0)
 
 omarchy-update-requires-free-space
+omarchy-update-requires-paired-mirror
 
 # -y skips the start confirmation and, unless the caller set
 # OMARCHY_UPDATE_UNATTENDED itself, suppresses Omarchy confirmation prompts;
