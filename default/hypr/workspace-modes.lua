@@ -20,6 +20,7 @@
 
 require("default.hypr.helpers")
 local paths = require("default.hypr.paths")
+local layout_options = require("default.hypr.workspace-layout-options")
 
 local FLOATED_TAG = "omarchy-mode-floated"
 local WORKSPACE_TAG = "omarchy-floating-workspace"
@@ -414,14 +415,18 @@ function o.workspace_mode(spec)
   -- Appearance > Workspace Layout. A tiled default is Hyprland's own
   -- layout; a floating one is arranged once the saved modes have all loaded.
   if spec.default then
-    default_mode = spec.default
-    if spec.default ~= "floating" then
-      hl.config({ general = { layout = spec.default } })
+    default_mode = layout_options.includes(spec.default) and spec.default or layout_options.first()
+    if default_mode ~= "floating" then
+      hl.config({ general = { layout = default_mode } })
     end
     sync_open_rules()
     if anything_floats() then
       set_up_floating()
     end
+    return
+  end
+
+  if not layout_options.includes(spec.mode) then
     return
   end
 
@@ -441,6 +446,15 @@ function o.workspace_mode(spec)
 
   arrange(hl.get_workspace_windows(workspace))
   sync_open_rules()
+end
+
+-- Apply a valid default before loading saved workspace modes. Without a saved
+-- default, Hyprland's looknfeel layout remains in effect when it is allowed;
+-- a restricted session replaces only a layout that the session disabled.
+function M.prepare_default()
+  if layout_options.restricted and not layout_options.includes(hl.get_config("general.layout")) then
+    o.workspace_mode({ default = layout_options.first() })
+  end
 end
 
 local function theme_colors()

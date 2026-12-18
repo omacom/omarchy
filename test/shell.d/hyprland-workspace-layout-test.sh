@@ -73,9 +73,52 @@ applied() {
   grep -Fx "eval o.workspace_mode({ workspace = \"3\", mode = \"$1\" })" "$log_file" >/dev/null
 }
 
+[[ $(OMARCHY_WORKSPACE_LAYOUTS=scrolling "$ROOT/bin/omarchy-hyprland-workspace-layout-enabled") == "scrolling" ]] ||
+  fail "the configured layout list is exposed in order"
+if OMARCHY_WORKSPACE_LAYOUTS=scrolling "$ROOT/bin/omarchy-hyprland-workspace-layout-enabled" floating; then
+  fail "a disabled layout is not reported as enabled"
+fi
+pass "workspace layout options can be restricted per session"
+
+[[ $(OMARCHY_WORKSPACE_LAYOUTS=scrolling LUA_PATH="$ROOT/?.lua;;" lua -e '
+  local layouts = require("default.hypr.workspace-layout-options")
+  assert(layouts.first() == "scrolling")
+  assert(layouts.includes("scrolling"))
+  assert(not layouts.includes("floating"))
+  print(layouts.first())
+') == "scrolling" ]] || fail "Hyprland config sees the configured layout subset"
+pass "the Hyprland layout module follows the session option"
+
+startup_script="$tmpdir/workspace-layout-startup.lua"
+cat >"$startup_script" <<'LUA'
+local applied = {}
+hl = {
+  on = function() end,
+  config = function(values)
+    if values.general and values.general.layout then
+      applied.layout = values.general.layout
+    end
+  end,
+  get_config = function(name)
+    if name == "general.layout" then return "dwindle" end
+  end,
+}
+
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
+require("default.hypr.helpers")
+local modes = require("default.hypr.workspace-modes")
+modes.prepare_default()
+assert(applied.layout == "scrolling", "restricted startup kept the disabled dwindle layout")
+LUA
+
+OMARCHY_WORKSPACE_LAYOUTS=scrolling HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+  OMARCHY_PATH="$ROOT" LUA_PATH="$ROOT/?.lua;;" lua "$startup_script" ||
+  fail "a restricted session applies an enabled default before saved modes load"
+pass "a restricted session replaces a disabled startup layout"
+
 # Nothing saved yet, so the cycle starts from the layout Hyprland reports.
 : >"$notification_log"
-toggle
+toggle OMARCHY_WORKSPACE_LAYOUTS=dwindle,floating
 [[ -f $layout_file ]] || fail "workspace layout toggle saves the selected mode"
 [[ $(saved_mode) == "floating" ]] || fail "dwindle cycles to floating" "saved: $(cat "$layout_file")"
 applied floating || fail "floating is applied immediately" "$(cat "$log_file")"

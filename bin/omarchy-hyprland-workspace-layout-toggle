@@ -20,6 +20,13 @@ if [[ ! $TARGET =~ ^(next|back|dwindle|floating|scrolling)$ ]]; then
   exit 1
 fi
 
+layout_output=$(omarchy-hyprland-workspace-layout-enabled) || exit 1
+mapfile -t layouts <<<"$layout_output"
+if [[ $TARGET != "next" && $TARGET != "back" ]] && ! omarchy-hyprland-workspace-layout-enabled "$TARGET"; then
+  echo "omarchy-hyprland-workspace-layout-toggle: layout is disabled: $TARGET" >&2
+  exit 1
+fi
+
 ACTIVE_WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
 # Named workspaces report a negative id, and Hyprland reads a leading "-" as a
 # selector relative to the current workspace: targeting one lands on workspace 1
@@ -30,18 +37,23 @@ MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
 
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
-if [[ $TARGET == "back" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=scrolling ;;
-    scrolling) NEW_MODE=floating ;;
-    *) NEW_MODE=dwindle ;;
-  esac
-elif [[ $TARGET == "next" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=floating ;;
-    floating) NEW_MODE=scrolling ;;
-    *) NEW_MODE=dwindle ;;
-  esac
+if [[ $TARGET == "back" || $TARGET == "next" ]]; then
+  (( ${#layouts[@]} > 1 )) || exit 0
+  current_index=-1
+  for index in "${!layouts[@]}"; do
+    if [[ ${layouts[$index]} == "$CURRENT_MODE" ]]; then
+      current_index=$index
+      break
+    fi
+  done
+  if (( current_index < 0 )); then
+    current_index=0
+  else
+    direction=1
+    [[ $TARGET == "back" ]] && direction=-1
+    current_index=$(( (current_index + direction + ${#layouts[@]}) % ${#layouts[@]} ))
+  fi
+  NEW_MODE=${layouts[$current_index]}
 else
   NEW_MODE=$TARGET
 fi
