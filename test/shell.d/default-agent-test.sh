@@ -1231,6 +1231,11 @@ err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
   fail "selecting missing Pi should fail without installing"
 [[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
   fail "selecting missing Pi should explain why without opening a terminal" "$err"
+err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+  PATH="$x86_bin:$cpu_mock:$ROOT/bin" "$ROOT/bin/omarchy-agent" --agent pi 2>&1) &&
+  fail "launching missing Pi should fail without installing"
+[[ $err == "pi is not installed."* && ! -s $cpu_term_log ]] ||
+  fail "launching missing Pi should explain why without opening a terminal" "$err"
 pass "missing Pi never opens an installation terminal"
 
 # omarchy-agent-instructions refuses unknown harness names (including the
