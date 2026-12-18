@@ -397,11 +397,12 @@ pass "only the browser itself, not a wrapper in its place, is kept running hidde
 # Stopping the service asks the browser to quit: the process that has left the
 # service's cgroup, which behind a vendor wrapper that doesn't pass signals on
 # is the wrapper's child. The fake cgroup.procs lists what stayed in the unit.
-own_cgroup=$(</proc/$$/cgroup)
-unit_procs="$test_tmp/cgroup/${own_cgroup#0::/}/cgroup.procs"
+# A cgroup v1 hierarchy beside the unified one adds a line before the 0:: one.
+printf '1:net_cls:/\n0::/app.slice/omarchy-browser-prewarm.service\n' >"$test_tmp/self-cgroup"
+unit_procs="$test_tmp/cgroup/app.slice/omarchy-browser-prewarm.service/cgroup.procs"
 mkdir -p "${unit_procs%/*}"
 stop_prewarm() { # <main-pid>
-  MAINPID="$1" OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop"
+  MAINPID="$1" OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" OMARCHY_SELF_CGROUP="$test_tmp/self-cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop"
 }
 wrapper_log="$test_tmp/wrapper"
 bash -c 'trap "echo signaled >>$0" TERM; sleep 30 & child=$!; while kill -0 $child 2>/dev/null; do wait $child; done; sleep 30' "$wrapper_log" >/dev/null 2>&1 &
@@ -423,5 +424,19 @@ browser=$!
 stop_prewarm "$browser"
 # Checked before waiting, which a browser left alone would pass by timing out.
 ! kill -0 "$browser" 2>/dev/null || fail "a browser the service started straight into is asked to quit"
+stop_fixtures
+
+# Unable to tell who left the unit, it signals nobody and leaves it to systemd.
+sleep 30 >/dev/null 2>&1 &
+browser=$!
+rm "$unit_procs"
+stop_prewarm "$browser"
+kill -0 "$browser" 2>/dev/null || fail "nothing is signalled when the unit's cgroup.procs cannot be read"
+: >"$unit_procs"
+printf '1:net_cls:/\n' >"$test_tmp/self-cgroup"
+# Present as the root cgroup's is, so only the missing 0:: line holds it back.
+: >"$test_tmp/cgroup/cgroup.procs"
+stop_prewarm "$browser"
+kill -0 "$browser" 2>/dev/null || fail "nothing is signalled without a unified cgroup line"
 stop_fixtures
 pass "stopping the hidden browser's service asks the browser itself to quit"
