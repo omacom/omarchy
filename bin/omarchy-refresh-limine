@@ -30,6 +30,14 @@ else
   conf="$esp/limine.conf"
   uki_dir="$esp/EFI/Linux"
 
+  # Refuse to write through an unmounted ESP path: without this check an
+  # unmounted ESP silently becomes a plain directory under the root
+  # filesystem and the live menu is never updated.
+  if ! sudo findmnt --mountpoint "$esp" >/dev/null; then
+    echo "ESP at $esp is not mounted; refusing to reset the Limine config" >&2
+    exit 1
+  fi
+
   legacy_uki="$uki_dir/$(cat /etc/machine-id)_linux.efi"
 
   if sudo test -f "$uki_dir/omarchy_linux.efi" && sudo test -f "$legacy_uki"; then
@@ -58,17 +66,16 @@ else
   sudo cp "$OMARCHY_PATH/default/limine/limine.conf" "$staged"
   sudo sync -f "$staged"
   sudo cmp -s "$OMARCHY_PATH/default/limine/limine.conf" "$staged"
-  sudo mv -f "$staged" "$conf"
-  sudo sync -f "$esp"
 
-  # limine-update rebuilds the UKIs, so a failure part-way through can leave
-  # the entries it wrote naming hashes of UKIs that no longer exist.
-  # Restoring the backup alone keeps that mismatch, so regenerate the
-  # entries from the boot images on disk instead. A limine-snapper-sync
-  # failure after a successful update needs no restore: the new config
-  # already matches the rebuilt UKIs.
-  if ! sudo limine-update; then
-    echo "Limine update failed; restoring the previous config and regenerating its entries" >&2
+  # Publish phase: from the rename on, the live menu is the template until
+  # limine-update regenerates its entries, and limine-update rebuilds the
+  # UKIs besides. A failure here must restore the previous menu and
+  # regenerate its entries from the boot images on disk instead of
+  # aborting on the template. A limine-snapper-sync failure after a
+  # successful update needs no restore: the new config already matches
+  # the rebuilt UKIs.
+  if ! { sudo mv -f "$staged" "$conf" && sudo sync -f "$esp" && sudo limine-update; }; then
+    echo "Publishing the new Limine config failed; restoring the previous config and regenerating its entries" >&2
     if [[ -n $backup ]]; then
       sudo cp -T "$backup" "$staged"
       sudo sync -f "$staged"
