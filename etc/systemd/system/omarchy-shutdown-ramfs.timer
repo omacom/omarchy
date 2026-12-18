@@ -4,7 +4,7 @@ ConditionPathExists=/run/initramfs/mkinitcpio-shutdown.conf
 ConditionFileIsExecutable=!/run/initramfs/shutdown
 
 [Timer]
-OnStartupSec=30s
+OnStartupSec=3min
 AccuracySec=5s
 Unit=mkinitcpio-generate-shutdown-ramfs.service
 
