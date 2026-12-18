@@ -56,13 +56,17 @@ cat >"$work/bin/pactl" <<'SH'
 printf '%s pactl %s\n' "${LC_ALL:-unset}" "$*" >>"$CALLS"
 case "$*" in
   "list sink-inputs")
-    cat <<'OUT'
+    if [[ -n ${SINK_INPUTS:-} && -f $SINK_INPUTS ]]; then
+      cat "$SINK_INPUTS"
+    else
+      cat <<'OUT'
 Sink Input #42
 	Sink: 10
 	Properties:
 		application.name = "Firefox"
 		node.name = "Firefox"
 OUT
+    fi
     ;;
   "-f json list sinks")
     cat <<'OUT'
@@ -120,6 +124,56 @@ grep -qx 'C pactl list sink-inputs' "$CALLS" ||
 grep -q 'pactl move-sink-input 42 alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-set-default moves streams' "$(calls)"
 pass 'audio-output-set-default reads sink-inputs in the C locale'
+
+# --- audio-output-set-default skips streams pinned to a sink ---
+
+cat >"$work/sink-inputs" <<'OUT'
+Sink Input #42
+	Sink: 10
+	Properties:
+		application.name = "Firefox"
+		node.name = "Firefox"
+Sink Input #43
+	Sink: 20
+	Properties:
+		application.name = "mpv"
+		target.object = "alsa_output.hdmi"
+Sink Input #44
+	Sink: 20
+	Properties:
+		application.name = "OBS"
+		node.dont-move = "true"
+Sink Input #45
+	Sink: 10
+	Properties:
+		application.name = "EasyEffects"
+Sink Input #46
+	Sink: 10
+	Properties:
+		node.name = "effect_output.tuning"
+Sink Input #47
+	Sink: 20
+	Properties:
+		application.name = "Chromium"
+		target.object = ""
+		node.dont-move = "false"
+		filter.target.object = "some_filter"
+OUT
+: >"$CALLS"
+SINK_INPUTS="$work/sink-inputs" omarchy-audio-output-set-default 42 alsa_output.speakers 2>/dev/null || true
+grep -q 'pactl move-sink-input 42 alsa_output.speakers' "$CALLS" ||
+  fail 'audio-output-set-default moves unpinned application stream' "$(calls)"
+! grep -q 'pactl move-sink-input 43 ' "$CALLS" ||
+  fail 'audio-output-set-default leaves target.object-pinned stream alone' "$(calls)"
+! grep -q 'pactl move-sink-input 44 ' "$CALLS" ||
+  fail 'audio-output-set-default leaves node.dont-move stream alone' "$(calls)"
+! grep -q 'pactl move-sink-input 45 ' "$CALLS" ||
+  fail 'audio-output-set-default leaves EasyEffects alone' "$(calls)"
+! grep -q 'pactl move-sink-input 46 ' "$CALLS" ||
+  fail 'audio-output-set-default leaves streams without application.name alone' "$(calls)"
+grep -q 'pactl move-sink-input 47 alsa_output.speakers' "$CALLS" ||
+  fail 'audio-output-set-default moves the final stream with no active pin' "$(calls)"
+pass 'audio-output-set-default skips pinned and non-application streams'
 
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-output-sink "virtual_sink" >/dev/null 2>&1

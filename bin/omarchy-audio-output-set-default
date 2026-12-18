@@ -15,18 +15,26 @@ fi
 timeout 2 wpctl set-default "$node_id" 2>/dev/null || true
 timeout 2 pactl set-default-sink "$sink_name" 2>/dev/null || true
 
-# Move only real application streams. A DSP filter-chain's own output is also a
-# sink input but carries no application.name, and moving it would rewire the
-# processing itself -- onto headphones, or into its own virtual sink, which is a
-# cycle. EasyEffects' output stream must stay put for the same reason.
+# Move only unpinned application streams. A DSP filter-chain's own output is
+# also a sink input but carries no application.name, and moving it would rewire
+# the processing itself -- onto headphones, or into its own virtual sink, which
+# is a cycle. EasyEffects' output stream must stay put for the same reason.
+# Streams pinned to a specific sink (via PULSE_SINK / target.object or
+# node.dont-move) also stay on their chosen output.
 # pactl translates its headers; parse them in the C locale.
 LC_ALL=C timeout 2 pactl list sink-inputs 2>/dev/null | awk '
-  /^Sink Input #/ {id = substr($3, 2)}
-  /application\.name = / {
+  function flush() {
+    if (id != "" && app != "" && app != "EasyEffects" && !pinned) print id
+  }
+  /^Sink Input #/ { flush(); id = substr($3, 2); app = ""; pinned = 0; next }
+  /^[[:space:]]*application\.name = "/ {
     app = $0
-    sub(/.*application\.name = "/, "", app)
+    sub(/^[[:space:]]*application\.name = "/, "", app)
     sub(/"$/, "", app)
-    if (app != "EasyEffects") print id
-  }' | while read -r input; do
+    next
+  }
+  /^[[:space:]]*(target\.object = "[^"]+"|node\.dont-move = "true"$)/ { pinned = 1 }
+  END { flush() }
+' | while read -r input; do
   [[ -n $input ]] && timeout 2 pactl move-sink-input "$input" "$sink_name" 2>/dev/null || true
 done
