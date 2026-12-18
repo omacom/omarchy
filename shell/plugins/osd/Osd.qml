@@ -66,6 +66,9 @@ Item {
     message = next.message
     icon = next.icon
     duration = next.duration
+    // An update while open is about the focused output: a brightness key
+    // pressed on another monitor moves the OSD there, as a fresh one opens.
+    if (opened) panel.followFocus()
     opened = true
     if (duration > 0) hideTimer.restart()
     else hideTimer.stop()

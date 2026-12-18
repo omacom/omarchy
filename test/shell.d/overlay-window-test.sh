@@ -327,6 +327,42 @@ runScreensChanged(win)
 assert(!win.remapping && pending.length === 0,
   'connecting another screen does not move an overlay that already revealed')
 
+// An update about the focused output moves a showing overlay there (the OSD
+// after a brightness key on another monitor); one already there stays put.
+const awayBody = /function awayFromFocus\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const awayFromFocusFn = new Function('shown', 'remapping', 'hasRevealed', 'targetMonitor', 'Hyprland', awayBody)
+const followBody = /function followFocus\(\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
+const runFollowFocus = new Function('awayFromFocus', 'remap', followBody)
+function requestsRemap(shown, remapping, targetMonitor, focusedMonitor, hasRevealed = true) {
+  let requested = false
+  const awayFromFocus = () => awayFromFocusFn(shown, remapping, hasRevealed, targetMonitor, { focusedMonitor })
+  runFollowFocus(awayFromFocus, () => { requested = true })
+  return requested
+}
+const internal = { name: 'eDP-1' }
+const external = { name: 'DP-2' }
+assert(!requestsRemap(true, false, { name: 'DP-2' }, external),
+  'an overlay on the focused output stays, compared by output name')
+assert(!requestsRemap(false, false, external, internal) &&
+  !requestsRemap(true, true, external, internal),
+  'a hidden or remapping overlay is never moved again')
+assert(!requestsRemap(true, false, external, internal, false),
+  'an overlay that has not revealed yet keeps the placement the compositor just gave it')
+assert(!requestsRemap(true, false, null, internal) &&
+  !requestsRemap(true, false, external, null),
+  'an overlay without a placed output or without a focused monitor stays')
+
+const osd = read('shell/plugins/osd/Osd.qml')
+const showOsdSource = /(function show\(iconName,[\s\S]*?\n  \})/.exec(osd)[1]
+const showOsd = new Function('state', 'OsdModel', 'PulseAudio', 'Commons', 'panel', 'hideTimer',
+  `with (state) { (${showOsdSource})('brightness', '', '74', '100', '', '1200') }`)
+const osdState = { opened: true, iconKey: '', maxValue: 100, hasProgress: true, value: 31, message: '', icon: '', duration: 1200 }
+const osdModel = requireFromRoot('shell/plugins/osd/OsdModel.js')
+let osdRemapped = false
+const osdPanel = { followFocus() { osdRemapped = requestsRemap(osdState.opened, false, external, internal) } }
+showOsd(osdState, osdModel, {}, { I18n: {} }, osdPanel, { restart() {} })
+assert(osdRemapped, 'updating an open OSD on another output requests a remap')
+
 // Moving an open menu to another output drops the old output's layout.
 const menuQml = read('shell/plugins/menu/Menu.qml')
 const screenHandler = /onTargetScreenChanged: \{([^\n]*)\}/.exec(menuQml)[1]
