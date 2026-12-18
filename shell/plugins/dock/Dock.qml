@@ -449,12 +449,14 @@ Item {
         Hyprland.refreshToplevels()
       }
       // Keep dodge visibility responsive when windows move, resize, change
-      // focus, float/tile, or switch workspaces.
+      // focus, float/tile, switch workspaces, or toggle special workspaces.
       else if (root.visibility === "dodge"
         && (name === "movewindow" || name === "movewindowv2" || name === "resizewindow"
           || name === "changefloatingmode" || name === "openwindow" || name === "closewindow"
           || name === "activewindow" || name === "activewindowv2"
-          || name === "workspace" || name === "workspacev2")) {
+          || name === "workspace" || name === "workspacev2"
+          || name === "activespecial" || name === "activespecialv2")) {
+        if (name === "activespecial" || name === "activespecialv2") Hyprland.refreshMonitors()
         Hyprland.refreshToplevels()
       }
     }

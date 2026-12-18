@@ -70,10 +70,18 @@ PanelWindow {
       }
     }
 
+    var special = monIpc && monIpc.specialWorkspace ? monIpc.specialWorkspace : null
+    var specialId = special && typeof special.id === "number" && special.id !== 0 ? special.id : 0
+    var specialName = special && special.name ? String(special.name) : ""
+
     var toplevels = Hyprland.toplevels.values
     for (var i = 0; i < toplevels.length; i++) {
       var tl = toplevels[i]
-      if (!tl.workspace || tl.workspace.id !== workspaceId) continue
+      if (!tl.workspace) continue
+      var onActive = tl.workspace.id === workspaceId
+      var onSpecial = (specialName !== "" && String(tl.workspace.name || "") === specialName)
+        || (specialId !== 0 && tl.workspace.id === specialId)
+      if (!onActive && !onSpecial) continue
       var ipc = tl.lastIpcObject
       if (!ipc || ipc.mapped === false || ipc.hidden || !ipc.at || !ipc.size) continue
       var winRect = { x: ipc.at[0], y: ipc.at[1], w: ipc.size[0], h: ipc.size[1] }
