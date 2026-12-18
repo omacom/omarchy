@@ -173,6 +173,55 @@ ShellRoot {
     root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.panel"], "panel"), "file:///third/panel/Panel.qml", "entryPointUrl resolves plugin-relative paths")
     root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.widget"], "barWidget"), "file:///third/widget/Widget.qml", "entryPointUrl resolves bar widget paths")
 
+    var inPluginsManifest = manifest("third.in-plugins", ["bar-widget"], { barWidget: "BarWidget.qml" })
+    inPluginsManifest.__isFirstParty = false
+    inPluginsManifest.__sourceDir = registry.pluginsDir + "/third.in-plugins"
+    registry._pendingReloadAliasDir = "/run/user/test/omarchy-plugin-reload-1/r1"
+    registry.firstPartyDir = "/first"
+    registry.parseScanOutput("===reload-alias::/run/user/test/omarchy-plugin-reload-1/r1===\n" + scan)
+    registry.firstPartyDir = ""
+    root.assertEqual(
+      registry.reloadAliasDir,
+      "/run/user/test/omarchy-plugin-reload-1/r1",
+      "parseScanOutput adopts reloadAliasDir when pending alias header matches"
+    )
+    root.assertEqual(
+      registry.entryPointUrl(inPluginsManifest, "barWidget"),
+      "file:///run/user/test/omarchy-plugin-reload-1/r1/third.in-plugins/BarWidget.qml",
+      "entryPointUrl maps local plugins through the active reload alias"
+    )
+    var keepLoadedServiceManifest = manifest("third.keep-service", ["service"], { service: "Service.qml" })
+    keepLoadedServiceManifest.keepLoaded = true
+    keepLoadedServiceManifest.__isFirstParty = false
+    keepLoadedServiceManifest.__sourceDir = registry.pluginsDir + "/third.keep-service"
+    root.assertEqual(
+      registry.entryPointUrl(keepLoadedServiceManifest, "service"),
+      "file://" + registry.pluginsDir + "/third.keep-service/Service.qml",
+      "entryPointUrl keeps keepLoaded local services on their real path so reload pruning cannot break bundled files"
+    )
+    root.assertEqual(
+      registry.entryPointUrl(registry.installedPlugins["omarchy.first-widget"], "barWidget"),
+      "file:///first/widgets/clock/Widget.qml",
+      "entryPointUrl leaves first-party plugins on their real path"
+    )
+    registry.firstPartyDir = "/first"
+    registry.parseScanOutput(scan)
+    registry.firstPartyDir = ""
+    root.assertEqual(
+      registry.reloadAliasDir,
+      "/run/user/test/omarchy-plugin-reload-1/r1",
+      "ordinary rescan without reload alias keeps existing reloadAliasDir intact"
+    )
+    registry.firstPartyDir = "/first"
+    registry.parseScanOutput("===reload-alias::/tmp/spoofed===\n" + scan)
+    registry.firstPartyDir = ""
+    root.assertEqual(
+      registry.reloadAliasDir,
+      "/run/user/test/omarchy-plugin-reload-1/r1",
+      "parseScanOutput ignores unsolicited reload-alias headers"
+    )
+    registry.reloadAliasDir = ""
+
     root.assertTrue(!has("omarchy.reserved"), "third-party omarchy namespace ids are rejected")
     root.assertTrue(!has("omarchy.injected-auth"), "third-party manifests cannot inject first-party scan headers")
     root.assertTrue(!has("omarchy.outside-first"), "first-party manifests outside firstPartyDir are rejected")

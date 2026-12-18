@@ -254,6 +254,7 @@ ShellRoot {
   property var bar: null
 
   onSelectedBarIdChanged: if (failedBarId !== "") failedBarId = ""
+  onSelectedBarAvailableChanged: if (!selectedBarAvailable && failedBarId !== "") failedBarId = ""
 
   function barManifestFor(pluginId) {
     var plugins = shell.pluginRegistry ? shell.pluginRegistry.installedPlugins : null
@@ -318,11 +319,14 @@ ShellRoot {
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
-    onActiveChanged: if (!active) shell.bar = null
+    onActiveChanged: if (!active && !defaultBarLoader.item) shell.bar = null
     onStatusChanged: {
       if (status === Loader.Error) {
-        console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
-        shell.failedBarId = shell.activeBarId
+        var failedId = shell.activeBarId
+        console.warn("bar option " + failedId + " failed to load, falling back to " + shell.defaultBarId)
+        Qt.callLater(function() {
+          if (shell.activeBarId === failedId) shell.failedBarId = failedId
+        })
       }
     }
   }
@@ -339,6 +343,7 @@ ShellRoot {
 
   property var _services: ({})
   property var _pendingServices: ({})
+  property var _serviceSourceUrls: ({})
   property var _pluginShellApis: ({})
   property var _pluginShellApiDescriptors: ({})
   property var _pluginBarEntryShellApis: ({})
@@ -1069,11 +1074,13 @@ ShellRoot {
         // import retains their lifetime without adding a traversable property
         // or QObject parent back to the host shell.
         AuthServiceStore.put(key, inst)
+        _serviceSourceUrls[key] = url
       } else {
         var snext = ({})
         for (var sk in _services) snext[sk] = _services[sk]
         snext[key] = inst
         _services = snext
+        _serviceSourceUrls[key] = url
       }
     }
     if (comp.status === Component.Loading) {
@@ -1111,6 +1118,7 @@ ShellRoot {
           // out of the host's public service map before it is recreated.
           var published = _services[id]
           if (published && typeof published.destroy === "function") published.destroy()
+          delete _serviceSourceUrls[id]
           var withoutPublished = ({})
           for (var publishedId in _services)
             if (publishedId !== id) withoutPublished[publishedId] = _services[publishedId]
@@ -1131,6 +1139,7 @@ ShellRoot {
         // A service that loses its trusted authentication capability can move
         // back to the ordinary service map only after the isolated copy dies.
         AuthServiceStore.destroy(id)
+        delete _serviceSourceUrls[id]
       }
       ensureService(id)
     }
@@ -1145,6 +1154,7 @@ ShellRoot {
       if (stillService && stillEnabled) continue
       var inst = _services[existingId]
       if (inst && typeof inst.destroy === "function") inst.destroy()
+      delete _serviceSourceUrls[existingId]
       var next = ({})
       for (var k in _services) if (k !== existingId) next[k] = _services[k]
       _services = next
@@ -1177,6 +1187,7 @@ ShellRoot {
       if (stillAuthenticationService && pluginRegistry.isEnabled(authenticationId)
           && shell.isAuthenticationService(authenticationManifest, authenticationId)) continue
       AuthServiceStore.destroy(authenticationId)
+      delete _serviceSourceUrls[authenticationId]
       if (authenticationId === shell._sessionLockPublisherId) {
         shell._sessionLockPublisherId = ""
         shell.sessionLocked = false
@@ -1187,12 +1198,23 @@ ShellRoot {
   function serviceKeepLoaded(pluginId) {
     var plugins = pluginRegistry && pluginRegistry.installedPlugins
     var manifest = plugins ? plugins[pluginId] : null
-    return !!(manifest && manifest.keepLoaded === true)
+    if (!(manifest && manifest.keepLoaded === true)) return false
+    return !serviceLoadedFromReloadAlias(pluginId)
+  }
+
+  function serviceLoadedFromReloadAlias(pluginId) {
+    var loadedUrl = String(_serviceSourceUrls[pluginId] || "")
+    var aliasRoot = pluginRegistry ? pluginRegistry.reloadAliasRoot() : ""
+    if (!loadedUrl || !aliasRoot) return false
+    return loadedUrl.indexOf(Util.fileUrl(aliasRoot) + "/") === 0
   }
 
   // keepLoaded services (lock, idle, polkit) must survive plugin hot-reload.
   // Destroying omarchy.lock drops the ext-session-lock client while Hyprland
   // still holds the lock, which surfaces the crashed-lockscreen fallback.
+  // A service that was loaded from a reload alias before becoming keepLoaded
+  // must still be recreated once on its real plugin path before that alias
+  // directory is pruned.
   function unloadPluginServices() {
     _pendingServices = ({})
     var next = ({})
@@ -1203,6 +1225,7 @@ ShellRoot {
       }
       var inst = _services[existingId]
       if (inst && typeof inst.destroy === "function") inst.destroy()
+      delete _serviceSourceUrls[existingId]
     }
     _services = next
     var authenticationIds = AuthServiceStore.ids()
@@ -1210,6 +1233,8 @@ ShellRoot {
       var authenticationId = authenticationIds[ai]
       if (!serviceKeepLoaded(authenticationId))
         AuthServiceStore.destroy(authenticationId)
+      if (!AuthServiceStore.has(authenticationId))
+        delete _serviceSourceUrls[authenticationId]
     }
   }
 
@@ -1767,8 +1792,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
-    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
-    shell.pluginRegistry.rescan()
+    shell.pluginRegistry.rescanForReload()
   }
 
   Connections {
@@ -1792,6 +1816,7 @@ ShellRoot {
       var wasReloading = shell.pluginReloading
       shell.pluginReloading = false
       if (wasReloading) {
+        if (shell.failedBarId !== "") shell.failedBarId = ""
         shell._syncServices()
         shell.syncPanelEntries()
         shell.syncPluginWidgets()
