@@ -54,7 +54,6 @@ Item {
   property string lastError: ""
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 30, 5, 3600)
-  readonly property bool addingBridge: addBridgeProcess.running
   readonly property bool loginStarting: loginProcess.running && !_loginUrlOpened
   readonly property bool accountActionBusy: loginStarting || switchProcess.running || renameProcess.running || exitNodeProcess.running || operatorProcess.running
   readonly property bool busy: whichProcess.running || statusProcess.running || mullvadExitNodesProcess.running || accountsProcess.running || actionProcess.running || accountActionBusy
@@ -86,6 +85,7 @@ Item {
   property string _operatorError: ""
   property string _addBridgeOutput: ""
   property string _addBridgeError: ""
+  property bool _restartAddBridge: false
   // Change signatures for the big arrays. A 4k-machine tailnet makes every
   // status poll rebuild thousands of delegate rows if the arrays are
   // reassigned unconditionally, so only publish an array whose content
@@ -452,8 +452,16 @@ Item {
     loginProcess.running = true
   }
 
+  // Clicking again while a sign-in is still waiting starts it over: a sign-in
+  // that failed in the browser would otherwise hold the button for the ten
+  // minutes `tailscale up` waits.
   function addBridge() {
-    if (!installed || addBridgeProcess.running || bridgePendingTailnet !== "") return
+    if (!installed || bridgePendingTailnet !== "") return
+    if (addBridgeProcess.running) {
+      _restartAddBridge = true
+      addBridgeProcess.running = false
+      return
+    }
     _addBridgeOutput = ""
     _addBridgeError = ""
     actionStatus = I18n.t("tailscale.addingBridge")
@@ -729,6 +737,13 @@ Item {
     onExited: function(exitCode) {
       var stdout = String(addBridgeStdout.text || root._addBridgeOutput || "")
       var stderr = String(addBridgeStderr.text || root._addBridgeError || "")
+      if (root._restartAddBridge) {
+        root._restartAddBridge = false
+        if (exitCode !== 0) {
+          root.addBridge()
+          return
+        }
+      }
       if (exitCode !== 0) {
         root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.commandFailed"))
         root.actionStatus = root.lastError

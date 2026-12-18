@@ -97,6 +97,7 @@ run_logged "$OMARCHY_INSTALL/hardware/anduril/fix-anduril-bluechip-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/anduril/fix-anduril-bluechip-camera.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/reboot-watchdog.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/hibernation.sh"
+run_logged "$OMARCHY_INSTALL/hardware/qualcomm/sleep-wakeups.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/powerprofiles-floor.sh"
 
 run_logged "$OMARCHY_INSTALL/hardware/lenovo/fix-yoga-pro7-bass-speakers.sh"

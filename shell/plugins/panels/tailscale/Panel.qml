@@ -833,7 +833,7 @@ Panel {
                 fontFamily: root.fontFamily
                 outlined: true
                 hasCursor: root.hasStop("addAccount", 0, "addBridge")
-                enabled: !tailscale.addingBridge && tailscale.bridgePendingTailnet === ""
+                enabled: tailscale.bridgePendingTailnet === ""
                 onHovered: function(on) {
                   Cursor.applyHover(on, addBridgeButton.hasCursor, function() {
                     root.setAddAccountCursor("addBridge")

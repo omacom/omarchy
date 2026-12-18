@@ -156,17 +156,18 @@ esac
 SH
 
 # agy signs in to the keyring when it can reach one, else to a file in its
-# HOME, opening its page through $BROWSER as the real one does.
+# HOME, opening its page through $BROWSER as the real one does, and writes
+# what agy 1.6 does: the account's email beside its token, no id_token.
 cat >"$mock_bin/agy" <<'SH'
 #!/bin/bash
 [[ $1 == "login" ]] || exit 0
 [[ -n ${BROWSER:-} ]] && "$BROWSER" "https://accounts.google.com/o/oauth2/auth"
 [[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
-claims=$(printf '{"sub":"%s","email":"%s"}' "$OMARCHY_TEST_LOGIN_UUID" "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" | base64 -w0 | tr '+/' '-_' | tr -d '=')
-payload=$(printf '{"auth_method":"consumer","id_token":"h.%s.s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "$claims" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
+payload=$(printf '{"auth_method":"consumer","id_token_email":"%s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
+# Like agy 1.6, it saves to a file of its own name, beside the older one.
 if ! printf '%s' "$payload" | secret-tool store --label="Antigravity CLI OAuth" service gemini username antigravity 2>/dev/null; then
   mkdir -p "$HOME/.gemini/antigravity-cli"
-  printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
 fi
 SH
 
@@ -1187,7 +1188,7 @@ pass "any account can be removed, the primary handing its role on"
     fail "an added Gemini account signs in through a private window opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
   # Like any added account, it's the one agy uses next.
   grep -q at-g-work "$keyring" && grep -q at-g-work "$live_file" || fail "the added Gemini account is seated in the keyring and agy's file"
-  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && [[ ! -e $accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token ]] ||
+  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && ! compgen -G "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token*" >/dev/null ||
     fail "Main waits in its own home while Work is seated, and Work's sign-in is kept in one place"
   grep -qx "Gemini now uses Work." "$test_tmp/agy-add" || fail "adding says agy now uses the new account" "$(cat "$test_tmp/agy-add")"
   [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts | map(.label + "=" + .email) | join(",")') == "Main=main@example.com,Work=work@example.com" ]] ||
@@ -1251,9 +1252,11 @@ pass "any account can be removed, the primary handing its role on"
     fail "a stopped Gemini switch keeps both sign-ins"
   pass "a keyring that can't be read surely stops a Gemini switch, losing nothing"
 
-  # Both entries for the same account, one with a fresher access token, are
-  # one sign-in: the switch goes ahead and keeps the fresher one.
-  jq -c '.token.access_token = "at-g-work-fresh" | .token.expiry = 4102444800' "$keyring" >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  # Entries agy's two versions signed in to the same account each, with their
+  # own tokens, are one account: the switch goes ahead and keeps the fresher.
+  jq -c '.token.refresh_token = "rt-g-work-again" | .token.access_token = "at-g-work-fresh" | .token.expiry = 4102444800 | .tier_display_name = "Google AI Ultra"' "$keyring" >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts[] | select(.active) | .email + " " + .plan') == "work@example.com Ultra" ]] ||
+    fail "both entries for one account read as that account, with the plan agy names" "$(omarchy-agent-account-list agy --json)"
   omarchy-agent-account-use agy main >/dev/null || fail "two entries for the same Gemini account don't stop a switch"
   grep -q at-g-work-fresh "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
     fail "the fresher of two entries for the same account is the one kept"
