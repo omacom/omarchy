@@ -18,6 +18,11 @@ const system = path.join(scratch, 'system')
 const pixmaps = path.join(scratch, 'pixmaps')
 const homeCache = path.join(home, '.local/share/Steam/appcache/librarycache')
 const steamCache = path.join(home, '.steam/steam/appcache/librarycache')
+const linkedCache = path.join(scratch, 'linked-cache')
+// The XDG cache is a symlink to the Steam cache, as it is on many systems.
+fs.mkdirSync(steamCache, { recursive: true })
+fs.mkdirSync(path.dirname(homeCache), { recursive: true })
+fs.symlinkSync(steamCache, homeCache)
 const files = [
   [home, '.icons/theme/apps/shared.png'],
   [home, '.icons/theme/apps/local.svg'],
@@ -25,7 +30,9 @@ const files = [
   ...['32x32', '256x256', '24x24', '128x128', '48x48'].map(size => [home, `.local/share/icons/hicolor/${size}/apps/steam_icon_1.png`]),
   ...['32x32', '48x48'].map(size => [home, `.local/share/icons/hicolor/${size}/apps/steam_icon_2.png`]),
   ...['5', '6'].map(app => [home, `.local/share/icons/hicolor/48x48/apps/steam_icon_${app}.png`]),
+  [home, '.local/share/icons/hicolor/128x128/apps/steam_icon_7.png'],
   [home, '.local/share/icons/hicolor/48x48/apps/steam_icon_4.png'],
+  [home, '.local/share/icons/hicolor/apps/steam_icon_8.png'],
   [local, 'icons/theme/apps/shared.svg'],
   [local, 'icons/theme/apps/pngonly.png'],
   [system, 'icons/theme/apps/shared.svg'],
@@ -38,13 +45,15 @@ const files = [
   [system, 'icons/AdwaitaLegacy/48x48/mimetypes/application-x-executable.png'],
   [system, 'icons/Adwaita/scalable/mimetypes/text-x-generic.svg'],
   [pixmaps, 'fallback.png'],
-  [homeCache, '1/library_600x900_2x.jpg'],
-  [homeCache, '2/library_600x900_2x.jpg'],
-  [homeCache, '2/library_600x900.jpg'],
-  [homeCache, '2/logo.png'],
-  [homeCache, '3/library_600x900_2x.jpg'],
-  [homeCache, '5/library_600x900.jpg'],
-  [homeCache, '6/hashed/logo_2x.png'],
+  [steamCache, '1/library_600x900_2x.jpg'],
+  [steamCache, '2/library_600x900_2x.jpg'],
+  [steamCache, '2/library_600x900.jpg'],
+  [steamCache, '2/logo.png'],
+  [steamCache, '3/library_600x900_2x.jpg'],
+  [steamCache, '5/library_600x900.jpg'],
+  [steamCache, '7/library_600x900_2x.jpg'],
+  [steamCache, '8/library_600x900_2x.jpg'],
+  [linkedCache, 'hashed/logo_2x.png'],
   [steamCache, '4/logo.png'],
   [steamCache, '4/logo_2x.png']
 ]
@@ -53,8 +62,10 @@ for (const [base, relative] of files) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, 'art')
 }
+// Exercise find -L through an app directory that Steam stores elsewhere.
+fs.symlinkSync(linkedCache, path.join(steamCache, '6'))
 // Steam can leave a zero-byte placeholder behind when artwork did not download.
-fs.writeFileSync(path.join(homeCache, '5/library_600x900.jpg'), '')
+fs.writeFileSync(path.join(steamCache, '5/library_600x900.jpg'), '')
 
 // Redirect the fixed pixmaps path into the fixture; traverse real icon trees.
 const stubDir = path.join(scratch, 'bin')
@@ -86,7 +97,7 @@ const paths = lines.map(line => {
   const separator = line.indexOf('\t')
   return separator > 0 && /^steam_icon_[0-9]+$/.test(line.slice(0, separator)) ? line.slice(separator + 1).split('\t')[0] : line
 })
-const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'steam_icon_2', 'steam_icon_3', 'steam_icon_4', 'steam_icon_5', 'steam_icon_6', 'pngonly', 'name with spaces', 'application-x-executable', 'fallback']
+const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'steam_icon_2', 'steam_icon_3', 'steam_icon_4', 'steam_icon_5', 'steam_icon_6', 'steam_icon_7', 'steam_icon_8', 'pngonly', 'name with spaces', 'application-x-executable', 'fallback']
 assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and application-x-executable while excluding action and other mimetype icons')
 const firstRaster = paths.findIndex(value => !value.endsWith('.svg'))
 assert(paths.slice(0, firstRaster).every(value => value.endsWith('.svg')), 'SVG icons are emitted before raster icons')
@@ -100,20 +111,24 @@ assertDeepEqual(
 assertDeepEqual(paths.filter(value => path.basename(value) === 'pngonly.png'), [path.join(local, 'icons/theme/apps/pngonly.png')], 'scan preserves directory precedence for PNG-only icons')
 assertDeepEqual(paths.filter(value => path.basename(value) === 'steam_icon_1.png').map(value => value.split('/').at(-3)), ['256x256'], 'PNG-only icons pick their largest size')
 assert(!lines.some(line => line.startsWith('steam_icon_1\t')), 'a large installed Steam icon is not replaced by cache art')
-const cover = path.join(homeCache, '2/library_600x900_2x.jpg')
+const cover = path.join(steamCache, '2/library_600x900_2x.jpg')
 const installedTwo = path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_2.png')
 assert(lines.includes(`steam_icon_2\t${cover}\t${installedTwo}`), 'a tiny installed Steam icon falls back to the sharpest cached cover and keeps its installed icon as a secondary fallback')
 const logo = path.join(steamCache, '4/logo_2x.png')
 const installedFour = path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_4.png')
 assert(lines.includes(`steam_icon_4\t${logo}\t${installedFour}`), 'a tiny Steam icon without cover art falls back to the larger cached logo and keeps its installed fallback')
-const coverOnly = path.join(homeCache, '3/library_600x900_2x.jpg')
+const coverOnly = path.join(steamCache, '3/library_600x900_2x.jpg')
 assert(lines.includes(`steam_icon_3\t${coverOnly}`), 'a cached cover is emitted even when Steam installed no icon')
-const hashed = path.join(homeCache, '6/hashed/logo_2x.png')
+const hashed = path.join(steamCache, '6/hashed/logo_2x.png')
 const installedSix = path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_6.png')
-assert(lines.includes(`steam_icon_6\t${hashed}\t${installedSix}`), 'cache art inside an app subdirectory is found')
-const emptyCache = path.join(homeCache, '5/library_600x900.jpg')
+assert(lines.includes(`steam_icon_6\t${hashed}\t${installedSix}`), 'cache art inside a symlinked app subdirectory is found')
+const emptyCache = path.join(steamCache, '5/library_600x900.jpg')
 assert(!lines.some(line => line.includes(emptyCache)), 'a zero-byte cached image does not replace the installed icon')
 assert(paths.includes(path.join(home, '.local/share/icons/hicolor/48x48/apps/steam_icon_5.png')), 'the installed icon stays when cached art is empty')
+assert(paths.includes(path.join(home, '.local/share/icons/hicolor/128x128/apps/steam_icon_7.png')), 'an installed icon at the 128px threshold is not treated as tiny')
+assert(!lines.some(line => line.startsWith('steam_icon_7\t')), 'the 128px boundary keeps the installed icon')
+assert(paths.includes(path.join(home, '.local/share/icons/hicolor/apps/steam_icon_8.png')), 'an installed icon without a size directory is kept')
+assert(!lines.some(line => line.startsWith('steam_icon_8\t')), 'an unknown installed icon size is not treated as tiny')
 assert(paths.includes(path.join(system, 'icons/theme/apps/name with spaces.png')), 'scan preserves spaces in filenames')
 assert(paths.includes(path.join(pixmaps, 'fallback.png')), 'scan includes pixmaps fallback')
 const indexBody = qml.split('  function indexIconLine(line) {')[1].split('\n  function desktopEntryScanCommand(')[0].replace(/\n  }\s*$/, '')
@@ -129,8 +144,9 @@ const fallbackFn = qml.match(/function iconFallbackSource\(icon\) \{[\s\S]*?\n  
 const fallbackState = {
   themeRevision: 3,
   userIconsPath: '/user/icons/',
-  iconIndex: { steam_icon_2: '/cache/2/library.jpg', local: '/cache/local.jpg' },
-  iconFallbackIndex: { steam_icon_2: '/user/icons/steam_icon_2.png', local: '/cache/local-installed.png' }
+  iconIndex: { steam_icon_2: '/cache/2/library.jpg', steam_icon_3: '/cache/3/cover.jpg', local: '/cache/local.jpg' },
+  iconFallbackIndex: { steam_icon_2: '/user/icons/steam_icon_2.png', local: '/cache/local-installed.png' },
+  iconSource: function(name) { return name === 'application-x-executable' ? 'image://icon/application-x-executable' : '' }
 }
 const fallbackCtx = {
   root: fallbackState,
@@ -142,9 +158,12 @@ assertEqual(fallbackCtx.iconFallbackSource(['missing', 'steam_icon_2']), 'file:/
 assertEqual(fallbackCtx.iconFallbackSource('local'), 'file:///cache/local-installed.png', 'installed fallbacks outside the user icon path are not theme-busted')
 assertEqual(fallbackCtx.iconFallbackSource(['known', 'steam_icon_2']), '', 'a primary resolved outside the cache alias has no installed fallback')
 assertEqual(fallbackCtx.iconFallbackSource([{ bad: true }, '/abs/path.png']), '', 'direct paths and invalid candidates resolve no fallback')
-assertEqual(fallbackCtx.iconFallbackSource('steam_icon_3'), '', 'an unindexed icon alias has no fallback')
+assertEqual(fallbackCtx.iconFallbackSource('steam_icon_3'), 'image://icon/application-x-executable', 'a cover-only cache icon falls back to the generic application icon')
+assertEqual(fallbackCtx.iconFallbackSource('steam_icon_9'), '', 'an unindexed icon alias has no fallback')
 const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
-assertEqual(new Set(roots).size, 7, 'scan visits all icon roots, pixmaps, and both Steam caches')
-assertEqual(roots.length, 7, 'scan visits each root only once')
-assert(roots.includes(homeCache) && roots.includes(steamCache), 'scan searches both Steam cache locations')
+assertEqual(new Set(roots).size, 6, 'scan visits each icon root, pixmaps, and one Steam cache')
+assertEqual(roots.length, 6, 'scan visits each root only once')
+assert(roots.includes(steamCache), 'scan searches the real Steam cache location')
+assert(!roots.includes(homeCache), 'scan skips a Steam cache that resolves to the same directory')
+assertEqual(roots.filter(root => root === steamCache).length, 1, 'scan does not walk the same Steam cache twice')
 JS

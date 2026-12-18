@@ -828,7 +828,6 @@ PanelWindow {
 
     function showFallback() {
       usingFallback = true
-      previous.source = ""
       current.opacity = 1
       current.source = appIcon.fallbackSource
     }

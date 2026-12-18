@@ -129,7 +129,7 @@ Item {
       if (value.length === 0) continue
       if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0 || value.charAt(0) === "/") return ""
       var indexed = root.iconIndex && Object.prototype.hasOwnProperty.call(root.iconIndex, value) ? root.iconIndex[value] : ""
-      if (indexed) return fallbackUrl(value)
+      if (indexed) return fallbackUrl(value) || root.iconSource("application-x-executable")
       if (Quickshell.iconPath(value, true).length > 0) return ""
     }
     return ""
@@ -264,8 +264,15 @@ Item {
       '  done;',
       '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
       '  steam_caches=("$HOME/.steam/steam/appcache/librarycache" "${XDG_DATA_HOME:-$HOME/.local/share}/Steam/appcache/librarycache");',
+      '  seen_caches=();',
       '  for cache in "${steam_caches[@]}"; do',
       '    [[ -d $cache ]] || continue;',
+      '    duplicate=;',
+      '    for seen in "${seen_caches[@]}"; do',
+      '      if [[ $cache -ef $seen ]]; then duplicate=1; break; fi',
+      '    done;',
+      '    if [[ -n $duplicate ]]; then continue; fi;',
+      '    seen_caches+=("$cache");',
       '    find -L "$cache" -mindepth 2 -maxdepth 3 -type f -size +0c \\( -name "library_600x900_2x.jpg" -o -name "library_600x900_2x.png" -o -name "library_600x900.jpg" -o -name "library_600x900.png" -o -name "logo_2x.png" -o -name "logo.png" \\) 2>/dev/null;',
       '    echo;',
       '  done;',
@@ -302,7 +309,7 @@ Item {
       '  for (i = 1; i <= count; i++) if (!best_png[order[i]]) print best[order[i]];',
       '  for (i = 1; i <= count; i++) {',
       '    name = order[i];',
-      '    if (best_png[name] && (name in fallback) && best_sz[name] < 128) {',
+      '    if (best_png[name] && (name in fallback) && best_sz[name] > 0 && best_sz[name] < 128) {',
       '      if (best[name] != "") print name "\\t" fallback[name] "\\t" best[name];',
       '      else print name "\\t" fallback[name];',
       '    }',

@@ -43,6 +43,7 @@ ShellRoot {
     function refreshVersions() {}
     function sortedEntries() { return entries.map(function(e) { return { entry: e } }) }
     function iconSource() { return "" }
+  function iconFallbackSource() { return "" }
     function entryName(e) { return e ? e.name : "" }
     function version() { return "" }
     function launch(id) { root.launched.push(String(id)) }
