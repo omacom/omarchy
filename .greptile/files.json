@@ -287,6 +287,18 @@
         "install/hardware/**",
         "migrations/**"
       ]
+    },
+    {
+      "path": "docs/amiga-demo-package.md",
+      "description": "Native Amiga Demos screensaver lifecycle, input guard, bubblewrap isolation, frame protocol 1, and prepared Top pack contract",
+      "scope": [
+        "packages/amiga-runtime/**",
+        "shell/plugins/services/idle/**",
+        "bin/omarchy-setup-screensaver",
+        "bin/omarchy-launch-screensaver",
+        "bin/omarchy-screensaver-amiga",
+        "bin/omarchy-branding-screensaver"
+      ]
     }
   ]
 }
