@@ -12,9 +12,8 @@ o.shell_quote = shell_quote
 
 -- Chromium-based browsers. Rule classes match the whole name, so their web apps
 -- (chrome-<host>_<path>-<profile>) aren't included.
-o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|[oO]pera|Vivaldi-stable|helium)"
-
-o.firefox_browsers = "([fF]irefox(-esr)?|org\\.mozilla\\.firefox|zen|app\\.zen_browser\\.zen|librewolf|io\\.gitlab\\.librewolf-community)"
+o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
+o.opera_browsers = "[oO]pera"
 
 -- Apps that draw their own header with a close button: those browsers.
 -- Floating workspaces give them no titlebar, except a browser set to use the
@@ -23,11 +22,11 @@ o.firefox_browsers = "([fF]irefox(-esr)?|org\\.mozilla\\.firefox|zen|app\\.zen_b
 -- here: Omarchy's empty GTK button layout leaves them no close button, so they
 -- take the titlebar like any other window.
 --
--- Their maximize button stays off (GNOME's default button layout) and their
--- maximize requests stay suppressed: Hyprland reports every app as maximized and
+-- Their own controls remain visible, and their maximize requests stay
+-- suppressed: Hyprland reports every app as maximized and
 -- takes any maximize request as a toggle, so Chrome's request to return to
 -- "maximized" after leaving fullscreen would maximize a normal window.
-o.self_framed_apps = o.chromium_browsers
+o.self_framed_apps = "(" .. o.chromium_browsers .. "|" .. o.opera_browsers .. ")"
 
 local function file_exists(path)
   local file = io.open(path, "r")
