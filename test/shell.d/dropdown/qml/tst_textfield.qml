@@ -36,4 +36,24 @@ Item {
       compare(field.rightPadding, baseRight, "RTL keeps normal rightPadding")
     }
   }
+  TestCase {
+    name: "TextFieldInputMethodHints"
+    when: windowShown
+
+    function test_password_keeps_hints_masked_and_revealed() {
+      var wanted = Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+      var field = createTemporaryObject(fieldComponent, scene, { password: true })
+      verify(field !== null)
+      compare(field.inputMethodHints, wanted, "masked password asks the input method not to learn it")
+      field.revealed = true
+      compare(field.echoMode, TextInput.Normal, "revealed password shows its text")
+      compare(field.inputMethodHints, wanted, "revealed password still asks the input method not to learn it")
+    }
+
+    function test_plain_field_keeps_default_hints() {
+      var field = createTemporaryObject(fieldComponent, scene)
+      verify(field !== null)
+      compare(field.inputMethodHints, Qt.ImhNone, "a field that is not a password sets no hints")
+    }
+  }
 }
