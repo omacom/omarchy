@@ -391,11 +391,15 @@ Item {
         root.explainError = (lines[lines.length - 1] || I18n.t("polkit.explainFailed").arg(root.explainerName)).replace(/\.$/, "")
       }
     }
-    // It never started: no answer is coming.
+    // It never started: no answer is coming. Checked after exited has had its
+    // turn, whichever of the two signals comes first.
     onRunningChanged: {
-      if (running || !root.explaining) return
-      root.explaining = false
-      root.explainError = I18n.t("polkit.explainNoStart").arg(root.explainerName)
+      if (running) return
+      Qt.callLater(function() {
+        if (!root.explaining || explainProc.running) return
+        root.explaining = false
+        root.explainError = I18n.t("polkit.explainNoStart").arg(root.explainerName)
+      })
     }
   }
 

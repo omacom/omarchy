@@ -192,6 +192,8 @@ cut_command=$(printf '%038d ... %037d' 1 2)
 explain -- "$cut_command" >/dev/null
 [[ $(<"$stdin_log") == *"Part of the command is missing, so say that the missing part could change what it does."* ]] ||
   fail "explain tells the agent when pkexec cut the command" "$(<"$stdin_log")"
+explain -- "$(printf 'é%.0s' {1..19}) ... $(printf 'é%.0s' {1..18})x" >/dev/null
+[[ $(<"$stdin_log") == *"missing part"* ]] || fail "explain counts pkexec's cut in bytes" "$(<"$stdin_log")"
 explain -- "${cut_command}x" >/dev/null
 [[ $(<"$stdin_log") != *"missing part"* ]] || fail "explain only calls a command cut when it has pkexec's shape" "$(<"$stdin_log")"
 pass "explain tells the agent when part of the command is missing"
