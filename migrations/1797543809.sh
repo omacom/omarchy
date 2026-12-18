@@ -2,7 +2,7 @@ echo "Drop the ASUS Zenbook A16 (UX3607OA) NVMe Gen3 link cap now that the kerne
 
 # dma_iova_unlink()/dma_iova_destroy() used to call iommu_iotlb_sync()
 # synchronously even in DMA-FQ (lazy) mode, which is what the Gen3 cap worked
-# around. With linux-omarchy 7.3.8-23 (omarchy-pkgs#5984) the invalidation is
+# around. With linux-omarchy 7.3.8-25 (omarchy-pkgs#6064) the invalidation is
 # deferred properly, so the unit installed by the retired
 # install/hardware/asus/fix-asus-zenbook-a16-nvme.sh leaf can be removed. The
 # cap only applies at boot: removing the unit makes the next boot train the
@@ -20,7 +20,7 @@ unit=/etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service
 running=$(uname -r)
 [[ $running == *-omarchy ]] || exit 0
 
-fixed=7.3.8-23
+fixed=7.3.8-25
 kernel_pkg=$(pacman -Q linux-omarchy 2>/dev/null) || exit 0
 installed=${kernel_pkg#* }
 if (( $(vercmp "$installed" "$fixed") < 0 )); then
