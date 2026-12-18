@@ -163,9 +163,9 @@ show_status() {
       jq -r '[.phase // "idle", .mode // "live", .brain // "", (.aec // false | tostring)] | @tsv' <<<"$state_json"
     )
     if [[ $active == "true" ]]; then
-      echo "Omarchy Voice: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
+      echo "Omavoice: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
     else
-      echo "Omarchy Voice: idle"
+      echo "Omavoice: idle"
     fi
   fi
 }

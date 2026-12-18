@@ -81,7 +81,7 @@ def store_api_key(provider: str) -> None:
     raise ValueError("Enter a valid API key.")
   try:
     subprocess.run(
-      ["secret-tool", "store", "--label", f"Omarchy Voice ({provider})",
+      ["secret-tool", "store", "--label", f"Omavoice ({provider})",
        "service", "omarchy-voice", "provider", provider],
       input=key, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60, check=True,
     )
