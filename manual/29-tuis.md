@@ -20,7 +20,7 @@ Omarchy calls it Activity Monitor (the Task Manager, if you're coming from Windo
 
 [Herdr](https://herdr.dev) is a terminal workspace manager made for running coding [agents](32-ai.md). It gives you workspaces, tabs, and panes, and keeps them all running in a persistent session you can detach from and come back to later, much like [Tmux](25-terminal.md#tmux).
 
-You start it (or reattach to your existing session) from the app launcher or with `Super + Ctrl + Return`. Omarchy ships a Herdr configuration that mirrors its Tmux config, so the prefix key is `Ctrl + Space` here too. You can browse all the hotkeys with `Super + Ctrl + K`.
+You start it (or reattach to your existing session) from the app launcher or with `Super + Ctrl + Return`. Omarchy ships a Herdr configuration that mirrors its Tmux config, so the prefix key is `Ctrl + Space` here too. You can browse and run the keybindings with `Super + Ctrl + K` while a Herdr window is open.
 
 ## Fastfetch
 
