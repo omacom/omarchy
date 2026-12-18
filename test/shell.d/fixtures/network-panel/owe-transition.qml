@@ -9,7 +9,7 @@ import "network/Model.js" as Model
 // Drives the bar state through an OWE transition-mode scan cycle: the
 // connected network drops out of the device's list between scans while the
 // device itself stays connected. The runner stubs nmcli to answer, in order,
-// 57, then a slow stale 11, then 33.
+// 57, then a slow stale 11, then 33, then 0 so the live iw link fallback answers.
 ShellRoot {
   id: test
   property bool failed: false
@@ -110,8 +110,81 @@ ShellRoot {
 
   function finalChecks() {
     check(panel.activeApSignal === -1 && !panel.testApPoll.running, "final disconnect clears the reading")
-    if (!failed) console.log("RESULT pass")
-    done.start()
+    // Reconnect with iwd's cached zero reading; the live iw link fills the gap.
+    iwdTimeout.start()
+    NetworkMock.wifi.connected = true
+  }
+
+  Connections {
+    target: panel
+    function onSignalStrengthChanged() {
+      if (iwdTimeout.running && panel.signalStrength === 75) {
+        iwdTimeout.stop()
+        Qt.callLater(test.iwdReadingChecks)
+      } else if (staleTimeout.running && test.staleReadStarted && panel.signalStrength === 75) {
+        staleTimeout.stop()
+        Qt.callLater(test.retriedReadingChecks)
+      }
+    }
+    function onActiveApSignalChanged() {
+      if (staleTimeout.running) test.check(panel.activeApSignal !== 40, "stale iw link strength is never applied")
+    }
+  }
+
+  Timer {
+    id: iwdTimeout
+    interval: 10000
+    onTriggered: {
+      test.check(false, "live iw link did not fill the zero in-use access point reading (got " + panel.signalStrength + ")")
+      done.start()
+    }
+  }
+
+  function iwdReadingChecks() {
+    check(panel.icon === Model.wifiIconFor(75), "bar icon follows the live iw link strength")
+    NetworkMock.wifi.connected = false
+    Qt.callLater(iwdDisconnectChecks)
+  }
+
+  function iwdDisconnectChecks() {
+    check(panel.activeApSignal === -1 && panel.kind === "disconnected" && !panel.testApPoll.running, "disconnect after the live link read clears it")
+    staleTimeout.start()
+    NetworkMock.wifi.connected = true
+  }
+
+  property bool staleReadStarted: false
+
+  Connections {
+    target: panel.testLinkSignal
+    function onStarted() {
+      if (!staleTimeout.running || test.staleReadStarted) return
+      test.staleReadStarted = true
+      NetworkMock.wifi.connected = false
+      Qt.callLater(function() {
+        test.check(panel.activeApSignal === -1 && panel.kind === "disconnected", "disconnect clears the signal while iw is in flight")
+        NetworkMock.wifi.connected = true
+        panel.testLinkSignal.write("release\n")
+      })
+    }
+  }
+
+  Timer {
+    id: staleTimeout
+    interval: 10000
+    onTriggered: {
+      test.check(false, "iw link did not deliver a fresh reading after reconnect (got " + panel.signalStrength + ")")
+      done.start()
+    }
+  }
+
+  function retriedReadingChecks() {
+    check(panel.icon === Model.wifiIconFor(75), "bar icon follows the fresh iw link strength")
+    NetworkMock.wifi.connected = false
+    Qt.callLater(function() {
+      check(panel.activeApSignal === -1 && panel.kind === "disconnected" && !panel.testApPoll.running, "disconnect after the retried iw read clears it")
+      if (!failed) console.log("RESULT pass")
+      done.start()
+    })
   }
 
   Timer { id: done; interval: 200; onTriggered: Qt.quit() }

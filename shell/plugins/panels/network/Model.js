@@ -49,6 +49,17 @@ function parseActiveApSignal(raw) {
   return -1
 }
 
+// iwd-backed NetworkManager can report the in-use access point with signal 0
+// until a scan refreshes it, even while the station is connected. `iw dev
+// <iface> link` reads the live station dBm without scanning; map it through
+// NetworkManager's connected-station formula.
+function parseIwLinkSignal(raw) {
+  var match = /^\s*signal:\s*(-?\d+(?:\.\d+)?)\s*dBm\s*$/m.exec(String(raw || ""))
+  if (!match) return -1
+  var dbm = Math.min(Math.max(parseFloat(match[1]), -90), -20)
+  return Math.round(dbm + 120)
+}
+
 // A known plain-HTTP endpoint lets the network redirect the browser to its
 // login page. Never execute or automatically open an untrusted Location header.
 var captivePortalUrl = "http://ping.omacom.io/nm-check.txt"
@@ -455,6 +466,7 @@ if (typeof module !== "undefined") {
     connectionIcon: connectionIcon,
     connectedSignalStrength: connectedSignalStrength,
     parseActiveApSignal: parseActiveApSignal,
+    parseIwLinkSignal: parseIwLinkSignal,
     connectivityState: connectivityState,
     captivePortalUrl: captivePortalUrl,
     formatHeaderSpeed: formatHeaderSpeed,

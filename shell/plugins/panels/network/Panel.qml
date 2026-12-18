@@ -500,13 +500,14 @@ Panel {
   readonly property int signalStrength: kind === "wifi"
     ? Model.connectedSignalStrength(connectedWifiNetwork ? connectedWifiNetwork.signalStrength : 0, activeApSignal)
     : -1
-  // Filled by activeApSignalPoll from nmcli while the connected network has no
-  // strength of its own to report.
+  // Filled by activeApSignalPoll from nmcli (or the live iw link reading when
+  // iwd reports the in-use access point as 0) while the connected network has
+  // no strength of its own to report.
   property int activeApSignal: -1
   readonly property bool needsActiveApSignal: kind === "wifi"
     && !(connectedWifiNetwork && connectedWifiNetwork.signalStrength > 0)
   // Bumped whenever the cached reading stops describing the current link, so
-  // an nmcli read still in flight from before cannot write a stale strength.
+  // a read still in flight from before cannot write a stale strength.
   property int activeApSignalGeneration: 0
   property int activeApSignalRequest: -1
   onKindChanged: if (kind !== "wifi") resetActiveApSignal()
@@ -520,19 +521,33 @@ Panel {
   }
 
   function pollActiveApSignal() {
-    if (activeApSignalProc.running) return
+    if (activeApSignalProc.running || linkSignalProc.running) return
     activeApSignalRequest = activeApSignalGeneration
     activeApSignalProc.running = true
   }
 
-  function finishActiveApSignal(raw) {
+  function activeApSignalRequestIsCurrent() {
     if (activeApSignalRequest !== activeApSignalGeneration) {
       // The link changed mid-read and the restarted poll skipped while this
       // one was running; read again now instead of a full interval later.
       if (needsActiveApSignal) activeApSignalPoll.restart()
+      return false
+    }
+    return true
+  }
+
+  function finishActiveApSignal(raw) {
+    if (!activeApSignalRequestIsCurrent()) return
+    var strength = Model.parseActiveApSignal(raw)
+    if (strength > 0 || !needsActiveApSignal || !wifiDevice || !wifiDevice.name) {
+      activeApSignal = strength
       return
     }
-    activeApSignal = Model.parseActiveApSignal(raw)
+    linkSignalProc.running = true
+  }
+
+  function finishLinkSignal(raw) {
+    if (activeApSignalRequestIsCurrent()) activeApSignal = Model.parseIwLinkSignal(raw)
   }
 
   function copyToClipboard(value) {
@@ -1155,6 +1170,17 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.finishActiveApSignal(text)
+    }
+  }
+
+  // iwd can leave the in-use access point at 0 in the cached list above; the
+  // live station signal is available without scanning.
+  Process {
+    id: linkSignalProc
+    command: ["iw", "dev", root.wifiDevice ? root.wifiDevice.name : "", "link"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.finishLinkSignal(text)
     }
   }
 
