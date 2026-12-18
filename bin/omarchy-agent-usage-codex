@@ -40,6 +40,7 @@ from collectors import (  # noqa: E402
   codex_scan_match,
   emit,
   find_command,
+  finite,
   jwt_claims,
   now_ms,
   number,
@@ -643,6 +644,13 @@ def fetch_codex_rpc(home=None, primary=True):
     if spend:
       result["limits"].append(spend)
 
+    # Prepaid credits are separate from free rate-limit resets.
+    general = dict(buckets).get("codex", {})
+    credits = obj(general.get("credits")) or obj(obj(rpc_result.get("rateLimits")).get("credits"))
+    remaining = finite(credits.get("balance"))
+    if credits.get("hasCredits") is True and not credits.get("unlimited") and remaining > 0:
+      result["balance"] = {"remaining": remaining, "currency": "credits"}
+
     # OpenAI hands out free "full reset" credits that wipe the rate limits on
     # demand and lapse after a month. Worth knowing about before a limit bites.
     credits = reset_credits(rpc_result)
@@ -759,8 +767,9 @@ def collect_limits(home=None, force=False, primary=True):
       "live": True,
       "fetchedAtMs": cache.fetched_at,
     }
-    if isinstance(cache.data.get("resetCredits"), dict):
-      result["resetCredits"] = cache.data["resetCredits"]
+    for key in ("resetCredits", "balance"):
+      if isinstance(cache.data.get(key), dict):
+        result[key] = cache.data[key]
     return result
 
   rpc = fetch_codex_rpc(home, primary)
@@ -773,7 +782,8 @@ def collect_limits(home=None, force=False, primary=True):
   if ok:
     rpc["live"] = True
     if same_login:
-      rpc["fetchedAtMs"] = cache.save(rpc["limits"], tierLabel=rpc["tierLabel"], resetCredits=rpc.get("resetCredits"))
+      rpc["fetchedAtMs"] = cache.save(
+        rpc["limits"], tierLabel=rpc["tierLabel"], resetCredits=rpc.get("resetCredits"), balance=rpc.get("balance"))
     else:
       rpc["fetchedAtMs"] = now_ms()
     return rpc
@@ -782,6 +792,9 @@ def collect_limits(home=None, force=False, primary=True):
   rpc["fetchedAtMs"] = 0
   if transport:
     rpc["retryAdvised"] = True
+  # Credits can be the only cached measurement on a plan without windows.
+  if same_login and cache.fetched_at > 0 and isinstance(cache.data.get("balance"), dict):
+    rpc.update(balance=cache.data["balance"], fetchedAtMs=cache.fetched_at)
   if fallback and same_login:
     # A sign-in to restore still says so; any other failure leaves the kept
     # numbers to speak for themselves, with their age, and the detail of what
@@ -808,6 +821,8 @@ def account_limits(account, force):
   rpc = collect_limits(home, force, primary=primary)
   email = signed_in_email(home, primary=primary)
   extra = {"email": email} if email else {}
+  if rpc.get("balance"):
+    extra.update(balance=rpc["balance"], stale=not rpc["live"])
   return account_entry(account, rpc, rpc["tierLabel"], resetCredits=rpc.get("resetCredits"), **extra)
 
 
@@ -847,6 +862,8 @@ def main():
       "usageStatusText": current["usageStatusText"],
       "authHelpText": current["authHelpText"],
     }
+    if current.get("balance"):
+      rpc["balance"] = current["balance"]
     if current.get("resetCredits"):
       rpc["resetCredits"] = current["resetCredits"]
     account_name = str(current.get("email") or "")
@@ -868,7 +885,7 @@ def main():
     # In use here once it has local usage or limits to show; a machine that
     # never ran Codex prints an empty record the panel skips.
     # Requests a typed prompt can't be found for still count as use.
-    ready=number(stats.get("totalSessions")) > 0 or bool(rpc["limits"]) or bool(accounts),
+    ready=number(stats.get("totalSessions")) > 0 or bool(rpc.get("limits") or rpc.get("balance") or accounts),
     hasLocalStats=True,
   )
   record.update(stats)
