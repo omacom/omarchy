@@ -53,8 +53,8 @@ if o.dictation_installed() then
 
   -- Hex's Annotate is on by default and registers through the shortcuts
   -- portal, which on Hyprland fires only once the config binds it, whatever
-  -- key Hex's settings show. Nothing else binds it, so it never fired.
+  -- key Hex's settings show. F9 is Hex's own default for it.
   if default_dictation() == "hex" then
-    o.bind("SUPER + CTRL + ALT + A", "Annotate the screen", hl.dsp.global("anomaly.hex:capture"))
+    o.bind("F9", "Annotate the screen", hl.dsp.global("anomaly.hex:capture"))
   end
 end

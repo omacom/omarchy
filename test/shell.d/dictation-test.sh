@@ -342,7 +342,7 @@ hl = { dsp = { global = function(name) return "global " .. name end } }
 bindings, installed = {}, true
 set_selected("hex")
 dofile(root .. "/default/hypr/bindings/dictation.lua")
-assert(binds("SUPER + CTRL + ALT + A", "global anomaly.hex:capture"),
+assert(binds("F9", "global anomaly.hex:capture"),
   "Hex's Annotate is bound, since Hyprland fires a portal shortcut only once the config binds it")
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
