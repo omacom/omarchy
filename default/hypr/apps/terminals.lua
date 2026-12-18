@@ -10,10 +10,10 @@ o.window(
 -- Apps whose embedded terminal shares a window with editor or chat fields.
 -- Zed's Linux keymap binds Ctrl+Insert and Shift+Insert in the editor, project
 -- panel, and terminal, and its Wayland app IDs come from
--- ReleaseChannel::app_id. T3 Code accepts them in its terminal and chat. Add
--- other verified classes with
+-- ReleaseChannel::app_id, with a Development suffix for dev builds. T3 Code
+-- accepts them in its terminal and chat. Add other verified classes with
 -- o.window("<class>", { tag = "+embedded-terminal" }).
 o.window(
-  "^(dev\\.zed\\.Zed(-(Dev|Nightly|Preview))?|com\\.t3tools\\.T3Code)$",
+  "^(dev\\.zed\\.Zed(-(Dev|Nightly|Preview))?|com\\.t3tools\\.T3Code(\\.Development)?)$",
   { tag = "+embedded-terminal" }
 )
