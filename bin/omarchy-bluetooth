@@ -306,7 +306,7 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         info["name"] = fallback_name
     if not info["alias"]:
         info["alias"] = info["name"] or fallback_name or addr
-    info["label"] = info["name"] or info["alias"] or addr
+    info["label"] = info["alias"] or info["name"] or addr
     return info
 
 
@@ -574,10 +574,18 @@ def cmd_scan(args: list[str], as_json: bool) -> int:
 def set_device_alias(address: str, alias: str) -> None:
     suffix = "dev_" + address.replace(":", "_")
     proc = run_cmd(["busctl", "tree", "--list", "org.bluez"], timeout=5, check=True)
-    pattern = re.compile(r"^/org/bluez/hci\d+/" + re.escape(suffix) + r"$")
-    path = next((line.strip() for line in proc.stdout.splitlines() if pattern.match(line.strip())), "")
-    if not path:
+    pattern = re.compile(r"^/org/bluez/(hci\d+)/" + re.escape(suffix) + r"$")
+    matches: list[tuple[str, str]] = []
+    for line in proc.stdout.splitlines():
+        match = pattern.match(line.strip())
+        if match:
+            matches.append((match.group(1), line.strip()))
+    if not matches:
         raise RuntimeError(f"Bluetooth device '{address}' not available")
+    if len(matches) > 1:
+        adapters = ", ".join(adapter for adapter, _ in matches)
+        raise RuntimeError(f"Bluetooth device '{address}' is known to multiple adapters ({adapters}); cannot choose one to rename")
+    path = matches[0][1]
     run_cmd(
         ["busctl", "set-property", "org.bluez", path, "org.bluez.Device1", "Alias", "s", alias],
         timeout=10,

@@ -477,6 +477,8 @@ if args[:2] == ["tree", "--list"] and args[2:] == ["org.bluez"]:
     print("/org/bluez")
     print("/org/bluez/hci0")
     print("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01")
+    if os.environ.get("TEST_MULTI_ADAPTER") == "1":
+        print("/org/bluez/hci1/dev_AA_BB_CC_DD_EE_01")
     try:
         present = open(os.path.join(state, "mouse_present"), encoding="utf-8").read().strip()
     except OSError:
@@ -597,12 +599,24 @@ grep -q "busctl set-property org.bluez /org/bluez/hci0/dev_AA_BB_CC_DD_EE_01 org
 out=$(bt_cli rename "JBL Go 3" "Living Room")
 [[ $out == "Renamed JBL Go 3 (AA:BB:CC:DD:EE:03) to Living Room" ]] ||
   fail "bluetooth rename reports the new name" "$out"
+out=$(bt_cli info "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["label"] == "Living Room" and d["alias"] == "Living Room", d
+PY
 for blank in "" "   "; do
   status=0
   bt_cli rename "AirPods Pro" "$blank" >/dev/null 2>&1 || status=$?
   (( status == 2 )) || fail "blank new device name should exit 2" "got $status"
 done
-pass "bluetooth CLI rename sets the alias and rejects blank names"
+: >"$BT_STATE_DIR/bt.log"
+status=0
+out=$(TEST_MULTI_ADAPTER=1 bt_cli rename "AirPods Pro" "Duplicated" 2>&1) || status=$?
+(( status == 1 )) || fail "ambiguous adapter rename should exit 1" "got $status"
+[[ $out == *"multiple adapters"* ]] || fail "ambiguous adapter rename explains the conflict" "$out"
+! grep -q "set-property" "$BT_STATE_DIR/bt.log" || fail "ambiguous adapter rename does not write an alias" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI rename sets the alias, shows it, and rejects blank names and ambiguous adapters"
 
 for blank in "" "   "; do
   status=0
