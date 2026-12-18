@@ -4,6 +4,10 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# A token from the shell running the tests would reach every launch below;
+# the cases that want one set it themselves.
+unset XDG_ACTIVATION_TOKEN
+
 require_command python3
 require_command socat
 
@@ -18,6 +22,13 @@ elif [[ $(type -P google-chrome-stable) == "/usr/bin/google-chrome-stable" ]]; t
   flags_name=chrome-flags.conf
 else
   skip "browser handoff needs /usr/bin/chromium or /usr/bin/google-chrome-stable"
+  exit 0
+fi
+
+# Flags in the system flags file, which a test can't swap out, may send every
+# launch to the launcher instead.
+if [[ -e /etc/chromium-flags.conf ]]; then
+  skip "browser handoff needs no /etc/chromium-flags.conf"
   exit 0
 fi
 
@@ -75,6 +86,38 @@ printf '%s\n' \
 (cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" https://example.test) ||
   fail "process-wide GPU/Wayland flags still use the singleton handoff"
 pass "process-wide startup flags in the flags file keep the singleton handoff working"
+
+(cd "$test_tmp" && XDG_ACTIVATION_TOKEN=token-from-click "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" "https://example.test/c") ||
+  fail "the running browser acknowledges a handoff with an activation token"
+
+expected=$(printf 'START\0%s\0browser\0--xdg-activation-token=token-from-click\0https://example.test/c' "$test_tmp" | od -c)
+[[ $(od -c <"$received") == "$expected" ]] ||
+  fail "the handoff passes the activation token the way a browser process does" "$(od -c <"$received")"
+pass "the handoff passes the activation token to the running browser"
+
+if [[ -e /etc/microsoft-edge-stable-flags.conf ]]; then
+  skip "Edge handoff needs no /etc/microsoft-edge-stable-flags.conf"
+else
+  mkdir -p "$XDG_CONFIG_HOME/microsoft-edge"
+  ln -s "$socket" "$XDG_CONFIG_HOME/microsoft-edge/SingletonSocket"
+  # The packaged path is what selects Edge's profile, so stand in for it where
+  # Edge isn't installed.
+  (
+    type() {
+      if [[ ${1:-} == "-P" && ${2:-} == "microsoft-edge-stable" ]]; then
+        echo /usr/bin/microsoft-edge-stable
+      else
+        builtin type "$@"
+      fi
+    }
+    export -f type
+    cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" microsoft-edge-stable --app=https://example.test/d --ignore-certificate-errors
+  ) || fail "the running Edge acknowledges a handed off command line"
+
+  [[ $(tr '\0' '\n' <"$received") =~ ^START$'\n'"$test_tmp"$'\n'[0-9]{17}$'\n'0$'\n'browser$'\n'--app=https://example.test/d$'\n'--ignore-certificate-errors$ ]] ||
+    fail "the handoff sends Edge the two fields its own handoff adds after the directory" "$(od -c <"$received")"
+  pass "Edge is handed the fields that keep it from dropping two arguments"
+fi
 
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir=/elsewhere https://example.test ||
   fail "another data directory is left to a browser of its own"
