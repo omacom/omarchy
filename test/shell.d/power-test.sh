@@ -147,4 +147,18 @@ assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
 assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
 assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
+// A small charger under load: most of it goes to the system, so it reads as maxed.
+const small = power.chargerFlow({ charger: '65W', charger_draw: '64.1W', rate: '10.7W', state: 'charging' })
+assertEqual(small.system, 64.1 - 10.7, 'power takes the battery\'s share out of the charger draw')
+assert(small.maxed, 'power flags a charger that is maxed while the battery gets little of it')
+assert(!power.chargerFlow({ charger: '140W', charger_draw: '136.9W', rate: '67.1W', state: 'charging' }).maxed, 'power does not flag a charger that is maxed by fast charging')
+// A charger too weak for the load: plugged in, yet the battery drains.
+const short = power.chargerFlow({ charger: '65W', charger_draw: '64.1W', rate: '10W', state: 'discharging' })
+assert(short.battery === 0 && short.drain === 10 && short.system === 64.1 && short.maxed, 'power counts a battery draining on a weak charger as covering the system, not as charging')
+assertEqual(power.chargerFlow({ charger: '140W', charger_draw: '40W', rate: '0W', state: 'fully-charged' }).batteryFraction, 0, 'power gives a full battery no share')
+const unsensed = power.chargerFlow({ charger: '65W', rate: '30W', state: 'charging' })
+assert(unsensed.system < 0 && !unsensed.maxed, 'power leaves the system share unknown without a draw sensor')
+assertEqual(power.chargerFlow({ rate: '12W' }), null, 'power shows no charger without a rating')
+assertEqual(power.wattsReading(7.25) + ' ' + power.wattsReading(136.9), '7.3W 137W', 'power rounds wattages like battery status')
+
 JS
