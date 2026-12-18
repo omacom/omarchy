@@ -235,6 +235,21 @@ assert(!deletion.deleteConfirmOpen, 'Delete does nothing on a stock theme')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false)
 deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does nothing in the background picker')
+
+const requestDeleteBackgroundFn = imagePickerQml.match(/function requestDeleteSelectedBackground\(\) \{[\s\S]*?\n  \}/)[0]
+const backgroundDeleteContext = {
+  backgroundMode: true, removeBackgroundMode: true, pendingDeleteBackground: '',
+  deleteBackgroundProc: { running: false }, deleteConfirm: { selectedIndex: 0 },
+  currentPath() { return '/backgrounds/selected.jpg' }, deleteConfirmOpen: false
+}
+require('vm').runInNewContext(requestDeleteBackgroundFn, backgroundDeleteContext)
+backgroundDeleteContext.requestDeleteSelectedBackground()
+assertEqual(backgroundDeleteContext.pendingDeleteBackground, '/backgrounds/selected.jpg', 'background removal remembers the selected source')
+assert(backgroundDeleteContext.deleteConfirmOpen, 'removing a background asks for confirmation')
+backgroundDeleteContext.deleteConfirmOpen = false
+backgroundDeleteContext.deleteBackgroundProc.running = true
+backgroundDeleteContext.requestDeleteSelectedBackground()
+assert(!backgroundDeleteContext.deleteConfirmOpen, 'background removal does not ask while a deletion is running')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 deletion.requestDeleteSelectedTheme()
 deletion.deleteThemeProc.running = true

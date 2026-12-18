@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Remove a background image or video
+# omarchy:args=<path-to-background>
+
+if (( $# != 1 )); then
+  echo "Usage: omarchy-theme-bg-remove <path-to-background>" >&2
+  exit 1
+fi
+
+background=$(realpath -- "$1") || exit 1
+[[ -f $background ]] || { echo "Background does not exist: $background" >&2; exit 1; }
+
+user_backgrounds=$(realpath -m -- "$HOME/.config/omarchy/backgrounds")
+stock_themes=$(realpath -m -- "$OMARCHY_PATH/themes")
+case "$background" in
+  "$user_backgrounds"/*) ;;
+  "$stock_themes"/*/backgrounds/*) ;;
+  *) echo "Background is outside Omarchy background directories: $background" >&2; exit 1 ;;
+esac
+
+if [[ $background == "$stock_themes"/* ]]; then
+  command=(/usr/bin/rm -- "$background")
+  omarchy-shell -q omarchy.polkit expect "Omarchy needs permission to remove this bundled background"
+  pkexec "${command[@]}" || exit $?
+else
+  rm -- "$background" || exit $?
+fi
+
+# The image picker lists the current theme's cached backgrounds. Removing a
+# bundled source must remove its same-named cached copy as well.
+cached_background="$HOME/.local/state/omarchy/current/theme/backgrounds/$(basename "$background")"
+if [[ -f $cached_background && $(realpath -- "$cached_background") != "$background" ]]; then
+  rm -- "$cached_background" || exit $?
+fi
+
+if [[ $(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null) == "$background" ]]; then
+  omarchy-theme-bg-next
+fi
+omarchy-notification-send "$(omarchy-i18n theme.removed)" "$(basename "$background")" || true
