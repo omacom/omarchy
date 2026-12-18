@@ -257,7 +257,7 @@ Item {
     // "steam_icon_<appid>\t<cover>[\t<installed>]", with the installed path
     // omitted when only the cache has artwork.
     return [
-      'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
+      'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons" "$HOME/.var/app/com.valvesoftware.Steam/.icons" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/icons");',
       'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
       'for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;',
       '{',
@@ -266,7 +266,7 @@ Item {
       '    echo;',
       '  done;',
       '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
-      '  steam_caches=("$HOME/.steam/steam/appcache/librarycache" "${XDG_DATA_HOME:-$HOME/.local/share}/Steam/appcache/librarycache");',
+      '  steam_caches=("$HOME/.steam/steam/appcache/librarycache" "${XDG_DATA_HOME:-$HOME/.local/share}/Steam/appcache/librarycache" "$HOME/.var/app/com.valvesoftware.Steam/.steam/steam/appcache/librarycache" "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam/appcache/librarycache");',
       '  seen_caches=();',
       '  for cache in "${steam_caches[@]}"; do',
       '    [[ -d $cache ]] || continue;',

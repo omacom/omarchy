@@ -18,6 +18,9 @@ const system = path.join(scratch, 'system')
 const pixmaps = path.join(scratch, 'pixmaps')
 const homeCache = path.join(home, '.local/share/Steam/appcache/librarycache')
 const steamCache = path.join(home, '.steam/steam/appcache/librarycache')
+const flatpakHome = path.join(home, '.var/app/com.valvesoftware.Steam')
+const flatpakCache = path.join(flatpakHome, '.local/share/Steam/appcache/librarycache')
+const flatpakAltCache = path.join(flatpakHome, '.steam/steam/appcache/librarycache')
 const linkedCache = path.join(scratch, 'linked-cache')
 // The XDG cache is a symlink to the Steam cache, as it is on many systems.
 fs.mkdirSync(steamCache, { recursive: true })
@@ -54,6 +57,10 @@ const files = [
   [steamCache, '7/library_600x900_2x.jpg'],
   [steamCache, '8/library_600x900_2x.jpg'],
   [linkedCache, 'hashed/logo_2x.png'],
+  [flatpakHome, '.icons/hicolor/48x48/apps/steam_icon_10.png'],
+  [flatpakHome, '.local/share/icons/hicolor/48x48/apps/steam_icon_9.png'],
+  [flatpakCache, '9/library_600x900_2x.jpg'],
+  [flatpakAltCache, '10/logo_2x.png'],
   [steamCache, '4/logo.png'],
   [steamCache, '4/logo_2x.png']
 ]
@@ -97,7 +104,7 @@ const paths = lines.map(line => {
   const separator = line.indexOf('\t')
   return separator > 0 && /^steam_icon_[0-9]+$/.test(line.slice(0, separator)) ? line.slice(separator + 1).split('\t')[0] : line
 })
-const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'steam_icon_2', 'steam_icon_3', 'steam_icon_4', 'steam_icon_5', 'steam_icon_6', 'steam_icon_7', 'steam_icon_8', 'pngonly', 'name with spaces', 'application-x-executable', 'fallback']
+const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'steam_icon_2', 'steam_icon_3', 'steam_icon_4', 'steam_icon_5', 'steam_icon_6', 'steam_icon_7', 'steam_icon_8', 'steam_icon_9', 'steam_icon_10', 'pngonly', 'name with spaces', 'application-x-executable', 'fallback']
 assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and application-x-executable while excluding action and other mimetype icons')
 const firstRaster = paths.findIndex(value => !value.endsWith('.svg'))
 assert(paths.slice(0, firstRaster).every(value => value.endsWith('.svg')), 'SVG icons are emitted before raster icons')
@@ -129,6 +136,12 @@ assert(paths.includes(path.join(home, '.local/share/icons/hicolor/128x128/apps/s
 assert(!lines.some(line => line.startsWith('steam_icon_7\t')), 'the 128px boundary keeps the installed icon')
 assert(paths.includes(path.join(home, '.local/share/icons/hicolor/apps/steam_icon_8.png')), 'an installed icon without a size directory is kept')
 assert(!lines.some(line => line.startsWith('steam_icon_8\t')), 'an unknown installed icon size is not treated as tiny')
+const flatpakCover = path.join(flatpakCache, '9/library_600x900_2x.jpg')
+const flatpakInstalled = path.join(flatpakHome, '.local/share/icons/hicolor/48x48/apps/steam_icon_9.png')
+assert(lines.includes(`steam_icon_9\t${flatpakCover}\t${flatpakInstalled}`), 'Flatpak Steam covers and icons resolve under the sandbox data root')
+const flatpakAltLogo = path.join(flatpakAltCache, '10/logo_2x.png')
+const flatpakAltInstalled = path.join(flatpakHome, '.icons/hicolor/48x48/apps/steam_icon_10.png')
+assert(lines.includes(`steam_icon_10\t${flatpakAltLogo}\t${flatpakAltInstalled}`), 'Flatpak Steam legacy roots resolve covers and icons')
 assert(paths.includes(path.join(system, 'icons/theme/apps/name with spaces.png')), 'scan preserves spaces in filenames')
 assert(paths.includes(path.join(pixmaps, 'fallback.png')), 'scan includes pixmaps fallback')
 const indexBody = qml.split('  function indexIconLine(line) {')[1].split('\n  function desktopEntryScanCommand(')[0].replace(/\n  }\s*$/, '')
@@ -162,9 +175,15 @@ assertEqual(fallbackCtx.iconFallbackSource('steam_icon_3'), 'image://icon/applic
 assertEqual(fallbackCtx.iconFallbackSource('other'), '', 'an indexed non-cache icon does not short-circuit with the generic fallback')
 assertEqual(fallbackCtx.iconFallbackSource('steam_icon_9'), '', 'an unindexed icon alias has no fallback')
 const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
-assertEqual(new Set(roots).size, 6, 'scan visits each icon root, pixmaps, and one Steam cache')
-assertEqual(roots.length, 6, 'scan visits each root only once')
+assertEqual(new Set(roots).size, 10, 'scan visits each icon root, pixmaps, and one Steam cache')
+assertEqual(roots.length, 10, 'scan visits each root only once')
 assert(roots.includes(steamCache), 'scan searches the real Steam cache location')
+assert(roots.includes(flatpakCache), 'scan searches the Flatpak Steam data cache')
+assert(roots.includes(flatpakAltCache), 'scan searches the Flatpak Steam legacy cache')
+assert(roots.includes(path.join(flatpakHome, '.local/share/icons')), 'scan searches Flatpak installed icons')
+assert(roots.includes(path.join(flatpakHome, '.icons')), 'scan searches legacy Flatpak installed icons')
 assert(!roots.includes(homeCache), 'scan skips a Steam cache that resolves to the same directory')
 assertEqual(roots.filter(root => root === steamCache).length, 1, 'scan does not walk the same Steam cache twice')
 JS
+
+run_qml_fixture app-icon-fallback "dock icon fallback replaces and fades without blanking" Commons
