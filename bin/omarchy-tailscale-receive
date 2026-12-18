@@ -37,7 +37,9 @@ chmod 700 -- "$staging"
 # directory, so the link always resolves and unlinking the staged name
 # finishes the move. Prints the name it took.
 claim_path() {
+  local LC_ALL=C
   local staged="$1" destination="${2:-$dir}" name base ext candidate index=0
+  local name_max stem suffix stem_limit link_error
 
   name="${staged##*/}"
   base="${name%.*}"
@@ -48,10 +50,27 @@ claim_path() {
     if (( index == 0 )); then
       candidate="$destination/$name"
     else
-      candidate="$destination/$base-$index$ext"
+      if (( index == 1 )); then
+        name_max=$(getconf NAME_MAX "$destination") || return 1
+        [[ $name_max == "undefined" ]] && name_max=${#name}
+      fi
+
+      stem="$base"
+      suffix="-$index$ext"
+      if (( ${#suffix} >= name_max )); then
+        stem="$name"
+        suffix="-$index"
+      fi
+
+      # NAME_MAX counts bytes. Back up if the cut would split a UTF-8 character.
+      stem_limit=$((name_max - ${#suffix}))
+      while (( stem_limit > 0 )) && [[ ${stem:stem_limit:1} == [$'\x80'-$'\xbf'] ]]; do
+        ((stem_limit -= 1))
+      done
+      candidate="$destination/${stem:0:stem_limit}$suffix"
     fi
 
-    if ln -- "$staged" "$candidate" 2>/dev/null; then
+    if link_error=$(ln -- "$staged" "$candidate" 2>&1); then
       rm -f -- "$staged"
       printf '%s\n' "$candidate"
       return 0
@@ -59,11 +78,15 @@ claim_path() {
 
     # Only a taken name is worth another spin. Anything else failed the link
     # itself, and the file keeps its place in staging for the next run.
-    [[ -e $candidate || -L $candidate ]] || return 1
+    if [[ ! -e $candidate && ! -L $candidate ]]; then
+      printf '%s\n' "$link_error" >&2
+      return 1
+    fi
 
     ((index++))
   done
 
+  printf 'Taildrop: no available name for %q in %q\n' "$name" "$destination" >&2
   return 1
 }
 
