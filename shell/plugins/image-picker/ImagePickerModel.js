@@ -58,11 +58,14 @@ function loadRows(rows) {
     if (seen[fileName]) continue
     seen[fileName] = true
 
-    images.push({
+    var image = {
       filePath: path,
       fileName: fileName,
       thumbnailPath: columns[1] || path
-    })
+    }
+    if (columns[2]) image.livePath = columns[2]
+    if (columns[3]) image.livePreviewPath = columns[3]
+    images.push(image)
   }
 
   return images
