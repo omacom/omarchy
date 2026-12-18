@@ -19,11 +19,14 @@ function shouldTuck(autohide, revealed, dragActive, widgetOpen) {
   return autohide === true && revealed !== true && dragActive !== true && widgetOpen !== true
 }
 
-function widgetPopupOpen(slots, window) {
+function widgetPopupOpen(slots, window, sameWindow) {
   if (!Array.isArray(slots) || !window) return false
   return slots.some(function(slot) {
     var item = slot && slot.activeItem
-    return slot && slot.window === window && item &&
+    var belongsToWindow = slot && (sameWindow
+      ? sameWindow(slot.window, window)
+      : slot.window === window)
+    return belongsToWindow && item &&
       (("popupOpen" in item && item.popupOpen === true) || ("opened" in item && item.opened === true))
   })
 }

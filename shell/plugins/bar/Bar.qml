@@ -1958,7 +1958,10 @@ Item {
     visible: cutoutWaitOver || !cutoutPending
     readonly property bool autohide: root.barConfig.autohide === true
     property bool revealed: false
-    readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive, BarModel.widgetPopupOpen(root.moduleSlots, barWindow))
+    // The parked strip is a surface of its own, so while it holds the pointer
+    // the bar's own hover says nothing. This records the hover that lives there.
+    property bool revealHovered: false
+    readonly property bool tucked: BarModel.shouldTuck(autohide, revealed, dragActive, BarModel.widgetPopupOpen(root.moduleSlots, barWindow, root.sameWindow))
     readonly property bool parked: root.barHidden || tucked
     readonly property real parkTarget: parked ? 1 : 0
     property real parkProgress: parkTarget

@@ -802,6 +802,19 @@ assertEqual(bar.widgetPopupOpen(calendarSlots, firstWindow), true,
   'an open clock calendar keeps its own bar surface revealed')
 assertEqual(bar.widgetPopupOpen(calendarSlots, secondWindow), false,
   'an open clock calendar on another monitor leaves this bar surface tucked')
+const firstScreen = { name: 'DP-1' }
+const sameMonitorWindow = { screen: firstScreen }
+const barSurfaceWindow = { screen: { name: 'DP-1' } }
+const otherMonitorWindow = { screen: { name: 'HDMI-A-1' } }
+const sameMonitorSlots = [
+  { window: sameMonitorWindow, activeItem: { opened: true } },
+  { window: otherMonitorWindow, activeItem: { opened: false } }
+]
+const sameScreen = (left, right) => !!left && !!right && left.screen.name === right.screen.name
+assertEqual(bar.widgetPopupOpen(sameMonitorSlots, barSurfaceWindow, sameScreen), true,
+  'an open clock calendar keeps its bar visible when QsWindow wrappers differ')
+assertEqual(bar.widgetPopupOpen(sameMonitorSlots, { screen: { name: 'eDP-1' } }, sameScreen), false,
+  'an open calendar does not reveal the bar on another screen')
 assertEqual(bar.shouldTuck(true, true, false, false), false,
   'a bar stays revealed while its pointer is over the strip')
 assertEqual(bar.shouldTuck(true, false, true, false), false,
