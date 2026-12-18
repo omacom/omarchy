@@ -179,9 +179,7 @@ string on a miss.
 
 Rules:
 
-1. The active bar option is `bar.id`. Omit it or set it to `omarchy.bar` for
-   the built-in bar; set it to a plugin whose manifest declares `kind: "bar"`
-   to replace the full bar.
+1. The active bar option is `bar.id`. Omit it or set it to `omarchy.bar` for the built-in bar; set it to a plugin whose manifest declares `kind: "bar"` to replace the full bar. Selecting a bar records the one it replaced as `bar.previousId`; disabling or removing the selected bar returns to that bar while it is still installed, and otherwise to a clone's source or the built-in bar. Only one step back is remembered.
 2. Every plugin instance is one entry — `bar.layout.<section>` for
    bar widgets, `plugins[]` for everything else.
    The sections are `left`, `centerBegin`, `center`, `centerEnd`, `tray`

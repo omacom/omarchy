@@ -523,6 +523,8 @@ QtObject {
     var clonedFrom = metadata ? Util.canonicalWidgetId(String(metadata.clonedFrom || "")) : ""
     shellConfigMutator(function(config) {
       ensureConfigShape(config)
+      // Read before a clone's source is restored below, which clears bar.id.
+      var selectedBar = Util.canonicalWidgetId(String(config.bar.id || ""))
 
       // A placement that cannot be honoured is refused before anything
       // changes: a missing neighbour, or the tray asked into its own drawer.
@@ -544,9 +546,17 @@ QtObject {
 
       if (isBarOption) {
         if (value) {
+          // Remember the bar this one replaces, so leaving it goes back there.
+          if (selectedBar && selectedBar !== key) config.bar.previousId = selectedBar
+          else if (!selectedBar) delete config.bar.previousId
           config.bar.id = key
         } else if (Util.canonicalWidgetId(String(config.bar.id || "")) === key) {
-          if (clonedFrom && clonedFrom !== "omarchy.bar") config.bar.id = clonedFrom
+          var previous = Util.canonicalWidgetId(String(config.bar.previousId || ""))
+          var previousManifest = installedPlugins[previous]
+          delete config.bar.previousId
+          if (previous && previous !== key && previousManifest && Array.isArray(previousManifest.kinds)
+              && previousManifest.kinds.indexOf("bar") !== -1) config.bar.id = previous
+          else if (clonedFrom && clonedFrom !== "omarchy.bar") config.bar.id = clonedFrom
           else delete config.bar.id
         }
         return
