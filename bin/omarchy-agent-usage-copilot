@@ -17,9 +17,10 @@ produced numbers, never both.
 
 The monthly meter is an allowance of AI credits: GitHub's own account-wide
 figure from the internal quota endpoint (the same one the editor plugins
-use), asked with a token from COPILOT_QUOTA_TOKEN, GH_TOKEN, GITHUB_TOKEN, or
-`gh auth token`. It names the plan, the allowance, and when it resets, and a
-failed check keeps the last answer, marked stale. An answer under 15 seconds
+use), asked with a token from COPILOT_QUOTA_TOKEN, GH_TOKEN, GITHUB_TOKEN,
+Copilot CLI's active GitHub.com login in the keyring, or `gh auth token`.
+It names the plan, the allowance, and when it resets, and a failed check
+keeps the last answer, marked stale. An answer under 15 seconds
 old is reused rather than asked again (--force always asks), and `gh` is only
 run when GitHub is actually asked. Only when it can't be asked at all does a
 monthlyCredits budget from ~/.config/omarchy/agents/copilot.json give a local
@@ -81,7 +82,7 @@ from collectors import (  # noqa: E402
 AGENT_ID = "copilot"
 AGENT_NAME = "GitHub Copilot"
 AUTH_HELP = (
-  "Run `gh auth login`, or set COPILOT_QUOTA_TOKEN, to show Copilot's monthly allowance."
+  "Run `copilot login` or `gh auth login`, or set COPILOT_QUOTA_TOKEN, to show Copilot's monthly allowance."
 )
 
 ULTRA_SECONDS = 1_000_000_000
@@ -621,25 +622,49 @@ def gh_user() -> str:
   return ""
 
 
-def github_credential() -> tuple[str, str]:
-  """Who the quota is asked as, and the token when it is already in hand.
+def copilot_cli_account(home_dir: Path) -> tuple[str, str]:
+  try:
+    lines = (home_dir / "config.json").read_text(encoding="utf-8").splitlines()
+    # Copilot CLI writes a comment header above the JSON object.
+    config = json.loads("\n".join(line for line in lines if not line.lstrip().startswith("//")))
+  except (OSError, ValueError, RecursionError):
+    return "", ""
+  user = config.get("lastLoggedInUser") if isinstance(config, dict) else None
+  if not isinstance(user, dict):
+    return "", ""
+  host, login = user.get("host"), user.get("login")
+  # The quota endpoint is GitHub.com, never send a different host's token.
+  if host not in ("https://github.com", "github.com"):
+    return "", ""
+  if not isinstance(login, str) or not login.strip() or "\0" in login:
+    return "", ""
+  return host, login
 
-  Environment first, so a user can scope exactly what this sees, then the
-  `gh` CLI's own credential store, which is where a machine that has signed
-  in already keeps it. An exported token keys by itself (the limits cache
-  hashes whatever it is keyed by). gh keys by the account its hosts.yml
-  names, and its token is only fetched when GitHub is asked; a hosts.yml
-  without a user falls back to fetching it now. Nothing here is ever stored
-  or logged.
-  """
-  token = env_token()
-  if token:
-    return token, token
+
+def copilot_cli_token(host: str, login: str) -> str | None:
+  """A token, None for a missing entry, or an empty string on failure."""
+  try:
+    result = subprocess.run(
+      ["secret-tool", "lookup", "service", "copilot-cli", "username", f"{host}:{login}"],
+      capture_output=True,
+      text=True,
+      timeout=REMOTE_TIMEOUT,
+    )
+  except (OSError, subprocess.SubprocessError, UnicodeError):
+    return ""
+  # libsecret exits 1 silently for a missing item and writes to stderr on errors.
+  if result.returncode != 0:
+    return None if result.returncode == 1 and not result.stderr else ""
+  return result.stdout.strip() or None
+
+
+def gh_credential() -> tuple[str, str, str]:
+  """The account cache key, token if already in hand, and display name."""
   user = gh_user() if find_command("gh") else ""
   if user:
-    return f"gh:github.com:{user}", ""
+    return f"gh:github.com:{user}", "", user
   token = gh_token()
-  return (token, token) if token else ("", "")
+  return token, token, ""
 
 
 # A quota amount as GitHub sends it, or None when it isn't a readable one.
@@ -731,7 +756,7 @@ def adopt_legacy_cache(cache: Path, token: str) -> dict[str, Any]:
   return cached
 
 
-def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
+def fetch_remote_quota(home_dir: Path, force: bool = False) -> dict[str, Any]:
   """The live quota, or the last good one marked stale.
 
   Every failure is soft: a missing token, an offline machine, or a changed
@@ -741,31 +766,43 @@ def fetch_remote_quota(force: bool = False) -> dict[str, Any]:
   account never shows the last one's allowance. The cache is read whatever
   its file time, so a clock that went back doesn't lose it.
   """
-  identity, token = github_credential()
+  token = env_token()
+  if token:
+    cache = LimitsCache(AGENT_ID, token)
+    return recent_quota(cache, "", force) or probe_quota(cache, token, "")
+
+  host, login = copilot_cli_account(home_dir)
+  if login:
+    cache = LimitsCache(AGENT_ID, f"copilot-cli:github.com:{login}")
+    if cached := recent_quota(cache, login, force):
+      return cached
+    token = copilot_cli_token(host, login)
+    if token is not None:
+      return probe_quota(cache, token, login, missing_token_reason="keyring-unavailable")
+
+  identity, token, account_name = gh_credential()
   if not identity:
     return {"available": False, "reason": "no-token"}
-  account_name = identity.removeprefix("gh:github.com:") if identity.startswith("gh:github.com:") else ""
 
-  # The cache keeps GitHub's answer itself rather than meter rows: the meter
-  # is drawn from it at print time, budget and reset date included.
   cache = LimitsCache(AGENT_ID, identity)
-  cached = cache.data
-  # A panel opened and shut repeatedly must not turn into a request (and a
-  # gh process) per flick, so an answer this recent is the answer.
-  if cached.get("available") and cache.fresh(force, allow_empty=True):
-    return open_quota(dict(cached, stale=False, accountName=account_name))
+  return recent_quota(cache, account_name, force) or probe_quota(cache, token or gh_token(), account_name)
 
-  # hosts.yml still naming the account while `gh auth token` fails is gh or
-  # its credential store having a bad moment, not a sign-out (signing out
-  # drops the account from hosts.yml), so that account's last allowance
-  # stands, stale, like any other failed check.
-  token = token or gh_token()
-  if not token:
-    quota = {"available": False, "reason": "no-token"}
-  else:
+
+def recent_quota(cache: LimitsCache, account_name: str, force: bool) -> dict[str, Any]:
+  if cache.data.get("available") and cache.fresh(force, allow_empty=True):
+    return open_quota(dict(cache.data, stale=False, accountName=account_name))
+  return {}
+
+
+def probe_quota(cache: LimitsCache, token: str, account_name: str, missing_token_reason: str = "no-token") -> dict[str, Any]:
+  """Ask GitHub or reuse this account's last answer on failure."""
+  cached = cache.data
+  if token:
     if not cached:
       cached = adopt_legacy_cache(cache.path, token)
     quota = ask_quota(token)
+  else:
+    quota = {"available": False, "reason": missing_token_reason}
   if quota.get("available"):
     quota["stale"] = False
     quota["fetchedAtMs"] = cache.save([], **quota)
@@ -794,6 +831,8 @@ def open_quota(cached: dict[str, Any]) -> dict[str, Any]:
 def quota_trouble(reason: str) -> str:
   if reason == "unreachable":
     return "Couldn't reach GitHub's Copilot quota endpoint. Retrying shortly."
+  if reason == "keyring-unavailable":
+    return "Couldn't read the Copilot CLI sign-in from the system keyring."
   if reason == "no-token":
     return "The gh CLI didn't hand over its GitHub token; check `gh auth status`."
   if reason in ("http-401", "http-403"):
@@ -907,7 +946,7 @@ def main() -> int:
   # machine with gh signed in but no Copilot stays an empty record.
   remote = {"available": False, "reason": "disabled"}
   if config.get("remote") is True or (config.get("remote", True) is not False and home_dir.is_dir()):
-    remote = fetch_remote_quota(args.force)
+    remote = fetch_remote_quota(home_dir, args.force)
 
   has_stats = number(stats.get("totalPrompts")) > 0 or float(stats.get("monthCredits") or 0.0) > 0
   allowance = allowance_limits(float(stats.get("monthCredits") or 0.0), config, remote, now, has_stats)
