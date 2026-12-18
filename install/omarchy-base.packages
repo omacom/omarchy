@@ -1,7 +1,7 @@
 # Omarchy core package list pacstrapped by the ISO.
 # The ISO builder also reads this file when constructing the offline mirror.
 
-adwaita-cursors
+capitaine-cursors
 aether
 alsa-utils
 asdcontrol
