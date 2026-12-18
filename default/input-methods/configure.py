@@ -13,6 +13,7 @@ import time
 
 
 ROOT = Path(os.environ["OMARCHY_PATH"])
+XKB_SYMBOLS = Path("/usr/share/X11/xkb/symbols")
 PRESETS = json.loads((ROOT / "default/input-methods/presets.json").read_text())
 NON_LATIN = set("af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua".split())
 CONTROLLER = ["busctl", "--user", "call", "org.fcitx.Fcitx5", "/controller", "org.fcitx.Fcitx.Controller1"]
@@ -167,6 +168,16 @@ def transaction(config_home):
     raise
 
 
+def fcitx_layout(layout, variant):
+  if variant and re.fullmatch(r"[A-Za-z0-9_-]+", layout):
+    # Fcitx registers the default XKB symbols section under the bare layout.
+    symbols = read(XKB_SYMBOLS / layout)
+    default = re.search(r'(?m)^[ \t]*default\b(?:\s+\w+)*?\s+xkb_symbols\s+"([^"]+)"', symbols)
+    if default and variant == default[1]:
+      return layout
+  return layout + (f"-{variant}" if variant else "")
+
+
 def selection():
   vconsole = values(read(Path(os.environ.get("OMARCHY_VCONSOLE", "/etc/vconsole.conf"))))
   preference = values(read(Path(os.environ.get("OMARCHY_INPUT_SELECTION", "/etc/omarchy/input-method"))))
@@ -179,7 +190,7 @@ def selection():
     raise ValueError(f"Unknown installed input method: {method}")
   if is_non_latin(layout, variant):
     layout, variant = "us", ""
-  group_layout = layout + (f"-{variant}" if variant else "")
+  group_layout = fcitx_layout(layout, variant)
   if not re.fullmatch(r"[A-Za-z0-9_-]+", group_layout):
     raise ValueError("Invalid installed keyboard layout")
   return method, group_layout
