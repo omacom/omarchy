@@ -1,0 +1,130 @@
+#!/bin/bash
+
+# omarchy:summary=Clamp Intel RAPL package power limits to hardware TDP on pre-T2 Intel MacBooks.
+# omarchy:args=[--wait]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+# Apple's UEFI leaves Intel RAPL unlocked at 100 W PL1 / 125 W PL2 even on
+# 15 W / 28 W / 45 W pre-T2 Intel MacBooks. Because thermald's rapl_controller
+# computes its 50% cooling floor from initial PL1 (50 W), thermald stalls
+# without cooling the package. Clamp PL1/PL2 down to the hardware TDP reported
+# in constraint_0_max_power_uw (100% / 115%), leaving T2 Macs to #14987 and
+# never raising a stricter limit already in effect.
+
+wait_for_rapl=0
+while (( $# )); do
+  case "$1" in
+    --wait)
+      wait_for_rapl=1
+      shift
+      ;;
+    *)
+      printf 'omarchy-hw-apple-intel-power-limit: unknown option: %s\n' "$1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+dmi_vendor_path=/sys/class/dmi/id/sys_vendor
+power_supply_path=/sys/class/power_supply
+pci_devices_path=/sys/bus/pci/devices
+rapl_path=/sys/class/powercap/intel-rapl:0
+lock_file=/run/omarchy-apple-intel-power-limit.lock
+cpuinfo_path=/proc/cpuinfo
+wait_attempts=50
+wait_interval=0.1
+
+if (( EUID != 0 )); then
+  dmi_vendor_path=${OMARCHY_DMI_VENDOR_PATH:-$dmi_vendor_path}
+  power_supply_path=${OMARCHY_POWER_SUPPLY_PATH:-$power_supply_path}
+  pci_devices_path=${OMARCHY_PCI_DEVICES_PATH:-$pci_devices_path}
+  rapl_path=${OMARCHY_RAPL_PATH:-$rapl_path}
+  lock_file=${OMARCHY_POWER_LIMIT_LOCK_FILE:-$lock_file}
+  cpuinfo_path=${OMARCHY_CPUINFO_PATH:-$cpuinfo_path}
+  wait_attempts=${OMARCHY_RAPL_WAIT_ATTEMPTS:-$wait_attempts}
+  wait_interval=${OMARCHY_RAPL_WAIT_INTERVAL:-$wait_interval}
+fi
+
+if omarchy-hw-aarch64-apple; then
+  exit 0
+fi
+
+if ! OMARCHY_CPUINFO_PATH="$cpuinfo_path" omarchy-hw-intel; then
+  exit 0
+fi
+
+if ! OMARCHY_POWER_SUPPLY_PATH="$power_supply_path" omarchy-battery-present; then
+  exit 0
+fi
+
+if [[ ! -r $dmi_vendor_path ]]; then
+  exit 0
+fi
+sys_vendor=$(<"$dmi_vendor_path")
+if [[ $sys_vendor != Apple* ]]; then
+  exit 0
+fi
+
+# Exclude T2 Macs (handled separately).
+if OMARCHY_PCI_DEVICES_PATH="$pci_devices_path" omarchy-hw-pci 106b:1801 106b:1802; then
+  exit 0
+fi
+
+max_power_file="$rapl_path/constraint_0_max_power_uw"
+pl1_file="$rapl_path/constraint_0_power_limit_uw"
+pl2_file="$rapl_path/constraint_1_power_limit_uw"
+enabled_file="$rapl_path/enabled"
+
+if (( wait_for_rapl )); then
+  attempt=0
+  while (( attempt < wait_attempts )); do
+    if [[ -r $max_power_file && -e $pl1_file ]]; then
+      break
+    fi
+    sleep "$wait_interval"
+    (( ++attempt ))
+  done
+fi
+
+if [[ ! -r $max_power_file ]]; then
+  printf 'omarchy-hw-apple-intel-power-limit: %s not present; skipping RAPL clamp\n' "$max_power_file" >&2
+  exit 0
+fi
+
+max_power_uw=
+IFS= read -r max_power_uw <"$max_power_file" || true
+if [[ ! $max_power_uw =~ ^[0-9]+$ ]] || (( max_power_uw <= 0 )); then
+  exit 0
+fi
+
+pl1_uw=$max_power_uw
+pl2_uw=$(( max_power_uw * 115 / 100 ))
+
+lock_dir=$(dirname "$lock_file")
+if [[ -d $lock_dir && -w $lock_dir ]]; then
+  exec 9>"$lock_file"
+  flock -w 5 9
+fi
+
+clamp_limit() {
+  local file=$1 target_uw=$2 current_uw=
+  if [[ ! -w $file ]]; then
+    return 0
+  fi
+  if [[ -r $file ]]; then
+    IFS= read -r current_uw <"$file" || true
+  fi
+  if [[ ! $current_uw =~ ^[0-9]+$ ]] || (( current_uw == 0 || current_uw > target_uw )); then
+    printf '%s\n' "$target_uw" >"$file"
+  fi
+}
+
+clamp_limit "$pl1_file" "$pl1_uw"
+clamp_limit "$pl2_file" "$pl2_uw"
+
+if [[ -w $enabled_file ]]; then
+  printf '1\n' >"$enabled_file"
+fi
