@@ -27,5 +27,17 @@ if [[ ${1:-} != "-y" ]] && ! gum confirm --default=false --affirmative "$(omarch
 fi
 
 echo -e "\e[32m\n$(omarchy-i18n update.removingOrphans)\e[0m"
-omarchy-pkg-drop "${orphans[@]}"
+sudo_args=()
+[[ ${OMARCHY_ORPHAN_CLEANUP_NO_PROMPT:-0} != "1" ]] || sudo_args=(-n)
+
+# Recursive removal can include packages that installed software still needs
+# optionally. Recheck for orphans after each removal instead.
+while (( ${#orphans[@]} )); do
+  if (( EUID == 0 )); then
+    pacman -Rn --noconfirm "${orphans[@]}"
+  else
+    sudo "${sudo_args[@]}" pacman -Rn --noconfirm "${orphans[@]}"
+  fi
+  mapfile -t orphans < <(pacman -Qtdq 2>/dev/null || true)
+done
 echo
