@@ -463,6 +463,8 @@
   "t3code.nightly": "نائٹلی",
   "t3code.selectChannel": "T3 Code کس چینل سے انسٹال کریں؟",
   "t3code.stable": "مستحکم",
+  "tailscale.bridgeGitConfigFailed": "Tailscale bridges کے لیے Git proxy فعال نہیں ہو سکا",
+  "tailscale.bridgeGitConfigHint": "Git کی global config ٹھیک کریں اور %1 کے ساتھ دوبارہ کوشش کریں",
   "tailscale.bridgeRestartBrowser": "%1 کے لیے براؤزر دوبارہ شروع کریں",
   "tailscale.bridgeRestartBrowserAction": "براؤزر دوبارہ شروع کریں",
   "tailscale.bridgeRestartBrowserHint": "شروع ہونے پر یہ Bridge کی ویب سائٹس حاصل کر لیتا ہے",

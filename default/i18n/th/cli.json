@@ -457,6 +457,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "ติดตั้ง T3 Code จากช่องทางไหน?",
   "t3code.stable": "เสถียร",
+  "tailscale.bridgeGitConfigFailed": "เปิดใช้ Git proxy สำหรับบริดจ์ Tailscale ไม่ได้",
+  "tailscale.bridgeGitConfigHint": "แก้การตั้งค่าส่วนกลางของ Git แล้วลองอีกครั้งด้วย %1",
   "tailscale.bridgeRestartBrowser": "รีสตาร์ทเบราว์เซอร์สำหรับ %1",
   "tailscale.bridgeRestartBrowserAction": "รีสตาร์ทเบราว์เซอร์",
   "tailscale.bridgeRestartBrowserHint": "จะรับเว็บไซต์ของบริดจ์เมื่อเริ่มทำงาน",

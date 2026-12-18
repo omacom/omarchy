@@ -457,6 +457,8 @@
   "t3code.nightly": "每夜版",
   "t3code.selectChannel": "从哪个渠道安装 T3 Code？",
   "t3code.stable": "稳定版",
+  "tailscale.bridgeGitConfigFailed": "无法为 Tailscale 桥接启用 Git 代理",
+  "tailscale.bridgeGitConfigHint": "修复 Git 的全局配置并用 %1 重试",
   "tailscale.bridgeRestartBrowser": "为 %1 重启浏览器",
   "tailscale.bridgeRestartBrowserAction": "重启浏览器",
   "tailscale.bridgeRestartBrowserHint": "启动时会加载桥接的网站",

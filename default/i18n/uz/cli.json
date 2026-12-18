@@ -463,6 +463,8 @@
   "t3code.nightly": "Tungi",
   "t3code.selectChannel": "T3 Code qaysi kanaldan oʻrnatilsin?",
   "t3code.stable": "Barqaror",
+  "tailscale.bridgeGitConfigFailed": "Tailscale koʻpriklari uchun Git proksisini yoqib boʻlmadi",
+  "tailscale.bridgeGitConfigHint": "Git global konfiguratsiyasini tuzating va %1 bilan qayta urining",
   "tailscale.bridgeRestartBrowser": "%1 uchun brauzerni qayta ishga tushirish",
   "tailscale.bridgeRestartBrowserAction": "Brauzerni qayta ishga tushirish",
   "tailscale.bridgeRestartBrowserHint": "Ishga tushganda koʻprik saytlarini qabul qiladi",

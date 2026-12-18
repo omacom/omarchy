@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "T3 Code ස්ථාපනය කරන්නේ කුමන නාලිකාවෙන්ද?",
   "t3code.stable": "ස්ථායී",
+  "tailscale.bridgeGitConfigFailed": "Tailscale bridges සඳහා Git proxy සක්‍රිය කළ නොහැකි විය",
+  "tailscale.bridgeGitConfigHint": "Git global config එක නිවැරදි කර %1 සමඟ නැවත උත්සාහ කරන්න",
   "tailscale.bridgeRestartBrowser": "%1 සඳහා බ්‍රවුසරය නැවත අරඹන්න",
   "tailscale.bridgeRestartBrowserAction": "බ්‍රවුසරය නැවත අරඹන්න",
   "tailscale.bridgeRestartBrowserHint": "ආරම්භයේදී එය bridge එකේ වෙබ් අඩවි ලබා ගනී",

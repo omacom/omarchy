@@ -463,6 +463,8 @@
   "t3code.nightly": "Yöversio",
   "t3code.selectChannel": "Mistä kanavasta T3 Code asennetaan?",
   "t3code.stable": "Vakaa",
+  "tailscale.bridgeGitConfigFailed": "Git-välityspalvelimen käyttöönotto Tailscale-silloille ei onnistunut",
+  "tailscale.bridgeGitConfigHint": "Korjaa Gitin yleinen määritys ja yritä uudelleen komennolla %1",
   "tailscale.bridgeRestartBrowser": "Käynnistä selain uudelleen kohteelle %1",
   "tailscale.bridgeRestartBrowserAction": "Käynnistä selain uudelleen",
   "tailscale.bridgeRestartBrowserHint": "Se ottaa sillan verkkosivustot käyttöön käynnistyessään",

@@ -469,6 +469,8 @@
   "t3code.nightly": "Nakts versija",
   "t3code.selectChannel": "No kura kanāla instalēt T3 Code?",
   "t3code.stable": "Stabilā versija",
+  "tailscale.bridgeGitConfigFailed": "Neizdevās ieslēgt Git starpniekserveri Tailscale tiltiem",
+  "tailscale.bridgeGitConfigHint": "Labojiet Git globālo konfigurāciju un mēģiniet vēlreiz ar %1",
   "tailscale.bridgeRestartBrowser": "Restartēt pārlūkprogrammu priekš %1",
   "tailscale.bridgeRestartBrowserAction": "Restartēt pārlūkprogrammu",
   "tailscale.bridgeRestartBrowserHint": "Pēc startēšanas tā ielādēs tilta vietnes",

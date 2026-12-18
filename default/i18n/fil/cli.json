@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Mula saang channel i-install ang T3 Code?",
   "t3code.stable": "Stable",
+  "tailscale.bridgeGitConfigFailed": "Hindi mapagana ang Git proxy para sa Tailscale bridges",
+  "tailscale.bridgeGitConfigHint": "Ayusin ang global config ng Git at subukang muli gamit ang %1",
   "tailscale.bridgeRestartBrowser": "I-restart ang browser para sa %1",
   "tailscale.bridgeRestartBrowserAction": "I-restart ang browser",
   "tailscale.bridgeRestartBrowserHint": "Makukuha nito ang mga website ng bridge kapag nagsimula ito",

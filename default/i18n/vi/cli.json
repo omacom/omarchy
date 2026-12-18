@@ -457,6 +457,8 @@
   "t3code.nightly": "Bản nightly",
   "t3code.selectChannel": "Cài T3 Code từ kênh nào?",
   "t3code.stable": "Bản ổn định",
+  "tailscale.bridgeGitConfigFailed": "Không thể bật proxy Git cho các cầu nối Tailscale",
+  "tailscale.bridgeGitConfigHint": "Sửa cấu hình toàn cục của Git và thử lại với %1",
   "tailscale.bridgeRestartBrowser": "Khởi động lại trình duyệt cho %1",
   "tailscale.bridgeRestartBrowserAction": "Khởi động lại trình duyệt",
   "tailscale.bridgeRestartBrowserHint": "Khi khởi động, trình duyệt sẽ nhận các trang web của cầu nối",

@@ -463,6 +463,8 @@
   "t3code.nightly": "Nightly",
   "t3code.selectChannel": "Millisest kanalist T3 Code installida?",
   "t3code.stable": "Stabiilne",
+  "tailscale.bridgeGitConfigFailed": "Git'i proxy lubamine Tailscale'i sildade jaoks ebaõnnestus",
+  "tailscale.bridgeGitConfigHint": "Paranda Git'i globaalne konfiguratsioon ja proovi uuesti käsuga %1",
   "tailscale.bridgeRestartBrowser": "Taaskäivita brauser %1 jaoks",
   "tailscale.bridgeRestartBrowserAction": "Taaskäivita brauser",
   "tailscale.bridgeRestartBrowserHint": "Käivitumisel võtab see kasutusele silla veebisaidid",
