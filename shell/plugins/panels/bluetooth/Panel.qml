@@ -924,9 +924,7 @@ Panel {
 
     hasCursor: rowSelected && !root.actionFocused
     onHovered: function(isHovered) {
-      if (isHovered || !row.rowSelected) return
-      root.cursorActive = false
-      root.actionFocused = false
+      if (!isHovered && row.hasCursor) root.cursorActive = false
     }
     current: isConnected
     foreground: root.bar.foreground
@@ -1056,6 +1054,11 @@ Panel {
         hasCursor: row.rowSelected && root.actionFocused
         HoverHandler {
           onPointChanged: if (hovered) root.hoverRow(row, forgetBtn.mapToGlobal(point.position.x, point.position.y), true)
+        }
+        onHovered: function(isHovered) {
+          if (isHovered || !forgetBtn.hasCursor) return
+          root.actionFocused = false
+          if (!row.pointerInside) root.cursorActive = false
         }
         onClicked: {
           root.cursorActive = true

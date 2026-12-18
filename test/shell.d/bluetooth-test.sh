@@ -91,6 +91,18 @@ assertDeepEqual(
 )
 assertDeepEqual(bluetooth.withPendingAction({ a: 'connecting' }, 'a', ''), {}, 'bluetooth clears pending actions immutably')
 
+const panelSource = require('fs').readFileSync(path.join(root, 'shell/plugins/panels/bluetooth/Panel.qml'), 'utf8')
+const deviceRow = panelSource.slice(panelSource.indexOf('component DeviceRow:'))
+const rowHover = deviceRow.match(/^    onHovered: (function\([^)]*\) \{[\s\S]*?\n    \})/m)[1]
+const panel = { cursorActive: true, actionFocused: true }
+const row = { rowSelected: true, get hasCursor() { return this.rowSelected && !panel.actionFocused } }
+const onRowHovered = require('vm').runInNewContext(`(${rowHover})`, { root: panel, row })
+onRowHovered(false)
+assert(panel.cursorActive && panel.actionFocused, 'bluetooth row leave preserves keyboard focus on Forget')
+panel.actionFocused = false
+onRowHovered(false)
+assert(!panel.cursorActive, 'bluetooth row leave releases the row cursor')
+
 const bluetoothSink = {
   isSink: true,
   isStream: false,
