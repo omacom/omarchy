@@ -13,6 +13,6 @@ o.window(
 -- ReleaseChannel::app_id. T3 Code accepts them in its terminal and chat. Add
 -- other verified classes with o.window("<class>", { tag = "+embedded-terminal" }).
 o.window(
-  "^(dev\\.zed\\.Zed(-(Dev|Nightly|Preview))?|com\\.t3tools\\.T3Code)$",
+  "^(dev\\.zed\\.Zed(-(Dev|Nightly|Preview))?|com\\.t3tools\\.T3Code(\\.Development)?)$",
   { tag = "+embedded-terminal" }
 )
