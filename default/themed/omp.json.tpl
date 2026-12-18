@@ -1,5 +1,4 @@
 {
-  "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/modes/theme/theme-schema.json",
   "name": "omarchy-system",
   "vars": {
     "background": "{{ background }}",
