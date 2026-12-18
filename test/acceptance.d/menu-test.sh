@@ -67,6 +67,73 @@ wait_until "root menu opens" 15 layer_on_overlay "omarchy-menu"
 wait_until "root menu content is visible" 15 screen_contains "Apps"
 screenshot "success-menu-01-root"
 
+# Open every shipped submenu that has child rows or a runtime provider. This
+# exercises each route through the actual shell menu in the acceptance VM.
+submenu_routes=$(MENU_MODEL="$OMARCHY_PATH/shell/plugins/menu/MenuModel.js" node - "$OMARCHY_PATH/default/omarchy/omarchy-menu.jsonc" <<'JS'
+const fs = require('fs')
+const { execFileSync } = require('child_process')
+const menu = require(process.env.MENU_MODEL)
+const items = menu.parseMenuJsonc(fs.readFileSync(process.argv[2], 'utf8'))
+const itemMap = Object.fromEntries(items.map(item => [item.id, item]))
+const itemOrder = items.map(item => item.id)
+const guardScript = menu.guardScript(itemMap)
+const guardOutput = guardScript ? execFileSync('bash', ['-lc', guardScript], { encoding: 'utf8' }) : ''
+const whenResults = {}
+for (const line of guardOutput.split('\n')) {
+  const lastColon = line.lastIndexOf(':')
+  const tagColon = line.lastIndexOf(':', lastColon - 1)
+  if (lastColon < 0 || tagColon < 0 || line.slice(tagColon + 1, lastColon) !== 'w') continue
+  whenResults[line.slice(0, tagColon)] = line.slice(lastColon + 1) === '1'
+}
+const submenus = items.filter(item => {
+  if (item.kind !== 'menu') return false
+  if (!item.provider && !items.some(child => child.parent === item.id)) return false
+  return menu.isVisible(itemMap, itemOrder, whenResults, item)
+})
+if (submenus.length === 0) process.exit(1)
+for (const item of submenus) {
+  const firstChild = items.find(child => child.parent === item.id && menu.isVisible(itemMap, itemOrder, whenResults, child))
+  console.log([item.id, item.title || item.label, firstChild ? (firstChild.label || firstChild.title) : '', item.provider || ''].join('\x1f'))
+}
+JS
+) || fail "menu submenu routes can be parsed" "the menu definition did not yield any submenu routes"
+
+provider_first_row() {
+  local provider=$1
+
+  case $provider in
+    apps) echo "Activity Monitor" ;;
+    fonts) omarchy-font-list | awk 'NF { print; exit }' ;;
+    snapshots) omarchy-snapshot list | awk -F '\t' 'NF > 1 { print $2; exit }' ;;
+    languages) omarchy-language list | awk -F '\t' 'NF > 2 { print $1; exit }' ;;
+    kernels) omarchy-kernel list | awk 'NF { print; exit }' ;;
+    install-apps) omarchy-install-app --list | awk -F '\t' 'NF { print $1; exit }' ;;
+    install-*) omarchy-install-catalog --list "${provider#install-}" | awk -F '\t' 'NF { print $1; exit }' ;;
+  esac
+}
+
+while IFS=$'\x1f' read -r menu_id menu_title first_child_title provider; do
+  [[ -n $menu_id && -n $menu_title ]] || continue
+  if [[ -n $provider ]]; then
+    menu_title=$(provider_first_row "$provider")
+    [[ -n $menu_title ]] || fail "provider $provider has an expected row" "the visible provider returned no rows in the acceptance VM"
+  elif [[ -n $first_child_title ]]; then
+    menu_title=$first_child_title
+  fi
+  printf -v menu_payload '{"menu":"%s"}' "$menu_id"
+  omarchy-shell shell hide omarchy.menu >/dev/null
+  wait_until "previous submenu $menu_id closes" 10 layer_absent "omarchy-menu"
+  omarchy-shell shell summon omarchy.menu "$menu_payload" >/dev/null
+  wait_until "submenu $menu_id appears on the overlay" 15 layer_on_overlay "omarchy-menu"
+  wait_until "submenu $menu_id opens" 15 screen_contains "$menu_title"
+  screenshot "success-menu-submenu-${menu_id//./-}"
+done <<<"$submenu_routes"
+
+omarchy-shell shell hide omarchy.menu >/dev/null
+wait_until "last submenu closes" 10 layer_absent "omarchy-menu"
+omarchy-shell shell summon omarchy.menu '{"menu":"root"}' >/dev/null
+wait_until "root menu reopens after submenu checks" 15 screen_contains "Apps"
+
 wtype -k Down
 sleep 1
 screenshot "success-menu-02-appearance-selected"
