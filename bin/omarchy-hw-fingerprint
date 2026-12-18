@@ -1,7 +1,16 @@
 #!/bin/bash
 
 # omarchy:summary=Returns true when a fingerprint reader is present
+# omarchy:args=[--print-source]
 # omarchy:hidden=true
+
+# Setup needs to know when the installed driver is the only way we found
+# the reader. The menu and the first-run invitation just need the exit code.
+option=${1:-}
+found() {
+  [[ $option == "--print-source" ]] && echo "$1"
+  exit 0
+}
 
 # Detect straight from sysfs so this works before fprintd/usbutils are
 # installed (the fingerprint setup pulls those in). USB vendor IDs listed here
@@ -25,14 +34,14 @@ if [[ -r $platform_readers ]]; then
     [[ $reader_glob == /* && -n $reader_value && -z $extra ]] || continue
     for reader_file in $reader_glob; do
       if [[ -r $reader_file && $(<"$reader_file") == "$reader_value" ]]; then
-        exit 0
+        found platform
       fi
     done
   done <"$platform_readers"
 fi
 
-# libfprint drives every reader it supports from userspace over libusb, so a
-# real reader sits there with no kernel driver bound to any of its interfaces.
+# libfprint drives USB readers from userspace over libusb, so a real USB
+# reader sits there with no kernel driver bound to any of its interfaces.
 # The other things these vendors build — Synaptics webcam bridges (usbio-bridge
 # on the Dell XPS 14), touchpads and touchscreens (usbhid), cameras (uvcvideo)
 # — all bind one. Only the vendor-ID guess needs this; a device that names
@@ -63,14 +72,22 @@ for dev in "$usb_devices_path"/*; do
     # the list above on purpose (Elan also makes touchscreens), so without these
     # they match nothing. FPC leads the string on every reader on record, and
     # three letters are little to match on, so require the prefix.
-    [[ $product == *fingerprint* || $product == *biometric* || $product == *elan:arm-m4* || $product == "fpc "* ]] && exit 0
+    [[ $product == *fingerprint* || $product == *biometric* || $product == *elan:arm-m4* || $product == "fpc "* ]] && found usb
   fi
 
   if [[ -r $dev/idVendor ]]; then
     vendor=$(<"$dev/idVendor")
     [[ $fingerprint_vendors == *" $vendor "* ]] &&
-      ! has_kernel_driver "$dev" && exit 0
+      ! has_kernel_driver "$dev" && found usb
   fi
 done
+
+# SPI readers can have no USB descriptor or platform entry. GetDefaultDevice
+# fails when there is no reader. Bound the wait since the menu asks too.
+if omarchy-cmd-present fprintd-enroll &&
+  busctl --system --quiet --timeout=2 call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
+    net.reactivated.Fprint.Manager GetDefaultDevice 2>/dev/null; then
+  found fprintd
+fi
 
 exit 1
