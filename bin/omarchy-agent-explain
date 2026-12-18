@@ -14,20 +14,10 @@ set -euo pipefail
 export MISE_OFFLINE=1 MISE_NOT_FOUND_AUTO_INSTALL=false MISE_EXEC_AUTO_INSTALL=false
 
 check=false
-exact=false
-shortened=false
 while (($#)); do
   case $1 in
   --check)
     check=true
-    shift
-    ;;
-  --exact)
-    exact=true
-    shift
-    ;;
-  --shortened)
-    shortened=true
     shift
     ;;
   --)
@@ -41,7 +31,7 @@ while (($#)); do
 done
 
 if [[ $check == "false" && -z ${1:-} ]]; then
-  echo "Usage: omarchy-agent-explain [--check] [--exact] [--shortened] [--] <command> [requested-by] [prompt-title]" >&2
+  echo "Usage: omarchy-agent-explain [--check] [--] <command> [requested-by] [prompt-title]" >&2
   exit 1
 fi
 
@@ -209,12 +199,12 @@ command=$(as_data "$1")
 caller=$(as_data "${2:-unknown}")
 title=$(as_data "${3:-unknown}")
 
-if [[ $exact == "true" ]]; then
-  note=" Its arguments are shell-quoted exactly as pkexec received them, with the program as polkit shows it."
-else
-  note=" Its quoting was lost, so where each argument starts and ends isn't known."
-fi
-if [[ $shortened == "true" ]]; then
+note=" Its quoting was lost, so where each argument starts and ends isn't known."
+# pkexec cuts a command line over 80 bytes to its first 38 bytes, " ... " and its last 37.
+if (
+  LC_ALL=C
+  [[ ${#1} -eq 80 && ${1:38:5} == " ... " ]]
+); then
   note+=" Part of the command is missing, so say that the missing part could change what it does."
 fi
 

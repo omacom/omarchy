@@ -17,68 +17,96 @@ function fingerprintConfiguredFromPamConfig(raw) {
   return false
 }
 
-// pkexec joins the command line without escaping it, so its arguments (and the
-// target user's name) can carry line breaks that push the rest of the command
-// out of view, or bidi controls that reorder it on screen. Show those
-// characters as escapes rather than letting them shape what the prompt shows.
-function visibleText(text) {
-  return String(text).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, function(c) {
-    if (c === "\n") return "\\n"
-    if (c === "\t") return "\\t"
-    if (c === "\r") return "\\r"
-    return "\\u" + ("000" + c.charCodeAt(0).toString(16)).slice(-4)
-  })
+// pkexec's prompt, with its command line between a backtick and a quote. The
+// line can hold quotes of its own, so it runs to the last one before " as".
+var pkexecPrompt = /^Authentication is (?:needed|required) to run [`']([\s\S]+)[`'] as (?:the super user|user )/i
+
+// The program a pkexec prompt asks to run, as its message names it; empty for
+// any other prompt.
+function promptProgram(message) {
+  var match = String(message || "").match(pkexecPrompt)
+  return match ? match[1] : ""
 }
 
-function authorizationRequest(message, tr) {
+// pkexec's prompt cuts a command line longer than 80 bytes to its first 38
+// and last 37, so one expected whole is cut the same way to match it. This
+// counts characters, which are bytes for an ASCII command line.
+function promptLine(line) {
+  var text = String(line || "")
+  return text.length > 80 ? text.slice(0, 38) + " ... " + text.slice(-37) : text
+}
+
+function matchesProgram(shown, want) {
+  if (!shown || !want) return false
+  if (want.charAt(0) === "/") return shown === want || shown === promptLine(want)
+  var clean = want.replace(/^\.\//, "")
+  var bare = "/" + clean
+  if (shown.slice(-bare.length) === bare && shown.slice(0, shown.length - bare.length).indexOf(" ") === -1) return true
+  if (shown.length !== 80 || shown.indexOf(" ... ") !== 38) return false
+  var head = shown.slice(0, 38)
+  var tail = shown.slice(-37)
+  if (bare.length < 37 || tail !== bare.slice(-37)) return false
+  var wantExe = "/" + clean.split(" ")[0]
+  if (head.indexOf(" ") !== -1) return head.split(" ")[0].slice(-wantExe.length) === wantExe
+  var lastSlash = head.lastIndexOf("/")
+  return lastSlash !== -1 && wantExe.indexOf(head.slice(lastSlash)) === 0
+}
+
+// A label a command asked for its next prompt (omarchy.polkit expect), when
+// this prompt is that one: pkexec running the program it named, before the
+// label went stale. Empty otherwise.
+function expectedLabel(message, expected, nowMs) {
+  if (!expected || !expected.label || nowMs > expected.until) return ""
+  return matchesProgram(promptProgram(message), String(expected.program || "")) ? String(expected.label) : ""
+}
+
+// Parse requester.py output ("<mark>\t<display name>\t<0|1>"); null otherwise.
+function parseRequester(text) {
+  var parts = String(text || "").trim().split("\t")
+  if (parts.length < 2) return null
+  var mark = parts[0]
+  var name = parts[1].trim()
+  if (!/^[a-z0-9-]+$/.test(mark) || name === "") return null
+  return { mark: mark, name: name, light: parts[2] === "1" }
+}
+
+// Collapse line breaks and runs of whitespace so a multi-line command or
+// message always fits on a single line in the pill above the password card.
+function singleLine(text) {
+  return String(text || "").replace(/\s+/g, " ").trim()
+}
+
+// A pkexec prompt names the agent it comes from, when that's known, while
+// the command itself sits on the second line under it. The parts go in
+// through functions, so a $ in a name stays as it is.
+function authorizationLabel(message, tr, agentName) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var text = String(message || "")
-  if (!text) return { title: t("polkit.authenticationNeeded", "Authentication is needed..."), program: "", args: "", command: "" }
-  // pkexec's message: "Authentication is needed to run `CMD' as the super user"
-  // (or "... as user NAME"). CMD is pkexec's cmdline_short, which keeps any
-  // quotes the command itself contains, so anchor on the fixed tail instead of
-  // stopping at the next quote.
-  var match = text.match(/^Authentication is (?:needed|required) to run [`']([\s\S]+)[`'] as (?:(the super user)|user ([\s\S]+))$/i)
-  if (!match) return { title: text, program: "", args: "", command: "" }
-
-  // pkexec separates the program from its arguments with one space. Split on
-  // that space only, so a control character at either boundary stays in the
-  // text and reaches visibleText() instead of being trimmed away.
-  var command = match[1].match(/^([^ ]+)(?: ([\s\S]*))?$/)
-  if (!command) return { title: text, program: "", args: "", command: "" }
-
-  // command keeps the message's text exactly, unescaped and with empty and
-  // space-padded arguments, for matching against the waiting pkexec.
-  return {
-    title: match[2] ? t("polkit.runAsRoot", "Run as root") : t("polkit.runAsUser", "Run as %1").replace("%1", function() { return visibleText(match[3]) }),
-    program: visibleText(command[1]),
-    args: visibleText(command[2] || ""),
-    command: match[1]
+  var match = text.match(pkexecPrompt)
+  if (match) {
+    var name = singleLine(agentName)
+    if (name !== "")
+      return t("polkit.authorizeAgentCommand", "Authorize %1 to run command").replace("%1", function() { return name })
+    return t("polkit.authorizeCommand", "Authorize running command")
   }
-}
-
-// omarchy-polkit-caller's JSON: who started pkexec, and the full command it was
-// given, shell-quoted and already capped.
-function callerFromOutput(exitCode, output) {
-  var info = null
-  if (exitCode === 0) {
-    try {
-      info = JSON.parse(String(output || ""))
-    } catch (e) {}
-  }
-  info = info || {}
-  return {
-    requestedBy: typeof info.requestedBy === "string" ? info.requestedBy : "",
-    command: typeof info.command === "string" ? info.command : "",
-    shortened: info.shortened === true
-  }
+  var clean = singleLine(text)
+  // udisks formatting a drive, named as udisks names it.
+  match = clean.match(/^Authentication is required to format (.+)$/i)
+  if (match) return t("polkit.authorizeFormatting", "Authorize formatting of %1").replace("%1", function() { return match[1] })
+  // Fingerprint setup policy message, translated through the shell catalog.
+  if (clean === "Set up fingerprint authentication")
+    return t("fingerprint.authorize", "Set up fingerprint authentication")
+  return clean
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
-    authorizationRequest: authorizationRequest,
-    callerFromOutput: callerFromOutput
+    singleLine: singleLine,
+    authorizationLabel: authorizationLabel,
+    promptProgram: promptProgram,
+    expectedLabel: expectedLabel,
+    parseRequester: parseRequester
   }
 }

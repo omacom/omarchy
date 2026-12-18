@@ -24,9 +24,37 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
   property int fieldHeight: Math.max(Style.space(42), Style.spacing.controlHeight)
 
-  property bool closing: false
+  // Set immediately on polkit auth success or cancel so the overlay drops its
+  // exclusive keyboard focus and pointer grab without waiting for polkitd to
+  // finish tearing down the D-Bus flow.
+  property bool dismissed: false
   property bool submitted: false
+  property bool cancelRevealed: false
   property string currentMessage: ""
+  // What a command asked its next prompt to say, as it knows what it's for
+  // and pkexec names only the program: one prompt, for that program, within
+  // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
+  property var expected: null
+  property string currentLabel: ""
+  // The coding agent a prompt comes from ({ mark, name, light }), whose icon
+  // in the agents plugin takes the padlock's place. Looked up per prompt, and
+  // the padlock waits for the answer so it doesn't flash before the mark.
+  property var currentAgent: null
+  property bool requesterPending: false
+  property int requestSerial: 0
+  // The default agent, when it can explain a command without tools, and its
+  // answer. It's only asked when the user presses Tab or clicks the hint.
+  property string explainerName: ""
+  property string explanation: ""
+  property string explainError: ""
+  property bool explaining: false
+  property int explainSerial: 0
+  readonly property bool canExplain: labelProgram !== "" && explainerName !== "" && !requesterPending && !submitted
+  readonly property url agentMarkSource: {
+    if (!currentAgent) return ""
+    var suffix = currentAgent.light && Util.luminance(background) >= 0.5 ? "-light.svg" : ".svg"
+    return Qt.resolvedUrl("../agents/assets/" + currentAgent.mark + suffix)
+  }
   property string currentPrompt: ""
   property string currentSupplementary: ""
   property bool responseRequired: false
@@ -39,46 +67,59 @@ Item {
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
   property int shakeOffset: 0
-  // The processes that ran pkexec, found by omarchy-polkit-caller. Any process
-  // can name itself anything, so the prompt says the chain isn't verified.
-  property string requestedBy: ""
-  // Bumped per prompt and on close, so a lookup still finishing for an earlier
-  // prompt can't fill in this one.
-  property int promptSerial: 0
-  property int callerSerial: 0
-  // The full command pkexec was given, shell-quoted, from a pkexec whose command
-  // matches what the message shows; the message itself shortens and flattens it.
-  property string callerCommand: ""
-  property bool callerShortened: false
-  // The default agent, when it can explain a command without tools, and its
-  // answer. It's only asked when the user presses Tab or clicks the hint.
-  property string agentName: ""
-  property string explanation: ""
-  property string explainError: ""
-  property bool explaining: false
-  property int explainSerial: 0
-  // Offered once the caller lookup is done, so the full command is used when it
-  // can be.
-  readonly property bool canExplain: hasCommand && agentName !== "" && !callerProc.running
+  // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
+  // the card unlocks it with the password itself, so a wrong one is asked again.
+  property string driveDevice: ""
+  property string driveLabel: ""
+  // Drives waiting their turn, as { device, label }: one card at a time.
+  property var driveQueue: []
 
-  readonly property bool dialogVisible: polkitAgent.isActive || closing
+  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+
+  onSubmittedChanged: if (submitted) hideCancel()
+
+  PointerMoveGate {
+    id: pointerGate
+    threshold: 8
+  }
+
+  function hideCancel() {
+    cancelRevealed = false
+    pointerGate.reset()
+  }
   // We show one method at a time. Fingerprint owns the dialog while PAM is
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
   readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
-  // What is being authorized: a title, plus the program and its arguments when
-  // the request comes from pkexec. Shown at the top of the card.
-  readonly property var request: PolkitModel.authorizationRequest(currentMessage, I18n.t)
-  readonly property bool hasHeader: request.title !== ""
-  readonly property bool hasCommand: request.program !== ""
-  readonly property int headerSpacing: Style.space(12)
-  readonly property int contentHeight: fieldHeight + (hasHeader ? header.implicitHeight + headerSpacing : 0)
-  readonly property int cardHeight: panel.height > 0 ? Math.min(contentHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : contentHeight + contentMargin * 2
-  // Password mode is a wide field, wider still when it has a command to show;
-  // fingerprint mode without a header collapses to a square that just frames
-  // the centered sensor icon.
-  readonly property int cardWidth: fingerprintMode && !hasHeader ? cardHeight : Math.min(Style.space(hasCommand ? 480 : 312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
+  readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
+  // Password mode is a wide field; fingerprint mode collapses to a square that
+  // just frames the centered sensor icon.
+  readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
+
+  // A pkexec prompt always shows what it runs on a dimmer second line under
+  // either the caller's reason or the default authorization heading.
+  function authorizationLabel(message) {
+    var label = PolkitModel.singleLine(currentLabel)
+    if (label !== "") return label
+    var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
+    return text !== "" ? text : I18n.t("polkit.authenticationNeeded")
+  }
+
+  // The command a pkexec prompt runs, shown on the second line under the heading.
+  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+
+  ShellIpc {
+    target: "omarchy.polkit"
+    function expect(program: string, label: string): string {
+      root.expected = { program: program, label: label, until: Date.now() + 60000 }
+      return "ok"
+    }
+    function unlockDrive(device: string, label: string): string {
+      root.queueDrive(device, label)
+      return "ok"
+    }
+  }
 
   function loadPamConfig(raw) {
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
@@ -88,59 +129,32 @@ Item {
     if (!laptopClosedProc.running) laptopClosedProc.running = true
   }
 
-  function clearRequest() {
-    requestedBy = ""
-    callerCommand = ""
-    callerShortened = false
+  function clearRequester() {
+    currentAgent = null
+    requesterPending = false
+    requesterTimeout.stop()
+    // A lookup still running is for a prompt that's gone, not for what comes
+    // next, a drive's card included.
+    requestSerial++
     explaining = false
     explanation = ""
     explainError = ""
     if (explainProc.running) explainProc.running = false
   }
 
-  function inspectRequest() {
-    promptSerial++
-    clearRequest()
-    agentName = ""
-    // A lookup still running for an earlier prompt is stopped first, and
-    // onRunningChanged starts this one once it has.
-    if (callerProc.running) callerProc.running = false
-    else if (hasCommand) startCallerLookup()
-    if (hasCommand && !explainCheckProc.running) explainCheckProc.running = true
-  }
-
-  function startCallerLookup() {
-    callerSerial = promptSerial
-    // Bounded, so a lookup stuck on a hung process can't hold up later prompts.
-    callerProc.command = ["timeout", "-k", "1", "2", "omarchy-polkit-caller", request.command]
-    callerProc.running = true
-  }
-
   function explain() {
-    if (!canExplain || explaining || explanation !== "" || submitted || closing) return
+    if (!canExplain || explaining || explanation !== "" || explainProc.running) return
     explaining = true
     explainError = ""
-    // An answer still running for an earlier prompt is stopped first, and
-    // onRunningChanged starts this one once it has.
-    if (explainProc.running) explainProc.running = false
-    else startExplaining()
-  }
-
-  function startExplaining() {
-    explainSerial = promptSerial
-    var exact = callerCommand !== ""
-    var shortened = exact ? callerShortened : request.command.indexOf(" ... ") !== -1
-    explainProc.command = ["omarchy-agent-explain"].concat(
-      exact ? ["--exact"] : [],
-      shortened ? ["--shortened"] : [],
-      ["--", exact ? callerCommand : request.command, requestedBy, request.title])
+    explainSerial = requestSerial
+    explainProc.command = ["omarchy-agent-explain", "--", PolkitModel.promptProgram(currentMessage), currentAgent ? currentAgent.name : "", authorizationLabel(currentMessage)]
     explainProc.running = true
   }
 
   function resetSnapshot() {
-    promptSerial++
-    clearRequest()
     currentMessage = ""
+    currentLabel = ""
+    clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
     responseRequired = false
@@ -148,6 +162,7 @@ Item {
     failed = false
     errorFlash = false
     submitted = false
+    hideCancel()
     passwordInput.text = ""
   }
 
@@ -165,15 +180,93 @@ Item {
     if (responseRequired) submitted = false
   }
 
+  function queueDrive(device, label) {
+    if (device === driveDevice || driveQueue.some(function(d) { return d.device === device })) return
+    driveQueue = driveQueue.concat([{ device: device, label: label }])
+    nextDrive()
+  }
+
+  function nextDrive() {
+    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    var next = driveQueue[0]
+    driveQueue = driveQueue.slice(1)
+    beginDrive(next.device, next.label)
+  }
+
+  function beginDrive(device, label) {
+    resetSnapshot()
+    driveDevice = device
+    driveLabel = label
+    currentLabel = I18n.t("polkit.unlockDrive").replace("%1", label)
+    responseRequired = true
+    Qt.callLater(refocus)
+  }
+
+  function driveChecked(device, exitCode, error) {
+    if (exitCode === 0) driveQueue = driveQueue.filter(function(d) { return d.device !== device })
+    // An answer for a drive no longer asked for (cancelled, or set aside for polkit).
+    if (device !== driveDevice) return
+    if (exitCode !== 0 && /Incorrect passphrase|No passphrase/.test(error)) {
+      triggerFailureFeedback()
+      return
+    }
+    if (exitCode !== 0) console.warn("omarchy drive unlock failed: " + error.trim())
+    driveDevice = ""
+    resetSnapshot()
+    nextDrive()
+  }
+
   function beginFlow() {
-    closeTimer.stop()
-    closing = false
+    // Polkit's own request takes the card; a drive being asked for waits first in line.
+    if (driveDevice !== "") {
+      driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
+      driveDevice = ""
+    }
+    // A new request starts fresh even if the previous flow is still tearing down.
+    dismissed = false
     submitted = false
+    hideCancel()
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
-    inspectRequest()
+    // Each request takes the label it was expected with, or none, so one
+    // arriving while the last dialog closes doesn't keep the last label. It is
+    // taken here and not in syncFromFlow, which runs first: Quickshell sets the
+    // flow, and with it isActive, before it says the request started.
+    currentLabel = PolkitModel.expectedLabel(currentMessage, expected, Date.now())
+    if (currentLabel !== "") expected = null
+    findRequester()
     Qt.callLater(refocus)
+  }
+
+  // Only a pkexec prompt names the command line its process can be found by.
+  // A lookup that hangs gives the padlock back after a second.
+  function findRequester() {
+    clearRequester()
+    explainerName = ""
+    requesterPending = PolkitModel.promptProgram(currentMessage) !== ""
+    if (!requesterPending) return
+    if (!explainCheckProc.running) explainCheckProc.running = true
+    requesterTimeout.restart()
+    lookUpRequester()
+  }
+
+  // One lookup runs at a time: a prompt that starts while the last one's
+  // still runs gets its own when that ends.
+  function lookUpRequester() {
+    if (requesterProc.running) return
+    requesterProc.forSerial = requestSerial
+    requesterProc.command = ["python3", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/polkit/requester.py", PolkitModel.promptProgram(currentMessage)]
+    requesterProc.running = true
+  }
+
+  function dismissPolkit() {
+    dismissed = true
+    // A queued drive may already have taken the card if cancelRequest() ran first.
+    if (driveDevice === "") {
+      resetSnapshot()
+      nextDrive()
+    }
   }
 
   function refocus() {
@@ -184,14 +277,20 @@ Item {
     else passwordInput.forceActiveFocus()
   }
 
-  // The header scrolls when a short screen clamps the card; keyboard users reach
-  // the hidden part with Page Up and Page Down while focus stays on the field.
-  function scrollHeader(pages) {
-    var max = Math.max(0, headerView.contentHeight - headerView.height)
-    headerView.contentY = Math.max(0, Math.min(max, headerView.contentY + pages * headerView.height))
-  }
-
   function submitResponse() {
+    if (driveDevice !== "") {
+      if (submitted) return
+      submitted = true
+      errorFlash = false
+      driveUnlock.secret = passwordInput.text
+      driveUnlock.device = driveDevice
+      driveUnlock.command = ["udisksctl", "unlock", "--no-user-interaction", "--block-device", driveDevice, "--key-file", "/dev/stdin"]
+      driveUnlock.stdinEnabled = true
+      driveUnlock.running = true
+      passwordInput.text = ""
+      keyCatcher.forceActiveFocus()
+      return
+    }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = true
@@ -203,11 +302,12 @@ Item {
 
   function cancelRequest() {
     var flow = polkitAgent.flow
-    passwordInput.text = ""
-    submitted = false
-    closing = true
-    closeTimer.restart()
-    if (flow) flow.cancelAuthenticationRequest()
+    var hadDrive = driveDevice !== ""
+    driveDevice = ""
+    if (!hadDrive && polkitAgent.isActive) dismissed = true
+    resetSnapshot()
+    if (!hadDrive && flow) flow.cancelAuthenticationRequest()
+    nextDrive()
   }
 
   function triggerFailureFeedback() {
@@ -217,16 +317,6 @@ Item {
     errorTimer.restart()
     shakeAnimation.restart()
     Qt.callLater(refocus)
-  }
-
-  Timer {
-    id: closeTimer
-    interval: 300
-    repeat: false
-    onTriggered: {
-      closing = false
-      resetSnapshot()
-    }
   }
 
   Timer {
@@ -252,24 +342,28 @@ Item {
   }
 
   Process {
-    id: laptopClosedProc
-    command: ["bash", "-c", "omarchy-hw-laptop-closed && echo closed || echo open"]
-    stdout: StdioCollector { id: laptopClosedOut; waitForEnd: true }
-    onExited: root.laptopClosed = String(laptopClosedOut.text || "").trim() === "closed"
+    id: requesterProc
+    property int forSerial: 0
+    stdout: StdioCollector { id: requesterOut; waitForEnd: true }
+    onExited: {
+      if (forSerial === root.requestSerial) {
+        requesterTimeout.stop()
+        if (root.dialogVisible) root.currentAgent = PolkitModel.parseRequester(requesterOut.text)
+        root.requesterPending = false
+      } else if (root.requesterPending) {
+        Qt.callLater(root.lookUpRequester)
+      }
+    }
   }
 
-  Process {
-    id: callerProc
-    stdout: StdioCollector { id: callerOut; waitForEnd: true }
-    onExited: function(exitCode) {
-      if (root.callerSerial !== root.promptSerial) return
-      var caller = PolkitModel.callerFromOutput(exitCode, callerOut.text)
-      root.requestedBy = caller.requestedBy
-      root.callerCommand = caller.command
-      root.callerShortened = caller.shortened
+  Timer {
+    id: requesterTimeout
+    interval: 1000
+    repeat: false
+    onTriggered: {
+      root.requestSerial++
+      root.requesterPending = false
     }
-    // A new prompt arrived while an earlier lookup was still running.
-    onRunningChanged: if (!running && root.hasCommand && root.callerSerial !== root.promptSerial) root.startCallerLookup()
   }
 
   Process {
@@ -277,7 +371,7 @@ Item {
     command: ["timeout", "-k", "1", "5", "omarchy-agent-explain", "--check"]
     stdout: StdioCollector { id: explainCheckOut; waitForEnd: true }
     onExited: function(exitCode) {
-      root.agentName = exitCode === 0 ? String(explainCheckOut.text || "").trim() : ""
+      root.explainerName = exitCode === 0 ? String(explainCheckOut.text || "").trim() : ""
     }
   }
 
@@ -287,28 +381,43 @@ Item {
     stderr: StdioCollector { id: explainErr; waitForEnd: true }
     onExited: function(exitCode) {
       // Stopped because the prompt moved on or closed; nothing to show it in.
-      if (!root.explaining || root.explainSerial !== root.promptSerial) return
+      if (!root.explaining || root.explainSerial !== root.requestSerial) return
       root.explaining = false
       var answer = String(explainOut.text || "").trim()
       if (exitCode === 0 && answer !== "") {
         root.explanation = answer
       } else {
         var lines = String(explainErr.text || "").trim().split("\n")
-        root.explainError = (lines[lines.length - 1] || I18n.t("polkit.explainFailed").arg(root.agentName)).replace(/\.$/, "")
+        root.explainError = (lines[lines.length - 1] || I18n.t("polkit.explainFailed").arg(root.explainerName)).replace(/\.$/, "")
       }
     }
+    // It never started: no answer is coming.
     onRunningChanged: {
       if (running || !root.explaining) return
-      if (root.explainSerial !== root.promptSerial && !root.closing && !root.submitted) {
-        // Tab was pressed while an answer for an earlier prompt was stopping.
-        root.startExplaining()
-      } else {
-        // It never started, or the prompt is closing or submitted: no answer is
-        // coming.
-        root.explaining = false
-        if (root.explainSerial === root.promptSerial) root.explainError = I18n.t("polkit.explainNoStart").arg(root.agentName)
-      }
+      root.explaining = false
+      root.explainError = I18n.t("polkit.explainNoStart").arg(root.explainerName)
     }
+  }
+
+  Process {
+    id: laptopClosedProc
+    command: ["bash", "-c", "omarchy-hw-laptop-closed && echo closed || echo open"]
+    stdout: StdioCollector { id: laptopClosedOut; waitForEnd: true }
+    onExited: root.laptopClosed = String(laptopClosedOut.text || "").trim() === "closed"
+  }
+
+  // The password goes over stdin, never argv, and closing stdin ends it.
+  Process {
+    id: driveUnlock
+    property string secret: ""
+    property string device: ""
+    stderr: StdioCollector { id: driveUnlockError; waitForEnd: true }
+    onStarted: {
+      write(secret)
+      secret = ""
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
   PolkitAgent {
@@ -318,7 +427,13 @@ Item {
     onAuthenticationRequestStarted: root.beginFlow()
     onIsActiveChanged: {
       if (isActive) root.syncFromFlow()
-      else if (!root.closing) root.resetSnapshot()
+      else {
+        root.dismissed = false
+        if (root.driveDevice === "") {
+          root.resetSnapshot()
+          root.nextDrive()
+        }
+      }
     }
     onIsRegisteredChanged: {
       if (isRegistered) console.log("omarchy polkit agent registered")
@@ -346,13 +461,11 @@ Item {
     }
 
     function onAuthenticationSucceeded() {
-      root.closing = true
-      closeTimer.restart()
+      root.dismissPolkit()
     }
 
     function onAuthenticationRequestCancelled() {
-      root.closing = true
-      closeTimer.restart()
+      root.dismissPolkit()
     }
   }
 
@@ -370,6 +483,14 @@ Item {
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     exclusionMode: ExclusionMode.Ignore
 
+    HoverHandler {
+      onPointChanged: {
+        if (hovered && !root.cancelRevealed && pointerGate.moved(panel.contentItem, point.position)) {
+          root.cancelRevealed = true
+        }
+      }
+    }
+
     Rectangle {
       anchors.fill: parent
       color: root.scrim
@@ -377,7 +498,10 @@ Item {
 
     MouseArea {
       anchors.fill: parent
-      onClicked: root.refocus()
+      onClicked: {
+        root.cancelRevealed = true
+        root.refocus()
+      }
     }
 
     BorderSurface {
@@ -406,9 +530,6 @@ Item {
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             if (root.responseRequired) root.submitResponse()
             event.accepted = true
-          } else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
-            root.scrollHeader(event.key === Qt.Key_PageDown ? 1 : -1)
-            event.accepted = true
           } else if (event.key === Qt.Key_Tab) {
             root.explain()
             event.accepted = true
@@ -416,148 +537,10 @@ Item {
         }
       }
 
-      // On a short screen the card is clamped below what the header needs; the
-      // header scrolls inside the space above the password row instead of
-      // running underneath it.
-      Flickable {
-        id: headerView
-        visible: root.hasHeader
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.topMargin: card.contentTopInset
-        anchors.rightMargin: card.contentRightInset
-        anchors.leftMargin: card.contentLeftInset
-        height: Math.max(0, Math.min(header.implicitHeight, card.height - card.contentTopInset - card.contentBottomInset - (root.fieldHeight - card.borderTop - card.borderBottom) - root.headerSpacing))
-        contentWidth: width
-        contentHeight: header.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-
-        Column {
-          id: header
-          width: headerView.width
-          spacing: Style.space(8)
-
-          Text {
-            textFormat: Text.PlainText
-            width: parent.width
-            text: root.request.title
-            color: root.foreground
-            opacity: 0.6
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.Wrap
-            maximumLineCount: 3
-            elide: Text.ElideRight
-          }
-
-          Rectangle {
-            visible: root.hasCommand
-            width: parent.width
-            height: commandFlow.implicitHeight + Style.space(8) * 2
-            radius: root.cornerRadius
-            color: Util.alpha(root.foreground, 0.06)
-
-            // The program stays on the first line; its arguments follow on the
-            // same line when they fit and wrap below it when they don't. The
-            // arguments are never cut off: this is what the user is approving,
-            // and pkexec already caps the command line at about 80 bytes.
-            Flow {
-              id: commandFlow
-              x: Style.space(10)
-              y: Style.space(8)
-              width: parent.width - Style.space(10) * 2
-              spacing: Style.space(8)
-
-              Text {
-                textFormat: Text.PlainText
-                width: Math.min(implicitWidth, commandFlow.width)
-                text: root.request.program
-                color: root.accent
-                font.family: Style.fontFamily
-                font.pixelSize: Style.font.body
-                font.bold: true
-                wrapMode: Text.WrapAnywhere
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                visible: text !== ""
-                width: Math.min(implicitWidth, commandFlow.width)
-                text: root.request.args
-                color: root.foreground
-                font.family: Style.fontFamily
-                font.pixelSize: Style.font.body
-                wrapMode: Text.WrapAnywhere
-              }
-            }
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            visible: root.requestedBy !== ""
-            width: parent.width
-            clip: true
-            text: I18n.t("polkit.requestedBy").arg(root.requestedBy)
-            color: root.foreground
-            opacity: 0.6
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            visible: root.canExplain && root.explanation === "" && !root.submitted
-            width: parent.width
-            text: root.explaining ? I18n.t("polkit.asking").arg(root.agentName)
-              : root.explainError !== "" ? I18n.t("polkit.retryHint").arg(root.explainError)
-              : I18n.t("polkit.askHint").arg(root.agentName)
-            color: root.explainError !== "" ? Commons.Color.polkit.textError : root.accent
-            opacity: root.explaining ? 0.6 : 1
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-
-            MouseArea {
-              anchors.fill: parent
-              enabled: !root.explaining
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                root.explain()
-                root.refocus()
-              }
-            }
-          }
-
-          // The answer is labeled as a guess: the command it describes was written
-          // by whatever asked for root.
-          Text {
-            textFormat: Text.PlainText
-            visible: root.explanation !== ""
-            width: parent.width
-            clip: true
-            text: I18n.t("polkit.guess").arg(root.agentName).arg(root.explanation)
-            color: root.foreground
-            opacity: 0.8
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.Wrap
-            maximumLineCount: 7
-            elide: Text.ElideRight
-          }
-        }
-      }
-
-      // Fingerprint mode shows just the sensor icon in place of the field \u2014 no
+      // Fingerprint mode shows just the sensor icon, centered and alone \u2014 no
       // padlock, no field, no prompt text.
       OpticalGlyph {
-        anchors.centerIn: cardRow
+        anchors.centerIn: parent
         width: Math.round(root.fieldHeight * 0.7)
         height: width
         visible: root.fingerprintMode
@@ -570,24 +553,39 @@ Item {
       Row {
         id: cardRow
         visible: !root.fingerprintMode
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.fill: parent
+        anchors.topMargin: card.contentTopInset
         anchors.rightMargin: card.contentRightInset
         anchors.bottomMargin: card.contentBottomInset
         anchors.leftMargin: card.contentLeftInset
-        height: root.fieldHeight - card.borderTop - card.borderBottom
         spacing: Style.space(14)
 
-        Text {
-          text: "\uf023"
-          color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.iconLarge
+        Item {
           width: Style.space(26)
           height: root.fieldHeight
-          horizontalAlignment: Text.AlignHCenter
-          verticalAlignment: Text.AlignVCenter
+
+          Image {
+            id: agentMark
+            anchors.centerIn: parent
+            width: Style.font.iconLarge
+            height: width
+            source: root.agentMarkSource
+            sourceSize.width: width * 2
+            sourceSize.height: height * 2
+            fillMode: Image.PreserveAspectFit
+            visible: status === Image.Ready
+          }
+
+          Text {
+            anchors.fill: parent
+            visible: !agentMark.visible && !root.requesterPending
+            text: "\uf023"
+            color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.iconLarge
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+          }
         }
 
         Item {
@@ -599,6 +597,7 @@ Item {
             anchors.fill: parent
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
+            selectByMouse: true
             clip: true
             selectionColor: Util.alpha(root.accent, 0.45)
             selectedTextColor: root.foreground
@@ -611,17 +610,20 @@ Item {
             readOnly: root.submitted || root.errorFlash
             enabled: root.dialogVisible
             onAccepted: root.submitResponse()
+            onTextEdited: root.hideCancel()
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
                 root.cancelRequest()
-                event.accepted = true
-              } else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
-                root.scrollHeader(event.key === Qt.Key_PageDown ? 1 : -1)
                 event.accepted = true
               } else if (event.key === Qt.Key_Tab) {
                 root.explain()
                 event.accepted = true
               }
+            }
+
+            HoverHandler {
+              enabled: !passwordInput.readOnly
+              cursorShape: Qt.IBeamCursor
             }
           }
 
@@ -647,14 +649,161 @@ Item {
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             visible: passwordInput.visible && passwordInput.activeFocus && passwordInput.text.length === 0 && !root.submitted && !root.errorFlash
           }
+        }
+      }
+    }
+
+    Rectangle {
+      // Waits for the agent with the mark when its line names it, unless a
+      // label is already known.
+      visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
+      // Measured apart from the lines, whose width follows this one.
+      width: {
+        var labelWidth = Math.max(labelMetrics.advanceWidth, labelMetrics.boundingRect.width)
+        var programWidth = root.labelProgram !== "" ? Math.max(programMetrics.advanceWidth, programMetrics.boundingRect.width) : 0
+        // Room for the hint and the answer, which wrap.
+        var explainWidth = root.canExplain || root.explanation !== "" ? Style.space(360) : 0
+        var naturalWidth = Math.ceil(Math.max(labelWidth, programWidth, explainWidth)) + Style.space(24)
+        return panel.width > 0 ? Math.min(naturalWidth, Math.max(0, panel.width - Style.gapsOut * 2)) : naturalWidth
+      }
+      height: Math.max(Style.space(28), justificationLines.implicitHeight + Style.space(root.labelProgram !== "" ? 16 : 10))
+      anchors.horizontalCenter: card.horizontalCenter
+      anchors.bottom: card.top
+      anchors.bottomMargin: Style.space(10)
+      radius: root.cornerRadius
+      color: root.background
+      clip: true
+
+      TextMetrics { id: labelMetrics; font: justificationText.font; text: justificationText.text }
+      TextMetrics { id: programMetrics; font: programText.font; text: programText.text }
+
+      Column {
+        id: justificationLines
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: Style.space(12)
+        anchors.rightMargin: Style.space(12)
+        spacing: Style.space(3)
+
+        Text {
+          id: justificationText
+          textFormat: Text.PlainText
+          width: parent.width
+          maximumLineCount: 1
+          text: root.authorizationLabel(root.currentMessage)
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          elide: root.labelProgram !== "" ? Text.ElideRight : Text.ElideMiddle
+        }
+
+        Text {
+          id: programText
+          textFormat: Text.PlainText
+          width: parent.width
+          maximumLineCount: 1
+          visible: text !== ""
+          text: root.labelProgram
+          color: root.foreground
+          opacity: 0.6
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          elide: Text.ElideMiddle
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          visible: root.canExplain && root.explanation === ""
+          width: parent.width
+          text: root.explaining ? I18n.t("polkit.asking").arg(root.explainerName)
+            : root.explainError !== "" ? I18n.t("polkit.retryHint").arg(root.explainError)
+            : I18n.t("polkit.askHint").arg(root.explainerName)
+          color: root.explainError !== "" ? Commons.Color.polkit.textError : root.accent
+          opacity: root.explaining ? 0.6 : 1
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.Wrap
+          maximumLineCount: 2
+          elide: Text.ElideRight
 
           MouseArea {
             anchors.fill: parent
-            acceptedButtons: Qt.LeftButton
-            enabled: passwordInput.visible
-            onClicked: passwordInput.forceActiveFocus()
+            enabled: !root.explaining
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              root.explain()
+              root.refocus()
+            }
           }
         }
+
+        // Labeled as a guess: the command it describes was written by whatever
+        // asked for root.
+        Text {
+          textFormat: Text.PlainText
+          visible: root.explanation !== ""
+          width: parent.width
+          text: I18n.t("polkit.guess").arg(root.explainerName).arg(root.explanation)
+          color: root.foreground
+          opacity: 0.8
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.Wrap
+          maximumLineCount: 7
+          elide: Text.ElideRight
+        }
+      }
+    }
+
+    Rectangle {
+      id: cancelPill
+      property real shown: root.cancelRevealed ? 1 : 0
+      Behavior on shown {
+        id: cancelShowing
+        enabled: root.dialogVisible
+        NumberAnimation {
+          duration: Style.duration(cancelShowing.targetValue > 0 ? 180 : 120)
+          easing.type: Easing.Bezier
+          easing.bezierCurve: Style.easeOut
+        }
+      }
+      visible: shown > 0
+      opacity: shown
+      width: Math.ceil(cancelText.implicitWidth) + Style.space(24)
+      height: Math.max(Style.space(28), Math.ceil(cancelText.implicitHeight) + Style.space(10))
+      anchors.horizontalCenter: card.horizontalCenter
+      anchors.top: card.bottom
+      anchors.topMargin: Style.space(10)
+      radius: root.cornerRadius
+      color: cancelMouse.containsMouse ? Qt.tint(root.background, Style.hoverFillFor(root.foreground, root.accent)) : root.background
+      transform: Translate { y: -Style.space(4) * (1 - cancelPill.shown) }
+
+      Behavior on color { ColorAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
+
+      Text {
+        id: cancelText
+        textFormat: Text.PlainText
+        anchors.centerIn: parent
+        text: I18n.t("common.cancel")
+        color: root.foreground
+        opacity: cancelMouse.containsMouse ? 1.0 : 0.72
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        Behavior on opacity { NumberAnimation { duration: Style.duration(120); easing.type: Easing.InOutQuad } }
+      }
+
+      MouseArea {
+        id: cancelMouse
+        anchors.fill: parent
+        enabled: root.cancelRevealed
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.cancelRequest()
       }
     }
   }
