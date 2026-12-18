@@ -79,6 +79,7 @@ run_logged "$OMARCHY_INSTALL/hardware/apple/fix-mbp16-1-gpu-order.sh"
 # after its last step.
 run_logged "$OMARCHY_INSTALL/hardware/gpu-memory.sh"
 run_logged "$OMARCHY_INSTALL/hardware/raspberrypi/raspberry-pi-4.sh"
+run_logged "$OMARCHY_INSTALL/hardware/raspberrypi/raspberry-pi-5.sh"
 run_logged "$OMARCHY_INSTALL/hardware/radxa/orion.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/dtb-uki.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/kernel-params.sh"
