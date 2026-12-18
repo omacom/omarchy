@@ -691,17 +691,37 @@ state=/tmp/omarchy-1000/omarchy-update-stay-awake-$run_id
 launch_helper_pid=""
 cleanup() {
   set +e
-  if [[ -n $launch_helper_pid ]]; then
-    kill -KILL "$launch_helper_pid" 2>/dev/null
-    wait "$launch_helper_pid" 2>/dev/null
+  : >/tmp/omarchy-launch-release
+  local pids=()
+  if [[ -r /tmp/launch-home/inhibitors ]]; then
+    while IFS= read -r inhibitor_pid; do
+      [[ $inhibitor_pid =~ ^[1-9][0-9]*$ ]] && pids+=("$inhibitor_pid")
+    done < /tmp/launch-home/inhibitors
   fi
   if [[ -r $state/inhibit-pid ]]; then
     local inhibitor_pid=""
     read -r _ inhibitor_pid _ <"$state/inhibit-pid" || true
-    if [[ $inhibitor_pid =~ ^[1-9][0-9]*$ ]]; then
-      kill -KILL "$inhibitor_pid" 2>/dev/null
-    fi
+    [[ $inhibitor_pid =~ ^[1-9][0-9]*$ ]] && pids+=("$inhibitor_pid")
   fi
+  [[ -n $launch_helper_pid ]] && pids+=("$launch_helper_pid")
+  local pid
+  for pid in "${pids[@]}"; do
+    kill -TERM "$pid" 2>/dev/null
+  done
+  for _ in {1..50}; do
+    local running=0
+    for pid in "${pids[@]}"; do
+      [[ -e /proc/$pid ]] || continue
+      [[ $(awk '{ print $3 }' "/proc/$pid/stat" 2>/dev/null || true) == Z ]] && continue
+      running=1
+    done
+    (( running == 0 )) && break
+    sleep 0.02
+  done
+  for pid in "${pids[@]}"; do
+    kill -KILL "$pid" 2>/dev/null
+  done
+  wait "$launch_helper_pid" 2>/dev/null
 }
 trap cleanup EXIT
 
