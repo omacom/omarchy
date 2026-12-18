@@ -3016,8 +3016,8 @@ first_start && fail "Voice started while its model was still installing"
 sleep 0.3
 [[ $(grep -c '^models use' "$FIRST_LOG") == 1 ]] || fail "a second press started a second setup" "$(cat "$FIRST_LOG")"
 touch "$FIRST_RELEASE"
-first_installed=$(jq -r '."voice.installed"' "$ROOT/default/i18n/en/cli.json")
-first_log_has "${first_installed//%1/English}" || fail "the finished setup was not announced" "$(cat "$FIRST_LOG")"
+first_ready=$(jq -r '."voice.ready"' "$ROOT/default/i18n/en/cli.json")
+first_log_has "$first_ready --exec omarchy-voice start" || fail "the finished setup did not offer to start Voice" "$(cat "$FIRST_LOG")"
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
 

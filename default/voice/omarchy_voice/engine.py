@@ -429,7 +429,7 @@ def set_up_first_voice() -> None:
       _vlog("voice_lookup_failed", error=type(exc).__name__)
     break
   else:
-    notify(voice_phrase(language, "voice.machineUnsupported"), reason)
+    notify(voice_phrase(language, "voice.machineUnsupported"), reason, options=("-u", "critical"))
     return
 
   rdir = runtime_dir()

@@ -87,7 +87,7 @@ def send_offer(language, recommendation, token):
   ).returncode == 0
 
 
-def replace_setup_notification(summary, body="", *, options=()):
+def replace_setup_notification(summary, body="", *, options=(), actions=()):
   """Every step of a setup updates one notification, however often Super + D is pressed meanwhile."""
   runtime = os.environ.get("XDG_RUNTIME_DIR")
   id_file = Path(runtime) / "omarchy-voice-setup-notification" if runtime else None
@@ -96,7 +96,7 @@ def replace_setup_notification(summary, body="", *, options=()):
   except OSError:
     last = ""
   replace = ("-r", last) if last.isascii() and last.isdecimal() else ()
-  notification_id = notify(summary, body, options=("-p", *options, *replace)).stdout.strip()
+  notification_id = notify(summary, body, options=("-p", *options, *replace), actions=actions).stdout.strip()
   if id_file and notification_id.isascii() and notification_id.isdecimal():
     with suppress(OSError):
       id_file.write_text(notification_id)
@@ -109,7 +109,7 @@ def notify_installing(language):
     # The size is a nicety; setup reports any real problem itself.
     recommendation = None
   replace_setup_notification(
-    voice_phrase(language, "voice.installing", voice_locale(language).get("name", language)),
+    voice_phrase(language, "voice.settingUp"),
     describe_download(language, recommendation) if recommendation else "",
     options=("--transient", "-t", "30000"),
   )
@@ -128,10 +128,13 @@ def setup_with_notifications(language):
     result = subprocess.CompletedProcess([], 1, "", str(exc))
   if result.returncode == 0:
     # Setup can succeed while the departing model is still in use.
-    replace_setup_notification(voice_phrase(language, "voice.installed", name), result.stderr.strip())
+    replace_setup_notification(
+      voice_phrase(language, "voice.ready"), result.stderr.strip() or voice_phrase(language, "voice.readyBody", name),
+      options=("--sticky",), actions=("--exec", "omarchy-voice", "start"),
+    )
   else:
     output = "\n".join((result.stdout, result.stderr))
     lines = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", output).strip().splitlines()
     reason = next((line for line in reversed(lines) if line.startswith("Error:")), lines[-1] if lines else "")
-    replace_setup_notification(voice_phrase(language, "voice.installFailed", name), reason, options=("-u", "normal"))
+    replace_setup_notification(voice_phrase(language, "voice.setupFailed"), reason, options=("-u", "critical"))
   return result.returncode
