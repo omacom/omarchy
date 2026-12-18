@@ -3799,7 +3799,39 @@ def _cursor_ide_value(state_db: Path, key: str) -> str:
 
 
 def _cursor_ide_token(state_db: Path) -> str:
-  return _cursor_ide_value(state_db, "cursorAuth/accessToken")
+  # Encrypted editor values (cursor-safe-storage:…) are not dashboard bearers;
+  # treating them as live tokens made machines with an editor install report
+  # Sign-in expired instead of reading the CLI's keyring sign-in.
+  token = _cursor_ide_value(state_db, "cursorAuth/accessToken")
+  return "" if token.startswith("cursor-safe-storage:") else token
+
+
+def _cursor_keyring_unlocked() -> bool:
+  # secret-tool lookup can prompt. Look up only when SearchItems confirms an unlocked match.
+  try:
+    raw = subprocess.check_output(
+      ["busctl", "--user", "--timeout=2", "--json=short", "call", "org.freedesktop.secrets",
+       "/org/freedesktop/secrets", "org.freedesktop.Secret.Service", "SearchItems", "a{ss}", "2",
+       "service", "cursor-credentials", "account", "cursor-user"],
+      text=True, stderr=subprocess.DEVNULL, timeout=3, env=runtime_env(),
+    )
+    unlocked, _ = json.loads(raw)["data"]
+    return isinstance(unlocked, list) and bool(unlocked)
+  except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+    return False
+
+
+def _cursor_keyring_auth() -> dict[str, Any]:
+  if not _cursor_keyring_unlocked():
+    return {}
+  try:
+    raw = subprocess.check_output(
+      ["secret-tool", "lookup", "service", "cursor-credentials", "account", "cursor-user"],
+      text=True, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, env=runtime_env(),
+    )
+    return obj(json.loads(raw))
+  except (OSError, subprocess.SubprocessError, ValueError):
+    return {}
 
 
 def cursor_account_name(token: str, state_db: Path | None = None) -> str:
@@ -3816,13 +3848,18 @@ def cursor_account_name(token: str, state_db: Path | None = None) -> str:
 
 
 def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) -> str:
-  """The token the user exported, the credential the Cursor CLI stores, or
-  the editor's sign-in, in that order.
+  """The token the user exported, the credential the Cursor CLI stores (in
+  its auth file, or the keyring when the file points there), or the editor's
+  sign-in, in that order.
 
   CURSOR_AUTH_TOKEN is a bearer as it stands. CURSOR_API_KEY is not: the CLI
   trades it for an access token and keeps that beside the key in its auth
-  file, so the stored token stands for the key only while it was traded for
-  this one. The key itself never goes out as a bearer.
+  file (or keyring), so the stored token stands for the key only while it was
+  traded for this one. The key itself never goes out as a bearer.
+
+  When auth.json only records `storedIn: os-secret-store`, the sign-in lives
+  in the Secret Service instead of that file; this reads it from there before
+  falling back to the editor database.
 
   A sign-in that has lapsed gives way to the next one that hasn't: someone
   who ran the CLI once and now lives in the editor would otherwise wait on a
@@ -3832,6 +3869,12 @@ def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) ->
   if bearer:
     return bearer
   auth = read_json(auth_path or cursor_auth_path())
+  # Resolve the keyring into auth before any accessToken / apiKey reads, so
+  # CURSOR_API_KEY trading still works when the CLI only left a storedIn pointer.
+  if auth.get("storedIn") == "os-secret-store" and not str(auth.get("accessToken") or "").strip():
+    keyring = _cursor_keyring_auth()
+    if keyring:
+      auth = keyring
   key = str(os.environ.get("CURSOR_API_KEY") or "").strip()
   traded = str(auth.get("accessToken") or "").strip()
   if key:
