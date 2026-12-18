@@ -898,3 +898,59 @@ printf '[]\n' >"$sweep_hist"
 [[ ! -e $sweep_dir/kept.png && ! -e $sweep_dir/kept-kind.png ]] || fail "clipboard orphan sweep removes aged images after history is cleared"
 [[ $(<"$sweep_dir/recent.png") == "recent" ]] || fail "clipboard orphan sweep still preserves recent images on empty history"
 pass "clipboard orphan sweep cleans aged images when history is empty"
+
+require_command lua
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "universal clipboard routes Cursor only when its keybindings are enabled"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local window = { class = "cursor", pid = 1, tags = {} }
+local marker_exists = false
+local command_line = "/usr/bin/cursor\0"
+local open = io.open
+io.open = function(path, mode)
+  if path:match("/omarchy/cursor%-clipboard$") then
+    return marker_exists and { close = function() end } or nil
+  end
+  if path == "/proc/1/cmdline" then
+    return { read = function() return command_line end, close = function() end }
+  end
+  return open(path, mode)
+end
+
+local sent = {}
+hl = {
+  dispatch = function(event) sent[#sent + 1] = event end,
+  dsp = { send_key_state = function(event) return event end },
+  get_active_window = function() return window end,
+  timer = function(callback) callback() end,
+}
+local bindings = {}
+require("default.hypr.helpers")
+o.bind = function(keys, _, callback) bindings[keys] = callback end
+require("default.hypr.bindings.clipboard")
+
+local function expect(callback, mods, key)
+  sent = {}
+  callback()
+  assert(#sent == 2)
+  assert(sent[1].state == "down" and sent[2].state == "up")
+  for _, event in ipairs(sent) do
+    assert(event.mods == mods and event.key == key)
+  end
+end
+
+expect(bindings["SUPER + C"], "CTRL", "C")
+marker_exists = true
+expect(bindings["SUPER + C"], "CTRL", "Insert")
+expect(bindings["SUPER + V"], "SHIFT", "Insert")
+expect(o.universal_paste, "SHIFT", "Insert")
+command_line = "/usr/bin/cursor\0--disable-extensions\0"
+expect(o.universal_paste, "CTRL", "V")
+command_line = "/usr/bin/cursor\0--profile=Work\0"
+expect(o.universal_paste, "CTRL", "V")
+window = { class = "foot", tags = { "terminal*" } }
+expect(bindings["SUPER + C"], "CTRL SHIFT", "C")
+window = nil
+expect(o.universal_paste, "CTRL", "V")
+LUA
+pass "universal clipboard dispatches the expected shortcuts for Cursor and other surfaces"

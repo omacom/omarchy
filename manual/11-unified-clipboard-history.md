@@ -16,6 +16,12 @@ Use `Super + A`, then `Super + C` to copy everything in a focused text field or 
 
 _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images, but `Super + V` for pasting text._
 
+### Cursor
+
+Omarchy installs the Omarchy Clipboard keybindings when you install Cursor from the menu or update an existing installation. Use `Super + C` and `Super + V` in the editor and integrated terminal. In the terminal, `Ctrl + C` still interrupts a command and `Ctrl + Shift + Insert` pastes the Linux primary selection.
+
+If you disable the extension in Cursor, run `omarchy-setup-cursor-clipboard --disable` to restore the standard Omarchy shortcuts for Cursor. Run `omarchy-setup-cursor-clipboard` to reinstall the keybindings and enable the integration again.
+
 ### Clipboard history
 
 `Super + Ctrl + V` opens the clipboard history, which is provided by the Omarchy shell and works for both text and images.

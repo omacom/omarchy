@@ -1,0 +1,34 @@
+{
+  "name": "cursor-clipboard",
+  "displayName": "Omarchy Clipboard",
+  "description": "Omarchy clipboard shortcuts for Cursor",
+  "version": "1.0.1",
+  "publisher": "omarchy",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "contributes": {
+    "keybindings": [
+      {
+        "key": "ctrl+insert",
+        "command": "workbench.action.terminal.copySelection",
+        "when": "terminalFocus"
+      },
+      {
+        "key": "shift+insert",
+        "command": "workbench.action.terminal.paste",
+        "when": "terminalFocus"
+      },
+      {
+        "key": "ctrl+shift+insert",
+        "command": "workbench.action.terminal.pasteSelection",
+        "when": "terminalFocus"
+      }
+    ]
+  },
+  "__metadata": {
+    "installedTimestamp": 1797603908871,
+    "targetPlatform": "undefined",
+    "size": 1435
+  }
+}

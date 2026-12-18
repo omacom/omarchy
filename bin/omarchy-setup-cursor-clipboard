@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# omarchy:summary=Install or disable Omarchy's Cursor clipboard keybindings
+# omarchy:args=[--disable]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+enabled="$state_dir/cursor-clipboard"
+mkdir -p "$state_dir"
+exec 9>"$state_dir/cursor-clipboard.lock"
+flock 9
+
+if [[ ${1-} == "--disable" && $# == 1 ]]; then
+  rm -f -- "$enabled"
+  exit
+fi
+
+if (( $# )); then
+  echo 'Usage: omarchy-setup-cursor-clipboard [--disable]' >&2
+  exit 2
+fi
+
+rm -f -- "$enabled"
+if omarchy-cmd-missing cursor; then
+  exit 0
+fi
+
+work_dir=$(mktemp -d)
+trap 'rm -rf -- "$work_dir"' EXIT
+extension="$work_dir/omarchy-cursor-clipboard.vsix"
+
+python - "$OMARCHY_PATH/default/cursor/clipboard-keybindings.json" "$extension" <<'PY'
+import json
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+source, destination = map(Path, sys.argv[1:])
+manifest = json.loads(source.read_text())
+with ZipFile(destination, "w") as archive:
+  archive.writestr("[Content_Types].xml", """\
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="json" ContentType="application/json"/>
+  <Default Extension="vsixmanifest" ContentType="text/xml"/>
+</Types>""")
+  archive.writestr("extension.vsixmanifest", f"""\
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+  <Metadata>
+    <Identity Id="{manifest['name']}" Version="{manifest['version']}" Publisher="{manifest['publisher']}" Language="en-US"/>
+    <DisplayName>Omarchy Clipboard</DisplayName>
+  </Metadata>
+  <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
+  <Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets>
+</PackageManifest>""")
+  archive.write(source, "extension/package.json")
+PY
+
+if cursor --install-extension "$extension"; then
+  touch -- "$enabled"
+else
+  echo 'Could not install the Omarchy Clipboard extension in Cursor.' >&2
+  exit 1
+fi
