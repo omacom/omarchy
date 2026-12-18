@@ -2906,6 +2906,7 @@ Panel {
         spacing: Style.space(10)
 
         Text {
+          objectName: "signInHeading"
           width: parent.width
           textFormat: Text.PlainText
           text: root.addKeyEntry
@@ -2961,6 +2962,7 @@ Panel {
           spacing: Style.space(6)
 
           Text {
+            objectName: "pasteInstructions"
             width: parent.width
             text: root.addPasteHint || Commons.I18n.t("agents.pasteCode")
             textFormat: Text.PlainText
@@ -2972,6 +2974,7 @@ Panel {
 
           TextField {
             id: pasteField
+            objectName: "pasteField"
             width: parent.width
             rightPadding: pasteSubmit.width + pasteSubmit.inset * 2
             placeholderText: root.addKeyEntry ? Commons.I18n.t("agents.placeholderApiKey") : Commons.I18n.t("agents.placeholderCode")
