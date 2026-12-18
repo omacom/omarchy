@@ -70,6 +70,9 @@ AGENT_NAME = "Claude"
 AUTH_HELP = "Run `claude auth login` to restore authoritative usage."
 USAGE_ENDPOINT = "https://api.anthropic.com/api/oauth/usage"
 PROFILE_ENDPOINT = "https://api.anthropic.com/api/oauth/profile"
+# How long one run may spend asking sibling CLIs for tokens and Anthropic
+# whose they are, all accounts together.
+SIBLING_SEARCH_SECONDS = 20
 # Anthropic rate-limits its usage endpoint readily. A refused re-check of
 # numbers this recent still describes the account; only older ones are
 # reported as stale.
@@ -444,7 +447,7 @@ def plan_label(tier: str, subscription: str) -> str:
 # and organization it answers with are the ones this home is signed in as.
 # Nothing travels the other way: Anthropic rotates a refresh token when it is
 # spent, so a display widget must never spend another tool's.
-def token_identity(access_token: str) -> tuple[str, str]:
+def token_identity(access_token: str, timeout: float) -> tuple[str, str]:
   request = urllib.request.Request(
     PROFILE_ENDPOINT,
     headers={
@@ -454,45 +457,77 @@ def token_identity(access_token: str) -> tuple[str, str]:
     },
   )
   try:
-    payload = obj(open_json(request, timeout=10))
+    payload = obj(open_json(request, timeout=timeout))
   except HttpError:
     return "", ""
   return str(obj(payload.get("account")).get("uuid") or ""), str(obj(payload.get("organization")).get("uuid") or "")
 
 
-def sibling_output(command: list[str]) -> str:
-  try:
-    result = subprocess.run(command, env=runtime_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
-  except (OSError, subprocess.SubprocessError):
+class SiblingTokens:
+  """The tokens omp and pi hand over in one run, each with whose Anthropic
+  says it is.
+
+  Every account whose own token is unusable asks here, and each sibling
+  command and profile check can take seconds, so nothing is asked twice: the
+  candidates are fetched and checked only as far as a match needs, and kept,
+  so the next account starts from what is known and resumes the search where
+  the last one stopped. The whole search shares SIBLING_SEARCH_SECONDS; once
+  that is spent, nothing more is asked.
+  """
+
+  def __init__(self) -> None:
+    self.owners: dict[str, tuple[str, str]] = {}
+    self.candidates = None
+    self.deadline = 0.0
+
+  def remaining(self) -> float:
+    return self.deadline - time.monotonic()
+
+  def output(self, command: list[str]) -> str:
+    if self.remaining() <= 0:
+      return ""
+    try:
+      result = subprocess.run(command, env=runtime_env(), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=self.remaining())
+    except (OSError, subprocess.SubprocessError):
+      return ""
+    return result.stdout if result.returncode == 0 else ""
+
+  # Every token a sibling CLI will hand over, one account at a time and only
+  # as far as the caller reads: omp lists its accounts and selects one by
+  # position; pi resolves a single credential.
+  def tokens(self):
+    omp = find_command("omp")
+    if omp:
+      listing = self.output([omp, "token", "anthropic", "--list"])
+      for position in re.findall(r"^\s*(\d+)\.\s", listing, re.MULTILINE):
+        yield self.output([omp, "token", "anthropic", "--account", position])
+    pi = find_command("pi")
+    if pi:
+      yield self.output([pi, "auth", "print-bearer-token", "--provider", "anthropic"])
+
+  def token_for(self, identity: tuple[str, str]) -> str:
+    # A home that does not say who it is signed in as cannot be matched, so
+    # no sibling is even asked.
+    if not all(identity):
+      return ""
+    for token, owner in self.owners.items():
+      if owner == identity:
+        return token
+    if self.candidates is None:
+      self.deadline = time.monotonic() + SIBLING_SEARCH_SECONDS
+      self.candidates = self.tokens()
+    for output in self.candidates:
+      lines = output.strip().splitlines()
+      token = lines[-1].strip() if lines else ""
+      if not token.startswith("sk-ant-") or token in self.owners or self.remaining() <= 0:
+        continue
+      self.owners[token] = token_identity(token, min(10, self.remaining()))
+      if self.owners[token] == identity:
+        return token
     return ""
-  return result.stdout if result.returncode == 0 else ""
 
 
-# Every token a sibling CLI will hand over, one account at a time and only as
-# far as the caller reads: omp lists its accounts and selects one by position;
-# pi resolves a single credential.
-def sibling_tokens():
-  omp = find_command("omp")
-  if omp:
-    listing = sibling_output([omp, "token", "anthropic", "--list"])
-    for position in re.findall(r"^\s*(\d+)\.\s", listing, re.MULTILINE):
-      yield sibling_output([omp, "token", "anthropic", "--account", position])
-  pi = find_command("pi")
-  if pi:
-    yield sibling_output([pi, "auth", "print-bearer-token", "--provider", "anthropic"])
-
-
-def borrowed_token(identity: tuple[str, str]) -> str:
-  # A home that does not say who it is signed in as cannot be matched, so no
-  # sibling is even asked.
-  if not all(identity):
-    return ""
-  for output in sibling_tokens():
-    lines = output.strip().splitlines()
-    token = lines[-1].strip() if lines else ""
-    if token.startswith("sk-ant-") and token_identity(token) == identity:
-      return token
-  return ""
+SIBLINGS = SiblingTokens()
 
 
 def parse_utilization(value: Any) -> float:
@@ -696,7 +731,7 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
   # windows to zero.
   lapsed = access_token == "" or (expires_at_ms > 0 and expires_at_ms <= time.time() * 1000)
   if lapsed:
-    borrowed = borrowed_token(identity)
+    borrowed = SIBLINGS.token_for(identity)
     if borrowed == "":
       result["limits"] = fallback
       if access_token == "":
@@ -731,7 +766,7 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
   # token for this subscription answers for it just as it would for a lapsed
   # one; a borrowed token that is refused is not asked about twice.
   if probe.get("refused") and not lapsed:
-    borrowed = borrowed_token(identity)
+    borrowed = SIBLINGS.token_for(identity)
     if borrowed:
       probe = probe_limits(borrowed)
   if probe["ok"]:

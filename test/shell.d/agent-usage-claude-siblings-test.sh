@@ -15,7 +15,9 @@ agent_sandbox
 
 python3 - <<'PY'
 from agent_usage_fixtures import *
+import shutil
 
+sleep = shutil.which("sleep")
 stubs = Path(os.environ["SANDBOX"]) / "siblings"
 log = stubs / "calls.log"
 stubs.mkdir()
@@ -23,7 +25,7 @@ stubs.mkdir()
 echo "omp $*" >>{log}
 case "$*" in
   "token anthropic --list") printf '1. a@example.com (Org A)\\n2. b@example.com (Org B)\\n' ;;
-  "token anthropic --account 1") echo sk-ant-oat01-a ;;
+  "token anthropic --account 1") [[ -z ${{SIBLING_STALL:-}} ]] || exec {sleep} 10; echo sk-ant-oat01-a ;;
   "token anthropic --account 2") echo sk-ant-oat01-b ;;
   *) exit 1 ;;
 esac
@@ -69,12 +71,18 @@ def sign_in(home, token, expires, refresh_expires, identity, profile_file=None):
 
 
 # The collector run as the panel runs it, with what it sent to the usage
-# endpoint and which sibling commands it ran.
-def collect_with_siblings():
+# endpoint and which sibling commands it ran; profile_checks counts the
+# tokens it showed the profile endpoint.
+def collect_with_siblings(search_seconds=None):
+  global profile_checks
   log.write_text("")
+  collector = load_collector("claude")
+  if search_seconds is not None:
+    collector.SIBLING_SEARCH_SECONDS = search_seconds
   with FakeHttp({"oauth/profile": profile, "oauth/usage": usage}) as http:
-    record = collect("claude", "--force")
+    record = run_main(collector, "--force")
   probes = [r["headers"]["authorization"].split(" ", 1)[1] for r in http.requests if "oauth/usage" in r["url"]]
+  profile_checks = sum("oauth/profile" in r["url"] for r in http.requests)
   return record, probes, log.read_text().splitlines()
 
 
@@ -135,4 +143,35 @@ record, probes, calls = collect_with_siblings()
 expect("each registered account borrows only its own subscription's token",
        [probes, [[account["id"], account["usageStatusText"], [entry["percent"] for entry in account["limits"]]] for account in record["accounts"]]],
        [["sk-ant-oat01-a"], [["main", "", [0.11]], ["work", "Sign-in expired", []]]], record)
+
+# The siblings are asked once a run, however many accounts need them. Main's
+# search runs through omp's accounts to pi; Work's token was checked on the
+# way and is reused; Other has no sibling token, and the spent search is not
+# run again for it.
+other = work.parent / "other"
+sign_in(claude, "lapsed-main", 1000, 1000, "user-p/org-p", home() / ".claude.json")
+sign_in(work, "lapsed-work", 1000, 1000, "user-b/org-b")
+sign_in(other, "lapsed-other", 1000, 1000, "user-c/org-c")
+registry("claude", [
+  {"id": "main", "label": "Main", "home": "", "primary": True},
+  {"id": "work", "label": "Work", "home": str(work), "primary": False},
+  {"id": "other", "label": "Other", "home": str(other), "primary": False},
+], active="main")
+record, probes, calls = collect_with_siblings()
+expect("each lapsed account reads with its own sibling token", probes, ["sk-ant-oat01-p", "sk-ant-oat01-b"], record)
+expect("every sibling command and profile check runs once a run, however many accounts ask",
+       [calls, profile_checks],
+       [["omp token anthropic --list", "omp token anthropic --account 1", "omp token anthropic --account 2", "pi auth print-bearer-token --provider anthropic"], 3], record)
+
+# A sibling that hangs costs the run no more than the search's allowance, and
+# nothing is asked once it is spent.
+os.environ["SIBLING_STALL"] = "1"
+started = time.monotonic()
+record, probes, calls = collect_with_siblings(search_seconds=1)
+elapsed = time.monotonic() - started
+del os.environ["SIBLING_STALL"]
+check("a hung sibling costs the run only the search's allowance", elapsed < 5, f"took {elapsed:.1f}s")
+expect("nothing is asked once the search's allowance is spent",
+       [probes, calls, [account["usageStatusText"] for account in record["accounts"]]],
+       [[], ["omp token anthropic --list", "omp token anthropic --account 1"], ["Sign-in expired"] * 3], record)
 PY
