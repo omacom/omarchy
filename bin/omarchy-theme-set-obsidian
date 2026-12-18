@@ -7,6 +7,10 @@ CURRENT_THEME_DIR="$HOME/.local/state/omarchy/current/theme"
 
 [[ -f $CURRENT_THEME_DIR/obsidian.css ]] || exit 0
 
+# A theme generated before theme.css existed carries its colors in obsidian.css.
+theme_css=$CURRENT_THEME_DIR/theme.css
+[[ -f $theme_css ]] || theme_css=/dev/null
+
 jq -r '.vaults | values[].path' ~/.config/obsidian/obsidian.json 2>/dev/null | while read -r vault_path; do
   [[ -d $vault_path/.obsidian ]] || continue
 
@@ -24,5 +28,5 @@ jq -r '.vaults | values[].path' ~/.config/obsidian/obsidian.json 2>/dev/null | w
 }
 EOF
 
-  cp "$CURRENT_THEME_DIR/obsidian.css" "$theme_dir/theme.css"
+  cat "$theme_css" "$CURRENT_THEME_DIR/obsidian.css" >"$theme_dir/theme.css"
 done
