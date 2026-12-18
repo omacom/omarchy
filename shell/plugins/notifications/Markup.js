@@ -55,9 +55,12 @@ function unescapeAllowed(text) {
   out = out.replace(/&lt;br\s*\/?&gt;/gi, "<br/>")
   // Anchors keep only their href, and only when Security allows it: a click
   // goes straight to the desktop URL handler, and the sender writes the label.
+  // Qt Text.StyledText returns href values verbatim without decoding entities,
+  // so keep the validated URL literal inside href="...".
   // A refused link keeps its text and loses its click.
-  out = out.replace(/&lt;a\s+href=(?:&quot;|")([^"&]+)(?:&quot;|")[^&]*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
-                    function (whole, href, label) {
+  out = out.replace(/&lt;a\s+href=(?:"((?:[^"&]|&amp;)+)"|'((?:[^'&]|&amp;)+)')(?:[^&<>]|&amp;)*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
+                    function (whole, dqHref, sqHref, label) {
+                      var href = (dqHref !== undefined ? dqHref : sqHref).replace(/&amp;/g, "&")
                       var safe = Security.safeExternalUrl(href)
                       return safe ? '<a href="' + safe + '">' + label + '</a>' : label
                     })
@@ -87,7 +90,7 @@ function liftSource(body) {
 function linkify(escaped) {
   return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
     var safe = Security.safeHttpUrl(decodeEntities(url))
-    return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' : url
+    return safe ? '<a href="' + safe + '">' + url + '</a>' : url
   })
 }
 
