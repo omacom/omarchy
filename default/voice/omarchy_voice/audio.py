@@ -174,6 +174,8 @@ class PipeWireAEC:
     conf_dir = self.state_dir or Path(f"/tmp/omarchy-voice-{os.getuid()}")
     conf_dir.mkdir(parents=True, exist_ok=True)
     conf_path = conf_dir / "aec.conf"
+    # Noise suppression keeps steady room noise (fans, heating, traffic) from
+    # reading as speech: without it the VAD hears a sentence that never ends.
     conf_path.write_text(
       f"""context.properties = {{ log.level = 0 }}
 context.spa-libs = {{
@@ -195,7 +197,7 @@ context.modules = [
       aec.args = {{
         webrtc.gain_control = false
         webrtc.high_pass_filter = true
-        webrtc.noise_suppression = false
+        webrtc.noise_suppression = true
         webrtc.voice_detection = false
       }}
       capture.props = {{
