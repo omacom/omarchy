@@ -281,6 +281,40 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+// Single-pass summary of the windows on a workspace: whether any non-minimized
+// window is present and the highest Hyprland fullscreen mode (0, 1, 2, or 3).
+function workspaceWindowState(toplevels, workspaceId) {
+  var list = toplevels || []
+  var occupied = false
+  var fullscreenMode = 0
+  for (var i = 0; i < list.length; i++) {
+    var toplevel = list[i]
+    if (!toplevel || !toplevel.workspace || toplevel.workspace.id !== workspaceId) continue
+    occupied = true
+    var ipc = toplevel.lastIpcObject
+    var mode = ipc && ipc.fullscreen ? ipc.fullscreen : 0
+    if (mode > fullscreenMode) fullscreenMode = mode
+  }
+  return { occupied: occupied, fullscreenMode: fullscreenMode }
+}
+
+// Top-left screen coordinate of a single-edge dock layer surface centered along
+// its active edge, clear of space reserved by other surfaces such as the bar.
+// Hyprland reports reserved as [left, top, right, bottom].
+function windowOrigin(position, screenWidth, screenHeight, windowWidth, windowHeight, reserved) {
+  var r = reserved || [0, 0, 0, 0]
+  var left = r[0] || 0, top = r[1] || 0, right = r[2] || 0, bottom = r[3] || 0
+  var usableWidth = Math.max(0, screenWidth - left - right)
+  var usableHeight = Math.max(0, screenHeight - top - bottom)
+  var x = position === "left" ? left
+    : position === "right" ? screenWidth - right - windowWidth
+    : Math.round(left + (usableWidth - windowWidth) / 2)
+  var y = position === "top" ? top
+    : position === "bottom" ? screenHeight - bottom - windowHeight
+    : Math.round(top + (usableHeight - windowHeight) / 2)
+  return { x: x, y: y }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -302,6 +336,8 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    workspaceWindowState: workspaceWindowState,
+    windowOrigin: windowOrigin
   }
 }
