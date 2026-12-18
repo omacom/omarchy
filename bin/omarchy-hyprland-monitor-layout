@@ -60,20 +60,20 @@ if [[ ${1:-} == "--resized" ]]; then
     def piled: . as $r | any(range(0; length) as $i | range($i + 1; $r | length) as $j | overlaps($r[$i]; $r[$j]));
     def tuck($m; $old; $new):
       . as $r
-      | if ($r | piled | not) then $r else
-        [range(0; $r | length) as $i | $r[$i] as $a
-         | select($a.name != $m.name and any($r[]; .name != $a.name and overlaps($a; .)))
-         | (if $a.oy >= $m.y + $old[1] and $a.ox >= $m.x and $a.ox + $a.w <= $m.x + $old[0] and $a.x + $a.w > $m.x + $new[0] and $a.w <= $new[0] then
+      | first(
+          range(0; $r | length) as $i | $r[$i] as $a
+          | select($a.name != $m.name)
+          | (if $a.oy >= $m.y + $old[1] and $a.ox >= $m.x and $a.ox + $a.w <= $m.x + $old[0] and $a.x + $a.w > $m.x + $new[0] and $a.w <= $new[0] then
               ($a | .x = $m.x + $new[0] - .w)
             elif $a.ox >= $m.x + $old[0] and $a.oy >= $m.y and $a.oy + $a.h <= $m.y + $old[1] and $a.y + $a.h > $m.y + $new[1] and $a.h <= $new[1] then
               ($a | .y = $m.y + $new[1] - .h)
             else null end) as $t
-         | select($t != null)
-         | select(all($r[]; .name == $a.name or (overlaps($t; .) | not)))
-         | select(all($r[]; .name == $a.name or (touches($a; .) | not) or touches($t; .)))
-         | {i: $i, t: $t}] as $movable
-        | if ($movable | length) == 0 then $r else ($r | .[$movable[0].i] = $movable[0].t | tuck($m; $old; $new)) end
-      end;
+          | select($t != null)
+          | select(any($r[]; .name != $a.name and overlaps($a; .)))
+          | select(all($r[]; .name == $a.name or (overlaps($t; .) | not)))
+          | select(all($r[]; .name == $a.name or (touches($a; .) | not) or touches($t; .)))
+          | $r | .[$i] = $t | tuck($m; $old; $new)
+        ) // $r;
     def unpile:
       . as $r
       | if ($r | piled | not) then $r else

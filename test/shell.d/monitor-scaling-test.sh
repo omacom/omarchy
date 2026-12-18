@@ -374,6 +374,15 @@ grep -F 'hl.monitor({ output = "DP-2", position = "512x1152" })' "$eval_out" >/d
   fail "monitor layout does not tuck a stacked screen when nothing overlaps" "actual: $(<"$eval_out")"
 pass "monitor layout does not tuck a stacked screen when nothing overlaps"
 
+# When tucking would break contact with a display below the stack, leave the
+# side display at its old position so the lower display remains reachable.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-2","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"HDMI-A-1","x":2560,"y":0,"width":2560,"height":1440,"scale":1},{"name":"eDP-1","x":512,"y":1440,"width":2560,"height":1600,"scale":1.25},{"name":"DP-3","x":2190,"y":2720,"width":1920,"height":1080,"scale":1}]' \
+  run_layout --resized DP-2 2560x1440 1 2560x1440 1.25
+[[ $(setting eDP-1) == "|512x1152|1.25" && $(setting DP-3) == "|2190x2432|1" ]] ||
+  fail "monitor layout preserves a lower display's connection when tucking would sever it" "actual: $(<"$eval_out")"
+pass "monitor layout preserves a lower display's connection when tucking would sever it"
+
 # The saved settings are read back on every config load, so a value out of
 # place (here a flag it doesn't know, shifting a connector into the scale)
 # saves nothing.
