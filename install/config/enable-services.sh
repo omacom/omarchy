@@ -15,6 +15,7 @@ systemctl enable \
   NetworkManager.service \
   power-profiles-daemon.service \
   systemd-oomd.service \
+  fstrim.timer \
   omarchy-shutdown-ramfs.timer
 
 # Don't let network-online.target hold up graphical.target waiting for
