@@ -106,6 +106,7 @@
   "appearance.dock.position.bottom": {"icon":"󰁅","label":"Bottom Dock","when":"[[ $(omarchy-bar position) != \"bottom\" ]] || omarchy-toggle-enabled bar-off","checked":"[[ $(omarchy-dock position) == \"bottom\" ]]","action":"omarchy-dock position bottom"},
   "appearance.dock.position.left": {"icon":"󰁍","label":"Left Dock","when":"[[ $(omarchy-bar position) != \"left\" ]] || omarchy-toggle-enabled bar-off","checked":"[[ $(omarchy-dock position) == \"left\" ]]","action":"omarchy-dock position left"},
   "appearance.dock.position.right": {"icon":"󰁔","label":"Right Dock","when":"[[ $(omarchy-bar position) != \"right\" ]] || omarchy-toggle-enabled bar-off","checked":"[[ $(omarchy-dock position) == \"right\" ]]","action":"omarchy-dock position right"},
+  "appearance.dock.collapse-pinned": {"icon":"󰓩","label":"Collapse Pinned","checked":"[[ $(omarchy-dock collapse-pinned) == \"on\" ]]","action":"omarchy-dock collapse-pinned toggle"},
   "appearance.windows": {"icon":"󰖲","label":"Windows"},
   "appearance.windows.gaps-on": {"icon":"","label":"Window Gaps On","when":"omarchy-hyprland-toggle-enabled window-no-gaps","action":"omarchy-hyprland-window-gaps-toggle"},
   "appearance.windows.gaps-off": {"icon":"","label":"Window Gaps Off","when":"! omarchy-hyprland-toggle-enabled window-no-gaps","action":"omarchy-hyprland-window-gaps-toggle"},

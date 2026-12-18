@@ -120,6 +120,8 @@ Unless you set a background, the icons stand bare on an empty workspace, and on 
 
 To turn the dock off, use _Appearance > Dock > Dock Visibility > Disable Dock_ or `omarchy dock visibility off`.
 
+Appearance > Dock > Collapse Pinned hides idle pinned launchers until you hover the app launcher. Running app icons remain visible. Clicking the launcher still opens all apps; context menus do not expand the pins. The option is off by default. `omarchy dock collapse-pinned on|off|toggle` controls it from the CLI.
+
 ### Grouping windows
 
 A group is several windows sharing one tile, like tabs. You group windows using `Super + G`. Once you're in a group, every window you start while that's active will belong to the group. You can move between these grouped windows using `Super + Ctrl + Arrow Left/Right` or `Super + Alt + 1/2/3/4` to go directly to grouped windows in order.
