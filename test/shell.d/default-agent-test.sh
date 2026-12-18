@@ -181,7 +181,7 @@ mkdir -p "$provider_bin" "$test_tmp/provider-state/omarchy/agents/usage" "$test_
 cat >"$provider_bin/opencode" <<'SH'
 #!/bin/bash
 if [[ $1 == "models" ]]; then
-  printf '%s\n' "openrouter/other" "fireworks-ai/accounts/fireworks/models/kimi-k3" "fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash" "moonshot/kimi-k2.5"
+  printf '%s\n' "openrouter/other" "fireworks-ai/accounts/fireworks/models/kimi-k3" "fireworks-ai/accounts/fireworks/models/deepseek-v4p1-flash" "moonshotai/kimi-k2.5" "moonshotai-cn/kimi-k2.5-cn"
 else
   printf '%s\0' opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
 fi
@@ -202,9 +202,17 @@ echo '{"modelUsage":{"kimi-k2.5":{"inputTokens":5}}}' >"$test_tmp/provider-state
 : >"$launch_log"
 PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider moonshot
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshot/kimi-k2.5"}'*"opencode --auto --standalone" ]] ||
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshotai/kimi-k2.5"}'*"opencode --auto --standalone" ]] ||
   fail "agent launcher opens Moonshot in OpenCode on its model: ${launch_args[*]}"
-pass "agent launcher opens Moonshot in OpenCode on its most-used model"
+pass "agent launcher maps Moonshot to the OpenCode moonshotai provider"
+
+echo '{"recent":[{"providerID":"moonshotai-cn","modelID":"kimi-k2.5-cn"}]}' >"$test_tmp/provider-state/opencode/model.json"
+: >"$launch_log"
+PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider moonshot
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"moonshotai-cn/kimi-k2.5-cn"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher respects the recently used China Moonshot provider: ${launch_args[*]}"
+pass "agent launcher keeps the recently used Moonshot region/model"
 
 echo '{"recent":[{"providerID":"openrouter","modelID":"other"},{"providerID":"fireworks-ai","modelID":"accounts/fireworks/models/kimi-k3"}]}' \
   >"$test_tmp/provider-state/opencode/model.json"
