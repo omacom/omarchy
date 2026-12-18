@@ -56,6 +56,7 @@ omarchy_leaf_platform() {
       hardware/framework16.sh | \
       hardware/framework/qmk-hid.sh | \
       hardware/surface.sh | \
+      hardware/asus/fix-asus-gu605my-display-backlight.sh | \
       hardware/asus/fix-asus-ptl-display-backlight.sh | \
       hardware/asus/fix-asus-ptl-b9406-display.sh | \
       hardware/asus/fix-asus-ptl-b9406-touchpad.sh | \
