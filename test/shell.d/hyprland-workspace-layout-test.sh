@@ -39,7 +39,7 @@ exit 0
 EOF
 chmod +x "$stub_dir/omarchy-notification-send"
 
-# The toggle asks the bar to show the new layout; never reach a live shell.
+# The toggle asks the dock to follow the new layout; never reach a live shell.
 cat >"$stub_dir/omarchy-shell" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$NOTIFICATION_LOG"
@@ -81,8 +81,6 @@ toggle
 applied floating || fail "floating is applied immediately" "$(cat "$log_file")"
 grep -q "set to floating" "$notification_log" ||
   fail "the new mode is announced" "$(cat "$notification_log")"
-grep -qx -- "-q omarchy.workspaces refresh" "$notification_log" ||
-  fail "the bar is asked to show the new layout" "$(cat "$notification_log")"
 grep -qx -- "-q omarchy.dock refresh" "$notification_log" ||
   fail "the dock is asked to follow the new layout" "$(cat "$notification_log")"
 if grep -q "could not be saved" "$notification_log"; then
