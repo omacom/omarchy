@@ -35,7 +35,6 @@ run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
-
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
   # exists for the current wallpaper (the common case), avoiding a subprocess
   # stall before startupSettled becomes true.
@@ -63,7 +62,9 @@ run_shell() {
     setup_picture=""
   fi
 
-  OMARCHY_STARTUP_BACKGROUND="$startup_background" \
+  QML_IMPORT_PATH="$OMARCHY_PATH/shell/styles${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
+    QT_QUICK_CONTROLS_STYLE=Omarchy QT_QUICK_CONTROLS_FALLBACK_STYLE=Fusion \
+    OMARCHY_STARTUP_BACKGROUND="$startup_background" \
     OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
     OMARCHY_STARTUP_NO_INTRO="$no_intro" \
     OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \

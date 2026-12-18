@@ -35,6 +35,9 @@ fi
 # Use a custom directory for screenrecordings (remember to make the directory!)
 # export OMARCHY_SCREENRECORD_DIR="$HOME/Videos/Screencasts"
 
+# Quickshell-specific default; other Qt applications retain their system style.
+export QS_QUICK_CONTROLS_STYLE=Omarchy
+
 # Tiny, from `omarchy system tiny on` until `omarchy system tiny off`:
 # Hyprland without the shell, autostarts or Xwayland (omarchy-system-tiny).
 if omarchy-system-tiny take; then
