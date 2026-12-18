@@ -9,7 +9,7 @@ import "network/Model.js" as Model
 // Drives the bar state through an OWE transition-mode scan cycle: the
 // connected network drops out of the device's list between scans while the
 // device itself stays connected. The runner stubs nmcli to answer, in order,
-// 57, then a slow stale 11, then 33.
+// 57, then a slow stale 11, then 33, then 0 so the live iw link fallback answers.
 ShellRoot {
   id: test
   property bool failed: false
@@ -110,6 +110,24 @@ ShellRoot {
 
   function finalChecks() {
     check(panel.activeApSignal === -1 && !panel.testApPoll.running, "final disconnect clears the reading")
+    // Reconnect with iwd's cached zero reading; the live iw link fills the gap.
+    NetworkMock.wifi.connected = true
+    iwdReading.start()
+  }
+
+  Timer {
+    id: iwdReading
+    interval: 1000
+    onTriggered: {
+      test.check(panel.activeApSignal === 75 && panel.signalStrength === 75, "live iw link fills a zero in-use access point reading (got " + panel.activeApSignal + ")")
+      test.check(panel.icon === Model.wifiIconFor(75), "bar icon follows the live iw link strength")
+      NetworkMock.wifi.connected = false
+      Qt.callLater(test.iwdDisconnectChecks)
+    }
+  }
+
+  function iwdDisconnectChecks() {
+    check(panel.activeApSignal === -1 && panel.kind === "disconnected" && !panel.testApPoll.running, "disconnect after the live link read clears it")
     if (!failed) console.log("RESULT pass")
     done.start()
   }

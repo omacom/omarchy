@@ -66,6 +66,8 @@ JS
   chmod +x "$stage/bin/omarchy-network-status"
   printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$NETWORK_TEST_WIFI_LOG"\n' >"$stage/bin/omarchy-network-wifi"
   chmod +x "$stage/bin/omarchy-network-wifi"
+  printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "$NETWORK_TEST_IW_LOG"\nprintf "Connected to aa:bb:cc:dd:ee:ff (on test-wifi)\\n\\tSSID: Guest\\n\\tsignal: -45 dBm\\n\\ttx bitrate: 1200 MBit/s\\n"\n' >"$stage/bin/iw"
+  chmod +x "$stage/bin/iw"
   printf '#!/bin/bash\nprintf "%%s\\n" "$@" >> "$NETWORK_TEST_BROWSER_LOG"\n' >"$stage/bin/omarchy-network-captive-portal"
   chmod +x "$stage/bin/omarchy-network-captive-portal"
 }
@@ -75,7 +77,7 @@ run_panel() {
   local output
   output=$(HOME="$stage/home" OMARCHY_PATH="$ROOT" PATH="$stage/bin:$PATH" \
     NETWORK_TEST_BROWSER_LOG="$stage/browser.log" NETWORK_TEST_NMCLI_LOG="$stage/nmcli.log" \
-    NETWORK_TEST_WIFI_LOG="$stage/wifi.log" \
+    NETWORK_TEST_IW_LOG="$stage/iw.log" NETWORK_TEST_WIFI_LOG="$stage/wifi.log" \
     timeout 30 quickshell -p "$stage" --no-color 2>&1) || fail "$1 fixture exits cleanly" "$output"
   [[ $output == *"RESULT pass"* ]] || fail "$1 runtime assertions pass" "$output"
   if rg -q 'RESULT fail|ReferenceError|TypeError|Error:|Unable to assign|Binding loop' <<<"$output"; then
@@ -96,8 +98,8 @@ NETWORK_TEST_PORTAL_IFACE=eth1 run_panel "network multi-NIC portal"
 pass "network panel surfaces sign-in when a second link reports portal under global Limited state"
 
 stage_panel owe-transition
-# Answers in call order: 57, then a slow stale 11, then 33. Never touches the
-# host's NetworkManager.
+# Answers in call order: 57, then a slow stale 11, then 33, then 0 so iw supplies
+# the live link strength. Never touches the host's NetworkManager.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
@@ -105,7 +107,8 @@ count=$(wc -l < "$NETWORK_TEST_NMCLI_LOG")
 case $count in
   1) printf ' :82\n*:57\n' ;;
   2) sleep 0.5; printf '*:11\n' ;;
-  *) printf ' :40\n*:33\n' ;;
+  3) printf ' :40\n*:33\n' ;;
+  *) printf ' :0\n*:0\n' ;;
 esac
 SH
 chmod +x "$stage/bin/nmcli"
@@ -113,7 +116,11 @@ run_panel "network OWE"
 while IFS= read -r args; do
   [[ $args == "-t -f IN-USE,SIGNAL device wifi list ifname test-wifi --rescan no" ]] || fail "in-use access point read never rescans" "$args"
 done <"$stage/nmcli.log"
-pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
+[[ -s $stage/iw.log ]] || fail "zero in-use signal reads the live link with iw" "$(cat "$stage/nmcli.log")"
+while IFS= read -r args; do
+  [[ $args == "dev test-wifi link" ]] || fail "live link signal reads the Wi-Fi interface" "$args"
+done <"$stage/iw.log"
+pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, discards stale reads, and fills a zero reading from the live iw link"
 
 stage_panel live-rows
 run_panel "network live rows"
