@@ -3,11 +3,16 @@
 # omarchy:summary=Open HEY webmail and translate mailto links
 # omarchy:args=[url]
 
+is_mailto() {
+  local LC_ALL=C
+  [[ ${1,,} == mailto:* ]]
+}
+
 url="${1:-}"
 web_url="https://app.hey.com"
 
 # Handle mailto: URLs
-if [[ $url != *[[:cntrl:]]* && ${url,,} == mailto:* ]]; then
+if [[ $url != *[[:cntrl:]]* ]] && is_mailto "$url"; then
   # Strip scheme case-insensitively and keep only the recipient address before any query/fragment.
   email="${url:7}"
   email="${email%%[?#]*}"

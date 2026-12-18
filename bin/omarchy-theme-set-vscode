@@ -103,6 +103,11 @@ EOF
   register_generated_extension "$ext_dir"
 }
 
+valid_extension_id() {
+  local LC_ALL=C
+  [[ $1 =~ ^[a-zA-Z0-9._-]+$ ]]
+}
+
 # Reads the editor's extension registry rather than asking the editor: every
 # --list-extensions boots Electron, for each editor on each theme switch. The
 # registry lists installed extensions; .obsolete holds the ones uninstalled but
@@ -117,10 +122,11 @@ extension_installed() {
   local relative
 
   if [[ ! -f $extensions_file ]]; then
-    "$editor_cmd" --list-extensions 2>/dev/null | grep -Fixq "$extension"
+    "$editor_cmd" --list-extensions 2>/dev/null | LC_ALL=C grep -Fixq "$extension"
     return
   fi
 
+  local LC_ALL=C
   while IFS= read -r relative; do
     [[ -n $relative && -d $ext_base/$relative ]] && return 0
   done < <(
@@ -158,7 +164,7 @@ set_theme() {
 
     # Only install a well-formed publisher.name id; a malformed one skips the
     # install without skipping the colorTheme write below.
-    if [[ $extension =~ ^[a-zA-Z0-9._-]+$ ]] &&
+    if valid_extension_id "$extension" &&
       ! extension_installed "$editor_cmd" "$ext_base" "$extension"; then
       "$editor_cmd" --install-extension "$extension" >/dev/null 2>&1
     fi

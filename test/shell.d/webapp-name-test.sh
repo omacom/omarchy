@@ -212,3 +212,40 @@ hey_ok=$(PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-handler-hey" "MAILT
 [[ $hey_ok == "https://app.hey.com/messages/new?to=user%2Btag%40example.com" ]] ||
   fail "hey handler strips mailto case-insensitively and preserves percent escapes without query injection" "$hey_ok"
 pass "zoom and hey protocol handlers validate and encode URL parameters"
+
+# HEY webapp handler translates uppercase MAILTO links across locales.
+run_hey_mailto() {
+  PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-handler-hey" "MAILTO:test@example.com"
+}
+
+[[ $(LC_ALL=C run_hey_mailto) == "https://app.hey.com/messages/new?to=test%40example.com" ]] ||
+  fail "hey handler translates MAILTO in C locale"
+
+tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1); then
+  tr_locale=$found_tr
+fi
+
+if [[ -n $tr_locale ]]; then
+  [[ $(LC_ALL=$tr_locale run_hey_mailto) == "https://app.hey.com/messages/new?to=test%40example.com" ]] ||
+    fail "hey handler translates MAILTO in Turkish locale"
+  pass "hey handler translates MAILTO across locales"
+else
+  skip "Turkish locale not available for hey handler test"
+fi
+
+# Webapp window class lowercases ASCII host names across locales.
+run_window_class_irc() {
+  "$ROOT/bin/omarchy-webapp-window-class" "https://IRC.Libera.Chat"
+}
+
+[[ $(LC_ALL=C run_window_class_irc) == "chrome-irc.libera.chat__-Default" ]] ||
+  fail "window class matches for host with uppercase I in C locale"
+
+if [[ -n $tr_locale ]]; then
+  [[ $(LC_ALL=$tr_locale run_window_class_irc) == "chrome-irc.libera.chat__-Default" ]] ||
+    fail "window class matches for host with uppercase I in Turkish locale"
+  pass "window class matches for host with uppercase I across locales"
+else
+  skip "Turkish locale not available for window class test"
+fi
