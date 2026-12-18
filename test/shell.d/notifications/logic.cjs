@@ -1016,10 +1016,14 @@ for (const held of [true, false]) { // A cancelled pending card frees exactly on
   assert.deepEqual(summaries(s.toasts.rows), ['Update after release'])
 }
 
-{ // CloseNotification withdraws only the requested card, even when it never expires.
+for (const replacing of [false, true]) { // CloseNotification withdraws only the requested card.
   const s = newCapacityScope()
   const critical = s.fakeNotification(1, 'Critical', s.NotificationUrgency.Critical)
   s.admit(critical, s.fakeNotification(2, 'Other'))
+  if (replacing) {
+    critical.replace({ summary: 'Updated' })
+    s.liveKeys[s.keyForOriginal(1)].refresh() // showRow queued, model update still pending
+  }
   critical.closed.emit(s.NotificationCloseReason.CloseRequested)
   s.drainCallLater()
   assert.deepEqual(summaries(s.toasts.rows), ['Other'])
