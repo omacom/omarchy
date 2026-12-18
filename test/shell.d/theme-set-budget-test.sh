@@ -62,7 +62,7 @@ SH
 tools_bin="$sandbox/tools"
 mkdir -p "$tools_bin"
 for tool in awk base64 basename cat chmod cksum cmp cp cut date dirname env find flock \
-  gawk grep head id jq ln ls md5sum mkdir mktemp mv ps readlink realpath rm rmdir sed \
+  gawk grep head jq ln ls md5sum mkdir mktemp mv ps readlink realpath rm rmdir sed \
   seq setsid sha256sum sleep sort stat tail tee timeout touch tr tty uname uniq wc xargs; do
   path=$(command -v "$tool") || fail "required command is available: $tool"
   ln -s "$path" "$tools_bin/$tool"
@@ -72,6 +72,14 @@ for name in hyprctl omarchy-shell pkill killall omarchy-theme-set-browser-policy
   omarchy-theme-set-splash-colors omarchy-theme-set-herdr-machines omarchy-theme-bg-cache omarchy-hook; do
   stub "$name"
 done
+# The budget covers the administrator's browser and splash retints.
+stub id '
+if [[ $# == 1 && $1 == "-Gn" ]]; then
+  printf "%s\n" wheel
+else
+  exec /usr/bin/id "$@"
+fi'
+
 # Never escalate: the browser policy hook would rewrite the system's policy.
 stub sudo 'exit 1'
 stub pkexec 'exit 1'
