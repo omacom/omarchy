@@ -726,8 +726,14 @@ pass "omp generated theme is activated in both theme slots"
 : >"$OMP_STUB_LOG"
 rm -rf "$OMP_TEST_AGENT_DIR"
 # A PATH without the stub also has to exclude a real Oh My Pi on the developer's
-# machine, whose config this test has no business rewriting.
-HOME="$PI_TMPDIR" PI_CODING_AGENT_DIR="$OMP_TEST_AGENT_DIR" PATH="$ROOT/bin:/usr/bin:/bin" \
+# machine, whose config this test has no business rewriting. The oh-my-pi
+# package puts it in /usr/bin, so the setter gets only the tools it runs.
+OMP_BARE_BIN="$PI_TMPDIR/omp-bare-bin"
+mkdir -p "$OMP_BARE_BIN"
+for tool in cp mkdir mktemp mv; do
+  ln -s "$(type -P "$tool")" "$OMP_BARE_BIN/$tool"
+done
+HOME="$PI_TMPDIR" PI_CODING_AGENT_DIR="$OMP_TEST_AGENT_DIR" PATH="$ROOT/bin:$OMP_BARE_BIN" \
   "$ROOT/bin/omarchy-theme-set-omp" --activate 2>"$PI_TMPDIR/omp-activate-stderr"
 [[ -f $OMP_TEST_AGENT_DIR/themes/omarchy-system.json ]] || fail "omp theme file is synced without the agent installed"
 [[ ! -s $OMP_STUB_LOG ]] || fail "omp theme activation runs no config writer when Oh My Pi is missing"
