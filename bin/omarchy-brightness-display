@@ -151,7 +151,7 @@ else
       (( target = current - 5 ))
     fi
 
-    (( target < 1 )) && target=1
+    (( target < 0 )) && target=0
     step="$target%"
   fi
 
