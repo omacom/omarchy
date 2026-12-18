@@ -9,10 +9,15 @@ import subprocess
 from .language import voice_locale, voice_phrase
 
 
-def recommended_voice(language):
+class VoiceUnavailable(Exception):
+  """This machine can't run a local voice model for the language."""
+
+
+def best_voice(language):
+  """The download size and whether it speaks, or None when the best voice is already installed."""
   entry = shutil.which("omarchy-local-ai")
   if entry is None:
-    return None
+    raise VoiceUnavailable("omarchy-local-ai is not installed")
   # Use the packaged resolver and pins that `omarchy-models use best voice` uses.
   engine = runpy.run_path(str(Path(entry).resolve().with_name("agent_local.py")))
   try:
@@ -29,7 +34,14 @@ def recommended_voice(language):
       )
       download_gib = sum({engine["blob_path"](file): file["size"] for file in files}.values()) / 2**30
     return download_gib * 2**30 / 10**9, runtime.get("api") != "voice-recognition"
-  except engine["LocalError"]:
+  except engine["LocalError"] as exc:
+    raise VoiceUnavailable(str(exc)) from exc
+
+
+def recommended_voice(language):
+  try:
+    return best_voice(language)
+  except VoiceUnavailable:
     return None
 
 
@@ -41,17 +53,20 @@ def notify(summary, body="", *, options=(), actions=()):
     return subprocess.CompletedProcess(command, 1, "", "")
 
 
-def send_offer(language, recommendation, token):
+def describe_download(language, recommendation):
   gb, speaks = recommendation
   locale = voice_locale(language)
   name = locale.get("name", language)
   size = f"{gb:.1f}".replace(".", locale.get("decimal", "."))
-  body = (
-    voice_phrase(language, "voice.installOfferSpeech", name, size) if speaks
-    else voice_phrase(language, "voice.installOfferText", name, size)
-  )
+  if speaks:
+    return voice_phrase(language, "voice.installOfferSpeech", name, size)
+  return voice_phrase(language, "voice.installOfferText", name, size)
+
+
+def send_offer(language, recommendation, token):
+  name = voice_locale(language).get("name", language)
   return notify(
-    voice_phrase(language, "voice.installOffer", name), body, options=("--transient", "-t", "20000"),
+    voice_phrase(language, "voice.installOffer", name), describe_download(language, recommendation), options=("--transient", "-t", "20000"),
     actions=(
       "--action", voice_phrase(language, "voice.installAction"), "omarchy-voice", "language", "--install",
       "--action", voice_phrase(language, "voice.notNowAction"), "omarchy-voice", "language", "--decline",
@@ -60,9 +75,19 @@ def send_offer(language, recommendation, token):
   ).returncode == 0
 
 
+def notify_installing(language, body="", *options):
+  name = voice_locale(language).get("name", language)
+  return notify(voice_phrase(language, "voice.installing", name), body, options=("--transient", "-t", "30000", *options))
+
+
 def setup_with_notifications(language):
   name = voice_locale(language).get("name", language)
-  result = notify(voice_phrase(language, "voice.installing", name), options=("--transient", "-t", "30000", "-p"))
+  try:
+    recommendation = recommended_voice(language)
+  except Exception:
+    # The size is a nicety; setup reports any real problem itself.
+    recommendation = None
+  result = notify_installing(language, describe_download(language, recommendation) if recommendation else "", "-p")
   notification_id = result.stdout.strip()
   replace = ("-r", notification_id) if notification_id.isascii() and notification_id.isdecimal() else ()
   try:

@@ -81,6 +81,15 @@ def installed_voice_languages():
       yield _voice_languages(recipe.get("voice_languages"))
 
 
+def voice_model_installing() -> bool:
+  """Whether a voice model is being set up, from here, a terminal or the agents panel."""
+  models = (_load_json(local_ai_state_dir() / "status.json") or {}).get("models")
+  return isinstance(models, dict) and any(
+    isinstance(entry, dict) and entry.get("kind") == "voice" and entry.get("unit") == "installing"
+    for entry in models.values()
+  )
+
+
 def _is_safe_local_endpoint(url: str) -> bool:
   parsed = urllib.parse.urlsplit(url)
   return parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None

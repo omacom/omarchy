@@ -2961,6 +2961,58 @@ jq -e '.ready == false and .voice_model == null and (.audio | has("pw_record") a
   fail "unexpected doctor json: $doctor_json"
 pass "omarchy-voice doctor --json reports missing voice model with zero config"
 
+# The first start sets up the recommended voice in the background, once, or says why it can't
+first_bin="$TMP_ROOT/first-bin"
+mkdir -p "$first_bin"
+export FIRST_LOG="$TMP_ROOT/first-log" FIRST_RELEASE="$TMP_ROOT/first-release"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$FIRST_LOG"\n' >"$first_bin/omarchy-notification-send"
+cat >"$first_bin/omarchy-models" <<'SH'
+#!/bin/bash
+echo "models $*" >>"$FIRST_LOG"
+while [[ ! -e $FIRST_RELEASE ]]; do sleep 0.05; done
+SH
+printf '#!/bin/bash\necho "{}"\n' >"$first_bin/omarchy-local-ai"
+cat >"$first_bin/agent_local.py" <<'PY'
+import os
+from types import SimpleNamespace
+class LocalError(Exception): pass
+def load_catalog():
+  return SimpleNamespace(recipes={"stub": {"runtime": "stub", "download_gib": 1}}, runtimes={"stub": {}})
+def machine_profile(): return {}
+def recipe_installed(_recipe): return False
+def resolve_best(*_args, **_kwargs):
+  if os.environ.get("FIRST_UNSUPPORTED"): raise LocalError("needs 10 GiB RAM")
+  return ("stub",)
+PY
+chmod +x "$first_bin"/omarchy-*
+first_start() {
+  OMARCHY_VOICE_RUNTIME_DIR="$TMP_ROOT/first-rt" PATH="$first_bin:$PATH" "$ROOT/bin/omarchy-voice" toggle >/dev/null 2>&1
+}
+first_log_has() {
+  local i
+  for (( i = 0; i < 100; i++ )); do
+    grep -Fq -- "$1" "$FIRST_LOG" 2>/dev/null && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
+FIRST_UNSUPPORTED=1 first_start && fail "Voice started without a voice model"
+first_log_has "$(jq -r '."voice.machineUnsupported"' "$ROOT/default/i18n/en/cli.json")" && first_log_has "needs 10 GiB RAM" ||
+  fail "an unsupported machine was not told why" "$(cat "$FIRST_LOG" 2>/dev/null)"
+! grep -q '^models' "$FIRST_LOG" || fail "an unsupported machine tried to install a voice"
+
+: >"$FIRST_LOG"
+first_start && fail "Voice started before its model was installed"
+first_log_has "models use best voice --language en" || fail "the first start did not set up a voice" "$(cat "$FIRST_LOG")"
+first_start && fail "Voice started while its model was still installing"
+sleep 0.3
+[[ $(grep -c '^models use' "$FIRST_LOG") == 1 ]] || fail "a second press started a second setup" "$(cat "$FIRST_LOG")"
+touch "$FIRST_RELEASE"
+first_installed=$(jq -r '."voice.installed"' "$ROOT/default/i18n/en/cli.json")
+first_log_has "${first_installed//%1/English}" || fail "the finished setup was not announced" "$(cat "$FIRST_LOG")"
+pass "the first Voice start installs the recommended voice once, or says why the machine can't run one"
+
 mkdir -p "$HOME/.local/state/omarchy/agent-local"
 printf '{"models":{"parakeet-kokoro-voice":{"kind":"voice","unit":"active","endpoint":"http://127.0.0.1:11435/v1"},"qwen4-35b":{"kind":"text","unit":"active","endpoint":"http://127.0.0.1:11437/v1"}}}\n' \
   >"$HOME/.local/state/omarchy/agent-local/status.json"
