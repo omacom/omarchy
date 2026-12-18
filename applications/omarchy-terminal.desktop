@@ -1,6 +1,7 @@
 [Desktop Entry]
 Version=1.0
 Name=Terminal
+Name[ru]=Терминал
 Comment=Open the default terminal
 Exec=omarchy-launch-terminal
 Icon=omarchy-terminal
