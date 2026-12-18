@@ -134,8 +134,10 @@ ln -s "$test_tmp/gone/omacalc.svg" "$apps/omacalc.svg"
 mkdir -p "$test_tmp/stubs"
 printf '#!/bin/bash\nexit 0\n' >"$test_tmp/stubs/omarchy-notification-send"
 chmod +x "$test_tmp/stubs/omarchy-notification-send"
-icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
-set_icons() { icons theme-set-icons; }
+system_share="$test_tmp/usr-share"
+local_share="$test_tmp/usr-local-share"
+icons() { HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_DATA_DIRS="$local_share:$system_share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-$1" "${@:2}"; }
+set_icons() { icons theme-set-icons "$@"; }
 set_icons
 for tpl in "$ROOT"/icons/papercraft/*.tpl; do
   name=${tpl##*/}
@@ -332,6 +334,60 @@ done
 [[ ! -d $sets/going ]] || fail "the icon set is still removed when another is picked meanwhile"
 icons icons-set Papercraft
 pass "removing an icon set never wipes one picked at the same moment"
+
+# Third-party packages and local installs can drop icons into
+# <XDG data dir>/omarchy-icons/<set>/ without touching /usr/share/omarchy or
+# ~/.config/omarchy. Precedence is system XDG_DATA_DIRS (later first), user
+# XDG_DATA_HOME, Omarchy's built-in set, and finally ~/.config/omarchy/icons.
+mkdir -p "$system_share/omarchy-icons/papercraft" "$local_share/omarchy-icons/papercraft" "$home/.local/share/omarchy-icons/papercraft" "$system_share/omarchy-icons/original" "$system_share/omarchy-icons/unlisted"
+printf '<svg>sys {{ icon_main }}</svg>\n' >"$system_share/omarchy-icons/papercraft/third-party.svg.tpl"
+printf '<svg>sys-shadow</svg>\n' >"$system_share/omarchy-icons/papercraft/omawrite.svg"
+printf '<svg>sys-overridden</svg>\n' >"$system_share/omarchy-icons/papercraft/layered.svg"
+printf '<svg>local-overridden</svg>\n' >"$local_share/omarchy-icons/papercraft/layered.svg"
+printf '<svg>data-home {{ icon_mark }}</svg>\n' >"$home/.local/share/omarchy-icons/papercraft/layered.svg.tpl"
+printf '<svg>sys-user-override</svg>\n' >"$system_share/omarchy-icons/papercraft/user-wins.svg"
+printf '<svg>config-override</svg>\n' >"$sets/papercraft/user-wins.svg"
+printf '<svg>sys-only-local</svg>\n' >"$system_share/omarchy-icons/papercraft/local-wins.svg"
+printf '<svg>local-wins</svg>\n' >"$local_share/omarchy-icons/papercraft/local-wins.svg"
+printf '<svg>never-original</svg>\n' >"$system_share/omarchy-icons/original/third-party.svg"
+printf '<svg>unlisted</svg>\n' >"$system_share/omarchy-icons/unlisted/third-party.svg"
+
+icons icons-set Papercraft
+[[ $(<"$state/icons/third-party.svg") == "<svg>sys #"* && $(readlink "$apps/third-party.svg") == "$state/icons/third-party.svg" ]] || fail "a system drop-in template renders and links into the active icon set"
+[[ $(<"$state/icons/local-wins.svg") == "<svg>local-wins</svg>" ]] || fail "earlier XDG_DATA_DIRS drop-ins beat later ones"
+[[ $(<"$state/icons/layered.svg") == "<svg>data-home #"* ]] || fail "XDG_DATA_HOME drop-ins beat XDG_DATA_DIRS drop-ins"
+[[ $(<"$state/icons/omawrite.svg") != "<svg>sys-shadow</svg>" ]] || fail "a third-party drop-in cannot shadow a built-in icon"
+[[ $(<"$state/icons/user-wins.svg") == "<svg>config-override</svg>" ]] || fail "a user's config override beats a third-party drop-in"
+! icons icons-list | grep -Fxq "Unlisted" || fail "drop-in directories do not register new icon sets"
+pass "third-party drop-in icons follow XDG, built-in and user precedence"
+
+# --if-changed skips redraws when nothing changed and redraws when a drop-in is
+# added, updated in place, or removed.
+rev_before=$(<"$state/icons.revision")
+set_icons --if-changed
+[[ $(<"$state/icons.revision") == "$rev_before" ]] || fail "--if-changed leaves icons.revision untouched when nothing changed"
+printf '<svg>updated {{ icon_main }}</svg>\n' >"$system_share/omarchy-icons/papercraft/third-party.svg.tpl"
+set_icons --if-changed
+[[ $(<"$state/icons.revision") != "$rev_before" && $(<"$state/icons/third-party.svg") == "<svg>updated #"* ]] || fail "--if-changed redraws when a drop-in template changes"
+rev_after_edit=$(<"$state/icons.revision")
+rm -f "$system_share/omarchy-icons/papercraft/third-party.svg.tpl"
+set_icons --if-changed
+[[ $(<"$state/icons.revision") != "$rev_after_edit" && ! -e $state/icons/third-party.svg && ! -L $apps/third-party.svg ]] || fail "--if-changed removes icons and links when a drop-in is uninstalled"
+
+# Original always draws nothing, even when a drop-in exists under original/.
+icons icons-set Original
+[[ ! -e $state/icons/third-party.svg && ! -L $apps/third-party.svg ]] || fail "Original ignores drop-ins"
+
+# --if-changed is a no-op before a theme has been applied, and unknown flags fail.
+empty_home="$test_tmp/empty-home"
+mkdir -p "$empty_home"
+HOME="$empty_home" XDG_DATA_HOME="$empty_home/.local/share" XDG_DATA_DIRS="$local_share:$system_share" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stubs:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-icons" --if-changed
+[[ ! -e $empty_home/.local/state/omarchy/current/icons.revision ]] || fail "--if-changed exits cleanly without writing when no theme exists"
+! set_icons --unknown >/dev/null 2>&1 || fail "omarchy-theme-set-icons rejects unknown arguments"
+
+rm -rf "$system_share" "$local_share" "$home/.local/share/omarchy-icons" "$sets/papercraft/user-wins.svg"
+icons icons-set Papercraft
+pass "omarchy-theme-set-icons --if-changed tracks drop-in changes and skips no-op runs"
 
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$state/theme/colors.toml"
 set_icons
