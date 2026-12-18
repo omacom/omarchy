@@ -225,6 +225,7 @@ if os.environ.get("CODEX_ARGS_FILE"):
   with open(os.environ["CODEX_ARGS_FILE"], "w") as args:
     args.write("\0".join(sys.argv[1:]))
 now = int(time.time())
+experimental_api = False
 
 
 def reply(message, result=None, error=None):
@@ -238,7 +239,31 @@ for line in sys.stdin:
   if "id" not in message:
     continue
   method = message.get("method")
-  if method == "account/read":
+  if method == "initialize":
+    experimental_api = message.get("params", {}).get("capabilities", {}).get("experimentalApi") is True
+    reply(message, {})
+  elif method == "account/login/start":
+    params = message.get("params", {})
+    token = params.get("accessToken")
+    if os.environ.get("CODEX_EXTERNAL_AUTH_REJECT"):
+      reply(message, error={"code": -32600, "message": os.environ["CODEX_EXTERNAL_AUTH_REJECT"]})
+      continue
+    if not experimental_api or params.get("type") != "chatgptAuthTokens" or not isinstance(token, str) or not token:
+      reply(message, error={"code": -32600, "message": "invalid external ChatGPT auth"})
+      continue
+    if os.environ.get("CODEX_ACCESS_TOKEN"):
+      reply(message, error={"code": -32600, "message": "OAuth token leaked into child environment"})
+      continue
+    if os.environ.get("CODEX_EXTERNAL_AUTH_FILE"):
+      with open(os.environ["CODEX_EXTERNAL_AUTH_FILE"], "w") as auth_log:
+        json.dump({
+          "accountId": params.get("chatgptAccountId"),
+          "planType": params.get("chatgptPlanType"),
+          "experimentalApi": experimental_api,
+          "childTokenEnv": False,
+        }, auth_log)
+    reply(message, {"type": "chatgptAuthTokens"})
+  elif method == "account/read":
     reply(message, {"account": {"planType": os.environ.get("CODEX_PLAN", "pro")}})
   elif method == "account/rateLimits/read":
     if mode == "died":

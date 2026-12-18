@@ -1,0 +1,449 @@
+#!/usr/bin/python3
+# omarchy:summary=Print Pi's Codex usage record as JSON
+# omarchy:args=[--force] [--limits-only]
+# omarchy:hidden=true
+"""Collect Pi's OpenAI Codex subscription usage into one JSON record.
+
+Local stats come only from Pi transcripts whose replies use openai-codex.
+Account-wide limits come from Codex's official app-server, composed through
+the native Codex collector with a bearer token printed by Pi's public auth
+command. The token enters only that collector's private environment; the
+collector removes it before starting Codex's app-server.
+"""
+
+import argparse
+import json
+import math
+import os
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "shell", "plugins", "agents"))
+from collectors import (  # noqa: E402
+  LimitsCache,
+  Stats,
+  base_record,
+  cached_scan,
+  emit,
+  find_command,
+  jwt_claims,
+  number,
+  openai_oauth_label,
+  pi_omp_session_partition,
+  runtime_env,
+  scan_max_age,
+  scan_pi_sessions,
+)
+
+AGENT_ID = "pi-codex"
+AGENT_NAME = "Codex vía Pi"
+AUTH_HELP = "Sign in to OpenAI Codex in Pi."
+LIMITS_HELP = "Codex's app-server did not return limits for Pi."
+TEMPORARY_HELP = "Pi authentication is temporarily unavailable; retrying soon."
+PI_PATTERN = r'"provider"\s*:\s*"openai-codex"|"api"\s*:\s*"openai-codex'
+ENV = runtime_env()
+SESSION_PARTITION = pi_omp_session_partition()
+STATS = Stats()
+
+
+def model_name(raw):
+  value = str(raw or "codex")
+  return value if value else "codex"
+
+
+def pi_billed_here(provider, model, entry):
+  return provider == "openai-codex" or str(entry.get("api") or "").startswith("openai-codex")
+
+
+def scan_pi_codex_sessions():
+  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here, roots=SESSION_PARTITION.roots)
+  owners = {}
+  for row in rows:
+    if row.session not in owners:
+      owners[row.session] = SESSION_PARTITION.owner_canonical(row.session)
+    if owners[row.session] == "pi":
+      STATS.add_row(row, model_name(row.model))
+  return complete
+
+
+def scan_sources():
+  return SESSION_PARTITION.roots
+
+
+def run_local_scan():
+  global STATS
+  STATS = Stats()
+  complete = scan_pi_codex_sessions()
+  return STATS.snapshot(), complete
+
+
+def cached_local_stats(max_age):
+  return cached_scan(AGENT_ID, scan_sources(), max_age, run_local_scan, match=SESSION_PARTITION.cache_match())
+
+
+def pi_auth_path():
+  configured = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
+  agent_dir = Path(configured).expanduser() if configured else Path.home() / ".pi" / "agent"
+  return agent_dir / "auth.json"
+
+
+def pi_auth_revision():
+  """The trusted Pi auth file's non-secret revision, without opening it."""
+  try:
+    path = pi_auth_path().resolve(strict=True)
+    metadata = path.stat()
+  except (OSError, RuntimeError):
+    return None
+  if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid():
+    return None
+  return (
+    str(path),
+    metadata.st_dev,
+    metadata.st_ino,
+    metadata.st_size,
+    metadata.st_mtime_ns,
+    metadata.st_ctime_ns,
+  )
+
+
+def revision_identity(revision):
+  return tuple(str(value) for value in revision) if revision else ()
+
+
+def pi_limits_cache(revision):
+  if not revision:
+    return None
+  try:
+    return LimitsCache(AGENT_ID, *revision_identity(revision))
+  except Exception:
+    return None
+
+
+def output_text(value):
+  if isinstance(value, bytes):
+    return value.decode("utf-8", "replace")
+  return str(value or "")
+
+
+def bearer_text(value):
+  if isinstance(value, bytes):
+    try:
+      return value.decode("utf-8")
+    except UnicodeDecodeError:
+      return ""
+  return str(value or "")
+
+
+def pi_auth_check(pi, env):
+  """Use Pi's public, secret-free preflight when this Pi supports it."""
+  try:
+    result = subprocess.run(
+      [pi, "auth", "check", "--provider", "openai-codex", "--json", "--no-refresh"],
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      env=env,
+      timeout=10,
+    )
+  except (subprocess.TimeoutExpired, OSError):
+    return "temporary"
+  except Exception:
+    return "temporary"
+  lines = [line for line in output_text(result.stdout).splitlines() if line.strip()]
+  try:
+    answer = json.loads(lines[-1]) if lines else {}
+  except (TypeError, ValueError):
+    answer = {}
+  status = str(answer.get("status") or "") if isinstance(answer, dict) else ""
+  reason = str(answer.get("reason") or "") if isinstance(answer, dict) else ""
+  # Pi 1.10's --no-refresh reports ready for any configured OAuth entry,
+  # including an expired access token whose refresh is missing or revoked.
+  # invalid_state and provider_not_found are runtime/configuration failures.
+  # Only the affirmative missing-credential result proves this provider is
+  # signed out; every unknown or unsupported shape fails safely as temporary.
+  if status == "not_ready" and reason == "credentials_not_configured":
+    return "signed_out"
+  return "temporary"
+
+
+def pi_bearer_attempt(pi, env):
+  before = pi_auth_revision()
+  try:
+    result = subprocess.run(
+      [pi, "auth", "print-bearer-token", "--provider", "openai-codex", "--min-expiry", "10m"],
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      env=env,
+      timeout=20,
+    )
+    temporary = False
+  except (subprocess.TimeoutExpired, OSError):
+    result = None
+    temporary = True
+  except Exception:
+    result = None
+    temporary = True
+  after = pi_auth_revision()
+  if before != after:
+    return {"changed": True}
+  if temporary:
+    return {"token": "", "revision": after, "temporary": True}
+
+  token = bearer_text(result.stdout).strip() if result.returncode == 0 else ""
+  if token and token.isascii() and not any(character.isspace() for character in token):
+    if after:
+      return {"token": token, "revision": after, "temporary": False}
+    return {"token": "", "revision": None, "temporary": False, "status": "Waiting for auth"}
+
+  check = pi_auth_check(pi, env)
+  checked = pi_auth_revision()
+  if after != checked:
+    return {"changed": True}
+  if check == "temporary":
+    return {"token": "", "revision": checked, "temporary": True}
+  status = "Sign-in expired" if checked else "Waiting for auth"
+  return {"token": "", "revision": checked, "temporary": False, "status": status}
+
+
+def pi_bearer_token():
+  pi = find_command("pi")
+  if not pi:
+    return {"token": "", "revision": pi_auth_revision(), "temporary": False, "status": "Waiting for auth"}
+  env = dict(ENV)
+  # A native Codex token in the session must not replace Pi's own sign-in.
+  env.pop("CODEX_ACCESS_TOKEN", None)
+  for _ in range(2):
+    answer = pi_bearer_attempt(pi, env)
+    if not answer.get("changed"):
+      return answer
+  # Two unstable reads cannot be attributed to either account.
+  return {"token": "", "revision": None, "temporary": True}
+
+
+def sanitized_text(value, secret=""):
+  text = str(value or "")
+  return text.replace(secret, "[redacted]") if secret else text
+
+
+def sanitized_limits(value, secret=""):
+  answer = []
+  if not isinstance(value, list):
+    return answer
+  for raw in value:
+    if not isinstance(raw, dict):
+      continue
+    percent = raw.get("percent")
+    if isinstance(percent, bool) or not isinstance(percent, (int, float)) or not math.isfinite(percent):
+      continue
+    entry = {
+      "label": sanitized_text(raw.get("label"), secret),
+      "percent": max(0.0, min(1.0, float(percent))),
+      "resetsAt": sanitized_text(raw.get("resetsAt"), secret),
+    }
+    if raw.get("title") is not None:
+      entry["title"] = sanitized_text(raw.get("title"), secret)
+    answer.append(entry)
+  return answer
+
+
+def sanitized_reset_credits(value, secret=""):
+  if not isinstance(value, dict):
+    return None
+  available = number(value.get("available"))
+  next_expiry = sanitized_text(value.get("nextExpiresAt"), secret)
+  return {"available": available, "nextExpiresAt": next_expiry}
+
+
+def unavailable_limits(retry=False):
+  answer = {
+    "limits": [],
+    "tierLabel": "",
+    "usageStatusText": "Codex vía Pi limits unavailable",
+    "authHelpText": TEMPORARY_HELP if retry else LIMITS_HELP,
+    "limitsStale": False,
+    "limitsFetchedAt": 0,
+  }
+  if retry:
+    answer["retryAdvised"] = True
+  return answer
+
+
+def cached_temporary_limits(cache):
+  if not cache or cache.fetched_at <= 0:
+    return unavailable_limits(retry=True), ""
+  limits = sanitized_limits(cache.limits)
+  answer = {
+    "limits": limits,
+    "tierLabel": sanitized_text(cache.data.get("tierLabel")),
+    "usageStatusText": "",
+    "authHelpText": "",
+    "limitsStale": bool(limits),
+    "limitsFetchedAt": cache.fetched_at,
+    "retryAdvised": True,
+  }
+  credits = sanitized_reset_credits(cache.data.get("resetCredits"))
+  if credits:
+    answer["resetCredits"] = credits
+  return answer, sanitized_text(cache.data.get("accountName"))
+
+
+def cache_live_limits(cache, answer, account_name):
+  if not cache:
+    return
+  extra = {
+    "tierLabel": sanitized_text(answer.get("tierLabel")),
+    "accountName": sanitized_text(account_name),
+  }
+  credits = sanitized_reset_credits(answer.get("resetCredits"))
+  if credits:
+    extra["resetCredits"] = credits
+  answer["limitsFetchedAt"] = cache.save(sanitized_limits(answer.get("limits")), **extra)
+
+
+def codex_limits(token, identity, account_id, plan_type, force):
+  collector = os.path.join(os.environ["OMARCHY_PATH"], "bin", "omarchy-agent-usage-codex")
+  command = [collector, "--limits-only"]
+  if force:
+    command.insert(1, "--force")
+  env = dict(ENV)
+  env["CODEX_ACCESS_TOKEN"] = token
+  env["OMARCHY_AGENT_USAGE_CODEX_TOKEN_ONLY"] = "1"
+  env["OMARCHY_AGENT_USAGE_CODEX_CHATGPT_ACCOUNT_ID"] = account_id
+  env["OMARCHY_AGENT_USAGE_CODEX_IDENTITY"] = identity
+  if plan_type:
+    env["OMARCHY_AGENT_USAGE_CODEX_CHATGPT_PLAN_TYPE"] = plan_type
+  try:
+    result = subprocess.run(
+      command,
+      stdout=subprocess.PIPE,
+      stderr=subprocess.DEVNULL,
+      env=env,
+      timeout=30,
+    )
+    temporary = False
+  except (subprocess.TimeoutExpired, OSError):
+    result = None
+    temporary = True
+  except Exception:
+    result = None
+    temporary = True
+  lines = [
+    line for line in (output_text(result.stdout).splitlines() if result and result.returncode == 0 else [])
+    if line.strip()
+  ]
+  try:
+    child = json.loads(lines[-1]) if lines else {}
+  except (TypeError, ValueError):
+    child = {}
+  if not isinstance(child, dict):
+    child = {}
+
+  status = sanitized_text(child.get("usageStatusText"), token)
+  help_text = sanitized_text(child.get("authHelpText"), token)
+  if status in ("Waiting for auth", "Sign-in expired"):
+    status, help_text = "Sign-in expired", AUTH_HELP
+  elif status == "Codex limits unavailable":
+    status = "Codex vía Pi limits unavailable"
+  if help_text == "Run `codex login` to authenticate.":
+    help_text = AUTH_HELP
+  if not child:
+    status, help_text = "Codex vía Pi limits unavailable", TEMPORARY_HELP if temporary else LIMITS_HELP
+
+  answer = {
+    "limits": sanitized_limits(child.get("limits"), token),
+    "tierLabel": sanitized_text(child.get("tierLabel"), token),
+    "usageStatusText": status,
+    "authHelpText": help_text,
+    "limitsStale": child.get("limitsStale") is True,
+    "limitsFetchedAt": number(child.get("limitsFetchedAt")),
+  }
+  temporary = temporary or child.get("retryAdvised") is True
+  if temporary:
+    answer["retryAdvised"] = True
+  credits = sanitized_reset_credits(child.get("resetCredits"), token)
+  if credits:
+    answer["resetCredits"] = credits
+  return answer, temporary
+
+
+def main():
+  parser = argparse.ArgumentParser()
+  parser.add_argument("--force", action="store_true")
+  parser.add_argument("--limits-only", action="store_true")
+  args = parser.parse_args()
+
+  stats = cached_local_stats(scan_max_age(args.force, args.limits_only))
+  bearer = pi_bearer_token()
+  token = bearer.get("token", "")
+  revision = bearer.get("revision")
+  cache = pi_limits_cache(revision)
+  account_name = ""
+  if token:
+    # Decoding is only for non-secret routing and display claims. The token
+    # itself is never a cache key, diagnostic, output field or persisted hash.
+    claims = jwt_claims(token)
+    auth = claims.get("https://api.openai.com/auth")
+    auth = auth if isinstance(auth, dict) else {}
+    account_id = str(auth.get("chatgpt_account_id") or auth.get("account_id") or "").strip()
+    plan_type = str(auth.get("chatgpt_plan_type") or "").strip()
+    identity = "pi-auth-revision:\n" + "\n".join(revision_identity(revision))
+    account_name = openai_oauth_label(token)
+    if account_id:
+      queried, temporary = codex_limits(token, identity, account_id, plan_type, args.force)
+      # A switch while Codex was answering makes both its result and the old
+      # account's label unsafe to show. The next panel retry starts afresh.
+      if revision != pi_auth_revision():
+        limits = unavailable_limits(retry=True)
+        account_name = ""
+      elif temporary:
+        limits, account_name = cached_temporary_limits(cache)
+      else:
+        limits = queried
+        if not limits["limitsStale"] and limits["usageStatusText"] == "":
+          cache_live_limits(cache, limits, account_name)
+    else:
+      limits = unavailable_limits()
+  elif bearer.get("temporary"):
+    if revision and revision == pi_auth_revision():
+      limits, account_name = cached_temporary_limits(cache)
+    else:
+      limits = unavailable_limits(retry=True)
+  else:
+    limits = {
+      "limits": [],
+      "tierLabel": "",
+      "usageStatusText": bearer.get("status") or ("Sign-in expired" if revision else "Waiting for auth"),
+      "authHelpText": AUTH_HELP,
+      "limitsStale": False,
+      "limitsFetchedAt": 0,
+    }
+
+  in_use = (
+    number(stats.get("totalSessions")) > 0
+    or bool(token)
+    or bool(revision)
+    or bool(account_name)
+    or bool(limits["limits"])
+    or bool(limits["tierLabel"])
+  )
+  if not in_use:
+    limits.update(usageStatusText="", authHelpText="")
+  record = base_record(
+    AGENT_ID,
+    AGENT_NAME,
+    ready=in_use,
+    hasLocalStats=True,
+    iconId="codex",
+    launchAgent="pi",
+  )
+  record.update(stats)
+  record.update(limits)
+  if account_name:
+    record["accountName"] = account_name
+  emit(record)
+
+
+if __name__ == "__main__":
+  main()

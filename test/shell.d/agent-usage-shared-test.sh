@@ -564,7 +564,24 @@ check(
   ],
   "\n".join(map(str, roots)),
 )
+pi_roots = collectors.pi_only_session_roots()
+omp_roots = collectors.omp_session_roots()
+check(
+  "explicit Pi and OMP roots partition the combined roots",
+  pi_roots == [sessions.resolve(), (moved / "sessions").resolve(), alone.resolve()]
+  and omp_roots == [
+    (home / ".omp" / "agent" / "sessions").resolve(),
+    (home / ".omp" / "profiles" / "work" / "agent" / "sessions").resolve(),
+  ]
+  and set(pi_roots).isdisjoint(omp_roots)
+  and set(roots) == set(pi_roots + omp_roots),
+  json.dumps({"pi": list(map(str, pi_roots)), "omp": list(map(str, omp_roots))}),
+)
+os.environ["PI_CODING_AGENT_DIR"] = str(work / "another-pi-tree")
+os.environ["PI_CODING_AGENT_SESSION_DIR"] = str(work / "another-pi-sessions")
+check("Pi environment overrides never move OMP roots", collectors.omp_session_roots() == omp_roots)
 os.environ["PI_CODING_AGENT_DIR"] = str(home / ".pi" / "agent")
+os.environ["PI_CODING_AGENT_SESSION_DIR"] = str(alone)
 check("an override that aliases a default root is read once", collectors.pi_session_roots().count(sessions.resolve()) == 1)
 os.environ.pop("PI_CODING_AGENT_DIR")
 
@@ -572,16 +589,168 @@ os.environ.pop("PI_CODING_AGENT_DIR")
 # tree's settings.json, expanding a leading ~, and new sessions go there.
 (home / ".pi" / "agent").mkdir(parents=True, exist_ok=True)
 (home / ".pi" / "agent" / "settings.json").write_text(json.dumps({"sessionDir": "~/pi-sessions"}))
+(home / ".omp" / "agent").mkdir(parents=True, exist_ok=True)
+(home / ".omp" / "agent" / "settings.json").write_text(json.dumps({"sessionDir": "~/omp-sessions"}))
 (home / ".omp" / "profiles" / "work" / "agent").mkdir(parents=True, exist_ok=True)
 (home / ".omp" / "profiles" / "work" / "agent" / "settings.json").write_text(json.dumps({"sessionDir": "relative/sessions"}))
 roots = collectors.pi_session_roots()
 check(
-  "a settings.json sessionDir is read as a root, a relative one skipped",
-  (home / "pi-sessions").resolve() in roots and not any(root.name == "sessions" and root.parent.name == "relative" for root in roots),
+  "each harness reads its absolute settings.json sessionDir and skips a relative one",
+  (home / "pi-sessions").resolve() in collectors.pi_only_session_roots()
+  and (home / "omp-sessions").resolve() in collectors.omp_session_roots()
+  and (home / "pi-sessions").resolve() in roots
+  and (home / "omp-sessions").resolve() in roots
+  and not any(root.name == "sessions" and root.parent.name == "relative" for root in roots),
   "\n".join(map(str, roots)),
 )
 (home / ".pi" / "agent" / "settings.json").unlink()
+(home / ".omp" / "agent" / "settings.json").unlink()
 (home / ".omp" / "profiles" / "work" / "agent" / "settings.json").unlink()
+
+
+@contextlib.contextmanager
+def partition_environment(partition_home, pi_session_dir=None):
+  names = ("HOME", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR")
+  previous = {name: os.environ.get(name) for name in names}
+  os.environ["HOME"] = str(partition_home)
+  os.environ.pop("PI_CODING_AGENT_DIR", None)
+  os.environ.pop("PI_CODING_AGENT_SESSION_DIR", None)
+  if pi_session_dir is not None:
+    os.environ["PI_CODING_AGENT_SESSION_DIR"] = str(pi_session_dir)
+  try:
+    yield collectors.pi_omp_session_partition()
+  finally:
+    for name, value in previous.items():
+      if value is None:
+        os.environ.pop(name, None)
+      else:
+        os.environ[name] = value
+
+
+def session_setting(partition_home, owner, root):
+  settings = partition_home / f".{owner}" / "agent" / "settings.json"
+  settings.parent.mkdir(parents=True, exist_ok=True)
+  settings.write_text(json.dumps({"sessionDir": str(root)}))
+
+
+partition_homes = work / "partition-claims"
+
+# Exact shared explicit roots have equal specificity and priority, so Pi owns
+# them. Rebuilding the same snapshot has the same public description/signature.
+exact_home = partition_homes / "exact"
+exact_root = exact_home / "shared"
+exact_root.mkdir(parents=True)
+session_setting(exact_home, "pi", exact_root)
+session_setting(exact_home, "omp", exact_root)
+with partition_environment(exact_home) as exact_partition:
+  exact_again = collectors.pi_omp_session_partition()
+  check(
+    "an exact shared settings root is canonical once and belongs to Pi on the equal tie",
+    exact_partition.roots.count(exact_root.resolve()) == 1
+    and exact_partition.owner(exact_root / "session.jsonl") == "pi"
+    and exact_partition.description == exact_again.description
+    and exact_partition.signature == exact_again.signature
+    and exact_partition.cache_match() == {"piOmpSessionPartition": exact_partition.signature},
+    json.dumps({"roots": list(map(str, exact_partition.roots)), "claims": exact_partition.description}),
+  )
+
+settings_priority_home = partition_homes / "settings-priority"
+pi_default = settings_priority_home / ".pi" / "agent" / "sessions"
+pi_default.mkdir(parents=True)
+session_setting(settings_priority_home, "omp", pi_default)
+with partition_environment(settings_priority_home) as settings_priority_partition:
+  check(
+    "an exact OMP settings claim outranks Pi's derived default claim",
+    settings_priority_partition.owner(pi_default / "session.jsonl") == "omp",
+    json.dumps(settings_priority_partition.description),
+  )
+
+# The explicit Pi session-dir environment claim owns its whole subtree, even
+# when it is exactly OMP's default derived root.
+env_home = partition_homes / "env"
+env_omp = env_home / ".omp" / "agent" / "sessions"
+env_omp_child = env_omp / "settings-child"
+env_omp_child.mkdir(parents=True)
+session_setting(env_home, "omp", env_omp_child)
+with partition_environment(env_home, env_omp) as env_partition:
+  check(
+    "PI_CODING_AGENT_SESSION_DIR owns an aliased OMP default and its claimed subtree",
+    env_partition.owner(env_omp / "session.jsonl") == "pi"
+    and env_partition.owner(env_omp_child / "session.jsonl") == "pi",
+    json.dumps(env_partition.description),
+  )
+
+# Without that environment override, nesting is decided by the deepest claim.
+pi_child_home = partition_homes / "pi-child"
+omp_parent = pi_child_home / "shared"
+pi_child = omp_parent / "pi-child"
+pi_child.mkdir(parents=True)
+session_setting(pi_child_home, "omp", omp_parent)
+session_setting(pi_child_home, "pi", pi_child)
+with partition_environment(pi_child_home) as pi_child_partition:
+  check(
+    "an explicit Pi child wins inside an OMP parent while the parent remains OMP's",
+    pi_child_partition.owner(omp_parent / "omp.jsonl") == "omp"
+    and pi_child_partition.owner(pi_child / "pi.jsonl") == "pi"
+    and omp_parent.resolve() in pi_child_partition.roots
+    and pi_child.resolve() not in pi_child_partition.roots,
+    json.dumps(pi_child_partition.description),
+  )
+
+omp_child_home = partition_homes / "omp-child"
+pi_parent = omp_child_home / ".pi" / "agent" / "sessions"
+omp_child = pi_parent / "omp-child"
+omp_child.mkdir(parents=True)
+session_setting(omp_child_home, "omp", omp_child)
+with partition_environment(omp_child_home) as omp_child_partition:
+  check(
+    "an OMP settings child wins inside an ordinary Pi sessions parent",
+    omp_child_partition.owner(pi_parent / "pi.jsonl") == "pi"
+    and omp_child_partition.owner(omp_child / "omp.jsonl") == "omp",
+    json.dumps(omp_child_partition.description),
+  )
+
+# Claims are compared by realpath, so two spellings of one settings root take
+# the same deterministic equal-priority tie.
+alias_home = partition_homes / "alias"
+alias_root = alias_home / "actual"
+alias_root.mkdir(parents=True)
+alias_path = alias_home / "linked"
+alias_path.symlink_to(alias_root)
+session_setting(alias_home, "pi", alias_path)
+session_setting(alias_home, "omp", alias_root)
+with partition_environment(alias_home) as alias_partition:
+  canonical_alias_session = alias_root.resolve() / "session.jsonl"
+  check(
+    "symlink aliases collapse to one canonical root and one Pi owner",
+    alias_partition.roots.count(alias_root.resolve()) == 1
+    and alias_partition.owner(alias_path / "session.jsonl") == "pi"
+    and alias_partition.owner(alias_root / "session.jsonl") == "pi",
+    json.dumps({"roots": list(map(str, alias_partition.roots)), "claims": alias_partition.description}),
+  )
+  real_resolve = Path.resolve
+
+  def unexpected_resolve(*_args, **_kwargs):
+    raise AssertionError("owner_canonical touched the filesystem")
+
+  Path.resolve = unexpected_resolve
+  try:
+    canonical_owner = alias_partition.owner_canonical(canonical_alias_session)
+  finally:
+    Path.resolve = real_resolve
+  check("canonical session ownership needs no filesystem resolution", canonical_owner == "pi")
+
+# Removing only Pi's exact claim leaves the canonical union unchanged but
+# transfers ownership to OMP, which must change the cache match signature.
+(exact_home / ".pi" / "agent" / "settings.json").unlink()
+with partition_environment(exact_home) as omp_only_partition:
+  check(
+    "ownership changes alter the partition signature even when union roots do not",
+    omp_only_partition.roots == exact_partition.roots
+    and omp_only_partition.owner(exact_root / "session.jsonl") == "omp"
+    and omp_only_partition.signature != exact_partition.signature,
+    json.dumps({"before": exact_partition.description, "after": omp_only_partition.description}),
+  )
 
 parent = sessions / "p" / "parent.jsonl"
 write_session(parent, [

@@ -4,10 +4,11 @@
 # omarchy:hidden=true
 """Collect Codex usage into one display-ready JSON record.
 
-Local stats come from native Codex CLI session files, pi/omp sessions that
-ran through openai-codex, and opencode sessions that ran on an OpenAI
-provider; rate limits and the plan come from the Codex app-server RPC. The agents
-panel only ever reads the JSON this prints.
+Local stats come from native Codex CLI session files, OMP sessions that ran
+through openai-codex, and opencode sessions that ran on an OpenAI provider.
+Pi's openai-codex sessions have their own `pi-codex` record. Rate limits and
+the plan come from the Codex app-server RPC. The agents panel only ever reads
+the JSON this prints.
 """
 
 import argparse
@@ -39,13 +40,15 @@ from collectors import (  # noqa: E402
   codex_route_owner,
   codex_scan_match,
   emit,
+  empty_stats,
   find_command,
   jwt_claims,
   now_ms,
   number,
   obj,
+  openai_oauth_identity,
   opencode_db,
-  pi_session_roots,
+  pi_omp_session_partition,
   registered_accounts,
   runtime_env,
   scan_max_age,
@@ -77,6 +80,22 @@ TRANSPORT_ERRORS = (
 )
 
 
+class ExternalAuthRejected(RuntimeError):
+  """Codex understood external auth and explicitly refused it."""
+
+
+def scrub_secret(value, secret):
+  """Remove an injected bearer from anything that could be cached or emitted."""
+  if not secret:
+    return value
+  if isinstance(value, str):
+    return value.replace(secret, "[redacted]")
+  if isinstance(value, list):
+    return [scrub_secret(item, secret) for item in value]
+  if isinstance(value, dict):
+    return {key: scrub_secret(item, secret) for key, item in value.items()}
+  return value
+
 
 def model_name(raw):
   value = str(raw or "codex")
@@ -86,6 +105,7 @@ def model_name(raw):
 
 
 ENV = runtime_env()
+SESSION_PARTITION = pi_omp_session_partition()
 
 
 def mise_shims_dir():
@@ -125,7 +145,11 @@ def find_codex_binary():
   mise = find_command("mise")
   if mise:
     try:
-      out = subprocess.run([mise, "which", "codex"], capture_output=True, text=True, env=dict(ENV, MISE_OFFLINE="1"), timeout=10)
+      mise_env = dict(ENV, MISE_OFFLINE="1")
+      mise_env.pop("CODEX_ACCESS_TOKEN", None)
+      mise_env.pop("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_ACCOUNT_ID", None)
+      mise_env.pop("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_PLAN_TYPE", None)
+      out = subprocess.run([mise, "which", "codex"], capture_output=True, text=True, env=mise_env, timeout=10)
       resolved = out.stdout.strip()
       if out.returncode == 0 and os.path.isfile(resolved) and not is_lazy_launcher(resolved):
         return resolved
@@ -143,9 +167,9 @@ def codex_home():
 STATS = Stats()
 
 
-# pi and omp sessions that ran through openai-codex, by provider or by the
-# Responses API pi drives for it. Their compatible JSONL transcripts carry the
-# provider, model, and token usage on every assistant message.
+# OMP sessions that ran through openai-codex, by provider or by the Responses
+# API. Pi's compatible transcripts are deliberately left to the pi-codex
+# collector so two ChatGPT accounts never share one record.
 PI_PATTERN = r'"provider"\s*:\s*"openai-codex"|"api"\s*:\s*"openai-codex'
 
 
@@ -161,12 +185,17 @@ def opencode_billed_here(provider, model, entry):
   return provider == "openai"
 
 
-def scan_pi_sessions_into_stats():
+def scan_omp_sessions_into_stats():
   # Whether every root was read in full, so a partial scan is never cached
-  # as the whole story.
-  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here)
+  # as the whole story. Ownership is applied only after the shared union has
+  # resolved fork, message, and prompt copies identically for both records.
+  rows, complete = scan_pi_sessions(PI_PATTERN, pi_billed_here, roots=SESSION_PARTITION.roots)
+  owners = {}
   for row in rows:
-    STATS.add_row(row, model_name(row.model))
+    if row.session not in owners:
+      owners[row.session] = SESSION_PARTITION.owner_canonical(row.session)
+    if owners[row.session] == "omp":
+      STATS.add_row(row, model_name(row.model))
   return complete
 
 
@@ -213,10 +242,10 @@ def scan_native_codex_sessions(reuse):
 
 
 
-# Every data path the scan reads: the codex session roots, the opencode DB,
-# and the pi/omp session roots.
+# Every data path the scan reads: the Codex home, the opencode DB, and the
+# same canonical Pi/OMP union the Pi-specific collector scans.
 def scan_sources():
-  return [Path.home(), codex_home(), opencode_db(), *pi_session_roots()]
+  return [Path.home(), codex_home(), opencode_db(), *SESSION_PARTITION.roots]
 
 
 def local_stats():
@@ -228,15 +257,17 @@ def local_stats():
 def run_local_scans(max_age):
   global STATS
   STATS = Stats()
-  complete = scan_pi_sessions_into_stats()
+  complete = scan_omp_sessions_into_stats()
   complete = scan_native_codex_sessions(max_age > 0) and complete
   complete = scan_opencode_sessions() and complete
   return local_stats(), complete
 
 
 def cached_local_stats(max_age):
-  # The route config can change who bills a rollout without it changing.
-  return cached_scan(AGENT_ID, scan_sources(), max_age, lambda: run_local_scans(max_age), match=codex_scan_match())
+  # Route config can change who bills a rollout, and session claims can change
+  # which account owns a transcript, without either source path changing.
+  match = {**codex_scan_match(), **SESSION_PARTITION.cache_match()}
+  return cached_scan(AGENT_ID, scan_sources(), max_age, lambda: run_local_scans(max_age), match=match)
 
 
 
@@ -537,19 +568,37 @@ def api_key_login(codex_home, env):
   return bool(auth.get("OPENAI_API_KEY"))
 
 
-# The environment a home's app-server runs in. CODEX_ACCESS_TOKEN signs in
-# the primary home alone: handed to every registered home, it would make each
-# of them answer for the same account.
+# The environment used to probe one home. CODEX_ACCESS_TOKEN applies only to
+# the primary home: whether Codex consumes it directly as an automation token
+# or this collector installs OAuth through ephemeral external auth, handing it
+# to every registered home would make each answer for the same account.
 def home_env(home=None, primary=True):
   env = dict(ENV, CODEX_HOME=str(home)) if home else dict(ENV)
   if not primary:
     env.pop("CODEX_ACCESS_TOKEN", None)
+    env.pop("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_ACCOUNT_ID", None)
+    env.pop("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_PLAN_TYPE", None)
   return env
+
+
+def external_chatgpt_auth(env):
+  """An OAuth token handed over by another client, plus the account metadata
+  Codex's in-memory external-auth RPC requires. CODEX_ACCESS_TOKEN by itself
+  is Codex's automation-token surface and must not be made to classify an
+  ordinary ChatGPT OAuth token as one of those credentials.
+  """
+  token = str(env.get("CODEX_ACCESS_TOKEN") or "").strip()
+  account_id = str(env.get("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_ACCOUNT_ID") or "").strip()
+  plan_type = str(env.get("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_PLAN_TYPE") or "").strip()
+  if not token or not account_id:
+    return None
+  return token, account_id, plan_type
 
 
 def fetch_codex_rpc(home=None, primary=True):
   result = {"limits": [], "tierLabel": "", "usageStatusText": "", "authHelpText": AUTH_HELP}
   env = home_env(home, primary)
+  external_auth = external_chatgpt_auth(env)
   codex = find_codex_binary()
   if not codex:
     result["usageStatusText"] = "Codex limits unavailable"
@@ -575,18 +624,32 @@ def fetch_codex_rpc(home=None, primary=True):
   # stderr goes to a regular file, not a PIPE: an unread pipe can fill and
   # deadlock a chatty app-server. It is only read once the process has exited.
   # Without temporary space the probe still runs, just without its error text.
-  try:
-    stderr_file = tempfile.TemporaryFile("w+", errors="replace")
-  except OSError:
+  # A bearer token supplied through the environment must never be written to
+  # a file or surfaced in diagnostics. Its app-server's stderr is discarded;
+  # file-backed native logins keep the existing bounded error detail.
+  if env.get("CODEX_ACCESS_TOKEN"):
     stderr_file = None
+  else:
+    try:
+      stderr_file = tempfile.TemporaryFile("w+", errors="replace")
+    except OSError:
+      stderr_file = None
   try:
+    child_env = dict(env)
+    if external_auth:
+      # The OAuth token enters Codex only through account/login/start below.
+      # Keeping it out of the child environment avoids the unrelated access-
+      # token classifier and leaves the credential in app-server memory only.
+      child_env.pop("CODEX_ACCESS_TOKEN", None)
+      child_env.pop("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_ACCOUNT_ID", None)
+      child_env.pop("OMARCHY_AGENT_USAGE_CODEX_CHATGPT_PLAN_TYPE", None)
     proc = subprocess.Popen(
       [codex, "-s", "read-only", "-a", "on-request", "app-server"],
       stdin=subprocess.PIPE,
       stdout=subprocess.PIPE,
       stderr=stderr_file or subprocess.DEVNULL,
       text=True,
-      env=env,
+      env=child_env,
     )
   except Exception as exc:
     if stderr_file:
@@ -596,8 +659,24 @@ def fetch_codex_rpc(home=None, primary=True):
     return result
 
   try:
-    rpc_request(proc, 1, "initialize", {"clientInfo": {"name": "omarchy-agent-usage", "version": "1"}}, timeout=8)
+    initialize = {"clientInfo": {"name": "omarchy-agent-usage", "version": "1"}}
+    if external_auth:
+      initialize["capabilities"] = {"experimentalApi": True}
+    rpc_request(proc, 1, "initialize", initialize, timeout=8)
     rpc_send(proc, {"method": "initialized", "params": {}}, "initialized")
+    if external_auth:
+      token, account_id, plan_type = external_auth
+      login_params = {
+        "type": "chatgptAuthTokens",
+        "accessToken": token,
+        "chatgptAccountId": account_id,
+      }
+      if plan_type:
+        login_params["chatgptPlanType"] = plan_type
+      login_msg = rpc_request(proc, 90, "account/login/start", login_params, timeout=8)
+      login_error = login_msg.get("error")
+      if isinstance(login_error, dict):
+        raise ExternalAuthRejected(str(login_error.get("message") or "Codex rejected external ChatGPT authentication."))
     limits_msg = rpc_request(proc, 2, "account/rateLimits/read", timeout=8)
 
     # A home nobody is signed in to answers with an error rather than limits.
@@ -659,6 +738,10 @@ def fetch_codex_rpc(home=None, primary=True):
     help_text = result["authHelpText"].lower()
     if isinstance(exc, TimeoutError) or (
       help_text.startswith("codex app-server exited:") and any(error in help_text for error in TRANSPORT_ERRORS)
+    ) or (
+      env.get("CODEX_ACCESS_TOKEN")
+      and isinstance(exc, RuntimeError)
+      and not isinstance(exc, ExternalAuthRejected)
     ):
       result["transport"] = True
   finally:
@@ -680,6 +763,14 @@ def fetch_codex_rpc(home=None, primary=True):
 def signed_in_identity(codex_home, primary=True):
   token = ENV.get("CODEX_ACCESS_TOKEN") if primary else ""
   if token:
+    supplied = ENV.get("OMARCHY_AGENT_USAGE_CODEX_IDENTITY", "").strip()
+    if supplied:
+      return supplied
+    oauth_identity = openai_oauth_identity(token)
+    if oauth_identity:
+      return oauth_identity
+    # Native automation tokens can be opaque. Hashing preserves cache reuse
+    # without putting the credential itself in a path or cache record.
     return "token:" + hashlib.sha1(token.encode("utf-8", "surrogatepass")).hexdigest()
   try:
     with (codex_home / "config.toml").open("rb") as handle:
@@ -763,7 +854,7 @@ def collect_limits(home=None, force=False, primary=True):
       result["resetCredits"] = cache.data["resetCredits"]
     return result
 
-  rpc = fetch_codex_rpc(home, primary)
+  rpc = scrub_secret(fetch_codex_rpc(home, primary), home_env(home, primary).get("CODEX_ACCESS_TOKEN", ""))
   ok = rpc.pop("ok", False)
   transport = rpc.pop("transport", False)
   # A login that changed while the probe ran leaves no telling whose these are.
@@ -835,8 +926,13 @@ def main():
   parser.add_argument("--limits-only", action="store_true")
   args = parser.parse_args()
 
-  stats = cached_local_stats(scan_max_age(args.force, args.limits_only))
-  registered = registered_accounts(AGENT_ID)
+  token_only = ENV.get("OMARCHY_AGENT_USAGE_CODEX_TOKEN_ONLY") == "1"
+  # A composing collector needs only account limits. Skipping local scans is
+  # both cheaper and keeps its bearer out of rg and every other scan helper.
+  stats = empty_stats() if token_only else cached_local_stats(scan_max_age(args.force, args.limits_only))
+  # A composing collector can ask only for the account represented by an
+  # injected bearer token. Native registered homes must not replace it.
+  registered = [] if token_only else registered_accounts(AGENT_ID)
   accounts = [account_limits(account, args.force) for account in registered]
   current = next((a for a in accounts if a["active"]), None)
   if current:
@@ -854,7 +950,10 @@ def main():
   elif codex_in_use(stats):
     rpc = collect_limits(force=args.force)
     account_name = signed_in_email(codex_home(), primary=True)
-    stale, fetched_at, retry = not rpc.pop("live"), rpc.pop("fetchedAtMs"), rpc.pop("retryAdvised", False)
+    live = rpc.pop("live")
+    fetched_at = rpc.pop("fetchedAtMs")
+    stale = not live and bool(rpc["limits"])
+    retry = rpc.pop("retryAdvised", False)
   else:
     # Nothing here has ever run Codex, so there is no sign-in to ask for and
     # no binary to miss: the unused record, which the panel skips.
