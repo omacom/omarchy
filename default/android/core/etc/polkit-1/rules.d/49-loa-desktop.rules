@@ -1,0 +1,30 @@
+// Allow wheel users to perform standard desktop power, networking, and
+// removable-media actions on seatless Android GKI kernels (no CONFIG_VT ->
+// subject.local and subject.active are false in logind, so gating on
+// subject.local/subject.active would reject the local desktop session).
+polkit.addRule(function(action, subject) {
+  if (!subject.isInGroup("wheel")) {
+    return;
+  }
+
+  var allowedActions = {
+    "org.freedesktop.NetworkManager.network-control": true,
+    "org.freedesktop.NetworkManager.enable-disable-network": true,
+    "org.freedesktop.NetworkManager.enable-disable-wifi": true,
+    "org.freedesktop.NetworkManager.wifi.scan": true,
+    "org.freedesktop.NetworkManager.settings.modify.own": true,
+    "org.freedesktop.login1.power-off": true,
+    "org.freedesktop.login1.reboot": true,
+    "org.freedesktop.login1.suspend": true,
+    "org.freedesktop.login1.hibernate": true,
+    "org.freedesktop.UPower.PowerProfiles.switch-profile": true,
+    "net.hadess.PowerProfiles.switch-profile": true,
+    "org.freedesktop.udisks2.filesystem-mount": true,
+    "org.freedesktop.udisks2.eject-media": true,
+    "org.freedesktop.udisks2.power-off-drive": true
+  };
+
+  if (allowedActions[action.id]) {
+    return polkit.Result.YES;
+  }
+});

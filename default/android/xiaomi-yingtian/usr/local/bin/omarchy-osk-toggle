@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# Manual toggle for Squeekboard OSK (stops fcitx5 while OSK is requested).
+
+set -uo pipefail
+
+visible=$(busctl --user get-property sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0 Visible 2>/dev/null)
+if [[ $visible == "b true" ]]; then
+  busctl --user call sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0 SetVisible b false >/dev/null 2>&1 || true
+  # Reapply docked or tablet mode after a manual override.
+  systemctl --user try-restart loa-osk.service
+else
+  if systemctl --user is-active --quiet omarchy-fcitx5.service; then
+    systemctl --user stop omarchy-fcitx5.service >/dev/null 2>&1 || true
+  fi
+  gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true >/dev/null 2>&1 || true
+  if ! systemctl --user is-active --quiet mobi.phosh.OSK.service; then
+    systemctl --user start mobi.phosh.OSK.service >/dev/null 2>&1 || true
+  fi
+  busctl --user call sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0 SetVisible b true >/dev/null 2>&1 || true
+fi

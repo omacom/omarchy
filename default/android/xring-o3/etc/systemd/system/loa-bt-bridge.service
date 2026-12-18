@@ -1,0 +1,17 @@
+[Unit]
+Description=MediaTek MT6653 Bluetooth 6.0 H4 bridge (/dev/stpbt -> hci0)
+After=loa-modules.service loa-mtk-uart.service
+Wants=loa-modules.service loa-mtk-uart.service
+Before=bluetooth.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/sh -c 'modprobe -a bluetooth hci_uart hidp rfcomm 2>/dev/null || true'
+ExecStart=/usr/bin/python3 /usr/lib/loa/bt-bridge.py
+Restart=on-failure
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
