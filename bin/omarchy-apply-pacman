@@ -83,6 +83,60 @@ else
   cat "$profile/mirrorlist-$channel.prepend" "$templates/mirrorlist-$channel" > "$staging/mirrorlist"
 fi
 
+# Repositories the machine added itself, such as a vendor's or a hardware
+# family's, stay: a channel switch or refresh replaces Omarchy's sections and
+# [options], not someone else's. One the old file listed ahead of every
+# Omarchy-managed repository stays ahead of them, since pacman takes the first
+# repository that has a package; the rest follow the template's. Every
+# repository in any platform's templates is Omarchy's, and so are [aur] and
+# [asahi-alarm], which were once, and the ISO's temporary [offline], so a
+# refresh still drops them. A config this user can't read (a refresh renders
+# unprivileged) stops here, rather than losing the repositories in it.
+if [[ -e $etc/pacman.conf && ! -r $etc/pacman.conf ]]; then
+  echo "Can't read $etc/pacman.conf, so the repositories it adds can't be kept. Make it readable (sudo chmod 644 $etc/pacman.conf) and try again." >&2
+  exit 1
+fi
+if [[ -e $etc/pacman.conf ]]; then
+  owned=$(sed -n 's/^[[:space:]]*\[\([^]]*\)\].*/\1/p' "$OMARCHY_PATH"/default/pacman/pacman-*.conf "$OMARCHY_PATH"/default/pacman/*/pacman-*.conf | sort -u | tr '\n' ' ')
+  awk -v owned="$owned aur asahi-alarm offline" '
+    BEGIN { n = split(owned, names, " "); for (i = 1; i <= n; i++) known[names[i]] = 1 }
+    function flush() {
+      if (name != "" && !(name in known)) {
+        sub(/\n+$/, "\n", body)
+        if (seen_known) after = after "\n" body; else before = before body "\n"
+        kept = kept " " name
+      }
+      if (name in known) seen_known = 1
+      name = ""; body = ""
+    }
+    FNR == NR {
+      if (match($0, /^[[:space:]]*\[[^]]+\]/)) {
+        n = $0; gsub(/^[[:space:]]*\[|\].*$/, "", n); known[n] = 1
+      }
+      next
+    }
+    /^[[:space:]]*\[[^]]+\]/ {
+      flush()
+      n = $0; gsub(/^[[:space:]]*\[|\].*$/, "", n)
+      if (n != "options") { name = n; body = $0 "\n" }
+      next
+    }
+    name != "" { body = body $0 "\n" }
+    END {
+      flush()
+      while ((getline line < staged) > 0) {
+        if (!placed && before != "" && match(line, /^[[:space:]]*\[[^]]+\]/) && line !~ /^[[:space:]]*\[options\]/) {
+          printf "%s", before; placed = 1
+        }
+        print line
+      }
+      printf "%s", after
+      if (kept != "") print "Keeping the repositories this machine added:" kept > "/dev/stderr"
+    }
+  ' staged="$staging/pacman.conf" "$staging/pacman.conf" "$etc/pacman.conf" > "$staging/pacman.conf.kept"
+  mv "$staging/pacman.conf.kept" "$staging/pacman.conf"
+fi
+
 if [[ -z $render_dir ]]; then
   mkdir -p "$etc/pacman.d"
   for file in pacman.conf pacman.d/mirrorlist; do
