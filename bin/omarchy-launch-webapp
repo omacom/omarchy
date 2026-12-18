@@ -7,8 +7,9 @@ browser=$(omarchy-cmd-default-browser)
 
 case $browser in
 chromium* | google-chrome* | brave* | microsoft-edge* | opera* | vivaldi* | helium*) browsers=("$browser") ;;
-# New installs have Chrome; older ones may only have the Chromium they shipped with.
-*) browsers=(google-chrome.desktop chromium.desktop) ;;
+# New installs have Chrome; older ones may only have the Chromium they shipped
+# with, and a hand-installed Helium is the only Chromium on some machines.
+*) browsers=(google-chrome.desktop chromium.desktop helium.desktop) ;;
 esac
 
 # Read Exec= from the same data dirs omarchy-cmd-default-browser searched, as
@@ -27,7 +28,13 @@ for browser in "${browsers[@]}"; do
         break
       fi
     done <"$entry"
-    break 2
+    if [[ -n $browser_exec ]] && omarchy-cmd-present "$browser_exec"; then
+      break 2
+    fi
+
+    # A higher-priority entry still shadows system copies of the same browser.
+    browser_exec=""
+    break
   done
 done
 
