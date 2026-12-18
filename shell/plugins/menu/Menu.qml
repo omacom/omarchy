@@ -7,6 +7,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "MenuModel.js" as MenuModel
+import "Answers.js" as Answers
 
 Item {
   id: root
@@ -21,6 +22,7 @@ Item {
   property string pendingInitialMenu: "root"
 
   function open(payloadJson) {
+    root.loadAnswerProviders()
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
@@ -114,6 +116,155 @@ Item {
   property var providerQueue: []
   property int providerRevision: 0
 
+  // Instant answer for the search line: arithmetic built in ("8 + 3"),
+  // anything else from answer providers. Shown in its own card above the
+  // menu; the rows below filter exactly as before. Tab or Ctrl+Enter uses
+  // it (copies it, or runs a provider's action); Enter still opens the
+  // selected row, and uses the answer only when no row matched. answerTick
+  // is read so a live provider answer (a clock) is asked again each minute.
+  readonly property var answer: (root.opened && !root.dmenuActive && !root.deleteConfirmOpen)
+    ? (Answers.answer(root.filterText)
+       || root.providerAnswer(root.filterText, root.displayRows.length === 0, root.answerTick))
+    : null
+
+  // _tick is only read so the binding above re-asks providers each minute.
+  // A fallback answer ("Search the web for …") only stands in when no row
+  // matched and nothing is still being typed (Answers.providerAnswer).
+  function providerAnswer(text, noRows, _tick) {
+    return Answers.providerAnswer(root.answerProviders, text, root.answerProviderFailed, noRows)
+  }
+
+  // A question still being typed ("8 + 3 *"). The card
+  // shows from here on, so the answer doesn't pop in out of nowhere.
+  readonly property var answerPending: (root.opened && !root.dmenuActive && !root.deleteConfirmOpen && !root.answer)
+    ? (Answers.pending(root.filterText)
+       || Answers.pendingFromProviders(root.answerProviders, root.filterText, root.answerProviderFailed))
+    : null
+
+  // Answer providers: enabled plugins whose manifest has an "answers" entry
+  // point, a QML object with answer(query) and optionally pending(query)
+  // (docs/menu.md). Asked in plugin-id order after the built-in answers,
+  // on every keystroke, so they must be quick and synchronous. Each is
+  // created without a parent and without shell objects: it gets the query
+  // and nothing else.
+  // A provider answer marked live (a clock, a countdown) keeps up while it's
+  // on screen: one tick on each minute, and only then.
+  property int answerTick: 0
+
+  Timer {
+    // repeat, so the timer never clears its own running binding
+    running: root.opened && !!root.answer && root.answer.live === true
+    repeat: true
+    interval: 60000
+    onRunningChanged: if (running) interval = 60000 - Date.now() % 60000
+    onTriggered: {
+      root.answerTick++
+      interval = 60000 - Date.now() % 60000
+    }
+  }
+
+  property var answerProviders: []
+  property var answerProviderWarned: ({})
+
+  function answerProviderFailed(provider, error) {
+    if (root.answerProviderWarned[provider.id]) return
+    root.answerProviderWarned[provider.id] = true
+    console.warn("Menu: answer provider " + provider.id + " failed: " + error)
+  }
+
+  property string answerProviderKey: ""
+
+  // Checked on every open, and reloaded only when the list changed: a
+  // plugin enabled or disabled since. The shell hands every menu, clones
+  // included, the same { id, url } list (shell.qml answerProviderEntries).
+  function loadAnswerProviders() {
+    var entries = root.shell && typeof root.shell.answerProviderEntries === "function"
+      ? root.shell.answerProviderEntries() : []
+    var ownId = root.manifest ? String(root.manifest.id || "") : ""
+    entries = entries.filter(function(e) { return e.id !== ownId })
+    var key = JSON.stringify(entries)
+    if (key === root.answerProviderKey) return
+    root.answerProviderKey = key
+
+    // Providers being replaced hear menuClosed(); the new ones menuOpened() below.
+    root.notifyAnswerProviders(false)
+    for (var i = 0; i < root.answerProviders.length; i++) root.answerProviders[i].object.destroy()
+    var loaded = []
+    for (var j = 0; j < entries.length; j++) {
+      var component = Qt.createComponent(entries[j].url)
+      var object = component.status === Component.Ready ? component.createObject(null) : null
+      if (!object || typeof object.answer !== "function") {
+        console.warn("Menu: answer provider " + entries[j].id + " did not load: " + (component.errorString() || "no answer(query) function"))
+        if (object) object.destroy()
+        continue
+      }
+      loaded.push({ id: entries[j].id, object: object })
+    }
+    root.answerProviderWarned = ({})
+    root.answerProviders = loaded
+    root.notifyAnswerProviders(root.answersOpen)
+  }
+
+  Component.onDestruction: {
+    for (var i = 0; i < root.answerProviders.length; i++) root.answerProviders[i].object.destroy()
+  }
+
+  // What the card shows: the live answer, or, while the question is
+  // mid-edit, the last one dimmed ("8 + 3" -> "8 + 3 *" keeps 11 in grey
+  // instead of blinking away). Cleared once the text stops being a question.
+  property var shownAnswer: null
+  readonly property bool answerStale: !root.answer && !!root.shownAnswer
+  readonly property bool answerCardVisible: !!root.answer || !!root.answerPending
+
+  // The pending hint each kind of answer belongs to: a dimmed "11" shouldn't
+  // linger once the text has turned into a plugin's question.
+  // A fallback ("Search the web for …") never lingers: it answered no question.
+  function answerHint(a) {
+    if (!a || a.fallback) return ""
+    return a.kind === "plugin" ? "plugin" : "number"
+  }
+
+  function syncShownAnswer() {
+    if (root.answer) root.shownAnswer = root.answer
+    else if (!root.answerPending) root.shownAnswer = null
+    else if (root.answerPending.hint !== root.answerHint(root.shownAnswer)) root.shownAnswer = null // a new kind of question, or a fresh "convert …"
+  }
+  // Deferred: both bindings follow filterText, and in whichever order they
+  // update, the check must see the pair settled or it drops the stale answer.
+  onAnswerChanged: Qt.callLater(root.syncShownAnswer)
+  onAnswerPendingChanged: Qt.callLater(root.syncShownAnswer)
+
+  // The placeholder while a calculation is being typed; a provider's
+  // pending() supplies its own text.
+  function answerHintText(hint) {
+    return Commons.I18n.t("menu.answer.hint.number")
+  }
+
+  function answerText(a) {
+    if (!a) return ""
+    if (a.kind === "plugin") return a.text
+    return Commons.I18n.formatNumber(a.value)
+  }
+
+  function answerDetail(a) {
+    return a ? (a.detail || "") : ""
+  }
+
+  // Runs a provider's action, or copies the answer.
+  function useAnswer() {
+    var a = root.answer
+    if (!a) return
+    if (a.action) {
+      Util.execArgv(a.action)
+      root.cancel()
+      return
+    }
+    var text = a.copy
+    Util.execArgv(["wl-copy", "--", text])
+    Util.execArgv(["omarchy-notification-send", "-g", "\u{F018F}", "-t", "2000", Commons.I18n.t("menu.answer.copied"), text])
+    root.cancel()
+  }
+
   // Shared application engine (entries, hidden filters, icons, launch,
   // removal), owned by the shell and also used by the standalone launcher.
   readonly property var appLibrary: root.shell ? root.shell.appLibrary : null
@@ -122,6 +273,26 @@ Item {
   onOpenedChanged: {
     heldModifiers = 0
     if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+  }
+
+  // Providers may define menuOpened() and menuClosed() to start and stop
+  // their own work (a fetch, a timer) only while the menu is up. Pickers
+  // (select, input, keybindings) reuse the surface but never show answers,
+  // so they don't count, and a summon can switch between the two without
+  // closing: follow both.
+  readonly property bool answersOpen: opened && !dmenuActive
+  onAnswersOpenChanged: root.notifyAnswerProviders(root.answersOpen)
+  property bool answerProvidersOpen: false
+  function notifyAnswerProviders(open) {
+    if (open === root.answerProvidersOpen) return
+    root.answerProvidersOpen = open
+    for (var i = 0; i < root.answerProviders.length; i++) {
+      var p = root.answerProviders[i]
+      var hook = open ? "menuOpened" : "menuClosed"
+      try {
+        if (typeof p.object[hook] === "function") p.object[hook]()
+      } catch (e) { root.answerProviderFailed(p, e) }
+    }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
@@ -155,7 +326,7 @@ Item {
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
     ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
-    : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
+    : Math.min(contentMargin * 2 + headerHeight + (visibleRowsHeight > 0 ? contentSpacing + visibleRowsHeight : 0), panel.height - Style.gapsOut * 2)
 
   function finishRequest(selection) {
     if (!root.requestActive || !root.doneFile) {
@@ -239,7 +410,8 @@ Item {
 
   function rowListHeight(_serial, _filter, _divider) {
     var rows = root.displayRows
-    if (rows.length === 0) return root.baseRowHeight
+    // With the answer card showing, an empty result list takes no room at all.
+    if (rows.length === 0) return root.answerCardVisible ? 0 : root.baseRowHeight
 
     var totals = []
     var total = 0
@@ -1508,6 +1680,106 @@ Item {
       onClicked: root.cancel()
     }
 
+    // The instant answer floats in its own card just above the menu (below
+    // it when the menu sits too close to the top), so the search line and
+    // rows never move while it comes and goes. It appears without animation:
+    // it follows every keystroke.
+    BorderSurface {
+      id: answerCard
+      z: 1 // above the menu card if the two ever overlap (no room above or below)
+      readonly property int gap: Style.spacing.md
+      readonly property bool fitsAbove: card.y - height - gap >= Style.gapsOut
+      visible: root.answerCardVisible
+      readonly property var shown: root.answer || root.shownAnswer
+      // As wide as the menu, growing for a long answer (a date, a color) rather than cutting it off.
+      readonly property real neededWidth: contentLeftInset + contentRightInset
+        + (swatch.visible ? swatch.width + answerRow.spacing : 0)
+        + Math.max(answerValue.implicitWidth, answerDetailText.implicitWidth)
+        + answerRow.spacing + copyHint.implicitWidth
+      width: Math.min(Math.max(card.width, Math.ceil(neededWidth)), panel.width - Style.gapsOut * 2)
+      height: answerRow.implicitHeight + contentTopInset + contentBottomInset
+      anchors.horizontalCenter: card.horizontalCenter
+      // Never past the bottom edge either; a menu tall enough to leave no room
+      // above or below is rare, and overlapping its last rows beats going off screen.
+      y: fitsAbove ? card.y - height - gap : Math.min(card.y + card.height + gap, panel.height - height - Style.gapsOut)
+      radius: root.cornerRadius
+      color: root.background
+      borderSpec: root.borderSpec
+      padding: root.contentMargin
+
+      MouseArea {
+        anchors.fill: parent
+        cursorShape: root.answer ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: root.useAnswer()
+      }
+
+      Row {
+        id: answerRow
+        x: answerCard.contentLeftInset
+        y: answerCard.contentTopInset
+        width: answerCard.width - answerCard.contentLeftInset - answerCard.contentRightInset
+        spacing: Style.spacing.md
+
+        Rectangle {
+          id: swatch
+          visible: !!(answerCard.shown && answerCard.shown.swatch)
+          width: visible ? answerColumn.implicitHeight : 0
+          height: answerColumn.implicitHeight
+          radius: root.cornerRadius
+          color: (answerCard.shown && answerCard.shown.swatch) || "transparent"
+          opacity: root.answerStale ? 0.4 : 1
+          border.width: Style.spacing.hairline
+          border.color: Util.alpha(root.foreground, 0.25)
+        }
+
+        Column {
+          id: answerColumn
+          width: answerRow.width - (swatch.visible ? swatch.width + answerRow.spacing : 0) - copyHint.implicitWidth - answerRow.spacing
+          spacing: Style.spacing.xs
+
+          Text {
+            id: answerDetailText
+            textFormat: Text.PlainText
+            width: parent.width
+            text: answerCard.shown
+              ? root.answerDetail(answerCard.shown)
+              : ((root.answerPending && root.answerPending.text) || root.answerHintText(root.answerPending && root.answerPending.hint))
+            visible: text !== ""
+            color: root.foreground
+            opacity: 0.58
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
+            elide: Text.ElideRight
+          }
+
+          Text {
+            id: answerValue
+            textFormat: Text.PlainText
+            width: parent.width
+            text: answerCard.shown ? root.answerText(answerCard.shown) : "…"
+            opacity: answerCard.shown && !root.answerStale ? 1 : 0.4
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Math.round(Style.font.heading * 1.25)
+            font.bold: true
+            elide: Text.ElideRight
+          }
+        }
+
+        Text {
+          id: copyHint
+          textFormat: Text.PlainText
+          anchors.verticalCenter: answerColumn.verticalCenter
+          text: answerCard.shown && answerCard.shown.action ? Commons.I18n.t("menu.answer.actionHint") : Commons.I18n.t("menu.answer.copyHint")
+          color: root.foreground
+          // Only a live answer can be used.
+          opacity: root.answer ? 0.4 : 0
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+      }
+    }
+
     BorderSurface {
       id: card
       width: root.cardWidth
@@ -1566,6 +1838,10 @@ Item {
           } else if ((event.key === Qt.Key_Backspace || Util.readingKey(event) === Qt.Key_Left) && !root.filterText) {
             root.goBack()
             event.accepted = true
+          } else if (root.answer && (event.key === Qt.Key_Tab
+              || ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)))) {
+            root.useAnswer()
+            event.accepted = true
           } else if (event.key === Qt.Key_Up) {
             root.select(-1)
             event.accepted = true
@@ -1583,6 +1859,7 @@ Item {
               if (root.mode === "input") root.applyDmenuSelection(root.filterText)
               else if (displayModel.count > 0) root.activateIndex(root.cursorActive ? root.selectedIndex : 0)
             } else if (root.cursorActive) root.activateIndex(root.selectedIndex)
+            else if (root.answer && root.displayRows.length === 0 && Util.readingKey(event) !== Qt.Key_Right) root.useAnswer()
             else root.settleCursor()
             event.accepted = true
           }
@@ -1939,7 +2216,7 @@ Item {
           Column {
             anchors.centerIn: parent
             spacing: Style.space(8)
-            visible: displayModel.count === 0 && root.mode !== "input" && !(root.mode === "keybindings" && keybindingsProc.running && !root.keybindingsLoaded)
+            visible: displayModel.count === 0 && !root.answerCardVisible && root.mode !== "input" && !(root.mode === "keybindings" && keybindingsProc.running && !root.keybindingsLoaded)
 
             Text {
               text: "󰈉"

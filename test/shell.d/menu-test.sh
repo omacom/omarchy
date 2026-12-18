@@ -556,3 +556,67 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Instant answers (shell/plugins/menu/Answers.js): the parsing cases that broke
+# while it was built, and a guard that no shipped menu label reads as a question.
+run_node_test <<'JS'
+const fs = require('fs')
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const answers = requireFromRoot('shell/plugins/menu/Answers.js')
+const value = (q) => { const a = answers.answer(q); return a ? a.value : null }
+
+assertEqual(value('8 plus 3'), 11, 'answers read spelled-out operators')
+assertEqual(value('2 + 3 * 4'), 14, 'answers keep operator precedence')
+assertEqual(value("what's 8 + 3?"), 11, 'answers drop the words a question is wrapped in')
+assertEqual(value('50% -5'), -4.5, 'a percent glued to its number stays a percent before a signed operand')
+assertEqual(value('10 % 3'), 1, 'a spaced percent sign is modulo')
+assertEqual(value('(50%) + 50%'), 1, 'a parenthesised percent is still a percent')
+assertEqual(value('2000-50'), 1950, 'a year-like number still subtracts')
+assertEqual(value('2026-05-03'), null, 'an ISO date is not a subtraction')
+assertEqual(value('8'), null, 'a bare number is a search')
+assertEqual(answers.pending('8 + 3 *') && answers.pending('8 + 3 *').hint, 'number', 'a calculation still being typed is pending')
+assertEqual(answers.pending('firefox'), null, 'a word being typed is not pending')
+
+// The card must never claim a menu row or an app name as its question.
+const labels = menu.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
+const shipped = JSON.stringify(labels).match(/"label":"[^"]*"/g).map(l => l.slice(9, -1))
+const claimed = shipped.concat(['4k themes', '5g toggle', 'Midnight Commander', '100% scale', '7-Zip', 'in a dark theme', 'e-mail', 'pi-hole'])
+  .filter(label => answers.answer(label.toLowerCase()))
+assertDeepEqual(claimed, [], 'no menu label or app name reads as a question')
+
+// Answer providers: the first valid answer wins, and a broken provider is skipped.
+const failed = []
+const providers = [
+  { id: 'broken', object: { answer() { throw new Error('boom') } } },
+  { id: 'junk', object: { answer: () => ({ text: 42 }) } },
+  { id: 'dice', object: { answer: q => q === 'roll d6' ? { text: '4', detail: 'd6' } : null, pending: q => q === 'roll' ? 'Dice, like 2d6' : null } }
+]
+assertDeepEqual(answers.fromProviders(providers, 'roll d6', p => failed.push(p.id)),
+  { kind: 'plugin', source: 'dice', text: '4', detail: 'd6', copy: '4', swatch: '', live: false, action: null }, 'provider answers skip throwing and malformed providers')
+assertDeepEqual(failed, ['broken'], 'a throwing provider is reported')
+const getterFailed = []
+assertEqual(answers.fromProviders([{ id: 'getter', object: { answer: () => ({ get text() { throw new Error('boom') } }) } }, providers[2]], 'roll d6', p => getterFailed.push(p.id)).source,
+  'dice', 'a provider whose result throws on read is skipped too')
+assertEqual(answers.pendingFromProviders(providers, 'roll').text, 'Dice, like 2d6', 'a provider can show its own placeholder')
+const typed = []
+answers.pendingFromProviders([{ id: 't', object: { pending: q => { typed.push(q); return null } } }], '  vol ')
+assertDeepEqual(typed, ['vol '], 'pending() gets the query as typed, trailing space included')
+const colored = (swatch) => answers.fromProviders([{ id: 'c', object: { answer: () => ({ text: 'x', swatch, live: 'yes' }) } }], 'q')
+assertEqual(colored('#ff8800').swatch, '#ff8800', 'a provider can show a color swatch')
+assertEqual(colored('red; url(x)').swatch, '', 'a swatch that is not a hex color is dropped')
+assertEqual(colored('#fff').live, false, 'only live: true makes an answer live')
+const acting = (action) => answers.fromProviders([{ id: 'a', object: { answer: () => ({ text: 'x', action }) } }], 'q').action
+assertDeepEqual(acting(['xdg-open', 'https://example.com/?q=a b']), ['xdg-open', 'https://example.com/?q=a b'], 'a provider action is an argv array, kept as given')
+assertDeepEqual([acting('xdg-open https://example.com'), acting([]), acting(['']), acting(['ls', 3]), acting(['ls', 'a\u0000b'])], [null, null, null, null, null],
+  'an action that is not a clean argv array is dropped')
+const web = { id: 'web', object: { answer: q => ({ text: 'Search for ' + q, fallback: true }) } }
+const dice = providers[2]
+assertEqual(answers.fromProviders([web, dice], 'roll d6', null, true).source, 'dice', 'a regular answer beats a fallback, whatever the order')
+assertEqual(answers.fromProviders([web, dice], 'firefox', null, false), null, 'a fallback stays hidden while rows match')
+assertEqual(answers.fromProviders([web, dice], 'firefox', null, true).source, 'web', 'a fallback answers when no row matched')
+const dates = { id: 'dates', object: { answer: () => null, pending: q => q === 'days until chr' ? 'A holiday…' : null } }
+assertEqual(answers.providerAnswer([web, dates], 'days until chr', null, true), null, 'a fallback waits while a provider\'s question is still being typed')
+assertEqual(answers.providerAnswer([web], '8 + 3 *', null, true), null, 'a fallback waits while a calculation is still being typed')
+assertEqual(answers.providerAnswer([web, dates], 'how to center a div', null, true).fallback, true, 'a fallback answers once nothing is pending, marked as one')
+assertEqual(answers.providerAnswer([web, dice], 'roll d6', null, false).source, 'dice', 'a regular provider answer shows whether or not rows matched')
+JS
