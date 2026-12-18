@@ -413,9 +413,9 @@ resolve_theme_colors() {
   resolve_theme_mode
   THEME_COLORS[theme_type]="${THEME_COLORS[mode]}"
 
-  # Fusion darkens a button for its checked state, so a button that matches a
-  # dark background barely changes. Lift dark-theme buttons and use white
-  # labels; light themes already have enough separation and keep their palette.
+  # Lift dark-theme buttons so Fusion's checked state stays visible; light
+  # themes keep their background. Labels and semantic roles derive their
+  # contrast against the resulting palette and rendered button surfaces.
   if [[ -z ${THEME_COLORS[button_background]} ]]; then
     if [[ ${THEME_COLORS[mode]} == "light" ]]; then
       THEME_COLORS[button_background]="${THEME_COLORS[background]}"
@@ -424,7 +424,7 @@ resolve_theme_colors() {
       THEME_COLORS[button_background]="$REPLY"
     fi
   fi
-  if [[ $OUTPUT == "all" || ( -z $OUTPUT && ${QUERY_KEY:-} == button_* ) ]]; then
+  if [[ $OUTPUT == "all" || ${QUERY_KEY:-} == button_* || ${QUERY_FALLBACK:-} == button_* ]]; then
     derive_button_colors
   fi
 }

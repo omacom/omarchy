@@ -96,6 +96,13 @@ for (const role of ['button_foreground', 'button_inactive', 'button_active', 'bu
 }
 const gray = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#707070"\nforeground = "#ffffff"\nred = "#ff0000"\n')
 assert(gray.button_foreground === '#000000' && contrast(gray.button_foreground, gray.button_background) >= 4.5, 'a mid-gray lifted button picks a label that stays readable')
+const fallbackFile = path.join(scratch, 'fallback-colors.toml')
+fs.writeFileSync(fallbackFile, 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\n')
+for (const key of ['button_foreground', 'button_negative']) {
+  const result = spawnSync(path.join(root, 'bin/omarchy-theme-color'), ['--file', fallbackFile, 'missing', key], { encoding: 'utf8' })
+  assertEqual(result.status, 0, `a missing key resolves a derived ${key} fallback`)
+  assert(/^#[0-9a-f]{6}\n$/.test(result.stdout), `the ${key} fallback is a color rather than a key name`, result.stdout)
+}
 JS
 
 [[ $(<"$next/tabs.txt") == "#4d0000 128,0,128 #a8b0c0" ]] || fail "theme templates resolve function tokens separated by tabs"
