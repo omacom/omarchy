@@ -6,11 +6,30 @@ if command -v eza &> /dev/null; then
   alias lta='lt -a'
 fi
 
-if [[ "$TERM" == "xterm-kitty" ]]; then
-  alias ff="fzf --preview 'case \$(file --mime-type -b {}) in image/*) kitty icat --clear --transfer-mode=memory --stdin=no --place=\${FZF_PREVIEW_COLUMNS}x\${FZF_PREVIEW_LINES}@0x0 {} ;; *) bat --style=numbers --color=always {} ;; esac'"
-else
-  alias ff="fzf --preview 'bat --style=numbers --color=always {}'"
-fi
+unalias ff 2>/dev/null || true
+ff() {
+  local preview="bat --style=numbers --color=always {}"
+
+  if [[ $TERM == "xterm-kitty" ]]; then
+    preview='case $(file --mime-type -b {}) in image/*) kitty icat --clear --transfer-mode=memory --stdin=no --place=${FZF_PREVIEW_COLUMNS}x${FZF_PREVIEW_LINES}@0x0 {} ;; *) bat --style=numbers --color=always {} ;; esac'
+  elif [[ ${TERM_PROGRAM:-} == "foot" ]]; then
+    # TERM_PROGRAM is inherited by terminals launched from foot, so confirm the terminal answers as foot.
+    # Follow XTVERSION with DA1, which every terminal answers, so the read ends without a timeout or leftover reply.
+    local reply= chunk
+    if printf '\e[>0q\e[c' 2>/dev/null >/dev/tty; then
+      while IFS= read -r -s -d c -t 0.2 chunk 2>/dev/null </dev/tty; do
+        reply+=${chunk}c
+        [[ $reply == *$'\e[?'*c ]] && break
+      done
+    fi
+    if [[ $reply == *foot* ]]; then
+      # foot has no bundled image client like kitty's icat, so render sixel with ImageMagick at the preview pane's pixel size.
+      preview='case $(file --mime-type -b {}) in image/*) magick {}"[0]" -auto-orient -resize $(python3 -c "import fcntl,os,sys,termios;b=fcntl.ioctl(os.open(os.ctermid(),os.O_RDONLY),termios.TIOCGWINSZ,bytes(8));r,c,x,y=(int.from_bytes(b[i:i+2],sys.byteorder) for i in (0,2,4,6));print(x//c*int(sys.argv[1]),y//r*(int(sys.argv[2])-1),sep=chr(120),end=chr(62))" ${FZF_PREVIEW_COLUMNS} ${FZF_PREVIEW_LINES}) sixel:- ;; *) bat --style=numbers --color=always {} ;; esac'
+    fi
+  fi
+
+  fzf --preview "$preview" "$@"
+}
 unalias eff 2>/dev/null || true
 eff() { local file; file=$(ff) && [[ -n $file ]] && $EDITOR "$file" "$@"; }
 sff() { if [ $# -eq 0 ]; then echo "Usage: sff <destination> (e.g. sff host:/tmp/)"; return 1; fi; local file; file=$(find . -type f -printf '%T@\t%p\n' | sort -rn | cut -f2- | ff) && [ -n "$file" ] && scp "$file" "$1"; }
