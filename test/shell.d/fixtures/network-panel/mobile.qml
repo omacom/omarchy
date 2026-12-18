@@ -83,7 +83,7 @@ ShellRoot {
       test.check(panel.kind === "mobile", "modem is the connection when Wi-Fi and wired are down")
       test.check(panel.icon === "󰢽", "bar shows cellular bars for the modem's signal")
       test.check(panel.testMobileRow.visible, "mobile broadband row is shown")
-      test.check(panel.testMobileRow.statusText === "LTE · 70% · Connected", "row reads technology, signal and state: " + panel.testMobileRow.statusText)
+      test.check(panel.testMobileRow.statusText === "LTE · 70% · " + Commons.I18n.t("network.connected"), "row reads technology, signal and state: " + panel.testMobileRow.statusText)
 
       // The existing cursor model walks DNS -> modem -> Wi-Fi and back.
       panel.cursorActive = true
