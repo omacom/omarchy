@@ -1307,6 +1307,7 @@ Panel {
     claude: "com.anthropic.Claude",
     codex: "chatgpt",
     cursor: "cursor",
+    droid: "factory-desktop",
     grok: "grok-bot",
     grokbot: "grok-bot",
     hermes: "hermes-desktop",
