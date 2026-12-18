@@ -42,6 +42,10 @@ It gets a [panel in the top bar](09-the-top-bar.md#tailscale-and-dropbox), a web
 
 [ONCE](https://once.com/) is 37signals' line of software you buy once and run on your own server, like the Campfire chat system. Select _Install > Service > ONCE_ from the Omarchy menu to install it, which enables its background service and drops you into the ONCE terminal interface to take it from there.
 
+## Cloudmail
+
+[Cloudmail](https://ferdousbhai.com/cloudmail) is email on your own domains, run from your own Cloudflare account with no mail server to maintain. A new sender's first email waits in its Screener until you let them in. Select _Install > Service > Cloudmail_ from the Omarchy menu, then run `cloudmail setup you@yourdomain.com`, which signs you in to Cloudflare and turns on sending and receiving for that domain. If someone already runs Cloudmail and invited you, run `cloudmail connect '<invite link>'` instead. The Cloudmail app follows your Omarchy theme, and the `cloudmail` command (or `cmail`) does everything from the terminal. Receiving is free; sending to anyone needs Cloudflare's Workers Paid plan.
+
 ## NordVPN
 
 [NordVPN](https://nordvpn.com/) is a standard VPN service that lets your internet traffic come out in most regions around the world. To set it up, select _Install > Service > NordVPN_ from the Omarchy menu. After the reboot it asks for, run `nordvpn login` to authenticate.
