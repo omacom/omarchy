@@ -31,6 +31,12 @@ readonly oom_grace_seconds=${OMARCHY_OOM_CRASH_GRACE_SECONDS:-15}
 # Extended regex of process names never worth announcing.
 readonly ignore_pattern=${OMARCHY_CRASH_IGNORE:-}
 
+# Chromium and Electron apps run every child process from the app's own binary,
+# so the name alone cannot tell a GPU or renderer crash from the app's. Chromium
+# marks each child with --type=<kind>. Only its own kinds match, as a whole
+# argument, so another program's --type= flag still has its crashes announced.
+readonly chromium_child_pattern=' --type=(renderer|gpu-process|utility|zygote|ppapi|ppapi-broker|broker|nacl-loader|crashpad-handler) '
+
 declare -A last_notified
 declare -A last_oom_notified
 last_oom_at=0
@@ -162,7 +168,7 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us cmdline < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -176,7 +182,8 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
-              (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
+              (.COREDUMP_TIMESTAMP | field),
+              (.COREDUMP_CMDLINE | field)] | join("\t")' <<<"$entry" 2>/dev/null
     )
 
     # Only this user's events; a daemon dying is a sysadmin's problem.
@@ -219,6 +226,10 @@ journalctl -f -n 0 -o json \
     crash_at=$now
     [[ $cd_us =~ ^[0-9]{7,}$ ]] && crash_at=$(( cd_us / 1000000 ))
     recent_oom "$crash_at" && continue
+
+    # A Chromium or Electron child the app restarts on its own; the user never
+    # saw it go, and the toast would name the whole app.
+    [[ " $cmdline " =~ $chromium_child_pattern ]] && continue
 
     # comm is truncated to 15 characters, so prefer the executable's basename.
     name=$comm
