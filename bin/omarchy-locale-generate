@@ -17,12 +17,17 @@ if (( EUID == 0 )); then
   cd /
 fi
 
-# Root reads only the packaged registries (languages, and the regions that
-# Setup > Region > Formats adds) and the real locale.gen; the overrides are for
-# unprivileged tests (same convention as omarchy-language).
+# Prefer the packaged registries and use the system locale.gen as root.
 registry=/usr/share/omarchy/default/i18n/locales.json
 regions=/usr/share/omarchy/default/i18n/regions.json
 locale_gen=/etc/locale.gen
+# An elevated checkout helper finds its registries beside the script because
+# pkexec clears OMARCHY_PATH. Caller overrides are only for unprivileged tests.
+if [[ ! -e $registry ]]; then
+  tree=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/..
+  registry=$tree/default/i18n/locales.json
+  regions=$tree/default/i18n/regions.json
+fi
 if (( EUID != 0 )); then
   registry=${OMARCHY_LOCALE_REGISTRY:-$registry}
   regions=${OMARCHY_REGION_REGISTRY:-$regions}
