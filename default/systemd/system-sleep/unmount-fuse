@@ -1,29 +1,52 @@
 #!/bin/bash
 
-# Lazy-unmount gvfsd-fuse filesystems before suspend/hibernate to prevent the
-# kernel's process freeze from timing out. FUSE daemons (like gvfsd-fuse from
-# Nautilus) can block in uninterruptible sleep during freeze, causing suspend
-# to silently fail. After wake, restart gvfs so the FUSE mount is restored.
+# Detach the GVfs FUSE gateway before sleep so it cannot block the freezer.
+# Restore just the gateway afterwards. Restarting gvfs-daemon can start fresh
+# trash scans against a stalled mount after a failed suspend.
+state=/run/omarchy-gvfs-mounts
 
-if [[ $1 == "pre" ]]; then
-  while IFS=' ' read -r _ mountpoint fstype _; do
-    if [[ $fstype == fuse.gvfsd-fuse ]]; then
-      mountpoint=$(printf '%b' "$mountpoint")
-      fusermount3 -uz "$mountpoint" 2>/dev/null || fusermount -uz "$mountpoint" 2>/dev/null || true
+case ${1:-} in
+pre)
+  umask 077
+  exec 8>"$state" || exit 1
+  while IFS=' ' read -r _ mountpoint fstype options _; do
+    [[ $fstype == "fuse.gvfsd-fuse" && ,$options, =~ ,user_id=([0-9]+), ]] || continue
+    uid=${BASH_REMATCH[1]}
+    printf -v mountpoint '%b' "$mountpoint"
+    if fusermount3 -uz "$mountpoint" 2>/dev/null || fusermount -uz "$mountpoint" 2>/dev/null; then
+      printf '%s\0%s\0' "$uid" "$mountpoint" >&8
     fi
-  done < /proc/mounts
-fi
-
-if [[ $1 == "post" ]]; then
-  # Hand the restart to a timer unit: systemd kills anything this hook leaves behind when the
-  # sleep service ends, and user.slice stays frozen until the hook returns.
-  for uid_dir in /run/user/*; do
-    uid=$(basename "$uid_dir")
-    if [[ -S $uid_dir/bus ]]; then
-      systemd-run --quiet --no-block --collect --on-active=5 --timer-property=AccuracySec=1s --uid="$uid" \
-        --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=$uid_dir/bus" \
-        --setenv=XDG_RUNTIME_DIR="$uid_dir" \
-        systemctl --user restart gvfs-daemon.service 2>/dev/null || true
-    fi
+  done </proc/mounts
+  ;;
+post)
+  [[ -f $state ]] || exit 0
+  exec 8<"$state" || exit 1
+  rm -f "$state"
+  # The sleep service kills its own background processes and may still have
+  # user sessions frozen. A timer outside its cgroup runs after the thaw.
+  while IFS= read -r -d '' uid <&8 && IFS= read -r -d '' mountpoint <&8; do
+    uid_dir=/run/user/$uid
+    [[ -S $uid_dir/bus ]] || continue
+    systemd-run --quiet --no-block --collect --expand-environment=no --on-active=5 --timer-property=AccuracySec=1s \
+      --uid="$uid" --slice="user-$uid.slice" --property=Type=forking \
+      --property="After=systemd-suspend.service systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service" \
+      --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=$uid_dir/bus" \
+      --setenv=XDG_RUNTIME_DIR="$uid_dir" \
+      "$0" restore "$mountpoint" </dev/null 8<&- || true
   done
-fi
+  ;;
+restore)
+  [[ -S $XDG_RUNTIME_DIR/bus ]] || exit 0
+  # Two resume timers may overlap. Keep the lock until the launcher mounts
+  # and forks, and do not pass the lock descriptor to the gateway.
+  exec 9<>"$XDG_RUNTIME_DIR/omarchy-gvfs-fuse.lock" || exit 1
+  flock 9 || exit 1
+  if findmnt -n --nocanonicalize --mountpoint "$2" >/dev/null; then
+    exit 0
+  fi
+  # A new session or daemon will create its own gateway when it starts.
+  [[ -d $2 ]] || exit 0
+  systemctl --user is-active --quiet gvfs-daemon.service || exit 0
+  /usr/lib/gvfsd-fuse "$2" 9>&-
+  ;;
+esac
