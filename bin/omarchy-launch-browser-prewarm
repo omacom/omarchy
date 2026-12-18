@@ -27,29 +27,14 @@ for data_dir in "${data_dirs[@]}"; do
   break
 done
 
-prewarm_profile_root() {
-  case $1 in
-    /usr/bin/chromium) echo chromium ;;
-    /usr/bin/google-chrome-stable) echo google-chrome ;;
-    /usr/bin/brave) echo BraveSoftware/Brave-Browser ;;
-    /usr/bin/brave-origin) echo BraveSoftware/Brave-Origin ;;
-    /usr/bin/microsoft-edge-stable) echo microsoft-edge ;;
-    *) return 1 ;;
-  esac
-}
-
 prewarm_clears_data_on_exit() {
   local preferences
 
   for preferences in "$1"/*/Preferences; do
     [[ -f $preferences ]] || continue
     if jq -e '
-      try (
-        (.browser.clear_data // {})
-        | if type == "object" then
-            any(to_entries[]; (.key | endswith("_on_exit")) and .value == true)
-          else false end
-      ) catch false
+      .browser.clear_data | objects
+      | any(to_entries[]; (.key | endswith("_on_exit")) and .value == true)
     ' "$preferences" >/dev/null 2>&1; then
       return 0
     fi
@@ -59,12 +44,40 @@ prewarm_clears_data_on_exit() {
 
 # Only a Chromium-based browser stays up this way, and only the browser itself:
 # a wrapper in its place may pick a profile the launchers would never reach.
-browser_path=$(type -P "$browser") || exit 0
-profile_root=$(prewarm_profile_root "$browser_path") || exit 0
+user_flags=""
+flag_comment='^[[:space:]]*#'
+case $(type -P "$browser") in
+/usr/bin/chromium) profile=chromium; flags=chromium-flags.conf; user_flags=${CHROMIUM_USER_FLAGS:-} ;;
+/usr/bin/google-chrome-stable)
+  profile=google-chrome
+  flags=chrome-flags.conf
+  user_flags=${CHROME_USER_FLAGS:-}
+  flag_comment='^#'
+  ;;
+/usr/bin/brave) profile=BraveSoftware/Brave-Browser; flags=brave-flags.conf ;;
+/usr/bin/brave-origin) profile=BraveSoftware/Brave-Origin; flags=brave-origin-flags.conf ;;
+/usr/bin/microsoft-edge-stable)
+  profile=microsoft-edge
+  flags=microsoft-edge-stable-flags.conf
+  user_flags=${EDGE_USER_FLAGS:-}
+  flag_comment='^$'
+  ;;
+*) exit 0 ;;
+esac
 
-# With --keep-alive-for-test, closing the last window never exits the browser,
-# so a profile configured to clear data on exit would never clear it.
-if prewarm_clears_data_on_exit "${XDG_CONFIG_HOME:-$HOME/.config}/$profile_root"; then
+# Skip prewarm when the launcher may use a different profile directory.
+[[ -z ${CHROME_USER_DATA_DIR:-}${CHROME_CONFIG_HOME:-} ]] || exit 0
+[[ $user_flags != *--user-data-dir* ]] || exit 0
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+if [[ -r $config/$flags ]]; then
+  while IFS= read -r flag || [[ -n $flag ]]; do
+    [[ ! $flag =~ $flag_comment && $flag == *--user-data-dir* ]] && exit 0
+  done <"$config/$flags"
+fi
+
+# Check saved preferences at startup, since keeping the browser alive after its
+# last window closes prevents it from clearing data on exit.
+if prewarm_clears_data_on_exit "$config/$profile"; then
   exit 0
 fi
 
