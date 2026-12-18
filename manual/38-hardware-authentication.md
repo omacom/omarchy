@@ -14,6 +14,8 @@ Run _Setup > Security > Fingerprint_ in the Omarchy menu. That opens a full-scre
 
 From then on, you can use your fingerprint to unlock from the lock screen (which you can trigger with `Super + Ctrl + L`), enter sudo mode, and authorize system prompts.
 
+Open _Setup > Security > Fingerprint_ again to manage your saved fingerprints. Select a print to name it, verify it, or remove just that print. You can add another finger and choose separately whether to use fingerprints for screen unlock and for sudo. The unlock choice applies to your account. The sudo setting applies to every user with enrolled fingerprints. These switches leave authorization for system prompts alone. If setup stopped after saving your print, choose _Try again_ to verify it and finish setup. If you closed the panel, reopen it to enable fingerprints for system prompts, screen unlock, or sudo individually.
+
 A few things to know:
 
 - Once the lock screen has turned the display off, the sensor rests to save power, so wake the screen with any key or the touchpad before touching it.

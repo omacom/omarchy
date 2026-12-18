@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Enroll one finger and set up fingerprint authentication, reporting progress as events
-# omarchy:args=status | enroll <finger> | demo <finger> | demo-fail <finger>
+# omarchy:args=status | enable-lock | enroll <finger> [--resume] | demo <finger> | demo-fail <finger>
 # omarchy:hidden=true
 
 # What the fingerprint panel runs. It prints one event per line for the panel
@@ -12,6 +12,8 @@
 #                      omarchy-security-fingerprint --terminal does, for
 #                      one finger: packages, enrollment, a verifying touch, then
 #                      PAM for sudo, polkit and the lock screen.
+#   enroll <finger> --resume
+#                      As root: verify the saved finger and finish setup.
 #   demo <finger>      As the user: the same events on a timer, touching
 #                      nothing, to look at the panel.
 #   demo-fail <finger> The same, failing at the package install.
@@ -147,6 +149,7 @@ status() {
       sleep 0.5
     done
   fi
+  [[ -n $device && -f /etc/pam.d/omarchy-lock-fingerprint ]] && emit "configured"
   emit "ready"
 }
 
@@ -180,9 +183,45 @@ demo() {
   emit "done"
 }
 
-enroll() {
+enroll_finger() {
+  local device=$1 finger=$2 user=$3 duplicate_check=0 stages attempt status
+  # Touch ID runs a duplicate check that needs no touch, as an extra first stage.
+  if [[ $(device_string "$device" name) == "Apple secure enclave fingerprint sensor" ]]; then
+    duplicate_check=1
+  fi
+
+  emit "step enroll"
+  # The stage count is only known while a device is claimed, so ask alongside.
+  (
+    for attempt in {1..80}; do
+      stages=$(device_property "$device" num-enroll-stages | sed -n 's/^i \([0-9]*\)$/\1/p')
+      if (( ${stages:-0} > duplicate_check )); then
+        emit "stages $(( stages - duplicate_check ))"
+        break
+      fi
+      sleep 0.25
+    done
+  ) </dev/null &
+  stages_watcher=$!
+  # The authorization that made this root may itself have been a fingerprint
+  # touch, and pam_fprintd can still hold the reader for a moment after it. A
+  # claim refused for that is tried again, not reported as a failed scan.
+  for attempt in {1..15}; do
+    fprintd-enroll -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | enroll_events "$duplicate_check"
+    status=${PIPESTATUS[0]}
+    grep -v '^Enroll result: ' "$tool_output" >&2
+    if (( status == 0 )) || ! grep -qi 'already claimed' "$tool_output"; then
+      break
+    fi
+    sleep 1
+  done
+  stop_stages_watcher
+  (( status == 0 )) || fail enroll
+}
+
+setup() {
   local finger=$1 user device hook
-  local packages=(libfprint-git fprintd usbutils) libfprint_owner duplicate_check=0 attempt status
+  local packages=(libfprint-git fprintd usbutils) libfprint_owner attempt status
 
   (( EUID == 0 )) || fail not-root
   # pkexec clears the environment, OMARCHY_PATH with it, and root runs only
@@ -223,39 +262,10 @@ enroll() {
     fail no-reader
   fi
   emit "scan $(device_string "$device" scan-type)"
-  # Touch ID runs a duplicate check that needs no touch, as an extra first stage.
-  if [[ $(device_string "$device" name) == "Apple secure enclave fingerprint sensor" ]]; then
-    duplicate_check=1
+  tool_output=$(mktemp) || fail enroll
+  if [[ $resume == false ]]; then
+    enroll_finger "$device" "$finger" "$user"
   fi
-
-  emit "step enroll"
-  # The stage count is only known while a device is claimed, so ask alongside.
-  (
-    for attempt in {1..80}; do
-      stages=$(device_property "$device" num-enroll-stages | sed -n 's/^i \([0-9]*\)$/\1/p')
-      if (( ${stages:-0} > duplicate_check )); then
-        emit "stages $(( stages - duplicate_check ))"
-        break
-      fi
-      sleep 0.25
-    done
-  ) </dev/null &
-  stages_watcher=$!
-  # The authorization that made this root may itself have been a fingerprint
-  # touch, and pam_fprintd can still hold the reader for a moment after it. A
-  # claim refused for that is tried again, not reported as a failed scan.
-  tool_output=$(mktemp)
-  for attempt in {1..15}; do
-    fprintd-enroll -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | enroll_events "$duplicate_check"
-    status=${PIPESTATUS[0]}
-    grep -v '^Enroll result: ' "$tool_output" >&2
-    if (( status == 0 )) || ! grep -qi 'already claimed' "$tool_output"; then
-      break
-    fi
-    sleep 1
-  done
-  stop_stages_watcher
-  (( status == 0 )) || fail enroll
 
   # Only a touch that didn't match is worth another try; a reader that went
   # away, or any other error, ends it there.
@@ -264,7 +274,7 @@ enroll() {
     fprintd-verify -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | verify_events
     status=${PIPESTATUS[0]}
     grep -v '^Verify result: ' "$tool_output" >&2
-    if (( status == 0 )); then
+    if (( status == 0 )) && grep -Fxq "Verify result: verify-match (done)" "$tool_output"; then
       emit "matched"
       break
     fi
@@ -286,13 +296,30 @@ enroll() {
 mode=${1:-}
 finger=${2:-}
 
+# Called after a match when an existing enrollment needs the lock PAM service.
+if [[ $mode == "enable-lock" && $# == 1 ]]; then
+  (( EUID == 0 )) && [[ ${PKEXEC_UID:-} =~ ^[0-9]+$ ]] || fail not-root
+  export OMARCHY_PATH=/usr/share/omarchy
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+  cd / || fail secure
+  /usr/bin/omarchy-apply-lock && [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] || fail secure
+  exit 0
+fi
+
 if [[ $mode == "status" ]]; then
   status
   exit 0
 fi
 
+resume=false
+if [[ $mode == "enroll" && $# == 3 && $3 == "--resume" ]]; then
+  resume=true
+elif (( $# != 2 )); then
+  exit 2
+fi
+
 if [[ $mode != "enroll" && $mode != "demo" && $mode != "demo-fail" ]] || ! valid_finger "$finger"; then
-  echo "Usage: omarchy-setup-security-fingerprint-enroll status | enroll <finger> | demo <finger> | demo-fail <finger>" >&2
+  echo "Usage: omarchy-setup-security-fingerprint-enroll status | enable-lock | enroll <finger> [--resume] | demo <finger> | demo-fail <finger>" >&2
   exit 2
 fi
 
@@ -302,4 +329,8 @@ trap cleanup EXIT
 watch_cancel <&0 &
 watcher=$!
 
-"$mode" "$finger"
+if [[ $mode == "enroll" ]]; then
+  setup "$finger"
+else
+  "$mode" "$finger"
+fi
