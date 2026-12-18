@@ -65,7 +65,13 @@ fi
 # Install wrappers and mise shims only count once mise has the agent, looked up
 # from / so no mise config in the current directory can steer it. mise also
 # says what the agent needs on its PATH, such as node.
-agent_path=$(type -P "$agent")
+# The account dispatchers lead PATH but only exist to run the real CLI as a
+# selected account; the sandbox hides what they need, so skip past them.
+agent_path=$(type -aP "$agent" | grep -vF /omarchy/agent-accounts/bin/ | head -n 1 || true)
+if [[ -z $agent_path ]]; then
+  echo "$agent isn't installed. Choose an installed agent with: omarchy default agent <name>" >&2
+  exit 1
+fi
 resolved=$(readlink -f "$agent_path")
 sandbox_path=$PATH
 if [[ ${resolved##*/} == "mise" ]] || { [[ $(head -c 2 "$resolved") == "#!" ]] && grep -qE '^(exec )?mise (use|x|exec) ' "$resolved"; }; then
@@ -108,6 +114,12 @@ codex)
   selected_account_home codex CODEX_HOME
   config_dir=${CODEX_HOME:-$HOME/.codex}
   login=auth.json
+  # A keyring login can't be copied in, and --ignore-user-config drops the
+  # setting that selects it, so the sandbox would only fail at sign-in.
+  if [[ ! -f $config_dir/$login && -z ${CODEX_API_KEY:-} ]]; then
+    echo "Codex has no $config_dir/$login or CODEX_API_KEY the sandbox can use; keyring logins aren't supported." >&2
+    exit 1
+  fi
   ;;
 pi)
   # No tools, extensions, skills, templates, context files or session.

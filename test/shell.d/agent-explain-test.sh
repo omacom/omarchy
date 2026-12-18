@@ -20,7 +20,7 @@ mkdir -p "$mock_bin" "$(dirname "$agent_file")"
 export HOME="$test_tmp/home"
 export XDG_RUNTIME_DIR="$test_tmp/runtime"
 mkdir -p "$XDG_RUNTIME_DIR"
-unset CLAUDE_CONFIG_DIR CODEX_HOME PI_CODING_AGENT_DIR MISE_DATA_DIR XDG_DATA_HOME
+unset CLAUDE_CONFIG_DIR CODEX_HOME CODEX_API_KEY OPENAI_API_KEY PI_CODING_AGENT_DIR MISE_DATA_DIR XDG_DATA_HOME
 export DISPLAY=:99 SECRET_TOKEN=private ANTHROPIC_API_KEY=test-key ANTHROPIC_BASE_URL=http://localhost:9 GEMINI_API_KEY=gemini-key DISABLE_AUTOUPDATER=0
 real_bwrap=$(type -P bwrap || true)
 # Only the mocks, Omarchy and the few system tools the script and these tests
@@ -102,6 +102,18 @@ for unsupported in copilot opencode crush not-an-agent; do
   explain_fails 2 "Explaining commands isn't supported with $unsupported yet." --check
 done
 pass "explain refuses agents that can't be run without tools"
+
+# Everything below starts the agent through the real Landlock setup, so a kernel
+# without scopes (Landlock ABI 6) can't run it; there the feature stays off.
+if ! python3 -I -c '
+import ctypes, sys
+libc = ctypes.CDLL(None)
+libc.syscall.restype = ctypes.c_long
+sys.exit(0 if libc.syscall(444, None, ctypes.c_size_t(0), ctypes.c_uint32(1)) >= 6 else 1)
+'; then
+  pass "no Landlock scopes; skipping the sandboxed tests"
+  exit 0
+fi
 
 mock_agent claude 'echo "It does nothing."'
 echo claude >"$agent_file"
@@ -300,8 +312,13 @@ fi
 pass "stopping explain stops the agent and removes its directory"
 
 echo codex >"$agent_file"
+mkdir -p "$HOME/.codex"
 explain_fails 1 "codex isn't installed. Choose an installed agent with: omarchy default agent <name>" --check
 mock_agent codex 'echo "Codex says it does nothing."'
+# A keyring login leaves no auth.json to copy, and an API key still works.
+explain_fails 1 "Codex has no $HOME/.codex/auth.json or CODEX_API_KEY the sandbox can use; keyring logins aren't supported." --check
+[[ $(CODEX_API_KEY=key explain --check) == "Codex" ]] || fail "explain --check offers Codex with an API key"
+echo '{"token":"codex"}' >"$HOME/.codex/auth.json"
 [[ $(explain --check) == "Codex" ]] || fail "explain --check names Codex"
 [[ $(explain -- "/usr/bin/true" "omarchy-update" "Run as root") == "Codex says it does nothing." ]] || fail "explain prints Codex's answer"
 assert_argv "codex runs one read-only, low-effort turn without its shell, hooks or plugins" \
@@ -313,6 +330,20 @@ assert_argv "codex runs one read-only, low-effort turn without its shell, hooks 
   -c project_doc_max_bytes=0 -c 'project_root_markers=[]' -
 [[ $(<"$stdin_log") == *"Command: /usr/bin/true"* ]] || fail "codex gets the prompt on stdin"
 pass "codex runs one read-only, low-effort turn without its shell, hooks or plugins"
+
+# Omarchy's account dispatcher leads PATH; the sandbox hides what it needs, so the
+# real agent behind it runs instead.
+dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
+mkdir -p "$dispatchers"
+printf '#!/bin/bash\nexec omarchy-agent-account-exec claude "$@"\n' >"$dispatchers/claude"
+chmod +x "$dispatchers/claude"
+echo claude >"$agent_file"
+mock_agent claude 'echo "Claude behind the dispatcher."'
+PATH="$dispatchers:$PATH" explain -- "/usr/bin/true" >/dev/null
+mapfile -d '' -t sandbox <"$sandbox_log"
+[[ " ${sandbox[*]} " == *" -- $mock_bin/claude -p "* ]] || fail "explain runs the real agent, not the account dispatcher" "${sandbox[*]}"
+pass "explain skips past account dispatchers to the real agent"
+rm -r "$dispatchers"
 
 installed_dir="$test_tmp/installed"
 mkdir -p "$installed_dir"
