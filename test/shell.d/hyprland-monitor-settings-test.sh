@@ -30,6 +30,9 @@ hl = {
 
 o = { workspaces = { identities = function() return identities end } }
 
+require("default.hypr.monitors")
+applied = {}
+
 function plug(name, identity, fields)
   fields.name = name
   monitors[#monitors + 1] = fields
@@ -137,6 +140,85 @@ o.monitor_settings.update_gdk_scale()
 check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing with the panel'"'"'s choices off")
 ' || fail "monitor settings stay out of the way when switched off in monitors.lua"
 pass "monitor settings stay out of the way when switched off in monitors.lua"
+
+# The laptop was moved to the right of a different external display. When the
+# LG returns, its old position overlaps the laptop after its saved settings apply.
+printf '%s\t%s\t%s\t%s\t%s\n' \
+  "" "1536x0" "2" "" "Laptop Panel" \
+  "1728x3072@60" "1280x0" "2" "1" "LG External" >"$settings"
+run_lua '
+plug("eDP-1", "Laptop Panel", { width = 2560, height = 1600, scale = 2, x = 1536, y = 0 })
+load_module()
+plug("DP-2", "LG External", { width = 1920, height = 1080, scale = 2, x = 2816, y = 0 })
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].output == "DP-2" and applied[1].position == "auto",
+  "places the returning LG automatically instead of over the laptop")
+check(applied[1].mode == "1728x3072@60" and applied[1].scale == 2 and applied[1].transform == 1,
+  "keeps the LG mode, scale and transform")
+
+load_module()
+check(#applied == 2 and applied[1].position == "1536x0" and applied[2].position == "auto",
+  "avoids the overlapping saved layout during config load too")
+
+monitors[1].x = 2400
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].position == "auto", "checks the size of the restored mode and rotation")
+
+monitors[1].x = 2816
+applied = {}
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1 and applied[1].position == "1280x0", "keeps the saved position when it fits")
+' || fail "monitor settings avoid overlapping positions after swapping displays"
+pass "monitor settings avoid overlapping positions after swapping displays"
+
+printf '%s\t%s\t%s\t%s\t%s\n' "" "1280x0" "2" "" "LG External" >"$settings"
+check_reload() {
+  run_lua "
+$1
+"'
+plug("eDP-1", "Laptop Panel", { width = 2560, height = 1600, scale = 2, x = old_x, y = 0 })
+plug("DP-2", "LG External", { width = 3072, height = 1728, scale = 2, x = 2816, y = 0 })
+hl.monitor({ output = "eDP-1", position = position })
+load_module()
+if automatic then
+  check(applied[1].position == "1280x0", "keeps the saved position when the primary can move automatically")
+else
+  monitors[1].x, monitors[1].width = new_x, new_width or monitors[1].width
+  monitors[2].x = applied[1].position == "auto" and new_x + 1280 or 1280
+  if handlers["config.reloaded"] then handlers["config.reloaded"]() end
+  check(applied[#applied].position == expected, "settles on the correct saved or automatic position in one reload")
+end
+'
+}
+
+failed=0
+check_reload 'old_x = 1536; new_x = 0; position = "0x0"; expected = "1280x0"' ||
+  { printf '%s\n' 'reload did not restore the position freed by the primary'; failed=1; }
+check_reload 'old_x = 0; new_x = 1536; position = "1536x0"; expected = "auto"' ||
+  { printf '%s\n' 'reload left the saved position overlapping the relocated primary'; failed=1; }
+check_reload 'old_x = 0; new_x = 0; new_width = 3840; position = "0x0"; expected = "auto"' ||
+  { printf '%s\n' 'reload did not recheck the primary after its mode changed'; failed=1; }
+check_reload 'old_x = 1536; position = "auto"; automatic = true' ||
+  { printf '%s\n' 'automatically placed primary displaced the saved position'; failed=1; }
+(( failed == 0 )) || fail "monitor restore accounts for explicit and automatic positions on reload"
+pass "monitor restore accounts for explicit and automatic positions on reload"
+
+printf '%s\t%s\t%s\t%s\t%s\n' "" "1280x0" "" "" "First External" "" "1280x0" "" "" "Second External" >"$settings"
+run_lua '
+plug("eDP-1", "Laptop Panel", { width = 1280, height = 800, scale = 1, x = 0, y = 0 })
+hl.monitor({ output = "eDP-1", position = "0x0" })
+load_module()
+plug("DP-1", "First External", { width = 1280, height = 800, scale = 1, x = 1280, y = 0 })
+handlers["monitor.added"]({ name = "DP-1" })
+check(#applied == 1 and applied[1].output == "DP-1" and applied[1].position == "1280x0",
+  "pins the first display at its saved position")
+plug("DP-2", "Second External", { width = 1280, height = 800, scale = 1, x = 2560, y = 0 })
+handlers["monitor.added"]({ name = "DP-2" })
+check(#applied == 1, "leaves the second display on automatic placement")
+' || fail "monitor settings pin a saved position that matches automatic placement"
+pass "monitor settings pin a saved position that matches automatic placement"
 
 # Until something is saved, monitors.lua alone decides, GDK_SCALE included.
 rm -f "$settings"
