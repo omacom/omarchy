@@ -5,10 +5,12 @@
 # Content (lists, text fields, editors) sits on background, the color the
 # theme's hues are drawn against in the terminal, and the window chrome around
 # it on dark_background. On dark themes buttons sit 15% toward the foreground
-# so Fusion's checked-state darkening reads clearly, with white labels to keep
-# their contrast; light themes keep the background and foreground. Selected
-# text uses the background on the accent, which holds its contrast across the
-# themes where the foreground does not.
+# so Fusion's checked-state darkening reads clearly; light themes keep the
+# background. Button foreground roles are adjusted toward the label only as far
+# as needed for 4.5:1 on both button surfaces and Fusion's rendered surfaces,
+# and themes can override any of the derived button_* keys. Selected text uses
+# the background on the accent, which holds its contrast across the themes
+# where the foreground does not.
 
 [General]
 ColorScheme=Omarchy
@@ -86,31 +88,31 @@ DecorationHover={{ accent_rgb }}
 
 [Colors:Button]
 BackgroundNormal={{ button_background_rgb }}
-BackgroundAlternate={{ mix_rgb button_background foreground 6% }}
+BackgroundAlternate={{ button_alternate_background_rgb }}
 ForegroundNormal={{ button_foreground_rgb }}
-ForegroundInactive={{ mix_rgb foreground background 34% }}
-ForegroundActive={{ accent_rgb }}
-ForegroundLink={{ blue_rgb }}
-ForegroundVisited={{ magenta_rgb }}
-ForegroundNegative={{ red_rgb }}
-ForegroundNeutral={{ yellow_rgb }}
-ForegroundPositive={{ green_rgb }}
-DecorationFocus={{ accent_rgb }}
-DecorationHover={{ accent_rgb }}
+ForegroundInactive={{ button_inactive_rgb }}
+ForegroundActive={{ button_active_rgb }}
+ForegroundLink={{ button_link_rgb }}
+ForegroundVisited={{ button_visited_rgb }}
+ForegroundNegative={{ button_negative_rgb }}
+ForegroundNeutral={{ button_neutral_rgb }}
+ForegroundPositive={{ button_positive_rgb }}
+DecorationFocus={{ button_active_rgb }}
+DecorationHover={{ button_active_rgb }}
 
 [Colors:Button][Inactive]
 BackgroundNormal={{ button_background_rgb }}
-BackgroundAlternate={{ mix_rgb button_background foreground 6% }}
+BackgroundAlternate={{ button_alternate_background_rgb }}
 ForegroundNormal={{ button_foreground_rgb }}
-ForegroundInactive={{ mix_rgb foreground background 34% }}
-ForegroundActive={{ accent_rgb }}
-ForegroundLink={{ blue_rgb }}
-ForegroundVisited={{ magenta_rgb }}
-ForegroundNegative={{ red_rgb }}
-ForegroundNeutral={{ yellow_rgb }}
-ForegroundPositive={{ green_rgb }}
-DecorationFocus={{ accent_rgb }}
-DecorationHover={{ accent_rgb }}
+ForegroundInactive={{ button_inactive_rgb }}
+ForegroundActive={{ button_active_rgb }}
+ForegroundLink={{ button_link_rgb }}
+ForegroundVisited={{ button_visited_rgb }}
+ForegroundNegative={{ button_negative_rgb }}
+ForegroundNeutral={{ button_neutral_rgb }}
+ForegroundPositive={{ button_positive_rgb }}
+DecorationFocus={{ button_active_rgb }}
+DecorationHover={{ button_active_rgb }}
 
 [Colors:Selection]
 BackgroundNormal={{ accent_rgb }}

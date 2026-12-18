@@ -149,6 +149,124 @@ resolve_theme_mode() {
   fi
 }
 
+derive_button_colors() {
+  local key value
+
+  while IFS=$'\t' read -r key value; do
+    [[ -n $value && -z ${THEME_COLORS[$key]} ]] && THEME_COLORS["$key"]="$value"
+  done < <(awk \
+    -v background="${THEME_COLORS[background]}" \
+    -v foreground="${THEME_COLORS[foreground]}" \
+    -v button_bg="${THEME_COLORS[button_background]}" \
+    -v button_fg="${THEME_COLORS[button_foreground]}" \
+    -v accent="${THEME_COLORS[accent]}" \
+    -v blue="${THEME_COLORS[blue]}" \
+    -v magenta="${THEME_COLORS[magenta]}" \
+    -v red="${THEME_COLORS[red]}" \
+    -v yellow="${THEME_COLORS[yellow]}" \
+    -v green="${THEME_COLORS[green]}" '
+    # Fusion lightens button backgrounds before painting and again on hover,
+    # while dark labels sit on its darkened checked surface. Derive role colors
+    # against those rendered surfaces, not only the palette stops, or button
+    # text drops back below 4.5:1 in real widgets.
+    function valid(c) { return c ~ /^#[0-9A-Fa-f]{6}$/ }
+    function byte(c, n) { return (index("0123456789abcdef", tolower(substr(c, n, 1))) - 1) * 16 + index("0123456789abcdef", tolower(substr(c, n + 1, 1))) - 1 }
+    function linear(n) { n /= 255; return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ^ 2.4 }
+    function luminance(c) { return 0.2126 * linear(byte(c, 2)) + 0.7152 * linear(byte(c, 4)) + 0.0722 * linear(byte(c, 6)) }
+    function ratio(a, b, la, lb) { la = luminance(a); lb = luminance(b); if (la < lb) { t = la; la = lb; lb = t } return (la + 0.05) / (lb + 0.05) }
+    function mix(a, b, p, i, out) {
+      out = "#"
+      for (i = 2; i <= 6; i += 2) out = out sprintf("%02x", int(byte(a, i) * (1 - p) + byte(b, i) * p + 0.5))
+      return out
+    }
+    function minimum(c, surface, alternate, rendered, x, y) {
+      x = ratio(c, surface)
+      y = ratio(c, alternate)
+      if (y < x) x = y
+      y = ratio(c, rendered)
+      if (y < x) x = y
+      return x
+    }
+    function fusion_surface(c, bright, r, g, b, v, gray, factor, nv, scale, rr, gr, br, v2, rgbs, out) {
+      r = byte(c, 2); g = byte(c, 4); b = byte(c, 6)
+      v = r; if (g > v) v = g; if (b > v) v = b
+      if (v == 0) return "#000000"
+      gray = int((r * 11 + g * 16 + b * 5) / 32)
+      factor = 100 + int((180 - gray) / 6); if (factor < 101) factor = 101
+      nv = int(v * factor / 100 + 0.5); if (nv > 255) nv = 255
+      scale = nv / v
+      rr = r * scale; gr = g * scale; br = b * scale
+      rr += 0.25 * (nv - rr); gr += 0.25 * (nv - gr); br += 0.25 * (nv - br)
+      if (bright) {
+        v2 = int(nv * 124 / 100 + 0.5); if (v2 > 255) v2 = 255
+      } else {
+        v2 = int(nv * 100 / 110 + 0.5); if (v2 < 1) v2 = 1
+      }
+      rgbs = v2 / nv
+      out = "#"
+      for (v = 0; v < 3; v++) {
+        g = (v == 0 ? rr : (v == 1 ? gr : br)) * rgbs
+        out = out sprintf("%02x", g > 255 ? 255 : (g < 0 ? 0 : int(g + 0.5)))
+      }
+      return out
+    }
+    function alternate_for(surface, label, alternate) {
+      alternate = mix(surface, label, 0.06)
+      if (ratio(label, alternate) < target) {
+        if (luminance(label) > luminance(surface)) alternate = mix(surface, "#000000", 0.06)
+        else alternate = mix(surface, "#ffffff", 0.06)
+      }
+      return alternate
+    }
+    function candidate_min(c, surface, alternate, rendered, x) {
+      x = ratio(c, surface)
+      if (ratio(c, alternate) < x) x = ratio(c, alternate)
+      if (ratio(c, rendered) < x) x = ratio(c, rendered)
+      return x
+    }
+    function readable(color, label, surface, alternate, rendered, i, mixed) {
+      if (!valid(color)) return label
+      if (minimum(color, surface, alternate, rendered) >= target) return color
+      for (i = 1; i <= 100; i++) {
+        mixed = mix(color, label, i / 100)
+        if (minimum(mixed, surface, alternate, rendered) >= target) return mixed
+      }
+      return label
+    }
+    BEGIN {
+      target = 4.6
+      surface = valid(button_bg) ? button_bg : (valid(background) ? background : "#000000")
+      label = button_fg
+      if (!valid(label)) {
+        raw = valid(foreground) ? foreground : "#ffffff"
+        alternate = alternate_for(surface, raw)
+        rendered = fusion_surface(surface, luminance(raw) > luminance(surface))
+        if (candidate_min(raw, surface, alternate, rendered) >= target) {
+          label = raw
+        } else {
+          white_alt = alternate_for(surface, "#ffffff")
+          white_min = candidate_min("#ffffff", surface, white_alt, fusion_surface(surface, luminance("#ffffff") > luminance(surface)))
+          black_alt = alternate_for(surface, "#000000")
+          black_min = candidate_min("#000000", surface, black_alt, fusion_surface(surface, luminance("#000000") > luminance(surface)))
+          if (white_min >= black_min) label = "#ffffff"
+          else label = "#000000"
+        }
+      }
+      alternate = alternate_for(surface, label)
+      rendered = fusion_surface(surface, luminance(label) > luminance(surface))
+      inactive = mix(valid(foreground) ? foreground : label, valid(background) ? background : surface, 0.34)
+      print "button_foreground\t" label
+      print "button_alternate_background\t" alternate
+      print "button_inactive\t" readable(inactive, label, surface, alternate, rendered)
+      print "button_active\t" readable(accent, label, surface, alternate, rendered)
+      print "button_link\t" readable(blue, label, surface, alternate, rendered)
+      print "button_visited\t" readable(magenta, label, surface, alternate, rendered)
+      print "button_negative\t" readable(red, label, surface, alternate, rendered)
+      print "button_neutral\t" readable(yellow, label, surface, alternate, rendered)
+      print "button_positive\t" readable(green, label, surface, alternate, rendered)
+    }')
+}
+
 parse_colors_file() {
   local key value
 
@@ -306,12 +424,8 @@ resolve_theme_colors() {
       THEME_COLORS[button_background]="$REPLY"
     fi
   fi
-  if [[ -z ${THEME_COLORS[button_foreground]} ]]; then
-    if [[ ${THEME_COLORS[mode]} == "light" ]]; then
-      THEME_COLORS[button_foreground]="${THEME_COLORS[foreground]}"
-    else
-      THEME_COLORS[button_foreground]="#ffffff"
-    fi
+  if [[ $OUTPUT == "all" || ( -z $OUTPUT && ${QUERY_KEY:-} == button_* ) ]]; then
+    derive_button_colors
   fi
 }
 

@@ -139,9 +139,13 @@ separate cursor palette key. `selection` is the text-selection background stop
 in that ramp; Omarchy derives `selection_background = selection` and
 `selection_foreground = bright_foreground`. `button_background` and
 `button_foreground` hold the Qt Fusion button surface and label: dark themes
-lift the background 15% toward the foreground and use white labels so checked
-buttons remain visible without losing label contrast, while light themes keep
-their background and foreground. Use
+lift the background 15% toward the foreground so checked buttons remain
+visible, and every theme keeps its button label and semantic button text
+(`button_inactive`, `button_active`, `button_link`, `button_visited`,
+`button_negative`, `button_neutral`, and `button_positive`) at 4.5:1 on the
+button background and `button_alternate_background`, including Fusion's
+rendered button surfaces. Light themes keep their background. Any of these
+derived `button_*` keys can be overridden in `colors.toml`. Use
 `omarchy dev theme-preview [theme]` to inspect that ramp, including
 `dark_background`, `darker_background`, and a selected-text sample.
 

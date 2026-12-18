@@ -55,13 +55,48 @@ untouched={{ mix nope accent 30% }} {{ mix background accent }} {{ unknown_key }
 hypr={ colors = { "0xffa8b0c0", "rgb(10,20,300,0.5)", "#ff0000" }, angle = -12.5 } "rgba(00000000)" "missing_border"
 start=#a8b0c0 #112233
 shell=0xffa8b0c0 rgb(10,20,300,0.5) #ff0000 -12.5deg
-button=#222222 #ffffff
+button=#222222 #e0e0e0
 EOF
 )
 
 [[ $(<"$next/probe.txt") == "$expected" ]] ||
   fail "theme templates render values, mixes and gradients as before: $(diff <(printf '%s\n' "$expected") "$next/probe.txt")"
 pass "theme templates render values, mixes and gradients as before"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const os = require('os')
+const { spawnSync } = require('child_process')
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'button-colors-'))
+process.on('exit', () => fs.rmSync(scratch, { recursive: true, force: true }))
+
+function channels(hex) {
+  return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+}
+function luminance(hex) {
+  const [r, g, b] = channels(hex).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+function contrast(a, b) {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (high + 0.05) / (low + 0.05)
+}
+function resolve(toml) {
+  const file = path.join(scratch, `${toml.length}-colors.toml`)
+  fs.writeFileSync(file, toml)
+  const result = spawnSync(path.join(root, 'bin/omarchy-theme-color'), ['--file', file, '--all'], { encoding: 'utf8' })
+  assertEqual(result.status, 0, 'the theme resolver reads the button fixture', result.stderr)
+  return Object.fromEntries(result.stdout.trim().split('\n').map(line => line.split('\t')))
+}
+const colors = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\nblue = "#0000ff"\n')
+for (const role of ['button_foreground', 'button_inactive', 'button_active', 'button_link', 'button_visited', 'button_negative', 'button_neutral', 'button_positive']) {
+  for (const surface of ['button_background', 'button_alternate_background']) {
+    assert(contrast(colors[role], colors[surface]) >= 4.5, `${role} keeps 4.5:1 on ${surface}`, colors[role])
+  }
+}
+const gray = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#707070"\nforeground = "#ffffff"\nred = "#ff0000"\n')
+assert(gray.button_foreground === '#000000' && contrast(gray.button_foreground, gray.button_background) >= 4.5, 'a mid-gray lifted button picks a label that stays readable')
+JS
 
 [[ $(<"$next/tabs.txt") == "#4d0000 128,0,128 #a8b0c0" ]] || fail "theme templates resolve function tokens separated by tabs"
 pass "theme templates resolve function tokens separated by tabs"
