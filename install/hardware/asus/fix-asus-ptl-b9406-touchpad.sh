@@ -8,16 +8,26 @@
 #
 # Mask the pressure axes with a quirks override, same pattern as the
 # Asus UX302LA entry in libinput's shipped 50-system-asus.quirks.
+#
+# libinput scans /usr/share/libinput for drop-ins and reserves
+# /etc/libinput/local-overrides.quirks for local configuration.
 
 if omarchy-hw-asus-expertbook-b9406; then
-  mkdir -p /etc/libinput
-  cat > /etc/libinput/asus-expertbook-b9406.quirks <<'EOF'
+  (
+    # Keep incomplete writes out of libinput's quirk scan.
+    quirks_dir=/usr/share/libinput
+    mkdir -p "$quirks_dir"
+    quirks_tmp=$(mktemp "$quirks_dir/.omarchy-asus-b9406-touchpad.XXXXXX")
+    trap 'rm -f -- "$quirks_tmp"' EXIT
+    cat >"$quirks_tmp" <<'EOF'
 [ASUS ExpertBook B9406 Touchpad]
 MatchBus=i2c
-MatchUdevType=touchpad
 MatchVendor=0x093A
 MatchProduct=0x4F05
 MatchDMIModalias=dmi:*svnASUS*:pn*B9406*
 AttrEventCode=-ABS_MT_PRESSURE;-ABS_PRESSURE;
 EOF
+    chmod 0644 "$quirks_tmp"
+    mv -fT -- "$quirks_tmp" "$quirks_dir/99-omarchy-asus-b9406-touchpad.quirks"
+  )
 fi
