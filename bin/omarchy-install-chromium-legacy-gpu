@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# omarchy:summary=Disable Chromium GPU compositing on a pre-GCN radeon driving a display
+# omarchy:args=[flags-file...]
+
+# Software compositing works around the Chromium rendering artifacts reported
+# on legacy radeon in #13760. Scope it to that hardware (see #13174).
+
+set -euo pipefail
+
+if (( $# == 0 )); then
+  set -- ~/.config/{chromium,chrome,microsoft-edge-stable,brave,brave-origin}-flags.conf
+fi
+
+flag="--disable-gpu-compositing"
+if omarchy-hw-radeon; then
+  for flags_file in "$@"; do
+    # Leave read-only user configs alone so this can also run during updates.
+    if [[ -f $flags_file && -w $flags_file ]] && ! grep -qxF -- "$flag" "$flags_file"; then
+      echo "Detected a legacy radeon GPU. Disabling GPU compositing in ${flags_file##*/}."
+      [[ -n $(tail -c1 "$flags_file") ]] && echo >>"$flags_file"
+      printf '%s\n' "$flag" >>"$flags_file"
+    fi
+  done
+fi
