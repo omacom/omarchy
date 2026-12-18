@@ -1,3 +1,23 @@
+-- The Windows VM's RDP client forwards Super before Hyprland takes the chord,
+-- so Win can stay held in Windows. Release it there first.
+local function active_window_is_rdp()
+  local window = hl.get_active_window()
+  return window ~= nil and (window.class or ""):lower():find("freerdp", 1, true) ~= nil
+end
+
+local function release_super_in_rdp()
+  if not active_window_is_rdp() then
+    return
+  end
+
+  -- Tap Ctrl first so Windows doesn't open Start.
+  hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Control_L", state = "down" }))
+  hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Control_L", state = "up" }))
+  for _, key in ipairs({ "Super_L", "Super_R" }) do
+    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = key, state = "up" }))
+  end
+end
+
 -- Send with explicit mods to the focused surface by omitting the window target,
 -- so universal clipboard shortcuts reach both normal windows and focused
 -- layer-shell surfaces such as Omarchy panels. A virtual keyboard (wtype) won't
@@ -42,10 +62,40 @@ local function universal_clipboard_shortcut(default_mods, default_key, terminal_
   end
 end
 
-o.bind("SUPER + A", "Select all", send_shortcut_once("CTRL", "A"))
-o.bind("SUPER + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C"))
+-- In the VM, Super chords go to Windows (Win+V is its clipboard history).
+local function or_win_chord_in_rdp(key, action)
+  return function()
+    if active_window_is_rdp() then
+      send_shortcut_once("SUPER", key)()
+    else
+      action()
+    end
+  end
+end
+
+o.bind("SUPER + A", "Select all", or_win_chord_in_rdp("A", send_shortcut_once("CTRL", "A")))
+o.bind("SUPER + C", "Universal copy", or_win_chord_in_rdp("C", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C")))
 -- Scripts paste the same way with `hyprctl dispatch 'o.universal_paste'`.
-o.universal_paste = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V")
-o.bind("SUPER + V", "Universal paste", o.universal_paste)
-o.bind("SUPER + X", "Universal cut", send_shortcut_once("CTRL", "X"))
-o.bind("SUPER + CTRL + V", "Clipboard manager", { panel = "omarchy.clipboard" })
+local paste_elsewhere = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V")
+o.universal_paste = function()
+  if not active_window_is_rdp() then
+    paste_elsewhere()
+    return
+  end
+
+  -- A Ctrl modifier alone never reaches Windows.
+  hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Control_L", state = "down" }))
+  hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "V", state = "down" }))
+  hl.timer(function()
+    hl.dispatch(hl.dsp.send_key_state({ mods = "CTRL", key = "V", state = "up" }))
+    hl.dispatch(hl.dsp.send_key_state({ mods = "", key = "Control_L", state = "up" }))
+  end, { timeout = 50, type = "oneshot" })
+end
+o.bind("SUPER + V", "Universal paste", or_win_chord_in_rdp("V", o.universal_paste))
+o.bind("SUPER + X", "Universal cut", or_win_chord_in_rdp("X", send_shortcut_once("CTRL", "X")))
+o.clipboard_manager = function()
+  release_super_in_rdp()
+  hl.dispatch(hl.dsp.global("omarchy:panel.omarchy.clipboard"))
+end
+o.bind_expressions[o.clipboard_manager] = "o.clipboard_manager"
+o.bind("SUPER + CTRL + V", "Clipboard manager", o.clipboard_manager)

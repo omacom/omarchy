@@ -136,3 +136,61 @@ for (const line of lines) {
 }
 JS
 pass "every shortcut menu route resolves in the menu"
+
+# Fire a clipboard binding in a fake window and print what it hands to Hyprland.
+# "o.universal_paste" fires the scripted paste.
+fire_clipboard() {
+  OMARCHY_PATH="$ROOT" TEST_KEYS="$1" TEST_CLASS="$2" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local binds = {}
+o = {
+  bind_expressions = {},
+  bind = function(keys, description, dispatcher)
+    binds[keys] = dispatcher
+  end,
+}
+
+hl = {
+  dsp = {
+    send_key_state = function(key)
+      return ("send %s %s %s"):format(key.mods, key.key, key.state)
+    end,
+    global = function(name) return "global " .. name end,
+  },
+  dispatch = function(action) print(action) end,
+  timer = function(callback) callback() end,
+  get_active_window = function() return { class = os.getenv("TEST_CLASS"), tags = {} } end,
+}
+
+require("default.hypr.bindings.clipboard")
+
+local keys = os.getenv("TEST_KEYS")
+if keys == "o.universal_paste" then
+  o.universal_paste()
+else
+  binds[keys]()
+end
+LUA
+}
+
+expect_clipboard() {
+  local message="$1" expected="$2"
+  shift 2
+  local actual
+
+  actual=$(fire_clipboard "$@") || fail "$message" "$actual"
+  [[ $actual == "$expected" ]] ||
+    fail "$message" "expected: $expected"$'\n'"actual:   $actual"
+}
+
+expect_clipboard "Super + V pastes outside the Windows VM" \
+  $'send CTRL V down\nsend CTRL V up' "SUPER + V" "chromium"
+expect_clipboard "Super + V reaches the Windows VM as Win + V" \
+  $'send SUPER V down\nsend SUPER V up' "SUPER + V" "xfreerdp"
+expect_clipboard "the clipboard manager lets go of Win in the Windows VM first" \
+  $'send  Control_L down\nsend  Control_L up\nsend  Super_L up\nsend  Super_R up\nglobal omarchy:panel.omarchy.clipboard' \
+  "SUPER + CTRL + V" "xfreerdp"
+expect_clipboard "the scripted paste presses a real Ctrl in the Windows VM" \
+  $'send  Control_L down\nsend CTRL V down\nsend CTRL V up\nsend  Control_L up' "o.universal_paste" "xfreerdp"
+pass "clipboard bindings work in the Windows VM"
