@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
-trap 'rm -rf "$test_tmp"' EXIT
+trap '[[ -f $test_tmp/sunset/children ]] && xargs -r kill <"$test_tmp/sunset/children" 2>/dev/null; rm -rf "$test_tmp"' EXIT
 
 mock_bin="$test_tmp/bin"
 call_log="$test_tmp/calls"
@@ -31,7 +31,7 @@ cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
 if [[ $* == *" -m"* ]]; then
-  printf 'mock_backlight,backlight,40,40%%\n'
+  printf 'mock_backlight,backlight,%s,%s%%\n' "${BACKLIGHT:-40}" "${BACKLIGHT:-40}"
 fi
 SH
 
@@ -220,3 +220,240 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# Brightness boost: past a full backlight the laptop panel brightens with
+# hyprsunset gamma. A fake hyprsunset keeps its pid, arguments, gamma and
+# temperature in files, so no real one is started, read or stopped.
+sunset="$test_tmp/sunset"
+mkdir -p "$sunset" "$test_tmp/home"
+
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+case "$1 ${2:-}" in
+"monitors -j")
+  monitors='[{"name":"eDP-1","disabled":false}]'
+  printf '%s\n' "${MONITORS_JSON:-$monitors}"
+  ;;
+"hyprsunset gamma"|"hyprsunset temperature")
+  [[ -f $SUNSET/pid ]] || exit 1
+  if [[ -n ${3:-} ]]; then
+    printf '%s\n' "$3" >"$SUNSET/$2"
+    printf 'hyprsunset %s %s\n' "$2" "$3" >>"$CALL_LOG"
+    if [[ $2 == "gamma" && -n ${HOLD_GAMMA_MARKER:-} ]]; then
+      : >"$HOLD_GAMMA_MARKER"
+      for _ in {1..100}; do
+        [[ -f $HOLD_GAMMA_RELEASE ]] && break
+        sleep 0.05
+      done
+    fi
+    echo ok
+  else
+    cat "$SUNSET/$2"
+  fi
+  ;;
+"hyprsunset identity")
+  [[ -f $SUNSET/pid ]] || exit 1
+  printf 'hyprsunset identity\n' >>"$CALL_LOG"
+  echo ok
+  ;;
+esac
+SH
+
+# Night light's own hyprsunset, started without --gamma_max.
+start_plain_hyprsunset() {
+  printf '4242\n' >"$sunset/pid"
+  printf '/usr/bin/hyprsunset\n' >"$sunset/args"
+  printf '%s\n' "${1:-6000}" >"$sunset/temperature"
+  printf '100\n' >"$sunset/gamma"
+}
+
+cat >"$mock_bin/pgrep" <<'SH'
+#!/bin/bash
+[[ -f $SUNSET/pid ]] && cat "$SUNSET/pid"
+SH
+
+cat >"$mock_bin/pkill" <<'SH'
+#!/bin/bash
+printf 'pkill hyprsunset\n' >>"$CALL_LOG"
+rm -f "$SUNSET/pid"
+SH
+
+cat >"$mock_bin/ps" <<'SH'
+#!/bin/bash
+cat "$SUNSET/args"
+SH
+
+cat >"$mock_bin/setsid" <<'SH'
+#!/bin/bash
+exec "$@"
+SH
+
+# Like the real one, the fake stays running with whatever descriptors it
+# inherits, so a lock leaked into it would drop every later key press.
+cat >"$mock_bin/uwsm-app" <<'SH'
+#!/bin/bash
+shift
+printf 'start %s\n' "$*" >>"$CALL_LOG"
+sleep 30 >/dev/null 2>&1 &
+printf '%s\n' "$!" >>"$SUNSET/children"
+printf '5151\n' >"$SUNSET/pid"
+printf '%s\n' "$*" >"$SUNSET/args"
+printf '1000\n' >"$SUNSET/temperature"
+printf '100\n' >"$SUNSET/gamma"
+SH
+
+cat >"$mock_bin/omarchy-osd" <<'SH'
+#!/bin/bash
+printf 'osd %s\n' "$*" >>"$CALL_LOG"
+SH
+
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+chmod +x "$mock_bin"/*
+
+run_boost_key() {
+  BACKLIGHT="${BACKLIGHT:-100}" SUNSET="$sunset" HOME="$test_tmp/home" run_brightness --monitor eDP-1 "$@"
+}
+
+boost_toggle="$test_tmp/home/.local/state/omarchy/toggles/brightness-boost"
+
+: >"$call_log"
+run_boost_key +5%
+grep -q '^start' "$call_log" && fail "brightness up at 100% starts no boost while the toggle is off"
+[[ -f $sunset/pid ]] && fail "brightness up at 100% leaves hyprsunset alone while the toggle is off"
+pass "the boost is opt-in"
+
+mkdir -p "$(dirname "$boost_toggle")"
+touch "$boost_toggle"
+
+: >"$call_log"
+BACKLIGHT=95 run_boost_key +5%
+grep -q '^start' "$call_log" && fail "brightness up below 100% steps the backlight, not the boost"
+pass "below a full backlight the keys step the backlight"
+
+: >"$call_log"
+run_boost_key +5%
+grep -qx 'start hyprsunset --gamma_max 200' "$call_log" || fail "boost starts hyprsunset with room above 100%" "$(<"$call_log")"
+[[ $(<"$sunset/gamma") == "110" ]] || fail "brightness up at 100% boosts gamma one step" "gamma: $(<"$sunset/gamma")"
+[[ $(<"$sunset/temperature") == "6000" ]] || fail "a fresh hyprsunset is set to night light's off temperature" "temperature: $(<"$sunset/temperature")"
+grep -qx 'osd -i brightness -m Boost 110%' "$call_log" || fail "the OSD shows the boost" "$(<"$call_log")"
+pass "brightness up at 100% starts the boost"
+
+for _ in {1..12}; do run_boost_key +5%; done
+[[ $(<"$sunset/gamma") == "200" ]] || fail "the boost stops at 200%" "gamma: $(<"$sunset/gamma")"
+pass "the boost stops at 200%"
+
+: >"$call_log"
+for _ in {1..10}; do run_boost_key 5%-; done
+[[ $(<"$sunset/gamma") == "100" ]] || fail "brightness down walks the boost back to 100%" "gamma: $(<"$sunset/gamma")"
+[[ -f $sunset/pid ]] && fail "a hyprsunset the boost started is stopped again at 100%"
+grep -q '^brightnessctl -d mock_backlight -m set' "$call_log" && fail "brightness down leaves the backlight at 100% while boosted"
+pass "brightness down walks the boost back to exactly the screen before it"
+
+: >"$call_log"
+start_plain_hyprsunset 4000
+run_boost_key +5%
+grep -qx 'start hyprsunset --gamma_max 200' "$call_log" || fail "night light's hyprsunset is restarted with room above 100%"
+[[ $(<"$sunset/temperature") == "4000" ]] || fail "night light survives the restart" "temperature: $(<"$sunset/temperature")"
+run_boost_key 5%-
+[[ -f $sunset/pid ]] || fail "night light's hyprsunset keeps running once the boost ends"
+[[ $(<"$sunset/gamma") == "100" ]] || fail "night light's gamma is restored" "gamma: $(<"$sunset/gamma")"
+pass "the boost keeps night light running and warm"
+
+run_boost_key +5%
+printf '130\n' >"$sunset/gamma"
+run_boost_key 100%
+[[ $(<"$sunset/gamma") == "130" ]] || fail "a gamma changed outside the boost is not overwritten" "gamma: $(<"$sunset/gamma")"
+[[ -f $runtime_dir/omarchy-brightness-display-boost ]] && fail "a direct brightness change clears the boost state"
+pass "the boost never overwrites a gamma someone else set"
+printf '100\n' >"$sunset/gamma"
+
+: >"$call_log"
+rm -f "$sunset/pid"
+MONITORS_JSON='[{"name":"eDP-1","disabled":false},{"name":"DP-1","disabled":false}]' run_boost_key +5%
+grep -q '^start' "$call_log" && fail "no boost while an external monitor would brighten too"
+pass "the boost only runs while the laptop panel is the sole display"
+
+: >"$call_log"
+start_plain_hyprsunset 6500
+run_boost_key +5%
+grep -qx 'start hyprsunset --gamma_max 200' "$call_log" || fail "custom daylight hyprsunset is restarted with room above 100%"
+[[ $(<"$sunset/temperature") == "6500" ]] || fail "custom daylight temperature survives the restart" "temperature: $(<"$sunset/temperature")"
+grep -qx 'hyprsunset identity' "$call_log" && fail "restarting a custom daylight hyprsunset does not overwrite it with identity"
+run_boost_key 5%-
+[[ -f $sunset/pid && $(<"$sunset/temperature") == "6500" && $(<"$sunset/gamma") == "100" ]] || fail "ending the boost keeps a custom daylight profile intact"
+pass "the boost preserves custom daylight temperatures on restart"
+
+rm -f "$sunset/pid" "$runtime_dir/omarchy-brightness-display-boost"
+run_boost_key +5%
+run_boost_key +5%
+printf '119.99999\n' >"$sunset/gamma"
+run_boost_key 5%-
+[[ $(<"$sunset/gamma") == "110" ]] || fail "a float gamma just below an integer still counts as owned" "gamma: $(<"$sunset/gamma")"
+run_boost_key 5%-
+[[ ! -f $sunset/pid ]] || fail "walking down after float-down rounding stops hyprsunset cleanly"
+pass "float gamma readouts round instead of truncating"
+
+# Disabling the toggle mid-step must not race between applying gamma and saving
+# state: the shared boost lock serializes step and reset.
+run_boost_key +5%
+flock -n "$runtime_dir/omarchy-brightness-display-boost.lock" true || fail "started hyprsunset must not hold the boost lock"
+hold_marker="$test_tmp/gamma-written"
+hold_release="$test_tmp/gamma-release"
+rm -f "$hold_marker" "$hold_release"
+HOLD_GAMMA_MARKER="$hold_marker" HOLD_GAMMA_RELEASE="$hold_release" run_boost_key +5% &
+step_pid=$!
+for _ in {1..100}; do
+  [[ -f $hold_marker ]] && break
+  sleep 0.05
+done
+[[ -f $hold_marker ]] || fail "step did not reach gamma write"
+rm -f "$boost_toggle"
+PATH="$mock_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$runtime_dir" SUNSET="$sunset" HOME="$test_tmp/home" CALL_LOG="$call_log" \
+  "$ROOT/bin/omarchy-brightness-display-boost" reset &
+reset_pid=$!
+sleep 0.1
+: >"$hold_release"
+wait "$step_pid" || true
+wait "$reset_pid"
+[[ ! -f $runtime_dir/omarchy-brightness-display-boost ]] || fail "reset cleared the boost state after racing a step"
+[[ ! -f $sunset/pid ]] || fail "reset stopped hyprsunset after racing a step"
+[[ $(<"$sunset/gamma") == "100" ]] || fail "reset restored gamma after racing a step" "gamma: $(<"$sunset/gamma")"
+pass "switching boost off mid-step reliably restores the screen"
+
+# A step that waited on the boost lock while the toggle was turned off must not
+# start a new boost once it gets the lock.
+touch "$boost_toggle"
+lock_held="$test_tmp/lock-held"
+lock_release="$test_tmp/lock-release"
+rm -f "$lock_held" "$lock_release"
+(
+  exec {fd}>"$runtime_dir/omarchy-brightness-display-boost.lock"
+  flock "$fd"
+  : >"$lock_held"
+  for _ in {1..100}; do
+    [[ -f $lock_release ]] && break
+    sleep 0.05
+  done
+) &
+holder_pid=$!
+for _ in {1..100}; do
+  [[ -f $lock_held ]] && break
+  sleep 0.05
+done
+[[ -f $lock_held ]] || fail "lock holder did not acquire boost lock"
+step_rc=0
+PATH="$mock_bin:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$runtime_dir" SUNSET="$sunset" HOME="$test_tmp/home" CALL_LOG="$call_log" \
+  "$ROOT/bin/omarchy-brightness-display-boost" step 10 >/dev/null &
+waiting_pid=$!
+sleep 0.1
+rm -f "$boost_toggle"
+: >"$lock_release"
+wait "$holder_pid"
+wait "$waiting_pid" || step_rc=$?
+(( step_rc != 0 )) || fail "a step waiting on the lock should abort once the toggle is off"
+[[ ! -f $sunset/pid && ! -f $runtime_dir/omarchy-brightness-display-boost ]] || fail "a waiting step must not start boost after toggle is off"
+pass "a waiting step aborts when boost is disabled before it acquires the lock"
