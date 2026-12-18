@@ -165,7 +165,7 @@ cleanup_update() {
   # and before the boot check. Where the platform has one, say that it has not
   # run. Resolving it needs no root.
   if (( packages_upgraded && ! boot_checked )) && [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) ]]; then
-    echo -e "\e[31m\nThe update stopped before its boot files were verified. Do not reboot until omarchy update completes.\e[0m" >&2
+    echo -e "\e[31m\n$(omarchy-i18n update.bootUnchecked "omarchy update")\e[0m" >&2
   fi
   exit "$status"
 }
