@@ -694,7 +694,8 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
   # — an empty limits list with nothing else set hides the whole section and
   # explains nothing — and keep showing the last numbers, resetting elapsed
   # windows to zero.
-  if access_token == "" or (expires_at_ms > 0 and expires_at_ms <= time.time() * 1000):
+  lapsed = access_token == "" or (expires_at_ms > 0 and expires_at_ms <= time.time() * 1000)
+  if lapsed:
     borrowed = borrowed_token(identity)
     if borrowed == "":
       result["limits"] = fallback
@@ -725,6 +726,14 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
     access_token = borrowed
 
   probe = probe_limits(access_token)
+  # A saved token the clock still calls live can be refused all the same: one
+  # saved without an expiry, or revoked by a sign-out elsewhere. A sibling's
+  # token for this subscription answers for it just as it would for a lapsed
+  # one; a borrowed token that is refused is not asked about twice.
+  if probe.get("refused") and not lapsed:
+    borrowed = borrowed_token(identity)
+    if borrowed:
+      probe = probe_limits(borrowed)
   if probe["ok"]:
     result["limits"] = probe["limits"]
     result["live"] = True

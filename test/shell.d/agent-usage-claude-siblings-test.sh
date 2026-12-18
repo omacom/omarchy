@@ -58,7 +58,8 @@ def profile(request):
 
 
 def usage(request):
-  return {"five_hour": {"utilization": USED.get(bearer(request), 0.0)}}
+  token = bearer(request)
+  return {"five_hour": {"utilization": USED[token]}} if token in USED else 401
 
 
 def sign_in(home, token, expires, refresh_expires, identity, profile_file=None):
@@ -106,6 +107,14 @@ expect("a home with no saved token borrows its own sibling token", [probes, reco
 # token is not this home's: no probe, and the home still says it is paused.
 record, probes, calls = single("lapsed", 1000, live_refresh, "user-a/org-b")
 expect("a sibling token for another organization is never borrowed", [probes, record["usageStatusText"]], [[], "Limits paused"], record)
+
+# A saved token the clock calls live but Anthropic refuses is no better than a
+# lapsed one: the home's own sibling token answers instead, and with none the
+# home reads as signed out, as before.
+record, probes, calls = single("revoked", ms_in(3600), live_refresh, "user-b/org-b")
+expect("a refused saved token gives way to the home's own sibling token", [probes, record["usageStatusText"]], [["revoked", "sk-ant-oat01-b"], ""], record)
+record, probes, calls = single("revoked", ms_in(3600), live_refresh, "user-b/org-a")
+expect("a refused saved token with no sibling of its own reads as signed out", [probes, record["usageStatusText"]], [["revoked"], "Sign-in expired"], record)
 
 # A home that does not say who it is signed in as cannot be matched, so no
 # sibling is so much as asked.
