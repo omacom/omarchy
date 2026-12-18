@@ -1321,13 +1321,27 @@ Item {
     onTriggered: root.refreshKeybindings()
   }
 
+  // Only an actually changed layout event (or a reload) needs the keybindings
+  // list refreshed: fcitx5's virtual keyboard reports the same layout on every
+  // focus change, and each redundant report restarted the scan, which runs the
+  // user's configuration live (#20858).
+  property string keybindingsLastLayoutEvent: ""
+
   Connections {
     target: Hyprland
     function onRawEvent(event) {
       if (!event || !event.name) return
       var name = String(event.name)
-      if (name === "configreloaded" || name.indexOf("activelayout") !== -1)
+      if (name === "configreloaded") {
         keybindingsRefreshTimer.restart()
+        return
+      }
+      if (name.indexOf("activelayout") !== -1) {
+        var layoutEvent = name + "\t" + String(event.data || "")
+        if (layoutEvent === root.keybindingsLastLayoutEvent) return
+        root.keybindingsLastLayoutEvent = layoutEvent
+        keybindingsRefreshTimer.restart()
+      }
     }
   }
 

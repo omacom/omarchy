@@ -556,3 +556,44 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Only an actually changed layout event may restart the keybindings refresh:
+# fcitx5's virtual keyboard reports the same layout on every focus change, and
+# each restart ran the scanner, which executes the user's configuration live.
+run_node_test <<'JS'
+const fs = require('fs')
+const src = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const match = src.match(/function onRawEvent\(event\) \{([\s\S]*?)\n    \}/)
+assert(match, 'Menu.qml still handles Hyprland raw events in a onRawEvent handler')
+
+const restarts = []
+const keybindingsRefreshTimer = { restart: () => restarts.push(restarts.length + 1) }
+const rootScope = {}
+const handler = new Function('root', 'keybindingsRefreshTimer', 'event', match[1])
+
+const layoutEvent = (data) => ({ name: 'activelayout', data })
+
+// fcitx5's virtual keyboard repeats the identical notification per focus change.
+handler(rootScope, keybindingsRefreshTimer, layoutEvent('hl-virtual-keyboard-fcitx5,English (US)'))
+handler(rootScope, keybindingsRefreshTimer, layoutEvent('hl-virtual-keyboard-fcitx5,English (US)'))
+assertEqual(restarts.length, 1, 'an unchanged activelayout does not restart the keybindings refresh again')
+
+// A real layout switch carries different data and must refresh.
+handler(rootScope, keybindingsRefreshTimer, layoutEvent('hl-virtual-keyboard-fcitx5,German'))
+assertEqual(restarts.length, 2, 'a changed layout restarts the keybindings refresh')
+
+// A second keyboard reporting its layout is a new event and refreshes.
+handler(rootScope, keybindingsRefreshTimer, layoutEvent('at-translated-set-2-keyboard,English (US)'))
+assertEqual(restarts.length, 3, 'another keyboard reporting the same layout restarts the refresh')
+
+// A reload can change the binds without a layout change, so it always refreshes.
+handler(rootScope, keybindingsRefreshTimer, { name: 'configreloaded' })
+handler(rootScope, keybindingsRefreshTimer, { name: 'configreloaded' })
+assertEqual(restarts.length, 5, 'configreloaded keeps restarting the keybindings refresh')
+
+// The name is checked before anything else touches the event.
+handler(rootScope, keybindingsRefreshTimer, null)
+handler(rootScope, keybindingsRefreshTimer, { name: 'window-focus-changed' })
+assertEqual(restarts.length, 5, 'unrelated events restart nothing')
+pass('redundant layout events do not rerun the keybindings scan')
+JS
