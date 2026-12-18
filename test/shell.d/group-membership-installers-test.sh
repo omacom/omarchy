@@ -64,6 +64,14 @@ cat >"$stub_bin/systemctl" <<'SH'
 exit 0
 SH
 
+# Finish the NordVPN confirmation without touching the desktop or rebooting.
+for command in gum omarchy-i18n omarchy-system; do
+  cat >"$stub_bin/$command" <<'SH'
+#!/bin/bash
+exit 0
+SH
+done
+
 chmod +x "$stub_bin"/*
 
 real_user=$(/usr/bin/id -un)

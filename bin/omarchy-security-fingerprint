@@ -207,7 +207,7 @@ setup_fingerprint() {
 
     # Verify
     echo -e "\nNow let's verify that it's working correctly. $start\n"
-    fprintd-verify | verify_progress "$again"
+    fprintd-verify "$user" | verify_progress "$again"
     verify_status=${PIPESTATUS[0]}
     if (( verify_status == 0 )); then
       # PAM comes last, once a print is enrolled and verified. Detection only

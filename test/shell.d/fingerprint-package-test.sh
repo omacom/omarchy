@@ -70,6 +70,7 @@ STUB
 cat > "$scratch/bin/fprintd-verify" <<'STUB'
 #!/bin/bash
 echo verify >> "$CALL_LOG"
+printf '%s\n' "${1:-}" > "$CALL_LOG.verify-account"
 exit "${VERIFY_STATUS:-1}"
 STUB
 # fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
@@ -183,8 +184,10 @@ USER=omarchy-fixture-account OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STAT
   "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "successful enrollment configures authentication"
 [[ $(grep -E '^(enroll|verify|pam apply|apply-lock)$' "$CALL_LOG") == $'enroll\nverify\npam apply\napply-lock' ]] ||
   fail "setup configures PAM and lock recovery after enrollment and verification"
-[[ $(<"$CALL_LOG.enroll-account") == "$account" && $(<"$CALL_LOG.lock-account") == "$account" ]] ||
-  fail "enrollment and lock setup use the current account"
+[[ $(<"$CALL_LOG.enroll-account") == "$account" &&
+  $(<"$CALL_LOG.verify-account") == "$account" &&
+  $(<"$CALL_LOG.lock-account") == "$account" ]] ||
+  fail "enrollment, verification and lock setup use the current account"
 pass "setup reuses apply-lock for the account it enrolled and verified"
 
 # A reader its platform keeps off until the owner agrees is turned on before
