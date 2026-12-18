@@ -269,7 +269,7 @@ SH
 }
 install_luks_slots "$tmp"
 
-export TEST_TMP=$tmp OMARCHY_PATH=$ROOT XDG_STATE_HOME=$tmp/state SUDO_USER=owner OMARCHY_LIFECYCLE_ROOT=$tmp/lifecycle
+export TEST_TMP=$tmp OMARCHY_PATH=$ROOT XDG_STATE_HOME=$tmp/state SUDO_USER=owner OMARCHY_LIFECYCLE_ROOT=$tmp/lifecycle OMARCHY_LUKS_TPM2_TEST_ROOT=$tmp/tpm2-root
 base_path=$PATH
 platform=x86
 
@@ -559,6 +559,17 @@ attempt 0 "$old_password" "$new_password" "$new_password" || fail "a disk with a
 consistent "beside an enrolled token" "$new_password"
 [[ $(opens "$system" tpm-sealed-key) == "5" ]] || fail "the token's slot is left alone"
 pass "an enrolled token never answers for a password, and its slot is left alone"
+
+fixture
+mkdir -p "${journal%/*}"
+printf 'uuid=%s\nmode=tpm2\nsync_login=true\nphase=login\n' "$(<"$system.uuid")" >"$journal"
+printf 'owner\tprevious-login-password\n' >"$tmp/accounts"
+if attempt 0 not-the-password; then fail "a completed TPM2 disable still requires the current disk password"; fi
+[[ -f $journal && $(account owner) == "previous-login-password" ]] ||
+  fail "an unverified password leaves the login sync pending"
+attempt 0 "$old_password" || fail "a saved TPM2 login sync finishes after disabling TPM2" "$(cat "$tmp/output")"
+[[ ! -e $journal && $(account owner) == "$old_password" ]] || fail "a verified password completes the saved login sync"
+pass "a pending TPM2 login sync can finish after the disk returns to an ordinary password"
 
 fixture
 export TEST_CHANGE_FAIL=1

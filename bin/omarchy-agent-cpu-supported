@@ -1,0 +1,29 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether this CPU supports the instruction set required by a packaged coding agent
+# omarchy:args=<agent>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+agent=${1:-}
+[[ -n $agent ]] || exit 2
+
+omarchy-hw-x86 || exit 0
+
+case "$agent" in
+  # Packaged Bun x64 executables target Nehalem (SSE4.2 + POPCNT).
+  pi | local | claude | opencode | omp | kilo | freebuff | amp | ori) ;;
+  *) exit 0 ;;
+esac
+
+cpuinfo="${OMARCHY_CPUINFO_PATH:-/proc/cpuinfo}"
+[[ -r $cpuinfo ]] || exit 0
+
+flags=$(awk -F: '/^flags[[:space:]]*:/ { print " " $2 " "; exit }' "$cpuinfo")
+[[ -n $flags ]] || exit 0
+
+if [[ $flags != *" sse4_2 "* || $flags != *" popcnt "* ]]; then
+  echo "$agent requires an x86-64 CPU with SSE4.2 and POPCNT support." >&2
+  exit 1
+fi

@@ -11,6 +11,7 @@ text_color=${3:-}
 background_color=${4:-}
 background_path=""
 screen_size=""
+widget_spans=""
 
 shift 4 2>/dev/null || true
 while (($# > 0)); do
@@ -21,6 +22,10 @@ while (($# > 0)); do
     ;;
   --screen)
     screen_size=${2:-}
+    shift 2
+    ;;
+  --spans)
+    widget_spans=${2:-}
     shift 2
     ;;
   *)
@@ -139,6 +144,16 @@ esac
 # neither theme colour can hold 2.2:1 across 90% of the strip (severe glare or
 # stipple), or if the strip is broadly low-contrast (under 3.2:1 on the worst
 # 10% and under WCAG AA 4.5:1 across half the bar).
+#
+# The strip as a whole can pass while a small busy patch sits right behind a
+# widget (stars under the clock). With --spans (start-end fractions along the
+# bar, comma separated) each stretch that holds widgets is checked on its own
+# too, in windows about a clock wide, for speckle: samples where the chosen
+# colour falls under 2.3:1 that have readable wallpaper both beside and above or
+# below them. Stars and bright photo detail are ragged that way and break up
+# glyphs; a flat block of colour or a smooth gradient is not, and text over
+# one stays legible at a low contrast, so those stay clear. Mist once speckle
+# makes up 3% of a window. A patch between the widgets counts for nothing.
 samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_MAP_LIMIT=0 \
   MAGICK_DISK_LIMIT=0 \
@@ -151,7 +166,11 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
 [[ -n $samples ]] || fallback
 
-result=$(awk -v fg="$text_color" -v bg="$background_color" '
+[[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
+major_axis=x
+[[ $position == left || $position == right ]] && major_axis=y
+
+result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
   function channel(hex, start) {
     return strtonum("0x" substr(hex, start, 2)) / 255
   }
@@ -166,6 +185,11 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" '
   }
   function rgb_luminance(r, g, b) {
     return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+  }
+  # Contrast of the chosen colour at a sample, by its place along and across the bar.
+  function text_cr(along, across, i) {
+    i = major == "y" ? along * w + across + 1 : across * w + along + 1
+    return best_color == bg ? bg_cr[i] : fg_cr[i]
   }
   function ratio(l1, l2, t) {
     if (l1 < l2) {
@@ -203,25 +227,68 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" '
       bg_sum += bg_cr[i]
     }
 
-    asort(fg_cr)
-    asort(bg_cr)
+    asort(fg_cr, fg_sorted)
+    asort(bg_cr, bg_sorted)
 
     p10 = int(n * 0.10) + 1
     p50 = int(n * 0.50) + 1
-    fg_p10 = fg_cr[p10]
-    bg_p10 = bg_cr[p10]
+    fg_p10 = fg_sorted[p10]
+    bg_p10 = bg_sorted[p10]
 
     if (bg_p10 > fg_p10 || (bg_p10 == fg_p10 && bg_sum > fg_sum)) {
       best_p10 = bg_p10
-      best_p50 = bg_cr[p50]
+      best_p50 = bg_sorted[p50]
       best_color = bg
     } else {
       best_p10 = fg_p10
-      best_p50 = fg_cr[p50]
+      best_p50 = fg_sorted[p50]
       best_color = fg
     }
 
-    if (best_p10 < 2.2 || (best_p10 < 3.2 && best_p50 < 4.5)) {
+    # Samples run in rows, so along a horizontal bar the major axis is x.
+    len = major == "y" ? h : w
+    cross = major == "y" ? w : h
+    speck_share = 0.03
+    speck_floor = 2.3
+    window = int(len * 0.10 + 0.5)
+    if (window < 1) window = 1
+    local_mist = 0
+    span_count = split(spans, span_list, ",")
+    for (s = 1; s <= span_count && !local_mist; s++) {
+      if (split(span_list[s], edge, "-") != 2 || edge[1] == "" || edge[2] + 0 <= edge[1] + 0) continue
+      first = int(edge[1] * len)
+      last = int(edge[2] * len + 0.999) - 1
+      if (first < 0) first = 0
+      if (last > len - 1) last = len - 1
+      if (last < first) continue
+      # A widget narrower than the window is judged with its surroundings.
+      if (last - first + 1 < window) {
+        first = int((first + last + 1 - window) / 2)
+        if (first < 0) first = 0
+        if (first + window > len) first = len - window
+        last = first + window - 1
+      }
+      step = int(window / 4)
+      if (step < 1) step = 1
+      for (start = first; !local_mist; start += step) {
+        if (start + window - 1 > last) start = last - window + 1
+        count = 0
+        specks = 0
+        for (m = start; m < start + window; m++) {
+          for (o = 0; o < cross; o++) {
+            count++
+            if (text_cr(m, o) >= speck_floor) continue
+            beside = (m > 0 && text_cr(m - 1, o) >= speck_floor) || (m < len - 1 && text_cr(m + 1, o) >= speck_floor)
+            above = (o > 0 && text_cr(m, o - 1) >= speck_floor) || (o < cross - 1 && text_cr(m, o + 1) >= speck_floor)
+            if (beside && above) specks++
+          }
+        }
+        if (specks / count >= speck_share) local_mist = 1
+        if (start + window - 1 >= last) break
+      }
+    }
+
+    if (local_mist || best_p10 < 2.2 || (best_p10 < 3.2 && best_p50 < 4.5)) {
       print "mist"
     } else {
       print best_color
