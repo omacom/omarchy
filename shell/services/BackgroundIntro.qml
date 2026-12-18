@@ -635,15 +635,17 @@ Item {
           id: coverMist
           readonly property var bar: root.host && root.host.bar && typeof root.host.bar.mistDepthFor === "function" ? root.host.bar : null
           readonly property int depth: bar ? bar.mistDepthFor(panel.screen) : 0
+          // The bar's own mist runs only under a capped bar's strip.
+          readonly property int inset: bar && typeof bar.insetFor === "function" ? bar.insetFor(panel.screen) : 0
           // Not over the startup cover, which the bar's own mist maps above.
           visible: !!bar && !root.cover && bar.requestedTransparent && !bar.barHidden && bar.mistLevel > 0 && outgoingFrame.status === Image.Ready
           opacity: bar ? bar.mistLevel : 0
           tint: bar ? bar.background : "black"
           edge: bar ? bar.position : "top"
-          x: edge === "right" ? parent.width - width : 0
-          y: edge === "bottom" ? parent.height - height : 0
-          width: vertical ? depth : parent.width
-          height: vertical ? parent.height : depth
+          x: edge === "right" ? parent.width - width : (vertical ? 0 : inset)
+          y: edge === "bottom" ? parent.height - height : (vertical ? inset : 0)
+          width: vertical ? depth : parent.width - inset * 2
+          height: vertical ? parent.height - inset * 2 : depth
         }
       }
 

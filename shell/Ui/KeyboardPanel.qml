@@ -254,6 +254,10 @@ PanelWindow {
   // bar-window content coordinates in barPoint() below.
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
   readonly property real barH: anchorWindow ? anchorWindow.height : 0
+  // How far in from each end of the edge a capped bar's strip starts
+  // (bar.maxWidth), so a panel aligned to a section's end meets the strip's
+  // end rather than the screen's.
+  readonly property real stripInset: bar && typeof bar.stripInsetFor === "function" && screen ? bar.stripInsetFor(screen.name) : 0
   readonly property string sectionAlign: {
     const _ = [open, bar ? bar.layoutConfig : null, anchorWatcher.transform]
     return bar && typeof bar.popoutAlignOf === "function" ? bar.popoutAlignOf(coordinatorKey) : ""
@@ -269,12 +273,12 @@ PanelWindow {
       y = screenH / 2 - drawnHeight / 2
     } else if (barPos === "left" || barPos === "right") {
       x = barPos === "left" ? barThickness + gap : screenW - barThickness - contentWidth - gap
-      y = sectionAlign === "start" ? margin
-        : (sectionAlign === "end" ? screenH - drawnHeight - margin
+      y = sectionAlign === "start" ? stripInset + margin
+        : (sectionAlign === "end" ? screenH - stripInset - drawnHeight - margin
           : anchorScreenPos.y + anchorH / 2 - drawnHeight / 2)
     } else { // "top" (default) or "bottom"
-      x = sectionAlign === "start" ? margin
-        : (sectionAlign === "end" ? screenW - contentWidth - margin
+      x = sectionAlign === "start" ? stripInset + margin
+        : (sectionAlign === "end" ? screenW - stripInset - contentWidth - margin
           : anchorScreenPos.x + anchorW / 2 - contentWidth / 2)
       y = barPos === "bottom" ? screenH - barThickness - drawnHeight - gap : barThickness + gap
     }
