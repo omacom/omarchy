@@ -29,6 +29,21 @@ if omarchy-hibernation-encrypted; then
   export SECURE_KEY_CONTAINER_BACKEND=${SECURE_KEY_CONTAINER_BACKEND:-mlock}
 fi
 
+# Monitors plugged into an NVIDIA eGPU are otherwise drawn on the integrated GPU
+# and copied over Thunderbolt every frame. Put the eGPU first so Hyprland renders
+# on it. Asked here, not from Hyprland's config, which mustn't wait on a command,
+# and bounded in case sysfs stalls. A value already exported is kept, and one
+# set in ~/.config/uwsm/env.d/ loads after this and wins.
+if [ -z "${AQ_DRM_DEVICES:-}" ] &&
+  omarchy_egpu_drm_devices=$(timeout 2 omarchy-hw-nvidia-egpu-drm-devices 2>/dev/null) &&
+  [ -n "$omarchy_egpu_drm_devices" ]; then
+  export AQ_DRM_DEVICES="$omarchy_egpu_drm_devices"
+  # Tells nvidia.lua that the eGPU drives the display, as long as
+  # AQ_DRM_DEVICES still says so.
+  export OMARCHY_NVIDIA_EGPU_DRM_DEVICES="$omarchy_egpu_drm_devices"
+fi
+unset omarchy_egpu_drm_devices
+
 # Use a custom directory for screenshots
 # export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Screenshots"
 
