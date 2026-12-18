@@ -898,3 +898,71 @@ printf '[]\n' >"$sweep_hist"
 [[ ! -e $sweep_dir/kept.png && ! -e $sweep_dir/kept-kind.png ]] || fail "clipboard orphan sweep removes aged images after history is cleared"
 [[ $(<"$sweep_dir/recent.png") == "recent" ]] || fail "clipboard orphan sweep still preserves recent images on empty history"
 pass "clipboard orphan sweep cleans aged images when history is empty"
+
+require_command lua
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "universal copy and paste choose chords for terminal, embedded-terminal, and normal windows"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local sent = {}
+local active = nil
+hl = {
+  dispatch = function(dispatch) sent[#sent + 1] = dispatch end,
+  dsp = { send_key_state = function(state) return state end },
+  get_active_window = function() return active end,
+  timer = function(callback) callback() end,
+}
+local bindings = {}
+require("default.hypr.helpers")
+o.bind = function(keys, _, callback) bindings[keys] = callback end
+require("default.hypr.bindings.clipboard")
+
+local function press(key, tags)
+  sent = {}
+  active = tags and { tags = tags } or nil
+  if key == "V" then
+    o.universal_paste()
+  else
+    bindings["SUPER + " .. key]()
+  end
+  assert(#sent == 2, "shortcut sends down and up")
+  assert(sent[1].state == "down" and sent[2].state == "up", "shortcut releases its key")
+  return sent[1].mods .. " " .. sent[1].key
+end
+
+assert(press("C") == "CTRL C")
+assert(press("V") == "CTRL V")
+assert(press("C", { "terminal" }) == "CTRL SHIFT C")
+assert(press("V", { "terminal*" }) == "CTRL SHIFT V")
+assert(press("C", { "embedded-terminal" }) == "CTRL Insert")
+assert(press("V", { "embedded-terminal*" }) == "SHIFT Insert")
+assert(press("C", { "embedded-terminal", "terminal" }) == "CTRL SHIFT C")
+assert(press("V", { "embedded-terminal", "terminal" }) == "CTRL SHIFT V")
+assert(press("V", {}) == "CTRL V")
+LUA
+pass "universal copy and paste choose chords for each window kind"
+
+embedded_terminal_pattern=$(
+  OMARCHY_PATH="$ROOT" lua - <<'LUA' | paste -sd '|' -
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+o = {
+  window = function(pattern, rule)
+    if rule and rule.tag == "+embedded-terminal" then
+      print(pattern)
+    end
+  end,
+}
+require("default.hypr.apps.terminals")
+LUA
+)
+[[ -n $embedded_terminal_pattern ]] || fail "terminal rules tag apps with an embedded terminal"
+# The pattern is checked with grep below, so keep it in the common ERE/PCRE subset.
+for class in dev.zed.Zed dev.zed.Zed-Dev dev.zed.Zed-Nightly dev.zed.Zed-Preview com.t3tools.T3Code com.t3tools.T3Code.Development; do
+  grep -Eq -- "$embedded_terminal_pattern" <<<"$class" ||
+    fail "Zed and T3 Code embedded terminals are tagged" "missing $class in $embedded_terminal_pattern"
+done
+for class in zed Zed dev.zed.zed dev.zed.Zed-Insiders dev.zed.Zed2 xdev.zed.Zed devXzed.Zed dev.zedXZed devXzedXZed t3code T3Code xcom.t3tools.T3Code comXt3tools.T3Code com.t3toolsXT3Code comXt3toolsXT3Code com.t3tools.T3Code.Dev com.t3tools.T3Code2 code code-insiders code-oss codium VSCodium cursor cursor-url-handler Windsurf windsurf jetbrains-idea jetbrains-webstorm android-studio chatgpt ChatGPT codex com.visualstudio.code com.visualstudio.code.insiders com.vscodium.codium com.cursor.Cursor firefox foot org.omarchy.agent codeblocks my-cursor; do
+  if grep -Eq -- "$embedded_terminal_pattern" <<<"$class"; then
+    fail "apps whose editor and terminal use incompatible chords are not tagged" "matched $class with $embedded_terminal_pattern"
+  fi
+done
+pass "only verified Zed and T3 Code embedded terminals are tagged"

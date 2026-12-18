@@ -4,14 +4,7 @@ local function active_window_is_terminal()
   if not window then
     return false
   end
-
-  for _, tag in ipairs(window.tags or {}) do
-    if tag:gsub("%*$", "") == "terminal" then
-      return true
-    end
-  end
-
-  return false
+  return o.has_tag(window, "terminal")
 end
 
 -- Keep the desktop shortcut independent of Fcitx's custom switching keys.
