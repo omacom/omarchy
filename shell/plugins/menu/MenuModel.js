@@ -501,6 +501,8 @@ var GUARD_READERS = [
   "omarchy-hyprland-corners",
   "omarchy-hyprland-window-transparency",
   "omarchy-hyprland-workspace-layout-default",
+  "omarchy-idle state lock",
+  "omarchy-idle state screensaver",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
   "omarchy-toggle-nightlight --status",
