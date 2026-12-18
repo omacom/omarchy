@@ -138,10 +138,50 @@ ShellRoot {
       check(service.fingerprintUnreachedStreak === 1, "error completion backs off even without a preceding error signal")
       service.fingerprintAuthenticating = true
       service.fingerprintAttemptReachedDevice = false
-      service.fingerprintAttemptPromptedAtMs = Date.now() - 5000
+      service.fingerprintAttemptPromptedAtMs = Date.now() - 25000
       service.noteFingerprintReachedDevice()
       service.handleFingerprintFinished(PamResult.Error)
       check(service.fingerprintUnreachedStreak === 2, "a slow claim followed by a fast verification error still backs off")
+
+      // Mid-window device errors (#14898): thermal throttling or activation
+      // timeouts landing >= 2 s after the prompt must back off instead of
+      // resetting the streak to the 250 ms match interval.
+      service.fingerprintUnreachedStreak = 0
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = true
+      service.fingerprintAttemptFastError = false
+      service.fingerprintAttemptPromptedAtMs = Date.now() - 2500
+      service.handleFingerprintFinished(PamResult.Error)
+      check(service.fingerprintUnreachedStreak === 1 && retry.interval === 1000, "a device error 2.5s after prompt backs off instead of retrying fast")
+
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = true
+      service.fingerprintAttemptFastError = false
+      service.fingerprintAttemptPromptedAtMs = Date.now() - 15000
+      service.handleFingerprintFinished(PamResult.Error)
+      check(service.fingerprintUnreachedStreak === 2 && retry.interval === 2000, "a device error 15s after prompt keeps backing off")
+
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = true
+      service.fingerprintAttemptFastError = false
+      service.fingerprintAttemptPromptedAtMs = Date.now() - 15000
+      service.handleFingerprintFinished(PamResult.Error)
+      check(service.fingerprintUnreachedStreak === 3 && retry.interval === 4000 && service.fingerprintUnavailable, "repeated mid-window device errors reach the unavailable state")
+
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = true
+      service.fingerprintAttemptFastError = false
+      service.fingerprintAttemptPromptedAtMs = Date.now() - 31000
+      service.handleFingerprintFinished(PamResult.Error)
+      check(service.fingerprintUnreachedStreak === 0 && retry.interval === 250 && !service.fingerprintUnavailable, "an untouched 31s scan timeout still resets backoff and retries fast")
+
+      service.fingerprintUnreachedStreak = 2
+      service.fingerprintAuthenticating = true
+      service.fingerprintAttemptReachedDevice = true
+      service.fingerprintAttemptFastError = false
+      service.fingerprintAttemptPromptedAtMs = Date.now() - 2500
+      service.handleFingerprintFinished(PamResult.Failed)
+      check(service.fingerprintUnreachedStreak === 0 && retry.interval === 250, "a mismatch 2.5s after prompt still resets backoff and retries fast")
 
       for (var i = 0; i < 8; i++) {
         service.fingerprintAuthenticating = true
