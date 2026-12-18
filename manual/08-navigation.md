@@ -144,6 +144,8 @@ Finally, there's a half-height Quake console that drops down over whatever works
 
 The first time it opens, it starts your default [agent](32-ai.md), or asks you to pick one if you haven't chosen one yet. While the console holds a single window, it drops down as a centered panel rather than spanning the screen. Put a second app on it and it goes back to the full width, so the two have room to sit side by side.
 
+To change its size, hold `Super + Shift` and drag the console with the left mouse button: down or up for its height, and outward or inward from either side for its width, which stays centered. The new size sticks, even with a second app on the console, until Hyprland is reloaded.
+
 To move a window off either the scratchpad or the console, send it directly to another workspace with something like `Super + Shift + 1`.
 
 ### It takes some getting used to!

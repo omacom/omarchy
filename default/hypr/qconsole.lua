@@ -6,6 +6,11 @@
 -- How much of the usable screen the console covers, measured from the top.
 local share = 0.5
 
+-- The share of the screen's width a dragged console keeps. Until the console is
+-- dragged, its width follows the window count below; once it has been, the
+-- width is the one the drag left it at, however many apps share it.
+local width_share
+
 -- A console holding a single window is boxed into a centered panel this many
 -- times wider than it is tall, rather than stretched the width of the screen.
 -- A second app on the console gets the full width back: two windows splitting
@@ -45,13 +50,17 @@ hl.config({
 -- still schedules a monitor and window state refresh, and monitor.focused fires
 -- on every hop between screens. Most of those hops do not change the gaps, so
 -- only write the rule when it actually moves.
-local beside, below = nil, nil
+local beside, below, framed = nil, nil, nil
+
+-- A console being dragged shows the active border, so the edges being moved are
+-- visible against the dimming.
+local resizing = false
 
 local function cover(side, bottom)
-  if beside == side and below == bottom then
+  if beside == side and below == bottom and framed == resizing then
     return false
   end
-  beside, below = side, bottom
+  beside, below, framed = side, bottom, resizing
 
   hl.workspace_rule({
     workspace = CONSOLE,
@@ -60,8 +69,9 @@ local function cover(side, bottom)
 
     -- Nothing to highlight in a console that is only ever focused when it is
     -- open, and the active border reads as a stray frame around a panel that
-    -- is already set apart by the dimming behind it.
-    no_border = true,
+    -- is already set apart by the dimming behind it. The one exception is a
+    -- drag, which needs to show where the edges are.
+    no_border = not resizing,
   })
 
   return true
@@ -71,15 +81,23 @@ end
 -- console into a workspace, and a workspace wants the whole width. Only tiled
 -- windows count: the gaps are what size the panel, and a floating window on top
 -- of the console is not laid out by them.
-local function alone()
-  local tiled = 0
+local function tiled()
+  local count = 0
   for _, window in ipairs(hl.get_workspace_windows(CONSOLE)) do
     if not window.floating then
-      tiled = tiled + 1
+      count = count + 1
     end
   end
-  return tiled <= 1
+  return count
 end
+
+local function alone()
+  return tiled() <= 1
+end
+
+-- The panel as last fitted, in logical pixels from the monitor's corner, so a
+-- drag can tell whether it started on the console and how big it was.
+local panel
 
 -- Sizing the console with a window rule would freeze it at whatever the screen
 -- measured when it first opened, because Hyprland resolves those expressions
@@ -111,11 +129,23 @@ local function fit(monitor)
 
   local tall = math.floor(height * share)
   local wide = width
-  if alone() then
+  if width_share then
+    wide = math.floor(width * width_share)
+  elseif alone() then
     wide = math.min(width, tall * box)
   end
 
-  return cover(math.floor((width - wide) / 2), math.floor(height - tall))
+  local side = math.floor((width - wide) / 2)
+  panel = {
+    left = reserved.left + side,
+    top = reserved.top,
+    width = width,
+    height = height,
+    wide = wide,
+    tall = tall,
+  }
+
+  return cover(side, math.floor(height - tall))
 end
 
 -- The console keeps the geometry of the output it is open on: a follow_mouse hop
@@ -199,3 +229,106 @@ hl.on("window.update_rules", recount)
 -- retracts it back up the way a Quake console does.
 hl.animation({ leaf = "specialWorkspaceIn", enabled = true, speed = 3, bezier = "easeOutQuint", style = "slide top" })
 hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2, bezier = "easeOutQuint", style = "slide bottom" })
+
+-- Super+Shift and a left drag resize the console as one panel, however many
+-- windows are tiled in it: down and up for its height, and out or in from
+-- either side for its width, which stays centered. Hyprland reports no pointer
+-- motion to Lua, so the drag polls the cursor, and only while it lasts. The
+-- size holds until Hyprland reloads. A drag that starts off the console, or on
+-- one with no tiled window in it, does nothing.
+local drag
+local poll
+
+local function stop_resize()
+  drag = nil
+  if poll then
+    poll:set_enabled(false)
+  end
+  if resizing then
+    resizing = false
+    cover(beside, below)
+  end
+end
+
+local function held(left, right)
+  return hl.is_key_down(left) or hl.is_key_down(right)
+end
+
+local function follow()
+  local ws = hl.get_workspace(CONSOLE)
+  local monitor = ws and ws.visible and ws.monitor
+
+  -- The release can go missing: letting go of Super or Shift before the button
+  -- leaves Hyprland nothing to match the release against. A drag whose chord is
+  -- no longer held, or whose console has gone, ends here instead.
+  if not drag or not monitor or monitor.name ~= drag.monitor
+    or not held("Super_L", "Super_R") or not held("Shift_L", "Shift_R") then
+    stop_resize()
+    return
+  end
+
+  local cursor = hl.get_cursor_pos()
+  local dx, dy = cursor.x - drag.x, cursor.y - drag.y
+  if dx == drag.dx and dy == drag.dy then
+    return
+  end
+  drag.dx, drag.dy = dx, dy
+
+  -- The panel stays centered, so moving one edge moves both, and the width
+  -- changes by twice the distance dragged.
+  width_share = math.max(0.2, math.min(1, (drag.wide + 2 * drag.side * dx) / drag.width))
+  share = math.max(0.2, math.min(0.95, (drag.tall + dy) / drag.height))
+  if fit(monitor) then
+    hl.exec_scheduled_prop_refresh_immediately()
+  end
+end
+
+local function start_resize()
+  local ws = hl.get_workspace(CONSOLE)
+  local monitor = ws and ws.visible and ws.monitor
+  -- Only tiled windows are laid out by the gaps a drag changes. A console whose
+  -- windows all float (Super+T) keeps their own geometry, so it is left to
+  -- Hyprland's own window resize.
+  if not monitor or tiled() == 0 then
+    return
+  end
+
+  fit(monitor)
+  if not panel then
+    return
+  end
+
+  local cursor = hl.get_cursor_pos()
+  local x, y = cursor.x - monitor.position.x - panel.left, cursor.y - monitor.position.y - panel.top
+  if x < 0 or x > panel.wide or y < 0 or y > panel.tall then
+    return
+  end
+
+  drag = {
+    monitor = monitor.name,
+    x = cursor.x,
+    y = cursor.y,
+    dx = 0,
+    dy = 0,
+    width = panel.width,
+    height = panel.height,
+    wide = panel.wide,
+    tall = panel.tall,
+    -- Grabbed left of center, dragging left widens it; right of center, right.
+    side = x < panel.wide / 2 and -1 or 1,
+  }
+
+  resizing = true
+  cover(beside, below)
+  hl.exec_scheduled_prop_refresh_immediately()
+
+  poll = poll or hl.timer(follow, { timeout = 16, type = "repeat" })
+  poll:set_enabled(true)
+end
+
+-- Bound to Super+Shift and the left button in bindings/tiling.lua, beside the
+-- console's other bindings.
+return {
+  start_resize = start_resize,
+  stop_resize = stop_resize,
+}
