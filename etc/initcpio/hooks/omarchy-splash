@@ -44,14 +44,43 @@ run_hook() {
   esac
 
   mkdir -m 0700 -p "$run"
-  # The theme's colors, which systemd-stub hands over from the ESP's
-  # loader/credentials/. The splash ignores anything in it but colors.
-  if [ -r /.extra/global_credentials/omarchy-splash.cred ]; then
-    head -c 4096 /.extra/global_credentials/omarchy-splash.cred >"$run/colors"
-  fi
+  copy_colors "$run/colors"
 
   /usr/lib/omarchy-splash/session </dev/null >"$run/session.log" 2>&1 &
   echo $! >"$run/session.pid"
+}
+
+# The partition the boot loader started from, efivarfs at $1 holding the
+# LoaderDevicePartUUID that systemd-boot sets, or systemd-stub where the loader
+# didn't. Its value is UTF-16 after four bytes of attributes, and udev names
+# partitions in lower case.
+loader_partition() {
+  local uuid
+  uuid=$(tail -c +5 "$1/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f" 2>/dev/null | tr -d '\0' | tr 'A-F' 'a-f')
+  [ -n "$uuid" ] && echo "/dev/disk/by-partuuid/$uuid"
+}
+
+# Copies the theme's colors to $1 from the ESP the boot loader started from,
+# where omarchy-theme-set-splash-colors writes them. The splash ignores
+# anything in them but colors, and draws its own without them.
+copy_colors() {
+  local vars=/sys/firmware/efi/efivars mnt=/run/omarchy-splash/esp esp mounted=""
+
+  if ! mountpoint -q "$vars"; then
+    mount -t efivarfs efivarfs "$vars" 2>/dev/null || return 0
+    mounted=1
+  fi
+  esp=$(loader_partition "$vars")
+  [ -z "$mounted" ] || umount "$vars"
+  [ -b "$esp" ] || return 0
+
+  modprobe -q vfat
+  mkdir -p "$mnt"
+  if mount -t vfat -o ro,nosuid,nodev,noexec "$esp" "$mnt" 2>/dev/null; then
+    head -c 4096 "$mnt/EFI/omarchy/splash-colors" >"$1" 2>/dev/null || rm -f "$1"
+    umount "$mnt"
+  fi
+  rmdir "$mnt"
 }
 
 # Whether crypttab $1 names a volume the real root unlocks at boot with a

@@ -502,22 +502,23 @@ install_loader() {
   if [[ ! -f $ESP/loader/loader.conf ]] || ! grep -q omarchy-boot-switch "$ESP/loader/loader.conf"; then
     cp "$BOOT_DEFAULTS/loader.conf" "$ESP/loader/loader.conf"
   fi
-  # Carry the saved boot splash colors beside the boot images, where
-  # systemd-stub reads credentials, so switching onto a different ESP than
-  # Limine used keeps the theme's splash colors. Best-effort so a cosmetic color
-  # copy never aborts installing the boot loader.
-  local splash_colors cred_tmp=""
+  # Carry the saved boot splash colors onto the ESP systemd-boot starts from,
+  # where the initramfs reads them (omarchy-theme-set-splash-colors), so
+  # switching onto a different ESP than Limine used keeps the theme's splash
+  # colors. Best-effort so a cosmetic color copy never aborts installing the
+  # boot loader.
+  local splash_colors colors_tmp=""
   if [[ -f /var/lib/omarchy/login/colors ]] &&
     splash_colors=$(grep -E '^(background|foreground|accent|error)=#[0-9a-f]{6}$' /var/lib/omarchy/login/colors) &&
     [[ -n $splash_colors ]]; then
-    if mkdir -p "$BOOT/loader/credentials" &&
-      cred_tmp=$(mktemp "$BOOT/loader/credentials/.omarchy-splash.cred.XXXXXX") &&
-      printf '%s\n' "$splash_colors" >"$cred_tmp" &&
-      { sync "$cred_tmp" 2>/dev/null || true; } &&
-      mv -f "$cred_tmp" "$BOOT/loader/credentials/omarchy-splash.cred"; then
-      sync "$BOOT/loader/credentials" 2>/dev/null || true
+    if mkdir -p "$ESP/EFI/omarchy" &&
+      colors_tmp=$(mktemp "$ESP/EFI/omarchy/.splash-colors.XXXXXX") &&
+      printf '%s\n' "$splash_colors" >"$colors_tmp" &&
+      { sync "$colors_tmp" 2>/dev/null || true; } &&
+      mv -f "$colors_tmp" "$ESP/EFI/omarchy/splash-colors"; then
+      sync "$ESP/EFI/omarchy" 2>/dev/null || true
     else
-      rm -f "${cred_tmp:-}"
+      rm -f "${colors_tmp:-}"
     fi
   fi
 
