@@ -17,8 +17,9 @@ range_cache_seconds=10
 i2c_dev_dir=/dev
 
 cache_unavailable() {
+  local reason="${1:-temporary}"
   mkdir -p "$cache_dir" 2>/dev/null || true
-  printf 'unavailable %s\n' "$(date +%s)" >"$cache_file" 2>/dev/null || true
+  printf 'unavailable %s %s\n' "$(date +%s)" "$reason" >"$cache_file" 2>/dev/null || true
 }
 
 # ddcutil retries unreadable buses for seconds and traces the failures into
@@ -33,6 +34,13 @@ has_accessible_i2c_bus() {
   done
   return 1
 }
+
+# Cached bus and range entries must not bypass the access check: ddcutil can
+# still block while opening a bus the desktop user cannot read and write.
+if ! has_accessible_i2c_bus; then
+  cache_unavailable no-access
+  exit 1
+fi
 
 detect_bus() {
   ddcutil --skip-ddc-checks detect --brief 2>/dev/null | awk -v monitor="$monitor" '
@@ -56,24 +64,32 @@ detect_bus() {
 find_bus() {
   local bus=""
   local cached_value=""
+  local cached_reason=""
   local now=0
 
   if [[ -r $cache_file ]]; then
-    read -r bus cached_value <"$cache_file" || true
+    read -r bus cached_value cached_reason <"$cache_file" || true
   fi
 
   if [[ $bus == "unavailable" ]]; then
-    now=$(date +%s)
-    if [[ $cached_value =~ ^[0-9]+$ ]] && (( now - cached_value < unavailable_cache_seconds )); then
-      return 1
+    if [[ $cached_reason == "no-access" ]]; then
+      # The access check above proves permissions have returned. Re-probe now
+      # instead of honoring the stale no-access cache for up to a minute.
+      bus=""
+      rm -f "$cache_file"
+    else
+      now=$(date +%s)
+      if [[ $cached_value =~ ^[0-9]+$ ]] && (( now - cached_value < unavailable_cache_seconds )); then
+        return 1
+      fi
+      bus=""
+      rm -f "$cache_file"
     fi
-    bus=""
-    rm -f "$cache_file"
   fi
 
   if [[ -z $bus ]]; then
     if ! has_accessible_i2c_bus; then
-      cache_unavailable
+      cache_unavailable no-access
       return 1
     fi
     bus="$(detect_bus)" || return 1

@@ -196,8 +196,33 @@ read -r cached_entry _ <"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
 [[ $cached_entry == "unavailable" ]] || fail "a machine without I2C devices caches DDC as unavailable" "actual: $cached_entry"
 pass "missing I2C devices never reach ddcutil"
 
+# A bus cached while access existed must not let reads or writes reach ddcutil
+# after the device becomes unreadable. Once access returns, discard the
+# no-access marker and restore brightness control on the very next call.
+printf '7 80 %s\n' "$(date +%s)" >"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+calls_before=$(wc -l <"$call_log")
+if run_ddc DP-1 >/dev/null 2>&1 || run_ddc DP-1 25% >/dev/null 2>&1; then
+  fail "cached DDC reads and writes are refused without I2C access"
+fi
+(( $(wc -l <"$call_log") == calls_before )) || fail "cached DDC reads and writes never reach ddcutil" "$(( $(wc -l <"$call_log") - calls_before )) calls were made"
+read -r cached_entry _ cached_reason <"$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+[[ $cached_entry == "unavailable" && $cached_reason == "no-access" ]] || \
+  fail "cached DDC bus is replaced by a no-access marker"
+pass "cached DDC reads and writes are refused without I2C access"
+
+# Access must recover immediately; a cached no-access result cannot delay the
+# next bus detection for the normal unavailable-cache interval.
+: >"$i2c_dev_dir/i2c-7"
+detect_count=$(grep -c ' detect --brief' "$call_log")
+brightness=$(DDC_CONNECTOR=DP-1 run_ddc DP-1)
+[[ $brightness == "50" ]] || fail "DDC brightness recovers when I2C access returns" "actual: $brightness"
+(( $(grep -c ' detect --brief' "$call_log") == detect_count + 1 )) || \
+  fail "I2C recovery immediately re-detects the bus"
+pass "DDC brightness recovers immediately when I2C access returns"
+
 # A device node that exists but is not writable by the desktop user (EACCES,
 # the upstream udev gap) is refused the same way.
+rm -f "$i2c_dev_dir/i2c-7"
 : >"$i2c_dev_dir/i2c-9"
 chmod 444 "$i2c_dev_dir/i2c-9"
 detect_count=$(grep -c ' detect --brief' "$call_log")
