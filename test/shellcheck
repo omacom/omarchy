@@ -1,0 +1,157 @@
+#!/bin/bash
+
+# Run shellcheck over Omarchy's bash scripts.
+#
+#   test/shellcheck                  every bash file, every finding
+#   test/shellcheck FILE...          just these files, every finding
+#   test/shellcheck --changed BASE   only findings on lines changed since BASE
+#
+# --changed is what CI runs: a pull request answers for the lines it touches,
+# not for findings that were already in a file before it. A file the change
+# adds is checked whole.
+#
+# Bash files are tracked files ending in .sh, plus extensionless files whose
+# shebang is #!/bin/bash. Sourced scripts under install/ and migrations/ have
+# no shebang; .shellcheckrc sets shell=bash so they are read as bash anyway.
+# test/shell.d/fixtures/ is skipped: some fixtures are broken on purpose.
+#
+# Options:
+#   --severity=LEVEL   error, warning (default), info or style
+#   --github           print findings as GitHub Actions annotations
+
+set -euo pipefail
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$ROOT"
+
+severity=warning
+github=0
+base=""
+files=()
+
+while (( $# > 0 )); do
+  case "$1" in
+    --severity=*) severity=${1#--severity=} ;;
+    --github) github=1 ;;
+    --changed)
+      if (( $# < 2 )); then
+        echo "--changed needs a base revision" >&2
+        exit 2
+      fi
+      base=$2
+      shift
+      ;;
+    -h | --help)
+      sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+    *) files+=("$1") ;;
+  esac
+  shift
+done
+
+if ! command -v shellcheck >/dev/null; then
+  echo "shellcheck is not installed (pacman -S shellcheck)" >&2
+  exit 2
+fi
+
+is_bash_file() {
+  local file=$1 first_line
+
+  [[ -f $file && ! -L $file ]] || return 1
+  [[ $file == test/shell.d/fixtures/* ]] && return 1
+  [[ $file == *.sh ]] && return 0
+  [[ $file == *.* ]] && return 1
+  IFS= read -r first_line <"$file" || return 1
+  [[ $first_line == "#!/bin/bash" || $first_line == "#!/bin/bash "* ]]
+}
+
+# Changed line numbers per file, from a zero-context diff: "file<TAB>line".
+changed_lines() {
+  git diff --unified=0 --no-color --no-ext-diff "$base" -- "$@" | awk '
+    /^\+\+\+ / {
+      file = substr($0, 5)
+      sub(/^b\//, "", file)
+      next
+    }
+    /^@@ / {
+      split($3, range, ",")
+      start = substr(range[1], 2)
+      count = (2 in range) ? range[2] : 1
+      for (i = 0; i < count; i++) print file "\t" start + i
+    }
+  '
+}
+
+if [[ -n $base ]]; then
+  if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+    echo "Unknown base revision: $base" >&2
+    exit 2
+  fi
+  mapfile -t candidates < <(git diff --name-only --diff-filter=ACMR --no-renames "$base" --)
+elif (( ${#files[@]} > 0 )); then
+  candidates=("${files[@]}")
+else
+  mapfile -t candidates < <(git ls-files)
+fi
+
+targets=()
+for file in "${candidates[@]}"; do
+  if is_bash_file "$file"; then
+    targets+=("$file")
+  fi
+done
+
+if (( ${#targets[@]} == 0 )); then
+  echo "No bash files to check."
+  exit 0
+fi
+
+# A non-zero exit from shellcheck only means findings; they are judged below.
+report=$(shellcheck --format=json1 --severity="$severity" -- "${targets[@]}" || true)
+if ! jq -e '.comments' >/dev/null 2>&1 <<<"$report"; then
+  echo "shellcheck failed:" >&2
+  printf '%s\n' "$report" >&2
+  exit 2
+fi
+
+if [[ -n $base ]]; then
+  changed=$(changed_lines "${targets[@]}" | jq -R -s '
+    split("\n") | map(select(length > 0) | split("\t")) |
+    reduce .[] as [$file, $line] ({}; .[$file][$line] = true)
+  ')
+  report=$(jq --argjson changed "$changed" '
+    .comments |= map(select($changed[.file][(.line | tostring)]))
+  ' <<<"$report")
+fi
+
+count=$(jq '.comments | length' <<<"$report")
+
+if (( github )); then
+  jq -r '
+    .comments[] |
+    (if .level == "error" then "error" elif .level == "warning" then "warning" else "notice" end) as $kind |
+    "::\($kind) file=\(.file),line=\(.line),endLine=\(.endLine),col=\(.column),title=SC\(.code)::\(.message | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))"
+  ' <<<"$report"
+fi
+
+jq -r '
+  .comments[] |
+  "\(.file):\(.line):\(.column): \(.level) SC\(.code): \(.message)\n  https://www.shellcheck.net/wiki/SC\(.code)"
+' <<<"$report"
+
+if (( count > 0 )); then
+  if [[ -n $base ]]; then
+    printf '\n%d shellcheck finding(s) on changed lines in %d file(s) checked.\n' "$count" "${#targets[@]}" >&2
+  else
+    printf '\n%d shellcheck finding(s) in %d file(s) checked.\n' "$count" "${#targets[@]}" >&2
+  fi
+  echo "Fix them, or add '# shellcheck disable=SCxxxx # reason' on the line before." >&2
+  exit 1
+fi
+
+printf 'shellcheck: %d file(s) clean at severity %s.\n' "${#targets[@]}" "$severity"
