@@ -364,7 +364,7 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
     if mac == "AA:BB:CC:DD:EE:01":
         print("Device AA:BB:CC:DD:EE:01 (public)")
         print("\tName: AirPods Pro")
-        print("\tAlias: AirPods Pro")
+        print(f"\tAlias: {read_s('alias_AA_BB_CC_DD_EE_01', 'AirPods Pro')}")
         print("\tIcon: audio-headset")
         print("\tPaired: yes")
         print("\tBonded: yes")
@@ -379,7 +379,7 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
     if mac == "AA:BB:CC:DD:EE:02" and read_s("mouse_present", "yes") == "yes":
         print("Device AA:BB:CC:DD:EE:02 (random)")
         print("\tName: MX Master 3S")
-        print("\tAlias: MX Master 3S")
+        print(f"\tAlias: {read_s('alias_AA_BB_CC_DD_EE_02', 'MX Master 3S')}")
         print("\tIcon: input-mouse")
         print("\tPaired: yes")
         print("\tTrusted: yes")
@@ -388,7 +388,7 @@ if cmd[:1] == ["info"] and len(cmd) >= 2:
     if mac == "AA:BB:CC:DD:EE:03":
         print("Device AA:BB:CC:DD:EE:03 (public)")
         print("\tName: JBL Go 3")
-        print("\tAlias: JBL Go 3")
+        print(f"\tAlias: {read_s('alias_AA_BB_CC_DD_EE_03', 'JBL Go 3')}")
         print("\tIcon: audio-card")
         print(f"\tPaired: {read_s('speaker_paired', 'no')}")
         print(f"\tTrusted: {read_s('speaker_trusted', 'no')}")
@@ -462,6 +462,42 @@ if cmd[:1] == ["remove"] and len(cmd) >= 2:
 raise SystemExit(0)
 PY
 
+cat >"$cli_tmp/bin/busctl" <<'PY'
+#!/usr/bin/python3
+import os
+import sys
+
+state = os.environ["TEST_STATE_DIR"]
+args = sys.argv[1:]
+
+with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+    log.write("busctl " + " ".join(args) + "\n")
+
+if args[:2] == ["tree", "--list"] and args[2:] == ["org.bluez"]:
+    print("/org/bluez")
+    print("/org/bluez/hci0")
+    print("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01")
+    if os.environ.get("TEST_MULTI_ADAPTER") == "1":
+        print("/org/bluez/hci1/dev_AA_BB_CC_DD_EE_01")
+    try:
+        present = open(os.path.join(state, "mouse_present"), encoding="utf-8").read().strip()
+    except OSError:
+        present = "yes"
+    if present == "yes":
+        print("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02")
+    print("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_03")
+    print("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_04")
+    raise SystemExit(0)
+
+if args[:1] == ["set-property"] and len(args) >= 7:
+    mac = args[2].rsplit("/dev_", 1)[-1]
+    with open(os.path.join(state, f"alias_{mac}"), "w", encoding="utf-8") as fh:
+        fh.write(args[6] + "\n")
+    raise SystemExit(0)
+
+raise SystemExit(1)
+PY
+
 cat >"$cli_tmp/bin/rfkill" <<'SH'
 #!/bin/bash
 printf 'rfkill %s\n' "$*" >>"$TEST_STATE_DIR/bt.log"
@@ -495,7 +531,7 @@ fi
 exit 0
 SH
 
-chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemctl" "$cli_tmp/bin/sudo"
+chmod +x "$cli_tmp/bin/bluetoothctl" "$cli_tmp/bin/busctl" "$cli_tmp/bin/rfkill" "$cli_tmp/bin/systemctl" "$cli_tmp/bin/sudo"
 
 bt_cli() {
   PATH="$cli_tmp/bin:$ROOT/bin:$PATH" TEST_STATE_DIR="$BT_STATE_DIR" \
@@ -550,6 +586,37 @@ import json, sys
 assert json.loads(sys.argv[1])["label"] == "AirPods Pro"
 PY
 pass "bluetooth CLI info resolves devices by name or hyphen/colon MAC address"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli rename "AirPods Pro" "My Earbuds" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["name"] == "AirPods Pro" and d["alias"] == "My Earbuds", d
+PY
+grep -q "busctl set-property org.bluez /org/bluez/hci0/dev_AA_BB_CC_DD_EE_01 org.bluez.Device1 Alias s My Earbuds" "$BT_STATE_DIR/bt.log" ||
+  fail "bluetooth rename sets the device Alias through BlueZ" "$(cat "$BT_STATE_DIR/bt.log")"
+out=$(bt_cli rename "JBL Go 3" "Living Room")
+[[ $out == "Renamed JBL Go 3 (AA:BB:CC:DD:EE:03) to Living Room" ]] ||
+  fail "bluetooth rename reports the new name" "$out"
+out=$(bt_cli info "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["label"] == "Living Room" and d["alias"] == "Living Room", d
+PY
+for blank in "" "   "; do
+  status=0
+  bt_cli rename "AirPods Pro" "$blank" >/dev/null 2>&1 || status=$?
+  (( status == 2 )) || fail "blank new device name should exit 2" "got $status"
+done
+: >"$BT_STATE_DIR/bt.log"
+status=0
+out=$(TEST_MULTI_ADAPTER=1 bt_cli rename "AirPods Pro" "Duplicated" 2>&1) || status=$?
+(( status == 1 )) || fail "ambiguous adapter rename should exit 1" "got $status"
+[[ $out == *"multiple adapters"* ]] || fail "ambiguous adapter rename explains the conflict" "$out"
+! grep -q "set-property" "$BT_STATE_DIR/bt.log" || fail "ambiguous adapter rename does not write an alias" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI rename sets the alias, shows it, and rejects blank names and ambiguous adapters"
 
 for blank in "" "   "; do
   status=0
