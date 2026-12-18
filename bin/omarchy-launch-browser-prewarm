@@ -35,6 +35,8 @@ prewarm_clears_data_on_exit() {
     if jq -e '
       .browser.clear_data | objects
       | any(to_entries[]; (.key | endswith("_on_exit")) and .value == true)
+        or ((.clear_on_exit? | type) == "array" and (.clear_on_exit | length) > 0)
+        or (.clear_on_exit_pending? == true)
     ' "$preferences" >/dev/null 2>&1; then
       return 0
     fi

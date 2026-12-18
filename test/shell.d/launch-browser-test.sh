@@ -414,7 +414,7 @@ for browser_profile in chromium:chromium google-chrome-stable:google-chrome brav
   fi
   printf '[Desktop Entry]\nExec=%s %%U\n' "$browser_command" >"$XDG_DATA_HOME/applications/prewarm.desktop"
   printf '[Default Applications]\nx-scheme-handler/http=prewarm.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
-  mkdir -p "$profile/Default" "$profile/Profile 1" "$profile/Profile 2"
+  mkdir -p "$profile/Default" "$profile/Profile 1" "$profile/Profile 2" "$profile/Profile 3" "$profile/Profile 4"
   cat >"$profile/Default/Preferences" <<'EOF'
 {"browser":{"clear_data":{"browsing_history":true,"cache_on_exit":false}}}
 EOF
@@ -422,12 +422,21 @@ EOF
   cat >"$profile/Profile 2/Preferences" <<'EOF'
 {"browser":{"clear_data":{"browsing_history_on_exit":true}}}
 EOF
+  cat >"$profile/Profile 3/Preferences" <<'EOF'
+{"browser":{"clear_data":{"clear_on_exit":["browsing_history","cache"]}}}
+EOF
+  cat >"$profile/Profile 4/Preferences" <<'EOF'
+{"browser":{"clear_data":{"clear_on_exit_pending":true}}}
+EOF
   run_prewarm
   [[ ! -e $prewarm_log ]] || fail "$browser_command is prewarmed with clear-on-exit enabled"
-  rm -f "$profile/Profile 2/Preferences"
+  rm -f "$profile/Profile 2/Preferences" "$profile/Profile 3/Preferences" "$profile/Profile 4/Preferences"
+  cat >"$profile/Profile 3/Preferences" <<'EOF'
+{"browser":{"clear_data":{"clear_on_exit":[]}}}
+EOF
   run_prewarm
   grep -Fxq -- '--no-startup-window --keep-alive-for-test' "$prewarm_log" ||
-    fail "$browser_command skips prewarming for malformed preferences, unrelated keys or false on-exit values"
+    fail "$browser_command prewarms for malformed preferences, unrelated keys, false on-exit values or an empty clear-on-exit list"
 done
 pass "prewarm reads clear-on-exit settings across each browser's profiles"
 
