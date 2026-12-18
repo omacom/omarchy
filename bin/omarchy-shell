@@ -126,7 +126,8 @@ elif (( ipc_status != 0 )); then
   # /etc/omarchy.conf (keeping scratch tests and unlinked worktrees isolated).
   case "$1"$'\x1f'"$2" in
     "notifications"$'\x1f'"ping" | "notifications"$'\x1f'"dismiss" | \
-    "lock"$'\x1f'"lock" | "lock"$'\x1f'"status" | "lock"$'\x1f'"wake" | \
+    "lock"$'\x1f'"lock" | "lock"$'\x1f'"request" | "lock"$'\x1f'"result" | \
+    "lock"$'\x1f'"status" | "lock"$'\x1f'"wake" | \
     "omarchy.system-update"$'\x1f'"clear" | \
     "background"$'\x1f'"set" | "shell"$'\x1f'"ping")
       if (( ipc_status == 255 )) && [[ $output == "No running instances for"* ]]; then
