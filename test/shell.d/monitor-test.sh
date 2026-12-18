@@ -244,4 +244,53 @@ proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
+
+// A failed or short omarchy-monitor-state read must not pass for a machine
+// with no displays: it keeps the last good state, says so, and recovers.
+const goodDisplays = '[{"name":"eDP-1","enabled":true,"focused":false,"width":1920,"height":1080},{"name":"DP-1","enabled":true,"focused":true,"width":2560,"height":1440}]'
+const goodState = ['42', 'eDP-1', 'DP-1', 'eDP-1', '', 'DP-1', '1.5', goodDisplays, ''].join('\n') + '\n'
+assertDeepEqual(monitor.stateLines(goodState), ['42', 'eDP-1', 'DP-1', 'eDP-1', '', 'DP-1', '1.5', goodDisplays, ''], 'monitor takes a full state read')
+assertEqual(monitor.stateLines(''), null, 'monitor rejects an empty state read')
+assertEqual(monitor.stateLines(goodState.split('\n').slice(0, 8).join('\n') + '\n'), null, 'monitor rejects a state read cut short')
+assertEqual(monitor.stateLines(goodState + 'extra\n'), null, 'monitor rejects a state read with an extra line')
+assertEqual(monitor.stateLines(goodState.replace(goodDisplays, '{')), null, 'monitor rejects a state read whose display list is not JSON')
+assertEqual(monitor.stateLines(goodState.replace(goodDisplays, '{}')), null, 'monitor rejects a state read whose display list is not a list')
+
+const stateScope = {
+  Model: monitor,
+  brightnessAvailable: false, brightnessPercent: 0, brightnessLevels: {},
+  internalMonitor: '', externalMonitor: '', internalEnabled: false, focusedMonitor: '',
+  monitorScale: '', displaysJson: '', displays: [], mirrorManaged: false, stateUnavailable: false,
+  awaitingFreshState: false, readAfterActions: 0, actionsDone: 0, rereadState: false,
+  pendingMirror: '', actionBusy: true, pendingRects: null, placed: 0, mirrorRechecks: 0,
+  placeQueuedLayout: () => { stateScope.placed += 1 },
+  mirrorRecheck: { restart: () => { stateScope.mirrorRechecks += 1 } },
+}
+stateScope.root = stateScope
+vm.createContext(stateScope)
+vm.runInContext([extractFn('normalizeScale'), extractFn('updateDisplays'), extractFn('applyState')].join('\n'), stateScope)
+const shownNames = () => stateScope.displays.map((d) => d.name)
+
+stateScope.applyState('')
+assertEqual(stateScope.stateUnavailable, true, 'a failed first read marks the display state unavailable')
+assertDeepEqual(shownNames(), [], 'a failed first read shows no displays')
+stateScope.applyState(goodState)
+assertEqual(stateScope.stateUnavailable, false, 'a good read clears the unavailable state')
+assertDeepEqual(shownNames(), ['eDP-1', 'DP-1'], 'a good read shows its displays')
+assertEqual(stateScope.focusedMonitor, 'DP-1', 'a good read sets the focused display')
+stateScope.awaitingFreshState = true
+stateScope.pendingMirror = 'on'
+stateScope.actionBusy = false
+stateScope.applyState('')
+assertEqual(stateScope.stateUnavailable, true, 'a failed read after a good one marks the state unavailable')
+assertDeepEqual(shownNames(), ['eDP-1', 'DP-1'], 'a failed read keeps the last good displays')
+assertEqual(stateScope.focusedMonitor, 'DP-1', 'a failed read keeps the last good focused display')
+assertEqual(stateScope.placed, 0, 'a failed read does not place a queued move')
+assertEqual(stateScope.mirrorRechecks, 0, 'a failed read does not recheck a pending mirror switch')
+assertEqual(stateScope.pendingMirror, 'on', 'a failed read keeps a pending mirror switch')
+stateScope.applyState(goodState.split('\n').slice(0, 7).join('\n') + '\n')
+assertDeepEqual(shownNames(), ['eDP-1', 'DP-1'], 'a short read keeps the last good displays')
+stateScope.applyState(goodState)
+assertEqual(stateScope.stateUnavailable, false, 'the next good read recovers')
+assertEqual(stateScope.placed, 1, 'the next good read places the queued move')
 JS
