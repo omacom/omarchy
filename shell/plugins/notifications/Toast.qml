@@ -304,12 +304,13 @@ Item {
             ? library.iconIndex[value] : ""
           // User icon sets (Papercraft/Arcade) override Qt's cached themed lookup
           // and carry ?theme= so they redraw live on theme switches. An indexed
-          // icon with an installed fallback is a Steam cache alias whose sharp
-          // cover must win over the tiny themed file.
+          // icon with an installed fallback or a Steam cache cover path is a
+          // cache alias whose sharp cover must win over the tiny themed file.
           var userIcon = indexed && library.userIconsPath && indexed.indexOf(library.userIconsPath) === 0
           var installedFallback = library && library.iconFallbackIndex
             && Object.prototype.hasOwnProperty.call(library.iconFallbackIndex, value)
-          if (indexed && (userIcon || installedFallback)) return library.iconSource(value)
+          var cacheCover = indexed && indexed.indexOf("/appcache/librarycache/") >= 0
+          if (indexed && (userIcon || installedFallback || cacheCover)) return library.iconSource(value)
           var themed = Quickshell.iconPath(value, true)
           if (themed) return themed
           // Qt can keep missing an installed icon; the app library's index
@@ -321,7 +322,11 @@ Item {
           var value = String(icon || "")
           if (!value || value.charAt(0) === "/") return ""
           var library = card.scene && card.scene.shell ? card.scene.shell.appLibrary : null
-          return library && typeof library.iconFallbackSource === "function" ? library.iconFallbackSource(value) : ""
+          if (!library || typeof library.iconFallbackSource !== "function") return ""
+          // Toast has its own letter fallback; only a real installed icon belongs
+          // in its image sources, not the generic application icon.
+          if (!library.iconFallbackIndex || !Object.prototype.hasOwnProperty.call(library.iconFallbackIndex, value)) return ""
+          return library.iconFallbackSource(value)
         }
 
         function firstWithFallback(names, look, fallbackLook) {

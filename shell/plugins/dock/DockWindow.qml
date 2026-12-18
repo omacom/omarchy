@@ -846,11 +846,14 @@ PanelWindow {
       if (appIcon.fallbackSource.toString() === "") {
         if (usingFallback) {
           usingFallback = false
+          fadeIn.stop()
           if (current.status === Image.Ready) previous.source = current.source
           current.opacity = previous.source.toString() !== "" ? 0 : 1
           current.source = appIcon.source
         }
       } else if (usingFallback) {
+        fadeIn.stop()
+        current.opacity = 1
         current.source = appIcon.fallbackSource
       } else if (current.status === Image.Error) {
         showFallback()

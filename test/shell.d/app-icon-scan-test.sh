@@ -144,7 +144,7 @@ const fallbackFn = qml.match(/function iconFallbackSource\(icon\) \{[\s\S]*?\n  
 const fallbackState = {
   themeRevision: 3,
   userIconsPath: '/user/icons/',
-  iconIndex: { steam_icon_2: '/home/pravin/.steam/steam/appcache/librarycache/2/library.jpg', steam_icon_3: '/home/pravin/.steam/steam/appcache/librarycache/3/cover.jpg', local: '/cache/local.jpg', other: '/cache/other.jpg' },
+  iconIndex: { steam_icon_2: '/home/user/.steam/steam/appcache/librarycache/2/library.jpg', steam_icon_3: '/home/user/.steam/steam/appcache/librarycache/3/cover.jpg', local: '/cache/local.jpg', other: '/cache/other.jpg' },
   iconFallbackIndex: { steam_icon_2: '/user/icons/steam_icon_2.png', local: '/cache/local-installed.png' },
   iconSource: function(name) { return name === 'application-x-executable' ? 'image://icon/application-x-executable' : '' }
 }
