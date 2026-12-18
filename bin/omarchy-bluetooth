@@ -234,6 +234,27 @@ def ensure_powered() -> None:
     run_cmd([power_bin(), "on"], timeout=15, check=True)
 
 
+def default_controller(controllers: list[dict] | None = None) -> dict | None:
+    ctrls = controllers if controllers is not None else read_controllers()
+    for ctrl in ctrls:
+        if ctrl["default"]:
+            return ctrl
+    for ctrl in ctrls:
+        if ctrl["powered"]:
+            return ctrl
+    return ctrls[0] if ctrls else None
+
+
+def ensure_pairable() -> bool:
+    ctrl = default_controller()
+    if not ctrl:
+        raise RuntimeError("no Bluetooth adapter found")
+    if ctrl["pairable"]:
+        return False
+    bt_cmd(["pairable", "on"], timeout=10, check=True)
+    return True
+
+
 def wait_powered_off() -> None:
     try:
         wait_s = float(os.environ.get("OMARCHY_BLUETOOTH_POWER_WAIT_SECONDS", "2"))
@@ -248,12 +269,13 @@ def wait_powered_off() -> None:
         time.sleep(0.15)
 
 
-def read_device_info(address: str, fallback_name: str = "") -> dict | None:
+def read_device_state(address: str, fallback_name: str = "") -> tuple[dict | None, bool]:
     addr = normalize_mac(address)
     proc = bt_cmd(["info", addr], timeout=5)
     text = strip_ansi(proc.stdout)
     if proc.returncode != 0 or f"Device {addr} not available" in text:
-        return None
+        return None, False
+    bonded_reported = False
     info = {
         "address": addr,
         "name": "",
@@ -285,6 +307,7 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
         elif k == "Paired":
             info["paired"] = v.lower() == "yes"
         elif k == "Bonded":
+            bonded_reported = True
             info["bonded"] = v.lower() == "yes"
         elif k == "Trusted":
             info["trusted"] = v.lower() == "yes"
@@ -305,6 +328,11 @@ def read_device_info(address: str, fallback_name: str = "") -> dict | None:
     if not info["alias"]:
         info["alias"] = info["name"] or fallback_name or addr
     info["label"] = info["name"] or info["alias"] or addr
+    return info, bonded_reported
+
+
+def read_device_info(address: str, fallback_name: str = "") -> dict | None:
+    info, _ = read_device_state(address, fallback_name=fallback_name)
     return info
 
 
@@ -585,11 +613,20 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
 
     if action == "pair":
         ensure_powered()
-        if not dev["paired"]:
-            bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
-            after_pair = read_device_info(addr)
-            if not after_pair or not after_pair["paired"]:
-                raise RuntimeError(f"timed out pairing with {label} ({addr})")
+        current, bonded_reported = read_device_state(addr)
+        state = current or dev
+        if not state["paired"] or (bonded_reported and not state["bonded"]):
+            enabled_pairable = ensure_pairable()
+            try:
+                bt_cmd(["--timeout", "20", "pair", addr], timeout=25, check=True)
+                after_pair, after_bonded_reported = read_device_state(addr)
+                if not after_pair or not after_pair["paired"]:
+                    raise RuntimeError(f"timed out pairing with {label} ({addr})")
+                if after_bonded_reported and not after_pair["bonded"]:
+                    raise RuntimeError(f"paired with {label} ({addr}) without bonding")
+            finally:
+                if enabled_pairable:
+                    bt_cmd(["pairable", "off"], timeout=10, check=False)
         bt_cmd(["trust", addr], timeout=10, check=True)
         bt_cmd(["--timeout", "20", "connect", addr], timeout=25, check=True)
         updated = read_device_info(addr)
