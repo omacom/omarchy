@@ -49,6 +49,12 @@ mapfile -d '' -t window_args <"$test_tmp/window-argv"
   fail "omarchy-launch-tui skips env wrappers when deriving the title"
 pass "omarchy-launch-tui sets OSC 2 titles for direct and env-wrapped commands"
 
+OMARCHY_PATH="$test_tmp/omarchy" \
+  bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.agent omarchy-agent-suspend-guard env -u CODEX_HOME codex
+mapfile -d '' -t window_args <"$test_tmp/window-argv"
+[[ ${window_args[*]:7} == "codex omarchy-agent-suspend-guard env -u CODEX_HOME codex" ]] ||
+  fail "a guarded agent keeps its own title and runs under the suspend guard" "${window_args[*]}"
+
 # --title names the window in place of the program, in either order with --app-id.
 for flags in "--app-id=org.omarchy.agent|--title=My Agent" "--title=My Agent|--app-id=org.omarchy.agent"; do
   IFS='|' read -r first second <<<"$flags"
