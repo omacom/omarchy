@@ -29,7 +29,22 @@ function cleanScale(scale, width, height) {
   var divisor = gcd(Math.round(modeWidth * 120), Math.round(modeHeight * 120))
   var scaleUnits = Math.round(requested * 120)
   if (scaleUnits > divisor) scaleUnits = divisor
-  while (divisor % scaleUnits !== 0) scaleUnits++
+  if (divisor % scaleUnits !== 0) {
+    var bestUnits = scaleUnits
+    for (var delta = 1; delta <= divisor; delta++) {
+      var lower = scaleUnits - delta
+      var upper = scaleUnits + delta
+      if (lower >= 1 && divisor % lower === 0) {
+        bestUnits = lower
+        break
+      }
+      if (upper <= divisor && divisor % upper === 0) {
+        bestUnits = upper
+        break
+      }
+    }
+    scaleUnits = bestUnits
+  }
   return normalizeScale(scaleUnits / 120)
 }
 
