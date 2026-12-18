@@ -12,8 +12,9 @@ FLIGHT_MS = 500  # how long the overlay's pointer takes to reach the target
 
 
 def _animated() -> bool:
-  # Reduced motion: with animations off the overlay's pointer lands at once, so there is nothing to wait for.
-  return subprocess.run(["omarchy-hyprland-animations-off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0
+  # The overlay's Style.duration() is 0 while Hyprland's animations are off, however they were turned off,
+  # so its pointer lands at once and there is nothing to wait for.
+  return hypr.query("getoption animations:enabled").get("bool") is not False
 
 
 def show(label: str, x: float, y: float, width: float = 16, height: float = 16) -> None:

@@ -61,7 +61,7 @@ Scope {
       root.monitor = monitor
       root.action = action
       // The outline stays as long after the pointer lands as it would without one.
-      expiry.interval = 650 + (root.pointing ? flight : 0) - Math.max(0, age)
+      expiry.interval = 650 + (root.pointing ? Style.duration(flight) : 0) - Math.max(0, age)
       expiry.restart()
       return "ok"
     }

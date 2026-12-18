@@ -1329,6 +1329,7 @@ shown, naps = [], []
 screens = [{"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080}, {"name": "DP-2", "x": 1920, "y": 0, "width": 2560, "height": 1440}]
 with patch.object(hypr, "SHOW_ACTIONS", True), patch.object(hypr, "DESKTOP", False), patch.object(hypr, "monitors", return_value=screens), \
     patch.object(hypr, "monitor_box", side_effect=lambda monitor: monitor), patch.object(hypr, "cursor", return_value={"x": 100, "y": 50}), \
+    patch.object(hypr, "query", return_value={"option": "animations:enabled", "bool": True}) as option, \
     patch.object(activity.subprocess, "run", side_effect=lambda argv, **_: shown.append(argv) or type("Done", (), {"returncode": 1})()), \
     patch.object(activity.time, "sleep", side_effect=naps.append):
   activity.POINTER_FLAG.touch()
@@ -1336,6 +1337,11 @@ with patch.object(hypr, "SHOW_ACTIONS", True), patch.object(hypr, "DESKTOP", Fal
   overlay = [argv for argv in shown if argv[0] == "omarchy-shell"][-1]
   assert overlay[4:6] == ["DP-2", "Clicking"] and overlay[-3:] == [str(activity.FLIGHT_MS), "-1820", "50"], shown
   assert naps == [activity.FLIGHT_MS / 1000], naps
+  # Animations off in Hyprland, by any means: the overlay lands the pointer at once, so the action doesn't wait.
+  naps.clear()
+  option.return_value = {"option": "animations:enabled", "bool": False}
+  activity.show("Clicking", 2400, 300)
+  assert [argv for argv in shown if argv[0] == "omarchy-shell"][-1][-3] == str(activity.FLIGHT_MS) and naps == [], (shown, naps)
   activity.POINTER_FLAG.unlink()
   naps.clear()
   activity.show("Clicking", 2400, 300)
