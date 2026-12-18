@@ -89,7 +89,7 @@ const body = qml.split('  function iconIndexScanCommand() {')[1].split('\n  func
 const command = new Function(body)()
 const result = spawnSync('bash', ['-c', command], {
   encoding: 'utf8',
-  env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
+  env: { ...process.env, HOME: home, XDG_DATA_HOME: path.join(home, '.local/share'), XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
 })
 assertEqual(result.status, 0, 'icon scan completes')
 const lines = result.stdout.trim().split('\n')
@@ -144,7 +144,7 @@ const fallbackFn = qml.match(/function iconFallbackSource\(icon\) \{[\s\S]*?\n  
 const fallbackState = {
   themeRevision: 3,
   userIconsPath: '/user/icons/',
-  iconIndex: { steam_icon_2: '/cache/2/library.jpg', steam_icon_3: '/cache/3/cover.jpg', local: '/cache/local.jpg' },
+  iconIndex: { steam_icon_2: '/home/pravin/.steam/steam/appcache/librarycache/2/library.jpg', steam_icon_3: '/home/pravin/.steam/steam/appcache/librarycache/3/cover.jpg', local: '/cache/local.jpg', other: '/cache/other.jpg' },
   iconFallbackIndex: { steam_icon_2: '/user/icons/steam_icon_2.png', local: '/cache/local-installed.png' },
   iconSource: function(name) { return name === 'application-x-executable' ? 'image://icon/application-x-executable' : '' }
 }
@@ -159,6 +159,7 @@ assertEqual(fallbackCtx.iconFallbackSource('local'), 'file:///cache/local-instal
 assertEqual(fallbackCtx.iconFallbackSource(['known', 'steam_icon_2']), '', 'a primary resolved outside the cache alias has no installed fallback')
 assertEqual(fallbackCtx.iconFallbackSource([{ bad: true }, '/abs/path.png']), '', 'direct paths and invalid candidates resolve no fallback')
 assertEqual(fallbackCtx.iconFallbackSource('steam_icon_3'), 'image://icon/application-x-executable', 'a cover-only cache icon falls back to the generic application icon')
+assertEqual(fallbackCtx.iconFallbackSource('other'), '', 'an indexed non-cache icon does not short-circuit with the generic fallback')
 assertEqual(fallbackCtx.iconFallbackSource('steam_icon_9'), '', 'an unindexed icon alias has no fallback')
 const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
 assertEqual(new Set(roots).size, 6, 'scan visits each icon root, pixmaps, and one Steam cache')

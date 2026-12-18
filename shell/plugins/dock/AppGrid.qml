@@ -366,7 +366,7 @@ Item {
                 sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
                 property bool usingFallback: false
                 readonly property string primarySource: root.appLibrary ? root.appLibrary.iconSource(cell.modelData.icon) : ""
-                readonly property string fallbackSource: root.appLibrary ? root.appLibrary.iconFallbackSource(cell.modelData.icon) : ""
+                readonly property string fallbackSource: root.appLibrary && typeof root.appLibrary.iconFallbackSource === "function" ? root.appLibrary.iconFallbackSource(cell.modelData.icon) : ""
                 source: usingFallback ? fallbackSource : primarySource
                 onPrimarySourceChanged: usingFallback = false
                 onFallbackSourceChanged: {
@@ -491,7 +491,7 @@ Item {
       sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
       property bool usingFallback: false
       readonly property string primarySource: root.dragEntry && root.appLibrary ? root.appLibrary.iconSource(root.dragEntry.icon) : ""
-      readonly property string fallbackSource: root.dragEntry && root.appLibrary ? root.appLibrary.iconFallbackSource(root.dragEntry.icon) : ""
+      readonly property string fallbackSource: root.dragEntry && root.appLibrary && typeof root.appLibrary.iconFallbackSource === "function" ? root.appLibrary.iconFallbackSource(root.dragEntry.icon) : ""
       source: usingFallback ? fallbackSource : primarySource
       onPrimarySourceChanged: usingFallback = false
       onFallbackSourceChanged: {

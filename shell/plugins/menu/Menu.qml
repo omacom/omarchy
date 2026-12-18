@@ -1790,7 +1790,7 @@ Item {
                 sourceSize.height: height * Screen.devicePixelRatio
                 property bool usingFallback: false
                 readonly property string primarySource: row.isApp && root.appLibrary ? root.appLibrary.iconSource(row.appIcon) : ""
-                readonly property string fallbackSource: row.isApp && root.appLibrary ? root.appLibrary.iconFallbackSource(row.appIcon) : ""
+                readonly property string fallbackSource: row.isApp && root.appLibrary && typeof root.appLibrary.iconFallbackSource === "function" ? root.appLibrary.iconFallbackSource(row.appIcon) : ""
                 source: usingFallback ? fallbackSource : primarySource
                 onPrimarySourceChanged: usingFallback = false
                 onFallbackSourceChanged: {

@@ -129,7 +129,10 @@ Item {
       if (value.length === 0) continue
       if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0 || value.charAt(0) === "/") return ""
       var indexed = root.iconIndex && Object.prototype.hasOwnProperty.call(root.iconIndex, value) ? root.iconIndex[value] : ""
-      if (indexed) return fallbackUrl(value) || root.iconSource("application-x-executable")
+      if (indexed) {
+        return fallbackUrl(value)
+          || (indexed.indexOf("/appcache/librarycache/") >= 0 ? root.iconSource("application-x-executable") : "")
+      }
       if (Quickshell.iconPath(value, true).length > 0) return ""
     }
     return ""

@@ -212,7 +212,7 @@ Item {
   function iconFallbackFor(item) {
     var entry = entryFor(item)
     var candidates = DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
-    return root.appLibrary ? root.appLibrary.iconFallbackSource(candidates) : ""
+    return root.appLibrary && typeof root.appLibrary.iconFallbackSource === "function" ? root.appLibrary.iconFallbackSource(candidates) : ""
   }
 
   function launch(item) {
