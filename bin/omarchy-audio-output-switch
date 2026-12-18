@@ -71,7 +71,7 @@ else
 fi
 
 if [[ $next_sink_name != "$current_sink_name" ]]; then
-  omarchy-audio-output-set-default "$next_sink_index" "$next_sink_name"
+  omarchy-audio-output-set-default "$next_sink_index" "$next_sink_name" || exit 1
 fi
 
 omarchy-osd -i "volume-${icon_state}" -m "$next_sink_description"

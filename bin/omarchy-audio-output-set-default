@@ -12,8 +12,12 @@ if [[ -z $node_id || -z $sink_name ]]; then
   exit 1
 fi
 
-timeout 2 wpctl set-default "$node_id" 2>/dev/null || true
-timeout 2 pactl set-default-sink "$sink_name" 2>/dev/null || true
+# Keep both defaults in sync when possible. If neither accepted the sink,
+# moving streams would leave current and future playback on different outputs.
+selected=false
+timeout 2 wpctl set-default "$node_id" 2>/dev/null && selected=true
+timeout 2 pactl set-default-sink "$sink_name" 2>/dev/null && selected=true
+$selected || exit 1
 
 # Move only real application streams. A DSP filter-chain's own output is also a
 # sink input but carries no application.name, and moving it would rewire the
