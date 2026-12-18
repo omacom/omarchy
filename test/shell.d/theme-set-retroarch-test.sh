@@ -68,7 +68,7 @@ accent = "#8bc9eb"
 background = "#16242d"
 foreground = "rgba(214,226,238,1.2.3)"
 TOML
-rm "$out/rgui-theme.cfg"
+cp "$out/rgui-theme.cfg" "$test_dir/before-malformed.cfg"
 run
-[[ ! -e $out/rgui-theme.cfg ]] || fail "a malformed rgba alpha is not read as a color"
-pass "a malformed rgba alpha is not read as a color"
+cmp -s "$out/rgui-theme.cfg" "$test_dir/before-malformed.cfg" || fail "a malformed rgba alpha leaves the existing menu untouched"
+pass "a malformed rgba alpha leaves the existing menu untouched"

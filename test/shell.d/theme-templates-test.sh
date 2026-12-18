@@ -80,10 +80,14 @@ magenta = "rgba(200, 100, 200, 1)"
 cyan = "0xFF44CCCC"
 button_background = "rgba(48,48,48,1)"
 hyprland_inactive_border = "rgba(584e51aa)"
+custom_rgb = "rgb(50, 100, 235)"
+custom_hex = "0XFF112233"
+custom_gradient = "custom_rgb custom_hex 45deg"
 EOF
-printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }} hypr={{ hypr_gradient hyprland_inactive_border rgba(595959aa) }} start={{ gradient_start missing_border rgba(18446744073709551616,2,3,1) }} {{ gradient_start missing_border rgb(08,09,010) }} {{ gradient_start missing_border rgba(1,2,3,1.2.3) }}\n' >"$rgba_themed/probe.txt.tpl"
+huge_digits=$(printf '9%.0s' {1..309})
+printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }} hypr={{ hypr_gradient hyprland_inactive_border rgba(595959aa) }} start={{ gradient_start missing_border rgba(18446744073709551616,2,3,1) }} {{ gradient_start missing_border rgb(08,09,010) }} {{ gradient_start missing_border rgba(1,2,3,1.2.3) }} custom={{ gradient_start custom_rgb accent }} {{ gradient_start custom_hex accent }} {{ gradient_start custom_gradient accent }} huge={{ gradient_start missing_border rgba(%s,2,3,1) }}\n' "$huge_digits" >"$rgba_themed/probe.txt.tpl"
 HOME="$rgba_home" XDG_STATE_HOME="$rgba_home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
-rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030 hypr="rgba(584e51aa)" start=#ff0203 #08090a rgba(1,2,3,1.2.3)'
+rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030 hypr="rgba(584e51aa)" start=#ff0203 #08090a rgba(1,2,3,1.2.3) custom=#3264eb #112233 #3264eb huge=#ff0203'
 [[ $(<"$rgba_next/probe.txt") == "$rgba_expected" ]] ||
   fail "non-hex palette colors render normalized template values: $(<"$rgba_next/probe.txt")"
 if unresolved=$(grep -R -l '{{' "$rgba_next"); then
@@ -192,6 +196,10 @@ const unlitGray = resolve('mode = "dark"\naccent = "#82aaff"\nbackground = "#555
 assertEqual(unlitGray.button_background, '#555555', 'a dark mid-gray button skips an unreadable lift')
 assertEqual(unlitGray.button_foreground, '#ffffff', 'a dark mid-gray button keeps its readable light label')
 assert(contrast(unlitGray.button_foreground, unlitGray.button_background) >= 4.5, 'a dark mid-gray button keeps normal label contrast')
+const vivid = resolve('mode = "dark"\naccent = "#5ebd79"\nbackground = "#4931b2"\nforeground = "#faf8f4"\n')
+assertEqual(vivid.button_background, '#4931b2', 'a vivid palette with no readable lifted surface keeps its button background')
+assertEqual(vivid.button_foreground, '#ffffff', 'a vivid palette picks its higher-contrast label when no lifted surface can carry 4.5:1')
+assert(contrast('#ffffff', vivid.button_background) > contrast('#000000', vivid.button_background), 'the vivid fallback label is the higher-contrast one')
 const overrideToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#2d353b"\nforeground = "#d3c6aa"\nbutton_alternate_background = "#ffffff"\n'
 const override = resolve(overrideToml)
 assertEqual(override.button_alternate_background, '#ffffff', 'an explicit alternate button background is preserved')
@@ -313,6 +321,10 @@ printf 'accent = "0xff7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n'
 [[ $(icon_role "$test_tmp/argb.toml" icon_main) == "#7aa2f7" ]] || fail "app icons read a color written as 0xAARRGGBB"
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$test_tmp/unreadable.toml"
 [[ -z $("$ROOT/bin/omarchy-theme-color" --file "$test_tmp/unreadable.toml" --all | "$ROOT/bin/omarchy-theme-icon-palette") ]] || fail "app icons are skipped when the accent can't be read as a color"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nicon_red = " #ff0000 "\nicon_orange = "0XFFffaa00"\nicon_body = "rgb( 10 , 20 , 30 )"\n' >"$test_tmp/icon-overrides.toml"
+[[ $(icon_role "$test_tmp/icon-overrides.toml" icon_red) == "#ff0000" ]] || fail "app icons trim and normalize a padded color override"
+[[ $(icon_role "$test_tmp/icon-overrides.toml" icon_orange) == "#ffaa00" ]] || fail "app icons normalize an uppercase 0X override"
+[[ $(icon_role "$test_tmp/icon-overrides.toml" icon_body) == "#0a141e" ]] || fail "app icons normalize rgb() override whitespace"
 
 # A theme that sets only its accent, background and foreground still gets
 # paper, text and a highlight that stand apart.
