@@ -148,11 +148,11 @@ set_theme beta
 for command in omarchy-restart-terminal omarchy-theme-set-foot omarchy-theme-set-tmux omarchy-restart-btop; do
   grep -qx "$command" "$log" || fail "$command retints before the switch returns, while the intro plays" "$(cat "$log")"
 done
-! grep -qx 'omarchy-theme-set-gnome' "$log" || fail "other apps wait for the intro to finish its reveal"
+! grep -qx 'omarchy-theme-set-gtk' "$log" || fail "other apps wait for the intro to finish its reveal"
 ! grep -qx 'omarchy-theme-bg-cache' "$log" || fail "thumbnail warmup waits for the intro to finish its reveal"
 ! grep -qx 'omarchy-hook' "$log" || fail "the theme-set hook waits for the other retints"
 touch "$test_tmp/intro-done"
-wait_logged '^omarchy-theme-set-gnome$' "other apps retint once the intro has revealed"
+wait_logged '^omarchy-theme-set-gtk$' "other apps retint once the intro has revealed"
 wait_logged '^omarchy-theme-bg-cache$' "thumbnail warmup starts once the intro has revealed"
 ! grep -qx 'omarchy-theme-set-browser' "$log" || fail "the held browser retint is still running"
 touch "$test_tmp/release"
@@ -306,7 +306,7 @@ rm -f "$test_tmp/release" "$state/theme.generation"
 touch "$test_tmp/release"
 mkdir "$state/theme.generation"
 OMARCHY_THEME_SKIP_BACKGROUND=1 set_theme alpha
-wait_logged '^omarchy-theme-set-gnome$' "other apps retint when the switch token cannot be written"
+wait_logged '^omarchy-theme-set-gtk$' "other apps retint when the switch token cannot be written"
 wait_for_detached_work
 rmdir "$state/theme.generation"
 pass "a switch whose token cannot be written still retints the other apps"
